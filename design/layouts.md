@@ -1,6 +1,6 @@
 # Layouts
 
-Wireframes and measurements for the screens `system.md` changes. Reference window: 1280×800, the default size, with the toolbar at 52 and the sidebar at 252, so a page gets 1028×748. The minimum window is 900×560; each layout says what happens there.
+Wireframes and measurements for the screens `system.md` changes. Reference window: 1280×800, the default size, with the toolbar at 52 and the sidebar at 252, so a page gets 1028×748. The minimum window is 927×560, the narrowest a window holds with the sidebar at 252 beside the one-month Budget page: a window asked for 910 grows to 927 and one at 927 stays, measured on macOS 27.3 (2026-12-21). Every page fits the 674 left beside the sidebar (PageMinimumWidthTests); each layout says what happens there.
 
 Measurements are in points. Every number is a token from `tokens.css` unless marked "fixed".
 
@@ -31,7 +31,7 @@ All four sizes share the scrim, blur, card and anatomy in `system.md` §5. The c
 
 - Left list 252 (`size-sidebar`), rows 32, `surface-selected` on the current one.
 - A large dialog with a footer (CSV mapping) puts it under the right pane only.
-- At 900×560 the card is 800×512 and the body scrolls.
+- At the 927×560 minimum the card is 800×512 and the body scrolls.
 
 ### Medium (560 wide): add or edit a transaction, import review, Set Up an AI app, CSV mappings
 

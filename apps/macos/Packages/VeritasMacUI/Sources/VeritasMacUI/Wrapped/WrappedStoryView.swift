@@ -13,19 +13,29 @@ struct WrappedStoryView: View {
 	@State private var isGoingBack = false
 	/// Moments already seen this session show complete; a first view arrives in order.
 	@State private var seen: Set<String> = []
+	@State private var seasonal = SeasonalState.none
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, year: Int32) {
+		self.init(workspace: workspace, model: WrappedModel(workspace: workspace, year: year))
+	}
+
+	init(workspace: WorkspaceModel, model: WrappedModel) {
 		self.workspace = workspace
-		_model = State(initialValue: WrappedModel(workspace: workspace, year: year))
+		_model = State(initialValue: model)
 	}
 
 	private var theme: WrappedTheme { .of(model.moment?.kind ?? .opening) }
 
 	var body: some View {
 		ZStack {
-			theme.background.ignoresSafeArea()
-			if let moment = model.moment {
+			(model.isOnWall ? WrappedTheme.of(.opening) : theme).background
+				.ignoresSafeArea()
+				.backgroundExtensionEffect()
+			if model.isOnWall {
+				WrappedWall(moments: model.moments, year: model.year, open: { turn(to: $0) })
+					.motionTransition(.turnForward)
+			} else if let moment = model.moment {
 				GeometryReader { proxy in
 					WrappedMomentView(moment: moment, style: .story)
 						.environment(\.wrappedEntrance, !seen.contains(moment.id))
@@ -41,8 +51,10 @@ struct WrappedStoryView: View {
 				ScreenState(kind: .loading)
 			}
 		}
+		.environment(\.wrappedSnow, seasonal.layers.contains(.snow))
 		.overlay(alignment: .top) { topBar }
-		.overlay(alignment: .bottomTrailing) { stepper }
+		.overlay(alignment: .bottom) { footer }
+		.background { SeasonalReader(model: workspace) { state in Color.clear.onChange(of: state, initial: true) { _, new in seasonal = new } } }
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
@@ -56,7 +68,7 @@ struct WrappedStoryView: View {
 			case .rightArrow: step(1)
 			case .space: step(press.modifiers.contains(.shift) ? -1 : 1)
 			case .home: turn(to: 0)
-			default: turn(to: model.moments.count - 1)
+			default: model.showWall()
 			}
 			return .handled
 		}
@@ -64,7 +76,7 @@ struct WrappedStoryView: View {
 		.onChange(of: model.isFinished) { _, finished in
 			if finished { close() }
 		}
-		.onChange(of: model.moment?.id) {
+		.onChange(of: model.announcement) {
 			if let announcement = model.announcement { AccessibilityNotification.Announcement(announcement).post() }
 		}
 		.onChange(of: shareCard == nil && !isChoosingPDF) { _, isClosed in
@@ -77,6 +89,7 @@ struct WrappedStoryView: View {
 			WrappedPDFSheet(workspace: workspace, year: model.year)
 		}
 		.task(id: workspace.changeCount) { await model.load() }
+		.toolbar(.hidden, for: .windowToolbar)
 		.environment(\.colorScheme, .dark)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("wrapped.story")
@@ -92,17 +105,19 @@ struct WrappedStoryView: View {
 	}
 
 	private func turn(to index: Int) {
-		guard index != model.index, model.moments.indices.contains(index) else { return }
-		isGoingBack = index < model.index
+		guard index != model.index || model.isOnWall, model.moments.indices.contains(index) else { return }
+		isGoingBack = index < model.index && !model.isOnWall
 		model.show(index)
 	}
 
+	private var ink: Color { (model.isOnWall ? WrappedTheme.of(.opening) : theme).ink }
+
 	private var topBar: some View {
-		HStack(spacing: Spacing.s3) {
-			HStack(spacing: 4) {
-				ForEach(Array(model.moments.enumerated()), id: \.element.id) { index, moment in
+		HStack(alignment: .center, spacing: Spacing.s5) {
+			HStack(spacing: Spacing.s1) {
+				ForEach(Array(model.moments.enumerated()), id: \.element.id) { index, _ in
 					Capsule()
-						.fill(theme.ink.opacity(index <= model.index ? 1 : 0.28))
+						.fill(ink.opacity(model.isOnWall || index <= model.index ? 1 : 0.28))
 						.frame(height: 3)
 						.accessibilityHidden(true)
 						.onTapGesture { turn(to: index) }
@@ -110,55 +125,80 @@ struct WrappedStoryView: View {
 			}
 			.motion(.fast, value: model.index)
 			.accessibilityElement(children: .ignore)
-			.accessibilityLabel("Moment \(model.index + 1) of \(model.moments.count)")
+			.accessibilityLabel(model.isOnWall ? WrappedWords.wallTitle(model.year) : "Moment \(model.index + 1) of \(model.moments.count)")
 			.accessibilityIdentifier("wrapped.progress")
-			Button { model.hidesAmounts.toggle() } label: {
-				Image(systemName: model.hidesAmounts ? "eye.slash" : "eye")
+			GlassEffectContainer {
+				HStack(spacing: Spacing.s1) {
+					controlButton(model.hidesAmounts ? "eye.slash" : "eye", label: model.hidesAmounts ? "Show amounts" : "Hide amounts", id: "wrapped.hideAmounts") {
+						model.hidesAmounts.toggle()
+					}
+					controlButton("square.and.arrow.up", label: model.isOnWall ? "Share the year" : "Share this card", id: "wrapped.share") {
+						shareCard = model.shareCard()
+					}
+					.disabled(model.moment == nil && !model.isOnWall)
+					controlButton("doc.richtext", label: "Save as PDF", id: "wrapped.pdf") {
+						isChoosingPDF = true
+					}
+					controlButton("xmark", label: "Close Wrapped", id: "wrapped.close", help: "Leave Wrapped (Esc)", action: close)
+				}
+				.padding(.horizontal, Spacing.s2)
+				.frame(height: Size.controlXL)
+				.glassEffect(.clear, in: .capsule)
 			}
-			.buttonStyle(.icon)
-			.help(model.hidesAmounts ? "Show amounts" : "Hide amounts")
-			.accessibilityLabel(model.hidesAmounts ? "Show amounts" : "Hide amounts")
-			.accessibilityIdentifier("wrapped.hideAmounts")
-			Button { shareCard = model.shareCard() } label: {
-				Image(systemName: "square.and.arrow.up")
-			}
-			.buttonStyle(.icon)
-			.disabled(model.moment == nil)
-			.help("Share this card")
-			.accessibilityLabel("Share this card")
-			.accessibilityIdentifier("wrapped.share")
-			Button { isChoosingPDF = true } label: {
-				Image(systemName: "doc.richtext")
-			}
-			.buttonStyle(.icon)
-			.help("Save as PDF")
-			.accessibilityLabel("Save as PDF")
-			.accessibilityIdentifier("wrapped.pdf")
-			Button(action: close) {
-				Image(systemName: "xmark")
-			}
-			.buttonStyle(.icon)
-			.help("Leave Wrapped (Esc)")
-			.accessibilityLabel("Close Wrapped")
-			.accessibilityIdentifier("wrapped.close")
 		}
-		.padding(.horizontal, Spacing.s5)
-		.padding(.top, Spacing.s4)
+		.padding(.horizontal, WrappedGrid.margin)
+		.padding(.top, Spacing.s5)
 	}
 
-	private var stepper: some View {
-		HStack(spacing: Spacing.s2) {
-			Button { step(-1) } label: { Image(systemName: "chevron.left") }
-				.buttonStyle(.icon)
-				.disabled(!model.canGoBack)
-				.accessibilityLabel("Previous moment")
-				.accessibilityIdentifier("wrapped.previous")
-			Button { step(1) } label: { Image(systemName: model.canGoForward ? "chevron.right" : "checkmark") }
-				.buttonStyle(.icon)
-				.accessibilityLabel(model.canGoForward ? "Next moment" : "Close Wrapped")
-				.accessibilityIdentifier("wrapped.next")
+	private func controlButton(_ symbol: String, label: String, id: String, help: String? = nil, action: @escaping () -> Void) -> some View {
+		Button(action: action) {
+			Image(systemName: symbol)
+				.foregroundStyle(ink)
 		}
-		.padding(Spacing.s5)
+		.buttonStyle(.icon)
+		.help(help ?? label)
+		.accessibilityLabel(label)
+		.accessibilityIdentifier(id)
 	}
 
+	private var footer: some View {
+		HStack(alignment: .center, spacing: Spacing.s3) {
+			Text(WrappedWords.credit(budget: workspace.overview?.name ?? RecentBudgetItems.untitled, year: model.year))
+				.font(.text(.caption, weight: .medium))
+				.foregroundStyle(ink.opacity(0.9))
+				.accessibilityIdentifier("wrapped.credit")
+			Spacer(minLength: Spacing.s3)
+			if !model.isOnWall {
+				GlassEffectContainer {
+					HStack(spacing: Spacing.s2) {
+						stepButton("chevron.left", label: "Previous moment", id: "wrapped.previous") { step(-1) }
+							.disabled(!model.canGoBack)
+						stepButton("chevron.right", label: model.canGoForward ? "Next moment" : WrappedWords.showTheWholeYear, id: "wrapped.next") { step(1) }
+					}
+				}
+			} else {
+				Button(WrappedWords.saveAsPDF) { isChoosingPDF = true }
+					.buttonStyle(.secondary)
+					.controlSize(.extraLarge)
+					.accessibilityIdentifier("wrapped.wall.pdf")
+				stepButton("chevron.left", label: "Previous moment", id: "wrapped.previous") { step(-1) }
+			}
+		}
+		.padding(.horizontal, WrappedGrid.margin)
+		.padding(.bottom, Spacing.s6)
+	}
+
+	private func stepButton(_ symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
+		Button(action: action) {
+			Image(systemName: symbol)
+				.font(.text(.heading, weight: .semibold))
+				.foregroundStyle(ink)
+				.frame(width: Size.controlXL, height: Size.controlXL)
+				.contentShape(.circle)
+		}
+		.buttonStyle(.plain)
+		.glassEffect(.clear.interactive(), in: .circle)
+		.accessibilityLabel(label)
+		.accessibilityIdentifier(id)
+	}
 }

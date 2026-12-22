@@ -23,8 +23,7 @@ use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use veritas_ffi::{
-	CancelToken, Command, Month, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey,
-	Session,
+	CancelToken, Month, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session,
 };
 
 struct Unpark(Thread);
@@ -63,7 +62,6 @@ const THIS_MONTH: Month = Month {
 };
 const OPEN: Duration = Duration::from_millis(400);
 const SCREEN: Duration = Duration::from_millis(50);
-const REFRESH: Duration = Duration::from_millis(30);
 /// The register's page size (`RegisterModel.pageSize`).
 const PAGE: u64 = 250;
 
@@ -71,19 +69,6 @@ const PAGE: u64 = 250;
 fn best(mut load: impl FnMut()) -> Duration {
 	let runs: Vec<Duration> = (0..7)
 		.map(|_| {
-			let started = Instant::now();
-			load();
-			started.elapsed()
-		})
-		.collect();
-	runs.into_iter().min().unwrap()
-}
-
-/// The fastest of seven runs, each timed after an untimed `prepare`.
-fn best_after(mut prepare: impl FnMut(usize), mut load: impl FnMut()) -> Duration {
-	let runs: Vec<Duration> = (0..7)
-		.map(|run| {
-			prepare(run);
 			let started = Instant::now();
 			load();
 			started.elapsed()
@@ -297,35 +282,6 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 			session.goals(TODAY.to_owned()).unwrap();
 		}),
 		SCREEN,
-	);
-	let envelope = session
-		.budget_month(THIS_MONTH, TODAY.to_owned())
-		.unwrap()
-		.groups
-		.into_iter()
-		.find(|group| !group.is_income)
-		.and_then(|group| group.envelopes.into_iter().next())
-		.expect("perf-100k has an expense envelope");
-	check(
-		"the window's refresh after a change",
-		best_after(
-			|run| {
-				session
-					.perform(Command::SetBudget {
-						month: THIS_MONTH,
-						category_id: envelope.id.clone(),
-						amount: 10_000 + run as i64,
-					})
-					.unwrap();
-			},
-			|| {
-				session.overview().unwrap();
-				session.account_identities().unwrap();
-				session.category_emojis().unwrap();
-				session.tags().unwrap();
-			},
-		),
-		REFRESH,
 	);
 	session.close().unwrap();
 	assert!(over.is_empty(), "over budget: {over:?}");

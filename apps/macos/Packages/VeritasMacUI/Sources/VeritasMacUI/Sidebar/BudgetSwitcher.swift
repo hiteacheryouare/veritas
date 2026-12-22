@@ -142,12 +142,17 @@ struct SidebarLockup: View {
 	/// Above design/brand's 11 pt minimum, with half of it as clear space above and below.
 	static let capHeight: CGFloat = 13
 
+	var seasonal = SeasonalState.none
+	var isStill: Bool?
 	@Environment(\.launchCovers) private var isCovered
 	@Environment(\.sidebarLockupMoved) private var moved
 
 	var body: some View {
 		VeritasLockup(capHeight: Self.capHeight)
 			.foregroundStyle(Color.accent)
+			.overlay(alignment: .leading) {
+				SeasonalLockupMarks(state: seasonal, coinDiameter: VeritasLockup.height(capHeight: Self.capHeight), isStill: isStill)
+			}
 			.padding(.vertical, Self.capHeight / 2)
 			.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { moved?($0) }
 			.opacity(isCovered ? 0 : 1)

@@ -121,6 +121,14 @@ public final class WorkspaceModel {
 	/// stack: a command, a write, an undo or a redo. Changes announced from
 	/// elsewhere don't move it, so it tells whether a step is still the latest.
 	public private(set) var stepCount = 0
+	/// The step and change counts right after the person's own edit that can
+	/// reach a goal (CEL-3). Undo and redo move the step, and sync or another
+	/// window moves the change, so either one ends it.
+	@ObservationIgnored private var ownEdit: (step: Int, change: Int)?
+
+	public var isRightAfterOwnEdit: Bool {
+		ownEdit.map { $0.step == stepCount && $0.change == changeCount } ?? false
+	}
 	public var destination = Destination.start
 	public var sheet: WorkspaceSheet?
 	public private(set) var folderWatchState = FolderWatchState.unavailable
@@ -527,11 +535,14 @@ public final class WorkspaceModel {
 	private func reloadNow() async {
 		guard phase == .open, let document = overview?.document else { return }
 		let shown = destination
+		let (back, forward) = (backHistory, forwardHistory)
 		isReloadingFromElsewhere = true
 		defer { isReloadingFromElsewhere = false }
 		await closeBudget()
 		await reopen(document: document)
-		if phase == .open { go(to: shown) }
+		guard phase == .open else { return }
+		show(shown, arrival: .peer)
+		(backHistory, forwardHistory) = (back, forward)
 	}
 
 	/// Asked the first time a budget opens or is saved in a folder Veritas
@@ -1382,6 +1393,7 @@ public final class WorkspaceModel {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
+			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
 			return true
@@ -1496,6 +1508,7 @@ public final class WorkspaceModel {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
+			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
 			return true
@@ -1694,6 +1707,9 @@ public final class WorkspaceModel {
 		sheet = nil
 		comparedScenarios = []
 		destination = .start
+		backHistory = []
+		forwardHistory = []
+		pageBack = nil
 		phase = .empty
 	}
 
@@ -1827,6 +1843,18 @@ public final class WorkspaceModel {
 	public private(set) var arrival = Arrival.peer
 	@ObservationIgnored private var drilledFrom: Destination?
 
+	/// Go › Back and Forward: the pages this window showed of the budget open in it, oldest first.
+	public private(set) var backHistory: [Destination] = []
+	public private(set) var forwardHistory: [Destination] = []
+	public static let historyLimit = 50
+
+	/// A step back within the page, such as shrinking an opened Reports card,
+	/// taken before Back leaves the page. Showing another page drops it.
+	public var pageBack: (@MainActor () -> Void)?
+
+	public var canGoBack: Bool { pageBack != nil || !backHistory.isEmpty }
+	public var canGoForward: Bool { !forwardHistory.isEmpty }
+
 	public func go(to destination: Destination, arrival: Arrival = .peer) {
 		if destination == .screen(.settings) {
 			isFindShown = false
@@ -1834,7 +1862,48 @@ public final class WorkspaceModel {
 			return
 		}
 		guard wrappedStoryYear == nil else { return }
+		if overview != nil, Self.shown(destination) != self.destination {
+			backHistory = Array((backHistory + [self.destination]).suffix(Self.historyLimit))
+			forwardHistory = []
+		}
+		show(destination, arrival: arrival)
+	}
+
+	public func goBack() {
+		guard wrappedStoryYear == nil else { return }
+		if let pageBack {
+			self.pageBack = nil
+			pageBack()
+			return
+		}
+		guard let previous = popReachable(&backHistory) else { return }
+		forwardHistory.append(destination)
+		show(previous, arrival: .back)
+	}
+
+	public func goForward() {
+		guard wrappedStoryYear == nil, let next = popReachable(&forwardHistory) else { return }
+		backHistory.append(destination)
+		show(next, arrival: .peer)
+	}
+
+	/// The last page in `history` that's still there and isn't the one showing: an account deleted since is skipped.
+	private func popReachable(_ history: inout [Destination]) -> Destination? {
+		while let last = history.popLast() {
+			if last == destination { continue }
+			if case .account(let id) = last, let overview, !overview.accounts.contains(where: { $0.id == id }) { continue }
+			return last
+		}
+		return nil
+	}
+
+	private static func shown(_ destination: Destination) -> Destination {
+		destination == .screen(.insights) ? .screen(.forecast) : destination
+	}
+
+	private func show(_ destination: Destination, arrival: Arrival) {
 		isSettingsShown = false
+		pageBack = nil
 		Signposts.pageBegan(destination)
 		if arrival == .drill {
 			drilledFrom = self.destination
@@ -1846,7 +1915,7 @@ public final class WorkspaceModel {
 			drilledFrom = nil
 			self.arrival = arrival
 		}
-		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
+		self.destination = Self.shown(destination)
 		if case .account(let id) = destination { noteUsed(account: id) }
 		isFindShown = false
 	}
@@ -1976,6 +2045,7 @@ public final class WorkspaceModel {
 	) async -> Bool {
 		Signposts.openBegan()
 		let previousPhase = phase
+		let previousDocument = overview?.document
 		phase = .working
 		wrappedStoryYear = nil
 		// An offer queued for the budget this replaces never shows over the next.
@@ -2005,6 +2075,10 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			if overview.document != previousDocument {
+				backHistory = []
+				forwardHistory = []
+			}
 			collapsedGroups = localSettings.collapsedGroups(for: overview.document)
 			foldsGroupsOnNextLoad = !isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
 			pins = localSettings.pins(for: overview.document)

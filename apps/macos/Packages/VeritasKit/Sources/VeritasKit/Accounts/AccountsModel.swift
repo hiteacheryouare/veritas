@@ -14,7 +14,7 @@ public final class AccountsModel {
 	/// written until `confirmFlip()`.
 	public private(set) var flipConfirm: OffBudgetFlipConfirm?
 
-	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored public let workspace: WorkspaceModel
 
 	public init(workspace: WorkspaceModel) {
 		self.workspace = workspace

@@ -7,12 +7,13 @@ import VeritasKit
 struct GoalCard: View {
 	let goal: GoalSummary
 	let format: MoneyFormat
+	var isOwnEdit: () -> Bool = { false }
 
 	private var words: GoalWords { GoalWords(goal, format: format) }
 
 	var body: some View {
 		HStack(spacing: Spacing.s3) {
-			GoalRing(goal: goal, tone: words.tone, size: Size.ring, lineWidth: 5)
+			GoalRing(goal: goal, tone: words.tone, size: Size.ring, lineWidth: 5, isOwnEdit: isOwnEdit)
 			VStack(alignment: .leading, spacing: Spacing.s0) {
 				HStack(spacing: Spacing.s1) {
 					if let icon = GoalIcon(goal.icon) {
@@ -61,32 +62,68 @@ struct GoalProgress: View {
 	}
 }
 
+/// A goal's progress ring. When the person's own edit reaches the goal it
+/// closes with `settle`, the check grows in and one small burst rises from it
+/// (design/motion.md, CEL-3). Any other change into reached, and every change
+/// under Reduce Motion, closes it plainly.
 struct GoalRing: View {
 	let goal: GoalSummary
 	let tone: VeritasDesign.MoneyTone
 	let size: CGFloat
 	let lineWidth: CGFloat
 	var showsPercent = false
+	/// Whether the change that just arrived was the person's own edit (CEL-3).
+	var isOwnEdit: () -> Bool = { false }
+	/// Tests set this to pin Reduce Motion on or off.
+	var isStill: Bool?
+	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebrates = true
+	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+	@State private var bursts = 0
+	@State private var shownState: GoalState?
 
 	private var fraction: Double {
 		Double(goal.progressPercent) / 100
 	}
 
+	private var isReached: Bool { goal.state == .reached }
+
+	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
+
+	private func plays(from old: GoalState, to new: GoalState) -> Bool {
+		Celebrations.goalReachedPlays(from: old, to: new, isOn: celebrates, reduceMotion: reduceMotion, isOwnEdit: isOwnEdit())
+	}
+
 	var body: some View {
+		let celebrating = plays(from: shownState ?? goal.state, to: goal.state)
 		ZStack {
 			Circle().stroke(Color.track, lineWidth: lineWidth)
 			Circle()
 				.trim(from: 0, to: fraction)
 				.stroke(Color(tone == .neutral ? ColorToken.moneyNeutral : tone.fill), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
 				.rotationEffect(.degrees(-90))
-			if showsPercent {
+				.motion(celebrating ? .settle : .fast, value: fraction)
+			if isReached {
+				Image(systemName: "checkmark")
+					.font(.text(showsPercent ? .title : .body, weight: .bold))
+					.foregroundStyle(Color(tone.text))
+					.motionTransition(celebrating ? .grow : .fade)
+			} else if showsPercent {
 				Text("\(goal.progressPercent)%")
 					.font(.figures(.title, weight: .bold))
 			}
 		}
 		.frame(width: size, height: size)
 		.padding(lineWidth / 2)
-		.motion(.fast, value: fraction)
+		.overlay {
+			ConfettiBurstView(trigger: bursts, originY: size * 2, count: Celebrations.goalReachedPieces, isStill: isStill)
+				.frame(width: size * 4, height: size * 4)
+		}
+		.motion(celebrating ? .sheet : .fast, value: isReached)
+		.onAppear { shownState = goal.state }
+		.onChange(of: goal.state) { old, new in
+			if plays(from: old, to: new) { bursts += 1 }
+			shownState = new
+		}
 		.accessibilityHidden(true)
 	}
 }

@@ -45,7 +45,7 @@ struct AccountsScreen: View {
 			if model.list == nil {
 				ScreenState(kind: .loading)
 			} else if model.onBudget.isEmpty, model.offBudget.isEmpty, model.closed.isEmpty {
-				EmptyState("Your accounts start here", symbol: "building.columns", message: "Add a checking account, a card or a loan to see its balance and register.") {
+				EmptyState(titles: DelightWords.Empty.accountsTitles, symbol: "building.columns", message: DelightWords.Empty.accountsMessage) {
 					Button("New Account") { isCreating = true }
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)
@@ -352,7 +352,7 @@ private struct NewAccountSheet: View {
 
 /// Actual's close: a balance moves to another account as a "Closing account"
 /// transfer, with an envelope when it leaves the budget.
-private struct CloseAccountSheet: View {
+struct CloseAccountSheet: View {
 	let model: AccountsModel
 	let account: AccountDetail
 	@State private var values: AssetValuesModel
@@ -367,11 +367,18 @@ private struct CloseAccountSheet: View {
 	@State private var envelopes: [EnvelopeGroup] = []
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.identities) private var identities
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
-	init(model: AccountsModel, account: AccountDetail, workspace: WorkspaceModel) {
+	init(model: AccountsModel, account: AccountDetail, workspace: WorkspaceModel, destination: String? = nil) {
 		self.model = model
 		self.account = account
+		_destination = State(initialValue: destination)
 		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: account.id))
+	}
+
+	private func closed() {
+		dismiss()
+		toasts?.offerUndo("Closed \(account.name)", in: model.workspace)
 	}
 
 	var body: some View {
@@ -387,13 +394,14 @@ private struct CloseAccountSheet: View {
 							problem = closingValue.problem
 							return
 						}
-						if await model.closeValued(account.id, date: CivilDate.text(closingDate), value: value, inline: { problem = $0 }) { dismiss() }
+						if await model.closeValued(account.id, date: CivilDate.text(closingDate), value: value, inline: { problem = $0 }) { closed() }
 					} else if await model.close(account.id, transferTo: destination, category: category) {
-						dismiss()
+						closed()
 					}
 				}
 			}
 			.buttonStyle(.destructive)
+			.keyboardShortcut(.defaultAction)
 			.disabled(!needsValue && account.total != 0 && destination == nil)
 			.accessibilityIdentifier("closeAccount.close")
 		}

@@ -127,6 +127,7 @@ private struct RowField {
 		let host = NSHostingView(rootView: EditingCell(screen: screen).frame(width: 140, height: 26))
 		host.frame.size = CGSize(width: 200, height: 40)
 		window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.contentView = host
 		host.layoutSubtreeIfNeeded()
 		try #require(view?.currentEditor() != nil, "the field took focus when it appeared")

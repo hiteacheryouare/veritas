@@ -13,12 +13,16 @@ public final class BridgeModel {
 
 	/// `sharedFolder` in the person's real home, which both sandboxes reach
 	/// through their entitlements. `homeDirectoryForCurrentUser` would be the
-	/// app's own container.
+	/// app's own container. A Debug build keeps to `debug/` inside it, so a test
+	/// run killed before it cleans up never leaves a budget AI apps can see.
 	public nonisolated static var sharedRoot: URL? {
 		guard let home = getpwuid(getuid())?.pointee.pw_dir else { return nil }
-		return URL(filePath: String(cString: home), directoryHint: .isDirectory)
+		var root = URL(filePath: String(cString: home), directoryHint: .isDirectory)
 			.appending(path: sharedFolder, directoryHint: .isDirectory)
-			.appending(path: "bridge", directoryHint: .isDirectory)
+		#if DEBUG
+		root.append(path: "debug", directoryHint: .isDirectory)
+		#endif
+		return root.appending(path: "bridge", directoryHint: .isDirectory)
 	}
 
 	public private(set) var budgetId: String?

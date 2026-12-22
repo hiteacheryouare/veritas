@@ -67,6 +67,13 @@ struct DashboardScreen: View {
 		.onChange(of: model.sheet?.id) {
 			if let openedID, model.sheet?.cards.contains(where: { $0.id == openedID }) != true { self.openedID = nil }
 		}
+		.onChange(of: openedID, initial: true) {
+			if openedID != nil, workspace.destination == .screen(.reports) {
+				workspace.pageBack = { open(nil) }
+			} else if openedID == nil {
+				workspace.pageBack = nil
+			}
+		}
 	}
 
 	private func open(_ card: DashboardCard?) {
@@ -88,7 +95,7 @@ struct DashboardScreen: View {
 				Group {
 					if let sheet = model.sheet {
 						if sheet.cards.isEmpty {
-							EmptyState("Nothing on \(sheet.name) yet", symbol: "square.grid.2x2", message: "Add cards for spending, net worth or a forecast, then arrange them.") {
+							EmptyState(titles: DelightWords.Empty.dashboardTitles(sheet.name), symbol: "square.grid.2x2", message: DelightWords.Empty.dashboardMessage) {
 								if model.canEdit { addMenu.fixedSize() }
 							}
 							.frame(maxWidth: .infinity, minHeight: 240)
@@ -97,7 +104,7 @@ struct DashboardScreen: View {
 							DashboardGrid(sheet: sheet, model: model, openedID: openedID, morphSpace: morphSpace, open: { open($0) }, configure: { configuring = $0 }, remove: { removing = $0 })
 						}
 					} else if !model.sheets.isEmpty || !model.canEdit {
-						EmptyState("No dashboards", symbol: "rectangle.3.group", message: "Dashboards you add show here.") {}
+						EmptyState(titles: DelightWords.Empty.dashboardsTitles, symbol: "rectangle.3.group", message: DelightWords.Empty.dashboardsMessage) {}
 							.frame(maxWidth: .infinity, minHeight: 240)
 					}
 				}

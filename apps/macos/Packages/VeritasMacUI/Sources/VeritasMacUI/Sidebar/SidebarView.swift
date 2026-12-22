@@ -118,21 +118,36 @@ struct SidebarView: View {
 			let items = await model.pinnedItems()
 			if items != pinned { pinned = items }
 		}
-		.safeAreaInset(edge: .top, spacing: 0) {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				SidebarLockup()
-				BudgetSwitcher(model: model)
+		.safeAreaBar(edge: .top, spacing: 0) {
+			SeasonalReader(model: model) { seasonal in
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					SidebarLockup(seasonal: seasonal)
+					VStack(alignment: .leading, spacing: Spacing.s0) {
+						BudgetSwitcher(model: model)
+						if let age = seasonal.budgetAge {
+							Text(SeasonalWords.birthday(age))
+								.font(.text(.caption))
+								.foregroundStyle(.textSecondary)
+								.accessibilityIdentifier("sidebar.birthday")
+						}
+					}
+				}
+				.padding(.horizontal, Spacing.s4)
+				.padding(.vertical, Spacing.s2)
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.background {
+					SeasonalHeaderLayer(state: seasonal, lockupCenter: CGPoint(x: Spacing.s4 + VeritasLockup.width(capHeight: SidebarLockup.capHeight) / 2, y: Spacing.s2 + SidebarLockup.capHeight))
+				}
+				.clipped()
 			}
-			.padding(.horizontal, Spacing.s4)
-			.padding(.vertical, Spacing.s2)
 		}
-		.safeAreaInset(edge: .bottom, spacing: 0) {
+		.safeAreaBar(edge: .bottom, spacing: 0) {
 			SettingsRow(isCurrent: model.isSettingsShown) {
 				model.go(to: .screen(.settings))
 			}
 			.padding(.top, Spacing.s2)
-			.background(.bar)
 		}
+		.scrollEdgeEffectStyle(.soft, for: .vertical)
 	}
 
 	/// Changes the section order or what's hidden, in the preference Settings › Sidebar writes too.

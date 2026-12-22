@@ -54,6 +54,7 @@
 	--color-accent-ring: #23169c;
 	--color-accent-mark: #23169c;
 	--color-accent-soft: rgba(35, 22, 156, 0.1);
+	--color-accent-fill-glass: #23169c;
 
 	--color-info-fill: #007ea7;
 	--color-info-on-fill: #ffffff;
@@ -94,6 +95,7 @@
 	--color-danger-edge: #e99ba6;
 	--color-danger-ring: #c30225;
 	--color-danger-mark: #db162f;
+	--color-danger-fill-glass: #c40125;
 
 	--color-neutral-fill: #6e6e78;
 	--color-neutral-on-fill: #f5f5f7;
@@ -192,6 +194,7 @@
 	--color-accent-ring: #98acff;
 	--color-accent-mark: #98acff;
 	--color-accent-soft: rgba(152, 172, 255, 0.14);
+	--color-accent-fill-glass: #3b2fc0;
 
 	--color-info-fill: #007ea7;
 	--color-info-on-fill: #ffffff;
@@ -232,6 +235,7 @@
 	--color-danger-edge: #784c4c;
 	--color-danger-ring: #ff908a;
 	--color-danger-mark: #ff908a;
+	--color-danger-fill-glass: #c40125;
 
 	--color-neutral-fill: #6e6e78;
 	--color-neutral-on-fill: #f5f5f7;

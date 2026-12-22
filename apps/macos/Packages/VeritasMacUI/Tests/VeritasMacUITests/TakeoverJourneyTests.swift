@@ -306,7 +306,7 @@ struct TakeoverJourneyTests {
 
 	// MARK: Bill editor at the smallest window
 
-	/// The window's minimum is 900 × 560. The editor's card must fit inside it,
+	/// A 900 × 560 window, under the 927 minimum. The editor's card must fit inside it,
 	/// its body must scroll, and Save must stay on screen.
 	@Test func theBillEditorFitsAndScrollsInA560TallWindow() async throws {
 		try await withBudget { workspace in

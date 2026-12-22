@@ -108,6 +108,12 @@ extension AccentSystemControlsTests {
 			self.bytes = bytes
 		}
 
+		func matches(_ other: Pixels) -> Bool {
+			bytes.count == other.bytes.count && bytes.withUnsafeBytes { a in
+				other.bytes.withUnsafeBytes { b in memcmp(a.baseAddress!, b.baseAddress!, a.count) == 0 }
+			}
+		}
+
 		func channels(_ x: Int, _ y: Int) -> (Int, Int, Int) {
 			let i = (y * width + x) * 4
 			return (Int(bytes[i]), Int(bytes[i + 1]), Int(bytes[i + 2]))
@@ -119,12 +125,22 @@ extension AccentSystemControlsTests {
 		}
 	}
 
-	fileprivate func snapshot(_ host: NSView, settle: Double = 0.5) throws -> Pixels {
+	/// Drawn every 20 ms until three drawings in a row match, so a drawing waits only as
+	/// long as AppKit takes to settle, up to a second.
+	fileprivate func snapshot(_ host: NSView) throws -> Pixels {
 		host.layoutSubtreeIfNeeded()
-		RunLoop.main.run(until: .now.addingTimeInterval(settle))
-		let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-		host.cacheDisplay(in: host.bounds, to: rep)
-		return Pixels(rep)
+		var last: Pixels?
+		var unchanged = 0
+		for _ in 0..<50 {
+			RunLoop.main.run(until: .now.addingTimeInterval(0.02))
+			let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+			host.cacheDisplay(in: host.bounds, to: rep)
+			let pixels = Pixels(rep)
+			unchanged = last.map(pixels.matches) == true ? unchanged + 1 : 0
+			if unchanged == 2 { return pixels }
+			last = pixels
+		}
+		return try #require(last)
 	}
 
 	fileprivate static func lum(_ c: RGBA) -> Double { Contrast.ratio(c, RGBA(0x000000)) }
@@ -176,13 +192,20 @@ extension AccentSystemControlsTests {
 		var failures: [String] = []
 		var measured = 0
 		for preset in AccentPreset.allCases {
-			AccentSelection.shared.choice = .preset(preset)
 			for dark in [true, false] {
 				for place in Place.allCases {
 					let size = CGSize(width: 520, height: 260)
-					let on = try snapshot(host(Placed(kind: kind, place: place, isOn: true), dark: dark, size: size))
-					let off = try snapshot(host(Placed(kind: kind, place: place, isOn: false), dark: dark, size: size))
+					var pair: (on: Pixels, off: Pixels)?
+					// ToBudgetCardTests resets the shared accent in parallel, so each pair is drawn
+					// right after the preset is set, and again if the accent changed under it.
+					for _ in 0..<3 where pair == nil {
+						AccentSelection.shared.choice = .preset(preset)
+						let on = try snapshot(host(Placed(kind: kind, place: place, isOn: true), dark: dark, size: size))
+						let off = try snapshot(host(Placed(kind: kind, place: place, isOn: false), dark: dark, size: size))
+						if AccentSelection.shared.choice == .preset(preset) { pair = (on, off) }
+					}
 					await Task.yield()
+					let (on, off) = try #require(pair, "\(preset.title) held still for one pair")
 					let label = "\(preset.title), \(dark ? "dark" : "light"), \(place.rawValue)"
 					guard let found = markContrast(on: on, off: off) else {
 						failures.append("\(label): no box drawn")

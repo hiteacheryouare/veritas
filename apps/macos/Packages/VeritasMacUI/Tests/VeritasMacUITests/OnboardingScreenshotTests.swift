@@ -5,8 +5,9 @@ import VeritasCore
 import VeritasKit
 @testable import VeritasMacUI
 
-/// Renders every onboarding screen, light and dark, into target/screenshots/onboarding
-/// for design review (§5.3). Offscreen, so it needs no UI automation permission.
+/// Renders every onboarding screen, light and dark, at the two-pane size and
+/// the narrow one, into target/screenshots/onboarding for design review (§5.3).
+/// Offscreen, so it needs no UI automation permission.
 @MainActor
 struct OnboardingScreenshotTests {
 	static let output = URL(filePath: #filePath)
@@ -28,10 +29,18 @@ struct OnboardingScreenshotTests {
 		return flow
 	}
 
-	private func shot(_ step: OnboardingFlow.Step, named name: String, source: OnboardingFlow.Source = .fresh, prepare: (OnboardingFlow) -> Void = { _ in }) async throws {
+	private func shot(
+		_ step: OnboardingFlow.Step,
+		named name: String,
+		source: OnboardingFlow.Source = .fresh,
+		sizes: [CGSize] = [CGSize(width: 1280, height: 800), CGSize(width: 900, height: 560)],
+		prepare: (OnboardingFlow) -> Void = { _ in }
+	) async throws {
 		let flow = try await flow(at: step, source: source)
 		prepare(flow)
-		try render(OnboardingView(flow: flow, chooseZip: {}).frame(width: 1028, height: 700), named: name)
+		for size in sizes {
+			try render(OnboardingView(flow: flow, chooseZip: {}).frame(width: size.width, height: size.height), named: "\(name)-\(Int(size.width))")
+		}
 	}
 
 	@Test func hello() async throws { try await shot(.hello, named: "1-hello") }
@@ -56,7 +65,42 @@ struct OnboardingScreenshotTests {
 		}
 	}
 
-	@Test func importFile() async throws { try await shot(.importFile, named: "11-import", source: .actual) }
+	@Test func envelopes() async throws { try await shot(.envelopes, named: "11-envelopes") }
+
+	@Test func incomeTyped() async throws {
+		try await shot(.income, named: "12-income-typed") { flow in
+			flow.paycheckText = "2,400.50"
+			flow.cadence = .everyTwoWeeks
+		}
+	}
+
+	@Test func incomeWithThePayday() async throws {
+		try await AppClock.$override.withValue(AppClock(day: "2026-12-21")) {
+			let wholeQuestion = [CGSize(width: 1280, height: 1000), CGSize(width: 900, height: 1100)]
+			try await shot(.income, named: "12b-income-payday", sizes: wholeQuestion) { flow in
+				flow.paycheckText = "2,400.50"
+				flow.cadence = .twiceMonthly
+				flow.picksNextPayday = true
+				flow.nextPayday = CivilDate.date("2027-01-05") ?? flow.nextPayday
+			}
+			try await shot(.income, named: "12d-income-payday-last-day", sizes: wholeQuestion) { flow in
+				flow.paycheckText = "2,400.50"
+				flow.cadence = .monthly
+				flow.picksNextPayday = true
+				flow.nextPayday = CivilDate.date("2026-12-30") ?? flow.nextPayday
+			}
+			try await shot(.income, named: "12c-income-payday-refused", sizes: wholeQuestion) { flow in
+				flow.paycheckText = "2,400.50"
+				flow.cadence = .weekly
+				flow.picksNextPayday = true
+				flow.nextPayday = CivilDate.date("2026-12-20") ?? flow.nextPayday
+			}
+		}
+	}
+
+	@Test func assign() async throws { try await shot(.assign, named: "13-assign") }
+	@Test func importFile() async throws { try await shot(.importFile, named: "14-import", source: .actual) }
+	@Test func ynab() async throws { try await shot(.importFile, named: "15-import-ynab", source: .ynab) }
 
 	private func render(_ view: some View, named name: String) throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)

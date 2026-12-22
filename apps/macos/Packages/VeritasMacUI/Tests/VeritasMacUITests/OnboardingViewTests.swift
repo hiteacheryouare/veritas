@@ -22,7 +22,7 @@ struct OnboardingViewTests {
 	func continueStaysInAShortWindow(at step: OnboardingFlow.Step) async throws {
 		let flow = try await flow(at: step)
 		let texts = try DrawnText.texts(in: OnboardingView(flow: flow, chooseZip: {}), size: CGSize(width: 1280, height: 420))
-		#expect(texts.contains(OnboardingWords.Chrome.continue), "\(step): \(texts)")
+		#expect(texts.contains { $0.split(separator: " ").contains(Substring(OnboardingWords.Chrome.continue)) }, "\(step): \(texts)")
 	}
 
 	private func flow(at step: OnboardingFlow.Step) async throws -> OnboardingFlow {
@@ -38,6 +38,10 @@ struct OnboardingViewTests {
 		}
 		try #require(flow.step == step, "reached \(step)")
 		return flow
+	}
+
+	@Test func theBankFileStepSendsACSVToTheFileMenuItemThatTakesIt() {
+		#expect(OnboardingWords.BankFile.csvElsewhere.contains("File › \(VeritasCommands.importMenu) › \(VeritasCommands.bankFile)"))
 	}
 
 	@Test func celebrationsAndNudgesHoldsTheHintReset() {

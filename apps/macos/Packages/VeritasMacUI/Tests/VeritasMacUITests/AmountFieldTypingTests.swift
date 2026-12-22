@@ -61,6 +61,7 @@ private struct Typing {
 		let host = NSHostingView(rootView: AmountTextField(field: field) { _ in }.frame(width: 140, height: 26))
 		host.frame.size = CGSize(width: 200, height: 40)
 		window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.contentView = host
 		host.layoutSubtreeIfNeeded()
 		view = try #require(Self.field(in: host))

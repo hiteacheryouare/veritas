@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 use veritas_ffi::{
 	CancelToken, Command, DepositCadence, EntityKind, FfiError, Month, NumberStyle, Session,
 	TaxBucket, TaxBucketChange, TaxSummary, TaxTagChange, TaxTagMeaning, TransactionDraft,
-	TypicalDeposit, TypicalDepositInput, WrappedFact, WrappedReport,
+	WrappedFact, WrappedReport,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -1410,76 +1410,6 @@ fn the_entity_name_is_one_undo_step_survives_a_reopen_and_actual_reads_the_file(
 			("migration.offered".to_owned(), "0".to_owned()),
 			("schema_version".to_owned(), "1".to_owned()),
 		]
-	);
-}
-
-#[test]
-fn the_typical_deposit_survives_undo_a_reopen_and_rides_in_the_exported_file() {
-	let scratch = Scratch::new("typical-deposit");
-	let session = import(&scratch);
-	assert_eq!(session.typical_deposit().unwrap(), None);
-
-	let deposit = TypicalDepositInput {
-		amount: 240_000,
-		cadence: DepositCadence::EveryTwoWeeks,
-		account_id: Some(CHECKING.to_owned()),
-	};
-	perform(
-		&session,
-		Command::SetTypicalDeposit {
-			deposit: Some(deposit.clone()),
-		},
-	);
-	let expected = TypicalDeposit {
-		amount: 240_000,
-		cadence: DepositCadence::EveryTwoWeeks,
-		account_id: Some(CHECKING.to_owned()),
-	};
-	assert_eq!(session.typical_deposit().unwrap(), Some(expected.clone()));
-	refused(
-		&session,
-		Command::SetTypicalDeposit {
-			deposit: Some(TypicalDepositInput {
-				amount: 0,
-				..deposit.clone()
-			}),
-		},
-	);
-
-	session.undo().unwrap();
-	assert_eq!(session.typical_deposit().unwrap(), None);
-	session.redo().unwrap();
-
-	let session = reopen(&scratch, session);
-	assert_eq!(session.typical_deposit().unwrap(), Some(expected));
-
-	let Some(oracle) = oracle() else {
-		return;
-	};
-	let zip = scratch.join("deposit.zip");
-	export(&session, &zip);
-	let dump = node(&oracle, &["dump", &zip]);
-	let meta = veritas_rows(&dump, "veritas_meta", "key");
-	assert!(
-		meta.contains(&(
-			"paycheck.typical_deposit".to_owned(),
-			format!(r#"{{"amount":240000,"cadence":"every_two_weeks","account_id":"{CHECKING}"}}"#)
-		)),
-		"{meta:?}"
-	);
-	assert!(
-		!actual_tables(&dump).to_string().contains("typical_deposit"),
-		"no Actual table holds it"
-	);
-
-	perform(&session, Command::SetTypicalDeposit { deposit: None });
-	let cleared = scratch.join("cleared.zip");
-	export(&session, &cleared);
-	let dump = node(&oracle, &["dump", &cleared]);
-	assert!(
-		!veritas_rows(&dump, "veritas_meta", "key")
-			.iter()
-			.any(|(key, _)| key == "paycheck.typical_deposit")
 	);
 }
 
@@ -3762,4 +3692,101 @@ fn an_unknown_bucket_counts_in_no_known_total_and_comes_back_on_undo_after_the_m
 	let session = reopen(&scratch, session);
 	assert_eq!(unknown(&session), Some((None, true)));
 	only_known(&session);
+}
+
+#[test]
+fn bl5_the_paycheck_answer_becomes_one_income_bill_that_waits_for_paid_and_leaves_to_budget_alone()
+{
+	let scratch = Scratch::new("paycheck-bill");
+	let session = block_on(Session::create_budget(
+		"Paycheck".to_owned(),
+		scratch.budget(),
+		veritas_ffi::NumberFormat {
+			currency: Some("USD".to_owned()),
+			style: NumberStyle::CommaDot,
+			hide_decimals: false,
+			symbol_first: None,
+			symbol_space: None,
+		},
+		veritas_ffi::NewBudgetOptions {
+			retirement_401k: false,
+			hsa: false,
+			accounts: vec![veritas_ffi::NewAccount {
+				name: "Main".to_owned(),
+				kind: veritas_ffi::NewAccountKind::Checking,
+				starting_balance: 150_000,
+				loan: None,
+			}],
+		},
+		CancelToken::new(),
+	))
+	.unwrap();
+	let main = session.overview().unwrap().groups[0].accounts[0].id.clone();
+	let to_budget = || {
+		session
+			.budget_month(NOVEMBER, TODAY.to_owned())
+			.unwrap()
+			.to_budget
+	};
+	let before = to_budget();
+	let paychecks = || {
+		session
+			.bills(TODAY.to_owned())
+			.unwrap()
+			.into_iter()
+			.filter(|bill| bill.name.as_deref() == Some("Paycheck"))
+			.collect::<Vec<_>>()
+	};
+	assert!(paychecks().is_empty());
+
+	refused(
+		&session,
+		Command::CreatePaycheckBill {
+			amount: 0,
+			cadence: DepositCadence::Monthly,
+			account_id: Some(main.clone()),
+			next_payday: None,
+		},
+	);
+	perform(
+		&session,
+		Command::CreatePaycheckBill {
+			amount: 240_000,
+			cadence: DepositCadence::Varies,
+			account_id: Some(main.clone()),
+			next_payday: None,
+		},
+	);
+	perform(
+		&session,
+		Command::CreatePaycheckBill {
+			amount: 240_000,
+			cadence: DepositCadence::EveryTwoWeeks,
+			account_id: None,
+			next_payday: None,
+		},
+	);
+	assert!(paychecks().is_empty());
+
+	let paycheck = Command::CreatePaycheckBill {
+		amount: 240_050,
+		cadence: DepositCadence::EveryTwoWeeks,
+		account_id: Some(main.clone()),
+		next_payday: None,
+	};
+	perform(&session, paycheck.clone());
+	perform(&session, paycheck);
+	let made = paychecks();
+	assert_eq!(made.len(), 1);
+	let bill = &made[0];
+	assert!(bill.is_income);
+	assert!(!bill.auto_post);
+	assert_eq!(bill.scheduled_amount, Some(240_050));
+	assert_eq!(bill.account_id.as_deref(), Some(main.as_str()));
+	assert_eq!(bill.payee_id, None);
+	assert_eq!(bill.next_date.as_deref(), Some("2026-11-27"));
+	assert_eq!(to_budget(), before);
+
+	session.undo().unwrap();
+	assert!(paychecks().is_empty());
 }

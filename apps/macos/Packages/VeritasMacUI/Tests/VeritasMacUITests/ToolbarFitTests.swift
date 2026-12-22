@@ -56,6 +56,7 @@ enum ToolbarProbe {
 		let assistant = AssistantSettings(defaults: defaults, availability: FixedAvailability(.available))
 		assistant.isOn = true
 		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 800), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.isReleasedWhenClosed = false
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true

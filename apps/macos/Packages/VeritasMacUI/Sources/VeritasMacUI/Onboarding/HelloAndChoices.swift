@@ -8,41 +8,47 @@ struct HelloStep: View {
 	let advance: () -> Void
 	let isCovered: Bool
 	let lockupMoved: (CGRect) -> Void
+	@Environment(\.onboardingLockupInQuestion) private var drawsLockup
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			VeritasLockup(capHeight: EmptyStateView.lockupCapHeight)
-				.foregroundStyle(.textOnBrand)
-				.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { lockupMoved($0) }
-				.padding(.bottom, Spacing.s5)
-			VStack(alignment: .leading, spacing: Spacing.s4) {
+		VStack(alignment: .leading, spacing: 0) {
+			Spacer(minLength: Spacing.s8)
+			VStack(alignment: .leading, spacing: Spacing.s5) {
+				if drawsLockup {
+					VeritasLockup(capHeight: EmptyStateView.lockupCapHeight)
+						.foregroundStyle(Color.accent)
+						.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { lockupMoved($0) }
+						.opacity(isCovered ? 0 : 1)
+						.accessibilityHidden(true)
+				}
 				Text(OnboardingWords.Hello.title)
-					.font(.text(.showcase, weight: .bold))
-					.foregroundStyle(.textOnBrand)
+					.font(.text(.display, weight: .bold))
+					.foregroundStyle(.textPrimary)
+					.fixedSize(horizontal: false, vertical: true)
 					.accessibilityAddTraits(.isHeader)
 				Text(OnboardingWords.Hello.line)
-					.font(.text(.title))
-					.foregroundStyle(.textOnBrandSecondary)
-				HStack(spacing: Spacing.s3) {
-					Button(OnboardingWords.Hello.start, action: advance)
-						.buttonStyle(.secondary)
-						.keyboardShortcut(.defaultAction)
-						.accessibilityIdentifier("onboarding.continue")
-					Text(OnboardingWords.Hello.returnHint)
-						.font(.text(.body))
-						.foregroundStyle(.textOnBrandSecondary)
-				}
-				.padding(.top, Spacing.s2)
+					.font(.text(.heading))
+					.foregroundStyle(.textSecondary)
+					.lineSpacing(Spacing.s0)
+					.fixedSize(horizontal: false, vertical: true)
 			}
-			.offset(y: isCovered ? Spacing.s3 : 0)
-			.opacity(isCovered ? 0 : 1)
-			.accessibilityHidden(isCovered)
-			.motion(.sheet, value: isCovered)
+			Spacer(minLength: Spacing.s6)
+			HStack(spacing: Spacing.s3) {
+				Button(OnboardingWords.Hello.start, action: advance)
+					.primaryAction()
+					.accessibilityIdentifier("onboarding.continue")
+				Text(OnboardingWords.Hello.returnHint)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+			}
 		}
-		.frame(maxWidth: 640, alignment: .leading)
 		.padding(.horizontal, Spacing.s7)
-		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 		.padding(.bottom, Spacing.s7)
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+		.offset(y: isCovered ? Spacing.s3 : 0)
+		.opacity(isCovered ? 0 : 1)
+		.accessibilityHidden(isCovered)
+		.motion(.sheet, value: isCovered)
 	}
 }
 
@@ -52,16 +58,14 @@ struct SourceStep: View {
 
 	var body: some View {
 		StepScroll {
-			SaysText(OnboardingWords.Source.title)
-			SaysLine(OnboardingWords.Source.line)
-			VStack(spacing: Spacing.s2) {
+			StepHeading(title: OnboardingWords.Source.title, line: OnboardingWords.Source.line)
+			LazyVGrid(columns: answerColumns, alignment: .leading, spacing: Spacing.s3) {
 				ForEach(flow.sources, id: \.self) { source in
 					AnswerTile(title(source), line: line(source), isSelected: flow.source == source, identifier: "onboarding.source.\(String(describing: source))") {
 						flow.choose(source: source)
 					}
 				}
 			}
-			.frame(maxWidth: 480)
 		} actions: {
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
@@ -78,12 +82,12 @@ struct SourceStep: View {
 		}
 	}
 
-	private func line(_ source: OnboardingFlow.Source) -> String? {
+	private func line(_ source: OnboardingFlow.Source) -> String {
 		switch source {
 		case .actual: OnboardingWords.Source.actualLine
 		case .ynab: OnboardingWords.Source.ynabLine
 		case .bankFile: OnboardingWords.Source.bankFileLine
-		case .fresh: nil
+		case .fresh: OnboardingWords.Source.freshLine
 		}
 	}
 }
@@ -94,14 +98,12 @@ struct ExperienceStep: View {
 
 	var body: some View {
 		StepScroll {
-			SaysText(OnboardingWords.Experience.title)
-			SaysLine(OnboardingWords.Experience.line)
-			VStack(spacing: Spacing.s2) {
+			StepHeading(title: OnboardingWords.Experience.title, line: OnboardingWords.Experience.line)
+			LazyVGrid(columns: answerColumns, alignment: .leading, spacing: Spacing.s3) {
 				tile(.experienced, OnboardingWords.Experience.experiencedTitle, OnboardingWords.Experience.experiencedLine)
 				tile(.some, OnboardingWords.Experience.someTitle, OnboardingWords.Experience.someLine)
 				tile(.new, OnboardingWords.Experience.newTitle, OnboardingWords.Experience.newLine)
 			}
-			.frame(maxWidth: 480)
 		} actions: {
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
@@ -116,22 +118,36 @@ struct ExperienceStep: View {
 	}
 }
 
+/// The last screen of an import, on the delight allow-list: the budget as it
+/// will open sits in the preview, and this says what the month needs.
 struct ReadyStep: View {
 	let flow: OnboardingFlow
 	let advance: () -> Void
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@State private var hasArrived = false
 
 	var body: some View {
 		StepScroll {
-			SaysText(OnboardingWords.Ready.title)
-			if let line = flow.readyLine {
-				SaysLine(line)
-					.accessibilityIdentifier("onboarding.readyLine")
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				Image(systemName: "checkmark.circle.fill")
+					.font(.text(.display))
+					.foregroundStyle(Color.moneyAvailable)
+					.scaleEffect(hasArrived || reduceMotion ? 1 : 0.6)
+					.opacity(hasArrived ? 1 : 0)
+					.motion(.sheet, value: hasArrived)
+					.accessibilityHidden(true)
+				SaysText(OnboardingWords.Ready.title)
+				if let line = flow.readyLine {
+					SaysLine(line)
+						.accessibilityIdentifier("onboarding.readyLine")
+				}
 			}
 		} actions: {
 			Button(OnboardingWords.Ready.open, action: advance)
 				.primaryAction()
 				.accessibilityIdentifier("onboarding.continue")
 		}
+		.onAppear { hasArrived = true }
 	}
 }
 
@@ -141,13 +157,12 @@ struct BankFileStep: View {
 
 	var body: some View {
 		StepScroll {
-			SaysText(OnboardingWords.BankFile.title)
-			SaysLine(OnboardingWords.BankFile.line)
+			StepHeading(title: OnboardingWords.BankFile.title, line: OnboardingWords.BankFile.line)
 			if flow.bankFileAccounts.count > 1 {
 				HStack(spacing: Spacing.s3) {
 					Text(OnboardingWords.BankFile.account)
 						.font(.text(.body))
-						.foregroundStyle(.textOnBrandSecondary)
+						.foregroundStyle(.textSecondary)
 					Picker(OnboardingWords.BankFile.account, selection: Binding(
 						get: { flow.bankFileTarget?.id ?? "" },
 						set: { flow.bankFileAccountID = $0 }
@@ -167,15 +182,12 @@ struct BankFileStep: View {
 					.accessibilityIdentifier("onboarding.bankFile.result")
 			}
 		} actions: {
-			HStack(spacing: Spacing.s3) {
-				Button(flow.bankFileResult == nil ? OnboardingWords.BankFile.choose : OnboardingWords.BankFile.chooseAnother) { flow.chooseBankFile() }
-					.buttonStyle(.secondary)
-					.controlSize(.large)
-					.accessibilityIdentifier("onboarding.bankFile.choose")
-				Button(OnboardingWords.Chrome.continue, action: advance)
-					.primaryAction()
-					.accessibilityIdentifier("onboarding.continue")
-			}
+			Button(flow.bankFileResult == nil ? OnboardingWords.BankFile.choose : OnboardingWords.BankFile.chooseAnother) { flow.chooseBankFile() }
+				.secondaryAction()
+				.accessibilityIdentifier("onboarding.bankFile.choose")
+			Button(OnboardingWords.Chrome.continue, action: advance)
+				.primaryAction()
+				.accessibilityIdentifier("onboarding.continue")
 		}
 	}
 }

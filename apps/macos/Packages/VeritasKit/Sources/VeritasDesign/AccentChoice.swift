@@ -327,7 +327,22 @@ public enum ContrastSurfaces {
 public final class AccentSelection: Observable, @unchecked Sendable {
 	public static let storageKey = "accent"
 	public static let customStorageKey = "accentCustom"
-	public static let shared = AccentSelection()
+	public static let shared = AccentSelection(defaults: sharedDefaults)
+	nonisolated(unsafe) static let sharedDefaults = sharedStore()
+
+	/// The standard defaults, except in a unit test process, which starts from a cleared
+	/// suite of its own so no other run's choice reaches it (as `AppPreferences` does).
+	private static func sharedStore() -> UserDefaults {
+		#if DEBUG
+		let suite = "veritas-unit-test-accent-\(ProcessInfo.processInfo.processIdentifier)"
+		if ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName), let defaults = UserDefaults(suiteName: suite) {
+			defaults.removePersistentDomain(forName: suite)
+			atexit { UserDefaults().removePersistentDomain(forName: "veritas-unit-test-accent-\(getpid())") }
+			return defaults
+		}
+		#endif
+		return .standard
+	}
 
 	private struct State {
 		var choice: AccentChoice

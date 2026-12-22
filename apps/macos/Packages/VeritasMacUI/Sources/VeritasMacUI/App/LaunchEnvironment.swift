@@ -45,6 +45,9 @@ enum LaunchEnvironment {
 		guard !hasStubBridgeCleanup else { return }
 		hasStubBridgeCleanup = true
 		let root = BridgeModel.sharedRoot
+		// Debug builds wrote straight into the Release folder until 2026-12-21.
+		let releaseRoot = root?.deletingLastPathComponent().deletingLastPathComponent().appending(path: "bridge", directoryHint: .isDirectory)
+		_ = removeLeftoverStubBridge(isStub: StubLaunch.current != nil, root: releaseRoot)
 		guard removeLeftoverStubBridge(isStub: StubLaunch.current != nil, root: root), stubUsesSharedBridge else { return }
 		NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
 			_ = removeLeftoverStubBridge(isStub: true, root: root)

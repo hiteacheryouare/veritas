@@ -10,9 +10,11 @@ struct BillList: View {
 	let bills: [BillSummary]
 	let model: BillsModel
 
-	/// Each column's widest; every one but Next gives up to 40% of it before the bill's name truncates.
+	/// Each column's widest. When the list is narrow the name gives first, down to `nameLeast`,
+	/// then the others down to a share of their width. Amounts never give: they keep their figures.
 	enum Column {
 		static let name: CGFloat = 140
+		static let nameLeast: CGFloat = 96
 		static let amount: CGFloat = 190
 		static let when: CGFloat = 170
 		static let route: CGFloat = 190
@@ -56,16 +58,16 @@ struct BillList: View {
 
 	private var header: some View {
 		HStack(spacing: Spacing.s4) {
-			Text("Bill").frame(minWidth: Column.name, maxWidth: .infinity, alignment: .leading)
-			Text("Amount").billColumn(Column.amount, alignment: .trailing)
-			Text("When").billColumn(Column.when, alignment: .leading)
+			Text("Bill").frame(minWidth: Column.nameLeast, maxWidth: .infinity, alignment: .leading)
+			Text("Amount").fixedSize(horizontal: true, vertical: false).frame(maxWidth: Column.amount, alignment: .trailing)
+			Text("When").billColumn(Column.when, alignment: .leading, keeping: 0.5)
 			if showsDetails {
-				Text("From → To").billColumn(Column.route, alignment: .leading)
+				Text("From → To").billColumn(Column.route, alignment: .leading, keeping: 0.5)
 			}
 			if showsPosting {
-				Text(isStopped ? "State" : "Posting").billColumn(Column.posting, alignment: .leading)
+				Text(isStopped ? "State" : "Posting").billColumn(Column.posting, alignment: .leading, keeping: 0.4)
 			}
-			Text(isStopped ? "" : "Next").frame(width: Column.last, alignment: .trailing)
+			Text(isStopped ? "" : "Next").billColumn(Column.last, alignment: .trailing, keeping: 0.75)
 			Color.clear.frame(width: Column.more)
 		}
 		.font(.text(.caption))
@@ -79,6 +81,7 @@ private struct BillRow: View {
 	let bill: BillSummary
 	let model: BillsModel
 	let showsDetails: Bool
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	/// MIG-6.2: the Veritas display name first, then Actual's, then the payee.
 	private var name: String { bill.displayName ?? bill.name ?? bill.payeeName ?? "Unnamed bill" }
@@ -108,26 +111,27 @@ private struct BillRow: View {
 						.font(.text(.body, weight: .semibold))
 						.lineLimit(1)
 				}
-				.frame(minWidth: BillList.Column.name, maxWidth: .infinity, alignment: .leading)
+				.frame(minWidth: BillList.Column.nameLeast, maxWidth: .infinity, alignment: .leading)
 				Group {
 					if let amount {
 						BillAmountLabel(amount: amount, isIncome: bill.isIncome, format: model.format)
+							.fixedSize(horizontal: true, vertical: false)
 					}
 				}
-				.billColumn(BillList.Column.amount, alignment: .trailing)
+				.frame(maxWidth: BillList.Column.amount, alignment: .trailing)
 				Text(when)
 					.foregroundStyle(.textSecondary)
 					.lineLimit(1)
-					.billColumn(BillList.Column.when, alignment: .leading)
+					.billColumn(BillList.Column.when, alignment: .leading, keeping: 0.5)
 				if showsDetails {
 					Text(model.route(bill))
 						.foregroundStyle(.textSecondary)
 						.lineLimit(1)
-						.billColumn(BillList.Column.route, alignment: .leading)
+						.billColumn(BillList.Column.route, alignment: .leading, keeping: 0.5)
 				}
 				if showsDetails || !isActive {
 					postingLabel
-						.billColumn(BillList.Column.posting, alignment: .leading)
+						.billColumn(BillList.Column.posting, alignment: .leading, keeping: 0.4)
 				}
 				Group {
 					if isActive {
@@ -143,7 +147,7 @@ private struct BillRow: View {
 							.accessibilityIdentifier("bill.\(bill.id).resume")
 					}
 				}
-				.frame(width: BillList.Column.last, alignment: .trailing)
+				.billColumn(BillList.Column.last, alignment: .trailing, keeping: 0.75)
 				MoreMenu("More for \(name)", identifier: "bill.\(bill.id).more") { menu }
 					.labelStyle(.iconOnly)
 					.fixedSize()
@@ -190,7 +194,9 @@ private struct BillRow: View {
 		if isActive {
 			Button("Pause") { Task { await model.pause(bill.id) } }
 				.disabled(model.isReadOnly)
-			Button("End") { Task { await model.end(bill.id) } }
+			Button("End") {
+				Task { await model.endOfferingUndo(bill.id, toasts: toasts) }
+			}
 				.disabled(model.isReadOnly)
 		} else {
 			Button("Resume") { Task { await model.resume(bill.id) } }
@@ -205,10 +211,10 @@ private struct BillRow: View {
 	}
 }
 
-private extension View {
-	/// A bill column at its width, narrowing to 60% of it when the list is narrow.
-	func billColumn(_ width: CGFloat, alignment: Alignment) -> some View {
-		frame(minWidth: width * 0.6, maxWidth: width, alignment: alignment)
+extension View {
+	/// A bill column at its width, narrowing to `share` of it when the list is narrow.
+	func billColumn(_ width: CGFloat, alignment: Alignment, keeping share: CGFloat = 0.6) -> some View {
+		frame(minWidth: width * share, maxWidth: width, alignment: alignment)
 	}
 }
 

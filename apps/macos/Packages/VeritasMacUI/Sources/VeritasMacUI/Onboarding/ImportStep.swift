@@ -12,30 +12,26 @@ struct ImportStep: View {
 	var body: some View {
 		StepScroll {
 			if let found = flow.found {
-				SaysText(OnboardingWords.Import.foundTitle)
+				StepHeading(title: OnboardingWords.Import.foundTitle, line: OnboardingWords.Import.foundLine)
 				HStack(spacing: Spacing.s3) {
 					count(found.accounts, OnboardingWords.Import.accounts, id: "accounts")
 					count(found.envelopes, OnboardingWords.Import.envelopes, id: "envelopes")
 					count(found.bills, OnboardingWords.Import.bills, id: "bills")
 				}
-				.frame(maxWidth: 480)
 			} else {
-				SaysText(isYnab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title)
+				StepHeading(title: isYnab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title, line: isYnab ? OnboardingWords.Import.ynabLine : OnboardingWords.Import.line)
 				dropZone
 			}
 		} actions: {
 			if flow.found != nil {
-				HStack(spacing: Spacing.s3) {
-					Button(OnboardingWords.Import.confirm, action: advance)
-						.primaryAction()
-						.accessibilityIdentifier("onboarding.continue")
-					Button(OnboardingWords.Import.another) {
-						Task { await flow.discardImport() }
-					}
-					.buttonStyle(.secondary)
-					.controlSize(.large)
-					.accessibilityIdentifier("onboarding.import.another")
+				Button(OnboardingWords.Import.another) {
+					Task { await flow.discardImport() }
 				}
+				.secondaryAction()
+				.accessibilityIdentifier("onboarding.import.another")
+				Button(OnboardingWords.Import.confirm, action: advance)
+					.primaryAction()
+					.accessibilityIdentifier("onboarding.continue")
 			}
 		}
 	}
@@ -59,7 +55,7 @@ struct ImportStep: View {
 					.accessibilityIdentifier("onboarding.import.choose")
 			}
 		}
-		.frame(maxWidth: 520, minHeight: 140)
+		.frame(maxWidth: .infinity, minHeight: 200)
 		.padding(Spacing.s5)
 		.background(isTargeted ? Color.accentSoft : Color.surfaceGrouped, in: .rect(cornerRadius: Radius.dialog))
 		.overlay {

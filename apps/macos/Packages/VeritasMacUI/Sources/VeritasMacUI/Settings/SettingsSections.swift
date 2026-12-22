@@ -283,6 +283,8 @@ struct NudgesSettingsView: View {
 	let model: WorkspaceModel
 	@FocusedValue(\.tour) private var tour
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
+	@AppStorage(Celebrations.monthCoveredKey, store: AppPreferences.store) private var glowsWhenCovered = true
+	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebratesGoals = true
 	@AppStorage(NudgePreferences.billRemindersKey, store: AppPreferences.store) private var remindsAboutBills = true
 	@AppStorage(NudgePreferences.billReminderDaysKey, store: AppPreferences.store) private var billReminderDays = 3
 	@AppStorage(ExperienceLevel.storageKey, store: AppPreferences.store) private var experience = ExperienceLevel.default
@@ -300,6 +302,24 @@ struct NudgesSettingsView: View {
 						.accessibilityIdentifier("settings.celebrate")
 				}
 				.settingsTarget("budget.celebrate")
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow(Celebrations.monthCoveredTitle) {
+					Toggle(Celebrations.monthCoveredTitle, isOn: $glowsWhenCovered)
+						.toggleStyle(.switch).veritasToggle()
+						.labelsHidden()
+						.help("An envelope's bar glows once when it's no longer overspent. With Reduce Motion on, nothing glows.")
+						.accessibilityIdentifier("settings.monthCovered")
+				}
+				.settingsTarget("nudges.monthCovered")
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow(Celebrations.goalReachedTitle) {
+					Toggle(Celebrations.goalReachedTitle, isOn: $celebratesGoals)
+						.toggleStyle(.switch).veritasToggle()
+						.labelsHidden()
+						.help("When a goal reaches its target, its ring closes with a check and a small burst. With Reduce Motion on, only the check appears.")
+						.accessibilityIdentifier("settings.goalReached")
+				}
+				.settingsTarget("nudges.goalReached")
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Bill reminders") {
 					HStack(spacing: Spacing.s2) {
@@ -448,5 +468,70 @@ struct ImportExportSettingsView: View {
 		.padding(.vertical, Spacing.s2)
 		.frame(minHeight: Size.row)
 		.settingsTarget(target)
+	}
+}
+
+/// Appearance › Seasonal touches: the master switch, and one switch per layer under it.
+struct SeasonalSettingsRows: View {
+	@AppStorage(SeasonalSettings.enabledKey, store: AppPreferences.store) private var enabled = true
+
+	var body: some View {
+		GroupedRows {
+			LabeledRow(SeasonalWords.masterTitle) {
+				Toggle(SeasonalWords.masterTitle, isOn: $enabled)
+					.toggleStyle(.switch).veritasToggle()
+					.labelsHidden()
+					.help("Small drawings for a few days of the year, behind the sidebar's logo and, in December, in Wrapped.")
+					.accessibilityIdentifier("settings.seasonal")
+			}
+			.settingsTarget("appearance.seasonal")
+			ForEach(SeasonalLayer.allCases) { layer in
+				Divider().padding(.leading, Spacing.s4)
+				SeasonalLayerRow(layer: layer)
+					.padding(.leading, Spacing.s4)
+					.disabled(!enabled)
+			}
+		}
+	}
+}
+
+private struct SeasonalLayerRow: View {
+	let layer: SeasonalLayer
+	@AppStorage private var isOn: Bool
+
+	init(layer: SeasonalLayer) {
+		self.layer = layer
+		_isOn = AppStorage(wrappedValue: SeasonalSettings.defaultIsOn(layer, region: Locale.current.region?.identifier), layer.storageKey, store: AppPreferences.store)
+	}
+
+	var body: some View {
+		LabeledRow(layer.title) {
+			Toggle(layer.title, isOn: $isOn)
+				.toggleStyle(.checkbox).veritasToggle()
+				.labelsHidden()
+				.accessibilityIdentifier("settings.seasonal.\(layer.rawValue)")
+		}
+	}
+}
+
+/// Settings › Advanced. "Pretend it's" moves only the seasonal layers' clock,
+/// never a budget date.
+struct AdvancedSettingsView: View {
+	@AppStorage(PretendDay.storageKey, store: AppPreferences.store) private var pretend = PretendDay.real.rawValue
+
+	var body: some View {
+		GroupedRows {
+			LabeledRow(SeasonalWords.pretendTitle) {
+				Picker(SeasonalWords.pretendTitle, selection: $pretend) {
+					ForEach(PretendDay.allCases) { Text($0.title).tag($0.rawValue) }
+				}
+				.labelsHidden()
+				.fixedSize()
+				.help("Shows the seasonal touches as they look on that day. Budget dates stay on today.")
+				.accessibilityIdentifier("settings.pretend")
+			}
+			.settingsTarget("advanced.pretend")
+		}
+		.settingsPage()
 	}
 }

@@ -15,7 +15,7 @@ public final class GoalsScreenModel {
 	/// The goal the arrow keys and the Goal menu act on.
 	public var selection: String?
 
-	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored public let workspace: WorkspaceModel
 
 	public init(workspace: WorkspaceModel) {
 		self.workspace = workspace

@@ -26,7 +26,7 @@ Transit and Things are the north star: beautiful, fast, intuitive, and full of s
 - **One takeover.** Every sheet, confirmation and alert uses the blurred takeover from `design/system.md` in its confirm, small, medium or large size. Anchored popovers stay popovers.
 - **Ink is not fill.** Text, icons and anything the system tints draw in the ink token. Fills carry their own on-fill text. The window tint is never a fill color.
 - **No AI-slop patterns:** pills, chips, tags, eyebrows, status dots, marquees, decorative gradients and numbered 01/02/03 sections, unless the design system already uses one in that exact spot. Ask Ryan before adding any kind of element the app has never had.
-- **Measure, don't eyeball.** Check the real screen at 1280×800 and at the 900×560 minimum, in light and dark, with a light and a dark custom accent, and with a long budget, envelope and payee name. Report what you measured.
+- **Measure, don't eyeball.** Check the real screen at 1280×800 and at the 927×560 minimum, in light and dark, with a light and a dark custom accent, and with a long budget, envelope and payee name. Report what you measured.
 - **Portable by construction.** Components are defined by role and state so a WinUI or GTK port can re-skin them. Nothing in a view depends on a macOS-only material without going through a component.
 
 ## How You Work

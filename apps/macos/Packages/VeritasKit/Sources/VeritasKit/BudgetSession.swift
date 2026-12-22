@@ -354,6 +354,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func createReport(_ draft: ReportDraft) async throws -> String
 	/// Active bills by next date, then paused and ended ones (R-BILL-1).
 	func bills(today: String) async throws -> [BillSummary]
+	/// How many years old the budget turns on `today`, or nil on any other day (CEL-2).
+	func budgetAge(today: String) async throws -> UInt32?
 	/// One bill for the editor, with its next dates.
 	func bill(_ id: String, today: String) async throws -> BillDetail
 	/// Unpaid occurrences of active bills through `today + days`, oldest first (R-BILL-3).
@@ -568,6 +570,8 @@ public extension BudgetLibrary {
 
 public extension BudgetSession {
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
+
+	func budgetAge(today: String) async throws -> UInt32? { nil }
 
 	/// Test sessions that never show tax buckets have none set.
 	func taxSetup() async throws -> TaxSetup { TaxSetup(categories: [], tags: []) }

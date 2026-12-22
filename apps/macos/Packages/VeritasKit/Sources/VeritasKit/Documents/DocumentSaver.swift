@@ -300,7 +300,11 @@ public actor DocumentSaver {
 		let from = renamedFrom
 		renamedFrom = nil
 		if from != nil || nameUnwritten {
-			nameUnwritten = (try? await copy.renamed(to: binding.name)) == nil
+			// A rename can move the file while the core takes this name, so what's
+			// written counts only if it's still the budget's name.
+			let name = binding.name
+			let written = (try? await copy.renamed(to: name)) != nil
+			nameUnwritten = !written || name != binding.name
 		}
 		guard let from else { return false }
 		let to = binding.documentURL

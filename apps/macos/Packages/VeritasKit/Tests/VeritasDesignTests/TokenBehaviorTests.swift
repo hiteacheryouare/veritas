@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 import SwiftUI
 import Testing
-import VeritasDesign
+@testable import VeritasDesign
 
 @MainActor
 struct TokenBehaviorTests {
@@ -63,6 +63,7 @@ struct TokenBehaviorTests {
 			let reduced = transition.resolved(reduceMotion: true)
 			for side in [reduced.insertion, reduced.removal] {
 				#expect(side.offset == .zero, "\(transition.name)")
+				#expect(side.scale == 1, "\(transition.name)")
 				#expect(side.fades, "\(transition.name)")
 			}
 			#expect(transition.resolved(reduceMotion: false) == transition)
@@ -149,5 +150,17 @@ struct TokenBehaviorTests {
 			}
 		}
 		return result
+	}
+}
+
+@MainActor
+struct SharedAccentIsolationTests {
+	@Test func aTestProcessKeepsTheAccentInASuiteOfItsOwn() {
+		let store = AccentSelection.sharedDefaults
+		#expect(store !== UserDefaults.standard)
+		let key = "veritas.isolation.\(UUID().uuidString)"
+		UserDefaults.standard.set("graphite", forKey: key)
+		defer { UserDefaults.standard.removeObject(forKey: key) }
+		#expect(store.string(forKey: key) == nil, "what another run leaves in the standard defaults isn't read")
 	}
 }
