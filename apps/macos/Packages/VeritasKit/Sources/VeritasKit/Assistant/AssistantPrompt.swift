@@ -30,7 +30,7 @@ public enum AssistantPrompt {
 		For any other question about spending by envelope, a breakdown, or what was spent the most on, use spendingByCategory.
 		For a total, or spending by group, use spending.
 		Use categorySpending only when the question names an envelope or group. If it names more than one, call categorySpending once for each name and never add the figures together.
-		For how much was earned, use income. Use netProfit only when the question names Net Profit, net cash flow, debt paydown or savings.
+		For how much was earned, or where it came from, including by envelope, category or source, use income. Use netProfit only when the question names Net Profit, net cash flow, debt paydown or savings.
 		Give the period argument the time the question names, in the user's own words, such as last month, so far this month, this year or October 2026. Leave it empty when the question names no time. The tool works out the dates. Never work out dates yourself.
 		Amounts in tool results are already formatted. Copy them exactly as written. Never add, subtract, average or convert amounts. If a question needs a total or a difference the tools don't give, say so and give the figures they do give.
 		Use each tool's own words for its figures. Call a figure Income, Expenses, Spending or Net Profit only when the tool names it that. Never call a balance, a saved report's total or a budget figure by those words.
