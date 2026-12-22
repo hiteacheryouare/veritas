@@ -6,11 +6,8 @@ import VeritasKit
 
 /// Closing an account, ending a bill and closing a goal offer the undo toast
 /// (design/system.md, toasts), on the real core (fixtures/synthetic/all-features).
-/// Each is one step, so the toast's Undo puts back everything it did.
-///
-/// SwiftUI builds no accessibility tree in a test process, so the sheets' buttons
-/// can't be pressed here; each test runs what the button runs, then offers the
-/// toast with the button's words.
+/// The sheets are pressed with Return in a real takeover, and the bill rows' End
+/// runs the helper both rows call. Each is one step, so Undo puts back everything it did.
 @MainActor
 @Suite(.serialized)
 struct CloseUndoToastTests {
@@ -21,22 +18,32 @@ struct CloseUndoToastTests {
 			let accounts = AccountsModel(workspace: workspace)
 			await accounts.load()
 			let savings = try #require(accounts.open.first { $0.id == J.savings })
-			let checkingBefore = accounts.open.first { $0.id == J.checking }?.total
+			let checking = try #require(accounts.open.first { $0.id == J.checking })
+			try #require(savings.total != 0, "a balance that has to move")
 			let steps = workspace.stepCount
 			let toasts = ToastCenter()
+			let window = TakeoverWindow {
+				PresentedOnce(size: .small) { CloseAccountSheet(model: accounts, account: savings, workspace: workspace, destination: checking.id) }
+					.environment(toasts)
+			}
+			defer { window.close() }
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.5)
 
-			try #require(await accounts.close(savings.id, transferTo: J.checking, category: nil))
-			toasts.offerUndo("Closed \(savings.name)", in: workspace)
+			await window.press(.return)
+
+			#expect(await window.until { toasts.current != nil }, "Return closes the account and offers Undo")
+			#expect(toasts.current?.message == "Closed \(savings.name)")
+			#expect(await window.until { !window.center.isActive }, "and the dialog goes")
 			await accounts.load()
 			#expect(workspace.stepCount == steps + 1, "closing is one step")
 			#expect(accounts.closed.contains { $0.id == savings.id })
-			#expect(toasts.current?.message == "Closed \(savings.name)")
 
 			await toasts.undoCurrent()
 			await accounts.load()
 			#expect(accounts.open.contains { $0.id == savings.id }, "Undo reopens the account")
 			#expect(accounts.open.first { $0.id == J.savings }?.total == savings.total)
-			#expect(accounts.open.first { $0.id == J.checking }?.total == checkingBefore, "and takes back the transfer")
+			#expect(accounts.open.first { $0.id == J.checking }?.total == checking.total, "and takes back the transfer")
 			#expect(toasts.current == nil)
 		}
 	}
@@ -46,12 +53,10 @@ struct CloseUndoToastTests {
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let bill = try #require(bills.bills.first { $0.state == .active })
-			let name = try #require(bill.name ?? bill.payeeName)
+			let name = try #require(bill.displayName ?? bill.name ?? bill.payeeName)
 			let toasts = ToastCenter()
 
-			try #require(await bills.end(bill.id))
-			toasts.offerUndo("Ended \(name)", in: workspace)
-			await bills.load()
+			await bills.endOfferingUndo(bill.id, toasts: toasts)
 			#expect(bills.bills.first { $0.id == bill.id }?.state != .active)
 			#expect(toasts.current?.message == "Ended \(name)")
 
@@ -61,17 +66,35 @@ struct CloseUndoToastTests {
 		}
 	}
 
-	@Test func closingAGoalOffersUndoAndUndoReopensIt() async throws {
+	@Test func endingABillWithNoNameOrPayeeCallsItTheBill() async throws {
 		try await withAllFeaturesBudget { workspace in
-			let goals = GoalsScreenModel(workspace: workspace)
-			await goals.load()
-			try #require(await goals.create(name: "Bike", target: 60_000, date: nil, icon: nil, color: nil))
-			await goals.load()
-			let goal = try #require(goals.goals.first { $0.name == "Bike" && $0.state != .closed })
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let before = Set(bills.bills.map(\.id))
+			bills.startNew()
+			bills.editing?.draft.accountId = J.checking
+			bills.editing?.draft.amount = .exact(amount: 1_500)
+			try #require(await bills.save(), "a bill with only an account and an amount")
+			let bill = try #require(bills.bills.first { !before.contains($0.id) })
+			try #require(bill.displayName == nil && bill.name == nil && bill.payeeName == nil, "it has nothing to be called by")
 			let toasts = ToastCenter()
 
-			try #require(await goals.close(goal, releaseTo: nil, alsoMoveLater: false))
-			toasts.offerUndo("Closed \(goal.name)", in: workspace)
+			await bills.endOfferingUndo(bill.id, toasts: toasts)
+
+			#expect(toasts.current?.message == "Ended the bill")
+			await toasts.undoCurrent()
+			await bills.load()
+			#expect(bills.bills.first { $0.id == bill.id }?.state == .active)
+		}
+	}
+
+	@Test func closingAGoalOffersUndoAndUndoReopensIt() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let (goals, goal) = try await bike(in: workspace)
+			let toasts = ToastCenter()
+			try await closeWithReturn(goal, goals: goals, toasts: toasts)
+			#expect(toasts.current?.message == "Closed \(goal.name)")
+			await goals.load()
 			#expect(goals.goals.first { $0.id == goal.id }?.state == .closed)
 
 			await toasts.undoCurrent()
@@ -82,15 +105,9 @@ struct CloseUndoToastTests {
 
 	@Test func aStepAfterTheCloseLeavesTheToastsUndoAlone() async throws {
 		try await withAllFeaturesBudget { workspace in
-			let goals = GoalsScreenModel(workspace: workspace)
-			await goals.load()
-			try #require(await goals.create(name: "Bike", target: 60_000, date: nil, icon: nil, color: nil))
-			await goals.load()
-			let goal = try #require(goals.goals.first { $0.name == "Bike" && $0.state != .closed })
+			let (goals, goal) = try await bike(in: workspace)
 			let toasts = ToastCenter()
-
-			try #require(await goals.close(goal, releaseTo: nil, alsoMoveLater: false))
-			toasts.offerUndo("Closed \(goal.name)", in: workspace)
+			try await closeWithReturn(goal, goals: goals, toasts: toasts)
 			try #require(await workspace.perform(.setBudget(month: J.october, categoryId: J.groceries, amount: 22_200)))
 			let steps = workspace.stepCount
 
@@ -99,5 +116,26 @@ struct CloseUndoToastTests {
 			await goals.load()
 			#expect(goals.goals.first { $0.id == goal.id }?.state == .closed)
 		}
+	}
+
+	private func bike(in workspace: WorkspaceModel) async throws -> (GoalsScreenModel, GoalSummary) {
+		let goals = GoalsScreenModel(workspace: workspace)
+		await goals.load()
+		try #require(await goals.create(name: "Bike", target: 60_000, date: nil, icon: nil, color: nil))
+		await goals.load()
+		return (goals, try #require(goals.goals.first { $0.name == "Bike" && $0.state != .closed }))
+	}
+
+	private func closeWithReturn(_ goal: GoalSummary, goals: GoalsScreenModel, toasts: ToastCenter) async throws {
+		let window = TakeoverWindow {
+			PresentedOnce(size: .medium) { CloseGoalSheet(goals: goals, goal: goal) }
+				.environment(toasts)
+		}
+		defer { window.close() }
+		try #require(await window.until { window.center.isActive })
+		await window.settle(0.8)
+		await window.press(.return)
+		try #require(await window.until { toasts.current != nil }, "Return closes the goal and offers Undo")
+		#expect(await window.until { !window.center.isActive })
 	}
 }
