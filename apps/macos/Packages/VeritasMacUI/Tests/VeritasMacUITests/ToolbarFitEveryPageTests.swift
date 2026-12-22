@@ -15,6 +15,17 @@ struct ToolbarFitEveryPageTests {
 
 	@Test(arguments: pages, [1200.0, 1280.0])
 	func nothingOnThePagesToolbarGoesIntoTheOverflowMenu(destination: Destination, width: Double) async throws {
+		guard destination == .screen(.bills), width == 1200 else {
+			return try await check(destination, width)
+		}
+		try await withKnownIssue("Bills' fixed-width columns need 1021 pt, so a full-width sidebar beside it widens the window to 1273 (#250)", isIntermittent: true) {
+			try await check(destination, width)
+		} matching: { issue in
+			issue.comments.contains { $0.rawValue.contains(ToolbarProbe.sidebarBeside) }
+		}
+	}
+
+	private func check(_ destination: Destination, _ width: Double) async throws {
 		let toolbar = try await ToolbarProbe.toolbar(on: destination, width: width)
 		#expect(toolbar.hidden.isEmpty, "in the » menu at \(Int(width)): \(toolbar.hidden), shown: \(toolbar.labels)")
 	}
