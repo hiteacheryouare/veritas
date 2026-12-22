@@ -16,7 +16,7 @@ struct UpcomingRow: View {
 
 	static let routeWidth: CGFloat = 200
 	static let amountWidth: CGFloat = 190
-	static let actionsWidth: CGFloat = 110
+	static let actionsWidth: CGFloat = 124
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var bill: BillSummary? { model.bill(item.billId) }
@@ -63,11 +63,14 @@ struct UpcomingRow: View {
 						Button(BillWords.paid(isIncome: item.isIncome), action: openPay)
 							.buttonStyle(.ghost)
 							.controlSize(.small)
+							.fixedSize()
+							.reportsWidth("upcoming.\(item.billId).paid")
 							.accessibilityIdentifier("upcoming.\(item.billId).paid")
 						actions
 					}
 					.disabled(model.isReadOnly)
-					.frame(width: Self.actionsWidth, alignment: .trailing)
+					.fixedSize()
+					.frame(minWidth: Self.actionsWidth, alignment: .trailing)
 				}
 			}
 			if let problem {
@@ -166,10 +169,13 @@ private struct PayForm: View {
 			Button(BillWords.markPaid(isIncome: item.isIncome), action: markPaid)
 				.buttonStyle(.primary)
 				.controlSize(.small)
+				.fixedSize()
+				.reportsWidth("upcoming.\(item.billId).markPaid")
 				.accessibilityIdentifier("upcoming.\(item.billId).markPaid")
 			Button("Cancel", action: close)
 				.buttonStyle(.secondary)
 				.controlSize(.small)
+				.fixedSize()
 				.accessibilityIdentifier("upcoming.\(item.billId).cancelPay")
 		}
 	}
