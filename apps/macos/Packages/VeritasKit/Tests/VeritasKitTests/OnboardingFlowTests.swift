@@ -289,6 +289,24 @@ struct OnboardingFlowTests {
 		}
 	}
 
+	@Test func aPaydayThatGoesStalePastMidnightMakesTheBillFromTheGuess() async throws {
+		let flow = try await AppClock.$override.withValue(AppClock(day: "2026-12-21")) {
+			let flow = try await startFlow()
+			await walk(flow, to: .income)
+			flow.paycheckText = "600"
+			flow.cadence = .weekly
+			flow.picksNextPayday = true
+			flow.nextPayday = try #require(CivilDate.date("2026-12-21"))
+			#expect(flow.paydayProblem == nil, "today is a fine payday")
+			await walk(flow, to: .accounts)
+			return flow
+		}
+		await AppClock.$override.withValue(AppClock(day: "2026-12-22")) {
+			await walk(flow, to: .envelopes)
+		}
+		#expect(library.session.commands.contains(.createPaycheckBill(amount: 60_000, cadence: .weekly, accountId: "checking", nextPayday: nil)))
+	}
+
 	@Test func aPaydayBeforeTodayStopsAtTheQuestionWithTheCoresReason() async throws {
 		try await AppClock.$override.withValue(AppClock(day: "2026-12-21")) {
 			let flow = try await startFlow()

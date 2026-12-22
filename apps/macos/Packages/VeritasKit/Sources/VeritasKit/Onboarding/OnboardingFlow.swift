@@ -414,6 +414,16 @@ public final class OnboardingFlow: Identifiable {
 		picksNextPayday && cadence != .varies ? CivilDate.text(nextPayday) : nil
 	}
 
+	/// The picked payday checked again when the bill is made, a step or more
+	/// after the question. A pick that went stale in between, such as today's
+	/// date once midnight passes, falls back to the core's guess (rule 5)
+	/// instead of a refusal after the budget already exists.
+	private var paydayStillGood: String? {
+		guard let picked = pickedPayday else { return nil }
+		let dates = try? paycheckDates(cadence: cadence, nextPayday: picked, today: WorkspaceModel.today())
+		return dates == nil ? nil : picked
+	}
+
 	private func checkPaycheck() async -> Bool {
 		guard paydayProblem == nil || paycheckText.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
 		paycheckProblem = nil
@@ -480,7 +490,7 @@ public final class OnboardingFlow: Identifiable {
 		hasBudget = true
 		depositAccountID = await depositAccount()
 		if let amount {
-			_ = await workspace.perform(.createPaycheckBill(amount: amount, cadence: cadence, accountId: depositAccountID, nextPayday: pickedPayday))
+			_ = await workspace.perform(.createPaycheckBill(amount: amount, cadence: cadence, accountId: depositAccountID, nextPayday: paydayStillGood))
 			paycheckBill = await workspace.report { try await $0.bills(today: WorkspaceModel.today()) }?
 				.first { $0.isIncome && $0.name == OnboardingWords.paycheckBillName }
 		}
