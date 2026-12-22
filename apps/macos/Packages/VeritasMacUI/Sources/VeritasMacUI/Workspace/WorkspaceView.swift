@@ -12,9 +12,11 @@ struct WorkspaceView: View {
 	@State private var inspectorWidth = Size.inspector
 	@State private var settledInspectorWidth = Size.inspector
 	@Environment(\.askWidthLimit) private var askWidthLimit
+	@Environment(AskRoom.self) private var askRoom: AskRoom?
+	@State private var ownSidebar = NavigationSplitViewVisibility.automatic
 
 	var body: some View {
-		NavigationSplitView {
+		NavigationSplitView(columnVisibility: sidebarVisibility) {
 			SidebarView(model: model)
 				.navigationSplitViewColumnWidth(min: 200, ideal: Size.sidebar, max: 320)
 		} detail: {
@@ -49,6 +51,16 @@ struct WorkspaceView: View {
 		.task(id: inspectorWidth) {
 			try? await Task.sleep(for: .milliseconds(200))
 			if !Task.isCancelled { settledInspectorWidth = inspectorWidth }
+		}
+	}
+
+	/// AskRoom's when the window has one, so it can hide the sidebar to make room for Ask.
+	private var sidebarVisibility: Binding<NavigationSplitViewVisibility> {
+		Binding {
+			askRoom?.sidebar ?? ownSidebar
+		} set: { visibility in
+			guard let askRoom else { return ownSidebar = visibility }
+			if askRoom.personSetSidebar(visibility) { model.isAssistantShown = false }
 		}
 	}
 

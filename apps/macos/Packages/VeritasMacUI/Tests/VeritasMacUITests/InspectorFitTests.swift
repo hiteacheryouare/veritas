@@ -194,6 +194,101 @@ struct InspectorScreenTests {
 		#expect(near(closed.window, 927), "\(closed)")
 	}
 
+	/// A 1024 point display has no room for the sidebar, the page and Ask, so Ask hides the sidebar.
+	static let narrow = NSRect(x: 0, y: 0, width: 1024, height: 740)
+
+	@Test func onANarrowDisplayOpeningAskHidesTheSidebarAndClosingBringsItBack() async throws {
+		let probe = try await InspectorProbe(width: 1024, placement: .room(Self.narrow, frame: Self.narrow))
+		defer { probe.close() }
+		let before = try await probe.settle()
+		try #require(before.sidebarShown, "\(before)")
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		let ask = try #require(opened.inspector)
+		#expect(!opened.sidebarShown, "Ask hid the sidebar: \(opened)")
+		#expect(opened.minX >= Self.narrow.minX && opened.maxX <= Self.narrow.maxX, "\(opened)")
+		#expect(ask >= AskRoom.widths.lowerBound, "\(opened)")
+		try await expectThePageFitsBesideAskAlone(opened)
+		probe.workspace.isAssistantShown = false
+		let closed = try await probe.settle()
+		#expect(closed.sidebarShown, "closing Ask brought the sidebar back: \(closed)")
+		#expect(near(closed.window, before.window) && near(closed.minX, before.minX), "\(closed)")
+	}
+
+	@Test func onANarrowDisplayAWindowAtItsMinimumGrowsOnScreenForAsk() async throws {
+		let probe = try await InspectorProbe(width: 927, placement: .room(Self.narrow, frame: NSRect(x: 97, y: 0, width: 927, height: 740)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		let ask = try #require(opened.inspector)
+		#expect(!opened.sidebarShown, "\(opened)")
+		#expect(near(opened.window, 675 + ask) && opened.maxX <= Self.narrow.maxX && opened.minX >= Self.narrow.minX, "\(opened)")
+		try await expectThePageFitsBesideAskAlone(opened)
+		probe.workspace.isAssistantShown = false
+		let closed = try await probe.settle()
+		#expect(closed.sidebarShown && near(closed.window, 927) && near(closed.minX, 97), "\(closed)")
+	}
+
+	/// Showing the sidebar again is the person's call, and there's no room for both, so Ask closes.
+	@Test func onANarrowDisplayShowingTheSidebarAgainClosesAsk() async throws {
+		let probe = try await InspectorProbe(width: 1024, placement: .room(Self.narrow, frame: Self.narrow))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		_ = try await probe.settle()
+		try probe.toggleSidebar()
+		let shown = try await probe.settle()
+		#expect(shown.sidebarShown && shown.inspector == nil && !probe.workspace.isAssistantShown, "\(shown)")
+		#expect(shown.maxX <= Self.narrow.maxX, "\(shown)")
+		probe.workspace.isAssistantShown = true
+		let again = try await probe.settle()
+		#expect(!again.sidebarShown && again.inspector != nil, "opening Ask again hides it again: \(again)")
+	}
+
+	/// A sidebar the person hid stays hidden when Ask closes.
+	@Test func aSidebarThePersonHidBeforeAskStaysHidden() async throws {
+		let probe = try await InspectorProbe(width: 1024, placement: .room(Self.narrow, frame: Self.narrow))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		try probe.toggleSidebar()
+		let hidden = try await probe.settle()
+		try #require(!hidden.sidebarShown, "\(hidden)")
+		probe.workspace.isAssistantShown = true
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = false
+		let closed = try await probe.settle()
+		#expect(!closed.sidebarShown, "\(closed)")
+	}
+
+	/// On a screen with room for all three, hiding and showing the sidebar leaves Ask open and the window on screen.
+	@Test func onAWideDisplayTheSidebarComesAndGoesBesideAsk() async throws {
+		let room = NSRect(x: 0, y: 0, width: 1440, height: 875)
+		let probe = try await InspectorProbe(width: 1267, placement: .room(room, frame: NSRect(x: 173, y: 0, width: 1267, height: 800)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		#expect(opened.sidebarShown, "\(opened)")
+		try probe.toggleSidebar()
+		let hidden = try await probe.settle()
+		#expect(!hidden.sidebarShown && hidden.inspector != nil, "\(hidden)")
+		try probe.toggleSidebar()
+		let shown = try await probe.settle()
+		#expect(shown.sidebarShown && shown.inspector != nil && shown.maxX <= room.maxX, "\(shown)")
+		#expect(near(shown.window, 1267) && near(shown.minX, 173), "showing the sidebar keeps the window where it was: \(shown)")
+	}
+
+	/// With the sidebar hidden, the page spans the window on 27.3 (inset by Ask alone)
+	/// and sits beside Ask on 27.0.1; either way it keeps its own minimum.
+	private func expectThePageFitsBesideAskAlone(_ shown: InspectorProbe.Shown) async throws {
+		let ask = try #require(shown.inspector)
+		#expect(shown.insets.1 == ask, "\(shown)")
+		#expect(shown.window - shown.insets.0 - shown.insets.1 >= InspectorFitTests.pageMinimum, "\(shown)")
+		let alone = try await PageMinimumWidthTests.minimumWidth(of: .screen(.budget))
+		#expect(alone + ask + 1 <= shown.window, "the page's own \(Int(alone)) fits beside Ask as on macOS 27.0.1: \(shown)")
+	}
+
 	private func near(_ a: CGFloat, _ b: CGFloat) -> Bool {
 		abs(a - b) < 0.5
 	}
@@ -236,9 +331,10 @@ final class InspectorProbe {
 		let months: Int
 		let minX: CGFloat
 		let maxX: CGFloat
+		let sidebarShown: Bool
 
 		var description: String {
-			"window \(Int(window)) from \(Int(minX)) to \(Int(maxX)), sidebar \(Int(sidebar)), Ask \(inspector.map { "\(Int($0))" } ?? "closed"), page insets \(Int(insets.0))/\(Int(insets.1)), \(months) months"
+			"window \(Int(window)) from \(Int(minX)) to \(Int(maxX)), sidebar \(sidebarShown ? "\(Int(sidebar))" : "hidden"), Ask \(inspector.map { "\(Int($0))" } ?? "closed"), page insets \(Int(insets.0))/\(Int(insets.1)), \(months) months"
 		}
 	}
 
@@ -304,6 +400,13 @@ final class InspectorProbe {
 		return shown
 	}
 
+	/// As the toolbar's sidebar button does it.
+	func toggleSidebar() throws {
+		let split = try #require(splits(in: window.contentView).first)
+		let controller = try #require(split.delegate as? NSSplitViewController, "the sidebar's split view controller")
+		controller.toggleSidebar(nil)
+	}
+
 	var innerSplit: NSSplitView? {
 		splits(in: window.contentView).dropFirst().first
 	}
@@ -321,7 +424,8 @@ final class InspectorProbe {
 			insets: (page?.contentInsets.left ?? -1, page?.contentInsets.right ?? -1),
 			months: workspace.fittingMonthCount,
 			minX: window.frame.minX,
-			maxX: window.frame.maxX
+			maxX: window.frame.maxX,
+			sidebarShown: all.first.map { split in split.arrangedSubviews.first.map { !split.isSubviewCollapsed($0) && $0.frame.width > 0 } ?? false } ?? false
 		)
 	}
 
