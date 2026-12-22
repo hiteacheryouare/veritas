@@ -27,6 +27,7 @@ struct BillsMinimumWindowTests {
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = FixedSizeWindow(contentRect: NSRect(origin: .zero, size: minimum), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.isReleasedWhenClosed = false
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true

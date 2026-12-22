@@ -24,6 +24,7 @@ final class TakeoverWindow {
 		let host = NSHostingView(rootView: view)
 		host.frame = CGRect(origin: .zero, size: size)
 		window = KeyWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.isReleasedWhenClosed = false
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true

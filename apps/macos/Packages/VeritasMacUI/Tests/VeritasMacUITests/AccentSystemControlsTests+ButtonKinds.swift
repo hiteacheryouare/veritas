@@ -27,6 +27,7 @@ extension AccentSystemControlsTests {
 		let host = NSHostingView(rootView: view)
 		host.frame.size = host.fittingSize
 		let window = KeyWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.isReleasedWhenClosed = false
 		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
 		window.alphaValue = 0

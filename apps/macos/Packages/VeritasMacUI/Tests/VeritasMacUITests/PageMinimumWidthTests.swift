@@ -48,6 +48,7 @@ struct PageMinimumWidthTests {
 		let hosting = NSHostingController(rootView: page)
 		hosting.sizingOptions = [.minSize]
 		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 800), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.isReleasedWhenClosed = false
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true
