@@ -52,13 +52,24 @@ struct BillsMinimumWindowTests {
 		try #require(settled >= 10, "the window settles: \(last)")
 
 		let split = panes(of: window)
-		let described = split.map { "\(Int($0.frame.width)) (fits \(Int($0.fittingSize.width)))" }
+		let panes = split.map { "\(Int($0.frame.width)) (fits \(Int($0.fittingSize.width)))" }
+		let room = minimum.width - Size.sidebar - 1
+		let alone = NSHostingController(rootView: BillsScreen(workspace: workspace)).sizeThatFits(in: CGSize(width: 1, height: 800)).width
+		let items = toolbar.items.map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
+		let wide = split.last.map { wider(than: room, in: $0, depth: 0) } ?? []
+		let described = "\(panes); Bills alone needs \(Int(alone)); toolbar \(items); views wider than \(Int(room)): \(wide)"
 		#expect(window.frame.width == minimum.width, "the window is \(Int(window.frame.width)) wide; panes \(described)")
 		let sidebar = try #require(split.first, "the window has a sidebar")
 		let page = try #require(split.last, "and a page")
 		#expect(sidebar.frame.width >= Size.sidebar, "the sidebar is open: \(described)")
 		#expect(page.frame.maxX <= window.frame.width, "the page ends at the window's edge: \(described)")
 		#expect(page.fittingSize.width <= page.frame.width, "Bills fits its pane: \(described)")
+	}
+
+	private func wider(than room: CGFloat, in view: NSView, depth: Int) -> [String] {
+		guard depth < 16 else { return [] }
+		let here = view.fittingSize.width > room ? ["\(depth) \(String(describing: type(of: view)).prefix(60)) \(Int(view.frame.width)) fits \(Int(view.fittingSize.width))"] : []
+		return here + view.subviews.flatMap { wider(than: room, in: $0, depth: depth + 1) }
 	}
 
 	private func panes(of window: NSWindow) -> [NSView] {

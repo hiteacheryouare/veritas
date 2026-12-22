@@ -181,6 +181,7 @@ enum MonthsWindowProbe {
 
 	private static func settle(_ window: NSWindow, _ workspace: WorkspaceModel, _ path: inout [String]) async throws -> String {
 		var last: String?
+		var lastSeen = ""
 		var settled = 0
 		for _ in 0..<200 where settled < 8 {
 			try await Task.sleep(for: .milliseconds(20))
@@ -188,6 +189,10 @@ enum MonthsWindowProbe {
 			let label = BudgetMonthsWords.count(BudgetMonthCount.shown(fitting: workspace.fittingMonthCount, chosen: workspace.chosenMonthCount))
 			let step = "\(Int(window.frame.width)) \(label)"
 			if path.last != step { path.append(step) }
+			// A layout loop on macOS 27.0.1 aborts the process before any failure message, so each tick goes to the log.
+			let seen = "\(step); \(describe(window))"
+			if seen != lastSeen { print("months probe: \(seen)") }
+			lastSeen = seen
 			settled = label == last ? settled + 1 : 0
 			last = label
 		}
@@ -199,12 +204,18 @@ enum MonthsWindowProbe {
 		let toolbar = (window.toolbar?.items ?? []).map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
 		let split = window.contentView.flatMap(firstSplitView)
 		let panes = (split?.arrangedSubviews ?? []).map { "\(Int($0.frame.width)) (fits \(Int($0.fittingSize.width)))" }
+		let scrolls = (split?.arrangedSubviews.last.map(scrollViews) ?? []).map { "\(Int($0.frame.width)) (document \(Int($0.documentView?.frame.width ?? 0)))" }
 		return [
 			"content needs \(Int(window.contentView?.fittingSize.width ?? 0))",
 			"contentMinSize \(Int(window.contentMinSize.width)), minSize \(Int(window.minSize.width))",
 			"toolbar items \(toolbar)",
-			"split panes \(panes)"
+			"split panes \(panes)",
+			"page scrolls \(scrolls)"
 		].joined(separator: "; ")
+	}
+
+	private static func scrollViews(in view: NSView) -> [NSScrollView] {
+		(view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
 	}
 
 	private static func firstSplitView(in view: NSView) -> NSSplitView? {
