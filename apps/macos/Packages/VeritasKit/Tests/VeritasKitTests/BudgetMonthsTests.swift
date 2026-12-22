@@ -150,11 +150,11 @@ struct BudgetMonthsTests {
 	@Test func aClickInAnotherColumnDuringAReadKeepsItsFocus() async {
 		let screen = await screen(on: Self.october, fitting: 3)
 		#expect(screen.months == [Self.september, Self.october, Self.november])
-		session.slowMonth = Self.november
-		let reads = session.reads.count
+		session.holdsGoals = true
 		let reload = Task { await screen.load() }
-		await eventually(every: .milliseconds(1)) { session.reads.count > reads }
+		while session.heldGoalReads < 1 { await Task.yield() }
 		screen.focus(Self.september)
+		session.releaseOldestGoals()
 		await reload.value
 		#expect(screen.month == Self.september, "the read that lands doesn't put the focus back")
 	}
