@@ -221,6 +221,8 @@ private struct AccountRow: View {
 				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(account.name)
 						.font(.text(.body, weight: .medium))
+						.lineLimit(1)
+						.truncationMode(.tail)
 				}
 				if let note = account.note {
 					NoteIndicator(note: note, edit: editNote)
@@ -248,7 +250,9 @@ private struct AccountRow: View {
 	private func figure(_ amount: Int64, weight: Font.Weight) -> some View {
 		Text(format.amount(amount))
 			.font(.figures(.body, weight: weight))
-			.frame(width: 110, alignment: .trailing)
+			.lineLimit(1)
+			.fixedSize()
+			.frame(minWidth: 110, alignment: .trailing)
 	}
 }
 

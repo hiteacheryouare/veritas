@@ -89,7 +89,7 @@ struct SidebarView: View {
 					SidebarGroupHeader(name: group.name)
 						.moveDisabled(true)
 				case .account(let account):
-					AccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), isCurrent: listCurrent == .account(id: account.id))
+					SidebarAccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), isCurrent: listCurrent == .account(id: account.id))
 						.tag(SidebarRow.destination(.account(id: account.id)))
 						.contextMenu {
 							Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
@@ -441,11 +441,12 @@ private struct SidebarGroupHeader: View {
 	}
 }
 
-private struct AccountRow: View {
+struct SidebarAccountRow: View {
 	let account: SidebarAccount
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
 	let isCurrent: Bool
+	@Environment(\.sidebarBalanceWidth) private var reportWidth
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
@@ -454,10 +455,16 @@ private struct AccountRow: View {
 				.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
 			Text(account.name)
 				.foregroundStyle(isCurrent ? Color.textPrimary : (account.isInactive ? Color.textTertiary : Color.textSecondary))
+				.lineLimit(1)
+				.truncationMode(.tail)
 			Spacer(minLength: Spacing.s2)
 			Text(format.amount(account.balance))
 				.font(.figures(.body))
 				.foregroundStyle(account.isInactive && !isCurrent ? Color.textTertiary : Color.textPrimary)
+				.lineLimit(1)
+				.fixedSize()
+				.layoutPriority(1)
+				.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { reportWidth?(account.id, $0) }
 		}
 		.fontWeight(isCurrent ? .medium : .regular)
 		.padding(.leading, 26)
@@ -465,6 +472,11 @@ private struct AccountRow: View {
 		.accessibilityElement(children: .combine)
 		.accessibilityIdentifier("sidebar.account.\(account.id)")
 	}
+}
+
+extension EnvironmentValues {
+	/// How wide each account's balance is laid out in the sidebar, by account ID.
+	@Entry var sidebarBalanceWidth: (@MainActor (String, CGFloat) -> Void)?
 }
 
 private struct SettingsRow: View {
