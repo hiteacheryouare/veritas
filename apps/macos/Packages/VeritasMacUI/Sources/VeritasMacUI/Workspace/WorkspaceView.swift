@@ -11,6 +11,7 @@ struct WorkspaceView: View {
 	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
 	@State private var inspectorWidth = Size.inspector
 	@State private var settledInspectorWidth = Size.inspector
+	private static let inspectorWidths: ClosedRange<CGFloat> = 260...480
 
 	var body: some View {
 		NavigationSplitView {
@@ -109,9 +110,9 @@ struct WorkspaceView: View {
 			.inspector(isPresented: $model.isAssistantShown) {
 				AskView(workspace: model, conversation: conversation)
 					.frame(minHeight: 0, maxHeight: .infinity)
-					.onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { inspectorWidth = $0 }
+					.onGeometryChange(for: CGFloat.self) { min(max($0.size.width.rounded(.up), Self.inspectorWidths.lowerBound), Self.inspectorWidths.upperBound) } action: { inspectorWidth = $0 }
 					.id(model.overview?.document)
-					.inspectorColumnWidth(min: 260, ideal: Size.inspector, max: 480)
+					.inspectorColumnWidth(min: Self.inspectorWidths.lowerBound, ideal: Size.inspector, max: Self.inspectorWidths.upperBound)
 			}
 			.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 				assistant?.refresh()
