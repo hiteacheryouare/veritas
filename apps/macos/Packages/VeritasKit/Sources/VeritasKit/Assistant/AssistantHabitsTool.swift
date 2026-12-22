@@ -59,7 +59,7 @@ enum HabitsText {
 			let month = habits.months.first.map(ReportPeriod.monthYear) ?? ""
 			return "Budget habits: only 1 complete month of history (\(month)), so there is no pattern to report yet."
 		case .noBudgets:
-			return (["No envelope has a monthly budget in \(range), so there is nothing to compare."] + (withCaveats ? [disclosure] : [])).joined(separator: "\n")
+			return (["No envelope we can compare has a monthly budget in \(range), so there is nothing to compare."] + (withCaveats ? [disclosure] : [])).joined(separator: "\n")
 		case .nothingOver(let largest):
 			let names = labels(largest)
 			return (["Budget habits, \(range): no envelope ran over its monthly budget in most months.", "Largest envelopes by average activity:"]

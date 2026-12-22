@@ -75,7 +75,7 @@ struct AssistantAdviceTests {
 			"Figures from the budget",
 			"Months: no complete month of history yet."
 		])
-		let noBudget = "No envelope has a monthly budget in August to October 2026, so there is nothing to compare."
+		let noBudget = "No envelope we can compare has a monthly budget in August to October 2026, so there is nothing to compare."
 		#expect(block(Self.figures(room: .noBudgets, habits: .noBudgets)) == ["Figures from the budget", months, noBudget])
 		#expect(block(Self.figures(room: .noBudgets, habits: .noBudgets), withCaveats: true) == [
 			"Figures from the budget", months, noBudget, Self.asked, Self.caveat1, Self.caveat2

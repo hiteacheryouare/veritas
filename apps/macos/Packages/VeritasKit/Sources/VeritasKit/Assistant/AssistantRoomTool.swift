@@ -54,7 +54,7 @@ enum RoomText {
 		case .oneMonth:
 			return "Budget room: only 1 complete month of history (\(room.months.first.map(ReportPeriod.monthYear) ?? "")), so there is no pattern to report yet."
 		case .noBudgets:
-			return (["No envelope has a monthly budget in \(range), so there is nothing to compare."] + (withCaveats ? [disclosure] : [])).joined(separator: "\n")
+			return (["No envelope we can compare has a monthly budget in \(range), so there is nothing to compare."] + (withCaveats ? [disclosure] : [])).joined(separator: "\n")
 		case .noRoom:
 			let first = "Budget room, \(range): no envelope ran steadily under its monthly budget."
 			return (withCaveats ? [first, "\(basis) \(month).", disclosure] : [first, scope]).joined(separator: "\n")
@@ -119,7 +119,7 @@ enum AdviceBlock {
 		}
 		let month = months.last.map(ReportPeriod.monthYear) ?? ""
 		if case .noBudgets = figures.room.outcome {
-			lines.append("No envelope has a monthly budget in \(range), so there is nothing to compare.")
+			lines.append("No envelope we can compare has a monthly budget in \(range), so there is nothing to compare.")
 			return (lines + (withCaveats ? caveatLines(month: month) : [])).joined(separator: "\n")
 		}
 		if case .room(let qualifying, let shown, let together) = figures.room.outcome {

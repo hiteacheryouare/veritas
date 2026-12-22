@@ -108,7 +108,7 @@ struct AssistantHabitsTests {
 	}
 
 	@Test func noCategoryHasAMonthlyBudget() {
-		let sentence = "No envelope has a monthly budget in August to October 2026, so there is nothing to compare."
+		let sentence = "No envelope we can compare has a monthly budget in August to October 2026, so there is nothing to compare."
 		#expect(Self.text(.noBudgets) == [sentence], "the sentence is the whole finding")
 		#expect(Self.text(.noBudgets, withCaveats: true) == [sentence, Self.disclosure])
 	}
