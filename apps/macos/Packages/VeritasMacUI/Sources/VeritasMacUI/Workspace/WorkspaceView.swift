@@ -198,7 +198,7 @@ struct WorkspaceView: View {
 	}
 
 	/// The screen for the current destination.
-	@ViewBuilder private var page: some View {
+	@ViewBuilder var page: some View {
 		if model.destination == .screen(.budget) {
 			BudgetScreen(workspace: model)
 		} else if model.destination == .screen(.bills) {
