@@ -74,6 +74,44 @@ struct DocumentWatchRenameTests {
 		#expect(await world.saver.unwrittenName == "Ours", "the older settle wrote the old name, which no longer counts")
 		await world.watch.stop()
 	}
+
+	/// The person renames again and the core takes the new name, but an older
+	/// settle's write of the previous name reaches the core last. The next
+	/// settle writes the new name over it.
+	@Test func aSettleThatWritesTheOldNameAfterANewerRenameLandedIsWrittenOverAtTheNextSettle() async throws {
+		let world = try await HeldRenameWorld.open()
+		defer { world.remove() }
+		let first = Task { try await world.saver.rename(to: "Our money") }
+		await eventually { world.copy.isHeld }
+		try Data("a sync service's last copy".utf8).write(to: world.document("Household"))
+		world.copy.finish(failing: true)
+		_ = try? await first.value
+		try #require(await world.saver.unwrittenName == "Our money")
+
+		let settling = Task { await world.saver.settleRename() }
+		await eventually { world.copy.heldCount == 1 }
+		let second = Task { try await world.saver.rename(to: "Ours") }
+		await eventually { world.copy.heldCount == 2 }
+		world.copy.finish(failing: false, newest: true)
+		await eventually { world.copy.heldCount == 2 }
+		world.copy.finish(failing: false, newest: true)
+		_ = try await second.value
+		#expect(world.copy.written.last == "Ours")
+
+		world.copy.finish(failing: false)
+		await settling.value
+		#expect(world.copy.written.last == "Our money", "the older settle reached the core last")
+		#expect(await world.saver.unwrittenName == "Ours")
+
+		let next = Task { await world.saver.settleRename() }
+		await eventually { world.copy.isHeld }
+		world.copy.finish(failing: false)
+		await next.value
+		#expect(world.copy.written.last == "Ours", "the core goes by the budget's name again")
+		#expect(await world.saver.unwrittenName == nil)
+		#expect(try world.names().contains("Ours.veritas"))
+		await world.watch.stop()
+	}
 }
 
 private struct HeldRenameWorld {
@@ -129,6 +167,10 @@ private struct HeldRenameWorld {
 /// unless the test finishes the newest.
 private final class HeldRename: DocumentWorkingCopy, @unchecked Sendable {
 	private let held = Locked<[CheckedContinuation<Bool, Never>]>([])
+	private let names = Locked<[String]>([])
+
+	/// Every name the core took, in the order it took them.
+	var written: [String] { names.value }
 
 	var isHeld: Bool { !held.value.isEmpty }
 	var heldCount: Int { held.value.count }
@@ -142,6 +184,7 @@ private final class HeldRename: DocumentWorkingCopy, @unchecked Sendable {
 	func renamed(to name: String) async throws {
 		let fails = await withCheckedContinuation { continuation in held.update { $0.append(continuation) } }
 		if fails { throw DocumentError.io("the core couldn't take \(name)") }
+		names.update { $0.append(name) }
 	}
 
 	func finish(failing: Bool, newest: Bool = false) {
