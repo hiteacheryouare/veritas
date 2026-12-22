@@ -112,11 +112,11 @@ struct WrappedScreen: View {
 		.accessibilityLabel(WrappedWords.watch(year))
 		.accessibilityIdentifier("wrapped.watch.\(year)")
 		.overlay(alignment: .topTrailing) {
-			MoreMenu("More for \(String(year))", identifier: "wrapped.more.\(year)") {
-				pdfButton(year)
-			}
-			.foregroundStyle(theme.ink)
-			.padding(Spacing.s2)
+			pdfButton(year)
+				.buttonStyle(.secondary)
+				.controlSize(.small)
+				.fixedSize()
+				.padding(Spacing.s2)
 			.environment(\.colorScheme, .dark)
 		}
 		.accessibilityElement(children: .contain)
