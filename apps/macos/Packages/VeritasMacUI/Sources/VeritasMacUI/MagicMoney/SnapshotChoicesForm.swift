@@ -67,7 +67,7 @@ struct SnapshotChoicesForm: View {
 				HStack {
 					LeaveOutPicker(title: "Leave out accounts", items: accounts, selection: $choices.leftOutAccountIds)
 						.accessibilityIdentifier("\(identifierPrefix).leaveOutAccounts")
-					LeaveOutPicker(title: "Leave out categories", items: categories, selection: $choices.leftOutCategoryIds)
+					LeaveOutPicker(title: "Leave out envelopes", items: categories, selection: $choices.leftOutCategoryIds)
 						.accessibilityIdentifier("\(identifierPrefix).leaveOutCategories")
 				}
 				Text(Self.leftOutNote)
