@@ -195,7 +195,7 @@ private struct BillRow: View {
 			Button("Pause") { Task { await model.pause(bill.id) } }
 				.disabled(model.isReadOnly)
 			Button("End") {
-				Task { if await model.end(bill.id) { toasts?.offerUndo("Ended \(name)", in: model.workspace) } }
+				Task { await model.endOfferingUndo(bill.id, toasts: toasts) }
 			}
 				.disabled(model.isReadOnly)
 		} else {

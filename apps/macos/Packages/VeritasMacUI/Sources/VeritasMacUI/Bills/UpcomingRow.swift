@@ -114,7 +114,7 @@ struct UpcomingRow: View {
 			Divider()
 			Button("Pause") { Task { await model.pause(item.billId) } }
 			Button("End") {
-				Task { if await model.end(item.billId) { toasts?.offerUndo("Ended \(name)", in: model.workspace) } }
+				Task { await model.endOfferingUndo(item.billId, toasts: toasts) }
 			}
 		}
 		.labelStyle(.iconOnly)
