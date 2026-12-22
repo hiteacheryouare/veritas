@@ -79,7 +79,8 @@ struct SeasonalTests {
 		let defaults = InMemoryDefaults()
 		defaults.set(false, forKey: SeasonalSettings.enabledKey)
 		let state = SeasonalState.resolve(now: at("2026-12-31T20:00"), calendar: calendar("America/New_York"), budgetAge: 1, defaults: defaults, argument: nil, region: "US")
-		#expect(state == .none)
+		#expect(state.layers.isEmpty)
+		#expect(state.budgetAge == nil && state.newYear == nil)
 	}
 
 	@Test func oneLayerSwitchedOffLeavesTheOthers() {
@@ -130,6 +131,24 @@ struct SeasonalTests {
 			#expect(WorkspaceModel.today() == "2026-07-04")
 			#expect(CivilDate.month(AppClock.shared.now) == CivilDate.month(CivilDate.date("2026-07-04")!))
 		}
+	}
+
+	@Test func theNewYearIsOneEventFromDecember31sEveningThroughJanuary1() {
+		let defaults = InMemoryDefaults()
+		let newYork = calendar("America/New_York")
+		func state(_ time: String) -> SeasonalState {
+			SeasonalState.resolve(now: at(time), calendar: newYork, budgetAge: nil, defaults: defaults, argument: nil, region: "US")
+		}
+		let eve = state("2026-12-31T20:00")
+		let day = state("2027-01-01T09:00")
+		#expect(eve.marker(for: .newYear) == "2027")
+		#expect(day.marker(for: .newYear) == "2027")
+		#expect(eve.day == "2026-12-31")
+		#expect(day.marker(for: .autumnLeaves) == nil, "a layer that's off records nothing")
+		#expect(state("2026-11-24T09:00").marker(for: .autumnLeaves) == "2026-11-24")
+
+		defaults.set(PretendDay.newYearsEve.rawValue, forKey: PretendDay.storageKey)
+		#expect(state("2026-12-21T09:00").marker(for: .newYear) == "pretend 2027", "previewing never uses up the real New Year")
 	}
 
 	@Test func theJanuaryThatIsStartingIsTheOneThatSparkles() {

@@ -68,8 +68,11 @@ enum Leaves {
 		}
 	}
 
+	/// When the last leaf has landed, from the moment the first one lets go.
+	static let landing = 2 + Motion.Duration.snowfall
+
 	static func hasLanded(at time: TimeInterval) -> Bool {
-		time >= 2 + Motion.Duration.snowfall
+		time >= landing
 	}
 }
 
@@ -155,7 +158,9 @@ final class InputIdle {
 }
 
 /// The layers behind the sidebar header: snow, leaves, fireworks and the
-/// birthday burst. Nothing here takes clicks or sits over text.
+/// birthday burst. Nothing here takes clicks or sits over text. Each one-time
+/// effect starts its clock when it can first play (its layer on, the window
+/// active, the person not idle), and records its event only once it has played.
 struct SeasonalHeaderLayer: View {
 	let state: SeasonalState
 	/// Where the lockup draws inside the header, for the fireworks to center on.
@@ -167,22 +172,30 @@ struct SeasonalHeaderLayer: View {
 	@AppStorage("seasonal.leavesFell", store: AppPreferences.store) private var leavesFell = ""
 	@AppStorage("seasonal.fireworksShown", store: AppPreferences.store) private var fireworksShown = ""
 	@AppStorage("seasonal.birthdayShown", store: AppPreferences.store) private var birthdayShown = ""
-	@State private var opened = Date()
+	@State private var leavesStart: Date?
+	@State private var fireworksStart: Date?
 	@State private var burst = 0
 
-	private var today: String { CivilDate.text(Date()) }
 	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
 
+	private var running: Bool {
+		SeasonalMotion.isRunning(reduceMotion: reduceMotion, isWindowActive: activeState != .inactive, isIdle: InputIdle.shared.isIdle)
+	}
+
+	private func isDue(_ layer: SeasonalLayer, shown: String) -> Bool {
+		state.marker(for: layer).map { $0 != shown } ?? false
+	}
+
 	var body: some View {
-		let running = SeasonalMotion.isRunning(reduceMotion: reduceMotion, isWindowActive: activeState != .inactive, isIdle: InputIdle.shared.isIdle)
+		let running = running
 		ZStack {
 			if state.layers.contains(.snow) {
 				SnowField(color: .textTertiary, isStill: isStill)
 			}
 			if state.layers.contains(.autumnLeaves) {
-				let hasFallen = leavesFell == today
-				TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running || hasFallen)) { timeline in
-					let time = timeline.date.timeIntervalSince(opened) / Motion.timeScale
+				let hasFallen = !isDue(.autumnLeaves, shown: leavesFell)
+				TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running || hasFallen || leavesStart == nil)) { timeline in
+					let time = leavesStart.map { timeline.date.timeIntervalSince($0) / Motion.timeScale } ?? 0
 					Canvas { context, size in
 						for leaf in Leaves.leaves(at: time, in: size, reduceMotion: reduceMotion, hasFallen: hasFallen) {
 							var piece = context
@@ -191,14 +204,11 @@ struct SeasonalHeaderLayer: View {
 							piece.fill(LeafShape().path(in: CGRect(x: -Leaves.size / 2, y: -Leaves.size / 2, width: Leaves.size, height: Leaves.size)), with: .color(.tone(leaf.tone, .fill)))
 						}
 					}
-					.onChange(of: Leaves.hasLanded(at: time)) { _, landed in
-						if landed { leavesFell = today }
-					}
 				}
 			}
-			if state.layers.contains(.newYear), fireworksShown != today {
+			if let fireworksStart {
 				TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { timeline in
-					let time = timeline.date.timeIntervalSince(opened) / Motion.timeScale
+					let time = timeline.date.timeIntervalSince(fireworksStart) / Motion.timeScale
 					Canvas { context, _ in
 						let colors: [Color] = [.accent, .brandSecondary, .tone(.success, .fill)]
 						for spark in Fireworks.sparks(at: time, around: lockupCenter, reduceMotion: reduceMotion) {
@@ -207,23 +217,40 @@ struct SeasonalHeaderLayer: View {
 							piece.fill(Path(ellipseIn: CGRect(x: spark.point.x - 1.25, y: spark.point.y - 1.25, width: 2.5, height: 2.5)), with: .color(colors[spark.shell]))
 						}
 					}
-					.onChange(of: time >= Motion.Duration.fireworks) { _, done in
-						if done { fireworksShown = today }
-					}
 				}
 			}
 			if state.layers.contains(.budgetBirthday) {
 				ConfettiBurstView(trigger: burst, originY: lockupCenter.y)
-					.onAppear {
-						guard birthdayShown != today else { return }
-						birthdayShown = today
-						burst += 1
-					}
 			}
 		}
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 		.onAppear { InputIdle.shared.start() }
+		.onChange(of: running && isDue(.autumnLeaves, shown: leavesFell), initial: true) { _, canPlay in
+			if canPlay, leavesStart == nil { leavesStart = .now }
+		}
+		.task(id: leavesStart) {
+			guard leavesStart != nil, let marker = state.marker(for: .autumnLeaves) else { return }
+			try? await Task.sleep(for: .seconds(Leaves.landing * Motion.timeScale))
+			guard !Task.isCancelled else { return }
+			leavesFell = marker
+			leavesStart = nil
+		}
+		.onChange(of: running && isDue(.newYear, shown: fireworksShown), initial: true) { _, canPlay in
+			if canPlay, fireworksStart == nil { fireworksStart = .now }
+		}
+		.task(id: fireworksStart) {
+			guard fireworksStart != nil, let marker = state.marker(for: .newYear) else { return }
+			try? await Task.sleep(for: .seconds(Motion.Duration.fireworks * Motion.timeScale))
+			guard !Task.isCancelled else { return }
+			fireworksShown = marker
+			fireworksStart = nil
+		}
+		.onChange(of: running && isDue(.budgetBirthday, shown: birthdayShown), initial: true) { _, canPlay in
+			guard canPlay, let marker = state.marker(for: .budgetBirthday) else { return }
+			birthdayShown = marker
+			burst += 1
+		}
 	}
 }
 
@@ -255,9 +282,11 @@ struct SnowField: View {
 }
 
 /// Plays the sparkle over January's title the first time it shows while the
-/// New Year layer is on, once a day.
+/// New Year layer is on, once per New Year.
 struct NewYearSparkle: View {
-	let isOn: Bool
+	/// The New Year's marker (`SeasonalState.marker(for: .newYear)`) while
+	/// January's title is the one starting, else `nil`.
+	let marker: String?
 	var isStill: Bool?
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@AppStorage("seasonal.januarySparkled", store: AppPreferences.store) private var sparkled = ""
@@ -283,10 +312,9 @@ struct NewYearSparkle: View {
 		}
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
-		.onChange(of: isOn, initial: true) { _, isOn in
-			let today = CivilDate.text(Date())
-			guard isOn, !reduceMotion, sparkled != today else { return }
-			sparkled = today
+		.onChange(of: marker, initial: true) { _, marker in
+			guard let marker, !reduceMotion, sparkled != marker else { return }
+			sparkled = marker
 			start = .now
 		}
 		.task(id: start) {

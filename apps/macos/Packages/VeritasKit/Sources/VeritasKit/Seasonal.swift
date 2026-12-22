@@ -132,13 +132,29 @@ public struct SeasonalState: Equatable, Sendable {
 	public let budgetAge: UInt32?
 	/// While the New Year layer is on, the year that is starting: its January's title sparkles.
 	public let newYear: Int?
+	/// The seasonal clock's day, `YYYY-MM-DD`.
+	public let day: String
+	/// Whether "Pretend it's" or the launch argument moved the clock.
+	public let isPretend: Bool
 
 	public static let none = SeasonalState(layers: [], budgetAge: nil)
 
-	public init(layers: Set<SeasonalLayer>, budgetAge: UInt32?, newYear: Int? = nil) {
+	public init(layers: Set<SeasonalLayer>, budgetAge: UInt32?, newYear: Int? = nil, day: String = CivilDate.text(Date()), isPretend: Bool = false) {
 		self.layers = layers
 		self.budgetAge = budgetAge
 		self.newYear = layers.contains(.newYear) ? newYear : nil
+		self.day = day
+		self.isPretend = isPretend
+	}
+
+	/// What a one-time effect records once it has played, so it plays once per
+	/// event: the New Year by the year starting (Dec 31's evening and Jan 1 are
+	/// one event), the rest by day. A pretend clock records apart from the real
+	/// one, so previewing never uses up the real event. `nil` while the layer is off.
+	public func marker(for layer: SeasonalLayer) -> String? {
+		guard layers.contains(layer) else { return nil }
+		let event = layer == .newYear ? newYear.map(String.init) : day
+		return event.map { isPretend ? "pretend \($0)" : $0 }
 	}
 
 	/// Whether a budget month is the January that is starting.
@@ -164,7 +180,13 @@ public struct SeasonalState: Equatable, Sendable {
 			.filter { SeasonalSettings.isOn($0, in: defaults, region: region) }
 		let parts = calendar.dateComponents([.year, .month], from: date)
 		let newYear = parts.year.map { $0 + (parts.month == 12 ? 1 : 0) }
-		return SeasonalState(layers: layers, budgetAge: layers.contains(.budgetBirthday) ? age : nil, newYear: newYear)
+		return SeasonalState(
+			layers: layers,
+			budgetAge: layers.contains(.budgetBirthday) ? age : nil,
+			newYear: newYear,
+			day: CivilDate.text(date, calendar: calendar),
+			isPretend: argument != nil || pretend != .real
+		)
 	}
 }
 

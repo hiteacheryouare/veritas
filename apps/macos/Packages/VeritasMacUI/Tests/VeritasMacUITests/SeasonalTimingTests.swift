@@ -9,6 +9,7 @@ import VeritasKit
 @Observable
 private final class HeaderSeason {
 	var state = SeasonalState.none
+	var isWindowActive = true
 }
 
 /// A one-time seasonal effect plays from the moment its layer turns on, not
@@ -29,7 +30,7 @@ struct SeasonalTimingTests {
 
 		var body: some View {
 			SeasonalHeaderLayer(state: season.state, lockupCenter: SeasonalTimingTests.lockup, isStill: false)
-				.environment(\.controlActiveState, .key)
+				.environment(\.controlActiveState, season.isWindowActive ? .key : .inactive)
 				.frame(width: SeasonalTimingTests.size.width, height: SeasonalTimingTests.size.height)
 		}
 	}
@@ -63,11 +64,42 @@ struct SeasonalTimingTests {
 		}
 	}
 
-	private func withHeader(_ state: SeasonalState, _ body: (HeaderSeason, NSHostingView<Header>) async throws -> Void) async throws {
+	@Test func aBurstWaitingInAnInactiveWindowIsNotMarkedShownUntilItPlays() async throws {
+		let newYear = SeasonalState(layers: [.newYear], budgetAge: nil, newYear: 2027, day: "2027-01-01")
+		try await withHeader(newYear, isWindowActive: false) { season, host in
+			try await Task.sleep(for: Self.headerUpFor)
+			#expect(Self.inked(host) == 0)
+			#expect(AppPreferences.store.string(forKey: "seasonal.fireworksShown") == nil, "a launch in the background never uses up the burst")
+			InputIdle.shared.touch()
+			season.isWindowActive = true
+			#expect(await Self.inksWithin(.seconds(1.2), host), "the burst plays once the window is active")
+			try await Task.sleep(for: Self.headerUpFor)
+			#expect(AppPreferences.store.string(forKey: "seasonal.fireworksShown") == "2027")
+			Self.settle(host)
+			#expect(Self.inked(host) == 0, "nothing keeps drawing once the burst is done")
+		}
+	}
+
+	@Test func aNewYearShownOnTheEveningOfDecember31IsNotShownAgainOnJanuary1() async throws {
+		let januaryFirst = SeasonalState(layers: [.newYear], budgetAge: nil, newYear: 2027, day: "2027-01-01")
+		try await withHeader(januaryFirst, planted: ["seasonal.fireworksShown": "2027"]) { _, host in
+			#expect(await Self.inksWithin(.seconds(1.2), host) == false)
+		}
+	}
+
+	private func withHeader(
+		_ state: SeasonalState,
+		isWindowActive: Bool = true,
+		planted: [String: String] = [:],
+		_ body: (HeaderSeason, NSHostingView<Header>) async throws -> Void
+	) async throws {
 		for key in Self.markers { AppPreferences.store.removeObject(forKey: key) }
 		defer { for key in Self.markers { AppPreferences.store.removeObject(forKey: key) } }
+		for (key, value) in planted { AppPreferences.store.set(value, forKey: key) }
+		InputIdle.shared.touch()
 		let season = HeaderSeason()
 		season.state = state
+		season.isWindowActive = isWindowActive
 		let host = NSHostingView(rootView: Header(season: season))
 		host.frame = CGRect(origin: .zero, size: Self.size)
 		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)

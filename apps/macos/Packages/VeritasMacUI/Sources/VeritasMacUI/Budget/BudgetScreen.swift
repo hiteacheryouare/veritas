@@ -331,7 +331,8 @@ struct MonthStepper: View {
 			)
 			.overlay {
 				SeasonalReader(model: screen.workspace) { seasonal in
-					NewYearSparkle(isOn: screen.sheets.count == 1 && screen.sheet.map { seasonal.sparkles(year: $0.month.year, month: $0.month.month) } == true)
+					let showsStartingJanuary = screen.sheets.count == 1 && screen.sheet.map { seasonal.sparkles(year: $0.month.year, month: $0.month.month) } == true
+					NewYearSparkle(marker: showsStartingJanuary ? seasonal.marker(for: .newYear) : nil)
 				}
 			}
 			.help("Previous or next month (⌘← ⌘→)")
