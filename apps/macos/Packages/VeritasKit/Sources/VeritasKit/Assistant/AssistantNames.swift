@@ -27,20 +27,20 @@ enum AssistantNames {
 			.joined(separator: " ")
 	}
 
-	/// What a tool says when `match` found no single category or group.
+	/// What a tool says when `match` found no single envelope or group.
 	static func text(_ match: NameMatch, wanted: String) -> String? {
 		let asked = wanted.trimmingCharacters(in: .whitespacesAndNewlines)
 		switch match {
 		case .found:
 			return nil
 		case .several(let candidates):
-			return "More than one category or group is called \"\(asked)\": \(candidates.map(\.described).joined(separator: ", ")). Ask which one."
+			return "More than one envelope or group is called \"\(asked)\": \(candidates.map(\.described).joined(separator: ", ")). Ask which one."
 		case .notFound(let closest) where closest.isEmpty:
-			return "No category or group is called \"\(asked)\"."
+			return "No envelope or group is called \"\(asked)\"."
 		case .notFound(let closest) where closest.count == 1:
-			return "No category or group is called \"\(asked)\". The closest name is \(closest[0])."
+			return "No envelope or group is called \"\(asked)\". The closest name is \(closest[0])."
 		case .notFound(let closest):
-			return "No category or group is called \"\(asked)\". The closest names are \(closest.joined(separator: ", "))."
+			return "No envelope or group is called \"\(asked)\". The closest names are \(closest.joined(separator: ", "))."
 		}
 	}
 }
@@ -51,9 +51,9 @@ extension NameCandidate {
 		self.init(id: id, name: name, isGroup: isGroup, group: nil)
 	}
 
-	/// "the category Food in Everyday", "the category group Food".
+	/// "the envelope Food in Everyday", "the group Food".
 	var described: String {
-		if isGroup { return "the category group \(name)" }
-		return group.map { "the category \(name) in \($0)" } ?? "the category \(name)"
+		if isGroup { return "the group \(name)" }
+		return group.map { "the envelope \(name) in \($0)" } ?? "the envelope \(name)"
 	}
 }

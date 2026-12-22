@@ -81,8 +81,8 @@ struct AssistantNamesTests {
 
 	@Test func aCategoryAndAGroupOfOneNameAreBothNamedWithNoFigure() {
 		let match = AssistantNames.match("food", in: Self.candidates)
-		#expect(AssistantNames.text(match, wanted: "food") == "More than one category or group is called \"food\": the category Food in Everyday, the category group Food. Ask which one.")
-		#expect(AssistantNames.text(AssistantNames.match("misc", in: Self.candidates), wanted: "misc") == "More than one category or group is called \"misc\": the category Misc in Everyday, the category Misc in Fun. Ask which one.")
+		#expect(AssistantNames.text(match, wanted: "food") == "More than one envelope or group is called \"food\": the envelope Food in Everyday, the group Food. Ask which one.")
+		#expect(AssistantNames.text(AssistantNames.match("misc", in: Self.candidates), wanted: "misc") == "More than one envelope or group is called \"misc\": the envelope Misc in Everyday, the envelope Misc in Fun. Ask which one.")
 	}
 
 	@Test func closestNamesFollowTheTiersAndTheEditLimit() {
@@ -91,9 +91,9 @@ struct AssistantNamesTests {
 		#expect(Self.closest("ga") == ["Gas"])
 		#expect(Self.closest("gs") == ["Gas"], "tier 4, one edit")
 		#expect(Self.closest("zzzzzz").isEmpty)
-		#expect(AssistantNames.text(.notFound(closest: ["Groceries"]), wanted: "groc") == "No category or group is called \"groc\". The closest name is Groceries.")
-		#expect(AssistantNames.text(.notFound(closest: ["Groceries", "Gifts"]), wanted: "g") == "No category or group is called \"g\". The closest names are Groceries, Gifts.")
-		#expect(AssistantNames.text(.notFound(closest: []), wanted: "zzz") == "No category or group is called \"zzz\".")
+		#expect(AssistantNames.text(.notFound(closest: ["Groceries"]), wanted: "groc") == "No envelope or group is called \"groc\". The closest name is Groceries.")
+		#expect(AssistantNames.text(.notFound(closest: ["Groceries", "Gifts"]), wanted: "g") == "No envelope or group is called \"g\". The closest names are Groceries, Gifts.")
+		#expect(AssistantNames.text(.notFound(closest: []), wanted: "zzz") == "No envelope or group is called \"zzz\".")
 	}
 
 	static func closest(_ wanted: String) -> [String] {
@@ -209,7 +209,7 @@ struct AssistantSpendingTextTests {
 		#expect(Self.lines(text) == [
 			"Spending, November 1 to 22, 2026: $562.00",
 			"This is the Expenses line of the Net Profit report. Debt paydown and savings are not included.",
-			"Spending by category group, November 1 to 22, 2026:",
+			"Spending by group, November 1 to 22, 2026:",
 			"Everyday: $512.00",
 			"Fun: $50.00"
 		])
@@ -243,7 +243,7 @@ struct AssistantSpendingTextTests {
 		("side work", ["Income from Side work, November 2026: $0.00", "From 0 transactions, on the Income line of the Net Profit report."]),
 		("salary", ["Income from Salary, November 2026: $5,000.00", "From 1 transaction, on the Income line of the Net Profit report."]),
 		("Everyday", ["Spending on Everyday, November 2026: $512.00", "From 3 transactions, on the Expenses line of the Net Profit report."]),
-		("groc", ["No category or group is called \"groc\". The closest name is Groceries."])
+		("groc", ["No envelope or group is called \"groc\". The closest name is Groceries."])
 	])
 	func ex3Ex5Ex7ACategoryOrGroupAnswersWithItsOwnLines(_ name: String, expected: [String]) {
 		#expect(Self.category(name) == expected)

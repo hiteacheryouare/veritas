@@ -13,11 +13,11 @@ enum AssistantArguments {
 
 	static let name = AssistantToolArgument(
 		name: "name",
-		description: "The category or group named, as the user wrote it.",
+		description: "The envelope or group named, as the user wrote it.",
 		kind: .text
 	)
 
-	static let nameHint = "Ask again with the name of a category or category group."
+	static let nameHint = "Ask again with the name of an envelope or group."
 }
 
 /// ST-10.3 labels for the assistant's lines (AI-3.5).
@@ -70,7 +70,7 @@ struct SpendingTool: AssistantTool {
 		]
 		let ungrouped = expenses.categories.filter { $0.groupId == nil }
 		guard !report.expenseGroups.isEmpty || !ungrouped.isEmpty else { return text.joined(separator: "\n") }
-		text.append("Spending by category group, \(period.label):")
+		text.append("Spending by group, \(period.label):")
 		text += report.expenseGroups.map { "\(AssistantLabels.group($0)): \(amount($0.total))" }
 		text += ungrouped.map { "\(AssistantLabels.category($0)): \(amount($0.total))" }
 		return text.joined(separator: "\n")
@@ -82,7 +82,7 @@ struct SpendingTool: AssistantTool {
 struct SpendingByCategoryTool: AssistantTool {
 	let context: AssistantContext
 	let name = "spendingByCategory"
-	let description = "Spending for a period by category, largest first."
+	let description = "Spending for a period by envelope, largest first."
 
 	struct Arguments {
 		var period: String
@@ -113,14 +113,14 @@ struct SpendingByCategoryTool: AssistantTool {
 			return text.joined(separator: "\n")
 		}
 		let keys = breakdown.shown.map { AssistantNames.key($0.name) }
-		text.append("Spending by category, \(period.label), largest first:")
+		text.append("Spending by envelope, \(period.label), largest first:")
 		text += breakdown.shown.enumerated().map { index, line in
 			let label = AssistantLabels.category(line)
 			let named = !line.name.isEmpty && keys.filter { $0 == keys[index] }.count > 1 ? "\(label) in \(line.groupName ?? "")" : label
 			return "\(named): \(amount(line.total))"
 		}
 		if let rest = breakdown.everythingElse {
-			text.append("Everything else (\(rest.count) categories): \(amount(rest.total))")
+			text.append("Everything else (\(rest.count) envelopes): \(amount(rest.total))")
 		}
 		if let uncategorized = breakdown.uncategorized {
 			text.append("\(AssistantLabels.category(uncategorized)): \(amount(uncategorized.total))")
@@ -159,7 +159,7 @@ struct IncomeTool: AssistantTool {
 			"This is the Income line of the Net Profit report."
 		]
 		guard !income.categories.isEmpty else { return text.joined(separator: "\n") }
-		text.append("Income by category, \(period.label):")
+		text.append("Income by source, \(period.label):")
 		text += income.categories.map { "From \(AssistantLabels.category($0)): \(amount($0.total))" }
 		return text.joined(separator: "\n")
 	}
@@ -168,7 +168,7 @@ struct IncomeTool: AssistantTool {
 struct CategorySpendingTool: AssistantTool {
 	let context: AssistantContext
 	let name = "categorySpending"
-	let description = "Spending on, or income from, one named category or group for a period."
+	let description = "Spending on, or income from, one named envelope or group for a period."
 
 	struct Arguments {
 		var name: String
@@ -272,7 +272,7 @@ struct CategorySpendingTool: AssistantTool {
 struct BudgetTool: AssistantTool {
 	let context: AssistantContext
 	let name = "budget"
-	let description = "What was budgeted for one month, for a category or category group, or in total when no name is given, with the Budget screen's activity and available."
+	let description = "What was budgeted for one month, for an envelope or group, or in total when no name is given, with the Budget screen's activity and available."
 
 	struct Arguments {
 		var name: String
@@ -280,7 +280,7 @@ struct BudgetTool: AssistantTool {
 	}
 
 	let arguments = [
-		AssistantToolArgument(name: "name", description: "The category or group named. Empty for the whole budget.", kind: .text),
+		AssistantToolArgument(name: "name", description: "The envelope or group named. Empty for the whole budget.", kind: .text),
 		AssistantArguments.period
 	]
 

@@ -7,7 +7,7 @@ import VeritasCore
 /// become advice, reserved words stay with their figures, and scale notes travel with them.
 struct AssistantRulesTests {
 	@Test func theRedirectIsAI11_4WordForWord() {
-		#expect(AssistantPrompt.redirect == "Mo Nee answers from your own numbers: spending, income, budgets, which categories ran over or under their monthly budget, and where your budget has room. For example: \"How much did I spend last month?\", \"How can I save more?\" or \"Which categories ran over budget lately?\"")
+		#expect(AssistantPrompt.redirect == "Mo Nee answers from your own numbers: spending, income, budgets, which envelopes ran over or under their monthly budget, and where your budget has room. For example: \"How much did I spend last month?\", \"How can I save more?\" or \"Which envelopes ran over budget lately?\"")
 	}
 
 	@Test func theRedirectComesFromItsToolNotTheInstructions() async throws {
@@ -20,23 +20,25 @@ struct AssistantRulesTests {
 		"Call a tool for every question about money, every time, even one asked before. Every figure you give must come from a tool you called for this question.",
 		"When a tool answers the question, start your answer with the first line the tool returns, copied exactly. It names the figure and the dates it covers, and it is the answer: the lines after it are detail, even one with the same word, and never replace it. Then copy the tool's other lines as they are. Keep anything you add to one short sentence.",
 		"Never give a figure for a time range a tool did not return. If a tool refuses the range, say so.",
-		"For how much was budgeted, use budget, even when the question names a category.",
+		"A category in a question is an envelope. Answer a question about categories as one about envelopes, and say envelope in your answer.",
+		"Spending with no envelope is Uncategorized. Use that word for it and never call it an envelope.",
+		"For how much was budgeted, use budget, even when the question names an envelope.",
 		"For questions about being over budget or overspending, call budgetHabits and give only what it returns. Give only the suggestion the tool returns, never orders.",
-		"For questions about which categories ran under budget or have room, call budgetRoom and give only what it returns.",
-		"Say a category ran over its budget only when a budgetHabits line says it did. When budgetHabits says no category ran over, say that.",
+		"For questions about which envelopes ran under budget or have room, call budgetRoom and give only what it returns.",
+		"Say an envelope ran over its budget only when a budgetHabits line says it did. When budgetHabits says no envelope ran over, say that.",
 		"Never give general financial advice, generic tips, or investment, debt or tax advice.",
 		"Only when none of your other tools can answer the question, such as general advice that is not about the user's own budget, a forecast, the market or feelings about money, call whatMoNeeAnswers and reply with exactly what it returns and nothing else.",
 		"Answer only from what your tools return or from the block headed Figures from the budget. If they don't have what the question needs, say which figure is missing.",
 		"Use each tool's own words for its figures. Call a figure Income, Expenses, Spending or Net Profit only when the tool names it that. Never call a balance, a saved report's total or a budget figure by those words.",
 		"For general advice that is not about the user's own budget, a forecast, the market or feelings about money, call whatMoNeeAnswers and do not say a figure is missing.",
 		"For questions about being over budget or overspending, use budgetHabits.",
-		"For questions about categories under budget or with room in the budget, use budgetRoom.",
-		"For any other question about spending by category, a breakdown, or what was spent the most on, use spendingByCategory.",
+		"For questions about envelopes under budget or with room in the budget, use budgetRoom.",
+		"For any other question about spending by envelope, a breakdown, or what was spent the most on, use spendingByCategory.",
 		"For a total, or spending by group, use spending.",
-		"Use categorySpending only when the question names a category or group. If it names more than one, call categorySpending once for each name and never add the figures together.",
+		"Use categorySpending only when the question names an envelope or group. If it names more than one, call categorySpending once for each name and never add the figures together.",
 		"When the question comes with a block headed Figures from the budget, that block is a tool result for this question. Do not call budgetHabits or budgetRoom for it, and do not copy its lines.",
 		"Answer from the block in at most four plain sentences. Name the envelopes it lists and give their figures exactly as the block prints them, with the block's words activity, budgeted and room and never spent or spending. Say once that the figures are averages a month over the months the block names.",
-		"Only when the question asks what to do, you may say that an envelope listed under Room could give some of its room to a savings or goal category, or to another envelope, through Move budget, and that an envelope listed under Over budget could be brought back to its budget. Use the words you could for this. Never write you should, you must, you need to, I recommend or consider.",
+		"Only when the question asks what to do, you may say that an envelope listed under Room could give some of its room to a savings or goal envelope, or to another envelope, through Move budget, and that an envelope listed under Over budget could be brought back to its budget. Use the words you could for this. Never write you should, you must, you need to, I recommend or consider.",
 		"Never suggest moving more than an envelope's Available figure, and never suggest moving money from an envelope whose Available figure is zero or negative.",
 		"In an answer built on the block, use only the envelope names and figures that are in it. Never add, subtract, multiply, annualize or round them, and never promise or predict what a change would save.",
 		"Never call unspent budget free, extra, spare or unused money, and never say a budget is too high or too low. Never give a generic tip, a rule of thumb, or advice on investing, interest rates, debt payoff, emergency funds or taxes.",
@@ -58,6 +60,21 @@ struct AssistantRulesTests {
 		] {
 			#expect(instructions.contains(rule), "\(rule)")
 		}
+	}
+
+	/// Ryan's round-2 ruling: Mo Nee says envelope. Only the tool identifiers,
+	/// the Uncategorized label and the sentence that reads category as envelope keep the old word.
+	@Test func everythingTheModelAndThePersonReadSaysEnvelope() {
+		let synonym = Self.pinnedSentences[3]
+		#expect(synonym.hasPrefix("A category in a question is an envelope."))
+		let tools = AssistantTools.all(AssistantContext(queries: CannedQueries(), format: MoneyFormat(), today: "2026-11-18"))
+		let read = [AssistantPrompt.instructions(today: "2026-11-18").replacingOccurrences(of: synonym, with: ""), AssistantPrompt.redirect, AssistantArguments.nameHint]
+			+ tools.flatMap { [$0.description] + $0.arguments.map(\.description) }
+		for text in read {
+			let words = text.replacingOccurrences(of: "spendingByCategory", with: "").replacingOccurrences(of: "categorySpending", with: "").replacingOccurrences(of: "Uncategorized", with: "")
+			#expect(!words.lowercased().contains("categor"), "\(text)")
+		}
+		#expect(AssistantPrompt.instructions(today: "2026-11-18").contains("If a tool says no envelope or group has that name, give the names it suggests and ask which one was meant."))
 	}
 
 	@Test func aNegativeTaxBucketCarriesTheTax4Note() async throws {
