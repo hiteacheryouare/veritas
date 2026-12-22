@@ -1777,13 +1777,17 @@ fn a_batch_of_tax_buckets_and_tags_is_one_change_that_undoes_whole_and_reaches_t
 		)),
 		Err(FfiError::NotFound { .. })
 	));
-	assert!(matches!(
-		session.perform(changes(
-			&[(HOUSEHOLD, Some(TaxBucket::Charitable))],
-			&[("rx", medical), ("rx refill", medical)]
-		)),
-		Err(FfiError::Invalid { .. })
-	));
+	assert!(
+		matches!(
+			session.perform(changes(
+				&[(HOUSEHOLD, Some(TaxBucket::Charitable))],
+				&[("rx", medical), ("#rx refill", medical)]
+			)),
+			Err(FfiError::Invalid { message })
+				if message == "We can't map #rx refill. A tag is one word with no spaces or # inside it."
+		),
+		"the refusal names the tag it couldn't read"
+	);
 	assert_eq!(
 		(buckets(&session), tag_meanings(&session)),
 		before,
@@ -3416,4 +3420,76 @@ fn actual_reads_every_one_of_its_own_tables_the_same_after_a_batch() {
 		veritas_rows(&after, "veritas_tax_tag", "tag"),
 		[("rx".to_owned(), "medical".to_owned())]
 	);
+}
+
+#[test]
+fn the_setup_says_which_envelopes_are_archived_and_which_buckets_it_doesnt_know() {
+	// TAX-10: an archived envelope is labelled "Archived" from the core's flag,
+	// and an unknown id is listed with no bucket so the app can say "Unknown bucket".
+	let scratch = Scratch::new("tax-setup-flags");
+	let session = import(&scratch);
+	perform(
+		&session,
+		changes(
+			&[
+				(HOUSEHOLD, Some(TaxBucket::Charitable)),
+				(GROCERIES, Some(TaxBucket::Medical)),
+			],
+			&[],
+		),
+	);
+	perform(
+		&session,
+		Command::ArchiveCategory {
+			category_id: HOUSEHOLD.to_owned(),
+		},
+	);
+	let lines = session.tax_setup().unwrap().categories;
+	let line = |id: &str| {
+		lines
+			.iter()
+			.find(|line| line.category_id == id)
+			.cloned()
+			.unwrap()
+	};
+	assert!(line(HOUSEHOLD).archived);
+	assert!(!line(GROCERIES).archived);
+	assert!(!line(HOUSEHOLD).unknown_bucket);
+
+	let session = with_unknown_bucket(&scratch, session, GROCERIES);
+	let unknown = session
+		.tax_setup()
+		.unwrap()
+		.categories
+		.into_iter()
+		.find(|line| line.category_id == GROCERIES)
+		.unwrap();
+	assert_eq!((unknown.bucket, unknown.unknown_bucket), (None, true));
+}
+
+#[test]
+fn setting_the_bucket_an_envelope_already_has_is_no_change() {
+	// TAX-10: re-picking the checked bucket, or None on an envelope with no
+	// bucket, writes nothing and adds no undo step.
+	let scratch = Scratch::new("tax-same-bucket");
+	let session = import(&scratch);
+	let set = |bucket: Option<TaxBucket>| Command::SetCategoryTaxBucket {
+		category_id: HOUSEHOLD.to_owned(),
+		bucket,
+	};
+	let untouched = session.state().unwrap().undo_name;
+	perform(&session, set(None));
+	assert_eq!(session.state().unwrap().undo_name, untouched);
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD),
+		None,
+		"no empty row is written"
+	);
+
+	perform(&session, set(Some(TaxBucket::Medical)));
+	let once = session.state().unwrap().undo_name;
+	perform(&session, set(Some(TaxBucket::Medical)));
+	assert_eq!(session.state().unwrap().undo_name, once);
+	session.undo().unwrap();
+	assert_eq!(buckets(&session), []);
 }

@@ -96,7 +96,7 @@ Positive counted means "adds to this bucket". A refund in an outflow bucket is n
 
 For text columns only, a cell that begins with `=`, `+`, `-` or `@` is written with a leading single quote so spreadsheets do not run it as a formula. Numeric columns are never altered.
 
-PDF copy: the title is "Tax summary". The PDF opens on a Veritas cover with the title, the tax year and the entity, and closes on a back page that reads "Organized from your own categories and tags. Not tax advice." once, in place of a footer on every page. No line uses "deductible", "taxable" or "owed".
+PDF copy: the title is "Tax summary". The PDF opens on a Veritas cover with the title, the tax year and the entity, and closes on a back page that reads "Organized from your own envelopes and tags. Not tax advice." once, in place of a footer on every page. No line uses "deductible", "taxable" or "owed".
 
 ## TAX-6 Invariants
 
@@ -148,7 +148,7 @@ How the user assigns buckets. Nothing here changes which rows count (TAX-3) or h
 
 Strings the app shows where a person assigns a bucket to an envelope. They follow `.agents/VOICE.md` and TAX-1 to TAX-9. None says that anything is deductible, taxable or owed. In the app a TAX-1 "category" is an "envelope".
 
-**Menus and pickers.** The submenu is titled "Tax Bucket". Its items are the TAX-2 labels in TAX-2 order, then "None". "None" clears the envelope's bucket and writes no bucket (TAX-9). It is checked when the envelope has no bucket. A bucket id that is not in TAX-2 (TAX-3.6) is shown as "Unknown bucket", checks nothing, and can be replaced. Every bucket is offered for every kind of envelope (TAX-9). Archived and hidden envelopes that carry a bucket stay in the choose-envelopes dialog, shown as archived or hidden, because their history still counts (TAX-3.7, TAX-6).
+**Menus and pickers.** The submenu is titled "Tax Bucket". Its items are the TAX-2 labels in TAX-2 order, then "None". "None" clears the envelope's bucket and writes no bucket (TAX-9). It is checked when the envelope has no bucket. A bucket id that is not in TAX-2 (TAX-3.6) is shown as "Unknown bucket", checks nothing, and can be replaced. Every bucket is offered for every kind of envelope (TAX-9). Archived and hidden envelopes that carry a bucket stay in the choose-envelopes dialog, because their history still counts (TAX-3.7, TAX-6). An archived envelope is labelled "Archived". An envelope that is hidden but not archived, including one in a hidden group, is labelled "Hidden". An envelope that is both is labelled "Archived", because archiving is the stronger state and the one the person has to undo first. The core supplies the archived flag on each setup line (from `CategoryMeta.archived_on`); the app does not infer it from the month sheet. The label changes nothing about the bucket, the totals or the exports.
 
 **One-line descriptions** (picker help and the dialog):
 

@@ -119,7 +119,7 @@ final class StubTaxSetup: @unchecked Sendable {
 		lock.withLock {
 			TaxSetup(
 				categories: buckets.sorted { $0.key < $1.key }.map { id, bucket in
-					TaxCategoryBucket(categoryId: id, bucket: bucket, oppositeDirection: (id == "paycheck") != Self.inflows.contains(bucket))
+					TaxCategoryBucket(categoryId: id, bucket: bucket, oppositeDirection: (id == "paycheck") != Self.inflows.contains(bucket), unknownBucket: false, archived: false)
 				},
 				tags: meanings.sorted { $0.key < $1.key }.map { TaxTagMapping(tag: $0.key, meaning: $0.value) }
 			)
