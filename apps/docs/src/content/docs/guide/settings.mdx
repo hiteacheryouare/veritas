@@ -1,75 +1,90 @@
 ---
 title: Settings and appearance
-description: Every setting in Veritas, what it changes, and where to find it, from light and dark mode to currency, the fiscal year and how much help the screens show.
+description: Every setting in Veritas and what it changes, from light and dark mode and the accent color to currency, the fiscal year and Magic Money.
 section: guide
 group: keep
 order: 2
-updated: 2026-12-20
+updated: 2026-12-22
 faq:
   - q: How do I find a setting quickly?
     a: Press ⌘, to open Settings and type in the search field at the top. It searches each setting's name and the words people use for it, so "cents" finds Hide decimal places and "quarter" finds the fiscal year.
   - q: Can I change my budget's currency?
     a: Yes, in Settings under Dates & numbers. The currency decides the symbol and how many decimal places amounts have. It doesn't convert any amounts, so change it only if the budget was set up with the wrong one.
   - q: How do I see the setup lesson or the tour again?
-    a: Help › Replay the budgeting lesson plays the lesson, and Help › Show the tour again, or Show tour in Settings, replays the tour of the Budget screen.
+    a: Help › Replay the Budgeting Lesson plays the lesson, and Help › Show the Tour Again, or Show Tour in Settings, replays the tour of the Budget screen.
 related:
   - guide/the-window
   - guide/backups
   - guide/budget-a-month
   - guide/keyboard-shortcuts
+  - guide/magic-money
 ---
 
-Veritas starts with defaults that suit most households, and Settings is where you change them. Press <kbd>⌘</kbd><kbd>,</kbd> or choose Veritas › Settings…. Its sections include Appearance, Sidebar, Budget screen, Dates & numbers, Celebrations & nudges, Backups, Storage, and Import & Export, and the search field at the top finds any setting by name or by what it does.
+Veritas starts with defaults that suit most households, and Settings is where you change them. Press <kbd>⌘</kbd><kbd>,</kbd> or choose Veritas › Settings…. Settings opens over the window with its groups down the left: Appearance, Sidebar, Budget screen, Dates & numbers, Celebrations & nudges, Backups, Storage, Import & export and Magic Money. The **Search settings** field at the top finds any setting by name or by what it does, and <kbd>Esc</kbd> closes Settings.
 
-This article goes through the sections in order.
+This article goes through the groups in order.
 
 ## Appearance
 
 **Appearance** sets Veritas to **Light**, **Dark** or **System**, which follows your Mac and switches with it. Every screen and chart is drawn for both.
 
+### Accent
+
+The accent colors buttons, links and highlights like this month's name on the Budget screen. Pick one of sixteen named colors, like Cobalt, Marigold, Sage or Graphite. Amethyst is the default. Hold the pointer over a color to preview the whole window in it before you click.
+
+The last circle, with the eyedropper, is **Custom**. It opens the Mac's color panel so you can pick any color, and Veritas shows how the buttons and links will look in light and dark. If your color sits close to the red we use for errors or the yellow we use for warnings, a note under the preview says so, since an accent that looks like a warning makes real warnings harder to spot.
+
+The accent belongs to this Mac, so every budget you open on it uses the same one.
+
+<Screenshot name="settings-accent" alt="Settings open on Appearance, with System selected and the accent picker showing sixteen colors in two rows and the Custom eyedropper." />
+
 ## Sidebar
 
-**Sections** lists the sidebar's sections with a switch for each, so you can hide the ones you don't use. A hidden section is still in the Go menu and in Go to Anything (<kbd>⌘</kbd><kbd>K</kbd>), and you can't hide all of them.
+**Sections** lists the sidebar's sections in order, with a checkbox to show or hide each one and arrows to move it up or down. A hidden section is still in the Go menu and in Go to Anything (<kbd>⌘</kbd><kbd>K</kbd>), and the sidebar keeps at least one section. [Rearrange the sidebar](../the-window/#rearrange-the-sidebar) covers the other ways to change the order.
 
-**Start on** picks the screen a budget opens on. The Budget screen is the default.
+**Start on** picks the screen new windows and newly opened budgets start on. The Budget screen is the default.
 
 ## Budget screen
 
-- **Open on**: **This month**, or the month you were last looking at.
+- **Open on**: **This month**, or **The month you last viewed**.
 - **Show the Spent column**: turn it off for a simpler screen with Budgeted and Available only.
-- **Show progress bars**: the thin bar under each envelope that drains as you spend.
-- **Dense rows**: shorter rows, the same as View › Dense (<kbd>⌘</kbd><kbd>D</kbd>).
+- **Show progress bars**: the bar beside each envelope that shows how much is left.
+- **Dense rows**: shorter rows, so more envelopes fit. It's the same as View › Dense (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>D</kbd>).
 - **Start with groups collapsed**: open the Budget screen with every group folded to its totals.
-- **Show hidden envelopes**: the same as View › Show Hidden Envelopes.
+- **Show hidden envelopes**: the same as View › Show Hidden Envelopes (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>H</kbd>).
 
 ## Dates & numbers
 
 - **Currency** decides the symbol and the number of decimal places. A yen budget has none, for example. Changing it never converts amounts.
 - **Number format** picks the separators: 1,000.00, 1.000,00, 1 000,00, 1'000.00, or Indian grouping, 1,00,000.00.
-- **Hide decimal places** shows whole amounts on screen. Amounts are still stored and added up to the cent.
+- **Hide decimal places** shows whole amounts on screen.
 - **Symbol position** puts the currency symbol before or after the amount, and **Add space between amount and symbol** does what it says.
 - **Date format** is how dates are shown.
 - **First day of the week** sets where weeks start in calendars and weekly reports.
-- **Fiscal year starts in** moves the start of the year for reports, statements and the Sankey. With anything other than January, "Year" becomes "Fiscal year" on those screens, and quarters follow it.
+- **Fiscal year starts in** moves where Year and Quarter ranges start in reports. With anything other than January, "Year" becomes "Fiscal year" in those ranges. The tax summary and Wrapped stay on the calendar year.
 
 <Tip>
-Hide decimal places only changes what you see. Every figure is still computed to the cent, so a column of rounded amounts can look a dollar off from its total. That's rounding on screen, not in the math.
+Hide decimal places only changes what you see. Every figure is still computed to the cent, so a column of rounded amounts can look a dollar off from its total.
 </Tip>
 
 ## Celebrations & nudges
 
-- **Celebrate when To Budget reaches $0.00**: a short burst of confetti when you've given every dollar a place. Turn it off if you'd rather not.
-- **Remind me about bills**: the reminder line that appears when you open a budget with bills due soon. Choose how far ahead it looks, tomorrow, 3 days or 7 days, or turn it off. The [bills article](../bills/#reminders) has the details.
-- **Explanations and hints**: how much help the screens show. **New to budgeting** adds short explanations under each screen's main parts and "What's this?" buttons. **Some experience** keeps just the "What's this?" buttons. **Experienced** shows no extra help, though tooltips still explain each control. Setup sets this from your answer about budgeting before.
-- **Show tour** replays the short tour of the Budget screen.
-- **Reset all hints** brings back every first-time hint you've dismissed.
+- **Celebrate when To Budget reaches $0.00**: a short burst of confetti over the To Budget card when you've budgeted all of it. With Reduce Motion on, only the card changes.
+- **Bill reminders**: the banner that lists bills due soon when you open a budget. Choose **Due tomorrow**, **Due in 3 days** or **Due in 7 days**, or switch it off. The [bills article](../bills/#reminders) has the details.
+- **Explanations and hints**: how much help the screens show. **New to budgeting** adds short explanations under each screen's main parts and "What's this?" buttons. **Some experience** keeps just the "What's this?" buttons. **Experienced** shows no extra help, though tooltips still explain each control. Setup picks a level from your answer about budgeting experience.
+- **Show Tour** replays the short tour of the Budget screen.
+- **Reset All Hints** brings back every first-time hint you've dismissed.
 
 <Screenshot name="settings" alt="Settings open on Celebrations and nudges, with the confetti switch, bill reminders set to 3 days, and Explanations and hints set to Some experience." />
 
 ## Backups and Storage
 
-**Backups** holds the backup folder, the backup schedule, Back up now, how many snapshots to keep, and the list of snapshots to restore. **Storage** lists the working copies this Mac keeps for each budget. Both are covered in [Backups and keeping your budget safe](../backups/).
+**Backups** holds the backup folder, the backup schedule, **Back Up Now**, how many snapshots to keep, and the list of snapshots to restore. **Storage** lists the working copies this Mac keeps for each budget. Both are covered in [Backups and keeping your budget safe](../backups/).
 
-## Import & Export
+## Import & export
 
-This section gathers every way to bring data in or send it out, with the same commands as the File menu. Importing from Actual or YNAB creates a new budget, while bank files and CSVs add transactions to the one that's open. **CSV mappings** lists the column layouts you've saved for CSV files. See [Import from Actual](../import-from-actual/), [Import from YNAB](../import-from-ynab/), [Import a bank file](../import-bank-file/) and [Export your budget](../export/).
+This group gathers every way to bring data in or send it out, the same as File › Import and File › Export. Importing from Actual or YNAB creates a new budget, while bank files and CSVs add transactions to the one that's open. **CSV mappings** lists the column layouts you've saved for CSV files. See [Import from Actual](../import-from-actual/), [Import from YNAB](../import-from-ynab/), [Import a bank file](../import-bank-file/) and [Export your budget](../export/).
+
+## Magic Money
+
+**Let Mo Nee answer questions about your budget** turns on Mo Nee, the assistant that runs on this Mac, and needs Apple Intelligence. **Let AI apps on this Mac read this budget** lets an AI app on this Mac read the open budget, and is set separately for each budget. [Magic Money](../magic-money/) covers both.

@@ -35,9 +35,9 @@ You can start the import from several places:
 
 - During setup, by choosing **Actual Budget** on the first question.
 - From the window you see when no budget is open, with the **Actual** tile.
-- **File › Import from Actual…**
+- **File › Import › From Actual…**
 - The budget menu at the top of the sidebar, under **Import › From Actual…**
-- Settings › **Import & Export**.
+- Settings › **Import & export**, with **Choose File…** beside Actual.
 
 Pick the .zip, then choose where to save the new budget. Veritas copies the budget into a new `.veritas` file, checks the copy, and opens it. Your .zip is only read.
 
@@ -64,7 +64,7 @@ Once the budget opens, Veritas may offer to move some of how you used Actual ont
 
 Choose **Show Me** to see what it found, such as an envelope you've been filling toward a target that could become a goal, or a loan payment envelope that could count as Debt paydown. Each item explains what would change, like "The Goals screen lists the goal" or how last month's Expenses figure would move. Check the ones you want and press Apply. Nothing changes until you do.
 
-Every upgraded item can be put back. Envelopes, goals and bills get a **Revert Upgrade…** command in their menu, and an upgraded dashboard card gets **Show the Imported Report Again**. If you skip the offer with **Not Now**, open it again from **File › Upgrade to Veritas Features…** whenever you like.
+Every upgraded item can be put back. Envelopes, goals and bills get a **Revert Upgrade…** command in their menu, and an upgraded dashboard card gets **Show the Imported Report Again**. If you skip the offer with **Not Now**, open it again from **Budget › Upgrade to Veritas Features…** whenever you like.
 
 ## When a file won't open normally
 
@@ -73,7 +73,7 @@ Every upgraded item can be put back. Envelopes, goals and bills get a **Revert U
 - **The imported budget failed its integrity check.** The file is damaged, so Veritas doesn't keep it and nothing is saved. Export the budget from Actual again and import the new file.
 - **"A newer version of Actual saved this budget, so it's read-only."** Actual has moved ahead of this version of Veritas. You can read the budget, and an update to Veritas lets you edit it.
 - **"This is a tracking budget, so it's read-only."** See above.
-- **"The integrity check found problems in this budget, so it's read-only."** Veritas checks every budget in the background after it opens. If it finds something inconsistent, like a transfer missing its other side, it stops editing rather than guess at a fix. Press **Show report** to see each problem. The [troubleshooting article](../troubleshooting/) explains what to do next.
+- **"The integrity check found problems in this budget, so it's read-only."** Veritas checks every budget in the background after it opens. If it finds something inconsistent, like a transfer missing its other side, it stops editing rather than guess at a fix. Press **Show Report** to open the Budget check, which lists each problem. The [troubleshooting article](../troubleshooting/) explains what to do next.
 
 <Tip>
 Importing creates a new budget every time. If you import a fresh export from Actual after working in Veritas for a while, you'll have two budgets, and the newer import doesn't include anything you did in Veritas. To move work between the two apps, export from the one you've been using.

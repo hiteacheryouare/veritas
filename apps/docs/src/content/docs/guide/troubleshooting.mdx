@@ -11,7 +11,7 @@ faq:
   - q: Why is To Budget negative?
     a: You've budgeted more than you have, or last month ended overbudgeted or with an envelope overspent. Move budget from an envelope back to To Budget until it reads All assigned.
   - q: I deleted something by mistake. Can I get it back?
-    a: If the budget is still open, Edit › Undo takes it back. If you've closed it since, restore a snapshot from before the change in Settings › Backups.
+    a: If the budget is still open, Edit › Undo takes it back. If you've closed it since, restore a snapshot from before the change with File › Restore from Snapshot….
   - q: Does Veritas collect any data about me?
     a: No. Veritas has no sign-in, no analytics and no crash reporting, and it can't connect to the internet. The privacy page has the details.
   - q: Where do I report a problem?
@@ -29,46 +29,46 @@ Most of the time Veritas just opens your budget and saves your changes. When som
 
 When Veritas can't safely change a budget, it still opens it so you can read everything, and a notice explains why editing is off:
 
-- **"A newer version of Actual saved this budget."** Update Veritas to edit it.
-- **"A newer version of Veritas changed this budget."** It was saved by a newer Veritas, perhaps on another Mac. Update this one to edit it.
-- **"This is a tracking budget."** Actual supports two kinds of budget, and Veritas edits envelope budgets only.
-- **"This budget is open in another window."** Two windows can't edit the same budget at once. Close it in the other window to edit it here.
-- **"This budget is open on another Mac."** The same rule, across Macs. Close it on the other Mac.
-- **"The integrity check found problems in this budget."** See the next section.
+- **"A newer version of Actual saved this budget, so it's read-only. Update Veritas to edit it."**
+- **"A newer version of Veritas changed this budget, so it's read-only. Update Veritas to edit it."** It was saved by a newer Veritas, perhaps on another Mac.
+- **"This is a tracking budget, and Veritas edits envelope budgets only, so it's read-only here."** Actual supports two kinds of budget, and Veritas edits envelope budgets only.
+- **"This budget is open in another window, so it's read-only here. Close it there to edit it."** Two windows can't edit the same budget at once.
+- **"This budget is open on another Mac, so it's read-only here."** The same rule, across Macs. Close it on the other Mac.
+- **"The integrity check found problems in this budget, so it's read-only."** See the next section.
 
 ## The integrity check found problems
 
 Every time a budget opens, Veritas checks it in the background: every transfer has both sides, every split adds up, nothing points to a row that isn't there. These problems are rare and almost always come from a file edited by another tool. If the check finds one, Veritas makes the budget read-only rather than guess at a fix, because a wrong guess would quietly change your numbers.
 
-Press **Show report** on the notice. The Integrity report lists each problem and where it was found. From there:
+Press **Show Report** on the notice. The Budget check lists each problem and the table it was found in. You can run the same check any time with Budget › **Check Budget for Problems…**. From there:
 
 1. If the budget came from Actual, open it in Actual, which may repair it, then export again and import the new file.
-2. If it's a Veritas budget, restore a snapshot from before the problem appeared, in Settings › Backups.
+2. If it's a Veritas budget, restore a snapshot from before the problem appeared, with File › Restore from Snapshot….
 3. If neither works, open an issue on GitHub with the report's wording. Leave out your real names and amounts.
 
 ## The budget can't be found or saved
 
-- **"Veritas can't find Household.veritas. It may have been moved or deleted."** Use Open Budget… to find the file where it is now. If it's gone, Settings › Storage still has this Mac's working copy, and the newest backup has a copy too.
-- **"Household.veritas is in the Trash, so Veritas stopped saving to it."** Move it out of the Trash and open it again.
+- **"We can't find Household.veritas. It may have been moved or deleted."** Use Open Budget… to find the file where it is now. If it's gone, Settings › Storage still has this Mac's working copy, and the newest backup has a copy too.
+- **"Household.veritas is in the Trash, so we stopped saving to it."** Move it out of the Trash and open it again.
 - **"Household hasn't finished downloading."** The file is in iCloud Drive or another synced folder and only a placeholder is on this Mac. Wait for it to download, or open the folder in Finder to start it.
-- **"iCloud kept another version of Household.veritas, so Veritas stopped saving to it."** Two Macs saved at once. Veritas asks you to **choose which version to keep** and saves the other beside it, so neither is lost.
-- **"Household was renamed by Dropbox, probably because of a conflict."** The same situation, as a sync service reports it. Follow the prompt to pick the version to keep.
-- **"Couldn't save that change. Nothing was lost."** Something stopped that one change, like a full disk. Press Try again. The change before it is already saved.
+- **"iCloud kept another version of Household.veritas, so we stopped saving to it."** Two Macs saved at once. Veritas asks which version you want to keep, and you press **Keep This One** on it. The other is saved beside it, so both stay on disk.
+- **"Household.veritas was renamed to Household (conflicted copy).veritas by Dropbox, probably because of a conflict."** The same situation, as a sync service reports it. Follow the prompt to pick the version to keep.
+- **"Couldn't save that change."** Something stopped that one change, like a full disk. Press **Try Again**. The change before it is already saved.
 
 The [backups article](../backups/#using-more-than-one-mac) explains how Veritas handles a budget used on more than one Mac.
 
 ## Backups
 
-- **"Backups are off until you choose a folder."** Press Choose folder, or pick one in Settings › Backups.
-- **"The backup folder isn't available. Connect it, or choose another folder."** The folder is on a drive that isn't connected, or it was moved. Connect the drive, or choose a new folder in Settings › Backups.
-- **"The last backup failed."** The message says why. Backups never stop you working, and the next one runs on schedule once the problem is fixed. Press Back up now in Settings to try straight away.
+- **"Backups are off until you choose a folder."** Press **Choose Folder**, or pick one in Settings › Backups.
+- **"The backup folder isn't available. Connect its drive, or choose another folder."** The folder is on a drive that isn't connected, or it was moved. Connect the drive, or choose a new folder in Settings › Backups.
+- **"The last backup failed."** The message says why. Backups never stop you working, and the next one runs on schedule once the problem is fixed. Choose File › Back Up Now to try straight away.
 
 ## Imports
 
 - **"That file isn't an Actual budget."** Pick the .zip from Actual's Settings › Export data.
 - **"Upgrade this budget in Actual first."** Open it in the version of Actual named, or newer, and export again.
 - **"The file is damaged, so Veritas didn't import it."** Export it from Actual again and import the new file.
-- **"These files can't be read as a YNAB export."** Use the plan export from today's YNAB. YNAB 4 files aren't supported.
+- **"We can't read these files as a YNAB export."** Use the plan export from today's YNAB. YNAB 4 files aren't supported.
 - **"Nothing in this file is new."** Every row in the bank file is already in the account, usually from an earlier import of the same file.
 
 ## Common questions
@@ -81,7 +81,7 @@ The [backups article](../backups/#using-more-than-one-mac) explains how Veritas 
 
 **Net Profit says I spent less than my card statement.** Net Profit counts spending when it happens, by envelope, and leaves out card payments, transfers and loan principal. A card statement mixes purchases from two months and includes payments. The two measure different things.
 
-**A transaction I typed showed up twice after importing.** The import found your typed transaction but you chose Add as new, or the dates were more than four days apart. Delete one, or undo the import and choose Link to mine.
+**A transaction I typed showed up twice after importing.** The import found your typed transaction but you chose Add as new, or the dates were more than four days apart. Delete one, or undo the import and choose Link to your entry.
 
 <Tip title="Before you report a problem">
 Undo, snapshots and backups can get almost anything back, so try those first if your data looks wrong. When you open an issue, describe the steps and what you saw. Never attach your budget file or a screenshot with real amounts, names or account numbers.

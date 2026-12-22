@@ -40,17 +40,17 @@ Paused bills and ended bills are kept in their own sections at the bottom of the
 
 ## Add a bill
 
-Press **New bill** in the toolbar, or choose New bill from <kbd>⌘</kbd><kbd>K</kbd>. Fill in what you know:
+Press **New Bill** in the toolbar, or choose New Bill from <kbd>⌘</kbd><kbd>K</kbd>. Fill in what you know:
 
 - **Name** and **Type**: Bill for money going out, Income for money coming in.
-- **Payee**, **Account** and **Category**, the envelope it comes out of. All three are optional, but a bill with an account and an envelope can post a complete transaction for you.
+- **Payee**, **Account** and **Envelope**, the one it comes out of. All three are optional, but a bill with an account and an envelope can post a complete transaction for you.
 - **Amount**, as **Exactly** a figure, **About** a figure for bills that vary a little, like electricity, or **Between** two figures.
-- **Schedule**: **Once** on a date, or **Repeats**.
+- **How often**: **Once** on a date, or **Repeats**.
 - **Posting**: **Auto-post** or **Confirm first**.
 
-For a repeating bill, choose how often under **Every**: a number of days, weeks, months or years. Monthly bills can fall on one or more days of the month, such as the 1st and 15th, the last day, or a weekday like the second Tuesday. Press **Add a day** for a bill that's due more than once a month.
+For a repeating bill, choose how often under **Every**: a number of days, weeks, months or years. Monthly bills can fall on one or more days of the month, such as the 1st and 15th, the last day, or a weekday like the second Tuesday. Press **Add a Day** for a bill that's due more than once a month.
 
-More schedule options holds two settings:
+**More Date Options** holds two settings:
 
 - **Weekends** decides what happens when a date lands on a Saturday or Sunday: **Keep the date**, move to the **Friday before**, or move to the **Monday after**. Use Friday before for a paycheck that comes early when payday falls on a weekend.
 - **Ends** is **Never**, **After** a number of payments (good for a loan with 24 payments left), or **On a date**.
@@ -63,13 +63,13 @@ The list describes each bill's schedule in plain words, such as "1st of month", 
 
 Each upcoming bill has a status. **Upcoming** means it's coming up, **Due** means it's due today, and **Missed** means its date has passed and nothing was recorded. **Paid** means a transaction has been matched to it.
 
-To record a payment, press **Paid**. A small form opens with the amount and a **Paid on** date, both of which you can change. That's useful for the electric bill that was 91.12 instead of about 90. Press **Mark paid** and the transaction is added to the account's register, in the bill's envelope, and the bill moves on to its next date.
+To record a payment, press **Paid**. A small form opens with the amount and a **Paid on** date, both of which you can change. That's useful for the electric bill that was 91.12 instead of about 90. Press **Mark Paid** and the transaction is added to the account's register, in the bill's envelope, and the bill moves on to its next date.
 
 The bill's menu (the More button on its row) has the other choices:
 
 - **Skip** moves the bill past this date without recording anything, for the month the gym was frozen.
 - **Post for Nov 15** posts this occurrence on its own date rather than today.
-- **Post today** posts it dated today. If that would leave the original date unpaid, Veritas checks first: "This won't pay the Nov 15 bill. Post today anyway?"
+- **Post Today** posts it dated today. If that would leave the original date unpaid, Veritas checks first: "This won't pay the Nov 15 bill. Post today anyway?"
 - **Pause** stops the bill until you choose **Resume**. **End** finishes it for good, and it moves to Ended.
 
 If you add or import a transaction that matches a bill, with the same payee and account and an amount and date close to the bill's, Veritas links it to the bill and marks that occurrence paid, the same way Actual Budget does. You don't have to press Paid for a bill your bank file already shows.
@@ -78,14 +78,14 @@ If you add or import a transaction that matches a bill, with the same payee and 
 
 Each bill chooses for itself.
 
-**Auto-post** adds the transaction on its own. The first time you open the budget on or after the due date, Veritas posts every auto-post bill that's due or missed. An Exactly amount posts as it is, an About amount posts the estimate, and a Between amount posts the middle of the range. Auto-post suits bills that never change, like rent or a subscription.
+**Auto-post** adds the transaction on its own. The first time you open the budget on or after the due date, Veritas posts every auto-post bill that's due or missed. An Exactly amount posts as it is, an About amount posts the estimate, and a Between amount posts the middle of the range. In the list, an auto-post bill with an About or Between amount says "Auto-posts an estimate", so you know to check the real figure when it arrives. Auto-post suits bills that never change, like rent or a subscription.
 
 **Confirm first** waits for you. The bill shows in Upcoming with a Paid button until you record it. This suits anything that varies, like utilities or a credit card bill.
 
 ## Reminders
 
-When you open a budget with bills due soon, a line across the top of the window says so, for example "Phone is due Dec 18, and 2 other bills are due by Dec 21." It never shows amounts, since some are estimates. Choose how far ahead it looks in Settings, under Celebrations & nudges, with **Remind me about bills**: 1, 3 or 7 days, 3 by default. You can also turn it off there.
+When you open a budget with bills due soon, a line across the top of the window says so, for example "Phone is due Dec 18, and 2 other bills are due by Dec 21." It never shows amounts, since some are estimates. Choose how far ahead it looks in Settings, under Celebrations & nudges, with **Bill reminders**: Due tomorrow, Due in 3 days or Due in 7 days, 3 days by default. The switch beside it turns reminders off. The line's **Show Bills** button opens the Bills screen.
 
 <Tip>
-A bill made in Actual Budget can carry extra rule settings that Veritas's bill editor doesn't have, like an extra condition on the notes. Veritas shows those under Extra settings, and if any can't be edited here, the bill says "Has settings Veritas can't edit. Kept in the export." They still work, and they go back to Actual unchanged.
+A bill made in Actual Budget can carry extra rule settings that Veritas's bill editor doesn't have, like an extra condition on the notes. Veritas shows those under Extra settings, and if any can't be edited here, the editor says "Some of this bill's settings can't be edited here, and saving keeps them." They still work, and they go back to Actual unchanged.
 </Tip>

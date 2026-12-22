@@ -38,9 +38,9 @@ Statements that cover a period use **Month**, **Quarter**, **Year** or **Custom*
 
 ## Export a statement or a packet
 
-Press **Export** in the toolbar. You can save the statement you're looking at as a PDF, save **All four statements…** in one PDF, or make a **Statement packet…**.
+Press **Export** in the toolbar. You can save the statement you're looking at as a PDF, save **All Four Statements…** in one PDF, or make a **Statement Packet…**.
 
-A packet is a longer document for the year: a cover, an optional preface, the four statements, and any pages you add. Pages can be dashboard cards, like a net worth chart or a Sankey of where the income went, each with its own title and notes. Drag pages to reorder them, right-click to remove one, or press Reset order. Press Export PDF when it reads the way you want.
+A packet is a longer document for the year: a cover, an optional preface, the four statements, and any pages you add. Pages can be dashboard cards, like a net worth chart or a Sankey of where the income went, each with its own title and notes. Drag pages to reorder them, right-click to remove one, or press Reset Order. Press Export PDF when it reads the way you want.
 
 The PDFs are laid out as printable pages, ready to send or print.
 
@@ -63,15 +63,36 @@ There are two ways, and the more specific one wins:
 1. **A tag on the transaction.** A tag such as `#medical` that's mapped to a bucket puts the transaction in it, whatever its envelope. A pharmacy purchase in Groceries tagged `#medical` counts as Medical.
 2. **Its envelope's bucket.** Otherwise the transaction counts in its envelope's bucket, if the envelope has one.
 
-A transaction with tags for two different buckets isn't counted in either. It's listed under **Needs a decision** until you remove one of the tags. Split transactions are counted line by line, by each line's own envelope and notes.
+A transaction with tags for two different buckets isn't counted in either. It's listed under **Needs a decision** until you keep one of the tags. Split transactions are counted line by line, by each line's own envelope and notes.
 
-Budgets you set up in Veritas start with buckets on the matching starter envelopes: Wages is W-2 income, Medical is Medical, Charity is Charitable giving, the paycheck deduction envelopes are Taxes withheld from pay, Retirement contributions withheld and HSA contributions, and so on.
-
-Veritas doesn't have a screen yet for choosing an envelope's bucket or mapping a tag to one. Envelopes you add yourself, and budgets imported from Actual Budget or YNAB, start without buckets.
+Budgets you set up in Veritas start with buckets on the matching starter envelopes: Wages is W-2 income, Medical is Medical, Charity is Charitable giving, and the paycheck deduction envelopes are Taxes withheld from pay, Retirement contributions withheld and HSA contributions. Envelopes you add yourself, and budgets imported from Actual Budget or YNAB, start without buckets.
 
 <Tip>
 The summary counts only what you recorded, the way you recorded it. A paycheck entered as a single deposit counts its take-home pay as W-2 income, not the gross. A refund counts in its own envelope's bucket, so tag a medical refund `#medical` if you want it to lower the Medical total. When refunds outweigh what was counted, the bucket says "Refunds or reversals exceed what was counted."
 </Tip>
+
+### Choose the buckets
+
+There are two places to set an envelope's bucket.
+
+- Right-click the envelope on the Budget screen and open **Tax Bucket**. The ten buckets are listed with **None** at the end, and the checked one is the envelope's bucket now. Point at a bucket to see what it's for, like "Doctor, dentist, pharmacy and other health care costs."
+- On the Tax screen, press **Choose Envelopes and Tags…** to set every envelope and tag in one dialog. A year with nothing in a bucket yet reads "Nothing in a tax bucket" with the same button.
+
+The dialog has two parts. **Envelopes** lists every envelope by group with a bucket menu beside each. An envelope's bucket counts in every year, and a tag in a transaction's note overrides it. Hidden and archived envelopes stay in the list, labeled **Hidden** or **Archived**, because their past transactions still count.
+
+**Tags** lists the tags your transaction notes use, each with how many transactions carry it. A tag starts as **Not mapped**, which means the tax summary ignores it. Pick a bucket to count its transactions there, or **Leave out** to keep them out of every total even when their envelope has a bucket. Tags are case-sensitive, so `#Medical` and `#medical` are two different tags. If a transaction carries tags for two different buckets, we leave it out of the totals until you keep one.
+
+Press **Save** to apply everything you changed. Edit › Undo takes it all back in one step.
+
+<Screenshot name="tax-setup" alt="The Tax buckets for envelopes and tags dialog, with Health in Medical, Gifts in Charitable giving, and the #medical tag mapped to Medical." />
+
+<Tip title="One envelope, two kinds of spending">
+A bucket counts everything in the envelope. If an envelope mixes things, like doctor bills and gym fees in Health, leave it without a bucket, tag the doctor bills `#medical` and set the `#medical` tag to Medical under Tags, or give the gym its own envelope.
+</Tip>
+
+A bucket can go on any kind of envelope. When it counts money the other way from the envelope, like Charitable giving on an income envelope, the dialog says so: "Charitable giving counts money out. This envelope is income, so its transactions count as negative." It's a note, and it doesn't stop you.
+
+If you delete an envelope and move its history into another one, those transactions count under the new envelope's bucket from then on, in every year, even when that envelope has a different bucket or none. Veritas warns you when you confirm the move, and the warning never stops it.
 
 ### Export for taxes
 

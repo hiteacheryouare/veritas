@@ -4,7 +4,7 @@ description: How to read the Budget screen, put this month's money into envelope
 section: guide
 group: budget
 order: 1
-updated: 2026-12-20
+updated: 2026-12-22
 faq:
   - q: Why didn't my paycheck change what my envelopes show?
     a: Income goes to To Budget, not to an envelope. Your envelopes only change when you budget money into them, so after a paycheck arrives, the next step is to give that money out from To Budget.
@@ -15,6 +15,7 @@ faq:
   - q: Can I type a formula into an amount?
     a: Yes. Amounts accept +, -, *, / and ^ with parentheses, so 1200/12 sets 100.00. The field shows what Return will set before you press it.
 related:
+  - guide/several-months
   - guide/move-budget
   - guide/envelopes-and-groups
   - guide/goals
@@ -81,21 +82,21 @@ If an expression can't be read, the field says so under it and nothing is saved 
 
 Click To Budget to see what it can do for you. The popover lists each action with a one-line summary of what it would do, such as "3 envelopes, $300.00", and the actions only add budget. None of them takes money from an envelope or touches a transaction.
 
-**Assign to underfunded** goes down your envelopes in the order they appear on the Budget screen. It first covers any envelope that is overspent, then tops up envelopes that have a monthly target saved in Actual Budget's automations. Hidden envelopes are left out, and the popover says how many. It stops when To Budget runs out, so an envelope near the bottom may get only part of what it needs. In that case it shows, for example, "$100.00 of $137.50".
+**Assign to Underfunded** goes down your envelopes in the order they appear on the Budget screen. It first covers any envelope that is overspent, then tops up envelopes that have a monthly target saved in Actual Budget's automations. Hidden envelopes are left out, and the popover says how many. It stops when To Budget runs out, so an envelope near the bottom may get only part of what it needs. In that case it shows, for example, "$100.00 of $137.50".
 
-**Fund goals' monthly** budgets each active goal's suggested amount for this month. It works for the current month only, so on any other month it's turned off with "Goals are funded for the current month only." Goals with no target date are skipped, and the popover says so. The [goals article](../goals/) explains where each suggestion comes from.
+**Fund Goals for This Month** budgets each active goal's suggested amount for this month. It works for the current month only, so on any other month it's turned off with "Goals are funded for the current month only." Goals with no target date are skipped, and the popover says so. The [goals article](../goals/) explains where each suggestion comes from.
 
-Both actions show their list before you commit. Press Assign or Fund goals, and a line at the top of the screen confirms what happened, as in "Assigned $412.00 to 3 envelopes", with an Undo button. One Undo puts every envelope back the way it was.
+Both actions show their list before you commit. Press **Assign** or **Fund Goals**, and a line at the top of the screen confirms what happened, as in "Assigned $412.00 to 3 envelopes", with an Undo button. One Undo puts every envelope back the way it was.
 
-<Screenshot name="to-budget-popover" alt="The To Budget popover listing Assign to underfunded, Fund goals' monthly, Hold for next month and Move to a category, each with a summary line." />
+<Screenshot name="to-budget-popover" alt="The To Budget popover listing Assign to Underfunded, Fund Goals for This Month, Hold for Next Month and Move to an Envelope, each with a summary line." />
 
 ## Moving between months
 
-The month stepper in the toolbar shows the month you're looking at. Use its arrows, or press <kbd>⌘</kbd><kbd>←</kbd> and <kbd>⌘</kbd><kbd>→</kbd>. While you're typing in a field those keys move the cursor instead. When you're away from this month, a button appears next to the stepper to come back to it.
+The month stepper in the toolbar shows the month you're looking at. Use its arrows, or press <kbd>⌘</kbd><kbd>←</kbd> and <kbd>⌘</kbd><kbd>→</kbd>. While you're typing in a field those keys move the cursor instead. When you're away from this month, a **Today** button appears next to the stepper to come back to it. To see more than one month at a time, choose a count from View › Months, as [Budget several months at once](../several-months/) explains.
 
 You can look back to three months before your oldest transaction and ahead at least 12 months. Budgeting further ahead keeps three months past your latest budgeted month open, up to 60 months out. Budgeting a future month is a normal thing to do. If next month's rent is already sitting in your account, you can put it in Rent for next month now.
 
-Each envelope's Available carries forward. Money left at the end of a month stays in the envelope and shows up in next month's Available, so an envelope you budget 50.00 a month for and never touch holds 600.00 by the end of the year. Overspending works differently, and the [next article](../move-budget/#when-an-envelope-ends-the-month-overspent) explains what happens to it.
+Each envelope's Available carries forward. Money left at the end of a month stays in the envelope and shows up in next month's Available, so an envelope you budget 50.00 a month for and never touch holds 600.00 by the end of the year. Overspending works differently, and [Move budget and cover overspending](../move-budget/#when-an-envelope-ends-the-month-overspent) explains what happens to it.
 
 <Tip>
 To Budget can go above zero after you've already given everything out. Any income that arrives later in the month, a refund categorized as income, or money from an off-budget account moving onto the budget all land in To Budget. When the card shows money again, give it a job the same way.
@@ -103,4 +104,4 @@ To Budget can go above zero after you've already given everything out. Any incom
 
 ## Dense rows
 
-If your budget has a lot of envelopes, choose View › Dense or press <kbd>⌘</kbd><kbd>D</kbd>. Rows get shorter, and the To Budget card keeps its figures but drops the allocation bar. Press it again to go back.
+If your budget has a lot of envelopes, choose View › Dense or press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>D</kbd>. Rows get shorter, and the To Budget card keeps its figures but drops the allocation bar. Press it again to go back.

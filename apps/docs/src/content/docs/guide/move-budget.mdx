@@ -3,7 +3,7 @@ title: Move budget and cover overspending
 description: Shift budget between envelopes, cover an envelope that went negative, choose what happens to overspending at month's end, and hold money for next month.
 section: guide
 group: budget
-order: 2
+order: 3
 updated: 2026-12-20
 faq:
   - q: Is moving budget the same as moving money?
@@ -25,13 +25,13 @@ Moving budget never creates a transaction and never touches an account. It only 
 
 ## Move budget between envelopes
 
-Press **Move budget** in the Budget screen's toolbar. The sheet has three fields:
+Press **Move Budget** in the Budget screen's toolbar. The sheet has three fields:
 
 - **From** is where the money comes out. Each envelope is listed with what it has available, and To Budget is at the top.
 - **To** is where it goes, with the same list.
 - **Amount** takes any amount, with the same arithmetic as the Budget screen.
 
-Press Move budget and both envelopes update for the month you're looking at. If From and To are the same, the sheet asks you to "Choose two different places."
+Press **Move Budget** and both envelopes update for the month you're looking at. If From and To are the same, the sheet says "From and To can't be the same."
 
 Choosing To Budget on either side lets you give money out or take it back. Moving from an envelope to To Budget is how you free up money you put somewhere by mistake. Moving from To Budget to an envelope does the same thing as typing a bigger Budgeted amount.
 
@@ -43,7 +43,7 @@ You can also change Budgeted amounts directly. Lowering one envelope by 50 and r
 
 An envelope is overspent when its Available drops below zero. Its amount turns red, and that red amount is a button. Click it to open **Cover**, which reads "Cover $23.50 overspent" with a From list. Pick To Budget or another envelope with money in it and press Cover. Veritas moves exactly the overspent amount, and the envelope goes back to zero.
 
-You can also reach this from the envelope's context menu with Cover Overspending…, which only appears while the envelope is overspent.
+You can also reach this from the envelope's context menu with **Cover Overspending…**, which only appears while the envelope is overspent.
 
 If the envelope you pick doesn't have enough, Veritas moves what it can, and the overspent envelope stays negative by the rest. Cover it again from somewhere else to finish.
 
@@ -65,16 +65,16 @@ Roll Over Overspending applies to the month you set it in and every month after 
 
 Sometimes you have money this month that's meant for next month, like a paycheck that lands on the 30th. Holding it keeps it out of this month's To Budget, so you don't give it out by accident, and it reappears in next month's To Budget on the first.
 
-Click To Budget and choose **Hold for next month…**. Its summary reads "Up to $X into next month's To Budget", where X is everything in To Budget. The field starts at that amount, and you can type less. Press Hold and the card shows the amount as **Held for next month**.
+Click To Budget and choose **Hold for Next Month…**. Its summary reads "Up to $X into next month's To Budget", where X is everything in To Budget. The field starts at that amount, and you can type less. Press Hold and the card shows the amount as **Held for next month**.
 
 Holding again adds to what's held. Typing a negative amount releases part of it, and the confirm step names the change, as in "Release $50.00", with what To Budget will be after. You can't hold more than To Budget has, and when To Budget is zero or below, nothing can be held or released that way.
 
-To give back everything that's held, click To Budget and choose **Reset next month's buffer**. Its summary says how much "held goes back to To Budget."
+To give back everything that's held, click To Budget and choose **Release Held Money**. Its summary says how much "held goes back to To Budget."
 
 ## When you've budgeted more than you have
 
 If you put more into envelopes than you had, the card's label changes to **Overbudgeted** and the amount turns red. The actions in the To Budget popover turn off with the reason, "Overbudgeted by $X. Move budget from an envelope to cover it."
 
-Do just that. Open Move budget, choose an envelope you can take from, and pick To Budget in To. Once the card reads All assigned or shows money left, the plan adds up again.
+Do just that. Open Move Budget, choose an envelope you can take from, and pick To Budget in To. Once the card reads All assigned or shows money left, the plan adds up again.
 
 Leaving a month overbudgeted works the way an overspent envelope does. Next month's To Budget starts lower by the same amount, so it doesn't vanish. It just becomes next month's problem.

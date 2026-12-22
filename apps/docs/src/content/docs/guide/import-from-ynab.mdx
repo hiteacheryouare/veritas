@@ -29,7 +29,7 @@ In YNAB, use the export of your plan's data. It downloads a .zip with two CSV fi
 
 ## Start the import
 
-Choose **YNAB** on setup's first question, or **File › Import from YNAB…** at any time, even with no budget open. The budget menu at the top of the sidebar has it too, under Import.
+Choose **YNAB** on setup's first question, or **File › Import › From YNAB…** at any time, even with no budget open. The budget menu at the top of the sidebar has it too, under Import.
 
 Pick the .zip, or the register and plan files together. Without the plan, the budget comes in with no assigned amounts. A YNAB import always makes a new budget. It's never added to one you already have.
 
@@ -39,13 +39,13 @@ The import sheet walks through four steps, and Back and Continue move between th
 
 **Name the new budget.** Set its name, its currency and its number format. The currency has no default, because YNAB's files don't say. Veritas doesn't convert amounts, so pick the currency they're in. If some dates could be read two ways, such as 03/04, the sheet asks how they're written.
 
-**What kind of account is each one?** YNAB's file doesn't say whether an account is checking, a card or a loan, so you choose. Veritas suggests a type where it can tell, for example "Its transfers are paid to a Payment payee" for a card, and **Accept suggested** takes all of its suggestions at once. An account you make off budget can't keep categories on its rows, so each line says how many rows would lose theirs.
+**What kind of account is each one?** YNAB's file doesn't say whether an account is checking, a card or a loan, so you choose. Veritas suggests a type where it can tell, for example "Its transfers are paid to a Payment payee" for a card, and **Accept Suggested** takes all of its suggestions at once. An account you make off budget can't keep categories on its rows, so each line says how many rows would lose theirs.
 
-**Categories.** Two things to decide here. YNAB's card payment categories start with **Leave out** ticked, because in Veritas a card purchase comes out of its own envelope and the payment is a transfer between accounts. Categories with no assigned money and no transactions are listed with a **Hide** box, and none is ticked for you. If the files don't make it clear where your income goes, the sheet asks **Which category holds your income?**
+**Categories.** Two things to decide here. YNAB's card payment categories start with **Leave out** ticked, because in Veritas a card purchase comes out of its own envelope and the payment is a transfer between accounts. Categories with no assigned money and no transactions are listed with a **Hide** box, and none is ticked for you. If the files don't make it clear where your income goes, the sheet asks **Which YNAB category holds your income?**
 
 **Review.** The counts of what will be made, what the import leaves out, any names that clash, and any month where Veritas's Available differs from YNAB's. Veritas works out Available by its own rules, which are Actual Budget's, so a small difference can appear in a month where YNAB handled overspending another way.
 
-Press **Create budget**, and the new budget opens.
+Press **Create Budget**, and the new budget opens.
 
 <Screenshot name="import-ynab" alt="The YNAB import sheet on What kind of account is each one, with a type chosen for each account and Accept suggested." />
 
@@ -57,7 +57,7 @@ In each account, the earliest row with the payee Starting Balance becomes the ac
 
 ## Transfers
 
-When both sides of a transfer are in the files, on the same date with opposite amounts, the import links them. After the budget opens, a sheet called **These look like transfers** offers other likely pairs. Nothing is ticked for you. Tick the real ones and press Make transfers, or Leave as they are.
+When both sides of a transfer are in the files, on the same date with opposite amounts, the import links them. After the budget opens, a sheet called **These look like money moved between accounts** offers other likely pairs. Nothing is ticked for you. Tick the real ones and press **Mark as Move Money**, or **Leave as They Are**.
 
 ## What doesn't come over
 
@@ -68,7 +68,7 @@ When both sides of a transfer are in the files, on the same date with opposite a
 
 ## The upgrade offer
 
-Once the budget is open, Veritas may offer to upgrade parts of it, such as envelopes that look like savings goals, or categories that pay a loan or move money to savings and should count as Debt paydown or Savings. Choose **Show Me** to see the list. Goals start unticked, with no target filled in, since YNAB's targets didn't come across. Nothing changes until you press Apply. **Not Now** skips it, and **File › Upgrade to Veritas Features…** brings it back.
+Once the budget is open, Veritas may offer to upgrade parts of it, such as envelopes that look like savings goals, or categories that pay a loan or move money to savings and should count as Debt paydown or Savings. Choose **Show Me** to see the list. Goals start unticked, with no target filled in, since YNAB's targets didn't come across. Nothing changes until you press Apply. **Not Now** skips it, and **Budget › Upgrade to Veritas Features…** brings it back.
 
 <Tip>
 If an account you mark as a loan or investment held categorized transactions in YNAB, those categories come off its rows, because off-budget accounts don't spend from envelopes. Money moved into the account from checking keeps its envelope on the checking side. The account step tells you how many rows are affected before you choose.

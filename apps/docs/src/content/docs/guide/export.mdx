@@ -11,7 +11,7 @@ faq:
   - q: Does exporting change my budget?
     a: No. Every export reads the budget and writes a new file. Veritas takes a snapshot first, but the budget itself is untouched.
   - q: Can Veritas read a JSON or CSV export back in?
-    a: Not as a whole budget. For moving a budget, use Export to Actual and import that. A CSV of transactions can be imported into an account with Import Transactions.
+    a: Not as a whole budget. For moving a budget, use Export to Actual and import that. A CSV of transactions can be imported into an account with Transactions › Import Bank File….
 related:
   - guide/working-with-actual
   - guide/import-from-ynab
@@ -21,17 +21,17 @@ related:
 
 Your budget belongs to you, and so does the data in it. Veritas can write the whole budget out in five formats: one to move it to Actual Budget, and four for spreadsheets, scripts and other apps. Every export covers the whole budget and none of them changes it.
 
-All five are in the **File** menu and in Settings › **Import & Export**.
+All five are under **File › Export** in the menu bar: **To Actual…**, **JSON…**, **CSV…**, **YNAB CSV…** and **OFX…**. Settings › **Import & export** has the same five, each with an **Export…** button.
 
-## Export to Actual…
+## Export to Actual
 
 A .zip in Actual's own export format, and the one to choose for moving a budget. Actual imports it as a working budget, and Veritas can import it too. Veritas's own details, like goals' dates and account types, travel inside it where Actual ignores them, so nothing is lost going through Actual and back. The [working alongside Actual article](../working-with-actual/) explains the round trip.
 
-## Export as JSON…
+## Export as JSON
 
 One file with everything Veritas stores about the budget: accounts, envelopes, transactions, budget amounts, goals, reports and the rest. Amounts are written as text with two decimals, such as `"-12.34"`, in every currency. If the budget came from Actual, the file also carries a copy of the original Actual file. It's meant for scripts and for keeping a readable copy. Veritas can't read it back in.
 
-## Export as CSV…
+## Export as CSV
 
 A .zip of four CSV files for a spreadsheet, plus a README that defines every column:
 
@@ -41,7 +41,7 @@ A .zip of four CSV files for a spreadsheet, plus a README that defines every col
 
 A transfer is two rows, one in each account. A split is its parent row, marked `is_split_parent`, with the total, plus one row per line with `parent_id` set to the parent's id. When you add up amounts, use the parent rows or the lines, not both.
 
-## Export as YNAB CSV…
+## Export as YNAB CSV
 
 A .zip for moving to YNAB:
 
@@ -51,7 +51,7 @@ A .zip for moving to YNAB:
 
 YNAB's file import reads one account at a time, and only the date, payee, memo and amount, so import each account's file into the matching account in YNAB. `Veritas Plan.csv` is a reference for setting up your categories. YNAB can't import it, and it holds spending envelopes only, without income or To Budget.
 
-## Export as OFX…
+## Export as OFX
 
 OFX 2.2, one file for each account, for apps that read bank files. A budget with one account gives a single `.ofx` file named for the account, and one with more gives a .zip of them.
 

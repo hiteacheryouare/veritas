@@ -23,21 +23,21 @@ Bank files are full of names like "SQ *CORNER CAFE 0423" and "AMZN Mktp US*2K4".
 
 ## Where rules live
 
-Rules are a page of the **Bills** section in the sidebar. Choose Bills, then **Rules**. Each rule reads as a sentence with its conditions and its actions, for example:
+Rules are a page of the **Bills** section in the sidebar. Choose Bills, then **Rules** in the switcher at the top of the window. Each rule reads as a sentence with its conditions and its actions, for example:
 
-> When imported payee contains "AMZN" → set payee to Amazon, set category to Shopping
+> When imported payee contains "AMZN" → set payee to Amazon, set envelope to Shopping
 
 ## Make a rule
 
-Press **New rule**. The editor has two halves.
+Press **New Rule**. The editor has two halves.
 
 **When** holds the conditions. Each condition picks a field, a test and a value: imported payee contains "AMZN", amount is between 10.00 and 20.00, account is Visa. The fields are the ones on a transaction, including the imported payee (the name exactly as the bank file had it), notes, date and cleared. Notes can also be tested for tags. The **Match** control at the top decides whether every condition has to be true or any one of them is enough.
 
-**Then** holds the actions. Most rules set a field: set payee to Amazon, set category to Groceries, set notes to "Reimbursable". You can also prepend or append to notes, link the transaction to a bill, or split it. A split action divides the amount across envelopes by a fixed amount, a percent of what's left, or an equal share of what's left. Press **Add a split** for each part.
+**Then** holds the actions. Most rules set a field: set payee to Amazon, set envelope to Groceries, set notes to "Reimbursable". You can also prepend or append to notes, link the transaction to a bill, or split it. A split action divides the amount across envelopes by a fixed amount, a percent of what's left, or an equal share of what's left. Press **Add a Split** for each part.
 
 Press Save, and the rule runs on every new transaction from then on.
 
-<Screenshot name="rule-editor" alt="The rule editor with a condition, imported payee contains AMZN, and two actions, set payee to Amazon and set category to Shopping." />
+<Screenshot name="rule-editor" alt="The rule editor with a condition, imported payee contains AMZN, and two actions, set payee to Amazon and set envelope to Shopping." />
 
 ## When rules run
 
@@ -68,8 +68,8 @@ If you came from Actual, your rules came with you and run the same way. A few of
 - A rule that uses a template or a formula to build a value is shown as text, and it's marked **Veritas doesn't run this rule**. Actual still runs it when you open the budget there.
 - A rule with a part the editor can't show says "Has settings Veritas can't edit," with the reasons, and "Kept in the export." You can still delete it or apply it, and its settings go back to Actual exactly as they came.
 
-Bills are stored with a rule of their own, too. Those rules appear in the list with an **Open bill** button, because the bill editor is where you change them.
+Bills are stored with a rule of their own, too. Those rules appear in the list with an **Open Bill** button, because the bill editor is where you change them.
 
 <Tip>
-A rule that sets the category on transactions from a payee does the same job as a payee's Learns envelope setting, but more strictly. If a payee keeps landing in the wrong envelope despite a rule, check whether the rule's conditions are matching the imported payee or the payee, since a bank file's name and the name you see can differ.
+A rule that sets the envelope on transactions from a payee does the same job as a payee's Learns envelope setting, but more strictly. If a payee keeps landing in the wrong envelope despite a rule, check whether the rule's conditions are matching the imported payee or the payee, since a bank file's name and the name you see can differ.
 </Tip>
