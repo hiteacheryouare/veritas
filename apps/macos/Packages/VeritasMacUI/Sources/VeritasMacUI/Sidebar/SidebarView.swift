@@ -6,7 +6,8 @@ import VeritasKit
 
 /// The sections in the order Settings gives them, Accounts with their balances,
 /// with Settings kept at the bottom. A section row drags to a new place, and
-/// the order it lands in is the one Settings › Sidebar shows.
+/// the order it lands in is the one Settings › Sidebar shows. An open account
+/// drags within its group, and the budget keeps the order it lands in.
 ///
 /// A native sidebar list, so arrows, type-select, Home and End, Page keys,
 /// scrolling to the selection, one Tab stop and VoiceOver's rows are the
@@ -27,7 +28,7 @@ struct SidebarView: View {
 
 	private var layout: SidebarLayout { SidebarLayout(order: order, hidden: hidden, startScreen: "") }
 
-	/// One item per row, so a drag's offsets name rows. Only section rows move.
+	/// One item per row, so a drag's offsets name rows. Section rows and open accounts move.
 	private var lines: [SidebarLine] {
 		layout.entries.flatMap { entry -> [SidebarLine] in
 			switch entry {
@@ -95,12 +96,17 @@ struct SidebarView: View {
 							Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
 							PinMenuButton(model: model, pin: .account(id: account.id))
 						}
-						.moveDisabled(true)
+						.moveDisabled(account.isInactive || model.readOnly != nil)
 				}
 			}
 			.onMove { source, destination in
 				let lines = lines
-				guard let from = source.first, case .section(let screen) = lines[from] else { return }
+				guard let from = source.first else { return }
+				if case .account(let account) = lines[from] {
+					place(account, at: destination, in: lines)
+					return
+				}
+				guard case .section(let screen) = lines[from] else { return }
 				let target = lines[destination...].lazy.compactMap { line -> Screen? in
 					if case .section(let next) = line, next != screen { return next }
 					return nil
@@ -150,6 +156,16 @@ struct SidebarView: View {
 			.padding(.top, Spacing.s2)
 		}
 		.scrollEdgeEffectStyle(.soft, for: .vertical)
+	}
+
+	/// An account stays in its own group: a drop anywhere else leaves it where it was.
+	private func place(_ account: SidebarAccount, at destination: Int, in lines: [SidebarLine]) {
+		guard let header = lines.lastIndex(where: { line in
+			if case .group(let group) = line { return group.accounts.contains(account) }
+			return false
+		}), case .group(let group) = lines[header], let drop = group.drop(account.id, at: destination - header - 1) else { return }
+		let accounts = AccountsModel(workspace: model)
+		Task { await accounts.place(account.id, after: drop.after, before: drop.before) }
 	}
 
 	/// Changes the section order or what's hidden, in the preference Settings › Sidebar writes too.
