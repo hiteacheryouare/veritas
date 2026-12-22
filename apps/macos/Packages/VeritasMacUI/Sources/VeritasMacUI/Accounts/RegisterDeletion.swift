@@ -11,7 +11,7 @@ extension View {
 	}
 }
 
-private struct RegisterDeletion: ViewModifier {
+struct RegisterDeletion: ViewModifier {
 	@Binding var rows: [RegisterRow]
 	let payments: [RegisterRow]
 	let register: RegisterModel
@@ -25,23 +25,46 @@ private struct RegisterDeletion: ViewModifier {
 			message: message
 		) {
 			Button(rows.count == 1 ? "Delete Transaction" : "Delete \(rows.count) Transactions", role: .destructive) {
-				let ids = rows.map(\.id)
-				Task {
-					if await register.delete(ids) {
-						toasts?.offerUndo(ids.count == 1 ? "Deleted the transaction" : "Deleted \(ids.count) transactions", in: workspace)
-					}
-				}
+				Self.delete($rows, from: register, in: workspace, toasts: toasts)
 			}
 		}
 	}
 
-	private var message: String? {
-		if !payments.isEmpty {
-			"The whole payment goes too. \(payments.map(register.describe).joined(separator: ". "))."
-		} else if rows.contains(where: \.isTransfer) {
-			"The matching row in the other account goes too."
-		} else {
-			nil
+	/// Clearing `rows` closes the confirm here, not in the button's style: an
+	/// accessibility press, as VoiceOver makes, runs this action and skips the style.
+	static func delete(_ rows: Binding<[RegisterRow]>, from register: RegisterModel, in workspace: WorkspaceModel, toasts: ToastCenter?) {
+		let ids = rows.wrappedValue.map(\.id)
+		rows.wrappedValue = []
+		Task {
+			if await register.delete(ids) {
+				toasts?.offerUndo(ids.count == 1 ? "Deleted the transaction" : "Deleted \(ids.count) transactions", in: workspace)
+			}
+		}
+	}
+
+	private var message: String {
+		Self.consequence(of: rows, payments: payments.map(register.describe))
+	}
+
+	/// What else goes, and that Undo brings it back. A transfer whose other side is
+	/// also being deleted takes nothing extra with it.
+	static func consequence(of rows: [RegisterRow], payments: [String]) -> String {
+		let ids = Set(rows.map(\.id))
+		let transfers = rows.filter { $0.isTransfer && !ids.contains($0.counterpartId ?? "") }.count
+		let accounts = Set(rows.map(\.accountId)).count
+		return switch (payments.count, transfers) {
+		case (1, _): "The whole payment goes too, and Undo brings it all back. \(payments[0])."
+		case (2..., _): "The \(payments.count) payments these rows belong to go too, and Undo brings them all back. \(payments.joined(separator: ". "))."
+		case (_, 1): "The matching row in the other account goes too, and Undo brings \(rows.count == 1 ? "both" : "them all") back."
+		case (_, 2...): "The matching rows in the other accounts go too, and Undo brings them all back."
+		default:
+			if rows.count == 1, let row = rows.first {
+				"This removes the transaction from \(row.accountName), and Undo brings it back."
+			} else if accounts == 1, let row = rows.first {
+				"This removes \(rows.count) transactions from \(row.accountName), and Undo brings them back."
+			} else {
+				"This removes \(rows.count) transactions from \(accounts) accounts, and Undo brings them back."
+			}
 		}
 	}
 }
