@@ -382,6 +382,19 @@ struct EnvelopeRowView: View {
 			Divider()
 			Button("Rename…") { isRenaming = true }
 			Button("Change Emoji…") { isChoosingEmoji = true }
+			Menu(TaxBuckets.submenuTitle) {
+				Picker(TaxBuckets.submenuTitle, selection: Binding(
+					get: { screen.taxBuckets[envelope.id] },
+					set: { bucket in Task { await screen.setTaxBucket(envelope.id, bucket) } }
+				)) {
+					ForEach(TaxBuckets.all, id: \.self) { Text(TaxBuckets.name($0)).tag(Optional($0)) }
+					Divider()
+					Text(TaxBuckets.noBucket).tag(TaxBucket?.none)
+				}
+				.pickerStyle(.inline)
+				.labelsHidden()
+			}
+			.accessibilityIdentifier("envelope.taxBucket")
 			if !isIncome, !screen.isGoal(envelope.id) {
 				Button("Turn into Goal…") { goalEditor = screen.turnIntoGoalEditor(for: envelope.id) }
 					.accessibilityIdentifier("envelope.turnIntoGoal")

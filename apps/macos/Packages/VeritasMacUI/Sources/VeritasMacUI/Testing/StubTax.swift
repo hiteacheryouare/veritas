@@ -106,4 +106,41 @@ enum StubTax {
 			"""
 	)
 }
+/// The stub's tax setup (TAX-9): Gifts is Charitable giving and Paycheck W-2 income,
+/// #medical counts as Medical and #hsa, which no note uses, as HSA.
+final class StubTaxSetup: @unchecked Sendable {
+	private let lock = NSLock()
+	private var buckets: [String: TaxBucket] = ["gifts": .charitable, "paycheck": .w2Income]
+	private var meanings: [String: TaxTagMeaning] = ["medical": .bucket(bucket: .medical), "hsa": .bucket(bucket: .hsa)]
+
+	private static let inflows: Set<TaxBucket> = [.w2Income, .interestIncome, .businessIncome]
+
+	func setup() -> TaxSetup {
+		lock.withLock {
+			TaxSetup(
+				categories: buckets.sorted { $0.key < $1.key }.map { id, bucket in
+					TaxCategoryBucket(categoryId: id, bucket: bucket, oppositeDirection: (id == "paycheck") != Self.inflows.contains(bucket))
+				},
+				tags: meanings.sorted { $0.key < $1.key }.map { TaxTagMapping(tag: $0.key, meaning: $0.value) }
+			)
+		}
+	}
+
+	func perform(_ command: Command) -> Bool {
+		lock.withLock {
+			switch command {
+			case .setCategoryTaxBucket(let id, let bucket):
+				buckets[id] = bucket
+			case .setTaxTag(let tag, let meaning):
+				meanings[tag] = meaning
+			case .setTaxBuckets(let categories, let tags):
+				for change in categories { buckets[change.categoryId] = change.bucket }
+				for change in tags { meanings[change.tag] = change.meaning }
+			default:
+				return false
+			}
+			return true
+		}
+	}
+}
 #endif
