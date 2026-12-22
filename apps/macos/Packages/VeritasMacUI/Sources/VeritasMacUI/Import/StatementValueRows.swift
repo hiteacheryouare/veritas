@@ -34,7 +34,7 @@ struct StatementValueRows: View {
 			}
 			.accessibilityIdentifier("import.value.lines")
 			if field.date == nil {
-				Text("The file has no date for its value. Choose the date it is for.")
+				Text("The file has no date for its value, so choose the date it's for.")
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 			}

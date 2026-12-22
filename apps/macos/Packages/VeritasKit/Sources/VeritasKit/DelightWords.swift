@@ -138,6 +138,6 @@ public enum DelightWords {
 			"Nothing opened lately.",
 			"No budgets opened yet."
 		]
-		public static let recentBudgetsMessage = "Budgets you open show here. Open Other… finds a budget file."
+		public static let recentBudgetsMessage = "Budgets you open show up here, and Open Other… finds any other budget file."
 	}
 }

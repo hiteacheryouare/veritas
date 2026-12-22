@@ -60,7 +60,7 @@ Each is a list of rows under `budget`. A deleted row keeps `tombstone: true` so 
 
 ### Settings
 
-`settings` holds the Veritas settings a budget has set, as `{ "key", "value" }` pairs with the value as text. The known keys are `entity_name`, `migration.offered`, `migration.dismissed`, `amount_scale` and `import.csv.mappings`. The importer skips `paycheck.typical_deposit`, a key older exports carry that contract v69 retired (docs/finance/bills.md BL-5 rule 12), and refuses any other key it doesn't know.
+`settings` holds the Veritas settings a budget has set, as `{ "key", "value" }` pairs with the value as text. The known keys are `entity_name`, `migration.offered`, `migration.dismissed`, `amount_scale` and `import.csv.mappings`. The importer skips `paycheck.typical_deposit`, a key older exports carry that contract v70 retired (docs/finance/bills.md BL-5 rule 12), and refuses any other key it doesn't know.
 
 
 ## Reading it back

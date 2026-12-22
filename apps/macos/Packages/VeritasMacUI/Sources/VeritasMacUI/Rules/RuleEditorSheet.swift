@@ -34,7 +34,7 @@ struct RuleEditorSheet: View {
 				}
 			}
 		} footer: {
-			Button("Apply to existing…", action: preview)
+			Button("Apply to Existing…", action: preview)
 				.buttonStyle(.secondary)
 				.disabled(model.isPreviewing)
 				.accessibilityIdentifier("ruleEditor.applyToExisting")
@@ -125,7 +125,7 @@ struct RuleEditorSheet: View {
 		GroupedRows {
 			LabeledRow("Stage") {
 				HStack(spacing: Spacing.s2) {
-					WhatsThis("Stage", "Rules run in three stages, one after another: Pre, Default, then Post.")
+					WhatsThis("Stage", "Rules run in three stages: every Before rule first, then Default, then After.")
 					Picker("Stage", selection: draft(\.stage)) {
 						ForEach(RulesScreen.stages, id: \.self) { stage in
 							Text(RuleWords.stage(stage)).tag(stage)
@@ -140,7 +140,7 @@ struct RuleEditorSheet: View {
 				Button {
 					change { $0.addSplitLine() }
 				} label: {
-					Label("Add a split", systemImage: "plus")
+					Label("Add a Split", systemImage: "plus")
 				}
 				.buttonStyle(.secondary)
 				.controlSize(.small)
@@ -159,7 +159,7 @@ struct RuleEditorSheet: View {
 				Text("Split \(line)")
 					.font(.text(.heading, weight: .semibold))
 				Spacer()
-				Button("Remove split \(line)") { change { $0.removeSplitLine(line) } }
+				Button("Remove Split \(line)") { change { $0.removeSplitLine(line) } }
 					.buttonStyle(.accentLink)
 					.accessibilityIdentifier("ruleEditor.split.\(line).remove")
 			}
@@ -394,7 +394,7 @@ private struct ActualRunsField: View {
 				.veritasField()
 				.labelsHidden()
 				.lineLimit(1...4)
-			Text("Veritas does not run this. Actual does.")
+			Text("Only Actual runs this.")
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
 		}

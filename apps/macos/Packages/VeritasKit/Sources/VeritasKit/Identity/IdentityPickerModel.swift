@@ -79,10 +79,10 @@ public final class AccountIdentityPickerModel {
 			problem = "That image is over 20,000 pixels on a side or 64 million pixels in all. Choose a smaller one."
 			return false
 		} catch IdentityImage.Failure.cannotShrink {
-			problem = "Veritas couldn't make that image small enough to store."
+			problem = "We couldn't shrink that image enough to use it. Choose a smaller one."
 			return false
 		} catch {
-			problem = "That file isn't an image Veritas can read."
+			problem = "That file isn't an image we can read."
 			return false
 		}
 		return await set(.image(png: data))

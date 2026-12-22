@@ -96,7 +96,7 @@ struct SettingsPopup: View {
 			.buttonStyle(.icon)
 			.keyboardShortcut(.cancelAction)
 			.help("Close (Esc)")
-			.accessibilityLabel("Close settings")
+			.accessibilityLabel("Close Settings")
 			.accessibilityIdentifier("settings.close")
 		}
 		.padding(.leading, Spacing.s5)
@@ -120,7 +120,7 @@ struct SettingsPopup: View {
 					Image(systemName: "xmark.circle.fill").foregroundStyle(.textTertiary)
 				}
 				.buttonStyle(.plain)
-				.accessibilityLabel("Clear search")
+				.accessibilityLabel("Clear Search")
 			}
 		}
 		.padding(.horizontal, Spacing.s3)

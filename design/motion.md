@@ -169,7 +169,7 @@ The layers in `system.md` §9 are the only ambient motion in the app.
 Popovers are AppKit's, and Veritas doesn't animate them. Inside a takeover dialog:
 
 - Step changes (new budget setup, import) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The card's height is never animated: a taller step takes its height at once, and a shorter one takes it once, when the old step has finished fading out (`leave`), so Continue never slides under a quick second click.
-- A dialog that loads (Drilldown, Integrity report) opens at its final minimum size with the spinner centered inside, so its height never jumps.
+- A dialog that loads (Drilldown, Budget check) opens at its final minimum size with the spinner centered inside, so its height never jumps.
 
 ### Inspector (Mo Nee)
 
@@ -237,7 +237,7 @@ Ryan chose A, but the nudge can't be built: the month title is the window's `nav
 Ranked by how much orientation they buy. Each uses `matchedGeometryEffect` inside one screen's own container. The page container itself never morphs.
 
 1. **Dashboard card into its detail page**, and back into its slot. The biggest win: today it's a hard cut and the grid forgets where you were.
-2. **Goal card into the goal's detail**, if goal detail becomes a page. (Close goal stays a sheet.)
+2. **Goal card into the goal's detail**, if goal detail becomes a page. (Close Goal stays a sheet.)
 3. **Coach mark and ring between anchors** on the same screen.
 4. **Mo Nee example question into the question bubble.**
 5. **Wrapped contents line into its spread's headline** (see `wrapped-editorial.md`). Optional.

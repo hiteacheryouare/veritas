@@ -81,7 +81,7 @@ struct AccountRegisterScreen: View {
 					Button {
 						valueEditor = values.editor()
 					} label: {
-						Label("Update value…", systemImage: "pencil.and.list.clipboard")
+						Label("Update Value…", systemImage: "pencil.and.list.clipboard")
 					}
 					.labelStyle(.titleAndIcon)
 					.buttonStyle(.secondary)
@@ -99,7 +99,7 @@ struct AccountRegisterScreen: View {
 					Button {
 						workspace.perform(.moveMoney)
 					} label: {
-						Label("Move money", systemImage: "arrow.left.arrow.right")
+						Label("Move Money", systemImage: "arrow.left.arrow.right")
 					}
 					.disabled(register.isReadOnly)
 					.accessibilityIdentifier("register.moveMoney")
@@ -107,7 +107,7 @@ struct AccountRegisterScreen: View {
 				Button {
 					editing = TransactionEditorModel(workspace: workspace, accountID: accountID)
 				} label: {
-					Label("Add transaction", systemImage: "plus")
+					Label("Add Transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.primary)
@@ -183,7 +183,7 @@ struct AccountRegisterScreen: View {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
 					EmptyState(titles: DelightWords.Empty.registerTitles, symbol: "tray", message: DelightWords.Empty.registerMessage) {
-						Button("Add transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
+						Button("Add Transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
 							.buttonStyle(.primary)
 							.disabled(register.isReadOnly)
 							.accessibilityIdentifier("register.empty.action")
@@ -420,7 +420,7 @@ struct RegisterNoMatch: View {
 
 	var body: some View {
 		EmptyState("No transactions match", symbol: "line.3.horizontal.decrease.circle") {
-			Button("Clear filters") {
+			Button("Clear Filters") {
 				search = ""
 				Task { await register.clearFilters() }
 			}

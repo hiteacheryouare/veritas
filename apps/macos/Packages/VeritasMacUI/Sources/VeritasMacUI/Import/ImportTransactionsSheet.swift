@@ -129,7 +129,7 @@ private struct GroupView: View {
 	private var title: String {
 		switch group.kind {
 		case .new: "New"
-		case .matched: "Look like transactions you entered"
+		case .matched: "These look like transactions you entered"
 		case .heldBack: "Not selected"
 		}
 	}
@@ -188,7 +188,7 @@ private struct RowView: View {
 				}
 			}
 			if case .heldBack(let reason) = row.status {
-				Text(reason == .openingBalance ? "A transfer to this same account, which is how QIF writes an opening balance." : "Dated before this account's starting balance.")
+				Text(reason == .openingBalance ? "Money moved to this same account, which is how QIF writes an opening balance." : "Dated before this account's starting balance.")
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 			}

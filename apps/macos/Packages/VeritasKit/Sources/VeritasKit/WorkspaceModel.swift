@@ -929,7 +929,7 @@ public final class WorkspaceModel {
 			return true
 		} catch {
 			present(
-				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check you can save files in that folder."),
+				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check that you can save files in that folder."),
 				during: .export
 			)
 			return false

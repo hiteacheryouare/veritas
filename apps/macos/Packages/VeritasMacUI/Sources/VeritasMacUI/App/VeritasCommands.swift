@@ -74,7 +74,7 @@ struct VeritasCommands: Commands {
 				Divider()
 				Button(Self.bankFile) { model?.isTransactionFilePickerShown = true }
 					.disabled(model?.importTargetAccount == nil || pageCovered)
-				Button("CSV From Another App…") { model?.isAppCsvPickerShown = true }
+				Button("CSV from Another App…") { model?.isAppCsvPickerShown = true }
 					.disabled(model?.canImportAppCsv != true || pageCovered)
 				Divider()
 				Button("Saved CSV Mappings…") { model?.showCsvMappings() }
@@ -120,7 +120,7 @@ struct VeritasCommands: Commands {
 				}
 			}
 			.disabled(!isOpen || model?.settings?.folderState.url == nil || model?.settings?.isBackingUp == true || pageCovered)
-			Button("Restore From Snapshot…") { model?.showSettings(target: "snapshots.list") }
+			Button("Restore from Snapshot…") { model?.showSettings(target: "snapshots.list") }
 				.disabled(!isOpen || pageCovered)
 			Divider()
 			Button(DocumentWords.renameBudgetMenu) { model?.startRenamingBudget() }

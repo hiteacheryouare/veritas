@@ -1,5 +1,5 @@
-//! v68, docs/finance/bills.md BL-5: the cadence onboarding's paycheck answer
-//! carries into `Command::CreatePaycheckBill`. v69: the next payday it may
+//! v69, docs/finance/bills.md BL-5: the cadence onboarding's paycheck answer
+//! carries into `Command::CreatePaycheckBill`. v70: the next payday it may
 //! carry too, and what the screen reads back for it.
 
 use veritas_session::paycheck_bill as core;
@@ -41,7 +41,7 @@ impl From<DepositCadence> for core::DepositCadence {
 	}
 }
 
-/// v69, BL-5 rules 16 and 17: what a picked next payday makes. `start` is the
+/// v70, BL-5 rules 16 and 17: what a picked next payday makes. `start` is the
 /// picked date, `first` the first payday the repeat gives (the month's last
 /// day when a 29th or 30th is picked), `shown` the date that payday falls due
 /// after a weekend move, and `days` the days of the month it repeats on, -1
@@ -54,7 +54,7 @@ pub struct PaycheckDates {
 	pub days: Vec<i8>,
 }
 
-/// v69. Checks a picked next payday for onboarding's paycheck question, with
+/// v70. Checks a picked next payday for onboarding's paycheck question, with
 /// no budget open: `nil` when the cadence varies (no bill, so no date), else
 /// the dates the bill would have. A date before `today`, one whose weekend
 /// move lands before it, one past the cadence's longest gap, or a

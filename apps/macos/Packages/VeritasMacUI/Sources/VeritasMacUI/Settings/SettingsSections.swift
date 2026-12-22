@@ -102,7 +102,7 @@ struct DatesAndNumbersSettingsView: View {
 				}
 				.labelsHidden()
 				.fixedSize()
-				.help("Calendars, such as the dashboard's calendar card and Wrapped's, start their weeks on this day.")
+				.help("The day calendars start their weeks, including the dashboard's calendar card and Wrapped.")
 				.accessibilityIdentifier("settings.weekStart")
 			}
 			.settingsTarget("dates.weekStart")
@@ -113,7 +113,7 @@ struct DatesAndNumbersSettingsView: View {
 				}
 				.labelsHidden()
 				.fixedSize()
-				.help("Reports' Year and Quarter ranges follow it. Tax stays on the calendar year.")
+				.help("Year and Quarter ranges in reports start in this month. Tax and Wrapped stay on the calendar year.")
 				.accessibilityIdentifier("settings.fiscalYear")
 			}
 			.settingsTarget("dates.fiscalYear")
@@ -165,7 +165,7 @@ struct SidebarSettingsView: View {
 					}
 					.labelsHidden()
 					.fixedSize()
-					.help("The screen a new window, or a budget you open, starts on.")
+					.help("The screen new windows and newly opened budgets start on.")
 					.accessibilityIdentifier("settings.startScreen")
 				}
 				.settingsTarget("sidebar.startScreen")
@@ -199,13 +199,13 @@ private struct SidebarSectionRow: View {
 				.buttonStyle(.icon)
 				.disabled(!canMoveUp)
 				.help("Move \(screen.title) up")
-				.accessibilityLabel("Move \(screen.title) up")
+				.accessibilityLabel("Move \(screen.title) Up")
 				.accessibilityIdentifier("settings.sidebar.\(screen.rawValue).up")
 			Button { move(1) } label: { Image(systemName: "chevron.down") }
 				.buttonStyle(.icon)
 				.disabled(!canMoveDown)
 				.help("Move \(screen.title) down")
-				.accessibilityLabel("Move \(screen.title) down")
+				.accessibilityLabel("Move \(screen.title) Down")
 				.accessibilityIdentifier("settings.sidebar.\(screen.rawValue).down")
 		}
 		.padding(.horizontal, Spacing.s4)
@@ -253,7 +253,7 @@ struct BudgetScreenSettingsView: View {
 				Toggle("Dense rows", isOn: Binding(get: { model.isDense }, set: { model.setDense($0) }))
 					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
-					.help("Fit more envelopes on the Budget screen (⌘D).")
+					.help("Fit more envelopes on the Budget screen (⇧⌘D).")
 					.accessibilityIdentifier("settings.dense")
 			}
 			.settingsTarget("layout.dense")
@@ -298,7 +298,7 @@ struct NudgesSettingsView: View {
 					Toggle(celebrateTitle, isOn: $celebrates)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("Confetti over the To Budget card. With Reduce Motion on, the card changes and nothing else moves.")
+						.help("Confetti bursts over the To Budget card. With Reduce Motion on, only the card changes.")
 						.accessibilityIdentifier("settings.celebrate")
 				}
 				.settingsTarget("budget.celebrate")
@@ -321,7 +321,7 @@ struct NudgesSettingsView: View {
 				}
 				.settingsTarget("nudges.goalReached")
 				Divider().padding(.leading, Spacing.s4)
-				LabeledRow("Remind me about bills") {
+				LabeledRow("Bill reminders") {
 					HStack(spacing: Spacing.s2) {
 						if remindsAboutBills {
 							Picker("Days ahead", selection: $billReminderDays) {
@@ -333,7 +333,7 @@ struct NudgesSettingsView: View {
 							.fixedSize()
 							.accessibilityIdentifier("settings.billReminderDays")
 						}
-						Toggle("Remind me about bills", isOn: $remindsAboutBills)
+						Toggle("Bill reminders", isOn: $remindsAboutBills)
 							.toggleStyle(.switch).veritasToggle()
 							.labelsHidden()
 							.help("When a budget opens, a banner lists the bills due soon.")
@@ -362,7 +362,7 @@ struct NudgesSettingsView: View {
 			}
 			GroupedRows {
 				LabeledRow("Tour of the Budget screen") {
-					Button("Show tour") {
+					Button("Show Tour") {
 						guard let tour else { return }
 						model.isSettingsShown = false
 						Task { tour.replay(await model.tourBudget()) }
@@ -373,8 +373,8 @@ struct NudgesSettingsView: View {
 				}
 				.settingsTarget("nudges.tour")
 				Divider().padding(.leading, Spacing.s4)
-				LabeledRow("First-time hints and coach marks") {
-					Button("Reset all hints") { model.resetAllHints() }
+				LabeledRow("First-time hints") {
+					Button("Reset All Hints") { model.resetAllHints() }
 						.buttonStyle(.secondary)
 						.disabled(!model.canResetHints)
 						.accessibilityIdentifier("settings.resetHints")

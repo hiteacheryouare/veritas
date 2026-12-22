@@ -42,6 +42,6 @@ struct OnboardingViewTests {
 
 	@Test func celebrationsAndNudgesHoldsTheHintReset() {
 		let entries = SettingsCatalog.entries().filter { $0.group == .nudges }
-		#expect(entries.map(\.title).contains("Reset all hints"))
+		#expect(entries.map(\.title).contains("Reset All Hints"))
 	}
 }

@@ -128,14 +128,14 @@ struct DashboardScreen: View {
 						Button {
 							workspace.go(to: .screen(.customReports), arrival: .drill)
 						} label: {
-							Label("Custom reports", systemImage: "list.bullet")
+							Label("Custom Reports", systemImage: "list.bullet")
 						}
 						.accessibilityIdentifier("reports.manage")
 						if !model.isEditing {
 							Button {
 								model.isEditing = true
 							} label: {
-								Label("Edit layout", systemImage: "rectangle.3.group")
+								Label("Edit Layout", systemImage: "rectangle.3.group")
 							}
 							.disabled(!model.canPlace || model.sheet == nil)
 							.accessibilityIdentifier("dashboard.edit")
@@ -210,7 +210,7 @@ struct DashboardScreen: View {
 				}
 			}
 		} label: {
-			Label("Add widget", systemImage: "plus")
+			Label("Add Widget", systemImage: "plus")
 		}
 		.labelStyle(.titleAndIcon)
 		.disabled(model.sheet == nil)
@@ -1622,7 +1622,7 @@ private struct InfoButton: View {
 				.foregroundStyle(.textTertiary)
 		}
 		.buttonStyle(.icon)
-		.accessibilityLabel("About this card")
+		.accessibilityLabel("About This Card")
 		.popover(isPresented: $isShown, arrowEdge: .bottom) {
 			Text(caption)
 				.fixedSize(horizontal: false, vertical: true)

@@ -28,6 +28,16 @@ public enum StatementKind: String, CaseIterable, Hashable, Sendable, Codable {
 		}
 	}
 
+	/// The Export menu's item for this statement.
+	public var exportTitle: String {
+		switch self {
+		case .balanceSheet: "Balance Sheet…"
+		case .incomeStatement: "Income Statement…"
+		case .ownersEquity: "Statement of Owner's Equity…"
+		case .cashFlow: "Cash Flow Statement…"
+		}
+	}
+
 	/// The balance sheet is a point in time; the others cover a period.
 	public var isDated: Bool { self == .balanceSheet }
 }

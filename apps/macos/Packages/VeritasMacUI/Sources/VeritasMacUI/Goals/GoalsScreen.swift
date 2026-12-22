@@ -33,7 +33,7 @@ struct GoalsScreen: View {
 					OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
 				}
 				if !goals.open.isEmpty {
-					Explainer("A goal is money you're saving toward a target. The ring shows how close you are.")
+					Explainer("A goal is money you're saving toward a target, and its ring fills as you get closer.")
 				}
 				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .top), count: Self.columns), spacing: Spacing.s4) {
 					ForEach(goals.open) { goal in
@@ -66,7 +66,7 @@ struct GoalsScreen: View {
 				ScreenState(kind: .loading)
 			} else if goals.open.isEmpty, goals.archive.isEmpty {
 				EmptyState(titles: DelightWords.Empty.goalsTitles, symbol: "target", message: DelightWords.Empty.goalsMessage) {
-					Button("New goal") { isCreating = true }
+					Button("New Goal") { isCreating = true }
 						.buttonStyle(.primary)
 						.controlSize(.large)
 						.disabled(workspace.readOnly != nil)
@@ -96,7 +96,7 @@ struct GoalsScreen: View {
 				Button {
 					isCreating = true
 				} label: {
-					Label("New goal", systemImage: "plus")
+					Label("New Goal", systemImage: "plus")
 				}
 				.buttonStyle(.primary)
 				.labelStyle(.titleAndIcon)
@@ -246,7 +246,7 @@ private struct LargeGoalCard: View {
 			}
 			if goal.state == .reached || goal.state == .reachedSpent {
 				Button(action: close) {
-					Label("Close goal", systemImage: "archivebox")
+					Label("Close Goal", systemImage: "archivebox")
 				}
 				.buttonStyle(.ghost)
 				.controlSize(.small)

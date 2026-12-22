@@ -90,7 +90,7 @@ struct GoalIconSheet: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("goalIcon.palette")
 				Spacer()
-				Button("No icon") {
+				Button("No Icon") {
 					symbol = nil
 					emoji = ""
 					problem = nil
@@ -107,7 +107,7 @@ struct GoalIconSheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Save icon", action: save)
+			Button("Save Icon", action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(goals.isReadOnly)

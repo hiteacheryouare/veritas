@@ -59,7 +59,7 @@ struct StatementPacketSheet: View {
 			HStack {
 				addMenu
 				Spacer()
-				Button("Reset order") { model.resetLayout() }
+				Button("Reset Order") { model.resetLayout() }
 					.buttonStyle(.ghost)
 					.accessibilityIdentifier("statements.packet.reset")
 			}
@@ -95,7 +95,7 @@ struct StatementPacketSheet: View {
 		Menu {
 			Button("Preface") { model.addPreface() }
 				.disabled(model.packet.hasPreface)
-			Button("Custom page") { model.addCustomPage() }
+			Button("Custom Page") { model.addCustomPage() }
 			Menu("Statement") {
 				ForEach(model.packet.missingStatements, id: \.self) { kind in
 					Button(kind.documentTitle) { model.add(statement: kind) }
@@ -108,7 +108,7 @@ struct StatementPacketSheet: View {
 				}
 			}
 		} label: {
-			Label("Add page", systemImage: "plus")
+			Label("Add Page", systemImage: "plus")
 		}
 		.menuStyle(.borderlessButton)
 		.fixedSize()
@@ -142,7 +142,7 @@ struct StatementPacketSheet: View {
 				Spacer(minLength: 0)
 				HStack {
 					Spacer()
-					Button("Remove page", role: .destructive) { model.remove(id) }
+					Button("Remove Page", role: .destructive) { model.remove(id) }
 						.buttonStyle(.destructive)
 						.accessibilityIdentifier("statements.packet.remove")
 				}

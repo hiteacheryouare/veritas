@@ -176,7 +176,7 @@ public struct BindingStore: Sendable {
 		do {
 			try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 		} catch {
-			throw DocumentError.io("Can't create \(root.path(percentEncoded: false)). Check the disk has space.")
+			throw DocumentError.io("Can't create \(root.path(percentEncoded: false)). Check that the disk has space.")
 		}
 	}
 
@@ -220,7 +220,7 @@ public struct BindingStore: Sendable {
 			}
 		} catch {
 			try? FileManager.default.removeItem(at: partial)
-			throw error as? DocumentError ?? DocumentError.io("Can't update \(target.path(percentEncoded: false)). Check the disk has space.")
+			throw error as? DocumentError ?? DocumentError.io("Can't update \(target.path(percentEncoded: false)). Check that the disk has space.")
 		}
 	}
 

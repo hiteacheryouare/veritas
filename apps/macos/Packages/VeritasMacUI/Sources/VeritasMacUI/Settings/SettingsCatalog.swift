@@ -39,7 +39,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "Celebrations & nudges"
 		case .backups: "Backups"
 		case .storage: "Storage"
-		case .importExport: "Import & Export"
+		case .importExport: "Import & export"
 		case .assistant: MagicMoneyWords.title
 		case .advanced: "Advanced"
 		}
@@ -58,7 +58,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .dates: "Currency, number format, date format, the first day of the week and the fiscal year."
 		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule and snapshots."
-		case .storage: "The budget copies this Mac keeps, and removing them."
+		case .storage: "The budgets this Mac keeps a copy of, and removing them."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
 		case .assistant: "Let Mo Nee answer questions about your budget, and let AI apps on this Mac read it."
 		case .advanced: "Show the seasonal touches as they look on another day."
@@ -95,13 +95,13 @@ enum SettingsCatalog {
 		SettingsEntry(group: .backups, title: "Default backup folder", keywords: "location directory path choose where every budget all", target: "backups.defaultFolder"),
 		SettingsEntry(group: .backups, title: "Backup schedule", keywords: "frequency automatic daily weekly off often", target: "backups.schedule"),
 		SettingsEntry(group: .backups, title: "Last backup", keywords: "when date time recent latest", target: "backups.last"),
-		SettingsEntry(group: .backups, title: "Back up now", keywords: "run manual save copy export", target: "backups.now"),
+		SettingsEntry(group: .backups, title: "Back Up Now", keywords: "run manual save copy export", target: "backups.now"),
 		SettingsEntry(group: .backups, title: "Hourly snapshots", keywords: "retention keep history how many", target: "snapshots.hourly"),
 		SettingsEntry(group: .backups, title: "Daily snapshots", keywords: "retention keep history how many", target: "snapshots.daily"),
 		SettingsEntry(group: .backups, title: "Monthly snapshots", keywords: "retention keep history how many", target: "snapshots.monthly"),
 		SettingsEntry(group: .backups, title: "Days to keep snapshots taken before changes", keywords: "retention operation undo history delete prune", target: "snapshots.operationDays"),
 		SettingsEntry(group: .backups, title: "Restore a snapshot", keywords: "roll back undo revert previous version recover", target: "snapshots.list"),
-		SettingsEntry(group: .storage, title: "Working copies on this Mac", keywords: "budgets files disk space size delete remove finder location path", target: "storage.list"),
+		SettingsEntry(group: .storage, title: "Budgets on this Mac", keywords: "working copies budgets files disk space size delete remove finder location path", target: "storage.list"),
 		SettingsEntry(group: .importExport, title: "Import from Actual", keywords: "open load bring migrate budget file zip", target: "importExport.actual"),
 		SettingsEntry(group: .importExport, title: "Import from YNAB", keywords: "open load bring migrate budget file plan register csv", target: "importExport.ynab"),
 		SettingsEntry(group: .importExport, title: "Import a bank file", keywords: "ofx qif qfx statement transactions download", target: "importExport.bankFile"),
@@ -135,11 +135,11 @@ enum SettingsCatalog {
 		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party celebration", target: "budget.celebrate"),
 		SettingsEntry(group: .nudges, title: Celebrations.monthCoveredTitle, keywords: "glow drain bar overspent covered month celebration animation", target: "nudges.monthCovered"),
 		SettingsEntry(group: .nudges, title: Celebrations.goalReachedTitle, keywords: "goal reached target ring check burst confetti celebration animation", target: "nudges.goalReached"),
-		SettingsEntry(group: .nudges, title: "Remind me about bills", keywords: "bill due soon upcoming notification banner reminder nudge", target: "nudges.bills"),
+		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills due soon upcoming notification banner reminder nudge", target: "nudges.bills"),
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
-		SettingsEntry(group: .nudges, title: "Show tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
-		SettingsEntry(group: .nudges, title: "Reset all hints", keywords: "tour coach marks tips first time show again onboarding", target: "advanced.hints"),
-		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "mo nee magic money assistant chat ai llm model on off enable", target: "assistant.toggle"),
+		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
+		SettingsEntry(group: .nudges, title: "Reset All Hints", keywords: "tour coach marks tips first time show again onboarding", target: "advanced.hints"),
+		SettingsEntry(group: .assistant, title: "Let Mo Nee answer questions about your budget", keywords: "mo nee magic money assistant chat ai llm model on off enable", target: "assistant.toggle"),
 		SettingsEntry(group: .assistant, title: "Let AI apps on this Mac read this budget", keywords: "magic money other ai apps claude chatgpt mcp share access connect read", target: "assistant.bridge")
 	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }
 

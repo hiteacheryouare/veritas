@@ -141,7 +141,7 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		let badge = sheet.staticTexts["billEditor.customRule"]
 		XCTAssertTrue(badge.exists)
-		XCTAssertEqual(badge.value as? String, "Has settings Veritas can't edit. Kept in the export.", "a Text's words are its value on macOS")
+		XCTAssertEqual(badge.value as? String, "Some of this bill's settings can't be edited here, and saving keeps them.", "a Text's words are its value on macOS")
 		XCTAssertFalse(sheet.descendants(matching: .any)["billEditor.extras"].exists)
 	}
 
@@ -184,7 +184,7 @@ final class BillsJourneyTests: XCTestCase {
 		received.click()
 		let markReceived = app.buttons["upcoming.paycheck.markPaid"]
 		XCTAssertTrue(markReceived.waitForExistence(timeout: 5))
-		XCTAssertEqual(markReceived.label, "Mark received")
+		XCTAssertEqual(markReceived.label, "Mark Received")
 		app.buttons["upcoming.paycheck.cancelPay"].click()
 		XCTAssertTrue(markReceived.waitForDisappearance())
 	}
@@ -194,7 +194,7 @@ final class BillsJourneyTests: XCTestCase {
 		let app = openBills()
 		app.menuButtons["upcoming.car.more"].click()
 		XCTAssertNotNil(contextItem(app, "Post for Nov 12"))
-		XCTAssertNotNil(contextItem(app, "Post today"))
+		XCTAssertNotNil(contextItem(app, "Post Today"))
 		XCTAssertNil(contextItem(app, "Post Now"))
 		app.typeKey(.escape, modifierFlags: [])
 	}

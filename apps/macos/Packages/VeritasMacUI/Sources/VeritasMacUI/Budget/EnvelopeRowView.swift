@@ -180,7 +180,7 @@ struct EnvelopeRowView: View {
 				}
 			}
 			.takeoverConfirm("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } }), message: "It has no transactions or budget.") {
-				Button("Delete", role: .destructive) {
+				Button("Delete Envelope", role: .destructive) {
 					Task {
 						if await screen.delete(envelope.id) {
 							toasts?.offerUndo("Deleted \(envelope.name)", in: workspace)

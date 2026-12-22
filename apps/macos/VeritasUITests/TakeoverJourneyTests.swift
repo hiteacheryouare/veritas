@@ -156,7 +156,7 @@ final class TakeoverJourneyTests: XCTestCase {
 
 		let undo = app.buttons["toast.undo"]
 		XCTAssertTrue(undo.waitForExistence(timeout: 5), "approving offers Undo")
-		XCTAssertTrue(app.staticTexts["Approved the suggestion"].exists)
+		XCTAssertTrue(app.staticTexts["Changed the budgeted amount"].exists)
 		XCTAssertEqual(undoTitle(app), "Undo Approve Change")
 		undo.click()
 
@@ -187,7 +187,7 @@ final class TakeoverJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.menuBars.menuBarItems["Magic Money"].click()
-		app.menuItems["Connect an AI App…"].click()
+		app.menuItems["Connect an AI App"].click()
 		let toggle = app.checkBoxes["settings.bridge"]
 		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
 		toggle.click()

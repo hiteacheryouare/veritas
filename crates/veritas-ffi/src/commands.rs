@@ -614,12 +614,12 @@ pub enum Command {
 	SetSymbolSpace {
 		space: bool,
 	},
-	/// v68. Onboarding's paycheck answer as one expected income bill
+	/// v69. Onboarding's paycheck answer as one expected income bill
 	/// (docs/finance/bills.md BL-5): "Paycheck", About `amount` in Wages,
 	/// waiting for Paid. Writes nothing when the cadence varies, the account
 	/// isn't a live open on-budget one, or a "Paycheck" bill exists. An amount
 	/// of 0 or less is `Invalid`, "Enter one amount more than zero."
-	/// v69: `next_payday`, `YYYY-MM-DD` or `nil` for the rule 5 guess, starts
+	/// v70: `next_payday`, `YYYY-MM-DD` or `nil` for the rule 5 guess, starts
 	/// the bill on that date and sets its days of the month (rules 16 and 17).
 	/// A date before today, one whose weekend move lands before today, one
 	/// past the cadence's longest gap, or a day that can't repeat monthly is
