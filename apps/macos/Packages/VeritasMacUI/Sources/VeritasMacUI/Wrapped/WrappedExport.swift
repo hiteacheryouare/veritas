@@ -42,7 +42,7 @@ enum WrappedExport {
 		return card.moment.flatMap { png($0, credit: card.credit) }
 	}
 
-	private static func png(of view: some View) -> Data? {
+	static func png(of view: some View) -> Data? {
 		let renderer = ImageRenderer(content: view)
 		renderer.scale = scale
 		guard let image = renderer.cgImage else { return nil }

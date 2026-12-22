@@ -9,10 +9,13 @@ import VeritasKit
 /// The wall saved as one PNG, read back the way anyone it's shared with reads
 /// it: as pixels. With Amounts and Names off, no amount the year's report
 /// holds and no payee or goal name may be legible anywhere on it, in a budget
-/// that writes 1,480.00 as a bare "1,480".
+/// that writes 1,480.00 as a bare "1,480". Skipped, never passed, on a machine
+/// where Vision can't read the wall's own title rendered the same way, such as
+/// a CI image without its text models: there the picture's privacy is unproven.
 @MainActor
 struct WrappedWallPictureTests {
-	@Test func theSavedWallShowsNoAmountOrNameUntilEachIsTurnedOn() async throws {
+	@Test(.enabled("Vision reads text in a rendered wall on this machine") { await Self.visionReadsTheWall() })
+	func theSavedWallShowsNoAmountOrNameUntilEachIsTurnedOn() async throws {
 		try await withHiddenDecimalsBudget { workspace in
 			let format = workspace.format
 			try #require(format.hidesDecimals)
@@ -77,13 +80,27 @@ struct WrappedWallPictureTests {
 
 	/// The saved PNG's text, as Vision reads it.
 	private static func read(_ card: WrappedShareCard) throws -> [String] {
-		let png = try #require(WrappedExport.png(card))
+		try lines(in: try #require(WrappedExport.png(card)))
+	}
+
+	private static func lines(in png: Data) throws -> [String] {
 		let image = try #require(NSBitmapImageRep(data: png)?.cgImage)
 		let request = VNRecognizeTextRequest()
 		request.recognitionLevel = .accurate
 		request.usesLanguageCorrection = false
 		try VNImageRequestHandler(cgImage: image).perform([request])
 		return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+	}
+
+	/// The control: an empty wall through the same renderer, whose title
+	/// Vision must read before the test means anything.
+	static func visionReadsTheWall() async -> Bool {
+		await MainActor.run {
+			guard let png = WrappedExport.png(of: WrappedExport.wall([], year: 2026, credit: "Household")),
+				let lines = try? lines(in: png)
+			else { return false }
+			return lines.contains { $0.contains(WrappedWords.wallTitle(2026)) }
+		}
 	}
 
 	private func withHiddenDecimalsBudget(_ body: (WorkspaceModel) async throws -> Void) async throws {
