@@ -165,8 +165,11 @@ struct OnboardingCopyTests {
 		#expect(OnboardingWords.Assign.nextPaycheck == "Income you add later lands in To Budget, and you place it the same way.")
 	}
 
-	@Test func theTwoLessonAnswersPromiseTheSameLesson() {
-		#expect(OnboardingWords.Experience.someLine == OnboardingWords.Experience.newLine)
+	@Test func theTwoLessonAnswersPromiseTheSameLessonAndTheirOwnHelp() {
+		for line in [OnboardingWords.Experience.someLine, OnboardingWords.Experience.newLine] {
+			#expect(line.hasPrefix("A one-minute lesson"))
+		}
+		#expect(OnboardingWords.Experience.someLine != OnboardingWords.Experience.newLine, "the two answers turn on different help (HelpLevel.detail)")
 	}
 
 	@Test func theWelcomeSaysHowLongItTakes() {
