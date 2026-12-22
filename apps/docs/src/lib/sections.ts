@@ -12,6 +12,7 @@ export const guideGroups = {
   accounts: "Accounts",
   plan: "Bills, goals and rules",
   reports: "Reports and insights",
+  magic: "Magic Money",
   data: "Bring data in and out",
   keep: "Settings and safety",
   help: "Help",
