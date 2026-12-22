@@ -15,7 +15,7 @@ import VeritasKit
 @Suite(.serialized)
 struct SidebarBalanceFitTests {
 	@MainActor final class Widths {
-		var byAccount: [String: CGFloat] = [:]
+		var byID: [String: CGFloat] = [:]
 	}
 
 	private static let accounts = [
@@ -34,14 +34,14 @@ struct SidebarBalanceFitTests {
 			}
 		}
 		.listStyle(.sidebar)
-		.environment(\.sidebarBalanceWidth) { id, width in widths.byAccount[id] = width }
-		let window = try await host(list, until: { widths.byAccount.count == Self.accounts.count })
+		.environment(\.widthReported) { id, width in widths.byID[id] = width }
+		let window = try await host(list, until: { Self.accounts.allSatisfy { widths.byID["sidebar.balance.\($0.id)"] != nil } })
 		defer { window.close() }
 
 		for account in Self.accounts {
 			let amount = format.amount(account.balance)
 			let natural = Self.naturalWidth(of: amount, weight: account.id == current ? .medium : .regular)
-			let laidOut = try #require(widths.byAccount[account.id], "\(account.id) laid out its balance")
+			let laidOut = try #require(widths.byID["sidebar.balance.\(account.id)"], "\(account.id) laid out its balance")
 			#expect(laidOut >= natural - 0.5, "\(account.id): \(amount) needs \(natural) and got \(laidOut)")
 		}
 	}
@@ -53,14 +53,14 @@ struct SidebarBalanceFitTests {
 		try #require(accounts.contains { $0.name == "Brokerage" }, "the stub budget has the account the hand check found cut off")
 		let widths = Widths()
 		let sidebar = SidebarView(model: workspace)
-			.environment(\.sidebarBalanceWidth) { id, width in widths.byAccount[id] = width }
-		let window = try await host(sidebar, until: { accounts.allSatisfy { widths.byAccount[$0.id] != nil } })
+			.environment(\.widthReported) { id, width in widths.byID[id] = width }
+		let window = try await host(sidebar, until: { accounts.allSatisfy { widths.byID["sidebar.balance.\($0.id)"] != nil } })
 		defer { window.close() }
 
 		for account in accounts {
 			let amount = workspace.format.amount(account.balance)
 			let natural = Self.naturalWidth(of: amount, weight: .regular)
-			let laidOut = try #require(widths.byAccount[account.id], "\(account.name) laid out its balance")
+			let laidOut = try #require(widths.byID["sidebar.balance.\(account.id)"], "\(account.name) laid out its balance")
 			#expect(laidOut >= natural - 0.5, "\(account.name): \(amount) needs \(natural) and got \(laidOut)")
 		}
 	}

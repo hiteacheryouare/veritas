@@ -447,7 +447,6 @@ struct SidebarAccountRow: View {
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
 	let isCurrent: Bool
-	@Environment(\.sidebarBalanceWidth) private var reportWidth
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
@@ -465,7 +464,7 @@ struct SidebarAccountRow: View {
 				.lineLimit(1)
 				.fixedSize()
 				.layoutPriority(1)
-				.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { reportWidth?(account.id, $0) }
+				.reportsWidth("sidebar.balance.\(account.id)")
 		}
 		.fontWeight(isCurrent ? .medium : .regular)
 		.padding(.leading, 26)
@@ -473,11 +472,6 @@ struct SidebarAccountRow: View {
 		.accessibilityElement(children: .combine)
 		.accessibilityIdentifier("sidebar.account.\(account.id)")
 	}
-}
-
-extension EnvironmentValues {
-	/// How wide each account's balance is laid out in the sidebar, by account ID.
-	@Entry var sidebarBalanceWidth: (@MainActor (String, CGFloat) -> Void)?
 }
 
 private struct SettingsRow: View {
