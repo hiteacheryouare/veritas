@@ -30,19 +30,36 @@ enum Snow {
 	}
 
 	static let count = 20
+	/// The gap a flake keeps from text, and the band past it where it fades back in.
+	static let clearance: CGFloat = 2
+	static let fadeBand: CGFloat = 4
 
 	/// Where every flake is `time` seconds in. Under Reduce Motion nothing falls.
-	static func flakes(at time: TimeInterval, in size: CGSize, reduceMotion: Bool) -> [Flake] {
+	/// A flake near one of `text` fades out before it reaches the glyphs.
+	static func flakes(at time: TimeInterval, in size: CGSize, reduceMotion: Bool, clearOf text: [CGRect] = []) -> [Flake] {
 		guard !reduceMotion else { return [] }
-		return (0..<count).map { index in
+		return (0..<count).compactMap { index in
 			let start = SeasonalMotion.scatter(index, 1)
 			let progress = (time / Motion.Duration.snowfall + start).truncatingRemainder(dividingBy: 1)
 			let drift = 4 + 6 * SeasonalMotion.scatter(index, 2)
 			let x = SeasonalMotion.scatter(index, 3) * size.width + sin((progress + start) * 2 * .pi) * drift
 			let fade = progress > 0.85 ? (1 - progress) / 0.15 : 1
-			return Flake(point: CGPoint(x: x, y: progress * size.height), size: 2 + 3 * SeasonalMotion.scatter(index, 4), opacity: fade)
+			let flake = Flake(point: CGPoint(x: x, y: progress * size.height), size: 2 + 3 * SeasonalMotion.scatter(index, 4), opacity: fade)
+			let gap = text.map { gap(between: flake.frame, and: $0) }.min() ?? .infinity
+			let opacity = flake.opacity * min(max((gap - clearance) / fadeBand, 0), 1)
+			return opacity > 0 ? Flake(point: flake.point, size: flake.size, opacity: opacity) : nil
 		}
 	}
+
+	private static func gap(between a: CGRect, and b: CGRect) -> CGFloat {
+		let dx = max(b.minX - a.maxX, a.minX - b.maxX, 0)
+		let dy = max(b.minY - a.maxY, a.minY - b.maxY, 0)
+		return hypot(dx, dy)
+	}
+}
+
+extension Snow.Flake {
+	var frame: CGRect { CGRect(x: point.x, y: point.y, width: size, height: size) }
 }
 
 /// Leaves: six drift down once and rest on the header's bottom edge for the day.
@@ -157,6 +174,50 @@ final class InputIdle {
 	}
 }
 
+/// The sidebar header's content with its seasonal layers behind it. Text marked
+/// `keepsSnowClear` reports its frame here, so no flake falls across it.
+struct SeasonalHeader<Content: View>: View {
+	let state: SeasonalState
+	var isStill: Bool?
+	@ViewBuilder let content: Content
+	@State private var textFrames: [String: CGRect] = [:]
+
+	var body: some View {
+		content
+			.coordinateSpace(.named(SnowClearing.space))
+			.environment(\.snowClearingMoved) { id, frame in
+				if textFrames[id] != frame { textFrames[id] = frame }
+			}
+			.background {
+				SeasonalHeaderLayer(state: state, lockupCenter: CGPoint(x: Spacing.s4 + VeritasLockup.width(capHeight: SidebarLockup.capHeight) / 2, y: Spacing.s2 + SidebarLockup.capHeight), isStill: isStill, textFrames: textFrames.keys.sorted().compactMap { textFrames[$0] })
+			}
+	}
+}
+
+/// Reports a view's frame in the seasonal header, for the snow to fall around.
+struct SnowClearing: ViewModifier {
+	static let space = "seasonalHeader"
+
+	let id: String
+	@Environment(\.snowClearingMoved) private var moved
+
+	func body(content: Content) -> some View {
+		content
+			.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { moved?(id, $0) }
+			.onDisappear { moved?(id, nil) }
+	}
+}
+
+extension View {
+	func keepsSnowClear(_ id: String) -> some View {
+		modifier(SnowClearing(id: id))
+	}
+}
+
+extension EnvironmentValues {
+	@Entry var snowClearingMoved: ((String, CGRect?) -> Void)? = nil
+}
+
 /// The layers behind the sidebar header: snow, leaves, fireworks and the
 /// birthday burst. Nothing here takes clicks or sits over text. Each one-time
 /// effect starts its clock when it can first play (its layer on, the window
@@ -167,6 +228,8 @@ struct SeasonalHeaderLayer: View {
 	let lockupCenter: CGPoint
 	/// Screenshots set this to draw the Reduce Motion form.
 	var isStill: Bool?
+	/// Where the header's text draws, for the snow to keep clear of.
+	var textFrames: [CGRect] = []
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@Environment(\.controlActiveState) private var activeState
 	@Environment(\.effectStarted) private var effectStarted
@@ -191,7 +254,7 @@ struct SeasonalHeaderLayer: View {
 		let running = running
 		ZStack {
 			if state.layers.contains(.snow) {
-				SnowField(color: .textTertiary, isStill: isStill)
+				SnowField(color: .textTertiary, isStill: isStill, clearOf: textFrames)
 			}
 			if state.layers.contains(.autumnLeaves) {
 				let hasFallen = !isDue(.autumnLeaves, shown: leavesFell)
@@ -266,6 +329,7 @@ struct SeasonalHeaderLayer: View {
 struct SnowField: View {
 	let color: Color
 	var isStill: Bool?
+	var clearOf: [CGRect] = []
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@Environment(\.controlActiveState) private var activeState
 
@@ -275,10 +339,10 @@ struct SnowField: View {
 		TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { timeline in
 			Canvas { context, size in
 				let time = timeline.date.timeIntervalSinceReferenceDate / Motion.timeScale
-				for flake in Snow.flakes(at: time, in: size, reduceMotion: reduceMotion) {
+				for flake in Snow.flakes(at: time, in: size, reduceMotion: reduceMotion, clearOf: clearOf) {
 					var piece = context
 					piece.opacity = flake.opacity
-					piece.fill(Path(ellipseIn: CGRect(x: flake.point.x, y: flake.point.y, width: flake.size, height: flake.size)), with: .color(color))
+					piece.fill(Path(ellipseIn: flake.frame), with: .color(color))
 				}
 			}
 		}

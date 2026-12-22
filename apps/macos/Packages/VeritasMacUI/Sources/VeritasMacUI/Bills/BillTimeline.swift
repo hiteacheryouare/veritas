@@ -62,9 +62,10 @@ private struct TimelineRow: View {
 			Group {
 				if let amount {
 					BillAmountLabel(amount: amount, isIncome: item.isIncome, format: model.format)
+						.fixedSize(horizontal: true, vertical: false)
 				}
 			}
-			.frame(width: 190, alignment: .trailing)
+			.frame(minWidth: 190, alignment: .trailing)
 		}
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s4)
