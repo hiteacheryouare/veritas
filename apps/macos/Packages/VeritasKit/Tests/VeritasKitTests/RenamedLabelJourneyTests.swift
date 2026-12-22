@@ -40,6 +40,76 @@ struct RenamedLabelJourneyTests {
 		#expect(first?.target == typed.target, "Return runs \(first?.title ?? "nothing")")
 	}
 
+	nonisolated static let stubIndex = PaletteIndex(
+		accounts: [
+			SidebarAccount(id: "checking", name: "Checking", balance: 0),
+			SidebarAccount(id: "visa", name: "Visa", balance: 0),
+			SidebarAccount(id: "sav", name: "Savings", balance: 841_200)
+		],
+		format: MoneyFormat()
+	)
+
+	nonisolated static let oldTitles: [(String, PaletteCommand)] = [
+		("Add transaction", .addTransaction), ("Move money", .moveMoney), ("New bill", .newBill),
+		("Manage tags", .manageTags), ("Connect an AI app", .connectAIApp), ("Copy snapshot for AI", .copySnapshot),
+		("Paste an AI reply", .pasteAIReply), ("Review suggestions", .reviewSuggestions), ("New budget", .newBudget),
+		("Open budget", .openBudget), ("Import a bank file", .importBankFile), ("Import a CSV from another app", .importAppCsv),
+		("Saved CSV mappings", .csvMappings), ("Rename budget", .renameBudget), ("Watch folder for copies", .watchFolder),
+		("Check budget for problems", .checkBudget), ("Upgrade to Veritas features", .upgrade), ("Close budget", .closeBudget)
+	]
+
+	nonisolated static let naturalPhrasings: [(String, PaletteCommand)] = [
+		("snapshot", .copySnapshot), ("snapshot for ai", .copySnapshot), ("ai snapshot", .copySnapshot),
+		("copy for ai", .copySnapshot), ("share with ai", .copySnapshot), ("export for ai", .copySnapshot),
+		("transfer", .moveMoney), ("move money", .moveMoney),
+		("mcp", .connectAIApp), ("connect ai", .connectAIApp),
+		("paste", .pasteAIReply), ("paste a reply", .pasteAIReply), ("ai reply", .pasteAIReply),
+		("proposals", .reviewSuggestions), ("suggestions", .reviewSuggestions),
+		("budget check", .checkBudget), ("integrity report", .checkBudget), ("problems", .checkBudget)
+	]
+
+	@Test func everyPreRewriteTitleAndANaturalPhrasingFindsItsCommandFirst() {
+		for (query, command) in Self.oldTitles + Self.naturalPhrasings {
+			let first = Self.stubIndex.results(for: query).first
+			#expect(first?.target == .perform(command), "\u{201C}\(query)\u{201D} runs \(first?.title ?? "nothing")")
+		}
+	}
+
+	@Test func typingTheSnapshotsOldTitleFindsItAtEveryKeystroke() {
+		let old = "copy snapshot for AI"
+		for length in 4...old.count {
+			let typed = String(old.prefix(length))
+			let first = Self.stubIndex.results(for: typed).first
+			#expect(first?.target == .perform(.copySnapshot), "\u{201C}\(typed)\u{201D} runs \(first?.title ?? "nothing")")
+		}
+	}
+
+	/// A keyword is a fallback: it may add a command after the title matches,
+	/// never push one above a command whose own title matches what was typed.
+	@Test func aKeywordNeverRanksAboveATitleMatch() {
+		let items = Self.stubIndex.items
+		let keywordPhrases = PaletteCommand.allCases.flatMap(\.keywords)
+		let titleWords = (items.map(\.title) + keywordPhrases)
+			.flatMap { $0.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+		let prefixes = Set(titleWords).flatMap { word in (2...max(2, word.count)).map { String(word.prefix($0)) } }
+		let common = ["export", "share", "report", "check", "budget", "ai", "copy", "with", "send money", "pay", "account", "import csv"]
+		let queries = Set(items.map(\.title) + keywordPhrases + prefixes + common)
+		#expect(queries.count > 300)
+
+		var keywordOnlyHits = 0
+		for query in queries {
+			let results = Self.stubIndex.results(for: query)
+			let titleMatches = results.map { item in
+				PaletteIndex(accounts: [SidebarAccount(id: "probe", name: item.title, balance: 0)], format: MoneyFormat())
+					.results(for: query).contains { $0.target == .go(.account(id: "probe")) }
+			}
+			guard let firstKeywordOnly = titleMatches.firstIndex(of: false) else { continue }
+			keywordOnlyHits += 1
+			#expect(!titleMatches[firstKeywordOnly...].contains(true), "\u{201C}\(query)\u{201D} ranks \(results[firstKeywordOnly].title) by keyword above a title match")
+		}
+		#expect(keywordOnlyHits > 0, "the sweep reached some keywords")
+	}
+
 	@Test(arguments: [("Before", "pre"), ("Default", "NULL"), ("After", "post")])
 	func aRuleSavedAtTheStageItsPickerNamesIsStoredAsActualsStage(_ label: String, _ stored: String) async throws {
 		let stage = try #require([RuleStage.pre, .default, .post].first { RuleWords.stage($0) == label })
