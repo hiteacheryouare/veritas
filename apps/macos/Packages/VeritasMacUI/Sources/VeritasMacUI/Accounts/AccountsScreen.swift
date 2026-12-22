@@ -6,6 +6,8 @@ import VeritasKit
 /// Every account with its cleared, uncleared and total balance (R-ACC-1):
 /// on budget, off budget, then closed.
 struct AccountsScreen: View {
+	static let figureMinimum: CGFloat = 110
+
 	@Bindable var workspace: WorkspaceModel
 	@State private var model: AccountsModel
 	@State private var isCreating = false
@@ -19,6 +21,13 @@ struct AccountsScreen: View {
 	@State private var valued: ValuedAccountsModel
 	@State private var valueEditor: AssetValueEditorModel?
 	@State private var updatingAll: UpdateAllValuesModel?
+	@State private var figureWidths: [String: CGFloat] = [:]
+
+	/// Cleared, Uncleared and Balance share one width, so a heading and its
+	/// figures stay lined up however wide the widest figure is.
+	private var figureColumn: CGFloat {
+		max(Self.figureMinimum, (figureWidths.values.max() ?? 0).rounded(.up))
+	}
 
 	init(workspace: WorkspaceModel, model: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -124,16 +133,18 @@ struct AccountsScreen: View {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				SectionTitle(title)
 				GroupedRows {
-					HStack {
-						Text("")
-						Spacer()
-						heading("Cleared")
-						heading("Uncleared")
-						heading("Balance")
-						Color.clear.frame(width: Spacing.s4 + Size.controlSmall)
+					HStack(spacing: 0) {
+						HStack(spacing: Spacing.s3) {
+							Spacer(minLength: 0)
+							heading("Cleared")
+							heading("Uncleared")
+							heading("Balance")
+						}
+						.padding(.horizontal, Spacing.s4)
+						Color.clear
+							.frame(width: Size.controlSmall)
+							.padding(.trailing, Spacing.s2)
 					}
-					.padding(.leading, Spacing.s4)
-					.padding(.trailing, Spacing.s2)
 					.frame(height: 26)
 					ForEach(accounts) { account in
 						Divider().padding(.leading, Spacing.s4)
@@ -141,6 +152,10 @@ struct AccountsScreen: View {
 							AccountRow(
 								account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
 								badge: valued.badge(account.id),
+								column: figureColumn,
+								measured: { key, width in
+									if figureWidths[key] != width { figureWidths[key] = width }
+								},
 								editNote: { if !model.isReadOnly { noting = account } }
 							) {
 								workspace.go(to: .account(id: account.id), arrival: .drill)
@@ -162,7 +177,8 @@ struct AccountsScreen: View {
 		Text(text)
 			.font(.text(.caption))
 			.foregroundStyle(.textTertiary)
-			.frame(width: 110, alignment: .trailing)
+			.frame(width: figureColumn, alignment: .trailing)
+			.reportsFrame("accounts.heading.\(text)")
 	}
 
 	@ViewBuilder private func menu(_ account: AccountDetail) -> some View {
@@ -210,6 +226,8 @@ private struct AccountRow: View {
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
 	let badge: String?
+	let column: CGFloat
+	let measured: (String, CGFloat) -> Void
 	let editNote: () -> Void
 	let open: () -> Void
 
@@ -218,22 +236,22 @@ private struct AccountRow: View {
 			HStack(spacing: Spacing.s3) {
 				AccountTile(shown: shown, size: 24, account: account.id, name: account.name)
 					.accessibilityHidden(true)
-				VStack(alignment: .leading, spacing: Spacing.s0) {
+				HStack(spacing: Spacing.s3) {
 					Text(account.name)
 						.font(.text(.body, weight: .medium))
 						.lineLimit(1)
 						.truncationMode(.tail)
+					if let note = account.note {
+						NoteIndicator(note: note, edit: editNote)
+					}
+					if let badge {
+						ValueBadge(text: badge)
+					}
 				}
-				if let note = account.note {
-					NoteIndicator(note: note, edit: editNote)
-				}
-				if let badge {
-					ValueBadge(text: badge)
-				}
-				Spacer()
-				figure(account.cleared, weight: .regular)
-				figure(account.uncleared, weight: .regular)
-				figure(account.total, weight: .semibold)
+				.frame(maxWidth: .infinity, alignment: .leading)
+				figure(account.cleared, slot: "Cleared", weight: .regular)
+				figure(account.uncleared, slot: "Uncleared", weight: .regular)
+				figure(account.total, slot: "Balance", weight: .semibold)
 			}
 			.padding(.horizontal, Spacing.s4)
 			.frame(minHeight: Size.row)
@@ -247,12 +265,14 @@ private struct AccountRow: View {
 		.accessibilityIdentifier("account.\(account.id)")
 	}
 
-	private func figure(_ amount: Int64, weight: Font.Weight) -> some View {
+	private func figure(_ amount: Int64, slot: String, weight: Font.Weight) -> some View {
 		Text(format.amount(amount))
 			.font(.figures(.body, weight: weight))
 			.lineLimit(1)
 			.fixedSize()
-			.frame(minWidth: 110, alignment: .trailing)
+			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured("\(account.id).\(slot)", $0) }
+			.reportsFrame("account.\(account.id).\(slot)")
+			.frame(width: column, alignment: .trailing)
 	}
 }
 
