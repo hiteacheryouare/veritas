@@ -137,6 +137,29 @@ fn a_document_with_the_retired_typical_deposit_row_still_opens() {
 }
 
 #[test]
+fn a_document_with_a_setting_this_version_does_not_know_is_still_refused() {
+	let scratch = Scratch::new("unknown-setting");
+	let data = every_map();
+	let copy = working_copy(&scratch, &data);
+	let temp = scratch.join("Household.veritas");
+	write_document(&copy, &temp, "Ryan's MacBook").unwrap();
+	Connection::open(&temp)
+		.unwrap()
+		.execute_batch(
+			"PRAGMA ignore_check_constraints = ON;
+			 INSERT INTO settings (key, value) VALUES ('paycheck.gross_pay', '{}');",
+		)
+		.unwrap();
+	assert!(
+		!matches!(
+			load_document(&temp, &scratch.join("second-wc")),
+			Ok(Checked::Valid(_))
+		),
+		"a setting from a newer Veritas is not dropped on open"
+	);
+}
+
+#[test]
 fn reading_the_header_creates_nothing_beside_the_document() {
 	let scratch = Scratch::new("header-ro");
 	let copy = working_copy(&scratch, &every_map());
