@@ -21,7 +21,7 @@ struct RulesScreen: View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: Spacing.s6) {
 				if !model.rules.isEmpty {
-					Explainer("A rule fills in a category, payee or note on transactions that match it, as they come in.")
+					Explainer("A rule fills in an envelope, payee or note on transactions that match it, as they come in.")
 				}
 				ForEach(Self.stages, id: \.self) { stage in
 					let rules = model.rules.filter { $0.stage == stage }

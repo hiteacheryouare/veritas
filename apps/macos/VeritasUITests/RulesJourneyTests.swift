@@ -36,7 +36,7 @@ final class RulesJourneyTests: XCTestCase {
 		let created = app.descendants(matching: .any)["rule.new-rule-1"]
 		XCTAssertTrue(created.waitForExistence(timeout: 5))
 		XCTAssertTrue(created.staticTexts["When imported payee contains \u{201C}NETFLIX\u{201D}"].exists)
-		XCTAssertTrue(created.staticTexts["set category to Hobbies"].exists)
+		XCTAssertTrue(created.staticTexts["set envelope to Hobbies"].exists)
 	}
 
 	@MainActor
@@ -95,7 +95,7 @@ final class RulesJourneyTests: XCTestCase {
 		XCTAssertEqual(sheet.checkBoxes["applyRule.row.tx-1.tick"].value as? Int, 1)
 		XCTAssertTrue(sheet.descendants(matching: .any)["applyRule.row.tx-reconciled.locked"].exists)
 		XCTAssertTrue(sheet.staticTexts["applyRule.row.tx-reconciled.reconciledWarning"].exists)
-		XCTAssertTrue(sheet.staticTexts["No category"].exists, "an uncategorized row reads No category, not nothing")
+		XCTAssertTrue(sheet.staticTexts["No envelope"].exists, "an uncategorized row reads No envelope, not nothing")
 		let apply = sheet.buttons["applyRule.apply"]
 		XCTAssertEqual(apply.label, "Apply to 2")
 		attachScreenshot(of: app, named: "apply-to-existing")

@@ -136,7 +136,7 @@ struct RuleEditorSheet: View {
 				}
 			}
 			Divider().padding(.leading, Spacing.s4)
-			LabeledRow("Split across categories") {
+			LabeledRow("Split across envelopes") {
 				Button {
 					change { $0.addSplitLine() }
 				} label: {
