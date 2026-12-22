@@ -684,6 +684,65 @@ struct DocumentConflictTests {
 		await model.closeBudget()
 	}
 
+	/// Go › Back and Forward after another Mac's save: the reload puts the
+	/// person back on the page they were on, and the pages behind and ahead of
+	/// it are still where they were.
+	@MainActor
+	@Test func aReloadFromAnotherMacsSaveKeepsBackAndForward() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let checking = try #require(model.overview?.accounts.first { $0.name == "Checking" })
+		model.go(to: .screen(.budget))
+		model.go(to: .account(id: checking.id))
+		model.go(to: .screen(.bills))
+		model.go(to: .screen(.goals))
+		model.goBack()
+		#expect(model.destination == .screen(.bills))
+		let back = model.backHistory
+		let forward = model.forwardHistory
+
+		let session = try #require(model.session)
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		await model.refresh()
+		await model.reloadSettled()
+		try #require(model.session !== session, "loaded again")
+
+		#expect(model.destination == .screen(.bills), "the reload keeps the page")
+		withKnownIssue("a reload closes the budget, which empties the history, then shows the page again from the start page") {
+			#expect(model.backHistory == back)
+			#expect(model.forwardHistory == forward)
+		}
+		model.goBack()
+		withKnownIssue("so ⌘[ goes to the start page instead of Checking") {
+			#expect(model.destination == .account(id: checking.id))
+		}
+		await model.closeBudget()
+	}
+
+	/// A window opens on the page it showed last (WorkspaceWindow's `.task`
+	/// shows the stored page, then restores the budget). The person has seen
+	/// one page this launch, so there's nothing to go back to.
+	@MainActor
+	@Test func aWindowRestoredOnItsLastPageHasNothingToGoBackTo() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		let stored: Destination = Destination.start == .screen(.bills) ? .screen(.goals) : .screen(.bills)
+		model.go(to: stored)
+		#expect(await model.restore(document: file))
+		#expect(model.destination == stored)
+		withKnownIssue("the start page the window was created on goes into the history before any budget opens") {
+			#expect(!model.canGoBack, "Back would show \(model.backHistory)")
+		}
+		await model.closeBudget()
+	}
+
 	/// An edit sent once the window started closing is refused out loud:
 	/// never taken in after the closing save and then lost.
 	/// The hook only sends the edit: blocking it until the edit finished
