@@ -36,17 +36,12 @@ struct MultiMonthWindowFitTests {
 		#expect(Double(shown.width) == to, "the window narrowed: \(shown.why)")
 	}
 
-	/// A window held at the minimum by WorkspaceWindow's frame, narrowed from
-	/// three months, never settles on macOS 27.3: one month leaves the page 675,
-	/// then two months widen the detail pane to 1026 (page 774) past the window,
-	/// which narrows it back. Recorded so a fix shows up here.
+	/// A window narrowed from three months to the minimum settles on one.
 	@Test func narrowingToTheMinimumWindowShowsOneMonth() async throws {
 		let minimum = WorkspaceWindow.minimumSize.width
-		await withKnownIssue("narrowed to the minimum, the Budget page flips between one and two months") {
-			let shown = try await MonthsWindowProbe.monthCount(width: 1280, height: 800, narrowedTo: minimum)
-			#expect(shown.width == minimum, "the window stopped at \(shown.why)")
-			#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
-		}
+		let shown = try await MonthsWindowProbe.monthCount(width: 1280, height: 800, narrowedTo: minimum)
+		#expect(shown.width == minimum, "the window stopped at \(shown.why)")
+		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
 	}
 
 	/// ToolbarFitTests checks 1200; the default window is 1280. Both have the
@@ -59,18 +54,12 @@ struct MultiMonthWindowFitTests {
 	}
 
 	/// The minimum window is the sidebar at its width plus the one-month page,
-	/// so the page fits it without the window growing. On the macOS 27.0.1 CI
-	/// image the window settles at the minimum with one month, then something
-	/// widens it to the three-month page's 1295; the failure names the callers.
+	/// so the page fits it without the window growing.
 	@Test func theBudgetPageFitsTheMinimumWindow() async throws {
 		let minimum = WorkspaceWindow.minimumSize
 		let shown = try await MonthsWindowProbe.monthCount(width: minimum.width, height: minimum.height)
-		withKnownIssue("macOS before 27.3 widens the minimum Budget window to three months", isIntermittent: true) {
-			#expect(shown.width == minimum.width, "the window settled at \(shown.why)")
-			#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
-		} when: {
-			!ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
-		}
+		#expect(shown.width == minimum.width, "the window settled at \(shown.why)")
+		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
 	}
 
 	/// A window asked for a little less than the minimum opens at it and shows one month.

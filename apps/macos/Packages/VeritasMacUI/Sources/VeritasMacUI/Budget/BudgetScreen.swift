@@ -426,7 +426,7 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 				.frame(minWidth: EnvelopeLayout.nameMinimum, maxWidth: .infinity, alignment: .leading)
 				.layoutPriority(1)
 			if !dense, showsBar {
-				bar.frame(minWidth: 100, maxWidth: 160)
+				bar.frame(minWidth: 0, maxWidth: 160)
 			}
 			budgeted.frame(width: 110, alignment: .trailing)
 			if showsSpent {
@@ -439,7 +439,7 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 }
 
 enum EnvelopeLayout {
-	static let nameMinimum: CGFloat = 160
+	static let nameMinimum: CGFloat = 136
 	/// The narrowest the table can be and still draw the bar beside a readable name.
 	static let widthWithBar: CGFloat = nameMinimum + 100 + 110 + 110 + 150 + 4 * Spacing.s4 + 2 * Spacing.s4
 }
