@@ -48,6 +48,32 @@ struct DocumentWatchRenameTests {
 		await world.watch.stop()
 		#expect(try world.leaseFiles().isEmpty)
 	}
+	@Test func aSettleStillWaitingOnTheCoreDoesntClearANameARenameCouldntWrite() async throws {
+		let world = try await HeldRenameWorld.open()
+		defer { world.remove() }
+		let first = Task { try await world.saver.rename(to: "Our money") }
+		await eventually { world.copy.isHeld }
+		try Data("a sync service's last copy".utf8).write(to: world.document("Household"))
+		world.copy.finish(failing: true)
+		_ = try? await first.value
+		#expect(await world.saver.unwrittenName == "Our money")
+
+		let settling = Task { await world.saver.settleRename() }
+		await eventually { world.copy.heldCount == 1 }
+		let second = Task { try await world.saver.rename(to: "Ours") }
+		await eventually { world.copy.heldCount == 2 }
+		world.copy.finish(failing: false, newest: true)
+		await eventually { world.copy.heldCount == 2 }
+		try Data("another sync copy".utf8).write(to: world.document("Our money"))
+		world.copy.finish(failing: true, newest: true)
+		await #expect(throws: DocumentError.self) { try await second.value }
+		#expect(await world.saver.unwrittenName == "Ours", "the second rename's file moved but its name wasn't written")
+
+		world.copy.finish(failing: false)
+		await settling.value
+		#expect(await world.saver.unwrittenName == "Ours", "the older settle wrote the old name, which no longer counts")
+		await world.watch.stop()
+	}
 }
 
 private struct HeldRenameWorld {
@@ -99,11 +125,13 @@ private struct HeldRenameWorld {
 	}
 }
 
-/// A working copy whose rename waits until the test says how it ends.
+/// A working copy whose renames wait until the test says how each ends, oldest first
+/// unless the test finishes the newest.
 private final class HeldRename: DocumentWorkingCopy, @unchecked Sendable {
-	private let held = Locked<CheckedContinuation<Bool, Never>?>(nil)
+	private let held = Locked<[CheckedContinuation<Bool, Never>]>([])
 
-	var isHeld: Bool { held.value != nil }
+	var isHeld: Bool { !held.value.isEmpty }
+	var heldCount: Int { held.value.count }
 
 	func writeDocument(to url: URL, device: String) async throws -> DocumentHeader {
 		throw DocumentError.io("not written in this test")
@@ -112,15 +140,15 @@ private final class HeldRename: DocumentWorkingCopy, @unchecked Sendable {
 	func recordSaved(_ header: DocumentHeader) async throws {}
 
 	func renamed(to name: String) async throws {
-		let fails = await withCheckedContinuation { held.set($0) }
+		let fails = await withCheckedContinuation { continuation in held.update { $0.append(continuation) } }
 		if fails { throw DocumentError.io("the core couldn't take \(name)") }
 	}
 
-	func finish(failing: Bool) {
+	func finish(failing: Bool, newest: Bool = false) {
 		var waiting: CheckedContinuation<Bool, Never>?
 		held.update { held in
-			waiting = held
-			held = nil
+			guard !held.isEmpty else { return }
+			waiting = newest ? held.removeLast() : held.removeFirst()
 		}
 		waiting?.resume(returning: failing)
 	}
