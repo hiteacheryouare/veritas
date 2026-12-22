@@ -183,8 +183,7 @@ struct BudgetScreen: View {
 		.padding(.top, Spacing.s2)
 		.padding(.horizontal, Spacing.s5)
 		.padding(.bottom, Spacing.s6)
-		// Takes the width it's given: a window too narrow for these months shows fewer, never grows.
-		.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+		.frame(maxWidth: .infinity, alignment: .leading)
 		.environment(\.largeBudgetMonth, Self.isLarge(screen.groups) ? screen.sheets.first?.month : nil)
 		.stillOnRapidRepeat(of: screen.sheets.first?.month)
 		.environment(\.showsDrainBar, showsBars)

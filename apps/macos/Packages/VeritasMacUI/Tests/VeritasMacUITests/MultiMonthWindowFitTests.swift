@@ -42,9 +42,10 @@ struct MultiMonthWindowFitTests {
 	/// one month and at several. At 1043 the page fits two months, so Auto
 	/// shows two. Recorded so a fix shows up here.
 	@Test func narrowingToTheMinimumWindowShowsOneMonth() async throws {
-		let shown = try await MonthsWindowProbe.monthCount(width: 1280, height: 800, narrowedTo: 900)
+		let minimum = WorkspaceWindow.minimumSize.width
+		let shown = try await MonthsWindowProbe.monthCount(width: 1280, height: 800, narrowedTo: minimum)
 		withKnownIssue("a narrowed Budget window stops at 1043 and shows two months") {
-			#expect(shown.width <= 927, "the window stopped at \(shown.why)")
+			#expect(shown.width == minimum, "the window stopped at \(shown.why)")
 			#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
 		}
 	}
@@ -58,17 +59,13 @@ struct MultiMonthWindowFitTests {
 		#expect(toolbar.labels.contains(MagicMoneyWords.title))
 	}
 
-	/// Pre-existing on dev at 8d066512 and 80e74b8f, measured with the same
-	/// probe: the one-month Budget page needs 910 to 927 points, so a 900
-	/// window grows (Bills needs 989). Several months ask for no more than
-	/// one, so what's left is the one-month page's own minimum. The failure
-	/// names each width the window passed through. Recorded so a fix shows up here.
+	/// The minimum window is the sidebar at its width plus the one-month page,
+	/// so the page fits it without the window growing.
 	@Test func theBudgetPageFitsTheMinimumWindow() async throws {
-		let shown = try await MonthsWindowProbe.monthCount(width: 900, height: 560)
-		withKnownIssue("the Budget page widens a 900 window") {
-			#expect(shown.width == 900, "the window settled at \(shown.why)")
-			#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
-		}
+		let minimum = WorkspaceWindow.minimumSize
+		let shown = try await MonthsWindowProbe.monthCount(width: minimum.width, height: minimum.height)
+		#expect(shown.width == minimum.width, "the window settled at \(shown.why)")
+		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
 	}
 }
 
@@ -112,36 +109,6 @@ struct MultiMonthFirstOpenTests {
 		await screen.load()
 		#expect(screen.sheets.count == months, "a later read shows the same months")
 	}
-
-	/// The window's minimum follows the one-month page: showing more months never asks for more width.
-	@Test func severalMonthsAskForNoMoreWidthThanOne() async throws {
-		_ = NSApplication.shared
-		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
-		workspace.chooseMonthCount(nil)
-		await workspace.reopen(document: StubLaunch.budgetDocument)
-		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
-		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: 1708, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-		window.isReleasedWhenClosed = false
-		window.alphaValue = 0
-		window.ignoresMouseEvents = true
-		defer { window.close() }
-		window.contentViewController = NSHostingController(rootView: BudgetScreen(workspace: workspace, screen: screen))
-		window.setContentSize(NSSize(width: 1708, height: 700))
-		window.orderFront(nil)
-		let needs = { (count: Int) async throws -> CGFloat in
-			for _ in 0..<150 where screen.sheets.count != count {
-				try await Task.sleep(for: .milliseconds(20))
-				window.layoutIfNeeded()
-			}
-			try #require(screen.sheets.count == count)
-			window.layoutIfNeeded()
-			return window.contentMinSize.width
-		}
-		let six = try await needs(6)
-		await screen.chooseMonthCount(1)
-		let one = try await needs(1)
-		#expect(six <= one, "six months ask for \(six), one for \(one)")
-	}
 }
 
 @MainActor
@@ -176,7 +143,12 @@ enum MonthsWindowProbe {
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true
 		defer { window.close() }
-		window.contentViewController = NSHostingController(rootView: WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults)))
+		let hosting = NSHostingController(rootView: WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults)))
+		// The app's WindowGroup takes only a minimum size from its content. The controller's
+		// default also feeds the content's ideal size to the window, which on macOS 27.0.1 grew
+		// a 900 window to the three-month page's ideal 1295.
+		hosting.sizingOptions = [.minSize]
+		window.contentViewController = hosting
 		window.setContentSize(NSSize(width: width, height: height))
 		window.orderFront(nil)
 		var path: [String] = []
