@@ -8,15 +8,15 @@ import VeritasCore
 struct BudgetMonthCountTests {
 	/// The layout's envelope column and narrowest month column.
 	let name = 220.0
-	let month = 240.0
+	let month = 252.0
 
 	@Test func monthsFitBesideTheEnvelopeNames() {
 		#expect(BudgetMonthCount.fitting(width: 0, nameColumn: name, monthColumn: month) == 1)
-		#expect(BudgetMonthCount.fitting(width: 699, nameColumn: name, monthColumn: month) == 1)
-		#expect(BudgetMonthCount.fitting(width: 700, nameColumn: name, monthColumn: month) == 2)
+		#expect(BudgetMonthCount.fitting(width: 723, nameColumn: name, monthColumn: month) == 1)
+		#expect(BudgetMonthCount.fitting(width: 724, nameColumn: name, monthColumn: month) == 2)
 		#expect(BudgetMonthCount.fitting(width: 980, nameColumn: name, monthColumn: month) == 3, "a 1280 window's page, inside its gutters")
 		#expect(BudgetMonthCount.fitting(width: 1380, nameColumn: name, monthColumn: month) == 4, "a 1680 window's page")
-		#expect(BudgetMonthCount.fitting(width: 1660, nameColumn: name, monthColumn: month) == 6, "a 1960 window's page")
+		#expect(BudgetMonthCount.fitting(width: 1732, nameColumn: name, monthColumn: month) == 6, "a 2032 window's page")
 		#expect(BudgetMonthCount.fitting(width: 5000, nameColumn: name, monthColumn: month) == 6)
 	}
 

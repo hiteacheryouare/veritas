@@ -432,7 +432,7 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 	@Environment(\.showsSpentColumn) private var showsSpent
 
 	var body: some View {
-		HStack(spacing: Spacing.s4) {
+		HStack(spacing: EnvelopeLayout.columnGap) {
 			name
 				.frame(minWidth: EnvelopeLayout.nameMinimum, maxWidth: .infinity, alignment: .leading)
 				.layoutPriority(1)
@@ -451,6 +451,8 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 
 enum EnvelopeLayout {
 	static let nameMinimum: CGFloat = 136
+	/// Between two figures, in one month or in each month of several.
+	static let columnGap = Spacing.s4
 	/// The narrowest the table can be and still draw the bar beside a readable name.
 	static let widthWithBar: CGFloat = nameMinimum + 100 + 110 + 110 + 150 + 4 * Spacing.s4 + 2 * Spacing.s4
 }
