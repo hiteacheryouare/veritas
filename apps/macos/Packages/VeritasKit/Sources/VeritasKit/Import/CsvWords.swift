@@ -297,7 +297,7 @@ public enum CsvWords {
 
 	public static func accountRows(total: UInt32, categorized: UInt32, leftOff: UInt32) -> String {
 		var text = rows(Int(total))
-		if categorized > 0 { text += ", \(categorized) in a category" }
+		if categorized > 0 { text += ", \(categorized) with an envelope" }
 		if leftOff > 0 { text += leftOff == 1 ? ", 1 would lose it" : ", \(leftOff) would lose it" }
 		return text
 	}
@@ -306,8 +306,8 @@ public enum CsvWords {
 	public static func leftOffIfOffBudget(_ categorized: UInt32) -> String? {
 		guard categorized > 0 else { return nil }
 		return categorized == 1
-			? "1 row has a category, which an off-budget account can't keep."
-			: "\(categorized) rows have categories, which an off-budget account can't keep."
+			? "1 row has an envelope, which an off-budget account can't keep."
+			: "\(categorized) rows have envelopes, which an off-budget account can't keep."
 	}
 
 	public static func importButton(adding: Int) -> String {

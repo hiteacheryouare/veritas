@@ -39,7 +39,7 @@ private struct RegisterDeletion: ViewModifier {
 		if !payments.isEmpty {
 			"The whole payment goes too. \(payments.map(register.describe).joined(separator: ". "))."
 		} else if rows.contains(where: \.isTransfer) {
-			"The other account's side of this money move goes too."
+			"The matching row in the other account goes too."
 		} else {
 			nil
 		}

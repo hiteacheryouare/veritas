@@ -28,10 +28,10 @@ public enum YnabWords {
 	public static let looksOffBudget = "Looks like an off-budget account."
 	public static let paymentPayee = "Its transfers are paid to a Payment payee."
 
-	public static let incomeQuestion = "Which category holds your income?"
+	public static let incomeQuestion = "Which YNAB category holds your income?"
 	public static let incomeNone = "None of these is income"
 	public static let chooseIncome = "Choose a category"
-	public static let incomeNote = "Any category you don't pick stays a spending envelope, so money coming into it reduces spending."
+	public static let incomeNote = "Any YNAB category you don't pick becomes a spending envelope, so money coming into it reduces spending."
 	public static let incomeGroupLabel = "Income group"
 	public static let incomeCategoryLabel = "Income category"
 
@@ -107,7 +107,7 @@ public enum YnabWords {
 	public static func accountCounts(_ line: YnabAccountLine) -> String {
 		var text = count(line.rows, "rows", "row")
 		if line.rowsLosingCategory > 0 {
-			text += ", \(count(line.rowsLosingCategory, "with categories", "with a category")) that an off-budget account would lose"
+			text += ", \(count(line.rowsLosingCategory, "with envelopes", "with an envelope")) that an off-budget account would lose"
 		}
 		return text
 	}

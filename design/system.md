@@ -400,7 +400,7 @@ Every feature has one front door where a person would look first, and keeps its 
 - A feature that applies to the whole budget has a sidebar home or a toolbar button on every screen (Magic Money).
 - An empty state's buttons start the thing the screen is for.
 - Context menus repeat inline actions; they never hold the only copy of one.
-- Settings holds preferences. An action that also sits in Settings (Back up now) lives where it acts as well.
+- Settings holds preferences. An action that also sits in Settings (Back Up Now) lives where it acts as well.
 - The audit of today's hidden features is `design/audit-2026-12.md`; each fix lands with the screen it touches.
 
 ## 11. Portability
