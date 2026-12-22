@@ -5,25 +5,28 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// Bills in the minimum window, laid out whole the way WorkspaceWindow lays it
-/// out with the sidebar open. On macOS 27.3 the page's pane spans the window
-/// under the sidebar; on 27.0.1 it sits beside it. Either way a Bills page too
-/// wide for what's left runs its pane past the window's edge, which a person
-/// sees as the amounts cut off.
+/// Each page in the minimum window, laid out whole the way WorkspaceWindow lays
+/// it out with the sidebar open. On macOS 27.3 the page's pane spans the window
+/// under the sidebar; on 27.0.1 it sits beside it. Either way a page too wide
+/// for what's left runs its pane past the window's edge, which a person sees as
+/// the amounts cut off. The pane's own minimum already counts the
+/// sidebar it spans under, and 27.0.1 adds the sidebar again beside it, so
+/// that minimum has to leave room for a second sidebar.
 @MainActor
 @Suite(.serialized)
-struct BillsMinimumWindowTests {
+struct PageInMinimumWindowTests {
 	private final class FixedSizeWindow: NSWindow {
 		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 	}
 
-	@Test func billsFitsTheMinimumWindowWithTheSidebarOpen() async throws {
+	@Test(arguments: ToolbarFitEveryPageTests.pages)
+	func aPageFitsTheMinimumWindowWithTheSidebarOpen(destination: Destination) async throws {
 		_ = NSApplication.shared
 		let minimum = WorkspaceWindow.minimumSize
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
-		workspace.go(to: .screen(.bills))
-		let suite = "veritas-cowboy-bills-minimum-\(UUID().uuidString)"
+		workspace.go(to: destination)
+		let suite = "veritas-page-in-minimum-window-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = FixedSizeWindow(contentRect: NSRect(origin: .zero, size: minimum), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -54,16 +57,17 @@ struct BillsMinimumWindowTests {
 		let split = panes(of: window)
 		let panes = split.map { "\(Int($0.frame.width)) (fits \(Int($0.fittingSize.width)))" }
 		let room = minimum.width - Size.sidebar - 1
-		let alone = NSHostingController(rootView: BillsScreen(workspace: workspace)).sizeThatFits(in: CGSize(width: 1, height: 800)).width
+		let alone = NSHostingController(rootView: WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults)).page).sizeThatFits(in: CGSize(width: 1, height: 800)).width
 		let items = toolbar.items.map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
 		let wide = split.last.map { wider(than: room, in: $0, depth: 0) } ?? []
-		let described = "\(panes); Bills alone needs \(Int(alone)); toolbar \(items); views wider than \(Int(room)): \(wide)"
+		let described = "\(panes); the page alone needs \(Int(alone)); toolbar \(items); views wider than \(Int(room)): \(wide)"
 		#expect(window.frame.width == minimum.width, "the window is \(Int(window.frame.width)) wide; panes \(described)")
 		let sidebar = try #require(split.first, "the window has a sidebar")
 		let page = try #require(split.last, "and a page")
 		#expect(sidebar.frame.width >= Size.sidebar, "the sidebar is open: \(described)")
 		#expect(page.frame.maxX <= window.frame.width, "the page ends at the window's edge: \(described)")
-		#expect(page.fittingSize.width <= page.frame.width, "Bills fits its pane: \(described)")
+		#expect(page.fittingSize.width <= page.frame.width, "\(destination) fits its pane: \(described)")
+		#expect(page.fittingSize.width + sidebar.frame.width <= window.frame.width, "\(destination) fits beside a sidebar as on macOS 27.0.1: \(described)")
 	}
 
 	private func wider(than room: CGFloat, in view: NSView, depth: Int) -> [String] {

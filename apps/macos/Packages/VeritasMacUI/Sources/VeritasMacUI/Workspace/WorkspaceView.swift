@@ -66,7 +66,10 @@ struct WorkspaceView: View {
 
 	private var detailColumn: some View {
 		ZStack {
+			// The pane's minimum counts the sidebar's inset, and macOS 27.0.1 counts it again beside the sidebar,
+			// so a page's own minimum would push the pane past the window. Each page fits 674 on its own (PageMinimumWidthTests).
 			page
+				.frame(minWidth: 0, maxWidth: .infinity)
 				.id(pageID)
 				.motionTransition(pageTransition)
 				.onAppear { if !loadsOnArrival { Signposts.pageReady() } }
