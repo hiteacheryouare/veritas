@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+import VeritasCore
 import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
@@ -65,6 +66,85 @@ struct RegisterAmountFitTests {
 		#expect(RegisterNSTable.share(100, weights: [1, 2], minimums: [0, 0]) == [33, 67], "whole points, the spare one to the widest")
 		#expect(RegisterNSTable.share(150, weights: [100, 300], minimums: [50, 50]) == [50, 100], "one held at its minimum leaves the rest to the other")
 		#expect(RegisterNSTable.share(60, weights: [100, 300], minimums: [50, 50]) == [50, 50])
+	}
+
+	// MARK: A person resizing columns (Ryan: "Resizable, never too narrow.")
+
+	@Test func aFigureColumnDraggedWiderKeepsItsWidthThroughAWindowResize() async throws {
+		let (window, table) = try await register(.account(accountId: "checking"))
+		defer { window.close() }
+		let before = try column(.amount, of: table).width
+		await drag(.amount, by: 60, in: table, window: window)
+		let dragged = try column(.amount, of: table).width
+		#expect(abs(dragged - (before + 60)) <= 2, "Amount went from \(before) to \(dragged)")
+
+		window.setContentSize(CGSize(width: 1300, height: 700))
+		_ = try await settledFit(in: window)
+		window.setContentSize(CGSize(width: 1000, height: 700))
+		let after = try await settledFit(in: window)
+		#expect(try column(.amount, of: table).width == dragged, "the width a person chose survives the window resizing")
+		#expect(after.problems.isEmpty, "\(after.problems)")
+	}
+
+	@Test func draggingAFigureColumnNarrowerStopsAtItsWidestFigure() async throws {
+		let (window, table) = try await register(.account(accountId: "checking"))
+		defer { window.close() }
+		let before = try column(.amount, of: table).width
+		let floor = table.minimumWidth(of: .amount)
+		try #require(floor < before - 10, "the widest figure, \(floor), leaves room to narrow from \(before)")
+		await drag(.amount, by: -300, in: table, window: window)
+		#expect(try column(.amount, of: table).width == floor, "the drag stops at the widest figure")
+		let fit = try await settledFit(in: window)
+		#expect(fit.problems.isEmpty, "\(fit.problems)")
+	}
+
+	@Test func aBigPayeeDragLeavesTheAmountsInView() async throws {
+		let (window, table) = try await register(.onBudget)
+		defer { window.close() }
+		await drag(.payee, by: 900, in: table, window: window)
+		let fit = try await settledFit(in: window)
+		#expect(fit.problems.isEmpty, "\(fit.problems)")
+		let clip = try #require(table.enclosingScrollView?.contentView)
+		#expect(table.frame.width <= clip.bounds.width + 0.5, "the text columns gave the room back: the table is \(table.frame.width) in \(clip.bounds.width)")
+	}
+
+	private func register(_ scope: RegisterScope) async throws -> (NSWindow, RegisterNSTable) {
+		_ = NSApplication.shared
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let model = RegisterModel(workspace: workspace, scope: scope)
+		await model.load()
+		let hosting = NSHostingController(rootView: RegisterTable(model: model, open: { _ in }, delete: { _ in }))
+		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+		window.animationBehavior = .none
+		window.isReleasedWhenClosed = false
+		window.alphaValue = 0
+		window.ignoresMouseEvents = true
+		window.contentViewController = hosting
+		window.setContentSize(CGSize(width: 1000, height: 700))
+		window.orderFront(nil)
+		let fit = try await settledFit(in: window)
+		try #require(fit.rows > 0 && fit.problems.isEmpty, "\(fit.problems)")
+		let content = try #require(window.contentView)
+		let table = try #require(Self.views(of: RegisterNSTable.self, in: content).first)
+		return (window, table)
+	}
+
+	private func column(_ kind: RegisterTable.Column, of table: NSTableView) throws -> NSTableColumn {
+		try #require(table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(kind.rawValue)))
+	}
+
+	/// What a person's drag on a divider leaves behind. AppKit's header tracks the drag
+	/// and sets the column's width, held to its minimum and maximum, then the table's
+	/// header tells it the drag ended. Its tracking can't be driven offscreen: it
+	/// doesn't take queued events in a test process that isn't the active app.
+	private func drag(_ kind: RegisterTable.Column, by distance: CGFloat, in table: RegisterNSTable, window: NSWindow) async {
+		guard let column = table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(kind.rawValue)) else { return }
+		#expect(table.headerView is RegisterHeaderView, "the header reports the end of a drag")
+		column.width += distance
+		table.columnDragEnded()
+		window.layoutIfNeeded()
+		try? await Task.sleep(for: .milliseconds(100))
 	}
 
 	private struct Fit: Equatable {

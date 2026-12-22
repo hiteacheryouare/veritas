@@ -35,7 +35,7 @@ struct RegisterTable: NSViewRepresentable {
 			tableColumn.width = column.width
 			tableColumn.minWidth = column == .cleared ? 24 : 50
 			if column == .cleared { tableColumn.maxWidth = 28 }
-			tableColumn.resizingMask = column.sharesWidth ? [.autoresizingMask, .userResizingMask] : []
+			tableColumn.resizingMask = column.sharesWidth ? [.autoresizingMask, .userResizingMask] : .userResizingMask
 			if let key = column.sortKey {
 				tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: key, ascending: column == .date ? false : true)
 			}
@@ -47,6 +47,7 @@ struct RegisterTable: NSViewRepresentable {
 		table.target = context.coordinator
 		table.doubleAction = #selector(Coordinator.openClicked)
 		table.menu = context.coordinator.menu
+		table.headerView = RegisterHeaderView(frame: table.headerView?.frame ?? .zero)
 		context.coordinator.table = table
 		model.rowsArrived = { [weak coordinator = context.coordinator] range in
 			coordinator?.reload(range)
@@ -54,6 +55,8 @@ struct RegisterTable: NSViewRepresentable {
 		let scroll = NSScrollView()
 		scroll.documentView = table
 		scroll.hasVerticalScroller = true
+		scroll.hasHorizontalScroller = true
+		scroll.autohidesScrollers = true
 		scroll.drawsBackground = false
 		scroll.contentView.postsFrameChangedNotifications = true
 		context.coordinator.clipObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil) { [weak table] _ in
@@ -140,7 +143,8 @@ struct RegisterTable: NSViewRepresentable {
 		var isNumeric: Bool { self == .amount || self == .balance }
 
 		/// Text columns share the width the others leave and truncate their text. The rest
-		/// are as wide as the widest text they've drawn, so a figure or a date never truncates.
+		/// keep the width a person gave them, and never go narrower than the widest text
+		/// they've drawn, so a figure or a date never truncates.
 		var sharesWidth: Bool {
 			switch self {
 			case .account, .payee, .envelope, .notes: true
@@ -179,7 +183,7 @@ struct RegisterTable: NSViewRepresentable {
 			let rows = IndexSet(integersIn: range.clamped(to: 0..<table.numberOfRows))
 			table.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
 			labels = [:]
-			measure(rows)
+			measure(IndexSet(integersIn: range))
 			restoreSelection(scrolling: false)
 		}
 
@@ -263,15 +267,14 @@ struct RegisterTable: NSViewRepresentable {
 				guard let self, self.model.loadedRow(at: index)?.id == row.id else { return }
 				Task { await self.model.toggleCleared(row) }
 			}
+			if [.date, .amount, .balance].contains(column), let row = model.loadedRow(at: index) {
+				self.table?.drew(RegisterCell.width(of: RegisterCell.text(of: row, in: column, model: model), in: column), in: column)
+			}
 			return cell
 		}
 
 		func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
 			AccentRowView()
-		}
-
-		func tableViewColumnDidResize(_ notification: Notification) {
-			table?.columnWasResized()
 		}
 
 		func tableViewSelectionDidChange(_ notification: Notification) {
@@ -350,11 +353,13 @@ struct RegisterTable: NSViewRepresentable {
 /// a long register each UI test lookup, and VoiceOver, waited seconds.
 final class RegisterNSTable: NSTableView {
 	weak var coordinator: RegisterTable.Coordinator?
-	/// The widest text each date and figure column has drawn. A column never
-	/// narrows below it, so it doesn't jump about as pages arrive.
+	/// The widest text each date and figure column has drawn: its minimum width. It
+	/// only grows, so a column doesn't jump about as pages arrive.
 	private var needed: [RegisterTable.Column: CGFloat] = [:]
 	/// How the text columns split their share. A person dragging a divider sets it.
 	private var weights = Dictionary(uniqueKeysWithValues: RegisterTable.Column.allCases.filter(\.sharesWidth).map { ($0, $0.width) })
+	/// The widths a person dragged the date and figure columns to.
+	private var chosen: [RegisterTable.Column: CGFloat] = [:]
 	private var isFitting = false
 
 	func needs(_ widths: [RegisterTable.Column: CGFloat]) {
@@ -366,6 +371,14 @@ final class RegisterNSTable: NSTableView {
 		if grew { fitColumns() }
 	}
 
+	/// A cell is being drawn wider than its column has room for. The table is laying
+	/// out, so the columns fit again just after.
+	func drew(_ width: CGFloat, in column: RegisterTable.Column) {
+		guard width > (needed[column] ?? 0) else { return }
+		needed[column] = width
+		Task { @MainActor [weak self] in self?.fitColumns() }
+	}
+
 	/// AppKit shares a new width out evenly; the columns then fit again in proportion, so a
 	/// window resized and resized back lays out as it first did.
 	override func resize(withOldSuperviewSize oldSize: NSSize) {
@@ -375,15 +388,24 @@ final class RegisterNSTable: NSTableView {
 		fitColumns()
 	}
 
-	func columnWasResized() {
-		guard !isFitting else { return }
+	/// A person let go of a column divider: their widths become the ones to keep,
+	/// and the columns fit again so a wide drag can't push the figures off the edge.
+	func columnDragEnded() {
 		for column in tableColumns where !column.isHidden {
-			if let kind = RegisterTable.Column(rawValue: column.identifier.rawValue), kind.sharesWidth { weights[kind] = column.width }
+			guard let kind = RegisterTable.Column(rawValue: column.identifier.rawValue) else { continue }
+			if kind.sharesWidth { weights[kind] = column.width } else { chosen[kind] = column.width }
 		}
+		fitColumns()
 	}
 
-	/// Dates and figures take the width their text needs; the text columns
-	/// share what's left of the visible width by their weights, down to their minimum.
+	func minimumWidth(of kind: RegisterTable.Column) -> CGFloat {
+		if kind == .cleared { return 24 }
+		return needed[kind].map(ceil) ?? 50
+	}
+
+	/// Dates and figures take the width a person gave them or their usual width, never
+	/// less than their text needs; the text columns share what's left of the visible
+	/// width by their weights, down to their minimum. Past that the table scrolls sideways.
 	func fitColumns() {
 		guard !isFitting, let clip = enclosingScrollView?.contentView, clip.bounds.width > 0 else { return }
 		let shown = tableColumns.compactMap { column in
@@ -393,10 +415,11 @@ final class RegisterNSTable: NSTableView {
 		isFitting = true
 		defer { isFitting = false }
 		for (column, kind) in shown where !kind.sharesWidth {
-			let width = max(kind.width, ceil(needed[kind] ?? 0))
-			column.minWidth = min(column.minWidth, width)
+			let minimum = minimumWidth(of: kind)
+			let width = min(max(chosen[kind] ?? kind.width, minimum), column.maxWidth)
+			column.minWidth = min(column.minWidth, minimum)
 			column.width = width
-			column.minWidth = width
+			column.minWidth = minimum
 		}
 		let inset = rect(ofColumn: column(withIdentifier: first.0.identifier)).minX
 		let content = rect(ofColumn: column(withIdentifier: last.0.identifier)).maxX + inset
@@ -573,6 +596,14 @@ final class ClosureMenuItem: NSMenuItem {
 	}
 
 	@objc private func fire() { run() }
+}
+
+/// Tells the table when a person lets go of a column divider.
+final class RegisterHeaderView: NSTableHeaderView {
+	override func mouseDown(with event: NSEvent) {
+		super.mouseDown(with: event)
+		(tableView as? RegisterNSTable)?.columnDragEnded()
+	}
 }
 
 /// A cell's text, which is never the view a point lands on, so the table answers for it.
