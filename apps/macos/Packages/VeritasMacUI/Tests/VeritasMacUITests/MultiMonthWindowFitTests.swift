@@ -191,7 +191,7 @@ enum MonthsWindowProbe {
 			if path.last != step { path.append(step) }
 			// A layout loop on macOS 27.0.1 aborts the process before any failure message, so each tick goes to the log.
 			let seen = "\(step); \(describe(window))"
-			if seen != lastSeen { print("months probe: \(seen)") }
+			if seen != lastSeen { FileHandle.standardError.write(Data("months probe: \(seen)\n".utf8)) }
 			lastSeen = seen
 			settled = label == last ? settled + 1 : 0
 			last = label
