@@ -69,17 +69,19 @@ private struct SiblingSwitcher: View {
 	let current: Screen
 
 	var body: some View {
-		let picker = Picker("Page", selection: Binding(
+		let page = Binding(
 			get: { current },
 			set: { model.go(to: .screen($0)) }
-		)) {
-			ForEach(current.siblings, id: \.self) { Text($0.title).tag($0) }
-		}
+		)
 		Group {
 			if current.siblings.count > 2 {
-				picker.pickerStyle(.menu).fixedSize()
+				Picker("Page", selection: page) {
+					ForEach(current.siblings, id: \.self) { Text($0.title).tag($0) }
+				}
+				.pickerStyle(.menu)
+				.fixedSize()
 			} else {
-				picker.segmentedChoice()
+				ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.title) })
 			}
 		}
 		.accessibilityIdentifier("toolbar.pages")

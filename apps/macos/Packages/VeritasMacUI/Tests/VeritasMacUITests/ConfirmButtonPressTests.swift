@@ -28,7 +28,7 @@ struct ConfirmButtonPressTests {
 	/// method form; the hosting view answers the attribute form.
 	static func attribute(_ name: String, of object: Any) -> Any? {
 		guard let object = object as? NSObject else { return nil }
-		let method = NSSelectorFromString(name == "AXChildren" ? "accessibilityChildren" : "accessibilityIdentifier")
+		let method = NSSelectorFromString(["AXChildren": "accessibilityChildren", "AXRole": "accessibilityRole", "AXTitle": "accessibilityLabel"][name] ?? "accessibilityIdentifier")
 		if object.responds(to: method), let value = object.perform(method)?.takeUnretainedValue(), (value as? [Any])?.isEmpty != true {
 			return value
 		}

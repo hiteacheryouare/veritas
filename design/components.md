@@ -34,6 +34,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 
 - `.veritasToggle()` on a `Toggle` with `.switch` or `.checkbox` sets `.tint(accent.fill)` so the white knob or check sits on the fill. Without it the toggle would read the root tint, which is ink.
 - `.segmentedChoice()` on a `Picker`: the system segmented control, two to five short options, labels hidden, sized to its content, the selected segment on `accent.fill`. More than five options, or long names: a menu button.
+- `ToolbarSegments` for a segmented choice in the toolbar (Magic Money's Ask | Connect | Suggestions, Bills | Rules). The system draws a toolbar's selected segment in neutral glass whatever its tint, so this one draws its own: the selected segment a capsule on `accent.fill` with an `accent.on-fill` label, the others `text-primary`, on the toolbar item's glass. VoiceOver and UI tests see the system segmented picker.
 - `.toggleStyle(.button)` in a toolbar (Ask, Done) takes `.tint(accent.fill)` too.
 
 ## Fields
