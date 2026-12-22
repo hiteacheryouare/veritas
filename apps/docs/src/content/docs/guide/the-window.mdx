@@ -87,6 +87,17 @@ On the Budget screen, the month and its arrows are on the left, with a Today lin
 
 If the window is too narrow for everything, the extra items move into a » menu at the end of the toolbar.
 
+## The Budget menu
+
+The **Budget** menu in the menu bar holds what you do to the budget itself. With the Budget screen open, it has:
+
+- **Move Budget…**, the same as the toolbar button.
+- **Add Envelope…**, which adds an envelope to the group of the one you've selected. With nothing selected, it asks for the name and the group, starting at the first spending group.
+- **Add Group…**, which asks for the group's name.
+- **Collapse All Groups** and **Expand All Groups**.
+
+On any screen it also has the **Goal** submenu, for the goal you're looking at, **Check Budget for Problems…** and **Upgrade to Veritas Features…**. Items that don't apply to the screen you're on are dimmed.
+
 ## Getting anywhere with the keyboard
 
 <kbd>⌘K</kbd> opens Go to Anything, a search box that knows every screen, every account and the app's actions, like Add Transaction, Move Money, New Bill, Manage Tags, Ask Mo Nee and the imports. Type a few letters and press <kbd>Return</kbd>. Matches that start with what you typed come first, then matches at the start of any word, then matches anywhere in the name, so "che" finds Checking and "sav" finds both Savings and Joint Savings, but "chk" finds nothing because the letters have to appear together.
@@ -97,14 +108,23 @@ A few other keys work everywhere:
 
 - <kbd>⌘N</kbd> opens Add Transaction from any screen.
 - <kbd>⌘←</kbd> and <kbd>⌘→</kbd> step the budget back and forward a month, the same as Go › Previous Month and Next Month. Inside a text field they move the cursor instead, as they do in any Mac app.
+- <kbd>⌘[</kbd> and <kbd>⌘]</kbd> go back and forward through the pages you've visited, the same as Go › Back and Forward.
 - <kbd>⌘,</kbd> opens Settings.
 - <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> undo and redo.
 
 The [keyboard shortcuts](../keyboard-shortcuts/) article lists every one.
 
+## Back and Forward
+
+**Go › Back** (<kbd>⌘</kbd><kbd>[</kbd>) returns to the page you were on before, and **Go › Forward** (<kbd>⌘</kbd><kbd>]</kbd>) goes the other way, like a web browser. Each window keeps its own history of the last 50 pages, and opening a different budget in the window starts it over. An account you've deleted since is skipped.
+
+Back steps back inside a page first, so with a Reports card opened full size, Back returns to the dashboard before it leaves Reports.
+
 ## Undo names what it will undo
 
 Every change you make is one step you can undo, and the Edit menu names it: Undo Move Budget, Undo Import from YNAB, Undo Add Transaction. There's no limit on how far back you can go while the budget is open. While you're typing in a field, <kbd>⌘Z</kbd> undoes your typing first, like any text field.
+
+A few changes also show a toast at the bottom of the window that says what happened and has an **Undo** button, such as after deleting transactions or an envelope, archiving an envelope, approving a suggestion, closing an account ("Closed Visa"), ending a bill ("Ended Rent") or closing a goal ("Closed New Laptop"). The toast stays for six seconds, longer while the pointer is over it, and <kbd>⌘Z</kbd> does the same while it shows. Once you make another change, its Undo button no longer applies, and Edit › Undo takes back the newest change first.
 
 ## Sheets and confirmations
 
@@ -116,8 +136,8 @@ A banner across the top of the window tells you about something that affects the
 
 ## More than one window
 
-File › New Window (<kbd>⌥⌘N</kbd>) opens another window. Each window keeps its own place, so you can keep a register open in one while you budget in the other. One budget can only be edited in one window at a time, so if you open the same budget twice, the second window opens it read-only.
+File › New Window (<kbd>⌥⌘N</kbd>) opens another window. Each window keeps its own place, so you can keep a register open in one while you budget in the other. One budget can only be edited in one window at a time, so if you open the same budget twice, the second window opens it read-only. A window can't be made smaller than 927 by 560 points, which leaves room for the sidebar and one month of the Budget screen.
 
 ## Help when you want it
 
-Depending on how you answered "Have you budgeted this way before?" during setup, screens show short explanations under their main parts, small ⓘ buttons next to terms you might not know, or neither. Every control still has a tooltip if you rest the pointer on it. Settings › Celebrations & nudges changes the level whenever you like, and the Help menu has Replay the Budgeting Lesson and Show the Tour Again.
+Depending on how you answered "Have you budgeted with envelopes before?" during setup, screens show short explanations under their main parts, small ⓘ buttons next to terms you might not know, or neither. Every control still has a tooltip if you rest the pointer on it. Settings › Celebrations & nudges changes the level whenever you like, and the Help menu has Replay the Budgeting Lesson and Show the Tour Again.

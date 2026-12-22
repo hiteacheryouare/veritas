@@ -4,7 +4,7 @@ description: Set up rent, subscriptions and paychecks as bills, see what's due n
 section: guide
 group: plan
 order: 1
-updated: 2026-12-20
+updated: 2026-12-22
 faq:
   - q: Does a bill take money out of my account?
     a: No. Veritas never moves real money. A bill is a reminder and a template. When you mark it paid, or when an auto-post bill comes due, Veritas adds the transaction to your register for you.
@@ -12,6 +12,8 @@ faq:
     a: Auto-post adds the transaction on the due date without asking, the first time you open the budget that day or later. Confirm first waits for you to press Paid, so you can check the amount.
   - q: Can a paycheck be a bill?
     a: Yes. Choose Income as the bill's type. Income bills show Received instead of Paid, and the Forecast counts them as money coming in.
+  - q: Where did the Paycheck bill come from?
+    a: Setup makes it when you give your take-home pay and how often it arrives (not It varies) and you keep a checking account. It's expected at about that amount in your Wages envelope and adds nothing to To Budget until you mark it received. Edit or end it like any other bill.
   - q: Are bills the same as Actual Budget's schedules?
     a: Yes. Veritas stores each bill as an Actual schedule, so bills you make here show up as schedules in Actual, and the other way around.
 related:
@@ -23,7 +25,9 @@ related:
 
 Some money leaves on a schedule whether you think about it or not: rent on the 1st, the phone on the 2nd, a streaming service on the 18th. In Veritas each of those is a **bill**. A bill knows how much it is, when it's due, which account pays it and which envelope it comes from, so the transaction is one click away when it's due, or added for you.
 
-Income works the same way. A paycheck every other Friday is a bill with the type set to Income, and it's how the [Forecast](../forecast/) knows money is coming.
+Income works the same way. A paycheck every other Friday is a bill with the type set to Income, and it's how the [Forecast](../forecast/) knows money is coming. If you gave your take-home pay during setup, a bill called **Paycheck** is already here.
+
+An income bill carries a note when you open it: "A deposit you type in yourself isn't linked to this bill, so the forecast counts it twice. Mark the bill Received instead." Pressing **Received** and then **Mark Received** records the deposit and links it to the bill, so the forecast counts it once. You can close the note, and it comes back the next time you open the bill.
 
 ## The Bills screen
 
@@ -70,7 +74,7 @@ The bill's menu (the More button on its row) has the other choices:
 - **Skip** moves the bill past this date without recording anything, for the month the gym was frozen.
 - **Post for Nov 15** posts this occurrence on its own date rather than today.
 - **Post Today** posts it dated today. If that would leave the original date unpaid, Veritas checks first: "This won't pay the Nov 15 bill. Post today anyway?"
-- **Pause** stops the bill until you choose **Resume**. **End** finishes it for good, and it moves to Ended.
+- **Pause** stops the bill until you choose **Resume**. **End** finishes it for good, and it moves to Ended. A toast says the bill ended and has an **Undo** button.
 
 If you add or import a transaction that matches a bill, with the same payee and account and an amount and date close to the bill's, Veritas links it to the bill and marks that occurrence paid, the same way Actual Budget does. You don't have to press Paid for a bill your bank file already shows.
 
