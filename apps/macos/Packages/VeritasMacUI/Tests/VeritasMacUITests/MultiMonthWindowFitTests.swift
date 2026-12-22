@@ -67,6 +67,17 @@ struct MultiMonthWindowFitTests {
 		#expect(shown.width == minimum.width, "the window settled at \(shown.why)")
 		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
 	}
+
+	/// A window asked for a little less than the minimum opens at it and shows
+	/// one month. The probe has no WorkspaceWindow frame, so under 910 only
+	/// that frame's 927 holds the window, and the probe can't speak for it.
+	@Test(arguments: [-1.0, -17.0])
+	func aWindowAskedForLessThanTheMinimumOpensAtItWithOneMonth(under: Double) async throws {
+		let minimum = WorkspaceWindow.minimumSize
+		let shown = try await MonthsWindowProbe.monthCount(width: minimum.width + under, height: minimum.height)
+		#expect(shown.width == minimum.width, "the window settled at \(shown.why)")
+		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
+	}
 }
 
 /// The Budget page opened the way the window opens it: the model is created
