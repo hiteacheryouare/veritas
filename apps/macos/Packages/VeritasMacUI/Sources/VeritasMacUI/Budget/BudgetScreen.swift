@@ -426,7 +426,7 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 				.frame(minWidth: EnvelopeLayout.nameMinimum, maxWidth: .infinity, alignment: .leading)
 				.layoutPriority(1)
 			if !dense, showsBar {
-				bar.frame(minWidth: 0, maxWidth: 160)
+				bar.frame(minWidth: 0, maxWidth: 100).layoutPriority(2)
 			}
 			budgeted.frame(width: 110, alignment: .trailing)
 			if showsSpent {

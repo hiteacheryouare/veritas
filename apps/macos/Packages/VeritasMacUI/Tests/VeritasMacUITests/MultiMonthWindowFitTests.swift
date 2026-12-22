@@ -36,10 +36,11 @@ struct MultiMonthWindowFitTests {
 		#expect(Double(shown.width) == to, "the window narrowed: \(shown.why)")
 	}
 
-	/// A window narrowed from three months to the minimum settles on one.
-	@Test func narrowingToTheMinimumWindowShowsOneMonth() async throws {
+	/// A window narrowed from several months to the minimum settles on one.
+	@Test(arguments: [1280.0, 1680.0])
+	func narrowingToTheMinimumWindowShowsOneMonth(from width: Double) async throws {
 		let minimum = WorkspaceWindow.minimumSize.width
-		let shown = try await MonthsWindowProbe.monthCount(width: 1280, height: 800, narrowedTo: minimum)
+		let shown = try await MonthsWindowProbe.monthCount(width: width, height: 800, narrowedTo: minimum)
 		#expect(shown.width == minimum, "the window stopped at \(shown.why)")
 		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
 	}
