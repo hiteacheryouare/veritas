@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import VeritasKit
 @testable import VeritasMacUI
@@ -18,10 +19,10 @@ struct ToolbarFitEveryPageTests {
 		guard destination == .screen(.bills), width == 1200 else {
 			return try await check(destination, width)
 		}
-		try await withKnownIssue("Bills' fixed-width columns need 1021 pt, so a full-width sidebar beside it widens the window to 1273 (#250)", isIntermittent: true) {
+		try await withKnownIssue("Bills' fixed-width columns need 1021 pt, so before macOS 27.3 the sidebar beside it widens the window to 1273 (#250)") {
 			try await check(destination, width)
-		} matching: { issue in
-			issue.comments.contains { $0.rawValue.contains(ToolbarProbe.sidebarBeside) }
+		} when: {
+			!ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
 		}
 	}
 

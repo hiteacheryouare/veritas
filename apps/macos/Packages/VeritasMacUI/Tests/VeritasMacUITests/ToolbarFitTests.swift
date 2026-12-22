@@ -39,14 +39,6 @@ enum ToolbarProbe {
 		let labels: [String]
 	}
 
-	/// Marks a too-wide window whose sidebar sits beside the page instead of sliding under it.
-	nonisolated static let sidebarBeside = "the sidebar sits beside the page"
-
-	private static func splitView(in view: NSView) -> NSSplitView? {
-		if let split = view as? NSSplitView { return split }
-		return view.subviews.lazy.compactMap(splitView).first
-	}
-
 	/// A window that stays the size it's given, even past the edge of a CI
 	/// runner's smaller screen.
 	private final class FixedSizeWindow: NSWindow {
@@ -84,9 +76,7 @@ enum ToolbarProbe {
 		}
 		try #require(settled >= 8, "the toolbar settles: \(toolbar.items.map(\.label))")
 		let widths = toolbar.items.map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
-		let panes = window.contentView.flatMap(splitView)?.arrangedSubviews.map(\.frame.width) ?? []
-		let layout = panes.count > 1 && panes.reduce(0, +) <= window.frame.width + 0.5 ? "\(sidebarBeside), " : ""
-		try #require(window.frame.width == width, "\(layout)the window is \(window.frame.width) wide, its content needs \(window.contentView?.fittingSize.width ?? 0), its toolbar items \(widths)")
+		try #require(window.frame.width == width, "the window is \(window.frame.width) wide, its content needs \(window.contentView?.fittingSize.width ?? 0), its toolbar items \(widths)")
 		let items = toolbar.items.filter { $0.view != nil }
 		let visible = Set((toolbar.visibleItems ?? []).map(\.itemIdentifier))
 		let name = { (item: NSToolbarItem) in item.label.isEmpty ? item.itemIdentifier.rawValue : item.label }
