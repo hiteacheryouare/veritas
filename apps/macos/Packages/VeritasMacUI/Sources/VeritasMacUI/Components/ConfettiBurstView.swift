@@ -7,9 +7,15 @@ import VeritasDesign
 struct ConfettiBurstView: View {
 	let trigger: Int
 	var originY: CGFloat = 150
+	var count = ConfettiBurst.count
+	/// Tests set this to pin Reduce Motion on or off.
+	var isStill: Bool?
 	@State private var burst: ConfettiBurst?
 	@State private var start: Date?
-	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+	@Environment(\.effectStarted) private var effectStarted
+
+	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
 
 	var body: some View {
 		ZStack {
@@ -40,8 +46,9 @@ struct ConfettiBurstView: View {
 		.accessibilityHidden(true)
 		.onChange(of: trigger) {
 			guard !reduceMotion else { return }
-			burst = ConfettiBurst(seed: UInt64.random(in: .min ... .max))
+			burst = ConfettiBurst(seed: UInt64.random(in: .min ... .max), count: count)
 			start = .now
+			effectStarted?(.confetti)
 		}
 		.task(id: start) {
 			guard start != nil else { return }
@@ -50,4 +57,16 @@ struct ConfettiBurstView: View {
 			start = nil
 		}
 	}
+}
+
+/// A one-time effect: the confetti burst, the New Year's fireworks and
+/// sparkle, and Thanksgiving week's leaves.
+enum OneTimeEffect {
+	case confetti, fireworks, sparkle, leaves
+}
+
+extension EnvironmentValues {
+	/// Told the moment a one-time effect starts. Tests watch it because a
+	/// burst this short can start and end between two looks at the screen.
+	@Entry var effectStarted: (@MainActor (OneTimeEffect) -> Void)? = nil
 }

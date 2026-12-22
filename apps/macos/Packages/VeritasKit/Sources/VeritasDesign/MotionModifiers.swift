@@ -5,18 +5,20 @@ import SwiftUI
 
 /// How a view comes and goes. Each side names a `Motion`, so its timing and its
 /// Reduce Motion form come from the tokens. With Reduce Motion on, every offset
-/// is dropped and the view fades instead.
+/// and every growth is dropped, and the view fades instead.
 public struct MotionTransition: Equatable, Sendable {
 	public struct Side: Equatable, Sendable {
 		public let motion: Motion
 		public let easing: Easing?
 		public let offset: CGSize
+		public let scale: CGFloat
 		public let fades: Bool
 
-		public init(_ motion: Motion, easing: Easing? = nil, offset: CGSize = .zero, fades: Bool = true) {
+		public init(_ motion: Motion, easing: Easing? = nil, offset: CGSize = .zero, scale: CGFloat = 1, fades: Bool = true) {
 			self.motion = motion
 			self.easing = easing
 			self.offset = offset
+			self.scale = scale
 			self.fades = fades
 		}
 
@@ -28,6 +30,9 @@ public struct MotionTransition: Equatable, Sendable {
 			var transition: AnyTransition = fades ? .opacity : .identity
 			if offset != .zero {
 				transition = transition.combined(with: .offset(offset))
+			}
+			if scale != 1 {
+				transition = transition.combined(with: .scale(scale: scale))
 			}
 			return transition.animation(motion.animation(easing, reduceMotion: reduceMotion))
 		}
@@ -119,7 +124,10 @@ public extension MotionTransition {
 		removal: Side(.turn, offset: CGSize(width: 12, height: 0))
 	)
 
-	static let all: [MotionTransition] = [.page, .push, .pop, .reveal, .rise, .fade, .scrim, .dialog, .turnForward, .turnBack]
+	/// Goal reached: the check grows from 60% as it fades in.
+	static let grow = MotionTransition("grow", insertion: Side(.sheet, scale: 0.6), removal: Side(.leave))
+
+	static let all: [MotionTransition] = [.page, .push, .pop, .reveal, .rise, .fade, .scrim, .dialog, .turnForward, .turnBack, .grow]
 }
 
 // MARK: Running a change

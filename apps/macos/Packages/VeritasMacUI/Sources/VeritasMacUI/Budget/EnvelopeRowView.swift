@@ -26,6 +26,7 @@ struct EnvelopeRowView: View {
 	/// The Budgeted figure under the pointer: its month, or the row's own with one month on screen.
 	@State private var hoveredBudget: String?
 	@State private var snaps = 0
+	@AppStorage(Celebrations.monthCoveredKey, store: AppPreferences.store) private var glowsWhenCovered = true
 	@State private var goalEditor: TurnIntoGoalModel?
 	@Environment(\.identities) private var identities
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
@@ -49,7 +50,7 @@ struct EnvelopeRowView: View {
 				.frame(height: dense ? Size.rowDense : isMultiMonth ? MonthsLayout.row : Size.row)
 				.opacity(envelope.hidden ? 0.5 : 1)
 				.onChange(of: screen.barReading(envelope.id)) { old, new in
-					if let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
+					if glowsWhenCovered, let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
 				}
 				.background(!isMultiMonth && (isSelected || field != nil) ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
 				.motion(.fast, value: isSelected)

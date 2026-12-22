@@ -140,7 +140,6 @@ undo_names! {
 	ChangeTaxBucket => "Change Tax Bucket",
 	ChangeTaxBuckets => "Change Tax Buckets",
 	ChangeTaxTag => "Change Tax Tag",
-	ChangeTypicalDeposit => "Change Typical Deposit",
 
 	SetTagColor => "Set Tag Color",
 	CreateTag => "Create Tag",

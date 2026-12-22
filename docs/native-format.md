@@ -229,7 +229,7 @@ The values a person states for an asset (D88, `docs/finance/valuations.md`). The
 
 ### `settings`
 
-`key` (TEXT, key), `value` (TEXT). The keys Veritas sets: `entity_name`, `migration.offered`, `migration.dismissed`, `amount_scale`, `paycheck.typical_deposit`, `import.csv.mappings`.
+`key` (TEXT, key), `value` (TEXT). The keys Veritas sets: `entity_name`, `migration.offered`, `migration.dismissed`, `amount_scale`, `import.csv.mappings`. The schema still accepts `paycheck.typical_deposit`, retired in contract v70 (docs/finance/bills.md BL-5 rule 12), so an older file opens; reading skips it and nothing writes it.
 
 ### `goals`
 

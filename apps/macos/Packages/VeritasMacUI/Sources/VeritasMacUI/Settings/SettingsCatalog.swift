@@ -11,6 +11,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 	case storage
 	case importExport
 	case assistant
+	case advanced
 
 	var id: String { rawValue }
 
@@ -25,6 +26,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .storage: "internaldrive"
 		case .importExport: "arrow.left.arrow.right"
 		case .assistant: MagicMoneyWords.symbol
+		case .advanced: "gearshape.2"
 		}
 	}
 
@@ -39,6 +41,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .storage: "Storage"
 		case .importExport: "Import & export"
 		case .assistant: MagicMoneyWords.title
+		case .advanced: "Advanced"
 		}
 	}
 
@@ -49,7 +52,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 
 	var summary: String {
 		switch self {
-		case .appearance: "Light, dark or match the system, and the accent color."
+		case .appearance: "Light, dark or match the system, the accent color, and the seasonal touches."
 		case .sidebar: "Which sections show, their order, and the screen a budget opens on."
 		case .budget: "The month it opens on, its columns, row density, groups and hidden envelopes."
 		case .dates: "Currency, number format, date format, the first day of the week and the fiscal year."
@@ -58,6 +61,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .storage: "The budgets this Mac keeps a copy of, and removing them."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
 		case .assistant: "Let Mo Nee answer questions about your budget, and let AI apps on this Mac read it."
+		case .advanced: "Show the seasonal touches as they look on another day."
 		}
 	}
 }
@@ -110,6 +114,8 @@ enum SettingsCatalog {
 		SettingsEntry(group: .importExport, title: "Export as JSON", keywords: "save data developer machine readable", target: "importExport.exportJson"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
 		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
+		SettingsEntry(group: .appearance, title: SeasonalWords.masterTitle, keywords: "seasonal holiday snow december christmas winter new year fireworks thanksgiving autumn fall leaves halloween pumpkin birthday anniversary decoration", target: "appearance.seasonal"),
+		SettingsEntry(group: .advanced, title: SeasonalWords.pretendTitle, keywords: "pretend date day seasonal preview test december halloween thanksgiving new year birthday", target: "advanced.pretend"),
 		SettingsEntry(group: .sidebar, title: "Sidebar sections", keywords: "hide show order reorder move rearrange navigation", target: "sidebar.sections"),
 		SettingsEntry(group: .sidebar, title: "Start on", keywords: "start screen open opens first home default launch landing", target: "sidebar.startScreen"),
 		SettingsEntry(group: .budget, title: "Open on", keywords: "month default current last viewed remember start", target: "budget.defaultMonth"),
@@ -127,6 +133,8 @@ enum SettingsCatalog {
 		SettingsEntry(group: .dates, title: "First day of the week", keywords: "week start monday sunday saturday calendar", target: "dates.weekStart"),
 		SettingsEntry(group: .dates, title: "Fiscal year starts in", keywords: "fiscal financial year start month reports quarter", target: "dates.fiscalYear"),
 		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party celebration", target: "budget.celebrate"),
+		SettingsEntry(group: .nudges, title: Celebrations.monthCoveredTitle, keywords: "glow drain bar overspent covered month celebration animation", target: "nudges.monthCovered"),
+		SettingsEntry(group: .nudges, title: Celebrations.goalReachedTitle, keywords: "goal reached target ring check burst confetti celebration animation", target: "nudges.goalReached"),
 		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills due soon upcoming notification banner reminder nudge", target: "nudges.bills"),
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),

@@ -29,7 +29,7 @@ struct SuggestionsPage: View {
 			if !hasLoaded {
 				ScreenState(kind: .loading)
 			} else if model.summaries.isEmpty {
-				EmptyState(MagicMoneyWords.emptyTitle, symbol: "tray", message: MagicMoneyWords.emptyLine) {
+				EmptyState(titles: DelightWords.Empty.suggestionsTitles, symbol: "tray", message: MagicMoneyWords.emptyLine) {
 					HStack(spacing: Spacing.s2) {
 						Button(MagicMoneyWords.pasteReply) { Task { await model.paste() } }
 							.buttonStyle(.primary)

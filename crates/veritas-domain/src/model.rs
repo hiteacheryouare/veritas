@@ -170,10 +170,6 @@ pub enum SettingKey {
 	/// implied decimals in every currency: stamped when Veritas creates it,
 	/// or when the user dismisses the old-scale notice.
 	AmountScale,
-	/// The typical deposit: net take-home pay as the bank shows it, never
-	/// gross. A JSON object, `{"amount":240000,"cadence":"every_two_weeks",
-	/// "account_id":"…"}`, amount in minor units. Veritas only.
-	TypicalDeposit,
 	/// CSV-6.1: a JSON array of saved CSV column mappings, keyed by header
 	/// signature. No value from a row is ever stored in it.
 	CsvMappings,
@@ -183,14 +179,18 @@ impl SettingKey {
 	/// `amount_scale`'s value on a budget written at 2 implied decimals.
 	pub const ONE_SCALE: &'static str = "2dp";
 
-	pub const ALL: [SettingKey; 6] = [
+	pub const ALL: [SettingKey; 5] = [
 		SettingKey::EntityName,
 		SettingKey::MigrationOffered,
 		SettingKey::MigrationDismissed,
 		SettingKey::AmountScale,
-		SettingKey::TypicalDeposit,
 		SettingKey::CsvMappings,
 	];
+
+	/// Ids Veritas once wrote and no longer reads: a file or an export that
+	/// still has one opens without it. `paycheck.typical_deposit` became the
+	/// Paycheck bill (docs/finance/bills.md BL-5 rule 12).
+	pub const RETIRED: [&'static str; 1] = ["paycheck.typical_deposit"];
 
 	pub fn id(self) -> &'static str {
 		match self {
@@ -198,7 +198,6 @@ impl SettingKey {
 			SettingKey::MigrationOffered => "migration.offered",
 			SettingKey::MigrationDismissed => "migration.dismissed",
 			SettingKey::AmountScale => "amount_scale",
-			SettingKey::TypicalDeposit => "paycheck.typical_deposit",
 			SettingKey::CsvMappings => "import.csv.mappings",
 		}
 	}

@@ -12,4 +12,15 @@ extension DepositCadence: CaseIterable {
 		case .varies: "It varies"
 		}
 	}
+
+	/// "every two weeks", for a sentence.
+	public var phrase: String {
+		switch self {
+		case .weekly: "every week"
+		case .everyTwoWeeks: "every two weeks"
+		case .twiceMonthly: "twice a month"
+		case .monthly: "every month"
+		case .varies: "on no set schedule"
+		}
+	}
 }

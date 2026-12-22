@@ -48,6 +48,18 @@ struct BillsScreenshotTests {
 		try render(BillEditor(model: model, editing: editing), named: "editor-monthly", size: CGSize(width: 580, height: 760))
 	}
 
+	/// BL-5 rule 13: every active income bill says a hand-typed deposit is
+	/// counted twice; expense, paused and ended bills don't, and Dismiss lasts the session.
+	@Test func anIncomeBillWarnsThatATypedDepositCountsTwice() async throws {
+		let (_, model) = await loaded()
+		#expect(model.bills.filter(BillsModel.warnsOfDoubleCount).map(\.id) == ["paycheck"])
+		await model.edit(try #require(model.bill("paycheck")))
+		let editing = try #require(model.editing)
+		try render(BillEditor(model: model, editing: editing), named: "editor-income-counted-twice", size: CGSize(width: 580, height: 820))
+		model.dismissedCountedTwice.insert("paycheck")
+		try render(BillEditor(model: model, editing: editing), named: "editor-income-dismissed", size: CGSize(width: 580, height: 820))
+	}
+
 	@Test func estimateEditor() async throws {
 		let (_, model) = await loaded()
 		await model.edit(try #require(model.bill("electric")))

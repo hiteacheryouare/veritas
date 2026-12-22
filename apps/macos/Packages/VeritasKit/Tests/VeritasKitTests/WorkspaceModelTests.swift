@@ -238,6 +238,24 @@ struct WorkspaceModelTests {
 		#expect(model.canUndo && !model.canRedo)
 	}
 
+	/// CEL-3: a goal can celebrate right after the person's own budget edit,
+	/// and never after undo, redo or an edit that can't reach a goal.
+	@Test func onlyTheOwnEditJustMadeCanCelebrateAGoal() async {
+		let library = FakeLibrary()
+		library.session.undoable = 1
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		#expect(!model.isRightAfterOwnEdit, "opening a budget is no edit")
+		_ = await model.perform(.setBudget(month: Month(year: 2026, month: 12), categoryId: "c", amount: 100))
+		#expect(model.isRightAfterOwnEdit)
+		await model.undo()
+		#expect(!model.isRightAfterOwnEdit)
+		await model.redo()
+		#expect(!model.isRightAfterOwnEdit)
+		_ = await model.perform(.deleteTransaction(transactionId: "t"))
+		#expect(!model.isRightAfterOwnEdit)
+	}
+
 	@Test func theEditMenuNamesWhatUndoAndRedoWillDo() async {
 		let library = FakeLibrary()
 		library.session.undoable = 1

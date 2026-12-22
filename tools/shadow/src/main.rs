@@ -752,7 +752,7 @@ mod tests {
 				"account's Veritas details",
 			),
 			("custom report secret-1", "custom report"),
-			("setting typicalDeposit", "setting"),
+			("setting entityName", "setting"),
 			("upgrade record secret-1", "upgrade record"),
 			("secret-1", "other"),
 		] {

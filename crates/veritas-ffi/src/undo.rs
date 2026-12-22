@@ -134,7 +134,7 @@ impl Command {
 			Command::SetPayeeLearnCategories { learn: true, .. } => UndoName::LearnEnvelope,
 			Command::SetPayeeLearnCategories { learn: false, .. } => UndoName::StopLearningEnvelope,
 
-			Command::CreateBill { .. } => UndoName::AddBill,
+			Command::CreateBill { .. } | Command::CreatePaycheckBill { .. } => UndoName::AddBill,
 			Command::EditBill { .. } => UndoName::EditBill,
 			Command::PauseBill { .. } => UndoName::PauseBill,
 			Command::EndBill { .. } => UndoName::EndBill,
@@ -165,7 +165,6 @@ impl Command {
 			Command::SetHideFraction { .. } => UndoName::ChangeDecimalPlaces,
 			Command::SetSymbolPosition { .. } => UndoName::ChangeSymbolPosition,
 			Command::SetSymbolSpace { .. } => UndoName::ChangeSymbolSpacing,
-			Command::SetTypicalDeposit { .. } => UndoName::ChangeTypicalDeposit,
 			Command::SetCategoryTaxBucket { .. } => UndoName::ChangeTaxBucket,
 			Command::SetTaxBuckets { .. } => UndoName::ChangeTaxBuckets,
 			Command::SetTaxTag { .. } => UndoName::ChangeTaxTag,
@@ -249,119 +248,6 @@ mod tests {
 			names(&core.state().unwrap()),
 			(Some("Rename Account"), Some("Edit Note"))
 		);
-	}
-
-	#[test]
-	fn the_typical_deposit_is_one_named_undo_step_and_undo_unsets_it() {
-		use crate::{DepositCadence, FfiError, TypicalDeposit, TypicalDepositInput};
-
-		let (_scratch, core) = imported("small");
-		let (account, _) = live_ids(&core);
-		assert_eq!(core.typical_deposit().unwrap(), None);
-
-		let input = TypicalDepositInput {
-			amount: 240_000,
-			cadence: DepositCadence::EveryTwoWeeks,
-			account_id: Some(account.clone()),
-		};
-		core.perform(Command::SetTypicalDeposit {
-			deposit: Some(input.clone()),
-		})
-		.unwrap();
-		assert_eq!(
-			core.typical_deposit().unwrap(),
-			Some(TypicalDeposit {
-				amount: 240_000,
-				cadence: DepositCadence::EveryTwoWeeks,
-				account_id: Some(account.clone()),
-			})
-		);
-		assert_eq!(
-			names(&core.state().unwrap()),
-			(Some("Change Typical Deposit"), None)
-		);
-
-		let again = core
-			.perform(Command::SetTypicalDeposit {
-				deposit: Some(input),
-			})
-			.unwrap();
-		assert!(again.entities.is_empty(), "the same value writes nothing");
-
-		for (amount, account_id) in [
-			(0, None),
-			(-5, None),
-			(100, Some("no-such-account".to_owned())),
-		] {
-			let refused = core.perform(Command::SetTypicalDeposit {
-				deposit: Some(TypicalDepositInput {
-					amount,
-					cadence: DepositCadence::Monthly,
-					account_id,
-				}),
-			});
-			assert!(
-				matches!(
-					refused,
-					Err(FfiError::Invalid { .. } | FfiError::NotFound { .. })
-				),
-				"{amount}"
-			);
-		}
-
-		core.undo().unwrap();
-		assert_eq!(core.typical_deposit().unwrap(), None);
-		assert_eq!(
-			names(&core.state().unwrap()),
-			(None, Some("Change Typical Deposit"))
-		);
-		core.redo().unwrap();
-		assert!(core.typical_deposit().unwrap().is_some());
-
-		core.perform(Command::SetTypicalDeposit { deposit: None })
-			.unwrap();
-		assert_eq!(core.typical_deposit().unwrap(), None);
-	}
-
-	/// A live account, the transfer payee of another live on-budget account,
-	/// and that other account's id.
-	fn transfer_ids(
-		core: &crate::session::Core<crate::session::NativeStore>,
-	) -> (String, String, String) {
-		core.call(|session| {
-			let data = session.data()?;
-			let open: Vec<_> = data
-				.accounts
-				.values()
-				.filter(|account| !account.tombstone && !account.closed && !account.off_budget)
-				.collect();
-			let (from, to) = (open[0], open[1]);
-			let payee = data
-				.payees
-				.values()
-				.find(|payee| !payee.tombstone && payee.transfer_account.as_ref() == Some(&to.id));
-			Ok((
-				from.id.to_string(),
-				payee.map(|payee| payee.id.to_string()).unwrap_or_default(),
-				to.id.to_string(),
-			))
-		})
-		.unwrap()
-	}
-
-	fn draft(account: &str, payee: Option<&str>, payee_name: Option<&str>) -> TransactionDraft {
-		TransactionDraft {
-			id: None,
-			account_id: account.to_owned(),
-			date: "2026-11-14".to_owned(),
-			amount: -2_500,
-			payee_id: payee.map(ToOwned::to_owned),
-			payee_name: payee_name.map(ToOwned::to_owned),
-			category_id: None,
-			notes: None,
-			cleared: false,
-			splits: Vec::new(),
-		}
 	}
 
 	#[test]
@@ -600,6 +486,47 @@ mod tests {
 		];
 		for (command, title) in cases {
 			assert_eq!(undo_name(command, Vec::new()).unwrap(), title);
+		}
+	}
+
+	/// A live account, the transfer payee of another live on-budget account,
+	/// and that other account's id.
+	fn transfer_ids(
+		core: &crate::session::Core<crate::session::NativeStore>,
+	) -> (String, String, String) {
+		core.call(|session| {
+			let data = session.data()?;
+			let open: Vec<_> = data
+				.accounts
+				.values()
+				.filter(|account| !account.tombstone && !account.closed && !account.off_budget)
+				.collect();
+			let (from, to) = (open[0], open[1]);
+			let payee = data
+				.payees
+				.values()
+				.find(|payee| !payee.tombstone && payee.transfer_account.as_ref() == Some(&to.id));
+			Ok((
+				from.id.to_string(),
+				payee.map(|payee| payee.id.to_string()).unwrap_or_default(),
+				to.id.to_string(),
+			))
+		})
+		.unwrap()
+	}
+
+	fn draft(account: &str, payee: Option<&str>, payee_name: Option<&str>) -> TransactionDraft {
+		TransactionDraft {
+			id: None,
+			account_id: account.to_owned(),
+			date: "2026-11-14".to_owned(),
+			amount: -2_500,
+			payee_id: payee.map(ToOwned::to_owned),
+			payee_name: payee_name.map(ToOwned::to_owned),
+			category_id: None,
+			notes: None,
+			cleared: false,
+			splits: Vec::new(),
 		}
 	}
 }

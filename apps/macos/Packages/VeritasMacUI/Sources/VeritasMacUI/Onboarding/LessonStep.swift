@@ -7,56 +7,78 @@ import VeritasKit
 struct LessonStep: View {
 	let flow: OnboardingFlow
 	let advance: () -> Void
+	var showsBoard = true
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
 
 	private var lesson: PaycheckLesson { flow.lesson }
 
 	var body: some View {
-		LessonView(lesson: lesson, celebrates: celebrates, isReplay: false, finish: advance)
+		LessonView(lesson: lesson, celebrates: celebrates, isReplay: false, showsBoard: showsBoard, finish: advance)
 	}
 }
 
-/// The lesson on its own, for the onboarding step and for Help's replay.
+/// The lesson's words and buttons. Beside the two-pane onboarding the board
+/// sits in the preview pane; everywhere else it sits under the words.
 struct LessonView: View {
 	let lesson: PaycheckLesson
 	let celebrates: Bool
 	let isReplay: Bool
+	var showsBoard = true
 	let finish: () -> Void
+
+	var body: some View {
+		StepScroll {
+			StepHeading(title: lesson.isComplete ? OnboardingWords.Lesson.doneTitle : OnboardingWords.Lesson.title, line: lesson.isComplete ? OnboardingWords.Lesson.doneLine : OnboardingWords.Lesson.line)
+			if lesson.isComplete {
+				SaysLine(OnboardingWords.Lesson.overspendLine)
+			}
+			if showsBoard {
+				LessonBoard(lesson: lesson, celebrates: celebrates)
+			}
+		} actions: {
+			if lesson.isComplete, let url = LearnArticle.zeroSumBudgeting {
+				Link(LearnArticle.linkTitle, destination: url)
+					.buttonStyle(.accentLink)
+					.accessibilityIdentifier("onboarding.lesson.learn")
+			}
+			Button(buttonTitle, action: finish)
+				.primaryAction()
+				.accessibilityIdentifier("onboarding.continue")
+		}
+	}
+
+	private var buttonTitle: String {
+		if isReplay { return lesson.isComplete ? OnboardingWords.Chrome.close : OnboardingWords.Lesson.skip }
+		return lesson.isComplete ? OnboardingWords.Lesson.next : OnboardingWords.Lesson.skip
+	}
+}
+
+/// The sample paycheck and its envelopes, with the note that follows each drop.
+struct LessonBoard: View {
+	let lesson: PaycheckLesson
+	let celebrates: Bool
 	@State private var note: String?
 	@State private var targeted: String?
 	private let format = MoneyFormat(locale: Locale(identifier: "en_US"))
 
 	var body: some View {
-		StepScroll(width: 760) {
-			SaysText(lesson.isComplete ? OnboardingWords.Lesson.doneTitle : OnboardingWords.Lesson.title)
-			SaysLine(lesson.isComplete ? OnboardingWords.Lesson.doneLine : OnboardingWords.Lesson.line)
-			if lesson.isComplete {
-				SaysLine(OnboardingWords.Lesson.overspendLine)
-			}
+		VStack(alignment: .leading, spacing: Spacing.s5) {
 			paycheckCard
 			LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Spacing.s3)], spacing: Spacing.s3) {
 				ForEach(lesson.envelopes) { envelope in
 					envelopeTile(envelope)
 				}
 			}
-			Text(lesson.isComplete ? "" : note ?? OnboardingWords.Lesson.clickNote)
+			Text(lesson.isComplete ? "" : note ?? "")
 				.font(.text(.body))
 				.foregroundStyle(.textSecondary)
 				.frame(minHeight: 20, alignment: .leading)
 				.accessibilityIdentifier("onboarding.lesson.note")
-		} actions: {
-			HStack(spacing: Spacing.s4) {
-				Button(buttonTitle, action: finish)
-					.primaryAction()
-					.accessibilityIdentifier("onboarding.continue")
-				if lesson.isComplete, let url = LearnArticle.zeroSumBudgeting {
-					Link(LearnArticle.linkTitle, destination: url)
-						.buttonStyle(.accentLink)
-						.accessibilityIdentifier("onboarding.lesson.learn")
-				}
-			}
+			Text(OnboardingWords.Lesson.sample)
+				.font(.text(.caption))
+				.foregroundStyle(.textTertiary)
 		}
-		.overlay { ConfettiBurstView(trigger: celebrates ? lesson.completions : 0, originY: 300) }
+		.overlay { ConfettiBurstView(trigger: celebrates ? lesson.completions : 0, originY: 120) }
 		.onChange(of: lesson.lastPlaced) { _, placed in
 			guard let placed else { return }
 			if lesson.isComplete {
@@ -67,11 +89,6 @@ struct LessonView: View {
 				AccessibilityNotification.Announcement("\(note ?? "") \(OnboardingWords.Lesson.toBudget) \(format.currency(lesson.toBudget))").post()
 			}
 		}
-	}
-
-	private var buttonTitle: String {
-		if isReplay { return lesson.isComplete ? OnboardingWords.Chrome.close : OnboardingWords.Lesson.skip }
-		return lesson.isComplete ? OnboardingWords.Lesson.next : OnboardingWords.Lesson.skip
 	}
 
 	private var paycheckCard: some View {
