@@ -11,7 +11,7 @@ struct TurnIntoGoalSheet: View {
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		TakeoverDialog("Turn \(name) into a Goal") {
+		TakeoverDialog("Turn \(name) into a goal") {
 			if let offer = model.offer {
 				if let refusal = offer.refusal {
 					Text(refusal).fixedSize(horizontal: false, vertical: true)
@@ -73,7 +73,7 @@ struct TurnIntoGoalSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				Text("Holds \(model.format.currency(offer.available)) now.")
 				if offer.movedOffBudget != 0 {
-					Text("Money moved from this envelope to off-budget accounts (\(model.format.currency(offer.movedOffBudget)) in the last 12 months) counts as Expenses while it is a Goal.")
+					Text("Money moved from this envelope to off-budget accounts (\(model.format.currency(offer.movedOffBudget)) in the last 12 months) counts as Expenses while it's a goal.")
 						.foregroundStyle(.textSecondary)
 				}
 				if let preview = offer.preview {
@@ -84,7 +84,7 @@ struct TurnIntoGoalSheet: View {
 			}
 			.fixedSize(horizontal: false, vertical: true)
 			if offer.makesGoalsGroup {
-				Text("A Goals group is added after the others.").foregroundStyle(.textSecondary)
+				Text("We'll add a Goals group after your other groups.").foregroundStyle(.textSecondary)
 			}
 			if offer.hiddenGoalsGroup != nil {
 				Toggle("Show the Goals group again", isOn: $model.consentShowGoalsGroup)
@@ -107,7 +107,7 @@ struct TurnIntoEnvelopeSheet: View {
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		TakeoverDialog("Turn \(name) into an Envelope") {
+		TakeoverDialog("Turn \(name) into an envelope") {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 			if let offer = model.offer {
 				if let refusal = offer.refusal {
@@ -149,7 +149,7 @@ struct TurnIntoEnvelopeSheet: View {
 
 	private func lines(_ offer: EnvelopeOffer) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			Text("\(offer.name) stops being a Goal. Its target of \(model.format.currency(offer.target)) and its monthly suggestion are removed.")
+			Text("\(offer.name) stops being a goal and loses its target of \(model.format.currency(offer.target)) and its monthly suggestion.")
 			if let group = offer.groupName {
 				Text("It moves back to \(group).")
 			}
@@ -157,9 +157,9 @@ struct TurnIntoEnvelopeSheet: View {
 				Text("Wrapped no longer counts it as reached in \(String(year)).")
 			}
 			if offer.noteRemoved {
-				Text("The #goal line is removed from its note.")
+				Text("Its note loses the #goal line.")
 			} else if offer.noteStays {
-				Text("The #goal line stays in its note.")
+				Text("Its note keeps the #goal line.")
 			}
 		}
 		.fixedSize(horizontal: false, vertical: true)

@@ -15,7 +15,7 @@ struct WithholdingSheet: View {
 					.font(.text(.heading, weight: .semibold))
 					.fixedSize(horizontal: false, vertical: true)
 					.accessibilityIdentifier("withholding.title")
-				Explainer("Taxes and deductions came out of this paycheck. Assign moves budget from To Budget into their envelopes, up to what To Budget has.")
+				Explainer("Taxes and deductions came out of this paycheck, and their envelopes may be short. Assign covers each shortfall from To Budget, up to what To Budget has.")
 				ViewThatFits(in: .vertical) {
 					rows
 					ScrollView { rows }
@@ -33,7 +33,7 @@ struct WithholdingSheet: View {
 				}
 			}
 		} footer: {
-			Button("Not now", role: .cancel) { model.decline() }
+			Button("Not Now", role: .cancel) { model.decline() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("withholding.notNow")
 			Button("Assign") { Task { await model.assign() } }

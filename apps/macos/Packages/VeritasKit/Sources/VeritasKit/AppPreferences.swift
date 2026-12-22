@@ -248,7 +248,7 @@ public enum BudgetPreferences {
 		public var title: String {
 			switch self {
 			case .current: "This month"
-			case .lastViewed: "The month I last viewed"
+			case .lastViewed: "The month you last viewed"
 			}
 		}
 	}

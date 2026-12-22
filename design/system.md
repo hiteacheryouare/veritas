@@ -184,7 +184,7 @@ Rules:
 - No gradient, gloss, inner highlight or drop shadow on any button. The old primary's white top-half gradient is gone.
 - Disabled is the system's dimming for glass and 45% opacity for custom kinds. Never hide a disabled primary.
 - Press: the system's glass response. Custom kinds take the `press` motion; Reduce Motion drops the scale.
-- Every button label is a verb phrase in the same case as the rest of the app. The confirm button repeats the action it confirms ("Delete budget"), never "OK" or "Yes".
+- Every button label is a verb phrase in Title Case, as are menu items, following macOS: "Add Transaction", "Keep This One". Headings, window titles and choices in a picker stay sentence case. The confirm button repeats the action it confirms ("Delete Budget"), never "OK" or "Yes".
 
 ### Fields
 
@@ -400,7 +400,7 @@ Every feature has one front door where a person would look first, and keeps its 
 - A feature that applies to the whole budget has a sidebar home or a toolbar button on every screen (Magic Money).
 - An empty state's buttons start the thing the screen is for.
 - Context menus repeat inline actions; they never hold the only copy of one.
-- Settings holds preferences. An action that also sits in Settings (Back up now) lives where it acts as well.
+- Settings holds preferences. An action that also sits in Settings (Back Up Now) lives where it acts as well.
 - The audit of today's hidden features is `design/audit-2026-12.md`; each fix lands with the screen it touches.
 
 ## 11. Portability

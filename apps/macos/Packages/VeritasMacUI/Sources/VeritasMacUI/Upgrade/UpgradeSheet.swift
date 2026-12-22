@@ -254,7 +254,7 @@ struct UpgradeSheet: View {
 		switch conversion {
 		case .report: "Net worth card"
 		case .goal: "Goal"
-		case .kind: "Debt or savings category"
+		case .kind: "Debt or savings envelope"
 		case .bill: "Bill name"
 		}
 	}
@@ -263,7 +263,7 @@ struct UpgradeSheet: View {
 		switch conversion {
 		case .report: count == 1 ? "1 report shown as the Net worth card" : "\(count) reports shown as the Net worth card"
 		case .goal: count == 1 ? "1 envelope that looks like a goal" : "\(count) envelopes that look like goals"
-		case .kind: count == 1 ? "1 category marked as debt or savings" : "\(count) categories marked as debt or savings"
+		case .kind: count == 1 ? "1 envelope marked as debt or savings" : "\(count) envelopes marked as debt or savings"
 		case .bill: count == 1 ? "1 bill named" : "\(count) bills named"
 		}
 	}
@@ -412,7 +412,7 @@ struct UpgradeQuestionSheet: View {
 				switch question {
 				case .kind(_, let change, let effects, let replaces):
 					if let replaces {
-						Text("You set it to \(UpgradeWords.kindName(replaces)) since. Reverting replaces that.")
+						Text("You've changed it to \(UpgradeWords.kindName(replaces)) since, and reverting replaces that.")
 					}
 					Text(UpgradeWords.kindChange(change, format: format, reverting: true))
 						.fixedSize(horizontal: false, vertical: true)
@@ -459,7 +459,7 @@ struct UpgradeQuestionSheet: View {
 
 	private var title: String {
 		switch question {
-		case .kind: "Revert this category's kind?"
+		case .kind: "Revert this envelope's kind?"
 		case .group: "Move it to a group"
 		}
 	}

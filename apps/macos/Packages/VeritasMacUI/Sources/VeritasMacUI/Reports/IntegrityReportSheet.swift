@@ -10,7 +10,7 @@ struct IntegrityReportSheet: View {
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		TakeoverDialog("Integrity report") {
+		TakeoverDialog("Budget check") {
 			content
 		} footer: {
 			Button("Close") { dismiss() }
@@ -33,10 +33,10 @@ struct IntegrityReportSheet: View {
 				FindingRows(findings: findings, dismissOldScale: dismissOldScale)
 			}
 		case .refusedImport:
-			Text("The file is damaged, so Veritas didn't import it. Export it from Actual again, then import the new file.")
+			Text("The file is damaged, so Veritas didn't import it. Export the budget from Actual again and import the new file.")
 				.fixedSize(horizontal: false, vertical: true)
 		case .export(let findings):
-			Text("The export is written. The check found these in the budget.")
+			Text("We wrote the export, and the check found these problems in the budget.")
 				.foregroundStyle(.textSecondary)
 			FindingRows(findings: findings)
 		}

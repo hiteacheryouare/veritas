@@ -85,7 +85,7 @@ struct NewGoalSheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Create goal", action: create)
+			Button("Create Goal", action: create)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -178,7 +178,7 @@ struct CloseGoalSheet: View {
 			if let later = preview?.laterBudget, !later.isEmpty {
 				Toggle(isOn: $alsoMoveLater) {
 					VStack(alignment: .leading, spacing: Spacing.s0) {
-						Text("Also move those to \(destinationName)")
+						Text("Also move budget from later months to \(destinationName)")
 						Text(later.map { "\(GoalWords.monthYear($0.month)) \(goals.format.amount($0.amount))" }.joined(separator: ", "))
 							.font(.text(.caption))
 							.foregroundStyle(.textSecondary)
@@ -191,7 +191,7 @@ struct CloseGoalSheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Close goal") {
+			Button("Close Goal") {
 				Task {
 					if await goals.close(goal, releaseTo: destination, alsoMoveLater: alsoMoveLater) { dismiss() }
 				}
@@ -260,7 +260,7 @@ struct RetargetGoalSheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Save target", action: save)
+			Button("Save Target", action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 		}

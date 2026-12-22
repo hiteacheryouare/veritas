@@ -37,7 +37,7 @@ private struct PairRow: View {
 				.accessibilityIdentifier("csv.pair.\(index)")
 				Spacer(minLength: Spacing.s3)
 				Text(CsvWords.pairDates(pair)).foregroundStyle(.textSecondary)
-				Button("Make transfer") { Task { await model.makeTransfer(pair) } }
+				Button("Mark as Move Money") { Task { await model.makeTransfer(pair) } }
 					.buttonStyle(.ghost)
 					.accessibilityIdentifier("csv.pair.\(index).make")
 			}

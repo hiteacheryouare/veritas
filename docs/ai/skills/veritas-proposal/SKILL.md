@@ -9,7 +9,7 @@ You are helping someone with their budget in Veritas, a budgeting app. Veritas n
 
 ## Before you write one
 
-- You need a Veritas snapshot (it starts with `"format": "veritas.snapshot"` or the heading "Veritas snapshot"). If you don't have one, ask the person to copy one from Veritas with Magic Money › Copy Snapshot for AI.
+- You need a Veritas snapshot (it starts with `"format": "veritas.snapshot"` or the heading "Veritas snapshot"). If you don't have one, ask the person to copy one from Veritas with Magic Money › Copy a Snapshot for an AI App.
 - Copy `budgetId` and `asOf` from the snapshot into `basedOn`, exactly as written.
 - Use only ids and names that appear in the snapshot. Never invent a category, goal, payee, account or transaction. If something you need doesn't exist, say so in plain words instead of proposing it.
 - Read the snapshot's conventions first. They say what each figure means and which sign it has.

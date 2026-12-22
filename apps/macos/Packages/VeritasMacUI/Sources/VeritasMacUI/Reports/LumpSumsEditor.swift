@@ -29,13 +29,13 @@ struct LumpSumsEditor: View {
 		}
 		SectionHeader("One-off withdrawals")
 			.onChange(of: settings.lumpSums.count) { rows.match(count: settings.lumpSums.count) }
-		Button("Add one-off withdrawal", systemImage: "plus") {
+		Button("Add One-Off Withdrawal", systemImage: "plus") {
 			settings.lumpSums.append(settings.newLumpSum)
 			rows.append()
 		}
 		.buttonStyle(.secondary)
 		.accessibilityIdentifier("widgetConfig.lumpSums.add")
-		Text("Taken at an age, on top of that year's spending. The amount is what you receive after tax, in today's money. A withdrawal rule and the minimum spending never change it, and one the pots can't fund fails the plan.")
+		Text("Each one is taken at the age you set, on top of that year's spending. The amount is what you receive after tax, in today's money, and neither a withdrawal rule nor the minimum spending changes it. If the pots can't fund one, the plan fails.")
 			.font(.text(.caption))
 			.foregroundStyle(.textSecondary)
 			.fixedSize(horizontal: false, vertical: true)

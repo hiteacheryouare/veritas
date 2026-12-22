@@ -45,7 +45,7 @@ pub struct YnabAccountType {
 	pub kind: NewAccountKind,
 }
 
-/// The answer to "Which category holds your income?" (YNAB-5.2).
+/// The answer to "Which YNAB category holds your income?" (YNAB-5.2).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum YnabIncomeAnswer {
 	Unanswered,

@@ -42,7 +42,7 @@ struct WhatIfsScreen: View {
 		.overlay {
 			if model.scenarios.isEmpty {
 				EmptyState("No what-ifs yet", emoji: "🔮", symbol: "wand.and.stars", message: "A what-if changes one thing, like a purchase or a raise, and shows what it does to your forecast.") {
-					Button("New what-if") { isCreating = true }
+					Button("New What-If") { isCreating = true }
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)
 				}
@@ -58,7 +58,7 @@ struct WhatIfsScreen: View {
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
 				Button { isCreating = true } label: {
-					Label("New what-if", systemImage: "plus")
+					Label("New What-If", systemImage: "plus")
 				}
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("whatIfs.new")
@@ -71,7 +71,7 @@ struct WhatIfsScreen: View {
 			item: $deleting,
 			title: { "Delete \($0.name)?" }
 		) { scenario in
-			Button("Delete", role: .destructive) { Task { _ = await model.delete(scenario.id) } }
+			Button("Delete What-If", role: .destructive) { Task { _ = await model.delete(scenario.id) } }
 				.accessibilityIdentifier("whatIfs.delete.confirm")
 		}
 		.task(id: workspace.changeCount) { await model.load() }
@@ -131,7 +131,7 @@ private struct ScenarioSection: View {
 				Button {
 					edit(EventEditing(scenario: scenario, event: nil))
 				} label: {
-					Label("Add event", systemImage: "plus")
+					Label("Add Event", systemImage: "plus")
 				}
 				.buttonStyle(.secondary)
 				.controlSize(.small)
