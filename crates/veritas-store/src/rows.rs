@@ -1217,6 +1217,9 @@ fn read_settings(
 ) -> Result<(), CoreError> {
 	SETTINGS.read(conn, |row| {
 		let key: String = col(row, 0)?;
+		if SettingKey::RETIRED.contains(&key.as_str()) {
+			return Ok(());
+		}
 		let key = SettingKey::parse(&key).ok_or_else(|| format!("{key:?} isn't a setting"))?;
 		settings.insert(key, col(row, 1)?);
 		Ok(())

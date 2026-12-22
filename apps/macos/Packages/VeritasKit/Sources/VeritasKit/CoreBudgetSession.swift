@@ -840,6 +840,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.bills(today: today) }
 	}
 
+	func budgetAge(today: String) async throws -> UInt32? {
+		let session = session
+		return try await gated { try session.budgetAge(today: today) }
+	}
+
 	func bill(_ id: String, today: String) async throws -> BillDetail {
 		let session = session
 		return try await gated { try session.bill(billId: id, today: today) }
@@ -888,6 +893,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity {
 		let session = session
 		return try await gatedCancellable { try await session.ownersEquity(first: first, last: last, cancel: $0) }
+	}
+
+	func taxSetup() async throws -> TaxSetup {
+		let session = session
+		return try await gated { try session.taxSetup() }
 	}
 
 	func taxSummary(year: Int32) async throws -> TaxSummary {

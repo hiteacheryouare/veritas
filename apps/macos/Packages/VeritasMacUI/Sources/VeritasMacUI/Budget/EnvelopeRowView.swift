@@ -26,6 +26,7 @@ struct EnvelopeRowView: View {
 	/// The Budgeted figure under the pointer: its month, or the row's own with one month on screen.
 	@State private var hoveredBudget: String?
 	@State private var snaps = 0
+	@AppStorage(Celebrations.monthCoveredKey, store: AppPreferences.store) private var glowsWhenCovered = true
 	@State private var goalEditor: TurnIntoGoalModel?
 	@Environment(\.identities) private var identities
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
@@ -49,7 +50,7 @@ struct EnvelopeRowView: View {
 				.frame(height: dense ? Size.rowDense : isMultiMonth ? MonthsLayout.row : Size.row)
 				.opacity(envelope.hidden ? 0.5 : 1)
 				.onChange(of: screen.barReading(envelope.id)) { old, new in
-					if let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
+					if glowsWhenCovered, let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
 				}
 				.background(!isMultiMonth && (isSelected || field != nil) ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
 				.motion(.fast, value: isSelected)
@@ -382,6 +383,30 @@ struct EnvelopeRowView: View {
 			Divider()
 			Button("Rename…") { isRenaming = true }
 			Button("Change Emoji…") { isChoosingEmoji = true }
+			Menu(TaxBuckets.submenuTitle) {
+				let unknown = screen.unknownTaxBuckets.contains(envelope.id)
+				if unknown {
+					Text(TaxBuckets.unknownBucket)
+					Divider()
+				}
+				// The outer nil is an unknown stored bucket, which checks nothing (TAX-10).
+				Picker(TaxBuckets.submenuTitle, selection: Binding<TaxBucket??>(
+					get: { unknown ? nil : .some(screen.taxBuckets[envelope.id]) },
+					set: { choice in
+						guard case .some(let bucket) = choice else { return }
+						Task { await screen.setTaxBucket(envelope.id, bucket) }
+					}
+				)) {
+					ForEach(TaxBuckets.all, id: \.self) { bucket in
+						Text(TaxBuckets.name(bucket)).tag(TaxBucket??.some(bucket)).help(TaxBuckets.description(bucket))
+					}
+					Divider()
+					Text(TaxBuckets.noBucket).tag(TaxBucket??.some(nil)).help(TaxBuckets.noBucketDescription)
+				}
+				.pickerStyle(.inline)
+				.labelsHidden()
+			}
+			.accessibilityIdentifier("envelope.taxBucket")
 			if !isIncome, !screen.isGoal(envelope.id) {
 				Button("Turn into Goal…") { goalEditor = screen.turnIntoGoalEditor(for: envelope.id) }
 					.accessibilityIdentifier("envelope.turnIntoGoal")

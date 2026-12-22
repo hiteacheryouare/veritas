@@ -1,0 +1,376 @@
+import SwiftUI
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+
+/// The right half of onboarding (design/layouts.md §2): the brand lockup on
+/// hello, the lesson's board during the lesson, and otherwise the budget the
+/// answers are building, drawn at real size and cropped, never scaled. It
+/// never takes clicks, except the lesson, which is played here.
+struct OnboardingPreviewPane: View {
+	let flow: OnboardingFlow
+	let isCovered: Bool
+	let lockupMoved: (CGRect) -> Void
+	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
+
+	var body: some View {
+		ZStack {
+			switch flow.step {
+			case .hello:
+				hello
+			case .lesson:
+				backdrop
+				LessonBoard(lesson: flow.lesson, celebrates: celebrates)
+					.padding(Spacing.s7)
+			default:
+				backdrop
+				BudgetPreview(flow: flow)
+					.padding(Spacing.s6)
+					.allowsHitTesting(false)
+			}
+		}
+		.motion(.fast, value: flow.step == .hello)
+	}
+
+	private var backdrop: some View {
+		ZStack {
+			Color.surfaceWindow
+			Color.tone(.neutral, .wash)
+		}
+		.ignoresSafeArea()
+	}
+
+	private var hello: some View {
+		ZStack {
+			Color.brand
+				.ignoresSafeArea()
+				.backgroundExtensionEffect()
+			VeritasLockup(capHeight: EmptyStateView.lockupCapHeight * 1.5)
+				.foregroundStyle(.textOnBrand)
+				.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { lockupMoved($0) }
+				.opacity(isCovered ? 0 : 1)
+				.accessibilityHidden(true)
+		}
+		.environment(\.colorScheme, .dark)
+	}
+}
+
+/// A budget being built, from the answers so far. Before the budget exists it
+/// shows only what was typed, read by the core; once it exists, the core's own
+/// accounts, envelopes and To Budget.
+private struct BudgetPreview: View {
+	let flow: OnboardingFlow
+
+	var body: some View {
+		HStack(spacing: 0) {
+			PreviewSidebar(flow: flow)
+				.frame(width: Size.sidebar)
+				.frame(maxHeight: .infinity, alignment: .top)
+				.background(Color.surfaceSidebar)
+			Rectangle()
+				.fill(Color.separator)
+				.frame(width: 1)
+			PreviewMain(flow: flow)
+				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+				.background(Color.surfaceWindow)
+		}
+		.clipShape(.rect(cornerRadius: Radius.section))
+		.overlay(RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped))
+		.shadow(.card)
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(OnboardingWords.Preview.label)
+		.accessibilityIdentifier("onboarding.preview")
+	}
+}
+
+private struct PreviewSidebar: View {
+	let flow: OnboardingFlow
+
+	private var name: String {
+		let typed = flow.setup.name.trimmingCharacters(in: .whitespaces)
+		return typed.isEmpty ? NewBudgetSetup.defaultName : typed
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				VeritasLockup(capHeight: SidebarLockup.capHeight)
+					.foregroundStyle(Color.accent)
+					.padding(.vertical, SidebarLockup.capHeight / 2)
+				Text(name)
+					.font(.text(.heading, weight: .semibold))
+					.foregroundStyle(.textPrimary)
+					.lineLimit(1)
+					.accessibilityIdentifier("onboarding.preview.name")
+			}
+			PreviewRow(symbol: Screen.budget.symbol, title: OnboardingWords.Preview.budget, isCurrent: true)
+			ForEach(sections, id: \.title) { section in
+				self.section(section.title, section.rows)
+			}
+		}
+		.padding(Spacing.s4)
+		.motion(.settle, value: accounts.map(\.id))
+	}
+
+	/// The sidebar's own groups, in its order.
+	private var sections: [(title: String, rows: [PreviewAccount])] {
+		let accounts = accounts
+		let order = VeritasCore.AccountGroup.allCases.map(\.title)
+		return order.compactMap { title in
+			let rows = accounts.filter { $0.section == title }
+			return rows.isEmpty ? nil : (title, rows)
+		} + Set(accounts.map(\.section)).subtracting(order).sorted().map { title in (title, accounts.filter { $0.section == title }) }
+	}
+
+	private func section(_ title: String, _ rows: [PreviewAccount]) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s1) {
+			Text(title)
+				.font(.text(.caption, weight: .semibold))
+				.foregroundStyle(.textSecondary)
+				.padding(.horizontal, Spacing.s2)
+			ForEach(rows) { row in
+				PreviewAccountRow(flow: flow, account: row)
+					.motionTransition(.reveal)
+			}
+		}
+	}
+
+	/// Accounts the budget has, or, before it exists, the ones being typed.
+	private var accounts: [PreviewAccount] {
+		if flow.hasBudget, let groups = flow.createdAccountGroups {
+			return groups.flatMap { group in
+				group.accounts.filter { !$0.isInactive }.map { PreviewAccount(id: $0.id, name: $0.name, section: group.name, figure: .core($0.balance)) }
+			}
+		}
+		guard flow.path.firstIndex(of: flow.step).map({ $0 >= (flow.path.firstIndex(of: .accounts) ?? .max) }) == true else {
+			return savingsAccounts
+		}
+		let typed = flow.setup.accounts
+			.filter { $0.isOn && !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+			.map { PreviewAccount(id: $0.id.uuidString, name: $0.name, section: $0.type.group.title, figure: .typed($0.balance, owed: $0.type.isOwed)) }
+		return typed + savingsAccounts
+	}
+
+	private var savingsAccounts: [PreviewAccount] {
+		guard !flow.hasBudget else { return [] }
+		var rows: [PreviewAccount] = []
+		if flow.setup.hasRetirementPlan {
+			rows.append(PreviewAccount(id: "401k", name: OnboardingWords.Preview.retirement, section: VeritasCore.AccountGroup.investments.title, figure: nil))
+		}
+		if flow.setup.hasHealthSavingsAccount {
+			rows.append(PreviewAccount(id: "hsa", name: OnboardingWords.Preview.healthSavings, section: VeritasCore.AccountGroup.investments.title, figure: nil))
+		}
+		return rows
+	}
+
+}
+
+private struct PreviewAccount: Identifiable, Hashable {
+	enum Figure: Hashable {
+		/// What the core holds.
+		case core(Int64)
+		/// What's being typed, which the core reads before it's shown.
+		case typed(String, owed: Bool)
+	}
+
+	let id: String
+	let name: String
+	let section: String
+	let figure: Figure?
+}
+
+private struct PreviewAccountRow: View {
+	let flow: OnboardingFlow
+	let account: PreviewAccount
+	@State private var read: Int64?
+
+	private var amount: Int64? {
+		switch account.figure {
+		case .core(let balance): balance
+		case .typed: read
+		case nil: nil
+		}
+	}
+
+	var body: some View {
+		HStack(spacing: Spacing.s2) {
+			Text(account.name)
+				.font(.text(.body))
+				.foregroundStyle(.textPrimary)
+				.lineLimit(1)
+			Spacer(minLength: Spacing.s2)
+			if let amount {
+				Text(flow.format.currency(amount))
+					.font(.figures(.body))
+					.foregroundStyle(amount < 0 ? Color.moneyOverspent : Color.textSecondary)
+					.valueChange(amount)
+			}
+		}
+		.padding(.horizontal, Spacing.s2)
+		.frame(height: Size.control)
+		.task(id: account.figure) {
+			guard case .typed(let text, let owed) = account.figure else { return }
+			read = await flow.evaluate(text).map { owed ? -$0 : $0 }
+		}
+	}
+}
+
+private struct PreviewRow: View {
+	let symbol: String
+	let title: String
+	let isCurrent: Bool
+
+	var body: some View {
+		Label(title, systemImage: symbol)
+			.font(.text(.body))
+			.foregroundStyle(.textPrimary)
+			.padding(.horizontal, Spacing.s2)
+			.frame(maxWidth: .infinity, minHeight: Size.control, alignment: .leading)
+			.background(isCurrent ? Color.surfaceSelected : .clear, in: .rect(cornerRadius: Radius.control))
+	}
+}
+
+private struct PreviewMain: View {
+	let flow: OnboardingFlow
+	@State private var paycheck: Int64?
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s5) {
+			if let sheet = flow.previewSheet {
+				ToBudgetPreview(sheet: sheet, format: flow.format)
+					.motionTransition(.reveal)
+			}
+			if let expected = expectedLine {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
+					Text(OnboardingWords.Preview.expected)
+						.font(.text(.caption, weight: .semibold))
+						.foregroundStyle(.textSecondary)
+					Text(expected)
+						.font(.text(.body))
+						.foregroundStyle(.textPrimary)
+						.accessibilityIdentifier("onboarding.preview.paycheck")
+				}
+				.motionTransition(.reveal)
+			}
+			EnvelopePreview(flow: flow)
+		}
+		.padding(Spacing.s5)
+		.motion(.settle, value: expectedLine)
+		.task(id: flow.paycheckText) {
+			paycheck = await flow.evaluate(flow.paycheckText)
+		}
+	}
+
+	/// BL-5 rule 8: the paycheck shows as expected, never added to To Budget.
+	private var expectedLine: String? {
+		if let bill = flow.paycheckBill, let amount = bill.scheduledAmount {
+			return OnboardingWords.Preview.paycheck(flow.format.currency(amount), every: flow.cadence)
+		}
+		guard !flow.hasBudget, flow.cadence != .varies, let paycheck, paycheck > 0 else { return nil }
+		return OnboardingWords.Preview.paycheck(flow.format.currency(paycheck), every: flow.cadence)
+	}
+}
+
+private struct ToBudgetPreview: View {
+	let sheet: BudgetMonth
+	let format: MoneyFormat
+
+	var body: some View {
+		let done = sheet.allAssigned
+		let over = sheet.toBudget < 0
+		HStack(spacing: Spacing.s3) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
+				Text(OnboardingWords.Preview.toBudget)
+					.font(.text(.body, weight: .semibold))
+				if done {
+					Text(ToBudgetWords.allAssigned)
+						.font(.text(.title, weight: .bold))
+						.motionTransition(.fade)
+				} else {
+					Text(format.currency(sheet.toBudget))
+						.font(.figures(.title, weight: .bold))
+						.valueChange(sheet.toBudget)
+						.motionTransition(.fade)
+				}
+			}
+			Spacer(minLength: 0)
+			if done {
+				Image(systemName: "checkmark.circle.fill")
+					.font(.text(.title))
+					.motionTransition(.fade)
+			}
+		}
+		.foregroundStyle(done ? Color.textOnToBudgetDone : Color.textOnAccent)
+		.padding(Spacing.s4)
+		.frame(maxWidth: Size.dialogConfirm, alignment: .leading)
+		.background(over ? Color.toBudgetOver : done ? Color.toBudgetDone : Color.accentFill, in: .rect(cornerRadius: Radius.section))
+		.motion(.sheet, value: done)
+		.accessibilityIdentifier("onboarding.preview.toBudget")
+	}
+}
+
+private struct EnvelopePreview: View {
+	let flow: OnboardingFlow
+
+	var body: some View {
+		if let sheet = flow.previewSheet, flow.step == .assign || flow.step == .bankFile || flow.step == .backups {
+			rows(sheet)
+		} else if !flow.picks.groups.isEmpty {
+			picked
+		} else {
+			Text(OnboardingWords.Preview.noEnvelopes)
+				.font(.text(.body))
+				.foregroundStyle(.textTertiary)
+		}
+	}
+
+	private var picked: some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			ForEach(flow.picks.groups.filter { $0.envelopes.contains(where: \.isPicked) }) { group in
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					groupTitle(group.name)
+					ForEach(group.envelopes.filter(\.isPicked)) { envelope in
+						VStack(alignment: .leading, spacing: Spacing.s1) {
+							Text(envelope.name)
+								.font(.text(.body))
+								.foregroundStyle(.textPrimary)
+							Capsule().fill(Color.track).frame(height: Size.bar)
+						}
+						.padding(.vertical, Spacing.s1)
+						.motionTransition(.reveal)
+					}
+				}
+			}
+		}
+		.motion(.settle, value: flow.picks.groups.flatMap(\.envelopes).filter(\.isPicked).map(\.id))
+	}
+
+	private func rows(_ sheet: BudgetMonth) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			ForEach(sheet.groups.filter { !$0.isIncome && !$0.hidden && $0.envelopes.contains { !$0.hidden } }, id: \.id) { group in
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					groupTitle(group.name)
+					ForEach(group.envelopes.filter { !$0.hidden }, id: \.id) { envelope in
+						VStack(alignment: .leading, spacing: Spacing.s1) {
+							HStack {
+								Text(envelope.name)
+									.font(.text(.body))
+									.foregroundStyle(.textPrimary)
+								Spacer(minLength: Spacing.s2)
+								AvailableLabel(amount: envelope.available, tone: envelope.tone.design, format: flow.format)
+							}
+							DrainBar(fill: envelope.fill, tone: envelope.tone.design)
+						}
+						.padding(.vertical, Spacing.s1)
+					}
+				}
+			}
+		}
+	}
+
+	private func groupTitle(_ name: String) -> some View {
+		Text(name)
+			.font(.text(.caption, weight: .semibold))
+			.foregroundStyle(.textSecondary)
+	}
+}

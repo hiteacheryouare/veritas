@@ -7,7 +7,7 @@ public enum AppPreferences {
 	nonisolated(unsafe) public static var store: UserDefaults = defaultStore()
 
 	/// The key prefixes these preferences use, so a test launch can seed them from its arguments.
-	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", ExperienceLevel.storageKey]
+	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", "seasonal.", "celebrate.", ExperienceLevel.storageKey]
 
 	private static func defaultStore() -> UserDefaults {
 		#if DEBUG

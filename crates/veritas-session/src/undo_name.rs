@@ -138,8 +138,8 @@ undo_names! {
 	ChangeSymbolPosition => "Change Symbol Position",
 	ChangeSymbolSpacing => "Change Symbol Spacing",
 	ChangeTaxBucket => "Change Tax Bucket",
+	ChangeTaxBuckets => "Change Tax Buckets",
 	ChangeTaxTag => "Change Tax Tag",
-	ChangeTypicalDeposit => "Change Typical Deposit",
 
 	SetTagColor => "Set Tag Color",
 	CreateTag => "Create Tag",

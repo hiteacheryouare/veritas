@@ -73,8 +73,16 @@ public final class OnboardingFlow: Identifiable {
 	public var source = Source.fresh
 	public var experience = Experience.new
 	public var paycheckText = ""
-	public var cadence = DepositCadence.everyTwoWeeks
+	public var cadence = DepositCadence.everyTwoWeeks { didSet { checkPayday() } }
 	public private(set) var paycheckProblem: String?
+	/// Off until the person says they know the next payday, so no date reads as an answer they didn't give.
+	public var picksNextPayday = false { didSet { checkPayday() } }
+	public var nextPayday = AppClock.shared.now { didSet { checkPayday() } }
+	/// What the core makes of the picked payday (docs/finance/bills.md BL-5 rules 16 and 17).
+	public private(set) var payday: PaycheckDates?
+	public private(set) var paydayProblem: String?
+	/// The paycheck bill the core made from the answer (docs/finance/bills.md BL-5), once the budget exists.
+	public private(set) var paycheckBill: BillSummary?
 	public private(set) var found: ImportSummary?
 	/// The line the ready screen says about the month that was imported.
 	public private(set) var readyLine: String?
@@ -109,6 +117,7 @@ public final class OnboardingFlow: Identifiable {
 	@ObservationIgnored private var previousDocument: URL?
 	@ObservationIgnored private var depositAccountID: String?
 	private var didImport = false
+	private var pickedSheet: BudgetMonth?
 	@ObservationIgnored private var isAdvancing = false
 	/// The person answered the experience question. It's kept once the flow finishes.
 	@ObservationIgnored private var choseExperience = false
@@ -128,6 +137,20 @@ public final class OnboardingFlow: Identifiable {
 		} else {
 			previousDocument = open
 		}
+	}
+
+	/// How the open budget writes money, for the preview.
+	public var format: MoneyFormat { workspace.format }
+
+	/// The accounts of the budget this flow made, as the sidebar groups them.
+	public var createdAccountGroups: [SidebarGroup]? {
+		ownsOpenBudget ? workspace.overview?.accountGroups : nil
+	}
+
+	/// The first month of the budget this flow made, as the core last read it.
+	public var previewSheet: BudgetMonth? {
+		guard ownsOpenBudget else { return nil }
+		return assign?.sheet ?? pickedSheet
 	}
 
 	/// Whether the budget that is open is the one this flow made or imported.
@@ -372,21 +395,61 @@ public final class OnboardingFlow: Identifiable {
 
 	// MARK: Setup
 
+	/// Asks the core about the picked payday as it changes, so a refusal shows at the question.
+	private func checkPayday() {
+		payday = nil
+		paydayProblem = nil
+		guard let picked = pickedPayday else { return }
+		do {
+			payday = try paycheckDates(cadence: cadence, nextPayday: picked, today: WorkspaceModel.today())
+		} catch FfiError.Invalid(let reason) {
+			paydayProblem = reason
+		} catch {
+			paydayProblem = OnboardingWords.Income.cannotCheckPayday
+		}
+	}
+
+	/// The picked payday as the core takes it, when there's one to send.
+	private var pickedPayday: String? {
+		picksNextPayday && cadence != .varies ? CivilDate.text(nextPayday) : nil
+	}
+
+	/// The picked payday checked again when the bill is made, a step or more
+	/// after the question. A pick that went stale in between, such as today's
+	/// date once midnight passes, falls back to the core's guess (rule 5)
+	/// instead of a refusal after the budget already exists.
+	private var paydayStillGood: String? {
+		guard let picked = pickedPayday else { return nil }
+		let dates = try? paycheckDates(cadence: cadence, nextPayday: picked, today: WorkspaceModel.today())
+		return dates == nil ? nil : picked
+	}
+
 	private func checkPaycheck() async -> Bool {
+		guard paydayProblem == nil || paycheckText.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
 		paycheckProblem = nil
 		let text = paycheckText.trimmingCharacters(in: .whitespaces)
 		guard !text.isEmpty else { return true }
 		do {
-			_ = try await library.evaluateAmount(text, style: setup.numberStyle)
+			guard try await library.evaluateAmount(text, style: setup.numberStyle) > 0 else {
+				paycheckProblem = OnboardingWords.Income.notOneAmount
+				return false
+			}
 			return true
 		} catch {
-			paycheckProblem = "Can't read \(text) as an amount."
+			paycheckProblem = OnboardingWords.Income.cannotRead(text)
 			return false
 		}
 	}
 
+	/// What the core reads a typed amount as, for the preview. `nil` when it can't read it.
+	public func evaluate(_ text: String) async -> Int64? {
+		let text = text.trimmingCharacters(in: .whitespaces)
+		guard !text.isEmpty else { return nil }
+		return try? await library.evaluateAmount(text, style: setup.numberStyle)
+	}
+
 	/// The net amount that lands in the account per paycheck, in minor units, when one was given.
-	private func typicalDepositAmount() async -> Int64? {
+	private func paycheckAmount() async -> Int64? {
 		let text = paycheckText.trimmingCharacters(in: .whitespaces)
 		guard !text.isEmpty, let amount = try? await library.evaluateAmount(text, style: setup.numberStyle), amount > 0 else { return nil }
 		return amount
@@ -411,7 +474,7 @@ public final class OnboardingFlow: Identifiable {
 		isWorking = true
 		defer { isWorking = false }
 		guard let budget = await setup.budget() else { return }
-		let amount = await typicalDepositAmount()
+		let amount = await paycheckAmount()
 		let before = workspace.overview?.document
 		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishCreating(since: before, depositing: amount) }
 		await workspace.createBudget(budget, then: finish)
@@ -427,7 +490,9 @@ public final class OnboardingFlow: Identifiable {
 		hasBudget = true
 		depositAccountID = await depositAccount()
 		if let amount {
-			_ = await workspace.perform(.setTypicalDeposit(deposit: TypicalDepositInput(amount: amount, cadence: cadence, accountId: depositAccountID)))
+			_ = await workspace.perform(.createPaycheckBill(amount: amount, cadence: cadence, accountId: depositAccountID, nextPayday: paydayStillGood))
+			paycheckBill = await workspace.report { try await $0.bills(today: WorkspaceModel.today()) }?
+				.first { $0.isIncome && $0.name == OnboardingWords.paycheckBillName }
 		}
 		await loadPicks()
 		moveOn()
@@ -435,6 +500,7 @@ public final class OnboardingFlow: Identifiable {
 
 	private func loadPicks() async {
 		guard let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth()) else { return }
+		pickedSheet = sheet
 		picks.load(from: sheet, keepingChoices: true, alsoPicking: loanEnvelopes)
 	}
 

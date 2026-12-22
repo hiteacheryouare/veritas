@@ -119,12 +119,27 @@ struct SidebarView: View {
 			if items != pinned { pinned = items }
 		}
 		.safeAreaBar(edge: .top, spacing: 0) {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				SidebarLockup()
-				BudgetSwitcher(model: model)
+			SeasonalReader(model: model) { seasonal in
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					SidebarLockup(seasonal: seasonal)
+					VStack(alignment: .leading, spacing: Spacing.s0) {
+						BudgetSwitcher(model: model)
+						if let age = seasonal.budgetAge {
+							Text(SeasonalWords.birthday(age))
+								.font(.text(.caption))
+								.foregroundStyle(.textSecondary)
+								.accessibilityIdentifier("sidebar.birthday")
+						}
+					}
+				}
+				.padding(.horizontal, Spacing.s4)
+				.padding(.vertical, Spacing.s2)
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.background {
+					SeasonalHeaderLayer(state: seasonal, lockupCenter: CGPoint(x: Spacing.s4 + VeritasLockup.width(capHeight: SidebarLockup.capHeight) / 2, y: Spacing.s2 + SidebarLockup.capHeight))
+				}
+				.clipped()
 			}
-			.padding(.horizontal, Spacing.s4)
-			.padding(.vertical, Spacing.s2)
 		}
 		.safeAreaBar(edge: .bottom, spacing: 0) {
 			SettingsRow(isCurrent: model.isSettingsShown) {

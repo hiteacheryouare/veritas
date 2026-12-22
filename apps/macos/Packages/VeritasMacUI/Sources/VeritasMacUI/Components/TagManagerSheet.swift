@@ -13,7 +13,7 @@ struct TagManagerSheet: View {
 	var body: some View {
 		TakeoverDialog("Tags") {
 			if tags.isEmpty {
-				EmptyState("No tags yet", symbol: "number", message: "Type # and a word in any note to tag it, and the tag shows up here.")
+				EmptyState(titles: DelightWords.Empty.tagsTitles, symbol: "number", message: DelightWords.Empty.tagsMessage)
 			} else {
 				VStack(spacing: 0) {
 					ForEach(tags, id: \.name) { tag in

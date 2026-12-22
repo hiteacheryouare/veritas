@@ -207,6 +207,8 @@ struct SettingsPopup: View {
 				}
 				OtherAIAppsSettingsView(model: model)
 			}
+		case .advanced:
+			AdvancedSettingsView()
 		}
 	}
 
@@ -304,6 +306,7 @@ private struct AppearanceSettingsView: View {
 	@AppStorage(AppearanceSetting.storageKey) private var appearance = AppearanceSetting.system
 
 	var body: some View {
+		VStack(alignment: .leading, spacing: 0) {
 		GroupedRows {
 			LabeledRow("Appearance") {
 				Picker("Appearance", selection: $appearance) {
@@ -324,6 +327,9 @@ private struct AppearanceSettingsView: View {
 			.padding(Spacing.s4)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.settingsTarget("appearance.accent")
+		}
+		SeasonalSettingsRows()
+			.padding(.top, Spacing.s5)
 		}
 		.padding(Spacing.s5)
 		.frame(maxWidth: 640, alignment: .leading)

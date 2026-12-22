@@ -22,6 +22,7 @@ struct LessonReplayView: View {
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s4)
 			LessonView(lesson: lesson, celebrates: celebrates, isReplay: true, finish: close)
+				.frame(maxWidth: OnboardingLayout.narrowColumn)
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.background(.surfaceWindow)

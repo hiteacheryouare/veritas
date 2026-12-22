@@ -267,7 +267,7 @@ struct BudgetScreen: View {
 						if !workspace.isDense, !screen.goals.isEmpty {
 							HStack(spacing: Spacing.s4) {
 								ForEach(screen.goals.prefix(2)) { goal in
-									GoalCard(goal: goal, format: screen.format)
+									GoalCard(goal: goal, format: screen.format, isOwnEdit: { workspace.isRightAfterOwnEdit })
 								}
 							}
 						}
@@ -368,6 +368,12 @@ struct MonthStepper: View {
 				previous: { Task { await screen.previousMonth() } },
 				next: { Task { await screen.nextMonth() } }
 			)
+			.overlay {
+				SeasonalReader(model: screen.workspace) { seasonal in
+					let showsStartingJanuary = screen.sheets.count == 1 && screen.sheet.map { seasonal.sparkles(year: $0.month.year, month: $0.month.month) } == true
+					NewYearSparkle(marker: showsStartingJanuary ? seasonal.marker(for: .newYear) : nil)
+				}
+			}
 			.help("Previous or next month (⌘← ⌘→)")
 			// With several months, Today is rarely needed, so it takes no room until it shows.
 			if screen.sheets.count < 2 || screen.isAwayFromThisMonth() {

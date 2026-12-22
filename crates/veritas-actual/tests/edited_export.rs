@@ -99,7 +99,8 @@ fn plain(id: &str, account: &AccountId, day: u32, amount: i64) -> Transaction {
 	}
 }
 
-const TYPICAL_DEPOSIT: &str = r#"{"amount":240000,"cadence":"every_two_weeks"}"#;
+const CSV_MAPPINGS: &str =
+	r#"[{"signature":"date,amount,payee","columns":{"date":0,"amount":1,"payee":2}}]"#;
 
 /// A budget edit, a new transaction, a transfer between two on-budget
 /// accounts and a deletion, plus Veritas-only rows on the same category.
@@ -201,7 +202,7 @@ fn edit_in_veritas(store: &mut Store, data: &BudgetData, picks: &Picks) {
 		)
 		.unwrap();
 	writer
-		.put_setting(SettingKey::TypicalDeposit, None, Some(TYPICAL_DEPOSIT))
+		.put_setting(SettingKey::CsvMappings, None, Some(CSV_MAPPINGS))
 		.unwrap();
 	writer.commit().unwrap();
 }
@@ -270,9 +271,9 @@ fn edited_export(scratch: &Scratch) -> (PathBuf, Picks, BudgetData) {
 			.unwrap()
 			.data
 			.settings
-			.get(&SettingKey::TypicalDeposit)
+			.get(&SettingKey::CsvMappings)
 			.map(String::as_str),
-		Some(TYPICAL_DEPOSIT),
+		Some(CSV_MAPPINGS),
 		"the setting reads back from the file"
 	);
 	let (_, audit) = store.open_audit().unwrap();
@@ -394,7 +395,7 @@ fn veritas_rows_survive_actuals_reexport_of_an_edited_budget_r_io_6() {
 		"\"hsa\"",
 		"veritas-groceries",
 		"\"asset\"",
-		"paycheck.typical_deposit",
+		"import.csv.mappings",
 	] {
 		assert!(
 			before.iter().any(|section| section.contains(needle)),

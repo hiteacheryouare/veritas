@@ -11,6 +11,21 @@ public enum WrappedWords {
 		"Watch \(year) Wrapped"
 	}
 
+	/// The wall's title. A plain String, so the year never takes a grouping separator.
+	public static func wallTitle(_ year: Int32) -> String {
+		"That was \(String(year))."
+	}
+
+	/// The Next button on the last moment, which opens the wall.
+	public static let showTheWholeYear = "Show the whole year"
+
+	/// The story's foot: the budget and the year, joined by a middle dot.
+	public static func credit(budget: String, year: Int32) -> String {
+		"\(budget) · \(String(year))"
+	}
+
+	public static let saveAsPDF = "Save as PDF…"
+
 	/// VAL-13.1, written only from the report's `assetsPastUpdateAtEnd`.
 	public static func pastUpdate(_ count: UInt32) -> String? {
 		switch count {

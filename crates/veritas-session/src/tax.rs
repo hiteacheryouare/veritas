@@ -28,6 +28,11 @@ pub struct CategoryBucket {
 	/// Charitable giving on an income category, so its rows count as
 	/// negative (TAX-4). Allowed; the app says so in a plain note.
 	pub opposite_direction: bool,
+	/// A stored bucket id Veritas doesn't know, which counts nowhere
+	/// (TAX-3.6) and shows as "Unknown bucket" until it's replaced (TAX-10).
+	pub unknown_bucket: bool,
+	/// Archived, so the app labels it "Archived" rather than "Hidden" (TAX-10).
+	pub archived: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,16 +63,16 @@ pub fn tax_setup(data: &BudgetData) -> TaxSetup {
 		.values()
 		.filter(|category| !category.tombstone)
 		.map(|category| {
-			let bucket = data
-				.category_meta
-				.get(&category.id)
-				.and_then(|meta| meta.tax_bucket.as_deref())
-				.and_then(Bucket::parse);
+			let meta = data.category_meta.get(&category.id);
+			let stored = meta.and_then(|meta| meta.tax_bucket.as_deref());
+			let bucket = stored.and_then(Bucket::parse);
 			CategoryBucket {
 				category: category.id.clone(),
 				bucket,
 				opposite_direction: bucket
 					.is_some_and(|bucket| opposite(data, &category.id, bucket)),
+				unknown_bucket: stored.is_some() && bucket.is_none(),
+				archived: meta.is_some_and(|meta| meta.archived_on.is_some()),
 			}
 		})
 		.collect();
@@ -88,7 +93,8 @@ pub fn tax_setup(data: &BudgetData) -> TaxSetup {
 }
 
 /// A bucket, or `None` to clear it. `none` is never stored on a category:
-/// it only means something on a tag (TAX-2).
+/// it only means something on a tag (TAX-2). Keeping what is stored writes
+/// nothing.
 pub fn set_category_tax_bucket(
 	data: &BudgetData,
 	category: &CategoryId,
@@ -101,15 +107,15 @@ pub fn set_category_tax_bucket(
 			entity: "category",
 			id: category.to_string(),
 		})?;
-	let meta = data
-		.category_meta
-		.get(category)
-		.cloned()
-		.unwrap_or(CategoryMeta {
-			kind: None,
-			tax_bucket: None,
-			archived_on: None,
-		});
+	let stored = data.category_meta.get(category);
+	if stored.and_then(|meta| meta.tax_bucket.as_deref()) == bucket.map(Bucket::id) {
+		return Ok(Vec::new());
+	}
+	let meta = stored.cloned().unwrap_or(CategoryMeta {
+		kind: None,
+		tax_bucket: None,
+		archived_on: None,
+	});
 	Ok(vec![Row::CategoryMeta(CategoryMetaRow {
 		category: category.clone(),
 		meta: CategoryMeta {
@@ -117,6 +123,61 @@ pub fn set_category_tax_bucket(
 			..meta
 		},
 	})])
+}
+
+/// Categories' buckets and tags' meanings as one change, each written as
+/// `set_category_tax_bucket` or `set_tax_tag` writes it. Every category
+/// must be live and every tag valid, or nothing is written. An entry that
+/// keeps what is stored writes nothing, so a batch that changes nothing is
+/// no change at all. A category or tag named twice takes its last entry.
+pub fn set_tax_buckets(
+	data: &BudgetData,
+	categories: &[(CategoryId, Option<Bucket>)],
+	tags: &[(String, Option<TagMeaning>)],
+) -> Result<Vec<Row>, CoreError> {
+	let mut rows = Vec::new();
+	for (category, bucket) in last_entries(
+		categories
+			.iter()
+			.map(|(category, bucket)| Ok((category.clone(), *bucket))),
+	)? {
+		rows.extend(set_category_tax_bucket(data, &category, bucket)?);
+	}
+	let tags = last_entries(
+		tags.iter()
+			.map(|(typed, meaning)| Ok((named_tag(typed)?, *meaning))),
+	)?;
+	for (tag, meaning) in tags {
+		rows.extend(set_tax_tag(data, &tag, meaning)?);
+	}
+	Ok(rows)
+}
+
+/// `tag_text`, with a refusal that names the tag, since a batch holds many.
+fn named_tag(typed: &str) -> Result<String, CoreError> {
+	tag_text(typed).map_err(|error| match error {
+		CoreError::Invalid(reason) => {
+			let shown = typed.strip_prefix('#').unwrap_or(typed);
+			CoreError::Invalid(format!("We can't map #{shown}. {reason}"))
+		}
+		other => other,
+	})
+}
+
+/// Each key once, in the order first named, with its last value, so an
+/// earlier entry for a key never reaches the stored data.
+fn last_entries<K: PartialEq, V>(
+	entries: impl Iterator<Item = Result<(K, V), CoreError>>,
+) -> Result<Vec<(K, V)>, CoreError> {
+	let mut kept: Vec<(K, V)> = Vec::new();
+	for entry in entries {
+		let (key, value) = entry?;
+		match kept.iter_mut().find(|(seen, _)| *seen == key) {
+			Some(slot) => slot.1 = value,
+			None => kept.push((key, value)),
+		}
+	}
+	Ok(kept)
 }
 
 /// The tag as Actual's `extractTagsFromText` would read it (TAX-1): one

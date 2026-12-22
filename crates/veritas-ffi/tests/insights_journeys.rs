@@ -27,7 +27,7 @@ use std::thread::Thread;
 use serde_json::{Value, json};
 use veritas_ffi::{
 	CancelToken, Command, DepositCadence, EntityKind, FfiError, Month, NumberStyle, Session,
-	TaxBucket, TaxSummary, TaxTagMeaning, TransactionDraft, TypicalDeposit, TypicalDepositInput,
+	TaxBucket, TaxBucketChange, TaxSummary, TaxTagChange, TaxTagMeaning, TransactionDraft,
 	WrappedFact, WrappedReport,
 };
 
@@ -1413,76 +1413,6 @@ fn the_entity_name_is_one_undo_step_survives_a_reopen_and_actual_reads_the_file(
 	);
 }
 
-#[test]
-fn the_typical_deposit_survives_undo_a_reopen_and_rides_in_the_exported_file() {
-	let scratch = Scratch::new("typical-deposit");
-	let session = import(&scratch);
-	assert_eq!(session.typical_deposit().unwrap(), None);
-
-	let deposit = TypicalDepositInput {
-		amount: 240_000,
-		cadence: DepositCadence::EveryTwoWeeks,
-		account_id: Some(CHECKING.to_owned()),
-	};
-	perform(
-		&session,
-		Command::SetTypicalDeposit {
-			deposit: Some(deposit.clone()),
-		},
-	);
-	let expected = TypicalDeposit {
-		amount: 240_000,
-		cadence: DepositCadence::EveryTwoWeeks,
-		account_id: Some(CHECKING.to_owned()),
-	};
-	assert_eq!(session.typical_deposit().unwrap(), Some(expected.clone()));
-	refused(
-		&session,
-		Command::SetTypicalDeposit {
-			deposit: Some(TypicalDepositInput {
-				amount: 0,
-				..deposit.clone()
-			}),
-		},
-	);
-
-	session.undo().unwrap();
-	assert_eq!(session.typical_deposit().unwrap(), None);
-	session.redo().unwrap();
-
-	let session = reopen(&scratch, session);
-	assert_eq!(session.typical_deposit().unwrap(), Some(expected));
-
-	let Some(oracle) = oracle() else {
-		return;
-	};
-	let zip = scratch.join("deposit.zip");
-	export(&session, &zip);
-	let dump = node(&oracle, &["dump", &zip]);
-	let meta = veritas_rows(&dump, "veritas_meta", "key");
-	assert!(
-		meta.contains(&(
-			"paycheck.typical_deposit".to_owned(),
-			format!(r#"{{"amount":240000,"cadence":"every_two_weeks","account_id":"{CHECKING}"}}"#)
-		)),
-		"{meta:?}"
-	);
-	assert!(
-		!actual_tables(&dump).to_string().contains("typical_deposit"),
-		"no Actual table holds it"
-	);
-
-	perform(&session, Command::SetTypicalDeposit { deposit: None });
-	let cleared = scratch.join("cleared.zip");
-	export(&session, &cleared);
-	let dump = node(&oracle, &["dump", &cleared]);
-	assert!(
-		!veritas_rows(&dump, "veritas_meta", "key")
-			.iter()
-			.any(|(key, _)| key == "paycheck.typical_deposit")
-	);
-}
-
 fn tax_summary(session: &Session) -> TaxSummary {
 	block_on(session.tax_summary(2027, CancelToken::new())).unwrap()
 }
@@ -1682,6 +1612,221 @@ fn tax_setup_drives_the_tax_summary_and_survives_undo_a_reopen_and_actual() {
 			("notax".to_owned(), "none".to_owned()),
 			("school".to_owned(), "education".to_owned()),
 		]
+	);
+}
+
+fn buckets(session: &Session) -> Vec<(String, TaxBucket)> {
+	let mut set: Vec<(String, TaxBucket)> = session
+		.tax_setup()
+		.unwrap()
+		.categories
+		.into_iter()
+		.filter_map(|line| Some((line.category_id, line.bucket?)))
+		.collect();
+	set.sort_by(|a, b| a.0.cmp(&b.0));
+	set
+}
+
+fn tag_meanings(session: &Session) -> Vec<(String, Option<TaxTagMeaning>)> {
+	session
+		.tax_setup()
+		.unwrap()
+		.tags
+		.into_iter()
+		.map(|mapping| (mapping.tag, mapping.meaning))
+		.collect()
+}
+
+fn changes(
+	categories: &[(&str, Option<TaxBucket>)],
+	tags: &[(&str, Option<TaxTagMeaning>)],
+) -> Command {
+	Command::SetTaxBuckets {
+		categories: categories
+			.iter()
+			.map(|(category, bucket)| TaxBucketChange {
+				category_id: (*category).to_owned(),
+				bucket: *bucket,
+			})
+			.collect(),
+		tags: tags
+			.iter()
+			.map(|(tag, meaning)| TaxTagChange {
+				tag: (*tag).to_owned(),
+				meaning: *meaning,
+			})
+			.collect(),
+	}
+}
+
+#[test]
+fn a_batch_of_tax_buckets_and_tags_is_one_change_that_undoes_whole_and_reaches_the_summary() {
+	let scratch = Scratch::new("tax-batch");
+	let session = import(&scratch);
+	let medical = Some(TaxTagMeaning::Bucket {
+		bucket: TaxBucket::Medical,
+	});
+	perform(
+		&session,
+		Command::SetCategoryTaxBucket {
+			category_id: GROCERIES.to_owned(),
+			bucket: Some(TaxBucket::Medical),
+		},
+	);
+	perform(
+		&session,
+		Command::SetTaxTag {
+			tag: "notax".to_owned(),
+			meaning: Some(TaxTagMeaning::Exclude),
+		},
+	);
+	for (amount, category, notes) in [
+		(-10000, HOUSEHOLD, ""),
+		(-5000, HOUSEHOLD, ""),
+		(2000, HOUSEHOLD, ""),
+		(-3000, GROCERIES, ""),
+		(-1500, HOUSEHOLD, "pharmacy #rx"),
+	] {
+		perform(
+			&session,
+			entry(CHECKING, "2027-01-10", amount, category, notes),
+		);
+	}
+	let before = (buckets(&session), tag_meanings(&session));
+	let summary_before = tax_summary(&session);
+	let undo_before = session.state().unwrap().undo_name;
+
+	let unknown = "00000000-0000-0000-0000-000000000000";
+	assert!(matches!(
+		session.perform(changes(
+			&[
+				(HOUSEHOLD, Some(TaxBucket::Charitable)),
+				(unknown, Some(TaxBucket::Medical))
+			],
+			&[("rx", medical)]
+		)),
+		Err(FfiError::NotFound { .. })
+	));
+	assert!(
+		matches!(
+			session.perform(changes(
+				&[(HOUSEHOLD, Some(TaxBucket::Charitable))],
+				&[("rx", medical), ("#rx refill", medical)]
+			)),
+			Err(FfiError::Invalid { message })
+				if message == "We can't map #rx refill. A tag is one word with no spaces or # inside it."
+		),
+		"the refusal names the tag it couldn't read"
+	);
+	assert_eq!(
+		(buckets(&session), tag_meanings(&session)),
+		before,
+		"a refused entry leaves everything as it was"
+	);
+	assert_eq!(session.state().unwrap().undo_name, undo_before);
+
+	let same = session
+		.perform(changes(
+			&[
+				(GROCERIES, Some(TaxBucket::Medical)),
+				(HOUSEHOLD, None),
+				(INCOME, None),
+			],
+			&[("notax", Some(TaxTagMeaning::Exclude)), ("#rx", None)],
+		))
+		.unwrap();
+	assert!(
+		same.entities.is_empty(),
+		"keeping everything is no change: {same:?}"
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name,
+		undo_before,
+		"and no undo step"
+	);
+
+	perform(
+		&session,
+		changes(
+			&[
+				(HOUSEHOLD, Some(TaxBucket::Charitable)),
+				(GROCERIES, None),
+				(INCOME, Some(TaxBucket::W2Income)),
+			],
+			&[("#rx", medical), ("notax", None)],
+		),
+	);
+	let mut expected = vec![
+		(HOUSEHOLD.to_owned(), TaxBucket::Charitable),
+		(INCOME.to_owned(), TaxBucket::W2Income),
+	];
+	expected.sort_by(|a, b| a.0.cmp(&b.0));
+	let after = (buckets(&session), tag_meanings(&session));
+	assert_eq!(after, (expected, vec![("rx".to_owned(), medical)]));
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Change Tax Buckets")
+	);
+	let summary = tax_summary(&session);
+	assert_eq!(
+		total(&summary, TaxBucket::Charitable),
+		Some((13000, 3, false)),
+		"T-1, and the #rx row left it"
+	);
+	assert_eq!(
+		total(&summary, TaxBucket::Medical),
+		Some((1500, 1, false)),
+		"the tag beats Household's bucket (TAX-3.3.5)"
+	);
+
+	session.undo().unwrap();
+	assert_eq!(
+		(buckets(&session), tag_meanings(&session)),
+		before,
+		"one undo restores every bucket and tag"
+	);
+	assert_eq!(tax_summary(&session), summary_before);
+	session.redo().unwrap();
+	assert_eq!(
+		(buckets(&session), tag_meanings(&session)),
+		after,
+		"one redo sets them all again"
+	);
+	assert_eq!(tax_summary(&session), summary);
+
+	let session = reopen(&scratch, session);
+	assert_eq!((buckets(&session), tag_meanings(&session)), after);
+
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	let zip = scratch.join("tax-batch.zip");
+	export(&session, &zip);
+	let dump = node(&oracle, &["dump", &zip]);
+	let mut stored: Vec<(String, String)> = dump["tables"]["veritas_category_meta"]["rows"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter_map(|row| {
+			Some((
+				row["category_id"].as_str()?.to_owned(),
+				row["tax_bucket"].as_str()?.to_owned(),
+			))
+		})
+		.collect();
+	stored.sort();
+	let mut written = vec![
+		(HOUSEHOLD.to_owned(), "charitable".to_owned()),
+		(INCOME.to_owned(), "w2_income".to_owned()),
+	];
+	written.sort();
+	assert_eq!(
+		stored, written,
+		"Actual reads the buckets back as the single command writes them"
+	);
+	assert_eq!(
+		veritas_rows(&dump, "veritas_tax_tag", "tag"),
+		[("rx".to_owned(), "medical".to_owned())]
 	);
 }
 
@@ -2753,4 +2898,895 @@ fn st3_a_budget_with_no_account_groups_sends_the_type_heading_ids() {
 		sheet.net_worth
 	);
 	session.close().unwrap();
+}
+
+fn categories(session: &Session) -> Vec<String> {
+	session
+		.budget_month(NOVEMBER, TODAY.to_owned())
+		.unwrap()
+		.groups
+		.into_iter()
+		.flat_map(|group| group.envelopes)
+		.map(|envelope| envelope.id)
+		.collect()
+}
+
+fn stored_meta(
+	scratch: &Scratch,
+	category: &str,
+) -> Option<(Option<String>, Option<String>, Option<i64>)> {
+	let db = Path::new(&scratch.budget()).join(veritas_session::DB_FILE);
+	let conn =
+		rusqlite::Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+			.unwrap();
+	conn.query_row(
+		"SELECT kind, tax_bucket, archived_on FROM category_meta WHERE category_id = ?1",
+		[category],
+		|row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+	)
+	.ok()
+}
+
+fn with_unknown_bucket(scratch: &Scratch, session: Arc<Session>, category: &str) -> Arc<Session> {
+	session.close().unwrap();
+	let db = Path::new(&scratch.budget()).join(veritas_session::DB_FILE);
+	rusqlite::Connection::open(&db)
+		.unwrap()
+		.execute_batch(&format!(
+			"INSERT INTO category_meta (category_id, tax_bucket) VALUES ('{category}', 'schedule_c')
+			 ON CONFLICT (category_id) DO UPDATE SET tax_bucket = 'schedule_c';"
+		))
+		.unwrap();
+	let session = children::while_no_child_starts(|| {
+		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+	});
+	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	session
+}
+
+#[test]
+fn a_category_named_twice_in_one_batch_takes_its_last_entry() {
+	// contracts/ffi.md v68: "A category or tag named twice takes its last entry."
+	let scratch = Scratch::new("tax-batch-twice");
+	let session = import(&scratch);
+
+	perform(
+		&session,
+		changes(
+			&[(HOUSEHOLD, Some(TaxBucket::Medical)), (HOUSEHOLD, None)],
+			&[],
+		),
+	);
+	assert_eq!(
+		buckets(&session),
+		[],
+		"Household was cleared by its last entry"
+	);
+}
+
+#[test]
+fn a_category_given_two_buckets_in_one_batch_keeps_the_second() {
+	let scratch = Scratch::new("tax-batch-two-buckets");
+	let session = import(&scratch);
+	session
+		.perform(changes(
+			&[
+				(GROCERIES, Some(TaxBucket::Medical)),
+				(GROCERIES, Some(TaxBucket::Charitable)),
+			],
+			&[],
+		))
+		.expect("two different buckets for one category is still one batch");
+	assert_eq!(
+		buckets(&session),
+		[(GROCERIES.to_owned(), TaxBucket::Charitable)]
+	);
+}
+
+#[test]
+fn a_tag_named_twice_in_one_batch_takes_its_last_entry_however_it_is_typed() {
+	let scratch = Scratch::new("tax-tag-twice");
+	let session = import(&scratch);
+	let medical = Some(TaxTagMeaning::Bucket {
+		bucket: TaxBucket::Medical,
+	});
+	perform(
+		&session,
+		Command::SetTaxTag {
+			tag: "rx".to_owned(),
+			meaning: medical,
+		},
+	);
+
+	perform(&session, changes(&[], &[("rx", None), ("#rx", medical)]));
+	assert_eq!(
+		tag_meanings(&session),
+		[("rx".to_owned(), medical)],
+		"#rx is rx, and its last entry keeps Medical"
+	);
+}
+
+#[test]
+fn a_tag_given_two_meanings_in_one_batch_keeps_the_second() {
+	let scratch = Scratch::new("tax-tag-two-meanings");
+	let session = import(&scratch);
+	let medical = Some(TaxTagMeaning::Bucket {
+		bucket: TaxBucket::Medical,
+	});
+	let education = Some(TaxTagMeaning::Bucket {
+		bucket: TaxBucket::Education,
+	});
+	session
+		.perform(changes(&[], &[("school", medical), ("#school", education)]))
+		.expect("two meanings for one tag is still one batch");
+	assert_eq!(tag_meanings(&session), [("school".to_owned(), education)]);
+}
+
+#[test]
+fn a_batch_changes_only_the_bucket_and_keeps_the_envelopes_kind_and_archive() {
+	let scratch = Scratch::new("tax-batch-meta");
+	let session = import(&scratch);
+	perform(
+		&session,
+		Command::SetCategoryKind {
+			category_id: HOUSEHOLD.to_owned(),
+			kind: veritas_ffi::CategoryKind::Savings,
+		},
+	);
+	perform(
+		&session,
+		Command::ArchiveCategory {
+			category_id: HOUSEHOLD.to_owned(),
+		},
+	);
+	let (kind, bucket, archived_on) = stored_meta(&scratch, HOUSEHOLD).unwrap();
+	assert_eq!(kind.as_deref(), Some("savings"));
+	assert_eq!(bucket, None);
+	assert!(archived_on.is_some());
+
+	perform(&session, changes(&[(HOUSEHOLD, Some(TaxBucket::Hsa))], &[]));
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD),
+		Some((kind.clone(), Some("hsa".to_owned()), archived_on)),
+		"TAX-9: every bucket on a savings envelope, and the archive stays"
+	);
+	assert_eq!(
+		buckets(&session),
+		[(HOUSEHOLD.to_owned(), TaxBucket::Hsa)],
+		"an archived envelope's bucket is still listed (TAX-10)"
+	);
+
+	perform(&session, changes(&[(HOUSEHOLD, None)], &[]));
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD),
+		Some((kind.clone(), None, archived_on)),
+		"clearing the bucket leaves the kind and the archive"
+	);
+	session.undo().unwrap();
+	session.undo().unwrap();
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD),
+		Some((kind, None, archived_on)),
+		"undoing both steps puts back exactly what was there"
+	);
+}
+
+#[test]
+fn a_renamed_or_archived_envelope_keeps_counting_in_its_bucket() {
+	// TAX-3.7 and TAX-5: history in a hidden or archived category still
+	// counts, and the detail file names it as it is now.
+	let scratch = Scratch::new("tax-rename");
+	let session = import(&scratch);
+	perform(
+		&session,
+		changes(&[(HOUSEHOLD, Some(TaxBucket::Charitable))], &[]),
+	);
+	for amount in [-10000, -5000, 2000] {
+		perform(
+			&session,
+			entry(CHECKING, "2027-01-10", amount, HOUSEHOLD, ""),
+		);
+	}
+	let counted = total(&tax_summary(&session), TaxBucket::Charitable);
+	assert_eq!(counted, Some((13000, 3, false)));
+
+	perform(
+		&session,
+		Command::RenameCategory {
+			category_id: HOUSEHOLD.to_owned(),
+			name: "Donations".to_owned(),
+		},
+	);
+	perform(
+		&session,
+		Command::ArchiveCategory {
+			category_id: HOUSEHOLD.to_owned(),
+		},
+	);
+	let session = reopen(&scratch, session);
+	assert_eq!(
+		buckets(&session),
+		[(HOUSEHOLD.to_owned(), TaxBucket::Charitable)]
+	);
+	let summary = tax_summary(&session);
+	assert_eq!(total(&summary, TaxBucket::Charitable), counted);
+	let household_rows: Vec<&str> = summary
+		.detail_csv
+		.lines()
+		.filter(|line| line.contains(",charitable,"))
+		.collect();
+	assert_eq!(household_rows.len(), 3, "{}", summary.detail_csv);
+	assert!(
+		household_rows
+			.iter()
+			.all(|line| line.contains(",Donations,archived,")),
+		"{household_rows:?}"
+	);
+}
+
+#[test]
+fn a_deleted_envelope_refuses_the_batch_and_its_moved_history_counts_under_the_target() {
+	let scratch = Scratch::new("tax-delete");
+	let session = import(&scratch);
+	perform(
+		&session,
+		changes(&[(HOUSEHOLD, Some(TaxBucket::Charitable))], &[]),
+	);
+	for amount in [-10000, -5000] {
+		perform(
+			&session,
+			entry(CHECKING, "2027-01-10", amount, HOUSEHOLD, ""),
+		);
+	}
+	perform(
+		&session,
+		Command::DeleteCategoryMovingHistory {
+			category_id: HOUSEHOLD.to_owned(),
+			to_category_id: GROCERIES.to_owned(),
+		},
+	);
+	assert_eq!(buckets(&session), [], "a deleted envelope isn't listed");
+	assert_eq!(
+		total(&tax_summary(&session), TaxBucket::Charitable),
+		None,
+		"TAX-3.7: the rows follow Groceries, which has no bucket"
+	);
+
+	let undo_before = session.state().unwrap().undo_name;
+	assert!(matches!(
+		session.perform(changes(
+			&[
+				(GROCERIES, Some(TaxBucket::Medical)),
+				(HOUSEHOLD, Some(TaxBucket::Medical))
+			],
+			&[]
+		)),
+		Err(FfiError::NotFound { .. })
+	));
+	assert_eq!(buckets(&session), [], "nothing written");
+	assert_eq!(session.state().unwrap().undo_name, undo_before);
+
+	perform(
+		&session,
+		changes(&[(GROCERIES, Some(TaxBucket::Charitable))], &[]),
+	);
+	assert_eq!(
+		total(&tax_summary(&session), TaxBucket::Charitable),
+		Some((15000, 2, false)),
+		"the moved rows count under Groceries' bucket"
+	);
+	session.undo().unwrap();
+	session.undo().unwrap();
+	assert_eq!(
+		buckets(&session),
+		[(HOUSEHOLD.to_owned(), TaxBucket::Charitable)],
+		"undoing the delete brings back Household and its bucket"
+	);
+	assert_eq!(
+		total(&tax_summary(&session), TaxBucket::Charitable),
+		Some((15000, 2, false))
+	);
+}
+
+#[test]
+fn one_batch_over_every_envelope_and_many_tags_undoes_and_reopens_whole() {
+	let scratch = Scratch::new("tax-many");
+	let session = import(&scratch);
+	let all = [
+		TaxBucket::W2Income,
+		TaxBucket::InterestIncome,
+		TaxBucket::BusinessIncome,
+		TaxBucket::BusinessExpense,
+		TaxBucket::Charitable,
+		TaxBucket::Medical,
+		TaxBucket::Education,
+		TaxBucket::Hsa,
+		TaxBucket::RetirementContribution,
+		TaxBucket::TaxesWithheld,
+	];
+	let envelopes = categories(&session);
+	assert!(envelopes.len() > all.len(), "{} envelopes", envelopes.len());
+	let tag_names: Vec<String> = (0..60).map(|n| format!("tag{n:02}")).collect();
+	let command = Command::SetTaxBuckets {
+		categories: envelopes
+			.iter()
+			.enumerate()
+			.map(|(n, id)| TaxBucketChange {
+				category_id: id.clone(),
+				bucket: Some(all[n % all.len()]),
+			})
+			.collect(),
+		tags: tag_names
+			.iter()
+			.enumerate()
+			.map(|(n, tag)| TaxTagChange {
+				tag: tag.clone(),
+				meaning: if n % 11 == 10 {
+					Some(TaxTagMeaning::Exclude)
+				} else {
+					Some(TaxTagMeaning::Bucket {
+						bucket: all[n % 11],
+					})
+				},
+			})
+			.collect(),
+	};
+	let before = (buckets(&session), tag_meanings(&session));
+	let undo_before = session.state().unwrap().undo_name;
+	perform(&session, command);
+	let after = (buckets(&session), tag_meanings(&session));
+	assert_eq!(after.0.len(), envelopes.len());
+	assert_eq!(after.1.len(), tag_names.len());
+
+	session.undo().unwrap();
+	assert_eq!((buckets(&session), tag_meanings(&session)), before);
+	assert_eq!(
+		session.state().unwrap().undo_name,
+		undo_before,
+		"it was one step"
+	);
+	session.redo().unwrap();
+	let session = reopen(&scratch, session);
+	assert_eq!((buckets(&session), tag_meanings(&session)), after);
+}
+
+#[test]
+fn an_envelope_with_an_unknown_stored_bucket_is_listed_so_the_app_can_say_unknown_bucket() {
+	// TAX-10: a bucket id not in TAX-2 "is shown as Unknown bucket, checks
+	// nothing, and can be replaced". The app can only show that if the
+	// setup lists the envelope.
+	let scratch = Scratch::new("tax-unknown-listed");
+	let session = import(&scratch);
+	let session = with_unknown_bucket(&scratch, session, HOUSEHOLD);
+	assert!(
+		session
+			.tax_setup()
+			.unwrap()
+			.categories
+			.iter()
+			.any(|line| line.category_id == HOUSEHOLD),
+		"Household's unknown bucket is listed"
+	);
+}
+
+#[test]
+fn a_batch_replaces_or_clears_an_unknown_stored_bucket() {
+	let scratch = Scratch::new("tax-unknown-replaced");
+	let session = import(&scratch);
+	let session = with_unknown_bucket(&scratch, session, HOUSEHOLD);
+	perform(
+		&session,
+		entry(CHECKING, "2027-01-10", -4000, HOUSEHOLD, ""),
+	);
+	assert_eq!(
+		tax_summary(&session).buckets,
+		[],
+		"TAX-3.6: the unknown id counts nowhere"
+	);
+
+	perform(&session, changes(&[(HOUSEHOLD, None)], &[]));
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD).and_then(|meta| meta.1),
+		None
+	);
+	session.undo().unwrap();
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD)
+			.and_then(|meta| meta.1)
+			.as_deref(),
+		Some("schedule_c"),
+		"undo puts the unknown id back as it was"
+	);
+
+	perform(
+		&session,
+		changes(&[(HOUSEHOLD, Some(TaxBucket::Medical))], &[]),
+	);
+	assert_eq!(
+		total(&tax_summary(&session), TaxBucket::Medical),
+		Some((4000, 1, false))
+	);
+}
+
+#[test]
+fn actual_reads_every_one_of_its_own_tables_the_same_after_a_batch() {
+	let scratch = Scratch::new("tax-actual-untouched");
+	let session = import(&scratch);
+	perform(
+		&session,
+		entry(CHECKING, "2027-01-10", -1500, GROCERIES, "#rx"),
+	);
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	let before_zip = scratch.join("before.zip");
+	export(&session, &before_zip);
+	let before = node(&oracle, &["dump", &before_zip]);
+
+	perform(
+		&session,
+		changes(
+			&[
+				(HOUSEHOLD, Some(TaxBucket::Charitable)),
+				(INCOME, Some(TaxBucket::W2Income)),
+			],
+			&[(
+				"rx",
+				Some(TaxTagMeaning::Bucket {
+					bucket: TaxBucket::Medical,
+				}),
+			)],
+		),
+	);
+	let after_zip = scratch.join("after.zip");
+	export(&session, &after_zip);
+	let after = node(&oracle, &["dump", &after_zip]);
+	assert_eq!(
+		actual_tables(&after),
+		actual_tables(&before),
+		"Actual opens the file and every table and budget figure it owns is as it was"
+	);
+	assert_eq!(
+		veritas_rows(&after, "veritas_tax_tag", "tag"),
+		[("rx".to_owned(), "medical".to_owned())]
+	);
+}
+
+#[test]
+fn the_setup_says_which_envelopes_are_archived_and_which_buckets_it_doesnt_know() {
+	// TAX-10: an archived envelope is labelled "Archived" from the core's flag,
+	// and an unknown id is listed with no bucket so the app can say "Unknown bucket".
+	let scratch = Scratch::new("tax-setup-flags");
+	let session = import(&scratch);
+	perform(
+		&session,
+		changes(
+			&[
+				(HOUSEHOLD, Some(TaxBucket::Charitable)),
+				(GROCERIES, Some(TaxBucket::Medical)),
+			],
+			&[],
+		),
+	);
+	perform(
+		&session,
+		Command::ArchiveCategory {
+			category_id: HOUSEHOLD.to_owned(),
+		},
+	);
+	let lines = session.tax_setup().unwrap().categories;
+	let line = |id: &str| {
+		lines
+			.iter()
+			.find(|line| line.category_id == id)
+			.cloned()
+			.unwrap()
+	};
+	assert!(line(HOUSEHOLD).archived);
+	assert!(!line(GROCERIES).archived);
+	assert!(!line(HOUSEHOLD).unknown_bucket);
+
+	let session = with_unknown_bucket(&scratch, session, GROCERIES);
+	let unknown = session
+		.tax_setup()
+		.unwrap()
+		.categories
+		.into_iter()
+		.find(|line| line.category_id == GROCERIES)
+		.unwrap();
+	assert_eq!((unknown.bucket, unknown.unknown_bucket), (None, true));
+}
+
+#[test]
+fn setting_the_bucket_an_envelope_already_has_is_no_change() {
+	// TAX-10: re-picking the checked bucket, or None on an envelope with no
+	// bucket, writes nothing and adds no undo step.
+	let scratch = Scratch::new("tax-same-bucket");
+	let session = import(&scratch);
+	let set = |bucket: Option<TaxBucket>| Command::SetCategoryTaxBucket {
+		category_id: HOUSEHOLD.to_owned(),
+		bucket,
+	};
+	let untouched = session.state().unwrap().undo_name;
+	perform(&session, set(None));
+	assert_eq!(session.state().unwrap().undo_name, untouched);
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD),
+		None,
+		"no empty row is written"
+	);
+
+	perform(&session, set(Some(TaxBucket::Medical)));
+	let once = session.state().unwrap().undo_name;
+	perform(&session, set(Some(TaxBucket::Medical)));
+	assert_eq!(session.state().unwrap().undo_name, once);
+	session.undo().unwrap();
+	assert_eq!(buckets(&session), []);
+}
+
+#[test]
+fn a_mixed_batch_takes_every_envelopes_and_tags_last_entry_and_actual_reads_it_unchanged() {
+	// contracts/ffi.md v68: "A category or tag named twice takes its last
+	// entry." Tags are case-sensitive (TAX-1), so `RX` is its own tag while
+	// `#rx` is `rx`.
+	let scratch = Scratch::new("tax-batch-mixed");
+	let session = import(&scratch);
+	let medical = Some(TaxTagMeaning::Bucket {
+		bucket: TaxBucket::Medical,
+	});
+	let education = Some(TaxTagMeaning::Bucket {
+		bucket: TaxBucket::Education,
+	});
+	let charitable = Some(TaxTagMeaning::Bucket {
+		bucket: TaxBucket::Charitable,
+	});
+	perform(
+		&session,
+		changes(&[(GROCERIES, Some(TaxBucket::Medical))], &[("rx", medical)]),
+	);
+	perform(
+		&session,
+		entry(CHECKING, "2027-01-10", -1500, GROCERIES, "#rx"),
+	);
+	perform(
+		&session,
+		entry(CHECKING, "2027-01-11", -700, GROCERIES, "#RX"),
+	);
+	perform(
+		&session,
+		entry(CHECKING, "2027-01-12", -4000, HOUSEHOLD, ""),
+	);
+	let oracle = oracle();
+	let before = oracle.as_ref().map(|oracle| {
+		let zip = scratch.join("mixed-before.zip");
+		export(&session, &zip);
+		node(oracle, &["dump", &zip])
+	});
+
+	perform(
+		&session,
+		changes(
+			&[
+				(HOUSEHOLD, Some(TaxBucket::Medical)),
+				(GROCERIES, None),
+				(HOUSEHOLD, None),
+				(GROCERIES, Some(TaxBucket::Education)),
+				(HOUSEHOLD, Some(TaxBucket::Charitable)),
+				(GROCERIES, Some(TaxBucket::Medical)),
+			],
+			&[
+				("rx", None),
+				("RX", charitable),
+				("#rx", education),
+				("#RX", None),
+				("rx", Some(TaxTagMeaning::Exclude)),
+				("RX", education),
+			],
+		),
+	);
+	let changed = |session: &Session| {
+		assert_eq!(
+			buckets(session),
+			[
+				(HOUSEHOLD.to_owned(), TaxBucket::Charitable),
+				(GROCERIES.to_owned(), TaxBucket::Medical),
+			],
+			"each envelope's third entry wins, and Groceries' matches what was stored"
+		);
+		assert_eq!(
+			tag_meanings(session),
+			[
+				("RX".to_owned(), education),
+				("rx".to_owned(), Some(TaxTagMeaning::Exclude)),
+			],
+			"rx and #rx are one tag; RX and #RX are another"
+		);
+		let summary = tax_summary(session);
+		assert_eq!(
+			total(&summary, TaxBucket::Charitable),
+			Some((4000, 1, false))
+		);
+		assert_eq!(
+			total(&summary, TaxBucket::Education),
+			Some((700, 1, false)),
+			"#RX counts under RX's bucket, not rx's"
+		);
+		assert_eq!(
+			total(&summary, TaxBucket::Medical),
+			None,
+			"rx now leaves its row out, so Groceries' bucket counts nothing"
+		);
+	};
+	changed(&session);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Change Tax Buckets")
+	);
+
+	session.undo().unwrap();
+	assert_eq!(
+		buckets(&session),
+		[(GROCERIES.to_owned(), TaxBucket::Medical)]
+	);
+	assert_eq!(tag_meanings(&session), [("rx".to_owned(), medical)]);
+	assert_eq!(
+		total(&tax_summary(&session), TaxBucket::Medical),
+		Some((2200, 2, false)),
+		"undone whole: RX was never mapped, so its row counts under Groceries' bucket"
+	);
+	session.redo().unwrap();
+	changed(&session);
+	let session = reopen(&scratch, session);
+	changed(&session);
+
+	let (Some(oracle), Some(before)) = (oracle, before) else {
+		return;
+	};
+	let zip = scratch.join("mixed-after.zip");
+	export(&session, &zip);
+	let after = node(&oracle, &["dump", &zip]);
+	assert_eq!(
+		actual_tables(&after),
+		actual_tables(&before),
+		"Actual opens the file and every table and budget figure it owns is as it was"
+	);
+	assert_eq!(
+		veritas_rows(&after, "veritas_tax_tag", "tag"),
+		[
+			("RX".to_owned(), "education".to_owned()),
+			("rx".to_owned(), "none".to_owned()),
+		]
+	);
+}
+
+#[test]
+fn a_batch_whose_last_entries_all_keep_whats_stored_writes_nothing_and_takes_no_undo_step() {
+	let scratch = Scratch::new("tax-batch-noop");
+	let session = import(&scratch);
+	let medical = Some(TaxTagMeaning::Bucket {
+		bucket: TaxBucket::Medical,
+	});
+	perform(
+		&session,
+		changes(&[(GROCERIES, Some(TaxBucket::Medical))], &[("rx", medical)]),
+	);
+
+	perform(
+		&session,
+		changes(
+			&[
+				(GROCERIES, None),
+				(GROCERIES, Some(TaxBucket::Charitable)),
+				(GROCERIES, Some(TaxBucket::Medical)),
+				(HOUSEHOLD, Some(TaxBucket::Medical)),
+				(HOUSEHOLD, Some(TaxBucket::Education)),
+				(HOUSEHOLD, None),
+			],
+			&[
+				("#rx", None),
+				("rx", Some(TaxTagMeaning::Exclude)),
+				("#rx", medical),
+				("RX", medical),
+				("#RX", None),
+			],
+		),
+	);
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD),
+		None,
+		"None after two buckets on an envelope with none writes no empty row"
+	);
+	assert_eq!(tag_meanings(&session), [("rx".to_owned(), medical)]);
+	session.undo().unwrap();
+	assert_eq!(
+		(buckets(&session), tag_meanings(&session)),
+		(Vec::new(), Vec::new()),
+		"the one undo takes back the first batch, so the second took no step"
+	);
+	assert!(!session.state().unwrap().can_undo);
+}
+
+#[test]
+fn an_unknown_bucket_counts_in_no_known_total_and_comes_back_on_undo_after_the_menus_none() {
+	// TAX-3.6: an unknown id counts nowhere. TAX-10: it can be replaced,
+	// and undo puts back exactly what was stored.
+	let scratch = Scratch::new("tax-unknown-total");
+	let session = import(&scratch);
+	perform(
+		&session,
+		changes(
+			&[
+				(GROCERIES, Some(TaxBucket::Medical)),
+				(INCOME, Some(TaxBucket::W2Income)),
+			],
+			&[],
+		),
+	);
+	let session = with_unknown_bucket(&scratch, session, HOUSEHOLD);
+	perform(
+		&session,
+		entry(CHECKING, "2027-01-10", -1500, GROCERIES, ""),
+	);
+	perform(
+		&session,
+		entry(CHECKING, "2027-01-11", -4000, HOUSEHOLD, ""),
+	);
+	perform(
+		&session,
+		entry(CHECKING, "2027-01-12", 90000, HOUSEHOLD, ""),
+	);
+	let only_known = |session: &Session| {
+		let summary = tax_summary(session);
+		assert_eq!(
+			summary
+				.buckets
+				.iter()
+				.map(|total| (total.bucket, total.total, total.count))
+				.collect::<Vec<_>>(),
+			[(TaxBucket::Medical, 1500, 1)],
+			"Household's rows reach neither Medical nor W-2 income"
+		);
+		assert_eq!(summary.detail.len(), 1);
+		assert!(!summary.detail_csv.contains("Household"));
+	};
+	only_known(&session);
+	let unknown = |session: &Session| {
+		session
+			.tax_setup()
+			.unwrap()
+			.categories
+			.into_iter()
+			.find(|line| line.category_id == HOUSEHOLD)
+			.map(|line| (line.bucket, line.unknown_bucket))
+	};
+	assert_eq!(unknown(&session), Some((None, true)));
+
+	perform(
+		&session,
+		Command::SetCategoryTaxBucket {
+			category_id: HOUSEHOLD.to_owned(),
+			bucket: None,
+		},
+	);
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD).and_then(|meta| meta.1),
+		None,
+		"the menu's None clears the unknown id"
+	);
+	assert_eq!(
+		unknown(&session),
+		None,
+		"with no bucket left, the setup no longer lists it"
+	);
+	only_known(&session);
+
+	session.undo().unwrap();
+	assert_eq!(
+		stored_meta(&scratch, HOUSEHOLD)
+			.and_then(|meta| meta.1)
+			.as_deref(),
+		Some("schedule_c")
+	);
+	assert_eq!(unknown(&session), Some((None, true)));
+	only_known(&session);
+	let session = reopen(&scratch, session);
+	assert_eq!(unknown(&session), Some((None, true)));
+	only_known(&session);
+}
+
+#[test]
+fn bl5_the_paycheck_answer_becomes_one_income_bill_that_waits_for_paid_and_leaves_to_budget_alone()
+{
+	let scratch = Scratch::new("paycheck-bill");
+	let session = block_on(Session::create_budget(
+		"Paycheck".to_owned(),
+		scratch.budget(),
+		veritas_ffi::NumberFormat {
+			currency: Some("USD".to_owned()),
+			style: NumberStyle::CommaDot,
+			hide_decimals: false,
+			symbol_first: None,
+			symbol_space: None,
+		},
+		veritas_ffi::NewBudgetOptions {
+			retirement_401k: false,
+			hsa: false,
+			accounts: vec![veritas_ffi::NewAccount {
+				name: "Main".to_owned(),
+				kind: veritas_ffi::NewAccountKind::Checking,
+				starting_balance: 150_000,
+				loan: None,
+			}],
+		},
+		CancelToken::new(),
+	))
+	.unwrap();
+	let main = session.overview().unwrap().groups[0].accounts[0].id.clone();
+	let to_budget = || {
+		session
+			.budget_month(NOVEMBER, TODAY.to_owned())
+			.unwrap()
+			.to_budget
+	};
+	let before = to_budget();
+	let paychecks = || {
+		session
+			.bills(TODAY.to_owned())
+			.unwrap()
+			.into_iter()
+			.filter(|bill| bill.name.as_deref() == Some("Paycheck"))
+			.collect::<Vec<_>>()
+	};
+	assert!(paychecks().is_empty());
+
+	refused(
+		&session,
+		Command::CreatePaycheckBill {
+			amount: 0,
+			cadence: DepositCadence::Monthly,
+			account_id: Some(main.clone()),
+			next_payday: None,
+		},
+	);
+	perform(
+		&session,
+		Command::CreatePaycheckBill {
+			amount: 240_000,
+			cadence: DepositCadence::Varies,
+			account_id: Some(main.clone()),
+			next_payday: None,
+		},
+	);
+	perform(
+		&session,
+		Command::CreatePaycheckBill {
+			amount: 240_000,
+			cadence: DepositCadence::EveryTwoWeeks,
+			account_id: None,
+			next_payday: None,
+		},
+	);
+	assert!(paychecks().is_empty());
+
+	let paycheck = Command::CreatePaycheckBill {
+		amount: 240_050,
+		cadence: DepositCadence::EveryTwoWeeks,
+		account_id: Some(main.clone()),
+		next_payday: None,
+	};
+	perform(&session, paycheck.clone());
+	perform(&session, paycheck);
+	let made = paychecks();
+	assert_eq!(made.len(), 1);
+	let bill = &made[0];
+	assert!(bill.is_income);
+	assert!(!bill.auto_post);
+	assert_eq!(bill.scheduled_amount, Some(240_050));
+	assert_eq!(bill.account_id.as_deref(), Some(main.as_str()));
+	assert_eq!(bill.payee_id, None);
+	assert_eq!(bill.next_date.as_deref(), Some("2026-11-27"));
+	assert_eq!(to_budget(), before);
+
+	session.undo().unwrap();
+	assert!(paychecks().is_empty());
 }

@@ -68,7 +68,7 @@ struct VeritasCommands: Commands {
 			}
 			.disabled(model == nil || model?.phase == .working || pageCovered || model?.recents.entries.isEmpty != false)
 			Divider()
-			Menu("Import") {
+			Menu(Self.importMenu) {
 				Button("From Actual…") { model?.isImportPanelShown = true }
 					.disabled(model == nil || model?.phase == .working || pageCovered)
 				Button("From YNAB…") { model?.isYnabPickerShown = true }
@@ -292,7 +292,8 @@ struct VeritasCommands: Commands {
 		}
 	}
 
-	private static let bankFile = "Bank File (OFX, QFX, QIF)…"
+	static let importMenu = "Import"
+	static let bankFile = "Bank File (OFX, QFX, QIF)…"
 	private static let bankFileShort = "Import Bank File…"
 	static let markAsMoveMoney = "Mark as Move Money"
 

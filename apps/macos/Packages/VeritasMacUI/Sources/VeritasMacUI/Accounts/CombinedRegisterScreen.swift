@@ -74,7 +74,7 @@ struct CombinedRegisterScreen: View {
 				if !register.hasLoaded {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
-					EmptyState("Nothing here yet", emoji: "📭", symbol: "tray.full", message: "Transactions from these accounts show here together, newest first.") {
+					EmptyState(titles: DelightWords.Empty.combinedRegisterTitles, symbol: "tray.full", message: DelightWords.Empty.combinedRegisterMessage) {
 						Button("Add Transaction", action: add)
 							.buttonStyle(.primary)
 							.disabled(register.isReadOnly)

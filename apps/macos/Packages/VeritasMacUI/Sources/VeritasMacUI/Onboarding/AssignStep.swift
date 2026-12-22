@@ -34,9 +34,8 @@ private struct AssignContent: View {
 	}
 
 	var body: some View {
-		StepScroll(width: 760) {
-			SaysText(assign.isAllAssigned ? OnboardingWords.Assign.assigned(monthName) : OnboardingWords.Assign.title)
-			SaysLine(line)
+		StepScroll {
+			StepHeading(title: assign.isAllAssigned ? OnboardingWords.Assign.assigned(monthName) : OnboardingWords.Assign.title, line: line)
 			card
 			GroupedRows {
 				ForEach(assign.rows) { row in
@@ -47,16 +46,14 @@ private struct AssignContent: View {
 				}
 			}
 		} actions: {
-			HStack(spacing: Spacing.s3) {
-				Button(OnboardingWords.Assign.open, action: advance)
-					.primaryAction()
-					.accessibilityIdentifier("onboarding.continue")
-				if flow.entry != .finishSetup {
-					Button(OnboardingWords.Assign.later) { flow.skipAssignment() }
-						.buttonStyle(.ghost)
-						.accessibilityIdentifier("onboarding.later")
-				}
+			if flow.entry != .finishSetup, !assign.isAllAssigned {
+				Button(OnboardingWords.Assign.later) { flow.skipAssignment() }
+					.secondaryAction()
+					.accessibilityIdentifier("onboarding.later")
 			}
+			Button(OnboardingWords.Assign.open, action: advance)
+				.primaryAction()
+				.accessibilityIdentifier("onboarding.continue")
 		}
 		.overlay { ConfettiBurstView(trigger: celebrates ? assign.completions : 0, originY: 280) }
 	}
@@ -68,7 +65,7 @@ private struct AssignContent: View {
 		return ZStack {
 			RoundedRectangle(cornerRadius: Radius.panel)
 				.fill(over ? Color.toBudgetOver : done ? Color.toBudgetDone : Color.accentFill)
-			HStack(spacing: Spacing.s4) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
 					Text(OnboardingWords.Assign.toBudget)
 						.font(.text(.heading, weight: .semibold))
@@ -86,7 +83,6 @@ private struct AssignContent: View {
 							.motionTransition(.fade)
 					}
 				}
-				Spacer(minLength: Spacing.s4)
 				if !done, assign.toBudget > 0, let target = assign.restTarget {
 					Button(OnboardingWords.Assign.fillRest(into: target.name)) {
 						Task { await assign.putRest(into: target.id) }
@@ -99,6 +95,7 @@ private struct AssignContent: View {
 					.accessibilityIdentifier("onboarding.assign.rest")
 				}
 			}
+			.frame(maxWidth: .infinity, alignment: .leading)
 			.foregroundStyle(ink)
 			.padding(Spacing.s5)
 		}
