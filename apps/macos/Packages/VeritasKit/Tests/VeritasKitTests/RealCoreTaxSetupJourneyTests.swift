@@ -7,6 +7,84 @@ import VeritasCore
 /// against the real core on fixtures/synthetic/all-features (TAX-9, TAX-10).
 @MainActor
 struct RealCoreTaxSetupJourneyTests {
+	@Test func aDialogThatCantReadTheBudgetSaysSoInsteadOfLoadingForever() async {
+		let workspace = WorkspaceModel(library: CoreBudgetLibrary(workingCopies: URL.temporaryDirectory.appending(path: "veritas-tax-\(UUID().uuidString)", directoryHint: .isDirectory)), format: MoneyFormat())
+		let model = TaxSetupModel(workspace: workspace)
+		await model.load()
+		#expect(model.loadFailed, "no budget is open, so there's nothing to read")
+		#expect(!model.isLoaded)
+	}
+
+	@Test func aSecondSaveWhileTheFirstRunsWritesNothing() async throws {
+		try await RealBudget.with { budget in
+			let model = await loaded(budget)
+			model.setBucket(.charitable, for: try envelope(AllFeatures.household, in: model))
+			let steps = budget.workspace.stepCount
+			async let first = model.save()
+			async let second = model.save()
+			let saved = await [first, second]
+			#expect(saved.filter { $0 } == [true], "one save writes, the other is refused while it runs")
+			#expect(budget.workspace.stepCount == steps + 1)
+			#expect(!model.isSaving)
+		}
+	}
+
+	@Test func aTagTheCoreCantReadIsNamedInTheProblem() async throws {
+		try await RealBudget.with { budget in
+			try await budget.reimport(editedWith: "INSERT INTO tags (id, tag, color, description) VALUES ('tag-spaced', 'rx refill', NULL, NULL);")
+			let model = await loaded(budget)
+			let spaced = try #require(model.tags.first { $0.name == "rx refill" }, "Actual's tags table lists it")
+			model.setMeaning(.bucket(.medical), for: spaced)
+			let steps = budget.workspace.stepCount
+			#expect(await model.save() == false)
+			#expect(model.problem == "We can't map #rx refill. A tag is one word with no spaces or # inside it.")
+			#expect(budget.workspace.stepCount == steps, "nothing in the batch is written")
+		}
+	}
+
+	@Test func anArchivedEnvelopeSaysArchivedAndAHiddenOneSaysHidden() async throws {
+		try await RealBudget.with { budget in
+			let screen = BudgetScreenModel(workspace: budget.workspace)
+			await screen.load()
+			await screen.setTaxBucket(AllFeatures.household, .charitable)
+			await screen.setTaxBucket(AllFeatures.groceries, .medical)
+			#expect(await screen.archive(AllFeatures.household))
+			let model = await loaded(budget)
+			let household = try envelope(AllFeatures.household, in: model)
+			#expect(household.archived, "TAX-10: archived wins over hidden")
+			#expect(household.hidden)
+			#expect(try !envelope(AllFeatures.groceries, in: model).archived)
+		}
+	}
+
+	@Test func theMenuShowsAnUnknownBucketAndCanReplaceIt() async throws {
+		try await RealBudget.with { budget in
+			try await storeUnknownBucket(budget, on: AllFeatures.household)
+			let screen = BudgetScreenModel(workspace: budget.workspace)
+			await screen.load()
+			#expect(screen.unknownTaxBuckets == [AllFeatures.household])
+			#expect(screen.taxBuckets[AllFeatures.household] == nil)
+			let steps = budget.workspace.stepCount
+			await screen.setTaxBucket(AllFeatures.household, nil)
+			#expect(budget.workspace.stepCount == steps + 1, "None clears the unknown id")
+			#expect(screen.unknownTaxBuckets.isEmpty)
+		}
+	}
+
+	@Test func theDialogShowsAnUnknownBucketUntilAPickReplacesIt() async throws {
+		try await RealBudget.with { budget in
+			try await storeUnknownBucket(budget, on: AllFeatures.household)
+			let model = await loaded(budget)
+			let household = try envelope(AllFeatures.household, in: model)
+			#expect(household.unknownBucket)
+			#expect(model.showsUnknownBucket(household))
+			#expect(!model.hasChanges, "an untouched unknown bucket is kept")
+			model.setBucket(.medical, for: household)
+			#expect(!model.showsUnknownBucket(household))
+			#expect(model.categoryChanges == [TaxBucketChange(categoryId: AllFeatures.household, bucket: .medical)])
+		}
+	}
+
 	private func summary(_ budget: RealBudget) async throws -> TaxSummary {
 		try #require(await budget.workspace.report { try await $0.taxSummary(year: 2026) })
 	}

@@ -19,8 +19,12 @@ public final class TaxSetupModel: Identifiable {
 		public let id: String
 		public let name: String
 		public let hidden: Bool
+		/// The core's flag: archived envelopes say "Archived", which wins over "Hidden" (TAX-10).
+		public let archived: Bool
 		public let kind: CategoryKind
 		public let saved: TaxBucket?
+		/// A stored bucket Veritas doesn't know: shown as "Unknown bucket" until a pick replaces it.
+		public let unknownBucket: Bool
 		/// The core's TAX-9 flag: the saved bucket counts the other way from this envelope.
 		public let countsOpposite: Bool
 	}
@@ -42,7 +46,12 @@ public final class TaxSetupModel: Identifiable {
 	public private(set) var groups: [Group] = []
 	public private(set) var tags: [Tag] = []
 	public private(set) var isLoaded = false
+	public private(set) var loadFailed = false
+	public private(set) var isSaving = false
+	/// Why the last save wrote nothing, such as the tag the core couldn't read.
+	public private(set) var problem: String?
 	private var buckets: [String: TaxBucket] = [:]
+	private var picked: Set<String> = []
 	private var meanings: [String: TagChoice] = [:]
 
 	public init(workspace: WorkspaceModel) {
@@ -52,15 +61,22 @@ public final class TaxSetupModel: Identifiable {
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 
 	public func load() async {
+		loadFailed = false
 		guard let setup = await workspace.taxSetup(),
-		      let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth()) else { return }
+		      let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth()) else {
+			loadFailed = true
+			return
+		}
 		let saved = Dictionary(setup.categories.map { ($0.categoryId, $0) }, uniquingKeysWith: { first, _ in first })
 		groups = sheet.groups.compactMap { group in
 			let envelopes = group.envelopes.compactMap { row -> Envelope? in
 				let hidden = row.hidden || group.hidden
 				let line = saved[row.id]
-				if hidden, line?.bucket == nil { return nil }
-				return Envelope(id: row.id, name: row.name, hidden: hidden, kind: row.kind, saved: line?.bucket, countsOpposite: line?.oppositeDirection ?? false)
+				if hidden, line == nil { return nil }
+				return Envelope(
+					id: row.id, name: row.name, hidden: hidden, archived: line?.archived ?? false, kind: row.kind,
+					saved: line?.bucket, unknownBucket: line?.unknownBucket ?? false, countsOpposite: line?.oppositeDirection ?? false
+				)
 			}
 			return envelopes.isEmpty ? nil : Group(id: group.id, name: group.name, envelopes: envelopes)
 		}
@@ -71,6 +87,7 @@ public final class TaxSetupModel: Identifiable {
 			+ mapped.keys.filter { !usedNames.contains($0) }.sorted().map { Tag(name: $0, count: 0, saved: mapped[$0] ?? .notMapped) }
 		buckets = Dictionary(uniqueKeysWithValues: groups.flatMap(\.envelopes).compactMap { envelope in envelope.saved.map { (envelope.id, $0) } })
 		meanings = Dictionary(uniqueKeysWithValues: tags.map { ($0.name, $0.saved) })
+		picked = []
 		isLoaded = true
 	}
 
@@ -78,8 +95,14 @@ public final class TaxSetupModel: Identifiable {
 		buckets[envelope.id]
 	}
 
+	/// An unknown bucket stays shown, and saved, until the person picks for that envelope.
+	public func showsUnknownBucket(_ envelope: Envelope) -> Bool {
+		envelope.unknownBucket && !picked.contains(envelope.id)
+	}
+
 	public func setBucket(_ bucket: TaxBucket?, for envelope: Envelope) {
 		buckets[envelope.id] = bucket
+		picked.insert(envelope.id)
 	}
 
 	public func meaning(for tag: Tag) -> TagChoice {
@@ -92,7 +115,7 @@ public final class TaxSetupModel: Identifiable {
 
 	public var categoryChanges: [TaxBucketChange] {
 		groups.flatMap(\.envelopes)
-			.filter { bucket(for: $0) != $0.saved }
+			.filter { bucket(for: $0) != $0.saved || ($0.unknownBucket && picked.contains($0.id)) }
 			.map { TaxBucketChange(categoryId: $0.id, bucket: bucket(for: $0)) }
 	}
 
@@ -116,7 +139,11 @@ public final class TaxSetupModel: Identifiable {
 	/// Writes every change as one undo step, "Change Tax Buckets". Nothing changed is nothing written.
 	public func save() async -> Bool {
 		guard hasChanges else { return true }
-		return await workspace.perform(.setTaxBuckets(categories: categoryChanges, tags: tagChanges))
+		guard !isSaving else { return false }
+		isSaving = true
+		defer { isSaving = false }
+		problem = nil
+		return await workspace.perform(.setTaxBuckets(categories: categoryChanges, tags: tagChanges)) { problem = $0 }
 	}
 
 	private static func choice(_ meaning: TaxTagMeaning?) -> TagChoice {

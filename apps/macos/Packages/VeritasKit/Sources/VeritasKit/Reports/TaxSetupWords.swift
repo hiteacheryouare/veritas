@@ -9,5 +9,8 @@ public enum TaxSetupWords {
 	public static let tagsIntro = "A tag in a transaction's note, like #medical, counts the transaction in the bucket you pick. Leave out removes it from every total, and a transaction tagged for two buckets isn't counted until you keep one."
 	public static let noTags = "No transaction has a tag yet."
 	public static let hidden = "Hidden"
+	public static let archived = "Archived"
+	public static let loadFailed = "We couldn't read the tax buckets for this budget."
+	public static let tryAgain = "Try Again"
 	public static let emptyMessage = "Put an envelope or a tag in a bucket and its transactions total here."
 }

@@ -15,7 +15,19 @@ struct TaxSetupSheet: View {
 				VStack(alignment: .leading, spacing: Spacing.s5) {
 					envelopes
 					tags
+					if let problem = model.problem {
+						ProblemNote(text: problem)
+							.accessibilityIdentifier("taxSetup.problem")
+					}
 				}
+			} else if model.loadFailed {
+				VStack(spacing: Spacing.s3) {
+					ProblemNote(text: TaxSetupWords.loadFailed)
+					Button(TaxSetupWords.tryAgain) { Task { await model.load() } }
+						.buttonStyle(.secondary)
+						.accessibilityIdentifier("taxSetup.tryAgain")
+				}
+				.frame(maxWidth: .infinity, minHeight: 200)
 			} else {
 				ScreenState(kind: .loading).frame(minHeight: 200)
 			}
@@ -27,7 +39,7 @@ struct TaxSetupSheet: View {
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(!model.hasChanges || model.isReadOnly)
+			.disabled(!model.hasChanges || model.isReadOnly || model.isSaving)
 			.accessibilityIdentifier("taxSetup.save")
 		}
 		.tracksUnsavedEdits(model.hasChanges, isReady: model.isLoaded)
@@ -106,8 +118,8 @@ private struct EnvelopeBucketRow: View {
 				Text(envelope.name)
 					.font(.text(.body))
 					.foregroundStyle(.textPrimary)
-				if envelope.hidden {
-					Text(TaxSetupWords.hidden)
+				if envelope.archived || envelope.hidden {
+					Text(envelope.archived ? TaxSetupWords.archived : TaxSetupWords.hidden)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 				}
@@ -120,15 +132,22 @@ private struct EnvelopeBucketRow: View {
 				}
 			}
 			Spacer(minLength: Spacing.s4)
-			Picker(envelope.name, selection: Binding(get: { bucket }, set: { model.setBucket($0, for: envelope) })) {
-				ForEach(TaxBuckets.all, id: \.self) { Text(TaxBuckets.name($0)).tag(Optional($0)) }
+			// The outer nil is an unknown stored bucket, shown until a pick replaces it (TAX-10).
+			Picker(envelope.name, selection: Binding<TaxBucket??>(
+				get: { model.showsUnknownBucket(envelope) ? nil : .some(bucket) },
+				set: { choice in if case .some(let picked) = choice { model.setBucket(picked, for: envelope) } }
+			)) {
+				ForEach(TaxBuckets.all, id: \.self) { Text(TaxBuckets.name($0)).tag(TaxBucket??.some($0)) }
 				Divider()
-				Text(TaxBuckets.noBucket).tag(TaxBucket?.none)
+				Text(TaxBuckets.noBucket).tag(TaxBucket??.some(nil))
+				if model.showsUnknownBucket(envelope) {
+					Text(TaxBuckets.unknownBucket).tag(TaxBucket??.none)
+				}
 			}
 			.labelsHidden()
 			.fixedSize()
 			.disabled(model.isReadOnly)
-			.help(bucket.map(TaxBuckets.description) ?? TaxBuckets.noBucketDescription)
+			.help(model.showsUnknownBucket(envelope) ? "" : bucket.map(TaxBuckets.description) ?? TaxBuckets.noBucketDescription)
 			.accessibilityIdentifier("taxSetup.envelope.\(envelope.id)")
 		}
 		.padding(.horizontal, Spacing.s4)
