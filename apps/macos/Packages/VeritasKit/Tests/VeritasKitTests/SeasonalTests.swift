@@ -175,6 +175,21 @@ struct SeasonalTests {
 		}
 	}
 
+	@Test func theRingTheCheckAndTheBurstPlayOnlyTogetherAfterYourOwnEdit() {
+		#expect(Celebrations.goalReachedPlays(from: .active, to: .reached, isOn: true, reduceMotion: false, isOwnEdit: true))
+		let plain: [(Bool, Bool, Bool, String)] = [
+			(true, false, false, "undo, redo, sync or the daily run"),
+			(false, false, true, "the setting off"),
+			(true, true, true, "Reduce Motion"),
+		]
+		for (isOn, reduceMotion, ownEdit, why) in plain {
+			#expect(!Celebrations.goalReachedPlays(from: .active, to: .reached, isOn: isOn, reduceMotion: reduceMotion, isOwnEdit: ownEdit), "\(why)")
+		}
+		var asked = false
+		_ = Celebrations.goalReachedPlays(from: .reached, to: .reached, isOn: true, reduceMotion: false, isOwnEdit: { asked = true; return true }())
+		#expect(!asked, "a render with no change into reached never asks about the edit")
+	}
+
 	@Test func onlyTheEditsThatCanReachAGoalCount() {
 		let month = Month(year: 2026, month: 12)
 		#expect(Celebrations.mayReachGoal(after: .setBudget(month: month, categoryId: "c", amount: 1)))

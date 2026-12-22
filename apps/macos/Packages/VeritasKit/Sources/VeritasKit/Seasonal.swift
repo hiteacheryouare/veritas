@@ -215,6 +215,18 @@ public enum Celebrations {
 		old == .active && new == .reached
 	}
 
+	/// The one decision behind the ring's `settle`, the check's growth and the
+	/// burst: all three play together, or the ring closes plainly.
+	public static func goalReachedPlays(
+		from old: GoalState,
+		to new: GoalState,
+		isOn: Bool,
+		reduceMotion: Bool,
+		isOwnEdit: @autoclosure () -> Bool
+	) -> Bool {
+		goalReached(from: old, to: new) && isOn && !reduceMotion && isOwnEdit()
+	}
+
 	/// CEL-3: the person's own actions that can reach a goal. Undo, redo,
 	/// imports, sync, reconciling, deleting and the daily run never celebrate.
 	public static func mayReachGoal(after command: Command) -> Bool {

@@ -62,9 +62,10 @@ struct GoalProgress: View {
 	}
 }
 
-/// A goal's progress ring. On the change into reached it closes with `settle`,
-/// the check grows in and one small burst rises from it (design/motion.md),
-/// once, and never under Reduce Motion, where the check simply appears.
+/// A goal's progress ring. When the person's own edit reaches the goal it
+/// closes with `settle`, the check grows in and one small burst rises from it
+/// (design/motion.md, CEL-3). Any other change into reached, and every change
+/// under Reduce Motion, closes it plainly.
 struct GoalRing: View {
 	let goal: GoalSummary
 	let tone: VeritasDesign.MoneyTone
@@ -76,6 +77,7 @@ struct GoalRing: View {
 	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebrates = true
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@State private var bursts = 0
+	@State private var shownState: GoalState?
 
 	private var fraction: Double {
 		Double(goal.progressPercent) / 100
@@ -83,19 +85,24 @@ struct GoalRing: View {
 
 	private var isReached: Bool { goal.state == .reached }
 
+	private func plays(from old: GoalState, to new: GoalState) -> Bool {
+		Celebrations.goalReachedPlays(from: old, to: new, isOn: celebrates, reduceMotion: reduceMotion, isOwnEdit: isOwnEdit())
+	}
+
 	var body: some View {
+		let celebrating = plays(from: shownState ?? goal.state, to: goal.state)
 		ZStack {
 			Circle().stroke(Color.track, lineWidth: lineWidth)
 			Circle()
 				.trim(from: 0, to: fraction)
 				.stroke(Color(tone == .neutral ? ColorToken.moneyNeutral : tone.fill), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
 				.rotationEffect(.degrees(-90))
-				.motion(isReached && celebrates ? .settle : .fast, value: fraction)
+				.motion(celebrating ? .settle : .fast, value: fraction)
 			if isReached {
 				Image(systemName: "checkmark")
 					.font(.text(showsPercent ? .title : .body, weight: .bold))
 					.foregroundStyle(Color(tone.text))
-					.motionTransition(celebrates ? .grow : .fade)
+					.motionTransition(celebrating ? .grow : .fade)
 			} else if showsPercent {
 				Text("\(goal.progressPercent)%")
 					.font(.figures(.title, weight: .bold))
@@ -107,10 +114,11 @@ struct GoalRing: View {
 			ConfettiBurstView(trigger: bursts, originY: size * 2, count: Celebrations.goalReachedPieces)
 				.frame(width: size * 4, height: size * 4)
 		}
-		.motion(.sheet, value: isReached)
+		.motion(celebrating ? .sheet : .fast, value: isReached)
+		.onAppear { shownState = goal.state }
 		.onChange(of: goal.state) { old, new in
-			guard celebrates, !reduceMotion, isOwnEdit(), Celebrations.goalReached(from: old, to: new) else { return }
-			bursts += 1
+			if plays(from: old, to: new) { bursts += 1 }
+			shownState = new
 		}
 		.accessibilityHidden(true)
 	}
