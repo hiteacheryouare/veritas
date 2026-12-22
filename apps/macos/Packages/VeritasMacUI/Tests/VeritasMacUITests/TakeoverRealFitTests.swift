@@ -86,7 +86,9 @@ struct TakeoverRealFitTests {
 			let window = TakeoverWindow(size: size) { Presented(frame: frame, size: .large) { CsvImportSheet(model: model) } }
 			defer { window.close() }
 			var misfits: [String] = []
-			try #require(await window.until(60) { model.mapper != nil && model.canContinueFromMapper }, "the Monarch file maps: \(String(describing: model.problem))")
+			// The first step waits on the sheet's first render and four core reads while the whole parallel run is starting.
+			try #require(await window.until(180) { model.problem != nil || (model.mapper != nil && model.canContinueFromMapper) }, "the Monarch file maps")
+			try #require(model.canContinueFromMapper, "the Monarch file maps: \(String(describing: model.problem))")
 			await window.settle(0.4)
 			misfits += [Self.misfit("mapper", frame, .large, in: size)].compactMap { $0 }
 
