@@ -3,6 +3,8 @@ import VeritasDesign
 import VeritasKit
 
 struct WorkspaceView: View {
+	static let sidebarMinimumWidth: CGFloat = 200
+
 	@Bindable var model: WorkspaceModel
 	let tour: GuidedTour
 	@Environment(TakeoverCenter.self) private var takeovers: TakeoverCenter?
@@ -18,7 +20,7 @@ struct WorkspaceView: View {
 	var body: some View {
 		NavigationSplitView(columnVisibility: sidebarVisibility) {
 			SidebarView(model: model)
-				.navigationSplitViewColumnWidth(min: 200, ideal: Size.sidebar, max: 320)
+				.navigationSplitViewColumnWidth(min: Self.sidebarMinimumWidth, ideal: Size.sidebar, max: 320)
 		} detail: {
 			detailColumn
 		}

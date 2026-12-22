@@ -55,6 +55,7 @@ struct BudgetSwitcher: View {
 					.foregroundStyle(.textSecondary)
 					.accessibilityHidden(true)
 			}
+			.keepsSnowClear("budget.name")
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.contentShape(.rect)
 			.accessibilityElement(children: .ignore)
@@ -90,6 +91,7 @@ private struct BudgetNameField: View {
 		TextField("Budget name", text: $draft)
 			.font(.text(.body, weight: .semibold))
 			.veritasField()
+			.keepsSnowClear("budget.field")
 			.focused($isFocused)
 			.onSubmit(commit)
 			.onExitCommand(perform: cancel)
