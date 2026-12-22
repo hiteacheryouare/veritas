@@ -51,6 +51,9 @@ pub fn paycheck_bill(
 	}) else {
 		return Ok(None);
 	};
+	if has_paycheck_bill(data) {
+		return Ok(None);
+	}
 	let date = match next_payday {
 		Some(picked) => picked_date(cadence, picked, today)?,
 		None => first_date(cadence, today),
@@ -58,9 +61,6 @@ pub fn paycheck_bill(
 	let Some(date) = date else {
 		return Ok(None);
 	};
-	if has_paycheck_bill(data) {
-		return Ok(None);
-	}
 	let Some(category) = income_envelope(data) else {
 		return Ok(None);
 	};
