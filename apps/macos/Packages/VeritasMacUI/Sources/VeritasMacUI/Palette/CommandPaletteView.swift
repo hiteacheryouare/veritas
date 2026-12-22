@@ -74,7 +74,15 @@ struct CommandPaletteView: View {
 	}
 }
 
-private struct PaletteResults: View {
+struct PaletteResults: View {
+	static let row: CGFloat = 32
+	static let tallest: CGFloat = 340
+
+	/// The list hugs its rows, up to `tallest`, where it scrolls.
+	static func height(rows: Int) -> CGFloat {
+		min(CGFloat(rows) * row + 2 * Spacing.s2, tallest)
+	}
+
 	let results: [PaletteItem]
 	let format: MoneyFormat
 	@Binding var highlighted: PaletteItem.ID?
@@ -98,7 +106,7 @@ private struct PaletteResults: View {
 					}
 					.padding(Spacing.s2)
 				}
-				.frame(maxHeight: 340)
+				.frame(height: Self.height(rows: results.count))
 				.onChange(of: highlighted) { _, id in
 					if let id { proxy.scrollTo(id) }
 				}
@@ -130,7 +138,7 @@ private struct PaletteRow: View {
 		}
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s2)
-		.frame(height: 32)
+		.frame(height: PaletteResults.row)
 		.background(isHighlighted ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear), in: .rect(cornerRadius: Radius.control))
 		.contentShape(.rect)
 		.accessibilityElement(children: .combine)
