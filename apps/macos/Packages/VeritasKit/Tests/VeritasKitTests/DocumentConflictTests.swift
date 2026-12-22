@@ -714,14 +714,10 @@ struct DocumentConflictTests {
 		try #require(model.session !== session, "loaded again")
 
 		#expect(model.destination == .screen(.bills), "the reload keeps the page")
-		withKnownIssue("a reload closes the budget, which empties the history, then shows the page again from the start page") {
-			#expect(model.backHistory == back)
-			#expect(model.forwardHistory == forward)
-		}
+		#expect(model.backHistory == back)
+		#expect(model.forwardHistory == forward)
 		model.goBack()
-		withKnownIssue("so ⌘[ goes to the start page instead of Checking") {
-			#expect(model.destination == .account(id: checking.id))
-		}
+		#expect(model.destination == .account(id: checking.id))
 		await model.closeBudget()
 	}
 
@@ -737,9 +733,7 @@ struct DocumentConflictTests {
 		model.go(to: stored)
 		#expect(await model.restore(document: file))
 		#expect(model.destination == stored)
-		withKnownIssue("the start page the window was created on goes into the history before any budget opens") {
-			#expect(!model.canGoBack, "Back would show \(model.backHistory)")
-		}
+		#expect(!model.canGoBack, "Back would show \(model.backHistory)")
 		await model.closeBudget()
 	}
 

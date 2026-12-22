@@ -378,6 +378,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var readOnly: ReadOnlyKind?
 	@Guarded var overviewErrors: [FfiError] = []
 	@Guarded var overviews = 0
+	@Guarded var document = URL(filePath: "/tmp/budget.veritas")
 	@Guarded var undoable = 0
 	@Guarded var redoable = 0
 	@Guarded var stepName: String?
@@ -409,7 +410,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		if !overviewErrors.isEmpty { throw overviewErrors.removeFirst() }
 		return BudgetOverview(
 			name: "Household",
-			document: URL(filePath: "/tmp/budget.veritas"),
+			document: document,
 			readOnly: readOnly,
 			canUndo: undoable > 0,
 			canRedo: redoable > 0,
@@ -589,6 +590,38 @@ struct PageHistoryTests {
 		model.go(to: .screen(.goals))
 		model.goBack()
 		#expect(model.destination == .screen(.bills))
+	}
+
+	@Test func aStepBackToThePageShowingIsSkipped() async {
+		let model = await opened()
+		let start = model.destination
+		model.go(to: .screen(.bills))
+		model.go(to: .account(id: "an-account-deleted-since"))
+		model.go(to: .screen(.bills))
+		model.goBack()
+		#expect(model.destination == start, "Bills is showing, so Back goes past it")
+	}
+
+	@Test func pagesShownBeforeABudgetOpensArentInTheHistory() async {
+		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat())
+		model.go(to: .screen(.bills))
+		await model.importActualZip(URL(filePath: "/tmp/My Finances.zip"))
+		#expect(model.destination == .screen(.bills))
+		#expect(!model.canGoBack, "Back would show \(model.backHistory)")
+	}
+
+	@Test func anotherBudgetOpeningStartsAFreshHistory() async {
+		let library = FakeLibrary()
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/My Finances.zip"))
+		model.go(to: .screen(.bills))
+		model.go(to: .screen(.goals))
+		model.goBack()
+		library.session.document = URL(filePath: "/tmp/Other.veritas")
+		await model.importActualZip(URL(filePath: "/tmp/Other.zip"))
+		#expect(model.overview?.document == URL(filePath: "/tmp/Other.veritas"))
+		#expect(!model.canGoBack, "Back would show \(model.backHistory)")
+		#expect(!model.canGoForward, "Forward would show \(model.forwardHistory)")
 	}
 
 	@Test func theHistoryKeepsTheLatestPagesAndEndsWithTheBudget() async {
