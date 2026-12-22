@@ -20,8 +20,7 @@ struct AssistantRulesTests {
 		"Call a tool for every question about money, every time, even one asked before. Every figure you give must come from a tool you called for this question.",
 		"When a tool answers the question, start your answer with the first line the tool returns, copied exactly. It names the figure and the dates it covers, and it is the answer: the lines after it are detail, even one with the same word, and never replace it. Then copy the tool's other lines as they are. Keep anything you add to one short sentence.",
 		"Never give a figure for a time range a tool did not return. If a tool refuses the range, say so.",
-		"A category in a question is an envelope. Answer a question about categories as one about envelopes, and say envelope in your answer.",
-		"Spending with no envelope is Uncategorized. Use that word for it and never call it an envelope.",
+		"A category is an envelope, so call it an envelope. Call spending with no envelope Uncategorized.",
 		"For how much was budgeted, use budget, even when the question names an envelope.",
 		"For questions about being over budget or overspending, call budgetHabits and give only what it returns. Give only the suggestion the tool returns, never orders.",
 		"For questions about which envelopes ran under budget or have room, call budgetRoom and give only what it returns.",
@@ -65,8 +64,8 @@ struct AssistantRulesTests {
 	/// Ryan's round-2 ruling: Mo Nee says envelope. Only the tool identifiers,
 	/// the Uncategorized label and the sentence that reads category as envelope keep the old word.
 	@Test func everythingTheModelAndThePersonReadSaysEnvelope() {
-		let synonym = Self.pinnedSentences[3]
-		#expect(synonym.hasPrefix("A category in a question is an envelope."))
+		let synonym = "A category is an envelope, so call it an envelope."
+		#expect(Self.pinnedSentences.contains { $0.hasPrefix(synonym) })
 		let tools = AssistantTools.all(AssistantContext(queries: CannedQueries(), format: MoneyFormat(), today: "2026-11-18"))
 		let read = [AssistantPrompt.instructions(today: "2026-11-18").replacingOccurrences(of: synonym, with: ""), AssistantPrompt.redirect, AssistantArguments.nameHint]
 			+ tools.flatMap { [$0.description] + $0.arguments.map(\.description) }
