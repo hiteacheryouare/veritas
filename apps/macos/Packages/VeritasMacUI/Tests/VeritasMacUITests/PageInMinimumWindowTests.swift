@@ -45,12 +45,20 @@ struct PageInMinimumWindowTests {
 		let toolbar = try #require(window.toolbar)
 		var settled = 0
 		var last = ""
-		for _ in 0..<200 where settled < 10 {
+		var logged = ""
+		for tick in 0..<200 where settled < 10 {
 			try await Task.sleep(for: .milliseconds(20))
+			let start = ContinuousClock.now
 			window.layoutIfNeeded()
 			let now = "\(window.frame.width) \(toolbar.items.map(\.label)) \(panes(of: window).map(\.frame.width))"
 			settled = now == last ? settled + 1 : 0
 			last = now
+			// A layout loop on macOS 27.0.1 aborts the process, and buffered output dies with it.
+			let state = "\(panes(of: window).map { "\(Int($0.frame.width))×\(Int($0.frame.height)) fits \(Int($0.fittingSize.width))×\(Int($0.fittingSize.height))" }) visible \(toolbar.visibleItems?.count ?? -1)/\(toolbar.items.count) contentMin \(Int(window.contentMinSize.width))×\(Int(window.contentMinSize.height))"
+			if state != logged {
+				FileHandle.standardError.write(Data("page in minimum window: \(destination) tick \(tick) layout \(ContinuousClock.now - start) \(state)\n".utf8))
+				logged = state
+			}
 		}
 		try #require(settled >= 10, "the window settles: \(last)")
 
@@ -68,6 +76,9 @@ struct PageInMinimumWindowTests {
 		#expect(page.frame.maxX <= window.frame.width, "the page ends at the window's edge: \(described)")
 		#expect(page.fittingSize.width <= page.frame.width, "\(destination) fits its pane: \(described)")
 		#expect(page.fittingSize.width + sidebar.frame.width <= window.frame.width, "\(destination) fits beside a sidebar as on macOS 27.0.1: \(described)")
+		let content = try #require(window.contentView).frame.height
+		#expect(page.frame.height <= content, "\(destination) ends at the window's bottom edge: \(Int(page.frame.height)) of \(Int(content))")
+		#expect(page.fittingSize.height <= content, "\(destination) asks for no more height than the window has: \(Int(page.fittingSize.height)) of \(Int(content))")
 	}
 
 	private func wider(than room: CGFloat, in view: NSView, depth: Int) -> [String] {

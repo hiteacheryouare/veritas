@@ -66,10 +66,11 @@ struct WorkspaceView: View {
 
 	private var detailColumn: some View {
 		ZStack {
-			// The pane's minimum counts the sidebar's inset, and macOS 27.0.1 counts it again beside the sidebar,
-			// so a page's own minimum would push the pane past the window. Each page fits 674 on its own (PageMinimumWidthTests).
+			// A page's minimum never reaches the split view. The pane's minimum counts the sidebar's inset, and macOS
+			// 27.0.1 counts it again beside the sidebar, and a minimum height that depends on width (wrapping text) loops
+			// AppKit's constraint passes there. Each page fits 674 on its own (PageMinimumWidthTests).
 			page
-				.frame(minWidth: 0, maxWidth: .infinity)
+				.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
 				.id(pageID)
 				.motionTransition(pageTransition)
 				.onAppear { if !loadsOnArrival { Signposts.pageReady() } }
@@ -99,6 +100,7 @@ struct WorkspaceView: View {
 			.toolbar { WorkspaceToolbar(model: model) }
 			.inspector(isPresented: $model.isAssistantShown) {
 				AskView(workspace: model, conversation: conversation)
+					.frame(minHeight: 0, maxHeight: .infinity)
 					.id(model.overview?.document)
 					.inspectorColumnWidth(min: 260, ideal: Size.inspector, max: 480)
 			}
