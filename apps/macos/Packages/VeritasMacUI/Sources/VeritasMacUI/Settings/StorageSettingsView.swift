@@ -44,7 +44,7 @@ struct StorageSettingsView: View {
 			message: { storage.confirmationMessage($0) },
 			cancelTakesReturn: true
 		) { budget in
-			Button(BackupWords.Storage.removeConfirm, role: .destructive) { Task { await storage.remove(budget) } }
+			ConfirmButton(BackupWords.Storage.removeConfirm, role: .destructive) { Task { await storage.remove(budget) } }
 		}
 	}
 

@@ -40,7 +40,7 @@ struct AIAppAccessToggle: View {
 			}
 		}
 		.takeoverConfirm("Turn off access for AI apps?", isPresented: $isConfirmingOff, message: "AI apps set up with this budget will stop finding it.") {
-			Button("Turn Off") { Task { await bridge.turnOff() } }
+			ConfirmButton("Turn Off") { Task { await bridge.turnOff() } }
 				.accessibilityIdentifier("settings.bridge.confirmOff")
 		}
 	}

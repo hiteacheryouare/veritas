@@ -1,0 +1,126 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasDesign
+import VeritasKit
+@testable import VeritasMacUI
+
+/// A confirm's action pressed the way VoiceOver presses it. AppKit's
+/// accessibility press runs the button's own action and skips its style, so a
+/// confirm that relied on the style to close stayed open.
+@MainActor
+@Suite(.serialized)
+struct ConfirmButtonPressTests {
+	@Observable final class Ran {
+		var count = 0
+	}
+
+	private struct Asking<Action: View>: View {
+		@State private var isPresented = true
+		@ViewBuilder let action: () -> Action
+
+		var body: some View {
+			Color.clear.takeoverConfirm("Delete this?", isPresented: $isPresented, message: "It goes for good.", actions: action)
+		}
+	}
+
+	/// Asked the way the accessibility server asks. SwiftUI's nodes answer the
+	/// method form; the hosting view answers the attribute form.
+	static func attribute(_ name: String, of object: Any) -> Any? {
+		guard let object = object as? NSObject else { return nil }
+		let method = NSSelectorFromString(name == "AXChildren" ? "accessibilityChildren" : "accessibilityIdentifier")
+		if object.responds(to: method), let value = object.perform(method)?.takeUnretainedValue(), (value as? [Any])?.isEmpty != true {
+			return value
+		}
+		return object.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: name)?.takeUnretainedValue()
+	}
+
+	static func element(_ identifier: String, in root: Any) -> NSObject? {
+		if attribute("AXIdentifier", of: root) as? String == identifier { return root as? NSObject }
+		for child in attribute("AXChildren", of: root) as? [Any] ?? [] {
+			if let found = element(identifier, in: child) { return found }
+		}
+		return nil
+	}
+
+	/// Presses the element as VoiceOver does. SwiftUI builds its accessibility
+	/// nodes only for an assistive app, which announces itself with this attribute.
+	static func press(_ identifier: String, in window: TakeoverWindow) async throws {
+		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
+		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
+		var found: NSObject?
+		_ = await window.until(10) {
+			_ = window.window.accessibilityHitTest(window.window.convertPoint(toScreen: CGPoint(x: window.host.bounds.midX, y: window.host.bounds.midY)))
+			found = element(identifier, in: window.host)
+			return found != nil
+		}
+		let button = try #require(found, "\(identifier) is in the accessibility tree")
+		let press = NSSelectorFromString("accessibilityPerformPress")
+		try #require(button.responds(to: press))
+		_ = button.perform(press)
+	}
+
+	@Test func aPlainButtonPressedByAccessibilityRunsButLeavesTheConfirmOpen() async throws {
+		let ran = Ran()
+		let window = TakeoverWindow {
+			Asking {
+				Button("Delete", role: .destructive) { ran.count += 1 }
+					.accessibilityIdentifier("confirm.delete")
+			}
+		}
+		defer { window.close() }
+		#expect(await window.until { window.center.entries.count == 1 }, "the confirm opened")
+
+		try await Self.press("confirm.delete", in: window)
+
+		#expect(await window.until { ran.count == 1 }, "the action ran")
+		#expect(!(await window.until(1) { window.center.entries.isEmpty }), "this is the bug ConfirmButton fixes")
+	}
+
+	@Test func aConfirmButtonPressedByAccessibilityRunsAndClosesTheConfirm() async throws {
+		let ran = Ran()
+		let window = TakeoverWindow {
+			Asking {
+				ConfirmButton("Delete", role: .destructive) { ran.count += 1 }
+					.accessibilityIdentifier("confirm.delete")
+			}
+		}
+		defer { window.close() }
+		#expect(await window.until { window.center.entries.count == 1 }, "the confirm opened")
+
+		try await Self.press("confirm.delete", in: window)
+
+		#expect(await window.until { window.center.entries.isEmpty }, "the confirm closed")
+		#expect(ran.count == 1, "the action ran once")
+	}
+
+	@Test func aConfirmButtonClickedRunsOnceAndClosesTheConfirm() async throws {
+		let ran = Ran()
+		let window = TakeoverWindow {
+			Asking {
+				ConfirmButton("Delete", role: .destructive) { ran.count += 1 }
+			}
+		}
+		defer { window.close() }
+		#expect(await window.until { window.center.entries.count == 1 }, "the confirm opened")
+
+		await window.press(.return)
+
+		#expect(await window.until { window.center.entries.isEmpty }, "the confirm closed")
+		#expect(ran.count == 1, "the style's close didn't run the action again")
+	}
+
+	@Test func theErrorAlertsCloseClosesItWhenPressedByAccessibility() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		let window = TakeoverWindow { Color.clear.errorAlert(model: workspace) }
+		defer { window.close() }
+		workspace.alert = ErrorAlert(title: "We couldn't save the budget.")
+		#expect(await window.until { window.center.entries.count == 1 }, "the alert opened")
+
+		try await Self.press("errorAlert.close", in: window)
+
+		#expect(await window.until { window.center.entries.isEmpty }, "the alert closed")
+		#expect(workspace.alert == nil)
+	}
+}

@@ -333,7 +333,7 @@ extension View {
 				return words.isEmpty ? nil : words.joined(separator: " ")
 			}
 		) { found in
-			Button("Delete Value", role: .destructive) { delete(found.value) }
+			ConfirmButton("Delete Value", role: .destructive) { delete(found.value) }
 		}
 	}
 }

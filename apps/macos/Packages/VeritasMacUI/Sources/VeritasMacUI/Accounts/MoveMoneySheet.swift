@@ -340,7 +340,7 @@ extension View {
 	/// envelope's hidden group is, only once the user agrees. Cancel writes nothing.
 	func purposeConfirmation(_ confirmation: TransferPurposeModel.Confirmation?, isPresented: Binding<Bool>, confirm: @escaping () -> Void) -> some View {
 		takeoverConfirm(confirmation?.title ?? "", isPresented: isPresented, message: confirmation?.message) {
-			Button(confirmation?.action ?? "OK", action: confirm)
+			ConfirmButton(confirmation?.action ?? "OK", action: confirm)
 		}
 	}
 }

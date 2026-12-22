@@ -68,7 +68,7 @@ struct SuggestionsPage: View {
 			title: { _ in MagicMoneyWords.removeQuestion },
 			message: { $0.title }
 		) { _ in
-			Button(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval() } }
+			ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval() } }
 				.accessibilityIdentifier("suggestions.remove.confirm")
 		}
 		.task(id: workspace.changeCount) {

@@ -592,6 +592,29 @@ struct TakeoverConfirm<Actions: View>: View {
 	}
 }
 
+/// A confirm's action, which closes the confirm once it runs. The style closes
+/// it too after a click, but an accessibility press, as VoiceOver makes, runs
+/// only the button's own action and skips the style.
+public struct ConfirmButton: View {
+	let title: String
+	let role: ButtonRole?
+	let action: () -> Void
+	@Environment(\.dismissTakeover) private var dismiss
+
+	public init(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void = {}) {
+		self.title = title
+		self.role = role
+		self.action = action
+	}
+
+	public var body: some View {
+		Button(title, role: role) {
+			action()
+			dismiss()
+		}
+	}
+}
+
 /// Confirm buttons styled by their role, so an alert's actions migrate as they
 /// are, and closing the confirm once they run, as a system alert does.
 /// An action marked `confirmSecondary()` draws as secondary, so a confirm keeps one primary.

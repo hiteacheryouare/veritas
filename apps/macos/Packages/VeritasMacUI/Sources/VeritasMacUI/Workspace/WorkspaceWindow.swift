@@ -191,7 +191,7 @@ struct WorkspaceWindow: View {
 			item: Binding(get: { model.pendingCopy }, set: { if $0 == nil { model.pendingCopy = nil } }),
 			title: \.message
 		) { copy in
-			Button(DocumentWords.copyAccept) {
+			ConfirmButton(DocumentWords.copyAccept) {
 				Task { await model.openAsCopy(copy) }
 			}
 			.accessibilityIdentifier("copyPrompt.accept")

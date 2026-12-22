@@ -180,7 +180,7 @@ struct EnvelopeRowView: View {
 				}
 			}
 			.takeoverConfirm("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } }), message: "It has no transactions or budget.") {
-				Button("Delete Envelope", role: .destructive) {
+				ConfirmButton("Delete Envelope", role: .destructive) {
 					Task {
 						if await screen.delete(envelope.id) {
 							toasts?.offerUndo("Deleted \(envelope.name)", in: workspace)
@@ -189,9 +189,9 @@ struct EnvelopeRowView: View {
 				}
 			}
 			.takeoverConfirm(archiveTitle, isPresented: Binding(get: { isArchive }, set: { if !$0 { removal = nil } }), message: archiveMessage) {
-				Button("Delete and Move History…", role: .destructive) { isMovingHistory = true }
+				ConfirmButton("Delete and Move History…", role: .destructive) { isMovingHistory = true }
 					.confirmSecondary()
-				Button("Archive") {
+				ConfirmButton("Archive") {
 					Task {
 						if await screen.archive(envelope.id) {
 							toasts?.offerUndo("Archived \(envelope.name)", in: workspace)
