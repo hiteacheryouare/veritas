@@ -458,6 +458,8 @@ mod tests {
 			("kids", "kids"),
 			("food group", "food-group"),
 			("food category", "food"),
+			("the Groceries envelope", "groceries"),
+			("food envelope", "food"),
 			("misc in fun", "misc-b"),
 		] {
 			assert_eq!(found(wanted).as_deref(), Some(id), "{wanted}");
