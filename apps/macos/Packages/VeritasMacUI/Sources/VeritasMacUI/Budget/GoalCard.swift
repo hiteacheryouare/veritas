@@ -74,8 +74,10 @@ struct GoalRing: View {
 	var showsPercent = false
 	/// Whether the change that just arrived was the person's own edit (CEL-3).
 	var isOwnEdit: () -> Bool = { false }
+	/// Tests set this to pin Reduce Motion on or off.
+	var isStill: Bool?
 	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebrates = true
-	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@State private var bursts = 0
 	@State private var shownState: GoalState?
 
@@ -84,6 +86,8 @@ struct GoalRing: View {
 	}
 
 	private var isReached: Bool { goal.state == .reached }
+
+	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
 
 	private func plays(from old: GoalState, to new: GoalState) -> Bool {
 		Celebrations.goalReachedPlays(from: old, to: new, isOn: celebrates, reduceMotion: reduceMotion, isOwnEdit: isOwnEdit())
@@ -111,7 +115,7 @@ struct GoalRing: View {
 		.frame(width: size, height: size)
 		.padding(lineWidth / 2)
 		.overlay {
-			ConfettiBurstView(trigger: bursts, originY: size * 2, count: Celebrations.goalReachedPieces)
+			ConfettiBurstView(trigger: bursts, originY: size * 2, count: Celebrations.goalReachedPieces, isStill: isStill)
 				.frame(width: size * 4, height: size * 4)
 		}
 		.motion(celebrating ? .sheet : .fast, value: isReached)

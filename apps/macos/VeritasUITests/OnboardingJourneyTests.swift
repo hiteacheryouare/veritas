@@ -350,7 +350,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 	}
 
 	/// BL-5: the typical paycheck becomes one expected income bill, made by the
-	/// core, and To Budget waits until it is marked paid. The preview beside the
+	/// core, and To Budget waits until it is marked Received. The preview beside the
 	/// question shows the answers as they are typed.
 	@MainActor
 	func testThePaycheckAnswerBecomesAnExpectedBillInBills() {

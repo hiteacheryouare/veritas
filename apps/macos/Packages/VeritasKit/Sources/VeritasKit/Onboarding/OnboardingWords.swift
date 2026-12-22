@@ -95,7 +95,7 @@ public enum OnboardingWords {
 
 	public enum Income {
 		public static let title = "How much lands in your account from a typical paycheck?"
-		public static let line = "The deposit your bank shows, after taxes and other deductions. We add it to Bills as an expected paycheck, and it reaches To Budget when you mark it Paid."
+		public static let line = "The deposit your bank shows, after taxes and other deductions. We add it to Bills as an expected paycheck, and it reaches To Budget when you mark it Received."
 		public static let cadence = "How often?"
 		public static let amountLabel = "Take-home pay"
 		public static let variesLine = "With pay that varies, there's no date to expect it on, so we leave it out of Bills."
@@ -175,7 +175,7 @@ public enum OnboardingWords {
 		public static let account = "Add it to"
 		public static let choose = "Choose a File…"
 		public static let chooseAnother = "Choose a Different File"
-		public static let csvElsewhere = "That's a CSV. Choose an OFX, QFX or QIF file here. After setup, import a CSV from File › Import Transactions…"
+		public static let csvElsewhere = "That's a CSV. Choose an OFX, QFX or QIF file here. After setup, open the account and choose File › Import › Bank File (OFX, QFX, QIF)…, which reads CSVs too."
 
 		public static func added(_ count: Int, into account: String) -> String {
 			count == 1 ? "Added 1 transaction to \(account)." : "Added \(count) transactions to \(account)."

@@ -169,6 +169,7 @@ struct SeasonalHeaderLayer: View {
 	var isStill: Bool?
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@Environment(\.controlActiveState) private var activeState
+	@Environment(\.effectStarted) private var effectStarted
 	@AppStorage("seasonal.leavesFell", store: AppPreferences.store) private var leavesFell = ""
 	@AppStorage("seasonal.fireworksShown", store: AppPreferences.store) private var fireworksShown = ""
 	@AppStorage("seasonal.birthdayShown", store: AppPreferences.store) private var birthdayShown = ""
@@ -220,14 +221,17 @@ struct SeasonalHeaderLayer: View {
 				}
 			}
 			if state.layers.contains(.budgetBirthday) {
-				ConfettiBurstView(trigger: burst, originY: lockupCenter.y)
+				ConfettiBurstView(trigger: burst, originY: lockupCenter.y, isStill: isStill)
 			}
 		}
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 		.onAppear { InputIdle.shared.start() }
 		.onChange(of: running && isDue(.autumnLeaves, shown: leavesFell), initial: true) { _, canPlay in
-			if canPlay, leavesStart == nil { leavesStart = .now }
+			if canPlay, leavesStart == nil {
+				leavesStart = .now
+				effectStarted?(.leaves)
+			}
 		}
 		.task(id: leavesStart) {
 			guard leavesStart != nil, let marker = state.marker(for: .autumnLeaves) else { return }
@@ -237,7 +241,10 @@ struct SeasonalHeaderLayer: View {
 			leavesStart = nil
 		}
 		.onChange(of: running && isDue(.newYear, shown: fireworksShown), initial: true) { _, canPlay in
-			if canPlay, fireworksStart == nil { fireworksStart = .now }
+			if canPlay, fireworksStart == nil {
+				fireworksStart = .now
+				effectStarted?(.fireworks)
+			}
 		}
 		.task(id: fireworksStart) {
 			guard fireworksStart != nil, let marker = state.marker(for: .newYear) else { return }
@@ -290,6 +297,7 @@ struct NewYearSparkle: View {
 	var isStill: Bool?
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@AppStorage("seasonal.januarySparkled", store: AppPreferences.store) private var sparkled = ""
+	@Environment(\.effectStarted) private var effectStarted
 	@State private var start: Date?
 
 	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
@@ -316,6 +324,7 @@ struct NewYearSparkle: View {
 			guard let marker, !reduceMotion, sparkled != marker else { return }
 			sparkled = marker
 			start = .now
+			effectStarted?(.sparkle)
 		}
 		.task(id: start) {
 			guard start != nil else { return }

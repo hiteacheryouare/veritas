@@ -40,6 +40,10 @@ struct OnboardingViewTests {
 		return flow
 	}
 
+	@Test func theBankFileStepSendsACSVToTheFileMenuItemThatTakesIt() {
+		#expect(OnboardingWords.BankFile.csvElsewhere.contains("File › \(VeritasCommands.importMenu) › \(VeritasCommands.bankFile)"))
+	}
+
 	@Test func celebrationsAndNudgesHoldsTheHintReset() {
 		let entries = SettingsCatalog.entries().filter { $0.group == .nudges }
 		#expect(entries.map(\.title).contains("Reset All Hints"))

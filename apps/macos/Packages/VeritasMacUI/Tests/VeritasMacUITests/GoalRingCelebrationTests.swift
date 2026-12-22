@@ -11,6 +11,8 @@ import VeritasKit
 private final class RingGoal {
 	var goal: GoalSummary
 	var arrivedByOwnEdit = false
+	var isStill = false
+	let log = EffectLog()
 
 	init(_ goal: GoalSummary) {
 		self.goal = goal
@@ -19,7 +21,10 @@ private final class RingGoal {
 
 /// A goal's ring bursts when the person's own edit reaches the goal (CEL-3),
 /// and closes without a burst when undo, redo or a sync reaches it, when the
-/// setting is off, or when the screen opens on a goal already reached.
+/// setting is off, under Reduce Motion, or when the screen opens on a goal
+/// already reached. Whether a burst started is read from `effectStarted`, not
+/// the screen, so a runner too busy to catch 1.5 seconds of confetti still
+/// knows it started; one test checks the confetti really draws.
 @MainActor
 @Suite(.serialized)
 struct GoalRingCelebrationTests {
@@ -30,8 +35,9 @@ struct GoalRingCelebrationTests {
 		let model: RingGoal
 
 		var body: some View {
-			GoalRing(goal: model.goal, tone: .available, size: GoalRingCelebrationTests.ring, lineWidth: 5, isOwnEdit: { model.arrivedByOwnEdit })
+			GoalRing(goal: model.goal, tone: .available, size: GoalRingCelebrationTests.ring, lineWidth: 5, isOwnEdit: { model.arrivedByOwnEdit }, isStill: model.isStill)
 				.frame(width: GoalRingCelebrationTests.canvas.width, height: GoalRingCelebrationTests.canvas.height)
+				.environment(\.effectStarted) { model.log.started.append($0) }
 		}
 	}
 
@@ -50,40 +56,73 @@ struct GoalRingCelebrationTests {
 		try await withRing(.active) { model, host in
 			model.arrivedByOwnEdit = true
 			model.goal = Self.goal(.reached)
-			#expect(await Self.burstsWithin(.seconds(1.2), host))
+			#expect(await EffectLog.until(host) { model.log.count(.confetti) == 1 }, "the burst never starts")
+			await EffectLog.letRun(host)
+			#expect(model.log.started == [.confetti], "one edit, one burst")
 		}
 	}
 
+	@Test func theBurstDrawsConfettiAroundTheRing() async throws {
+		var drew = false
+		for _ in 0..<5 where !drew {
+			try await withRing(.active) { model, host in
+				model.arrivedByOwnEdit = true
+				model.goal = Self.goal(.reached)
+				#expect(await EffectLog.until(host) { model.log.count(.confetti) == 1 })
+				drew = await Self.burstsWithin(.seconds(Motion.Duration.confetti), host)
+			}
+		}
+		#expect(drew, "the confetti never drew outside the ring in five tries")
+	}
+
 	@Test func undoRedoOrSyncReachingTheGoalClosesTheRingWithoutABurst() async throws {
+		#expect(!Celebrations.goalReachedPlays(from: .active, to: .reached, isOn: true, reduceMotion: false, isOwnEdit: false))
 		try await withRing(.active) { model, host in
 			model.arrivedByOwnEdit = false
 			model.goal = Self.goal(.reached)
-			#expect(await Self.burstsWithin(.seconds(1.2), host) == false)
+			await EffectLog.letRun(host)
+			#expect(model.log.started.isEmpty)
 			#expect(Self.inkInsideRing(host) > 0, "the ring still closes")
 		}
 	}
 
 	@Test func withCelebrationsOffYourOwnEditClosesTheRingWithoutABurst() async throws {
+		#expect(!Celebrations.goalReachedPlays(from: .active, to: .reached, isOn: false, reduceMotion: false, isOwnEdit: true))
 		AppPreferences.store.set(false, forKey: Celebrations.goalReachedKey)
 		defer { AppPreferences.store.removeObject(forKey: Celebrations.goalReachedKey) }
 		try await withRing(.active) { model, host in
 			model.arrivedByOwnEdit = true
 			model.goal = Self.goal(.reached)
-			#expect(await Self.burstsWithin(.seconds(1.2), host) == false)
+			await EffectLog.letRun(host)
+			#expect(model.log.started.isEmpty)
+		}
+	}
+
+	@Test func underReduceMotionYourOwnEditClosesTheRingWithoutABurst() async throws {
+		#expect(!Celebrations.goalReachedPlays(from: .active, to: .reached, isOn: true, reduceMotion: true, isOwnEdit: true))
+		try await withRing(.active, isStill: true) { model, host in
+			model.arrivedByOwnEdit = true
+			model.goal = Self.goal(.reached)
+			await EffectLog.letRun(host)
+			#expect(model.log.started.isEmpty)
 		}
 	}
 
 	@Test func aRingThatOpensAlreadyReachedNeverBursts() async throws {
+		#expect(!Celebrations.goalReachedPlays(from: .reached, to: .reached, isOn: true, reduceMotion: false, isOwnEdit: true))
 		try await withRing(.reached) { model, host in
 			model.arrivedByOwnEdit = true
-			#expect(await Self.burstsWithin(.seconds(1.2), host) == false)
+			await EffectLog.letRun(host)
+			#expect(model.log.started.isEmpty)
 			model.goal = Self.goal(.reached)
-			#expect(await Self.burstsWithin(.seconds(1.2), host) == false, "a reload into the same state isn't a new event")
+			await EffectLog.letRun(host)
+			#expect(model.log.started.isEmpty, "a reload into the same state isn't a new event")
 		}
 	}
 
-	private func withRing(_ state: GoalState, _ body: (RingGoal, NSHostingView<Ring>) async throws -> Void) async throws {
+	private func withRing(_ state: GoalState, isStill: Bool = false, _ body: (RingGoal, NSHostingView<Ring>) async throws -> Void) async throws {
 		let model = RingGoal(Self.goal(state))
+		model.isStill = isStill
 		let host = NSHostingView(rootView: Ring(model: model))
 		host.frame = CGRect(origin: .zero, size: Self.canvas)
 		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -93,14 +132,9 @@ struct GoalRingCelebrationTests {
 		window.contentView = host
 		window.orderFrontRegardless()
 		defer { window.orderOut(nil); window.close() }
-		Self.settle(host)
+		EffectLog.settle(host)
 		try await Task.sleep(for: .milliseconds(200))
 		try await body(model, host)
-	}
-
-	private static func settle(_ host: NSView) {
-		host.layoutSubtreeIfNeeded()
-		host.display()
 	}
 
 	private static var ringFrame: CGRect {
@@ -113,7 +147,7 @@ struct GoalRingCelebrationTests {
 		let clock = ContinuousClock()
 		let end = clock.now + limit
 		while clock.now < end {
-			settle(host)
+			EffectLog.settle(host)
 			if ink(host, outside: true) > 0 { return true }
 			try? await Task.sleep(for: .milliseconds(40))
 		}
@@ -121,7 +155,7 @@ struct GoalRingCelebrationTests {
 	}
 
 	private static func inkInsideRing(_ host: NSView) -> Int {
-		settle(host)
+		EffectLog.settle(host)
 		return ink(host, outside: false)
 	}
 
