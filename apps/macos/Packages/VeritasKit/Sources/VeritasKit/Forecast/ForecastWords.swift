@@ -39,7 +39,7 @@ public struct ForecastWords: Sendable {
 		}
 	}
 
-	static let missingCategory = "Missing category"
+	static let missingCategory = "Missing envelope"
 
 	private func labeled(_ name: String?, _ rest: String) -> String {
 		name.map { "\($0): \(rest)" } ?? rest
@@ -133,7 +133,7 @@ public struct ForecastWords: Sendable {
 		case .noHistory: []
 		}
 		let covers: [String] = band == .noHistory ? [] : [
-			"It covers category baselines only. Bills and income schedules count at their expected amount, About and Between amounts included.",
+			"It covers envelope baselines only. Bills, income bills among them, count at their expected amount, and so do About and Between amounts.",
 			"Yearly costs such as gifts or insurance can fall outside it unless a yearly bill makes them known."
 		]
 		let nonCash = valuedAccounts ? [] : ["Revaluations, adjustments and starting balances are taken as zero."]

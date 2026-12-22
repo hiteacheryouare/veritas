@@ -61,7 +61,7 @@ struct ConditionsEditor: View {
 		Button {
 			conditions.append(FilterChoices.starter)
 		} label: {
-			Label("Add filter", systemImage: "plus")
+			Label("Add Filter", systemImage: "plus")
 		}
 		.buttonStyle(.ghost)
 		.accessibilityIdentifier("filters.add")
@@ -79,7 +79,7 @@ struct ConditionsEditor: View {
 			Image(systemName: "minus.circle")
 		}
 		.buttonStyle(.icon)
-		.accessibilityLabel("Remove filter")
+		.accessibilityLabel("Remove Filter")
 	}
 }
 
@@ -320,7 +320,7 @@ private struct FlowTokens<Adder: View>: View {
 				Button {
 					remove(item.id)
 				} label: {
-					HStack(spacing: 2) {
+					HStack(spacing: Spacing.s0) {
 						Text(item.name).lineLimit(1)
 						Image(systemName: "xmark").imageScale(.small).foregroundStyle(.textSecondary)
 					}

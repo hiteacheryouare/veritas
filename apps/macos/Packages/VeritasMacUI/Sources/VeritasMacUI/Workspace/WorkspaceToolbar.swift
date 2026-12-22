@@ -4,15 +4,14 @@ import VeritasKit
 
 struct WorkspaceToolbar: ToolbarContent {
 	@Bindable var model: WorkspaceModel
-	var offersAssistant = false
 
 	var body: some ToolbarContent {
 		if model.destination == .screen(.budget) {
 			ToolbarItem(placement: .primaryAction) {
 				MoreMenu(identifier: "toolbar.more") {
-					Toggle("Dense rows", isOn: Binding(get: { model.isDense }, set: { _ in model.toggleDense() }))
+					Toggle("Dense Rows", isOn: Binding(get: { model.isDense }, set: { _ in model.toggleDense() }))
 						.accessibilityIdentifier("toolbar.dense")
-					Toggle("Show hidden envelopes", isOn: $model.showsHiddenEnvelopes)
+					Toggle("Show Hidden Envelopes", isOn: $model.showsHiddenEnvelopes)
 						.accessibilityIdentifier("toolbar.showHidden")
 				}
 			}
@@ -22,17 +21,40 @@ struct WorkspaceToolbar: ToolbarContent {
 				SiblingSwitcher(model: model, current: screen)
 			}
 		}
+		if model.destination == .screen(.magicMoney) {
+			ToolbarItem(placement: .principal) {
+				MagicMoneyTabs(model: model)
+			}
+		}
 		ToolbarItem(placement: .primaryAction) {
 			GoToAnythingButton { model.isPaletteShown = true }
 		}
-		if offersAssistant {
-			ToolbarItem(placement: .primaryAction) {
-				Toggle(isOn: $model.isAssistantShown) {
-					Label("Ask", systemImage: "text.bubble")
-				}
-				.toggleStyle(.button)
-				.help("Ask about this budget")
-				.accessibilityIdentifier("toolbar.assistant")
+		ToolbarSpacer(.fixed, placement: .primaryAction)
+		ToolbarItem(placement: .primaryAction) {
+			Toggle(isOn: $model.isAssistantShown) {
+				Label(MagicMoneyWords.title, systemImage: MagicMoneyWords.symbol)
+					.labelStyle(WaitingCountLabelStyle(count: model.pendingProposalChanges))
+			}
+			.toggleStyle(.button).veritasToggle()
+			.help(MagicMoneyWords.askMenu)
+			.accessibilityLabel(MagicMoneyWords.title)
+			.accessibilityValue(model.pendingProposalChanges > 0 ? MagicMoneyWords.toReview(model.pendingProposalChanges) : "")
+			.accessibilityIdentifier("toolbar.assistant")
+		}
+	}
+}
+
+/// The wand, and beside it how many suggestions wait, when any do.
+private struct WaitingCountLabelStyle: LabelStyle {
+	let count: Int
+
+	func makeBody(configuration: Configuration) -> some View {
+		HStack(spacing: Spacing.s1) {
+			configuration.icon
+			if count > 0 {
+				Text(count, format: .number)
+					.font(.figures(.body))
+					.monospacedDigit()
 			}
 		}
 	}

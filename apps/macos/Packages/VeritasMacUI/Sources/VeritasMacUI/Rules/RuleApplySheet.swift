@@ -12,46 +12,40 @@ struct RuleApplySheet: View {
 		let applying = model.applying
 		let rows = applying?.rows ?? []
 		let count = applying?.selected.count ?? 0
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Apply to existing")
-				.font(.text(.title, weight: .semibold))
-			if rows.isEmpty {
-				Text("No transactions match this rule.")
-					.foregroundStyle(.textSecondary)
-					.accessibilityIdentifier("applyRule.empty")
-			} else {
-				ScrollView {
-					GroupedRows {
-						ForEach(rows) { row in
-							if row.id != rows.first?.id { Divider().padding(.leading, Spacing.s4) }
-							ApplyRow(model: model, row: row, isSelected: applying?.selected.contains(row.id) == true)
+		TakeoverDialog("Apply to existing", scrolls: false) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				if rows.isEmpty {
+					Text("No transactions match this rule.")
+						.foregroundStyle(.textSecondary)
+						.accessibilityIdentifier("applyRule.empty")
+				} else {
+					ScrollView {
+						GroupedRows {
+							ForEach(rows) { row in
+								if row.id != rows.first?.id { Divider().padding(.leading, Spacing.s4) }
+								ApplyRow(model: model, row: row, isSelected: applying?.selected.contains(row.id) == true)
+							}
 						}
 					}
 				}
-				.frame(maxHeight: 440)
-				.fixedSize(horizontal: false, vertical: true)
-			}
-			if let problem = applying?.problem {
-				ProblemNote(text: problem)
-					.accessibilityIdentifier("applyRule.problem")
-			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { model.applying = nil }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("applyRule.cancel")
-				Button("Apply to \(count)") {
-					Task { await model.apply() }
+				if let problem = applying?.problem {
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("applyRule.problem")
 				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(count == 0 || model.isReadOnly)
-				.accessibilityIdentifier("applyRule.apply")
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { model.applying = nil }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("applyRule.cancel")
+			Button("Apply to \(count)") {
+				Task { await model.apply() }
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(count == 0 || model.isReadOnly)
+			.accessibilityIdentifier("applyRule.apply")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 620)
+		.tracksUnsavedEdits([applying?.selected], isReady: applying != nil)
 		.containerIdentifier("sheet.applyRule")
 	}
 }
@@ -65,7 +59,7 @@ private struct ApplyRow: View {
 		let match = row.match
 		HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
 			Toggle("Apply to this transaction", isOn: Binding(get: { isSelected }, set: { _ in model.toggle(row.id) }))
-				.toggleStyle(.checkbox)
+				.toggleStyle(.checkbox).veritasToggle()
 				.labelsHidden()
 				.accessibilityIdentifier("applyRule.row.\(row.id).tick")
 			VStack(alignment: .leading, spacing: Spacing.s1) {

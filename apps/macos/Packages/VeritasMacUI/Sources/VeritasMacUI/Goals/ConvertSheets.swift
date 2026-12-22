@@ -8,12 +8,10 @@ import VeritasKit
 struct TurnIntoGoalSheet: View {
 	@Bindable var model: TurnIntoGoalModel
 	let name: String
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Turn \(name) into a Goal")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Turn \(name) into a goal") {
 			if let offer = model.offer {
 				if let refusal = offer.refusal {
 					Text(refusal).fixedSize(horizontal: false, vertical: true)
@@ -21,25 +19,22 @@ struct TurnIntoGoalSheet: View {
 					form(offer)
 				}
 			} else {
-				ProgressView().frame(maxWidth: .infinity)
+				ScreenState(kind: .loading)
+					.frame(height: 120)
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Turn into Goal") {
-					Task { if await model.create() { dismiss() } }
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canCreate)
-				.accessibilityIdentifier("turnIntoGoal.create")
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Turn into Goal") {
+				Task { if await model.create() { dismiss() } }
 			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(!model.canCreate)
+			.accessibilityIdentifier("turnIntoGoal.create")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 500)
 		.task { await model.load() }
+		.tracksUnsavedEdits([model.target.text, model.hasDate, model.date, model.consentShowGoalsGroup, model.writesNoteInActual], isReady: model.offer != nil)
 		.containerIdentifier("sheet.turnIntoGoal")
 	}
 
@@ -48,7 +43,7 @@ struct TurnIntoGoalSheet: View {
 			GroupedRows {
 				LabeledRow("Target") {
 					AmountTextField(field: model.target, takesFocus: true) { _ in }
-						.frame(width: 140, height: 26)
+						.frame(width: 140, height: Size.control)
 						.accessibilityIdentifier("turnIntoGoal.target")
 				}
 				Divider().padding(.leading, Spacing.s4)
@@ -78,7 +73,7 @@ struct TurnIntoGoalSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				Text("Holds \(model.format.currency(offer.available)) now.")
 				if offer.movedOffBudget != 0 {
-					Text("Money moved from this envelope to off-budget accounts (\(model.format.currency(offer.movedOffBudget)) in the last 12 months) counts as Expenses while it is a Goal.")
+					Text("Money moved from this envelope to off-budget accounts (\(model.format.currency(offer.movedOffBudget)) in the last 12 months) counts as Expenses while it's a goal.")
 						.foregroundStyle(.textSecondary)
 				}
 				if let preview = offer.preview {
@@ -89,16 +84,16 @@ struct TurnIntoGoalSheet: View {
 			}
 			.fixedSize(horizontal: false, vertical: true)
 			if offer.makesGoalsGroup {
-				Text("A Goals group is added after the others.").foregroundStyle(.textSecondary)
+				Text("We'll add a Goals group after your other groups.").foregroundStyle(.textSecondary)
 			}
 			if offer.hiddenGoalsGroup != nil {
 				Toggle("Show the Goals group again", isOn: $model.consentShowGoalsGroup)
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.accessibilityIdentifier("turnIntoGoal.showGoalsGroup")
 			}
 			if !offer.targetInActual {
 				Toggle("Keep this target in exports", isOn: $model.writesNoteInActual)
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.accessibilityIdentifier("turnIntoGoal.noteInActual")
 			}
 		}
@@ -109,12 +104,11 @@ struct TurnIntoGoalSheet: View {
 struct TurnIntoEnvelopeSheet: View {
 	@Bindable var model: TurnIntoEnvelopeModel
 	let name: String
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Turn \(name) into an Envelope")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Turn \(name) into an envelope") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 			if let offer = model.offer {
 				if let refusal = offer.refusal {
 					Text(refusal).fixedSize(horizontal: false, vertical: true)
@@ -122,7 +116,8 @@ struct TurnIntoEnvelopeSheet: View {
 					lines(offer)
 				}
 			} else {
-				ProgressView().frame(maxWidth: .infinity)
+				ScreenState(kind: .loading)
+					.frame(height: 120)
 			}
 			if let message = model.chooseGroupMessage {
 				Text(message).fixedSize(horizontal: false, vertical: true)
@@ -135,29 +130,26 @@ struct TurnIntoEnvelopeSheet: View {
 			if let problem = model.problem {
 				ProblemNote(text: problem)
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Turn into Envelope") {
-					Task { if await model.confirm() { dismiss() } }
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canConfirm)
-				.accessibilityIdentifier("turnIntoEnvelope.confirm")
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Turn into Envelope") {
+				Task { if await model.confirm() { dismiss() } }
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(!model.canConfirm)
+			.accessibilityIdentifier("turnIntoEnvelope.confirm")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 460)
 		.task { await model.load() }
+		.tracksUnsavedEdits([model.groupID], isReady: model.offer != nil)
 		.containerIdentifier("sheet.turnIntoEnvelope")
 	}
 
 	private func lines(_ offer: EnvelopeOffer) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			Text("\(offer.name) stops being a Goal. Its target of \(model.format.currency(offer.target)) and its monthly suggestion are removed.")
+			Text("\(offer.name) stops being a goal and loses its target of \(model.format.currency(offer.target)) and its monthly suggestion.")
 			if let group = offer.groupName {
 				Text("It moves back to \(group).")
 			}
@@ -165,9 +157,9 @@ struct TurnIntoEnvelopeSheet: View {
 				Text("Wrapped no longer counts it as reached in \(String(year)).")
 			}
 			if offer.noteRemoved {
-				Text("The #goal line is removed from its note.")
+				Text("Its note loses the #goal line.")
 			} else if offer.noteStays {
-				Text("The #goal line stays in its note.")
+				Text("Its note keeps the #goal line.")
 			}
 		}
 		.fixedSize(horizontal: false, vertical: true)

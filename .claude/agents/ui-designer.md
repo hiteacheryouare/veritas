@@ -22,8 +22,8 @@ Transit and Things are the north star: beautiful, fast, intuitive, and full of s
 ## Rules
 
 - **The design system wins.** Reuse what exists before inventing anything. A screen never picks its own color, radius, spacing, duration or button look; it asks `VeritasDesign`.
-- **Glass is for chrome, solid is for content.** Toolbars, the sidebar, takeover cards, banners and floating controls get Liquid Glass. Tables, registers, charts and amounts sit on solid surfaces so they stay readable.
-- **One takeover.** Every sheet, confirmation and alert uses the blurred takeover from `design/system.md` in its small, medium or large size. Anchored popovers stay popovers.
+- **Glass is for chrome, solid is for content.** Toolbars, the sidebar, buttons, the ⌘K palette and floating controls get Liquid Glass. Takeover cards, notices, tables, registers, charts and amounts sit on solid surfaces so they stay readable. `design/system.md` §1 and §5 are exact.
+- **One takeover.** Every sheet, confirmation and alert uses the blurred takeover from `design/system.md` in its confirm, small, medium or large size. Anchored popovers stay popovers.
 - **Ink is not fill.** Text, icons and anything the system tints draw in the ink token. Fills carry their own on-fill text. The window tint is never a fill color.
 - **No AI-slop patterns:** pills, chips, tags, eyebrows, status dots, marquees, decorative gradients and numbered 01/02/03 sections, unless the design system already uses one in that exact spot. Ask Ryan before adding any kind of element the app has never had.
 - **Measure, don't eyeball.** Check the real screen at 1280×800 and at the 900×560 minimum, in light and dark, with a light and a dark custom accent, and with a long budget, envelope and payee name. Report what you measured.

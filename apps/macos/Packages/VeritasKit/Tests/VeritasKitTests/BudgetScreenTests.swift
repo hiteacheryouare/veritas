@@ -174,8 +174,8 @@ struct BudgetScreenTests {
 		let screen = await openScreen()
 		#expect(screen.canGoBack)
 		#expect(!screen.canGoForward)
-		#expect(BudgetScreenModel.shift(Month(year: 2026, month: 1), by: -1) == Month(year: 2025, month: 12))
-		#expect(BudgetScreenModel.shift(Month(year: 2026, month: 12), by: 1) == Month(year: 2027, month: 1))
+		#expect(Month(year: 2026, month: 1).adding(months: -1) == Month(year: 2025, month: 12))
+		#expect(Month(year: 2026, month: 12).adding(months: 1) == Month(year: 2027, month: 1))
 	}
 
 	@Test func par_1_openingTheScreenRefreshesTheMonthsBeforeReadingTheSheet() async {
@@ -292,9 +292,9 @@ struct BudgetScreenTests {
 
 	@Test func movingHistoryAcrossTaxBucketsWarnsAsTax8Says() {
 		#expect(TaxBuckets.mergeWarning(source: "Gifts", sourceBucket: "charitable", target: "Dining out", targetBucket: nil)
-			== "Gifts is in tax bucket Charitable giving. Dining out has none. Its rows will count under Dining out.")
+			== "Gifts is in tax bucket Charitable giving and Dining out has none, so its rows will count under Dining out.")
 		#expect(TaxBuckets.mergeWarning(source: "Doctor", sourceBucket: "medical", target: "Pharmacy", targetBucket: "hsa")
-			== "Doctor is in tax bucket Medical. Pharmacy has HSA contributions. Its rows will count under Pharmacy.")
+			== "Doctor is in tax bucket Medical and Pharmacy has HSA contributions, so its rows will count under Pharmacy.")
 		#expect(TaxBuckets.mergeWarning(source: "Doctor", sourceBucket: "medical", target: "Pharmacy", targetBucket: "medical") == nil)
 		#expect(TaxBuckets.mergeWarning(source: "Dining", sourceBucket: nil, target: "Gifts", targetBucket: "charitable") == nil)
 	}
@@ -600,6 +600,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var history = CategoryHistory(transactions: 0, budgetedMonths: 0, taxBucket: nil)
 	/// Answers with the month asked for instead of always November.
 	@Guarded var echoesMonth = false
+	@Guarded var echoesThrough = BudgetFakeSession.month
 	@Guarded var slowMonth: Month?
 	/// What the To Budget read answers for `requiresConfirm` (TB-2.7).
 	@Guarded var requiresConfirm = false
@@ -681,12 +682,35 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 		if month == slowMonth {
 			try await Task.sleep(for: .milliseconds(300))
 		}
+		return sheet(month)
+	}
+
+	static let firstMonth = Month(year: 2026, month: 1)
+
+	/// The core's window, inside January to `echoesThrough`, when echoing; November alone otherwise.
+	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth] {
+		reads.append("month")
+		guard echoesMonth else {
+			if Self.month == slowMonth { try await Task.sleep(for: .milliseconds(300)) }
+			return [sheet(Self.month)]
+		}
+		let last = echoesThrough
+		let count = min(max(count, 1), Self.firstMonth.months(through: last) + 1)
+		let start = min(max(first, Self.firstMonth), last.adding(months: -(count - 1)))
+		let months = (0..<count).map { start.adding(months: $0) }
+		if let slowMonth, months.contains(slowMonth) {
+			try await Task.sleep(for: .milliseconds(300))
+		}
+		return months.map(sheet)
+	}
+
+	private func sheet(_ month: Month) -> BudgetMonth {
 		let row = { (id: String, budgeted: Int64, spent: Int64, available: Int64, tone: VeritasCore.MoneyTone) in
 			EnvelopeRow(id: id, name: id.capitalized, hidden: false, budgeted: budgeted, spent: spent, available: available, carryover: false, tone: tone, fill: 0.5, note: nil)
 		}
 		let cover: Int64 = diningCovered ? 3_475 : 0
 		return BudgetMonth(
-			month: echoesMonth ? month : Self.month, firstMonth: Month(year: 2026, month: 1), lastMonth: Self.month,
+			month: echoesMonth ? month : Self.month, firstMonth: Self.firstMonth, lastMonth: Self.month,
 			toBudget: 31_240 - cover, toBudgetTone: .income, income: 400_000, fromLastMonth: 0, overspentLastMonth: 0, budgeted: 0, forNextMonth: 0, spent: 0, available: 0,
 			groups: [
 				EnvelopeGroup(id: "everyday", name: "Everyday", isIncome: false, hidden: false, budgeted: 0, spent: 0, available: 0, envelopes: [

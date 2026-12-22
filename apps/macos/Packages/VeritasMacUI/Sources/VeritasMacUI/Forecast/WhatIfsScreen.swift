@@ -42,7 +42,7 @@ struct WhatIfsScreen: View {
 		.overlay {
 			if model.scenarios.isEmpty {
 				EmptyState("No what-ifs yet", emoji: "🔮", symbol: "wand.and.stars", message: "A what-if changes one thing, like a purchase or a raise, and shows what it does to your forecast.") {
-					Button("New what-if") { isCreating = true }
+					Button("New What-If") { isCreating = true }
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)
 				}
@@ -58,21 +58,20 @@ struct WhatIfsScreen: View {
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
 				Button { isCreating = true } label: {
-					Label("New what-if", systemImage: "plus")
+					Label("New What-If", systemImage: "plus")
 				}
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("whatIfs.new")
 			}
 		}
-		.sheet(isPresented: $isCreating) { NewWhatIfSheet(model: model) }
-		.sheet(item: $renaming) { RenameWhatIfSheet(model: model, scenario: $0) }
-		.sheet(item: $editing) { EventSheet(model: model, editing: $0) }
-		.confirmationDialog(
-			deleting.map { "Delete \($0.name)?" } ?? "",
-			isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-			presenting: deleting
+		.takeover(isPresented: $isCreating, size: .medium) { NewWhatIfSheet(model: model) }
+		.takeover(item: $renaming, size: .small) { RenameWhatIfSheet(model: model, scenario: $0) }
+		.takeover(item: $editing, size: .medium) { EventSheet(model: model, editing: $0) }
+		.takeoverConfirm(
+			item: $deleting,
+			title: { "Delete \($0.name)?" }
 		) { scenario in
-			Button("Delete", role: .destructive) { Task { _ = await model.delete(scenario.id) } }
+			Button("Delete What-If", role: .destructive) { Task { _ = await model.delete(scenario.id) } }
 				.accessibilityIdentifier("whatIfs.delete.confirm")
 		}
 		.task(id: workspace.changeCount) { await model.load() }
@@ -103,7 +102,7 @@ private struct ScenarioSection: View {
 				SectionTitle(scenario.name)
 				Spacer()
 				Toggle("Compare", isOn: Binding(get: { model.isCompared(scenario.id) }, set: { model.setCompared(scenario.id, $0) }))
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.disabled(!model.isCompared(scenario.id) && !model.canCompareMore)
 					.accessibilityIdentifier("whatIfs.compare.\(scenario.id)")
 				MoreMenu("Actions for \(scenario.name)", identifier: "whatIfs.actions.\(scenario.id)") {
@@ -132,7 +131,7 @@ private struct ScenarioSection: View {
 				Button {
 					edit(EventEditing(scenario: scenario, event: nil))
 				} label: {
-					Label("Add event", systemImage: "plus")
+					Label("Add Event", systemImage: "plus")
 				}
 				.buttonStyle(.secondary)
 				.controlSize(.small)
@@ -151,7 +150,7 @@ private struct EventRow: View {
 
 	var body: some View {
 		HStack(spacing: Spacing.s3) {
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				Text(model.words.sentence(event.change))
 					.foregroundStyle(event.inThePast ? Color.textSecondary : Color.textPrimary)
 				if event.inThePast {

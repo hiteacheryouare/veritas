@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VeritasDesign
 import VeritasKit
 
 extension View {
@@ -12,24 +13,21 @@ private struct ErrorAlertModifier: ViewModifier {
 	@Bindable var model: WorkspaceModel
 
 	func body(content: Content) -> some View {
-		content.alert(
-			model.alert?.title ?? "",
-			isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),
-			presenting: model.alert
+		content.takeoverConfirm(
+			item: $model.alert,
+			title: \.title,
+			message: \.message,
+			cancelTitle: nil
 		) { alert in
 			if alert.offersRetry {
-				Button("Try again") { Task { await model.retryFailedAction() } }
-					.keyboardShortcut(.defaultAction)
 				Button("Cancel", role: .cancel) {}
+				Button("Try Again") { Task { await model.retryFailedAction() } }
 			} else if let details = alert.details {
-				Button("Copy details") { copy(details) }
+				Button("Copy Details") { copy(details) }
+					.confirmSecondary()
 				Button("Close", role: .cancel) {}
 			} else {
 				Button("Close", role: .cancel) {}
-			}
-		} message: { alert in
-			if let message = alert.message {
-				Text(message)
 			}
 		}
 	}

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 import VeritasCore
+import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
@@ -60,6 +61,17 @@ struct ShellScreenshotTests {
 		try render(OpenBudgetSheet(recents: recents, open: { _ in }, openOther: {}, delete: { _ in }), named: "open-budget")
 	}
 
+	@Test func noticeOfEachTone() throws {
+		let stack = VStack(spacing: 0) {
+			Notice(.error, "We couldn't back up Household.", action: .init("Show Settings") {})
+			Notice(.warning, "This budget is open in another window, so it's read-only here.")
+			Notice(.action, "3 suggestions are waiting for you.", action: .init("Review") {})
+			Notice(.info, "Car loan was due Nov 12, and 2 other bills are due by Nov 18.", action: .init("Show Bills") {}, dismiss: {})
+			Notice(.success, "Household is backed up.", dismiss: {})
+		}
+		try render(stack.frame(width: 760).environment(\.rendersOffscreen, true), named: "notice-tones")
+	}
+
 	private func openStub() async -> WorkspaceModel {
 		let model = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await model.reopen(document: StubLaunch.budgetDocument)
@@ -85,8 +97,8 @@ struct ShellScreenshotTests {
 
 struct SettingsSectionTests {
 	@Test func onlyTheGroupsThatWorkAreShown() {
-		// D69: Tags comes back when it works. AI shows when the app provides its setting.
-		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Celebrations & nudges", "Backups", "Storage", "Import & Export", "AI"])
+		// D69: Tags comes back when it works. Magic Money shows when the app provides its setting.
+		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Celebrations & nudges", "Backups", "Storage", "Import & export", "Magic Money"])
 	}
 }
 
@@ -125,6 +137,28 @@ struct BudgetScreenshotTests {
 		try render(BudgetScreen(workspace: workspace, screen: screen).frame(width: 1000, height: 640), named: "budget-dense")
 	}
 
+	/// design/layouts.md, multi-month budget: a 1280 window's page, two months
+	/// at the narrowest that fits them, an edit in another month, and Dense.
+	@Test(arguments: [(1028.0, "budget-months"), (748.0, "budget-months-narrow")])
+	func months(width: Double, name: String) async throws {
+		let (workspace, screen) = await openBudget(months: nil)
+		await screen.fit(MonthsLayout.fitting(pageWidth: width))
+		await screen.open()
+		try render(BudgetScreen(workspace: workspace, screen: screen).frame(width: width, height: 760), named: name)
+	}
+
+	@Test func monthsEditingAndDense() async throws {
+		let (workspace, screen) = await openBudget(months: nil)
+		await screen.fit(MonthsLayout.fitting(pageWidth: 1028))
+		await screen.open()
+		screen.beginEditing("gas", in: Month(year: 2026, month: 12))
+		screen.editing?.type("150")
+		try render(BudgetScreen(workspace: workspace, screen: screen).frame(width: 1028, height: 520), named: "budget-months-editing")
+		screen.cancelEditing()
+		workspace.setDense(true)
+		try render(BudgetScreen(workspace: workspace, screen: screen).frame(width: 1028, height: 640), named: "budget-months-dense")
+	}
+
 	@Test func moveBudget() async throws {
 		let (workspace, screen) = await openBudget()
 		await screen.load()
@@ -135,7 +169,7 @@ struct BudgetScreenshotTests {
 		let (_, screen) = await openBudget()
 		await screen.load()
 		let dining = try #require(screen.envelope("dining"))
-		try render(CoverPopover(screen: screen, envelope: dining), named: "cover-overspending")
+		try render(CoverPopover(screen: screen, envelope: dining, close: {}), named: "cover-overspending")
 	}
 
 	@Test func goals() async throws {
@@ -171,8 +205,10 @@ struct BudgetScreenshotTests {
 		return (workspace, goals)
 	}
 
-	private func openBudget() async -> (WorkspaceModel, BudgetScreenModel) {
+	/// One month unless a test asks for more, `nil` for Auto.
+	private func openBudget(months: Int? = 1) async -> (WorkspaceModel, BudgetScreenModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		workspace.chooseMonthCount(months)
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
 		return (workspace, screen)

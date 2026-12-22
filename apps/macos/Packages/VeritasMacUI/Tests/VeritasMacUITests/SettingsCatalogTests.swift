@@ -19,13 +19,18 @@ struct SettingsCatalogTests {
 		}
 	}
 
+	@Test(arguments: [("working copies", "storage.list"), ("remind me about bills", "nudges.bills"), ("answer questions", "assistant.toggle")])
+	func aRenamedControlIsStillFoundByItsEarlierName(_ query: String, _ target: String) {
+		#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == target })
+	}
+
 	@Test func everyWordHasToMatch() {
 		#expect(SettingsCatalog.search("daily nonsense", groups: SettingsGroup.allCases).isEmpty)
 	}
 
 	@Test func aGroupNameOpensTheGroup() {
 		let results = SettingsCatalog.search("import export", groups: SettingsGroup.allCases)
-		#expect(results.first == SettingsResult(group: .importExport, title: "Import & Export", target: nil))
+		#expect(results.first == SettingsResult(group: .importExport, title: "Import & export", target: nil))
 	}
 
 	@Test func wordsMatchAtTheirStartSoAIDoesNotFindDaily() {

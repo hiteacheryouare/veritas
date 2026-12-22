@@ -4,7 +4,8 @@ import VeritasDesign
 import VeritasKit
 
 /// The Budget screen (R-BUD-1): To Budget, then each group's envelopes with
-/// their drain bars, budgeted, spent and available.
+/// their drain bars, budgeted, spent and available. A wide window shows
+/// several months side by side (design/layouts.md, multi-month budget).
 struct BudgetScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	@State private var screen: BudgetScreenModel
@@ -24,74 +25,19 @@ struct BudgetScreen: View {
 		_screen = State(initialValue: screen ?? BudgetScreenModel(workspace: workspace))
 	}
 
+	private var isMultiMonth: Bool { screen.sheets.count > 1 }
+
 	var body: some View {
 		ScrollView {
-			VStack(alignment: .leading, spacing: 0) {
-				if let notice = screen.sheet?.oldScaleNotice {
-					OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
-						.padding(.bottom, Spacing.s4)
-				}
-				if let sheet = screen.sheet {
-					if !screen.isTracking || (!workspace.isDense && !screen.goals.isEmpty) {
-						VStack(spacing: Spacing.s4) {
-							if !screen.isTracking {
-								ToBudgetCard(sheet: sheet, dense: workspace.isDense, screen: screen, moveToCategory: {
-									movesFromToBudget = true
-									isMovingBudget = true
-								}, celebrate: {
-									if celebratesZero { celebrations += 1 }
-								})
-								Explainer("To Budget is money no envelope holds yet. Give it to envelopes until the card reads All assigned. If it's negative, you've given out more than you have.")
-							}
-							if !workspace.isDense, !screen.goals.isEmpty {
-								HStack(spacing: Spacing.s4) {
-									ForEach(screen.goals.prefix(2)) { goal in
-										GoalCard(goal: goal, format: screen.format)
-									}
-								}
-							}
-						}
-						.frame(maxWidth: .infinity)
-						.padding(.bottom, workspace.isDense ? Spacing.s3 : Spacing.s6)
-					}
-					if workspace.isDense {
-						GroupedRows {
-							EnvelopeColumns(dense: true)
-								.frame(height: 26)
-							groups(sheet)
-						}
-					} else {
-						Explainer("Each envelope holds money for one kind of spending. Budgeted is what you put in this month, Spent is what went out, and Available is what's left, including what carried over from last month.")
-							.padding(.bottom, Spacing.s3)
-						EnvelopeColumns(dense: false)
-						groups(sheet)
-					}
-					Button {
-						isAddingGroup = true
-					} label: {
-						Label("New group", systemImage: "plus")
-					}
-					.buttonStyle(.ghost)
-					.disabled(screen.isReadOnly)
-					.padding(.top, Spacing.s3)
-					.popover(isPresented: $isAddingGroup, arrowEdge: .bottom) {
-						NamePrompt(title: "New group", action: "Add group") { name in
-							await screen.createGroup(named: name)
-						}
-					}
-					.accessibilityIdentifier("budget.newGroup")
-				}
+			if isMultiMonth {
+				monthsPage
+			} else {
+				singlePage
 			}
-			.padding(.top, Spacing.s2)
-			.padding(.horizontal, Spacing.s5)
-			.padding(.bottom, Spacing.s6)
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.environment(\.shownMonth, screen.sheet?.month)
-			.environment(\.largeBudgetMonth, Self.isLarge(screen.groups) ? screen.sheet?.month : nil)
-			.stillOnRapidRepeat(of: screen.sheet?.month)
-			.onGeometryChange(for: Bool.self) { $0.size.width - 2 * Spacing.s5 >= EnvelopeLayout.widthWithBar } action: { showsBar = $0 }
-			.environment(\.showsDrainBar, showsBar && showsBars)
-			.environment(\.showsSpentColumn, showsSpent)
+		}
+		.scrollEdgeEffectStyle(isMultiMonth ? .hard : .automatic, for: .top)
+		.onGeometryChange(for: Int.self) { MonthsLayout.fitting(pageWidth: $0.size.width) } action: { count in
+			if screen.setFittingMonthCount(count) { Task { await screen.load() } }
 		}
 		.overlay { if screen.sheet == nil { ScreenState(kind: .loading) } }
 		.overlay { ConfettiBurstView(trigger: celebrations) }
@@ -121,13 +67,16 @@ struct BudgetScreen: View {
 			previous: { Task { await screen.previousMonth() } },
 			next: { Task { await screen.nextMonth() } }
 		) : nil)
-		.onKeyPress(keys: [.upArrow, .downArrow]) { press in
+		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
 			guard screen.editing == nil, let action = BudgetKeys.action(for: press.key, modifiers: press.modifiers) else {
 				return .ignored
 			}
 			switch action {
 			case .moveSelection(let step): screen.moveSelection(by: step)
 			case .moveToGroup(let step): screen.moveSelectionToGroup(by: step)
+			case .moveMonth(let step):
+				guard isMultiMonth else { return .ignored }
+				Task { await screen.moveFocus(by: step) }
 			}
 			return .handled
 		}
@@ -151,7 +100,7 @@ struct BudgetScreen: View {
 				Button {
 					workspace.perform(.addTransaction)
 				} label: {
-					Label("Add transaction", systemImage: "plus")
+					Label("Add Transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.primary)
@@ -159,12 +108,13 @@ struct BudgetScreen: View {
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("budget.addTransaction")
 			}
+			.sharedBackgroundVisibility(.hidden)
 			ToolbarItem(placement: .primaryAction) {
 				if !screen.isTracking {
 					Button {
 						isMovingBudget = true
 					} label: {
-						Label("Move budget", systemImage: "arrow.left.arrow.right")
+						Label("Move Budget", systemImage: "arrow.left.arrow.right")
 					}
 					.labelStyle(.titleAndIcon)
 					.disabled(screen.sheet == nil || screen.isReadOnly)
@@ -172,13 +122,20 @@ struct BudgetScreen: View {
 				}
 			}
 		}
-		.sheet(isPresented: $isMovingBudget, onDismiss: { movesFromToBudget = false }) {
+		.takeover(isPresented: $isMovingBudget, size: .medium, onDismiss: { movesFromToBudget = false }) {
 			MoveBudgetSheet(screen: screen, from: movesFromToBudget ? nil : screen.selection)
 		}
 		.task { await screen.open() }
+		.task(id: screen.month) { await screen.readFocusedActions() }
 		.onChange(of: workspace.changeCount) { Task { await screen.load() } }
+		.onChange(of: workspace.chosenMonthCount) {
+			if screen.applyMonthCount() { Task { await screen.load() } }
+		}
 		.onChange(of: screen.sheet?.allAssigned == true) { _, assigned in
 			if assigned { workspace.setupFinished() }
+		}
+		.onChange(of: isMultiMonth ? celebrationReading : nil) { old, new in
+			if let old, let new, celebratesZero, ToBudgetCelebration.plays(from: old, to: new) { celebrations += 1 }
 		}
 		// Closing the amount field would leave keyboard focus with the sidebar.
 		// The field takes first responder through AppKit, so SwiftUI may still
@@ -191,9 +148,136 @@ struct BudgetScreen: View {
 		.containerIdentifier("screen.budget")
 	}
 
+	/// The single-month card plays its own burst. With several months, the focused month's To Budget does.
+	private var celebrationReading: ToBudgetCelebration.Reading? {
+		screen.sheet.map { ToBudgetCelebration.Reading(month: $0.month, allAssigned: $0.allAssigned) }
+	}
+
+	private var monthsPage: some View {
+		LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+			if let notice = screen.sheet?.oldScaleNotice {
+				OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
+					.padding(.bottom, Spacing.s4)
+			}
+			if let result = screen.quickResult {
+				ToBudgetResultLine(text: result, screen: screen)
+					.padding(.bottom, Spacing.s3)
+					.motionTransition(.reveal)
+			}
+			Section {
+				VStack(spacing: 0) {
+					ForEach(screen.groups, id: \.id) { group in
+						EnvelopeGroupView(group: group, screen: screen, workspace: workspace, dense: workspace.isDense, months: screen.months)
+					}
+				}
+				.cardSurface()
+				newGroupButton
+			} header: {
+				MonthsHeader(screen: screen, moveToCategory: {
+					movesFromToBudget = true
+					isMovingBudget = true
+				})
+			}
+		}
+		.motion(.settle, value: screen.quickResult)
+		.padding(.top, Spacing.s2)
+		.padding(.horizontal, Spacing.s5)
+		.padding(.bottom, Spacing.s6)
+		// Takes the width it's given: a window too narrow for these months shows fewer, never grows.
+		.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+		.environment(\.largeBudgetMonth, Self.isLarge(screen.groups) ? screen.sheets.first?.month : nil)
+		.stillOnRapidRepeat(of: screen.sheets.first?.month)
+		.environment(\.showsDrainBar, showsBars)
+		.environment(\.showsSpentColumn, showsSpent)
+	}
+
+	private var newGroupButton: some View {
+		Button {
+			isAddingGroup = true
+		} label: {
+			Label("New Group", systemImage: "plus")
+		}
+		.buttonStyle(.ghost)
+		.disabled(screen.isReadOnly)
+		.padding(.top, Spacing.s3)
+		.popover(isPresented: $isAddingGroup, arrowEdge: .bottom) {
+			NamePrompt(title: "New group", action: "Add Group", close: { isAddingGroup = false }) { name in
+				await screen.createGroup(named: name)
+			}
+		}
+		.accessibilityIdentifier("budget.newGroup")
+	}
+
+	private var singlePage: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			if let notice = screen.sheet?.oldScaleNotice {
+				OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
+					.padding(.bottom, Spacing.s4)
+			}
+			if let sheet = screen.sheet {
+				if !screen.isTracking || (!workspace.isDense && !screen.goals.isEmpty) {
+					VStack(spacing: Spacing.s4) {
+						if !screen.isTracking {
+							ToBudgetCard(sheet: sheet, dense: workspace.isDense, screen: screen, moveToCategory: {
+								movesFromToBudget = true
+								isMovingBudget = true
+							}, celebrate: {
+								if celebratesZero { celebrations += 1 }
+							})
+							Explainer("To Budget is money no envelope holds yet. Give it to your envelopes until the card reads All assigned, and if it goes negative, you've given out more than you have.")
+						}
+						if !workspace.isDense, !screen.goals.isEmpty {
+							HStack(spacing: Spacing.s4) {
+								ForEach(screen.goals.prefix(2)) { goal in
+									GoalCard(goal: goal, format: screen.format)
+								}
+							}
+						}
+					}
+					.frame(maxWidth: .infinity)
+					.padding(.bottom, workspace.isDense ? Spacing.s3 : Spacing.s6)
+				}
+				if workspace.isDense {
+					singleMonthCount
+					GroupedRows {
+						EnvelopeColumns(dense: true)
+							.frame(height: 26)
+						groups(sheet)
+					}
+				} else {
+					Explainer("Each envelope holds money for one kind of spending. Budgeted is what you put in this month, Spent is what went out, and Available is what's left, including what carried over from last month.")
+						.padding(.bottom, Spacing.s3)
+					singleMonthCount
+					EnvelopeColumns(dense: false)
+					groups(sheet)
+				}
+				newGroupButton
+			}
+		}
+		.padding(.top, Spacing.s2)
+		.padding(.horizontal, Spacing.s5)
+		.padding(.bottom, Spacing.s6)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.environment(\.shownMonth, screen.sheet?.month)
+		.environment(\.largeBudgetMonth, Self.isLarge(screen.groups) ? screen.sheet?.month : nil)
+		.stillOnRapidRepeat(of: screen.sheet?.month)
+		.onGeometryChange(for: Bool.self) { $0.size.width - 2 * Spacing.s5 >= EnvelopeLayout.widthWithBar } action: { showsBar = $0 }
+		.environment(\.showsDrainBar, showsBar && showsBars)
+		.environment(\.showsSpentColumn, showsSpent)
+	}
+
+	/// One month chosen in a window wide enough for more: the way back to several.
+	@ViewBuilder private var singleMonthCount: some View {
+		if screen.fittingMonthCount > 1 {
+			MonthCountMenu(screen: screen, isEditing: screen.editing != nil)
+				.padding(.leading, Spacing.s4)
+				.padding(.bottom, Spacing.s2)
+		}
+	}
+
 	private func groups(_ sheet: BudgetMonth) -> some View {
 		ForEach(screen.groups, id: \.id) { group in
-			EnvelopeGroupView(group: group, screen: screen, dense: workspace.isDense)
+			EnvelopeGroupView(group: group, screen: screen, workspace: workspace, dense: workspace.isDense)
 		}
 	}
 
@@ -208,6 +292,12 @@ struct BudgetScreen: View {
 		return "\(longest) 2026"
 	}()
 
+	/// The longest a range of months gets, across a new year.
+	static let widestRange: String = {
+		let longest = Calendar.current.shortMonthSymbols.max { $0.count < $1.count } ?? "Sep"
+		return "\(longest) 2026 to \(longest) 2027"
+	}()
+
 	static func title(_ month: Month) -> String {
 		guard let date = month.date() else { return "Budget" }
 		return date.formatted(.dateTime.month(.wide).year())
@@ -218,34 +308,47 @@ struct MonthStepper: View {
 	let screen: BudgetScreenModel
 	let isEditing: Bool
 
-	private var title: String { screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget" }
+	private var title: String {
+		if let first = screen.sheets.first, let last = screen.sheets.last, first.month != last.month {
+			return BudgetMonthsWords.range(first.month, last.month)
+		}
+		return screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget"
+	}
 
-	private var isCurrent: Bool { screen.sheet != nil && !screen.isAwayFromThisMonth() }
+	/// With several months, the current one is marked in its column head instead.
+	private var isCurrent: Bool { screen.sheets.count == 1 && !screen.isAwayFromThisMonth() }
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
 			ArrowStepper(
 				title,
-				previousTitle: "Previous month", nextTitle: "Next month",
+				previousTitle: "Previous Month", nextTitle: "Next Month",
 				previousID: "budget.previousMonth", nextID: "budget.nextMonth",
-				canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: BudgetScreen.widestMonth,
+				canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: screen.sheets.count > 1 ? BudgetScreen.widestRange : BudgetScreen.widestMonth,
 				marker: isCurrent ? MonthMarker.spoken(title, isCurrent: true) : nil,
 				previous: { Task { await screen.previousMonth() } },
 				next: { Task { await screen.nextMonth() } }
 			)
 			.help("Previous or next month (⌘← ⌘→)")
-			Button(MonthMarker.todayTitle) { Task { await screen.goToThisMonth() } }
-				.buttonStyle(.accentLink)
-				.font(.text(.body, weight: .semibold))
-				.disabled(isEditing || !screen.isAwayFromThisMonth())
-				.opacity(screen.isAwayFromThisMonth() && !isEditing ? 1 : 0)
-				.allowsHitTesting(screen.isAwayFromThisMonth() && !isEditing)
-				.accessibilityHidden(!screen.isAwayFromThisMonth())
-				.accessibilityLabel("Go to this month")
-				.accessibilityIdentifier("budget.today")
-				.help("Go to this month")
-				.motion(.instant, value: screen.isAwayFromThisMonth())
+			// With several months, Today is rarely needed, so it takes no room until it shows.
+			if screen.sheets.count < 2 || screen.isAwayFromThisMonth() {
+				today
+			}
 		}
+	}
+
+	private var today: some View {
+		Button(MonthMarker.todayTitle) { Task { await screen.goToThisMonth() } }
+			.buttonStyle(.accentLink)
+			.font(.text(.body, weight: .semibold))
+			.disabled(isEditing || !screen.isAwayFromThisMonth())
+			.opacity(screen.isAwayFromThisMonth() && !isEditing ? 1 : 0)
+			.allowsHitTesting(screen.isAwayFromThisMonth() && !isEditing)
+			.accessibilityHidden(!screen.isAwayFromThisMonth())
+			.accessibilityLabel("Go to This Month")
+			.accessibilityIdentifier("budget.today")
+			.help("Go to this month")
+			.motion(.instant, value: screen.isAwayFromThisMonth())
 	}
 }
 
@@ -320,15 +423,7 @@ struct OldScaleNotice: View {
 	let dismiss: () async -> Void
 
 	var body: some View {
-		HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
-			Text(text)
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
-				.accessibilityIdentifier("oldScaleNotice")
-			Spacer(minLength: 0)
-			Button("Dismiss") { Task { await dismiss() } }
-				.accessibilityIdentifier("oldScaleNotice.dismiss")
-		}
+		Notice(.info, text, action: .init("Dismiss", identifier: "oldScaleNotice.dismiss") { Task { await dismiss() } })
+			.accessibilityIdentifier("oldScaleNotice")
 	}
 }

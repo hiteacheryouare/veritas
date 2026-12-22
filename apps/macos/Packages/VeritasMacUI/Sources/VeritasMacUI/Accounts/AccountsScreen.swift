@@ -46,7 +46,7 @@ struct AccountsScreen: View {
 				ScreenState(kind: .loading)
 			} else if model.onBudget.isEmpty, model.offBudget.isEmpty, model.closed.isEmpty {
 				EmptyState("Your accounts start here", symbol: "building.columns", message: "Add a checking account, a card or a loan to see its balance and register.") {
-					Button("New account") { isCreating = true }
+					Button("New Account") { isCreating = true }
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)
 						.accessibilityIdentifier("accounts.empty.action")
@@ -61,7 +61,7 @@ struct AccountsScreen: View {
 					Button {
 						updatingAll = UpdateAllValuesModel(workspace: workspace)
 					} label: {
-						Label("Update all values…", systemImage: "pencil.and.list.clipboard")
+						Label("Update All Values…", systemImage: "pencil.and.list.clipboard")
 					}
 					.labelStyle(.titleAndIcon)
 					.buttonStyle(.secondary)
@@ -78,7 +78,7 @@ struct AccountsScreen: View {
 				Button {
 					isCreating = true
 				} label: {
-					Label("New account", systemImage: "plus")
+					Label("New Account", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.primary)
@@ -86,31 +86,31 @@ struct AccountsScreen: View {
 				.accessibilityIdentifier("accounts.new")
 			}
 		}
-		.sheet(isPresented: $isCreating) { NewAccountSheet(model: model) }
-		.sheet(isPresented: $isManagingPayees) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
-		.sheet(item: $closing) { account in
-			CloseAccountSheet(model: model, account: account, values: AssetValuesModel(workspace: workspace, accountID: account.id))
+		.takeover(isPresented: $isCreating, size: .small) { NewAccountSheet(model: model) }
+		.takeover(isPresented: $isManagingPayees, size: .large) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
+		.takeover(item: $closing, size: .small) { account in
+			CloseAccountSheet(model: model, account: account, workspace: workspace)
 		}
-		.sheet(item: $valueEditor) { UpdateValueSheet(model: $0, delete: nil) }
-		.sheet(item: $updatingAll) { UpdateAllValuesSheet(model: $0) }
-		.sheet(item: Binding(get: { model.flipConfirm }, set: { if $0 == nil { model.cancelFlip() } })) { OffBudgetFlipSheet(model: model, confirm: $0) }
-		.sheet(item: $typing, onDismiss: { Task { await model.load() } }) { AccountTypeSheet(model: $0) }
-		.sheet(item: $choosingPicture) { account in
+		.takeover(item: $valueEditor, size: .medium) { UpdateValueSheet(model: $0, delete: nil) }
+		.takeover(item: $updatingAll, size: .medium) { UpdateAllValuesSheet(model: $0) }
+		.takeover(item: Binding(get: { model.flipConfirm }, set: { if $0 == nil { model.cancelFlip() } }), size: .medium) { OffBudgetFlipSheet(model: model, confirm: $0) }
+		.takeover(item: $typing, size: .medium, onDismiss: { Task { await model.load() } }) { AccountTypeSheet(model: $0) }
+		.takeover(item: $choosingPicture, size: .medium) { account in
 			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: account.id), name: account.name)
 		}
-		.sheet(item: Binding(get: { loanTerms?.model }, set: { if $0 == nil { loanTerms = nil } })) { terms in
+		.takeover(item: Binding(get: { loanTerms?.model }, set: { if $0 == nil { loanTerms = nil } }), size: .small) { terms in
 			LoanTermsSheet(name: loanTerms?.account.name ?? "", terms: terms) {
 				guard let id = loanTerms?.account.id else { return false }
 				return await terms.save(to: id)
 			}
 		}
 		.popover(item: $renaming) { account in
-			NamePrompt(title: "Rename account", action: "Rename", name: account.name) { name in
+			NamePrompt(title: "Rename account", action: "Rename", name: account.name, close: { renaming = nil }) { name in
 				await model.rename(account.id, to: name)
 			}
 		}
 		.popover(item: $noting) { account in
-			NotePrompt(text: account.note ?? "") { text in await model.setNote(account.id, text) }
+			NotePrompt(text: account.note ?? "", onClose: { noting = nil }) { text in await model.setNote(account.id, text) }
 		}
 		.task(id: workspace.changeCount) {
 			await model.load()
@@ -130,17 +130,26 @@ struct AccountsScreen: View {
 						heading("Cleared")
 						heading("Uncleared")
 						heading("Balance")
+						Color.clear.frame(width: Spacing.s4 + Size.controlSmall)
 					}
-					.padding(.horizontal, Spacing.s4)
+					.padding(.leading, Spacing.s4)
+					.padding(.trailing, Spacing.s2)
 					.frame(height: 26)
 					ForEach(accounts) { account in
 						Divider().padding(.leading, Spacing.s4)
-						AccountRow(
-							account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
-							badge: valued.badge(account.id),
-							editNote: { if !model.isReadOnly { noting = account } }
-						) {
-							workspace.go(to: .account(id: account.id), arrival: .drill)
+						HStack(spacing: 0) {
+							AccountRow(
+								account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
+								badge: valued.badge(account.id),
+								editNote: { if !model.isReadOnly { noting = account } }
+							) {
+								workspace.go(to: .account(id: account.id), arrival: .drill)
+							}
+							MoreMenu("More for \(account.name)", identifier: "account.\(account.id).more") { menu(account) }
+								.labelStyle(.iconOnly)
+								.fixedSize()
+								.frame(width: Size.controlSmall)
+								.padding(.trailing, Spacing.s2)
 						}
 						.contextMenu { menu(account) }
 					}
@@ -209,7 +218,7 @@ private struct AccountRow: View {
 			HStack(spacing: Spacing.s3) {
 				AccountTile(shown: shown, size: 24, account: account.id, name: account.name)
 					.accessibilityHidden(true)
-				VStack(alignment: .leading, spacing: 2) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(account.name)
 						.font(.text(.body, weight: .medium))
 				}
@@ -246,8 +255,8 @@ private struct AccountRow: View {
 /// An account's note, edited in a popover. Clearing it removes the note.
 struct NotePrompt: View {
 	@State var text: String
+	let onClose: () -> Void
 	let save: (String) async -> Bool
-	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -258,9 +267,9 @@ struct NotePrompt: View {
 				.accessibilityIdentifier("accountNote.text")
 			HStack {
 				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
+				Button("Cancel", role: .cancel) { onClose() }
 					.buttonStyle(.secondary)
-				Button("Save") { Task { if await save(text) { dismiss() } } }
+				Button("Save") { Task { if await save(text) { onClose() } } }
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 			}
@@ -276,67 +285,67 @@ private struct NewAccountSheet: View {
 	@State private var kind = NewAccountKind.checking
 	@State private var balance = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
 	@State private var loan: LoanTermsModel?
+	@FocusState private var isNameFocused: Bool
 
 	private var isLoan: Bool { model.canSetLoanTerms && kind.isLoan }
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("New account").font(.text(.title, weight: .semibold))
-			GroupedRows {
-				LabeledRow("Name") {
-					TextField("Name", text: $name)
-						.labelsHidden()
-						.textFieldStyle(.plain)
-						.multilineTextAlignment(.trailing)
-						.frame(width: 220)
-						.accessibilityIdentifier("newAccount.name")
-				}
-				Divider()
-				LabeledRow("Kind") {
-					Picker("Kind", selection: $kind) {
-						ForEach(NewAccountKind.allCases, id: \.self) { Text($0.title).tag($0) }
+		TakeoverDialog("New account") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				GroupedRows {
+					LabeledRow("Name") {
+						TextField("Name", text: $name)
+							.labelsHidden()
+							.textFieldStyle(.plain)
+							.multilineTextAlignment(.trailing)
+							.focused($isNameFocused)
+							.frame(width: 220)
+							.accessibilityIdentifier("newAccount.name")
 					}
-					.labelsHidden()
-					.frame(width: 200)
-				}
-				Divider()
-				LabeledRow(kind.isOwed ? "Owed today" : "Balance today") {
-					AmountTextField(field: balance, takesFocus: false) { _ in }
-						.frame(width: 120)
-				}
-			}
-			if isLoan, let loan {
-				LoanTermsRows(terms: loan)
-			}
-			if let problem = loan?.problem, isLoan {
-				Text(problem).foregroundStyle(Color.moneyOverspent)
-			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Add Account") {
-					Task {
-						guard let amount = await balance.commit() else { return }
-						var terms: LoanTerms?
-						if isLoan, let loan {
-							guard let typed = await loan.terms() else { return }
-							terms = typed
+					Divider()
+					LabeledRow("Kind") {
+						Picker("Kind", selection: $kind) {
+							ForEach(NewAccountKind.allCases, id: \.self) { Text($0.title).tag($0) }
 						}
-						if await model.create(name: name.trimmingCharacters(in: .whitespaces), kind: kind, startingBalance: amount, loan: terms) { dismiss() }
+						.labelsHidden()
+						.frame(width: 200)
+					}
+					Divider()
+					LabeledRow(kind.isOwed ? "Owed today" : "Balance today") {
+						AmountTextField(field: balance, takesFocus: false) { _ in }
+							.frame(width: 120)
 					}
 				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-				.accessibilityIdentifier("newAccount.add")
+				if isLoan, let loan {
+					LoanTermsRows(terms: loan)
+				}
+				if let problem = loan?.problem, isLoan {
+					ProblemNote(text: problem)
+				}
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Add Account") {
+				Task {
+					guard let amount = await balance.commit() else { return }
+					var terms: LoanTerms?
+					if isLoan, let loan {
+						guard let typed = await loan.terms() else { return }
+						terms = typed
+					}
+					if await model.create(name: name.trimmingCharacters(in: .whitespaces), kind: kind, startingBalance: amount, loan: terms) { dismiss() }
+				}
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+			.accessibilityIdentifier("newAccount.add")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 460)
 		.task { loan = model.loanTermsEditor() }
+		.onAppear { isNameFocused = true }
+		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender])
 		.containerIdentifier("sheet.newAccount")
 	}
 }
@@ -346,7 +355,7 @@ private struct NewAccountSheet: View {
 private struct CloseAccountSheet: View {
 	let model: AccountsModel
 	let account: AccountDetail
-	let values: AssetValuesModel
+	@State private var values: AssetValuesModel
 	@State private var destination: String?
 	@State private var closingDate = CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now
 	@State private var closingValue = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
@@ -356,12 +365,48 @@ private struct CloseAccountSheet: View {
 	private var needsValue: Bool { values.hasValues && account.total != 0 }
 	@State private var category: String?
 	@State private var envelopes: [EnvelopeGroup] = []
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.identities) private var identities
 
+	init(model: AccountsModel, account: AccountDetail, workspace: WorkspaceModel) {
+		self.model = model
+		self.account = account
+		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: account.id))
+	}
+
 	var body: some View {
+		TakeoverDialog("Close \(account.name)?") {
+			content
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Close Account", role: .destructive) {
+				Task {
+					if needsValue {
+						guard let value = await closingValue.commit() else {
+							problem = closingValue.problem
+							return
+						}
+						if await model.closeValued(account.id, date: CivilDate.text(closingDate), value: value, inline: { problem = $0 }) { dismiss() }
+					} else if await model.close(account.id, transferTo: destination, category: category) {
+						dismiss()
+					}
+				}
+			}
+			.buttonStyle(.destructive)
+			.disabled(!needsValue && account.total != 0 && destination == nil)
+			.accessibilityIdentifier("closeAccount.close")
+		}
+		.task {
+			await values.load()
+			envelopes = await model.envelopes()
+		}
+		.tracksUnsavedEdits([destination, category, closingDate, closingValue.text])
+		.containerIdentifier("sheet.closeAccount")
+	}
+
+	private var content: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Close \(account.name)?").font(.text(.title, weight: .semibold))
 			if needsValue {
 				Text("Enter its value on the closing date (0 if gone).")
 				GroupedRows {
@@ -379,8 +424,7 @@ private struct CloseAccountSheet: View {
 					}
 				}
 				if let problem {
-					Text(problem)
-						.foregroundStyle(Color.moneyOverspent)
+					ProblemNote(text: problem)
 						.accessibilityIdentifier("closeAccount.problem")
 				}
 			} else if account.total != 0 {
@@ -399,36 +443,7 @@ private struct CloseAccountSheet: View {
 					}
 				}
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Close Account", role: .destructive) {
-					Task {
-						if needsValue {
-							guard let value = await closingValue.commit() else {
-								problem = closingValue.problem
-								return
-							}
-							if await model.closeValued(account.id, date: CivilDate.text(closingDate), value: value, inline: { problem = $0 }) { dismiss() }
-						} else if await model.close(account.id, transferTo: destination, category: category) {
-							dismiss()
-						}
-					}
-				}
-				.buttonStyle(.destructive)
-				.disabled(!needsValue && account.total != 0 && destination == nil)
-				.accessibilityIdentifier("closeAccount.close")
-			}
 		}
-		.padding(Spacing.s5)
-		.frame(width: 440)
-		.task {
-			await values.load()
-			envelopes = await model.envelopes()
-		}
-		.containerIdentifier("sheet.closeAccount")
 	}
 }
 
@@ -437,11 +452,10 @@ private struct CloseAccountSheet: View {
 private struct OffBudgetFlipSheet: View {
 	let model: AccountsModel
 	let confirm: OffBudgetFlipConfirm
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text(confirm.title).font(.text(.title, weight: .semibold))
+		TakeoverDialog(confirm.title) {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				if let summary = confirm.summary {
 					Text(summary).accessibilityIdentifier("flip.summary")
@@ -453,22 +467,17 @@ private struct OffBudgetFlipSheet: View {
 				Text(confirm.effectsHeading).accessibilityIdentifier("flip.effects")
 				ForEach(confirm.effects, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { model.cancelFlip(); dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("flip.cancel")
-				Button(confirm.action) {
-					Task { await model.confirmFlip() }
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.accessibilityIdentifier("flip.confirm")
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("flip.cancel")
+			Button(confirm.action) {
+				Task { await model.confirmFlip() }
 			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.accessibilityIdentifier("flip.confirm")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 480)
 		.containerIdentifier("sheet.offBudgetFlip")
 	}
 }
@@ -477,18 +486,44 @@ private struct OffBudgetFlipSheet: View {
 struct PayeesSheet: View {
 	@State var model: PayeesModel
 	@State private var renaming: PayeeDetail?
-	@State private var merging = false
-	@Environment(\.dismiss) private var dismiss
+	@State var merging = false
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			HStack {
-				Text("Payees").font(.text(.title, weight: .semibold))
-				Spacer()
-				TextField("Search", text: $model.search, prompt: Text("Search"))
-					.veritasField()
-					.frame(width: 200)
+		TakeoverDialog("Payees", scrolls: false) {
+			content
+		} footer: {
+			if model.mergeable.count > 1 {
+				Button("Merge \(model.mergeable.count) Payees…") { merging = true }
+					.buttonStyle(.secondary)
+					.accessibilityIdentifier("payees.merge")
 			}
+			Spacer()
+			Button("Done") { dismiss() }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+		}
+		.popover(item: $renaming) { payee in
+			NamePrompt(title: "Rename payee", action: "Rename", name: payee.name, close: { renaming = nil }) { name in
+				await model.rename(payee.id, to: name)
+			}
+		}
+		.takeoverConfirm("Merge into which payee?", isPresented: $merging, message: "The others' transactions move to the one you keep.", cancelTakesReturn: true) {
+			ForEach(model.mergeable) { payee in
+				Button("Keep \(payee.name)") { Task { await model.merge(into: payee.id) } }
+					.confirmSecondary()
+			}
+		}
+		.task { await model.load() }
+		.containerIdentifier("sheet.payees")
+	}
+
+	private var content: some View {
+		@Bindable var model = model
+		return VStack(alignment: .leading, spacing: Spacing.s3) {
+			TextField("Search", text: $model.search, prompt: Text("Search"))
+				.veritasField()
+				.frame(width: 200)
 			Table(model.shown, selection: $model.selection) {
 				TableColumn("Name") { payee in
 					Text(payee.transferAccountId == nil ? payee.name : "\(payee.name) (account)")
@@ -501,12 +536,14 @@ struct PayeesSheet: View {
 				TableColumn("Favorite") { payee in
 					Toggle("Favorite", isOn: Binding(get: { payee.favorite }, set: { value in Task { await model.setFavorite(payee.id, value) } }))
 						.labelsHidden()
+						.toggleStyle(.checkbox).veritasToggle()
 						.disabled(payee.transferAccountId != nil || model.isReadOnly)
 				}
 				.width(70)
 				TableColumn("Learns envelope") { payee in
 					Toggle("Learns envelope", isOn: Binding(get: { payee.learnCategories }, set: { value in Task { await model.setLearnCategories(payee.id, value) } }))
 						.labelsHidden()
+						.toggleStyle(.checkbox).veritasToggle()
 						.disabled(payee.transferAccountId != nil || model.isReadOnly)
 				}
 				.width(110)
@@ -521,33 +558,6 @@ struct PayeesSheet: View {
 			}
 			.frame(minHeight: 360)
 			.accessibilityIdentifier("payees.table")
-			HStack {
-				if model.mergeable.count > 1 {
-					Button("Merge \(model.mergeable.count) Payees…") { merging = true }
-						.buttonStyle(.secondary)
-						.accessibilityIdentifier("payees.merge")
-				}
-				Spacer()
-				Button("Done") { dismiss() }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-			}
 		}
-		.padding(Spacing.s5)
-		.frame(width: 640)
-		.popover(item: $renaming) { payee in
-			NamePrompt(title: "Rename payee", action: "Rename", name: payee.name) { name in
-				await model.rename(payee.id, to: name)
-			}
-		}
-		.confirmationDialog("Merge into which payee?", isPresented: $merging) {
-			ForEach(model.mergeable) { payee in
-				Button("Keep \(payee.name)") { Task { await model.merge(into: payee.id) } }
-			}
-		} message: {
-			Text("The others' transactions move to the one you keep.")
-		}
-		.task { await model.load() }
-		.containerIdentifier("sheet.payees")
 	}
 }

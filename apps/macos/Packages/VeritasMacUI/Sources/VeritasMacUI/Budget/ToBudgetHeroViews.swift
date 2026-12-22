@@ -12,7 +12,7 @@ struct HeroStats: View {
 	var body: some View {
 		HStack(alignment: .top, spacing: Spacing.s5) {
 			ForEach(stats) { stat in
-				VStack(alignment: .trailing, spacing: 2) {
+				VStack(alignment: .trailing, spacing: Spacing.s0) {
 					Text(stat.title)
 						.font(.text(.caption, weight: .medium))
 						.foregroundStyle(ink)
@@ -52,13 +52,13 @@ struct AllocationBar: View {
 
 	var body: some View {
 		let entries = hero.barEntries
-		WeightedRow(weights: entries.map { Double($0.weight) }, spacing: 2) {
+		WeightedRow(weights: entries.map { Double($0.weight) }, spacing: Spacing.s0) {
 			ForEach(entries) { entry in
 				segment(entry)
 			}
 		}
 		.frame(height: 10)
-		.clipShape(.rect(cornerRadius: 5))
+		.clipShape(.rect(cornerRadius: Radius.bar))
 		.motion(.fast, value: entries.map(\.weight))
 		.still(whenChanging: shownMonth)
 		.accessibilityHidden(true)
@@ -94,9 +94,9 @@ struct AllocationLegend: View {
 	var body: some View {
 		WrapRow(spacing: Spacing.s2) {
 			ForEach(hero.entries) { entry in
-				HStack(spacing: 5) {
+				HStack(spacing: Spacing.s1) {
 					if entry.kind != .over, entry.kind != .reduced {
-						RoundedRectangle(cornerRadius: 2)
+						RoundedRectangle(cornerRadius: Radius.bar)
 							.fill(swatch(entry))
 							.frame(width: 8, height: 8)
 					}

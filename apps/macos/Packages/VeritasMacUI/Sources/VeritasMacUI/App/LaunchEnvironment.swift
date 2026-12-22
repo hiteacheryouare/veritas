@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import VeritasCore
 import VeritasDesign
 import VeritasKit
@@ -31,15 +31,49 @@ enum LaunchEnvironment {
 		return BookmarkedBudgetSettings()
 	}
 
+	/// `-VeritasStubSharedBridge YES`: the stub shares through the real
+	/// folder, to check the sandbox lets the app in.
+	private static var stubUsesSharedBridge: Bool {
+		UserDefaults.standard.bool(forKey: "VeritasStubSharedBridge")
+	}
+
+	/// The stub's folder in the real shared folder goes when the app quits.
+	/// A UI test that kills the app skips that, so every stub launch clears
+	/// what an earlier run left, whether or not it shares the folder itself.
+	@MainActor static func prepareStubBridge() {
+		#if DEBUG
+		guard !hasStubBridgeCleanup else { return }
+		hasStubBridgeCleanup = true
+		let root = BridgeModel.sharedRoot
+		guard removeLeftoverStubBridge(isStub: StubLaunch.current != nil, root: root), stubUsesSharedBridge else { return }
+		NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+			_ = removeLeftoverStubBridge(isStub: true, root: root)
+		}
+		#endif
+	}
+
+	#if DEBUG
+	/// True for a stub launch, which is the only kind that touches the stub's folder.
+	static func removeLeftoverStubBridge(isStub: Bool, root: URL?) -> Bool {
+		guard isStub else { return false }
+		if let folder = root?.appending(path: StubProposals.budgetId, directoryHint: .isDirectory) {
+			try? FileManager.default.removeItem(at: folder)
+		}
+		return true
+	}
+
+	@MainActor private static var hasStubBridgeCleanup = false
+	#endif
+
 	/// The folder AI apps read budgets from. UI tests get a scratch one, so
-	/// they never touch the App Group.
+	/// they never touch the shared folder.
 	static var bridgeRoot: URL? {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn {
-			return RealCoreLaunch.bridgeDirectory
+			return stubUsesSharedBridge ? BridgeModel.sharedRoot : RealCoreLaunch.bridgeDirectory
 		}
 		#endif
-		return BridgeModel.appGroupRoot
+		return BridgeModel.sharedRoot
 	}
 
 	static var bridgeDefaults: UserDefaults {
@@ -47,6 +81,9 @@ enum LaunchEnvironment {
 		if StubLaunch.current != nil || RealCoreLaunch.isOn, let defaults = UserDefaults(suiteName: "veritas-ui-test-bridge") {
 			if !RealCoreLaunch.keepsDocuments {
 				defaults.removePersistentDomain(forName: "veritas-ui-test-bridge")
+			}
+			if stubUsesSharedBridge {
+				defaults.set(true, forKey: BridgeModel.onKey(StubProposals.budgetId))
 			}
 			return defaults
 		}
@@ -64,6 +101,11 @@ enum LaunchEnvironment {
 		let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
 		for (key, value) in arguments where AppPreferences.keyPrefixes.contains(where: key.hasPrefix) {
 			defaults.set(value, forKey: key)
+		}
+		// UI tests were written against one month on screen. A journey through
+		// several passes `-budget.monthCount` itself, 0 for Auto.
+		if arguments[BudgetMonthCount.key] == nil {
+			BudgetMonthCount.choose(1, defaults: defaults)
 		}
 		AppPreferences.store = defaults
 		#endif

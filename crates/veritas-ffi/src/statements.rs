@@ -15,7 +15,7 @@ use crate::session::{Core, Session};
 
 /// One category group on the income statement, its categories in budget
 /// order. `group_id` `nil` is uncategorized spending, which comes last and
-/// reads "Uncategorized (needs review)" (ST-10.3).
+/// reads "Uncategorized" (ST-10.3).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct StatementGroup {
 	pub group_id: Option<String>,

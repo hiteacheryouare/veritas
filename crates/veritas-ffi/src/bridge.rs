@@ -180,10 +180,11 @@ pub fn hold_bridge_presence(folder: String) -> Result<Arc<BridgePresence>, FfiEr
 		let folder = Path::new(&folder);
 		std::fs::create_dir_all(folder).map_err(io)?;
 		let file = File::create(folder.join(view::PRESENCE)).map_err(io)?;
-		file.try_lock().map_err(|error| {
-			CoreError::Io(format!(
-				"another Veritas window holds this budget's bridge: {error}"
-			))
+		file.try_lock().map_err(|error| match error {
+			std::fs::TryLockError::WouldBlock => {
+				CoreError::ReadOnly(veritas_domain::ReadOnlyReason::OpenElsewhere)
+			}
+			std::fs::TryLockError::Error(error) => io(error),
 		})?;
 		Ok(Arc::new(BridgePresence { _file: file }))
 	})

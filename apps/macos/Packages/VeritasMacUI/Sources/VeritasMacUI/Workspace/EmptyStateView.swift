@@ -20,8 +20,7 @@ struct EmptyStateView: View {
 		SplashContent(isWorking: isWorking, isCovered: isCovered, sources: sources, choose: choose, lockupMoved: lockupMoved)
 			.frame(maxWidth: .infinity, maxHeight: .infinity)
 			.background {
-				LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom)
-					.ignoresSafeArea()
+				Color.brand.ignoresSafeArea()
 			}
 			.environment(\.colorScheme, .dark)
 			.navigationTitle("Veritas")
@@ -53,7 +52,7 @@ enum BudgetSource: String, CaseIterable, Identifiable {
 
 	var line: String {
 		switch self {
-		case .fresh: "Start from scratch. A few questions set it up."
+		case .fresh: "Start from scratch and answer a few questions to set it up."
 		case .actual: "The .zip from Export data in Actual's settings."
 		case .ynab: "The plan and register files from YNAB's export."
 		case .bankFile: "An OFX or QIF file from your bank's website."
@@ -113,7 +112,7 @@ struct SplashContent: View {
 				LazyVGrid(columns: columns, spacing: Spacing.s3) {
 					ForEach(sources) { source in
 						Button { choose(source) } label: { SourceTile(source: source) }
-							.buttonStyle(SplashTileStyle())
+							.buttonStyle(.secondary)
 							.accessibilityLabel(source.title)
 							.accessibilityHint(source.line)
 							.accessibilityIdentifier(source.identifier)
@@ -142,11 +141,11 @@ private struct SourceTile: View {
 	var body: some View {
 		HStack(alignment: .top, spacing: Spacing.s3) {
 			Image(systemName: source.symbol)
-				.font(.system(size: 18, weight: .medium))
+				.font(.text(.heading, weight: .medium))
 				.frame(width: 36, height: 36)
 				.background(Color.textOnBrand.opacity(0.14), in: .rect(cornerRadius: Radius.control, style: .continuous))
 				.accessibilityHidden(true)
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				Text(source.title)
 					.font(.text(.body, weight: .semibold))
 					.foregroundStyle(.textOnBrand)
@@ -161,58 +160,5 @@ private struct SourceTile: View {
 		.foregroundStyle(.textOnBrand)
 		.padding(Spacing.s3)
 		.frame(maxWidth: .infinity, minHeight: 76, alignment: .topLeading)
-	}
-}
-
-/// A light-on-brand card for a tile: the same fill and focus border as the
-/// splash's capsules, lifting a little under the pointer.
-struct SplashTileStyle: ButtonStyle {
-	static let shape = RoundedRectangle(cornerRadius: Radius.section, style: .continuous)
-	@Environment(\.isEnabled) private var isEnabled
-	@Environment(\.isFocused) private var isFocused
-	@Environment(\.accessibilityReduceMotion) private var reduceMotion
-	@State private var isHovering = false
-
-	func makeBody(configuration: Configuration) -> some View {
-		configuration.label
-			.background(Color.textOnBrand.opacity(configuration.isPressed ? SplashButtonStyle.pressedFill : isHovering ? 0.18 : 0.1), in: Self.shape)
-			.overlay {
-				let width: CGFloat = isFocused ? 2 : 1
-				Self.shape.subtracting(Self.shape.inset(by: width)).fill(Color.textOnBrand.opacity(isFocused ? 0.9 : isHovering ? 0.4 : 0.2))
-			}
-			.contentShape(Self.shape)
-			.scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-			.motion(.press, value: configuration.isPressed)
-			.motion(.instant, value: isHovering)
-			.onHover { isHovering = isEnabled && $0 }
-			.focusEffectDisabled()
-			.opacity(isEnabled ? 1 : 0.55)
-	}
-}
-
-/// A light-on-brand capsule. Both ways in look alike, so neither reads as the default.
-/// It draws its own focus ring, a brighter border. The border is a filled ring:
-/// a stroked one left hairlines at the capsule's ends.
-struct SplashButtonStyle: ButtonStyle {
-	static let fill = 0.14
-	static let pressedFill = 0.24
-	static let shape = RoundedRectangle(cornerRadius: Size.control / 2, style: .continuous)
-	@Environment(\.isEnabled) private var isEnabled
-	@Environment(\.isFocused) private var isFocused
-
-	func makeBody(configuration: Configuration) -> some View {
-		configuration.label
-			.font(.text(.body, weight: .medium))
-			.foregroundStyle(.textOnBrand)
-			.padding(.horizontal, Spacing.s4)
-			.frame(height: Size.control)
-			.background(Color.textOnBrand.opacity(configuration.isPressed ? Self.pressedFill : Self.fill), in: Self.shape)
-			.overlay {
-				let width: CGFloat = isFocused ? 2 : 1
-				Self.shape.subtracting(Self.shape.inset(by: width)).fill(Color.textOnBrand.opacity(isFocused ? 0.9 : 0.28))
-			}
-			.contentShape(Self.shape)
-			.focusEffectDisabled()
-			.opacity(isEnabled ? 1 : 0.55)
 	}
 }

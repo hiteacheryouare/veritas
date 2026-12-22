@@ -13,7 +13,7 @@ struct BackupSettingsView: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			backups
 			HStack {
-				Button("Back up now", action: backUpNow)
+				Button("Back Up Now", action: backUpNow)
 					.disabled(settings.folderState.url == nil || settings.isBackingUp)
 					.accessibilityIdentifier("settings.backUpNow")
 				if settings.isBackingUp {
@@ -35,14 +35,11 @@ struct BackupSettingsView: View {
 		.frame(maxWidth: 640, alignment: .leading)
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.task { await settings.load() }
-		.alert(
-			restoring.map { "Restore the budget to \(When.text($0.takenAt))?" } ?? "",
-			isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
-			presenting: restoring
+		.takeoverConfirm(
+			item: $restoring,
+			title: { "Restore the budget to \(When.text($0.takenAt))?" }
 		) { snapshot in
 			Button("Restore") { Task { await settings.restoreSnapshot(id: snapshot.id) } }
-				.keyboardShortcut(.defaultAction)
-			Button("Cancel", role: .cancel) {}
 		}
 	}
 
@@ -58,7 +55,7 @@ struct BackupSettingsView: View {
 					Button("Choose…", action: chooseOwnFolder)
 						.accessibilityIdentifier("settings.chooseBackupFolder")
 					if settings.hasOwnFolder {
-						Button("Use default") { Task { await settings.chooseBackupFolder(nil) } }
+						Button("Use Default") { Task { await settings.chooseBackupFolder(nil) } }
 							.accessibilityIdentifier("settings.useDefaultBackupFolder")
 					}
 				}

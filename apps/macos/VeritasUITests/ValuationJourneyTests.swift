@@ -89,8 +89,8 @@ final class ValuationJourneyTests: XCTestCase {
 	func testAStatementImportShowsItsCashLegsAndValueAndSavesBoth() {
 		// VAL-10.5: the stub's statement has two cash legs and a value on Oct 31.
 		let app = openBrokerage()
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import Transactions…"].click()
+		app.menuBars.menuBarItems["Transactions"].click()
+		app.menuItems["Import Bank File…"].click()
 		let sheet = app.descendants(matching: .any)["sheet.import"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		XCTAssertTrue(sheet.staticTexts["Value on Oct 31, 2026"].waitForExistence(timeout: 5))
@@ -114,7 +114,7 @@ final class ValuationJourneyTests: XCTestCase {
 		// VAL-8.4: Brokerage was last stated at 34,685.00.
 		let app = openBrokerage()
 		app.menuButtons["register.more"].click()
-		app.menuItems["Move money"].click()
+		app.menuItems["Move Money"].click()
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.popUpButtons["moveMoney.to"].click()
@@ -127,10 +127,10 @@ final class ValuationJourneyTests: XCTestCase {
 		sheet.buttons["moveMoney.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 
-		let prompt = app.sheets.containing(.button, identifier: "valueBelowZero.update").firstMatch
+		let prompt = app.takeover
 		XCTAssertTrue(prompt.waitForExistence(timeout: 5))
 		XCTAssertTrue(prompt.staticTexts["This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"].exists)
-		XCTAssertEqual(prompt.buttons["valueBelowZero.update"].label, "Update value…")
+		XCTAssertEqual(prompt.buttons["valueBelowZero.update"].label, "Update Value…")
 		XCTAssertEqual(prompt.buttons["valueBelowZero.continue"].label, "Continue")
 		attachScreenshot(of: app, named: "value-below-zero")
 		prompt.buttons["valueBelowZero.update"].click()

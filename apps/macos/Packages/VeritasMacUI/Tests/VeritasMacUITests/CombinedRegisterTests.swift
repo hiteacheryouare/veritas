@@ -54,6 +54,20 @@ struct CombinedRegisterTests {
 		}
 	}
 
+	/// ST-12.8: each combined register charts the balance its header shows,
+	/// with no change percentage, as a single account's register does.
+	@Test func everyCombinedRegisterChartsTheBalanceItsHeaderShows() async throws {
+		let workspace = await workspace()
+		for scope in [RegisterScope.onBudget, .offBudget, .all] {
+			let model = RegisterModel(workspace: workspace, scope: scope)
+			await model.load()
+			let history = try #require(model.history, "\(scope) has a chart")
+			#expect(history.points.count > 1, "\(scope)")
+			#expect(history.change == nil, "\(scope)")
+			#expect(history.points.last?.balance == model.totals?.balance, "\(scope): the last point is the header's balance")
+		}
+	}
+
 	@Test func onBudgetAndOffBudgetListOnlyTheirOwnOpenAccounts() async throws {
 		let workspace = await workspace()
 		let on = RegisterModel(workspace: workspace, scope: .onBudget)

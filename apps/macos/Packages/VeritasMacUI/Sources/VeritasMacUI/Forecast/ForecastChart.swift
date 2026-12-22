@@ -74,8 +74,8 @@ struct NetWorthForecastChart: View {
 	var body: some View {
 		VStack(alignment: .trailing, spacing: Spacing.s2) {
 			if !band.isEmpty {
-				HStack(spacing: 6) {
-					RoundedRectangle(cornerRadius: 3).fill(Color.chartBand).frame(width: 22, height: 12)
+				HStack(spacing: Spacing.s2) {
+					RoundedRectangle(cornerRadius: Radius.bar).fill(Color.chartBand).frame(width: 22, height: 12)
 					Text("Likely range")
 				}
 				.font(.text(.caption))

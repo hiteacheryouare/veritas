@@ -6,7 +6,7 @@ Veritas does not change what a bill is or when it recurs. Those follow Actual's 
 
 ### Definitions
 
-- **Window.** 1, 3 or 7 days, from Settings › Celebrations & nudges › "Remind me about bills". Default 3. The setting itself defaults to on.
+- **Window.** 1, 3 or 7 days, from Settings › Celebrations & nudges › "Bill reminders". Default 3. The setting itself defaults to on.
 - **Window end.** Today plus the window, in whole days. With today Dec 16 and a 3-day window, the window end is Dec 19.
 - **Short date.** Month abbreviation and day, such as "Dec 18", with no year.
 - **Missed.** An occurrence dated before today.
@@ -65,7 +65,7 @@ When a schedule has no name, the banner needs a fallback. Options: the payee's n
 3. **Extra amount conditions are allowed.** An extra amount condition (greater than, at least, less than, at most, or inflow / outflow is) only narrows which transactions Actual links to the bill. The bill's scheduled amount, its forecasts (FC-2) and its reminders (BL-1) always come from the bill's own amount, never from an extra condition. Veritas does not refuse it, because the rule is Actual's and the result is Actual's.
 4. **Warn when it can never match.** If the extra amount condition and the bill's own amount (exact for "is", the range for "about" and "between") share no value, or an inflow / outflow condition disagrees with the sign of the bill's own amount, the editor shows a warning and still saves: "No payment can match both the bill's amount and this condition, so Actual will not link payments to this bill." The test uses integer cents only. There is no warning when the rule's conditions join with "or", because there an extra condition widens the match instead of narrowing it.
 5. **An extra "set amount" is refused.** Actual keeps a plain "set amount" equal to the bill's scheduled amount (`updateActions`), so a second one would conflict with the bill's own amount. Message: "Set the bill's amount with the bill's own field." A "set amount" already on a rule from Actual is left untouched (rule 6).
-6. **What cannot be edited.** A part the editor cannot build, such as a repeating-date condition or split lines it cannot represent, is kept exactly as stored, never dropped or rewritten, and the row says: "Has settings Veritas can't edit. Kept in the export." A plain "set amount" already on the rule is one of the bill's own settings, not one of these: it is kept equal to the bill's amount and is not listed under Extra settings.
+6. **What cannot be edited.** A part the editor cannot build, such as a repeating-date condition or split lines it cannot represent, is kept exactly as stored, never dropped or rewritten, and the row says: "Some of this bill's settings can't be edited here, and saving keeps them." A plain "set amount" already on the rule is one of the bill's own settings, not one of these: it is kept equal to the bill's amount and is not listed under Extra settings.
 
 ### Worked examples (cents)
 
@@ -85,7 +85,7 @@ An action whose `options.template` (Handlebars) or `options.formula` (HyperFormu
 3. **The whole rule is skipped.** When Veritas applies rules to transactions itself, a rule with a template or formula action is skipped entirely, never run for its other actions only. A half-applied rule would leave a transaction that neither Veritas nor Actual would have produced.
 4. **A formula that sets an amount, a split amount or a date** is kept as stored and edited in Actual (rule 1). When Veritas leaves it alone, the usual split reconciliation applies to the transactions once Actual has written them, and a split that does not add up is reported as it always is.
 5. **No creating.** Veritas edits existing templates and formulas and does not offer to create new ones (decided 2026-12-17).
-6. **The risk, in plain words.** Editing a template or formula changes the text Actual writes on every future matching transaction, and Veritas cannot show it. The editor says so beside the field: "Veritas does not run this. Actual does." Amounts are kept out of this edit for that reason.
+6. **The risk, in plain words.** Editing a template or formula changes the text Actual writes on every future matching transaction, and Veritas cannot show it. The editor says so beside the field: "Only Actual runs this." Amounts are kept out of this edit for that reason.
 
 ### Worked example
 

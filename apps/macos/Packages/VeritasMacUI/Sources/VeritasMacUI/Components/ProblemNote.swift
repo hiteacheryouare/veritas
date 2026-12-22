@@ -1,6 +1,7 @@
 import SwiftUI
 import VeritasDesign
 
+/// What to fix in a form, under the field it belongs to, in the danger ink.
 struct ProblemNote: View {
 	let text: String
 
@@ -8,10 +9,11 @@ struct ProblemNote: View {
 		Label {
 			Text(text)
 		} icon: {
-			Image(systemName: MoneyTone.overspent.symbol ?? "exclamationmark.triangle")
+			Image(systemName: "exclamationmark.circle.fill")
 				.imageScale(.small)
 		}
 		.font(.text(.caption))
-		.foregroundStyle(.moneyOverspent)
+		.foregroundStyle(.danger)
+		.fixedSize(horizontal: false, vertical: true)
 	}
 }

@@ -2686,3 +2686,179 @@ fn moving_an_account_off_budget_confirms_first_and_one_undo_takes_it_back() {
 			.is_err()
 	);
 }
+
+#[test]
+fn a_combined_register_charts_the_summed_balance_its_header_shows() {
+	// Fred's ruling (ST-12.8): each combined register sums the signed
+	// balances of the rows its totals sum, a transfer between two accounts
+	// in scope nets to zero, and there's no percentage change.
+	let scratch = Scratch::new("combined-history");
+	let session = import(&scratch, &small_zip(), "budget");
+	let checking = new_account(&session, "Joint checking", NewAccountKind::Checking, 0);
+	let card = new_account(&session, "Visa", NewAccountKind::CreditCard, 0);
+	let mortgage = new_account(&session, "Mortgage", NewAccountKind::Mortgage, 0);
+	assert!(!account(&session, &card).off_budget);
+	assert!(account(&session, &mortgage).off_budget);
+	let history = |scope: RegisterScope| {
+		session
+			.register_balance_history(scope, "2099-01-01".to_owned(), "2099-01-04".to_owned())
+			.unwrap()
+	};
+	let before = [
+		RegisterScope::OnBudget,
+		RegisterScope::OffBudget,
+		RegisterScope::All,
+	]
+	.map(|scope| history(scope).points[0].balance);
+
+	add(&session, entry("pay", &checking, "2099-01-02", 120_000));
+	add(&session, entry("swipe", &card, "2099-01-02", -35_000));
+	add(&session, entry("owed", &mortgage, "2099-01-02", -9_000_000));
+	let mut payment = entry("payment", &checking, "2099-01-03", -10_000);
+	payment.payee_id = Some(transfer_payee(&session, &card));
+	add(&session, payment);
+
+	for (n, (scope, moved)) in [
+		(RegisterScope::OnBudget, 85_000),
+		(RegisterScope::OffBudget, -9_000_000),
+		(RegisterScope::All, -8_915_000),
+	]
+	.into_iter()
+	.enumerate()
+	{
+		let chart = history(scope.clone());
+		let points: Vec<(&str, i64)> = chart
+			.points
+			.iter()
+			.map(|p| (p.date.as_str(), p.balance - before[n]))
+			.collect();
+		let day = |date: &str| points.iter().rev().find(|(d, _)| *d <= date).unwrap().1;
+		assert_eq!(day("2099-01-01"), 0, "{scope:?}");
+		assert_eq!(day("2099-01-02"), moved, "{scope:?}");
+		assert_eq!(
+			day("2099-01-03"),
+			moved,
+			"{scope:?}: paying the card moves cash and the card equally"
+		);
+		assert_eq!(day("2099-01-04"), moved, "{scope:?}");
+		assert_eq!(chart.change, None, "{scope:?}");
+		assert_eq!(
+			chart.points.last().unwrap().balance,
+			session
+				.register_totals(scope.clone(), RegisterFilter::default())
+				.unwrap()
+				.balance,
+			"{scope:?}: the last point is the header's balance"
+		);
+	}
+	assert_eq!(
+		session
+			.register_balance_history(
+				in_account(&checking),
+				"2099-01-01".to_owned(),
+				"2099-01-04".to_owned()
+			)
+			.unwrap(),
+		session
+			.balance_history(
+				checking.clone(),
+				"2099-01-01".to_owned(),
+				"2099-01-04".to_owned()
+			)
+			.unwrap(),
+		"one account reads as its own register does"
+	);
+	assert!(
+		session
+			.register_balance_history(
+				RegisterScope::All,
+				"2099-01-04".to_owned(),
+				"2099-01-01".to_owned()
+			)
+			.is_err()
+	);
+}
+
+#[test]
+fn a_closed_account_keeps_every_combined_graph_ending_at_its_header() {
+	let scratch = Scratch::new("combined-history-closed");
+	let session = import(&scratch, &small_zip(), "budget");
+	pin_today(&session);
+	let checking = new_account(&session, "Joint checking", NewAccountKind::Checking, 0);
+	let old = new_account(&session, "Old savings", NewAccountKind::Savings, 0);
+	let card = new_account(&session, "Visa", NewAccountKind::CreditCard, 0);
+	let (from, to) = ("2026-11-11", "2099-12-31");
+	let history = |scope: RegisterScope| {
+		session
+			.register_balance_history(scope, from.to_owned(), to.to_owned())
+			.unwrap()
+	};
+	let scopes = [
+		RegisterScope::OnBudget,
+		RegisterScope::OffBudget,
+		RegisterScope::All,
+	];
+	let before = scopes.clone().map(|scope| history(scope).points[0].balance);
+
+	add(&session, entry("saved", &old, "2026-11-12", 50_000));
+	add(&session, entry("swipe", &card, "2026-11-13", -20_000));
+	perform(
+		&session,
+		Command::CloseAccount {
+			account_id: old.clone(),
+			transfer_to_account_id: Some(checking.clone()),
+			category_id: None,
+		},
+	);
+	assert!(account(&session, &old).closed);
+
+	for (n, scope) in scopes.into_iter().enumerate() {
+		let chart = history(scope.clone());
+		let header = session
+			.register_totals(scope.clone(), RegisterFilter::default())
+			.unwrap()
+			.balance;
+		assert_eq!(
+			chart.points.last().unwrap().balance,
+			header,
+			"{scope:?}: the last point is the header's balance after the close"
+		);
+		let day = |date: &str| {
+			chart
+				.points
+				.iter()
+				.rev()
+				.find(|p| p.date.as_str() <= date)
+				.unwrap()
+				.balance - before[n]
+		};
+		match scope {
+			RegisterScope::All => {
+				assert_eq!(
+					day("2026-11-12"),
+					50_000,
+					"the closed account's history stays in All"
+				);
+				assert_eq!(
+					day("2026-11-13"),
+					30_000,
+					"the card nets against the savings"
+				);
+				assert_eq!(
+					day(to),
+					30_000,
+					"closing moves money between two accounts in All"
+				);
+			}
+			RegisterScope::OnBudget => {
+				assert_eq!(
+					day("2026-11-13"),
+					-20_000,
+					"a closed account leaves On budget, history and all"
+				);
+				assert_eq!(day(to), 30_000);
+			}
+			_ => assert_eq!(day(to), 0, "{scope:?}"),
+		}
+	}
+}

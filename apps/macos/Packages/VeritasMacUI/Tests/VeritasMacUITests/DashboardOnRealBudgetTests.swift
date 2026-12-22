@@ -65,7 +65,7 @@ struct DashboardOnRealBudgetTests {
 			#expect(Set(model.sheet?.cards.map(\.id) ?? []) == ["fc", "fx", "mc"])
 			let texts = try DrawnText.texts(in: Self.grid(model), size: CGSize(width: 1100, height: 760))
 			let all = texts.joined(separator: " | ")
-			#expect(all.contains("Balance with scheduled transactions"), "\(all)")
+			#expect(all.contains("Balance with bills"), "\(all)")
 			#expect(all.contains("Formula error: DIV_BY_ZERO"), "\(all)")
 			#expect(all.contains("Monte Carlo analysis"), "\(all)")
 			#expect(all.contains("Success rate to age"), "\(all)")

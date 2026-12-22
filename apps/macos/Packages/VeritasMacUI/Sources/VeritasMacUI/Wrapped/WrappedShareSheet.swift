@@ -7,13 +7,14 @@ import VeritasKit
 struct WrappedShareSheet: View {
 	let card: WrappedShareCard
 	let workspace: WorkspaceModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	private static let preview: CGFloat = 0.6
 
 	var body: some View {
 		@Bindable var card = card
-		VStack(spacing: Spacing.s4) {
+		TakeoverDialog("Share this card") {
+			VStack(spacing: Spacing.s4) {
 			if let moment = card.moment {
 				WrappedMomentView(moment: moment, style: .card(credit: card.credit))
 					.frame(width: WrappedCanvas.card.width, height: WrappedCanvas.card.height)
@@ -31,24 +32,20 @@ struct WrappedShareSheet: View {
 					.disabled(!card.hasNames)
 					.accessibilityIdentifier("wrapped.share.names")
 			}
-			.toggleStyle(.switch)
+			.toggleStyle(.switch).veritasToggle()
 			.frame(maxWidth: .infinity, alignment: .leading)
-			HStack {
-				Spacer()
-				Button("Done") { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("wrapped.share.done")
-				Button("Save Image…") {
-					Task { await WrappedExport.savePNG(card: card, workspace: workspace) }
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.accessibilityIdentifier("wrapped.share.save")
 			}
+		} footer: {
+			Button("Done") { dismiss() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("wrapped.share.done")
+			Button("Save Image…") {
+				Task { await WrappedExport.savePNG(card: card, workspace: workspace) }
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.accessibilityIdentifier("wrapped.share.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: WrappedCanvas.card.width * Self.preview + Spacing.s5 * 2)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("wrapped.share.sheet")
 	}

@@ -5,8 +5,9 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// What AI apps suggested, one card per change. Every change is decided on its own: there is no approve-all.
-struct ProposalsScreen: View {
+/// What AI apps suggested, grouped by the reply they came in, one card per
+/// change. Every change is decided on its own: there is no approve-all (D87).
+struct SuggestionsPage: View {
 	let workspace: WorkspaceModel
 	@State private var model: ProposalsModel
 	@State private var hasLoaded = false
@@ -28,52 +29,58 @@ struct ProposalsScreen: View {
 			if !hasLoaded {
 				ScreenState(kind: .loading)
 			} else if model.summaries.isEmpty {
-				EmptyState("No proposals", emoji: "📬", symbol: "tray", message: ProposalWords.emptyState) {
+				EmptyState(MagicMoneyWords.emptyTitle, symbol: "tray", message: MagicMoneyWords.emptyLine) {
 					HStack(spacing: Spacing.s2) {
-						Button("Paste Proposal") { Task { await model.paste() } }
+						Button(MagicMoneyWords.pasteReply) { Task { await model.paste() } }
 							.buttonStyle(.primary)
 							.controlSize(.large)
-							.accessibilityIdentifier("proposals.empty.paste")
-						Button("Open Proposal…") { Task { await openFile() } }
+							.disabled(workspace.readOnly != nil)
+							.accessibilityIdentifier("suggestions.empty.paste")
+						Button(MagicMoneyWords.connectMenu) { workspace.magicMoneyTab = .connect }
 							.buttonStyle(.secondary)
 							.controlSize(.large)
-							.accessibilityIdentifier("proposals.empty.open")
+							.accessibilityIdentifier("suggestions.empty.connect")
 					}
-					.disabled(workspace.readOnly != nil)
 				}
-				.accessibilityIdentifier("proposals.empty")
+				.accessibilityIdentifier("suggestions.empty")
 			}
 		}
 		.toolbar {
 			ToolbarItemGroup(placement: .primaryAction) {
-				Button("Paste Proposal") { Task { await model.paste() } }
+				Button(MagicMoneyWords.pasteReply) { Task { await model.paste() } }
 					.disabled(workspace.readOnly != nil)
-					.accessibilityIdentifier("proposals.paste")
-				Button("Open Proposal…") { Task { await openFile() } }
-					.disabled(workspace.readOnly != nil)
-					.accessibilityIdentifier("proposals.open")
-				Button("Copy Instructions") { model.copyInstructions() }
-					.accessibilityIdentifier("proposals.copyInstructions")
-				Button("Remove Proposal") { model.removalRequest = model.selected }
-					.disabled(model.selected == nil || workspace.readOnly != nil)
-					.accessibilityIdentifier("proposals.remove")
+					.accessibilityIdentifier("suggestions.paste")
+				MoreMenu(identifier: "suggestions.more") {
+					Button(MagicMoneyWords.openReply) { Task { await openFile() } }
+						.disabled(workspace.readOnly != nil)
+						.accessibilityIdentifier("suggestions.open")
+					Button(MagicMoneyWords.copyInstructions) { model.copyInstructions() }
+						.accessibilityIdentifier("suggestions.copyInstructions")
+					Divider()
+					Button(MagicMoneyWords.remove) { model.removalRequest = model.selected }
+						.disabled(model.selected == nil || workspace.readOnly != nil)
+						.accessibilityIdentifier("suggestions.remove")
+				}
 			}
 		}
-		.confirmationDialog(
-			"Remove this proposal?",
-			isPresented: Binding(get: { model.removalRequest != nil }, set: { if !$0 { model.removalRequest = nil } }),
-			presenting: model.removalRequest
+		.takeoverConfirm(
+			item: $model.removalRequest,
+			title: { _ in MagicMoneyWords.removeQuestion },
+			message: { $0.title }
 		) { _ in
-			Button("Remove Proposal", role: .destructive) { Task { await model.confirmRemoval() } }
-				.accessibilityIdentifier("proposals.remove.confirm")
-		} message: { request in
-			Text(request.title)
+			Button(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval() } }
+				.accessibilityIdentifier("suggestions.remove.confirm")
 		}
 		.task(id: workspace.changeCount) {
 			await model.load()
 			hasLoaded = true
 		}
-		.containerIdentifier("screen.proposals")
+		.task(id: workspace.isReplyPastePending) {
+			guard workspace.isReplyPastePending else { return }
+			workspace.isReplyPastePending = false
+			await model.paste()
+		}
+		.containerIdentifier("magicMoney.suggestions")
 	}
 
 	private var list: some View {
@@ -81,12 +88,12 @@ struct ProposalsScreen: View {
 			ForEach(model.summaries, id: \.id) { summary in
 				ProposalRow(summary: summary)
 					.tag(summary.id)
-					.accessibilityIdentifier("proposals.row.\(summary.id)")
+					.accessibilityIdentifier("suggestions.row.\(summary.id)")
 			}
 		}
 		.listStyle(.sidebar)
 		.scrollContentBackground(.hidden)
-		.containerIdentifier("proposals.list")
+		.containerIdentifier("suggestions.list")
 	}
 
 	private var detail: some View {
@@ -94,14 +101,14 @@ struct ProposalsScreen: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if let problem = model.problem {
 					ProblemNote(text: problem)
-						.accessibilityIdentifier("proposals.problem")
+						.accessibilityIdentifier("suggestions.problem")
 				}
 				if let detail = model.detail {
 					Text(detail.title)
 						.font(.text(.title, weight: .semibold))
 						.accessibilityAddTraits(.isHeader)
 					ForEach(detail.cards, id: \.changeId) { card in
-						ProposalCardView(model: model, card: card)
+						ProposalCardView(model: model, workspace: workspace, card: card)
 					}
 				}
 			}
@@ -109,7 +116,7 @@ struct ProposalsScreen: View {
 			.frame(maxWidth: 720, alignment: .leading)
 			.frame(maxWidth: .infinity, alignment: .leading)
 		}
-		.containerIdentifier("proposals.detail")
+		.containerIdentifier("suggestions.detail")
 	}
 
 	private func openFile() async {
@@ -143,6 +150,8 @@ private struct ProposalRow: View {
 
 private struct ProposalCardView: View {
 	let model: ProposalsModel
+	let workspace: WorkspaceModel
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	let card: ProposalCard
 
 	private var format: MoneyFormat { model.format }
@@ -152,7 +161,7 @@ private struct ProposalCardView: View {
 			header
 			if let notice = model.changedNotices[card.changeId] {
 				Line(text: notice, tone: .warning)
-					.accessibilityIdentifier("proposal.changed.\(card.changeId)")
+					.accessibilityIdentifier("suggestion.changed.\(card.changeId)")
 			}
 			figures
 			toBudget
@@ -162,13 +171,13 @@ private struct ProposalCardView: View {
 			ForEach(card.warnings, id: \.self) { Line(text: $0, tone: .warning) }
 			ForEach(card.large, id: \.self) { Line(text: $0, tone: .warning) }
 			ForEach(card.stale, id: \.self) { Line(text: $0, tone: .warning) }
-				.accessibilityIdentifier("proposal.stale.\(card.changeId)")
+				.accessibilityIdentifier("suggestion.stale.\(card.changeId)")
 			status
 			footer
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.card()
-		.containerIdentifier("proposal.card.\(card.changeId)")
+		.containerIdentifier("suggestion.card.\(card.changeId)")
 	}
 
 	private var header: some View {
@@ -247,7 +256,7 @@ private struct ProposalCardView: View {
 			}
 		case .refused(let message):
 			Line(text: message, tone: .warning)
-				.accessibilityIdentifier("proposal.refused.\(card.changeId)")
+				.accessibilityIdentifier("suggestion.refused.\(card.changeId)")
 		}
 	}
 
@@ -256,16 +265,20 @@ private struct ProposalCardView: View {
 			Text(state)
 				.font(.text(.body, weight: .semibold))
 				.foregroundStyle(.textSecondary)
-				.accessibilityIdentifier("proposal.state.\(card.changeId)")
+				.accessibilityIdentifier("suggestion.state.\(card.changeId)")
 		} else {
 			HStack {
-				Button(model.approveTitle(card)) { Task { await model.approve(card) } }
-					.buttonStyle(.primary)
-					.disabled(!model.canApprove(card))
-					.accessibilityIdentifier("proposal.approve.\(card.changeId)")
-				Button("Reject") { Task { await model.reject(card) } }
+				Button(model.approveTitle(card)) {
+					Task {
+						if await model.approve(card) { toasts?.offerUndo(ProposalWords.approved(card.op), in: workspace) }
+					}
+				}
 					.buttonStyle(.secondary)
-					.accessibilityIdentifier("proposal.reject.\(card.changeId)")
+					.disabled(!model.canApprove(card))
+					.accessibilityIdentifier("suggestion.approve.\(card.changeId)")
+				Button(MagicMoneyWords.decline) { Task { await model.reject(card) } }
+					.buttonStyle(.ghost)
+					.accessibilityIdentifier("suggestion.decline.\(card.changeId)")
 			}
 		}
 	}
@@ -313,7 +326,7 @@ private struct UnresolvedPicker: View {
 						.foregroundStyle(.textSecondary)
 				}
 			} else {
-				Text("The AI asked for \u{201C}\(item.asked)\u{201D}.")
+				Text("The AI app asked for \u{201C}\(item.asked)\u{201D}.")
 					.font(.text(.body))
 			}
 			Picker("Choose a \(ProposalWords.noun(item.kind))", selection: Binding(
@@ -326,7 +339,7 @@ private struct UnresolvedPicker: View {
 				}
 			}
 			.fixedSize()
-			.accessibilityIdentifier("proposal.pick.\(card.changeId).\(item.slot)")
+			.accessibilityIdentifier("suggestion.pick.\(card.changeId).\(item.slot)")
 		}
 	}
 }

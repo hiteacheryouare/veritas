@@ -72,7 +72,7 @@ struct BillsScreen: View {
 				Button {
 					model.startNew()
 				} label: {
-					Label("New bill", systemImage: "plus")
+					Label("New Bill", systemImage: "plus")
 				}
 				.buttonStyle(.primary)
 				.labelStyle(.titleAndIcon)
@@ -80,12 +80,13 @@ struct BillsScreen: View {
 				.accessibilityIdentifier("bills.new")
 			}
 		}
-		.sheet(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } })) {
+		.takeover(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } }), size: .medium) {
 			if let editing = model.editing {
 				BillEditor(model: model, editing: editing)
 			}
 		}
 		.task(id: workspace.changeCount) { await model.load() }
+		.onChange(of: workspace.pendingNewBill) { model.startNewIfAsked() }
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
 		.containerIdentifier("screen.bills")
 	}
@@ -93,7 +94,7 @@ struct BillsScreen: View {
 	private var upcoming: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			SectionTitle("Upcoming")
-			Explainer("A bill is anything that repeats or is due on a date. Mark it paid and the transaction is added for you.")
+			Explainer("A bill is anything that repeats or comes due on a date, and marking one paid adds its transaction for you.")
 			if model.tray.isEmpty {
 				Moment("Nothing due in the next 7 days", emoji: "🎉")
 					.font(.text(.body))
@@ -146,7 +147,7 @@ struct BillAmountLabel: View {
 
 	var body: some View {
 		let words = BillWords.amount(amount, format: format)
-		HStack(spacing: 3) {
+		HStack(spacing: Spacing.s1) {
 			if isIncome, let symbol = MoneyTone.income.symbol {
 				Image(systemName: symbol)
 					.imageScale(.small)

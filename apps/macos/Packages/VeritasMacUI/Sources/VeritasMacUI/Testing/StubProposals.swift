@@ -21,7 +21,7 @@ final class StubProposals: @unchecked Sendable {
 
 	func importText(_ text: String, source: ProposalSource) throws -> ProposalImported {
 		if text.contains("another budget") {
-			throw FfiError.Invalid(message: "This proposal was made for a different budget.")
+			throw FfiError.Invalid(message: "This suggestion was made for a different budget.")
 		}
 		return lock.withLock {
 			counter += 1

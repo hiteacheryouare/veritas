@@ -2,16 +2,11 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Settings as a dialog over the workspace: sections down the left, the open
-/// section on the right and a search box that replaces it with results. The page
-/// behind blurs and darkens (`WorkspaceView`). Esc, the close button or a click
-/// outside closes it.
-///
-/// It stays in the view tree while hidden, so the scrim and the card are each
-/// inserted and removed on their own and their transitions play.
+/// Settings as a large takeover: sections down the left, the open section on
+/// the right and a search box that replaces it with results. Esc, × or a click
+/// on the scrim closes it.
 struct SettingsPopup: View {
 	@Bindable var model: WorkspaceModel
-	var isShown = true
 	private let firstGroup: SettingsGroup
 	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
 	@State private var group = SettingsGroup.appearance
@@ -20,11 +15,9 @@ struct SettingsPopup: View {
 	@State private var highlight: String?
 	@FocusState private var isSearchFocused: Bool
 	@FocusState private var isCardFocused: Bool
-	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-	init(model: WorkspaceModel, isShown: Bool = true, group: SettingsGroup = .appearance) {
+	init(model: WorkspaceModel, group: SettingsGroup = .appearance) {
 		self.model = model
-		self.isShown = isShown
 		firstGroup = group
 		_group = State(initialValue: group)
 	}
@@ -42,32 +35,11 @@ struct SettingsPopup: View {
 	private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
 	var body: some View {
-		ZStack {
-			if isShown {
-				Rectangle()
-					.fill(Color.surfaceScrim)
-					.overlay { if reduceTransparency { Rectangle().fill(Color.surfaceScrim) } }
-					.contentShape(.rect)
-					.onTapGesture(perform: close)
-					.motionTransition(.scrim)
-					.accessibilityHidden(true)
-				card
-					.motionTransition(.dialog)
-					.onDisappear {
-						query = ""
-						group = firstGroup
-					}
+		card
+			.onDisappear {
+				query = ""
+				group = firstGroup
 			}
-		}
-		.motion(.overlay, value: isShown)
-		.background {
-			if isShown {
-				Button("Close settings", action: close)
-					.keyboardShortcut(.cancelAction)
-					.opacity(0)
-					.accessibilityHidden(true)
-			}
-		}
 	}
 
 	private var card: some View {
@@ -82,25 +54,23 @@ struct SettingsPopup: View {
 					.clipped()
 			}
 		}
-		.frame(width: 800, height: 540)
-		.background(.surfaceRaised, in: .rect(cornerRadius: Radius.sheet))
-		.clipShape(.rect(cornerRadius: Radius.sheet))
-		.overlay { RoundedRectangle(cornerRadius: Radius.sheet).strokeBorder(Color.edgeGrouped) }
-		.shadow(color: .shadow, radius: 32, y: 12)
 		.environment(\.settingsHighlight, highlight)
 		.focusable()
 		.focusEffectDisabled()
 		.focused($isCardFocused)
 		.defaultFocus($isSearchFocused, true)
-		.onAppear { isSearchFocused = true }
-		.accessibilityAddTraits(.isModal)
+		.onAppear {
+			isSearchFocused = true
+			openRequestedTarget()
+		}
+		.onChange(of: model.settingsTarget) { openRequestedTarget() }
 		.containerIdentifier("screen.settings")
 	}
 
 	private var sidebar: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			searchField
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				ForEach(groups) { entry in
 					SettingsSidebarRow(group: entry, isSelected: entry == group && !isSearching) { show(entry) }
 				}
@@ -108,7 +78,7 @@ struct SettingsPopup: View {
 			Spacer(minLength: 0)
 		}
 		.padding(Spacing.s3)
-		.frame(width: 252)
+		.frame(width: Size.sidebar)
 		.frame(maxHeight: .infinity)
 		.background(.surfaceWindow)
 	}
@@ -121,19 +91,16 @@ struct SettingsPopup: View {
 			Spacer()
 			Button(action: close) {
 				Image(systemName: "xmark")
-					.font(.system(size: 12, weight: .semibold))
-					.foregroundStyle(.textSecondary)
-					.frame(width: 26, height: 26)
-					.background(.surfaceControl, in: .circle)
-					.overlay { Circle().strokeBorder(Color.edgeControl) }
-					.contentShape(.circle)
+					.imageScale(.medium)
 			}
-			.buttonStyle(.plain)
+			.buttonStyle(.icon)
+			.keyboardShortcut(.cancelAction)
 			.help("Close (Esc)")
-			.accessibilityLabel("Close settings")
+			.accessibilityLabel("Close Settings")
 			.accessibilityIdentifier("settings.close")
 		}
-		.padding(.horizontal, Spacing.s5)
+		.padding(.leading, Spacing.s5)
+		.padding(.trailing, Spacing.s4)
 		.frame(height: 56)
 	}
 
@@ -153,7 +120,7 @@ struct SettingsPopup: View {
 					Image(systemName: "xmark.circle.fill").foregroundStyle(.textTertiary)
 				}
 				.buttonStyle(.plain)
-				.accessibilityLabel("Clear search")
+				.accessibilityLabel("Clear Search")
 			}
 		}
 		.padding(.horizontal, Spacing.s3)
@@ -255,6 +222,14 @@ struct SettingsPopup: View {
 	private func close() {
 		model.isSettingsShown = false
 	}
+
+	/// A menu item such as Magic Money › AI Settings… opens Settings on its row.
+	private func openRequestedTarget() {
+		guard model.isSettingsShown, let target = model.settingsTarget else { return }
+		model.settingsTarget = nil
+		guard let entry = SettingsCatalog.entries().first(where: { $0.target == target }) else { return }
+		show(entry.group, target: target)
+	}
 }
 
 private struct SettingsSidebarRow: View {
@@ -267,7 +242,7 @@ private struct SettingsSidebarRow: View {
 		Button(action: action) {
 			HStack(spacing: Spacing.s3) {
 				Image(systemName: group.symbol)
-					.font(.system(size: 13, weight: .medium))
+					.font(.text(.body, weight: .medium))
 					.frame(width: 20)
 					.accessibilityHidden(true)
 				Text(group.title)
@@ -299,12 +274,12 @@ private struct SettingsResultRow: View {
 		Button(action: action) {
 			HStack(spacing: Spacing.s3) {
 				Image(systemName: group.symbol)
-					.font(.system(size: 15, weight: .medium))
+					.font(.text(.heading, weight: .medium))
 					.foregroundStyle(.textSecondary)
 					.frame(width: 36, height: 36)
 					.background(.surfaceControl, in: .rect(cornerRadius: Radius.control))
 					.accessibilityHidden(true)
-				VStack(alignment: .leading, spacing: 2) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(title).font(.text(.body, weight: .semibold))
 					Text(detail)
 						.font(.text(.caption))
@@ -336,16 +311,18 @@ private struct AppearanceSettingsView: View {
 						Text(setting.title).tag(setting)
 					}
 				}
-				.pickerStyle(.segmented)
-				.labelsHidden()
-				.fixedSize()
+				.segmentedChoice()
 				.accessibilityIdentifier("settings.appearance")
 			}
 			.settingsTarget("appearance.mode")
 			Divider().padding(.leading, Spacing.s4)
-			LabeledRow("Accent") {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				Text("Accent")
+					.font(.text(.body))
 				AccentPicker()
 			}
+			.padding(Spacing.s4)
+			.frame(maxWidth: .infinity, alignment: .leading)
 			.settingsTarget("appearance.accent")
 		}
 		.padding(Spacing.s5)

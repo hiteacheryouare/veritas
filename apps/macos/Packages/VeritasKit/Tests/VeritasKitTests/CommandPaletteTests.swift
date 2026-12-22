@@ -11,17 +11,19 @@ struct CommandPaletteTests {
 		format: MoneyFormat()
 	)
 
-	@Test func anEmptyQueryListsCommandsThenScreensThenAccounts() {
+	@Test func anEmptyQueryListsCommandsThenScreensThenAccountsThenTheBudgetFile() throws {
 		let titles = index.results(for: "  ").map(\.title)
-		#expect(titles.prefix(3) == ["Add transaction", "Move money", "New bill"])
-		#expect(titles.suffix(3) == ["Checking", "Savings", "Car loan"])
+		#expect(titles.prefix(3) == ["Add Transaction", "Move Money", "New Bill"])
 		#expect(titles.contains("Net Profit"))
+		let carLoan = try #require(titles.firstIndex(of: "Car loan"))
+		#expect(titles[carLoan + 1] == "New Budget")
+		#expect(titles.last == "Close Budget")
 	}
 
 	@Test func aTitlePrefixRanksAboveAWordPrefixAboveAMatchInside() {
-		#expect(index.results(for: "s").map(\.title).prefix(3) == ["Share with an AI", "Sankey", "Statements"])
-		#expect(index.results(for: "lo").map(\.title) == ["Car loan"])
-		#expect(index.results(for: "ank").map(\.title) == ["Sankey"])
+		#expect(index.results(for: "s").map(\.title).prefix(3) == ["Sankey", "Statements", "Settings"])
+		#expect(index.results(for: "lo").map(\.title) == ["Car loan", "Close Budget"])
+		#expect(index.results(for: "ank").map(\.title) == ["Sankey", "Import a Bank File"])
 	}
 
 	@Test func matchingIgnoresCaseAndAccents() {
@@ -49,5 +51,17 @@ struct CommandPaletteTests {
 
 	@Test func nothingMatchesNonsense() {
 		#expect(index.results(for: "zzzz").isEmpty)
+		#expect(index.results(for: "…").isEmpty)
+	}
+
+	@Test(arguments: ["copy snapshot", "snapshot ai", "Copy snapshot for AI", "share with ai", "export for"])
+	func theSnapshotIsFoundByItsWordsAndItsEarlierNames(_ query: String) {
+		#expect(index.results(for: query).first?.target == .perform(.copySnapshot))
+	}
+
+	@Test func aKeywordRanksBelowEveryTitleMatch() {
+		#expect(index.results(for: "transfer").map(\.target) == [.perform(.moveMoney)])
+		#expect(index.results(for: "integrity").first?.target == .perform(.checkBudget))
+		#expect(index.results(for: "check").first?.target == .go(.account(id: "chk")))
 	}
 }

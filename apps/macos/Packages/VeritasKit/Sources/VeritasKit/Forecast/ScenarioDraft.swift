@@ -16,7 +16,7 @@ public struct ScenarioDraft: Hashable, Sendable {
 			switch self {
 			case .oneTime: "One time"
 			case .recurring: "Repeating"
-			case .categoryPercent: "Category change"
+			case .categoryPercent: "Envelope change"
 			case .incomeChange: "Income change"
 			case .goalContribution: "Goal contribution"
 			}
@@ -152,7 +152,7 @@ public struct ScenarioDraft: Hashable, Sendable {
 			let cadence: ScenarioCadence = cadenceUnit == .months ? .everyMonths(count: cadenceCount) : .everyWeeks(count: cadenceCount)
 			return .recurring(start: date, endMonth: endMonth, cadence: cadence, accountId: try account(), categoryId: categoryID, amount: signed)
 		case .categoryPercent:
-			guard let categoryID else { throw Problem(message: "Choose a category.") }
+			guard let categoryID else { throw Problem(message: "Choose an envelope.") }
 			return .categoryPercent(categoryId: categoryID, percentBp: try signedPercent(percent), startMonth: startMonth, endMonth: endMonth)
 		case .incomeChange:
 			let change: IncomeChangeAmount = incomeByPercent ? .percent(percentBp: try signedPercent(percent)) : .amount(amount: signed)

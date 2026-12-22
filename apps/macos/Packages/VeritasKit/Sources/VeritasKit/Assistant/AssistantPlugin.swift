@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Synchronization
 import VeritasAIBridge
 import VeritasCore
@@ -38,12 +39,26 @@ public final class AssistantPlugin: Sendable {
 		}
 	}
 
+	private static let log = Logger(subsystem: "app.veritas.Veritas", category: "assistant")
+
 	private static func principal(at url: URL) -> AnyClass? {
 		if url.pathExtension == "dylib" {
-			guard dlopen(url.path(percentEncoded: false), RTLD_NOW | RTLD_LOCAL) != nil else { return nil }
+			guard dlopen(url.path(percentEncoded: false), RTLD_NOW | RTLD_LOCAL) != nil else {
+				log.error("The AI plug-in didn't load: \(String(cString: dlerror()), privacy: .public)")
+				return nil
+			}
 			return NSClassFromString("VeritasAIPlugin")
 		}
-		guard let bundle = Bundle(url: url), bundle.load() else { return nil }
+		guard let bundle = Bundle(url: url) else {
+			log.error("There's no AI plug-in at \(url.path(percentEncoded: false), privacy: .public)")
+			return nil
+		}
+		do {
+			try bundle.loadAndReturnError()
+		} catch {
+			log.error("The AI plug-in didn't load: \(error.localizedDescription, privacy: .public)")
+			return nil
+		}
 		return bundle.principalClass
 	}
 }
@@ -57,7 +72,7 @@ public struct PluginAvailability: AssistantAvailabilityChecking {
 	}
 
 	public var availability: AssistantAvailability {
-		guard let entry = plugin.load() else { return .unavailable(.unknown) }
+		guard let entry = plugin.load() else { return .unavailable(.pluginDidNotLoad) }
 		return switch AIPluginAvailability(rawValue: entry.availability) {
 		case .available: .available
 		case .deviceNotEligible: .unavailable(.deviceNotEligible)

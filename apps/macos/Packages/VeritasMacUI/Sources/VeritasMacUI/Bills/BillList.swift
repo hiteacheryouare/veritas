@@ -18,6 +18,7 @@ struct BillList: View {
 		static let route: CGFloat = 190
 		static let posting: CGFloat = 170
 		static let last: CGFloat = 110
+		static let more = Size.controlSmall
 	}
 
 	@AppStorage(BudgetPreferences.billsShowDetailsKey, store: AppPreferences.store) private var showsDetails = false
@@ -31,8 +32,8 @@ struct BillList: View {
 				SectionTitle(title)
 			}
 			if bills.isEmpty {
-				EmptyState("No bills yet", emoji: "🧾", symbol: "calendar", message: "Rent, subscriptions, a paycheck: add what repeats and it shows here with its next due date.") {
-					Button("New bill") { model.startNew() }
+				EmptyState(titles: DelightWords.Empty.billsTitles, symbol: "calendar", message: DelightWords.Empty.billsMessage) {
+					Button("New Bill") { model.startNew() }
 						.buttonStyle(.primary)
 						.controlSize(.large)
 						.disabled(model.isReadOnly)
@@ -65,6 +66,7 @@ struct BillList: View {
 				Text(isStopped ? "State" : "Posting").billColumn(Column.posting, alignment: .leading)
 			}
 			Text(isStopped ? "" : "Next").frame(width: Column.last, alignment: .trailing)
+			Color.clear.frame(width: Column.more)
 		}
 		.font(.text(.caption))
 		.foregroundStyle(.textTertiary)
@@ -135,13 +137,17 @@ private struct BillRow: View {
 							.lineLimit(1)
 					} else {
 						Button("Resume") { Task { await model.resume(bill.id) } }
-							.buttonStyle(.secondary)
+							.buttonStyle(.ghost)
 							.controlSize(.small)
 							.disabled(model.isReadOnly)
 							.accessibilityIdentifier("bill.\(bill.id).resume")
 					}
 				}
 				.frame(width: BillList.Column.last, alignment: .trailing)
+				MoreMenu("More for \(name)", identifier: "bill.\(bill.id).more") { menu }
+					.labelStyle(.iconOnly)
+					.fixedSize()
+					.frame(width: BillList.Column.more)
 			}
 			.frame(height: Size.row)
 			if let problem {
@@ -218,9 +224,10 @@ struct EndedBills: View {
 			Button {
 				Motion.perform(.fast) { isExpanded.toggle() }
 			} label: {
-				HStack(spacing: 5) {
+				HStack(spacing: Spacing.s1) {
 					Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-						.font(.system(size: 10, weight: .semibold))
+						.imageScale(.small)
+						.font(.text(.caption, weight: .semibold))
 						.foregroundStyle(.textTertiary)
 						.frame(width: 12)
 					SectionTitle("Ended")

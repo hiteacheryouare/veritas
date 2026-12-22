@@ -18,6 +18,7 @@ extension FocusedValues {
 /// balance over time, filters, and every transaction.
 struct AccountRegisterScreen: View {
 	@Bindable var workspace: WorkspaceModel
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	let accountID: String
 	@State private var register: RegisterModel
 	@State private var accounts: AccountsModel
@@ -80,7 +81,7 @@ struct AccountRegisterScreen: View {
 					Button {
 						valueEditor = values.editor()
 					} label: {
-						Label("Update value…", systemImage: "pencil.and.list.clipboard")
+						Label("Update Value…", systemImage: "pencil.and.list.clipboard")
 					}
 					.labelStyle(.titleAndIcon)
 					.buttonStyle(.secondary)
@@ -98,7 +99,7 @@ struct AccountRegisterScreen: View {
 					Button {
 						workspace.perform(.moveMoney)
 					} label: {
-						Label("Move money", systemImage: "arrow.left.arrow.right")
+						Label("Move Money", systemImage: "arrow.left.arrow.right")
 					}
 					.disabled(register.isReadOnly)
 					.accessibilityIdentifier("register.moveMoney")
@@ -106,7 +107,7 @@ struct AccountRegisterScreen: View {
 				Button {
 					editing = TransactionEditorModel(workspace: workspace, accountID: accountID)
 				} label: {
-					Label("Add transaction", systemImage: "plus")
+					Label("Add Transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.primary)
@@ -135,7 +136,7 @@ struct AccountRegisterScreen: View {
 					editNote: { if !register.isReadOnly { isEditingNote = true } }
 				) { isChoosingPicture = true }
 				.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
-					NotePrompt(text: account?.note ?? "") { text in await accounts.setNote(accountID, text) }
+					NotePrompt(text: account?.note ?? "", onClose: { isEditingNote = false }) { text in await accounts.setNote(accountID, text) }
 				}
 				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
 				Group {
@@ -159,7 +160,7 @@ struct AccountRegisterScreen: View {
 					)
 					.frame(height: 120)
 				}
-				RegisterFilters(register: register, search: $search)
+				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 				Explainer("Cleared means a transaction has posted at your bank. Uncleared ones haven't yet.")
 			}
 			.padding(.horizontal, Spacing.s5)
@@ -182,7 +183,7 @@ struct AccountRegisterScreen: View {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
 					EmptyState("A fresh register", emoji: "📭", symbol: "tray", message: "Transactions you add or import show here, with a running balance.") {
-						Button("Add transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
+						Button("Add Transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
 							.buttonStyle(.primary)
 							.disabled(register.isReadOnly)
 							.accessibilityIdentifier("register.empty.action")
@@ -202,15 +203,15 @@ struct AccountRegisterScreen: View {
 			RegisterActions(makeTransfer: register.canMakeTransfer ? { Task { await register.makeTransfer() } } : nil)
 		)
 		.toolbar { toolbar }
-		.sheet(isPresented: $isChoosingPicture) {
+		.takeover(isPresented: $isChoosingPicture, size: .medium) {
 			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: account?.name ?? "")
 		}
-		.sheet(item: $editing, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
-		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
-		.sheet(item: $valueEditor) { editor in
+		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
+		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.takeover(item: $valueEditor, size: .medium) { editor in
 			UpdateValueSheet(model: editor, delete: editor.editing.map { value in { valueEditor = nil; askToDelete(value) } })
 		}
-		.sheet(isPresented: $isShowingValueHistory) {
+		.takeover(isPresented: $isShowingValueHistory, size: .medium) {
 			ValueHistorySheet(model: values) { value in
 				isShowingValueHistory = false
 				valueEditor = values.editor(value)
@@ -219,9 +220,11 @@ struct AccountRegisterScreen: View {
 			}
 		}
 		.confirmsValueDeletion($deletingValue, format: register.format) { value in
-			Task { await values.delete(value) }
+			Task {
+				if await values.delete(value) { toasts?.offerUndo("Deleted the value", in: workspace) }
+			}
 		}
-		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
+		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) {
 			await register.load()
 			await accounts.load()
@@ -267,6 +270,9 @@ private struct ValueStrip: View {
 struct RegisterFilters: View {
 	let register: RegisterModel
 	@Binding var search: String
+	/// Set by ⌘F; the search field takes focus and clears it.
+	@Binding var find: Bool
+	@FocusState private var isSearchFocused: Bool
 
 	enum Range: String, CaseIterable {
 		case all, last30, thisMonth, lastMonth, thisYear
@@ -321,6 +327,12 @@ struct RegisterFilters: View {
 				.onSubmit { Task { await register.setFilter { $0.search = search.isEmpty ? nil : search } } }
 				.onChange(of: search) {
 					if search.isEmpty { Task { await register.setFilter { $0.search = nil } } }
+				}
+				.focused($isSearchFocused)
+				.task(id: find) {
+					guard find else { return }
+					isSearchFocused = true
+					find = false
 				}
 				.accessibilityIdentifier("register.search")
 			RegisterFilterChips(register: register)
@@ -408,7 +420,7 @@ struct RegisterNoMatch: View {
 
 	var body: some View {
 		EmptyState("No transactions match", symbol: "line.3.horizontal.decrease.circle") {
-			Button("Clear filters") {
+			Button("Clear Filters") {
 				search = ""
 				Task { await register.clearFilters() }
 			}
@@ -426,7 +438,8 @@ struct BalanceGraph: View {
 	let history: BalanceHistory?
 	let format: MoneyFormat
 	/// The core's placement (ST-9.1). A liability sits below zero by nature, so
-	/// below zero it is drawn in neutral ink, not the overspent red.
+	/// below zero it is drawn in neutral ink, not the overspent red. So is a
+	/// combined register, which nets assets and liabilities (ST-12.8).
 	var isLiability = false
 	/// VAL-6.2: the days a value was stated get a marker.
 	var marked: Set<String> = []
@@ -501,7 +514,7 @@ struct BalanceGraph: View {
 					.allowsHitTesting(false)
 				}
 				.padding(.trailing, 140)
-				VStack(alignment: .trailing, spacing: 2) {
+				VStack(alignment: .trailing, spacing: Spacing.s0) {
 					if let change = history.change {
 						Text(Self.change(change))
 							.font(.figures(.heading, weight: .semibold))
@@ -527,7 +540,7 @@ struct BalanceGraph: View {
 	}
 
 	private func callout(_ point: BalancePoint) -> some View {
-		VStack(alignment: .leading, spacing: 2) {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
 			Text(RegisterRow.full(point.date))
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)

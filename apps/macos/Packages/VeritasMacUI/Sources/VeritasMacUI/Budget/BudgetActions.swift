@@ -10,7 +10,7 @@ struct MoveBudgetSheet: View {
 	@State private var from: String?
 	@State private var to: String?
 	@State private var field: AmountFieldModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	init(screen: BudgetScreenModel, from: String?) {
 		self.screen = screen
@@ -20,9 +20,8 @@ struct MoveBudgetSheet: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s5) {
-			Text("Move budget")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Move budget") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 			GroupedRows {
 				LabeledRow("From") { EnvelopePicker(title: "From", selection: $from, envelopes: screen.spendingEnvelopes, format: screen.format) }
 				Divider().padding(.leading, Spacing.s4)
@@ -35,31 +34,28 @@ struct MoveBudgetSheet: View {
 						default: move()
 						}
 					}
-					.frame(width: 140, height: 26)
+					.frame(width: 140, height: Size.control)
 				}
 			}
 			if let problem = field.problem ?? sameEnvelope {
 				ProblemNote(text: problem)
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Move budget", action: move)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.disabled(sameEnvelope != nil)
-					.accessibilityIdentifier("moveBudget.move")
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Move Budget", action: move)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(sameEnvelope != nil)
+				.accessibilityIdentifier("moveBudget.move")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 480)
+		.tracksUnsavedEdits([from, to, field.text])
 		.containerIdentifier("sheet.moveBudget")
 	}
 
 	private var sameEnvelope: String? {
-		from == to ? "Choose two different places." : nil
+		from == to ? "From and To can't be the same." : nil
 	}
 
 	private func move() {
@@ -99,7 +95,7 @@ struct CoverPopover: View {
 	let screen: BudgetScreenModel
 	let envelope: EnvelopeRow
 	@State private var from: String?
-	@Environment(\.dismiss) private var dismiss
+	let close: () -> Void
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -110,7 +106,7 @@ struct CoverPopover: View {
 				Spacer()
 				Button("Cover") {
 					Task {
-						if await screen.coverOverspending(envelope.id, from: from) { dismiss() }
+						if await screen.coverOverspending(envelope.id, from: from) { close() }
 					}
 				}
 				.buttonStyle(.primary)
@@ -127,10 +123,11 @@ struct CoverPopover: View {
 struct HoldPopover: View {
 	let screen: BudgetScreenModel
 	@State private var field: AmountFieldModel
-	@Environment(\.dismiss) private var dismiss
+	let close: () -> Void
 
-	init(screen: BudgetScreenModel, toBudget: Int64) {
+	init(screen: BudgetScreenModel, toBudget: Int64, close: @escaping () -> Void) {
 		self.screen = screen
+		self.close = close
 		_field = State(initialValue: AmountFieldModel(amount: toBudget, style: screen.numberStyle, reader: screen.reader))
 	}
 
@@ -160,7 +157,7 @@ struct HoldPopover: View {
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
 				Button("Hold") {
-					Task { if await screen.confirmHold() { dismiss() } }
+					Task { if await screen.confirmHold() { close() } }
 				}
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
@@ -176,9 +173,9 @@ struct HoldPopover: View {
 			Text("Hold for next month")
 				.font(.text(.heading, weight: .semibold))
 			AmountTextField(field: field) { exit in
-				if exit == .cancel { dismiss() } else { hold() }
+				if exit == .cancel { close() } else { hold() }
 			}
-			.frame(width: 160, height: 26)
+			.frame(width: 160, height: Size.control)
 			if let problem = field.problem {
 				ProblemNote(text: problem)
 			}
@@ -196,7 +193,7 @@ struct HoldPopover: View {
 	private func hold() {
 		Task {
 			guard let amount = await field.commit() else { return }
-			if await screen.startHold(amount) { dismiss() }
+			if await screen.startHold(amount) { close() }
 		}
 	}
 }
@@ -205,9 +202,10 @@ struct HoldPopover: View {
 struct NotePopover: View {
 	let screen: BudgetScreenModel
 	let envelope: EnvelopeRow
+	let close: () -> Void
 
 	var body: some View {
-		NoteEditor(title: envelope.name, note: envelope.note) { text in
+		NoteEditor(title: envelope.name, note: envelope.note, close: close) { text in
 			await screen.setNote(envelope.id, text)
 		}
 	}
@@ -217,9 +215,10 @@ struct NotePopover: View {
 struct GroupNotePopover: View {
 	let screen: BudgetScreenModel
 	let group: EnvelopeGroup
+	let close: () -> Void
 
 	var body: some View {
-		NoteEditor(title: group.name, note: group.note) { text in
+		NoteEditor(title: group.name, note: group.note, close: close) { text in
 			await screen.setGroupNote(group.id, text)
 		}
 	}
@@ -228,11 +227,12 @@ struct GroupNotePopover: View {
 struct NoteEditor: View {
 	let title: String
 	let save: (String) async -> Void
+	let close: () -> Void
 	@State private var text: String
-	@Environment(\.dismiss) private var dismiss
 
-	init(title: String, note: String?, save: @escaping (String) async -> Void) {
+	init(title: String, note: String?, close: @escaping () -> Void, save: @escaping (String) async -> Void) {
 		self.title = title
+		self.close = close
 		self.save = save
 		_text = State(initialValue: note ?? "")
 	}
@@ -247,13 +247,13 @@ struct NoteEditor: View {
 				.accessibilityIdentifier("note.text")
 			HStack {
 				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
+				Button("Cancel", role: .cancel, action: close)
 					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
-				Button("Save note") {
+				Button("Save Note") {
 					Task {
 						await save(text)
-						dismiss()
+						close()
 					}
 				}
 				.buttonStyle(.primary)

@@ -136,12 +136,12 @@ struct ContrastTests {
 		#expect(ColorToken.chartExpense.chartEdge == .chartExpense)
 	}
 
-	/// The To Budget card's text at the strengths it is drawn: full strength everywhere, 85% for the
-	/// "To Budget:" caption on the accent and overbudgeted fills, and every strength over the card's
+	/// The To Budget card's text at the strengths it is drawn: full strength everywhere, for every
+	/// accent's fill (derived fills sit near 4.65:1, so 85% would fail), and every strength over the card's
 	/// hover wash, which darkens the fill (the scrim at 20%) so the light ink gains contrast. The all-assigned teal draws full strength only: 85% is 3.79:1 there.
 	static func toBudgetCardPairs() -> [Pair] {
-		var cards: [(String, ColorToken, ColorToken, [Double])] = AccentChoice.allCases.map { ("\($0.title) card", $0.fill, .textOnAccent, [1, 0.85]) }
-		cards.append(("overbudgeted card", .toBudgetOver, .textOnAccent, [1, 0.85]))
+		var cards: [(String, ColorToken, ColorToken, [Double])] = AccentPreset.allCases.map { ("\($0.title) card", $0.palette.fill, .textOnAccent, [1]) }
+		cards.append(("overbudgeted card", .toBudgetOver, .textOnAccent, [1]))
 		cards.append(("all-assigned card", .toBudgetDone, .textOnToBudgetDone, [1]))
 		var pairs: [Pair] = []
 		for dark in [false, true] {
@@ -186,9 +186,9 @@ struct ContrastTests {
 					pairs.append(Pair(name: "\(Self.seriesNames[index]) on \(surfaceName), \(mode)", foreground: series.value(dark: dark), background: surface.value(dark: dark), use: .ui))
 				}
 			}
-			for choice in AccentChoice.allCases {
+			for preset in AccentPreset.allCases {
 				for (surfaceName, surface) in Self.opaqueSurfaces {
-					pairs.append(Pair(name: "\(choice.title) accent fill on \(surfaceName), \(mode)", foreground: choice.fill.value(dark: dark), background: surface.value(dark: dark), use: .ui))
+					pairs.append(Pair(name: "\(preset.title) accent fill on \(surfaceName), \(mode)", foreground: preset.palette.fill.value(dark: dark), background: surface.value(dark: dark), use: .ui))
 				}
 			}
 		}
@@ -200,22 +200,6 @@ struct ContrastTests {
 	/// charts name them in legends and tables. A dark accent fill needs no 3:1 against a surface,
 	/// because what sits on it is text at 4.5:1 or better.
 	static let approvedGraphicExceptions: Set<String> = [
-		"Cerulean accent fill on field, dark",
-		"Cerulean accent fill on grouped, dark",
-		"Cerulean accent fill on raised, dark",
-		"Cerulean accent fill on window, dark",
-		"Graphite accent fill on field, dark",
-		"Graphite accent fill on grouped, dark",
-		"Graphite accent fill on raised, dark",
-		"Graphite accent fill on window, dark",
-		"Indigo accent fill on field, dark",
-		"Indigo accent fill on grouped, dark",
-		"Indigo accent fill on raised, dark",
-		"Indigo accent fill on window, dark",
-		"Pine accent fill on field, dark",
-		"Pine accent fill on grouped, dark",
-		"Pine accent fill on raised, dark",
-		"Pine accent fill on window, dark",
 		"aqua on grouped, light",
 		"aqua on raised, light",
 		"aqua on window, light",
@@ -231,11 +215,76 @@ struct ContrastTests {
 
 	@Test func everyChartSeriesAndAccentFillReaches3To1OrIsAnApprovedException() {
 		var below: Set<String> = []
-		for pair in Self.graphicPairs() where pair.ratio < pair.use.rawValue {
+		for pair in Self.graphicPairs() where pair.ratio < pair.use.rawValue && !Self.isDarkAccentFill(pair.name) {
 			below.insert(pair.name)
 		}
 		#expect(below.subtracting(Self.approvedGraphicExceptions).isEmpty, "\(below.subtracting(Self.approvedGraphicExceptions).sorted())")
 		#expect(Self.approvedGraphicExceptions.subtracting(below).isEmpty, "an exception that now passes should be removed: \(Self.approvedGraphicExceptions.subtracting(below).sorted())")
+	}
+
+	/// A dark accent fill needs no 3:1 against a surface: what sits on it is text at 4.5:1 or better.
+	static func isDarkAccentFill(_ name: String) -> Bool {
+		name.contains(" accent fill on ") && name.hasSuffix(", dark")
+	}
+
+	/// Every fixed tone's nine slots (design/system.md §7): ink 4.5:1 and ink-strong 7:1 on
+	/// every surface, on-fill on fill, text and ink on both washes, ring and mark 3:1.
+	@Test func everyToneFillsItsSlotsReadably() {
+		var failures: [String] = []
+		for tone in Tone.allCases where tone != .accent {
+			let slots = tone.slots
+			for dark in [false, true] {
+				let mode = dark ? "dark" : "light"
+				for surface in ContrastSurfaces.all(dark: dark, soft: ColorToken.accentSoft.value(dark: dark)) {
+					let pairs: [(String, RGBA, Double)] = [
+						("ink", slots.ink.value(dark: dark), 4.5), ("ink-strong", slots.inkStrong.value(dark: dark), 7), ("ring", slots.ring.value(dark: dark), 3)
+					]
+					for (slot, color, floor) in pairs where Contrast.ratio(color, surface.color) < floor {
+						failures.append("\(tone) \(slot) on \(surface.name), \(mode)")
+					}
+				}
+				for surface in Self.opaqueSurfaces.prefix(3) where Contrast.ratio(slots.mark.value(dark: dark), surface.1.value(dark: dark)) < 3 {
+					failures.append("\(tone) mark on \(surface.0), \(mode)")
+				}
+				if Contrast.ratio(slots.onFill.value(dark: dark), slots.fill.value(dark: dark)) < 4.5 {
+					failures.append("\(tone) on-fill, \(mode)")
+				}
+				for (wash, texts) in [(slots.wash, [ColorToken.textPrimary, .textSecondary, slots.ink]), (slots.washStrong, [ColorToken.textPrimary, .textSecondary, slots.ink])] {
+					for text in texts where Contrast.ratio(text.value(dark: dark), wash.value(dark: dark)) < 4.5 {
+						failures.append("\(tone) text \(text.value(dark: dark).hexString) on wash \(wash.value(dark: dark).hexString), \(mode)")
+					}
+				}
+			}
+		}
+		#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
+	}
+
+	/// A prominent button's label on its glass: `.glassProminent` lifts its tint by `glassLift` on
+	/// every channel, so the label is measured on the lifted glass fill, for every preset, the
+	/// custom samples and the edge picks, and for the destructive prominent button.
+	@Test func everyProminentLabelReadsOnItsGlass() {
+		let customs = AccentChoice.samples.filter { if case .custom = $0 { true } else { false } }.map { ("custom \($0.id)", $0.palette) }
+		let buttons = (AccentEdgePickTests.palettes + customs).map { ("\($0.0) primary", $0.1.glassFill, ColorToken.textOnAccent) }
+			+ [("destructive prominent", ColorToken.dangerGlassFill, ColorToken.tone(.danger, .onFill))]
+		#expect(buttons.count == AccentPreset.allCases.count + AccentEdgePickTests.picks.count + 2 + 1)
+		var failures: [String] = []
+		for (name, glass, label) in buttons {
+			for dark in [false, true] {
+				let lit = glass.value(dark: dark).lifted(by: AccentDerivation.glassLift)
+				let ratio = Contrast.ratio(label.value(dark: dark), lit)
+				if ratio < 4.5 { failures.append("\(name), \(dark ? "dark" : "light"): \(lit.hexString) at \(ratio)") }
+			}
+		}
+		#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
+	}
+
+	/// Dark Marigold's primary measured 3.9:1 on screen at its flat fill; the glass model has to see that.
+	@Test func theGlassCheckCatchesAFillThatOnlyPassesFlat() {
+		let marigold = AccentPreset.marigold.palette
+		#expect(Contrast.ratio(AccentPalette.onFill.dark, marigold.fill.dark) >= 4.5)
+		#expect(Contrast.ratio(AccentPalette.onFill.dark, marigold.fill.dark.lifted(by: AccentDerivation.glassLift)) < 4.5)
+		#expect(marigold.glassFill.dark != marigold.fill.dark)
+		#expect(AccentPalette.amethyst.glassFill == AccentPalette.amethyst.fill, "a fill that already reads under glass stays as it is")
 	}
 
 	@Test func theCheckCatchesAPairBelowItsThreshold() {
@@ -244,6 +293,3 @@ struct ContrastTests {
 	}
 }
 
-extension ColorToken {
-	func value(dark: Bool) -> RGBA { dark ? self.dark : light }
-}

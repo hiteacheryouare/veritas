@@ -30,8 +30,8 @@ public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
 		case .summary: "Summary"
 		case .calendar: "Calendar"
 		case .formula: "Formula"
-		case .sankey: "Money flow by category"
-		case .balanceForecast: "Balance with scheduled transactions"
+		case .sankey: "Money flow by envelope"
+		case .balanceForecast: "Balance with bills"
 		case .ageOfMoney: "Age of money"
 		case .monteCarlo: "Monte Carlo analysis"
 		}

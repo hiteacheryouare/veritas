@@ -159,12 +159,17 @@ public final class RegisterModel {
 
 	private func loadChart() async {
 		tags = await workspace.report { try await $0.tags() } ?? []
-		guard let accountID, workspace.canPlanTransfers else { return }
+		guard workspace.canPlanTransfers else { return }
 		let today = WorkspaceModel.today()
 		let monthAgo = Calendar.current.date(byAdding: .day, value: -30, to: AppClock.shared.now).map(TransactionEditorModel.civilDate) ?? today
 		let from = filter.from ?? monthAgo
 		let to = filter.to ?? today
-		history = await workspace.report { try await $0.balanceHistory(accountID, from: from, to: to) }
+		let scope = scope
+		if let accountID {
+			history = await workspace.report { try await $0.balanceHistory(accountID, from: from, to: to) }
+		} else {
+			history = await workspace.report { try await $0.registerBalanceHistory(scope, from: from, to: to) }
+		}
 	}
 
 	/// The row, fetching its page if it isn't loaded yet.
@@ -264,16 +269,18 @@ public final class RegisterModel {
 	/// "Checking: To Car loan 331.80, Loan interest 80.20", for a payment's confirmation.
 	public func describe(_ payment: RegisterRow) -> String {
 		let lines = payment.lines.map { line in
-			let name = line.transferAccountId == nil ? (line.categoryName ?? "Uncategorized") : "To \(line.payeeName ?? "")"
+			let name = line.transferAccountId == nil ? (line.categoryName ?? EnvelopeWords.uncategorized) : "To \(line.payeeName ?? "")"
 			return "\(name) \(format.amount(abs(line.amount)))"
 		}
 		return "\(payment.accountName): \(lines.joined(separator: ", "))"
 	}
 
 	/// One undo step. The core skips a row that another row's delete already took, such as a transfer's other side.
-	public func delete(_ ids: [String]) async {
-		guard !ids.isEmpty, await workspace.perform(.deleteTransactions(transactionIds: ids)) else { return }
+	@discardableResult
+	public func delete(_ ids: [String]) async -> Bool {
+		guard !ids.isEmpty, await workspace.perform(.deleteTransactions(transactionIds: ids)) else { return false }
 		selection.subtract(ids)
+		return true
 	}
 
 	/// The copy's id is picked here so it can be selected.

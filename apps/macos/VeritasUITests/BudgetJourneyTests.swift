@@ -233,7 +233,7 @@ final class BudgetJourneyTests: XCTestCase {
 	@MainActor
 	func testDenseModeKeepsEveryEnvelope() {
 		let app = openBudget()
-		app.typeKey("d", modifierFlags: .command)
+		app.typeKey("d", modifierFlags: [.command, .shift])
 		XCTAssertTrue(app.buttons["envelope.paycheck.budgeted"].exists == false)
 		XCTAssertTrue(app.buttons["envelope.gifts.budgeted"].waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "budget-dense")

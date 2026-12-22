@@ -28,7 +28,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 	@MainActor
 	func testTheIntegrityBannerOpensTheReport() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubReadOnly", "auditFailed"])
-		let show = app.buttons["Show report"]
+		let show = app.buttons["Show Report"]
 		XCTAssertTrue(show.waitForExistence(timeout: 10))
 		attachScreenshot(of: app, named: "read-only-banner")
 		show.click()
@@ -61,7 +61,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
 		app.buttons["importFromActual"].click()
 		XCTAssertTrue(app.staticTexts["Couldn't import that budget"].waitForExistence(timeout: 5))
-		XCTAssertTrue(app.buttons["Try again"].exists)
+		XCTAssertTrue(app.buttons["Try Again"].exists)
 	}
 
 	@MainActor
@@ -69,7 +69,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasStubImportError", "internal"])
 		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
 		app.buttons["importFromActual"].click()
-		XCTAssertTrue(app.staticTexts["Veritas hit a bug"].waitForExistence(timeout: 5))
-		XCTAssertTrue(app.buttons["Copy details"].exists)
+		XCTAssertTrue(app.staticTexts["We hit a bug"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["Copy Details"].exists)
 	}
 }

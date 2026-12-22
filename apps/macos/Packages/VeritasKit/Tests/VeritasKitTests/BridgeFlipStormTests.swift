@@ -90,7 +90,7 @@ struct BridgeFlipStormTests {
 			try? await Task.sleep(for: .milliseconds(250))
 			#expect(model.isOn, "seed \(seed): \(trace)")
 			#expect(!model.isEngaged, "seed \(seed): \(trace)")
-			#expect(model.problem == "AI apps can't use this budget while it is read-only.", "seed \(seed): \(trace) problem=\(String(describing: model.problem))")
+			#expect(model.problem == "AI apps can't use this budget while it's read-only.", "seed \(seed): \(trace) problem=\(String(describing: model.problem))")
 			#expect(presenceIsFree(folder), "seed \(seed): \(trace)")
 			#expect(!exists(folder.appending(path: "ai-view.sqlite")), "seed \(seed): a read-only window left a view: \(trace)")
 			#expect(session.written == written && session.ingested == ingested, "seed \(seed): worked while read-only: \(trace)")

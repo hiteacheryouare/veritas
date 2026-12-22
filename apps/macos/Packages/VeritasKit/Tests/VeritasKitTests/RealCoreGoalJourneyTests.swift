@@ -15,7 +15,7 @@ struct RealCoreGoalJourneyTests {
 
 	/// The 15th of the month `months` after this one.
 	func date(monthsAhead months: Int) throws -> (date: Date, text: String) {
-		let month = BudgetScreenModel.shift(current, by: months)
+		let month = current.adding(months: months)
 		let date = try #require(Calendar.current.date(from: DateComponents(year: Int(month.year), month: Int(month.month), day: 15)))
 		return (date, String(format: "%04d-%02d-15", month.year, month.month))
 	}
@@ -206,7 +206,7 @@ struct RealCoreGoalJourneyTests {
 			let holiday = try #require(goals.open.first)
 			let screen = await budget.screen(current)
 			_ = await screen.moveBudget(amount: 30_000, from: nil, to: holiday.categoryId)
-			let next = BudgetScreenModel.shift(current, by: 1)
+			let next = current.adding(months: 1)
 			let nextScreen = await budget.screen(next)
 			_ = await nextScreen.moveBudget(amount: 20_000, from: nil, to: holiday.categoryId)
 			await goals.load()

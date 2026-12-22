@@ -665,6 +665,17 @@ pub fn balance_history(
 	to: CivilDate,
 ) -> Result<BalanceHistory, CoreError> {
 	crate::accounts::live_account(data, account)?;
+	scope_balance_history(data, &Scope::Account(account.clone()), from, to)
+}
+
+/// The summed end-of-day balance of every account in `scope`, from the same
+/// rows `totals` sums, so the last day's point is the register's balance.
+pub fn scope_balance_history(
+	data: &BudgetData,
+	scope: &Scope,
+	from: CivilDate,
+	to: CivilDate,
+) -> Result<BalanceHistory, CoreError> {
 	if from > to {
 		return Err(CoreError::Invalid(
 			"The range ends before it starts.".to_owned(),
@@ -673,7 +684,7 @@ pub fn balance_history(
 	let mut before = Money::ZERO;
 	let mut by_day: std::collections::BTreeMap<CivilDate, Money> = Default::default();
 	for row in data.transactions.values() {
-		if &row.account != account || row.split == SplitRole::Parent || !alive(data, row) {
+		if !in_scope(data, scope, row) || row.split == SplitRole::Parent || !alive(data, row) {
 			continue;
 		}
 		if row.date < from {

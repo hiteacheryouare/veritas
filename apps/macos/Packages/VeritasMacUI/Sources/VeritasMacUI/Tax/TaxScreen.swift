@@ -10,6 +10,7 @@ struct TaxScreen: View {
 	let workspace: WorkspaceModel
 	@State private var model: TaxSummaryModel
 	@FocusState private var hasKeyFocus: Bool
+	@State private var setup: TaxSetupModel?
 
 	init(workspace: WorkspaceModel, model: TaxSummaryModel? = nil) {
 		self.workspace = workspace
@@ -30,6 +31,11 @@ struct TaxScreen: View {
 					.accessibilityElement(children: .combine)
 					.accessibilityAddTraits(.isHeader)
 					.accessibilityIdentifier("tax.title")
+					if !model.buckets.isEmpty || !model.conflicts.isEmpty {
+						chooseButton
+							.buttonStyle(.secondary)
+							.accessibilityIdentifier("tax.chooseEnvelopes")
+					}
 					if !model.buckets.isEmpty {
 						TaxBucketTable(model: model)
 					}
@@ -61,8 +67,12 @@ struct TaxScreen: View {
 		.overlay {
 			if let summary = model.summary {
 				if model.buckets.isEmpty, model.conflicts.isEmpty {
-					EmptyState("Nothing in a tax bucket in \(String(summary.year))", symbol: "doc.text.magnifyingglass", message: "Tags like #medical in a transaction's note, and categories mapped to a bucket, show up here.")
-						.containerIdentifier("tax.empty")
+					EmptyState("Nothing in a tax bucket in \(String(summary.year))", symbol: "doc.text.magnifyingglass", message: TaxSetupWords.emptyMessage) {
+						chooseButton
+							.buttonStyle(.primary)
+							.accessibilityIdentifier("tax.empty.chooseEnvelopes")
+					}
+					.containerIdentifier("tax.empty")
 				}
 			} else {
 				ScreenState(kind: .loading)
@@ -110,7 +120,15 @@ struct TaxScreen: View {
 			}
 		}
 		.task(id: workspace.changeCount) { await model.load() }
+		.takeover(item: $setup, size: .medium) { setup in
+			TaxSetupSheet(model: setup)
+		}
 		.containerIdentifier("screen.tax")
+	}
+
+	private var chooseButton: some View {
+		Button(TaxSetupWords.button) { setup = TaxSetupModel(workspace: workspace) }
+			.disabled(workspace.readOnly != nil)
 	}
 }
 
@@ -150,10 +168,10 @@ private struct BucketRow: View {
 	var body: some View {
 		let name = TaxBuckets.name(total.bucket)
 		Button(action: toggle) {
-			VStack(alignment: .trailing, spacing: 2) {
-				HStack(spacing: 5) {
+			VStack(alignment: .trailing, spacing: Spacing.s0) {
+				HStack(spacing: Spacing.s1) {
 					Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-						.font(.system(size: 10, weight: .semibold))
+						.font(.text(.caption, weight: .semibold))
 						.foregroundStyle(.textTertiary)
 						.frame(width: 12)
 					Text(name)
@@ -196,7 +214,7 @@ private struct TaxDetailLine: View {
 				.font(.figures(.body, weight: .regular))
 				.foregroundStyle(.textSecondary)
 				.frame(width: 56, alignment: .leading)
-			Text(row.category ?? ReportWords.uncategorized)
+			Text(row.category ?? EnvelopeWords.uncategorized)
 				.foregroundStyle(.textSecondary)
 				.lineLimit(1)
 			if row.fromTag {

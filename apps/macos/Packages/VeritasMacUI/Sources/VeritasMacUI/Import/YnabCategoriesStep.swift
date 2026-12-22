@@ -83,7 +83,7 @@ struct YnabCategoriesStep: View {
 							Toggle(isOn: Binding(get: { model.leavesOut(line) }, set: { model.setLeavesOut(line, $0) })) {
 								Text("\(YnabWords.paymentLeaveOut) \(YnabWords.source(line.source))")
 							}
-							.toggleStyle(.checkbox)
+							.toggleStyle(.checkbox).veritasToggle()
 							.accessibilityIdentifier("ynab.payment.\(position)")
 							if line.groupIsPayments {
 								Text(YnabWords.paymentGroupText).font(.text(.caption)).foregroundStyle(.textSecondary)
@@ -110,7 +110,7 @@ struct YnabCategoriesStep: View {
 						Toggle(isOn: Binding(get: { model.hidden.contains(line.source) }, set: { model.setHidden(line.source, $0) })) {
 							Text("\(YnabWords.hide) \(YnabWords.source(line.source))")
 						}
-						.toggleStyle(.checkbox)
+						.toggleStyle(.checkbox).veritasToggle()
 						.padding(.horizontal, Spacing.s4)
 						.padding(.vertical, Spacing.s2)
 						.accessibilityIdentifier("ynab.hide.\(position)")

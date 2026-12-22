@@ -45,9 +45,9 @@ struct BrandScreenshotTests {
 		let offset = LaunchSplashView.endOffset(from: CGRect(origin: .zero, size: size), to: target)
 		#expect(offset == CGSize(width: target.midX - 514, height: target.midY - 320), "and on its centre")
 		#expect(LaunchSplashView.endScale(capHeight: capHeight, target: nil) > 1, "with nothing to land on it grows as it fades")
-		#expect(LaunchSplashView.keepsBackdrop(.emptyState(target), moves: true), "the empty state shares the gradient")
-		#expect(!LaunchSplashView.keepsBackdrop(.sidebar(target), moves: true), "the budget fades in around the logo")
-		#expect(!LaunchSplashView.keepsBackdrop(.emptyState(target), moves: false), "Reduce Motion only fades")
+		let landed = LaunchSplashView.pose(handoff: 1, style: .appear, capHeight: capHeight, frame: CGRect(origin: .zero, size: size), landing: .emptyState(target))
+		#expect(landed.backdrop == 0, "the gradient fades into the empty state's flat brand surface")
+		#expect(landed.opacity == 1, "while the logo lands on its lockup")
 		let short = LaunchSplashView.capHeight(fitting: CGSize(width: 2400, height: 400))
 		#expect(VeritasLockup.height(capHeight: short) <= 200.5, "a wide, short window keeps it within half the height")
 	}

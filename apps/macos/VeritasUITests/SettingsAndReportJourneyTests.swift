@@ -56,7 +56,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		app.typeKey("3", modifierFlags: .command)
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		XCTAssertTrue(banner.exists)
-		banner.buttons["Show settings"].click()
+		banner.buttons["Show Settings"].click()
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
 	}
 
@@ -200,7 +200,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	@MainActor
 	func testTheIntegrityReportListsTheFindings() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubReadOnly", "auditFailed", "-VeritasStubFindings", "YES"])
-		let show = app.buttons["Show report"]
+		let show = app.buttons["Show Report"]
 		XCTAssertTrue(show.waitForExistence(timeout: 10))
 		show.click()
 		let report = app.descendants(matching: .any)["sheet.integrityReport"]
@@ -264,12 +264,12 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	@MainActor
 	func testTheAccentSwatchesRecolorTheAppAndTheCloseButtonCloses() {
 		let app = openSettings(group: "appearance")
-		let cerulean = app.buttons["settings.accent.cerulean"]
-		XCTAssertTrue(cerulean.waitForExistence(timeout: 5))
-		cerulean.click()
-		XCTAssertTrue(cerulean.isSelected)
-		attachScreenshot(of: app, named: "settings-accent-cerulean")
-		app.buttons["settings.accent.indigo"].click()
+		let cobalt = app.buttons["settings.accent.cobalt"]
+		XCTAssertTrue(cobalt.waitForExistence(timeout: 5))
+		cobalt.click()
+		XCTAssertTrue(cobalt.isSelected)
+		attachScreenshot(of: app, named: "settings-accent-cobalt")
+		app.buttons["settings.accent.amethyst"].click()
 		app.buttons["settings.close"].click()
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 	}

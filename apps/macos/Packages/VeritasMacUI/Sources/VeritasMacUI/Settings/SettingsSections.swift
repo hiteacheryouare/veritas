@@ -55,7 +55,7 @@ struct DatesAndNumbersSettingsView: View {
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Hide decimal places") {
 				Toggle("Hide decimal places", isOn: Binding(get: { model.format.hidesDecimals }, set: { hidden in Task { await model.setHideFraction(hidden) } }))
-					.toggleStyle(.switch)
+					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
 					.disabled(model.readOnly != nil)
 					.accessibilityIdentifier("settings.hideDecimals")
@@ -78,7 +78,7 @@ struct DatesAndNumbersSettingsView: View {
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Add space between amount and symbol") {
 					Toggle("Add space between amount and symbol", isOn: Binding(get: { model.format.symbolSpace }, set: { space in Task { await model.setSymbolSpace(space) } }))
-						.toggleStyle(.switch)
+						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
 						.disabled(model.readOnly != nil)
 						.accessibilityIdentifier("settings.symbolSpace")
@@ -102,7 +102,7 @@ struct DatesAndNumbersSettingsView: View {
 				}
 				.labelsHidden()
 				.fixedSize()
-				.help("Calendars, such as the dashboard's calendar card and Wrapped's, start their weeks on this day.")
+				.help("The day calendars start their weeks, including the dashboard's calendar card and Wrapped.")
 				.accessibilityIdentifier("settings.weekStart")
 			}
 			.settingsTarget("dates.weekStart")
@@ -113,7 +113,7 @@ struct DatesAndNumbersSettingsView: View {
 				}
 				.labelsHidden()
 				.fixedSize()
-				.help("Reports' Year and Quarter ranges follow it. Tax stays on the calendar year.")
+				.help("Year and Quarter ranges in reports start in this month. Tax and Wrapped stay on the calendar year.")
 				.accessibilityIdentifier("settings.fiscalYear")
 			}
 			.settingsTarget("dates.fiscalYear")
@@ -165,7 +165,7 @@ struct SidebarSettingsView: View {
 					}
 					.labelsHidden()
 					.fixedSize()
-					.help("The screen a new window, or a budget you open, starts on.")
+					.help("The screen new windows and newly opened budgets start on.")
 					.accessibilityIdentifier("settings.startScreen")
 				}
 				.settingsTarget("sidebar.startScreen")
@@ -190,7 +190,7 @@ private struct SidebarSectionRow: View {
 				Label(screen.title, systemImage: screen.symbol)
 					.labelStyle(SidebarIconLabelStyle())
 			}
-			.toggleStyle(.checkbox)
+			.toggleStyle(.checkbox).veritasToggle()
 			.disabled(isShown && !canHide)
 			.help(isShown && !canHide ? "The sidebar keeps at least one section." : isShown ? "Hide \(screen.title) from the sidebar" : "Show \(screen.title) in the sidebar")
 			.accessibilityIdentifier("settings.sidebar.\(screen.rawValue).shown")
@@ -199,13 +199,13 @@ private struct SidebarSectionRow: View {
 				.buttonStyle(.icon)
 				.disabled(!canMoveUp)
 				.help("Move \(screen.title) up")
-				.accessibilityLabel("Move \(screen.title) up")
+				.accessibilityLabel("Move \(screen.title) Up")
 				.accessibilityIdentifier("settings.sidebar.\(screen.rawValue).up")
 			Button { move(1) } label: { Image(systemName: "chevron.down") }
 				.buttonStyle(.icon)
 				.disabled(!canMoveDown)
 				.help("Move \(screen.title) down")
-				.accessibilityLabel("Move \(screen.title) down")
+				.accessibilityLabel("Move \(screen.title) Down")
 				.accessibilityIdentifier("settings.sidebar.\(screen.rawValue).down")
 		}
 		.padding(.horizontal, Spacing.s4)
@@ -234,7 +234,7 @@ struct BudgetScreenSettingsView: View {
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Show the Spent column") {
 				Toggle("Show the Spent column", isOn: $showsSpent)
-					.toggleStyle(.switch)
+					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
 					.accessibilityIdentifier("settings.showsSpent")
 			}
@@ -242,7 +242,7 @@ struct BudgetScreenSettingsView: View {
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Show progress bars") {
 				Toggle("Show progress bars", isOn: $showsBars)
-					.toggleStyle(.switch)
+					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
 					.help("The bar beside each envelope that shows how much is left.")
 					.accessibilityIdentifier("settings.showsBars")
@@ -251,16 +251,16 @@ struct BudgetScreenSettingsView: View {
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Dense rows") {
 				Toggle("Dense rows", isOn: Binding(get: { model.isDense }, set: { model.setDense($0) }))
-					.toggleStyle(.switch)
+					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
-					.help("Fit more envelopes on the Budget screen (⌘D).")
+					.help("Fit more envelopes on the Budget screen (⇧⌘D).")
 					.accessibilityIdentifier("settings.dense")
 			}
 			.settingsTarget("layout.dense")
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Start with groups collapsed") {
 				Toggle("Start with groups collapsed", isOn: $groupsStartCollapsed)
-					.toggleStyle(.switch)
+					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
 					.help("Each time a budget opens, its groups start folded so only their totals show.")
 					.accessibilityIdentifier("settings.groupsCollapsed")
@@ -269,7 +269,7 @@ struct BudgetScreenSettingsView: View {
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Show hidden envelopes") {
 				Toggle("Show hidden envelopes", isOn: $model.showsHiddenEnvelopes)
-					.toggleStyle(.switch)
+					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
 					.accessibilityIdentifier("settings.showHidden")
 			}
@@ -294,14 +294,14 @@ struct NudgesSettingsView: View {
 			GroupedRows {
 				LabeledRow(celebrateTitle) {
 					Toggle(celebrateTitle, isOn: $celebrates)
-						.toggleStyle(.switch)
+						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("Confetti over the To Budget card. With Reduce Motion on, the card changes and nothing else moves.")
+						.help("Confetti bursts over the To Budget card. With Reduce Motion on, only the card changes.")
 						.accessibilityIdentifier("settings.celebrate")
 				}
 				.settingsTarget("budget.celebrate")
 				Divider().padding(.leading, Spacing.s4)
-				LabeledRow("Remind me about bills") {
+				LabeledRow("Bill reminders") {
 					HStack(spacing: Spacing.s2) {
 						if remindsAboutBills {
 							Picker("Days ahead", selection: $billReminderDays) {
@@ -313,8 +313,8 @@ struct NudgesSettingsView: View {
 							.fixedSize()
 							.accessibilityIdentifier("settings.billReminderDays")
 						}
-						Toggle("Remind me about bills", isOn: $remindsAboutBills)
-							.toggleStyle(.switch)
+						Toggle("Bill reminders", isOn: $remindsAboutBills)
+							.toggleStyle(.switch).veritasToggle()
 							.labelsHidden()
 							.help("When a budget opens, a banner lists the bills due soon.")
 							.accessibilityIdentifier("settings.billReminders")
@@ -342,7 +342,7 @@ struct NudgesSettingsView: View {
 			}
 			GroupedRows {
 				LabeledRow("Tour of the Budget screen") {
-					Button("Show tour") {
+					Button("Show Tour") {
 						guard let tour else { return }
 						model.isSettingsShown = false
 						Task { tour.replay(await model.tourBudget()) }
@@ -353,8 +353,8 @@ struct NudgesSettingsView: View {
 				}
 				.settingsTarget("nudges.tour")
 				Divider().padding(.leading, Spacing.s4)
-				LabeledRow("First-time hints and coach marks") {
-					Button("Reset all hints") { model.resetAllHints() }
+				LabeledRow("First-time hints") {
+					Button("Reset All Hints") { model.resetAllHints() }
 						.buttonStyle(.secondary)
 						.disabled(!model.canResetHints)
 						.accessibilityIdentifier("settings.resetHints")
@@ -430,7 +430,7 @@ struct ImportExportSettingsView: View {
 
 	private func row(_ title: String, detail: String, action: String, id: String, target: String, enabled: Bool, perform: @escaping () -> Void) -> some View {
 		HStack(spacing: Spacing.s4) {
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				Text(title).font(.text(.body, weight: .medium))
 				Text(detail)
 					.font(.text(.caption))

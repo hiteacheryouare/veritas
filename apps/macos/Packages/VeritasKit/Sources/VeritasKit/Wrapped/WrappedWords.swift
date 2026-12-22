@@ -5,6 +5,12 @@ import VeritasCore
 public enum WrappedWords {
 	public static let notApplicable = "n/a"
 
+	/// A plain String, because a year interpolated into a `LocalizedStringKey`
+	/// gets a grouping separator ("Watch 2,026 Wrapped").
+	public static func watch(_ year: Int32) -> String {
+		"Watch \(year) Wrapped"
+	}
+
 	/// VAL-13.1, written only from the report's `assetsPastUpdateAtEnd`.
 	public static func pastUpdate(_ count: UInt32) -> String? {
 		switch count {

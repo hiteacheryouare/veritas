@@ -57,7 +57,7 @@ private struct TimelineRow: View {
 				.frame(width: 210, alignment: .leading)
 			Text(item.status == .upcoming ? "" : BillWords.status(item.status, isIncome: item.isIncome))
 				.font(.text(.caption))
-				.foregroundStyle(item.status == .missed ? AnyShapeStyle(.moneyOverspent) : AnyShapeStyle(.textSecondary))
+				.foregroundStyle(item.status == .missed ? AnyShapeStyle(.danger) : AnyShapeStyle(.textSecondary))
 				.frame(width: 64, alignment: .leading)
 			Group {
 				if let amount {

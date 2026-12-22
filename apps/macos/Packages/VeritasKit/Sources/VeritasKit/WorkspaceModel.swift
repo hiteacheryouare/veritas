@@ -32,7 +32,8 @@ public struct PendingLease: Hashable, Identifiable, Sendable {
 	public let since: Date
 
 	public var id: URL { document }
-	public var message: String { DocumentWords.leasePrompt(device: device, since: since) }
+	public var message: String { DocumentWords.leaseQuestion(device: device) }
+	public var detail: String { DocumentWords.leaseDetail(since: since) }
 }
 
 /// "Let Veritas watch this folder for copies made on your other Macs?"
@@ -97,8 +98,14 @@ public final class WorkspaceModel {
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
 	public let recents: RecentBudgets
-	/// Changes in proposals still waiting for a decision, for the sidebar's count.
+	/// Suggested changes still waiting for a decision, for Magic Money's count.
 	public private(set) var pendingProposalChanges = 0
+	/// The part of Magic Money its page shows.
+	public var magicMoneyTab = MagicMoneyTab.ask
+	/// A menu or ⌘K asked Suggestions to read the clipboard, and it hasn't yet.
+	public var isReplyPastePending = false
+	/// The Settings row a menu item asked Settings to open on.
+	public var settingsTarget: String?
 	/// The read-only banner. It also says so when the budget is shared with AI apps.
 	public var readOnlyNotice: ReadOnlyNotice? {
 		guard let notice = readOnly?.notice else { return nil }
@@ -184,17 +191,33 @@ public final class WorkspaceModel {
 	/// The year whose Wrapped story fills the window, if one is open.
 	public private(set) var wrappedStoryYear: Int32?
 
-	/// A popup, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
-	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil || isOnboardingActive }
+	/// A dialog is up in this window (the window's takeover center mirrors it here), so menu commands mustn't reach the page under it.
+	public var isTakeoverShown = false
+
+	/// A dialog, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
+	public var isPageCovered: Bool { isSettingsShown || isTakeoverShown || wrappedStoryYear != nil || isOnboardingActive }
 
 	/// The conversation or the lesson replay owns the window, so the budget behind it is not the person's to change.
 	public var isOnboardingActive: Bool { onboarding != nil || lessonReplay != nil }
 	/// Counts up when the page behind a closed popup should take keyboard focus back.
 	public var focusRequest = 0
+	/// ⌘F asked the page's search field for focus, and it hasn't taken it yet.
 	public var isFindShown = false
+
+	/// Only a register has a list to search, so ⌘F works there and nowhere else.
+	public var offersFind: Bool {
+		switch destination {
+		case .account, .combined: true
+		default: false
+		}
+	}
 	public var isAssistantShown = false
 	/// Settings, Budget screen, Dense rows, and ⌘D. An app preference, so it lasts across launches.
 	public private(set) var isDense: Bool
+	/// View › Months and the Budget toolbar's month count, for every budget. `nil` is Auto.
+	public private(set) var chosenMonthCount: Int?
+	/// How many months the Budget page fits right now, so both month count menus offer the same ones.
+	public var fittingMonthCount = 1
 	/// Settings, Budget screen, Show hidden envelopes. Kept across launches like Dense rows.
 	public var showsHiddenEnvelopes: Bool {
 		didSet { preferences.set(showsHiddenEnvelopes, forKey: BudgetPreferences.showsHiddenKey) }
@@ -259,12 +282,13 @@ public final class WorkspaceModel {
 		hints: FirstTimeHints? = nil,
 		offersBankFile: Bool = false,
 		panels: (any DocumentPanels)? = nil,
-		bridgeRoot: URL? = BridgeModel.appGroupRoot,
+		bridgeRoot: URL? = BridgeModel.sharedRoot,
 		bridgeDefaults: UserDefaults = .standard,
 		preferences: UserDefaults = AppPreferences.store
 	) {
 		self.preferences = preferences
 		isDense = BudgetPreferences.bool(BudgetPreferences.denseKey, defaults: preferences, default: false)
+		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 		showsHiddenEnvelopes = BudgetPreferences.bool(BudgetPreferences.showsHiddenKey, defaults: preferences, default: false)
 		self.library = library
 		self.panels = panels ?? ScratchPanels()
@@ -557,6 +581,62 @@ public final class WorkspaceModel {
 		await refresh()
 	}
 
+	/// Rename… on the budget's name at the top of the sidebar.
+	public var canRenameBudget: Bool {
+		phase == .open && readOnly == nil && overview != nil && session != nil
+	}
+
+	/// The sidebar shows a field on the budget's name while this is set.
+	public var isRenamingBudget = false
+
+	public func startRenamingBudget() {
+		guard canRenameBudget else { return }
+		isRenamingBudget = true
+	}
+
+	/// Renames the file in its folder and the budget with it. Without the
+	/// folder's grant the sandbox can't, so the folder is asked for once.
+	@discardableResult
+	public func renameBudget(to name: String) async -> Bool {
+		isRenamingBudget = false
+		guard canRenameBudget, let session, let old = overview?.document else { return false }
+		guard DocumentNames.renameTarget(name) != overview?.name else { return true }
+		let renamed: URL
+		let unfinished: DocumentError?
+		do {
+			(renamed, unfinished) = try await renameFile(of: session, to: name)
+		} catch DocumentError.folderNeeded(let current) {
+			guard let picked = await panels.folderToRename(current, startingAt: old.deletingLastPathComponent()) else { return false }
+			do {
+				try await library.grantFolder(picked, for: old)
+				readFolderWatchState()
+				(renamed, unfinished) = try await renameFile(of: session, to: name)
+			} catch {
+				present(error)
+				return false
+			}
+			await session.startWatchingFolder()
+		} catch {
+			present(error)
+			return false
+		}
+		recents.moved(from: old, to: renamed, name: DocumentNames.name(of: renamed))
+		held = renamed
+		await refresh()
+		if let unfinished { present(unfinished) }
+		return true
+	}
+
+	/// A file that took the new name when the budget inside couldn't is still renamed.
+	private func renameFile(of session: any BudgetSession, to name: String) async throws -> (URL, unfinished: DocumentError?) {
+		do {
+			return (try await library.renameBudget(session, to: name), nil)
+		} catch let error as DocumentError {
+			guard case .renamedFileOnly(_, let document) = error else { throw error }
+			return (document, error)
+		}
+	}
+
 	public func declineFolder(_ question: FolderQuestion) {
 		folderQuestion = nil
 		library.declineFolder(for: question.document)
@@ -841,7 +921,7 @@ public final class WorkspaceModel {
 			return true
 		} catch {
 			present(
-				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check you can save files in that folder."),
+				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check that you can save files in that folder."),
 				during: .export
 			)
 			return false
@@ -1044,6 +1124,16 @@ public final class WorkspaceModel {
 		}
 	}
 
+	public func budgetMonths(from first: Month, count: Int) async -> [BudgetMonth]? {
+		guard let session else { return nil }
+		do {
+			return try await session.budgetMonths(from: first, count: count, today: Self.today())
+		} catch {
+			present(error, isRefresh: true)
+			return nil
+		}
+	}
+
 	/// The popover is secondary to the Budget screen, whose own read reports
 	/// any problem, so a failure here only leaves the popover without actions.
 	public func toBudgetActions(_ month: Month) async -> ToBudgetActions? {
@@ -1129,6 +1219,16 @@ public final class WorkspaceModel {
 			return try await session.goalClosePreview(goalID, releaseTo: releaseTo, today: Self.today())
 		} catch {
 			present(error)
+			return nil
+		}
+	}
+
+	public func taxSetup() async -> TaxSetup? {
+		guard let session else { return nil }
+		do {
+			return try await session.taxSetup()
+		} catch {
+			present(error, isRefresh: true)
 			return nil
 		}
 	}
@@ -1712,6 +1812,8 @@ public final class WorkspaceModel {
 
 	/// A bill another screen asked the Bills screen to open, such as a bill's rule on the Rules page.
 	public var pendingBillID: String?
+	/// ⌘K's New bill, waiting for the Bills screen to open its editor.
+	public var pendingNewBill = false
 
 	/// How the current page was reached, which picks its transition: a page
 	/// opened from a row on another page pushes in, anything else fades through.
@@ -1761,7 +1863,62 @@ public final class WorkspaceModel {
 
 	public func perform(_ command: PaletteCommand) {
 		guard !isPageCovered else { return }
-		sheet = command.sheet
+		switch command {
+		case .newBill:
+			pendingNewBill = readOnly == nil
+			go(to: .screen(.bills))
+		case .askMoNee:
+			isAssistantShown = true
+		case .connectAIApp, .copySnapshot:
+			openMagicMoney(.connect)
+		case .reviewSuggestions:
+			openMagicMoney(.suggestions)
+		case .pasteAIReply:
+			pasteAIReply()
+		case .newBudget:
+			startNewBudget()
+		case .openBudget:
+			showOpenPicker()
+		case .importActual:
+			isImportPanelShown = true
+		case .importYnab:
+			if canImportYnab { isYnabPickerShown = true }
+		case .importBankFile:
+			if importTargetAccount != nil { isTransactionFilePickerShown = true }
+		case .importAppCsv:
+			if canImportAppCsv { isAppCsvPickerShown = true }
+		case .csvMappings:
+			if readOnly == nil { showCsvMappings() }
+		case .renameBudget:
+			startRenamingBudget()
+		case .watchFolder:
+			if canWatchFolder { askToWatchFolder() }
+		case .checkBudget:
+			showIntegrityReport()
+		case .upgrade:
+			if readOnly == nil { showUpgrade() }
+		case .closeBudget:
+			Task { await closeBudget() }
+		default:
+			sheet = command.sheet
+		}
+	}
+
+	public func openMagicMoney(_ tab: MagicMoneyTab) {
+		magicMoneyTab = tab
+		go(to: .screen(.magicMoney))
+	}
+
+	/// Opens Suggestions and has it read what an AI app's reply left on the clipboard.
+	public func pasteAIReply() {
+		guard readOnly == nil else { return }
+		openMagicMoney(.suggestions)
+		isReplyPastePending = true
+	}
+
+	public func showSettings(target: String) {
+		settingsTarget = target
+		go(to: .screen(.settings))
 	}
 
 	public func activate(_ item: PaletteItem) {
@@ -1801,6 +1958,11 @@ public final class WorkspaceModel {
 	public func setDense(_ dense: Bool) {
 		isDense = dense
 		preferences.set(dense, forKey: BudgetPreferences.denseKey)
+	}
+
+	public func chooseMonthCount(_ count: Int?) {
+		BudgetMonthCount.choose(count, defaults: preferences)
+		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 	}
 
 	/// `copying` is the file being opened: one that turns out to be a copy

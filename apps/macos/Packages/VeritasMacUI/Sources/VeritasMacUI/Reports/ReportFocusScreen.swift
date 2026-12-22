@@ -39,7 +39,7 @@ struct ReportFocusScreen: View {
 				ReportChoiceToolbar(model: model, isChoosingRange: $isChoosingRange)
 				ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: report) }
 			}
-			.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
+			.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 			.task(id: workspace.changeCount) { await model.load() }
 			.containerIdentifier("screen.reportFocus")
 	}
@@ -68,6 +68,7 @@ struct ReportChoiceToolbar: ToolbarContent {
 				}
 				.popover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
 					MonthRangePicker(period: standard.period, thisMonth: standard.thisMonth) { first, last in
+						isChoosingRange = false
 						Task { await standard.setCustom(first: first, last: last) }
 					}
 				}

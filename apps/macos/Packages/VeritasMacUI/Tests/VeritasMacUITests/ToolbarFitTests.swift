@@ -6,7 +6,7 @@ import VeritasKit
 @testable import VeritasMacUI
 
 /// A page's toolbar fits a 1280 by 800 window with the sidebar and Ask
-/// showing, so nothing, New report, Pin and Export PDF included, goes into
+/// showing, Magic Money's button included, so nothing, New report, Pin and Export PDF included, goes into
 /// the » menu. It's checked at 1200: an offscreen window lays its toolbar out
 /// a little roomier than one on screen, where Sankey's Pin went at 1280 and
 /// here didn't.
@@ -15,7 +15,7 @@ import VeritasKit
 struct ToolbarFitTests {
 	nonisolated static let pages: [Destination] = [
 		.screen(.customReports), .screen(.sankey), .screen(.netProfit), .report(.standard(StandardReport.allCases[0])),
-		.screen(.statements), .screen(.insights), .screen(.forecast)
+		.screen(.statements), .screen(.insights), .screen(.forecast), .screen(.budget)
 	]
 
 	@Test(arguments: pages)
@@ -71,11 +71,12 @@ enum ToolbarProbe {
 			try await Task.sleep(for: .milliseconds(20))
 			window.layoutIfNeeded()
 			let labels = toolbar.items.map(\.label)
-			settled = labels.contains("Ask") && labels == last ? settled + 1 : 0
+			settled = labels.contains(MagicMoneyWords.title) && labels == last ? settled + 1 : 0
 			last = labels
 		}
 		try #require(settled >= 8, "the toolbar settles: \(toolbar.items.map(\.label))")
-		try #require(window.frame.width == width, "the window is \(window.frame.width) wide")
+		let widths = toolbar.items.map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
+		try #require(window.frame.width == width, "the window is \(window.frame.width) wide, its content needs \(window.contentView?.fittingSize.width ?? 0), its toolbar items \(widths)")
 		let items = toolbar.items.filter { $0.view != nil }
 		let visible = Set((toolbar.visibleItems ?? []).map(\.itemIdentifier))
 		let name = { (item: NSToolbarItem) in item.label.isEmpty ? item.itemIdentifier.rawValue : item.label }

@@ -67,10 +67,10 @@ export const reviewedCommits = (headSha: string, commits: Commit[], isCleanSync:
 };
 
 export const evaluate = (pr: PullRequest, signoffs: Signoff[]): Verdict => {
-	if (pr.baseRef === 'main') {
+	if (pr.baseRef === 'mega') {
 		return pr.headRef === 'dev' && !pr.fromFork
-			? { state: 'success', description: 'Gate PR from dev: Ryan merges these himself' }
-			: { state: 'pending', description: 'Only dev merges into main' };
+			? { state: 'success', description: 'Release PR from dev' }
+			: { state: 'pending', description: 'Only dev merges into mega' };
 	}
 	const latest = new Map<Role, Signoff>();
 	for (const signoff of signoffs) {

@@ -61,7 +61,7 @@
 	--backdrop-bg: rgb(0 0 0 / 50%);
 	--shadow-window: 0 40px 90px rgba(20, 30, 50, 0.3), 0 6px 18px rgba(20, 30, 50, 0.14);
 	--shadow-popover: 0 10px 30px rgba(20, 30, 50, 0.18), 0 0 0 1px rgba(20, 22, 30, 0.08);
-	--shadow-sheet: 0 30px 70px rgba(10, 14, 30, 0.35), 0 0 0 1px rgba(20, 22, 30, 0.08);
+	--shadow-dialog: 0 30px 70px rgba(10, 14, 30, 0.35), 0 0 0 1px rgba(20, 22, 30, 0.08);
 	--font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
 	--font-figures: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif;
 	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -123,7 +123,7 @@
 		--backdrop-bg: rgb(0 0 0 / 65%);
 		--shadow-window: 0 40px 90px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.3);
 		--shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(240, 240, 250, 0.1);
-		--shadow-sheet: 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(240, 240, 250, 0.1);
+		--shadow-dialog: 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(240, 240, 250, 0.1);
 	}
 }
 
@@ -178,7 +178,7 @@
 	--backdrop-bg: rgb(0 0 0 / 65%);
 	--shadow-window: 0 40px 90px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.3);
 	--shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(240, 240, 250, 0.1);
-	--shadow-sheet: 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(240, 240, 250, 0.1);
+	--shadow-dialog: 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(240, 240, 250, 0.1);
 }
 
 * { box-sizing: border-box; }
@@ -816,7 +816,7 @@ svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentCol
 	padding: 14px 16px;
 	border-radius: 14px;
 	background: var(--surface-raised);
-	box-shadow: var(--shadow-sheet);
+	box-shadow: var(--shadow-dialog);
 	transition: top 320ms var(--ease), left 320ms var(--ease);
 }
 .coach-card p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; }
@@ -879,7 +879,7 @@ svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentCol
 	visibility: hidden;
 	border-radius: 22px;
 	background: var(--surface-window);
-	box-shadow: var(--shadow-sheet);
+	box-shadow: var(--shadow-dialog);
 	display: grid;
 	grid-template-columns: 210px minmax(0, 1fr);
 	overflow: hidden;
@@ -1306,7 +1306,7 @@ svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentCol
 	border-radius: 20px;
 	background: var(--surface-window);
 	color: var(--text-primary);
-	box-shadow: var(--shadow-sheet);
+	box-shadow: var(--shadow-dialog);
 	opacity: 0;
 	visibility: hidden;
 	transition: opacity 0.3s var(--ease-overlay), transform 0.3s var(--ease-overlay), visibility 0s linear 0.3s;
@@ -1348,7 +1348,7 @@ svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentCol
 		width: 236px;
 		transform: translateX(-110%);
 		transition: transform 260ms var(--ease);
-		box-shadow: var(--shadow-sheet);
+		box-shadow: var(--shadow-dialog);
 	}
 	.window.sidebar-open .sidebar { transform: none; }
 	.sidebar-toggle { display: grid; }

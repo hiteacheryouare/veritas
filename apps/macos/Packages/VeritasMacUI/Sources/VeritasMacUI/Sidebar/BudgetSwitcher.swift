@@ -3,13 +3,33 @@ import VeritasDesign
 import VeritasKit
 
 /// The open budget's name at the top of the sidebar, as a menu of the budgets
-/// opened recently and the ways to open another.
+/// opened recently and the ways to open another. Rename…, from the menu or a
+/// right-click, turns the name into a field in place.
 struct BudgetSwitcher: View {
 	let model: WorkspaceModel
 
 	var body: some View {
+		if model.isRenamingBudget {
+			BudgetNameField(model: model, name: name)
+		} else {
+			switcher
+				.contextMenu {
+					renameButton
+				}
+		}
+	}
+
+	private var renameButton: some View {
+		Button(DocumentWords.renameMenu) { model.startRenamingBudget() }
+			.disabled(!model.canRenameBudget)
+			.accessibilityIdentifier("budgetSwitcher.rename")
+	}
+
+	private var switcher: some View {
 		Menu {
 			RecentBudgetItems(model: model)
+			Divider()
+			renameButton
 			Divider()
 			Button("Open…") { model.showOpenPicker() }
 			Button("New Budget…") { model.startNewBudget() }
@@ -19,7 +39,7 @@ struct BudgetSwitcher: View {
 					.disabled(!model.canImportYnab)
 				Button("Bank File…") { model.isTransactionFilePickerShown = true }
 					.disabled(model.importTargetAccount == nil)
-				Button("CSV From Another App…") { model.isAppCsvPickerShown = true }
+				Button("CSV from Another App…") { model.isAppCsvPickerShown = true }
 					.disabled(!model.canImportAppCsv)
 			}
 			Divider()
@@ -50,6 +70,47 @@ struct BudgetSwitcher: View {
 
 	private var name: String {
 		model.overview?.name ?? RecentBudgetItems.untitled
+	}
+}
+
+/// The budget's name as a field, like a Finder rename: Return or clicking
+/// away renames, Escape keeps the old name.
+private struct BudgetNameField: View {
+	let model: WorkspaceModel
+	@State private var draft: String
+	@State private var isDone = false
+	@FocusState private var isFocused: Bool
+
+	init(model: WorkspaceModel, name: String) {
+		self.model = model
+		_draft = State(initialValue: name)
+	}
+
+	var body: some View {
+		TextField("Budget name", text: $draft)
+			.font(.text(.body, weight: .semibold))
+			.veritasField()
+			.focused($isFocused)
+			.onSubmit(commit)
+			.onExitCommand(perform: cancel)
+			.onChange(of: isFocused) { _, focused in
+				if !focused { commit() }
+			}
+			.onAppear { isFocused = true }
+			.accessibilityLabel("Budget name")
+			.accessibilityIdentifier("budgetSwitcher.nameField")
+	}
+
+	private func commit() {
+		guard !isDone else { return }
+		isDone = true
+		let typed = draft
+		Task { await model.renameBudget(to: typed) }
+	}
+
+	private func cancel() {
+		isDone = true
+		model.isRenamingBudget = false
 	}
 }
 

@@ -620,7 +620,7 @@ fn rule_condition(at: usize, wire: &RuleConditionWire) -> Result<RuleCondition, 
 		"account" => RuleField::Account,
 		other => {
 			return invalid(format!(
-				"conditions[{at}]: a proposal's rule can't test {other:?}. Use payee, importedPayee, notes, amount or account."
+				"conditions[{at}]: a suggested rule can't test {other:?}. Use payee, importedPayee, notes, amount or account."
 			));
 		}
 	};
@@ -710,7 +710,7 @@ fn rule_action(at: usize, wire: &RuleActionWire) -> Result<RuleAction, Problem> 
 		),
 		other => {
 			return invalid(format!(
-				"actions[{at}]: a proposal's rule can only set category, payee or notes, not {other:?}."
+				"actions[{at}]: a suggested rule can only set category, payee or notes, not {other:?}."
 			));
 		}
 	};
