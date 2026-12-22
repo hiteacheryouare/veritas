@@ -383,13 +383,24 @@ struct EnvelopeRowView: View {
 			Button("Rename…") { isRenaming = true }
 			Button("Change Emoji…") { isChoosingEmoji = true }
 			Menu(TaxBuckets.submenuTitle) {
-				Picker(TaxBuckets.submenuTitle, selection: Binding(
-					get: { screen.taxBuckets[envelope.id] },
-					set: { bucket in Task { await screen.setTaxBucket(envelope.id, bucket) } }
-				)) {
-					ForEach(TaxBuckets.all, id: \.self) { Text(TaxBuckets.name($0)).tag(Optional($0)) }
+				let unknown = screen.unknownTaxBuckets.contains(envelope.id)
+				if unknown {
+					Text(TaxBuckets.unknownBucket)
 					Divider()
-					Text(TaxBuckets.noBucket).tag(TaxBucket?.none)
+				}
+				// The outer nil is an unknown stored bucket, which checks nothing (TAX-10).
+				Picker(TaxBuckets.submenuTitle, selection: Binding<TaxBucket??>(
+					get: { unknown ? nil : .some(screen.taxBuckets[envelope.id]) },
+					set: { choice in
+						guard case .some(let bucket) = choice else { return }
+						Task { await screen.setTaxBucket(envelope.id, bucket) }
+					}
+				)) {
+					ForEach(TaxBuckets.all, id: \.self) { bucket in
+						Text(TaxBuckets.name(bucket)).tag(TaxBucket??.some(bucket)).help(TaxBuckets.description(bucket))
+					}
+					Divider()
+					Text(TaxBuckets.noBucket).tag(TaxBucket??.some(nil)).help(TaxBuckets.noBucketDescription)
 				}
 				.pickerStyle(.inline)
 				.labelsHidden()

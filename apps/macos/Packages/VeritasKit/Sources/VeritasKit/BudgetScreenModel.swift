@@ -93,7 +93,12 @@ public final class BudgetScreenModel {
 	/// Each envelope's TAX-2 bucket, from the core's tax setup.
 	public private(set) var taxBuckets: [String: TaxBucket] = [:]
 
+	/// Envelopes whose stored bucket Veritas doesn't know: the menu says "Unknown bucket" and checks nothing (TAX-10).
+	public private(set) var unknownTaxBuckets: Set<String> = []
+
+	/// The checked bucket again, or None with no bucket, is no change.
 	public func setTaxBucket(_ categoryID: String, _ bucket: TaxBucket?) async {
+		guard unknownTaxBuckets.contains(categoryID) || taxBuckets[categoryID] != bucket else { return }
 		if await workspace.perform(.setCategoryTaxBucket(categoryId: categoryID, bucket: bucket)) { await load() }
 	}
 
@@ -369,6 +374,8 @@ public final class BudgetScreenModel {
 		if let setup {
 			let loadedBuckets = Dictionary(setup.categories.compactMap { line in line.bucket.map { (line.categoryId, $0) } }, uniquingKeysWith: { first, _ in first })
 			if taxBuckets != loadedBuckets { taxBuckets = loadedBuckets }
+			let unknown = Set(setup.categories.filter(\.unknownBucket).map(\.categoryId))
+			if unknownTaxBuckets != unknown { unknownTaxBuckets = unknown }
 		}
 		if workspace.foldsGroupsOnNextLoad {
 			workspace.foldsGroupsOnNextLoad = false
