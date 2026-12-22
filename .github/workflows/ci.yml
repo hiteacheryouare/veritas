@@ -156,6 +156,7 @@ jobs:
           rustup show active-toolchain
           swift --version
           sw_vers
+          sysctl -n hw.ncpu
 
       - uses: Swatinem/rust-cache@v2
 
@@ -211,9 +212,17 @@ jobs:
 
       # The screen package's tests, including the check that every bundled bank logo and icon draws.
       # The tour card draws no readable text on the hosted image, so its two text checks run locally only.
+      # Most of these tests share the main actor, and uncapped they starved each other's windows past
+      # their timeouts, so four run at once and the checkbox sweep runs on its own after them.
       - name: Mac UI package tests
         working-directory: apps/macos/Packages/VeritasMacUI
-        run: swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)'
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 4
+        run: swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)' --skip 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill'
+
+      - name: Checkbox accent sweep
+        working-directory: apps/macos/Packages/VeritasMacUI
+        run: swift test --skip-build --filter 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill'
 
       - name: Build the app
         run: cargo xtask app
