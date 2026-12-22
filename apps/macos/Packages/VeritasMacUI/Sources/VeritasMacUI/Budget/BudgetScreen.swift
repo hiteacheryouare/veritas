@@ -29,11 +29,16 @@ struct BudgetScreen: View {
 	private var isMultiMonth: Bool { screen.sheets.count > 1 }
 
 	var body: some View {
-		ScrollView {
-			if isMultiMonth {
-				monthsPage
-			} else {
-				singlePage
+		ScrollViewReader { proxy in
+			ScrollView {
+				if isMultiMonth {
+					monthsPage
+				} else {
+					singlePage
+				}
+			}
+			.onChange(of: screen.newEnvelopeRequest) { _, group in
+				if let group { proxy.scrollTo(group, anchor: .center) }
 			}
 		}
 		.scrollEdgeEffectStyle(isMultiMonth ? .hard : .automatic, for: .top)
@@ -171,6 +176,7 @@ struct BudgetScreen: View {
 				VStack(spacing: 0) {
 					ForEach(screen.groups, id: \.id) { group in
 						EnvelopeGroupView(group: group, screen: screen, workspace: workspace, dense: workspace.isDense, months: screen.months)
+							.id(group.id)
 					}
 				}
 				.cardSurface()
@@ -305,6 +311,7 @@ struct BudgetScreen: View {
 	private func groups(_ sheet: BudgetMonth) -> some View {
 		ForEach(screen.groups, id: \.id) { group in
 			EnvelopeGroupView(group: group, screen: screen, workspace: workspace, dense: workspace.isDense)
+				.id(group.id)
 		}
 	}
 

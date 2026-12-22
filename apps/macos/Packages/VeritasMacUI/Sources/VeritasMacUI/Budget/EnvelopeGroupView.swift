@@ -15,6 +15,7 @@ struct EnvelopeGroupView: View {
 	@State private var isRenaming = false
 	@State private var isEditingNote = false
 	@State private var isHovered = false
+	@State private var isOnScreen = false
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
@@ -26,8 +27,11 @@ struct EnvelopeGroupView: View {
 			.onHover { isHovered = $0 }
 			.onTapGesture { toggle(all: NSEvent.modifierFlags.contains(.option)) }
 			.contextMenu { groupMenu }
-			.onChange(of: screen.newEnvelopeRequest, initial: true) { _, request in
-				guard request == group.id else { return }
+			.onScrollVisibilityChange { isOnScreen = $0 }
+			// A popover can't open from a head scrolled out of view, so the request
+			// waits for the page to scroll this group in.
+			.onChange(of: screen.newEnvelopeRequest == group.id && isOnScreen, initial: true) { _, ready in
+				guard ready else { return }
 				screen.newEnvelopeRequest = nil
 				isAdding = true
 			}
