@@ -1223,6 +1223,16 @@ public final class WorkspaceModel {
 		}
 	}
 
+	public func taxSetup() async -> TaxSetup? {
+		guard let session else { return nil }
+		do {
+			return try await session.taxSetup()
+		} catch {
+			present(error, isRefresh: true)
+			return nil
+		}
+	}
+
 	public func categoryHistory(_ categoryID: String) async -> CategoryHistory? {
 		guard let session else { return nil }
 		do {
