@@ -13,6 +13,10 @@ struct UpcomingRow: View {
 	let openPay: () -> Void
 	let closePay: () -> Void
 	@State private var confirmsPostToday = false
+
+	static let routeWidth: CGFloat = 200
+	static let amountWidth: CGFloat = 190
+	static let actionsWidth: CGFloat = 110
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var bill: BillSummary? { model.bill(item.billId) }
@@ -47,13 +51,14 @@ struct UpcomingRow: View {
 					Text(bill.map(model.route) ?? "")
 						.foregroundStyle(.textSecondary)
 						.lineLimit(1)
-						.frame(width: 200, alignment: .leading)
+						.billColumn(UpcomingRow.routeWidth, alignment: .leading, keeping: 0.5)
 					Group {
 						if let amount {
 							BillAmountLabel(amount: amount, isIncome: item.isIncome, format: model.format, weight: .semibold)
+								.fixedSize(horizontal: true, vertical: false)
 						}
 					}
-					.frame(width: 190, alignment: .trailing)
+					.frame(maxWidth: UpcomingRow.amountWidth, alignment: .trailing)
 					HStack(spacing: Spacing.s2) {
 						Button(BillWords.paid(isIncome: item.isIncome), action: openPay)
 							.buttonStyle(.ghost)
@@ -62,7 +67,7 @@ struct UpcomingRow: View {
 						actions
 					}
 					.disabled(model.isReadOnly)
-					.frame(width: 110, alignment: .trailing)
+					.frame(width: Self.actionsWidth, alignment: .trailing)
 				}
 			}
 			if let problem {
@@ -140,7 +145,7 @@ private struct PayForm: View {
 				ProblemNote(text: problem)
 			}
 		}
-		.frame(width: 200 + 190 + 110 + 2 * Spacing.s4, alignment: .trailing)
+		.frame(maxWidth: UpcomingRow.routeWidth + UpcomingRow.amountWidth + UpcomingRow.actionsWidth + 2 * Spacing.s4, alignment: .trailing)
 	}
 
 	private var fields: some View {
