@@ -151,6 +151,38 @@ struct BudgetScreenTests {
 		#expect(screen.envelopeIDs == ["groceries", "dining", "rent", "salary"])
 	}
 
+	@Test func collapseAllGroupsSavesTheOpenEditAndClearsTheSelection() async {
+		let screen = await openScreen()
+		screen.selection = "rent"
+		screen.beginEditing("groceries")
+		screen.editing?.type("452.00")
+		await screen.setAllGroupsCollapsed(true)
+		#expect(session.commands == [.setBudget(month: BudgetFakeSession.month, categoryId: "groceries", amount: 45_200)])
+		#expect(screen.envelopeIDs.isEmpty)
+		#expect(screen.selection == nil)
+		await screen.setAllGroupsCollapsed(false)
+		#expect(screen.envelopeIDs == ["groceries", "dining", "rent", "salary"])
+	}
+
+	@Test func expandAllGroupsKeepsTheSelection() async {
+		let screen = await openScreen()
+		await screen.toggleGroup("housing")
+		screen.selection = "dining"
+		await screen.setAllGroupsCollapsed(false)
+		#expect(screen.selection == "dining")
+		#expect(!screen.isCollapsed("housing"))
+	}
+
+	@Test func aNewEnvelopeGoesInTheSelectionsGroupOrTheFirstSpendingGroup() async {
+		let screen = await openScreen()
+		#expect(screen.groupsForNewEnvelopes.map(\.id) == ["everyday", "housing"])
+		#expect(screen.groupForNewEnvelope == "everyday")
+		screen.selection = "rent"
+		#expect(screen.groupForNewEnvelope == "housing")
+		screen.selection = "salary"
+		#expect(screen.groupForNewEnvelope == "everyday", "income takes no new envelopes")
+	}
+
 	@Test func foldedGroupsAreRememberedAcrossLaunchesAndStartOpen() async {
 		let local = InMemoryBudgetSettings()
 		let first = WorkspaceModel(library: BudgetFakeLibrary(session: session), localSettings: local, format: MoneyFormat())

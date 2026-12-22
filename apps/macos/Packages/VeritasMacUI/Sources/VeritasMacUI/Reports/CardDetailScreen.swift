@@ -70,7 +70,6 @@ struct CardDetail: View {
 					Label(Screen.reports.title, systemImage: "chevron.left")
 				}
 				.labelStyle(.titleAndIcon)
-				.keyboardShortcut("[", modifiers: .command)
 				.help("Back to Reports")
 				.accessibilityIdentifier("cardDetail.back")
 			}

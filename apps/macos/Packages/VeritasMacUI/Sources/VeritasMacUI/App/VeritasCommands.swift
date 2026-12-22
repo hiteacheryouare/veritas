@@ -5,6 +5,7 @@ import VeritasKit
 struct VeritasCommands: Commands {
 	@FocusedValue(\.workspace) private var model
 	@FocusedValue(\.budgetMonths) private var budgetMonths
+	@FocusedValue(\.budgetMenu) private var budgetMenu
 	@FocusedValue(\.goalActions) private var goalActions
 	@FocusedValue(\.registerActions) private var registerActions
 	@FocusedValue(\.tour) private var tour
@@ -38,6 +39,7 @@ struct VeritasCommands: Commands {
 	private var pageCovered: Bool { model?.isPageCovered == true }
 	private var isOnboarding: Bool { model?.isOnboardingActive == true }
 	private var storyOpen: Bool { model?.wrappedStoryYear != nil }
+	private var touring: Bool { tour?.current != nil }
 
 	var body: some Commands {
 		CommandGroup(replacing: .appInfo) {
@@ -199,6 +201,14 @@ struct VeritasCommands: Commands {
 					.disabled(!isOpen || pageCovered)
 			}
 			Divider()
+			// While the tour shows a card, ⌘[ is the card's Back, as it was before Go had one.
+			Button("Back") { if touring { tour?.back() } else { model?.goBack() } }
+				.keyboardShortcut("[")
+				.disabled(touring ? tour?.canGoBack != true : !isOpen || pageCovered || model?.canGoBack != true)
+			Button("Forward") { model?.goForward() }
+				.keyboardShortcut("]")
+				.disabled(!isOpen || pageCovered || model?.canGoForward != true)
+			Divider()
 			Button("Previous Month") { step(back: true) }
 				.keyboardShortcut(.leftArrow, modifiers: .command)
 				.disabled(budgetMonths?.canGoBack != true || pageCovered)
@@ -223,6 +233,13 @@ struct VeritasCommands: Commands {
 			}
 		}
 		CommandMenu("Budget") {
+			Button("Move Budget…") { budgetMenu?.moveBudget?() }
+				.disabled(budgetMenu?.moveBudget == nil || pageCovered)
+			Button("Add Envelope…") { budgetMenu?.addEnvelope?() }
+				.disabled(budgetMenu?.addEnvelope == nil || pageCovered)
+			Button("Add Group…") { budgetMenu?.addGroup?() }
+				.disabled(budgetMenu?.addGroup == nil || pageCovered)
+			Divider()
 			Menu("Goal") {
 				Button("Close Goal…") { goalActions?.close?() }
 					.disabled(goalActions?.close == nil || pageCovered)
@@ -233,6 +250,11 @@ struct VeritasCommands: Commands {
 				Button("Reopen Goal") { goalActions?.reopen?() }
 					.disabled(goalActions?.reopen == nil || pageCovered)
 			}
+			Divider()
+			Button("Collapse All Groups") { budgetMenu?.collapseAll?() }
+				.disabled(budgetMenu?.collapseAll == nil || pageCovered)
+			Button("Expand All Groups") { budgetMenu?.expandAll?() }
+				.disabled(budgetMenu?.expandAll == nil || pageCovered)
 			Divider()
 			Button("Check Budget for Problems…") { model?.showIntegrityReport() }
 				.disabled(!isOpen || pageCovered)

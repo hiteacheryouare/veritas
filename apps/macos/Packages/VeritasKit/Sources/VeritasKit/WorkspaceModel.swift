@@ -1684,6 +1684,8 @@ public final class WorkspaceModel {
 		sheet = nil
 		comparedScenarios = []
 		destination = .start
+		backHistory = []
+		forwardHistory = []
 		phase = .empty
 	}
 
@@ -1817,6 +1819,14 @@ public final class WorkspaceModel {
 	public private(set) var arrival = Arrival.peer
 	@ObservationIgnored private var drilledFrom: Destination?
 
+	/// Go › Back and Forward: the pages this window showed, oldest first.
+	public private(set) var backHistory: [Destination] = []
+	public private(set) var forwardHistory: [Destination] = []
+	public static let historyLimit = 50
+
+	public var canGoBack: Bool { !backHistory.isEmpty }
+	public var canGoForward: Bool { !forwardHistory.isEmpty }
+
 	public func go(to destination: Destination, arrival: Arrival = .peer) {
 		if destination == .screen(.settings) {
 			isFindShown = false
@@ -1824,6 +1834,39 @@ public final class WorkspaceModel {
 			return
 		}
 		guard wrappedStoryYear == nil else { return }
+		if Self.shown(destination) != self.destination {
+			backHistory = Array((backHistory + [self.destination]).suffix(Self.historyLimit))
+			forwardHistory = []
+		}
+		show(destination, arrival: arrival)
+	}
+
+	public func goBack() {
+		guard wrappedStoryYear == nil, let previous = popReachable(&backHistory) else { return }
+		forwardHistory.append(destination)
+		show(previous, arrival: .back)
+	}
+
+	public func goForward() {
+		guard wrappedStoryYear == nil, let next = popReachable(&forwardHistory) else { return }
+		backHistory.append(destination)
+		show(next, arrival: .peer)
+	}
+
+	/// The last page in `history` that's still there: an account deleted since is skipped.
+	private func popReachable(_ history: inout [Destination]) -> Destination? {
+		while let last = history.popLast() {
+			if case .account(let id) = last, let overview, !overview.accounts.contains(where: { $0.id == id }) { continue }
+			return last
+		}
+		return nil
+	}
+
+	private static func shown(_ destination: Destination) -> Destination {
+		destination == .screen(.insights) ? .screen(.forecast) : destination
+	}
+
+	private func show(_ destination: Destination, arrival: Arrival) {
 		isSettingsShown = false
 		Signposts.pageBegan(destination)
 		if arrival == .drill {
@@ -1836,7 +1879,7 @@ public final class WorkspaceModel {
 			drilledFrom = nil
 			self.arrival = arrival
 		}
-		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
+		self.destination = Self.shown(destination)
 		if case .account(let id) = destination { noteUsed(account: id) }
 		isFindShown = false
 	}

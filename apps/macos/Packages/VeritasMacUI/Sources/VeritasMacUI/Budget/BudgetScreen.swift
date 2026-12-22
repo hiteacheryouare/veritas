@@ -13,6 +13,7 @@ struct BudgetScreen: View {
 	/// Move budget opened from the To Budget card starts from To Budget.
 	@State private var movesFromToBudget = false
 	@State private var isAddingGroup = false
+	@State private var newFromMenu: NewFromMenuSheet.Kind?
 	@State private var showsBar = true
 	@State private var celebrations = 0
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebratesZero = true
@@ -67,6 +68,7 @@ struct BudgetScreen: View {
 			previous: { Task { await screen.previousMonth() } },
 			next: { Task { await screen.nextMonth() } }
 		) : nil)
+		.focusedSceneValue(\.budgetMenu, menuActions)
 		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
 			guard screen.editing == nil, let action = BudgetKeys.action(for: press.key, modifiers: press.modifiers) else {
 				return .ignored
@@ -125,6 +127,7 @@ struct BudgetScreen: View {
 		.takeover(isPresented: $isMovingBudget, size: .medium, onDismiss: { movesFromToBudget = false }) {
 			MoveBudgetSheet(screen: screen, from: movesFromToBudget ? nil : screen.selection)
 		}
+		.takeover(item: $newFromMenu, size: .small) { NewFromMenuSheet(kind: $0, screen: screen) }
 		.task { await screen.open() }
 		.task(id: screen.month) { await screen.readFocusedActions() }
 		.onChange(of: workspace.changeCount) { Task { await screen.load() } }
@@ -188,6 +191,31 @@ struct BudgetScreen: View {
 		.stillOnRapidRepeat(of: screen.sheets.first?.month)
 		.environment(\.showsDrainBar, showsBars)
 		.environment(\.showsSpentColumn, showsSpent)
+	}
+
+	private var menuActions: BudgetMenuActions {
+		let writable = !screen.isReadOnly && screen.sheet != nil
+		let folded = screen.groups.filter { screen.isCollapsed($0.id) }.count
+		let screen = screen
+		var actions = BudgetMenuActions()
+		if writable {
+			if !screen.isTracking { actions.moveBudget = { isMovingBudget = true } }
+			if !screen.groupsForNewEnvelopes.isEmpty { actions.addEnvelope = addEnvelope }
+			actions.addGroup = { newFromMenu = .group }
+		}
+		if folded < screen.groups.count { actions.collapseAll = { Task { await screen.setAllGroupsCollapsed(true) } } }
+		if folded > 0 { actions.expandAll = { Task { await screen.setAllGroupsCollapsed(false) } } }
+		return actions
+	}
+
+	/// Into the selected envelope's group, through that group's own prompt; with
+	/// nothing selected, or income selected, the takeover asks which group.
+	private func addEnvelope() {
+		if let selection = screen.selection, let owner = screen.group(of: selection), !owner.isIncome {
+			screen.newEnvelopeRequest = owner.id
+		} else {
+			newFromMenu = .envelope
+		}
 	}
 
 	private var newGroupButton: some View {
