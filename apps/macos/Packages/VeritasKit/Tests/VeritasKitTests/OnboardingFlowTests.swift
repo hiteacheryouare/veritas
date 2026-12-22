@@ -321,6 +321,40 @@ struct OnboardingFlowTests {
 		}
 	}
 
+	@Test func aThirtiethOrTwentyNinthReadsBackAsTheLastDayOfEachMonth() async throws {
+		let lastDay = "Not every month has a 30th, so we use the last day of each month, which is sometimes the 31st."
+		try await AppClock.$override.withValue(AppClock(day: "2026-12-21")) {
+			let flow = try await startFlow()
+			await walk(flow, to: .income)
+			flow.paycheckText = "2,400"
+			flow.cadence = .monthly
+			flow.picksNextPayday = true
+			flow.nextPayday = try #require(CivilDate.date("2026-12-30"))
+			let monthly = try #require(flow.payday)
+			#expect(monthly.start == "2026-12-30")
+			#expect(monthly.first == "2026-12-31")
+			#expect(monthly.days == [-1])
+			#expect(OnboardingWords.Income.payday(monthly, cadence: .monthly) == "\(lastDay) The bill is first due Thursday, December 31. Then on the last day of each month.")
+
+			flow.cadence = .twiceMonthly
+			let twice = try #require(flow.payday)
+			#expect(OnboardingWords.Income.payday(twice, cadence: .twiceMonthly) == "\(lastDay) The bill is first due Thursday, December 31. Then on the 15th and the last day of each month.")
+
+			flow.nextPayday = try #require(CivilDate.date("2026-12-29"))
+			let twentyNinth = try #require(flow.payday)
+			#expect(OnboardingWords.Income.payday(twentyNinth, cadence: .twiceMonthly) == "Not every month has a 29th, so we use the last day of each month, which is sometimes the 30th or 31st. The bill is first due Thursday, December 31. Then on the 14th and the last day of each month.")
+		}
+		try await AppClock.$override.withValue(AppClock(day: "2027-01-21")) {
+			let flow = try await startFlow()
+			await walk(flow, to: .income)
+			flow.cadence = .monthly
+			flow.picksNextPayday = true
+			flow.nextPayday = try #require(CivilDate.date("2027-01-30"))
+			let weekend = try #require(flow.payday)
+			#expect(OnboardingWords.Income.payday(weekend, cadence: .monthly) == "\(lastDay) Sunday, January 31 is a weekend day, so the bill is due the Friday before, Friday, January 29. Then on the last day of each month.")
+		}
+	}
+
 	@Test func theDayWordsNameTheLastDay() {
 		#expect(OnboardingWords.Income.days([15, -1]) == "the 15th and the last day")
 		#expect(OnboardingWords.Income.days([1, 21]) == "the 1st and the 21st")

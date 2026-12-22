@@ -42,12 +42,14 @@ impl From<DepositCadence> for core::DepositCadence {
 }
 
 /// v69, BL-5 rules 16 and 17: what a picked next payday makes. `start` is the
-/// picked date, `shown` the date it falls due after a weekend move, and
-/// `days` the days of the month it repeats on, -1 for the last day (none for
-/// a weekly cadence).
+/// picked date, `first` the first payday the repeat gives (the month's last
+/// day when a 29th or 30th is picked), `shown` the date that payday falls due
+/// after a weekend move, and `days` the days of the month it repeats on, -1
+/// for the last day (none for a weekly cadence).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PaycheckDates {
 	pub start: String,
+	pub first: String,
 	pub shown: String,
 	pub days: Vec<i8>,
 }
@@ -55,8 +57,8 @@ pub struct PaycheckDates {
 /// v69. Checks a picked next payday for onboarding's paycheck question, with
 /// no budget open: `nil` when the cadence varies (no bill, so no date), else
 /// the dates the bill would have. A date before `today`, one whose weekend
-/// move lands before it, one past the cadence's longest gap, or a day that
-/// can't repeat monthly is `Invalid` with the message to show.
+/// move lands before it, one past the cadence's longest gap, or a
+/// twice-monthly 14th is `Invalid` with the message to show.
 #[uniffi::export]
 pub fn paycheck_dates(
 	cadence: DepositCadence,
@@ -69,6 +71,7 @@ pub fn paycheck_dates(
 		Ok(
 			core::paycheck_dates(cadence.into(), picked, today)?.map(|dates| PaycheckDates {
 				start: dates.start.to_string(),
+				first: dates.first.to_string(),
 				shown: dates.shown.to_string(),
 				days: dates.days,
 			}),

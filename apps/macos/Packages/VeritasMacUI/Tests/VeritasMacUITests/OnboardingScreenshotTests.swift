@@ -83,6 +83,12 @@ struct OnboardingScreenshotTests {
 				flow.picksNextPayday = true
 				flow.nextPayday = CivilDate.date("2027-01-05") ?? flow.nextPayday
 			}
+			try await shot(.income, named: "12d-income-payday-last-day", sizes: wholeQuestion) { flow in
+				flow.paycheckText = "2,400.50"
+				flow.cadence = .monthly
+				flow.picksNextPayday = true
+				flow.nextPayday = CivilDate.date("2026-12-30") ?? flow.nextPayday
+			}
 			try await shot(.income, named: "12c-income-payday-refused", sizes: wholeQuestion) { flow in
 				flow.paycheckText = "2,400.50"
 				flow.cadence = .weekly

@@ -109,14 +109,24 @@ public enum OnboardingWords {
 		public static let picksNextPayday = "Pick the date"
 		public static let cannotCheckPayday = "Can't check that date. Pick another one."
 
-		/// BL-5 rule 17: the shown date, why it moved for a weekend, and the days it repeats on.
+		/// BL-5 rule 17: why a 29th or 30th became the last day, the shown date,
+		/// why it moved for a weekend, and the days it repeats on.
 		public static func payday(_ dates: PaycheckDates, cadence: DepositCadence) -> String {
 			let style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
 			let picked = CivilDate.date(dates.start)
+			let firstPayday = CivilDate.date(dates.first)
 			let shown = CivilDate.date(dates.shown)
 			let due = shown.map { $0.formatted(style) } ?? dates.shown
-			let first = if dates.start != dates.shown, let picked {
-				"\(picked.formatted(.dateTime.weekday(.wide))) is a weekend day, so the bill is due the Friday before, \(due)."
+			let movedToLastDay = dates.first != dates.start
+			let lastDay: String? = if movedToLastDay, let picked {
+				lastDayInstead(of: Calendar(identifier: .gregorian).component(.day, from: picked))
+			} else {
+				nil
+			}
+			let first = if dates.first != dates.shown, let firstPayday {
+				movedToLastDay
+					? "\(firstPayday.formatted(style)) is a weekend day, so the bill is due the Friday before, \(due)."
+					: "\(firstPayday.formatted(.dateTime.weekday(.wide))) is a weekend day, so the bill is due the Friday before, \(due)."
 			} else {
 				"The bill is first due \(due)."
 			}
@@ -125,7 +135,12 @@ public enum OnboardingWords {
 			case .everyTwoWeeks: "Then every two weeks."
 			default: "Then on \(days(dates.days)) of each month."
 			}
-			return "\(first) \(then)"
+			return [lastDay, first, then].compactMap(\.self).joined(separator: " ")
+		}
+
+		static func lastDayInstead(of day: Int) -> String {
+			let sometimes = day == 29 ? "the 30th or 31st" : "the 31st"
+			return "Not every month has a \(ordinal(day)), so we use the last day of each month, which is sometimes \(sometimes)."
 		}
 
 		/// "the 5th and the 20th", "the 15th and the last day".

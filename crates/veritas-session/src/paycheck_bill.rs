@@ -105,12 +105,14 @@ fn income_envelope(data: &BudgetData) -> Option<CategoryId> {
 }
 
 /// What the screen reads back for a picked next payday (BL-5 rules 16 and
-/// 17): the date it falls due after any weekend move, and the days of the
-/// month it repeats on (-1 the last day; none for a weekly cadence). `None`
-/// when the cadence varies.
+/// 17): the stored start, the first payday the repeat gives (later than the
+/// start when a 29th or 30th becomes the last day), the date that payday
+/// falls due after any weekend move, and the days of the month it repeats on
+/// (-1 the last day; none for a weekly cadence). `None` when the cadence varies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaycheckDates {
 	pub start: CivilDate,
+	pub first: CivilDate,
 	pub shown: CivilDate,
 	pub days: Vec<i8>,
 }
@@ -120,20 +122,48 @@ pub fn paycheck_dates(
 	picked: CivilDate,
 	today: CivilDate,
 ) -> Result<Option<PaycheckDates>, CoreError> {
-	Ok(
-		picked_date(cadence, picked, today)?.map(|repeat| PaycheckDates {
+	Ok(picked_date(cadence, picked, today)?.map(|repeat| {
+		let days = month_days(&repeat);
+		let first = first_payday(picked, &days);
+		PaycheckDates {
 			start: repeat.start,
-			shown: friday_before(repeat.start),
-			days: repeat
-				.patterns
-				.iter()
-				.filter_map(|pattern| match pattern {
-					RepeatPattern::Day(day) => Some(*day),
-					RepeatPattern::Weekday(..) => None,
-				})
-				.collect(),
-		}),
-	)
+			first,
+			shown: friday_before(first),
+			days,
+		}
+	}))
+}
+
+fn month_days(repeat: &Repeat) -> Vec<i8> {
+	repeat
+		.patterns
+		.iter()
+		.filter_map(|pattern| match pattern {
+			RepeatPattern::Day(day) => Some(*day),
+			RepeatPattern::Weekday(..) => None,
+		})
+		.collect()
+}
+
+/// The first date the repeat lands on from the picked day: the pick itself,
+/// or for a 29th or 30th stored as -1, the last day of that month. A day past
+/// the month's length is skipped the way rschedule skips it
+/// (`veritas_rules::recur`, `monthly_on_the_31st_skips_short_months`).
+fn first_payday(picked: CivilDate, days: &[i8]) -> CivilDate {
+	let length = i64::from(picked.naive().num_days_in_month());
+	let from = i64::from(picked.naive().day());
+	days.iter()
+		.map(|&day| {
+			if day < 0 {
+				length + i64::from(day) + 1
+			} else {
+				i64::from(day)
+			}
+		})
+		.filter(|day| (from..=length).contains(day))
+		.min()
+		.and_then(|day| picked.naive().with_day(u32::try_from(day).ok()?))
+		.map_or(picked, CivilDate::from)
 }
 
 /// BL-5 rule 3's weekend move on one date: a Saturday or Sunday falls due the Friday before.
@@ -148,17 +178,6 @@ fn friday_before(date: CivilDate) -> CivilDate {
 
 fn spoken(date: CivilDate) -> String {
 	date.naive().format("%B %-d, %Y").to_string()
-}
-
-fn ordinal(day: u32) -> String {
-	let suffix = match (day % 10, day % 100) {
-		(_, 11..=13) => "th",
-		(1, _) => "st",
-		(2, _) => "nd",
-		(3, _) => "rd",
-		_ => "th",
-	};
-	format!("{day}{suffix}")
 }
 
 /// BL-5 rules 16 and 17: the recurrence a picked next payday makes, or why it can't make one.
@@ -181,7 +200,34 @@ fn picked_date(
 			spoken(picked)
 		));
 	}
-	let shown = friday_before(picked);
+	let day = picked.naive().day();
+	let is_last_day = (picked.naive() + Days::new(1)).month() != picked.naive().month();
+	let to_last_day = is_last_day || day == 29 || day == 30;
+	let d = day as i8;
+	let (interval, frequency, patterns) = match cadence {
+		DepositCadence::Varies => return Ok(None),
+		DepositCadence::Weekly => (1, Frequency::Weekly, vec![]),
+		DepositCadence::EveryTwoWeeks => (2, Frequency::Weekly, vec![]),
+		DepositCadence::Monthly => (
+			1,
+			Frequency::Monthly,
+			vec![if to_last_day { -1 } else { d }],
+		),
+		DepositCadence::TwiceMonthly => (
+			1,
+			Frequency::Monthly,
+			match d {
+				_ if is_last_day => vec![15, -1],
+				15 | 30 => vec![15, -1],
+				29 => vec![14, -1],
+				1 => vec![1, 15],
+				16 => vec![1, 16],
+				2..=13 => vec![d, d + 15],
+				_ => vec![d - 15, d],
+			},
+		),
+	};
+	let shown = friday_before(first_payday(picked, &patterns));
 	if shown < today {
 		return refuse(format!(
 			"Pay due on a weekend lands the Friday before, {}, and that's before today. Pick a weekday from today on, or a later weekend.",
@@ -195,47 +241,12 @@ fn picked_date(
 			spoken(latest)
 		));
 	}
-	let day = picked.naive().day();
-	let is_last_day = (picked.naive() + Days::new(1)).month() != picked.naive().month();
-	let monthly = matches!(
-		cadence,
-		DepositCadence::Monthly | DepositCadence::TwiceMonthly
-	);
-	if monthly && !is_last_day && (day == 29 || day == 30) {
-		return refuse(format!(
-			"The {} can't repeat every month, because some months don't have one. Pick the last day of the month or another date.",
-			ordinal(day)
-		));
-	}
-	if cadence == DepositCadence::TwiceMonthly && day == 14 && !is_last_day {
+	if cadence == DepositCadence::TwiceMonthly && day == 14 {
 		return refuse(
 			"We can't tell the second payday from the 14th. Pick the last day of the month or another date."
 				.to_owned(),
 		);
 	}
-	let d = day as i8;
-	let (interval, frequency, patterns) = match cadence {
-		DepositCadence::Varies => return Ok(None),
-		DepositCadence::Weekly => (1, Frequency::Weekly, vec![]),
-		DepositCadence::EveryTwoWeeks => (2, Frequency::Weekly, vec![]),
-		DepositCadence::Monthly => (
-			1,
-			Frequency::Monthly,
-			vec![if is_last_day { -1 } else { d }],
-		),
-		DepositCadence::TwiceMonthly => (
-			1,
-			Frequency::Monthly,
-			match d {
-				_ if is_last_day => vec![15, -1],
-				15 => vec![15, -1],
-				1 => vec![1, 15],
-				16 => vec![1, 16],
-				2..=13 => vec![d, d + 15],
-				_ => vec![d - 15, d],
-			},
-		),
-	};
 	Ok(Some(Repeat {
 		start: picked,
 		interval,
@@ -615,11 +626,6 @@ mod tests {
 			days(DepositCadence::Monthly, "2027-02-28", "2027-02-10"),
 			vec![-1]
 		);
-		let message = refusal(picked(DepositCadence::Monthly, "2026-12-30", "2026-12-21"));
-		assert!(
-			message.starts_with("The 30th can't repeat every month"),
-			"{message}"
-		);
 		let dates = paycheck_dates(
 			DepositCadence::Monthly,
 			day("2027-02-28"),
@@ -661,11 +667,61 @@ mod tests {
 			"2027-01-14",
 			"2027-01-02",
 		));
-		refusal(picked(
-			DepositCadence::TwiceMonthly,
-			"2026-12-29",
-			"2026-12-21",
-		));
+	}
+
+	#[test]
+	fn a_29th_or_30th_is_paid_on_the_last_day_of_every_month() {
+		let today = day("2026-12-21");
+		assert_eq!(
+			days(DepositCadence::Monthly, "2026-12-29", "2026-12-21"),
+			vec![-1]
+		);
+		assert_eq!(
+			days(DepositCadence::TwiceMonthly, "2026-12-30", "2026-12-21"),
+			vec![15, -1]
+		);
+		assert_eq!(
+			days(DepositCadence::TwiceMonthly, "2026-12-29", "2026-12-21"),
+			vec![14, -1]
+		);
+
+		let dates = paycheck_dates(DepositCadence::Monthly, day("2026-12-30"), today)
+			.unwrap()
+			.unwrap();
+		assert_eq!(dates.days, vec![-1]);
+		assert_eq!(dates.start, day("2026-12-30"), "stored as picked (rule 16)");
+		assert_eq!(dates.first, day("2026-12-31"));
+		assert_eq!(dates.shown, day("2026-12-31"));
+
+		let bill = picked(DepositCadence::Monthly, "2026-12-30", "2026-12-21")
+			.unwrap()
+			.unwrap();
+		assert_eq!(bill.next_date(today).unwrap(), Some(dates.shown));
+		assert_eq!(
+			bill.upcoming_dates(today, 4).unwrap(),
+			[
+				day("2026-12-31"),
+				day("2027-01-29"),
+				day("2027-02-26"),
+				day("2027-03-31")
+			],
+			"the last day every month, February included, each moved off a weekend"
+		);
+	}
+
+	#[test]
+	fn a_last_day_pick_on_a_weekend_checks_the_friday_before_that_last_day() {
+		let dates = paycheck_dates(
+			DepositCadence::Monthly,
+			day("2027-01-30"),
+			day("2027-01-29"),
+		)
+		.unwrap()
+		.unwrap();
+		assert_eq!(dates.first, day("2027-01-31"));
+		assert_eq!(dates.shown, day("2027-01-29"));
+		let message = refusal(picked(DepositCadence::Monthly, "2027-01-30", "2027-01-30"));
+		assert!(message.contains("January 29, 2027"), "{message}");
 	}
 
 	#[test]
