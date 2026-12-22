@@ -265,11 +265,7 @@ struct BudgetScreen: View {
 							Explainer("To Budget is money no envelope holds yet. Give it to your envelopes until the card reads All assigned, and if it goes negative, you've given out more than you have.")
 						}
 						if !workspace.isDense, !screen.goals.isEmpty {
-							HStack(spacing: Spacing.s4) {
-								ForEach(screen.goals.prefix(2)) { goal in
-									GoalCard(goal: goal, format: screen.format, isOwnEdit: { workspace.isRightAfterOwnEdit })
-								}
-							}
+							GoalCardRow(goals: Array(screen.goals.prefix(2)), format: screen.format, isOwnEdit: { workspace.isRightAfterOwnEdit })
 						}
 					}
 					.frame(maxWidth: .infinity)
