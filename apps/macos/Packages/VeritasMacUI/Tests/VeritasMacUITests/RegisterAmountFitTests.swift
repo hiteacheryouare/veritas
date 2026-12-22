@@ -1,0 +1,125 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasDesign
+import VeritasKit
+@testable import VeritasMacUI
+
+/// A register at 1280 with the sidebar open shows every amount in full, on the
+/// first layout and after the window is widened and narrowed again. The
+/// sidebar sits beside the page on macOS 27.0.1 and under it on 27.3, so each
+/// register is laid out both ways: the whole window, and the page alone at
+/// the width a sidebar beside it leaves.
+@MainActor
+@Suite(.serialized)
+struct RegisterAmountFitTests {
+	enum Sidebar: String, CaseIterable {
+		case under, beside
+	}
+
+	private final class FixedSizeWindow: NSWindow {
+		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+	}
+
+	nonisolated static let registers: [Destination] = [.combined(.onBudget), .combined(.all), .combined(.offBudget), .account(id: "checking")]
+
+	@Test(arguments: registers, Sidebar.allCases)
+	func everyAmountShowsInFullAt1280(destination: Destination, sidebar: Sidebar) async throws {
+		_ = NSApplication.shared
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		workspace.go(to: destination)
+		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let view = WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults))
+		let besideWidth = Size.sidebar + 1
+		func width(_ window: CGFloat) -> CGFloat { sidebar == .beside ? window - besideWidth : window }
+		let hosting: NSViewController = sidebar == .beside
+			? NSHostingController(rootView: view.page)
+			: NSHostingController(rootView: view)
+		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: width(1280), height: 800), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		window.animationBehavior = .none
+		window.isReleasedWhenClosed = false
+		window.alphaValue = 0
+		window.ignoresMouseEvents = true
+		defer { window.close() }
+		window.contentViewController = hosting
+		window.setContentSize(CGSize(width: width(1280), height: 800))
+		window.orderFront(nil)
+
+		let first = try await settledFit(in: window)
+		#expect(first.problems.isEmpty, "\(destination), sidebar \(sidebar), first layout: \(first.problems)")
+		#expect(first.rows > 0, "\(destination) shows rows")
+
+		window.setContentSize(CGSize(width: width(1500), height: 800))
+		_ = try await settledFit(in: window)
+		window.setContentSize(CGSize(width: width(1280), height: 800))
+		let again = try await settledFit(in: window)
+		#expect(again.problems.isEmpty, "\(destination), sidebar \(sidebar), after a resize: \(again.problems)")
+		#expect(again.widths == first.widths, "the columns on the first layout, then after a resize")
+	}
+
+	@Test func textColumnsShareTheRoomInProportionDownToTheirMinimum() {
+		#expect(RegisterNSTable.share(400, weights: [100, 300], minimums: [50, 50]) == [100, 300])
+		#expect(RegisterNSTable.share(100, weights: [1, 2], minimums: [0, 0]) == [33, 67], "whole points, the spare one to the widest")
+		#expect(RegisterNSTable.share(150, weights: [100, 300], minimums: [50, 50]) == [50, 100], "one held at its minimum leaves the rest to the other")
+		#expect(RegisterNSTable.share(60, weights: [100, 300], minimums: [50, 50]) == [50, 50])
+	}
+
+	private struct Fit: Equatable {
+		var problems: [String]
+		var rows: Int
+		var widths: [String: CGFloat]
+	}
+
+	private func settledFit(in window: NSWindow) async throws -> Fit {
+		var last: Fit?
+		var settled = 0
+		for _ in 0..<300 where settled < 10 {
+			try await Task.sleep(for: .milliseconds(20))
+			window.layoutIfNeeded()
+			let now = fit(in: window)
+			settled = now == last && now.rows > 0 ? settled + 1 : 0
+			last = now
+		}
+		return try #require(last)
+	}
+
+	private func fit(in window: NSWindow) -> Fit {
+		guard let content = window.contentView, let table = Self.views(of: RegisterNSTable.self, in: content).first else {
+			return Fit(problems: ["no register table"], rows: 0, widths: [:])
+		}
+		let column = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.amount.rawValue))
+		guard column >= 0, !table.tableColumns[column].isHidden else {
+			return Fit(problems: ["no Amount column"], rows: 0, widths: [:])
+		}
+		var problems: [String] = []
+		let rect = table.rect(ofColumn: column)
+		let visible = table.visibleRect
+		if rect.maxX > visible.maxX + 0.5 {
+			problems.append("the Amount column ends at \(Int(rect.maxX)), past the visible \(Int(visible.maxX)) of the table's \(Int(table.frame.width))")
+		}
+		let inWindow = table.convert(rect, to: nil)
+		if inWindow.maxX > content.bounds.maxX + 0.5 {
+			problems.append("the Amount column ends at \(Int(inWindow.maxX)) in a \(Int(content.bounds.width)) window")
+		}
+		let range = table.rows(in: visible)
+		var rows = 0
+		for row in range.location..<(range.location + range.length) {
+			guard let cell = table.view(atColumn: column, row: row, makeIfNecessary: true) as? RegisterCell,
+			      let label = cell.textField, !label.stringValue.isEmpty else { continue }
+			rows += 1
+			let needs = label.cell?.cellSize.width ?? 0
+			if needs > label.frame.width + 0.5 {
+				problems.append("row \(row) \"\(label.stringValue)\" needs \(needs) and has \(label.frame.width)")
+			}
+		}
+		let widths = Dictionary(uniqueKeysWithValues: table.tableColumns.filter { !$0.isHidden }.map { ($0.identifier.rawValue, $0.width) })
+		return Fit(problems: problems, rows: rows, widths: widths)
+	}
+
+	private static func views<T: NSView>(of type: T.Type, in view: NSView) -> [T] {
+		((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(of: type, in: $0) }
+	}
+}

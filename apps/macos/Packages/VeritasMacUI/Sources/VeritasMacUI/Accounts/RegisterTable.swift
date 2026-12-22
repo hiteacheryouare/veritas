@@ -28,12 +28,14 @@ struct RegisterTable: NSViewRepresentable {
 		table.gridStyleMask = [.solidHorizontalGridLineMask]
 		table.gridColor = ColorToken.separator.nsColor
 		table.setAccessibilityIdentifier("register.table")
+		table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
 		for column in Column.allCases {
 			let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(column.rawValue))
 			tableColumn.title = column.title
 			tableColumn.width = column.width
 			tableColumn.minWidth = column == .cleared ? 24 : 50
 			if column == .cleared { tableColumn.maxWidth = 28 }
+			tableColumn.resizingMask = column.sharesWidth ? [.autoresizingMask, .userResizingMask] : []
 			if let key = column.sortKey {
 				tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: key, ascending: column == .date ? false : true)
 			}
@@ -53,15 +55,29 @@ struct RegisterTable: NSViewRepresentable {
 		scroll.documentView = table
 		scroll.hasVerticalScroller = true
 		scroll.drawsBackground = false
+		scroll.contentView.postsFrameChangedNotifications = true
+		context.coordinator.clipObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil) { [weak table] _ in
+			MainActor.assumeIsolated { table?.fitColumns() }
+		}
 		return scroll
+	}
+
+	static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+		if let observer = coordinator.clipObserver { NotificationCenter.default.removeObserver(observer) }
 	}
 
 	func updateNSView(_ scroll: NSScrollView, context: Context) {
 		let coordinator = context.coordinator
 		coordinator.parent = self
 		guard let table = coordinator.table else { return }
-		table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(Column.balance.rawValue))?.isHidden = !model.showsBalance
-		table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(Column.account.rawValue))?.isHidden = model.accountID != nil
+		let shown: [Column: Bool] = [.balance: model.showsBalance, .account: model.accountID == nil]
+		var columnsChanged = false
+		for (column, isShown) in shown {
+			guard let tableColumn = table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(column.rawValue)), tableColumn.isHidden == isShown else { continue }
+			tableColumn.isHidden = !isShown
+			columnsChanged = true
+		}
+		if columnsChanged { table.fitColumns() }
 		if coordinator.focusRequest != focusRequest {
 			let isFirstPass = coordinator.focusRequest == nil
 			coordinator.focusRequest = focusRequest
@@ -122,17 +138,27 @@ struct RegisterTable: NSViewRepresentable {
 		}
 
 		var isNumeric: Bool { self == .amount || self == .balance }
+
+		/// Text columns share the width the others leave and truncate their text. The rest
+		/// are as wide as the widest text they've drawn, so a figure or a date never truncates.
+		var sharesWidth: Bool {
+			switch self {
+			case .account, .payee, .envelope, .notes: true
+			case .cleared, .date, .amount, .balance: false
+			}
+		}
 	}
 
 	@MainActor
 	final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
 		var parent: RegisterTable
-		weak var table: NSTableView?
+		weak var table: RegisterNSTable?
 		var revision = -1
 		var accent = AccentSelection.shared.choice
 		var tags = TagDirectory.empty
 		var dateFormat = DatePreferences.Format.system
 		var focusRequest: Int?
+		var clipObserver: (any NSObjectProtocol)?
 		let menu = NSMenu()
 		private var rowElements: [Int: RegisterRowElement] = [:]
 		private var labels: [String: String] = [:]
@@ -153,7 +179,21 @@ struct RegisterTable: NSViewRepresentable {
 			let rows = IndexSet(integersIn: range.clamped(to: 0..<table.numberOfRows))
 			table.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
 			labels = [:]
+			measure(rows)
 			restoreSelection(scrolling: false)
+		}
+
+		/// Widens the date and figure columns to the widest text in `rows`.
+		func measure(_ rows: IndexSet) {
+			guard let table else { return }
+			var widest: [Column: CGFloat] = [:]
+			for index in rows {
+				guard let row = model.loadedRow(at: index) else { continue }
+				for column in [Column.date, .amount, .balance] {
+					widest[column] = max(widest[column] ?? 0, RegisterCell.width(of: RegisterCell.text(of: row, in: column, model: model), in: column))
+				}
+			}
+			table.needs(widest)
 		}
 
 		/// Scrolls only when the selected row moved, as after an edit that
@@ -163,6 +203,10 @@ struct RegisterTable: NSViewRepresentable {
 			rowElements = [:]
 			labels = [:]
 			table?.reloadData()
+			if let table {
+				let visible = table.rows(in: table.visibleRect)
+				measure(IndexSet(integersIn: visible.location..<(visible.location + visible.length)))
+			}
 			let after = model.selection.compactMap { model.index(of: $0) }.min()
 			restoreSelection(scrolling: after != before)
 		}
@@ -224,6 +268,10 @@ struct RegisterTable: NSViewRepresentable {
 
 		func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
 			AccentRowView()
+		}
+
+		func tableViewColumnDidResize(_ notification: Notification) {
+			table?.columnWasResized()
 		}
 
 		func tableViewSelectionDidChange(_ notification: Notification) {
@@ -302,6 +350,87 @@ struct RegisterTable: NSViewRepresentable {
 /// a long register each UI test lookup, and VoiceOver, waited seconds.
 final class RegisterNSTable: NSTableView {
 	weak var coordinator: RegisterTable.Coordinator?
+	/// The widest text each date and figure column has drawn. A column never
+	/// narrows below it, so it doesn't jump about as pages arrive.
+	private var needed: [RegisterTable.Column: CGFloat] = [:]
+	/// How the text columns split their share. A person dragging a divider sets it.
+	private var weights = Dictionary(uniqueKeysWithValues: RegisterTable.Column.allCases.filter(\.sharesWidth).map { ($0, $0.width) })
+	private var isFitting = false
+
+	func needs(_ widths: [RegisterTable.Column: CGFloat]) {
+		var grew = false
+		for (column, width) in widths where width > (needed[column] ?? 0) {
+			needed[column] = width
+			grew = true
+		}
+		if grew { fitColumns() }
+	}
+
+	/// AppKit shares a new width out evenly; the columns then fit again in proportion, so a
+	/// window resized and resized back lays out as it first did.
+	override func resize(withOldSuperviewSize oldSize: NSSize) {
+		isFitting = true
+		super.resize(withOldSuperviewSize: oldSize)
+		isFitting = false
+		fitColumns()
+	}
+
+	func columnWasResized() {
+		guard !isFitting else { return }
+		for column in tableColumns where !column.isHidden {
+			if let kind = RegisterTable.Column(rawValue: column.identifier.rawValue), kind.sharesWidth { weights[kind] = column.width }
+		}
+	}
+
+	/// Dates and figures take the width their text needs; the text columns
+	/// share what's left of the visible width by their weights, down to their minimum.
+	func fitColumns() {
+		guard !isFitting, let clip = enclosingScrollView?.contentView, clip.bounds.width > 0 else { return }
+		let shown = tableColumns.compactMap { column in
+			RegisterTable.Column(rawValue: column.identifier.rawValue).flatMap { column.isHidden ? nil : (column, $0) }
+		}
+		guard let first = shown.first, let last = shown.last else { return }
+		isFitting = true
+		defer { isFitting = false }
+		for (column, kind) in shown where !kind.sharesWidth {
+			let width = max(kind.width, ceil(needed[kind] ?? 0))
+			column.minWidth = min(column.minWidth, width)
+			column.width = width
+			column.minWidth = width
+		}
+		let inset = rect(ofColumn: column(withIdentifier: first.0.identifier)).minX
+		let content = rect(ofColumn: column(withIdentifier: last.0.identifier)).maxX + inset
+		let chrome = content - shown.reduce(0) { $0 + $1.0.width }
+		let fixed = shown.filter { !$0.1.sharesWidth }.reduce(0) { $0 + $1.0.width }
+		let sharing = shown.filter(\.1.sharesWidth).map { (column: $0.0, weight: weights[$0.1] ?? $0.1.width) }
+		let widths = Self.share(max(clip.bounds.width - chrome - fixed, 0), weights: sharing.map(\.weight), minimums: sharing.map(\.column.minWidth))
+		for (entry, width) in zip(sharing, widths) {
+			entry.column.width = width
+		}
+	}
+
+	/// `room` split in proportion to `weights` in whole points, none below its
+	/// minimum. A column held at its minimum leaves the rest to share what remains.
+	static func share(_ room: CGFloat, weights: [CGFloat], minimums: [CGFloat]) -> [CGFloat] {
+		var widths = minimums
+		var open = Set(weights.indices)
+		var left = room
+		while !open.isEmpty {
+			let total = open.reduce(0) { $0 + weights[$1] }
+			let short = open.filter { total <= 0 || left * weights[$0] / total < minimums[$0] }
+			if short.isEmpty {
+				for index in open { widths[index] = floor(left * weights[index] / total) }
+				if let widest = open.max(by: { widths[$0] < widths[$1] }) {
+					widths[widest] += max(left - open.reduce(0) { $0 + widths[$1] }, 0)
+				}
+				break
+			}
+			for index in short { widths[index] = minimums[index] }
+			left -= short.reduce(0) { $0 + minimums[$1] }
+			open.subtract(short)
+		}
+		return widths
+	}
 
 	override func accessibilityRows() -> [any NSAccessibilityRow]? {
 		guard let coordinator else { return nil }
@@ -596,7 +725,7 @@ final class RegisterCell: NSTableCellView {
 			button.isEnabled = !row.reconciled && !model.isReadOnly
 			button.setAccessibilityIdentifier("register.cleared.\(row.id)")
 		case .date:
-			label.stringValue = row.shortDate(thisYear: model.thisYear)
+			label.stringValue = Self.text(of: row, in: .date, model: model)
 			label.textColor = ColorToken.textSecondary.nsColor
 			label.font = figures
 		case .account:
@@ -626,14 +755,33 @@ final class RegisterCell: NSTableCellView {
 				self.notesContext.edit(row)
 			}
 		case .amount:
-			label.stringValue = (row.amount > 0 ? "+" : "") + model.format.amount(row.amount)
+			label.stringValue = Self.text(of: row, in: .amount, model: model)
 			label.font = Self.amountFont
 			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : ColorToken.textPrimary.nsColor
 		case .balance:
-			label.stringValue = row.runningBalance.map { model.format.amount($0) } ?? ""
+			label.stringValue = Self.text(of: row, in: .balance, model: model)
 			label.textColor = ColorToken.textSecondary.nsColor
 			label.font = figures
 		}
+	}
+
+	/// What a date or figure cell shows.
+	static func text(of row: RegisterRow, in column: RegisterTable.Column, model: RegisterModel) -> String {
+		switch column {
+		case .date: row.shortDate(thisYear: model.thisYear)
+		case .amount: (row.amount > 0 ? "+" : "") + model.format.amount(row.amount)
+		case .balance: row.runningBalance.map { model.format.amount($0) } ?? ""
+		default: ""
+		}
+	}
+
+	private static let measuring = NSTextField(labelWithString: "")
+
+	/// The width a date or figure cell needs to draw `text` whole.
+	static func width(of text: String, in column: RegisterTable.Column) -> CGFloat {
+		measuring.font = column == .amount ? amountFont : figures
+		measuring.stringValue = text
+		return measuring.cell?.cellSize.width ?? 0
 	}
 }
 
