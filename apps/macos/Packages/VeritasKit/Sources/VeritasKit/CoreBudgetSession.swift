@@ -895,6 +895,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gatedCancellable { try await session.ownersEquity(first: first, last: last, cancel: $0) }
 	}
 
+	func taxSetup() async throws -> TaxSetup {
+		let session = session
+		return try await gated { try session.taxSetup() }
+	}
+
 	func taxSummary(year: Int32) async throws -> TaxSummary {
 		let session = session
 		return try await gatedCancellable { try await session.taxSummary(year: year, cancel: $0) }

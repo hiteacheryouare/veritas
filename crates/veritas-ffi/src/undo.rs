@@ -166,6 +166,7 @@ impl Command {
 			Command::SetSymbolPosition { .. } => UndoName::ChangeSymbolPosition,
 			Command::SetSymbolSpace { .. } => UndoName::ChangeSymbolSpacing,
 			Command::SetCategoryTaxBucket { .. } => UndoName::ChangeTaxBucket,
+			Command::SetTaxBuckets { .. } => UndoName::ChangeTaxBuckets,
 			Command::SetTaxTag { .. } => UndoName::ChangeTaxTag,
 
 			Command::SetTagColor { .. } => UndoName::SetTagColor,

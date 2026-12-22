@@ -7,7 +7,7 @@ import VeritasCore
 /// become advice, reserved words stay with their figures, and scale notes travel with them.
 struct AssistantRulesTests {
 	@Test func theRedirectIsAI11_4WordForWord() {
-		#expect(AssistantPrompt.redirect == "Mo Nee answers from your own numbers: spending, income, budgets, which categories ran over or under their monthly budget, and where your budget has room. For example: \"How much did I spend last month?\", \"How can I save more?\" or \"Which categories ran over budget lately?\"")
+		#expect(AssistantPrompt.redirect == "Mo Nee answers from your own numbers: spending, income, budgets, which envelopes ran over or under their monthly budget, and where your budget has room. For example: \"How much did I spend last month?\", \"How can I save more?\" or \"Which envelopes ran over budget lately?\"")
 	}
 
 	@Test func theRedirectComesFromItsToolNotTheInstructions() async throws {
@@ -20,23 +20,25 @@ struct AssistantRulesTests {
 		"Call a tool for every question about money, every time, even one asked before. Every figure you give must come from a tool you called for this question.",
 		"When a tool answers the question, start your answer with the first line the tool returns, copied exactly. It names the figure and the dates it covers, and it is the answer: the lines after it are detail, even one with the same word, and never replace it. Then copy the tool's other lines as they are. Keep anything you add to one short sentence.",
 		"Never give a figure for a time range a tool did not return. If a tool refuses the range, say so.",
-		"For how much was budgeted, use budget, even when the question names a category.",
+		"A category is an envelope, so call it an envelope. Call spending with no envelope Uncategorized.",
+		"For how much was budgeted, use budget, even when the question names an envelope.",
 		"For questions about being over budget or overspending, call budgetHabits and give only what it returns. Give only the suggestion the tool returns, never orders.",
-		"For questions about which categories ran under budget or have room, call budgetRoom and give only what it returns.",
-		"Say a category ran over its budget only when a budgetHabits line says it did. When budgetHabits says no category ran over, say that.",
+		"For questions about which envelopes ran under budget or have room, call budgetRoom and give only what it returns.",
+		"Say an envelope ran over its budget only when a budgetHabits line says it did. When budgetHabits says no envelope ran over, say that.",
 		"Never give general financial advice, generic tips, or investment, debt or tax advice.",
 		"Only when none of your other tools can answer the question, such as general advice that is not about the user's own budget, a forecast, the market or feelings about money, call whatMoNeeAnswers and reply with exactly what it returns and nothing else.",
 		"Answer only from what your tools return or from the block headed Figures from the budget. If they don't have what the question needs, say which figure is missing.",
 		"Use each tool's own words for its figures. Call a figure Income, Expenses, Spending or Net Profit only when the tool names it that. Never call a balance, a saved report's total or a budget figure by those words.",
 		"For general advice that is not about the user's own budget, a forecast, the market or feelings about money, call whatMoNeeAnswers and do not say a figure is missing.",
 		"For questions about being over budget or overspending, use budgetHabits.",
-		"For questions about categories under budget or with room in the budget, use budgetRoom.",
-		"For any other question about spending by category, a breakdown, or what was spent the most on, use spendingByCategory.",
+		"For questions about envelopes under budget or with room in the budget, use budgetRoom.",
+		"For any other question about spending by envelope, a breakdown, or what was spent the most on, use spendingByCategory.",
 		"For a total, or spending by group, use spending.",
-		"Use categorySpending only when the question names a category or group. If it names more than one, call categorySpending once for each name and never add the figures together.",
+		"For how much was earned, or where it came from, including by envelope, category or source, use income.",
+		"Use categorySpending only when the question names an envelope or group. If it names more than one, call categorySpending once for each name and never add the figures together.",
 		"When the question comes with a block headed Figures from the budget, that block is a tool result for this question. Do not call budgetHabits or budgetRoom for it, and do not copy its lines.",
 		"Answer from the block in at most four plain sentences. Name the envelopes it lists and give their figures exactly as the block prints them, with the block's words activity, budgeted and room and never spent or spending. Say once that the figures are averages a month over the months the block names.",
-		"Only when the question asks what to do, you may say that an envelope listed under Room could give some of its room to a savings or goal category, or to another envelope, through Move budget, and that an envelope listed under Over budget could be brought back to its budget. Use the words you could for this. Never write you should, you must, you need to, I recommend or consider.",
+		"Only when the question asks what to do, you may say that an envelope listed under Room could give some of its room to a savings or goal envelope, or to another envelope, through Move budget, and that an envelope listed under Over budget could be brought back to its budget. Use the words you could for this. Never write you should, you must, you need to, I recommend or consider.",
 		"Never suggest moving more than an envelope's Available figure, and never suggest moving money from an envelope whose Available figure is zero or negative.",
 		"In an answer built on the block, use only the envelope names and figures that are in it. Never add, subtract, multiply, annualize or round them, and never promise or predict what a change would save.",
 		"Never call unspent budget free, extra, spare or unused money, and never say a budget is too high or too low. Never give a generic tip, a rule of thumb, or advice on investing, interest rates, debt payoff, emergency funds or taxes.",
@@ -58,6 +60,94 @@ struct AssistantRulesTests {
 		] {
 			#expect(instructions.contains(rule), "\(rule)")
 		}
+	}
+
+	/// Ryan's round-2 ruling: Mo Nee says envelope. Only these keep the old word:
+	/// tool identifiers, the Uncategorized label, and the two sentences that
+	/// read a person's "category" as an envelope.
+	static let synonym = "A category is an envelope, so call it an envelope."
+	static let incomeRoute = "For how much was earned, or where it came from, including by envelope, category or source, use income."
+	static let allowed = ["spendingByCategory", "categorySpending", "Uncategorized", synonym, incomeRoute]
+
+	static func saysCategory(_ text: String) -> Bool {
+		allowed.reduce(text) { $0.replacingOccurrences(of: $1, with: "") }.lowercased().contains("categor")
+	}
+
+	@Test func everythingTheModelAndThePersonReadSaysEnvelope() {
+		#expect(Self.pinnedSentences.contains { $0.hasPrefix(Self.synonym) })
+		#expect(Self.pinnedSentences.contains(Self.incomeRoute))
+		let tools = AssistantTools.all(AssistantContext(queries: CannedQueries(), format: MoneyFormat(), today: "2026-11-18"))
+		let read = [AssistantPrompt.instructions(today: "2026-11-18"), AssistantPrompt.redirect, AssistantArguments.nameHint]
+			+ tools.flatMap { [$0.description] + $0.arguments.map(\.description) }
+		for text in read {
+			#expect(!Self.saysCategory(text), "\(text)")
+		}
+		#expect(AssistantPrompt.instructions(today: "2026-11-18").contains("If a tool says no envelope or group has that name, give the names it suggests and ask which one was meant."))
+	}
+
+	/// The lines tools return are built from string literals in Assistant/, so
+	/// every literal there, with its interpolations taken out, says envelope.
+	@Test func everyLineAToolCanReturnSaysEnvelope() throws {
+		let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/VeritasKit/Assistant").standardizedFileURL
+		let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+		#expect(files.count > 10)
+		var scanned = 0
+		for file in files {
+			for literal in Self.literals(in: try String(contentsOf: file, encoding: .utf8)) {
+				scanned += 1
+				#expect(!Self.saysCategory(literal), "\(file.lastPathComponent): \(literal)")
+			}
+		}
+		#expect(scanned > 100)
+		#expect(Self.literals(in: #"let a = "Spending by \(x.category(y)) categories" // category"#) == ["Spending by  categories"])
+	}
+
+	/// The text of every string literal in Swift source, without its
+	/// interpolations, skipping comments. It reads scalars, because a CRLF
+	/// checkout makes "\r\n" one Character that never equals "\n".
+	static func literals(in source: String) -> [String] {
+		let characters = source.unicodeScalars.map(Character.init)
+		var found: [String] = []
+		var index = 0
+		func at(_ offset: Int) -> Character? { index + offset < characters.count ? characters[index + offset] : nil }
+		while index < characters.count {
+			if characters[index] == "/", at(1) == "/" {
+				while index < characters.count, characters[index] != "\n" { index += 1 }
+			} else if characters[index] == "/", at(1) == "*" {
+				index += 2
+				while index < characters.count, !(characters[index] == "*" && at(1) == "/") { index += 1 }
+				index += 2
+			} else if characters[index] == "\"" {
+				let fence = at(1) == "\"" && at(2) == "\"" ? 3 : 1
+				index += fence
+				var text = ""
+				while index < characters.count {
+					if characters[index] == "\\", at(1) == "(" {
+						var depth = 0
+						index += 1
+						repeat {
+							if characters[index] == "(" { depth += 1 }
+							if characters[index] == ")" { depth -= 1 }
+							index += 1
+						} while depth > 0 && index < characters.count
+					} else if characters[index] == "\\" {
+						text.append(characters[index])
+						if let next = at(1) { text.append(next) }
+						index += 2
+					} else if characters[index] == "\"", fence == 1 || (at(1) == "\"" && at(2) == "\"") {
+						index += fence
+						break
+					} else {
+						text.append(characters[index])
+						index += 1
+					}
+				}
+				found.append(text)
+			} else {
+				index += 1
+			}
+		}
+		return found
 	}
 
 	@Test func aNegativeTaxBucketCarriesTheTax4Note() async throws {

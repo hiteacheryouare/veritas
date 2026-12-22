@@ -268,6 +268,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let identityStore = StubIdentity()
 	private let csvStore = StubCsv()
 	private let proposalStore = StubProposals()
+	private let taxSetupStore = StubTaxSetup()
 
 	init(readOnly: ReadOnlyKind?, hasFindings: Bool = false, backupFails: Bool = false, hidesDecimals: Bool = false) {
 		self.readOnly = readOnly
@@ -655,7 +656,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	private func apply(_ command: Command) async throws {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
-		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) || valueStore.perform(command) { return }
+		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) || valueStore.perform(command) || taxSetupStore.perform(command) { return }
 		if case .closeValuedAccount(let account, let date, let value, let today) = command {
 			_ = try valueStore.perform(.setAssetValue(accountId: account, date: date, value: value, note: nil, today: today))
 			_ = try accountStore.perform(.closeAccount(accountId: account, transferToAccountId: nil, categoryId: nil))
@@ -896,6 +897,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func balanceSheet(asOf: String) async throws -> BalanceSheet { try StubStatements.balanceSheet(asOf: asOf) }
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity { try StubStatements.ownersEquity(first: first, last: last) }
 	func taxSummary(year: Int32) async throws -> TaxSummary { try StubTax.summary(year: year) }
+	func taxSetup() async throws -> TaxSetup { taxSetupStore.setup() }
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast { try forecastStore.forecast(today: today, scenarioIDs: scenarioIDs) }
 	func budgetSuggestions(today: String) async throws -> SuggestionList { forecastStore.suggestions(today: today) }
 	func scenarios(today: String) async throws -> [ScenarioSummary] { forecastStore.scenarios(today: today) }

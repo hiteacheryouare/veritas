@@ -378,6 +378,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity
 	/// One tax year's buckets, detail, conflicts and CSVs (R-REP-8).
 	func taxSummary(year: Int32) async throws -> TaxSummary
+	/// Every envelope's tax bucket and every tag's meaning (TAX-9).
+	func taxSetup() async throws -> TaxSetup
 	/// The baseline and up to 3 what-ifs as of `today` (R-FC-1, R-FC-2, R-FC-4).
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast
 	/// Next month's suggestions (R-FC-3).
@@ -570,6 +572,9 @@ public extension BudgetSession {
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
 
 	func budgetAge(today: String) async throws -> UInt32? { nil }
+
+	/// Test sessions that never show tax buckets have none set.
+	func taxSetup() async throws -> TaxSetup { TaxSetup(categories: [], tags: []) }
 
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
 		guard case .account(let accountID) = scope else { throw FfiError.Invalid(message: "This session can't chart a combined register.") }

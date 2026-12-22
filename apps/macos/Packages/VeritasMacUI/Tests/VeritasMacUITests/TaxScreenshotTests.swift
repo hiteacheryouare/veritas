@@ -48,6 +48,16 @@ struct TaxScreenshotTests {
 		try render(TaxScreen(workspace: workspace, model: model), named: "tax-empty", size: CGSize(width: 900, height: 360))
 	}
 
+	@Test func theSetupDialog() async throws {
+		let (workspace, _) = await model()
+		let setup = TaxSetupModel(workspace: workspace)
+		await setup.load()
+		#expect(setup.groups.flatMap(\.envelopes).first { $0.id == "gifts" }?.saved == .charitable)
+		#expect(setup.tags.map(\.name).contains("hsa"), "a mapped tag no note uses is listed")
+		#expect(setup.groups.flatMap(\.envelopes).first { $0.id == "paycheck" }?.countsOpposite == false)
+		try render(TaxSetupSheet(model: setup).frame(width: TakeoverSize.medium.width), named: "tax-setup", size: CGSize(width: TakeoverSize.medium.width, height: 1_200))
+	}
+
 	func render(_ view: some View, named name: String, size: CGSize, settle: TimeInterval = 0.4) throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
