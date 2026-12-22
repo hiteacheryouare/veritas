@@ -299,7 +299,7 @@ struct BudgetScreen: View {
 		.environment(\.shownMonth, screen.sheet?.month)
 		.environment(\.largeBudgetMonth, Self.isLarge(screen.groups) ? screen.sheet?.month : nil)
 		.stillOnRapidRepeat(of: screen.sheet?.month)
-		.onGeometryChange(for: Bool.self) { $0.size.width - 2 * Spacing.s5 >= EnvelopeLayout.widthWithBar } action: { showsBar = $0 }
+		.onGeometryChange(for: Bool.self) { EnvelopeLayout.showsBar(pageWidth: $0.size.width) } action: { showsBar = $0 }
 		.environment(\.showsDrainBar, showsBar && showsBars)
 		.environment(\.showsSpentColumn, showsSpent)
 	}
@@ -453,6 +453,11 @@ enum EnvelopeLayout {
 	static let nameMinimum: CGFloat = 136
 	/// The narrowest the table can be and still draw the bar beside a readable name.
 	static let widthWithBar: CGFloat = nameMinimum + 100 + 110 + 110 + 150 + 4 * Spacing.s4 + 2 * Spacing.s4
+
+	/// The one-month page draws the bar once its table, inside the page's gutters, has that much room.
+	static func showsBar(pageWidth: CGFloat) -> Bool {
+		pageWidth - 2 * Spacing.s5 >= widthWithBar
+	}
 }
 
 extension EnvironmentValues {

@@ -9,6 +9,8 @@ struct WorkspaceView: View {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@State private var conversation = AskConversation()
 	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
+	@State private var inspectorWidth = Size.inspector
+	@State private var settledInspectorWidth = Size.inspector
 
 	var body: some View {
 		NavigationSplitView {
@@ -40,6 +42,12 @@ struct WorkspaceView: View {
 		}
 		.takeover(isPresented: $model.isSettingsShown, size: .large) {
 			SettingsPopup(model: model)
+		}
+		.preference(key: InspectorRoomKey.self, value: model.isAssistantShown ? settledInspectorWidth : 0)
+		// Ask slides in through narrower and wider widths; the window makes room for the one it rests at.
+		.task(id: inspectorWidth) {
+			try? await Task.sleep(for: .milliseconds(200))
+			if !Task.isCancelled { settledInspectorWidth = inspectorWidth }
 		}
 	}
 
@@ -101,6 +109,7 @@ struct WorkspaceView: View {
 			.inspector(isPresented: $model.isAssistantShown) {
 				AskView(workspace: model, conversation: conversation)
 					.frame(minHeight: 0, maxHeight: .infinity)
+					.onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { inspectorWidth = $0 }
 					.id(model.overview?.document)
 					.inspectorColumnWidth(min: 260, ideal: Size.inspector, max: 480)
 			}

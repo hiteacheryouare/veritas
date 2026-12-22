@@ -89,7 +89,7 @@ struct WorkspaceWindow: View {
 				LaunchSplashView(splash: splash, landing: landing)
 			}
 		}
-		.frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
+		.workspaceMinimumSize()
 		.background(.surfaceWindow)
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
@@ -373,6 +373,36 @@ struct WorkspaceWindow: View {
 		} else {
 			await model.importActualZip(zip)
 		}
+	}
+}
+
+/// The Ask inspector's width while it's open. Pages never pass their minimum
+/// to the split view (WorkspaceView.detailColumn), so the window's own minimum
+/// makes room for Ask beside the page, and the window grows when Ask opens.
+struct InspectorRoomKey: PreferenceKey {
+	static let defaultValue: CGFloat = 0
+
+	static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+		value = max(value, nextValue())
+	}
+}
+
+private struct WorkspaceMinimumSize: ViewModifier {
+	@State private var inspector: CGFloat = 0
+
+	func body(content: Content) -> some View {
+		content
+			.frame(minWidth: WorkspaceWindow.minimumSize.width + inspector, minHeight: WorkspaceWindow.minimumSize.height)
+			.onPreferenceChange(InspectorRoomKey.self) { width in
+				Task { @MainActor in inspector = width }
+			}
+	}
+}
+
+extension View {
+	/// The outermost minimum is the one SwiftUI gives the window, so this goes on the window's root view.
+	func workspaceMinimumSize() -> some View {
+		modifier(WorkspaceMinimumSize())
 	}
 }
 
