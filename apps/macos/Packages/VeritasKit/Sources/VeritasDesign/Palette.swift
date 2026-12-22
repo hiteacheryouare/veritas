@@ -172,6 +172,8 @@ extension ColorToken {
 		"surface-scrim-opaque": .surfaceScrimOpaque,
 		"focus-ring": AccentPalette.amethyst.ink,
 		"accent-soft": AccentPalette.amethyst.soft,
+		"accent-fill-glass": AccentPalette.amethyst.glassFill,
+		"danger-fill-glass": .dangerGlassFill,
 		"brand-secondary": .brandSecondary,
 		"brand-secondary-fill": .brandSecondaryFill,
 		"brand": .brand,

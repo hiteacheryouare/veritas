@@ -79,6 +79,8 @@ The accent is the person's choice; the default is Amethyst, Ryan's primary #2316
 
 **The tint rule.** The app's root tint is `color-accent-ink`. System links, tinted symbols, text buttons, progress bars and sliders read the tint, so they draw as ink and read on dark. Controls that put a white glyph on the tint (the prominent button, checkboxes, switches, the selected segment) take `color-accent-fill` locally. The AccentColor asset holds the ink pair. The old tint was the fill, which drew #3b2fc0 text on #1e1e22 at about 1.9:1.
 
+**Fill under glass.** `color-accent-fill-glass` and `color-danger-fill-glass` tint the primary and destructive prominent glass buttons. `.glassProminent` lifts its tint by about 20/255 on every channel, so these are the fill darkened along its hue only as far as the lifted glass needs to keep `on-fill` at 4.5:1 (system.md §7). Amethyst's fill already reads, so its glass fill is the fill: #23169c / #3b2fc0. Danger's is #c40125 in both modes. Every accent preset and custom accent derives its own.
+
 ### Accent choices
 
 Settings › Appearance offers sixteen named presets and Custom. The table of names and values, why each was picked, and the derivation for a custom color are in `system.md` §8. It is an app preference (`accent`, and `accentCustom` for a picked color), never part of a budget file. A choice recolors every accent slot, so the To Budget card, primary buttons, selected rows, focus rings and the tint follow it. `AccentChoiceTests` holds every preset, and 10,000 random custom colors run through the derivation, to the contrast matrix below.
