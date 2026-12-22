@@ -144,7 +144,7 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 	func testImportAndExportSubmenusListEveryFormat() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		for item in ["From Actual…", "From YNAB…", "CSV From Another App…", "Saved CSV Mappings…"] {
+		for item in ["From Actual…", "From YNAB…", "CSV from Another App…", "Saved CSV Mappings…"] {
 			XCTAssertTrue(app.fileMenuItem("Import", item).exists, item)
 			app.typeKey(.escape, modifierFlags: [])
 			app.typeKey(.escape, modifierFlags: [])

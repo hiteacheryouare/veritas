@@ -9,7 +9,7 @@ import VeritasCore
 @Observable
 public final class UpgradeModel: Identifiable {
 	public enum Step: Hashable, Sendable {
-		/// MIG-1.1's offer after an import: "Not now" or "Show me".
+		/// MIG-1.1's offer after an import: "Not Now" or "Show Me".
 		case offer
 		case overview
 		/// MIG-1.3 (2): each open account's type, with a way to change it.
@@ -250,7 +250,7 @@ public final class UpgradeModel: Identifiable {
 			if case .inline(let message) = ErrorPresentation(error) {
 				problem = message
 			} else {
-				problem = "The figures couldn't be worked out. Try again."
+				problem = "We couldn't work out the figures. Try again."
 			}
 		case nil:
 			break

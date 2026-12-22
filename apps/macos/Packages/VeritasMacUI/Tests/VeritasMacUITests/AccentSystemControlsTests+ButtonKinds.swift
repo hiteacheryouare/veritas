@@ -12,7 +12,7 @@ import VeritasDesign
 extension AccentSystemControlsTests {
 	fileprivate struct DisabledPrimary: View {
 		var body: some View {
-			Button("Add transaction") {}
+			Button("Add Transaction") {}
 				.buttonStyle(.primary)
 				.controlSize(.large)
 				.disabled(true)

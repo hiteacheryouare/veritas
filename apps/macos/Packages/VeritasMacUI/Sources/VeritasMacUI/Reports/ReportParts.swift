@@ -147,7 +147,7 @@ struct PeriodStepper<Middle: View>: View {
 
 	var body: some View {
 		ArrowStepper(
-			previousTitle: "Previous period", nextTitle: "Next period",
+			previousTitle: "Previous Period", nextTitle: "Next Period",
 			previousID: "\(id).previous", nextID: "\(id).next",
 			canGoForward: canGoForward, previous: previous, next: next
 		) { middle }
@@ -197,7 +197,7 @@ struct MonthRangePicker: View {
 			.accessibilityIdentifier("range.to")
 			HStack {
 				Spacer()
-				Button("Show range") {
+				Button("Show Range") {
 					apply(first, last)
 				}
 				.buttonStyle(.primary)
@@ -235,7 +235,7 @@ struct DrilldownSheet: View {
 								TableColumn("Date") { Text(Self.date($0.date)).monospacedDigit() }
 									.width(min: 80, ideal: 90)
 								TableColumn("Payee") { DrilldownPayee(payee: PayeeText($0)) }
-								TableColumn("Category") { Text($0.category ?? "") }
+								TableColumn("Envelope") { Text($0.category ?? "") }
 								TableColumn("Account") { Text($0.accountName) }
 									.width(min: 80, ideal: 100)
 								TableColumn("Amount") { row in

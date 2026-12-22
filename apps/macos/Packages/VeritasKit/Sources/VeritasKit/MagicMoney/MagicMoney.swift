@@ -18,10 +18,10 @@ public enum MagicMoneyWords {
 	public static let symbol = "wand.and.stars"
 
 	public static let askMenu = "Ask Mo Nee"
-	public static let connectMenu = "Connect an AI App…"
-	public static let copySnapshotMenu = "Copy Snapshot for AI…"
+	public static let connectMenu = "Connect an AI App"
+	public static let copySnapshotMenu = "Copy a Snapshot for an AI App…"
 	public static let pasteReplyMenu = "Paste an AI Reply…"
-	public static let settingsMenu = "AI Settings…"
+	public static let settingsMenu = "Magic Money Settings…"
 	public static let open = "Open Magic Money"
 
 	public static func reviewMenu(_ waiting: Int) -> String {
@@ -39,17 +39,17 @@ public enum MagicMoneyWords {
 	public static let review = "Review"
 
 	public static let connectTitle = "Connect an AI app"
-	public static let connectLine = "It reads this budget through Veritas and can suggest changes."
-	public static let snapshotTitle = "No connection? Copy a snapshot."
-	public static let snapshotLine = "Paste it into any AI chat, then paste the reply back here."
+	public static let connectLine = "It can read this budget and send back changes for you to approve."
+	public static let snapshotTitle = "Or copy a snapshot into any AI chat"
+	public static let snapshotLine = "Paste the snapshot into the chat, then paste its reply back here."
 	public static let copySnapshot = "Copy Snapshot and Instructions"
 	public static let copiedSnapshot = "Copied Snapshot and Instructions"
 	public static let pasteReply = "Paste a Reply"
 	public static let openReply = "Open a Reply File…"
-	public static let showSnapshot = "Show the snapshot"
+	public static let showSnapshot = "Show the Snapshot"
 
 	public static let askOffTitle = "Mo Nee is off"
-	public static let askOffLine = "Turn Mo Nee on to ask questions about this budget. The answers come from this Mac."
+	public static let askOffLine = "Turn on Mo Nee to ask questions about this budget."
 	public static let askUnavailableTitle = "Mo Nee can't run on this Mac"
 	public static let turnOnAsk = "Turn On Mo Nee"
 	public static let connectInstead = "Connect an AI App Instead"

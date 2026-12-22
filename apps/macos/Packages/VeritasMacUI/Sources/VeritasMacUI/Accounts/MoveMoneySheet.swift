@@ -26,7 +26,7 @@ struct MoveMoneySheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(model.isNew ? "Move money" : "Save") {
+			Button(model.isNew ? "Move Money" : "Save") {
 				if model.asksPurpose, model.purpose.confirmation != nil {
 					isConfirmingPurpose = true
 				} else {

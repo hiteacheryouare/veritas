@@ -52,7 +52,7 @@ enum BudgetSource: String, CaseIterable, Identifiable {
 
 	var line: String {
 		switch self {
-		case .fresh: "Start from scratch. A few questions set it up."
+		case .fresh: "Start from scratch and answer a few questions to set it up."
 		case .actual: "The .zip from Export data in Actual's settings."
 		case .ynab: "The plan and register files from YNAB's export."
 		case .bankFile: "An OFX or QIF file from your bank's website."

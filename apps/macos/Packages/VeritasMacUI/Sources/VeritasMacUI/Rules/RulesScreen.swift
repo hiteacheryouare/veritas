@@ -21,7 +21,7 @@ struct RulesScreen: View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: Spacing.s6) {
 				if !model.rules.isEmpty {
-					Explainer("A rule fills in a category, payee or note on transactions that match it, as they come in.")
+					Explainer("A rule fills in an envelope, payee or note on each transaction that matches it as it comes in.")
 				}
 				ForEach(Self.stages, id: \.self) { stage in
 					let rules = model.rules.filter { $0.stage == stage }
@@ -48,8 +48,8 @@ struct RulesScreen: View {
 			if !model.hasLoaded {
 				ScreenState(kind: .loading)
 			} else if model.rules.isEmpty {
-				EmptyState("No rules yet", symbol: "wand.and.stars", message: "A rule fills in a category, payee or note on transactions that match it, so you stop doing it by hand.") {
-					Button("New rule") { model.startNew() }
+				EmptyState("No rules yet", symbol: "wand.and.stars", message: "A rule fills in an envelope, payee or note on transactions that match it, so you stop doing it by hand.") {
+					Button("New Rule") { model.startNew() }
 						.buttonStyle(.primary)
 						.controlSize(.large)
 						.disabled(model.isReadOnly)
@@ -64,7 +64,7 @@ struct RulesScreen: View {
 				Button {
 					model.startNew()
 				} label: {
-					Label("New rule", systemImage: "plus")
+					Label("New Rule", systemImage: "plus")
 				}
 				.buttonStyle(.primary)
 				.labelStyle(.titleAndIcon)
@@ -127,7 +127,7 @@ private struct RuleRow: View {
 		}
 		.accessibilityElement(children: .contain)
 		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete, message: "New transactions stop matching it, and the ones it already changed stay as they are.") {
-			Button("Delete", role: .destructive) {
+			Button("Delete Rule", role: .destructive) {
 				Task {
 					if await model.delete(rule.id) {
 						toasts?.offerUndo("Deleted the rule", in: workspace)
@@ -148,20 +148,20 @@ private struct RuleRow: View {
 			.labelStyle(.iconOnly)
 			.fixedSize()
 		case .bill(let scheduleId):
-			Button("Open bill") { model.openBill(scheduleId) }
+			Button("Open Bill") { model.openBill(scheduleId) }
 				.buttonStyle(.accentLink)
 				.accessibilityIdentifier("rule.\(rule.id).openBill")
 		case .editInActual(let reasons):
 			Button {
 				showsReasons = true
 			} label: {
-				Label("Can't edit here", systemImage: "exclamationmark.triangle")
+				Label("Can't Edit Here", systemImage: "exclamationmark.triangle")
 			}
 			.buttonStyle(.ghost)
 			.foregroundStyle(.moneyLow)
 			.accessibilityIdentifier("rule.\(rule.id).editInActual")
 			.popover(isPresented: $showsReasons, arrowEdge: .bottom) {
-				Text("Has settings Veritas can't edit: \(ListFormatter.localizedString(byJoining: reasons)). Kept in the export.")
+				Text("This rule uses settings only Actual can edit: \(ListFormatter.localizedString(byJoining: reasons)).")
 					.font(.text(.body))
 					.fixedSize(horizontal: false, vertical: true)
 					.frame(width: 260, alignment: .leading)

@@ -5,7 +5,7 @@ import VeritasCore
 /// MIG-5.6).
 public enum UpgradeWords {
 	/// MIG-1.1: the offer after an Actual or a YNAB import, so it names neither.
-	public static let offer = "Veritas can move some of how you've budgeted onto its own features: goals, the Net worth card, debt and savings categories, and bill names."
+	public static let offer = "We can move some of how you've budgeted onto Veritas's own features: goals, the Net worth card, debt and savings envelopes, and bill names."
 
 	/// MIG-4.3: S2b's signal states the figure its test used, with the month
 	/// it is as of. It never says "now", because that figure is not this month's.

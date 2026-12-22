@@ -39,7 +39,7 @@ struct AccountIdentitySheet: View {
 				}
 			}
 		} footer: {
-			Button("Use initials") { Task { if await model.useInitials() { dismiss() } } }
+			Button("Use Initials") { Task { if await model.useInitials() { dismiss() } } }
 				.buttonStyle(.ghost)
 				.disabled(model.isReadOnly || !model.hasChoice)
 				.accessibilityIdentifier("identity.initials")
@@ -81,7 +81,7 @@ struct AccountIdentitySheet: View {
 					.focused($isEmojiFocused)
 					.onSubmit(applyEmoji)
 					.accessibilityIdentifier("identity.emoji.field")
-				Button("Use emoji", action: applyEmoji)
+				Button("Use Emoji", action: applyEmoji)
 					.buttonStyle(.secondary)
 					.disabled(model.isReadOnly || model.emojiText.trimmingCharacters(in: .whitespaces).isEmpty)
 					.accessibilityIdentifier("identity.emoji.apply")
@@ -140,7 +140,7 @@ struct AccountIdentitySheet: View {
 			Text("The image is scaled down to fit 128 by 128 pixels and saved in the budget file.")
 				.font(.text(.body))
 				.foregroundStyle(.textSecondary)
-			Button("Choose image\u{2026}") { isChoosingImage = true }
+			Button("Choose Image\u{2026}") { isChoosingImage = true }
 				.buttonStyle(.secondary)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("identity.image.choose")
@@ -200,7 +200,7 @@ struct CategoryEmojiSheet: View {
 						.focused($isEmojiFocused)
 						.onSubmit(apply)
 						.accessibilityIdentifier("categoryEmoji.field")
-					Button("Use emoji", action: apply)
+					Button("Use Emoji", action: apply)
 						.buttonStyle(.secondary)
 						.disabled(model.isReadOnly || model.emojiText.trimmingCharacters(in: .whitespaces).isEmpty)
 						.accessibilityIdentifier("categoryEmoji.apply")
@@ -215,7 +215,7 @@ struct CategoryEmojiSheet: View {
 				Button("Suggested") { Task { if await model.useSuggestion() { dismiss() } } }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("categoryEmoji.suggested")
-				Button("No emoji") { Task { if await model.clear() { dismiss() } } }
+				Button("No Emoji") { Task { if await model.clear() { dismiss() } } }
 					.buttonStyle(.ghost)
 					.accessibilityIdentifier("categoryEmoji.none")
 			}

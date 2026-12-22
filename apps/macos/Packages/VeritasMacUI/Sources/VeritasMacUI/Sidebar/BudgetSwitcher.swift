@@ -39,7 +39,7 @@ struct BudgetSwitcher: View {
 					.disabled(!model.canImportYnab)
 				Button("Bank File…") { model.isTransactionFilePickerShown = true }
 					.disabled(model.importTargetAccount == nil)
-				Button("CSV From Another App…") { model.isAppCsvPickerShown = true }
+				Button("CSV from Another App…") { model.isAppCsvPickerShown = true }
 					.disabled(!model.canImportAppCsv)
 			}
 			Divider()

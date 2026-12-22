@@ -161,11 +161,11 @@ public final class MonteCarloReportModel {
 /// Actual's.
 public enum MonteCarloReportWords {
 	public static let cashflowCaption = "Money flowing in and out each year of this simulated run: withdrawals and income above zero; planned spending, tax, contributions, money saved into the surplus pot and any one-off withdrawals below."
-	public static let potsCaption = "What each pot was worth at the end of every year of this simulated run, stacked to the plan's total - locked pots and the surplus pot included."
+	public static let potsCaption = "What each pot was worth at the end of every year of this simulated run, stacked to the plan's total, with locked pots and the surplus pot included."
 	public static let moneyIn = "Money in"
 	public static let moneyOut = "Money out"
 	public static let potsLegend = "Pots"
-	public static let unfundedNote = "The pots had already run out - this spending went unfunded."
+	public static let unfundedNote = "The pots had already run out, so this spending went unfunded."
 	public static let potsRanOutNote = "The pots had run out by this year."
 	public static let total = "Total"
 
@@ -203,7 +203,7 @@ public enum MonteCarloReportWords {
 	public static func age(_ age: Double) -> String { "Age \(CardWords.number(age))" }
 
 	public static func unspentIncome(_ amount: String) -> String {
-		"Unspent income: \(amount) - it leaves the plan."
+		"Unspent income: \(amount). It leaves the plan."
 	}
 
 	// MARK: The runs list
@@ -223,7 +223,7 @@ public enum MonteCarloReportWords {
 	/// The sentence over a single-line view (`MonteCarlo.tsx:556-571`).
 	public static func lineCaption(_ view: MonteCarloFanView, simulationCount: UInt32) -> String {
 		switch view {
-		case .singleWorst: "The unluckiest of all \(simulationCount) simulated runs - the one that ran out of money earliest."
+		case .singleWorst: "The unluckiest of all \(simulationCount) simulated runs, the one that ran out of money earliest."
 		case .worstCase: "95% of scenarios stayed above this line."
 		case .pessimistic: "70% of scenarios stayed above this line."
 		case .median: "Half of scenarios stayed above this line."
@@ -253,7 +253,7 @@ public enum MonteCarloReportWords {
 
 	public static let howItWorksTitle = "How does this simulation work?"
 
-	public static let howItWorks = "Each scenario replays your retirement with a different sequence of yearly investment returns. Every year, any income arrives and any contributions are paid in at the start - some of them out of that income; the income then pays for the year's spending first and the withdrawal covers the rest; anything left unspent is saved into the Surplus cash pot for later years when the plan keeps one, and otherwise leaves the plan; and then each pot grows or shrinks with that year's return. Pots with an access age stay invested but can't fund withdrawals until you reach it - if the accessible pots can't cover what a year's spending still needs, the plan counts as having run out, even if locked pots still hold money. The shaded bands show the range of outcomes across all scenarios: the darker band covers the middle half, and the lighter band covers 80% of them."
+	public static let howItWorks = "Each scenario replays your retirement with a different sequence of yearly investment returns. At the start of every year, any income arrives and any contributions are paid in, some of them out of that income. The income pays for the year's spending first and the withdrawal covers the rest. Anything left unspent goes into the Surplus cash pot for later years when the plan keeps one, and otherwise leaves the plan. Then each pot grows or shrinks with that year's return. Pots with an access age stay invested but can't fund withdrawals until you reach it. If the accessible pots can't cover what a year's spending still needs, the plan counts as having run out, even if locked pots still hold money. The shaded bands show the range of outcomes across all scenarios: the darker band covers the middle half, and the lighter band covers 80% of them."
 
 	/// The paragraph for the plan's return model (`MonteCarlo.tsx:786-826`).
 	public static func returnModelNote(_ report: MonteCarloReport) -> String {
@@ -277,7 +277,7 @@ public enum MonteCarloReportWords {
 	public static let everyRunLasted = "The pot survived the full time horizon in every simulated scenario."
 
 	public static func histogramCaption(_ report: MonteCarloReport) -> String {
-		"Only the \(report.failedCount) of \(report.simulationCount) scenarios that ran out of money are shown here - the other \(report.survivedCount) kept a positive balance for the full horizon."
+		"Only the \(report.failedCount) of \(report.simulationCount) scenarios that ran out of money are shown here, and the other \(report.survivedCount) kept a positive balance for the full horizon."
 	}
 
 	/// Actual falls back to the first year's age when there is no failure.

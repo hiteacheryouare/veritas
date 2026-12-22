@@ -58,7 +58,7 @@ struct MonteCarloRunTests {
 	@Test func theTableStopsAtTheFailureAndSaysWhenTheRunRanOut() {
 		let words = MonteCarloRunWords(run: Self.failed, format: format)
 		#expect(words.years.map(\.year) == [1, 2, 3], "after-depletion years stay out of the table")
-		#expect(words.header == "Run 42 of 1000 - ran out at age 62")
+		#expect(words.header == "Run 42 of 1000 ran out at age 62")
 		#expect(words.isFailure(words.years[2]) && words.growthPercent(words.years[2]) == nil)
 		#expect(words.hasLumpSums && !words.hasIncome && !words.showsInflation && !words.showsAllocation)
 		#expect(words.totals == "Total withdrawn over this run: 120,000.00. 80,000.00 of that was one-off withdrawals.")
@@ -68,7 +68,7 @@ struct MonteCarloRunTests {
 		let words = MonteCarloRunWords(run: Self.failed, format: format)
 		let year = words.years[2]
 		#expect(words.story(year) == [
-			"Only 0.00 of the 20,000.00 planned could be funded - the plan ran out of accessible money here.",
+			"Only 0.00 of the 20,000.00 planned could be funded, because the plan ran out of accessible money here.",
 			"The 100,000.00 one-off withdrawal \"House deposit\" could not be fully funded."
 		])
 		#expect(words.working(year).contains("One-off withdrawals: 100,000.00 requested, but only 80,000.00 could be taken. (House deposit: 100,000.00)"))
@@ -83,7 +83,7 @@ struct MonteCarloRunTests {
 		run.survived = true
 		let words = MonteCarloRunWords(run: run, format: format)
 		let year = words.years[0]
-		#expect(words.header == "Run 42 of 1000 - survived to age 63")
+		#expect(words.header == "Run 42 of 1000 survived to age 63")
 		#expect(words.story(year) == [
 			"Spent 20,000.00 as planned, funded from the pots.",
 			"A one-off withdrawal of 75,000.00 was taken from the pots."
@@ -108,7 +108,7 @@ struct MonteCarloRunTests {
 			rule: .ratcheting, factor: 1, previousFactor: 1, planned: 2_000_000, adjusted: 2_000_000, action: .none,
 			currentRate: nil, referenceRate: nil, ratchetStreak: 2, from: 2_000_000, versusPlan: nil
 		)
-		#expect(words.ruleWorking(streak) == "Ratcheting: balance above 1.5× its starting level for 2 of 3 years - no raise yet, taking the planned 20,000.00.")
+		#expect(words.ruleWorking(streak) == "Ratcheting: balance above 1.5× its starting level for 2 of 3 years, so there's no raise yet, taking the planned 20,000.00.")
 		#expect(words.ruleWorking(.anchor(rate: 0.04)) == "Floor & ceiling: the first spending year takes the planned amount and sets the rule's rate at 4% of the accessible balance; future years stay within 15% below and 20% above the planned amount.")
 	}
 
@@ -153,11 +153,11 @@ struct MonteCarloRunTests {
 			fan: [MonteCarloFanPoint(year: 0, age: 60, p10: 1, p25: 2, p50: 3, p75: 4, p90: 5)], fanLines: [],
 			returnModel: .historicalSequence, historyFirstYear: 1928, historyLastYear: 2025
 		)
-		#expect(MonteCarloReportWords.histogramCaption(report) == "Only the 3 of 1000 scenarios that ran out of money are shown here - the other 997 kept a positive balance for the full horizon.")
+		#expect(MonteCarloReportWords.histogramCaption(report) == "Only the 3 of 1000 scenarios that ran out of money are shown here, and the other 997 kept a positive balance for the full horizon.")
 		#expect(MonteCarloReportWords.histogramSummary(report) == "Worst case: money ran out at age 82. Among failures, the typical depletion age was 82; the luckiest failure lasted until age 82.")
 		#expect(MonteCarloReportWords.bar(report.histogram[0], total: 1_000) == "3 of 1000 scenarios ran out of money at age 82")
 		#expect(MonteCarloReportWords.fanTooltipTitle(report.fan[0]) == "Start (age 60)")
-		#expect(MonteCarloReportWords.lineCaption(.singleWorst, simulationCount: 1_000) == "The unluckiest of all 1000 simulated runs - the one that ran out of money earliest.")
+		#expect(MonteCarloReportWords.lineCaption(.singleWorst, simulationCount: 1_000) == "The unluckiest of all 1000 simulated runs, the one that ran out of money earliest.")
 		#expect(MonteCarloReportWords.lineLabel(.pessimistic) == "Pessimistic (30th percentile):")
 		#expect(MonteCarloReportModel.FanView.allCases.map(\.title) == ["All scenarios", "Single worst run", "Worst-case scenario (5th percentile)", "Pessimistic scenario (30th percentile)", "Median scenario (50th percentile)", "Optimistic scenario (70th percentile)"])
 		#expect(MonteCarloReportWords.returnModelNote(report).hasPrefix("Each scenario replays actual US market history (1928–2025, S&P 500"))

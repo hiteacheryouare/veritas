@@ -98,6 +98,6 @@ public enum TaxBuckets {
 	public static func mergeWarning(source: String, sourceBucket: String?, target: String, targetBucket: String?) -> String? {
 		guard let sourceBucket, sourceBucket != targetBucket else { return nil }
 		let targetHas = targetBucket.map(name) ?? "none"
-		return "\(source) is in tax bucket \(name(sourceBucket)). \(target) has \(targetHas). Its rows will count under \(target)."
+		return "\(source) is in tax bucket \(name(sourceBucket)) and \(target) has \(targetHas), so its rows will count under \(target)."
 	}
 }

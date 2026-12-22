@@ -28,7 +28,7 @@ struct TransactionSheet: View {
 			content
 		} footer: {
 			if !model.choseTransfer {
-				Button(model.isSplit ? "Add split line" : "Split") { model.addSplitLine() }
+				Button(model.isSplit ? "Add Split Line" : "Split") { model.addSplitLine() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("transaction.split")
 				Spacer()
@@ -177,7 +177,7 @@ struct EnvelopeMenu: View {
 
 	var body: some View {
 		Picker("Envelope", selection: $selection) {
-			Text("Uncategorized").tag(String?.none)
+			Text(EnvelopeWords.uncategorized).tag(String?.none)
 			ForEach(groups, id: \.id) { group in
 				Section(group.name) {
 					ForEach(group.envelopes.filter { !$0.hidden }, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
@@ -228,7 +228,7 @@ private struct SplitLineRow: View {
 				.frame(width: 110)
 			Button(action: remove) { Image(systemName: "minus.circle") }
 				.buttonStyle(.icon)
-				.accessibilityLabel("Remove line")
+				.accessibilityLabel("Remove Line")
 		}
 		.padding(.horizontal, Spacing.s4)
 		.frame(minHeight: Size.row)

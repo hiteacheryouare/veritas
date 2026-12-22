@@ -13,12 +13,12 @@ public struct TaxDocument: Hashable, Sendable {
 	public static let conflictsTitle = "Needs a decision"
 	/// Under Needs a decision: these rows show the amount as recorded, where
 	/// a bucket's rows show what was counted (TAX-4).
-	public static let conflictsNote = "Not counted. Amounts as recorded."
+	public static let conflictsNote = "These aren't counted, and amounts are as recorded."
 	/// TAX-8, in the order the spec lists them.
 	public static let limits = [
-		"Totals are only what was recorded. A paycheck that isn't split into gross pay and withholding counts as the deposit.",
+		"Totals include only what was recorded, so a paycheck that isn't split into gross pay and withholding counts as the deposit.",
 		"Interest earned inside an off-budget account counts only if it's recorded in an on-budget income envelope.",
-		"A refund counts where it's recorded. To net a refund against a tagged purchase, give the refund the same tag.",
+		"A refund counts where it's recorded, so to net one against a tagged purchase, give the refund the same tag.",
 		"A merged envelope's rows count under the bucket of the envelope it was merged into, in every year.",
 		"A bucket is a label you chose. Whether an amount affects a tax return is for your tax software or accountant."
 	]
@@ -103,9 +103,9 @@ public struct TaxDocument: Hashable, Sendable {
 
 public extension TaxBuckets {
 	/// The row's category as ST-10.3 labels it: "Old Gym (hidden)",
-	/// "(deleted) Old Gym", or "Uncategorized (needs review)" with none.
+	/// "(deleted) Old Gym", or "Uncategorized" with none.
 	static func category(_ row: TaxDetailRow) -> String {
-		guard let name = row.category else { return ReportWords.uncategorized }
+		guard let name = row.category else { return EnvelopeWords.uncategorized }
 		guard let labels = row.categoryLabels else { return name }
 		return ReportWords.category(name, labels: labels)
 	}

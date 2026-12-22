@@ -36,7 +36,7 @@ final class RulesJourneyTests: XCTestCase {
 		let created = app.descendants(matching: .any)["rule.new-rule-1"]
 		XCTAssertTrue(created.waitForExistence(timeout: 5))
 		XCTAssertTrue(created.staticTexts["When imported payee contains \u{201C}NETFLIX\u{201D}"].exists)
-		XCTAssertTrue(created.staticTexts["set category to Hobbies"].exists)
+		XCTAssertTrue(created.staticTexts["set envelope to Hobbies"].exists)
 	}
 
 	@MainActor
@@ -95,7 +95,7 @@ final class RulesJourneyTests: XCTestCase {
 		XCTAssertEqual(sheet.checkBoxes["applyRule.row.tx-1.tick"].value as? Int, 1)
 		XCTAssertTrue(sheet.descendants(matching: .any)["applyRule.row.tx-reconciled.locked"].exists)
 		XCTAssertTrue(sheet.staticTexts["applyRule.row.tx-reconciled.reconciledWarning"].exists)
-		XCTAssertTrue(sheet.staticTexts["No category"].exists, "an uncategorized row reads No category, not nothing")
+		XCTAssertTrue(sheet.staticTexts["Uncategorized"].exists, "a row with no envelope reads Uncategorized, not nothing")
 		let apply = sheet.buttons["applyRule.apply"]
 		XCTAssertEqual(apply.label, "Apply to 2")
 		attachScreenshot(of: app, named: "apply-to-existing")
@@ -155,7 +155,7 @@ final class RulesJourneyTests: XCTestCase {
 		let template = editor.textFields["ruleEditor.action.0.value"]
 		XCTAssertTrue(template.waitForExistence(timeout: 5), "the template's field")
 		XCTAssertEqual(template.value as? String, "{{imported_payee}} via card")
-		let note = NSPredicate(format: "value == %@ OR label == %@", "Veritas does not run this. Actual does.", "Veritas does not run this. Actual does.")
+		let note = NSPredicate(format: "value == %@ OR label == %@", "Only Actual runs this.", "Only Actual runs this.")
 		XCTAssertTrue(editor.staticTexts.matching(note).firstMatch.exists, "the note says Actual runs it")
 		template.click()
 		template.typeKey("a", modifierFlags: .command)

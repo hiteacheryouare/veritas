@@ -143,7 +143,7 @@ public final class NewBudgetSetup: Identifiable {
 		switch ErrorPresentation(error, during: .creating) {
 		case .inline(let message): message
 		case .alert(let alert): [alert.title + ".", alert.message].compactMap(\.self).joined(separator: " ")
-		default: "Veritas hit a bug."
+		default: "We hit a bug."
 		}
 	}
 }

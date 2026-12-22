@@ -152,7 +152,7 @@ private struct YnabBasicsStep: View {
 		case .currency(_, let budget, _):
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				if let text = YnabWords.blocker(blocker) { Text(text) }
-				Button("Use \(budget) anyway") { model.confirmDifferentCurrency() }
+				Button("Use \(budget) Anyway") { model.confirmDifferentCurrency() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("ynab.confirmCurrency")
 			}

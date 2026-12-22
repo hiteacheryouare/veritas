@@ -82,7 +82,7 @@ struct CardDetail: View {
 					Button {
 						configure(card)
 					} label: {
-						Label("Edit card", systemImage: "slider.horizontal.3")
+						Label("Edit Card", systemImage: "slider.horizontal.3")
 					}
 					.labelStyle(.titleAndIcon)
 					.accessibilityIdentifier("cardDetail.edit")
