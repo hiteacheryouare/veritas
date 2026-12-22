@@ -67,6 +67,13 @@ struct DashboardScreen: View {
 		.onChange(of: model.sheet?.id) {
 			if let openedID, model.sheet?.cards.contains(where: { $0.id == openedID }) != true { self.openedID = nil }
 		}
+		.onChange(of: openedID, initial: true) {
+			if openedID != nil, workspace.destination == .screen(.reports) {
+				workspace.pageBack = { open(nil) }
+			} else if openedID == nil {
+				workspace.pageBack = nil
+			}
+		}
 	}
 
 	private func open(_ card: DashboardCard?) {

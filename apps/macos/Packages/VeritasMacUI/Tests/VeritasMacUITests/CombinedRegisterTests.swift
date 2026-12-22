@@ -215,6 +215,7 @@ struct SheetsKeepTheirModelTests {
 		let host = NSHostingView(rootView: view)
 		host.frame.size = CGSize(width: 700, height: 700)
 		let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.isReleasedWhenClosed = false
 		window.contentView = host
 		host.layoutSubtreeIfNeeded()

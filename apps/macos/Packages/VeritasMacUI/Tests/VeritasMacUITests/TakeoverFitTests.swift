@@ -6,20 +6,23 @@ import VeritasDesign
 
 /// A large takeover is capped at the dialog height, so a tall body scrolls inside
 /// the card and the title and footer stay on it, as the CSV import's mapping does.
+/// The card is placed from the window, never from the dialog being measured.
 @MainActor
 @Suite(.serialized)
 struct TakeoverFitTests {
+	typealias Real = TakeoverRealFitTests
+
 	@MainActor
-	final class Frames {
-		var dialog: CGRect = .zero
-		var buttons: [String: CGRect] = [:]
+	final class Buttons {
+		var frames: [String: CGRect] = [:]
 	}
 
-	@Test(arguments: [CGSize(width: 1280, height: 800), CGSize(width: 900, height: 600)])
+	@Test(arguments: Real.sizes)
 	func aTallLargeTakeoverKeepsItsTitleAndFooterOnTheCard(window size: CGSize) async throws {
-		let frames = Frames()
+		let frame = Real.Frame()
+		let buttons = Buttons()
 		let window = TakeoverWindow(size: size) {
-			PresentedOnce(size: .large) {
+			Real.Presented(frame: frame, size: .large) {
 				TakeoverDialog("Match the columns") {
 					VStack(alignment: .leading, spacing: Spacing.s3) {
 						ForEach(0..<40, id: \.self) { row in
@@ -30,21 +33,29 @@ struct TakeoverFitTests {
 					ForEach(["Cancel", "Import"], id: \.self) { label in
 						Button(label) {}
 							.buttonStyle(label == "Import" ? .primary : .secondary)
-							.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.buttons[label] = $0 }
+							.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { buttons.frames[label] = $0 }
 					}
 				}
-				.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.dialog = $0 }
 			}
 		}
 		defer { window.close() }
-		#expect(await window.until { frames.buttons.count == 2 && frames.dialog.height > 0 })
+		#expect(await window.until { buttons.frames.count == 2 && frame.rect.height > 0 })
 		await window.settle(0.3)
-		let height = min(Size.dialogLargeHeight, size.height - 2 * Spacing.s5)
-		let card = CGRect(x: frames.dialog.minX, y: frames.dialog.midY - height / 2, width: frames.dialog.width, height: height)
-		let title = CGRect(x: frames.dialog.minX, y: frames.dialog.minY, width: frames.dialog.width, height: 56)
-		#expect(frames.dialog.height <= height + 0.5, "the dialog is \(frames.dialog.height) tall on a \(height) card")
-		for (name, frame) in [("title", title)] + frames.buttons.sorted(by: { $0.key < $1.key }).map({ ($0.key, $0.value) }) {
-			#expect(card.insetBy(dx: -0.5, dy: -0.5).contains(frame), "\(name) at \(frame) sits on the card at \(card)")
+		#expect(Real.misfit("a tall large takeover", frame, .large, in: size) == nil, "\(Real.misfit("a tall large takeover", frame, .large, in: size) ?? "")")
+		let card = Real.card(.large, in: frame.window, dialog: frame.rect)
+		for (label, button) in buttons.frames {
+			#expect(card.insetBy(dx: -0.5, dy: -0.5).contains(button), "\(label) at \(button) sits on the card at \(card)")
 		}
+	}
+
+	@Test func theCheckFailsADialogThatRunsOffTheCardsTop() {
+		let frame = Real.Frame()
+		let window = CGSize(width: 900, height: 600)
+		frame.window = CGRect(origin: .zero, size: window)
+		let card = Real.card(.large, in: frame.window, dialog: .zero)
+		frame.rect = CGRect(x: card.minX, y: card.minY - 106, width: card.width, height: card.height)
+		#expect(Real.misfit("shifted", frame, .large, in: window) != nil, "106 pt above the card, as before the card-height fix")
+		frame.rect = card
+		#expect(Real.misfit("on the card", frame, .large, in: window) == nil)
 	}
 }

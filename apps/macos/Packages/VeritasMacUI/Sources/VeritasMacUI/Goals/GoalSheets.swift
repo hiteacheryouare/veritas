@@ -125,6 +125,7 @@ struct CloseGoalSheet: View {
 	@State private var preview: GoalClosePreview?
 	@State private var alsoMoveLater = false
 	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(goals: GoalsScreenModel, goal: GoalSummary, destinations: GoalsScreenModel.CloseDestinations? = nil, preview: GoalClosePreview? = nil) {
 		self.goals = goals
@@ -193,7 +194,10 @@ struct CloseGoalSheet: View {
 				.buttonStyle(.secondary)
 			Button("Close Goal") {
 				Task {
-					if await goals.close(goal, releaseTo: destination, alsoMoveLater: alsoMoveLater) { dismiss() }
+					if await goals.close(goal, releaseTo: destination, alsoMoveLater: alsoMoveLater) {
+						dismiss()
+						toasts?.offerUndo("Closed \(goal.name)", in: goals.workspace)
+					}
 				}
 			}
 			.buttonStyle(.primary)

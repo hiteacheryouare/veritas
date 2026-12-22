@@ -174,7 +174,7 @@ public final class BillsModel {
 	/// The core's message for the last Paid, Skip or Post now that failed inline.
 	public private(set) var actionProblem: (billId: String, message: String)?
 
-	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored public let workspace: WorkspaceModel
 
 	/// MIG-1.5: the upgrade named this bill in Veritas, so its editor offers
 	/// Revert.

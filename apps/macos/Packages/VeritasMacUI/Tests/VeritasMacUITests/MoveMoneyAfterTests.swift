@@ -39,6 +39,7 @@ private struct HostedSheet {
 		let host = NSHostingView(rootView: MoveMoneySheet(model: model))
 		host.frame.size = CGSize(width: 600, height: 520)
 		window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.contentView = host
 		self.host = host
 		try await waitUntil { !model.accounts.isEmpty }

@@ -20,8 +20,7 @@ struct MultiMonthWindowFitTests {
 		#expect(MonthsLayout.fitting(pageWidth: page) == months)
 	}
 
-	/// The default window and the widths layouts.md names. The 900 minimum
-	/// doesn't hold its width, so it's checked with that known issue below.
+	/// The default window and the widths layouts.md names. The minimum window has tests of its own below.
 	@Test(arguments: [(1280.0, 800.0, "3 Months"), (1680.0, 800.0, "4 Months"), (1959.0, 900.0, "5 Months"), (1960.0, 900.0, "6 Months")])
 	func autoShowsWhatTheWindowFits(width: Double, height: Double, months: String) async throws {
 		let shown = try await MonthsWindowProbe.monthCount(width: width, height: height)
@@ -37,16 +36,13 @@ struct MultiMonthWindowFitTests {
 		#expect(Double(shown.width) == to, "the window narrowed: \(shown.why)")
 	}
 
-	/// Pre-existing on dev at 80e74b8f, measured with the same probe: a Budget
-	/// window narrowed from a wider one stops at 1043, held by its toolbar, at
-	/// one month and at several. At 1043 the page fits two months, so Auto
-	/// shows two. Recorded so a fix shows up here.
-	@Test func narrowingToTheMinimumWindowShowsOneMonth() async throws {
-		let shown = try await MonthsWindowProbe.monthCount(width: 1280, height: 800, narrowedTo: 900)
-		withKnownIssue("a narrowed Budget window stops at 1043 and shows two months") {
-			#expect(shown.width <= 927, "the window stopped at \(shown.why)")
-			#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
-		}
+	/// A window narrowed from several months to the minimum settles on one.
+	@Test(arguments: [1280.0, 1680.0])
+	func narrowingToTheMinimumWindowShowsOneMonth(from width: Double) async throws {
+		let minimum = WorkspaceWindow.minimumSize.width
+		let shown = try await MonthsWindowProbe.monthCount(width: width, height: 800, narrowedTo: minimum)
+		#expect(shown.width == minimum, "the window stopped at \(shown.why)")
+		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
 	}
 
 	/// ToolbarFitTests checks 1200; the default window is 1280. Both have the
@@ -58,17 +54,22 @@ struct MultiMonthWindowFitTests {
 		#expect(toolbar.labels.contains(MagicMoneyWords.title))
 	}
 
-	/// Pre-existing on dev at 8d066512 and 80e74b8f, measured with the same
-	/// probe: the one-month Budget page needs 910 to 927 points, so a 900
-	/// window grows (Bills needs 989). Several months ask for no more than
-	/// one, so what's left is the one-month page's own minimum. The failure
-	/// names each width the window passed through. Recorded so a fix shows up here.
+	/// The minimum window is the sidebar at its width plus the one-month page,
+	/// so the page fits it without the window growing.
 	@Test func theBudgetPageFitsTheMinimumWindow() async throws {
-		let shown = try await MonthsWindowProbe.monthCount(width: 900, height: 560)
-		withKnownIssue("the Budget page widens a 900 window") {
-			#expect(shown.width == 900, "the window settled at \(shown.why)")
-			#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
-		}
+		let minimum = WorkspaceWindow.minimumSize
+		let shown = try await MonthsWindowProbe.monthCount(width: minimum.width, height: minimum.height)
+		#expect(shown.width == minimum.width, "the window settled at \(shown.why)")
+		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
+	}
+
+	/// A window asked for a little less than the minimum opens at it and shows one month.
+	@Test(arguments: [-1.0, -17.0])
+	func aWindowAskedForLessThanTheMinimumOpensAtItWithOneMonth(under: Double) async throws {
+		let minimum = WorkspaceWindow.minimumSize
+		let shown = try await MonthsWindowProbe.monthCount(width: minimum.width + under, height: minimum.height)
+		#expect(shown.width == minimum.width, "the window settled at \(shown.why)")
+		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
 	}
 }
 
@@ -90,6 +91,7 @@ struct MultiMonthFirstOpenTests {
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
 		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: page, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.isReleasedWhenClosed = false
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true
@@ -112,42 +114,23 @@ struct MultiMonthFirstOpenTests {
 		await screen.load()
 		#expect(screen.sheets.count == months, "a later read shows the same months")
 	}
-
-	/// The window's minimum follows the one-month page: showing more months never asks for more width.
-	@Test func severalMonthsAskForNoMoreWidthThanOne() async throws {
-		_ = NSApplication.shared
-		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
-		workspace.chooseMonthCount(nil)
-		await workspace.reopen(document: StubLaunch.budgetDocument)
-		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
-		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: 1708, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-		window.isReleasedWhenClosed = false
-		window.alphaValue = 0
-		window.ignoresMouseEvents = true
-		defer { window.close() }
-		window.contentViewController = NSHostingController(rootView: BudgetScreen(workspace: workspace, screen: screen))
-		window.setContentSize(NSSize(width: 1708, height: 700))
-		window.orderFront(nil)
-		let needs = { (count: Int) async throws -> CGFloat in
-			for _ in 0..<150 where screen.sheets.count != count {
-				try await Task.sleep(for: .milliseconds(20))
-				window.layoutIfNeeded()
-			}
-			try #require(screen.sheets.count == count)
-			window.layoutIfNeeded()
-			return window.contentMinSize.width
-		}
-		let six = try await needs(6)
-		await screen.chooseMonthCount(1)
-		let one = try await needs(1)
-		#expect(six <= one, "six months ask for \(six), one for \(one)")
-	}
 }
 
 @MainActor
 enum MonthsWindowProbe {
+	/// Records who changed its width, so a failure says what grew the window.
 	private final class FixedSizeWindow: NSWindow {
+		var resizes: [String] = []
+
 		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+		override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+			if frameRect.width != frame.width {
+				let callers = Thread.callStackSymbols.dropFirst().prefix(12).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ") }
+				resizes.append("\(Int(frame.width)) → \(Int(frameRect.width)) from [\(callers.joined(separator: " | "))]")
+			}
+			super.setFrame(frameRect, display: flag)
+		}
 	}
 
 	struct Shown {
@@ -172,11 +155,19 @@ enum MonthsWindowProbe {
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.isReleasedWhenClosed = false
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true
 		defer { window.close() }
-		window.contentViewController = NSHostingController(rootView: WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults)))
+		let view = WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults))
+			.frame(minWidth: WorkspaceWindow.minimumSize.width, minHeight: WorkspaceWindow.minimumSize.height)
+		let hosting = NSHostingController(rootView: view)
+		// The app's WindowGroup takes only a minimum size from its content. The controller's
+		// default also feeds the content's ideal size to the window, which on macOS 27.0.1 grew
+		// a 900 window to the three-month page's ideal 1295.
+		hosting.sizingOptions = [.minSize]
+		window.contentViewController = hosting
 		window.setContentSize(NSSize(width: width, height: height))
 		window.orderFront(nil)
 		var path: [String] = []
@@ -185,11 +176,12 @@ enum MonthsWindowProbe {
 			window.setContentSize(NSSize(width: narrow, height: height))
 			shown = try await settle(window, workspace, &path)
 		}
-		return Shown(label: shown, width: window.frame.width, why: "\(path.joined(separator: " → ")); \(describe(window))")
+		return Shown(label: shown, width: window.frame.width, why: "\(path.joined(separator: " → ")); \(describe(window)); resizes \(window.resizes)")
 	}
 
 	private static func settle(_ window: NSWindow, _ workspace: WorkspaceModel, _ path: inout [String]) async throws -> String {
 		var last: String?
+		var lastSeen = ""
 		var settled = 0
 		for _ in 0..<200 where settled < 8 {
 			try await Task.sleep(for: .milliseconds(20))
@@ -197,10 +189,14 @@ enum MonthsWindowProbe {
 			let label = BudgetMonthsWords.count(BudgetMonthCount.shown(fitting: workspace.fittingMonthCount, chosen: workspace.chosenMonthCount))
 			let step = "\(Int(window.frame.width)) \(label)"
 			if path.last != step { path.append(step) }
+			// A layout loop on macOS 27.0.1 aborts the process before any failure message, so each tick goes to the log.
+			let seen = "\(step); \(describe(window))"
+			if seen != lastSeen { FileHandle.standardError.write(Data("months probe: \(seen)\n".utf8)) }
+			lastSeen = seen
 			settled = label == last ? settled + 1 : 0
 			last = label
 		}
-		try #require(settled >= 8, "the month count menu settles: \(path)")
+		try #require(settled >= 8, "the month count menu settles: \(path.prefix(4)) … \(path.suffix(4)); \(describe(window))")
 		return try #require(last)
 	}
 
@@ -208,12 +204,18 @@ enum MonthsWindowProbe {
 		let toolbar = (window.toolbar?.items ?? []).map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
 		let split = window.contentView.flatMap(firstSplitView)
 		let panes = (split?.arrangedSubviews ?? []).map { "\(Int($0.frame.width)) (fits \(Int($0.fittingSize.width)))" }
+		let scrolls = (split?.arrangedSubviews.last.map(scrollViews) ?? []).map { "\(Int($0.frame.width)) (document \(Int($0.documentView?.frame.width ?? 0)))" }
 		return [
 			"content needs \(Int(window.contentView?.fittingSize.width ?? 0))",
 			"contentMinSize \(Int(window.contentMinSize.width)), minSize \(Int(window.minSize.width))",
 			"toolbar items \(toolbar)",
-			"split panes \(panes)"
+			"split panes \(panes)",
+			"page scrolls \(scrolls)"
 		].joined(separator: "; ")
+	}
+
+	private static func scrollViews(in view: NSView) -> [NSScrollView] {
+		(view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
 	}
 
 	private static func firstSplitView(in view: NSView) -> NSSplitView? {

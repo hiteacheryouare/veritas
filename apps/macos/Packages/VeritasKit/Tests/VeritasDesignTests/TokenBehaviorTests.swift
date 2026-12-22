@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 import SwiftUI
 import Testing
-import VeritasDesign
+@testable import VeritasDesign
 
 @MainActor
 struct TokenBehaviorTests {
@@ -150,5 +150,17 @@ struct TokenBehaviorTests {
 			}
 		}
 		return result
+	}
+}
+
+@MainActor
+struct SharedAccentIsolationTests {
+	@Test func aTestProcessKeepsTheAccentInASuiteOfItsOwn() {
+		let store = AccentSelection.sharedDefaults
+		#expect(store !== UserDefaults.standard)
+		let key = "veritas.isolation.\(UUID().uuidString)"
+		UserDefaults.standard.set("graphite", forKey: key)
+		defer { UserDefaults.standard.removeObject(forKey: key) }
+		#expect(store.string(forKey: key) == nil, "what another run leaves in the standard defaults isn't read")
 	}
 }

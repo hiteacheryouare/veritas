@@ -510,12 +510,10 @@ fn a_second_drive_of_the_same_name_swapped_in_never_has_a_copy_pruned() {
 		if got == recorded {
 			break;
 		}
-		if got > recorded {
-			eprintln!(
-				"skipped: this disk image numbered a folder {got}, past the recorded {recorded}, so the archive can't be given the recorded number"
-			);
-			return;
-		}
+		assert!(
+			got < recorded,
+			"this disk image numbered a folder {got}, past the recorded {recorded}, so the archive can't be given the recorded number and the test would prove nothing"
+		);
 		std::fs::rename(&archive, volume.join(format!("Notes/{n}"))).unwrap();
 	}
 	for name in entries(&staged.join("Household archive")) {

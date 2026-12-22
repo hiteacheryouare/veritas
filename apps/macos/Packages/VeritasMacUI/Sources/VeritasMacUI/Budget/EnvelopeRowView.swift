@@ -243,7 +243,7 @@ struct EnvelopeRowView: View {
 			if month == nil {
 				amountField(field).frame(width: 110, height: Size.control)
 			} else {
-				amountField(field).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity).frame(height: dense ? 22 : 24)
+				amountField(field).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity).frame(height: Size.controlSmall)
 			}
 		} else {
 			Button {

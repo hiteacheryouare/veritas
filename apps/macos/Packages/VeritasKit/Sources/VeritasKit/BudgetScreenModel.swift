@@ -328,6 +328,33 @@ public final class BudgetScreenModel {
 		}
 	}
 
+	/// Budget › Collapse All Groups and Expand All Groups, whatever is selected.
+	public func setAllGroupsCollapsed(_ folded: Bool) async {
+		if folded, editingID != nil {
+			await commitEditing()
+			cancelEditing()
+		}
+		workspace.setCollapsedGroups(folded ? Set(groups.map(\.id)) : [])
+		if let selection, !envelopeIDs.contains(selection) {
+			self.selection = nil
+		}
+	}
+
+	/// The groups a new envelope can go in: every one but income's.
+	public var groupsForNewEnvelopes: [EnvelopeGroup] {
+		groups.filter { !$0.isIncome }
+	}
+
+	/// Where Budget › Add Envelope… puts the envelope: the selected envelope's
+	/// group, else the first shown spending group.
+	public var groupForNewEnvelope: String? {
+		if let selection, let owner = group(of: selection), !owner.isIncome { return owner.id }
+		return groupsForNewEnvelopes.first { !$0.hidden }?.id ?? groupsForNewEnvelopes.first?.id
+	}
+
+	/// A group whose New Envelope prompt Budget › Add Envelope… asked to open.
+	public var newEnvelopeRequest: String?
+
 	public var canGoBack: Bool {
 		guard let first = sheets.first else { return false }
 		return first.month != first.firstMonth

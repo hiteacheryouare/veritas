@@ -118,7 +118,7 @@ struct SidebarView: View {
 			let items = await model.pinnedItems()
 			if items != pinned { pinned = items }
 		}
-		.safeAreaInset(edge: .top, spacing: 0) {
+		.safeAreaBar(edge: .top, spacing: 0) {
 			SeasonalReader(model: model) { seasonal in
 				VStack(alignment: .leading, spacing: Spacing.s2) {
 					SidebarLockup(seasonal: seasonal)
@@ -141,13 +141,13 @@ struct SidebarView: View {
 				.clipped()
 			}
 		}
-		.safeAreaInset(edge: .bottom, spacing: 0) {
+		.safeAreaBar(edge: .bottom, spacing: 0) {
 			SettingsRow(isCurrent: model.isSettingsShown) {
 				model.go(to: .screen(.settings))
 			}
 			.padding(.top, Spacing.s2)
-			.background(.bar)
 		}
+		.scrollEdgeEffectStyle(.soft, for: .vertical)
 	}
 
 	/// Changes the section order or what's hidden, in the preference Settings › Sidebar writes too.

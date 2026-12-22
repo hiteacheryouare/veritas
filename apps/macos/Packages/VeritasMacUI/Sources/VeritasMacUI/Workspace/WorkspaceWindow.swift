@@ -7,6 +7,8 @@ import VeritasKit
 /// One window. It keeps its budget and its place across relaunches.
 struct WorkspaceWindow: View {
 	static let id = "workspace"
+	/// The sidebar at its 252 plus the one-month Budget page (design/layouts.md).
+	static let minimumSize = CGSize(width: 927, height: 560)
 
 	@State private var model = WorkspaceModel(
 		library: LaunchEnvironment.library(),
@@ -87,7 +89,7 @@ struct WorkspaceWindow: View {
 				LaunchSplashView(splash: splash, landing: landing)
 			}
 		}
-		.frame(minWidth: 900, minHeight: 560)
+		.frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
 		.background(.surfaceWindow)
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)

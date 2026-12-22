@@ -396,6 +396,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var readOnly: ReadOnlyKind?
 	@Guarded var overviewErrors: [FfiError] = []
 	@Guarded var overviews = 0
+	@Guarded var document = URL(filePath: "/tmp/budget.veritas")
 	@Guarded var undoable = 0
 	@Guarded var redoable = 0
 	@Guarded var stepName: String?
@@ -427,7 +428,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		if !overviewErrors.isEmpty { throw overviewErrors.removeFirst() }
 		return BudgetOverview(
 			name: "Household",
-			document: URL(filePath: "/tmp/budget.veritas"),
+			document: document,
 			readOnly: readOnly,
 			canUndo: undoable > 0,
 			canRedo: redoable > 0,
@@ -540,5 +541,115 @@ private final class FakeLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 {
 		try FakeAmounts.evaluate(text)
+	}
+}
+
+/// Go › Back and Forward (design/layouts.md §7): every page `go(to:)` shows is
+/// remembered, as a browser does.
+@MainActor
+struct PageHistoryTests {
+	private func opened() async -> WorkspaceModel {
+		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/My Finances.zip"))
+		return model
+	}
+
+	@Test func backAndForwardRetraceThePagesShown() async {
+		let model = await opened()
+		let start = model.destination
+		#expect(!model.canGoBack)
+		model.go(to: .screen(.bills))
+		model.go(to: .screen(.goals))
+		model.goBack()
+		#expect(model.destination == .screen(.bills))
+		#expect(model.arrival == .back)
+		model.goBack()
+		#expect(model.destination == start)
+		#expect(!model.canGoBack)
+		model.goForward()
+		model.goForward()
+		#expect(model.destination == .screen(.goals))
+		#expect(!model.canGoForward)
+	}
+
+	@Test func goingSomewhereNewDropsWhatForwardHeld() async {
+		let model = await opened()
+		model.go(to: .screen(.bills))
+		model.go(to: .screen(.goals))
+		model.goBack()
+		#expect(model.canGoForward)
+		model.go(to: .screen(.reports))
+		#expect(!model.canGoForward)
+		model.goBack()
+		#expect(model.destination == .screen(.bills))
+	}
+
+	@Test func showingThePageAlreadyShownAddsNoStep() async {
+		let model = await opened()
+		model.go(to: .screen(.forecast))
+		model.go(to: .screen(.forecast))
+		model.go(to: .screen(.insights))
+		#expect(model.backHistory.count == 1, "Insights is Forecast, so neither is a new page")
+	}
+
+	@Test func settingsIsntAPageInTheHistory() async {
+		let model = await opened()
+		model.go(to: .screen(.bills))
+		model.go(to: .screen(.settings))
+		#expect(model.backHistory.count == 1)
+		model.goBack()
+		#expect(!model.isSettingsShown, "Back leaves Settings for the page before")
+	}
+
+	@Test func anAccountThatsGoneIsSkipped() async {
+		let model = await opened()
+		model.go(to: .screen(.bills))
+		model.go(to: .account(id: "an-account-deleted-since"))
+		model.go(to: .screen(.goals))
+		model.goBack()
+		#expect(model.destination == .screen(.bills))
+	}
+
+	@Test func aStepBackToThePageShowingIsSkipped() async {
+		let model = await opened()
+		let start = model.destination
+		model.go(to: .screen(.bills))
+		model.go(to: .account(id: "an-account-deleted-since"))
+		model.go(to: .screen(.bills))
+		model.goBack()
+		#expect(model.destination == start, "Bills is showing, so Back goes past it")
+	}
+
+	@Test func pagesShownBeforeABudgetOpensArentInTheHistory() async {
+		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat())
+		model.go(to: .screen(.bills))
+		await model.importActualZip(URL(filePath: "/tmp/My Finances.zip"))
+		#expect(model.destination == .screen(.bills))
+		#expect(!model.canGoBack, "Back would show \(model.backHistory)")
+	}
+
+	@Test func anotherBudgetOpeningStartsAFreshHistory() async {
+		let library = FakeLibrary()
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/My Finances.zip"))
+		model.go(to: .screen(.bills))
+		model.go(to: .screen(.goals))
+		model.goBack()
+		library.session.document = URL(filePath: "/tmp/Other.veritas")
+		await model.importActualZip(URL(filePath: "/tmp/Other.zip"))
+		#expect(model.overview?.document == URL(filePath: "/tmp/Other.veritas"))
+		#expect(!model.canGoBack, "Back would show \(model.backHistory)")
+		#expect(!model.canGoForward, "Forward would show \(model.forwardHistory)")
+	}
+
+	@Test func theHistoryKeepsTheLatestPagesAndEndsWithTheBudget() async {
+		let model = await opened()
+		for index in 0..<(WorkspaceModel.historyLimit + 10) {
+			model.go(to: index.isMultiple(of: 2) ? .screen(.bills) : .screen(.goals))
+		}
+		#expect(model.backHistory.count == WorkspaceModel.historyLimit)
+		await model.closeBudget()
+		#expect(!model.canGoBack)
+		#expect(!model.canGoForward)
 	}
 }

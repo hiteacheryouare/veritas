@@ -13,6 +13,7 @@ struct BudgetScreen: View {
 	/// Move budget opened from the To Budget card starts from To Budget.
 	@State private var movesFromToBudget = false
 	@State private var isAddingGroup = false
+	@State private var newFromMenu: NewFromMenuSheet.Kind?
 	@State private var showsBar = true
 	@State private var celebrations = 0
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebratesZero = true
@@ -27,15 +28,25 @@ struct BudgetScreen: View {
 
 	private var isMultiMonth: Bool { screen.sheets.count > 1 }
 
+	/// The page inside its scroll view, at the width the person's window gives it.
+	@ViewBuilder var months: some View {
+		if isMultiMonth {
+			monthsPage
+		} else {
+			singlePage
+		}
+	}
+
 	var body: some View {
-		ScrollView {
-			if isMultiMonth {
-				monthsPage
-			} else {
-				singlePage
+		ScrollViewReader { proxy in
+			ScrollView { months }
+			.onChange(of: screen.newEnvelopeRequest) { _, group in
+				if let group { proxy.scrollTo(group, anchor: .center) }
 			}
 		}
 		.scrollEdgeEffectStyle(isMultiMonth ? .hard : .automatic, for: .top)
+		// The count is read from the width the window gives, which the months can't widen, or a page wider than its pane loops.
+		.frame(minWidth: 0, maxWidth: .infinity)
 		.onGeometryChange(for: Int.self) { MonthsLayout.fitting(pageWidth: $0.size.width) } action: { count in
 			if screen.setFittingMonthCount(count) { Task { await screen.load() } }
 		}
@@ -67,6 +78,7 @@ struct BudgetScreen: View {
 			previous: { Task { await screen.previousMonth() } },
 			next: { Task { await screen.nextMonth() } }
 		) : nil)
+		.focusedSceneValue(\.budgetMenu, menuActions)
 		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
 			guard screen.editing == nil, let action = BudgetKeys.action(for: press.key, modifiers: press.modifiers) else {
 				return .ignored
@@ -125,6 +137,7 @@ struct BudgetScreen: View {
 		.takeover(isPresented: $isMovingBudget, size: .medium, onDismiss: { movesFromToBudget = false }) {
 			MoveBudgetSheet(screen: screen, from: movesFromToBudget ? nil : screen.selection)
 		}
+		.takeover(item: $newFromMenu, size: .small) { NewFromMenuSheet(kind: $0, screen: screen) }
 		.task { await screen.open() }
 		.task(id: screen.month) { await screen.readFocusedActions() }
 		.onChange(of: workspace.changeCount) { Task { await screen.load() } }
@@ -168,6 +181,7 @@ struct BudgetScreen: View {
 				VStack(spacing: 0) {
 					ForEach(screen.groups, id: \.id) { group in
 						EnvelopeGroupView(group: group, screen: screen, workspace: workspace, dense: workspace.isDense, months: screen.months)
+							.id(group.id)
 					}
 				}
 				.cardSurface()
@@ -183,12 +197,36 @@ struct BudgetScreen: View {
 		.padding(.top, Spacing.s2)
 		.padding(.horizontal, Spacing.s5)
 		.padding(.bottom, Spacing.s6)
-		// Takes the width it's given: a window too narrow for these months shows fewer, never grows.
-		.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+		.frame(maxWidth: .infinity, alignment: .leading)
 		.environment(\.largeBudgetMonth, Self.isLarge(screen.groups) ? screen.sheets.first?.month : nil)
 		.stillOnRapidRepeat(of: screen.sheets.first?.month)
 		.environment(\.showsDrainBar, showsBars)
 		.environment(\.showsSpentColumn, showsSpent)
+	}
+
+	private var menuActions: BudgetMenuActions {
+		let writable = !screen.isReadOnly && screen.sheet != nil
+		let folded = screen.groups.filter { screen.isCollapsed($0.id) }.count
+		let screen = screen
+		var actions = BudgetMenuActions()
+		if writable {
+			if !screen.isTracking { actions.moveBudget = { isMovingBudget = true } }
+			if !screen.groupsForNewEnvelopes.isEmpty { actions.addEnvelope = addEnvelope }
+			actions.addGroup = { newFromMenu = .group }
+		}
+		if folded < screen.groups.count { actions.collapseAll = { Task { await screen.setAllGroupsCollapsed(true) } } }
+		if folded > 0 { actions.expandAll = { Task { await screen.setAllGroupsCollapsed(false) } } }
+		return actions
+	}
+
+	/// Into the selected envelope's group, through that group's own prompt; with
+	/// nothing selected, or income selected, the takeover asks which group.
+	private func addEnvelope() {
+		if let selection = screen.selection, let owner = screen.group(of: selection), !owner.isIncome {
+			screen.newEnvelopeRequest = owner.id
+		} else {
+			newFromMenu = .envelope
+		}
 	}
 
 	private var newGroupButton: some View {
@@ -278,6 +316,7 @@ struct BudgetScreen: View {
 	private func groups(_ sheet: BudgetMonth) -> some View {
 		ForEach(screen.groups, id: \.id) { group in
 			EnvelopeGroupView(group: group, screen: screen, workspace: workspace, dense: workspace.isDense)
+				.id(group.id)
 		}
 	}
 
@@ -398,7 +437,7 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 				.frame(minWidth: EnvelopeLayout.nameMinimum, maxWidth: .infinity, alignment: .leading)
 				.layoutPriority(1)
 			if !dense, showsBar {
-				bar.frame(minWidth: 100, maxWidth: 160)
+				bar.frame(minWidth: 0, maxWidth: 100).layoutPriority(2)
 			}
 			budgeted.frame(width: 110, alignment: .trailing)
 			if showsSpent {
@@ -411,7 +450,7 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 }
 
 enum EnvelopeLayout {
-	static let nameMinimum: CGFloat = 160
+	static let nameMinimum: CGFloat = 136
 	/// The narrowest the table can be and still draw the bar beside a readable name.
 	static let widthWithBar: CGFloat = nameMinimum + 100 + 110 + 110 + 150 + 4 * Spacing.s4 + 2 * Spacing.s4
 }

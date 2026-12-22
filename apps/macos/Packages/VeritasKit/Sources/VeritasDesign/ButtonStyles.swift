@@ -47,6 +47,16 @@ public struct VeritasButtonStyle: PrimitiveButtonStyle {
 	}
 
 	static let pressedScale: CGFloat = 0.97
+
+	/// The tint a prominent kind gives its glass: the fill darkened for the glass's lift
+	/// (design/tokens.md, "Fill under glass"). The flat fill reads too light under it.
+	static func glassTint(_ kind: Kind, accent: AccentPalette) -> ColorToken? {
+		switch kind {
+		case .primary: accent.glassFill
+		case .destructiveProminent: .dangerGlassFill
+		default: nil
+		}
+	}
 }
 
 public extension EnvironmentValues {
@@ -82,13 +92,13 @@ private struct KindButton: View {
 		case .primary:
 			Button(configuration)
 				.buttonStyle(.glassProminent)
-				.tint(Color.accentGlassFill)
+				.tint(VeritasButtonStyle.glassTint(kind, accent: AccentSelection.shared.palette).map(Color.init))
 				.foregroundStyle(.textOnAccent)
 				.fontWeight(.semibold)
 		case .destructiveProminent:
 			Button(configuration)
 				.buttonStyle(.glassProminent)
-				.tint(Color.dangerGlassFill)
+				.tint(VeritasButtonStyle.glassTint(kind, accent: AccentSelection.shared.palette).map(Color.init))
 				.foregroundStyle(Color.tone(.danger, .onFill))
 				.fontWeight(.semibold)
 		case .secondary:
@@ -131,7 +141,7 @@ private struct FlatStandIn: ButtonStyle {
 /// An inactive window, or a disabled button, drains the prominent glass and leaves its
 /// label on near-white, so the prominent kinds draw solid there and stay visible. Sized
 /// to the glass button it stands in for, so nothing moves when the window changes focus.
-private struct InactiveProminent: ButtonStyle {
+struct InactiveProminent: ButtonStyle {
 	let kind: VeritasButtonStyle.Kind
 	@Environment(\.controlSize) private var controlSize
 	@Environment(\.isEnabled) private var isEnabled
@@ -146,8 +156,12 @@ private struct InactiveProminent: ButtonStyle {
 			.opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
 	}
 
-	private var glass: (height: CGFloat, padding: CGFloat) {
-		switch controlSize {
+	private var glass: (height: CGFloat, padding: CGFloat) { Self.metrics(controlSize) }
+
+	/// The system glass button's height and side padding at each control size, measured
+	/// on macOS 27 (ButtonGlassTests checks them against the real button).
+	static func metrics(_ size: ControlSize) -> (height: CGFloat, padding: CGFloat) {
+		switch size {
 		case .mini, .small: (20, 10)
 		case .large: (28, 14)
 		case .extraLarge: (36, 18)
