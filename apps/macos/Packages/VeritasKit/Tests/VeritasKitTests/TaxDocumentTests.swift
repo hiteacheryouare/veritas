@@ -47,7 +47,7 @@ struct TaxDocumentTests {
 				#expect(!line.localizedCaseInsensitiveContains(banned), "\(line)")
 			}
 		}
-		#expect(TaxDocument.footer == "Organized from your own categories and tags. Not tax advice.")
+		#expect(TaxDocument.footer == "Organized from your own envelopes and tags. Not tax advice.")
 		#expect(TaxBuckets.list([.medical, .education, .hsa]) == "Medical, Education and HSA contributions")
 	}
 }
