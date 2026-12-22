@@ -29,10 +29,10 @@ struct AssistantAdviceTests {
 	)
 
 	static let caveat1 = "Activity and budgeted are the Budget screen's figures for each month. Room does not count carryover. Available is the Budget screen's figure at the end of October 2026."
-	static let caveat2 = "Hidden categories, goal categories and months with no budget aren't included. A category is left out of Room when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets."
+	static let caveat2 = "Hidden envelopes, goal envelopes and months with no budget aren't included. An envelope is left out of Room when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets."
 
 	static let asked = "How these are worked out and what is left out:"
-	static let scope = "Hidden categories, goal categories and months with no budget aren't included."
+	static let scope = "Hidden envelopes, goal envelopes and months with no budget aren't included."
 
 	func block(_ figures: AdviceFigures, withCaveats: Bool = false) -> [String] {
 		AdviceBlock.text(figures, format: MoneyFormat(), withCaveats: withCaveats).components(separatedBy: "\n")
@@ -75,7 +75,7 @@ struct AssistantAdviceTests {
 			"Figures from the budget",
 			"Months: no complete month of history yet."
 		])
-		let noBudget = "No category has a monthly budget in August to October 2026, so there is nothing to compare."
+		let noBudget = "No envelope we can compare has a monthly budget in August to October 2026, so there is nothing to compare."
 		#expect(block(Self.figures(room: .noBudgets, habits: .noBudgets)) == ["Figures from the budget", months, noBudget])
 		#expect(block(Self.figures(room: .noBudgets, habits: .noBudgets), withCaveats: true) == [
 			"Figures from the budget", months, noBudget, Self.asked, Self.caveat1, Self.caveat2
@@ -94,13 +94,13 @@ struct AssistantAdviceTests {
 		let queries = CannedQueries(advice: Self.scenarioR)
 		let context = AssistantContext(queries: queries, format: MoneyFormat(), today: "2026-11-22")
 		let lines = try await BudgetRoomTool(context: context).run(AssistantToolInput([:])).components(separatedBy: "\n")
-		#expect(lines.first == "Budget room, August to October 2026: 2 categories ran steadily under their monthly budget.")
+		#expect(lines.first == "Budget room, August to October 2026: 2 envelopes ran steadily under their monthly budget.")
 		#expect(lines[3] == "Together, the 2 shown: $157.68 a month of room.")
 		#expect(lines.count == 4, "AI-11.7: lines 5 and 6 are caveat lines, absent unless asked")
 		let asked = try await BudgetRoomTool(context: context, caveats: .asked).run(AssistantToolInput([:])).components(separatedBy: "\n")
 		#expect(Array(asked.prefix(4)) == lines)
 		#expect(asked[4] == Self.caveat1)
-		#expect(asked[5] == "Hidden categories, goal categories and months with no budget aren't included. A category is left out of this list when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets.")
+		#expect(asked[5] == "Hidden envelopes, goal envelopes and months with no budget aren't included. An envelope is left out of this list when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets.")
 		#expect(asked.count == 6)
 	}
 
@@ -108,7 +108,7 @@ struct AssistantAdviceTests {
 		let none = Self.figures(room: .noRoom, habits: .nothingOver(largest: [Self.dining]))
 		let context = AssistantContext(queries: CannedQueries(advice: none), format: MoneyFormat(), today: "2026-11-22")
 		let room = try await BudgetRoomTool(context: context).run(AssistantToolInput([:])).components(separatedBy: "\n")
-		#expect(room == ["Budget room, August to October 2026: no category ran steadily under its monthly budget.", Self.scope])
+		#expect(room == ["Budget room, August to October 2026: no envelope ran steadily under its monthly budget.", Self.scope])
 	}
 
 	@Test func aFollowUpThatAsksHowTheFiguresAreWorkedOutGetsTheBlockWithItsCaveatLines() async throws {
@@ -144,7 +144,7 @@ struct AssistantAdviceTests {
 	@Test func aLookupGoesToTheModelAsItIsWithNoBlock() async throws {
 		let recorder = RecordingPlugin()
 		let assistant = Self.assistant(recorder, advice: Self.scenarioR)
-		for question in ["Which categories ran over budget lately?", "How can I invest my money?", "Is my budget realistic?", "How much did I save last month?"] {
+		for question in ["Which categories ran over budget lately?", "Which envelopes ran over budget lately?", "How can I invest my money?", "Is my budget realistic?", "How much did I save last month?"] {
 			_ = try await Self.drain(assistant.answer(question))
 			#expect(recorder.conversations.last?.questions.last == question)
 		}

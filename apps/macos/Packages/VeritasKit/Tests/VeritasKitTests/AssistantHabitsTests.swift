@@ -27,7 +27,7 @@ struct AssistantHabitsTests {
 
 	/// AI-10.10 example 1 in its default form. The two caveat lines follow only for a question that asked.
 	static let example1 = [
-		"Budget habits, August to October 2026: 3 categories ran over their monthly budget in most months.",
+		"Budget habits, August to October 2026: 3 envelopes ran over their monthly budget in most months.",
 		"Dining: over in 3 of 3 months. Average activity $412.50 a month against $300.00 budgeted, $112.50 a month over.",
 		"Shopping: over in 2 of 3 months. Average activity $230.10 a month against $150.00 budgeted, $80.10 a month over.",
 		"Rideshare: over in 3 of 3 months. Average activity $96.00 a month against $60.00 budgeted, $36.00 a month over.",
@@ -42,12 +42,12 @@ struct AssistantHabitsTests {
 		let over = HabitsOutcome.over(qualifying: 3, shown: Self.example1Shown, suggestion: 11_250, suggestionMonths: 3)
 		#expect(Self.text(over, withCaveats: true) == Self.example1 + [Self.basis, Self.disclosure])
 		let lines = Self.text(over).joined(separator: "\n")
-		#expect(!lines.contains("Carryover") && !lines.contains("Hidden categories"), "AI-11.7: lines 5 and 6 are absent by default")
+		#expect(!lines.contains("Carryover") && !lines.contains("Hidden envelopes"), "AI-11.7: lines 5 and 6 are absent by default")
 	}
 
 	@Test func ex2TheLimitLine() {
 		let lines = Self.text(.over(qualifying: 4, shown: Self.example1Shown, suggestion: 11_250, suggestionMonths: 3))
-		#expect(lines.first == "Budget habits, August to October 2026: 4 categories ran over their monthly budget in most months.")
+		#expect(lines.first == "Budget habits, August to October 2026: 4 envelopes ran over their monthly budget in most months.")
 		#expect(lines[4] == "Showing the 3 largest of 4.")
 		#expect(Array(lines[5...]) == Array(Self.example1[4...]))
 		#expect(lines.count == 6, "nothing after the suggestion")
@@ -55,8 +55,8 @@ struct AssistantHabitsTests {
 
 	@Test func ex3NothingOver() {
 		#expect(Self.text(.nothingOver(largest: [Self.category("Groceries", 1, 3, 44_000, 45_000), Self.category("Gas", 1, 3, 10_000, 10_000)])) == [
-			"Budget habits, August to October 2026: no category ran over its monthly budget in most months.",
-			"Largest categories by average activity:",
+			"Budget habits, August to October 2026: no envelope ran over its monthly budget in most months.",
+			"Largest envelopes by average activity:",
 			"Groceries: average activity $440.00 a month against $450.00 budgeted.",
 			"Gas: average activity $100.00 a month against $100.00 budgeted.",
 			Self.disclosure
@@ -79,7 +79,7 @@ struct AssistantHabitsTests {
 		#expect(Self.text(.noHistory, months: []) == ["Budget habits: no complete month of history yet."])
 		#expect(Self.text(.oneMonth, months: [Self.october]) == ["Budget habits: only 1 complete month of history (October 2026), so there is no pattern to report yet."])
 		#expect(Self.text(.nothingOver(largest: [Self.category("Dining", 1, 2, 36_500, 30_000)]), months: [Self.september, Self.october]).first
-			== "Budget habits, September to October 2026: no category ran over its monthly budget in most months.")
+			== "Budget habits, September to October 2026: no envelope ran over its monthly budget in most months.")
 	}
 
 	@Test func ex10ACurrencyWithout2PlacesIsComparedLikeAnyOther() {
@@ -101,14 +101,14 @@ struct AssistantHabitsTests {
 		let months = [Month(year: 2025, month: 11), Month(year: 2025, month: 12), Month(year: 2026, month: 1)]
 		let lines = Self.text(.over(qualifying: 1, shown: [Self.category("Dining", 2, 3, 31_000, 30_000)], suggestion: 1_000, suggestionMonths: 3), months: months)
 		#expect(Array(lines.prefix(3)) == [
-			"Budget habits, November 2025 to January 2026: 1 category ran over its monthly budget in most months.",
+			"Budget habits, November 2025 to January 2026: 1 envelope ran over its monthly budget in most months.",
 			"Dining: over in 2 of 3 months. Average activity $310.00 a month against $300.00 budgeted, $10.00 a month over.",
 			"Bringing Dining back to its monthly budget would free about $10.00 a month (average of 3 budgeted months in November 2025 to January 2026)."
 		])
 	}
 
 	@Test func noCategoryHasAMonthlyBudget() {
-		let sentence = "No category has a monthly budget in August to October 2026, so there is nothing to compare."
+		let sentence = "No envelope we can compare has a monthly budget in August to October 2026, so there is nothing to compare."
 		#expect(Self.text(.noBudgets) == [sentence], "the sentence is the whole finding")
 		#expect(Self.text(.noBudgets, withCaveats: true) == [sentence, Self.disclosure])
 	}

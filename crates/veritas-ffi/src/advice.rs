@@ -188,6 +188,8 @@ const CAVEAT_CUES: &[&str] = &[
 	"rollover",
 	"hidden categories",
 	"goal categories",
+	"hidden envelopes",
+	"goal envelopes",
 	"caveat",
 	"caveats",
 	"fine print",
@@ -289,6 +291,7 @@ mod tests {
 
 	const LOOKUP: &[&str] = &[
 		"Which categories ran over budget lately?",
+		"Which envelopes ran over budget lately?",
 		"Am I overspending?",
 		"Which envelopes ran under budget?",
 		"How much did I spend last month?",
@@ -345,6 +348,13 @@ mod tests {
 				"Which categories ran over budget lately, and what's left out?",
 				true,
 			),
+			("Which envelopes ran over budget lately?", false),
+			(
+				"Which envelopes ran over budget lately, and what's left out?",
+				true,
+			),
+			("Does that include hidden envelopes?", true),
+			("Are goal envelopes left in?", true),
 			("How do you work those out?", true),
 			("How are these calculated?", true),
 			("Does that include hidden categories?", true),
