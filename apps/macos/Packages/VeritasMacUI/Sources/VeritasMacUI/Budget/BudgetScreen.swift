@@ -28,20 +28,25 @@ struct BudgetScreen: View {
 
 	private var isMultiMonth: Bool { screen.sheets.count > 1 }
 
+	/// The page inside its scroll view, at the width the person's window gives it.
+	@ViewBuilder var months: some View {
+		if isMultiMonth {
+			monthsPage
+		} else {
+			singlePage
+		}
+	}
+
 	var body: some View {
 		ScrollViewReader { proxy in
-			ScrollView {
-				if isMultiMonth {
-					monthsPage
-				} else {
-					singlePage
-				}
-			}
+			ScrollView { months }
 			.onChange(of: screen.newEnvelopeRequest) { _, group in
 				if let group { proxy.scrollTo(group, anchor: .center) }
 			}
 		}
 		.scrollEdgeEffectStyle(isMultiMonth ? .hard : .automatic, for: .top)
+		// The count is read from the width the window gives, which the months can't widen, or a page wider than its pane loops.
+		.frame(minWidth: 0, maxWidth: .infinity)
 		.onGeometryChange(for: Int.self) { MonthsLayout.fitting(pageWidth: $0.size.width) } action: { count in
 			if screen.setFittingMonthCount(count) { Task { await screen.load() } }
 		}

@@ -19,19 +19,20 @@ struct PageMinimumWidthTests {
 		#expect(width <= Self.available, "\(destination) needs \(Int(width)) of \(Int(Self.available))")
 	}
 
-	/// The Budget page counts its months from its own width, so neither layout may
-	/// ask for more than the minimum window gives, or it widens the pane it measures
-	/// and the count flips. A page starts with the drain bar shown, so it is measured squeezed and
-	/// at the width it gets. A legacy scroller, as on CI's image, takes its width out of the page.
+	/// The Budget page reads its month count from the width its pane gives and
+	/// never widens the pane, so its months have to fit inside that width or
+	/// their edge is cut off. A page starts with the drain bar shown, so it is
+	/// measured squeezed and at the width it gets. A legacy scroller, as on CI's
+	/// image, takes its width out of the page.
 	@Test(arguments: [1, 2])
-	func theBudgetPageAsksForNoMoreThanTheMinimumWindowGives(months: Int) async throws {
+	func theBudgetsMonthsAskForNoMoreThanTheMinimumWindowGives(months: Int) async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let screen = BudgetScreenModel(workspace: workspace)
 		screen.setFittingMonthCount(months)
 		await screen.load()
 		try #require(screen.sheets.count == months)
-		let page = NSHostingController(rootView: BudgetScreen(workspace: workspace, screen: screen))
+		let page = NSHostingController(rootView: BudgetScreen(workspace: workspace, screen: screen).months)
 		let scroller = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
 		for offered in [1, Self.available - scroller] {
 			let needs = page.sizeThatFits(in: CGSize(width: offered, height: 800)).width
