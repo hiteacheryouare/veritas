@@ -34,6 +34,7 @@ struct AssistantRulesTests {
 		"For questions about envelopes under budget or with room in the budget, use budgetRoom.",
 		"For any other question about spending by envelope, a breakdown, or what was spent the most on, use spendingByCategory.",
 		"For a total, or spending by group, use spending.",
+		"For how much was earned, or where it came from, including by envelope, category or source, use income.",
 		"Use categorySpending only when the question names an envelope or group. If it names more than one, call categorySpending once for each name and never add the figures together.",
 		"When the question comes with a block headed Figures from the budget, that block is a tool result for this question. Do not call budgetHabits or budgetRoom for it, and do not copy its lines.",
 		"Answer from the block in at most four plain sentences. Name the envelopes it lists and give their figures exactly as the block prints them, with the block's words activity, budgeted and room and never spent or spending. Say once that the figures are averages a month over the months the block names.",
@@ -61,19 +62,92 @@ struct AssistantRulesTests {
 		}
 	}
 
-	/// Ryan's round-2 ruling: Mo Nee says envelope. Only the tool identifiers,
-	/// the Uncategorized label and the sentence that reads category as envelope keep the old word.
+	/// Ryan's round-2 ruling: Mo Nee says envelope. Only these keep the old word:
+	/// tool identifiers, the Uncategorized label, and the two sentences that
+	/// read a person's "category" as an envelope.
+	static let synonym = "A category is an envelope, so call it an envelope."
+	static let incomeRoute = "For how much was earned, or where it came from, including by envelope, category or source, use income."
+	static let allowed = ["spendingByCategory", "categorySpending", "Uncategorized", synonym, incomeRoute]
+
+	static func saysCategory(_ text: String) -> Bool {
+		allowed.reduce(text) { $0.replacingOccurrences(of: $1, with: "") }.lowercased().contains("categor")
+	}
+
 	@Test func everythingTheModelAndThePersonReadSaysEnvelope() {
-		let synonym = "A category is an envelope, so call it an envelope."
-		#expect(Self.pinnedSentences.contains { $0.hasPrefix(synonym) })
+		#expect(Self.pinnedSentences.contains { $0.hasPrefix(Self.synonym) })
+		#expect(Self.pinnedSentences.contains(Self.incomeRoute))
 		let tools = AssistantTools.all(AssistantContext(queries: CannedQueries(), format: MoneyFormat(), today: "2026-11-18"))
-		let read = [AssistantPrompt.instructions(today: "2026-11-18").replacingOccurrences(of: synonym, with: ""), AssistantPrompt.redirect, AssistantArguments.nameHint]
+		let read = [AssistantPrompt.instructions(today: "2026-11-18"), AssistantPrompt.redirect, AssistantArguments.nameHint]
 			+ tools.flatMap { [$0.description] + $0.arguments.map(\.description) }
 		for text in read {
-			let words = text.replacingOccurrences(of: "spendingByCategory", with: "").replacingOccurrences(of: "categorySpending", with: "").replacingOccurrences(of: "Uncategorized", with: "")
-			#expect(!words.lowercased().contains("categor"), "\(text)")
+			#expect(!Self.saysCategory(text), "\(text)")
 		}
 		#expect(AssistantPrompt.instructions(today: "2026-11-18").contains("If a tool says no envelope or group has that name, give the names it suggests and ask which one was meant."))
+	}
+
+	/// The lines tools return are built from string literals in Assistant/, so
+	/// every literal there, with its interpolations taken out, says envelope.
+	@Test func everyLineAToolCanReturnSaysEnvelope() throws {
+		let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/VeritasKit/Assistant").standardizedFileURL
+		let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+		#expect(files.count > 10)
+		var scanned = 0
+		for file in files {
+			for literal in Self.literals(in: try String(contentsOf: file, encoding: .utf8)) {
+				scanned += 1
+				#expect(!Self.saysCategory(literal), "\(file.lastPathComponent): \(literal)")
+			}
+		}
+		#expect(scanned > 100)
+		#expect(Self.literals(in: #"let a = "Spending by \(x.category(y)) categories" // category"#) == ["Spending by  categories"])
+	}
+
+	/// The text of every string literal in Swift source, without its
+	/// interpolations, skipping comments. It reads scalars, because a CRLF
+	/// checkout makes "\r\n" one Character that never equals "\n".
+	static func literals(in source: String) -> [String] {
+		let characters = source.unicodeScalars.map(Character.init)
+		var found: [String] = []
+		var index = 0
+		func at(_ offset: Int) -> Character? { index + offset < characters.count ? characters[index + offset] : nil }
+		while index < characters.count {
+			if characters[index] == "/", at(1) == "/" {
+				while index < characters.count, characters[index] != "\n" { index += 1 }
+			} else if characters[index] == "/", at(1) == "*" {
+				index += 2
+				while index < characters.count, !(characters[index] == "*" && at(1) == "/") { index += 1 }
+				index += 2
+			} else if characters[index] == "\"" {
+				let fence = at(1) == "\"" && at(2) == "\"" ? 3 : 1
+				index += fence
+				var text = ""
+				while index < characters.count {
+					if characters[index] == "\\", at(1) == "(" {
+						var depth = 0
+						index += 1
+						repeat {
+							if characters[index] == "(" { depth += 1 }
+							if characters[index] == ")" { depth -= 1 }
+							index += 1
+						} while depth > 0 && index < characters.count
+					} else if characters[index] == "\\" {
+						text.append(characters[index])
+						if let next = at(1) { text.append(next) }
+						index += 2
+					} else if characters[index] == "\"", fence == 1 || (at(1) == "\"" && at(2) == "\"") {
+						index += fence
+						break
+					} else {
+						text.append(characters[index])
+						index += 1
+					}
+				}
+				found.append(text)
+			} else {
+				index += 1
+			}
+		}
+		return found
 	}
 
 	@Test func aNegativeTaxBucketCarriesTheTax4Note() async throws {
