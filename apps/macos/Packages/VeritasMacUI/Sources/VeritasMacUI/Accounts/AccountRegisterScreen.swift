@@ -497,7 +497,7 @@ struct BalanceGraph: View {
 						.onContinuousHover { phase in
 							switch phase {
 							case .active(let location):
-								let day = proxy.value(atX: location.x, as: Date.self).map(plot.nearest)
+								let day = proxy.value(atX: location.x, as: Date.self).map(plot.day(holding:))
 								hovered = day?.point.date
 								hoveredX = day.flatMap { proxy.position(forX: $0.x) }
 							case .ended:
@@ -607,8 +607,9 @@ struct BalanceGraph: View {
 			day.x.timeIntervalSince(domain.lowerBound) / domain.upperBound.timeIntervalSince(domain.lowerBound)
 		}
 
-		func nearest(_ date: Date) -> Day {
-			days.min { abs($0.x.timeIntervalSince(date)) < abs($1.x.timeIntervalSince(date)) } ?? days[0]
+		/// The day whose balance the line shows at `date`: the latest one on or before it.
+		func day(holding date: Date) -> Day {
+			days.last { $0.x <= date } ?? days[0]
 		}
 	}
 

@@ -41,13 +41,66 @@ struct BalanceGraphTimeAxisTests {
 		#expect(BalanceGraph.Plot(BalanceHistory(points: [BalancePoint(date: "2026-12-01", balance: 1), BalancePoint(date: "soon", balance: 2)], change: nil)) == nil)
 	}
 
-	@Test func nearestPicksTheClosestDay() throws {
+	@Test func hoverReadsTheDayWhoseBalanceTheLineHolds() throws {
 		let plot = try #require(BalanceGraph.Plot(Self.december))
-		let calendar = Calendar(identifier: .gregorian)
-		let tenth = try #require(CivilDate.date("2026-12-10", calendar: calendar))
-		let twentyFourth = try #require(CivilDate.date("2026-12-24", calendar: calendar))
-		#expect(plot.nearest(tenth).point.date == "2026-12-15")
-		#expect(plot.nearest(twentyFourth).point.date == "2026-12-31")
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = .gmt
+		func at(_ day: String, hour: Int = 0) throws -> Date {
+			try #require(CivilDate.date(day, calendar: calendar)).addingTimeInterval(Double(hour) * 3600)
+		}
+		#expect(plot.day(holding: try at("2026-12-14", hour: 23)).point.date == "2026-12-01", "late on the 14th is still the 1st's balance")
+		#expect(plot.day(holding: try at("2026-12-15")).point.date == "2026-12-15")
+		#expect(plot.day(holding: try at("2026-12-30")).point.date == "2026-12-15")
+		#expect(plot.day(holding: try at("2026-12-31")).point.date == "2026-12-31")
+	}
+
+	/// Each point is an end-of-day balance, so the line holds it flat until the next
+	/// day with activity and steps there: a payment on the 15th can't show on the 8th.
+	@Test func eachBalanceHoldsUntilTheNextDayWithActivity() throws {
+		let history = BalanceHistory(points: [
+			BalancePoint(date: "2026-12-01", balance: 100_000),
+			BalancePoint(date: "2026-12-15", balance: 60_000),
+			BalancePoint(date: "2026-12-31", balance: 60_000)
+		], change: nil)
+		let width: CGFloat = 760
+		let height: CGFloat = 120
+		let plotWidth = width - 140
+		let bitmap = try Self.draw(history, width: width, height: height)
+		let scale = CGFloat(bitmap.pixelsWide) / width
+
+		func top(onDay day: Double) throws -> CGFloat {
+			let x = Int(plotWidth * CGFloat((day - 1) / 30) * scale)
+			let y = try #require((0..<bitmap.pixelsHigh).first { y in Self.isDrawn(bitmap.colorAt(x: x, y: y)) }, "the graph draws on day \(day)")
+			return CGFloat(y) / scale
+		}
+		let domain = BalanceGraph.domain([1000, 600])
+		func expected(_ dollars: Double) -> CGFloat { height * CGFloat((domain.upperBound - dollars) / (domain.upperBound - domain.lowerBound)) }
+		let eighth = try top(onDay: 8)
+		let twentySecond = try top(onDay: 22)
+		#expect(abs(eighth - expected(1000)) < 6, "Dec 8 still shows the 1st's 1,000.00: line at \(eighth), 1,000.00 is at \(expected(1000)), 600.00 at \(expected(600))")
+		#expect(abs(twentySecond - expected(600)) < 6, "Dec 22 shows 600.00 after the payment: line at \(twentySecond), 600.00 is at \(expected(600))")
+	}
+
+	private static func draw(_ history: BalanceHistory, width: CGFloat, height: CGFloat) throws -> NSBitmapImageRep {
+		let host = NSHostingView(rootView: BalanceGraph(history: history, format: MoneyFormat())
+			.frame(width: width, height: height)
+			.background(Color.white))
+		host.frame.size = CGSize(width: width, height: height)
+		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.appearance = NSAppearance(named: .aqua)
+		window.contentView = host
+		defer { window.close() }
+		host.layoutSubtreeIfNeeded()
+		RunLoop.main.run(until: .now.addingTimeInterval(0.3))
+		let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+		host.cacheDisplay(in: host.bounds, to: bitmap)
+		return bitmap
+	}
+
+	private static func isDrawn(_ color: NSColor?) -> Bool {
+		guard let color = color?.usingColorSpace(.sRGB) else { return false }
+		return color.redComponent < 0.97 || color.greenComponent < 0.97 || color.blueComponent < 0.97
 	}
 
 	/// Draws the graph and reads where the line and its area landed: from the
