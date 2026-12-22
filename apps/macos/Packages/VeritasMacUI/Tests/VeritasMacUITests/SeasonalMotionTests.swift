@@ -26,6 +26,32 @@ struct SeasonalMotionTests {
 		}
 	}
 
+	@Test func snowFallsAroundTheHeadersTextAndNowhereElseChanges() {
+		let lockup = CGRect(x: 16, y: 8, width: 70, height: 26)
+		let name = CGRect(x: 16, y: 42, width: 120, height: 20)
+		var shownBesideText = 0
+		for step in 0..<600 {
+			let time = 100 + Double(step) * 0.1
+			let everywhere = Snow.flakes(at: time, in: header, reduceMotion: false)
+			let clear = Snow.flakes(at: time, in: header, reduceMotion: false, clearOf: [lockup, name])
+			for flake in clear {
+				let kept = flake.frame.insetBy(dx: -Snow.clearance, dy: -Snow.clearance)
+				#expect(!kept.intersects(lockup) && !kept.intersects(name), "a flake at \(flake.point) touches the text at \(time)s")
+				let same = everywhere.first { $0.point == flake.point }
+				#expect(same != nil && flake.size == same?.size && flake.opacity <= same?.opacity ?? 0)
+			}
+			let far = everywhere.filter { flake in
+				let band = flake.frame.insetBy(dx: -(Snow.clearance + Snow.fadeBand), dy: -(Snow.clearance + Snow.fadeBand))
+				return !band.intersects(lockup) && !band.intersects(name)
+			}
+			for flake in far {
+				#expect(clear.contains { $0.point == flake.point && $0.opacity == flake.opacity }, "a flake away from the text falls as before")
+			}
+			shownBesideText += clear.count
+		}
+		#expect(shownBesideText > 600 * Snow.count / 3, "most of the snow still falls")
+	}
+
 	@Test func snowUnderReduceMotionDrawsNoFallingFlakes() {
 		#expect(Snow.flakes(at: 0, in: header, reduceMotion: true).isEmpty)
 		#expect(Snow.flakes(at: 42, in: header, reduceMotion: true).isEmpty)
