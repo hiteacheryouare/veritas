@@ -173,7 +173,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `space-0` | 2, a line that belongs to the line above |
 | `space-1..8` | 4, 8, 12, 16, 24, 32, 48, 64 |
 | `size-row` / `size-row-dense` | 40 / 24 |
-| `size-control-small` / `size-control` / `size-control-large` / `size-control-xl` | 24 / 28 / 36 / 44, matching the system glass button at each `.controlSize` |
+| `size-control-small` / `size-control` / `size-control-large` / `size-control-xl` | 24 / 28 / 36 / 44. The system glass button is a step shorter: 20 / 24 / 28 / 36 at `.small`, `.regular`, `.large` and `.extraLarge` (ButtonGlassTests) |
 | `size-dialog-confirm` / `-small` / `-medium` / `-large` | 400 / 440 / 560 / 800 wide; large is 540 tall |
 | `size-palette` | 640, the command palette |
 | `size-inspector` | 340, Ask beside a page |
