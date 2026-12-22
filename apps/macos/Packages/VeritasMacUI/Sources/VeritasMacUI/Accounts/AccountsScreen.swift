@@ -352,7 +352,7 @@ private struct NewAccountSheet: View {
 
 /// Actual's close: a balance moves to another account as a "Closing account"
 /// transfer, with an envelope when it leaves the budget.
-private struct CloseAccountSheet: View {
+struct CloseAccountSheet: View {
 	let model: AccountsModel
 	let account: AccountDetail
 	@State private var values: AssetValuesModel
@@ -369,9 +369,10 @@ private struct CloseAccountSheet: View {
 	@Environment(\.identities) private var identities
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
-	init(model: AccountsModel, account: AccountDetail, workspace: WorkspaceModel) {
+	init(model: AccountsModel, account: AccountDetail, workspace: WorkspaceModel, destination: String? = nil) {
 		self.model = model
 		self.account = account
+		_destination = State(initialValue: destination)
 		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: account.id))
 	}
 
@@ -400,6 +401,7 @@ private struct CloseAccountSheet: View {
 				}
 			}
 			.buttonStyle(.destructive)
+			.keyboardShortcut(.defaultAction)
 			.disabled(!needsValue && account.total != 0 && destination == nil)
 			.accessibilityIdentifier("closeAccount.close")
 		}
