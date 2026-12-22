@@ -99,10 +99,133 @@ struct InspectorFitTests {
 	}
 }
 
+/// Growing for Ask keeps the window on its screen, Ask never takes more than the
+/// screen leaves beside the minimum page, and closing Ask gives back what it added.
+@MainActor
+@Suite(.serialized)
+struct InspectorScreenTests {
+	/// A plain window, constrained by AppKit on this Mac's own screen.
+	@Test func atTheScreensRightEdgeOpeningAndWideningAskGrowLeftward() async throws {
+		let screen = try #require(NSScreen.main).visibleFrame
+		try #require(screen.width >= 1267, "a screen wide enough for Ask beside the page: \(Int(screen.width))")
+		let probe = try await InspectorProbe(width: 1000, placement: .mainScreenRightEdge)
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		#expect(near(opened.window, 1267), "\(opened)")
+		#expect(opened.maxX <= screen.maxX && opened.minX >= screen.minX, "opening Ask kept the window on screen \(screen): \(opened)")
+		try await widen(probe, to: 480)
+		let widened = try await probe.settle()
+		let ask = try #require(widened.inspector)
+		#expect(near(ask, min(480, screen.width - 927)), "\(widened)")
+		#expect(near(widened.window, 927 + ask), "\(widened)")
+		#expect(widened.maxX <= screen.maxX && widened.minX >= screen.minX, "widening Ask kept the window on screen \(screen): \(widened)")
+		#expect(widened.insets == (widened.sidebar, ask), "\(widened)")
+	}
+
+	@Test func aWindowTiledToTheRightHalfStaysOnScreenAsAskWidens() async throws {
+		let room = NSRect(x: 0, y: 0, width: 2560, height: 1415)
+		let probe = try await InspectorProbe(width: 1280, placement: .room(room, frame: NSRect(x: 1280, y: 0, width: 1280, height: 1415)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		#expect(near(opened.window, 1280) && near(opened.maxX, 2560), "a 1280 window has room for Ask already: \(opened)")
+		try await widen(probe, to: 420)
+		let widened = try await probe.settle()
+		#expect(near(widened.inspector ?? 0, 420) && near(widened.window, 1347), "\(widened)")
+		#expect(widened.maxX <= room.maxX, "the window grew leftward, inside the screen: \(widened)")
+	}
+
+	@Test func onA1280DisplayAskStopsWhereThePageWouldLoseItsMinimum() async throws {
+		let room = NSRect(x: 0, y: 0, width: 1280, height: 775)
+		let probe = try await InspectorProbe(width: 1280, placement: .room(room, frame: room))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		_ = try await probe.settle()
+		try await widen(probe, to: 480)
+		let widened = try await probe.settle()
+		let ask = try #require(widened.inspector)
+		#expect(near(ask, 1280 - 927), "Ask takes only what the screen leaves: \(widened)")
+		#expect(near(widened.window, 1280) && near(widened.minX, 0) && near(widened.maxX, 1280), "\(widened)")
+		#expect(widened.window - widened.sidebar - ask >= InspectorFitTests.pageMinimum, "\(widened)")
+	}
+
+	@Test func closingAskGivesBackTheWidthItAdded() async throws {
+		let room = NSRect(x: 0, y: 0, width: 2560, height: 1415)
+		let probe = try await InspectorProbe(width: 1000, placement: .room(room, frame: NSRect(x: 1560, y: 0, width: 1000, height: 800)))
+		defer { probe.close() }
+		let before = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		#expect(near(opened.window, 1267) && near(opened.maxX, 2560), "\(opened)")
+		probe.workspace.isAssistantShown = false
+		let closed = try await probe.settle()
+		#expect(near(closed.window, before.window) && near(closed.minX, before.minX), "back to \(before): \(closed)")
+	}
+
+	/// A width the person chose while Ask was open stays theirs; only Ask's own growth goes.
+	@Test func closingAskAfterAResizeTakesBackOnlyAsksGrowth() async throws {
+		let probe = try await InspectorProbe(width: 1000)
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		_ = try await probe.settle()
+		probe.window.setContentSize(CGSize(width: 1400, height: 800))
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = false
+		let closed = try await probe.settle()
+		#expect(near(closed.window, 1400 - 267), "\(closed)")
+	}
+
+	@Test func closingAskAtTheMinimumStopsAtTheWindowsMinimum() async throws {
+		let probe = try await InspectorProbe(width: 927)
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		_ = try await probe.settle()
+		try await widen(probe, to: 420)
+		let widened = try await probe.settle()
+		#expect(near(widened.window, 1347), "\(widened)")
+		probe.workspace.isAssistantShown = false
+		let closed = try await probe.settle()
+		#expect(near(closed.window, 927), "\(closed)")
+	}
+
+	private func near(_ a: CGFloat, _ b: CGFloat) -> Bool {
+		abs(a - b) < 0.5
+	}
+
+	private func widen(_ probe: InspectorProbe, to width: CGFloat) async throws {
+		let inner = try #require(probe.innerSplit)
+		inner.setPosition(probe.window.frame.width - width, ofDividerAt: 0)
+	}
+}
+
 @MainActor
 final class InspectorProbe {
-	private final class FixedSizeWindow: NSWindow {
+	/// Free of any real screen, so a test's widths don't depend on the Mac running it.
+	private final class FixedSizeWindow: NSWindow, ScreenRoom {
+		var screenRoom: NSRect? { NSRect(x: 0, y: 0, width: 4000, height: 2000) }
 		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+	}
+
+	/// A window on a screen of a given size. AppKit would keep it on this Mac's real
+	/// screen instead, and it never keeps a window inside a screen's sides anyway.
+	private final class RoomWindow: NSWindow, ScreenRoom {
+		var screenRoom: NSRect?
+		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+	}
+
+	enum Placement {
+		/// Anywhere, on a screen wider than any test needs.
+		case free
+		/// On a screen whose visible frame is `room`, at `frame`.
+		case room(NSRect, frame: NSRect)
+		/// A plain window on the Mac's own main screen, its right edge on the screen's.
+		case mainScreenRightEdge
 	}
 
 	struct Shown: CustomStringConvertible {
@@ -111,9 +234,11 @@ final class InspectorProbe {
 		let inspector: CGFloat?
 		let insets: (CGFloat, CGFloat)
 		let months: Int
+		let minX: CGFloat
+		let maxX: CGFloat
 
 		var description: String {
-			"window \(Int(window)), sidebar \(Int(sidebar)), Ask \(inspector.map { "\(Int($0))" } ?? "closed"), page insets \(Int(insets.0))/\(Int(insets.1)), \(months) months"
+			"window \(Int(window)) from \(Int(minX)) to \(Int(maxX)), sidebar \(Int(sidebar)), Ask \(inspector.map { "\(Int($0))" } ?? "closed"), page insets \(Int(insets.0))/\(Int(insets.1)), \(months) months"
 		}
 	}
 
@@ -121,7 +246,7 @@ final class InspectorProbe {
 	let window: NSWindow
 	private let suite: String
 
-	init(width: CGFloat) async throws {
+	init(width: CGFloat, placement: Placement = .free) async throws {
 		_ = NSApplication.shared
 		workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		workspace.chooseMonthCount(nil)
@@ -130,7 +255,21 @@ final class InspectorProbe {
 		suite = "veritas-inspector-fit-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		let size = CGSize(width: width, height: 800)
-		window = FixedSizeWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+		var frame: NSRect?
+		switch placement {
+		case .free:
+			window = FixedSizeWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
+		case .room(let room, let placed):
+			let window = RoomWindow(contentRect: NSRect(origin: .zero, size: placed.size), styleMask: style, backing: .buffered, defer: false)
+			window.screenRoom = room
+			self.window = window
+			frame = placed
+		case .mainScreenRightEdge:
+			let screen = try #require(NSScreen.main, "a main screen").visibleFrame
+			window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
+			frame = NSRect(x: screen.maxX - width, y: screen.maxY - 800, width: width, height: 800)
+		}
 		window.animationBehavior = .none
 		window.isReleasedWhenClosed = false
 		window.alphaValue = 0
@@ -139,6 +278,7 @@ final class InspectorProbe {
 		hosting.sizingOptions = [.minSize]
 		window.contentViewController = hosting
 		window.setContentSize(size)
+		if let frame { window.setFrame(frame, display: false) }
 		window.orderFront(nil)
 	}
 
@@ -179,7 +319,9 @@ final class InspectorProbe {
 			sidebar: sidebar,
 			inspector: inspector,
 			insets: (page?.contentInsets.left ?? -1, page?.contentInsets.right ?? -1),
-			months: workspace.fittingMonthCount
+			months: workspace.fittingMonthCount,
+			minX: window.frame.minX,
+			maxX: window.frame.maxX
 		)
 	}
 
