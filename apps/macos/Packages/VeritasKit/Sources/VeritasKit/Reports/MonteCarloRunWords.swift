@@ -38,9 +38,9 @@ public struct MonteCarloRunWords: Sendable {
 		let total = Int(run.simulationCount)
 		guard let last = years.last else { return "Run \(number) of \(total)" }
 		if survived {
-			return "Run \(number) of \(total) - survived to age \(CardWords.number(run.startAge + Double(last.year)))"
+			return "Run \(number) of \(total) survived to age \(CardWords.number(run.startAge + Double(last.year)))"
 		}
-		return "Run \(number) of \(total) - ran out at age \(CardWords.number(age(last)))"
+		return "Run \(number) of \(total) ran out at age \(CardWords.number(age(last)))"
 	}
 
 	public func money(_ value: Double) -> String {
@@ -175,8 +175,8 @@ extension MonteCarloRunWords {
 			return "This is the first spending year, so the plan's withdrawal rate was set here."
 		case .floorCeiling(_, let unclamped, let floor, let ceiling, let applied):
 			switch applied {
-			case .floor: return "Floor & ceiling held spending at \(money(floor)) - the rate-based amount (\(money(unclamped))) fell below the floor."
-			case .ceiling: return "Floor & ceiling held spending at \(money(ceiling)) - the rate-based amount (\(money(unclamped))) rose above the ceiling."
+			case .floor: return "Floor & ceiling held spending at \(money(floor)) because the rate-based amount (\(money(unclamped))) fell below the floor."
+			case .ceiling: return "Floor & ceiling held spending at \(money(ceiling)) because the rate-based amount (\(money(unclamped))) rose above the ceiling."
 			case .rate: return nil
 			}
 		case .factor(let rule, let factor, _, let planned, let adjusted, let action, _, _, _, let fromLevel, let versusPlan):
@@ -213,7 +213,7 @@ extension MonteCarloRunWords {
 	private func funding(_ year: MonteCarloYear) -> [String] {
 		switch year.funding {
 		case .short(let spent, let planned, let locked):
-			var sentences = ["Only \(money(spent)) of the \(money(planned)) planned could be funded - the plan ran out of accessible money here."]
+			var sentences = ["Only \(money(spent)) of the \(money(planned)) planned could be funded, because the plan ran out of accessible money here."]
 			if let locked {
 				sentences.append("\(money(locked)) was still locked in pots that had not reached their access age.")
 			}
@@ -280,10 +280,10 @@ extension MonteCarloRunWords {
 		}
 		lines.append(spentWorking(year))
 		if year.surplusSaved > 0 {
-			lines.append("Saved into \(surplusPotName): \(money(year.surplusSaved)) - income beyond what the plan spends.")
+			lines.append("Saved into \(surplusPotName): \(money(year.surplusSaved)), income beyond what the plan spends.")
 		}
 		if year.unspentIncome > 0, year.surplusSaved == 0 {
-			lines.append("Unspent income: \(money(year.unspentIncome)) - more came in than the plan spends, and it leaves the plan.")
+			lines.append("Unspent income: \(money(year.unspentIncome)). More came in than the plan spends, and the extra leaves the plan.")
 		}
 		if year.contributions > 0 { lines.append("Contributions: \(money(year.contributions)), added at the start of the year.") }
 		if year.feesPaid > 0 { lines.append("Fees paid: \(money(year.feesPaid)), charged at the end of the year.") }
@@ -297,8 +297,8 @@ extension MonteCarloRunWords {
 		let spent = money(year.spent)
 		let planned = money(year.plannedSpending)
 		switch year.spentVersusPlan {
-		case .short(let by): return "Spent: \(spent) of the \(planned) planned - \(money(by)) short."
-		case .over(let by): return "Spent: \(spent) - \(money(by)) more than the \(planned) planned."
+		case .short(let by): return "Spent: \(spent) of the \(planned) planned, \(money(by)) short."
+		case .over(let by): return "Spent: \(spent), \(money(by)) more than the \(planned) planned."
 		case .asPlanned: return "Spent: \(spent), as planned."
 		}
 	}
@@ -331,8 +331,8 @@ extension MonteCarloRunWords {
 		case .floorCeiling(let anchor, let unclamped, let floor, let ceiling, let applied):
 			let lead = "Floor & ceiling: \(rate(anchor)) of the accessible balance = \(money(unclamped)),"
 			switch applied {
-			case .floor: return "\(lead) below the floor (\(rate(rule.floorPct)) under the planned amount: \(money(floor))) - the floor applied."
-			case .ceiling: return "\(lead) above the ceiling (\(rate(rule.ceilingPct)) over the planned amount: \(money(ceiling))) - the ceiling applied."
+			case .floor: return "\(lead) below the floor (\(rate(rule.floorPct)) under the planned amount: \(money(floor))), so the floor applied."
+			case .ceiling: return "\(lead) above the ceiling (\(rate(rule.ceilingPct)) over the planned amount: \(money(ceiling))), so the ceiling applied."
 			case .rate: return "\(lead) within \(rate(rule.floorPct)) below (\(money(floor))) and \(rate(rule.ceilingPct)) above (\(money(ceiling))) the planned amount."
 			}
 		case .factor(let kind, let factor, _, let plannedValue, let adjustedValue, let action, let currentRate, let referenceRate, let streak, _, _):
@@ -348,8 +348,8 @@ extension MonteCarloRunWords {
 				case .raise: return "Guardrails: the withdrawal rate (\(current)) fell more than \(rate(rule.prosperityTriggerPct)) below the planned rate (\(reference)), so withdrawals were raised by \(rate(rule.prosperityIncreasePct)): \(adjusted) instead of the planned \(planned)."
 				case .none:
 					return earlier
-						? "Guardrails: the withdrawal rate (\(current)) stayed close to the planned rate (\(reference)) - no new change, but earlier adjustments still apply: \(adjusted) instead of the planned \(planned)."
-						: "Guardrails: the withdrawal rate (\(current)) stayed close to the planned rate (\(reference)) - no change, taking the planned \(planned)."
+						? "Guardrails: the withdrawal rate (\(current)) stayed close to the planned rate (\(reference)), so there's no new change, but earlier adjustments still apply: \(adjusted) instead of the planned \(planned)."
+						: "Guardrails: the withdrawal rate (\(current)) stayed close to the planned rate (\(reference)), so there's no change, taking the planned \(planned)."
 				}
 			case .ratcheting:
 				let years = CardWords.number(rule.consecutiveYears)
@@ -358,12 +358,12 @@ extension MonteCarloRunWords {
 				}
 				if let streak, streak > 0 {
 					return earlier
-						? "Ratcheting: balance above \(multiple) its starting level for \(streak) of \(years) years - no raise yet, but earlier raises still apply: \(adjusted) instead of the planned \(planned)."
-						: "Ratcheting: balance above \(multiple) its starting level for \(streak) of \(years) years - no raise yet, taking the planned \(planned)."
+						? "Ratcheting: balance above \(multiple) its starting level for \(streak) of \(years) years, so there's no raise yet, but earlier raises still apply: \(adjusted) instead of the planned \(planned)."
+						: "Ratcheting: balance above \(multiple) its starting level for \(streak) of \(years) years, so there's no raise yet, taking the planned \(planned)."
 				}
 				return earlier
-					? "Ratcheting: balance below \(multiple) its starting level - the streak reset, but earlier raises still apply: \(adjusted) instead of the planned \(planned)."
-					: "Ratcheting: balance below \(multiple) its starting level - the streak reset, taking the planned \(planned)."
+					? "Ratcheting: balance below \(multiple) its starting level, so the streak reset, but earlier raises still apply: \(adjusted) instead of the planned \(planned)."
+					: "Ratcheting: balance below \(multiple) its starting level, so the streak reset, taking the planned \(planned)."
 			case .boundaries:
 				let upper = rate(rule.upperRateThreshold)
 				let lower = rate(rule.lowerRateThreshold)
@@ -372,8 +372,8 @@ extension MonteCarloRunWords {
 				case .raise: return "Boundaries: the withdrawal rate (\(current)) fell below \(lower), so withdrawals were raised by \(rate(rule.lowerIncreasePct)): \(adjusted) instead of the planned \(planned)."
 				case .none:
 					return earlier
-						? "Boundaries: the withdrawal rate (\(current)) stayed between \(lower) and \(upper) - no new change, but earlier adjustments still apply: \(adjusted) instead of the planned \(planned)."
-						: "Boundaries: the withdrawal rate (\(current)) stayed between \(lower) and \(upper) - no change, taking the planned \(planned)."
+						? "Boundaries: the withdrawal rate (\(current)) stayed between \(lower) and \(upper), so there's no new change, but earlier adjustments still apply: \(adjusted) instead of the planned \(planned)."
+						: "Boundaries: the withdrawal rate (\(current)) stayed between \(lower) and \(upper), so there's no change, taking the planned \(planned)."
 				}
 			}
 		}

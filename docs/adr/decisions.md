@@ -278,7 +278,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D55. Mac shell UI defaults
 - **Options:** keep the shell's defaults / overlay palette / review screenshots first
-- **Decision:** Ryan kept the shell's defaults: Apple title case in menus and sentence case elsewhere, the ⌘K palette as a native sheet, ⌘F as a find bar under the toolbar, "Integrity report" as the user-facing name of the audit, and the placeholder bundle id `app.veritas.Veritas` with ad-hoc signing until he picks a domain and team.
+- **Decision:** Ryan kept the shell's defaults: Apple title case in menus and sentence case elsewhere, the ⌘K palette as a native sheet, ⌘F as a find bar under the toolbar, "Integrity report" as the user-facing name of the audit, and the placeholder bundle id `app.veritas.Veritas` with ad-hoc signing until he picks a domain and team. The casing clause is superseded by D91, and the audit's name by D92.
 - **Date:** 2026-11-10
 
 ### D56. Does new-budget setup create 401(k) and HSA accounts?
@@ -454,6 +454,16 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 - **Options:** keep hand-typed adjustment rows / valuations with a fixed adjustment / valuations as the record with a derived adjustment; in Actual, a side table, balance-adjustment rows, or both
 - **Decision:** Update value, update cadence and statement import as Ryan picked, with the derived adjustment, steps between valuations, zero growth in forecasts, and both rows and a side table in Actual exports. The equity line reads "Changes in asset value". Valuation uses ST-11.10's House, Vehicle and Other asset labels, already in setup. Fred's rules are in `docs/finance/valuations.md`. See [D88-asset-valuations.md](D88-asset-valuations.md).
 - **Date:** 2026-12-05
+
+### D91. How are buttons and menu items cased?
+- **Options:** Apple title case in menus and sentence case elsewhere (D55) / Title Case for every button and menu item, sentence case for the rest
+- **Decision:** Title Case for every button and menu item, following macOS: toolbar items, context menus, dialog buttons, disclosure labels, command palette entries and the accessibility labels that name a button ("Add Transaction", "Keep This One"). Headings, window and dialog titles, field labels, checkboxes, picker choices, column headers, tooltips, notices and toasts stay sentence case. Short words stay lowercase (a, an, the, and, but, or, for, nor, and prepositions of four letters or fewer) unless they come first or last or belong to a verb ("Set Up", "Back Up"). An ellipsis follows a label only when more input comes next. Supersedes D55's "sentence case elsewhere". The full rule is in `design/system.md` and the content writer's rulings.
+- **Date:** 2026-12-21
+
+### D92. What is the integrity report called?
+- **Options:** keep "Integrity report" (D55) / "Budget check"
+- **Decision:** Ryan approved "Budget check" as the name people see for the invariant audit. Code and contracts keep `IntegrityReport` and `AuditFailed`. Supersedes that part of D55.
+- **Date:** 2026-12-21
 
 ## Process
 

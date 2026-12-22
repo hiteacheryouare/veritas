@@ -316,7 +316,7 @@ struct RealCoreReportTests {
 			#expect((range.first, range.last) == (Month(year: 2026, month: 5), Self.october))
 			#expect(income > 0 && expense < 0, "money in is positive and money out negative, as Actual sums them")
 			#expect(change == income + expense, "the headline is the core's money in less money out")
-			#expect(CardWords.caption(shown)?.contains("Leaves out transfers between accounts") == true)
+			#expect(CardWords.caption(shown)?.contains("Transfers between accounts are left out") == true)
 		}
 	}
 
@@ -337,7 +337,7 @@ struct RealCoreReportTests {
 				if case .problem(let message) = card.content { Issue.record("\(card.rawKind) is a problem card: \(message)") }
 			}
 			let forecast = try #require(cards.last { $0.kind == .balanceForecast })
-			#expect(forecast.title == "Balance with scheduled transactions")
+			#expect(forecast.title == "Balance with bills")
 			if case .balanceForecast(_, let source, _, _, let hasForecast, let points, _, let scheduled, let filtered, _, _, let lines, let contributors) = forecast.content {
 				if hasForecast { #expect(!points.isEmpty) }
 				#expect(lines.isEmpty)
@@ -367,7 +367,7 @@ struct RealCoreReportTests {
 				Issue.record("a Monte Carlo card, got \(monteCarlo.content)")
 			}
 			let sankey = try #require(cards.last { $0.kind == .sankey })
-			#expect(sankey.title == "Money flow by category")
+			#expect(sankey.title == "Money flow by envelope")
 			if case .sankey(_, _, _, _, _, let nodes, let links) = sankey.content {
 				#expect(!nodes.isEmpty && !links.isEmpty)
 				let structural = nodes.filter { if case .name = $0.label { false } else { true } }

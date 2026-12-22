@@ -5,10 +5,10 @@ import VeritasKit
 
 /// The redaction choices, as the share sheet and the bridge's settings both show them.
 struct SnapshotChoicesForm: View {
-	static let leftOutNote = "Left-out items are removed from the lists. Totals still include them."
-	static let percentNote = "Percentages hide the amounts, not how your money is divided. If you tell the AI one real amount, it can work out the rest."
-	static let freeTextNote = "Notes and names are shown as written and may contain amounts. Turn on Hide notes to remove notes."
-	static let namesNote = "Names are shown as written and may contain amounts."
+	static let leftOutNote = "Items you leave out are removed from the lists, but totals still include them."
+	static let percentNote = "Percentages hide the amounts but not how your money is divided, so one real amount is enough for an AI app to work out the rest."
+	static let freeTextNote = "Notes and names go in as written and may contain amounts. Turn on Hide notes to leave notes out."
+	static let namesNote = "Names go in as written and may contain amounts."
 
 	@Binding var choices: SnapshotChoices
 	let names: BudgetNames
@@ -65,9 +65,9 @@ struct SnapshotChoicesForm: View {
 						.accessibilityIdentifier("\(identifierPrefix).freeTextNote")
 				}
 				HStack {
-					LeaveOutPicker(title: "Leave out accounts", items: accounts, selection: $choices.leftOutAccountIds)
+					LeaveOutPicker(title: "Leave Out Accounts", items: accounts, selection: $choices.leftOutAccountIds)
 						.accessibilityIdentifier("\(identifierPrefix).leaveOutAccounts")
-					LeaveOutPicker(title: "Leave out envelopes", items: categories, selection: $choices.leftOutCategoryIds)
+					LeaveOutPicker(title: "Leave Out Envelopes", items: categories, selection: $choices.leftOutCategoryIds)
 						.accessibilityIdentifier("\(identifierPrefix).leaveOutCategories")
 				}
 				Text(Self.leftOutNote)

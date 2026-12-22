@@ -8,7 +8,7 @@ public enum ImportWords {
 	public static let chooseDateOrder = "These dates can be read two ways."
 	public static let currencyConfirm = "Import amounts as written"
 	public static let markCleared = "Mark them cleared"
-	public static let link = "Link to mine"
+	public static let link = "Link to your entry"
 	public static let addAsNew = "Add as new"
 	public static let leaveOut = "Leave out"
 
@@ -17,7 +17,7 @@ public enum ImportWords {
 	}
 
 	public static func currencyMismatch(file: String, budget: String) -> String {
-		"This file is in \(file) and this budget is in \(budget). Amounts are imported as written, without conversion."
+		"This file is in \(file) and this budget is in \(budget), so amounts come in as written, without conversion."
 	}
 
 	public static func alreadyImported(_ count: Int) -> String {
@@ -51,8 +51,8 @@ public enum ImportWords {
 	public static func importButton(adding: Int, linking: Int) -> String {
 		switch adding {
 		case 0: "Import"
-		case 1: "Import 1 transaction"
-		default: "Import \(adding) transactions"
+		case 1: "Import 1 Transaction"
+		default: "Import \(adding) Transactions"
 		}
 	}
 }

@@ -12,7 +12,7 @@ final class DocumentConflictJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubConflict", "YES"])
 		let sheet = app.descendants(matching: .any)["conflictSheet"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 10))
-		XCTAssertTrue(app.staticTexts["Choose which version of Household to keep"].exists)
+		XCTAssertTrue(app.staticTexts["Which version of Household do you want to keep?"].exists)
 		XCTAssertTrue(app.staticTexts["The version you don't keep is saved as Household (not kept, Dec 14).veritas."].exists)
 		XCTAssertTrue(app.staticTexts["412 transactions"].exists)
 		XCTAssertTrue(app.staticTexts["409 transactions"].exists)
@@ -47,7 +47,7 @@ final class DocumentConflictJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubLease", "MacBook Air"])
 		let readOnly = leaseButton(app, "Open Read-Only")
 		XCTAssertTrue(readOnly.waitForExistence(timeout: 10))
-		XCTAssertTrue(app.takeoverConfirm.staticTexts.element(matching: NSPredicate(format: "label == %@ OR value == %@", "Open the budget that's open on MacBook Air?", "Open the budget that's open on MacBook Air?")).exists)
+		XCTAssertTrue(app.takeoverConfirm.staticTexts.element(matching: NSPredicate(format: "label == %@ OR value == %@", "Open this budget while it's open on MacBook Air?", "Open this budget while it's open on MacBook Air?")).exists)
 		XCTAssertTrue(leaseButton(app, "Open Anyway").exists)
 		attachScreenshot(of: app, named: "lease-prompt")
 

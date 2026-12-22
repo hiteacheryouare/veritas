@@ -40,7 +40,7 @@ struct SuggestionUndoToastTests {
 			await approve(workspace, toasts)
 
 			#expect(toasts.current != nil, "approving offers Undo")
-			#expect(toasts.current?.message == "Approved the suggestion")
+			#expect(toasts.current?.message == "Changed the budgeted amount")
 			#expect(workspace.stepCount == steps + 1, "approving is one step")
 			let approved = await state(workspace)
 			#expect(approved.novemberGroceries == 50_000)
@@ -93,7 +93,7 @@ struct SuggestionUndoToastTests {
 			Issue.record("the suggestion has a card")
 			return
 		}
-		if await model.approve(card) { toasts.offerUndo("Approved the suggestion", in: workspace) }
+		if await model.approve(card) { toasts.offerUndo(ProposalWords.approved(card.op), in: workspace) }
 	}
 
 	private struct NoPasteboard: TextPasteboard {

@@ -242,7 +242,7 @@ struct ToBudgetActionsPopover: View {
 				let format = screen.format
 				let readOnly = screen.isReadOnly
 				ToBudgetActionRow(
-					title: "Assign to underfunded",
+					title: "Assign to Underfunded",
 					subtitle: ToBudgetWords.subtitle(actions.assign, counting: .envelopes, format: format),
 					notes: ToBudgetWords.notes(actions.assign),
 					fills: actions.assign.fills,
@@ -254,7 +254,7 @@ struct ToBudgetActionsPopover: View {
 					Task { await screen.startQuickAction(.assign) }
 				}
 				ToBudgetActionRow(
-					title: "Fund goals' monthly",
+					title: "Fund Goals for This Month",
 					subtitle: ToBudgetWords.subtitle(actions.fundGoals, counting: .goals, format: format),
 					notes: ToBudgetWords.notes(actions.fundGoals),
 					fills: actions.fundGoals.fills,
@@ -267,7 +267,7 @@ struct ToBudgetActionsPopover: View {
 				}
 				if actions.hold.offered {
 					ToBudgetActionRow(
-						title: "Hold for next month\u{2026}",
+						title: "Hold for Next Month\u{2026}",
 						subtitle: ToBudgetWords.hold(actions.hold, format: format),
 						isEnabled: actions.hold.block == nil && !readOnly,
 						id: "toBudget.hold"
@@ -278,7 +278,7 @@ struct ToBudgetActionsPopover: View {
 				Divider().padding(.vertical, Spacing.s1)
 				if actions.toBudget > 0 {
 					ToBudgetActionRow(
-						title: "Move to a category",
+						title: "Move to an Envelope",
 						subtitle: "Choose an envelope and an amount",
 						isEnabled: !readOnly,
 						id: "toBudget.move",
@@ -287,7 +287,7 @@ struct ToBudgetActionsPopover: View {
 				}
 				if actions.hold.canReset {
 					ToBudgetActionRow(
-						title: "Reset next month's buffer",
+						title: "Release Held Money",
 						subtitle: ToBudgetWords.reset(actions.hold, format: format),
 						isEnabled: !readOnly,
 						id: "toBudget.reset"
@@ -326,7 +326,7 @@ private struct ToBudgetConfirm: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text(action == .assign ? "Assign to underfunded" : "Fund goals' monthly")
+			Text(action == .assign ? "Assign to underfunded" : "Fund goals for this month")
 				.font(.text(.heading, weight: .semibold))
 			VStack(alignment: .leading, spacing: Spacing.s0) {
 				ForEach(Array(plan.fills.enumerated()), id: \.offset) { _, fill in
@@ -352,7 +352,7 @@ private struct ToBudgetConfirm: View {
 				Button("Back") { screen.cancelConfirmation() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
-				Button(action == .assign ? "Assign" : "Fund goals") {
+				Button(action == .assign ? "Assign" : "Fund Goals") {
 					close()
 					Task { await screen.confirmQuickAction() }
 				}
@@ -413,7 +413,7 @@ private struct ToBudgetActionRow: View {
 					}
 					.buttonStyle(.icon)
 					.help(showsList ? "Hide the list" : "Show the list")
-					.accessibilityLabel(showsList ? "Hide the list" : "Show the list")
+					.accessibilityLabel(showsList ? "Hide the List" : "Show the List")
 				}
 			}
 			if showsList {

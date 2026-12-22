@@ -9,9 +9,9 @@ struct WorkspaceToolbar: ToolbarContent {
 		if model.destination == .screen(.budget) {
 			ToolbarItem(placement: .primaryAction) {
 				MoreMenu(identifier: "toolbar.more") {
-					Toggle("Dense rows", isOn: Binding(get: { model.isDense }, set: { _ in model.toggleDense() }))
+					Toggle("Dense Rows", isOn: Binding(get: { model.isDense }, set: { _ in model.toggleDense() }))
 						.accessibilityIdentifier("toolbar.dense")
-					Toggle("Show hidden envelopes", isOn: $model.showsHiddenEnvelopes)
+					Toggle("Show Hidden Envelopes", isOn: $model.showsHiddenEnvelopes)
 						.accessibilityIdentifier("toolbar.showHidden")
 				}
 			}

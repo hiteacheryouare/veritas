@@ -23,7 +23,7 @@ The backup folder is the Mac's, one for every budget. Onboarding asks for it; if
 1. Open Settings → Backups.
 2. Choose your OneDrive folder for the Actual `.zip` backup (R-REL-4). Each budget gets its own subfolder.
 3. Leave the backup schedule on **Daily**. It runs the first time you open or save a budget each day.
-4. Click **Back up now** and check that the `.zip` and the `.veritas` copy appear in the budget's subfolder.
+4. Click **Back Up Now** and check that the `.zip` and the `.veritas` copy appear in the budget's subfolder.
 5. Leave snapshot retention at the default (48 hourly, 30 daily, 12 monthly) unless you want more (R-REL-3).
 
 ## 3. Two weeks side by side

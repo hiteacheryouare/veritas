@@ -8,22 +8,22 @@ public enum CardWords {
 	public static func caption(_ card: DashboardCard) -> String? {
 		switch card.content {
 		case .netWorth(let range, let interval, _, _, _, _, _, _, _, _):
-			if card.isFiltered { return "Only rows that match the card's filters. Not your whole net worth." }
+			if card.isFiltered { return "Only rows that match the card's filters, so this isn't your whole net worth." }
 			let through = switch interval {
 			case .daily, .weekly: "today"
 			case .monthly, .yearly: "the end of \(Month(date: range.end).map(ReportPeriod.monthYear) ?? range.end)"
 			}
-			return "Every account's balance, assets minus liabilities. Includes closed accounts and everything dated through \(through). A transfer counts on the date of its later side."
+			return "Assets minus liabilities across every account, closed ones included, for everything dated through \(through). A transfer counts on the date of its later side."
 		case .sankey(_, _, _, .budgeted, _, _, _):
-			return "Budgeted amounts by category and month, with what was left or overspent."
+			return "Budgeted amounts by envelope and month, with what was left or overspent."
 		case .sankey:
-			return "Money moving through your categories. Only rows with a category are shown. Savings and debt categories appear like any other category. Transfers between budget accounts appear only when Show transfers is on. Not the Sankey report."
+			return "Money moving through your envelopes. Only rows with an envelope are shown, and savings and debt envelopes appear like any other. Transfers between budget accounts appear only on cards set to show them. It's not the same as the Sankey report."
 		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _):
-			return "Your balance plus budgeted income and expenses. Amounts that aren't budgeted are not included."
+			return "Your balance plus budgeted income and expenses, leaving out anything that isn't budgeted."
 		case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, _, let lines, _) where !lines.isEmpty:
 			return forecastLinesNote
 		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _, _, _, _):
-			return "Your balance from the start of the range, with every transaction entered in the range and scheduled transactions from today on, through \(day(range.end)). Spending and income that aren't entered or scheduled are not included, so the real balance will differ. Not Veritas's forecast."
+			return "Your balance from the start of the range through \(day(range.end)), with every transaction entered in the range and every bill from today on. Spending and income that isn't entered or set up as a bill is left out, so the real balance will differ. It's not the same as the Forecast page."
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
@@ -38,11 +38,11 @@ public enum CardWords {
 
 	public static func caption(_ kind: WidgetKind?) -> String? {
 		switch kind {
-		case .calendar: "All money in and out of every account. Both sides of transfers and card payments count. Includes refunds. Not Net Profit."
+		case .calendar: "All money in and out of every account, counting both sides of transfers and card payments, refunds included. It's not the same as Net Profit."
 		case .ageOfMoney: "How old your money is when you spend it. Every deposit counts as new money, and every payment or move out of your budget accounts counts as spending."
-		case .crossover: "Every category outside the income group, including categories Veritas treats as savings or debt paydown. Not Net Profit's Expenses."
-		case .cashFlow: "Deposits and payments in your budget accounts, up to today. Leaves out transfers between accounts, including card payments and moves to savings or loans. Includes refunds, starting balances and reconciliation adjustments."
-		case .spending: "Every row in your budget accounts that is not in an income category, including rows with no category and transfers out of your budget. Refunds reduce it. Compared through the same day of the month, up to the 28th. Not Net Profit's Expenses."
+		case .crossover: "Every envelope outside the income group, including the ones Veritas treats as savings or debt paydown. It's not the same as Net Profit's Expenses."
+		case .cashFlow: "Deposits and payments in your budget accounts up to today, including refunds, starting balances and reconciliation adjustments. Transfers between accounts are left out, card payments and moves to savings or loans among them."
+		case .spending: "Every row in your budget accounts that isn't in an income envelope, including rows with no envelope and transfers out of your budget. Refunds reduce it. Each month is compared through the same day of the month, up to the 28th. It's not the same as Net Profit's Expenses."
 		default: nil
 		}
 	}
@@ -64,7 +64,7 @@ public enum CardWords {
 	// MARK: Spending
 
 	public static func spending(filtered: Bool) -> String {
-		filtered ? "Selected rows" : "Everything except income categories"
+		filtered ? "Selected rows" : "Everything except income envelopes"
 	}
 
 	/// ST-10.10's comparison line: the difference's size, more or less, and
@@ -91,7 +91,7 @@ public enum CardWords {
 	public static let projectedReturn = "Projected investment return"
 
 	public static func crossoverCategories(filtered: Bool) -> String {
-		filtered ? "Selected categories" : "All non-income categories"
+		filtered ? "Selected envelopes" : "All non-income envelopes"
 	}
 
 	/// The dashed line: the same categories with the card's projected expenses.
@@ -138,16 +138,16 @@ public enum CardWords {
 
 	public static let endingBalance = "Ending balance"
 	public static let lowestBalance = "Lowest balance"
-	public static let noForecast = "No transactions are included in this card. Adjust your filters, accounts or date range to see a projection."
+	public static let noForecast = "This card has no transactions to project. Change its filters, accounts or date range to include some."
 
 	/// The line under the chart, worded as Actual words it except for the
 	/// tracking budget's, which ST-10.10 replaces.
 	public static func forecastFooter(source: ForecastCardSource, scheduled: UInt32, filtered: Bool) -> String {
 		if source == .trackingBudget { return "Budgeted income and expenses included" }
 		if scheduled == 0 {
-			return filtered ? "Filtered running total only; no scheduled occurrences in this range" : "No scheduled transactions in this range"
+			return filtered ? "Filtered running total only, with no bills due in this range" : "No bills due in this range"
 		}
-		let count = scheduled == 1 ? "1 scheduled transaction included" : "\(Int(scheduled).formatted(.number.grouping(.automatic))) scheduled transactions included"
+		let count = scheduled == 1 ? "1 bill date included" : "\(Int(scheduled).formatted(.number.grouping(.automatic))) bill dates included"
 		return filtered ? "\(count) (filtered running total)" : count
 	}
 
@@ -166,14 +166,14 @@ public enum CardWords {
 
 	// MARK: Balance forecast line editor (Actual's words, ForecastSeriesEditor.tsx)
 
-	public static let compareLines = "Compare lines"
+	public static let compareLines = "Compare Lines"
 	public static let linesSection = "Lines"
-	public static let addLine = "Add line"
+	public static let addLine = "Add Line"
 	public static let removeLine = "Remove"
 	public static let linesHint = "Compare up to four lines. To combine accounts, select them in one line's filters."
 	public static let savedAccountSelection = "Saved account selection"
 	public static let noAccounts = "No accounts"
-	public static let clearAccountLimit = "Clear account limit"
+	public static let clearAccountLimit = "Clear Account Limit"
 	public static let noTransactionFilters = "No transaction filters"
 
 	public static func line(_ number: Int) -> String { "Line \(number)" }
@@ -197,29 +197,29 @@ public enum CardWords {
 
 	public static let contributorsHeading = "What drives this forecast?"
 	/// Each row opens its bill, as in Actual.
-	public static let contributorsNote = "Upcoming schedules follow this report's range and filters. Select a schedule to edit it. Recorded occurrences are excluded from scheduled changes; transfers between included accounts cancel out."
+	public static let contributorsNote = "Upcoming bills follow this report's range and filters, and selecting one opens it. Bill dates already recorded are left out of bill changes, and transfers between included accounts cancel out."
 	public static let openingBalance = "Opening balance"
 	public static let recordedNet = "Recorded transactions (net)"
-	public static let scheduledNet = "Scheduled changes (net)"
-	public static let scheduledInflows = "Scheduled inflows"
-	public static let scheduledOutflows = "Scheduled outflows"
-	public static let scheduleHeading = "Schedule"
-	public static let occurrencesHeading = "Occurrences"
+	public static let scheduledNet = "Bill changes (net)"
+	public static let scheduledInflows = "Bill inflows"
+	public static let scheduledOutflows = "Bill outflows"
+	public static let scheduleHeading = "Bill"
+	public static let occurrencesHeading = "Dates"
 	public static let netAmountHeading = "Net amount"
 	public static let contributorsTotal = "Total"
-	public static let showAllContributors = "Show all"
-	public static let showTopFive = "Show top five"
+	public static let showAllContributors = "Show All"
+	public static let showTopFive = "Show Top Five"
 	public static let noAccountAssigned = "No account assigned"
 	public static let transferTag = "Transfer"
-	public static let noContributions = "No scheduled contributions in this direction."
+	public static let noContributions = "No bills in this direction."
 
 	/// A bill's name, or Actual's words for a bill with none.
 	public static func scheduleName(_ name: String) -> String {
-		name.isEmpty ? "Unnamed schedule" : name
+		name.isEmpty ? "Unnamed bill" : name
 	}
 
 	public static func otherSchedules(_ count: UInt32) -> String {
-		count == 1 ? "Other 1 schedule" : "Other \(Int(count).formatted(.number.grouping(.automatic))) schedules"
+		count == 1 ? "1 other bill" : "\(Int(count).formatted(.number.grouping(.automatic))) other bills"
 	}
 
 	public static func internalTransfers(_ count: UInt32) -> String {

@@ -166,7 +166,7 @@ enum TaxPDF {
 		let font = StatementPDF.font(8.5, .semibold)
 		return Block(height: lineHeight(font) + 5, keepsWithNext: true) { y in
 			var x = side
-			for (title, columnWidth) in zip(["Date", "Payee", "Category", "Account"], columns) {
+			for (title, columnWidth) in zip(["Date", "Payee", "Envelope", "Account"], columns) {
 				text(title, font: font, color: secondary, in: CGRect(x: x, y: y, width: columnWidth, height: lineHeight(font)))
 				x += columnWidth
 			}

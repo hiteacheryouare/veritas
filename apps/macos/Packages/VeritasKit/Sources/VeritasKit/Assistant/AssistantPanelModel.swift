@@ -25,7 +25,7 @@ public struct AssistantExchange: Identifiable, Hashable, Sendable {
 @MainActor
 @Observable
 public final class AssistantPanelModel {
-	public static let noAnswer = "The model gave no answer."
+	public static let noAnswer = "Mo Nee didn't give an answer."
 	public static let stopped = "Stopped."
 
 	public private(set) var exchanges: [AssistantExchange] = []

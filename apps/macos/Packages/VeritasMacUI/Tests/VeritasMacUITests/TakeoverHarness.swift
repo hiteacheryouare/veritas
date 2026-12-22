@@ -93,7 +93,8 @@ final class TakeoverWindow {
 
 	/// Types into whatever text view is editing, as the field editor receives keys.
 	func type(_ text: String) async throws {
-		let editor = try #require(window.firstResponder as? NSTextView, "a text field is focused: \(String(describing: window.firstResponder))")
+		try #require(await until { self.window.firstResponder is NSTextView }, "a text field is focused: \(String(describing: window.firstResponder))")
+		let editor = try #require(window.firstResponder as? NSTextView)
 		editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
 		await settle()
 	}
@@ -131,9 +132,15 @@ final class TakeoverWindow {
 	}
 
 	/// Focuses the first text field that isn't an amount field, such as a name or a rule's text.
+	/// Under a loaded run the dialog can drop that focus, so it is given again until it holds.
 	func focusFirstPlainField() async throws {
 		let field = try #require(Self.textField(in: host) { !($0 is FocusingTextField) }, "a plain text field")
-		#expect(window.makeFirstResponder(field))
+		let isEditing = { (self.window.firstResponder as? NSTextView)?.delegate === field }
+		let held = await until {
+			if !isEditing() { self.window.makeFirstResponder(field) }
+			return isEditing()
+		}
+		try #require(held, "the field took focus: \(String(describing: window.firstResponder))")
 		await settle()
 	}
 

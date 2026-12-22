@@ -53,9 +53,9 @@ public enum ReportDateRanges {
 public extension ReportGrouping {
 	var title: String {
 		switch self {
-		case .category: "Category"
+		case .category: "Envelope"
 		case .group: "Group"
-		case .categoryGroup: "Category group"
+		case .categoryGroup: "Envelope group"
 		case .payee: "Payee"
 		case .account: "Account"
 		case .tag: "Tag"

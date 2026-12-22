@@ -27,7 +27,7 @@ struct EnvelopeGroupView: View {
 			.onTapGesture { toggle(all: NSEvent.modifierFlags.contains(.option)) }
 			.contextMenu { groupMenu }
 			.popover(isPresented: $isAdding, arrowEdge: .bottom) {
-				NamePrompt(title: "New envelope in \(group.name)", action: "Add envelope", close: { isAdding = false }) { name in
+				NamePrompt(title: "New envelope in \(group.name)", action: "Add Envelope", close: { isAdding = false }) { name in
 					await screen.createEnvelope(in: group.id, named: name)
 				}
 			}

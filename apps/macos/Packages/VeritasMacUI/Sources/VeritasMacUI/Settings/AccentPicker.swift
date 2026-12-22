@@ -109,7 +109,7 @@ struct AccentPicker: View {
 			.contentShape(.circle)
 		}
 		.buttonStyle(.plain)
-		.help("Custom: pick any color")
+		.help("Pick any color")
 		.accessibilityLabel("Custom color")
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier("settings.accent.custom")
@@ -144,10 +144,10 @@ private struct CustomAccentPreview: View {
 			HStack(spacing: Spacing.s2) {
 				Button("Save") {}
 					.buttonStyle(.primary)
-				Button("Show all") {}
+				Button("Show All") {}
 					.buttonStyle(.ghost)
 			}
-			Button("View details") {}
+			Button("View Details") {}
 				.buttonStyle(.accentLink)
 		}
 		.padding(Spacing.s3)

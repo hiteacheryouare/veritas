@@ -61,7 +61,7 @@ struct ConditionsEditor: View {
 		Button {
 			conditions.append(FilterChoices.starter)
 		} label: {
-			Label("Add filter", systemImage: "plus")
+			Label("Add Filter", systemImage: "plus")
 		}
 		.buttonStyle(.ghost)
 		.accessibilityIdentifier("filters.add")
@@ -79,7 +79,7 @@ struct ConditionsEditor: View {
 			Image(systemName: "minus.circle")
 		}
 		.buttonStyle(.icon)
-		.accessibilityLabel("Remove filter")
+		.accessibilityLabel("Remove Filter")
 	}
 }
 

@@ -13,7 +13,7 @@ public enum StandardReport: String, CaseIterable, Hashable, Sendable, Codable {
 		switch self {
 		case .netWorth: "Net worth"
 		case .cashFlow: "Cash flow"
-		case .spendingByCategory: "Spending by category"
+		case .spendingByCategory: "Spending by envelope"
 		case .incomeVsExpense: "Income vs expense"
 		}
 	}

@@ -30,7 +30,7 @@ final class ImportJourneyTests: XCTestCase {
 		let app = openImportSheet()
 		let choice = app.descendants(matching: .any)["import.choice.2"]
 		XCTAssertTrue(choice.waitForExistence(timeout: 5))
-		choice.radioButtons["Link to mine"].click()
+		choice.radioButtons["Link to your entry"].click()
 		let linked = "Adds 2 transactions. Links 1 to a transaction you entered."
 		let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.summary(app) == linked }, object: nil)
 		XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed, summary(app))

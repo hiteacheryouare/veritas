@@ -222,7 +222,7 @@ struct AssistantSpendingTextTests {
 		]
 		let text = SpendingTool.text(Self.scenarioA(extra: extra), period: Self.november, format: Self.format)
 		#expect(Array(Self.lines(text).prefix(1)) == ["Spending, November 2026: $534.00"])
-		#expect(Array(Self.lines(text).dropFirst(3)) == ["Everyday: $512.00", "Fun: $50.00", "(deleted) Old Gym: $12.00", "Uncategorized (needs review): \(Self.minus)$40.00"])
+		#expect(Array(Self.lines(text).dropFirst(3)) == ["Everyday: $512.00", "Fun: $50.00", "(deleted) Old Gym: $12.00", "Uncategorized: \(Self.minus)$40.00"])
 	}
 
 	@Test func aNamelessGroupReadsUnnamedGroup() {

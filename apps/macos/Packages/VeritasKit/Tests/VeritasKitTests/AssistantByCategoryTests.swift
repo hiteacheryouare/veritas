@@ -47,7 +47,7 @@ struct AssistantByCategoryTests {
 	@Test func ex4UncategorizedAndDeleted() {
 		let lines = Self.text(53_400, [Self.line("Groceries", 41_200), Self.line("Gas", 10_000), Self.line("Dining out", 5_000), Self.line("Old Gym", 1_200, group: "", labels: Text.labels(deleted: true))], uncategorized: Self.uncategorized(-4_000))
 		#expect(lines.first == "Spending, November 2026: $534.00")
-		#expect(Array(lines.dropFirst(3)) == ["Groceries: $412.00", "Gas: $100.00", "Dining out: $50.00", "(deleted) Old Gym: $12.00", "Uncategorized (needs review): \(Self.minus)$40.00"])
+		#expect(Array(lines.dropFirst(3)) == ["Groceries: $412.00", "Gas: $100.00", "Dining out: $50.00", "(deleted) Old Gym: $12.00", "Uncategorized: \(Self.minus)$40.00"])
 	}
 
 	@Test func ex5TwoNames() {
@@ -85,7 +85,7 @@ struct AssistantByCategoryTests {
 
 	@Test func ex12UncategorizedComesLast() {
 		let lines = Self.text(228_200, Self.example1Shown, rest: EverythingElse(count: 2, total: 7_000), uncategorized: Self.uncategorized(3_000))
-		#expect(Array(lines.suffix(2)) == ["Everything else (2 envelopes): $70.00", "Uncategorized (needs review): $30.00"])
+		#expect(Array(lines.suffix(2)) == ["Everything else (2 envelopes): $70.00", "Uncategorized: $30.00"])
 	}
 }
 

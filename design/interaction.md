@@ -20,7 +20,7 @@ Keyboard flows, the arithmetic field and motion.
 - The middle is plain text. Where a control already lived there it stays in the middle: the period button on Statements (opens the period chooser) and the year menu on Tax.
 - Wrapped's arrows are the large size, centred under the spread, with the spread's title between them.
 - On Budget and Sankey the window title is the screen name, so the stepper alone names the month or period.
-- The label reserves the width of the longest text it can show, so the arrows stay put as it changes. Each arrow's help names its shortcut: "Previous month (⌘←)", and "Previous spread (←)" on Wrapped.
+- The label reserves the width of the longest text it can show, so the arrows stay put as it changes. Each arrow's help names its shortcut: "Previous Month (⌘←)", and "Previous spread (←)" on Wrapped.
 - Wrapped's spread leaves room for the stepper beneath it. Its narrow stacked layout keeps plain Previous and Next buttons.
 - ⌘← / ⌘→, the arrow ids and the disabled states are unchanged.
 
@@ -87,7 +87,7 @@ Every dialog behaves as Settings does below (`components.md`, Takeover dialogs).
 ## Goals
 
 - Arrow keys move between goal cards. Return opens the goal.
-- Close goal opens a sheet. The destination popup has focus first. Return closes the goal, Esc cancels. When the leftover is negative and the chosen envelope would go over, the warning appears before the button is pressed, not after.
+- Close Goal opens a sheet. The destination popup has focus first. Return closes the goal, Esc cancels. When the leftover is negative and the chosen envelope would go over, the warning appears before the button is pressed, not after.
 
 ## Reports and insights
 
@@ -106,7 +106,7 @@ Emoji appear in empty states and success moments, one at the end of short copy: 
 - Order: hello, "Are you coming from another app?", "Have you budgeted this way before?", the lesson unless the answer was yes, then name, paycheck, 401(k) and HSA, accounts, starter envelopes and the first assignment. An import skips the lesson and setup, shows what it found and asks to confirm.
 - The lesson is a sample $2,400 paycheck that is dragged, or clicked, into five envelopes until To Budget reads $0. It reads and writes no budget. Help, Replay the budgeting lesson runs it again.
 - The first assignment uses the core for every figure. "I'll do this later" lands on the Budget screen with a banner that reopens just this step.
-- After landing, three coach marks point at To Budget, the month stepper and Move budget. Help, Show the tour again replays them, and Settings, Celebrations & nudges, Reset all hints brings back every first-time hint.
+- After landing, three coach marks point at To Budget, the month stepper and Move budget. Help, Show the tour again replays them, and Settings, Celebrations & nudges, Reset All Hints brings back every first-time hint.
 - Number format and first day of the week are never asked. "Read more about zero-sum budgeting" opens `LearnArticle.zeroSumBudgeting` in the browser, from the lesson's last screen and from Help.
 - "Bank file" is a source tile. Its step follows the envelopes: pick the account, choose a QIF or OFX file, review what is in it, and Continue. The review is the File, Import Transactions sheet.
 - While the conversation or the lesson replay is up, the File menu's budget actions and Settings are disabled. The conversation only ever changes the budget it made or imported.
