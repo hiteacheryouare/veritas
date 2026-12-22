@@ -173,7 +173,7 @@ struct WrappedStoryView: View {
 					HStack(spacing: Spacing.s2) {
 						stepButton("chevron.left", label: "Previous moment", id: "wrapped.previous") { step(-1) }
 							.disabled(!model.canGoBack)
-						stepButton("chevron.right", label: model.canGoForward ? "Next moment" : WrappedWords.wallTitle(model.year), id: "wrapped.next") { step(1) }
+						stepButton("chevron.right", label: model.canGoForward ? "Next moment" : WrappedWords.showTheWholeYear, id: "wrapped.next") { step(1) }
 					}
 				}
 			} else {

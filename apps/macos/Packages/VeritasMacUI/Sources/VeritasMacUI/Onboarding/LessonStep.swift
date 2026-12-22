@@ -69,7 +69,7 @@ struct LessonBoard: View {
 					envelopeTile(envelope)
 				}
 			}
-			Text(lesson.isComplete ? "" : note ?? OnboardingWords.Lesson.clickNote)
+			Text(lesson.isComplete ? "" : note ?? "")
 				.font(.text(.body))
 				.foregroundStyle(.textSecondary)
 				.frame(minHeight: 20, alignment: .leading)

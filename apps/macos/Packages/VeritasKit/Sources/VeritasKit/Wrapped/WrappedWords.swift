@@ -13,8 +13,11 @@ public enum WrappedWords {
 
 	/// The wall's title. A plain String, so the year never takes a grouping separator.
 	public static func wallTitle(_ year: Int32) -> String {
-		"\(String(year)), all of it."
+		"That was \(String(year))."
 	}
+
+	/// The Next button on the last moment, which opens the wall.
+	public static let showTheWholeYear = "Show the whole year"
 
 	/// The story's foot: the budget and the year, joined by a middle dot.
 	public static func credit(budget: String, year: Int32) -> String {

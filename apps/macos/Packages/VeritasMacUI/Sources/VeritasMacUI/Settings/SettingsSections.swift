@@ -307,7 +307,7 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.monthCoveredTitle, isOn: $glowsWhenCovered)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("A drain bar glows once when its envelope stops being overspent. With Reduce Motion on, nothing glows.")
+						.help("An envelope's bar glows once when it's no longer overspent. With Reduce Motion on, nothing glows.")
 						.accessibilityIdentifier("settings.monthCovered")
 				}
 				.settingsTarget("nudges.monthCovered")
@@ -316,7 +316,7 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.goalReachedTitle, isOn: $celebratesGoals)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("A goal's ring closes, a check grows in and a small burst rises when it reaches its target. With Reduce Motion on, the check simply appears.")
+						.help("When a goal reaches its target, its ring closes with a check and a small burst. With Reduce Motion on, only the check appears.")
 						.accessibilityIdentifier("settings.goalReached")
 				}
 				.settingsTarget("nudges.goalReached")
@@ -481,7 +481,7 @@ struct SeasonalSettingsRows: View {
 				Toggle(SeasonalWords.masterTitle, isOn: $enabled)
 					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
-					.help("Snow in December, fireworks at New Year, leaves in Thanksgiving week, a pumpkin coin on Halloween and the budget's birthday, behind the sidebar's logo.")
+					.help("Small drawings for a few days of the year, behind the sidebar's logo and, in December, in Wrapped.")
 					.accessibilityIdentifier("settings.seasonal")
 			}
 			.settingsTarget("appearance.seasonal")

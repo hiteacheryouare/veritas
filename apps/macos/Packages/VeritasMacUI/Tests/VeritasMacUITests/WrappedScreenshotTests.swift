@@ -179,7 +179,7 @@ struct WrappedScreenshotTests {
 	}
 
 	@Test func theWallTitleAndCreditNeverGroupTheYear() {
-		#expect(WrappedWords.wallTitle(2026) == "2026, all of it.")
+		#expect(WrappedWords.wallTitle(2026) == "That was 2026.")
 		#expect(WrappedWords.credit(budget: "Household", year: 2026) == "Household · 2026")
 		#expect(WrappedWords.watch(2026) == "Watch 2026 Wrapped")
 	}

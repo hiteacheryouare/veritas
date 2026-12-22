@@ -93,7 +93,7 @@ final class WrappedJourneyTests: XCTestCase {
 		app.typeKey(.end, modifierFlags: [])
 		let wall = app.descendants(matching: .any)["wrapped.wall"]
 		XCTAssertTrue(wall.waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["2026, all of it."].exists, "the year has no grouping separator")
+		XCTAssertTrue(app.staticTexts["That was 2026."].exists, "the year has no grouping separator")
 		XCTAssertFalse(app.descendants(matching: .any)["wrapped.wall.opening"].exists, "the opening isn't a tile")
 		for kind in ["ledger", "category", "payee", "paidDown", "shape", "quietDays", "goals", "netWorth"] {
 			XCTAssertTrue(app.descendants(matching: .any)["wrapped.wall.\(kind)"].exists, kind)
