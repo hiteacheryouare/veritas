@@ -112,6 +112,7 @@ struct SidebarView: View {
 			}
 		}
 		.listStyle(.sidebar)
+		.sharesSidebarBalanceColumn((model.overview?.accountGroups ?? []).flatMap(\.accounts).map { model.format.amount($0.balance) })
 		.takeover(item: $typing, size: .medium) { AccountTypeSheet(model: $0) }
 		.background(NoSystemHighlight())
 		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.document)) {
@@ -442,9 +443,44 @@ private struct SidebarGroupHeader: View {
 	}
 }
 
+extension EnvironmentValues {
+	/// The widest balance in the sidebar, which every account row keeps room for.
+	@Entry var sidebarBalanceColumn: CGFloat?
+}
+
+extension View {
+	/// Measures the widest of `balances` and gives every account row inside that
+	/// width for its balance, so the rows give up their tile and name together,
+	/// as the Accounts screen's figures share one column.
+	func sharesSidebarBalanceColumn(_ balances: [String]) -> some View {
+		modifier(SidebarBalanceColumn(balances: Array(Set(balances)).sorted()))
+	}
+}
+
+private struct SidebarBalanceColumn: ViewModifier {
+	let balances: [String]
+	@State private var width: CGFloat?
+
+	func body(content: Content) -> some View {
+		content
+			.environment(\.sidebarBalanceColumn, width)
+			.background {
+				ZStack {
+					ForEach(balances, id: \.self) { balance in
+						Text(balance).font(.figures(.body)).fontWeight(.medium).fixedSize()
+					}
+				}
+				.hidden()
+				.accessibilityHidden(true)
+				.onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { width = $0 }
+			}
+	}
+}
+
 /// An account and its balance. The balance always shows whole: the name gives
 /// way first, down to a few letters. When even that won't fit beside the
-/// balance the tile steps aside, and then the name.
+/// balance the tile steps aside, and then the name. Every row keeps room for
+/// the sidebar's widest balance, so they all make the same choice.
 struct SidebarAccountRow: View {
 	static let nameMinimum: CGFloat = 36
 
@@ -452,6 +488,7 @@ struct SidebarAccountRow: View {
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
 	let isCurrent: Bool
+	@Environment(\.sidebarBalanceColumn) private var balanceColumn
 
 	private var balance: String { format.amount(account.balance) }
 
@@ -492,8 +529,9 @@ struct SidebarAccountRow: View {
 				.foregroundStyle(account.isInactive && !isCurrent ? Color.textTertiary : Color.textPrimary)
 				.lineLimit(1)
 				.fixedSize()
-				.layoutPriority(1)
 				.reportsFrame("sidebar.balance.\(account.id)")
+				.frame(minWidth: balanceColumn ?? 0, alignment: .trailing)
+				.layoutPriority(1)
 		}
 	}
 }
