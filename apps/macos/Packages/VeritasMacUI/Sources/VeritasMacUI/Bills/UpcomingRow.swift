@@ -13,6 +13,7 @@ struct UpcomingRow: View {
 	let openPay: () -> Void
 	let closePay: () -> Void
 	@State private var confirmsPostToday = false
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var bill: BillSummary? { model.bill(item.billId) }
 	private var name: String { item.name ?? item.payeeName ?? "Unnamed bill" }
@@ -107,7 +108,9 @@ struct UpcomingRow: View {
 			Button("Post today") { requestPostToday() }
 			Divider()
 			Button("Pause") { Task { await model.pause(item.billId) } }
-			Button("End") { Task { await model.end(item.billId) } }
+			Button("End") {
+				Task { if await model.end(item.billId) { toasts?.offerUndo("Ended \(name)", in: model.workspace) } }
+			}
 		}
 		.labelStyle(.iconOnly)
 		.fixedSize()

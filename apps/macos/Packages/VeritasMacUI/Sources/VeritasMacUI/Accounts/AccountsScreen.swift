@@ -367,11 +367,17 @@ private struct CloseAccountSheet: View {
 	@State private var envelopes: [EnvelopeGroup] = []
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.identities) private var identities
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(model: AccountsModel, account: AccountDetail, workspace: WorkspaceModel) {
 		self.model = model
 		self.account = account
 		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: account.id))
+	}
+
+	private func closed() {
+		dismiss()
+		toasts?.offerUndo("Closed \(account.name)", in: model.workspace)
 	}
 
 	var body: some View {
@@ -387,9 +393,9 @@ private struct CloseAccountSheet: View {
 							problem = closingValue.problem
 							return
 						}
-						if await model.closeValued(account.id, date: CivilDate.text(closingDate), value: value, inline: { problem = $0 }) { dismiss() }
+						if await model.closeValued(account.id, date: CivilDate.text(closingDate), value: value, inline: { problem = $0 }) { closed() }
 					} else if await model.close(account.id, transferTo: destination, category: category) {
-						dismiss()
+						closed()
 					}
 				}
 			}

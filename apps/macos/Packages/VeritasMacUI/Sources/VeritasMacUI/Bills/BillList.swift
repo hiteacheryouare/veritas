@@ -79,6 +79,7 @@ private struct BillRow: View {
 	let bill: BillSummary
 	let model: BillsModel
 	let showsDetails: Bool
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	/// MIG-6.2: the Veritas display name first, then Actual's, then the payee.
 	private var name: String { bill.displayName ?? bill.name ?? bill.payeeName ?? "Unnamed bill" }
@@ -190,7 +191,9 @@ private struct BillRow: View {
 		if isActive {
 			Button("Pause") { Task { await model.pause(bill.id) } }
 				.disabled(model.isReadOnly)
-			Button("End") { Task { await model.end(bill.id) } }
+			Button("End") {
+				Task { if await model.end(bill.id) { toasts?.offerUndo("Ended \(name)", in: model.workspace) } }
+			}
 				.disabled(model.isReadOnly)
 		} else {
 			Button("Resume") { Task { await model.resume(bill.id) } }
