@@ -35,7 +35,7 @@ struct SuggestionUndoToastTests {
 			try await importSuggestion(workspace, try await proposalText(workspace))
 			let before = await state(workspace)
 			let steps = workspace.stepCount
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 
 			await approve(workspace, toasts)
 
@@ -73,7 +73,7 @@ struct SuggestionUndoToastTests {
 			try await importSuggestion(workspace, try await proposalText(workspace, expecting: "1.00"))
 			let before = await state(workspace)
 			let steps = workspace.stepCount
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 
 			await approve(workspace, toasts)
 

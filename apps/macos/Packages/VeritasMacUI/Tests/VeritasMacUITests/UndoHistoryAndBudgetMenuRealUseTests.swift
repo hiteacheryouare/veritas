@@ -29,7 +29,7 @@ struct CloseUndoToastMoneyTests {
 			try #require(funded.available == 30_000)
 			let nowBefore = try #require(await workspace.budgetMonth(now))
 			let laterBefore = try #require(await workspace.budgetMonth(later))
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 
 			try #require(await goals.close(funded, releaseTo: J.groceries, alsoMoveLater: true))
 			toasts.offerUndo("Closed \(funded.name)", in: workspace)
@@ -55,7 +55,7 @@ struct CloseUndoToastMoneyTests {
 			let accountsBefore = accounts.open + accounts.closed
 			let month = BudgetScreenModel.currentMonth()
 			let budgetBefore = try #require(await workspace.budgetMonth(month))
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 
 			try #require(await accounts.close(wallet.id, transferTo: Self.brokerage, category: J.groceries))
 			toasts.offerUndo("Closed \(wallet.name)", in: workspace)
@@ -75,7 +75,7 @@ struct CloseUndoToastMoneyTests {
 			let bill = try #require(bills.bills.first { $0.state == .active && $0.nextDate != nil })
 			let timeline = bills.timeline
 			let tray = bills.tray
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 
 			try #require(await bills.end(bill.id))
 			toasts.offerUndo("Ended \(bill.name ?? "")", in: workspace)

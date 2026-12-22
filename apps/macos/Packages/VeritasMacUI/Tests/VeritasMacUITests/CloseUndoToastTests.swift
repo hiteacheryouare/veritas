@@ -21,7 +21,7 @@ struct CloseUndoToastTests {
 			let checking = try #require(accounts.open.first { $0.id == J.checking })
 			try #require(savings.total != 0, "a balance that has to move")
 			let steps = workspace.stepCount
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 			let window = TakeoverWindow {
 				PresentedOnce(size: .small) { CloseAccountSheet(model: accounts, account: savings, workspace: workspace, destination: checking.id) }
 					.environment(toasts)
@@ -54,7 +54,7 @@ struct CloseUndoToastTests {
 			await bills.load()
 			let bill = try #require(bills.bills.first { $0.state == .active })
 			let name = try #require(bill.displayName ?? bill.name ?? bill.payeeName)
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 
 			await bills.endOfferingUndo(bill.id, toasts: toasts)
 			#expect(bills.bills.first { $0.id == bill.id }?.state != .active)
@@ -77,7 +77,7 @@ struct CloseUndoToastTests {
 			try #require(await bills.save(), "a bill with only an account and an amount")
 			let bill = try #require(bills.bills.first { !before.contains($0.id) })
 			try #require(bill.displayName == nil && bill.name == nil && bill.payeeName == nil, "it has nothing to be called by")
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 
 			await bills.endOfferingUndo(bill.id, toasts: toasts)
 
@@ -91,7 +91,7 @@ struct CloseUndoToastTests {
 	@Test func closingAGoalOffersUndoAndUndoReopensIt() async throws {
 		try await withAllFeaturesBudget { workspace in
 			let (goals, goal) = try await bike(in: workspace)
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 			try await closeWithReturn(goal, goals: goals, toasts: toasts)
 			#expect(toasts.current?.message == "Closed \(goal.name)")
 			await goals.load()
@@ -106,7 +106,7 @@ struct CloseUndoToastTests {
 	@Test func aStepAfterTheCloseLeavesTheToastsUndoAlone() async throws {
 		try await withAllFeaturesBudget { workspace in
 			let (goals, goal) = try await bike(in: workspace)
-			let toasts = ToastCenter()
+			let toasts = ToastCenter.held()
 			try await closeWithReturn(goal, goals: goals, toasts: toasts)
 			try #require(await workspace.perform(.setBudget(month: J.october, categoryId: J.groceries, amount: 22_200)))
 			let steps = workspace.stepCount
@@ -137,5 +137,14 @@ struct CloseUndoToastTests {
 		await window.press(.return)
 		try #require(await window.until { toasts.current != nil }, "Return closes the goal and offers Undo")
 		#expect(await window.until { !window.center.isActive })
+	}
+}
+
+extension ToastCenter {
+	/// A toast the pointer rests on stays until Undo, however slow the runner.
+	static func held() -> ToastCenter {
+		let toasts = ToastCenter()
+		toasts.isHovered = true
+		return toasts
 	}
 }
