@@ -21,7 +21,7 @@ private struct ValueBelowZeroPrompt: ViewModifier {
 			) { prompt in
 				Button("Continue", role: .cancel) {}
 					.accessibilityIdentifier("valueBelowZero.continue")
-				Button("Update value…") {
+				Button("Update Value…") {
 					Task { await model.updateValue(after: prompt) }
 				}
 				.accessibilityIdentifier("valueBelowZero.update")

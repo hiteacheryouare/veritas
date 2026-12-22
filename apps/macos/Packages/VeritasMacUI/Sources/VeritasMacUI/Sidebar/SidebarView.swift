@@ -278,11 +278,11 @@ private struct SectionRow: View {
 				Button("Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
 					.disabled(!layout.canMoveVisible(screen, by: 1))
 				Divider()
-				Button("Hide From Sidebar") { arrange { $0.setHidden(screen, true) } }
+				Button("Hide from Sidebar") { arrange { $0.setHidden(screen, true) } }
 					.disabled(layout.visible.count <= 1)
 			}
-			.accessibilityAction(named: "Move up") { arrange { $0.moveVisible(screen, by: -1) } }
-			.accessibilityAction(named: "Move down") { arrange { $0.moveVisible(screen, by: 1) } }
+			.accessibilityAction(named: "Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
+			.accessibilityAction(named: "Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
 			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
 	}
 }

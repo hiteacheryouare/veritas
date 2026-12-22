@@ -106,19 +106,19 @@ public enum ErrorPresentation: Hashable, Sendable {
 	private static func storage(during operation: Operation) -> ErrorAlert {
 		switch operation {
 		case .change:
-			ErrorAlert(title: "Couldn't save that change", message: "Nothing was lost.", offersRetry: true)
+			ErrorAlert(title: "Couldn't save that change", offersRetry: true)
 		case .open:
-			ErrorAlert(title: "Couldn't open this budget", message: "Nothing in it was changed.", offersRetry: true)
+			ErrorAlert(title: "Couldn't open this budget", offersRetry: true)
 		case .creating:
-			ErrorAlert(title: "Couldn't create the budget", message: "Nothing was saved.", offersRetry: true)
+			ErrorAlert(title: "Couldn't create the budget", offersRetry: true)
 		case .importing:
-			ErrorAlert(title: "Couldn't import that budget", message: "Your Actual export wasn't changed.", offersRetry: true)
+			ErrorAlert(title: "Couldn't import that budget", offersRetry: true)
 		case .export:
-			ErrorAlert(title: "Couldn't export this budget", message: "Nothing in it was changed.", offersRetry: true)
+			ErrorAlert(title: "Couldn't export this budget", offersRetry: true)
 		}
 	}
 
 	private static func bug(details: String) -> ErrorAlert {
-		ErrorAlert(title: "Veritas hit a bug", message: "Your budget wasn't changed.", details: details)
+		ErrorAlert(title: "We hit a bug", message: "Copy the details to include them in a bug report.", details: details)
 	}
 }

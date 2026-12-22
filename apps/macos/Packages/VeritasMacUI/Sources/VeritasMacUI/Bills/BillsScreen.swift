@@ -72,7 +72,7 @@ struct BillsScreen: View {
 				Button {
 					model.startNew()
 				} label: {
-					Label("New bill", systemImage: "plus")
+					Label("New Bill", systemImage: "plus")
 				}
 				.buttonStyle(.primary)
 				.labelStyle(.titleAndIcon)
@@ -94,7 +94,7 @@ struct BillsScreen: View {
 	private var upcoming: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			SectionTitle("Upcoming")
-			Explainer("A bill is anything that repeats or is due on a date. Mark it paid and the transaction is added for you.")
+			Explainer("A bill is anything that repeats or comes due on a date, and marking one paid adds its transaction for you.")
 			if model.tray.isEmpty {
 				Moment("Nothing due in the next 7 days", emoji: "🎉")
 					.font(.text(.body))

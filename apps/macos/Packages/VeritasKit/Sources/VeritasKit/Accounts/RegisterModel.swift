@@ -269,7 +269,7 @@ public final class RegisterModel {
 	/// "Checking: To Car loan 331.80, Loan interest 80.20", for a payment's confirmation.
 	public func describe(_ payment: RegisterRow) -> String {
 		let lines = payment.lines.map { line in
-			let name = line.transferAccountId == nil ? (line.categoryName ?? "Uncategorized") : "To \(line.payeeName ?? "")"
+			let name = line.transferAccountId == nil ? (line.categoryName ?? EnvelopeWords.uncategorized) : "To \(line.payeeName ?? "")"
 			return "\(name) \(format.amount(abs(line.amount)))"
 		}
 		return "\(payment.accountName): \(lines.joined(separator: ", "))"

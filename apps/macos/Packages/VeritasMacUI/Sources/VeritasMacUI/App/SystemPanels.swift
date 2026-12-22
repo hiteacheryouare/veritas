@@ -12,7 +12,7 @@ extension UTType {
 final class SystemPanels: DocumentPanels {
 	func saveLocation(suggesting fileName: String) async -> URL? {
 		let panel = NSSavePanel()
-		panel.title = "Save New Budget"
+		panel.title = "Save new budget"
 		panel.prompt = "Save"
 		panel.nameFieldStringValue = fileName
 		panel.allowedContentTypes = [.veritasBudget]
@@ -34,7 +34,7 @@ final class SystemPanels: DocumentPanels {
 
 	func saveElsewhere(suggesting fileName: String) async -> URL? {
 		let panel = NSSavePanel()
-		panel.title = "Save Budget"
+		panel.title = "Save budget"
 		panel.prompt = "Save"
 		panel.nameFieldStringValue = fileName
 		panel.allowedContentTypes = [.veritasBudget]
@@ -46,7 +46,7 @@ final class SystemPanels: DocumentPanels {
 
 	func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL? {
 		let panel = NSSavePanel()
-		panel.title = "Save the Version You Don't Keep"
+		panel.title = "Save the version you don't keep"
 		panel.prompt = "Save"
 		panel.nameFieldStringValue = fileName
 		panel.allowedContentTypes = [.veritasBudget]
@@ -59,7 +59,7 @@ final class SystemPanels: DocumentPanels {
 	/// Already on the document's folder, so Allow is one click.
 	func folderToWatch(startingAt folder: URL) async -> URL? {
 		let panel = NSOpenPanel()
-		panel.title = "Watch Folder"
+		panel.title = "Watch a folder"
 		panel.prompt = DocumentWords.folderAllow
 		panel.canChooseFiles = false
 		panel.canChooseDirectories = true

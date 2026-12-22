@@ -14,7 +14,7 @@ extension View {
 			title: { "Delete \($0.title)?" },
 			message: { deletion in
 				deletion.isOpen
-					? "Veritas closes it, then moves \(deletion.document.lastPathComponent) to the Trash."
+					? "We'll close it and move \(deletion.document.lastPathComponent) to the Trash."
 					: "\(deletion.document.lastPathComponent) moves to the Trash."
 			}
 		) { deletion in

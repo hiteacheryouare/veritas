@@ -145,7 +145,7 @@ final class AccountsJourneyTests: XCTestCase {
 	func testMovingMoneyOutOfTheBudgetAsksWhatItsFor() {
 		// R-XFER-1, R-XFER-4
 		let app = openChecking()
-		chooseFromMore(app, "register.more", item: "Move money")
+		chooseFromMore(app, "register.more", item: "Move Money")
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.popUpButtons["moveMoney.to"].click()
@@ -173,7 +173,7 @@ final class AccountsJourneyTests: XCTestCase {
 	func testPayingTheLoanSplitsPrincipalAndInterest() {
 		// R-DEBT-2, DEBT-3: filled from the last payment.
 		let app = openChecking()
-		chooseFromMore(app, "register.more", item: "Move money")
+		chooseFromMore(app, "register.more", item: "Move Money")
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.popUpButtons["moveMoney.to"].click()
@@ -249,7 +249,7 @@ final class AccountsJourneyTests: XCTestCase {
 		XCTAssertTrue(waitUntil { self.text(count) == "2 transactions" }, text(count))
 		table.staticTexts["Corner Bistro"].firstMatch.rightClick()
 		app.menuItems["Delete Transaction"].click()
-		app.buttons["Delete"].click()
+		app.buttons["Delete Transaction"].click()
 		XCTAssertTrue(waitUntil { self.text(count) == "1 transaction" }, text(count))
 	}
 

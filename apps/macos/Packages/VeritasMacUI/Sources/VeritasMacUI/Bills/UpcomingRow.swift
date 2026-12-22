@@ -82,7 +82,7 @@ struct UpcomingRow: View {
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier("upcoming.\(item.billId)")
 		.takeoverConfirm(BillWords.postTodayConfirm(item.date, isIncome: item.isIncome), isPresented: $confirmsPostToday) {
-			Button("Post today") { postToday() }
+			Button("Post Today") { postToday() }
 		}
 	}
 
@@ -105,7 +105,7 @@ struct UpcomingRow: View {
 			if item.date != model.today {
 				Button(BillWords.postFor(item.date)) { Task { await model.postNow(item.billId, datedToday: false) } }
 			}
-			Button("Post today") { requestPostToday() }
+			Button("Post Today") { requestPostToday() }
 			Divider()
 			Button("Pause") { Task { await model.pause(item.billId) } }
 			Button("End") {

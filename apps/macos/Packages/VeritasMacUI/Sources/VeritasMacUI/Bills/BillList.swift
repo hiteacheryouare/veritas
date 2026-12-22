@@ -33,7 +33,7 @@ struct BillList: View {
 			}
 			if bills.isEmpty {
 				EmptyState(titles: DelightWords.Empty.billsTitles, symbol: "calendar", message: DelightWords.Empty.billsMessage) {
-					Button("New bill") { model.startNew() }
+					Button("New Bill") { model.startNew() }
 						.buttonStyle(.primary)
 						.controlSize(.large)
 						.disabled(model.isReadOnly)

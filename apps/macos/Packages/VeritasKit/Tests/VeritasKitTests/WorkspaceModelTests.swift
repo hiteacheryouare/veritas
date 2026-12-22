@@ -95,7 +95,7 @@ struct WorkspaceModelTests {
 		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Another.csv")
 		model.csvSheetDismissed()
 		#expect(!model.isYnabPickerShown, "opening another CSV review withdraws the request")
-		#expect(CsvWords.notice(.ynabRegister) == "This is a YNAB register. Import from YNAB keeps starting balances, transfers and splits.")
+		#expect(CsvWords.notice(.ynabRegister) == "This is a YNAB register, and importing it with File › Import › From YNAB… keeps its starting balances, splits and money moved between accounts.")
 	}
 
 	@Test func aFailedJsonOrCsvExportIsShownAndGivesNoFile() async {

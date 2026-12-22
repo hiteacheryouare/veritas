@@ -324,9 +324,9 @@ struct BudgetScreenTests {
 
 	@Test func movingHistoryAcrossTaxBucketsWarnsAsTax8Says() {
 		#expect(TaxBuckets.mergeWarning(source: "Gifts", sourceBucket: "charitable", target: "Dining out", targetBucket: nil)
-			== "Gifts is in tax bucket Charitable giving. Dining out has none. Its rows will count under Dining out.")
+			== "Gifts is in tax bucket Charitable giving and Dining out has none, so its rows will count under Dining out.")
 		#expect(TaxBuckets.mergeWarning(source: "Doctor", sourceBucket: "medical", target: "Pharmacy", targetBucket: "hsa")
-			== "Doctor is in tax bucket Medical. Pharmacy has HSA contributions. Its rows will count under Pharmacy.")
+			== "Doctor is in tax bucket Medical and Pharmacy has HSA contributions, so its rows will count under Pharmacy.")
 		#expect(TaxBuckets.mergeWarning(source: "Doctor", sourceBucket: "medical", target: "Pharmacy", targetBucket: "medical") == nil)
 		#expect(TaxBuckets.mergeWarning(source: "Dining", sourceBucket: nil, target: "Gifts", targetBucket: "charitable") == nil)
 	}

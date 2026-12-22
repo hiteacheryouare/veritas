@@ -44,7 +44,7 @@ struct MoveBudgetSheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Move budget", action: move)
+			Button("Move Budget", action: move)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(sameEnvelope != nil)
@@ -55,7 +55,7 @@ struct MoveBudgetSheet: View {
 	}
 
 	private var sameEnvelope: String? {
-		from == to ? "Choose two different places." : nil
+		from == to ? "From and To can't be the same." : nil
 	}
 
 	private func move() {
@@ -250,7 +250,7 @@ struct NoteEditor: View {
 				Button("Cancel", role: .cancel, action: close)
 					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
-				Button("Save note") {
+				Button("Save Note") {
 					Task {
 						await save(text)
 						close()

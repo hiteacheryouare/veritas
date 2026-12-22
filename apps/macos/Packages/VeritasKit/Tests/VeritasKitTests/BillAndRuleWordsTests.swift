@@ -9,7 +9,7 @@ struct BillAndRuleWordsTests {
 	@Test func incomeReadsReceived() {
 		#expect(BillWords.paid(isIncome: false) == "Paid")
 		#expect(BillWords.paid(isIncome: true) == "Received")
-		#expect(BillWords.markPaid(isIncome: true) == "Mark received")
+		#expect(BillWords.markPaid(isIncome: true) == "Mark Received")
 		#expect(BillWords.paidOn(isIncome: true) == "Received on")
 		#expect(BillWords.status(.paid, isIncome: true) == "Received")
 		#expect(BillWords.status(.paid, isIncome: false) == "Paid")
@@ -18,7 +18,7 @@ struct BillAndRuleWordsTests {
 
 	@Test func aBillWithMoreThanTheEditorShowsNeverSaysRule() {
 		// PLAN §10: Ryan never sees the word "rule" while creating or editing a bill.
-		#expect(BillWords.customParts == "Has settings Veritas can't edit. Kept in the export.")
+		#expect(BillWords.customParts == "Some of this bill's settings can't be edited here, and saving keeps them.")
 		let words = [BillWords.customParts] + [BillAmountKind.about, .between].compactMap(BillWords.estimate)
 		#expect(!words.contains { $0.localizedCaseInsensitiveContains("rule") })
 	}
@@ -62,7 +62,7 @@ struct BillAndRuleWordsTests {
 	}
 
 	@Test func anEmptyPayeeOrCategoryReadsByName() {
-		#expect(RuleWords.change(.id(id: nil), on: .category, names: names, format: format) == "No category")
+		#expect(RuleWords.change(.id(id: nil), on: .category, names: names, format: format) == "Uncategorized")
 		#expect(RuleWords.change(.id(id: nil), on: .payee, names: names, format: format) == "No payee")
 		#expect(RuleWords.change(.nothing, on: .notes, names: names, format: format) == "No notes")
 		#expect(RuleWords.change(.text(text: ""), on: .notes, names: names, format: format) == "No notes")

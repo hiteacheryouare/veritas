@@ -273,7 +273,7 @@ private struct NetProfitTable: View {
 		if row.canExpand {
 			Button { model.toggle(row.line) } label: { label.contentShape(.rect) }
 				.buttonStyle(.plain)
-				.accessibilityLabel("\(row.title), \(model.expanded.contains(row.line) ? "hide" : "show") categories")
+				.accessibilityLabel("\(row.title), \(model.expanded.contains(row.line) ? "hide" : "show") envelopes")
 				.accessibilityIdentifier("netProfit.expand.\(row.id)")
 		} else {
 			label

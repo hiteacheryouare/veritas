@@ -48,7 +48,7 @@ pub enum PaymentChoice {
 	Keep,
 }
 
-/// The answer to "Which category holds your income?" (YNAB-5.2).
+/// The answer to "Which YNAB category holds your income?" (YNAB-5.2).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum IncomeAnswer {
 	#[default]
@@ -174,7 +174,7 @@ pub enum Blocker {
 	AccountTypes {
 		accounts: Vec<String>,
 	},
-	/// "Which category holds your income?" has no answer.
+	/// "Which YNAB category holds your income?" has no answer.
 	Income,
 	/// Two names that Actual would refuse to keep apart, or an empty name.
 	Names {

@@ -153,8 +153,8 @@ private struct EventFields: View {
 	}
 
 	@ViewBuilder private func categoryRow(_ groups: [EnvelopeGroup], optional: Bool) -> some View {
-		LabeledRow("Category") {
-			Picker("Category", selection: $draft.categoryID) {
+		LabeledRow("Envelope") {
+			Picker("Envelope", selection: $draft.categoryID) {
 				Text(optional ? "None" : "Choose").tag(String?.none)
 				categoryOptions(groups)
 			}
@@ -305,7 +305,7 @@ struct EventSheet: View {
 		} footer: {
 			Button("Cancel") { dismiss() }
 				.buttonStyle(.secondary)
-			Button(editing.event == nil ? "Add event" : "Save", action: save)
+			Button(editing.event == nil ? "Add Event" : "Save", action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("whatIf.save")
@@ -370,7 +370,7 @@ struct NewWhatIfSheet: View {
 		} footer: {
 			Button("Cancel") { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Add what-if", action: save)
+			Button("Add What-If", action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(newWhatIf.trimmedName.isEmpty)

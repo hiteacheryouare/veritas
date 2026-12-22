@@ -153,7 +153,7 @@ struct BridgeModelTests {
 		try? await Task.sleep(for: .milliseconds(300))
 		#expect(model.isOn, "the budget is still shared by its other window")
 		#expect(!model.isEngaged)
-		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(model.problem == "AI apps can't use this budget while it's read-only.")
 		#expect(session.writes.isEmpty)
 		#expect(session.ingests == 0)
 		#expect(FileManager.default.fileExists(atPath: waiting.path(percentEncoded: false)), "the proposal stays for the window that can take it")
@@ -177,7 +177,7 @@ struct BridgeModelTests {
 		await model.becameReadOnly()
 		#expect(model.isOn, "the setting stays on")
 		#expect(!model.isEngaged)
-		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(model.problem == "AI apps can't use this budget while it's read-only.")
 		let waiting = try leaveProposal(named: "one.json")
 		model.noteChange()
 		try? await Task.sleep(for: .milliseconds(300))
@@ -207,7 +207,7 @@ struct BridgeModelTests {
 		_ = try leaveProposal(named: "one.json")
 		await settle { !model.isEngaged }
 		#expect(!model.isEngaged)
-		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(model.problem == "AI apps can't use this budget while it's read-only.")
 		#expect(session.ingests == 0)
 		let free = try holdBridgePresence(folder: folder.path(percentEncoded: false))
 		_ = free
@@ -403,10 +403,10 @@ struct BridgeInASecondWindowTests {
 		#expect(workspace.readOnly == .openElsewhere)
 		for _ in 0..<100 where bridge.isEngaged { try? await Task.sleep(for: .milliseconds(10)) }
 		#expect(!bridge.isEngaged)
-		#expect(bridge.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(bridge.problem == "AI apps can't use this budget while it's read-only.")
 		#expect(
 			workspace.readOnlyNotice?.message
-				== "This budget is open in another window, so it's read-only here. Close it there to edit it. AI apps can't use this budget while it is read-only."
+				== "This budget is open in another window, so it's read-only here. Close it there to edit it. AI apps can't use this budget while it's read-only."
 		)
 		do {
 			let free = try holdBridgePresence(folder: folder.path(percentEncoded: false))

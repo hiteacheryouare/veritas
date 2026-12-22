@@ -270,7 +270,7 @@ private struct ProposalCardView: View {
 			HStack {
 				Button(model.approveTitle(card)) {
 					Task {
-						if await model.approve(card) { toasts?.offerUndo("Approved the suggestion", in: workspace) }
+						if await model.approve(card) { toasts?.offerUndo(ProposalWords.approved(card.op), in: workspace) }
 					}
 				}
 					.buttonStyle(.secondary)
@@ -326,7 +326,7 @@ private struct UnresolvedPicker: View {
 						.foregroundStyle(.textSecondary)
 				}
 			} else {
-				Text("The AI asked for \u{201C}\(item.asked)\u{201D}.")
+				Text("The AI app asked for \u{201C}\(item.asked)\u{201D}.")
 					.font(.text(.body))
 			}
 			Picker("Choose a \(ProposalWords.noun(item.kind))", selection: Binding(

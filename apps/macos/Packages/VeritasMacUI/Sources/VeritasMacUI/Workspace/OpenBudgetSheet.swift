@@ -16,7 +16,7 @@ struct OpenBudgetSheet: View {
 		TakeoverDialog("Open budget") {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if recents.entries.isEmpty {
-					EmptyState("No recent budgets", symbol: "folder", message: "Budgets you open show here. Open Other… finds a budget file.")
+					EmptyState("No recent budgets", symbol: "folder", message: "Budgets you open show up here, and Open Other… finds any other budget file.")
 				} else {
 					List(recents.entries, selection: $selection) { budget in
 						HStack {

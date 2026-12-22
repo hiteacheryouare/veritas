@@ -9,7 +9,7 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 | Kind | Built from | Look | Use |
 |---|---|---|---|
 | `.primary` | `.glassProminent`, `.tint(accent.fill)` | Prominent glass in the accent, `accent.on-fill` label, semibold | The one action a view or dialog is for: Save, Add transaction, Import. One per view |
-| `.secondary` | `.glass` | Clear glass, `text-primary` label, medium | Every other button with a background: Cancel, Choose…, Back up now |
+| `.secondary` | `.glass` | Clear glass, `text-primary` label, medium | Every other button with a background: Cancel, Choose…, Back Up Now |
 | `.ghost` | Veritas | `accent.ink` label, no fill; `accent.soft` on hover, `accent.wash-strong` pressed | Actions among content: Show all, Clear, a row's Paid. Not `.plain`, which SwiftUI owns |
 | `.destructive` | `.glass` | Clear glass, `danger.ink` label | Delete, Discard, Remove, where a confirm follows |
 | `.destructiveProminent` | `.glassProminent`, `.tint(danger.fill)` | Prominent glass in red, `danger.on-fill` label | Only the confirming button of a danger confirm |
@@ -124,7 +124,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 - System sidebar list; symbol in `text-secondary`, label in `text-primary`; the current row on neutral `surface-selected`.
 - A count is the system `.badge(n)`, only when something waits on the person.
-- Section rows drag to reorder (`.onMove`), with a context menu: Move Up, Move Down, Hide From Sidebar. See `layouts.md` §8.
+- Section rows drag to reorder (`.onMove`), with a context menu: Move Up, Move Down, Hide from Sidebar. See `layouts.md` §8.
 - The budget switcher's context menu starts with Rename…, which edits the name in place.
 
 ## Accent picker

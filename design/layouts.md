@@ -252,7 +252,7 @@ Sidebar row: "Magic Money", symbol `wand.and.stars`, with a `.badge(n)` when sug
 
 ```
 │        Connect an AI app                                     text-title      │
-│        It reads this budget through Veritas and can suggest changes.         │
+│        It can read this budget and send back changes for you to approve.     │
 │        ┌──────────────────────────────────────────────────────────────┐      │
 │        │ [icon] Claude          Connected            [ Disconnect ]   │ 44   │
 │        │ [icon] ChatGPT         Not set up           [ Set Up… ]      │ rows │
@@ -260,16 +260,16 @@ Sidebar row: "Magic Money", symbol `wand.and.stars`, with a `.badge(n)` when sug
 │        │ Another app                                 [ Show Setup… ]  │      │
 │        └──────────────────────────────────────────────────────────────┘      │
 │                                                                              │
-│        No connection? Copy a snapshot.                     text-title        │
-│        Paste it into any AI chat, then paste the reply back here.            │
+│        Or copy a snapshot into any AI chat                 text-title        │
+│        Paste the snapshot into the chat, then paste its reply back here.     │
 │        Include  [ Last 12 months ▾ ]   [✓] Payee names  [✓] Notes           │
-│        [ Copy Snapshot and Instructions ]  [ Paste a Reply… ]                │
+│        [ Copy Snapshot and Instructions ]  [ Paste a Reply ]                 │
 │          primary                            secondary                        │
 ```
 
 - Column 680, centered. Two blocks, `space-6` apart, each a card.
 - Set Up… opens a medium takeover with the real steps for that app (numbered, because they are a sequence) and Copy.
-- Paste a Reply… reads the clipboard; changes it finds become a suggestion.
+- Paste a Reply reads the clipboard; changes it finds become a suggestion.
 - Status words are text, not dots.
 
 ### Suggestions
@@ -362,7 +362,7 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
   - From YNAB…
   - ---
   - Bank File (OFX, QFX, QIF)…
-  - CSV From Another App…
+  - CSV from Another App…
   - ---
   - Saved CSV Mappings…
 - Export ▸
@@ -375,7 +375,7 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
 - Watch Folder for Copies…
 - ---
 - Back Up Now
-- Restore From Snapshot…
+- Restore from Snapshot…
 - ---
 - Rename Budget…
 - Show Budget in Finder
@@ -437,8 +437,8 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
 
 **Magic Money**
 - Ask Mo Nee ⇧⌘A
-- Connect an AI App…
-- Copy Snapshot for AI… (was "Share with an AI…")
+- Connect an AI App
+- Copy a Snapshot for an AI App… (was "Share with an AI…")
 - Paste an AI Reply…
 - ---
 - Review Suggestions (shows the count: "Review 2 Suggestions")
@@ -484,8 +484,8 @@ Reorder:
 - Drag a section row up or down in the sidebar itself (`.onMove` on the sections' `ForEach`). The rest of the list makes room with `settle`; a 2 pt `accent.ink` line shows where it lands.
 - Accounts drag within their group. Pinned items drag within Pinned. Settings and the switcher never move.
 - The order saves at once to the same preference Settings › Screens & layout writes, so both stay in step.
-- Keyboard: ⌥⌘↑ / ⌥⌘↓ move the selected section. VoiceOver: "Move up" and "Move down" actions on each row.
-- Right-click a section row: Move Up, Move Down, ---, Hide From Sidebar. Hidden sections come back from View › Sidebar.
+- Keyboard: ⌥⌘↑ / ⌥⌘↓ move the selected section. VoiceOver: "Move Up" and "Move Down" actions on each row.
+- Right-click a section row: Move Up, Move Down, ---, Hide from Sidebar. Hidden sections come back from View › Sidebar.
 - ⌘1 to ⌘8 follow the new order, and the Go menu updates with it.
 
 Budget switcher, right-click (left-click keeps opening the budget list):
