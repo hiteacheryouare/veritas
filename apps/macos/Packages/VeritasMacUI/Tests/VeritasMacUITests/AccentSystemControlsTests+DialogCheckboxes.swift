@@ -176,13 +176,20 @@ extension AccentSystemControlsTests {
 		var failures: [String] = []
 		var measured = 0
 		for preset in AccentPreset.allCases {
-			AccentSelection.shared.choice = .preset(preset)
 			for dark in [true, false] {
 				for place in Place.allCases {
 					let size = CGSize(width: 520, height: 260)
-					let on = try snapshot(host(Placed(kind: kind, place: place, isOn: true), dark: dark, size: size))
-					let off = try snapshot(host(Placed(kind: kind, place: place, isOn: false), dark: dark, size: size))
+					var pair: (on: Pixels, off: Pixels)?
+					// ToBudgetCardTests resets the shared accent in parallel, so each pair is drawn
+					// right after the preset is set, and again if the accent changed under it.
+					for _ in 0..<3 where pair == nil {
+						AccentSelection.shared.choice = .preset(preset)
+						let on = try snapshot(host(Placed(kind: kind, place: place, isOn: true), dark: dark, size: size))
+						let off = try snapshot(host(Placed(kind: kind, place: place, isOn: false), dark: dark, size: size))
+						if AccentSelection.shared.choice == .preset(preset) { pair = (on, off) }
+					}
 					await Task.yield()
+					let (on, off) = try #require(pair, "\(preset.title) held still for one pair")
 					let label = "\(preset.title), \(dark ? "dark" : "light"), \(place.rawValue)"
 					guard let found = markContrast(on: on, off: off) else {
 						failures.append("\(label): no box drawn")
