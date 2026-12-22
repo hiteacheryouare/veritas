@@ -51,5 +51,17 @@ struct CommandPaletteTests {
 
 	@Test func nothingMatchesNonsense() {
 		#expect(index.results(for: "zzzz").isEmpty)
+		#expect(index.results(for: "…").isEmpty)
+	}
+
+	@Test(arguments: ["copy snapshot", "snapshot ai", "Copy snapshot for AI", "share with ai", "export for"])
+	func theSnapshotIsFoundByItsWordsAndItsEarlierNames(_ query: String) {
+		#expect(index.results(for: query).first?.target == .perform(.copySnapshot))
+	}
+
+	@Test func aKeywordRanksBelowEveryTitleMatch() {
+		#expect(index.results(for: "transfer").map(\.target) == [.perform(.moveMoney)])
+		#expect(index.results(for: "integrity").first?.target == .perform(.checkBudget))
+		#expect(index.results(for: "check").first?.target == .go(.account(id: "chk")))
 	}
 }

@@ -49,6 +49,20 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		}
 	}
 
+	/// Other words that find the command: earlier titles and the names people
+	/// reach for. Matching folds case, so a title that only changed casing needs none.
+	public var keywords: [String] {
+		switch self {
+		case .moveMoney: ["Transfer"]
+		case .connectAIApp: ["MCP"]
+		case .copySnapshot: ["Copy snapshot for AI", "Share with an AI", "Export for AI"]
+		case .pasteAIReply: ["Paste a reply"]
+		case .reviewSuggestions: ["Proposals"]
+		case .checkBudget: ["Budget check", "Integrity report"]
+		default: []
+		}
+	}
+
 	public var isAboutTheBudgetFile: Bool {
 		switch self {
 		case .newBudget, .openBudget, .importActual, .importYnab, .importBankFile, .importAppCsv, .csvMappings,
@@ -78,6 +92,7 @@ public struct PaletteItem: Hashable, Identifiable, Sendable {
 	public let title: String
 	public let detail: String?
 	public let target: Target
+	public var keywords: [String] = []
 
 	public var id: Target { target }
 }
@@ -88,7 +103,7 @@ public struct PaletteIndex: Sendable {
 
 	public init(accounts: [SidebarAccount], format: MoneyFormat) {
 		let commands = PaletteCommand.allCases.map {
-			PaletteItem(title: $0.title, detail: $0 == .addTransaction ? "⌘N" : nil, target: .perform($0))
+			PaletteItem(title: $0.title, detail: $0 == .addTransaction ? "⌘N" : nil, target: .perform($0), keywords: $0.keywords)
 		}
 		let everyday = commands.filter { if case .perform(let command) = $0.target { !command.isAboutTheBudgetFile } else { false } }
 		let budgetFile = commands.filter { !everyday.contains($0) }
@@ -104,24 +119,35 @@ public struct PaletteIndex: Sendable {
 		items = everyday + screens + registers + accountItems + budgetFile
 	}
 
-	/// Title prefix first, then the start of any word, then anywhere in the title.
+	/// Title prefix first, then the start of any word, then anywhere in the title,
+	/// then every typed word starting a word of the title, then the same for a keyword.
 	/// Ties keep the index's order.
 	public func results(for query: String) -> [PaletteItem] {
 		let needle = Self.fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
 		guard !needle.isEmpty else { return items }
 		return items.enumerated()
-			.compactMap { offset, item in Self.rank(of: needle, in: item.title).map { (rank: $0, offset: offset, item: item) } }
+			.compactMap { offset, item in Self.rank(of: needle, in: item).map { (rank: $0, offset: offset, item: item) } }
 			.sorted { ($0.rank, $0.offset) < ($1.rank, $1.offset) }
 			.map(\.item)
 	}
 
-	private static func rank(of needle: String, in title: String) -> Int? {
-		let haystack = fold(title)
+	private static func rank(of needle: String, in item: PaletteItem) -> Int? {
+		let haystack = fold(item.title)
 		if haystack.hasPrefix(needle) { return 0 }
-		let words = haystack.split { !$0.isLetter && !$0.isNumber }
-		if words.contains(where: { $0.hasPrefix(needle) }) { return 1 }
+		if words(haystack).contains(where: { $0.hasPrefix(needle) }) { return 1 }
 		if haystack.contains(needle) { return 2 }
+		if everyWordStartsAWord(of: needle, in: haystack) { return 3 }
+		if item.keywords.contains(where: { everyWordStartsAWord(of: needle, in: fold($0)) }) { return 4 }
 		return nil
+	}
+
+	private static func everyWordStartsAWord(of needle: String, in haystack: String) -> Bool {
+		let typed = words(needle), candidates = words(haystack)
+		return !typed.isEmpty && typed.allSatisfy { word in candidates.contains { $0.hasPrefix(word) } }
+	}
+
+	private static func words(_ text: String) -> [Substring] {
+		text.split { !$0.isLetter && !$0.isNumber }
 	}
 
 	private static func fold(_ text: String) -> String {
