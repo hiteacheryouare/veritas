@@ -46,11 +46,13 @@ struct RegisterDeletion: ViewModifier {
 		Self.consequence(of: rows, payments: payments.map(register.describe))
 	}
 
-	/// What else goes, and that Undo brings it back. A transfer whose other side is
-	/// also being deleted takes nothing extra with it.
+	/// What else goes, and that Undo brings it back. A transfer, or a split's transfer
+	/// line, takes its other side with it, unless that side is being deleted too.
 	static func consequence(of rows: [RegisterRow], payments: [String]) -> String {
 		let ids = Set(rows.map(\.id))
-		let transfers = rows.filter { $0.isTransfer && !ids.contains($0.counterpartId ?? "") }.count
+		let transferRows = rows.filter { $0.isTransfer && !ids.contains($0.counterpartId ?? "") }.count
+		let transferLines = rows.flatMap(\.lines).filter { $0.transferAccountId != nil && !ids.contains($0.counterpartId ?? "") }.count
+		let transfers = transferRows + transferLines
 		let accounts = Set(rows.map(\.accountId)).count
 		return switch (payments.count, transfers) {
 		case (1, _): "The whole payment goes too, and Undo brings it all back. \(payments[0])."
