@@ -64,7 +64,7 @@ struct UpcomingRow: View {
 							.buttonStyle(.ghost)
 							.controlSize(.small)
 							.fixedSize()
-							.reportsWidth("upcoming.\(item.billId).paid")
+							.reportsFrame("upcoming.\(item.billId).paid")
 							.accessibilityIdentifier("upcoming.\(item.billId).paid")
 						actions
 					}
@@ -170,7 +170,7 @@ private struct PayForm: View {
 				.buttonStyle(.primary)
 				.controlSize(.small)
 				.fixedSize()
-				.reportsWidth("upcoming.\(item.billId).markPaid")
+				.reportsFrame("upcoming.\(item.billId).markPaid")
 				.accessibilityIdentifier("upcoming.\(item.billId).markPaid")
 			Button("Cancel", action: close)
 				.buttonStyle(.secondary)

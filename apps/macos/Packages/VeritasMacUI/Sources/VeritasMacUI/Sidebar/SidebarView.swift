@@ -442,35 +442,59 @@ private struct SidebarGroupHeader: View {
 	}
 }
 
+/// An account and its balance. The balance always shows whole: the name gives
+/// way first, down to a few letters. When even that won't fit beside the
+/// balance the tile steps aside, and then the name.
 struct SidebarAccountRow: View {
+	static let nameMinimum: CGFloat = 36
+
 	let account: SidebarAccount
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
 	let isCurrent: Bool
 
+	private var balance: String { format.amount(account.balance) }
+
 	var body: some View {
+		ViewThatFits(in: .horizontal) {
+			line(showsName: true, showsTile: true)
+			line(showsName: true, showsTile: false)
+			line(showsName: false, showsTile: false)
+		}
+		.reportsFrame("sidebar.row.\(account.id)")
+		.fontWeight(isCurrent ? .medium : .regular)
+		.padding(.leading, 26)
+		.modifier(CurrentRowFill(isCurrent: isCurrent))
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(account.name)
+		.accessibilityValue(balance)
+		.accessibilityIdentifier("sidebar.account.\(account.id)")
+	}
+
+	private func line(showsName: Bool, showsTile: Bool) -> some View {
 		HStack(spacing: Spacing.s2) {
-			AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
-				.accessibilityHidden(true)
-				.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
-			Text(account.name)
-				.foregroundStyle(isCurrent ? Color.textPrimary : (account.isInactive ? Color.textTertiary : Color.textSecondary))
-				.lineLimit(1)
-				.truncationMode(.tail)
-			Spacer(minLength: Spacing.s2)
-			Text(format.amount(account.balance))
+			if showsTile {
+				AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
+					.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
+			}
+			if showsName {
+				Text(account.name)
+					.foregroundStyle(isCurrent ? Color.textPrimary : (account.isInactive ? Color.textTertiary : Color.textSecondary))
+					.lineLimit(1)
+					.truncationMode(.tail)
+					.frame(minWidth: Self.nameMinimum, idealWidth: Self.nameMinimum, maxWidth: .infinity, alignment: .leading)
+					.reportsFrame("sidebar.name.\(account.id)")
+			} else {
+				Spacer(minLength: 0)
+			}
+			Text(balance)
 				.font(.figures(.body))
 				.foregroundStyle(account.isInactive && !isCurrent ? Color.textTertiary : Color.textPrimary)
 				.lineLimit(1)
 				.fixedSize()
 				.layoutPriority(1)
-				.reportsWidth("sidebar.balance.\(account.id)")
+				.reportsFrame("sidebar.balance.\(account.id)")
 		}
-		.fontWeight(isCurrent ? .medium : .regular)
-		.padding(.leading, 26)
-		.modifier(CurrentRowFill(isCurrent: isCurrent))
-		.accessibilityElement(children: .combine)
-		.accessibilityIdentifier("sidebar.account.\(account.id)")
 	}
 }
 

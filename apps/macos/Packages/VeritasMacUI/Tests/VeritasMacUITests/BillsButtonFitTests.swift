@@ -70,7 +70,7 @@ struct BillsButtonFitTests {
 	private func host(_ view: some View, width: CGFloat, widths: Widths, until ready: () -> Bool) async throws -> NSWindow {
 		let size = CGSize(width: width, height: BillsScreenshotTests.size.height)
 		let host = NSHostingView(rootView: view
-			.environment(\.widthReported) { id, reported in widths.byID[id] = reported }
+			.environment(\.frameReported) { id, reported in widths.byID[id] = reported.width }
 			.frame(width: size.width, height: size.height))
 		let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
 		window.isReleasedWhenClosed = false
