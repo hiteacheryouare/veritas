@@ -30,8 +30,8 @@ public enum WrappedWords {
 	public static func pastUpdate(_ count: UInt32) -> String? {
 		switch count {
 		case 0: nil
-		case 1: "1 asset value was past its update date at year end."
-		default: "\(count) asset values were past their update date at year end."
+		case 1: "1 asset value was due for an update when the year ended."
+		default: "\(count) asset values were due for an update when the year ended."
 		}
 	}
 	static let minus = "\u{2212}"

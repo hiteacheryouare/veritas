@@ -55,7 +55,7 @@ struct CardWordsTests {
 			content: .monteCarlo(successPercent: 85, startAge: 45, endAge: 90, simulations: 5_000, chart: [])
 		)
 		let caption = CardWords.caption(card) ?? ""
-		#expect(caption.hasPrefix("A projection, not a promise. It runs 5,000 simulated lifetimes"))
+		#expect(caption.hasPrefix("This projects 5,000 simulated lifetimes"))
 		#expect(caption.hasSuffix("the money lasts to age 90. A simulation from the plan you set, not from your recorded transactions."))
 		#expect(card.title == "Monte Carlo analysis")
 	}

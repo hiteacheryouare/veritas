@@ -157,7 +157,7 @@ struct DashboardScreen: View {
 		) { card in
 			ConfirmButton("Remove", role: .destructive) { Task { await model.remove(card) } }
 		}
-		.takeoverConfirm("Delete \(model.sheet?.name ?? "this dashboard")?", isPresented: $isDeleting, message: "Its \(model.sheet?.cards.count ?? 0) widgets go with it.") {
+		.takeoverConfirm("Delete \(model.sheet?.name ?? "this dashboard")?", isPresented: $isDeleting, message: model.sheet?.cards.count == 1 ? "Its 1 widget goes with it." : "Its \(model.sheet?.cards.count ?? 0) widgets go with it.") {
 			ConfirmButton("Delete Dashboard", role: .destructive) { Task { await model.deleteDashboard() } }
 		}
 		.containerIdentifier("screen.dashboard")
