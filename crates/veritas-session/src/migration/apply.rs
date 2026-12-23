@@ -202,9 +202,9 @@ fn kind_rows(
 	let kind = edits
 		.kind
 		.or(suggestion.proposed.kind)
-		.ok_or_else(|| refuse("Choose debt principal or savings"))?;
+		.ok_or_else(|| refuse("Choose debt paydown or savings"))?;
 	if !matches!(kind, CategoryKind::DebtPrincipal | CategoryKind::Savings) {
-		return Err(refuse("Choose debt principal or savings"));
+		return Err(refuse("Choose debt paydown or savings"));
 	}
 	let previous = inputs.data.category_meta.get(&category);
 	let prior = json!({

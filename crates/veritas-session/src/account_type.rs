@@ -66,7 +66,7 @@ impl AccountType {
 				"An asset outside your budget: money you move into it is Savings only under a savings category."
 			}
 			AccountType::Loan => {
-				"A debt outside your budget: a payment into it is Debt paydown only under a debt principal category."
+				"A debt outside your budget: a payment into it is Debt paydown only under a debt paydown envelope."
 			}
 		}
 	}
