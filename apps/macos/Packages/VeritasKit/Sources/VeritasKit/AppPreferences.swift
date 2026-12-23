@@ -71,7 +71,7 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 		switch self {
 		case .new: "Short explanations under the screens' main parts, plus \"What's this?\" buttons."
 		case .some: "\"What's this?\" buttons next to terms you might not know."
-		case .experienced: "No extra help on screen. Tooltips still explain each control."
+		case .experienced: "No extra help on screen, just the tooltip on each control."
 		}
 	}
 

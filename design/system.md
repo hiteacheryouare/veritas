@@ -361,8 +361,8 @@ Loading lines (each ends with a single "…" character):
 - "Balancing the books on one finger…"
 
 Empty states (rotating title, fixed sentence):
-- Bills: "Nothing's due. Enjoy that. 🧾" / "Quiet month for bills." / "No bills on the calendar." with "Bills you add show here with their next due date."
-- Goals: "No goals yet. Dream a little. 🎯" / "Nothing to save for? Lucky." with "A goal is an envelope with a target amount and a date."
+- Bills: "Quiet month for bills." / "No bills on the calendar." with "Bills you add show here with their next due date."
+- Goals: "No goals yet. Dream a little. 🎯" / "Nothing to save for? Lucky." with "A goal is an envelope with a target amount and, if you like, a date to reach it by."
 - Suggestions: "Your AI hasn't sent anything back." / "Inbox zero, AI edition." with "Changes an AI app suggests land here for you to approve."
 
 The full pools (40+ loading lines, 3 to 5 titles per empty screen) are written with the content-writer pass and reviewed by Ryan.

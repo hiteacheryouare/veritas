@@ -20,7 +20,7 @@ struct WorkspaceModelTests {
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/old.zip"))
 		#expect(model.phase == .empty)
-		#expect(model.alert?.title == "Upgrade this budget in Actual first")
+		#expect(model.alert?.title == "This budget needs a newer version of Actual")
 	}
 
 	@Test func aBudgetOpenedReadOnlyShowsItsReason() async {

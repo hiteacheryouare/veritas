@@ -250,7 +250,7 @@ struct UpgradeModelTests {
 		#expect(model.ticked == ["goal:vacation", "bill:netflix"])
 		let second = model.visible.first { $0.key == "goal:vacation2" }!
 		#expect(!model.isTickable(second))
-		#expect(model.blockedReason(second) == "Rename one of them first.")
+		#expect(model.blockedReason(second) == "Another envelope you picked as a goal has this name too. Rename one of them first.")
 		model.toggle(model.visible.first { $0.key == "goal:vacation" }!)
 		#expect(model.isTickable(second))
 		model.toggle(model.visible.first { $0.key == "kind:carloan" }!)
@@ -289,7 +289,7 @@ struct UpgradeModelTests {
 			return
 		}
 		#expect(key == "kind:carloan")
-		#expect(UpgradeWords.kindChange(change, format: MoneyFormat(), reverting: true) == "3 rows will change: 3 transfers of 1,156.50 move from debt paydown back to spending.")
+		#expect(UpgradeWords.kindChange(change, format: MoneyFormat(), reverting: true) == "3 rows will change: 3 moves between accounts totaling 1,156.50 will count as spending again instead of debt paydown.")
 		#expect(session.reverts.isEmpty, "nothing is written until confirmed")
 		await model.revert(key, confirmed: true)
 		#expect(session.reverts == ["kind:carloan"])

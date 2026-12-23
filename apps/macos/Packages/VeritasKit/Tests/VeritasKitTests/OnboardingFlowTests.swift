@@ -256,7 +256,7 @@ struct OnboardingFlowTests {
 		flow.paycheckText = "0"
 		await flow.advance()
 		#expect(flow.step == .income)
-		#expect(flow.paycheckProblem == "Enter one amount more than zero.")
+		#expect(flow.paycheckProblem == "Enter an amount more than zero, or leave this blank.")
 	}
 
 	@Test func thePaycheckBecomesAnIncomeBillThroughTheCoreOnceTheBudgetExists() async throws {

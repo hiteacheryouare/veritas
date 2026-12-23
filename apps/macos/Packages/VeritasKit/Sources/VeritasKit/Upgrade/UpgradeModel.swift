@@ -160,7 +160,7 @@ public final class UpgradeModel: Identifiable {
 	/// The reason an item can't be ticked right now, shown beside it.
 	public func blockedReason(_ suggestion: MigrationSuggestion) -> String? {
 		if let blocked = suggestion.blocked { return blocked }
-		if let other = suggestion.blockedBy, ticked.contains(other) { return "Rename one of them first." }
+		if let other = suggestion.blockedBy, ticked.contains(other) { return "Another envelope you picked as a goal has this name too. Rename one of them first." }
 		return nil
 	}
 

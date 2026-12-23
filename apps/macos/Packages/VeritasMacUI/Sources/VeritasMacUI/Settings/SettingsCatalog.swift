@@ -58,7 +58,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .dates: "Currency, number format, date format, the first day of the week and the fiscal year."
 		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule and snapshots."
-		case .storage: "The budgets this Mac keeps a copy of, and removing them."
+		case .storage: "Which budgets this Mac keeps a copy of, and how to remove one."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
 		case .assistant: "Let Mo Nee answer questions about your budget, and let AI apps on this Mac read it."
 		case .advanced: "Show the seasonal touches as they look on another day."

@@ -407,7 +407,7 @@ struct ImportExportSettingsView: View {
 						importing { model.isYnabPickerShown = true }
 					}
 					Divider().padding(.leading, Spacing.s4)
-					row("Bank file", detail: model.importTargetAccount.map { "An OFX, QIF or CSV file, into \($0.name)." } ?? "An OFX, QIF or CSV file. Open the account it belongs to first.", action: "Choose File…", id: "settings.import.bankFile", target: "importExport.bankFile", enabled: model.importTargetAccount != nil) {
+					row("Bank file", detail: model.importTargetAccount.map { "An OFX, QFX, QIF or CSV file, into \($0.name)." } ?? "An OFX, QFX, QIF or CSV file, into the account you have open. No account is open right now.", action: "Choose File…", id: "settings.import.bankFile", target: "importExport.bankFile", enabled: model.importTargetAccount != nil) {
 						importing { model.isTransactionFilePickerShown = true }
 					}
 					Divider().padding(.leading, Spacing.s4)
@@ -435,7 +435,7 @@ struct ImportExportSettingsView: View {
 						Task { await ExportPanel.saveOFX(for: model) }
 					}
 					Divider().padding(.leading, Spacing.s4)
-					row("CSV", detail: "A .zip of spreadsheets, one per table, with a README.", action: "Export…", id: "settings.export.csv", target: "importExport.exportCsv", enabled: model.phase == .open) {
+					row("CSV", detail: "A .zip of spreadsheets, one for each part of the budget, with a README.", action: "Export…", id: "settings.export.csv", target: "importExport.exportCsv", enabled: model.phase == .open) {
 						Task { await ExportPanel.saveCSV(for: model) }
 					}
 					Divider().padding(.leading, Spacing.s4)
@@ -527,7 +527,7 @@ struct AdvancedSettingsView: View {
 				}
 				.labelsHidden()
 				.fixedSize()
-				.help("Shows the seasonal touches as they look on that day. Budget dates stay on today.")
+				.help("Shows the seasonal touches as they'd look on that day.")
 				.accessibilityIdentifier("settings.pretend")
 			}
 			.settingsTarget("advanced.pretend")
