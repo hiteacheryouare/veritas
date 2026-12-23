@@ -24,6 +24,14 @@ struct DashboardScreen: View {
 	static let rowHeight: CGFloat = 100
 	static let gap: CGFloat = Spacing.s3
 
+	static func deleteMessage(widgets: Int) -> String? {
+		switch widgets {
+		case 0: nil
+		case 1: "Its 1 widget goes with it."
+		default: "Its \(widgets) widgets go with it."
+		}
+	}
+
 	init(workspace: WorkspaceModel, model: DashboardModel? = nil, opening: String? = nil) {
 		self.workspace = workspace
 		_model = State(initialValue: model ?? DashboardModel(workspace: workspace))
@@ -157,7 +165,7 @@ struct DashboardScreen: View {
 		) { card in
 			ConfirmButton("Remove", role: .destructive) { Task { await model.remove(card) } }
 		}
-		.takeoverConfirm("Delete \(model.sheet?.name ?? "this dashboard")?", isPresented: $isDeleting, message: model.sheet?.cards.count == 1 ? "Its 1 widget goes with it." : "Its \(model.sheet?.cards.count ?? 0) widgets go with it.") {
+		.takeoverConfirm("Delete \(model.sheet?.name ?? "this dashboard")?", isPresented: $isDeleting, message: Self.deleteMessage(widgets: model.sheet?.cards.count ?? 0)) {
 			ConfirmButton("Delete Dashboard", role: .destructive) { Task { await model.deleteDashboard() } }
 		}
 		.containerIdentifier("screen.dashboard")
