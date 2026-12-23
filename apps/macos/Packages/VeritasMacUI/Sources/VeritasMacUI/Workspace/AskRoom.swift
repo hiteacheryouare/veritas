@@ -41,6 +41,8 @@ final class AskRoom {
 	@ObservationIgnored private var hidSidebar = false
 	@ObservationIgnored private var sidebarBefore = NavigationSplitViewVisibility.automatic
 	@ObservationIgnored private weak var window: NSWindow?
+	@ObservationIgnored private weak var reader: NSView?
+	@ObservationIgnored private var lastWidth: CGFloat = 0
 	@ObservationIgnored private var grown: CGFloat = 0
 	@ObservationIgnored private var shifted: CGFloat = 0
 	@ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -61,12 +63,20 @@ final class AskRoom {
 		observers.forEach(NotificationCenter.default.removeObserver)
 	}
 
-	func attach(_ window: NSWindow?) {
+	/// SwiftUI can build a new reader before the old one leaves the window, so
+	/// only the reader that attached the window can take it away.
+	func attach(_ window: NSWindow?, from reader: NSView) {
+		if window == nil {
+			guard reader === self.reader else { return }
+		} else {
+			self.reader = reader
+		}
 		guard window !== self.window else { return }
 		observers.forEach(NotificationCenter.default.removeObserver)
 		observers = []
 		self.window = window
 		guard let window else { return }
+		lastWidth = window.frame.width
 		let watch: [(Notification.Name, @MainActor (AskRoom) -> Void)] = [
 			(NSWindow.didChangeScreenNotification, { $0.screenChanged() }),
 			(NSWindow.didEnterFullScreenNotification, { $0.measureLimit() }),
@@ -77,6 +87,9 @@ final class AskRoom {
 				MainActor.assumeIsolated { if let self { action(self) } }
 			}
 		}
+		observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: nil) { [weak self] _ in
+			MainActor.assumeIsolated { self?.windowResized() }
+		})
 		measureLimit()
 	}
 
@@ -86,8 +99,9 @@ final class AskRoom {
 		let width = reported > 0 ? min(reported, limit) : 0
 		guard width != askWidth else { return }
 		if width > 0 {
-			grow(toFit: width)
 			askWidth = width
+			grow(toFit: width)
+			if let window, !window.styleMask.contains(.fullScreen) { keepOnScreen(window) }
 		} else {
 			closeAsk()
 		}
@@ -159,12 +173,29 @@ final class AskRoom {
 		limit = min(max(room.width - beside, Self.widths.lowerBound), Self.widths.upperBound)
 	}
 
+	/// Whoever widened the window while Ask is open, AskRoom or SwiftUI raising its
+	/// minimum, it stays on its screen, and the width Ask needed comes back when Ask
+	/// closes. A width the person drags to, or more than Ask needed, stays theirs.
+	private func windowResized() {
+		guard let window else { return }
+		defer { lastWidth = window.frame.width }
+		guard askWidth > 0, !window.inLiveResize, !window.styleMask.contains(.fullScreen) else { return }
+		grown += max(min(window.frame.width, minimumWidth) - lastWidth, 0)
+		keepOnScreen(window)
+	}
+
+	private func keepOnScreen(_ window: NSWindow) {
+		guard let room = Self.room(of: window), window.frame.maxX > room.maxX else { return }
+		let moved = max(min(window.frame.maxX - room.maxX, window.frame.minX - room.minX), 0)
+		shifted += moved
+		window.setFrameOrigin(NSPoint(x: window.frame.minX - moved, y: window.frame.minY))
+	}
+
 	private func grow(toFit ask: CGFloat) {
 		guard let window, !window.styleMask.contains(.fullScreen) else { return }
 		var frame = window.frame
 		let needed = besideAsk + ask
 		guard frame.width < needed else { return }
-		grown += needed - frame.width
 		frame.size.width = needed
 		if let room = Self.room(of: window), frame.maxX > room.maxX {
 			let moved = max(min(frame.maxX - room.maxX, frame.minX - room.minX), 0)
@@ -243,7 +274,7 @@ private struct AskRoomWindowReader: NSViewRepresentable {
 
 		override func viewDidMoveToWindow() {
 			super.viewDidMoveToWindow()
-			room.attach(window)
+			room.attach(window, from: self)
 		}
 	}
 }

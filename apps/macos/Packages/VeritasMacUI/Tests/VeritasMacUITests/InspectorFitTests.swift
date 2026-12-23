@@ -304,12 +304,28 @@ struct InspectorScreenTests {
 		#expect(near(shown.window, 1267) && near(shown.minX, 173), "showing the sidebar keeps the window where it was: \(shown)")
 	}
 
+	/// Whatever widens the window while Ask is open, other than the person dragging
+	/// its edge, the window comes back onto its screen.
+	@Test func whateverWidensTheWindowWhileAskIsOpenItStaysOnItsScreen() async throws {
+		let room = NSRect(x: 0, y: 0, width: 1800, height: 1000)
+		let probe = try await InspectorProbe(width: 927, placement: .room(room, frame: NSRect(x: 873, y: 0, width: 927, height: 800)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		try #require(near(opened.window, 927 + Size.inspector) && near(opened.maxX, room.maxX), "\(opened)")
+		probe.window.setFrame(NSRect(x: opened.minX, y: 0, width: opened.window + 140, height: 800), display: true)
+		let widened = try await probe.settle()
+		#expect(near(widened.window, opened.window + 140) && widened.maxX <= room.maxX, "\(widened)")
+	}
+
 	/// Hiding the sidebar with Ask closed gives Ask the sidebar's room before it opens.
 	@Test func hidingTheSidebarWithAskClosedWidensWhatAskMayTake() {
 		let window = InspectorProbe.screenWindow(room: NSRect(x: 0, y: 0, width: 1200, height: 800))
 		defer { window.close() }
 		let room = AskRoom()
-		room.attach(window)
+		let reader = NSView()
+		room.attach(window, from: reader)
 		#expect(near(room.limit, 1200 - WorkspaceWindow.minimumSize.width), "\(room.limit)")
 		_ = room.sidebarChanged(to: .detailOnly)
 		#expect(near(room.limit, AskRoom.widths.upperBound), "\(room.limit)")
