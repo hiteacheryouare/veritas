@@ -64,7 +64,7 @@ private struct WaitingCountLabelStyle: LabelStyle {
 /// Two pages are segments. Insights' five are a pop-up: as segments they take
 /// 450 points, and with Ask showing they push a page's own actions into the »
 /// menu at 1280 points wide.
-private struct SiblingSwitcher: View {
+struct SiblingSwitcher: View {
 	let model: WorkspaceModel
 	let current: Screen
 

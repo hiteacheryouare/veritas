@@ -160,8 +160,9 @@ public extension View {
 /// The segmented choice in a toolbar. The system draws a toolbar's selected
 /// segment in neutral glass whatever its tint, so this draws its own: the
 /// selected segment on `accent.fill` with its `on-fill` label, on the glass the
-/// toolbar item already has. To VoiceOver and UI tests it is the system's
-/// segmented picker, a radio group.
+/// toolbar item already has. Each segment is its own button to VoiceOver, so
+/// its frame is the one drawn, and the control is one keyboard stop that the
+/// arrow keys move along, like the system's.
 public struct ToolbarSegments<Value: Hashable>: View {
 	let title: String
 	@Binding var selection: Value
@@ -182,12 +183,22 @@ public struct ToolbarSegments<Value: Hashable>: View {
 		.padding(Spacing.s0)
 		.fixedSize()
 		.motion(.fast, value: selection)
-		.accessibilityRepresentation {
-			Picker(title, selection: $selection) {
-				ForEach(options, id: \.value) { Text($0.title).tag($0.value) }
+		.focusable(interactions: .activate)
+		.onMoveCommand { direction in
+			switch direction {
+			case .left: step(-1)
+			case .right: step(1)
+			default: break
 			}
-			.pickerStyle(.segmented)
 		}
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(title)
+		.accessibilityAddTraits(.isTabBar)
+	}
+
+	private func step(_ offset: Int) {
+		guard let index = options.firstIndex(where: { $0.value == selection }), options.indices.contains(index + offset) else { return }
+		selection = options[index + offset].value
 	}
 
 	private func segment(_ value: Value, _ title: String) -> some View {
@@ -204,6 +215,8 @@ public struct ToolbarSegments<Value: Hashable>: View {
 				.contentShape(.capsule)
 		}
 		.buttonStyle(.plain)
+		.focusable(false)
+		.accessibilityAddTraits(isSelected ? .isSelected : [])
 	}
 }
 
