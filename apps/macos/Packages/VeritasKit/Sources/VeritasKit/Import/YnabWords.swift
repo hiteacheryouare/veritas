@@ -76,7 +76,7 @@ public enum YnabWords {
 		return lines
 	}
 
-	/// "The register file has 120 rows, and we'll import 118 of them, creating 5 new accounts and 20 new envelopes."
+	/// "The register file has 120 rows, and we'll import 118 of them. We'll also create 5 accounts and 20 envelopes."
 	static func importLine(_ summary: YnabSummary) -> String {
 		let records = summary.registerRecords
 		let file = records == 1 ? "The register file has 1 row" : "The register file has \(records) rows"
@@ -86,13 +86,13 @@ public enum YnabWords {
 		default: "we'll import \(summary.imported) of them"
 		}
 		let created = [
-			summary.accounts == 0 ? nil : count(summary.accounts, "new accounts", "new account"),
-			summary.categories == 0 ? nil : count(summary.categories, "new envelopes", "new envelope")
+			summary.accounts == 0 ? nil : count(summary.accounts, "accounts", "account"),
+			summary.categories == 0 ? nil : count(summary.categories, "envelopes", "envelope")
 		].compactMap { $0 }
 		let sentence = "\(file), and \(importing)"
 		guard !created.isEmpty else { return sentence + "." }
 		let accountsAndEnvelopes = created.joined(separator: " and ")
-		return summary.imported == 0 ? "\(sentence). We'll create \(accountsAndEnvelopes)." : "\(sentence), creating \(accountsAndEnvelopes)."
+		return "\(sentence). We'll \(summary.imported == 0 ? "" : "also ")create \(accountsAndEnvelopes)."
 	}
 
 	public static func blocker(_ blocker: YnabBlocker) -> String? {

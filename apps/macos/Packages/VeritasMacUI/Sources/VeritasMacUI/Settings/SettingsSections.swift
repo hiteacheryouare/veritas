@@ -407,7 +407,7 @@ struct ImportExportSettingsView: View {
 						importing { model.isYnabPickerShown = true }
 					}
 					Divider().padding(.leading, Spacing.s4)
-					row("Bank file", detail: model.importTargetAccount.map { "An OFX, QFX, QIF or CSV file, into \($0.name)." } ?? "An OFX, QFX, QIF or CSV file, once you've opened the account it belongs to.", action: "Choose File…", id: "settings.import.bankFile", target: "importExport.bankFile", enabled: model.importTargetAccount != nil) {
+					row("Bank file", detail: model.importTargetAccount.map { "An OFX, QFX, QIF or CSV file, into \($0.name)." } ?? "An OFX, QFX, QIF or CSV file, into the account you have open. No account is open right now.", action: "Choose File…", id: "settings.import.bankFile", target: "importExport.bankFile", enabled: model.importTargetAccount != nil) {
 						importing { model.isTransactionFilePickerShown = true }
 					}
 					Divider().padding(.leading, Spacing.s4)

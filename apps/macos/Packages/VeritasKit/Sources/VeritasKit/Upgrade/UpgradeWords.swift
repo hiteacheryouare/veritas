@@ -39,7 +39,7 @@ public enum UpgradeWords {
 	public static func kindChange(_ change: MigrationKindChange, format: MoneyFormat, reverting: Bool) -> String {
 		let rows = change.rows == 1 ? "1 row will change" : "\(change.rows) rows will change"
 		let amount = format.amount(change.amount)
-		let transfers = change.transfers == 1 ? "1 move between accounts of \(amount)" : "\(change.transfers) moves between accounts totaling \(amount)"
+		let transfers = change.transfers == 1 ? "1 move of \(amount) between accounts" : "\(change.transfers) moves between accounts totaling \(amount)"
 		let kind = kindName(change.kind)
 		let counts = reverting ? "will count as spending again instead of \(kind)" : "will count as \(kind) instead of spending"
 		var sentence = "\(rows): \(transfers) \(counts)"
@@ -71,7 +71,7 @@ public enum UpgradeWords {
 			return ["The Goals screen lists it with \(pace).", "Wrapped counts it as a goal reached in \(month)."]
 		}
 		let goals = pace.map { "The Goals screen lists it with \($0)." }
-			?? "The Goals screen lists it, and adds the month you'd reach it at your current pace once it has one."
+			?? "The Goals screen lists it. Once it has a pace, the screen also shows the month you'd reach it."
 		return [goals, "Wrapped counts it in the year it's reached."]
 	}
 

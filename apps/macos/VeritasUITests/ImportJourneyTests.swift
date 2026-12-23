@@ -20,7 +20,7 @@ final class ImportJourneyTests: XCTestCase {
 		let app = openImportSheet()
 		XCTAssertTrue(app.descendants(matching: .any)["import.row.0"].exists)
 		XCTAssertTrue(app.descendants(matching: .any)["import.row.2"].exists, "the matched row is listed")
-		XCTAssertEqual(summary(app), "Adds 2 transactions. 1 row matches an entry you made and is left out.", "a matched row is left out until you link it")
+		XCTAssertEqual(summary(app), "Adds 2 transactions, leaving out 1 that matches an entry you made.", "a matched row is left out until you link it")
 		XCTAssertTrue(app.buttons["import.apply"].isEnabled)
 		attachScreenshot(of: app, named: "import-review")
 	}
@@ -31,7 +31,7 @@ final class ImportJourneyTests: XCTestCase {
 		let choice = app.descendants(matching: .any)["import.choice.2"]
 		XCTAssertTrue(choice.waitForExistence(timeout: 5))
 		choice.radioButtons["Link to your entry"].click()
-		let linked = "Adds 2 transactions. Links 1 to a transaction you entered."
+		let linked = "Adds 2 transactions and links 1 to a transaction you entered."
 		let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.summary(app) == linked }, object: nil)
 		XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed, summary(app))
 		attachScreenshot(of: app, named: "import-linked")
