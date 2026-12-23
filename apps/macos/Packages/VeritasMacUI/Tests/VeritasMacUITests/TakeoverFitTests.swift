@@ -23,7 +23,7 @@ struct TakeoverFitTests {
 		let buttons = Buttons()
 		let window = TakeoverWindow(size: size) {
 			Real.Presented(frame: frame, size: .large) {
-				TakeoverDialog("Match the columns") {
+				TakeoverDialog("Which column is which?") {
 					VStack(alignment: .leading, spacing: Spacing.s3) {
 						ForEach(0..<40, id: \.self) { row in
 							Text("Column \(row)").frame(height: Size.control)

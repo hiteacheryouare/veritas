@@ -122,7 +122,7 @@ struct ImportTransactionsModelTests {
 		#expect(ImportWords.summary(adding: model.addCount, linking: model.linkCount) == "Adds 2 transactions.")
 		#expect(
 			ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount)
-				== "Adds 2 transactions. 1 row matches an entry you made and is left out."
+				== "Adds 2 transactions, leaving out 1 that matches an entry you made."
 		)
 	}
 

@@ -100,7 +100,7 @@ final class YnabImportJourneyTests: XCTestCase {
 		app.buttons["ynab.continue"].click()
 
 		XCTAssertTrue(element(app, "ynab.plan").waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["6 rows will be imported."].exists)
+		XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The register file has 6 rows, and we'll import all 6")).firstMatch.exists)
 		XCTAssertTrue(element(app, "ynab.losses").exists)
 		attachScreenshot(of: app, named: "ynab-review")
 		XCTAssertTrue(app.buttons["ynab.create"].waitForEnabled())

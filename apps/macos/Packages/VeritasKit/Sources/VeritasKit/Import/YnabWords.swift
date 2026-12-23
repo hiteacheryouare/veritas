@@ -26,7 +26,7 @@ public enum YnabWords {
 	public static let acceptSuggested = "Accept Suggested"
 	public static let chooseType = "Choose a type"
 	public static let looksOffBudget = "Looks like an off-budget account."
-	public static let paymentPayee = "Its transfers are paid to a Payment payee."
+	public static let paymentPayee = "Your other accounts make payments to it in YNAB."
 
 	public static let incomeQuestion = "Which YNAB category holds your income?"
 	public static let incomeNone = "None of these is income"
@@ -36,16 +36,16 @@ public enum YnabWords {
 	public static let incomeCategoryLabel = "Income category"
 
 	public static let paymentHeading = "Card payment categories"
-	public static let paymentIntro = "Veritas doesn't use an envelope for card payments. A card purchase comes out of its own envelope, and paying the card moves money between accounts."
+	public static let paymentIntro = "We don't give card payments an envelope, because a card purchase comes out of its own envelope and paying the card moves money between accounts."
 	public static let paymentLeaveOut = "Leave out"
 	public static let paymentGroupText = "In the Credit Card Payments group."
 
-	public static let hideHeading = "No assigned money and no rows"
-	public static let hideIntro = "Check the categories you want to hide."
+	public static let hideHeading = "Categories with nothing assigned and no transactions"
+	public static let hideIntro = "Check any you'd like hidden in the new budget."
 	public static let hide = "Hide"
 
 	public static let namesHeading = "Names that clash"
-	public static let createdHeading = "Will be created"
+	public static let createdHeading = "Groups and envelopes we'll create"
 
 	public static let findingsHeading = "Figures that don't match YNAB"
 	public static let paymentReviewHeading = "Assigned to card payment categories"
@@ -60,7 +60,6 @@ public enum YnabWords {
 	public static let createButton = "Create Budget"
 
 	public static let pairsHeading = "These look like money moved between accounts"
-	public static let pairsIntro = "Each pair you check becomes one move between two accounts."
 	public static let makeSelected = "Mark as Move Money"
 	public static let leaveAsTheyAre = "Leave as They Are"
 
@@ -70,20 +69,30 @@ public enum YnabWords {
 
 	/// The plan summary: the first block of the review, a line of 0 omitted except the first.
 	public static func planLines(_ summary: YnabSummary, format: MoneyFormat) -> [String] {
-		var lines = [
-			summary.registerRecords == 1 ? "1 row in the register file." : "\(summary.registerRecords) rows in the register file.",
-			summary.imported == 1 ? "1 row will be imported." : "\(summary.imported) rows will be imported."
-		]
-		if summary.accounts > 0 {
-			lines.append(summary.accounts == 1 ? "1 account will be created." : "\(summary.accounts) accounts will be created.")
-		}
-		if summary.categories > 0 {
-			lines.append(summary.categories == 1 ? "1 category will be created." : "\(summary.categories) categories will be created.")
-		}
+		var lines = [importLine(summary)]
 		if summary.imported > 0 {
 			lines.append("Money in \(format.currency(summary.moneyIn)), money out \(format.currency(summary.moneyOut)).")
 		}
 		return lines
+	}
+
+	/// "The register file has 120 rows, and we'll import 118 of them, creating 5 new accounts and 20 new envelopes."
+	static func importLine(_ summary: YnabSummary) -> String {
+		let records = summary.registerRecords
+		let file = records == 1 ? "The register file has 1 row" : "The register file has \(records) rows"
+		let importing = switch summary.imported {
+		case 0: records == 1 ? "we won't import it" : "we won't import any of them"
+		case records: records == 1 ? "we'll import it" : "we'll import all \(records)"
+		default: "we'll import \(summary.imported) of them"
+		}
+		let created = [
+			summary.accounts == 0 ? nil : count(summary.accounts, "new accounts", "new account"),
+			summary.categories == 0 ? nil : count(summary.categories, "new envelopes", "new envelope")
+		].compactMap { $0 }
+		let sentence = "\(file), and \(importing)"
+		guard !created.isEmpty else { return sentence + "." }
+		let accountsAndEnvelopes = created.joined(separator: " and ")
+		return summary.imported == 0 ? "\(sentence). We'll create \(accountsAndEnvelopes)." : "\(sentence), creating \(accountsAndEnvelopes)."
 	}
 
 	public static func blocker(_ blocker: YnabBlocker) -> String? {
@@ -114,7 +123,7 @@ public enum YnabWords {
 
 	public static func evidence(_ evidence: YnabAccountEvidence) -> String? {
 		switch evidence {
-		case .creditCard: "Named like a card payment category."
+		case .creditCard: "Its name matches one of YNAB's card payment categories."
 		case .looksOffBudget: looksOffBudget
 		case .paymentPayee: paymentPayee
 		}

@@ -58,8 +58,8 @@ public enum ErrorPresentation: Hashable, Sendable {
 			self = .readOnly(reason)
 		case .UpgradeInActualFirst(let required):
 			self = .alert(ErrorAlert(
-				title: "Upgrade this budget in Actual first",
-				message: "Open this budget in Actual \(required) or newer, then export it again."
+				title: "This budget needs a newer version of Actual",
+				message: "Open it in Actual \(required) or newer, then export it again."
 			))
 		case .AuditFailed(let violations):
 			self = .integrityReport(violations: violations)
@@ -83,7 +83,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		if let error = error as? DocumentError { return error.message }
 		guard let error = error as? FfiError else { return String(describing: error) }
 		switch error {
-		case .NotFound(let entity, let id): return "\(entity) \"\(id)\" doesn't exist."
+		case .NotFound(let entity, let id): return "That item no longer exists, so we couldn't change it."
 		case .Invalid(let message), .NotAnActualBudget(let message), .Storage(let message), .Io(let message), .Internal(let message):
 			return message
 		default:
