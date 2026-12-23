@@ -15,6 +15,7 @@ struct AppWindowAskTests {
 	func closingAskGivesBackWhatOpeningItTookAndTheWindowStaysOnItsScreen(width: Double) async throws {
 		let app = try await AppWindowProbe(width: width)
 		defer { app.close() }
+		#expect(UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)["VeritasStub"] == nil, "the stub's key stays out of every other suite's defaults")
 		let before = try await app.settle()
 		let fitsTheSidebar = app.screen.width >= WorkspaceWindow.minimumSize.width + AskRoom.widths.lowerBound
 		let besideAsk = fitsTheSidebar ? WorkspaceWindow.minimumSize.width : WorkspaceWindow.minimumSize.width - Size.sidebar
@@ -65,7 +66,11 @@ final class AppWindowProbe {
 
 	init(width: CGFloat) async throws {
 		UserDefaults.standard.register(defaults: ["VeritasStub": "open"])
-		try #require(StubLaunch.current != nil, "the stub's budget, never the real library")
+		let stub = StubLaunch.current
+		var registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
+		registered["VeritasStub"] = nil
+		UserDefaults.standard.setVolatileDomain(registered, forName: UserDefaults.registrationDomain)
+		try #require(stub != nil, "the stub's budget, never the real library")
 		let catcher = Catcher()
 		let id = "app-window-ask-\(UUID().uuidString)"
 		let scene = NSHostingSceneRepresentation {
