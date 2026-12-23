@@ -235,9 +235,11 @@ struct SeasonalHeaderLayer: View {
 	@Environment(\.controlActiveState) private var activeState
 	@Environment(\.effectStarted) private var effectStarted
 	@AppStorage("seasonal.leavesFell", store: AppPreferences.store) private var leavesFell = ""
+	@AppStorage("seasonal.leavesPreviewed", store: AppPreferences.store) private var leavesPreviewed = ""
 	@AppStorage("seasonal.fireworksShown", store: AppPreferences.store) private var fireworksShown = ""
 	@AppStorage("seasonal.fireworksPreviewed", store: AppPreferences.store) private var fireworksPreviewed = ""
 	@AppStorage("seasonal.birthdayShown", store: AppPreferences.store) private var birthdayShown = ""
+	@AppStorage("seasonal.birthdayPreviewed", store: AppPreferences.store) private var birthdayPreviewed = ""
 	@State private var leavesStart: Date?
 	@State private var fireworksStart: Date?
 	@State private var burst = 0
@@ -248,13 +250,26 @@ struct SeasonalHeaderLayer: View {
 		SeasonalMotion.isRunning(reduceMotion: reduceMotion, isWindowActive: activeState != .inactive, isIdle: InputIdle.shared.isIdle)
 	}
 
-	private func isDue(_ layer: SeasonalLayer, shown: String) -> Bool {
-		state.marker(for: layer).map { $0 != shown } ?? false
+	/// A preview records in its own slot, so it never uses up the real event.
+	private func isDue(_ layer: SeasonalLayer, shown: String, previewed: String) -> Bool {
+		state.marker(for: layer).map { $0 != (state.isPretend ? previewed : shown) } ?? false
+	}
+
+	private func due(_ layer: SeasonalLayer, shown: String, previewed: String) -> String? {
+		guard running, isDue(layer, shown: shown, previewed: previewed) else { return nil }
+		return state.marker(for: layer)
+	}
+
+	private var leavesDue: String? {
+		leavesStart == nil ? due(.autumnLeaves, shown: leavesFell, previewed: leavesPreviewed) : nil
 	}
 
 	private var fireworksDue: String? {
-		guard running, fireworksStart == nil, let marker = state.marker(for: .newYear) else { return nil }
-		return marker == (state.isPretend ? fireworksPreviewed : fireworksShown) ? nil : marker
+		fireworksStart == nil ? due(.newYear, shown: fireworksShown, previewed: fireworksPreviewed) : nil
+	}
+
+	private var birthdayDue: String? {
+		due(.budgetBirthday, shown: birthdayShown, previewed: birthdayPreviewed)
 	}
 
 	var body: some View {
@@ -264,7 +279,7 @@ struct SeasonalHeaderLayer: View {
 				SnowField(color: .textTertiary, isStill: isStill, clearOf: textFrames)
 			}
 			if state.layers.contains(.autumnLeaves) {
-				let hasFallen = !isDue(.autumnLeaves, shown: leavesFell)
+				let hasFallen = !isDue(.autumnLeaves, shown: leavesFell, previewed: leavesPreviewed)
 				TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running || hasFallen || leavesStart == nil)) { timeline in
 					let time = leavesStart.map { timeline.date.timeIntervalSince($0) / Motion.timeScale } ?? 0
 					Canvas { context, size in
@@ -297,17 +312,17 @@ struct SeasonalHeaderLayer: View {
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 		.onAppear { InputIdle.shared.start() }
-		.onChange(of: running && isDue(.autumnLeaves, shown: leavesFell), initial: true) { _, canPlay in
-			if canPlay, leavesStart == nil {
-				leavesStart = .now
-				effectStarted?(.leaves)
-			}
+		.onChange(of: leavesDue, initial: true) { _, due in
+			guard due != nil else { return }
+			leavesStart = .now
+			effectStarted?(.leaves)
 		}
 		.task(id: leavesStart) {
 			guard leavesStart != nil, let marker = state.marker(for: .autumnLeaves) else { return }
+			let isPreview = state.isPretend
 			try? await Task.sleep(for: .seconds(Leaves.landing * Motion.timeScale))
 			guard !Task.isCancelled else { return }
-			leavesFell = marker
+			if isPreview { leavesPreviewed = marker } else { leavesFell = marker }
 			leavesStart = nil
 		}
 		.onChange(of: fireworksDue, initial: true) { _, due in
@@ -323,9 +338,9 @@ struct SeasonalHeaderLayer: View {
 			if isPreview { fireworksPreviewed = marker } else { fireworksShown = marker }
 			fireworksStart = nil
 		}
-		.onChange(of: running && isDue(.budgetBirthday, shown: birthdayShown), initial: true) { _, canPlay in
-			guard canPlay, let marker = state.marker(for: .budgetBirthday) else { return }
-			birthdayShown = marker
+		.onChange(of: birthdayDue, initial: true) { _, due in
+			guard let due else { return }
+			if state.isPretend { birthdayPreviewed = due } else { birthdayShown = due }
 			burst += 1
 		}
 	}
@@ -365,9 +380,11 @@ struct NewYearSparkle: View {
 	/// The New Year's marker (`SeasonalState.marker(for: .newYear)`) while
 	/// January's title is the one starting, else `nil`.
 	let marker: String?
+	var isPreview = false
 	var isStill: Bool?
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@AppStorage("seasonal.januarySparkled", store: AppPreferences.store) private var sparkled = ""
+	@AppStorage("seasonal.januarySparklePreviewed", store: AppPreferences.store) private var sparklePreviewed = ""
 	@Environment(\.effectStarted) private var effectStarted
 	@State private var start: Date?
 
@@ -392,8 +409,8 @@ struct NewYearSparkle: View {
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 		.onChange(of: marker, initial: true) { _, marker in
-			guard let marker, !reduceMotion, sparkled != marker else { return }
-			sparkled = marker
+			guard let marker, !reduceMotion, marker != (isPreview ? sparklePreviewed : sparkled) else { return }
+			if isPreview { sparklePreviewed = marker } else { sparkled = marker }
 			start = .now
 			effectStarted?(.sparkle)
 		}
