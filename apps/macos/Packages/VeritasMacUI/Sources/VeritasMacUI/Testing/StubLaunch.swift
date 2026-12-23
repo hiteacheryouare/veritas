@@ -890,7 +890,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { billStore.upcoming(days: days) }
 	func rules() async throws -> [RuleSentence] { ruleStore.rules() }
 	func rulePreview(_ source: RuleSource) async throws -> [RuleMatch] { try ruleStore.preview(source) }
-	func statementEntity() async throws -> StatementEntity { StatementEntity(name: name, customName: nil) }
+	func statementEntity() async throws -> StatementEntity { StatementEntity(name: shownName, customName: nil) }
 	func incomeStatement(first: String, last: String) async throws -> IncomeStatement { try StubStatements.incomeStatement(first: first, last: last) }
 	func wrapped(year: Int32, today: String) async throws -> WrappedReport { try StubWrapped.report(year: year, today: today) }
 	func wrappedYears(today: String) async throws -> [Int32] { StubWrapped.years }
