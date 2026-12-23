@@ -34,7 +34,7 @@ struct OnboardingView: View {
 		.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBarHeight = $0 }
 		.overlay(alignment: .topTrailing) {
 			closeButton
-				.padding(.top, titleBarHeight > Size.control ? (titleBarHeight - Size.control) / 2 : Spacing.s4)
+				.padding(.top, titleBarHeight >= Size.control ? (titleBarHeight - Size.control) / 2 : Spacing.s4)
 				.padding(.trailing, Spacing.s4)
 				.ignoresSafeArea(edges: .top)
 		}

@@ -331,7 +331,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		let rest = app.buttons["onboarding.assign.rest"]
 		XCTAssertTrue(rest.waitForExistence(timeout: 5))
 		rest.click()
-		XCTAssertTrue(waitUntil { toBudget.label == "To Budget $0.00" }, "the core says To Budget is $0: \(toBudget.label)")
+		XCTAssertTrue(waitUntil { toBudget.label == "To Budget: $0.00" }, "the core says To Budget is $0: \(toBudget.label)")
 		attachScreenshot(of: app, named: "real-core-3-assigned")
 		next.click()
 

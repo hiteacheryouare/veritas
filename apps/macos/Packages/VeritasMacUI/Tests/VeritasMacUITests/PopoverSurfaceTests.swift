@@ -34,7 +34,7 @@ struct PopoverSurfaceTests {
 		window.isReleasedWhenClosed = false
 		window.contentView = NSHostingView(rootView: Anchor())
 		window.orderFront(nil)
-		defer { window.orderOut(nil) }
+		defer { window.close() }
 		var content: NSView?
 		for _ in 0..<40 where content == nil {
 			try await Task.sleep(for: .milliseconds(50))
