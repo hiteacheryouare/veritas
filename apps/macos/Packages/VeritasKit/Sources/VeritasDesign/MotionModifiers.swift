@@ -154,6 +154,18 @@ public extension Motion {
 	) rethrows -> Result {
 		try withAnimation(motion.animation(reduceMotion: systemReducesMotion), completionCriteria: completionCriteria, body, completion: completion)
 	}
+
+	/// `perform` for a change AppKit animates on its own, such as a split view's
+	/// sidebar showing or hiding. Where `perform` would make the change without
+	/// animation, this makes it with a zero-length one: AppKit makes room for a
+	/// sidebar that shows without animation by widening the window.
+	@MainActor static func performInAppKit<Result>(_ motion: Motion, _ body: () throws -> Result) rethrows -> Result {
+		try withAnimation(appKitAnimation(motion, reduceMotion: systemReducesMotion), body)
+	}
+
+	static func appKitAnimation(_ motion: Motion, reduceMotion: Bool) -> Animation {
+		motion.animation(reduceMotion: reduceMotion) ?? .linear(duration: 0)
+	}
 }
 
 /// Remembers when a command last ran, so a held key changes without animation
