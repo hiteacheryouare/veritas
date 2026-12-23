@@ -19,7 +19,7 @@ export const screenshots: Shot[] = [
   { name: "onboarding-accounts", screen: "Setup, accounts step", state: "Checking and Savings ticked, Credit card and Cash unticked, a balance field for each", appearances: ["light"] },
   { name: "onboarding-envelopes", screen: "Setup, envelopes step", state: "The usual envelopes with Groceries, Rent, Gifts and Savings picked, and the preview showing them", appearances: ["light"] },
   { name: "onboarding-assign", screen: "Setup, assign step", state: "This month's money part-placed, with Put the rest in Savings offered", appearances: ["light"] },
-  { name: "window", screen: "Main window", state: "Budget screen with the sidebar showing every section and one pinned account", appearances: ["light", "dark"] },
+  { name: "window", screen: "Main window", state: "Budget screen for December 2026 with the sidebar showing every section, the accounts with balances, and Checking pinned", appearances: ["light", "dark"] },
   { name: "budget", screen: "Budget", state: "Mid-month, Everyday group first, one envelope overspent (Dining out) and one low, two goal cards beside To Budget", appearances: ["light", "dark"] },
   { name: "budget-months", screen: "Budget, several months", state: "3 Months: November, December (this month, focused) and January, Spent column on", appearances: ["light", "dark"] },
   { name: "budget-editing", screen: "Budget, editing an amount", state: "Groceries Budgeted field holding 400+52, preview Return sets 452.00", appearances: ["light"] },
