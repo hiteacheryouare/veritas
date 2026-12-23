@@ -2823,6 +2823,100 @@ extension DocumentConflictTests {
 	}
 }
 
+/// The other Mac saves again and again, and while this Mac loads each save
+/// the sync service keeps swapping the file in, at no fixed point in the
+/// reload. Made mid-swap, the file's bookmark failed as if the file couldn't
+/// be opened, and the reload left the window with no budget open.
+extension DocumentConflictTests {
+	@MainActor
+	@Test(.timeLimit(.minutes(3)))
+	func aReloadWhileASyncServiceSwapsTheOtherMacsSaveInKeepsTheBudgetOpen() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		defer { files.beforeBookmark = nil }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		try #require(model.phase == .open)
+		let bookmarks = Locked(0)
+		files.beforeBookmark = { url in
+			guard DocumentOpening.sameFile(url, file) else { return }
+			var made = 0
+			bookmarks.update { $0 += 1; made = $0 }
+			// The sync service's writes aren't timed to this Mac's reads, so
+			// each bookmark lands at a different point in a swap.
+			usleep(useconds_t(made * 397 % 5_000))
+		}
+		for round in 1...8 {
+			let session = try #require(model.session)
+			let name = "Other \(round)"
+			let other = try await otherMac.open(document: file)
+			try await add(name, to: other)
+			await other.close()
+			let sync = SyncDelivery(of: try Data(contentsOf: file), to: file)
+			defer { sync.halt() }
+			await sync.swapped(atLeast: 1)
+			let before = sync.swaps
+			watching.send(.changed(file))
+			try await watch(session).idle()
+			await model.refresh()
+			await model.reloadSettled()
+			let during = sync.swaps - before
+			await sync.stop()
+			#expect(model.alert == nil, "round \(round): \(model.alert?.message ?? "")")
+			try #require(model.phase == .open, "round \(round): the window has no budget open")
+			try #require(model.session !== session, "round \(round): loaded again")
+			#expect(during > 0, "round \(round): the reload ran while the file was being swapped in")
+			let shown = model.overview?.accounts.map(\.name) ?? []
+			#expect(shown.contains(name), "round \(round): shown \(shown)")
+		}
+		#expect(bookmarks.value >= 8, "every reload made the file's bookmark")
+		#expect(model.conflict == nil)
+		let shown = try await accounts(try #require(model.session)).sorted()
+		#expect(try await accounts(in: file).sorted() == shown, "the window shows the file")
+		await model.closeBudget()
+	}
+}
+
+/// Swaps the same bytes in at `file` inside a coordinated write, over and
+/// over until stopped, as a sync service writes a file it is delivering.
+private final class SyncDelivery: Sendable {
+	private let running = Locked(true)
+	private let done = DispatchGroup()
+	private let count = Locked(0)
+
+	var swaps: Int { count.value }
+
+	init(of bytes: Data, to file: URL) {
+		let (running, done, count) = (running, done, count)
+		done.enter()
+		Thread {
+			defer { done.leave() }
+			let files = SystemDocumentFiles()
+			while running.value {
+				guard let temp = try? files.replacementDirectory(for: file) else { return }
+				let incoming = temp.appending(path: file.lastPathComponent)
+				if (try? bytes.write(to: incoming)) != nil, (try? files.replace(file, with: incoming) { _, _ in }) != nil {
+					count.update { $0 += 1 }
+				}
+				try? FileManager.default.removeItem(at: temp)
+			}
+		}.start()
+	}
+
+	func swapped(atLeast swaps: Int) async {
+		await eventually(every: .milliseconds(1)) { self.swaps >= swaps }
+	}
+
+	func halt() {
+		running.set(false)
+	}
+
+	func stop() async {
+		halt()
+		await withCheckedContinuation { wake in done.notify(queue: .global()) { wake.resume() } }
+	}
+}
+
 /// splitmix64, so each seed replays the same storm.
 private struct StormRandom {
 	private var state: UInt64

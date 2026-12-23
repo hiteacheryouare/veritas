@@ -672,7 +672,7 @@ struct WrappedStoryTests {
 		written += basisPoints.flatMap { [WrappedWords.basisPoints($0, format: format), WrappedWords.basisPoints(abs($0), format: format), WrappedWords.signedBasisPoints($0, format: format)] }
 		written += dates.flatMap { [WrappedWords.day($0), WrappedWords.day($0, withYear: true)] }
 		let noSpend = report.noSpend
-		written += [noSpend.days == 1 ? "1 no-spend day" : "\(WrappedWords.count(noSpend.days)) no-spend days", "\(WrappedWords.count(noSpend.evaluatedDays)) days"]
+		written += [noSpend.days == 1 ? "1 no-spend day" : "\(WrappedWords.count(noSpend.days)) no-spend days", WrappedWords.days(noSpend.evaluatedDays)]
 		written += [noSpend.longest?.days].compactMap(\.self).map(WrappedWords.days)
 		written += report.topPayees.map { WrappedWords.payments($0.count) }
 		written += [report.reachedGoals.count == 1 ? "1 goal" : "\(WrappedWords.count(report.reachedGoals.count)) goals"]
@@ -763,6 +763,19 @@ struct WrappedStoryTests {
 		}
 		#expect(Self.moment(.category, report)?.detail == "$430.00.")
 		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 16 days from January 5 to December 31.")
+	}
+
+	@Test func aCountOfOneIsSingular() {
+		var report = Self.report()
+		report.funFacts = []
+		report.topPayees = [WrappedPayee(payeeId: "market", name: "Market", total: 40_000, count: 1, share: 1_000)]
+		report.noSpend = WrappedNoSpend(first: "2027-01-05", last: "2027-01-05", days: 1, evaluatedDays: 1, longest: WrappedStreak(start: "2027-01-05", days: 1), current: nil, dates: ["2027-01-05"])
+		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 1 day on the books, January 5. The longest run was 1 day, from January 5.")
+		for redacted in [false, true] {
+			let text = Self.story(report, redacted: redacted).text.joined(separator: " ")
+			let plural = text.firstRange(of: /\b1 [a-z-]+s\b/)
+			#expect(plural == nil, "\(plural.map { String(text[$0]) } ?? "")")
+		}
 	}
 
 	@Test func percentagesAreTheCoresTenthsAndBasisPoints() {
