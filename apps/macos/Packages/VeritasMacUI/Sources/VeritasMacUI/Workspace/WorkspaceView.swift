@@ -11,9 +11,14 @@ struct WorkspaceView: View {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@State private var conversation = AskConversation()
 	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
+	@State private var inspectorWidth = Size.inspector
+	@State private var settledInspectorWidth = Size.inspector
+	@Environment(\.askWidthLimit) private var askWidthLimit
+	@Environment(AskRoom.self) private var askRoom: AskRoom?
+	@State private var sidebar = NavigationSplitViewVisibility.automatic
 
 	var body: some View {
-		NavigationSplitView {
+		NavigationSplitView(columnVisibility: $sidebar) {
 			SidebarView(model: model)
 				.navigationSplitViewColumnWidth(min: Self.sidebarMinimumWidth, ideal: Size.sidebar, max: 320)
 		} detail: {
@@ -42,6 +47,18 @@ struct WorkspaceView: View {
 		}
 		.takeover(isPresented: $model.isSettingsShown, size: .large) {
 			SettingsPopup(model: model)
+		}
+		.preference(key: InspectorRoomKey.self, value: model.isAssistantShown ? settledInspectorWidth : 0)
+		.onChange(of: sidebar) { _, visibility in
+			if askRoom?.sidebarChanged(to: visibility) == true { model.isAssistantShown = false }
+		}
+		.onChange(of: askRoom?.sidebar) { _, visibility in
+			if let visibility { Motion.performInAppKit(.settle) { sidebar = visibility } }
+		}
+		// Ask slides in through narrower and wider widths; the window makes room for the one it rests at.
+		.task(id: inspectorWidth) {
+			try? await Task.sleep(for: .milliseconds(200))
+			if !Task.isCancelled { settledInspectorWidth = inspectorWidth }
 		}
 	}
 
@@ -103,8 +120,9 @@ struct WorkspaceView: View {
 			.inspector(isPresented: $model.isAssistantShown) {
 				AskView(workspace: model, conversation: conversation)
 					.frame(minHeight: 0, maxHeight: .infinity)
+					.onGeometryChange(for: CGFloat.self) { min(max($0.size.width.rounded(.up), AskRoom.widths.lowerBound), AskRoom.widths.upperBound) } action: { inspectorWidth = $0 }
 					.id(model.overview?.document)
-					.inspectorColumnWidth(min: 260, ideal: Size.inspector, max: 480)
+					.inspectorColumnWidth(min: AskRoom.widths.lowerBound, ideal: min(Size.inspector, askWidthLimit), max: askWidthLimit)
 			}
 			.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 				assistant?.refresh()

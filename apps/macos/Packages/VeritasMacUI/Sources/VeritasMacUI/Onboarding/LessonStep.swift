@@ -129,20 +129,10 @@ struct LessonBoard: View {
 	}
 
 	private var coin: some View {
-		Text(format.wholeCurrency(lesson.toBudget))
-			.font(.figures(.heading, weight: .bold))
-			.padding(.horizontal, Spacing.s4)
-			.frame(height: Size.control + Spacing.s2)
-			.foregroundStyle(Color.accent)
-			.background(Color.textOnAccent, in: .capsule)
+		PaycheckCoin(amount: format.wholeCurrency(lesson.toBudget))
 			.shadow(color: .shadow, radius: 8, y: 3)
 			.draggable(LessonDrag.paycheck) {
-				Text(format.wholeCurrency(lesson.toBudget))
-					.font(.figures(.heading, weight: .bold))
-					.padding(.horizontal, Spacing.s4)
-					.frame(height: Size.control + Spacing.s2)
-					.foregroundStyle(Color.accent)
-					.background(Color.textOnAccent, in: .capsule)
+				PaycheckCoin(amount: format.wholeCurrency(lesson.toBudget))
 			}
 			.accessibilityLabel("Paycheck, \(format.currency(lesson.toBudget))")
 			.accessibilityHint("Drag onto an envelope, or click an envelope")
@@ -216,5 +206,20 @@ private struct DrainFill: View {
 				}
 			}
 			.accessibilityHidden(true)
+	}
+}
+
+/// The To Budget card's pairing turned over: its on-fill as the coin and its
+/// fill as the figures, so the coin reads at the card's own contrast in every accent.
+struct PaycheckCoin: View {
+	let amount: String
+
+	var body: some View {
+		Text(amount)
+			.font(.figures(.heading, weight: .bold))
+			.padding(.horizontal, Spacing.s4)
+			.frame(height: Size.control + Spacing.s2)
+			.foregroundStyle(Color.accentFill)
+			.background(Color.textOnAccent, in: .capsule)
 	}
 }
