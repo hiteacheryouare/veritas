@@ -22,7 +22,7 @@ use crate::tools;
 pub const SNAPSHOT_URI: &str = "veritas://snapshot";
 pub const PROMPT: &str = "veritas_proposal";
 
-const INSTRUCTIONS: &str = "Reads one Veritas budget that its owner chose to share. Every answer has asOf. Answers with figures carry redaction and notices: read the notices before the figures, because they say when amounts are rounded, percents or leave items out. To suggest changes, write a Veritas Proposal (proposal_format) and send it with propose; the person approves or rejects each change in Veritas. Nothing here changes the budget.";
+const INSTRUCTIONS: &str = "Reads one Veritas budget that its owner chose to share. Every answer has asOf. Answers with figures carry redaction and notices: read the notices before the figures, because they say when amounts are rounded, percents or leave items out. To suggest changes, write them as Suggestions (proposal_format) and send them with propose; the person approves or dismisses each change in Veritas. Nothing here changes the budget.";
 
 pub struct Helper {
 	pub folder: PathBuf,
@@ -158,10 +158,10 @@ impl ServerHandler for Helper {
 		Ok(ListPromptsResult::with_all_items(vec![
 			Prompt::new(
 				PROMPT,
-				Some("How to write a Veritas Proposal for this budget."),
+				Some("How to write Suggestions for this budget."),
 				None,
 			)
-			.with_title("Veritas Proposal instructions"),
+			.with_title("Veritas Suggestions instructions"),
 		]))
 	}
 

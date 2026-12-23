@@ -23,7 +23,7 @@ The JSON that Share with an AI writes. The Markdown version carries the same fig
 | Key | Type | Notes |
 |---|---|---|
 | `format`, `version` | string, number | `veritas.snapshot`, `1` |
-| `budgetId` | string | The budget's id, which a Veritas Proposal copies into `basedOn` |
+| `budgetId` | string | The budget's id, which Suggestions copy into `basedOn` |
 | `budgetName` | string | Absent when the budget has none |
 | `asOf` | string | Timestamp for people. Decides nothing |
 | `asOfDate` | date | The one date every read was given |
