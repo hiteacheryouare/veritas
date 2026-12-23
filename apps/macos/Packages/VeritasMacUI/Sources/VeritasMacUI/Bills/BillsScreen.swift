@@ -65,6 +65,8 @@ struct BillsScreen: View {
 					Toggle("Show Accounts and Posting", isOn: $showsDetails)
 						.accessibilityIdentifier("bills.showDetails")
 				}
+			}
+			ToolbarItem(placement: .primaryAction) {
 				Button {
 					model.startNew()
 				} label: {
@@ -75,6 +77,7 @@ struct BillsScreen: View {
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("bills.new")
 			}
+			.sharedBackgroundVisibility(.hidden)
 		}
 		.takeover(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } }), size: .medium) {
 			if let editing = model.editing {

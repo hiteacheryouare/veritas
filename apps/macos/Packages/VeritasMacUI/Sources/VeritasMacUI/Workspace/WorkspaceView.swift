@@ -204,10 +204,11 @@ struct WorkspaceView: View {
 			items.append(NoticeItem(id: "setupBanner", kind: .action, message: OnboardingWords.Nudge.line, action: Notice.Action(OnboardingWords.Nudge.action) { Task { await model.startFinishingSetup() } }))
 		}
 		if let reminder = model.billReminder {
-			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: Notice.Action("Show Bills", identifier: "billReminder.show") {
+			let showBills = Notice.Action("Show Bills", identifier: "billReminder.show") {
 				model.go(to: .screen(.bills))
 				model.dismissBillReminder()
-			}, dismiss: { model.dismissBillReminder() }))
+			}
+			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: model.destination == .screen(.bills) ? nil : showBills, dismiss: { model.dismissBillReminder() }))
 		}
 		if let result = model.withholdingResult {
 			items.append(NoticeItem(id: "withholdingResult", kind: .success, message: result, action: Notice.Action("Undo", identifier: "withholdingUndo") { Task { await model.undoWithholding() } }, dismiss: { model.dismissWithholdingResult() }))

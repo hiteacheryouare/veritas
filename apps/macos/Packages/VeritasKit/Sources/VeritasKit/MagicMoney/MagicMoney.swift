@@ -18,6 +18,7 @@ public enum MagicMoneyWords {
 	public static let symbol = "wand.and.stars"
 
 	public static let askMenu = "Ask Mo Nee"
+	public static let askHelp = "Ask Mo Nee (⇧⌘A)"
 	public static let connectMenu = "Connect an AI App"
 	public static let copySnapshotMenu = "Copy a Snapshot for an AI App…"
 	public static let pasteReplyMenu = "Paste an AI Reply"
