@@ -383,7 +383,7 @@ private struct TakeoverLayer: View {
 			.fixedSize(horizontal: false, vertical: entry.size != .large)
 			.background(.surfaceRaised, in: .rect(cornerRadius: Radius.dialog))
 			.clipShape(.rect(cornerRadius: Radius.dialog))
-			.overlay { DialogEdge() }
+			.overlay { RaisedEdge(cornerRadius: Radius.dialog) }
 			.shadow(.dialog)
 			.focusSection()
 			.accessibilityAddTraits(.isModal)
@@ -392,11 +392,13 @@ private struct TakeoverLayer: View {
 	}
 }
 
-private struct DialogEdge: View {
+/// The hairline around a solid card that floats over content: a dialog, the undo toast.
+struct RaisedEdge: View {
+	let cornerRadius: CGFloat
 	@Environment(\.colorSchemeContrast) private var contrast
 
 	var body: some View {
-		RoundedRectangle(cornerRadius: Radius.dialog, style: .continuous)
+		RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 			.strokeBorder(contrast == .increased ? Color.textTertiary : Color.edgeGrouped)
 	}
 }

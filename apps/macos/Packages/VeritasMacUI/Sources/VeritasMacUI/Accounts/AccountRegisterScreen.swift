@@ -450,50 +450,56 @@ struct BalanceGraph: View {
 	@State private var calloutSize = CGSize.zero
 
 	var body: some View {
-		if let history, history.points.count > 1, let first = history.points.first, let last = history.points.last {
+		if let history, let plot = Plot(history), let first = history.points.first, let last = history.points.last {
 			ZStack {
 				let values = history.points.map { Double($0.balance) / 100 }
 				let domain = Self.domain(values)
 				let baseline = ZeroSplit.baseline(in: domain)
-				let hoveredPoint = hovered.flatMap { day in history.points.first { $0.date == day } }
+				let hoveredDay = hovered.flatMap { day in plot.days.first { $0.point.date == day } }
+				let line = Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color)
 				Chart {
-					ForEach(history.points, id: \.date) { point in
-						AreaMark(x: .value("Day", point.date), yStart: .value("Floor", baseline), yEnd: .value("Balance", Double(point.balance) / 100))
+					ForEach(plot.days, id: \.point.date) { day in
+						AreaMark(x: .value("Day", day.x), yStart: .value("Floor", baseline), yEnd: .value("Balance", day.balance))
+							.interpolationMethod(.stepEnd)
 							.foregroundStyle(Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: Self.aboveArea().color, below: Self.belowArea(isLiability: isLiability).color))
-						LineMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
-							.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
+						LineMark(x: .value("Day", day.x), y: .value("Balance", day.balance))
+							.interpolationMethod(.stepEnd)
+							.foregroundStyle(line)
 							.lineStyle(StrokeStyle(lineWidth: 1.5))
 					}
 					if let mutedAfter {
-						ForEach(history.points.filter { $0.date >= mutedAfter }, id: \.date) { point in
-							LineMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100), series: .value("Series", "muted"))
+						ForEach(plot.days.filter { $0.point.date >= mutedAfter }, id: \.point.date) { day in
+							LineMark(x: .value("Day", day.x), y: .value("Balance", day.balance), series: .value("Series", "muted"))
+								.interpolationMethod(.stepEnd)
 								.foregroundStyle(Color.textTertiary)
 								.lineStyle(StrokeStyle(lineWidth: 1.5))
 						}
 					}
-					ForEach(history.points.filter { marked.contains($0.date) }, id: \.date) { point in
-						PointMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
+					ForEach(plot.days.filter { marked.contains($0.point.date) }, id: \.point.date) { day in
+						PointMark(x: .value("Day", day.x), y: .value("Balance", day.balance))
 							.symbolSize(24)
 							.foregroundStyle(Color.textPrimary)
 					}
-					if let point = hoveredPoint {
-						RuleMark(x: .value("Day", point.date))
+					if let day = hoveredDay {
+						RuleMark(x: .value("Day", day.x))
 							.foregroundStyle(Color.textTertiary)
-						PointMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
+						PointMark(x: .value("Day", day.x), y: .value("Balance", day.balance))
 							.symbolSize(40)
-							.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
+							.foregroundStyle(line)
 					}
 				}
 				.chartXAxis(.hidden)
 				.chartYAxis(.hidden)
+				.chartXScale(domain: plot.domain, range: .plotDimension(padding: 0))
 				.chartYScale(domain: domain)
 				.chartOverlay { proxy in
 					Rectangle().fill(.clear).contentShape(.rect)
 						.onContinuousHover { phase in
 							switch phase {
 							case .active(let location):
-								hovered = proxy.value(atX: location.x, as: String.self)
-								hoveredX = hovered.flatMap { proxy.position(forX: $0) }
+								let day = proxy.value(atX: location.x, as: Date.self).map(plot.day(holding:))
+								hovered = day?.point.date
+								hoveredX = day.flatMap { proxy.position(forX: $0.x) }
 							case .ended:
 								hovered = nil
 							}
@@ -503,8 +509,8 @@ struct BalanceGraph: View {
 				// Over the chart rather than as a mark's annotation, which accessibility never reads.
 				.overlay {
 					GeometryReader { geometry in
-						if let point = hoveredPoint, let x = hoveredX {
-							callout(point)
+						if let day = hoveredDay, let x = hoveredX {
+							callout(day.point)
 								.fixedSize()
 								.onGeometryChange(for: CGSize.self) { $0.size } action: { calloutSize = $0 }
 								.opacity(calloutSize == .zero ? 0 : 1)
@@ -564,6 +570,47 @@ struct BalanceGraph: View {
 	/// What VoiceOver reads for one day of the audio graph.
 	static func spoken(_ point: BalancePoint, format: MoneyFormat) -> String {
 		"\(RegisterRow.full(point.date)), \(format.amount(point.balance))"
+	}
+
+	/// The core's points on a time axis that runs from its first day to its last,
+	/// the period it reported, so days sit apart by the time between them. The
+	/// core sends the days with activity; between them the balance holds, so the
+	/// graph steps rather than sloping.
+	struct Plot {
+		struct Day {
+			let point: BalancePoint
+			let x: Date
+			var balance: Double { Double(point.balance) / 100 }
+		}
+
+		let days: [Day]
+		let domain: ClosedRange<Date>
+
+		/// Whole days in UTC, so a daylight-saving change can't stretch or squeeze one.
+		private static let calendar: Calendar = {
+			var calendar = Calendar(identifier: .gregorian)
+			calendar.timeZone = .gmt
+			return calendar
+		}()
+
+		init?(_ history: BalanceHistory) {
+			let days = history.points.compactMap { point in
+				CivilDate.date(point.date, calendar: Self.calendar).map { Day(point: point, x: $0) }
+			}
+			guard days.count == history.points.count, let first = days.first?.x, let last = days.last?.x, first < last else { return nil }
+			self.days = days
+			domain = first...last
+		}
+
+		/// Where `day` sits across the plot, from 0 at the first day to 1 at the last.
+		func position(of day: Day) -> Double {
+			day.x.timeIntervalSince(domain.lowerBound) / domain.upperBound.timeIntervalSince(domain.lowerBound)
+		}
+
+		/// The day whose balance the line shows at `date`: the latest one on or before it.
+		func day(holding date: Date) -> Day {
+			days.last { $0.x <= date } ?? days[0]
+		}
 	}
 
 	/// The balance's range with room above and below, so a flat month draws a
