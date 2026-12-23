@@ -19,7 +19,8 @@ struct WorkspaceWindow: View {
 		offersBankFile: true,
 		panels: LaunchEnvironment.panels,
 		bridgeRoot: LaunchEnvironment.bridgeRoot,
-		bridgeDefaults: LaunchEnvironment.bridgeDefaults
+		bridgeDefaults: LaunchEnvironment.bridgeDefaults,
+		bridgeHelper: LaunchEnvironment.bridgeHelper
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@State private var takeovers = TakeoverCenter()
