@@ -14,13 +14,13 @@ struct GoalCardRow: View {
 		HStack(alignment: .top, spacing: Spacing.s4) {
 			ForEach(goals) { goal in
 				GoalCard(goal: goal, format: format, isOwnEdit: isOwnEdit)
+					.reportsFrame("budget.goal.\(goal.id)")
 			}
 			if goals.count == 1 {
 				Color.clear.frame(minWidth: 0, maxWidth: .infinity, maxHeight: 0)
 			}
 		}
 		.frame(maxWidth: ToBudgetCard.maxWidth)
-		.reportsFrame("budget.goals")
 	}
 }
 

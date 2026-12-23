@@ -32,7 +32,8 @@ struct GoalRowWidthTests {
 		window.isReleasedWhenClosed = false
 		window.contentView = host
 		defer { window.close() }
-		for _ in 0..<150 where frames.byID["budget.goals"] == nil || frames.byID["budget.toBudget"] == nil {
+		let ids = screen.goals.prefix(2).map { "budget.goal.\($0.id)" }
+		for _ in 0..<150 where ids.contains(where: { frames.byID[$0] == nil }) || frames.byID["budget.toBudget"] == nil {
 			host.layoutSubtreeIfNeeded()
 			try await Task.sleep(for: .milliseconds(20))
 		}
@@ -40,8 +41,9 @@ struct GoalRowWidthTests {
 		try await Task.sleep(for: .milliseconds(100))
 
 		let card = try #require(frames.byID["budget.toBudget"], "the To Budget card laid out")
-		let goals = try #require(frames.byID["budget.goals"], "the goal row laid out")
-		#expect(abs(goals.minX - card.minX) < 0.5, "at \(Int(page)) the goals start at \(goals.minX), the card at \(card.minX)")
-		#expect(abs(goals.width - card.width) < 0.5, "at \(Int(page)) the goals span \(goals.width) of the card's \(card.width)")
+		let first = try #require(ids.first.flatMap { frames.byID[$0] }, "the first goal card laid out")
+		let last = try #require(ids.last.flatMap { frames.byID[$0] }, "the last goal card laid out")
+		#expect(abs(first.minX - card.minX) < 0.5, "at \(Int(page)) the first goal starts at \(first.minX), the card at \(card.minX)")
+		#expect(abs(last.maxX - card.maxX) < 0.5, "at \(Int(page)) the last goal ends at \(last.maxX), the card at \(card.maxX)")
 	}
 }
