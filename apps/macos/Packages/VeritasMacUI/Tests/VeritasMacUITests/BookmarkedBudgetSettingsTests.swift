@@ -136,6 +136,29 @@ struct BookmarkedBudgetSettingsTests {
 		#expect(settings.backupFolder()?.lastPathComponent == "Second")
 	}
 
+	@Test func registerWidthsAreKeptPerBudgetAndRegisterAcrossARelaunch() throws {
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		let home = URL(filePath: "/tmp/budgets/home", directoryHint: .isDirectory)
+		let cabin = URL(filePath: "/tmp/budgets/cabin", directoryHint: .isDirectory)
+		let checking = RegisterColumnWidths(fixed: ["amount": 140], shares: ["payee": 300, "notes": 200])
+		settings.setRegisterColumnWidths(checking, for: home, register: "account:checking")
+		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["date": 120]), for: home, register: "onBudget")
+		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["amount": 90]), for: cabin, register: "account:checking")
+
+		let relaunched = BookmarkedBudgetSettings(defaults: defaults)
+		#expect(relaunched.registerColumnWidths(for: home, register: "account:checking") == checking)
+		#expect(relaunched.registerColumnWidths(for: home, register: "onBudget").fixed == ["date": 120])
+		#expect(relaunched.registerColumnWidths(for: home, register: "all").isEmpty)
+		#expect(relaunched.registerColumnWidths(for: cabin, register: "account:checking").fixed == ["amount": 90])
+
+		relaunched.forget(home)
+		#expect(relaunched.registerColumnWidths(for: home, register: "account:checking").isEmpty)
+		#expect(relaunched.registerColumnWidths(for: cabin, register: "account:checking").fixed == ["amount": 90])
+	}
+
 	@Test func noFolderIsKnownUntilOneIsChosen() throws {
 		let suite = "veritas-settings-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))

@@ -49,6 +49,7 @@ struct RegisterTable: NSViewRepresentable {
 		table.menu = context.coordinator.menu
 		table.headerView = RegisterHeaderView(frame: table.headerView?.frame ?? .zero)
 		context.coordinator.table = table
+		table.restore(model.columnWidths)
 		model.rowsArrived = { [weak coordinator = context.coordinator] range in
 			coordinator?.reload(range)
 		}
@@ -356,10 +357,14 @@ final class RegisterNSTable: NSTableView {
 	/// The widest text each date and figure column has drawn: its minimum width. It
 	/// only grows, so a column doesn't jump about as pages arrive.
 	private var needed: [RegisterTable.Column: CGFloat] = [:]
-	/// How the text columns split their share. A person dragging a divider sets it.
-	private var weights = Dictionary(uniqueKeysWithValues: RegisterTable.Column.allCases.filter(\.sharesWidth).map { ($0, $0.width) })
+	/// How the text columns split their share: a person's drag, or their usual widths.
+	private var weights: [RegisterTable.Column: CGFloat] {
+		Dictionary(uniqueKeysWithValues: RegisterTable.Column.allCases.filter(\.sharesWidth).map { ($0, chosenShares[$0] ?? $0.width) })
+	}
 	/// The widths a person dragged the date and figure columns to.
 	private(set) var chosen: [RegisterTable.Column: CGFloat] = [:]
+	/// How a person's drag left the text columns splitting their share.
+	private(set) var chosenShares: [RegisterTable.Column: CGFloat] = [:]
 	private var isFitting = false
 
 	func needs(_ widths: [RegisterTable.Column: CGFloat]) {
@@ -391,19 +396,45 @@ final class RegisterNSTable: NSTableView {
 	/// A person let go of a column divider. A date or figure column they resized keeps
 	/// that width; the text columns split their share as they now stand, since AppKit
 	/// gives and takes from them during a drag. Then the columns fit again, so a wide
-	/// drag can't push the figures off the edge.
-	func columnDragEnded(changedFrom before: [CGFloat]) {
+	/// drag can't push the figures off the edge, and the register remembers the widths.
+	func columnDragEnded(changedFrom before: [NSUserInterfaceItemIdentifier: CGFloat]) {
+		var changed = false
 		var textChanged = false
-		for (index, column) in tableColumns.enumerated() where !column.isHidden && column.width != before[safe: index] {
+		for column in tableColumns where !column.isHidden && column.width != before[column.identifier] {
 			guard let kind = RegisterTable.Column(rawValue: column.identifier.rawValue) else { continue }
+			changed = true
 			if kind.sharesWidth { textChanged = true } else { chosen[kind] = column.width }
 		}
 		if textChanged {
 			for column in tableColumns where !column.isHidden {
-				if let kind = RegisterTable.Column(rawValue: column.identifier.rawValue), kind.sharesWidth { weights[kind] = column.width }
+				if let kind = RegisterTable.Column(rawValue: column.identifier.rawValue), kind.sharesWidth { chosenShares[kind] = column.width }
 			}
 		}
 		fitColumns()
+		if changed {
+			coordinator?.model.columnWidths = RegisterColumnWidths(
+				fixed: Dictionary(uniqueKeysWithValues: chosen.map { ($0.key.rawValue, Double($0.value)) }),
+				shares: Dictionary(uniqueKeysWithValues: chosenShares.map { ($0.key.rawValue, Double($0.value)) })
+			)
+		}
+	}
+
+	/// Shows a register's saved widths. A saved figure width narrower than today's
+	/// widest figure is raised when the columns fit, never truncated.
+	func restore(_ saved: RegisterColumnWidths) {
+		func columns(_ widths: [String: Double], sharing: Bool) -> [RegisterTable.Column: CGFloat] {
+			Dictionary(uniqueKeysWithValues: widths.compactMap { key, width in
+				RegisterTable.Column(rawValue: key).flatMap { $0.sharesWidth == sharing && width > 0 ? ($0, CGFloat(width)) : nil }
+			})
+		}
+		chosen = columns(saved.fixed, sharing: false)
+		chosenShares = columns(saved.shares, sharing: true)
+		fitColumns()
+	}
+
+	/// Each column's width, by its identifier, so a column dragged to a new place isn't taken for one resized.
+	var columnWidths: [NSUserInterfaceItemIdentifier: CGFloat] {
+		Dictionary(uniqueKeysWithValues: tableColumns.map { ($0.identifier, $0.width) })
 	}
 
 	func minimumWidth(of kind: RegisterTable.Column) -> CGFloat {
@@ -607,13 +638,13 @@ final class ClosureMenuItem: NSMenuItem {
 }
 
 /// Tells the table when a person lets go of a column divider. A click that only
-/// sorts changes no width, so it tells the table nothing.
+/// sorts, or a drag that only moves a column, changes no width, so it tells the table nothing.
 final class RegisterHeaderView: NSTableHeaderView {
 	override func mouseDown(with event: NSEvent) {
-		let before = tableView?.tableColumns.map(\.width)
+		let before = (tableView as? RegisterNSTable)?.columnWidths
 		super.mouseDown(with: event)
-		guard let table = tableView as? RegisterNSTable, table.tableColumns.map(\.width) != before else { return }
-		table.columnDragEnded(changedFrom: before ?? [])
+		guard let table = tableView as? RegisterNSTable, let before, table.columnWidths != before else { return }
+		table.columnDragEnded(changedFrom: before)
 	}
 }
 

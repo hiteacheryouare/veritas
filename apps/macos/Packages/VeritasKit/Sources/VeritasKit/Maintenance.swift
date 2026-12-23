@@ -79,6 +79,9 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The sidebar's pinned reports, accounts and goals, in order.
 	func pins(for budget: URL) -> [Pin]
 	func setPins(_ pins: [Pin], for budget: URL)
+	/// The column widths a person dragged in a register, by `RegisterScope.settingsKey`.
+	func registerColumnWidths(for budget: URL, register: String) -> RegisterColumnWidths
+	func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String)
 	/// Onboarding ended before the first assignment, so the Budget screen offers to finish it.
 	func isSetupPending(for budget: URL) -> Bool
 	func setSetupPending(_ pending: Bool, for budget: URL)

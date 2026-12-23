@@ -101,7 +101,7 @@ struct RegisterAmountFitTests {
 	@Test func onlyTheColumnADragChangedBecomesAChosenWidth() async throws {
 		let (window, table) = try await register(.account(accountId: "checking"))
 		defer { window.close() }
-		table.columnDragEnded(changedFrom: table.tableColumns.map(\.width))
+		table.columnDragEnded(changedFrom: table.columnWidths)
 		#expect(table.chosen.isEmpty, "nothing changed, so nothing is chosen")
 		await drag(.amount, by: 40, in: table, window: window)
 		#expect(Array(table.chosen.keys) == [.amount], "only Amount was dragged: \(table.chosen)")
@@ -129,9 +129,96 @@ struct RegisterAmountFitTests {
 		#expect(table.frame.width <= clip.bounds.width + 0.5, "the text columns gave the room back: the table is \(table.frame.width) in \(clip.bounds.width)")
 	}
 
-	private func register(_ scope: RegisterScope) async throws -> (NSWindow, RegisterNSTable) {
+	// MARK: Remembered per register (Ryan: "Remember per register.")
+
+	@Test func widthsComeBackWhenThePersonReturnsToARegisterAndNoOtherRegisterTakesThem() async throws {
+		let settings = InMemoryBudgetSettings()
+		let (window, table) = try await register(.account(accountId: "checking"), settings: settings)
+		await drag(.amount, by: 60, in: table, window: window)
+		await drag(.payee, by: 120, in: table, window: window)
+		let dragged = try await settledFit(in: window).widths
+		window.close()
+
+		let (elsewhere, other) = try await register(.onBudget, settings: settings)
+		#expect(other.chosen.isEmpty && other.chosenShares.isEmpty, "On budget keeps its own widths: \(other.chosen), \(other.chosenShares)")
+		elsewhere.close()
+
+		let (back, again) = try await register(.account(accountId: "checking"), settings: settings)
+		defer { back.close() }
+		#expect(try await settledFit(in: back).widths == dragged)
+		#expect(again.chosen.keys.contains(.amount))
+	}
+
+	@Test func widthsSurviveARelaunch() async throws {
+		let suite = "veritas-register-widths-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let (window, table) = try await register(.all, settings: BookmarkedBudgetSettings(defaults: defaults))
+		await drag(.date, by: 30, in: table, window: window)
+		await drag(.notes, by: -80, in: table, window: window)
+		let dragged = try await settledFit(in: window).widths
+		window.close()
+
+		let (relaunched, _) = try await register(.all, settings: BookmarkedBudgetSettings(defaults: defaults))
+		defer { relaunched.close() }
+		#expect(try await settledFit(in: relaunched).widths == dragged)
+	}
+
+	@Test func anotherBudgetsWidthsStayWithIt() async throws {
+		let settings = InMemoryBudgetSettings()
+		let cabin = URL(filePath: "/stub/Cabin.veritas")
+		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["amount": 400], shares: ["payee": 900]), for: cabin, register: "account:checking")
+		let (window, table) = try await register(.account(accountId: "checking"), settings: settings)
+		defer { window.close() }
+		#expect(table.chosen.isEmpty && table.chosenShares.isEmpty)
+		await drag(.amount, by: 50, in: table, window: window)
+		#expect(settings.registerColumnWidths(for: cabin, register: "account:checking").fixed == ["amount": 400], "the other budget's widths are untouched")
+		#expect(settings.registerColumnWidths(for: StubLaunch.budgetDocument, register: "account:checking").fixed.keys.contains("amount"))
+	}
+
+	@Test func aSavedFigureWidthNarrowerThanTheWidestFigureIsRaised() async throws {
+		let settings = InMemoryBudgetSettings()
+		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["amount": 20, "balance": 20]), for: StubLaunch.budgetDocument, register: "account:checking")
+		let (window, table) = try await register(.account(accountId: "checking"), settings: settings)
+		defer { window.close() }
+		let fit = try await settledFit(in: window)
+		#expect(fit.problems.isEmpty, "\(fit.problems)")
+		#expect(try column(.amount, of: table).width == table.minimumWidth(of: .amount))
+		#expect(try column(.balance, of: table).width == table.minimumWidth(of: .balance))
+		#expect(table.minimumWidth(of: .amount) > 20)
+	}
+
+	/// Header reordering is on, and a column dragged to a new place changes no width.
+	@Test func movingAColumnMarksNothingChosenAndSavesNothing() async throws {
+		let settings = InMemoryBudgetSettings()
+		let (window, table) = try await register(.account(accountId: "checking"), settings: settings)
+		defer { window.close() }
+		#expect(table.allowsColumnReordering)
+		let before = table.columnWidths
+		let order = table.tableColumns.map(\.identifier)
+		let date = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.date.rawValue))
+		let payee = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.payee.rawValue))
+		table.moveColumn(date, toColumn: payee)
+		#expect(table.tableColumns.map(\.identifier) != order, "Date now sits past Payee")
+		#expect(table.columnWidths == before, "so the header has no drag to report")
+		table.columnDragEnded(changedFrom: before)
+		#expect(table.chosen.isEmpty && table.chosenShares.isEmpty, "\(table.chosen), \(table.chosenShares)")
+		#expect(settings.registerColumnWidths(for: StubLaunch.budgetDocument, register: "account:checking").isEmpty)
+	}
+
+	@Test func aSortClickSavesNothing() async throws {
+		let settings = InMemoryBudgetSettings()
+		let (window, table) = try await register(.account(accountId: "checking"), settings: settings)
+		defer { window.close() }
+		table.sortDescriptors = [NSSortDescriptor(key: "amount", ascending: true)]
+		_ = try await settledFit(in: window)
+		#expect(table.chosen.isEmpty && table.chosenShares.isEmpty)
+		#expect(settings.registerColumnWidths(for: StubLaunch.budgetDocument, register: "account:checking").isEmpty)
+	}
+
+	private func register(_ scope: RegisterScope, settings: any LocalBudgetSettings = InMemoryBudgetSettings()) async throws -> (NSWindow, RegisterNSTable) {
 		_ = NSApplication.shared
-		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: settings, format: MoneyFormat())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = RegisterModel(workspace: workspace, scope: scope)
 		await model.load()
@@ -162,7 +249,7 @@ struct RegisterAmountFitTests {
 	private func drag(_ kind: RegisterTable.Column, by distance: CGFloat, in table: RegisterNSTable, window: NSWindow) async {
 		guard let column = table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(kind.rawValue)) else { return }
 		#expect(table.headerView is RegisterHeaderView, "the header reports the end of a drag")
-		let before = table.tableColumns.map(\.width)
+		let before = table.columnWidths
 		column.width += distance
 		table.columnDragEnded(changedFrom: before)
 		window.layoutIfNeeded()
