@@ -36,7 +36,8 @@ final class AskRoom {
 
 	private(set) var askWidth: CGFloat = 0
 	private(set) var limit = AskRoom.widths.upperBound
-	/// The split view's sidebar, which WorkspaceView binds.
+	/// The split view's sidebar. WorkspaceView animates it to this, since an unanimated
+	/// change makes AppKit widen the window by the sidebar, past the screen if it must.
 	private(set) var sidebar = NavigationSplitViewVisibility.automatic
 	@ObservationIgnored private var hidSidebar = false
 	@ObservationIgnored private var sidebarBefore = NavigationSplitViewVisibility.automatic
@@ -44,11 +45,6 @@ final class AskRoom {
 	@ObservationIgnored private var grown: CGFloat = 0
 	@ObservationIgnored private var shifted: CGFloat = 0
 	@ObservationIgnored private var observers: [NSObjectProtocol] = []
-	@ObservationIgnored private var held: NSRect?
-	@ObservationIgnored private var holdRelease: Task<Void, Never>?
-	@ObservationIgnored private var sidebarWatch: NSKeyValueObservation?
-	@ObservationIgnored private weak var sidebarSplitItem: NSSplitViewItem?
-	private var sidebarCollapsed: Bool { sidebarSplitItem?.isCollapsed ?? false }
 
 	private static let withSidebar = WorkspaceWindow.minimumSize.width
 	private static let pageOnly = WorkspaceWindow.minimumSize.width - Size.sidebar
@@ -62,31 +58,31 @@ final class AskRoom {
 
 	private var besideAsk: CGFloat { isSidebarShown ? Self.withSidebar : Self.pageOnly }
 
+	isolated deinit {
+		observers.forEach(NotificationCenter.default.removeObserver)
+	}
+
 	func attach(_ window: NSWindow?) {
 		guard window !== self.window else { return }
 		observers.forEach(NotificationCenter.default.removeObserver)
+		observers = []
 		self.window = window
-		let changes: [Notification.Name] = [NSWindow.didChangeScreenNotification, NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification]
-		observers = changes.map { name in
+		guard let window else { return }
+		let watch: [(Notification.Name, @MainActor (AskRoom) -> Void)] = [
+			(NSWindow.didChangeScreenNotification, { $0.screenChanged() }),
+			(NSWindow.didEnterFullScreenNotification, { $0.measureLimit() }),
+			(NSWindow.didExitFullScreenNotification, { $0.exitedFullScreen() }),
+		]
+		observers = watch.map { name, action in
 			NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-				MainActor.assumeIsolated { self?.measureLimit() }
+				MainActor.assumeIsolated { if let self { action(self) } }
 			}
 		}
-		observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
-			MainActor.assumeIsolated { self?.windowResized() }
-		})
-		sidebarWatch = nil
 		measureLimit()
-		Task { @MainActor in self.watchTheSidebar() }
 	}
 
 	func askChanged(to reported: CGFloat) {
-		watchTheSidebar()
-		if reported > 0, askWidth == 0, isSidebarShown, !fitsWithSidebar {
-			sidebarBefore = sidebar
-			sidebar = .detailOnly
-			hidSidebar = true
-		}
+		if reported > 0, askWidth == 0 { hideSidebarIfAskNeedsTheRoom() }
 		measureLimit()
 		let width = reported > 0 ? min(reported, limit) : 0
 		guard width != askWidth else { return }
@@ -94,68 +90,54 @@ final class AskRoom {
 			grow(toFit: width)
 			askWidth = width
 		} else {
-			askWidth = 0
-			// The window's minimum drops on SwiftUI's next pass; shrinking before it would be undone.
-			Task { @MainActor in
-				self.giveBack()
-				self.bringBackSidebar()
-			}
+			closeAsk()
 		}
 	}
 
-	/// The person showed or hid the sidebar. Their choice stands, so Ask closes, by
-	/// returning true, when the sidebar they showed leaves the page no room beside Ask.
-	func personSetSidebar(_ visibility: NavigationSplitViewVisibility) -> Bool {
+	private func closeAsk() {
+		askWidth = 0
+		// The window's minimum drops on SwiftUI's next pass; shrinking before it would be undone.
+		Task { @MainActor in
+			self.giveBack()
+			self.bringBackSidebar()
+		}
+	}
+
+	/// The person showed or hid the sidebar, or a rebuilt workspace's new split view
+	/// settled on its own. That stands, so Ask closes, by returning true, when the
+	/// sidebar leaves the page no room beside Ask.
+	func sidebarChanged(to visibility: NavigationSplitViewVisibility) -> Bool {
 		guard visibility != sidebar else { return false }
 		sidebar = visibility
 		hidSidebar = false
 		guard askWidth > 0 else { return false }
-		if isSidebarShown, !fitsWithSidebar { return true }
+		if isSidebarShown, !fitsWithSidebar {
+			closeAsk()
+			return true
+		}
 		measureLimit()
 		grow(toFit: askWidth)
 		return false
 	}
 
-	/// Showing the sidebar widens the window by the sidebar's width, past its
-	/// screen's edge if it must, so for a moment the window keeps its frame and the page gives up that width.
-	private func watchTheSidebar() {
-		guard sidebarWatch == nil, let item = window?.contentView.flatMap(Self.sidebarItem) else { return }
-		sidebarWatch = item.observe(\.isCollapsed, options: [.prior]) { [weak self] _, change in
-			let showing = change.isPrior
-			MainActor.assumeIsolated {
-				if showing, self?.sidebarCollapsed == true { self?.holdFrameWhileTheSidebarShows() }
-			}
-		}
-		sidebarSplitItem = item
+	private func hideSidebarIfAskNeedsTheRoom() {
+		guard isSidebarShown, !fitsWithSidebar else { return }
+		sidebarBefore = sidebar
+		sidebar = .detailOnly
+		hidSidebar = true
 	}
 
-	private static func sidebarItem(in view: NSView) -> NSSplitViewItem? {
-		if let split = view as? NSSplitView, let controller = split.delegate as? NSSplitViewController,
-		   let item = controller.splitViewItems.first(where: { $0.behavior == .sidebar }) {
-			return item
-		}
-		return view.subviews.lazy.compactMap(sidebarItem).first
+	private func screenChanged() {
+		if askWidth > 0 { hideSidebarIfAskNeedsTheRoom() }
+		measureLimit()
+		guard askWidth > 0 else { return }
+		askWidth = min(askWidth, limit)
+		grow(toFit: askWidth)
 	}
 
-	private func holdFrameWhileTheSidebarShows() {
-		guard let window else { return }
-		held = window.frame
-		holdRelease?.cancel()
-		holdRelease = Task { @MainActor in
-			try? await Task.sleep(for: .milliseconds(500))
-			guard !Task.isCancelled else { return }
-			self.held = nil
-		}
-	}
-
-	private func windowResized() {
-		guard let held, let window, window.frame != held, !window.styleMask.contains(.fullScreen) else { return }
-		window.setFrame(held, display: true)
-	}
-
-	private func place(_ frame: NSRect) {
-		if held != nil { held = frame }
-		window?.setFrame(frame, display: true)
+	private func exitedFullScreen() {
+		measureLimit()
+		if askWidth > 0 { grow(toFit: askWidth) } else { giveBack() }
 	}
 
 	/// Where the window may be: its screen's visible frame, or the whole screen in full screen.
@@ -188,14 +170,16 @@ final class AskRoom {
 			frame.origin.x -= moved
 			shifted += moved
 		}
-		place(frame)
+		window.setFrame(frame, display: true)
 	}
 
 	/// Only what Ask added, so a width the person chose while Ask was open stays theirs.
 	private func giveBack() {
-		guard askWidth == 0 else { return }
+		guard askWidth == 0, let window else { return }
+		// In full screen there's no frame to give back to; leaving it does that.
+		guard !window.styleMask.contains(.fullScreen) else { return }
 		defer { grown = 0; shifted = 0 }
-		guard grown > 0, let window, !window.styleMask.contains(.fullScreen) else { return }
+		guard grown > 0 else { return }
 		var frame = window.frame
 		let width = max(Self.withSidebar, frame.width - grown)
 		frame.origin.x += min(shifted, frame.width - width)
@@ -203,7 +187,7 @@ final class AskRoom {
 		if let room = Self.room(of: window), frame.maxX > room.maxX {
 			frame.origin.x = max(room.maxX - frame.width, room.minX)
 		}
-		place(frame)
+		window.setFrame(frame, display: true)
 	}
 
 	/// Only a sidebar Ask hid, and only if the person left it hidden.

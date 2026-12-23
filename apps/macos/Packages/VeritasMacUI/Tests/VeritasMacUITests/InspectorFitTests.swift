@@ -279,6 +279,80 @@ struct InspectorScreenTests {
 		#expect(near(shown.window, 1267) && near(shown.minX, 173), "showing the sidebar keeps the window where it was: \(shown)")
 	}
 
+	/// Narrowed below 927 + Ask while the sidebar was hidden, the window grows for the
+	/// sidebar coming back, leftward where the screen's edge is in the way.
+	@Test func showingTheSidebarInANarrowedWindowGrowsItOnScreen() async throws {
+		let room = NSRect(x: 0, y: 0, width: 1440, height: 875)
+		let probe = try await InspectorProbe(width: 1267, placement: .room(room, frame: NSRect(x: 173, y: 0, width: 1267, height: 800)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		_ = try await probe.settle()
+		try probe.toggleSidebar()
+		_ = try await probe.settle()
+		probe.window.setFrame(NSRect(x: 340, y: 0, width: 1100, height: 800), display: true)
+		let narrowed = try await probe.settle()
+		try #require(!narrowed.sidebarShown && near(narrowed.window, 1100), "\(narrowed)")
+		try probe.toggleSidebar()
+		let shown = try await probe.settle()
+		#expect(shown.sidebarShown && shown.inspector != nil, "\(shown)")
+		#expect(near(shown.window, 1267) && near(shown.minX, 173), "\(shown)")
+	}
+
+	/// A budget switch and the lesson replay each build a new split view under the same
+	/// window, and the new one shows its sidebar whatever the old one did.
+	@Test(arguments: InspectorProbe.Rebuild.allCases)
+	func afterTheWorkspaceIsRebuiltTheSidebarComesAndGoesBesideAsk(_ rebuild: InspectorProbe.Rebuild) async throws {
+		let room = NSRect(x: 0, y: 0, width: 1440, height: 875)
+		let probe = try await InspectorProbe(width: 927, placement: .room(room, frame: NSRect(x: 173, y: 0, width: 927, height: 800)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		try probe.toggleSidebar()
+		_ = try await probe.settle()
+		try await probe.rebuild(rebuild)
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		try #require(opened.sidebarShown && opened.inspector != nil, "\(opened)")
+		try probe.toggleSidebar()
+		let hidden = try await probe.settle()
+		#expect(!hidden.sidebarShown && hidden.inspector != nil && near(hidden.window, 1267) && near(hidden.minX, 173), "\(hidden)")
+		try probe.toggleSidebar()
+		let shown = try await probe.settle()
+		#expect(shown.sidebarShown && shown.inspector != nil && near(shown.window, 1267) && near(shown.minX, 173), "\(shown)")
+	}
+
+	@Test(arguments: InspectorProbe.Rebuild.allCases)
+	func afterTheWorkspaceIsRebuiltANarrowDisplayKeepsTheWindowWhereItIs(_ rebuild: InspectorProbe.Rebuild) async throws {
+		let probe = try await InspectorProbe(width: 1024, placement: .room(Self.narrow, frame: NSRect(x: 0, y: 0, width: 1024, height: 740)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		try await probe.rebuild(rebuild)
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		#expect(!opened.sidebarShown && opened.inspector != nil && near(opened.window, 1024) && near(opened.minX, 0), "\(opened)")
+		try probe.toggleSidebar()
+		let shown = try await probe.settle()
+		#expect(shown.sidebarShown && shown.inspector == nil && near(shown.window, 1024) && near(shown.minX, 0), "\(shown)")
+		try probe.toggleSidebar()
+		let hidden = try await probe.settle()
+		#expect(!hidden.sidebarShown && near(hidden.window, 1024) && near(hidden.minX, 0), "\(hidden)")
+	}
+
+	/// Moved with Ask open to a screen too narrow for the sidebar beside it, the window hides it there too.
+	@Test func movingToANarrowerScreenHidesTheSidebarForAsk() async throws {
+		let room = NSRect(x: 0, y: 0, width: 1440, height: 875)
+		let probe = try await InspectorProbe(width: 1267, placement: .room(room, frame: NSRect(x: 173, y: 0, width: 1267, height: 800)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		try #require(opened.sidebarShown, "\(opened)")
+		probe.move(to: Self.narrow, frame: NSRect(x: 0, y: 0, width: 1024, height: 740))
+		let moved = try await probe.settle()
+		#expect(!moved.sidebarShown && moved.inspector != nil && moved.maxX <= Self.narrow.maxX, "\(moved)")
+		#expect(probe.window.contentMinSize.width <= Self.narrow.width, "minimum \(probe.window.contentMinSize.width): \(moved)")
+	}
+
 	/// With the sidebar hidden, the page spans the window on 27.3 (inset by Ask alone)
 	/// and sits beside Ask on 27.0.1; either way it keeps its own minimum.
 	private func expectThePageFitsBesideAskAlone(_ shown: InspectorProbe.Shown) async throws {
@@ -338,6 +412,29 @@ final class InspectorProbe {
 		}
 	}
 
+	enum Rebuild: CaseIterable {
+		case budgetSwitch, lessonReplay
+	}
+
+	/// What WorkspaceWindow puts under `.workspaceMinimumSize()`, so the workspace can leave and come back.
+	private struct Root: View {
+		let model: WorkspaceModel
+		let tour: GuidedTour
+
+		var body: some View {
+			Group {
+				if let lesson = model.lessonReplay {
+					LessonReplayView(lesson: lesson, close: model.endLessonReplay)
+				} else if model.phase == .open {
+					WorkspaceView(model: model, tour: tour)
+				} else {
+					Color.clear
+				}
+			}
+			.workspaceMinimumSize()
+		}
+	}
+
 	let workspace: WorkspaceModel
 	let window: NSWindow
 	private let suite: String
@@ -370,7 +467,7 @@ final class InspectorProbe {
 		window.isReleasedWhenClosed = false
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true
-		let hosting = NSHostingController(rootView: WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults)).workspaceMinimumSize())
+		let hosting = NSHostingController(rootView: Root(model: workspace, tour: GuidedTour(defaults: defaults)))
 		hosting.sizingOptions = [.minSize]
 		window.contentViewController = hosting
 		window.setContentSize(size)
@@ -398,6 +495,29 @@ final class InspectorProbe {
 		}
 		try #require(settled >= 20, "the window settles: \(shown)")
 		return shown
+	}
+
+	func rebuild(_ rebuild: Rebuild) async throws {
+		switch rebuild {
+		case .budgetSwitch:
+			await workspace.closeBudget()
+			_ = try await settle()
+			await workspace.reopen(document: StubLaunch.budgetDocument)
+			workspace.go(to: .screen(.budget))
+		case .lessonReplay:
+			workspace.replayLesson()
+			_ = try await settle()
+			workspace.endLessonReplay()
+		}
+		_ = try await settle()
+		try #require(splits(in: window.contentView).count >= 2, "the workspace is back")
+	}
+
+	/// As AppKit does when the window lands on another screen.
+	func move(to room: NSRect, frame: NSRect) {
+		(window as? RoomWindow)?.screenRoom = room
+		window.setFrame(frame, display: true)
+		NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: window)
 	}
 
 	/// As the toolbar's sidebar button does it.
