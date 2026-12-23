@@ -83,7 +83,7 @@ pub struct Suggestions {
 	/// Known income flows plus income baselines for the month.
 	pub expected_income: Money,
 	pub exceeds_income_by: Option<Money>,
-	/// "Suggestions exceed expected income by $X", in whole dollars and never
+	/// "The suggested budget is $X more than your expected income.", in whole dollars and never
 	/// below $1 (FC-5).
 	pub notice: Option<String>,
 }
