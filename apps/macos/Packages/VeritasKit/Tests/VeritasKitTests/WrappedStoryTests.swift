@@ -349,6 +349,16 @@ struct WrappedStoryTests {
 		if case .line(let points, _)? = Self.moment(.netWorth, report)?.chart { #expect(points.count == 4) } else { Issue.record("shown draws the line") }
 	}
 
+	@Test func aOneDayYearNamesItsDayOnce() {
+		var report = Self.report()
+		report.noSpend = WrappedNoSpend(first: "2027-01-05", last: "2027-01-05", days: 1, evaluatedDays: 1, longest: nil, current: nil, dates: ["2027-01-05"])
+		report.funFacts = [.noSpendShare(days: 1, evaluatedDays: 1, tenths: 1_000)]
+		#expect(Self.moment(.quietDays, report)?.figure == "1")
+		#expect(Self.moment(.quietDays, report)?.detail == "100.0% of the 1 day on the books, January 5.")
+		report.funFacts = []
+		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 1 day on the books, January 5.")
+	}
+
 	@Test func quietDaysUseTheCoresDates() {
 		for redacted in [false, true] {
 			let moment = Self.moment(.quietDays, redacted: redacted)
