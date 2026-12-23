@@ -80,7 +80,7 @@ fn kind_word(kind: TransactionKind) -> &'static str {
 		TransactionKind::Income => "income",
 		TransactionKind::Expense => "expense",
 		TransactionKind::InternalTransfer => "internal transfer",
-		TransactionKind::DebtPrincipal => "debt principal",
+		TransactionKind::DebtPrincipal => "debt paydown",
 		TransactionKind::SavingsContribution => "savings contribution",
 		TransactionKind::StartingBalance => "starting balance",
 		TransactionKind::Adjustment => "adjustment",

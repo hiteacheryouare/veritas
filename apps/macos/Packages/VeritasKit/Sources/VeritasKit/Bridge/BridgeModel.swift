@@ -375,9 +375,9 @@ public final class BridgeModel {
 	}
 
 	static let readOnlyProblem = "AI apps can't use this budget while it's read-only."
-	static let sharedElsewhereProblem = "Another Veritas window is sharing this budget with AI apps."
+	static let sharedElsewhereProblem = "Another Veritas window is already sharing this budget with AI apps. Close that window to share it from this one."
 	static let blockedProblem = "AI apps can't reach this budget right now because macOS blocked the shared folder."
-	static let occupiedProblem = "AI apps can't reach this budget because a file is where its folder goes, in Application Support › Veritas Bridge › bridge. Move that file, then turn access back on."
+	static let occupiedProblem = "AI apps can't reach this budget because a file sits where its folder should be, in Application Support › Veritas Bridge › bridge. Move that file, then turn access back on."
 	static let unreachableProblem = "AI apps can't reach this budget right now because we couldn't set up its folder in Application Support › Veritas Bridge."
 
 	public nonisolated static func onKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).on" }

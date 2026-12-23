@@ -45,7 +45,7 @@ final class SuggestionsJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.menuBars.menuBarItems["Magic Money"].click()
-		app.menuItems["Paste an AI Reply…"].click()
+		app.menuItems["Paste an AI Reply"].click()
 		XCTAssertTrue(app.buttons["suggestion.approve.c1"].waitForExistence(timeout: 5), "Suggestions opened and read the clipboard")
 	}
 
@@ -57,7 +57,7 @@ final class SuggestionsJourneyTests: XCTestCase {
 		XCTAssertTrue(approve.waitForExistence(timeout: 5))
 		approve.click()
 
-		let apply = app.buttons["Apply Anyway"]
+		let apply = app.buttons["Approve Anyway"]
 		XCTAssertTrue(apply.waitForExistence(timeout: 5))
 		XCTAssertFalse(app.staticTexts["suggestion.state.c1"].exists, "the first click applied nothing")
 		attachScreenshot(of: app, named: "suggestions-stale")

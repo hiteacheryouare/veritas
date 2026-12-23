@@ -77,13 +77,13 @@ struct AssistantScreenshotTests {
 		}, size: CGSize(width: 340, height: 520))
 		#expect(drawn.filter { $0 == "Mo Nee" }.count == 3, "the title and one sender label per reply, none on questions: \(drawn)")
 
-		let failing = AssistantPanelModel(makeAnswerer: { _ in HeldAnswerer(failure: "The model is busy. Ask again in a moment.") }) {
+		let failing = AssistantPanelModel(makeAnswerer: { _ in HeldAnswerer(failure: "Mo Nee is busy right now. Ask again in a moment.") }) {
 			workspace.readOnlyQueries.map { AssistantContext(queries: $0, format: workspace.format, today: "2026-11-17") }
 		}
 		failing.draft = "What did I spend last month?"
 		failing.ask()
 		await failing.settle()
-		#expect(failing.exchanges.first?.state == .failed("The model is busy. Ask again in a moment."))
+		#expect(failing.exchanges.first?.state == .failed("Mo Nee is busy right now. Ask again in a moment."))
 		try render(AssistantPanel(model: failing).frame(width: 340, height: 520), named: "panel-error")
 
 		let held = HeldAnswerer(partial: "Spending, October 2026: 2,489.35. This is the Expenses line")

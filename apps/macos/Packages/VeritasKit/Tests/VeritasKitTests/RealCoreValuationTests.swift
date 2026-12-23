@@ -67,7 +67,7 @@ struct RealCoreValuationTests {
 
 			let plain = WrappedStory(report: report, format: format, redacted: false)
 			let netWorth = try #require(plain.moments.first { $0.kind == .netWorth })
-			#expect(netWorth.detail?.contains("Changes in asset value: +\(format.currency(report.changesInAssetValue)).") == true, "\(String(describing: netWorth.detail))")
+			#expect(netWorth.detail?.contains("Changes in asset value came to +\(format.currency(report.changesInAssetValue)).") == true, "\(String(describing: netWorth.detail))")
 
 			let redacted = WrappedStory(report: report, format: format, redacted: true)
 			let everything = redacted.moments.flatMap { moment in

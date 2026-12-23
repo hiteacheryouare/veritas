@@ -794,7 +794,7 @@ pub struct DashboardWidget {
 	/// card instead (MIG-3.4). The slot offers Revert.
 	#[uniffi(default = false)]
 	pub upgraded: bool,
-	/// v26: "This report changed in Actual, so Veritas shows it again."
+	/// v26: "This report changed in Actual, so we're showing Actual's version again."
 	/// (MIG-3.6).
 	#[uniffi(default = None)]
 	pub notice: Option<String>,

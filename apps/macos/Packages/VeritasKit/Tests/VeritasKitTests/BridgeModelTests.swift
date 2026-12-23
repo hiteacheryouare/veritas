@@ -235,7 +235,7 @@ struct BridgeModelTests {
 		try? await Task.sleep(for: .milliseconds(300))
 		#expect(model.isOn)
 		#expect(!model.isEngaged)
-		#expect(model.problem == "Another Veritas window is sharing this budget with AI apps.")
+		#expect(model.problem == "Another Veritas window is already sharing this budget with AI apps. Close that window to share it from this one.")
 		#expect(session.writes.isEmpty)
 		#expect(session.ingests == 0)
 		#expect(FileManager.default.fileExists(atPath: waiting.path(percentEncoded: false)))
@@ -272,7 +272,7 @@ struct BridgeModelTests {
 		await model.turnOn()
 		#expect(!model.isOn)
 		#expect(!defaults.bool(forKey: BridgeModel.onKey("budget-1")))
-		#expect(model.problem == "Another Veritas window is sharing this budget with AI apps.")
+		#expect(model.problem == "Another Veritas window is already sharing this budget with AI apps. Close that window to share it from this one.")
 		#expect(session.writes.isEmpty)
 		#expect(session.ingests == 0)
 	}

@@ -2877,7 +2877,7 @@ fn st3_a_budget_with_no_account_groups_sends_the_type_heading_ids() {
 	let expected = [
 		("type.cash", "Cash"),
 		("type.credit", "Credit"),
-		("type.investments", "Investments & Other assets"),
+		("type.investments", "Investments & other assets"),
 		("type.loans", "Loans"),
 	];
 	let sections: Vec<_> = sheet.assets.iter().chain(&sheet.liabilities).collect();
