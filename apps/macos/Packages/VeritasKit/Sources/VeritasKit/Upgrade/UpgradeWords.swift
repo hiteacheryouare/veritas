@@ -5,7 +5,7 @@ import VeritasCore
 /// MIG-5.6).
 public enum UpgradeWords {
 	/// MIG-1.1: the offer after an Actual or a YNAB import, so it names neither.
-	public static let offer = "We can move some of how you've budgeted onto Veritas's own features: goals, the Net worth card, debt and savings envelopes, and bill names."
+	public static let offer = "Parts of your old budget can move onto our own features: goals, debt and savings envelopes, bill names and the Net worth card."
 
 	/// MIG-4.3: S2b's signal states the figure its test used, with the month
 	/// it is as of. It never says "now", because that figure is not this month's.
@@ -33,16 +33,16 @@ public enum UpgradeWords {
 		}
 	}
 
-	/// "3 rows will change: 3 transfers of 1,156.50 move from spending to
-	/// debt paydown, and 1 purchase will be flagged as misfiled." Reverting
-	/// reads it the other way.
+	/// "3 rows will change: 3 moves between accounts totaling 1,156.50 will
+	/// count as debt paydown instead of spending, and 1 purchase will be
+	/// flagged as misfiled." Reverting reads it the other way.
 	public static func kindChange(_ change: MigrationKindChange, format: MoneyFormat, reverting: Bool) -> String {
 		let rows = change.rows == 1 ? "1 row will change" : "\(change.rows) rows will change"
-		let transfers = change.transfers == 1 ? "1 transfer" : "\(change.transfers) transfers"
 		let amount = format.amount(change.amount)
+		let transfers = change.transfers == 1 ? "1 move between accounts of \(amount)" : "\(change.transfers) moves between accounts totaling \(amount)"
 		let kind = kindName(change.kind)
-		let moves = reverting ? "move from \(kind) back to spending" : "move from spending to \(kind)"
-		var sentence = "\(rows): \(transfers) of \(amount) \(moves)"
+		let counts = reverting ? "will count as spending again instead of \(kind)" : "will count as \(kind) instead of spending"
+		var sentence = "\(rows): \(transfers) \(counts)"
 		if change.purchases > 0 {
 			let purchases = change.purchases == 1 ? "1 purchase" : "\(change.purchases) purchases"
 			let flag = reverting ? "will no longer be flagged as misfiled" : "will be flagged as misfiled"
@@ -58,21 +58,21 @@ public enum UpgradeWords {
 	}
 
 	/// MIG-2.4's goal lines: the Goals screen, Wrapped, and the suggestion
-	/// and ETA (DEBT-8.1, FC-6).
+	/// and the month it'd be reached at the current pace (DEBT-8.1, FC-6).
 	public static func goalLines(_ preview: MigrationGoalPreview, format: MoneyFormat) -> [String] {
-		var lines = ["The Goals screen lists the goal."]
-		if let reached = preview.reachedMonth {
-			lines.append("Wrapped counts it as a goal reached in \(ReportPeriod.monthYear(reached)).")
+		let pace: String? = if let monthly = preview.monthly, let months = preview.monthsLeft {
+			"a suggested \(format.currency(monthly)) a month for \(months == 1 ? "1 month" : "\(months) months") and the month you'd reach it at your current pace"
 		} else {
-			lines.append("Wrapped counts it in the year it's reached.")
+			nil
 		}
-		if let monthly = preview.monthly, let months = preview.monthsLeft {
-			let span = months == 1 ? "1 month" : "\(months) months"
-			lines.append("It suggests \(format.currency(monthly)) a month for \(span), and shows an ETA.")
-		} else if preview.reachedMonth == nil {
-			lines.append("It shows an ETA once it has a pace.")
+		if let reached = preview.reachedMonth {
+			let month = ReportPeriod.monthYear(reached)
+			guard let pace else { return ["The Goals screen lists it, and Wrapped counts it as a goal reached in \(month)."] }
+			return ["The Goals screen lists it with \(pace).", "Wrapped counts it as a goal reached in \(month)."]
 		}
-		return lines
+		let goals = pace.map { "The Goals screen lists it with \($0)." }
+			?? "The Goals screen lists it, and adds the month you'd reach it at your current pace once it has one."
+		return [goals, "Wrapped counts it in the year it's reached."]
 	}
 
 	/// `2027-06-30` as the Mac writes a date.
