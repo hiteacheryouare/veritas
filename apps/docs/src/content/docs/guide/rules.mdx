@@ -31,7 +31,7 @@ Rules are a page of the **Bills** section in the sidebar. Choose Bills, then **R
 
 Press **New Rule**. The editor has two halves.
 
-**When** holds the conditions. Each condition picks a field, a test and a value: imported payee contains "AMZN", amount is between 10.00 and 20.00, account is Visa. The fields are the ones on a transaction, including the imported payee (the name exactly as the bank file had it), notes, date and cleared. Notes can also be tested for tags. The **Match** control at the top decides whether every condition has to be true or any one of them is enough.
+**When** holds the conditions. Each condition picks a field, a test and a value: imported payee contains "AMZN", amount is between 10.00 and 20.00, account is Visa. The fields are the ones on a transaction, including the imported payee (the name exactly as the bank file had it), notes, date and cleared. Notes can also be tested for tags. The tests use Actual Budget's names, such as **is approx**, **one of** and **has all tags**, and a yes-or-no field like cleared takes **Yes** or **No**. The **Match** control at the top decides whether every condition has to be true or any one of them is enough.
 
 **Then** holds the actions. Most rules set a field: set payee to Amazon, set envelope to Groceries, set notes to "Reimbursable". You can also prepend or append to notes, link the transaction to a bill, or split it. A split action divides the amount across envelopes by a fixed amount, a percent of what's left, or an equal share of what's left. Press **Add a Split** for each part.
 
