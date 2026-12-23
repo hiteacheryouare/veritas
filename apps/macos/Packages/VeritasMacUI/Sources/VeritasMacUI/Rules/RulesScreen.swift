@@ -110,7 +110,7 @@ private struct RuleRow: View {
 			VStack(alignment: .trailing, spacing: Spacing.s1) {
 				trailing
 				if !rule.runsInVeritas {
-					Text("Veritas doesn't run this rule")
+					Text("Only Actual runs this rule")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 						.accessibilityIdentifier("rule.\(rule.id).actualOnly")
@@ -126,7 +126,7 @@ private struct RuleRow: View {
 			if case .editable = rule.access { editableMenu }
 		}
 		.accessibilityElement(children: .contain)
-		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete, message: "New transactions stop matching it, and the ones it already changed stay as they are.") {
+		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete, message: "Transactions it already changed keep those changes.") {
 			ConfirmButton("Delete Rule", role: .destructive) {
 				Task {
 					if await model.delete(rule.id) {

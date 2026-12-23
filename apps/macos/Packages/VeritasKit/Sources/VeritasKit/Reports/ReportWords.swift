@@ -3,7 +3,7 @@ import VeritasCore
 /// Report copy, as docs/finance/statements.md ST-10 has it. Labels never filter
 /// anything out.
 public enum ReportWords {
-	public static let unreviewedNote = "These rows have no envelope. Positive means money left and negative means money came in. They aren't in Net cash flow."
+	public static let unreviewedNote = "These rows have no envelope, so they're left out of Net cash flow. A positive amount is money that left, and a negative one is money that came in."
 	public static let unallocatedCaption = "Income not yet spent, saved or paid toward debt"
 	public static let unallocatedAction = "Show income and outflow totals"
 	public static let shortfallCaption = "Money drawn from earlier balances"

@@ -39,7 +39,7 @@ impl TypeHeading {
 		match self {
 			Self::Cash => "Cash",
 			Self::Credit => "Credit",
-			Self::Investments => "Investments & Other assets",
+			Self::Investments => "Investments & other assets",
 			Self::Loans => "Loans",
 		}
 	}
@@ -174,7 +174,7 @@ fn sections(
 
 /// ST-3's fallback heading: the side is ST-2's, and the on-budget flag picks
 /// the heading within it. ST-9.1 doesn't, so an overpaid off-budget loan is
-/// an asset under Investments & Other assets, never Loans.
+/// an asset under Investments & other assets, never Loans.
 fn type_heading(line: &AccountBalance) -> TypeHeading {
 	match (line.side, line.on_budget) {
 		(Side::Asset, true) => TypeHeading::Cash,

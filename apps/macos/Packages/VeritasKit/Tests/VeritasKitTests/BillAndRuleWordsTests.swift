@@ -18,7 +18,7 @@ struct BillAndRuleWordsTests {
 
 	@Test func aBillWithMoreThanTheEditorShowsNeverSaysRule() {
 		// PLAN §10: Ryan never sees the word "rule" while creating or editing a bill.
-		#expect(BillWords.customParts == "Some of this bill's settings can't be edited here, and saving keeps them.")
+		#expect(BillWords.customParts == "Some of this bill's settings can't be edited here.")
 		let words = [BillWords.customParts] + [BillAmountKind.about, .between].compactMap(BillWords.estimate)
 		#expect(!words.contains { $0.localizedCaseInsensitiveContains("rule") })
 	}

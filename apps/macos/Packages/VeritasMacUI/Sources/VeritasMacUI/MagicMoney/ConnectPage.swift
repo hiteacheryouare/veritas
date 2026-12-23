@@ -53,13 +53,12 @@ struct ConnectPage: View {
 	private var snapshotCard: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			heading(MagicMoneyWords.snapshotTitle, line: MagicMoneyWords.snapshotLine)
-			Explainer("The snapshot is plain text, and the choices below set what it lists.")
 			SnapshotChoicesForm(choices: $snapshot.choices, names: snapshot.names, identifierPrefix: "shareWithAI")
 			if let problem = snapshot.problem {
 				ProblemNote(text: problem)
 			}
 			if snapshot.transactionsAreCut, let export = snapshot.current {
-				Text("\(export.transactionsListed) of \(export.transactionsInRange) transactions listed, newest first.")
+				Text("The snapshot lists the newest \(export.transactionsListed) of the \(export.transactionsInRange) transactions in this range.")
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("shareWithAI.cut")

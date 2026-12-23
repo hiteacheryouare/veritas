@@ -394,7 +394,7 @@ private struct ActualRunsField: View {
 				.veritasField()
 				.labelsHidden()
 				.lineLimit(1...4)
-			Text("Only Actual runs this.")
+			Text("Actual works this out when it runs the rule.")
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
 		}

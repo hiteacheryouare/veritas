@@ -114,7 +114,7 @@ private struct ScenarioSection: View {
 			}
 			GroupedRows {
 				if scenario.events.isEmpty {
-					Text("No events yet. Add one to change the forecast.")
+					Text("Add an event, like a purchase or a raise, to see how it changes the forecast.")
 						.foregroundStyle(.textSecondary)
 						.frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
 						.padding(.horizontal, Spacing.s4)

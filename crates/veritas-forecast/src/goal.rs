@@ -63,21 +63,24 @@ impl GoalEta {
 	pub fn text(&self) -> String {
 		match self.status {
 			EtaStatus::Reached => "Reached".to_owned(),
-			EtaStatus::Spent => "Reached → Spent".to_owned(),
-			EtaStatus::NoHistory => "No ETA yet".to_owned(),
-			EtaStatus::NotAdding => "No ETA: nothing is being added".to_owned(),
+			EtaStatus::Spent => "Reached and spent".to_owned(),
+			EtaStatus::NoHistory => "Too soon to say when".to_owned(),
+			EtaStatus::NotAdding => "Nothing is being added, so there's no date yet".to_owned(),
 			EtaStatus::Eta {
 				month,
 				optimistic,
 				pessimistic,
 			} => match pessimistic {
 				Some(pessimistic) => format!(
-					"ETA {}, range {} to {}",
+					"Around {}, somewhere between {} and {}",
 					month_name(month),
 					month_name(optimistic),
 					month_name(pessimistic)
 				),
-				None => format!("ETA {}, no ETA at the slowest pace", month_name(month)),
+				None => format!(
+					"Around {}, but never at the slowest pace",
+					month_name(month)
+				),
 			},
 		}
 	}

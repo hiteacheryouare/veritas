@@ -54,7 +54,7 @@ struct UpgradeScreenshotTests {
 		#expect(row.detected.accountType == .loan)
 		let vehicle = try #require(row.chosen.choices.first { $0.code == "vehicle" })
 		await model.choose(vehicle, for: row)
-		#expect(model.accountChangeLines == ["Car loan changes from Loan to Investment or other asset and is listed under Investments & Other assets."])
+		#expect(model.accountChangeLines == ["Car loan changes from Loan to Investment or other asset and is listed under Investments & other assets."])
 		let sameType = try #require(row.chosen.choices.first { $0.code == "auto_loan" })
 		await model.choose(sameType, for: model.accountRows.first { $0.detected.accountId == "carloan" } ?? row)
 		#expect(model.accountChangeLines == ["Car loan is labeled Auto loan and stays under Loans."], "MIG-11.4: only the label changes")

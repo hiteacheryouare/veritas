@@ -35,7 +35,7 @@ struct LumpSumsEditor: View {
 		}
 		.buttonStyle(.secondary)
 		.accessibilityIdentifier("widgetConfig.lumpSums.add")
-		Text("Each one is taken at the age you set, on top of that year's spending. The amount is what you receive after tax, in today's money, and neither a withdrawal rule nor the minimum spending changes it. If the pots can't fund one, the plan fails.")
+		Text("Each one is taken at the age you set, on top of that year's spending, and if the pots can't fund it, the plan fails. The amount is what you receive after tax, in today's money, and neither a withdrawal rule nor the minimum spending changes it.")
 			.font(.text(.caption))
 			.foregroundStyle(.textSecondary)
 			.fixedSize(horizontal: false, vertical: true)

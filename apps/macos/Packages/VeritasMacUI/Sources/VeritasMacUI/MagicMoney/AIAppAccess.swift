@@ -87,7 +87,7 @@ struct AIAppAccessDetails: View {
 	@ViewBuilder private var setup: some View {
 		if let snippet = bridge.configSnippet {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
-				Text("Paste this into the AI app's MCP settings.")
+				Text("Paste this into your AI app's MCP settings so it can find this budget.")
 					.font(.text(.body))
 				Text(snippet)
 					.font(.mono(.caption))
@@ -126,8 +126,8 @@ struct AIAppAccessDetails: View {
 					ForEach(Array(bridge.access.prefix(5).enumerated()), id: \.offset) { _, entry in
 						GridRow {
 							Text((try? Date(entry.at, strategy: .iso8601))?.formatted(date: .abbreviated, time: .shortened) ?? entry.at)
-							Text(entry.tool)
-							Text("\(entry.rows) rows")
+							Text(Self.toolWords(entry.tool))
+							Text(entry.rows == 1 ? "1 row" : "\(entry.rows) rows")
 						}
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
@@ -136,6 +136,23 @@ struct AIAppAccessDetails: View {
 			}
 		}
 		.font(.text(.body))
+	}
+
+	/// The access log's tools (crates/veritas-mcp/src/tools.rs), in words.
+	static func toolWords(_ tool: String) -> String {
+		switch tool {
+		case "budget_month": "Read the budget"
+		case "accounts": "Read accounts"
+		case "goals": "Read goals"
+		case "bills": "Read bills"
+		case "net_profit": "Read Net Profit"
+		case "transactions": "Read transactions"
+		case "snapshot": "Read the snapshot"
+		case "proposal_format", "proposal_prompt": "Read how to send Suggestions"
+		case "propose": "Sent Suggestions"
+		case "proposal_status": "Checked on Suggestions"
+		default: tool
+		}
 	}
 }
 

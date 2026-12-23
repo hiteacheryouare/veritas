@@ -26,7 +26,7 @@ struct ForecastScreen: View {
 				if let forecast = model.forecast {
 					VStack(alignment: .leading, spacing: Spacing.s4) {
 						ForecastHero(model: model, forecast: forecast)
-						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is an 80% range, based on how far past forecasts missed. Bills and loan payments with fixed amounts add no uncertainty.")
+						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is the range it should land in 8 times out of 10, judging by how far past forecasts missed.")
 						NetWorthForecastChart(model: model, forecast: forecast)
 							.padding(Spacing.s4)
 							.cardSurface()
@@ -182,7 +182,7 @@ private struct CompareSection: View {
 							.buttonStyle(.secondary)
 							.controlSize(.small)
 							.disabled(!model.canCompareMore)
-							.help(model.canCompareMore ? "" : "Up to \(ForecastModel.maxCompared) what-ifs at once")
+							.help(model.canCompareMore ? "" : "You can compare up to \(ForecastModel.maxCompared) what-ifs at once.")
 							.accessibilityIdentifier("forecast.compare.add.\(scenario.id)")
 					}
 					.padding(.horizontal, Spacing.s4)
@@ -475,7 +475,7 @@ private struct ForecastLists: View {
 				}
 				.padding(.top, Spacing.s2)
 			} label: {
-				SectionTitle("Known flows")
+				SectionTitle("Bills and payments ahead")
 			}
 			.accessibilityIdentifier("forecast.flows")
 			DisclosureGroup(isExpanded: $showsBaselines) {
@@ -497,7 +497,7 @@ private struct ForecastLists: View {
 				}
 				.padding(.top, Spacing.s2)
 			} label: {
-				SectionTitle("Envelope baselines")
+				SectionTitle("Each envelope's typical month")
 			}
 			.accessibilityIdentifier("forecast.baselines")
 		}

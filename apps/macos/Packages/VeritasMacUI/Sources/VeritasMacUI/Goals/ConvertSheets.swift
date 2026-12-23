@@ -62,7 +62,7 @@ struct TurnIntoGoalSheet: View {
 			}
 			if !offer.otherSources.isEmpty {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
-					Text("Other sources in this envelope's settings and note")
+					Text("Other targets in this envelope's settings and note")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 					ForEach(Array(offer.otherSources.enumerated()), id: \.offset) { _, source in
@@ -73,7 +73,7 @@ struct TurnIntoGoalSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				Text("Holds \(model.format.currency(offer.available)) now.")
 				if offer.movedOffBudget != 0 {
-					Text("Money moved from this envelope to off-budget accounts (\(model.format.currency(offer.movedOffBudget)) in the last 12 months) counts as Expenses while it's a goal.")
+					Text("While it's a goal, money moved from this envelope to off-budget accounts counts as Expenses, and that came to \(model.format.currency(offer.movedOffBudget)) over the last 12 months.")
 						.foregroundStyle(.textSecondary)
 				}
 				if let preview = offer.preview {
@@ -92,7 +92,7 @@ struct TurnIntoGoalSheet: View {
 					.accessibilityIdentifier("turnIntoGoal.showGoalsGroup")
 			}
 			if !offer.targetInActual {
-				Toggle("Keep this target in exports", isOn: $model.writesNoteInActual)
+				Toggle("Also show this target in Actual", isOn: $model.writesNoteInActual)
 					.toggleStyle(.checkbox).veritasToggle()
 					.accessibilityIdentifier("turnIntoGoal.noteInActual")
 			}
@@ -149,19 +149,27 @@ struct TurnIntoEnvelopeSheet: View {
 
 	private func lines(_ offer: EnvelopeOffer) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			Text("\(offer.name) stops being a goal and loses its target of \(model.format.currency(offer.target)) and its monthly suggestion.")
-			if let group = offer.groupName {
-				Text("It moves back to \(group).")
-			}
-			if let year = offer.reachedYear {
-				Text("Wrapped no longer counts it as reached in \(String(year)).")
-			}
-			if offer.noteRemoved {
-				Text("Its note loses the #goal line.")
-			} else if offer.noteStays {
-				Text("Its note keeps the #goal line.")
-			}
+			ForEach(Self.lines(offer, target: model.format.currency(offer.target)), id: \.self) { Text($0) }
 		}
 		.fixedSize(horizontal: false, vertical: true)
+	}
+
+	/// GOAL-12.4's lines, joined so the confirm reads as two sentences at most.
+	static func lines(_ offer: EnvelopeOffer, target: String) -> [String] {
+		let first = offer.groupName.map {
+			"\(offer.name) moves back to \($0) as an envelope, without its \(target) target or its monthly suggestion."
+		} ?? "\(offer.name) stops being a goal and loses its \(target) target and its monthly suggestion."
+		var rest: [String] = []
+		if let year = offer.reachedYear {
+			rest.append("Wrapped no longer counts it as reached in \(String(year))")
+		}
+		if offer.noteRemoved {
+			rest.append("its note loses the #goal line")
+		} else if offer.noteStays {
+			rest.append("its note keeps the #goal line")
+		}
+		guard !rest.isEmpty else { return [first] }
+		let second = rest.joined(separator: ", and ")
+		return [first, second.prefix(1).uppercased() + second.dropFirst() + "."]
 	}
 }

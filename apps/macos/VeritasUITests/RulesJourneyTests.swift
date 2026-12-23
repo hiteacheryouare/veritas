@@ -155,7 +155,7 @@ final class RulesJourneyTests: XCTestCase {
 		let template = editor.textFields["ruleEditor.action.0.value"]
 		XCTAssertTrue(template.waitForExistence(timeout: 5), "the template's field")
 		XCTAssertEqual(template.value as? String, "{{imported_payee}} via card")
-		let note = NSPredicate(format: "value == %@ OR label == %@", "Only Actual runs this.", "Only Actual runs this.")
+		let note = NSPredicate(format: "value == %@ OR label == %@", "Actual works this out when it runs the rule.", "Actual works this out when it runs the rule.")
 		XCTAssertTrue(editor.staticTexts.matching(note).firstMatch.exists, "the note says Actual runs it")
 		template.click()
 		template.typeKey("a", modifierFlags: .command)

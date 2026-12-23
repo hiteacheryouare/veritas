@@ -338,7 +338,8 @@ pub enum OverrideState<'a> {
 	Stale,
 }
 
-pub const STALE_OVERRIDE: &str = "This report changed in Actual, so Veritas shows it again.";
+pub const STALE_OVERRIDE: &str =
+	"This report changed in Actual, so we're showing Actual's version again.";
 
 pub fn override_state<'a>(data: &'a BudgetData, widget: &WidgetId) -> OverrideState<'a> {
 	let Some(row) = data.widget_overrides.get(widget) else {
