@@ -93,7 +93,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Income {
-		public static let title = "How much lands in your account from a typical paycheck?"
+		public static let title = "Your paycheck"
 		public static let line = "It's the deposit your bank shows, after taxes and other deductions. We add it to Bills as an expected paycheck, and it reaches To Budget when you mark it Received."
 		public static let cadence = "How often?"
 		public static let amountLabel = "Take-home pay"
@@ -182,7 +182,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Backups {
-		public static let title = "Where should backups go?"
+		public static let title = "A folder for backups"
 		public static let line = "The first time you open or save a budget each day, we copy it to a folder you choose."
 		public static let suggestion = "~/Documents/Veritas Backups"
 		public static let choose = "Choose Folder…"
@@ -194,7 +194,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Accounts {
-		public static let title = "Which accounts do you use?"
+		public static let title = "Your accounts"
 		public static let line = "Enter today's balance for each one, or what you owe on a card or a loan."
 		public static let add = "Add Another Account"
 		public static let owedPlaceholder = "Amount owed"
@@ -202,7 +202,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Envelopes {
-		public static let title = "Which envelopes do you need?"
+		public static let title = "Your envelopes"
 		public static let line = "We started you with the usual envelopes. Click any to add or remove it."
 		public static let addOwn = "Add Envelope"
 		public static let ownPlaceholder = "Envelope name"
