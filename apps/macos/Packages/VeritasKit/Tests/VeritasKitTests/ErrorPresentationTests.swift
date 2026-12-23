@@ -21,7 +21,7 @@ struct ErrorPresentationTests {
 			Issue.record("expected an alert")
 			return
 		}
-		#expect(alert.message == "Open this budget in Actual 26.12.0 or newer, then export it again.")
+		#expect(alert.message == "Open it in Actual 26.12.0 or newer, then export it again.")
 		#expect(!alert.offersRetry)
 	}
 

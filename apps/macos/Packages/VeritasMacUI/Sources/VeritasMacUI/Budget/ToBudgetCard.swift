@@ -301,7 +301,7 @@ struct ToBudgetActionsPopover: View {
 				}
 			} else if screen.toBudgetActionsFailed {
 				HStack(spacing: Spacing.s3) {
-					Text("Couldn't load these actions.")
+					Text("We couldn't load the options for To Budget.")
 						.font(.text(.body))
 						.foregroundStyle(.textSecondary)
 					Spacer()

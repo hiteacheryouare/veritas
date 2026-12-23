@@ -161,7 +161,7 @@ struct AccountRegisterScreen: View {
 					.frame(height: 120)
 				}
 				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
-				Explainer("Cleared means a transaction has posted at your bank. Uncleared ones haven't yet.")
+				Explainer("A cleared transaction has posted at your bank, and an uncleared one hasn't yet.")
 			}
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)

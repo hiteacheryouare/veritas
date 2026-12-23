@@ -45,13 +45,13 @@ struct StorageModelTests {
 	@Test func aRefusedRemovalSaysWhyAndKeepsTheCopy() async {
 		let home = Self.stored("home", exists: true)
 		library.stored = [home]
-		library.removalError = .Io(message: "This budget is open in a window. Close it first.")
+		library.removalError = .Io(message: DocumentWords.stillOpen)
 		let storage = StorageModel(library: library)
 		await storage.load()
 
 		await storage.remove(home)
 
 		#expect(storage.budgets.map(\.id) == ["home"])
-		#expect(storage.problem?.contains("Close it first") == true)
+		#expect(storage.problem?.contains(DocumentWords.stillOpen) == true)
 	}
 }

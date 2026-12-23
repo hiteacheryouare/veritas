@@ -78,7 +78,7 @@ struct RealCoreYnabImportTests {
 		model.next()
 		#expect(model.step == .review)
 		let plan = try YnabWords.planLines(#require(model.preview).summary, format: model.format)
-		#expect(plan.prefix(2) == ["6 rows in the register file.", "6 rows will be imported."], "\(plan)")
+		#expect(plan.first?.hasPrefix("The register file has 6 rows, and we'll import all 6") == true, "\(plan)")
 		#expect(model.canCreate)
 
 		await model.create()

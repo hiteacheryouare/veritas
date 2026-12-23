@@ -24,13 +24,13 @@ public enum ToBudgetWords {
 		case .zero:
 			"To Budget is \(format.currency(0))"
 		case .overbudgeted(let amount):
-			"Overbudgeted by \(format.currency(amount)). Move budget from an envelope to cover it."
+			"Overbudgeted by \(format.currency(amount)) until you move budget from an envelope to cover it."
 		case .nothingUnderfunded:
 			"Nothing is underfunded"
 		case .noGoalNeedsFunding:
 			"No active goal needs funding"
 		case .notCurrentMonth:
-			"Goals are funded for the current month only."
+			"You can fund goals in the current month only."
 		}
 	}
 
@@ -54,9 +54,9 @@ public enum ToBudgetWords {
 		}
 		let skipped = plan.skipped.filter { $0.reason == .noTargetDate }.count
 		if skipped == 1 {
-			notes.append("1 goal skipped: no target date")
+			notes.append("1 goal skipped because it has no target date")
 		} else if skipped > 1 {
-			notes.append("\(skipped) goals skipped: no target date")
+			notes.append("\(skipped) goals skipped because they have no target date")
 		}
 		return notes
 	}
@@ -108,7 +108,7 @@ public enum ToBudgetWords {
 	}
 
 	/// TB-2.7: shown with the plan while the budget may hold old-scale amounts.
-	public static let oldScalePlanNote = "These amounts may be off by 100, because this budget may hold amounts saved at an older scale."
+	public static let oldScalePlanNote = "Some amounts in this budget may have been saved at an older scale, so these could be off by a factor of 100."
 
 	/// A confirm step's total line: "Total $300.00".
 	public static func total(_ plan: ToBudgetPlanView, format: MoneyFormat) -> String {
