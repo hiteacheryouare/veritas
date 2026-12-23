@@ -51,7 +51,7 @@ Figures are before then after, for month `M` unless said.
   `Income categories have no budget to set.`
 
   It is decided from the category's group before the command runs, and it comes before any `expect` check.
-- **PROP-3.8 `budget.move` into or out of an income category is refused.** The same reason as PROP-3.7: an income category has no budget, so there is nothing to move into or out of it. The refusal applies when either end of the move is an income category, including a move from or to To Budget. It is a per-change problem like PROP-2.4 (the card shows the message, no figures, approve is disabled, reject works). The message is exactly:
+- **PROP-3.8 `budget.move` into or out of an income category is refused.** The same reason as PROP-3.7: an income category has no budget, so there is nothing to move into or out of it. The refusal applies when either end of the move is an income category, including a move from or to To Budget. It is a per-change problem like PROP-2.4 (the card shows the message, no figures, approve is disabled, Dismiss works). The message is exactly:
 
   `Income categories have no budget to move.`
 
@@ -61,7 +61,7 @@ Figures are before then after, for month `M` unless said.
   - Categorizing into an income category raises `M`'s To Budget by the amount, because `total-income` feeds it. Categorizing an expense envelope changes activity and available, and reaches To Budget only through `overspentLastMonth` of the next month when the envelope's leftover goes negative without rollover (actual-format 5.6). Both appear because the card reads the sheets.
   - A row that takes no category is refused on the card, not approved with no effect (PROP-3.9).
   - Uncategorizing is not a v1 operation. If it is added, it is refused for the same rows as categorizing (PROP-3.9).
-- **PROP-3.9 A categorize aimed at a row that takes no category is refused.** Two kinds of row take no category, and a `transaction.categorize` aimed at either one is a per-change problem like PROP-2.4: the card shows the message, no figures, approve is disabled and reject works. The AI helper's `propose` tool makes the same check when it receives the change, from the same function, and refuses with the same sentence, so the AI hears the refusal at once and not later on the card.
+- **PROP-3.9 A categorize aimed at a row that takes no category is refused.** Two kinds of row take no category, and a `transaction.categorize` aimed at either one is a per-change problem like PROP-2.4: the card shows the message, no figures, approve is disabled and Dismiss works. The AI helper's `propose` tool makes the same check when it receives the change, from the same function, and refuses with the same sentence, so the AI hears the refusal at once and not later on the card.
   - **A value-update row** (a row VAL-3.9 derives from a valuation, `valueUpdate` in the snapshot, SNAP-6.4). The message is exactly the bus's own (`VALUE_UPDATE_IS_DERIVED`):
 
     `This row is a value update. Change the account's value instead.`
@@ -88,7 +88,7 @@ Figures are before then after, for month `M` unless said.
   | `rule.create` | none | |
   | `transaction.categorize` | `categoryId` (`null` means it was uncategorized), `amount` | the transaction's current category id and amount (the line's own amount for a split line) |
 
-- **PROP-4.1.1 `expect` on a To Budget end is refused.** A `budget.move` with `from` `{ "toBudget": true }` that carries `expect.fromAvailable`, or with `to` `{ "toBudget": true }` that carries `expect.toAvailable`, is never skipped silently. The change is refused as a per-change problem (PROP-2.4: the card shows the message, no figures, approve disabled, reject works). The messages are exactly:
+- **PROP-4.1.1 `expect` on a To Budget end is refused.** A `budget.move` with `from` `{ "toBudget": true }` that carries `expect.fromAvailable`, or with `to` `{ "toBudget": true }` that carries `expect.toAvailable`, is never skipped silently. The change is refused as a per-change problem (PROP-2.4: the card shows the message, no figures, approve disabled, Dismiss works). The messages are exactly:
 
   `fromAvailable can't be checked when the money comes from To Budget. Use toBudget.`
 
@@ -135,8 +135,8 @@ Scenario: `today` 2027-02-14 so `C` is 2027-02. The budget's currency is USD, so
 - **E-15 Income category.** `budget.set` on Salary (income group), amount "5000.00": refused, `Income categories have no budget to set.`, approve disabled.
 - **E-16 expect on a To Budget end.** `budget.move` from To Budget to Dining with `expect` `{ "fromAvailable": "270.00" }`: refused, `fromAvailable can't be checked when the money comes from To Budget. Use toBudget.` The same move with `expect` `{ "toBudget": "270.00" }` and To Budget 27000 is accepted. A move from Fun money to To Budget with `expect` `{ "toAvailable": "0.00" }`: refused, `toAvailable can't be checked when the money goes to To Budget. Use toBudget.`
 
-- **E-17 Move into an income category.** `budget.move` 2027-02, Fun money to Salary (income group), `amount` "50.00": refused, `Income categories have no budget to move.`, approve disabled, reject works, no figures. A move from To Budget to Salary with `expect` `{ "fromAvailable": "270.00" }` is refused with the same message, not with the PROP-4.1.1 message: PROP-3.8 comes first. A move from Salary to Dining is refused the same way.
-- **E-18 Categorize a value-update row.** BRK is an off-budget asset valued 1050000 on 2027-01-31 with a derived row of +30000 on that date (VAL-15, Master). `transaction.categorize` on that row to Dining: refused, `This row is a value update. Change the account's value instead.` Approve is disabled, reject works. The helper's `propose` answers with the same sentence and records nothing.
+- **E-17 Move into an income category.** `budget.move` 2027-02, Fun money to Salary (income group), `amount` "50.00": refused, `Income categories have no budget to move.`, approve disabled, Dismiss works, no figures. A move from To Budget to Salary with `expect` `{ "fromAvailable": "270.00" }` is refused with the same message, not with the PROP-4.1.1 message: PROP-3.8 comes first. A move from Salary to Dining is refused the same way.
+- **E-18 Categorize a value-update row.** BRK is an off-budget asset valued 1050000 on 2027-01-31 with a derived row of +30000 on that date (VAL-15, Master). `transaction.categorize` on that row to Dining: refused, `This row is a value update. Change the account's value instead.` Approve is disabled, Dismiss works. The helper's `propose` answers with the same sentence and records nothing.
 - **E-19 Categorize a row in an account outside the budget.** A hand-typed row of +5000 in BRK on 2027-02-03, no category. `transaction.categorize` to Salary: refused, `This row is in an account outside the budget. Its rows take no category.` Nothing is written and no decision is recorded as Approved. The helper's `propose` refuses it with the same sentence. The mirror leg of a CHK to BRK transfer is refused the same way, and the CHK leg of that transfer can be categorized (CLS-4 rows 7 to 9).
 - **E-20 Order.** A split parent in BRK is refused with `Categorize the lines, not the total.` (the split parent comes before the account test). A value-update row is refused with the value-update message, never with the outside-the-budget one.
 
