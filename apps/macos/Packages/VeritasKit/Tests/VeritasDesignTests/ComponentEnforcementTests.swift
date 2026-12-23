@@ -14,6 +14,7 @@ struct ComponentEnforcementTests {
 			(/\.sheet\(\s*(?:isPresented|item)\s*:/, "a system sheet; use .takeover"),
 			(/\.alert\(\s*(?:$|"|isPresented|item|[^)]*isPresented\s*:)/, "a system alert; use .takeoverConfirm"),
 			(/\.confirmationDialog\(/, "a system confirmation dialog; use .takeoverConfirm"),
+			(/\.popover\(\s*(?:isPresented|item)\s*:/, "a system popover, which is glass on macOS 27; use .veritasPopover so it sits on surface-raised"),
 			(/@Environment\(\\\.dismiss\)/, "\\.dismiss, which can't close a takeover; use \\.dismissTakeover"),
 			(/:\s*(?:Primitive)?ButtonStyle\s*\{/, "a ButtonStyle outside VeritasDesign"),
 			(/\.pickerStyle\(\s*\.segmented\s*\)/, "a raw segmented picker; use .segmentedChoice()"),
@@ -120,7 +121,7 @@ struct ComponentEnforcementTests {
 	}
 
 	/// Text every forbidden pattern contains, checked first because a regex per line is slow.
-	static let hints = ["Style", ".sheet", ".alert", ".confirmationDialog", "dismiss"]
+	static let hints = ["Style", ".sheet", ".alert", ".confirmationDialog", "dismiss", ".popover"]
 	static let metricHints = ["size:", "cornerRadius:", "spacing:"]
 
 	static func violations(in line: Substring) -> [String] {
@@ -167,7 +168,8 @@ struct ComponentEnforcementTests {
 			".textFieldStyle(.roundedBorder)", ".buttonStyle(.glassProminent)", ".sheet(isPresented: $x) {", ".sheet(item: $model.thing) { thing in",
 			".alert(\"Title\", isPresented: $x) {", ".confirmationDialog(title, isPresented: $x)", "@Environment(\\.dismiss) private var dismiss",
 			"struct PillStyle: ButtonStyle {", "private struct Tile: PrimitiveButtonStyle {", ".pickerStyle(.segmented)",
-			".toggleStyle(.switch)", ".toggleStyle(.checkbox)", ".toggleStyle(.button)"
+			".toggleStyle(.switch)", ".toggleStyle(.checkbox)", ".toggleStyle(.button)",
+			".popover(isPresented: $isShown, arrowEdge: .bottom) {", ".popover(item: $renaming) { account in", ".popover( isPresented : $x) {"
 		]
 		for dodge in dodges {
 			#expect(!Self.violations(in: Substring(dodge)).isEmpty, "\(dodge)")
@@ -175,7 +177,8 @@ struct ComponentEnforcementTests {
 		let allowed = [
 			".buttonStyle(.primary)", ".buttonStyle(.secondary)", ".buttonStyle(.plain)", ".buttonStyle(.accentLink)", ".textFieldStyle(.plain)",
 			"// .buttonStyle(.bordered)", ".takeover(isPresented: $x, size: .small) {", "@Environment(\\.dismissTakeover) private var dismiss", "self = .alert(ErrorAlert(title: message))", "case .alert(let content):",
-			".toggleStyle(.switch).veritasToggle()", ".segmentedChoice()"
+			".toggleStyle(.switch).veritasToggle()", ".segmentedChoice()",
+			".veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {", ".veritasPopover(item: $renaming) { account in"
 		]
 		for allowed in allowed {
 			#expect(Self.violations(in: Substring(allowed)).isEmpty, "\(allowed)")

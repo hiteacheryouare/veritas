@@ -97,7 +97,7 @@ final class StubProposals: @unchecked Sendable {
 			status: .ready,
 			figures: [ProposalFigure(subject: first ? "Groceries" : "Dining Out", label: "Budgeted", before: .amount(amount: first ? 40_000 : 30_000), after: .amount(amount: first ? 50_000 : 25_000))],
 			toBudget: [ProposalToBudget(month: Self.month, before: 120_000, after: first ? 110_000 : 125_000)],
-			notes: ["Amounts not checked against what the AI saw."],
+			notes: ["We couldn't check whether these amounts changed since the AI looked."],
 			warnings: [],
 			stale: first && entry.isStale ? ["Groceries was budgeted $400.00 when the AI read this budget. It is $450.00 now."] : [],
 			large: [],

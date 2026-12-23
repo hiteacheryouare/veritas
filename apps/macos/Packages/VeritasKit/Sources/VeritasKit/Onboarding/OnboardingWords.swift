@@ -10,9 +10,9 @@ public enum OnboardingWords {
 	public static let paycheckBillName = "Paycheck"
 
 	public enum Hello {
-		public static let title = "Let's set up your budget."
+		public static let title = "Let's set up your budget"
 		public static let line = "It takes about five minutes. Bring a budget over from Actual or YNAB, or start with what's in your accounts today."
-		public static let start = "Let's Start"
+		public static let start = "Start Setup"
 		public static let returnHint = "or press Return"
 	}
 
@@ -63,12 +63,11 @@ public enum OnboardingWords {
 		public static let title = "Where would you put this paycheck?"
 		public static let line = "Drop it on an envelope or click one to fill it, and keep going until nothing is left."
 		public static let openEnvelopeNote = "Vacation gets what's left, so fill the others first."
-		public static let doneTitle = "That's the whole idea."
+		public static let doneTitle = "The whole paycheck has a place"
 		public static let doneLine = "Each time income arrives, you place it until nothing is left in To Budget. Savings and loan payments get envelopes too, and spending comes out of the envelope you pick."
 		public static let overspendLine = "If you spend more than an envelope holds, the difference comes out of next month's To Budget."
 		public static let skip = "Skip the Lesson"
 		public static let next = "Set Up Your Budget"
-		public static let toBudget = "To Budget"
 		public static let oneLeft = "One envelope left."
 		public static let sample = "A sample paycheck."
 
@@ -94,7 +93,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Income {
-		public static let title = "How much lands in your account from a typical paycheck?"
+		public static let title = "Your paycheck"
 		public static let line = "It's the deposit your bank shows, after taxes and other deductions. We add it to Bills as an expected paycheck, and it reaches To Budget when you mark it Received."
 		public static let cadence = "How often?"
 		public static let amountLabel = "Take-home pay"
@@ -183,7 +182,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Backups {
-		public static let title = "Where should backups go?"
+		public static let title = "A folder for backups"
 		public static let line = "The first time you open or save a budget each day, we copy it to a folder you choose."
 		public static let suggestion = "~/Documents/Veritas Backups"
 		public static let choose = "Choose Folder…"
@@ -195,7 +194,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Accounts {
-		public static let title = "Which accounts do you use?"
+		public static let title = "Your accounts"
 		public static let line = "Enter today's balance for each one, or what you owe on a card or a loan."
 		public static let add = "Add Another Account"
 		public static let owedPlaceholder = "Amount owed"
@@ -203,7 +202,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Envelopes {
-		public static let title = "Which envelopes do you need?"
+		public static let title = "Your envelopes"
 		public static let line = "We started you with the usual envelopes. Click any to add or remove it."
 		public static let addOwn = "Add Envelope"
 		public static let ownPlaceholder = "Envelope name"
@@ -216,7 +215,6 @@ public enum OnboardingWords {
 		public static func line(zero: String) -> String { "Fill the envelopes until To Budget reads \(zero)." }
 		public static let open = "Open Your Budget"
 		public static let later = "Assign It Later"
-		public static let toBudget = "To Budget"
 		public static let nextPaycheck = "Income you add later lands in To Budget, and you place it the same way."
 
 		public static func fillRest(into name: String) -> String { "Put the Rest in \(name)" }
@@ -224,7 +222,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Ready {
-		public static let title = "Your budget is ready."
+		public static let title = "Your budget is ready"
 		public static let open = "Open Your Budget"
 
 		public static func line(toBudget: String, month: String, isAssigned: Bool, isOver: Bool = false) -> String {
@@ -236,7 +234,6 @@ public enum OnboardingWords {
 	/// The live preview beside each question.
 	public enum Preview {
 		public static let budget = "Budget"
-		public static let toBudget = "To Budget"
 		public static let expected = "Expected"
 		public static let retirement = "401(k)"
 		public static let healthSavings = "HSA"

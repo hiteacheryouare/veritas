@@ -15,6 +15,7 @@ struct WorkspaceToolbar: ToolbarContent {
 						.accessibilityIdentifier("toolbar.showHidden")
 				}
 			}
+			ToolbarSpacer(.fixed, placement: .primaryAction)
 		}
 		if case .screen(let screen) = model.destination, !screen.siblings.isEmpty {
 			ToolbarItem(placement: .principal) {
@@ -32,15 +33,17 @@ struct WorkspaceToolbar: ToolbarContent {
 		ToolbarSpacer(.fixed, placement: .primaryAction)
 		ToolbarItem(placement: .primaryAction) {
 			Toggle(isOn: $model.isAssistantShown) {
-				Label(MagicMoneyWords.title, systemImage: MagicMoneyWords.symbol)
+				Label(MagicMoneyWords.askMenu, systemImage: MagicMoneyWords.symbol)
 					.labelStyle(WaitingCountLabelStyle(count: model.pendingProposalChanges))
 			}
 			.toggleStyle(.button).veritasToggle()
-			.help(MagicMoneyWords.askMenu)
-			.accessibilityLabel(MagicMoneyWords.title)
+			.help(MagicMoneyWords.askHelp)
+			.accessibilityLabel(MagicMoneyWords.askMenu)
 			.accessibilityValue(model.pendingProposalChanges > 0 ? MagicMoneyWords.toReview(model.pendingProposalChanges) : "")
 			.accessibilityIdentifier("toolbar.assistant")
 		}
+		// The wand is the whole budget's, so a page's own actions never share its glass.
+		ToolbarSpacer(.fixed, placement: .primaryAction)
 	}
 }
 

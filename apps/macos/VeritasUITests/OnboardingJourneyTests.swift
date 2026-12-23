@@ -331,7 +331,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		let rest = app.buttons["onboarding.assign.rest"]
 		XCTAssertTrue(rest.waitForExistence(timeout: 5))
 		rest.click()
-		XCTAssertTrue(waitUntil { toBudget.label == "To Budget $0.00" }, "the core says To Budget is $0: \(toBudget.label)")
+		XCTAssertTrue(waitUntil { toBudget.label == "To Budget: $0.00" }, "the core says To Budget is $0: \(toBudget.label)")
 		attachScreenshot(of: app, named: "real-core-3-assigned")
 		next.click()
 
@@ -413,7 +413,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 	func testTheConversationGoesBackAndNeverSaysI() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
 		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10))
-		XCTAssertTrue(app.staticTexts["Let's set up your budget."].exists)
+		XCTAssertTrue(app.staticTexts["Let's set up your budget"].exists)
 		for text in app.staticTexts.allElementsBoundByIndex.map(\.label) {
 			XCTAssertNil(text.range(of: #"\bI('m|'ll)?\b"#, options: .regularExpression), text)
 		}
@@ -427,7 +427,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		app.buttons["onboarding.back"].click()
 		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5), "Back returns a step")
 		app.typeKey("[", modifierFlags: .command)
-		XCTAssertTrue(app.staticTexts["Let's set up your budget."].waitForExistence(timeout: 5), "⌘[ goes back too")
+		XCTAssertTrue(app.staticTexts["Let's set up your budget"].waitForExistence(timeout: 5), "⌘[ goes back too")
 	}
 
 	/// The other first-launch way in, end to end: Actual's export picked in the open panel, imported by the core.

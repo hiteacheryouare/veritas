@@ -39,7 +39,7 @@ public enum RuleWords {
 		case .notOneOf: return "not one of"
 		case .hasTags: return "has all tags"
 		case .hasAnyTag: return "has any tag"
-		case .isApprox: return "is about"
+		case .isApprox: return "is approx"
 		case .isBetween: return "is between"
 		case .gt: return isDate ? "is after" : "is greater than"
 		case .gte: return isDate ? "is after or equals" : "is greater than or equals"
@@ -50,6 +50,9 @@ public enum RuleWords {
 		case .and: return "and"
 		}
 	}
+
+	/// Actual stores and shows `true` and `false`; we show Yes and No and store what Actual does.
+	public static func yesOrNo(_ flag: Bool) -> String { flag ? "Yes" : "No" }
 
 	public static func action(_ op: RuleActionOp) -> String {
 		switch op {
@@ -190,7 +193,7 @@ public enum RuleWords {
 		case .dateRange(let first, let second): return "\(BillWords.day(first)) and \(BillWords.day(second))"
 		case .month(let month): return Month(date: month).map(ReportPeriod.monthYear) ?? month
 		case .year(let year): return String(year)
-		case .bool(let flag): return flag ? "true" : "false"
+		case .bool(let flag): return yesOrNo(flag)
 		case .percent(let percent): return (percent / 100).formatted(.percent.precision(.fractionLength(0...2)))
 		case .nothing: return ""
 		case .template(let template): return "the template \u{201C}\(template)\u{201D}"

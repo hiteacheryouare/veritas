@@ -39,7 +39,7 @@ struct TagManagerSheet: View {
 			.help("Change color")
 			.accessibilityLabel("#\(tag.name), change color")
 			.accessibilityIdentifier("tag.\(tag.name)")
-			.popover(isPresented: Binding(get: { choosing == tag.name }, set: { if !$0 { choosing = nil } })) {
+			.veritasPopover(isPresented: Binding(get: { choosing == tag.name }, set: { if !$0 { choosing = nil } })) {
 				TagColorPicker(tag: tag.name, current: tag.color) { color in
 					Task { await workspace.setTagColor(tag.name, color) }
 					choosing = nil

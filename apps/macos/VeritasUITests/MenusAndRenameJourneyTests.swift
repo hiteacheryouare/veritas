@@ -165,8 +165,11 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 			app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH '.more'", prefix)).firstMatch
 		}
 
+		let head = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'group.' AND NOT identifier ENDSWITH '.more'")).firstMatch
+		XCTAssertTrue(head.waitForExistence(timeout: 5))
+		head.hover()
 		let group = more("group.")
-		XCTAssertTrue(group.waitForExistence(timeout: 5))
+		XCTAssertTrue(group.waitForExistence(timeout: 5), "a group's ⋯ shows on hover")
 		group.click()
 		XCTAssertTrue(app.menuItems["Rename Group…"].waitForExistence(timeout: 5))
 		app.typeKey(.escape, modifierFlags: [])

@@ -104,6 +104,8 @@ struct AccountRegisterScreen: View {
 					.disabled(register.isReadOnly)
 					.accessibilityIdentifier("register.moveMoney")
 				}
+			}
+			ToolbarItem(placement: .primaryAction) {
 				Button {
 					editing = TransactionEditorModel(workspace: workspace, accountID: accountID)
 				} label: {
@@ -115,6 +117,7 @@ struct AccountRegisterScreen: View {
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("register.add")
 			}
+			.sharedBackgroundVisibility(.hidden)
 	}
 
 	var body: some View {
@@ -135,7 +138,7 @@ struct AccountRegisterScreen: View {
 					isReadOnly: register.isReadOnly,
 					editNote: { if !register.isReadOnly { isEditingNote = true } }
 				) { isChoosingPicture = true }
-				.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
+				.veritasPopover(isPresented: $isEditingNote, arrowEdge: .bottom) {
 					NotePrompt(text: account?.note ?? "", onClose: { isEditingNote = false }) { text in await accounts.setNote(accountID, text) }
 				}
 				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
@@ -342,7 +345,7 @@ struct RegisterFilters: View {
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("register.count")
 			}
-			MoreMenu("Filters", identifier: "register.filters") {
+			MoreMenu("Filters", identifier: "register.filters", showsTitle: true) {
 				Picker("Status", selection: Binding(get: { register.filter.status }, set: { status in
 					Task { await register.setFilter { $0.status = status } }
 				})) {

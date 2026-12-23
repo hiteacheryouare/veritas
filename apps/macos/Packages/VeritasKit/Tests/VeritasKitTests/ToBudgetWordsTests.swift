@@ -59,13 +59,13 @@ struct ToBudgetWordsTests {
 
 	@Test func tb_8_example_10_aGoalLineNamesTheStoredGoalAsItsSource() {
 		let insurance = fill("Insurance", need: 15_000, amount: 15_000, reason: .goalShortfall, storedGoal: 20_000)
-		#expect(ToBudgetWords.source(insurance, format: format) == "Goal $200.00 in your automations")
-		#expect(ToBudgetWords.line(insurance, format: format) == "Insurance +$150.00, goal $200.00 in your automations")
+		#expect(ToBudgetWords.source(insurance, format: format) == "Goal of $200.00 from Actual's budget automations")
+		#expect(ToBudgetWords.line(insurance, format: format) == "Insurance +$150.00, goal of $200.00 from Actual's budget automations")
 		let gas = fill("Gas", need: 3_000, amount: 3_000)
 		#expect(ToBudgetWords.source(gas, format: format) == nil, "an overspent line has no stored goal")
 		#expect(ToBudgetWords.line(gas, format: format) == "Gas +$30.00")
 		let short = fill("Insurance", need: 15_000, amount: 10_000, reason: .goalShortfall, storedGoal: 20_000)
-		#expect(ToBudgetWords.line(short, format: format) == "Insurance +$100.00 of $150.00, goal $200.00 in your automations")
+		#expect(ToBudgetWords.line(short, format: format) == "Insurance +$100.00 of $150.00, goal of $200.00 from Actual's budget automations")
 	}
 
 	@Test func tb_5_holdSaysHowMuchAndResetSaysWhatComesBack() {

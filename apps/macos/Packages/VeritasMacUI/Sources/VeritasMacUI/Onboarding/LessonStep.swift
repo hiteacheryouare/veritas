@@ -83,10 +83,10 @@ struct LessonBoard: View {
 			guard let placed else { return }
 			if lesson.isComplete {
 				note = nil
-				AccessibilityNotification.Announcement("\(OnboardingWords.Lesson.doneTitle) \(ToBudgetWords.allAssigned)").post()
+				AccessibilityNotification.Announcement("\(OnboardingWords.Lesson.doneTitle). \(ToBudgetWords.allAssigned)").post()
 			} else {
 				note = OnboardingWords.Lesson.note(placedInto: placed) ?? (lesson.envelopesLeft == 1 ? OnboardingWords.Lesson.oneLeft : nil)
-				AccessibilityNotification.Announcement("\(note ?? "") \(OnboardingWords.Lesson.toBudget) \(format.currency(lesson.toBudget))").post()
+				AccessibilityNotification.Announcement("\(note ?? "") \(ToBudgetWords.label(.positive)) \(format.currency(lesson.toBudget))").post()
 			}
 		}
 	}
@@ -97,7 +97,7 @@ struct LessonBoard: View {
 			RoundedRectangle(cornerRadius: Radius.panel).fill(done ? Color.toBudgetDone : Color.accentFill)
 			HStack(spacing: Spacing.s4) {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
-					Text(OnboardingWords.Lesson.toBudget)
+					Text(ToBudgetWords.label(.positive))
 						.font(.text(.heading, weight: .semibold))
 					if done {
 						HStack(spacing: Spacing.s3) {
@@ -124,7 +124,7 @@ struct LessonBoard: View {
 		.fixedSize(horizontal: false, vertical: true)
 		.motion(.sheet, value: done)
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("\(OnboardingWords.Lesson.toBudget) \(format.currency(lesson.toBudget))")
+		.accessibilityLabel("\(ToBudgetWords.label(.positive)) \(format.currency(lesson.toBudget))")
 		.accessibilityIdentifier("onboarding.lesson.toBudget")
 	}
 

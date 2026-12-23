@@ -354,7 +354,7 @@ struct NewWhatIfSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				GroupedRows {
 					LabeledRow("Name") {
-						TextField("Name", text: $newWhatIf.name)
+						TextField("Name", text: $newWhatIf.name, prompt: Text("New couch"))
 							.veritasField()
 							.labelsHidden()
 							.frame(width: 260)

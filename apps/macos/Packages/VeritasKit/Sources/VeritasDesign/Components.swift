@@ -347,34 +347,48 @@ public struct LoadingLine: View {
 
 /// The `…` menu that holds a screen's or a row's less common actions, so they
 /// stay one click away without taking room. Pass the screen's name in
-/// `identifier`, such as `budget.more`.
+/// `identifier`, such as `budget.more`. It draws only the symbol; `label` is
+/// what VoiceOver and the tooltip say. A menu whose name is its point, such
+/// as a register's Filters, passes `showsTitle: true`.
 public struct MoreMenu<Content: View>: View {
 	let label: String
 	let identifier: String
+	let showsTitle: Bool
 	let content: Content
 
-	public init(_ label: String = "More", identifier: String, @ViewBuilder content: () -> Content) {
+	public init(_ label: String = "More", identifier: String, showsTitle: Bool = false, @ViewBuilder content: () -> Content) {
 		self.label = label
 		self.identifier = identifier
+		self.showsTitle = showsTitle
 		self.content = content()
 	}
 
 	public var body: some View {
+		Group {
+			if showsTitle {
+				menu.labelStyle(.titleAndIcon)
+			} else {
+				menu.labelStyle(.iconOnly).fixedSize()
+			}
+		}
+		.help(label)
+		.accessibilityLabel(label)
+		.accessibilityIdentifier(identifier)
+	}
+
+	private var menu: some View {
 		Menu {
 			content
 		} label: {
 			Label(label, systemImage: "ellipsis.circle")
 		}
 		.menuIndicator(.hidden)
-		.help(label)
-		.accessibilityLabel(label)
-		.accessibilityIdentifier(identifier)
 	}
 }
 
 // MARK: Disclosure
 
-/// A collapsed "More options" block for controls most people never change.
+/// A collapsed "More Options" block for controls most people never change.
 /// It starts closed unless `isExpanded` says otherwise.
 public struct MoreOptions<Content: View>: View {
 	let title: String
@@ -382,7 +396,7 @@ public struct MoreOptions<Content: View>: View {
 	@Binding var isExpanded: Bool
 	let content: Content
 
-	public init(_ title: String = "More options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+	public init(_ title: String = "More Options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
 		self.title = title
 		self.identifier = identifier
 		_isExpanded = isExpanded

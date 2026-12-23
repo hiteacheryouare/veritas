@@ -137,7 +137,7 @@ private struct MethodInfo: View {
 		.buttonStyle(.icon)
 		.accessibilityLabel("How the Range Is Made")
 		.accessibilityIdentifier("forecast.method")
-		.popover(isPresented: $isShown, arrowEdge: .bottom) {
+		.veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				ForEach(notes, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
 			}
