@@ -7,7 +7,7 @@ import VeritasDesign
 /// The lesson's draggable paycheck coin, drawn on the To Budget card in every
 /// accent, light and dark: its figures read at 4.5:1 on the coin as drawn.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct PaycheckCoinContrastTests {
 	static let choices = AccentChoice.samples + [.custom(RGBA(0xffe066)), .custom(RGBA(0x98acff)), .custom(RGBA(0x10101a)), .custom(RGBA(0xffffff))]
 
@@ -29,19 +29,13 @@ struct PaycheckCoinContrastTests {
 		}
 	}
 
-	@Test func theCoinReadsInEveryAccentAsDrawn() async throws {
+	@Test func theCoinReadsInEveryAccentAsDrawn() throws {
 		defer { AccentSelection.shared.choice = .default }
 		var failures: [String] = []
 		for choice in Self.choices {
 			for dark in [false, true] {
-				var drawn: (coin: RGBA, figures: RGBA)?
-				// Other suites reset the shared accent in parallel, so a drawing counts only if the accent held still.
-				for _ in 0..<3 where drawn == nil {
-					AccentSelection.shared.choice = choice
-					let found = try measure(dark: dark)
-					if AccentSelection.shared.choice == choice { drawn = found }
-				}
-				let (coin, figures) = try #require(drawn, "\(Self.name(choice)) held still for one drawing")
+				AccentSelection.shared.choice = choice
+				let (coin, figures) = try measure(dark: dark)
 				let ratio = Contrast.ratio(figures, coin)
 				if ratio < 4.5 {
 					failures.append("\(Self.name(choice)) \(dark ? "dark" : "light"): \(figures.hexString) on \(coin.hexString) is \(String(format: "%.2f", ratio)):1")

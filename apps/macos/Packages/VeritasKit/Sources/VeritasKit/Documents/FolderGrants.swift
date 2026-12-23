@@ -29,7 +29,7 @@ public final class FolderGrants: Sendable {
 	}
 
 	static func key(_ folder: URL) -> String {
-		DocumentOpening.key(folder.standardizedFileURL).trimmingSuffix("/")
+		folder.standardizedFileURL.resolvingSymlinksInPath().path(percentEncoded: false).trimmingSuffix("/")
 	}
 
 	public func state(of folder: URL) -> FolderWatchState {

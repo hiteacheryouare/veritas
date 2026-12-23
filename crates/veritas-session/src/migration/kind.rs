@@ -207,7 +207,7 @@ fn visible_with(data: &BudgetData, kind: CategoryKind) -> Result<Option<String>,
 
 pub(super) fn kind_words(kind: CategoryKind) -> &'static str {
 	match kind {
-		CategoryKind::DebtPrincipal => "debt principal",
+		CategoryKind::DebtPrincipal => "debt paydown",
 		CategoryKind::Savings => "savings",
 		CategoryKind::Income => "income",
 		CategoryKind::Expense => "spending",
