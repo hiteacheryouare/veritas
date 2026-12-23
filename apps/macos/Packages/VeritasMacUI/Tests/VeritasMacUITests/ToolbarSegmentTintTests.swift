@@ -133,7 +133,10 @@ struct ToolbarSegmentTintTests {
 		window.animationBehavior = .none
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true
-		window.contentViewController = NSHostingController(rootView: BillsScreen(workspace: workspace, model: model))
+		let hosting = NSHostingController(rootView: BillsScreen(workspace: workspace, model: model))
+		hosting.sizingOptions = [.minSize]
+		window.contentViewController = hosting
+		window.setContentSize(NSSize(width: 1100, height: 260))
 		window.orderFront(nil)
 		defer { window.close() }
 		let timeline = { ConfirmButtonPressTests.element("bills.timeline", in: window) != nil }
@@ -156,8 +159,6 @@ struct ToolbarSegmentTintTests {
 			found = buttons(titles, in: window)
 		}
 		try #require(found.count == titles.count, "every segment is in the accessibility tree: \(found.keys.sorted())")
-		let frames = try found.values.map { window.convertFromScreen(try #require($0.value(forKey: "accessibilityFrame") as? NSRect)) }
-		let band = (frames.map(\.minX).min() ?? 0) - 2...(frames.map(\.maxX).max() ?? 0) + 2
 
 		for segment in segments.reversed() {
 			let element = try #require(found[segment.title])
@@ -169,9 +170,8 @@ struct ToolbarSegmentTintTests {
 			}
 			#expect(segment.isSelected(), "pressing \(segment.title) selects it")
 
-			let frame = try #require(element.value(forKey: "accessibilityFrame") as? NSRect)
-			let inWindow = window.convertFromScreen(frame)
-			let span = try #require(try await settledSpan(in: window, under: inWindow, within: band), "the selected segment is drawn on the accent")
+			let (inWindow, drawn) = try await settledSpan(in: window, under: element, among: Array(found.values))
+			let span = try #require(drawn, "the selected segment is drawn on the accent")
 			#expect(isSelectedTrait(element), "\(segment.title) reads as selected")
 			#expect(span.contains(inWindow.midX), "\(segment.title)'s frame \(inWindow.minX)...\(inWindow.maxX) is centred on its drawn segment \(span)")
 			#expect(inWindow.minX <= span.lowerBound + 1 && inWindow.maxX >= span.upperBound - 1, "\(segment.title)'s frame covers its drawn segment \(span): \(inWindow.minX)...\(inWindow.maxX)")
@@ -182,17 +182,26 @@ struct ToolbarSegmentTintTests {
 		}
 	}
 
-	/// The accent's span once the fill has finished moving under `frame`. The
-	/// capsule fades across, so a look mid-fade sees both segments lit.
-	private func settledSpan(in window: NSWindow, under frame: NSRect, within band: ClosedRange<CGFloat>) async throws -> ClosedRange<CGFloat>? {
+	/// The segment's frame and the accent's span once the fill has finished
+	/// moving under it. The capsule fades across, so a look mid-fade sees both
+	/// segments lit. Trailing toolbar items move when the window's width
+	/// changes, so every look measures the segments again.
+	private func settledSpan(in window: NSWindow, under element: NSObject, among segments: [NSObject]) async throws -> (frame: NSRect, span: ClosedRange<CGFloat>?) {
 		let end = ContinuousClock.now + .seconds(30)
-		var span = try accentSpan(in: window, within: band).span
+		var look = try accentLook(in: window, under: element, among: segments)
 		while ContinuousClock.now < end {
-			if let span, frame.minX <= span.lowerBound + 1, frame.maxX >= span.upperBound - 1 { break }
+			if let span = look.span, look.frame.minX <= span.lowerBound + 1, look.frame.maxX >= span.upperBound - 1 { break }
 			try await Task.sleep(for: .milliseconds(20))
-			span = try accentSpan(in: window, within: band).span
+			look = try accentLook(in: window, under: element, among: segments)
 		}
-		return span
+		return look
+	}
+
+	private func accentLook(in window: NSWindow, under element: NSObject, among segments: [NSObject]) throws -> (frame: NSRect, span: ClosedRange<CGFloat>?) {
+		let frames = try segments.map { window.convertFromScreen(try #require($0.value(forKey: "accessibilityFrame") as? NSRect)) }
+		let band = (frames.map(\.minX).min() ?? 0) - 2...(frames.map(\.maxX).max() ?? 0) + 2
+		let frame = window.convertFromScreen(try #require(element.value(forKey: "accessibilityFrame") as? NSRect))
+		return (frame, try accentSpan(in: window, within: band).span)
 	}
 
 	private func buttons(_ titles: [String], in root: Any, depth: Int = 0) -> [String: NSObject] {
