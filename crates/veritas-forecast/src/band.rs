@@ -46,7 +46,7 @@ impl Band {
 	pub fn label(&self) -> String {
 		let n = self.months;
 		match self.method {
-			BandMethod::Residuals => format!("80% band from {n} past months"),
+			BandMethod::Residuals => format!("80% range from {n} past months"),
 			BandMethod::Range => {
 				format!("Based on {n} months of history, not a statistical range")
 			}
@@ -180,7 +180,7 @@ mod tests {
 		assert_eq!(offsets(&band, 3), (-18236, 9118));
 		assert_eq!(offsets(&band, 4), (-22627, 11314));
 		assert_eq!(offsets(&band, 12), (-51579, 25790));
-		assert_eq!(band.label(), "80% band from 10 past months");
+		assert_eq!(band.label(), "80% range from 10 past months");
 	}
 
 	#[test]

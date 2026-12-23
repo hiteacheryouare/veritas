@@ -33,10 +33,10 @@ struct IntegrityReportSheet: View {
 				FindingRows(findings: findings, dismissOldScale: dismissOldScale)
 			}
 		case .refusedImport:
-			Text("The file is damaged, so Veritas didn't import it. Export the budget from Actual again and import the new file.")
+			Text("We didn't import this file because it's damaged. Export the budget from Actual again and import the new copy.")
 				.fixedSize(horizontal: false, vertical: true)
 		case .export(let findings):
-			Text("We wrote the export, and the check found these problems in the budget.")
+			Text("We saved the export, and the budget check found these problems.")
 				.foregroundStyle(.textSecondary)
 			FindingRows(findings: findings)
 		}
@@ -54,9 +54,11 @@ private struct FindingRows: View {
 					HStack {
 						VStack(alignment: .leading, spacing: Spacing.s0) {
 							Text(finding.check.title)
-							Text(finding.detail ?? "In \(finding.table)")
-								.font(.text(.caption))
-								.foregroundStyle(.textSecondary)
+							if let place = finding.detail ?? Self.place(finding.table) {
+								Text(place)
+									.font(.text(.caption))
+									.foregroundStyle(.textSecondary)
+							}
 						}
 						.frame(maxWidth: .infinity, alignment: .leading)
 						.accessibilityElement(children: .combine)
@@ -77,5 +79,26 @@ private struct FindingRows: View {
 		}
 		.frame(maxHeight: 360)
 		.fixedSize(horizontal: false, vertical: true)
+	}
+
+	/// Where a finding without SQLite's own words sits, named the way the app
+	/// names it. A table with no plain name shows no line.
+	static func place(_ table: String) -> String? {
+		switch table {
+		case "transactions", "veritas_transaction_meta", "veritas_loan_payment_part": "In transactions"
+		case "accounts", "veritas_account_meta", "veritas_account_identity", "asset_valuations", "veritas_import_source": "In accounts"
+		case "categories", "category_mapping", "veritas_category_meta", "veritas_category_emoji": "In envelopes"
+		case "category_groups": "In envelope groups"
+		case "payees", "payee_mapping": "In payees"
+		case "schedules", "veritas_schedule_meta": "In bills"
+		case "rules": "In rules"
+		case "zero_budgets", "reflect_budgets": "In the budget"
+		case "veritas_goal": "In goals"
+		case "dashboard", "widget", "veritas_widget_override": "In dashboards"
+		case "veritas_ai_proposal_decision": "In Suggestions"
+		case "veritas_tax_tag": "In tax buckets"
+		case "sqlite": "In the budget file"
+		default: nil
+		}
 	}
 }

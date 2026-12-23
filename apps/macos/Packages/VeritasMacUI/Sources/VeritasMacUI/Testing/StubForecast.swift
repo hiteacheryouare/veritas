@@ -16,7 +16,7 @@ final class StubForecast: @unchecked Sendable {
 		(-172_000, 91_000), (-190_000, 101_000), (-208_000, 110_000), (-225_000, 119_000), (-241_000, 128_000), (-257_000, 136_000)
 	]
 	static let liabilities: Int64 = 1_265_340
-	static let bandLabel = "80% band from 14 past months"
+	static let bandLabel = "80% range from 14 past months"
 
 	private let lock = NSLock()
 	private var scenarioList: [ScenarioSummary] = []
@@ -227,12 +227,12 @@ final class StubForecast: @unchecked Sendable {
 			GoalEtaItem(
 				goalId: "laptop", name: "New laptop", status: .eta(month: laptop, optimistic: laptop, pessimistic: laptop.adding(months: 2)),
 				remaining: 38_000, pace: 9_500, optimisticPace: 12_000, pessimisticPace: 7_600, historyMonths: 3, historyLabel: "3 months of history",
-				onTrack: true, text: "ETA \(ReportPeriod.monthYear(laptop)), range \(ReportPeriod.monthYear(laptop)) to \(ReportPeriod.monthYear(laptop.adding(months: 2)))"
+				onTrack: true, text: "Around \(ReportPeriod.monthYear(laptop)), somewhere between \(ReportPeriod.monthYear(laptop)) and \(ReportPeriod.monthYear(laptop.adding(months: 2)))"
 			),
 			GoalEtaItem(
 				goalId: "japan", name: "Japan trip", status: .eta(month: japan, optimistic: thisMonth.adding(months: 11), pessimistic: nil),
 				remaining: 369_000, pace: 25_000, optimisticPace: 41_000, pessimisticPace: 0, historyMonths: 3, historyLabel: "3 months of history",
-				onTrack: false, text: "ETA \(ReportPeriod.monthYear(japan)), no ETA at the slowest pace"
+				onTrack: false, text: "Around \(ReportPeriod.monthYear(japan)), but never at the slowest pace"
 			)
 		]
 	}

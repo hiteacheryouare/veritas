@@ -100,9 +100,9 @@ struct MagicMoneyJourneyTests {
 
 			await model.reject(try card(model, "c3"))
 			#expect(try card(model, "c3").state == .rejected)
-			#expect(try await budgeted(workspace, F.diningOut) == diningWas, "declining changes nothing")
+			#expect(try await budgeted(workspace, F.diningOut) == diningWas, "dismissing changes nothing")
 			#expect(workspace.pendingProposalChanges == 1)
-			#expect(workspace.overview?.undoName == "Decline Change")
+			#expect(workspace.overview?.undoName == "Dismiss Change")
 
 			await model.reject(income)
 			#expect(workspace.pendingProposalChanges == 0, "the wand's count is gone once every change is decided")
@@ -158,7 +158,7 @@ struct MagicMoneyJourneyTests {
 			await model.approve(card)
 			#expect(try self.card(model, "c1").state == .pending, "the first click on an out-of-date change applies nothing")
 			let second = try self.card(model, "c1")
-			#expect(model.approveTitle(second) == "Apply Anyway", "was \(firstTitle), now \(model.approveTitle(second))")
+			#expect(model.approveTitle(second) == "Approve Anyway", "was \(firstTitle), now \(model.approveTitle(second))")
 
 			await model.approve(second)
 			#expect(try self.card(model, "c1").state == .approved)
@@ -206,7 +206,7 @@ struct AskWithoutItsPlugInTests {
 		#expect(settings.availability == .unavailable(.pluginDidNotLoad))
 		#expect(!settings.isOn && !settings.offersPanel, "Ask shows its can't-run page, not a chat that can't answer")
 		#expect(!settings.canTurnOn, "no Turn On button that would fail again")
-		#expect(settings.availability?.explanation == "This copy of Veritas couldn't start Apple Intelligence because part of the app didn't load. Reinstall Veritas to put it back.")
+		#expect(settings.availability?.explanation == "We couldn't start Apple Intelligence because part of the app didn't load. Reinstall Veritas to put it back.")
 
 		settings.isOn = true
 		#expect(!settings.isOn)

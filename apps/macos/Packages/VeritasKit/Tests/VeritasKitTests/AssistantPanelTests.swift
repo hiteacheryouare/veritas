@@ -26,11 +26,11 @@ struct AssistantPanelTests {
 	}
 
 	@Test func aFailureShowsItsMessage() async {
-		let panel = panel(ScriptedAnswerer(parts: [], failure: AssistantFailure(message: "The model is busy. Ask again in a moment.")))
+		let panel = panel(ScriptedAnswerer(parts: [], failure: AssistantFailure(message: "Mo Nee is busy right now. Ask again in a moment.")))
 		panel.draft = "Spending?"
 		panel.ask()
 		await panel.settle()
-		#expect(panel.exchanges.first?.state == .failed("The model is busy. Ask again in a moment."))
+		#expect(panel.exchanges.first?.state == .failed("Mo Nee is busy right now. Ask again in a moment."))
 	}
 
 	@Test func anEmptyAnswerSaysSo() async {

@@ -38,4 +38,14 @@ struct SuggestionsEmptyStateTests {
 		#expect(MagicMoneyWords.emptyLine.hasPrefix("Ask your AI app"))
 		#expect(!MagicMoneyWords.emptyLine.contains("—"))
 	}
+
+	/// AGENTS.md's glossary: Suggestions are approved or dismissed.
+	@Test func aSuggestionIsApprovedOrDismissedNeverDeclined() {
+		#expect(MagicMoneyWords.emptyLine.hasSuffix("for you to approve or dismiss."))
+		#expect(MagicMoneyWords.dismiss == "Dismiss")
+		#expect(ProposalWords.state(.rejected) == "Dismissed")
+		for line in [MagicMoneyWords.emptyLine, MagicMoneyWords.dismiss, ProposalWords.state(.rejected) ?? ""] {
+			#expect(!line.localizedCaseInsensitiveContains("declin"), "\(line)")
+		}
+	}
 }

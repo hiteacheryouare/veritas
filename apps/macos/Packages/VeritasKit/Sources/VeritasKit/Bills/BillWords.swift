@@ -4,7 +4,7 @@ import VeritasCore
 /// How a bill's schedule reads in the list: "1st of month", "Every 2 weeks".
 public enum BillWords {
 	/// Fred's wording, docs/finance/bills.md BL-5 rule 13.
-	public static let countedTwice = "A deposit you type in yourself isn't linked to this bill, so the forecast counts it twice. Mark the bill Received instead."
+	public static let countedTwice = "Mark the bill Received when the money arrives. A deposit you type in yourself isn't linked to the bill, so the forecast would count it twice."
 
 	public static func schedule(_ date: BillDate) -> String {
 		switch date {
@@ -185,7 +185,7 @@ public enum BillWords {
 
 	/// Beside the editor's title when the bill matches or sets more than the
 	/// editor shows (`BillSummary.customRule`). Saving keeps those parts.
-	public static let customParts = "Some of this bill's settings can't be edited here, and saving keeps them."
+	public static let customParts = "Some of this bill's settings can't be edited here."
 
 	/// The editor's line under Auto-post for an estimated amount. Nil for an exact one.
 	public static func estimate(_ kind: BillAmountKind) -> String? {

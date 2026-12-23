@@ -161,17 +161,17 @@ struct ToolFailure: Error {
 /// `LanguageModelError` and `SystemLanguageModel.Error`, and Swift 6.4 is the
 /// first compiler to ship with it. The swift CI job still builds on the macOS 26 SDK.
 enum ModelFailure {
-	static let wouldNotAnswer = "The model wouldn't answer that question."
-	static let tooLong = "That question is too long for the model."
-	static let unsupportedLanguage = "The model doesn't support this language."
-	static let busy = "The model is busy. Ask again in a moment."
-	static let timedOut = "The model took too long to answer."
-	static let unavailable = "The Apple Intelligence model isn't available right now."
+	static let wouldNotAnswer = "Mo Nee can't answer that question."
+	static let tooLong = "That question is too long for Mo Nee. Try a shorter one."
+	static let unsupportedLanguage = "Mo Nee doesn't understand this language."
+	static let busy = "Mo Nee is busy right now. Ask again in a moment."
+	static let timedOut = "Mo Nee took too long to answer. Ask again in a moment."
+	static let unavailable = "Mo Nee can't reach Apple Intelligence right now."
 
 	static func message(for error: any Error) -> String {
 		if let error = error as? LanguageModelSession.ToolCallError {
 			let reason = (error.underlyingError as? ToolFailure)?.message ?? error.underlyingError.localizedDescription
-			return "Couldn't read the budget. \(reason)"
+			return "Mo Nee couldn't read the budget. \(reason)"
 		}
 		return modelMessage(for: error) ?? error.localizedDescription
 	}

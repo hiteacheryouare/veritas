@@ -52,7 +52,7 @@ struct StatementPacketOnRealBudgetTests {
 			let footnote = StatementsScreenshotTests.flattened(StatementDocument.footnote)
 
 			#expect(pages.joined(separator: " ").components(separatedBy: footnote).count - 1 == 1, "the footnote is printed once")
-			#expect(pages.dropLast().allSatisfy { !$0.contains("illustrative representation") }, "and nowhere before the back page, not even in part")
+			#expect(pages.dropLast().allSatisfy { !$0.contains("to show what such a statement would look like") }, "and nowhere before the back page, not even in part")
 			#expect(try #require(pages.last).contains("\(StatementDocument.footnoteMark) \(footnote)"), "on the back page")
 			#expect(pages[0].contains("Financial statements") && pages[0].contains(entity))
 
@@ -146,7 +146,7 @@ struct StatementPacketOnRealBudgetTests {
 
 			let pdf = try #require(PDFDocument(data: StatementPDF.data([gap], title: "Equity", format: model.format, packet: packet)))
 			let expected = try #require(gap.notice(format: model.format))
-			#expect(expected.hasSuffix("10.00 short of closing equity. Check the audit."), "\(expected)")
+			#expect(expected.hasSuffix("10.00 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap."), "\(expected)")
 			let page = try #require(pdf.page(at: pdf.pageCount - 2), "the statement fits one page")
 			#expect(pdf.pageCount == 3)
 			func box(_ text: String) throws -> CGRect {

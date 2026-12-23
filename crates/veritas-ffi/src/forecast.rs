@@ -77,11 +77,11 @@ pub struct ForecastHorizon {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum GoalEtaStatus {
 	Reached,
-	/// GOAL-10's "Reached → Spent": no ETA.
+	/// GOAL-10's Reached → Spent state, "Reached and spent": no ETA.
 	Spent,
 	/// No complete month of contributions yet, so no pace to give an ETA from.
 	NoHistory,
-	/// "No ETA: nothing is being added".
+	/// "Nothing is being added, so there's no date yet".
 	NotAdding,
 	/// `pessimistic` is `nil` when the slowest pace adds nothing.
 	Eta {
@@ -109,7 +109,7 @@ pub struct GoalEtaItem {
 	/// Whether the ETA is not after the target month; `nil` without a target
 	/// date or an ETA.
 	pub on_track: Option<bool>,
-	/// FC-6's display line, such as "ETA March 2027, range March 2027 to May 2027".
+	/// FC-6's display line, such as "Around March 2027, somewhere between March 2027 and May 2027".
 	pub text: String,
 }
 
@@ -239,7 +239,7 @@ pub struct Forecast {
 	pub baseline: ForecastProjection,
 	pub scenarios: Vec<ForecastProjection>,
 	pub band_method: ForecastBandMethod,
-	/// "80% band from N past months", FC-4.3's fallback, or "No history yet".
+	/// "80% range from N past months", FC-4.3's fallback, or "No history yet".
 	pub band_label: String,
 	pub baselines: Vec<ForecastBaseline>,
 	pub known_flows: Vec<ForecastFlow>,
@@ -293,7 +293,7 @@ pub struct SuggestionList {
 	pub expected_income: i64,
 	/// Register scale, set when the suggestions add up to more.
 	pub exceeds_income_by: Option<i64>,
-	/// "Suggestions exceed expected income by $X".
+	/// "The suggested budget is $X more than your expected income."
 	pub notice: Option<String>,
 }
 
@@ -1478,7 +1478,7 @@ mod tests {
 		assert_eq!(eta(&forecast.baseline).status, GoalEtaStatus::NoHistory);
 		// FC-6 with a scenario: no history means no pace, so nothing to add the
 		// extra to; the line says it is too soon until a month of budget exists.
-		assert_eq!(eta(what_if).text, "No ETA yet");
+		assert_eq!(eta(what_if).text, "Too soon to say when");
 	}
 
 	#[test]

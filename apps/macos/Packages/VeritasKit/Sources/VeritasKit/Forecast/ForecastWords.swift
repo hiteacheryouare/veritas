@@ -41,6 +41,15 @@ public struct ForecastWords: Sendable {
 
 	static let missingCategory = "Missing envelope"
 
+	/// What else goes when a what-if is deleted, and that Undo brings it back.
+	public static func deleteConsequence(events: Int) -> String {
+		switch events {
+		case 0: "It has no events yet, and Undo brings it back."
+		case 1: "Its event goes too, and Undo brings both back."
+		default: "Its \(events) events go too, and Undo brings it all back."
+		}
+	}
+
 	private func labeled(_ name: String?, _ rest: String) -> String {
 		name.map { "\($0): \(rest)" } ?? rest
 	}
@@ -113,7 +122,7 @@ public struct ForecastWords: Sendable {
 	/// DEBT-2.2 and DEBT-2.6: the payment covers less than its interest and
 	/// escrow, and the difference isn't recorded.
 	public func shortfall(_ item: ForecastShortfall) -> String {
-		"\(item.loanName), \(Self.day(item.date)): \(format.currencyMagnitude(item.uncovered)) short of interest and escrow, not recorded."
+		"\(item.loanName), \(Self.day(item.date)): the payment is \(format.currencyMagnitude(item.uncovered)) short of its interest and escrow, and the difference isn't recorded."
 	}
 
 	/// FC-4's method detail and FC-3's non-cash assumption, shown on request
@@ -123,21 +132,21 @@ public struct ForecastWords: Sendable {
 	public static func method(_ band: ForecastBandMethod, valuedAccounts: Bool = false) -> [String] {
 		let range: [String] = switch band {
 		case .residuals: [
-			"The range comes from how far past months' forecasts missed, from the 10th to the 90th percentile.",
-			"It widens faster than it would if each month's miss were independent, because a miss partly repeats."
+			"We checked how far each past month's forecast missed, and the range runs from the 10th to the 90th percentile of those misses.",
+			"It widens the further out it looks, and faster than it would if each month's miss stood alone, because one month's miss tends to carry into the next."
 		]
 		case .range: [
-			"With fewer than 6 past forecasts to check, the range runs from the lowest to the highest month so far, each measured against the median month.",
-			"It widens faster than it would if each month's miss were independent, because a miss partly repeats."
+			"With fewer than 6 past forecasts to check, the range runs from your lowest month so far to your highest, each measured against your median month.",
+			"It widens the further out it looks, and faster than it would if each month's miss stood alone, because one month's miss tends to carry into the next."
 		]
 		case .noHistory: []
 		}
 		let covers: [String] = band == .noHistory ? [] : [
-			"It covers envelope baselines only. Bills, income bills among them, count at their expected amount, and so do About and Between amounts.",
-			"Yearly costs such as gifts or insurance can fall outside it unless a yearly bill makes them known."
+			"Only your envelopes' typical months feed the range. Bills, income bills included, count at their expected amounts, and so do About and Between amounts.",
+			"Yearly costs like gifts or insurance can land outside it unless a yearly bill already covers them."
 		]
-		let nonCash = valuedAccounts ? [] : ["Revaluations, adjustments and starting balances are taken as zero."]
-		return range + covers + nonCash + ["No market return or inflation is assumed unless a what-if adds it."]
+		let nonCash = valuedAccounts ? [] : ["Revaluations, adjustments and starting balances count as zero."]
+		return range + covers + nonCash + ["It assumes no market returns or inflation unless a what-if adds them."]
 	}
 
 	/// FC-3: the chart's past is the net worth report's, and that includes

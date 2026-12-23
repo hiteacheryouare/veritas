@@ -69,7 +69,8 @@ struct WhatIfsScreen: View {
 		.takeover(item: $editing, size: .medium) { EventSheet(model: model, editing: $0) }
 		.takeoverConfirm(
 			item: $deleting,
-			title: { "Delete \($0.name)?" }
+			title: { "Delete \($0.name)?" },
+			message: { ForecastWords.deleteConsequence(events: $0.events.count) }
 		) { scenario in
 			ConfirmButton("Delete What-If", role: .destructive) { Task { _ = await model.delete(scenario.id) } }
 				.accessibilityIdentifier("whatIfs.delete.confirm")
@@ -113,7 +114,7 @@ private struct ScenarioSection: View {
 			}
 			GroupedRows {
 				if scenario.events.isEmpty {
-					Text("No events yet. Add one to change the forecast.")
+					Text("Add an event, like a purchase or a raise, to see how it changes the forecast.")
 						.foregroundStyle(.textSecondary)
 						.frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
 						.padding(.horizontal, Spacing.s4)
