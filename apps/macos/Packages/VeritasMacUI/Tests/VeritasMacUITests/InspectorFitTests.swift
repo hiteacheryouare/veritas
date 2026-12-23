@@ -319,6 +319,75 @@ struct InspectorScreenTests {
 		#expect(near(widened.window, opened.window + 140) && widened.maxX <= room.maxX, "\(widened)")
 	}
 
+	/// The app's launch builds a second reader for the window before the first leaves it.
+	@Test func whenASecondReaderArrivesBeforeTheFirstLeavesAskStillGrowsOnScreenAndGivesItBack() async throws {
+		let room = NSRect(x: 0, y: 0, width: 1800, height: 1071)
+		let window = InspectorProbe.screenWindow(room: room)
+		defer { window.close() }
+		window.setFrame(NSRect(x: 873, y: 0, width: 927, height: 800), display: false)
+		let ask = AskRoom()
+		let first = NSView()
+		let second = NSView()
+		ask.attach(window, from: first)
+		ask.attach(window, from: second)
+		ask.attach(nil, from: first)
+		ask.askChanged(to: Size.inspector)
+		#expect(near(window.frame.width, 927 + Size.inspector) && near(window.frame.maxX, room.maxX), "\(window.frame)")
+		ask.askChanged(to: 0)
+		for _ in 0..<100 where !near(window.frame.width, 927) {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(near(window.frame.width, 927) && near(window.frame.minX, 873), "\(window.frame)")
+	}
+
+	/// A laptop's screen with a wider display to its right, where opening Ask once ran the window off its screen.
+	static let sideBySide = [NSRect(x: 0, y: 0, width: 1800, height: 1071), NSRect(x: 1800, y: 0, width: 2560, height: 1440)]
+
+	@Test func withAnotherScreenToTheRightAskOpensOnThisOneAndClosingGivesBackTheWidthAndPlace() async throws {
+		let probe = try await InspectorProbe(width: 927, placement: .screens(Self.sideBySide, frame: NSRect(x: 873, y: 0, width: 927, height: 800)))
+		defer { probe.close() }
+		let before = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		#expect(near(opened.window, 927 + Size.inspector) && near(opened.maxX, 1800) && opened.minX >= 0, "Ask stayed on the screen the window was on: \(opened)")
+		probe.workspace.isAssistantShown = false
+		let closed = try await probe.settle()
+		#expect(near(closed.window, before.window) && near(closed.minX, before.minX), "back to \(before): \(closed)")
+	}
+
+	@Test func carriedToTheOtherScreenWithAskOpenClosingAskGivesBackItsWidthThere() async throws {
+		let probe = try await InspectorProbe(width: 927, placement: .screens(Self.sideBySide, frame: NSRect(x: 873, y: 0, width: 927, height: 800)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		try #require(near(opened.window, 927 + Size.inspector), "\(opened)")
+		probe.carry(to: NSRect(x: 4360 - opened.window, y: 0, width: opened.window, height: 800))
+		let carried = try await probe.settle()
+		#expect(near(carried.window, opened.window) && near(carried.maxX, 4360), "\(carried)")
+		probe.workspace.isAssistantShown = false
+		let closed = try await probe.settle()
+		#expect(near(closed.window, 927) && near(closed.maxX, 4360), "\(closed)")
+	}
+
+	/// The person may drag the window's edge onto the next screen; only Ask's own width goes when it closes.
+	@Test func draggingTheEdgeOntoTheNextScreenWithAskOpenIsLeftWhereThePersonPutIt() async throws {
+		let probe = try await InspectorProbe(width: 927, placement: .screens(Self.sideBySide, frame: NSRect(x: 873, y: 0, width: 927, height: 800)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		try #require(near(opened.window, 927 + Size.inspector) && near(opened.maxX, 1800), "\(opened)")
+		let dragged = try await probe.drag(to: NSRect(x: opened.minX, y: 0, width: opened.window + 400, height: 800))
+		#expect(near(dragged.window, opened.window + 400) && near(dragged.maxX, 2200), "the drag wasn't undone: \(dragged)")
+		probe.window.setFrame(NSRect(x: dragged.minX, y: 100, width: dragged.window, height: 700), display: true)
+		let shorter = try await probe.settle()
+		#expect(near(shorter.maxX, 2200), "a resize that doesn't widen leaves the window where the person put it: \(shorter)")
+		probe.workspace.isAssistantShown = false
+		let closed = try await probe.settle()
+		#expect(near(closed.window, dragged.window - Size.inspector), "\(closed)")
+	}
+
 	/// Hiding the sidebar with Ask closed gives Ask the sidebar's room before it opens.
 	@Test func hidingTheSidebarWithAskClosedWidensWhatAskMayTake() {
 		let window = InspectorProbe.screenWindow(room: NSRect(x: 0, y: 0, width: 1200, height: 800))
@@ -480,11 +549,30 @@ final class InspectorProbe {
 		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 	}
 
+	/// On whichever of several screens holds most of it, as AppKit picks a window's screen,
+	/// and draggable by its edge.
+	private final class ScreensWindow: NSWindow, ScreenRoom {
+		var screens: [NSRect] = []
+		var isDragged = false
+		var screenRoom: NSRect? {
+			screens.max { overlap($0) < overlap($1) }
+		}
+		override var inLiveResize: Bool { isDragged }
+		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+		private func overlap(_ screen: NSRect) -> CGFloat {
+			let shared = screen.intersection(frame)
+			return shared.width * shared.height
+		}
+	}
+
 	enum Placement {
 		/// Anywhere, on a screen wider than any test needs.
 		case free
 		/// On a screen whose visible frame is `room`, at `frame`.
 		case room(NSRect, frame: NSRect)
+		/// At `frame`, among screens whose visible frames are `screens`.
+		case screens([NSRect], frame: NSRect)
 		/// A plain window on the Mac's own main screen, its right edge on the screen's.
 		case mainScreenRightEdge
 	}
@@ -558,6 +646,11 @@ final class InspectorProbe {
 			window.screenRoom = room
 			self.window = window
 			frame = placed
+		case .screens(let screens, let placed):
+			let window = ScreensWindow(contentRect: NSRect(origin: .zero, size: placed.size), styleMask: style, backing: .buffered, defer: false)
+			window.screens = screens
+			self.window = window
+			frame = placed
 		case .mainScreenRightEdge:
 			let screen = try #require(NSScreen.main, "a main screen").visibleFrame
 			window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
@@ -618,6 +711,24 @@ final class InspectorProbe {
 		(window as? RoomWindow)?.screenRoom = room
 		window.setFrame(frame, display: true)
 		NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: window)
+	}
+
+	/// As the person carries the window to `frame`, onto whichever screen holds most of it there.
+	func carry(to frame: NSRect) {
+		let before = AskRoom.room(of: window)
+		window.setFrame(frame, display: true)
+		if AskRoom.room(of: window) != before {
+			NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: window)
+		}
+	}
+
+	/// As the person drags the window's edge to `frame`, held there until the window settles.
+	func drag(to frame: NSRect) async throws -> Shown {
+		let window = try #require(window as? ScreensWindow, "a window among screens")
+		window.isDragged = true
+		defer { window.isDragged = false }
+		window.setFrame(frame, display: true)
+		return try await settle()
 	}
 
 	/// As the toolbar's sidebar button does it.

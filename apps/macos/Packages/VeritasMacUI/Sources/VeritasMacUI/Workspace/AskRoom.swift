@@ -179,7 +179,7 @@ final class AskRoom {
 	private func windowResized() {
 		guard let window else { return }
 		defer { lastWidth = window.frame.width }
-		guard askWidth > 0, !window.inLiveResize, !window.styleMask.contains(.fullScreen) else { return }
+		guard askWidth > 0, window.frame.width > lastWidth, !window.inLiveResize, !window.styleMask.contains(.fullScreen) else { return }
 		grown += max(min(window.frame.width, minimumWidth) - lastWidth, 0)
 		keepOnScreen(window)
 	}

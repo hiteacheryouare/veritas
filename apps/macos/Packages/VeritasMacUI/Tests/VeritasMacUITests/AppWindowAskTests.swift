@@ -16,9 +16,12 @@ struct AppWindowAskTests {
 		let app = try await AppWindowProbe(width: width)
 		defer { app.close() }
 		let before = try await app.settle()
+		let fitsTheSidebar = app.screen.width >= WorkspaceWindow.minimumSize.width + AskRoom.widths.lowerBound
+		let besideAsk = fitsTheSidebar ? WorkspaceWindow.minimumSize.width : WorkspaceWindow.minimumSize.width - Size.sidebar
+		let needed = besideAsk + min(Size.inspector, app.screen.width - besideAsk)
 		app.toggleAsk()
 		let opened = try await app.settle()
-		#expect(abs(opened.width - (WorkspaceWindow.minimumSize.width + Size.inspector)) < 0.5, "Ask opened beside the page: \(opened)")
+		#expect(abs(opened.width - max(before.width, needed)) < 0.5, "Ask opened beside the page on screen \(app.screen): \(opened)")
 		#expect(opened.maxX <= app.screen.maxX + 0.5 && opened.minX >= app.screen.minX - 0.5, "Ask kept the window on its screen \(app.screen): \(opened)")
 		app.toggleAsk()
 		let closed = try await app.settle()
@@ -84,7 +87,9 @@ final class AppWindowProbe {
 			try await Task.sleep(for: .milliseconds(10))
 		}
 		screen = try #require(AskRoom.room(of: window))
-		window.setFrame(NSRect(x: screen.maxX - width, y: screen.maxY - 800, width: width, height: 800), display: true)
+		let width = min(width, screen.width)
+		let height = min(800, screen.height)
+		window.setFrame(NSRect(x: screen.maxX - width, y: screen.maxY - height, width: width, height: height), display: true)
 		toolbar = ToolbarAccessibility(window: window)
 	}
 
