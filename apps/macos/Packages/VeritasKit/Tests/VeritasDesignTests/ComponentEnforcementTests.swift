@@ -15,7 +15,7 @@ struct ComponentEnforcementTests {
 			(/\.alert\(\s*(?:$|"|isPresented|item|[^)]*isPresented\s*:)/, "a system alert; use .takeoverConfirm"),
 			(/\.confirmationDialog\(/, "a system confirmation dialog; use .takeoverConfirm"),
 			(/\.popover\(\s*(?:isPresented|item)\s*:/, "a system popover, which is glass on macOS 27; use .veritasPopover so it sits on surface-raised"),
-			(/\bNSPopover(?:\s*\(\s*\)|\.init\s*\()/, "a bare NSPopover, which is glass on macOS 27; use NSPopover.raised so it sits on surface-raised"),
+			(/\bNSPopover(?:\s*\(\s*\)|\.init\s*\()|:\s*NSPopover\s*=\s*\.init\(/, "a bare NSPopover, which is glass on macOS 27; use NSPopover.raised so it sits on surface-raised"),
 			(/@Environment\(\\\.dismiss\)/, "\\.dismiss, which can't close a takeover; use \\.dismissTakeover"),
 			(/:\s*(?:Primitive)?ButtonStyle\s*\{/, "a ButtonStyle outside VeritasDesign"),
 			(/\.pickerStyle\(\s*\.segmented\s*\)/, "a raw segmented picker; use .segmentedChoice()"),
@@ -171,7 +171,7 @@ struct ComponentEnforcementTests {
 			"struct PillStyle: ButtonStyle {", "private struct Tile: PrimitiveButtonStyle {", ".pickerStyle(.segmented)",
 			".toggleStyle(.switch)", ".toggleStyle(.checkbox)", ".toggleStyle(.button)",
 			".popover(isPresented: $isShown, arrowEdge: .bottom) {", ".popover(item: $renaming) { account in", ".popover( isPresented : $x) {",
-			"let popover = NSPopover()", "self.popover = NSPopover( )", "NSPopover.init()"
+			"let popover = NSPopover()", "self.popover = NSPopover( )", "NSPopover.init()", "let popover: NSPopover = .init()"
 		]
 		for dodge in dodges {
 			#expect(!Self.violations(in: Substring(dodge)).isEmpty, "\(dodge)")

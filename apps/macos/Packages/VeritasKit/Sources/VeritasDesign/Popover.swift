@@ -40,7 +40,9 @@ extension NSPopover {
 	public static func raised<Content: View>(@ViewBuilder _ content: (NSPopover) -> Content) -> NSPopover {
 		let popover = NSPopover()
 		popover.hasFullSizeContent = true
-		popover.contentViewController = NSHostingController(rootView: content(popover).background(Color.surfaceRaised.ignoresSafeArea()))
+		let hosting = NSHostingController(rootView: content(popover).background(Color.surfaceRaised.ignoresSafeArea()))
+		hosting.sizingOptions = .preferredContentSize
+		popover.contentViewController = hosting
 		return popover
 	}
 }

@@ -66,8 +66,19 @@ struct PopoverSurfaceTests {
 		#expect(corner == raised, "\(corner) is surface-raised \(raised)")
 	}
 
+	/// A note's shape: as wide as its text up to a limit, then wrapping.
+	private struct Note: View {
+		var body: some View {
+			Text("Split with Sam for the cabin weekend, $120.00 each, paid back on Friday.")
+				.frame(maxWidth: 350, alignment: .leading)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(Spacing.s3)
+		}
+	}
+
 	/// The register's note, the tag color picker and the tag suggestions are AppKit
-	/// popovers; their content fills the popover, the arrow's room included.
+	/// popovers; their content fills the popover, the arrow's room included, at the
+	/// size the content asks for.
 	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
 	func anAppKitPopoverDrawsOnSurfaceRaised(appearance: NSAppearance.Name) async throws {
 		let window = offscreenWindow(appearance)
@@ -75,7 +86,7 @@ struct PopoverSurfaceTests {
 		window.contentView = anchor
 		window.orderFront(nil)
 		defer { window.close() }
-		let popover = NSPopover.raised { _ in Text("$120.00").padding(Spacing.s6) }
+		let popover = NSPopover.raised { _ in Note() }
 		popover.animates = false
 		popover.show(relativeTo: NSRect(x: 100, y: 80, width: 100, height: 40), of: anchor, preferredEdge: .minY)
 		defer { popover.close() }
@@ -85,6 +96,9 @@ struct PopoverSurfaceTests {
 		}
 		content.layoutSubtreeIfNeeded()
 		#expect(popover.hasFullSizeContent)
+		let asks = NSHostingView(rootView: Note()).fittingSize
+		let margin = popover.contentSize - asks
+		#expect((0...2 * Spacing.s4).contains(margin.width) && (0...2 * Spacing.s4).contains(margin.height), "the popover is \(popover.contentSize), its content asks for \(asks) and the arrow's room")
 		let image = try bitmap(content)
 		let raised = try surfaceRaised(in: window)
 		let (width, height) = (image.pixelsWide, image.pixelsHigh)
@@ -94,4 +108,8 @@ struct PopoverSurfaceTests {
 			#expect(color == raised, "\(color) at \(x), \(y) is surface-raised \(raised)")
 		}
 	}
+}
+
+private func - (lhs: NSSize, rhs: NSSize) -> NSSize {
+	NSSize(width: lhs.width - rhs.width, height: lhs.height - rhs.height)
 }

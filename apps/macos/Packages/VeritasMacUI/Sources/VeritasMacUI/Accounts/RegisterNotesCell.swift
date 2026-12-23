@@ -152,9 +152,9 @@ final class NoteMarkView: NSImageView {
 enum TagColorPopover {
 	static func show(tag: String, current: String?, relativeTo rect: NSRect, of view: NSView, pick: @escaping (String?) -> Void) {
 		let popover = NSPopover.raised { popover in
-			TagColorPicker(tag: tag, current: current) { color in
+			TagColorPicker(tag: tag, current: current) { [weak popover] color in
 				pick(color)
-				popover.close()
+				popover?.close()
 			}
 		}
 		popover.behavior = .transient
