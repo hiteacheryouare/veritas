@@ -156,6 +156,28 @@ struct ComponentEnforcementTests {
 		#expect(found.isEmpty, "\(found.joined(separator: "\n"))")
 	}
 
+	/// Files that may still run an `NSAlert`, by name. Every dialog is a takeover (design/system.md §5).
+	static let nsAlertAllowed: Set<String> = []
+
+	static func nsAlertViolations(in line: Substring) -> [String] {
+		guard let code = code(line), code.contains("NSAlert"), code.contains(/\bNSAlert\b/) else { return [] }
+		return ["a system NSAlert; use .takeoverConfirm"]
+	}
+
+	@Test func noScreenRunsASystemAlert() throws {
+		let found = try Self.scan(Self.nsAlertViolations, exempt: Self.nsAlertAllowed)
+		#expect(found.isEmpty, "\(found.joined(separator: "\n"))")
+	}
+
+	@Test func theScanCatchesAnNSAlert() {
+		for dodge in ["let alert = NSAlert()", "NSAlert(error: error).runModal()", "let alert: NSAlert = .init()"] {
+			#expect(!Self.nsAlertViolations(in: Substring(dodge)).isEmpty, "\(dodge)")
+		}
+		for allowed in ["// let alert = NSAlert()", "guard response == .alertFirstButtonReturn else { return }", ".takeoverConfirm(\"Delete?\", isPresented: $x) {"] {
+			#expect(Self.nsAlertViolations(in: Substring(allowed)).isEmpty, "\(allowed)")
+		}
+	}
+
 	@Test func noScreenWritesItsOwnSizeRadiusOrGap() throws {
 		let found = try Self.scan(Self.metricViolations, exempt: Self.metricExempt)
 		#expect(found.isEmpty, "\(found.joined(separator: "\n"))")
