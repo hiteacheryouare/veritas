@@ -63,7 +63,7 @@ struct ToolbarSegmentTintTests {
 	}
 
 	/// The toolbar band's render, and the span of window x the accent fill covers.
-	private func accentSpan(in window: NSWindow) throws -> (rep: NSBitmapImageRep, span: ClosedRange<CGFloat>?) {
+	private func accentSpan(in window: NSWindow, within band: ClosedRange<CGFloat>? = nil) throws -> (rep: NSBitmapImageRep, span: ClosedRange<CGFloat>?) {
 		let frame = try #require(window.contentView?.superview)
 		frame.layoutSubtreeIfNeeded()
 		let rep = try #require(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
@@ -72,7 +72,7 @@ struct ToolbarSegmentTintTests {
 		let rows = Int(52 * scale)
 		var xs: [Int] = []
 		for y in 0..<rows {
-			for x in 0..<rep.pixelsWide where rep.colorAt(x: x, y: y).map(isAccent) == true {
+			for x in 0..<rep.pixelsWide where band?.contains(CGFloat(x) / scale) != false && rep.colorAt(x: x, y: y).map(isAccent) == true {
 				xs.append(x)
 			}
 		}
@@ -124,6 +124,22 @@ struct ToolbarSegmentTintTests {
 		try await expectSegments(pages.map { page in (page.title, { model.destination == .screen(page) }) }, in: window)
 	}
 
+	@Test func billsListAndTimelineAreWhereTheyAreDrawn() async throws {
+		let workspace = await workspace()
+		let model = BillsModel(workspace: workspace)
+		await model.load()
+		let window = KeyWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 1100, height: 260), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.animationBehavior = .none
+		window.alphaValue = 0
+		window.ignoresMouseEvents = true
+		window.contentViewController = NSHostingController(rootView: BillsScreen(workspace: workspace, model: model))
+		window.orderFront(nil)
+		defer { window.close() }
+		let timeline = { ConfirmButtonPressTests.element("bills.timeline", in: window) != nil }
+		try await expectSegments([("List", { timeline() == false }), ("Timeline", { timeline() == true })], in: window)
+	}
+
 	/// For each segment, last to first so each press moves the selection: an
 	/// accessibility press selects it, its frame sits over the fill that's then
 	/// drawn, and a hit test at the fill's centre finds it.
@@ -140,6 +156,8 @@ struct ToolbarSegmentTintTests {
 			found = buttons(titles, in: window)
 		}
 		try #require(found.count == titles.count, "every segment is in the accessibility tree: \(found.keys.sorted())")
+		let frames = try found.values.map { window.convertFromScreen(try #require($0.value(forKey: "accessibilityFrame") as? NSRect)) }
+		let band = (frames.map(\.minX).min() ?? 0) - 2...(frames.map(\.maxX).max() ?? 0) + 2
 
 		for segment in segments.reversed() {
 			let element = try #require(found[segment.title])
@@ -153,7 +171,7 @@ struct ToolbarSegmentTintTests {
 
 			let frame = try #require(element.value(forKey: "accessibilityFrame") as? NSRect)
 			let inWindow = window.convertFromScreen(frame)
-			let span = try #require(try await settledSpan(in: window, under: inWindow), "the selected segment is drawn on the accent")
+			let span = try #require(try await settledSpan(in: window, under: inWindow, within: band), "the selected segment is drawn on the accent")
 			#expect(isSelectedTrait(element), "\(segment.title) reads as selected")
 			#expect(span.contains(inWindow.midX), "\(segment.title)'s frame \(inWindow.minX)...\(inWindow.maxX) is centred on its drawn segment \(span)")
 			#expect(inWindow.minX <= span.lowerBound + 1 && inWindow.maxX >= span.upperBound - 1, "\(segment.title)'s frame covers its drawn segment \(span): \(inWindow.minX)...\(inWindow.maxX)")
@@ -166,13 +184,13 @@ struct ToolbarSegmentTintTests {
 
 	/// The accent's span once the fill has finished moving under `frame`. The
 	/// capsule fades across, so a look mid-fade sees both segments lit.
-	private func settledSpan(in window: NSWindow, under frame: NSRect) async throws -> ClosedRange<CGFloat>? {
+	private func settledSpan(in window: NSWindow, under frame: NSRect, within band: ClosedRange<CGFloat>) async throws -> ClosedRange<CGFloat>? {
 		let end = ContinuousClock.now + .seconds(30)
-		var span = try accentSpan(in: window).span
+		var span = try accentSpan(in: window, within: band).span
 		while ContinuousClock.now < end {
 			if let span, frame.minX <= span.lowerBound + 1, frame.maxX >= span.upperBound - 1 { break }
 			try await Task.sleep(for: .milliseconds(20))
-			span = try accentSpan(in: window).span
+			span = try accentSpan(in: window, within: band).span
 		}
 		return span
 	}
