@@ -89,7 +89,7 @@ struct WorkspaceWindow: View {
 				LaunchSplashView(splash: splash, landing: landing)
 			}
 		}
-		.frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
+		.workspaceMinimumSize()
 		.background(.surfaceWindow)
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
