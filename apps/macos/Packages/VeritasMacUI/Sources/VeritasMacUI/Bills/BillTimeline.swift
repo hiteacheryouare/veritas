@@ -9,6 +9,7 @@ struct BillTimeline: View {
 	let model: BillsModel
 
 	var body: some View {
+		let routeWidth = routeWidth
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			if model.timeline.isEmpty {
 				Moment("Nothing due in the next 60 days", emoji: "🎉")
