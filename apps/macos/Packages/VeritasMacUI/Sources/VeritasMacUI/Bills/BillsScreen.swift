@@ -62,7 +62,7 @@ struct BillsScreen: View {
 				ToolbarSegments("View", selection: $showsTimeline, options: [(false, "List"), (true, "Timeline")])
 					.accessibilityIdentifier("bills.view")
 				MoreMenu(identifier: "bills.more") {
-					Toggle("Show accounts and posting", isOn: $showsDetails)
+					Toggle("Show Accounts and Posting", isOn: $showsDetails)
 						.accessibilityIdentifier("bills.showDetails")
 				}
 				Button {

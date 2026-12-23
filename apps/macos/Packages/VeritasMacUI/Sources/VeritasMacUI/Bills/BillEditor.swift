@@ -82,7 +82,7 @@ struct BillEditor: View {
 					}
 				}
 				.buttonStyle(.secondary)
-				.help("Puts back the name and icon this bill had in Veritas before the upgrade.")
+				.help("Gives this bill back the name and icon it had before the upgrade.")
 				.accessibilityIdentifier("billEditor.revertUpgrade")
 				Spacer()
 			}

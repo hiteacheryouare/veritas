@@ -19,7 +19,7 @@ struct ZeroPlaceScreenTextTests {
 	@Test func anOverspentYenGoalReadsOverAtItsTrueAmount() {
 		let bike = StubBudget.goal("bike", "Bike", target: 15_000_000, available: -2_000_000, date: nil, state: .reachedSpent, spent: 5_000_000)
 		let words = GoalWords(bike, format: yen)
-		#expect(words.note == "Reached → Spent, overspent")
+		#expect(words.note == "Reached, then overspent")
 		#expect(words.tone == .overspent)
 		#expect(words.detail == "¥50,000 spent, \u{2212}¥20,000 over")
 	}

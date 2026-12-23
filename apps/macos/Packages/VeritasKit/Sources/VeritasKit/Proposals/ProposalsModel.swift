@@ -73,7 +73,7 @@ public final class ProposalsModel {
 		do {
 			text = try String(contentsOf: url, encoding: .utf8)
 		} catch {
-			problem = "Can't read \(url.lastPathComponent) as text."
+			problem = "We couldn't read \(url.lastPathComponent) as text."
 			return
 		}
 		await importText(text, source: .file)
@@ -182,7 +182,7 @@ public final class ProposalsModel {
 	}
 
 	public func approveTitle(_ card: ProposalCard) -> String {
-		confirming.contains(card.changeId) ? "Apply Anyway" : "Approve"
+		confirming.contains(card.changeId) ? "Approve Anyway" : "Approve"
 	}
 
 	public func ruleLines(_ draft: RuleDraft) -> (when: [String], then: [String]) {

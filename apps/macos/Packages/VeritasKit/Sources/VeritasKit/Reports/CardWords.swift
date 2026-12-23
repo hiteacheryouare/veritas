@@ -13,21 +13,21 @@ public enum CardWords {
 			case .daily, .weekly: "today"
 			case .monthly, .yearly: "the end of \(Month(date: range.end).map(ReportPeriod.monthYear) ?? range.end)"
 			}
-			return "Assets minus liabilities across every account, closed ones included, for everything dated through \(through). A transfer counts on the date of its later side."
+			return "Assets minus liabilities across every account, closed ones included, for everything dated through \(through). Money moved between accounts on two different dates counts on the later one."
 		case .sankey(_, _, _, .budgeted, _, _, _):
 			return "Budgeted amounts by envelope and month, with what was left or overspent."
 		case .sankey:
-			return "Money moving through your envelopes. Only rows with an envelope are shown, and savings and debt envelopes appear like any other. Transfers between budget accounts appear only on cards set to show them. It's not the same as the Sankey report."
+			return "How money moved through your envelopes, counting only rows that have one, with savings and debt envelopes treated like any other. Transfers between budget accounts show up only on cards set to include them. This isn't the Sankey report."
 		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _):
 			return "Your balance plus budgeted income and expenses, leaving out anything that isn't budgeted."
 		case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, _, let lines, _) where !lines.isEmpty:
 			return forecastLinesNote
 		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _, _, _, _):
-			return "Your balance from the start of the range through \(day(range.end)), with every transaction entered in the range and every bill from today on. Spending and income that isn't entered or set up as a bill is left out, so the real balance will differ. It's not the same as the Forecast page."
+			return "Your balance from the start of the range through \(day(range.end)), projected from every transaction entered in the range and every bill from today on. Spending and income that isn't entered or set up as a bill is left out, so your real balance will differ, and so will the Forecast page."
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
-			let caption = "A projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
+			let caption = "This is a projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings always give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
 			let simulated = "\(caption) \(simulationCaption)"
 			guard card.config.monteCarlo?.lumpSums.isEmpty == false else { return simulated }
 			return "\(simulated) \(lumpSumsCaption)"
@@ -38,11 +38,11 @@ public enum CardWords {
 
 	public static func caption(_ kind: WidgetKind?) -> String? {
 		switch kind {
-		case .calendar: "All money in and out of every account, counting both sides of transfers and card payments, refunds included. It's not the same as Net Profit."
+		case .calendar: "All money in and out of every account, counting both sides of transfers and card payments, refunds included. This isn't Net Profit."
 		case .ageOfMoney: "How old your money is when you spend it. Every deposit counts as new money, and every payment or move out of your budget accounts counts as spending."
-		case .crossover: "Every envelope outside the income group, including the ones Veritas treats as savings or debt paydown. It's not the same as Net Profit's Expenses."
+		case .crossover: "Every envelope outside the income group, savings and debt paydown envelopes included. This isn't Net Profit's Expenses."
 		case .cashFlow: "Deposits and payments in your budget accounts up to today, including refunds, starting balances and reconciliation adjustments. Transfers between accounts are left out, card payments and moves to savings or loans among them."
-		case .spending: "Every row in your budget accounts that isn't in an income envelope, including rows with no envelope and transfers out of your budget. Refunds reduce it. Each month is compared through the same day of the month, up to the 28th. It's not the same as Net Profit's Expenses."
+		case .spending: "Every row in your budget accounts that isn't in an income envelope, including rows with no envelope and transfers out of your budget, less any refunds. Each month is compared through the same day of the month, up to the 28th. This isn't Net Profit's Expenses."
 		default: nil
 		}
 	}
@@ -138,7 +138,7 @@ public enum CardWords {
 
 	public static let endingBalance = "Ending balance"
 	public static let lowestBalance = "Lowest balance"
-	public static let noForecast = "This card has no transactions to project. Change its filters, accounts or date range to include some."
+	public static let noForecast = "There's nothing for this card to project until its filters, accounts or date range take in some transactions."
 
 	/// The line under the chart, worded as Actual words it except for the
 	/// tracking budget's, which ST-10.10 replaces.

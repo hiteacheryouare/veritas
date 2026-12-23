@@ -38,7 +38,7 @@ extension AccountType {
 		switch self {
 		case .cash: "Cash"
 		case .credit: "Credit"
-		case .investmentOrOtherAsset: "Investments & Other assets"
+		case .investmentOrOtherAsset: "Investments & other assets"
 		case .loan: "Loans"
 		}
 	}

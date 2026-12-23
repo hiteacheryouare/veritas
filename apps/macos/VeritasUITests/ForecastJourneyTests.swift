@@ -22,7 +22,7 @@ final class ForecastJourneyTests: XCTestCase {
 			XCTAssertTrue(element(app, "forecast.hero").waitForText(netWorth), "\(horizon): \(element(app, "forecast.hero").debugText)")
 			let bandLine = element(app, "forecast.band")
 			XCTAssertTrue(bandLine.waitForText(band), "\(horizon): \(bandLine.debugText)")
-			XCTAssertTrue(bandLine.waitForText("80% band from 14 past months"), "FC-4's label shows with the range: \(bandLine.debugText)")
+			XCTAssertTrue(bandLine.waitForText("80% range from 14 past months"), "FC-4's label shows with the range: \(bandLine.debugText)")
 			XCTAssertTrue(element(app, "forecast.compare.baseline").waitForText(netWorth))
 		}
 		XCTAssertTrue(element(app, "forecast.chart").exists)
@@ -31,7 +31,7 @@ final class ForecastJourneyTests: XCTestCase {
 		app.buttons["forecast.method"].click()
 		let notes = element(app, "forecast.method.notes")
 		XCTAssertTrue(notes.waitForExistence(timeout: 5), "FC-4's method opens on request")
-		XCTAssertTrue(app.staticTexts["Revaluations, adjustments and starting balances are taken as zero."].exists)
+		XCTAssertTrue(app.staticTexts["Revaluations, adjustments and starting balances count as zero."].exists)
 		XCTAssertTrue(app.staticTexts["Past months are the Net worth report's month-end figures, revaluations and adjustments included."].exists, "FC-3: the chart's past says what it includes")
 		attachScreenshot(of: app, named: "forecast-method", wholeScreen: true)
 	}
