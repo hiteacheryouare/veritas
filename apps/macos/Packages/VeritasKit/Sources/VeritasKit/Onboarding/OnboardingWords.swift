@@ -24,23 +24,23 @@ public enum OnboardingWords {
 		public static let ynabTitle = "YNAB"
 		public static let ynabLine = "The CSV export from your plan"
 		public static let bankFileTitle = "Bank file"
-		public static let bankFileLine = "QIF or OFX from your bank"
+		public static let bankFileLine = "OFX, QFX or QIF from your bank"
 		public static let freshTitle = "Starting fresh"
 		public static let freshLine = "From today's balances"
 	}
 
 	public enum Import {
-		public static let title = "Drop your Actual budget here."
-		public static let line = "In Actual, Settings › Export data saves the .zip."
+		public static let title = "Your Actual export"
+		public static let line = "In Actual, Settings › Export data saves your whole budget as a .zip."
 		public static let dropTitle = "Drag the .zip here"
 		public static let choose = "Choose a File…"
-		public static let ynabTitle = "Drop your YNAB export here."
-		public static let ynabLine = "Use the .zip from YNAB's export, or the two CSV files inside it."
+		public static let ynabTitle = "Your YNAB export"
+		public static let ynabLine = "We can read the .zip YNAB gives you, or the two CSV files inside it."
 		public static let ynabDropTitle = "Drag the .zip or its two CSV files here"
 		public static let ynabChoose = "Choose Files…"
 		public static let working = "Reading your budget…"
-		public static let foundTitle = "Here's what we found."
-		public static let foundLine = "Check the counts against your old app before you go on."
+		public static let foundTitle = "Does this match your old budget?"
+		public static let foundLine = "We counted these in the file you chose."
 		public static let confirm = "That Looks Right"
 		public static let another = "Choose a Different File"
 		public static let accounts = "accounts"
@@ -60,7 +60,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Lesson {
-		public static let title = "Here's a paycheck. Drag it into the envelopes."
+		public static let title = "Where would you put this paycheck?"
 		public static let line = "Drop it on an envelope or click one to fill it, and keep going until nothing is left."
 		public static let openEnvelopeNote = "Vacation gets what's left, so fill the others first."
 		public static let doneTitle = "That's the whole idea."
@@ -95,18 +95,18 @@ public enum OnboardingWords {
 
 	public enum Income {
 		public static let title = "How much lands in your account from a typical paycheck?"
-		public static let line = "The deposit your bank shows, after taxes and other deductions. We add it to Bills as an expected paycheck, and it reaches To Budget when you mark it Received."
+		public static let line = "It's the deposit your bank shows, after taxes and other deductions. We add it to Bills as an expected paycheck, and it reaches To Budget when you mark it Received."
 		public static let cadence = "How often?"
 		public static let amountLabel = "Take-home pay"
 		public static let variesLine = "With pay that varies, there's no date to expect it on, so we leave it out of Bills."
-		public static let notOneAmount = "Enter one amount more than zero."
+		public static let notOneAmount = "Enter an amount more than zero, or leave this blank."
 
 		public static func cannotRead(_ text: String) -> String { "We can't read \"\(text)\" as an amount." }
 
 		public static let nextPayday = "When's the next payday?"
-		public static let nextPaydayLine = "The day the money reaches your account. Leave the date off and we pick one for the bill, which you can change in Bills."
+		public static let nextPaydayLine = "Pick the day the money reaches your account, or leave this off and we'll choose a date for the bill."
 		public static let picksNextPayday = "Pick the date"
-		public static let cannotCheckPayday = "Can't check that date. Pick another one."
+		public static let cannotCheckPayday = "We couldn't check that date. Try a different one."
 
 		/// BL-5 rule 17, in Fred's words: why a 29th or 30th became the last
 		/// day, why the first payday moved for a weekend, and when it repeats.
@@ -170,12 +170,12 @@ public enum OnboardingWords {
 	}
 
 	public enum BankFile {
-		public static let title = "Bring in your bank file."
-		public static let line = "An OFX, QFX or QIF file from your bank. You check what's in it before we add anything."
+		public static let title = "Your bank file"
+		public static let line = "Choose the OFX, QFX or QIF file you downloaded from your bank, and you'll go through its transactions before we add any."
 		public static let account = "Add it to"
 		public static let choose = "Choose a File…"
 		public static let chooseAnother = "Choose a Different File"
-		public static let csvElsewhere = "That's a CSV. Choose an OFX, QFX or QIF file here. After setup, open the account and choose File › Import › Bank File (OFX, QFX, QIF)…, which reads CSVs too."
+		public static let csvElsewhere = "Setup takes OFX, QFX and QIF files. Once you're set up, you can bring in a CSV from File › Import › Bank File (OFX, QFX, QIF)… while its account is open."
 
 		public static func added(_ count: Int, into account: String) -> String {
 			count == 1 ? "Added 1 transaction to \(account)." : "Added \(count) transactions to \(account)."
@@ -189,14 +189,14 @@ public enum OnboardingWords {
 		public static let choose = "Choose Folder…"
 		public static let skip = "Skip for Now"
 		public static let panelPrompt = "Use as Backup Folder"
-		public static let panelMessage = "Choose where Veritas keeps backups. Veritas Backups in Documents is a good place."
+		public static let panelMessage = "Choose a folder for backups, like Veritas Backups in your Documents folder."
 
 		public static func chosen(_ path: String) -> String { "Backups go to \(path)." }
 	}
 
 	public enum Accounts {
 		public static let title = "Which accounts do you use?"
-		public static let line = "Enter today's balance for each one. For a card or a loan, enter what you owe."
+		public static let line = "Enter today's balance for each one, or what you owe on a card or a loan."
 		public static let add = "Add Another Account"
 		public static let owedPlaceholder = "Amount owed"
 		public static let balancePlaceholder = "Balance"
@@ -210,7 +210,7 @@ public enum OnboardingWords {
 	}
 
 	public enum Assign {
-		public static let title = "Now place your money in envelopes."
+		public static let title = "This month's envelopes"
 		public static let overLine = "You've assigned more than you have. Lower an envelope until To Budget is back to zero."
 
 		public static func line(zero: String) -> String { "Fill the envelopes until To Budget reads \(zero)." }
@@ -252,7 +252,7 @@ public enum OnboardingWords {
 		public static let back = "Back"
 		public static let `continue` = "Continue"
 		public static let close = "Close"
-		public static let budgetChanged = "A different budget is open now. Close this and start again from File › New Budget."
+		public static let budgetChanged = "Another budget opened while you were setting this one up. Close this and start again from File › New Budget."
 	}
 
 	public enum Nudge {

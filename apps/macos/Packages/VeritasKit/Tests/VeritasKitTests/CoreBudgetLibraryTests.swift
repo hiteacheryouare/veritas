@@ -310,7 +310,7 @@ struct CoreBudgetLibraryTests {
 		let outcome = await here.saveDocument()
 		#expect(outcome == .stopped(.changedOnDisk(name: "Household")))
 		#expect(try await here.overview().documentNotice == .changedOnDisk(name: "Household"))
-		#expect(DocumentNotice.changedOnDisk(name: "Household").message == "Household.veritas changed on disk, so we stopped saving to it.")
+		#expect(DocumentNotice.changedOnDisk(name: "Household").message == "Something else changed Household.veritas, so we stopped saving to it.")
 		await here.close()
 		#expect(try Data(contentsOf: file) == theirs, "the other Mac's save is still there, byte for byte")
 

@@ -128,7 +128,7 @@ private struct CustomAccentPreview: View {
 				sample(.dark, title: "Dark")
 			}
 			if let caution = AccentDerivation.caution(for: pick) {
-				Text(caution == .nearDanger ? "Close to the red we use for errors." : "Close to the yellow we use for warnings.")
+				Text(caution == .nearDanger ? "This color is close to the red we use for errors." : "This color is close to the yellow we use for warnings.")
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("settings.accent.caution")

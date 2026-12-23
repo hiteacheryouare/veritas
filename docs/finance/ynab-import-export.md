@@ -232,10 +232,7 @@ Counts, shown before anything is written. A line with a count of 0 is not shown.
 | YL23 | "{n} rows had a category but no category group. They're imported with no category." / "1 row had a category but no category group. It's imported with no category." Counts the register rows of the last bullet of YNAB-7.1's line list. | YNAB-5.1, YNAB-7.1 |
 
 **The plan summary** is the first block of the review, in this order, one line each, a line with a count of 0 omitted except the first. It follows the shape of CSV-12's summary, without its "imported before" and "match entries you made" lines, because a YNAB import always creates a new budget (YNAB-9.1).
-- "{n} rows in the register file." / "1 row in the register file." (`R` of YNAB-8.3)
-- "{n} rows will be imported." / "1 row will be imported." (`I`)
-- "{n} accounts will be created." / "1 account will be created."
-- "{n} categories will be created." / "1 category will be created."
+- "The register file has {R} rows, and we'll import {I} of them." (`R` and `I` of YNAB-8.3) It reads "we'll import all {R}" when every row is imported and "we won't import any of them" when none is. In the same line, "We'll also create {a} accounts and {c} envelopes." follows when either count is above 0, each part left out at 0 ("1 account", "1 envelope"), and reads "We'll create" when no row is imported.
 - "Money in {amount}, money out {amount}." for the rows that will be imported, formatted in the budget's currency, each amount at 2 implied decimals.
 - then the loss lines of the table above, then the IMP-8.4 warnings.
 

@@ -37,7 +37,7 @@ struct CsvImportSheet: View {
 
 	private var title: String {
 		switch model.step {
-		case .mapper: "Match the columns"
+		case .mapper: "Which column is which?"
 		case .accounts: CsvWords.accountsHeading
 		case .categories: CsvWords.categoriesHeading
 		case .review: CsvWords.reviewHeading

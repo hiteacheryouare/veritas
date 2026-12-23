@@ -40,8 +40,8 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasStubImportError", "upgradeInActualFirst"])
 		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
 		app.buttons["importFromActual"].click()
-		XCTAssertTrue(app.staticTexts["Upgrade this budget in Actual first"].waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["Open this budget in Actual 26.12.0 or newer, then export it again."].exists)
+		XCTAssertTrue(app.staticTexts["This budget needs a newer version of Actual"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["Open it in Actual 26.12.0 or newer, then export it again."].exists)
 		app.buttons["Close"].click()
 		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 5), "back on the Import from… screen")
 	}

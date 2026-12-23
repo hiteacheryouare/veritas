@@ -378,7 +378,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		paycheck.click()
 		paycheck.typeText("0")
 		next.click()
-		XCTAssertTrue(app.staticTexts["Enter one amount more than zero."].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["Enter an amount more than zero, or leave this blank."].waitForExistence(timeout: 5))
 		paycheck.typeKey("a", modifierFlags: .command)
 		paycheck.typeText("2,400.50")
 		app.buttons["onboarding.cadence.everyTwoWeeks"].click()

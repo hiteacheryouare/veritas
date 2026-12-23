@@ -10,6 +10,6 @@ struct SnapshotWordsTests {
 	}
 
 	@Test func anOpenOrHourlyFailureIsTheLastSnapshot() {
-		#expect(SnapshotWords.banner(problem: "The disk is full.", fromImport: false) == "The last snapshot failed. The disk is full.")
+		#expect(SnapshotWords.banner(problem: "The disk is full.", fromImport: false) == "We couldn't take the latest snapshot of this budget. The disk is full.")
 	}
 }
