@@ -40,6 +40,8 @@ When in doubt, go plainer. A dry line that works beats a joke that doesn't.
 
 ## Habits That Never Change
 
+`.agents/copy-patterns.md` shows each of these line by line, with examples from other products and before-and-after pairs from our own strings.
+
 - **Specific over sweeping.** "Moves $120 from Dining Out to Groceries" beats "rebalances your budget". "Backs up every day at 9 PM" beats "keeps your data safe".
 - **Say what the reader can do.** Never narrate how Veritas works under the hood, how a number is stored, or why we built it this way. If deleting a line loses the reader nothing they need, delete it.
 - **No reassurance nobody asked for.** "Nothing is lost.", "You can always change this later.", "Your data stays on this Mac." answer worries the reader didn't have. Cut them. When a real risk exists, state the fact plainly instead ("This removes 14 transactions. Undo brings them back.").
