@@ -48,7 +48,6 @@ public enum DelightWords {
 
 	public enum Empty {
 		public static let billsTitles = [
-			"Nothing's due. Enjoy that. 🧾",
 			"Rent day isn't on here yet.",
 			"No bills on the calendar.",
 			"No bills yet."
@@ -61,7 +60,7 @@ public enum DelightWords {
 			"Room for a goal or two.",
 			"No goals on the fridge yet."
 		]
-		public static let goalsMessage = "A goal is an envelope with a target amount and a date."
+		public static let goalsMessage = "A goal is an envelope with a target amount and, if you like, a date to reach it by."
 
 		public static let suggestionsTitles = [
 			"Nothing from your AI app yet.",
@@ -80,7 +79,7 @@ public enum DelightWords {
 		public static let accountsTitles = [
 			"Your accounts start here.",
 			"No accounts yet.",
-			"Start with the account your paycheck lands in."
+			"The account your paycheck lands in is a good place to start."
 		]
 		public static let accountsMessage = "Add a checking account, a card or a loan to see its balance and register."
 
@@ -124,14 +123,14 @@ public enum DelightWords {
 			["Nothing on \(name) yet.", "\(name) is a blank page.", "\(name) has room for cards."]
 		}
 
-		public static let dashboardMessage = "Add cards for spending, net worth or a forecast, then arrange them."
+		public static let dashboardMessage = "Add cards for spending, net worth or a forecast, and arrange them however you like."
 
 		public static let wrappedArchiveTitles = [
 			"No past years yet.",
 			"No years wrapped yet.",
 			"The shelf is empty for now."
 		]
-		public static let wrappedArchiveMessage = "This year's Wrapped opens in December. Finished years stay here to watch again."
+		public static let wrappedArchiveMessage = "This year's Wrapped opens in December, and every finished year stays here to watch again."
 
 		public static let recentBudgetsTitles = [
 			"No recent budgets.",

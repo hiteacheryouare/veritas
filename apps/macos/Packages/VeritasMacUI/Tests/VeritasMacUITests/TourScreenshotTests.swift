@@ -49,7 +49,7 @@ struct TourScreenshotTests {
 		let card = CoachMark(step: .month, number: 2, count: 3, isLastStep: false, canGoBack: true, back: {}, next: {}, skip: {})
 		let texts = try DrawnText.texts(in: card, size: CGSize(width: CoachMark.width, height: 140))
 		let drawn = texts.joined(separator: " ")
-		#expect(drawn.contains("Switch months here"), "\(texts)")
+		#expect(drawn.contains("The arrows step from one month"), "\(texts)")
 		#expect(["2 of 3", "Skip", "Back", "Next"].allSatisfy(drawn.contains), "\(texts)")
 		let last = CoachMark(step: .more, number: 3, count: 3, isLastStep: true, canGoBack: true, back: {}, next: {}, skip: {})
 		#expect(try DrawnText.texts(in: last, size: CGSize(width: CoachMark.width, height: 140)).joined(separator: " ").contains("Done"))
@@ -61,7 +61,7 @@ struct TourScreenshotTests {
 		let height = host.fittingSize.height
 		let texts = try DrawnText.texts(in: card, size: CGSize(width: CoachMark.width, height: height))
 		let drawn = texts.joined(separator: " ")
-		#expect(drawn.contains("Right-click an envelope for its notes, hiding and more."), "the last line isn't clipped: \(texts)")
+		#expect(drawn.contains("is in its right-click menu."), "the last line isn't clipped: \(texts)")
 		#expect(drawn.contains("1 of 3"), "\(texts)")
 	}
 
