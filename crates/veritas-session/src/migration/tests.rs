@@ -2136,6 +2136,61 @@ fn income_and_kind_envelopes_are_refused_with_the_rulings_words() {
 }
 
 #[test]
+fn r_20_each_refusal_names_the_envelope_the_sheet_and_the_command_agree() {
+	let mut budget = goal_budget();
+	budget.group("income", "Income", true, 0.0);
+	budget.category("paycheck", "Paycheck", "income", 1.0);
+	budget.category("principal", "Loan principal", "everyday", 4.0);
+	let rows = crate::kinds::set_kind(
+		&budget.data,
+		&CategoryId::new("principal"),
+		CategoryKind::DebtPrincipal,
+	)
+	.unwrap();
+	budget.commit(&rows);
+	budget.category("gym", "Old gym", "everyday", 5.0);
+	budget
+		.data
+		.categories
+		.get_mut(&CategoryId::new("gym"))
+		.unwrap()
+		.hidden = true;
+	budget.group("goals", "Goals", false, 2.0);
+	budget.category("goal-vacation", "vacation", "goals", 1.0);
+	budget.category("gift", "Gift fund", "goals", 2.0);
+
+	let refused = [
+		("paycheck", "An income envelope can't be a goal."),
+		(
+			"principal",
+			"Only a spending envelope can be a goal, and Loan principal is set to debt paydown.",
+		),
+		("gym", "Show Old gym before turning it into a goal."),
+		(
+			"vacation",
+			"The Goals group already has an envelope named Vacation. Rename one of them first.",
+		),
+	];
+	for (id, words) in refused {
+		assert_eq!(offer(&budget, id).refusal.as_deref(), Some(words), "{id}");
+		match budget.turn_into_goal(id, 100_000) {
+			Err(CoreError::Invalid(message)) => assert_eq!(message, words, "{id}"),
+			other => panic!("{id} was not refused: {other:?}"),
+		}
+	}
+
+	assert_eq!(offer(&budget, "gift").refusal, None, "no clash with itself");
+	let rows = budget.turn_into_goal("gift", 100_000).unwrap();
+	budget.commit(&rows);
+	assert_eq!(budget.data.goals.len(), 1);
+	assert_eq!(
+		budget.data.categories[&CategoryId::new("gift")].group,
+		CategoryGroupId::new("goals"),
+		"stays where it is in Goals"
+	);
+}
+
+#[test]
 fn a_goal_turns_back_into_an_envelope_in_its_old_group_and_loses_only_its_row() {
 	let mut budget = goal_budget();
 	let rows = budget.turn_into_goal("vacation", 300_000).unwrap();
