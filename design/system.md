@@ -85,7 +85,7 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 |---|---|---|
 | 0 | `surface-window` | Page background |
 | 1 | `surface-grouped` | Cards, grouped rows, the budget table |
-| 2 | `surface-raised` | Dialogs, popovers, the command palette's list |
+| 2 | `surface-raised` | Dialogs, popovers, the command palette's list, the undo toast |
 | 2 | `surface-field` | Text and amount fields |
 | Floating | Liquid Glass (system) | Toolbar, sidebar, floating controls, palette shell |
 | Over everything | `surface-scrim` + `blur-scrim` | Behind a takeover dialog |
@@ -253,7 +253,7 @@ System sidebar list. Row height system default; symbol in `text-secondary`, labe
 
 ### Toasts
 
-One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, or closing an account or a goal or ending a bill (2026-12-21), a glass toast rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. No other use.
+One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, or closing an account or a goal or ending a bill (2026-12-21), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. No other use.
 
 ## 6. Motion
 
