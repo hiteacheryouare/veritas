@@ -458,7 +458,9 @@ final class RegisterNSTable: NSTableView {
 
 	/// Dates and figures take the width a person gave them or their usual width, never
 	/// less than their text needs; the text columns share what's left of the visible
-	/// width by their weights, down to their minimum. Past that the table scrolls sideways.
+	/// width by their weights, down to their minimum. When that leaves the text columns
+	/// less than their usual widths, the figures a person hasn't sized give back their
+	/// spare room first. Past that the table scrolls sideways.
 	func fitColumns() {
 		guard !isFitting, !isTrackingDivider, let clip = enclosingScrollView?.contentView, clip.bounds.width > 0 else { return }
 		let shown = tableColumns.compactMap { column in
@@ -477,12 +479,27 @@ final class RegisterNSTable: NSTableView {
 		let inset = rect(ofColumn: column(withIdentifier: first.0.identifier)).minX
 		let content = rect(ofColumn: column(withIdentifier: last.0.identifier)).maxX + inset
 		let chrome = content - shown.reduce(0) { $0 + $1.0.width }
-		let fixed = shown.filter { !$0.1.sharesWidth }.reduce(0) { $0 + $1.0.width }
 		let sharing = shown.filter(\.1.sharesWidth).map { (column: $0.0, weight: weights[$0.1] ?? $0.1.width) }
+		let giving = shown.filter { !$0.1.sharesWidth && chosen[$0.1] == nil }.map(\.0)
+		let shortfall = sharing.reduce(0) { $0 + $1.weight } - (clip.bounds.width - chrome - shown.filter { !$0.1.sharesWidth }.reduce(0) { $0 + $1.0.width })
+		let given = Self.giveBack(max(shortfall, 0), spare: giving.map { $0.width - $0.minWidth })
+		for (column, width) in zip(giving, given) {
+			column.width -= width
+		}
+		let fixed = shown.filter { !$0.1.sharesWidth }.reduce(0) { $0 + $1.0.width }
 		let widths = Self.share(max(clip.bounds.width - chrome - fixed, 0), weights: sharing.map(\.weight), minimums: sharing.map(\.column.minWidth))
 		for (entry, width) in zip(sharing, widths) {
 			entry.column.width = width
 		}
+	}
+
+	/// How much of `need` each column gives back, in whole points, in proportion to its
+	/// spare room and never more than it has.
+	static func giveBack(_ need: CGFloat, spare: [CGFloat]) -> [CGFloat] {
+		let total = spare.reduce(0) { $0 + max($1, 0) }
+		guard need > 0, total > 0 else { return spare.map { _ in 0 } }
+		let share = min(need, total) / total
+		return spare.map { floor(max($0, 0) * share) }
 	}
 
 	/// `room` split in proportion to `weights` in whole points, none below its
