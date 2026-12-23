@@ -2019,6 +2019,16 @@ public final class WorkspaceModel {
 		}
 	}
 
+	public func registerColumnWidths(_ scope: RegisterScope) -> RegisterColumnWidths {
+		guard let document = overview?.document else { return RegisterColumnWidths() }
+		return localSettings.registerColumnWidths(for: document, register: scope.settingsKey)
+	}
+
+	public func rememberRegisterColumnWidths(_ widths: RegisterColumnWidths, for scope: RegisterScope) {
+		guard let document = overview?.document else { return }
+		localSettings.setRegisterColumnWidths(widths, for: document, register: scope.settingsKey)
+	}
+
 	public func toggleDense() {
 		guard canToggleDense else { return }
 		setDense(!isDense)
