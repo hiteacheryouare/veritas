@@ -1700,6 +1700,7 @@ public final class WorkspaceModel {
 		phase = .working
 		billReminder = nil
 		wrappedStoryYear = nil
+		exportReview = nil
 		hold(nil)
 		bridge?.stop()
 		bridge = nil

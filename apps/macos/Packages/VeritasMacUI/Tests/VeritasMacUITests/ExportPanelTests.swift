@@ -51,4 +51,12 @@ struct ExportPanelTests {
 		#expect(await window.until { model.exportReview == nil }, "Esc cancels the review")
 		#expect(await window.until { window.center.entries.count == 1 }, "and Settings stays open")
 	}
+
+	/// A review waiting when the budget closes would save the old budget's file over the next one.
+	@Test func closingTheBudgetDropsAWaitingReview() async {
+		let model = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		model.exportReview = ExportReview(file("Household CSV.zip", losses: ["Rules aren't in a CSV export."]), name: "Household CSV.zip")
+		await model.closeBudget()
+		#expect(model.exportReview == nil)
+	}
 }

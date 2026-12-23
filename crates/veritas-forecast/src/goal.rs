@@ -10,7 +10,7 @@ use crate::math::{ceil_div, median};
 use crate::scenario::Overlay;
 
 const PACE_MONTHS: i32 = 3;
-/// FC-6's cap: an ETA further out than this is "No ETA", never an error.
+/// FC-6's cap: an ETA further out than this reads the same as a pace of 0, never an error.
 const MAX_MONTHS: i32 = 1200;
 
 /// When a pace reaches the target: a month, or never within `MAX_MONTHS`,
