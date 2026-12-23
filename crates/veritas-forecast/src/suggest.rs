@@ -257,7 +257,7 @@ impl Forecaster<'_> {
 		let exceeds_income_by = (excess > Money::ZERO).then_some(excess);
 		let notice = match exceeds_income_by {
 			Some(by) => Some(format!(
-				"Suggestions exceed expected income by {}",
+				"The suggested budget is {} more than your expected income.",
 				copy.whole(round_dollars(by)?.max(Money::from_minor(100)))
 			)),
 			None => None,

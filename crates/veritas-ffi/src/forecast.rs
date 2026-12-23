@@ -1478,7 +1478,7 @@ mod tests {
 		assert_eq!(eta(&forecast.baseline).status, GoalEtaStatus::NoHistory);
 		// FC-6 with a scenario: no history means no pace, so nothing to add the
 		// extra to; the line stays "No ETA yet" until a month of budget exists.
-		assert_eq!(eta(what_if).text, "No ETA yet");
+		assert_eq!(eta(what_if).text, "Too soon to say when");
 	}
 
 	#[test]

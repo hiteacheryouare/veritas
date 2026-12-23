@@ -204,7 +204,7 @@ fn fc_5_notice_when_suggestions_exceed_expected_income() {
 	assert_eq!(suggestions.exceeds_income_by, Some(cents(8000)));
 	assert_eq!(
 		suggestions.notice.as_deref().unwrap(),
-		"Suggestions exceed expected income by $80"
+		"The suggested budget is $80 more than your expected income."
 	);
 }
 
@@ -348,7 +348,7 @@ fn fc_6_e_2_range_from_optimistic_to_pessimistic() {
 	);
 	assert_eq!(
 		result.text(),
-		"ETA March 2027, range March 2027 to May 2027"
+		"Around March 2027, somewhere between March 2027 and May 2027"
 	);
 }
 
@@ -357,7 +357,10 @@ fn fc_6_e_3_nothing_being_added() {
 	let book = laptop_book(&[("2026-10", 0), ("2026-11", 0), ("2026-12", 0)]);
 	let result = eta(&book, 112000, None);
 	assert_eq!(result.status, EtaStatus::NotAdding);
-	assert_eq!(result.text(), "No ETA: nothing is being added");
+	assert_eq!(
+		result.text(),
+		"Nothing is being added, so there's no date yet"
+	);
 }
 
 #[test]
@@ -390,10 +393,13 @@ fn fc_6_e_6_agrees_with_debt_8_1() {
 #[test]
 fn fc_6_no_history_and_slowest_pace() {
 	let book = laptop_book(&[]);
-	assert_eq!(eta(&book, 0, None).text(), "No ETA yet");
+	assert_eq!(eta(&book, 0, None).text(), "Too soon to say when");
 	let stalled = laptop_book(&[("2026-10", 30000), ("2026-11", 20000), ("2026-12", 0)]);
 	let result = eta(&stalled, 112000, None);
-	assert_eq!(result.text(), "ETA March 2027, no ETA at the slowest pace");
+	assert_eq!(
+		result.text(),
+		"Around March 2027, but never at the slowest pace"
+	);
 }
 
 #[test]
@@ -437,7 +443,10 @@ fn fc_6_a_pace_slower_than_100_years_has_no_eta() {
 	let book = laptop_book(&[("2026-12", 1)]);
 	let result = eta(&book, 0, None);
 	assert_eq!(result.status, EtaStatus::NotAdding, "FC-6 cap");
-	assert_eq!(result.text(), "No ETA: nothing is being added");
+	assert_eq!(
+		result.text(),
+		"Nothing is being added, so there's no date yet"
+	);
 }
 
 #[test]
@@ -464,7 +473,10 @@ fn fc_6_e_8_a_gap_inside_the_history_counts_as_zero() {
 	let book = laptop_book(&[("2026-10", 25000), ("2026-12", 20000)]);
 	let result = eta(&book, 112000, None);
 	assert_eq!(result.pace, Some((cents(20000), cents(25000), cents(0))));
-	assert_eq!(result.text(), "ETA March 2027, no ETA at the slowest pace");
+	assert_eq!(
+		result.text(),
+		"Around March 2027, but never at the slowest pace"
+	);
 }
 
 #[test]
@@ -472,7 +484,11 @@ fn fc_6_e_9_and_e_10_history_starts_at_the_first_cell() {
 	let book = laptop_book(&[("2026-12", 25000)]);
 	assert_eq!(eta(&book, 112000, None).history_months, 1, "E-9");
 	let this_month = laptop_book(&[("2027-01", 25000)]);
-	assert_eq!(eta(&this_month, 25000, None).text(), "No ETA yet", "E-10");
+	assert_eq!(
+		eta(&this_month, 25000, None).text(),
+		"Too soon to say when",
+		"E-10"
+	);
 	assert_eq!(eta(&this_month, 150000, None).text(), "Reached", "E-10");
 }
 
@@ -499,7 +515,7 @@ fn fc_5_sg_6_the_notice_never_reads_zero_dollars() {
 	assert_eq!(suggestions.exceeds_income_by, Some(cents(29)));
 	assert_eq!(
 		suggestions.notice.as_deref(),
-		Some("Suggestions exceed expected income by $1")
+		Some("The suggested budget is $1 more than your expected income.")
 	);
 	let even = known("2027-01-01", "Paycheck", 121429, FlowKind::Income);
 	let rent = known("2027-01-01", "Rent", -100000, FlowKind::Expense);
@@ -585,7 +601,7 @@ fn goal_10_a_spent_goal_is_not_nagged() {
 		.status = veritas_domain::GoalStatus::Reached;
 	let spent = eta(&book, 2000, None);
 	assert_eq!(spent.status, EtaStatus::Spent);
-	assert_eq!(spent.text(), "Reached → Spent");
+	assert_eq!(spent.text(), "Reached and spent");
 	assert_eq!(eta(&book, 150000, None).text(), "Reached");
 	let laptop = item(&suggest(&book, "2027-01-20", &[]), "New laptop").clone();
 	assert_eq!(laptop.amount, None);
@@ -684,7 +700,7 @@ fn fc_5_a_yen_goal_and_the_notice_share_one_scale() {
 	assert_eq!(suggestions.exceeds_income_by, Some(cents(29)));
 	assert_eq!(
 		suggestions.notice.as_deref(),
-		Some("Suggestions exceed expected income by ¥1"),
+		Some("The suggested budget is ¥1 more than your expected income."),
 		"never below one whole unit"
 	);
 }
