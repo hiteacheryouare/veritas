@@ -122,6 +122,30 @@ struct BillAndRuleWordsTests {
 		#expect(RuleWords.value(range, on: .date, names: .empty, format: MoneyFormat()) == "\(BillWords.day("2026-12-31")) and \(BillWords.day("2026-12-01"))")
 	}
 
+	@Test func aTrueOrFalseValueReadsYesOrNo() {
+		#expect(RuleWords.value(.bool(value: true), on: .cleared, names: .empty, format: format) == "Yes")
+		#expect(RuleWords.value(.bool(value: false), on: .reconciled, names: .empty, format: format) == "No")
+	}
+
+	/// Word for word what Actual's rules page says (`friendlyOp`, desktop-client/src/util/rule.ts:76-149).
+	@Test func operatorsReadAsActualNamesThem() {
+		let actual: [(RuleConditionOp, RuleField, String)] = [
+			(.is, .payee, "is"), (.isNot, .payee, "is not"), (.contains, .notes, "contains"),
+			(.doesNotContain, .notes, "does not contain"), (.matches, .notes, "matches"),
+			(.oneOf, .payee, "one of"), (.notOneOf, .payee, "not one of"),
+			(.hasTags, .notes, "has all tags"), (.hasAnyTag, .notes, "has any tag"),
+			(.isApprox, .amount, "is approx"), (.isBetween, .amount, "is between"),
+			(.gt, .amount, "is greater than"), (.gte, .amount, "is greater than or equals"),
+			(.lt, .amount, "is less than"), (.lte, .amount, "is less than or equals"),
+			(.gt, .date, "is after"), (.gte, .date, "is after or equals"),
+			(.lt, .date, "is before"), (.lte, .date, "is before or equals"),
+			(.onBudget, .account, "is on budget"), (.offBudget, .account, "is off budget")
+		]
+		for (op, field, words) in actual {
+			#expect(RuleWords.op(op, on: field) == words)
+		}
+	}
+
 	/// Actual 26.12's editor seeds a range from the day it had, and keeps the
 	/// first day when the range goes (`rangeForCondition`, betweenRange.ts).
 	@Test func aDateKeepsItsDayWhenItBecomesARangeAndBack() {

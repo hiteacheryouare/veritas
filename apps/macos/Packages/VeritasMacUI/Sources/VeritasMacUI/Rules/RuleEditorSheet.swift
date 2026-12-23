@@ -334,8 +334,8 @@ struct RuleValueEditor: View {
 			dayPicker(String(format: "%04d-01-01", year))
 		case .bool(let flag):
 			Picker("Value", selection: Binding(get: { flag }, set: { value = .bool(value: $0) })) {
-				Text("true").tag(true)
-				Text("false").tag(false)
+				Text(RuleWords.yesOrNo(true)).tag(true)
+				Text(RuleWords.yesOrNo(false)).tag(false)
 			}
 			.labelsHidden()
 			.fixedSize()
