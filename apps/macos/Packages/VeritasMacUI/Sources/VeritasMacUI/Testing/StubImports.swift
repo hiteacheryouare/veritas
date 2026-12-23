@@ -2,10 +2,10 @@
 import Foundation
 import VeritasCore
 
-/// What the stub says an import of "january.ofx" would do, so a UI test can
+/// What the stub says an import of "january.qif" would do, so a UI test can
 /// review, choose and apply without a bank file or a file panel.
 enum StubImports {
-	static let fileName = "january.ofx"
+	static let fileName = "january.qif"
 
 	static let yours = ImportExistingRow(
 		transactionId: "typed", date: "2026-01-06", amount: -4_599, payee: "Fernwood Market", notes: "my note", reconciled: false
@@ -20,7 +20,7 @@ enum StubImports {
 			)
 		}
 		return ImportPreview(
-			provider: "ofx",
+			provider: "qif",
 			statements: [ImportStatement(index: 0, label: "Checking", rows: 5)],
 			statement: 0,
 			rows: [
@@ -30,10 +30,10 @@ enum StubImports {
 				row(3, "Opening Balance", 500_000, .heldBack(reason: .openingBalance), allowed: [.skip, .add]),
 				row(4, "Corner Cafe", -1_200, .duplicate(kind: .alreadyImported), allowed: [.skip])
 			],
-			losses: ["1 pending transaction was left out."],
+			losses: ["1 memorized transaction was left out."],
 			warnings: [],
 			dateOrderAssumed: nil,
-			ledgerBalance: ImportLedgerBalance(amount: 123_456, asOf: "2026-01-31"),
+			ledgerBalance: nil,
 			currencyMismatch: nil,
 			startingBalanceDate: nil
 		)

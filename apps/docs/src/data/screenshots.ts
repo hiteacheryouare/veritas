@@ -59,7 +59,7 @@ export const screenshots: Shot[] = [
   { name: "magic-money-suggestions", screen: "Magic Money, Suggestions", state: "A pasted reply with two cards waiting: Set budget for Groceries and Move budget for Dining Out", appearances: ["light"] },
   { name: "import-actual", screen: "Setup, after importing from Actual", state: "Counts of accounts, envelopes and bills counted, That Looks Right", appearances: ["light"] },
   { name: "import-ynab", screen: "Import from YNAB sheet", state: "What kind of account is each one?, Checking and Credit card chosen, Continue enabled", appearances: ["light"] },
-  { name: "import-bank-file", screen: "Import transactions sheet", state: "january.ofx into Checking, two new rows ticked, Fernwood Market linked to your entry, Import 2 Transactions", appearances: ["light"] },
+  { name: "import-bank-file", screen: "Import transactions sheet", state: "january.qif into Checking, two new rows ticked, Fernwood Market linked to your entry, Import 2 Transactions", appearances: ["light"] },
   { name: "settings", screen: "Settings, Celebrations & nudges", state: "Celebration switches off, bill reminders Due in 3 days, Explanations and hints on Some experience", appearances: ["light"] },
   { name: "settings-accent", screen: "Settings, Appearance", state: "System selected, sixteen accents with Amethyst chosen, Seasonal touches on", appearances: ["light", "dark"] },
   { name: "sidebar-settings", screen: "Settings, Sidebar", state: "The seven sections ticked, each with up and down arrows, Start on Budget", appearances: ["light"] },
