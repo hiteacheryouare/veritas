@@ -11,6 +11,7 @@ private final class SparkleTitle {
 	var marker: String?
 	var isPreview = false
 	var isStill = false
+	var isWindowActive = true
 	let log = EffectLog()
 }
 
@@ -19,6 +20,7 @@ private struct SparkleHost: View {
 
 	var body: some View {
 		NewYearSparkle(marker: title.marker, isPreview: title.isPreview, isStill: title.isStill)
+			.environment(\.controlActiveState, title.isWindowActive ? .key : .inactive)
 			.frame(width: 160, height: 40)
 			.environment(\.effectStarted) { title.log.started.append($0) }
 	}
@@ -331,6 +333,10 @@ struct SeasonalTimingTests {
 	@Test func januarysSparklePlaysOncePerNewYearWhenItsTitleComesUpMidSession() async throws {
 		for key in Self.markers { AppPreferences.store.removeObject(forKey: key) }
 		defer { for key in Self.markers { AppPreferences.store.removeObject(forKey: key) } }
+		let idleLimit = InputIdle.shared.limit
+		InputIdle.shared.limit = .seconds(3600)
+		defer { InputIdle.shared.limit = idleLimit }
+		InputIdle.shared.touch()
 		let title = SparkleTitle()
 		let (window, host) = Self.show(SparkleHost(title: title), size: CGSize(width: 160, height: 40))
 		defer { window.orderOut(nil); window.close() }
@@ -363,6 +369,10 @@ struct SeasonalTimingTests {
 	@Test func januarysSparkleUnderReduceMotionIsNotUsedUp() async throws {
 		for key in Self.markers { AppPreferences.store.removeObject(forKey: key) }
 		defer { for key in Self.markers { AppPreferences.store.removeObject(forKey: key) } }
+		let idleLimit = InputIdle.shared.limit
+		InputIdle.shared.limit = .seconds(3600)
+		defer { InputIdle.shared.limit = idleLimit }
+		InputIdle.shared.touch()
 		let title = SparkleTitle()
 		title.isStill = true
 		let (window, host) = Self.show(SparkleHost(title: title), size: CGSize(width: 160, height: 40))
@@ -372,6 +382,111 @@ struct SeasonalTimingTests {
 		#expect(title.log.started.isEmpty)
 		#expect(Self.inked(host) == 0)
 		#expect(Self.string("seasonal.januarySparkled") == nil)
+	}
+
+	@Test func aNewYearPlayedInOneWindowStaysQuietWhenAWindowThatWasAlreadyOpenComesForward() async throws {
+		try await withHeader(Self.newYearsDay) { season, host in
+			try await reopenedHeader(Self.newYearsDay, isWindowActive: false) { other, otherHost in
+				#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 })
+				#expect(await Self.recorded("seasonal.fireworksShown", "2027", within: Self.patience))
+				#expect(await Self.clears(host, within: Self.patience))
+				#expect(other.log.started.isEmpty, "the window behind waits its turn")
+				season.isWindowActive = false
+				other.isWindowActive = true
+				await EffectLog.letRun(otherHost)
+				#expect(other.log.started.isEmpty, "switching to the other window doesn't replay the New Year")
+				#expect(Self.inked(otherHost) == 0)
+			}
+		}
+	}
+
+	@Test func leavesThatLandInOneWindowAreRestingInAWindowThatWasAlreadyOpen() async throws {
+		try await withHeader(Self.thanksgiving) { season, host in
+			try await reopenedHeader(Self.thanksgiving, isWindowActive: false) { other, otherHost in
+				#expect(await EffectLog.until(host) { season.log.count(.leaves) == 1 })
+				#expect(await Self.recorded("seasonal.leavesFell", "2026-11-26", within: Self.landed))
+				#expect(await EffectLog.until(otherHost) { !Self.inkedRows(otherHost).isEmpty }, "the leaves show up resting in the window behind")
+				let rows = Self.inkedRows(otherHost)
+				#expect(rows.allSatisfy { $0 >= 0.5 }, "along its bottom edge, rows \(rows)")
+				season.isWindowActive = false
+				other.isWindowActive = true
+				await EffectLog.letRun(otherHost)
+				#expect(other.log.started.isEmpty, "switching to the other window doesn't make them fall again")
+			}
+		}
+	}
+
+	@Test func aNewYearThatArrivesWhileThePersonIsAwayWaitsForTheirNextInput() async throws {
+		try await withHeader(.none) { season, host in
+			InputIdle.shared.limit = .milliseconds(200)
+			InputIdle.shared.touch()
+			#expect(await EffectLog.until(host) { InputIdle.shared.isIdle })
+			season.state = Self.newYearsDay
+			try await Task.sleep(for: Self.headerUpFor)
+			await EffectLog.letRun(host)
+			#expect(season.log.started.isEmpty, "nobody is there to see it")
+			#expect(Self.string("seasonal.fireworksShown") == nil, "so it isn't used up")
+			InputIdle.shared.limit = .seconds(3600)
+			InputIdle.shared.touch()
+			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 }, "the first input after the break starts the burst")
+			#expect(await Self.recorded("seasonal.fireworksShown", "2027", within: Self.patience))
+		}
+	}
+
+	@Test func leavesCaughtMidFallWhenTheWindowWentInactiveEndUpRestingOnceItIsBack() async throws {
+		try await withHeader(Self.thanksgiving) { season, host in
+			#expect(await EffectLog.until(host) { season.log.count(.leaves) == 1 })
+			#expect(await EffectLog.until(host) { !Self.inkedRows(host).isEmpty }, "a leaf comes into the header")
+			season.isWindowActive = false
+			Self.settle(host)
+			try await Task.sleep(for: .seconds(Leaves.landing + 1))
+			InputIdle.shared.touch()
+			season.isWindowActive = true
+			let resting = await EffectLog.until(host, Self.landed) {
+				let rows = Self.inkedRows(host)
+				return !rows.isEmpty && rows.allSatisfy { $0 >= 0.5 }
+			}
+			#expect(resting, "no leaf hangs in mid-air, rows \(Self.inkedRows(host))")
+			let landed = Self.picture(host)
+			try await Task.sleep(for: .milliseconds(400))
+			Self.settle(host)
+			#expect(Self.picture(host) == landed, "and once resting they stay still")
+		}
+	}
+
+	@Test func fireworksCaughtMidBurstWhenTheWindowWentInactiveDoNotHangInTheHeader() async throws {
+		try await withHeader(Self.newYearsDay) { season, host in
+			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 })
+			#expect(await Self.inksWithin(Self.patience, host), "the burst draws")
+			season.isWindowActive = false
+			Self.settle(host)
+			try await Task.sleep(for: .seconds(Motion.Duration.fireworks + 0.5))
+			InputIdle.shared.touch()
+			season.isWindowActive = true
+			#expect(await Self.clears(host, within: Self.patience), "no frozen sparks are left over the lockup")
+		}
+	}
+
+	/// design/system.md §9: the New Year plays "the first time the app is active".
+	/// January's sparkle waits for an active window, as the header's burst does.
+	@Test func januarysSparkleInAnInactiveWindowWaitsUntilTheWindowIsActive() async throws {
+		for key in Self.markers { AppPreferences.store.removeObject(forKey: key) }
+		defer { for key in Self.markers { AppPreferences.store.removeObject(forKey: key) } }
+		let idleLimit = InputIdle.shared.limit
+		InputIdle.shared.limit = .seconds(3600)
+		defer { InputIdle.shared.limit = idleLimit }
+		InputIdle.shared.touch()
+		let title = SparkleTitle()
+		title.isWindowActive = false
+		let (window, host) = Self.show(SparkleHost(title: title), size: CGSize(width: 160, height: 40))
+		defer { window.orderOut(nil); window.close() }
+		title.marker = "2027"
+		await EffectLog.letRun(host)
+		#expect(title.log.started.isEmpty, "nobody is looking at the window")
+		#expect(Self.string("seasonal.januarySparkled") == nil, "so the sparkle isn't used up")
+		title.isWindowActive = true
+		await EffectLog.letRun(host)
+		#expect(title.log.count(.sparkle) == 1, "it plays once, when the window is active")
 	}
 
 	private func withHeader(
@@ -398,9 +513,10 @@ struct SeasonalTimingTests {
 	}
 
 	/// A second header opened later in the same run, with whatever the first recorded.
-	private func reopenedHeader(_ state: SeasonalState, _ body: (HeaderSeason, NSHostingView<Header>) async throws -> Void) async throws {
+	private func reopenedHeader(_ state: SeasonalState, isWindowActive: Bool = true, _ body: (HeaderSeason, NSHostingView<Header>) async throws -> Void) async throws {
 		let season = HeaderSeason()
 		season.state = state
+		season.isWindowActive = isWindowActive
 		let (window, host) = Self.show(Header(season: season), size: Self.size)
 		defer { window.orderOut(nil); window.close() }
 		try await body(season, host)

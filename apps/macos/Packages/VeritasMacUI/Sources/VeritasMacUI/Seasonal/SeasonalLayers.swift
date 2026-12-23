@@ -374,8 +374,8 @@ struct SnowField: View {
 	}
 }
 
-/// Plays the sparkle over January's title the first time it shows while the
-/// New Year layer is on, once per New Year.
+/// Plays the sparkle over January's title the first time it shows in an active
+/// window while the New Year layer is on, once per New Year.
 struct NewYearSparkle: View {
 	/// The New Year's marker (`SeasonalState.marker(for: .newYear)`) while
 	/// January's title is the one starting, else `nil`.
@@ -386,9 +386,16 @@ struct NewYearSparkle: View {
 	@AppStorage("seasonal.januarySparkled", store: AppPreferences.store) private var sparkled = ""
 	@AppStorage("seasonal.januarySparklePreviewed", store: AppPreferences.store) private var sparklePreviewed = ""
 	@Environment(\.effectStarted) private var effectStarted
+	@Environment(\.controlActiveState) private var activeState
 	@State private var start: Date?
 
 	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
+
+	private var due: String? {
+		let running = SeasonalMotion.isRunning(reduceMotion: reduceMotion, isWindowActive: activeState != .inactive, isIdle: InputIdle.shared.isIdle)
+		guard running, let marker, marker != (isPreview ? sparklePreviewed : sparkled) else { return nil }
+		return marker
+	}
 
 	var body: some View {
 		ZStack {
@@ -408,9 +415,10 @@ struct NewYearSparkle: View {
 		}
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
-		.onChange(of: marker, initial: true) { _, marker in
-			guard let marker, !reduceMotion, marker != (isPreview ? sparklePreviewed : sparkled) else { return }
-			if isPreview { sparklePreviewed = marker } else { sparkled = marker }
+		.onAppear { InputIdle.shared.start() }
+		.onChange(of: due, initial: true) { _, due in
+			guard let due else { return }
+			if isPreview { sparklePreviewed = due } else { sparkled = due }
 			start = .now
 			effectStarted?(.sparkle)
 		}
