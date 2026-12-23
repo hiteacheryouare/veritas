@@ -109,12 +109,12 @@ final class AskRoom {
 		guard visibility != sidebar else { return false }
 		sidebar = visibility
 		hidSidebar = false
+		measureLimit()
 		guard askWidth > 0 else { return false }
 		if isSidebarShown, !fitsWithSidebar {
 			closeAsk()
 			return true
 		}
-		measureLimit()
 		grow(toFit: askWidth)
 		return false
 	}

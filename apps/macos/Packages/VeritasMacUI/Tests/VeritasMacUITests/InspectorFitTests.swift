@@ -105,8 +105,9 @@ struct InspectorFitTests {
 
 /// Growing for Ask keeps the window on its screen, Ask never takes more than the
 /// screen leaves beside the minimum page, and closing Ask gives back what it added.
+/// Some tests turn Reduce Motion on for the whole process.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct InspectorScreenTests {
 	/// A plain window, constrained by AppKit on this Mac's own screen, whatever its
 	/// width: one too narrow for the sidebar beside Ask, such as CI's 1024, takes the
@@ -303,6 +304,34 @@ struct InspectorScreenTests {
 		#expect(near(shown.window, 1267) && near(shown.minX, 173), "showing the sidebar keeps the window where it was: \(shown)")
 	}
 
+	/// Hiding the sidebar with Ask closed gives Ask the sidebar's room before it opens.
+	@Test func hidingTheSidebarWithAskClosedWidensWhatAskMayTake() {
+		let window = InspectorProbe.screenWindow(room: NSRect(x: 0, y: 0, width: 1200, height: 800))
+		defer { window.close() }
+		let room = AskRoom()
+		room.attach(window)
+		#expect(near(room.limit, 1200 - WorkspaceWindow.minimumSize.width), "\(room.limit)")
+		_ = room.sidebarChanged(to: .detailOnly)
+		#expect(near(room.limit, AskRoom.widths.upperBound), "\(room.limit)")
+	}
+
+	@Test func onAScreenWithLittleRoomBesideTheSidebarAskOpensAtItsWidthOnceTheSidebarIsHidden() async throws {
+		let room = NSRect(x: 0, y: 0, width: 1200, height: 800)
+		let probe = try await InspectorProbe(width: 1000, placement: .room(room, frame: NSRect(x: 0, y: 0, width: 1000, height: 800)))
+		defer { probe.close() }
+		_ = try await probe.settle()
+		try probe.toggleSidebar()
+		let hidden = try await probe.settle()
+		try #require(!hidden.sidebarShown, "\(hidden)")
+		probe.workspace.isAssistantShown = true
+		let opened = try await probe.settle()
+		#expect(near(try #require(opened.inspector), Size.inspector), "\(opened)")
+		try await widen(probe, to: AskRoom.widths.upperBound)
+		let widened = try await probe.settle()
+		#expect(near(try #require(widened.inspector), AskRoom.widths.upperBound), "\(widened)")
+		#expect(widened.maxX <= room.maxX, "\(widened)")
+	}
+
 	/// Narrowed below 927 + Ask while the sidebar was hidden, the window grows for the
 	/// sidebar coming back, leftward where the screen's edge is in the way.
 	@Test func showingTheSidebarInANarrowedWindowGrowsItOnScreen() async throws {
@@ -457,6 +486,14 @@ final class InspectorProbe {
 		var description: String {
 			"window \(Int(window)) from \(Int(minX)) to \(Int(maxX)), sidebar \(sidebarShown ? "\(Int(sidebar))" : "hidden"), Ask \(inspector.map { "\(Int($0))" } ?? "closed"), page insets \(Int(insets.0))/\(Int(insets.1)), \(months) months"
 		}
+	}
+
+	/// A bare window on a screen of a given size, for AskRoom without any layout.
+	static func screenWindow(room: NSRect) -> NSWindow {
+		let window = RoomWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+		window.screenRoom = room
+		window.isReleasedWhenClosed = false
+		return window
 	}
 
 	enum Rebuild: CaseIterable {

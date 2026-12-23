@@ -8,7 +8,7 @@ import VeritasKit
 /// The toolbar's month arrows say which way they go, with one month on the page
 /// and with several, before and after a step away from this month brings Today in.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct MonthStepperAccessibilityTests {
 	@Test(arguments: [(927.0, 1), (1700.0, 4)])
 	func eachArrowIsLabelledForItsOwnDirection(width: Double, months: Int) async throws {
