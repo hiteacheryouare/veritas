@@ -33,7 +33,7 @@ The command is turned off when no account is on screen, when the account is clos
 
 These files have a fixed layout, so Veritas reads them straight away. Amounts keep the sign your bank wrote. If the file holds statements for more than one account, you pick one. If its currency isn't the budget's, you confirm that amounts come in as written, since Veritas never converts. A QIF date like 03/04 could be March 4 or 3 April, so the sheet asks which order the file uses.
 
-Rows arrive with no envelope and uncleared, and your [rules](../rules/) run on them as they do on a transaction you type, so a rule can fill in the payee and envelope. Turn on **Mark them cleared** at the bottom of the sheet if your bank's file only has posted transactions. Pending items and the bank's own categories aren't imported.
+Rows arrive with no envelope and uncleared, and your [rules](../rules/) run on them as they do on a transaction you type, so a rule can fill in the payee and envelope. Turn on **Mark imported transactions cleared** at the bottom of the sheet if your bank's file only has posted transactions. Pending items and the bank's own categories aren't imported.
 
 <Screenshot name="import-bank-file" alt="The Import transactions sheet with new rows ticked, one row matched to a transaction you entered, and Import 23 transactions." />
 
@@ -47,7 +47,7 @@ Veritas sorts the file's rows into groups before you import:
 
 Rows from an earlier import of the same file are left out without asking. A QIF followed by an OFX for the same dates will add the overlap again, because the two formats don't share the identifiers Veritas uses to recognize a row.
 
-The line at the bottom sums it up, as in "Adds 23 transactions. Links 2 to transactions you entered.", and the Import button names the count. The sheet also lists anything it couldn't use. It never adds a row to make your balance agree with the file's.
+The line at the bottom sums it up, as in "Adds 23 transactions and links 2 to transactions you entered.", and the Import button names the count. The sheet also lists anything it couldn't use. It never adds a row to make your balance agree with the file's.
 
 ## CSV files
 
