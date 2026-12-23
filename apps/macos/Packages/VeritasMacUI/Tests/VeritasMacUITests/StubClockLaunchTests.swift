@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import VeritasMacUI
 
+@Suite(.processGlobals)
 struct StubClockLaunchTests {
 	private func pinned(stub: String?, arguments: [String]) -> [String] {
 		var days: [String] = []
