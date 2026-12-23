@@ -46,7 +46,7 @@ private final class HeaderSeason {
 struct SeasonalTimingTests {
 	private static let size = CGSize(width: 252, height: 80)
 	private static let lockup = CGPoint(x: 60, y: 30)
-	private static let markers = ["seasonal.fireworksShown", "seasonal.leavesFell", "seasonal.birthdayShown", "seasonal.januarySparkled"]
+	private static let markers = ["seasonal.fireworksShown", "seasonal.fireworksPreviewed", "seasonal.leavesFell", "seasonal.birthdayShown", "seasonal.januarySparkled"]
 	/// Longer than the fireworks' whole burst.
 	private static let headerUpFor: Duration = .seconds(Motion.Duration.fireworks + 0.6)
 	private static let patience = EffectLog.patience
@@ -217,7 +217,8 @@ struct SeasonalTimingTests {
 		let pretend = SeasonalState(layers: [.newYear], budgetAge: nil, newYear: 2027, day: "2026-12-31", isPretend: true)
 		try await withHeader(pretend) { season, host in
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 }, "the preview plays")
-			#expect(await Self.recorded("seasonal.fireworksShown", "pretend 2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksPreviewed", "pretend 2027", within: Self.patience))
+			#expect(Self.string("seasonal.fireworksShown") == nil)
 			#expect(await Self.clears(host, within: Self.patience), "the burst has finished drawing")
 			season.state = Self.newYearsEve
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 2 }, "the real New Year still plays")
@@ -230,12 +231,11 @@ struct SeasonalTimingTests {
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 }, "the preview plays")
 			Self.settle(host)
 			season.state = Self.newYearsEve
-			#expect(await Self.recorded("seasonal.fireworksShown", "pretend 2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksPreviewed", "pretend 2027", within: Self.patience))
+			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 2 }, "the real New Year follows the preview")
+			#expect(await Self.recorded("seasonal.fireworksShown", "2027", within: Self.patience))
 			#expect(await Self.clears(host, within: Self.patience))
-			await EffectLog.letRun(host)
-			withKnownIssue("the real New Year was due from the moment the preview's burst began, so the start edge `onChange` waits for never comes; it plays at the next launch") {
-				#expect(season.log.count(.fireworks) == 2)
-			}
+			#expect(season.log.count(.fireworks) == 2)
 		}
 	}
 
@@ -247,10 +247,12 @@ struct SeasonalTimingTests {
 			#expect(await Self.clears(host, within: Self.patience), "the burst has finished drawing")
 			season.state = pretend
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 2 }, "the preview plays")
-			#expect(await Self.recorded("seasonal.fireworksShown", "pretend 2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksPreviewed", "pretend 2027", within: Self.patience))
 			#expect(await Self.clears(host, within: Self.patience), "the burst has finished drawing")
-			withKnownIssue("a preview records its marker in the slot the real New Year uses, so January 1 plays it again") {
-				#expect(Self.newYearsDay.marker(for: .newYear) == Self.string("seasonal.fireworksShown"))
+			#expect(Self.newYearsDay.marker(for: .newYear) == Self.string("seasonal.fireworksShown"), "the real New Year is still used up")
+			try await reopenedHeader(Self.newYearsDay) { again, host in
+				await EffectLog.letRun(host)
+				#expect(again.log.started.isEmpty, "so January 1 stays quiet")
 			}
 		}
 	}

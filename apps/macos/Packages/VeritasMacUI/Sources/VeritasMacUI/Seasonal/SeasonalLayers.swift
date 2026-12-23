@@ -236,6 +236,7 @@ struct SeasonalHeaderLayer: View {
 	@Environment(\.effectStarted) private var effectStarted
 	@AppStorage("seasonal.leavesFell", store: AppPreferences.store) private var leavesFell = ""
 	@AppStorage("seasonal.fireworksShown", store: AppPreferences.store) private var fireworksShown = ""
+	@AppStorage("seasonal.fireworksPreviewed", store: AppPreferences.store) private var fireworksPreviewed = ""
 	@AppStorage("seasonal.birthdayShown", store: AppPreferences.store) private var birthdayShown = ""
 	@State private var leavesStart: Date?
 	@State private var fireworksStart: Date?
@@ -249,6 +250,11 @@ struct SeasonalHeaderLayer: View {
 
 	private func isDue(_ layer: SeasonalLayer, shown: String) -> Bool {
 		state.marker(for: layer).map { $0 != shown } ?? false
+	}
+
+	private var fireworksDue: String? {
+		guard running, fireworksStart == nil, let marker = state.marker(for: .newYear) else { return nil }
+		return marker == (state.isPretend ? fireworksPreviewed : fireworksShown) ? nil : marker
 	}
 
 	var body: some View {
@@ -304,17 +310,17 @@ struct SeasonalHeaderLayer: View {
 			leavesFell = marker
 			leavesStart = nil
 		}
-		.onChange(of: running && isDue(.newYear, shown: fireworksShown), initial: true) { _, canPlay in
-			if canPlay, fireworksStart == nil {
-				fireworksStart = .now
-				effectStarted?(.fireworks)
-			}
+		.onChange(of: fireworksDue, initial: true) { _, due in
+			guard due != nil else { return }
+			fireworksStart = .now
+			effectStarted?(.fireworks)
 		}
 		.task(id: fireworksStart) {
 			guard fireworksStart != nil, let marker = state.marker(for: .newYear) else { return }
+			let isPreview = state.isPretend
 			try? await Task.sleep(for: .seconds(Motion.Duration.fireworks * Motion.timeScale))
 			guard !Task.isCancelled else { return }
-			fireworksShown = marker
+			if isPreview { fireworksPreviewed = marker } else { fireworksShown = marker }
 			fireworksStart = nil
 		}
 		.onChange(of: running && isDue(.budgetBirthday, shown: birthdayShown), initial: true) { _, canPlay in
