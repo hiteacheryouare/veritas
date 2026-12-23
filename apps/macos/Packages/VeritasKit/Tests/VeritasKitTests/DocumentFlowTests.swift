@@ -249,10 +249,10 @@ struct SystemTrashTests {
 
 /// A sync provider swaps a new copy of the file in, inside a coordinated write,
 /// while this Mac opens it again. Made outside a coordinated read, about one
-/// bookmark in ten failed as if the file couldn't be opened, and a reload that
+/// bookmark in six failed as if the file couldn't be opened, and a reload that
 /// hit one left the window with no budget open.
 struct BookmarkDuringASwapTests {
-	@Test func aBookmarkMadeWhileTheFileIsSwappedInStillComes() throws {
+	@Test func aBookmarkMadeWhileTheFileIsSwappedInSucceeds() throws {
 		let folder = URL.temporaryDirectory.appending(path: "veritas-bookmark-\(UUID().uuidString)", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		defer { try? FileManager.default.removeItem(at: folder) }
@@ -260,7 +260,9 @@ struct BookmarkDuringASwapTests {
 		try Data(repeating: 0, count: 200_000).write(to: file)
 		let files = SystemDocumentFiles()
 		let swapping = Locked(true)
+		let stopped = DispatchSemaphore(value: 0)
 		let swapper = Thread {
+			defer { stopped.signal() }
 			var round: UInt8 = 0
 			while swapping.value {
 				round &+= 1
@@ -272,7 +274,10 @@ struct BookmarkDuringASwapTests {
 			}
 		}
 		swapper.start()
-		defer { swapping.set(false) }
+		defer {
+			swapping.set(false)
+			stopped.wait()
+		}
 		var failures: [String] = []
 		for _ in 0..<600 {
 			do {

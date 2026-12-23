@@ -341,7 +341,7 @@ Per item, under B:
 | Drain bar | Width over `fast` | Instant |
 | List insert, delete | Height and fade | Fade over `fast`, height in one frame |
 | Reorder, drop, collapse | `settle` | Instant |
-| Sidebar hidden or shown for Ask | `settle`, through `Motion.performInAppKit` | In no time: a zero-length animation, never none |
+| Sidebar hidden or shown for Ask | `settle`, through `Motion.performInAppKit` | Instant, as a zero-length animation, never none |
 | Dashboard drag release | `settle` into slot | Instant |
 | Spinner appear | `fast` fade after 250 ms | Instant after 250 ms |
 | Content after loading | `fast` fade | Instant |
