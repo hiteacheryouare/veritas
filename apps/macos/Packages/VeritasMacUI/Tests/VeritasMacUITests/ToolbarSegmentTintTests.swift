@@ -150,12 +150,11 @@ struct ToolbarSegmentTintTests {
 				waited += 1
 			}
 			#expect(segment.isSelected(), "pressing \(segment.title) selects it")
-			try await Task.sleep(for: .milliseconds(300))
-			#expect(isSelectedTrait(element), "\(segment.title) reads as selected")
 
-			let span = try #require(try accentSpan(in: window).span, "the selected segment is drawn on the accent")
 			let frame = try #require(element.value(forKey: "accessibilityFrame") as? NSRect)
 			let inWindow = window.convertFromScreen(frame)
+			let span = try #require(try await settledSpan(in: window, under: inWindow), "the selected segment is drawn on the accent")
+			#expect(isSelectedTrait(element), "\(segment.title) reads as selected")
 			#expect(span.contains(inWindow.midX), "\(segment.title)'s frame \(inWindow.minX)...\(inWindow.maxX) is centred on its drawn segment \(span)")
 			#expect(inWindow.minX <= span.lowerBound + 1 && inWindow.maxX >= span.upperBound - 1, "\(segment.title)'s frame covers its drawn segment \(span): \(inWindow.minX)...\(inWindow.maxX)")
 
@@ -163,6 +162,19 @@ struct ToolbarSegmentTintTests {
 			let hit = window.accessibilityHitTest(centre) as? NSObject
 			#expect(label(ofSelfOrAncestor: hit) == segment.title, "a hit test at \(segment.title)'s centre finds it, not \(String(describing: label(ofSelfOrAncestor: hit)))")
 		}
+	}
+
+	/// The accent's span once the fill has finished moving under `frame`. The
+	/// capsule fades across, so a look mid-fade sees both segments lit.
+	private func settledSpan(in window: NSWindow, under frame: NSRect) async throws -> ClosedRange<CGFloat>? {
+		let end = ContinuousClock.now + .seconds(30)
+		var span = try accentSpan(in: window).span
+		while ContinuousClock.now < end {
+			if let span, frame.minX <= span.lowerBound + 1, frame.maxX >= span.upperBound - 1 { break }
+			try await Task.sleep(for: .milliseconds(20))
+			span = try accentSpan(in: window).span
+		}
+		return span
 	}
 
 	private func buttons(_ titles: [String], in root: Any, depth: Int = 0) -> [String: NSObject] {
