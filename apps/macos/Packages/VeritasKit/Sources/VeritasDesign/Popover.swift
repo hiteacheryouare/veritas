@@ -9,9 +9,7 @@ extension View {
 		arrowEdge: Edge? = nil,
 		@ViewBuilder content: @escaping () -> Content
 	) -> some View {
-		popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
-			content().popoverSurface()
-		}
+		modifier(RaisedPopover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge, popoverContent: content))
 	}
 
 	public func veritasPopover<Item: Identifiable, Content: View>(
@@ -20,13 +18,40 @@ extension View {
 		arrowEdge: Edge? = nil,
 		@ViewBuilder content: @escaping (Item) -> Content
 	) -> some View {
-		popover(item: item, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) { item in
-			content(item).popoverSurface()
-		}
+		modifier(RaisedItemPopover(item: item, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge, popoverContent: content))
 	}
 
 	/// The popover's own background, for content that a popover presents.
 	public func popoverSurface() -> some View {
 		presentationBackground(Color.surfaceRaised)
+	}
+}
+
+// SwiftUI's `popover` is emitted into each caller, with a hidden opaque type descriptor.
+// Returning it straight from `veritasPopover` let optimized callers in other modules see
+// through to that type and fail to link, so the call stays inside these modifiers' bodies.
+struct RaisedPopover<PopoverContent: View>: ViewModifier {
+	let isPresented: Binding<Bool>
+	let attachmentAnchor: PopoverAttachmentAnchor
+	let arrowEdge: Edge?
+	let popoverContent: () -> PopoverContent
+
+	func body(content: Content) -> some View {
+		content.popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
+			popoverContent().popoverSurface()
+		}
+	}
+}
+
+struct RaisedItemPopover<Item: Identifiable, PopoverContent: View>: ViewModifier {
+	let item: Binding<Item?>
+	let attachmentAnchor: PopoverAttachmentAnchor
+	let arrowEdge: Edge?
+	let popoverContent: (Item) -> PopoverContent
+
+	func body(content: Content) -> some View {
+		content.popover(item: item, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) { item in
+			popoverContent(item).popoverSurface()
+		}
 	}
 }

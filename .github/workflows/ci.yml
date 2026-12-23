@@ -242,8 +242,10 @@ jobs:
       - name: Build the app
         run: cargo xtask app
 
-      # Debug-only test stubs once broke the Release build unnoticed.
+      # Debug-only test stubs once broke the Release build unnoticed, and a popover wrapper
+      # that only failed to link under -O merged while a failing test step skipped this one.
       - name: Build the app for Release
+        if: ${{ !cancelled() }}
         run: cargo xtask app-release
 
       # §10 D5: with AI off nothing AI-related loads, so only the plug-in links FoundationModels.
