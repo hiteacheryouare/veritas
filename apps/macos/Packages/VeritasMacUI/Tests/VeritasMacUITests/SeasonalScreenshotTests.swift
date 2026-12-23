@@ -18,18 +18,17 @@ struct SeasonalScreenshotTests {
 	func header(layer: SeasonalLayer) throws {
 		let state = SeasonalState(layers: [layer], budgetAge: layer == .budgetBirthday ? 1 : nil)
 		for reduceMotion in [false, true] {
-			let header = VStack(alignment: .leading, spacing: Spacing.s2) {
-				SidebarLockup(seasonal: state, isStill: reduceMotion)
-				Text("Household").font(.text(.body, weight: .semibold))
-				if let age = state.budgetAge {
-					Text(SeasonalWords.birthday(age)).font(.text(.caption)).foregroundStyle(.textSecondary)
+			let header = SeasonalHeader(state: state, isStill: reduceMotion) {
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					SidebarLockup(seasonal: state, isStill: reduceMotion).keepsSnowClear("lockup")
+					Text("Household").font(.text(.body, weight: .semibold)).keepsSnowClear("budget.name")
+					if let age = state.budgetAge {
+						Text(SeasonalWords.birthday(age)).font(.text(.caption)).foregroundStyle(.textSecondary).keepsSnowClear("birthday")
+					}
 				}
-			}
-			.padding(.horizontal, Spacing.s4)
-			.padding(.vertical, Spacing.s2)
-			.frame(width: Size.sidebar, height: 96, alignment: .topLeading)
-			.background {
-				SeasonalHeaderLayer(state: state, lockupCenter: CGPoint(x: Spacing.s4 + VeritasLockup.width(capHeight: SidebarLockup.capHeight) / 2, y: Spacing.s2 + SidebarLockup.capHeight), isStill: reduceMotion)
+				.padding(.horizontal, Spacing.s4)
+				.padding(.vertical, Spacing.s2)
+				.frame(width: Size.sidebar, height: 96, alignment: .topLeading)
 			}
 			.background(Color.surfaceSidebar)
 			try render(header, named: "\(layer.rawValue)\(reduceMotion ? "-still" : "")")
