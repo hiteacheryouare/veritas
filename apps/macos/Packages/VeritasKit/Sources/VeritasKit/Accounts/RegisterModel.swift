@@ -108,6 +108,12 @@ public final class RegisterModel {
 	}
 
 	public var format: MoneyFormat { workspace.format }
+
+	/// The widths a person dragged this register's columns to, kept per budget on this Mac.
+	public var columnWidths: RegisterColumnWidths {
+		get { workspace.registerColumnWidths(scope) }
+		set { workspace.rememberRegisterColumnWidths(newValue, for: scope) }
+	}
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 
 	public var accountID: String? {

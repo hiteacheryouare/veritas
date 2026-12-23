@@ -14,6 +14,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private static let defaultFolderKey = "backupFolderBookmark"
 	private static let ownFoldersKey = "backupFolderBookmarks"
 	private static let schedulesKey = "backupSchedules"
+	private static let columnWidthsKey = "registerColumnWidths"
 	private static let defaultSlot = ""
 	private static let retryAfter: TimeInterval = 30
 
@@ -142,7 +143,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	func forget(_ budget: URL) {
 		lock.withLock {
 			stopAccessing(key(budget))
-			for name in ["collapsedBudgetGroups", "sidebarPins", Self.ownFoldersKey, Self.schedulesKey] {
+			for name in ["collapsedBudgetGroups", "sidebarPins", Self.columnWidthsKey, Self.ownFoldersKey, Self.schedulesKey] {
 				guard var all = defaults.dictionary(forKey: name) else { continue }
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)
@@ -177,6 +178,22 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		var all = defaults.dictionary(forKey: "sidebarPins") as? [String: Data] ?? [:]
 		all[key(budget)] = pins.isEmpty ? nil : try? JSONEncoder().encode(pins)
 		defaults.set(all, forKey: "sidebarPins")
+	}
+
+	func registerColumnWidths(for budget: URL, register: String) -> RegisterColumnWidths {
+		let stored = (defaults.dictionary(forKey: Self.columnWidthsKey) as? [String: Data])?[key(budget)]
+		let all = stored.flatMap { try? JSONDecoder().decode([String: RegisterColumnWidths].self, from: $0) }
+		return all?[register] ?? RegisterColumnWidths()
+	}
+
+	func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String) {
+		lock.withLock {
+			var all = defaults.dictionary(forKey: Self.columnWidthsKey) as? [String: Data] ?? [:]
+			var registers = all[key(budget)].flatMap { try? JSONDecoder().decode([String: RegisterColumnWidths].self, from: $0) } ?? [:]
+			registers[register] = widths.isEmpty ? nil : widths
+			all[key(budget)] = registers.isEmpty ? nil : try? JSONEncoder().encode(registers)
+			defaults.set(all, forKey: Self.columnWidthsKey)
+		}
 	}
 
 	private func key(_ budget: URL) -> String {
