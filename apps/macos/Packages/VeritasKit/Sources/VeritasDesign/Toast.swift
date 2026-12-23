@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The undo toast (design/system.md §5, Toasts): after a delete, an archive or
-/// approving Suggestions, a glass toast at the bottom of the content says what
+/// approving Suggestions, a toast at the bottom of the content says what
 /// happened and offers Undo. One at a time; a new one replaces the old. It is
 /// the only toast Veritas has.
 @MainActor @Observable
@@ -81,7 +81,10 @@ public struct ToastOverlay: View {
 				.padding(.leading, Spacing.s4)
 				.padding(.trailing, Spacing.s2)
 				.frame(minHeight: Size.controlLarge)
-				.glassEffect(.regular, in: .capsule)
+				.background(.surfaceRaised, in: .rect(cornerRadius: Radius.section))
+				.overlay { RaisedEdge(cornerRadius: Radius.section) }
+				.shadow(.dialog)
+				.contentShape(.rect(cornerRadius: Radius.section))
 				.onHover { center.isHovered = $0 }
 				.accessibilityElement(children: .contain)
 				.accessibilityIdentifier("toast")
