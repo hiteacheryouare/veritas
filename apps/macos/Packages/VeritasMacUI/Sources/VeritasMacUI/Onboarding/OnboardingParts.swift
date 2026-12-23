@@ -124,21 +124,24 @@ struct StepScroll<Content: View, Actions: View>: View {
 
 	var body: some View {
 		VStack(spacing: 0) {
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s6) {
-					content
+			GeometryReader { pane in
+				ScrollView {
+					VStack(alignment: .leading, spacing: Spacing.s6) {
+						content
+					}
+					.frame(width: max(0, pane.size.width - 2 * Spacing.s7), alignment: .leading)
+					.padding(.leading, Spacing.s7)
+					.padding(.top, Spacing.s6)
+					.padding(.bottom, Spacing.s5)
+					.frame(maxWidth: .infinity, alignment: .leading)
 				}
-				.frame(maxWidth: .infinity, alignment: .leading)
-				.padding(.horizontal, Spacing.s7)
-				.padding(.top, Spacing.s6)
-				.padding(.bottom, Spacing.s5)
-			}
-			.scrollBounceBehavior(.basedOnSize)
-			.onScrollGeometryChange(for: Bool.self) { geometry in
-				geometry.contentSize.height > geometry.containerSize.height + 1
-					&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
-			} action: { _, under in
-				isUnderFooter = under
+				.scrollBounceBehavior(.basedOnSize)
+				.onScrollGeometryChange(for: Bool.self) { geometry in
+					geometry.contentSize.height > geometry.containerSize.height + 1
+						&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
+				} action: { _, under in
+					isUnderFooter = under
+				}
 			}
 			StepFooter { actions }
 				.overlay(alignment: .top) {
