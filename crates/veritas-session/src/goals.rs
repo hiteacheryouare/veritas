@@ -301,13 +301,13 @@ pub fn reopen_goal(
 	// kind back.
 	let kind = match data.category_kind(&goal.category) {
 		veritas_domain::CategoryKind::Expense => None,
-		veritas_domain::CategoryKind::DebtPrincipal => Some("debt principal"),
+		veritas_domain::CategoryKind::DebtPrincipal => Some("debt paydown"),
 		veritas_domain::CategoryKind::Savings => Some("savings"),
 		veritas_domain::CategoryKind::Income => Some("income"),
 	};
 	if let Some(kind) = kind {
 		return Err(CoreError::Invalid(format!(
-			"This category is now a {kind} category. Change it back to an expense category to reopen this goal."
+			"This envelope is now set to {kind}. Set it back to spending to reopen this goal."
 		)));
 	}
 	let available = available(sheet, &goal.category, sheet.today().year_month());

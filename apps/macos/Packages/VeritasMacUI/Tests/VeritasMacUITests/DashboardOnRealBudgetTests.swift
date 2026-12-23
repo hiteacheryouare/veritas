@@ -47,7 +47,7 @@ struct DashboardOnRealBudgetTests {
 			#expect(model.preview != nil, "\(model.previewProblem ?? "")")
 			let shown = try #require(model.shown, "the editor shows the preview, not \"Couldn't preview\"")
 			let texts = try DrawnText.texts(in: CustomReportDetail(view: shown, format: model.format), size: CGSize(width: 900, height: 600))
-			#expect(!texts.contains { $0.contains("Couldn't preview") }, "\(texts)")
+			#expect(!texts.contains { $0.contains("couldn't preview") }, "\(texts)")
 		}
 	}
 

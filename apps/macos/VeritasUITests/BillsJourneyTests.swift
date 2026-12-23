@@ -141,7 +141,7 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		let badge = sheet.staticTexts["billEditor.customRule"]
 		XCTAssertTrue(badge.exists)
-		XCTAssertEqual(badge.value as? String, "Some of this bill's settings can't be edited here, and saving keeps them.", "a Text's words are its value on macOS")
+		XCTAssertEqual(badge.value as? String, "Some of this bill's settings can't be edited here.", "a Text's words are its value on macOS")
 		XCTAssertFalse(sheet.descendants(matching: .any)["billEditor.extras"].exists)
 	}
 

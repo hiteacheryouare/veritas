@@ -137,9 +137,6 @@ struct AccountIdentitySheet: View {
 
 	private var image: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text("The image is scaled down to fit 128 by 128 pixels and saved in the budget file.")
-				.font(.text(.body))
-				.foregroundStyle(.textSecondary)
 			Button("Choose Image\u{2026}") { isChoosingImage = true }
 				.buttonStyle(.secondary)
 				.disabled(model.isReadOnly)
@@ -212,7 +209,7 @@ struct CategoryEmojiSheet: View {
 			}
 		} footer: {
 			Group {
-				Button("Suggested") { Task { if await model.useSuggestion() { dismiss() } } }
+				Button("Use Suggested Emoji") { Task { if await model.useSuggestion() { dismiss() } } }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("categoryEmoji.suggested")
 				Button("No Emoji") { Task { if await model.clear() { dismiss() } } }

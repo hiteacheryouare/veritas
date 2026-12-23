@@ -69,10 +69,10 @@ Every upgraded item can be put back. Envelopes, goals and bills get a **Revert U
 ## When a file won't open normally
 
 - **"That file isn't an Actual budget."** The file isn't an Actual export, so nothing was imported. Check that you picked the .zip from Export data.
-- **"Upgrade this budget in Actual first."** An older Actual saved it. Open the budget in the version of Actual the message names, or a newer one, and export again.
+- **"This budget needs a newer version of Actual."** An older Actual saved it. Open the budget in the version of Actual the message names, or a newer one, and export again.
 - **The imported budget failed its integrity check.** The file is damaged, so Veritas doesn't keep it and nothing is saved. Export the budget from Actual again and import the new file.
 - **"A newer version of Actual saved this budget, so it's read-only."** Actual has moved ahead of this version of Veritas. You can read the budget, and an update to Veritas lets you edit it.
-- **"This is a tracking budget, so it's read-only."** See above.
+- **"This is a tracking budget, and Veritas edits envelope budgets only, so it's read-only here."** See above.
 - **"The integrity check found problems in this budget, so it's read-only."** Veritas checks every budget in the background after it opens. If it finds something inconsistent, like a transfer missing its other side, it stops editing rather than guess at a fix. Press **Show Report** to open the Budget check, which lists each problem. The [troubleshooting article](../troubleshooting/) explains what to do next.
 
 <Tip>

@@ -440,7 +440,7 @@ struct EnvelopeRowView: View {
 	/// R-BUD-5: deleting an envelope with history archives it instead.
 	private var archiveMessage: String {
 		guard case .archive(let transactions, let months, _) = removal else { return "" }
-		return "It has \(DeleteMovingHistorySheet.count(transactions, "transaction")) and budget in \(DeleteMovingHistorySheet.count(months, "month")). Archive hides it from the budget."
+		return "Because it has \(DeleteMovingHistorySheet.count(transactions, "transaction")) and budget in \(DeleteMovingHistorySheet.count(months, "month")), archiving hides it from the budget instead of deleting it."
 	}
 
 	/// design/interaction.md: rows read as a sentence.

@@ -165,7 +165,7 @@ public final class PluginAssistant: AssistantAnswering {
 		}
 	}
 
-	static let unavailable = "The Apple Intelligence model isn't available right now."
+	static let unavailable = "Mo Nee can't reach Apple Intelligence right now."
 
 	private func makeConversation() -> Conversation? {
 		guard let entry = plugin.load() else { return nil }

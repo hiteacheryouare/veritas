@@ -605,7 +605,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		proposalStore.decide(proposalId: proposalId, changeId: changeId, .rejected)
-		recordStep("Decline Change")
+		recordStep("Dismiss Change")
 	}
 
 	func removeProposal(id: String) async throws {

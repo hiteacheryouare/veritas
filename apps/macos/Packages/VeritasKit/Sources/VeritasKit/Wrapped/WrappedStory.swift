@@ -177,7 +177,7 @@ private struct WrappedStoryWriter {
 	func moments() -> [WrappedMoment] {
 		guard report.hasData else {
 			var opening = WrappedMoment(kind: .opening, figure: String(report.year))
-			opening.detail = "No data for \(report.year)."
+			opening.detail = "Nothing was recorded in \(report.year)."
 			return [opening]
 		}
 		return [opening(), ledger(), category(), payee(), paidDown(), shape(), quietDays(), goals(), netWorth()].compactMap(\.self)
@@ -209,7 +209,7 @@ private struct WrappedStoryWriter {
 		} else {
 			moment = WrappedMoment(kind: .ledger, figure: money(report.totalIn))
 			moment.line = "came in."
-			moment.detail = joined(["\(money(report.totalOut)) was spent.", net, partialPriorYear])
+			moment.detail = joined(["You spent \(money(report.totalOut)).", net, partialPriorYear])
 		}
 		if let out = report.shares.outVsIn, let netShare = report.shares.net, out >= 0, netShare >= 0 {
 			moment.chart = .proportion([
@@ -225,9 +225,9 @@ private struct WrappedStoryWriter {
 		var moment = WrappedMoment(kind: .category, figure: ReportWords.category(top.name, labels: top.labels))
 		moment.line = "took the largest share."
 		if redacted {
-			moment.detail = "\(percent(top.share)) of categorized spending."
+			moment.detail = "\(percent(top.share)) of all spending in envelopes."
 		} else {
-			moment.detail = topCategoryShare.map { "\(money(top.total)), \(percent($0)) of categorized spending." } ?? "\(money(top.total))."
+			moment.detail = topCategoryShare.map { "\(money(top.total)), or \(percent($0)) of all spending in envelopes." } ?? "\(money(top.total))."
 		}
 		var rows = report.topCategories.map { category in
 			WrappedMoment.Row(
@@ -384,7 +384,7 @@ private struct WrappedStoryWriter {
 		moment.line = noSpend.days == 1 ? "no-spend day." : "no-spend days."
 		let range = "\(WrappedWords.day(first)) to \(WrappedWords.day(last))"
 		var sentences = [noSpendShare.map { "\(percent($0)) of the \(WrappedWords.count(noSpend.evaluatedDays)) days from \(range)." }
-			?? "Out of \(WrappedWords.count(noSpend.evaluatedDays)) days from \(range)."]
+			?? "That's out of the \(WrappedWords.count(noSpend.evaluatedDays)) days from \(range)."]
 		if let longest = noSpend.longest {
 			sentences.append("The longest run was \(WrappedWords.days(longest.days)), from \(WrappedWords.day(longest.start)).")
 		}
@@ -430,7 +430,7 @@ private struct WrappedStoryWriter {
 	/// the core has no name for at all says only that.
 	static func goalLabel(_ goal: WrappedReachedGoal) -> String {
 		guard goal.deleted else { return goal.name }
-		return goal.name.isEmpty ? "(deleted category)" : "(deleted) \(goal.name)"
+		return goal.name.isEmpty ? "(deleted envelope)" : "(deleted) \(goal.name)"
 	}
 
 	private func netWorth() -> WrappedMoment {
@@ -445,7 +445,7 @@ private struct WrappedStoryWriter {
 			moment = WrappedMoment(kind: .netWorth, figure: (change > 0 ? "+" : "") + money(change))
 			moment.detail = "From \(money(report.netWorthStart)) at the start of \(report.year) to \(money(report.netWorthEnd)) on \(WrappedWords.day(report.last))."
 			if report.changesInAssetValue != 0 {
-				moment.detail? += " Changes in asset value: \(report.changesInAssetValue > 0 ? "+" : "")\(money(report.changesInAssetValue))."
+				moment.detail? += " Changes in asset value came to \(report.changesInAssetValue > 0 ? "+" : "")\(money(report.changesInAssetValue))."
 			}
 		}
 		if let pastUpdate = WrappedWords.pastUpdate(report.assetsPastUpdateAtEnd) {
@@ -503,7 +503,7 @@ private struct WrappedStoryWriter {
 
 	/// FC-8: a partial prior year is never compared. The moment says so once.
 	private var partialPriorYear: String? {
-		report.priorYear.from.map { "No full prior year to compare. Your budget starts \(WrappedWords.day($0, withYear: true))." }
+		report.priorYear.from.map { "Your budget starts \(WrappedWords.day($0, withYear: true)), so there's no full year before it to compare with." }
 	}
 
 	private func joined(_ sentences: [String?]) -> String? {

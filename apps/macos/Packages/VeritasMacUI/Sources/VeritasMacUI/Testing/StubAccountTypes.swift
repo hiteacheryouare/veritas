@@ -83,7 +83,7 @@ extension StubAccounts {
 		case .cash: "Counts as budget cash, and moving money to another budget account is never an expense."
 		case .credit: "A debt inside your budget: charges are Expenses when you make them, and paying it from another budget account is moving money, not Debt paydown."
 		case .investmentOrOtherAsset: "An asset outside your budget: money you move into it is Savings only under a savings category."
-		case .loan: "A debt outside your budget: a payment into it is Debt paydown only under a debt principal category."
+		case .loan: "A debt outside your budget: a payment into it is Debt paydown only under a debt paydown envelope."
 		}
 	}
 }

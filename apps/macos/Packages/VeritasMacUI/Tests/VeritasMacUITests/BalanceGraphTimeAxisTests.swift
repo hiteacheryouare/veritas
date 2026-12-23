@@ -136,4 +136,17 @@ struct BalanceGraphTimeAxisTests {
 		#expect(CGFloat(left) / scale <= 4, "the line starts at the plot's left edge, not \(CGFloat(left) / scale) pt in")
 		#expect(CGFloat(right) / scale >= plotWidth - 4, "and runs to its right edge, not \(CGFloat(right) / scale) of \(plotWidth) pt")
 	}
+
+	/// The callout stays inside the graph, under the balances above it, and beside
+	/// the hovered day's rule so the day it reads stays in sight.
+	@Test(arguments: [CGFloat(0), 40, 300, 560, 600])
+	func theHoverCalloutStaysInTheGraphBesideTheDay(x: CGFloat) {
+		let size = CGSize(width: 110, height: 40)
+		let width: CGFloat = 600
+		let centre = BalanceGraph.calloutCenter(x: x, size: size, width: width)
+		let frame = CGRect(x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height)
+		#expect(frame.minY >= 0, "at \(x) it rises to \(frame.minY), over the balances above the graph")
+		#expect(frame.minX >= 0 && frame.maxX <= width, "at \(x) it runs \(frame.minX)...\(frame.maxX) in a \(width) graph")
+		#expect(!(frame.minX < x && x < frame.maxX), "at \(x) it covers the day's rule: \(frame.minX)...\(frame.maxX)")
+	}
 }

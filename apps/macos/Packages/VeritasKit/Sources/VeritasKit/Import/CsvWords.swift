@@ -8,13 +8,13 @@ public enum CsvWords {
 	public static let title = "Import a CSV file"
 	public static let unreadable = "We couldn't read this file."
 	public static let mappingNotSavedTitle = "The mapping wasn't saved"
-	public static let mappingNotSaved = "Your transactions were imported. Leave Remember this mapping on next time, and we'll try saving it again."
+	public static let mappingNotSaved = "Your transactions were imported, and we'll try to save the mapping again the next time you import with Remember this mapping on."
 
 	public static let columnsHeading = "Columns"
 	public static let noRole = "Not imported"
 	public static let firstLineIsHeader = "First line is a header"
 	public static let reverseSigns = "Reverse the signs"
-	public static let tagExcluded = "Tag excluded rows #excluded"
+	public static let tagExcluded = "Tag rows the file marks as excluded with #excluded"
 	public static let nothingReadable = "No row can be read with these settings."
 	public static let previewHeading = "The first rows as they will be imported"
 	public static let startFromSaved = "Start from a Saved Mapping"
@@ -63,7 +63,6 @@ public enum CsvWords {
 	public static let mappingNameLabel = "Name"
 
 	public static let pairsHeading = "These look like money moved between accounts"
-	public static let pairsIntro = "Each pair you check becomes one move between two accounts."
 	public static let makeSelected = "Mark as Move Money"
 	public static let leaveAsTheyAre = "Leave as They Are"
 
@@ -75,7 +74,7 @@ public enum CsvWords {
 	public static let mappingsNotLoaded = "We couldn't load the saved mappings."
 	public static let discardQuestion = "Discard the saved mappings?"
 	public static let discardDetail = "This removes every saved mapping, including the ones we can't read, and it can't be undone."
-	public static let mappingNotSavedUnreadable = "We can't read the saved mappings. Discard them in File › Import › Saved CSV Mappings…, then save this mapping again."
+	public static let mappingNotSavedUnreadable = "We can't read your saved mappings. Once you discard them in File › Import › Saved CSV Mappings…, you can save this one again."
 	public static let mappingNotChanged = "We couldn't change the mapping."
 	public static let mappingsUnreadable = "We can't read the saved mappings, so none are offered."
 	public static let discardUnreadable = "Discard Mappings"
@@ -222,9 +221,9 @@ public enum CsvWords {
 	public static func notice(_ notice: CsvNotice) -> String {
 		switch notice {
 		case .allOneSign:
-			"Every amount in this file has the same sign. If spending shows up as positive, turn on Reverse the signs."
+			"Every amount in this file has the same sign, which can mean spending is coming through as positive. If it is, turn on Reverse the signs."
 		case .balanceSuggestsReversed:
-			"The balance column suggests the signs of the amounts are reversed."
+			"The balance column suggests these amounts have the wrong sign, which Reverse the signs would fix."
 		case .ynabRegister:
 			"This is a YNAB register, and importing it with File › Import › From YNAB… keeps its starting balances, splits and money moved between accounts."
 		}
@@ -244,7 +243,15 @@ public enum CsvWords {
 		}
 	}
 
-	public static func provenFormat(_ format: CsvDateFormat) -> String { "Every date in this file fits \(shortTitle(format)) only." }
+	public static func provenFormat(_ format: CsvDateFormat) -> String { "Every date in this file is written \(order(format))." }
+
+	static func order(_ format: CsvDateFormat) -> String {
+		switch format {
+		case .yearMonthDay: "year, month, day"
+		case .monthDayYear: "month, day, year"
+		case .dayMonthYear: "day, month, year"
+		}
+	}
 
 	/// "01/02/2026 is 2026-01-02 or 2026-02-01" (CSV-4.2).
 	public static func ambiguousSample(_ sample: CsvDateSample) -> String {
@@ -256,24 +263,38 @@ public enum CsvWords {
 
 	/// The first block of the review (CSV-12): what the file adds and what it leaves out.
 	public static func planLines(_ summary: CsvSummary, format: MoneyFormat) -> [String] {
-		func counted(_ count: UInt32, _ plural: String, _ singular: String) -> String? {
-			count == 0 ? nil : count == 1 ? "1 \(singular)" : "\(count) \(plural)"
-		}
-		let inFile = summary.rowsInFile == 1 ? "1 row in this file." : "\(summary.rowsInFile) rows in this file."
-		return [
-			inFile,
-			counted(summary.added, "rows will be added.", "row will be added."),
-			counted(summary.importedBefore, "rows were imported before and are left out.", "row was imported before and is left out."),
-			counted(summary.matchedLeftOut, "rows match entries you made and are left out.", "row matches an entry you made and is left out."),
+		[
+			rowsAdded(inFile: summary.rowsInFile, added: summary.added),
+			leftOut(importedBefore: summary.importedBefore, matched: summary.matchedLeftOut),
 			summary.added == 0 ? nil : moneyTotals(moneyIn: summary.moneyIn, moneyOut: summary.moneyOut, format: format)
 		].compactMap { $0 }
+	}
+
+	/// "This file has 12 rows, and we'll add 10 of them."
+	static func rowsAdded(inFile: UInt32, added: UInt32) -> String {
+		let file = inFile == 1 ? "This file has 1 row" : "This file has \(inFile) rows"
+		let adding = switch added {
+		case 0: inFile == 1 ? "we won't add it" : "we won't add any of them"
+		case inFile: inFile == 1 ? "we'll add it" : "we'll add all \(inFile)"
+		default: "we'll add \(added) of them"
+		}
+		return "\(file), and \(adding)."
+	}
+
+	/// "We're leaving out 1 that was imported before and 2 that match entries you made."
+	static func leftOut(importedBefore: UInt32, matched: UInt32) -> String? {
+		let reasons = [
+			importedBefore == 0 ? nil : importedBefore == 1 ? "1 that was imported before" : "\(importedBefore) that were imported before",
+			matched == 0 ? nil : matched == 1 ? "1 that matches an entry you made" : "\(matched) that match entries you made"
+		].compactMap { $0 }
+		return reasons.isEmpty ? nil : "We're leaving out \(reasons.joined(separator: " and "))."
 	}
 
 	/// CL12, after the import.
 	public static func possiblePairs(_ count: Int) -> String {
 		count == 1
-			? "We found 1 pair that looks like money moved between accounts."
-			: "We found \(count) pairs that look like money moved between accounts."
+			? "We found 1 pair. If you check it, it becomes a single move between two accounts."
+			: "We found \(count) pairs, and each one you check becomes a single move between two accounts."
 	}
 
 	public static func balanceOffered(_ balance: ImportLedgerBalance, format: MoneyFormat) -> String {

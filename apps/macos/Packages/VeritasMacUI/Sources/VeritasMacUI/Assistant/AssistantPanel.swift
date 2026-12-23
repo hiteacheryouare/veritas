@@ -180,7 +180,7 @@ struct AssistantPanel: View {
 
 	private var composer: some View {
 		HStack(alignment: .bottom, spacing: Spacing.s2) {
-			TextField("Ask about this budget", text: $model.draft, axis: .vertical)
+			TextField(MagicMoneyWords.askField, text: $model.draft, axis: .vertical)
 				.lineLimit(1...5)
 				.veritasField()
 				.focused($isFieldFocused)

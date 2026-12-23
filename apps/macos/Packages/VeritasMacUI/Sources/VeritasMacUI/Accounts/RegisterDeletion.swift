@@ -24,14 +24,13 @@ struct RegisterDeletion: ViewModifier {
 			isPresented: Binding(get: { !rows.isEmpty }, set: { if !$0 { rows = [] } }),
 			message: message
 		) {
-			Button(rows.count == 1 ? "Delete Transaction" : "Delete \(rows.count) Transactions", role: .destructive) {
+			ConfirmButton(rows.count == 1 ? "Delete Transaction" : "Delete \(rows.count) Transactions", role: .destructive) {
 				Self.delete($rows, from: register, in: workspace, toasts: toasts)
 			}
+			.accessibilityIdentifier("register.delete.confirm")
 		}
 	}
 
-	/// Clearing `rows` closes the confirm here, not in the button's style: an
-	/// accessibility press, as VoiceOver makes, runs this action and skips the style.
 	static func delete(_ rows: Binding<[RegisterRow]>, from register: RegisterModel, in workspace: WorkspaceModel, toasts: ToastCenter?) {
 		let ids = rows.wrappedValue.map(\.id)
 		rows.wrappedValue = []

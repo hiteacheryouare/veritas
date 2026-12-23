@@ -39,7 +39,7 @@ public enum ProposalWords {
 		switch state {
 		case .pending: nil
 		case .approved: "Approved"
-		case .rejected: "Declined"
+		case .rejected: "Dismissed"
 		}
 	}
 
@@ -60,7 +60,12 @@ public enum ProposalWords {
 	}
 
 	public static func noMatch(kind: ProposalRefKind, asked: String) -> String {
-		"No \(noun(kind)) named \u{201C}\(asked)\u{201D}."
+		"We couldn't find \(article(noun(kind))) named \u{201C}\(asked)\u{201D}."
+	}
+
+	/// "an envelope", "a goal".
+	public static func article(_ noun: String) -> String {
+		"\(noun.first.map { "aeiou".contains($0) } == true ? "an" : "a") \(noun)"
 	}
 
 	public static func noun(_ kind: ProposalRefKind) -> String {

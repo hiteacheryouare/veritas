@@ -55,7 +55,7 @@ struct VeritasAIPluginTests {
 			Issue.record("the read should fail")
 		} catch {
 			let wrapped = LanguageModelSession.ToolCallError(tool: tool, underlyingError: error)
-			#expect(ModelFailure.message(for: wrapped) == "Couldn't read the budget. The disk is full.")
+			#expect(ModelFailure.message(for: wrapped) == "Mo Nee couldn't read the budget. The disk is full.")
 		}
 	}
 }

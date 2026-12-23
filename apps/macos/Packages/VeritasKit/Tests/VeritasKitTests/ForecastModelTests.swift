@@ -58,7 +58,7 @@ final class ForecastFakeSession: BudgetSession, @unchecked Sendable {
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast {
 		asked.append(scenarioIDs)
 		return ForecastSamples.forecast(today: today, scenarios: scenarioIDs.map { id in
-			ForecastSamples.projection(id: id, name: id.uppercased(), shift: -10_000, laptopText: id == "b" ? "ETA January 2027" : "ETA March 2027")
+			ForecastSamples.projection(id: id, name: id.uppercased(), shift: -10_000, laptopText: id == "b" ? "Around January 2027" : "Around March 2027")
 		})
 	}
 
@@ -91,7 +91,7 @@ final class ForecastFakeLibrary: BudgetLibrary, @unchecked Sendable {
 enum ForecastSamples {
 	static let november = Month(year: 2026, month: 11)
 
-	static func projection(id: String?, name: String, shift: Int64, laptopText: String = "ETA March 2027") -> ForecastProjection {
+	static func projection(id: String?, name: String, shift: Int64, laptopText: String = "Around March 2027") -> ForecastProjection {
 		let months = (0...12).map { offset in
 			ForecastMonth(month: november.adding(months: offset), knownNetIncome: 0, baselinedNetFlow: 0, scenarioNetIncome: shift, netIncome: 0, netWorth: 1_000_000 + Int64(offset) * 50_000 + shift)
 		}
@@ -109,7 +109,7 @@ enum ForecastSamples {
 	static func forecast(today: String, scenarios: [ForecastProjection]) -> Forecast {
 		Forecast(
 			today: today, netWorthToday: 1_000_000, accountsToday: [], baseline: projection(id: nil, name: "", shift: 0), scenarios: scenarios,
-			bandMethod: .residuals, bandLabel: "80% band from 14 past months", baselines: [], knownFlows: [], loans: [], unforecast: [], shortfalls: [],
+			bandMethod: .residuals, bandLabel: "80% range from 14 past months", baselines: [], knownFlows: [], loans: [], unforecast: [], shortfalls: [],
 			possibleDoubleCounts: [], notForecastNote: nil, assetPurchaseNote: nil
 		)
 	}
@@ -179,8 +179,8 @@ struct ForecastModelTests {
 		model.setCompared("b", true)
 		await model.load()
 		let row = try #require(model.goalRows.first)
-		#expect(row.text == "ETA March 2027")
-		#expect(row.whatIfs == [ForecastModel.GoalRow.WhatIf(index: 1, name: "B", text: "ETA January 2027")])
+		#expect(row.text == "Around March 2027")
+		#expect(row.whatIfs == [ForecastModel.GoalRow.WhatIf(index: 1, name: "B", text: "Around January 2027")])
 	}
 
 	@Test func applyingSendsOneCommandWithToday() async throws {

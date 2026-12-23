@@ -36,10 +36,10 @@ struct ToBudgetWordsTests {
 	@Test func tb_1_3_aRowThatCantActSaysWhy() {
 		let words = { (block: ToBudgetBlock) in ToBudgetWords.subtitle(self.plan([], envelopes: 0, total: 0, block: block), counting: .envelopes, format: self.format) }
 		#expect(words(.zero) == "To Budget is $0.00")
-		#expect(words(.overbudgeted(amount: 5_000)) == "Overbudgeted by $50.00. Move budget from an envelope to cover it.")
+		#expect(words(.overbudgeted(amount: 5_000)) == "Overbudgeted by $50.00 until you move budget from an envelope to cover it.")
 		#expect(words(.nothingUnderfunded) == "Nothing is underfunded")
 		#expect(words(.noGoalNeedsFunding) == "No active goal needs funding")
-		#expect(words(.notCurrentMonth) == "Goals are funded for the current month only.", "TB-1.4, TB-8 example 8")
+		#expect(words(.notCurrentMonth) == "You can fund goals in the current month only.", "TB-1.4, TB-8 example 8")
 	}
 
 	@Test func tb_2_3_aRowWithOnlyHiddenEnvelopesStillCountsThem() {
@@ -54,7 +54,7 @@ struct ToBudgetWordsTests {
 		#expect(ToBudgetWords.fill(fill("Gas", need: 3_000, amount: 3_000), format: format) == "$30.00")
 		let goals = plan([laptop], envelopes: 1, total: 10_000, skipped: [ToBudgetSkip(goalId: "someday", name: "Someday", reason: .noTargetDate)])
 		#expect(ToBudgetWords.subtitle(goals, counting: .goals, format: format) == "1 goal, $100.00", "TB-4.5")
-		#expect(ToBudgetWords.notes(goals) == ["1 goal skipped: no target date"], "TB-4.3")
+		#expect(ToBudgetWords.notes(goals) == ["1 goal skipped because it has no target date"], "TB-4.3")
 	}
 
 	@Test func tb_8_example_10_aGoalLineNamesTheStoredGoalAsItsSource() {

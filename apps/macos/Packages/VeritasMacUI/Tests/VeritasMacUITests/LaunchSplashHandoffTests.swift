@@ -8,6 +8,7 @@ import VeritasKit
 /// The launch logo's move onto the sidebar's lockup (design/motion.md, launch),
 /// measured offscreen in a window that is never shown.
 @MainActor
+@Suite(.processGlobals)
 struct LaunchSplashHandoffTests {
 	static let window = CGRect(x: 0, y: 0, width: 1200, height: 760)
 	static let sidebar = CGRect(

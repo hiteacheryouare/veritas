@@ -17,9 +17,16 @@ public final class ToastCenter {
 	var isHovered = false {
 		didSet { if !isHovered { schedule() } }
 	}
-	private var expiry: Task<Void, Never>?
+	private(set) var expiry: Task<Void, Never>?
+	private let clock: any Clock<Duration>
 
-	public init() {}
+	public init() {
+		clock = ContinuousClock()
+	}
+
+	init(clock: any Clock<Duration>) {
+		self.clock = clock
+	}
 
 	/// Shows "Deleted 3 transactions · Undo". `undo` runs from the button or ⌘Z while it shows.
 	/// `tag` names the change the toast can take back, so `clear(unlessTagged:)` can retire it once another change lands.
@@ -47,8 +54,9 @@ public final class ToastCenter {
 	private func schedule() {
 		expiry?.cancel()
 		guard let id = current?.id else { return }
+		let clock = clock
 		expiry = Task { [weak self] in
-			try? await Task.sleep(for: .seconds(Motion.Duration.toast))
+			try? await clock.sleep(for: .seconds(Motion.Duration.toast))
 			guard let self, !Task.isCancelled, !self.isHovered, self.current?.id == id else { return }
 			self.current = nil
 		}

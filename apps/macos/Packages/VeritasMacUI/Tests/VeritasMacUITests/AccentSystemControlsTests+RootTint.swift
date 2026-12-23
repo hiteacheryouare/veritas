@@ -121,7 +121,7 @@ extension AccentSystemControlsTests {
 		var body: some View {
 			TakeoverHost(center: center) {
 				PresentedOnce(size: .small) {
-					TakeoverDialog("Match the columns") {
+					TakeoverDialog("Which column is which?") {
 						Toggle("First line is the header", isOn: .constant(true))
 					}
 				}

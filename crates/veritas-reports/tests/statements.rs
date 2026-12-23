@@ -584,7 +584,7 @@ fn st3_one_account_group_turns_the_type_headings_off() {
 #[test]
 fn st3_the_fallback_heading_is_chosen_within_st2s_side() {
 	// Option B: an off-budget loan paid past zero is an asset by ST-2, so it
-	// sits under Investments & Other assets, never Loans, and totals don't move.
+	// sits under Investments & other assets, never Loans, and totals don't move.
 	let mut book = master();
 	book.budget
 		.account_meta
@@ -663,7 +663,7 @@ fn st3_type_heading_ids_are_stable() {
 		[
 			("type.cash", "Cash"),
 			("type.credit", "Credit"),
-			("type.investments", "Investments & Other assets"),
+			("type.investments", "Investments & other assets"),
 			("type.loans", "Loans"),
 		]
 	);

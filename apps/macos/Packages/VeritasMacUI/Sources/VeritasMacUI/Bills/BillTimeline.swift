@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VeritasCore
 import VeritasDesign
@@ -8,6 +9,7 @@ struct BillTimeline: View {
 	let model: BillsModel
 
 	var body: some View {
+		let routeWidth = routeWidth
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			if model.timeline.isEmpty {
 				Moment("Nothing due in the next 60 days", emoji: "🎉")
@@ -20,7 +22,7 @@ struct BillTimeline: View {
 					SectionTitle(BillWords.month(month.month))
 					GroupedRows {
 						ForEach(Array(month.bills.enumerated()), id: \.offset) { index, item in
-							TimelineRow(item: item, model: model)
+							TimelineRow(item: item, model: model, routeWidth: routeWidth)
 							if index < month.bills.count - 1 {
 								Divider().padding(.leading, Spacing.s4)
 							}
@@ -32,11 +34,26 @@ struct BillTimeline: View {
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("bills.timeline")
 	}
+
+	private var routeWidth: CGFloat {
+		Self.routeWidth(model.timeline.compactMap { model.bill($0.billId).map(model.route) })
+	}
+
+	/// The route column is as wide as the widest route shown, up to `widestRoute`,
+	/// so short routes leave the room to the names.
+	static func routeWidth(_ routes: [String]) -> CGFloat {
+		let font = NSFont.systemFont(ofSize: TextSize.body.rawValue)
+		let widest = routes.map { NSAttributedString(string: $0, attributes: [.font: font]).size().width }.max() ?? 0
+		return min(ceil(widest), widestRoute)
+	}
+
+	static let widestRoute: CGFloat = 210
 }
 
 private struct TimelineRow: View {
 	let item: UpcomingBill
 	let model: BillsModel
+	let routeWidth: CGFloat
 
 	private var bill: BillSummary? { model.bill(item.billId) }
 	private var name: String { item.name ?? item.payeeName ?? "Unnamed bill" }
@@ -54,7 +71,7 @@ private struct TimelineRow: View {
 			Text(bill.map(model.route) ?? "")
 				.foregroundStyle(.textSecondary)
 				.lineLimit(1)
-				.frame(width: 210, alignment: .leading)
+				.frame(width: routeWidth, alignment: .leading)
 			Text(item.status == .upcoming ? "" : BillWords.status(item.status, isIncome: item.isIncome))
 				.font(.text(.caption))
 				.foregroundStyle(item.status == .missed ? AnyShapeStyle(.danger) : AnyShapeStyle(.textSecondary))

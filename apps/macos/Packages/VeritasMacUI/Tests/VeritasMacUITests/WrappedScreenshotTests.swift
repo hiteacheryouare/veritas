@@ -199,7 +199,7 @@ struct WrappedScreenshotTests {
 	@Test func anEmptyYearIsTheOpeningAlone() async throws {
 		let (_, model) = await model(year: 2024)
 		#expect(model.moments.map(\.kind) == [.opening])
-		#expect(model.moment?.detail == "No data for 2024.")
+		#expect(model.moment?.detail == "Nothing was recorded in 2024.")
 		try render(WrappedMomentView(moment: try #require(model.moment), style: .story), named: "story-empty", size: CGSize(width: 1400, height: 900))
 	}
 

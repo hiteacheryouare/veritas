@@ -67,17 +67,17 @@ fn refusal(data: &BudgetData, id: &CategoryId) -> Result<Option<String>, CoreErr
 		.get(&category.group)
 		.is_some_and(|group| group.is_income);
 	if category.is_income || income_group {
-		return Ok(Some("An income category can't be a goal.".to_owned()));
+		return Ok(Some("An income envelope can't be a goal.".to_owned()));
 	}
 	let kind = match data.category_kind(id) {
-		CategoryKind::DebtPrincipal => Some("debt principal"),
+		CategoryKind::DebtPrincipal => Some("debt paydown"),
 		CategoryKind::Savings => Some("savings"),
-		CategoryKind::Income => return Ok(Some("An income category can't be a goal.".to_owned())),
+		CategoryKind::Income => return Ok(Some("An income envelope can't be a goal.".to_owned())),
 		CategoryKind::Expense => None,
 	};
 	if let Some(kind) = kind {
 		return Ok(Some(format!(
-			"A goal's envelope has to be an expense envelope. {} is set to {kind}.",
+			"Only a spending envelope can be a goal, and {} is set to {kind}.",
 			category.name
 		)));
 	}
@@ -95,7 +95,12 @@ fn refusal(data: &BudgetData, id: &CategoryId) -> Result<Option<String>, CoreErr
 		goals.id != category.group
 			&& categories::ensure_free_name(data, &goals.id, &category.name, Some(id)).is_err()
 	});
-	Ok(clash.then(|| super::goal::RENAME_FIRST.to_owned()))
+	Ok(clash.then(|| {
+		format!(
+			"The Goals group already has an envelope named {}. Rename one of them first.",
+			category.name
+		)
+	}))
 }
 
 /// What the Turn into Goal sheet shows for one envelope (GOAL-11.2).

@@ -4533,7 +4533,7 @@ pub(crate) mod tests {
 		}) {
 			Err(FfiError::Invalid { message }) => assert_eq!(
 				message,
-				"This category is now a savings category. Change it back to an expense category to reopen this goal."
+				"This envelope is now set to savings. Set it back to spending to reopen this goal."
 			),
 			other => panic!("{other:?}"),
 		}

@@ -40,7 +40,7 @@ struct RealCoreForecastTests {
 			#expect(forecast.baseline.months.count == 13)
 			#expect(forecast.baseline.horizons.map(\.months) == ForecastModel.horizons)
 			#expect(forecast.bandMethod != .noHistory, "the fixture has more than a year of history")
-			#expect(forecast.bandLabel.hasPrefix("80% band from") || forecast.bandLabel.hasPrefix("Based on"), "\(forecast.bandLabel)")
+			#expect(forecast.bandLabel.hasPrefix("80% range from") || forecast.bandLabel.hasPrefix("Based on"), "\(forecast.bandLabel)")
 			for horizon in forecast.baseline.horizons {
 				let low = try #require(horizon.bandLow), high = try #require(horizon.bandHigh)
 				#expect(low <= horizon.netWorth && horizon.netWorth <= high, "\(horizon.months) months")
@@ -116,6 +116,7 @@ struct RealCoreForecastTests {
 			await budget.workspace.undo()
 			await model.load()
 			#expect(model.scenarios.map(\.name) == ["Longer vacation"])
+			#expect(model.scenarios.first?.events.map(\.change) == [Self.trip], "its event comes back with it, as the delete confirm says")
 		}
 	}
 

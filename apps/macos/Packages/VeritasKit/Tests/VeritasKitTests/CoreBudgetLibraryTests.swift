@@ -155,7 +155,7 @@ struct CoreBudgetLibraryTests {
 		let overview = try await session.overview()
 		#expect(!overview.accounts.isEmpty)
 		#expect(overview.accountGroups.allSatisfy { !$0.accounts.isEmpty })
-		#expect(Set(overview.accountGroups.map(\.name)).isSubset(of: ["Cash", "Credit", "Investments & Other assets", "Loans"]))
+		#expect(Set(overview.accountGroups.map(\.name)).isSubset(of: ["Cash", "Credit", "Investments & other assets", "Loans"]))
 		for group in overview.accountGroups {
 			#expect(group.isLiability == ["Credit", "Loans"].contains(group.name), "\(group.name): ST-9.1 places Credit and Loans as liabilities")
 		}
@@ -197,13 +197,13 @@ struct CoreBudgetLibraryTests {
 		#expect(groups["Cash"] == ["Checking"])
 		#expect(groups["Credit"] == ["Visa"])
 		#expect(groups["Loans"] == ["Car loan"])
-		#expect(groups["Investments & Other assets"]?.count == 1, "the 401(k)")
+		#expect(groups["Investments & other assets"]?.count == 1, "the 401(k)")
 		// ST-9.1: the core places Credit and Loans as liabilities; the balance graph reads this.
 		let liability = Dictionary(uniqueKeysWithValues: overview.accountGroups.map { ($0.name, $0.isLiability) })
 		#expect(liability["Loans"] == true, "a loan is a liability")
 		#expect(liability["Credit"] == true, "a card is a liability")
 		#expect(liability["Cash"] == false)
-		#expect(liability["Investments & Other assets"] == false)
+		#expect(liability["Investments & other assets"] == false)
 		let balances = Dictionary(uniqueKeysWithValues: overview.accounts.map { ($0.name, $0.balance) })
 		#expect(balances["Checking"] == 214_018)
 		#expect(balances["Visa"] == -61_233)
@@ -310,7 +310,7 @@ struct CoreBudgetLibraryTests {
 		let outcome = await here.saveDocument()
 		#expect(outcome == .stopped(.changedOnDisk(name: "Household")))
 		#expect(try await here.overview().documentNotice == .changedOnDisk(name: "Household"))
-		#expect(DocumentNotice.changedOnDisk(name: "Household").message == "Household.veritas changed on disk, so we stopped saving to it.")
+		#expect(DocumentNotice.changedOnDisk(name: "Household").message == "Something else changed Household.veritas, so we stopped saving to it.")
 		await here.close()
 		#expect(try Data(contentsOf: file) == theirs, "the other Mac's save is still there, byte for byte")
 

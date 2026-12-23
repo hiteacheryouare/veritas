@@ -1150,7 +1150,7 @@ fn an_overpaid_card_is_still_a_card_and_an_overpaid_loan_is_still_a_loan() {
 		"the credit sentence is printed"
 	);
 	assert!(
-		lines.contains(&"Loan: A debt outside your budget: a payment into it is Debt paydown only under a debt principal category."),
+		lines.contains(&"Loan: A debt outside your budget: a payment into it is Debt paydown only under a debt paydown envelope."),
 		"the loan sentence is printed"
 	);
 }

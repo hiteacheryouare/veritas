@@ -161,7 +161,7 @@ private struct LoanSplit: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Text("How much is principal, and how much is interest?")
 				.font(.text(.heading, weight: .semibold))
-			Explainer("Interest is what the lender charges. Principal is the part that lowers what you owe.")
+			Explainer("Interest is what the lender charges, and principal is the part that lowers what you owe.")
 			GroupedRows {
 				HStack(spacing: Spacing.s3) {
 					Text("Interest")

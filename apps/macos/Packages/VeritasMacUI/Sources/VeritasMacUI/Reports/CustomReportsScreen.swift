@@ -139,7 +139,7 @@ struct CustomReportPane: View {
 						if let view = model.shown {
 							CustomReportDetail(view: view, format: model.format)
 						} else if model.isEditing, let problem = model.previewProblem {
-							Text("Couldn't preview: \(problem)")
+							Text("We couldn't preview this report. \(problem)")
 								.foregroundStyle(.textSecondary)
 								.frame(maxWidth: .infinity, minHeight: 200)
 								.accessibilityIdentifier("customReport.previewProblem")

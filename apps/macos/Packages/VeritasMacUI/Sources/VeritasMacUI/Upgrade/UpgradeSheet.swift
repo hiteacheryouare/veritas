@@ -261,10 +261,10 @@ struct UpgradeSheet: View {
 
 	static func overviewLine(_ conversion: MigrationConversion, count: Int) -> String {
 		switch conversion {
-		case .report: count == 1 ? "1 report shown as the Net worth card" : "\(count) reports shown as the Net worth card"
+		case .report: count == 1 ? "1 report that matches the Net worth card" : "\(count) reports that match the Net worth card"
 		case .goal: count == 1 ? "1 envelope that looks like a goal" : "\(count) envelopes that look like goals"
 		case .kind: count == 1 ? "1 envelope marked as debt or savings" : "\(count) envelopes marked as debt or savings"
-		case .bill: count == 1 ? "1 bill named" : "\(count) bills named"
+		case .bill: count == 1 ? "1 bill we can name" : "\(count) bills we can name"
 		}
 	}
 }
@@ -349,7 +349,7 @@ private struct UpgradeRow: View {
 			}
 			if suggestion.conversion == .kind, isTicked {
 				Picker("Kind", selection: Binding(get: { model.kind(for: suggestion) }, set: { model.kinds[suggestion.key] = $0 })) {
-					Text("Debt principal").tag(CategoryKind.debtPrincipal)
+					Text("Debt paydown").tag(CategoryKind.debtPrincipal)
 					Text("Savings").tag(CategoryKind.savings)
 				}
 				.pickerStyle(.radioGroup)
@@ -459,8 +459,8 @@ struct UpgradeQuestionSheet: View {
 
 	private var title: String {
 		switch question {
-		case .kind: "Revert this envelope's kind?"
-		case .group: "Move it to a group"
+		case .kind: "Count this envelope as spending again?"
+		case .group: "Which group should it go in?"
 		}
 	}
 }

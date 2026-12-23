@@ -12,7 +12,7 @@ import VeritasKit
 /// agent tools make, runs only the button's own action. That action has to
 /// close the confirm too.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct RegisterDeleteConfirmTests {
 	@Observable final class Doomed {
 		var rows: [RegisterRow] = []
@@ -50,6 +50,25 @@ struct RegisterDeleteConfirmTests {
 
 		#expect(await window.until { window.center.entries.isEmpty }, "the confirm closed")
 		#expect(await window.until { toasts.current?.message == "Deleted the transaction" }, "the toast offers it back")
+		await register.load()
+		#expect(!register.loadedRows.contains { $0.id == row.id }, "the row is gone")
+	}
+
+	@Test func pressingDeleteTheWayVoiceOverDoesDeletesTheRowAndClosesTheConfirm() async throws {
+		let (workspace, register) = await register()
+		let row = try #require(register.loadedRows.first { !$0.isTransfer && $0.lines.isEmpty })
+		let doomed = Doomed()
+		let toasts = ToastCenter()
+		let window = TakeoverWindow { Deleting(doomed: doomed, register: register, workspace: workspace).environment(toasts) }
+		defer { window.close() }
+		doomed.rows = [row]
+		#expect(await window.until { window.center.entries.count == 1 }, "the confirm opened")
+
+		try await ConfirmButtonPressTests.press("register.delete.confirm", in: window)
+
+		#expect(await window.until { window.center.entries.isEmpty }, "the confirm closed")
+		#expect(await window.until { toasts.current?.message == "Deleted the transaction" }, "the toast offers it back")
+		#expect(doomed.rows.isEmpty)
 		await register.load()
 		#expect(!register.loadedRows.contains { $0.id == row.id }, "the row is gone")
 	}

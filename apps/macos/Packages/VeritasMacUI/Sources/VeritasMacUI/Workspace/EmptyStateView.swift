@@ -55,7 +55,7 @@ enum BudgetSource: String, CaseIterable, Identifiable {
 		case .fresh: "Start from scratch and answer a few questions to set it up."
 		case .actual: "The .zip from Export data in Actual's settings."
 		case .ynab: "The plan and register files from YNAB's export."
-		case .bankFile: "An OFX or QIF file from your bank's website."
+		case .bankFile: "An OFX, QFX or QIF file from your bank's website."
 		case .appCsv: "Mint, Monarch, Copilot, or any CSV with an account column."
 		case .veritas: "A budget file saved by Veritas, on this Mac or a shared drive."
 		}
