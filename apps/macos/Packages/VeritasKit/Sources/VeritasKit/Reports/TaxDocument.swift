@@ -8,7 +8,7 @@ import VeritasCore
 public struct TaxDocument: Hashable, Sendable {
 	public static let title = "Tax summary"
 	/// TAX-5's PDF footer.
-	public static let footer = "We put this together from your own envelopes and tags, and it isn't tax advice."
+	public static let footer = "We put this together from your own envelopes and tags. It isn't tax advice."
 	public static let limitsTitle = "Known limits"
 	public static let conflictsTitle = "Needs a decision"
 	/// Under Needs a decision: these rows show the amount as recorded, where
