@@ -938,7 +938,16 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	}
 
 	func resolve(_ bookmark: Data) throws -> ResolvedBookmark { try system.resolve(bookmark) }
-	func bookmark(for url: URL) throws -> Data { try system.bookmark(for: url) }
+	private var _beforeBookmark: ((URL) -> Void)?
+	/// Runs as a bookmark is asked for, before it is made.
+	var beforeBookmark: ((URL) -> Void)? {
+		get { lock.withLock { _beforeBookmark } }
+		set { lock.withLock { _beforeBookmark = newValue } }
+	}
+	func bookmark(for url: URL) throws -> Data {
+		beforeBookmark?(url)
+		return try system.bookmark(for: url)
+	}
 	func startAccessing(_ url: URL) -> Bool { system.startAccessing(url) }
 	func stopAccessing(_ url: URL) { system.stopAccessing(url) }
 	func exists(_ url: URL) -> Bool { system.exists(url) }
