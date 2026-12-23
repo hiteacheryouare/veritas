@@ -147,7 +147,8 @@ struct AIAppAccessDetails: View {
 		case "bills": "Read bills"
 		case "net_profit": "Read Net Profit"
 		case "transactions": "Read transactions"
-		case "proposal_format": "Read how to send Suggestions"
+		case "snapshot": "Read the snapshot"
+		case "proposal_format", "proposal_prompt": "Read how to send Suggestions"
 		case "propose": "Sent Suggestions"
 		case "proposal_status": "Checked on Suggestions"
 		default: tool
