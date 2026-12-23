@@ -143,6 +143,46 @@ struct RealCoreRulesTests {
 		}
 	}
 
+	/// Actual's `Condition.serialize` and `Action.serialize` (condition.ts:467-475,
+	/// action.ts:403-410) store a boolean as JSON `true` or `false`.
+	@Test func yesAndNoAreStoredAsActualsTrueAndFalseAndReadBackTheSame() async throws {
+		try await RealBudget.with { budget in
+			let model = await rules(budget)
+			let before = Set(model.rules.map(\.id))
+			model.startNew()
+			model.editing?.draft = RuleDraft(
+				stage: .default, conditionsOp: .and,
+				conditions: [
+					RuleCondition(field: .importedPayee, op: .contains, value: .text(text: Self.hardwareStore)),
+					RuleCondition(field: .reconciled, op: .is, value: .bool(value: false))
+				],
+				actions: [set(.cleared, .bool(value: true))]
+			)
+			#expect(await model.save(), "\(String(describing: model.editing?.problem))")
+			let created = try #require(model.rules.first { !before.contains($0.id) })
+			#expect(RuleWords.value(created.conditions[1].value, on: .reconciled, names: .empty, format: MoneyFormat()) == "No")
+			#expect(RuleWords.value(created.actions[0].value, on: .cleared, names: .empty, format: MoneyFormat()) == "Yes")
+
+			let stored = [[
+				#"[{"op":"contains","field":"imported_description","value":"Hardware Store","type":"string"},{"op":"is","field":"reconciled","value":false,"type":"boolean"}]"#,
+				#"[{"op":"set","field":"cleared","value":true,"type":"boolean"}]"#
+			]]
+			let query = "SELECT conditions, actions FROM rules WHERE id = '\(created.id)'"
+			let written = try await budget.sqlite(query)
+			#expect(written == stored, "\(written)")
+
+			try await budget.reimport(editedWith: "SELECT 1")
+			let reread = await rules(budget)
+			let back = try #require(reread.rules.first { $0.id == created.id })
+			#expect(back.conditions[1].value == .bool(value: false))
+			#expect(back.actions[0].value == .bool(value: true))
+			reread.edit(back)
+			#expect(await reread.save(), "\(String(describing: reread.editing?.problem))")
+			let rewritten = try await budget.sqlite(query)
+			#expect(rewritten == stored, "saving it again unchanged writes the same text: \(rewritten)")
+		}
+	}
+
 	@Test func anEmptyContainsLandsBesideTheSentence() async throws {
 		try await RealBudget.with { budget in
 			let model = await rules(budget)
