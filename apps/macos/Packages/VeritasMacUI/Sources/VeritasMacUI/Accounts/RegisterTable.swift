@@ -366,6 +366,7 @@ final class RegisterNSTable: NSTableView {
 	/// How a person's drag left the text columns splitting their share.
 	private(set) var chosenShares: [RegisterTable.Column: CGFloat] = [:]
 	private var isFitting = false
+	private var isTrackingDivider = false
 
 	func needs(_ widths: [RegisterTable.Column: CGFloat]) {
 		var grew = false
@@ -393,11 +394,21 @@ final class RegisterNSTable: NSTableView {
 		fitColumns()
 	}
 
+	/// A person pressed in the header. Until they let go, the columns aren't fitted
+	/// again: a wide drag widens the table past its clip view, and fitting then would
+	/// put back the widths the drag started from.
+	func columnDragBegan() -> [NSUserInterfaceItemIdentifier: CGFloat] {
+		isTrackingDivider = true
+		return columnWidths
+	}
+
 	/// A person let go of a column divider. A date or figure column they resized keeps
 	/// that width; the text columns split their share as they now stand, since AppKit
 	/// gives and takes from them during a drag. Then the columns fit again, so a wide
 	/// drag can't push the figures off the edge, and the register remembers the widths.
 	func columnDragEnded(changedFrom before: [NSUserInterfaceItemIdentifier: CGFloat]) {
+		isTrackingDivider = false
+		guard columnWidths != before else { return }
 		var changed = false
 		var textChanged = false
 		for column in tableColumns where !column.isHidden && column.width != before[column.identifier] {
@@ -446,7 +457,7 @@ final class RegisterNSTable: NSTableView {
 	/// less than their text needs; the text columns share what's left of the visible
 	/// width by their weights, down to their minimum. Past that the table scrolls sideways.
 	func fitColumns() {
-		guard !isFitting, let clip = enclosingScrollView?.contentView, clip.bounds.width > 0 else { return }
+		guard !isFitting, !isTrackingDivider, let clip = enclosingScrollView?.contentView, clip.bounds.width > 0 else { return }
 		let shown = tableColumns.compactMap { column in
 			RegisterTable.Column(rawValue: column.identifier.rawValue).flatMap { column.isHidden ? nil : (column, $0) }
 		}
@@ -641,9 +652,9 @@ final class ClosureMenuItem: NSMenuItem {
 /// sorts, or a drag that only moves a column, changes no width, so it tells the table nothing.
 final class RegisterHeaderView: NSTableHeaderView {
 	override func mouseDown(with event: NSEvent) {
-		let before = (tableView as? RegisterNSTable)?.columnWidths
+		guard let table = tableView as? RegisterNSTable else { return super.mouseDown(with: event) }
+		let before = table.columnDragBegan()
 		super.mouseDown(with: event)
-		guard let table = tableView as? RegisterNSTable, let before, table.columnWidths != before else { return }
 		table.columnDragEnded(changedFrom: before)
 	}
 }

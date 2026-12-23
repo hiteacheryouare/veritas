@@ -129,6 +129,28 @@ struct RegisterAmountFitTests {
 		#expect(table.frame.width <= clip.bounds.width + 0.5, "the text columns gave the room back: the table is \(table.frame.width) in \(clip.bounds.width)")
 	}
 
+	/// A very wide drag widens the table past its clip view, which fits the columns
+	/// again while the divider is still held. The drag still lands, held to the room
+	/// that keeps every figure whole.
+	@Test func aPayeeDragWiderThanTheWindowStopsWhereTheFiguresStillFit() async throws {
+		let (window, table) = try await register(.onBudget)
+		defer { window.close() }
+		let payee = try column(.payee, of: table)
+		let start = payee.width
+		let before = table.columnDragBegan()
+		payee.width += 2000
+		table.fitColumns()
+		window.layoutIfNeeded()
+		table.columnDragEnded(changedFrom: before)
+		let fit = try await settledFit(in: window)
+		#expect(fit.problems.isEmpty, "\(fit.problems)")
+		#expect(payee.width > start + 100, "Payee took the room the drag asked for, from \(start) to \(payee.width)")
+		let others = table.tableColumns.filter { !$0.isHidden && $0 !== payee && RegisterTable.Column(rawValue: $0.identifier.rawValue)?.sharesWidth == true }
+		#expect(others.allSatisfy { $0.width == $0.minWidth }, "the other text columns gave all they could: \(others.map { ($0.identifier.rawValue, $0.width, $0.minWidth) })")
+		let clip = try #require(table.enclosingScrollView?.contentView)
+		#expect(table.frame.width <= clip.bounds.width + 0.5, "the table is \(table.frame.width) in \(clip.bounds.width)")
+	}
+
 	// MARK: Remembered per register (Ryan: "Remember per register.")
 
 	@Test func widthsComeBackWhenThePersonReturnsToARegisterAndNoOtherRegisterTakesThem() async throws {
@@ -249,7 +271,7 @@ struct RegisterAmountFitTests {
 	private func drag(_ kind: RegisterTable.Column, by distance: CGFloat, in table: RegisterNSTable, window: NSWindow) async {
 		guard let column = table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(kind.rawValue)) else { return }
 		#expect(table.headerView is RegisterHeaderView, "the header reports the end of a drag")
-		let before = table.columnWidths
+		let before = table.columnDragBegan()
 		column.width += distance
 		table.columnDragEnded(changedFrom: before)
 		window.layoutIfNeeded()
