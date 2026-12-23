@@ -35,15 +35,15 @@ struct EnvelopeGroupView: View {
 				screen.newEnvelopeRequest = nil
 				isAdding = true
 			}
-			.popover(isPresented: $isAdding, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $isAdding, arrowEdge: .bottom) {
 				NamePrompt(title: "New envelope in \(group.name)", action: "Add Envelope", close: { isAdding = false }) { name in
 					await screen.createEnvelope(in: group.id, named: name)
 				}
 			}
-			.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $isEditingNote, arrowEdge: .bottom) {
 				GroupNotePopover(screen: screen, group: group, close: { isEditingNote = false })
 			}
-			.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $isRenaming, arrowEdge: .bottom) {
 				NamePrompt(title: "Rename group", action: "Rename", name: group.name, close: { isRenaming = false }) { name in
 					await screen.renameGroup(group.id, to: name)
 				}
@@ -103,8 +103,6 @@ struct EnvelopeGroupView: View {
 			// The multi-month name column is too narrow to keep room for it while it's hidden.
 			if !isMultiMonth || isHovered {
 				MoreMenu("More for \(group.name)", identifier: "group.\(group.id).more") { groupMenu }
-					.labelStyle(.iconOnly)
-					.fixedSize()
 					.opacity(isHovered ? 1 : 0)
 			}
 		}

@@ -150,8 +150,6 @@ private struct BillRow: View {
 				}
 				.billColumn(BillList.Column.last, alignment: .trailing, keeping: 0.75)
 				MoreMenu("More for \(name)", identifier: "bill.\(bill.id).more") { menu }
-					.labelStyle(.iconOnly)
-					.fixedSize()
 					.frame(width: BillList.Column.more)
 			}
 			.frame(height: Size.row)

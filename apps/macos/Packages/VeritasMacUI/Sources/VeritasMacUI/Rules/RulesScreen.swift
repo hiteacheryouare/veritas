@@ -145,8 +145,6 @@ private struct RuleRow: View {
 			MoreMenu(menuLabel, identifier: "rule.\(rule.id).menu") {
 				editableMenu
 			}
-			.labelStyle(.iconOnly)
-			.fixedSize()
 		case .bill(let scheduleId):
 			Button("Open Bill") { model.openBill(scheduleId) }
 				.buttonStyle(.accentLink)
@@ -160,7 +158,7 @@ private struct RuleRow: View {
 			.buttonStyle(.ghost)
 			.foregroundStyle(.moneyLow)
 			.accessibilityIdentifier("rule.\(rule.id).editInActual")
-			.popover(isPresented: $showsReasons, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $showsReasons, arrowEdge: .bottom) {
 				Text("This rule uses settings only Actual can edit: \(ListFormatter.localizedString(byJoining: reasons)).")
 					.font(.text(.body))
 					.fixedSize(horizontal: false, vertical: true)
