@@ -397,7 +397,7 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 	assert!(
 		second
 			.notes
-			.contains(&"Amounts not checked against what the AI saw.".to_owned())
+			.contains(&"The AI didn't say what these amounts were when it looked, so we couldn't check whether they've changed.".to_owned())
 	);
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &second, false) else {
 		panic!("the second change applies");
@@ -445,7 +445,7 @@ fn figures_the_ai_did_not_see_need_a_second_click() {
 	assert!(
 		!shown
 			.notes
-			.contains(&"Amounts not checked against what the AI saw.".to_owned())
+			.contains(&"The AI didn't say what these amounts were when it looked, so we couldn't check whether they've changed.".to_owned())
 	);
 	let ProposalApproval::NeedsConfirmation { card: again } = approve(&session, &id, &shown, false)
 	else {
