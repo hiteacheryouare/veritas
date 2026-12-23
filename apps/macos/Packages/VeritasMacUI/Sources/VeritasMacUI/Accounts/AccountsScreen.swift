@@ -460,7 +460,7 @@ struct CloseAccountSheet: View {
 						.accessibilityIdentifier("closeAccount.problem")
 				}
 			} else if account.total != 0 {
-				Text("Before it closes, the \(model.format.currency(account.total)) it still holds moves to the account you choose.")
+				Text("Before it closes, its balance of \(model.format.currency(account.total)) moves to the account you choose.")
 				Picker("Move it to", selection: $destination) {
 					Text("Choose an account").tag(String?.none)
 					ForEach(model.open.filter { $0.id != account.id }) { other in

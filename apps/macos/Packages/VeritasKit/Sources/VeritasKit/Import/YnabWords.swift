@@ -26,7 +26,7 @@ public enum YnabWords {
 	public static let acceptSuggested = "Accept Suggested"
 	public static let chooseType = "Choose a type"
 	public static let looksOffBudget = "Looks like an off-budget account."
-	public static let paymentPayee = "Your other accounts make payments to it in YNAB."
+	public static let paymentPayee = "In YNAB, transfers with this account are labeled Payment."
 
 	public static let incomeQuestion = "Which YNAB category holds your income?"
 	public static let incomeNone = "None of these is income"

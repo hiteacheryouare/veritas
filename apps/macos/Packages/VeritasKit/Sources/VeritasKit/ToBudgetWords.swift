@@ -108,7 +108,7 @@ public enum ToBudgetWords {
 	}
 
 	/// TB-2.7: shown with the plan while the budget may hold old-scale amounts.
-	public static let oldScalePlanNote = "Some amounts in this budget may have been saved in an older format, so these could be off by 100."
+	public static let oldScalePlanNote = "Some amounts in this budget may have been saved at an older scale, so these could be off by a factor of 100."
 
 	/// A confirm step's total line: "Total $300.00".
 	public static func total(_ plan: ToBudgetPlanView, format: MoneyFormat) -> String {
