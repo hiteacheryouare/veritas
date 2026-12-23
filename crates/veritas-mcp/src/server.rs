@@ -161,7 +161,7 @@ impl ServerHandler for Helper {
 				Some("How to write Suggestions for this budget."),
 				None,
 			)
-			.with_title("Veritas Suggestions instructions"),
+			.with_title("Suggesting changes to a Veritas budget"),
 		]))
 	}
 

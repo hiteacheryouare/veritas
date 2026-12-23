@@ -143,7 +143,7 @@ struct RealCoreRulesTests {
 		}
 	}
 
-	/// Actual's `Condition.serialize` and `Action.serialize` (condition.ts:453-460,
+	/// Actual's `Condition.serialize` and `Action.serialize` (condition.ts:467-475,
 	/// action.ts:403-410) store a boolean as JSON `true` or `false`.
 	@Test func yesAndNoAreStoredAsActualsTrueAndFalseAndReadBackTheSame() async throws {
 		try await RealBudget.with { budget in

@@ -95,18 +95,18 @@ pub fn list() -> Vec<Tool> {
 		},
 		Tool {
 			name: "propose",
-			description: "Send Suggestions to Veritas, where they wait for the person. Nothing changes until they approve each change there. Returns the proposalId and what Veritas found for each change.",
+			description: "Send Suggestions to Veritas. Nothing in the budget changes until the person approves each change there. Returns the proposalId and what Veritas found for each change.",
 			read_only: false,
 			input: json!({
 				"type": "object",
-				"properties": { "proposal": { "type": "object", "description": "The Suggestions, written as proposal_format describes." } },
+				"properties": { "proposal": { "type": "object", "description": "Your Suggestions as one whole object, exactly as proposal_format describes, not just its changes." } },
 				"required": ["proposal"],
 				"additionalProperties": false
 			}),
 		},
 		Tool {
 			name: "proposal_status",
-			description: "Whether the Suggestions sent from here are sent (not yet in Veritas), pending, approved, rejected (dismissed by the person) or refused, change by change. A pending change is stale when the budget no longer matches its expect.",
+			description: "Where the Suggestions sent from here stand, change by change: sent (not in Veritas yet), pending, approved, rejected (the person dismissed it) or refused. A pending change is stale when the budget no longer matches its expect.",
 			read_only: true,
 			input: json!({
 				"type": "object",

@@ -14,7 +14,7 @@
 //! so the fastest run is the one closest to what the code costs. Taking the
 //! middle run went over on CI half the time with no change to the code.
 //! An account's register is timed and printed but has no budget: on GitHub's
-//! runners it sat right at 50 ms with no code change behind it.
+//! runners it read about 51 ms against 50.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
