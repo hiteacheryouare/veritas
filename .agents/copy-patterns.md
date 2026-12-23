@@ -2,11 +2,11 @@
 
 VOICE.md says how Veritas sounds. This file shows how to get there, line by line, with examples from products that write well and from our own strings. Every "Before" is a real Veritas string; `.agents/copy-audit.md` has the rest.
 
-The products we learn from share one habit: each line tells you what's in front of you, why it matters, and what you can do, in sentences that join up the way speech does. Instructions sit inside that context. Nobody barks.
+The products we learn from share one habit: each line tells you what's in front of you, why it matters, and what you can do, in sentences that join up the way speech does. Instructions sit inside that context.
 
 ## 1. Titles name the thing or ask the question
 
-A title tells you where you are. When it gives an order instead, the body has to give a second order, and the screen reads as two commands in a row. Name the thing, ask the question the screen answers, or state what's true. "Name your budget" is the one imperative title VOICE.md keeps, because the screen holds nothing but that field.
+A title tells you where you are. When it gives an order instead, the body has to give a second order, and the screen reads as two commands in a row. Name the thing, ask the question the screen answers, or state what's true. Most titles should be names. Save a question for a screen that really asks the reader to decide one thing, and don't put questions on back-to-back screens. "Name your budget" is the one imperative title VOICE.md keeps, because the screen holds nothing but that field.
 
 Seen in:
 - Shopify's empty states: "No customers yet" ([shopify.dev](https://shopify.dev/docs/api/app-home/patterns/compositions/empty-state.md))
@@ -15,8 +15,8 @@ Seen in:
 | Before | After |
 |---|---|
 | Here's a paycheck. Drag it into the envelopes. | Where would you put this paycheck? |
-| Drop your Actual budget here. | Where's your Actual export? |
-| Now place your money in envelopes. | Where should this month's money go? |
+| Drop your Actual budget here. | Your Actual export |
+| Now place your money in envelopes. | This month's envelopes |
 | Match the columns | Which column is which? |
 
 ## 2. The choppy imperative: title plus instruction fragments
@@ -24,7 +24,7 @@ Seen in:
 This is the failure Ryan keeps pointing at. The title gives an order, the line underneath gives two more, and each one stands alone. Fix the title first, because once it stops ordering, the single instruction left in the body usually reads fine as it is. Then make sure the body is one connected sentence that carries its own reason.
 
 Seen in:
-- "Save time by creating a document template that includes the styles, formats, and page layouts that you use most often. Then use the template whenever you create a new document." ([Microsoft](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice)) The benefit comes first and the instruction rides inside it.
+- "Save time by creating a document template that includes the styles, formats, and page layouts that you use most often. Then use the template whenever you create a new document." ([Microsoft](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice)) It leads with the benefit and puts the instruction inside it.
 - "Your email address is connected to 8 accounts. Set up a single login to switch between stores faster and log in less often." ([Shopify](https://shopify.dev/docs/apps/design/content/voice-and-tone)) First the situation, then the action, then what it gets you.
 
 | Before | After |
@@ -50,7 +50,6 @@ An instruction is fine when it's the thing the reader came to do. Trouble starts
 
 Seen in:
 - Shopify: "Teach merchants the "why" and "how" behind actions." ([Shopify](https://shopify.dev/docs/apps/design/content/voice-and-tone))
-- "Ready to buy? Contact us." in place of a sentence that walked through who to contact and when. ([Microsoft](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice))
 
 | Before | After |
 |---|---|
@@ -59,7 +58,7 @@ Seen in:
 
 ## 5. "Here's…" only when you're handing something over
 
-"Here's" is honest when the reader is about to get something they can use, like a tool, a list or a file. As a way to open a screen it's a stage whisper, and "That's…" is the same move. Ask the question the screen answers instead.
+"Here's" is honest when the reader is about to get something they can use, like a tool, a list or a file. As a way to open a screen it's a stage whisper, and "That's…" is the same move. Name what's on the screen, or ask the question it answers.
 
 Seen in:
 - Things: "If you want to jump right in, here's a little link builder tool to get you started" ([Cultured Code](https://culturedcode.com/things/support/articles/2803573/)). The "here's" hands over an actual tool.
@@ -74,7 +73,7 @@ Seen in:
 Labels, buttons, column heads and titles are supposed to be short, so a fragment is fine there. A line that explains something needs a verb and a subject. An explanation written as a fragment makes the reader fill in the missing words.
 
 Seen in:
-- Microsoft allows "short sentences and fragments" because they "are easier to scan and read" ([Microsoft](https://learn.microsoft.com/en-us/style-guide/brand-voice-above-all-simple-human)). The examples they give are headings and labels, not explanations.
+- Microsoft: "Short sentences and fragments are easier to scan and read." ([Microsoft](https://learn.microsoft.com/en-us/style-guide/brand-voice-above-all-simple-human)) That holds for labels, buttons and headings, which people scan. An explanation gets read, so it needs a whole sentence.
 
 | Before | After |
 |---|---|
@@ -87,7 +86,7 @@ Seen in:
 Lines like "nothing is lost", "saving keeps them" and "stays on this Mac" answer a worry the reader didn't have, and they make the reader wonder whether they should worry. When a real risk exists, say exactly what happens. When the reader might be confused, say what's going on and nothing more.
 
 Seen in:
-- Shopify lists "Today's sales data might not be accurate, but don't worry, it's just temporary." as a don't, and gives "Some of today's sales data hasn't been updated yet. This will be fixed shortly." as the fix ([Shopify](https://shopify.dev/docs/apps/design/content/voice-and-tone)).
+- Shopify's don't is "Today's sales data might not be accurate, but don't worry…", which asks for trust without giving a fact. Its do opens with the fact: "Some of today's sales data hasn't been updated yet." ([Shopify](https://shopify.dev/docs/apps/design/content/voice-and-tone))
 
 | Before | After |
 |---|---|
@@ -157,8 +156,7 @@ Seen in:
 
 | Before | After |
 |---|---|
-| Nothing's due. Enjoy that. 🧾 | No bills on the calendar yet. 🧾 |
-| Start with the account your paycheck lands in. | The account your paycheck lands in is a good place to start. |
+| Nothing's due. Enjoy that. 🧾 | Cut it. It tells the reader how to feel, and "No bills on the calendar." already covers the quiet day. |
 
 ## 13. One name for each thing, and it's the glossary's
 
@@ -182,7 +180,7 @@ Apple's HIG says to avoid "we" "because it may be unclear who the "we" in questi
 
 ## 15. Don't trade one tic for another
 
-Rewrites made in bulk tend to grow a new habit. Watch for ", so" joining every pair of sentences, a question in every title, "Unlike X, this…" opening every caption, and sentences that chain three clauses to avoid a full stop. Joining sentences is meant to make them read like speech, not to get rid of periods. Read the screen out loud as a whole, not one line at a time.
+Rewrites made in bulk tend to grow a new habit. Watch for ", so" joining every pair of sentences ("X. Do Y." turned into "X, so do Y." is the same order with a comma), a question in every title, "Unlike X, this…" opening every caption, and sentences that chain three clauses to avoid a full stop. Joining sentences is meant to make them read like speech, not to get rid of periods. Read the screen out loud as a whole, not one line at a time.
 
 | Before (an over-joined draft) | After |
 |---|---|
