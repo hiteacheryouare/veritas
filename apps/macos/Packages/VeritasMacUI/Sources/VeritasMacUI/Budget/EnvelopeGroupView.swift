@@ -100,10 +100,9 @@ struct EnvelopeGroupView: View {
 				NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
 			}
 			Spacer(minLength: 0)
-			// The multi-month name column is too narrow to keep room for it while it's hidden.
-			if !isMultiMonth || isHovered {
+			// A group's name is often long, so the menu takes no room until it shows.
+			if isHovered {
 				MoreMenu("More for \(group.name)", identifier: "group.\(group.id).more") { groupMenu }
-					.opacity(isHovered ? 1 : 0)
 			}
 		}
 	}
@@ -131,7 +130,7 @@ struct EnvelopeGroupView: View {
 				.padding(.horizontal, Spacing.s2)
 			}
 		} else {
-			EnvelopeGrid(dense: dense) {
+			EnvelopeGrid(dense: dense, nameSpansBar: true) {
 				title
 			} bar: {
 				Color.clear
