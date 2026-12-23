@@ -2778,7 +2778,7 @@ final class ManualLeaseClock: @unchecked Sendable {
 /// refresh() from inside one. A refresh that waited on itself hung here.
 extension DocumentConflictTests {
 	@MainActor
-	@Test(.timeLimit(.minutes(2)), arguments: 1...8)
+	@Test(.serialized, .timeLimit(.minutes(2)), arguments: 1...8)
 	func aReloadStormShowsEveryOtherMacSaveAndNeverHangs(seed: UInt64) async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
