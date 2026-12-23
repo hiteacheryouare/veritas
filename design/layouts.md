@@ -118,7 +118,7 @@ Copy speaks to the person in the second person or as plain instructions ("Name y
 ```
 
 Left pane:
-- Width 520 (fixed), padding 48 sides, 64 top below the progress line, 48 bottom.
+- Width 520 (fixed), padding 48 sides, 32 top below the progress line, 48 bottom. The footer gets a hairline on top only while the step scrolls under it.
 - The question in `text-headline` 28 semibold, max two lines. One sentence under it in `text-secondary`, max two lines.
 - Controls start 32 below. Choice tiles: two columns, 206 wide each, 12 gap, 88 tall, `surface-grouped`, `radius-section`; the selected one takes a 2 pt `accent.ring` and `accent.soft`.
 - Footer pinned to the bottom: Back (`secondary`, large) leading, Continue (`primary`, extraLarge) trailing. Return continues, Esc closes, ⌘[ goes back.

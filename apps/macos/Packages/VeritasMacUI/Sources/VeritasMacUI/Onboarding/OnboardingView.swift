@@ -13,6 +13,7 @@ struct OnboardingView: View {
 	var isCovered = false
 	/// Where the hello screen's lockup draws, for the launch logo to land on.
 	var lockupMoved: (CGRect) -> Void = { _ in }
+	@State private var titleBarHeight: CGFloat = 0
 
 	var body: some View {
 		GeometryReader { proxy in
@@ -30,7 +31,13 @@ struct OnboardingView: View {
 			.environment(\.onboardingLockupInQuestion, !isWide)
 		}
 		.background(Color.surfaceWindow.ignoresSafeArea())
-		.overlay(alignment: .topTrailing) { closeButton }
+		.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBarHeight = $0 }
+		.overlay(alignment: .topTrailing) {
+			closeButton
+				.padding(.top, titleBarHeight > Size.control ? (titleBarHeight - Size.control) / 2 : Spacing.s4)
+				.padding(.trailing, Spacing.s4)
+				.ignoresSafeArea(edges: .top)
+		}
 		.environment(\.onboardingBack, OnboardingBack(isEnabled: flow.canGoBack) {
 			Task { await flow.goBack() }
 		})
@@ -77,7 +84,6 @@ struct OnboardingView: View {
 		.help(OnboardingWords.Chrome.close)
 		.accessibilityLabel(OnboardingWords.Chrome.close)
 		.accessibilityIdentifier("onboarding.close")
-		.padding(Spacing.s4)
 	}
 
 	static func spokenTitle(_ step: OnboardingFlow.Step, source: OnboardingFlow.Source) -> String {
