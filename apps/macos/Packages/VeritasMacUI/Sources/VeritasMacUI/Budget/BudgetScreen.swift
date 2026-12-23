@@ -238,7 +238,7 @@ struct BudgetScreen: View {
 		.buttonStyle(.ghost)
 		.disabled(screen.isReadOnly)
 		.padding(.top, Spacing.s3)
-		.popover(isPresented: $isAddingGroup, arrowEdge: .bottom) {
+		.veritasPopover(isPresented: $isAddingGroup, arrowEdge: .bottom) {
 			NamePrompt(title: "New group", action: "Add Group", close: { isAddingGroup = false }) { name in
 				await screen.createGroup(named: name)
 			}
@@ -370,7 +370,6 @@ struct MonthStepper: View {
 					NewYearSparkle(marker: showsStartingJanuary ? seasonal.marker(for: .newYear) : nil, isPreview: seasonal.isPretend)
 				}
 			}
-			.help("Previous or next month (⌘← ⌘→)")
 			// With several months, Today is rarely needed, so it takes no room until it shows.
 			if screen.sheets.count < 2 || screen.isAwayFromThisMonth() {
 				today

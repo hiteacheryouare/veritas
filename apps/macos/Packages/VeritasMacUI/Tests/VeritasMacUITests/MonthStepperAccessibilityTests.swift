@@ -19,10 +19,12 @@ struct MonthStepperAccessibilityTests {
 		_ = try await probe.settle()
 		#expect(probe.workspace.fittingMonthCount == months)
 		expectArrows(reader.labels(), "\(months) months")
+		expectHelp(reader.helps(), "\(months) months")
 
 		reader.press("budget.previousMonth")
 		_ = try await probe.settle()
 		expectArrows(reader.labels(), "\(months) months, a month back")
+		expectHelp(reader.helps(), "\(months) months, a month back")
 
 		probe.workspace.isAssistantShown = true
 		_ = try await probe.settle()
@@ -34,6 +36,15 @@ struct MonthStepperAccessibilityTests {
 		#expect(labels.filter { $0.key != "budget.today" } == Self.arrows, "\(state): \(labels)")
 		if let today = labels["budget.today"] {
 			#expect(today == "Go to This Month", "\(state)")
+		}
+	}
+
+	/// Each button's tooltip is its own, so VoiceOver never reads one control's help on another.
+	private func expectHelp(_ helps: [String: String], _ state: String) {
+		#expect(helps["budget.previousMonth"] == "Previous Month (⌘←)", "\(state): \(helps)")
+		#expect(helps["budget.nextMonth"] == "Next Month (⌘→)", "\(state): \(helps)")
+		if let today = helps["budget.today"] {
+			#expect(today == "Go to this month", "\(state)")
 		}
 	}
 
@@ -62,6 +73,17 @@ final class ToolbarAccessibility {
 			let id = Self.value(node, "accessibilityIdentifier") as? String ?? ""
 			guard id.hasPrefix("budget."), !["budget.addTransaction", "budget.moveBudget", "budget.monthLabel"].contains(id) else { continue }
 			found[id] = Self.value(node, "accessibilityLabel") as? String ?? ""
+		}
+		return found
+	}
+
+	/// The same controls' tooltips, as VoiceOver reads them after the label.
+	func helps() -> [String: String] {
+		var found: [String: String] = [:]
+		for node in nodes() {
+			let id = Self.value(node, "accessibilityIdentifier") as? String ?? ""
+			guard id.hasPrefix("budget."), !["budget.addTransaction", "budget.moveBudget", "budget.monthLabel"].contains(id) else { continue }
+			found[id] = Self.value(node, "accessibilityHelp") as? String ?? ""
 		}
 		return found
 	}
