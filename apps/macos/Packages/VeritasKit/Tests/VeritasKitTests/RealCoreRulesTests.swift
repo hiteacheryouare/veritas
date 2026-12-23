@@ -164,11 +164,12 @@ struct RealCoreRulesTests {
 			#expect(RuleWords.value(created.actions[0].value, on: .cleared, names: .empty, format: MoneyFormat()) == "Yes")
 
 			let stored = [[
-				#"[{"op":"contains","field":"imported_payee","value":"Hardware Store","type":"string"},{"op":"is","field":"reconciled","value":false,"type":"boolean"}]"#,
+				#"[{"op":"contains","field":"imported_description","value":"Hardware Store","type":"string"},{"op":"is","field":"reconciled","value":false,"type":"boolean"}]"#,
 				#"[{"op":"set","field":"cleared","value":true,"type":"boolean"}]"#
 			]]
 			let query = "SELECT conditions, actions FROM rules WHERE id = '\(created.id)'"
-			#expect(try await budget.sqlite(query) == stored)
+			let written = try await budget.sqlite(query)
+			#expect(written == stored, "\(written)")
 
 			try await budget.reimport(editedWith: "SELECT 1")
 			let reread = await rules(budget)
@@ -177,7 +178,8 @@ struct RealCoreRulesTests {
 			#expect(back.actions[0].value == .bool(value: true))
 			reread.edit(back)
 			#expect(await reread.save(), "\(String(describing: reread.editing?.problem))")
-			#expect(try await budget.sqlite(query) == stored, "saving it again unchanged writes the same text")
+			let rewritten = try await budget.sqlite(query)
+			#expect(rewritten == stored, "saving it again unchanged writes the same text: \(rewritten)")
 		}
 	}
 
