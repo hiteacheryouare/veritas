@@ -72,7 +72,7 @@ enum ToolbarProbe {
 			try await Task.sleep(for: .milliseconds(20))
 			window.layoutIfNeeded()
 			let labels = toolbar.items.map(\.label)
-			settled = labels.contains(MagicMoneyWords.title) && labels == last ? settled + 1 : 0
+			settled = labels.contains(MagicMoneyWords.askMenu) && labels == last ? settled + 1 : 0
 			last = labels
 		}
 		try #require(settled >= 8, "the toolbar settles: \(toolbar.items.map(\.label))")
