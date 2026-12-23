@@ -117,7 +117,7 @@ struct WrappedScreen: View {
 				.controlSize(.small)
 				.fixedSize()
 				.padding(Spacing.s2)
-			.environment(\.colorScheme, .dark)
+				.environment(\.colorScheme, .dark)
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("wrapped.year.\(year)")
