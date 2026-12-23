@@ -102,7 +102,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 ## Popovers
 
-`.veritasPopover` anchored to the control that opened it, on solid `surface-raised` (a bare `.popover` is glass on macOS 26 and later, and `ComponentEnforcementTests` fails it), for a task tied to one thing with at most three fields and `size-popover` (320) wide or less: `NamePrompt`, the note editor, the emoji and color pickers, `WhatsThis`, the month range picker, cover overspending. Anything bigger is a takeover. A popover is never opened from another popover.
+`.veritasPopover` anchored to the control that opened it, on solid `surface-raised` (a bare `.popover` is glass on macOS 26 and later, and `ComponentEnforcementTests` fails it). An AppKit popover, such as the register's note, the tag color picker or the tag suggestions, comes from `NSPopover.raised { popover in … }`, which fills it to the edge and under the arrow; a bare `NSPopover()` fails the same test, for a task tied to one thing with at most three fields and `size-popover` (320) wide or less: `NamePrompt`, the note editor, the emoji and color pickers, `WhatsThis`, the month range picker, cover overspending. Anything bigger is a takeover. A popover is never opened from another popover.
 
 ## Command palette
 

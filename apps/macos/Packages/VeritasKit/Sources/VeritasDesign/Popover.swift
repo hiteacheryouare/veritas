@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Popovers sit on solid `surface-raised` (design/system.md §3). A system popover
@@ -28,5 +29,18 @@ extension View {
 	/// The popover's own background, for content that a popover presents.
 	public func popoverSurface() -> some View {
 		presentationBackground(Color.surfaceRaised)
+	}
+}
+
+extension NSPopover {
+	/// An AppKit popover whose SwiftUI content sits on `surface-raised` out to its
+	/// edge and under its arrow, as `.veritasPopover` does for SwiftUI's. `content`
+	/// gets the popover, so a choice inside it can close it.
+	@MainActor
+	public static func raised<Content: View>(@ViewBuilder _ content: (NSPopover) -> Content) -> NSPopover {
+		let popover = NSPopover()
+		popover.hasFullSizeContent = true
+		popover.contentViewController = NSHostingController(rootView: content(popover).background(Color.surfaceRaised.ignoresSafeArea()))
+		return popover
 	}
 }

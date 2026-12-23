@@ -25,13 +25,32 @@ struct PopoverSurfaceTests {
 		(String(describing: type(of: view)).hasPrefix("PopoverHostingView") ? [view] : []) + view.subviews.flatMap(hostingViews)
 	}
 
-	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
-	func aPopoverDrawsOnSurfaceRaised(appearance: NSAppearance.Name) async throws {
+	private func offscreenWindow(_ appearance: NSAppearance.Name) -> NSWindow {
 		let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
 		window.appearance = NSAppearance(named: appearance)
 		window.alphaValue = 0
 		window.ignoresMouseEvents = true
 		window.isReleasedWhenClosed = false
+		return window
+	}
+
+	private func bitmap(_ view: NSView) throws -> NSBitmapImageRep {
+		let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+		view.cacheDisplay(in: view.bounds, to: bitmap)
+		return bitmap
+	}
+
+	private func surfaceRaised(in window: NSWindow) throws -> NSColor {
+		let swatch = NSHostingView(rootView: Color.surfaceRaised.frame(width: 20, height: 20))
+		swatch.frame = NSRect(x: 0, y: 0, width: 20, height: 20)
+		window.contentView?.addSubview(swatch)
+		defer { swatch.removeFromSuperview() }
+		return try #require(try bitmap(swatch).colorAt(x: 10, y: 10))
+	}
+
+	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+	func aPopoverDrawsOnSurfaceRaised(appearance: NSAppearance.Name) async throws {
+		let window = offscreenWindow(appearance)
 		window.contentView = NSHostingView(rootView: Anchor())
 		window.orderFront(nil)
 		defer { window.close() }
@@ -41,16 +60,38 @@ struct PopoverSurfaceTests {
 			content = NSApp.windows.lazy.filter { $0 !== window && $0.isVisible && $0.parent === window }.compactMap { $0.contentView?.superview }.flatMap(hostingViews).first
 		}
 		let popover = try #require(content, "the popover opened")
-		let bitmap = try #require(popover.bitmapImageRepForCachingDisplay(in: popover.bounds))
-		popover.cacheDisplay(in: popover.bounds, to: bitmap)
-		let corner = try #require(bitmap.colorAt(x: 4, y: 4))
-		let swatch = NSHostingView(rootView: Color.surfaceRaised.frame(width: 20, height: 20))
-		swatch.frame = NSRect(x: 0, y: 0, width: 20, height: 20)
-		window.contentView?.addSubview(swatch)
-		let reference = try #require(swatch.bitmapImageRepForCachingDisplay(in: swatch.bounds))
-		swatch.cacheDisplay(in: swatch.bounds, to: reference)
-		let raised = try #require(reference.colorAt(x: 10, y: 10))
+		let corner = try #require(try bitmap(popover).colorAt(x: 4, y: 4))
+		let raised = try surfaceRaised(in: window)
 		#expect(corner.alphaComponent == 1, "solid, not glass: \(corner)")
 		#expect(corner == raised, "\(corner) is surface-raised \(raised)")
+	}
+
+	/// The register's note, the tag color picker and the tag suggestions are AppKit
+	/// popovers; their content fills the popover, the arrow's room included.
+	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+	func anAppKitPopoverDrawsOnSurfaceRaised(appearance: NSAppearance.Name) async throws {
+		let window = offscreenWindow(appearance)
+		let anchor = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+		window.contentView = anchor
+		window.orderFront(nil)
+		defer { window.close() }
+		let popover = NSPopover.raised { _ in Text("$120.00").padding(Spacing.s6) }
+		popover.animates = false
+		popover.show(relativeTo: NSRect(x: 100, y: 80, width: 100, height: 40), of: anchor, preferredEdge: .minY)
+		defer { popover.close() }
+		let content = try #require(popover.contentViewController?.view)
+		for _ in 0..<40 where content.window?.isVisible != true {
+			try await Task.sleep(for: .milliseconds(50))
+		}
+		content.layoutSubtreeIfNeeded()
+		#expect(popover.hasFullSizeContent)
+		let image = try bitmap(content)
+		let raised = try surfaceRaised(in: window)
+		let (width, height) = (image.pixelsWide, image.pixelsHigh)
+		for (x, y) in [(width / 2, 1), (width / 2, height - 2), (1, height / 2), (width - 2, height / 2)] {
+			let color = try #require(image.colorAt(x: x, y: y))
+			#expect(color.alphaComponent == 1, "solid, not glass at \(x), \(y): \(color)")
+			#expect(color == raised, "\(color) at \(x), \(y) is surface-raised \(raised)")
+		}
 	}
 }

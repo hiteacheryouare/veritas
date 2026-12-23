@@ -15,6 +15,7 @@ struct ComponentEnforcementTests {
 			(/\.alert\(\s*(?:$|"|isPresented|item|[^)]*isPresented\s*:)/, "a system alert; use .takeoverConfirm"),
 			(/\.confirmationDialog\(/, "a system confirmation dialog; use .takeoverConfirm"),
 			(/\.popover\(\s*(?:isPresented|item)\s*:/, "a system popover, which is glass on macOS 27; use .veritasPopover so it sits on surface-raised"),
+			(/\bNSPopover(?:\s*\(\s*\)|\.init\s*\()/, "a bare NSPopover, which is glass on macOS 27; use NSPopover.raised so it sits on surface-raised"),
 			(/@Environment\(\\\.dismiss\)/, "\\.dismiss, which can't close a takeover; use \\.dismissTakeover"),
 			(/:\s*(?:Primitive)?ButtonStyle\s*\{/, "a ButtonStyle outside VeritasDesign"),
 			(/\.pickerStyle\(\s*\.segmented\s*\)/, "a raw segmented picker; use .segmentedChoice()"),
@@ -121,7 +122,7 @@ struct ComponentEnforcementTests {
 	}
 
 	/// Text every forbidden pattern contains, checked first because a regex per line is slow.
-	static let hints = ["Style", ".sheet", ".alert", ".confirmationDialog", "dismiss", ".popover"]
+	static let hints = ["Style", ".sheet", ".alert", ".confirmationDialog", "dismiss", ".popover", "NSPopover"]
 	static let metricHints = ["size:", "cornerRadius:", "spacing:"]
 
 	static func violations(in line: Substring) -> [String] {
@@ -169,7 +170,8 @@ struct ComponentEnforcementTests {
 			".alert(\"Title\", isPresented: $x) {", ".confirmationDialog(title, isPresented: $x)", "@Environment(\\.dismiss) private var dismiss",
 			"struct PillStyle: ButtonStyle {", "private struct Tile: PrimitiveButtonStyle {", ".pickerStyle(.segmented)",
 			".toggleStyle(.switch)", ".toggleStyle(.checkbox)", ".toggleStyle(.button)",
-			".popover(isPresented: $isShown, arrowEdge: .bottom) {", ".popover(item: $renaming) { account in", ".popover( isPresented : $x) {"
+			".popover(isPresented: $isShown, arrowEdge: .bottom) {", ".popover(item: $renaming) { account in", ".popover( isPresented : $x) {",
+			"let popover = NSPopover()", "self.popover = NSPopover( )", "NSPopover.init()"
 		]
 		for dodge in dodges {
 			#expect(!Self.violations(in: Substring(dodge)).isEmpty, "\(dodge)")
@@ -178,7 +180,8 @@ struct ComponentEnforcementTests {
 			".buttonStyle(.primary)", ".buttonStyle(.secondary)", ".buttonStyle(.plain)", ".buttonStyle(.accentLink)", ".textFieldStyle(.plain)",
 			"// .buttonStyle(.bordered)", ".takeover(isPresented: $x, size: .small) {", "@Environment(\\.dismissTakeover) private var dismiss", "self = .alert(ErrorAlert(title: message))", "case .alert(let content):",
 			".toggleStyle(.switch).veritasToggle()", ".segmentedChoice()",
-			".veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {", ".veritasPopover(item: $renaming) { account in"
+			".veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {", ".veritasPopover(item: $renaming) { account in",
+			"let popover = NSPopover.raised { _ in", "center.addObserver(forName: NSPopover.didCloseNotification, object: nil, queue: .main) { _ in"
 		]
 		for allowed in allowed {
 			#expect(Self.violations(in: Substring(allowed)).isEmpty, "\(allowed)")
