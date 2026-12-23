@@ -58,7 +58,17 @@ struct RegisterAmountFitTests {
 		window.setContentSize(CGSize(width: width(1280), height: 800))
 		let again = try await settledFit(in: window)
 		#expect(again.problems.isEmpty, "\(destination), sidebar \(sidebar), after a resize: \(again.problems)")
-		#expect(again.widths == first.widths, "the columns on the first layout, then after a resize")
+		let figures: Set = ["cleared", "date", "amount", "balance"]
+		#expect(again.widths.filter { figures.contains($0.key) } == first.widths.filter { figures.contains($0.key) }, "dates and figures keep their width")
+		if again.clip == first.clip {
+			#expect(again.widths == first.widths, "the same room lays out the same: \(first.widths), then \(again.widths)")
+		} else {
+			// On macOS 27.0.1 the sidebar beside the page can settle a few points off after a resize.
+			let shares = { (fit: Fit) in fit.widths.filter { !figures.contains($0.key) }.mapValues { $0 / fit.textRoom } }
+			for (column, share) in shares(first) {
+				#expect(abs((shares(again)[column] ?? 0) - share) < 0.01, "\(column) keeps its share of the text columns' room: \(first.widths) in \(first.clip), then \(again.widths) in \(again.clip)")
+			}
+		}
 	}
 
 	@Test func textColumnsShareTheRoomInProportionDownToTheirMinimum() {
@@ -84,6 +94,17 @@ struct RegisterAmountFitTests {
 		let after = try await settledFit(in: window)
 		#expect(try column(.amount, of: table).width == dragged, "the width a person chose survives the window resizing")
 		#expect(after.problems.isEmpty, "\(after.problems)")
+	}
+
+	/// Only a width a person changed is theirs to keep: a click that only sorts, or a
+	/// drag of one column, doesn't turn the others' fitted widths into choices.
+	@Test func onlyTheColumnADragChangedBecomesAChosenWidth() async throws {
+		let (window, table) = try await register(.account(accountId: "checking"))
+		defer { window.close() }
+		table.columnDragEnded(changedFrom: table.tableColumns.map(\.width))
+		#expect(table.chosen.isEmpty, "nothing changed, so nothing is chosen")
+		await drag(.amount, by: 40, in: table, window: window)
+		#expect(Array(table.chosen.keys) == [.amount], "only Amount was dragged: \(table.chosen)")
 	}
 
 	@Test func draggingAFigureColumnNarrowerStopsAtItsWidestFigure() async throws {
@@ -141,8 +162,9 @@ struct RegisterAmountFitTests {
 	private func drag(_ kind: RegisterTable.Column, by distance: CGFloat, in table: RegisterNSTable, window: NSWindow) async {
 		guard let column = table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(kind.rawValue)) else { return }
 		#expect(table.headerView is RegisterHeaderView, "the header reports the end of a drag")
+		let before = table.tableColumns.map(\.width)
 		column.width += distance
-		table.columnDragEnded()
+		table.columnDragEnded(changedFrom: before)
 		window.layoutIfNeeded()
 		try? await Task.sleep(for: .milliseconds(100))
 	}
@@ -151,6 +173,10 @@ struct RegisterAmountFitTests {
 		var problems: [String]
 		var rows: Int
 		var widths: [String: CGFloat]
+		var clip: CGFloat = 0
+		var textRoom: CGFloat {
+			widths.filter { !["cleared", "date", "amount", "balance"].contains($0.key) }.values.reduce(0, +)
+		}
 	}
 
 	private func settledFit(in window: NSWindow) async throws -> Fit {
@@ -196,7 +222,7 @@ struct RegisterAmountFitTests {
 			}
 		}
 		let widths = Dictionary(uniqueKeysWithValues: table.tableColumns.filter { !$0.isHidden }.map { ($0.identifier.rawValue, $0.width) })
-		return Fit(problems: problems, rows: rows, widths: widths)
+		return Fit(problems: problems, rows: rows, widths: widths, clip: table.enclosingScrollView?.contentView.bounds.width ?? 0)
 	}
 
 	private static func views<T: NSView>(of type: T.Type, in view: NSView) -> [T] {

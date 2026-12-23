@@ -359,7 +359,7 @@ final class RegisterNSTable: NSTableView {
 	/// How the text columns split their share. A person dragging a divider sets it.
 	private var weights = Dictionary(uniqueKeysWithValues: RegisterTable.Column.allCases.filter(\.sharesWidth).map { ($0, $0.width) })
 	/// The widths a person dragged the date and figure columns to.
-	private var chosen: [RegisterTable.Column: CGFloat] = [:]
+	private(set) var chosen: [RegisterTable.Column: CGFloat] = [:]
 	private var isFitting = false
 
 	func needs(_ widths: [RegisterTable.Column: CGFloat]) {
@@ -388,12 +388,20 @@ final class RegisterNSTable: NSTableView {
 		fitColumns()
 	}
 
-	/// A person let go of a column divider: their widths become the ones to keep,
-	/// and the columns fit again so a wide drag can't push the figures off the edge.
-	func columnDragEnded() {
-		for column in tableColumns where !column.isHidden {
+	/// A person let go of a column divider. A date or figure column they resized keeps
+	/// that width; the text columns split their share as they now stand, since AppKit
+	/// gives and takes from them during a drag. Then the columns fit again, so a wide
+	/// drag can't push the figures off the edge.
+	func columnDragEnded(changedFrom before: [CGFloat]) {
+		var textChanged = false
+		for (index, column) in tableColumns.enumerated() where !column.isHidden && column.width != before[safe: index] {
 			guard let kind = RegisterTable.Column(rawValue: column.identifier.rawValue) else { continue }
-			if kind.sharesWidth { weights[kind] = column.width } else { chosen[kind] = column.width }
+			if kind.sharesWidth { textChanged = true } else { chosen[kind] = column.width }
+		}
+		if textChanged {
+			for column in tableColumns where !column.isHidden {
+				if let kind = RegisterTable.Column(rawValue: column.identifier.rawValue), kind.sharesWidth { weights[kind] = column.width }
+			}
 		}
 		fitColumns()
 	}
@@ -598,11 +606,14 @@ final class ClosureMenuItem: NSMenuItem {
 	@objc private func fire() { run() }
 }
 
-/// Tells the table when a person lets go of a column divider.
+/// Tells the table when a person lets go of a column divider. A click that only
+/// sorts changes no width, so it tells the table nothing.
 final class RegisterHeaderView: NSTableHeaderView {
 	override func mouseDown(with event: NSEvent) {
+		let before = tableView?.tableColumns.map(\.width)
 		super.mouseDown(with: event)
-		(tableView as? RegisterNSTable)?.columnDragEnded()
+		guard let table = tableView as? RegisterNSTable, table.tableColumns.map(\.width) != before else { return }
+		table.columnDragEnded(changedFrom: before ?? [])
 	}
 }
 
