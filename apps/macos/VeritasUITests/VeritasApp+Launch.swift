@@ -111,7 +111,7 @@ extension XCUIApplication {
 	func switchPage(to title: String) {
 		let switcher = descendants(matching: .any)["toolbar.pages"]
 		XCTAssertTrue(switcher.waitForExistence(timeout: 5), "the page switcher")
-		let segment = switcher.radioButtons[title]
+		let segment = switcher.buttons[title]
 		if segment.exists {
 			segment.click()
 			return

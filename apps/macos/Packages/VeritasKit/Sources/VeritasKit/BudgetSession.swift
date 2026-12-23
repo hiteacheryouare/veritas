@@ -31,6 +31,24 @@ public struct SidebarGroup: Hashable, Identifiable, Sendable {
 	}
 }
 
+public struct SidebarDrop: Equatable, Sendable {
+	public let after: String?
+	public let before: String?
+}
+
+extension SidebarGroup {
+	/// Where an open account dropped at `offset` among this group's rows lands,
+	/// between the open accounts either side. `nil` when it would stay put.
+	public func drop(_ id: String, at offset: Int) -> SidebarDrop? {
+		let open = accounts.filter { !$0.isInactive }
+		guard let index = open.firstIndex(where: { $0.id == id }), (0...accounts.count).contains(offset) else { return nil }
+		let others = { (rows: ArraySlice<SidebarAccount>) in rows.filter { !$0.isInactive && $0.id != id } }
+		let drop = SidebarDrop(after: others(accounts[..<offset]).last?.id, before: others(accounts[offset...]).first?.id)
+		let current = SidebarDrop(after: index > 0 ? open[index - 1].id : nil, before: index + 1 < open.count ? open[index + 1].id : nil)
+		return drop == current ? nil : drop
+	}
+}
+
 /// What the window frame needs from an open budget. Screens fetch their own models.
 public struct BudgetOverview: Hashable, Sendable {
 	public let name: String?

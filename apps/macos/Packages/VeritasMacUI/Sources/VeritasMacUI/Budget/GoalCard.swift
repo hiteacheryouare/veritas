@@ -3,6 +3,27 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
+/// Up to two goals under the To Budget card, sharing its width and edges.
+/// One goal takes the left half, so its edge still lines up with the card's.
+struct GoalCardRow: View {
+	let goals: [GoalSummary]
+	let format: MoneyFormat
+	var isOwnEdit: () -> Bool = { false }
+
+	var body: some View {
+		HStack(alignment: .top, spacing: Spacing.s4) {
+			ForEach(goals) { goal in
+				GoalCard(goal: goal, format: format, isOwnEdit: isOwnEdit)
+					.reportsFrame("budget.goal.\(goal.id)")
+			}
+			if goals.count == 1 {
+				Color.clear.frame(minWidth: 0, maxWidth: .infinity, maxHeight: 0)
+			}
+		}
+		.frame(maxWidth: ToBudgetCard.maxWidth)
+	}
+}
+
 /// A goal on the Budget overview: a ring, the progress and where it stands.
 struct GoalCard: View {
 	let goal: GoalSummary
@@ -38,8 +59,8 @@ struct GoalCard: View {
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s3)
-		.frame(minWidth: 280)
-		.fixedSize()
+		.frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
+		.fixedSize(horizontal: false, vertical: true)
 		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
 		.overlay(RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped))
 		.accessibilityElement(children: .ignore)

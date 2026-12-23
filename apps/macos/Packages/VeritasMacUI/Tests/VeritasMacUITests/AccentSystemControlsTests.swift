@@ -8,7 +8,7 @@ import VeritasKit
 /// The accent reaching controls: SwiftUI's through `.tint` (drawn once per accent into
 /// target/screenshots/accent and compared), and the AppKit parts Veritas owns.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct AccentSystemControlsTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

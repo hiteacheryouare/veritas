@@ -247,6 +247,8 @@ System `NSPopover` via `.popover`, anchored to the control that opened it. A pop
 
 System `Picker` with `.segmentedChoice()`. Two to five short options, all visible. More than five, or options with long names: a menu button. The selected segment takes `accent.fill`.
 
+The toolbar is the exception. A system segmented control there draws its selection in neutral glass whatever its tint, so a toolbar's segmented choice is `ToolbarSegments`: segments drawn as capsules (the shape of the system's own toolbar segments, not `radius-control`), the selected one on `accent.fill`. Each segment is a button to VoiceOver, marked selected when it is, inside a group named for the choice. The control is one keyboard stop, and the arrow keys move the selection, as they do in the system's.
+
 ### Sidebar rows
 
 System sidebar list. Row height system default; symbol in `text-secondary`, label in `text-primary`. Current row: neutral `surface-selected` with `text-primary` (accent-free, so every accent reads). A count shows as the system `.badge(n)`, only for something waiting on the person (Suggestions to approve). Sections reorder by drag in the sidebar itself (see `layouts.md`).

@@ -139,7 +139,7 @@ struct BudgetScreenshotTests {
 
 	/// design/layouts.md, multi-month budget: a 1280 window's page, two months
 	/// at the narrowest that fits them, an edit in another month, and Dense.
-	@Test(arguments: [(1028.0, "budget-months"), (748.0, "budget-months-narrow")])
+	@Test(arguments: [(1028.0, "budget-months"), (772.0, "budget-months-narrow")])
 	func months(width: Double, name: String) async throws {
 		let (workspace, screen) = await openBudget(months: nil)
 		await screen.fit(MonthsLayout.fitting(pageWidth: width))

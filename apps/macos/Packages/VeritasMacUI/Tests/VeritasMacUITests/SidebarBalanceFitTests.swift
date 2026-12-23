@@ -118,6 +118,42 @@ struct SidebarBalanceFitTests {
 		}
 	}
 
+	/// The hand check between 220 and 230 points: each row dropped its tile on its own
+	/// balance's width, so two names started 52 points apart. Every row keeps room for
+	/// the widest balance, so the rows decide together and their names line up.
+	@Test func everyRowMakesTheSameChoiceAtEveryWidth() async throws {
+		let format = MoneyFormat()
+		let accounts = [
+			SidebarAccount(id: "checking", name: "Checking", balance: 1_234_56),
+			SidebarAccount(id: "brokerage", name: "Brokerage", balance: 11_318_000),
+			SidebarAccount(id: "visa", name: "Visa", balance: -1_200)
+		]
+		for width in stride(from: WorkspaceView.sidebarMinimumWidth, through: 260, by: 2) {
+			let frames = Frames()
+			let list = List {
+				ForEach(accounts) { account in
+					SidebarAccountRow(account: account, format: format, shown: .monogram(initials: "AB"), isCurrent: false)
+				}
+			}
+			.listStyle(.sidebar)
+			.sharesSidebarBalanceColumn(accounts.map { format.amount($0.balance) })
+			let window = try await host(list, width: width, frames: frames) { accounts.allSatisfy { frames.byID["sidebar.balance.\($0.id)"] != nil } }
+			defer { window.close() }
+			try await Task.sleep(for: .milliseconds(100))
+			window.contentView?.layoutSubtreeIfNeeded()
+
+			let names = accounts.compactMap { frames.byID["sidebar.name.\($0.id)"] }
+			#expect(names.isEmpty || names.count == accounts.count, "at \(Int(width)) every row shows its name or none does")
+			let starts = Set(names.map { ($0.minX * 2).rounded() / 2 })
+			#expect(starts.count <= 1, "at \(Int(width)) the names start together: \(names.map(\.minX))")
+			let ends = Set(accounts.compactMap { frames.byID["sidebar.balance.\($0.id)"] }.map { ($0.maxX * 2).rounded() / 2 })
+			#expect(ends.count == 1, "at \(Int(width)) the balances end together")
+			for account in accounts {
+				try expectWholeBalance(account, format: format, weight: .regular, frames: frames, width: width)
+			}
+		}
+	}
+
 	private func expectWholeBalance(_ account: SidebarAccount, format: MoneyFormat, weight: Font.Weight, frames: Frames, width: CGFloat) throws {
 		let amount = format.amount(account.balance)
 		let natural = Self.naturalWidth(amount, font: .figures(.body), weight: weight)

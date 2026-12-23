@@ -18,7 +18,7 @@ extension View {
 					: "\(deletion.document.lastPathComponent) moves to the Trash."
 			}
 		) { deletion in
-			Button("Move to Trash", role: .destructive) {
+			ConfirmButton("Move to Trash", role: .destructive) {
 				Task { await model.confirmDeletion(deletion) }
 			}
 			.keyboardShortcut(.defaultAction)

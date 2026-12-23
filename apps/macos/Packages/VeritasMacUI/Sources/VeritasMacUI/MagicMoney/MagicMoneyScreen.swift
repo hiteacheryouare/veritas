@@ -30,10 +30,7 @@ struct MagicMoneyTabs: View {
 	@Bindable var model: WorkspaceModel
 
 	var body: some View {
-		Picker("Magic Money", selection: $model.magicMoneyTab) {
-			ForEach(MagicMoneyTab.allCases, id: \.self) { Text($0.title).tag($0) }
-		}
-		.segmentedChoice()
-		.accessibilityIdentifier("magicMoney.tabs")
+		ToolbarSegments("Magic Money", selection: $model.magicMoneyTab, options: MagicMoneyTab.allCases.map { ($0, $0.title) })
+			.accessibilityIdentifier("magicMoney.tabs")
 	}
 }

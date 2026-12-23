@@ -7,6 +7,8 @@ import VeritasKit
 /// (docs/finance/to-budget.md TB-1.1). Clicking it opens the quick actions
 /// (TB-1.2); after one runs, its result line offers Undo (TB-2.4).
 struct ToBudgetCard: View {
+	static let maxWidth: CGFloat = 820
+
 	let sheet: BudgetMonth
 	let dense: Bool
 	let screen: BudgetScreenModel
@@ -42,6 +44,7 @@ struct ToBudgetCard: View {
 	var body: some View {
 		VStack(spacing: Spacing.s3) {
 			card
+				.reportsFrame("budget.toBudget")
 				.tourAnchor(.toBudget)
 				.onChange(of: reading) { old, new in
 					if ToBudgetCelebration.plays(from: old, to: new) { celebrate() }
@@ -92,7 +95,7 @@ struct ToBudgetCard: View {
 				.padding(.vertical, dense ? Spacing.s3 : Spacing.s5)
 				.padding(.horizontal, Spacing.s6)
 		}
-		.frame(minWidth: dense ? 420 : 560, maxWidth: 820)
+		.frame(minWidth: dense ? 420 : 560, maxWidth: Self.maxWidth)
 		.fixedSize(horizontal: false, vertical: true)
 		.motion(.sheet, value: fill)
 	}

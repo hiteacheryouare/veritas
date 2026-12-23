@@ -71,7 +71,7 @@ struct WhatIfsScreen: View {
 			item: $deleting,
 			title: { "Delete \($0.name)?" }
 		) { scenario in
-			Button("Delete What-If", role: .destructive) { Task { _ = await model.delete(scenario.id) } }
+			ConfirmButton("Delete What-If", role: .destructive) { Task { _ = await model.delete(scenario.id) } }
 				.accessibilityIdentifier("whatIfs.delete.confirm")
 		}
 		.task(id: workspace.changeCount) { await model.load() }

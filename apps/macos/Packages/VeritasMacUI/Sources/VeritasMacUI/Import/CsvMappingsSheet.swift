@@ -45,10 +45,10 @@ struct CsvMappingsSheet: View {
 			cancelTitle: CsvWords.cancelButton,
 			cancelTakesReturn: true
 		) { _ in
-			Button(CsvWords.delete, role: .destructive) { Task { await model.confirmDelete() } }
+			ConfirmButton(CsvWords.delete, role: .destructive) { Task { await model.confirmDelete() } }
 		}
 		.takeoverConfirm(CsvWords.discardQuestion, isPresented: $model.confirmingDiscard, message: CsvWords.discardDetail, cancelTitle: CsvWords.cancelButton, cancelTakesReturn: true) {
-			Button(CsvWords.discardUnreadable, role: .destructive) { Task { await model.discardUnreadable() } }
+			ConfirmButton(CsvWords.discardUnreadable, role: .destructive) { Task { await model.discardUnreadable() } }
 		}
 		.containerIdentifier("sheet.csvMappings")
 	}

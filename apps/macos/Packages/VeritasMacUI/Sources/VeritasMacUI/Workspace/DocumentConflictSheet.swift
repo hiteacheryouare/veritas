@@ -74,12 +74,12 @@ extension View {
 			title: \.message,
 			message: \.detail
 		) { lease in
-			Button(DocumentWords.openAnyway) {
+			ConfirmButton(DocumentWords.openAnyway) {
 				Task { await model.openLeased(lease, mode: .anyway) }
 			}
 			.confirmSecondary()
 			.accessibilityIdentifier("lease.anyway")
-			Button(DocumentWords.openReadOnly) {
+			ConfirmButton(DocumentWords.openReadOnly) {
 				Task { await model.openLeased(lease, mode: .readOnly) }
 			}
 			.accessibilityIdentifier("lease.readOnly")
@@ -90,10 +90,10 @@ extension View {
 			message: \.message,
 			cancelTitle: nil
 		) { question in
-			Button(DocumentWords.folderDecline) { model.declineFolder(question) }
+			ConfirmButton(DocumentWords.folderDecline) { model.declineFolder(question) }
 				.confirmSecondary()
 				.accessibilityIdentifier("folderGrant.deny")
-			Button(DocumentWords.folderAllow) {
+			ConfirmButton(DocumentWords.folderAllow) {
 				Task { await model.allowFolder(question) }
 			}
 			.accessibilityIdentifier("folderGrant.allow")
