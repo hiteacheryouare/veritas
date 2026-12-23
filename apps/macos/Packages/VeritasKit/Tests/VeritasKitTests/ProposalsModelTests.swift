@@ -72,7 +72,7 @@ struct ProposalsModelTests {
 		await model.approve(first)
 		let shown = try #require(model.detail?.cards.first)
 		#expect(shown.stale == ["Groceries is now 60.00."])
-		#expect(model.approveTitle(shown) == "Apply Anyway")
+		#expect(model.approveTitle(shown) == "Approve Anyway")
 		#expect(session.approvals.map(\.applyAnyway) == [false])
 
 		session.fingerprint = "b"
@@ -85,7 +85,7 @@ struct ProposalsModelTests {
 		#expect(session.approvals.map(\.applyAnyway) == [false, false])
 		#expect(session.approvals.last?.fingerprint == "b")
 		let again = try #require(model.detail?.cards.first)
-		#expect(model.approveTitle(again) == "Apply Anyway")
+		#expect(model.approveTitle(again) == "Approve Anyway")
 
 		await model.approve(again)
 		#expect(session.approvals.map(\.applyAnyway) == [false, false, true])
@@ -97,7 +97,7 @@ struct ProposalsModelTests {
 		await model.approve(try #require(model.detail?.cards.first))
 		await model.load()
 		let card = try #require(model.detail?.cards.first)
-		#expect(model.approveTitle(card) == "Apply Anyway")
+		#expect(model.approveTitle(card) == "Approve Anyway")
 	}
 
 	@Test func choosingAnItemForAnUnmatchedNameIsSentWithTheCardAndTheApproval() async throws {

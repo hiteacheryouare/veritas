@@ -5,10 +5,10 @@ import VeritasKit
 
 /// The redaction choices, as the share sheet and the bridge's settings both show them.
 struct SnapshotChoicesForm: View {
-	static let leftOutNote = "Items you leave out are removed from the lists, but totals still include them."
+	static let leftOutNote = "Accounts and envelopes you leave out drop off the lists but still count in the totals."
 	static let percentNote = "Percentages hide the amounts but not how your money is divided, so one real amount is enough for an AI app to work out the rest."
-	static let freeTextNote = "Notes and names go in as written and may contain amounts. Turn on Hide notes to leave notes out."
-	static let namesNote = "Names go in as written and may contain amounts."
+	static let freeTextNote = "Names and notes go in as you wrote them, including any amounts in them. Hide notes leaves the notes out."
+	static let namesNote = "Names go in as you wrote them, including any amounts in them."
 
 	@Binding var choices: SnapshotChoices
 	let names: BudgetNames

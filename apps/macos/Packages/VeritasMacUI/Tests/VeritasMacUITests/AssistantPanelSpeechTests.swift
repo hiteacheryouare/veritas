@@ -10,7 +10,7 @@ struct AssistantPanelSpeechTests {
 		#expect(AssistantName.spoken == "Money")
 		#expect(AssistantSpeech.reply(answer: "Spending, October 2026: $2,489.35", failure: nil) == "Money: Spending, October 2026: $2,489.35")
 		#expect(AssistantSpeech.reply(answer: "", failure: nil) == "Money", "while waiting, the reply is just its sender; its value says Answering")
-		#expect(AssistantSpeech.reply(answer: "", failure: "The model is busy. Ask again in a moment.") == "Money: The model is busy. Ask again in a moment.")
+		#expect(AssistantSpeech.reply(answer: "", failure: "Mo Nee is busy right now. Ask again in a moment.") == "Money: Mo Nee is busy right now. Ask again in a moment.")
 		#expect(AssistantSpeech.question("What did I spend?") == "You: What did I spend?", "your own messages carry no assistant name")
 		#expect(AssistantSpeech.answering == "Answering")
 	}

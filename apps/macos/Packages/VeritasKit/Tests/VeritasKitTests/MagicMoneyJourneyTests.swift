@@ -158,7 +158,7 @@ struct MagicMoneyJourneyTests {
 			await model.approve(card)
 			#expect(try self.card(model, "c1").state == .pending, "the first click on an out-of-date change applies nothing")
 			let second = try self.card(model, "c1")
-			#expect(model.approveTitle(second) == "Apply Anyway", "was \(firstTitle), now \(model.approveTitle(second))")
+			#expect(model.approveTitle(second) == "Approve Anyway", "was \(firstTitle), now \(model.approveTitle(second))")
 
 			await model.approve(second)
 			#expect(try self.card(model, "c1").state == .approved)
@@ -206,7 +206,7 @@ struct AskWithoutItsPlugInTests {
 		#expect(settings.availability == .unavailable(.pluginDidNotLoad))
 		#expect(!settings.isOn && !settings.offersPanel, "Ask shows its can't-run page, not a chat that can't answer")
 		#expect(!settings.canTurnOn, "no Turn On button that would fail again")
-		#expect(settings.availability?.explanation == "This copy of Veritas couldn't start Apple Intelligence because part of the app didn't load. Reinstall Veritas to put it back.")
+		#expect(settings.availability?.explanation == "We couldn't start Apple Intelligence because part of the app didn't load. Reinstall Veritas to put it back.")
 
 		settings.isOn = true
 		#expect(!settings.isOn)

@@ -344,7 +344,7 @@ private struct UnresolvedPicker: View {
 				Text("The AI app asked for \u{201C}\(item.asked)\u{201D}.")
 					.font(.text(.body))
 			}
-			Picker("Choose a \(ProposalWords.noun(item.kind))", selection: Binding(
+			Picker("Choose \(ProposalWords.article(ProposalWords.noun(item.kind)))", selection: Binding(
 				get: { model.pickedID(for: item.slot, in: card) ?? "" },
 				set: { id in Task { await model.pick(id, for: item.slot, in: card) } }
 			)) {

@@ -338,7 +338,7 @@ final class TakeoverJourneyTests: XCTestCase {
 		NSPasteboard.general.setString("proposal", forType: .string)
 		let app = openBudget()
 		app.menuBars.menuBarItems["Magic Money"].click()
-		app.menuItems["Paste an AI Reply…"].click()
+		app.menuItems["Paste an AI Reply"].click()
 		XCTAssertTrue(app.buttons["suggestion.approve.c1"].waitForExistence(timeout: 5))
 		return app
 	}
