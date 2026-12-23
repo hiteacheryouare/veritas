@@ -40,9 +40,24 @@ extension NSPopover {
 	public static func raised<Content: View>(@ViewBuilder _ content: (NSPopover) -> Content) -> NSPopover {
 		let popover = NSPopover()
 		popover.hasFullSizeContent = true
-		let hosting = NSHostingController(rootView: content(popover).background(Color.surfaceRaised.ignoresSafeArea()))
+		let hosting = NSHostingController(rootView: IdealWidth { content(popover) }.background(Color.surfaceRaised.ignoresSafeArea()))
 		hosting.sizingOptions = .preferredContentSize
 		popover.contentViewController = hosting
 		return popover
+	}
+}
+
+/// An AppKit popover asks its content for a size with no width in mind, which gives
+/// wrapping text one line's height. This sizes it as a SwiftUI popover does: at its
+/// ideal width, and as tall as it is at that width.
+private struct IdealWidth: Layout {
+	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+		guard let content = subviews.first else { return .zero }
+		let width = proposal.width ?? content.sizeThatFits(.unspecified).width
+		return content.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
+	}
+
+	func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+		subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
 	}
 }
