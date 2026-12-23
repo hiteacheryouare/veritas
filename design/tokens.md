@@ -176,6 +176,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `size-control-small` / `size-control` / `size-control-large` / `size-control-xl` | 24 / 28 / 36 / 44. The system glass button is a step shorter: 20 / 24 / 28 / 36 at `.small`, `.regular`, `.large` and `.extraLarge` (ButtonGlassTests) |
 | `size-dialog-confirm` / `-small` / `-medium` / `-large` | 400 / 440 / 560 / 800 wide; large is 540 tall |
 | `size-palette` | 640, the command palette |
+| `size-popover` | 320, the widest a popover gets |
 | `size-inspector` | 340, Ask beside a page |
 | `size-conversation` | 680, the Ask and Connect column |
 | `size-onboarding-pane` | 520, onboarding's question pane |

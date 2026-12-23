@@ -70,7 +70,7 @@ struct SankeyScreen: View {
 						Task { await model.choose(span) }
 					}
 				}
-				.popover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
+				.veritasPopover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
 					MonthRangePicker(period: model.period, thisMonth: model.thisMonth) { first, last in
 						isChoosingRange = false
 						Task { await model.setCustom(first: first, last: last) }
@@ -153,7 +153,7 @@ struct SankeyCanvas: View {
 					Color.clear
 						.frame(width: rect.width, height: rect.height)
 						.position(x: rect.midX, y: rect.midY)
-						.popover(isPresented: Binding(get: { self.explaining != nil }, set: { if !$0 { self.explaining = nil } })) { explanation(report.nodes[explaining]) }
+						.veritasPopover(isPresented: Binding(get: { self.explaining != nil }, set: { if !$0 { self.explaining = nil } })) { explanation(report.nodes[explaining]) }
 						.allowsHitTesting(false)
 				}
 			}
