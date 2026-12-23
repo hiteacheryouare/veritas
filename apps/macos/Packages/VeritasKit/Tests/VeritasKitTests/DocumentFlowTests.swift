@@ -329,9 +329,7 @@ struct BookmarkDuringASwapTests {
 				keys.formUnion([one, other])
 			}
 		}
-		withKnownIssue("resolving a file's path mid-swap can name another path for it", isIntermittent: true) {
-			#expect(mistaken == 0, "\(mistaken) of 50,000 times the file was not itself: \(keys.sorted())")
-		}
+		#expect(mistaken == 0, "\(mistaken) of 50,000 times the file was not itself: \(keys.sorted())")
 	}
 }
 
