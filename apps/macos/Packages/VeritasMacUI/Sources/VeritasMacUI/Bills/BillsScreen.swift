@@ -12,6 +12,7 @@ struct BillsScreen: View {
 	@State private var showsTimeline: Bool
 	@State private var paying: String?
 	@State private var selection: String?
+	@State private var upcomingWidths = BillColumnWidths()
 	@AppStorage(BudgetPreferences.billsShowDetailsKey, store: AppPreferences.store) private var showsDetails = false
 	@FocusState private var hasKeyFocus: Bool
 
@@ -100,6 +101,7 @@ struct BillsScreen: View {
 					.foregroundStyle(.textSecondary)
 					.padding(.leading, Spacing.s1)
 			} else {
+				let routeWidth = BillTimeline.routeWidth(model.tray.compactMap { model.bill($0.billId).map(model.route) })
 				GroupedRows {
 					ForEach(model.tray, id: \.self) { item in
 						UpcomingRow(
@@ -114,13 +116,16 @@ struct BillsScreen: View {
 							closePay: {
 								paying = nil
 								hasKeyFocus = true
-							}
+							},
+							routeWidth: routeWidth,
+							widths: upcomingWidths
 						)
 						if item != model.tray.last {
 							Divider().padding(.leading, Spacing.s4)
 						}
 					}
 				}
+				.onPreferenceChange(BillColumnWidths.Key.self) { upcomingWidths = $0 }
 			}
 		}
 	}
