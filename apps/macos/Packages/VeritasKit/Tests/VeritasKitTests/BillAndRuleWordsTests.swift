@@ -127,22 +127,24 @@ struct BillAndRuleWordsTests {
 		#expect(RuleWords.value(.bool(value: false), on: .reconciled, names: .empty, format: format) == "No")
 	}
 
-	/// Word for word what Actual's rules page says (`friendlyOp`, desktop-client/src/util/rule.ts:76-149).
+	/// Word for word what Actual's `friendlyOp` says, in the rule editor and the report filters alike.
 	@Test func operatorsReadAsActualNamesThem() {
-		let actual: [(RuleConditionOp, RuleField, String)] = [
-			(.is, .payee, "is"), (.isNot, .payee, "is not"), (.contains, .notes, "contains"),
-			(.doesNotContain, .notes, "does not contain"), (.matches, .notes, "matches"),
-			(.oneOf, .payee, "one of"), (.notOneOf, .payee, "not one of"),
-			(.hasTags, .notes, "has all tags"), (.hasAnyTag, .notes, "has any tag"),
-			(.isApprox, .amount, "is approx"), (.isBetween, .amount, "is between"),
-			(.gt, .amount, "is greater than"), (.gte, .amount, "is greater than or equals"),
-			(.lt, .amount, "is less than"), (.lte, .amount, "is less than or equals"),
-			(.gt, .date, "is after"), (.gte, .date, "is after or equals"),
-			(.lt, .date, "is before"), (.lte, .date, "is before or equals"),
-			(.onBudget, .account, "is on budget"), (.offBudget, .account, "is off budget")
+		let actual: [(RuleConditionOp, RuleField, String, String)] = [
+			(.is, .payee, "is", "rule.ts:86"), (.isNot, .payee, "is not", "rule.ts:88"),
+			(.contains, .notes, "contains", "rule.ts:94"), (.doesNotContain, .notes, "does not contain", "rule.ts:102"),
+			(.matches, .notes, "matches", "rule.ts:100"),
+			(.oneOf, .payee, "one of", "rule.ts:82"), (.notOneOf, .payee, "not one of", "rule.ts:84"),
+			(.hasTags, .notes, "has all tags", "rule.ts:96"), (.hasAnyTag, .notes, "has any tag", "rule.ts:98"),
+			(.isApprox, .amount, "is approx", "rule.ts:90"), (.isBetween, .amount, "is between", "rule.ts:92"),
+			(.gt, .amount, "is greater than", "rule.ts:107"), (.gte, .amount, "is greater than or equals", "rule.ts:112"),
+			(.lt, .amount, "is less than", "rule.ts:117"), (.lte, .amount, "is less than or equals", "rule.ts:122"),
+			(.gt, .date, "is after", "rule.ts:105"), (.gte, .date, "is after or equals", "rule.ts:110"),
+			(.lt, .date, "is before", "rule.ts:115"), (.lte, .date, "is before or equals", "rule.ts:120"),
+			(.onBudget, .account, "is on budget", "rule.ts:142"), (.offBudget, .account, "is off budget", "rule.ts:144")
 		]
-		for (op, field, words) in actual {
-			#expect(RuleWords.op(op, on: field) == words)
+		for (op, field, words, source) in actual {
+			#expect(RuleWords.op(op, on: field) == words, "reference/actual/packages/desktop-client/src/util/\(source)")
+			#expect(FilterWords.op(op, on: field) == words, "reference/actual/packages/desktop-client/src/util/\(source)")
 		}
 	}
 

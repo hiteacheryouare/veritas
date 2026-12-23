@@ -25,19 +25,22 @@ struct ConditionsEditor: View {
 			if FilterChoices.isEditable(condition) {
 				// The value gets its own full-width line: beside two pickers it had no room in the 340pt report editor.
 				VStack(alignment: .leading, spacing: Spacing.s1) {
-					HStack(spacing: Spacing.s2) {
-						Picker("Field", selection: Binding(get: { condition.field }, set: { set(index, FilterChoices.setting($0, of: condition, today: WorkspaceModel.today())) })) {
-							ForEach(FilterChoices.all, id: \.field) { Text(FilterWords.field($0.field)).tag($0.field) }
+					// Actual's longest operator names ("is greater than or equals") don't fit beside the field in the 340pt report editor.
+					ViewThatFits(in: .horizontal) {
+						HStack(spacing: Spacing.s2) {
+							fieldPicker(index, condition)
+							opPicker(index, condition)
+							Spacer(minLength: 0)
+							removeButton(index)
 						}
-						.labelsHidden()
-						.frame(width: 130)
-						Picker("Operator", selection: Binding(get: { condition.op }, set: { set(index, FilterChoices.setting($0, of: condition, today: WorkspaceModel.today())) })) {
-							ForEach(FilterChoices.choice(for: condition.field)?.ops ?? [], id: \.op) { Text(FilterWords.op($0.op, on: condition.field)).tag($0.op) }
+						VStack(alignment: .leading, spacing: Spacing.s1) {
+							HStack(spacing: Spacing.s2) {
+								fieldPicker(index, condition)
+								Spacer(minLength: 0)
+								removeButton(index)
+							}
+							opPicker(index, condition)
 						}
-						.labelsHidden()
-						.frame(width: 130)
-						Spacer(minLength: 0)
-						removeButton(index)
 					}
 					FilterValueEditor(
 						value: Binding(get: { conditions[safe: index]?.value ?? .nothing }, set: { value in if conditions.indices.contains(index) { conditions[index].value = value } }),
@@ -70,6 +73,22 @@ struct ConditionsEditor: View {
 	private func set(_ index: Int, _ condition: RuleCondition) {
 		guard conditions.indices.contains(index) else { return }
 		conditions[index] = condition
+	}
+
+	private func fieldPicker(_ index: Int, _ condition: RuleCondition) -> some View {
+		Picker("Field", selection: Binding(get: { condition.field }, set: { set(index, FilterChoices.setting($0, of: condition, today: WorkspaceModel.today())) })) {
+			ForEach(FilterChoices.all, id: \.field) { Text(FilterWords.field($0.field)).tag($0.field) }
+		}
+		.labelsHidden()
+		.frame(width: 130)
+	}
+
+	private func opPicker(_ index: Int, _ condition: RuleCondition) -> some View {
+		Picker("Operator", selection: Binding(get: { condition.op }, set: { set(index, FilterChoices.setting($0, of: condition, today: WorkspaceModel.today())) })) {
+			ForEach(FilterChoices.choice(for: condition.field)?.ops ?? [], id: \.op) { Text(FilterWords.op($0.op, on: condition.field)).tag($0.op) }
+		}
+		.labelsHidden()
+		.fixedSize()
 	}
 
 	private func removeButton(_ index: Int) -> some View {
