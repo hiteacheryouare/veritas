@@ -34,7 +34,6 @@ extension AccentSystemControlsTests {
 		window.ignoresMouseEvents = true
 		window.contentView = host
 		window.orderFrontRegardless()
-		window.makeKey()
 		defer { window.orderOut(nil); window.close() }
 		for _ in 0..<30 {
 			host.layoutSubtreeIfNeeded()
