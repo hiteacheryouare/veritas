@@ -338,6 +338,7 @@ private struct ToBudgetConfirm: View {
 						Spacer()
 						Text(ToBudgetWords.fill(fill, format: screen.format))
 							.font(.figures(.caption))
+							.fixedSize()
 					}
 				}
 				Divider().padding(.vertical, Spacing.s1)
@@ -432,6 +433,7 @@ private struct ToBudgetActionRow: View {
 							Spacer()
 							Text(ToBudgetWords.fill(fill, format: format))
 								.font(.figures(.caption))
+								.fixedSize()
 						}
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)

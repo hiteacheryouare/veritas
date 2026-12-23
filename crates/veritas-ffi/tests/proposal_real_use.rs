@@ -29,7 +29,7 @@ use veritas_ffi::{
 
 const TODAY: &str = "2026-11-13";
 const AS_OF: &str = "2026-11-13T14:02:11Z";
-const NOT_CHECKED: &str = "The AI didn't say what these amounts were when it looked, so we couldn't check whether they've changed.";
+const NOT_CHECKED: &str = "We couldn't check whether these amounts changed since the AI looked.";
 
 struct Unpark(Thread);
 
