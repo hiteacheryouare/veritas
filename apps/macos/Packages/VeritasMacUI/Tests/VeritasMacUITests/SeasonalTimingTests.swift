@@ -228,11 +228,13 @@ struct SeasonalTimingTests {
 		let pretend = SeasonalState(layers: [.newYear], budgetAge: nil, newYear: 2027, day: "2026-12-31", isPretend: true)
 		try await withHeader(pretend) { season, host in
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 }, "the preview plays")
+			Self.settle(host)
 			season.state = Self.newYearsEve
 			#expect(await Self.recorded("seasonal.fireworksShown", "pretend 2027", within: Self.patience))
 			#expect(await Self.clears(host, within: Self.patience))
-			await withKnownIssue("the real New Year turned due while the preview ran, so its start edge was never seen; it waits for the next launch") {
-				#expect(await EffectLog.until(host, .seconds(5)) { season.log.count(.fireworks) == 2 })
+			await EffectLog.letRun(host)
+			withKnownIssue("the real New Year was due from the moment the preview's burst began, so the start edge `onChange` waits for never comes; it plays at the next launch") {
+				#expect(season.log.count(.fireworks) == 2)
 			}
 		}
 	}
@@ -247,7 +249,7 @@ struct SeasonalTimingTests {
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 2 }, "the preview plays")
 			#expect(await Self.recorded("seasonal.fireworksShown", "pretend 2027", within: Self.patience))
 			#expect(await Self.clears(host, within: Self.patience), "the burst has finished drawing")
-			withKnownIssue("a preview overwrites the real New Year's marker, so January 1 plays it again") {
+			withKnownIssue("a preview records its marker in the slot the real New Year uses, so January 1 plays it again") {
 				#expect(Self.newYearsDay.marker(for: .newYear) == Self.string("seasonal.fireworksShown"))
 			}
 		}
@@ -301,6 +303,9 @@ struct SeasonalTimingTests {
 		for key in Self.markers { AppPreferences.store.removeObject(forKey: key) }
 		defer { for key in Self.markers { AppPreferences.store.removeObject(forKey: key) } }
 		for (key, value) in planted { AppPreferences.store.set(value, forKey: key) }
+		let idleLimit = InputIdle.shared.limit
+		InputIdle.shared.limit = .seconds(3600)
+		defer { InputIdle.shared.limit = idleLimit }
 		InputIdle.shared.touch()
 		let season = HeaderSeason()
 		season.state = state

@@ -148,9 +148,9 @@ enum Sparkle {
 @MainActor @Observable
 final class InputIdle {
 	static let shared = InputIdle()
-	static let limit: Duration = .seconds(60)
 
 	private(set) var isIdle = false
+	@ObservationIgnored var limit: Duration = .seconds(60)
 	@ObservationIgnored private var monitor: Any?
 	@ObservationIgnored private var countdown: Task<Void, Never>?
 
@@ -166,8 +166,9 @@ final class InputIdle {
 	func touch() {
 		if isIdle { isIdle = false }
 		countdown?.cancel()
+		let limit = limit
 		countdown = Task { [weak self] in
-			try? await Task.sleep(for: Self.limit)
+			try? await Task.sleep(for: limit)
 			guard !Task.isCancelled else { return }
 			self?.isIdle = true
 		}
