@@ -173,7 +173,9 @@ Popovers are AppKit's, and Veritas doesn't animate them. Inside a takeover dialo
 
 ### Inspector (Mo Nee)
 
-The inspector column's slide is the system's. Inside it:
+The inspector column's slide is the system's, and so is the sidebar's. When Veritas hides the sidebar to make room for Ask, or brings it back, the change goes through `Motion.performInAppKit(.settle)`. AppKit needs that change animated, or it makes room for the sidebar by widening the window, so with Reduce Motion it runs in no time rather than without animation.
+
+Inside the inspector:
 
 - A new question bubble enters from below: fade and 8 pt rise over `sheet`.
 - An example question tapped from the empty state morphs into the question bubble (`settle`). This is the one matched-geometry moment in the panel.

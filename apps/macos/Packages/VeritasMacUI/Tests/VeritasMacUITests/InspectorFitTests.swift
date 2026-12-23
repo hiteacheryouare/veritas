@@ -197,7 +197,12 @@ struct InspectorScreenTests {
 	/// A 1024 point display has no room for the sidebar, the page and Ask, so Ask hides the sidebar.
 	static let narrow = NSRect(x: 0, y: 0, width: 1024, height: 740)
 
-	@Test func onANarrowDisplayOpeningAskHidesTheSidebarAndClosingBringsItBack() async throws {
+	/// With Reduce Motion too, as CI's macOS 27.0.1 runner has it: the sidebar still
+	/// reaches AppKit animated, in no time, or AppKit widens the window for it.
+	@Test(arguments: [false, true])
+	func onANarrowDisplayOpeningAskHidesTheSidebarAndClosingBringsItBack(reduceMotion: Bool) async throws {
+		let motion = ReduceMotion(reduceMotion)
+		defer { motion.end() }
 		let probe = try await InspectorProbe(width: 1024, placement: .room(Self.narrow, frame: Self.narrow))
 		defer { probe.close() }
 		let before = try await probe.settle()
@@ -215,7 +220,10 @@ struct InspectorScreenTests {
 		#expect(near(closed.window, before.window) && near(closed.minX, before.minX), "\(closed)")
 	}
 
-	@Test func onANarrowDisplayAWindowAtItsMinimumGrowsOnScreenForAsk() async throws {
+	@Test(arguments: [false, true])
+	func onANarrowDisplayAWindowAtItsMinimumGrowsOnScreenForAsk(reduceMotion: Bool) async throws {
+		let motion = ReduceMotion(reduceMotion)
+		defer { motion.end() }
 		let probe = try await InspectorProbe(width: 927, placement: .room(Self.narrow, frame: NSRect(x: 97, y: 0, width: 927, height: 740)))
 		defer { probe.close() }
 		_ = try await probe.settle()
@@ -370,6 +378,29 @@ struct InspectorScreenTests {
 	private func widen(_ probe: InspectorProbe, to width: CGFloat) async throws {
 		let inner = try #require(probe.innerSplit)
 		inner.setPosition(probe.window.frame.width - width, ofDividerAt: 0)
+	}
+}
+
+/// Reduce Motion as NSWorkspace reports it, on until `end()` when `isOn`.
+@MainActor
+final class ReduceMotion {
+	private let method: Method?
+	private let original: IMP?
+
+	init(_ isOn: Bool) {
+		guard isOn, let method = class_getInstanceMethod(NSWorkspace.self, #selector(getter: NSWorkspace.accessibilityDisplayShouldReduceMotion)) else {
+			method = nil
+			original = nil
+			return
+		}
+		let on: @convention(block) (NSWorkspace) -> Bool = { _ in true }
+		self.method = method
+		original = method_setImplementation(method, imp_implementationWithBlock(on))
+		precondition(Motion.systemReducesMotion)
+	}
+
+	func end() {
+		if let method, let original { method_setImplementation(method, original) }
 	}
 }
 

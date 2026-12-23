@@ -53,7 +53,7 @@ struct WorkspaceView: View {
 			if askRoom?.sidebarChanged(to: visibility) == true { model.isAssistantShown = false }
 		}
 		.onChange(of: askRoom?.sidebar) { _, visibility in
-			if let visibility { withAnimation { sidebar = visibility } }
+			if let visibility { Motion.performInAppKit(.settle) { sidebar = visibility } }
 		}
 		// Ask slides in through narrower and wider widths; the window makes room for the one it rests at.
 		.task(id: inspectorWidth) {

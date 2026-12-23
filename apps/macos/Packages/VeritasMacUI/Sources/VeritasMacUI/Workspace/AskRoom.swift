@@ -36,8 +36,7 @@ final class AskRoom {
 
 	private(set) var askWidth: CGFloat = 0
 	private(set) var limit = AskRoom.widths.upperBound
-	/// The split view's sidebar. WorkspaceView animates it to this, since an unanimated
-	/// change makes AppKit widen the window by the sidebar, past the screen if it must.
+	/// The split view's sidebar, which WorkspaceView moves to through `Motion.performInAppKit`.
 	private(set) var sidebar = NavigationSplitViewVisibility.automatic
 	@ObservationIgnored private var hidSidebar = false
 	@ObservationIgnored private var sidebarBefore = NavigationSplitViewVisibility.automatic
