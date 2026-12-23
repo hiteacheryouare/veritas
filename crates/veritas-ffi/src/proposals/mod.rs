@@ -305,7 +305,7 @@ impl Session {
 		})
 	}
 
-	/// v62. Marks one change rejected. One undo step, "Decline Change".
+	/// v62. Marks one change rejected. One undo step, "Dismiss Change".
 	pub fn reject_proposal_change(
 		&self,
 		proposal_id: String,

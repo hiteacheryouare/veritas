@@ -100,9 +100,9 @@ struct MagicMoneyJourneyTests {
 
 			await model.reject(try card(model, "c3"))
 			#expect(try card(model, "c3").state == .rejected)
-			#expect(try await budgeted(workspace, F.diningOut) == diningWas, "declining changes nothing")
+			#expect(try await budgeted(workspace, F.diningOut) == diningWas, "dismissing changes nothing")
 			#expect(workspace.pendingProposalChanges == 1)
-			#expect(workspace.overview?.undoName == "Decline Change")
+			#expect(workspace.overview?.undoName == "Dismiss Change")
 
 			await model.reject(income)
 			#expect(workspace.pendingProposalChanges == 0, "the wand's count is gone once every change is decided")

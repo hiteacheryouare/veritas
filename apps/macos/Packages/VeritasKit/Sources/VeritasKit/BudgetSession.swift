@@ -461,7 +461,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail
 	/// One undo step, "Approve Change", unless the card changed or needs the person's word first.
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval
-	/// One undo step, "Decline Change".
+	/// One undo step, "Dismiss Change".
 	func rejectProposalChange(proposalId: String, changeId: String) async throws
 	/// One undo step, "Remove Suggestion".
 	func removeProposal(id: String) async throws

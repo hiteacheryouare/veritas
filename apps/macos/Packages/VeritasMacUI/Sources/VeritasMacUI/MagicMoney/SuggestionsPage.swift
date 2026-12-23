@@ -291,9 +291,9 @@ private struct ProposalCardView: View {
 					.buttonStyle(.secondary)
 					.disabled(!model.canApprove(card))
 					.accessibilityIdentifier("suggestion.approve.\(card.changeId)")
-				Button(MagicMoneyWords.decline) { Task { await model.reject(card) } }
+				Button(MagicMoneyWords.dismiss) { Task { await model.reject(card) } }
 					.buttonStyle(.ghost)
-					.accessibilityIdentifier("suggestion.decline.\(card.changeId)")
+					.accessibilityIdentifier("suggestion.dismiss.\(card.changeId)")
 			}
 		}
 	}

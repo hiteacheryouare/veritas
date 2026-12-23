@@ -39,7 +39,7 @@ public enum ProposalWords {
 		switch state {
 		case .pending: nil
 		case .approved: "Approved"
-		case .rejected: "Declined"
+		case .rejected: "Dismissed"
 		}
 	}
 
