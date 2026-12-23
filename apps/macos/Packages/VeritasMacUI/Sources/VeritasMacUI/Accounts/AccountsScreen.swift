@@ -542,7 +542,7 @@ struct PayeesSheet: View {
 		}
 		.takeoverConfirm("Merge into which payee?", isPresented: $merging, message: "The others' transactions move to the one you keep.", cancelTakesReturn: true) {
 			ForEach(model.mergeable) { payee in
-				Button("Keep \(payee.name)") { Task { await model.merge(into: payee.id) } }
+				ConfirmButton("Keep \(payee.name)") { Task { await model.merge(into: payee.id) } }
 					.confirmSecondary()
 			}
 		}

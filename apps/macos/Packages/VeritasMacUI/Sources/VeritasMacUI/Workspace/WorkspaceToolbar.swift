@@ -64,22 +64,24 @@ private struct WaitingCountLabelStyle: LabelStyle {
 /// Two pages are segments. Insights' five are a pop-up: as segments they take
 /// 450 points, and with Ask showing they push a page's own actions into the »
 /// menu at 1280 points wide.
-private struct SiblingSwitcher: View {
+struct SiblingSwitcher: View {
 	let model: WorkspaceModel
 	let current: Screen
 
 	var body: some View {
-		let picker = Picker("Page", selection: Binding(
+		let page = Binding(
 			get: { current },
 			set: { model.go(to: .screen($0)) }
-		)) {
-			ForEach(current.siblings, id: \.self) { Text($0.title).tag($0) }
-		}
+		)
 		Group {
 			if current.siblings.count > 2 {
-				picker.pickerStyle(.menu).fixedSize()
+				Picker("Page", selection: page) {
+					ForEach(current.siblings, id: \.self) { Text($0.title).tag($0) }
+				}
+				.pickerStyle(.menu)
+				.fixedSize()
 			} else {
-				picker.segmentedChoice()
+				ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.title) })
 			}
 		}
 		.accessibilityIdentifier("toolbar.pages")

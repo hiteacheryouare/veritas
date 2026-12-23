@@ -15,7 +15,7 @@ final class SuggestionsJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.sidebar("magicMoney").click()
 		XCTAssertTrue(app.screen("magicMoney").waitForExistence(timeout: 5))
-		app.radioButtons["Suggestions"].click()
+		app.descendants(matching: .any)["magicMoney.tabs"].buttons["Suggestions"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["magicMoney.suggestions"].firstMatch.waitForExistence(timeout: 5))
 		return app
 	}

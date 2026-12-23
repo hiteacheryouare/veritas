@@ -20,14 +20,15 @@ private struct ErrorAlertModifier: ViewModifier {
 			cancelTitle: nil
 		) { alert in
 			if alert.offersRetry {
-				Button("Cancel", role: .cancel) {}
-				Button("Try Again") { Task { await model.retryFailedAction() } }
+				ConfirmButton("Cancel", role: .cancel) {}
+				ConfirmButton("Try Again") { Task { await model.retryFailedAction() } }
 			} else if let details = alert.details {
-				Button("Copy Details") { copy(details) }
+				ConfirmButton("Copy Details") { copy(details) }
 					.confirmSecondary()
-				Button("Close", role: .cancel) {}
+				ConfirmButton("Close", role: .cancel) {}
 			} else {
-				Button("Close", role: .cancel) {}
+				ConfirmButton("Close", role: .cancel) {}
+					.accessibilityIdentifier("errorAlert.close")
 			}
 		}
 	}

@@ -182,15 +182,15 @@ struct ComponentEnforcementTests {
 		}
 	}
 
-	/// Each `.takeoverConfirm` whose actions hold more than one button that is neither
-	/// `role: .cancel` nor `.confirmSecondary()`, as the line it starts on.
-	static func confirmsWithSeveralPrimaries(in source: String) -> [Int] {
+	/// The actions closure of each `takeoverConfirm` call, with the line the call starts on.
+	static func confirmActions(in source: String) -> [(line: Int, actions: String)] {
 		let source = normalised(source)
 		let text = Array(source)
-		var found: [Int] = []
+		var found: [(line: Int, actions: String)] = []
 		var searchFrom = source.startIndex
-		while let call = source.range(of: ".takeoverConfirm(", range: searchFrom..<source.endIndex) {
+		while let call = source.range(of: "takeoverConfirm(", range: searchFrom..<source.endIndex) {
 			searchFrom = call.upperBound
+			guard !source[..<call.lowerBound].hasSuffix("func ") else { continue }
 			var index = source.distance(from: source.startIndex, to: call.upperBound)
 			var depth = 1
 			while depth > 0, index < text.count {
@@ -206,8 +206,16 @@ struct ComponentEnforcementTests {
 				index += 1
 			} while depth > 0
 			guard open < index else { continue }
-			let actions = String(text[open..<index])
-			let buttons = actions.ranges(of: /\bButton\s*[({]/)
+			found.append((source[..<call.lowerBound].filter { $0 == "\n" }.count + 1, String(text[open..<index])))
+		}
+		return found
+	}
+
+	/// Each `takeoverConfirm` whose actions hold more than one button that is neither
+	/// `role: .cancel` nor `.confirmSecondary()`, as the line it starts on.
+	static func confirmsWithSeveralPrimaries(in source: String) -> [Int] {
+		confirmActions(in: source).compactMap { line, actions in
+			let buttons = actions.ranges(of: /\b(?:Confirm)?Button\s*[({]/)
 			let loops = actions.ranges(of: /\bForEach\s*\(/)
 			var primaries = 0
 			for (position, button) in buttons.enumerated() {
@@ -221,23 +229,59 @@ struct ComponentEnforcementTests {
 				}
 				primaries += inLoop ? 2 : 1
 			}
-			if primaries > 1 {
-				found.append(source[..<call.lowerBound].filter { $0 == "\n" }.count + 1)
+			return primaries > 1 ? line : nil
+		}
+	}
+
+	/// Each `takeoverConfirm` with a plain `Button` among its actions. A plain button
+	/// closes the confirm only through its style, which an accessibility press skips.
+	static func confirmsWithPlainButtons(in source: String) -> [Int] {
+		confirmActions(in: source).compactMap { line, actions in
+			actions.contains(/\bButton\s*[({]/) ? line : nil
+		}
+	}
+
+	/// The register's delete confirm closes itself by clearing its rows (#254).
+	static let plainButtonExempt: Set<String> = ["RegisterDeletion.swift"]
+
+	static func confirmScan(_ check: (String) -> [Int], exempt: Set<String> = []) throws -> [String] {
+		var found: [String] = []
+		for folder in Self.sources {
+			let root = Self.packages.appending(path: folder).standardizedFileURL
+			let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+			for file in files.compactMap({ $0 as? URL }) where file.pathExtension == "swift" && !exempt.contains(file.lastPathComponent) {
+				let source = try String(contentsOf: file, encoding: .utf8)
+				found += check(source).map { "\(file.lastPathComponent):\($0)" }
 			}
 		}
 		return found
 	}
 
-	@Test func everyConfirmHasOnePrimary() throws {
-		var found: [String] = []
-		for folder in Self.sources {
-			let root = Self.packages.appending(path: folder).standardizedFileURL
-			let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-			for file in files.compactMap({ $0 as? URL }) where file.pathExtension == "swift" {
-				let source = try String(contentsOf: file, encoding: .utf8)
-				found += Self.confirmsWithSeveralPrimaries(in: source).map { "\(file.lastPathComponent):\($0)" }
-			}
+	@Test func everyConfirmActionClosesTheConfirmItself() throws {
+		let found = try Self.confirmScan(Self.confirmsWithPlainButtons, exempt: Self.plainButtonExempt)
+		#expect(found.isEmpty, "use ConfirmButton for a confirm's actions: \(found.joined(separator: ", "))")
+	}
+
+	@Test func theScanCatchesAPlainButtonInAConfirm() {
+		let plain = """
+		content.takeoverConfirm(item: $x, title: { "Delete \\($0.name)?" }) { item in
+			ConfirmButton("Keep") {}
+				.confirmSecondary()
+			Button("Delete", role: .destructive) { delete(item) }
 		}
+		"""
+		let confirmed = """
+		takeoverConfirm("Delete?", isPresented: $x) {
+			ConfirmButton("Delete", role: .destructive) { delete() }
+		}
+		"""
+		#expect(Self.confirmsWithPlainButtons(in: plain) == [1])
+		#expect(Self.confirmsWithPlainButtons(in: confirmed).isEmpty)
+		#expect(Self.confirmsWithSeveralPrimaries(in: "takeoverConfirm(\"A?\", isPresented: $x) {\n\tConfirmButton(\"A\") {}\n\tConfirmButton(\"B\") {}\n}") == [1], "ConfirmButtons count as primaries too")
+	}
+
+	@Test func everyConfirmHasOnePrimary() throws {
+		let found = try Self.confirmScan(Self.confirmsWithSeveralPrimaries)
 		#expect(found.isEmpty, "mark the actions that aren't the confirm's point .confirmSecondary(): \(found.joined(separator: ", "))")
 	}
 

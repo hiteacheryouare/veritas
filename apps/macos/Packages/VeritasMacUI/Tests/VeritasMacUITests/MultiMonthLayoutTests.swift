@@ -76,4 +76,20 @@ struct MultiMonthLayoutTests {
 		#expect(abs(columns[2].end - (room - 20)) < 0.001)
 		expectEveryDigitShows(ideals, columns)
 	}
+
+	/// The hand check at the 1470 Auto boundary: a group's 1,810.00 sat 8 points from its
+	/// 1,720.00. At the narrowest month a group row keeps the single-month column gap.
+	@Test func aGroupRowKeepsTheColumnGapAtTheNarrowestMonth() {
+		#expect(layout.spacing == EnvelopeLayout.columnGap)
+		let semibold = { (amount: Int64) in self.size(Text(MoneyFormat().amount(amount)).font(.figures(.body, weight: .semibold))).width }
+		for amounts: [Int64] in [[181_000, -172_000, 9_000], [999_999, -999_999, 999_999]] {
+			let ideals = amounts.map(semibold)
+			let columns = layout.columns(room, ideals: ideals)
+			for index in ideals.indices.dropFirst() {
+				let gap = columns[index].end - ideals[index] - columns[index - 1].end
+				#expect(gap >= EnvelopeLayout.columnGap - 0.001, "\(amounts): figure \(index - 1) is \(gap) from figure \(index)")
+			}
+			#expect(columns.first.map { $0.end - ideals[0] } ?? -1 >= 0, "\(amounts) all fit the month")
+		}
+	}
 }

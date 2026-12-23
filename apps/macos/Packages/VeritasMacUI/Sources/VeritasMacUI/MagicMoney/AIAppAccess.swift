@@ -4,29 +4,31 @@ import VeritasDesign
 import VeritasKit
 
 /// The switch that lets AI apps on this Mac read this budget, off until the
-/// person turns it on. Settings › Magic Money and Connect both show it.
+/// person turns it on. Settings › Magic Money shows it as a grouped row;
+/// Connect already has it in a card, so there it is a plain row.
 struct AIAppAccessToggle: View {
 	static let title = "Let AI apps on this Mac read this budget"
 
 	@Bindable var bridge: BridgeModel
+	var isInCard = false
 	@State private var isConfirmingOff = false
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			GroupedRows {
-				LabeledRow(Self.title) {
-					Toggle(Self.title, isOn: Binding(
-						get: { bridge.isOn },
-						set: { isOn in
-							if isOn { Task { await bridge.turnOn() } } else { isConfirmingOff = true }
-						}
-					))
-					.toggleStyle(.switch).veritasToggle()
-					.labelsHidden()
-					.disabled(!bridge.canTurnOn)
-					.accessibilityIdentifier("settings.bridge")
+			if isInCard {
+				HStack {
+					Text(Self.title)
+					Spacer(minLength: Spacing.s4)
+					toggle
 				}
-				.settingsTarget("assistant.bridge")
+				.font(.text(.body))
+				.frame(minHeight: Size.row)
+				.reportsFrame("bridge.row")
+			} else {
+				GroupedRows {
+					LabeledRow(Self.title) { toggle }
+						.settingsTarget("assistant.bridge")
+				}
 			}
 			if let reason = bridge.unavailableReason {
 				Text(reason)
@@ -40,9 +42,22 @@ struct AIAppAccessToggle: View {
 			}
 		}
 		.takeoverConfirm("Turn off access for AI apps?", isPresented: $isConfirmingOff, message: "AI apps set up with this budget will stop finding it.") {
-			Button("Turn Off") { Task { await bridge.turnOff() } }
+			ConfirmButton("Turn Off") { Task { await bridge.turnOff() } }
 				.accessibilityIdentifier("settings.bridge.confirmOff")
 		}
+	}
+
+	private var toggle: some View {
+		Toggle(Self.title, isOn: Binding(
+			get: { bridge.isOn },
+			set: { isOn in
+				if isOn { Task { await bridge.turnOn() } } else { isConfirmingOff = true }
+			}
+		))
+		.toggleStyle(.switch).veritasToggle()
+		.labelsHidden()
+		.disabled(!bridge.canTurnOn)
+		.accessibilityIdentifier("settings.bridge")
 	}
 }
 

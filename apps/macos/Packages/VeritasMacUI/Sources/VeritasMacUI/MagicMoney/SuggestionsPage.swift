@@ -18,17 +18,58 @@ struct SuggestionsPage: View {
 	}
 
 	var body: some View {
-		HStack(spacing: 0) {
-			list
-				.frame(width: 280)
-			Divider()
-			detail
-		}
-		.background(.surfaceWindow)
-		.overlay {
-			if !hasLoaded {
-				ScreenState(kind: .loading)
-			} else if model.summaries.isEmpty {
+		content
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
+			.background(.surfaceWindow)
+			.toolbar {
+				ToolbarItemGroup(placement: .primaryAction) {
+					Button(MagicMoneyWords.pasteReply) { Task { await model.paste() } }
+						.disabled(workspace.readOnly != nil)
+						.accessibilityIdentifier("suggestions.paste")
+					MoreMenu(identifier: "suggestions.more") {
+						Button(MagicMoneyWords.openReply) { Task { await openFile() } }
+							.disabled(workspace.readOnly != nil)
+							.accessibilityIdentifier("suggestions.open")
+						Button(MagicMoneyWords.copyInstructions) { model.copyInstructions() }
+							.accessibilityIdentifier("suggestions.copyInstructions")
+						Divider()
+						Button(MagicMoneyWords.remove) { model.removalRequest = model.selected }
+							.disabled(model.selected == nil || workspace.readOnly != nil)
+							.accessibilityIdentifier("suggestions.remove")
+					}
+				}
+			}
+			.takeoverConfirm(
+				item: $model.removalRequest,
+				title: { _ in MagicMoneyWords.removeQuestion },
+				message: { $0.title }
+			) { _ in
+				ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval() } }
+					.accessibilityIdentifier("suggestions.remove.confirm")
+			}
+			.task(id: workspace.changeCount) {
+				await model.load()
+				hasLoaded = true
+			}
+			.task(id: workspace.isReplyPastePending) {
+				guard workspace.isReplyPastePending else { return }
+				workspace.isReplyPastePending = false
+				await model.paste()
+			}
+			.containerIdentifier("magicMoney.suggestions")
+	}
+
+	/// Loading, nothing yet, or the list beside the reply it selects. With
+	/// nothing yet there is no list to show, so the empty state has the page.
+	@ViewBuilder private var content: some View {
+		if !hasLoaded {
+			ScreenState(kind: .loading)
+		} else if model.summaries.isEmpty {
+			VStack(spacing: Spacing.s4) {
+				if let problem = model.problem {
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("suggestions.problem")
+				}
 				EmptyState(titles: DelightWords.Empty.suggestionsTitles, symbol: "tray", message: MagicMoneyWords.emptyLine) {
 					HStack(spacing: Spacing.s2) {
 						Button(MagicMoneyWords.pasteReply) { Task { await model.paste() } }
@@ -43,44 +84,18 @@ struct SuggestionsPage: View {
 					}
 				}
 				.accessibilityIdentifier("suggestions.empty")
+				.reportsFrame("suggestions.empty")
+			}
+			.padding(Spacing.s5)
+		} else {
+			HStack(spacing: 0) {
+				list
+					.frame(width: 280)
+					.reportsFrame("suggestions.list")
+				Divider()
+				detail
 			}
 		}
-		.toolbar {
-			ToolbarItemGroup(placement: .primaryAction) {
-				Button(MagicMoneyWords.pasteReply) { Task { await model.paste() } }
-					.disabled(workspace.readOnly != nil)
-					.accessibilityIdentifier("suggestions.paste")
-				MoreMenu(identifier: "suggestions.more") {
-					Button(MagicMoneyWords.openReply) { Task { await openFile() } }
-						.disabled(workspace.readOnly != nil)
-						.accessibilityIdentifier("suggestions.open")
-					Button(MagicMoneyWords.copyInstructions) { model.copyInstructions() }
-						.accessibilityIdentifier("suggestions.copyInstructions")
-					Divider()
-					Button(MagicMoneyWords.remove) { model.removalRequest = model.selected }
-						.disabled(model.selected == nil || workspace.readOnly != nil)
-						.accessibilityIdentifier("suggestions.remove")
-				}
-			}
-		}
-		.takeoverConfirm(
-			item: $model.removalRequest,
-			title: { _ in MagicMoneyWords.removeQuestion },
-			message: { $0.title }
-		) { _ in
-			Button(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval() } }
-				.accessibilityIdentifier("suggestions.remove.confirm")
-		}
-		.task(id: workspace.changeCount) {
-			await model.load()
-			hasLoaded = true
-		}
-		.task(id: workspace.isReplyPastePending) {
-			guard workspace.isReplyPastePending else { return }
-			workspace.isReplyPastePending = false
-			await model.paste()
-		}
-		.containerIdentifier("magicMoney.suggestions")
 	}
 
 	private var list: some View {

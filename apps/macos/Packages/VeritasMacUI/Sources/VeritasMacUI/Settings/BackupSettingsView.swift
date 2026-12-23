@@ -39,7 +39,7 @@ struct BackupSettingsView: View {
 			item: $restoring,
 			title: { "Restore the budget to \(When.text($0.takenAt))?" }
 		) { snapshot in
-			Button("Restore") { Task { await settings.restoreSnapshot(id: snapshot.id) } }
+			ConfirmButton("Restore") { Task { await settings.restoreSnapshot(id: snapshot.id) } }
 		}
 	}
 

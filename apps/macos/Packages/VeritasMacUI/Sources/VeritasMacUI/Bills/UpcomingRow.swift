@@ -90,7 +90,7 @@ struct UpcomingRow: View {
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier("upcoming.\(item.billId)")
 		.takeoverConfirm(BillWords.postTodayConfirm(item.date, isIncome: item.isIncome), isPresented: $confirmsPostToday) {
-			Button("Post Today") { postToday() }
+			ConfirmButton("Post Today") { postToday() }
 		}
 	}
 

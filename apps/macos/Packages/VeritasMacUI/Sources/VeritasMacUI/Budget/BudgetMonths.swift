@@ -48,10 +48,11 @@ struct MonthsGrid<Name: View, Cell: View>: View {
 /// A month's figures at fixed shares of its width, each against its share's
 /// trailing edge, so every row's digits line up at their full size. A figure
 /// wider than its share keeps every digit: the figures left of it in that
-/// row move left to make room.
+/// row move left to make room. Figures keep the single-month budget's column
+/// gap at every width.
 struct MonthFigures: Layout {
 	let shares: [CGFloat]
-	var spacing: CGFloat = Spacing.s2
+	var spacing: CGFloat = EnvelopeLayout.columnGap
 
 	func widths(_ total: CGFloat, count: Int) -> [CGFloat] {
 		let shares = count == self.shares.count ? self.shares : Array(repeating: 1, count: count)

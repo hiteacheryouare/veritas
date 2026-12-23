@@ -19,9 +19,9 @@ private struct ValueBelowZeroPrompt: ViewModifier {
 				title: \.message,
 				cancelTitle: nil
 			) { prompt in
-				Button("Continue", role: .cancel) {}
+				ConfirmButton("Continue", role: .cancel) {}
 					.accessibilityIdentifier("valueBelowZero.continue")
-				Button("Update Value…") {
+				ConfirmButton("Update Value…") {
 					Task { await model.updateValue(after: prompt) }
 				}
 				.accessibilityIdentifier("valueBelowZero.update")
