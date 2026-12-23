@@ -39,9 +39,13 @@ struct InspectorFitTests {
 		try await expectThePageFits(after, probe)
 	}
 
-	/// The months that fit are read from the width the page has beside Ask, to the point:
-	/// two months need 748 (MultiMonthWindowFitTests).
-	@Test(arguments: [(747.0, 1), (748.0, 2), (988.0, 3)])
+	/// The page a number of months needs: its gutters, the names, then a column a month.
+	nonisolated static func page(fitting months: Int) -> Double {
+		2 * Spacing.s5 + MonthsLayout.nameColumn + Double(months) * MonthsLayout.monthColumn
+	}
+
+	/// The months that fit are read from the width the page has beside Ask, to the point.
+	@Test(arguments: [(page(fitting: 2) - 1, 1), (page(fitting: 2), 2), (page(fitting: 3), 3)])
 	func withAskOpenThePageCountsTheMonthsOfTheWidthItHas(page: Double, months: Int) async throws {
 		let probe = try await InspectorProbe(width: page + Size.sidebar + Size.inspector)
 		defer { probe.close() }
@@ -104,24 +108,36 @@ struct InspectorFitTests {
 @MainActor
 @Suite(.serialized)
 struct InspectorScreenTests {
-	/// A plain window, constrained by AppKit on this Mac's own screen.
+	/// A plain window, constrained by AppKit on this Mac's own screen, whatever its
+	/// width: one too narrow for the sidebar beside Ask, such as CI's 1024, takes the
+	/// hide-the-sidebar path, and the simulated screens below pin each width down.
 	@Test func atTheScreensRightEdgeOpeningAndWideningAskGrowLeftward() async throws {
-		let screen = try #require(NSScreen.main).visibleFrame
-		try #require(screen.width >= 1267, "a screen wide enough for Ask beside the page: \(Int(screen.width))")
-		let probe = try await InspectorProbe(width: 1000, placement: .mainScreenRightEdge)
+		let start = min(1000, try #require(NSScreen.main).visibleFrame.width)
+		let probe = try await InspectorProbe(width: start, placement: .mainScreenRightEdge)
 		defer { probe.close() }
 		_ = try await probe.settle()
+		// With more than one display, AppKit may have put the window on another, and that's the one that counts.
+		let screen = try #require(AskRoom.room(of: probe.window))
+		let fitsTheSidebar = screen.width >= WorkspaceWindow.minimumSize.width + AskRoom.widths.lowerBound
+		let besideAsk = fitsTheSidebar ? WorkspaceWindow.minimumSize.width : WorkspaceWindow.minimumSize.width - Size.sidebar
 		probe.workspace.isAssistantShown = true
 		let opened = try await probe.settle()
-		#expect(near(opened.window, 1267), "\(opened)")
+		let asked = try #require(opened.inspector, "\(opened)")
+		#expect(opened.sidebarShown == fitsTheSidebar, "screen \(Int(screen.width)): \(opened)")
+		#expect(near(asked, min(Size.inspector, screen.width - besideAsk)), "\(opened)")
+		#expect(near(opened.window, max(start, besideAsk + asked)), "\(opened)")
 		#expect(opened.maxX <= screen.maxX && opened.minX >= screen.minX, "opening Ask kept the window on screen \(screen): \(opened)")
 		try await widen(probe, to: 480)
 		let widened = try await probe.settle()
 		let ask = try #require(widened.inspector)
-		#expect(near(ask, min(480, screen.width - 927)), "\(widened)")
-		#expect(near(widened.window, 927 + ask), "\(widened)")
+		#expect(near(ask, min(480, screen.width - besideAsk)), "\(widened)")
+		#expect(near(widened.window, max(start, besideAsk + ask)), "\(widened)")
 		#expect(widened.maxX <= screen.maxX && widened.minX >= screen.minX, "widening Ask kept the window on screen \(screen): \(widened)")
-		#expect(widened.insets == (widened.sidebar, ask), "\(widened)")
+		if fitsTheSidebar {
+			#expect(widened.insets == (widened.sidebar, ask), "\(widened)")
+		} else {
+			try await expectThePageFitsBesideAskAlone(widened)
+		}
 	}
 
 	@Test func aWindowTiledToTheRightHalfStaysOnScreenAsAskWidens() async throws {
@@ -212,7 +228,7 @@ struct InspectorScreenTests {
 		let ask = try #require(opened.inspector)
 		#expect(!opened.sidebarShown, "Ask hid the sidebar: \(opened)")
 		#expect(opened.minX >= Self.narrow.minX && opened.maxX <= Self.narrow.maxX, "\(opened)")
-		#expect(ask >= AskRoom.widths.lowerBound, "\(opened)")
+		#expect(near(ask, Size.inspector), "Ask opens at its usual width, with the sidebar's room: \(opened)")
 		try await expectThePageFitsBesideAskAlone(opened)
 		probe.workspace.isAssistantShown = false
 		let closed = try await probe.settle()

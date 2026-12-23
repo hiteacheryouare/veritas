@@ -152,9 +152,11 @@ final class AskRoom {
 		return room.width >= Self.withSidebar + Self.widths.lowerBound
 	}
 
+	/// On a screen with no room for the sidebar beside Ask, Ask opens with the sidebar hidden, so it counts on that room.
 	private func measureLimit() {
 		guard let room = window.flatMap(Self.room) else { return }
-		limit = min(max(room.width - besideAsk, Self.widths.lowerBound), Self.widths.upperBound)
+		let beside = isSidebarShown && fitsWithSidebar ? Self.withSidebar : Self.pageOnly
+		limit = min(max(room.width - beside, Self.widths.lowerBound), Self.widths.upperBound)
 	}
 
 	private func grow(toFit ask: CGFloat) {
