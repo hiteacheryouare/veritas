@@ -16,6 +16,8 @@ public struct ResolvedBookmark: Hashable, Sendable {
 /// misbehaves on cue.
 public protocol DocumentFiles: Sendable {
 	func resolve(_ bookmark: Data) throws -> ResolvedBookmark
+	/// Made inside a coordinated read: made while a sync provider swaps the
+	/// file in, the bookmark fails as if the file couldn't be opened.
 	func bookmark(for url: URL) throws -> Data
 	/// Held for as long as a window has the document open.
 	func startAccessing(_ url: URL) -> Bool
@@ -76,7 +78,13 @@ public struct SystemDocumentFiles: DocumentFiles {
 	}
 
 	public func bookmark(for url: URL) throws -> Data {
-		try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+		var coordinationError: NSError?
+		var result: Result<Data, any Error> = .failure(DocumentError.io("Can't read \(url.lastPathComponent)."))
+		NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
+			result = Result { try readable.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) }
+		}
+		if let coordinationError { throw coordinationError }
+		return try result.get()
 	}
 
 	public func startAccessing(_ url: URL) -> Bool {

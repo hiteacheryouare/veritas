@@ -247,6 +247,44 @@ struct SystemTrashTests {
 	}
 }
 
+/// A sync provider swaps a new copy of the file in, inside a coordinated write,
+/// while this Mac opens it again. Made outside a coordinated read, about one
+/// bookmark in ten failed as if the file couldn't be opened, and a reload that
+/// hit one left the window with no budget open.
+struct BookmarkDuringASwapTests {
+	@Test func aBookmarkMadeWhileTheFileIsSwappedInStillComes() throws {
+		let folder = URL.temporaryDirectory.appending(path: "veritas-bookmark-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let file = folder.appending(path: "Household.veritas")
+		try Data(repeating: 0, count: 200_000).write(to: file)
+		let files = SystemDocumentFiles()
+		let swapping = Locked(true)
+		let swapper = Thread {
+			var round: UInt8 = 0
+			while swapping.value {
+				round &+= 1
+				guard let temp = try? files.replacementDirectory(for: file) else { continue }
+				let incoming = temp.appending(path: file.lastPathComponent)
+				try? Data(repeating: round, count: 200_000).write(to: incoming)
+				try? files.replace(file, with: incoming) { _, _ in }
+				try? FileManager.default.removeItem(at: temp)
+			}
+		}
+		swapper.start()
+		defer { swapping.set(false) }
+		var failures: [String] = []
+		for _ in 0..<600 {
+			do {
+				_ = try files.bookmark(for: file)
+			} catch {
+				failures.append(error.localizedDescription)
+			}
+		}
+		#expect(failures.isEmpty, "\(failures.count) of 600 bookmarks failed: \(Set(failures).sorted())")
+	}
+}
+
 struct DocumentNamesTests {
 	@Test func aSavePanelSuggestsTheBudgetsName() {
 		#expect(DocumentNames.suggestedFileName(for: "Household") == "Household.veritas")
