@@ -48,7 +48,7 @@ impl AccountType {
 		match self {
 			AccountType::Cash => "Cash",
 			AccountType::Credit => "Credit",
-			AccountType::InvestmentOrOtherAsset => "Investments & Other assets",
+			AccountType::InvestmentOrOtherAsset => "Investments & other assets",
 			AccountType::Loan => "Loans",
 		}
 	}

@@ -340,7 +340,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		attachScreenshot(of: app, named: "real-core-3-opened")
 		XCTAssertTrue(app.staticTexts["Cash"].exists)
 		XCTAssertTrue(app.staticTexts["Credit"].exists)
-		XCTAssertTrue(app.staticTexts["Investments & Other assets"].exists, "the 401(k)")
+		XCTAssertTrue(app.staticTexts["Investments & other assets"].exists, "the 401(k)")
 		let checking = sidebarAccount(named: "Checking", in: app)
 		XCTAssertTrue(checking.exists)
 		XCTAssertTrue(text(of: checking).contains("2,140.18"), text(of: checking))
