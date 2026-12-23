@@ -241,9 +241,6 @@ struct ComponentEnforcementTests {
 		}
 	}
 
-	/// The register's delete confirm closes itself by clearing its rows (#254).
-	static let plainButtonExempt: Set<String> = ["RegisterDeletion.swift"]
-
 	static func confirmScan(_ check: (String) -> [Int], exempt: Set<String> = []) throws -> [String] {
 		var found: [String] = []
 		for folder in Self.sources {
@@ -258,7 +255,7 @@ struct ComponentEnforcementTests {
 	}
 
 	@Test func everyConfirmActionClosesTheConfirmItself() throws {
-		let found = try Self.confirmScan(Self.confirmsWithPlainButtons, exempt: Self.plainButtonExempt)
+		let found = try Self.confirmScan(Self.confirmsWithPlainButtons)
 		#expect(found.isEmpty, "use ConfirmButton for a confirm's actions: \(found.joined(separator: ", "))")
 	}
 
