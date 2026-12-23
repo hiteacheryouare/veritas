@@ -51,7 +51,7 @@ struct MultiMonthWindowFitTests {
 	func theBudgetToolbarFitsWithTheWand(width: Double) async throws {
 		let toolbar = try await ToolbarProbe.toolbar(on: .screen(.budget), width: width)
 		#expect(toolbar.hidden.isEmpty, "in the » menu at \(width): \(toolbar.hidden)")
-		#expect(toolbar.labels.contains(MagicMoneyWords.title))
+		#expect(toolbar.labels.contains(MagicMoneyWords.askMenu))
 	}
 
 	/// The minimum window is the sidebar at its width plus the one-month page,

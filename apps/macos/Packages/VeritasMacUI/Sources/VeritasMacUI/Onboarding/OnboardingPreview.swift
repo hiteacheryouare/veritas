@@ -280,7 +280,7 @@ private struct ToBudgetPreview: View {
 		let over = sheet.toBudget < 0
 		HStack(spacing: Spacing.s3) {
 			VStack(alignment: .leading, spacing: Spacing.s0) {
-				Text(OnboardingWords.Preview.toBudget)
+				Text(ToBudgetWords.label(over ? .overbudgeted : .positive))
 					.font(.text(.body, weight: .semibold))
 				if done {
 					Text(ToBudgetWords.allAssigned)

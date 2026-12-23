@@ -209,14 +209,22 @@ private struct PinnedKey: Hashable {
 	let directory: URL?
 }
 
-/// The current row's fill: neutral, inset like the system's highlight.
+/// The current row's fill: neutral, inset like the system's highlight. A sidebar
+/// list on macOS 27 doesn't draw `listRowBackground`, so the row's own content draws it.
 private struct CurrentRowFill: ViewModifier {
 	let isCurrent: Bool
 
 	func body(content: Content) -> some View {
-		content.listRowBackground(
-			isCurrent ? RoundedRectangle(cornerRadius: Radius.control).fill(.surfaceSelected).padding(.horizontal, Spacing.s2) : nil
-		)
+		content
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.background {
+				if isCurrent {
+					RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+						.fill(.surfaceSelected)
+						.padding(.horizontal, -Spacing.s2)
+						.padding(.vertical, -Spacing.s1)
+				}
+			}
 	}
 }
 

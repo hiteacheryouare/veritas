@@ -229,7 +229,7 @@ The system keeps: open and save panels, the quit-time "keep changes" prompt, and
 
 ### Popovers
 
-System `NSPopover` via `.popover`, anchored to the control that opened it. A popover is right when the task is anchored to one thing, has at most three fields, and fits in 320 wide: rename a row, pick an emoji or a color, a WhatsThis ⓘ, a tag list. Anything bigger is a takeover.
+System `NSPopover` via `.veritasPopover`, which sets its background to `surface-raised` so the system's glass never sits behind money, anchored to the control that opened it. A popover is right when the task is anchored to one thing, has at most three fields, and fits in 320 wide: rename a row, pick an emoji or a color, a WhatsThis ⓘ, a tag list. Anything bigger is a takeover.
 
 ### Command palette
 

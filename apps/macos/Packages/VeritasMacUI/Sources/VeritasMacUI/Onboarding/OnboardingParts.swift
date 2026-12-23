@@ -120,6 +120,7 @@ extension EnvironmentValues {
 struct StepScroll<Content: View, Actions: View>: View {
 	@ViewBuilder let content: Content
 	@ViewBuilder let actions: Actions
+	@State private var isUnderFooter = false
 
 	var body: some View {
 		VStack(spacing: 0) {
@@ -129,12 +130,25 @@ struct StepScroll<Content: View, Actions: View>: View {
 				}
 				.frame(maxWidth: .infinity, alignment: .leading)
 				.padding(.horizontal, Spacing.s7)
-				.padding(.top, Spacing.s8)
+				.padding(.top, Spacing.s6)
 				.padding(.bottom, Spacing.s5)
 			}
 			.scrollBounceBehavior(.basedOnSize)
-			.scrollEdgeEffectStyle(.soft, for: .bottom)
+			.onScrollGeometryChange(for: Bool.self) { geometry in
+				geometry.contentSize.height > geometry.containerSize.height + 1
+					&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
+			} action: { _, under in
+				isUnderFooter = under
+			}
 			StepFooter { actions }
+				.overlay(alignment: .top) {
+					Rectangle()
+						.fill(Color.separator)
+						.frame(height: 1)
+						.padding(.horizontal, Spacing.s7)
+						.opacity(isUnderFooter ? 1 : 0)
+						.accessibilityHidden(true)
+				}
 		}
 	}
 }

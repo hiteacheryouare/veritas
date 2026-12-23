@@ -238,7 +238,7 @@ struct BudgetScreen: View {
 		.buttonStyle(.ghost)
 		.disabled(screen.isReadOnly)
 		.padding(.top, Spacing.s3)
-		.popover(isPresented: $isAddingGroup, arrowEdge: .bottom) {
+		.veritasPopover(isPresented: $isAddingGroup, arrowEdge: .bottom) {
 			NamePrompt(title: "New group", action: "Add Group", close: { isAddingGroup = false }) { name in
 				await screen.createGroup(named: name)
 			}
@@ -256,13 +256,16 @@ struct BudgetScreen: View {
 				if !screen.isTracking || (!workspace.isDense && !screen.goals.isEmpty) {
 					VStack(spacing: Spacing.s4) {
 						if !screen.isTracking {
-							ToBudgetCard(sheet: sheet, dense: workspace.isDense, screen: screen, moveToCategory: {
-								movesFromToBudget = true
-								isMovingBudget = true
-							}, celebrate: {
-								if celebratesZero { celebrations += 1 }
-							})
-							Explainer("To Budget is money no envelope holds yet. Give it to your envelopes until the card reads All assigned, and if it goes negative, you've given out more than you have.")
+							VStack(alignment: .leading, spacing: Spacing.s2) {
+								ToBudgetCard(sheet: sheet, dense: workspace.isDense, screen: screen, moveToCategory: {
+									movesFromToBudget = true
+									isMovingBudget = true
+								}, celebrate: {
+									if celebratesZero { celebrations += 1 }
+								})
+								Explainer("To Budget is money no envelope holds yet. Give it to your envelopes until the card reads All assigned, and if it goes negative, you've given out more than you have.")
+							}
+							.frame(maxWidth: ToBudgetCard.maxWidth)
 						}
 						if !workspace.isDense, !screen.goals.isEmpty {
 							GoalCardRow(goals: Array(screen.goals.prefix(2)), format: screen.format, isOwnEdit: { workspace.isRightAfterOwnEdit })
@@ -370,26 +373,23 @@ struct MonthStepper: View {
 					NewYearSparkle(marker: showsStartingJanuary ? seasonal.marker(for: .newYear) : nil, isPreview: seasonal.isPretend)
 				}
 			}
-			.help("Previous or next month (⌘← ⌘→)")
-			// With several months, Today is rarely needed, so it takes no room until it shows.
-			if screen.sheets.count < 2 || screen.isAwayFromThisMonth() {
+			if screen.isAwayFromThisMonth() {
 				today
+					.motionTransition(.reveal)
 			}
 		}
+		.motion(.instant, value: screen.isAwayFromThisMonth())
 	}
 
 	private var today: some View {
 		Button(MonthMarker.todayTitle) { Task { await screen.goToThisMonth() } }
 			.buttonStyle(.accentLink)
 			.font(.text(.body, weight: .semibold))
-			.disabled(isEditing || !screen.isAwayFromThisMonth())
-			.opacity(screen.isAwayFromThisMonth() && !isEditing ? 1 : 0)
-			.allowsHitTesting(screen.isAwayFromThisMonth() && !isEditing)
-			.accessibilityHidden(!screen.isAwayFromThisMonth())
+			.disabled(isEditing)
+			.padding(.trailing, Spacing.s3)
 			.accessibilityLabel("Go to This Month")
 			.accessibilityIdentifier("budget.today")
 			.help("Go to this month")
-			.motion(.instant, value: screen.isAwayFromThisMonth())
 	}
 }
 
@@ -418,6 +418,8 @@ struct EnvelopeColumns: View {
 /// The column layout shared by the header, group heads and rows.
 struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Available: View>: View {
 	let dense: Bool
+	/// A group's head has no bar, so its name takes the bar's room too.
+	var nameSpansBar = false
 	@ViewBuilder let name: Name
 	@ViewBuilder let bar: Bar
 	@ViewBuilder let budgeted: Budgeted
@@ -432,7 +434,7 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 			name
 				.frame(minWidth: EnvelopeLayout.nameMinimum, maxWidth: .infinity, alignment: .leading)
 				.layoutPriority(1)
-			if !dense, showsBar {
+			if !dense, showsBar, !nameSpansBar {
 				bar.frame(minWidth: 0, maxWidth: 100).layoutPriority(2)
 			}
 			budgeted.frame(width: 110, alignment: .trailing)

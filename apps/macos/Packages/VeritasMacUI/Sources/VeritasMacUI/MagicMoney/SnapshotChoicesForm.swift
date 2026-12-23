@@ -102,7 +102,7 @@ private struct LeaveOutPicker: View {
 		Button(summary) { isShown = true }
 			.buttonStyle(.secondary)
 			.disabled(items.isEmpty)
-			.popover(isPresented: $isShown, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {
 				ScrollView {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
 						ForEach(items) { item in

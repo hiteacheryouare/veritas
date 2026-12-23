@@ -68,16 +68,16 @@ public enum ToBudgetWords {
 		return fill.amount < fill.need ? "\(amount) of \(format.currency(fill.need))" : amount
 	}
 
-	/// Where a goal line's figure came from (TB-3.3): "Goal $200.00 in your
-	/// automations". `nil` for a line that covers overspending or funds a
+	/// Where a goal line's figure came from (TB-3.3): "Goal of $200.00 from
+	/// Actual's budget automations". `nil` for a line that covers overspending or funds a
 	/// Veritas goal.
 	public static func source(_ fill: ToBudgetFill, format: MoneyFormat) -> String? {
 		guard fill.reason == .goalShortfall, let goal = fill.storedGoal else { return nil }
-		return "Goal \(format.currency(goal)) in your automations"
+		return "Goal of \(format.currency(goal)) from Actual's budget automations"
 	}
 
 	/// The whole line as VoiceOver reads it (TB-8 example 10): "Insurance
-	/// +$150.00, goal $200.00 in your automations".
+	/// +$150.00, goal of $200.00 from Actual's budget automations".
 	public static func line(_ fill: ToBudgetFill, format: MoneyFormat) -> String {
 		let line = "\(fill.name) +\(self.fill(fill, format: format))"
 		guard let source = source(fill, format: format) else { return line }

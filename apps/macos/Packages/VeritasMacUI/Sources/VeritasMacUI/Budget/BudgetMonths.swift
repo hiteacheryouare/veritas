@@ -185,7 +185,7 @@ struct MonthHead: View {
 			.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
-		.popover(isPresented: $isShowingActions, arrowEdge: .bottom) {
+		.veritasPopover(isPresented: $isShowingActions, arrowEdge: .bottom) {
 			ToBudgetActionsPopover(screen: screen, close: { isShowingActions = false }, moveToCategory: {
 				isShowingActions = false
 				moveToCategory()

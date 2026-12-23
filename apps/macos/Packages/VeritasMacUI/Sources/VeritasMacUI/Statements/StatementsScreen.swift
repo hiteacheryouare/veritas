@@ -59,7 +59,7 @@ struct StatementsScreen: View {
 					}
 					.buttonStyle(.plain)
 					.accessibilityIdentifier("statements.period")
-					.popover(isPresented: $isChoosingPeriod, arrowEdge: .bottom) {
+					.veritasPopover(isPresented: $isChoosingPeriod, arrowEdge: .bottom) {
 						PeriodChooser(model: model) { isChoosingPeriod = false }
 					}
 				}

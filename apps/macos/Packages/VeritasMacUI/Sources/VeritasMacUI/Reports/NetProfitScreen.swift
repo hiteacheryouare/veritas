@@ -71,7 +71,7 @@ struct NetProfitScreen: View {
 						Task { await model.choose(span) }
 					}
 				}
-				.popover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
+				.veritasPopover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
 					MonthRangePicker(period: model.period, thisMonth: model.thisMonth) { first, last in
 						isChoosingRange = false
 						Task { await model.setCustom(first: first, last: last) }

@@ -84,6 +84,8 @@ struct AccountsScreen: View {
 					}
 					.accessibilityIdentifier("accounts.payees")
 				}
+			}
+			ToolbarItem(placement: .primaryAction) {
 				Button {
 					isCreating = true
 				} label: {
@@ -94,6 +96,7 @@ struct AccountsScreen: View {
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("accounts.new")
 			}
+			.sharedBackgroundVisibility(.hidden)
 		}
 		.takeover(isPresented: $isCreating, size: .small) { NewAccountSheet(model: model) }
 		.takeover(isPresented: $isManagingPayees, size: .large) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
@@ -113,12 +116,12 @@ struct AccountsScreen: View {
 				return await terms.save(to: id)
 			}
 		}
-		.popover(item: $renaming) { account in
+		.veritasPopover(item: $renaming) { account in
 			NamePrompt(title: "Rename account", action: "Rename", name: account.name, close: { renaming = nil }) { name in
 				await model.rename(account.id, to: name)
 			}
 		}
-		.popover(item: $noting) { account in
+		.veritasPopover(item: $noting) { account in
 			NotePrompt(text: account.note ?? "", onClose: { noting = nil }) { text in await model.setNote(account.id, text) }
 		}
 		.task(id: workspace.changeCount) {
@@ -161,8 +164,6 @@ struct AccountsScreen: View {
 								workspace.go(to: .account(id: account.id), arrival: .drill)
 							}
 							MoreMenu("More for \(account.name)", identifier: "account.\(account.id).more") { menu(account) }
-								.labelStyle(.iconOnly)
-								.fixedSize()
 								.frame(width: Size.controlSmall)
 								.padding(.trailing, Spacing.s2)
 						}
@@ -535,7 +536,7 @@ struct PayeesSheet: View {
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 		}
-		.popover(item: $renaming) { payee in
+		.veritasPopover(item: $renaming) { payee in
 			NamePrompt(title: "Rename payee", action: "Rename", name: payee.name, close: { renaming = nil }) { name in
 				await model.rename(payee.id, to: name)
 			}

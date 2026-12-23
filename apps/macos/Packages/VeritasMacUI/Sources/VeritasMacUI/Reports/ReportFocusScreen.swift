@@ -66,7 +66,7 @@ struct ReportChoiceToolbar: ToolbarContent {
 						Task { await standard.choose(span) }
 					}
 				}
-				.popover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
+				.veritasPopover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
 					MonthRangePicker(period: standard.period, thisMonth: standard.thisMonth) { first, last in
 						isChoosingRange = false
 						Task { await standard.setCustom(first: first, last: last) }

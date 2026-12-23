@@ -2,12 +2,14 @@ import SwiftUI
 
 /// A text button in the accent's ink, for a link inside a sentence.
 public struct AccentLinkButtonStyle: ButtonStyle {
+	@Environment(\.isEnabled) private var isEnabled
+
 	public init() {}
 
 	public func makeBody(configuration: Configuration) -> some View {
 		configuration.label
 			.foregroundStyle(.accent)
-			.opacity(configuration.isPressed ? 0.7 : 1)
+			.opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
 			.contentShape(.rect)
 	}
 }
