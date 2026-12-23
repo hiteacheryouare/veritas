@@ -69,7 +69,8 @@ struct WhatIfsScreen: View {
 		.takeover(item: $editing, size: .medium) { EventSheet(model: model, editing: $0) }
 		.takeoverConfirm(
 			item: $deleting,
-			title: { "Delete \($0.name)?" }
+			title: { "Delete \($0.name)?" },
+			message: { ForecastWords.deleteConsequence(events: $0.events.count) }
 		) { scenario in
 			ConfirmButton("Delete What-If", role: .destructive) { Task { _ = await model.delete(scenario.id) } }
 				.accessibilityIdentifier("whatIfs.delete.confirm")

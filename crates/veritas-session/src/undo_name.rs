@@ -156,7 +156,7 @@ undo_names! {
 
 	ImportProposal => "Add Suggestion",
 	ApproveChange => "Approve Change",
-	RejectChange => "Decline Change",
+	RejectChange => "Dismiss Change",
 	RemoveProposal => "Remove Suggestion",
 
 	UpgradeToVeritasFeatures => "Upgrade to Veritas Features",
@@ -213,7 +213,6 @@ mod tests {
 			"Configure",
 			"Cover",
 			"Create",
-			"Decline",
 			"Delete",
 			"Dismiss",
 			"Duplicate",

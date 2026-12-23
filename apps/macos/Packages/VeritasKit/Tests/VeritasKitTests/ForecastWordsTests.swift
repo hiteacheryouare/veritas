@@ -21,6 +21,13 @@ struct ForecastWordsTests {
 	let june = Month(year: 2027, month: 6)
 	let december = Month(year: 2027, month: 12)
 
+	/// design/system.md: a confirm's question is followed by one sentence of consequence.
+	@Test func deletingAWhatIfSaysWhatGoesWithItAndThatUndoBringsItBack() {
+		#expect(ForecastWords.deleteConsequence(events: 0) == "It has no events yet, and Undo brings it back.")
+		#expect(ForecastWords.deleteConsequence(events: 1) == "Its event goes too, and Undo brings both back.")
+		#expect(ForecastWords.deleteConsequence(events: 3) == "Its 3 events go too, and Undo brings it all back.")
+	}
+
 	@Test func aWhatIfsDifferenceReadsWithItsSign() {
 		// v18, FC-3: the core's difference, signed; under a whole unit has no sign.
 		#expect(words.difference(120_000) == "+$1,200")

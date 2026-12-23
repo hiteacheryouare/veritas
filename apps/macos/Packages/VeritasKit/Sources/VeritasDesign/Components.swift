@@ -185,10 +185,8 @@ public struct ToolbarSegments<Value: Hashable>: View {
 		.motion(.fast, value: selection)
 		.focusable(interactions: .activate)
 		.onMoveCommand { direction in
-			switch direction {
-			case .left: step(-1)
-			case .right: step(1)
-			default: break
+			if let next = Self.value(after: selection, moving: direction, in: options.map(\.value)) {
+				selection = next
 			}
 		}
 		.accessibilityElement(children: .contain)
@@ -196,9 +194,14 @@ public struct ToolbarSegments<Value: Hashable>: View {
 		.accessibilityAddTraits(.isTabBar)
 	}
 
-	private func step(_ offset: Int) {
-		guard let index = options.firstIndex(where: { $0.value == selection }), options.indices.contains(index + offset) else { return }
-		selection = options[index + offset].value
+	static func value(after selection: Value, moving direction: MoveCommandDirection, in values: [Value]) -> Value? {
+		let offset = switch direction {
+		case .left: -1
+		case .right: 1
+		default: 0
+		}
+		guard offset != 0, let index = values.firstIndex(of: selection), values.indices.contains(index + offset) else { return nil }
+		return values[index + offset]
 	}
 
 	private func segment(_ value: Value, _ title: String) -> some View {

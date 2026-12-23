@@ -41,6 +41,15 @@ public struct ForecastWords: Sendable {
 
 	static let missingCategory = "Missing envelope"
 
+	/// What else goes when a what-if is deleted, and that Undo brings it back.
+	public static func deleteConsequence(events: Int) -> String {
+		switch events {
+		case 0: "It has no events yet, and Undo brings it back."
+		case 1: "Its event goes too, and Undo brings both back."
+		default: "Its \(events) events go too, and Undo brings it all back."
+		}
+	}
+
 	private func labeled(_ name: String?, _ rest: String) -> String {
 		name.map { "\($0): \(rest)" } ?? rest
 	}
