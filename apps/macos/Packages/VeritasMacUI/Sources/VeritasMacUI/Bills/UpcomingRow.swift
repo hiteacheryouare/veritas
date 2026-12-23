@@ -22,10 +22,11 @@ struct UpcomingRow: View {
 	static let dateWidth: CGFloat = 76
 
 	/// The route moves under the name, for every row, when the widest name and the
-	/// route column don't both fit beside the date, amount and actions.
+	/// route column don't both fit beside the date, amount and actions. The name is
+	/// measured in AppKit and drawn in SwiftUI, so it keeps a point to spare.
 	static func stacksRoute(rowWidth: CGFloat, nameWidth: CGFloat, routeWidth: CGFloat, widths: BillColumnWidths) -> Bool {
 		let besides = 2 * Spacing.s4 + dateWidth + widths.amount + widths.actions + 4 * Spacing.s4
-		return rowWidth - besides < nameWidth + routeWidth
+		return rowWidth > 0 && rowWidth - besides < nameWidth + 1 + routeWidth
 	}
 
 	static func nameWidth(_ names: [String]) -> CGFloat {

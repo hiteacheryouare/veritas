@@ -69,8 +69,9 @@ struct BillsButtonFitTests {
 	@Test func theRouteMovesUnderTheNameOnlyWhenBothDontFit() {
 		let widths = BillColumnWidths(status: 0, amount: 156, actions: 110)
 		let besides = 2 * Spacing.s4 + UpcomingRow.dateWidth + 156 + 110 + 4 * Spacing.s4
-		#expect(!UpcomingRow.stacksRoute(rowWidth: besides + 300, nameWidth: 100, routeWidth: 200, widths: widths))
-		#expect(UpcomingRow.stacksRoute(rowWidth: besides + 299, nameWidth: 100, routeWidth: 200, widths: widths))
+		#expect(!UpcomingRow.stacksRoute(rowWidth: besides + 301, nameWidth: 100, routeWidth: 200, widths: widths))
+		#expect(UpcomingRow.stacksRoute(rowWidth: besides + 300, nameWidth: 100, routeWidth: 200, widths: widths))
+		#expect(!UpcomingRow.stacksRoute(rowWidth: 0, nameWidth: 100, routeWidth: 200, widths: widths), "not before the row is measured")
 	}
 
 	@Test func markReceivedShowsItsWholeLabelWhileAnIncomeBillIsBeingPaid() async throws {
