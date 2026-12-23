@@ -49,7 +49,7 @@ export const screenshots: Shot[] = [
   { name: "forecast", screen: "Insights, Forecast", state: "12-month horizon with its likely range, Compare at 12 months and the Goals ETAs", appearances: ["light", "dark"] },
   { name: "what-ifs", screen: "Insights, Forecast comparing what-ifs", state: "Baseline plus Japan in March and Raise from February, Compare at 6 months", appearances: ["light"] },
   { name: "tax-setup", screen: "Tax, Choose Envelopes and Tags dialog", state: "Gifts in Charitable giving, Paycheck in W-2 income, #medical mapped to Medical and #hsa to HSA contributions", appearances: ["light"] },
-  { name: "statements", screen: "Insights, Statements", state: "Balance sheet for Our Budget as of December 22, 2026", appearances: ["light"] },
+  { name: "statements", screen: "Insights, Statements", state: "Balance sheet of the synthetic sample budget, titled Our Budget, as of October 20, 2026", appearances: ["light", "dark"] },
   { name: "tax-pdf", screen: "Tax summary PDF", state: "Cover, the first page of the summary and the back page", appearances: ["light"] },
   { name: "wrapped-story", screen: "Insights, Wrapped story", state: "The biggest-month moment, playing full window", appearances: ["dark"] },
   { name: "wrapped-wall", screen: "Insights, Wrapped whole year", state: "That was 2026. with eight tiles, amounts hidden", appearances: ["dark"] },
