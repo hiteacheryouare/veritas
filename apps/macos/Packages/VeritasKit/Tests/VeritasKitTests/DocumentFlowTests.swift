@@ -121,6 +121,18 @@ struct DocumentOpeningTests {
 		#expect(DocumentOpening.sameFile(URL(filePath: "/Users/me/Documents/../Documents/Household.veritas"), Self.here))
 		#expect(!DocumentOpening.sameFile(Self.elsewhere, Self.here))
 	}
+
+	@Test func aSymlinkToTheBudgetIsTheBudget() throws {
+		let folder = URL.temporaryDirectory.appending(path: "veritas-link-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let budget = folder.appending(path: "Household.veritas")
+		try Data([1]).write(to: budget)
+		let link = folder.appending(path: "Budget.veritas")
+		try FileManager.default.createSymbolicLink(at: link, withDestinationURL: budget)
+		#expect(DocumentOpening.sameFile(link, budget))
+		#expect(!DocumentOpening.sameFile(folder.appending(path: "Other.veritas"), budget))
+	}
 }
 
 struct BindingStoreTests {

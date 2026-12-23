@@ -73,6 +73,9 @@ public enum DocumentOpening {
 	/// name the replacement directory it is passing through.
 	static func key(_ url: URL) -> String {
 		let file = url.standardizedFileURL
+		if (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+			return file.resolvingSymlinksInPath().path(percentEncoded: false)
+		}
 		let folder = file.deletingLastPathComponent().resolvingSymlinksInPath()
 		return folder.appending(path: file.lastPathComponent).path(percentEncoded: false)
 	}
