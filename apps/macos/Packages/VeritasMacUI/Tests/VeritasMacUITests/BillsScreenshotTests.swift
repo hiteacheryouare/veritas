@@ -55,6 +55,22 @@ struct BillsScreenshotTests {
 		#expect(BillTimeline.routeWidth([String(repeating: "Checking → Groceries ", count: 4)]) == BillTimeline.widestRoute, "a long route stops at the widest the column goes")
 	}
 
+	/// The column is measured with AppKit but drawn by SwiftUI, so a route that
+	/// draws even a point wider than it measured would end in an ellipsis. Every
+	/// route here is under `widestRoute`, where cutting short is the design.
+	@Test func everyRouteDrawsWholeInTheColumnMeasuredForIt() async throws {
+		let (_, model) = await loaded()
+		let stub = model.timeline.compactMap { model.bill($0.billId).map(model.route) }
+		let worst = ["Joint Checking → 🛒 Groceries", "Crédit Agricole → Épargne", "Visa ••4417 → Utilities", "WWWWWWW → MMMMMM", "Checking → Car Loan"]
+		for routes in [stub, worst, [worst[0]], [worst[3]]] {
+			let width = BillTimeline.routeWidth(routes)
+			for route in routes {
+				let drawn = NSHostingView(rootView: Text(route).font(.text(.body)).fixedSize()).fittingSize.width
+				#expect(drawn <= width, "\(route) draws \(drawn) wide in a column of \(width)")
+			}
+		}
+	}
+
 	@Test func monthlyEditor() async throws {
 		let (_, model) = await loaded()
 		await model.edit(try #require(model.bill("internet")))
