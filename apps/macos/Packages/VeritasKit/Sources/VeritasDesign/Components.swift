@@ -349,23 +349,33 @@ public struct LoadingLine: View {
 /// stay one click away without taking room. Pass the screen's name in
 /// `identifier`, such as `budget.more`. It draws only the symbol; `label` is
 /// what VoiceOver and the tooltip say. A menu whose name is its point, such
-/// as a register's Filters, passes `showsTitle: true`.
+/// as a register's Filters, passes `showsTitle: true`. In a row of glass
+/// buttons on a page, `isGlass: true` gives it their glass, as the toolbar
+/// gives its own `…` menus.
 public struct MoreMenu<Content: View>: View {
 	let label: String
 	let identifier: String
 	let showsTitle: Bool
+	let isGlass: Bool
 	let content: Content
 
-	public init(_ label: String = "More", identifier: String, showsTitle: Bool = false, @ViewBuilder content: () -> Content) {
+	public init(_ label: String = "More", identifier: String, showsTitle: Bool = false, isGlass: Bool = false, @ViewBuilder content: () -> Content) {
 		self.label = label
 		self.identifier = identifier
 		self.showsTitle = showsTitle
+		self.isGlass = isGlass
 		self.content = content()
 	}
 
 	public var body: some View {
 		Group {
-			if showsTitle {
+			if isGlass {
+				menu.labelStyle(.iconOnly)
+					.menuStyle(.button)
+					.buttonStyle(.glass)
+					.tint(nil)
+					.fixedSize()
+			} else if showsTitle {
 				menu.labelStyle(.titleAndIcon)
 			} else {
 				menu.labelStyle(.iconOnly).fixedSize()

@@ -98,7 +98,7 @@ struct ConnectPage: View {
 				.buttonStyle(.secondary)
 				.disabled(workspace.readOnly != nil)
 				.accessibilityIdentifier("shareWithAI.pasteReply")
-			MoreMenu(identifier: "shareWithAI.more") {
+			MoreMenu(identifier: "shareWithAI.more", isGlass: true) {
 				Button(snapshot.copied == .json ? "Copied JSON" : "Copy JSON") {
 					snapshot.copy(.json)
 					AccessibilityNotification.Announcement("Copied JSON").post()
