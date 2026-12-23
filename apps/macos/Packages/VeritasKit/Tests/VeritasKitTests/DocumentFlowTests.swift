@@ -132,6 +132,9 @@ struct DocumentOpeningTests {
 		try FileManager.default.createSymbolicLink(at: link, withDestinationURL: budget)
 		#expect(DocumentOpening.sameFile(link, budget))
 		#expect(!DocumentOpening.sameFile(folder.appending(path: "Other.veritas"), budget))
+		let relative = folder.appending(path: "Relative.veritas")
+		try FileManager.default.createSymbolicLink(atPath: relative.path(percentEncoded: false), withDestinationPath: "Budget.veritas")
+		#expect(DocumentOpening.sameFile(relative, budget), "a relative link to a link still reaches the budget")
 	}
 }
 
@@ -342,6 +345,49 @@ struct BookmarkDuringASwapTests {
 			}
 		}
 		#expect(mistaken == 0, "\(mistaken) of 50,000 times the file was not itself: \(keys.sorted())")
+	}
+
+	/// The same through a symlink to the budget: the link is read, never
+	/// resolved through the file it names, so the swap can't show through.
+	@Test func aSymlinkedFileIsStillItselfWhileItsTargetIsSwappedIn() throws {
+		let folder = URL.temporaryDirectory.appending(path: "veritas-identity-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let file = folder.appending(path: "Household.veritas")
+		try Data(repeating: 0, count: 200_000).write(to: file)
+		let link = folder.appending(path: "Budget.veritas")
+		try FileManager.default.createSymbolicLink(atPath: link.path(percentEncoded: false), withDestinationPath: file.lastPathComponent)
+		let files = SystemDocumentFiles()
+		let swapping = Locked(true)
+		let stopped = DispatchSemaphore(value: 0)
+		let swapper = Thread {
+			defer { stopped.signal() }
+			var round: UInt8 = 0
+			while swapping.value {
+				round &+= 1
+				guard let temp = try? files.replacementDirectory(for: file) else { continue }
+				let incoming = temp.appending(path: file.lastPathComponent)
+				try? Data(repeating: round, count: 200_000).write(to: incoming)
+				try? files.replace(file, with: incoming) { _, _ in }
+				try? FileManager.default.removeItem(at: temp)
+			}
+		}
+		swapper.start()
+		defer {
+			swapping.set(false)
+			stopped.wait()
+		}
+		let expected = DocumentOpening.key(file)
+		var mistaken = 0
+		var keys: Set<String> = []
+		for _ in 0..<50_000 {
+			let key = DocumentOpening.key(link)
+			if key != expected {
+				mistaken += 1
+				keys.insert(key)
+			}
+		}
+		#expect(mistaken == 0, "\(mistaken) of 50,000 times the link was not the budget: \(keys.sorted())")
 	}
 }
 
