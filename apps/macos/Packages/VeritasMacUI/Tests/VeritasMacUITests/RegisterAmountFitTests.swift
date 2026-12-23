@@ -151,6 +151,23 @@ struct RegisterAmountFitTests {
 		#expect(table.frame.width <= clip.bounds.width + 0.5, "the table is \(table.frame.width) in \(clip.bounds.width)")
 	}
 
+	/// A page of rows can land while the mouse is down in the header, as when a person
+	/// sorts a register that is still loading. Its wider figure gets its room once they
+	/// let go, even though the press changed no width.
+	@Test func aWiderFigureThatArrivesWhileTheHeaderIsPressedStillGetsItsRoom() async throws {
+		let (window, table) = try await register(.onBudget)
+		defer { window.close() }
+		let amount = try column(.amount, of: table)
+		let wider = amount.width + 40
+		try #require(wider <= amount.maxWidth)
+		let before = table.columnDragBegan()
+		table.needs([.amount: wider])
+		table.columnDragEnded(changedFrom: before)
+		window.layoutIfNeeded()
+		try await Task.sleep(for: .milliseconds(100))
+		#expect(amount.width >= wider, "the Amount column is \(amount.width) for a figure \(wider) wide")
+	}
+
 	// MARK: Remembered per register (Ryan: "Remember per register.")
 
 	@Test func widthsComeBackWhenThePersonReturnsToARegisterAndNoOtherRegisterTakesThem() async throws {

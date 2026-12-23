@@ -408,7 +408,10 @@ final class RegisterNSTable: NSTableView {
 	/// drag can't push the figures off the edge, and the register remembers the widths.
 	func columnDragEnded(changedFrom before: [NSUserInterfaceItemIdentifier: CGFloat]) {
 		isTrackingDivider = false
-		guard columnWidths != before else { return }
+		guard columnWidths != before else {
+			fitColumns()
+			return
+		}
 		var changed = false
 		var textChanged = false
 		for column in tableColumns where !column.isHidden && column.width != before[column.identifier] {
