@@ -84,6 +84,8 @@ struct AccountsScreen: View {
 					}
 					.accessibilityIdentifier("accounts.payees")
 				}
+			}
+			ToolbarItem(placement: .primaryAction) {
 				Button {
 					isCreating = true
 				} label: {
@@ -94,6 +96,7 @@ struct AccountsScreen: View {
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("accounts.new")
 			}
+			.sharedBackgroundVisibility(.hidden)
 		}
 		.takeover(isPresented: $isCreating, size: .small) { NewAccountSheet(model: model) }
 		.takeover(isPresented: $isManagingPayees, size: .large) { PayeesSheet(model: PayeesModel(workspace: workspace)) }

@@ -145,6 +145,7 @@ struct StepScroll<Content: View, Actions: View>: View {
 					Rectangle()
 						.fill(Color.separator)
 						.frame(height: 1)
+						.padding(.horizontal, Spacing.s7)
 						.opacity(isUnderFooter ? 1 : 0)
 						.accessibilityHidden(true)
 				}

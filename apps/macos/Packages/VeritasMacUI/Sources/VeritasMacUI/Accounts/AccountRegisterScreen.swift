@@ -104,6 +104,8 @@ struct AccountRegisterScreen: View {
 					.disabled(register.isReadOnly)
 					.accessibilityIdentifier("register.moveMoney")
 				}
+			}
+			ToolbarItem(placement: .primaryAction) {
 				Button {
 					editing = TransactionEditorModel(workspace: workspace, accountID: accountID)
 				} label: {
@@ -115,6 +117,7 @@ struct AccountRegisterScreen: View {
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("register.add")
 			}
+			.sharedBackgroundVisibility(.hidden)
 	}
 
 	var body: some View {

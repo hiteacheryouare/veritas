@@ -126,9 +126,9 @@ struct RegisterTable: NSViewRepresentable {
 			case .cleared: 24
 			case .date: 84
 			case .account: 120
-			case .payee: 220
+			case .payee: 260
 			case .envelope: 150
-			case .notes: 260
+			case .notes: 200
 			case .amount, .balance: 100
 			}
 		}

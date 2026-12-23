@@ -373,18 +373,19 @@ struct MonthStepper: View {
 					NewYearSparkle(marker: showsStartingJanuary ? seasonal.marker(for: .newYear) : nil, isPreview: seasonal.isPretend)
 				}
 			}
-			if screen.isAwayFromThisMonth() && !isEditing {
+			if screen.isAwayFromThisMonth() {
 				today
 					.motionTransition(.reveal)
 			}
 		}
-		.motion(.instant, value: screen.isAwayFromThisMonth() && !isEditing)
+		.motion(.instant, value: screen.isAwayFromThisMonth())
 	}
 
 	private var today: some View {
 		Button(MonthMarker.todayTitle) { Task { await screen.goToThisMonth() } }
 			.buttonStyle(.accentLink)
 			.font(.text(.body, weight: .semibold))
+			.disabled(isEditing)
 			.padding(.trailing, Spacing.s3)
 			.accessibilityLabel("Go to This Month")
 			.accessibilityIdentifier("budget.today")
