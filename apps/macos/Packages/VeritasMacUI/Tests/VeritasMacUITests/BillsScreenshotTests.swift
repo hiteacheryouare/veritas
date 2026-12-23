@@ -40,6 +40,21 @@ struct BillsScreenshotTests {
 		try render(BillsScreen(workspace: workspace, model: model, showsTimeline: true), named: "bills-timeline", size: Self.size)
 	}
 
+	/// The route column takes only what its widest route needs, so at 927 with the
+	/// sidebar open a bill's name isn't cut short beside an empty stretch of route.
+	@Test func theTimelinesRoutesGiveTheirSpareRoomToTheNames() async throws {
+		let (_, model) = await loaded()
+		let routes = model.timeline.compactMap { model.bill($0.billId).map(model.route) }
+		try #require(!routes.isEmpty)
+		let width = BillTimeline.routeWidth(routes)
+		let font = NSFont.systemFont(ofSize: TextSize.body.rawValue)
+		for route in routes {
+			#expect(NSAttributedString(string: route, attributes: [.font: font]).size().width <= width, "\(route) fits its column of \(width)")
+		}
+		#expect(width < BillTimeline.widestRoute, "the stub's routes are short, so the column gives room back: \(width)")
+		#expect(BillTimeline.routeWidth([String(repeating: "Checking → Groceries ", count: 4)]) == BillTimeline.widestRoute, "a long route stops at the widest the column goes")
+	}
+
 	@Test func monthlyEditor() async throws {
 		let (_, model) = await loaded()
 		await model.edit(try #require(model.bill("internet")))
