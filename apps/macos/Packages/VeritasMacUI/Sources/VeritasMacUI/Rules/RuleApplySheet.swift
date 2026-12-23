@@ -12,7 +12,7 @@ struct RuleApplySheet: View {
 		let applying = model.applying
 		let rows = applying?.rows ?? []
 		let count = applying?.selected.count ?? 0
-		TakeoverDialog("Apply to existing", scrolls: false) {
+		TakeoverDialog("Apply to existing transactions", scrolls: false) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if rows.isEmpty {
 					Text("No transactions match this rule.")

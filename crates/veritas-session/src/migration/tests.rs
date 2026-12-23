@@ -2114,14 +2114,14 @@ fn income_and_kind_envelopes_are_refused_with_the_rulings_words() {
 		.is_income = true;
 	assert_eq!(
 		offer(&budget, "salary").refusal.as_deref(),
-		Some("An income category can't be a goal.")
+		Some("An income envelope can't be a goal.")
 	);
 	let rows = crate::kinds::set_kind(&budget.data, &CategoryId::new("gas"), CategoryKind::Savings)
 		.unwrap();
 	budget.commit(&rows);
 	assert_eq!(
 		offer(&budget, "gas").refusal.as_deref(),
-		Some("A goal's envelope has to be an expense envelope. Gas is set to savings.")
+		Some("Only a spending envelope can be a goal, and Gas is set to savings.")
 	);
 	budget
 		.data

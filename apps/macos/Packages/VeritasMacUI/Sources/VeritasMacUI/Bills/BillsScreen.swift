@@ -66,7 +66,7 @@ struct BillsScreen: View {
 				.segmentedChoice()
 				.accessibilityIdentifier("bills.view")
 				MoreMenu(identifier: "bills.more") {
-					Toggle("Show accounts and posting", isOn: $showsDetails)
+					Toggle("Show Accounts and Posting", isOn: $showsDetails)
 						.accessibilityIdentifier("bills.showDetails")
 				}
 				Button {
