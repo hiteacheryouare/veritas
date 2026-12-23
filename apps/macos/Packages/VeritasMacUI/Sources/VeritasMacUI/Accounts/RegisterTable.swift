@@ -366,6 +366,7 @@ final class RegisterNSTable: NSTableView {
 	/// How a person's drag left the text columns splitting their share.
 	private(set) var chosenShares: [RegisterTable.Column: CGFloat] = [:]
 	private var isFitting = false
+	private var isTrackingDivider = false
 
 	func needs(_ widths: [RegisterTable.Column: CGFloat]) {
 		var grew = false
@@ -393,11 +394,24 @@ final class RegisterNSTable: NSTableView {
 		fitColumns()
 	}
 
+	/// A person pressed in the header. Until they let go, the columns aren't fitted
+	/// again: a wide drag widens the table past its clip view, and fitting then would
+	/// put back the widths the drag started from.
+	func columnDragBegan() -> [NSUserInterfaceItemIdentifier: CGFloat] {
+		isTrackingDivider = true
+		return columnWidths
+	}
+
 	/// A person let go of a column divider. A date or figure column they resized keeps
 	/// that width; the text columns split their share as they now stand, since AppKit
 	/// gives and takes from them during a drag. Then the columns fit again, so a wide
 	/// drag can't push the figures off the edge, and the register remembers the widths.
 	func columnDragEnded(changedFrom before: [NSUserInterfaceItemIdentifier: CGFloat]) {
+		isTrackingDivider = false
+		guard columnWidths != before else {
+			fitColumns()
+			return
+		}
 		var changed = false
 		var textChanged = false
 		for column in tableColumns where !column.isHidden && column.width != before[column.identifier] {
@@ -446,7 +460,7 @@ final class RegisterNSTable: NSTableView {
 	/// less than their text needs; the text columns share what's left of the visible
 	/// width by their weights, down to their minimum. Past that the table scrolls sideways.
 	func fitColumns() {
-		guard !isFitting, let clip = enclosingScrollView?.contentView, clip.bounds.width > 0 else { return }
+		guard !isFitting, !isTrackingDivider, let clip = enclosingScrollView?.contentView, clip.bounds.width > 0 else { return }
 		let shown = tableColumns.compactMap { column in
 			RegisterTable.Column(rawValue: column.identifier.rawValue).flatMap { column.isHidden ? nil : (column, $0) }
 		}
@@ -641,9 +655,9 @@ final class ClosureMenuItem: NSMenuItem {
 /// sorts, or a drag that only moves a column, changes no width, so it tells the table nothing.
 final class RegisterHeaderView: NSTableHeaderView {
 	override func mouseDown(with event: NSEvent) {
-		let before = (tableView as? RegisterNSTable)?.columnWidths
+		guard let table = tableView as? RegisterNSTable else { return super.mouseDown(with: event) }
+		let before = table.columnDragBegan()
 		super.mouseDown(with: event)
-		guard let table = tableView as? RegisterNSTable, let before, table.columnWidths != before else { return }
 		table.columnDragEnded(changedFrom: before)
 	}
 }
@@ -686,6 +700,10 @@ final class RegisterCell: NSTableCellView {
 			NSLayoutConstraint.activate([button.centerXAnchor.constraint(equalTo: centerXAnchor), button.centerYAnchor.constraint(equalTo: centerYAnchor)])
 		} else {
 			label.lineBreakMode = .byTruncatingTail
+			label.maximumNumberOfLines = 1
+			label.usesSingleLineMode = true
+			label.cell?.wraps = false
+			label.cell?.truncatesLastVisibleLine = true
 			label.translatesAutoresizingMaskIntoConstraints = false
 			label.alignment = column.isNumeric ? .right : .left
 			addSubview(label)
@@ -767,6 +785,15 @@ final class RegisterCell: NSTableCellView {
 		if let row { toggle?(row) }
 	}
 
+	/// An attributed value sets its own paragraph style, so it would wrap past the label's truncation.
+	static func oneLine(_ text: NSAttributedString) -> NSAttributedString {
+		let line = NSMutableAttributedString(attributedString: text)
+		let style = NSMutableParagraphStyle()
+		style.lineBreakMode = .byTruncatingTail
+		line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
+		return line
+	}
+
 	private static let body = NSFont.systemFont(ofSize: TextSize.body.rawValue)
 	private static let figures = NSFont.monospacedDigitSystemFont(ofSize: TextSize.body.rawValue, weight: .medium)
 	private static let amountFont = NSFont.monospacedDigitSystemFont(ofSize: TextSize.body.rawValue, weight: .semibold)
@@ -811,13 +838,13 @@ final class RegisterCell: NSTableCellView {
 				text.append(NSAttributedString(string: direction + " ", attributes: [.font: Self.direction, .foregroundColor: ColorToken.textSecondary.nsColor]))
 			}
 			text.append(NSAttributedString(string: payee.text, attributes: [.font: Self.payee, .foregroundColor: ColorToken.textPrimary.nsColor]))
-			label.attributedStringValue = text
+			label.attributedStringValue = Self.oneLine(text)
 		case .envelope:
 			label.stringValue = row.envelopeText
 			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : ColorToken.textSecondary.nsColor
 		case .notes:
 			let text = row.notes ?? ""
-			MainActor.assumeIsolated { label.attributedStringValue = RegisterNotesText.attributed(text, tags: context.tags) }
+			MainActor.assumeIsolated { label.attributedStringValue = Self.oneLine(RegisterNotesText.attributed(text, tags: context.tags)) }
 			label.setAccessibilityLabel(text)
 			mark.isHidden = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 			mark.note = text

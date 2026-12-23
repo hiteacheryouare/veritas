@@ -282,7 +282,7 @@ Sidebar row: "Magic Money", symbol `wand.and.stars`, with a `.badge(n)` when sug
 │        │ Dining out       budgeted   350.00 → 412.80                  │      │
 │        │ Fun money        budgeted   200.00 → 137.20                  │      │
 │        │ ─────────────────────────────────────────────────────────── │      │
-│        │                       [ Decline ]  [ Review… ]  [ Approve ]  │      │
+│        │                       [ Dismiss ]  [ Review… ]  [ Approve ]  │      │
 │        └──────────────────────────────────────────────────────────────┘      │
 │        Earlier                                                    ⌄          │
 ```
@@ -290,7 +290,7 @@ Sidebar row: "Magic Money", symbol `wand.and.stars`, with a `.badge(n)` when sug
 - One card per suggestion, newest first, column 680.
 - Changes read as rows with before → after in `Font.figures`, the changed figure in its money color.
 - Approve applies all changes as one undoable step. Review… opens a medium takeover that lets each change be unticked.
-- Approved and declined suggestions move under "Earlier", collapsed.
+- Approved and dismissed suggestions move under "Earlier", collapsed.
 
 ## 5. Multi-month budget
 

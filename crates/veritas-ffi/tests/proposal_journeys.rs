@@ -517,7 +517,7 @@ fn reject_and_remove_are_undo_steps() {
 		.unwrap();
 	assert_eq!(
 		session.state().unwrap().undo_name.as_deref(),
-		Some("Decline Change")
+		Some("Dismiss Change")
 	);
 	assert_eq!(
 		card(&session, &id, "c1").state,

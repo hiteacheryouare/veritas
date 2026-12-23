@@ -116,6 +116,7 @@ struct RealCoreForecastTests {
 			await budget.workspace.undo()
 			await model.load()
 			#expect(model.scenarios.map(\.name) == ["Longer vacation"])
+			#expect(model.scenarios.first?.events.map(\.change) == [Self.trip], "its event comes back with it, as the delete confirm says")
 		}
 	}
 

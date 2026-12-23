@@ -104,7 +104,7 @@ struct RealCoreProposalsTests {
 			#expect(model.detail?.cards.first?.state == .rejected)
 			#expect(budget.workspace.pendingProposalChanges == 0)
 			#expect(try await budgeted(budget) == was)
-			#expect(budget.workspace.overview?.undoName == "Decline Change")
+			#expect(budget.workspace.overview?.undoName == "Dismiss Change")
 
 			await budget.workspace.undo()
 			await model.load()
