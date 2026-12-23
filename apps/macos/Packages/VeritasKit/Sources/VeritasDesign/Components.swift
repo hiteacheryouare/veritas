@@ -388,7 +388,7 @@ public struct MoreMenu<Content: View>: View {
 
 // MARK: Disclosure
 
-/// A collapsed "More options" block for controls most people never change.
+/// A collapsed "More Options" block for controls most people never change.
 /// It starts closed unless `isExpanded` says otherwise.
 public struct MoreOptions<Content: View>: View {
 	let title: String
@@ -396,7 +396,7 @@ public struct MoreOptions<Content: View>: View {
 	@Binding var isExpanded: Bool
 	let content: Content
 
-	public init(_ title: String = "More options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+	public init(_ title: String = "More Options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
 		self.title = title
 		self.identifier = identifier
 		_isExpanded = isExpanded

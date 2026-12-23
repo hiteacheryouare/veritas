@@ -25,7 +25,7 @@ final class YnabImportJourneyTests: XCTestCase {
 		let app = openYnabSheet(choosingCurrency: false)
 		XCTAssertTrue(element(app, "ynab.name").exists)
 		XCTAssertTrue(element(app, "ynab.currency").exists)
-		XCTAssertFalse(element(app, "ynab.numberFormat").exists, "the number format sits under More options")
+		XCTAssertFalse(element(app, "ynab.numberFormat").exists, "the number format sits under More Options")
 		app.buttons["ynab.more"].click()
 		XCTAssertTrue(element(app, "ynab.numberFormat").waitForExistence(timeout: 5))
 		XCTAssertFalse(app.buttons["ynab.continue"].isEnabled, "the currency is never chosen for the user")

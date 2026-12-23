@@ -102,7 +102,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 ## Popovers
 
-`.popover` anchored to the control that opened it, for a task tied to one thing with at most three fields and 320 wide or less: `NamePrompt`, the note editor, the emoji and color pickers, `WhatsThis`, the month range picker, cover overspending. Anything bigger is a takeover. A popover is never opened from another popover.
+`.veritasPopover` anchored to the control that opened it, on solid `surface-raised` (a bare `.popover` is glass on macOS 26 and later, and `ComponentEnforcementTests` fails it), for a task tied to one thing with at most three fields and `size-popover` (320) wide or less: `NamePrompt`, the note editor, the emoji and color pickers, `WhatsThis`, the month range picker, cover overspending. Anything bigger is a takeover. A popover is never opened from another popover.
 
 ## Command palette
 
@@ -136,7 +136,7 @@ Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `spa
 
 `MoreMenu(identifier: "budget.more") { Button(…) … }`: the `…` (ellipsis.circle) menu that holds a screen's or a row's less common actions. Advanced actions go below a `Divider()` at the end. Every row with a context menu also shows a `…` on hover with the same items, so no action is right-click only. Every action a menu holds stays reachable from the menu bar or ⌘K.
 
-## More options
+## More Options
 
 `MoreOptions(identifier: "whatIf.more", isExpanded: $showsMore) { … }`: a collapsed block for controls most people never change, in dialogs and settings. It opens with `settle` and remembers nothing; it starts closed.
 
