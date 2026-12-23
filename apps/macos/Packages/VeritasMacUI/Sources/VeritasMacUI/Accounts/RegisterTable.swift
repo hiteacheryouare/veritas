@@ -686,6 +686,10 @@ final class RegisterCell: NSTableCellView {
 			NSLayoutConstraint.activate([button.centerXAnchor.constraint(equalTo: centerXAnchor), button.centerYAnchor.constraint(equalTo: centerYAnchor)])
 		} else {
 			label.lineBreakMode = .byTruncatingTail
+			label.maximumNumberOfLines = 1
+			label.usesSingleLineMode = true
+			label.cell?.wraps = false
+			label.cell?.truncatesLastVisibleLine = true
 			label.translatesAutoresizingMaskIntoConstraints = false
 			label.alignment = column.isNumeric ? .right : .left
 			addSubview(label)
@@ -767,6 +771,15 @@ final class RegisterCell: NSTableCellView {
 		if let row { toggle?(row) }
 	}
 
+	/// An attributed value sets its own paragraph style, so it would wrap past the label's truncation.
+	static func oneLine(_ text: NSAttributedString) -> NSAttributedString {
+		let line = NSMutableAttributedString(attributedString: text)
+		let style = NSMutableParagraphStyle()
+		style.lineBreakMode = .byTruncatingTail
+		line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
+		return line
+	}
+
 	private static let body = NSFont.systemFont(ofSize: TextSize.body.rawValue)
 	private static let figures = NSFont.monospacedDigitSystemFont(ofSize: TextSize.body.rawValue, weight: .medium)
 	private static let amountFont = NSFont.monospacedDigitSystemFont(ofSize: TextSize.body.rawValue, weight: .semibold)
@@ -811,13 +824,13 @@ final class RegisterCell: NSTableCellView {
 				text.append(NSAttributedString(string: direction + " ", attributes: [.font: Self.direction, .foregroundColor: ColorToken.textSecondary.nsColor]))
 			}
 			text.append(NSAttributedString(string: payee.text, attributes: [.font: Self.payee, .foregroundColor: ColorToken.textPrimary.nsColor]))
-			label.attributedStringValue = text
+			label.attributedStringValue = Self.oneLine(text)
 		case .envelope:
 			label.stringValue = row.envelopeText
 			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : ColorToken.textSecondary.nsColor
 		case .notes:
 			let text = row.notes ?? ""
-			MainActor.assumeIsolated { label.attributedStringValue = RegisterNotesText.attributed(text, tags: context.tags) }
+			MainActor.assumeIsolated { label.attributedStringValue = Self.oneLine(RegisterNotesText.attributed(text, tags: context.tags)) }
 			label.setAccessibilityLabel(text)
 			mark.isHidden = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 			mark.note = text
