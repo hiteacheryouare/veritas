@@ -17,7 +17,7 @@ public enum CardWords {
 		case .sankey(_, _, _, .budgeted, _, _, _):
 			return "Budgeted amounts by envelope and month, with what was left or overspent."
 		case .sankey:
-			return "How money moved through your envelopes, counting only rows that have one, with savings and debt envelopes treated like any other. Transfers between budget accounts show up only on cards set to include them, and the totals won't match the Sankey report's."
+			return "How money moved through your envelopes, counting only rows that have one, with savings and debt envelopes treated like any other. Transfers between budget accounts show up only on cards set to include them. This isn't the Sankey report."
 		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _):
 			return "Your balance plus budgeted income and expenses, leaving out anything that isn't budgeted."
 		case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, _, let lines, _) where !lines.isEmpty:
@@ -27,7 +27,7 @@ public enum CardWords {
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
-			let caption = "This projects \(runs) simulated lifetimes from a fixed starting point, so the same settings always give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
+			let caption = "This is a projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings always give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
 			let simulated = "\(caption) \(simulationCaption)"
 			guard card.config.monteCarlo?.lumpSums.isEmpty == false else { return simulated }
 			return "\(simulated) \(lumpSumsCaption)"
@@ -38,11 +38,11 @@ public enum CardWords {
 
 	public static func caption(_ kind: WidgetKind?) -> String? {
 		switch kind {
-		case .calendar: "All money in and out of every account, refunds included, counting both sides of transfers and card payments, which is why it won't match Net Profit."
+		case .calendar: "All money in and out of every account, counting both sides of transfers and card payments, refunds included. This isn't Net Profit."
 		case .ageOfMoney: "How old your money is when you spend it. Every deposit counts as new money, and every payment or move out of your budget accounts counts as spending."
-		case .crossover: "Every envelope outside the income group, savings and debt paydown envelopes included. Net Profit's Expenses leaves those two out."
+		case .crossover: "Every envelope outside the income group, savings and debt paydown envelopes included. This isn't Net Profit's Expenses."
 		case .cashFlow: "Deposits and payments in your budget accounts up to today, including refunds, starting balances and reconciliation adjustments. Transfers between accounts are left out, card payments and moves to savings or loans among them."
-		case .spending: "Unlike Net Profit's Expenses, this counts every row in your budget accounts that isn't in an income envelope, including rows with no envelope and transfers out of your budget, less any refunds. Each month is compared through the same day of the month, up to the 28th."
+		case .spending: "Every row in your budget accounts that isn't in an income envelope, including rows with no envelope and transfers out of your budget, less any refunds. Each month is compared through the same day of the month, up to the 28th. This isn't Net Profit's Expenses."
 		default: nil
 		}
 	}

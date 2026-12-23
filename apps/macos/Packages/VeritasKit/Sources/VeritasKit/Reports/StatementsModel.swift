@@ -434,7 +434,7 @@ public final class StatementsModel {
 			("startingBalances", "Starting balances", equity.startingBalances),
 			("reconciliationAdjustments", "Reconciliation adjustments", equity.reconciliationAdjustments),
 			("revaluations", "Changes in asset value", equity.revaluations),
-			("unpairedTransfers", "Transfers missing their other side", equity.unpairedTransfers),
+			("unpairedTransfers", "Transfers that don't pair up", equity.unpairedTransfers),
 			("inTransit", "Transfers in transit", equity.inTransit)
 		]
 		var lines = [

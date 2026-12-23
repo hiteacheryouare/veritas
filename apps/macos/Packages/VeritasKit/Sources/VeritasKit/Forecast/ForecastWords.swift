@@ -124,11 +124,11 @@ public struct ForecastWords: Sendable {
 		let range: [String] = switch band {
 		case .residuals: [
 			"We checked how far each past month's forecast missed, and the range runs from the 10th to the 90th percentile of those misses.",
-			"It widens faster the further out it looks, because one month's miss tends to carry into the next."
+			"It widens the further out it looks, and faster than it would if each month's miss stood alone, because one month's miss tends to carry into the next."
 		]
 		case .range: [
 			"With fewer than 6 past forecasts to check, the range runs from your lowest month so far to your highest, each measured against your median month.",
-			"It widens faster the further out it looks, because one month's miss tends to carry into the next."
+			"It widens the further out it looks, and faster than it would if each month's miss stood alone, because one month's miss tends to carry into the next."
 		]
 		case .noHistory: []
 		}

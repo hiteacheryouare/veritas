@@ -26,7 +26,7 @@ struct ForecastScreen: View {
 				if let forecast = model.forecast {
 					VStack(alignment: .leading, spacing: Spacing.s4) {
 						ForecastHero(model: model, forecast: forecast)
-						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is the range it lands in 8 times out of 10, judging by how far past forecasts missed.")
+						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is the range it should land in 8 times out of 10, judging by how far past forecasts missed.")
 						NetWorthForecastChart(model: model, forecast: forecast)
 							.padding(Spacing.s4)
 							.cardSurface()
