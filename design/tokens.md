@@ -179,7 +179,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `size-inspector` | 340, Ask beside a page |
 | `size-conversation` | 680, the Ask and Connect column |
 | `size-onboarding-pane` | 520, onboarding's question pane |
-| `size-budget-envelope-column` / `size-budget-month-column` | 220 / 240 minimum, multi-month budget |
+| `size-budget-envelope-column` / `size-budget-month-column` | 220 / 252 minimum, multi-month budget: four-digit figures on their 30/30/40 shares with two `space-4` gaps |
 | `size-sidebar` | 252 |
 | `size-bar` | 6 |
 | `size-ring` / `size-ring-large` | 52 / 96 |

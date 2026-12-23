@@ -127,7 +127,7 @@ private struct RuleRow: View {
 		}
 		.accessibilityElement(children: .contain)
 		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete, message: "New transactions stop matching it, and the ones it already changed stay as they are.") {
-			Button("Delete Rule", role: .destructive) {
+			ConfirmButton("Delete Rule", role: .destructive) {
 				Task {
 					if await model.delete(rule.id) {
 						toasts?.offerUndo("Deleted the rule", in: workspace)

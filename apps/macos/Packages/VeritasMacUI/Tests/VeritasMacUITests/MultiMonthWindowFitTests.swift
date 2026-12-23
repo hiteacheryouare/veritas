@@ -13,15 +13,15 @@ import VeritasKit
 @Suite(.serialized)
 struct MultiMonthWindowFitTests {
 	@Test(arguments: [
-		(747.0, 1), (748.0, 2), (987.0, 2), (988.0, 3), (1227.0, 3), (1228.0, 4),
-		(1467.0, 4), (1468.0, 5), (1707.0, 5), (1708.0, 6), (4000.0, 6), (0.0, 1)
+		(771.0, 1), (772.0, 2), (1023.0, 2), (1024.0, 3), (1275.0, 3), (1276.0, 4),
+		(1527.0, 4), (1528.0, 5), (1779.0, 5), (1780.0, 6), (4000.0, 6), (0.0, 1)
 	])
-	func aPageFitsAMonthForEvery240PointsPastTheNamesAndGutters(page: Double, months: Int) {
+	func aPageFitsAMonthForEvery252PointsPastTheNamesAndGutters(page: Double, months: Int) {
 		#expect(MonthsLayout.fitting(pageWidth: page) == months)
 	}
 
 	/// The default window and the widths layouts.md names. The minimum window has tests of its own below.
-	@Test(arguments: [(1280.0, 800.0, "3 Months"), (1680.0, 800.0, "4 Months"), (1959.0, 900.0, "5 Months"), (1960.0, 900.0, "6 Months")])
+	@Test(arguments: [(1280.0, 800.0, "3 Months"), (1680.0, 800.0, "4 Months"), (2031.0, 900.0, "5 Months"), (2032.0, 900.0, "6 Months")])
 	func autoShowsWhatTheWindowFits(width: Double, height: Double, months: String) async throws {
 		let shown = try await MonthsWindowProbe.monthCount(width: width, height: height)
 		#expect(shown.label == months)
@@ -29,7 +29,7 @@ struct MultiMonthWindowFitTests {
 	}
 
 	/// A person narrows a window that shows several months: Auto follows the width down.
-	@Test(arguments: [(1960.0, 1680.0, "4 Months"), (1680.0, 1280.0, "3 Months"), (1280.0, 1100.0, "2 Months")])
+	@Test(arguments: [(2032.0, 1680.0, "4 Months"), (1680.0, 1280.0, "3 Months"), (1280.0, 1100.0, "2 Months")])
 	func narrowingTheWindowShowsFewerMonths(from: Double, to: Double, months: String) async throws {
 		let shown = try await MonthsWindowProbe.monthCount(width: from, height: 800, narrowedTo: to)
 		#expect(shown.label == months, "narrowed from \(from) to \(to)")
@@ -83,7 +83,7 @@ struct MultiMonthFirstOpenTests {
 		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 	}
 
-	@Test(arguments: [(748.0, 2), (1028.0, 3), (1428.0, 4), (1708.0, 6)])
+	@Test(arguments: [(772.0, 2), (1028.0, 3), (1428.0, 4), (1780.0, 6)])
 	func theFirstOpenShowsEveryMonthThatFits(page: Double, months: Int) async throws {
 		_ = NSApplication.shared
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())

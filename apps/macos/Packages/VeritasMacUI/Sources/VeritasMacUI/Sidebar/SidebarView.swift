@@ -6,7 +6,8 @@ import VeritasKit
 
 /// The sections in the order Settings gives them, Accounts with their balances,
 /// with Settings kept at the bottom. A section row drags to a new place, and
-/// the order it lands in is the one Settings › Sidebar shows.
+/// the order it lands in is the one Settings › Sidebar shows. An open account
+/// drags within its group, and the budget keeps the order it lands in.
 ///
 /// A native sidebar list, so arrows, type-select, Home and End, Page keys,
 /// scrolling to the selection, one Tab stop and VoiceOver's rows are the
@@ -27,7 +28,7 @@ struct SidebarView: View {
 
 	private var layout: SidebarLayout { SidebarLayout(order: order, hidden: hidden, startScreen: "") }
 
-	/// One item per row, so a drag's offsets name rows. Only section rows move.
+	/// One item per row, so a drag's offsets name rows. Section rows and open accounts move.
 	private var lines: [SidebarLine] {
 		layout.entries.flatMap { entry -> [SidebarLine] in
 			switch entry {
@@ -89,18 +90,23 @@ struct SidebarView: View {
 					SidebarGroupHeader(name: group.name)
 						.moveDisabled(true)
 				case .account(let account):
-					AccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), isCurrent: listCurrent == .account(id: account.id))
+					SidebarAccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), isCurrent: listCurrent == .account(id: account.id))
 						.tag(SidebarRow.destination(.account(id: account.id)))
 						.contextMenu {
 							Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
 							PinMenuButton(model: model, pin: .account(id: account.id))
 						}
-						.moveDisabled(true)
+						.moveDisabled(account.isInactive || model.readOnly != nil)
 				}
 			}
 			.onMove { source, destination in
 				let lines = lines
-				guard let from = source.first, case .section(let screen) = lines[from] else { return }
+				guard let from = source.first else { return }
+				if case .account(let account) = lines[from] {
+					place(account, at: destination, in: lines)
+					return
+				}
+				guard case .section(let screen) = lines[from] else { return }
 				let target = lines[destination...].lazy.compactMap { line -> Screen? in
 					if case .section(let next) = line, next != screen { return next }
 					return nil
@@ -112,6 +118,7 @@ struct SidebarView: View {
 			}
 		}
 		.listStyle(.sidebar)
+		.sharesSidebarBalanceColumn((model.overview?.accountGroups ?? []).flatMap(\.accounts).map { model.format.amount($0.balance) })
 		.takeover(item: $typing, size: .medium) { AccountTypeSheet(model: $0) }
 		.background(NoSystemHighlight())
 		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.document)) {
@@ -120,23 +127,24 @@ struct SidebarView: View {
 		}
 		.safeAreaBar(edge: .top, spacing: 0) {
 			SeasonalReader(model: model) { seasonal in
-				VStack(alignment: .leading, spacing: Spacing.s2) {
-					SidebarLockup(seasonal: seasonal)
-					VStack(alignment: .leading, spacing: Spacing.s0) {
-						BudgetSwitcher(model: model)
-						if let age = seasonal.budgetAge {
-							Text(SeasonalWords.birthday(age))
-								.font(.text(.caption))
-								.foregroundStyle(.textSecondary)
-								.accessibilityIdentifier("sidebar.birthday")
+				SeasonalHeader(state: seasonal) {
+					VStack(alignment: .leading, spacing: Spacing.s2) {
+						SidebarLockup(seasonal: seasonal)
+							.keepsSnowClear("lockup")
+						VStack(alignment: .leading, spacing: Spacing.s0) {
+							BudgetSwitcher(model: model)
+							if let age = seasonal.budgetAge {
+								Text(SeasonalWords.birthday(age))
+									.font(.text(.caption))
+									.foregroundStyle(.textSecondary)
+									.keepsSnowClear("birthday")
+									.accessibilityIdentifier("sidebar.birthday")
+							}
 						}
 					}
-				}
-				.padding(.horizontal, Spacing.s4)
-				.padding(.vertical, Spacing.s2)
-				.frame(maxWidth: .infinity, alignment: .leading)
-				.background {
-					SeasonalHeaderLayer(state: seasonal, lockupCenter: CGPoint(x: Spacing.s4 + VeritasLockup.width(capHeight: SidebarLockup.capHeight) / 2, y: Spacing.s2 + SidebarLockup.capHeight))
+					.padding(.horizontal, Spacing.s4)
+					.padding(.vertical, Spacing.s2)
+					.frame(maxWidth: .infinity, alignment: .leading)
 				}
 				.clipped()
 			}
@@ -148,6 +156,16 @@ struct SidebarView: View {
 			.padding(.top, Spacing.s2)
 		}
 		.scrollEdgeEffectStyle(.soft, for: .vertical)
+	}
+
+	/// An account stays in its own group: a drop anywhere else leaves it where it was.
+	private func place(_ account: SidebarAccount, at destination: Int, in lines: [SidebarLine]) {
+		guard let header = lines.lastIndex(where: { line in
+			if case .group(let group) = line { return group.accounts.contains(account) }
+			return false
+		}), case .group(let group) = lines[header], let drop = group.drop(account.id, at: destination - header - 1) else { return }
+		let accounts = AccountsModel(workspace: model)
+		Task { await accounts.place(account.id, after: drop.after, before: drop.before) }
 	}
 
 	/// Changes the section order or what's hidden, in the preference Settings › Sidebar writes too.
@@ -302,16 +320,16 @@ private struct SectionRow: View {
 	}
 }
 
-/// A sidebar row's icon in the accent's ink, drawn by the row itself. The
-/// list's automatic sidebar tint follows the window's key state, and while
-/// Mission Control scales the window it resolved to nothing on alternate
-/// frames, so the icons flickered (grievance 10).
+/// A sidebar row's icon in `text-secondary`, drawn by the row itself
+/// (design/system.md, Sidebar rows). The list's automatic sidebar tint follows
+/// the window's key state, and while Mission Control scales the window it
+/// resolved to nothing on alternate frames, so the icons flickered (grievance 10).
 struct SidebarIconLabelStyle: LabelStyle {
 	func makeBody(configuration: Configuration) -> some View {
 		HStack(spacing: Spacing.s2) {
 			configuration.icon
 				.symbolRenderingMode(.monochrome)
-				.foregroundStyle(Color.accent)
+				.foregroundStyle(Color.textSecondary)
 				.frame(width: 18)
 				.accessibilityHidden(true)
 			configuration.title
@@ -441,29 +459,96 @@ private struct SidebarGroupHeader: View {
 	}
 }
 
-private struct AccountRow: View {
+extension EnvironmentValues {
+	/// The widest balance in the sidebar, which every account row keeps room for.
+	@Entry var sidebarBalanceColumn: CGFloat?
+}
+
+extension View {
+	/// Measures the widest of `balances` and gives every account row inside that
+	/// width for its balance, so the rows give up their tile and name together,
+	/// as the Accounts screen's figures share one column.
+	func sharesSidebarBalanceColumn(_ balances: [String]) -> some View {
+		modifier(SidebarBalanceColumn(balances: Array(Set(balances)).sorted()))
+	}
+}
+
+private struct SidebarBalanceColumn: ViewModifier {
+	let balances: [String]
+	@State private var width: CGFloat?
+
+	func body(content: Content) -> some View {
+		content
+			.environment(\.sidebarBalanceColumn, width)
+			.background {
+				ZStack {
+					ForEach(balances, id: \.self) { balance in
+						Text(balance).font(.figures(.body)).fontWeight(.medium).fixedSize()
+					}
+				}
+				.hidden()
+				.accessibilityHidden(true)
+				.onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { width = $0 }
+			}
+	}
+}
+
+/// An account and its balance. The balance always shows whole: the name gives
+/// way first, down to a few letters. When even that won't fit beside the
+/// balance the tile steps aside, and then the name. Every row keeps room for
+/// the sidebar's widest balance, so they all make the same choice.
+struct SidebarAccountRow: View {
+	static let nameMinimum: CGFloat = 36
+
 	let account: SidebarAccount
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
 	let isCurrent: Bool
+	@Environment(\.sidebarBalanceColumn) private var balanceColumn
+
+	private var balance: String { format.amount(account.balance) }
 
 	var body: some View {
-		HStack(spacing: Spacing.s2) {
-			AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
-				.accessibilityHidden(true)
-				.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
-			Text(account.name)
-				.foregroundStyle(isCurrent ? Color.textPrimary : (account.isInactive ? Color.textTertiary : Color.textSecondary))
-			Spacer(minLength: Spacing.s2)
-			Text(format.amount(account.balance))
-				.font(.figures(.body))
-				.foregroundStyle(account.isInactive && !isCurrent ? Color.textTertiary : Color.textPrimary)
+		ViewThatFits(in: .horizontal) {
+			line(showsName: true, showsTile: true)
+			line(showsName: true, showsTile: false)
+			line(showsName: false, showsTile: false)
 		}
+		.reportsFrame("sidebar.row.\(account.id)")
 		.fontWeight(isCurrent ? .medium : .regular)
 		.padding(.leading, 26)
 		.modifier(CurrentRowFill(isCurrent: isCurrent))
-		.accessibilityElement(children: .combine)
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(account.name)
+		.accessibilityValue(balance)
 		.accessibilityIdentifier("sidebar.account.\(account.id)")
+	}
+
+	private func line(showsName: Bool, showsTile: Bool) -> some View {
+		HStack(spacing: Spacing.s2) {
+			if showsTile {
+				AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
+					.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
+			}
+			if showsName {
+				Text(account.name)
+					.foregroundStyle(isCurrent ? Color.textPrimary : (account.isInactive ? Color.textTertiary : Color.textSecondary))
+					.lineLimit(1)
+					.truncationMode(.tail)
+					.frame(minWidth: Self.nameMinimum, idealWidth: Self.nameMinimum, maxWidth: .infinity, alignment: .leading)
+					.reportsFrame("sidebar.name.\(account.id)")
+			} else {
+				Spacer(minLength: 0)
+			}
+			Text(balance)
+				.font(.figures(.body))
+				.foregroundStyle(account.isInactive && !isCurrent ? Color.textTertiary : Color.textPrimary)
+				.lineLimit(1)
+				.fixedSize()
+				.reportsFrame("sidebar.balance.\(account.id)")
+				.frame(minWidth: balanceColumn ?? 0, alignment: .trailing)
+				.layoutPriority(1)
+		}
 	}
 }
 

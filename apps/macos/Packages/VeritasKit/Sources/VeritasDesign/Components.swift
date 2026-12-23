@@ -157,6 +157,69 @@ public extension View {
 	}
 }
 
+/// The segmented choice in a toolbar. The system draws a toolbar's selected
+/// segment in neutral glass whatever its tint, so this draws its own: the
+/// selected segment on `accent.fill` with its `on-fill` label, on the glass the
+/// toolbar item already has. Each segment is its own button to VoiceOver, so
+/// its frame is the one drawn, and the control is one keyboard stop that the
+/// arrow keys move along, like the system's.
+public struct ToolbarSegments<Value: Hashable>: View {
+	let title: String
+	@Binding var selection: Value
+	let options: [(value: Value, title: String)]
+
+	public init(_ title: String, selection: Binding<Value>, options: [(value: Value, title: String)]) {
+		self.title = title
+		_selection = selection
+		self.options = options
+	}
+
+	public var body: some View {
+		HStack(spacing: 0) {
+			ForEach(options, id: \.value) { option in
+				segment(option.value, option.title)
+			}
+		}
+		.padding(Spacing.s0)
+		.fixedSize()
+		.motion(.fast, value: selection)
+		.focusable(interactions: .activate)
+		.onMoveCommand { direction in
+			switch direction {
+			case .left: step(-1)
+			case .right: step(1)
+			default: break
+			}
+		}
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(title)
+		.accessibilityAddTraits(.isTabBar)
+	}
+
+	private func step(_ offset: Int) {
+		guard let index = options.firstIndex(where: { $0.value == selection }), options.indices.contains(index + offset) else { return }
+		selection = options[index + offset].value
+	}
+
+	private func segment(_ value: Value, _ title: String) -> some View {
+		let isSelected = value == selection
+		return Button {
+			selection = value
+		} label: {
+			Text(title)
+				.font(.text(.body, weight: .medium))
+				.foregroundStyle(isSelected ? Color.textOnAccent : Color.textPrimary)
+				.padding(.horizontal, Spacing.s3)
+				.frame(height: Size.controlSmall)
+				.background(isSelected ? Color.accentFill : Color.clear, in: .capsule)
+				.contentShape(.capsule)
+		}
+		.buttonStyle(.plain)
+		.focusable(false)
+		.accessibilityAddTraits(isSelected ? .isSelected : [])
+	}
+}
+
 // MARK: Empty state
 
 /// What a screen shows when it has nothing yet: a symbol in a soft accent

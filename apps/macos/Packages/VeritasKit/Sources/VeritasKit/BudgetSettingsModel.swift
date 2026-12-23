@@ -225,8 +225,17 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var collapsed: [URL: Set<String>] = [:]
 	private var pinned: [URL: [Pin]] = [:]
 	private var pending: Set<URL> = []
+	private var columnWidths: [URL: [String: RegisterColumnWidths]] = [:]
 
 	public init() {}
+
+	public func registerColumnWidths(for budget: URL, register: String) -> RegisterColumnWidths {
+		lock.withLock { columnWidths[budget]?[register] ?? RegisterColumnWidths() }
+	}
+
+	public func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String) {
+		lock.withLock { columnWidths[budget, default: [:]][register] = widths.isEmpty ? nil : widths }
+	}
 
 	public func isSetupPending(for budget: URL) -> Bool {
 		lock.withLock { pending.contains(budget) }
@@ -296,6 +305,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock {
 			collapsed[budget] = nil
 			pinned[budget] = nil
+			columnWidths[budget] = nil
 			pending.remove(budget)
 			ownFolders[budget] = nil
 			schedules[budget] = nil

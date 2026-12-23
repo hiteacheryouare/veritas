@@ -12,7 +12,7 @@ import VeritasKit
 @MainActor
 @Suite(.serialized)
 struct NewEnvelopeOutOfViewTests {
-	@Test(arguments: [(1000.0, 1), (1708.0, 6)])
+	@Test(arguments: [(1000.0, 1), (1780.0, 6)])
 	func thePromptOpensForAGroupScrolledOutOfView(width: Double, months: Int) async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		workspace.chooseMonthCount(months)

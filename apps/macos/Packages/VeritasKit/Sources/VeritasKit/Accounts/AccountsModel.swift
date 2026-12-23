@@ -71,6 +71,21 @@ public final class AccountsModel {
 		await run(.moveAccount(accountId: id, beforeAccountId: before))
 	}
 
+	/// Puts an open account between two of its siblings, the way a sidebar drag
+	/// leaves it. With no `next` it goes straight after `previous`.
+	public func place(_ id: String, after previous: String?, before next: String?) async {
+		if list == nil { await load() }
+		guard let account = account(id), !account.closed else { return }
+		if let next {
+			await run(.moveAccount(accountId: id, beforeAccountId: next))
+			return
+		}
+		let siblings = (account.offBudget ? offBudget : onBudget).filter { $0.id != id }
+		guard let previous, let index = siblings.firstIndex(where: { $0.id == previous }) else { return }
+		let before = siblings.indices.contains(index + 1) ? siblings[index + 1].id : nil
+		await run(.moveAccount(accountId: id, beforeAccountId: before))
+	}
+
 	public func canMove(_ id: String, by step: Int) -> Bool {
 		guard let account = account(id) else { return false }
 		let siblings = account.closed ? closed : (account.offBudget ? offBudget : onBudget)

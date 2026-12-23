@@ -38,8 +38,9 @@ struct ConnectPage: View {
 	private var appCard: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			heading(MagicMoneyWords.connectTitle, line: MagicMoneyWords.connectLine)
+				.reportsFrame("connect.heading")
 			if let bridge = workspace.bridge {
-				AIAppAccessToggle(bridge: bridge)
+				AIAppAccessToggle(bridge: bridge, isInCard: true)
 				if bridge.isOn {
 					AIAppAccessDetails(workspace: workspace, bridge: bridge)
 				}

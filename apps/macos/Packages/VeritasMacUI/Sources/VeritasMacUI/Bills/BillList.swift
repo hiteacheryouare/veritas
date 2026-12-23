@@ -143,6 +143,7 @@ private struct BillRow: View {
 						Button("Resume") { Task { await model.resume(bill.id) } }
 							.buttonStyle(.ghost)
 							.controlSize(.small)
+							.fixedSize()
 							.disabled(model.isReadOnly)
 							.accessibilityIdentifier("bill.\(bill.id).resume")
 					}

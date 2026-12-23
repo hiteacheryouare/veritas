@@ -383,7 +383,7 @@ private struct TakeoverLayer: View {
 			.fixedSize(horizontal: false, vertical: entry.size != .large)
 			.background(.surfaceRaised, in: .rect(cornerRadius: Radius.dialog))
 			.clipShape(.rect(cornerRadius: Radius.dialog))
-			.overlay { DialogEdge() }
+			.overlay { RaisedEdge(cornerRadius: Radius.dialog) }
 			.shadow(.dialog)
 			.focusSection()
 			.accessibilityAddTraits(.isModal)
@@ -392,11 +392,13 @@ private struct TakeoverLayer: View {
 	}
 }
 
-private struct DialogEdge: View {
+/// The hairline around a solid card that floats over content: a dialog, the undo toast.
+struct RaisedEdge: View {
+	let cornerRadius: CGFloat
 	@Environment(\.colorSchemeContrast) private var contrast
 
 	var body: some View {
-		RoundedRectangle(cornerRadius: Radius.dialog, style: .continuous)
+		RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 			.strokeBorder(contrast == .increased ? Color.textTertiary : Color.edgeGrouped)
 	}
 }
@@ -589,6 +591,29 @@ struct TakeoverConfirm<Actions: View>: View {
 	private func cancel() {
 		onCancel?()
 		dismiss()
+	}
+}
+
+/// A confirm's action, which closes the confirm once it runs. The style closes
+/// it too after a click, but an accessibility press, as VoiceOver makes, runs
+/// only the button's own action and skips the style.
+public struct ConfirmButton: View {
+	let title: String
+	let role: ButtonRole?
+	let action: () -> Void
+	@Environment(\.dismissTakeover) private var dismiss
+
+	public init(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void = {}) {
+		self.title = title
+		self.role = role
+		self.action = action
+	}
+
+	public var body: some View {
+		Button(title, role: role) {
+			action()
+			dismiss()
+		}
 	}
 }
 
