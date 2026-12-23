@@ -8,6 +8,7 @@ import VeritasDesign
 /// automatic tint follows the window's key state and flickers while Mission
 /// Control scales the window. Every such icon gets an explicit style. A
 /// menu's own label isn't a list row, so it's left alone.
+@Suite(.processGlobals)
 struct SidebarIconStyleTests {
 	static let sources = URL(filePath: #filePath)
 		.deletingLastPathComponent()

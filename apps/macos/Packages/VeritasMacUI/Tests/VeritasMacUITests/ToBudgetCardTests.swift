@@ -11,7 +11,7 @@ import VeritasKit
 /// target/screenshots/to-budget, and Assign to underfunded run end to end
 /// against the stub with its result line and Undo (TB-2.4).
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct ToBudgetCardTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

@@ -9,7 +9,7 @@ import VeritasKit
 /// accessibility press runs the button's own action and skips its style, so a
 /// confirm that relied on the style to close stayed open.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct ConfirmButtonPressTests {
 	@Observable final class Ran {
 		var count = 0
