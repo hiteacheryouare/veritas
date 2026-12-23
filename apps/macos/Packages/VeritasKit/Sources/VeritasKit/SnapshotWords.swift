@@ -5,6 +5,6 @@ public enum SnapshotWords {
 	public static func banner(problem: String, fromImport: Bool) -> String {
 		fromImport
 			? "We couldn't save the snapshot taken when you imported this budget. \(problem)"
-			: "The last snapshot failed. \(problem)"
+			: "We couldn't take the latest snapshot of this budget. \(problem)"
 	}
 }
