@@ -80,6 +80,30 @@ struct RegisterAmountFitTests {
 
 	// MARK: A person resizing columns (Ryan: "Resizable, never too narrow.")
 
+	@Test func figuresGiveBackSpareRoomInProportionAndNoMore() {
+		#expect(RegisterNSTable.giveBack(0, spare: [10, 40]) == [0, 0])
+		#expect(RegisterNSTable.giveBack(25, spare: [10, 40]) == [5, 20])
+		#expect(RegisterNSTable.giveBack(500, spare: [10, 40, 0]) == [10, 40, 0], "never more than the spare room")
+	}
+
+	/// A narrow register squeezes Notes and Payee before it leaves room unused beside
+	/// the amounts, and still shows every amount in full.
+	@Test func aNarrowRegisterGivesTheFiguresSpareRoomToTheText() async throws {
+		let (window, table) = try await register(.account(accountId: "checking"))
+		defer { window.close() }
+		window.setContentSize(CGSize(width: 640, height: 700))
+		let narrow = try await settledFit(in: window)
+		#expect(narrow.problems.isEmpty, "\(narrow.problems)")
+		for kind in [RegisterTable.Column.amount, .balance] {
+			let width = try column(kind, of: table).width
+			#expect(width < kind.width, "\(kind) gave back room: \(width)")
+			#expect(width >= table.minimumWidth(of: kind), "\(kind) still fits its widest figure")
+		}
+		window.setContentSize(CGSize(width: 1300, height: 700))
+		_ = try await settledFit(in: window)
+		#expect(try column(.amount, of: table).width == RegisterTable.Column.amount.width, "with room to spare, the amounts take their usual width")
+	}
+
 	@Test func aFigureColumnDraggedWiderKeepsItsWidthThroughAWindowResize() async throws {
 		let (window, table) = try await register(.account(accountId: "checking"))
 		defer { window.close() }

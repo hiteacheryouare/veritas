@@ -61,7 +61,7 @@ struct WhatsThis: View {
 			.help("What's \(term)?")
 			.accessibilityLabel("What's \(term)?")
 			.accessibilityIdentifier("whatsThis.\(term)")
-			.popover(isPresented: $isShown, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
 					Text(term).font(.text(.body, weight: .semibold))
 					Text(text)

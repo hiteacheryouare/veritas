@@ -105,6 +105,8 @@ struct CombinedRegisterScreen: View {
 					.disabled(register.isReadOnly)
 					.accessibilityIdentifier("register.moveMoney")
 				}
+			}
+			ToolbarItem(placement: .primaryAction) {
 				Button(action: add) {
 					Label("Add Transaction", systemImage: "plus")
 				}
@@ -114,6 +116,7 @@ struct CombinedRegisterScreen: View {
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("register.add")
 			}
+			.sharedBackgroundVisibility(.hidden)
 		}
 		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }

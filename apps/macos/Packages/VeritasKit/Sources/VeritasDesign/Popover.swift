@@ -1,0 +1,32 @@
+import SwiftUI
+
+/// Popovers sit on solid `surface-raised` (design/system.md §3). A system popover
+/// alone is glass on macOS 26 and later, and money is never on glass.
+extension View {
+	public func veritasPopover<Content: View>(
+		isPresented: Binding<Bool>,
+		attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+		arrowEdge: Edge? = nil,
+		@ViewBuilder content: @escaping () -> Content
+	) -> some View {
+		popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
+			content().popoverSurface()
+		}
+	}
+
+	public func veritasPopover<Item: Identifiable, Content: View>(
+		item: Binding<Item?>,
+		attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+		arrowEdge: Edge? = nil,
+		@ViewBuilder content: @escaping (Item) -> Content
+	) -> some View {
+		popover(item: item, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) { item in
+			content(item).popoverSurface()
+		}
+	}
+
+	/// The popover's own background, for content that a popover presents.
+	public func popoverSurface() -> some View {
+		presentationBackground(Color.surfaceRaised)
+	}
+}

@@ -137,7 +137,7 @@ struct NoteIndicator: View {
 			guard !Task.isCancelled else { return }
 			isShown = wantsPopover
 		}
-		.popover(isPresented: $isShown, arrowEdge: .bottom) {
+		.veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {
 			NoteContent(note: note)
 				.onContinuousHover { overPopover = $0 != .ended }
 		}

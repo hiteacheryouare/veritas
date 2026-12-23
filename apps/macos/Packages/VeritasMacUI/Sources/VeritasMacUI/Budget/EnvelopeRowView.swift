@@ -84,8 +84,6 @@ struct EnvelopeRowView: View {
 				MoreMenu("More for \(envelope.name)", identifier: "envelope.\(envelope.id).more") {
 					menu(in: isMultiMonth ? screen.month : nil)
 				}
-				.labelStyle(.iconOnly)
-				.fixedSize()
 				.opacity(isHovered || isSelected ? 1 : 0)
 			}
 		}
@@ -171,10 +169,10 @@ struct EnvelopeRowView: View {
 	/// The row's popovers, dialogs and sheets, whichever grid it draws.
 	private func presentations(_ content: some View) -> some View {
 		content
-			.popover(isPresented: $isEditingNote, arrowEdge: .trailing) {
+			.veritasPopover(isPresented: $isEditingNote, arrowEdge: .trailing) {
 				NotePopover(screen: screen, envelope: envelope, close: { isEditingNote = false })
 			}
-			.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $isRenaming, arrowEdge: .bottom) {
 				NamePrompt(title: "Rename envelope", action: "Rename", name: envelope.name, close: { isRenaming = false }) { name in
 					await screen.renameEnvelope(envelope.id, to: name)
 				}
@@ -303,7 +301,7 @@ struct EnvelopeRowView: View {
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
-			.popover(isPresented: Binding(get: { coveringMonth == month }, set: { if !$0 { coveringMonth = nil } }), arrowEdge: .bottom) {
+			.veritasPopover(isPresented: Binding(get: { coveringMonth == month }, set: { if !$0 { coveringMonth = nil } }), arrowEdge: .bottom) {
 				CoverPopover(screen: screen, envelope: row, close: { coveringMonth = nil })
 			}
 			.accessibilityIdentifier("envelope.\(envelope.id).\(month.firstDay.prefix(7)).cover")
@@ -324,7 +322,7 @@ struct EnvelopeRowView: View {
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
-			.popover(isPresented: $isCovering, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $isCovering, arrowEdge: .bottom) {
 				CoverPopover(screen: screen, envelope: envelope, close: { isCovering = false })
 			}
 			.accessibilityIdentifier("envelope.\(envelope.id).cover")

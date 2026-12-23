@@ -41,7 +41,7 @@ struct WhatIfsScreen: View {
 		}
 		.overlay {
 			if model.scenarios.isEmpty {
-				EmptyState(titles: DelightWords.Empty.whatIfsTitles, symbol: "wand.and.stars", message: DelightWords.Empty.whatIfsMessage) {
+				EmptyState(titles: DelightWords.Empty.whatIfsTitles, symbol: "arrow.triangle.branch", message: DelightWords.Empty.whatIfsMessage) {
 					Button("New What-If") { isCreating = true }
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)

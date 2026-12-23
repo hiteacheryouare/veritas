@@ -67,7 +67,7 @@ private struct AssignContent: View {
 				.fill(over ? Color.toBudgetOver : done ? Color.toBudgetDone : Color.accentFill)
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
-					Text(OnboardingWords.Assign.toBudget)
+					Text(ToBudgetWords.label(over ? .overbudgeted : .positive))
 						.font(.text(.heading, weight: .semibold))
 					if done {
 						HStack(spacing: Spacing.s3) {
@@ -102,7 +102,7 @@ private struct AssignContent: View {
 		.fixedSize(horizontal: false, vertical: true)
 		.motion(.sheet, value: done)
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("\(OnboardingWords.Assign.toBudget) \(assign.format.currency(assign.toBudget))")
+		.accessibilityLabel("\(ToBudgetWords.label(assign.isOver ? .overbudgeted : .positive)) \(assign.format.currency(assign.toBudget))")
 		.accessibilityIdentifier("onboarding.assign.toBudget")
 	}
 }

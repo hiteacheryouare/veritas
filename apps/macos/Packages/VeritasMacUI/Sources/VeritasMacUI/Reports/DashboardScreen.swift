@@ -197,13 +197,13 @@ struct DashboardScreen: View {
 		}
 		.fixedSize()
 		.accessibilityIdentifier("dashboard.pages")
-		.popover(isPresented: $isNaming, arrowEdge: .bottom) {
+		.veritasPopover(isPresented: $isNaming, arrowEdge: .bottom) {
 			NamePrompt(title: "New dashboard", action: "Create", close: { isNaming = false }) { name in
 				await model.createDashboard(named: name)
 				return true
 			}
 		}
-		.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
+		.veritasPopover(isPresented: $isRenaming, arrowEdge: .bottom) {
 			NamePrompt(title: "Rename dashboard", action: "Rename", name: model.sheet?.name ?? "", close: { isRenaming = false }) { name in
 				await model.renameDashboard(to: name)
 				return true
@@ -1638,7 +1638,7 @@ private struct InfoButton: View {
 		}
 		.buttonStyle(.icon)
 		.accessibilityLabel("About This Card")
-		.popover(isPresented: $isShown, arrowEdge: .bottom) {
+		.veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {
 			Text(caption)
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(width: 280)

@@ -82,7 +82,7 @@ struct ToBudgetCard: View {
 			}
 			.buttonStyle(.plain)
 			.onHover { isHovering = $0 }
-			.popover(isPresented: $isShowingActions, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $isShowingActions, arrowEdge: .bottom) {
 				ToBudgetActionsPopover(screen: screen, close: { isShowingActions = false }, moveToCategory: {
 					isShowingActions = false
 					moveToCategory()
@@ -315,7 +315,7 @@ struct ToBudgetActionsPopover: View {
 			}
 		}
 		.padding(Spacing.s3)
-		.frame(width: 360)
+		.frame(width: Size.popover)
 		.containerIdentifier("popover.toBudget")
 	}
 }
@@ -338,6 +338,7 @@ private struct ToBudgetConfirm: View {
 						Spacer()
 						Text(ToBudgetWords.fill(fill, format: screen.format))
 							.font(.figures(.caption))
+							.fixedSize()
 					}
 				}
 				Divider().padding(.vertical, Spacing.s1)
@@ -432,6 +433,7 @@ private struct ToBudgetActionRow: View {
 							Spacer()
 							Text(ToBudgetWords.fill(fill, format: format))
 								.font(.figures(.caption))
+								.fixedSize()
 						}
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)

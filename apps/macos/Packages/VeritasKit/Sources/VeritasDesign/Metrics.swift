@@ -31,6 +31,7 @@ public enum Size {
 	public static let dialogLarge: CGFloat = 800
 	public static let dialogLargeHeight: CGFloat = 540
 	public static let palette: CGFloat = 640
+	public static let popover: CGFloat = 320
 	public static let inspector: CGFloat = 340
 	public static let conversation: CGFloat = 680
 	public static let onboardingPane: CGFloat = 520

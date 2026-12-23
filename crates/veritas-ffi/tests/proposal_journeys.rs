@@ -394,11 +394,9 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 		to.budgeted + 1234,
 		to.budgeted + 100
 	);
-	assert!(
-		second
-			.notes
-			.contains(&"Amounts not checked against what the AI saw.".to_owned())
-	);
+	assert!(second.notes.contains(
+		&"We couldn't check whether these amounts changed since the AI looked.".to_owned()
+	));
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &second, false) else {
 		panic!("the second change applies");
 	};
@@ -442,11 +440,9 @@ fn figures_the_ai_did_not_see_need_a_second_click() {
 	let shown = card(&session, &id, "c1");
 	assert_eq!(shown.stale.len(), 1);
 	assert!(shown.stale[0].starts_with("Changed since the AI looked: it saw "));
-	assert!(
-		!shown
-			.notes
-			.contains(&"Amounts not checked against what the AI saw.".to_owned())
-	);
+	assert!(!shown.notes.contains(
+		&"We couldn't check whether these amounts changed since the AI looked.".to_owned()
+	));
 	let ProposalApproval::NeedsConfirmation { card: again } = approve(&session, &id, &shown, false)
 	else {
 		panic!("a stale change waits for a second click");

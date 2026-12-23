@@ -7,9 +7,11 @@ import VeritasKit
 /// Every unpaid occurrence in the next 60 days, oldest first, one group per month.
 struct BillTimeline: View {
 	let model: BillsModel
+	@State private var widths = ColumnWidths()
 
 	var body: some View {
 		let routeWidth = routeWidth
+		let showsStatus = model.timeline.contains { $0.status != .upcoming }
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			if model.timeline.isEmpty {
 				Moment("Nothing due in the next 60 days", emoji: "🎉")
@@ -22,7 +24,7 @@ struct BillTimeline: View {
 					SectionTitle(BillWords.month(month.month))
 					GroupedRows {
 						ForEach(Array(month.bills.enumerated()), id: \.offset) { index, item in
-							TimelineRow(item: item, model: model, routeWidth: routeWidth)
+							TimelineRow(item: item, model: model, routeWidth: routeWidth, showsStatus: showsStatus, widths: widths)
 							if index < month.bills.count - 1 {
 								Divider().padding(.leading, Spacing.s4)
 							}
@@ -31,8 +33,25 @@ struct BillTimeline: View {
 				}
 			}
 		}
+		.onPreferenceChange(ColumnWidths.Key.self) { widths = $0 }
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("bills.timeline")
+	}
+
+	/// The status and amount columns are as wide as the widest one shown, so the
+	/// room they don't need goes to the names.
+	struct ColumnWidths: Equatable {
+		var status: CGFloat = 0
+		var amount: CGFloat = 0
+
+		struct Key: PreferenceKey {
+			static let defaultValue = ColumnWidths()
+			static func reduce(value: inout ColumnWidths, nextValue: () -> ColumnWidths) {
+				let next = nextValue()
+				value.status = max(value.status, next.status)
+				value.amount = max(value.amount, next.amount)
+			}
+		}
 	}
 
 	private var routeWidth: CGFloat {
@@ -54,6 +73,8 @@ private struct TimelineRow: View {
 	let item: UpcomingBill
 	let model: BillsModel
 	let routeWidth: CGFloat
+	let showsStatus: Bool
+	let widths: BillTimeline.ColumnWidths
 
 	private var bill: BillSummary? { model.bill(item.billId) }
 	private var name: String { item.name ?? item.payeeName ?? "Unnamed bill" }
@@ -72,17 +93,22 @@ private struct TimelineRow: View {
 				.foregroundStyle(.textSecondary)
 				.lineLimit(1)
 				.frame(width: routeWidth, alignment: .leading)
-			Text(item.status == .upcoming ? "" : BillWords.status(item.status, isIncome: item.isIncome))
-				.font(.text(.caption))
-				.foregroundStyle(item.status == .missed ? AnyShapeStyle(.danger) : AnyShapeStyle(.textSecondary))
-				.frame(width: 64, alignment: .leading)
+			if showsStatus {
+				Text(item.status == .upcoming ? "" : BillWords.status(item.status, isIncome: item.isIncome))
+					.font(.text(.caption))
+					.foregroundStyle(item.status == .missed ? AnyShapeStyle(.danger) : AnyShapeStyle(.textSecondary))
+					.fixedSize()
+					.background { measured(\.status) }
+					.frame(width: widths.status, alignment: .leading)
+			}
 			Group {
 				if let amount {
 					BillAmountLabel(amount: amount, isIncome: item.isIncome, format: model.format)
 						.fixedSize(horizontal: true, vertical: false)
+						.background { measured(\.amount) }
 				}
 			}
-			.frame(minWidth: 190, alignment: .trailing)
+			.frame(width: widths.amount, alignment: .trailing)
 		}
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s4)
@@ -94,5 +120,15 @@ private struct TimelineRow: View {
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel([BillWords.day(item.date), name, amount.map { BillAmountLabel.words($0, isIncome: item.isIncome, format: model.format) }].compactMap(\.self).joined(separator: ", "))
 		.accessibilityIdentifier("timeline.\(item.billId).\(item.date)")
+	}
+
+	private func measured(_ column: WritableKeyPath<BillTimeline.ColumnWidths, CGFloat>) -> some View {
+		GeometryReader { proxy in
+			Color.clear.preference(key: BillTimeline.ColumnWidths.Key.self, value: {
+				var widths = BillTimeline.ColumnWidths()
+				widths[keyPath: column] = ceil(proxy.size.width)
+				return widths
+			}())
+		}
 	}
 }
