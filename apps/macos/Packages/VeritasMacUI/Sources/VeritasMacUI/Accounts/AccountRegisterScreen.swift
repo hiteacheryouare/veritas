@@ -561,10 +561,14 @@ struct BalanceGraph: View {
 		.accessibilityIdentifier("register.graph.callout")
 	}
 
-	/// Above the plot, centred on the hovered day and kept inside the chart's width.
+	/// Along the top of the plot, beside the hovered day's rule: after it, or before
+	/// it where it would run past the chart's end. Above the plot sit the balances.
 	static func calloutCenter(x: CGFloat, size: CGSize, width: CGFloat) -> CGPoint {
 		let half = size.width / 2
-		return CGPoint(x: min(max(x, half), max(width - half, half)), y: -size.height / 2)
+		let after = x + Spacing.s2 + half
+		let before = x - Spacing.s2 - half
+		let centre = after + half <= width || before - half < 0 ? after : before
+		return CGPoint(x: min(max(centre, half), max(width - half, half)), y: size.height / 2)
 	}
 
 	/// What VoiceOver reads for one day of the audio graph.
