@@ -440,7 +440,7 @@ fn category_of_kind(
 	if data.category_kind(category) != kind {
 		let wanted = match kind {
 			CategoryKind::DebtPrincipal => "a debt principal category",
-			_ => "an expense category",
+			_ => "a spending envelope",
 		};
 		return Err(CoreError::Invalid(format!("Put the {what} in {wanted}.")));
 	}
