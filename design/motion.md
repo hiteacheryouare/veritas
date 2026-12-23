@@ -341,6 +341,7 @@ Per item, under B:
 | Drain bar | Width over `fast` | Instant |
 | List insert, delete | Height and fade | Fade over `fast`, height in one frame |
 | Reorder, drop, collapse | `settle` | Instant |
+| Sidebar hidden or shown for Ask | `settle`, through `Motion.performInAppKit` | Instant, as a zero-length animation, never none |
 | Dashboard drag release | `settle` into slot | Instant |
 | Spinner appear | `fast` fade after 250 ms | Instant after 250 ms |
 | Content after loading | `fast` fade | Instant |
@@ -399,6 +400,7 @@ Screens never write a duration, a curve or a spring. They name a preset.
 | `.motion(_:value:)` | Animates changes to `value` with a named motion, honoring Reduce Motion |
 | `.motionTransition(_:)` | Inserts and removes the view with a `MotionTransition`. The transition carries its own animation, so no container animation is needed |
 | `Motion.perform(_:_:)` | Replaces `withAnimation`, takes a named motion |
+| `Motion.performInAppKit(_:_:)` | `perform` for a change AppKit animates itself, such as the split view's sidebar showing or hiding. Where `perform` would change it at once, this runs a zero-length animation, because AppKit makes room for a sidebar that shows without animation by widening the window |
 | `.valueChange(_:)` | A money figure's cross-fade. Never a digit roll |
 | `.shown(_:)` | Fades only the view's opacity, so nothing else changing alongside it animates |
 | `.holdsHeight(whileChanging:)` | Holds a sheet's height at the outgoing step's while the step fades out (`leave`), then drops it in one jump. A taller step is not held, and Reduce Motion skips the hold |

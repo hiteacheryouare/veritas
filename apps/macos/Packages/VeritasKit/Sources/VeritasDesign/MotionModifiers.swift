@@ -163,7 +163,7 @@ public extension Motion {
 		try withAnimation(appKitAnimation(motion, reduceMotion: systemReducesMotion), body)
 	}
 
-	static func appKitAnimation(_ motion: Motion, reduceMotion: Bool) -> Animation {
+	internal static func appKitAnimation(_ motion: Motion, reduceMotion: Bool) -> Animation {
 		motion.animation(reduceMotion: reduceMotion) ?? .linear(duration: 0)
 	}
 }

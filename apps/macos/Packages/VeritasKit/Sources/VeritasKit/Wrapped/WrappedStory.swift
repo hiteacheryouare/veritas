@@ -383,8 +383,8 @@ private struct WrappedStoryWriter {
 		var moment = WrappedMoment(kind: .quietDays, figure: WrappedWords.count(noSpend.days))
 		moment.line = noSpend.days == 1 ? "no-spend day." : "no-spend days."
 		let range = "\(WrappedWords.day(first)) to \(WrappedWords.day(last))"
-		var sentences = [noSpendShare.map { "\(percent($0)) of the \(WrappedWords.count(noSpend.evaluatedDays)) days from \(range)." }
-			?? "That's out of the \(WrappedWords.count(noSpend.evaluatedDays)) days from \(range)."]
+		let evaluated = WrappedWords.days(noSpend.evaluatedDays)
+		var sentences = [noSpendShare.map { "\(percent($0)) of the \(evaluated) from \(range)." } ?? "That's out of the \(evaluated) from \(range)."]
 		if let longest = noSpend.longest {
 			sentences.append("The longest run was \(WrappedWords.days(longest.days)), from \(WrappedWords.day(longest.start)).")
 		}

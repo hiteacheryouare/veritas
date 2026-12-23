@@ -221,7 +221,7 @@ public struct RecentBookmarks: Sendable {
 	}
 
 	public static let system = RecentBookmarks(
-		make: { try? SystemDocumentFiles().bookmark(for: $0) },
+		make: { try? $0.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) },
 		resolve: { try? SystemDocumentFiles().resolve($0).url },
 		startAccessing: { $0.startAccessingSecurityScopedResource() },
 		stopAccessing: { $0.stopAccessingSecurityScopedResource() }
