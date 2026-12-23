@@ -130,7 +130,7 @@ struct RecentBudgetItems: View {
 				Task { await model.switchTo(budget) }
 			} label: {
 				Text(budget.name ?? Self.untitled)
-				Text(isAvailable ? budget.place : "Not available: \(budget.place)")
+				Text(isAvailable ? budget.place : "Missing from \(budget.place)")
 			}
 			.disabled(!isAvailable || model.phase == .working)
 			.accessibilityIdentifier("recentBudget.\(budget.name ?? Self.untitled)")

@@ -5,9 +5,9 @@ import Foundation
 public enum ImportWords {
 	public static let title = "Import transactions"
 	public static let nothingNew = "Nothing in this file is new."
-	public static let chooseDateOrder = "These dates can be read two ways."
+	public static let chooseDateOrder = "These dates can be read two ways, depending on the order they're written in."
 	public static let currencyConfirm = "Import amounts as written"
-	public static let markCleared = "Mark them cleared"
+	public static let markCleared = "Mark imported transactions cleared"
 	public static let link = "Link to your entry"
 	public static let addAsNew = "Add as new"
 	public static let leaveOut = "Leave out"
@@ -41,11 +41,18 @@ public enum ImportWords {
 	}
 
 	public static func summary(adding: Int, linking: Int, matchedLeftOut: Int = 0) -> String {
-		var parts: [String] = []
-		if adding > 0 { parts.append(adding == 1 ? "Adds 1 transaction." : "Adds \(adding) transactions.") }
-		if linking > 0 { parts.append(linking == 1 ? "Links 1 to a transaction you entered." : "Links \(linking) to transactions you entered.") }
-		if matchedLeftOut > 0 { parts.append(Self.matchedLeftOut(matchedLeftOut)) }
-		return parts.isEmpty ? "Nothing is selected." : parts.joined(separator: " ")
+		var actions: [String] = []
+		if adding > 0 { actions.append(adding == 1 ? "adds 1 transaction" : "adds \(adding) transactions") }
+		if linking > 0 { actions.append(linking == 1 ? "links 1 to a transaction you entered" : "links \(linking) to transactions you entered") }
+		guard let first = actions.first else {
+			return matchedLeftOut > 0 ? Self.matchedLeftOut(matchedLeftOut) : "Nothing is selected."
+		}
+		var sentence = first.prefix(1).uppercased() + first.dropFirst()
+		if actions.count > 1 { sentence += " and \(actions[1])" }
+		if matchedLeftOut > 0 {
+			sentence += matchedLeftOut == 1 ? ", leaving out 1 that matches an entry you made" : ", leaving out \(matchedLeftOut) that match entries you made"
+		}
+		return sentence + "."
 	}
 
 	public static func importButton(adding: Int, linking: Int) -> String {

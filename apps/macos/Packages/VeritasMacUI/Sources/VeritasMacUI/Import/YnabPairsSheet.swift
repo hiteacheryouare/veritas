@@ -12,10 +12,7 @@ struct YnabPairsSheet: View {
 	var body: some View {
 		TakeoverDialog(YnabWords.pairsHeading) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
-				VStack(alignment: .leading, spacing: Spacing.s1) {
-					Text(CsvWords.possiblePairs(model.pairs.count)).accessibilityIdentifier("ynab.pairs.found")
-					Text(YnabWords.pairsIntro).foregroundStyle(.textSecondary)
-				}
+				Text(CsvWords.possiblePairs(model.pairs.count)).accessibilityIdentifier("ynab.pairs.found")
 				if let problem = model.problem {
 					ProblemNote(text: problem).accessibilityIdentifier("ynab.pairs.problem")
 				}

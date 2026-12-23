@@ -328,8 +328,8 @@ private struct NewAccountSheet: View {
 							.accessibilityIdentifier("newAccount.name")
 					}
 					Divider()
-					LabeledRow("Kind") {
-						Picker("Kind", selection: $kind) {
+					LabeledRow("Type") {
+						Picker("Type", selection: $kind) {
 							ForEach(NewAccountKind.allCases, id: \.self) { Text($0.title).tag($0) }
 						}
 						.labelsHidden()
@@ -440,7 +440,7 @@ struct CloseAccountSheet: View {
 	private var content: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			if needsValue {
-				Text("Enter its value on the closing date (0 if gone).")
+				Text("Enter what it was worth on the closing date, or 0 if it's gone.")
 				GroupedRows {
 					LabeledRow("Date") {
 						DatePicker("Date", selection: $closingDate, in: ...(CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now), displayedComponents: .date)
@@ -460,7 +460,7 @@ struct CloseAccountSheet: View {
 						.accessibilityIdentifier("closeAccount.problem")
 				}
 			} else if account.total != 0 {
-				Text("\(model.format.currency(account.total)) is in it. Move it to")
+				Text("Before it closes, its balance of \(model.format.currency(account.total)) moves to the account you choose.")
 				Picker("Move it to", selection: $destination) {
 					Text("Choose an account").tag(String?.none)
 					ForEach(model.open.filter { $0.id != account.id }) { other in

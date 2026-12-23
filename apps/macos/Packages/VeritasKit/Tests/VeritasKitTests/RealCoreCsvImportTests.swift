@@ -51,7 +51,7 @@ struct RealCoreCsvImportTests {
 			#expect(model.step == .review)
 			#expect(model.preview?.summary.added == 3)
 			let plan = try CsvWords.planLines(#require(model.preview).summary, format: model.format)
-			#expect(Array(plan.prefix(2)) == ["3 rows in this file.", "3 rows will be added."])
+			#expect(plan.first == "This file has 3 rows, and we'll add all 3.")
 			#expect(plan.last?.hasPrefix("Money in ") == true, "\(plan)")
 			#expect(model.canApply)
 			#expect(await model.apply(), "\(String(describing: model.problem))")

@@ -9,7 +9,7 @@ public enum DocumentWords {
 	public static let copyAccept = "Open as a Separate Budget"
 
 	public static func changedOnDisk(_ name: String) -> String {
-		"\(name).veritas changed on disk, so we stopped saving to it."
+		"Something else changed \(name).veritas, so we stopped saving to it."
 	}
 
 	public static func diverged(_ copy: String, name: String) -> String {
@@ -58,7 +58,7 @@ public enum DocumentWords {
 		"We couldn't save \(name). \(problem)"
 	}
 
-	public static let stillOpen = "This budget is open in a window. Close it first."
+	public static let stillOpen = "You can remove this budget once you close its window."
 
 	public static func saveAsOverAVersion(_ file: String, name: String) -> String {
 		"\(file) holds a version of \(name), so we won't save over it. Choose another name."
@@ -75,7 +75,7 @@ public enum DocumentWords {
 	public static let backupWhileOpenElsewhere = "Another Mac has this budget open. Back it up from that Mac."
 
 	public static func unsavedWork(_ name: String) -> String {
-		"This Mac's copy has changes that aren't in \(name).veritas yet. Open it to deal with them first."
+		"Open the budget before you remove it, because this Mac's copy has changes that aren't in \(name).veritas yet."
 	}
 
 	public static let refusedTitle = "Can't open this budget"
