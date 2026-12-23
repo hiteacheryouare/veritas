@@ -114,28 +114,9 @@ public enum FilterWords {
 		}
 	}
 
+	/// The rule editor's words, so rules and filters name each operator the way Actual does.
 	public static func op(_ op: RuleConditionOp, on field: RuleField) -> String {
-		let isDate = field == .date
-		return switch op {
-		case .is: "is"
-		case .isNot: "is not"
-		case .contains: "contains"
-		case .doesNotContain: "doesn't contain"
-		case .matches: "matches"
-		case .oneOf: "is one of"
-		case .notOneOf: "is not one of"
-		case .hasTags: "has tags"
-		case .hasAnyTag: "has any tag"
-		case .isApprox: "is about"
-		case .isBetween: "is between"
-		case .gt: isDate ? "is after" : "is more than"
-		case .gte: isDate ? "is on or after" : "is at least"
-		case .lt: isDate ? "is before" : "is less than"
-		case .lte: isDate ? "is on or before" : "is at most"
-		case .onBudget: "is on budget"
-		case .offBudget: "is off budget"
-		case .and: "and"
-		}
+		RuleWords.op(op, on: field)
 	}
 
 	/// A condition the editor can't change, read as one line. The core

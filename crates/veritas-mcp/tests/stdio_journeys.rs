@@ -400,6 +400,21 @@ fn reads_in_both_eras(start: impl FnOnce(&mut Helper) -> Value, version: &str) {
 			.unwrap()
 			.contains(&budget.id)
 	);
+	let read_by_the_ai = [
+		hello["instructions"].to_string(),
+		list.to_string(),
+		prompts.to_string(),
+		format["instructions"].to_string(),
+	];
+	for text in &read_by_the_ai {
+		assert!(
+			!text.contains("Proposal") && !text.contains("a proposal") && !text.contains("rejects"),
+			"the app calls them Suggestions, approved or dismissed: {text}"
+		);
+	}
+	assert!(read_by_the_ai[1].contains("Suggestions"));
+	assert!(read_by_the_ai[2].contains("Suggestions"));
+	assert!(read_by_the_ai[3].contains("approves or dismisses"));
 
 	drop(presence);
 	let closed = helper.answer("accounts", json!({}));

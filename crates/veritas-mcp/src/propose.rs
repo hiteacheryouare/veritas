@@ -14,7 +14,7 @@ use veritas_bridge::proposal::{
 use veritas_bridge::view::{self, INBOX, Reader};
 
 const OTHER_BUDGET: &str = "This suggestion was made for a different budget.";
-const WAITING: &str = "Each change waits in Veritas until the person approves or rejects it.";
+const WAITING: &str = "Each change waits in Veritas until the person approves or dismisses it.";
 
 fn cap_message() -> String {
 	format!(
