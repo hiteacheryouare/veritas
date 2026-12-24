@@ -13,7 +13,7 @@ final class ExportJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		chooseExport("YNAB CSV…", in: app)
 		let dialog = reviewDialog(in: app)
-		XCTAssertTrue(dialog.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Before you save", "Before you save")).firstMatch.exists)
+		XCTAssertTrue(dialog.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Before you save", "Before you save")).firstMatch.exists, "the title names the file")
 		XCTAssertTrue(
 			dialog.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "into YNAB by file", "into YNAB by file")).firstMatch.exists,
 			"the loss line is shown before saving"
@@ -51,7 +51,7 @@ final class ExportJourneyTests: XCTestCase {
 
 	@MainActor
 	private func reviewDialog(in app: XCUIApplication) -> XCUIElement {
-		let dialog = app.takeover
+		let dialog = app.takeoverConfirm
 		XCTAssertTrue(dialog.waitForExistence(timeout: 10), "the review opens before the save panel")
 		return dialog
 	}

@@ -16,12 +16,7 @@ extension XCUIApplication {
 		descendants(matching: .any)["screen.\(id)"]
 	}
 
-	/// The dialog on top: Veritas draws its dialogs in the window, so they aren't `sheets`.
-	var takeover: XCUIElement {
-		let cards = descendants(matching: .any).matching(identifier: "takeover")
-		return cards.element(boundBy: max(cards.count - 1, 0))
-	}
-
+	/// A takeover confirm. Veritas draws its dialogs in the window, so they aren't `sheets`.
 	var takeoverConfirm: XCUIElement {
 		descendants(matching: .any)["takeover.confirm"]
 	}
