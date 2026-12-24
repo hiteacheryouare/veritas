@@ -2127,6 +2127,7 @@ public final class WorkspaceModel {
 			}
 			self.settings = settings
 			startBridge(for: opened)
+			await settings.connectRetention()
 			do {
 				try await opened.maintain()
 			} catch {
