@@ -21,7 +21,7 @@ struct MagicMoneyScreen: View {
 			}
 		}
 		.background(.surfaceWindow)
-		.containerIdentifier("screen.magicMoney")
+		.outerContainerIdentifier("screen.magicMoney")
 	}
 }
 
