@@ -369,7 +369,7 @@ private struct NewAccountSheet: View {
 			.accessibilityIdentifier("newAccount.add")
 		}
 		.task { loan = model.loanTermsEditor() }
-		.onAppear { isNameFocused = true }
+		.focusOnAppear($isNameFocused)
 		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender])
 		.containerIdentifier("sheet.newAccount")
 	}

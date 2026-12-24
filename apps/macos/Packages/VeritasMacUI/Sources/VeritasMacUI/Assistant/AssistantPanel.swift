@@ -67,7 +67,7 @@ struct AssistantPanel: View {
 			}
 		}
 		.background(.surfaceWindow)
-		.onAppear { isFieldFocused = true }
+		.focusOnAppear($isFieldFocused)
 		.onDisappear(perform: model.stop)
 		.onChange(of: model.exchanges.last?.state) { _, state in
 			guard state == .answered, let answer = model.exchanges.last?.answer else { return }

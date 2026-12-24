@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VeritasCore
 import VeritasDesign
@@ -72,6 +73,10 @@ struct BudgetScreen: View {
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
+		.onAppear { Task { @MainActor in takeKeysIfNothingHasThem(in: NSApp.keyWindow) } }
+		.onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
+			takeKeysIfNothingHasThem(in: $0.object as? NSWindow)
+		}
 		.focusedSceneValue(\.budgetMonths, screen.editing == nil ? BudgetMonthActions(
 			canGoBack: screen.canGoBack,
 			canGoForward: screen.canGoForward,
@@ -202,6 +207,14 @@ struct BudgetScreen: View {
 		.stillOnRapidRepeat(of: screen.sheets.first?.month)
 		.environment(\.showsDrainBar, showsBars)
 		.environment(\.showsSpentColumn, showsSpent)
+	}
+
+	/// defaultFocus doesn't land at launch: the window itself keeps first responder, and the
+	/// focus state already reads true, so it's cleared first, as `restoresKeyFocus` does.
+	private func takeKeysIfNothingHasThem(in window: NSWindow?) {
+		guard let window, window.isKeyWindow, window.firstResponder === window else { return }
+		hasKeyFocus = false
+		Task { @MainActor in hasKeyFocus = true }
 	}
 
 	private var menuActions: BudgetMenuActions {
