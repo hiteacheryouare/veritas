@@ -639,7 +639,7 @@ impl Session {
 
 	/// v73, R-AI-1 (docs/finance/assistant.md AI-15): which read-only tool
 	/// answers the question, from its own words and the budget's names, or
-	/// `model` when the on-device model should answer.
+	/// `unrouted` when the on-device model should answer.
 	pub fn assistant_route(
 		&self,
 		question: String,

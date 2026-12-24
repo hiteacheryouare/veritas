@@ -124,10 +124,26 @@ const NOW: &[&str] = &[
 	"as of now",
 ];
 
+/// Spending today is one day's spending, so `today` stays for `resolvePeriod`.
+const NOW_FOR_SPENDING: &[&str] = &[
+	"now",
+	"right now",
+	"currently",
+	"current",
+	"at the moment",
+	"at this moment",
+	"at this time",
+	"as of now",
+];
+
 /// The words that make a name of common words a name: "the Money envelope".
 const NAME_MARKERS: &[&str] = &["envelope", "group", "account"];
 
 const SPEND: &[&str] = &["spend", "spent", "spending", "cost", "costs", "pay", "paid"];
+/// AI-15.2: the spending route answers only what has already gone out.
+const ALREADY_SPENT: &[&str] = &["spent", "spending", "paid"];
+const SPENT_AFTER_DID: &[&str] = &["spend", "cost", "costs", "pay"];
+const NOT_YET_SPENT: &[&str] = &["can", "to spend", "to pay", "to be spent", "to be paid"];
 
 const TO_BUDGET: &[&str] = &[
 	"to budget",
@@ -346,6 +362,7 @@ struct Reading {
 	cues: Vec<&'static str>,
 	extra: &'static [&'static str],
 	period: PeriodRule,
+	now: &'static [&'static str],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -411,16 +428,31 @@ pub(crate) fn route(question: &str, today: CivilDate, names: &RouteNames) -> Ass
 		.find(|f| f.kind == Kind::Envelope)
 		.map(|f| f.name.clone());
 	let account_named = found.iter().any(|f| f.kind == Kind::Account);
+	if envelope_name.is_some() && account_named {
+		return AssistantRoute::Unrouted;
+	}
 	let nothing_named = found.is_empty();
+	let already_spent = holds(&unnamed, ALREADY_SPENT)
+		|| (holds(&unnamed, &["did"]) && holds(&unnamed, SPENT_AFTER_DID));
 
 	let mut candidates: Vec<Candidate> = Vec::new();
-	if envelope_name.is_some() && spends {
+	if envelope_name.is_some() && already_spent && !holds(&unnamed, NOT_YET_SPENT) {
 		candidates.push(Candidate::Spending);
 	}
 	if envelope_name.is_some() && envelope_cue {
 		candidates.push(Candidate::Envelope);
 	}
-	if nothing_named && holds(&unnamed, TO_BUDGET) {
+	let to_budget_cue = if nothing_named {
+		holds(&unnamed, TO_BUDGET)
+	} else {
+		let only_to_budget: Vec<&str> = TO_BUDGET
+			.iter()
+			.copied()
+			.filter(|cue| !ENVELOPE.contains(cue))
+			.collect();
+		holds(&unnamed, &only_to_budget)
+	};
+	if to_budget_cue {
 		candidates.push(Candidate::ToBudget);
 	}
 	let overspending_now =
@@ -511,6 +543,11 @@ fn reading(chosen: Candidate, account_named: bool, overspending_now: bool) -> Re
 		cues,
 		extra,
 		period,
+		now: if chosen == Candidate::Spending {
+			NOW_FOR_SPENDING
+		} else {
+			NOW
+		},
 	}
 }
 
@@ -523,7 +560,7 @@ fn understood(words: &[String], reading: &Reading, today: CivilDate) -> Option<S
 		.map(|word| (word != NAME_GAP).then(|| word.clone()))
 		.collect();
 	take(&mut left, &reading.cues);
-	let now = take(&mut left, NOW);
+	let now = take(&mut left, reading.now);
 	if now && reading.period == PeriodRule::None {
 		return None;
 	}
@@ -818,6 +855,16 @@ mod tests {
 	}
 
 	#[test]
+	fn a_name_that_is_both_an_envelope_and_an_account_is_left_to_the_model() {
+		let mut names = names();
+		names.envelopes.push("Savings".to_owned());
+		assert_eq!(
+			route("What's my Savings balance?", today(), &names),
+			AssistantRoute::Unrouted
+		);
+	}
+
+	#[test]
 	fn the_route_table_of_ai_15_11() {
 		use AssistantRoute::{Afford, Balances, Goals, NetWorth, Unrouted, UpcomingBills};
 		table(&[
@@ -842,6 +889,26 @@ mod tests {
 			("Am I overspending?", Unrouted),
 			("Which envelopes ran over budget lately?", Unrouted),
 			("Is Dining out overspent?", envelope("Dining out", "")),
+			("How much can I spend on Groceries?", Unrouted),
+			("How much do I have to spend on Groceries?", Unrouted),
+			("How much do I still have to pay for Groceries?", Unrouted),
+			("How much do I still have to pay for rent?", Unrouted),
+			("How much is still to be paid for Rent?", Unrouted),
+			("What does Rent cost?", Unrouted),
+			(
+				"How much did I spend on Groceries today?",
+				spending("Groceries", "today"),
+			),
+			(
+				"How much have I spent on Groceries right now?",
+				spending("Groceries", ""),
+			),
+			("What's left in Groceries today?", envelope("Groceries", "")),
+			(
+				"How much is in Groceries and what's left to budget?",
+				Unrouted,
+			),
+			("Any spare money in Dining out?", envelope("Dining out", "")),
 			("How much is left in Groceries?", envelope("Groceries", "")),
 			("Any extra money in Dining out?", envelope("Dining out", "")),
 			(

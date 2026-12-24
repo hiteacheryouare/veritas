@@ -106,6 +106,7 @@ public final class PluginAssistant: AssistantAnswering {
 
 	public func reset() {
 		conversation?.model.reset()
+		repeats.forget()
 	}
 
 	public func answer(_ question: String) -> AsyncThrowingStream<String, any Error> {
@@ -306,6 +307,10 @@ private final class Latest: Sendable {
 /// different question and with no figures behind it, becomes the redirect.
 final class RepeatGuard: Sendable {
 	private let last = Mutex<(question: String, answer: String)?>(nil)
+
+	func forget() {
+		last.withLock { $0 = nil }
+	}
 
 	func shown(_ answer: String, for question: String, grounded: Bool) -> String {
 		last.withLock { last in

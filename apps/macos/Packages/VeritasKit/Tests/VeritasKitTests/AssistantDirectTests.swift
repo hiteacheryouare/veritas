@@ -81,13 +81,26 @@ struct AssistantDirectTests {
 			Self.bill("Paycheck", "2026-12-04", 250_000, isIncome: true),
 			Self.bill("Water", "2026-12-05", -4_000, status: .paid),
 			Self.bill("Gym", "2026-12-08", nil, kind: nil),
+			Self.bill("Electric", "2026-12-10", -9_500, kind: .about),
 			Self.bill("Insurance", "2027-01-02", -30_000)
 		]
-		#expect(Self.lines(UpcomingBillsTool.text(upcoming, bills: [], today: "2026-11-22", format: Self.format)) == [
+		let electric = BillDraft(
+			name: "Electric", payeeId: nil, accountId: nil,
+			amount: .between(low: -8_000, high: -11_000), date: .once(date: "2026-12-10"), categoryId: nil, autoPost: false
+		)
+		let bills = [
+			BillSummary(
+				id: "Electric", name: "Electric", payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil,
+				scheduledAmount: -9_500, isIncome: false, autoPost: false, nextDate: "2026-12-10", state: .active, status: .upcoming,
+				draft: electric, customRule: false, amountKind: .about
+			)
+		]
+		#expect(Self.lines(UpcomingBillsTool.text(upcoming, bills: bills, today: "2026-11-22", format: Self.format)) == [
 			"Unpaid bills due by December 22, 2026:",
 			"Nov 18: Phone, about $90.00, missed",
 			"Dec 1: Rent, $1,200.00",
 			"Dec 8: Gym, amount not set",
+			"Dec 10: Electric, $80.00 to $110.00",
 			"Jan 2, 2027: Insurance, $300.00"
 		])
 		#expect(UpcomingBillsTool.text([], bills: [], today: "2026-11-22", format: Self.format) == "No unpaid bills are due by December 22, 2026.")
@@ -115,6 +128,7 @@ struct AssistantDirectTests {
 		#expect(try await ToBudgetTool(context: context).call(period: "this year") == BudgetTool.oneMonth)
 		#expect(try await ToBudgetTool(context: context).call(period: "March 2025") == "There are no budget figures for March 2025.")
 		#expect(try await OverspentTool(context: context).call(period: "January 2027") == "There are no budget figures for January 2027.")
+		#expect(try await BudgetTool(context: context).call(arguments: .init(name: "Groceries", period: "March 2025")) == "There are no budget figures for March 2025.", "an envelope's figures never come from a month nearby")
 		let tracking = AssistantContext(queries: DirectQueries(sheet: Self.sheet(), route: .unrouted, readOnly: .trackingBudget), format: Self.format, today: "2026-11-22")
 		#expect(try await ToBudgetTool(context: tracking).call(period: "") == "This is a tracking budget, so it has no To Budget figure.")
 		#expect(try await OverspentTool(context: tracking).call(period: "") == "This is a tracking budget, so overspent envelopes aren't listed.")
@@ -175,6 +189,10 @@ struct AssistantRepeatTests {
 			answers.append(answer)
 		}
 		#expect(answers == [Self.clarify, AssistantPrompt.unclear])
+		assistant.reset()
+		var fresh = ""
+		for try await partial in assistant.answer("How much is unassigned?") { fresh = partial }
+		#expect(fresh == Self.clarify, "a new conversation has no last answer to repeat")
 	}
 }
 

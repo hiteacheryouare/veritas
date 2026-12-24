@@ -780,13 +780,14 @@ Some questions have one right tool, and the on-device model can fail to pick it.
 - **Where it lives.** In the core, `Session.assistantRoute(question:today:)` (and `assistantRouteFor(question:today:names:)` for a budget given by its names, such as the app's stub), a sibling of `adviceIntent` and `periodGuard`. It reads the question's words and the budget's envelope, group, account and payee names, never a figure. It returns `unrouted`, or a route with the matched name and the period words. A time word of AI-6.17 is not an understood word, so such a question is unrouted and reaches the model, whose tools are period guarded.
 - **Unrouted goes to the model**, as before. Unrouted is the safe default.
 - **Normalization.** As AI-14.2. A multi-word cue matches consecutive words. Longer cues are matched first, and a matched word is used once.
-- **Names.** Envelope, group, account and payee names are matched first, by the AI-3.6 key, and their words are not read as cues. A name made only of the common words below counts as a name only when `envelope`, `group` or `account` is beside it. The words `bill`, `bills`, `goal` and `goals` inside a name still count as cues unless the question has a spending or envelope cue.
+- **Names.** Envelope, group, account and payee names are matched first, by the AI-3.6 key, and their words are not read as cues. A name made only of the common words below counts as a name only when `envelope`, `group` or `account` is beside it. A name holding `bill`, `bills`, `goal` or `goals` is read as ordinary words, so those words count as cues, when the question has no envelope cue and either has no spending cue or has a bill time word (`due`, `upcoming`, `coming`, `next`, `soon`). So "Which bills do I need to pay soon?" is the bills route even with a group called Bills.
 - **Never routed:** a question with advice intent (AI-14.2) or caveat intent (AI-11.7), a question holding an AI-14.2 out-of-scope word outside a name, a question naming a payee that is not also an envelope, group or account, and a question naming two or more different envelopes, groups or accounts (`afford` excepted).
 - **Every word must be understood** (every route except `afford`). After names, cues and one period are taken out, every remaining word is one of the common words or one of that route's extra words. Any other word leaves the question unrouted. This stops a route from dropping "except", "at", "average", "why" or "next week" and answering a different question.
   - **Common words:** `a`, `all`, `am`, `an`, `and`, `any`, `anything`, `are`, `be`, `been`, `budget`, `by`, `can`, `category`, `categories`, `did`, `do`, `does`, `envelope`, `envelopes`, `for`, `group`, `has`, `have`, `how`, `hows`, `i`, `in`, `is`, `it`, `m`, `many`, `me`, `money`, `much`, `my`, `of`, `on`, `our`, `please`, `re`, `s`, `show`, `so`, `still`, `tell`, `that`, `the`, `there`, `to`, `total`, `us`, `ve`, `was`, `we`, `what`, `whats`, `which`, `yet`.
-  - **Now words** (today, the current month): `now`, `right now`, `currently`, `current`, `today`, `at the moment`, `at this moment`, `at this time`, `as of today`, `as of now`.
+  - **Now words** (today, the current month): `now`, `right now`, `currently`, `current`, `today`, `at the moment`, `at this moment`, `at this time`, `as of today`, `as of now`. The spending route takes none of `today` or `as of today` as a now word: "spent today" is one day's spending, so `today` is its period and `resolvePeriod` reads it as that day.
   - **Period words:** the AI-6 words, taken as one unbroken run and resolved by `resolvePeriod`. Two separate runs, or a run it refuses, leave the question unrouted.
-- **One route.** A question with cues for two routes is unrouted. The one exception: a To Budget cue beats `how much money do i have`.
+- **One route.** A question with cues for two routes is unrouted. The one exception: a To Budget cue beats `how much money do i have`. A To Budget cue counts beside a name too, except `free money`, `spare money` and `extra money`, which are envelope cues there, so "How much is in Groceries and what's left to budget?" is unrouted rather than half answered.
+- **A name that is both** an envelope or group and an account leaves the question unrouted: the router can't tell which one is meant.
 
 ### AI-15.2 Routes
 
@@ -804,6 +805,7 @@ Some questions have one right tool, and the on-device model can fail to pick it.
 | net worth | `net worth`, `balance sheet`, `assets`, `liabilities`, `how much do i owe`, `what do i owe` | none | a day, default today (`resolveBalanceSheetDate`) | none | `balanceSheet` |
 | balances | `balance`, `balances`, `how much money do i have`; or an account name with `how much`, `what s in`, `left`, `available` or `owe` | account, optional | now only | `account`, `accounts`, `checking`, `savings`, `card`, `credit`, `cash`, `bank` | `accounts` |
 
+- **The spending route answers only what has already been spent or paid.** It needs `spent`, `spending` or `paid`, or `did` with `spend`, `cost`, `costs` or `pay`. A question holding `can`, `to spend`, `to pay`, `to be spent` or `to be paid` asks what may be spent or is still owed, and is unrouted: "How much can I spend on Groceries?", "How much do I have to spend on Groceries?" and "How much do I still have to pay for rent?" never get the amount already spent.
 - A spending question with no name is unrouted. So is a bare `overspending` ("Am I overspending?"), which stays with `budgetHabits` (AI-10).
 - `lately`, `most months`, `usually`, `ran`, `keep` and the like are not understood words, so habit questions stay unrouted and reach `budgetHabits` through the model.
 - "Free", "spare" and "extra" money with no name means the person's own money that has no envelope, which is To Budget. With a name it is the envelope route, whose lines say budgeted, activity and available. Mo Nee never calls unspent envelope budget free, extra, spare or unused (AI-14.6, unchanged).
@@ -847,13 +849,13 @@ No argument. The occurrences are `upcoming(days: 30, today:)` with income bills,
 - No total. No core sum exists, and estimates and ranges cannot be added honestly.
 - When none: `No unpaid bills are due by <Month D, YYYY>.`
 - "Due by" is true of missed bills too, so the heading does not say "in the next 30 days".
-- A transfer that is scheduled, such as a card payment, is listed. The heading calls it a bill and never spending.
+- A scheduled transfer, such as a card payment, is listed when its amount is money leaving the bill's account. One saved from the receiving side is a deposit and is left out, as BL-1 rule 3 does. The heading calls it a bill and never spending.
 
 ### AI-15.6 `afford`
 
 Mo Nee never says yes or no. The price and the thing named are not read, and no figure is compared with them or subtracted from them. The answer is, in order:
 
-1. When exactly one envelope or group is named, the `budget` tool's lines for it, current month.
+1. When exactly one envelope or group is named, the `budget` tool's lines for it, current month. With two or more, the question is unrouted.
 2. The `toBudget` lines, current month.
 3. `Those are this month's figures from your budget, and whether to buy it is your call.` (the content writer's wording, 2026-12-24)
 
@@ -871,7 +873,7 @@ A routed exchange is not part of the model's conversation, so a follow-up to one
 
 ### AI-15.8 Repeated answers
 
-When the model's finished answer equals the previous answer shown, the question differs from the previous question (after AI-14.2 normalization), **the model called no tool for this question other than `whatMoNeeAnswers`, and no figures block was attached**, the app shows the AI-11.4 redirect in its place. Two different questions can rightly get the same figures from a tool, so an answer built on a tool or the block is never replaced.
+When the model's finished answer equals the previous answer shown, the question differs from the previous question (after AI-14.2 normalization), **the model called no tool for this question other than `whatMoNeeAnswers`, and no figures block was attached**, the app shows `I couldn't tell what you were asking. ` followed by the AI-11.4 redirect in its place. Two different questions can rightly get the same figures from a tool, so an answer built on a tool or the block is never replaced.
 
 ### AI-15.9 Amounts and errors
 
@@ -906,6 +908,7 @@ The names in this budget are envelopes Groceries, Dining out, Fun Money, a group
 | What did I spend on bills last month? | spending, group Bills |
 | How much did I spend at Costco on Groceries? | unrouted (payee) |
 | How much did I spend on everything except Groceries? | unrouted (`except`) |
+| How much can I spend on Groceries? / How much do I have to spend on Groceries? / How much do I still have to pay for Groceries? | unrouted (not yet spent) |
 | What bills are coming up? | upcoming bills |
 | What bills are due next month? | unrouted (period) |
 | How are my goals doing? | goals |
