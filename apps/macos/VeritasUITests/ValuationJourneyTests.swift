@@ -140,6 +140,25 @@ final class ValuationJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 	}
 
+	/// VAL-12.6: a valued account's difference is fixed with Update Value, so
+	/// Reconcile offers that and never the adjustment the core refuses.
+	@MainActor
+	func testReconcilingAValuedAccountOffersUpdateValue() {
+		let app = openBrokerage()
+		app.menuButtons["register.more"].click()
+		app.menuItems["Reconcile"].click()
+		let bar = app.descendants(matching: .any)["reconcile.bar"]
+		XCTAssertTrue(bar.waitForExistence(timeout: 5))
+		let statement = bar.textFields["reconcile.statement"]
+		statement.click()
+		statement.typeKey("a", modifierFlags: .command)
+		statement.typeText("1\r")
+		XCTAssertTrue(bar.descendants(matching: .any)["reconcile.difference"].waitForExistence(timeout: 5))
+		XCTAssertFalse(bar.buttons["reconcile.adjust"].exists, "no adjustment on a valued account")
+		bar.buttons["reconcile.updateValue"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["sheet.updateValue"].waitForExistence(timeout: 5))
+	}
+
 	@MainActor
 	private func openBrokerage() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")

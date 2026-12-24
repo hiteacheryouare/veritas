@@ -96,7 +96,7 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	func payees() async throws -> [PayeeDetail] { payeeList }
 	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { memory }
 	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation {
-		Reconciliation(cleared: 100, difference: statementBalance - 100)
+		Reconciliation(cleared: 100, difference: statementBalance - 100, offersAdjustment: true)
 	}
 
 	static func row(_ id: String, amount: Int64, payee: String? = nil, transfer: String? = nil, lines: [RegisterLine] = [], balance: Int64? = nil) -> RegisterRow {
