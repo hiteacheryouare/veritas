@@ -143,18 +143,23 @@ extension XCUIApplication {
 }
 
 extension XCUIElement {
-	/// Picks `title` from this pop-up's menu with the keys. A long menu scrolls,
-	/// and a click on an item below its fold can land on the item beside it.
+	/// Picks `title` from this pop-up's menu. A click on an item below a long menu's
+	/// fold can land on the item beside it, so the keys scroll the item into view
+	/// first; the menu's highlight can't be read, but where its items sit can.
 	func choose(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
-		click()
-		let item = menuItems[title]
-		XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu lists \(title)", file: file, line: line)
-		for _ in 0..<40 where !item.isSelected {
-			XCUIApplication().typeKey(.downArrow, modifierFlags: [])
+		for _ in 0..<2 where value as? String != title {
+			click()
+			let menu = descendants(matching: .menu).firstMatch
+			let item = menu.menuItems[title]
+			XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu lists \(title)", file: file, line: line)
+			for _ in 0..<40 where !menu.frame.insetBy(dx: 0, dy: 4).contains(item.frame) {
+				XCUIApplication().typeKey(.downArrow, modifierFlags: [])
+			}
+			item.click()
+			let chosen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.value as? String == title }, object: nil)
+			_ = XCTWaiter().wait(for: [chosen], timeout: 5)
 		}
-		XCTAssertTrue(item.isSelected, "↓ reaches \(title)", file: file, line: line)
-		XCUIApplication().typeKey(.return, modifierFlags: [])
-		XCTAssertEqual(value as? String, title, file: file, line: line)
+		XCTAssertEqual(value as? String, title, "the pop-up reads what was chosen", file: file, line: line)
 	}
 
 	/// Whether this Mac's scroll wheel moves content the way a finger would
