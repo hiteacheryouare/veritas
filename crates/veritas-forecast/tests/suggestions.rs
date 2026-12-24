@@ -11,7 +11,7 @@ use support::*;
 use veritas_domain::{CategoryKind, GoalId, Scenario, ScenarioChange};
 use veritas_engine::EnvelopeSheet;
 use veritas_forecast::{
-	Basis, Envelope, EtaStatus, FlowKind, Forecaster, KnownFlow, ScheduleAmount, Suggestion,
+	Basis, Envelope, EtaStatus, FlowKind, Forecaster, KnownFlow, Reach, ScheduleAmount, Suggestion,
 	Suggestions, goal_eta, goal_etas, next_month_envelopes,
 };
 
@@ -343,7 +343,7 @@ fn fc_6_e_2_range_from_optimistic_to_pessimistic() {
 		EtaStatus::Eta {
 			month: ym("2027-03"),
 			optimistic: ym("2027-03"),
-			pessimistic: Some(ym("2027-05")),
+			pessimistic: Reach::At(ym("2027-05")),
 		}
 	);
 	assert_eq!(
@@ -442,10 +442,35 @@ fn r_fc_2_goal_contribution_scenario_moves_the_eta() {
 fn fc_6_a_pace_slower_than_100_years_has_no_eta() {
 	let book = laptop_book(&[("2026-12", 1)]);
 	let result = eta(&book, 0, None);
-	assert_eq!(result.status, EtaStatus::NotAdding, "FC-6 cap");
+	assert_eq!(result.status, EtaStatus::TooSlow, "FC-6 cap");
+	assert_eq!(result.text(), "More than 100 years away at this pace");
+}
+
+#[test]
+fn fc_6_five_dollars_a_month_toward_ten_thousand_is_past_the_cap_not_nothing() {
+	let mut book = Book::household();
+	book.category("Boat", "Goals");
+	book.goal("laptop", "Boat", 1_000_000, None);
+	for month in ["2026-10", "2026-11", "2026-12"] {
+		book.budgeted(month, "Boat", 500);
+	}
+	let result = eta(&book, 0, None);
+	assert_eq!(result.pace.unwrap().0, cents(500));
+	assert_eq!(result.status, EtaStatus::TooSlow);
+	assert_eq!(result.text(), "More than 100 years away at this pace");
+}
+
+#[test]
+fn fc_6_a_slowest_pace_past_the_cap_is_not_never() {
+	let book = laptop_book(&[("2026-10", 30000), ("2026-11", 20000), ("2026-12", 1)]);
+	let result = eta(&book, 112000, None);
+	assert!(matches!(
+		result.status,
+		EtaStatus::Eta { month, pessimistic: Reach::TooSlow, .. } if month == ym("2027-03")
+	));
 	assert_eq!(
 		result.text(),
-		"Nothing is being added, so there's no date yet"
+		"Around March 2027, but more than 100 years away at the slowest pace"
 	);
 }
 
@@ -463,8 +488,8 @@ fn fc_6_a_contribution_ending_past_100_years_is_capped() {
 	);
 	assert_eq!(
 		eta(&book, 0, Some(&long)).status,
-		EtaStatus::NotAdding,
-		"FC-6 cap"
+		EtaStatus::TooSlow,
+		"FC-6 cap: the what-if still adds 100 a month"
 	);
 }
 

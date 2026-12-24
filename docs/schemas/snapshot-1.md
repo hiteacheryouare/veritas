@@ -55,7 +55,7 @@ A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An 
 
 ## Goal
 
-`id`, `categoryId`, `name`, `state` (`active`, `reached`, `reachedSpent` or `closed`), `target`. A goal that is not closed has `available`, `progressPercent` (never rounded) and, when it has one, `targetDate`. An active goal with a date also has `suggestedMonthly` and `monthsLeft`, and `pace` (`onTrack`, `behind`, `noHistory` or `notAdding`) unless it is reached. A closed goal has only `closedMonth` and, when known, `reachedMonth`, with no figures.
+`id`, `categoryId`, `name`, `state` (`active`, `reached`, `reachedSpent` or `closed`), `target`. A goal that is not closed has `available`, `progressPercent` (never rounded) and, when it has one, `targetDate`. An active goal with a date also has `suggestedMonthly` and `monthsLeft`, and `pace` (`onTrack`, `behind`, `noHistory`, `notAdding` or `tooSlow`) unless it is reached. A closed goal has only `closedMonth` and, when known, `reachedMonth`, with no figures.
 
 ## Bill
 

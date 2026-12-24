@@ -3656,6 +3656,15 @@ pub(crate) mod tests {
 		// No target date: no pace.
 		let undated = paced_goal(150_000, None, &[25_000], 25_000, 0);
 		assert_eq!(undated.pace, None);
+		// $5.00 a month toward $10,000.00 is about 2000 months: something is
+		// being added, it just lands past FC-6's cap.
+		let drip = paced_goal(1_000_000, Some("2027-04-30"), &[500, 500, 500], 500, 0);
+		assert!(
+			matches!(drip.pace, Some(crate::GoalPace::TooSlow { .. })),
+			"{:?}",
+			drip.pace
+		);
+		assert_eq!(drip.tone, crate::MoneyTone::Low);
 	}
 
 	fn entity(change: &Change, kind: crate::EntityKind) -> String {
