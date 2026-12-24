@@ -1621,7 +1621,9 @@ public final class WorkspaceModel {
 	public func undo() async {
 		guard let session, canUndo, !isOnboardingActive else { return }
 		do {
+			let before = commits.value
 			try await session.undo()
+			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()
@@ -1661,7 +1663,9 @@ public final class WorkspaceModel {
 	public func redo() async {
 		guard let session, canRedo, !isOnboardingActive else { return }
 		do {
+			let before = commits.value
 			try await session.redo()
+			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()

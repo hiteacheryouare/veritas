@@ -115,6 +115,16 @@ final class StubTaxSetup: @unchecked Sendable {
 
 	private static let inflows: Set<TaxBucket> = [.w2Income, .interestIncome, .businessIncome]
 
+	struct State {
+		var buckets: [String: TaxBucket]
+		var meanings: [String: TaxTagMeaning]
+	}
+
+	var state: State {
+		get { lock.withLock { State(buckets: buckets, meanings: meanings) } }
+		set { lock.withLock { (buckets, meanings) = (newValue.buckets, newValue.meanings) } }
+	}
+
 	func setup() -> TaxSetup {
 		lock.withLock {
 			TaxSetup(
