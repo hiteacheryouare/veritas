@@ -164,7 +164,7 @@ Compatibility is the spec: Actual's balances are Actual's, and a file Veritas wr
   - The single sheet is titled "Update value: {account}" with a date field defaulting to today, and the lines of VAL-8.3. A negative change reads "-$100.00", a positive one "+$300.00".
   - Never: "stale", "outdated", "don't forget", "reminder", "gain", "loss", "return", "unrealized".
 - **VAL-12.5 No numbers move.** Being overdue changes no balance, no total and no report. It is a label.
-- **VAL-12.6 Reconcile.** Reconcile on a valued account counts derived rows in the cleared balance and does not lock them. No reconciliation adjustment is offered. A difference is fixed with Update value.
+- **VAL-12.6 Reconcile.** Reconcile on a valued account counts derived rows in the cleared balance and does not lock them. No reconciliation adjustment is offered. A difference is fixed with Update Value. The reconcile bar shows: "Update Value sets the whole balance, so uncleared transactions can still leave a difference."
 - **VAL-12.7 Undo names.** Undo names are Title Case: "Update Value", "Update Values", "Edit Value", "Delete Value", and "Set Account Type" when the first value sets the account's kind (V-15).
 
 ## VAL-13 Wrapped and the assistant

@@ -155,6 +155,7 @@ final class ValuationJourneyTests: XCTestCase {
 		statement.typeText("1\r")
 		XCTAssertTrue(bar.descendants(matching: .any)["reconcile.difference"].waitForExistence(timeout: 5))
 		XCTAssertFalse(bar.buttons["reconcile.adjust"].exists, "no adjustment on a valued account")
+		XCTAssertTrue(bar.staticTexts["reconcile.valueHint"].exists, "the bar says uncleared transactions can still leave a difference")
 		bar.buttons["reconcile.updateValue"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["sheet.updateValue"].waitForExistence(timeout: 5))
 	}
