@@ -143,6 +143,20 @@ extension XCUIApplication {
 }
 
 extension XCUIElement {
+	/// Picks `title` from this pop-up's menu with the keys. A long menu scrolls,
+	/// and a click on an item below its fold can land on the item beside it.
+	func choose(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+		click()
+		let item = menuItems[title]
+		XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu lists \(title)", file: file, line: line)
+		for _ in 0..<40 where !item.isSelected {
+			XCUIApplication().typeKey(.downArrow, modifierFlags: [])
+		}
+		XCTAssertTrue(item.isSelected, "↓ reaches \(title)", file: file, line: line)
+		XCUIApplication().typeKey(.return, modifierFlags: [])
+		XCTAssertEqual(value as? String, title, file: file, line: line)
+	}
+
 	/// Whether this Mac's scroll wheel moves content the way a finger would
 	/// (System Settings, Natural scrolling). macOS's default is on.
 	static var scrollsNaturally: Bool {

@@ -102,8 +102,7 @@ final class WithholdingJourneyTests: XCTestCase {
 		let pickers = lines.popUpButtons
 		XCTAssertEqual(pickers.count, 3, "one envelope picker for each line")
 		for (index, line) in [("Paycheck", "4000.00"), ("Savings", "-1000.00"), ("Investments", "-656.00")].enumerated() {
-			pickers.element(boundBy: index).click()
-			app.menuItems[line.0].click()
+			pickers.element(boundBy: index).choose(line.0)
 			let field = amounts.element(boundBy: index + 1)
 			field.click()
 			field.typeKey("a", modifierFlags: .command)
