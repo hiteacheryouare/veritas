@@ -1,0 +1,39 @@
+---
+import { withBase } from "../lib/url.ts";
+import Page from "../layouts/Page.astro";
+---
+
+<Page title="Privacy | Veritas" description="Veritas runs on your Mac with no network access. It has no accounts and no analytics, and it never sends your budget anywhere." current="privacy">
+  <div class="page-grid">
+    <header class="article-head">
+      <h1>Privacy</h1>
+      <p class="dek">Veritas keeps your books on your Mac. It has no network access, no account and no analytics, so there's nothing for it to send and nowhere to send it.</p>
+      <p class="meta"><span>Updated <time datetime="2026-12-20">December 20, 2026</time></span></p>
+    </header>
+
+    <div class="prose">
+      <h2 id="app">The app</h2>
+      <p>macOS runs Veritas in its App Sandbox, and Veritas doesn't ask for permission to use the network. Without that permission, macOS stops it from opening any internet connection at all, so it can't reach your bank, a server of ours or anyone else's. That's why Veritas never asks for a bank password: it has no way to use one.</p>
+      <p>The only things Veritas can open on your Mac are the files and folders you choose: the budget you open, a file you import, the place you save an export and your backup folder. macOS remembers those choices so Veritas can reopen them next time.</p>
+      <p>There's no sign-in, no analytics, no crash reporting and no advertising identifier. We don't know who uses Veritas or how.</p>
+
+      <h2 id="files">Where your data lives</h2>
+      <p>Each budget is a single file ending in <code>.veritas</code>, saved wherever you put it. While a budget is open, Veritas works on a private copy inside its own container and saves it back to your file. It also keeps automatic snapshots of that copy on your Mac so you can go back to an earlier point.</p>
+      <p>Backups go to the folder you pick in Settings. If that folder is inside iCloud Drive, OneDrive, Dropbox or another sync service, that service uploads the backups under its own terms, the same as any other file you put there. Veritas has no part in that upload.</p>
+      <p>Exports, such as an Actual .zip, a CSV or a PDF statement, are written only where you save them.</p>
+
+      <h2 id="help-link">Links to this website</h2>
+      <p>The app's Help menu has a link to an article on this site. Choosing it opens the page in your web browser, the same as clicking any link. Veritas itself doesn't load the page.</p>
+
+      <h2 id="website">This website</h2>
+      <p>This site is a set of static pages hosted on GitHub Pages. It uses no cookies, no analytics and no third-party scripts, and its fonts are served from the same place as the pages. GitHub, as the host, receives the usual details any web server sees, such as your IP address. Its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a> covers what it does with them.</p>
+
+      <h2 id="questions">Questions</h2>
+      <p>If something here is unclear or looks wrong, <a href="https://github.com/hiteacheryouare/veritas/issues/new">open an issue on GitHub</a>. The <a href={withBase("/guide/backups/")}>backups article</a> covers where snapshots and backups are kept in more detail.</p>
+    </div>
+  </div>
+</Page>
+
+<style>
+  .page-grid { max-width: 46rem; }
+</style>

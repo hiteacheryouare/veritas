@@ -1,19 +1,25 @@
 ---
+import Accounts from "../components/home/Accounts.astro";
 import Closing from "../components/home/Closing.astro";
 import Decide from "../components/home/Decide.astro";
 import Flow from "../components/home/Flow.astro";
 import Hero from "../components/home/Hero.astro";
+import Plan from "../components/home/Plan.astro";
 import Questions from "../components/home/Questions.astro";
+import Year from "../components/home/Year.astro";
 import Home from "../layouts/Home.astro";
 ---
 
 <Home
   title="Veritas for Mac"
-  description="It's your money. Veritas keeps the books. Decide what each dollar is for, then answer any question about it."
+  description="It's your money. Veritas keeps the books: envelopes, accounts, bills, goals and reports for one household, on your Mac."
 >
   <Hero />
   <Decide />
+  <Accounts />
+  <Plan />
   <Questions />
   <Flow />
+  <Year />
   <Closing />
 </Home>

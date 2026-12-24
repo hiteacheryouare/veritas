@@ -2,19 +2,30 @@
 import { withBase } from "../../lib/url.ts";
 ---
 
-<section class="yours" aria-labelledby="yours-title">
-  <div class="wrap">
-    <h2 id="yours-title">The books are yours.</h2>
-    <p>They live on your Mac, in a file you can back up, move or export. Veritas never asks for your bank password and doesn't send your numbers anywhere.</p>
+<section class="actual band paper" aria-labelledby="actual-title">
+  <div class="wrap actual-grid">
+    <h2 id="actual-title">Already budgeting somewhere else?</h2>
+    <div class="actual-copy">
+      <p>Veritas opens the .zip that Actual Budget's Export data gives you, and File › Export to Actual writes one that Actual can open, with your envelopes, bills, rules and reports.</p>
+      <p>Coming from YNAB? Bring your plan's export. Coming from Mint, Monarch or Copilot, or starting from a bank's OFX, QFX, QIF or CSV file? Those import too.</p>
+      <p>Veritas works without an internet connection. It can't reach your bank or anyone else, and it doesn't send your numbers anywhere. <a href={withBase("/privacy/")}>Read the privacy page</a>.</p>
+      <ul class="links">
+        <li><a href={withBase("/guide/import-from-actual/")}>Import from Actual Budget</a></li>
+        <li><a href={withBase("/guide/import-from-ynab/")}>Import from YNAB</a></li>
+        <li><a href={withBase("/guide/import-bank-file/")}>Import a bank file</a></li>
+        <li><a href={withBase("/guide/working-with-actual/")}>Use Veritas alongside Actual</a></li>
+      </ul>
+    </div>
   </div>
 </section>
 
-<section class="finish" id="download" aria-labelledby="download-title">
+<section class="finish band" id="download" aria-labelledby="download-title">
   <div class="wrap">
-    <h2 id="download-title">Start with this month's paycheck.</h2>
+    <h2 id="download-title">Veritas isn't out yet.</h2>
+    <p class="band-lede">We're getting the first release ready. It will run on a Mac with macOS 27 or later. Until then, the guide shows everything it does.</p>
     <div class="cta">
-      <a class="download large" href={withBase("/#download")}>Download for Mac</a>
-      <span class="requirement">macOS 27 or later. Opens budgets exported from Actual Budget.</span>
+      <a class="download large" href={withBase("/download/")}>What you'll need</a>
+      <a class="text-link" href={withBase("/guide/getting-started/")}>Read how setup works</a>
     </div>
   </div>
 </section>
@@ -22,22 +33,43 @@ import { withBase } from "../../lib/url.ts";
 <style lang="scss">
   @use "../../styles/mixins" as *;
 
-  .yours {
-    padding-block: clamp(6rem, 12vw, 10rem) clamp(3rem, 6vw, 5rem);
+  .actual-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 1.5rem 4.5rem;
 
-    h2 { font-size: clamp(2.25rem, 5vw, 4rem); margin-bottom: 1.5rem; }
-    p { color: var(--on-indigo-soft); max-width: 46ch; font-size: clamp(1.15rem, 1.6vw, 1.35rem); }
+    @include below(900px) { grid-template-columns: 1fr; }
+
+    h2 { max-width: 12ch; }
+  }
+
+  .actual-copy {
+    font-size: clamp(1.08rem, 1.4vw, 1.2rem);
+
+    p { color: var(--ink-soft); max-width: 52ch; }
+    p + p { margin-top: 1.1em; }
+    a { color: var(--indigo); font-weight: 600; text-underline-offset: 0.2em; }
+  }
+
+  .links {
+    list-style: none;
+    margin: 2rem 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.5rem 2rem;
+    border-top: 1px solid var(--rule);
+    padding-top: 1.5rem;
   }
 
   .finish {
-    padding-block: clamp(3rem, 6vw, 5rem) clamp(6rem, 12vw, 10rem);
-
     h2 {
-      font-size: clamp(2.75rem, 7.4vw, 6.75rem);
+      font-size: clamp(2.6rem, 6.6vw, 6rem);
       line-height: 0.95;
-      letter-spacing: -0.035em;
-      max-width: 12ch;
-      margin-bottom: 2.5rem;
+      max-width: 11ch;
+      margin-bottom: 1.75rem;
     }
+
+    .band-lede { color: var(--on-indigo-soft); margin-bottom: 2rem; }
   }
 </style>

@@ -1,6 +1,6 @@
 ---
-import Footer from "../components/home/Footer.astro";
-import Topbar from "../components/home/Topbar.astro";
+import SiteFooter from "../components/site/SiteFooter.astro";
+import SiteHeader from "../components/site/SiteHeader.astro";
 import "../styles/home.scss";
 import Base from "./Base.astro";
 
@@ -14,9 +14,10 @@ const { title, description } = Astro.props;
 
 <Base title={title} description={description} bodyClass="home">
   <slot name="head" slot="head" />
-  <Topbar />
-  <main>
+  <a class="skip" href="#content">Skip to content</a>
+  <SiteHeader floating />
+  <main id="content" tabindex="-1">
     <slot />
   </main>
-  <Footer />
+  <SiteFooter />
 </Base>

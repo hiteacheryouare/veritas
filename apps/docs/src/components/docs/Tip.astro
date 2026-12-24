@@ -1,0 +1,26 @@
+---
+interface Props {
+  title?: string;
+}
+
+const { title = "The catch" } = Astro.props;
+---
+
+<aside class="tip">
+  <p class="tip-title">{title}</p>
+  <slot />
+</aside>
+
+<style>
+  .tip {
+    padding: 1rem 1.2rem;
+    border-left: 3px solid var(--doc-accent);
+    background: var(--doc-tint);
+    border-radius: 0 8px 8px 0;
+    font-size: 1.02rem;
+  }
+
+  .tip-title { margin: 0 0 0.35rem !important; font-weight: 700; }
+  .tip :global(p) { margin: 0; }
+  .tip :global(p + p) { margin-top: 0.6em; }
+</style>

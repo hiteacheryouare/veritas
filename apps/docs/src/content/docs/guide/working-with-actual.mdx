@@ -1,0 +1,69 @@
+---
+title: Working alongside Actual Budget
+description: How Veritas and Actual Budget share one file format, what each app sees of the other's features, and how to move a budget between them without losing anything.
+section: guide
+group: data
+order: 2
+updated: 2026-12-20
+faq:
+  - q: Can Veritas and Actual edit the same budget at the same time?
+    a: No. They don't sync with each other. You work in one app, export, and import into the other. Each import makes a new budget, so the safest habit is to treat whichever app you're using as the one true copy until you switch.
+  - q: Do I lose anything going back to Actual?
+    a: Nothing Actual stores. Veritas-only details, like a goal's target date or an account's type, are kept inside the export where Actual doesn't look, and they come back when you import the file into Veritas again.
+  - q: Do I need Actual installed to use Veritas?
+    a: No. Veritas stands on its own. Actual's format is simply the one it reads and writes, so you're never locked in.
+related:
+  - guide/import-from-actual
+  - guide/export
+  - guide/bills
+  - guide/goals
+---
+
+Veritas reads and writes Actual Budget's file format. That means a budget can start in Actual and move to Veritas, start in Veritas and move to Actual, or go back and forth, and the numbers stay the same in both. The budget math is Actual's, checked against Actual's own code, so To Budget, every envelope's Available and every carryover agree to the cent.
+
+## Moving a budget to Actual
+
+Open the budget in Veritas and choose **File › Export › To Actual…**. Veritas checks the budget, takes a snapshot, and saves a .zip in Actual's export format.
+
+In Actual, open the budget list, choose **Import file**, then **Actual**, and pick the .zip. Actual opens it as a budget of its own, with your accounts, envelopes, transactions, budget amounts, bills, rules and dashboards.
+
+## Moving it back
+
+To bring the budget back to Veritas after working in Actual, export from Actual again and import the new .zip into Veritas, the same as [the first time](../import-from-actual/). Each import creates a new budget, so you'll want to keep track of which copy is current. Archive or delete the old one once you're happy with the new import.
+
+## What each app sees
+
+Everything Actual stores goes both ways without change. Veritas adds things Actual doesn't have, and keeps them inside the same file in tables of its own. Actual ignores those tables but keeps them, so they survive a trip through Actual and come back when you import into Veritas again.
+
+| In Veritas | What Actual sees |
+|---|---|
+| Envelopes and groups | Categories and category groups |
+| Move budget | A budget transfer between categories, with Actual's usual note |
+| Move money | A transfer between accounts |
+| Bills | Schedules. Bills with extra settings Veritas can't edit keep them unchanged |
+| Goals | Categories in a Goals group, with the target as a `#goal` line in the note. The date, status and archive are Veritas's |
+| Account types and loan details | On budget or off budget only |
+| Asset values | An ordinary transaction for each change in value, noted "Veritas value update", so the balance matches |
+| Tax buckets, what-ifs, statement packets, Wrapped | Nothing. Actual has no screen for them |
+
+Because asset values travel as real transactions, an account's balance is the same in both apps. If you add or change transactions in that account while in Actual, Veritas reads the new balance as the value on that date when you import it again.
+
+<Tip>
+Actual and Veritas name a few things differently. What Actual calls a schedule is a bill here, a category is an envelope, and a transfer is Move money. They're the same data, so switching apps doesn't change anything you've recorded.
+</Tip>
+
+## Budgets Veritas opens read-only
+
+Veritas protects files it can't safely change by opening them read-only, with a notice at the top of the window:
+
+- **A newer version of Actual saved the budget.** Actual has moved ahead of this version of Veritas. You can read everything, and updating Veritas lets you edit it.
+- **A tracking budget.** Veritas edits envelope budgets only.
+- **The integrity check found problems.** Veritas checks every budget after it opens. Rather than guess at a fix, it stops editing and shows a report. See [troubleshooting](../troubleshooting/).
+
+## Keeping up with Actual
+
+Actual releases a new version about once a month, and sometimes its file format changes. Veritas is updated to follow those releases. Until your copy of Veritas catches up, a budget from a newer Actual opens read-only. A budget saved by a much older Actual asks you to open it in a newer Actual and export again before importing.
+
+## Backups that both apps can read
+
+Veritas's automatic backups are in Actual's format too, with a copy of the `.veritas` file beside each one. If you ever want to leave Veritas, any backup imports straight into Actual. The [backups article](../backups/) explains where they go.

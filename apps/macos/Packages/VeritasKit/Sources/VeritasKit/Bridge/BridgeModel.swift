@@ -10,6 +10,9 @@ import VeritasCore
 public final class BridgeModel {
 	public nonisolated static let sharedFolder = "Library/Application Support/Veritas Bridge"
 	public nonisolated static let helperName = "veritas-mcp"
+	public nonisolated static var bundledHelper: URL {
+		Bundle.main.bundleURL.appending(path: "Contents/MacOS/\(helperName)")
+	}
 
 	/// `sharedFolder` in the person's real home, which both sandboxes reach
 	/// through their entitlements. `homeDirectoryForCurrentUser` would be the
@@ -72,7 +75,7 @@ public final class BridgeModel {
 		defaults: UserDefaults = .standard,
 		debounce: Duration = .seconds(1),
 		inboxPoll: Duration = .seconds(2),
-		helper: URL = Bundle.main.bundleURL.appending(path: "Contents/MacOS/\(BridgeModel.helperName)"),
+		helper: URL = BridgeModel.bundledHelper,
 		today: @escaping @Sendable () -> String = { WorkspaceModel.today() },
 		now: @escaping @Sendable () -> Date = { AppClock.shared.now },
 		isWritable: @escaping @MainActor () -> Bool = { true }

@@ -1,9 +1,13 @@
 ---
 import { getCollection, render } from "astro:content";
 import Cite from "../../components/docs/Cite.astro";
+import Faq from "../../components/docs/Faq.astro";
 import Figure from "../../components/docs/Figure.astro";
 import PrevNext from "../../components/docs/PrevNext.astro";
+import Related from "../../components/docs/Related.astro";
+import Screenshot from "../../components/docs/Screenshot.astro";
 import Sources from "../../components/docs/Sources.astro";
+import Tip from "../../components/docs/Tip.astro";
 import Toc from "../../components/docs/Toc.astro";
 import TryVeritas from "../../components/docs/TryVeritas.astro";
 import { learnComponents } from "../../components/learn/index.ts";
@@ -50,9 +54,11 @@ Astro.locals.citations = { sources: doc.data.sources, seen: new Map() };
       </p>
     </header>
     <div class="prose">
-      <Content components={{ Cite, Figure, TryVeritas, ...learnComponents }} />
+      <Content components={{ Cite, Figure, Screenshot, Tip, TryVeritas, ...learnComponents }} />
       <Sources sources={doc.data.sources} />
     </div>
+    <Faq questions={doc.data.faq} />
+    <Related refs={doc.data.related} />
   </article>
   <PrevNext prev={prev} next={next} />
 </Docs>

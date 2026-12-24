@@ -1,22 +1,25 @@
 ---
+import { docsIn, guideByGroup, hrefOf } from "../../lib/docs.ts";
+import { sections, type SectionId } from "../../lib/sections.ts";
 import { withBase } from "../../lib/url.ts";
-import { docsIn, hrefOf } from "../../lib/docs.ts";
-import { sections, sectionIds } from "../../lib/sections.ts";
 
 interface Props {
+  section: SectionId;
   currentHref: string;
 }
 
-const { currentHref } = Astro.props;
-const groups = await Promise.all(sectionIds.map(async (id) => ({ id, ...sections[id], docs: await docsIn(id) })));
+const { section, currentHref } = Astro.props;
+const groups = section === "guide" ? await guideByGroup() : [{ id: section, title: sections[section].title, docs: await docsIn(section) }];
+const home = withBase(`/${section}/`);
 ---
 
-<nav class="sidebar" aria-label="Articles">
+<nav class="sidebar" aria-label={sections[section].title}>
   <details open>
-    <summary>Articles</summary>
+    <summary>{sections[section].title} articles</summary>
+    <a class="home" href={home} aria-current={currentHref === home ? "page" : undefined}>{section === "guide" ? "All guide articles" : "All Learn articles"}</a>
     {groups.map((g) => (
       <div class="group">
-        <a class="section" href={withBase(`/${g.id}/`)} aria-current={currentHref === withBase(`/${g.id}/`) ? "page" : undefined}>{g.title}</a>
+        <p class="group-title">{g.title}</p>
         <ul>
           {g.docs.map((d) => (
             <li><a href={hrefOf(d)} aria-current={hrefOf(d) === currentHref ? "page" : undefined}>{d.data.title}</a></li>
@@ -37,9 +40,7 @@ const groups = await Promise.all(sectionIds.map(async (id) => ({ id, ...sections
 </script>
 
 <style lang="scss">
-  .sidebar {
-    font-size: 0.95rem;
-  }
+  .sidebar { font-size: 0.93rem; }
 
   summary {
     cursor: pointer;
@@ -49,21 +50,29 @@ const groups = await Promise.all(sectionIds.map(async (id) => ({ id, ...sections
     @media (min-width: 64rem) { display: none; }
   }
 
-  .group + .group { margin-top: 1.75rem; }
-
-  .section {
+  .home {
     display: block;
+    margin-bottom: 1.25rem;
     font-weight: 700;
     color: var(--doc-ink);
     text-decoration: none;
-    margin-bottom: 0.5rem;
+
+    &:hover { color: var(--doc-accent); }
+  }
+
+  .group + .group { margin-top: 1.4rem; }
+
+  .group-title {
+    margin: 0 0 0.4rem;
+    font-weight: 700;
+    color: var(--doc-ink);
   }
 
   ul { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--doc-rule); }
 
   li a {
     display: block;
-    padding: 0.3rem 0 0.3rem 0.9rem;
+    padding: 0.28rem 0 0.28rem 0.9rem;
     margin-left: -1px;
     border-left: 2px solid transparent;
     color: var(--doc-ink-soft);

@@ -295,6 +295,7 @@ public final class WorkspaceModel {
 	@ObservationIgnored private let offersBankFile: Bool
 	@ObservationIgnored private let bridgeRoot: URL?
 	@ObservationIgnored private let bridgeDefaults: UserDefaults
+	@ObservationIgnored private let bridgeHelper: URL
 
 	/// The core asks to be maintained every few minutes, and more often while
 	/// its open check runs, because that check can turn the budget read-only.
@@ -311,6 +312,7 @@ public final class WorkspaceModel {
 		panels: (any DocumentPanels)? = nil,
 		bridgeRoot: URL? = BridgeModel.sharedRoot,
 		bridgeDefaults: UserDefaults = .standard,
+		bridgeHelper: URL = BridgeModel.bundledHelper,
 		preferences: UserDefaults = AppPreferences.store
 	) {
 		self.preferences = preferences
@@ -329,6 +331,7 @@ public final class WorkspaceModel {
 		self.offersBankFile = offersBankFile
 		self.bridgeRoot = bridgeRoot
 		self.bridgeDefaults = bridgeDefaults
+		self.bridgeHelper = bridgeHelper
 	}
 
 	public var canUndo: Bool {
@@ -679,7 +682,7 @@ public final class WorkspaceModel {
 	}
 
 	private func startBridge(for session: any BudgetSession) {
-		let bridge = BridgeModel(session: session, root: bridgeRoot, defaults: bridgeDefaults, isWritable: { [weak self] in self.map { $0.readOnly == nil } ?? false })
+		let bridge = BridgeModel(session: session, root: bridgeRoot, defaults: bridgeDefaults, helper: bridgeHelper, isWritable: { [weak self] in self.map { $0.readOnly == nil } ?? false })
 		bridge.onIngested = { [weak self] in
 			self?.changeCount += 1
 			await self?.refresh()

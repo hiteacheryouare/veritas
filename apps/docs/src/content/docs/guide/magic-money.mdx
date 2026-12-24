@@ -1,0 +1,69 @@
+---
+title: Magic Money
+description: Ask Mo Nee about your budget, connect an AI app or copy a snapshot into any AI chat, and approve or dismiss the changes it suggests.
+section: guide
+group: magic
+order: 1
+updated: 2026-12-22
+faq:
+  - q: Does Magic Money send my budget anywhere?
+    a: Not by itself. Mo Nee runs on your Mac with Apple Intelligence. An AI app you connect, or a chat you paste a snapshot into, can send what it reads to its company's servers, so you choose what it sees.
+  - q: Can an AI app change my budget?
+    a: Only through Suggestions. Each change it sends waits on its own card until you approve or dismiss it, and an approved change can be undone like any other edit.
+  - q: Why can't I turn on Mo Nee?
+    a: Mo Nee needs Apple Intelligence. Settings › Magic Money says what's missing, such as Apple Intelligence being off in System Settings or its model still downloading.
+related:
+  - guide/settings
+  - guide/budget-a-month
+  - guide/rules
+  - guide/goals
+---
+
+Magic Money is where AI helps with your budget. It's a section of the sidebar with three pages, switched at the top: **Ask**, where Mo Nee answers questions, **Connect**, where you let an AI app read the budget, and **Suggestions**, where the changes an AI app sends back wait for you. The **Magic Money** menu reaches all of it.
+
+## Ask Mo Nee
+
+Mo Nee is an assistant that answers questions about the budget that's open, like "How much did I spend last month?", "How can I save more?" or "Which envelopes ran over budget lately?". It answers from your own numbers: spending, income, budgets, which envelopes ran over or under, accounts, goals, reports and tax totals. The figures in an answer are the same ones the Budget and Reports screens show.
+
+Mo Nee runs on your Mac with Apple Intelligence. Press **Turn On Mo Nee** on the Ask page, or turn on **Let Mo Nee answer questions about your budget** in Settings › Magic Money. If this Mac can't run it, the page says why, for example that Apple Intelligence is off in System Settings or its model hasn't finished downloading, and offers **Connect an AI App Instead**.
+
+Type in **Ask about this budget** and press **Send**. **Stop Answer** stops a reply partway, and **New Conversation** starts over. To ask without leaving the screen you're on, choose **Magic Money › Ask Mo Nee** or press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>A</kbd>, and Mo Nee opens beside it. That panel and the Ask page share one conversation for each budget.
+
+Mo Nee only reads. It can't change a budget amount, a transaction or a goal, and it doesn't give investment, debt or tax advice.
+
+<Screenshot name="magic-money-ask" alt="The Mo Nee panel with two questions answered, one about last month's grocery spending and one about net worth, each answer naming the report its numbers come from." />
+
+## Connect an AI app
+
+An AI app on your Mac that supports MCP, the standard AI apps use to connect to other apps, can read the budget and send back changes for you to approve. On the Connect page, or in Settings › Magic Money, turn on **Let AI apps on this Mac read this budget**. It's set for each budget separately and starts off.
+
+Once it's on, Veritas shows the setup to paste into the AI app's MCP settings, with a **Copy** button. Below that are the same choices as a snapshot, described next, which decide what the app can read. The page also says when an AI app last read the budget and lists its recent reads, or says no AI app has read it yet.
+
+An AI app you connect can send what it reads to its company's servers. Turning access off asks first, because apps set up with this budget stop finding it.
+
+## Copy a snapshot into any AI chat
+
+If you'd rather not connect an app, copy a snapshot instead. Under **Or copy a snapshot into any AI chat**, press **Copy Snapshot and Instructions**, paste it into the chat, and ask your question. When the chat answers with changes, copy its reply and press **Paste a Reply**, or save it to a file and use **Open a Reply File…**. **Magic Money › Copy a Snapshot for an AI App…** opens this page from anywhere, and **Magic Money › Paste an AI Reply** pastes a reply and opens Suggestions.
+
+**Show the Snapshot** lets you read exactly what you're about to paste. The choices above it decide what goes in:
+
+- **Hide payee names** and **Hide notes**. Notes are hidden to start with, because notes and names go in as written and can contain amounts.
+- **Transactions**, and how far back: **This month**, **Last 3 months**, **Last 6 months** or **Last 12 months**. Three months is the default.
+- Under **More options**, **Amounts**: **Exact**, **Nearest 10**, **Nearest 100** or **Percentages only**. Each amount is rounded on its own, so rounded parts may not add up to the total shown. Percentages hide the amounts but not how your money is divided, so one real amount is enough to work out the rest.
+- Also under **More options**, **Leave Out Accounts** and **Leave Out Envelopes**. What you leave out is removed from the lists, but totals still include it. Leaving an account out hides the account, not money that moved to or from it, which still shows on the other account's side.
+
+<Screenshot name="magic-money-connect" alt="The Connect an AI app card with access for AI apps on, the MCP setup to paste, which runs veritas-mcp from /Applications/Veritas.app, a Copy button, and the snapshot choices with notes hidden and the last 3 months of transactions." />
+
+## Review suggestions
+
+Changes from an AI app wait on the **Suggestions** page. The sidebar's Magic Money section and the toolbar's Magic Money button show how many are waiting, and **Magic Money › Review Suggestions**, which also counts them, opens the page.
+
+An AI app can suggest six kinds of change: set a budgeted amount, move budget between envelopes or to and from To Budget, create a goal, update a goal, change a transaction's envelope, or create a rule. Each change has its own card showing the figures it touches before and after, and what it does to To Budget: for the month it changes, and for this month too when it changes a past one. A goal or a rule changes no To Budget, and its card says so. A rule shows as the sentence it would read in Rules.
+
+Press **Approve** to make the change or **Dismiss** to turn it down. There's no way to approve everything at once. An approved change is one step you can undo, and the toast that confirms it has an **Undo** button.
+
+A card can carry a warning, such as a change to a past month. If the budget changed after the card was made so its figures no longer hold, Veritas doesn't apply it. The card refreshes with the new figures and says so, and you approve again if it still makes sense. If the figures now differ from what the AI app saw when it wrote the change, the card shows both and its button reads **Approve Anyway**.
+
+If the app names an envelope, goal, payee or account Veritas can't find, the card says what it asked for and lets you choose the right one.
+
+<Screenshot name="magic-money-suggestions" alt="The Suggestions page with two cards from a pasted reply, one setting Groceries' budget from $400.00 to $500.00, which takes its Available from $81.38 to $181.38, and one titled Move budget that moves $50.00 of Dining Out's budget back to To Budget, from $300.00 to $250.00, which takes its Available from $85.25 to $35.25, each with To Budget before and after." />
