@@ -41,6 +41,8 @@ struct StatementsSyntheticScreenshotTests {
 			let host = NSHostingView(rootView: view.tint(Color.accentFill).background(.surfaceRaised))
 			host.frame.size = host.fittingSize
 			let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+			window.isReleasedWhenClosed = false
+			defer { window.close() }
 			window.appearance = NSAppearance(named: appearance)
 			window.contentView = host
 			host.layoutSubtreeIfNeeded()
