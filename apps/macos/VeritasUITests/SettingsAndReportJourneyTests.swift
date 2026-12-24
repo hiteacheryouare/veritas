@@ -58,6 +58,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(banner.exists)
 		banner.buttons["Show Settings"].click()
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["settings.chooseBackupFolder"].waitForExistence(timeout: 5), "Show Settings opens Backups, not the first pane")
 	}
 
 	@MainActor
