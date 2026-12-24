@@ -131,7 +131,7 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		app.typeKey("k", modifierFlags: .command)
 		let field = app.textFields["palette.field"]
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("new bill\r")
+		app.typeText("new bill\r")
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		let editor = app.descendants(matching: .any)["sheet.billEditor"]
 		XCTAssertTrue(editor.waitForExistence(timeout: 5), "the real editor, not a placeholder")

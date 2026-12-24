@@ -25,7 +25,7 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		app.typeKey("k", modifierFlags: .command)
 		let field = app.textFields["palette.field"]
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("bills\r")
+		app.typeText("bills\r")
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5), "a hidden section is still one search away")
 	}
 
@@ -73,7 +73,7 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		app.typeKey("k", modifierFlags: .command)
 		let field = app.textFields["palette.field"]
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("copy snapshot\r")
+		app.typeText("copy snapshot\r")
 		let snapshot = app.descendants(matching: .any)["magicMoney.snapshot"].firstMatch
 		XCTAssertTrue(snapshot.waitForExistence(timeout: 5))
 		let explainer = snapshot.descendants(matching: .any)["explainer"].firstMatch

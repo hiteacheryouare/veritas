@@ -27,7 +27,9 @@ final class SidebarReorderJourneyTests: XCTestCase {
 		let budget = app.sidebar("budget")
 		XCTAssertTrue(isAbove(budget, goals))
 
-		goals.press(forDuration: 0.6, thenDragTo: budget)
+		// A drop on a row's upper half lands above it; its exact middle lands below.
+		goals.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+			.press(forDuration: 0.6, thenDragTo: budget.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
 		XCTAssertTrue(eventually { isAbove(goals, budget) }, "Goals dropped on Budget lands above it")
 		attachScreenshot(of: app, named: "sidebar-dragged")
 

@@ -420,10 +420,11 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		for text in app.staticTexts.allElementsBoundByIndex.map(\.label) {
 			XCTAssertNil(text.range(of: #"\bI('m|'ll)?\b"#, options: .regularExpression), text)
 		}
-		let progress = app.descendants(matching: .any)["onboarding.progress"]
-		let start = progress.value as? String
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5))
+		let progress = app.descendants(matching: .any)["onboarding.progress"]
+		XCTAssertTrue(progress.exists, "the progress line shows once the questions start")
+		let start = progress.value as? String
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(app.buttons["onboarding.experience.new"].waitForExistence(timeout: 5))
 		XCTAssertNotEqual(progress.value as? String, start, "the progress line moved")

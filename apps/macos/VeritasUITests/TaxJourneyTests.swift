@@ -86,7 +86,7 @@ final class TaxJourneyTests: XCTestCase {
 		let gifts = app.popUpButtons["taxSetup.envelope.gifts"]
 		XCTAssertTrue(gifts.waitForExistence(timeout: 5))
 		XCTAssertEqual(gifts.value as? String, "Charitable giving", "an envelope shows the bucket it already has")
-		XCTAssertEqual(app.popUpButtons["taxSetup.tag.hsa"].value as? String, "HSA", "a mapped tag no note uses is still listed")
+		XCTAssertEqual(app.popUpButtons["taxSetup.tag.hsa"].value as? String, "HSA contributions", "a mapped tag no note uses is still listed")
 		let save = app.buttons["taxSetup.save"]
 		XCTAssertFalse(save.isEnabled, "nothing to save yet")
 
