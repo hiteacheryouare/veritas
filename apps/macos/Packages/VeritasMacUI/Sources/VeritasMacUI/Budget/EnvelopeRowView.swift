@@ -301,7 +301,7 @@ struct EnvelopeRowView: View {
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
-			.veritasPopover(isPresented: Binding(get: { coveringMonth == month }, set: { if !$0 { coveringMonth = nil } }), arrowEdge: .bottom) {
+			.veritasPopover(isPresented: Binding(get: { coveringMonth == month }, set: { if !$0 { coveringMonth = nil } }), arrowEdge: CoverPopover.arrowEdge) {
 				CoverPopover(screen: screen, envelope: row, close: { coveringMonth = nil })
 			}
 			.accessibilityIdentifier("envelope.\(envelope.id).\(month.firstDay.prefix(7)).cover")
@@ -322,7 +322,7 @@ struct EnvelopeRowView: View {
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
-			.veritasPopover(isPresented: $isCovering, arrowEdge: .bottom) {
+			.veritasPopover(isPresented: $isCovering, arrowEdge: CoverPopover.arrowEdge) {
 				CoverPopover(screen: screen, envelope: envelope, close: { isCovering = false })
 			}
 			.accessibilityIdentifier("envelope.\(envelope.id).cover")
