@@ -99,17 +99,24 @@ extension XCUIApplication {
 		// A new budget asks about watching its folder as onboarding ends (D85
 		// section 4), over the page. A stub library without folder grants has no folder to ask about.
 		if asksAboutFolder {
-			let declineFolder = buttons["folderGrant.deny"]
-			XCTAssertTrue(declineFolder.waitForExistence(timeout: timeout), "a new budget asks about watching its folder")
-			declineFolder.click()
-			XCTAssertTrue(declineFolder.waitForDisappearance(), "the folder question closes")
+			declineWatchingTheFolder(timeout: timeout)
 		}
 		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
 	}
 
-	/// The words an element reads, whether the system put them in its label or its value.
+	/// A budget that's new to this Mac asks about watching its folder, over the page.
+	func declineWatchingTheFolder(timeout: TimeInterval = 15) {
+		let deny = buttons["folderGrant.deny"]
+		XCTAssertTrue(deny.waitForExistence(timeout: timeout), "a budget new to this Mac asks about watching its folder")
+		deny.click()
+		XCTAssertTrue(deny.waitForDisappearance(), "the folder question closes")
+	}
+
+	/// The words an element reads, whether the system put them in its label or its value,
+	/// or for a pop-up such as the budget switcher, its title.
 	func text(of element: XCUIElement) -> String {
-		[element.label, element.value as? String].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " ")
+		let words = [element.label, element.value as? String].compactMap(\.self).filter { !$0.isEmpty }
+		return words.isEmpty ? element.title : words.joined(separator: " ")
 	}
 
 	/// A tile under Reports' cards. The tiles are a lazy grid below the fold,
@@ -147,17 +154,19 @@ extension XCUIElement {
 	/// XCUITest's own scroll to visible goes the wrong way when Natural
 	/// scrolling is off. The first scroll follows that setting, and when a
 	/// scroll moves nothing, the next goes the other way. `below` says where
-	/// to look while the element isn't built yet, as in a lazy stack.
+	/// to look while the element isn't built yet, as in a lazy stack. An element
+	/// clipped by a dialog's scroll view still reads as hittable, so its center
+	/// must also sit inside `area`.
 	@discardableResult
 	func reveal(in area: XCUIElement, below: Bool = true, tries: Int = 16, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
 		let natural = Self.scrollsNaturally
 		var down = below
-		if exists, !isHittable {
+		if exists, !isShown(in: area) {
 			down = frame.midY > area.frame.midY
 		}
 		var flips = 0
 		for _ in 0..<tries {
-			if exists, isHittable { return self }
+			if exists, isShown(in: area) { return self }
 			let before = scrollPosition(in: area)
 			area.scroll(byDeltaX: 0, deltaY: (down == natural ? -400 : 400))
 			let after = scrollPosition(in: area)
@@ -167,12 +176,16 @@ extension XCUIElement {
 			}
 		}
 		XCTAssertTrue(
-			exists && isHittable,
+			exists && isShown(in: area),
 			"\(self) is still not hittable after \(tries) scrolls of \(area) (Natural scrolling \(natural ? "on" : "off"), \(flips) reversals)",
 			file: file,
 			line: line
 		)
 		return self
+	}
+
+	private func isShown(in area: XCUIElement) -> Bool {
+		isHittable && area.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
 	}
 
 	/// Where `area` is scrolled to, read from its scroll bar or, without one,

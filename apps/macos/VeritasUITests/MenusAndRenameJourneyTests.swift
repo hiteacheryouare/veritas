@@ -94,7 +94,11 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		app.menuBars.menuItems["Sidebar"].hover()
 		XCTAssertFalse(app.menuBars.menuItems["Move Section Up"].isEnabled, "on Settings there's no section to move")
 		app.typeKey(.escape, modifierFlags: [])
-		app.typeKey(.escape, modifierFlags: [])
+		// One Esc may close the whole menu, and another would close Settings.
+		if app.menuBars.menuItems["Move Section Up"].isHittable {
+			app.typeKey(.escape, modifierFlags: [])
+		}
+		XCTAssertTrue(app.screen("settings").exists, "Settings stays open behind the menu")
 
 		app.menuBars.menuBarItems["View"].click()
 		let sidebarMenu = app.menuBars.menuItems["Sidebar"]
@@ -130,12 +134,12 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		app.screen("budget").click()
 		app.openPalette()
 		app.typeText("new bill\r")
-		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		let editor = app.descendants(matching: .any)["sheet.billEditor"]
 		XCTAssertTrue(editor.waitForExistence(timeout: 5), "the real editor, not a placeholder")
 		XCTAssertEqual(app.text(of: editor.textFields["billEditor.name"]), "", "a new bill, not an existing one")
 		editor.buttons["billEditor.cancel"].click()
 		XCTAssertTrue(editor.waitForDisappearance())
+		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5), "on Bills, under the editor")
 	}
 
 	@MainActor
@@ -172,8 +176,9 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		XCTAssertTrue(app.menuItems["Rename Group…"].waitForExistence(timeout: 5))
 		app.typeKey(.escape, modifierFlags: [])
 
+		app.descendants(matching: .any)["envelope.groceries"].hover()
 		let envelope = more("envelope.")
-		XCTAssertTrue(envelope.waitForExistence(timeout: 5))
+		XCTAssertTrue(envelope.waitForExistence(timeout: 5), "an envelope's ⋯ shows on hover")
 		envelope.click()
 		XCTAssertTrue(app.menuItems.firstMatch.waitForExistence(timeout: 5), "the envelope's ⋯ opens its menu")
 		app.typeKey(.escape, modifierFlags: [])

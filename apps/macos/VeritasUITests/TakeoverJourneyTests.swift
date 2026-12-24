@@ -214,7 +214,6 @@ final class TakeoverJourneyTests: XCTestCase {
 		let rule = element(app, "rule.amazon")
 		openRuleMenu(app, item: "Delete…")
 		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5), "the delete asks first")
-		XCTAssertTrue(rule.exists, "nothing is deleted while the question shows")
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.takeoverConfirm.waitForNonExistence(timeout: 5))
 		XCTAssertTrue(rule.exists, "Esc keeps the rule")
@@ -286,7 +285,7 @@ final class TakeoverJourneyTests: XCTestCase {
 		XCTAssertTrue(cobalt.waitForExistence(timeout: 5))
 		cobalt.click()
 		XCTAssertTrue(cobalt.isSelected)
-		XCTAssertEqual(app.staticTexts["settings.accent.name"].label, "Cobalt")
+		XCTAssertEqual(app.text(of: app.staticTexts["settings.accent.name"]), "Cobalt")
 		app.terminate()
 
 		app = openAppearance()

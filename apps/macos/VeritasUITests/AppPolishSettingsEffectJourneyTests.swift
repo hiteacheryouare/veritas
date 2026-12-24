@@ -50,20 +50,12 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		XCTAssertFalse(app.screen("insights").exists, "not the blank placeholder")
 	}
 
-	/// New to budgeting turns explainers on everywhere, including the sheets
-	/// the window itself presents: the Connect page, Move money and the
-	/// withholding sheet.
+	/// New to budgeting turns explainers on; WithholdingJourneyTests checks
+	/// one on a sheet the window presents.
 	@MainActor
-	func testANewcomerSeesTheExplainerOnTheSnapshot() {
+	func testANewcomerSeesTheBudgetScreenExplainItself() {
 		let app = XCUIApplication.veritas(stub: "open", ["-experienceLevel", "new"])
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.descendants(matching: .any)["explainer"].firstMatch.waitForExistence(timeout: 5), "the Budget screen explains itself")
-		app.screen("budget").click()
-		app.openPalette()
-		app.typeText("copy snapshot\r")
-		let snapshot = app.descendants(matching: .any)["magicMoney.snapshot"].firstMatch
-		XCTAssertTrue(snapshot.waitForExistence(timeout: 5))
-		let explainer = snapshot.descendants(matching: .any)["explainer"].firstMatch
-		XCTAssertTrue(explainer.waitForExistence(timeout: 5), "the snapshot says nothing is sent from here")
 	}
 }

@@ -57,6 +57,15 @@ final class WithholdingJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testANewcomerSeesTheOfferExplainItself() {
+		let app = openChecking(["-experienceLevel", "new"])
+		_ = addGrossPaycheck(in: app)
+		let offer = app.descendants(matching: .any)["sheet.withholding"]
+		XCTAssertTrue(offer.waitForExistence(timeout: 10))
+		XCTAssertTrue(offer.descendants(matching: .any)["explainer"].firstMatch.exists, "a sheet the window presents explains itself too")
+	}
+
+	@MainActor
 	func testAPlainTransactionOffersNothing() {
 		let app = openChecking()
 		app.typeKey("n", modifierFlags: .command)
@@ -105,8 +114,8 @@ final class WithholdingJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	private func openChecking() -> XCUIApplication {
-		let app = XCUIApplication.veritas(stub: "open")
+	private func openChecking(_ arguments: [String] = []) -> XCUIApplication {
+		let app = XCUIApplication.veritas(stub: "open", arguments)
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("account.checking").click()
 		XCTAssertTrue(app.screen("register").waitForExistence(timeout: 5))

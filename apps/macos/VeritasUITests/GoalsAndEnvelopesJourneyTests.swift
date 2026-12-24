@@ -182,7 +182,8 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 	private func menuSearch(_ app: XCUIApplication, _ item: String) {
 		app.typeKey("/", modifierFlags: [.command, .shift])
 		app.typeText(item)
-		let result = app.tables["_SC_RESULTS_TABLE"].staticTexts[item]
+		// A result reads with its menu's path in front, as "Goal > Close Goal…".
+		let result = app.tables["_SC_RESULTS_TABLE"].staticTexts.matching(NSPredicate(format: "value ENDSWITH %@ OR label ENDSWITH %@", item, item)).firstMatch
 		XCTAssertTrue(result.waitForExistence(timeout: 5), "Help search lists \(item)")
 		let menuItem = app.menuItems[item]
 		for _ in 0..<3 where !menuItem.isSelected {

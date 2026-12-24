@@ -68,7 +68,10 @@ final class MultiMonthBudgetJourneyTests: XCTestCase {
 		menu.click()
 		XCTAssertFalse(menu.menuItems["6 Months"].isEnabled, "six months need a wider window")
 		menu.menuItems["2 Months"].click()
-		XCTAssertTrue(waitUntil { !app.staticTexts["budget.month.2026-12"].exists && app.staticTexts["budget.month.2026-11"].exists })
+		XCTAssertTrue(
+			waitUntil { !app.staticTexts["budget.month.2026-10"].exists && app.staticTexts["budget.month.2026-12"].exists },
+			"two months keep November in focus with the next month beside it"
+		)
 		menu.click()
 		menu.menuItems["1 Month"].click()
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 5), "one month is the single-month screen")
