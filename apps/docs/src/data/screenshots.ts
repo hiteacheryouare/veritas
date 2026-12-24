@@ -36,7 +36,7 @@ export const screenshots: Shot[] = [
   { name: "reconcile", screen: "Register, reconciling", state: "Checking with the Reconcile bar, statement balance 50,927.30, Cleared 50,927.30, Difference 0.00, Finish enabled", appearances: ["light"] },
   { name: "loan-details", screen: "Loan Details sheet", state: "Car loan with More Options open: 9.80% rate, 412.00 payment, payment day 12, Lakeshore Credit Union", appearances: ["light"] },
   { name: "update-value", screen: "Update value sheet", state: "Brokerage, new value 33,120.00, balance before 31,800.00, change +1,320.00, Details open", appearances: ["light"] },
-  { name: "bills", screen: "Bills", state: "Upcoming with two bills this week, All bills list with rent, phone and electric", appearances: ["light", "dark"] },
+  { name: "bills", screen: "Bills", state: "Upcoming with a missed car loan, electric, music streaming and paycheck and their routes; All bills, Paused with gym, Ended folded", appearances: ["light", "dark"] },
   { name: "bill-editor", screen: "Bills, New bill sheet", state: "Internet, Exactly 70.00, Auto-post, the 3rd and last day of each month, More Date Options open", appearances: ["light"] },
   { name: "goals", screen: "Goals", state: "New laptop on track, Japan trip behind, Winter tires reached with Close Goal, Vet bill in the Archive", appearances: ["light", "dark"] },
   { name: "goal-reached", screen: "Goals, a goal reaching its target", state: "New laptop's target set to its balance, ring closed with the check and Reached", appearances: ["light"] },
