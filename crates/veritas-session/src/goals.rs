@@ -38,6 +38,9 @@ pub enum GoalPace {
 	NoHistory { needed_monthly: Money },
 	/// Nothing added at the median pace lately, so no ETA.
 	NotAdding { needed_monthly: Money },
+	/// The median pace adds something but needs more than FC-6's 1200
+	/// months, so no ETA.
+	TooSlow { needed_monthly: Money },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -163,6 +166,7 @@ fn pace(
 	Ok(match (eta.on_track, eta.status) {
 		(_, EtaStatus::NoHistory) => GoalPace::NoHistory { needed_monthly },
 		(_, EtaStatus::NotAdding) => GoalPace::NotAdding { needed_monthly },
+		(_, EtaStatus::TooSlow) => GoalPace::TooSlow { needed_monthly },
 		(Some(true), EtaStatus::Eta { month, .. }) => GoalPace::OnTrack { eta_month: month },
 		(Some(true), _) => GoalPace::OnTrack { eta_month: month },
 		_ => GoalPace::Behind { needed_monthly },

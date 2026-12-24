@@ -132,6 +132,14 @@ struct AssistantToolTests {
 		}
 	}
 
+	@Test func aGoalPastOneHundredYearsIsNotNothingAdded() {
+		var goal = BudgetScreenTests.goal("boat", state: .active, available: 2_000, target: 1_000_000)
+		goal.pace = .tooSlow(neededMonthly: 199_600)
+		let lines = GoalsTool.lines(goal, format: MoneyFormat()).joined(separator: ", ")
+		#expect(lines.contains("more than 100 years away at this pace, needs $1,996.00 a month"), "\(lines)")
+		#expect(!lines.contains("nothing is being added"))
+	}
+
 	@Test func taxSummaryHasTheTaxScreensBuckets() async throws {
 		try await RealBudget.with { budget in
 			let directory = try budget.directory

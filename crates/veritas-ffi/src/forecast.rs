@@ -83,7 +83,11 @@ pub enum GoalEtaStatus {
 	NoHistory,
 	/// "Nothing is being added, so there's no date yet".
 	NotAdding,
-	/// `pessimistic` is `nil` when the slowest pace adds nothing.
+	/// v71: the median pace adds something but needs more than 1200
+	/// months, "More than 100 years away at this pace".
+	TooSlow,
+	/// `pessimistic` is `nil` when the slowest pace adds nothing or needs
+	/// more than 1200 months.
 	Eta {
 		month: Month,
 		optimistic: Month,
@@ -623,6 +627,7 @@ fn goal_eta(data: &BudgetData, eta: &GoalEta) -> GoalEtaItem {
 			EtaStatus::Spent => GoalEtaStatus::Spent,
 			EtaStatus::NoHistory => GoalEtaStatus::NoHistory,
 			EtaStatus::NotAdding => GoalEtaStatus::NotAdding,
+			EtaStatus::TooSlow => GoalEtaStatus::TooSlow,
 			EtaStatus::Eta {
 				month,
 				optimistic,
@@ -630,7 +635,7 @@ fn goal_eta(data: &BudgetData, eta: &GoalEta) -> GoalEtaItem {
 			} => GoalEtaStatus::Eta {
 				month: month.into(),
 				optimistic: optimistic.into(),
-				pessimistic: pessimistic.map(Month::from),
+				pessimistic: pessimistic.month().map(Month::from),
 			},
 		},
 		remaining: eta.remaining.minor(),
