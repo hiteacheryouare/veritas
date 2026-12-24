@@ -333,7 +333,7 @@ private struct ToBudgetConfirm: View {
 				.font(.text(.heading, weight: .semibold))
 			VStack(alignment: .leading, spacing: Spacing.s0) {
 				ForEach(Array(plan.fills.enumerated()), id: \.offset) { _, fill in
-					HStack {
+					HStack(alignment: .firstTextBaseline) {
 						Text(fill.name)
 						Spacer()
 						Text(ToBudgetWords.fill(fill, format: screen.format))

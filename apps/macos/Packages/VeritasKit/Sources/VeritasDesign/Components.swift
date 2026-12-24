@@ -349,23 +349,37 @@ public struct LoadingLine: View {
 /// stay one click away without taking room. Pass the screen's name in
 /// `identifier`, such as `budget.more`. It draws only the symbol; `label` is
 /// what VoiceOver and the tooltip say. A menu whose name is its point, such
-/// as a register's Filters, passes `showsTitle: true`.
+/// as a register's Filters, passes `showsTitle: true`. In a row of glass
+/// buttons on a page, `isGlass: true` draws it in their glass, as the toolbar
+/// does for its own `…` menus.
 public struct MoreMenu<Content: View>: View {
 	let label: String
 	let identifier: String
 	let showsTitle: Bool
+	let isGlass: Bool
 	let content: Content
 
-	public init(_ label: String = "More", identifier: String, showsTitle: Bool = false, @ViewBuilder content: () -> Content) {
+	public init(_ label: String = "More", identifier: String, showsTitle: Bool = false, isGlass: Bool = false, @ViewBuilder content: () -> Content) {
 		self.label = label
 		self.identifier = identifier
 		self.showsTitle = showsTitle
+		self.isGlass = isGlass
 		self.content = content()
 	}
 
 	public var body: some View {
 		Group {
-			if showsTitle {
+			if isGlass {
+				Menu {
+					content
+				} label: {
+					GlassMenuLabel(label: label)
+				}
+				.menuStyle(.button)
+				.buttonStyle(.plain)
+				.menuIndicator(.hidden)
+				.fixedSize()
+			} else if showsTitle {
 				menu.labelStyle(.titleAndIcon)
 			} else {
 				menu.labelStyle(.iconOnly).fixedSize()
@@ -383,6 +397,32 @@ public struct MoreMenu<Content: View>: View {
 			Label(label, systemImage: "ellipsis.circle")
 		}
 		.menuIndicator(.hidden)
+	}
+}
+
+/// A `…` menu's symbol in the clear glass capsule of a `.secondary` button, at its
+/// height, so it sits level with the glass buttons beside it. A menu's button style
+/// doesn't reach its label, so the glass is drawn here.
+private struct GlassMenuLabel: View {
+	let label: String
+	@Environment(\.controlSize) private var controlSize
+	@Environment(\.isEnabled) private var isEnabled
+	@Environment(\.rendersOffscreen) private var rendersOffscreen
+
+	var body: some View {
+		let metrics = InactiveProminent.metrics(controlSize)
+		let symbol = Label(label, systemImage: "ellipsis.circle")
+			.labelStyle(.iconOnly)
+			.foregroundStyle(.textPrimary)
+			.opacity(isEnabled ? 1 : 0.45)
+			.padding(.horizontal, metrics.padding)
+			.frame(minHeight: metrics.height)
+			.contentShape(.capsule)
+		if rendersOffscreen {
+			symbol.background(Color.surfaceControl, in: .capsule)
+		} else {
+			symbol.glassEffect(.regular.interactive(), in: .capsule)
+		}
 	}
 }
 
