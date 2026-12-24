@@ -185,7 +185,8 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		// A result reads with its menu's path in front, as "Goal > Close Goal…".
 		let result = app.tables["_SC_RESULTS_TABLE"].staticTexts.matching(NSPredicate(format: "value ENDSWITH %@ OR label ENDSWITH %@", item, item)).firstMatch
 		XCTAssertTrue(result.waitForExistence(timeout: 5), "Help search lists \(item)")
-		let menuItem = app.menuItems[item]
+		// Each goal's own menu has the same items, so only the menu bar's count.
+		let menuItem = app.menuBars.menuItems[item]
 		for _ in 0..<3 where !menuItem.isSelected {
 			app.typeKey(.downArrow, modifierFlags: [])
 			_ = waitUntil { menuItem.isSelected }

@@ -93,11 +93,8 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		app.menuBars.menuBarItems["View"].click()
 		app.menuBars.menuItems["Sidebar"].hover()
 		XCTAssertFalse(app.menuBars.menuItems["Move Section Up"].isEnabled, "on Settings there's no section to move")
-		app.typeKey(.escape, modifierFlags: [])
-		// One Esc may close the whole menu, and another would close Settings.
-		if app.menuBars.menuItems["Move Section Up"].isHittable {
-			app.typeKey(.escape, modifierFlags: [])
-		}
+		// Esc would close Settings once the menu has gone, so its title closes the menu instead.
+		app.menuBars.menuBarItems["View"].click()
 		XCTAssertTrue(app.screen("settings").exists, "Settings stays open behind the menu")
 
 		app.menuBars.menuBarItems["View"].click()
