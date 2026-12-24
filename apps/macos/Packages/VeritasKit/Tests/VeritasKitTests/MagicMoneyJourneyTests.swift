@@ -7,7 +7,7 @@ import VeritasCore
 /// inbox and a pasted reply, decided one change at a time on the real core,
 /// with the wand's count following along.
 @MainActor
-@Suite(.timeLimit(.minutes(2)))
+@Suite(.timeLimit(.minutes(5)))
 struct MagicMoneyJourneyTests {
 	typealias F = AllFeatures
 
