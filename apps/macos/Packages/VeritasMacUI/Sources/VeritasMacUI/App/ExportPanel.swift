@@ -1,6 +1,8 @@
 import AppKit
+import SwiftUI
 import UniformTypeIdentifiers
 import VeritasCore
+import VeritasDesign
 import VeritasKit
 
 @MainActor
@@ -30,20 +32,16 @@ enum ExportPanel {
 		file.fileName.hasSuffix(".zip") ? "\(budget ?? "Budget") \(label).zip" : file.fileName
 	}
 
-	static func reviewMessage(for file: ExportedFile) -> String {
-		file.losses.joined(separator: "\n\n")
-	}
-
 	/// XPR-2: what the file leaves out is shown before the user picks where it goes.
 	private static func review(_ file: ExportedFile, suggesting name: String, in model: WorkspaceModel) async {
-		if !file.losses.isEmpty {
-			let alert = NSAlert()
-			alert.messageText = "Before you save \(name)"
-			alert.informativeText = reviewMessage(for: file)
-			alert.addButton(withTitle: "Save…")
-			alert.addButton(withTitle: "Cancel")
-			guard alert.runModal() == .alertFirstButtonReturn else { return }
+		if let review = ExportReview(file, name: name) {
+			model.exportReview = review
+		} else {
+			await save(file, as: name, in: model)
 		}
+	}
+
+	static func save(_ file: ExportedFile, as name: String, in model: WorkspaceModel) async {
 		let panel = NSSavePanel()
 		let type = UTType(filenameExtension: URL(filePath: name).pathExtension) ?? .data
 		panel.allowedContentTypes = [type]
@@ -62,5 +60,31 @@ enum ExportPanel {
 		panel.prompt = "Export"
 		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
 		await model.exportActualZip(to: url)
+	}
+}
+
+extension View {
+	/// XPR-2's review, as a takeover confirm over whatever the window shows.
+	func reviewsExports(_ model: WorkspaceModel) -> some View {
+		background { ExportReviewPrompt(model: model) }
+	}
+}
+
+/// A view, not a modifier, so reading the review in its body is what brings the confirm up.
+private struct ExportReviewPrompt: View {
+	let model: WorkspaceModel
+
+	var body: some View {
+		let review = model.exportReview
+		Color.clear.takeoverConfirm(
+			item: Binding(get: { review }, set: { if $0 == nil { model.exportReview = nil } }),
+			title: \.title,
+			message: \.message
+		) { review in
+			ConfirmButton("Save…") {
+				Task { await ExportPanel.save(review.file, as: review.name, in: model) }
+			}
+			.accessibilityIdentifier("exportReview.save")
+		}
 	}
 }

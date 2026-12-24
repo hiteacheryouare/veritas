@@ -197,6 +197,7 @@ struct WorkspaceWindow: View {
 			}
 			.accessibilityIdentifier("copyPrompt.accept")
 		}
+		.reviewsExports(model)
 		.onOpenURL { url in
 			guard url.isFileURL, url.pathExtension == DocumentNames.fileExtension else { return }
 			if model.hasRestored {

@@ -24,6 +24,24 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 	public var message: String { DocumentWords.copyPrompt(original) }
 }
 
+/// XPR-2: an export that leaves something out, waiting on the person's word
+/// before they pick where it goes. `nil` when the file loses nothing.
+public struct ExportReview: Identifiable, Sendable {
+	public let id = UUID()
+	public let file: ExportedFile
+	/// The name the save panel suggests.
+	public let name: String
+
+	public init?(_ file: ExportedFile, name: String) {
+		guard !file.losses.isEmpty else { return nil }
+		self.file = file
+		self.name = name
+	}
+
+	public var title: String { "Before you save \(name)" }
+	public var message: String { file.losses.joined(separator: "\n\n") }
+}
+
 /// A file another Mac's lease says is open there, waiting on the person's
 /// word: look only, or edit anyway (D85 section 4).
 public struct PendingLease: Hashable, Identifiable, Sendable {
@@ -88,6 +106,7 @@ public final class WorkspaceModel {
 	public var pendingCopy: PendingCopy?
 	public var pendingLease: PendingLease?
 	public var folderQuestion: FolderQuestion?
+	public var exportReview: ExportReview?
 	@ObservationIgnored private var reloading: Task<Void, Never>?
 	/// Whether the window shows a sheet or popover of a screen's own, which
 	/// this model can't see. The window answers it.
@@ -1684,6 +1703,7 @@ public final class WorkspaceModel {
 		phase = .working
 		billReminder = nil
 		wrappedStoryYear = nil
+		exportReview = nil
 		hold(nil)
 		bridge?.stop()
 		bridge = nil
