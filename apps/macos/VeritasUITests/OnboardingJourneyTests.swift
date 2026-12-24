@@ -325,9 +325,12 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		next.click()
 
 		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 15))
+		let window = app.windows.firstMatch
+		XCTAssertTrue(window.frame.contains(next.frame) && next.isHittable, "Continue is inside the window: \(next.frame) in \(window.frame)")
 		next.click()
 		let toBudget = app.descendants(matching: .any)["onboarding.assign.toBudget"]
 		XCTAssertTrue(toBudget.waitForExistence(timeout: 15))
+		XCTAssertTrue(window.frame.contains(next.frame) && next.isHittable, "Open Your Budget is inside the window: \(next.frame) in \(window.frame)")
 		let rest = app.buttons["onboarding.assign.rest"]
 		XCTAssertTrue(rest.waitForExistence(timeout: 5))
 		rest.click()

@@ -123,7 +123,7 @@ struct AccountRegisterScreen: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			if let reconcile {
-				ReconcileBar(model: reconcile, format: register.format) {
+				ReconcileBar(model: reconcile, format: register.format, updateValue: values.canUpdate ? { valueEditor = values.editor() } : nil) {
 					self.reconcile = nil
 					register.isReconciling = false
 				}
@@ -769,17 +769,38 @@ struct BalanceSummary: View {
 struct ReconcileBar: View {
 	let model: ReconcileModel
 	let format: MoneyFormat
+	let updateValue: (() -> Void)?
 	let done: () -> Void
 	@State private var statement: AmountFieldModel
 
-	init(model: ReconcileModel, format: MoneyFormat, done: @escaping () -> Void) {
+	init(model: ReconcileModel, format: MoneyFormat, updateValue: (() -> Void)?, done: @escaping () -> Void) {
 		self.model = model
 		self.format = format
+		self.updateValue = updateValue
 		self.done = done
 		_statement = State(initialValue: AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader()))
 	}
 
+	static let valueHint = "Update Value sets the whole balance, so uncleared transactions can still leave a difference."
+
 	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			controls
+			if model.result?.offersAdjustment == false, updateValue != nil {
+				Text(Self.valueHint)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityIdentifier("reconcile.valueHint")
+			}
+		}
+		.padding(.horizontal, Spacing.s5)
+		.padding(.vertical, Spacing.s3)
+		.background(Color.accentSoft)
+		.containerIdentifier("reconcile.bar")
+	}
+
+	private var controls: some View {
 		HStack(spacing: Spacing.s4) {
 			Text("Statement balance")
 				.font(.text(.body, weight: .medium))
@@ -801,10 +822,16 @@ struct ReconcileBar: View {
 			}
 			Spacer()
 			if let result = model.result, result.difference != 0 {
-				Button("Add Adjustment") { Task { await model.addAdjustment() } }
-					.buttonStyle(.secondary)
-					.help("Adds a cleared transaction for the difference")
-					.accessibilityIdentifier("reconcile.adjust")
+				if result.offersAdjustment {
+					Button("Add Adjustment") { Task { await model.addAdjustment() } }
+						.buttonStyle(.secondary)
+						.help("Adds a cleared transaction for the difference")
+						.accessibilityIdentifier("reconcile.adjust")
+				} else if let updateValue {
+					Button("Update Value…", action: updateValue)
+						.buttonStyle(.secondary)
+						.accessibilityIdentifier("reconcile.updateValue")
+				}
 			}
 			Button("Finish") {
 				Task { if await model.finish() { done() } }
@@ -815,10 +842,6 @@ struct ReconcileBar: View {
 			Button("Cancel", role: .cancel) { done() }
 				.buttonStyle(.secondary)
 		}
-		.padding(.horizontal, Spacing.s5)
-		.padding(.vertical, Spacing.s3)
-		.background(Color.accentSoft)
-		.containerIdentifier("reconcile.bar")
 	}
 
 	private func check() {

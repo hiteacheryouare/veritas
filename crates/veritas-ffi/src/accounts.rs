@@ -206,6 +206,8 @@ pub struct Reconciliation {
 	pub cleared: i64,
 	/// Statement minus cleared. Zero means Finish locks the cleared rows.
 	pub difference: i64,
+	/// False on a valued account: Update Value fixes a difference there, not an adjustment (VAL-12.6).
+	pub offers_adjustment: bool,
 }
 
 pub(crate) fn account_list(data: &BudgetData) -> Result<AccountList, CoreError> {
@@ -471,5 +473,6 @@ pub(crate) fn reconciliation(
 	Ok(Reconciliation {
 		cleared: state.cleared.minor(),
 		difference: state.difference.minor(),
+		offers_adjustment: state.offers_adjustment,
 	})
 }

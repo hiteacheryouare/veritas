@@ -192,6 +192,8 @@ pub struct Reconciliation {
 	pub cleared: Money,
 	/// `statement − cleared`. Zero means the reconcile can lock.
 	pub difference: Money,
+	/// A valued account offers no adjustment; Update Value fixes a difference (VAL-12.6).
+	pub offers_adjustment: bool,
 }
 
 pub fn reconciliation(
@@ -204,12 +206,17 @@ pub fn reconciliation(
 	Ok(Reconciliation {
 		cleared,
 		difference: statement.checked_sub(cleared)?,
+		offers_adjustment: !is_valued(data, account),
 	})
+}
+
+fn is_valued(data: &BudgetData, account: &AccountId) -> bool {
+	crate::valuations::has_valuations(data, account) && applies_to(data, account)
 }
 
 pub const ADJUSTMENT_NOTE: &str = "Reconciliation balance adjustment";
 pub const VALUED_ADJUSTMENT: &str =
-	"This account's balance is its value. Fix a difference with Update value.";
+	"This account's balance is its value. Fix a difference with Update Value.";
 
 /// The optional adjustment (reconciliation.ts:95-124): today, cleared, no
 /// payee or category, through the rules, and marked as an adjustment (CLS-5).
@@ -221,7 +228,7 @@ pub fn reconcile_adjustment(
 	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Planned, CoreError> {
-	if crate::valuations::has_valuations(data, account) && applies_to(data, account) {
+	if is_valued(data, account) {
 		return Err(CoreError::Invalid(VALUED_ADJUSTMENT.to_owned()));
 	}
 	let difference = reconciliation(data, account, statement)?.difference;

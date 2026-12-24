@@ -65,13 +65,13 @@ private struct BudgetPreview: View {
 		HStack(spacing: 0) {
 			PreviewSidebar(flow: flow)
 				.frame(width: Size.sidebar)
-				.frame(maxHeight: .infinity, alignment: .top)
+				.frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
 				.background(Color.surfaceSidebar)
 			Rectangle()
 				.fill(Color.separator)
 				.frame(width: 1)
 			PreviewMain(flow: flow)
-				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+				.frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
 				.background(Color.surfaceWindow)
 		}
 		.clipShape(.rect(cornerRadius: Radius.section))
