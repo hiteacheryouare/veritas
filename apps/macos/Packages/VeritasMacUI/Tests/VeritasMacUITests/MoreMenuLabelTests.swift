@@ -12,12 +12,23 @@ import VeritasDesign
 struct MoreMenuLabelTests {
 	static let titled: Set<String> = ["register.filters"]
 
-	private func width(_ view: some View) -> CGFloat {
+	private func size(_ view: some View) -> CGSize {
 		let host = NSHostingView(rootView: view)
 		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
 		window.contentView = host
 		host.layoutSubtreeIfNeeded()
-		return host.fittingSize.width
+		return host.fittingSize
+	}
+
+	private func width(_ view: some View) -> CGFloat { size(view).width }
+
+	/// Connect's `…` sits in a row of glass buttons and draws at their height.
+	@Test(arguments: [ControlSize.small, .regular, .large])
+	func aGlassMoreMenuIsAsTallAsTheButtonsBesideIt(controlSize: ControlSize) {
+		let menu = size(MoreMenu(identifier: "test.more", isGlass: true) { Button("Copy JSON") {} }.controlSize(controlSize))
+		let button = size(Button("Paste Reply") {}.buttonStyle(.secondary).controlSize(controlSize))
+		#expect(menu.height == button.height, "\(controlSize): the menu is \(menu.height) tall, the button \(button.height)")
+		#expect(menu.width < 64, "only the symbol: \(menu.width)")
 	}
 
 	@Test func aMoreMenuDrawsOnlyItsSymbol() {

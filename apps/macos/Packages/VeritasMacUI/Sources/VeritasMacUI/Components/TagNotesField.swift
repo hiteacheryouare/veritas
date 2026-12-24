@@ -132,10 +132,11 @@ private struct TagNotesFieldRepresentable: NSViewRepresentable {
 				return
 			}
 			if popover == nil {
-				let popover = NSPopover()
+				let popover = NSPopover.raised { _ in
+					TagSuggestionList(model: parent.completion) { [weak self] in self?.accept($0) }
+				}
 				popover.behavior = .applicationDefined
 				popover.animates = false
-				popover.contentViewController = NSHostingController(rootView: TagSuggestionList(model: parent.completion) { [weak self] in self?.accept($0) })
 				popover.show(relativeTo: field.bounds, of: field, preferredEdge: .maxY)
 				self.popover = popover
 			}
