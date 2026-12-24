@@ -88,6 +88,7 @@ final class StubProposals: @unchecked Sendable {
 
 	private func card(_ changeId: String, in entry: Entry) -> ProposalCard {
 		let first = changeId == "c1"
+		let subject = first ? "Groceries" : "Dining Out"
 		return ProposalCard(
 			changeId: changeId,
 			op: first ? "budget.set" : "budget.move",
@@ -95,7 +96,10 @@ final class StubProposals: @unchecked Sendable {
 			month: Self.month,
 			state: entry.states[changeId] ?? .pending,
 			status: .ready,
-			figures: [ProposalFigure(subject: first ? "Groceries" : "Dining Out", label: "Budgeted", before: .amount(amount: first ? 40_000 : 30_000), after: .amount(amount: first ? 50_000 : 25_000))],
+			figures: [
+				ProposalFigure(subject: subject, label: "Budgeted", before: .amount(amount: first ? 40_000 : 30_000), after: .amount(amount: first ? 50_000 : 25_000)),
+				ProposalFigure(subject: subject, label: "Available", before: .amount(amount: first ? 8_138 : 8_525), after: .amount(amount: first ? 18_138 : 3_525))
+			],
 			toBudget: [ProposalToBudget(month: Self.month, before: 120_000, after: first ? 110_000 : 125_000)],
 			notes: ["We couldn't check whether these amounts changed since the AI looked."],
 			warnings: [],

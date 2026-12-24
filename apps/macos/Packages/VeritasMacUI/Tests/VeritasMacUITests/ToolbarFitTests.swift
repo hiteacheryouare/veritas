@@ -11,7 +11,7 @@ import VeritasKit
 /// a little roomier than one on screen, where Sankey's Pin went at 1280 and
 /// here didn't.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct ToolbarFitTests {
 	nonisolated static let pages: [Destination] = [
 		.screen(.customReports), .screen(.sankey), .screen(.netProfit), .report(.standard(StandardReport.allCases[0])),

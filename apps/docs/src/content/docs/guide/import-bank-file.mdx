@@ -1,49 +1,70 @@
 ---
 title: Import a bank file
-description: Add transactions from an OFX, QFX, QIF or CSV file to an account, how duplicates are matched, and what the import leaves out.
+description: Add transactions from an OFX, QFX, QIF or CSV file your bank gives you, or from a Mint, Monarch or Copilot export, without counting anything twice.
 section: guide
-order: 3
-updated: 2026-12-11
+group: data
+order: 4
+updated: 2026-12-20
+faq:
+  - q: Can Veritas download transactions from my bank?
+    a: No. Veritas never connects to a bank. Download a file from your bank's website, usually under statements or activity, and import it here.
+  - q: What happens if I import the same file twice?
+    a: Nothing new is added. Veritas recognizes the rows it imported before and leaves them out.
+  - q: Which file type should I download?
+    a: OFX or QFX if your bank offers it. Those carry an identifier for each transaction, which makes duplicates easy to spot. CSV works too, with a quick step to tell Veritas what each column means.
+  - q: Can I undo an import?
+    a: Yes. Edit › Undo takes back the whole import in one step.
+related:
+  - guide/transactions
+  - guide/rules
+  - guide/reconcile
+  - guide/import-from-actual
 ---
 
-A bank file adds transactions to one account in a budget you already have. Nothing is written until you press Import.
+Typing every transaction by hand works, but most banks will give you a file of your recent activity, and importing it is faster and catches the purchases you forgot. A bank file adds transactions to one account in a budget you already have. Veritas shows you every row before anything is written, sorts out the ones you've already typed, and adds nothing until you press Import.
 
 ## Start from the account
 
-Open the account you want the rows to go into, then choose File, then Import Transactions…. The item is off when no account is on screen, the account is closed, or the budget is read-only. Pick an OFX, QFX, QIF, CSV, TSV or TXT file. The account you opened decides where the rows go, whatever account number the file carries.
+Open the register of the account the transactions belong to, then choose **Transactions › Import Bank File…**, or **File › Import › Bank File (OFX, QFX, QIF)…**. Pick an OFX, QFX, QIF, CSV, TSV or TXT file. The account you have open decides where the rows go, whatever account number the file carries, so check you're in the right register first.
 
-## OFX, QFX and QIF
+The command is turned off when no account is on screen, when the account is closed, or when the budget is read-only.
 
-Amounts keep the sign the bank wrote. If the file holds several statements, you pick one. If it is in another currency than the budget, you confirm that the amounts are imported as written. Veritas does not convert. A QIF date like `03/04` can mean March 4 or 3 April, so you choose the order.
+## OFX, QFX and QIF files
 
-Rows come in with no category and not reconciled, and your rules run on them as they do on a row you type. A transfer marked in the file comes in the same way, as an ordinary row. Until you link the two sides with Make transfer, each is counted alone, so a transfer out of an on-budget account counts as spending. Pending items and categories in the file are not imported.
+These files have a fixed layout, so Veritas reads them straight away. Amounts keep the sign your bank wrote. If the file holds statements for more than one account, you pick one. If its currency isn't the budget's, you confirm that amounts come in as written, since Veritas never converts. A QIF date like 03/04 could be March 4 or 3 April, so the sheet asks which order the file uses.
 
-### Duplicates and rows you already entered
+Rows arrive with no envelope and uncleared, and your [rules](../rules/) run on them as they do on a transaction you type, so a rule can fill in the payee and envelope. Turn on **Mark imported transactions cleared** at the bottom of the sheet if your bank's file only has posted transactions. Pending items and the bank's own categories aren't imported.
 
-The rows are sorted into groups:
+<Screenshot name="import-bank-file" alt="The Import transactions sheet for january.qif into Checking, with two new rows ticked, Fernwood Market linked to the transaction you entered, the opening balance not selected, and Import 2 Transactions." />
 
-- **New.** Ticked, and they will be added.
-- **These look like transactions you entered.** A row in your account has the same amount and a date within four days. You choose Link to your entry, Add as new or Leave out, and it starts on Leave out so a purchase you typed isn't counted twice. Linking keeps your date, amount and category.
-- **Not selected.** Rows dated before the account's starting balance, and a QIF row that transfers to this same account, which is how QIF writes an opening balance. Tick them if you want them.
+### Rows you already entered
 
-Rows from an earlier import of the same file are left out. A QIF followed by an OFX for the same period adds the overlap again, because they don't share the identifiers Veritas uses to recognize a row.
+Veritas sorts the file's rows into groups before you import:
 
-The sheet lists what it couldn't use. The import never adds a row to make your balance agree with the file's. Edit, then Undo takes back the whole import.
+- **New** rows are ticked and will be added.
+- **These look like transactions you entered**: a transaction in the account has the same amount and a date within four days. Each one offers **Link to your entry**, **Add as new** or **Leave out**, and starts on Leave out so a purchase you typed isn't counted twice. Linking keeps your date, amount and envelope.
+- **Not selected** rows are dated before the account's starting balance, or are a QIF row that transfers to this same account, which is how QIF writes an opening balance. Tick them if you want them.
+
+Rows from an earlier import of the same file are left out without asking. A QIF followed by an OFX for the same dates will add the overlap again, because the two formats don't share the identifiers Veritas uses to recognize a row.
+
+The line at the bottom sums it up, as in "Adds 23 transactions and links 2 to transactions you entered.", and the Import button names the count. The sheet also lists anything it couldn't use. It never adds a row to make your balance agree with the file's.
 
 ## CSV files
 
-A CSV has no fixed layout, so the column mapper asks which column is which, and each column gets a role. You need a Date column, and one Amount column or a Debit and a Credit column. Set how the dates are written, and turn on Reverse the signs if spending shows as positive. Check one purchase and one deposit in the preview before you press Continue.
+A CSV has no fixed layout, so the import starts on **Columns**, where you give each column a role. You need a Date column, and one Amount column or a Debit and a Credit column. Set how the dates are written, and turn on **Reverse the signs** if spending shows as positive. Check one purchase and one deposit in the preview before you press **Continue**.
 
-If a column has the Category role, a Categories in this file step follows. Every category starts at Leave uncategorized, and Veritas never picks one from a name on its own. The review then works like the one above.
+If a column holds categories, a **Categories in this file** step follows. Every category starts at Leave uncategorized, and you choose an envelope for the ones you want. Veritas never matches a category to an envelope by name on its own. The review then works the same way as for OFX.
 
 ### Saved mappings
 
-If a saved mapping has exactly the same headers as the file, in the same order, Veritas proposes it. On the review step, Remember this mapping is on, with a name filled in from the file name. File, then CSV Mappings… lets you rename or delete one.
+When you finish, **Remember this mapping** is on, with a name taken from the file name. The next time a file has exactly the same headers in the same order, Veritas proposes that mapping. Rename or delete saved mappings in **File › Import › Saved CSV Mappings…**.
 
-### Mint, Monarch and Copilot
+## Mint, Monarch and Copilot
 
-File, then Import from Another App… takes an export from Mint, Monarch or Copilot, or any CSV with an account column. When the headers match, the mapper proposes that app's layout. Copilot writes spending as positive, so its layout turns on Reverse the signs. A file with several accounts adds a step where you pick or create each account, and afterward offers to link transfers between them. Nothing is linked until you tick it.
+**File › Import › CSV from Another App…** takes an export from Mint, Monarch or Copilot, or any CSV with a column for the account. When the headers match one of those apps, the column step fills itself in. Copilot writes spending as positive, so its layout turns on Reverse the signs for you.
 
-### What a CSV leaves out
+A file with several accounts adds a step where you match each one to an account in your budget or create a new one. Afterwards, Veritas offers to link likely transfers between them, with nothing ticked until you choose.
 
-The review lists the columns and rows it couldn't use. A balance column feeds the file's balance line and isn't imported. The same file twice adds nothing, but rewritten descriptions or a changed mapping can make rows look new.
+<Tip>
+A transfer in a bank file comes in as an ordinary transaction in one account. Until you join it to the matching row in the other account with Transactions › **Mark as Move Money**, it counts on its own, so a transfer out of checking looks like spending. Import both accounts' files, then pair the two sides in a combined register.
+</Tip>

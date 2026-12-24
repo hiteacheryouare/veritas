@@ -79,6 +79,21 @@ enum LaunchEnvironment {
 		return BridgeModel.sharedRoot
 	}
 
+	/// The stub names the installed app's helper, so screenshots never show a build's own path.
+	static var bridgeHelper: URL {
+		#if DEBUG
+		return bridgeHelper(isStub: StubLaunch.current != nil, sharesRealFolder: stubUsesSharedBridge)
+		#else
+		return BridgeModel.bundledHelper
+		#endif
+	}
+
+	static let sampleBridgeHelper = URL(filePath: "/Applications/Veritas.app/Contents/MacOS/\(BridgeModel.helperName)")
+
+	static func bridgeHelper(isStub: Bool, sharesRealFolder: Bool) -> URL {
+		isStub && !sharesRealFolder ? sampleBridgeHelper : BridgeModel.bundledHelper
+	}
+
 	static var bridgeDefaults: UserDefaults {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn, let defaults = UserDefaults(suiteName: "veritas-ui-test-bridge") {

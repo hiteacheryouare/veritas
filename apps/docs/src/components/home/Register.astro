@@ -1,0 +1,77 @@
+---
+import { register } from "../../data/sample.ts";
+import { money } from "../../lib/format.ts";
+
+let balance = register.openingBalance;
+const rows = register.rows
+  .map((r) => {
+    balance = Math.round((balance + r.amount) * 100) / 100;
+    return { ...r, balance };
+  })
+  .reverse();
+const statusLabel = { reconciled: "Reconciled", cleared: "Cleared", uncleared: "Uncleared" };
+---
+
+<figure class="window register" aria-label={`The ${register.account} register, newest first`}>
+  <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><b>{register.account}</b></div>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col" class="status-col"><span class="visually-hidden">Status</span></th>
+        <th scope="col">Date</th>
+        <th scope="col">Payee</th>
+        <th scope="col" class="envelope-col">Envelope</th>
+        <th scope="col" class="num">Amount</th>
+        <th scope="col" class="num balance-col">Balance</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((r) => (
+        <tr>
+          <td class="status-col">
+            <svg viewBox="0 0 16 16" class:list={["glyph", r.status]} role="img" aria-label={statusLabel[r.status]}>
+              {r.status === "reconciled" && <path d="M5 7V5a3 3 0 0 1 6 0v2h.5A1.5 1.5 0 0 1 13 8.5v4a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7H5zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2z" />}
+              {r.status === "cleared" && <><circle cx="8" cy="8" r="6.5" /><path class="tick" d="M5 8.2l2 2 4-4.2" /></>}
+              {r.status === "uncleared" && <circle class="ring" cx="8" cy="8" r="6" />}
+            </svg>
+          </td>
+          <td class="date">{r.date}</td>
+          <th scope="row" class="payee">
+            {r.transfer ? <><span class="dir" aria-hidden="true">{r.transfer === "to" ? "→" : "←"}</span> {r.transfer === "to" ? "To" : "From"} {r.payee}</> : r.payee}
+          </th>
+          <td class="envelope-col">{r.envelope}</td>
+          <td class:list={["num", { inflow: r.amount > 0 }]}>{money(r.amount)}</td>
+          <td class="num balance-col">{money(r.balance)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</figure>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .register { box-shadow: 0 1px 2px rgb(20 20 40 / 0.06), 0 40px 80px -50px var(--shadow-soft); }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.98rem; }
+  th, td { padding: 0.8rem 0.9rem; text-align: left; border-top: 1px solid var(--hairline); white-space: nowrap; }
+  thead th { border-top: 0; font-size: 0.85rem; font-weight: 500; color: var(--ink-soft); padding-block: 0.8rem 0.5rem; }
+  tbody th { font-weight: 600; }
+  .num { text-align: right; }
+  td.num { font-weight: 600; }
+  .inflow { color: var(--good-text); }
+  .date, .envelope-col, .balance-col { color: var(--ink-soft); }
+  .status-col { width: 1.5rem; padding-right: 0; }
+  .dir { color: var(--secondary); font-weight: 700; }
+
+  .glyph { display: block; width: 1rem; height: 1rem; }
+  .reconciled { fill: var(--muted); }
+  .cleared { circle { fill: var(--secondary); } .tick { fill: none; stroke: var(--surface); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } }
+  .ring { fill: none; stroke: var(--muted); stroke-width: 1.3; }
+
+  @include below(720px) { .envelope-col { display: none; } }
+  @include below(480px) {
+    .balance-col { display: none; }
+    th, td { padding-inline: 0.55rem; }
+  }
+</style>

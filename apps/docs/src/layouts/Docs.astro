@@ -1,6 +1,7 @@
 ---
-import DocsHeader from "../components/docs/DocsHeader.astro";
 import Sidebar from "../components/docs/Sidebar.astro";
+import SiteFooter from "../components/site/SiteFooter.astro";
+import SiteHeader from "../components/site/SiteHeader.astro";
 import type { SectionId } from "../lib/sections.ts";
 import "../styles/docs.scss";
 import Base from "./Base.astro";
@@ -18,10 +19,10 @@ const { title, description, section, ogType } = Astro.props;
 <Base title={`${title} | Veritas`} description={description} bodyClass="docs" ogType={ogType}>
   <slot name="head" slot="head" />
   <a class="skip" href="#content">Skip to content</a>
-  <DocsHeader current={section} />
+  <SiteHeader current={section} />
   <div class="docs-grid">
     <div class="docs-nav">
-      <Sidebar currentHref={Astro.url.pathname} />
+      <Sidebar section={section} currentHref={Astro.url.pathname} />
     </div>
     <div class="docs-toc">
       <slot name="toc" />
@@ -30,4 +31,5 @@ const { title, description, section, ogType } = Astro.props;
       <slot />
     </main>
   </div>
+  <SiteFooter />
 </Base>

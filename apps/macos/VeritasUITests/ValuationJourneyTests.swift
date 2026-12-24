@@ -111,7 +111,7 @@ final class ValuationJourneyTests: XCTestCase {
 
 	@MainActor
 	func testMovingMoreThanTheValueOutAsksForTheValueAfterIt() {
-		// VAL-8.4: Brokerage was last stated at 34,685.00.
+		// VAL-8.4: Brokerage was last stated at 31,800.00.
 		let app = openBrokerage()
 		app.menuButtons["register.more"].click()
 		app.menuItems["Move Money"].click()

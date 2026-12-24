@@ -9,8 +9,8 @@ import VeritasKit
 final class StubValuations: @unchecked Sendable {
 	private let lock = NSLock()
 	private var values: [AssetValue] = [
-		StubValuations.value("v1", "2026-06-30", 3_412_000, change: 18_000),
-		StubValuations.value("v2", "2026-08-31", 3_468_500, change: 56_500)
+		StubValuations.value("v1", "2026-06-30", 3_124_000, change: 18_000),
+		StubValuations.value("v2", "2026-08-31", 3_180_000, change: 56_000)
 	]
 	private var cadences: [String: ValueCadence] = ["brokerage": .monthly]
 	private var next = 2

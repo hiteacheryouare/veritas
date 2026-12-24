@@ -1,0 +1,62 @@
+---
+import type { Question } from "../../content.config.ts";
+
+interface Props {
+  questions: Question[];
+}
+
+const { questions } = Astro.props;
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: questions.map((q) => ({ "@type": "Question", name: q.q, acceptedAnswer: { "@type": "Answer", text: q.a } })),
+};
+---
+
+{questions.length > 0 && (
+  <section class="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Questions</h2>
+    {questions.map((q) => (
+      <details>
+        <summary>{q.q}</summary>
+        <p>{q.a}</p>
+      </details>
+    ))}
+    <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+  </section>
+)}
+
+<style lang="scss">
+  .faq { margin-top: 3.5rem; max-width: 42rem; }
+
+  h2 { font-size: 1.75rem; margin: 0 0 1rem; letter-spacing: -0.02em; }
+
+  details { border-top: 1px solid var(--doc-rule); }
+  details:last-of-type { border-bottom: 1px solid var(--doc-rule); }
+
+  summary {
+    cursor: pointer;
+    padding: 1rem 2rem 1rem 0;
+    font-weight: 700;
+    line-height: 1.35;
+    list-style: none;
+    position: relative;
+
+    &::-webkit-details-marker { display: none; }
+
+    &::after {
+      content: "+";
+      position: absolute;
+      right: 0.25rem;
+      top: 0.85rem;
+      font-size: 1.3rem;
+      font-weight: 500;
+      color: var(--doc-ink-soft);
+      transition: transform 150ms ease;
+    }
+  }
+
+  details[open] summary::after { transform: rotate(45deg); }
+
+  p { margin: 0 0 1.1rem; color: var(--doc-ink-soft); }
+</style>

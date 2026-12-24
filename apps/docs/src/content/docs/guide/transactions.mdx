@@ -1,0 +1,102 @@
+---
+title: Record transactions
+description: Add, edit and split transactions, keep payees and tags tidy, mark what's cleared, and find anything in a register.
+section: guide
+group: accounts
+order: 2
+updated: 2026-12-20
+faq:
+  - q: Is there a quick way to add a transaction from anywhere?
+    a: Press ⌘N on any screen with a budget open. If you're in a register, the new transaction starts in that account.
+  - q: Why did Veritas fill in an envelope and amount for me?
+    a: When you pick a payee you've used before, a new transaction takes that payee's last envelope and amount, as long as you haven't typed them yet. Change either one before you save if this time is different.
+  - q: Can I see every account's transactions in one list?
+    a: Yes. All accounts, On budget and Off budget in the sidebar each open a combined register. They have no running balance and no Reconcile, because those only make sense for one account.
+  - q: What happens if I delete one side of a transfer?
+    a: Both sides go. A transfer is one movement of money between two accounts, so Veritas never leaves half of it behind.
+related:
+  - guide/accounts
+  - guide/move-money
+  - guide/reconcile
+  - guide/rules
+  - guide/import-bank-file
+---
+
+Every number in your budget starts with a transaction: the coffee, the paycheck, the rent. Veritas doesn't connect to your bank, so transactions come from two places. You type them in, or you [import a file](../import-bank-file/) your bank gave you. This article covers typing them in and keeping a register in order.
+
+## Add a transaction
+
+Press <kbd>⌘</kbd><kbd>N</kbd> on any screen, or **Add transaction** in a register's toolbar. The sheet asks for:
+
+- **Payee**: who you paid or who paid you. Start typing and Veritas suggests payees you've used, with favorites marked by a star. Type a new name to create a payee as you save.
+- **Amount**, and whether it's a **Payment** or a **Deposit**. The amount field does arithmetic, so `18.40+3.50` works.
+- **Envelope**: what the money was for. Deposits usually go to an income envelope, which sends them to To Budget.
+- **Account** and **Date**, which start at the register you're in and today.
+- **Notes**, where `#tags` work too.
+
+Press <kbd>Return</kbd> or Add. The transaction appears in its register, the envelope's Spent and Available change, and the account's balance moves.
+
+When you pick a payee you've used before, Veritas fills in the envelope and amount from the last time, but only the parts you haven't typed. It's a big help for the things you buy every week. If a payee shouldn't do this, turn off Learns envelope for it in the payee list described below.
+
+Under More options you can mark the transaction cleared now instead of waiting for your bank.
+
+<Screenshot name="add-transaction" alt="The Add transaction sheet with Lakeside Pharmacy as the payee, 23.00 as a Payment, Household, Checking, today's date and the note Allergy refill #medical." />
+
+## Split a transaction
+
+One receipt can cover more than one envelope. A big-box store run might be groceries, household and a birthday present. Press **Split** in the transaction sheet. The amount you typed becomes the first line, and a second line appears. Give each line an amount, an envelope and, if you like, its own notes. Press **Add Split Line** for more, and remove one with its remove button.
+
+The lines have to add up to the transaction's amount. If they don't, Veritas says by how much when you try to save, as in "The split lines add up to 92.00, not 96.40." In the register a split shows as "Split, 3 lines" in the envelope column, and each line counts in its own envelope.
+
+## Edit, duplicate and delete
+
+Double-click a transaction to open it again, or right-click and choose **Edit…**. The right-click menu also has **Duplicate**, which makes an uncleared copy on the same date for you to adjust, and **Delete Transaction**. Select several rows with <kbd>⌘</kbd>- or <kbd>Shift</kbd>-click to mark or delete them together.
+
+Deleting asks first. A transfer takes its other side with it, and the confirmation says so. A loan payment made with Move money is deleted as a whole, including the interest line.
+
+## Cleared and reconciled
+
+Each transaction has a status, shown as a glyph in the first column:
+
+- **Uncleared**, an empty ring: you've recorded it, but your bank hasn't posted it yet.
+- **Cleared**, a check: your bank has posted it.
+- **Reconciled**, a lock: it was part of a statement you've matched, so it's locked against accidental edits.
+
+Click the glyph to switch between cleared and uncleared, or right-click and choose **Mark Cleared** or **Mark Uncleared**. To change a reconciled transaction, choose **Unlock Reconciled** first. The [reconcile article](../reconcile/) explains when transactions get locked.
+
+## Transfers in the register
+
+Money moved between two of your accounts shows as "→ To Savings" in the account it left and "← From Checking" in the one it reached. The two rows are one transfer, so editing either one changes both, including the date. You can make a transfer by picking an account as the payee, where it's listed as "Move money to or from Savings", or with the [Move money sheet](../move-money/).
+
+If you've recorded both sides of a transfer as separate transactions, maybe because you imported both banks' files, select the two rows in a combined register and choose Transactions › **Mark as Move Money**, or right-click and choose the same. Veritas joins them into one transfer, as long as they're in different accounts and their amounts match.
+
+## Payees
+
+Payees build up as you type. To tidy them, open the Accounts screen, press the More button in the toolbar and choose **Payees**. The list shows each payee with its number of transactions, and you can:
+
+- **Rename…** a payee. Every transaction with that payee follows.
+- Mark one as a **Favorite**, so it's starred in suggestions.
+- Turn off **Learns envelope** for payees whose envelope changes every time, like a big-box store.
+- Select several and choose **Merge Payees…** (it names how many, like Merge 3 Payees…) when you have three spellings of the same shop. You pick the one to keep, and the others' transactions move to it.
+
+Merging works the way Actual Budget's does, so a merged budget still opens cleanly in Actual.
+
+## Tags
+
+Type `#` in any notes field, followed by a word, to tag a transaction: `#vacation`, `#reimbursable`, `#gift`. As you type, Veritas suggests tags you've used before. Tags show in color in the register's notes column. Right-click a tag to change its color or open **Manage Tags…**, which is also in ⌘K as Manage Tags.
+
+Tags are useful for anything that cuts across envelopes. A trip touches Dining Out, Fuel and Lodging, and `#japan2027` collects it all in one place. Filter a register by a tag to see every transaction that has it.
+
+## Find a transaction
+
+Above every register is a row of controls:
+
+- **Search** looks in payees, envelopes and notes. Edit › Find (<kbd>⌘</kbd><kbd>F</kbd>) puts the cursor in it.
+- **Dates** limits the list to Last 30 days, This month, Last month or This year.
+- **Filters** narrows by status (Uncleared, Cleared or Reconciled) and by tag.
+
+Click a column heading to sort by it. Drag the edge of a heading to make a column wider or narrower. Payee, Envelope, Notes and Account share the room that's left, and Date, Amount and Balance never get narrower than their widest figure. Each register remembers its own widths, so Checking can be laid out differently from On budget, and they come back after you quit. While a filter is on, the balance figures above the register show a **Filtered balance**. If nothing matches, the register says so and offers **Clear Filters**.
+
+A single-account register also has a chart of the balance by day above the list, which makes it easy to see where a month got tight. The chart spans the whole period you're looking at and draws the balance as steps: it holds flat between transactions and changes on each day that has one.
+
+<Screenshot name="register" alt="A checking register with the balance chart, the search and filter row, and transactions with cleared and uncleared glyphs, transfers, tagged notes and a car loan payment." wide />
