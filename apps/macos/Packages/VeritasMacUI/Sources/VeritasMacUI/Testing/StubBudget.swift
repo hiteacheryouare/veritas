@@ -393,7 +393,7 @@ final class StubBudget: @unchecked Sendable {
 		case .active:
 			switch goal.pace {
 			case nil, .onTrack: .available
-			case .behind, .notAdding: .low
+			case .behind, .notAdding, .tooSlow: .low
 			case .noHistory: .neutral
 			}
 		case .reached, .reachedSpent: .available

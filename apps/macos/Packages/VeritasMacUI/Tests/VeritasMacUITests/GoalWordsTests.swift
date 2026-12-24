@@ -37,6 +37,13 @@ struct GoalWordsTests {
 		#expect(stalled.tone == .low)
 	}
 
+	@Test func aPacePastOneHundredYearsIsNotCalledNothing() {
+		let slow = GoalWords(active(pace: .tooSlow(neededMonthly: 7_600)), format: MoneyFormat(), thisMonth: november)
+		#expect(slow.note == "More than 100 years away at this pace")
+		#expect(slow.detail == "Budget $76.00 a month")
+		#expect(slow.tone == .low)
+	}
+
 	@Test func withoutAPaceTheSuggestionAndTargetShow() {
 		let words = GoalWords(active(pace: nil), format: MoneyFormat(), thisMonth: november)
 		#expect(words.note == "Budget $76.00 a month")

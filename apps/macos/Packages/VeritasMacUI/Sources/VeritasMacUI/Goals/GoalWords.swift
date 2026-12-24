@@ -30,6 +30,9 @@ struct GoalWords {
 			case .notAdding(let needed):
 				note = "Nothing is being added"
 				detail = "Budget \(format.currency(needed)) a month"
+			case .tooSlow(let needed):
+				note = "More than 100 years away at this pace"
+				detail = "Budget \(format.currency(needed)) a month"
 			case nil:
 				if let suggestion, let month = goal.targetMonth {
 					note = suggestion

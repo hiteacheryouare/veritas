@@ -37,6 +37,10 @@ pub enum GoalPace {
 	NotAdding {
 		needed_monthly: i64,
 	},
+	/// v71: the median pace adds something but needs more than 1200 months.
+	TooSlow {
+		needed_monthly: i64,
+	},
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -148,7 +152,9 @@ fn tone(view: &GoalView) -> MoneyTone {
 		CoreState::Active if view.available < Money::ZERO => MoneyTone::Overspent,
 		CoreState::Active => match view.pace {
 			None | Some(CorePace::OnTrack { .. }) => MoneyTone::Available,
-			Some(CorePace::Behind { .. } | CorePace::NotAdding { .. }) => MoneyTone::Low,
+			Some(
+				CorePace::Behind { .. } | CorePace::NotAdding { .. } | CorePace::TooSlow { .. },
+			) => MoneyTone::Low,
 			Some(CorePace::NoHistory { .. }) => MoneyTone::Neutral,
 		},
 		CoreState::Reached => MoneyTone::Available,
@@ -193,6 +199,9 @@ fn summary(view: GoalView) -> GoalSummary {
 				needed_monthly: needed_monthly.minor(),
 			},
 			CorePace::NotAdding { needed_monthly } => GoalPace::NotAdding {
+				needed_monthly: needed_monthly.minor(),
+			},
+			CorePace::TooSlow { needed_monthly } => GoalPace::TooSlow {
 				needed_monthly: needed_monthly.minor(),
 			},
 		}),
