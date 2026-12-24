@@ -116,7 +116,7 @@ struct SeasonalTimingTests {
 			InputIdle.shared.touch()
 			season.isWindowActive = true
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 }, "the burst plays once the window is active")
-			#expect(await Self.recorded("seasonal.fireworksShown", "2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksShown", "2027", in: host, within: Self.patience))
 			#expect(await Self.clears(host, within: Self.patience), "nothing keeps drawing once the burst is done")
 		}
 	}
@@ -141,7 +141,7 @@ struct SeasonalTimingTests {
 			#expect(await EffectLog.until(host) { season.log.count(.leaves) == 1 }, "the leaves never start")
 			#expect(season.markersAtStart[.leaves]?["seasonal.leavesFell"] == nil, "the fall isn't recorded before the leaves land")
 			#expect(await Self.inksWithin(Self.patience, host), "a leaf comes into the header")
-			#expect(await Self.recorded("seasonal.leavesFell", "2026-11-23", within: .seconds(Leaves.landing) + Self.patience))
+			#expect(await Self.recorded("seasonal.leavesFell", "2026-11-23", in: host, within: .seconds(Leaves.landing) + Self.patience))
 			Self.settle(host)
 			let rows = Self.inkedRows(host)
 			#expect(!rows.isEmpty, "the leaves stay on the header once they land")
@@ -206,7 +206,7 @@ struct SeasonalTimingTests {
 	@Test func theNewYearPlayedOnDecember31sEveningStaysQuietWhenMidnightPasses() async throws {
 		try await withHeader(Self.newYearsEve) { season, host in
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 })
-			#expect(await Self.recorded("seasonal.fireworksShown", "2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksShown", "2027", in: host, within: Self.patience))
 			#expect(await Self.clears(host, within: Self.patience), "the burst has finished drawing")
 			season.state = Self.newYearsDay
 			#expect(Self.newYearsDay.marker(for: .newYear) == Self.string("seasonal.fireworksShown"), "already shown, so not due")
@@ -223,7 +223,7 @@ struct SeasonalTimingTests {
 		let pretend = SeasonalState(layers: [.newYear], budgetAge: nil, newYear: 2027, day: "2026-12-31", isPretend: true)
 		try await withHeader(pretend) { season, host in
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 }, "the preview plays")
-			#expect(await Self.recorded("seasonal.fireworksPreviewed", "pretend 2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksPreviewed", "pretend 2027", in: host, within: Self.patience))
 			#expect(Self.string("seasonal.fireworksShown") == nil)
 			#expect(await Self.clears(host, within: Self.patience), "the burst has finished drawing")
 			season.state = Self.newYearsEve
@@ -237,9 +237,9 @@ struct SeasonalTimingTests {
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 }, "the preview plays")
 			Self.settle(host)
 			season.state = Self.newYearsEve
-			#expect(await Self.recorded("seasonal.fireworksPreviewed", "pretend 2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksPreviewed", "pretend 2027", in: host, within: Self.patience))
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 2 }, "the real New Year follows the preview")
-			#expect(await Self.recorded("seasonal.fireworksShown", "2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksShown", "2027", in: host, within: Self.patience))
 			#expect(await Self.clears(host, within: Self.patience))
 			#expect(season.log.count(.fireworks) == 2)
 		}
@@ -249,11 +249,11 @@ struct SeasonalTimingTests {
 		let pretend = SeasonalState(layers: [.newYear], budgetAge: nil, newYear: 2027, day: "2026-12-31", isPretend: true)
 		try await withHeader(Self.newYearsEve) { season, host in
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 })
-			#expect(await Self.recorded("seasonal.fireworksShown", "2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksShown", "2027", in: host, within: Self.patience))
 			#expect(await Self.clears(host, within: Self.patience), "the burst has finished drawing")
 			season.state = pretend
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 2 }, "the preview plays")
-			#expect(await Self.recorded("seasonal.fireworksPreviewed", "pretend 2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksPreviewed", "pretend 2027", in: host, within: Self.patience))
 			#expect(await Self.clears(host, within: Self.patience), "the burst has finished drawing")
 			#expect(Self.newYearsDay.marker(for: .newYear) == Self.string("seasonal.fireworksShown"), "the real New Year is still used up")
 			try await reopenedHeader(Self.newYearsDay) { again, host in
@@ -271,7 +271,7 @@ struct SeasonalTimingTests {
 	@Test func aPretendLeafFallDoesNotUseUpTheRealOne() async throws {
 		try await withHeader(Self.pretendThanksgiving) { season, host in
 			#expect(await EffectLog.until(host) { season.log.count(.leaves) == 1 }, "the preview falls")
-			#expect(await Self.recorded("seasonal.leavesPreviewed", "pretend 2026-11-26", within: Self.landed))
+			#expect(await Self.recorded("seasonal.leavesPreviewed", "pretend 2026-11-26", in: host, within: Self.landed))
 			#expect(Self.string("seasonal.leavesFell") == nil)
 			season.state = Self.thanksgiving
 			#expect(await EffectLog.until(host) { season.log.count(.leaves) == 2 }, "the real leaves still fall")
@@ -283,9 +283,9 @@ struct SeasonalTimingTests {
 			#expect(await EffectLog.until(host) { season.log.count(.leaves) == 1 }, "the preview falls")
 			Self.settle(host)
 			season.state = Self.thanksgiving
-			#expect(await Self.recorded("seasonal.leavesPreviewed", "pretend 2026-11-26", within: Self.landed))
+			#expect(await Self.recorded("seasonal.leavesPreviewed", "pretend 2026-11-26", in: host, within: Self.landed))
 			#expect(await EffectLog.until(host) { season.log.count(.leaves) == 2 }, "the real leaves follow the preview")
-			#expect(await Self.recorded("seasonal.leavesFell", "2026-11-26", within: Self.landed))
+			#expect(await Self.recorded("seasonal.leavesFell", "2026-11-26", in: host, within: Self.landed))
 			await EffectLog.letRun(host)
 			#expect(season.log.count(.leaves) == 2)
 		}
@@ -294,10 +294,10 @@ struct SeasonalTimingTests {
 	@Test func aLeafPreviewAfterTheLeavesFellDoesNotMakeThemFallAgain() async throws {
 		try await withHeader(Self.thanksgiving) { season, host in
 			#expect(await EffectLog.until(host) { season.log.count(.leaves) == 1 })
-			#expect(await Self.recorded("seasonal.leavesFell", "2026-11-26", within: Self.landed))
+			#expect(await Self.recorded("seasonal.leavesFell", "2026-11-26", in: host, within: Self.landed))
 			season.state = Self.pretendThanksgiving
 			#expect(await EffectLog.until(host) { season.log.count(.leaves) == 2 }, "the preview falls")
-			#expect(await Self.recorded("seasonal.leavesPreviewed", "pretend 2026-11-26", within: Self.landed))
+			#expect(await Self.recorded("seasonal.leavesPreviewed", "pretend 2026-11-26", in: host, within: Self.landed))
 			#expect(Self.thanksgiving.marker(for: .autumnLeaves) == Self.string("seasonal.leavesFell"), "the real fall is still used up")
 			try await reopenedHeader(Self.thanksgiving) { again, host in
 				await EffectLog.letRun(host)
@@ -388,7 +388,7 @@ struct SeasonalTimingTests {
 		try await withHeader(Self.newYearsDay) { season, host in
 			try await reopenedHeader(Self.newYearsDay, isWindowActive: false) { other, otherHost in
 				#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 })
-				#expect(await Self.recorded("seasonal.fireworksShown", "2027", within: Self.patience))
+				#expect(await Self.recorded("seasonal.fireworksShown", "2027", in: host, within: Self.patience))
 				#expect(await Self.clears(host, within: Self.patience))
 				#expect(other.log.started.isEmpty, "the window behind waits its turn")
 				season.isWindowActive = false
@@ -404,7 +404,7 @@ struct SeasonalTimingTests {
 		try await withHeader(Self.thanksgiving) { season, host in
 			try await reopenedHeader(Self.thanksgiving, isWindowActive: false) { other, otherHost in
 				#expect(await EffectLog.until(host) { season.log.count(.leaves) == 1 })
-				#expect(await Self.recorded("seasonal.leavesFell", "2026-11-26", within: Self.landed))
+				#expect(await Self.recorded("seasonal.leavesFell", "2026-11-26", in: host, within: Self.landed))
 				#expect(await EffectLog.until(otherHost) { !Self.inkedRows(otherHost).isEmpty }, "the leaves show up resting in the window behind")
 				let rows = Self.inkedRows(otherHost)
 				#expect(rows.allSatisfy { $0 >= 0.5 }, "along its bottom edge, rows \(rows)")
@@ -429,7 +429,7 @@ struct SeasonalTimingTests {
 			InputIdle.shared.limit = .seconds(3600)
 			InputIdle.shared.touch()
 			#expect(await EffectLog.until(host) { season.log.count(.fireworks) == 1 }, "the first input after the break starts the burst")
-			#expect(await Self.recorded("seasonal.fireworksShown", "2027", within: Self.patience))
+			#expect(await Self.recorded("seasonal.fireworksShown", "2027", in: host, within: Self.patience))
 		}
 	}
 
@@ -543,26 +543,16 @@ struct SeasonalTimingTests {
 	}
 
 	/// Whether `key` holds `value` before `limit` runs out.
-	private static func recorded(_ key: String, _ value: String, within limit: Duration) async -> Bool {
-		let clock = ContinuousClock()
-		let end = clock.now + limit
-		while clock.now < end {
-			if string(key) == value { return true }
-			try? await Task.sleep(for: .milliseconds(40))
-		}
-		return string(key) == value
+	private static func recorded(_ key: String, _ value: String, in host: NSView, within limit: Duration) async -> Bool {
+		await EffectLog.until(host, limit) { string(key) == value }
 	}
 
 	/// Whether the header is blank again before `limit` runs out.
 	private static func clears(_ host: NSView, within limit: Duration) async -> Bool {
-		let clock = ContinuousClock()
-		let end = clock.now + limit
-		while clock.now < end {
+		await EffectLog.until(host, limit) {
 			settle(host)
-			if inked(host) == 0 { return true }
-			try? await Task.sleep(for: .milliseconds(40))
+			return inked(host) == 0
 		}
-		return false
 	}
 
 	private static func string(_ key: String) -> String? {
@@ -590,14 +580,10 @@ struct SeasonalTimingTests {
 
 	/// Whether anything draws in the header before `limit` runs out.
 	private static func inksWithin(_ limit: Duration, _ host: NSView) async -> Bool {
-		let clock = ContinuousClock()
-		let end = clock.now + limit
-		while clock.now < end {
+		await EffectLog.until(host, limit) {
 			settle(host)
-			if inked(host) > 0 { return true }
-			try? await Task.sleep(for: .milliseconds(40))
+			return inked(host) > 0
 		}
-		return false
 	}
 
 	/// How many of the header's pixels hold paint.
