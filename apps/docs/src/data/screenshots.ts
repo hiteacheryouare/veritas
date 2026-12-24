@@ -28,7 +28,7 @@ export const screenshots: Shot[] = [
   { name: "cover-overspending", screen: "Budget, Cover popover", state: "Under Dining out's −34.75: Cover 34.75 overspent, To Budget chosen, Cover", appearances: ["light"] },
   { name: "envelope-menu", screen: "Budget, envelope context menu", state: "Right-click on Groceries showing the full menu", appearances: ["light"] },
   { name: "accounts", screen: "Accounts", state: "On budget, Off budget and Closed sections with Cleared, Uncleared and Balance", appearances: ["light", "dark"] },
-  { name: "new-account", screen: "Accounts, New account sheet", state: "Kind set to Credit card, Owed today filled", appearances: ["light"] },
+  { name: "new-account", screen: "Accounts, New account sheet", state: "Type set to Credit card, Owed today filled", appearances: ["light"] },
   { name: "add-transaction", screen: "Add transaction sheet", state: "Lakeside Pharmacy, 23.00 Payment, Household, Checking, today, Allergy refill #medical in notes", appearances: ["light"] },
   { name: "register", screen: "Checking register", state: "Balance chart, filter row, cleared and uncleared rows, transfers, tagged notes and a car loan payment", appearances: ["light", "dark"] },
   { name: "move-money", screen: "Move money sheet", state: "200.00 from Checking to Savings with Now and After balances", appearances: ["light"] },
