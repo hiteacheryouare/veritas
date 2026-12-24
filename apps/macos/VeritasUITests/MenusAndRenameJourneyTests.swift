@@ -128,9 +128,7 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		app.openPalette()
 		app.typeText("new bill\r")
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		let editor = app.descendants(matching: .any)["sheet.billEditor"]

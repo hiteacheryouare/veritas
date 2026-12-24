@@ -22,18 +22,12 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		XCTAssertFalse(app.sidebar("goals").exists)
 		XCTAssertTrue(app.sidebar("accounts").exists)
 		app.screen("budget").click()
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		app.openPalette()
 		app.typeText("bills\r")
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5), "a hidden section is still one search away")
 	}
 
-	/// Product bug, left failing: closing a budget sets the destination to
-	/// `Destination.start` directly, which is `.screen(.insights)` here, and
-	/// the window draws only a placeholder titled Insights for it. The model
-	/// test `PreferencesAcrossLaunchesTests.testSwitchingBudgetsWithInsightsAsTheStartScreenOpensForecast`
-	/// shows the same thing without the UI.
+	/// Insights has no page of its own, so the budget opens on Forecast, as the sidebar does.
 	@MainActor
 	func testSwitchingBudgetsWithInsightsAsTheStartScreenOpensForecast() {
 		let app = XCUIApplication()
@@ -59,20 +53,13 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 	/// New to budgeting turns explainers on everywhere, including the sheets
 	/// the window itself presents: the Connect page, Move money and the
 	/// withholding sheet.
-	///
-	/// Product bug, left failing: `WorkspaceWindow` sets `.environment(\.experienceLevel, …)`
-	/// on its content, and attaches its `.sheet` modifiers outside that, so
-	/// those sheets read the default level, Some experience, and never show
-	/// an explainer.
 	@MainActor
 	func testANewcomerSeesTheExplainerOnTheSnapshot() {
 		let app = XCUIApplication.veritas(stub: "open", ["-experienceLevel", "new"])
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.descendants(matching: .any)["explainer"].firstMatch.waitForExistence(timeout: 5), "the Budget screen explains itself")
 		app.screen("budget").click()
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		app.openPalette()
 		app.typeText("copy snapshot\r")
 		let snapshot = app.descendants(matching: .any)["magicMoney.snapshot"].firstMatch
 		XCTAssertTrue(snapshot.waitForExistence(timeout: 5))

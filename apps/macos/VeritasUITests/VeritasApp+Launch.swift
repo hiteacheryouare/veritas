@@ -21,6 +21,22 @@ extension XCUIApplication {
 		descendants(matching: .any)["takeover.confirm"]
 	}
 
+	/// Opens Go to Anything with ⌘K and waits until its field takes the keys.
+	@discardableResult
+	func openPalette(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+		typeKey("k", modifierFlags: .command)
+		return paletteFieldTakingKeys(file: file, line: line)
+	}
+
+	@discardableResult
+	func paletteFieldTakingKeys(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+		let field = textFields["palette.field"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5), "Go to Anything opens", file: file, line: line)
+		let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+		XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 5), .completed, "Go to Anything's field takes the keys", file: file, line: line)
+		return field
+	}
+
 	func sidebar(_ id: String) -> XCUIElement {
 		descendants(matching: .any)["sidebar.\(id)"]
 	}
@@ -80,14 +96,15 @@ extension XCUIApplication {
 		next.click()
 		XCTAssertTrue(buttons["onboarding.later"].waitForExistence(timeout: timeout), "assign")
 		buttons["onboarding.later"].click()
-		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
 		// A new budget asks about watching its folder as onboarding ends (D85
-		// section 4). A stub library without folder grants has no folder to ask about.
-		guard asksAboutFolder else { return }
-		let declineFolder = buttons["folderGrant.deny"]
-		XCTAssertTrue(declineFolder.waitForExistence(timeout: timeout), "a new budget asks about watching its folder")
-		declineFolder.click()
-		XCTAssertTrue(declineFolder.waitForDisappearance(), "the folder question closes")
+		// section 4), over the page. A stub library without folder grants has no folder to ask about.
+		if asksAboutFolder {
+			let declineFolder = buttons["folderGrant.deny"]
+			XCTAssertTrue(declineFolder.waitForExistence(timeout: timeout), "a new budget asks about watching its folder")
+			declineFolder.click()
+			XCTAssertTrue(declineFolder.waitForDisappearance(), "the folder question closes")
+		}
+		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
 	}
 
 	/// The words an element reads, whether the system put them in its label or its value.

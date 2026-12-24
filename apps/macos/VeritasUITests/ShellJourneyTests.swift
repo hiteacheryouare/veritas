@@ -54,15 +54,13 @@ final class ShellJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
 
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		let field = app.openPalette()
 		app.typeText("sank\r")
 		XCTAssertTrue(app.screen("sankey").waitForExistence(timeout: 5))
 		XCTAssertTrue(field.waitForDisappearance())
 
 		app.buttons["toolbar.goToAnything"].click()
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		app.paletteFieldTakingKeys()
 		app.typeText("visa")
 		XCTAssertEqual(field.value as? String, "visa", "Go to Anything takes the keys as it opens")
 		attachScreenshot(of: app, named: "palette")
@@ -76,8 +74,7 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(field.waitForDisappearance())
 
-		app.typeKey("k", modifierFlags: .command)
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		app.openPalette()
 		app.typeText("move\r")
 		XCTAssertTrue(app.descendants(matching: .any)["sheet.moveMoney"].waitForExistence(timeout: 5))
 	}
