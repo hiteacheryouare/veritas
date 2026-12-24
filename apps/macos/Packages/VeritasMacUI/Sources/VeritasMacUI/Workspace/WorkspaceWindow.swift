@@ -187,15 +187,7 @@ struct WorkspaceWindow: View {
 			.confirmsBudgetDeletion(model)
 		}
 		.asksAboutDocuments(model)
-		.takeoverConfirm(
-			item: Binding(get: { model.pendingCopy }, set: { if $0 == nil { model.pendingCopy = nil } }),
-			title: \.message
-		) { copy in
-			ConfirmButton(DocumentWords.copyAccept) {
-				Task { await model.openAsCopy(copy) }
-			}
-			.accessibilityIdentifier("copyPrompt.accept")
-		}
+		.offersToOpenCopies(model)
 		.reviewsExports(model)
 		.onOpenURL { url in
 			guard url.isFileURL, url.pathExtension == DocumentNames.fileExtension else { return }
@@ -382,6 +374,30 @@ private extension WorkspaceSheet {
 		switch self {
 		case .manageTags: .small
 		case .integrityReport, .addTransaction, .moveMoney: .medium
+		}
+	}
+}
+
+extension View {
+	func offersToOpenCopies(_ model: WorkspaceModel) -> some View {
+		background { CopyPrompt(model: model) }
+	}
+}
+
+/// A view, not a modifier, so reading the pending copy in its body is what brings the confirm up.
+private struct CopyPrompt: View {
+	let model: WorkspaceModel
+
+	var body: some View {
+		let copy = model.pendingCopy
+		Color.clear.takeoverConfirm(
+			item: Binding(get: { copy }, set: { if $0 == nil { model.pendingCopy = nil } }),
+			title: \.message
+		) { copy in
+			ConfirmButton(DocumentWords.copyAccept) {
+				Task { await model.openAsCopy(copy) }
+			}
+			.accessibilityIdentifier("copyPrompt.accept")
 		}
 	}
 }

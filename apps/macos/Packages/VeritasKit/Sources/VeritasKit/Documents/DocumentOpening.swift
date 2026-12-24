@@ -70,13 +70,20 @@ public enum DocumentOpening {
 	}
 
 	/// Only the folder is resolved: mid-swap, resolving the file itself can
-	/// name the replacement directory it is passing through.
+	/// name the replacement directory it is passing through. A symlink is read
+	/// to the file it names, for the same reason.
 	static func key(_ url: URL) -> String {
-		let file = url.standardizedFileURL
-		if (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
-			return file.resolvingSymlinksInPath().path(percentEncoded: false)
-		}
+		let file = linkTarget(url.standardizedFileURL)
 		let folder = file.deletingLastPathComponent().resolvingSymlinksInPath()
 		return folder.appending(path: file.lastPathComponent).path(percentEncoded: false)
+	}
+
+	private static func linkTarget(_ url: URL) -> URL {
+		var file = url
+		for _ in 0..<32 {
+			guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: file.path(percentEncoded: false)) else { break }
+			file = URL(filePath: destination, relativeTo: file.deletingLastPathComponent().resolvingSymlinksInPath()).standardizedFileURL
+		}
+		return file
 	}
 }
