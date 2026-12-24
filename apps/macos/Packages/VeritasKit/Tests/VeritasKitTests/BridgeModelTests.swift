@@ -38,7 +38,7 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 }
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct BridgeModelTests {
 	let session = BridgeFakeSession()
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)

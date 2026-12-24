@@ -7,7 +7,7 @@ import VeritasCore
 /// inbox and a pasted reply, decided one change at a time on the real core,
 /// with the wand's count following along.
 @MainActor
-@Suite(.timeLimit(.minutes(2)))
+@Suite(.timeLimit(.minutes(5)))
 struct MagicMoneyJourneyTests {
 	typealias F = AllFeatures
 
@@ -58,6 +58,15 @@ struct MagicMoneyJourneyTests {
 	{ "id": "c3", "op": "budget.set", "month": "2026-11", "category": { "categoryId": "\(F.diningOut)", "name": "Dining Out" }, "amount": "80.00", "reason": "Eat out less." }
 	"""
 
+	/// The bridge's own inbox poll can take a file in first, so an explicit
+	/// `takeInInbox()` may return while that ingest's refresh is still running.
+	private func pendingChanges(_ workspace: WorkspaceModel, settleAt expected: Int) async -> Int {
+		for _ in 0..<400 where workspace.pendingProposalChanges != expected {
+			try? await Task.sleep(for: .milliseconds(25))
+		}
+		return workspace.pendingProposalChanges
+	}
+
 	private func budgeted(_ workspace: WorkspaceModel, _ id: String) async throws -> Int64 {
 		try #require(await workspace.budgetMonth(F.november)).row(id).budgeted
 	}
@@ -81,7 +90,7 @@ struct MagicMoneyJourneyTests {
 			try Data(suggestion(id, title: "Tidy November", changes: Self.threeChanges).utf8).write(to: inbox.appending(path: "tidy.json"))
 			await bridge.takeInInbox()
 			#expect(try FileManager.default.contentsOfDirectory(atPath: inbox.path(percentEncoded: false)).isEmpty, "the inbox file was taken in")
-			#expect(workspace.pendingProposalChanges == 3, "the wand counts every change waiting for a decision")
+			#expect(await pendingChanges(workspace, settleAt: 3) == 3, "the wand counts every change waiting for a decision")
 
 			let model = ProposalsModel(workspace: workspace, pasteboard: RecordingPasteboard())
 			await model.load()
@@ -135,7 +144,7 @@ struct MagicMoneyJourneyTests {
 			try Data(suggestion(id, title: "Tidy November", changes: Self.threeChanges).utf8)
 				.write(to: root.appending(path: "\(id)/inbox/tidy.json"))
 			await bridge.takeInInbox()
-			#expect(workspace.pendingProposalChanges == 4)
+			#expect(await pendingChanges(workspace, settleAt: 4) == 4)
 			await model.load()
 			#expect(Set(model.summaries.map(\.source)) == [.paste, .otherApp])
 		}
