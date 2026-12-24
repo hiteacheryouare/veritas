@@ -781,7 +781,26 @@ struct ReconcileBar: View {
 		_statement = State(initialValue: AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader()))
 	}
 
+	static let valueHint = "Update Value sets the whole balance, so uncleared transactions can still leave a difference."
+
 	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			controls
+			if model.result?.offersAdjustment == false, updateValue != nil {
+				Text(Self.valueHint)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityIdentifier("reconcile.valueHint")
+			}
+		}
+		.padding(.horizontal, Spacing.s5)
+		.padding(.vertical, Spacing.s3)
+		.background(Color.accentSoft)
+		.containerIdentifier("reconcile.bar")
+	}
+
+	private var controls: some View {
 		HStack(spacing: Spacing.s4) {
 			Text("Statement balance")
 				.font(.text(.body, weight: .medium))
@@ -823,10 +842,6 @@ struct ReconcileBar: View {
 			Button("Cancel", role: .cancel) { done() }
 				.buttonStyle(.secondary)
 		}
-		.padding(.horizontal, Spacing.s5)
-		.padding(.vertical, Spacing.s3)
-		.background(Color.accentSoft)
-		.containerIdentifier("reconcile.bar")
 	}
 
 	private func check() {
