@@ -41,6 +41,39 @@ struct BillsButtonFitTests {
 		}
 	}
 
+	/// The room the date, amount and actions don't need goes to the names; the
+	/// route moves under the name before a name is cut, and an amount never is.
+	@Test func everyUpcomingNameAndAmountShowsWhole() async throws {
+		for width in Self.pageWidths {
+			let (workspace, model) = await Self.loaded()
+			let widths = Widths()
+			let ids = model.tray.flatMap { ["upcoming.\($0.billId).name", "upcoming.\($0.billId).amount"] }
+			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, widths: widths) {
+				ids.allSatisfy { widths.byID[$0] != nil }
+			}
+			defer { window.close() }
+
+			for item in model.tray {
+				let name = UpcomingRow.name(item)
+				let naturalName = Self.naturalWidth(Text(name).font(.text(.body, weight: .semibold)))
+				let laidOutName = try #require(widths.byID["upcoming.\(item.billId).name"])
+				#expect(laidOutName >= naturalName - 0.5, "at \(Int(width)): \(name) needs \(naturalName) and got \(laidOutName)")
+				let amount = try #require(model.bill(item.billId)?.draft?.amount ?? item.scheduledAmount.map { .exact(amount: $0) })
+				let naturalAmount = Self.naturalWidth(BillAmountLabel(amount: amount, isIncome: item.isIncome, format: model.format, weight: .semibold))
+				let laidOutAmount = try #require(widths.byID["upcoming.\(item.billId).amount"])
+				#expect(laidOutAmount >= naturalAmount - 0.5, "at \(Int(width)): \(name)'s amount needs \(naturalAmount) and got \(laidOutAmount)")
+			}
+		}
+	}
+
+	@Test func theRouteMovesUnderTheNameOnlyWhenBothDontFit() {
+		let widths = BillColumnWidths(status: 0, amount: 156, actions: 110)
+		let besides = 2 * Spacing.s4 + UpcomingRow.dateWidth + 156 + 110 + 4 * Spacing.s4
+		#expect(!UpcomingRow.stacksRoute(rowWidth: besides + 301, nameWidth: 100, routeWidth: 200, widths: widths))
+		#expect(UpcomingRow.stacksRoute(rowWidth: besides + 300, nameWidth: 100, routeWidth: 200, widths: widths))
+		#expect(!UpcomingRow.stacksRoute(rowWidth: 0, nameWidth: 100, routeWidth: 200, widths: widths), "not before the row is measured")
+	}
+
 	@Test func markReceivedShowsItsWholeLabelWhileAnIncomeBillIsBeingPaid() async throws {
 		for width in Self.pageWidths {
 			let (workspace, model) = await Self.loaded()

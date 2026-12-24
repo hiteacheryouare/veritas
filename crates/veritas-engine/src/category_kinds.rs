@@ -116,7 +116,7 @@ fn visible(budget: &BudgetData, category: &Category) -> bool {
 pub fn kind_target(budget: &BudgetData, kind: CategoryKind) -> Result<KindTarget, CoreError> {
 	if !matches!(kind, CategoryKind::DebtPrincipal | CategoryKind::Savings) {
 		return Err(CoreError::Invalid(
-			"Only debt principal and savings categories are looked up this way.".to_owned(),
+			"Only debt paydown and savings envelopes are looked up this way.".to_owned(),
 		));
 	}
 	let mut matching: Vec<&Category> = budget

@@ -31,7 +31,6 @@ final class TakeoverWindow {
 		window.contentView = host
 		self.host = host
 		window.orderFrontRegardless()
-		window.makeKey()
 		host.layoutSubtreeIfNeeded()
 	}
 
@@ -167,9 +166,13 @@ final class TakeoverWindow {
 
 /// Counts as the key window without activating the test process, so a click is
 /// handled as a click rather than as the one that brings the window forward.
+/// It never takes key or main from AppKit: on CI, where windows really become key,
+/// parallel suites passed key between their windows, and a field a test had just
+/// focused lost its focus to the window.
 final class KeyWindow: NSWindow {
 	override var isKeyWindow: Bool { true }
-	override var canBecomeKey: Bool { true }
+	override var canBecomeKey: Bool { false }
+	override var canBecomeMain: Bool { false }
 }
 
 /// A dialog that opens as soon as the window shows, and stays closed once closed.

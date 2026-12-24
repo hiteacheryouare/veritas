@@ -100,17 +100,17 @@ final class NoteHover {
 
 	private func show(note: String, tags: TagDirectory, setTagColor: ((String, String?) -> Void)?, in view: NSView) {
 		popover?.close()
-		let popover = NSPopover()
+		let popover = NSPopover.raised { _ in
+			NoteContent(note: note)
+				.environment(\.tagDirectory, tags)
+				.environment(\.setTagColor, setTagColor)
+				.onHover { [weak self] inside in
+					self?.overPopover = inside
+					if !inside { self?.markExited() }
+				}
+		}
 		popover.behavior = .applicationDefined
 		popover.animates = false
-		let content = NoteContent(note: note)
-			.environment(\.tagDirectory, tags)
-			.environment(\.setTagColor, setTagColor)
-			.onHover { [weak self] inside in
-				self?.overPopover = inside
-				if !inside { self?.markExited() }
-			}
-		popover.contentViewController = NSHostingController(rootView: content)
 		popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
 		self.popover = popover
 	}
@@ -151,13 +151,14 @@ final class NoteMarkView: NSImageView {
 @MainActor
 enum TagColorPopover {
 	static func show(tag: String, current: String?, relativeTo rect: NSRect, of view: NSView, pick: @escaping (String?) -> Void) {
-		let popover = NSPopover()
+		let popover = NSPopover.raised { popover in
+			TagColorPicker(tag: tag, current: current) { [weak popover] color in
+				pick(color)
+				popover?.close()
+			}
+		}
 		popover.behavior = .transient
 		popover.animates = false
-		popover.contentViewController = NSHostingController(rootView: TagColorPicker(tag: tag, current: current) { color in
-			pick(color)
-			popover.close()
-		})
 		popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
 	}
 }
