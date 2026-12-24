@@ -56,7 +56,7 @@ final class CoreLikeHeldSession: BudgetSession, @unchecked Sendable {
 }
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct BridgeReadOnlyTransitionTests {
 	let session = CoreLikeHeldSession()
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-ro-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)

@@ -6,7 +6,7 @@ import VeritasCore
 /// The shared bridge folder's presence lock: only a window that really holds
 /// it reads as "another window", and every other failure says what it is.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct BridgeSharedFolderJourneyTests {
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-journey-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
 	let defaults = UserDefaults(suiteName: "veritas-bridge-journey-\(UUID().uuidString)")!

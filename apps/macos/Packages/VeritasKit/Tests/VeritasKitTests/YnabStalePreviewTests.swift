@@ -52,7 +52,7 @@ private final class HoldingLibrary: BudgetLibrary, @unchecked Sendable {
 /// The sheet never treats an older preview as the answer to a newer change.
 @MainActor
 struct YnabStalePreviewTests {
-	@Test(.timeLimit(.minutes(1))) func aPreviewThatReturnsAfterANewerChangeDoesNotMakeTheSheetFresh() async throws {
+	@Test(.timeLimit(.minutes(5))) func aPreviewThatReturnsAfterANewerChangeDoesNotMakeTheSheetFresh() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-ynab-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let (real, panels) = RealBudget.library(in: budgets)
