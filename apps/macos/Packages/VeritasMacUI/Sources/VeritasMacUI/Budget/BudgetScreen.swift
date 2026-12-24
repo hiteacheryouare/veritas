@@ -121,6 +121,7 @@ struct BudgetScreen: View {
 				.accessibilityIdentifier("budget.addTransaction")
 			}
 			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 			ToolbarItem(placement: .primaryAction) {
 				if !screen.isTracking {
 					Button {

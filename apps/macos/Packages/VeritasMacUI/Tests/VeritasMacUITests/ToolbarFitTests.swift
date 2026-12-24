@@ -29,6 +29,16 @@ struct ToolbarFitTests {
 		#expect(toolbar.hidden.isEmpty, "in the » menu: \(toolbar.hidden)")
 	}
 
+	/// A page's primary action is the last thing to leave a crowded toolbar:
+	/// at the minimum window, with Ask open as well, Go To, the wand and More
+	/// go into the » menu before Add Transaction does.
+	@Test(arguments: [Destination.account(id: "checking"), .account(id: "brokerage"), .combined(.all), .screen(.budget)], [false, true])
+	func addTransactionStaysAtTheMinimumWidth(destination: Destination, askOpen: Bool) async throws {
+		let toolbar = try await ToolbarProbe.toolbar(on: destination, width: WorkspaceWindow.minimumSize.width, askOpen: askOpen)
+		#expect(toolbar.labels.contains("Add Transaction"), "\(toolbar.labels)")
+		#expect(!toolbar.hidden.contains("Add Transaction"), "in the » menu: \(toolbar.hidden), shown: \(toolbar.labels)")
+	}
+
 	@Test(arguments: pages.prefix(4))
 	func aReportsRangeIsNamedInTheToolbar(destination: Destination) async throws {
 		let toolbar = try await ToolbarProbe.toolbar(on: destination, width: 1600)
@@ -50,7 +60,7 @@ enum ToolbarProbe {
 		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 	}
 
-	static func toolbar(on destination: Destination, width: CGFloat, stepsBack: Bool = false) async throws -> Result {
+	static func toolbar(on destination: Destination, width: CGFloat, stepsBack: Bool = false, askOpen: Bool = false) async throws -> Result {
 		_ = NSApplication.shared
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
@@ -84,6 +94,10 @@ enum ToolbarProbe {
 			try #require(settled >= 8, "the toolbar settles: \(toolbar.items.map(\.label))")
 		}
 		try await settle()
+		if askOpen {
+			workspace.isAssistantShown = true
+			try await settle()
+		}
 		if stepsBack {
 			let reader = ToolbarAccessibility(window: window)
 			defer { reader.close() }

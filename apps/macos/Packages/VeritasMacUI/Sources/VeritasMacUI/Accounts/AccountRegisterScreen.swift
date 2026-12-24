@@ -118,6 +118,7 @@ struct AccountRegisterScreen: View {
 				.accessibilityIdentifier("register.add")
 			}
 			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 	}
 
 	var body: some View {

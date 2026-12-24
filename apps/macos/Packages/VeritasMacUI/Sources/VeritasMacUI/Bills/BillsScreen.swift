@@ -80,6 +80,7 @@ struct BillsScreen: View {
 				.accessibilityIdentifier("bills.new")
 			}
 			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 		}
 		.takeover(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } }), size: .medium) {
 			if let editing = model.editing {
