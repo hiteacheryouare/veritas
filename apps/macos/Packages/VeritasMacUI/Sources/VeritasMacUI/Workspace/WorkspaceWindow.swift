@@ -151,7 +151,7 @@ struct WorkspaceWindow: View {
 		.takeover(item: $model.withholding, size: .medium) { withholding in
 			WithholdingSheet(model: withholding)
 		}
-		.takeover(item: $model.transactionImport, size: .large) { transactionImport in
+		.takeover(item: $model.transactionImport, size: ImportTransactionsSheet.size) { transactionImport in
 			ImportTransactionsSheet(model: transactionImport)
 		}
 		.takeover(item: $model.csvImport, size: .large, onDismiss: { model.csvSheetDismissed() }) { csvImport in

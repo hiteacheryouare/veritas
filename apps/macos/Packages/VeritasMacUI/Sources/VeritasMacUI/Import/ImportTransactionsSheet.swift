@@ -6,6 +6,7 @@ import VeritasKit
 /// File, "Import Transactions…": the plan for one statement of a bank file,
 /// reviewed before anything is written.
 struct ImportTransactionsSheet: View {
+	static let size = TakeoverSize.medium
 	@Bindable var model: ImportTransactionsModel
 	@Environment(\.dismissTakeover) private var dismiss
 
