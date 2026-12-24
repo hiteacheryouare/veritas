@@ -90,7 +90,7 @@ extension BudgetSession {
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { false }
 	func payees() async throws -> [PayeeDetail] { [] }
 	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { nil }
-	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation { Reconciliation(cleared: 0, difference: statementBalance) }
+	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation { Reconciliation(cleared: 0, difference: statementBalance, offersAdjustment: true) }
 	func dashboardSheets(today: String) async throws -> [DashboardSheet] { try await dashboards(today: today).map(DashboardSheet.init) }
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String { "" }
 	func removeWidget(_ id: String) async throws {}

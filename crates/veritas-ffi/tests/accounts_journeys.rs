@@ -402,6 +402,10 @@ fn a_month_of_account_work_reads_back_in_actual_with_the_same_numbers() {
 
 	let state = session.reconciliation(everyday.clone(), 218_480).unwrap();
 	assert_eq!((state.cleared, state.difference), (218_580, -100));
+	assert!(
+		state.offers_adjustment,
+		"a budget account offers the adjustment"
+	);
 	perform(
 		&session,
 		Command::AddReconcileAdjustment {

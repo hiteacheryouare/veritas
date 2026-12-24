@@ -123,7 +123,7 @@ struct AccountRegisterScreen: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			if let reconcile {
-				ReconcileBar(model: reconcile, format: register.format) {
+				ReconcileBar(model: reconcile, format: register.format, updateValue: values.canUpdate ? { valueEditor = values.editor() } : nil) {
 					self.reconcile = nil
 					register.isReconciling = false
 				}
@@ -769,12 +769,14 @@ struct BalanceSummary: View {
 struct ReconcileBar: View {
 	let model: ReconcileModel
 	let format: MoneyFormat
+	let updateValue: (() -> Void)?
 	let done: () -> Void
 	@State private var statement: AmountFieldModel
 
-	init(model: ReconcileModel, format: MoneyFormat, done: @escaping () -> Void) {
+	init(model: ReconcileModel, format: MoneyFormat, updateValue: (() -> Void)?, done: @escaping () -> Void) {
 		self.model = model
 		self.format = format
+		self.updateValue = updateValue
 		self.done = done
 		_statement = State(initialValue: AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader()))
 	}
@@ -801,10 +803,16 @@ struct ReconcileBar: View {
 			}
 			Spacer()
 			if let result = model.result, result.difference != 0 {
-				Button("Add Adjustment") { Task { await model.addAdjustment() } }
-					.buttonStyle(.secondary)
-					.help("Adds a cleared transaction for the difference")
-					.accessibilityIdentifier("reconcile.adjust")
+				if result.offersAdjustment {
+					Button("Add Adjustment") { Task { await model.addAdjustment() } }
+						.buttonStyle(.secondary)
+						.help("Adds a cleared transaction for the difference")
+						.accessibilityIdentifier("reconcile.adjust")
+				} else if let updateValue {
+					Button("Update Value…", action: updateValue)
+						.buttonStyle(.secondary)
+						.accessibilityIdentifier("reconcile.updateValue")
+				}
 			}
 			Button("Finish") {
 				Task { if await model.finish() { done() } }

@@ -1020,10 +1020,12 @@ fn a_valued_account_reconciles_without_locking_its_value_updates() {
 		brokerage,
 		..
 	} = master("reconcile");
-	let cleared = session
-		.reconciliation(brokerage.clone(), 0)
-		.unwrap()
-		.cleared;
+	let state = session.reconciliation(brokerage.clone(), 0).unwrap();
+	assert!(
+		!state.offers_adjustment,
+		"Update Value fixes a difference, so no adjustment is offered"
+	);
+	let cleared = state.cleared;
 	assert_eq!(
 		cleared, 1_000_000,
 		"the derived rows bring the cleared balance to the value"
@@ -1043,7 +1045,7 @@ fn a_valued_account_reconciles_without_locking_its_value_updates() {
 				statement_balance: cleared + 100,
 			},
 		),
-		"This account's balance is its value. Fix a difference with Update value."
+		"This account's balance is its value. Fix a difference with Update Value."
 	);
 	assert_eq!(
 		changes(&session, &brokerage)
