@@ -91,6 +91,8 @@ public final class PluginAssistant: AssistantAnswering {
 	private let plugin: AssistantPlugin
 	private let asked = AskedQuestion()
 	private let caveats = CaveatSwitch()
+	private let calls = ToolLog()
+	private let repeats = RepeatGuard()
 	private var conversation: Conversation?
 
 	private struct Conversation: @unchecked Sendable {
@@ -111,6 +113,8 @@ public final class PluginAssistant: AssistantAnswering {
 		self.conversation = conversation
 		let asked = asked
 		let context = context
+		let calls = calls
+		let repeats = repeats
 		caveats.set(caveatIntent(question: question))
 		return AsyncThrowingStream { continuation in
 			guard let conversation else {
@@ -126,15 +130,30 @@ public final class PluginAssistant: AssistantAnswering {
 			let running = RunningAnswer()
 			let task = Task {
 				do {
+					if let direct = try await AssistantDirect.answer(question, context: context) {
+						try Task.checkCancellation()
+						continuation.yield(repeats.shown(direct, for: question, grounded: true))
+						continuation.finish()
+						return
+					}
 					guard let prompt = try await Self.prompt(for: question, context: context) else {
 						continuation.yield(AssistantOverflow.line)
 						continuation.finish()
 						return
 					}
 					try Task.checkCancellation()
+					calls.clear()
+					let hasBlock = prompt != question
+					let latest = Latest()
 					running.set(conversation.model.respond(to: prompt) { partial in
+						latest.set(partial)
 						continuation.yield(partial)
 					} finished: { failure in
+						if failure == nil, let answer = latest.text {
+							let grounded = hasBlock || calls.names.contains { $0 != WhatMoNeeAnswersTool().name }
+							let shown = repeats.shown(answer, for: question, grounded: grounded)
+							if shown != answer { continuation.yield(shown) }
+						}
 						continuation.finish(throwing: failure.map { AssistantFailure(message: $0) })
 					})
 				} catch is CancellationError {
@@ -173,7 +192,7 @@ public final class PluginAssistant: AssistantAnswering {
 		let model = entry.conversation(
 			instructions: AssistantPrompt.instructions(today: context.today),
 			tools: tools.map(Self.description),
-			reader: ToolReader(tools)
+			reader: ToolReader(tools, log: calls)
 		)
 		return Conversation(model: model)
 	}
@@ -222,12 +241,15 @@ private final class RunningAnswer: @unchecked Sendable {
 /// Runs a tool the model asked for, by name, with the arguments it filled in.
 final class ToolReader: NSObject, AIPluginReader, Sendable {
 	private let tools: [String: any AssistantTool]
+	private let log: ToolLog
 
-	init(_ tools: [any AssistantTool]) {
+	init(_ tools: [any AssistantTool], log: ToolLog = ToolLog()) {
 		self.tools = Dictionary(tools.map { ($0.name, $0) }) { first, _ in first }
+		self.log = log
 	}
 
 	func read(tool name: String, arguments: [String: Any], reply: @escaping @Sendable (String?, String?) -> Void) {
+		log.add(name)
 		guard let tool = tools[name] else {
 			reply(nil, "There's no \(name) tool.")
 			return
@@ -251,5 +273,53 @@ final class ToolReader: NSObject, AIPluginReader, Sendable {
 			}
 		}
 		return AssistantToolInput(values)
+	}
+}
+
+/// The tools the model called for the answer in flight.
+final class ToolLog: Sendable {
+	private let called = Mutex<[String]>([])
+
+	var names: [String] { called.withLock { $0 } }
+
+	func add(_ name: String) {
+		called.withLock { $0.append(name) }
+	}
+
+	func clear() {
+		called.withLock { $0 = [] }
+	}
+}
+
+/// The model's answer so far.
+private final class Latest: Sendable {
+	private let value = Mutex<String?>(nil)
+
+	var text: String? { value.withLock { $0 } }
+
+	func set(_ text: String) {
+		value.withLock { $0 = text }
+	}
+}
+
+/// AI-15.8: a model answer that only repeats the last one shown, for a
+/// different question and with no figures behind it, becomes the redirect.
+final class RepeatGuard: Sendable {
+	private let last = Mutex<(question: String, answer: String)?>(nil)
+
+	func shown(_ answer: String, for question: String, grounded: Bool) -> String {
+		last.withLock { last in
+			let repeated = last.map { $0.answer == answer && Self.key($0.question) != Self.key(question) } ?? false
+			let shown = !grounded && repeated ? AssistantPrompt.unclear : answer
+			last = (question, shown)
+			return shown
+		}
+	}
+
+	/// AI-14.2's normalization: folded, and only the words.
+	static func key(_ question: String) -> String {
+		question.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+			.split { !$0.isLetter && !$0.isNumber }
+			.joined(separator: " ")
 	}
 }

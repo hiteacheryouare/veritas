@@ -113,6 +113,17 @@ public final class BridgeModel {
 		return try? bridgeConfigSnippet(helperPath: helper.path(percentEncoded: false), budgetId: budgetId)
 	}
 
+	/// The setup as a prompt an AI app can follow itself, from the same snippet.
+	public var setupPrompt: String? {
+		guard let budgetId, let snippet = configSnippet, let serverName = Self.serverName(in: snippet) else { return nil }
+		return MagicMoneyWords.setupPrompt(serverName: serverName, command: helper.path(percentEncoded: false), budgetId: budgetId, snippet: snippet)
+	}
+
+	static func serverName(in snippet: String) -> String? {
+		let object = try? JSONSerialization.jsonObject(with: Data(snippet.utf8)) as? [String: Any]
+		return (object?["mcpServers"] as? [String: Any])?.keys.first
+	}
+
 	public var lastRead: Date? {
 		access.first.flatMap { try? Date($0.at, strategy: .iso8601) }
 	}

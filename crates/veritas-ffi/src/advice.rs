@@ -4,7 +4,7 @@
 
 use crate::names::fold;
 
-const OUT_OF_SCOPE: &[&str] = &[
+pub(crate) const OUT_OF_SCOPE: &[&str] = &[
 	"invest",
 	"investing",
 	"invested",
@@ -210,7 +210,7 @@ const LEFT_OUT_SUBJECTS: &[&str] = &[
 	"month",
 ];
 
-fn words(question: &str) -> Vec<String> {
+pub(crate) fn words(question: &str) -> Vec<String> {
 	fold(question)
 		.replace(['\u{2019}', '\u{2018}'], "'")
 		.split(|c: char| !c.is_alphanumeric())
@@ -219,7 +219,7 @@ fn words(question: &str) -> Vec<String> {
 		.collect()
 }
 
-fn holds(words: &[String], phrases: &[&str]) -> bool {
+pub(crate) fn holds(words: &[String], phrases: &[&str]) -> bool {
 	phrases.iter().any(|phrase| {
 		let parts: Vec<&str> = phrase.split(' ').collect();
 		words.windows(parts.len()).any(|window| {

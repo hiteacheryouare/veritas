@@ -8,6 +8,10 @@ public protocol ReadOnlyBudgetQueries: Sendable {
 	func budgetHabits(today: String) async throws -> BudgetHabits
 	func adviceFigures(today: String) async throws -> AdviceFigures
 	func periodGuard(question: String) async throws -> PeriodGuard
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute
+	func readOnlyKind() async throws -> ReadOnlyKind?
+	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill]
+	func bills(today: String) async throws -> [BillSummary]
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown
 	func balanceSheet(asOf: String) async throws -> BalanceSheet
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn

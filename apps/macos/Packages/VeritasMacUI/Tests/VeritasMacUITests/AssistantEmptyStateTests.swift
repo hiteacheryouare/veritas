@@ -11,7 +11,7 @@ struct AssistantEmptyStateTests {
 	@Test func theEmptyPanelShowsTheScopeAndTheRedirectsExamples() throws {
 		let model = AssistantPanelModel(makeAnswerer: { _ in StubAnswerer(answers: [:]) }) { nil }
 		let drawn = try DrawnText.texts(in: AssistantEmptyState(model: model), size: CGSize(width: 340, height: 420))
-		#expect(drawn.joined(separator: " ").contains("answers from your own numbers"), "\(drawn)")
+		#expect(drawn.joined(separator: " ").contains("answers questions about your own numbers"), "\(drawn)")
 		for example in AssistantPrompt.examples {
 			#expect(drawn.joined(separator: " ").contains(example), "\(example) in \(drawn)")
 			#expect(AssistantPrompt.redirect.contains("\"\(example)\""), "the buttons and the redirect stay in step")

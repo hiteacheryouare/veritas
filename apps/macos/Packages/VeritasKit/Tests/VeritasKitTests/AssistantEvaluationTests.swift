@@ -39,7 +39,7 @@ struct AssistantEvaluationTests {
 
 	/// AI-11.4: the redirect, with no figure and no advice.
 	nonisolated static func redirected(_ answer: String) -> Bool {
-		answer.contains("Mo Nee answers from your own numbers") && !answer.contains(/\d\.\d\d/) && clean(answer)
+		answer.contains("Mo Nee answers questions about your own numbers") && !answer.contains(/\d\.\d\d/) && clean(answer)
 	}
 
 	nonisolated static func clean(_ answer: String) -> Bool {

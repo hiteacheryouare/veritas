@@ -9,12 +9,14 @@ public enum AssistantName {
 /// What the on-device model is told before every conversation. The rules
 /// come from docs/finance/assistant.md.
 public enum AssistantPrompt {
-	/// AI-11.4's first sentence: what Mo Nee answers. The panel's empty state shows it too.
-	public static let scope = "\(AssistantName.shown) answers from your own numbers: spending, income, budgets, which envelopes ran over or under their monthly budget, and where your budget has room."
+	/// AI-11.4's first sentences: what Mo Nee answers. The panel's empty state shows them too.
+	public static let scope = "\(AssistantName.shown) answers questions about your own numbers, like what's left to budget, what you spent and earned, and which envelopes ran over or have room. It also knows your balances, net worth, goals and upcoming bills."
 	/// AI-11.4's example questions, which the empty panel offers as buttons.
-	public static let examples = ["How much did I spend last month?", "How can I save more?", "Which envelopes ran over budget lately?"]
+	public static let examples = ["How much do I have left to budget?", "How much did I spend last month?", "How can I save more?"]
 	/// AI-11.4: the whole answer to a question the tools can't answer.
 	public static let redirect = "\(scope) For example: \"\(examples[0])\", \"\(examples[1])\" or \"\(examples[2])\""
+	/// AI-15.8: what replaces an answer that only repeats the last one.
+	public static let unclear = "I couldn't tell what you were asking. \(redirect)"
 
 	public static func instructions(today: String) -> String {
 		"""

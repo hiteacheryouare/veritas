@@ -818,6 +818,15 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	/// The stub has no core to read the question with, so every question passes.
 	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
 
+	/// The core's own router, given the stub's names.
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute {
+		let sheet = budget.month(Month(date: today) ?? Month(year: 2026, month: 11))
+		let envelopes = sheet.groups.flatMap { [$0.name] + $0.envelopes.map(\.name) }
+		let payees = try await payees().filter { $0.transferAccountId == nil }.map(\.name)
+		let names = AssistantRouteNames(envelopes: envelopes, accounts: accountStore.list().accounts.map(\.name), payees: payees)
+		return try assistantRouteFor(question: question, today: today, names: names)
+	}
+
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
 		CategoryBreakdown(expenseTotal: 0, shown: [], everythingElse: nil, uncategorized: nil)
 	}

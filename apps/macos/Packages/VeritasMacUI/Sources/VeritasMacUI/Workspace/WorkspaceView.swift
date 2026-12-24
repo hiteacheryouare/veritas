@@ -16,6 +16,7 @@ struct WorkspaceView: View {
 	@Environment(\.askWidthLimit) private var askWidthLimit
 	@Environment(AskRoom.self) private var askRoom: AskRoom?
 	@State private var sidebar = NavigationSplitViewVisibility.automatic
+	@State private var refusedOpens = 0
 
 	var body: some View {
 		NavigationSplitView(columnVisibility: $sidebar) {
@@ -117,16 +118,28 @@ struct WorkspaceView: View {
 			.environment(\.identities, model.identities)
 			.environment(\.tagDirectory, model.tagDirectory)
 			.toolbar { WorkspaceToolbar(model: model) }
-			.inspector(isPresented: $model.isAssistantShown) {
+			.inspector(isPresented: assistantShown) {
 				AskView(workspace: model, conversation: conversation)
 					.frame(minHeight: 0, maxHeight: .infinity)
 					.onGeometryChange(for: CGFloat.self) { min(max($0.size.width.rounded(.up), AskRoom.widths.lowerBound), AskRoom.widths.upperBound) } action: { inspectorWidth = $0 }
 					.id(model.overview?.document)
 					.inspectorColumnWidth(min: AskRoom.widths.lowerBound, ideal: min(Size.inspector, askWidthLimit), max: askWidthLimit)
 			}
+			.onChange(of: refusedOpens) {}
 			.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 				assistant?.refresh()
 			}
+	}
+
+	/// The split view may reveal a collapsed inspector on its own, as Mo Nee
+	/// reappearing mid-scroll after it was closed. Only a close passes through;
+	/// a refused open redraws (the `onChange` reads it), so the inspector settles back to closed.
+	private var assistantShown: Binding<Bool> {
+		Binding {
+			model.isAssistantShown
+		} set: { shown in
+			if shown { refusedOpens += 1 } else { model.isAssistantShown = false }
+		}
 	}
 
 	/// Pages that end their signpost once their rows are in.

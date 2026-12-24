@@ -7,7 +7,7 @@ import VeritasCore
 /// become advice, reserved words stay with their figures, and scale notes travel with them.
 struct AssistantRulesTests {
 	@Test func theRedirectIsAI11_4WordForWord() {
-		#expect(AssistantPrompt.redirect == "Mo Nee answers from your own numbers: spending, income, budgets, which envelopes ran over or under their monthly budget, and where your budget has room. For example: \"How much did I spend last month?\", \"How can I save more?\" or \"Which envelopes ran over budget lately?\"")
+		#expect(AssistantPrompt.redirect == "Mo Nee answers questions about your own numbers, like what's left to budget, what you spent and earned, and which envelopes ran over or have room. It also knows your balances, net worth, goals and upcoming bills. For example: \"How much do I have left to budget?\", \"How much did I spend last month?\" or \"How can I save more?\"")
 	}
 
 	@Test func theRedirectComesFromItsToolNotTheInstructions() async throws {

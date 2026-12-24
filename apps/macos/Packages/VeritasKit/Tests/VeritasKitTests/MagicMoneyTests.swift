@@ -24,6 +24,27 @@ struct MagicMoneyTests {
 		#expect(layout.order == [.goals, .budget, .accounts, .bills, .reports, .insights, .magicMoney])
 	}
 
+	@Test func moNeeBesideThePageIsNeverOfferedOverTheAskPage() async {
+		let workspace = await workspace()
+		workspace.go(to: .screen(.budget))
+		workspace.perform(.askMoNee)
+		#expect(workspace.isAssistantShown, "asked for on another page, it opens")
+		workspace.openMagicMoney(.ask)
+		#expect(!workspace.isAssistantShown, "arriving on the Ask page closes it")
+		#expect(!workspace.offersAssistantPanel)
+		workspace.perform(.askMoNee)
+		workspace.isAssistantShown.toggle()
+		#expect(!workspace.isAssistantShown, "the toggle, ⇧⌘A and ⌘K can't open it there")
+		workspace.magicMoneyTab = .connect
+		#expect(workspace.offersAssistantPanel)
+		#expect(!workspace.isAssistantShown, "and it stays closed until asked")
+		workspace.isAssistantShown = true
+		workspace.magicMoneyTab = .ask
+		#expect(!workspace.isAssistantShown, "switching to Ask in the toolbar closes it too")
+		workspace.go(to: .screen(.goals))
+		#expect(!workspace.isAssistantShown, "leaving Ask doesn't open it on its own")
+	}
+
 	@Test func eachPaletteCommandOpensThePartItNames() async {
 		let workspace = await workspace()
 		workspace.perform(.connectAIApp)
