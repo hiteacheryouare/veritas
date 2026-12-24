@@ -741,7 +741,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { accountStore.memory(payeeID) }
 	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation {
-		accountStore.reconciliation(accountID, statement: statementBalance)
+		accountStore.reconciliation(accountID, statement: statementBalance, isValued: !valueStore.history(accountID).isEmpty)
 	}
 
 	let canPlanTransfers = true

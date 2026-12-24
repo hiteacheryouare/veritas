@@ -92,7 +92,7 @@ struct AccountScreenshotTests {
 		let workspace = await workspace()
 		let model = ReconcileModel(workspace: workspace, accountID: "checking")
 		await model.check(214_018)
-		try render(ReconcileBar(model: model, format: MoneyFormat()) {}.frame(width: 1100), named: "reconcile")
+		try render(ReconcileBar(model: model, format: MoneyFormat(), updateValue: nil) {}.frame(width: 1100), named: "reconcile")
 	}
 
 	@Test func payees() async throws {

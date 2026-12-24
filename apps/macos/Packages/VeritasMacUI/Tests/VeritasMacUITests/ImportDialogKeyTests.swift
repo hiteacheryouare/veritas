@@ -20,7 +20,7 @@ struct ImportDialogKeyTests {
 		try await withAllFeaturesBudget { workspace in
 			let before = try await rowIDs(workspace)
 			let model = try bankFileModel(workspace)
-			let window = TakeoverWindow(size: CGSize(width: 1100, height: 760)) { PresentedOnce(size: .large) { ImportTransactionsSheet(model: model) } }
+			let window = TakeoverWindow(size: CGSize(width: 1100, height: 760)) { PresentedOnce(size: ImportTransactionsSheet.size) { ImportTransactionsSheet(model: model) } }
 			defer { window.close() }
 			try #require(await window.until { model.canApply }, "the file reads: \(String(describing: model.problem))")
 			await window.settle(0.3)
@@ -36,7 +36,7 @@ struct ImportDialogKeyTests {
 		try await withAllFeaturesBudget { workspace in
 			let before = try await rowIDs(workspace)
 			let model = try bankFileModel(workspace)
-			let window = TakeoverWindow(size: CGSize(width: 1100, height: 760)) { PresentedOnce(size: .large) { ImportTransactionsSheet(model: model) } }
+			let window = TakeoverWindow(size: CGSize(width: 1100, height: 760)) { PresentedOnce(size: ImportTransactionsSheet.size) { ImportTransactionsSheet(model: model) } }
 			defer { window.close() }
 			try #require(await window.until { model.canApply }, "the file reads: \(String(describing: model.problem))")
 			await window.settle(0.3)

@@ -92,6 +92,8 @@ struct EnvelopePicker: View {
 
 /// Cover overspending from To Budget or an envelope with money left (R-BUD-4).
 struct CoverPopover: View {
+	static let width: CGFloat = 300
+	static let arrowEdge = Edge.leading
 	let screen: BudgetScreenModel
 	let envelope: EnvelopeRow
 	@State private var from: String?
@@ -115,7 +117,7 @@ struct CoverPopover: View {
 			}
 		}
 		.padding(Spacing.s4)
-		.frame(width: 300)
+		.frame(width: Self.width)
 		.containerIdentifier("popover.cover")
 	}
 }

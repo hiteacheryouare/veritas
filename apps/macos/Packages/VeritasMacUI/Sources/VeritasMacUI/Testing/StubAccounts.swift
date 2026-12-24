@@ -270,10 +270,10 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 
-	func reconciliation(_ account: String, statement: Int64) -> Reconciliation {
+	func reconciliation(_ account: String, statement: Int64, isValued: Bool) -> Reconciliation {
 		lock.withLock {
 			let cleared = txns.filter { $0.account == account && $0.cleared }.reduce(0) { $0 + $1.amount }
-			return Reconciliation(cleared: cleared, difference: statement - cleared)
+			return Reconciliation(cleared: cleared, difference: statement - cleared, offersAdjustment: !isValued)
 		}
 	}
 
