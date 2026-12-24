@@ -202,17 +202,6 @@ public final class BudgetSettingsModel {
 		}
 	}
 
-	/// The core forgets the retention between opens, so the app hands it over
-	/// before the first maintenance, which prunes the open snapshot with it.
-	func connectRetention() async {
-		guard let kept = local.snapshotRetention(for: budget) else { return }
-		do {
-			try await session.setRetention(kept)
-		} catch {
-			report(error)
-		}
-	}
-
 	@discardableResult
 	func refreshBackup() async -> Bool {
 		do {

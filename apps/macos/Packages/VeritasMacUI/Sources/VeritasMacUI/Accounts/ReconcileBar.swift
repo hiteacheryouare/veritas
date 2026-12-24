@@ -22,7 +22,7 @@ struct ReconcileBar: View {
 		self.format = format
 		self.updateValue = updateValue
 		self.done = done
-		_statement = State(initialValue: AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader()))
+		_statement = State(initialValue: AmountFieldModel(amount: model.statementBalance ?? 0, style: .commaDot, reader: CoreAmountReader()))
 	}
 
 	static let valueHint = "Update Value sets the whole balance, so uncleared transactions can still leave a difference."
