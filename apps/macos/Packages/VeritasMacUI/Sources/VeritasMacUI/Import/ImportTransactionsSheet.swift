@@ -15,6 +15,11 @@ struct ImportTransactionsSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				Text(ImportWords.intoAccount(file: model.fileName, account: model.accountName))
 					.foregroundStyle(.textSecondary)
+				if model.preview != nil {
+					Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount))
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("import.summary")
+				}
 				content
 				Toggle(ImportWords.markCleared, isOn: $model.markCleared)
 					.toggleStyle(.checkbox).veritasToggle()
@@ -105,10 +110,6 @@ struct ImportTransactionsSheet: View {
 	}
 
 	@ViewBuilder private var footer: some View {
-		Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount))
-			.foregroundStyle(.textSecondary)
-			.lineLimit(2)
-			.accessibilityIdentifier("import.summary")
 		Spacer()
 		Button("Cancel") { dismiss() }
 			.buttonStyle(.secondary)
@@ -175,8 +176,8 @@ private struct RowView: View {
 						.accessibilityLabel(spoken)
 				}
 				Spacer(minLength: Spacing.s3)
-				Text(row.date).foregroundStyle(.textSecondary).accessibilityHidden(true)
-				Text(model.format.currency(row.amount)).font(.figures(.body)).accessibilityHidden(true)
+				Text(row.date).foregroundStyle(.textSecondary).fixedSize().accessibilityHidden(true)
+				Text(model.format.currency(row.amount)).font(.figures(.body)).fixedSize().accessibilityHidden(true)
 			}
 			if case .matched(let existing, let others) = row.status {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
