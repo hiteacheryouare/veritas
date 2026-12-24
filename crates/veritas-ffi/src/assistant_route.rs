@@ -452,6 +452,9 @@ pub(crate) fn route(question: &str, today: CivilDate, names: &RouteNames) -> Ass
 			.collect();
 		holds(&unnamed, &only_to_budget)
 	};
+	if to_budget_cue && !nothing_named {
+		return AssistantRoute::Unrouted;
+	}
 	if to_budget_cue {
 		candidates.push(Candidate::ToBudget);
 	}
@@ -909,6 +912,9 @@ mod tests {
 				Unrouted,
 			),
 			("Any spare money in Dining out?", envelope("Dining out", "")),
+			("Am I overbudgeted on Groceries?", Unrouted),
+			("How much is unassigned in Everyday Checking?", Unrouted),
+			("How much did I spend on Groceries as of today?", Unrouted),
 			("How much is left in Groceries?", envelope("Groceries", "")),
 			("Any extra money in Dining out?", envelope("Dining out", "")),
 			(

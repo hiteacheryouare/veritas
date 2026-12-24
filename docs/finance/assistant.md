@@ -784,9 +784,9 @@ Some questions have one right tool, and the on-device model can fail to pick it.
 - **Never routed:** a question with advice intent (AI-14.2) or caveat intent (AI-11.7), a question holding an AI-14.2 out-of-scope word outside a name, a question naming a payee that is not also an envelope, group or account, and a question naming two or more different envelopes, groups or accounts (`afford` excepted).
 - **Every word must be understood** (every route except `afford`). After names, cues and one period are taken out, every remaining word is one of the common words or one of that route's extra words. Any other word leaves the question unrouted. This stops a route from dropping "except", "at", "average", "why" or "next week" and answering a different question.
   - **Common words:** `a`, `all`, `am`, `an`, `and`, `any`, `anything`, `are`, `be`, `been`, `budget`, `by`, `can`, `category`, `categories`, `did`, `do`, `does`, `envelope`, `envelopes`, `for`, `group`, `has`, `have`, `how`, `hows`, `i`, `in`, `is`, `it`, `m`, `many`, `me`, `money`, `much`, `my`, `of`, `on`, `our`, `please`, `re`, `s`, `show`, `so`, `still`, `tell`, `that`, `the`, `there`, `to`, `total`, `us`, `ve`, `was`, `we`, `what`, `whats`, `which`, `yet`.
-  - **Now words** (today, the current month): `now`, `right now`, `currently`, `current`, `today`, `at the moment`, `at this moment`, `at this time`, `as of today`, `as of now`. The spending route takes none of `today` or `as of today` as a now word: "spent today" is one day's spending, so `today` is its period and `resolvePeriod` reads it as that day.
+  - **Now words** (today, the current month): `now`, `right now`, `currently`, `current`, `today`, `at the moment`, `at this moment`, `at this time`, `as of today`, `as of now`. The spending route takes none of `today` or `as of today` as a now word: "spent today" is one day's spending, so `today` is its period and `resolvePeriod` reads it as that day. `resolvePeriod` does not read `as of today`, so a spending question with those words is unrouted.
   - **Period words:** the AI-6 words, taken as one unbroken run and resolved by `resolvePeriod`. Two separate runs, or a run it refuses, leave the question unrouted.
-- **One route.** A question with cues for two routes is unrouted. The one exception: a To Budget cue beats `how much money do i have`. A To Budget cue counts beside a name too, except `free money`, `spare money` and `extra money`, which are envelope cues there, so "How much is in Groceries and what's left to budget?" is unrouted rather than half answered.
+- **One route.** A question with cues for two routes is unrouted. The one exception: a To Budget cue beats `how much money do i have`. The To Budget route takes no name. A To Budget cue beside an envelope, group or account name leaves the question unrouted, whether or not another route's cue is there: "How much is in Groceries and what's left to budget?" and "Am I overbudgeted on Groceries?" are both unrouted. `free money`, `spare money` and `extra money` are the exception: beside an envelope or group they are envelope cues.
 - **A name that is both** an envelope or group and an account leaves the question unrouted: the router can't tell which one is meant.
 
 ### AI-15.2 Routes
@@ -835,7 +835,7 @@ Argument `period`. Listed envelopes are the `EnvelopeRow`s with `tone == overspe
 
 When none: `No envelope is overspent in <Month YYYY>.` then `Hidden envelopes aren't included.` The second line is the scope of the claim (AI-11.7 item 3). It names hidden envelopes only, because goals and envelopes with no budget are included here.
 
-The one-month and out-of-range lines of AI-15.3 apply. In a tracking budget the only line is `This is a tracking budget, so overspent envelopes aren't listed.`
+The one-month and out-of-range lines of AI-15.3 apply, here and to the `budget` tool, routed or not. In a tracking budget the only line is `This is a tracking budget, so overspent envelopes aren't listed.`
 
 ### AI-15.5 `upcomingBills`
 
@@ -908,6 +908,7 @@ The names in this budget are envelopes Groceries, Dining out, Fun Money, a group
 | What did I spend on bills last month? | spending, group Bills |
 | How much did I spend at Costco on Groceries? | unrouted (payee) |
 | How much did I spend on everything except Groceries? | unrouted (`except`) |
+| Am I overbudgeted on Groceries? / How much is unassigned in Everyday Checking? | unrouted (To Budget beside a name) |
 | How much can I spend on Groceries? / How much do I have to spend on Groceries? / How much do I still have to pay for Groceries? | unrouted (not yet spent) |
 | What bills are coming up? | upcoming bills |
 | What bills are due next month? | unrouted (period) |
