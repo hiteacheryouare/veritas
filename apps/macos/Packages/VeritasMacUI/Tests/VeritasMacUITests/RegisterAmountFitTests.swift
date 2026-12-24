@@ -26,28 +26,13 @@ struct RegisterAmountFitTests {
 
 	@Test(arguments: registers, Sidebar.allCases)
 	func everyAmountShowsInFullAt1280(destination: Destination, sidebar: Sidebar) async throws {
-		_ = NSApplication.shared
-		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
-		await workspace.reopen(document: StubLaunch.budgetDocument)
-		workspace.go(to: destination)
 		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
-		let view = WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults))
 		let besideWidth = Size.sidebar + 1
 		func width(_ window: CGFloat) -> CGFloat { sidebar == .beside ? window - besideWidth : window }
-		let hosting: NSViewController = sidebar == .beside
-			? NSHostingController(rootView: view.page)
-			: NSHostingController(rootView: view)
-		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: width(1280), height: 800), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-		window.animationBehavior = .none
-		window.isReleasedWhenClosed = false
-		window.alphaValue = 0
-		window.ignoresMouseEvents = true
+		let window = await workspace(at: destination, pageOnly: sidebar == .beside, width: width(1280), defaults: defaults)
 		defer { window.close() }
-		window.contentViewController = hosting
-		window.setContentSize(CGSize(width: width(1280), height: 800))
-		window.orderFront(nil)
 
 		let first = try await settledFit(in: window)
 		#expect(first.problems.isEmpty, "\(destination), sidebar \(sidebar), first layout: \(first.problems)")
@@ -58,17 +43,31 @@ struct RegisterAmountFitTests {
 		window.setContentSize(CGSize(width: width(1280), height: 800))
 		let again = try await settledFit(in: window)
 		#expect(again.problems.isEmpty, "\(destination), sidebar \(sidebar), after a resize: \(again.problems)")
-		let figures: Set = ["cleared", "date", "amount", "balance"]
-		#expect(again.widths.filter { figures.contains($0.key) } == first.widths.filter { figures.contains($0.key) }, "dates and figures keep their width")
 		if again.clip == first.clip {
 			#expect(again.widths == first.widths, "the same room lays out the same: \(first.widths), then \(again.widths)")
 		} else {
-			// On macOS 27.0.1 the sidebar beside the page can settle a few points off after a resize.
-			let shares = { (fit: Fit) in fit.widths.filter { !figures.contains($0.key) }.mapValues { $0 / fit.textRoom } }
-			for (column, share) in shares(first) {
-				#expect(abs((shares(again)[column] ?? 0) - share) < 0.01, "\(column) keeps its share of the text columns' room: \(first.widths) in \(first.clip), then \(again.widths) in \(again.clip)")
-			}
+			// On macOS 27.0.1 the sidebar beside the page can settle at another width after a resize, leaving the register other room.
+			let fresh = try await firstLayout(of: destination, withRoom: again.clip, defaults: defaults)
+			#expect(fresh.widths == again.widths, "the same room lays out the same, whatever came before: \(fresh.widths) when opened with \(fresh.clip), \(again.widths) after a resize from \(first.clip) to \(again.clip)")
 		}
+	}
+
+	@Test func aPageOpenedWithTheRoomAResizeLeftLaysOutAsTheResizedOne() async throws {
+		let suite = "veritas-register-amount-fit-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let destination = Destination.account(id: "checking")
+		let window = await workspace(at: destination, pageOnly: true, width: 800, defaults: defaults)
+		defer { window.close() }
+		_ = try await settledFit(in: window)
+		window.setContentSize(CGSize(width: 1500, height: 800))
+		_ = try await settledFit(in: window)
+		window.setContentSize(CGSize(width: 950, height: 800))
+		let resized = try await settledFit(in: window)
+		#expect(try #require(resized.widths["amount"]) < RegisterTable.Column.amount.width, "the figures gave Notes and Payee room: \(resized.widths)")
+		let fresh = try await firstLayout(of: destination, withRoom: resized.clip, defaults: defaults)
+		#expect(fresh.clip == resized.clip)
+		#expect(fresh.widths == resized.widths, "\(fresh.widths), then \(resized.widths)")
 	}
 
 	@Test func textColumnsShareTheRoomInProportionDownToTheirMinimum() {
@@ -279,6 +278,38 @@ struct RegisterAmountFitTests {
 		#expect(settings.registerColumnWidths(for: StubLaunch.budgetDocument, register: "account:checking").isEmpty)
 	}
 
+	private func workspace(at destination: Destination, pageOnly: Bool, width: CGFloat, defaults: UserDefaults) async -> NSWindow {
+		_ = NSApplication.shared
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		workspace.go(to: destination)
+		let view = WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults))
+		let hosting: NSViewController = pageOnly ? NSHostingController(rootView: view.page) : NSHostingController(rootView: view)
+		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 800), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		window.animationBehavior = .none
+		window.isReleasedWhenClosed = false
+		window.alphaValue = 0
+		window.ignoresMouseEvents = true
+		window.contentViewController = hosting
+		window.setContentSize(CGSize(width: width, height: 800))
+		window.orderFront(nil)
+		return window
+	}
+
+	/// The page alone, in a new window sized so the register has `room` across, as first laid out.
+	private func firstLayout(of destination: Destination, withRoom room: CGFloat, defaults: UserDefaults) async throws -> Fit {
+		var width = room
+		var fit = Fit(problems: [], rows: 0, widths: [:])
+		for _ in 0..<3 where fit.clip != room {
+			let window = await workspace(at: destination, pageOnly: true, width: width, defaults: defaults)
+			defer { window.close() }
+			fit = try await settledFit(in: window)
+			width += room - fit.clip
+		}
+		try #require(fit.clip == room, "no page width leaves the register \(room) across")
+		return fit
+	}
+
 	private func register(_ scope: RegisterScope, settings: any LocalBudgetSettings = InMemoryBudgetSettings()) async throws -> (NSWindow, RegisterNSTable) {
 		_ = NSApplication.shared
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: settings, format: MoneyFormat())
@@ -324,9 +355,6 @@ struct RegisterAmountFitTests {
 		var rows: Int
 		var widths: [String: CGFloat]
 		var clip: CGFloat = 0
-		var textRoom: CGFloat {
-			widths.filter { !["cleared", "date", "amount", "balance"].contains($0.key) }.values.reduce(0, +)
-		}
 	}
 
 	private func settledFit(in window: NSWindow) async throws -> Fit {

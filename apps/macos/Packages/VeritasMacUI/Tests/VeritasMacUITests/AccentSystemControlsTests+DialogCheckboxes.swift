@@ -81,7 +81,6 @@ extension AccentSystemControlsTests {
 		host.frame.size = size
 		window.setContentSize(size)
 		window.contentView = host
-		window.makeKey()
 		host.layoutSubtreeIfNeeded()
 		return host
 	}
