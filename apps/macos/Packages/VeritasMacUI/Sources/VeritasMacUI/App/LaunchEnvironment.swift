@@ -138,7 +138,7 @@ enum LaunchEnvironment {
 	/// they pass `-VeritasLaunchSplash YES`, and then only the first window gets
 	/// it; they get the first launch's draw-on, or every launch's logo with
 	/// `-VeritasLaunchSeen YES`. `-VeritasSplashHold YES` holds that logo until
-	/// a click or key skips it.
+	/// a click or key skips it; a number of seconds holds it that long.
 	@MainActor static func launchSplash() -> LaunchSplash? {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn {
@@ -147,7 +147,9 @@ enum LaunchEnvironment {
 			guard UserDefaults.standard.bool(forKey: "VeritasLaunchSplash"), let defaults = UserDefaults(suiteName: "veritas-ui-test-launch") else { return nil }
 			defaults.removePersistentDomain(forName: "veritas-ui-test-launch")
 			defaults.set(UserDefaults.standard.bool(forKey: "VeritasLaunchSeen"), forKey: LaunchSplash.drawnOnKey)
-			let hold = UserDefaults.standard.bool(forKey: "VeritasSplashHold") ? Duration.seconds(60) : nil
+			let holdSeconds = UserDefaults.standard.string(forKey: "VeritasSplashHold").flatMap(Double.init)
+				?? (UserDefaults.standard.bool(forKey: "VeritasSplashHold") ? 60 : 0)
+			let hold = holdSeconds > 0 ? Duration.seconds(holdSeconds) : nil
 			return LaunchSplash(defaults: defaults, reduceMotion: Motion.systemReducesMotion, hold: hold)
 		}
 		#endif
