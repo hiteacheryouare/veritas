@@ -88,10 +88,12 @@ struct BridgeModelTests {
 
 	@Test func theSnippetNamesTheBundledHelperUnlessGivenAnother() async throws {
 		let bundled = model()
+		defer { bundled.stop() }
 		await bundled.start()
 		#expect(try #require(bundled.configSnippet).contains(BridgeModel.bundledHelper.path(percentEncoded: false)))
 		let sample = URL(filePath: "/Applications/Veritas.app/Contents/MacOS/veritas-mcp")
 		let given = BridgeModel(session: session, root: root, defaults: defaults, helper: sample)
+		defer { given.stop() }
 		await given.start()
 		let snippet = try #require(given.configSnippet)
 		#expect(snippet.contains(sample.path(percentEncoded: false)))
