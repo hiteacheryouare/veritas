@@ -102,9 +102,13 @@ enum LaunchEnvironment {
 		guard StubLaunch.current != nil || RealCoreLaunch.isOn, let defaults = UserDefaults(suiteName: "veritas-ui-test-prefs") else { return }
 		defaults.removePersistentDomain(forName: "veritas-ui-test-prefs")
 		let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-		for (key, value) in arguments where AppPreferences.keyPrefixes.contains(where: key.hasPrefix) {
+		let preferenceArguments = arguments.filter { key, _ in AppPreferences.keyPrefixes.contains(where: key.hasPrefix) }
+		for (key, value) in preferenceArguments {
 			defaults.set(value, forKey: key)
 		}
+		// Every suite reads the argument domain first, so a launch argument would hide what the app writes later.
+		UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
+		UserDefaults.standard.setVolatileDomain(arguments.filter { preferenceArguments[$0.key] == nil }, forName: UserDefaults.argumentDomain)
 		// UI tests were written against one month on screen. A journey through
 		// several passes `-budget.monthCount` itself, 0 for Auto.
 		if arguments[BudgetMonthCount.key] == nil {
