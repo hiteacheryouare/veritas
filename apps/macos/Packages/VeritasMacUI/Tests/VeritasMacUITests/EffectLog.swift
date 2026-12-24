@@ -19,13 +19,15 @@ final class EffectLog {
 		host.display()
 	}
 
-	/// Waits for `condition`, letting the view update between looks.
+	/// Waits for `condition`, letting the view update between looks. The limit is spent in looks, not
+	/// wall time: a stalled main actor can outlast any deadline, and the work being waited for then
+	/// queues behind the look that wakes first.
 	static func until(_ host: NSView, _ limit: Duration = patience, _ condition: () -> Bool) async -> Bool {
-		let clock = ContinuousClock()
-		let end = clock.now + limit
-		while !condition(), clock.now < end {
+		let look: Duration = .milliseconds(20)
+		for _ in 0..<Int((limit / look).rounded(.up)) {
+			if condition() { return true }
 			settle(host)
-			try? await Task.sleep(for: .milliseconds(20))
+			try? await Task.sleep(for: look)
 		}
 		return condition()
 	}

@@ -23,33 +23,33 @@ struct ConditionsEditor: View {
 		ForEach(Array(conditions.indices), id: \.self) { index in
 			let condition = conditions[index]
 			if FilterChoices.isEditable(condition) {
-				// The value gets its own full-width line: beside two pickers it had no room in the 340pt report editor.
-				VStack(alignment: .leading, spacing: Spacing.s1) {
-					// Actual's longest operator names ("is greater than or equals") don't fit beside the field in the 340pt report editor.
-					ViewThatFits(in: .horizontal) {
-						HStack(spacing: Spacing.s2) {
-							fieldPicker(index, condition)
-							opPicker(index, condition)
-							Spacer(minLength: 0)
-							removeButton(index)
-						}
-						VStack(alignment: .leading, spacing: Spacing.s1) {
+				// Remove trails the whole filter at its bottom, so Tab reaches it after the value.
+				HStack(alignment: .bottom, spacing: Spacing.s2) {
+					// The value gets its own line: beside two pickers it had no room in the 340pt report editor.
+					VStack(alignment: .leading, spacing: Spacing.s1) {
+						// Actual's longest operator names ("is greater than or equals") don't fit beside the field in the 340pt report editor.
+						ViewThatFits(in: .horizontal) {
 							HStack(spacing: Spacing.s2) {
 								fieldPicker(index, condition)
+								opPicker(index, condition)
 								Spacer(minLength: 0)
-								removeButton(index)
 							}
-							opPicker(index, condition)
+							VStack(alignment: .leading, spacing: Spacing.s1) {
+								fieldPicker(index, condition)
+								opPicker(index, condition)
+							}
 						}
+						FilterValueEditor(
+							value: Binding(get: { conditions[safe: index]?.value ?? .nothing }, set: { value in if conditions.indices.contains(index) { conditions[index].value = value } }),
+							field: condition.field,
+							kind: FilterChoices.choice(for: condition.field)?.valueKind(for: condition.op),
+							names: names,
+							style: style
+						)
+						.id("\(index).\(condition.field).\(condition.op)")
 					}
-					FilterValueEditor(
-						value: Binding(get: { conditions[safe: index]?.value ?? .nothing }, set: { value in if conditions.indices.contains(index) { conditions[index].value = value } }),
-						field: condition.field,
-						kind: FilterChoices.choice(for: condition.field)?.valueKind(for: condition.op),
-						names: names,
-						style: style
-					)
-					.id("\(index).\(condition.field).\(condition.op)")
+					.frame(maxWidth: .infinity, alignment: .leading)
+					removeButton(index)
 				}
 			} else {
 				HStack(spacing: Spacing.s2) {
