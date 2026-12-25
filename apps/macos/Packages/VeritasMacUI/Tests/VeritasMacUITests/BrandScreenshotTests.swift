@@ -98,11 +98,12 @@ struct BrandScreenshotTests {
 		#expect(!overview.isLiability("unknown"))
 	}
 
-	/// The byline is Ryan's, word for word, and both names it credits hold the license's copyright.
+	/// The byline and the license line are Ryan's, word for word, and both names the byline credits hold the copyright.
 	@Test func aboutCreditsTheLicensesHolders() throws {
 		#expect(AboutView.copyright == "© 2026 Lattice & Company, and Ryan Mullin")
 		let license = try String(contentsOf: Self.output.appending(path: "../../../LICENSE").standardizedFileURL, encoding: .utf8)
 		let holders = try #require(license.split(whereSeparator: \.isNewline).first { $0.hasPrefix("Copyright ") })
+		#expect(holders == "Copyright 2026 Lattice & Company, Ryan Mullin, and contributors.")
 		for name in ["Lattice & Company", "Ryan Mullin"] {
 			#expect(holders.contains(name), "\(name) in \(holders)")
 		}
