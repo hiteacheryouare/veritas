@@ -22,6 +22,7 @@ struct EndedBills: View {
 						.foregroundStyle(.textTertiary)
 						.frame(width: 12)
 					SectionTitle(BillWords.ended)
+						.fixedSize()
 					Text("\(bills.count)")
 						.font(.figures(.body))
 						.foregroundStyle(.textSecondary)
@@ -33,10 +34,8 @@ struct EndedBills: View {
 			.accessibilityValue(isExpanded ? "expanded" : "collapsed")
 			.accessibilityIdentifier("bills.ended")
 			if isExpanded {
-				BillLane("", id: "bills.endedCards") {
-					ForEach(bills, id: \.id) { bill in
-						StoppedBillCard(bill: bill, model: model)
-					}
+				BillLane("", id: "bills.endedCards", items: bills, itemID: \.id) { bill in
+					StoppedBillCard(bill: bill, model: model)
 				}
 				.motionTransition(.reveal)
 			}

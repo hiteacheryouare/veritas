@@ -19,12 +19,7 @@ enum BillLook {
 		switch card.status {
 		case .missed: self = .missed
 		case .due: self = .dueToday
-		default:
-			if card.receives {
-				self = .expected
-			} else {
-				self = card.autoPost ? .addsItself : .due
-			}
+		default: self = card.receives ? .expected : .due
 		}
 	}
 
@@ -77,7 +72,7 @@ enum BillLook {
 		case .missed: "missed"
 		case .dueToday: "due today"
 		case .due: "due"
-		case .addsItself: nil
+		case .addsItself: BillWords.addsItself.lowercased()
 		case .expected: "expected"
 		case .paid: "paid"
 		case .received: "received"
@@ -96,6 +91,8 @@ extension PaidBillCard {
 
 /// A bill's amount with its state: icon, "about", the figures, then the word,
 /// all in the state's ink. A bill with no amount reads "Missed, no amount".
+/// Figures are never scaled or cut: when the line doesn't fit, the word drops
+/// to a second line, and then a range breaks after "to".
 struct BillMoney: View {
 	let figure: BillFigure
 	let look: BillLook
@@ -108,34 +105,85 @@ struct BillMoney: View {
 	var body: some View {
 		let words = BillWords.figure(figure, format: format)
 		let word = word ?? look.word
+		Group {
+			if let figures = words.figures {
+				ViewThatFits(in: .horizontal) {
+					withSymbol {
+						HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+							qualifier(words.qualifier)
+							figuresText(figures)
+							wordText(word)
+						}
+					}
+					withSymbol {
+						VStack(alignment: .leading, spacing: Spacing.s0) {
+							HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+								qualifier(words.qualifier)
+								figuresText(figures)
+							}
+							wordText(word)
+						}
+					}
+					if let ends = BillWords.rangeEnds(figure, format: format) {
+						withSymbol {
+							VStack(alignment: .leading, spacing: Spacing.s0) {
+								HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+									qualifier(words.qualifier)
+									figuresText(ends.low)
+								}
+								HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+									figuresText(ends.high)
+									wordText(word)
+								}
+							}
+						}
+					}
+				}
+			} else if words.note != nil {
+				withSymbol {
+					Text(BillWords.noAmount(word))
+						.font(.text(.body, weight: .medium))
+						.fixedSize()
+				}
+			}
+		}
+		.foregroundStyle(look.ink)
+		.accessibilityElement(children: .combine)
+	}
+
+	private func withSymbol(@ViewBuilder _ content: () -> some View) -> some View {
 		HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
 			if let symbol = look.symbol {
 				Image(systemName: symbol)
 					.font(.text(.body, weight: .semibold))
 					.accessibilityHidden(true)
 			}
-			if let qualifier = words.qualifier {
-				Text(qualifier)
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
-			}
-			if let figures = words.figures {
-				Text(figures)
-					.font(.figures(size, weight: quiet ? .medium : .semibold))
-					.foregroundStyle(quiet ? AnyShapeStyle(.textSecondary) : AnyShapeStyle(look.ink))
-					.lineLimit(1)
-					.minimumScaleFactor(0.7)
-			} else if words.note != nil {
-				Text(BillWords.noAmount(word))
-					.font(.text(.body, weight: .medium))
-			}
-			if words.figures != nil, let word {
-				Text(word)
-					.font(.text(.body))
-			}
+			content()
 		}
-		.foregroundStyle(look.ink)
-		.accessibilityElement(children: .combine)
+	}
+
+	@ViewBuilder private func qualifier(_ qualifier: String?) -> some View {
+		if let qualifier {
+			Text(qualifier)
+				.font(.text(.body))
+				.foregroundStyle(.textSecondary)
+				.fixedSize()
+		}
+	}
+
+	private func figuresText(_ figures: String) -> some View {
+		Text(figures)
+			.font(.figures(size, weight: quiet ? .medium : .semibold))
+			.foregroundStyle(quiet ? AnyShapeStyle(.textSecondary) : AnyShapeStyle(look.ink))
+			.fixedSize()
+	}
+
+	@ViewBuilder private func wordText(_ word: String?) -> some View {
+		if let word {
+			Text(word)
+				.font(.text(.body))
+				.fixedSize()
+		}
 	}
 }
 
@@ -152,8 +200,8 @@ struct BillCardHead<Menu: View>: View {
 				GoalIconView(icon: icon, size: 14)
 			}
 			Text(name)
-				.font(.text(.body, weight: .semibold))
-				.lineLimit(1)
+				.font(.text(.heading, weight: .semibold))
+				.lineLimit(2)
 				.frame(maxWidth: .infinity, alignment: .leading)
 			MoreMenu("More for \(name)", identifier: menuIdentifier) { menu() }
 				.labelStyle(.iconOnly)
@@ -206,8 +254,9 @@ struct BillCardView: View {
 			foot
 		}
 		.padding(Spacing.s4)
-		.frame(maxWidth: .infinity, minHeight: BillCardView.minHeight, alignment: .topLeading)
+		.frame(maxWidth: .infinity, minHeight: BillCardView.minHeight, maxHeight: .infinity, alignment: .topLeading)
 		.cardSurface(tone: look.tone)
+		.reportsFrame("\(id).card")
 		.overlay {
 			RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.focusRing, lineWidth: 2).opacity(isSelected ? 1 : 0)
 		}
@@ -238,9 +287,9 @@ struct BillCardView: View {
 					.buttonStyle(.ghost)
 					.controlSize(.small)
 					.fixedSize()
+					.reportsFrame("\(id).markPaid")
 					.disabled(model.isReadOnly)
 					.padding(.leading, -Spacing.s2)
-					.reportsFrame("\(id).markPaid")
 					.accessibilityIdentifier("\(id).markPaid")
 			}
 		}
@@ -277,8 +326,9 @@ struct BillCardView: View {
 	}
 
 	private var accessibilityText: String {
-		let money = BillWords.cardSpoken(card.amount, state: BillWords.cardWord(card) ?? (card.autoPost ? BillWords.addsItself.lowercased() : nil), format: model.format)
-		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today)]
+		let money = BillWords.cardSpoken(card.amount, state: BillWords.cardWord(card), format: model.format)
+		let postsItself = card.autoPost && card.status == .upcoming ? BillWords.addsItself : nil
+		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), postsItself]
 			.compactMap(\.self).joined(separator: ", ")
 	}
 }
@@ -325,8 +375,9 @@ struct PaidCardView: View {
 			}
 		}
 		.padding(Spacing.s4)
-		.frame(maxWidth: .infinity, minHeight: BillCardView.minHeight, alignment: .topLeading)
+		.frame(maxWidth: .infinity, minHeight: BillCardView.minHeight, maxHeight: .infinity, alignment: .topLeading)
 		.cardSurface()
+		.reportsFrame("\(id).card")
 		.contentShape(.rect)
 		.onTapGesture { if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } } }
 		.accessibilityElement(children: .contain)
@@ -357,8 +408,7 @@ struct StoppedBillCard: View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			BillCardHead(icon: bill.icon, name: name, menuIdentifier: "\(id).more") { menu }
 			if let amount {
-				BillAmountLabel(amount: amount, isIncome: bill.isIncome, format: model.format)
-					.foregroundStyle(.textSecondary)
+				BillMoney(figure: BillFigure(stated: amount), look: .stopped, format: model.format, quiet: true)
 					.padding(.top, Spacing.s1)
 			}
 			if let repeats = bill.draft.map({ BillWords.short($0.date) }) {
@@ -366,23 +416,19 @@ struct StoppedBillCard: View {
 					.foregroundStyle(.textSecondary)
 			}
 			Spacer(minLength: Spacing.s2)
-			HStack {
-				Text(BillWords.state(bill.state))
-					.font(.text(.caption))
-					.foregroundStyle(.textSecondary)
-				Spacer(minLength: 0)
-				Button("Resume") { Task { await model.resume(bill.id) } }
-					.buttonStyle(.ghost)
-					.controlSize(.small)
-					.fixedSize()
-					.disabled(model.isReadOnly)
-					.accessibilityIdentifier("\(id).resume")
-			}
-			.frame(minHeight: Size.controlSmall)
+			Button("Resume") { Task { await model.resume(bill.id) } }
+				.buttonStyle(.ghost)
+				.controlSize(.small)
+				.fixedSize()
+				.disabled(model.isReadOnly)
+				.padding(.leading, -Spacing.s2)
+				.accessibilityIdentifier("\(id).resume")
+				.frame(minHeight: Size.controlSmall)
 		}
 		.padding(Spacing.s4)
-		.frame(maxWidth: .infinity, minHeight: BillCardView.minHeight - Spacing.s6, alignment: .topLeading)
+		.frame(maxWidth: .infinity, minHeight: BillCardView.minHeight - Spacing.s6, maxHeight: .infinity, alignment: .topLeading)
 		.cardSurface()
+		.reportsFrame("\(id).card")
 		.contentShape(.rect)
 		.onTapGesture { if canEdit { Task { await model.edit(bill) } } }
 		.contextMenu { menu }
@@ -431,16 +477,27 @@ struct BillsSummary: View {
 			Text(label)
 				.foregroundStyle(.textSecondary)
 				.lineLimit(1)
-			HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
-				if let qualifier = words.qualifier {
-					Text(qualifier)
-						.foregroundStyle(.textSecondary)
+			if let figures = words.figures {
+				ViewThatFits(in: .horizontal) {
+					HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+						summaryQualifier(words.qualifier)
+						summaryFigures(figures, ink: ink)
+					}
+					if let ends = BillWords.rangeEnds(figure, format: format) {
+						VStack(alignment: .leading, spacing: Spacing.s0) {
+							HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+								summaryQualifier(words.qualifier)
+								summaryFigures(ends.low, ink: ink)
+							}
+							summaryFigures(ends.high, ink: ink)
+						}
+					}
 				}
-				Text(words.figures ?? words.note ?? "")
-					.font(words.figures == nil ? .text(.heading, weight: .semibold) : .figures(.title, weight: .semibold))
+				.reportsFrame("\(id).figure")
+			} else {
+				Text(words.note ?? "")
+					.font(.text(.heading, weight: .semibold))
 					.foregroundStyle(ink ?? Color.textPrimary)
-					.lineLimit(1)
-					.minimumScaleFactor(0.7)
 			}
 			if words.figures != nil, let note = words.note {
 				Text(note)
@@ -451,9 +508,25 @@ struct BillsSummary: View {
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s4)
 		.frame(maxWidth: .infinity, alignment: .leading)
+		.reportsFrame(id)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(label)
 		.accessibilityValue(BillWords.spoken(figure, format: format))
 		.accessibilityIdentifier(id)
+	}
+
+	@ViewBuilder private func summaryQualifier(_ qualifier: String?) -> some View {
+		if let qualifier {
+			Text(qualifier)
+				.foregroundStyle(.textSecondary)
+				.fixedSize()
+		}
+	}
+
+	private func summaryFigures(_ figures: String, ink: Color?) -> some View {
+		Text(figures)
+			.font(.figures(.title, weight: .semibold))
+			.foregroundStyle(ink ?? Color.textPrimary)
+			.fixedSize()
 	}
 }

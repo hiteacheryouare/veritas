@@ -238,6 +238,13 @@ public enum BillWords {
 		return (figures != nil && figure.about ? "about" : nil, figures, note)
 	}
 
+	/// A range's two ends, so a card can break "2,400.00 to" from "2,600.00"
+	/// rather than cut either. `nil` for a single figure or no amount.
+	public static func rangeEnds(_ figure: BillFigure, format: MoneyFormat) -> (low: String, high: String)? {
+		guard figure.low != figure.high, self.figure(figure, format: format).figures != nil else { return nil }
+		return ("\(format.amount(figure.low)) to", format.amount(figure.high))
+	}
+
 	/// The words that read a figure aloud.
 	public static func spoken(_ figure: BillFigure, format: MoneyFormat) -> String {
 		let words = Self.figure(figure, format: format)
@@ -284,17 +291,19 @@ public enum BillWords {
 	}
 
 	/// The word beside an active card's amount (BL-6 rule 7). A card holding
-	/// missed dates and today's says "due", which is true of all of it.
-	public static func cardWord(_ card: BillCard) -> String? {
+	/// missed dates and today's says "due", which is true of all of it. An
+	/// auto-post bill says "due" too: its foot says it auto-posts.
+	public static func cardWord(_ card: BillCard) -> String {
 		switch card.status {
 		case .missed: card.dueToday ? "due" : "missed"
 		case .due: card.receives ? "expected today" : "due today"
-		default: card.receives ? "expected" : card.autoPost ? nil : "due"
+		default: card.receives ? "expected" : "due"
 		}
 	}
 
-	/// A card's date line: "Wed, Dec 30", "Today", "Dec 22" for one missed date,
-	/// "3 missed since Dec 3", and ", plus today's" when today's date is on the card too.
+	/// A card's date line: "Wed, Dec 30", "Dec 25" for today's date (the word
+	/// already says today), "Dec 22" for one missed date, "3 missed since Dec 3",
+	/// and ", plus today's" when today's date is on the card too.
 	public static func cardDate(_ card: BillCard, today: String) -> String {
 		let first = day(card.date, today: today)
 		let missed: String? = switch card.missedCount {
@@ -302,7 +311,7 @@ public enum BillWords {
 		case 1: first
 		default: "\(card.missedCount) missed since \(first)"
 		}
-		guard let missed else { return card.status == .due ? "Today" : weekdayDay(card.date, today: today) }
+		guard let missed else { return card.status == .due ? first : weekdayDay(card.date, today: today) }
 		return card.dueToday ? "\(missed), plus today's" : missed
 	}
 
@@ -359,7 +368,8 @@ public enum BillWords {
 		}
 	}
 
-	/// An upcoming auto-post card's foot, in place of Mark Paid….
+	/// An upcoming auto-post card's foot, in place of Mark Paid…, and lowercased
+	/// as the word beside the amount on a timeline row, which has no foot.
 	public static let addsItself = "Auto-posts"
 
 	public static func status(_ status: BillStatus, isIncome: Bool) -> String {
@@ -378,5 +388,17 @@ private extension String {
 	/// "last day" inside a list such as "3rd and last day".
 	var lowercasedLast: String {
 		hasPrefix("Last") ? "l" + dropFirst() : self
+	}
+}
+
+extension BillFigure {
+	/// A bill's stated amount as a figure, for a card that isn't counting
+	/// occurrences: a paused or ended bill.
+	public init(stated amount: BillAmount) {
+		switch amount.magnitudes {
+		case .exact(let amount): self.init(low: amount, high: amount, about: false, noAmountCount: 0)
+		case .about(let amount): self.init(low: amount, high: amount, about: true, noAmountCount: 0)
+		case .between(let low, let high): self.init(low: min(low, high), high: max(low, high), about: false, noAmountCount: 0)
+		}
 	}
 }

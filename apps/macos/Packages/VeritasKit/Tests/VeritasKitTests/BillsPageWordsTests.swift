@@ -43,6 +43,10 @@ struct BillsPageWordsTests {
 		let range = BillWords.figure(BillFigure(low: 240_000, high: 260_000, about: true, noAmountCount: 0), format: format)
 		#expect(range.qualifier == "about")
 		#expect(range.figures == "\(format.amount(240_000)) to \(format.amount(260_000))", "a range is never shown as its middle")
+		let ends = BillWords.rangeEnds(BillFigure(low: 240_000, high: 260_000, about: true, noAmountCount: 0), format: format)
+		#expect(ends?.low == "\(format.amount(240_000)) to")
+		#expect(ends?.high == format.amount(260_000))
+		#expect(BillWords.rangeEnds(BillFigure(low: 165_000, high: 165_000, about: false, noAmountCount: 0), format: format) == nil)
 
 		let mixed = BillWords.figure(BillFigure(low: 4_500, high: 4_500, about: false, noAmountCount: 2), format: format)
 		#expect(mixed.figures == format.amount(4_500))
@@ -67,7 +71,7 @@ struct BillsPageWordsTests {
 	}
 
 	@Test func theCardsDateLineSaysWhatIsMissedAndWhatIsToday() {
-		#expect(BillWords.cardDate(card(date: today, status: .due, dueToday: true), today: today) == "Today")
+		#expect(BillWords.cardDate(card(date: today, status: .due, dueToday: true), today: today) == BillWords.day(today, today: today), "the word beside the amount already says today")
 		#expect(BillWords.cardDate(card(date: "2026-12-22", status: .missed, missed: 1), today: today) == BillWords.day("2026-12-22", today: today))
 		#expect(
 			BillWords.cardDate(card(date: "2026-12-03", status: .missed, missed: 3, dueToday: true), today: today)
@@ -100,7 +104,7 @@ struct BillsPageWordsTests {
 			amount: BillFigure(low: 1_099, high: 1_099, about: false, noAmountCount: 0), date: "2026-12-30", status: .upcoming,
 			missedCount: 0, dueToday: false, laterDates: [], autoPost: true, postsAmount: -1_099, paidTodayCounts: true, postsFor: "2026-12-30", canSkip: true
 		)
-		#expect(BillWords.cardWord(posts) == nil, "an auto-post bill says so with its bolt instead")
+		#expect(BillWords.cardWord(posts) == "due", "Coming up reads one way; the foot says it auto-posts")
 		let paycheck = card(date: today, status: .due, dueToday: true, later: ["2026-12-31"], flow: .in, postsAmount: 250_000)
 		#expect(BillWords.laterDates(paycheck, today: today) == "Also expected \(BillWords.day("2026-12-31", today: today))")
 	}

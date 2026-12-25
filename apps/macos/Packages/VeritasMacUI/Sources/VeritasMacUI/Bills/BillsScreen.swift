@@ -22,7 +22,7 @@ struct BillsScreen: View {
 		_paying = State(initialValue: paying)
 	}
 
-	static let cardWidth: CGFloat = 200
+	static let cardWidth: CGFloat = 240
 
 	var body: some View {
 		ScrollView {
@@ -101,18 +101,14 @@ struct BillsScreen: View {
 			lane(BillWords.needsYou, id: "bills.needsYou", overview.needsYou)
 			lane(BillWords.comingUp, id: "bills.comingUp", overview.comingUp)
 			if !overview.paidCards.isEmpty {
-				BillLane(BillWords.paidIn(month: overview.month), id: "bills.paidLane") {
-					ForEach(overview.paidCards, id: \.billId) { card in
-						PaidCardView(card: card, model: model)
-					}
+				BillLane(BillWords.paidIn(month: overview.month), id: "bills.paidLane", items: overview.paidCards, itemID: \.billId) { card in
+					PaidCardView(card: card, model: model)
 				}
 			}
 		}
 		if !model.pausedBills.isEmpty {
-			BillLane(BillWords.paused, id: "bills.paused") {
-				ForEach(model.pausedBills, id: \.id) { bill in
-					StoppedBillCard(bill: bill, model: model)
-				}
+			BillLane(BillWords.paused, id: "bills.paused", items: model.pausedBills, itemID: \.id) { bill in
+				StoppedBillCard(bill: bill, model: model)
 			}
 		}
 		if !model.endedBills.isEmpty {
@@ -122,11 +118,9 @@ struct BillsScreen: View {
 
 	@ViewBuilder private func lane(_ title: String, id: String, _ cards: [BillCard]) -> some View {
 		if !cards.isEmpty {
-			BillLane(title, id: id) {
-				ForEach(cards, id: \.billId) { card in
-					BillCardView(card: card, model: model, showsDetails: showsDetails, isSelected: selection == card.billId && hasKeyFocus, paying: $paying)
-						.simultaneousGesture(TapGesture().onEnded { selection = card.billId })
-				}
+			BillLane(title, id: id, items: cards, itemID: \.billId) { card in
+				BillCardView(card: card, model: model, showsDetails: showsDetails, isSelected: selection == card.billId && hasKeyFocus, paying: $paying)
+					.simultaneousGesture(TapGesture().onEnded { selection = card.billId })
 			}
 		}
 	}
@@ -147,26 +141,60 @@ struct BillsScreen: View {
 	}
 }
 
-/// A titled grid of bill cards, as many across as fit.
-struct BillLane<Content: View>: View {
+/// A titled grid of bill cards, as many across as fit, each card as tall as
+/// the tallest in its row so the actions line up.
+struct BillLane<Item, Card: View>: View {
 	let title: String
 	let id: String
-	@ViewBuilder let content: () -> Content
+	let items: [Item]
+	let itemID: KeyPath<Item, String>
+	@ViewBuilder let card: (Item) -> Card
+	@State private var width: CGFloat = 0
 
-	init(_ title: String, id: String, @ViewBuilder content: @escaping () -> Content) {
+	init(_ title: String, id: String, items: [Item], itemID: KeyPath<Item, String>, @ViewBuilder card: @escaping (Item) -> Card) {
 		self.title = title
 		self.id = id
-		self.content = content
+		self.items = items
+		self.itemID = itemID
+		self.card = card
+	}
+
+	static func columns(in width: CGFloat) -> Int {
+		max(1, Int((width + Spacing.s4) / (BillsScreen.cardWidth + Spacing.s4)))
+	}
+
+	private struct Row: Identifiable {
+		let id: String
+		let items: [Item]
+	}
+
+	private var rows: [Row] {
+		let columns = Self.columns(in: width)
+		return stride(from: 0, to: items.count, by: columns).map { start in
+			Row(id: items[start][keyPath: itemID], items: Array(items[start..<min(start + columns, items.count)]))
+		}
 	}
 
 	var body: some View {
+		let columns = Self.columns(in: width)
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			if !title.isEmpty {
 				SectionTitle(title)
 			}
-			LazyVGrid(columns: [GridItem(.adaptive(minimum: BillsScreen.cardWidth), spacing: Spacing.s4, alignment: .top)], alignment: .leading, spacing: Spacing.s4) {
-				content()
+			Grid(alignment: .topLeading, horizontalSpacing: Spacing.s4, verticalSpacing: Spacing.s4) {
+				ForEach(rows) { row in
+					GridRow {
+						ForEach(row.items, id: itemID) { item in
+							card(item)
+						}
+						ForEach(row.items.count..<columns, id: \.self) { _ in
+							Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+						}
+					}
+				}
 			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier(id)
