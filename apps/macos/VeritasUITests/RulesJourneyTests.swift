@@ -172,7 +172,11 @@ final class RulesJourneyTests: XCTestCase {
 		let app = openRules()
 		XCTAssertFalse(app.menuButtons["rule.rent-rule.menu"].exists)
 		app.buttons["rule.rent-rule.openBill"].click()
-		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
+		let editor = app.descendants(matching: .any)["sheet.billEditor"]
+		XCTAssertTrue(editor.waitForExistence(timeout: 5), "the rule's bill opens in its editor")
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(editor.waitForDisappearance())
+		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5), "on Bills")
 	}
 
 	@MainActor

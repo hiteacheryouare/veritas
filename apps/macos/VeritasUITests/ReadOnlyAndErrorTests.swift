@@ -51,8 +51,11 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasStubImportError", "auditFailed"])
 		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
 		app.buttons["importFromActual"].click()
-		XCTAssertTrue(app.descendants(matching: .any)["sheet.integrityReport"].waitForExistence(timeout: 5))
-		XCTAssertTrue(app.screen("importFrom").exists, "no budget opened")
+		let report = app.descendants(matching: .any)["sheet.integrityReport"]
+		XCTAssertTrue(report.waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(report.waitForDisappearance())
+		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 5), "no budget opened")
 	}
 
 	@MainActor

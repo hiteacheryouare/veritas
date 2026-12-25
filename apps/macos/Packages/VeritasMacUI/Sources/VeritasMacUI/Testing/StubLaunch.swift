@@ -247,10 +247,17 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private var chosenCurrency: Currency?
 	/// What Settings, Number format and the symbol controls set since.
 	private var formatChoices = StubFormatChoices()
-	/// The names of the steps `perform` took, so UI tests can read the Edit
-	/// menu. Undo and Redo move a name between them and leave the stub's data as it is.
-	private var undoSteps: [String] = []
-	private var redoSteps: [String] = []
+	/// The steps `perform` took, so UI tests can read the Edit menu. Undo and Redo move a
+	/// step between them and put back its rules and tax setup; the rest of the stub's data stays as it is.
+	private var undoSteps: [Step] = []
+	private var redoSteps: [Step] = []
+
+	private struct Step {
+		let name: String
+		/// The rules and tax setup from the other side of the step.
+		let rules: [RuleSentence]
+		let tax: StubTaxSetup.State
+	}
 	private var conflict: DocumentConflict?
 	/// Which version the conflict sheet kept, so UI tests can read it back.
 	private(set) var kept: ConflictSide?
@@ -349,7 +356,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		let (undoName, redoName, chosen, choices) = lock.withLock { (undoSteps.last, redoSteps.last, chosenCurrency, formatChoices) }
+		let (undoName, redoName, chosen, choices) = lock.withLock { (undoSteps.last?.name, redoSteps.last?.name, chosenCurrency, formatChoices) }
 		let conflict = lock.withLock { conflict }
 		let reloadNeeded = reloadNeeded()
 		if chosen != nil || choices.isSet {
@@ -382,17 +389,26 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func undo() async throws {
-		lock.withLock {
-			guard let step = undoSteps.popLast() else { return }
-			redoSteps.append(step)
-		}
+		guard let step = lock.withLock({ undoSteps.popLast() }) else { return }
+		let now = stepAsNow(named: step.name)
+		restore(step)
+		lock.withLock { redoSteps.append(now) }
 	}
 
 	func redo() async throws {
-		lock.withLock {
-			guard let step = redoSteps.popLast() else { return }
-			undoSteps.append(step)
-		}
+		guard let step = lock.withLock({ redoSteps.popLast() }) else { return }
+		let now = stepAsNow(named: step.name)
+		restore(step)
+		lock.withLock { undoSteps.append(now) }
+	}
+
+	private func stepAsNow(named name: String) -> Step {
+		Step(name: name, rules: ruleStore.rules(), tax: taxSetupStore.state)
+	}
+
+	private func restore(_ step: Step) {
+		ruleStore.restore(step.rules)
+		taxSetupStore.state = step.tax
 	}
 
 	func maintain() async throws {}
@@ -614,8 +630,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	private func recordStep(_ name: String) {
+		let step = stepAsNow(named: name)
 		lock.withLock {
-			undoSteps.append(name)
+			undoSteps.append(step)
 			redoSteps.removeAll()
 		}
 	}
@@ -640,16 +657,17 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func perform(_ command: Command) async throws {
+		let before = stepAsNow(named: "")
 		try await apply(command)
-		try record(command)
+		try record(command, before: before)
 	}
 
 	/// Names each step as the core does, through the core's own `undoName`.
-	private func record(_ command: Command) throws {
+	private func record(_ command: Command, before: Step) throws {
 		let transferPayees = accountStore.payeeList().filter { $0.transferAccountId != nil }.map(\.id)
 		let name = try undoName(command: command, transferPayeeIds: transferPayees)
 		lock.withLock {
-			undoSteps.append(name)
+			undoSteps.append(Step(name: name, rules: before.rules, tax: before.tax))
 			redoSteps.removeAll()
 		}
 	}
@@ -798,7 +816,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
 		try writable()
 		try accountStore.recordLoanPayment(payment)
-		try record(.recordLoanPayment(payment: payment))
+		try record(.recordLoanPayment(payment: payment), before: stepAsNow(named: ""))
 	}
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
 		let digits = text.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)

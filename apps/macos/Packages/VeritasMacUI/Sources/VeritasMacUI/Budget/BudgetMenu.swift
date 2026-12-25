@@ -31,6 +31,7 @@ struct NewFromMenuSheet: View {
 	let screen: BudgetScreenModel
 	@State private var name = ""
 	@State private var groupID: String
+	@FocusState private var isNameFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
 	init(kind: Kind, screen: BudgetScreenModel) {
@@ -46,6 +47,7 @@ struct NewFromMenuSheet: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				TextField("Name", text: $name)
 					.veritasField()
+					.focused($isNameFocused)
 					.onSubmit(add)
 					.accessibilityIdentifier("newFromMenu.name")
 				if kind == .envelope {
@@ -67,6 +69,7 @@ struct NewFromMenuSheet: View {
 				.accessibilityIdentifier("newFromMenu.add")
 		}
 		.tracksUnsavedEdits([name])
+		.focusOnAppear($isNameFocused)
 		.containerIdentifier("sheet.newFromMenu")
 	}
 

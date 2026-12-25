@@ -127,7 +127,7 @@ final class ValuationJourneyTests: XCTestCase {
 		sheet.buttons["moveMoney.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 
-		let prompt = app.takeover
+		let prompt = app.takeoverConfirm
 		XCTAssertTrue(prompt.waitForExistence(timeout: 5))
 		XCTAssertTrue(prompt.staticTexts["This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"].exists)
 		XCTAssertEqual(prompt.buttons["valueBelowZero.update"].label, "Update Value…")

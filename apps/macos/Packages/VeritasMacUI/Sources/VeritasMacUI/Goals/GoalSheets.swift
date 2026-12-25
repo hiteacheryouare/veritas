@@ -92,7 +92,7 @@ struct NewGoalSheet: View {
 				.accessibilityIdentifier("newGoal.create")
 		}
 		.defaultFocus($isNameFocused, true)
-		.onAppear { isNameFocused = true }
+		.focusOnAppear($isNameFocused)
 		.tracksUnsavedEdits([name, target.text, hasDate, date, icon, usesColor, usesColor ? Self.hex(color) : nil])
 		.containerIdentifier("sheet.newGoal")
 	}
