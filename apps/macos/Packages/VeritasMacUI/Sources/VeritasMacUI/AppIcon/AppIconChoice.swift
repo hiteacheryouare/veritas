@@ -85,7 +85,6 @@ enum AppIconImage: Equatable, Sendable {
 		}
 	}
 
-	/// Where the coin sits in the edge-to-edge render, for the cap to rest on.
 	var isDark: Bool {
 		switch self {
 		case .system: false
@@ -98,6 +97,7 @@ enum AppIconImage: Equatable, Sendable {
 		if case .bundled(AppIconChoice.pixel.rawValue, _, _) = self { AppIconArt.canvas / 32 } else { nil }
 	}
 
+	/// Where the coin sits in the edge-to-edge render, for the cap to rest on.
 	var coin: (center: CGPoint, radius: CGFloat)? {
 		switch self {
 		case .system: nil

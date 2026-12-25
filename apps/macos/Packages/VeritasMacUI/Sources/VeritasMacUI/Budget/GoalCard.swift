@@ -101,12 +101,13 @@ struct GoalRing: View {
 	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebrates = true
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@Environment(\.effectStarted) private var effectStarted
+	@Environment(\.colorScheme) private var colorScheme
 	@State private var run: (start: Date, from: Double)?
 
 	/// The ring the closing run was designed on; smaller rings scale it down.
 	static let designSize: CGFloat = 88
 	static let rippleReach: CGFloat = 16
-	static let swellWidth: CGFloat = 3
+	static let swellWidth: CGFloat = 2
 
 	private struct Progress: Equatable {
 		let state: GoalState
@@ -192,8 +193,9 @@ struct GoalRing: View {
 		let width = lineWidth + Self.swellWidth * scale * frame.swell
 		context.stroke(arc(from: top, to: end), with: .color(ringColor), style: StrokeStyle(lineWidth: width, lineCap: .round))
 		if frame.head > 0 {
+			let isLight = colorScheme == .light
 			var lit = context
-			lit.addFilter(.shadow(color: Color(tone.text).opacity(0.45), radius: 1.5 * scale))
+			if !isLight { lit.addFilter(.shadow(color: Color(tone.text).opacity(0.45), radius: 1.5 * scale)) }
 			let step = 0.045
 			for segment in 0..<10 {
 				var tail = lit
@@ -202,13 +204,17 @@ struct GoalRing: View {
 				tail.stroke(arc(from: from, to: to), with: .color(.textOnAccent), style: StrokeStyle(lineWidth: max(lineWidth - 3 * scale, 1)))
 			}
 			let point = CGPoint(x: center.x + cos(end.radians) * radius, y: center.y + sin(end.radians) * radius)
-			let glow = 12 * scale
+			let glow = (isLight ? 8 : 12) * scale
 			var light = lit
 			light.opacity = frame.head
 			light.fill(
 				Path(ellipseIn: CGRect(x: point.x - glow, y: point.y - glow, width: 2 * glow, height: 2 * glow)),
 				with: .radialGradient(Gradient(colors: [Color.textOnAccent.opacity(0.95), Color.textOnAccent.opacity(0)]), center: point, startRadius: 0, endRadius: glow)
 			)
+			if isLight {
+				let core = 0.45 * lineWidth
+				light.fill(Path(ellipseIn: CGRect(x: point.x - core, y: point.y - core, width: 2 * core, height: 2 * core)), with: .color(.textOnAccent))
+			}
 		}
 		if let ripple = frame.ripple {
 			var ring = context
