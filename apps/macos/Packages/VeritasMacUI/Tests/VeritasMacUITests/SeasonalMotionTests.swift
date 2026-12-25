@@ -168,11 +168,15 @@ struct SeasonalMotionTests {
 	}
 
 	@Test(arguments: [Fireworks.newYear, Fireworks.birthday])
-	func noSparkCrossesTheHeadersClippedTopEdge(shells: [Fireworks.Shell]) {
-		let lockup = CGPoint(x: Spacing.s4 + VeritasLockup.width(capHeight: SidebarLockup.capHeight) / 2, y: Spacing.s2 + SidebarLockup.capHeight)
+	func sparksStayInsideTheHeaderAndClearOfItsText(shells: [Fireworks.Shell]) {
+		let header = CGSize(width: Size.sidebar, height: 96)
+		let center = Fireworks.center(in: header, lockupY: Spacing.s2 + SidebarLockup.capHeight)
+		let textEdge = Spacing.s4 + VeritasLockup.width(capHeight: SidebarLockup.capHeight) + Spacing.s4
 		for step in 0...Int(Fireworks.duration(of: shells) * 60) {
-			let frame = Fireworks.sparks(at: Double(step) / 60, around: lockup, shells: shells, reduceMotion: false)
-			#expect(frame.sparks.allSatisfy { min($0.head.y, $0.tail.y) >= 0 }, "a spark at \(step) / 60 s is cut off by the header's clip")
+			let frame = Fireworks.sparks(at: Double(step) / 60, around: center, shells: shells, reduceMotion: false)
+			let points = frame.sparks.flatMap { [$0.head, $0.tail] }
+			#expect(points.allSatisfy { $0.y >= 0 && $0.y <= header.height && $0.x <= header.width }, "a spark at \(step) / 60 s is cut off by the header's clip")
+			#expect(points.allSatisfy { $0.x >= textEdge }, "a spark at \(step) / 60 s crosses the wordmark")
 			#expect(frame.flashes.allSatisfy { $0.center.y - $0.radius >= 0 })
 		}
 	}

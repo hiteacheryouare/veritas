@@ -385,10 +385,10 @@ Real dates in the person's time zone. Drawn shapes, never emoji or clip art. A c
 | Layer | Dates | Surfaces | Reduce Motion |
 |---|---|---|---|
 | Snow | Dec 1 to Dec 31 | Sidebar header behind the lockup: 30 flakes in three depths on one wind, the four near ones turning crystals, passing behind text at 15%. Over about two minutes a cap settles on the lockup's coin and a thin drift along the header's bottom edge, then holds. Wrapped's surface gets the same snow, up to 60 flakes. The Dock icon can wear a snow cap (its own toggle) | The settled cap and drift, still |
-| New Year | Dec 31 from 6 pm to Jan 1 end of day | One fireworks burst behind the lockup the first time the app is active in that window; the January stepper title gets a one-time sparkle | Nothing moves; the lockup shows a small static spark |
+| New Year | Dec 31 from 6 pm to Jan 1 end of day | One fireworks burst in the empty right part of the sidebar header, level with the lockup, the first time the app is active in that window; the January stepper title gets a one-time sparkle | Nothing moves; the lockup shows a small static spark |
 | Autumn leaves | US Thanksgiving week, Monday to Sunday | A few leaves drift down the sidebar header and settle at its bottom edge | Leaves rest at the bottom edge, still |
 | Halloween | Oct 31 | The lockup's coin becomes a jack-o'-lantern coin for the day | Same, it doesn't move anyway |
-| Budget birthday | The day a budget turns one year old (first month with a transaction) | One fireworks shell behind the lockup and the switcher subtitle reads "One year old today" | No shell; the subtitle still shows |
+| Budget birthday | The day a budget turns one year old (first month with a transaction) | One fireworks shell in the empty right part of the sidebar header and the switcher subtitle reads "One year old today" | No shell; the subtitle still shows |
 
 Rules: snow is off by default for regions in the southern hemisphere (by the system region), where it is summer. Layers pause when the window is inactive and stop after 60 s of no input, resuming on the next input. No layer ever covers a figure, a control or text. The sidebar layer sits behind the lockup and never inside the list.
 

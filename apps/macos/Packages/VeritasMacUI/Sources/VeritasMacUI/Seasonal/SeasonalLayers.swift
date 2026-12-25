@@ -80,8 +80,8 @@ enum Fireworks {
 	}
 
 	static let newYear = [
-		Shell(offset: CGPoint(x: -30, y: 4), delay: 0, sparks: 22, color: 0),
-		Shell(offset: CGPoint(x: 32, y: 0), delay: 0.32, sparks: 26, color: 1),
+		Shell(offset: CGPoint(x: -20, y: 4), delay: 0, sparks: 22, color: 0),
+		Shell(offset: CGPoint(x: 20, y: 0), delay: 0.32, sparks: 26, color: 1),
 		Shell(offset: CGPoint(x: 2, y: 10), delay: 0.64, sparks: 18, color: 2)
 	]
 	static let birthday = [Shell(offset: .zero, delay: 0, sparks: 28, color: nil)]
@@ -92,6 +92,12 @@ enum Fireworks {
 	static let fall: CGFloat = 14
 	/// How much of a shell's life each trail spans.
 	static let trail = 0.13
+
+	/// Where the shells burst: the empty right part of the header, level with
+	/// the lockup, so no spark crosses the wordmark or the budget's name.
+	static func center(in size: CGSize, lockupY: CGFloat) -> CGPoint {
+		CGPoint(x: size.width * 0.73, y: lockupY)
+	}
 
 	static func duration(of shells: [Shell]) -> Double {
 		(shells.map(\.delay).max() ?? 0) + life
@@ -129,20 +135,22 @@ enum Fireworks {
 	}
 }
 
-/// Draws `Fireworks` from `start`, in the accent, the brand secondary and spark gold.
+/// Draws `Fireworks` from `start`, in the accent, the brand secondary and spark
+/// gold. A spark over text, such as a long budget name, dims as snow does.
 struct FireworksView: View {
 	let start: Date
-	let center: CGPoint
+	let lockupY: CGFloat
 	let shells: [Fireworks.Shell]
 	let running: Bool
 	let reduceMotion: Bool
+	var clearOf: [CGRect] = []
 
 	var body: some View {
 		TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { timeline in
 			let time = timeline.date.timeIntervalSince(start) / Motion.timeScale
-			Canvas { context, _ in
+			Canvas { context, size in
 				let colors: [Color] = [.accent, .brandSecondary, .seasonalSpark]
-				let frame = Fireworks.sparks(at: time, around: center, shells: shells, reduceMotion: reduceMotion)
+				let frame = Fireworks.sparks(at: time, around: Fireworks.center(in: size, lockupY: lockupY), shells: shells, reduceMotion: reduceMotion)
 				for flash in frame.flashes {
 					var piece = context
 					piece.opacity = flash.opacity
@@ -150,7 +158,8 @@ struct FireworksView: View {
 				}
 				for spark in frame.sparks {
 					var piece = context
-					piece.opacity = spark.opacity
+					let isOverText = clearOf.contains { $0.insetBy(dx: -2, dy: -2).contains(spark.head) }
+					piece.opacity = spark.opacity * (isOverText ? Snow.behindText : 1)
 					var path = Path()
 					path.move(to: spark.tail)
 					path.addLine(to: spark.head)
@@ -267,7 +276,7 @@ extension EnvironmentValues {
 /// active, the person not idle), and records its event only once it has played.
 struct SeasonalHeaderLayer: View {
 	let state: SeasonalState
-	/// Where the lockup draws inside the header, for the fireworks to center on.
+	/// Where the lockup draws inside the header; the fireworks burst level with it.
 	let lockupCenter: CGPoint
 	/// Screenshots set this to draw the Reduce Motion form.
 	var isStill: Bool?
@@ -338,10 +347,10 @@ struct SeasonalHeaderLayer: View {
 				}
 			}
 			if let fireworksStart {
-				FireworksView(start: fireworksStart, center: lockupCenter, shells: Fireworks.newYear, running: running, reduceMotion: reduceMotion)
+				FireworksView(start: fireworksStart, lockupY: lockupCenter.y, shells: Fireworks.newYear, running: running, reduceMotion: reduceMotion, clearOf: textFrames)
 			}
 			if let birthdayStart {
-				FireworksView(start: birthdayStart, center: lockupCenter, shells: Fireworks.birthday, running: running, reduceMotion: reduceMotion)
+				FireworksView(start: birthdayStart, lockupY: lockupCenter.y, shells: Fireworks.birthday, running: running, reduceMotion: reduceMotion, clearOf: textFrames)
 			}
 		}
 		.allowsHitTesting(false)

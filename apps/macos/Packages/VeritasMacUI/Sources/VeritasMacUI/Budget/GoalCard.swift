@@ -192,16 +192,18 @@ struct GoalRing: View {
 		let width = lineWidth + Self.swellWidth * scale * frame.swell
 		context.stroke(arc(from: top, to: end), with: .color(ringColor), style: StrokeStyle(lineWidth: width, lineCap: .round))
 		if frame.head > 0 {
+			var lit = context
+			lit.addFilter(.shadow(color: Color(tone.text).opacity(0.45), radius: 1.5 * scale))
 			let step = 0.045
 			for segment in 0..<10 {
-				var tail = context
-				tail.opacity = frame.head * 0.7 * (1 - Double(segment) / 10)
+				var tail = lit
+				tail.opacity = frame.head * 0.9 * (1 - Double(segment) / 10)
 				let from = Angle.radians(end.radians - Double(segment + 1) * step), to = Angle.radians(end.radians - Double(segment) * step)
 				tail.stroke(arc(from: from, to: to), with: .color(.textOnAccent), style: StrokeStyle(lineWidth: max(lineWidth - 3 * scale, 1)))
 			}
 			let point = CGPoint(x: center.x + cos(end.radians) * radius, y: center.y + sin(end.radians) * radius)
-			let glow = 10 * scale
-			var light = context
+			let glow = 12 * scale
+			var light = lit
 			light.opacity = frame.head
 			light.fill(
 				Path(ellipseIn: CGRect(x: point.x - glow, y: point.y - glow, width: 2 * glow, height: 2 * glow)),
