@@ -41,7 +41,7 @@ struct RealCoreBillsScreenTests {
 			let gym = try await create(model, "Gym bag", amount: .exact(amount: 3_000), start: inTwo)
 			let fine = try await create(model, "Library fine", amount: .exact(amount: 1_250), start: inThree)
 
-			let gymDue = try #require(model.tray.first { $0.billId == gym.id })
+			let gymDue = try #require(model.card(gym.id))
 			#expect(gymDue.date == inTwo)
 			#expect(gymDue.date != today, "the menu offers \(BillWords.postFor(gymDue.date))")
 			#expect(await model.postNow(gym.id, datedToday: false), "\(String(describing: model.actionProblem?.message))")
@@ -50,15 +50,15 @@ struct RealCoreBillsScreenTests {
 			// Actual 26.12 pays the occurrence a post before its date is for,
 			// so the bill moves on to the next month at once.
 			#expect(model.bill(gym.id)?.nextDate.map { $0 > inTwo } == true, "the bill moves past the date it was posted for")
-			#expect(!model.tray.contains { $0.billId == gym.id }, "so it leaves the tray")
+			#expect(model.card(gym.id).map { $0.date > inTwo } == true, "so its card moves on to the next date")
 
 			#expect(gymDue.paidTodayCounts, "Post today pays the next occurrence")
-			let fineDue = try #require(model.tray.first { $0.billId == fine.id })
-			#expect(fineDue.paidTodayCounts, "three days out too, so the tray doesn't ask first (v30)")
+			let fineDue = try #require(model.card(fine.id))
+			#expect(fineDue.paidTodayCounts, "three days out too, so Post Today doesn't ask first (v30)")
 			#expect(await model.postNow(fine.id, datedToday: true), "\(String(describing: model.actionProblem?.message))")
 			#expect(try await posted(budget, fine.id).map(\.date) == [today], "Post today posts today")
 			#expect(model.bill(fine.id)?.nextDate.map { $0 > inThree } == true, "and moves the bill past the date it paid")
-			#expect(!model.tray.contains { $0.billId == fine.id })
+			#expect(model.card(fine.id).map { $0.date > inThree } == true)
 			#expect(budget.workspace.alert == nil, "\(String(describing: budget.workspace.alert))")
 		}
 	}
@@ -69,11 +69,13 @@ struct RealCoreBillsScreenTests {
 			await model.load()
 			let today = model.today
 			let salary = try await create(model, "Salary", amount: .between(low: 240_000, high: 260_000), start: today, isIncome: true)
-			let due = try #require(model.tray.first { $0.billId == salary.id })
-			#expect(due.isIncome)
-			#expect(BillWords.paid(isIncome: due.isIncome) == "Received")
-			#expect(BillWords.markPaid(isIncome: due.isIncome) == "Mark Received")
-			#expect(due.scheduledAmount == 250_000, "the form opens on the middle of the range")
+			let due = try #require(model.card(salary.id))
+			#expect(due.flow == .in)
+			#expect(due.receives)
+			#expect(BillWords.paid(isIncome: due.receives) == "Received")
+			#expect(BillWords.markPaid(isIncome: due.receives) == "Mark Received")
+			#expect(due.postsAmount == 250_000, "the form opens on the middle of the range")
+			#expect(due.amount == BillFigure(low: 240_000, high: 260_000, about: false, noAmountCount: 0), "the card shows the range, not its middle")
 			#expect(await model.pay(due, magnitude: 251_234, date: today), "\(String(describing: model.actionProblem?.message))")
 			let rows = try await posted(budget, salary.id)
 			#expect(rows.map(\.amount) == [251_234], "income posts positive, at the amount typed")
@@ -135,7 +137,7 @@ struct RealCoreBillsScreenTests {
 			#expect(listed.draft == nil, "Veritas can't show this bill's rule, so it's read-only")
 			await reopened.edit(listed)
 			#expect(reopened.editing == nil, "Edit in Actual: the editor never opens on it")
-			if let due = reopened.tray.first(where: { $0.billId == water.id }) {
+			if let due = reopened.card(water.id) {
 				_ = await reopened.pay(due, magnitude: 4_000, date: reopened.today)
 				#expect(
 					reopened.actionProblem == nil || reopened.actionProblem?.billId == water.id,

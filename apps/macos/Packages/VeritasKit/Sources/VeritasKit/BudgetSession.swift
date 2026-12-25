@@ -378,6 +378,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func bill(_ id: String, today: String) async throws -> BillDetail
 	/// Unpaid occurrences of active bills through `today + days`, oldest first (R-BILL-3).
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill]
+	/// The Bills page's three figures and its cards (BL-6).
+	func billsOverview(today: String) async throws -> BillsOverview
 	/// Live rules in the order Actual runs them (R-RULE-2).
 	func rules() async throws -> [RuleSentence]
 	/// The rows "Apply to existing" would change, newest first.
@@ -590,6 +592,12 @@ public extension BudgetSession {
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
 
 	func budgetAge(today: String) async throws -> UInt32? { nil }
+
+	/// Test sessions with no bills have nothing to count.
+	func billsOverview(today: String) async throws -> BillsOverview {
+		let none = BillFigure(low: 0, high: 0, about: false, noAmountCount: 0)
+		return BillsOverview(month: String(today.prefix(7)), through: today, leftToPay: none, comingIn: none, missedIncomeCount: 0, paid: 0, needsYou: [], comingUp: [], paidCards: [])
+	}
 
 	/// Test sessions that never show tax buckets have none set.
 	func taxSetup() async throws -> TaxSetup { TaxSetup(categories: [], tags: []) }

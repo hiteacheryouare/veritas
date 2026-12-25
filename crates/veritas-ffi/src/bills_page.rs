@@ -1,0 +1,1426 @@
+//! The Bills page's figures and cards (docs/finance/bills.md BL-6): Left to
+//! pay, Paid in the month and Still coming in, and the cards under them.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::Days;
+use veritas_domain::{BudgetData, CategoryId, CivilDate, CoreError, Money, ScheduleId};
+use veritas_rules::{AmountRange, Direction};
+
+use crate::FfiError;
+use crate::bills::{BillState, BillStatus, summary};
+use crate::budget::civil_date;
+use crate::session::Session;
+
+/// BL-6 rule 3: which way a bill's money goes. `in` is money arriving from
+/// outside the budget's accounts, `out` money leaving them, and `move`
+/// neither, such as a move between two off-budget accounts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum BillFlow {
+	Out,
+	In,
+	Move,
+}
+
+impl From<Direction> for BillFlow {
+	fn from(direction: Direction) -> Self {
+		match direction {
+			Direction::Out => BillFlow::Out,
+			Direction::In => BillFlow::In,
+			Direction::Move => BillFlow::Move,
+		}
+	}
+}
+
+/// BL-6 rule 5: a sum of bill amounts as magnitudes. `low == high` is one
+/// amount, otherwise a range; `about` marks either as an estimate.
+/// `noAmountCount` is how many bills in it have no amount, which add nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Record)]
+pub struct BillFigure {
+	pub low: i64,
+	pub high: i64,
+	pub about: bool,
+	pub no_amount_count: u32,
+}
+
+/// One active bill's card in Needs you or Coming up (BL-6 rule 7).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BillCard {
+	pub bill_id: String,
+	/// The Veritas display name, then Actual's name.
+	pub name: Option<String>,
+	pub payee_name: Option<String>,
+	pub icon: Option<String>,
+	pub account_name: Option<String>,
+	pub category_name: Option<String>,
+	pub flow: BillFlow,
+	/// Needs you: every missed and due date together. Coming up: the one date.
+	pub amount: BillFigure,
+	/// The card's first date, `YYYY-MM-DD`: the oldest missed one, or the next.
+	pub date: String,
+	/// `missed`, `due` or `upcoming`, for `date`.
+	pub status: BillStatus,
+	/// Missed dates on the card, the oldest being `date`.
+	pub missed_count: u32,
+	/// One of the card's dates is today.
+	pub due_today: bool,
+	/// Further unpaid dates through the horizon, which Left to pay counts too.
+	pub later_dates: Vec<String>,
+	/// The bill posts itself: auto-post with a live, open account.
+	pub auto_post: bool,
+	/// What Mark Paid opens on, signed as a transaction: a range's rounded middle.
+	pub posts_amount: Option<i64>,
+	/// "Post today" pays `date` (`UpcomingBill.paidTodayCounts`).
+	pub paid_today_counts: bool,
+	/// The date "Post for" writes, the stored next date, when that is the
+	/// card's `date`. A payment can leave the stored date behind the card's
+	/// until the daily run moves it; then there is no "Post for".
+	pub posts_for: Option<String>,
+	/// Skip moves past the card's `date`.
+	pub can_skip: bool,
+}
+
+/// One bill's payments, or money received, dated in the month (BL-6 rule 6).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PaidBillCard {
+	pub bill_id: String,
+	pub name: Option<String>,
+	pub payee_name: Option<String>,
+	pub icon: Option<String>,
+	/// `out` is paid and counts in `BillsOverview.paid`; `in` is received and doesn't.
+	pub flow: BillFlow,
+	/// Magnitude of the real rows, summed.
+	pub amount: i64,
+	pub count: u32,
+	/// `YYYY-MM-DD` of the latest row.
+	pub last_date: String,
+	/// `nil` for a deleted bill.
+	pub state: Option<BillState>,
+	/// The bill's next unpaid date, for an active bill.
+	pub next_date: Option<String>,
+}
+
+/// The Bills page as of `today` (BL-6).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BillsOverview {
+	/// `YYYY-MM`, today's month.
+	pub month: String,
+	/// The horizon, `YYYY-MM-DD`: the later of month end and today + 7.
+	pub through: String,
+	pub left_to_pay: BillFigure,
+	/// Income from today through the horizon. Never netted against Left to pay.
+	pub coming_in: BillFigure,
+	/// Income dates already missed, left out of `comingIn`.
+	pub missed_income_count: u32,
+	/// Paid in the month, exact.
+	pub paid: i64,
+	pub needs_you: Vec<BillCard>,
+	pub coming_up: Vec<BillCard>,
+	pub paid_cards: Vec<PaidBillCard>,
+}
+
+#[derive(Default)]
+struct Sum {
+	low: Money,
+	high: Money,
+	about: bool,
+	without: BTreeSet<ScheduleId>,
+}
+
+impl Sum {
+	fn add(&mut self, id: &ScheduleId, range: Option<AmountRange>) -> Result<(), CoreError> {
+		match range {
+			Some(range) => {
+				self.low = self.low.checked_add(range.low)?;
+				self.high = self.high.checked_add(range.high)?;
+				self.about |= range.about;
+			}
+			None => {
+				self.without.insert(id.clone());
+			}
+		}
+		Ok(())
+	}
+
+	fn figure(&self) -> Result<BillFigure, CoreError> {
+		Ok(BillFigure {
+			low: self.low.minor(),
+			high: self.high.minor(),
+			about: self.about,
+			no_amount_count: u32::try_from(self.without.len()).map_err(|_| CoreError::Overflow)?,
+		})
+	}
+}
+
+/// The later of month end and today + 7 (BL-6 rule 1).
+fn horizon(today: CivilDate) -> Result<CivilDate, CoreError> {
+	let month_end = today
+		.year_month()
+		.offset(1)?
+		.first_day()
+		.naive()
+		.checked_sub_days(Days::new(1))
+		.map(CivilDate::from)
+		.ok_or(CoreError::Overflow)?;
+	let week = today
+		.naive()
+		.checked_add_days(Days::new(7))
+		.map(CivilDate::from)
+		.ok_or(CoreError::Overflow)?;
+	Ok(month_end.max(week))
+}
+
+fn state_of(data: &BudgetData, id: &ScheduleId) -> Option<BillState> {
+	let schedule = data.schedules.get(id).filter(|s| !s.tombstone)?;
+	Some(match (schedule.completed, data.schedule_meta.get(id)) {
+		(false, _) => BillState::Active,
+		(true, Some(meta)) if meta.paused => BillState::Paused,
+		(true, _) => BillState::Ended,
+	})
+}
+
+fn status_of(date: CivilDate, today: CivilDate) -> BillStatus {
+	match date.cmp(&today) {
+		std::cmp::Ordering::Less => BillStatus::Missed,
+		std::cmp::Ordering::Equal => BillStatus::Due,
+		std::cmp::Ordering::Greater => BillStatus::Upcoming,
+	}
+}
+
+fn card_order(a: &BillCard, b: &BillCard) -> std::cmp::Ordering {
+	a.date
+		.cmp(&b.date)
+		.then_with(|| a.name.cmp(&b.name))
+		.then_with(|| a.bill_id.cmp(&b.bill_id))
+}
+
+pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverview, CoreError> {
+	let through = horizon(today)?;
+	let month = today.year_month();
+	let mut left = Sum::default();
+	let mut coming = Sum::default();
+	let mut missed_income = 0u32;
+	let mut needs_you = Vec::new();
+	let mut coming_up = Vec::new();
+	let mut next_unpaid = BTreeMap::new();
+	for schedule in data
+		.schedules
+		.values()
+		.filter(|s| !s.tombstone && !s.completed)
+	{
+		let id = &schedule.id;
+		let dates = veritas_rules::unpaid_dates(data, id, through, today)?;
+		let Some(&first) = dates.first() else {
+			continue;
+		};
+		next_unpaid.insert(id.clone(), first);
+		let direction = veritas_rules::direction(data, id);
+		let range = veritas_rules::amount_range(data, id);
+		for &date in dates.iter().filter(|date| **date <= through) {
+			match direction {
+				Direction::Out => left.add(id, range)?,
+				Direction::In if date >= today => coming.add(id, range)?,
+				Direction::In => {
+					missed_income = missed_income.checked_add(1).ok_or(CoreError::Overflow)?
+				}
+				Direction::Move => {}
+			}
+		}
+		let bill = summary(data, id, today)?;
+		let needs = dates.iter().filter(|date| **date <= today).count();
+		let mut amount = Sum::default();
+		for _ in 0..needs.max(1) {
+			amount.add(id, range)?;
+		}
+		let later = dates
+			.iter()
+			.skip(needs.max(1))
+			.filter(|date| **date <= through)
+			.map(ToString::to_string)
+			.collect();
+		let readable = !matches!(
+			bill.read_only_reason,
+			Some(
+				crate::bills::BillReadOnlyReason::MissingRule
+					| crate::bills::BillReadOnlyReason::UnreadableRule
+			)
+		);
+		let card = BillCard {
+			bill_id: bill.id.clone(),
+			name: bill.display_name.clone().or_else(|| bill.name.clone()),
+			payee_name: bill.payee_name.clone(),
+			icon: bill.icon.clone(),
+			account_name: bill.account_name.clone(),
+			category_name: bill
+				.category_id
+				.as_ref()
+				.and_then(|id| data.categories.get(&CategoryId::new(id.as_str())))
+				.filter(|category| !category.tombstone)
+				.map(|category| category.name.clone()),
+			flow: direction.into(),
+			amount: amount.figure()?,
+			date: first.to_string(),
+			status: status_of(first, today),
+			missed_count: u32::try_from(dates.iter().filter(|date| **date < today).count())
+				.map_err(|_| CoreError::Overflow)?,
+			due_today: dates.contains(&today),
+			later_dates: later,
+			auto_post: veritas_rules::auto_posting(data, id),
+			posts_amount: range.and(bill.scheduled_amount),
+			paid_today_counts: readable
+				&& Some(first) == schedule.next_date
+				&& veritas_rules::post_today_pays(data, id, today)?,
+			posts_for: (Some(first) == schedule.next_date).then(|| first.to_string()),
+			can_skip: bill.can_skip && Some(first) == schedule.next_date,
+		};
+		if needs > 0 {
+			needs_you.push(card);
+		} else {
+			coming_up.push(card);
+		}
+	}
+	needs_you.sort_by(card_order);
+	coming_up.sort_by(card_order);
+
+	let mut paid = Money::from_minor(0);
+	let mut by_bill: BTreeMap<ScheduleId, [(Money, u32, Option<CivilDate>); 2]> = BTreeMap::new();
+	let mut payees = BTreeMap::new();
+	for payment in veritas_rules::month_payments(data, month) {
+		if let Some(payee) = &payment.payee {
+			payees
+				.entry(payment.schedule.clone())
+				.or_insert_with(|| payee.clone());
+		}
+		let sides = by_bill.entry(payment.schedule.clone()).or_default();
+		let side = &mut sides[usize::from(!payment.out)];
+		side.0 = side.0.checked_add(payment.amount)?;
+		side.1 = side.1.checked_add(1).ok_or(CoreError::Overflow)?;
+		side.2 = side.2.max(Some(payment.date));
+		if payment.out {
+			paid = paid.checked_add(payment.amount)?;
+		}
+	}
+	let mut paid_cards = Vec::new();
+	for (id, [out, received]) in by_bill {
+		let (flow, (amount, count, last)) = if out.1 > 0 {
+			(BillFlow::Out, out)
+		} else {
+			(BillFlow::In, received)
+		};
+		let Some(last) = last else { continue };
+		let schedule = data.schedules.get(&id);
+		let meta = data.schedule_meta.get(&id);
+		let live = schedule.is_some_and(|s| !s.tombstone);
+		paid_cards.push(PaidBillCard {
+			bill_id: id.to_string(),
+			name: meta
+				.and_then(|meta| meta.display_name.clone())
+				.or_else(|| schedule.and_then(|s| s.name.clone())),
+			payee_name: if live {
+				summary(data, &id, today)?.payee_name
+			} else {
+				payees
+					.get(&id)
+					.and_then(|payee| crate::bills::payee_name(data, payee))
+			},
+			icon: meta.and_then(|meta| meta.icon.clone()),
+			flow,
+			amount: amount.minor(),
+			count,
+			last_date: last.to_string(),
+			state: state_of(data, &id),
+			next_date: next_unpaid.get(&id).map(ToString::to_string),
+		});
+	}
+	paid_cards.sort_by(|a, b| {
+		a.last_date
+			.cmp(&b.last_date)
+			.then_with(|| a.name.cmp(&b.name))
+			.then_with(|| a.bill_id.cmp(&b.bill_id))
+	});
+
+	Ok(BillsOverview {
+		month: month.to_string(),
+		through: through.to_string(),
+		left_to_pay: left.figure()?,
+		coming_in: coming.figure()?,
+		missed_income_count: missed_income,
+		paid: paid.minor(),
+		needs_you,
+		coming_up,
+		paid_cards,
+	})
+}
+
+#[uniffi::export]
+impl Session {
+	/// v74, BL-6: the Bills page's three figures and its cards as of
+	/// `today`, `YYYY-MM-DD`.
+	pub fn bills_overview(&self, today: String) -> Result<BillsOverview, FfiError> {
+		self.core.call(|session| {
+			let today = civil_date(&today)?;
+			session.set_today(today);
+			overview(session.data()?, today)
+		})
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use veritas_domain::{
+		Account, AccountId, BudgetType, Category, CategoryGroupId, ConditionsOp, Payee, PayeeId,
+		Rule, RuleId, RuleStage, Schedule, ScheduleMeta, SplitRole, Transaction, TransactionId,
+	};
+	use veritas_rules::{
+		Bill, BillAmount as Amount, BillDate as When, Frequency, Repeat, RepeatEnd,
+	};
+
+	use super::*;
+
+	fn day(text: &str) -> CivilDate {
+		civil_date(text).unwrap()
+	}
+
+	/// Checking, Savings and Visa on-budget; Brokerage and Car Loan off-budget.
+	/// Each account has its transfer payee, `to-{account}`.
+	struct Book {
+		data: BudgetData,
+		rows: usize,
+	}
+
+	impl Book {
+		fn new() -> Self {
+			let mut data = BudgetData::empty(BudgetType::Envelope);
+			for (id, off_budget) in [
+				("checking", false),
+				("savings", false),
+				("visa", false),
+				("brokerage", true),
+				("carloan", true),
+			] {
+				data.accounts.insert(
+					AccountId::new(id),
+					Account {
+						id: AccountId::new(id),
+						name: id.to_owned(),
+						off_budget,
+						closed: false,
+						group: None,
+						sort_order: 0.0,
+						tombstone: false,
+						last_reconciled: None,
+					},
+				);
+				Self::payee(&mut data, &format!("to-{id}"), Some(id));
+			}
+			for payee in ["landlord", "power", "employer", "cleaner"] {
+				Self::payee(&mut data, payee, None);
+			}
+			for (id, is_income) in [("rent", false), ("wages", true)] {
+				data.categories.insert(
+					CategoryId::new(id),
+					Category {
+						id: CategoryId::new(id),
+						name: id.to_owned(),
+						group: CategoryGroupId::new("group"),
+						is_income,
+						hidden: false,
+						sort_order: 0.0,
+						tombstone: false,
+					},
+				);
+			}
+			Book { data, rows: 0 }
+		}
+
+		fn payee(data: &mut BudgetData, id: &str, account: Option<&str>) {
+			data.payees.insert(
+				PayeeId::new(id),
+				Payee {
+					id: PayeeId::new(id),
+					name: id.to_owned(),
+					transfer_account: account.map(AccountId::new),
+					favorite: false,
+					learn_categories: true,
+					tombstone: false,
+				},
+			);
+			data.payee_mapping
+				.insert(PayeeId::new(id), PayeeId::new(id));
+		}
+
+		#[allow(clippy::too_many_arguments)]
+		fn bill(
+			&mut self,
+			id: &str,
+			account: &str,
+			payee: Option<&str>,
+			amount: Amount,
+			date: When,
+			next: &str,
+			posts: bool,
+			category: Option<&str>,
+		) -> ScheduleId {
+			let schedule = ScheduleId::new(id);
+			let bill = Bill {
+				name: Some(id.to_owned()),
+				payee: payee.map(PayeeId::new),
+				account: Some(AccountId::new(account)),
+				amount,
+				date,
+				category: category.map(CategoryId::new),
+				posts_transaction: posts,
+			};
+			let rule = bill.new_rule(&schedule);
+			let rule_id = RuleId::new(format!("rule-{id}"));
+			self.data.rules.insert(
+				rule_id.clone(),
+				Rule {
+					id: rule_id.clone(),
+					stage: RuleStage::Default,
+					conditions_op: ConditionsOp::And,
+					conditions_json: rule.conditions_json,
+					actions_json: rule.actions_json,
+					tombstone: false,
+				},
+			);
+			self.data.schedules.insert(
+				schedule.clone(),
+				Schedule {
+					id: schedule.clone(),
+					name: Some(id.to_owned()),
+					rule: rule_id,
+					posts_transaction: posts,
+					completed: false,
+					next_date: Some(day(next)),
+					tombstone: false,
+				},
+			);
+			schedule
+		}
+
+		fn monthly(&mut self, id: &str, amount: Amount, next: &str) -> ScheduleId {
+			self.bill(
+				id,
+				"checking",
+				Some("landlord"),
+				amount,
+				monthly(next),
+				next,
+				false,
+				None,
+			)
+		}
+
+		fn row(
+			&mut self,
+			account: &str,
+			date: &str,
+			amount: i64,
+			schedule: Option<&str>,
+			payee: Option<&str>,
+		) -> TransactionId {
+			self.rows += 1;
+			let id = TransactionId::new(format!("row-{}", self.rows));
+			self.data.transactions.insert(
+				id.clone(),
+				Transaction {
+					id: id.clone(),
+					account: AccountId::new(account),
+					date: day(date),
+					amount: Money::from_minor(amount),
+					payee: payee.map(PayeeId::new),
+					imported_payee: None,
+					category: None,
+					notes: None,
+					cleared: true,
+					reconciled: false,
+					split: SplitRole::None,
+					transfer: None,
+					schedule: schedule.map(ScheduleId::new),
+					starting_balance: false,
+					sort_order: self.rows as f64,
+					tombstone: false,
+					split_error: None,
+				},
+			);
+			id
+		}
+
+		/// Both legs of a move, linked to `schedule` as Actual links them.
+		fn transfer(&mut self, from: &str, to: &str, date: &str, amount: i64, schedule: &str) {
+			let out = self.row(
+				from,
+				date,
+				-amount,
+				Some(schedule),
+				Some(&format!("to-{to}")),
+			);
+			let into = self.row(
+				to,
+				date,
+				amount,
+				Some(schedule),
+				Some(&format!("to-{from}")),
+			);
+			self.data.transactions.get_mut(&out).unwrap().transfer = Some(into.clone());
+			self.data.transactions.get_mut(&into).unwrap().transfer = Some(out);
+		}
+
+		fn at(&self, today: &str) -> BillsOverview {
+			overview(&self.data, day(today)).unwrap()
+		}
+	}
+
+	fn monthly(start: &str) -> When {
+		every(start, Frequency::Monthly)
+	}
+
+	fn every(start: &str, frequency: Frequency) -> When {
+		When::Repeat(Repeat {
+			start: day(start),
+			interval: 1,
+			frequency,
+			patterns: Vec::new(),
+			weekend: None,
+			end: RepeatEnd::Never,
+		})
+	}
+
+	fn exact(amount: i64) -> Amount {
+		Amount::Exact(Money::from_minor(amount))
+	}
+
+	fn figure(low: i64, high: i64, about: bool, no_amount_count: u32) -> BillFigure {
+		BillFigure {
+			low,
+			high,
+			about,
+			no_amount_count,
+		}
+	}
+
+	fn one(amount: i64) -> BillFigure {
+		figure(amount, amount, false, 0)
+	}
+
+	/// A schedule with no amount condition, which Actual allows.
+	fn without_amount(book: &mut Book, id: &str, next: &str) {
+		let schedule = book.monthly(id, exact(-1), next);
+		let rule = book.data.schedules[&schedule].rule.clone();
+		let rule = book.data.rules.get_mut(&rule).unwrap();
+		let conditions: Vec<serde_json::Value> =
+			serde_json::from_str(&rule.conditions_json).unwrap();
+		let kept: Vec<_> = conditions
+			.into_iter()
+			.filter(|c| c["field"] != "amount")
+			.collect();
+		rule.conditions_json = serde_json::to_string(&kept).unwrap();
+	}
+
+	// BL-6 example 1.
+	#[test]
+	fn about_between_and_no_amount_bills_sum_as_a_range_marked_about() {
+		let mut book = Book::new();
+		book.monthly(
+			"electric",
+			Amount::About(Money::from_minor(-9000)),
+			"2026-12-22",
+		);
+		book.monthly(
+			"water",
+			Amount::Between(Money::from_minor(-4000), Money::from_minor(-6000)),
+			"2026-12-28",
+		);
+		book.bill(
+			"visa-payment",
+			"checking",
+			Some("to-visa"),
+			exact(-41200),
+			monthly("2026-12-24"),
+			"2026-12-24",
+			false,
+			None,
+		);
+		without_amount(&mut book, "gym", "2026-12-29");
+		book.monthly("rent", exact(-165000), "2027-01-01");
+		book.bill(
+			"paycheck",
+			"checking",
+			Some("employer"),
+			Amount::Between(Money::from_minor(240000), Money::from_minor(260000)),
+			monthly("2026-12-31"),
+			"2026-12-31",
+			false,
+			Some("wages"),
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.through, "2026-12-31");
+		assert_eq!(page.month, "2026-12");
+		assert_eq!(page.left_to_pay, figure(54200, 56200, true, 1));
+		assert_eq!(page.coming_in, figure(240000, 260000, false, 0));
+		assert_eq!(page.paid, 0);
+		let needs: Vec<_> = page
+			.needs_you
+			.iter()
+			.map(|c| (c.bill_id.as_str(), c.status))
+			.collect();
+		assert_eq!(
+			needs,
+			[
+				("electric", BillStatus::Missed),
+				("visa-payment", BillStatus::Due)
+			]
+		);
+		let rent = page.coming_up.iter().find(|c| c.bill_id == "rent").unwrap();
+		assert_eq!(
+			rent.amount,
+			one(165000),
+			"a bill past the horizon still has its card"
+		);
+		assert!(rent.later_dates.is_empty());
+		assert_eq!(rent.posts_for.as_deref(), Some("2027-01-01"));
+		assert!(rent.can_skip);
+		let gym = page.coming_up.iter().find(|c| c.bill_id == "gym").unwrap();
+		assert_eq!(gym.amount, figure(0, 0, false, 1));
+		assert_eq!(gym.posts_amount, None, "Mark Paid has nothing to open on");
+		let paycheck = page
+			.coming_up
+			.iter()
+			.find(|c| c.bill_id == "paycheck")
+			.unwrap();
+		assert_eq!(paycheck.flow, BillFlow::In);
+	}
+
+	// BL-6 example 2.
+	#[test]
+	fn the_horizon_crosses_into_next_month_but_paid_stays_this_month() {
+		let mut book = Book::new();
+		book.monthly("rent", exact(-165000), "2027-01-01");
+		book.row(
+			"checking",
+			"2026-12-01",
+			-165000,
+			Some("rent"),
+			Some("landlord"),
+		);
+		let page = book.at("2026-12-28");
+		assert_eq!(page.through, "2027-01-04");
+		assert_eq!(page.left_to_pay, one(165000));
+		assert_eq!(page.paid, 165000);
+		assert_eq!(page.month, "2026-12");
+	}
+
+	// BL-6 examples 3 and 4.
+	#[test]
+	fn a_weekly_bill_missed_three_times_counts_each_date_and_one_payment_clears_them() {
+		let mut book = Book::new();
+		book.bill(
+			"cleaner",
+			"checking",
+			Some("cleaner"),
+			exact(-8000),
+			every("2026-12-03", Frequency::Weekly),
+			"2026-12-03",
+			false,
+			None,
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.left_to_pay, one(40000));
+		let card = &page.needs_you[0];
+		assert_eq!(card.amount, one(32000));
+		assert_eq!(card.missed_count, 3);
+		assert!(card.due_today);
+		assert_eq!(card.date, "2026-12-03");
+		assert_eq!(card.later_dates, ["2026-12-31"]);
+
+		book.row(
+			"checking",
+			"2026-12-24",
+			-8000,
+			Some("cleaner"),
+			Some("cleaner"),
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.left_to_pay, one(8000));
+		assert_eq!(page.paid, 8000);
+		assert!(page.needs_you.is_empty());
+		assert_eq!(page.coming_up[0].date, "2026-12-31");
+		assert_eq!(
+			page.coming_up[0].posts_for, None,
+			"Post for would write the stored Dec 3, not the card's Dec 31"
+		);
+		assert!(!page.coming_up[0].can_skip, "Skip would skip Dec 3");
+
+		book.data
+			.schedules
+			.get_mut(&ScheduleId::new("cleaner"))
+			.unwrap()
+			.next_date = Some(day("2026-12-24"));
+		assert_eq!(
+			book.at("2026-12-24").left_to_pay,
+			one(8000),
+			"the same after the daily run moves the date"
+		);
+	}
+
+	// BL-6 example 16, read by rule 2.2: the stored date is paid, so Actual's
+	// daily run moves this manual bill to its next date from today.
+	#[test]
+	fn a_payment_dated_before_today_on_a_manual_bill_leaves_only_today_due() {
+		let mut book = Book::new();
+		book.bill(
+			"cleaner",
+			"checking",
+			Some("cleaner"),
+			exact(-8000),
+			every("2026-12-03", Frequency::Weekly),
+			"2026-12-03",
+			false,
+			None,
+		);
+		book.row(
+			"checking",
+			"2026-12-10",
+			-8000,
+			Some("cleaner"),
+			Some("cleaner"),
+		);
+		let page = book.at("2026-12-24");
+		let card = &page.needs_you[0];
+		assert_eq!(
+			card.date, "2026-12-24",
+			"Dec 10 and Dec 17 are before today"
+		);
+		assert_eq!(card.missed_count, 0);
+		assert!(card.due_today);
+		assert_eq!(card.amount, one(8000), "Dec 10 is before Dec 24's window");
+		assert_eq!(card.later_dates, ["2026-12-31"]);
+		assert_eq!(page.left_to_pay, one(16000));
+		assert_eq!(page.paid, 8000);
+	}
+
+	// BL-6 rule 7: Coming up holds the first unpaid date however far off.
+	#[test]
+	fn a_bill_every_two_years_paid_today_still_shows_its_next_date() {
+		let mut book = Book::new();
+		book.bill(
+			"passport",
+			"checking",
+			Some("state"),
+			exact(-13000),
+			When::Repeat(Repeat {
+				start: day("2024-12-24"),
+				interval: 2,
+				frequency: Frequency::Yearly,
+				patterns: Vec::new(),
+				weekend: None,
+				end: RepeatEnd::Never,
+			}),
+			"2026-12-24",
+			false,
+			None,
+		);
+		book.row(
+			"checking",
+			"2026-12-24",
+			-13000,
+			Some("passport"),
+			Some("state"),
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.left_to_pay, one(0));
+		let card = page
+			.coming_up
+			.iter()
+			.find(|c| c.bill_id == "passport")
+			.unwrap();
+		assert_eq!(card.date, "2028-12-24");
+	}
+
+	// BL-6 example 14.
+	#[test]
+	fn an_off_budget_row_that_is_not_a_transfer_is_no_cash_and_in_no_figure() {
+		let mut book = Book::new();
+		for (id, account, amount) in [
+			("interest", "carloan", -800),
+			("revalue", "brokerage", 50000),
+		] {
+			book.bill(
+				id,
+				account,
+				None,
+				exact(amount),
+				monthly("2026-12-28"),
+				"2026-12-28",
+				false,
+				None,
+			);
+		}
+		let page = book.at("2026-12-24");
+		assert_eq!(page.left_to_pay, one(0));
+		assert_eq!(page.coming_in, one(0));
+		assert!(
+			page.coming_up
+				.iter()
+				.all(|card| card.flow == BillFlow::Move)
+		);
+		assert_eq!(page.coming_up.len(), 2);
+
+		book.row("carloan", "2026-12-28", -800, Some("interest"), None);
+		book.row("brokerage", "2026-12-28", 50000, Some("revalue"), None);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.paid, 0);
+		assert!(
+			page.paid_cards.is_empty(),
+			"no paid card either: {:?}",
+			page.paid_cards
+		);
+
+		book.bill(
+			"loan-from-brokerage",
+			"brokerage",
+			Some("to-carloan"),
+			exact(-30000),
+			monthly("2027-01-20"),
+			"2027-01-20",
+			false,
+			None,
+		);
+		book.transfer(
+			"brokerage",
+			"carloan",
+			"2026-12-20",
+			30000,
+			"loan-from-brokerage",
+		);
+		let page = book.at("2026-12-24");
+		assert!(
+			page.paid_cards.is_empty(),
+			"a move between two off-budget accounts reaches no household money: {:?}",
+			page.paid_cards
+		);
+	}
+
+	// BL-6 example 5.
+	#[test]
+	fn an_auto_post_bill_counts_until_it_posts_and_keeps_its_missed_dates() {
+		let mut book = Book::new();
+		book.bill(
+			"internet",
+			"checking",
+			Some("landlord"),
+			exact(-6000),
+			monthly("2026-12-24"),
+			"2026-12-24",
+			true,
+			None,
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.left_to_pay, one(6000));
+		assert!(page.needs_you[0].auto_post);
+		book.row(
+			"checking",
+			"2026-12-24",
+			-6000,
+			Some("internet"),
+			Some("landlord"),
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.left_to_pay, one(0));
+		assert_eq!(page.paid, 6000);
+
+		let mut book = Book::new();
+		book.bill(
+			"weekly",
+			"checking",
+			Some("landlord"),
+			exact(-1000),
+			every("2026-12-10", Frequency::Weekly),
+			"2026-12-10",
+			true,
+			None,
+		);
+		book.row(
+			"checking",
+			"2026-12-10",
+			-1000,
+			Some("weekly"),
+			Some("landlord"),
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(
+			page.needs_you[0].date, "2026-12-17",
+			"Actual will still post Dec 17"
+		);
+		assert_eq!(page.needs_you[0].missed_count, 1);
+		assert_eq!(page.left_to_pay, one(3000), "Dec 17, 24 and 31");
+
+		let mut manual = Book::new();
+		manual.bill(
+			"weekly",
+			"checking",
+			Some("landlord"),
+			exact(-1000),
+			every("2026-12-10", Frequency::Weekly),
+			"2026-12-10",
+			false,
+			None,
+		);
+		manual.row(
+			"checking",
+			"2026-12-10",
+			-1000,
+			Some("weekly"),
+			Some("landlord"),
+		);
+		let page = manual.at("2026-12-24");
+		assert!(
+			page.needs_you.iter().all(|c| c.missed_count == 0),
+			"a paid manual bill jumps to its next date from today"
+		);
+		assert_eq!(page.left_to_pay, one(2000));
+	}
+
+	// BL-6 example 6.
+	#[test]
+	fn paid_counts_real_rows_once_whatever_became_of_the_bill() {
+		let mut book = Book::new();
+		book.monthly("rent", exact(-165000), "2027-01-01");
+		book.row(
+			"checking",
+			"2026-12-01",
+			-165000,
+			Some("rent"),
+			Some("landlord"),
+		);
+		book.monthly("insurance", exact(-12000), "2027-01-05");
+		book.data
+			.schedules
+			.get_mut(&ScheduleId::new("insurance"))
+			.unwrap()
+			.completed = true;
+		book.row(
+			"checking",
+			"2026-12-05",
+			-12000,
+			Some("insurance"),
+			Some("power"),
+		);
+		book.monthly("streaming", exact(-1599), "2027-01-08");
+		book.data
+			.schedules
+			.get_mut(&ScheduleId::new("streaming"))
+			.unwrap()
+			.tombstone = true;
+		book.row(
+			"visa",
+			"2026-12-08",
+			-1599,
+			Some("streaming"),
+			Some("power"),
+		);
+		book.monthly("groceries-run", exact(-90000), "2027-01-10");
+		let parent = book.row(
+			"checking",
+			"2026-12-10",
+			-90000,
+			Some("groceries-run"),
+			Some("power"),
+		);
+		book.data.transactions.get_mut(&parent).unwrap().split = SplitRole::Parent;
+		for amount in [-70000, -20000] {
+			let child = book.row(
+				"checking",
+				"2026-12-10",
+				amount,
+				Some("groceries-run"),
+				Some("power"),
+			);
+			book.data.transactions.get_mut(&child).unwrap().split = SplitRole::Child {
+				parent: parent.clone(),
+			};
+		}
+		book.bill(
+			"visa-payment",
+			"checking",
+			Some("to-visa"),
+			exact(-41200),
+			monthly("2027-01-15"),
+			"2027-01-15",
+			false,
+			None,
+		);
+		book.transfer("checking", "visa", "2026-12-15", 41200, "visa-payment");
+		book.bill(
+			"paycheck",
+			"checking",
+			Some("employer"),
+			exact(251240),
+			monthly("2027-01-18"),
+			"2027-01-18",
+			false,
+			Some("wages"),
+		);
+		book.row(
+			"checking",
+			"2026-12-18",
+			251240,
+			Some("paycheck"),
+			Some("employer"),
+		);
+		book.monthly("water", exact(-5200), "2027-01-30");
+		book.row(
+			"checking",
+			"2026-11-30",
+			-5200,
+			Some("water"),
+			Some("power"),
+		);
+
+		let page = book.at("2026-12-24");
+		assert_eq!(page.paid, 309799);
+		let out: i64 = page
+			.paid_cards
+			.iter()
+			.filter(|c| c.flow == BillFlow::Out)
+			.map(|c| c.amount)
+			.sum();
+		assert_eq!(out, page.paid, "the paid cards add up to the figure");
+		let paycheck = page
+			.paid_cards
+			.iter()
+			.find(|c| c.bill_id == "paycheck")
+			.unwrap();
+		assert_eq!((paycheck.flow, paycheck.amount), (BillFlow::In, 251240));
+		let streaming = page
+			.paid_cards
+			.iter()
+			.find(|c| c.bill_id == "streaming")
+			.unwrap();
+		assert_eq!(
+			streaming.state, None,
+			"a deleted bill's payment still counts"
+		);
+		assert_eq!(
+			streaming.payee_name.as_deref(),
+			Some("power"),
+			"named from its payment, since its rule went with it"
+		);
+		let insurance = page
+			.paid_cards
+			.iter()
+			.find(|c| c.bill_id == "insurance")
+			.unwrap();
+		assert_eq!(insurance.state, Some(BillState::Ended));
+		assert!(page.paid_cards.iter().all(|c| c.bill_id != "water"));
+		assert_eq!(
+			page.paid_cards
+				.iter()
+				.find(|c| c.bill_id == "rent")
+				.unwrap()
+				.next_date
+				.as_deref(),
+			Some("2027-01-01")
+		);
+	}
+
+	// BL-6 example 7.
+	#[test]
+	fn a_paused_bill_is_in_no_lane_but_its_payments_count() {
+		let mut book = Book::new();
+		let gym = book.monthly("gym", exact(-3500), "2026-12-01");
+		book.data.schedules.get_mut(&gym).unwrap().completed = true;
+		book.data.schedule_meta.insert(
+			gym,
+			ScheduleMeta {
+				paused: true,
+				display_name: None,
+				icon: None,
+			},
+		);
+		book.row("checking", "2026-12-01", -3500, Some("gym"), Some("power"));
+		let page = book.at("2026-12-24");
+		assert!(page.needs_you.is_empty() && page.coming_up.is_empty());
+		assert_eq!(page.left_to_pay, one(0));
+		assert_eq!(page.paid, 3500);
+		assert_eq!(page.paid_cards[0].state, Some(BillState::Paused));
+	}
+
+	// BL-6 examples 8 and 9.
+	#[test]
+	fn a_move_counts_once_from_either_side_and_a_loan_payment_counts_whole() {
+		let mut book = Book::new();
+		book.bill(
+			"save",
+			"savings",
+			Some("to-checking"),
+			exact(50000),
+			monthly("2026-12-30"),
+			"2026-12-30",
+			false,
+			None,
+		);
+		book.bill(
+			"loan",
+			"checking",
+			Some("to-carloan"),
+			exact(-35000),
+			monthly("2026-12-28"),
+			"2026-12-28",
+			false,
+			None,
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.left_to_pay, one(85000));
+		assert_eq!(page.coming_in, one(0));
+		assert!(page.coming_up.iter().all(|c| c.flow == BillFlow::Out));
+		let summary = summary(&book.data, &ScheduleId::new("save"), day("2026-12-24")).unwrap();
+		assert!(
+			!summary.is_income,
+			"the receiving side of a move isn't income"
+		);
+
+		book.transfer("checking", "savings", "2026-12-30", 50000, "save");
+		assert_eq!(
+			book.at("2026-12-31").paid,
+			50000,
+			"two linked legs, one payment"
+		);
+	}
+
+	// BL-6 example 10.
+	#[test]
+	fn a_drawdown_is_a_move_unless_its_envelope_is_income() {
+		let mut book = Book::new();
+		book.bill(
+			"draw",
+			"checking",
+			Some("to-brokerage"),
+			exact(100000),
+			monthly("2026-12-28"),
+			"2026-12-28",
+			false,
+			None,
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!((page.left_to_pay, page.coming_in), (one(0), one(0)));
+		assert_eq!(page.coming_up[0].flow, BillFlow::Move);
+
+		let mut book = Book::new();
+		book.bill(
+			"draw",
+			"checking",
+			Some("to-brokerage"),
+			exact(100000),
+			monthly("2026-12-28"),
+			"2026-12-28",
+			false,
+			Some("wages"),
+		);
+		assert_eq!(book.at("2026-12-24").coming_in, one(100000));
+	}
+
+	// BL-6 example 11.
+	#[test]
+	fn missed_income_is_counted_apart_and_never_netted() {
+		let mut book = Book::new();
+		book.bill(
+			"paycheck",
+			"checking",
+			Some("employer"),
+			Amount::Between(Money::from_minor(240000), Money::from_minor(260000)),
+			every("2026-12-18", Frequency::Weekly),
+			"2026-12-18",
+			false,
+			Some("wages"),
+		);
+		book.monthly("rent", exact(-1000), "2026-12-26");
+		let page = book.at("2026-12-24");
+		assert_eq!(
+			page.coming_in,
+			figure(240000, 260000, false, 0),
+			"Dec 25 only: Jan 1 is past the horizon"
+		);
+		assert_eq!(page.missed_income_count, 1);
+		assert_eq!(page.left_to_pay, one(1000));
+		assert_eq!(page.needs_you[0].flow, BillFlow::In);
+	}
+
+	// BL-6 example 12.
+	#[test]
+	fn two_payments_in_a_month_make_one_card() {
+		let mut book = Book::new();
+		book.monthly("cleaner", exact(-8000), "2027-01-03");
+		book.row(
+			"checking",
+			"2026-12-03",
+			-8000,
+			Some("cleaner"),
+			Some("cleaner"),
+		);
+		book.row(
+			"checking",
+			"2026-12-17",
+			-8500,
+			Some("cleaner"),
+			Some("cleaner"),
+		);
+		let page = book.at("2026-12-24");
+		let card = &page.paid_cards[0];
+		assert_eq!(
+			(card.amount, card.count, card.last_date.as_str()),
+			(16500, 2, "2026-12-17")
+		);
+	}
+
+	// BL-6 example 13.
+	#[test]
+	fn a_figure_of_only_no_amount_bills_counts_them() {
+		let mut book = Book::new();
+		without_amount(&mut book, "gym", "2026-12-29");
+		assert_eq!(book.at("2026-12-24").left_to_pay, figure(0, 0, false, 1));
+	}
+
+	#[test]
+	fn a_refund_linked_to_a_bill_is_never_subtracted() {
+		let mut book = Book::new();
+		book.monthly("rent", exact(-165000), "2027-01-01");
+		book.row(
+			"checking",
+			"2026-12-01",
+			-165000,
+			Some("rent"),
+			Some("landlord"),
+		);
+		book.row(
+			"checking",
+			"2026-12-04",
+			2000,
+			Some("rent"),
+			Some("landlord"),
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.paid, 165000);
+		assert_eq!(page.paid_cards.len(), 1);
+	}
+
+	#[test]
+	fn a_payment_dated_later_this_month_is_already_paid() {
+		let mut book = Book::new();
+		book.monthly("rent", exact(-165000), "2026-12-30");
+		book.row(
+			"checking",
+			"2026-12-30",
+			-165000,
+			Some("rent"),
+			Some("landlord"),
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.paid, 165000);
+		assert_eq!(page.left_to_pay, one(0));
+	}
+
+	#[test]
+	fn a_between_range_with_ends_on_both_sides_counts_from_zero() {
+		let mut book = Book::new();
+		book.monthly(
+			"odd",
+			Amount::Between(Money::from_minor(-5000), Money::from_minor(1000)),
+			"2026-12-28",
+		);
+		assert_eq!(book.at("2026-12-24").left_to_pay, figure(0, 5000, false, 0));
+
+		let mut book = Book::new();
+		book.bill(
+			"to-savings",
+			"savings",
+			Some("to-checking"),
+			Amount::Between(Money::from_minor(-1000), Money::from_minor(5000)),
+			monthly("2026-12-28"),
+			"2026-12-28",
+			false,
+			None,
+		);
+		let page = book.at("2026-12-24");
+		assert_eq!(page.coming_up[0].flow, BillFlow::Out, "checking pays it");
+		assert_eq!(
+			page.left_to_pay,
+			figure(0, 5000, false, 0),
+			"the end on the receiving side, where its midpoint is"
+		);
+	}
+
+	#[test]
+	fn an_auto_post_bill_on_a_closed_account_does_not_post_itself() {
+		let mut book = Book::new();
+		book.bill(
+			"internet",
+			"checking",
+			Some("landlord"),
+			exact(-6000),
+			monthly("2026-12-28"),
+			"2026-12-28",
+			true,
+			None,
+		);
+		book.data
+			.accounts
+			.get_mut(&AccountId::new("checking"))
+			.unwrap()
+			.closed = true;
+		assert!(!book.at("2026-12-24").coming_up[0].auto_post);
+	}
+
+	#[test]
+	fn the_tray_follows_the_same_unpaid_dates_and_carries_both_ends_of_a_range() {
+		let mut manual = Book::new();
+		manual.bill(
+			"weekly",
+			"checking",
+			Some("landlord"),
+			exact(-1000),
+			every("2026-12-10", Frequency::Weekly),
+			"2026-12-10",
+			false,
+			None,
+		);
+		manual.row(
+			"checking",
+			"2026-12-10",
+			-1000,
+			Some("weekly"),
+			Some("landlord"),
+		);
+		let tray = crate::bills::upcoming(&manual.data, 7, day("2026-12-24")).unwrap();
+		let dates: Vec<_> = tray
+			.iter()
+			.map(|item| (item.date.as_str(), item.status))
+			.collect();
+		assert_eq!(
+			dates,
+			[
+				("2026-12-24", BillStatus::Due),
+				("2026-12-31", BillStatus::Upcoming)
+			],
+			"Dec 17 went with the paid Dec 10"
+		);
+
+		let mut book = Book::new();
+		book.monthly(
+			"water",
+			Amount::Between(Money::from_minor(-4000), Money::from_minor(-6000)),
+			"2026-12-28",
+		);
+		let tray = crate::bills::upcoming(&book.data, 7, day("2026-12-24")).unwrap();
+		assert_eq!(
+			tray[0].amount,
+			Some(crate::bills::BillAmount::Between {
+				low: -4000,
+				high: -6000
+			})
+		);
+		assert_eq!(tray[0].scheduled_amount, Some(-5000));
+		assert_eq!(tray[0].flow, BillFlow::Out);
+	}
+}

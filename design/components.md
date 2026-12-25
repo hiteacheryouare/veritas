@@ -48,6 +48,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - `.cardSurface()` is the surface every grouped block sits on: `surface-grouped`, radius `radius-section`, a hairline `edge-grouped` and `shadow-card`. Increase Contrast swaps the edge for `text-tertiary`; Reduce Transparency drops the shadow.
 - `.card()` adds `space-4` padding. `Card("Title", subtitle:) { … } accessory: { … }` adds a section header.
 - `GroupedRows { LabeledRow("Name") { control } … }` (VeritasMacUI) is a card of label–control rows. It replaces `Form` with `.formStyle(.grouped)`.
+- `.cardSurface(tone:)` is the toned card: the tone's `wash` and `edge` in place of `surface-grouped` and `edge-grouped`, the same radius and shadow. `nil` gives the plain card, so a card that changes state keeps one modifier. Only Bills' missed (`danger`) and due-today (`warning`) cards use it (system.md §5, Cards). `text-primary`, `text-secondary` and the tone's `ink` all hold 4.5:1 on a wash (`ContrastTests`), so a toned card's words and figures keep their usual tokens.
 - Cards never nest and never sit on glass.
 
 ## Section headers

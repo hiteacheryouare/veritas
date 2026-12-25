@@ -6,6 +6,7 @@ mod advice;
 mod ai_snapshot;
 mod assistant;
 mod bills;
+mod bills_page;
 mod blocking;
 mod bridge;
 mod budget;
@@ -68,6 +69,7 @@ pub use bills::{
 	BillStatus, BillSummary, BillWeekday, BillWeekend, UpcomingBill, bill_extra_warning,
 	preview_bill_dates,
 };
+pub use bills_page::{BillCard, BillFigure, BillFlow, BillsOverview, PaidBillCard};
 pub use blocking::CancelToken;
 pub use bridge::{
 	BridgeAccessEntry, BridgePresence, bridge_access, bridge_config_snippet, hold_bridge_presence,

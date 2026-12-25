@@ -1,0 +1,155 @@
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// The Bills page's words (BL-6 rule 8) from the core's figures and cards.
+struct BillsPageWordsTests {
+	let format = MoneyFormat()
+	let today = "2026-12-24"
+
+	func card(
+		date: String, status: BillStatus = .upcoming, missed: UInt32 = 0, dueToday: Bool = false,
+		later: [String] = [], flow: BillFlow = .out, postsAmount: Int64? = -1_000
+	) -> BillCard {
+		BillCard(
+			billId: "rent", name: "Rent", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: flow,
+			amount: BillFigure(low: 1_000, high: 1_000, about: false, noAmountCount: 0), date: date, status: status,
+			missedCount: missed, dueToday: dueToday, laterDates: later, autoPost: false, postsAmount: postsAmount,
+			paidTodayCounts: true, postsFor: date, canSkip: true
+		)
+	}
+
+	func paid(count: UInt32, flow: BillFlow = .out, state: BillState? = .active, next: String? = nil) -> PaidBillCard {
+		PaidBillCard(
+			billId: "rent", name: "Rent", payeeName: nil, icon: nil, flow: flow, amount: 1_000, count: count,
+			lastDate: "2026-12-17", state: state, nextDate: next
+		)
+	}
+
+	@Test func theThreeFiguresNameTheirDayAndMonth() {
+		#expect(BillWords.leftToPay(through: "2026-12-31") == "Left to pay by \(BillWords.day("2026-12-31"))")
+		#expect(BillWords.comingIn(through: "2026-12-31") == "Still coming in by \(BillWords.day("2026-12-31"))")
+		#expect(BillWords.paidIn(month: "2026-12") == "Paid in December")
+		let words = [BillWords.leftToPay(through: "2026-12-31"), BillWords.paidIn(month: "2026-12"), BillWords.comingIn(through: "2026-12-31")]
+		#expect(!words.contains { $0.localizedCaseInsensitiveContains("spending") }, "BL-6 rule 8")
+	}
+
+	@Test func aFigureIsOneAmountARangeOrOnlyBillsWithNoAmount() {
+		let exact = BillWords.figure(BillFigure(low: 165_000, high: 165_000, about: false, noAmountCount: 0), format: format)
+		#expect(exact.qualifier == nil)
+		#expect(exact.figures == format.amount(165_000))
+		#expect(exact.note == nil)
+
+		let range = BillWords.figure(BillFigure(low: 240_000, high: 260_000, about: true, noAmountCount: 0), format: format)
+		#expect(range.qualifier == "about")
+		#expect(range.figures == "\(format.amount(240_000)) to \(format.amount(260_000))", "a range is never shown as its middle")
+
+		let mixed = BillWords.figure(BillFigure(low: 4_500, high: 4_500, about: false, noAmountCount: 2), format: format)
+		#expect(mixed.figures == format.amount(4_500))
+		#expect(mixed.note == "plus 2 bills with no amount")
+
+		let none = BillWords.figure(BillFigure(low: 0, high: 0, about: true, noAmountCount: 1), format: format)
+		#expect(none.figures == nil, "no amount isn't shown as zero")
+		#expect(none.qualifier == nil, "nothing to be about")
+		#expect(none.note == "1 bill with no amount")
+		#expect(BillWords.spoken(BillFigure(low: 0, high: 0, about: true, noAmountCount: 1), format: format) == "1 bill with no amount")
+
+		let nothing = BillWords.figure(BillFigure(low: 0, high: 0, about: false, noAmountCount: 0), format: format)
+		#expect(nothing.figures == format.amount(0), "nothing left to pay reads as zero")
+	}
+
+	@Test func aCardsAmountReadsWithItsStateWord() {
+		let estimate = BillFigure(low: 9_000, high: 9_000, about: true, noAmountCount: 0)
+		#expect(BillWords.cardSpoken(estimate, state: "missed", format: format) == "about \(format.amount(9_000)) missed")
+		let none = BillFigure(low: 0, high: 0, about: false, noAmountCount: 1)
+		#expect(BillWords.cardSpoken(none, state: "missed", format: format) == "Missed, no amount", "never \"1 with no amount missed\"")
+		#expect(BillWords.noAmount(nil) == "No amount")
+	}
+
+	@Test func theCardsDateLineSaysWhatIsMissedAndWhatIsToday() {
+		#expect(BillWords.cardDate(card(date: today, status: .due, dueToday: true), today: today) == "Today")
+		#expect(BillWords.cardDate(card(date: "2026-12-22", status: .missed, missed: 1), today: today) == BillWords.day("2026-12-22", today: today))
+		#expect(
+			BillWords.cardDate(card(date: "2026-12-03", status: .missed, missed: 3, dueToday: true), today: today)
+				== "3 missed since \(BillWords.day("2026-12-03", today: today)), plus today's"
+		)
+		let soon = BillWords.cardDate(card(date: "2026-12-30"), today: today)
+		#expect(soon.hasSuffix(BillWords.day("2026-12-30", today: today)) && soon != BillWords.day("2026-12-30", today: today), "a date this week leads with its weekday: \(soon)")
+		#expect(BillWords.cardDate(card(date: "2027-01-15"), today: today) == BillWords.day("2027-01-15", today: today), "past a week it's the plain day")
+	}
+
+	@Test func laterDatesAreAlsoDueOnACardThatNeedsYouAndThenOtherwise() {
+		#expect(BillWords.laterDates(card(date: "2026-12-26"), today: today) == nil)
+		let then = BillWords.laterDates(card(date: "2026-12-26", later: ["2026-12-31"]), today: today)
+		#expect(then == "Then \(BillWords.day("2026-12-31", today: today))")
+		let also = BillWords.laterDates(card(date: today, status: .due, dueToday: true, later: ["2026-12-31"]), today: today)
+		#expect(also == "Also due \(BillWords.day("2026-12-31", today: today))")
+		let missed = BillWords.laterDates(card(date: "2026-12-17", status: .missed, missed: 1, later: ["2026-12-31"]), today: today)
+		#expect(missed?.hasPrefix("Also due") == true)
+	}
+
+	@Test func theWordBesideACardsAmountIsTrueOfAllOfIt() {
+		#expect(BillWords.cardWord(card(date: "2026-12-17", status: .missed, missed: 1)) == "missed")
+		#expect(BillWords.cardWord(card(date: "2026-12-03", status: .missed, missed: 3, dueToday: true)) == "due", "BL-6 example 15: part of it is due today, not missed")
+		#expect(BillWords.cardWord(card(date: today, status: .due, dueToday: true)) == "due today")
+		#expect(BillWords.cardWord(card(date: today, status: .due, dueToday: true, flow: .in, postsAmount: 250_000)) == "expected today")
+		#expect(BillWords.cardWord(card(date: "2026-12-30")) == "due")
+		#expect(BillWords.cardWord(card(date: "2026-12-30", flow: .in, postsAmount: 250_000)) == "expected")
+		let posts = BillCard(
+			billId: "music", name: "Music", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out,
+			amount: BillFigure(low: 1_099, high: 1_099, about: false, noAmountCount: 0), date: "2026-12-30", status: .upcoming,
+			missedCount: 0, dueToday: false, laterDates: [], autoPost: true, postsAmount: -1_099, paidTodayCounts: true, postsFor: "2026-12-30", canSkip: true
+		)
+		#expect(BillWords.cardWord(posts) == nil, "an auto-post bill says so with its bolt instead")
+		let paycheck = card(date: today, status: .due, dueToday: true, later: ["2026-12-31"], flow: .in, postsAmount: 250_000)
+		#expect(BillWords.laterDates(paycheck, today: today) == "Also expected \(BillWords.day("2026-12-31", today: today))")
+	}
+
+	@Test func aPaymentDatedTodayClearsEveryMissedDateAndTheLineSaysSoOnlyWhenThereIsMoreThanOne() {
+		#expect(BillWords.clearsMissed(0, isIncome: false) == nil)
+		#expect(BillWords.clearsMissed(1, isIncome: false) == nil)
+		#expect(BillWords.clearsMissed(2, isIncome: false) == "A payment dated today clears both missed dates.")
+		#expect(BillWords.clearsMissed(3, isIncome: false) == "A payment dated today clears all 3 missed dates.")
+		#expect(BillWords.clearsMissed(3, isIncome: true) == "Money received today clears all 3 missed dates.")
+		let words = [2, 3].compactMap { BillWords.clearsMissed($0, isIncome: false) } + [BillWords.clearsMissed(3, isIncome: true)].compactMap(\.self)
+		#expect(words.allSatisfy { $0.contains("today") }, "an earlier date can leave later ones missed (BL-6 rule 8)")
+	}
+
+	@Test func aPaidCardCountsPaymentsOrDepositsAndSaysWhatBecameOfTheBill() {
+		let last = BillWords.day("2026-12-17", today: today)
+		#expect(BillWords.paidDate(paid(count: 1), today: today) == last)
+		#expect(BillWords.paidDate(paid(count: 2), today: today) == "2 payments, last \(last)")
+		#expect(BillWords.paidDate(paid(count: 2, flow: .in), today: today) == "2 deposits, last \(last)")
+		#expect(BillWords.paidFoot(paid(count: 1, state: nil), today: today) == "Bill deleted")
+		#expect(BillWords.paidFoot(paid(count: 1, state: .paused), today: today) == "Paused")
+		#expect(BillWords.paidFoot(paid(count: 1, state: .ended), today: today) == "Ended")
+		#expect(BillWords.paidFoot(paid(count: 1, next: "2027-01-01"), today: today) == "Next \(BillWords.day("2027-01-01", today: today))")
+		#expect(BillWords.paidFoot(paid(count: 1, next: nil), today: today) == nil)
+	}
+
+	@Test func theDetailsLineShortensTheRepeat() {
+		func rule(_ frequency: BillFrequency, every: UInt32 = 1, patterns: Int = 0) -> BillDate {
+			let pattern = BillRepeatPattern.day(day: 1)
+			return .repeat(repeat: BillRepeat(
+				start: "2026-12-01", interval: every, frequency: frequency,
+				patterns: Array(repeating: pattern, count: patterns), weekend: nil, end: .never
+			))
+		}
+		#expect(BillWords.short(.once(date: "2026-12-01")) == "Once")
+		#expect(BillWords.short(rule(.monthly)) == "Monthly")
+		#expect(BillWords.short(rule(.monthly, patterns: 2)) == "Twice a month")
+		#expect(BillWords.short(rule(.monthly, every: 3)) == "Every 3 months")
+		#expect(BillWords.short(rule(.weekly, every: 2)) == "Every 2 weeks")
+		#expect(BillWords.short(rule(.yearly)) == "Yearly")
+		#expect(BillWords.short(rule(.daily)) == "Daily")
+	}
+
+	@Test func moneyInReadsReceivedAndAMoveReadsFromItsOwnAccountsSide() {
+		#expect(card(date: today, flow: .in, postsAmount: 250_000).receives)
+		#expect(!card(date: today, flow: .out).receives)
+		#expect(card(date: today, flow: .move, postsAmount: 50_000).receives, "the receiving side of a move")
+		#expect(!card(date: today, flow: .move, postsAmount: -50_000).receives)
+		#expect(card(date: today, flow: .in, postsAmount: -250_000).receives, "money in from an off-budget account still reads Received")
+		#expect(BillsModel.receives(250_000) && !BillsModel.receives(-4_500) && !BillsModel.receives(nil))
+	}
+}

@@ -2,6 +2,7 @@
 
 mod action;
 mod bill;
+mod bills_page;
 mod choices;
 mod condition;
 mod existing;
@@ -22,6 +23,10 @@ pub use bill::{
 	RepeatEnd, RepeatPattern, ScheduleRule, ScheduleSlots, WeekendMove, amount_kind,
 	bill_from_schedule, estimated_amount, json_paths, read_bill, schedule_name, schedule_slots,
 	scheduled_amount,
+};
+pub use bills_page::{
+	AmountRange, Direction, MonthPayment, amount_range, auto_posting, direction, month_payments,
+	unpaid_dates,
 };
 pub use choices::{Choices, ConditionChoice, ValueKind, choices, condition_value};
 pub use condition::{

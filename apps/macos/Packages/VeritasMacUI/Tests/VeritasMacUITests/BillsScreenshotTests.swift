@@ -13,7 +13,8 @@ struct BillsScreenshotTests {
 		.deletingLastPathComponent()
 		.appending(path: "../../../../../../target/screenshots/bills")
 		.standardizedFileURL
-	static let size = CGSize(width: 1240, height: 900)
+	static let size = CGSize(width: 1280, height: 900)
+	static let narrowest = CGSize(width: PageMinimumWidthTests.available, height: 1_400)
 
 	private func loaded() async -> (WorkspaceModel, BillsModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
@@ -25,19 +26,36 @@ struct BillsScreenshotTests {
 
 	@Test func screen() async throws {
 		let (workspace, model) = await loaded()
-		#expect(model.tray.map(\.billId) == ["car", "electric", "music", "paycheck"])
-		try render(BillsScreen(workspace: workspace, model: model), named: "bills", size: Self.size)
+		let overview = try #require(model.overview)
+		#expect(overview.needsYou.map(\.billId) == ["car", "electric"], "a missed bill, then one due today")
+		#expect(overview.comingUp.map(\.billId) == ["music", "paycheck", "rent", "phone", "internet", "insurance"])
+		#expect(overview.paidCards.map(\.billId) == ["rent", "phone", "internet", "paycheck"])
+		try render(BillsScreen(workspace: workspace, model: model), named: "bills", size: CGSize(width: Self.size.width, height: 1_200))
+		try render(BillsScreen(workspace: workspace, model: model), named: "bills-narrowest", size: Self.narrowest)
 	}
 
-	@Test func payForm() async throws {
+	@Test func showingAccounts() async throws {
 		let (workspace, model) = await loaded()
-		try render(BillsScreen(workspace: workspace, model: model, paying: "electric"), named: "bills-paying", size: Self.size)
+		AppPreferences.store.set(true, forKey: BudgetPreferences.billsShowDetailsKey)
+		defer { AppPreferences.store.removeObject(forKey: BudgetPreferences.billsShowDetailsKey) }
+		try render(BillsScreen(workspace: workspace, model: model), named: "bills-accounts", size: CGSize(width: Self.size.width, height: 1_200))
+	}
+
+	@Test func payPopover() async throws {
+		let (_, model) = await loaded()
+		let overview = try #require(model.overview)
+		let cards = overview.needsYou + overview.comingUp
+		let car = try #require(cards.first { $0.billId == "car" })
+		let paycheck = try #require(cards.first { $0.billId == "paycheck" })
+		try render(BillPayPopover(card: car, model: model) {}.background(.surfaceRaised), named: "bills-pay", size: CGSize(width: BillPayPopover.width, height: 220))
+		try render(BillPayPopover(card: paycheck, model: model) {}.background(.surfaceRaised), named: "bills-receive", size: CGSize(width: BillPayPopover.width, height: 220))
 	}
 
 	@Test func timeline() async throws {
 		let (workspace, model) = await loaded()
 		#expect(model.timelineMonths.map(\.month) == ["2026-11", "2026-12"])
 		try render(BillsScreen(workspace: workspace, model: model, showsTimeline: true), named: "bills-timeline", size: Self.size)
+		try render(BillsScreen(workspace: workspace, model: model, showsTimeline: true), named: "bills-timeline-narrowest", size: Self.narrowest)
 	}
 
 	/// The route column takes only what its widest route needs, so at 927 with the

@@ -7,11 +7,11 @@ import VeritasKit
 /// Every unpaid occurrence in the next 60 days, oldest first, one group per month.
 struct BillTimeline: View {
 	let model: BillsModel
+	var showsDetails = false
 	@State private var widths = BillColumnWidths()
 
 	var body: some View {
-		let routeWidth = routeWidth
-		let showsStatus = model.timeline.contains { $0.status != .upcoming }
+		let routeWidth = showsDetails ? routeWidth : 0
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			if model.timeline.isEmpty {
 				Moment("Nothing due in the next 60 days", emoji: "🎉")
@@ -24,7 +24,7 @@ struct BillTimeline: View {
 					SectionTitle(BillWords.month(month.month))
 					GroupedRows {
 						ForEach(Array(month.bills.enumerated()), id: \.offset) { index, item in
-							TimelineRow(item: item, model: model, routeWidth: routeWidth, showsStatus: showsStatus, widths: widths)
+							TimelineRow(item: item, model: model, routeWidth: routeWidth, widths: widths)
 							if index < month.bills.count - 1 {
 								Divider().padding(.leading, Spacing.s4)
 							}
@@ -57,12 +57,12 @@ private struct TimelineRow: View {
 	let item: UpcomingBill
 	let model: BillsModel
 	let routeWidth: CGFloat
-	let showsStatus: Bool
 	let widths: BillColumnWidths
 
 	private var bill: BillSummary? { model.bill(item.billId) }
 	private var name: String { item.name ?? item.payeeName ?? "Unnamed bill" }
-	private var amount: BillAmount? { bill?.draft?.amount ?? item.scheduledAmount.map { .exact(amount: $0) } }
+	private var amount: BillAmount? { item.amount ?? item.scheduledAmount.map { .exact(amount: $0) } }
+	private var look: BillLook { BillLook(item) }
 
 	var body: some View {
 		HStack(spacing: Spacing.s4) {
@@ -73,21 +73,15 @@ private struct TimelineRow: View {
 				.font(.text(.body, weight: .medium))
 				.lineLimit(1)
 				.frame(maxWidth: .infinity, alignment: .leading)
-			Text(bill.map(model.route) ?? "")
-				.foregroundStyle(.textSecondary)
-				.lineLimit(1)
-				.frame(width: routeWidth, alignment: .leading)
-			if showsStatus {
-				Text(item.status == .upcoming ? "" : BillWords.status(item.status, isIncome: item.isIncome))
-					.font(.text(.caption))
-					.foregroundStyle(item.status == .missed ? AnyShapeStyle(.danger) : AnyShapeStyle(.textSecondary))
-					.fixedSize()
-					.measuresBillColumn(\.status)
-					.frame(width: widths.status, alignment: .leading)
+			if routeWidth > 0 {
+				Text(bill.map(model.route) ?? "")
+					.foregroundStyle(.textSecondary)
+					.lineLimit(1)
+					.frame(width: routeWidth, alignment: .leading)
 			}
 			Group {
 				if let amount {
-					BillAmountLabel(amount: amount, isIncome: item.isIncome, format: model.format)
+					TimelineMoney(amount: amount, look: look, format: model.format)
 						.fixedSize(horizontal: true, vertical: false)
 						.measuresBillColumn(\.amount)
 				}
@@ -102,25 +96,51 @@ private struct TimelineRow: View {
 			if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } }
 		}
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel([BillWords.day(item.date), name, amount.map { BillAmountLabel.words($0, isIncome: item.isIncome, format: model.format) }].compactMap(\.self).joined(separator: ", "))
+		.accessibilityLabel([BillWords.day(item.date), name, amount.map { BillAmountLabel.words($0, isIncome: item.isIncome, format: model.format) }, look.word].compactMap(\.self).joined(separator: ", "))
 		.accessibilityIdentifier("timeline.\(item.billId).\(item.date)")
 	}
 }
 
-/// A bill list's status, amount and actions columns are as wide as the widest
-/// cell shown, so the room they don't need goes to the names.
+/// A timeline row's amount with its state's icon and word, in the state's ink.
+private struct TimelineMoney: View {
+	let amount: BillAmount
+	let look: BillLook
+	let format: MoneyFormat
+
+	var body: some View {
+		let words = BillWords.amount(amount, format: format)
+		HStack(spacing: Spacing.s1) {
+			if let symbol = look.symbol {
+				Image(systemName: symbol)
+					.imageScale(.small)
+					.font(.text(.caption, weight: .semibold))
+			}
+			if let qualifier = words.qualifier {
+				Text(qualifier)
+					.foregroundStyle(.textSecondary)
+			}
+			Text(words.figures)
+				.font(.figures(.body, weight: .medium))
+			if look != .due, let word = look.word {
+				Text(word)
+					.font(.text(.caption))
+			}
+		}
+		.foregroundStyle(look.ink)
+		.lineLimit(1)
+	}
+}
+
+/// The timeline's amount column is as wide as its widest amount, so the room
+/// it doesn't need goes to the names.
 struct BillColumnWidths: Equatable {
-	var status: CGFloat = 0
 	var amount: CGFloat = 0
-	var actions: CGFloat = 0
 
 	struct Key: PreferenceKey {
 		static let defaultValue = BillColumnWidths()
 		static func reduce(value: inout BillColumnWidths, nextValue: () -> BillColumnWidths) {
 			let next = nextValue()
-			value.status = max(value.status, next.status)
 			value.amount = max(value.amount, next.amount)
-			value.actions = max(value.actions, next.actions)
 		}
 	}
 }

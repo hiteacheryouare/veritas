@@ -37,7 +37,7 @@ final class StubBills: @unchecked Sendable {
 			BillSummary(
 				id: id, name: name, payeeId: payee, payeeName: StubBills.payees.first { $0.id == payee }?.name,
 				accountId: account, accountName: StubBills.accountName(account), categoryId: category,
-				scheduledAmount: scheduled, isIncome: scheduled > 0, autoPost: autoPost, nextDate: next, state: state, status: status, isEnded: isEnded,
+				scheduledAmount: scheduled, isIncome: scheduled > 0, flow: scheduled > 0 ? .in : .out, autoPost: autoPost, nextDate: next, state: state, status: status, isEnded: isEnded,
 				draft: readOnly ? nil : BillDraft(name: name, payeeId: payee, accountId: account, amount: amount, date: date, categoryId: category, autoPost: autoPost),
 				customRule: customRule, extras: extras, extrasEditable: extras != nil
 			)
@@ -79,7 +79,73 @@ final class StubBills: @unchecked Sendable {
 		return bills()
 			.filter { $0.state == .active && ($0.nextDate ?? "9999") <= last }
 			.sorted { ($0.nextDate ?? "") < ($1.nextDate ?? "") }
-			.map { UpcomingBill(billId: $0.id, name: $0.name, payeeName: $0.payeeName, accountId: $0.accountId, date: $0.nextDate ?? "", scheduledAmount: $0.scheduledAmount, isIncome: $0.isIncome, autoPost: $0.autoPost, status: $0.status == .scheduled ? .upcoming : $0.status, paidTodayCounts: true) }
+			.map { UpcomingBill(billId: $0.id, name: $0.name, payeeName: $0.payeeName, accountId: $0.accountId, date: $0.nextDate ?? "", scheduledAmount: $0.scheduledAmount, amount: $0.draft?.amount, isIncome: $0.isIncome, flow: $0.flow, autoPost: $0.autoPost, status: $0.status == .scheduled ? .upcoming : $0.status, paidTodayCounts: true) }
+	}
+
+	static let today = "2026-11-15"
+	static let through = "2026-11-30"
+
+	/// What was paid in November before the stub opens: Rent, Phone, Internet and a paycheck received.
+	private var paidBefore: [PaidBillCard] = [
+		PaidBillCard(billId: "rent", name: "Rent", payeeName: "Landlord", icon: nil, flow: .out, amount: 165_000, count: 1, lastDate: "2026-11-01", state: .active, nextDate: "2026-12-01"),
+		PaidBillCard(billId: "phone", name: "Phone", payeeName: "Phone company", icon: nil, flow: .out, amount: 4_500, count: 1, lastDate: "2026-11-02", state: .active, nextDate: "2026-12-02"),
+		PaidBillCard(billId: "internet", name: "Internet", payeeName: "Internet provider", icon: nil, flow: .out, amount: 7_000, count: 1, lastDate: "2026-11-03", state: .active, nextDate: "2026-12-03"),
+		PaidBillCard(billId: "paycheck", name: "Paycheck", payeeName: "Employer", icon: nil, flow: .in, amount: 251_240, count: 1, lastDate: "2026-11-06", state: .active, nextDate: "2026-11-20")
+	]
+	private var paidHere: [PaidBillCard] = []
+
+	/// BL-6 over the stub's bills, as the core would count them on Nov 15 (stub data only).
+	func overview() -> BillsOverview {
+		let (bills, paid) = lock.withLock { (all, paidBefore + paidHere) }
+		var needs: [BillCard] = []
+		var coming: [BillCard] = []
+		var left = BillFigure(low: 0, high: 0, about: false, noAmountCount: 0)
+		var income = left
+		for bill in bills where bill.state == .active && !bill.isEnded {
+			guard let next = bill.nextDate else { continue }
+			let figure = Self.figure(bill.draft?.amount ?? .exact(amount: bill.scheduledAmount ?? 0))
+			if next <= Self.through {
+				if bill.flow == .in { income = Self.add(income, figure) } else { left = Self.add(left, figure) }
+			}
+			let status: BillStatus = next < Self.today ? .missed : next == Self.today ? .due : .upcoming
+			let card = BillCard(
+				billId: bill.id, name: bill.name, payeeName: bill.payeeName, icon: bill.icon, accountName: bill.accountName, categoryName: nil,
+				flow: bill.flow, amount: figure, date: next, status: status, missedCount: status == .missed ? 1 : 0, dueToday: status == .due,
+				laterDates: [], autoPost: bill.autoPost, postsAmount: bill.scheduledAmount, paidTodayCounts: true, postsFor: next, canSkip: bill.draft != nil
+			)
+			if status == .upcoming { coming.append(card) } else { needs.append(card) }
+		}
+		let order: (BillCard, BillCard) -> Bool = { ($0.date, $0.billId) < ($1.date, $1.billId) }
+		return BillsOverview(
+			month: "2026-11", through: Self.through, leftToPay: left, comingIn: income, missedIncomeCount: 0,
+			paid: paid.filter { $0.flow == .out }.reduce(0) { $0 + $1.amount },
+			needsYou: needs.sorted(by: order), comingUp: coming.sorted(by: order), paidCards: paid.sorted { ($0.lastDate, $0.billId) < ($1.lastDate, $1.billId) }
+		)
+	}
+
+	private static func figure(_ amount: BillAmount) -> BillFigure {
+		switch amount.magnitudes {
+		case .exact(let amount): BillFigure(low: amount, high: amount, about: false, noAmountCount: 0)
+		case .about(let amount): BillFigure(low: amount, high: amount, about: true, noAmountCount: 0)
+		case .between(let low, let high): BillFigure(low: min(low, high), high: max(low, high), about: false, noAmountCount: 0)
+		}
+	}
+
+	private static func add(_ a: BillFigure, _ b: BillFigure) -> BillFigure {
+		BillFigure(low: a.low + b.low, high: a.high + b.high, about: a.about || b.about, noAmountCount: a.noAmountCount + b.noAmountCount)
+	}
+
+	private func recordPaid(_ id: String, amount: Int64?, date: String) {
+		guard let bill = all.first(where: { $0.id == id }) else { return }
+		let earlier = (paidBefore + paidHere).first { $0.billId == id }
+		let paid = PaidBillCard(
+			billId: id, name: bill.name, payeeName: bill.payeeName, icon: bill.icon, flow: bill.flow,
+			amount: abs(amount ?? bill.scheduledAmount ?? 0) + (earlier?.amount ?? 0), count: 1 + (earlier?.count ?? 0),
+			lastDate: max(date, earlier?.lastDate ?? date), state: .active, nextDate: "2026-12-15"
+		)
+		paidHere.removeAll { $0.billId == id }
+		paidBefore.removeAll { $0.billId == id }
+		paidHere.append(paid)
 	}
 
 	/// Applies a bill command. Returns false for a command that isn't a bill's.
@@ -92,7 +158,7 @@ final class StubBills: @unchecked Sendable {
 				all.append(BillSummary(
 					id: "new-bill-\(created)", name: draft.name, payeeId: draft.payeeId, payeeName: Self.payees.first { $0.id == draft.payeeId }?.name,
 					accountId: draft.accountId, accountName: Self.accountName(draft.accountId), categoryId: draft.categoryId,
-					scheduledAmount: Self.scheduled(draft.amount), isIncome: Self.scheduled(draft.amount) > 0, autoPost: draft.autoPost, nextDate: Self.first(draft.date),
+					scheduledAmount: Self.scheduled(draft.amount), isIncome: Self.scheduled(draft.amount) > 0, flow: Self.scheduled(draft.amount) > 0 ? .in : .out, autoPost: draft.autoPost, nextDate: Self.first(draft.date),
 					state: .active, status: .scheduled, draft: draft, customRule: false
 				))
 			}
@@ -105,11 +171,17 @@ final class StubBills: @unchecked Sendable {
 				bill.autoPost = draft.autoPost
 				bill.scheduledAmount = Self.scheduled(draft.amount)
 				bill.isIncome = Self.scheduled(draft.amount) > 0
+				bill.flow = bill.isIncome ? .in : .out
 			}
 		case .pauseBill(let id): try update(id) { $0.state = .paused; $0.isEnded = false; $0.nextDate = nil }
 		case .endBill(let id): try update(id) { $0.state = .ended; $0.isEnded = true; $0.nextDate = nil }
 		case .resumeBill(let id): try update(id) { $0.state = .active; $0.isEnded = false; $0.nextDate = "2026-12-15"; $0.status = .scheduled }
-		case .payBill(let id, _, _), .postBillNow(let id, _): try update(id) { $0.nextDate = "2026-12-15"; $0.status = .paid }
+		case .payBill(let id, let amount, let date):
+			lock.withLock { recordPaid(id, amount: amount, date: date) }
+			try update(id) { $0.nextDate = "2026-12-15"; $0.status = .paid }
+		case .postBillNow(let id, _):
+			lock.withLock { recordPaid(id, amount: nil, date: Self.today) }
+			try update(id) { $0.nextDate = "2026-12-15"; $0.status = .paid }
 		case .skipBill(let id): try update(id) { $0.nextDate = "2026-12-15"; $0.status = .scheduled }
 		default: return false
 		}

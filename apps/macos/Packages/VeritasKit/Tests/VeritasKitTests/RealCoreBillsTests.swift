@@ -5,7 +5,7 @@ import VeritasCore
 
 /// The Bills screen's model against the real core on
 /// fixtures/synthetic/all-features (R-BILL-1 to R-BILL-5): what the editor
-/// saves, what Paid posts, and the list, tray and timeline in the core's order.
+/// saves, what Paid posts, and the list, cards and timeline in the core's order.
 @MainActor
 struct RealCoreBillsTests {
 	@Test func billsCreatedEditedPaidSkippedPausedEndedAndResumed() async throws {
@@ -18,6 +18,7 @@ struct RealCoreBillsTests {
 			let phone = try await create(model, "Phone line", payee: payee, amount: .exact(amount: 4_500), start: today)
 			#expect(phone.scheduledAmount == -4_500, "a bill's amount is saved negative")
 			#expect(!phone.isIncome)
+			#expect(phone.flow == .out)
 			#expect(phone.draft?.amount == .exact(amount: -4_500))
 			#expect(phone.draft.map { BillWords.schedule($0.date) } != nil)
 
@@ -27,6 +28,7 @@ struct RealCoreBillsTests {
 
 			let pay = try await create(model, "Salary", payee: payee, amount: .between(low: 240_000, high: 260_000), start: today, isIncome: true)
 			#expect(pay.isIncome, "R-BILL-5")
+			#expect(pay.flow == .in, "BL-6 rule 3: a deposit into checking is money in")
 			#expect(pay.scheduledAmount == 250_000, "income is positive and posts the middle of its range")
 
 			// Edit: the editor opens on magnitudes and saves with the bill's sign.
@@ -43,7 +45,7 @@ struct RealCoreBillsTests {
 			#expect(edited.scheduledAmount == -5_000)
 
 			// Paid with an edited amount and date posts that row through the rules.
-			let due = try #require(model.tray.first { $0.billId == phone.id }, "a bill starting today is in the tray")
+			let due = try #require(model.overview?.needsYou.first { $0.billId == phone.id }, "a bill due today needs you")
 			let paidOn = try Self.day(today, plus: -1)
 			#expect(await model.pay(due, magnitude: 4_321, date: paidOn), "\(String(describing: model.actionProblem?.message))")
 			let posted = try await budget.fromDisk { session in
@@ -62,7 +64,7 @@ struct RealCoreBillsTests {
 			#expect(await model.pause(power.id))
 			#expect(model.bill(power.id)?.state == .paused)
 			#expect(model.pausedBills.contains { $0.id == power.id })
-			#expect(!model.tray.contains { $0.billId == power.id })
+			#expect(model.card(power.id) == nil, "a paused bill has no card")
 
 			#expect(await model.end(pay.id))
 			#expect(model.bill(pay.id)?.state == .ended)
@@ -138,16 +140,19 @@ struct RealCoreBillsTests {
 			let stopped = try await create(model, "Stopped bill", payee: payee, amount: .exact(amount: 3_000), start: soon)
 			#expect(await model.pause(stopped.id))
 
-			let (bills, tray, timeline) = try await budget.fromDisk { session in
-				(try session.bills(today: today), try session.upcoming(days: BillsModel.trayDays, today: today), try session.upcoming(days: BillsModel.timelineDays, today: today))
+			let (bills, overview, timeline) = try await budget.fromDisk { session in
+				(try session.bills(today: today), try session.billsOverview(today: today), try session.upcoming(days: BillsModel.timelineDays, today: today))
 			}
 			#expect(model.bills.map(\.id) == bills.map(\.id))
-			#expect(model.tray == tray)
+			#expect(model.overview == overview)
 			#expect(model.timeline == timeline)
 			#expect(Set((model.activeBills + model.pausedBills + model.endedBills).map(\.id)) == Set(model.bills.map(\.id)), "every bill is in exactly one group")
 			#expect(model.activeBills.count + model.pausedBills.count + model.endedBills.count == model.bills.count)
-			#expect(model.tray.contains { $0.name == "Soon bill" })
-			#expect(!model.tray.contains { $0.name == "Later bill" })
+			let comingUp = try #require(model.overview?.comingUp)
+			#expect(comingUp.contains { $0.name == "Soon bill" })
+			#expect(comingUp.contains { $0.name == "Later bill" }, "a card shows the next date even past the figures' horizon")
+			#expect(!comingUp.contains { $0.name == "Stopped bill" }, "a paused bill has no card")
+			#expect(comingUp.map(\.date) == comingUp.map(\.date).sorted(), "soonest first")
 			#expect(model.timeline.contains { $0.name == "Later bill" })
 			#expect(model.timelineMonths.flatMap(\.bills) == model.timeline, "grouping by month keeps the core's order")
 		}
