@@ -129,6 +129,21 @@ final class FocusingTextField: NSTextField {
 		layer?.cornerRadius = Radius.field
 		refreshBorder()
 		guard takesFocus else { return }
+		takeFocus(in: window)
+		// A popover's window isn't key yet as the field joins it, so the keys stay behind; a turn later it is.
+		Task { @MainActor [weak self] in
+			guard let self, self.window === window, !self.hasKeys else { return }
+			if !window.isKeyWindow, window.canBecomeKey { window.makeKey() }
+			self.takeFocus(in: window)
+		}
+	}
+
+	private var hasKeys: Bool {
+		guard let window, window.isKeyWindow, let editor = currentEditor() else { return false }
+		return window.firstResponder === editor
+	}
+
+	private func takeFocus(in window: NSWindow) {
 		window.makeFirstResponder(self)
 		if opensWithSelection {
 			currentEditor()?.selectAll(nil)

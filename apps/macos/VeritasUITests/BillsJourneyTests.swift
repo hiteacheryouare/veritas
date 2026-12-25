@@ -56,6 +56,8 @@ final class BillsJourneyTests: XCTestCase {
 		let field = popover.textFields["amountField"]
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
 		XCTAssertEqual(field.value as? String, "90.00", "opens on the scheduled amount")
+		let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+		XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 5), .completed, "the amount takes the keys as the popover opens")
 		field.typeKey("a", modifierFlags: .command)
 		field.typeText("93.41")
 		attachScreenshot(of: app, named: "paying")
