@@ -29,7 +29,7 @@ final class AppIconDock {
 			MainActor.assumeIsolated { AppIconDock.shared.systemAppearanceMayHaveChanged() }
 		})
 		observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-			MainActor.assumeIsolated { AppIconDock.shared.apply() }
+			MainActor.assumeIsolated { AppIconDock.shared.applySoon() }
 		})
 		followAccent()
 		clock = Task { [weak self] in
@@ -67,20 +67,21 @@ final class AppIconDock {
 			_ = AccentSelection.shared.choice
 		} onChange: {
 			Task { @MainActor in
-				AppIconDock.shared.applyOnceTheAccentHolds()
+				AppIconDock.shared.applySoon()
 				AppIconDock.shared.followAccent()
 			}
 		}
 	}
 
-	/// The color panel sends a new custom accent on every drag step, so the
-	/// Dock only redraws once the color has held still this long.
-	static let accentHold = Duration.milliseconds(300)
+	/// The color panel writes a new custom accent on every drag step, so
+	/// settings changes redraw the Dock only once they have held still this long.
+	/// Clicks in the App icon picker apply at once.
+	static let settleBeforeRedraw = Duration.milliseconds(300)
 
-	private func applyOnceTheAccentHolds() {
+	private func applySoon() {
 		pendingAccent?.cancel()
 		pendingAccent = Task {
-			try? await Task.sleep(for: Self.accentHold)
+			try? await Task.sleep(for: Self.settleBeforeRedraw)
 			guard !Task.isCancelled else { return }
 			apply()
 		}
