@@ -37,7 +37,6 @@ export const screenshots: Shot[] = [
   { name: "loan-details", screen: "Loan Details sheet", state: "Car loan with More Options open: 9.80% rate, 412.00 payment, payment day 12, Lakeshore Credit Union", appearances: ["light"] },
   { name: "update-value", screen: "Update value sheet", state: "Brokerage, new value 33,120.00, balance before 31,800.00, change +1,320.00, Details open", appearances: ["light"] },
   { name: "bills", screen: "Bills, List", state: "Left to pay by Nov 30 about 512.99, Paid in November 1,765.00, Still coming in 2,400.00 to 2,600.00; Needs you with the car loan missed and electric due today; Coming up, Paid in November, Paused with gym, Ended folded", appearances: ["light", "dark"] },
-  { name: "bill-pay", screen: "Bills, Mark Paid popover", state: "Mark Car loan paid, Paid on today, Amount 412.00, Cancel and Mark Paid", appearances: ["light"] },
   { name: "bill-editor", screen: "Bills, bill editor", state: "Internet, Exactly 70.00, Auto-post, the 3rd and last day of each month, More Date Options open with Ends after 24 times", appearances: ["light"] },
   { name: "goals", screen: "Goals", state: "New laptop on track, Japan trip behind, Winter tires reached with Close Goal, Vet bill in the Archive", appearances: ["light", "dark"] },
   { name: "goal-reached", screen: "Goals, a goal reaching its target", state: "New laptop's target set to its balance, ring closed with the check and Reached", appearances: ["light"] },
@@ -64,7 +63,7 @@ export const screenshots: Shot[] = [
   { name: "settings", screen: "Settings, Celebrations & nudges", state: "The three celebration switches and bill reminders on, Due in 3 days, Explanations and hints on Some experience", appearances: ["light"] },
   { name: "settings-accent", screen: "Settings, Appearance", state: "System selected in light and Dark in dark, sixteen accents with Amethyst chosen, the App icon picker with Standard chosen", appearances: ["light", "dark"] },
   { name: "sidebar-settings", screen: "Settings, Sidebar", state: "The seven sections ticked, each with up and down arrows, Start on Budget", appearances: ["light"] },
-  { name: "settings-backups", screen: "Settings, Backups", state: "The stub's /stub/Backups folder, Daily schedule, Last backup Never, Back Up Now, and Budgets on this Mac listing Cabin and Archive, which can't be found", appearances: ["light"] },
+  { name: "settings-backups", screen: "Settings, Backups", state: "The stub's /stub/Backups folder, Daily schedule, Last backup Never, Back Up Now, and Budgets on this Mac listing Cabin, Archive, which can't be found, and the top of Boat", appearances: ["light"] },
   { name: "palette", screen: "Go to Anything (⌘K)", state: "sav typed, Savings account with its balance highlighted", appearances: ["light"] },
 ];
 
