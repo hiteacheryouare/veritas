@@ -71,7 +71,7 @@ struct AssistantDirectTests {
 	}
 
 	static func bill(_ name: String, _ date: String, _ amount: Int64?, kind: BillAmountKind? = .exact, status: BillStatus = .upcoming, isIncome: Bool = false) -> UpcomingBill {
-		UpcomingBill(billId: name, name: name, payeeName: nil, accountId: nil, amountKind: kind, date: date, scheduledAmount: amount, isIncome: isIncome, autoPost: false, status: status, paidTodayCounts: true)
+		UpcomingBill(billId: name, name: name, payeeName: nil, accountId: nil, amountKind: kind, date: date, scheduledAmount: amount, isIncome: isIncome, flow: isIncome ? .in : .out, autoPost: false, status: status, paidTodayCounts: true)
 	}
 
 	@Test func upcomingBillsLeaveOutIncomeAndPaidAndSayWhatIsMissed() {
@@ -91,7 +91,7 @@ struct AssistantDirectTests {
 		let bills = [
 			BillSummary(
 				id: "Electric", name: "Electric", payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil,
-				scheduledAmount: -9_500, isIncome: false, autoPost: false, nextDate: "2026-12-10", state: .active, status: .upcoming,
+				scheduledAmount: -9_500, isIncome: false, flow: .out, autoPost: false, nextDate: "2026-12-10", state: .active, status: .upcoming,
 				draft: electric, customRule: false, amountKind: .about
 			)
 		]
