@@ -105,6 +105,10 @@ struct StubReadOnlyQueries: ReadOnlyBudgetQueries {
 	func budgetHabits(today: String) async throws -> BudgetHabits { throw Unused() }
 	func adviceFigures(today: String) async throws -> AdviceFigures { throw Unused() }
 	func periodGuard(question: String) async throws -> PeriodGuard { throw Unused() }
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute { .unrouted }
+	func readOnlyKind() async throws -> ReadOnlyKind? { nil }
+	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { throw Unused() }
+	func bills(today: String) async throws -> [BillSummary] { throw Unused() }
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw Unused() }
 	func balanceSheet(asOf: String) async throws -> BalanceSheet { throw Unused() }
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn { throw Unused() }

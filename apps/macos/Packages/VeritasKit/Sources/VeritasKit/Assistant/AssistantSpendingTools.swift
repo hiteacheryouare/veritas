@@ -291,11 +291,10 @@ struct BudgetTool: AssistantTool {
 	}
 
 	func call(arguments: Arguments) async throws -> String {
-		let resolved = try resolvePeriod(text: arguments.period, today: context.today)
-		guard let period = resolved.period else { return resolved.hint }
-		guard period.firstMonth == period.lastMonth else { return Self.oneMonth }
-		let sheet = try await context.queries.budgetMonth(period.firstMonth, today: context.today)
-		return Self.text(arguments.name, sheet: sheet, format: context.format)
+		switch try await OneMonth.sheet(arguments.period, context: context) {
+		case .sheet(let sheet): Self.text(arguments.name, sheet: sheet, format: context.format)
+		case .refused(let line): line
+		}
 	}
 
 	/// AI-7: activity is the Budget screen's Spent column as it prints it

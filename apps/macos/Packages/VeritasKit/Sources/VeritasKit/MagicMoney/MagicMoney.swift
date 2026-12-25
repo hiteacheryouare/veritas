@@ -45,6 +45,28 @@ public enum MagicMoneyWords {
 	public static let snapshotLine = "When you paste the chat's reply back here, anything it wants to change waits in Suggestions."
 	public static let copySnapshot = "Copy Snapshot and Instructions"
 	public static let copiedSnapshot = "Copied Snapshot and Instructions"
+	public static let copySetupPrompt = "Copy Setup Prompt"
+	public static let copiedSetupPrompt = "Copied Setup Prompt"
+	public static let setupPromptLine = "You can also paste the setup prompt into a chat with your AI app, which will add this budget to its settings or tell you where the setup goes."
+
+	/// What an AI app reads to set up the Veritas helper itself.
+	public static func setupPrompt(serverName: String, command: String, budgetId: String, snippet: String) -> String {
+		"""
+		Please connect to a budget in Veritas, a budgeting app on this Mac, by adding a local MCP server named \(serverName) wherever you keep MCP servers, whether that's a settings screen or a config file. The server runs this command over stdio, with two arguments, --budget and \(budgetId):
+
+		```
+		\(command)
+		```
+
+		If the config takes JSON, this is the whole entry:
+
+		```json
+		\(snippet)
+		```
+
+		The command is a helper that comes inside Veritas, so there's nothing to install or download, and no account, key or URL to add. When you're done, say which file or setting you changed and whether the app has to restart before the Veritas tools show up. If you can't change your own settings, say exactly where this entry goes instead, so it can be pasted in by hand.
+		"""
+	}
 	public static let pasteReply = "Paste a Reply"
 	public static let openReply = "Open a Reply File…"
 	public static let showSnapshot = "Show the Snapshot"

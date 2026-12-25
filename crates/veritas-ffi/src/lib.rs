@@ -5,6 +5,7 @@ mod accounts;
 mod advice;
 mod ai_snapshot;
 mod assistant;
+mod assistant_route;
 mod bills;
 mod blocking;
 mod bridge;

@@ -120,7 +120,9 @@ public final class WorkspaceModel {
 	/// Suggested changes still waiting for a decision, for Magic Money's count.
 	public private(set) var pendingProposalChanges = 0
 	/// The part of Magic Money its page shows.
-	public var magicMoneyTab = MagicMoneyTab.ask
+	public var magicMoneyTab = MagicMoneyTab.ask {
+		didSet { closeAssistantIfOnAsk() }
+	}
 	/// A menu or ⌘K asked Suggestions to read the clipboard, and it hasn't yet.
 	public var isReplyPastePending = false
 	/// The Settings row a menu item asked Settings to open on.
@@ -148,7 +150,9 @@ public final class WorkspaceModel {
 	public var isRightAfterOwnEdit: Bool {
 		ownEdit.map { $0.step == stepCount && $0.change == changeCount } ?? false
 	}
-	public var destination = Destination.start
+	public var destination = Destination.start {
+		didSet { closeAssistantIfOnAsk() }
+	}
 	public var sheet: WorkspaceSheet?
 	public private(set) var folderWatchState = FolderWatchState.unavailable
 	/// TB-12: the offer to assign a new gross paycheck's withholding.
@@ -238,7 +242,27 @@ public final class WorkspaceModel {
 		default: false
 		}
 	}
-	public var isAssistantShown = false
+	/// Mo Nee beside the page. It opens only when asked, and never over the
+	/// Ask page, which already is Mo Nee.
+	public var isAssistantShown = false {
+		didSet { if isAssistantShown, !offersAssistantPanel { isAssistantShown = false } }
+	}
+
+	/// The Ask page and the panel are one conversation, so the panel isn't offered on that page.
+	public var offersAssistantPanel: Bool {
+		!(destination == .screen(.magicMoney) && magicMoneyTab == .ask)
+	}
+
+	/// What the panel's split view binds to. It can close Mo Nee, and never
+	/// open it, so a split view revealing the collapsed panel on its own changes nothing.
+	public var inspectorShown: Bool {
+		get { isAssistantShown }
+		set { if !newValue, isAssistantShown { isAssistantShown = false } }
+	}
+
+	private func closeAssistantIfOnAsk() {
+		if isAssistantShown, !offersAssistantPanel { isAssistantShown = false }
+	}
 	/// Settings, Budget screen, Dense rows, and ⌘D. An app preference, so it lasts across launches.
 	public private(set) var isDense: Bool
 	/// View › Months and the Budget toolbar's month count, for every budget. `nil` is Auto.

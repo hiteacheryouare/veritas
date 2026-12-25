@@ -5,11 +5,16 @@ import VeritasKit
 /// Test queries that don't exercise AI-6.17 let every question through.
 extension ReadOnlyBudgetQueries {
 	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute { .unrouted }
+	func readOnlyKind() async throws -> ReadOnlyKind? { nil }
+	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { [] }
+	func bills(today: String) async throws -> [BillSummary] { [] }
 }
 
 /// No-op settings calls for test sessions that don't exercise them.
 extension BudgetSession {
 	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute { .unrouted }
 	func backupStatus() async throws -> BackupStatus { .none }
 	func setBackupFolder(_ folder: URL?) async throws {}
 	func backUpNow(today: String) async throws {}

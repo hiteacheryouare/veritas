@@ -22,6 +22,10 @@ struct AssistantReadOnlyTests {
 		"budgetHabits(today:)",
 		"adviceFigures(today:)",
 		"periodGuard(question:)",
+		"assistantRoute(question:today:)",
+		"readOnlyKind()",
+		"upcoming(days:today:)",
+		"bills(today:)",
 		"spendingByCategory(first:last:)",
 		"balanceSheet(asOf:)",
 		"cashFlowStatement(first:last:)",
@@ -59,7 +63,7 @@ struct AssistantReadOnlyTests {
 		let queries = RecordingQueries()
 		let context = AssistantContext(queries: queries, format: MoneyFormat(), today: "2026-11-17")
 		let tools = PeriodGuardedTool.guarding(AssistantTools.all(context), asked: AskedQuestion(), queries: queries)
-		#expect(tools.count == 16)
+		#expect(tools.count == 19)
 		for tool in tools {
 			for child in Self.descendants(of: tool) {
 				#expect(!(child is any BudgetSession), "\(tool.name) holds a session")
@@ -82,6 +86,10 @@ struct AssistantReadOnlyTests {
 		_ = try? await GoalsTool(context: context).call(arguments: .init())
 		_ = try? await TaxSummaryTool(context: context).call(arguments: .init(year: "2026"))
 		_ = try? await SavedReportTool(context: context).call(arguments: .init(name: "Spending"))
+		_ = try? await ToBudgetTool(context: context).call(period: "this month")
+		_ = try? await OverspentTool(context: context).call(period: "")
+		_ = try? await UpcomingBillsTool(context: context).call()
+		_ = try? await AssistantDirect.answer("What's ready to assign?", context: context)
 		_ = try? await tools.first { $0.name == "spending" }?.run(AssistantToolInput(["period": .text("last month")]))
 		#expect(queries.calls.isSubset(of: Self.allowedQueries))
 		#expect(queries.calls == Self.allowedQueries.subtracting(["customReport(_:today:)"]), "customReport runs only once customReports finds the name")
@@ -147,6 +155,16 @@ final class RecordingQueries: ReadOnlyBudgetQueries {
 		_ = record("periodGuard(question:)")
 		return guarded
 	}
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute {
+		_ = record("assistantRoute(question:today:)")
+		return .unrouted
+	}
+	func readOnlyKind() async throws -> ReadOnlyKind? {
+		_ = record("readOnlyKind()")
+		return nil
+	}
+	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { throw record("upcoming(days:today:)") }
+	func bills(today: String) async throws -> [BillSummary] { throw record("bills(today:)") }
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw record("spendingByCategory(first:last:)") }
 	func balanceSheet(asOf: String) async throws -> BalanceSheet { throw record("balanceSheet(asOf:)") }
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn { throw record("cashFlowStatement(first:last:)") }
