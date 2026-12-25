@@ -211,6 +211,13 @@ enum SnowSettling {
 		return Date(timeIntervalSinceReferenceDate: seconds)
 	}
 
+	/// Six time constants in, the cap is within a quarter of a percent of full and stops redrawing.
+	static let settledAfter = Motion.Duration.snowSettle * 6
+
+	static func hasSettled(since start: Date) -> Bool {
+		Date.now.timeIntervalSince(start) / Motion.timeScale > settledAfter
+	}
+
 	static func saved(marker: String, start: Date) -> String {
 		"\(marker) \(start.timeIntervalSinceReferenceDate)"
 	}
@@ -400,6 +407,7 @@ struct SnowSettlingClock<Content: View>: View {
 	let isStill: Bool?
 	@ViewBuilder let content: (Double) -> Content
 	@AppStorage(SnowSettling.storageKey, store: AppPreferences.store) private var saved = ""
+	@State private var settledStart: Date?
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@Environment(\.controlActiveState) private var activeState
 
@@ -408,10 +416,15 @@ struct SnowSettlingClock<Content: View>: View {
 	var body: some View {
 		let running = SeasonalMotion.isRunning(reduceMotion: reduceMotion, isWindowActive: activeState != .inactive, isIdle: InputIdle.shared.isIdle)
 		let start = marker.flatMap { SnowSettling.start(in: saved, marker: $0) }
-		let settled = start.map { Date.now.timeIntervalSince($0) / Motion.timeScale > Motion.Duration.snowSettle * 6 } ?? false
+		let settled = start != nil && (settledStart == start || start.map(SnowSettling.hasSettled) == true)
 		TimelineView(.animation(minimumInterval: 0.5, paused: !running || settled || start == nil)) { timeline in
 			let elapsed = start.map { timeline.date.timeIntervalSince($0) / Motion.timeScale } ?? 0
 			content(SnowSettling.depth(after: elapsed, reduceMotion: reduceMotion))
+		}
+		.task(id: start) {
+			guard let start, !SnowSettling.hasSettled(since: start) else { return }
+			try? await Task.sleep(for: .seconds(start.addingTimeInterval(SnowSettling.settledAfter * Motion.timeScale).timeIntervalSinceNow))
+			if !Task.isCancelled { settledStart = start }
 		}
 		.onChange(of: running ? marker : nil, initial: true) { _, runningMarker in
 			guard let runningMarker, SnowSettling.start(in: saved, marker: runningMarker) == nil else { return }

@@ -121,6 +121,19 @@ struct AppIconDockTests {
 		#expect(try ground(first) != ground(other), "a new custom accent never reuses the last one's drawing")
 	}
 
+	@Test func settingsTilesAreSmallAndADraggedCustomColorKeepsOnlyItsLatestTile() throws {
+		let tile = try #require(AppIconRenderer.tile(for: .bundled(art: "quarter", isDark: false, snowCap: false)))
+		#expect(tile.representations.allSatisfy { $0.pixelsWide == Int(AppIconRenderer.tilePixels) })
+		#expect(AppIconRenderer.tile(for: .bundled(art: "quarter", isDark: false, snowCap: false)) === tile)
+
+		let first = try #require(AppIconRenderer.tile(for: .accent(Self.pine, isDark: false, snowCap: false)))
+		#expect(first.representations.allSatisfy { $0.pixelsWide == Int(AppIconRenderer.tilePixels) })
+		for step in 0..<40 { _ = AppIconRenderer.tile(for: .accent(RGBA(0x0b4f00 + UInt32(step)), isDark: false, snowCap: false)) }
+		let dark = try #require(AppIconRenderer.tile(for: .accent(Self.pine, isDark: true, snowCap: false)))
+		#expect(AppIconRenderer.tile(for: .accent(Self.pine, isDark: true, snowCap: false)) === dark, "the latest color is kept per appearance")
+		#expect(AppIconRenderer.tile(for: .accent(Self.pine, isDark: false, snowCap: false)) !== first, "an earlier color of the drag was let go")
+	}
+
 	private static func rgba(_ pixel: [Int]) -> RGBA {
 		RGBA(UInt32(pixel[0]) << 16 | UInt32(pixel[1]) << 8 | UInt32(pixel[2]))
 	}

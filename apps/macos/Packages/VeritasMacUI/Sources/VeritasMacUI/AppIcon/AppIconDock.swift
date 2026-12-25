@@ -17,6 +17,7 @@ final class AppIconDock {
 	@ObservationIgnored private var applied: AppIconImage?
 	@ObservationIgnored private var observers: [NSObjectProtocol] = []
 	@ObservationIgnored private var clock: Task<Void, Never>?
+	@ObservationIgnored private var pendingAccent: Task<Void, Never>?
 	@ObservationIgnored var defaults: UserDefaults = AppPreferences.store
 
 	func start() {
@@ -49,8 +50,10 @@ final class AppIconDock {
 	func apply() {
 		let icon = current
 		guard icon != applied else { return }
+		let image = AppIconRenderer.dockImage(for: icon)
+		guard image != nil || icon == .system else { return }
 		applied = icon
-		NSApplication.shared.applicationIconImage = AppIconRenderer.dockImage(for: icon)
+		NSApplication.shared.applicationIconImage = image
 	}
 
 	private func systemAppearanceMayHaveChanged() {
@@ -64,9 +67,22 @@ final class AppIconDock {
 			_ = AccentSelection.shared.choice
 		} onChange: {
 			Task { @MainActor in
-				AppIconDock.shared.apply()
+				AppIconDock.shared.applyOnceTheAccentHolds()
 				AppIconDock.shared.followAccent()
 			}
+		}
+	}
+
+	/// The color panel sends a new custom accent on every drag step, so the
+	/// Dock only redraws once the color has held still this long.
+	static let accentHold = Duration.milliseconds(300)
+
+	private func applyOnceTheAccentHolds() {
+		pendingAccent?.cancel()
+		pendingAccent = Task {
+			try? await Task.sleep(for: Self.accentHold)
+			guard !Task.isCancelled else { return }
+			apply()
 		}
 	}
 
@@ -80,10 +96,14 @@ final class AppIconDock {
 }
 
 /// Turns an `AppIconImage` into pictures: the Dock tile, framed and capped the
-/// way the Dock frames a bundled icon, and the bare art for Settings' tiles.
+/// way the Dock frames a bundled icon, and small tiles for Settings. Only the
+/// Dock's own art is kept at full size, one icon at a time.
 @MainActor
 enum AppIconRenderer {
-	private static var art: [String: NSImage] = [:]
+	static let tilePixels: CGFloat = 96
+	private static var full: (key: String, image: NSImage)?
+	private static var tiles: [String: NSImage] = [:]
+	private static var customTiles: [Bool: (color: RGBA, image: NSImage)] = [:]
 
 	static func dockImage(for icon: AppIconImage) -> NSImage? {
 		guard icon != .system, let art = art(for: icon) else { return nil }
@@ -93,29 +113,72 @@ enum AppIconRenderer {
 		return NSImage(cgImage: image, size: NSSize(width: AppIconArt.canvas / 2, height: AppIconArt.canvas / 2))
 	}
 
-	/// The edge-to-edge art for an icon, as the Dock tile and Settings' tiles start from.
+	/// The edge-to-edge art at full size, which the Dock tile starts from.
 	static func art(for icon: AppIconImage) -> NSImage? {
+		guard let key = key(for: icon) else { return nil }
+		if let full, full.key == key { return full.image }
+		let made: NSImage?
+		switch icon {
+		case .system:
+			made = nil
+		case .bundled:
+			made = icon.resource.flatMap(bundled)
+		case .accent(let color, let isDark, _):
+			made = accent(color, isDark: isDark, pixels: AppIconArt.canvas)
+		}
+		if let made { full = (key, made) }
+		return made
+	}
+
+	/// The art at Settings' tile size, kept for every icon the picker shows.
+	static func tile(for icon: AppIconImage) -> NSImage? {
 		switch icon {
 		case .system:
 			return nil
 		case .bundled:
-			return icon.resource.flatMap(bundled)
+			guard let key = icon.resource else { return nil }
+			if let cached = tiles[key] { return cached }
+			guard let image = bundled(key).flatMap(thumbnail) else { return nil }
+			tiles[key] = image
+			return image
 		case .accent(let color, let isDark, _):
-			let key = "custom-\(color.hexString)-\(isDark)"
-			if let cached = art[key] { return cached }
-			let renderer = ImageRenderer(content: AccentIconArt(palette: AccentChoice.custom(color).palette, isDark: isDark))
-			renderer.scale = 1
-			guard let image = renderer.cgImage else { return nil }
-			let made = NSImage(cgImage: image, size: NSSize(width: AppIconArt.canvas / 2, height: AppIconArt.canvas / 2))
-			art[key] = made
-			return made
+			if let cached = customTiles[isDark], cached.color == color { return cached.image }
+			guard let image = accent(color, isDark: isDark, pixels: tilePixels) else { return nil }
+			customTiles[isDark] = (color, image)
+			return image
 		}
 	}
 
-	static func bundled(_ name: String) -> NSImage? {
-		if let cached = art[name] { return cached }
-		guard let url = Bundle.module.url(forResource: name, withExtension: "heic", subdirectory: "AppIcons"), let image = NSImage(contentsOf: url) else { return nil }
-		art[name] = image
-		return image
+	private static func key(for icon: AppIconImage) -> String? {
+		switch icon {
+		case .system: nil
+		case .bundled: icon.resource
+		case .accent(let color, let isDark, _): "custom-\(color.hexString)-\(isDark)"
+		}
+	}
+
+	private static func accent(_ color: RGBA, isDark: Bool, pixels: CGFloat) -> NSImage? {
+		let renderer = ImageRenderer(content: AccentIconArt(palette: AccentChoice.custom(color).palette, isDark: isDark))
+		renderer.scale = pixels / AppIconArt.canvas
+		guard let image = renderer.cgImage else { return nil }
+		return NSImage(cgImage: image, size: NSSize(width: pixels / 2, height: pixels / 2))
+	}
+
+	private static func bundled(_ name: String) -> NSImage? {
+		guard let url = Bundle.module.url(forResource: name, withExtension: "heic", subdirectory: "AppIcons"),
+			let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+			let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+		return NSImage(cgImage: image, size: NSSize(width: image.width / 2, height: image.height / 2))
+	}
+
+	private static func thumbnail(_ image: NSImage) -> NSImage? {
+		let size = Int(tilePixels)
+		var rect = CGRect(x: 0, y: 0, width: image.size.width, height: image.size.height)
+		guard let source = image.cgImage(forProposedRect: &rect, context: nil, hints: nil),
+			let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: source.colorSpace ?? CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+		context.interpolationQuality = .high
+		context.draw(source, in: CGRect(x: 0, y: 0, width: size, height: size))
+		guard let small = context.makeImage() else { return nil }
+		return NSImage(cgImage: small, size: NSSize(width: tilePixels / 2, height: tilePixels / 2))
 	}
 }

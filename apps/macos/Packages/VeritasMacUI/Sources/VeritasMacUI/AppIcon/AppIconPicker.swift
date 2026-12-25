@@ -70,7 +70,7 @@ struct AppIconPicker: View {
 
 	private func tile(_ choice: AppIconChoice) -> some View {
 		let isSelected = chosen == choice
-		let art = AppIconRenderer.art(for: .tile(choice, accent: accent, isDark: dock.systemIsDark))
+		let art = AppIconRenderer.tile(for: .tile(choice, accent: accent, isDark: dock.systemIsDark))
 		return Button {
 			stored = choice.rawValue
 		} label: {
