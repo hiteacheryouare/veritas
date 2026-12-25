@@ -48,13 +48,12 @@ struct MagicMoneyTests {
 	@Test func thePanelsSplitViewClosesMoNeeAndNeverOpensIt() async {
 		let workspace = await workspace()
 		workspace.go(to: .screen(.budget))
-		#expect(workspace.inspectorWrote(true), "a reveal while it's closed is refused")
-		#expect(!workspace.isAssistantShown)
-		#expect(!workspace.inspectorWrote(false), "an echo of closed changes nothing")
+		workspace.inspectorShown = true
+		#expect(!workspace.isAssistantShown, "a reveal while it's closed is refused")
 		workspace.isAssistantShown = true
-		#expect(!workspace.inspectorWrote(true), "an echo of open, as when Ask is widened, is no open to refuse")
-		#expect(workspace.isAssistantShown)
-		#expect(!workspace.inspectorWrote(false))
+		workspace.inspectorShown = true
+		#expect(workspace.isAssistantShown, "an echo of open, as when Ask is widened, leaves it open")
+		workspace.inspectorShown = false
 		#expect(!workspace.isAssistantShown, "the split view can close it")
 	}
 
