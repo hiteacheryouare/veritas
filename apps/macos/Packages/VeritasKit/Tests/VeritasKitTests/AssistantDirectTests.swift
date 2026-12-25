@@ -70,15 +70,15 @@ struct AssistantDirectTests {
 		])
 	}
 
-	static func bill(_ name: String, _ date: String, _ amount: Int64?, kind: BillAmountKind? = .exact, status: BillStatus = .upcoming, isIncome: Bool = false) -> UpcomingBill {
-		UpcomingBill(billId: name, name: name, payeeName: nil, accountId: nil, amountKind: kind, date: date, scheduledAmount: amount, isIncome: isIncome, flow: isIncome ? .in : .out, autoPost: false, status: status, paidTodayCounts: true)
+	static func bill(_ name: String, _ date: String, _ amount: Int64?, kind: BillAmountKind? = .exact, status: BillStatus = .upcoming, flow: BillFlow = .out) -> UpcomingBill {
+		UpcomingBill(billId: name, name: name, payeeName: nil, accountId: nil, amountKind: kind, date: date, scheduledAmount: amount, isIncome: flow == .in, flow: flow, autoPost: false, status: status, paidTodayCounts: true)
 	}
 
 	@Test func upcomingBillsLeaveOutIncomeAndPaidAndSayWhatIsMissed() {
 		let upcoming = [
 			Self.bill("Phone", "2026-11-18", -9_000, kind: .about, status: .missed),
 			Self.bill("Rent", "2026-12-01", -120_000),
-			Self.bill("Paycheck", "2026-12-04", 250_000, isIncome: true),
+			Self.bill("Paycheck", "2026-12-04", 250_000, flow: .in),
 			Self.bill("Water", "2026-12-05", -4_000, status: .paid),
 			Self.bill("Gym", "2026-12-08", nil, kind: nil),
 			Self.bill("Electric", "2026-12-10", -9_500, kind: .about),
@@ -104,6 +104,23 @@ struct AssistantDirectTests {
 			"Jan 2, 2027: Insurance, $300.00"
 		])
 		#expect(UpcomingBillsTool.text([], bills: [], today: "2026-11-22", format: Self.format) == "No unpaid bills are due by December 22, 2026.")
+	}
+
+	/// AI-15.5's worked example: the core's direction decides, never the sign.
+	@Test func upcomingBillsListOnlyMoneyGoingOutWhicheverSideItWasSavedFrom() {
+		let upcoming = [
+			Self.bill("Rent", "2026-12-01", -120_000),
+			Self.bill("Paycheck", "2026-12-04", 250_000, flow: .in),
+			Self.bill("Visa payment", "2026-12-05", 41_200),
+			Self.bill("Drawdown", "2026-12-08", 100_000, flow: .move),
+			Self.bill("Market value", "2026-12-09", 50_000, flow: .move),
+			Self.bill("Loan interest", "2026-12-10", -800, flow: .move)
+		]
+		#expect(Self.lines(UpcomingBillsTool.text(upcoming, bills: [], today: "2026-11-22", format: Self.format)) == [
+			"Unpaid bills due by December 22, 2026:",
+			"Dec 1: Rent, $1,200.00",
+			"Dec 5: Visa payment, $412.00"
+		])
 	}
 
 	@Test func affordIsTheEnvelopeThenToBudgetThenTheSentenceAndNeverTheirSum() async throws {
