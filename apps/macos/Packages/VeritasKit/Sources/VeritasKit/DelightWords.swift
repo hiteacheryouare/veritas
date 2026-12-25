@@ -52,7 +52,7 @@ public enum DelightWords {
 			"No bills on the calendar.",
 			"No bills yet."
 		]
-		public static let billsMessage = "Bills you add show here with their next due date."
+		public static let billsMessage = "Add the rent, the phone bill or your paycheck, and you'll see what's left to pay and what's still coming in."
 
 		public static let goalsTitles = [
 			"Something to save up for? 🎯",

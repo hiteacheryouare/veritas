@@ -20,10 +20,37 @@ public struct CardSurface: ViewModifier {
 	}
 }
 
+/// A content card on its tone's wash and edge: a toned block (design/system.md §5,
+/// Cards). The edge is the tone's, which Increase Contrast already draws as its ink.
+public struct TonedCardSurface: ViewModifier {
+	let tone: Tone
+	let radius: CGFloat
+
+	public func body(content: Content) -> some View {
+		let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+		content
+			.background {
+				shape.fill(Color.tone(tone, .wash))
+					.shadow(.card)
+			}
+			.overlay { shape.strokeBorder(Color.tone(tone, .edge)) }
+	}
+}
+
 public extension View {
 	/// The card look without padding, for blocks that lay out their own rows.
 	func cardSurface(_ fill: Color = .surfaceGrouped, radius: CGFloat = Radius.section) -> some View {
 		modifier(CardSurface(fill: fill, radius: radius))
+	}
+
+	/// A card on `tone`'s wash, for content that needs the reader now. `nil` is the plain card.
+	@ViewBuilder
+	func cardSurface(tone: Tone?, radius: CGFloat = Radius.section) -> some View {
+		if let tone {
+			modifier(TonedCardSurface(tone: tone, radius: radius))
+		} else {
+			modifier(CardSurface(fill: .surfaceGrouped, radius: radius))
+		}
 	}
 
 	/// A padded card.

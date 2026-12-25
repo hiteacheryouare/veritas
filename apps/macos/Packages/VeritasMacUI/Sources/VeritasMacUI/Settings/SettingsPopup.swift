@@ -193,11 +193,14 @@ struct SettingsPopup: View {
 		case .nudges:
 			NudgesSettingsView(model: model)
 		case .backups:
-			if let settings = model.settings {
-				BackupSettingsView(settings: settings)
+			Group {
+				if let settings = model.settings {
+					BackupSettingsView(settings: settings) { StorageSettingsView(model: model) }
+				} else {
+					StorageSettingsView(model: model)
+				}
 			}
-		case .storage:
-			StorageSettingsView(model: model)
+			.settingsPage()
 		case .importExport:
 			ImportExportSettingsView(model: model)
 		case .assistant:
@@ -207,8 +210,6 @@ struct SettingsPopup: View {
 				}
 				OtherAIAppsSettingsView(model: model)
 			}
-		case .advanced:
-			AdvancedSettingsView()
 		}
 	}
 
@@ -327,6 +328,15 @@ private struct AppearanceSettingsView: View {
 			.padding(Spacing.s4)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.settingsTarget("appearance.accent")
+			Divider().padding(.leading, Spacing.s4)
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				Text(AppIconWords.title)
+					.font(.text(.body))
+				AppIconPicker()
+			}
+			.padding(Spacing.s4)
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.settingsTarget("appearance.appIcon")
 		}
 		SeasonalSettingsRows()
 			.padding(.top, Spacing.s5)

@@ -57,6 +57,10 @@ public final class VeritasAppDelegate: NSObject, NSApplicationDelegate {
 		Task.detached(priority: .utility) { ScratchPanels.sweepLeftovers() }
 	}
 
+	public func applicationDidFinishLaunching(_ notification: Notification) {
+		AppIconDock.shared.start()
+	}
+
 	public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
 		Task { @MainActor in
 			await OpenWorkspaces.shared.closeAll()

@@ -2,7 +2,7 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-private extension View {
+extension View {
 	func settingsPage() -> some View {
 		padding(Spacing.s5)
 			.frame(maxWidth: 640, alignment: .leading)
@@ -379,7 +379,7 @@ struct NudgesSettingsView: View {
 						.disabled(!model.canResetHints)
 						.accessibilityIdentifier("settings.resetHints")
 				}
-				.settingsTarget("advanced.hints")
+				.settingsTarget("nudges.hints")
 			}
 		}
 		.settingsPage()
@@ -471,9 +471,13 @@ struct ImportExportSettingsView: View {
 	}
 }
 
-/// Appearance › Seasonal touches: the master switch, and one switch per layer under it.
+/// Appearance › Seasonal touches: the master switch, one switch per layer
+/// under it, and "Pretend it's", which moves only the seasonal layers' clock,
+/// never a budget date.
 struct SeasonalSettingsRows: View {
 	@AppStorage(SeasonalSettings.enabledKey, store: AppPreferences.store) private var enabled = true
+	@AppStorage(SeasonalLayer.snow.storageKey, store: AppPreferences.store) private var snow = SeasonalSettings.defaultIsOn(.snow, region: Locale.current.region?.identifier)
+	@AppStorage(PretendDay.storageKey, store: AppPreferences.store) private var pretend = PretendDay.real.rawValue
 
 	var body: some View {
 		GroupedRows {
@@ -490,7 +494,25 @@ struct SeasonalSettingsRows: View {
 				SeasonalLayerRow(layer: layer)
 					.padding(.leading, Spacing.s4)
 					.disabled(!enabled)
+				if layer == .snow {
+					Divider().padding(.leading, Spacing.s4)
+					AppIconSnowCapRow()
+						.padding(.leading, Spacing.s4 + Spacing.s4)
+						.disabled(!enabled || !snow)
+				}
 			}
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow(SeasonalWords.pretendTitle) {
+				Picker(SeasonalWords.pretendTitle, selection: $pretend) {
+					ForEach(PretendDay.allCases) { Text($0.title).tag($0.rawValue) }
+				}
+				.labelsHidden()
+				.fixedSize()
+				.help("Shows the seasonal touches as they'd look on that day.")
+				.accessibilityIdentifier("settings.pretend")
+			}
+			.settingsTarget("appearance.pretend")
+			.disabled(!enabled)
 		}
 	}
 }
@@ -511,27 +533,5 @@ private struct SeasonalLayerRow: View {
 				.labelsHidden()
 				.accessibilityIdentifier("settings.seasonal.\(layer.rawValue)")
 		}
-	}
-}
-
-/// Settings › Advanced. "Pretend it's" moves only the seasonal layers' clock,
-/// never a budget date.
-struct AdvancedSettingsView: View {
-	@AppStorage(PretendDay.storageKey, store: AppPreferences.store) private var pretend = PretendDay.real.rawValue
-
-	var body: some View {
-		GroupedRows {
-			LabeledRow(SeasonalWords.pretendTitle) {
-				Picker(SeasonalWords.pretendTitle, selection: $pretend) {
-					ForEach(PretendDay.allCases) { Text($0.title).tag($0.rawValue) }
-				}
-				.labelsHidden()
-				.fixedSize()
-				.help("Shows the seasonal touches as they'd look on that day.")
-				.accessibilityIdentifier("settings.pretend")
-			}
-			.settingsTarget("advanced.pretend")
-		}
-		.settingsPage()
 	}
 }

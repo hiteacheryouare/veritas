@@ -16,20 +16,15 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 
 	// MARK: Sidebar, Start on
 
-	/// Settings › Sidebar offers Insights as a start screen, but Insights is a
-	/// section with no page of its own: the window draws a blank placeholder
-	/// for `.screen(.insights)`. Switching budgets lands on the start screen.
+	/// Switching budgets lands on the start screen.
 	@MainActor
-	func testSwitchingBudgetsWithInsightsAsTheStartScreenOpensForecast() async throws {
-		try await withPreferences([SidebarLayout.startScreenKey: "insights"]) { budget in
+	func testSwitchingBudgetsWithForecastAsTheStartScreenOpensForecast() async throws {
+		try await withPreferences([SidebarLayout.startScreenKey: "forecast"]) { budget in
 			budget.workspace.go(to: .screen(.bills))
 			await budget.workspace.closeBudget()
 			await budget.workspace.reopen(document: budget.document)
 			XCTAssertEqual(budget.workspace.phase, .open)
-			XCTAssertEqual(
-				budget.workspace.destination, .screen(.forecast),
-				"Insights opens its first page, as clicking it in the sidebar does; .screen(.insights) only draws a placeholder"
-			)
+			XCTAssertEqual(budget.workspace.destination, .screen(.forecast))
 		}
 	}
 
@@ -161,7 +156,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			let paidEarly = try await createBill(bills, "Paid early", payee: payee, start: Self.day(today, plus: 1))
 			let far = try await createBill(bills, "Far away", payee: payee, start: Self.day(today, plus: 6))
 			let bonus = try await createBill(bills, "Bonus pay", payee: payee, start: Self.day(today, plus: 1), isIncome: true)
-			let early = try XCTUnwrap(bills.tray.first { $0.billId == paidEarly.id }, "the early bill is in the tray before it's paid")
+			let early = try XCTUnwrap(bills.card(paidEarly.id), "the early bill has a card before it's paid")
 			let paid = await bills.pay(early, magnitude: 1_000, date: today)
 			XCTAssertTrue(paid, "\(String(describing: bills.actionProblem?.message))")
 
@@ -170,7 +165,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			await budget.workspace.reopen(document: document)
 			let reminder = try XCTUnwrap(budget.workspace.billReminder, "a budget with bills due opens with the banner")
 			let session = try XCTUnwrap(budget.workspace.session)
-			let due = try await session.upcoming(days: 3, today: today).filter { !$0.isIncome }
+			let due = try await session.upcoming(days: 3, today: today).filter { $0.flow == .out }
 			XCTAssertEqual(reminder, BillWords.reminder(due, today: today, days: 3))
 			XCTAssertTrue(due.contains { $0.billId == soon.id }, "a bill two days out is within three days")
 			XCTAssertTrue(due.contains { $0.status == .missed }, "missed bills still count")
@@ -183,7 +178,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			AppPreferences.store.set(7, forKey: NudgePreferences.billReminderDaysKey)
 			await budget.workspace.closeBudget()
 			await budget.workspace.reopen(document: document)
-			let week = try await XCTUnwrap(budget.workspace.session).upcoming(days: 7, today: today).filter { !$0.isIncome }
+			let week = try await XCTUnwrap(budget.workspace.session).upcoming(days: 7, today: today).filter { $0.flow == .out }
 			XCTAssertTrue(week.contains { $0.billId == far.id })
 			XCTAssertEqual(budget.workspace.billReminder, BillWords.reminder(week, today: today, days: 7), "seven days takes in the bill six days out")
 		}
@@ -205,7 +200,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			await budget.workspace.closeBudget()
 			await budget.workspace.reopen(document: document)
 			let reopened = try XCTUnwrap(budget.workspace.session)
-			let due = try await reopened.upcoming(days: 1, today: WorkspaceModel.today()).filter { !$0.isIncome }
+			let due = try await reopened.upcoming(days: 1, today: WorkspaceModel.today()).filter { $0.flow == .out }
 			XCTAssertTrue(due.contains { $0.name == "Due tomorrow" })
 			XCTAssertEqual(budget.workspace.billReminder, BillWords.reminder(due, today: WorkspaceModel.today(), days: 1), "on again, for one day ahead")
 		}

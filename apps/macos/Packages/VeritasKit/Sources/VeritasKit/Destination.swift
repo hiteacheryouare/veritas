@@ -12,7 +12,6 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	case netProfit
 	case sankey
 	case customReports
-	case insights
 	case forecast
 	case whatIfs
 	case wrapped
@@ -20,7 +19,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	case tax
 	case settings
 
-	public static let sections: [Screen] = [.budget, .accounts, .bills, .goals, .reports, .insights, .magicMoney]
+	public static let sections: [Screen] = [.budget, .accounts, .bills, .goals, .reports, .forecast, .magicMoney]
 
 	public var title: String {
 		switch self {
@@ -34,7 +33,6 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		case .netProfit: "Net Profit"
 		case .sankey: "Sankey"
 		case .customReports: "Custom reports"
-		case .insights: "Insights"
 		case .forecast: "Forecast"
 		case .whatIfs: "What-ifs"
 		case .wrapped: "Wrapped"
@@ -47,8 +45,8 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	public var pages: [Screen] {
 		switch self {
 		case .bills: [.rules]
-		case .reports: [.netProfit, .sankey, .customReports]
-		case .insights: [.forecast, .whatIfs, .wrapped, .statements, .tax]
+		case .reports: [.netProfit, .sankey, .customReports, .statements, .tax, .wrapped]
+		case .forecast: [.whatIfs]
 		default: []
 		}
 	}
@@ -62,7 +60,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	public var siblings: [Screen] {
 		switch self {
 		case .bills, .rules: [.bills, .rules]
-		case .forecast, .whatIfs, .wrapped, .statements, .tax: Screen.insights.pages
+		case .forecast, .whatIfs: [.forecast, .whatIfs]
 		default: []
 		}
 	}
@@ -105,10 +103,8 @@ public enum Destination: Hashable, Sendable {
 	case report(ReportRef)
 
 	/// Where a new window, or a budget opened after Close Budget, lands: Settings, Sidebar, Start on.
-	/// Insights has no screen of its own yet, so it opens Forecast, as the sidebar does.
 	public static var start: Destination {
-		let screen = SidebarLayout.stored().start
-		return .screen(screen == .insights ? .forecast : screen)
+		.screen(SidebarLayout.stored().start)
 	}
 
 	public var section: Screen {

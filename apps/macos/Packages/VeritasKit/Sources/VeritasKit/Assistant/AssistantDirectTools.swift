@@ -98,7 +98,7 @@ struct UpcomingBillsTool: AssistantTool {
 
 	static func text(_ upcoming: [UpcomingBill], bills: [BillSummary], today: String, format: MoneyFormat) -> String {
 		let through = dayAfter(today, days: days)
-		let due = upcoming.filter { !$0.isIncome && $0.status != .paid && $0.status != .completed }
+		let due = upcoming.filter { $0.flow == .out && $0.status != .paid && $0.status != .completed }
 		guard !due.isEmpty else { return "No unpaid bills are due by \(through)." }
 		let drafts = Dictionary(bills.map { ($0.id, $0) }) { first, _ in first }
 		var lines = ["Unpaid bills due by \(through):"]

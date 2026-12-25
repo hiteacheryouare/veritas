@@ -125,20 +125,14 @@ extension XCUIApplication {
 		buttons["reportTile.\(report)"].reveal(in: screen("dashboard"))
 	}
 
-	/// The toolbar's switcher between pages that share one sidebar item: segments
-	/// for Bills and Rules, a pop-up for Insights' pages.
+	/// The toolbar's segments between pages that share one sidebar item:
+	/// Bills and Rules, Forecast and What-ifs.
 	func switchPage(to title: String) {
 		let switcher = descendants(matching: .any)["toolbar.pages"]
 		XCTAssertTrue(switcher.waitForExistence(timeout: 5), "the page switcher")
 		let segment = switcher.buttons[title]
-		if segment.exists {
-			segment.click()
-			return
-		}
-		switcher.click()
-		let item = switcher.menuItems[title]
-		XCTAssertTrue(item.waitForExistence(timeout: 5), title)
-		item.click()
+		XCTAssertTrue(segment.waitForExistence(timeout: 5), title)
+		segment.click()
 	}
 }
 

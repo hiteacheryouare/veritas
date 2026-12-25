@@ -48,6 +48,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - `.cardSurface()` is the surface every grouped block sits on: `surface-grouped`, radius `radius-section`, a hairline `edge-grouped` and `shadow-card`. Increase Contrast swaps the edge for `text-tertiary`; Reduce Transparency drops the shadow.
 - `.card()` adds `space-4` padding. `Card("Title", subtitle:) { … } accessory: { … }` adds a section header.
 - `GroupedRows { LabeledRow("Name") { control } … }` (VeritasMacUI) is a card of label–control rows. It replaces `Form` with `.formStyle(.grouped)`.
+- `.cardSurface(tone:)` is the toned card: the tone's `wash` and `edge` in place of `surface-grouped` and `edge-grouped`, the same radius and shadow. `nil` gives the plain card, so a card that changes state keeps one modifier. Only Bills' missed (`danger`) and due-today (`warning`) cards use it (system.md §5, Cards). `text-primary`, `text-secondary` and the tone's `ink` all hold 4.5:1 on a wash (`ContrastTests`), so a toned card's words and figures keep their usual tokens.
 - Cards never nest and never sit on glass.
 
 ## Section headers
@@ -131,6 +132,10 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 ## Accent picker
 
 Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `space-3` apart, each showing its fill; the selected one has a 2 pt `accent.ring` 2 pt outside. The preset's name under the grid in body. The Custom swatch opens the system `ColorPicker` (no opacity) and shows the derived fill and ink as a real `.primary` button, a `.ghost` button and a link, in light and dark side by side. Hovering a swatch previews the window in it.
+
+## App icon picker
+
+Settings › Appearance, under the accent picker, and built the same way. 40 pt icon tiles in three rows, `space-3` apart: Standard and Match accent, the five fun icons, then the six coins from the penny to the golden dollar. The selected tile has a 2 pt `focus-ring` ring 2 pt outside its squircle. Under the rows, the chosen or hovered icon's name in body and a short caption saying the Dock shows it only while Veritas is open. Tiles show the light or dark form the Dock would, which follows the system's appearance rather than Veritas's. Hovering doesn't preview anything on the Dock. The December snow cap has its own checkbox under Snow in Seasonal touches.
 
 ## More menus
 

@@ -120,8 +120,16 @@ public extension Motion {
 		public static let overlay = 0.30
 		/// The New Year layer's one burst behind the lockup.
 		public static let fireworks = 2.4
-		/// One flake's fall through the sidebar header in December.
-		public static let snowfall = 9.0
+		/// Thanksgiving week's leaves, from letting go to resting on the header's edge.
+		public static let leaves = 9.0
+		/// One snowflake's fall through 100 pt, by depth: far flakes drift, near ones fall about twice as fast.
+		public static let snowfallFar = 20.0
+		public static let snowfallMid = 13.0
+		public static let snowfallNear = 8.7
+		/// The settling snow's time constant: the cap and drift reach 1 − e^(−t / this).
+		public static let snowSettle = 45.0
+		/// A goal's closing run: the bright point, the swell, the ripple and the drawn check.
+		public static let goalReached = 1.0
 		/// When a loading line appears under the spinner.
 		public static let loadingLineDelay = 1.2
 		/// How long each loading line stays.

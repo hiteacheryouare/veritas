@@ -188,8 +188,8 @@ final class WrappedJourneyTests: XCTestCase {
 	private func openWrappedPage(today: String, _ extra: [String] = []) -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open", today: today, extra)
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.sidebar("insights").click()
-		app.switchPage(to: "Wrapped")
+		app.sidebar("reports").click()
+		app.reportTile("wrapped").click()
 		XCTAssertTrue(app.screen("wrapped").waitForExistence(timeout: 5))
 		return app
 	}

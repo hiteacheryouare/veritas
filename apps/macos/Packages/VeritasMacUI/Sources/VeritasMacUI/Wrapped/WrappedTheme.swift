@@ -13,6 +13,10 @@ struct WrappedTheme {
 	let accent: Color
 	/// What the chart draws in: ink at three strengths, then the accent.
 	let marks: [Color]
+	/// December's snow behind the figure: the snow token's dark form on the
+	/// brand's indigo, its light form with an edge on the mint.
+	let snow: Color
+	let snowEdge: Color
 
 	var mark: Color { marks[0] }
 	var markSoft: Color { marks[1] }
@@ -41,11 +45,14 @@ struct WrappedTheme {
 	static func of(_ kind: WrappedMoment.Kind) -> WrappedTheme {
 		let surface = surface(kind)
 		let ink = Color(rgba: surface.ink.light)
+		let isLight = surface.ink == .textPaper
 		return WrappedTheme(
 			background: Color(rgba: surface.background.light),
 			ink: ink,
 			accent: Color(rgba: surface.accent.light),
-			marks: [ink, ink.opacity(0.55), ink.opacity(0.22)]
+			marks: [ink, ink.opacity(0.55), ink.opacity(0.22)],
+			snow: Color(rgba: isLight ? ColorToken.seasonalSnow.light : ColorToken.seasonalSnow.dark),
+			snowEdge: Color(rgba: isLight ? ColorToken.seasonalSnowEdge.light : ColorToken.seasonalSnowEdge.dark)
 		)
 	}
 

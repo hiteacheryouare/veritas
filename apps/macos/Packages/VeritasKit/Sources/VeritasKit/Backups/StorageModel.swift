@@ -31,7 +31,7 @@ public struct StoredBudget: Hashable, Identifiable, Sendable {
 	public var documentURL: URL { URL(filePath: documentPath) }
 }
 
-/// Settings › Storage: the working copies this Mac holds, and how to remove
+/// Settings › Backups › Budgets on this Mac: the working copies this Mac holds, and how to remove
 /// one. Removing deletes this Mac's copy and its snapshots, never the
 /// `.veritas` file (D85 section 4, "Moving to another Mac").
 @MainActor

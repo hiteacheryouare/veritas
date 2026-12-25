@@ -21,7 +21,7 @@ struct ShellScreenshotTests {
 		await settings.chooseBackupFolder(StubLaunch.backupFolder)
 		await settings.backUpNow()
 		await settings.load()
-		try render(BackupSettingsView(settings: settings).frame(width: 900, height: 820), named: "settings-backups")
+		try render(BackupSettingsView(settings: settings) { StorageSettingsView(model: model) }.settingsPage().frame(width: 900, height: 820), named: "settings-backups")
 	}
 
 	@Test func failedBackup() async throws {
@@ -32,7 +32,7 @@ struct ShellScreenshotTests {
 		await settings.chooseBackupFolder(StubLaunch.backupFolder)
 		await settings.backUpNow()
 		await settings.load()
-		try render(BackupSettingsView(settings: settings).frame(width: 900, height: 820), named: "settings-backup-failed")
+		try render(BackupSettingsView(settings: settings) { StorageSettingsView(model: model) }.settingsPage().frame(width: 900, height: 820), named: "settings-backup-failed")
 	}
 
 	@Test func integrityReport() throws {
@@ -98,7 +98,7 @@ struct ShellScreenshotTests {
 struct SettingsSectionTests {
 	@Test func onlyTheGroupsThatWorkAreShown() {
 		// D69: Tags comes back when it works. Magic Money shows when the app provides its setting.
-		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Celebrations & nudges", "Backups", "Storage", "Import & export", "Magic Money", "Advanced"])
+		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Celebrations & nudges", "Backups", "Import & export", "Magic Money"])
 	}
 }
 

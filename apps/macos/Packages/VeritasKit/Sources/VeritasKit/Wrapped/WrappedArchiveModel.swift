@@ -2,7 +2,7 @@ import Foundation
 import VeritasCore
 import Observation
 
-/// The Wrapped page under Insights: the years on offer. December adds the
+/// The Wrapped page under Reports: the years on offer. December adds the
 /// current year, year to date, above the finished ones; every other month
 /// lists only finished years (`WrappedSeason`).
 @MainActor

@@ -5,7 +5,7 @@ import VeritasCore
 
 /// R-REL-4 and D85 section 4 ("Moving to another Mac"), against the real core
 /// and real files: what a backup run leaves in the folder, a backup restored
-/// beside its budget, and Settings › Storage's list and removal.
+/// beside its budget, and Settings › Backups › Budgets on this Mac's list and removal.
 struct RealCoreBackupTests {
 	let scratch: URL
 	let documents: URL

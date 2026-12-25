@@ -839,7 +839,7 @@ The one-month and out-of-range lines of AI-15.3 apply, here and to the `budget` 
 
 ### AI-15.5 `upcomingBills`
 
-No argument. The occurrences are `upcoming(days: 30, today:)` with income bills, paid and completed rows left out (as BL-1 rule 3, but every occurrence stays). The order is the core's.
+No argument. The occurrences are `upcoming(days: 30, today:)`, keeping only bills whose direction is Out (`flow == out`, BL-6 rule 3) and leaving out paid and completed rows (as BL-1 rule 3, but every occurrence stays). In and Move bills are never listed. The order is the core's.
 
 1. `Unpaid bills due by <Month D, YYYY>:` (today plus 30 days)
 2. `<Mon D>: <name>, <amount>`, with `, missed` at the end when the status is missed. A date outside today's year reads `<Mon D, YYYY>`.
@@ -849,7 +849,18 @@ No argument. The occurrences are `upcoming(days: 30, today:)` with income bills,
 - No total. No core sum exists, and estimates and ranges cannot be added honestly.
 - When none: `No unpaid bills are due by <Month D, YYYY>.`
 - "Due by" is true of missed bills too, so the heading does not say "in the next 30 days".
-- A scheduled transfer, such as a card payment, is listed when its amount is money leaving the bill's account. One saved from the receiving side is a deposit and is left out, as BL-1 rule 3 does. The heading calls it a bill and never spending.
+- The core decides the direction (BL-6 rule 3). The shell never reads it from the amount's sign or from `isIncome`, which is false for a Move bill too.
+- A card payment, loan payment or move to savings is Out and is listed, whichever side it was saved from. The heading calls it a bill and never spending.
+- Worked example (cents; today 2026-11-22, every date unpaid and inside 30 days, Checking and Visa on-budget, Brokerage and Car Loan off-budget):
+
+  | Bill | Saved as | Direction | Line |
+  |---|---|---|---|
+  | Rent | Checking -120000 exact, Dec 1 | Out | `Dec 1: Rent, $1,200.00` |
+  | Visa payment | Visa +41200 exact, payee transfer:Checking, Dec 5 | Out | `Dec 5: Visa payment, $412.00` |
+  | Paycheck | Checking +250000 exact, Dec 4 | In | not listed |
+  | Drawdown | Checking +100000, payee transfer:Brokerage, no category, Dec 8 | Move | not listed |
+  | Market value | Brokerage +50000, not a transfer, Dec 9 | Move | not listed |
+  | Loan interest | Car Loan -800, not a transfer, Dec 10 | Move | not listed |
 
 ### AI-15.6 `afford`
 

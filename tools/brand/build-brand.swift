@@ -2,18 +2,23 @@
 // (design/brand/source/wordmark-traced.svg, from trace-wordmark.swift) and the
 // coin, drawn here from the geometry of Bootstrap Icons' "coin" (MIT).
 //
-//     swift tools/brand/build-brand.swift
+//     swift tools/brand/build-brand.swift          everything
+//     swift tools/brand/build-brand.swift icons    only the App icon variants
 //
 // Run it from the repository root. It rewrites design/brand/ (SVGs, PNGs,
-// favicon, menu bar template, the Icon Composer app icon and the previews),
-// apps/macos/Veritas/AppIcon.icon, and VeritasDesign's BrandArtwork.swift.
+// favicon, menu bar template, the Icon Composer app icon, its variants and the
+// previews), apps/macos/Veritas/AppIcon.icon, VeritasDesign's BrandArtwork.swift,
+// and the App icon renders and AppIconArtwork.swift in VeritasMacUI.
 
 import AppKit
 import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let brand = root.appending(path: "design/brand")
 let fm = FileManager.default
+let ictool = URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool")
 
 enum Palette {
 	static let primary = "#23169C"
@@ -139,6 +144,11 @@ let coinRings = ring(outer: 32, thickness: fullCoin.outerRing).union(ring(outer:
 let coinDollar = dollar(fullCoin).normalized()
 let smallCoinPath = coin(smallCoin)
 let faviconPath = circle(32).subtracting(dollar(CoinDesign(sStroke: 7.4, sHalfHeight: 12.4, sHalfWidth: 8.6, bar: 5.4, barReach: 19))).normalized()
+
+if CommandLine.arguments.dropFirst().first == "icons" {
+	try buildIconVariants()
+	exit(0)
+}
 
 // MARK: - Wordmark
 
@@ -418,17 +428,20 @@ let appIcon = root.appending(path: "apps/macos/Veritas/AppIcon.icon")
 try? fm.removeItem(at: appIcon)
 try fm.copyItem(at: iconBundle, to: appIcon)
 
-let ictool = URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool")
-func exportIcon(rendition: String, size: Int, scale: Int, to path: String) throws {
-	let out = brand.appending(path: path)
+func renderIcon(_ bundle: URL, rendition: String, size: Int, scale: Int, to out: URL) throws {
 	try fm.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
 	let process = Process()
 	process.executableURL = ictool
-	process.arguments = [iconBundle.path, "--export-image", "--output-file", out.path, "--platform", "macOS", "--rendition", rendition,
+	process.arguments = [bundle.path, "--export-image", "--output-file", out.path, "--platform", "macOS", "--rendition", rendition,
 		"--width", "\(size)", "--height", "\(size)", "--scale", "\(scale)"]
+	process.standardOutput = FileHandle.nullDevice
 	try process.run()
 	process.waitUntilExit()
 	guard process.terminationStatus == 0, fm.fileExists(atPath: out.path) else { throw CocoaError(.fileWriteUnknown) }
+}
+
+func exportIcon(rendition: String, size: Int, scale: Int, to path: String) throws {
+	try renderIcon(iconBundle, rendition: rendition, size: size, scale: scale, to: brand.appending(path: path))
 }
 
 try? fm.removeItem(at: brand.appending(path: "app-icon/png"))
@@ -610,4 +623,846 @@ let comparison = sheet(width: 2160, height: 1850) {
 }
 try savePNG(comparison, "trace-comparison.png")
 
+try buildIconVariants()
+
 print("Built \(artworks.count * (variants.count + 1)) SVGs, favicons, menu bar template, app icon and previews in design/brand")
+
+// MARK: - App icon variants
+
+// The App icon setting sets the Dock icon at runtime to a flat bitmap, so each
+// variant is its own Icon Composer bundle, rendered by ictool with its glass
+// already applied, once per appearance.
+//
+// Everything below is a type or a function: `icons` mode runs it before the
+// rest of the script's globals exist.
+
+enum IconOutput {
+	static let variants = brand.appending(path: "app-icon/variants")
+	static let renders = root.appending(path: "apps/macos/Packages/VeritasMacUI/Sources/VeritasMacUI/Resources/AppIcons")
+	static let artwork = root.appending(path: "apps/macos/Packages/VeritasMacUI/Sources/VeritasMacUI/AppIcon/AppIconArtwork.swift")
+	static let accentSource = root.appending(path: "apps/macos/Packages/VeritasKit/Sources/VeritasDesign/AccentChoice.swift")
+	static let canvas: CGFloat = 1024
+	static let standardCoin = (center: CGPoint(x: 512, y: 512), radius: CGFloat(310))
+}
+
+struct IconLayer {
+	let name: String
+	let light: String
+	var dark: String? = nil
+	var glass = false
+	var darkFill: String? = nil
+}
+
+struct IconGroup {
+	let layers: [IconLayer]
+	var shadow = (kind: "neutral", opacity: 0.5)
+	var translucency: Double? = nil
+}
+
+struct IconVariant {
+	let id: String
+	var fill: (light: String, dark: String) = ("#1B1A24", "#1B1A24")
+	var gradientFill = false
+	/// Front to back, as Icon Composer lists them. At most four.
+	let groups: [IconGroup]
+	let coin: (center: CGPoint, radius: CGFloat)
+}
+
+func iconJSON(_ v: IconVariant) throws -> Data {
+	let fillKind = v.gradientFill ? "automatic-gradient" : "solid"
+	let groups: [[String: Any]] = v.groups.map { group in
+		[
+			"layers": group.layers.map { layer -> [String: Any] in
+				var json: [String: Any] = ["name": layer.name, "glass": layer.glass]
+				if layer.dark != nil {
+					json["image-name-specializations"] = [["value": "\(layer.name).svg"], ["appearance": "dark", "value": "\(layer.name)-dark.svg"]]
+				} else {
+					json["image-name"] = "\(layer.name).svg"
+				}
+				if let ink = layer.darkFill { json["fill-specializations"] = [["appearance": "dark", "value": ["solid": srgb(ink)]]] }
+				return json
+			},
+			"shadow": ["kind": group.shadow.kind, "opacity": group.shadow.opacity],
+			"translucency": ["enabled": group.translucency != nil, "value": group.translucency ?? 0]
+		]
+	}
+	let json: [String: Any] = [
+		"fill": [fillKind: srgb(v.fill.light)],
+		"fill-specializations": [["appearance": "dark", "value": [fillKind: srgb(v.fill.dark)]]],
+		"groups": groups,
+		"supported-platforms": ["squares": ["macOS"]]
+	]
+	return try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
+}
+
+func writeIconBundle(_ v: IconVariant, to bundle: URL) throws {
+	try? fm.removeItem(at: bundle)
+	let assets = bundle.appending(path: "Assets")
+	try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+	for layer in v.groups.flatMap(\.layers) {
+		try layer.light.write(to: assets.appending(path: "\(layer.name).svg"), atomically: true, encoding: .utf8)
+		try layer.dark?.write(to: assets.appending(path: "\(layer.name)-dark.svg"), atomically: true, encoding: .utf8)
+	}
+	try iconJSON(v).write(to: bundle.appending(path: "icon.json"))
+}
+
+// MARK: SVG drawing
+
+struct SVG {
+	private var defs: [String] = []
+	private var body: [String] = []
+	mutating func def(_ s: String) { defs.append(s) }
+	mutating func add(_ s: String) { body.append(s) }
+	var text: String {
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1024 1024\">\n<defs>\n\(defs.joined(separator: "\n"))\n</defs>\n\(body.joined(separator: "\n"))\n</svg>\n"
+	}
+}
+
+typealias Stop = (offset: CGFloat, color: String, opacity: CGFloat)
+func stop(_ offset: CGFloat, _ color: String, _ opacity: CGFloat = 1) -> Stop { (offset, color, opacity) }
+
+func stopList(_ stops: [Stop]) -> String {
+	stops.map { "<stop offset=\"\(number($0.offset))\" stop-color=\"\($0.color)\"\($0.opacity < 1 ? " stop-opacity=\"\(number($0.opacity))\"" : "")/>" }.joined()
+}
+
+func linearGradient(_ id: String, _ stops: [Stop], from a: CGPoint, to b: CGPoint) -> String {
+	"<linearGradient id=\"\(id)\" gradientUnits=\"userSpaceOnUse\" x1=\"\(number(a.x))\" y1=\"\(number(a.y))\" x2=\"\(number(b.x))\" y2=\"\(number(b.y))\">\(stopList(stops))</linearGradient>"
+}
+
+func radialGradient(_ id: String, _ stops: [Stop], center c: CGPoint, radius r: CGFloat, focus: CGPoint? = nil) -> String {
+	let f = focus ?? c
+	return "<radialGradient id=\"\(id)\" gradientUnits=\"userSpaceOnUse\" cx=\"\(number(c.x))\" cy=\"\(number(c.y))\" r=\"\(number(r))\" fx=\"\(number(f.x))\" fy=\"\(number(f.y))\">\(stopList(stops))</radialGradient>"
+}
+
+func blurFilter(_ id: String, _ deviation: CGFloat) -> String {
+	"<filter id=\"\(id)\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"\(number(deviation))\"/></filter>"
+}
+
+func disc(_ c: CGPoint, _ r: CGFloat, _ attributes: String) -> String {
+	"<circle cx=\"\(number(c.x))\" cy=\"\(number(c.y))\" r=\"\(number(r))\" \(attributes)/>"
+}
+
+func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ attributes: String) -> String {
+	"<rect x=\"\(number(x))\" y=\"\(number(y))\" width=\"\(number(w))\" height=\"\(number(h))\" \(attributes)/>"
+}
+
+func full(_ attributes: String) -> String { box(0, 0, 1024, 1024, attributes) }
+
+/// The coin mark's rings and $ as one path, `diameter` across, centred on `center`.
+func mark(diameter: CGFloat, center: CGPoint, rim: CGFloat = 1) -> CGPath {
+	let rings = ring(outer: 32, thickness: fullCoin.outerRing * rim).union(ring(outer: fullCoin.innerRadius + 1, thickness: 2))
+	let s = diameter / 64
+	return moved(rings.union(dollar(fullCoin)).normalized(), scale: s, dx: center.x - 32 * s, dy: center.y - 32 * s)
+}
+
+func markLayerSVG(_ path: CGPath, diameter: CGFloat = 620, fill: String) -> String {
+	let s = diameter / 64, offset = (IconOutput.canvas - diameter) / 2
+	return squareSVG(moved(path, scale: s, dx: offset, dy: offset), fill: fill, size: IconOutput.canvas)
+}
+
+struct SeededRandom {
+	var state: UInt64
+	mutating func next() -> CGFloat {
+		state = state &* 6364136223846793005 &+ 1442695040888963407
+		return CGFloat(state >> 33) / CGFloat(UInt64(1) << 31)
+	}
+	mutating func next(_ range: ClosedRange<CGFloat>) -> CGFloat { range.lowerBound + next() * (range.upperBound - range.lowerBound) }
+}
+
+// MARK: Coins
+
+struct Metal {
+	let hi, base, low, deep: String
+	static let copper = Metal(hi: "#FFD9BC", base: "#DA8A57", low: "#A85A30", deep: "#5E2B13")
+	static let nickel = Metal(hi: "#F1F0EA", base: "#B4B2AA", low: "#86847D", deep: "#4A4843")
+	static let silver = Metal(hi: "#FFFFFF", base: "#D2D6DC", low: "#9BA2AB", deep: "#545B65")
+	static let manganeseBrass = Metal(hi: "#FFF1B8", base: "#D6B25A", low: "#A1812F", deep: "#56400F")
+	static let gold = Metal(hi: "#FFF4B5", base: "#F2C348", low: "#C48D1F", deep: "#6B470A")
+}
+
+enum CoinEdge { case smooth, reeded(Int) }
+
+/// A struck coin seen almost face on: its face, the band of its edge below the
+/// face (how thick it is), and the mark raised in relief with the outer ring as
+/// its rim.
+struct CoinArt {
+	let center: CGPoint
+	let radius: CGFloat
+	let metal: Metal
+	var thickness: CGFloat = 0
+	var edge = CoinEdge.smooth
+	var rim: CGFloat = 1
+
+	var markPath: CGPath { mark(diameter: radius * 2, center: center, rim: rim) }
+	var fieldRadius: CGFloat { radius * (32 - fullCoin.outerRing * rim) / 32 }
+
+	func body() -> String {
+		var svg = SVG()
+		let c = center, r = radius, t = thickness, m = metal
+		if t > 0 {
+			svg.def(linearGradient("edge", [stop(0, m.deep), stop(0.16, m.low), stop(0.38, m.base), stop(0.5, m.hi), stop(0.66, m.base), stop(0.86, m.low), stop(1, m.deep)],
+				from: CGPoint(x: c.x - r, y: 0), to: CGPoint(x: c.x + r, y: 0)))
+			svg.add("<path d=\"M\(number(c.x - r)) \(number(c.y))V\(number(c.y + t))A\(number(r)) \(number(r)) 0 0 0 \(number(c.x + r)) \(number(c.y + t))V\(number(c.y))Z\" fill=\"url(#edge)\"/>")
+			if case .reeded(let count) = edge {
+				let visible = count / 2
+				var reeds = "", shine = ""
+				for i in 0..<visible {
+					let a = CGFloat.pi * (CGFloat(i) + 0.5) / CGFloat(visible)
+					let x = c.x + r * cos(a), y = c.y + r * sin(a)
+					let w = max(0.8, 2 * .pi * r / CGFloat(count) * sin(a) * 0.42)
+					reeds += box(x - w / 2, y - 2, w, t + 2, "")
+					shine += box(x + w / 2, y - 2, w * 0.6, t + 2, "")
+				}
+				svg.add("<g fill=\"\(m.deep)\" fill-opacity=\"0.6\">\(reeds)</g><g fill=\"\(m.hi)\" fill-opacity=\"0.35\">\(shine)</g>")
+			}
+			svg.def(linearGradient("lip", [stop(0, "#000000", 0), stop(1, "#000000", 0.28)], from: CGPoint(x: 0, y: c.y), to: CGPoint(x: 0, y: c.y + r + t)))
+			svg.add("<path d=\"M\(number(c.x - r)) \(number(c.y))V\(number(c.y + t))A\(number(r)) \(number(r)) 0 0 0 \(number(c.x + r)) \(number(c.y + t))V\(number(c.y))Z\" fill=\"url(#lip)\"/>")
+		}
+		svg.def(linearGradient("face", [stop(0, m.hi), stop(0.45, m.base), stop(1, m.low)],
+			from: CGPoint(x: c.x - r * 0.75, y: c.y - r * 0.75), to: CGPoint(x: c.x + r * 0.75, y: c.y + r * 0.75)))
+		svg.add(disc(c, r, "fill=\"url(#face)\""))
+		svg.def(linearGradient("field", [stop(0, m.low), stop(0.55, m.base), stop(1, m.hi)],
+			from: CGPoint(x: c.x - fieldRadius, y: c.y - fieldRadius), to: CGPoint(x: c.x + fieldRadius, y: c.y + fieldRadius)))
+		svg.add(disc(c, fieldRadius, "fill=\"url(#field)\" fill-opacity=\"0.85\""))
+		svg.def(radialGradient("sheen", [stop(0, "#FFFFFF", 0.42), stop(0.6, "#FFFFFF", 0.08), stop(1, "#FFFFFF", 0)],
+			center: CGPoint(x: c.x - r * 0.28, y: c.y - r * 0.34), radius: r * 0.95))
+		svg.add(disc(c, r, "fill=\"url(#sheen)\""))
+		svg.def(blurFilter("soft", r * 0.014))
+		svg.add("<path d=\"\(svgPath(markPath))\" fill=\"\(m.deep)\" fill-opacity=\"0.8\" transform=\"translate(\(number(r * 0.016)) \(number(r * 0.026)))\" filter=\"url(#soft)\"/>")
+		return svg.text
+	}
+
+	func relief() -> String {
+		var svg = SVG()
+		let c = center, r = radius, m = metal
+		svg.def(linearGradient("relief", [stop(0, m.hi), stop(0.6, m.hi), stop(1, m.base)],
+			from: CGPoint(x: c.x - r * 0.7, y: c.y - r * 0.7), to: CGPoint(x: c.x + r * 0.7, y: c.y + r * 0.7)))
+		svg.add("<path d=\"\(svgPath(markPath))\" fill=\"url(#relief)\"/>")
+		return svg.text
+	}
+
+	var snowCap: (center: CGPoint, radius: CGFloat) { (center, radius) }
+}
+
+struct USCoin {
+	let id: String
+	let millimeters: CGFloat
+	let thickness: CGFloat
+	let metal: Metal
+	let edge: CoinEdge
+	var rim: CGFloat = 1
+
+	static let all = [
+		USCoin(id: "copper", millimeters: 19.05, thickness: 1.52, metal: .copper, edge: .smooth),
+		USCoin(id: "nickel", millimeters: 21.21, thickness: 1.95, metal: .nickel, edge: .smooth),
+		USCoin(id: "dime", millimeters: 17.91, thickness: 1.35, metal: .silver, edge: .reeded(118)),
+		USCoin(id: "quarter", millimeters: 24.26, thickness: 1.75, metal: .silver, edge: .reeded(119)),
+		USCoin(id: "half-dollar", millimeters: 30.61, thickness: 2.15, metal: .silver, edge: .reeded(150)),
+		USCoin(id: "golden-dollar", millimeters: 26.49, thickness: 2.0, metal: .manganeseBrass, edge: .smooth, rim: 1.7)
+	]
+
+	/// Diameters map linearly from the dime's 17.91 mm to the half dollar's
+	/// 30.61 mm onto 600 to 800 px, so a row of them reads as a set. The edge
+	/// band is the true thickness at the coin's own scale, foreshortened.
+	var art: CoinArt {
+		let diameter = 600 + (millimeters - 17.91) / (30.61 - 17.91) * 200
+		let band = thickness * diameter / millimeters * 0.6
+		return CoinArt(center: CGPoint(x: 512, y: 512 - band / 2), radius: diameter / 2, metal: metal, thickness: band, edge: edge, rim: rim)
+	}
+}
+
+func coinVariant(id: String, art: CoinArt) -> IconVariant {
+	IconVariant(id: id, fill: ("#2A1CA8", "#1B1A24"), groups: [
+		IconGroup(layers: [IconLayer(name: "2-relief", light: art.relief(), glass: true)], shadow: ("neutral", 0.25)),
+		IconGroup(layers: [IconLayer(name: "1-coin", light: art.body())], shadow: ("neutral", 0.6)),
+		IconGroup(layers: [IconLayer(name: "0-ground", light: brandGround(dark: false), dark: brandGround(dark: true))], shadow: ("none", 0))
+	], coin: art.snowCap)
+}
+
+// MARK: Variants
+
+func accentPresets() throws -> [(id: String, fill: String, inkDark: String)] {
+	let source = try String(contentsOf: IconOutput.accentSource, encoding: .utf8)
+	var rawValues: [String: String] = [:]
+	for match in source.matches(of: #/case (\w+)(?: = "(\w+)")?\R/#) { rawValues[String(match.1)] = String(match.2 ?? match.1) }
+	return source.matches(of: #/case \.(\w+): \(0x([0-9a-f]{6}), 0x([0-9a-f]{6}), 0x([0-9a-f]{6}), 0x([0-9a-f]{6})\)/#).map { match in
+		(rawValues[String(match.1)] ?? String(match.1), "#" + match.4.uppercased(), "#" + match.3.uppercased())
+	}.filter { $0.id != "amethyst" }
+}
+
+/// Standard's recipe on a preset's fill: white glass rings and $ in light, the
+/// preset's dark ink on graphite in dark.
+func accentVariant(id: String, fill: String, inkDark: String) -> IconVariant {
+	IconVariant(id: "accent-\(id)", fill: (fill, "#1B1A24"), gradientFill: true, groups: [
+		IconGroup(layers: [IconLayer(name: "2-dollar", light: markLayerSVG(coinDollar, fill: Palette.white), glass: true, darkFill: inkDark)], translucency: 0.2),
+		IconGroup(layers: [IconLayer(name: "1-rings", light: markLayerSVG(coinRings, fill: Palette.white), glass: true, darkFill: inkDark)], translucency: 0.3)
+	], coin: IconOutput.standardCoin)
+}
+
+func funVariants() -> [IconVariant] {
+	[ledger(), nightDeposit(), envelope(), pixel(.arcade), receipt()]
+		+ USCoin.all.map { coinVariant(id: $0.id, art: $0.art) }
+}
+
+// MARK: Ledger
+
+func ledgerPaper(dark: Bool) -> String {
+	var svg = SVG()
+	let paper = dark ? ("#272C24", "#1C201A") : ("#F5F6E8", "#E5EAD3")
+	let rule = dark ? "#3F5E4E" : "#A9CDB9"
+	let heavy = dark ? "#5A8670" : "#6FA88C"
+	let red = dark ? "#8E4C4C" : "#D97C7C"
+	svg.def(linearGradient("paper", [stop(0, paper.0), stop(1, paper.1)], from: .zero, to: CGPoint(x: 0, y: 1024)))
+	svg.add(full("fill=\"url(#paper)\""))
+	svg.add(box(0, 0, 1024, 168, "fill=\"\(heavy)\" fill-opacity=\"0.13\""))
+	let rows = stride(from: CGFloat(236), through: 1024, by: 56).map { box(0, $0 - 1.5, 1024, 3, "") }.joined()
+	let columns = [CGFloat(600), 664, 728, 860, 924].map { box($0 - 1.5, 0, 3, 1024, "") }.joined()
+	svg.add("<g fill=\"\(rule)\">\(rows)\(columns)</g>")
+	svg.add("<g fill=\"\(heavy)\">\(box(0, 166, 1024, 4, ""))\(box(0, 176, 1024, 4, ""))</g>")
+	svg.add("<g fill=\"\(red)\">\(box(124, 0, 4, 1024, ""))\(box(134, 0, 4, 1024, ""))\(box(790, 0, 4, 1024, ""))\(box(800, 0, 4, 1024, ""))</g>")
+	return svg.text
+}
+
+func ledger() -> IconVariant {
+	IconVariant(id: "ledger", fill: ("#F1F3E3", "#22261F"), groups: [
+		IconGroup(layers: [IconLayer(name: "2-dollar", light: markLayerSVG(coinDollar, fill: Palette.primary), glass: true, darkFill: Palette.primaryDarkMode)], shadow: ("neutral", 0.35)),
+		IconGroup(layers: [IconLayer(name: "1-rings", light: markLayerSVG(coinRings, fill: Palette.primary), glass: true, darkFill: Palette.primaryDarkMode)], shadow: ("neutral", 0.35)),
+		IconGroup(layers: [IconLayer(name: "0-paper", light: ledgerPaper(dark: false), dark: ledgerPaper(dark: true))], shadow: ("none", 0))
+	], coin: IconOutput.standardCoin)
+}
+
+// MARK: Night deposit
+
+func sparkle(_ c: CGPoint, _ length: CGFloat) -> String {
+	let w = length * 0.22
+	let points = [(0, -length), (w, -w), (length, 0), (w, w), (0, length), (-w, w), (-length, 0), (-w, -w)]
+	return "M" + points.map { "\(number(c.x + $0.0)) \(number(c.y + $0.1))" }.joined(separator: "L") + "Z"
+}
+
+func nightSky(dark: Bool, moon: CoinArt) -> String {
+	var svg = SVG()
+	let sky = dark ? ("#03051A", "#111A48") : ("#101C5C", "#4B58B4")
+	let night = dark ? "#020309" : "#060A22"
+	let lamp = "#FFCB5C"
+	svg.def(linearGradient("sky", [stop(0, sky.0), stop(1, sky.1)], from: .zero, to: CGPoint(x: 0, y: 960)))
+	svg.add(full("fill=\"url(#sky)\""))
+	if !dark {
+		svg.def(linearGradient("dusk", [stop(0, "#F59E6B", 0), stop(1, "#F59E6B", 0.45)], from: CGPoint(x: 0, y: 640), to: CGPoint(x: 0, y: 1000)))
+		svg.add(full("fill=\"url(#dusk)\""))
+	}
+	svg.def(radialGradient("halo", [stop(0.5, lamp, dark ? 0.4 : 0.5), stop(0.72, lamp, 0.12), stop(1, lamp, 0)], center: moon.center, radius: moon.radius * 1.9))
+	svg.add(full("fill=\"url(#halo)\""))
+
+	var random = SeededRandom(state: 11)
+	var dots = "", twinkles = ""
+	var placed = 0
+	while placed < 52 {
+		let p = CGPoint(x: random.next(36...988), y: random.next(36...720))
+		let size = random.next(), brightness = random.next(0.45...1)
+		guard hypot(p.x - moon.center.x, p.y - moon.center.y) > moon.radius * 1.22 else { continue }
+		placed += 1
+		if size > 0.9 {
+			twinkles += "<path d=\"\(sparkle(p, 16 + size * 10))\" fill-opacity=\"\(number(brightness))\"/>"
+		} else {
+			dots += disc(p, 1.6 + size * 3.2, "fill-opacity=\"\(number(brightness * (dark ? 0.75 : 0.9)))\"")
+		}
+	}
+	svg.add("<g fill=\"#FFFFFF\">\(dots)\(twinkles)</g>")
+
+	// A sleeping street with the bank in the middle, its night deposit lit.
+	var buildings = "", windows = ""
+	var x: CGFloat = -10
+	while x < 1034 {
+		let width = random.next(64...118)
+		if x + width > 330, x < 694 { x = 694; continue }
+		let height = x < 0 || x > 860 ? random.next(260...340) : random.next(150...250)
+		buildings += box(x, 1024 - height, width - 4, height, "")
+		var wy = 1024 - height + 24
+		while wy < 1000 {
+			var wx = x + 14
+			while wx + 12 < x + width - 14 {
+				if random.next() < 0.22 { windows += box(wx, wy, 12, 16, "") }
+				wx += 24
+			}
+			wy += 34
+		}
+		x += width
+	}
+	svg.add("<g fill=\"\(night)\">\(buildings)</g>")
+	svg.add("<g fill=\"\(lamp)\" fill-opacity=\"\(dark ? 0.55 : 0.75)\">\(windows)</g>")
+	svg.add(box(392, 842, 240, 92, "fill=\"\(lamp)\" fill-opacity=\"\(dark ? 0.5 : 0.65)\""))
+	let columns = (0..<6).map { box(400 + CGFloat($0) * 42.4, 842, 20, 92, "") }.joined()
+	svg.add("<g fill=\"\(night)\">"
+		+ "<path d=\"M352 822L512 744L672 822Z\"/>"
+		+ box(366, 820, 292, 24, "") + columns
+		+ box(374, 930, 276, 22, "") + box(358, 950, 308, 22, "") + box(342, 970, 340, 60, "")
+		+ "</g>")
+	return svg.text
+}
+
+func nightDeposit() -> IconVariant {
+	let moon = CoinArt(center: CGPoint(x: 512, y: 418), radius: 252, metal: .gold)
+	return IconVariant(id: "night-deposit", fill: ("#0A1238", "#03051A"), groups: [
+		IconGroup(layers: [IconLayer(name: "2-relief", light: moon.relief(), glass: true)], shadow: ("neutral", 0.2)),
+		IconGroup(layers: [IconLayer(name: "1-moon", light: moon.body())], shadow: ("none", 0)),
+		IconGroup(layers: [IconLayer(name: "0-sky", light: nightSky(dark: false, moon: moon), dark: nightSky(dark: true, moon: moon))], shadow: ("none", 0))
+	], coin: moon.snowCap)
+}
+
+// MARK: Envelope
+
+func kraftEnvelope(dark: Bool) -> String {
+	var svg = SVG()
+	let k = dark ? (hi: "#8C6E48", base: "#6F5536", low: "#59432A", crease: "#3A2A19") : (hi: "#E4C796", base: "#CFA971", low: "#B48B53", crease: "#8E6A38")
+	svg.def(linearGradient("paper", [stop(0, k.hi), stop(1, k.base)], from: .zero, to: CGPoint(x: 0, y: 1024)))
+	svg.add(full("fill=\"url(#paper)\""))
+	svg.def(linearGradient("bottom", [stop(0, k.low, 0.2), stop(1, k.low, 0.75)], from: CGPoint(x: 0, y: 540), to: CGPoint(x: 0, y: 1024)))
+	svg.add("<path d=\"M-20 1044L512 548L1044 1044Z\" fill=\"url(#bottom)\"/>")
+	svg.add("<path d=\"M-20 1044L512 548L1044 1044\" fill=\"none\" stroke=\"\(k.crease)\" stroke-opacity=\"0.45\" stroke-width=\"4\"/>")
+	let flap = "M-20 -20H1044V40L548 590Q512 622 476 590L-20 40Z"
+	svg.def(blurFilter("drop", 14))
+	svg.add("<path d=\"\(flap)\" fill=\"#000000\" fill-opacity=\"\(dark ? 0.45 : 0.3)\" transform=\"translate(0 16)\" filter=\"url(#drop)\"/>")
+	svg.def(linearGradient("flap", [stop(0, k.hi), stop(1, k.base)], from: .zero, to: CGPoint(x: 0, y: 620)))
+	svg.add("<path d=\"\(flap)\" fill=\"url(#flap)\"/>")
+	svg.add("<path d=\"M-20 40L476 590Q512 622 548 590L1044 40\" fill=\"none\" stroke=\"\(k.crease)\" stroke-opacity=\"0.5\" stroke-width=\"3\"/>")
+	return svg.text
+}
+
+struct WaxSeal {
+	let center: CGPoint
+	let radius: CGFloat
+	let dark: Bool
+
+	var wax: (hi: String, base: String, low: String) { dark ? ("#5E52D8", "#3125A8", "#1A1170") : ("#4A3CC8", "#23169C", "#140A5E") }
+	var impressionLight: String { dark ? "#9C92FF" : "#8C80F0" }
+	var impression: CGFloat { radius * 0.76 }
+
+	func wobble(_ a: CGFloat) -> CGFloat { 1 + 0.045 * sin(5 * a + 0.7) + 0.03 * sin(9 * a + 2.1) + 0.018 * sin(14 * a + 0.3) }
+	/// The snow cap rests on the top of the blob, where the wobble pulls it in a little.
+	var snowCap: (center: CGPoint, radius: CGFloat) { (center, radius * wobble(1.5 * .pi)) }
+
+	var outline: String {
+		var d = ""
+		for i in 0...180 {
+			let a = CGFloat(i) / 180 * 2 * .pi
+			let p = CGPoint(x: center.x + cos(a) * radius * wobble(a), y: center.y + sin(a) * radius * wobble(a))
+			d += (i == 0 ? "M" : "L") + "\(number(p.x)) \(number(p.y))"
+		}
+		return d + "Z"
+	}
+
+	func body() -> String {
+		var svg = SVG()
+		let c = center, r = radius
+		svg.def(radialGradient("wax", [stop(0, wax.hi), stop(0.55, wax.base), stop(1, wax.low)], center: c, radius: r * 1.15, focus: CGPoint(x: c.x - r * 0.35, y: c.y - r * 0.4)))
+		svg.add("<path d=\"\(outline)\" fill=\"url(#wax)\"/>")
+		svg.def(linearGradient("well", [stop(0, wax.low), stop(1, wax.base)], from: CGPoint(x: c.x, y: c.y - impression), to: CGPoint(x: c.x, y: c.y + impression)))
+		svg.add(disc(c, impression, "fill=\"url(#well)\""))
+		svg.def(blurFilter("inner", r * 0.025))
+		svg.add(disc(CGPoint(x: c.x + r * 0.015, y: c.y + r * 0.03), impression, "fill=\"none\" stroke=\"#000000\" stroke-opacity=\"0.45\" stroke-width=\"\(number(r * 0.04))\" filter=\"url(#inner)\""))
+		return svg.text
+	}
+
+	func relief() -> String {
+		var svg = SVG()
+		let c = center, d = impression * 2
+		svg.def(linearGradient("relief", [stop(0, impressionLight), stop(1, wax.hi)], from: CGPoint(x: c.x - d / 2, y: c.y - d / 2), to: CGPoint(x: c.x + d / 2, y: c.y + d / 2)))
+		svg.add("<path d=\"\(svgPath(mark(diameter: d, center: c)))\" fill=\"url(#relief)\"/>")
+		return svg.text
+	}
+}
+
+func envelope() -> IconVariant {
+	let light = WaxSeal(center: CGPoint(x: 512, y: 600), radius: 214, dark: false)
+	let dark = WaxSeal(center: light.center, radius: light.radius, dark: true)
+	return IconVariant(id: "envelope", fill: ("#CFA971", "#6F5536"), groups: [
+		IconGroup(layers: [IconLayer(name: "2-relief", light: light.relief(), dark: dark.relief(), glass: true)], shadow: ("neutral", 0.3)),
+		IconGroup(layers: [IconLayer(name: "1-seal", light: light.body(), dark: dark.body(), glass: true)], shadow: ("neutral", 0.55)),
+		IconGroup(layers: [IconLayer(name: "0-envelope", light: kraftEnvelope(dark: false), dark: kraftEnvelope(dark: true))], shadow: ("none", 0))
+	], coin: light.snowCap)
+}
+
+// MARK: Receipt
+
+enum ReceiptLayout {
+	static let left: CGFloat = 262, right: CGFloat = 762, top: CGFloat = 92, bottom: CGFloat = 920
+	static let logo = (center: CGPoint(x: 512, y: 246), radius: CGFloat(124))
+}
+
+func receiptSlip(dark: Bool) -> String {
+	typealias L = ReceiptLayout
+	var svg = SVG()
+	let paper = dark ? ("#E2E0D8", "#C9C6BC") : ("#FFFFFF", "#ECEBE5")
+	let ink = dark ? "#24232A" : "#1E1D24"
+	let faint = dark ? "#8D8B84" : "#ABAAA3"
+	let teeth = 20
+	let tooth = (L.right - L.left) / CGFloat(teeth)
+	var edge = "M\(number(L.left)) \(number(L.top))H\(number(L.right))V\(number(L.bottom))"
+	for i in 0..<teeth {
+		let x = L.right - CGFloat(i) * tooth
+		edge += "L\(number(x - tooth / 2)) \(number(L.bottom + 20))L\(number(x - tooth)) \(number(L.bottom))"
+	}
+	edge += "Z"
+	svg.def(linearGradient("paper", [stop(0, paper.1), stop(0.05, paper.0), stop(0.7, paper.0), stop(1, paper.1)], from: CGPoint(x: 0, y: L.top), to: CGPoint(x: 0, y: L.bottom + 20)))
+	svg.add("<path d=\"\(edge)\" fill=\"url(#paper)\"/>")
+	svg.add("<path d=\"\(svgPath(mark(diameter: L.logo.radius * 2, center: L.logo.center)))\" fill=\"\(Palette.primary)\"/>")
+
+	func bar(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: String) -> String { box(x, y - h / 2, w, h, "rx=\"\(number(h / 2))\" fill=\"\(color)\"") }
+	let inner = (left: L.left + 44, right: L.right - 44)
+	var print = bar(512 - 120, 420, 240, 16, faint) + bar(512 - 84, 452, 168, 12, faint)
+	for (i, width) in [CGFloat(190), 236, 150].enumerated() {
+		let y = 556 + CGFloat(i) * 46
+		print += bar(inner.left, y, width, 14, faint) + bar(inner.right - 72, y, 72, 14, faint)
+	}
+	print += bar(inner.left, 744, 124, 22, ink) + bar(inner.right - 112, 744, 112, 22, ink)
+	svg.add(print)
+	svg.add("<path d=\"M\(number(inner.left)) 500H\(number(inner.right))M\(number(inner.left)) 696H\(number(inner.right))\" stroke=\"\(faint)\" stroke-width=\"5\" stroke-dasharray=\"14 10\"/>")
+	var random = SeededRandom(state: 5)
+	var x = inner.left + 20, bars = ""
+	while x < inner.right - 24 {
+		let w = [3, 3, 5, 7, 9][Int(random.next() * 5) % 5]
+		bars += box(x, 800, CGFloat(w), 74, "")
+		x += CGFloat(w) + [4, 5, 7, 9][Int(random.next() * 4) % 4]
+	}
+	svg.add("<g fill=\"\(ink)\">\(bars)</g>")
+	return svg.text
+}
+
+func brandGround(dark: Bool) -> String {
+	var svg = SVG()
+	let ground = dark ? ("#2C2A38", "#17161E") : ("#3B2FC0", "#1C1180")
+	svg.def(linearGradient("ground", [stop(0, ground.0), stop(1, ground.1)], from: .zero, to: CGPoint(x: 0, y: 1024)))
+	svg.add(full("fill=\"url(#ground)\""))
+	return svg.text
+}
+
+func receipt() -> IconVariant {
+	IconVariant(id: "receipt", fill: ("#2A1CA8", "#1B1A24"), groups: [
+		IconGroup(layers: [IconLayer(name: "1-slip", light: receiptSlip(dark: false), dark: receiptSlip(dark: true))], shadow: ("neutral", 0.6)),
+		IconGroup(layers: [IconLayer(name: "0-ground", light: brandGround(dark: false), dark: brandGround(dark: true))], shadow: ("none", 0))
+	], coin: ReceiptLayout.logo)
+}
+
+// MARK: Pixel
+
+// The coin as a sprite on a 32-cell grid: one cell is 32 px at 1024 and one
+// pixel at 32, so every Dock size is a whole multiple of the grid. Circles are
+// cut by distance from the centre, the $ is placed by hand.
+
+enum PixelDirection: String, CaseIterable {
+	case arcade, handheld, oneBit = "one-bit"
+}
+
+enum PixelRole { case outline, rimLight, rim, rimShadow, ring, field, glyph, glint, glintSoft, shadow }
+
+enum PixelCoin {
+	static let size = 32
+	static let cell: CGFloat = 32
+	/// Cells whose centres fall inside these radii make the coin, the rim and
+	/// the inner ring. 10.2 cuts the classic 20-cell circle (4, 6, 7, 8, 9, 9, 10…).
+	static let edges = (coin: CGFloat(10.2), rim: CGFloat(8.3), ring: CGFloat(7.3))
+	static let radius: CGFloat = 10
+	static let dollar = [
+		"..##..",
+		".####.",
+		"##..##",
+		"##....",
+		".###..",
+		"..###.",
+		"....##",
+		"##..##",
+		".####.",
+		"..##.."
+	]
+	static let glints: [(x: Int, y: Int, role: PixelRole)] = [
+		(22, 8, .glint), (21, 8, .glintSoft), (23, 8, .glintSoft), (22, 7, .glintSoft), (22, 9, .glintSoft), (24, 8, .glintSoft), (22, 6, .glintSoft),
+		(9, 10, .glint), (10, 9, .glint), (8, 11, .glintSoft), (11, 8, .glintSoft)
+	]
+
+	static let cells: [[PixelRole?]] = {
+		var cells = [[PixelRole?]](repeating: [PixelRole?](repeating: nil, count: size), count: size)
+		let middle = CGFloat(size) / 2
+		for y in 0..<size {
+			for x in 0..<size {
+				let d = hypot(CGFloat(x) + 0.5 - middle, CGFloat(y) + 0.5 - middle)
+				guard d < edges.coin else { continue }
+				let lean = CGFloat(x + y + 1 - size)
+				cells[y][x] = d >= edges.rim ? (lean <= -5 ? .rimLight : lean >= 5 ? .rimShadow : .rim) : d >= edges.ring ? .ring : .field
+			}
+		}
+		let coin = cells
+		for y in 1..<size - 1 {
+			for x in 1..<size - 1 where coin[y][x] != nil {
+				if [coin[y][x - 1], coin[y][x + 1], coin[y - 1][x], coin[y + 1][x]].contains(where: { $0 == nil }) { cells[y][x] = .outline }
+			}
+		}
+		let top = size / 2 - dollar.count / 2, left = size / 2 - dollar[0].count / 2
+		for (row, line) in dollar.enumerated() {
+			for (column, character) in line.enumerated() where character == "#" { cells[top + row][left + column] = .glyph }
+		}
+		for y in 1..<size {
+			for x in 1..<size where coin[y][x] == nil && coin[y - 1][x - 1] != nil { cells[y][x] = .shadow }
+		}
+		for glint in glints { cells[glint.y][glint.x] = glint.role }
+		return cells
+	}()
+}
+
+struct PixelPalette {
+	let roles: [PixelRole: String]
+	let ground: (Int, Int) -> String
+
+	static func of(_ direction: PixelDirection, dark: Bool) -> PixelPalette {
+		switch direction {
+		case .arcade:
+			let bands = dark ? ["#2D2B3A", "#262432", "#201E2A", "#1A1923"] : ["#3E31C6", "#3426B6", "#2A1CA8", "#21149A"]
+			let gold: [PixelRole: String] = [
+				.outline: "#3D1E00", .rimLight: "#FFF0A0", .rim: "#FFCB36", .rimShadow: "#DD8F0A", .ring: "#B86A00",
+				.field: "#F5B42A", .glyph: "#7A3E00", .glint: "#FFFFFF", .glintSoft: "#FFF3C4",
+				.shadow: dark ? "#0D0C13" : "#120A5C"
+			]
+			return PixelPalette(roles: gold) { x, y in
+				let band = min(y / 8, bands.count - 1)
+				let blending = y % 8 >= 6 && band < bands.count - 1 && (x + y) % 2 == 0
+				return bands[blending ? band + 1 : band]
+			}
+		case .handheld:
+			let shades = dark ? ["#E0F8D0", "#88C070", "#346856", "#081820"] : ["#0F380F", "#306230", "#8BAC0F", "#9BBC0F"]
+			let roles: [PixelRole: String] = [
+				.outline: shades[0], .rimLight: shades[3], .rim: shades[2], .rimShadow: shades[1], .ring: shades[1],
+				.field: shades[2], .glyph: shades[0], .glint: shades[3], .glintSoft: shades[2], .shadow: shades[1]
+			]
+			return PixelPalette(roles: roles) { _, _ in shades[3] }
+		case .oneBit:
+			let ink = dark ? "#F4F4EE" : "#111111", paper = dark ? "#111111" : "#F4F4EE"
+			let roles: [PixelRole: String] = [
+				.outline: ink, .rimLight: paper, .rim: paper, .rimShadow: "dither", .ring: ink,
+				.field: paper, .glyph: ink, .glint: ink, .glintSoft: ink, .shadow: "dither"
+			]
+			return PixelPalette(roles: roles) { _, _ in paper }
+		}
+	}
+
+	func color(_ x: Int, _ y: Int) -> String {
+		guard let role = PixelCoin.cells[y][x], let color = roles[role] else { return ground(x, y) }
+		guard color == "dither" else { return color }
+		return (x + y) % 2 == 0 ? roles[.outline]! : ground(x, y)
+	}
+}
+
+func pixelArt(_ direction: PixelDirection, dark: Bool) -> String {
+	var svg = SVG()
+	let palette = PixelPalette.of(direction, dark: dark)
+	let s = PixelCoin.cell, n = PixelCoin.size
+	if direction == .handheld {
+		svg.add(full("fill=\"\(palette.ground(0, 0))\""))
+		svg.add(full("fill=\"#000000\" fill-opacity=\"0.12\""))
+		for y in 0..<n {
+			for x in 0..<n { svg.add(box(CGFloat(x) * s + 1.5, CGFloat(y) * s + 1.5, s - 3, s - 3, "fill=\"\(palette.color(x, y))\"")) }
+		}
+		return svg.text
+	}
+	for y in 0..<n {
+		var x = 0
+		while x < n {
+			let color = palette.color(x, y)
+			var end = x + 1
+			while end < n, palette.color(end, y) == color { end += 1 }
+			svg.add(box(CGFloat(x) * s, CGFloat(y) * s, CGFloat(end - x) * s, s, "fill=\"\(color)\""))
+			x = end
+		}
+	}
+	if direction == .arcade {
+		svg.def("<pattern id=\"scan\" width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\">\(box(0, 5, 8, 3, "fill=\"#000000\" fill-opacity=\"0.16\""))</pattern>")
+		svg.add(full("fill=\"url(#scan)\""))
+		svg.def(radialGradient("tube", [stop(0.6, "#000000", 0), stop(1, "#000000", 0.32)], center: CGPoint(x: 512, y: 512), radius: 740))
+		svg.add(full("fill=\"url(#tube)\""))
+	}
+	return svg.text
+}
+
+func pixel(_ direction: PixelDirection) -> IconVariant {
+	let ground = PixelPalette.of(direction, dark: false).ground(0, 16)
+	return IconVariant(id: direction == .arcade ? "pixel" : "pixel-\(direction.rawValue)", fill: (ground, PixelPalette.of(direction, dark: true).ground(0, 16)), groups: [
+		IconGroup(layers: [IconLayer(name: "0-sprite", light: pixelArt(direction, dark: false), dark: pixelArt(direction, dark: true))], shadow: ("none", 0))
+	], coin: (CGPoint(x: 512, y: 512), PixelCoin.radius * PixelCoin.cell))
+}
+
+/// The proposal's Pixel sketch, kept for the preview: the coin thresholded onto
+/// 24 cells, each cell a rounded-off square with an offset shade.
+func pixelSketch() -> IconVariant {
+	let n = 24
+	let context = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+	context.translateBy(x: 0, y: CGFloat(n))
+	context.scaleBy(x: CGFloat(n) / 1024, y: -CGFloat(n) / 1024)
+	context.addPath(moved(coinRings.union(coinDollar), scale: 620 / 64, dx: 202, dy: 202))
+	context.setFillColor(gray: 1, alpha: 1)
+	context.fillPath()
+	let data = context.data!.assumingMemoryBound(to: UInt8.self)
+	let s = CGFloat(1024) / CGFloat(n)
+	func art(dark: Bool) -> String {
+		var svg = SVG()
+		svg.def(linearGradient("ground", [stop(0, dark ? "#1D1B3A" : "#2D2A58"), stop(1, dark ? "#121126" : "#1D1B3A")], from: .zero, to: CGPoint(x: 0, y: 1024)))
+		svg.add(full("fill=\"url(#ground)\""))
+		var shade = "", gold = ""
+		for y in 0..<n {
+			for x in 0..<n where data[y * n + x] > 90 {
+				shade += box(CGFloat(x) * s + 8, CGFloat(y) * s + 8, s - 2, s - 2, "")
+				gold += box(CGFloat(x) * s, CGFloat(y) * s, s - 2, s - 2, "")
+			}
+		}
+		svg.add("<g fill=\"\(dark ? "#5A3B00" : "#8A5A00")\">\(shade)</g><g fill=\"#F5C542\">\(gold)</g>")
+		return svg.text
+	}
+	return IconVariant(id: "pixel-sketch", groups: [
+		IconGroup(layers: [IconLayer(name: "0-sprite", light: art(dark: false), dark: art(dark: true))], shadow: ("none", 0))
+	], coin: IconOutput.standardCoin)
+}
+
+// MARK: Rendering
+
+func saveHEIC(_ image: CGImage, to url: URL) throws {
+	guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil) else { throw CocoaError(.fileWriteUnknown) }
+	CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+	guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+}
+
+func loadImage(_ url: URL) -> CGImage {
+	let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
+	return CGImageSourceCreateImageAtIndex(source, 0, nil)!
+}
+
+/// What the Dock does with the 1024 px bitmap at small sizes.
+func downsample(_ image: CGImage, to size: Int) -> CGImage {
+	let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+		space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+	context.interpolationQuality = .high
+	context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+	return context.makeImage()!
+}
+
+func renderAll(_ jobs: [(bundle: URL, rendition: String, out: URL)]) throws {
+	let lock = NSLock()
+	var failures: [String] = []
+	DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
+		let job = jobs[i]
+		do { try renderIcon(job.bundle, rendition: job.rendition, size: 512, scale: 2, to: job.out) } catch {
+			lock.lock(); failures.append(job.out.lastPathComponent); lock.unlock()
+		}
+	}
+	guard failures.isEmpty else { fatalError("ictool failed for \(failures.joined(separator: ", "))") }
+}
+
+func appIconArtworkSwift(_ coins: [(id: String, coin: (center: CGPoint, radius: CGFloat))]) -> String {
+	let entries = coins.map { "\t\t\"\($0.id)\": (CGPoint(x: \(number($0.coin.center.x)), y: \(number($0.coin.center.y))), \(number($0.coin.radius)))," }
+	return """
+	// Generated by tools/brand/build-brand.swift. Edit the generator, not this file.
+
+	import CoreGraphics
+
+	enum AppIconArtwork {
+		static let canvas: CGFloat = 1024
+		/// Where each rendered icon's coin sits in its 1024 px image: center and outer radius.
+		static let coins: [String: (center: CGPoint, radius: CGFloat)] = [
+	\(entries.joined(separator: "\n"))
+		]
+	}
+
+	"""
+}
+
+func buildIconVariants() throws {
+	guard fm.fileExists(atPath: ictool.path) else {
+		print("Icon Composer's ictool is missing; skipped the App icon variants")
+		return
+	}
+	let scratch = fm.temporaryDirectory.appending(path: "veritas-app-icons-\(ProcessInfo.processInfo.processIdentifier)")
+	defer { try? fm.removeItem(at: scratch) }
+
+	let standard = (id: "standard", bundle: brand.appending(path: "app-icon/AppIcon.icon"), coin: IconOutput.standardCoin)
+	let fun = funVariants()
+	let accents = try accentPresets().map { accentVariant(id: $0.id, fill: $0.fill, inkDark: $0.inkDark) }
+	let explorations = [pixelSketch(), pixel(.handheld), pixel(.oneBit)]
+
+	try? fm.removeItem(at: IconOutput.variants)
+	var shipped = [standard]
+	for v in fun {
+		let bundle = IconOutput.variants.appending(path: "\(v.id).icon")
+		try writeIconBundle(v, to: bundle)
+		shipped.append((v.id, bundle, v.coin))
+	}
+	for v in accents {
+		let bundle = scratch.appending(path: "\(v.id).icon")
+		try writeIconBundle(v, to: bundle)
+		shipped.append((v.id, bundle, v.coin))
+	}
+	var everything = shipped.map { (id: $0.id, bundle: $0.bundle) }
+	for v in explorations {
+		let bundle = scratch.appending(path: "\(v.id).icon")
+		try writeIconBundle(v, to: bundle)
+		everything.append((v.id, bundle))
+	}
+
+	let pngs = scratch.appending(path: "png")
+	func png(_ id: String, _ form: String) -> URL { pngs.appending(path: "\(id)-\(form).png") }
+	try renderAll(everything.flatMap { item in
+		[(item.bundle, "Default", png(item.id, "light")), (item.bundle, "Dark", png(item.id, "dark"))]
+	})
+
+	try? fm.removeItem(at: IconOutput.renders)
+	try fm.createDirectory(at: IconOutput.renders, withIntermediateDirectories: true)
+	for item in shipped {
+		for form in ["light", "dark"] { try saveHEIC(loadImage(png(item.id, form)), to: IconOutput.renders.appending(path: "\(item.id)-\(form).heic")) }
+	}
+	try fm.createDirectory(at: IconOutput.artwork.deletingLastPathComponent(), withIntermediateDirectories: true)
+	try appIconArtworkSwift(shipped.map { ($0.id, $0.coin) }).write(to: IconOutput.artwork, atomically: true, encoding: .utf8)
+
+	let sections: [(title: String, ids: [String])] = [
+		("Standard and the fun icons", ["standard", "ledger", "night-deposit", "envelope", "pixel", "receipt"]),
+		("Coins: penny (copper), nickel, dime, quarter, half dollar, golden dollar", USCoin.all.map(\.id)),
+		("Match accent", accents.map(\.id)),
+		("Pixel: the proposal's sketch, then arcade (the pick), handheld and one-bit", ["pixel-sketch", "pixel", "pixel-handheld", "pixel-one-bit"])
+	]
+	try savePNG(variantsPreview(sections) { id, form in loadImage(png(id, form)) }, "app-icon/variants-preview.png")
+	let bytes = try fm.contentsOfDirectory(at: IconOutput.renders, includingPropertiesForKeys: [.fileSizeKey]).reduce(0) {
+		$0 + (try $1.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+	}
+	print("Built \(shipped.count) App icons, \(fun.count) source bundles and \(bytes / 1024) KB of renders")
+}
+
+func variantsPreview(_ sections: [(title: String, ids: [String])], image: (String, String) -> CGImage) -> NSBitmapImageRep {
+	let margin: CGFloat = 60, columns = 4, gap: CGFloat = 24
+	let ground = NSSize(width: 330, height: 220), tile = NSSize(width: ground.width * 2, height: ground.height + 34)
+	let rows = sections.map { ($0.ids.count + columns - 1) / columns }.reduce(0, +)
+	let width = Int(margin * 2 + CGFloat(columns) * tile.width + CGFloat(columns - 1) * gap)
+	let height = Int(margin + 70 + CGFloat(sections.count) * 56 + CGFloat(rows) * (tile.height + gap) + margin)
+	func draw(_ cg: CGImage, in rect: NSRect, smooth: Bool = true) {
+		NSGraphicsContext.current?.imageInterpolation = smooth ? .high : .none
+		NSImage(cgImage: cg, size: rect.size).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+	}
+	return sheet(width: width, height: height) {
+		label("App icon variants: light and dark at 1024 (shown at 180), 32 and 16 px at actual size, and 32 px enlarged 3×", at: NSPoint(x: margin, y: margin - 10), size: 30, color: hex("#1C1C21"))
+		var y = margin + 70
+		for section in sections {
+			label(section.title, at: NSPoint(x: margin, y: y + 6), size: 24, color: hex("#1C1C21"))
+			y += 56
+			for (i, id) in section.ids.enumerated() {
+				if i > 0, i % columns == 0 { y += tile.height + gap }
+				let x = margin + CGFloat(i % columns) * (tile.width + gap)
+				label(id, at: NSPoint(x: x, y: y))
+				for (j, form) in ["light", "dark"].enumerated() {
+					let rect = NSRect(x: x + CGFloat(j) * ground.width, y: y + 34, width: ground.width, height: ground.height)
+					hex(form == "light" ? "#E9E9EE" : "#1E1E23").setFill()
+					rect.fill()
+					let icon = image(id, form)
+					draw(icon, in: NSRect(x: rect.minX + 16, y: rect.minY + 20, width: 180, height: 180))
+					let small = downsample(icon, to: 32)
+					draw(small, in: NSRect(x: rect.minX + 214, y: rect.minY + 20, width: 32, height: 32), smooth: false)
+					draw(downsample(icon, to: 16), in: NSRect(x: rect.minX + 262, y: rect.minY + 28, width: 16, height: 16), smooth: false)
+					draw(small, in: NSRect(x: rect.minX + 214, y: rect.minY + 84, width: 96, height: 96), smooth: false)
+				}
+			}
+			y += tile.height + gap
+		}
+	}
+}

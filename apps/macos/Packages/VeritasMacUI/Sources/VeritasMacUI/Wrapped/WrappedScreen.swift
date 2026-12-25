@@ -2,7 +2,7 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Wrapped under Insights (R-WRAP-1, design/wrapped-story.md): the years on
+/// Wrapped under Reports (R-WRAP-1, design/wrapped-story.md): the years on
 /// offer. In December this year's story waits at the top; every month, the
 /// finished years are kept below, each to watch again or save as a PDF.
 struct WrappedScreen: View {

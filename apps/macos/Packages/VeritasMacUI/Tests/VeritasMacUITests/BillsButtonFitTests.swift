@@ -6,89 +6,131 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// A button in Bills › Upcoming never cuts its label short. Income bills say
-/// Received where expense bills say Paid, and the tray's actions column was
-/// sized for Paid, so the paycheck's button read "Recei…" even at 1240 pt.
-/// Checked at the page's narrowest (the minimum window less the sidebar, which
-/// holds whether the sidebar sits beside the page or under it) and at the
-/// screenshot's width.
+/// A bill card never cuts or shrinks its amount or its Mark Paid…, the three
+/// figures fit their columns, cards in a row are one height, and the pay
+/// popover's Mark Received fits as well as Mark Paid. Checked at the page's
+/// narrowest (the minimum window less the sidebar, which holds whether the
+/// sidebar sits beside the page or under it), at the screenshot's width, and
+/// just past the four-across break, where a card is at its narrowest.
 @MainActor
 @Suite(.serialized)
 struct BillsButtonFitTests {
-	@MainActor final class Widths {
-		var byID: [String: CGFloat] = [:]
+	@MainActor final class Frames {
+		var byID: [String: CGRect] = [:]
+		func natural(_ id: String) -> CGFloat? { byID["natural.\(id)"]?.width }
 	}
 
-	private static var pageWidths: [CGFloat] { [PageMinimumWidthTests.available, BillsScreenshotTests.size.width] }
+	private static var pageWidths: [CGFloat] {
+		let scrollBar: CGFloat = 16
+		let fourAcross = 4 * BillsScreen.cardWidth + 3 * Spacing.s4 + 2 * Spacing.s5 + scrollBar
+		return [PageMinimumWidthTests.available, BillsScreenshotTests.size.width, fourAcross]
+	}
 
-	@Test func everyPaidAndReceivedButtonShowsItsWholeLabel() async throws {
+	private static func cards(_ model: BillsModel) throws -> [BillCard] {
+		let overview = try #require(model.overview)
+		return overview.needsYou + overview.comingUp
+	}
+
+	@Test func everyMarkPaidButtonOnACardShowsItsWholeLabel() async throws {
 		for width in Self.pageWidths {
 			let (workspace, model) = await Self.loaded()
-			try #require(model.tray.contains { $0.isIncome } && model.tray.contains { !$0.isIncome }, "the tray has an income bill and an expense bill")
-			let widths = Widths()
-			let ids = model.tray.map { "upcoming.\($0.billId).paid" }
-			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, widths: widths) {
-				ids.allSatisfy { widths.byID[$0] != nil }
-			}
+			let payable = try Self.cards(model).filter { !($0.autoPost && $0.status == .upcoming) }
+			try #require(!payable.isEmpty, "the stub has cards with Mark Paid…")
+			let frames = Frames()
+			let naturals = Dictionary(uniqueKeysWithValues: payable.map { card in
+				("bill.\(card.billId).markPaid", AnyView(Button(BillWords.markPaidEllipsis(isIncome: card.receives)) {}.buttonStyle(.ghost).controlSize(.small)))
+			})
+			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, frames: frames, naturals: naturals)
 			defer { window.close() }
 
-			for item in model.tray {
-				let label = BillWords.paid(isIncome: item.isIncome)
-				let natural = Self.naturalWidth(Button(label) {}.buttonStyle(.ghost).controlSize(.small))
-				let laidOut = try #require(widths.byID["upcoming.\(item.billId).paid"])
-				#expect(laidOut >= natural - 0.5, "at \(Int(width)): \(item.billId)'s \(label) needs \(natural) and got \(laidOut)")
+			for card in payable {
+				let label = BillWords.markPaidEllipsis(isIncome: card.receives)
+				let natural = try #require(frames.natural("bill.\(card.billId).markPaid"))
+				let laidOut = try #require(frames.byID["bill.\(card.billId).markPaid"]).width
+				#expect(laidOut >= natural - 0.5, "at \(Int(width)): \(card.billId)'s \(label) needs \(natural) and got \(laidOut)")
 			}
 		}
 	}
 
-	/// The room the date, amount and actions don't need goes to the names; the
-	/// route moves under the name before a name is cut, and an amount never is.
-	@Test func everyUpcomingNameAndAmountShowsWhole() async throws {
+	/// The figures never scale, so an amount is whole as long as it stays
+	/// inside its card; when one line doesn't fit, it takes a second.
+	@Test func everyCardsAmountStaysInsideItsCard() async throws {
 		for width in Self.pageWidths {
 			let (workspace, model) = await Self.loaded()
-			let widths = Widths()
-			let ids = model.tray.flatMap { ["upcoming.\($0.billId).name", "upcoming.\($0.billId).amount"] }
-			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, widths: widths) {
-				ids.allSatisfy { widths.byID[$0] != nil }
-			}
+			let cards = try Self.cards(model)
+			let frames = Frames()
+			let ids = cards.flatMap { ["bill.\($0.billId).amount", "bill.\($0.billId).card"] }
+			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, frames: frames, waitingFor: ids)
 			defer { window.close() }
 
-			for item in model.tray {
-				let name = UpcomingRow.name(item)
-				let naturalName = Self.naturalWidth(Text(name).font(.text(.body, weight: .semibold)))
-				let laidOutName = try #require(widths.byID["upcoming.\(item.billId).name"])
-				#expect(laidOutName >= naturalName - 0.5, "at \(Int(width)): \(name) needs \(naturalName) and got \(laidOutName)")
-				let amount = try #require(model.bill(item.billId)?.draft?.amount ?? item.scheduledAmount.map { .exact(amount: $0) })
-				let naturalAmount = Self.naturalWidth(BillAmountLabel(amount: amount, isIncome: item.isIncome, format: model.format, weight: .semibold))
-				let laidOutAmount = try #require(widths.byID["upcoming.\(item.billId).amount"])
-				#expect(laidOutAmount >= naturalAmount - 0.5, "at \(Int(width)): \(name)'s amount needs \(naturalAmount) and got \(laidOutAmount)")
+			for card in cards {
+				let amount = try #require(frames.byID["bill.\(card.billId).amount"])
+				let surface = try #require(frames.byID["bill.\(card.billId).card"])
+				let overrun = amount.maxX - (surface.maxX - Spacing.s4)
+				#expect(overrun <= 0.5, "at \(Int(width)): \(card.billId)'s amount runs \(overrun) past its card")
 			}
 		}
 	}
 
-	@Test func theRouteMovesUnderTheNameOnlyWhenBothDontFit() {
-		let widths = BillColumnWidths(status: 0, amount: 156, actions: 110)
-		let besides = 2 * Spacing.s4 + UpcomingRow.dateWidth + 156 + 110 + 4 * Spacing.s4
-		#expect(!UpcomingRow.stacksRoute(rowWidth: besides + 301, nameWidth: 100, routeWidth: 200, widths: widths))
-		#expect(UpcomingRow.stacksRoute(rowWidth: besides + 300, nameWidth: 100, routeWidth: 200, widths: widths))
-		#expect(!UpcomingRow.stacksRoute(rowWidth: 0, nameWidth: 100, routeWidth: 200, widths: widths), "not before the row is measured")
-	}
-
-	@Test func markReceivedShowsItsWholeLabelWhileAnIncomeBillIsBeingPaid() async throws {
+	@Test func theThreeFiguresFitTheirColumns() async throws {
 		for width in Self.pageWidths {
 			let (workspace, model) = await Self.loaded()
-			let income = try #require(model.tray.first { $0.isIncome })
-			let id = "upcoming.\(income.billId).markPaid"
-			let widths = Widths()
-			let window = try await host(BillsScreen(workspace: workspace, model: model, paying: income.billId), width: width, widths: widths) {
-				widths.byID[id] != nil
-			}
+			let frames = Frames()
+			let columns = ["bills.leftToPay", "bills.paid", "bills.comingIn"]
+			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, frames: frames, waitingFor: columns.flatMap { [$0, "\($0).figure"] })
 			defer { window.close() }
 
-			let label = BillWords.markPaid(isIncome: true)
-			let natural = Self.naturalWidth(Button(label) {}.buttonStyle(.primary).controlSize(.small))
-			let laidOut = try #require(widths.byID[id])
-			#expect(laidOut >= natural - 0.5, "at \(Int(width)): \(label) needs \(natural) and got \(laidOut)")
+			for id in columns {
+				let column = try #require(frames.byID[id])
+				let figure = try #require(frames.byID["\(id).figure"])
+				let overrun = figure.maxX - (column.maxX - Spacing.s4)
+				#expect(overrun <= 0.5, "at \(Int(width)): \(id) runs \(overrun) past its column")
+			}
+		}
+	}
+
+	@Test func cardsInARowAreOneHeight() async throws {
+		for width in Self.pageWidths {
+			let (workspace, model) = await Self.loaded()
+			let overview = try #require(model.overview)
+			let frames = Frames()
+			let lanes = [
+				overview.needsYou.map { "bill.\($0.billId).card" },
+				overview.comingUp.map { "bill.\($0.billId).card" },
+				overview.paidCards.map { "paid.\($0.billId).card" },
+			]
+			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, frames: frames, waitingFor: lanes.flatMap(\.self))
+			defer { window.close() }
+
+			if width >= BillsScreenshotTests.size.width {
+				let comingUp = try overview.comingUp.map { try #require(frames.byID["bill.\($0.billId).card"]) }
+				#expect(Set(comingUp.map { $0.minY.rounded() }).count < comingUp.count, "at \(Int(width)): cards sit side by side")
+			}
+			for lane in lanes {
+				let rows = Dictionary(grouping: try lane.map { try #require(frames.byID[$0]) }) { $0.minY.rounded() }
+				for (top, row) in rows {
+					let heights = row.map(\.height)
+					#expect((heights.max() ?? 0) - (heights.min() ?? 0) < 0.5, "at \(Int(width)): the row at \(top) has heights \(heights)")
+				}
+			}
+		}
+	}
+
+	@Test func thePayPopoversMarkReceivedFitsAsWellAsMarkPaid() async throws {
+		let (_, model) = await Self.loaded()
+		let cards = try Self.cards(model)
+		let income = try #require(cards.first { $0.receives }, "the stub has money coming in")
+		let bill = try #require(cards.first { !$0.receives })
+		for card in [income, bill] {
+			let id = "bill.\(card.billId).pay.confirm"
+			let label = BillWords.markPaid(isIncome: card.receives)
+			let frames = Frames()
+			let window = try await host(BillPayPopover(card: card, model: model) {}, width: BillPayPopover.width, frames: frames, naturals: [id: AnyView(Button(label) {}.buttonStyle(.primary))])
+			defer { window.close() }
+
+			let natural = try #require(frames.natural(id))
+			let laidOut = try #require(frames.byID[id]).width
+			#expect(laidOut >= natural - 0.5, "\(label) needs \(natural) and got \(laidOut)")
 		}
 	}
 
@@ -100,23 +142,36 @@ struct BillsButtonFitTests {
 		return (workspace, model)
 	}
 
-	private func host(_ view: some View, width: CGFloat, widths: Widths, until ready: () -> Bool) async throws -> NSWindow {
-		let size = CGSize(width: width, height: BillsScreenshotTests.size.height)
-		let host = NSHostingView(rootView: view
-			.environment(\.frameReported) { id, reported in widths.byID[id] = reported.width }
+	/// Each natural copy is laid out unseen in the same window, so it measures
+	/// with the page's display scale and environment.
+	private func host(_ view: some View, width: CGFloat, frames: Frames, naturals: [String: AnyView] = [:], waitingFor waited: [String] = []) async throws -> NSWindow {
+		let size = CGSize(width: width, height: 2_400)
+		let root = ZStack(alignment: .topLeading) {
+			view
+			VStack(alignment: .leading) {
+				ForEach(naturals.keys.sorted(), id: \.self) { id in
+					naturals[id]?.fixedSize().reportsFrame("natural.\(id)")
+				}
+			}
+			.fixedSize()
+			.opacity(0)
+			.allowsHitTesting(false)
+			.accessibilityHidden(true)
+		}
+		let host = NSHostingView(rootView: root
+			.environment(\.frameReported) { id, reported in frames.byID[id] = reported }
 			.frame(width: size.width, height: size.height))
 		let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
 		window.isReleasedWhenClosed = false
 		window.contentView = host
-		for _ in 0..<100 where !ready() {
+		let ids = waited + naturals.keys.flatMap { [$0, "natural.\($0)"] }
+		for _ in 0..<100 where !ids.allSatisfy({ frames.byID[$0] != nil }) {
 			host.layoutSubtreeIfNeeded()
 			try await Task.sleep(for: .milliseconds(20))
 		}
-		try #require(ready(), "every button reported its width")
+		try #require(ids.allSatisfy { frames.byID[$0] != nil }, "every control reported its frame")
+		host.layoutSubtreeIfNeeded()
+		try await Task.sleep(for: .milliseconds(100))
 		return window
-	}
-
-	private static func naturalWidth(_ button: some View) -> CGFloat {
-		NSHostingView(rootView: button.fixedSize()).fittingSize.width
 	}
 }

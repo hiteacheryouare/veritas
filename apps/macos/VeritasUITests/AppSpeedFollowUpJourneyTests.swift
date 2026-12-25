@@ -111,8 +111,8 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 	func testWrappedShowsItsMiniCalendar() {
 		let app = XCUIApplication.veritas(stub: "open", today: "2026-12-10")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.sidebar("insights").click()
-		app.switchPage(to: "Wrapped")
+		app.sidebar("reports").click()
+		app.reportTile("wrapped").click()
 		app.buttons["wrapped.watch.2026"].click()
 		let calendar = app.descendants(matching: .any)["wrapped.calendar"].firstMatch
 		for _ in 0..<20 where !calendar.exists {

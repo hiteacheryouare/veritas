@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="paper" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1024"><stop offset="0" stop-color="#8C6E48"/><stop offset="1" stop-color="#6F5536"/></linearGradient>
+<linearGradient id="bottom" gradientUnits="userSpaceOnUse" x1="0" y1="540" x2="0" y2="1024"><stop offset="0" stop-color="#59432A" stop-opacity="0.2"/><stop offset="1" stop-color="#59432A" stop-opacity="0.75"/></linearGradient>
+<filter id="drop" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+<linearGradient id="flap" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="620"><stop offset="0" stop-color="#8C6E48"/><stop offset="1" stop-color="#6F5536"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="1024" height="1024" fill="url(#paper)"/>
+<path d="M-20 1044L512 548L1044 1044Z" fill="url(#bottom)"/>
+<path d="M-20 1044L512 548L1044 1044" fill="none" stroke="#3A2A19" stroke-opacity="0.45" stroke-width="4"/>
+<path d="M-20 -20H1044V40L548 590Q512 622 476 590L-20 40Z" fill="#000000" fill-opacity="0.45" transform="translate(0 16)" filter="url(#drop)"/>
+<path d="M-20 -20H1044V40L548 590Q512 622 476 590L-20 40Z" fill="url(#flap)"/>
+<path d="M-20 40L476 590Q512 622 548 590L1044 40" fill="none" stroke="#3A2A19" stroke-opacity="0.5" stroke-width="3"/>
+</svg>

@@ -453,7 +453,7 @@ A moment is written only when the report has something for it. Presence is decid
 ### Archive and December
 
 - **When the current year is offered.** Only when today's local civil date is in December. The current year's Wrapped is year to date, from January 1 to today (FC-8, Period), and says so: "through {date}".
-- **Every other time**, Insights lists finished years only. From January 1 that includes the year just ended. A finished year always runs January 1 to December 31, whatever today is.
+- **Every other time**, Wrapped lists finished years only. From January 1 that includes the year just ended. A finished year always runs January 1 to December 31, whatever today is.
 - **Which years.** The core's years with data (FC-8, Years with data) are unchanged. The app narrows the list to the years on offer. A year with no data is never listed.
 - **History is not frozen.** Every year, finished or not, is a live computation. Nothing is snapshotted, and nothing is hidden because the year is old. A late import, a transaction edited in an earlier year or a goal turned back into an envelope (W-10b) changes that year's figures the next time it is opened, and the identities of FC-8 hold for the new figures. This is a deliberate choice: a stored copy of a report could disagree with the register, and an old Wrapped that no longer matches the books is wrong.
 - **Dates come from one clock.** The day is the app's own clock, not a stored report date, so a test can pin it.
