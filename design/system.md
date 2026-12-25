@@ -94,7 +94,7 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 
 | Surface | API (macOS 26+) | Notes |
 |---|---|---|
-| Toolbar | System, automatic | Group items with `ToolbarSpacer(.fixed)`. The screen's primary action stands alone with `.sharedBackgroundVisibility(.hidden)` and `.buttonStyle(.glassProminent)` |
+| Toolbar | System, automatic | Group items with `ToolbarSpacer(.fixed)`. The screen's primary action stands alone with `.sharedBackgroundVisibility(.hidden)` and `.buttonStyle(.glassProminent)`, and `.visibilityPriority(.high)`, as does the Ask wand, so a narrow window sends every other item to the » menu first |
 | Sidebar | System, automatic (`NavigationSplitView`, `.listStyle(.sidebar)`) | Never paint a background behind it |
 | Buttons | `.buttonStyle(.glass)`, `.buttonStyle(.glassProminent)` | See Buttons. Not inside repeated rows |
 | Floating control groups | `GlassEffectContainer(spacing: Spacing.s2)` around controls with `.glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.control))` | Wrapped's top bar, the onboarding preview's controls |

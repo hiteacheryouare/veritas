@@ -108,6 +108,26 @@ struct SettingsAndReportTests {
 		#expect(settings.retention?.daily == 14)
 	}
 
+	/// The core forgets the retention when a budget closes, so a relaunch hands
+	/// the kept one over before the first maintenance prunes the open snapshot.
+	@Test func retentionSurvivesARelaunchAndReachesTheCoreBeforeMaintenance() async throws {
+		let kept = Retention(hourly: 72, daily: 60, monthly: 24, operationDays: 90)
+		let first = try #require(await opened(MaintainedSession()).settings)
+		await first.setRetention(kept)
+
+		let forgetful = MaintainedSession()
+		let relaunched = try #require(await opened(forgetful).settings)
+		#expect(forgetful.retentionAtMaintain == kept)
+		await relaunched.load()
+		#expect(relaunched.retention == kept)
+	}
+
+	@Test func aBudgetWhoseRetentionWasNeverChangedKeepsTheCoresDefault() async throws {
+		let session = MaintainedSession()
+		_ = await opened(session)
+		#expect(session.savedRetention == nil)
+	}
+
 	@Test func theReportShowsTheBudgetsFindingsOnceTheCheckIsDone() async throws {
 		let session = MaintainedSession()
 		session.findings = [AuditFinding(check: .unpairedTransfer, detail: nil, table: "transactions", id: "t1", related: nil)]
@@ -174,6 +194,7 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 	@Guarded var exportFindings: [AuditFinding] = []
 	@Guarded var restored: [String] = []
 	@Guarded var savedRetention: Retention?
+	@Guarded var retentionAtMaintain: Retention?
 	@Guarded var snapshotList = [
 		SnapshotInfo(id: "s2", takenAt: "2026-11-11T10:00:00Z", reason: .hourly),
 		SnapshotInfo(id: "s1", takenAt: "2026-11-11T09:00:00Z", reason: .open)
@@ -185,7 +206,9 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 
 	func undo() async throws {}
 	func redo() async throws {}
-	func maintain() async throws {}
+	func maintain() async throws {
+		retentionAtMaintain = savedRetention
+	}
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 

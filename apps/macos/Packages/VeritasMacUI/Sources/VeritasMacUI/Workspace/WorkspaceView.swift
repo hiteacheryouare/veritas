@@ -151,6 +151,11 @@ struct WorkspaceView: View {
 		}
 	}
 
+	/// Where the backup and snapshot notices' Show Settings land: the control
+	/// each is about, in Backups.
+	static let backupNoticeTarget = "backups.last"
+	static let snapshotNoticeTarget = "snapshots.list"
+
 	private var isSetupBannerShown: Bool {
 		model.isSetupPending && model.destination == .screen(.budget)
 	}
@@ -182,7 +187,7 @@ struct WorkspaceView: View {
 			}
 			items.append(NoticeItem(id: "documentBanner", kind: notice.stopsSaving ? .error : .warning, message: notice.message, action: action))
 		}
-		let showSettings = Notice.Action(BackupWords.showSettings) { model.go(to: .screen(.settings)) }
+		let showSettings = Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.backupNoticeTarget) }
 		if let problem = model.settings?.backup.lastProblem {
 			items.append(NoticeItem(id: "backupBanner", kind: .error, message: BackupWords.lastBackupFailed(problem), action: showSettings))
 		} else if let note = model.settings?.backup.lastNote {
@@ -198,7 +203,7 @@ struct WorkspaceView: View {
 			items.append(NoticeItem(id: "scheduleBanner", kind: .warning, message: "Bills didn't post today. \(problem)", action: model.destination == .screen(.bills) ? nil : Notice.Action("Show Bills") { model.go(to: .screen(.bills)) }))
 		}
 		if let overview = model.overview, let problem = overview.snapshotProblem {
-			items.append(NoticeItem(id: "snapshotBanner", kind: .warning, message: SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), action: Notice.Action("Show Settings") { model.go(to: .screen(.settings)) }))
+			items.append(NoticeItem(id: "snapshotBanner", kind: .warning, message: SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }))
 		}
 		if isSetupBannerShown {
 			items.append(NoticeItem(id: "setupBanner", kind: .action, message: OnboardingWords.Nudge.line, action: Notice.Action(OnboardingWords.Nudge.action) { Task { await model.startFinishingSetup() } }))

@@ -22,8 +22,8 @@ use veritas_domain::{
 	AccountId, BudgetData, Change, CoreError, ReadOnlyReason, Row, Store, StoreTransaction,
 };
 use veritas_session::{
-	Access, Backend, ChangeListener, ChangeSet, Command, Session, SessionOptions, SharedSession,
-	SnapshotReason, acquire,
+	Access, Backend, ChangeListener, ChangeSet, Command, RetentionPolicy, Session, SessionOptions,
+	SharedSession, SnapshotReason, acquire,
 };
 
 /// veritas-actual's real read path, with writes counted instead of saved
@@ -505,6 +505,83 @@ fn hourly_snapshots_happen_only_while_the_budget_has_changes() {
 			SnapshotReason::Hourly,
 			SnapshotReason::Hourly
 		]
+	);
+}
+
+/// A budget opened at 09:00, then changed and snapshotted each hour for three
+/// hours: four snapshots, each in an hour of its own.
+fn four_hours_of_snapshots(label: &str, clock: &TestClock) -> (TempDir, PathBuf) {
+	let (root, dir) = imported(label);
+	let mut session = TestSession::open(&dir, clock.options()).unwrap();
+	session.wait_for_open_check();
+	for name in ["One", "Two", "Three"] {
+		clock.advance(TimeDelta::hours(1));
+		session.perform(&rename(name)).unwrap();
+		assert!(session.snapshot_if_due().unwrap().is_some());
+	}
+	assert_eq!(session.snapshots().unwrap().len(), 4);
+	(root, dir)
+}
+
+fn keep_one_hour() -> RetentionPolicy {
+	RetentionPolicy {
+		hourly: 1,
+		daily: 0,
+		monthly: 0,
+		operation_days: 0,
+	}
+}
+
+#[test]
+fn the_open_snapshot_is_pruned_with_the_retention_set_after_opening() {
+	// R-REL-3: the shell keeps a person's retention and hands it over once the
+	// budget opens, so the open snapshot's prune waits for it.
+	let clock = TestClock::new();
+	let (_root, dir) = four_hours_of_snapshots("session-open-retention", &clock);
+	clock.advance(TimeDelta::hours(1));
+	let options = SessionOptions {
+		retention: keep_one_hour(),
+		..clock.options()
+	};
+	let mut session = TestSession::open(&dir, options).unwrap();
+	session.wait_for_open_check();
+	assert_eq!(
+		session.snapshots().unwrap().len(),
+		5,
+		"the open check prunes nothing"
+	);
+
+	session.set_retention(RetentionPolicy::default());
+	assert_eq!(session.snapshot_if_due().unwrap(), None);
+	assert_eq!(
+		session.snapshots().unwrap().len(),
+		5,
+		"the default keeps every hour"
+	);
+	assert!(session.snapshot_problem().is_none());
+}
+
+#[test]
+fn without_a_retention_handed_over_the_first_maintenance_prunes_with_the_one_it_opened_with() {
+	// R-REL-3
+	let clock = TestClock::new();
+	let (_root, dir) = four_hours_of_snapshots("session-open-prune", &clock);
+	clock.advance(TimeDelta::hours(1));
+	let options = SessionOptions {
+		retention: keep_one_hour(),
+		..clock.options()
+	};
+	let mut session = TestSession::open(&dir, options).unwrap();
+	session.wait_for_open_check();
+	assert_eq!(session.snapshot_if_due().unwrap(), None);
+	assert_eq!(reasons(&session), [SnapshotReason::Open]);
+	clock.advance(TimeDelta::hours(1));
+	session.perform(&rename("Later")).unwrap();
+	assert!(session.snapshot_if_due().unwrap().is_some());
+	assert_eq!(
+		reasons(&session),
+		[SnapshotReason::Hourly],
+		"the open prune runs once, then the usual one"
 	);
 }
 

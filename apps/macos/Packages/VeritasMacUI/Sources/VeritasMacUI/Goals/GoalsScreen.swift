@@ -104,6 +104,7 @@ struct GoalsScreen: View {
 				.accessibilityIdentifier("goals.new")
 			}
 			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 		}
 		.takeover(isPresented: $isCreating, size: .medium) { NewGoalSheet(goals: goals) }
 		.takeover(item: $closing, size: .medium) { goal in CloseGoalSheet(goals: goals, goal: goal) }
