@@ -73,10 +73,7 @@ struct BudgetScreen: View {
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
-		.onAppear { Task { @MainActor in takeKeysIfNothingHasThem(in: NSApp.keyWindow) } }
-		.onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
-			takeKeysIfNothingHasThem(in: $0.object as? NSWindow)
-		}
+		.onBecomingKey(takeKeysIfNothingHasThem)
 		.focusedSceneValue(\.budgetMonths, screen.editing == nil ? BudgetMonthActions(
 			canGoBack: screen.canGoBack,
 			canGoForward: screen.canGoForward,
@@ -126,6 +123,7 @@ struct BudgetScreen: View {
 				.accessibilityIdentifier("budget.addTransaction")
 			}
 			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 			ToolbarItem(placement: .primaryAction) {
 				if !screen.isTracking {
 					Button {
@@ -216,8 +214,8 @@ struct BudgetScreen: View {
 
 	/// defaultFocus doesn't land at launch: the window itself keeps first responder, and the
 	/// focus state already reads true, so it's cleared first, as `restoresKeyFocus` does.
-	private func takeKeysIfNothingHasThem(in window: NSWindow?) {
-		guard let window, window.isKeyWindow, window.firstResponder === window else { return }
+	private func takeKeysIfNothingHasThem(in window: NSWindow) {
+		guard window.isKeyWindow, window.firstResponder === window else { return }
 		hasKeyFocus = false
 		Task { @MainActor in hasKeyFocus = true }
 	}

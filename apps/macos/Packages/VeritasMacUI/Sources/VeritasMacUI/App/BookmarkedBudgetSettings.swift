@@ -1,4 +1,5 @@
 import Foundation
+import VeritasCore
 import VeritasKit
 
 /// Keeps the Mac's default backup folder, and any folder a budget has of its
@@ -14,6 +15,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private static let defaultFolderKey = "backupFolderBookmark"
 	private static let ownFoldersKey = "backupFolderBookmarks"
 	private static let schedulesKey = "backupSchedules"
+	private static let retentionsKey = "snapshotRetentions"
 	private static let columnWidthsKey = "registerColumnWidths"
 	private static let defaultSlot = ""
 	private static let retryAfter: TimeInterval = 30
@@ -73,6 +75,20 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		var all = defaults.dictionary(forKey: Self.schedulesKey) as? [String: String] ?? [:]
 		all[key(budget)] = schedule.rawValue
 		defaults.set(all, forKey: Self.schedulesKey)
+	}
+
+	/// Kept as hourly, daily, monthly and days before changes, in that order.
+	func snapshotRetention(for budget: URL) -> Retention? {
+		let kept = (defaults.dictionary(forKey: Self.retentionsKey) as? [String: [Int]])?[key(budget)] ?? []
+		let counts = kept.compactMap(UInt32.init(exactly:))
+		guard kept.count == 4, counts.count == 4 else { return nil }
+		return Retention(hourly: counts[0], daily: counts[1], monthly: counts[2], operationDays: counts[3])
+	}
+
+	func setSnapshotRetention(_ retention: Retention, for budget: URL) {
+		var all = defaults.dictionary(forKey: Self.retentionsKey) as? [String: [Int]] ?? [:]
+		all[key(budget)] = [retention.hourly, retention.daily, retention.monthly, retention.operationDays].map(Int.init)
+		defaults.set(all, forKey: Self.retentionsKey)
 	}
 
 	/// Resolves a bookmark and holds its sandbox access until it's replaced.
@@ -143,7 +159,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	func forget(_ budget: URL) {
 		lock.withLock {
 			stopAccessing(key(budget))
-			for name in ["collapsedBudgetGroups", "sidebarPins", Self.columnWidthsKey, Self.ownFoldersKey, Self.schedulesKey] {
+			for name in ["collapsedBudgetGroups", "sidebarPins", Self.columnWidthsKey, Self.ownFoldersKey, Self.schedulesKey, Self.retentionsKey] {
 				guard var all = defaults.dictionary(forKey: name) else { continue }
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)
