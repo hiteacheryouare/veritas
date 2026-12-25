@@ -57,7 +57,7 @@ struct BillPayPopover: View {
 					.frame(maxWidth: .infinity)
 				}
 			}
-			if let clears = BillWords.clearsMissed(card.missedCount, isIncome: card.receives) {
+			if let clears = BillWords.clearsMissed(card.missedCount, dueToday: card.dueToday, isIncome: card.receives) {
 				Text(clears)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)

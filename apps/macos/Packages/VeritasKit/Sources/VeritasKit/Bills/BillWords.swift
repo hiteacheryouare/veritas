@@ -267,11 +267,19 @@ public enum BillWords {
 		markPaid(isIncome: isIncome) + "…"
 	}
 
-	/// In the pay popover when the card has more than one missed date. Only a
-	/// payment dated today is sure to clear them all (BL-6 rule 8), so it says so.
-	public static func clearsMissed(_ count: UInt32, isIncome: Bool) -> String? {
-		guard count > 1 else { return nil }
-		let dates = count == 2 ? "both missed dates" : "all \(count) missed dates"
+	/// In the pay popover when one payment clears more than one date: several
+	/// missed, or one missed and today's. Only a payment dated today is sure
+	/// to clear them all (BL-6 rule 8), so it says so.
+	public static func clearsMissed(_ count: UInt32, dueToday: Bool, isIncome: Bool) -> String? {
+		let dates: String
+		switch count {
+		case 0: return nil
+		case 1:
+			guard dueToday else { return nil }
+			dates = "both dates"
+		case 2: dates = "both missed dates"
+		default: dates = "all \(count) missed dates"
+		}
 		return isIncome ? "Money received today clears \(dates)." : "A payment dated today clears \(dates)."
 	}
 

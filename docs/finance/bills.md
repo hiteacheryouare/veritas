@@ -354,7 +354,7 @@ The AI snapshot's bill `direction` follows the sign of the scheduled amount (sna
 
 ### Product questions for Ryan
 
-Both recommendations were taken as the defaults for this milestone.
+Both are decided (Ryan, 2026-12-25).
 
-1. **One payment clears older missed dates.** This is Actual's behaviour for manual bills (example 4), and BL-6 follows it. Should the Mark Paid popover say so? Recommended: yes, one line when the card has more than one missed date.
-2. **A missed paycheck.** Left out of Still coming in and counted separately (rule 4). The other option is to add it to the sum, which overstates money if it was typed in by hand and never linked.
+1. **One payment clears older missed dates.** This is Actual's behaviour for manual bills (example 4), and BL-6 follows it. Should the Mark Paid popover say so? **Decided yes.** One line when one payment clears more than one date: "A payment dated today clears all 3 missed dates.", and "A payment dated today clears both dates." when one date is missed and today's is due too. Rule 8 is why it says "dated today".
+2. **A missed paycheck.** Left out of Still coming in and counted separately (rule 4). The other option is to add it to the sum, which overstates money if it was typed in by hand and never linked. **Decided: left out, with no caption.** The paycheck's card in Needs you is enough.

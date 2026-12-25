@@ -105,13 +105,17 @@ struct BillsPageWordsTests {
 		#expect(BillWords.laterDates(paycheck, today: today) == "Also expected \(BillWords.day("2026-12-31", today: today))")
 	}
 
-	@Test func aPaymentDatedTodayClearsEveryMissedDateAndTheLineSaysSoOnlyWhenThereIsMoreThanOne() {
-		#expect(BillWords.clearsMissed(0, isIncome: false) == nil)
-		#expect(BillWords.clearsMissed(1, isIncome: false) == nil)
-		#expect(BillWords.clearsMissed(2, isIncome: false) == "A payment dated today clears both missed dates.")
-		#expect(BillWords.clearsMissed(3, isIncome: false) == "A payment dated today clears all 3 missed dates.")
-		#expect(BillWords.clearsMissed(3, isIncome: true) == "Money received today clears all 3 missed dates.")
-		let words = [2, 3].compactMap { BillWords.clearsMissed($0, isIncome: false) } + [BillWords.clearsMissed(3, isIncome: true)].compactMap(\.self)
+	@Test func aPaymentDatedTodayClearsEveryMissedDateAndTheLineSaysSoWhenItClearsMoreThanOne() {
+		#expect(BillWords.clearsMissed(0, dueToday: false, isIncome: false) == nil)
+		#expect(BillWords.clearsMissed(0, dueToday: true, isIncome: false) == nil, "only today's date: nothing else to clear")
+		#expect(BillWords.clearsMissed(1, dueToday: false, isIncome: false) == nil)
+		#expect(BillWords.clearsMissed(1, dueToday: true, isIncome: false) == "A payment dated today clears both dates.")
+		#expect(BillWords.clearsMissed(1, dueToday: true, isIncome: true) == "Money received today clears both dates.")
+		#expect(BillWords.clearsMissed(2, dueToday: false, isIncome: false) == "A payment dated today clears both missed dates.")
+		#expect(BillWords.clearsMissed(3, dueToday: true, isIncome: false) == "A payment dated today clears all 3 missed dates.")
+		#expect(BillWords.clearsMissed(3, dueToday: false, isIncome: true) == "Money received today clears all 3 missed dates.")
+		let words = [(1, true), (2, false), (3, false)].compactMap { BillWords.clearsMissed($0.0, dueToday: $0.1, isIncome: false) }
+			+ [BillWords.clearsMissed(3, dueToday: false, isIncome: true)].compactMap(\.self)
 		#expect(words.allSatisfy { $0.contains("today") }, "an earlier date can leave later ones missed (BL-6 rule 8)")
 	}
 
