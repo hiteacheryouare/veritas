@@ -394,7 +394,7 @@ Real dates in the person's time zone. Drawn shapes, never emoji or clip art. A c
 
 Rules: snow is off by default for regions in the southern hemisphere (by the system region), where it is summer. Layers pause when the window is inactive and stop after 60 s of no input, resuming on the next input. No layer ever covers a figure, a control or text. The sidebar layer sits behind the lockup and never inside the list.
 
-Testing: Settings › Advanced › "Pretend it's" picks Real date, December, New Year's Eve, New Year's Day, Thanksgiving week, Halloween or Budget birthday. UI tests pass `-VeritasPretendDate 2026-12-24`. Both override only the seasonal layers, never budget dates.
+Testing: Settings › Appearance › "Pretend it's" picks Real date, December, New Year's Eve, New Year's Day, Thanksgiving week, Halloween or Budget birthday. UI tests pass `-VeritasPretendDate 2026-12-24`. Both override only the seasonal layers, never budget dates.
 
 ## 10. Discoverability
 

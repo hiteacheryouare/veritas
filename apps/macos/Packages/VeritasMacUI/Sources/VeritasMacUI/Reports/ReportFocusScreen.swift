@@ -113,8 +113,9 @@ struct ReportPinButton: View {
 	}
 }
 
-/// Every report that isn't a widget on the page: the built-in ones and the
-/// custom reports saved in Actual. A tile opens its report full size.
+/// Every report that isn't a widget on the page: the built-in ones, then
+/// Statements, Tax and Wrapped, then the custom reports saved in Actual.
+/// A tile opens its report full size.
 struct ReportTiles: View {
 	let workspace: WorkspaceModel
 	let reports: [CustomReportItem]
@@ -124,6 +125,7 @@ struct ReportTiles: View {
 	private var tiles: [Tile] {
 		[Tile(.netProfit, Screen.netProfit.title), Tile(.sankey, Screen.sankey.title)]
 			+ StandardReport.allCases.map { Tile(.standard($0), $0.title) }
+			+ [Screen.statements, .tax, .wrapped].map(Tile.init)
 			+ reports.filter { !$0.hidden && !onPage.contains($0.id) }.map { Tile(.custom(id: $0.id), $0.name) }
 	}
 
@@ -133,7 +135,7 @@ struct ReportTiles: View {
 			LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: Spacing.s3)], spacing: Spacing.s3) {
 				ForEach(tiles) { tile in
 					Button {
-						workspace.go(to: tile.report.destination, arrival: .drill)
+						workspace.go(to: tile.destination, arrival: .drill)
 					} label: {
 						Label(tile.title, systemImage: "chart.bar")
 							.lineLimit(1)
@@ -144,8 +146,10 @@ struct ReportTiles: View {
 							.contentShape(.rect(cornerRadius: Radius.section))
 					}
 					.buttonStyle(.plain)
-					.contextMenu { PinMenuButton(model: workspace, pin: .report(tile.report)) }
-					.accessibilityIdentifier("reportTile.\(tile.report.rawValue)")
+					.contextMenu {
+						if let report = tile.report { PinMenuButton(model: workspace, pin: .report(report)) }
+					}
+					.accessibilityIdentifier("reportTile.\(tile.id)")
 				}
 			}
 		}
@@ -153,13 +157,24 @@ struct ReportTiles: View {
 	}
 
 	private struct Tile: Identifiable {
-		let report: ReportRef
+		let destination: Destination
+		/// The report a pin keeps. Statements, Tax and Wrapped are pages, not pinnable reports.
+		let report: ReportRef?
 		let title: String
-		var id: ReportRef { report }
+		let id: String
 
 		init(_ report: ReportRef, _ title: String) {
+			destination = report.destination
 			self.report = report
 			self.title = title
+			id = report.rawValue
+		}
+
+		init(_ screen: Screen) {
+			destination = .screen(screen)
+			report = nil
+			title = screen.title
+			id = screen.rawValue
 		}
 	}
 }

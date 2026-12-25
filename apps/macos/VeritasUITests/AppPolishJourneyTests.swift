@@ -38,23 +38,23 @@ final class AppPolishJourneyTests: XCTestCase {
 	@MainActor
 	func testTheSidebarAreaHidesReordersAndPicksTheStartScreen() {
 		let app = openSettings(group: "sidebar")
-		let insights = app.checkBoxes["settings.sidebar.insights.shown"]
-		XCTAssertTrue(insights.waitForExistence(timeout: 5))
-		insights.click()
+		let forecast = app.checkBoxes["settings.sidebar.forecast.shown"]
+		XCTAssertTrue(forecast.waitForExistence(timeout: 5))
+		forecast.click()
 		app.buttons["settings.sidebar.goals.up"].click()
 		XCTAssertTrue(app.popUpButtons["settings.startScreen"].exists)
 		attachScreenshot(of: app, named: "settings-sidebar")
 		app.buttons["settings.close"].click()
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 		XCTAssertTrue(app.sidebar("budget").exists)
-		XCTAssertFalse(app.sidebar("insights").exists, "a hidden section leaves the sidebar")
+		XCTAssertFalse(app.sidebar("forecast").exists, "a hidden section leaves the sidebar")
 		app.typeKey(",", modifierFlags: .command)
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
 		app.buttons["settings.group.sidebar"].click()
-		XCTAssertTrue(insights.waitForExistence(timeout: 5))
-		insights.click()
+		XCTAssertTrue(forecast.waitForExistence(timeout: 5))
+		forecast.click()
 		app.buttons["settings.close"].click()
-		XCTAssertTrue(app.sidebar("insights").waitForExistence(timeout: 5), "shown again")
+		XCTAssertTrue(app.sidebar("forecast").waitForExistence(timeout: 5), "shown again")
 	}
 
 	@MainActor

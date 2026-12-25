@@ -15,7 +15,7 @@ import VeritasKit
 struct ToolbarFitTests {
 	nonisolated static let pages: [Destination] = [
 		.screen(.customReports), .screen(.sankey), .screen(.netProfit), .report(.standard(StandardReport.allCases[0])),
-		.screen(.statements), .screen(.insights), .screen(.forecast), .screen(.budget)
+		.screen(.statements), .screen(.tax), .screen(.wrapped), .screen(.forecast), .screen(.whatIfs), .screen(.budget)
 	]
 
 	@Test(arguments: pages)

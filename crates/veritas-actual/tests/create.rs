@@ -11,7 +11,8 @@ use common::{Scratch, oracle, write_zip};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use veritas_actual::{
-	Access, ExportOutcome, Manifest, canonical_dump_to_vec, create_budget, export_actual_zip,
+	Access, ExportOutcome, ImportOutcome, Manifest, canonical_dump_to_vec, create_budget,
+	export_actual_zip, import_actual_zip,
 };
 use veritas_actual::{Store, TEMPLATE_DB, paycheck_accounts};
 use veritas_domain::{
@@ -263,6 +264,126 @@ fn a_new_budget_has_the_starter_set_accounts_and_starting_balances_r_io_0() {
 		)
 		.unwrap();
 	assert_eq!(currency, "USD");
+}
+
+/// Each live card as (kind, x, y, width, height, meta), in grid order.
+fn live_cards(data: &BudgetData) -> Vec<(String, i64, i64, i64, i64, Option<Value>)> {
+	let mut cards: Vec<_> = data
+		.widgets
+		.values()
+		.filter(|widget| !widget.tombstone)
+		.map(|widget| {
+			(
+				widget.kind.clone().unwrap(),
+				widget.x.unwrap(),
+				widget.y.unwrap(),
+				widget.width.unwrap(),
+				widget.height.unwrap(),
+				widget
+					.meta
+					.as_deref()
+					.map(|meta| serde_json::from_str(meta).unwrap()),
+			)
+		})
+		.collect();
+	cards.sort_by_key(|card| (card.2, card.1));
+	cards
+}
+
+fn default_cards() -> Vec<(String, i64, i64, i64, i64, Option<Value>)> {
+	let last_12_months = json!({"start": "2025-12", "end": "2026-11", "mode": "sliding-window"});
+	vec![
+		(
+			"net-worth-card".to_owned(),
+			0,
+			0,
+			4,
+			3,
+			Some(json!({"timeFrame": last_12_months, "interval": "Monthly", "mode": "trend"})),
+		),
+		(
+			"sankey-card".to_owned(),
+			4,
+			0,
+			4,
+			3,
+			Some(json!({"timeFrame": last_12_months, "mode": "spent"})),
+		),
+		("balance-forecast-card".to_owned(), 8, 0, 4, 3, None),
+	]
+}
+
+/// Fred's three stand in for the 12 cards Actual's template seeds, on a new
+/// budget only, and they survive a trip out to Actual and back. A budget
+/// imported from Actual keeps every card it came with.
+#[test]
+fn a_new_budget_starts_with_three_cards_and_an_imported_one_keeps_its_own() {
+	let scratch = Scratch::new("create-dashboard");
+	let budget = new_budget(&scratch);
+	let store = Store::open(&budget.db_path, Access::ReadWrite).unwrap();
+	let data = store.load().unwrap().data;
+	assert_eq!(live_cards(&data), default_cards());
+	let page = data
+		.dashboard_pages
+		.values()
+		.find(|page| !page.tombstone)
+		.unwrap();
+	assert!(
+		data.widgets
+			.values()
+			.filter(|widget| !widget.tombstone)
+			.all(|widget| widget.page.as_ref() == Some(&page.id)),
+		"on the template's one dashboard"
+	);
+	assert_eq!(
+		data.widgets
+			.values()
+			.filter(|widget| widget.tombstone)
+			.count(),
+		12,
+		"Actual's 12 template cards are tombstoned, not deleted"
+	);
+
+	let exported = scratch.join("household.zip");
+	assert!(matches!(
+		export_actual_zip(&store, &budget.metadata_path, &exported).unwrap(),
+		ExportOutcome::Exported(_)
+	));
+	let ImportOutcome::Imported(back) =
+		import_actual_zip(&exported, &scratch.join("back")).unwrap()
+	else {
+		panic!("the export imports");
+	};
+	let back = Store::open(&back.db_path, Access::ReadWrite)
+		.unwrap()
+		.load()
+		.unwrap()
+		.data;
+	assert_eq!(live_cards(&back), default_cards());
+
+	let template = scratch.join("template.zip");
+	write_zip(
+		&template,
+		&[
+			("db.sqlite", TEMPLATE_DB),
+			("metadata.json", br#"{"budgetName":"From Actual"}"#),
+		],
+	);
+	let ImportOutcome::Imported(actual) =
+		import_actual_zip(&template, &scratch.join("actual")).unwrap()
+	else {
+		panic!("the template imports");
+	};
+	let actual = Store::open(&actual.db_path, Access::ReadWrite)
+		.unwrap()
+		.load()
+		.unwrap()
+		.data;
+	assert_eq!(
+		live_cards(&actual).len(),
+		12,
+		"an Actual budget's own cards are never rewritten"
+	);
 }
 
 #[test]

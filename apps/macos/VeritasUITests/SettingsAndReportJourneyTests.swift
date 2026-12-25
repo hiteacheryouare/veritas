@@ -105,7 +105,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testStorageListsTheWorkingCopiesAndRemovesOne() {
-		let app = openSettings(group: "storage")
+		let app = openBudgetsOnThisMac()
 		let cabin = app.descendants(matching: .any)["settings.storage.row.stub-cabin"]
 		XCTAssertTrue(cabin.waitForExistence(timeout: 5))
 		XCTAssertEqual(app.text(of: app.staticTexts["settings.storage.path.stub-cabin"]), "/stub/Cabin.veritas")
@@ -129,7 +129,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testACopyWhoseFileIsGoneIsRemovedWithoutAsking() {
-		let app = openSettings(group: "storage")
+		let app = openBudgetsOnThisMac()
 		let archive = app.descendants(matching: .any)["settings.storage.row.stub-archive"]
 		XCTAssertTrue(archive.waitForExistence(timeout: 5))
 		XCTAssertEqual(app.text(of: app.staticTexts["settings.storage.path.stub-archive"]), "Can't be found")
@@ -141,7 +141,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testACopyHoldingUnsavedChangesCannotBeRemovedWhileItsFileIsThere() {
-		let app = openSettings(group: "storage")
+		let app = openBudgetsOnThisMac()
 		let lake = app.descendants(matching: .any)["settings.storage.row.stub-lake"]
 		XCTAssertTrue(lake.waitForExistence(timeout: 5))
 		XCTAssertTrue(app.staticTexts["settings.storage.block.stub-lake"].exists, "it says why")
@@ -151,7 +151,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testACopyHoldingUnsavedChangesWhoseFileIsGoneAsksAndSaysTheyAreDeleted() {
-		let app = openSettings(group: "storage")
+		let app = openBudgetsOnThisMac()
 		let boat = app.descendants(matching: .any)["settings.storage.row.stub-boat"]
 		XCTAssertTrue(boat.waitForExistence(timeout: 5))
 		app.buttons["settings.storage.remove.stub-boat"].click()
@@ -168,7 +168,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testACopyAWindowHasOpenCannotBeRemoved() {
-		let app = openSettings(group: "storage")
+		let app = openBudgetsOnThisMac()
 		XCTAssertTrue(app.descendants(matching: .any)["settings.storage.row.stub-garden"].waitForExistence(timeout: 5))
 		XCTAssertTrue(app.staticTexts["settings.storage.block.stub-garden"].exists)
 		XCTAssertFalse(app.buttons["settings.storage.remove.stub-garden"].isEnabled)
@@ -230,7 +230,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	@MainActor
 	func testTheSidebarListsEverySectionAndClickingOneOpensItOnTheRight() {
 		let app = openSettings()
-		for group in ["appearance", "sidebar", "budget", "dates", "nudges", "backups", "storage", "importExport"] {
+		for group in ["appearance", "sidebar", "budget", "dates", "nudges", "backups", "importExport"] {
 			XCTAssertTrue(app.buttons["settings.group.\(group)"].exists, group)
 		}
 		XCTAssertTrue(app.descendants(matching: .any)["settings.appearance"].exists, "Appearance is open first")
@@ -438,6 +438,22 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
 		app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.97)).click()
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+	}
+
+	/// Its search result opens Backups scrolled to Budgets on this Mac, which
+	/// sits below the fold at the minimum window size.
+	@MainActor
+	private func openBudgetsOnThisMac() -> XCUIApplication {
+		let app = openSettings()
+		let search = app.textFields["settings.search"]
+		XCTAssertTrue(search.waitForExistence(timeout: 5))
+		search.click()
+		search.typeText("budgets on this mac")
+		let result = app.buttons["settings.result.backups.budgets"]
+		XCTAssertTrue(result.waitForExistence(timeout: 5))
+		result.click()
+		XCTAssertTrue(app.buttons["settings.chooseBackupFolder"].waitForExistence(timeout: 5), "the result opens Backups")
+		return app
 	}
 
 	@MainActor

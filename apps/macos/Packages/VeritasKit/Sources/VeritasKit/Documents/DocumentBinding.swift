@@ -52,7 +52,7 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// carries one of their generations, so it opens as a copy and not as
 	/// another Mac's work.
 	public var backups: [BackupMark]?
-	/// When this Mac last saved the file, for Settings › Storage.
+	/// When this Mac last saved the file, for Settings › Backups › Budgets on this Mac.
 	public var lastSavedAt: Date?
 
 	public init(

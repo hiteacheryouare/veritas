@@ -26,7 +26,7 @@ public enum SeasonalLayer: String, CaseIterable, Identifiable, Sendable {
 	public var storageKey: String { "seasonal.\(rawValue)" }
 }
 
-/// Settings › Advanced › "Pretend it's", for seeing a layer on any day.
+/// Settings › Appearance › "Pretend it's", for seeing a layer on any day.
 public enum PretendDay: String, CaseIterable, Identifiable, Sendable {
 	case real
 	case december

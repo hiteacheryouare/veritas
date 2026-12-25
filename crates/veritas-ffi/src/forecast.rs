@@ -1,4 +1,4 @@
-//! The Insights screen models (R-FC-1 to R-FC-4): the forecast with up to
+//! The Forecast screen models (R-FC-1 to R-FC-4): the forecast with up to
 //! three what-ifs, next month's budget suggestions, goal ETAs, and the
 //! what-if scenarios themselves (docs/finance/forecasting.md).
 

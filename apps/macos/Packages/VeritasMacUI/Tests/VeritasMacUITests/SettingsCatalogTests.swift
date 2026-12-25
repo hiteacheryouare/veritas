@@ -25,7 +25,7 @@ struct SettingsCatalogTests {
 		}
 	}
 
-	@Test(arguments: [("working copies", "storage.list"), ("remind me about bills", "nudges.bills"), ("answer questions", "assistant.toggle")])
+	@Test(arguments: [("working copies", "backups.budgets"), ("remind me about bills", "nudges.bills"), ("answer questions", "assistant.toggle")])
 	func aRenamedControlIsStillFoundByItsEarlierName(_ query: String, _ target: String) {
 		#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == target })
 	}
@@ -83,9 +83,17 @@ struct SettingsCatalogTests {
 		#expect(Set(targets).count == targets.count)
 	}
 
-	@Test func workingCopiesAreFoundByStorageAndByRemoving() {
+	@Test func workingCopiesAreFoundByStorageAndByRemovingUnderBackups() {
 		for query in ["storage", "remove", "disk space"] {
-			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "storage.list" || $0.group == .storage }, Comment(rawValue: query))
+			let hit = SettingsCatalog.search(query, groups: SettingsGroup.allCases).first { $0.target == "backups.budgets" }
+			#expect(hit?.group == .backups, Comment(rawValue: query))
+		}
+	}
+
+	@Test func pretendItsIsFoundUnderAppearanceByItsOldPaneToo() {
+		for query in ["pretend", "advanced", "seasonal preview"] {
+			let hit = SettingsCatalog.search(query, groups: SettingsGroup.allCases).first { $0.target == "appearance.pretend" }
+			#expect(hit?.group == .appearance, Comment(rawValue: query))
 		}
 	}
 

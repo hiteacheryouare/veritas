@@ -164,7 +164,7 @@ The layers in `system.md` §9 are the only ambient motion in the app.
 - **Leaves:** six leaves in the `color-seasonal-leaf-*` colors drift down over `duration-leaves` and come to rest on the header's bottom edge, where they stay for the day.
 - Reduce Motion: nothing moves. Snow shows only its settled cap and drift, leaves rest where they would land, fireworks draw nothing.
 - The layers pause when the window is inactive and after 60 s without input, and resume on the next input.
-- `-MotionTimeScale` slows these too. "Pretend it's" (Settings › Advanced) shows any layer on any date.
+- `-MotionTimeScale` slows these too. "Pretend it's" (Settings › Appearance) shows any layer on any date.
 
 ### Popovers
 

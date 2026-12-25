@@ -588,8 +588,7 @@ struct PageHistoryTests {
 		let model = await opened()
 		model.go(to: .screen(.forecast))
 		model.go(to: .screen(.forecast))
-		model.go(to: .screen(.insights))
-		#expect(model.backHistory.count == 1, "Insights is Forecast, so neither is a new page")
+		#expect(model.backHistory.count == 1)
 	}
 
 	@Test func settingsIsntAPageInTheHistory() async {

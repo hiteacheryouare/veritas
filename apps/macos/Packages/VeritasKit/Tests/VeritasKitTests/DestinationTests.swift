@@ -28,17 +28,17 @@ struct DestinationTests {
 
 	@Test func commandDigitsFollowTheSidebarOrder() {
 		#expect(Screen.sections.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6, 7])
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Insights", "Magic Money"])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Forecast", "Magic Money"])
 		#expect(Screen.settings.shortcutNumber == nil)
 		#expect(Screen.netProfit.shortcutNumber == nil)
 	}
 
 	@Test func commandDigitsFollowAReorderedSidebarAndSkipHiddenSections() {
-		let layout = SidebarLayout(order: [.goals, .budget, .accounts, .bills, .reports, .insights], hidden: [.budget, .reports])
+		let layout = SidebarLayout(order: [.goals, .budget, .accounts, .bills, .reports, .forecast], hidden: [.budget, .reports])
 		#expect(layout.shortcutNumber(of: .goals) == 1)
 		#expect(layout.shortcutNumber(of: .accounts) == 2)
 		#expect(layout.shortcutNumber(of: .bills) == 3)
-		#expect(layout.shortcutNumber(of: .insights) == 4)
+		#expect(layout.shortcutNumber(of: .forecast) == 4)
 		#expect(layout.shortcutNumber(of: .budget) == nil)
 		#expect(layout.shortcutNumber(of: .reports) == nil)
 	}
@@ -59,10 +59,11 @@ struct DestinationTests {
 	}
 
 	@Test func pagesBelongToTheirSection() {
-		#expect(Screen.reports.pages.map(\.title) == ["Net Profit", "Sankey", "Custom reports"])
-		#expect(Screen.insights.pages.map(\.title) == ["Forecast", "What-ifs", "Wrapped", "Statements", "Tax"])
+		#expect(Screen.reports.pages.map(\.title) == ["Net Profit", "Sankey", "Custom reports", "Statements", "Tax", "Wrapped"])
+		#expect(Screen.forecast.pages.map(\.title) == ["What-ifs"])
 		#expect(Destination.screen(.sankey).section == .reports)
-		#expect(Destination.screen(.tax).section == .insights)
+		#expect(Destination.screen(.tax).section == .reports, "Statements, Tax and Wrapped look back, so they sit under Reports")
+		#expect(Destination.screen(.whatIfs).section == .forecast)
 		#expect(Destination.account(id: "x").section == .accounts)
 		#expect(Destination.combined(.all).section == .accounts)
 		#expect(!Destination.combined(.onBudget).marksSectionRow, "the combined register has its own sidebar row")
@@ -72,10 +73,12 @@ struct DestinationTests {
 	}
 
 	@Test func theSidebarIsAShortFixedList() {
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Insights", "Magic Money"])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Forecast", "Magic Money"])
 		#expect(Screen.bills.siblings == [.bills, .rules])
 		#expect(Screen.rules.siblings == [.bills, .rules])
-		#expect(Screen.tax.siblings == Screen.insights.pages)
+		#expect(Screen.forecast.siblings == [.forecast, .whatIfs])
+		#expect(Screen.whatIfs.siblings == [.forecast, .whatIfs])
+		#expect(Screen.tax.siblings.isEmpty, "Tax opens from Reports' tiles, like Net Profit")
 		#expect(Screen.budget.siblings.isEmpty)
 	}
 }
