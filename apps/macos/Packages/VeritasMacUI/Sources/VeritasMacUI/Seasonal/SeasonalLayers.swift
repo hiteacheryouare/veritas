@@ -21,53 +21,12 @@ enum SeasonalMotion {
 	}
 }
 
-/// Snow: about twenty flakes, each falling through the header over `snowfall`.
-enum Snow {
-	struct Flake {
-		let point: CGPoint
-		let size: CGFloat
-		let opacity: Double
-	}
-
-	static let count = 20
-	/// The gap a flake keeps from text, and the band past it where it fades back in.
-	static let clearance: CGFloat = 2
-	static let fadeBand: CGFloat = 4
-
-	/// Where every flake is `time` seconds in. Under Reduce Motion nothing falls.
-	/// A flake near one of `text` fades out before it reaches the glyphs.
-	static func flakes(at time: TimeInterval, in size: CGSize, reduceMotion: Bool, clearOf text: [CGRect] = []) -> [Flake] {
-		guard !reduceMotion else { return [] }
-		return (0..<count).compactMap { index in
-			let start = SeasonalMotion.scatter(index, 1)
-			let progress = (time / Motion.Duration.snowfall + start).truncatingRemainder(dividingBy: 1)
-			let drift = 4 + 6 * SeasonalMotion.scatter(index, 2)
-			let x = SeasonalMotion.scatter(index, 3) * size.width + sin((progress + start) * 2 * .pi) * drift
-			let fade = progress > 0.85 ? (1 - progress) / 0.15 : 1
-			let flake = Flake(point: CGPoint(x: x, y: progress * size.height), size: 2 + 3 * SeasonalMotion.scatter(index, 4), opacity: fade)
-			let gap = text.map { gap(between: flake.frame, and: $0) }.min() ?? .infinity
-			let opacity = flake.opacity * min(max((gap - clearance) / fadeBand, 0), 1)
-			return opacity > 0 ? Flake(point: flake.point, size: flake.size, opacity: opacity) : nil
-		}
-	}
-
-	private static func gap(between a: CGRect, and b: CGRect) -> CGFloat {
-		let dx = max(b.minX - a.maxX, a.minX - b.maxX, 0)
-		let dy = max(b.minY - a.maxY, a.minY - b.maxY, 0)
-		return hypot(dx, dy)
-	}
-}
-
-extension Snow.Flake {
-	var frame: CGRect { CGRect(x: point.x, y: point.y, width: size, height: size) }
-}
-
 /// Leaves: six drift down once and rest on the header's bottom edge for the day.
 enum Leaves {
 	struct Leaf {
 		let point: CGPoint
 		let angle: Angle
-		let tone: Tone
+		let color: ColorToken
 	}
 
 	static let count = 6
@@ -76,44 +35,136 @@ enum Leaves {
 	static func leaves(at time: TimeInterval, in area: CGSize, reduceMotion: Bool, hasFallen: Bool) -> [Leaf] {
 		(0..<count).map { index in
 			let delay = SeasonalMotion.scatter(index, 5) * 2
-			let progress = reduceMotion || hasFallen ? 1 : min(max((time - delay) / Motion.Duration.snowfall, 0), 1)
+			let progress = reduceMotion || hasFallen ? 1 : min(max((time - delay) / Motion.Duration.leaves, 0), 1)
 			let restX = (Double(index) + 0.3 + 0.4 * SeasonalMotion.scatter(index, 6)) / Double(count) * area.width
 			let sway = sin(progress * 3 * .pi) * 10 * (1 - progress)
 			let y = -size + progress * (area.height - size / 2)
 			let angle = Angle(degrees: 360 * (1 - progress) * SeasonalMotion.scatter(index, 7) + 30 * SeasonalMotion.scatter(index, 8) - 15)
-			return Leaf(point: CGPoint(x: restX + sway, y: y), angle: angle, tone: index.isMultiple(of: 3) ? .danger : .warning)
+			return Leaf(point: CGPoint(x: restX + sway, y: y), angle: angle, color: ColorToken.seasonalLeaves[index % ColorToken.seasonalLeaves.count])
 		}
 	}
 
 	/// When the last leaf has landed, from the moment the first one lets go.
-	static let landing = 2 + Motion.Duration.snowfall
+	static let landing = 2 + Motion.Duration.leaves
 
 	static func hasLanded(at time: TimeInterval) -> Bool {
 		time >= landing
 	}
 }
 
-/// Fireworks: one burst of three shells over `fireworks`, behind the lockup.
+/// Fireworks: shells of sparks that burst behind the lockup, each spark with
+/// a short trail, a little gravity and a twinkle as it fades. The New Year gets
+/// three shells; the budget's birthday gets one.
 enum Fireworks {
-	struct Spark {
-		let point: CGPoint
-		let opacity: Double
-		let shell: Int
+	struct Shell {
+		let offset: CGPoint
+		let delay: Double
+		let sparks: Int
+		/// The shell's one color by index, or `nil` to cycle the colors spark by spark.
+		let color: Int?
 	}
 
-	static let sparksPerShell = 14
+	struct Spark: Equatable {
+		let head: CGPoint
+		let tail: CGPoint
+		let opacity: Double
+		let color: Int
+	}
 
-	static func sparks(at time: TimeInterval, around center: CGPoint, reduceMotion: Bool) -> [Spark] {
-		guard !reduceMotion, time < Motion.Duration.fireworks else { return [] }
-		let shells = [(CGPoint(x: -34, y: -4), 0.0), (CGPoint(x: 30, y: -10), 0.35), (CGPoint(x: 4, y: 6), 0.7)]
-		return shells.enumerated().flatMap { shell, entry -> [Spark] in
-			let progress = (time - entry.1) / (Motion.Duration.fireworks - 0.7)
-			guard progress > 0, progress < 1 else { return [] }
-			let reach = 22 * (1 - pow(1 - progress, 3))
-			return (0..<sparksPerShell).map { index in
-				let angle = Double(index) / Double(sparksPerShell) * 2 * .pi
-				let point = CGPoint(x: center.x + entry.0.x + cos(angle) * reach, y: center.y + entry.0.y + sin(angle) * reach + 6 * progress * progress)
-				return Spark(point: point, opacity: 1 - progress, shell: shell)
+	/// The bright point where a shell bursts, gone within a tenth of its life.
+	struct Flash: Equatable {
+		let center: CGPoint
+		let radius: CGFloat
+		let opacity: Double
+		let color: Int
+	}
+
+	static let newYear = [
+		Shell(offset: CGPoint(x: -20, y: 4), delay: 0, sparks: 22, color: 0),
+		Shell(offset: CGPoint(x: 20, y: 0), delay: 0.32, sparks: 26, color: 1),
+		Shell(offset: CGPoint(x: 2, y: 10), delay: 0.64, sparks: 18, color: 2)
+	]
+	static let birthday = [Shell(offset: .zero, delay: 0, sparks: 28, color: nil)]
+	static let colorCount = 3
+	/// One shell's life, from burst to its last spark.
+	static let life = 1.6
+	static let reach: CGFloat = 20
+	static let fall: CGFloat = 14
+	/// How much of a shell's life each trail spans.
+	static let trail = 0.13
+
+	/// Where the shells burst: the empty right part of the header, level with
+	/// the lockup, so no spark crosses the wordmark or the budget's name.
+	static func center(in size: CGSize, lockupY: CGFloat) -> CGPoint {
+		CGPoint(x: size.width * 0.73, y: lockupY)
+	}
+
+	static func duration(of shells: [Shell]) -> Double {
+		(shells.map(\.delay).max() ?? 0) + life
+	}
+
+	static func sparks(at time: TimeInterval, around center: CGPoint, shells: [Shell] = newYear, reduceMotion: Bool) -> (sparks: [Spark], flashes: [Flash]) {
+		guard !reduceMotion else { return ([], []) }
+		var sparks: [Spark] = []
+		var flashes: [Flash] = []
+		for (index, shell) in shells.enumerated() {
+			let progress = (time - shell.delay) / life
+			guard progress > 0, progress < 1 else { continue }
+			let origin = CGPoint(x: center.x + shell.offset.x, y: center.y + shell.offset.y)
+			if progress < 0.1 {
+				let left = 1 - progress / 0.1
+				flashes.append(Flash(center: origin, radius: 3.5 * left + 1, opacity: 0.8 * left, color: shell.color ?? 0))
+			}
+			for spark in 0..<shell.sparks {
+				let seed = index * 50 + spark
+				let angle = Double(spark) / Double(shell.sparks) * 2 * .pi + (SeasonalMotion.scatter(seed, 21) - 0.5) * 0.6
+				let strength = 0.4 + 0.6 * SeasonalMotion.scatter(seed, 22)
+				func point(_ share: Double) -> CGPoint {
+					let distance = reach * strength * (1 - pow(1 - share, 2.4))
+					return CGPoint(x: origin.x + cos(angle) * distance, y: origin.y + sin(angle) * distance + fall * share * share)
+				}
+				let twinkle = progress > 0.55 ? 0.5 + 0.5 * sin(time * 38 + Double(seed) * 1.7) : 1
+				sparks.append(Spark(
+					head: point(progress), tail: point(max(0, progress - trail)),
+					opacity: pow(1 - progress, 1.2) * twinkle,
+					color: shell.color ?? spark % colorCount
+				))
+			}
+		}
+		return (sparks, flashes)
+	}
+}
+
+/// Draws `Fireworks` from `start`, in the accent, the brand secondary and spark
+/// gold. A spark over text, such as a long budget name, dims as snow does.
+struct FireworksView: View {
+	let start: Date
+	let lockupY: CGFloat
+	let shells: [Fireworks.Shell]
+	let running: Bool
+	let reduceMotion: Bool
+	var clearOf: [CGRect] = []
+
+	var body: some View {
+		TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { timeline in
+			let time = timeline.date.timeIntervalSince(start) / Motion.timeScale
+			Canvas { context, size in
+				let colors: [Color] = [.accent, .brandSecondary, .seasonalSpark]
+				let frame = Fireworks.sparks(at: time, around: Fireworks.center(in: size, lockupY: lockupY), shells: shells, reduceMotion: reduceMotion)
+				for flash in frame.flashes {
+					var piece = context
+					piece.opacity = flash.opacity
+					piece.fill(Path(ellipseIn: CGRect(x: flash.center.x - flash.radius, y: flash.center.y - flash.radius, width: 2 * flash.radius, height: 2 * flash.radius)), with: .color(colors[flash.color]))
+				}
+				for spark in frame.sparks {
+					var piece = context
+					let isOverText = clearOf.contains { $0.insetBy(dx: -2, dy: -2).contains(spark.head) }
+					piece.opacity = spark.opacity * (isOverText ? Snow.behindText : 1)
+					var path = Path()
+					path.move(to: spark.tail)
+					path.addLine(to: spark.head)
+					piece.stroke(path, with: .color(colors[spark.color]), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
+				}
 			}
 		}
 	}
@@ -219,13 +270,13 @@ extension EnvironmentValues {
 	@Entry var snowClearingMoved: ((String, CGRect?) -> Void)? = nil
 }
 
-/// The layers behind the sidebar header: snow, leaves, fireworks and the
-/// birthday burst. Nothing here takes clicks or sits over text. Each one-time
+/// The layers behind the sidebar header: snow and its drift, leaves, and the
+/// New Year's and the birthday's fireworks. Nothing here takes clicks or sits over text. Each one-time
 /// effect starts its clock when it can first play (its layer on, the window
 /// active, the person not idle), and records its event only once it has played.
 struct SeasonalHeaderLayer: View {
 	let state: SeasonalState
-	/// Where the lockup draws inside the header, for the fireworks to center on.
+	/// Where the lockup draws inside the header; the fireworks burst level with it.
 	let lockupCenter: CGPoint
 	/// Screenshots set this to draw the Reduce Motion form.
 	var isStill: Bool?
@@ -242,7 +293,7 @@ struct SeasonalHeaderLayer: View {
 	@AppStorage("seasonal.birthdayPreviewed", store: AppPreferences.store) private var birthdayPreviewed = ""
 	@State private var leavesStart: Date?
 	@State private var fireworksStart: Date?
-	@State private var burst = 0
+	@State private var birthdayStart: Date?
 
 	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
 
@@ -276,7 +327,10 @@ struct SeasonalHeaderLayer: View {
 		let running = running
 		ZStack {
 			if state.layers.contains(.snow) {
-				SnowField(color: .textTertiary, isStill: isStill, clearOf: textFrames)
+				SnowField(isStill: isStill, clearOf: textFrames)
+				SnowSettlingClock(marker: state.marker(for: .snow), isStill: isStill) { depth in
+					SnowDriftView(depth: depth)
+				}
 			}
 			if state.layers.contains(.autumnLeaves) {
 				let hasFallen = !isDue(.autumnLeaves, shown: leavesFell, previewed: leavesPreviewed)
@@ -287,26 +341,16 @@ struct SeasonalHeaderLayer: View {
 							var piece = context
 							piece.translateBy(x: leaf.point.x, y: leaf.point.y)
 							piece.rotate(by: leaf.angle)
-							piece.fill(LeafShape().path(in: CGRect(x: -Leaves.size / 2, y: -Leaves.size / 2, width: Leaves.size, height: Leaves.size)), with: .color(.tone(leaf.tone, .fill)))
+							piece.fill(LeafShape().path(in: CGRect(x: -Leaves.size / 2, y: -Leaves.size / 2, width: Leaves.size, height: Leaves.size)), with: .color(Color(leaf.color)))
 						}
 					}
 				}
 			}
 			if let fireworksStart {
-				TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { timeline in
-					let time = timeline.date.timeIntervalSince(fireworksStart) / Motion.timeScale
-					Canvas { context, _ in
-						let colors: [Color] = [.accent, .brandSecondary, .tone(.success, .fill)]
-						for spark in Fireworks.sparks(at: time, around: lockupCenter, reduceMotion: reduceMotion) {
-							var piece = context
-							piece.opacity = spark.opacity
-							piece.fill(Path(ellipseIn: CGRect(x: spark.point.x - 1.25, y: spark.point.y - 1.25, width: 2.5, height: 2.5)), with: .color(colors[spark.shell]))
-						}
-					}
-				}
+				FireworksView(start: fireworksStart, lockupY: lockupCenter.y, shells: Fireworks.newYear, running: running, reduceMotion: reduceMotion, clearOf: textFrames)
 			}
-			if state.layers.contains(.budgetBirthday) {
-				ConfettiBurstView(trigger: burst, originY: lockupCenter.y, isStill: isStill)
+			if let birthdayStart {
+				FireworksView(start: birthdayStart, lockupY: lockupCenter.y, shells: Fireworks.birthday, running: running, reduceMotion: reduceMotion, clearOf: textFrames)
 			}
 		}
 		.allowsHitTesting(false)
@@ -341,36 +385,15 @@ struct SeasonalHeaderLayer: View {
 		.onChange(of: birthdayDue, initial: true) { _, due in
 			guard let due else { return }
 			if state.isPretend { birthdayPreviewed = due } else { birthdayShown = due }
-			burst += 1
+			birthdayStart = .now
+			effectStarted?(.birthday)
 		}
-	}
-}
-
-/// Falling snow that fills its frame: behind the sidebar header, and behind
-/// Wrapped's figure in December.
-struct SnowField: View {
-	let color: Color
-	var isStill: Bool?
-	var clearOf: [CGRect] = []
-	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-	@Environment(\.controlActiveState) private var activeState
-
-	var body: some View {
-		let reduceMotion = isStill ?? systemReduceMotion
-		let running = SeasonalMotion.isRunning(reduceMotion: reduceMotion, isWindowActive: activeState != .inactive, isIdle: InputIdle.shared.isIdle)
-		TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { timeline in
-			Canvas { context, size in
-				let time = timeline.date.timeIntervalSinceReferenceDate / Motion.timeScale
-				for flake in Snow.flakes(at: time, in: size, reduceMotion: reduceMotion, clearOf: clearOf) {
-					var piece = context
-					piece.opacity = flake.opacity
-					piece.fill(Path(ellipseIn: flake.frame), with: .color(color))
-				}
-			}
+		.task(id: birthdayStart) {
+			guard birthdayStart != nil else { return }
+			try? await Task.sleep(for: .seconds(Fireworks.duration(of: Fireworks.birthday) * Motion.timeScale))
+			guard !Task.isCancelled else { return }
+			birthdayStart = nil
 		}
-		.allowsHitTesting(false)
-		.accessibilityHidden(true)
-		.onAppear { InputIdle.shared.start() }
 	}
 }
 
@@ -430,8 +453,8 @@ struct NewYearSparkle: View {
 	}
 }
 
-/// What sits on the lockup itself: the jack-o'-lantern coin on Halloween,
-/// and under Reduce Motion the still dusting of snow and the New Year spark.
+/// What sits on the lockup itself: the jack-o'-lantern coin on Halloween, the
+/// snow settling on the coin in December, and under Reduce Motion the New Year spark.
 struct SeasonalLockupMarks: View {
 	let state: SeasonalState
 	let coinDiameter: CGFloat
@@ -446,12 +469,12 @@ struct SeasonalLockupMarks: View {
 				JackOLanternCoin()
 					.frame(width: coinDiameter, height: coinDiameter)
 			}
-			if reduceMotion, state.layers.contains(.snow) {
-				SnowCap()
-					.fill(Color.surfaceRaised)
-					.overlay(SnowCap().stroke(Color.edgeControl, lineWidth: 0.5))
-					.frame(width: coinDiameter * 0.8, height: coinDiameter * 0.3)
-					.offset(x: coinDiameter * 0.1, y: -coinDiameter * 0.08)
+			if state.layers.contains(.snow) {
+				SnowSettlingClock(marker: state.marker(for: .snow), isStill: isStill) { depth in
+					SnowCapView(depth: depth)
+				}
+				.frame(width: coinDiameter + 2 * SnowCapView.room, height: coinDiameter + 2 * SnowCapView.room)
+				.offset(x: -SnowCapView.room, y: -SnowCapView.room)
 			}
 			if reduceMotion, state.layers.contains(.newYear) {
 				SparkShape()
@@ -499,16 +522,6 @@ struct LeafShape: Shape {
 		path.move(to: CGPoint(x: rect.midX, y: rect.minY))
 		path.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.maxY), control: CGPoint(x: rect.maxX + rect.width * 0.2, y: rect.midY))
 		path.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.minY), control: CGPoint(x: rect.minX - rect.width * 0.2, y: rect.midY))
-		return path
-	}
-}
-
-struct SnowCap: Shape {
-	func path(in rect: CGRect) -> Path {
-		var path = Path()
-		path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-		path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.maxY), control: CGPoint(x: rect.midX, y: rect.minY - rect.height * 0.6))
-		path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY), control: CGPoint(x: rect.midX, y: rect.maxY - rect.height * 0.3))
 		return path
 	}
 }

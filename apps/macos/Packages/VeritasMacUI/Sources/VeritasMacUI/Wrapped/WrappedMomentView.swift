@@ -142,7 +142,7 @@ struct WrappedMomentView: View {
 				.frame(maxHeight: .infinity)
 				.background {
 					if snows {
-						SnowField(color: theme.ink.opacity(0.55))
+						SnowField(flake: theme.snow, edge: theme.snowEdge)
 							.padding(.vertical, -Spacing.s8)
 					}
 				}

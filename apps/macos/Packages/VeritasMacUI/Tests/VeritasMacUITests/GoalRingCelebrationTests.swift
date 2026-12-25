@@ -19,12 +19,12 @@ private final class RingGoal {
 	}
 }
 
-/// A goal's ring bursts when the person's own edit reaches the goal (CEL-3),
-/// and closes without a burst when undo, redo or a sync reaches it, when the
-/// setting is off, under Reduce Motion, or when the screen opens on a goal
-/// already reached. Whether a burst started is read from `effectStarted`, not
-/// the screen, so a runner too busy to catch 1.5 seconds of confetti still
-/// knows it started; one test checks the confetti really draws.
+/// A goal's ring plays its closing run when the person's own edit reaches the
+/// goal (CEL-3), and closes plainly when undo, redo or a sync reaches it, when
+/// the setting is off, under Reduce Motion, or when the screen opens on a goal
+/// already reached. Whether the run started is read from `effectStarted`, not
+/// the screen, so a runner too busy to catch one second of it still knows it
+/// started; one test checks the ripple really draws.
 @MainActor
 @Suite(.serialized)
 struct GoalRingCelebrationTests {
@@ -52,30 +52,30 @@ struct GoalRingCelebrationTests {
 		)
 	}
 
-	@Test func yourOwnEditThatReachesTheGoalSendsUpABurst() async throws {
+	@Test func yourOwnEditThatReachesTheGoalPlaysTheClosingRun() async throws {
 		try await withRing(.active) { model, host in
 			model.arrivedByOwnEdit = true
 			model.goal = Self.goal(.reached)
-			#expect(await EffectLog.until(host) { model.log.count(.confetti) == 1 }, "the burst never starts")
+			#expect(await EffectLog.until(host) { model.log.count(.goalReached) == 1 }, "the closing run never starts")
 			await EffectLog.letRun(host)
-			#expect(model.log.started == [.confetti], "one edit, one burst")
+			#expect(model.log.started == [.goalReached], "one edit, one closing run")
 		}
 	}
 
-	@Test func theBurstDrawsConfettiAroundTheRing() async throws {
+	@Test func theClosingRunRipplesOutsideTheRing() async throws {
 		var drew = false
 		for _ in 0..<5 where !drew {
 			try await withRing(.active) { model, host in
 				model.arrivedByOwnEdit = true
 				model.goal = Self.goal(.reached)
-				#expect(await EffectLog.until(host) { model.log.count(.confetti) == 1 })
-				drew = await Self.burstsWithin(.seconds(Motion.Duration.confetti), host)
+				#expect(await EffectLog.until(host) { model.log.count(.goalReached) == 1 })
+				drew = await Self.drawsOutsideWithin(.seconds(Motion.Duration.goalReached), host)
 			}
 		}
-		#expect(drew, "the confetti never drew outside the ring in five tries")
+		#expect(drew, "the ripple never drew outside the ring in five tries")
 	}
 
-	@Test func undoRedoOrSyncReachingTheGoalClosesTheRingWithoutABurst() async throws {
+	@Test func undoRedoOrSyncReachingTheGoalClosesTheRingPlainly() async throws {
 		#expect(!Celebrations.goalReachedPlays(from: .active, to: .reached, isOn: true, reduceMotion: false, isOwnEdit: false))
 		try await withRing(.active) { model, host in
 			model.arrivedByOwnEdit = false
@@ -86,7 +86,7 @@ struct GoalRingCelebrationTests {
 		}
 	}
 
-	@Test func withCelebrationsOffYourOwnEditClosesTheRingWithoutABurst() async throws {
+	@Test func withCelebrationsOffYourOwnEditClosesTheRingPlainly() async throws {
 		#expect(!Celebrations.goalReachedPlays(from: .active, to: .reached, isOn: false, reduceMotion: false, isOwnEdit: true))
 		AppPreferences.store.set(false, forKey: Celebrations.goalReachedKey)
 		defer { AppPreferences.store.removeObject(forKey: Celebrations.goalReachedKey) }
@@ -98,7 +98,7 @@ struct GoalRingCelebrationTests {
 		}
 	}
 
-	@Test func underReduceMotionYourOwnEditClosesTheRingWithoutABurst() async throws {
+	@Test func underReduceMotionYourOwnEditClosesTheRingPlainly() async throws {
 		#expect(!Celebrations.goalReachedPlays(from: .active, to: .reached, isOn: true, reduceMotion: true, isOwnEdit: true))
 		try await withRing(.active, isStill: true) { model, host in
 			model.arrivedByOwnEdit = true
@@ -108,7 +108,7 @@ struct GoalRingCelebrationTests {
 		}
 	}
 
-	@Test func aRingThatOpensAlreadyReachedNeverBursts() async throws {
+	@Test func aRingThatOpensAlreadyReachedNeverPlaysTheRun() async throws {
 		#expect(!Celebrations.goalReachedPlays(from: .reached, to: .reached, isOn: true, reduceMotion: false, isOwnEdit: true))
 		try await withRing(.reached) { model, host in
 			model.arrivedByOwnEdit = true
@@ -142,8 +142,8 @@ struct GoalRingCelebrationTests {
 		return CGRect(x: (canvas.width - side) / 2, y: (canvas.height - side) / 2, width: side, height: side)
 	}
 
-	/// Paint outside the ring itself, where only confetti draws.
-	private static func burstsWithin(_ limit: Duration, _ host: NSView) async -> Bool {
+	/// Paint outside the ring itself, where only the ripple draws.
+	private static func drawsOutsideWithin(_ limit: Duration, _ host: NSView) async -> Bool {
 		let clock = ContinuousClock()
 		let end = clock.now + limit
 		while clock.now < end {

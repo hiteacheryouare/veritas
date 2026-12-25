@@ -474,6 +474,7 @@ struct ImportExportSettingsView: View {
 /// Appearance › Seasonal touches: the master switch, and one switch per layer under it.
 struct SeasonalSettingsRows: View {
 	@AppStorage(SeasonalSettings.enabledKey, store: AppPreferences.store) private var enabled = true
+	@AppStorage(SeasonalLayer.snow.storageKey, store: AppPreferences.store) private var snow = SeasonalSettings.defaultIsOn(.snow, region: Locale.current.region?.identifier)
 
 	var body: some View {
 		GroupedRows {
@@ -490,6 +491,12 @@ struct SeasonalSettingsRows: View {
 				SeasonalLayerRow(layer: layer)
 					.padding(.leading, Spacing.s4)
 					.disabled(!enabled)
+				if layer == .snow {
+					Divider().padding(.leading, Spacing.s4)
+					AppIconSnowCapRow()
+						.padding(.leading, Spacing.s4 + Spacing.s4)
+						.disabled(!enabled || !snow)
+				}
 			}
 		}
 	}
