@@ -74,7 +74,7 @@ struct CloseUndoToastMoneyTests {
 			await bills.load()
 			let bill = try #require(bills.bills.first { $0.state == .active && $0.nextDate != nil })
 			let timeline = bills.timeline
-			let tray = bills.tray
+			let overview = bills.overview
 			let toasts = ToastCenter.held()
 
 			try #require(await bills.end(bill.id))
@@ -85,7 +85,7 @@ struct CloseUndoToastMoneyTests {
 			await bills.load()
 			#expect(bills.bills.first { $0.id == bill.id } == bill, "the bill, its next date and amount are as they were")
 			#expect(bills.timeline == timeline)
-			#expect(bills.tray == tray)
+			#expect(bills.overview == overview, "its card and the figures come back too")
 		}
 	}
 }

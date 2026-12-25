@@ -860,6 +860,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.upcoming(days: days, today: today) }
 	}
 
+	func billsOverview(today: String) async throws -> BillsOverview {
+		let session = session
+		return try await gated { try session.billsOverview(today: today) }
+	}
+
 	func rules() async throws -> [RuleSentence] {
 		let session = session
 		return try await gated { try session.rules() }

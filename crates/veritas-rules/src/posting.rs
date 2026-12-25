@@ -135,18 +135,18 @@ pub struct SchedulePlan {
 
 /// What the service reads about one schedule, from its rule the way
 /// `v_schedules` and `schedules_json_paths` expose it.
-struct Facts<'a> {
-	schedule: &'a Schedule,
-	payee: Option<PayeeId>,
-	account: Option<AccountId>,
+pub(crate) struct Facts<'a> {
+	pub(crate) schedule: &'a Schedule,
+	pub(crate) payee: Option<PayeeId>,
+	pub(crate) account: Option<AccountId>,
 	/// `None` when the amount isn't whole cents.
 	/// Why Veritas can't hold it when it isn't whole cents or can't be read.
-	amount: Result<i64, &'static str>,
+	pub(crate) amount: Result<i64, &'static str>,
 	raw_date: Option<Value>,
 	/// The rule has a date condition (`is` or `isapprox`), read or not.
 	has_date: bool,
-	date: Option<DateValue>,
-	date_op_is: bool,
+	pub(crate) date: Option<DateValue>,
+	pub(crate) date_op_is: bool,
 }
 
 impl<'a> Facts<'a> {
@@ -174,7 +174,7 @@ impl<'a> Facts<'a> {
 	}
 }
 
-fn facts<'a>(schedule: &'a Schedule, budget: &BudgetData) -> Option<Facts<'a>> {
+pub(crate) fn facts<'a>(schedule: &'a Schedule, budget: &BudgetData) -> Option<Facts<'a>> {
 	let rule = budget.rules.get(&schedule.rule)?;
 	let conditions: Vec<Value> = serde_json::from_str(&rule.conditions_json).ok()?;
 	let slots = schedule_slots(&conditions);

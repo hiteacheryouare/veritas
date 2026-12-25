@@ -758,6 +758,50 @@ fn bills_run_60_days_inclusive_and_missed_ones_are_one_line_each() {
 }
 
 #[test]
+fn a_move_scheduled_on_the_receiving_account_reads_as_money_in() {
+	let scratch = Scratch::new("move-in");
+	let session = import(&scratch, "all-features");
+	let ids = ids(&session);
+	let savings = new_account(&session, "Rainy day", NewAccountKind::Savings, 0);
+	let from_checking = session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.find(|payee| payee.transfer_account_id.as_deref() == Some(ids.account.as_str()))
+		.unwrap()
+		.id;
+	session
+		.perform(Command::CreateBill {
+			bill_id: None,
+			bill: BillDraft {
+				name: Some("Into savings".to_owned()),
+				payee_id: Some(from_checking),
+				account_id: Some(savings),
+				amount: BillAmount::Exact { amount: 50_000 },
+				date: BillDate::Once {
+					date: "2026-12-01".to_owned(),
+				},
+				category_id: None,
+				auto_post: false,
+				extras: None,
+			},
+		})
+		.unwrap();
+	let document = json(&snapshot(&session, ai_snapshot_defaults()));
+	let bill = document["bills"]["upcoming"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|bill| bill["name"] == "Into savings")
+		.unwrap();
+	assert_eq!(bill["amount"], "500.00");
+	assert_eq!(
+		bill["direction"], "in",
+		"SNAP-4.3: direction follows the amount's sign, though the household's money doesn't leave"
+	);
+}
+
+#[test]
 fn transfers_and_splits_carry_their_kind_and_leg() {
 	let scratch = Scratch::new("kinds");
 	let session = seeded(&scratch);

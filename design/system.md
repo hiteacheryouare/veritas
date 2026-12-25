@@ -194,6 +194,8 @@ Rules:
 
 `.cardSurface()`: `surface-grouped`, `radius-section`, `edge-grouped` hairline, `shadow-card`. Padding `space-4`. Cards never nest. A card holds one subject; a row of identical cards needs a reason beyond "it filled the space".
 
+A toned card (`.cardSurface(tone:)`) sits on its tone's `wash` with the tone's `edge` hairline in place of `surface-grouped` and `edge-grouped`, and is otherwise a card. It marks content that needs the reader now, and the tone says why. Today only Bills uses one (Ryan, 2026-12-24): a missed bill's card on `danger`, one due today on `warning`. Every other bill card stays plain. The tone never stands alone: the card also carries the state's icon and word beside its amount, so the wash is never the only signal. A screen that wants a toned card anywhere else asks first (section 13).
+
 ### Notices
 
 The colored strip at the top of a page. Tone by meaning:

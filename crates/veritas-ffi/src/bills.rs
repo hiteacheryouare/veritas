@@ -12,6 +12,7 @@ use veritas_rules::{
 };
 
 use crate::FfiError;
+use crate::bills_page::BillFlow;
 use crate::budget::civil_date;
 use crate::rules::{RuleAction, RuleCondition, RuleConditionsOp, rule_action, rule_condition};
 use crate::session::Session;
@@ -203,7 +204,10 @@ pub struct BillSummary {
 	pub category_id: Option<String>,
 	/// What a post writes, minor units; negative for a bill, positive for income.
 	pub scheduled_amount: Option<i64>,
+	/// v75: `flow == .in` (BL-6 rule 3), so a move between accounts is never income.
 	pub is_income: bool,
+	/// v75, BL-6 rule 3.
+	pub flow: BillFlow,
 	pub auto_post: bool,
 	/// `YYYY-MM-DD`.
 	pub next_date: Option<String>,
@@ -293,7 +297,14 @@ pub struct UpcomingBill {
 	/// `YYYY-MM-DD`.
 	pub date: String,
 	pub scheduled_amount: Option<i64>,
+	/// v75: the amount as the bill states it, both ends of a range. `nil`
+	/// when the bill has no amount Veritas can read.
+	#[uniffi(default = None)]
+	pub amount: Option<BillAmount>,
+	/// v75: `flow == .in`.
 	pub is_income: bool,
+	/// v75, BL-6 rule 3.
+	pub flow: BillFlow,
 	pub auto_post: bool,
 	/// Due, Missed or Upcoming.
 	pub status: BillStatus,
@@ -484,7 +495,7 @@ fn bill_status_of(status: ScheduleStatus) -> BillStatus {
 	}
 }
 
-fn payee_name(data: &BudgetData, payee: &PayeeId) -> Option<String> {
+pub(crate) fn payee_name(data: &BudgetData, payee: &PayeeId) -> Option<String> {
 	let row = data.payees.get(payee)?;
 	match &row.transfer_account {
 		Some(account) => data.accounts.get(account).map(|a| a.name.clone()),
@@ -555,6 +566,7 @@ pub(crate) fn summary(
 		(true, _) => BillState::Ended,
 	};
 	let status = bill_status_of(status);
+	let flow = BillFlow::from(veritas_rules::direction(data, id));
 	let is_ended = match state {
 		BillState::Ended => true,
 		BillState::Paused => false,
@@ -579,7 +591,8 @@ pub(crate) fn summary(
 			.and_then(|view| view.bill.category.as_ref())
 			.map(ToString::to_string),
 		scheduled_amount: amount,
-		is_income: amount.is_some_and(|amount| amount > 0),
+		is_income: flow == BillFlow::In,
+		flow,
 		auto_post: schedule.posts_transaction,
 		next_date: schedule.next_date.map(|date| date.to_string()),
 		state,
@@ -676,8 +689,9 @@ pub(crate) fn bill_detail(
 	})
 }
 
-/// Every occurrence from the bill's next date through `today + days` that
-/// isn't paid yet: a due or missed next date first, then the dates after it.
+/// Every unpaid occurrence of an active bill through `today + days`, oldest
+/// first (BL-6 rule 2): missed ones Actual's service would still count, then
+/// due and upcoming ones.
 pub(crate) fn upcoming(
 	data: &BudgetData,
 	days: u32,
@@ -694,28 +708,21 @@ pub(crate) fn upcoming(
 		.values()
 		.filter(|s| !s.tombstone && !s.completed)
 	{
-		let Some(next) = schedule.next_date else {
+		let dates = veritas_rules::unpaid_dates(data, &schedule.id, end, today)?;
+		if !dates.iter().any(|date| *date <= end) {
 			continue;
-		};
+		}
 		let bill = summary(data, &schedule.id, today)?;
 		let next_counts = match bill.read_only_reason {
 			Some(BillReadOnlyReason::MissingRule | BillReadOnlyReason::UnreadableRule) => false,
 			_ => veritas_rules::post_today_pays(data, &schedule.id, today)?,
 		};
-		let dates = bill_dates(data, &schedule.id, next, end).unwrap_or_default();
-		for date in dates {
-			let status = if date == next {
-				match bill.status {
-					BillStatus::Paid => continue,
-					BillStatus::Due | BillStatus::Missed => bill.status,
-					_ => BillStatus::Upcoming,
-				}
-			} else if date < today {
-				BillStatus::Missed
-			} else if date == today {
-				BillStatus::Due
-			} else {
-				BillStatus::Upcoming
+		let amount = stated_amount(data, &schedule.id, &bill);
+		for date in dates.into_iter().filter(|date| *date <= end) {
+			let status = match date.cmp(&today) {
+				std::cmp::Ordering::Less => BillStatus::Missed,
+				std::cmp::Ordering::Equal => BillStatus::Due,
+				std::cmp::Ordering::Greater => BillStatus::Upcoming,
 			};
 			out.push(UpcomingBill {
 				bill_id: bill.id.clone(),
@@ -732,10 +739,12 @@ pub(crate) fn upcoming(
 				amount_kind: bill.amount_kind,
 				date: date.to_string(),
 				scheduled_amount: bill.scheduled_amount,
+				amount,
 				is_income: bill.is_income,
-				auto_post: bill.auto_post,
+				flow: bill.flow,
+				auto_post: veritas_rules::auto_posting(data, &schedule.id),
 				status,
-				paid_today_counts: date == next && next_counts,
+				paid_today_counts: Some(date) == schedule.next_date && next_counts,
 			});
 		}
 	}
@@ -746,6 +755,26 @@ pub(crate) fn upcoming(
 			.then_with(|| a.bill_id.cmp(&b.bill_id))
 	});
 	Ok(out)
+}
+
+/// The editor's amount, or for a bill it can't show, the stored one rebuilt
+/// with the scheduled amount's sign.
+fn stated_amount(data: &BudgetData, id: &ScheduleId, bill: &BillSummary) -> Option<BillAmount> {
+	if let Some(draft) = &bill.draft {
+		return Some(draft.amount);
+	}
+	let range = veritas_rules::amount_range(data, id)?;
+	let sign = if bill.scheduled_amount.is_some_and(|amount| amount > 0) {
+		1
+	} else {
+		-1
+	};
+	let (low, high) = (sign * range.low.minor(), sign * range.high.minor());
+	Some(match bill.amount_kind? {
+		BillAmountKind::Exact => BillAmount::Exact { amount: low },
+		BillAmountKind::About => BillAmount::About { amount: low },
+		BillAmountKind::Between => BillAmount::Between { low, high },
+	})
 }
 
 /// The dates the schedule editor previews for a draft's date, up to
