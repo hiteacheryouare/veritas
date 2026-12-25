@@ -111,7 +111,7 @@ enum AppIconRenderer {
 		let renderer = ImageRenderer(content: DockIconArt(art: Image(nsImage: art), cap: icon.hasSnowCap ? icon.coin : nil, pixelCell: icon.pixelCell, isDark: icon.isDark))
 		renderer.scale = 1
 		guard let image = renderer.cgImage else { return nil }
-		return NSImage(cgImage: image, size: NSSize(width: AppIconArt.canvas / 2, height: AppIconArt.canvas / 2))
+		return picture(image)
 	}
 
 	/// The edge-to-edge art at full size, which the Dock tile starts from.
@@ -162,14 +162,14 @@ enum AppIconRenderer {
 		let renderer = ImageRenderer(content: AccentIconArt(palette: AccentChoice.custom(color).palette, isDark: isDark))
 		renderer.scale = pixels / AppIconArt.canvas
 		guard let image = renderer.cgImage else { return nil }
-		return NSImage(cgImage: image, size: NSSize(width: pixels / 2, height: pixels / 2))
+		return picture(image)
 	}
 
 	private static func bundled(_ name: String) -> NSImage? {
 		guard let url = Bundle.module.url(forResource: name, withExtension: "heic", subdirectory: "AppIcons"),
 			let source = CGImageSourceCreateWithURL(url as CFURL, nil),
 			let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-		return NSImage(cgImage: image, size: NSSize(width: image.width / 2, height: image.height / 2))
+		return picture(image)
 	}
 
 	private static func thumbnail(_ image: NSImage) -> NSImage? {
@@ -180,6 +180,16 @@ enum AppIconRenderer {
 		context.interpolationQuality = .high
 		context.draw(source, in: CGRect(x: 0, y: 0, width: size, height: size))
 		guard let small = context.makeImage() else { return nil }
-		return NSImage(cgImage: small, size: NSSize(width: tilePixels / 2, height: tilePixels / 2))
+		return picture(small)
+	}
+
+	/// A bitmap rep's pixel count is the image's own on any screen, which
+	/// `NSImage(cgImage:size:)`'s snapshot rep didn't promise on CI's 1x display.
+	private static func picture(_ image: CGImage) -> NSImage {
+		let rep = NSBitmapImageRep(cgImage: image)
+		rep.size = NSSize(width: image.width / 2, height: image.height / 2)
+		let picture = NSImage(size: rep.size)
+		picture.addRepresentation(rep)
+		return picture
 	}
 }
