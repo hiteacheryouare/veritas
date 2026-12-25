@@ -70,13 +70,14 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		let bills = app.sidebar("bills")
-		let before = bills.frame
+		let goals = app.sidebar("goals")
+		let billsBefore = bills.frame
+		let goalsBefore = goals.frame
 		for key in ["2", "3", "1", "3"] {
 			app.typeKey(key, modifierFlags: .command)
-			// The current row's title is a weight heavier, so its width changes by a point; its place doesn't.
-			let after = bills.frame
-			XCTAssertEqual(after.origin, before.origin, "grievance 10: sidebar rows don't move on a page change")
-			XCTAssertEqual(after.height, before.height)
+			XCTAssertEqual(goals.frame, goalsBefore, "grievance 10: sidebar rows don't move on a page change")
+			// The current row's fill joins its accessibility frame, so the current row is held to its center line.
+			XCTAssertEqual(bills.frame.midY, billsBefore.midY, "grievance 10: the current row stays on its line")
 		}
 		attachScreenshot(of: app, named: "sidebar-after-page-changes")
 	}

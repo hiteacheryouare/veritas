@@ -88,7 +88,9 @@ final class ForecastJourneyTests: XCTestCase {
 		app.typeKey("1", modifierFlags: .command)
 		let cell = app.buttons["envelope.groceries.budgeted"]
 		XCTAssertTrue(cell.waitForExistence(timeout: 10))
-		XCTAssertTrue(cell.waitForText("Budgeted 430.00"), "the stub shows one month's cells for every month: \(cell.label)")
+		XCTAssertTrue(cell.waitForText("Budgeted 412.00"), "this month keeps its budget: \(cell.label)")
+		app.typeKey(.rightArrow, modifierFlags: .command)
+		XCTAssertTrue(cell.waitForText("Budgeted 430.00"), "next month takes the suggestion: \(cell.label)")
 		XCTAssertTrue(app.buttons["envelope.gas.budgeted"].waitForText("Budgeted 123.00"))
 		XCTAssertTrue(app.buttons["envelope.gifts.budgeted"].waitForText("Budgeted 40.00"), "a keeping line writes nothing")
 	}

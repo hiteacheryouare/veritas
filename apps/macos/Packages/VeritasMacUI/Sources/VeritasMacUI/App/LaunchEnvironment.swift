@@ -117,9 +117,13 @@ enum LaunchEnvironment {
 		guard StubLaunch.current != nil || RealCoreLaunch.isOn, let defaults = UserDefaults(suiteName: "veritas-ui-test-prefs") else { return }
 		defaults.removePersistentDomain(forName: "veritas-ui-test-prefs")
 		let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-		for (key, value) in arguments where AppPreferences.keyPrefixes.contains(where: key.hasPrefix) {
+		let preferenceArguments = arguments.filter { key, _ in AppPreferences.keyPrefixes.contains(where: key.hasPrefix) }
+		for (key, value) in preferenceArguments {
 			defaults.set(value, forKey: key)
 		}
+		// Every suite reads the argument domain first, so a launch argument would hide what the app writes later.
+		UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
+		UserDefaults.standard.setVolatileDomain(arguments.filter { preferenceArguments[$0.key] == nil }, forName: UserDefaults.argumentDomain)
 		// UI tests were written against one month on screen. A journey through
 		// several passes `-budget.monthCount` itself, 0 for Auto.
 		if arguments[BudgetMonthCount.key] == nil {
@@ -153,7 +157,7 @@ enum LaunchEnvironment {
 	/// they pass `-VeritasLaunchSplash YES`, and then only the first window gets
 	/// it; they get the first launch's draw-on, or every launch's logo with
 	/// `-VeritasLaunchSeen YES`. `-VeritasSplashHold YES` holds that logo until
-	/// a click or key skips it.
+	/// a click or key skips it; a number of seconds holds it that long.
 	@MainActor static func launchSplash() -> LaunchSplash? {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn {
@@ -162,7 +166,9 @@ enum LaunchEnvironment {
 			guard UserDefaults.standard.bool(forKey: "VeritasLaunchSplash"), let defaults = UserDefaults(suiteName: "veritas-ui-test-launch") else { return nil }
 			defaults.removePersistentDomain(forName: "veritas-ui-test-launch")
 			defaults.set(UserDefaults.standard.bool(forKey: "VeritasLaunchSeen"), forKey: LaunchSplash.drawnOnKey)
-			let hold = UserDefaults.standard.bool(forKey: "VeritasSplashHold") ? Duration.seconds(60) : nil
+			let holdSeconds = UserDefaults.standard.string(forKey: "VeritasSplashHold").flatMap(Double.init)
+				?? (UserDefaults.standard.bool(forKey: "VeritasSplashHold") ? 60 : 0)
+			let hold = holdSeconds > 0 ? Duration.seconds(holdSeconds) : nil
 			return LaunchSplash(defaults: defaults, reduceMotion: Motion.systemReducesMotion, hold: hold)
 		}
 		#endif

@@ -50,7 +50,7 @@ final class MultiMonthContextMenuJourneyTests: XCTestCase {
 
 		let count = app.descendants(matching: .any)["budget.monthCount"]
 		count.click()
-		app.menuItems["2 Months"].click()
+		count.menuItems["2 Months"].click()
 		XCTAssertTrue(waitUntil { !app.staticTexts["budget.month.2026-09"].exists }, "two months on screen")
 		XCTAssertTrue(november.exists, "the focused month stays on screen")
 
@@ -69,8 +69,8 @@ final class MultiMonthContextMenuJourneyTests: XCTestCase {
 		let count = app.descendants(matching: .any)["budget.monthCount"]
 		XCTAssertTrue(count.waitForExistence(timeout: 5), "the single-month page offers the month count menu when more months fit")
 		count.click()
-		XCTAssertTrue(app.menuItems["3 Months"].isEnabled, "the default window fits three")
-		app.menuItems["3 Months"].click()
+		XCTAssertTrue(count.menuItems["3 Months"].isEnabled, "the default window fits three")
+		count.menuItems["3 Months"].click()
 		XCTAssertTrue(app.buttons["envelope.groceries.2026-12.budgeted"].waitForExistence(timeout: 5), "three months again")
 		XCTAssertTrue(app.staticTexts["budget.month.2026-10"].exists)
 		XCTAssertFalse(app.buttons["envelope.groceries.budgeted"].exists)

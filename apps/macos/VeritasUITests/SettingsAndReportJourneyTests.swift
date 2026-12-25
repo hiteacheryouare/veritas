@@ -14,7 +14,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		app.typeKey("o", modifierFlags: .command)
 		let sheet = app.descendants(matching: .any)["sheet.openBudget"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		XCTAssertTrue(sheet.staticTexts["Budgets you open show here. Open Other… finds a budget file."].exists)
+		XCTAssertTrue(sheet.staticTexts["Budgets you open show up here, and Open Other… finds any other budget file."].exists)
 		XCTAssertFalse(sheet.buttons["openBudget.open"].isEnabled)
 		attachScreenshot(of: app, named: "open-budget")
 		sheet.buttons["openBudget.openOther"].click()

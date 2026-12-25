@@ -150,9 +150,9 @@ private struct ProgressLine: View {
 			}
 		}
 		.frame(height: 3)
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("Progress")
-		.accessibilityValue("\(Int(value * 100)) percent")
+		.accessibilityRepresentation {
+			ProgressView("Progress", value: value)
+		}
 		.accessibilityIdentifier("onboarding.progress")
 	}
 }

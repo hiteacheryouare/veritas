@@ -62,7 +62,8 @@ struct EnvelopeGroupView: View {
 				}
 				return true
 			}
-			.accessibilityElement(children: .combine)
+			.accessibilityElement(children: .contain)
+			.accessibilityLabel(spokenHead)
 			.accessibilityAddTraits([.isHeader, .isButton])
 			.accessibilityValue((isCollapsed ? "Collapsed" : "Expanded") + (group.note.map { ". Note: " + $0 } ?? ""))
 			.accessibilityAction { toggle(all: false) }
@@ -79,6 +80,15 @@ struct EnvelopeGroupView: View {
 	}
 
 	private var isCollapsed: Bool { screen.isCollapsed(group.id) }
+
+	/// The head's figures as they read on screen, so the ⋯ menu can stay its own element.
+	private var spokenHead: String {
+		guard !isMultiMonth else { return group.name }
+		let figures = group.isIncome
+			? [group.spent]
+			: [group.budgeted] + (showsSpent ? [-group.spent] : []) + [group.available]
+		return ([group.name] + figures.map(screen.format.amount)).joined(separator: ", ")
+	}
 	private var isMultiMonth: Bool { months.count > 1 }
 	/// Dense and multi-month draw one table, with group heads as bands inside it.
 	private var isLedger: Bool { dense || isMultiMonth }

@@ -388,7 +388,6 @@ private struct TakeoverLayer: View {
 			.focusSection()
 			.accessibilityAddTraits(.isModal)
 			.accessibilityElement(children: .contain)
-			.accessibilityIdentifier("takeover")
 	}
 }
 

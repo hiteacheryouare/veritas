@@ -55,7 +55,7 @@ struct LoanTermsRows: View {
 				}
 			}
 		}
-		.onAppear { if takesFocus { isRateFocused = true } }
+		.focusOnAppear($isRateFocused, when: takesFocus)
 		.containerIdentifier("loan.terms")
 	}
 }

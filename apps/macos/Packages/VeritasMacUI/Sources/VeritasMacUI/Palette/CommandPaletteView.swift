@@ -27,10 +27,11 @@ struct CommandPaletteView: View {
 		.frame(width: Size.palette)
 		.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))
 		.clipShape(.rect(cornerRadius: Radius.dialog))
-		.defaultFocus($isFieldFocused, true)
 		.onAppear {
-			isFieldFocused = true
 			highlighted = results.first?.id
+			// Set at once, SwiftUI leaves first responder with the sidebar or the page behind; a turn later it moves.
+			isFieldFocused = false
+			Task { @MainActor in isFieldFocused = true }
 		}
 		.background {
 			Button("Close", action: close)
