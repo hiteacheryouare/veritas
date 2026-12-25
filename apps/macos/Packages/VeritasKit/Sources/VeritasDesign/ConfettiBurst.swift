@@ -38,9 +38,7 @@ public struct ConfettiBurst: Sendable {
 	}
 
 	/// Colors by index: the accent, money's good and warning, the brand secondary, and the light on the accent.
-	public static var colors: [ColorToken] { [.accentFill, .moneyAvailableFill, .moneyLowFill, brandSecondaryLight, .textOnAccent] }
-	/// The brand secondary's light-on-dark form in both appearances, so it shows on the All assigned card's info fill.
-	static let brandSecondaryLight = ColorToken(light: ColorToken.brandSecondary.dark, dark: ColorToken.brandSecondary.dark)
+	public static var colors: [ColorToken] { [.accentFill, .moneyAvailableFill, .moneyLowFill, .confettiSky, .textOnAccent] }
 	public static let colorCount = 5
 
 	public static let count = 70

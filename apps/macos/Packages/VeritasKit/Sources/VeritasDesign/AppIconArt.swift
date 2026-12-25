@@ -16,16 +16,19 @@ public enum AppIconArt {
 
 /// An edge-to-edge icon render framed the way the Dock frames a bundled icon,
 /// with the snow cap resting on its coin when `cap` is set. A pixel-art icon
-/// passes its `pixelCell` so the cap is stepped on the sprite's own grid.
+/// passes its `pixelCell` so the cap is stepped on the sprite's own grid. On a
+/// light icon the cap takes the snow's edge, so it still shows on white.
 public struct DockIconArt: View {
 	let art: Image
 	let cap: (center: CGPoint, radius: CGFloat)?
 	let pixelCell: CGFloat?
+	let isDark: Bool
 
-	public init(art: Image, cap: (center: CGPoint, radius: CGFloat)?, pixelCell: CGFloat? = nil) {
+	public init(art: Image, cap: (center: CGPoint, radius: CGFloat)?, pixelCell: CGFloat? = nil, isDark: Bool = false) {
 		self.art = art
 		self.cap = cap
 		self.pixelCell = pixelCell
+		self.isDark = isDark
 	}
 
 	public var body: some View {
@@ -39,6 +42,8 @@ public struct DockIconArt: View {
 				IconSnowCap(center: cap.center, radius: cap.radius)
 					.fill(Color(rgba: ColorToken.seasonalSnow.light))
 					.shadow(color: Color(rgba: RGBA(0x000000, alpha: 0.4)), radius: 5, y: 8)
+				IconSnowCap(center: cap.center, radius: cap.radius)
+					.stroke(Color(rgba: isDark ? ColorToken.seasonalSnowEdge.dark : ColorToken.seasonalSnowEdge.light), lineWidth: 4)
 			}
 		}
 		.frame(width: AppIconArt.canvas, height: AppIconArt.canvas)
@@ -88,7 +93,7 @@ public struct IconSnowCap: Shape {
 
 	public func path(in rect: CGRect) -> Path {
 		let from = Double.pi * 1.13, to = Double.pi * 1.87
-		let inner = radius * (1 - 4 / 312), depth = min(radius * 70 / 312, max(0, center.y - radius - 40))
+		let inner = radius * (1 - 4 / 312), depth = min(radius * 52 / 312, max(0, center.y - radius - 40))
 		let steps = 30
 		var path = Path()
 		for step in 0...steps {

@@ -108,7 +108,7 @@ enum AppIconRenderer {
 
 	static func dockImage(for icon: AppIconImage) -> NSImage? {
 		guard icon != .system, let art = art(for: icon) else { return nil }
-		let renderer = ImageRenderer(content: DockIconArt(art: Image(nsImage: art), cap: icon.hasSnowCap ? icon.coin : nil, pixelCell: icon.pixelCell))
+		let renderer = ImageRenderer(content: DockIconArt(art: Image(nsImage: art), cap: icon.hasSnowCap ? icon.coin : nil, pixelCell: icon.pixelCell, isDark: icon.isDark))
 		renderer.scale = 1
 		guard let image = renderer.cgImage else { return nil }
 		return NSImage(cgImage: image, size: NSSize(width: AppIconArt.canvas / 2, height: AppIconArt.canvas / 2))

@@ -74,6 +74,7 @@ public extension ColorToken {
 	static let seasonalLeafOchre = ColorToken(light: RGBA(0xc8901e), dark: RGBA(0xc8901e))
 	static let seasonalLeafUmber = ColorToken(light: RGBA(0x8a5a2b), dark: RGBA(0x8a5a2b))
 	static let seasonalLeafOlive = ColorToken(light: RGBA(0x8c8a32), dark: RGBA(0x8c8a32))
+	static let confettiSky = ColorToken(light: RGBA(0x59bbe6), dark: RGBA(0x59bbe6))
 	static let seasonalSpark = ColorToken(light: RGBA(0xd4931c), dark: RGBA(0xf5c04a))
 	static let seasonalLeaves: [ColorToken] = [.seasonalLeafRust, .seasonalLeafOchre, .seasonalLeafUmber, .seasonalLeafOlive]
 }
@@ -145,6 +146,7 @@ public extension ShapeStyle where Self == Color {
 	static var seasonalSnow: Color { Color(ColorToken.seasonalSnow) }
 	static var seasonalSnowEdge: Color { Color(ColorToken.seasonalSnowEdge) }
 	static var seasonalSpark: Color { Color(ColorToken.seasonalSpark) }
+	static var confettiSky: Color { Color(ColorToken.confettiSky) }
 }
 
 extension ColorToken {
@@ -228,5 +230,6 @@ extension ColorToken {
 		"seasonal-leaf-umber": .seasonalLeafUmber,
 		"seasonal-leaf-olive": .seasonalLeafOlive,
 		"seasonal-spark": .seasonalSpark,
+		"confetti-sky": .confettiSky,
 	]
 }

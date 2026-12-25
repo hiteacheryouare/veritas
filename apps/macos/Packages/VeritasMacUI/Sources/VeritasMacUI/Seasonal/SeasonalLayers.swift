@@ -89,9 +89,9 @@ enum Fireworks {
 	/// One shell's life, from burst to its last spark.
 	static let life = 1.6
 	static let reach: CGFloat = 20
-	static let fall: CGFloat = 10
+	static let fall: CGFloat = 14
 	/// How much of a shell's life each trail spans.
-	static let trail = 0.07
+	static let trail = 0.13
 
 	static func duration(of shells: [Shell]) -> Double {
 		(shells.map(\.delay).max() ?? 0) + life
@@ -111,8 +111,8 @@ enum Fireworks {
 			}
 			for spark in 0..<shell.sparks {
 				let seed = index * 50 + spark
-				let angle = Double(spark) / Double(shell.sparks) * 2 * .pi + (SeasonalMotion.scatter(seed, 21) - 0.5) * 0.25
-				let strength = 0.75 + 0.25 * SeasonalMotion.scatter(seed, 22)
+				let angle = Double(spark) / Double(shell.sparks) * 2 * .pi + (SeasonalMotion.scatter(seed, 21) - 0.5) * 0.6
+				let strength = 0.4 + 0.6 * SeasonalMotion.scatter(seed, 22)
 				func point(_ share: Double) -> CGPoint {
 					let distance = reach * strength * (1 - pow(1 - share, 2.4))
 					return CGPoint(x: origin.x + cos(angle) * distance, y: origin.y + sin(angle) * distance + fall * share * share)
