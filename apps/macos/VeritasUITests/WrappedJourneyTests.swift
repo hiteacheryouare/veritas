@@ -78,9 +78,52 @@ final class WrappedJourneyTests: XCTestCase {
 		stage.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.ledger"].waitForExistence(timeout: 5))
 		app.typeKey(.end, modifierFlags: [])
+		let lastTile = app.descendants(matching: .any)["wrapped.wall.netWorth"]
+		XCTAssertTrue(lastTile.waitForExistence(timeout: 5), "End goes to the wall")
+		lastTile.click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.netWorth"].waitForExistence(timeout: 5))
 		app.buttons["wrapped.next"].click()
-		XCTAssertTrue(app.descendants(matching: .any)["wrapped.story"].waitForDisappearance(), "past the last moment the story is over")
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.wall"].waitForExistence(timeout: 5), "past the last moment every moment comes back on the wall")
+		app.typeKey(.rightArrow, modifierFlags: [])
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.story"].waitForDisappearance(), "past the wall the story is over")
+	}
+
+	/// The wall (design/layouts.md §3): every moment after the opening as a
+	/// tile, a click on one turns straight to it, and Hide amounts reaches the tiles.
+	@MainActor
+	func testTheWallFollowsTheLastMomentAndATileReopensIt() {
+		let app = openStory()
+		app.typeKey(.end, modifierFlags: [])
+		let wall = app.descendants(matching: .any)["wrapped.wall"]
+		XCTAssertTrue(wall.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["That was 2026."].exists, "the year has no grouping separator")
+		XCTAssertFalse(app.descendants(matching: .any)["wrapped.wall.opening"].exists, "the opening isn't a tile")
+		for kind in ["ledger", "category", "payee", "paidDown", "shape", "quietDays", "goals", "netWorth"] {
+			XCTAssertTrue(app.descendants(matching: .any)["wrapped.wall.\(kind)"].exists, kind)
+		}
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.credit"].exists, "the budget and the year at the foot")
+		attachScreenshot(of: app, named: "wrapped-wall")
+		app.buttons["wrapped.hideAmounts"].click()
+		XCTAssertTrue(waitUntil { !self.text(app.descendants(matching: .any)["wrapped.wall.ledger"]).contains("$") }, "hidden amounts stay hidden on the tiles")
+		app.buttons["wrapped.hideAmounts"].click()
+		app.buttons["wrapped.share"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.share.wall"].waitForExistence(timeout: 5), "the wall shares as one picture")
+		XCTAssertEqual(app.switches["wrapped.share.amounts"].value as? Int, 0, "amounts start off")
+		XCTAssertEqual(app.switches["wrapped.share.names"].value as? Int, 0, "names start off")
+		app.buttons["wrapped.share.done"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.share.sheet"].waitForDisappearance())
+		app.descendants(matching: .any)["wrapped.wall.payee"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.payee"].waitForExistence(timeout: 5), "a tile reopens its moment")
+		XCTAssertFalse(wall.exists)
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.story"].waitForDisappearance())
+	}
+
+	/// Pretend it's moves only the seasonal clock, never the budget's today.
+	@MainActor
+	func testAPretendDateNeverMovesTheStorysYear() {
+		let app = openWrappedPage(today: XCUIApplication.pinnedToday, ["-VeritasPretendDate", "2026-12-24"])
+		XCTAssertFalse(app.descendants(matching: .any)["wrapped.current"].exists, "pretending it's December doesn't open this year's Wrapped")
 	}
 
 	@MainActor
@@ -112,7 +155,7 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertTrue(waitUntil { card.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$84,210.00' OR value CONTAINS '$84,210.00'")).firstMatch.exists })
 		attachScreenshot(of: app, named: "wrapped-share-shown")
 		app.buttons["wrapped.share.save"].click()
-		let panel = app.sheets.element(boundBy: 1)
+		let panel = app.sheets.firstMatch
 		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel")
 		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026 in and out with amounts.png")
 		panel.buttons["Cancel"].click()
@@ -129,7 +172,7 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertEqual(app.switches["wrapped.pdf.names"].value as? Int, 1, "names start on")
 		attachScreenshot(of: app, named: "wrapped-pdf-choice")
 		app.buttons["wrapped.pdf.save"].click()
-		let panel = app.sheets.element(boundBy: 1)
+		let panel = app.sheets.firstMatch
 		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel opens over the choice")
 		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026.pdf")
 		panel.buttons["Cancel"].click()
@@ -142,8 +185,8 @@ final class WrappedJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	private func openWrappedPage(today: String) -> XCUIApplication {
-		let app = XCUIApplication.veritas(stub: "open", today: today)
+	private func openWrappedPage(today: String, _ extra: [String] = []) -> XCUIApplication {
+		let app = XCUIApplication.veritas(stub: "open", today: today, extra)
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("insights").click()
 		app.switchPage(to: "Wrapped")

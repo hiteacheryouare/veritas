@@ -37,74 +37,75 @@ struct BillEditor: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-				Text(title)
-					.font(.text(.title, weight: .semibold))
+		TakeoverDialog(title) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				if let id = editing.id, let bill = model.bill(id), BillsModel.warnsOfDoubleCount(bill), !model.dismissedCountedTwice.contains(id) {
+					Notice(.info, BillWords.countedTwice) { model.dismissedCountedTwice.insert(id) }
+						.accessibilityIdentifier("billEditor.countedTwice")
+				}
 				if editing.fixedParts {
 					Text(BillWords.customParts)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 						.padding(.horizontal, Spacing.s2)
-						.padding(.vertical, 2)
+						.padding(.vertical, Spacing.s0)
 						.background(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.edgeControl))
 						.accessibilityIdentifier("billEditor.customRule")
 				}
-			}
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s4) {
-					who
-					money
-					schedule
-					if editing.extras != nil {
-						extras
-					}
-					if let next = editing.detail?.nextDates, !next.isEmpty {
-						GroupedRows {
-							LabeledRow("Next") {
-								Text(next.map(BillWords.day).joined(separator: ", "))
-									.font(.figures(.body))
-									.foregroundStyle(.textSecondary)
-									.accessibilityIdentifier("billEditor.nextDates")
-							}
+				who
+				money
+				schedule
+				if editing.extras != nil {
+					extras
+				}
+				if let next = editing.detail?.nextDates, !next.isEmpty {
+					GroupedRows {
+						LabeledRow("Next") {
+							Text(next.map(BillWords.day).joined(separator: ", "))
+								.font(.figures(.body))
+								.foregroundStyle(.textSecondary)
+								.accessibilityIdentifier("billEditor.nextDates")
 						}
 					}
 				}
-			}
-			.scrollBounceBehavior(.basedOnSize)
-			if let problem = model.editing?.problem ?? low.problem ?? high.problem {
-				ProblemNote(text: problem)
-					.accessibilityIdentifier("billEditor.problem")
-			}
-			HStack {
-				if let id = editing.id, model.hasUpgrade(id), !model.isReadOnly {
-					Button("Revert Upgrade") {
-						Task {
-							await model.revertUpgrade(id)
-							model.cancelEditing()
-						}
-					}
-					.buttonStyle(.secondary)
-					.help("Puts back the name and icon this bill had in Veritas before the upgrade.")
-					.accessibilityIdentifier("billEditor.revertUpgrade")
+				if let problem = model.editing?.problem ?? low.problem ?? high.problem {
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("billEditor.problem")
 				}
+			}
+		} footer: {
+			if let id = editing.id, model.hasUpgrade(id), !model.isReadOnly {
+				Button("Revert Upgrade") {
+					Task {
+						await model.revertUpgrade(id)
+						model.cancelEditing()
+					}
+				}
+				.buttonStyle(.secondary)
+				.help("Gives this bill back the name and icon it had before the upgrade.")
+				.accessibilityIdentifier("billEditor.revertUpgrade")
 				Spacer()
-				Button("Cancel", role: .cancel) { model.cancelEditing() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("billEditor.cancel")
-				Button(editing.isNew ? "Create" : "Save", action: save)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.disabled(model.isReadOnly)
-					.accessibilityIdentifier("billEditor.save")
 			}
+			Button("Cancel", role: .cancel) { model.cancelEditing() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("billEditor.cancel")
+			Button(editing.isNew ? "Create" : "Save", action: save)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(model.isReadOnly)
+				.accessibilityIdentifier("billEditor.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 580, height: 760)
 		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
 		.defaultFocus($isNameFocused, editing.isNew)
+		.focusOnAppear($isNameFocused, when: editing.isNew)
+		.tracksUnsavedEdits(unsavedDraft)
 		.containerIdentifier("sheet.billEditor")
+	}
+
+	private var unsavedDraft: [AnyHashable] {
+		var draft = editing.draft
+		draft.amount = BillAmount(kind: amountKind, low: 0, high: 0)
+		return [draft, editing.isIncome, editing.extras?.draft, amountKind, low.text, high.text]
 	}
 
 	// MARK: Extra settings
@@ -176,7 +177,7 @@ struct BillEditor: View {
 	private var who: some View {
 		GroupedRows {
 			LabeledRow("Name") {
-				TextField("Name", text: Binding(get: { editing.draft.name ?? "" }, set: { editing.draft.name = $0 }))
+				TextField("Name", text: Binding(get: { editing.draft.name ?? "" }, set: { if !($0.isEmpty && editing.draft.name == nil) { editing.draft.name = $0 } }))
 					.veritasField()
 					.labelsHidden()
 					.frame(width: 260)
@@ -217,8 +218,8 @@ struct BillEditor: View {
 				.accessibilityIdentifier("billEditor.account")
 			}
 			divider
-			LabeledRow("Category") {
-				Picker("Category", selection: $editing.draft.categoryId) {
+			LabeledRow("Envelope") {
+				Picker("Envelope", selection: $editing.draft.categoryId) {
 					Text("None").tag(String?.none)
 					ForEach(model.names.categoryGroups, id: \.id) { group in
 						Section(group.name) {
@@ -305,7 +306,7 @@ struct BillEditor: View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			scheduleRows
 			if let rule = editing.rule {
-				MoreOptions("More schedule options", identifier: "billEditor.more", isExpanded: $showsMore) {
+				MoreOptions("More Date Options", identifier: "billEditor.more", isExpanded: $showsMore) {
 					GroupedRows {
 						if rule.frequency == .monthly {
 							patterns(rule)
@@ -333,12 +334,12 @@ struct BillEditor: View {
 
 	private var scheduleRows: some View {
 		GroupedRows {
-			LabeledRow("Schedule") {
+			LabeledRow("How often") {
 				HStack(spacing: Spacing.s3) {
 					Text(BillWords.schedule(editing.draft.date))
 						.foregroundStyle(.textSecondary)
 						.lineLimit(1)
-					Picker("Schedule", selection: $editing.repeats) {
+					Picker("How often", selection: $editing.repeats) {
 						Text("Once").tag(false)
 						Text("Repeats").tag(true)
 					}
@@ -386,7 +387,7 @@ struct BillEditor: View {
 				Button {
 					editing.rule?.patterns.append(.day(day: Int8(rule.start.suffix(2)) ?? 1))
 				} label: {
-					Label("Add a day", systemImage: "plus")
+					Label("Add a Day", systemImage: "plus")
 				}
 				.buttonStyle(.secondary)
 				.controlSize(.small)
@@ -480,7 +481,7 @@ struct BillEditor: View {
 	}
 
 	private func countField(_ value: Binding<UInt32>, identifier: String) -> some View {
-		HStack(spacing: 2) {
+		HStack(spacing: Spacing.s0) {
 			TextField("Count", value: value, format: .number)
 				.veritasField()
 				.multilineTextAlignment(.trailing)

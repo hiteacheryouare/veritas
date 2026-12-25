@@ -83,7 +83,7 @@ pub struct Suggestions {
 	/// Known income flows plus income baselines for the month.
 	pub expected_income: Money,
 	pub exceeds_income_by: Option<Money>,
-	/// "Suggestions exceed expected income by $X", in whole dollars and never
+	/// "The suggested budget is $X more than your expected income.", in whole dollars and never
 	/// below $1 (FC-5).
 	pub notice: Option<String>,
 }
@@ -257,7 +257,7 @@ impl Forecaster<'_> {
 		let exceeds_income_by = (excess > Money::ZERO).then_some(excess);
 		let notice = match exceeds_income_by {
 			Some(by) => Some(format!(
-				"Suggestions exceed expected income by {}",
+				"The suggested budget is {} more than your expected income.",
 				copy.whole(round_dollars(by)?.max(Money::from_minor(100)))
 			)),
 			None => None,

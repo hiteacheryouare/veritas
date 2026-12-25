@@ -22,9 +22,8 @@ final class CsvImportJourneyTests: XCTestCase {
 	func testTheFileMenuOffersTheCsvEntries() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		XCTAssertTrue(app.menuItems["Import from Another App…"].isEnabled)
-		XCTAssertTrue(app.menuItems["CSV Mappings…"].isEnabled)
+		XCTAssertTrue(app.fileMenuItem("Import", "CSV from Another App…").isEnabled)
+		XCTAssertTrue(app.menuItems["Saved CSV Mappings…"].isEnabled)
 		app.typeKey(.escape, modifierFlags: [])
 	}
 
@@ -33,7 +32,7 @@ final class CsvImportJourneyTests: XCTestCase {
 		let app = openCsvSheet()
 		XCTAssertTrue(element(app, "csv.proposal").waitForExistence(timeout: 5), "a proposal is shown and never applied until Continue")
 		XCTAssertTrue(element(app, "csv.preview").waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["Every date in this file fits Y M D only."].exists)
+		XCTAssertTrue(app.staticTexts["Every date in this file is written year, month, day."].exists)
 		XCTAssertTrue(app.buttons["csv.continue"].waitForEnabled())
 		attachScreenshot(of: app, named: "csv-mapper")
 	}
@@ -42,8 +41,7 @@ final class CsvImportJourneyTests: XCTestCase {
 	func testAYnabRegisterOffersTheYnabImportInstead() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubYnabRegister", "YES"])
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import from Another App…"].click()
+		app.fileMenuItem("Import", "CSV from Another App…").click()
 		XCTAssertTrue(element(app, "sheet.csvImport").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "This is a YNAB register", "This is a YNAB register")).firstMatch.waitForExistence(timeout: 5))
 		let instead = app.buttons["csv.importFromYnab"]
@@ -107,8 +105,7 @@ final class CsvImportJourneyTests: XCTestCase {
 		app.buttons["csv.next"].click()
 
 		XCTAssertTrue(element(app, "csv.plan").waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["5 rows in this file."].exists)
-		XCTAssertTrue(app.staticTexts["5 rows will be added."].exists)
+		XCTAssertTrue(app.staticTexts["This file has 5 rows, and we'll add all 5."].exists)
 		XCTAssertTrue(element(app, "csv.losses").waitForExistence(timeout: 5))
 		XCTAssertTrue(
 			app.staticTexts["1 row goes into Joint Savings, which is off budget and doesn't use categories. Its category was left off."].exists
@@ -131,7 +128,7 @@ final class CsvImportJourneyTests: XCTestCase {
 		app.buttons["csv.apply"].click()
 
 		XCTAssertTrue(element(app, "csv.pair.0").waitForExistence(timeout: 5))
-		XCTAssertEqual(text(of: element(app, "csv.pairs.found")), "1 possible transfer pair found. Nothing is linked until you choose.")
+		XCTAssertEqual(text(of: element(app, "csv.pairs.found")), "We found 1 pair. If you check it, it becomes a single move between two accounts.")
 		XCTAssertFalse(app.buttons["csv.pairs.make"].isEnabled, "nothing is ticked for the user")
 		attachScreenshot(of: app, named: "csv-pairs")
 		app.buttons["csv.pair.0.make"].click()
@@ -173,8 +170,7 @@ final class CsvImportJourneyTests: XCTestCase {
 	private func openCsvSheet() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import from Another App…"].click()
+		app.fileMenuItem("Import", "CSV from Another App…").click()
 		XCTAssertTrue(element(app, "sheet.csvImport").waitForExistence(timeout: 5))
 		return app
 	}

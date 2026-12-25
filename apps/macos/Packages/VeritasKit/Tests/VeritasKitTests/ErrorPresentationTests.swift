@@ -21,7 +21,7 @@ struct ErrorPresentationTests {
 			Issue.record("expected an alert")
 			return
 		}
-		#expect(alert.message == "Open this budget in Actual 26.12.0 or newer, then export it again.")
+		#expect(alert.message == "Open it in Actual 26.12.0 or newer, then export it again.")
 		#expect(!alert.offersRetry)
 	}
 
@@ -36,7 +36,7 @@ struct ErrorPresentationTests {
 
 	@Test func aStorageFailureSaysNothingWasLostAndOffersRetry() {
 		let presentation = ErrorPresentation(FfiError.Storage(message: "disk I/O error"))
-		#expect(presentation == .alert(ErrorAlert(title: "Couldn't save that change", message: "Nothing was lost.", offersRetry: true)))
+		#expect(presentation == .alert(ErrorAlert(title: "Couldn't save that change", offersRetry: true)))
 	}
 
 	@Test func aStorageFailureNamesWhatWasHappening() {
@@ -48,7 +48,7 @@ struct ErrorPresentationTests {
 		}
 		#expect(titles == ["Couldn't open this budget", "Couldn't import that budget", "Couldn't export this budget"])
 		guard case .alert(let importing) = ErrorPresentation(storage, during: .importing) else { return }
-		#expect(importing.message == "Your Actual export wasn't changed.")
+		#expect(importing.message == nil)
 	}
 
 	@Test func alertTitlesNeverEndWithAPeriod() {
@@ -85,8 +85,8 @@ struct ErrorPresentationTests {
 	@Test func aBugOffersItsDetailsToCopy() {
 		let presentation = ErrorPresentation(FfiError.Internal(message: "the core hit a bug: index out of bounds"))
 		#expect(presentation == .alert(ErrorAlert(
-			title: "Veritas hit a bug",
-			message: "Your budget wasn't changed.",
+			title: "We hit a bug",
+			message: "Copy the details to include them in a bug report.",
 			details: "the core hit a bug: index out of bounds"
 		)))
 	}

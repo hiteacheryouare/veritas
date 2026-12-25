@@ -122,7 +122,7 @@ struct ImportTransactionsModelTests {
 		#expect(ImportWords.summary(adding: model.addCount, linking: model.linkCount) == "Adds 2 transactions.")
 		#expect(
 			ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount)
-				== "Adds 2 transactions. 1 row matches an entry you made and is left out."
+				== "Adds 2 transactions, leaving out 1 that matches an entry you made."
 		)
 	}
 
@@ -317,7 +317,7 @@ struct ImportTransactionsModelTests {
 	@Test func theWordsAgreeWithTheirCounts() {
 		#expect(ImportWords.alreadyImported(1) == "1 row was imported before and is left out.")
 		#expect(ImportWords.alreadyImported(3) == "3 rows were imported before and are left out.")
-		#expect(ImportWords.importButton(adding: 1, linking: 0) == "Import 1 transaction")
-		#expect(ImportWords.importButton(adding: 12, linking: 2) == "Import 12 transactions")
+		#expect(ImportWords.importButton(adding: 1, linking: 0) == "Import 1 Transaction")
+		#expect(ImportWords.importButton(adding: 12, linking: 2) == "Import 12 Transactions")
 	}
 }

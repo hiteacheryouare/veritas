@@ -400,6 +400,21 @@ fn reads_in_both_eras(start: impl FnOnce(&mut Helper) -> Value, version: &str) {
 			.unwrap()
 			.contains(&budget.id)
 	);
+	let read_by_the_ai = [
+		hello["instructions"].to_string(),
+		list.to_string(),
+		prompts.to_string(),
+		format["instructions"].to_string(),
+	];
+	for text in &read_by_the_ai {
+		assert!(
+			!text.contains("Proposal") && !text.contains("a proposal") && !text.contains("rejects"),
+			"the app calls them Suggestions, approved or dismissed: {text}"
+		);
+	}
+	assert!(read_by_the_ai[1].contains("Suggestions"));
+	assert!(read_by_the_ai[2].contains("Suggestions"));
+	assert!(read_by_the_ai[3].contains("approves or dismisses"));
 
 	drop(presence);
 	let closed = helper.answer("accounts", json!({}));
@@ -604,7 +619,7 @@ fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 				{ "id": "g1", "op": "goal.create", "name": "Trip", "target": "1.00", "reason": "r" }
 			])) })
 		),
-		"This proposal was made for a different budget."
+		"This suggestion was made for a different budget."
 	);
 	let big = "x".repeat(300 * 1024);
 	let refused = helper.refusal(
@@ -657,7 +672,7 @@ fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 				{ "id": "g1", "op": "goal.create", "name": "One more", "target": "1.00", "reason": "r" }
 			])) })
 		),
-		"20 proposals from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
+		"20 suggestions from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
 	);
 	assert_eq!(files(), 20);
 }
@@ -698,7 +713,7 @@ fn the_helper_refuses_to_start_without_a_bridge() {
 	assert!(!ok);
 	assert_eq!(
 		stderr.trim(),
-		"The bridge for budget not-a-budget-here is off. Turn it on in Veritas › Settings › AI › Other AI apps."
+		"The bridge for budget not-a-budget-here is off. Turn it on in Veritas › Magic Money › Connect."
 	);
 	let (ok, stderr) = run(&["--budget", "../etc", "--root", &root]);
 	assert!(!ok);

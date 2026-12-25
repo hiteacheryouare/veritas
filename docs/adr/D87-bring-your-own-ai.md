@@ -78,15 +78,15 @@ Facts checked 2026-12-05:
 
 ### 3. The local MCP server (c)
 
-- **Binary.** `veritas-mcp`, a Rust binary from a new crate, inside the app at `Veritas.app/Contents/MacOS/veritas-mcp`. It has its own `app-sandbox` entitlement and the same App Group as the app, and no `inherit` entitlement. No network entitlement.
-- **Read model.** While the bridge is on for a budget, the app writes `ai-view.sqlite` into `<group container>/bridge/<budget id>/` after each commit (debounced to one write per second). Each version is a new file in rollback-journal mode (`journal_mode=DELETE`, never WAL), fully written and fsynced, then renamed over the old one. Because a version is never modified after the rename, the helper can open it read-only with `immutable=1` and needs no `-shm` access. `immutable=1` on a WAL file would miss un-checkpointed pages, which is why the read model is never WAL. The helper re-opens when the file is replaced.
+- **Binary.** `veritas-mcp`, a Rust binary from a new crate, inside the app at `Veritas.app/Contents/MacOS/veritas-mcp`. It has its own `app-sandbox` entitlement, the same shared bridge folder as the app (see "The shared folder" below), and no `inherit` entitlement. No network entitlement.
+- **Read model.** While the bridge is on for a budget, the app writes `ai-view.sqlite` into `<shared folder>/bridge/<budget id>/` after each commit (debounced to one write per second). Each version is a new file in rollback-journal mode (`journal_mode=DELETE`, never WAL), fully written and fsynced, then renamed over the old one. Because a version is never modified after the rename, the helper can open it read-only with `immutable=1` and needs no `-shm` access. `immutable=1` on a WAL file would miss un-checkpointed pages, which is why the read model is never WAL. The helper re-opens when the file is replaced.
 - **What the read model holds.** The snapshot data under the bridge's redaction settings; a transactions table limited like the snapshot (the range the user picks in Settings, default 3 months, at most 2,000 rows); and a `proposal_status` table the app keeps current: each proposal's id, source, state (pending, approved, rejected, stale, refused), per-change states, and the count of pending proposals from the bridge. `proposal_status` and the 20-pending cap read this table.
-- **Inbox.** `propose` validates the proposal in the helper (the same Rust code as the app), checks the pending count in `proposal_status`, and writes it to `<group container>/bridge/<budget id>/inbox/<uuid>.json` by temp file and rename. The app watches the folder and **re-validates every file from scratch**: size, schema, version, limits, references and the pending cap, because any member of the App Group (or an unsandboxed process of the same user) can write there. A file that fails is moved to `refused/`, recorded in `proposal_status` with the reason, and never shown as a proposal. A file that passes moves into the native inbox table and is deleted. Nothing the helper writes is applied without the user.
+- **Inbox.** `propose` validates the proposal in the helper (the same Rust code as the app), checks the pending count in `proposal_status`, and writes it to `<shared folder>/bridge/<budget id>/inbox/<uuid>.json` by temp file and rename. The app watches the folder and **re-validates every file from scratch**: size, schema, version, limits, references and the pending cap, because the helper, or any unsandboxed process of the same user, can write there. A file that fails is moved to `refused/`, recorded in `proposal_status` with the reason, and never shown as a proposal. A file that passes moves into the native inbox table and is deleted. Nothing the helper writes is applied without the user.
 - **Protocol.** Answers both eras through `rmcp` (approved for this helper binary only): 2026-07-28 (`server/discover`, per-request version) and legacy `initialize` for 2025-11-25 clients. Tools, plus the resource and prompt listed below.
 - **Tools.** Reads, annotated read-only: `budget_month`, `accounts`, `goals`, `bills`, `net_profit`, `transactions` (filters by account, category, date range and text; at most 200 rows per call), `proposal_format`. One write: `propose` (returns the proposal id and per-change validation). `proposal_status` reports pending, approved, rejected or stale. There is no apply tool.
 - **Every answer** carries `asOf` and says when the app is closed and the data may be stale.
 - **Resources and prompts.** The current snapshot as a resource, and the proposal instructions as a prompt.
-- **Setup in the app.** Settings › AI › Other AI apps: off by default, per budget. The user picks the redaction level (same defaults as the snapshot) and copies a config snippet for Claude Desktop or any client: `command` is the helper's path and `args` is `["--budget", "<budget id>"]`. The helper serves only that budget, and refuses to start with a clear stderr message when the id is unknown or its bridge is off. Each budget with the bridge on gets its own snippet and its own entry in the client. No `.mcpb` bundle for now. Turning it off deletes the budget's `bridge/` folder, so a client configured earlier finds nothing.
+- **Setup in the app.** Magic Money › Connect: off by default, per budget. The user picks the redaction level (same defaults as the snapshot) and copies a config snippet for Claude Desktop or any client: `command` is the helper's path and `args` is `["--budget", "<budget id>"]`. The helper serves only that budget, and refuses to start with a clear stderr message when the id is unknown or its bridge is off. Each budget with the bridge on gets its own snippet and its own entry in the client. No `.mcpb` bundle for now. Turning it off deletes the budget's `bridge/` folder, so a client configured earlier finds nothing.
 - **Access log.** The helper appends each tool call (name, time, row count, no data) to `bridge/<budget id>/access.log`. The app shows "Last read by an AI app 2 minutes ago" and the log.
 
 ### 4. Threat model
@@ -104,11 +104,19 @@ Facts checked 2026-12-05:
 
 Mo Nee is unchanged: on-device (Foundation Models), off by default, read-only, answering under `docs/finance/assistant.md`, narrating Wrapped, explaining forecasts. It doesn't use the bridge and doesn't file proposals. D11's "on-device only" stays true for anything that runs inside Veritas; Veritas itself still makes no network calls. R-AI-1's "nothing leaves the device" becomes "nothing leaves the device unless you export it or connect an AI app" (Ryan, 2026-12-05; PLAN §4.7 updated). Mo Nee does not file proposals; that is revisited after the inbox ships.
 
+### The shared folder (amended 2026-12-21)
+
+The bridge was first planned in the App Group `app.veritas`. On macOS 27 containermanagerd refuses a group container to an ad-hoc build outright ("Group containers identifiers should be prefixed by requestor's team ID"), so the presence lock failed with EPERM and the bridge never started.
+
+The app and the helper now share `~/Library/Application Support/Veritas Bridge/` through `com.apple.security.temporary-exception.files.home-relative-path.read-write`, and nothing else outside their sandboxes. The folder holds only the bridge, so the grant can't reach working copies, backups or any other Veritas data. Each budget's presence lock keeps one window writing at a time. Debug builds used to share the folder too; since 2026-12-21 they write `debug/bridge/` inside it, because a killed UI test run left its stub budget where AI apps could see it (docs/ai/bridge.md has the `--root` for a Debug build).
+
+One thing changed in kind. macOS 15 and later prompted before another app opened a group container. Nothing prompts for a folder in Application Support. This threat model already assumes an unsandboxed process of the same user can read everything the person can, so the read model's redaction and the inbox's re-validation are the protection, as before. `docs/ai/bridge.md` has the details.
+
 ## Consequences
 
 - Any AI can help without Veritas holding an API key or talking to a network.
 - Every change from any AI goes through one inbox, one validation path and undo.
-- The bridge depends on an App Group, which depends on a real Team ID for a prompt-free experience.
+- The bridge depends on a temporary sandbox exception for one folder, which the Mac App Store would reject. A Team ID would let it move back to an App Group.
 - The read model is a second, redacted copy of budget data on disk while the bridge is on.
 
 ## Migration plan
@@ -117,7 +125,7 @@ Mo Nee is unchanged: on-device (Foundation Models), off by default, read-only, a
 |---|---|---|
 | 1 | Snapshot export with redaction (a) | Additive, no new entitlement |
 | 2 | Proposal format, schema, prompt, paste import, the inbox with per-change approval and undo (b) | Additive. The inbox is a native table (needs D85 Phase B) |
-| 3 | `veritas-mcp`, the read model and the inbox folder (c), behind Settings, off by default | Needs the App Group entitlement. Until Ryan has a Team ID, dev builds get macOS's group-container prompt, which Ryan accepted |
+| 3 | `veritas-mcp`, the read model and the inbox folder (c), behind Settings, off by default | Needs the shared bridge folder's sandbox exception on the app and the helper. No Team ID needed |
 | 4 | Ship the bridge to others once Veritas is Developer ID signed with a Team-ID-prefixed group | Distribution only |
 
 ## Risks

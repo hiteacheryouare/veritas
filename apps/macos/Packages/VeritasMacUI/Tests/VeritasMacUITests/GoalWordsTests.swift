@@ -30,11 +30,18 @@ struct GoalWordsTests {
 	@Test func noHistoryIsNeutralAndNothingAddedIsAWarning() {
 		let fresh = GoalWords(active(pace: .noHistory(neededMonthly: 7_600)), format: MoneyFormat(), thisMonth: november)
 		#expect(fresh.note == "Budget $76.00 a month")
-		#expect(fresh.detail == "No ETA yet")
+		#expect(fresh.detail == "Too soon to say when")
 		#expect(fresh.tone == .neutral)
 		let stalled = GoalWords(active(pace: .notAdding(neededMonthly: 7_600)), format: MoneyFormat(), thisMonth: november)
 		#expect(stalled.note == "Nothing is being added")
 		#expect(stalled.tone == .low)
+	}
+
+	@Test func aPacePastOneHundredYearsIsNotCalledNothing() {
+		let slow = GoalWords(active(pace: .tooSlow(neededMonthly: 7_600)), format: MoneyFormat(), thisMonth: november)
+		#expect(slow.note == "More than 100 years away at this pace")
+		#expect(slow.detail == "Budget $76.00 a month")
+		#expect(slow.tone == .low)
 	}
 
 	@Test func withoutAPaceTheSuggestionAndTargetShow() {
@@ -74,11 +81,11 @@ struct GoalWordsTests {
 
 	@Test func aReachedGoalSpentPastZeroReadsOverAndOneWithMoneyLeftReadsLeft() {
 		let over = GoalWords(StubBudget.goal("tires", "Winter tires", target: 85_000, available: -2_000, date: nil, state: .reachedSpent, spent: 87_000), format: MoneyFormat())
-		#expect(over.note == "Reached → Spent, overspent")
+		#expect(over.note == "Reached, then overspent")
 		#expect(over.tone == .overspent)
 		#expect(over.detail == "$870.00 spent, \u{2212}$20.00 over")
 		let left = GoalWords(StubBudget.goal("tires", "Winter tires", target: 85_000, available: 2_000, date: nil, state: .reachedSpent, spent: 83_000), format: MoneyFormat())
-		#expect(left.note == "Reached → Spent")
+		#expect(left.note == "Reached and spent")
 		#expect(left.tone == .available)
 		#expect(left.detail == "$830.00 spent, $20.00 left")
 	}

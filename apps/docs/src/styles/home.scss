@@ -10,6 +10,9 @@ html:has(body.home) { scroll-padding-top: $bar-height; }
   h1, h2, h3, p, figure, dl, dd, ol { margin: 0; }
   ol { padding: 0; list-style: none; }
 
+  .download:focus-visible, a:focus-visible { outline-color: var(--focus); }
+  .band.paper, .band.surface { --focus: var(--secondary); }
+
   h1, h2, h3 {
     font-weight: 800;
     letter-spacing: -0.03em;
@@ -43,7 +46,38 @@ html:has(body.home) { scroll-padding-top: $bar-height; }
     gap: 0.75rem 1.25rem;
   }
 
-  .requirement { color: var(--on-indigo-soft); font-size: 0.95rem; }
+  .text-link {
+    color: var(--on-indigo);
+    font-weight: 600;
+    text-underline-offset: 0.25em;
+    text-decoration-thickness: 1px;
+
+    &:hover { text-decoration-thickness: 2px; }
+  }
+
+  .band { padding-block: clamp(4.5rem, 9vw, 7.5rem); }
+  .band.paper { background: var(--paper); color: var(--ink); }
+  .band.surface { background: var(--surface); color: var(--ink); }
+  .band.deep { background: #170e6b; color: var(--on-indigo); }
+
+  .band h2 {
+    font-size: clamp(2.2rem, 4.8vw, 4rem);
+    line-height: 0.98;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  .band.paper h2, .band.surface h2 { color: var(--indigo); }
+
+  .band-lede {
+    font-size: clamp(1.1rem, 1.5vw, 1.3rem);
+    max-width: 42ch;
+    margin-top: 1.5rem;
+  }
+
+  .band.paper .band-lede, .band.surface .band-lede { color: var(--ink-soft); }
+
+  .band.paper .text-link, .band.surface .text-link { color: var(--indigo); }
 
   .window {
     background: var(--window);

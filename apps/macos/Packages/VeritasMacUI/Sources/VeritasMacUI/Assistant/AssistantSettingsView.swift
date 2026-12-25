@@ -2,10 +2,10 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Settings › AI: the app-wide opt-in, off by default (R-AI-1).
+/// Settings › Magic Money: the app-wide opt-in, off by default (R-AI-1).
 struct AssistantSettingsView: View {
-	static let toggleTitle = "Answer questions about your budget"
-	static let scope = "Sees reports, budgets, accounts, goals and tax totals."
+	static let toggleTitle = "Let Mo Nee answer questions about your budget"
+	static let scope = "Mo Nee can see reports, budgets, accounts, goals and tax totals."
 
 	@Bindable var settings: AssistantSettings
 
@@ -14,7 +14,7 @@ struct AssistantSettingsView: View {
 			GroupedRows {
 				LabeledRow(Self.toggleTitle) {
 					Toggle(Self.toggleTitle, isOn: $settings.isOn)
-						.toggleStyle(.switch)
+						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
 						.disabled(!settings.canTurnOn)
 						.accessibilityIdentifier("settings.assistant")

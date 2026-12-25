@@ -10,9 +10,9 @@ import VeritasKit
 /// editor off screen or force the window wider than the detail column.
 @MainActor
 struct ReportLayoutTests {
-	/// The detail column in the smallest window (900) beside the default
-	/// sidebar. Dragging the sidebar wider stops at the detail's minimum.
-	static let narrowest: CGFloat = 900 - Size.sidebar - 1
+	/// The detail column in the smallest window beside the default sidebar.
+	/// Dragging the sidebar wider stops at the detail's minimum.
+	static let narrowest: CGFloat = WorkspaceWindow.minimumSize.width - Size.sidebar - 1
 	/// Full screen on a 1440-point display beside the default sidebar.
 	static let fullScreen: CGFloat = 1190
 	static let november = Month(year: 2026, month: 11)

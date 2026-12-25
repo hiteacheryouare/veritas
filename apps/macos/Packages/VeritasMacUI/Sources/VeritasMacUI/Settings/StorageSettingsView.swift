@@ -38,15 +38,13 @@ struct StorageSettingsView: View {
 		.frame(maxWidth: 640, alignment: .leading)
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.task { await storage.load() }
-		.alert(
-			removing.map { BackupWords.Storage.removeTitle($0.name) } ?? "",
-			isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-			presenting: removing
+		.takeoverConfirm(
+			item: $removing,
+			title: { BackupWords.Storage.removeTitle($0.name) },
+			message: { storage.confirmationMessage($0) },
+			cancelTakesReturn: true
 		) { budget in
-			Button(BackupWords.Storage.removeConfirm, role: .destructive) { Task { await storage.remove(budget) } }
-			Button("Cancel", role: .cancel) {}
-		} message: { budget in
-			Text(storage.confirmationMessage(budget))
+			ConfirmButton(BackupWords.Storage.removeConfirm, role: .destructive) { Task { await storage.remove(budget) } }
 		}
 	}
 

@@ -61,7 +61,7 @@ struct ReportWordsTests {
 		labels.deleted = true
 		labels.archived = false
 		#expect(ReportWords.category("Old Gym", labels: labels) == "(deleted) Old Gym (hidden)")
-		#expect(ReportWords.category("", labels: ReportLabels(hidden: false, archived: false, deleted: false, closedGoal: false, needsReview: true)) == "Uncategorized (needs review)")
+		#expect(ReportWords.category("", labels: ReportLabels(hidden: false, archived: false, deleted: false, closedGoal: false, needsReview: true)) == "Uncategorized")
 		var goal = none
 		goal.closedGoal = true
 		#expect(ReportWords.category("Vet bill", labels: goal) == "Vet bill (closed goal)")
@@ -77,7 +77,7 @@ struct ReportWordsTests {
 		let unallocated = SankeyNode(key: SankeyNodeKey(kind: .unallocated, id: nil), name: "", value: 100, labels: none, count: 9, column: 2)
 		#expect(ReportWords.drillAction(for: unallocated) == "Show income and outflow totals")
 		let uncategorized = SankeyNode(key: SankeyNodeKey(kind: .categoryGroup, id: nil), name: "", value: 100, labels: none, count: 2, column: 2)
-		#expect(ReportWords.node(uncategorized) == "Uncategorized (needs review)")
+		#expect(ReportWords.node(uncategorized) == "Uncategorized")
 	}
 }
 
@@ -270,7 +270,7 @@ struct NetProfitModelTests {
 		let model = await open()
 		model.toggle(.expenses)
 		let titles = model.rows.map(\.title)
-		#expect(Array(titles.prefix(4)) == ["Income", "Expenses", "Rent", "Uncategorized (needs review)"])
+		#expect(Array(titles.prefix(4)) == ["Income", "Expenses", "Rent", "Uncategorized"])
 		let uncategorized = model.rows[3]
 		#expect(uncategorized.cells.map(\.amount) == [-400_00, 0, -400_00])
 		#expect(uncategorized.cells[2].drill == .netProfit(first: "2026-10-01", last: "2026-11-30", line: .expenses, category: .uncategorized))
@@ -467,7 +467,7 @@ struct StandardReportTests {
 
 	@Test func spendingByCategoryKeepsRefundsAndAddsUpToExpenses() async {
 		let model = await open(.spendingByCategory)
-		#expect(model.spending.map(\.title) == ["Rent", "Uncategorized (needs review)"])
+		#expect(model.spending.map(\.title) == ["Rent", "Uncategorized"])
 		#expect(model.spending.map(\.amount) == [5_880_00, -400_00])
 		#expect(model.spendingTotal == model.spending.map(\.amount).reduce(0, +))
 	}
@@ -588,7 +588,7 @@ struct DashboardEditingTests {
 		model.draft?.settings.name = "Dining"
 		model.draft?.conditions = [RuleCondition(field: .category, op: .is, value: .id(id: "dining"))]
 		#expect(await model.save())
-		#expect(session.edits == ["report Dining [\"Category is\"]"])
+		#expect(session.edits == ["report Dining [\"Envelope is\"]"])
 		#expect(model.choice == .custom(id: "r2"))
 	}
 }
@@ -626,10 +626,10 @@ struct OwnersEquityLinesTests {
 		func document(_ unexplained: Int64?) -> StatementDocument {
 			StatementDocument(kind: .ownersEquity, entity: "Home", basis: "January 2026", lines: [], unexplained: unexplained)
 		}
-		#expect(document(1_000).notice(format: format) == "The lines above are $10.00 short of closing equity. Check the audit.")
-		#expect(document(-1_000).notice(format: format) == "The lines above are $10.00 over closing equity. Check the audit.")
+		#expect(document(1_000).notice(format: format) == "The lines above are $10.00 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(document(-1_000).notice(format: format) == "The lines above are $10.00 over closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
 		#expect(document(nil).notice(format: format) == nil)
-		#expect(document(-50_050).notice(format: .yen) == "The lines above are ¥501 over closing equity. Check the audit.")
+		#expect(document(-50_050).notice(format: .yen) == "The lines above are ¥501 over closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
 	}
 
 	/// CLS-12.24: with decimals hidden the gap rounds up, on a 2-place currency as on a 0-place one.
@@ -638,11 +638,11 @@ struct OwnersEquityLinesTests {
 			StatementDocument(kind: .ownersEquity, entity: "Home", basis: "January 2026", lines: [], unexplained: unexplained)
 		}
 		let hidden = MoneyFormat(hidesDecimals: true)
-		#expect(document(101).notice(format: hidden) == "The lines above are $2 short of closing equity. Check the audit.")
-		#expect(document(-101).notice(format: hidden) == "The lines above are $2 over closing equity. Check the audit.")
-		#expect(document(100).notice(format: hidden) == "The lines above are $1 short of closing equity. Check the audit.")
-		#expect(document(1).notice(format: hidden) == "The lines above are $1 short of closing equity. Check the audit.", "never $0")
-		#expect(document(101).notice(format: MoneyFormat()) == "The lines above are $1.01 short of closing equity. Check the audit.")
-		#expect(document(49).notice(format: .yen) == "The lines above are ¥1 short of closing equity. Check the audit.")
+		#expect(document(101).notice(format: hidden) == "The lines above are $2 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(document(-101).notice(format: hidden) == "The lines above are $2 over closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(document(100).notice(format: hidden) == "The lines above are $1 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(document(1).notice(format: hidden) == "The lines above are $1 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.", "never $0")
+		#expect(document(101).notice(format: MoneyFormat()) == "The lines above are $1.01 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(document(49).notice(format: .yen) == "The lines above are ¥1 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
 	}
 }

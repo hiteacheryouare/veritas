@@ -8,7 +8,7 @@ struct BudgetHabitsTool: AssistantTool {
 	let context: AssistantContext
 	var caveats = CaveatSwitch()
 	let name = "budgetHabits"
-	let description = "Categories over their monthly budget in most of the last 3 months."
+	let description = "Envelopes over their monthly budget in most of the last 3 months."
 
 	struct Arguments {}
 
@@ -45,7 +45,7 @@ struct WhatMoNeeAnswersTool: AssistantTool {
 enum HabitsText {
 	static let noHistory = "Budget habits: no complete month of history yet."
 	static let basis = "Activity and budgeted are the Budget screen's figures for each month. Carryover is not counted."
-	static let disclosure = "Hidden categories, goal categories and months with no budget aren't included."
+	static let disclosure = "Hidden envelopes, goal envelopes and months with no budget aren't included."
 
 	/// AI-11.7: `withCaveats` is true only for a question that asked how the
 	/// figures are worked out or what is left out.
@@ -59,17 +59,17 @@ enum HabitsText {
 			let month = habits.months.first.map(ReportPeriod.monthYear) ?? ""
 			return "Budget habits: only 1 complete month of history (\(month)), so there is no pattern to report yet."
 		case .noBudgets:
-			return (["No category has a monthly budget in \(range), so there is nothing to compare."] + (withCaveats ? [disclosure] : [])).joined(separator: "\n")
+			return (["No envelope we can compare has a monthly budget in \(range), so there is nothing to compare."] + (withCaveats ? [disclosure] : [])).joined(separator: "\n")
 		case .nothingOver(let largest):
 			let names = labels(largest)
-			return (["Budget habits, \(range): no category ran over its monthly budget in most months.", "Largest categories by average activity:"]
+			return (["Budget habits, \(range): no envelope ran over its monthly budget in most months.", "Largest envelopes by average activity:"]
 				+ largest.map { "\(names[$0.categoryId] ?? AssistantNames.line($0.name)): average activity \(amount($0.averageActivity)) a month against \(amount($0.averageBudgeted)) budgeted." }
 				+ [disclosure] + (withCaveats ? [basis] : [])).joined(separator: "\n")
 		case .over(let qualifying, let shown, let suggestion, let suggestionMonths):
 			let names = labels(shown)
 			var text = [qualifying == 1
-				? "Budget habits, \(range): 1 category ran over its monthly budget in most months."
-				: "Budget habits, \(range): \(qualifying) categories ran over their monthly budget in most months."]
+				? "Budget habits, \(range): 1 envelope ran over its monthly budget in most months."
+				: "Budget habits, \(range): \(qualifying) envelopes ran over their monthly budget in most months."]
 			text += overLines(shown, format: format)
 			if Int(qualifying) > shown.count { text.append("Showing the \(shown.count) largest of \(qualifying).") }
 			if let top = shown.first {

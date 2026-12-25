@@ -246,8 +246,13 @@ pub fn resolve_tax_year(text: String, today: String) -> Result<TaxYearResolution
 	})
 }
 
+/// AI-15: whether these words, alone, name a period `resolve_period` reads.
+pub(crate) fn names_period(text: &str, today: CivilDate) -> bool {
+	matches!(span(text, today), Ok(Some(_)))
+}
+
 /// AI-6.9: a `today` that isn't a date in `YEARS` is the app's bug.
-fn checked_today(today: &str) -> Result<CivilDate, CoreError> {
+pub(crate) fn checked_today(today: &str) -> Result<CivilDate, CoreError> {
 	let today = civil_date(today)?;
 	if YEARS.contains(&today.year()) {
 		Ok(today)

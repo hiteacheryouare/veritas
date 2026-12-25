@@ -7,71 +7,88 @@ import VeritasKit
 struct LessonStep: View {
 	let flow: OnboardingFlow
 	let advance: () -> Void
+	var showsBoard = true
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
 
 	private var lesson: PaycheckLesson { flow.lesson }
 
 	var body: some View {
-		LessonView(lesson: lesson, celebrates: celebrates, isReplay: false, finish: advance)
+		LessonView(lesson: lesson, celebrates: celebrates, isReplay: false, showsBoard: showsBoard, finish: advance)
 	}
 }
 
-/// The lesson on its own, for the onboarding step and for Help's replay.
+/// The lesson's words and buttons. Beside the two-pane onboarding the board
+/// sits in the preview pane; everywhere else it sits under the words.
 struct LessonView: View {
 	let lesson: PaycheckLesson
 	let celebrates: Bool
 	let isReplay: Bool
+	var showsBoard = true
 	let finish: () -> Void
-	@State private var note: String?
-	@State private var targeted: String?
-	private let format = MoneyFormat(locale: Locale(identifier: "en_US"))
 
 	var body: some View {
-		StepScroll(width: 760) {
-			SaysText(lesson.isComplete ? OnboardingWords.Lesson.doneTitle : OnboardingWords.Lesson.title)
-			SaysLine(lesson.isComplete ? OnboardingWords.Lesson.doneLine : OnboardingWords.Lesson.line)
+		StepScroll {
+			StepHeading(title: lesson.isComplete ? OnboardingWords.Lesson.doneTitle : OnboardingWords.Lesson.title, line: lesson.isComplete ? OnboardingWords.Lesson.doneLine : OnboardingWords.Lesson.line)
 			if lesson.isComplete {
 				SaysLine(OnboardingWords.Lesson.overspendLine)
 			}
-			paycheckCard
-			LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Spacing.s3)], spacing: Spacing.s3) {
-				ForEach(lesson.envelopes) { envelope in
-					envelopeTile(envelope)
-				}
+			if showsBoard {
+				LessonBoard(lesson: lesson, celebrates: celebrates)
 			}
-			Text(lesson.isComplete ? "" : note ?? OnboardingWords.Lesson.clickNote)
-				.font(.text(.body))
-				.foregroundStyle(.textSecondary)
-				.frame(minHeight: 20, alignment: .leading)
-				.accessibilityIdentifier("onboarding.lesson.note")
 		} actions: {
-			HStack(spacing: Spacing.s4) {
-				Button(buttonTitle, action: finish)
-					.primaryAction()
-					.accessibilityIdentifier("onboarding.continue")
-				if lesson.isComplete, let url = LearnArticle.zeroSumBudgeting {
-					Link(LearnArticle.linkTitle, destination: url)
-						.buttonStyle(.accentLink)
-						.accessibilityIdentifier("onboarding.lesson.learn")
-				}
+			if lesson.isComplete, let url = LearnArticle.zeroSumBudgeting {
+				Link(LearnArticle.linkTitle, destination: url)
+					.buttonStyle(.accentLink)
+					.accessibilityIdentifier("onboarding.lesson.learn")
 			}
-		}
-		.overlay { ConfettiBurstView(trigger: celebrates ? lesson.completions : 0, originY: 300) }
-		.onChange(of: lesson.lastPlaced) { _, placed in
-			guard let placed else { return }
-			if lesson.isComplete {
-				note = nil
-				AccessibilityNotification.Announcement("\(OnboardingWords.Lesson.doneTitle) \(ToBudgetWords.allAssigned)").post()
-			} else {
-				note = OnboardingWords.Lesson.note(placedInto: placed) ?? (lesson.envelopesLeft == 1 ? OnboardingWords.Lesson.oneLeft : nil)
-				AccessibilityNotification.Announcement("\(note ?? "") \(OnboardingWords.Lesson.toBudget) \(format.currency(lesson.toBudget))").post()
-			}
+			Button(buttonTitle, action: finish)
+				.primaryAction()
+				.accessibilityIdentifier("onboarding.continue")
 		}
 	}
 
 	private var buttonTitle: String {
 		if isReplay { return lesson.isComplete ? OnboardingWords.Chrome.close : OnboardingWords.Lesson.skip }
 		return lesson.isComplete ? OnboardingWords.Lesson.next : OnboardingWords.Lesson.skip
+	}
+}
+
+/// The sample paycheck and its envelopes, with the note that follows each drop.
+struct LessonBoard: View {
+	let lesson: PaycheckLesson
+	let celebrates: Bool
+	@State private var note: String?
+	@State private var targeted: String?
+	private let format = MoneyFormat(locale: Locale(identifier: "en_US"))
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s5) {
+			paycheckCard
+			LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Spacing.s3)], spacing: Spacing.s3) {
+				ForEach(lesson.envelopes) { envelope in
+					envelopeTile(envelope)
+				}
+			}
+			Text(lesson.isComplete ? "" : note ?? "")
+				.font(.text(.body))
+				.foregroundStyle(.textSecondary)
+				.frame(minHeight: 20, alignment: .leading)
+				.accessibilityIdentifier("onboarding.lesson.note")
+			Text(OnboardingWords.Lesson.sample)
+				.font(.text(.caption))
+				.foregroundStyle(.textTertiary)
+		}
+		.overlay { ConfettiBurstView(trigger: celebrates ? lesson.completions : 0, originY: 120) }
+		.onChange(of: lesson.lastPlaced) { _, placed in
+			guard let placed else { return }
+			if lesson.isComplete {
+				note = nil
+				AccessibilityNotification.Announcement("\(OnboardingWords.Lesson.doneTitle). \(ToBudgetWords.allAssigned)").post()
+			} else {
+				note = OnboardingWords.Lesson.note(placedInto: placed) ?? (lesson.envelopesLeft == 1 ? OnboardingWords.Lesson.oneLeft : nil)
+				AccessibilityNotification.Announcement("\(note ?? "") \(ToBudgetWords.label(.positive)) \(format.currency(lesson.toBudget))").post()
+			}
+		}
 	}
 
 	private var paycheckCard: some View {
@@ -80,7 +97,7 @@ struct LessonView: View {
 			RoundedRectangle(cornerRadius: Radius.panel).fill(done ? Color.toBudgetDone : Color.accentFill)
 			HStack(spacing: Spacing.s4) {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
-					Text(OnboardingWords.Lesson.toBudget)
+					Text(ToBudgetWords.label(.positive))
 						.font(.text(.heading, weight: .semibold))
 					if done {
 						HStack(spacing: Spacing.s3) {
@@ -107,25 +124,15 @@ struct LessonView: View {
 		.fixedSize(horizontal: false, vertical: true)
 		.motion(.sheet, value: done)
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("\(OnboardingWords.Lesson.toBudget) \(format.currency(lesson.toBudget))")
+		.accessibilityLabel("\(ToBudgetWords.label(.positive)) \(format.currency(lesson.toBudget))")
 		.accessibilityIdentifier("onboarding.lesson.toBudget")
 	}
 
 	private var coin: some View {
-		Text(format.wholeCurrency(lesson.toBudget))
-			.font(.figures(.heading, weight: .bold))
-			.padding(.horizontal, Spacing.s4)
-			.frame(height: Size.control + Spacing.s2)
-			.foregroundStyle(Color.accent)
-			.background(Color.textOnAccent, in: .capsule)
+		PaycheckCoin(amount: format.wholeCurrency(lesson.toBudget))
 			.shadow(color: .shadow, radius: 8, y: 3)
 			.draggable(LessonDrag.paycheck) {
-				Text(format.wholeCurrency(lesson.toBudget))
-					.font(.figures(.heading, weight: .bold))
-					.padding(.horizontal, Spacing.s4)
-					.frame(height: Size.control + Spacing.s2)
-					.foregroundStyle(Color.accent)
-					.background(Color.textOnAccent, in: .capsule)
+				PaycheckCoin(amount: format.wholeCurrency(lesson.toBudget))
 			}
 			.accessibilityLabel("Paycheck, \(format.currency(lesson.toBudget))")
 			.accessibilityHint("Drag onto an envelope, or click an envelope")
@@ -199,5 +206,20 @@ private struct DrainFill: View {
 				}
 			}
 			.accessibilityHidden(true)
+	}
+}
+
+/// The To Budget card's pairing turned over: its on-fill as the coin and its
+/// fill as the figures, so the coin reads at the card's own contrast in every accent.
+struct PaycheckCoin: View {
+	let amount: String
+
+	var body: some View {
+		Text(amount)
+			.font(.figures(.heading, weight: .bold))
+			.padding(.horizontal, Spacing.s4)
+			.frame(height: Size.control + Spacing.s2)
+			.foregroundStyle(Color.accentFill)
+			.background(Color.textOnAccent, in: .capsule)
 	}
 }

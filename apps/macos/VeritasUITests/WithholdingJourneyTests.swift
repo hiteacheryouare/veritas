@@ -57,6 +57,15 @@ final class WithholdingJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testANewcomerSeesTheOfferExplainItself() {
+		let app = openChecking(["-experienceLevel", "new"])
+		_ = addGrossPaycheck(in: app)
+		let offer = app.descendants(matching: .any)["sheet.withholding"]
+		XCTAssertTrue(offer.waitForExistence(timeout: 10))
+		XCTAssertTrue(offer.descendants(matching: .any)["explainer"].firstMatch.exists, "a sheet the window presents explains itself too")
+	}
+
+	@MainActor
 	func testAPlainTransactionOffersNothing() {
 		let app = openChecking()
 		app.typeKey("n", modifierFlags: .command)
@@ -93,8 +102,7 @@ final class WithholdingJourneyTests: XCTestCase {
 		let pickers = lines.popUpButtons
 		XCTAssertEqual(pickers.count, 3, "one envelope picker for each line")
 		for (index, line) in [("Paycheck", "4000.00"), ("Savings", "-1000.00"), ("Investments", "-656.00")].enumerated() {
-			pickers.element(boundBy: index).click()
-			app.menuItems[line.0].click()
+			pickers.element(boundBy: index).choose(line.0)
 			let field = amounts.element(boundBy: index + 1)
 			field.click()
 			field.typeKey("a", modifierFlags: .command)
@@ -105,8 +113,8 @@ final class WithholdingJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	private func openChecking() -> XCUIApplication {
-		let app = XCUIApplication.veritas(stub: "open")
+	private func openChecking(_ arguments: [String] = []) -> XCUIApplication {
+		let app = XCUIApplication.veritas(stub: "open", arguments)
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("account.checking").click()
 		XCTAssertTrue(app.screen("register").waitForExistence(timeout: 5))

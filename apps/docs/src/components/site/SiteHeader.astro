@@ -1,0 +1,103 @@
+---
+import lockup from "../../../../../design/brand/svg/lockup-horizontal.svg?raw";
+import { inlineSvg } from "../../lib/svg.ts";
+import { withBase } from "../../lib/url.ts";
+
+interface Props {
+  current?: "guide" | "learn" | "download" | "privacy";
+  floating?: boolean;
+}
+
+const { current, floating = false } = Astro.props;
+const logo = inlineSvg(lockup, { "aria-hidden": "true" }, { coin: "coin", wordmark: "word" });
+const links = [
+  { id: "guide", label: "Guide", href: withBase("/guide/") },
+  { id: "learn", label: "Learn", href: withBase("/learn/") },
+] as const;
+---
+
+<header class:list={["site-header", { floating }]}>
+  <a class="logo" href={withBase("/")} aria-label="Veritas home" set:html={logo} />
+  <nav aria-label="Site">
+    {links.map((l) => (
+      <a href={l.href} aria-current={l.id === current ? "true" : undefined}>{l.label}</a>
+    ))}
+    <a class="get" href={withBase("/download/")} aria-current={current === "download" ? "page" : undefined}>Download</a>
+  </nav>
+</header>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .site-header {
+    --focus: var(--mint);
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    height: 3.75rem;
+    padding-inline: max(1rem, calc((100% - 84rem) / 2));
+    background: var(--indigo);
+    color: var(--on-indigo);
+  }
+
+  .floating {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    height: $bar-height;
+    padding-inline: max(1rem, calc((100% - 77.5rem) / 2));
+    background: color-mix(in srgb, var(--indigo) 90%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  }
+
+  .logo {
+    color: var(--on-indigo);
+    line-height: 0;
+
+    :global(svg) { height: 1.5rem; width: auto; overflow: visible; }
+
+    @include below(480px) { :global(svg) { height: 1.2rem; } }
+
+    @include motion {
+      :global(.coin) {
+        animation: coin-in 900ms cubic-bezier(.2, .9, .25, 1) both;
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+    }
+  }
+
+  .floating .logo :global(svg) { height: 1.75rem; @include below(480px) { height: 1.3rem; } }
+
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem 1.5rem;
+    font-size: 0.98rem;
+    font-weight: 600;
+
+    @include below(420px) { gap: 0.25rem 1rem; }
+  }
+
+  a { color: var(--on-indigo-soft); text-decoration: none; }
+  a:hover, a[aria-current] { color: var(--on-indigo); }
+  nav > a:not(.get)[aria-current] { text-decoration: underline; text-underline-offset: 0.45em; text-decoration-thickness: 2px; }
+
+  .get {
+    padding: 0.45rem 1rem;
+    border-radius: 999px;
+    background: var(--on-indigo);
+    color: var(--indigo);
+
+    &:hover, &[aria-current] { color: var(--indigo); background: var(--surface); }
+
+    @include below(420px) { padding: 0.35rem 0.75rem; }
+  }
+
+  @keyframes coin-in {
+    from { transform: rotate(-160deg) scale(0.4); opacity: 0; }
+  }
+</style>

@@ -9,10 +9,10 @@ Keyboard flows, the arithmetic field and motion.
 | ⌘K | Command palette: "Go to account", "New bill", "Move money", any envelope, any screen |
 | ⌘N | Quick entry sheet, from anywhere. The Budget toolbar's Add transaction button does the same |
 | ⌘← / ⌘→ | Previous / next month on Budget, Net Profit, Sankey and the register's month filter |
-| ⌘1 … ⌘6 | Budget, Accounts, Bills, Goals, Reports, Insights |
+| ⌘1 … ⌘8 | The sidebar's sections, in the order the sidebar shows them |
 | ⌘F | Search the current list |
 | ⌘, | Settings popup |
-| Esc | Close the top sheet or popover, the Settings popup, or leave edit mode |
+| Esc | Close the top takeover dialog or popover, or leave edit mode |
 
 ## Steppers
 
@@ -20,7 +20,7 @@ Keyboard flows, the arithmetic field and motion.
 - The middle is plain text. Where a control already lived there it stays in the middle: the period button on Statements (opens the period chooser) and the year menu on Tax.
 - Wrapped's arrows are the large size, centred under the spread, with the spread's title between them.
 - On Budget and Sankey the window title is the screen name, so the stepper alone names the month or period.
-- The label reserves the width of the longest text it can show, so the arrows stay put as it changes. Each arrow's help names its shortcut: "Previous month (⌘←)", and "Previous spread (←)" on Wrapped.
+- The label reserves the width of the longest text it can show, so the arrows stay put as it changes. Each arrow's help names its shortcut: "Previous Month (⌘←)", and "Previous spread (←)" on Wrapped.
 - Wrapped's spread leaves room for the stepper beneath it. Its narrow stacked layout keeps plain Previous and Next buttons.
 - ⌘← / ⌘→, the arrow ids and the disabled states are unchanged.
 
@@ -30,7 +30,7 @@ Keyboard flows, the arithmetic field and motion.
 - ↑ / ↓ move the selection between envelope rows. Group heads are skipped.
 - ⌥↑ / ⌥↓ jump to the previous or next group.
 - Return, or typing any digit or operator, opens the Budgeted field of the selected row.
-- ⌘D toggles Dense. It keeps the selection and the scroll position.
+- ⇧⌘D toggles Dense. It keeps the selection and the scroll position.
 - Move budget opens with the selected envelope as From.
 
 ## Arithmetic fields
@@ -62,10 +62,13 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 - Tab walks Payee, Amount, Envelope, Account, Date, Notes. Return saves and closes. ⌘Return saves and opens a fresh entry.
 - Typing `#` in Notes opens a list of existing tags, most used first, narrowed as you type. ↑ / ↓ pick one, Return or Tab inserts it. A tag that isn't in the list yet is added to it when the transaction is saved. Actual finds new tags in notes the same way (`tags-discover`, `reference/actual/packages/loot-core/src/server/tags/app.ts:30`).
 
-## Settings sheet
+## Settings and other takeover dialogs
+
+Every dialog behaves as Settings does below (`components.md`, Takeover dialogs).
+
 
 - ⌘, or the sidebar's Settings opens a dialog over the page you are on. The page behind darkens and blurs, as in Bootstrap 6's Dialog. Esc, the close button or a click outside closes it. The page behind keeps its place.
-- The popup is modal. The page and toolbar behind it are disabled and hidden from VoiceOver, and ⌘1 to ⌘6, ⌘←/⌘→, ⌘N, ⌘K, ⌘F and ⌘D do nothing until it closes. Going anywhere else (a banner's button, an import that opens another budget) closes it. Esc closes only the popup. When it closes, the page takes keyboard focus back, so ↑ / ↓, Return and digits work without a click.
+- The popup is modal. The page and toolbar behind it are disabled and hidden from VoiceOver, and the Go shortcuts, ⌘←/⌘→, ⌘N, ⌘K, ⌘F and ⇧⌘D do nothing until it closes. Going anywhere else (a banner's button, an import that opens another budget) closes it. Esc closes only the popup. When it closes, the page takes keyboard focus back, so ↑ / ↓, Return and digits work without a click.
 - Sections run down the left: Appearance (theme and accent), Budget behavior (celebrate at $0, show hidden envelopes), Screens & layout (dense rows), Notifications & nudges (show the tour), Backups, Actual, AI when the assistant is available, and Advanced (reset all hints). The open section is on the right.
 - The search box matches a catalog of keywords per control ("dark mode", "retention", "location"). Every word has to match. Results replace the open section. A result opens its section, scrolls to the control and highlights it for about a second and a half. A section result opens the section at its top.
 - Clicking a section cross-fades the right side. With Reduce Motion the dialog's own arrival is a fade too.
@@ -84,7 +87,7 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 ## Goals
 
 - Arrow keys move between goal cards. Return opens the goal.
-- Close goal opens a sheet. The destination popup has focus first. Return closes the goal, Esc cancels. When the leftover is negative and the chosen envelope would go over, the warning appears before the button is pressed, not after.
+- Close Goal opens a sheet. The destination popup has focus first. Return closes the goal, Esc cancels. When the leftover is negative and the chosen envelope would go over, the warning appears before the button is pressed, not after.
 
 ## Reports and insights
 
@@ -98,12 +101,12 @@ Emoji appear in empty states and success moments, one at the end of short copy: 
 
 ## Onboarding
 
-- The first launch and File, New Budget replace the window's content with one conversation. Veritas speaks in the first person in large type, one question to a screen, with a thin progress line and Back and Close in the top bar. Escape closes it.
+- The first launch and File, New Budget replace the window's content with one conversation. The left pane asks one question to a screen in large type, in plain instructions or the second person (Veritas never says "I"), with a thin progress line on top, Back and Continue at the bottom and Close at the top right. The right pane previews the budget being built (`layouts.md` §2). Escape closes it.
 - Every screen opens on a default, so Return always continues. Tiles select and never advance by themselves.
 - Order: hello, "Are you coming from another app?", "Have you budgeted this way before?", the lesson unless the answer was yes, then name, paycheck, 401(k) and HSA, accounts, starter envelopes and the first assignment. An import skips the lesson and setup, shows what it found and asks to confirm.
 - The lesson is a sample $2,400 paycheck that is dragged, or clicked, into five envelopes until To Budget reads $0. It reads and writes no budget. Help, Replay the budgeting lesson runs it again.
 - The first assignment uses the core for every figure. "I'll do this later" lands on the Budget screen with a banner that reopens just this step.
-- After landing, three coach marks point at To Budget, the month stepper and Move budget. Help, Show the tour again replays them, and Settings, Celebrations & nudges, Reset all hints brings back every first-time hint.
+- After landing, three coach marks point at To Budget, the month stepper and Move budget. Help, Show the tour again replays them, and Settings, Celebrations & nudges, Reset All Hints brings back every first-time hint.
 - Number format and first day of the week are never asked. "Read more about zero-sum budgeting" opens `LearnArticle.zeroSumBudgeting` in the browser, from the lesson's last screen and from Help.
 - "Bank file" is a source tile. Its step follows the envelopes: pick the account, choose a QIF or OFX file, review what is in it, and Continue. The review is the File, Import Transactions sheet.
 - While the conversation or the lesson replay is up, the File menu's budget actions and Settings are disabled. The conversation only ever changes the budget it made or imported.
@@ -122,15 +125,16 @@ Tokens are in `tokens.md`; the full system is in `motion.md`.
 | Row selection, hover, focus ring | `fast` | Background only |
 | Month change | `fast` cross-fade of the figures | Drain bars change at once. No sliding. On a budget with more than 20 envelopes, only To Budget cross-fades and the rows change at once. A held ⌘← or ⌘→ changes without animation after the first press |
 | Dashboard drag | `settle` | The card follows the pointer, settles into its slot on release and holds it while the core moves it. Neighbours settle around it |
-| Banners and the find bar | `settle` | The page below settles as one comes or goes |
-| Sheets and popovers | AppKit | A loading sheet opens at its final height, and a sheet's height is never animated |
-| Onboarding steps | `settle` | The next step pushes in from the trailing edge and Back pops it from the leading edge. The progress line settles to its new length |
+| Find and reconcile bars | `settle` | The page below settles as one comes or goes |
+| Takeover dialogs | `overlay` | Scrim, blur and an 8 pt rise. A loading dialog opens at its final height, and a dialog's height is never animated. Popovers are AppKit's |
+| Notices | `settle` | Fold in and out; the page below settles |
+| Onboarding steps | `fade` | The question cross-fades in place and the progress line settles to its new length. The preview changes only where the answer changed it |
 | Coach mark | `settle` | Moves to its next anchor, or to a target that appears late |
 | Mo Nee question | `sheet` | The new question and answer rise 8 pt as they fade in. The answer grows without animation |
-| Wrapped card change | `turn` | The next card drifts in 12 pt from the side it came from. The reader pages it; nothing advances on its own |
+| Wrapped moment change | `story`, `turn` | The figure block and chart cross-fade, the figure rising 12 pt. The reader pages it; nothing advances on its own |
 
 - Amounts never count up or roll. They cross-fade or change in place, and an amount being typed never animates.
-- Nothing moves unless the user did something. The Mo Nee typing dots are the only loop.
+- Nothing moves unless the user did something, except the seasonal layers. The loops are listed in `motion.md`, Loops.
 - With Reduce Motion on, movement becomes a 150 ms fade at most, and small changes happen at once.
 
 ## Focus and accessibility

@@ -50,8 +50,12 @@ struct MotionEnforcementTests {
 		return Substring(line.replacing(schedule, with: "TimelineView()"))
 	}
 
+	/// Text every forbidden pattern contains, checked first because a regex per line is slow.
+	static let hints = ["Animat", "animat", "Transaction", "transaction", "Transition", "transition", "spring", "Spring", ".bouncy", ".snappy", ".smooth", ".timingCurve", ".ease", ".linear"]
+
 	static func violations(in line: Substring) -> [String] {
 		let code = scanned(line)
+		guard hints.contains(where: { code.contains($0) }) else { return [] }
 		return forbidden.filter { code.contains($0.pattern) }.map(\.name)
 	}
 
@@ -69,7 +73,7 @@ struct MotionEnforcementTests {
 		var found: [String] = []
 		for folder in Self.sources {
 			for file in try Self.swiftFiles(in: folder) {
-				let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+				let lines = ComponentEnforcementTests.normalised(try String(contentsOf: file, encoding: .utf8)).split(separator: "\n", omittingEmptySubsequences: false)
 				for (index, line) in lines.enumerated() {
 					found += Self.violations(in: line).map { "\(file.lastPathComponent):\(index + 1) uses \($0)" }
 				}
@@ -101,6 +105,38 @@ struct MotionEnforcementTests {
 			#expect(!Self.violations(in: Substring(line)).isEmpty, "\(line)")
 		}
 		#expect(Self.violations(in: "if transaction.animation == nil { }").isEmpty, "comparing isn't setting")
+	}
+
+	/// A line each pattern must catch, by the pattern's name.
+	static let feeds: [String: [String]] = [
+		"withAnimation": ["withAnimation(.default) { x = 1 }", "withAnimation { x = 1 }"],
+		"withTransaction": ["withTransaction(transaction) { x = 1 }"],
+		"Transaction(animation:)": ["var t = Transaction(animation: .default)"],
+		"a transaction's animation set by hand": [".transaction { $0.animation = .default }"],
+		".animation(_:value:)": ["Text(\"a\").animation(.default, value: x)"],
+		".spring": ["let s = Animation.spring(duration: 0.3)", ".motion(.spring(response: 0.3))"],
+		"a system spring": ["let a = Animation.bouncy", "x.animation(.snappy, value: y)", "let b: Animation = .smooth", "Animation.interactiveSpring", "Animation.interpolatingSpring"],
+		".timingCurve": ["Animation.timingCurve(0.2, 0, 0, 1, duration: 0.3)"],
+		"an ease curve": ["let e = Animation.easeInOut", "let f: Animation = .easeOut"],
+		"a linear animation": ["let l = Animation.linear", "let m: Animation = .linear(duration: 1)"],
+		"a phase animator": [".phaseAnimator([0, 1]) { content, phase in content }", "PhaseAnimator([0, 1]) { _ in }"],
+		"a keyframe animator": [".keyframeAnimator(initialValue: 0) { content, value in content }", "KeyframeAnimator(initialValue: 0) { _ in }"],
+		"NSAnimationContext": ["NSAnimationContext.runAnimationGroup { _ in }"],
+		".animator()": ["view.animator().alphaValue = 0"],
+		"Core Animation": ["CATransaction.begin()", "let fade = CABasicAnimation(keyPath: \"opacity\")", "let spring = CASpringAnimation()"],
+		".transition: use .motionTransition": ["Text(\"a\").transition(.opacity)"],
+		"a digit roll": ["Text(\"1\").contentTransition(.numericText())"]
+	]
+
+	@Test func everyPatternHasAFeed() {
+		#expect(Set(Self.forbidden.map(\.name)) == Set(Self.feeds.keys))
+	}
+
+	@Test(arguments: feeds.sorted { $0.key < $1.key })
+	func eachPatternCatchesItsFeed(_ feed: (name: String, lines: [String])) {
+		for line in feed.lines {
+			#expect(Self.violations(in: Substring(line)).contains(feed.name), "\(feed.name) misses \(line)")
+		}
 	}
 
 	@Test func everySourceRootIsScanned() throws {

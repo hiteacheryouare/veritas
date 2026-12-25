@@ -11,7 +11,6 @@ struct CsvPairsStep: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			Text(CsvWords.possiblePairs(model.pairs.count)).accessibilityIdentifier("csv.pairs.found")
-			Text(CsvWords.pairsIntro).foregroundStyle(.textSecondary)
 			GroupedRows {
 				ForEach(Array(model.pairs.enumerated()), id: \.element.first.transactionId) { position, pair in
 					if position > 0 { Divider().padding(.leading, Spacing.s4) }
@@ -33,12 +32,12 @@ private struct PairRow: View {
 				Toggle(isOn: Binding(get: { model.selectedPairs.contains(CsvImportModel.key(pair)) }, set: { _ in model.togglePair(pair) })) {
 					Text(CsvWords.pairLine(pair, format: model.format))
 				}
-				.toggleStyle(.checkbox)
+				.toggleStyle(.checkbox).veritasToggle()
 				.accessibilityIdentifier("csv.pair.\(index)")
 				Spacer(minLength: Spacing.s3)
 				Text(CsvWords.pairDates(pair)).foregroundStyle(.textSecondary)
-				Button("Make transfer") { Task { await model.makeTransfer(pair) } }
-					.buttonStyle(.secondary)
+				Button("Mark as Move Money") { Task { await model.makeTransfer(pair) } }
+					.buttonStyle(.ghost)
 					.accessibilityIdentifier("csv.pair.\(index).make")
 			}
 			if let message = pair.message {

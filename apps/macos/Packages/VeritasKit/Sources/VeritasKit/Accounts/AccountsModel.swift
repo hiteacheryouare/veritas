@@ -14,7 +14,7 @@ public final class AccountsModel {
 	/// written until `confirmFlip()`.
 	public private(set) var flipConfirm: OffBudgetFlipConfirm?
 
-	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored public let workspace: WorkspaceModel
 
 	public init(workspace: WorkspaceModel) {
 		self.workspace = workspace
@@ -68,6 +68,21 @@ public final class AccountsModel {
 		guard let index = siblings.firstIndex(where: { $0.id == id }), siblings.indices.contains(index + step) else { return }
 		let after = index + step + (step > 0 ? 1 : 0)
 		let before = siblings.indices.contains(after) ? siblings[after].id : nil
+		await run(.moveAccount(accountId: id, beforeAccountId: before))
+	}
+
+	/// Puts an open account between two of its siblings, the way a sidebar drag
+	/// leaves it. With no `next` it goes straight after `previous`.
+	public func place(_ id: String, after previous: String?, before next: String?) async {
+		if list == nil { await load() }
+		guard let account = account(id), !account.closed else { return }
+		if let next {
+			await run(.moveAccount(accountId: id, beforeAccountId: next))
+			return
+		}
+		let siblings = (account.offBudget ? offBudget : onBudget).filter { $0.id != id }
+		guard let previous, let index = siblings.firstIndex(where: { $0.id == previous }) else { return }
+		let before = siblings.indices.contains(index + 1) ? siblings[index + 1].id : nil
 		await run(.moveAccount(accountId: id, beforeAccountId: before))
 	}
 

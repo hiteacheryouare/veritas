@@ -20,7 +20,7 @@ final class StatementsJourneyTests: XCTestCase {
 			choose(segment, in: app)
 			XCTAssertTrue(waitUntil { self.text(title) == heading }, "\(segment): \(text(title))")
 			XCTAssertTrue(app.descendants(matching: .any)[line].waitForExistence(timeout: 5), line)
-			XCTAssertTrue(text(app.staticTexts["statements.footnote"]).contains("not been prepared, reviewed or audited by an accountant"), "\(segment) carries the footnote")
+			XCTAssertTrue(text(app.staticTexts["statements.footnote"]).contains("No accountant prepared, reviewed or audited it"), "\(segment) carries the footnote")
 			attachScreenshot(of: app, named: segment)
 		}
 	}
@@ -59,14 +59,14 @@ final class StatementsJourneyTests: XCTestCase {
 	@MainActor
 	func testExportOpensASavePanel() {
 		let app = openStatements()
-		export("Balance sheet…", in: app)
+		export("Balance Sheet…", in: app)
 		assertSavePanel(named: "export-panel", in: app)
 	}
 
 	@MainActor
 	func testTheFourStatementPDFOpensASavePanel() {
 		let app = openStatements()
-		export("All four statements…", in: app)
+		export("All Four Statements…", in: app)
 		let panel = assertSavePanel(named: "export-all-panel", in: app, keepOpen: true)
 		let field = panel.textFields["saveAsNameTextField"]
 		XCTAssertTrue((field.value as? String)?.hasPrefix("Stub Statements ") == true, String(describing: field.value))
@@ -77,7 +77,7 @@ final class StatementsJourneyTests: XCTestCase {
 	@MainActor
 	func testThePacketSheetListsThePagesAndTakesAPreface() {
 		let app = openStatements()
-		export("Statement packet…", in: app)
+		export("Statement Packet…", in: app)
 		let sheet = app.descendants(matching: .any)["statements.packet"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		let add = app.descendants(matching: .any)["statements.packet.add"]
@@ -90,7 +90,7 @@ final class StatementsJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "statement-packet")
 		app.buttons["Done"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
-		export("Statement packet…", in: app)
+		export("Statement Packet…", in: app)
 		XCTAssertTrue(app.descendants(matching: .any)["statements.packet"].waitForExistence(timeout: 5))
 		app.buttons["Done"].click()
 	}

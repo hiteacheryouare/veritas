@@ -54,16 +54,15 @@ final class ShellJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
 
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("sank\r")
+		let field = app.openPalette()
+		app.typeText("sank\r")
 		XCTAssertTrue(app.screen("sankey").waitForExistence(timeout: 5))
 		XCTAssertTrue(field.waitForDisappearance())
 
 		app.buttons["toolbar.goToAnything"].click()
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("visa")
+		app.paletteFieldTakingKeys()
+		app.typeText("visa")
+		XCTAssertEqual(field.value as? String, "visa", "Go to Anything takes the keys as it opens")
 		attachScreenshot(of: app, named: "palette")
 		app.typeKey(.downArrow, modifierFlags: [])
 		app.typeKey(.upArrow, modifierFlags: [])
@@ -75,9 +74,8 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(field.waitForDisappearance())
 
-		app.typeKey("k", modifierFlags: .command)
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("move\r")
+		app.openPalette()
+		app.typeText("move\r")
 		XCTAssertTrue(app.descendants(matching: .any)["sheet.moveMoney"].waitForExistence(timeout: 5))
 	}
 
@@ -94,18 +92,20 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(sheet.waitForDisappearance())
 
+		app.sidebar("account.checking").click()
+		XCTAssertTrue(registerOpens("Checking", in: app))
 		app.typeKey("f", modifierFlags: .command)
-		let find = app.textFields["findBar.field"]
-		XCTAssertTrue(find.waitForExistence(timeout: 5))
-		find.typeText("gro")
-		XCTAssertEqual(find.value as? String, "gro")
-		app.typeKey(.escape, modifierFlags: [])
-		XCTAssertTrue(find.waitForDisappearance())
+		let search = app.textFields["register.search"]
+		XCTAssertTrue(search.waitForExistence(timeout: 5))
+		app.typeText("gro")
+		XCTAssertEqual(search.value as? String, "gro", "⌘F puts the keys in the register's search")
+		app.typeKey("1", modifierFlags: .command)
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
 
 		let more = app.menuButtons["toolbar.more"]
 		XCTAssertTrue(more.exists)
 		let before = denseValue(in: app)
-		app.typeKey("d", modifierFlags: .command)
+		app.typeKey("d", modifierFlags: [.command, .shift])
 		XCTAssertNotEqual(denseValue(in: app), before, "the shortcut flips the toggle the More menu shows")
 
 		app.typeKey("3", modifierFlags: .command)

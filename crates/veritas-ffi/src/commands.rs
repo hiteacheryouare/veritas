@@ -614,13 +614,21 @@ pub enum Command {
 	SetSymbolSpace {
 		space: bool,
 	},
-	/// v46. The typical deposit: net take-home pay as the bank shows it,
-	/// never gross, how often it lands and the account it lands in. `nil`
-	/// clears it. An amount of 0 or less is `Invalid`, and so is an account
-	/// that is closed or doesn't exist. A `veritas_meta` row; the `setting`
-	/// entity. Nothing reads it yet.
-	SetTypicalDeposit {
-		deposit: Option<crate::typical_deposit::TypicalDepositInput>,
+	/// v69. Onboarding's paycheck answer as one expected income bill
+	/// (docs/finance/bills.md BL-5): "Paycheck", About `amount` in Wages,
+	/// waiting for Paid. Writes nothing when the cadence varies, the account
+	/// isn't a live open on-budget one, or a "Paycheck" bill exists. An amount
+	/// of 0 or less is `Invalid`, "Enter one amount more than zero."
+	/// v70: `next_payday`, `YYYY-MM-DD` or `nil` for the rule 5 guess, starts
+	/// the bill on that date and sets its days of the month (rules 16 and 17).
+	/// A date before today, one whose weekend move lands before today, one
+	/// past the cadence's longest gap, or a day that can't repeat monthly is
+	/// `Invalid` with the reason.
+	CreatePaycheckBill {
+		amount: i64,
+		cadence: crate::paycheck_bill::DepositCadence,
+		account_id: Option<String>,
+		next_payday: Option<String>,
 	},
 	/// v16. A category's TAX-2 bucket, or `nil` to clear it. Every bucket is
 	/// allowed on every kind of category (`TaxCategoryBucket.oppositeDirection`
@@ -628,6 +636,17 @@ pub enum Command {
 	SetCategoryTaxBucket {
 		category_id: String,
 		bucket: Option<crate::reports::TaxBucket>,
+	},
+	/// v68. Categories' buckets and tags' meanings as one undo step, "Change
+	/// Tax Buckets", each written as `SetCategoryTaxBucket` or `SetTaxTag`
+	/// writes it. An unknown or deleted category is `NotFound` and a tag
+	/// `SetTaxTag` refuses is `Invalid`; either way nothing is written.
+	/// Entries that keep what is stored write nothing, and a batch of only
+	/// those is no change and no undo step. A category or tag named twice
+	/// takes its last entry.
+	SetTaxBuckets {
+		categories: Vec<crate::tax_setup::TaxBucketChange>,
+		tags: Vec<crate::tax_setup::TaxTagChange>,
 	},
 	/// v16. What a tag means on the tax summary, or `nil` to unmap it. One
 	/// leading `#` is dropped; a blank tag, or one with whitespace or another
@@ -825,6 +844,7 @@ impl veritas_session::Command for Command {
 				| Command::SaveTransactionWithEnvelope { .. }
 				| Command::AddReconcileAdjustment { .. }
 				| Command::CreateBill { .. }
+				| Command::CreatePaycheckBill { .. }
 				| Command::EditBill { .. }
 				| Command::ResumeBill { .. }
 				| Command::PayBill { .. }
@@ -1103,6 +1123,34 @@ impl veritas_session::Command for Command {
 				let rows =
 					bills::create_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
 				crate::bills::with_extras(data, &id, rows, bill)
+			}
+			Command::CreatePaycheckBill {
+				amount,
+				cadence,
+				account_id,
+				next_payday,
+			} => {
+				let account = account_id.as_deref().map(AccountId::new);
+				let next_payday = next_payday
+					.as_deref()
+					.map(crate::budget::civil_date)
+					.transpose()?;
+				match veritas_session::paycheck_bill::paycheck_bill(
+					data,
+					money(*amount),
+					(*cadence).into(),
+					account.as_ref(),
+					next_payday,
+					sheet.today(),
+				)? {
+					Some(bill) => bills::create_bill(
+						data,
+						&ScheduleId::new(veritas_actual::new_id().as_str()),
+						&bill,
+						sheet.today(),
+					),
+					None => Ok(Vec::new()),
+				}
 			}
 			Command::EditBill { bill_id, bill } => {
 				let id = ScheduleId::new(bill_id.as_str());
@@ -1704,15 +1752,6 @@ impl Command {
 			Command::SetSymbolSpace { space } => {
 				veritas_session::settings::set_symbol_space(data, *space)
 			}
-			Command::SetTypicalDeposit { deposit } => {
-				veritas_session::typical_deposit::set_typical_deposit(
-					data,
-					deposit
-						.clone()
-						.map(|deposit| deposit.into_core())
-						.transpose()?,
-				)
-			}
 			Command::SetCategoryTaxBucket {
 				category_id,
 				bucket,
@@ -1721,6 +1760,17 @@ impl Command {
 				&category(category_id),
 				bucket.map(Into::into),
 			),
+			Command::SetTaxBuckets { categories, tags } => {
+				let categories: Vec<_> = categories
+					.iter()
+					.map(|change| (category(&change.category_id), change.bucket.map(Into::into)))
+					.collect();
+				let tags: Vec<_> = tags
+					.iter()
+					.map(|change| (change.tag.clone(), change.meaning.map(Into::into)))
+					.collect();
+				veritas_session::tax::set_tax_buckets(data, &categories, &tags)
+			}
 			Command::SetTaxTag { tag, meaning } => {
 				veritas_session::tax::set_tax_tag(data, tag, meaning.map(Into::into))
 			}

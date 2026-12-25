@@ -22,6 +22,22 @@ struct BudgetSessionQueries: ReadOnlyBudgetQueries {
 		try await session.periodGuard(question: question)
 	}
 
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute {
+		try await session.assistantRoute(question: question, today: today)
+	}
+
+	func readOnlyKind() async throws -> ReadOnlyKind? {
+		try await session.overview().readOnly
+	}
+
+	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] {
+		try await session.upcoming(days: days, today: today)
+	}
+
+	func bills(today: String) async throws -> [BillSummary] {
+		try await session.bills(today: today)
+	}
+
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
 		try await session.spendingByCategory(first: first, last: last)
 	}

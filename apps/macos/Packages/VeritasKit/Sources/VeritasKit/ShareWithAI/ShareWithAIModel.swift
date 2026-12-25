@@ -13,7 +13,7 @@ public extension TextPasteboard {
 	func text() -> String? { nil }
 }
 
-/// Share with an AI (D87 decision 1): the redaction choices, a preview and
+/// Copy Snapshot for AI (D87 decision 1): the redaction choices, a preview and
 /// three ways out. The core writes both texts from one snapshot; this model
 /// only passes the choices in and hands the text on.
 @MainActor

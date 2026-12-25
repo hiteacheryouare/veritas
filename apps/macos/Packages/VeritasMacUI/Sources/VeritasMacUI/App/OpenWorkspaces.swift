@@ -48,9 +48,11 @@ final class OpenWorkspaces {
 	}
 }
 
-/// Quitting waits for every budget's last save (D85 section 1).
+/// Quitting waits for every budget's last save (D85 section 1). Each budget
+/// is its own window, never a tab, so View has no tab bar items.
 public final class VeritasAppDelegate: NSObject, NSApplicationDelegate {
 	public func applicationWillFinishLaunching(_ notification: Notification) {
+		NSWindow.allowsAutomaticWindowTabbing = false
 		Signposts.launchBegan()
 		Task.detached(priority: .utility) { ScratchPanels.sweepLeftovers() }
 	}

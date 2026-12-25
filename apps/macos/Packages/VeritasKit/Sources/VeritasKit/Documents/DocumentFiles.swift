@@ -16,6 +16,9 @@ public struct ResolvedBookmark: Hashable, Sendable {
 /// misbehaves on cue.
 public protocol DocumentFiles: Sendable {
 	func resolve(_ bookmark: Data) throws -> ResolvedBookmark
+	/// A file's bookmark is made inside a coordinated read: made while a sync
+	/// provider swaps the file in, it fails as if the file couldn't be opened.
+	/// Folders are never swapped, so theirs skips the coordination.
 	func bookmark(for url: URL) throws -> Data
 	/// Held for as long as a window has the document open.
 	func startAccessing(_ url: URL) -> Bool
@@ -58,6 +61,10 @@ public protocol DocumentFiles: Sendable {
 	func markConflictVersionResolved(_ version: URL, of url: URL)
 	func contents(of url: URL) -> Data?
 	func write(_ data: Data, to url: URL) throws
+	/// Renames `url` to `destination` in one coordinated move. Refuses when
+	/// another item is already at `destination`; the same item under a name
+	/// that only differs in case is renamed.
+	func move(_ url: URL, to destination: URL) throws
 }
 
 /// NSFileCoordinator, FileManager and security-scoped bookmarks, as the
@@ -72,7 +79,16 @@ public struct SystemDocumentFiles: DocumentFiles {
 	}
 
 	public func bookmark(for url: URL) throws -> Data {
-		try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+		if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+			return try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+		}
+		var coordinationError: NSError?
+		var result: Result<Data, any Error> = .failure(DocumentError.io("Can't read \(url.lastPathComponent)."))
+		NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
+			result = Result { try readable.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) }
+		}
+		if let coordinationError { throw coordinationError }
+		return try result.get()
 	}
 
 	public func startAccessing(_ url: URL) -> Bool {
@@ -161,6 +177,26 @@ public struct SystemDocumentFiles: DocumentFiles {
 
 	public func remove(_ url: URL) {
 		try? FileManager.default.removeItem(at: url)
+	}
+
+	public func move(_ url: URL, to destination: URL) throws {
+		var coordinationError: NSError?
+		var inner: (any Error)?
+		let coordinator = NSFileCoordinator(filePresenter: nil)
+		coordinator.coordinate(writingItemAt: url, options: .forMoving, writingItemAt: destination, options: .forReplacing, error: &coordinationError) { from, to in
+			do {
+				let taken = FileManager.default.fileExists(atPath: to.path(percentEncoded: false))
+				if taken, !DocumentOpening.sameItem(from, to) {
+					throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: to.path(percentEncoded: false)])
+				}
+				coordinator.item(at: from, willMoveTo: to)
+				try FileManager.default.moveItem(at: from, to: to)
+				coordinator.item(at: from, didMoveTo: to)
+			} catch {
+				inner = error
+			}
+		}
+		if let error = coordinationError ?? inner { throw error }
 	}
 
 	public func trash(_ url: URL) throws {

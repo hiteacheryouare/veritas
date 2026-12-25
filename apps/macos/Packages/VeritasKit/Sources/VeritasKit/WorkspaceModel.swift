@@ -24,6 +24,24 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 	public var message: String { DocumentWords.copyPrompt(original) }
 }
 
+/// XPR-2: an export that leaves something out, waiting on the person's word
+/// before they pick where it goes. `nil` when the file loses nothing.
+public struct ExportReview: Identifiable, Sendable {
+	public let id = UUID()
+	public let file: ExportedFile
+	/// The name the save panel suggests.
+	public let name: String
+
+	public init?(_ file: ExportedFile, name: String) {
+		guard !file.losses.isEmpty else { return nil }
+		self.file = file
+		self.name = name
+	}
+
+	public var title: String { "Before you save \(name)" }
+	public var message: String { file.losses.joined(separator: "\n\n") }
+}
+
 /// A file another Mac's lease says is open there, waiting on the person's
 /// word: look only, or edit anyway (D85 section 4).
 public struct PendingLease: Hashable, Identifiable, Sendable {
@@ -32,7 +50,8 @@ public struct PendingLease: Hashable, Identifiable, Sendable {
 	public let since: Date
 
 	public var id: URL { document }
-	public var message: String { DocumentWords.leasePrompt(device: device, since: since) }
+	public var message: String { DocumentWords.leaseQuestion(device: device) }
+	public var detail: String { DocumentWords.leaseDetail(since: since) }
 }
 
 /// "Let Veritas watch this folder for copies made on your other Macs?"
@@ -87,6 +106,7 @@ public final class WorkspaceModel {
 	public var pendingCopy: PendingCopy?
 	public var pendingLease: PendingLease?
 	public var folderQuestion: FolderQuestion?
+	public var exportReview: ExportReview?
 	@ObservationIgnored private var reloading: Task<Void, Never>?
 	/// Whether the window shows a sheet or popover of a screen's own, which
 	/// this model can't see. The window answers it.
@@ -97,8 +117,16 @@ public final class WorkspaceModel {
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
 	public let recents: RecentBudgets
-	/// Changes in proposals still waiting for a decision, for the sidebar's count.
+	/// Suggested changes still waiting for a decision, for Magic Money's count.
 	public private(set) var pendingProposalChanges = 0
+	/// The part of Magic Money its page shows.
+	public var magicMoneyTab = MagicMoneyTab.ask {
+		didSet { closeAssistantIfOnAsk() }
+	}
+	/// A menu or ⌘K asked Suggestions to read the clipboard, and it hasn't yet.
+	public var isReplyPastePending = false
+	/// The Settings row a menu item asked Settings to open on.
+	public var settingsTarget: String?
 	/// The read-only banner. It also says so when the budget is shared with AI apps.
 	public var readOnlyNotice: ReadOnlyNotice? {
 		guard let notice = readOnly?.notice else { return nil }
@@ -114,7 +142,17 @@ public final class WorkspaceModel {
 	/// stack: a command, a write, an undo or a redo. Changes announced from
 	/// elsewhere don't move it, so it tells whether a step is still the latest.
 	public private(set) var stepCount = 0
-	public var destination = Destination.start
+	/// The step and change counts right after the person's own edit that can
+	/// reach a goal (CEL-3). Undo and redo move the step, and sync or another
+	/// window moves the change, so either one ends it.
+	@ObservationIgnored private var ownEdit: (step: Int, change: Int)?
+
+	public var isRightAfterOwnEdit: Bool {
+		ownEdit.map { $0.step == stepCount && $0.change == changeCount } ?? false
+	}
+	public var destination = Destination.start {
+		didSet { closeAssistantIfOnAsk() }
+	}
 	public var sheet: WorkspaceSheet?
 	public private(set) var folderWatchState = FolderWatchState.unavailable
 	/// TB-12: the offer to assign a new gross paycheck's withholding.
@@ -184,17 +222,53 @@ public final class WorkspaceModel {
 	/// The year whose Wrapped story fills the window, if one is open.
 	public private(set) var wrappedStoryYear: Int32?
 
-	/// A popup, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
-	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil || isOnboardingActive }
+	/// A dialog is up in this window (the window's takeover center mirrors it here), so menu commands mustn't reach the page under it.
+	public var isTakeoverShown = false
+
+	/// A dialog, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
+	public var isPageCovered: Bool { isSettingsShown || isTakeoverShown || wrappedStoryYear != nil || isOnboardingActive }
 
 	/// The conversation or the lesson replay owns the window, so the budget behind it is not the person's to change.
 	public var isOnboardingActive: Bool { onboarding != nil || lessonReplay != nil }
 	/// Counts up when the page behind a closed popup should take keyboard focus back.
 	public var focusRequest = 0
+	/// ⌘F asked the page's search field for focus, and it hasn't taken it yet.
 	public var isFindShown = false
-	public var isAssistantShown = false
+
+	/// Only a register has a list to search, so ⌘F works there and nowhere else.
+	public var offersFind: Bool {
+		switch destination {
+		case .account, .combined: true
+		default: false
+		}
+	}
+	/// Mo Nee beside the page. It opens only when asked, and never over the
+	/// Ask page, which already is Mo Nee.
+	public var isAssistantShown = false {
+		didSet { if isAssistantShown, !offersAssistantPanel { isAssistantShown = false } }
+	}
+
+	/// The Ask page and the panel are one conversation, so the panel isn't offered on that page.
+	public var offersAssistantPanel: Bool {
+		!(destination == .screen(.magicMoney) && magicMoneyTab == .ask)
+	}
+
+	/// What the panel's split view binds to. It can close Mo Nee, and never
+	/// open it, so a split view revealing the collapsed panel on its own changes nothing.
+	public var inspectorShown: Bool {
+		get { isAssistantShown }
+		set { if !newValue, isAssistantShown { isAssistantShown = false } }
+	}
+
+	private func closeAssistantIfOnAsk() {
+		if isAssistantShown, !offersAssistantPanel { isAssistantShown = false }
+	}
 	/// Settings, Budget screen, Dense rows, and ⌘D. An app preference, so it lasts across launches.
 	public private(set) var isDense: Bool
+	/// View › Months and the Budget toolbar's month count, for every budget. `nil` is Auto.
+	public private(set) var chosenMonthCount: Int?
+	/// How many months the Budget page fits right now, so both month count menus offer the same ones.
+	public var fittingMonthCount = 1
 	/// Settings, Budget screen, Show hidden envelopes. Kept across launches like Dense rows.
 	public var showsHiddenEnvelopes: Bool {
 		didSet { preferences.set(showsHiddenEnvelopes, forKey: BudgetPreferences.showsHiddenKey) }
@@ -245,6 +319,7 @@ public final class WorkspaceModel {
 	@ObservationIgnored private let offersBankFile: Bool
 	@ObservationIgnored private let bridgeRoot: URL?
 	@ObservationIgnored private let bridgeDefaults: UserDefaults
+	@ObservationIgnored private let bridgeHelper: URL
 
 	/// The core asks to be maintained every few minutes, and more often while
 	/// its open check runs, because that check can turn the budget read-only.
@@ -259,12 +334,14 @@ public final class WorkspaceModel {
 		hints: FirstTimeHints? = nil,
 		offersBankFile: Bool = false,
 		panels: (any DocumentPanels)? = nil,
-		bridgeRoot: URL? = BridgeModel.appGroupRoot,
+		bridgeRoot: URL? = BridgeModel.sharedRoot,
 		bridgeDefaults: UserDefaults = .standard,
+		bridgeHelper: URL = BridgeModel.bundledHelper,
 		preferences: UserDefaults = AppPreferences.store
 	) {
 		self.preferences = preferences
 		isDense = BudgetPreferences.bool(BudgetPreferences.denseKey, defaults: preferences, default: false)
+		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 		showsHiddenEnvelopes = BudgetPreferences.bool(BudgetPreferences.showsHiddenKey, defaults: preferences, default: false)
 		self.library = library
 		self.panels = panels ?? ScratchPanels()
@@ -278,6 +355,7 @@ public final class WorkspaceModel {
 		self.offersBankFile = offersBankFile
 		self.bridgeRoot = bridgeRoot
 		self.bridgeDefaults = bridgeDefaults
+		self.bridgeHelper = bridgeHelper
 	}
 
 	public var canUndo: Bool {
@@ -503,11 +581,14 @@ public final class WorkspaceModel {
 	private func reloadNow() async {
 		guard phase == .open, let document = overview?.document else { return }
 		let shown = destination
+		let (back, forward) = (backHistory, forwardHistory)
 		isReloadingFromElsewhere = true
 		defer { isReloadingFromElsewhere = false }
 		await closeBudget()
 		await reopen(document: document)
-		if phase == .open { go(to: shown) }
+		guard phase == .open else { return }
+		show(shown, arrival: .peer)
+		(backHistory, forwardHistory) = (back, forward)
 	}
 
 	/// Asked the first time a budget opens or is saved in a folder Veritas
@@ -557,6 +638,62 @@ public final class WorkspaceModel {
 		await refresh()
 	}
 
+	/// Rename… on the budget's name at the top of the sidebar.
+	public var canRenameBudget: Bool {
+		phase == .open && readOnly == nil && overview != nil && session != nil
+	}
+
+	/// The sidebar shows a field on the budget's name while this is set.
+	public var isRenamingBudget = false
+
+	public func startRenamingBudget() {
+		guard canRenameBudget else { return }
+		isRenamingBudget = true
+	}
+
+	/// Renames the file in its folder and the budget with it. Without the
+	/// folder's grant the sandbox can't, so the folder is asked for once.
+	@discardableResult
+	public func renameBudget(to name: String) async -> Bool {
+		isRenamingBudget = false
+		guard canRenameBudget, let session, let old = overview?.document else { return false }
+		guard DocumentNames.renameTarget(name) != overview?.name else { return true }
+		let renamed: URL
+		let unfinished: DocumentError?
+		do {
+			(renamed, unfinished) = try await renameFile(of: session, to: name)
+		} catch DocumentError.folderNeeded(let current) {
+			guard let picked = await panels.folderToRename(current, startingAt: old.deletingLastPathComponent()) else { return false }
+			do {
+				try await library.grantFolder(picked, for: old)
+				readFolderWatchState()
+				(renamed, unfinished) = try await renameFile(of: session, to: name)
+			} catch {
+				present(error)
+				return false
+			}
+			await session.startWatchingFolder()
+		} catch {
+			present(error)
+			return false
+		}
+		recents.moved(from: old, to: renamed, name: DocumentNames.name(of: renamed))
+		held = renamed
+		await refresh()
+		if let unfinished { present(unfinished) }
+		return true
+	}
+
+	/// A file that took the new name when the budget inside couldn't is still renamed.
+	private func renameFile(of session: any BudgetSession, to name: String) async throws -> (URL, unfinished: DocumentError?) {
+		do {
+			return (try await library.renameBudget(session, to: name), nil)
+		} catch let error as DocumentError {
+			guard case .renamedFileOnly(_, let document) = error else { throw error }
+			return (document, error)
+		}
+	}
+
 	public func declineFolder(_ question: FolderQuestion) {
 		folderQuestion = nil
 		library.declineFolder(for: question.document)
@@ -569,7 +706,7 @@ public final class WorkspaceModel {
 	}
 
 	private func startBridge(for session: any BudgetSession) {
-		let bridge = BridgeModel(session: session, root: bridgeRoot, defaults: bridgeDefaults, isWritable: { [weak self] in self.map { $0.readOnly == nil } ?? false })
+		let bridge = BridgeModel(session: session, root: bridgeRoot, defaults: bridgeDefaults, helper: bridgeHelper, isWritable: { [weak self] in self.map { $0.readOnly == nil } ?? false })
 		bridge.onIngested = { [weak self] in
 			self?.changeCount += 1
 			await self?.refresh()
@@ -841,7 +978,7 @@ public final class WorkspaceModel {
 			return true
 		} catch {
 			present(
-				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check you can save files in that folder."),
+				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check that you can save files in that folder."),
 				during: .export
 			)
 			return false
@@ -1044,6 +1181,16 @@ public final class WorkspaceModel {
 		}
 	}
 
+	public func budgetMonths(from first: Month, count: Int) async -> [BudgetMonth]? {
+		guard let session else { return nil }
+		do {
+			return try await session.budgetMonths(from: first, count: count, today: Self.today())
+		} catch {
+			present(error, isRefresh: true)
+			return nil
+		}
+	}
+
 	/// The popover is secondary to the Budget screen, whose own read reports
 	/// any problem, so a failure here only leaves the popover without actions.
 	public func toBudgetActions(_ month: Month) async -> ToBudgetActions? {
@@ -1129,6 +1276,16 @@ public final class WorkspaceModel {
 			return try await session.goalClosePreview(goalID, releaseTo: releaseTo, today: Self.today())
 		} catch {
 			present(error)
+			return nil
+		}
+	}
+
+	public func taxSetup() async -> TaxSetup? {
+		guard let session else { return nil }
+		do {
+			return try await session.taxSetup()
+		} catch {
+			present(error, isRefresh: true)
 			return nil
 		}
 	}
@@ -1282,6 +1439,7 @@ public final class WorkspaceModel {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
+			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
 			return true
@@ -1396,6 +1554,7 @@ public final class WorkspaceModel {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
+			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
 			return true
@@ -1489,7 +1648,9 @@ public final class WorkspaceModel {
 	public func undo() async {
 		guard let session, canUndo, !isOnboardingActive else { return }
 		do {
+			let before = commits.value
 			try await session.undo()
+			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()
@@ -1529,7 +1690,9 @@ public final class WorkspaceModel {
 	public func redo() async {
 		guard let session, canRedo, !isOnboardingActive else { return }
 		do {
+			let before = commits.value
 			try await session.redo()
+			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()
@@ -1568,6 +1731,7 @@ public final class WorkspaceModel {
 		phase = .working
 		billReminder = nil
 		wrappedStoryYear = nil
+		exportReview = nil
 		hold(nil)
 		bridge?.stop()
 		bridge = nil
@@ -1594,6 +1758,9 @@ public final class WorkspaceModel {
 		sheet = nil
 		comparedScenarios = []
 		destination = .start
+		backHistory = []
+		forwardHistory = []
+		pageBack = nil
 		phase = .empty
 	}
 
@@ -1712,6 +1879,8 @@ public final class WorkspaceModel {
 
 	/// A bill another screen asked the Bills screen to open, such as a bill's rule on the Rules page.
 	public var pendingBillID: String?
+	/// ⌘K's New bill, waiting for the Bills screen to open its editor.
+	public var pendingNewBill = false
 
 	/// How the current page was reached, which picks its transition: a page
 	/// opened from a row on another page pushes in, anything else fades through.
@@ -1725,6 +1894,18 @@ public final class WorkspaceModel {
 	public private(set) var arrival = Arrival.peer
 	@ObservationIgnored private var drilledFrom: Destination?
 
+	/// Go › Back and Forward: the pages this window showed of the budget open in it, oldest first.
+	public private(set) var backHistory: [Destination] = []
+	public private(set) var forwardHistory: [Destination] = []
+	public static let historyLimit = 50
+
+	/// A step back within the page, such as shrinking an opened Reports card,
+	/// taken before Back leaves the page. Showing another page drops it.
+	public var pageBack: (@MainActor () -> Void)?
+
+	public var canGoBack: Bool { pageBack != nil || !backHistory.isEmpty }
+	public var canGoForward: Bool { !forwardHistory.isEmpty }
+
 	public func go(to destination: Destination, arrival: Arrival = .peer) {
 		if destination == .screen(.settings) {
 			isFindShown = false
@@ -1732,7 +1913,48 @@ public final class WorkspaceModel {
 			return
 		}
 		guard wrappedStoryYear == nil else { return }
+		if overview != nil, Self.shown(destination) != self.destination {
+			backHistory = Array((backHistory + [self.destination]).suffix(Self.historyLimit))
+			forwardHistory = []
+		}
+		show(destination, arrival: arrival)
+	}
+
+	public func goBack() {
+		guard wrappedStoryYear == nil else { return }
+		if let pageBack {
+			self.pageBack = nil
+			pageBack()
+			return
+		}
+		guard let previous = popReachable(&backHistory) else { return }
+		forwardHistory.append(destination)
+		show(previous, arrival: .back)
+	}
+
+	public func goForward() {
+		guard wrappedStoryYear == nil, let next = popReachable(&forwardHistory) else { return }
+		backHistory.append(destination)
+		show(next, arrival: .peer)
+	}
+
+	/// The last page in `history` that's still there and isn't the one showing: an account deleted since is skipped.
+	private func popReachable(_ history: inout [Destination]) -> Destination? {
+		while let last = history.popLast() {
+			if last == destination { continue }
+			if case .account(let id) = last, let overview, !overview.accounts.contains(where: { $0.id == id }) { continue }
+			return last
+		}
+		return nil
+	}
+
+	private static func shown(_ destination: Destination) -> Destination {
+		destination == .screen(.insights) ? .screen(.forecast) : destination
+	}
+
+	private func show(_ destination: Destination, arrival: Arrival) {
 		isSettingsShown = false
+		pageBack = nil
 		Signposts.pageBegan(destination)
 		if arrival == .drill {
 			drilledFrom = self.destination
@@ -1744,7 +1966,7 @@ public final class WorkspaceModel {
 			drilledFrom = nil
 			self.arrival = arrival
 		}
-		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
+		self.destination = Self.shown(destination)
 		if case .account(let id) = destination { noteUsed(account: id) }
 		isFindShown = false
 	}
@@ -1761,7 +1983,62 @@ public final class WorkspaceModel {
 
 	public func perform(_ command: PaletteCommand) {
 		guard !isPageCovered else { return }
-		sheet = command.sheet
+		switch command {
+		case .newBill:
+			pendingNewBill = readOnly == nil
+			go(to: .screen(.bills))
+		case .askMoNee:
+			isAssistantShown = true
+		case .connectAIApp, .copySnapshot:
+			openMagicMoney(.connect)
+		case .reviewSuggestions:
+			openMagicMoney(.suggestions)
+		case .pasteAIReply:
+			pasteAIReply()
+		case .newBudget:
+			startNewBudget()
+		case .openBudget:
+			showOpenPicker()
+		case .importActual:
+			isImportPanelShown = true
+		case .importYnab:
+			if canImportYnab { isYnabPickerShown = true }
+		case .importBankFile:
+			if importTargetAccount != nil { isTransactionFilePickerShown = true }
+		case .importAppCsv:
+			if canImportAppCsv { isAppCsvPickerShown = true }
+		case .csvMappings:
+			if readOnly == nil { showCsvMappings() }
+		case .renameBudget:
+			startRenamingBudget()
+		case .watchFolder:
+			if canWatchFolder { askToWatchFolder() }
+		case .checkBudget:
+			showIntegrityReport()
+		case .upgrade:
+			if readOnly == nil { showUpgrade() }
+		case .closeBudget:
+			Task { await closeBudget() }
+		default:
+			sheet = command.sheet
+		}
+	}
+
+	public func openMagicMoney(_ tab: MagicMoneyTab) {
+		magicMoneyTab = tab
+		go(to: .screen(.magicMoney))
+	}
+
+	/// Opens Suggestions and has it read what an AI app's reply left on the clipboard.
+	public func pasteAIReply() {
+		guard readOnly == nil else { return }
+		openMagicMoney(.suggestions)
+		isReplyPastePending = true
+	}
+
+	public func showSettings(target: String) {
+		settingsTarget = target
+		go(to: .screen(.settings))
 	}
 
 	public func activate(_ item: PaletteItem) {
@@ -1793,6 +2070,16 @@ public final class WorkspaceModel {
 		}
 	}
 
+	public func registerColumnWidths(_ scope: RegisterScope) -> RegisterColumnWidths {
+		guard let document = overview?.document else { return RegisterColumnWidths() }
+		return localSettings.registerColumnWidths(for: document, register: scope.settingsKey)
+	}
+
+	public func rememberRegisterColumnWidths(_ widths: RegisterColumnWidths, for scope: RegisterScope) {
+		guard let document = overview?.document else { return }
+		localSettings.setRegisterColumnWidths(widths, for: document, register: scope.settingsKey)
+	}
+
 	public func toggleDense() {
 		guard canToggleDense else { return }
 		setDense(!isDense)
@@ -1801,6 +2088,11 @@ public final class WorkspaceModel {
 	public func setDense(_ dense: Bool) {
 		isDense = dense
 		preferences.set(dense, forKey: BudgetPreferences.denseKey)
+	}
+
+	public func chooseMonthCount(_ count: Int?) {
+		BudgetMonthCount.choose(count, defaults: preferences)
+		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 	}
 
 	/// `copying` is the file being opened: one that turns out to be a copy
@@ -1814,6 +2106,7 @@ public final class WorkspaceModel {
 	) async -> Bool {
 		Signposts.openBegan()
 		let previousPhase = phase
+		let previousDocument = overview?.document
 		phase = .working
 		wrappedStoryYear = nil
 		// An offer queued for the budget this replaces never shows over the next.
@@ -1836,6 +2129,15 @@ public final class WorkspaceModel {
 				await opened.close()
 				throw error
 			}
+			// The core forgets retention between opens. It's handed over before
+			// anything can reach the session, so no prune uses the default.
+			if let kept = localSettings.snapshotRetention(for: overview.document) {
+				do {
+					try await opened.setRetention(kept)
+				} catch {
+					present(error)
+				}
+			}
 			if let session, session !== opened {
 				await session.close()
 			}
@@ -1843,6 +2145,10 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			if overview.document != previousDocument {
+				backHistory = []
+				forwardHistory = []
+			}
 			collapsedGroups = localSettings.collapsedGroups(for: overview.document)
 			foldsGroupsOnNextLoad = !isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
 			pins = localSettings.pins(for: overview.document)

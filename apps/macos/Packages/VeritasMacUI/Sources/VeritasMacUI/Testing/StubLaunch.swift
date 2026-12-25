@@ -147,6 +147,13 @@ struct StubLibrary: BudgetLibrary {
 		folders?.state = .declined
 	}
 
+	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
+		if let problem = DocumentNames.renameProblem(name) { throw DocumentError.refused(problem) }
+		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
+		if stub.readOnly != nil { throw DocumentError.refused(DocumentWords.renameReadOnly) }
+		return stub.rename(to: DocumentNames.renameTarget(name))
+	}
+
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
 		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
 		stub.keep(side)
@@ -229,6 +236,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	let backupFails: Bool
 	let hidesDecimals: Bool
 	private let lock = NSLock()
+	private var renamedTo: String?
 	private var backup = BackupStatus.none
 	private var snapshotList = [
 		SnapshotInfo(id: "hourly", takenAt: "2026-11-11T15:00:00Z", reason: .hourly),
@@ -239,10 +247,17 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private var chosenCurrency: Currency?
 	/// What Settings, Number format and the symbol controls set since.
 	private var formatChoices = StubFormatChoices()
-	/// The names of the steps `perform` took, so UI tests can read the Edit
-	/// menu. Undo and Redo move a name between them and leave the stub's data as it is.
-	private var undoSteps: [String] = []
-	private var redoSteps: [String] = []
+	/// The steps `perform` took, so UI tests can read the Edit menu. Undo and Redo move a
+	/// step between them and put back its rules and tax setup; the rest of the stub's data stays as it is.
+	private var undoSteps: [Step] = []
+	private var redoSteps: [Step] = []
+
+	private struct Step {
+		let name: String
+		/// The rules and tax setup from the other side of the step.
+		let rules: [RuleSentence]
+		let tax: StubTaxSetup.State
+	}
 	private var conflict: DocumentConflict?
 	/// Which version the conflict sheet kept, so UI tests can read it back.
 	private(set) var kept: ConflictSide?
@@ -260,6 +275,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let identityStore = StubIdentity()
 	private let csvStore = StubCsv()
 	private let proposalStore = StubProposals()
+	private let taxSetupStore = StubTaxSetup()
 
 	init(readOnly: ReadOnlyKind?, hasFindings: Bool = false, backupFails: Bool = false, hidesDecimals: Bool = false) {
 		self.readOnly = readOnly
@@ -327,15 +343,27 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		}
 	}
 
+	/// Rename… in the sidebar: the stub's file has no folder, so only the name changes.
+	func rename(to name: String) -> URL {
+		lock.withLock { renamedTo = name }
+		return document
+	}
+
+	private var shownName: String { lock.withLock { renamedTo } ?? name }
+
+	private var document: URL {
+		lock.withLock { renamedTo }.map { StubLaunch.budgetDocument.deletingLastPathComponent().appending(path: "\($0).veritas") } ?? StubLaunch.budgetDocument
+	}
+
 	func overview() async throws -> BudgetOverview {
-		let (undoName, redoName, chosen, choices) = lock.withLock { (undoSteps.last, redoSteps.last, chosenCurrency, formatChoices) }
+		let (undoName, redoName, chosen, choices) = lock.withLock { (undoSteps.last?.name, redoSteps.last?.name, chosenCurrency, formatChoices) }
 		let conflict = lock.withLock { conflict }
 		let reloadNeeded = reloadNeeded()
 		if chosen != nil || choices.isSet {
 			let currency = chosen ?? Self.dollar
 			let format = Self.shownFormat(chosen: chosen, choices: choices, hidingDecimals: hidesDecimals)
 			return BudgetOverview(
-				name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
+				name: shownName, document: document, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
@@ -344,7 +372,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			)
 		}
 		return BudgetOverview(
-			name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
+			name: shownName, document: document, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
@@ -361,17 +389,26 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func undo() async throws {
-		lock.withLock {
-			guard let step = undoSteps.popLast() else { return }
-			redoSteps.append(step)
-		}
+		guard let step = lock.withLock({ undoSteps.popLast() }) else { return }
+		let now = stepAsNow(named: step.name)
+		restore(step)
+		lock.withLock { redoSteps.append(now) }
 	}
 
 	func redo() async throws {
-		lock.withLock {
-			guard let step = redoSteps.popLast() else { return }
-			undoSteps.append(step)
-		}
+		guard let step = lock.withLock({ redoSteps.popLast() }) else { return }
+		let now = stepAsNow(named: step.name)
+		restore(step)
+		lock.withLock { undoSteps.append(now) }
+	}
+
+	private func stepAsNow(named name: String) -> Step {
+		Step(name: name, rules: ruleStore.rules(), tax: taxSetupStore.state)
+	}
+
+	private func restore(_ step: Step) {
+		ruleStore.restore(step.rules)
+		taxSetupStore.state = step.tax
 	}
 
 	func maintain() async throws {}
@@ -468,6 +505,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		budget.month(month)
 	}
 
+	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth] {
+		budget.months(from: first, count: count)
+	}
+
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		budget.toBudgetActions(month)
 	}
@@ -560,7 +601,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func importProposal(text: String, source: ProposalSource) async throws -> ProposalImported {
 		let imported = try proposalStore.importText(text, source: source)
-		recordStep("Import Proposal")
+		recordStep("Add Suggestion")
 		return imported
 	}
 
@@ -580,17 +621,18 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		proposalStore.decide(proposalId: proposalId, changeId: changeId, .rejected)
-		recordStep("Reject Change")
+		recordStep("Dismiss Change")
 	}
 
 	func removeProposal(id: String) async throws {
 		proposalStore.remove(id)
-		recordStep("Remove Proposal")
+		recordStep("Remove Suggestion")
 	}
 
 	private func recordStep(_ name: String) {
+		let step = stepAsNow(named: name)
 		lock.withLock {
-			undoSteps.append(name)
+			undoSteps.append(step)
 			redoSteps.removeAll()
 		}
 	}
@@ -615,23 +657,24 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func perform(_ command: Command) async throws {
+		let before = stepAsNow(named: "")
 		try await apply(command)
-		try record(command)
+		try record(command, before: before)
 	}
 
 	/// Names each step as the core does, through the core's own `undoName`.
-	private func record(_ command: Command) throws {
+	private func record(_ command: Command, before: Step) throws {
 		let transferPayees = accountStore.payeeList().filter { $0.transferAccountId != nil }.map(\.id)
 		let name = try undoName(command: command, transferPayeeIds: transferPayees)
 		lock.withLock {
-			undoSteps.append(name)
+			undoSteps.append(Step(name: name, rules: before.rules, tax: before.tax))
 			redoSteps.removeAll()
 		}
 	}
 
 	private func apply(_ command: Command) async throws {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
-		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) || valueStore.perform(command) { return }
+		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) || valueStore.perform(command) || taxSetupStore.perform(command) { return }
 		if case .closeValuedAccount(let account, let date, let value, let today) = command {
 			_ = try valueStore.perform(.setAssetValue(accountId: account, date: date, value: value, note: nil, today: today))
 			_ = try accountStore.perform(.closeAccount(accountId: account, transferToAccountId: nil, categoryId: nil))
@@ -703,6 +746,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
 		accountStore.registerTotals(scope, filter: filter)
 	}
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
+		guard case .account(let accountID) = scope else { return accountStore.registerBalanceHistory(scope, from: from, to: to) }
+		return accountStore.balanceHistory(accountID, from: from, to: to)
+	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { accountStore.canMakeTransfer(ids) }
 	/// The Accounts stub's payees, then the Bills stub's own; one they share, such as `to-carloan`, is listed once.
 	func payees() async throws -> [PayeeDetail] {
@@ -712,7 +759,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { accountStore.memory(payeeID) }
 	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation {
-		accountStore.reconciliation(accountID, statement: statementBalance)
+		accountStore.reconciliation(accountID, statement: statementBalance, isValued: !valueStore.history(accountID).isEmpty)
 	}
 
 	let canPlanTransfers = true
@@ -769,7 +816,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
 		try writable()
 		try accountStore.recordLoanPayment(payment)
-		try record(.recordLoanPayment(payment: payment))
+		try record(.recordLoanPayment(payment: payment), before: stepAsNow(named: ""))
 	}
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
 		let digits = text.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)
@@ -788,6 +835,15 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	/// The stub has no core to read the question with, so every question passes.
 	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
+
+	/// The core's own router, given the stub's names.
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute {
+		let sheet = budget.month(Month(date: today) ?? Month(year: 2026, month: 11))
+		let envelopes = sheet.groups.flatMap { [$0.name] + $0.envelopes.map(\.name) }
+		let payees = try await payees().filter { $0.transferAccountId == nil }.map(\.name)
+		let names = AssistantRouteNames(envelopes: envelopes, accounts: accountStore.list().accounts.map(\.name), payees: payees)
+		return try assistantRouteFor(question: question, today: today, names: names)
+	}
 
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
 		CategoryBreakdown(expenseTotal: 0, shown: [], everythingElse: nil, uncategorized: nil)
@@ -861,13 +917,14 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { billStore.upcoming(days: days) }
 	func rules() async throws -> [RuleSentence] { ruleStore.rules() }
 	func rulePreview(_ source: RuleSource) async throws -> [RuleMatch] { try ruleStore.preview(source) }
-	func statementEntity() async throws -> StatementEntity { StatementEntity(name: name, customName: nil) }
+	func statementEntity() async throws -> StatementEntity { StatementEntity(name: shownName, customName: nil) }
 	func incomeStatement(first: String, last: String) async throws -> IncomeStatement { try StubStatements.incomeStatement(first: first, last: last) }
 	func wrapped(year: Int32, today: String) async throws -> WrappedReport { try StubWrapped.report(year: year, today: today) }
 	func wrappedYears(today: String) async throws -> [Int32] { StubWrapped.years }
 	func balanceSheet(asOf: String) async throws -> BalanceSheet { try StubStatements.balanceSheet(asOf: asOf) }
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity { try StubStatements.ownersEquity(first: first, last: last) }
 	func taxSummary(year: Int32) async throws -> TaxSummary { try StubTax.summary(year: year) }
+	func taxSetup() async throws -> TaxSetup { taxSetupStore.setup() }
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast { try forecastStore.forecast(today: today, scenarioIDs: scenarioIDs) }
 	func budgetSuggestions(today: String) async throws -> SuggestionList { forecastStore.suggestions(today: today) }
 	func scenarios(today: String) async throws -> [ScenarioSummary] { forecastStore.scenarios(today: today) }

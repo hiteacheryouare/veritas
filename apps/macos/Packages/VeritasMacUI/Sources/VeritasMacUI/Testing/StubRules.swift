@@ -64,6 +64,8 @@ final class StubRules: @unchecked Sendable {
 
 	func rules() -> [RuleSentence] { lock.withLock { all } }
 
+	func restore(_ rules: [RuleSentence]) { lock.withLock { all = rules } }
+
 	static let reconciledRow = "tx-reconciled"
 
 	func preview(_ source: RuleSource) throws -> [RuleMatch] {

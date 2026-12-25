@@ -11,7 +11,8 @@ struct AccountIdentitySheet: View {
 	@State var model: AccountIdentityPickerModel
 	let name: String
 	@State private var isChoosingImage = false
-	@Environment(\.dismiss) private var dismiss
+	@FocusState private var isEmojiFocused: Bool
+	@Environment(\.dismissTakeover) private var dismiss
 
 	private var shown: AccountIdentityShown {
 		model.shown(name: name)
@@ -20,40 +21,35 @@ struct AccountIdentitySheet: View {
 	private let columns = [GridItem(.adaptive(minimum: 84, maximum: 110), spacing: Spacing.s2, alignment: .top)]
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			HStack(spacing: Spacing.s3) {
+		TakeoverDialog(name) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 				AccountTile(shown: shown, size: 40, account: model.accountID, name: name, fullLogo: true)
-				Text(name)
-					.font(.text(.title, weight: .semibold))
-					.lineLimit(1)
-			}
-			tabs
-			Group {
-				switch model.tab {
-				case .emoji: emoji
-				case .logo: logos
-				case .image: image
+				tabs
+				Group {
+					switch model.tab {
+					case .emoji: emoji
+					case .logo: logos
+					case .image: image
+					}
+				}
+				.frame(minHeight: 240, alignment: .top)
+				if let problem = model.problem {
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("identity.problem")
 				}
 			}
-			.frame(minHeight: 240, alignment: .top)
-			if let problem = model.problem {
-				ProblemNote(text: problem)
-					.accessibilityIdentifier("identity.problem")
-			}
-			HStack {
-				Button("Use initials") { Task { if await model.useInitials() { dismiss() } } }
-					.buttonStyle(.ghost)
-					.disabled(model.isReadOnly || !model.hasChoice)
-					.accessibilityIdentifier("identity.initials")
-				Spacer()
-				Button("Close", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("identity.close")
-			}
+		} footer: {
+			Button("Use Initials") { Task { if await model.useInitials() { dismiss() } } }
+				.buttonStyle(.ghost)
+				.disabled(model.isReadOnly || !model.hasChoice)
+				.accessibilityIdentifier("identity.initials")
+			Spacer()
+			Button("Close", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("identity.close")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 520)
+		.focusOnAppear($isEmojiFocused)
+		.tracksUnsavedEdits([model.emojiText])
 		.containerIdentifier("sheet.accountIdentity")
 		.fileImporter(isPresented: $isChoosingImage, allowedContentTypes: [.image]) { result in
 			guard case .success(let file) = result else { return }
@@ -82,9 +78,10 @@ struct AccountIdentitySheet: View {
 				TextField("Emoji", text: $model.emojiText)
 					.veritasField()
 					.frame(width: 120)
+					.focused($isEmojiFocused)
 					.onSubmit(applyEmoji)
 					.accessibilityIdentifier("identity.emoji.field")
-				Button("Use emoji", action: applyEmoji)
+				Button("Use Emoji", action: applyEmoji)
 					.buttonStyle(.secondary)
 					.disabled(model.isReadOnly || model.emojiText.trimmingCharacters(in: .whitespaces).isEmpty)
 					.accessibilityIdentifier("identity.emoji.apply")
@@ -95,7 +92,7 @@ struct AccountIdentitySheet: View {
 						Task { if await model.chooseEmoji(emoji) { dismiss() } }
 					} label: {
 						Text(emoji)
-							.font(.system(size: 20))
+							.font(.text(.title))
 							.frame(width: 36, height: 32)
 							.contentShape(.rect)
 					}
@@ -140,10 +137,7 @@ struct AccountIdentitySheet: View {
 
 	private var image: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text("The image is scaled down to fit 128 by 128 pixels and saved in the budget file.")
-				.font(.text(.body))
-				.foregroundStyle(.textSecondary)
-			Button("Choose image\u{2026}") { isChoosingImage = true }
+			Button("Choose Image\u{2026}") { isChoosingImage = true }
 				.buttonStyle(.secondary)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("identity.image.choose")
@@ -187,51 +181,49 @@ private struct LogoChoice: View {
 struct CategoryEmojiSheet: View {
 	@State var model: CategoryEmojiModel
 	let name: String
-	@Environment(\.dismiss) private var dismiss
+	@FocusState private var isEmojiFocused: Bool
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			HStack(spacing: Spacing.s2) {
+		TakeoverDialog(name) {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
 				Text(model.current ?? "\u{2013}")
-					.font(.system(size: 28))
+					.font(.text(.headline))
 					.accessibilityIdentifier("categoryEmoji.current")
-				Text(name)
-					.font(.text(.heading, weight: .semibold))
-			}
-			HStack {
-				TextField("Emoji", text: $model.emojiText)
-					.veritasField()
-					.frame(width: 120)
-					.onSubmit(apply)
-					.accessibilityIdentifier("categoryEmoji.field")
-				Button("Use emoji", action: apply)
-					.buttonStyle(.secondary)
-					.disabled(model.isReadOnly || model.emojiText.trimmingCharacters(in: .whitespaces).isEmpty)
-					.accessibilityIdentifier("categoryEmoji.apply")
-			}
-			if let problem = model.problem {
-				ProblemNote(text: problem)
-					.accessibilityIdentifier("categoryEmoji.problem")
-			}
-			HStack {
-				Group {
-					Button("Suggested") { Task { if await model.useSuggestion() { dismiss() } } }
+				HStack {
+					TextField("Emoji", text: $model.emojiText)
+						.veritasField()
+						.frame(width: 120)
+						.focused($isEmojiFocused)
+						.onSubmit(apply)
+						.accessibilityIdentifier("categoryEmoji.field")
+					Button("Use Emoji", action: apply)
 						.buttonStyle(.secondary)
-						.accessibilityIdentifier("categoryEmoji.suggested")
-					Button("No emoji") { Task { if await model.clear() { dismiss() } } }
-						.buttonStyle(.ghost)
-						.accessibilityIdentifier("categoryEmoji.none")
+						.disabled(model.isReadOnly || model.emojiText.trimmingCharacters(in: .whitespaces).isEmpty)
+						.accessibilityIdentifier("categoryEmoji.apply")
 				}
-				.disabled(model.isReadOnly)
-				Spacer()
-				Button("Close", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("categoryEmoji.close")
+				if let problem = model.problem {
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("categoryEmoji.problem")
+				}
 			}
+		} footer: {
+			Group {
+				Button("Use Suggested Emoji") { Task { if await model.useSuggestion() { dismiss() } } }
+					.buttonStyle(.secondary)
+					.accessibilityIdentifier("categoryEmoji.suggested")
+				Button("No Emoji") { Task { if await model.clear() { dismiss() } } }
+					.buttonStyle(.ghost)
+					.accessibilityIdentifier("categoryEmoji.none")
+			}
+			.disabled(model.isReadOnly)
+			Spacer()
+			Button("Close", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("categoryEmoji.close")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 360)
+		.focusOnAppear($isEmojiFocused)
+		.tracksUnsavedEdits([model.emojiText])
 		.containerIdentifier("sheet.categoryEmoji")
 	}
 

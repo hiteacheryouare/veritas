@@ -16,8 +16,7 @@ final class YnabImportJourneyTests: XCTestCase {
 	func testTheFileMenuOffersTheYnabEntry() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		XCTAssertTrue(app.menuItems["Import from YNAB…"].isEnabled)
+		XCTAssertTrue(app.fileMenuItem("Import", "From YNAB…").isEnabled)
 		app.typeKey(.escape, modifierFlags: [])
 	}
 
@@ -26,7 +25,7 @@ final class YnabImportJourneyTests: XCTestCase {
 		let app = openYnabSheet(choosingCurrency: false)
 		XCTAssertTrue(element(app, "ynab.name").exists)
 		XCTAssertTrue(element(app, "ynab.currency").exists)
-		XCTAssertFalse(element(app, "ynab.numberFormat").exists, "the number format sits under More options")
+		XCTAssertFalse(element(app, "ynab.numberFormat").exists, "the number format sits under More Options")
 		app.buttons["ynab.more"].click()
 		XCTAssertTrue(element(app, "ynab.numberFormat").waitForExistence(timeout: 5))
 		XCTAssertFalse(app.buttons["ynab.continue"].isEnabled, "the currency is never chosen for the user")
@@ -101,7 +100,7 @@ final class YnabImportJourneyTests: XCTestCase {
 		app.buttons["ynab.continue"].click()
 
 		XCTAssertTrue(element(app, "ynab.plan").waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["6 rows will be imported."].exists)
+		XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "The register file has 6 rows, and we'll import all 6", "The register file has 6 rows, and we'll import all 6")).firstMatch.exists)
 		XCTAssertTrue(element(app, "ynab.losses").exists)
 		attachScreenshot(of: app, named: "ynab-review")
 		XCTAssertTrue(app.buttons["ynab.create"].waitForEnabled())
@@ -126,8 +125,7 @@ final class YnabImportJourneyTests: XCTestCase {
 	private func openYnabSheet(choosingCurrency: Bool = true) -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import from YNAB…"].click()
+		app.fileMenuItem("Import", "From YNAB…").click()
 		XCTAssertTrue(element(app, "sheet.ynabImport").waitForExistence(timeout: 5))
 		if choosingCurrency { chooseUSD(app) }
 		return app

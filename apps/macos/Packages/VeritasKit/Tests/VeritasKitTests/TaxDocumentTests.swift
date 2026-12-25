@@ -35,7 +35,7 @@ struct TaxDocumentTests {
 		#expect(charitable.rows.map(\.note) == ["Returned"])
 		#expect(charitable.rows.map(\.date) == ["Feb 3"])
 		#expect(document.buckets[1].note == nil)
-		#expect(document.buckets[1].rows.map(\.category) == [ReportWords.uncategorized])
+		#expect(document.buckets[1].rows.map(\.category) == [EnvelopeWords.uncategorized])
 		#expect(document.conflicts.map(\.note) == ["Tags name Medical and Education"])
 		#expect(document.conflicts.map(\.amount) == ["\u{2212}25.00"], "a conflict shows its own amount")
 	}
@@ -47,7 +47,7 @@ struct TaxDocumentTests {
 				#expect(!line.localizedCaseInsensitiveContains(banned), "\(line)")
 			}
 		}
-		#expect(TaxDocument.footer == "Organized from your own categories and tags. Not tax advice.")
+		#expect(TaxDocument.footer == "We put this together from your own envelopes and tags. It isn't tax advice.")
 		#expect(TaxBuckets.list([.medical, .education, .hsa]) == "Medical, Education and HSA contributions")
 	}
 }

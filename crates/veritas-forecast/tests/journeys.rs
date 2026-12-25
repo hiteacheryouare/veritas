@@ -14,7 +14,7 @@ use veritas_domain::{
 };
 use veritas_forecast::{
 	BandMethod, Basis, Certainty, EtaStatus, FlowKind, Forecaster, KnownFlow, LoanPayment,
-	Projection, goal_eta,
+	Projection, Reach, goal_eta,
 };
 
 const TODAY: &str = "2027-01-15";
@@ -555,7 +555,7 @@ fn band_comes_from_hand_checked_rolling_origin_residuals() {
 			cents(three.net_worth.minor() + 6839)
 		))
 	);
-	assert_eq!(projection.band.label(), "80% band from 6 past months");
+	assert_eq!(projection.band.label(), "80% range from 6 past months");
 }
 
 #[test]
@@ -715,7 +715,7 @@ fn following_the_goal_suggestion_keeps_the_eta_on_the_target_month() {
 			EtaStatus::Eta {
 				month: ym("2027-06"),
 				optimistic: ym("2027-06"),
-				pessimistic: Some(ym("2027-06")),
+				pessimistic: Reach::At(ym("2027-06")),
 			}
 		};
 		assert_eq!(eta.status, expected, "ETA seen in {month}");

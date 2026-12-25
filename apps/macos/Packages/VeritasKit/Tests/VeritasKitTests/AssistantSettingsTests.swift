@@ -29,8 +29,9 @@ struct AssistantSettingsTests {
 
 	@Test(arguments: [
 		(AssistantAvailability.Reason.deviceNotEligible, "This Mac doesn't support Apple Intelligence."),
-		(.appleIntelligenceNotEnabled, "Apple Intelligence is off. Turn it on in System Settings."),
-		(.modelNotReady, "The Apple Intelligence model hasn't finished downloading."),
+		(.appleIntelligenceNotEnabled, "Mo Nee needs Apple Intelligence, which you can turn on in System Settings › Apple Intelligence & Siri."),
+		(.modelNotReady, "Apple Intelligence hasn't finished downloading yet."),
+		(.pluginDidNotLoad, "We couldn't start Apple Intelligence because part of the app didn't load. Reinstall Veritas to put it back."),
 		(.unknown, "Apple Intelligence isn't available on this Mac.")
 	])
 	func withoutTheModelItReadsOffCantTurnOnAndSaysWhy(reason: AssistantAvailability.Reason, explanation: String) {
@@ -54,7 +55,7 @@ struct AssistantSettingsTests {
 			#expect(!settings.isOn)
 			#expect(!settings.canTurnOn)
 			#expect(!defaults.bool(forKey: AssistantSettings.storageKey))
-			#expect(settings.availability?.explanation == "The Apple Intelligence model hasn't finished downloading.")
+			#expect(settings.availability?.explanation == "Apple Intelligence hasn't finished downloading yet.")
 		}
 	}
 

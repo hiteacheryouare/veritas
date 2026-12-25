@@ -460,11 +460,28 @@ fn a_second_drive_of_the_same_name_swapped_in_never_has_a_copy_pruned() {
 			&[image],
 		);
 	}
+	// Where the second drive's counter starts, so the recorded folder can be
+	// made to sit far enough past it for the archive to be steered onto it.
+	let second_starts = {
+		let _second = plug(&second, &volume);
+		let probe = volume.join("Notes");
+		std::fs::create_dir(&probe).unwrap();
+		inode(&probe)
+	};
 	let staged = root.path().join("staged");
 	let backups = volume.join("Backups");
 	let mut session;
 	{
 		let _first = plug(&first, &volume);
+		let photos = volume.join("Photos");
+		std::fs::create_dir(&photos).unwrap();
+		for n in 0.. {
+			let photo = photos.join(format!("{n}.jpg"));
+			std::fs::write(&photo, b"").unwrap();
+			if inode(&photo) > second_starts + 1024 {
+				break;
+			}
+		}
 		std::fs::create_dir(&backups).unwrap();
 		session = household(&root, &backups);
 		back_up_days(&mut session, "2026-11-01", "2026-12-10");
@@ -484,27 +501,38 @@ fn a_second_drive_of_the_same_name_swapped_in_never_has_a_copy_pruned() {
 	let _second = plug(&second, &volume);
 	std::fs::create_dir(&backups).unwrap();
 	// Whatever else is on the second drive decides which number the archive
-	// gets. Here one folder with one note is, and it lands on the recorded one.
-	let notes = volume.join("Notes");
-	std::fs::create_dir(&notes).unwrap();
+	// gets. Each folder made here takes the next number, and every one that
+	// isn't the recorded one is moved aside into Notes.
+	let archive = backups.join("Household archive");
 	for n in 0.. {
-		let note = notes.join(format!("{n}.txt"));
-		std::fs::write(&note, b"").unwrap();
-		let inode = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&note).unwrap());
-		assert!(inode < recorded);
-		if inode + 1 == recorded {
+		std::fs::create_dir(&archive).unwrap();
+		let got = inode(&archive);
+		if got == recorded {
 			break;
 		}
+		assert!(
+			got < recorded,
+			"this disk image numbered a folder {got}, past the recorded {recorded}, so the archive can't be given the recorded number and the test would prove nothing"
+		);
+		std::fs::rename(&archive, volume.join(format!("Notes/{n}"))).unwrap();
 	}
-	finder_copy(
-		&staged.join("Household archive"),
-		&backups.join("Household archive"),
-	);
+	for name in entries(&staged.join("Household archive")) {
+		std::fs::copy(
+			staged.join("Household archive").join(&name),
+			archive.join(&name),
+		)
+		.unwrap();
+	}
 	finder_copy(&staged.join("Household"), &backups.join("Household"));
-	let archive = contents(&backups.join("Household archive"));
+	assert_eq!(
+		inode(&archive),
+		recorded,
+		"the archive on the second drive has the recorded folder's number"
+	);
+	let before = contents(&archive);
 
 	assert_eq!(back_up(&mut session, "2026-12-11").problem, None);
-	assert_unchanged(&backups.join("Household archive"), &archive);
+	assert_unchanged(&archive, &before);
 }
 
 #[test]

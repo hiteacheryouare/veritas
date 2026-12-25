@@ -1,0 +1,47 @@
+---
+import { withBase } from "../lib/url.ts";
+import Page from "../layouts/Page.astro";
+---
+
+<Page title="Page not found | Veritas" description="This page isn't on the site.">
+  <div class="missing">
+    <p class="figure" aria-hidden="true"><span>404</span><span class="unit">.00</span></p>
+    <h1>This page doesn't balance.</h1>
+    <p class="dek">We looked through every account and couldn't find it. It may have moved when the guide was reorganized, or the link has a typo.</p>
+    <ul>
+      <li><a href={withBase("/")}>Go to the home page</a></li>
+      <li><a href={withBase("/guide/")}>Browse the guide</a></li>
+      <li><a href={withBase("/learn/")}>Read the Learn articles</a></li>
+    </ul>
+  </div>
+</Page>
+
+<style>
+  .missing { max-width: 40rem; padding-block: clamp(1rem, 4vw, 3rem); }
+
+  .figure {
+    margin: 0;
+    font-size: clamp(5rem, 16vw, 10rem);
+    font-weight: 800;
+    letter-spacing: -0.05em;
+    line-height: 0.9;
+    color: var(--doc-bad);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .unit { font-size: 0.45em; letter-spacing: -0.02em; }
+
+  h1 {
+    margin: 1.5rem 0 0;
+    font-size: clamp(2rem, 4.5vw, 3rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+
+  .dek { margin: 1rem 0 0; font-size: 1.2rem; color: var(--doc-ink-soft); }
+
+  ul { list-style: none; margin: 2rem 0 0; padding: 0; }
+  li + li { margin-top: 0.6rem; }
+  a { color: var(--doc-accent); font-weight: 700; font-size: 1.1rem; text-underline-offset: 0.2em; }
+</style>

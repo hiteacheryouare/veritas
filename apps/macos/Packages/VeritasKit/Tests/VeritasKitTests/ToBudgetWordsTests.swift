@@ -36,10 +36,10 @@ struct ToBudgetWordsTests {
 	@Test func tb_1_3_aRowThatCantActSaysWhy() {
 		let words = { (block: ToBudgetBlock) in ToBudgetWords.subtitle(self.plan([], envelopes: 0, total: 0, block: block), counting: .envelopes, format: self.format) }
 		#expect(words(.zero) == "To Budget is $0.00")
-		#expect(words(.overbudgeted(amount: 5_000)) == "Overbudgeted by $50.00. Move budget from an envelope to cover it.")
+		#expect(words(.overbudgeted(amount: 5_000)) == "Overbudgeted by $50.00 until you move budget from an envelope to cover it.")
 		#expect(words(.nothingUnderfunded) == "Nothing is underfunded")
 		#expect(words(.noGoalNeedsFunding) == "No active goal needs funding")
-		#expect(words(.notCurrentMonth) == "Goals are funded for the current month only.", "TB-1.4, TB-8 example 8")
+		#expect(words(.notCurrentMonth) == "You can fund goals in the current month only.", "TB-1.4, TB-8 example 8")
 	}
 
 	@Test func tb_2_3_aRowWithOnlyHiddenEnvelopesStillCountsThem() {
@@ -54,18 +54,18 @@ struct ToBudgetWordsTests {
 		#expect(ToBudgetWords.fill(fill("Gas", need: 3_000, amount: 3_000), format: format) == "$30.00")
 		let goals = plan([laptop], envelopes: 1, total: 10_000, skipped: [ToBudgetSkip(goalId: "someday", name: "Someday", reason: .noTargetDate)])
 		#expect(ToBudgetWords.subtitle(goals, counting: .goals, format: format) == "1 goal, $100.00", "TB-4.5")
-		#expect(ToBudgetWords.notes(goals) == ["1 goal skipped: no target date"], "TB-4.3")
+		#expect(ToBudgetWords.notes(goals) == ["1 goal skipped because it has no target date"], "TB-4.3")
 	}
 
 	@Test func tb_8_example_10_aGoalLineNamesTheStoredGoalAsItsSource() {
 		let insurance = fill("Insurance", need: 15_000, amount: 15_000, reason: .goalShortfall, storedGoal: 20_000)
-		#expect(ToBudgetWords.source(insurance, format: format) == "Goal $200.00 in your automations")
-		#expect(ToBudgetWords.line(insurance, format: format) == "Insurance +$150.00, goal $200.00 in your automations")
+		#expect(ToBudgetWords.source(insurance, format: format) == "Goal of $200.00 from Actual's budget automations")
+		#expect(ToBudgetWords.line(insurance, format: format) == "Insurance +$150.00, goal of $200.00 from Actual's budget automations")
 		let gas = fill("Gas", need: 3_000, amount: 3_000)
 		#expect(ToBudgetWords.source(gas, format: format) == nil, "an overspent line has no stored goal")
 		#expect(ToBudgetWords.line(gas, format: format) == "Gas +$30.00")
 		let short = fill("Insurance", need: 15_000, amount: 10_000, reason: .goalShortfall, storedGoal: 20_000)
-		#expect(ToBudgetWords.line(short, format: format) == "Insurance +$100.00 of $150.00, goal $200.00 in your automations")
+		#expect(ToBudgetWords.line(short, format: format) == "Insurance +$100.00 of $150.00, goal of $200.00 from Actual's budget automations")
 	}
 
 	@Test func tb_5_holdSaysHowMuchAndResetSaysWhatComesBack() {

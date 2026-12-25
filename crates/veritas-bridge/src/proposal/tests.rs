@@ -130,7 +130,7 @@ fn a_newer_version_says_so() {
 	let text = json!({"format": "veritas.proposal", "version": 7}).to_string();
 	assert_eq!(
 		read(&text).unwrap_err().message(),
-		"This proposal was made for a newer Veritas."
+		"This suggestion was made for a newer Veritas."
 	);
 }
 

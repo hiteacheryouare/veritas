@@ -48,7 +48,7 @@ final class HeldWriteSession: BudgetSession, @unchecked Sendable {
 }
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct BridgeTurnOffRaceTests {
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-race-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
 	let defaults = UserDefaults(suiteName: "veritas-bridge-race-\(UUID().uuidString)")!

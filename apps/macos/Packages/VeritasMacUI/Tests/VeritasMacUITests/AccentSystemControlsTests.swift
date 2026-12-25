@@ -8,7 +8,7 @@ import VeritasKit
 /// The accent reaching controls: SwiftUI's through `.tint` (drawn once per accent into
 /// target/screenshots/accent and compared), and the AppKit parts Veritas owns.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct AccentSystemControlsTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
@@ -44,19 +44,27 @@ struct AccentSystemControlsTests {
 		}
 	}
 
+	/// One window per appearance for the whole run: every window put on screen keeps
+	/// an AppKit animation thread for the life of the process, and enough of them
+	/// starve the thread pool the rest of the suite awaits on.
+	private static let windows: [Bool: NSWindow] = Dictionary(uniqueKeysWithValues: [false, true].map { dark in
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 120), styleMask: [.borderless], backing: .buffered, defer: false)
+		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+		window.orderFrontRegardless()
+		return (dark, window)
+	})
+
 	private func bitmap(of view: some View, dark: Bool) throws -> NSBitmapImageRep {
+		let window = try #require(Self.windows[dark])
 		let host = NSHostingView(rootView: view.background(.surfaceWindow).environment(\.controlActiveState, .key))
 		host.frame.size = host.fittingSize
-		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+		window.setContentSize(host.frame.size)
 		window.contentView = host
-		window.orderFrontRegardless()
 		window.makeKey()
 		host.layoutSubtreeIfNeeded()
 		RunLoop.main.run(until: .now.addingTimeInterval(0.4))
 		let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
 		host.cacheDisplay(in: host.bounds, to: rep)
-		window.orderOut(nil)
 		return rep
 	}
 
@@ -85,15 +93,15 @@ struct AccentSystemControlsTests {
 	@Test func checkboxAndDefaultButtonTakeTheChosenAccent() throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		defer { AccentSelection.shared.choice = .default }
-		for choice in AccentChoice.allCases {
+		for choice in AccentChoice.samples {
 			AccentSelection.shared.choice = choice
 			for dark in [false, true] {
 				let everyControl = try bitmap(of: Controls(), dark: dark)
-				try #require(everyControl.representation(using: .png, properties: [:])).write(to: Self.output.appending(path: "controls-\(choice.rawValue)-\(dark ? "dark" : "light").png"))
+				try #require(everyControl.representation(using: .png, properties: [:])).write(to: Self.output.appending(path: "controls-\(choice.id)-\(dark ? "dark" : "light").png"))
 				let checked = try bitmap(of: Prominent(), dark: dark)
 				let fill = dark ? choice.fill.dark : choice.fill.light
 				let strongest = strongestHue(checked)
-				if choice == .graphite {
+				if choice == .preset(.graphite) {
 					#expect(strongest.saturation < 0.25, "graphite stays neutral, \(dark ? "dark" : "light")")
 				} else {
 					let gap = abs(strongest.hue - hue(of: fill))
@@ -106,7 +114,7 @@ struct AccentSystemControlsTests {
 	@Test func textSelectionAndTheCaretUseTheAccent() {
 		defer { AccentSelection.shared.choice = .default }
 		let editor = NSTextView()
-		for choice in AccentChoice.allCases {
+		for choice in AccentChoice.samples {
 			AccentSelection.shared.choice = choice
 			AccentTint.style(editor)
 			#expect(Self.rgb(editor.insertionPointColor) == Self.rgb(ColorToken.accent.nsColor))
@@ -124,7 +132,7 @@ struct AccentSystemControlsTests {
 		field.frame = NSRect(x: 10, y: 10, width: 100, height: 26)
 		#expect(field.focusRingType == .none || field.focusRingType == .default)
 		window.makeFirstResponder(field)
-		for choice in AccentChoice.allCases {
+		for choice in AccentChoice.samples {
 			AccentSelection.shared.choice = choice
 			field.refreshBorder()
 			let border = try #require(field.layer?.borderColor)
@@ -136,7 +144,7 @@ struct AccentSystemControlsTests {
 
 	@Test func aSelectedRegisterRowIsTheAccentsSoftTint() {
 		defer { AccentSelection.shared.choice = .default }
-		AccentSelection.shared.choice = .pine
+		AccentSelection.shared.choice = .preset(.pine)
 		#expect(Self.rgb(AccentRowView.selectionColor) == Self.rgb(ColorToken.accentSoft.nsColor))
 		#expect(AccentRowView().interiorBackgroundStyle == .normal, "the row's text keeps its colors")
 	}

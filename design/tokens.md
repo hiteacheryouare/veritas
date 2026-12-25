@@ -1,6 +1,6 @@
 # Design tokens
 
-`tokens.css` is the source of truth. Names are platform-neutral so they map one to one onto Swift (`Color.moneyAvailable`, `Font.figures`, `Spacing.s4`, `Motion.fast`). Drop the `--color-` style prefix and camelCase the rest.
+The rules these tokens serve are in `system.md`, the design system's entry point. `tokens.css` is the source of truth for values. Names are platform-neutral so they map one to one onto Swift (`Color.moneyAvailable`, `Font.figures`, `Spacing.s4`, `Motion.fast`). Drop the `--color-` style prefix and camelCase the rest.
 
 Direction: Quiet native's layout and grouped lists, with drain bars, semantic color for every money state, and SF Pro Rounded figures. Colors come from Ryan's brand (`brand/colors.txt`, D80); the logo and its rules are in `design/brand/README.md`.
 
@@ -15,9 +15,11 @@ Direction: Quiet native's layout and grouped lists, with drain bars, semantic co
 | `text-caption` | 11 | Column heads, notes, sidebar group names |
 | `text-body` | 13 | Default (macOS body size) |
 | `text-heading` | 15 | Toolbar titles, group heads in charts |
-| `text-title` | 20 | Sheet titles, section titles |
+| `text-title` | 20 | Dialog titles, section titles |
+| `text-headline` | 28 | Onboarding questions, empty-state titles in full-window layouts |
 | `text-display` | 40 | To Budget and other single hero figures |
-| `text-showcase` | 64 | Wrapped cards |
+| `text-showcase` | 64 | Wrapped share cards |
+| `text-hero` | 96 | Wrapped's full-window figure |
 | `weight-*` | 400, 500, 600, 700 | Figures in rows use 500; available and totals 600; heroes 700 |
 
 ## Color
@@ -26,13 +28,14 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `color-accent` | #23169c | #98acff | Ryan's primary. Selection, focus ring, primary buttons, links in lists, the tour's Next, Mo Nee's send button and example questions. Never money |
-| `color-accent-fill` | #23169c | #3b2fc0 | Solid fill for primary buttons, the app tint and the To Budget card. Its text is `color-text-on-accent` (#f5f5f7) in both appearances |
+| `color-accent-ink` | #23169c | #98acff | The accent as text, a symbol, a link or a ring. The app's root tint. Never money |
+| `color-accent-fill` | #23169c | #3b2fc0 | The accent as a solid shape: primary buttons, checkboxes, switches, the selected segment, the To Budget card. Its text is `color-accent-on-fill` (#f5f5f7) |
 | `color-accent-soft` | rgba(35, 22, 156, 0.1) | rgba(152, 172, 255, 0.14) | Selected and editing rows, question bubbles |
-| `color-to-budget-over` | #8e0b20 | #8e0b20 | The To Budget card when it is below zero. Text is `color-text-on-accent` |
+| `color-<tone>-<slot>` | | | The nine slots of each tone. See Tones below |
+| `color-to-budget-over` | #8e0b20 | #8e0b20 | The To Budget card when it is below zero. Text is `color-accent-on-fill` |
 | `color-to-budget-done` | #007ea7 | #007ea7 | The To Budget card when the core says all assigned (To Budget is $0 and something was budgeted or held, not an empty month): Ryan's secondary as a fill, with a check and "All assigned" |
 | `color-text-on-to-budget-done` | #ffffff | #ffffff | Its text. #f5f5f7 on #007ea7 is 4.2:1, under 4.5 for small text, so this is the one white in the system. Every text on the card, the stats and the legend included, draws in it at full strength: at 85% it is 3.79:1 and at 90% 4.05:1. The hover wash darkens the fill (the scrim at 20%) so the text only gains contrast. `ContrastTests` checks every strength the card draws |
-| `color-shadow` | rgba(0, 0, 0, 0.18) | rgba(0, 0, 0, 0.4) | Drop shadows under paper, coach marks and the Settings sheet |
+| `color-shadow` | rgba(0, 0, 0, 0.18) | rgba(0, 0, 0, 0.4) | Drop shadows under paper, coach marks and takeover dialogs |
 | `color-brand-secondary` | #00688b | #59bbe6 | Ryan's secondary as text: links and secondary emphasis |
 | `color-brand-secondary-fill` | #007ea7 | #007ea7 | Ryan's secondary as a fill |
 | `color-brand` | #23169c | #23169c | Ryan's primary in both appearances: Wrapped's cards. Its text is `color-text-on-brand` (#f5f5f7) |
@@ -49,30 +52,40 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | `color-brand-deep` | #1b107e | #120a4e | The splash's gradient runs from `color-brand` down to this |
 | `color-text-on-brand-secondary` | #cfcbf2 | #cfcbf2 | The splash's sentence, under `color-text-on-brand` |
 | `color-chart-baseline` | #3a3a42 | #e2e2e8 | The baseline line of a what-if chart. The compared what-ifs take chart series 1, 2 and 3 |
-| `color-surface-*` | | | window, sidebar (glass), grouped, raised (sheets, popovers), field, paper, scrim (black at 50%, 65% in dark, behind the Settings sheet) |
-| `color-text-*` | | | primary, secondary, tertiary, on-accent, paper. Secondary is #5d5d66 / #b0b0b9 and tertiary #5f5f68 / #afafb7: every text token reaches 4.5:1 on every surface, including rows tinted by selection or hover |
+| `color-surface-*` | | | window, sidebar (system glass; the token paints mockups only), grouped, raised (dialogs, popovers), field, paper, scrim (black at 50%, 65% in dark, behind every takeover dialog), scrim-opaque (65%, 80% in dark: the scrim under Reduce Transparency, which also drops the blur) |
+| `color-text-*` | | | primary, secondary, tertiary, paper. Secondary is #5d5d66 / #b0b0b9 and tertiary #5f5f68 / #afafb7: every text token reaches 4.5:1 on every surface, including rows tinted by selection or hover |
 | `color-surface-selected` | rgba(20, 22, 30, 0.08) | rgba(240, 240, 250, 0.12) | The selected sidebar row. Neutral, so it works with any accent; its text is `color-text-primary` |
+
+### Tones
+
+Every tone fills the same nine slots (`system.md` §2): `fill`, `on-fill`, `ink`, `ink-strong`, `wash`, `wash-strong`, `edge`, `ring`, `mark`. The accent adds `soft`. Brand colors anchor them; the shades come from `tools/brand/palette.py` and the derivation in `system.md` §8.
+
+| Tone | Fill | On fill | Ink, light / dark | Ink strong, light / dark | Wash, light / dark |
+|---|---|---|---|---|---|
+| accent (Amethyst) | #23169c / #3b2fc0 | #f5f5f7 | #23169c / #98acff | #23169c / #d2dcff | #dad8eb / #323545 |
+| info | #007ea7 | #ffffff | #00688b / #59bbe6 | #004a65 / #ade4ff | #d6e5ed / #273741 |
+| success | #56e39f | #16161c | #036f46 / #56e39f | #004f30 / #6bf5b0 | #e0f1ec / #273e36 |
+| warning | #f5b700 | #16161c | #7c5b02 / #f5b700 | #5a4100 / #ffd88b | #f3ecd8 / #40361d |
+| danger | #db162f | #f5f5f7 | #c30225 / #ff908a | #900018 / #ffd2ce | #f0d8de / #423033 |
+| neutral | #6e6e78 | #f5f5f7 | #5d5d66 / #b0b0b9 | #44444d / #dbdbe5 | #e3e3e7 / #35353a |
+
+- Washes are opaque: the fill mixed 12% into the light window, the ink mixed 16% into the dark window. `wash-strong` is 18% and 22%. Edges are 40%. Every text token and the tone's own ink reach 4.5:1 on its wash.
+- On-fill: success and warning are too light for white, so their fills carry near-black #16161c (11:1 and 10:1). Info carries #ffffff (4.6:1), the one white besides the All assigned card.
+- Money tokens alias the tone inks and fills (`money-available` = `success-ink`, `money-low` = `warning-ink`, `money-overspent` = `danger-ink`, `money-income` = `info-ink`, `money-neutral` = `neutral-ink`). Amounts use money names; UI uses tone names.
 
 ### Accent
 
-The accent is Ryan's primary, #23169c (D80, which replaces D40's graphite). As text, a ring or a link in dark mode it is #98acff: the same OKLCH hue, lightened until it reads at 4.5:1 on every dark surface, including rows tinted with `color-accent-soft`. As a fill in dark mode it is solid indigo #3b2fc0 with white text, so primary buttons and the To Budget card are as bold in dark as in light. The fill needs no 3:1 against the window: what sits on it is text at 4.5:1 or better, and `ContrastTests` checks that. It marks what can be acted on: selection, focus, primary buttons, links. Money keeps its own colors, so the accent never sits on an amount.
+The accent is the person's choice; the default is Amethyst, Ryan's primary #23169c (D80). As text, a ring or a link in dark mode it is #98acff: the same OKLCH hue, lightened until it reads at 4.5:1 on every dark surface, including rows tinted with `color-accent-soft`. As a fill in dark mode it is #3b2fc0 with #f5f5f7 text. It marks what can be acted on: selection, focus, primary buttons, links. Money keeps its own colors, so the accent never sits on an amount.
 
-The app's tint is `color-accent-fill`. Text buttons that need the accent as ink use `AccentLinkButtonStyle` (`.buttonStyle(.accentLink)`), because the system's link style reads the tint.
+**The tint rule.** The app's root tint is `color-accent-ink`. System links, tinted symbols, text buttons, progress bars and sliders read the tint, so they draw as ink and read on dark. Controls that put a white glyph on the tint (the prominent button, checkboxes, switches, the selected segment) take `color-accent-fill` locally. The AccentColor asset holds the ink pair. The old tint was the fill, which drew #3b2fc0 text on #1e1e22 at about 1.9:1.
+
+**Fill under glass.** `color-accent-fill-glass` and `color-danger-fill-glass` tint the primary and destructive prominent glass buttons. `.glassProminent` lifts its tint by about 20/255 on every channel, so these are the fill darkened along its hue only as far as the lifted glass needs to keep `on-fill` at 4.5:1 (system.md §7). Amethyst's fill already reads, so its glass fill is the fill: #23169c / #3b2fc0. Danger's is #c40125 in both modes. Every accent preset and custom accent derives its own.
 
 ### Accent choices
 
-Settings, Appearance lets a person choose the accent. It is an app preference (`accent` in the app's defaults), never part of a budget file, and it recolors `color-accent`, `color-accent-fill`, `color-accent-soft` and `color-focus-ring`, so the To Budget card, primary buttons, selected rows and the app tint all follow it. The four choices are sets, defined in `AccentChoice`:
+Settings › Appearance offers sixteen named presets and Custom. The table of names and values, why each was picked, and the derivation for a custom color are in `system.md` §8. It is an app preference (`accent`, and `accentCustom` for a picked color), never part of a budget file. A choice recolors every accent slot, so the To Budget card, primary buttons, selected rows, focus rings and the tint follow it. `AccentChoiceTests` holds every preset, and 10,000 random custom colors run through the derivation, to the contrast matrix below.
 
-| Choice | Ink, light / dark | Fill, light / dark |
-|---|---|---|
-| Indigo (default) | #23169c / #98acff | #23169c / #3b2fc0 |
-| Cerulean | #00688b / #59bbe6 | #00688b / #00688b |
-| Pine | #0f6b5c / #5fcdb6 | #0f6b5c / #0f6b5c |
-| Graphite | #4b4b55 / #b9b9c4 | #4b4b55 / #5b5b67 |
-
-`AccentChoiceTests` holds every choice to 4.5:1 for its ink on each surface (plain, selected, hovered, and the sidebar) and for `color-text-on-accent` on its fill. The tokens.css values are the default, Indigo. The AccentColor asset, which the system uses for AppKit's own selection and focus rings, stays Indigo.
-
-The accent reaches the controls Veritas draws or can style through public API. A root `.tint(color-accent-fill)` recolors SwiftUI's checkboxes and default buttons, which the render test confirms. Switches, progress bars and segmented controls also read the tint, but an offscreen render draws them in the inactive gray, so only a hand check in a live window shows them. The amount fields draw their own 2 pt ring in `color-focus-ring`, the register's selected row fills with `color-accent-soft`, its cleared button takes `color-accent`, and the field editor's text selection and caret take the accent (`AccentTint`). Sidebar selection stays neutral. Three things can't follow, because no public API recolors them: the system's alerts and menus, the static AccentColor asset, and the system focus ring where a control isn't ours. `AccentSystemControlsTests` renders each choice in light and dark and checks the hue of a checkbox and a default button, and the ink, ring, selection and caret contrast per choice is in `AccentChoiceTests`.
+What can't follow: the system's menus and the system focus ring where a control isn't ours. Alerts now follow, because Veritas draws its own (takeover confirm).
 
 ### Brand colors as text
 
@@ -80,7 +93,7 @@ Ryan's colors are used exactly for fills, bars, dots and chart marks. Where one 
 
 | Brand | Fill | Text, light | Text, dark |
 |---|---|---|---|
-| Primary #23169c | accent, brand | #23169c | #98acff |
+| Primary #23169c | accent-fill, brand | #23169c | #98acff |
 | Secondary #007ea7 | brand-secondary-fill, money-income-fill | #00688b | #59bbe6 |
 | Bad #db162f | money-overspent-fill | #c30225 | #ff908a |
 | Good #56e39f | money-available-fill, chart-savings | #036f46 | #56e39f |
@@ -91,9 +104,9 @@ Ryan's colors are used exactly for fills, bars, dots and chart marks. Where one 
 `ContrastTests` in VeritasDesignTests fails if any of these drops below its threshold.
 
 - **Splash, 4.5:1:** text-on-brand and text-on-brand-secondary on brand and on brand-deep, and text-on-brand on a splash button's fill and its pressed fill over each.
-- **4.5:1, in both appearances:** text-on-accent on `color-to-budget-over` and `color-text-on-to-budget-done` on `color-to-budget-done`; every text token (primary, secondary, tertiary, accent, brand-secondary) and every money text token (available, low, overspent, income, neutral) on the window, grouped, raised and field surfaces. The same holds on each of those surfaces tinted by selection (`color-accent-soft`) or hover, on the sidebar and its selected row, and on RuleApplySheet's reconciled-warning row (money-low at 8%). Also text-on-accent on accent-fill, text-on-brand on brand, and the statement's notice on paper.
+- **4.5:1, in both appearances:** accent-on-fill on `color-to-budget-over` and `color-text-on-to-budget-done` on `color-to-budget-done`; every text token (primary, secondary, tertiary, accent, brand-secondary) and every money text token (available, low, overspent, income, neutral) on the window, grouped, raised and field surfaces. The same holds on each of those surfaces tinted by selection (`color-accent-soft`) or hover, on the sidebar and its selected row, and on RuleApplySheet's reconciled-warning row (money-low at 8%). Also every tone's on-fill on its fill, every text token and the tone's ink on its wash and wash-strong, text-on-brand on brand, and the statement's notice on paper.
 - **3:1, in both appearances:** the focus ring on the four surfaces (the accent fill too, in light mode), and every brand fill's chart edge and chart mark on the window, grouped and raised surfaces, where charts sit (dashboard cards draw on raised).
-- **7:1:** primary text on the selected sidebar row.
+- **7:1:** primary text on the selected sidebar row, and every tone's ink-strong on every surface.
 
 The fills themselves are not 3:1 everywhere. In light mode the mint is 1.6:1 and the yellow 1.8:1; in dark mode the red is about 3:1 and the secondary 2.9:1 on raised. So:
 
@@ -134,7 +147,7 @@ The line takes each fill's chart mark (`money-available`, `money-overspent` at 3
 
 ### Tags
 
-Tags render as pills, as in Actual: the tag's stored `color` from Actual's `tags` table as the background and #fbfbfd text, caption size, radius 9. In dark mode the background is mixed 12% toward white so dark tag colors stay distinct from the dark surface.
+Tags in notes keep Actual's look, because the color is the person's data: the tag's stored `color` from Actual's `tags` table as the background and #fbfbfd text, caption size, radius 9. This is the one capsule label the system allows (`system.md` §12). In dark mode the background is mixed 12% toward white so dark tag colors stay distinct from the dark surface.
 
 ### Money states
 
@@ -157,9 +170,17 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 
 | Token | Value |
 |---|---|
-| `space-1..7` | 4, 8, 12, 16, 24, 32, 48 |
+| `space-0` | 2, a line that belongs to the line above |
+| `space-1..8` | 4, 8, 12, 16, 24, 32, 48, 64 |
 | `size-row` / `size-row-dense` | 40 / 24 |
-| `size-control` / `size-control-small` | 32 / 26 |
+| `size-control-small` / `size-control` / `size-control-large` / `size-control-xl` | 24 / 28 / 36 / 44. The system glass button is a step shorter: 20 / 24 / 28 / 36 at `.small`, `.regular`, `.large` and `.extraLarge` (ButtonGlassTests) |
+| `size-dialog-confirm` / `-small` / `-medium` / `-large` | 400 / 440 / 560 / 800 wide; large is 540 tall |
+| `size-palette` | 640, the command palette |
+| `size-popover` | 320, the widest a popover gets |
+| `size-inspector` | 340, Ask beside a page |
+| `size-conversation` | 680, the Ask and Connect column |
+| `size-onboarding-pane` | 520, onboarding's question pane |
+| `size-budget-envelope-column` / `size-budget-month-column` | 220 / 252 minimum, multi-month budget: four-digit figures on their 30/30/40 shares with two `space-4` gaps |
 | `size-sidebar` | 252 |
 | `size-bar` | 6 |
 | `size-ring` / `size-ring-large` | 52 / 96 |
@@ -168,19 +189,21 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 
 | Token | Value |
 |---|---|
-| `radius-window` | 24 |
-| `radius-panel` | 18 (sidebar) |
-| `radius-sheet` | 20 |
-| `radius-section` | 12 (grouped lists, cards) |
-| `radius-control` | 8 |
-| `radius-field` | 6 |
-| `radius-bar` | 3 |
+| `radius-window` | 24, mockups only; the app uses the system's |
+| `radius-panel` | 18, mockups only; the sidebar is system glass |
+| `radius-dialog` | 20, takeover dialogs and the palette shell |
+| `radius-section` | 12, cards, grouped lists, notices |
+| `radius-control` | 8, custom controls and glass groups |
+| `radius-field` | 6, fields and row icon buttons |
+| `radius-bar` | 3, drain bars and tracks |
+
+Glass buttons keep the system's border shape. Nested shapes are concentric: inner radius = outer radius minus the padding between them.
 
 ## Blur
 
 | Token | Value |
 |---|---|
-| `blur-scrim` | 8 (the page behind the Settings sheet) |
+| `blur-scrim` | 8, the window behind every takeover dialog. None under Reduce Transparency |
 
 ## Motion
 
@@ -188,7 +211,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 
 | Token | Value | Reduce Motion | Use |
 |---|---|---|---|
-| `duration-overlay` | 300 ms | 150 ms fade | The Settings backdrop darkening and blurring and its card arriving, eased with `easing-overlay` |
+| `duration-overlay` | 300 ms | 150 ms fade | A takeover dialog's backdrop darkening and blurring and its card arriving, eased with `easing-overlay` |
 | `duration-instant` | 90 ms | 0 | Hover, press, focus |
 | `duration-fast` | 150 ms | 0 | Selection, drain bars, a figure cross-fading after a commit, spinners |
 | `duration-sheet` | 220 ms | 150 ms fade | Banners and bars arriving, question bubbles, the empty state's words and buttons |
@@ -200,13 +223,17 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `duration-launch` | 1200 ms | 150 ms fade | The launch logo on every launch. One even clock: the lockup fades up as it grows the last 4% (0–40%), eased with `easing-standard`, then holds |
 | `duration-launch-draw-on` | 1800 ms | 150 ms fade | The launch logo the first time Veritas opens on a Mac. One even clock: the outer ring draws (0–34%), the inner ring (12–42%), the $'s outline (26–56%), the $ fills (48–64%), then the wordmark wipes in letter by letter from the V (50–100%), each eased with `easing-standard` |
 | `duration-highlight` | 1400 ms | 1400 ms | How long a control opened from Settings search stays highlighted |
-| `duration-confetti` | 1500 ms | no particles | The confetti when To Budget reaches $0, from burst to gone. With Reduce Motion on nothing is drawn |
+| `duration-confetti` | 1500 ms | no particles | A celebration burst (All assigned, goal reached, paid off), from burst to gone. With Reduce Motion on nothing is drawn |
+| `duration-fireworks` | 2400 ms | nothing | The New Year layer's one burst behind the lockup |
+| `period-snowfall` | 9000 ms | still dusting | One flake's fall through the sidebar header in December |
+| `delay-loading-line` | 1200 ms | same | When a loading line appears under the spinner |
+| `period-loading-line` | 3500 ms | swaps at once | How long each loading line stays |
 | `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, the coach mark |
 | `spring-morph` | 400 ms, bounce 0 | 150 ms fade | A card growing into its page |
 | `spring-push` | 320 ms, bounce 0 | 150 ms fade | A row's page pushing in |
 | `spring-turn` | 480 ms, bounce 0 | 150 ms fade | Wrapped cards and spreads |
 | `easing-standard` | cubic-bezier(0.2, 0.7, 0.2, 1) | | Everything that appears or changes |
 | `easing-exit` | cubic-bezier(0.4, 0, 1, 1) | | Things that leave |
-| `easing-overlay` | cubic-bezier(0.22, 1, 0.36, 1) | | Modal overlays: the Settings backdrop and card |
+| `easing-overlay` | cubic-bezier(0.22, 1, 0.36, 1) | | Takeover dialogs: backdrop and card |
 
 Springs never bounce: an overshooting bar would show an amount that isn't real. With Reduce Motion on, anything that moves, scales or resizes becomes a short fade, small changes happen at once, and nothing loops. In debug builds, the launch argument `-MotionTimeScale 5` slows every motion five times.

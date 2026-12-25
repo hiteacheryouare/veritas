@@ -16,8 +16,40 @@ extension XCUIApplication {
 		descendants(matching: .any)["screen.\(id)"]
 	}
 
+	/// A takeover confirm. Veritas draws its dialogs in the window, so they aren't `sheets`.
+	var takeoverConfirm: XCUIElement {
+		descendants(matching: .any)["takeover.confirm"]
+	}
+
+	/// Opens Go to Anything with ⌘K and waits until its field takes the keys.
+	@discardableResult
+	func openPalette(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+		typeKey("k", modifierFlags: .command)
+		return paletteFieldTakingKeys(file: file, line: line)
+	}
+
+	@discardableResult
+	func paletteFieldTakingKeys(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+		let field = textFields["palette.field"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5), "Go to Anything opens", file: file, line: line)
+		let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+		XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 5), .completed, "Go to Anything's field takes the keys", file: file, line: line)
+		return field
+	}
+
 	func sidebar(_ id: String) -> XCUIElement {
 		descendants(matching: .any)["sidebar.\(id)"]
+	}
+
+	/// An item in one of the File menu's submenus, such as Import › From YNAB…, with the menus open to it.
+	func fileMenuItem(_ submenu: String, _ item: String) -> XCUIElement {
+		menuBars.menuBarItems["File"].click()
+		let parent = menuBars.menuItems[submenu]
+		XCTAssertTrue(parent.waitForExistence(timeout: 5), submenu)
+		parent.hover()
+		let choice = parent.menuItems[item]
+		XCTAssertTrue(choice.waitForExistence(timeout: 5), item)
+		return choice
 	}
 
 	/// Walks New Budget's conversation, which opens on the experience question,
@@ -64,19 +96,27 @@ extension XCUIApplication {
 		next.click()
 		XCTAssertTrue(buttons["onboarding.later"].waitForExistence(timeout: timeout), "assign")
 		buttons["onboarding.later"].click()
-		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
 		// A new budget asks about watching its folder as onboarding ends (D85
-		// section 4). A stub library without folder grants has no folder to ask about.
-		guard asksAboutFolder else { return }
-		let declineFolder = buttons["folderGrant.deny"]
-		XCTAssertTrue(declineFolder.waitForExistence(timeout: timeout), "a new budget asks about watching its folder")
-		declineFolder.click()
-		XCTAssertTrue(declineFolder.waitForDisappearance(), "the folder question closes")
+		// section 4), over the page. A stub library without folder grants has no folder to ask about.
+		if asksAboutFolder {
+			declineWatchingTheFolder(timeout: timeout)
+		}
+		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
 	}
 
-	/// The words an element reads, whether the system put them in its label or its value.
+	/// A budget that's new to this Mac asks about watching its folder, over the page.
+	func declineWatchingTheFolder(timeout: TimeInterval = 15) {
+		let deny = buttons["folderGrant.deny"]
+		XCTAssertTrue(deny.waitForExistence(timeout: timeout), "a budget new to this Mac asks about watching its folder")
+		deny.click()
+		XCTAssertTrue(deny.waitForDisappearance(), "the folder question closes")
+	}
+
+	/// The words an element reads, whether the system put them in its label or its value,
+	/// or for a pop-up such as the budget switcher, its title.
 	func text(of element: XCUIElement) -> String {
-		[element.label, element.value as? String].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " ")
+		let words = [element.label, element.value as? String].compactMap(\.self).filter { !$0.isEmpty }
+		return words.isEmpty ? element.title : words.joined(separator: " ")
 	}
 
 	/// A tile under Reports' cards. The tiles are a lazy grid below the fold,
@@ -90,7 +130,7 @@ extension XCUIApplication {
 	func switchPage(to title: String) {
 		let switcher = descendants(matching: .any)["toolbar.pages"]
 		XCTAssertTrue(switcher.waitForExistence(timeout: 5), "the page switcher")
-		let segment = switcher.radioButtons[title]
+		let segment = switcher.buttons[title]
 		if segment.exists {
 			segment.click()
 			return
@@ -103,6 +143,25 @@ extension XCUIApplication {
 }
 
 extension XCUIElement {
+	/// Picks `title` from this pop-up's menu. A click on an item below a long menu's
+	/// fold can land on the item beside it, so the keys scroll the item into view
+	/// first; the menu's highlight can't be read, but where its items sit can.
+	func choose(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+		for _ in 0..<2 where value as? String != title {
+			click()
+			let menu = descendants(matching: .menu).firstMatch
+			let item = menu.menuItems[title]
+			XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu lists \(title)", file: file, line: line)
+			for _ in 0..<40 where !menu.frame.insetBy(dx: 0, dy: 4).contains(item.frame) {
+				XCUIApplication().typeKey(.downArrow, modifierFlags: [])
+			}
+			item.click()
+			let chosen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.value as? String == title }, object: nil)
+			_ = XCTWaiter().wait(for: [chosen], timeout: 5)
+		}
+		XCTAssertEqual(value as? String, title, "the pop-up reads what was chosen", file: file, line: line)
+	}
+
 	/// Whether this Mac's scroll wheel moves content the way a finger would
 	/// (System Settings, Natural scrolling). macOS's default is on.
 	static var scrollsNaturally: Bool {
@@ -114,17 +173,19 @@ extension XCUIElement {
 	/// XCUITest's own scroll to visible goes the wrong way when Natural
 	/// scrolling is off. The first scroll follows that setting, and when a
 	/// scroll moves nothing, the next goes the other way. `below` says where
-	/// to look while the element isn't built yet, as in a lazy stack.
+	/// to look while the element isn't built yet, as in a lazy stack. An element
+	/// clipped by a dialog's scroll view still reads as hittable, so its center
+	/// must also sit inside `area`.
 	@discardableResult
 	func reveal(in area: XCUIElement, below: Bool = true, tries: Int = 16, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
 		let natural = Self.scrollsNaturally
 		var down = below
-		if exists, !isHittable {
+		if exists, !isShown(in: area) {
 			down = frame.midY > area.frame.midY
 		}
 		var flips = 0
 		for _ in 0..<tries {
-			if exists, isHittable { return self }
+			if exists, isShown(in: area) { return self }
 			let before = scrollPosition(in: area)
 			area.scroll(byDeltaX: 0, deltaY: (down == natural ? -400 : 400))
 			let after = scrollPosition(in: area)
@@ -134,12 +195,16 @@ extension XCUIElement {
 			}
 		}
 		XCTAssertTrue(
-			exists && isHittable,
+			exists && isShown(in: area),
 			"\(self) is still not hittable after \(tries) scrolls of \(area) (Natural scrolling \(natural ? "on" : "off"), \(flips) reversals)",
 			file: file,
 			line: line
 		)
 		return self
+	}
+
+	private func isShown(in area: XCUIElement) -> Bool {
+		isHittable && area.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
 	}
 
 	/// Where `area` is scrolled to, read from its scroll bar or, without one,

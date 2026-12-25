@@ -88,11 +88,25 @@ struct AccountScreenshotTests {
 		try render(LoanTermsSheet(name: "Car loan", terms: terms) { true }, named: "loan-terms", settle: 0.6)
 	}
 
-	@Test func reconcile() async throws {
+	/// The bar at the default window's page and the minimum window's, before a
+	/// check, with a difference, with a seven-figure one, balanced, and on a
+	/// valued account with its hint.
+	@Test(arguments: [1028.0, 674.0])
+	func reconcile(width: Double) async throws {
 		let workspace = await workspace()
-		let model = ReconcileModel(workspace: workspace, accountID: "checking")
-		await model.check(214_018)
-		try render(ReconcileBar(model: model, format: MoneyFormat()) {}.frame(width: 1100), named: "reconcile")
+		let suffix = width == 1028 ? "" : "-\(Int(width))"
+		func bar(_ account: String, statement: Int64?, updateValue: (() -> Void)? = nil) async -> some View {
+			let model = ReconcileModel(workspace: workspace, accountID: account)
+			if let statement { await model.check(statement) }
+			return ReconcileBar(model: model, format: MoneyFormat(), updateValue: updateValue) {}.frame(width: width)
+		}
+		try render(await bar("checking", statement: 214_018), named: "reconcile\(suffix)")
+		try render(await bar("checking", statement: nil), named: "reconcile-unchecked\(suffix)")
+		try render(await bar("checking", statement: 123_456_789), named: "reconcile-millions\(suffix)")
+		let probe = ReconcileModel(workspace: workspace, accountID: "checking")
+		await probe.check(1)
+		try render(await bar("checking", statement: probe.result?.cleared), named: "reconcile-balanced\(suffix)")
+		try render(await bar("brokerage", statement: 1, updateValue: {}), named: "reconcile-valued\(suffix)")
 	}
 
 	@Test func payees() async throws {

@@ -171,8 +171,8 @@ struct GuidedTourTests {
 	}
 
 	@Test func theMarksNameTheThreeThingsOnTheBudgetScreen() {
-		#expect(TourWords.text(.toBudget) == "To Budget is money that came into your budget and isn't in an envelope yet. Assign it until this reads zero. If it goes below zero, the card says Overbudgeted: move budget from an envelope to cover it.")
-		#expect(TourWords.text(.month) == "Switch months here. The dot marks this month.")
+		#expect(TourWords.text(.toBudget) == "To Budget is money that's come into your budget but isn't in an envelope yet. Once you've assigned all of it, this reads zero. If it goes below zero, the card says Overbudgeted until you move budget from an envelope to cover it.")
+		#expect(TourWords.text(.month) == "The arrows step from one month to the next, and the dot marks this month.")
 		#expect(TourWords.text(.more).hasPrefix("Move budget"))
 	}
 }

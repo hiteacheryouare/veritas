@@ -1,27 +1,28 @@
 import SwiftUI
+import VeritasDesign
 import VeritasKit
 
 extension View {
 	/// The confirmation every Delete Budget starts. The Open Budget sheet asks
 	/// from its own window, so the window under it holds back while it shows.
 	func confirmsBudgetDeletion(_ model: WorkspaceModel, isActive: Bool = true) -> some View {
-		confirmationDialog(
-			model.pendingDeletion.map { "Delete \($0.title)?" } ?? "Delete budget?",
-			isPresented: Binding(
-				get: { isActive && model.pendingDeletion != nil },
-				set: { if !$0, isActive { model.pendingDeletion = nil } }
+		takeoverConfirm(
+			item: Binding(
+				get: { isActive ? model.pendingDeletion : nil },
+				set: { if $0 == nil, isActive { model.pendingDeletion = nil } }
 			),
-			titleVisibility: .visible,
-			presenting: model.pendingDeletion
+			title: { "Delete \($0.title)?" },
+			message: { deletion in
+				deletion.isOpen
+					? "We'll close it and move \(deletion.document.lastPathComponent) to the Trash."
+					: "\(deletion.document.lastPathComponent) moves to the Trash."
+			}
 		) { deletion in
-			Button("Move to Trash", role: .destructive) {
+			ConfirmButton("Move to Trash", role: .destructive) {
 				Task { await model.confirmDeletion(deletion) }
 			}
+			.keyboardShortcut(.defaultAction)
 			.accessibilityIdentifier("deleteBudget.confirm")
-		} message: { deletion in
-			Text(deletion.isOpen
-				? "Veritas closes it, then moves \(deletion.document.lastPathComponent) to the Trash."
-				: "\(deletion.document.lastPathComponent) moves to the Trash.")
 		}
 	}
 }

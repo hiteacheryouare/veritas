@@ -411,6 +411,7 @@ fn goal_figures(goal: &crate::GoalSummary) -> Goal {
 				GoalPace::Behind { .. } => "behind",
 				GoalPace::NoHistory { .. } => "noHistory",
 				GoalPace::NotAdding { .. } => "notAdding",
+				GoalPace::TooSlow { .. } => "tooSlow",
 			})
 		} else {
 			None
@@ -837,5 +838,48 @@ mod cut_tests {
 		assert_eq!(kept, vec![0, 1]);
 		assert_eq!(from, "2026-03-02");
 		assert_eq!(partial.as_deref(), Some("2026-03-02"));
+	}
+}
+
+#[cfg(test)]
+mod goal_pace_tests {
+	use super::*;
+	use crate::{GoalPace, GoalSummary, MoneyTone, Month};
+
+	fn active(pace: GoalPace) -> GoalSummary {
+		GoalSummary {
+			id: "goal".to_owned(),
+			category_id: "boat".to_owned(),
+			name: "Boat".to_owned(),
+			target: 1_000_000,
+			target_date: Some("2027-04-30".to_owned()),
+			icon: None,
+			color: None,
+			state: GoalState::Active,
+			available: 2_000,
+			spent: 0,
+			tone: MoneyTone::Low,
+			progress_percent: 0,
+			progress_amount: 2_000,
+			suggested_monthly: Some(199_600),
+			months_left: Some(5),
+			pace: Some(pace),
+			reached_month: None,
+			closed_month: None::<Month>,
+			later_budget: Vec::new(),
+			new_activity: false,
+		}
+	}
+
+	#[test]
+	fn a_pace_past_the_cap_is_not_labeled_not_adding() {
+		let slow = goal_figures(&active(GoalPace::TooSlow {
+			needed_monthly: 199_600,
+		}));
+		assert_eq!(slow.pace, Some("tooSlow"));
+		let stalled = goal_figures(&active(GoalPace::NotAdding {
+			needed_monthly: 199_600,
+		}));
+		assert_eq!(stalled.pace, Some("notAdding"));
 	}
 }

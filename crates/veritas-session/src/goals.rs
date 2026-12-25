@@ -38,6 +38,9 @@ pub enum GoalPace {
 	NoHistory { needed_monthly: Money },
 	/// Nothing added at the median pace lately, so no ETA.
 	NotAdding { needed_monthly: Money },
+	/// The median pace adds something but needs more than FC-6's 1200
+	/// months, so no ETA.
+	TooSlow { needed_monthly: Money },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -163,6 +166,7 @@ fn pace(
 	Ok(match (eta.on_track, eta.status) {
 		(_, EtaStatus::NoHistory) => GoalPace::NoHistory { needed_monthly },
 		(_, EtaStatus::NotAdding) => GoalPace::NotAdding { needed_monthly },
+		(_, EtaStatus::TooSlow) => GoalPace::TooSlow { needed_monthly },
 		(Some(true), EtaStatus::Eta { month, .. }) => GoalPace::OnTrack { eta_month: month },
 		(Some(true), _) => GoalPace::OnTrack { eta_month: month },
 		_ => GoalPace::Behind { needed_monthly },
@@ -301,13 +305,13 @@ pub fn reopen_goal(
 	// kind back.
 	let kind = match data.category_kind(&goal.category) {
 		veritas_domain::CategoryKind::Expense => None,
-		veritas_domain::CategoryKind::DebtPrincipal => Some("debt principal"),
+		veritas_domain::CategoryKind::DebtPrincipal => Some("debt paydown"),
 		veritas_domain::CategoryKind::Savings => Some("savings"),
 		veritas_domain::CategoryKind::Income => Some("income"),
 	};
 	if let Some(kind) = kind {
 		return Err(CoreError::Invalid(format!(
-			"This category is now a {kind} category. Change it back to an expense category to reopen this goal."
+			"This envelope is now set to {kind}. Set it back to spending to reopen this goal."
 		)));
 	}
 	let available = available(sheet, &goal.category, sheet.today().year_month());

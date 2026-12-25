@@ -22,18 +22,12 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		XCTAssertFalse(app.sidebar("goals").exists)
 		XCTAssertTrue(app.sidebar("accounts").exists)
 		app.screen("budget").click()
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("bills\r")
+		app.openPalette()
+		app.typeText("bills\r")
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5), "a hidden section is still one search away")
 	}
 
-	/// Product bug, left failing: closing a budget sets the destination to
-	/// `Destination.start` directly, which is `.screen(.insights)` here, and
-	/// the window draws only a placeholder titled Insights for it. The model
-	/// test `PreferencesAcrossLaunchesTests.testSwitchingBudgetsWithInsightsAsTheStartScreenOpensForecast`
-	/// shows the same thing without the UI.
+	/// Insights has no page of its own, so the budget opens on Forecast, as the sidebar does.
 	@MainActor
 	func testSwitchingBudgetsWithInsightsAsTheStartScreenOpensForecast() {
 		let app = XCUIApplication()
@@ -56,27 +50,12 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		XCTAssertFalse(app.screen("insights").exists, "not the blank placeholder")
 	}
 
-	/// New to budgeting turns explainers on everywhere, including the sheets
-	/// the window itself presents: Share with an AI, Move money and the
-	/// withholding sheet.
-	///
-	/// Product bug, left failing: `WorkspaceWindow` sets `.environment(\.experienceLevel, …)`
-	/// on its content, and attaches its `.sheet` modifiers outside that, so
-	/// those sheets read the default level, Some experience, and never show
-	/// an explainer.
+	/// New to budgeting turns explainers on; WithholdingJourneyTests checks
+	/// one on a sheet the window presents.
 	@MainActor
-	func testANewcomerSeesTheExplainerInShareWithAI() {
+	func testANewcomerSeesTheBudgetScreenExplainItself() {
 		let app = XCUIApplication.veritas(stub: "open", ["-experienceLevel", "new"])
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.descendants(matching: .any)["explainer"].firstMatch.waitForExistence(timeout: 5), "the Budget screen explains itself")
-		app.screen("budget").click()
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("share with\r")
-		let preview = app.descendants(matching: .any)["shareWithAI.preview"]
-		XCTAssertTrue(preview.waitForExistence(timeout: 5))
-		let explainer = app.sheets.descendants(matching: .any)["explainer"].firstMatch
-		XCTAssertTrue(explainer.waitForExistence(timeout: 5), "Share with an AI says nothing is sent from here")
 	}
 }

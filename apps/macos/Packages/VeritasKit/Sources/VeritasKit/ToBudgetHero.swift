@@ -45,7 +45,7 @@ public struct ToBudgetHero: Equatable, Sendable {
 			)
 		]
 		if sheet.overspentLastMonth != 0 {
-			stats.append(Stat(id: "overspentLastMonth", title: "Overspent in \(Self.monthName(BudgetScreenModel.shift(sheet.month, by: -1)))", value: format.currency(sheet.overspentLastMonth), help: nil))
+			stats.append(Stat(id: "overspentLastMonth", title: "Overspent in \(Self.monthName(sheet.month.adding(months: -1)))", value: format.currency(sheet.overspentLastMonth), help: nil))
 		}
 		stats.append(Stat(id: "budgeted", title: Self.budgeted, value: format.currency(sheet.budgetedTotal), help: nil))
 		if sheet.forNextMonth > 0 {

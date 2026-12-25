@@ -115,12 +115,12 @@ test('a sign-off on an earlier catch-up merge survives a second catch-up merge',
 });
 
 test('a fork branch named dev cannot pass as a gate PR', () => {
-	assert.equal(evaluate(pr({ baseRef: 'main', headRef: 'dev', fromFork: true }), []).state, 'pending');
+	assert.equal(evaluate(pr({ baseRef: 'mega', headRef: 'dev', fromFork: true }), []).state, 'pending');
 });
 
-test('gate PRs from dev into main are left to Ryan, and nothing else may target main', () => {
-	assert.equal(evaluate(pr({ baseRef: 'main', headRef: 'dev' }), []).state, 'success');
-	assert.deepEqual(evaluate(pr({ baseRef: 'main' }), []), { state: 'pending', description: 'Only dev merges into main' });
+test('release PRs from dev into mega pass, and nothing else may target mega', () => {
+	assert.equal(evaluate(pr({ baseRef: 'mega', headRef: 'dev' }), []).state, 'success');
+	assert.deepEqual(evaluate(pr({ baseRef: 'mega' }), []), { state: 'pending', description: 'Only dev merges into mega' });
 });
 
 test('the untouched PR template claims nothing', async () => {

@@ -127,7 +127,7 @@ struct WrappedStoryTests {
 		report.hasData = false
 		let story = Self.story(report)
 		#expect(story.moments.map(\.kind) == [.opening])
-		#expect(story.moments.first?.detail == "No data for 2027.")
+		#expect(story.moments.first?.detail == "Nothing was recorded in 2027.")
 	}
 
 	@Test func noMomentExplainsHowItsFiguresAreCounted() {
@@ -160,11 +160,11 @@ struct WrappedStoryTests {
 		let ledger = Self.moment(.ledger)
 		#expect(ledger?.figure == "$1,000.00")
 		#expect(ledger?.line == "came in.")
-		#expect(ledger?.detail == "$1,150.00 was spent. That came up $150.00 short.")
+		#expect(ledger?.detail == "You spent $1,150.00. That came up $150.00 short.")
 		#expect(ledger?.chart == nil, "out is more than in, so there is no bar to split")
 		#expect(Self.moment(.category)?.figure == "Groceries")
 		#expect(Self.moment(.category)?.line == "took the largest share.")
-		#expect(Self.moment(.category)?.detail == "$430.00, 37.4% of categorized spending.")
+		#expect(Self.moment(.category)?.detail == "$430.00, or 37.4% of all spending in envelopes.")
 		if case .ranking(let rows)? = Self.moment(.category)?.chart {
 			#expect(rows.map(\.label) == ["Groceries", "Dining", "Fuel", "Fun", "Old Books (hidden)", "Everything else"])
 		} else { Issue.record("a ranking") }
@@ -188,12 +188,12 @@ struct WrappedStoryTests {
 		report.net = 30_000
 		report.shares.outVsIn = 700
 		report.shares.net = 300
-		#expect(Self.moment(.ledger, report)?.detail == "$1,150.00 was spent. That left $300.00, 150% more than in 2026.")
+		#expect(Self.moment(.ledger, report)?.detail == "You spent $1,150.00. That left $300.00, 150% more than in 2026.")
 		if case .proportion(let segments)? = Self.moment(.ledger, report)?.chart {
 			#expect(segments.map(\.label) == ["spent 70.0%", "left over 30.0%"])
 		} else { Issue.record("a proportion bar") }
 		report.priorYear.net = .basisPoints(value: -320)
-		#expect(Self.moment(.ledger, report)?.detail == "$1,150.00 was spent. That left $300.00, 3.2% less than in 2026.")
+		#expect(Self.moment(.ledger, report)?.detail == "You spent $1,150.00. That left $300.00, 3.2% less than in 2026.")
 	}
 
 	@Test func w9c_aPriorYearThatCameUpShortIsNotCalledLess() {
@@ -349,6 +349,16 @@ struct WrappedStoryTests {
 		if case .line(let points, _)? = Self.moment(.netWorth, report)?.chart { #expect(points.count == 4) } else { Issue.record("shown draws the line") }
 	}
 
+	@Test func aOneDayYearNamesItsDayOnce() {
+		var report = Self.report()
+		report.noSpend = WrappedNoSpend(first: "2027-01-05", last: "2027-01-05", days: 1, evaluatedDays: 1, longest: nil, current: nil, dates: ["2027-01-05"])
+		report.funFacts = [.noSpendShare(days: 1, evaluatedDays: 1, tenths: 1_000)]
+		#expect(Self.moment(.quietDays, report)?.figure == "1")
+		#expect(Self.moment(.quietDays, report)?.detail == "100.0% of the 1 day on the books, January 5.")
+		report.funFacts = []
+		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 1 day on the books, January 5.")
+	}
+
 	@Test func quietDaysUseTheCoresDates() {
 		for redacted in [false, true] {
 			let moment = Self.moment(.quietDays, redacted: redacted)
@@ -383,7 +393,7 @@ struct WrappedStoryTests {
 			#expect(!words.contains(" vs "), "\(words)")
 			#expect(!words.contains("New this year"), "\(words)")
 			#expect(!words.contains("530") && !words.contains("921"), "\(words)")
-			#expect(ledger?.detail?.contains("No full prior year to compare. Your budget starts November 1, 2025.") == true, "\(ledger?.detail ?? "")")
+			#expect(ledger?.detail?.contains("Your budget starts November 1, 2025, so there's no full year before it to compare with.") == true, "\(ledger?.detail ?? "")")
 		}
 	}
 
@@ -412,7 +422,7 @@ struct WrappedStoryTests {
 		#expect(ledger?.line == "of what came in was spent.")
 		#expect(ledger?.detail == "That came up 15.0% short.")
 		let category = Self.moment(.category, redacted: true)
-		#expect(category?.detail == "37.4% of categorized spending.")
+		#expect(category?.detail == "37.4% of all spending in envelopes.")
 		if case .ranking(let rows)? = category?.chart, case .ranking(let shownRows)? = Self.moment(.category)?.chart {
 			#expect(rows.map(\.value) == ["37.4%", "26.1%", "14.8%", "8.7%", "5.2%", "7.8%"])
 			#expect(rows.map(\.share) == shownRows.map(\.share), "the bars are the same either way")
@@ -443,7 +453,7 @@ struct WrappedStoryTests {
 	@Test func aGoalWhoseCategoryIsGoneSaysSo() {
 		var report = Self.report()
 		report.reachedGoals = [WrappedReachedGoal(goalId: "lost", name: "", deleted: true, month: Month(year: 2027, month: 5))]
-		#expect(Self.moment(.goals, report)?.detail == "(deleted category) in May.")
+		#expect(Self.moment(.goals, report)?.detail == "(deleted envelope) in May.")
 	}
 
 	// MARK: Share cards hide names
@@ -516,13 +526,13 @@ struct WrappedStoryTests {
 
 	/// W-37: a partial prior year says so once, in the detail.
 	@Test func w37_aZeroNetOnAPartialPriorYearSaysSoOnce() {
-		let line = "No full prior year to compare. Your budget starts September 1, 2026."
+		let line = "Your budget starts September 1, 2026, so there's no full year before it to compare with."
 		var report = Self.zeroNet()
 		report.priorYear = WrappedPriorYear(totalIn: .newThisYear, totalOut: .newThisYear, net: .basisPoints(value: -10_000), from: "2026-09-01")
 		for redacted in [false, true] {
 			let ledger = Self.moment(.ledger, report, redacted: redacted)
 			#expect(ledger?.detail?.hasSuffix("What came in covered what was spent. \(line)") == true, "\(ledger?.detail ?? "")")
-			#expect(Self.lines(ledger!).filter { $0.contains("No full prior year") }.count == 1)
+			#expect(Self.lines(ledger!).filter { $0.contains("no full year before it") }.count == 1)
 		}
 	}
 
@@ -662,7 +672,7 @@ struct WrappedStoryTests {
 		written += basisPoints.flatMap { [WrappedWords.basisPoints($0, format: format), WrappedWords.basisPoints(abs($0), format: format), WrappedWords.signedBasisPoints($0, format: format)] }
 		written += dates.flatMap { [WrappedWords.day($0), WrappedWords.day($0, withYear: true)] }
 		let noSpend = report.noSpend
-		written += [noSpend.days == 1 ? "1 no-spend day" : "\(WrappedWords.count(noSpend.days)) no-spend days", "\(WrappedWords.count(noSpend.evaluatedDays)) days"]
+		written += [noSpend.days == 1 ? "1 no-spend day" : "\(WrappedWords.count(noSpend.days)) no-spend days", WrappedWords.days(noSpend.evaluatedDays)]
 		written += [noSpend.longest?.days].compactMap(\.self).map(WrappedWords.days)
 		written += report.topPayees.map { WrappedWords.payments($0.count) }
 		written += [report.reachedGoals.count == 1 ? "1 goal" : "\(WrappedWords.count(report.reachedGoals.count)) goals"]
@@ -752,7 +762,20 @@ struct WrappedStoryTests {
 			#expect(!text.contains("typical month $"), "\(text)")
 		}
 		#expect(Self.moment(.category, report)?.detail == "$430.00.")
-		#expect(Self.moment(.quietDays, report)?.detail == "Out of 16 days from January 5 to December 31.")
+		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 16 days from January 5 to December 31.")
+	}
+
+	@Test func aCountOfOneIsSingular() {
+		var report = Self.report()
+		report.funFacts = []
+		report.topPayees = [WrappedPayee(payeeId: "market", name: "Market", total: 40_000, count: 1, share: 1_000)]
+		report.noSpend = WrappedNoSpend(first: "2027-01-05", last: "2027-01-05", days: 1, evaluatedDays: 1, longest: WrappedStreak(start: "2027-01-05", days: 1), current: nil, dates: ["2027-01-05"])
+		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 1 day on the books, January 5. The longest run was 1 day, from January 5.")
+		for redacted in [false, true] {
+			let text = Self.story(report, redacted: redacted).text.joined(separator: " ")
+			let plural = text.firstRange(of: /\b1 [a-z-]+s\b/)
+			#expect(plural == nil, "\(plural.map { String(text[$0]) } ?? "")")
+		}
 	}
 
 	@Test func percentagesAreTheCoresTenthsAndBasisPoints() {

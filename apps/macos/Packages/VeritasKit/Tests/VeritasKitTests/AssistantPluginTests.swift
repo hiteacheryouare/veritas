@@ -82,7 +82,7 @@ struct AssistantPluginTests {
 	@Test func withoutThePluginTheModelReadsAsUnavailable() {
 		let plugin = AssistantPlugin(url: URL(filePath: "/nonexistent/VeritasAI.bundle"))
 		#expect(plugin.load() == nil)
-		#expect(PluginAvailability(plugin: plugin).availability == .unavailable(.unknown))
+		#expect(PluginAvailability(plugin: plugin).availability == .unavailable(.pluginDidNotLoad), "a plug-in that won't load says so instead of blaming the Mac")
 	}
 
 	@Test func theAnswerStreamsAndTheToolsReadThroughTheQueries() async throws {
@@ -98,7 +98,7 @@ struct AssistantPluginTests {
 			#expect(failure.message == ErrorPresentation.coreMessage(RecordingQueries.Unreachable()), "the reader's failure reaches the panel in the core's words")
 		}
 		#expect(parts == ["Checking", "Checking goals"])
-		#expect(queries.calls == ["goals(today:)"])
+		#expect(queries.calls == ["assistantRoute(question:today:)", "goals(today:)"], "the core router declines first, then the model reads")
 		let conversation = try #require(fake.conversations.first)
 		#expect(conversation.instructions.contains("Today is 2026-11-17."))
 		#expect(conversation.tools.map { $0[AIPluginTool.name] as? String } == AssistantTools.all(context).map(\.name))

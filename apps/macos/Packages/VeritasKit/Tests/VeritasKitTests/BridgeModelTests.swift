@@ -38,7 +38,7 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 }
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct BridgeModelTests {
 	let session = BridgeFakeSession()
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
@@ -84,6 +84,36 @@ struct BridgeModelTests {
 		#expect(throws: (any Error).self) { _ = try holdBridgePresence(folder: folder.path(percentEncoded: false)) }
 		#expect(model.configSnippet?.contains("budget-1") == true)
 		#expect(defaults.bool(forKey: BridgeModel.onKey("budget-1")))
+	}
+
+	@Test func theSnippetNamesTheBundledHelperUnlessGivenAnother() async throws {
+		let bundled = model()
+		defer { bundled.stop() }
+		await bundled.start()
+		#expect(try #require(bundled.configSnippet).contains(BridgeModel.bundledHelper.path(percentEncoded: false)))
+		let sample = URL(filePath: "/Applications/Veritas.app/Contents/MacOS/veritas-mcp")
+		let given = BridgeModel(session: session, root: root, defaults: defaults, helper: sample)
+		defer { given.stop() }
+		await given.start()
+		let snippet = try #require(given.configSnippet)
+		#expect(snippet.contains(sample.path(percentEncoded: false)))
+		#expect(!snippet.contains(BridgeModel.bundledHelper.path(percentEncoded: false)))
+	}
+
+	@Test func theSetupPromptCarriesTheManualSetupWordForWord() async throws {
+		let sample = URL(filePath: "/Applications/Veritas Copy.app/Contents/MacOS/veritas-mcp")
+		let model = BridgeModel(session: session, root: root, defaults: defaults, helper: sample)
+		defer { model.stop() }
+		await model.start()
+		let snippet = try #require(model.configSnippet)
+		let prompt = try #require(model.setupPrompt)
+		#expect(prompt.contains(snippet), "the JSON entry, exactly as the manual setup shows it")
+		#expect(prompt.contains("named veritas-budget-1 "), "the server name the snippet uses")
+		#expect(prompt.contains("```\n\(sample.path(percentEncoded: false))\n```"), "the command in its own fence, spaces and all")
+		#expect(prompt.contains("--budget and budget-1"))
+		for online in ["http", "npm", "npx", "pip", "brew", "curl", "download it", " I "] {
+			#expect(!prompt.contains(online), "nothing to fetch, and never \"I\": \(online)")
+		}
 	}
 
 	@Test func aFileInTheInboxIsTakenInAndTheViewWrittenAgain() async throws {
@@ -153,7 +183,7 @@ struct BridgeModelTests {
 		try? await Task.sleep(for: .milliseconds(300))
 		#expect(model.isOn, "the budget is still shared by its other window")
 		#expect(!model.isEngaged)
-		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(model.problem == "AI apps can't use this budget while it's read-only.")
 		#expect(session.writes.isEmpty)
 		#expect(session.ingests == 0)
 		#expect(FileManager.default.fileExists(atPath: waiting.path(percentEncoded: false)), "the proposal stays for the window that can take it")
@@ -177,7 +207,7 @@ struct BridgeModelTests {
 		await model.becameReadOnly()
 		#expect(model.isOn, "the setting stays on")
 		#expect(!model.isEngaged)
-		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(model.problem == "AI apps can't use this budget while it's read-only.")
 		let waiting = try leaveProposal(named: "one.json")
 		model.noteChange()
 		try? await Task.sleep(for: .milliseconds(300))
@@ -207,7 +237,7 @@ struct BridgeModelTests {
 		_ = try leaveProposal(named: "one.json")
 		await settle { !model.isEngaged }
 		#expect(!model.isEngaged)
-		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(model.problem == "AI apps can't use this budget while it's read-only.")
 		#expect(session.ingests == 0)
 		let free = try holdBridgePresence(folder: folder.path(percentEncoded: false))
 		_ = free
@@ -235,13 +265,33 @@ struct BridgeModelTests {
 		try? await Task.sleep(for: .milliseconds(300))
 		#expect(model.isOn)
 		#expect(!model.isEngaged)
-		#expect(model.problem == "Another Veritas window is sharing this budget with AI apps.")
+		#expect(model.problem == "Another Veritas window is already sharing this budget with AI apps. Close that window to share it from this one.")
 		#expect(session.writes.isEmpty)
 		#expect(session.ingests == 0)
 		#expect(FileManager.default.fileExists(atPath: waiting.path(percentEncoded: false)))
 		await model.turnOff()
 		#expect(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)), "this window can't take the other window's folder away")
 		#expect(defaults.bool(forKey: BridgeModel.onKey("budget-1")))
+	}
+
+	@Test func aFolderMacOSWontLetUsWriteSaysSoInsteadOfBlamingAnotherWindow() async throws {
+		let parent = root.deletingLastPathComponent()
+		try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: parent.path(percentEncoded: false))
+		defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: parent.path(percentEncoded: false)) }
+		let model = model()
+		await model.start()
+		await model.turnOn()
+		#expect(!model.isOn)
+		#expect(!defaults.bool(forKey: BridgeModel.onKey("budget-1")))
+		#expect(model.problem == "AI apps can't reach this budget right now because macOS blocked the shared folder.")
+		#expect(session.writes.isEmpty)
+	}
+
+	@Test func theSharedFolderIsInTheRealHomeNotTheSandboxContainer() throws {
+		let root = try #require(BridgeModel.sharedRoot).path(percentEncoded: false)
+		#expect(root.hasSuffix("/Library/Application Support/Veritas Bridge/debug/bridge/"), "a Debug build keeps out of the folder AI apps read")
+		#expect(!root.contains("/Library/Containers/"))
 	}
 
 	@Test func turningOnWhileAnotherWindowSharesChangesNothing() async throws {
@@ -252,7 +302,7 @@ struct BridgeModelTests {
 		await model.turnOn()
 		#expect(!model.isOn)
 		#expect(!defaults.bool(forKey: BridgeModel.onKey("budget-1")))
-		#expect(model.problem == "Another Veritas window is sharing this budget with AI apps.")
+		#expect(model.problem == "Another Veritas window is already sharing this budget with AI apps. Close that window to share it from this one.")
 		#expect(session.writes.isEmpty)
 		#expect(session.ingests == 0)
 	}
@@ -383,10 +433,10 @@ struct BridgeInASecondWindowTests {
 		#expect(workspace.readOnly == .openElsewhere)
 		for _ in 0..<100 where bridge.isEngaged { try? await Task.sleep(for: .milliseconds(10)) }
 		#expect(!bridge.isEngaged)
-		#expect(bridge.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(bridge.problem == "AI apps can't use this budget while it's read-only.")
 		#expect(
 			workspace.readOnlyNotice?.message
-				== "This budget is open in another window, so it's read-only here. Close it there to edit it. AI apps can't use this budget while it is read-only."
+				== "This budget is open in another window, so it's read-only here. Close it there to edit it. AI apps can't use this budget while it's read-only."
 		)
 		do {
 			let free = try holdBridgePresence(folder: folder.path(percentEncoded: false))

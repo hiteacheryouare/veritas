@@ -60,8 +60,10 @@ public actor DocumentSaver {
 	private var problem: DocumentNotice?
 	/// A rename by a sync service, said until the window closes.
 	private var renamedNotice: DocumentNotice?
-	/// Where the file was before a rename `settleRename` hasn't handled yet.
+	/// Where the file was before a sync service's rename `settleRename` hasn't handled yet.
 	private var renamedFrom: URL?
+	/// The core couldn't take the file's new name yet: each settle tries again.
+	private var nameUnwritten = false
 	/// Runs once a rename is settled, so the folder is looked at again.
 	private var onRename: (@Sendable () -> Void)?
 	public var notice: DocumentNotice? { problem ?? renamedNotice }
@@ -108,6 +110,13 @@ public actor DocumentSaver {
 	}
 
 	public var documentURL: URL { binding.documentURL }
+
+	/// Read together, so a rename can't land between the two.
+	public var leaseTarget: (document: URL, budgetID: String) { (binding.documentURL, binding.budgetID) }
+
+	/// The file's name while the core still has the old one, which is what
+	/// the budget is called once the core takes it.
+	public var unwrittenName: String? { nameUnwritten ? binding.name : nil }
 
 	/// Where the bookmark says the document is now. A stale bookmark, or one
 	/// that followed a rename, is made again at once.
@@ -288,15 +297,72 @@ public actor DocumentSaver {
 	/// file was renamed since the last call.
 	@discardableResult
 	public func settleRename() async -> Bool {
-		guard let from = renamedFrom else { return false }
+		let from = renamedFrom
 		renamedFrom = nil
+		if from != nil || nameUnwritten {
+			// A rename can move the file while the core takes this name, so what's
+			// written counts only if it's still the budget's name.
+			let name = binding.name
+			let written = (try? await copy.renamed(to: name)) != nil
+			nameUnwritten = !written || name != binding.name
+		}
+		guard let from else { return false }
 		let to = binding.documentURL
-		try? await copy.renamed(to: DocumentNames.name(of: to))
 		if let service = SyncService.name(of: to, ubiquitous: files.isUbiquitous(to)) {
 			renamedNotice = .renamed(old: from.lastPathComponent, new: to.lastPathComponent, service: service)
 		}
 		onRename?()
 		return true
+	}
+
+	/// The person renamed the budget: the file moves to `name` in its folder
+	/// between saves, and the budget goes by the new name. A sync service's
+	/// rename is `settleRename`'s.
+	public func rename(to name: String) async throws -> URL {
+		let previous = latest
+		let renaming = Task { () -> Result<URL, any Error> in
+			_ = await previous?.value
+			do {
+				return .success(try await renameAlone(to: name))
+			} catch {
+				return .failure(error)
+			}
+		}
+		// Saves asked for meanwhile wait for the move; only their order matters.
+		latest = Task { _ = await renaming.value; return .failed("") }
+		return try await renaming.value.get()
+	}
+
+	private func renameAlone(to name: String) async throws -> URL {
+		let from = locate()
+		await settleRename()
+		let to = from.deletingLastPathComponent().appending(path: "\(name).\(DocumentNames.fileExtension)")
+		guard from.path(percentEncoded: false) != to.path(percentEncoded: false) else { return from }
+		try files.move(from, to: to)
+		point(at: to)
+		do {
+			try await copy.renamed(to: name)
+		} catch {
+			// The budget keeps its old name, so the file goes back to it. If
+			// it can't, the rename stands and the name follows at the next settle.
+			guard (try? files.move(to, to: from)) != nil else {
+				nameUnwritten = true
+				onRename?()
+				throw DocumentError.renamedFileOnly(name: name, document: to)
+			}
+			point(at: from)
+			onRename?()
+			throw DocumentError.io(DocumentWords.renameNotWritten(DocumentNames.name(of: from)))
+		}
+		onRename?()
+		return to
+	}
+
+	private func point(at url: URL) {
+		binding.documentPath = url.path(percentEncoded: false)
+		if let fresh = try? files.bookmark(for: url) { binding.bookmark = fresh }
+		try? persist()
+		hold(url)
 	}
 
 	public func save() async -> SaveOutcome {

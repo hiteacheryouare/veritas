@@ -10,21 +10,24 @@ struct YnabImportSheet: View {
 	@Bindable var model: YnabImportModel
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			header
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s4) {
-					content
-				}
-				.frame(maxWidth: .infinity, alignment: .leading)
+		TakeoverDialog(title, onClose: { model.cancel() }) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				Text(model.fileNames.joined(separator: ", ")).foregroundStyle(.textSecondary)
+				content
 			}
-			.frame(height: 440)
+		} footer: {
 			footer
 		}
-		.padding(Spacing.s5)
-		.frame(width: 720)
 		.task { await model.load() }
+		.tracksUnsavedEdits(unsavedDraft, isReady: !model.currencies.isEmpty)
 		.containerIdentifier("sheet.ynabImport")
+	}
+
+	private var unsavedDraft: [AnyHashable] {
+		[
+			model.name, model.currencyCode, model.numberStyle, model.dateOrder, model.confirmCurrency, model.accountKinds, model.income,
+			model.paymentChoices, model.hidden, model.incomeGroupName, model.incomeCategoryName,
+		]
 	}
 
 	private var title: String {
@@ -33,14 +36,6 @@ struct YnabImportSheet: View {
 		case .accounts: YnabWords.accountsHeading
 		case .categories: YnabWords.categoriesHeading
 		case .review: YnabWords.reviewHeading
-		}
-	}
-
-	private var header: some View {
-		VStack(alignment: .leading, spacing: Spacing.s1) {
-			Text(title).font(.text(.title, weight: .semibold))
-				.accessibilityIdentifier("ynab.title")
-			Text(model.fileNames.joined(separator: ", ")).foregroundStyle(.textSecondary)
 		}
 	}
 
@@ -55,12 +50,12 @@ struct YnabImportSheet: View {
 		case .review: YnabReviewStep(model: model)
 		}
 		if model.isLoading && model.preview == nil {
-			ProgressView().frame(maxWidth: .infinity)
+			ScreenState(kind: .loading).frame(height: 240)
 		}
 	}
 
-	private var footer: some View {
-		HStack {
+	@ViewBuilder private var footer: some View {
+		Group {
 			if model.isStale || model.isLoading {
 				ProgressView().controlSize(.small)
 					.accessibilityIdentifier("ynab.updating")
@@ -68,7 +63,6 @@ struct YnabImportSheet: View {
 			Spacer()
 			Button(YnabWords.cancelButton) { model.cancel() }
 				.buttonStyle(.secondary)
-				.keyboardShortcut(.cancelAction)
 				.accessibilityIdentifier("ynab.cancel")
 			if model.step != .basics {
 				Button(YnabWords.backButton) { model.back() }
@@ -95,6 +89,7 @@ struct YnabImportSheet: View {
 private struct YnabBasicsStep: View {
 	@Bindable var model: YnabImportModel
 	@State private var showsMore = false
+	@FocusState private var isNameFocused: Bool
 
 	private var asksNumberFormat: Bool {
 		model.blockers.contains { if case .decimalMark = $0 { true } else { false } }
@@ -108,6 +103,7 @@ private struct YnabBasicsStep: View {
 						.veritasField()
 						.labelsHidden()
 						.frame(width: 260)
+						.focused($isNameFocused)
 						.accessibilityIdentifier("ynab.name")
 				}
 				Divider().padding(.leading, Spacing.s4)
@@ -146,6 +142,7 @@ private struct YnabBasicsStep: View {
 				YnabRefusedRows(model: model)
 			}
 		}
+		.focusOnAppear($isNameFocused)
 	}
 
 	@ViewBuilder private func blockerView(_ blocker: YnabBlocker) -> some View {
@@ -155,7 +152,7 @@ private struct YnabBasicsStep: View {
 		case .currency(_, let budget, _):
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				if let text = YnabWords.blocker(blocker) { Text(text) }
-				Button("Use \(budget) anyway") { model.confirmDifferentCurrency() }
+				Button("Use \(budget) Anyway") { model.confirmDifferentCurrency() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("ynab.confirmCurrency")
 			}

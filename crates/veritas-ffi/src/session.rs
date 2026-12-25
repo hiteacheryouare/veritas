@@ -290,6 +290,16 @@ impl<B: Backend> Core<B> {
 		self.call(|session| Ok(crate::period_guard::period_guard(question, session.data()?)))
 	}
 
+	pub(crate) fn assistant_route(
+		&self,
+		question: &str,
+		today: &str,
+	) -> Result<crate::assistant_route::AssistantRoute, FfiError> {
+		self.call(|session| {
+			crate::assistant_route::assistant_route(question, today, session.data()?)
+		})
+	}
+
 	pub(crate) fn goal_list(&self, today: &str) -> Result<GoalList, FfiError> {
 		self.call(|session| {
 			session.with_sheet_and_classification(
@@ -326,6 +336,20 @@ impl<B: Backend> Core<B> {
 			let today = crate::budget::civil_date(today)?;
 			session.with_sheet(today, |data, sheet| {
 				crate::budget::budget_month(data, sheet, month)
+			})
+		})
+	}
+
+	pub(crate) fn budget_months(
+		&self,
+		first: Month,
+		count: u32,
+		today: &str,
+	) -> Result<Vec<BudgetMonth>, FfiError> {
+		self.call(|session| {
+			let today = crate::budget::civil_date(today)?;
+			session.with_sheet(today, |data, sheet| {
+				crate::budget::budget_months(data, sheet, first, count)
 			})
 		})
 	}
@@ -613,6 +637,17 @@ impl Session {
 		self.core.period_guard(&question)
 	}
 
+	/// v74, R-AI-1 (docs/finance/assistant.md AI-15): which read-only tool
+	/// answers the question, from its own words and the budget's names, or
+	/// `unrouted` when the on-device model should answer.
+	pub fn assistant_route(
+		&self,
+		question: String,
+		today: String,
+	) -> Result<crate::assistant_route::AssistantRoute, FfiError> {
+		self.core.assistant_route(&question, &today)
+	}
+
 	/// `None` while the background check still runs, or if it couldn't run.
 	/// v31: with CLS-12.20's informational `oldScaleAmounts` finding last.
 	pub fn audit_report(&self) -> Result<Option<Vec<AuditFinding>>, FfiError> {
@@ -724,6 +759,18 @@ impl Session {
 
 	pub fn budget_month(&self, month: Month, today: String) -> Result<BudgetMonth, FfiError> {
 		self.core.budget_month(month, &today)
+	}
+
+	/// v67. The multi-month Budget screen: `count` months from `first` in one read,
+	/// oldest first. The window moves back so its last month is one Actual has
+	/// created, and it holds at most as many months as the budget has.
+	pub fn budget_months(
+		&self,
+		first: Month,
+		count: u32,
+		today: String,
+	) -> Result<Vec<BudgetMonth>, FfiError> {
+		self.core.budget_months(first, count, &today)
 	}
 
 	/// The budget's name and its accounts in the sidebar groups, balances as
@@ -1718,6 +1765,57 @@ pub(crate) mod tests {
 			core.budget_month(far, &today).unwrap().month,
 			sheet.last_month
 		);
+	}
+
+	#[test]
+	fn the_budget_months_are_each_months_screen_side_by_side_across_a_new_year() {
+		let (_scratch, core) = imported("budget-months");
+		let (_, today) = this_month();
+		core.refresh_budget_range(&today).unwrap();
+		let ym = |text: &str| -> Month { veritas_domain::YearMonth::parse(text).unwrap().into() };
+		let window = core.budget_months(ym("2026-11"), 3, &today).unwrap();
+		assert_eq!(
+			window.iter().map(|sheet| sheet.month).collect::<Vec<_>>(),
+			[ym("2026-11"), ym("2026-12"), ym("2027-01")]
+		);
+		for sheet in &window {
+			assert_eq!(*sheet, core.budget_month(sheet.month, &today).unwrap());
+		}
+	}
+
+	#[test]
+	fn the_budget_months_stay_inside_the_months_actual_has_created() {
+		// DynamicBudgetTable.tsx: the last column never passes the bounds' end
+		let (_scratch, core) = imported("budget-months-bounds");
+		let (month, today) = this_month();
+		core.refresh_budget_range(&today).unwrap();
+		let sheet = core.budget_month(month, &today).unwrap();
+		let shown = |first: Month, count: u32| -> Vec<Month> {
+			core.budget_months(first, count, &today)
+				.unwrap()
+				.into_iter()
+				.map(|sheet| sheet.month)
+				.collect()
+		};
+		let far = Month {
+			year: 2999,
+			month: 1,
+		};
+		let late = shown(far, 6);
+		assert_eq!(late.len(), 6);
+		assert_eq!(*late.last().unwrap(), sheet.last_month);
+		let early = shown(
+			Month {
+				year: 1990,
+				month: 1,
+			},
+			2,
+		);
+		assert_eq!(early[0], sheet.first_month);
+		assert_eq!(shown(month, 0), [month], "a window always holds a month");
+		let every = shown(sheet.first_month, u32::MAX);
+		assert_eq!(every.first(), Some(&sheet.first_month));
+		assert_eq!(every.last(), Some(&sheet.last_month));
 	}
 
 	#[test]
@@ -3536,7 +3634,7 @@ pub(crate) mod tests {
 				eta_month: month(2027, 1)
 			})
 		);
-		// E-3, E-14: contributions 0, 0, 0: "No ETA: nothing is being added".
+		// E-3, E-14: contributions 0, 0, 0: "Nothing is being added".
 		let e3 = paced_goal(150_000, Some("2027-04-30"), &[0, 0, 0], 0, 0);
 		assert_eq!(
 			e3.pace,
@@ -3545,7 +3643,7 @@ pub(crate) mod tests {
 			})
 		);
 		// E-13: a brand-new goal, no complete month of history, needs 25000 a
-		// month: "No ETA yet".
+		// month: "Too soon to say when".
 		let new = paced_goal(150_000, Some("2027-04-30"), &[], 25_000, 0);
 		assert_eq!(
 			new.pace,
@@ -3579,6 +3677,15 @@ pub(crate) mod tests {
 		// No target date: no pace.
 		let undated = paced_goal(150_000, None, &[25_000], 25_000, 0);
 		assert_eq!(undated.pace, None);
+		// $5.00 a month toward $10,000.00 is about 2000 months: something is
+		// being added, it just lands past FC-6's cap.
+		let drip = paced_goal(1_000_000, Some("2027-04-30"), &[500, 500, 500], 500, 0);
+		assert!(
+			matches!(drip.pace, Some(crate::GoalPace::TooSlow { .. })),
+			"{:?}",
+			drip.pace
+		);
+		assert_eq!(drip.tone, crate::MoneyTone::Low);
 	}
 
 	fn entity(change: &Change, kind: crate::EntityKind) -> String {
@@ -4456,7 +4563,7 @@ pub(crate) mod tests {
 		}) {
 			Err(FfiError::Invalid { message }) => assert_eq!(
 				message,
-				"This category is now a savings category. Change it back to an expense category to reopen this goal."
+				"This envelope is now set to savings. Set it back to spending to reopen this goal."
 			),
 			other => panic!("{other:?}"),
 		}

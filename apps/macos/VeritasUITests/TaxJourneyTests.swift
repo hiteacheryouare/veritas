@@ -73,6 +73,70 @@ final class TaxJourneyTests: XCTestCase {
 		assertSavePanel(named: "Stub Tax summary 2026.pdf", in: app)
 	}
 
+	/// TAX-9, TAX-10: the dialog lists envelopes and tags with their saved buckets,
+	/// and saving an envelope and a tag together is one "Change Tax Buckets" step.
+	@MainActor
+	func testChoosingEnvelopesAndTagsSavesAsOneStep() {
+		let app = openTax()
+		let choose = app.buttons["tax.chooseEnvelopes"]
+		XCTAssertTrue(choose.waitForExistence(timeout: 5))
+		XCTAssertEqual(choose.label, "Choose Envelopes and Tags…")
+		choose.click()
+		XCTAssertTrue(app.staticTexts["Tax buckets for envelopes and tags"].waitForExistence(timeout: 5))
+		let gifts = app.popUpButtons["taxSetup.envelope.gifts"]
+		XCTAssertTrue(gifts.waitForExistence(timeout: 5))
+		XCTAssertEqual(gifts.value as? String, "Charitable giving", "an envelope shows the bucket it already has")
+		XCTAssertEqual(app.popUpButtons["taxSetup.tag.hsa"].value as? String, "HSA contributions", "a mapped tag no note uses is still listed")
+		let save = app.buttons["taxSetup.save"]
+		XCTAssertFalse(save.isEnabled, "nothing to save yet")
+
+		let household = app.popUpButtons["taxSetup.envelope.household"]
+		household.click()
+		app.menuItems["Business expenses"].click()
+		let donation = app.popUpButtons["taxSetup.tag.donation"]
+		donation.click()
+		app.menuItems["Charitable giving"].click()
+		XCTAssertTrue(save.isEnabled)
+		attachScreenshot(of: app, named: "tax-setup")
+		save.click()
+		XCTAssertTrue(save.waitForDisappearance())
+
+		app.menuBars.menuBarItems["Edit"].click()
+		let undo = app.menuBars.menuItems["Undo Change Tax Buckets"]
+		XCTAssertTrue(undo.waitForExistence(timeout: 5))
+		undo.click()
+		choose.click()
+		XCTAssertTrue(household.waitForExistence(timeout: 5))
+		XCTAssertEqual(household.value as? String, "None", "one undo takes back the envelope")
+		XCTAssertEqual(donation.value as? String, "Not mapped", "and the tag with it")
+		app.buttons["Cancel"].click()
+	}
+
+	/// The envelope's menu lists every bucket and sets one as one step. The screenshots show the checkmark.
+	@MainActor
+	func testTheEnvelopeMenuSetsATaxBucket() {
+		let app = XCUIApplication.veritas(stub: "open")
+		let gifts = app.descendants(matching: .any)["envelope.gifts"]
+		XCTAssertTrue(gifts.waitForExistence(timeout: 10))
+		gifts.rightClick()
+		let submenu = app.menuItems["Tax Bucket"]
+		XCTAssertTrue(submenu.waitForExistence(timeout: 5))
+		submenu.hover()
+		let charitable = app.menuItems["Charitable giving"]
+		XCTAssertTrue(charitable.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "envelope-tax-bucket", wholeScreen: true)
+		app.menuItems["Education"].click()
+
+		app.menuBars.menuBarItems["Edit"].click()
+		XCTAssertTrue(app.menuBars.menuItems["Undo Change Tax Bucket"].waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		gifts.rightClick()
+		app.menuItems["Tax Bucket"].hover()
+		XCTAssertTrue(app.menuItems["Education"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "envelope-tax-bucket-education", wholeScreen: true)
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
 	/// The stub's tax data is 2026's, so each journey starts there whatever today is.
 	@MainActor
 	private func openTax() -> XCUIApplication {

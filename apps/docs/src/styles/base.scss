@@ -14,6 +14,21 @@ body {
 
 a:focus-visible, button:focus-visible, input:focus-visible, svg :focus-visible { @include focus-ring; }
 
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 20;
+  padding: 0.5rem 0.9rem;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 6px;
+
+  &:focus { top: 0.5rem; }
+}
+
+main:focus { outline: none; }
+
 [hidden] { display: none !important; }
 
 .visually-hidden {

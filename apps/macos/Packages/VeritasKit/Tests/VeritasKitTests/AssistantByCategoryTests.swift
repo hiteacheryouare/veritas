@@ -34,20 +34,20 @@ struct AssistantByCategoryTests {
 		#expect(Self.text(225_200, Self.example1Shown, rest: EverythingElse(count: 2, total: 7_000)) == [
 			"Spending, November 2026: $2,252.00",
 			Self.second,
-			"Spending by category, November 2026, largest first:",
+			"Spending by envelope, November 2026, largest first:",
 			"Rent: $1,500.00", "Groceries (hidden): $412.00", "Utilities: $120.00", "Gas: $100.00", "Dining out: $50.00",
-			"Everything else (2 categories): $70.00"
+			"Everything else (2 envelopes): $70.00"
 		])
 	}
 
 	@Test func ex3ANegativeEverythingElsePrintsAsTheCoreSummedIt() {
-		#expect(Self.text(442_000, [Self.line("A", 100_000)], rest: EverythingElse(count: 2, total: 42_000)).last == "Everything else (2 categories): $420.00")
+		#expect(Self.text(442_000, [Self.line("A", 100_000)], rest: EverythingElse(count: 2, total: 42_000)).last == "Everything else (2 envelopes): $420.00")
 	}
 
 	@Test func ex4UncategorizedAndDeleted() {
 		let lines = Self.text(53_400, [Self.line("Groceries", 41_200), Self.line("Gas", 10_000), Self.line("Dining out", 5_000), Self.line("Old Gym", 1_200, group: "", labels: Text.labels(deleted: true))], uncategorized: Self.uncategorized(-4_000))
 		#expect(lines.first == "Spending, November 2026: $534.00")
-		#expect(Array(lines.dropFirst(3)) == ["Groceries: $412.00", "Gas: $100.00", "Dining out: $50.00", "(deleted) Old Gym: $12.00", "Uncategorized (needs review): \(Self.minus)$40.00"])
+		#expect(Array(lines.dropFirst(3)) == ["Groceries: $412.00", "Gas: $100.00", "Dining out: $50.00", "(deleted) Old Gym: $12.00", "Uncategorized: \(Self.minus)$40.00"])
 	}
 
 	@Test func ex5TwoNames() {
@@ -73,19 +73,19 @@ struct AssistantByCategoryTests {
 	@Test func ex9APartialRange() {
 		let lines = Self.text(41_200, [Self.line("Groceries", 41_200)], period: AssistantPeriod(first: "2026-11-01", last: "2026-11-22", label: "November 1 to 22, 2026", notStarted: false))
 		#expect(lines[0] == "Spending, November 1 to 22, 2026: $412.00")
-		#expect(lines[2] == "Spending by category, November 1 to 22, 2026, largest first:")
+		#expect(lines[2] == "Spending by envelope, November 1 to 22, 2026, largest first:")
 	}
 
 	@Test func ex10AZeroPlaceCurrency() {
 		let yen = MoneyFormat(currencySymbol: "¥", decimalPlaces: 0)
 		#expect(Self.text(70_000, [Self.line("Groceries", 50_000), Self.line("Transit", 20_000)], format: yen) == [
-			"Spending, November 2026: ¥700", Self.second, "Spending by category, November 2026, largest first:", "Groceries: ¥500", "Transit: ¥200"
+			"Spending, November 2026: ¥700", Self.second, "Spending by envelope, November 2026, largest first:", "Groceries: ¥500", "Transit: ¥200"
 		])
 	}
 
 	@Test func ex12UncategorizedComesLast() {
 		let lines = Self.text(228_200, Self.example1Shown, rest: EverythingElse(count: 2, total: 7_000), uncategorized: Self.uncategorized(3_000))
-		#expect(Array(lines.suffix(2)) == ["Everything else (2 categories): $70.00", "Uncategorized (needs review): $30.00"])
+		#expect(Array(lines.suffix(2)) == ["Everything else (2 envelopes): $70.00", "Uncategorized: $30.00"])
 	}
 }
 
@@ -99,7 +99,7 @@ struct AssistantByCategoryOnRealBudgetTests {
 			let byCategory = try await SpendingByCategoryTool(context: context).call(arguments: .init(period: "last month")).components(separatedBy: "\n")
 			let spending = try await SpendingTool(context: context).call(arguments: .init(period: "last month")).components(separatedBy: "\n")
 			#expect(byCategory.first == spending.first)
-			#expect(byCategory[2] == "Spending by category, October 2026, largest first:")
+			#expect(byCategory[2] == "Spending by envelope, October 2026, largest first:")
 			let breakdown = try await context.queries.spendingByCategory(first: "2026-10-01", last: "2026-10-31")
 			let parts = breakdown.shown.reduce(Int64(0)) { $0 + $1.total } + (breakdown.everythingElse?.total ?? 0) + (breakdown.uncategorized?.total ?? 0)
 			#expect(parts == breakdown.expenseTotal)

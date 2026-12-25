@@ -93,8 +93,8 @@ final class ReportsJourneyTests: XCTestCase {
 		let detail = app.descendants(matching: .any)["screen.cardDetail"].exists
 		XCTAssertTrue(moved, "widget.worth \(worth.exists ? "stayed at \(worth.frame), from \(before)" : "is gone"); card detail \(detail ? "open" : "closed")")
 		app.menuButtons["dashboard.more"].click()
-		app.menuItems["Edit layout"].click()
-		XCTAssertTrue(app.descendants(matching: .any)["dashboard.edit"].waitForExistence(timeout: 5), "Done replaces Edit layout while editing")
+		app.menuItems["Edit Layout"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["dashboard.edit"].waitForExistence(timeout: 5), "Done replaces Edit Layout while editing")
 		attachScreenshot(of: app, named: "dashboard-editing")
 	}
 
@@ -320,7 +320,7 @@ final class ReportsJourneyTests: XCTestCase {
 		case "dashboard": break
 		case "customReports":
 			app.menuButtons["dashboard.more"].click()
-			app.menuItems["Custom reports"].click()
+			app.menuItems["Custom Reports"].click()
 		default: app.reportTile(page).click()
 		}
 		if page != "dashboard" {

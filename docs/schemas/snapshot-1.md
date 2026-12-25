@@ -23,7 +23,7 @@ The JSON that Share with an AI writes. The Markdown version carries the same fig
 | Key | Type | Notes |
 |---|---|---|
 | `format`, `version` | string, number | `veritas.snapshot`, `1` |
-| `budgetId` | string | The budget's id, which a Veritas Proposal copies into `basedOn` |
+| `budgetId` | string | The budget's id, which Suggestions carry in `basedOn` |
 | `budgetName` | string | Absent when the budget has none |
 | `asOf` | string | Timestamp for people. Decides nothing |
 | `asOfDate` | date | The one date every read was given |
@@ -55,7 +55,7 @@ A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An 
 
 ## Goal
 
-`id`, `categoryId`, `name`, `state` (`active`, `reached`, `reachedSpent` or `closed`), `target`. A goal that is not closed has `available`, `progressPercent` (never rounded) and, when it has one, `targetDate`. An active goal with a date also has `suggestedMonthly` and `monthsLeft`, and `pace` (`onTrack`, `behind`, `noHistory` or `notAdding`) unless it is reached. A closed goal has only `closedMonth` and, when known, `reachedMonth`, with no figures.
+`id`, `categoryId`, `name`, `state` (`active`, `reached`, `reachedSpent` or `closed`), `target`. A goal that is not closed has `available`, `progressPercent` (never rounded) and, when it has one, `targetDate`. An active goal with a date also has `suggestedMonthly` and `monthsLeft`, and `pace` (`onTrack`, `behind`, `noHistory`, `notAdding` or `tooSlow`) unless it is reached. A closed goal has only `closedMonth` and, when known, `reachedMonth`, with no figures.
 
 ## Bill
 
@@ -76,7 +76,7 @@ A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An 
 | `requestedFrom`, `effectiveFrom`, `to` | `effectiveFrom` is later than `requestedFrom` when the cap cut the range. A cut never leaves a day half in |
 | `partialDay` | Set when one day alone is bigger than the cap and is listed partly |
 
-A row has `id`, `date`, `account`, `amount`, `payee`, `category` (`null` when uncategorised), `kind`, `leg` (`mirror` on the repeated side of a transfer), `flags`, `notes`, `transferTo`, `adjustment` (the source of a reconciliation or starting-balance row; the Markdown table has an Adjustment column), `splitDifference` and `lines`. A row Veritas derived from a stated value has `valueUpdate: true` and no `payee` or `notes`; the Markdown table names it "Value update" (SNAP-6.4). A split parent has `lines` and no `kind`. The Markdown table has an Id column, so an AI reading only the Markdown can name a transaction in a proposal. Each line has `amount`, `payee`, `category`, `kind`, `leg`, `flags`, `notes` and `transferTo`.
+A row has `id`, `date`, `account`, `amount`, `payee`, `category` (`null` when uncategorised), `kind`, `leg` (`mirror` on the repeated side of a transfer), `flags`, `notes`, `transferTo`, `adjustment` (the source of a reconciliation or starting-balance row; the Markdown table has an Adjustment column), `splitDifference` and `lines`. A row Veritas derived from a stated value has `valueUpdate: true` and no `payee` or `notes`; the Markdown table names it "Value update" (SNAP-6.4). A split parent has `lines` and no `kind`. The Markdown table has an Id column, so an AI reading only the Markdown can name a transaction in its Suggestions. Each line has `amount`, `payee`, `category`, `kind`, `leg`, `flags`, `notes` and `transferTo`.
 
 A transfer whose other account is left out has `transferTo` `{"leftOut": true}` and no `payee`. Rows in a left-out account or category are not listed, and `totalMatching` counts only what is left.
 

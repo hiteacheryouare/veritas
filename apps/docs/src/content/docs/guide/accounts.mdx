@@ -1,0 +1,98 @@
+---
+title: Add and manage accounts
+description: Add the accounts your money lives in, decide which ones your budget spends from, set each account's type, and close one when you're done with it.
+section: guide
+group: accounts
+order: 1
+updated: 2026-12-22
+faq:
+  - q: Should my credit card be on budget?
+    a: Usually, yes. With the card on budget, a purchase comes out of its envelope the day you swipe, and paying the card is a move between two of your accounts rather than more spending.
+  - q: What does Balance today mean when I add an account?
+    a: It's the account's balance right now, as your bank shows it. Veritas records it as the account's starting balance, dated today. For a card or a loan, the field reads Owed today and you type what you owe as a positive number.
+  - q: Can I delete an account?
+    a: Veritas closes accounts rather than deleting them. A closed account keeps its transactions, so past months and reports stay the same, and you can reopen it at any time.
+  - q: Why can't I move an account back on budget?
+    a: If the account has a value history from Update Value, it has to stay off budget, because budget accounts take their balance from transactions. Remove its values first if you really want it on budget.
+related:
+  - guide/transactions
+  - guide/move-money
+  - guide/loans-and-assets
+  - guide/reconcile
+  - guide/import-bank-file
+---
+
+An account in Veritas is any place money sits or is owed: a checking account, a savings account, a credit card, a car loan, a retirement account, even the cash in your wallet. Each one has its own register of transactions and a balance that comes from them. This article covers adding accounts, choosing which ones your budget spends from, and what to do when an account closes.
+
+## On budget and off budget
+
+Every account is either on budget or off budget, and this is the most important choice you make about it.
+
+**On budget** accounts hold the money your envelopes spend from. Checking, savings, cash and credit cards usually belong here. Money that arrives in them goes to To Budget, and spending from them comes out of envelopes.
+
+**Off budget** accounts are tracked but kept out of your envelopes. Mortgages, student loans, car loans, retirement accounts, brokerage accounts, a house or a car belong here. Their balances count in net worth and on the balance sheet, but money sitting in them can't be budgeted, and their own transactions don't touch any envelope.
+
+Moving money between the two sides is where envelopes come in. A payment from checking to your student loan, or a deposit from checking into a brokerage account, leaves the budget, so Veritas asks what it's for and files it under an envelope. The [Move money article](../move-money/) covers that.
+
+## Add an account
+
+Go to **Accounts** in the sidebar and press **New Account**. The sheet asks for three things:
+
+- **Name**, such as "Everyday checking" or "Visa".
+- **Type**, which decides where the account is listed and whether it starts on or off budget.
+- **Balance today**, or **Owed today** for a card or a loan. Type the balance your bank shows right now, and Veritas records it as a starting balance dated today.
+
+Types come in four groups:
+
+| Group | Types | Starts |
+|---|---|---|
+| Cash | Checking, Savings, Cash | On budget |
+| Credit | Credit card, Line of credit | On budget |
+| Investments & other assets | Brokerage, Retirement, House, Vehicle, Other asset | Off budget |
+| Loans | Student loan, Mortgage, Auto loan, Personal loan, Other loan | Off budget |
+
+A loan kind adds a few optional loan details to the sheet, like the interest rate and the payment. The [loans and assets article](../loans-and-assets/) explains what they do.
+
+If you'd rather bring history in than start from today's balance, add the account and then [import a bank file](../import-bank-file/) into it.
+
+<Screenshot name="new-account" alt="The New account sheet with Name, Type set to Credit card and Owed today." />
+
+## The Accounts screen
+
+The Accounts screen lists every account under **On budget**, **Off budget** and **Closed**, with three figures for each:
+
+- **Cleared** is the total of transactions your bank has already posted.
+- **Uncleared** is the total of ones it hasn't yet.
+- **Balance** is the two together, what the account holds once everything posts.
+
+Click an account to open its register. Right-click it for everything else: Open Register, Account Type…, Rename…, Change Picture…, a note, Move Up and Move Down to reorder, Move On Budget or Move Off Budget, and Close Account…. Loan accounts add Loan Details…, and asset accounts add Update Value….
+
+The sidebar shows the same accounts in their groups, so you can jump straight to a register without opening the Accounts screen. **Change Picture…** picks the logo or symbol shown next to an account's name. Veritas ships bank logos with the app and never downloads them.
+
+<Screenshot name="accounts" alt="The Accounts screen with On budget, Off budget and Closed sections, each account showing Cleared, Uncleared and Balance." wide />
+
+## Account type
+
+**Account Type…** shows what kind of account this is and how Veritas counts money that moves into it. You can change it to a different kind on the same side of the budget. An on-budget account can be Checking, Savings, Cash, Credit card or Line of credit, and an off-budget one can be any of the investment, asset or loan kinds.
+
+The type decides which group the account is listed under in the sidebar and on the balance sheet. It doesn't change any transaction. For off-budget accounts, the sheet also lists what moved into the account over the last 12 months, split into Debt paydown, Savings and the other lines Net Profit uses, which is a quick way to see whether your loan payments are being counted the way you expect.
+
+Budgets imported from Actual Budget don't carry these kinds, because Actual only knows on budget and off budget. Veritas works out a type from each account's balance and loan details, and Account Type… is where you correct it.
+
+## Move an account on or off budget
+
+Choose **Move Off Budget** or **Move On Budget** from an account's menu. This changes how all of the account's history is counted, not only what happens from today, so Veritas shows you first what would change: how many transactions would be counted differently, how many with an envelope would stop (or start) counting in it, and what the Net Profit screen would show for last month before and after. Nothing changes until you confirm.
+
+If no transaction would be counted differently, the move happens straight away. Either way it's one step on Edit › Undo.
+
+## Close an account
+
+When you close a bank account or pay off a loan, choose **Close Account…**. If the account still has money in it, the sheet asks where that money went. Pick the account it moved to, and Veritas records a "Closing account" transfer for the full balance. If the money is leaving the budget, it also asks for an envelope.
+
+For an account with a value history, like a car you sold, the sheet asks instead for its value on the closing date. Type 0 if it's gone.
+
+A closed account moves to the **Closed** section of the Accounts screen and keeps all of its transactions. Past months, reports and Wrapped still include it. A toast confirms it with an **Undo** button, and Edit › Undo works too. Later, choose **Reopen Account** from its menu to bring it back.
+
+<Tip title="Closing and deleting aren't the same">
+Veritas doesn't delete accounts with history, because doing so would change every past month that included them. If you added an account by mistake and it has no transactions, close it and it stays out of the way.
+</Tip>

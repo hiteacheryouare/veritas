@@ -10,21 +10,23 @@ use crate::math::{ceil_div, median};
 use crate::scenario::Overlay;
 
 const PACE_MONTHS: i32 = 3;
-/// FC-6's cap: an ETA further out than this is "No ETA", never an error.
+/// FC-6's cap: a positive pace that needs longer than this has no date, never an error.
 const MAX_MONTHS: i32 = 1200;
 
-/// When a pace reaches the target: a month, or never within `MAX_MONTHS`,
-/// which FC-6 reads the same as a pace of 0.
-enum Reach {
+/// When a pace reaches the target: a month, never because it adds nothing,
+/// or not within `MAX_MONTHS` although it adds something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
 	At(YearMonth),
 	Never,
+	TooSlow,
 }
 
 impl Reach {
-	fn month(self) -> Option<YearMonth> {
+	pub fn month(self) -> Option<YearMonth> {
 		match self {
 			Reach::At(month) => Some(month),
-			Reach::Never => None,
+			Reach::Never | Reach::TooSlow => None,
 		}
 	}
 }
@@ -38,11 +40,14 @@ pub enum EtaStatus {
 	NoHistory,
 	/// The median pace is 0 or less.
 	NotAdding,
+	/// The median pace adds something, but not enough to arrive within
+	/// `MAX_MONTHS`.
+	TooSlow,
 	Eta {
 		month: YearMonth,
 		optimistic: YearMonth,
-		/// `None` when the slowest pace adds nothing.
-		pessimistic: Option<YearMonth>,
+		/// Never when the slowest pace adds nothing.
+		pessimistic: Reach,
 	},
 }
 
@@ -63,21 +68,29 @@ impl GoalEta {
 	pub fn text(&self) -> String {
 		match self.status {
 			EtaStatus::Reached => "Reached".to_owned(),
-			EtaStatus::Spent => "Reached → Spent".to_owned(),
-			EtaStatus::NoHistory => "No ETA yet".to_owned(),
-			EtaStatus::NotAdding => "No ETA: nothing is being added".to_owned(),
+			EtaStatus::Spent => "Reached and spent".to_owned(),
+			EtaStatus::NoHistory => "Too soon to say when".to_owned(),
+			EtaStatus::NotAdding => "Nothing is being added, so there's no date yet".to_owned(),
+			EtaStatus::TooSlow => "More than 100 years away at this pace".to_owned(),
 			EtaStatus::Eta {
 				month,
 				optimistic,
 				pessimistic,
 			} => match pessimistic {
-				Some(pessimistic) => format!(
-					"ETA {}, range {} to {}",
+				Reach::At(pessimistic) => format!(
+					"Around {}, somewhere between {} and {}",
 					month_name(month),
 					month_name(optimistic),
 					month_name(pessimistic)
 				),
-				None => format!("ETA {}, no ETA at the slowest pace", month_name(month)),
+				Reach::Never => format!(
+					"Around {}, but never at the slowest pace",
+					month_name(month)
+				),
+				Reach::TooSlow => format!(
+					"Around {}, but more than 100 years away at the slowest pace",
+					month_name(month)
+				),
 			},
 		}
 	}
@@ -165,10 +178,11 @@ pub fn goal_eta(
 		None => EtaStatus::NoHistory,
 		Some((mid, max, min)) => match eta(mid)? {
 			Reach::Never => EtaStatus::NotAdding,
+			Reach::TooSlow => EtaStatus::TooSlow,
 			Reach::At(month) => EtaStatus::Eta {
 				month,
 				optimistic: eta(max)?.month().unwrap_or(month),
-				pessimistic: eta(min)?.month(),
+				pessimistic: eta(min)?,
 			},
 		},
 	};
@@ -229,7 +243,7 @@ fn months_to_go(
 	}
 	let total = i128::from(simulated) + ceil_div(remaining - saved, steady);
 	if total > i128::from(MAX_MONTHS) {
-		return Ok(Reach::Never);
+		return Ok(Reach::TooSlow);
 	}
 	let total = i32::try_from(total).map_err(|_| CoreError::Overflow)?;
 	current.offset(total).map(Reach::At)

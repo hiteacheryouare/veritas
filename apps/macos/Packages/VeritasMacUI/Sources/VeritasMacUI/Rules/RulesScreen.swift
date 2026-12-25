@@ -21,7 +21,7 @@ struct RulesScreen: View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: Spacing.s6) {
 				if !model.rules.isEmpty {
-					Explainer("A rule fills in a category, payee or note on transactions that match it, as they come in.")
+					Explainer("A rule fills in an envelope, payee or note on each transaction that matches it as it comes in.")
 				}
 				ForEach(Self.stages, id: \.self) { stage in
 					let rules = model.rules.filter { $0.stage == stage }
@@ -30,7 +30,7 @@ struct RulesScreen: View {
 							SectionTitle(RuleWords.stage(stage))
 							GroupedRows {
 								ForEach(rules, id: \.id) { rule in
-									RuleRow(model: model, rule: rule)
+									RuleRow(model: model, workspace: workspace, rule: rule)
 									if rule.id != rules.last?.id {
 										Divider().padding(.leading, Spacing.s4)
 									}
@@ -48,8 +48,8 @@ struct RulesScreen: View {
 			if !model.hasLoaded {
 				ScreenState(kind: .loading)
 			} else if model.rules.isEmpty {
-				EmptyState("No rules yet", symbol: "wand.and.stars", message: "A rule fills in a category, payee or note on transactions that match it, so you stop doing it by hand.") {
-					Button("New rule") { model.startNew() }
+				EmptyState(titles: DelightWords.Empty.rulesTitles, symbol: Screen.rules.symbol, message: DelightWords.Empty.rulesMessage) {
+					Button("New Rule") { model.startNew() }
 						.buttonStyle(.primary)
 						.controlSize(.large)
 						.disabled(model.isReadOnly)
@@ -64,18 +64,20 @@ struct RulesScreen: View {
 				Button {
 					model.startNew()
 				} label: {
-					Label("New rule", systemImage: "plus")
+					Label("New Rule", systemImage: "plus")
 				}
 				.buttonStyle(.primary)
 				.labelStyle(.titleAndIcon)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("rules.new")
 			}
+			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 		}
-		.sheet(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } })) {
+		.takeover(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } }), size: .large) {
 			RuleEditorSheet(model: model)
 		}
-		.sheet(isPresented: Binding(get: { model.applying != nil && model.editing == nil }, set: { if !$0 { model.applying = nil } })) {
+		.takeover(isPresented: Binding(get: { model.applying != nil && model.editing == nil }, set: { if !$0 { model.applying = nil } }), size: .large) {
 			RuleApplySheet(model: model)
 		}
 		.task(id: workspace.changeCount) { await model.load() }
@@ -85,8 +87,11 @@ struct RulesScreen: View {
 
 private struct RuleRow: View {
 	let model: RulesModel
+	let workspace: WorkspaceModel
 	let rule: RuleSentence
 	@State private var showsReasons = false
+	@State private var confirmsDelete = false
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var schedule: BillDate? {
 		if case .bill(let scheduleId) = rule.access { return model.schedules[scheduleId] }
@@ -106,7 +111,7 @@ private struct RuleRow: View {
 			VStack(alignment: .trailing, spacing: Spacing.s1) {
 				trailing
 				if !rule.runsInVeritas {
-					Text("Veritas doesn't run this rule")
+					Text("Only Actual runs this rule")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 						.accessibilityIdentifier("rule.\(rule.id).actualOnly")
@@ -122,6 +127,16 @@ private struct RuleRow: View {
 			if case .editable = rule.access { editableMenu }
 		}
 		.accessibilityElement(children: .contain)
+		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete, message: "Transactions it already changed keep those changes.") {
+			ConfirmButton("Delete Rule", role: .destructive) {
+				Task {
+					if await model.delete(rule.id) {
+						toasts?.offerUndo("Deleted the rule", in: workspace)
+					}
+				}
+			}
+			.accessibilityIdentifier("rule.\(rule.id).confirmDelete")
+		}
 		.accessibilityIdentifier("rule.\(rule.id)")
 	}
 
@@ -131,23 +146,21 @@ private struct RuleRow: View {
 			MoreMenu(menuLabel, identifier: "rule.\(rule.id).menu") {
 				editableMenu
 			}
-			.labelStyle(.iconOnly)
-			.fixedSize()
 		case .bill(let scheduleId):
-			Button("Open bill") { model.openBill(scheduleId) }
+			Button("Open Bill") { model.openBill(scheduleId) }
 				.buttonStyle(.accentLink)
 				.accessibilityIdentifier("rule.\(rule.id).openBill")
 		case .editInActual(let reasons):
 			Button {
 				showsReasons = true
 			} label: {
-				Label("Can't edit here", systemImage: "exclamationmark.triangle")
+				Label("Can't Edit Here", systemImage: "exclamationmark.triangle")
 			}
 			.buttonStyle(.ghost)
 			.foregroundStyle(.moneyLow)
 			.accessibilityIdentifier("rule.\(rule.id).editInActual")
-			.popover(isPresented: $showsReasons, arrowEdge: .bottom) {
-				Text("Has settings Veritas can't edit: \(ListFormatter.localizedString(byJoining: reasons)). Kept in the export.")
+			.veritasPopover(isPresented: $showsReasons, arrowEdge: .bottom) {
+				Text("This rule uses settings only Actual can edit: \(ListFormatter.localizedString(byJoining: reasons)).")
 					.font(.text(.body))
 					.fixedSize(horizontal: false, vertical: true)
 					.frame(width: 260, alignment: .leading)
@@ -163,7 +176,7 @@ private struct RuleRow: View {
 		Button("Apply to Existing…") { Task { await model.preview(.saved(ruleId: rule.id)) } }
 			.disabled(model.isReadOnly)
 		Divider()
-		Button("Delete", role: .destructive) { Task { await model.delete(rule.id) } }
+		Button("Delete…", role: .destructive) { confirmsDelete = true }
 			.disabled(model.isReadOnly)
 	}
 
@@ -185,7 +198,7 @@ struct RuleSentenceText: View {
 	var schedule: BillDate?
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 2) {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
 			ForEach(Array(rule.conditions.enumerated()), id: \.offset) { index, condition in
 				Text("\(lead(index)) \(RuleWords.condition(condition, names: names, format: format, schedule: schedule))")
 					.foregroundStyle(.textPrimary)

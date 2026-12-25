@@ -24,13 +24,13 @@ public enum ToBudgetWords {
 		case .zero:
 			"To Budget is \(format.currency(0))"
 		case .overbudgeted(let amount):
-			"Overbudgeted by \(format.currency(amount)). Move budget from an envelope to cover it."
+			"Overbudgeted by \(format.currency(amount)) until you move budget from an envelope to cover it."
 		case .nothingUnderfunded:
 			"Nothing is underfunded"
 		case .noGoalNeedsFunding:
 			"No active goal needs funding"
 		case .notCurrentMonth:
-			"Goals are funded for the current month only."
+			"You can fund goals in the current month only."
 		}
 	}
 
@@ -54,9 +54,9 @@ public enum ToBudgetWords {
 		}
 		let skipped = plan.skipped.filter { $0.reason == .noTargetDate }.count
 		if skipped == 1 {
-			notes.append("1 goal skipped: no target date")
+			notes.append("1 goal skipped because it has no target date")
 		} else if skipped > 1 {
-			notes.append("\(skipped) goals skipped: no target date")
+			notes.append("\(skipped) goals skipped because they have no target date")
 		}
 		return notes
 	}
@@ -68,16 +68,16 @@ public enum ToBudgetWords {
 		return fill.amount < fill.need ? "\(amount) of \(format.currency(fill.need))" : amount
 	}
 
-	/// Where a goal line's figure came from (TB-3.3): "Goal $200.00 in your
-	/// automations". `nil` for a line that covers overspending or funds a
+	/// Where a goal line's figure came from (TB-3.3): "Goal of $200.00 from
+	/// Actual's budget automations". `nil` for a line that covers overspending or funds a
 	/// Veritas goal.
 	public static func source(_ fill: ToBudgetFill, format: MoneyFormat) -> String? {
 		guard fill.reason == .goalShortfall, let goal = fill.storedGoal else { return nil }
-		return "Goal \(format.currency(goal)) in your automations"
+		return "Goal of \(format.currency(goal)) from Actual's budget automations"
 	}
 
 	/// The whole line as VoiceOver reads it (TB-8 example 10): "Insurance
-	/// +$150.00, goal $200.00 in your automations".
+	/// +$150.00, goal of $200.00 from Actual's budget automations".
 	public static func line(_ fill: ToBudgetFill, format: MoneyFormat) -> String {
 		let line = "\(fill.name) +\(self.fill(fill, format: format))"
 		guard let source = source(fill, format: format) else { return line }
@@ -108,7 +108,7 @@ public enum ToBudgetWords {
 	}
 
 	/// TB-2.7: shown with the plan while the budget may hold old-scale amounts.
-	public static let oldScalePlanNote = "These amounts may be off by 100, because this budget may hold amounts saved at an older scale."
+	public static let oldScalePlanNote = "Some amounts in this budget may have been saved at an older scale, so these could be off by a factor of 100."
 
 	/// A confirm step's total line: "Total $300.00".
 	public static func total(_ plan: ToBudgetPlanView, format: MoneyFormat) -> String {

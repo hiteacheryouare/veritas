@@ -116,8 +116,18 @@ public extension Motion {
 		public static let highlight = 1.4
 		/// The confetti when To Budget reaches $0, from burst to gone.
 		public static let confetti = 1.5
-		/// The Settings backdrop and card, matching Bootstrap 6's Dialog.
+		/// A takeover dialog's backdrop and card, matching Bootstrap 6's Dialog.
 		public static let overlay = 0.30
+		/// The New Year layer's one burst behind the lockup.
+		public static let fireworks = 2.4
+		/// One flake's fall through the sidebar header in December.
+		public static let snowfall = 9.0
+		/// When a loading line appears under the spinner.
+		public static let loadingLineDelay = 1.2
+		/// How long each loading line stays.
+		public static let loadingLinePeriod = 3.5
+		/// How long the undo toast stays when the pointer isn't over it.
+		public static let toast = 6.0
 	}
 
 	private static let fade = Curve.timing(.standard, duration: Duration.fast)

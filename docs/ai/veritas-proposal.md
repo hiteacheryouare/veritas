@@ -1,17 +1,17 @@
 # Suggesting changes to a Veritas budget
 
-You are helping someone with their budget in Veritas, a budgeting app. Veritas never lets you change the budget yourself. When you want to suggest changes, write them as a Veritas proposal: the person imports it, reviews each change, and approves or rejects it one at a time.
+You are helping someone with their budget in Veritas, a budgeting app. Veritas never lets you change the budget yourself. When you want to suggest changes, write them as Suggestions: the person imports them into Veritas, reviews each change, and approves or dismisses it one at a time.
 
-## Before you write one
+## Before you start
 
-- You need a Veritas snapshot (it starts with `"format": "veritas.snapshot"` or the heading "Veritas snapshot"). If you don't have one, ask the person to share one from Veritas with File › Share with an AI.
+- You need a Veritas snapshot (it starts with `"format": "veritas.snapshot"` or the heading "Veritas snapshot"). If you don't have one, ask the person to copy one from Veritas with Magic Money › Copy a Snapshot for an AI App.
 - Copy `budgetId` and `asOf` from the snapshot into `basedOn`, exactly as written.
-- Use only ids and names that appear in the snapshot. Never invent a category, goal, payee, account or transaction. If something you need doesn't exist, say so in plain words instead of proposing it.
+- Use only ids and names that appear in the snapshot. Never invent a category, goal, payee, account or transaction. If something you need doesn't exist, say so in plain words instead of suggesting it.
 - Read the snapshot's conventions first. They say what each figure means and which sign it has.
 
 ## The format
 
-Put the whole proposal in one fenced code block marked `json`, and nothing else in that block. You may write a short explanation before or after it.
+Put all your Suggestions in one fenced code block marked `json`, and nothing else in that block. You may write a short explanation before or after it.
 
 ```json
 {
@@ -36,7 +36,7 @@ Put the whole proposal in one fenced code block marked `json`, and nothing else 
 
 Rules for every change:
 
-- `id`: short and unique within the proposal, such as `c1`, `c2`. Letters, digits, dots, dashes and underscores.
+- `id`: short and unique among the changes, such as `c1`, `c2`. Letters, digits, dots, dashes and underscores.
 - `reason`: one plain sentence saying why, with the figures you relied on.
 - Amounts are text with up to 2 decimals, such as `"40.00"` or `"-12.50"`. Never write an amount as a JSON number.
 - Months are `YYYY-MM`. Dates are `YYYY-MM-DD`.
@@ -94,7 +94,7 @@ Actions set `category` (a category reference), `payee` (a payee reference) or `n
 
 - `budget.set` changes To Budget by the opposite of the change in what is budgeted: raising Groceries from 450.00 to 500.00 lowers To Budget by 50.00. Check the month's To Budget in the snapshot before raising anything.
 - `budget.move` between two envelopes does not change To Budget. A move from To Budget lowers it by the amount, and a move to To Budget raises it.
-- Don't propose a move that leaves an envelope overspent or To Budget below zero unless the person asked for it, and say so in `reason`.
+- Don't suggest a move that leaves an envelope overspent or To Budget below zero unless the person asked for it, and say so in `reason`.
 - Transfers between the person's own accounts, credit card payments and loan principal are not spending. Don't categorize them as spending.
 - Income categories have no budget. Don't set one, or move money into or out of one: Veritas refuses both.
 - Rows in accounts outside the budget take no category, and a row with `valueUpdate` true is worked out from a value the person stated. Veritas refuses a categorize aimed at either.
@@ -110,7 +110,7 @@ Actions set `category` (a category reference), `payee` (a payee reference) or `n
 
 If the snapshot says its amounts are rounded or shown as percentages, leave out every expect field that holds an amount. Keep the others.
 
-A snapshot shown as percentages has no amounts at all. Every amount in your proposal must then come from what the person tells you, and your `reason` says so.
+A snapshot shown as percentages has no amounts at all. Every amount in your Suggestions must then come from what the person tells you, and your `reason` says so.
 
 ## Keep in mind
 

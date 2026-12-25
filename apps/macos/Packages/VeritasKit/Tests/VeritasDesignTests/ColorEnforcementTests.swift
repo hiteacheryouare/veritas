@@ -9,15 +9,43 @@ struct ColorEnforcementTests {
 	/// A tag's color is the user's data, so the tag views read it into an `NSColor`.
 	static let exempt: Set<String> = ["Wrapped", "TagChip.swift", "TagColorPicker.swift", "TagNotesField.swift"]
 
-	static var forbidden: [(pattern: Regex<Substring>, name: String)] {
-		[
-			(/Color\(\s*(?:red|white|hue|\.sRGB|\.displayP3|hex)/, "a Color built from numbers"),
-			(/(?:Color|\.foregroundStyle\(|\.fill\(|\.background\(|\.tint\(|\.stroke\()\s*\.?(?:white|black|red|green|blue|orange|yellow|purple|gray|grey|pink|teal|indigo|mint|cyan|brown|primary|secondary)\b/, "a system color"),
-			(/\.(?:white|black)\.opacity/, "white or black with an opacity"),
-			(/NSColor\.\w+Color\b|NSColor\(\s*(?:red|white|calibrated|deviceRed)/, "an NSColor not from a token"),
-			(/\.(?:\w+(?:Label|Control|Separator|Background|Accent|Selected|Highlight|Link)\w*|label|separator|link|highlight)Color\b/, "an AppKit system color written without its NSColor prefix"),
-			(/0x[0-9a-fA-F]{6}\b/, "a hex color")
-		]
+	/// Compiled once and run over a whole file, which a debug build does far faster
+	/// than Swift's Regex line by line. `[ \t]` keeps a match on one line.
+	struct Rule: @unchecked Sendable {
+		let regex: NSRegularExpression
+		let name: String
+
+		init(_ pattern: String, _ name: String) {
+			regex = try! NSRegularExpression(pattern: pattern)
+			self.name = name
+		}
+	}
+
+	static let forbidden: [Rule] = [
+		Rule(#"Color\([ \t]*(?:red|white|hue|\.sRGB|\.displayP3|hex)"#, "a Color built from numbers"),
+		Rule(
+			#"(?:Color|\.foregroundStyle\(|\.fill\(|\.background\(|\.tint\(|\.stroke\()[ \t]*\.?(?:white|black|red|green|blue|orange|yellow|purple|gray|grey|pink|teal|indigo|mint|cyan|brown|primary|secondary)\b"#,
+			"a system color"
+		),
+		Rule(#"\.(?:white|black)\.opacity"#, "white or black with an opacity"),
+		Rule(#"NSColor\.\w+Color\b|NSColor\([ \t]*(?:red|white|calibrated|deviceRed)"#, "an NSColor not from a token"),
+		Rule(
+			#"\.(?:\w+(?:Label|Control|Separator|Background|Accent|Selected|Highlight|Link)\w*|label|separator|link|highlight)Color\b"#,
+			"an AppKit system color written without its NSColor prefix"
+		),
+		Rule(#"0x[0-9a-fA-F]{6}\b"#, "a hex color")
+	]
+
+	/// Every rule broken in `source`, by 1-based line, with comments not counting.
+	static func violations(in source: String) -> [(line: Int, name: String)] {
+		let text = ComponentEnforcementTests.normalised(source) as NSString
+		let whole = NSRange(location: 0, length: text.length)
+		return forbidden.flatMap { rule in
+			rule.regex.matches(in: text as String, range: whole).map { match in
+				let before = text.substring(to: match.range.location)
+				return (before.utf16.reduce(1) { $1 == 10 ? $0 + 1 : $0 }, rule.name)
+			}
+		}
 	}
 
 	static let packages = URL(filePath: #filePath)
@@ -27,14 +55,6 @@ struct ColorEnforcementTests {
 
 	static let sources = ["VeritasMacUI/Sources", "VeritasKit/Sources/VeritasKit", "../Veritas"]
 
-	/// A cheap filter so the patterns only run on lines that could hold a color.
-	static let hints = ["Color", "0x", "white", "black", ".red", ".green", ".blue", ".orange", ".yellow", ".purple", ".gray", ".grey", ".pink", ".teal", ".indigo", ".mint", ".cyan", ".brown", ".primary", ".secondary"]
-
-	static func violations(in line: Substring) -> [String] {
-		guard hints.contains(where: { line.contains($0) }), !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") else { return [] }
-		return forbidden.filter { line.contains($0.pattern) }.map(\.name)
-	}
-
 	@Test func noScreenWritesItsOwnColor() throws {
 		var found: [String] = []
 		for folder in Self.sources {
@@ -43,10 +63,8 @@ struct ColorEnforcementTests {
 			let swift = files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
 			try #require(!swift.isEmpty, "\(folder) has no Swift files")
 			for file in swift where Self.exempt.isDisjoint(with: file.pathComponents) {
-				let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: .newlines)
-				for (index, line) in lines.enumerated() {
-					found += Self.violations(in: Substring(line)).map { "\(file.lastPathComponent):\(index + 1) uses \($0)" }
-				}
+				let source = try String(contentsOf: file, encoding: .utf8)
+				found += Self.violations(in: source).map { "\(file.lastPathComponent):\($0.line) uses \($0.name)" }
 			}
 		}
 		#expect(found.isEmpty, "\(found.joined(separator: "\n"))")
@@ -60,11 +78,12 @@ struct ColorEnforcementTests {
 			"x.textColor = .labelColor"
 		]
 		for dodge in dodges {
-			#expect(!Self.violations(in: Substring(dodge)).isEmpty, "\(dodge)")
+			#expect(!Self.violations(in: dodge).isEmpty, "\(dodge)")
 		}
 		#expect(Self.violations(in: ".foregroundStyle(.textPrimary)").isEmpty)
 		#expect(Self.violations(in: ".foregroundStyle(.accent)").isEmpty)
 		#expect(Self.violations(in: "// Color.white").isEmpty)
+		#expect(Self.violations(in: "let a = 1\n/* .fill(.red)\n */ let b = 2\nx.fill(.red)").map(\.line) == [4], "a commented color is skipped and the real one is on line 4")
 		#expect(Self.violations(in: "label.textColor = ColorToken.textSecondary.nsColor").isEmpty)
 		#expect(Self.violations(in: "button.contentTintColor = row.cleared ? ColorToken.accent.nsColor : ColorToken.textTertiary.nsColor").isEmpty)
 	}

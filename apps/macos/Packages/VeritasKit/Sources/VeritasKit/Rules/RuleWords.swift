@@ -12,8 +12,8 @@ public enum RuleWords {
 		case .payee: "payee"
 		case .payeeName: "payee (name)"
 		case .account: "account"
-		case .category: "category"
-		case .categoryGroup: "category group"
+		case .category: "envelope"
+		case .categoryGroup: "envelope group"
 		case .notes: "notes"
 		case .amount: "amount"
 		case .amountInflow: "amount (inflow)"
@@ -51,12 +51,15 @@ public enum RuleWords {
 		}
 	}
 
+	/// Actual stores and shows `true` and `false`; we show Yes and No and store what Actual does.
+	public static func yesOrNo(_ flag: Bool) -> String { flag ? "Yes" : "No" }
+
 	public static func action(_ op: RuleActionOp) -> String {
 		switch op {
 		case .set: "set"
 		case .prependNotes: "prepend to notes"
 		case .appendNotes: "append to notes"
-		case .linkSchedule: "link schedule"
+		case .linkSchedule: "link bill"
 		case .deleteTransaction: "delete transaction"
 		case .setSplitAmount: "allocate"
 		}
@@ -124,7 +127,7 @@ public enum RuleWords {
 		case .date: "Date"
 		case .amount: "Amount"
 		case .payee: "Payee"
-		case .category: "Category"
+		case .category: "Envelope"
 		case .notes: "Notes"
 		case .importedPayee: "Imported payee"
 		case .cleared: "Cleared"
@@ -134,13 +137,13 @@ public enum RuleWords {
 		}
 	}
 
-	/// One side of an apply preview's change. An empty payee or category
-	/// reads "No payee" or "No category", so a line reads "No category → Household".
+	/// One side of an apply preview's change. An empty payee or envelope
+	/// reads "No payee" or "Uncategorized", so a line reads "Uncategorized → Household".
 	public static func change(_ value: RuleValue, on changed: RuleChangedField, names: BudgetNames, format: MoneyFormat) -> String {
 		if isEmpty(value) {
 			switch changed {
 			case .payee: return "No payee"
-			case .category: return "No category"
+			case .category: return EnvelopeWords.uncategorized
 			case .notes: return "No notes"
 			case .importedPayee: return "No imported payee"
 			case .schedule: return "No bill"
@@ -190,7 +193,7 @@ public enum RuleWords {
 		case .dateRange(let first, let second): return "\(BillWords.day(first)) and \(BillWords.day(second))"
 		case .month(let month): return Month(date: month).map(ReportPeriod.monthYear) ?? month
 		case .year(let year): return String(year)
-		case .bool(let flag): return flag ? "true" : "false"
+		case .bool(let flag): return yesOrNo(flag)
 		case .percent(let percent): return (percent / 100).formatted(.percent.precision(.fractionLength(0...2)))
 		case .nothing: return ""
 		case .template(let template): return "the template \u{201C}\(template)\u{201D}"

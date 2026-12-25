@@ -40,6 +40,31 @@ public struct Wordmark: Shape {
 	}
 }
 
+/// Lattice & Company's rosette, from design/brand/lattice: eight ellipses
+/// turned 22.5° apart, stroked at the source's 10 in 516. It takes its color
+/// from the foreground style.
+public struct LatticeRosette: Shape {
+	public init() {}
+
+	public func path(in rect: CGRect) -> Path {
+		let side = min(rect.width, rect.height)
+		let unit = side / 516
+		let ellipse = Path(ellipseIn: CGRect(x: -250 * unit, y: -95 * unit, width: 500 * unit, height: 190 * unit))
+		var rings = Path()
+		for step in 0..<8 {
+			let turn = CGAffineTransform(rotationAngle: Double(step) * .pi / 8)
+				.concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY))
+			rings.addPath(ellipse, transform: turn)
+		}
+		return rings.strokedPath(StrokeStyle(lineWidth: 10 * unit))
+	}
+
+	public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {
+		let side = min(proposal.width ?? 28, proposal.height ?? 28)
+		return CGSize(width: side, height: side)
+	}
+}
+
 /// Coin and wordmark side by side, spaced as design/brand/svg/lockup-horizontal.svg.
 /// `capHeight` sets the size; the lockup takes its color from the foreground style.
 public struct VeritasLockup: View {

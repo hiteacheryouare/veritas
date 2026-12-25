@@ -45,9 +45,9 @@ struct BrandScreenshotTests {
 		let offset = LaunchSplashView.endOffset(from: CGRect(origin: .zero, size: size), to: target)
 		#expect(offset == CGSize(width: target.midX - 514, height: target.midY - 320), "and on its centre")
 		#expect(LaunchSplashView.endScale(capHeight: capHeight, target: nil) > 1, "with nothing to land on it grows as it fades")
-		#expect(LaunchSplashView.keepsBackdrop(.emptyState(target), moves: true), "the empty state shares the gradient")
-		#expect(!LaunchSplashView.keepsBackdrop(.sidebar(target), moves: true), "the budget fades in around the logo")
-		#expect(!LaunchSplashView.keepsBackdrop(.emptyState(target), moves: false), "Reduce Motion only fades")
+		let landed = LaunchSplashView.pose(handoff: 1, style: .appear, capHeight: capHeight, frame: CGRect(origin: .zero, size: size), landing: .emptyState(target))
+		#expect(landed.backdrop == 0, "the gradient fades into the empty state's flat brand surface")
+		#expect(landed.opacity == 1, "while the logo lands on its lockup")
 		let short = LaunchSplashView.capHeight(fitting: CGSize(width: 2400, height: 400))
 		#expect(VeritasLockup.height(capHeight: short) <= 200.5, "a wide, short window keeps it within half the height")
 	}
@@ -98,14 +98,29 @@ struct BrandScreenshotTests {
 		#expect(!overview.isLiability("unknown"))
 	}
 
-	@Test func aboutShowsLicensesCopyright() throws {
+	/// The byline and the license line are Ryan's, word for word, and both names the byline credits hold the copyright.
+	@Test func aboutCreditsTheLicensesHolders() throws {
+		#expect(AboutView.copyright == "© 2026 Lattice & Company, and Ryan Mullin")
 		let license = try String(contentsOf: Self.output.appending(path: "../../../LICENSE").standardizedFileURL, encoding: .utf8)
-		#expect(license.contains(AboutView.copyright))
+		let holders = try #require(license.split(whereSeparator: \.isNewline).first { $0.hasPrefix("Copyright ") })
+		#expect(holders == "Copyright 2026 Lattice & Company, Ryan Mullin, and contributors.")
+		for name in ["Lattice & Company", "Ryan Mullin"] {
+			#expect(holders.contains(name), "\(name) in \(holders)")
+		}
 	}
 
 	@Test func about() throws {
 		let icon = NSImage(contentsOf: Self.output.appending(path: "../../../design/brand/app-icon/png/icon_128x128@2x.png").standardizedFileURL) ?? NSImage()
 		try render(AboutView(icon: icon, version: "0.1.0", build: "1"), named: "about")
+	}
+
+	/// The rosette as VeritasDesign draws it beside Ryan's source SVG, both in black at 256.
+	@Test func latticeRosetteTracesItsSource() throws {
+		let source = try #require(NSImage(contentsOf: Self.output.appending(path: "../../../design/brand/lattice/lattice-rosette-black.svg").standardizedFileURL))
+		try render(HStack(spacing: 24) {
+			LatticeRosette().foregroundStyle(.black).frame(width: 256, height: 256)
+			Image(nsImage: source).resizable().frame(width: 256, height: 256)
+		}.padding(24).background(.white), named: "lattice-rosette")
 	}
 
 	@Test func lockupSizes() throws {

@@ -26,9 +26,12 @@ struct GoalWords {
 				detail = nil
 			case .noHistory(let needed):
 				note = "Budget \(format.currency(needed)) a month"
-				detail = "No ETA yet"
+				detail = "Too soon to say when"
 			case .notAdding(let needed):
 				note = "Nothing is being added"
+				detail = "Budget \(format.currency(needed)) a month"
+			case .tooSlow(let needed):
+				note = "More than 100 years away at this pace"
 				detail = "Budget \(format.currency(needed)) a month"
 			case nil:
 				if let suggestion, let month = goal.targetMonth {
@@ -49,7 +52,7 @@ struct GoalWords {
 			} else {
 				"\(available) left"
 			}
-			note = goal.tone == .overspent ? "Reached → Spent, overspent" : "Reached → Spent"
+			note = goal.tone == .overspent ? "Reached, then overspent" : "Reached and spent"
 			detail = "\(format.currency(goal.spent)) spent, \(position)"
 		case .closed:
 			note = goal.closedMonth.map { "Closed \(GoalWords.monthYear($0))" } ?? "Closed"

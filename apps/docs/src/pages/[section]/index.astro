@@ -1,5 +1,5 @@
 ---
-import { docsIn, hrefOf } from "../../lib/docs.ts";
+import { docsIn, guideByGroup, hrefOf } from "../../lib/docs.ts";
 import { sections, sectionIds, type SectionId } from "../../lib/sections.ts";
 import Docs from "../../layouts/Docs.astro";
 
@@ -9,28 +9,64 @@ export function getStaticPaths() {
 
 const section = Astro.params.section as SectionId;
 const { title, description } = sections[section];
-const docs = await docsIn(section);
+const groups = section === "guide" ? await guideByGroup() : [{ id: "all", title: "", docs: await docsIn(section) }];
+const intro =
+  section === "guide"
+    ? "Each article covers one part of the app, in the order you're likely to need it. If you're opening Veritas for the first time, start with setting up your first budget."
+    : "Longer reads about the ideas behind a budget, with interactive examples and their sources.";
 ---
 
 <Docs title={title} description={description} section={section}>
   <header class="article-head">
     <h1>{title}</h1>
-    <p class="dek">{description}</p>
+    <p class="dek">{intro}</p>
   </header>
-  <ul class="index">
-    {docs.map((d) => (
-      <li>
-        <a href={hrefOf(d)}>{d.data.title}</a>
-        <p>{d.data.description}</p>
-      </li>
-    ))}
-  </ul>
+  {groups.map((g) => (
+    <section class="index-group" aria-labelledby={g.title ? `group-${g.id}` : undefined}>
+      {g.title && <h2 id={`group-${g.id}`}>{g.title}</h2>}
+      <ul class="index">
+        {g.docs.map((d) => (
+          <li>
+            <a href={hrefOf(d)}>{d.data.title}</a>
+            <p>{d.data.description}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
 </Docs>
 
-<style>
-  .index { list-style: none; margin: 0; padding: 0; max-width: 42rem; }
-  li { padding-block: 1.25rem; border-top: 1px solid var(--doc-rule); }
-  a { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.015em; color: var(--doc-ink); text-decoration-color: var(--doc-rule); text-underline-offset: 0.2em; }
-  a:hover { text-decoration-color: var(--doc-accent); }
-  p { margin: 0.35rem 0 0; color: var(--doc-ink-soft); }
+<style lang="scss">
+  .index-group { max-width: 52rem; }
+  .index-group + .index-group { margin-top: 3rem; }
+
+  h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+  }
+
+  .index {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+    column-gap: 2.5rem;
+  }
+
+  li { padding-block: 1rem; border-top: 1px solid var(--doc-rule); }
+
+  a {
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--doc-ink);
+    text-decoration-color: var(--doc-rule);
+    text-underline-offset: 0.2em;
+  }
+
+  a:hover { text-decoration-color: var(--doc-accent); color: var(--doc-accent); }
+  p { margin: 0.3rem 0 0; color: var(--doc-ink-soft); font-size: 1rem; line-height: 1.5; }
 </style>

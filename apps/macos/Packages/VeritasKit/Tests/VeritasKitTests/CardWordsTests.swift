@@ -24,13 +24,13 @@ struct CardWordsTests {
 	@Test func crossoverNamesItsProjectionWithoutReservedWords() {
 		// ST-10.10: Income and Expenses are reserved for the classification's numbers.
 		#expect(CardWords.projectedReturn == "Projected investment return")
-		#expect(CardWords.crossoverCategories(filtered: false) == "All non-income categories")
-		#expect(CardWords.crossoverCategories(filtered: true) == "Selected categories")
-		#expect(CardWords.crossoverProjectedCategories(filtered: false) == "All non-income categories, projected")
-		#expect(CardWords.crossoverProjectedCategories(filtered: true) == "Selected categories, projected")
+		#expect(CardWords.crossoverCategories(filtered: false) == "All non-income envelopes")
+		#expect(CardWords.crossoverCategories(filtered: true) == "Selected envelopes")
+		#expect(CardWords.crossoverProjectedCategories(filtered: false) == "All non-income envelopes, projected")
+		#expect(CardWords.crossoverProjectedCategories(filtered: true) == "Selected envelopes, projected")
 		let month = Month(year: 2041, month: 3)
-		#expect(CardWords.crossoverChart(crossover: month, filtered: false) == "Projected investment return passes all non-income categories in March 2041")
-		#expect(CardWords.crossoverChart(crossover: nil, filtered: true) == "Projected investment return against selected categories")
+		#expect(CardWords.crossoverChart(crossover: month, filtered: false) == "Projected investment return passes all non-income envelopes in March 2041")
+		#expect(CardWords.crossoverChart(crossover: nil, filtered: true) == "Projected investment return against selected envelopes")
 		let words = [
 			CardWords.projectedReturn, CardWords.crossoverProjectedCategories(filtered: false),
 			CardWords.crossoverChart(crossover: month, filtered: false), CardWords.crossoverChart(crossover: nil, filtered: false)
@@ -55,7 +55,7 @@ struct CardWordsTests {
 			content: .monteCarlo(successPercent: 85, startAge: 45, endAge: 90, simulations: 5_000, chart: [])
 		)
 		let caption = CardWords.caption(card) ?? ""
-		#expect(caption.hasPrefix("A projection, not a promise. It runs 5,000 simulated lifetimes"))
+		#expect(caption.hasPrefix("This is a projection, not a promise. It runs 5,000 simulated lifetimes"))
 		#expect(caption.hasSuffix("the money lasts to age 90. A simulation from the plan you set, not from your recorded transactions."))
 		#expect(card.title == "Monte Carlo analysis")
 	}
@@ -106,11 +106,11 @@ struct CardWordsTests {
 	}
 
 	@Test func balanceForecastFootersFollowActualsWordsAndST1010() {
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 3, filtered: false) == "3 scheduled transactions included")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 1, filtered: false) == "1 scheduled transaction included")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 2, filtered: true) == "2 scheduled transactions included (filtered running total)")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: false) == "No scheduled transactions in this range")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: true) == "Filtered running total only; no scheduled occurrences in this range")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 3, filtered: false) == "3 bill dates included")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 1, filtered: false) == "1 bill date included")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 2, filtered: true) == "2 bill dates included (filtered running total)")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: false) == "No bills due in this range")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: true) == "Filtered running total only, with no bills due in this range")
 		#expect(CardWords.forecastFooter(source: .trackingBudget, scheduled: 4, filtered: false) == "Budgeted income and expenses included")
 		#expect(CardWords.endingBalance == "Ending balance" && CardWords.lowestBalance == "Lowest balance")
 	}
@@ -122,8 +122,8 @@ struct CardWordsTests {
 			fromToday: false, lines: [], contributors: nil
 		)
 		let card = DashboardCard(id: "b", kind: .balanceForecast, rawKind: "balance-forecast-card", x: 0, y: 0, width: 4, height: 2, config: .empty, content: view)
-		#expect(card.title == "Balance with scheduled transactions")
-		#expect(CardWords.caption(card)?.contains("through November 15, 2026.") == true)
+		#expect(card.title == "Balance with bills")
+		#expect(CardWords.caption(card)?.contains("through November 15, 2026,") == true)
 	}
 
 	@Test func aForecastFromTodayIsHeadedWithItsDaysAndLinesTakeActualsNote() {
@@ -139,14 +139,14 @@ struct CardWordsTests {
 	}
 
 	@Test func contributorWordsFollowActuals() {
-		#expect(CardWords.scheduleName("") == "Unnamed schedule")
+		#expect(CardWords.scheduleName("") == "Unnamed bill")
 		#expect(CardWords.scheduleName("Rent") == "Rent")
-		#expect(CardWords.otherSchedules(1) == "Other 1 schedule")
-		#expect(CardWords.otherSchedules(3) == "Other 3 schedules")
+		#expect(CardWords.otherSchedules(1) == "1 other bill")
+		#expect(CardWords.otherSchedules(3) == "3 other bills")
 		#expect(CardWords.internalTransfers(1) == "1 internal transfer occurrence has no net effect.")
 		#expect(CardWords.internalTransfers(2) == "2 internal transfer occurrences have no net effect.")
 		#expect(CardWords.contributorsHeading == "What drives this forecast?")
-		#expect(CardWords.contributorsNote == "Upcoming schedules follow this report's range and filters. Select a schedule to edit it. Recorded occurrences are excluded from scheduled changes; transfers between included accounts cancel out.")
+		#expect(CardWords.contributorsNote == "Upcoming bills follow this report's range and filters, and selecting one opens it. Bill dates already recorded are left out of bill changes, and transfers between included accounts cancel out.")
 	}
 
 	@Test func theLineEditorWordsAreActuals() {
@@ -180,7 +180,7 @@ struct CardWordsTests {
 		#expect(CardWords.netWorth(filtered: true) == "Balance of matching rows")
 		#expect((CardWords.assets(filtered: false), CardWords.liabilities(filtered: false)) == ("Assets", "Liabilities"))
 		#expect((CardWords.assets(filtered: true), CardWords.liabilities(filtered: true)) == ("Positive balances", "Negative balances"))
-		#expect(CardWords.spending(filtered: false) == "Everything except income categories")
+		#expect(CardWords.spending(filtered: false) == "Everything except income envelopes")
 		#expect(CardWords.spending(filtered: true) == "Selected rows")
 	}
 

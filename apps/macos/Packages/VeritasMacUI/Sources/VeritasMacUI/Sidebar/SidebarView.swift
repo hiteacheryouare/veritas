@@ -5,7 +5,9 @@ import VeritasDesign
 import VeritasKit
 
 /// The sections in the order Settings gives them, Accounts with their balances,
-/// then Proposals, with Settings kept at the bottom.
+/// with Settings kept at the bottom. A section row drags to a new place, and
+/// the order it lands in is the one Settings › Sidebar shows. An open account
+/// drags within its group, and the budget keeps the order it lands in.
 ///
 /// A native sidebar list, so arrows, type-select, Home and End, Page keys,
 /// scrolling to the selection, one Tab stop and VoiceOver's rows are the
@@ -24,7 +26,21 @@ struct SidebarView: View {
 	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var order = ""
 	@AppStorage(SidebarLayout.hiddenKey, store: AppPreferences.store) private var hidden = ""
 
-	private var entries: [SidebarEntry] { SidebarLayout(order: order, hidden: hidden, startScreen: "").entries }
+	private var layout: SidebarLayout { SidebarLayout(order: order, hidden: hidden, startScreen: "") }
+
+	/// One item per row, so a drag's offsets name rows. Section rows and open accounts move.
+	private var lines: [SidebarLine] {
+		layout.entries.flatMap { entry -> [SidebarLine] in
+			switch entry {
+			case .section(let screen): [.section(screen)]
+			case .combinedRegisters: CombinedRegister.allCases.map(SidebarLine.combined)
+			case .accountGroups:
+				(model.overview?.accountGroups ?? []).flatMap { group in
+					[SidebarLine.group(group)] + group.accounts.map(SidebarLine.account)
+				}
+			}
+		}
+	}
 
 	/// The pinned row that holds the highlight: the one clicked, while the page
 	/// is still its own. A page reached any other way is marked in its own row.
@@ -62,49 +78,117 @@ struct SidebarView: View {
 
 	var body: some View {
 		List(selection: selection) {
-			ForEach(entries, id: \.self) { entry in
-				switch entry {
+			ForEach(lines) { line in
+				switch line {
 				case .section(let screen):
-					SectionRow(screen: screen, current: listCurrent)
-				case .combinedRegisters:
-					ForEach(CombinedRegister.allCases, id: \.self) { register in
-						CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
-							.tag(SidebarRow.destination(.combined(register)))
-					}
-				case .accountGroups:
-					ForEach(model.overview?.accountGroups ?? []) { group in
-						SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model) { id in
-							typing = AccountTypeModel(workspace: model, accountID: id)
+					SectionRow(screen: screen, current: listCurrent, badge: screen == .magicMoney ? model.pendingProposalChanges : 0, layout: layout, arrange: arrange)
+				case .combined(let register):
+					CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
+						.tag(SidebarRow.destination(.combined(register)))
+						.moveDisabled(true)
+				case .group(let group):
+					SidebarGroupHeader(name: group.name)
+						.moveDisabled(true)
+				case .account(let account):
+					SidebarAccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), isCurrent: listCurrent == .account(id: account.id))
+						.tag(SidebarRow.destination(.account(id: account.id)))
+						.contextMenu {
+							Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
+							PinMenuButton(model: model, pin: .account(id: account.id))
 						}
-					}
+						.moveDisabled(account.isInactive || model.readOnly != nil)
 				}
 			}
-			SectionRow(screen: .proposals, current: listCurrent, badge: model.pendingProposalChanges)
+			.onMove { source, destination in
+				let lines = lines
+				guard let from = source.first else { return }
+				if case .account(let account) = lines[from] {
+					place(account, at: destination, in: lines)
+					return
+				}
+				guard case .section(let screen) = lines[from] else { return }
+				let target = lines[destination...].lazy.compactMap { line -> Screen? in
+					if case .section(let next) = line, next != screen { return next }
+					return nil
+				}.first
+				arrange { $0.place(screen, before: target) }
+			}
 			if !pinned.isEmpty {
 				PinnedRows(items: pinned, selected: activePin, model: model)
 			}
 		}
 		.listStyle(.sidebar)
-		.sheet(item: $typing) { AccountTypeSheet(model: $0) }
+		.sharesSidebarBalanceColumn((model.overview?.accountGroups ?? []).flatMap(\.accounts).map { model.format.amount($0.balance) })
+		.takeover(item: $typing, size: .medium) { AccountTypeSheet(model: $0) }
 		.background(NoSystemHighlight())
 		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.document)) {
 			let items = await model.pinnedItems()
 			if items != pinned { pinned = items }
 		}
-		.safeAreaInset(edge: .top, spacing: 0) {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				SidebarLockup()
-				BudgetSwitcher(model: model)
+		.safeAreaBar(edge: .top, spacing: 0) {
+			SeasonalReader(model: model) { seasonal in
+				SeasonalHeader(state: seasonal) {
+					VStack(alignment: .leading, spacing: Spacing.s2) {
+						SidebarLockup(seasonal: seasonal)
+							.keepsSnowClear("lockup")
+						VStack(alignment: .leading, spacing: Spacing.s0) {
+							BudgetSwitcher(model: model)
+							if let age = seasonal.budgetAge {
+								Text(SeasonalWords.birthday(age))
+									.font(.text(.caption))
+									.foregroundStyle(.textSecondary)
+									.keepsSnowClear("birthday")
+									.accessibilityIdentifier("sidebar.birthday")
+							}
+						}
+					}
+					.padding(.horizontal, Spacing.s4)
+					.padding(.vertical, Spacing.s2)
+					.frame(maxWidth: .infinity, alignment: .leading)
+				}
+				.clipped()
 			}
-			.padding(.horizontal, Spacing.s4)
-			.padding(.vertical, Spacing.s2)
 		}
-		.safeAreaInset(edge: .bottom, spacing: 0) {
+		.safeAreaBar(edge: .bottom, spacing: 0) {
 			SettingsRow(isCurrent: model.isSettingsShown) {
 				model.go(to: .screen(.settings))
 			}
 			.padding(.top, Spacing.s2)
-			.background(.bar)
+		}
+		.scrollEdgeEffectStyle(.soft, for: .vertical)
+	}
+
+	/// An account stays in its own group: a drop anywhere else leaves it where it was.
+	private func place(_ account: SidebarAccount, at destination: Int, in lines: [SidebarLine]) {
+		guard let header = lines.lastIndex(where: { line in
+			if case .group(let group) = line { return group.accounts.contains(account) }
+			return false
+		}), case .group(let group) = lines[header], let drop = group.drop(account.id, at: destination - header - 1) else { return }
+		let accounts = AccountsModel(workspace: model)
+		Task { await accounts.place(account.id, after: drop.after, before: drop.before) }
+	}
+
+	/// Changes the section order or what's hidden, in the preference Settings › Sidebar writes too.
+	private func arrange(_ change: (inout SidebarLayout) -> Void) {
+		var stored = SidebarLayout.stored()
+		change(&stored)
+		Motion.perform(.settle) { stored.save() }
+	}
+}
+
+/// One row of the sidebar's main list.
+private enum SidebarLine: Hashable, Identifiable {
+	case section(Screen)
+	case combined(CombinedRegister)
+	case group(SidebarGroup)
+	case account(SidebarAccount)
+
+	var id: String {
+		switch self {
+		case .section(let screen): "section.\(screen.rawValue)"
+		case .combined(let register): "combined.\(register.rawValue)"
+		case .group(let group): "group.\(group.id)"
+		case .account(let account): "account.\(account.id)"
 		}
 	}
 }
@@ -125,14 +209,22 @@ private struct PinnedKey: Hashable {
 	let directory: URL?
 }
 
-/// The current row's fill: neutral, inset like the system's highlight.
+/// The current row's fill: neutral, inset like the system's highlight. A sidebar
+/// list on macOS 27 doesn't draw `listRowBackground`, so the row's own content draws it.
 private struct CurrentRowFill: ViewModifier {
 	let isCurrent: Bool
 
 	func body(content: Content) -> some View {
-		content.listRowBackground(
-			isCurrent ? RoundedRectangle(cornerRadius: Radius.control).fill(.surfaceSelected).padding(.horizontal, Spacing.s2) : nil
-		)
+		content
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.background {
+				if isCurrent {
+					RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+						.fill(.surfaceSelected)
+						.padding(.horizontal, -Spacing.s2)
+						.padding(.vertical, -Spacing.s1)
+				}
+			}
 	}
 }
 
@@ -203,6 +295,8 @@ private struct SectionRow: View {
 	let screen: Screen
 	let current: Destination?
 	var badge = 0
+	let layout: SidebarLayout
+	let arrange: ((inout SidebarLayout) -> Void) -> Void
 
 	/// The row marks its own screen and the pages that belong to it, such as
 	/// Net Profit under Reports. An account is marked in the account list.
@@ -219,20 +313,31 @@ private struct SectionRow: View {
 			.modifier(CurrentRowFill(isCurrent: isCurrent))
 			.badge(badge)
 			.tag(SidebarRow.destination(.screen(screen)))
+			.contextMenu {
+				Button("Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
+					.disabled(!layout.canMoveVisible(screen, by: -1))
+				Button("Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
+					.disabled(!layout.canMoveVisible(screen, by: 1))
+				Divider()
+				Button("Hide from Sidebar") { arrange { $0.setHidden(screen, true) } }
+					.disabled(layout.visible.count <= 1)
+			}
+			.accessibilityAction(named: "Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
+			.accessibilityAction(named: "Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
 			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
 	}
 }
 
-/// A sidebar row's icon in the accent's ink, drawn by the row itself. The
-/// list's automatic sidebar tint follows the window's key state, and while
-/// Mission Control scales the window it resolved to nothing on alternate
-/// frames, so the icons flickered (grievance 10).
+/// A sidebar row's icon in `text-secondary`, drawn by the row itself
+/// (design/system.md, Sidebar rows). The list's automatic sidebar tint follows
+/// the window's key state, and while Mission Control scales the window it
+/// resolved to nothing on alternate frames, so the icons flickered (grievance 10).
 struct SidebarIconLabelStyle: LabelStyle {
 	func makeBody(configuration: Configuration) -> some View {
 		HStack(spacing: Spacing.s2) {
 			configuration.icon
 				.symbolRenderingMode(.monochrome)
-				.foregroundStyle(Color.accent)
+				.foregroundStyle(Color.textSecondary)
 				.frame(width: 18)
 				.accessibilityHidden(true)
 			configuration.title
@@ -348,56 +453,109 @@ struct PinMenuButton: View {
 	}
 }
 
-private struct SidebarGroupRows: View {
-	let group: SidebarGroup
-	let format: MoneyFormat
-	let identities: IdentityDirectory
-	let current: Destination?
-	let model: WorkspaceModel
-	let showType: (String) -> Void
+private struct SidebarGroupHeader: View {
+	let name: String
 
 	var body: some View {
-		Text(group.name)
+		Text(name)
 			.font(.text(.caption, weight: .semibold))
 			.foregroundStyle(.textTertiary)
 			.padding(.leading, 26)
 			.padding(.top, Spacing.s1)
 			.selectionDisabled()
 			.accessibilityAddTraits(.isHeader)
-		ForEach(group.accounts) { account in
-			AccountRow(account: account, format: format, shown: identities.shown(forAccount: account.id, name: account.name), isCurrent: current == .account(id: account.id))
-				.tag(SidebarRow.destination(.account(id: account.id)))
-				.contextMenu {
-					Button("Account Type…") { showType(account.id) }
-					PinMenuButton(model: model, pin: .account(id: account.id))
-				}
-		}
 	}
 }
 
-private struct AccountRow: View {
+extension EnvironmentValues {
+	/// The widest balance in the sidebar, which every account row keeps room for.
+	@Entry var sidebarBalanceColumn: CGFloat?
+}
+
+extension View {
+	/// Measures the widest of `balances` and gives every account row inside that
+	/// width for its balance, so the rows give up their tile and name together,
+	/// as the Accounts screen's figures share one column.
+	func sharesSidebarBalanceColumn(_ balances: [String]) -> some View {
+		modifier(SidebarBalanceColumn(balances: Array(Set(balances)).sorted()))
+	}
+}
+
+private struct SidebarBalanceColumn: ViewModifier {
+	let balances: [String]
+	@State private var width: CGFloat?
+
+	func body(content: Content) -> some View {
+		content
+			.environment(\.sidebarBalanceColumn, width)
+			.background {
+				ZStack {
+					ForEach(balances, id: \.self) { balance in
+						Text(balance).font(.figures(.body)).fontWeight(.medium).fixedSize()
+					}
+				}
+				.hidden()
+				.accessibilityHidden(true)
+				.onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { width = $0 }
+			}
+	}
+}
+
+/// An account and its balance. The balance always shows whole: the name gives
+/// way first, down to a few letters. When even that won't fit beside the
+/// balance the tile steps aside, and then the name. Every row keeps room for
+/// the sidebar's widest balance, so they all make the same choice.
+struct SidebarAccountRow: View {
+	static let nameMinimum: CGFloat = 36
+
 	let account: SidebarAccount
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
 	let isCurrent: Bool
+	@Environment(\.sidebarBalanceColumn) private var balanceColumn
+
+	private var balance: String { format.amount(account.balance) }
 
 	var body: some View {
-		HStack(spacing: Spacing.s2) {
-			AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
-				.accessibilityHidden(true)
-				.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
-			Text(account.name)
-				.foregroundStyle(isCurrent ? Color.textPrimary : (account.isInactive ? Color.textTertiary : Color.textSecondary))
-			Spacer(minLength: Spacing.s2)
-			Text(format.amount(account.balance))
-				.font(.figures(.body))
-				.foregroundStyle(account.isInactive && !isCurrent ? Color.textTertiary : Color.textPrimary)
+		ViewThatFits(in: .horizontal) {
+			line(showsName: true, showsTile: true)
+			line(showsName: true, showsTile: false)
+			line(showsName: false, showsTile: false)
 		}
+		.reportsFrame("sidebar.row.\(account.id)")
 		.fontWeight(isCurrent ? .medium : .regular)
 		.padding(.leading, 26)
 		.modifier(CurrentRowFill(isCurrent: isCurrent))
-		.accessibilityElement(children: .combine)
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel("\(account.name), \(balance)")
 		.accessibilityIdentifier("sidebar.account.\(account.id)")
+	}
+
+	private func line(showsName: Bool, showsTile: Bool) -> some View {
+		HStack(spacing: Spacing.s2) {
+			if showsTile {
+				AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
+					.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
+			}
+			if showsName {
+				Text(account.name)
+					.foregroundStyle(isCurrent ? Color.textPrimary : (account.isInactive ? Color.textTertiary : Color.textSecondary))
+					.lineLimit(1)
+					.truncationMode(.tail)
+					.frame(minWidth: Self.nameMinimum, idealWidth: Self.nameMinimum, maxWidth: .infinity, alignment: .leading)
+					.reportsFrame("sidebar.name.\(account.id)")
+			} else {
+				Spacer(minLength: 0)
+			}
+			Text(balance)
+				.font(.figures(.body))
+				.foregroundStyle(account.isInactive && !isCurrent ? Color.textTertiary : Color.textPrimary)
+				.lineLimit(1)
+				.fixedSize()
+				.reportsFrame("sidebar.balance.\(account.id)")
+				.frame(minWidth: balanceColumn ?? 0, alignment: .trailing)
+				.layoutPriority(1)
+		}
 	}
 }
 

@@ -233,7 +233,7 @@ final class BudgetJourneyTests: XCTestCase {
 	@MainActor
 	func testDenseModeKeepsEveryEnvelope() {
 		let app = openBudget()
-		app.typeKey("d", modifierFlags: .command)
+		app.typeKey("d", modifierFlags: [.command, .shift])
 		XCTAssertTrue(app.buttons["envelope.paycheck.budgeted"].exists == false)
 		XCTAssertTrue(app.buttons["envelope.gifts.budgeted"].waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "budget-dense")
@@ -269,17 +269,19 @@ final class BudgetJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testCommandLeftInTheFindFieldMovesTheCaret() {
+	func testCommandLeftInAnAmountFieldMovesTheCaret() {
 		let app = openBudget()
 		let title = monthShown(app)
-		app.typeKey("f", modifierFlags: .command)
-		let find = app.textFields["findBar.field"]
-		XCTAssertTrue(find.waitForExistence(timeout: 5))
-		find.typeText("abc")
-		find.typeKey(.leftArrow, modifierFlags: .command)
-		find.typeText("X")
-		XCTAssertEqual(find.value as? String, "Xabc")
+		app.buttons["envelope.groceries.budgeted"].click()
+		let field = app.textFields["amountField"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		field.typeKey("a", modifierFlags: .command)
+		field.typeText("123")
+		field.typeKey(.leftArrow, modifierFlags: .command)
+		field.typeText("9")
+		XCTAssertEqual(field.value as? String, "9123")
 		XCTAssertEqual(monthShown(app), title, "the month stays put")
+		field.typeKey(.escape, modifierFlags: [])
 	}
 
 	/// Interaction rules 6 to 8: Tab and Shift-Tab commit and move like Return

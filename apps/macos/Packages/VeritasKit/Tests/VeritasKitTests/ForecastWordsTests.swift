@@ -21,6 +21,13 @@ struct ForecastWordsTests {
 	let june = Month(year: 2027, month: 6)
 	let december = Month(year: 2027, month: 12)
 
+	/// design/system.md: a confirm's question is followed by one sentence of consequence.
+	@Test func deletingAWhatIfSaysWhatGoesWithItAndThatUndoBringsItBack() {
+		#expect(ForecastWords.deleteConsequence(events: 0) == "It has no events yet, and Undo brings it back.")
+		#expect(ForecastWords.deleteConsequence(events: 1) == "Its event goes too, and Undo brings both back.")
+		#expect(ForecastWords.deleteConsequence(events: 3) == "Its 3 events go too, and Undo brings it all back.")
+	}
+
 	@Test func aWhatIfsDifferenceReadsWithItsSign() {
 		// v18, FC-3: the core's difference, signed; under a whole unit has no sign.
 		#expect(words.difference(120_000) == "+$1,200")
@@ -56,7 +63,7 @@ struct ForecastWordsTests {
 	}
 
 	@Test func somethingNoLongerInTheBudgetSaysSo() {
-		#expect(words.sentence(.oneTime(date: "2027-03-10", accountId: "gone", categoryId: "gone", amount: -100)) == "Missing category: \u{2212}$1.00 on March 10, 2027, Missing account")
+		#expect(words.sentence(.oneTime(date: "2027-03-10", accountId: "gone", categoryId: "gone", amount: -100)) == "Missing envelope: \u{2212}$1.00 on March 10, 2027, Missing account")
 		#expect(words.sentence(.goalContribution(goalId: "gone", amount: 100, startMonth: june, endMonth: nil)) == "Missing goal: +$1.00 a month from June 2027")
 	}
 
@@ -80,21 +87,21 @@ struct ForecastWordsTests {
 
 	@Test func aShortfallNamesTheLoanTheDateAndTheAmount() {
 		let item = ForecastShortfall(date: "2027-01-01", loanAccountId: "loan", loanName: "Mortgage", uncovered: 2_000)
-		#expect(words.shortfall(item) == "Mortgage, January 1, 2027: $20.00 short of interest and escrow, not recorded.")
+		#expect(words.shortfall(item) == "Mortgage, January 1, 2027: the payment is $20.00 short of its interest and escrow, and the difference isn't recorded.")
 	}
 
 	@Test func theMethodNotesFollowTheBandMethod() {
 		let residuals = ForecastWords.method(.residuals)
 		#expect(residuals.first?.contains("10th to the 90th percentile") == true)
 		#expect(ForecastWords.method(.range).first?.hasPrefix("With fewer than 6 past forecasts") == true)
-		#expect(ForecastWords.method(.range).first?.contains("lowest to the highest month so far, each measured against the median month") == true, "FC-4.3")
+		#expect(ForecastWords.method(.range).first?.contains("from your lowest month so far to your highest, each measured against your median month") == true, "FC-4.3")
 		let assumptions = [
-			"Revaluations, adjustments and starting balances are taken as zero.",
-			"No market return or inflation is assumed unless a what-if adds it."
+			"Revaluations, adjustments and starting balances count as zero.",
+			"It assumes no market returns or inflation unless a what-if adds them."
 		]
 		#expect(ForecastWords.method(.noHistory) == assumptions, "no range, so nothing about one")
 		for band in [ForecastBandMethod.residuals, .range] {
-			#expect(ForecastWords.method(band).contains { $0.hasPrefix("It covers category baselines only") })
+			#expect(ForecastWords.method(band).contains { $0.hasPrefix("Only your envelopes' typical months feed the range") })
 			#expect(Array(ForecastWords.method(band).suffix(2)) == assumptions)
 		}
 	}
@@ -135,7 +142,7 @@ struct ScenarioDraftTests {
 		draft.accountID = "checking"
 		#expect(try draft.change(magnitude: 100) == .oneTime(date: today, accountId: "checking", categoryId: nil, amount: -100), "money out by default")
 		draft.kind = .categoryPercent
-		#expect(throws: ScenarioDraft.Problem(message: "Choose a category.")) { try draft.change(magnitude: 0) }
+		#expect(throws: ScenarioDraft.Problem(message: "Choose an envelope.")) { try draft.change(magnitude: 0) }
 		draft.categoryID = "groceries"
 		#expect(throws: ScenarioDraft.Problem(message: "Enter a percent, such as 10 or 2.5.")) { try draft.change(magnitude: 0) }
 		draft.kind = .goalContribution

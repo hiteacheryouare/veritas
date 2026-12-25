@@ -2,8 +2,6 @@ import Foundation
 import VeritasCore
 
 public enum ProposalWords {
-	public static let emptyState = "Paste a proposal from an AI app, or open one from a file."
-
 	public static func source(_ source: ProposalSource) -> String {
 		switch source {
 		case .paste: "Pasted"
@@ -15,12 +13,25 @@ public enum ProposalWords {
 	public static func op(_ op: String) -> String {
 		switch op {
 		case "budget.set": "Set budget"
-		case "budget.move": "Move money"
+		case "budget.move": "Move budget"
 		case "goal.create": "Create goal"
 		case "goal.update": "Update goal"
-		case "transaction.categorize": "Categorize transaction"
+		case "transaction.categorize": "Change envelope"
 		case "rule.create": "Create rule"
 		default: op
+		}
+	}
+
+	/// The undo toast after one change is approved.
+	public static func approved(_ op: String) -> String {
+		switch op {
+		case "budget.set": "Changed the budgeted amount"
+		case "budget.move": "Moved budget between envelopes"
+		case "goal.create": "Created the goal"
+		case "goal.update": "Updated the goal"
+		case "transaction.categorize": "Changed the envelope"
+		case "rule.create": "Created the rule"
+		default: "Approved the change"
 		}
 	}
 
@@ -28,7 +39,7 @@ public enum ProposalWords {
 		switch state {
 		case .pending: nil
 		case .approved: "Approved"
-		case .rejected: "Rejected"
+		case .rejected: "Dismissed"
 		}
 	}
 
@@ -49,12 +60,17 @@ public enum ProposalWords {
 	}
 
 	public static func noMatch(kind: ProposalRefKind, asked: String) -> String {
-		"No \(noun(kind)) named \u{201C}\(asked)\u{201D}."
+		"We couldn't find \(article(noun(kind))) named \u{201C}\(asked)\u{201D}."
+	}
+
+	/// "an envelope", "a goal".
+	public static func article(_ noun: String) -> String {
+		"\(noun.first.map { "aeiou".contains($0) } == true ? "an" : "a") \(noun)"
 	}
 
 	public static func noun(_ kind: ProposalRefKind) -> String {
 		switch kind {
-		case .category: "category"
+		case .category: "envelope"
 		case .goal: "goal"
 		case .payee: "payee"
 		case .account: "account"
@@ -62,7 +78,7 @@ public enum ProposalWords {
 	}
 
 	public static func closest(_ names: [String]) -> String {
-		"Closest: " + names.joined(separator: ", ")
+		"Closest matches: " + names.joined(separator: ", ")
 	}
 
 	public static func received(_ summary: ProposalSummary) -> String? {

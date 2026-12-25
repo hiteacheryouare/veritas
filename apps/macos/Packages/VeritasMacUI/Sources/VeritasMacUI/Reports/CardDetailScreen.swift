@@ -70,7 +70,6 @@ struct CardDetail: View {
 					Label(Screen.reports.title, systemImage: "chevron.left")
 				}
 				.labelStyle(.titleAndIcon)
-				.keyboardShortcut("[", modifiers: .command)
 				.help("Back to Reports")
 				.accessibilityIdentifier("cardDetail.back")
 			}
@@ -82,7 +81,7 @@ struct CardDetail: View {
 					Button {
 						configure(card)
 					} label: {
-						Label("Edit card", systemImage: "slider.horizontal.3")
+						Label("Edit Card", systemImage: "slider.horizontal.3")
 					}
 					.labelStyle(.titleAndIcon)
 					.accessibilityIdentifier("cardDetail.edit")
@@ -152,7 +151,7 @@ private struct CustomReportFocus: View {
 			.toolbar {
 				ToolbarItem(placement: .primaryAction) { CustomReportEditButton(model: model) }
 			}
-			.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
+			.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 			.task(id: workspace.changeCount) { await model.load() }
 	}
 }

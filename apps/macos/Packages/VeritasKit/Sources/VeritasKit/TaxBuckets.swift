@@ -26,6 +26,52 @@ public enum TaxBuckets {
 		}
 	}
 
+	/// Every bucket in TAX-2 order, as menus and pickers list them.
+	public static let all: [TaxBucket] = [
+		.w2Income, .interestIncome, .businessIncome, .businessExpense, .charitable,
+		.medical, .education, .hsa, .retirementContribution, .taxesWithheld
+	]
+
+	/// TAX-10's one-line description, for a picker's help.
+	public static func description(_ bucket: TaxBucket) -> String {
+		switch bucket {
+		case .w2Income: "Wages and salary from an employer."
+		case .interestIncome: "Interest a bank or lender pays you."
+		case .businessIncome: "Money your business or freelance work brought in."
+		case .businessExpense: "Money spent running your business or freelance work."
+		case .charitable: "Gifts to charities and causes."
+		case .medical: "Doctor, dentist, pharmacy and other health care costs."
+		case .education: "Tuition, books and other school costs."
+		case .hsa: "Money you put into a health savings account."
+		case .retirementContribution: "Retirement savings taken out of your paycheck."
+		case .taxesWithheld: "Income tax and payroll tax taken out of your paycheck."
+		}
+	}
+
+	public static let noBucket = "None"
+	public static let noBucketDescription = "Not counted in the tax summary."
+	public static let notMapped = "Not mapped"
+	public static let leaveOut = "Leave out"
+	public static let unknownBucket = "Unknown bucket"
+	public static let submenuTitle = "Tax Bucket"
+
+	/// TAX-10's note for a bucket the core flags as counting the other way from its envelope.
+	/// Only an income envelope's flagged bucket counts money out, so the kind says which way.
+	public static func oppositeNote(_ bucket: TaxBucket, kind: CategoryKind) -> String {
+		let way = kind == .income ? "out" : "in"
+		let kindName = switch kind {
+		case .income: "income"
+		case .expense: "spending"
+		case .savings: "savings"
+		case .debtPrincipal: "debt paydown"
+		}
+		return "\(name(bucket)) counts money \(way). This envelope is \(kindName), so its transactions count as negative."
+	}
+
+	public static func transactionCount(_ count: UInt64) -> String {
+		count == 1 ? "1 transaction" : "\(count) transactions"
+	}
+
 	public static func name(_ bucket: TaxBucket) -> String {
 		name(id(bucket))
 	}
@@ -52,6 +98,6 @@ public enum TaxBuckets {
 	public static func mergeWarning(source: String, sourceBucket: String?, target: String, targetBucket: String?) -> String? {
 		guard let sourceBucket, sourceBucket != targetBucket else { return nil }
 		let targetHas = targetBucket.map(name) ?? "none"
-		return "\(source) is in tax bucket \(name(sourceBucket)). \(target) has \(targetHas). Its rows will count under \(target)."
+		return "\(source) is in tax bucket \(name(sourceBucket)) and \(target) has \(targetHas), so its rows will count under \(target)."
 	}
 }

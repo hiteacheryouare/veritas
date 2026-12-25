@@ -136,6 +136,23 @@ public final class RecentBudgets {
 		save(renamed)
 	}
 
+	/// The person renamed the file: the entry keeps its place under the new
+	/// name and path, with a bookmark made while the window has access.
+	public func moved(from old: URL, to new: URL, name: String?) {
+		let oldKey = Self.key(old)
+		guard let index = entries.firstIndex(where: { $0.id == oldKey }) else {
+			opened(name: name, document: new)
+			return
+		}
+		var moved = entries.filter { $0.id != Self.key(new) || $0.id == oldKey }
+		let at = moved.firstIndex { $0.id == oldKey } ?? index
+		moved[at] = Entry(name: name, document: new, bookmark: bookmarks.make(new) ?? entries[index].bookmark)
+		if let count = holders.removeValue(forKey: oldKey) { holders[Self.key(new), default: 0] += count }
+		locations[oldKey] = nil
+		locations[Self.key(new)] = .here
+		save(moved)
+	}
+
 	/// A budget on a drive that isn't connected stays in the list, unavailable.
 	public func isAvailable(_ entry: Entry) -> Bool {
 		locations[entry.id, default: .here] == .here
@@ -204,7 +221,7 @@ public struct RecentBookmarks: Sendable {
 	}
 
 	public static let system = RecentBookmarks(
-		make: { try? SystemDocumentFiles().bookmark(for: $0) },
+		make: { try? $0.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) },
 		resolve: { try? SystemDocumentFiles().resolve($0).url },
 		startAccessing: { $0.startAccessingSecurityScopedResource() },
 		stopAccessing: { $0.stopAccessingSecurityScopedResource() }

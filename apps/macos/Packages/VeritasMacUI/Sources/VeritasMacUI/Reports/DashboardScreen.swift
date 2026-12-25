@@ -24,6 +24,14 @@ struct DashboardScreen: View {
 	static let rowHeight: CGFloat = 100
 	static let gap: CGFloat = Spacing.s3
 
+	static func deleteMessage(widgets: Int) -> String? {
+		switch widgets {
+		case 0: nil
+		case 1: "Its 1 widget goes with it."
+		default: "Its \(widgets) widgets go with it."
+		}
+	}
+
 	init(workspace: WorkspaceModel, model: DashboardModel? = nil, opening: String? = nil) {
 		self.workspace = workspace
 		_model = State(initialValue: model ?? DashboardModel(workspace: workspace))
@@ -48,7 +56,7 @@ struct DashboardScreen: View {
 			}
 		}
 		.navigationTitle(opened.map { $0.title ?? $0.rawKind } ?? model.sheet?.name ?? Screen.reports.title)
-		.sheet(item: $configuring) { card in
+		.takeover(item: $configuring, size: .medium) { card in
 			WidgetConfigSheet(card: card, reports: reports, names: model.names, style: model.numberStyle) { config in
 				Task { await model.configure(card, config) }
 			}
@@ -66,6 +74,13 @@ struct DashboardScreen: View {
 		}
 		.onChange(of: model.sheet?.id) {
 			if let openedID, model.sheet?.cards.contains(where: { $0.id == openedID }) != true { self.openedID = nil }
+		}
+		.onChange(of: openedID, initial: true) {
+			if openedID != nil, workspace.destination == .screen(.reports) {
+				workspace.pageBack = { open(nil) }
+			} else if openedID == nil {
+				workspace.pageBack = nil
+			}
 		}
 	}
 
@@ -88,7 +103,7 @@ struct DashboardScreen: View {
 				Group {
 					if let sheet = model.sheet {
 						if sheet.cards.isEmpty {
-							EmptyState("Nothing on \(sheet.name) yet", symbol: "square.grid.2x2", message: "Add cards for spending, net worth or a forecast, then arrange them.") {
+							EmptyState(titles: DelightWords.Empty.dashboardTitles(sheet.name), symbol: "square.grid.2x2", message: DelightWords.Empty.dashboardMessage) {
 								if model.canEdit { addMenu.fixedSize() }
 							}
 							.frame(maxWidth: .infinity, minHeight: 240)
@@ -97,7 +112,7 @@ struct DashboardScreen: View {
 							DashboardGrid(sheet: sheet, model: model, openedID: openedID, morphSpace: morphSpace, open: { open($0) }, configure: { configuring = $0 }, remove: { removing = $0 })
 						}
 					} else if !model.sheets.isEmpty || !model.canEdit {
-						EmptyState("No dashboards", symbol: "rectangle.3.group", message: "Dashboards you add show here.") {}
+						EmptyState(titles: DelightWords.Empty.dashboardsTitles, symbol: "rectangle.3.group", message: DelightWords.Empty.dashboardsMessage) {}
 							.frame(maxWidth: .infinity, minHeight: 240)
 					}
 				}
@@ -120,7 +135,7 @@ struct DashboardScreen: View {
 						Toggle(isOn: $model.isEditing) {
 							Label("Done", systemImage: "checkmark")
 						}
-						.toggleStyle(.button)
+						.toggleStyle(.button).veritasToggle()
 						.labelStyle(.titleAndIcon)
 						.accessibilityIdentifier("dashboard.edit")
 					}
@@ -128,14 +143,14 @@ struct DashboardScreen: View {
 						Button {
 							workspace.go(to: .screen(.customReports), arrival: .drill)
 						} label: {
-							Label("Custom reports", systemImage: "list.bullet")
+							Label("Custom Reports", systemImage: "list.bullet")
 						}
 						.accessibilityIdentifier("reports.manage")
 						if !model.isEditing {
 							Button {
 								model.isEditing = true
 							} label: {
-								Label("Edit layout", systemImage: "rectangle.3.group")
+								Label("Edit Layout", systemImage: "rectangle.3.group")
 							}
 							.disabled(!model.canPlace || model.sheet == nil)
 							.accessibilityIdentifier("dashboard.edit")
@@ -144,15 +159,14 @@ struct DashboardScreen: View {
 				}
 			}
 		}
-		.confirmationDialog("Remove \(removing?.title ?? "this widget")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-			Button("Remove", role: .destructive) {
-				if let card = removing { Task { await model.remove(card) } }
-			}
+		.takeoverConfirm(
+			item: $removing,
+			title: { "Remove \($0.title ?? "this widget")?" }
+		) { card in
+			ConfirmButton("Remove", role: .destructive) { Task { await model.remove(card) } }
 		}
-		.confirmationDialog("Delete \(model.sheet?.name ?? "this dashboard")?", isPresented: $isDeleting) {
-			Button("Delete Dashboard", role: .destructive) { Task { await model.deleteDashboard() } }
-		} message: {
-			Text("Its \(model.sheet?.cards.count ?? 0) widgets go with it.")
+		.takeoverConfirm("Delete \(model.sheet?.name ?? "this dashboard")?", isPresented: $isDeleting, message: Self.deleteMessage(widgets: model.sheet?.cards.count ?? 0)) {
+			ConfirmButton("Delete Dashboard", role: .destructive) { Task { await model.deleteDashboard() } }
 		}
 		.containerIdentifier("screen.dashboard")
 	}
@@ -183,14 +197,14 @@ struct DashboardScreen: View {
 		}
 		.fixedSize()
 		.accessibilityIdentifier("dashboard.pages")
-		.popover(isPresented: $isNaming, arrowEdge: .bottom) {
-			NamePrompt(title: "New dashboard", action: "Create") { name in
+		.veritasPopover(isPresented: $isNaming, arrowEdge: .bottom) {
+			NamePrompt(title: "New dashboard", action: "Create", close: { isNaming = false }) { name in
 				await model.createDashboard(named: name)
 				return true
 			}
 		}
-		.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
-			NamePrompt(title: "Rename dashboard", action: "Rename", name: model.sheet?.name ?? "") { name in
+		.veritasPopover(isPresented: $isRenaming, arrowEdge: .bottom) {
+			NamePrompt(title: "Rename dashboard", action: "Rename", name: model.sheet?.name ?? "", close: { isRenaming = false }) { name in
 				await model.renameDashboard(to: name)
 				return true
 			}
@@ -211,7 +225,7 @@ struct DashboardScreen: View {
 				}
 			}
 		} label: {
-			Label("Add widget", systemImage: "plus")
+			Label("Add Widget", systemImage: "plus")
 		}
 		.labelStyle(.titleAndIcon)
 		.disabled(model.sheet == nil)
@@ -430,7 +444,7 @@ private struct WidgetCard: View {
 	}
 
 	private var editButtons: some View {
-		HStack(spacing: 4) {
+		HStack(spacing: Spacing.s1) {
 			if model.canEdit, card.kind != nil {
 				Button { configure(card) } label: { Image(systemName: "slider.horizontal.3") }
 					.help("Configure")
@@ -512,7 +526,7 @@ struct WidgetHeader: View {
 
 	var body: some View {
 		HStack(alignment: .firstTextBaseline) {
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				HStack(spacing: Spacing.s1) {
 					if let title = card.title {
 						Text(title)
@@ -550,7 +564,7 @@ struct WidgetHeader: View {
 	@ViewBuilder private var headline: some View {
 		switch card.content {
 		case .netWorth(_, _, _, let netWorth, let change, _, _, _, _, _):
-			VStack(alignment: .trailing, spacing: 2) {
+			VStack(alignment: .trailing, spacing: Spacing.s0) {
 				ReportAmount(amount: netWorth, tone: netWorth < 0 ? .overspent : .neutral, format: format, weight: .semibold)
 					.accessibilityLabel("\(CardWords.netWorth(filtered: card.isFiltered)) \(format.amount(netWorth))")
 				Signed(amount: change, format: format)
@@ -565,7 +579,7 @@ struct WidgetHeader: View {
 				.foregroundStyle(Self.spendingTone(difference))
 		case .balanceForecast(_, _, _, _, true, let points, let low, _, _, _, _, let lines, _) where lines.isEmpty:
 			if let ending = points.last {
-				VStack(alignment: .trailing, spacing: 2) {
+				VStack(alignment: .trailing, spacing: Spacing.s0) {
 					Text("\(CardWords.endingBalance) \(format.amount(ending.balance))")
 						.font(.figures(.body, weight: .semibold))
 						.foregroundStyle(ending.balance < 0 ? Color.moneyOverspent : Color.textPrimary)
@@ -591,7 +605,7 @@ struct WidgetHeader: View {
 			}
 		case .ageOfMoney(_, _, _, _, let days, let trend, let insufficientData):
 			if let days, !insufficientData {
-				VStack(alignment: .trailing, spacing: 2) {
+				VStack(alignment: .trailing, spacing: Spacing.s0) {
 					Text(days == 1 ? "1 day" : "\(days) days").font(.figures(.heading, weight: .semibold)).foregroundStyle(Color.moneyAvailable)
 					Text(trend.words)
 						.font(.text(.caption))
@@ -599,7 +613,7 @@ struct WidgetHeader: View {
 				}
 			}
 		case .crossover(_, _, _, _, _, _, _, _, let years, _, _):
-			VStack(alignment: .trailing, spacing: 2) {
+			VStack(alignment: .trailing, spacing: Spacing.s0) {
 				Text(years.map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? "N/A")
 					.font(.figures(.heading, weight: .semibold))
 				Text("Years to crossover")
@@ -608,7 +622,7 @@ struct WidgetHeader: View {
 			}
 			.accessibilityElement(children: .combine)
 		case .monteCarlo(let percent, _, let endAge, _, _):
-			VStack(alignment: .trailing, spacing: 2) {
+			VStack(alignment: .trailing, spacing: Spacing.s0) {
 				Text(CardWords.successRate(percent))
 					.font(.figures(.heading, weight: .semibold))
 				Text(CardWords.successRateLabel(endAge: endAge))
@@ -820,13 +834,13 @@ private struct PairBars: View {
 	}
 
 	private func bar(_ item: (String, Int64, ColorToken), height: CGFloat) -> some View {
-		VStack(spacing: 4) {
+		VStack(spacing: Spacing.s1) {
 			VStack(spacing: 0) {
 				Text(item.0).font(.text(.caption)).foregroundStyle(.textSecondary)
 				Text(format.amount(item.1)).font(.figures(.caption, weight: .semibold))
 			}
-			RoundedRectangle(cornerRadius: 3).fill(Color(item.2))
-				.overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(Color.chartEdge(item.2), lineWidth: 1) }
+			RoundedRectangle(cornerRadius: Radius.bar).fill(Color(item.2))
+				.overlay { RoundedRectangle(cornerRadius: Radius.bar).strokeBorder(Color.chartEdge(item.2), lineWidth: 1) }
 				.frame(width: 18, height: max(height, 2))
 		}
 		.accessibilityElement(children: .combine)
@@ -943,7 +957,7 @@ private struct NetWorthChart: View {
 	}
 
 	private func tooltip(_ point: NetWorthCardPoint) -> some View {
-		VStack(alignment: .leading, spacing: 2) {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
 			Text(CardWords.day(point.start)).font(.text(.caption, weight: .semibold))
 			line(CardWords.assets(filtered: filtered), point.assets)
 			line(CardWords.liabilities(filtered: filtered), point.debt)
@@ -1124,7 +1138,7 @@ private struct ForecastLineSummary: View {
 						}
 						figure(line.points.last)
 						if expanded {
-							HStack(spacing: 4) {
+							HStack(spacing: Spacing.s1) {
 								figure(line.lowest)
 								if let lowest = line.lowest {
 									Text("(\(lowest.date))").foregroundStyle(.textSecondary)
@@ -1376,14 +1390,14 @@ private struct SankeyCardCanvas: View {
 					}
 					for node in layout.nodes {
 						let dimmed = lit.map { !$0.nodes.contains(node.index) } ?? false
-						let shape = Path(roundedRect: node.rect, cornerRadius: 2)
+						let shape = Path(roundedRect: node.rect, cornerRadius: Radius.bar)
 						context.fill(shape, with: .color(CardPalette.color(nodes[node.index].color).opacity(dimmed ? 0.4 : 1)))
 						context.stroke(shape, with: .color(CardPalette.edge(nodes[node.index].color).opacity(dimmed ? 0.4 : 1)), lineWidth: 1)
 					}
 				}
 				ForEach(labels, id: \.node) { placed in
 					let node = nodes[placed.node]
-					HStack(spacing: 4) {
+					HStack(spacing: Spacing.s1) {
 						Text(CardWords.sankey(node.label) ?? "").font(.text(.caption, weight: .medium))
 						if showPercentages, !node.percentage.isEmpty {
 							Text(node.percentage).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
@@ -1450,7 +1464,7 @@ struct SankeyReadoutView: View {
 	let format: MoneyFormat
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 2) {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
 			Text(readout.title).font(.text(.caption, weight: .semibold))
 			if let amount = readout.amount {
 				Text(format.amount(amount)).font(.figures(.caption))
@@ -1555,7 +1569,7 @@ private struct CalendarDay: View {
 			}
 			.frame(maxWidth: .infinity)
 			.frame(height: height)
-			.clipShape(.rect(cornerRadius: 3))
+			.clipShape(.rect(cornerRadius: Radius.bar))
 			.help(cell.help ?? "")
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel(cell.accessibilityLabel)
@@ -1623,8 +1637,8 @@ private struct InfoButton: View {
 				.foregroundStyle(.textTertiary)
 		}
 		.buttonStyle(.icon)
-		.accessibilityLabel("About this card")
-		.popover(isPresented: $isShown, arrowEdge: .bottom) {
+		.accessibilityLabel("About This Card")
+		.veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {
 			Text(caption)
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(width: 280)

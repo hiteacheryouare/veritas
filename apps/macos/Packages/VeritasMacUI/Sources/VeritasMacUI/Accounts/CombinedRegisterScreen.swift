@@ -55,7 +55,11 @@ struct CombinedRegisterScreen: View {
 					}
 				}
 				.motion(.fast, value: register.totals == nil)
-				RegisterFilters(register: register, search: $search)
+				if !isEmpty {
+					BalanceGraph(history: register.history, format: register.format, isLiability: true)
+						.frame(height: 120)
+				}
+				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 			}
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
@@ -70,8 +74,8 @@ struct CombinedRegisterScreen: View {
 				if !register.hasLoaded {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
-					EmptyState("Nothing here yet", emoji: "📭", symbol: "tray.full", message: "Transactions from these accounts show here together, newest first.") {
-						Button("Add transaction", action: add)
+					EmptyState(titles: DelightWords.Empty.combinedRegisterTitles, symbol: "tray.full", message: DelightWords.Empty.combinedRegisterMessage) {
+						Button("Add Transaction", action: add)
 							.buttonStyle(.primary)
 							.disabled(register.isReadOnly)
 							.accessibilityIdentifier("register.empty.action")
@@ -96,13 +100,15 @@ struct CombinedRegisterScreen: View {
 					Button {
 						workspace.perform(.moveMoney)
 					} label: {
-						Label("Move money", systemImage: "arrow.left.arrow.right")
+						Label("Move Money", systemImage: "arrow.left.arrow.right")
 					}
 					.disabled(register.isReadOnly)
 					.accessibilityIdentifier("register.moveMoney")
 				}
+			}
+			ToolbarItem(placement: .primaryAction) {
 				Button(action: add) {
-					Label("Add transaction", systemImage: "plus")
+					Label("Add Transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.primary)
@@ -110,10 +116,12 @@ struct CombinedRegisterScreen: View {
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("register.add")
 			}
+			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 		}
-		.sheet(item: $editing, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
-		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
-		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
+		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
+		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) { await register.load() }
 		.containerIdentifier("screen.register")
 		.accessibilityLabel(kind.title)

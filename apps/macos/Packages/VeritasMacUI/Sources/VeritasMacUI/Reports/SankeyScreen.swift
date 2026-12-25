@@ -70,15 +70,16 @@ struct SankeyScreen: View {
 						Task { await model.choose(span) }
 					}
 				}
-				.popover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
+				.veritasPopover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
 					MonthRangePicker(period: model.period, thisMonth: model.thisMonth) { first, last in
+						isChoosingRange = false
 						Task { await model.setCustom(first: first, last: last) }
 					}
 				}
 			}
 			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .sankey) }
 		}
-		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
+		.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
 		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("screen.sankey")
@@ -122,7 +123,7 @@ struct SankeyCanvas: View {
 						context.fill(Path(ribbon.outline), with: .color(Color(tokens[Int(ribbon.to)]).opacity(opacity)))
 					}
 					for node in layout.nodes {
-						let shape = Path(roundedRect: node.rect, cornerRadius: 3)
+						let shape = Path(roundedRect: node.rect, cornerRadius: Radius.bar)
 						let isLit = lit?.nodes.contains(node.index) ?? false
 						let dimmed = lit != nil && !isLit
 						let isShown = isLit && shown == .node(node.index)
@@ -152,7 +153,7 @@ struct SankeyCanvas: View {
 					Color.clear
 						.frame(width: rect.width, height: rect.height)
 						.position(x: rect.midX, y: rect.midY)
-						.popover(isPresented: Binding(get: { self.explaining != nil }, set: { if !$0 { self.explaining = nil } })) { explanation(report.nodes[explaining]) }
+						.veritasPopover(isPresented: Binding(get: { self.explaining != nil }, set: { if !$0 { self.explaining = nil } })) { explanation(report.nodes[explaining]) }
 						.allowsHitTesting(false)
 				}
 			}
@@ -226,7 +227,7 @@ struct SankeyCanvas: View {
 	}
 
 	private func explanation(_ node: SankeyNode) -> some View {
-		VStack(alignment: .leading, spacing: 4) {
+		VStack(alignment: .leading, spacing: Spacing.s1) {
 			Text("Shortfall \(format.amount(node.value))").font(.text(.body, weight: .semibold))
 			Text(ReportWords.shortfallCaption).foregroundStyle(.textSecondary)
 		}
@@ -245,7 +246,7 @@ struct SankeyCanvas: View {
 					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
 				}
 			} else if single {
-				HStack(spacing: 6) {
+				HStack(spacing: Spacing.s2) {
 					Text(name).font(.text(.caption, weight: .medium)).lineLimit(1).truncationMode(.tail)
 					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
 				}

@@ -40,7 +40,8 @@ public enum ErrorPresentation: Hashable, Sendable {
 			switch error {
 			case .refused(let message): self = .alert(ErrorAlert(title: DocumentWords.refusedTitle, message: message))
 			case .io(let message): self = .alert(ErrorAlert(title: "Couldn't use a file or folder", message: message))
-			case .copyOf, .leasedElsewhere, .folderMismatch: self = .alert(ErrorAlert(title: error.message))
+			case .copyOf, .leasedElsewhere, .folderMismatch, .folderNeeded: self = .alert(ErrorAlert(title: error.message))
+			case .renamedFileOnly: self = .alert(ErrorAlert(title: DocumentWords.renameUnfinishedTitle, message: error.message))
 			}
 			return
 		}
@@ -57,8 +58,8 @@ public enum ErrorPresentation: Hashable, Sendable {
 			self = .readOnly(reason)
 		case .UpgradeInActualFirst(let required):
 			self = .alert(ErrorAlert(
-				title: "Upgrade this budget in Actual first",
-				message: "Open this budget in Actual \(required) or newer, then export it again."
+				title: "This budget needs a newer version of Actual",
+				message: "Open it in Actual \(required) or newer, then export it again."
 			))
 		case .AuditFailed(let violations):
 			self = .integrityReport(violations: violations)
@@ -82,7 +83,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		if let error = error as? DocumentError { return error.message }
 		guard let error = error as? FfiError else { return String(describing: error) }
 		switch error {
-		case .NotFound(let entity, let id): return "\(entity) \"\(id)\" doesn't exist."
+		case .NotFound(let entity, let id): return "That item no longer exists, so we couldn't change it."
 		case .Invalid(let message), .NotAnActualBudget(let message), .Storage(let message), .Io(let message), .Internal(let message):
 			return message
 		default:
@@ -105,19 +106,19 @@ public enum ErrorPresentation: Hashable, Sendable {
 	private static func storage(during operation: Operation) -> ErrorAlert {
 		switch operation {
 		case .change:
-			ErrorAlert(title: "Couldn't save that change", message: "Nothing was lost.", offersRetry: true)
+			ErrorAlert(title: "Couldn't save that change", offersRetry: true)
 		case .open:
-			ErrorAlert(title: "Couldn't open this budget", message: "Nothing in it was changed.", offersRetry: true)
+			ErrorAlert(title: "Couldn't open this budget", offersRetry: true)
 		case .creating:
-			ErrorAlert(title: "Couldn't create the budget", message: "Nothing was saved.", offersRetry: true)
+			ErrorAlert(title: "Couldn't create the budget", offersRetry: true)
 		case .importing:
-			ErrorAlert(title: "Couldn't import that budget", message: "Your Actual export wasn't changed.", offersRetry: true)
+			ErrorAlert(title: "Couldn't import that budget", offersRetry: true)
 		case .export:
-			ErrorAlert(title: "Couldn't export this budget", message: "Nothing in it was changed.", offersRetry: true)
+			ErrorAlert(title: "Couldn't export this budget", offersRetry: true)
 		}
 	}
 
 	private static func bug(details: String) -> ErrorAlert {
-		ErrorAlert(title: "Veritas hit a bug", message: "Your budget wasn't changed.", details: details)
+		ErrorAlert(title: "We hit a bug", message: "Copy the details to include them in a bug report.", details: details)
 	}
 }

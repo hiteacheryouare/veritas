@@ -51,7 +51,7 @@ struct StatementsScreenshotTests {
 		let (_, model) = await model(.ownersEquity)
 		let titles = try #require(model.document).lines.map(\.title)
 		#expect(titles == [
-			"Opening equity", "Net income", "Off-budget assets acquired (expensed above)", "Reconciliation adjustments",
+			"Opening equity", "Net income", "Off-budget assets bought (in expenses above)", "Reconciliation adjustments",
 			"Changes in asset value", "Closing equity"
 		])
 	}
@@ -66,7 +66,7 @@ struct StatementsScreenshotTests {
 
 	@Test func anUnexplainedGapIsANoticeBelowTheStatement() async throws {
 		let (short, format) = try await unclosedEquity(1_000)
-		#expect(short.notice(format: format) == "The lines above are $10.00 short of closing equity. Check the audit.")
+		#expect(short.notice(format: format) == "The lines above are $10.00 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
 		#expect(!short.lines.contains { $0.id == "unexplained" }, "never a line in the column")
 		try render(
 			StatementPaper(document: short, format: format).padding(Spacing.s5),
@@ -76,9 +76,9 @@ struct StatementsScreenshotTests {
 		let pdf = try #require(PDFDocument(data: StatementPDF.data(short, format: format)))
 		let text = try #require(pdf.string)
 		#expect(text.contains("The lines above are $10.00 short of closing equity."))
-		#expect(text.contains("Check the audit."))
+		#expect(text.split(whereSeparator: \.isNewline).joined(separator: " ").contains("Budget › Check Budget for Problems can find the rows behind the gap."))
 		let (over, _) = try await unclosedEquity(-1_000)
-		#expect(over.notice(format: format) == "The lines above are $10.00 over closing equity. Check the audit.")
+		#expect(over.notice(format: format) == "The lines above are $10.00 over closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
 	}
 
 	@Test func theNoticeTakesTheLastLineOntoANewPageWhenItDoesntFit() async throws {
@@ -91,7 +91,7 @@ struct StatementsScreenshotTests {
 			#expect(pages.flatMap { $0 } == document.lines, "every line, once, in order")
 			#expect(pages.allSatisfy { !$0.isEmpty })
 			let pdf = try #require(PDFDocument(data: StatementPDF.data(document, format: format)))
-			let found = try #require(pdf.findString("Check the audit.", withOptions: []).first)
+			let found = try #require(pdf.findString("can find the rows behind the gap.", withOptions: []).first)
 			let page = try #require(found.pages.first)
 			#expect(pdf.index(for: page) == pdf.pageCount - 2, "the notice is on the statement's last page")
 			#expect(found.bounds(for: page).minY >= PaperMetrics.bottom + StatementPDF.footer - 1, "above the page number with \(count) extra lines")

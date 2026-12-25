@@ -128,7 +128,7 @@ private struct ChoiceRow: View {
 					Toggle(isOn: Binding(get: { model.action(for: row) == .add }, set: { on in model.choose(on ? .add : .skip, for: row) })) {
 						Text(summary)
 					}
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 				}
 				Spacer(minLength: Spacing.s3)
 				Text(row.date).foregroundStyle(.textSecondary)
@@ -146,7 +146,7 @@ private struct ChoiceRow: View {
 				}
 			}
 			if case .heldBack(let reason) = row.status {
-				Text(reason == .openingBalance ? "A transfer to this same account, which is how some files write an opening balance." : "Dated before this account's starting balance.")
+				Text(reason == .openingBalance ? "Money moved to this same account, which is how some files write an opening balance." : "Dated before this account's starting balance.")
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 			}
@@ -154,7 +154,7 @@ private struct ChoiceRow: View {
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
-		.accessibilityIdentifier("csv.row.\(row.index)")
+		.containerIdentifier("csv.row.\(row.index)")
 	}
 
 	private func label(_ action: ImportRowAction) -> String {

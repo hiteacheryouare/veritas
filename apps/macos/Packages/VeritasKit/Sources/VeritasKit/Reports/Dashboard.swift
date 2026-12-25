@@ -30,8 +30,8 @@ public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
 		case .summary: "Summary"
 		case .calendar: "Calendar"
 		case .formula: "Formula"
-		case .sankey: "Money flow by category"
-		case .balanceForecast: "Balance with scheduled transactions"
+		case .sankey: "Money flow by envelope"
+		case .balanceForecast: "Balance with bills"
 		case .ageOfMoney: "Age of money"
 		case .monteCarlo: "Monte Carlo analysis"
 		}
@@ -199,7 +199,7 @@ public struct DashboardCard: Identifiable, Hashable, Sendable {
 	/// Actual stores a custom report here and Veritas shows its native card
 	/// (MIG-3.4), so the card offers Revert.
 	public var upgraded: Bool
-	/// "This report changed in Actual, so Veritas shows it again." (MIG-3.6)
+	/// "This report changed in Actual, so we're showing Actual's version again." (MIG-3.6)
 	public var notice: String?
 
 	public init(

@@ -1,0 +1,649 @@
+import SwiftUI
+
+/// The widths a takeover dialog comes in (design/system.md §5).
+public enum TakeoverSize: Sendable {
+	/// 400 wide, hugs its content: confirmations and alerts.
+	case confirm
+	/// 440 wide: one task with a few fields.
+	case small
+	/// 560 wide: a task with a list or a preview.
+	case medium
+	/// 800 × 540: two-pane tools. Shrinks with the window.
+	case large
+
+	public var width: CGFloat {
+		switch self {
+		case .confirm: Size.dialogConfirm
+		case .small: Size.dialogSmall
+		case .medium: Size.dialogMedium
+		case .large: Size.dialogLarge
+		}
+	}
+}
+
+/// Every dialog showing in one window. The window mounts one `TakeoverHost`,
+/// so the blur covers the sidebar and the page together; any view can present
+/// into it with `.takeover` or `.takeoverConfirm`.
+@MainActor @Observable
+public final class TakeoverCenter {
+	public struct Entry: Identifiable {
+		public let id: UUID
+		let size: TakeoverSize
+		let content: () -> AnyView
+		let close: () -> Void
+		let onDismiss: (() -> Void)?
+		let environment: EnvironmentValues
+	}
+
+	public private(set) var entries: [Entry] = []
+	@ObservationIgnored private var closeActions: [UUID: () -> Void] = [:]
+	@ObservationIgnored private var withUnsavedEdits: Set<UUID> = []
+
+	public init() {}
+
+	public var isActive: Bool { !entries.isEmpty }
+
+	func present(_ entry: Entry) {
+		if let index = entries.firstIndex(where: { $0.id == entry.id }) {
+			entries[index] = entry
+		} else {
+			entries.append(entry)
+		}
+	}
+
+	func remove(_ id: UUID) {
+		guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+		let entry = entries.remove(at: index)
+		closeActions[id] = nil
+		withUnsavedEdits.remove(id)
+		entry.onDismiss?()
+	}
+
+	/// Closes the top dialog the way its × does, so a dialog whose close does more still does it.
+	public func closeTop() {
+		if let top = entries.last { requestClose(top) }
+	}
+
+	func requestClose(_ entry: Entry) {
+		if let action = closeActions[entry.id] { action() } else { entry.close() }
+	}
+
+	func setCloseAction(_ action: TakeoverCloseAction?, for id: UUID) {
+		closeActions[id] = action?.run
+	}
+
+	/// A click outside the card: a form holding edits stays open, anything else closes as its × would.
+	func closeFromOutside(_ entry: Entry) {
+		if !withUnsavedEdits.contains(entry.id) { requestClose(entry) }
+	}
+
+	func setHasUnsavedEdits(_ hasEdits: Bool, for id: UUID) {
+		if hasEdits { withUnsavedEdits.insert(id) } else { withUnsavedEdits.remove(id) }
+	}
+
+	/// A dialog opened from a dialog replaces it; a confirm stacks over its dialog.
+	/// A covered dialog stays mounted, so a dialog it opened keeps its presenter.
+	func isShown(_ entry: Entry) -> Bool {
+		guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return false }
+		let later = entries[(index + 1)...]
+		return !later.contains { $0.size != .confirm }
+	}
+}
+
+// MARK: Dismissing
+
+public struct TakeoverDismissAction: Sendable {
+	let action: @MainActor @Sendable () -> Void
+
+	@MainActor public func callAsFunction() {
+		action()
+	}
+}
+
+public extension EnvironmentValues {
+	/// Closes the takeover this view sits in. Replaces `\.dismiss`, which only knows about system sheets.
+	@Entry var dismissTakeover = TakeoverDismissAction {}
+	/// The tallest a dialog's card may be in this window.
+	@Entry internal var takeoverMaxHeight: CGFloat = .infinity
+	@Entry internal var isSecondaryConfirmAction = false
+}
+
+private struct UnsavedEditsKey: PreferenceKey {
+	static let defaultValue = false
+	static func reduce(value: inout Bool, nextValue: () -> Bool) {
+		value = value || nextValue()
+	}
+}
+
+/// What a dialog runs when it's closed from outside, when that's more than a plain close.
+struct TakeoverCloseAction: Equatable {
+	let id: UUID
+	let run: () -> Void
+
+	static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+}
+
+private struct CloseActionKey: PreferenceKey {
+	static var defaultValue: TakeoverCloseAction? { nil }
+	static func reduce(value: inout TakeoverCloseAction?, nextValue: () -> TakeoverCloseAction?) {
+		value = value ?? nextValue()
+	}
+}
+
+extension View {
+	func takeoverCloseAction(_ action: TakeoverCloseAction?) -> some View {
+		preference(key: CloseActionKey.self, value: action)
+	}
+}
+
+/// The window-wide values a dialog has to follow while it's up. The dialog draws
+/// with its presenter's environment, so the presenter hands over a fresh copy
+/// whenever one of these changes.
+private struct WindowTraits: Equatable {
+	let colorScheme: ColorScheme
+	let appearsActive: Bool
+	let controlActiveState: ControlActiveState
+	let reduceMotion: Bool
+	let reduceTransparency: Bool
+	let differentiateWithoutColor: Bool
+	let contrast: ColorSchemeContrast
+	let displayScale: CGFloat
+	let accent: AccentChoice
+
+	@MainActor init(_ environment: EnvironmentValues) {
+		colorScheme = environment.colorScheme
+		appearsActive = environment.appearsActive
+		controlActiveState = environment.controlActiveState
+		reduceMotion = environment.accessibilityReduceMotion
+		reduceTransparency = environment.accessibilityReduceTransparency
+		differentiateWithoutColor = environment.accessibilityDifferentiateWithoutColor
+		contrast = environment.colorSchemeContrast
+		displayScale = environment.displayScale
+		accent = AccentSelection.shared.choice
+	}
+}
+
+public extension View {
+	/// A confirm action that isn't the one the confirm is for: drawn secondary, still closing the confirm.
+	func confirmSecondary() -> some View {
+		environment(\.isSecondaryConfirmAction, true)
+	}
+
+	/// While true, a click on the scrim doesn't close the dialog, so a stray click can't lose a form.
+	func takeoverHasUnsavedEdits(_ hasEdits: Bool) -> some View {
+		preference(key: UnsavedEditsKey.self, value: hasEdits)
+	}
+}
+
+// MARK: Presenting
+
+public extension View {
+	/// Shows `content` as a takeover dialog while `isPresented` is true. Replaces `.sheet`.
+	func takeover<Content: View>(isPresented: Binding<Bool>, size: TakeoverSize = .small, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+		modifier(TakeoverPresentation(isPresented: isPresented, size: size, onDismiss: onDismiss, snapshot: { () }, build: { _ in content() }))
+	}
+
+	/// Shows a takeover dialog for `item` while it isn't nil. Replaces `.sheet(item:)`.
+	func takeover<Item: Identifiable, Content: View>(item: Binding<Item?>, size: TakeoverSize = .small, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+		modifier(TakeoverItemPresentation(item: item, size: size, onDismiss: onDismiss, build: content))
+	}
+
+	/// A confirmation or an alert as a takeover confirm (design/components.md). Replaces
+	/// `.alert` and `.confirmationDialog`. `actions` are the confirming buttons: a
+	/// `role: .destructive` button draws as `destructiveProminent`, any other as `primary`;
+	/// mark the others `.confirmSecondary()` so the confirm keeps one. The last action takes Return. Cancel comes first and is added for you; pass
+	/// `cancelTitle: nil` for an alert whose only way out is one of `actions`.
+	/// `cancelTakesReturn` is for an irreversible destructive confirm.
+	func takeoverConfirm<Actions: View>(
+		_ title: String,
+		isPresented: Binding<Bool>,
+		message: String? = nil,
+		cancelTitle: String? = "Cancel",
+		cancelTakesReturn: Bool = false,
+		onCancel: (() -> Void)? = nil,
+		@ViewBuilder actions: @escaping () -> Actions
+	) -> some View {
+		takeover(isPresented: isPresented, size: .confirm) {
+			TakeoverConfirm(title: title, message: message, cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: onCancel, actions: actions)
+		}
+	}
+
+	/// The same for a value, like `.alert(_:isPresented:presenting:)`.
+	func takeoverConfirm<Item, Actions: View>(
+		item: Binding<Item?>,
+		title: @escaping (Item) -> String,
+		message: @escaping (Item) -> String? = { _ in nil },
+		cancelTitle: String? = "Cancel",
+		cancelTakesReturn: Bool = false,
+		@ViewBuilder actions: @escaping (Item) -> Actions
+	) -> some View {
+		let isPresented = Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
+		return modifier(TakeoverPresentation(isPresented: isPresented, size: .confirm, onDismiss: nil, snapshot: { item.wrappedValue }) { captured in
+			let value = item.wrappedValue ?? captured
+			TakeoverConfirm(title: title(value), message: message(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: nil) { actions(value) }
+		})
+	}
+}
+
+/// `snapshot` is taken when the dialog opens, so its last frame still draws while it fades out.
+private struct TakeoverPresentation<Snapshot, Body: View>: ViewModifier {
+	@Binding var isPresented: Bool
+	let size: TakeoverSize
+	let onDismiss: (() -> Void)?
+	let snapshot: () -> Snapshot?
+	@ViewBuilder let build: (Snapshot) -> Body
+	@Environment(TakeoverCenter.self) private var center: TakeoverCenter?
+	@Environment(\.self) private var environment
+	@State private var id = UUID()
+
+	func body(content: Content) -> some View {
+		content
+			.onChange(of: isPresented, initial: true) { _, shown in
+				if shown { present() } else { center?.remove(id) }
+			}
+			.onChange(of: WindowTraits(environment)) {
+				if isPresented { present() }
+			}
+			.onDisappear { center?.remove(id) }
+	}
+
+	private func present() {
+		guard let center else { return }
+		guard let captured = snapshot() else {
+			center.remove(id)
+			return
+		}
+		let binding = $isPresented
+		let build = build
+		center.present(.init(id: id, size: size, content: { AnyView(build(captured)) }, close: { binding.wrappedValue = false }, onDismiss: onDismiss, environment: environment))
+	}
+}
+
+private struct TakeoverItemPresentation<Item: Identifiable, Body: View>: ViewModifier {
+	@Binding var item: Item?
+	let size: TakeoverSize
+	let onDismiss: (() -> Void)?
+	let build: (Item) -> Body
+	@Environment(TakeoverCenter.self) private var center: TakeoverCenter?
+	@Environment(\.self) private var environment
+	@State private var id = UUID()
+
+	func body(content: Content) -> some View {
+		content
+			.onChange(of: item?.id, initial: true) { old, new in
+				if old != nil, old != new {
+					center?.remove(id)
+					id = UUID()
+				}
+				present()
+			}
+			.onChange(of: WindowTraits(environment)) {
+				if item != nil { present() }
+			}
+			.onDisappear { center?.remove(id) }
+	}
+
+	private func present() {
+		guard let center else { return }
+		guard let current = item else {
+			center.remove(id)
+			return
+		}
+		let binding = $item
+		let build = build
+		center.present(.init(id: id, size: size, content: { AnyView(build(binding.wrappedValue ?? current)) }, close: { binding.wrappedValue = nil }, onDismiss: onDismiss, environment: environment))
+	}
+}
+
+// MARK: Host
+
+/// Mounted once per window around everything the window shows. While a dialog is
+/// up, the content behind blurs, darkens, ignores input and is hidden from VoiceOver.
+public struct TakeoverHost<Content: View>: View {
+	let center: TakeoverCenter
+	let content: Content
+	@State private var height: CGFloat = .infinity
+	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+	public init(center: TakeoverCenter, @ViewBuilder content: () -> Content) {
+		self.center = center
+		self.content = content()
+	}
+
+	public var body: some View {
+		ZStack {
+			content
+				.disabled(center.isActive)
+				.accessibilityHidden(center.isActive)
+				.blur(radius: center.isActive && !reduceTransparency ? Blur.scrim : 0)
+				.motion(.overlay, value: center.isActive)
+			ForEach(center.entries) { entry in
+				let isShown = center.isShown(entry)
+				TakeoverLayer(entry: entry, center: center, isTop: entry.id == center.entries.last?.id)
+					.opacity(isShown ? 1 : 0)
+					.allowsHitTesting(isShown)
+					.accessibilityHidden(!isShown)
+					.zIndex(Double(center.entries.firstIndex { $0.id == entry.id } ?? 0) + 1)
+			}
+		}
+		.environment(\.takeoverMaxHeight, height - 2 * Spacing.s5)
+		.environment(center)
+		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+		.motion(.overlay, value: center.entries.map(\.id))
+	}
+}
+
+private struct TakeoverLayer: View {
+	let entry: TakeoverCenter.Entry
+	let center: TakeoverCenter
+	let isTop: Bool
+	@Environment(\.takeoverMaxHeight) private var maxHeight
+	@Environment(\.colorScheme) private var colorScheme
+	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+	var body: some View {
+		ZStack {
+			Rectangle()
+				.fill(reduceTransparency ? Color.surfaceScrimOpaque : Color.surfaceScrim)
+				.contentShape(.rect)
+				.onTapGesture { center.closeFromOutside(entry) }
+				.motionTransition(.scrim)
+				.accessibilityHidden(true)
+			card
+				.motionTransition(.dialog)
+		}
+	}
+
+	/// The dialog is drawn at the window root, so it gets the environment of the view that
+	/// presented it, except the window's color scheme: a brand surface that forces dark
+	/// mustn't turn the dialog's text light on a light card. The card sets the root tint
+	/// and toggle style inside that copy, so a dialog has them whoever presented it.
+	private var environment: EnvironmentValues {
+		var values = entry.environment
+		let close = entry.close
+		values.colorScheme = colorScheme
+		values.dismissTakeover = TakeoverDismissAction { close() }
+		values.isEnabled = isTop
+		values.takeoverMaxHeight = height ?? maxHeight
+		return values
+	}
+
+	private var height: CGFloat? {
+		entry.size == .large ? min(Size.dialogLargeHeight, maxHeight) : nil
+	}
+
+	private var card: some View {
+		entry.content()
+			.veritasRootTint()
+			.environment(\.self, environment)
+			.onPreferenceChange(UnsavedEditsKey.self) { center.setHasUnsavedEdits($0, for: entry.id) }
+			.onPreferenceChange(CloseActionKey.self) { center.setCloseAction($0, for: entry.id) }
+			.frame(width: entry.size.width)
+			.frame(height: height)
+			.fixedSize(horizontal: false, vertical: entry.size != .large)
+			.background(.surfaceRaised, in: .rect(cornerRadius: Radius.dialog))
+			.clipShape(.rect(cornerRadius: Radius.dialog))
+			.overlay { RaisedEdge(cornerRadius: Radius.dialog) }
+			.shadow(.dialog)
+			.focusSection()
+			.accessibilityAddTraits(.isModal)
+			.accessibilityElement(children: .contain)
+	}
+}
+
+/// The hairline around a solid card that floats over content: a dialog, the undo toast.
+struct RaisedEdge: View {
+	let cornerRadius: CGFloat
+	@Environment(\.colorSchemeContrast) private var contrast
+
+	var body: some View {
+		RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+			.strokeBorder(contrast == .increased ? Color.textTertiary : Color.edgeGrouped)
+	}
+}
+
+// MARK: Dialog anatomy
+
+/// A titled dialog: a 56 pt title row with ×, a body padded `space-5` that
+/// scrolls when it is taller than the window allows, and a 64 pt footer with the
+/// buttons trailing. Esc and × close it; Return is whichever footer button takes `.defaultAction`.
+public struct TakeoverDialog<Content: View, Footer: View>: View {
+	let title: String
+	let scrolls: Bool
+	let onClose: (() -> Void)?
+	let content: Content
+	let footer: Footer
+	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(\.takeoverMaxHeight) private var maxHeight
+	@Environment(\.rendersOffscreen) private var rendersOffscreen
+	@State private var bodyHeight: CGFloat?
+	@State private var isOverflowing = false
+	@State private var closeID = UUID()
+
+	static var titleHeight: CGFloat { 56 }
+	static var footerHeight: CGFloat { 64 }
+
+	/// `scrolls: false` for a body that scrolls on its own (a list or a table) or lays out two panes.
+	/// `onClose` runs instead of a plain close when × or Esc is used, for a dialog whose Cancel does more.
+	public init(_ title: String, scrolls: Bool = true, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+		self.title = title
+		self.scrolls = scrolls
+		self.onClose = onClose
+		self.content = content()
+		self.footer = footer()
+	}
+
+	public var body: some View {
+		VStack(spacing: 0) {
+			titleRow
+			if scrolls && !rendersOffscreen {
+				scrollingBody
+			} else {
+				content
+					.padding(Spacing.s5)
+					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+			}
+			if Footer.self != EmptyView.self {
+				footerRow
+			}
+		}
+		.takeoverCloseAction(onClose.map { TakeoverCloseAction(id: closeID, run: $0) })
+	}
+
+	private var titleRow: some View {
+		HStack(spacing: Spacing.s3) {
+			Text(title)
+				.font(.text(.title, weight: .semibold))
+				.foregroundStyle(.textPrimary)
+				.lineLimit(1)
+				.accessibilityAddTraits(.isHeader)
+			Spacer(minLength: 0)
+			Button {
+				if let onClose { onClose() } else { dismiss() }
+			} label: {
+				Image(systemName: "xmark")
+					.imageScale(.medium)
+			}
+			.buttonStyle(.icon)
+			.keyboardShortcut(.cancelAction)
+			.help("Close (Esc)")
+			.accessibilityLabel("Close")
+			.accessibilityIdentifier("takeover.close")
+		}
+		.padding(.leading, Spacing.s5)
+		.padding(.trailing, Spacing.s4)
+		.frame(height: Self.titleHeight)
+	}
+
+	private var scrollingBody: some View {
+		let chrome = Self.titleHeight + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
+		let available: CGFloat? = maxHeight.isFinite ? max(maxHeight - chrome, 0) : nil
+		return ScrollView {
+			content
+				.padding(Spacing.s5)
+				.frame(maxWidth: .infinity, alignment: .topLeading)
+				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+		}
+		.scrollBounceBehavior(.basedOnSize)
+		.onScrollGeometryChange(for: Bool.self) { geometry in
+			geometry.contentSize.height > geometry.containerSize.height + 1
+				&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
+		} action: { _, overflowing in
+			isOverflowing = overflowing
+		}
+		.frame(height: bodyHeight.map { height in available.map { min(height, $0) } ?? height } ?? available)
+	}
+
+	private var footerRow: some View {
+		HStack(spacing: Spacing.s3) {
+			footer
+		}
+		.frame(maxWidth: .infinity, alignment: .trailing)
+		.controlSize(.large)
+		.padding(.horizontal, Spacing.s5)
+		.frame(height: Self.footerHeight)
+		.overlay(alignment: .top) {
+			Rectangle()
+				.fill(Color.separator)
+				.frame(height: 1)
+				.opacity(isOverflowing ? 1 : 0)
+		}
+	}
+}
+
+public extension TakeoverDialog where Footer == EmptyView {
+	init(_ title: String, scrolls: Bool = true, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
+		self.init(title, scrolls: scrolls, onClose: onClose, content: content) { EmptyView() }
+	}
+}
+
+/// The confirm variant: no title row and no ×. The title asks the question,
+/// one sentence says what happens, then Cancel and the confirming buttons.
+struct TakeoverConfirm<Actions: View>: View {
+	let title: String
+	let message: String?
+	let cancelTitle: String?
+	let cancelTakesReturn: Bool
+	let onCancel: (() -> Void)?
+	@ViewBuilder let actions: () -> Actions
+	@Environment(\.dismissTakeover) private var dismiss
+	@State private var closeID = UUID()
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			Text(title)
+				.font(.text(.title, weight: .semibold))
+				.foregroundStyle(.textPrimary)
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityAddTraits(.isHeader)
+			if let message {
+				Text(message)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+			HStack(spacing: Spacing.s3) {
+				Spacer(minLength: 0)
+				if let cancelTitle {
+					cancelButton(cancelTitle)
+				}
+				Group(subviews: actions()) { subviews in
+					ForEach(subviews) { action in
+						if !cancelTakesReturn, action.id == subviews.last?.id {
+							action.keyboardShortcut(.defaultAction)
+						} else {
+							action
+						}
+					}
+				}
+				.buttonStyle(ConfirmActionStyle())
+			}
+			.controlSize(.large)
+			.padding(.top, Spacing.s3)
+		}
+		.padding(Spacing.s5)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.background {
+			if cancelTakesReturn || cancelTitle == nil {
+				Button("Cancel") { cancel() }
+					.keyboardShortcut(.cancelAction)
+					.opacity(0)
+					.accessibilityHidden(true)
+			}
+		}
+		.accessibilityElement(children: .contain)
+		.accessibilityIdentifier("takeover.confirm")
+		.takeoverCloseAction(onCancel == nil ? nil : TakeoverCloseAction(id: closeID) { cancel() })
+	}
+
+	@ViewBuilder private func cancelButton(_ title: String) -> some View {
+		let button = Button(title, role: .cancel) { cancel() }
+			.buttonStyle(.secondary)
+			.accessibilityIdentifier("takeover.cancel")
+		if cancelTakesReturn {
+			button.keyboardShortcut(.defaultAction)
+		} else {
+			button.keyboardShortcut(.cancelAction)
+		}
+	}
+
+	private func cancel() {
+		onCancel?()
+		dismiss()
+	}
+}
+
+/// A confirm's action, which closes the confirm once it runs. The style closes
+/// it too after a click, but an accessibility press, as VoiceOver makes, runs
+/// only the button's own action and skips the style.
+public struct ConfirmButton: View {
+	let title: String
+	let role: ButtonRole?
+	let action: () -> Void
+	@Environment(\.dismissTakeover) private var dismiss
+
+	public init(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void = {}) {
+		self.title = title
+		self.role = role
+		self.action = action
+	}
+
+	public var body: some View {
+		Button(title, role: role) {
+			action()
+			dismiss()
+		}
+	}
+}
+
+/// Confirm buttons styled by their role, so an alert's actions migrate as they
+/// are, and closing the confirm once they run, as a system alert does.
+/// An action marked `confirmSecondary()` draws as secondary, so a confirm keeps one primary.
+private struct ConfirmActionStyle: PrimitiveButtonStyle {
+	func makeBody(configuration: Configuration) -> some View {
+		ConfirmActionButton(configuration: configuration)
+	}
+}
+
+private struct ConfirmActionButton: View {
+	let configuration: PrimitiveButtonStyleConfiguration
+	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(\.isSecondaryConfirmAction) private var isSecondary
+
+	var body: some View {
+		let kind: VeritasButtonStyle.Kind = switch (configuration.role, isSecondary) {
+		case (.cancel?, _): .secondary
+		case (.destructive?, false): .destructiveProminent
+		case (.destructive?, true): .destructive
+		case (_, false): .primary
+		case (_, true): .secondary
+		}
+		Button(role: configuration.role) {
+			configuration.trigger()
+			dismiss()
+		} label: {
+			configuration.label
+		}
+		.buttonStyle(VeritasButtonStyle(kind))
+	}
+}

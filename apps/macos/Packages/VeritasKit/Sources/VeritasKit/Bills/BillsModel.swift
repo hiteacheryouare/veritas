@@ -157,7 +157,14 @@ public final class BillsModel {
 	public static let trayDays: UInt32 = 7
 	public static let timelineDays: UInt32 = 60
 
+	/// docs/finance/bills.md BL-5 rule 13: every active income bill carries the note, read from the bill as the core describes it.
+	public static func warnsOfDoubleCount(_ bill: BillSummary) -> Bool {
+		bill.isIncome && bill.state == .active && !bill.isEnded
+	}
+
 	public private(set) var bills: [BillSummary] = []
+	/// Income bills whose counted-twice notice was dismissed. Never stored, so it comes back next launch.
+	public var dismissedCountedTwice: Set<String> = []
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
 	public private(set) var tray: [UpcomingBill] = []
@@ -167,7 +174,7 @@ public final class BillsModel {
 	/// The core's message for the last Paid, Skip or Post now that failed inline.
 	public private(set) var actionProblem: (billId: String, message: String)?
 
-	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored public let workspace: WorkspaceModel
 
 	/// MIG-1.5: the upgrade named this bill in Veritas, so its editor offers
 	/// Revert.
@@ -207,6 +214,7 @@ public final class BillsModel {
 			workspace.pendingBillID = nil
 			if let bill = bill(pending) { await edit(bill) }
 		}
+		startNewIfAsked()
 	}
 
 	public func bill(_ id: String) -> BillSummary? {
@@ -238,6 +246,13 @@ public final class BillsModel {
 		let account = bill.accountName ?? names.account(bill.accountId) ?? "No account"
 		guard let other = names.category(bill.categoryId) ?? bill.payeeName ?? names.payee(bill.payeeId) else { return account }
 		return bill.isIncome ? "\(other) → \(account)" : "\(account) → \(other)"
+	}
+
+	/// Opens a new bill's editor when ⌘K's New bill brought the person here.
+	public func startNewIfAsked() {
+		guard workspace.pendingNewBill else { return }
+		workspace.pendingNewBill = false
+		if !isReadOnly, editing == nil { startNew() }
 	}
 
 	public func startNew(isIncome: Bool = false) {

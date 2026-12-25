@@ -1,21 +1,21 @@
 /// What the window says about backups and the working copies on this Mac.
 public enum BackupWords {
 	public static let folderBanner = "Backups are off until you choose a folder."
-	public static let folderBannerAction = "Choose folder"
-	public static let folderUnavailable = "The backup folder isn't available. Connect it, or choose another folder."
+	public static let folderBannerAction = "Choose Folder"
+	public static let folderUnavailable = "The backup folder isn't available. Connect its drive, or choose another folder."
 	public static let defaultFolderName = "Veritas Backups"
-	public static let showSettings = "Show settings"
+	public static let showSettings = "Show Settings"
 
 	public static func lastBackupFailed(_ problem: String) -> String {
-		"The last backup failed. \(problem)"
+		"We couldn't back up this budget. \(problem)"
 	}
 
 	public enum Storage {
-		public static let title = "Working copies on this Mac"
-		public static let empty = "No working copies yet"
+		public static let title = "Budgets on this Mac"
+		public static let empty = "No budgets on this Mac yet"
 		public static let notFound = "Can't be found"
 		public static let showInFinder = "Show in Finder"
-		public static let remove = "Remove from this Mac"
+		public static let remove = "Remove from This Mac"
 		public static let removeConfirm = "Remove"
 
 		public static func removeTitle(_ name: String) -> String {
@@ -27,7 +27,7 @@ public enum BackupWords {
 		}
 
 		public static func removeMessage(_ name: String) -> String {
-			"\(name).veritas stays where it is. This Mac's working copy and its snapshots are deleted."
+			"This deletes this Mac's copy of \(name) and its snapshots. \(name).veritas stays where it is."
 		}
 	}
 }

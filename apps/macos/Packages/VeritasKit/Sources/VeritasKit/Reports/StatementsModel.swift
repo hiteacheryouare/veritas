@@ -28,6 +28,16 @@ public enum StatementKind: String, CaseIterable, Hashable, Sendable, Codable {
 		}
 	}
 
+	/// The Export menu's item for this statement.
+	public var exportTitle: String {
+		switch self {
+		case .balanceSheet: "Balance Sheet…"
+		case .incomeStatement: "Income Statement…"
+		case .ownersEquity: "Statement of Owner's Equity…"
+		case .cashFlow: "Cash Flow Statement…"
+		}
+	}
+
 	/// The balance sheet is a point in time; the others cover a period.
 	public var isDated: Bool { self == .balanceSheet }
 }
@@ -65,7 +75,7 @@ public struct StatementLine: Identifiable, Hashable, Sendable {
 /// A statement ready to lay out on screen or paper: ST-3's header and its lines.
 public struct StatementDocument: Hashable, Sendable {
 	/// The footnote every statement carries, marked after its title.
-	public static let footnote = "This is an illustrative representation of what such a statement would look like, built from your own records. It has not been prepared, reviewed or audited by an accountant and should not be relied on for legal, tax, lending or investment purposes."
+	public static let footnote = "We built this from your own records to show what such a statement would look like. No accountant prepared, reviewed or audited it, so don't rely on it for legal, tax, lending or investment decisions."
 	public static let footnoteMark = "*"
 
 	public let kind: StatementKind
@@ -94,7 +104,7 @@ public struct StatementDocument: Hashable, Sendable {
 		guard let unexplained else { return nil }
 		let amount = format.currencyMagnitudeRoundedUp(unexplained)
 		let direction = unexplained > 0 ? "short of" : "over"
-		return "The lines above are \(amount) \(direction) closing equity. Check the audit."
+		return "The lines above are \(amount) \(direction) closing equity. Budget › Check Budget for Problems can find the rows behind the gap."
 	}
 
 	/// "Household Balance sheet 2026-11-09.pdf".
@@ -424,13 +434,13 @@ public final class StatementsModel {
 			("startingBalances", "Starting balances", equity.startingBalances),
 			("reconciliationAdjustments", "Reconciliation adjustments", equity.reconciliationAdjustments),
 			("revaluations", "Changes in asset value", equity.revaluations),
-			("unpairedTransfers", "Unpaired transfer legs", equity.unpairedTransfers),
+			("unpairedTransfers", "Transfers that don't pair up", equity.unpairedTransfers),
 			("inTransit", "Transfers in transit", equity.inTransit)
 		]
 		var lines = [
 			StatementLine(id: "opening", title: "Opening equity", amount: equity.opening, style: .balance),
 			StatementLine(id: "netIncome", title: "Net income", amount: equity.netIncome.total, style: .line),
-			StatementLine(id: "capitalizedTransfers", title: "Off-budget assets acquired (expensed above)", amount: equity.capitalizedTransfers.total, style: .line)
+			StatementLine(id: "capitalizedTransfers", title: "Off-budget assets bought (in expenses above)", amount: equity.capitalizedTransfers.total, style: .line)
 		]
 		lines += optional.filter { $0.2.total != 0 }.map { StatementLine(id: $0.0, title: $0.1, amount: $0.2.total, style: .line) }
 		lines.append(StatementLine(id: "closing", title: "Closing equity", amount: equity.closing, style: .grand))

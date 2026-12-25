@@ -31,12 +31,11 @@ const { split } = Astro.props;
 
 <script>
   import { money } from "../../lib/format.ts";
-  import { clamp, ease, motion, onFrame, trackProgress } from "../../scripts/frame.ts";
+  import { clamp, ease, motion, onFrame } from "../../scripts/frame.ts";
 
   type Geometry = { width: number; height: number; startX: number; startY: number; endX: number; endY: number };
 
   function wire(viz: HTMLElement) {
-    const track = viz.closest<HTMLElement>("[data-split-track]");
     const bar = viz.querySelector<HTMLElement>(".paycheck-bar");
     const toBudget = viz.querySelector<HTMLElement>(".tb-value");
     if (!bar || !toBudget) return;
@@ -68,9 +67,10 @@ const { split } = Astro.props;
       });
     }
 
-    onFrame(() => {
+    let p = motion ? 0 : 1;
+
+    const draw = () => {
       if (!geometry || viz.getBoundingClientRect().width !== measuredWidth) measure();
-      const p = motion && track ? trackProgress(track) : 1;
       let assigned = 0;
       rows.forEach((row, i) => {
         const g = geometry![i];
@@ -82,7 +82,30 @@ const { split } = Astro.props;
         assigned += row.amount * local;
       });
       toBudget!.textContent = money(Math.max(0, paycheck - assigned));
-    });
+    };
+
+    onFrame(draw);
+    if (!motion || !("IntersectionObserver" in window)) return;
+
+    const play = () => {
+      const start = performance.now();
+      const step = (now: number) => {
+        p = clamp((now - start) / 2600);
+        draw();
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        play();
+      },
+      { rootMargin: "0px 0px -30% 0px" },
+    );
+    observer.observe(viz);
   }
 
   document.querySelectorAll<HTMLElement>("[data-split]").forEach(wire);

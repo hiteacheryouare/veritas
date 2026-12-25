@@ -28,6 +28,13 @@ pub struct TaxCategoryBucket {
 	/// giving on an income category, so its rows count as negative (TAX-4).
 	/// Allowed; the shell says so in a plain note.
 	pub opposite_direction: bool,
+	/// v68. The stored bucket is an id Veritas doesn't know, so `bucket` is
+	/// `nil`: it counts nowhere (TAX-3.6), shows as "Unknown bucket" and can
+	/// be replaced or cleared (TAX-10).
+	pub unknown_bucket: bool,
+	/// v68. Archived, so the shell labels it "Archived", which wins over
+	/// "Hidden" (TAX-10).
+	pub archived: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -39,9 +46,24 @@ pub struct TaxTagMapping {
 	pub meaning: Option<TaxTagMeaning>,
 }
 
+/// One category's bucket in a `setTaxBuckets` batch, `nil` to clear it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TaxBucketChange {
+	pub category_id: String,
+	pub bucket: Option<TaxBucket>,
+}
+
+/// One tag's meaning in a `setTaxBuckets` batch, `nil` to unmap it. The tag
+/// is read as `setTaxTag` reads it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TaxTagChange {
+	pub tag: String,
+	pub meaning: Option<TaxTagMeaning>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TaxSetup {
-	/// Every live category that has a bucket.
+	/// Every live category that has a bucket, known or not.
 	pub categories: Vec<TaxCategoryBucket>,
 	/// By tag, in code point order.
 	pub tags: Vec<TaxTagMapping>,
@@ -62,12 +84,13 @@ pub(crate) fn tax_setup(data: &BudgetData) -> TaxSetup {
 		categories: setup
 			.categories
 			.into_iter()
-			.filter_map(|line| {
-				Some(TaxCategoryBucket {
-					category_id: line.category.to_string(),
-					bucket: Some(tax_bucket(line.bucket?)),
-					opposite_direction: line.opposite_direction,
-				})
+			.filter(|line| line.bucket.is_some() || line.unknown_bucket)
+			.map(|line| TaxCategoryBucket {
+				category_id: line.category.to_string(),
+				bucket: line.bucket.map(tax_bucket),
+				opposite_direction: line.opposite_direction,
+				unknown_bucket: line.unknown_bucket,
+				archived: line.archived,
 			})
 			.collect(),
 		tags: setup

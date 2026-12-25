@@ -206,6 +206,8 @@ pub struct Reconciliation {
 	pub cleared: i64,
 	/// Statement minus cleared. Zero means Finish locks the cleared rows.
 	pub difference: i64,
+	/// False on a valued account: Update Value fixes a difference there, not an adjustment (VAL-12.6).
+	pub offers_adjustment: bool,
 }
 
 pub(crate) fn account_list(data: &BudgetData) -> Result<AccountList, CoreError> {
@@ -263,7 +265,7 @@ fn date(text: &Option<String>) -> Result<Option<veritas_domain::CivilDate>, Core
 	text.as_deref().map(civil_date).transpose()
 }
 
-fn core_scope(scope: &RegisterScope) -> Scope {
+pub(crate) fn core_scope(scope: &RegisterScope) -> Scope {
 	match scope {
 		RegisterScope::Account { account_id } => {
 			Scope::Account(AccountId::new(account_id.as_str()))
@@ -471,5 +473,6 @@ pub(crate) fn reconciliation(
 	Ok(Reconciliation {
 		cleared: state.cleared.minor(),
 		difference: state.difference.minor(),
+		offers_adjustment: state.offers_adjustment,
 	})
 }

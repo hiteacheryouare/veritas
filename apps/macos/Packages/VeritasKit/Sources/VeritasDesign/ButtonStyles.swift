@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// A text button in the accent's text color. The system's `.link` style uses
-/// the tint, and the tint is the accent's fill, which is too dark to read as
-/// text on a dark window.
+/// A text button in the accent's ink, for a link inside a sentence.
 public struct AccentLinkButtonStyle: ButtonStyle {
+	@Environment(\.isEnabled) private var isEnabled
+
 	public init() {}
 
 	public func makeBody(configuration: Configuration) -> some View {
 		configuration.label
 			.foregroundStyle(.accent)
-			.opacity(configuration.isPressed ? 0.7 : 1)
+			.opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
 			.contentShape(.rect)
 	}
 }
@@ -18,20 +18,23 @@ public extension ButtonStyle where Self == AccentLinkButtonStyle {
 	static var accentLink: AccentLinkButtonStyle { AccentLinkButtonStyle() }
 }
 
-/// Veritas's buttons (design/components.md). Every kind reads the accent, so
-/// the accent setting recolors all of them, and every kind springs down a
-/// little on press unless Reduce Motion is on.
-public struct VeritasButtonStyle: ButtonStyle {
+/// Veritas's buttons (design/components.md). The kinds with a background are
+/// the system's Liquid Glass, so they keep its shape, press response and
+/// accessibility fallbacks; the kinds that sit among content are drawn here.
+/// Every kind reads the accent, so the accent setting recolors all of them.
+public struct VeritasButtonStyle: PrimitiveButtonStyle {
 	public enum Kind: Sendable {
-		/// The one action a screen or sheet is for: solid accent with a soft inner highlight.
+		/// The one action a view or dialog is for: prominent glass in the accent's fill.
 		case primary
-		/// Everything else that is a real button: the accent at 12%, no border.
+		/// Every other button with a background: clear glass.
 		case secondary
-		/// A text-only action that sits among content, with a tint on hover.
+		/// An action among content (the design system's `plain` kind): accent ink, a soft tint on hover.
 		case ghost
-		/// Deletes or discards: the danger color at 12%, with danger ink.
+		/// Delete or Discard that opens a confirm: clear glass with a red label.
 		case destructive
-		/// A square symbol button for rows and headers.
+		/// Only the confirming button of a danger confirm: prominent glass in red.
+		case destructiveProminent
+		/// A symbol-only button in content.
 		case icon
 	}
 
@@ -42,64 +45,168 @@ public struct VeritasButtonStyle: ButtonStyle {
 	}
 
 	public func makeBody(configuration: Configuration) -> some View {
-		VeritasButton(kind: kind, configuration: configuration)
+		KindButton(kind: kind, configuration: configuration)
 	}
 
 	static let pressedScale: CGFloat = 0.97
-	/// The tinted kinds never go past this, so their ink keeps 4.5:1: hover and
-	/// press show as an edge in the ink instead of a deeper fill.
-	static let tint = 0.12
+
+	/// The tint a prominent kind gives its glass: the fill darkened for the glass's lift
+	/// (design/tokens.md, "Fill under glass"). The flat fill reads too light under it.
+	static func glassTint(_ kind: Kind, accent: AccentPalette) -> ColorToken? {
+		switch kind {
+		case .primary: accent.glassFill
+		case .destructiveProminent: .dangerGlassFill
+		default: nil
+		}
+	}
 }
 
-public extension ButtonStyle where Self == VeritasButtonStyle {
+public extension EnvironmentValues {
+	/// True where a view is drawn off screen with `ImageRenderer`, which draws nothing
+	/// at all once glass is in the tree and leaves scroll views blank. Glass kinds then
+	/// draw a flat stand-in and dialog bodies lay out without scrolling.
+	@Entry var rendersOffscreen = false
+}
+
+private struct KindButton: View {
+	let kind: VeritasButtonStyle.Kind
+	let configuration: PrimitiveButtonStyleConfiguration
+	@Environment(\.rendersOffscreen) private var rendersOffscreen
+	@Environment(\.appearsActive) private var appearsActive
+	@Environment(\.isEnabled) private var isEnabled
+
+	private var isProminent: Bool { kind == .primary || kind == .destructiveProminent }
+
+	var body: some View {
+		if rendersOffscreen, kind != .ghost, kind != .icon {
+			Button(configuration)
+				.buttonStyle(FlatStandIn(kind: kind))
+		} else if isProminent, !appearsActive || !isEnabled {
+			Button(configuration)
+				.buttonStyle(InactiveProminent(kind: kind))
+		} else {
+			glass
+		}
+	}
+
+	@ViewBuilder private var glass: some View {
+		switch kind {
+		case .primary:
+			Button(configuration)
+				.buttonStyle(.glassProminent)
+				.tint(VeritasButtonStyle.glassTint(kind, accent: AccentSelection.shared.palette).map(Color.init))
+				.foregroundStyle(.textOnAccent)
+				.fontWeight(.semibold)
+		case .destructiveProminent:
+			Button(configuration)
+				.buttonStyle(.glassProminent)
+				.tint(VeritasButtonStyle.glassTint(kind, accent: AccentSelection.shared.palette).map(Color.init))
+				.foregroundStyle(Color.tone(.danger, .onFill))
+				.fontWeight(.semibold)
+		case .secondary:
+			Button(configuration)
+				.buttonStyle(.glass)
+				.tint(nil)
+				.foregroundStyle(.textPrimary)
+				.fontWeight(.medium)
+		case .destructive:
+			Button(configuration)
+				.buttonStyle(.glass)
+				.tint(nil)
+				.foregroundStyle(.danger)
+				.fontWeight(.medium)
+		case .ghost, .icon:
+			Button(configuration)
+				.buttonStyle(ContentButtonStyle(kind: kind))
+		}
+	}
+}
+
+private struct FlatStandIn: ButtonStyle {
+	let kind: VeritasButtonStyle.Kind
+
+	func makeBody(configuration: Configuration) -> some View {
+		let (fill, label): (Color, Color) = switch kind {
+		case .primary: (.accentFill, .textOnAccent)
+		case .destructiveProminent: (.tone(.danger, .fill), .tone(.danger, .onFill))
+		case .destructive: (.surfaceControl, .danger)
+		default: (.surfaceControl, .textPrimary)
+		}
+		configuration.label
+			.foregroundStyle(label)
+			.padding(.horizontal, Spacing.s3)
+			.frame(minHeight: Size.control)
+			.background(fill, in: .capsule)
+	}
+}
+
+/// An inactive window, or a disabled button, drains the prominent glass and leaves its
+/// label on near-white, so the prominent kinds draw solid there and stay visible. Sized
+/// to the glass button it stands in for, so nothing moves when the window changes focus.
+struct InactiveProminent: ButtonStyle {
+	let kind: VeritasButtonStyle.Kind
+	@Environment(\.controlSize) private var controlSize
+	@Environment(\.isEnabled) private var isEnabled
+
+	func makeBody(configuration: Configuration) -> some View {
+		configuration.label
+			.fontWeight(.semibold)
+			.foregroundStyle(kind == .destructiveProminent ? Color.danger : .textPrimary)
+			.padding(.horizontal, glass.padding)
+			.frame(minHeight: glass.height)
+			.background(Color.surfaceSelected, in: .capsule)
+			.opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+	}
+
+	private var glass: (height: CGFloat, padding: CGFloat) { Self.metrics(controlSize) }
+
+	/// The system glass button's height and side padding at each control size, measured
+	/// on macOS 27 (ButtonGlassTests checks them against the real button).
+	static func metrics(_ size: ControlSize) -> (height: CGFloat, padding: CGFloat) {
+		switch size {
+		case .mini, .small: (20, 10)
+		case .large: (28, 14)
+		case .extraLarge: (36, 18)
+		default: (24, 12)
+		}
+	}
+}
+
+public extension PrimitiveButtonStyle where Self == VeritasButtonStyle {
 	static var primary: VeritasButtonStyle { VeritasButtonStyle(.primary) }
 	static var secondary: VeritasButtonStyle { VeritasButtonStyle(.secondary) }
 	static var ghost: VeritasButtonStyle { VeritasButtonStyle(.ghost) }
 	static var destructive: VeritasButtonStyle { VeritasButtonStyle(.destructive) }
+	static var destructiveProminent: VeritasButtonStyle { VeritasButtonStyle(.destructiveProminent) }
 	static var icon: VeritasButtonStyle { VeritasButtonStyle(.icon) }
 }
 
-private struct VeritasButton: View {
+/// The kinds that sit among content and never take glass: `.ghost` and `.icon`.
+private struct ContentButtonStyle: ButtonStyle {
+	let kind: VeritasButtonStyle.Kind
+
+	func makeBody(configuration: Configuration) -> some View {
+		ContentButton(kind: kind, configuration: configuration)
+	}
+}
+
+private struct ContentButton: View {
 	let kind: VeritasButtonStyle.Kind
 	let configuration: ButtonStyleConfiguration
 	@Environment(\.isEnabled) private var isEnabled
 	@Environment(\.controlSize) private var controlSize
 	@Environment(\.colorSchemeContrast) private var contrast
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
-	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 	@State private var isHovering = false
 
 	private var isPressed: Bool { configuration.isPressed }
-	private var increasedContrast: Bool { contrast == .increased }
 
 	private var height: CGFloat {
 		switch controlSize {
-		case .mini: 20
-		case .small: Size.controlSmall - 4
-		case .large, .extraLarge: Size.control + 4
-		default: Size.controlSmall + 2
-		}
-	}
-
-	private var horizontalPadding: CGFloat {
-		switch kind {
-		case .icon: 0
-		case .ghost: Spacing.s2
-		default: controlSize == .large || controlSize == .extraLarge ? Spacing.s5 : controlSize == .small || controlSize == .mini ? Spacing.s2 + 2 : Spacing.s3 + 2
-		}
-	}
-
-	private var font: Font {
-		let size: TextSize = controlSize == .large || controlSize == .extraLarge ? .heading : .body
-		return .text(size, weight: kind == .primary ? .semibold : .medium)
-	}
-
-	private var ink: Color {
-		switch kind {
-		case .primary: .textOnAccent
-		case .secondary, .ghost: .accent
-		case .destructive: .danger
-		case .icon: isHovering || isPressed ? .textPrimary : .textSecondary
+		case .mini, .small: Size.controlSmall
+		case .large: Size.controlLarge
+		case .extraLarge: Size.controlXL
+		default: Size.control
 		}
 	}
 
@@ -107,56 +214,62 @@ private struct VeritasButton: View {
 		RoundedRectangle(cornerRadius: kind == .icon ? Radius.field : Radius.control, style: .continuous)
 	}
 
+	private var ink: Color {
+		if kind == .icon {
+			return isHovering || isPressed ? .textPrimary : .textSecondary
+		}
+		return .accent
+	}
+
+	private var fill: Color {
+		if kind == .icon {
+			return isPressed ? .surfaceSelected : isHovering ? .surfaceHover : .clear
+		}
+		return isPressed ? .tone(.accent, .washStrong) : isHovering ? .accentSoft : .clear
+	}
+
 	var body: some View {
 		configuration.label
-			.font(font)
+			.font(.text(controlSize == .large || controlSize == .extraLarge ? .heading : .body, weight: .medium))
 			.lineLimit(1)
 			.foregroundStyle(ink)
-			.padding(.horizontal, horizontalPadding)
+			.padding(.horizontal, kind == .icon ? 0 : Spacing.s2)
 			.frame(minWidth: kind == .icon ? height : nil, minHeight: height)
-			.background { background }
-			.overlay { border }
+			.background(fill, in: shape)
+			.overlay {
+				if contrast == .increased {
+					shape.strokeBorder(kind == .icon ? Color.textTertiary : Color.accent)
+				}
+			}
 			.contentShape(shape)
-			.scaleEffect(isPressed && !reduceMotion && kind != .ghost ? VeritasButtonStyle.pressedScale : 1)
+			.scaleEffect(isPressed && !reduceMotion ? VeritasButtonStyle.pressedScale : 1)
 			.opacity(isEnabled ? 1 : 0.45)
 			.motion(.press, value: isPressed)
 			.motion(.instant, value: isHovering)
 			.onHover { isHovering = isEnabled && $0 }
 	}
+}
 
-	@ViewBuilder private var background: some View {
-		switch kind {
-		case .primary:
-			shape.fill(Color.accentFill)
-				.overlay {
-					if !reduceTransparency && !increasedContrast {
-						shape.fill(LinearGradient(colors: [Color.textOnAccent.opacity(0.22), Color.textOnAccent.opacity(0)], startPoint: .top, endPoint: .center))
-							.padding(1)
-					}
-				}
-				.overlay { if isPressed { shape.fill(Color.surfaceScrim.opacity(0.35)) } else if isHovering { shape.fill(Color.textOnAccent.opacity(0.08)) } }
-				.shadow(color: reduceTransparency ? .clear : Color.shadowSoft, radius: 2, y: 1)
-		case .secondary:
-			shape.fill(Color.accent.opacity(VeritasButtonStyle.tint))
-				.overlay { shape.strokeBorder(Color.accent.opacity(isPressed ? 0.6 : isHovering ? 0.3 : 0)) }
-		case .destructive:
-			shape.fill(Color.danger.opacity(VeritasButtonStyle.tint))
-				.overlay { shape.strokeBorder(Color.danger.opacity(isPressed ? 0.6 : isHovering ? 0.3 : 0)) }
-		case .ghost:
-			shape.fill(Color.accent.opacity(isPressed ? VeritasButtonStyle.tint : isHovering ? 0.08 : 0))
-		case .icon:
-			shape.fill(isPressed ? Color.surfaceSelected : isHovering ? Color.surfaceHover : .clear)
-		}
+public extension View {
+	/// Switches and checkboxes put a white knob or check on the tint, so they take the accent's fill
+	/// locally; the root tint is the ink. A toggle that sets its own `.toggleStyle` needs this after it.
+	func veritasToggle() -> some View {
+		tint(Color.accentFill)
 	}
 
-	@ViewBuilder private var border: some View {
-		if increasedContrast {
-			switch kind {
-			case .primary: shape.strokeBorder(Color.textPrimary.opacity(0.6))
-			case .secondary, .ghost: shape.strokeBorder(Color.accent)
-			case .destructive: shape.strokeBorder(Color.danger)
-			case .icon: shape.strokeBorder(Color.edgeControl)
-			}
-		}
+	/// A window's root: the accent's ink as the tint, and every toggle under it on the accent's fill.
+	func veritasRootTint() -> some View {
+		tint(Color.accent).toggleStyle(VeritasToggleStyle())
+	}
+}
+
+/// The system toggle for its context, taking the accent's fill, so a checkbox that sets no style
+/// of its own still puts its white check on a dark enough box.
+public struct VeritasToggleStyle: ToggleStyle {
+	public init() {}
+
+	public func makeBody(configuration: Configuration) -> some View {
+		Toggle(configuration)
+			.tint(Color.accentFill)
 	}
 }

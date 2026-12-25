@@ -5,11 +5,16 @@ import VeritasKit
 /// Test queries that don't exercise AI-6.17 let every question through.
 extension ReadOnlyBudgetQueries {
 	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute { .unrouted }
+	func readOnlyKind() async throws -> ReadOnlyKind? { nil }
+	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { [] }
+	func bills(today: String) async throws -> [BillSummary] { [] }
 }
 
 /// No-op settings calls for test sessions that don't exercise them.
 extension BudgetSession {
 	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute { .unrouted }
 	func backupStatus() async throws -> BackupStatus { .none }
 	func setBackupFolder(_ folder: URL?) async throws {}
 	func backUpNow(today: String) async throws {}
@@ -20,6 +25,15 @@ extension BudgetSession {
 	func retention() async throws -> Retention { Retention(hourly: 48, daily: 30, monthly: 12, operationDays: 30) }
 	func setRetention(_ retention: Retention) async throws {}
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth { throw FfiError.Cancelled }
+	/// One month at a time through the session's own `budgetMonth`, for sessions that only answer that.
+	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth] {
+		var months: [BudgetMonth] = []
+		for offset in 0..<max(count, 1) {
+			let sheet = try await budgetMonth(first.adding(months: offset), today: today)
+			if !months.contains(where: { $0.month == sheet.month }) { months.append(sheet) }
+		}
+		return months
+	}
 	func perform(_ command: Command) async throws {}
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview { throw FfiError.Cancelled }
 	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView { throw FfiError.Cancelled }
@@ -81,7 +95,7 @@ extension BudgetSession {
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { false }
 	func payees() async throws -> [PayeeDetail] { [] }
 	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { nil }
-	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation { Reconciliation(cleared: 0, difference: statementBalance) }
+	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation { Reconciliation(cleared: 0, difference: statementBalance, offersAdjustment: true) }
 	func dashboardSheets(today: String) async throws -> [DashboardSheet] { try await dashboards(today: today).map(DashboardSheet.init) }
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String { "" }
 	func removeWidget(_ id: String) async throws {}

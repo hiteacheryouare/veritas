@@ -47,7 +47,7 @@ struct DashboardOnRealBudgetTests {
 			#expect(model.preview != nil, "\(model.previewProblem ?? "")")
 			let shown = try #require(model.shown, "the editor shows the preview, not \"Couldn't preview\"")
 			let texts = try DrawnText.texts(in: CustomReportDetail(view: shown, format: model.format), size: CGSize(width: 900, height: 600))
-			#expect(!texts.contains { $0.contains("Couldn't preview") }, "\(texts)")
+			#expect(!texts.contains { $0.contains("couldn't preview") }, "\(texts)")
 		}
 	}
 
@@ -65,7 +65,7 @@ struct DashboardOnRealBudgetTests {
 			#expect(Set(model.sheet?.cards.map(\.id) ?? []) == ["fc", "fx", "mc"])
 			let texts = try DrawnText.texts(in: Self.grid(model), size: CGSize(width: 1100, height: 760))
 			let all = texts.joined(separator: " | ")
-			#expect(all.contains("Balance with scheduled transactions"), "\(all)")
+			#expect(all.contains("Balance with bills"), "\(all)")
 			#expect(all.contains("Formula error: DIV_BY_ZERO"), "\(all)")
 			#expect(all.contains("Monte Carlo analysis"), "\(all)")
 			#expect(all.contains("Success rate to age"), "\(all)")

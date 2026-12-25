@@ -1,6 +1,6 @@
 import XCTest
 
-/// Share with an AI: the choices change the preview, and the text can be copied.
+/// Connect's snapshot: the choices change the preview, and the text can be copied.
 final class ShareWithAIJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
@@ -12,10 +12,9 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
 
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("share with\r")
+		app.openPalette()
+		app.typeText("copy snapshot\r")
+		app.descendants(matching: .any)["shareWithAI.show"].firstMatch.click()
 
 		let preview = app.descendants(matching: .any)["shareWithAI.preview"]
 		XCTAssertTrue(preview.waitForExistence(timeout: 5))
@@ -33,11 +32,8 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		XCTAssertTrue(copy.waitForExistence(timeout: 5))
 		XCTAssertTrue(copy.isEnabled)
 		copy.click()
-		XCTAssertTrue(app.buttons["Copied Markdown"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["Copied Snapshot and Instructions"].waitForExistence(timeout: 5))
 		XCTAssertEqual(NSPasteboard.general.string(forType: .string), "# Snapshot as of \(XCUIApplication.pinnedToday)\n\n- Payee 1")
-
-		app.typeKey(.escape, modifierFlags: [])
-		XCTAssertTrue(preview.waitForDisappearance(), "Escape closes the sheet")
 	}
 
 	@MainActor
@@ -45,11 +41,9 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("share with\r")
-		XCTAssertTrue(app.descendants(matching: .any)["shareWithAI.preview"].waitForExistence(timeout: 5))
+		app.openPalette()
+		app.typeText("copy snapshot\r")
+		XCTAssertTrue(app.descendants(matching: .any)["magicMoney.snapshot"].firstMatch.waitForExistence(timeout: 5))
 
 		let caption = app.staticTexts["shareWithAI.freeTextNote"]
 		XCTAssertFalse(caption.exists, "exact amounts show no caption")
@@ -63,8 +57,8 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		func captionSays(_ text: String) -> XCUIElement {
 			app.staticTexts.matching(NSPredicate(format: "identifier == 'shareWithAI.freeTextNote' AND (label == %@ OR value == %@)", text, text)).firstMatch
 		}
-		let notesAndNames = "Notes and names are shown as written and may contain amounts. Turn on Hide notes to remove notes."
-		XCTAssertTrue(captionSays("Names are shown as written and may contain amounts.").waitForExistence(timeout: 5), "with notes hidden only names are left to warn about")
+		let notesAndNames = "Names and notes go in as you wrote them, including any amounts in them. Hide notes leaves the notes out."
+		XCTAssertTrue(captionSays("Names go in as you wrote them, including any amounts in them.").waitForExistence(timeout: 5), "with notes hidden only names are left to warn about")
 
 		hideNotes.click()
 		XCTAssertEqual(hideNotes.value as? Int, 0)

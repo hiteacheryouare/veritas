@@ -155,7 +155,7 @@ struct CoreBudgetLibraryTests {
 		let overview = try await session.overview()
 		#expect(!overview.accounts.isEmpty)
 		#expect(overview.accountGroups.allSatisfy { !$0.accounts.isEmpty })
-		#expect(Set(overview.accountGroups.map(\.name)).isSubset(of: ["Cash", "Credit", "Investments & Other assets", "Loans"]))
+		#expect(Set(overview.accountGroups.map(\.name)).isSubset(of: ["Cash", "Credit", "Investments & other assets", "Loans"]))
 		for group in overview.accountGroups {
 			#expect(group.isLiability == ["Credit", "Loans"].contains(group.name), "\(group.name): ST-9.1 places Credit and Loans as liabilities")
 		}
@@ -197,13 +197,13 @@ struct CoreBudgetLibraryTests {
 		#expect(groups["Cash"] == ["Checking"])
 		#expect(groups["Credit"] == ["Visa"])
 		#expect(groups["Loans"] == ["Car loan"])
-		#expect(groups["Investments & Other assets"]?.count == 1, "the 401(k)")
+		#expect(groups["Investments & other assets"]?.count == 1, "the 401(k)")
 		// ST-9.1: the core places Credit and Loans as liabilities; the balance graph reads this.
 		let liability = Dictionary(uniqueKeysWithValues: overview.accountGroups.map { ($0.name, $0.isLiability) })
 		#expect(liability["Loans"] == true, "a loan is a liability")
 		#expect(liability["Credit"] == true, "a card is a liability")
 		#expect(liability["Cash"] == false)
-		#expect(liability["Investments & Other assets"] == false)
+		#expect(liability["Investments & other assets"] == false)
 		let balances = Dictionary(uniqueKeysWithValues: overview.accounts.map { ($0.name, $0.balance) })
 		#expect(balances["Checking"] == 214_018)
 		#expect(balances["Visa"] == -61_233)
@@ -287,7 +287,7 @@ struct CoreBudgetLibraryTests {
 		await #expect(throws: DocumentError.copyOf(name: "Household")) {
 			_ = try await library.open(document: copy)
 		}
-		#expect(DocumentError.copyOf(name: "Household").message == "This is a copy of Household. It becomes a separate budget.")
+		#expect(DocumentError.copyOf(name: "Household").message == "This is a copy of Household, so it opens as a separate budget.")
 		let separate = try await library.openCopy(document: copy)
 		await separate.close()
 		let copied = try header(of: copy)
@@ -310,7 +310,7 @@ struct CoreBudgetLibraryTests {
 		let outcome = await here.saveDocument()
 		#expect(outcome == .stopped(.changedOnDisk(name: "Household")))
 		#expect(try await here.overview().documentNotice == .changedOnDisk(name: "Household"))
-		#expect(DocumentNotice.changedOnDisk(name: "Household").message == "Household.veritas changed on disk, so Veritas stopped saving to it.")
+		#expect(DocumentNotice.changedOnDisk(name: "Household").message == "Something else changed Household.veritas, so we stopped saving to it.")
 		await here.close()
 		#expect(try Data(contentsOf: file) == theirs, "the other Mac's save is still there, byte for byte")
 
@@ -425,7 +425,7 @@ struct CoreBudgetLibraryTests {
 			_ = try await library.open(document: file)
 		} throws: { error in
 			guard case DocumentError.refused(let message) = error else { return false }
-			return message.hasPrefix("Veritas can't open Household because ")
+			return message.hasPrefix("We can't open Household because ")
 		}
 		#expect(bindings.isEmpty)
 	}
@@ -554,7 +554,7 @@ struct CoreBudgetLibraryTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Small")
 		let zip = smallZip.path(percentEncoded: false)
-		await #expect(throws: DocumentError.refused("Veritas can't save Small because the imported budget failed its integrity check. Nothing was saved.")) {
+		await #expect(throws: DocumentError.refused("We can't save Small because the imported budget failed its integrity check.")) {
 			_ = try await library.makeNew(at: file) { folder in
 				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, cancel: CancelToken())
 				try imported.close()
@@ -706,7 +706,7 @@ struct CoreBudgetLibraryTests {
 		let overview = try await opened.overview()
 		#expect(overview.document == original, "the bookmarked file's budget, not a second one")
 		#expect(overview.documentNotice == .diverged(copy: "Household 2", name: "Household"))
-		#expect(overview.documentNotice?.message == "Household 2.veritas has changes saved on another Mac, so Veritas stopped saving to Household.veritas.")
+		#expect(overview.documentNotice?.message == "Household 2.veritas has changes saved on another Mac, so we stopped saving to Household.veritas.")
 		#expect(!overview.accounts.map(\.name).contains("From the other Mac"))
 		_ = try await opened.createAccount(NewAccount(name: "From this Mac", kind: .checking, startingBalance: 0), loan: nil)
 		await opened.close()
@@ -938,7 +938,16 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	}
 
 	func resolve(_ bookmark: Data) throws -> ResolvedBookmark { try system.resolve(bookmark) }
-	func bookmark(for url: URL) throws -> Data { try system.bookmark(for: url) }
+	private var _beforeBookmark: ((URL) -> Void)?
+	/// Runs as a bookmark is asked for, before it is made.
+	var beforeBookmark: ((URL) -> Void)? {
+		get { lock.withLock { _beforeBookmark } }
+		set { lock.withLock { _beforeBookmark = newValue } }
+	}
+	func bookmark(for url: URL) throws -> Data {
+		beforeBookmark?(url)
+		return try system.bookmark(for: url)
+	}
 	func startAccessing(_ url: URL) -> Bool { system.startAccessing(url) }
 	func stopAccessing(_ url: URL) { system.stopAccessing(url) }
 	func exists(_ url: URL) -> Bool { system.exists(url) }
@@ -1003,6 +1012,16 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	}
 	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck { try system.uncoordinatedHeader(at: url) }
 	func remove(_ url: URL) { system.remove(url) }
+	private var _beforeMove: ((URL, URL) -> Void)?
+	/// Runs before each move, with where the file is and where it's going.
+	var beforeMove: ((URL, URL) -> Void)? {
+		get { lock.withLock { _beforeMove } }
+		set { lock.withLock { _beforeMove = newValue } }
+	}
+	func move(_ url: URL, to destination: URL) throws {
+		beforeMove?(url, destination)
+		try system.move(url, to: destination)
+	}
 
 	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws {
 		try fault(beforeSwap)

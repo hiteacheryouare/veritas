@@ -9,7 +9,7 @@ struct BillAndRuleWordsTests {
 	@Test func incomeReadsReceived() {
 		#expect(BillWords.paid(isIncome: false) == "Paid")
 		#expect(BillWords.paid(isIncome: true) == "Received")
-		#expect(BillWords.markPaid(isIncome: true) == "Mark received")
+		#expect(BillWords.markPaid(isIncome: true) == "Mark Received")
 		#expect(BillWords.paidOn(isIncome: true) == "Received on")
 		#expect(BillWords.status(.paid, isIncome: true) == "Received")
 		#expect(BillWords.status(.paid, isIncome: false) == "Paid")
@@ -18,7 +18,7 @@ struct BillAndRuleWordsTests {
 
 	@Test func aBillWithMoreThanTheEditorShowsNeverSaysRule() {
 		// PLAN §10: Ryan never sees the word "rule" while creating or editing a bill.
-		#expect(BillWords.customParts == "Has settings Veritas can't edit. Kept in the export.")
+		#expect(BillWords.customParts == "Some of this bill's settings can't be edited here.")
 		let words = [BillWords.customParts] + [BillAmountKind.about, .between].compactMap(BillWords.estimate)
 		#expect(!words.contains { $0.localizedCaseInsensitiveContains("rule") })
 	}
@@ -62,7 +62,7 @@ struct BillAndRuleWordsTests {
 	}
 
 	@Test func anEmptyPayeeOrCategoryReadsByName() {
-		#expect(RuleWords.change(.id(id: nil), on: .category, names: names, format: format) == "No category")
+		#expect(RuleWords.change(.id(id: nil), on: .category, names: names, format: format) == "Uncategorized")
 		#expect(RuleWords.change(.id(id: nil), on: .payee, names: names, format: format) == "No payee")
 		#expect(RuleWords.change(.nothing, on: .notes, names: names, format: format) == "No notes")
 		#expect(RuleWords.change(.text(text: ""), on: .notes, names: names, format: format) == "No notes")
@@ -120,6 +120,32 @@ struct BillAndRuleWordsTests {
 	@Test func aDateRangeReadsAsBothDays() {
 		let range = RuleValue.dateRange(num1: "2026-12-31", num2: "2026-12-01")
 		#expect(RuleWords.value(range, on: .date, names: .empty, format: MoneyFormat()) == "\(BillWords.day("2026-12-31")) and \(BillWords.day("2026-12-01"))")
+	}
+
+	@Test func aTrueOrFalseValueReadsYesOrNo() {
+		#expect(RuleWords.value(.bool(value: true), on: .cleared, names: .empty, format: format) == "Yes")
+		#expect(RuleWords.value(.bool(value: false), on: .reconciled, names: .empty, format: format) == "No")
+	}
+
+	/// Word for word what Actual's `friendlyOp` says, in the rule editor and the report filters alike.
+	@Test func operatorsReadAsActualNamesThem() {
+		let actual: [(RuleConditionOp, RuleField, String, String)] = [
+			(.is, .payee, "is", "rule.ts:86"), (.isNot, .payee, "is not", "rule.ts:88"),
+			(.contains, .notes, "contains", "rule.ts:94"), (.doesNotContain, .notes, "does not contain", "rule.ts:102"),
+			(.matches, .notes, "matches", "rule.ts:100"),
+			(.oneOf, .payee, "one of", "rule.ts:82"), (.notOneOf, .payee, "not one of", "rule.ts:84"),
+			(.hasTags, .notes, "has all tags", "rule.ts:96"), (.hasAnyTag, .notes, "has any tag", "rule.ts:98"),
+			(.isApprox, .amount, "is approx", "rule.ts:90"), (.isBetween, .amount, "is between", "rule.ts:92"),
+			(.gt, .amount, "is greater than", "rule.ts:107"), (.gte, .amount, "is greater than or equals", "rule.ts:112"),
+			(.lt, .amount, "is less than", "rule.ts:117"), (.lte, .amount, "is less than or equals", "rule.ts:122"),
+			(.gt, .date, "is after", "rule.ts:105"), (.gte, .date, "is after or equals", "rule.ts:110"),
+			(.lt, .date, "is before", "rule.ts:115"), (.lte, .date, "is before or equals", "rule.ts:120"),
+			(.onBudget, .account, "is on budget", "rule.ts:142"), (.offBudget, .account, "is off budget", "rule.ts:144")
+		]
+		for (op, field, words, source) in actual {
+			#expect(RuleWords.op(op, on: field) == words, "reference/actual/packages/desktop-client/src/util/\(source)")
+			#expect(FilterWords.op(op, on: field) == words, "reference/actual/packages/desktop-client/src/util/\(source)")
+		}
 	}
 
 	/// Actual 26.12's editor seeds a range from the day it had, and keeps the

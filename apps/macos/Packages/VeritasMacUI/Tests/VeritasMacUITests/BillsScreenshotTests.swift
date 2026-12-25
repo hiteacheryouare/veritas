@@ -40,12 +40,55 @@ struct BillsScreenshotTests {
 		try render(BillsScreen(workspace: workspace, model: model, showsTimeline: true), named: "bills-timeline", size: Self.size)
 	}
 
+	/// The route column takes only what its widest route needs, so at 927 with the
+	/// sidebar open a bill's name isn't cut short beside an empty stretch of route.
+	@Test func theTimelinesRoutesGiveTheirSpareRoomToTheNames() async throws {
+		let (_, model) = await loaded()
+		let routes = model.timeline.compactMap { model.bill($0.billId).map(model.route) }
+		try #require(!routes.isEmpty)
+		let width = BillTimeline.routeWidth(routes)
+		let font = NSFont.systemFont(ofSize: TextSize.body.rawValue)
+		for route in routes {
+			#expect(NSAttributedString(string: route, attributes: [.font: font]).size().width <= width, "\(route) fits its column of \(width)")
+		}
+		#expect(width < BillTimeline.widestRoute, "the stub's routes are short, so the column gives room back: \(width)")
+		#expect(BillTimeline.routeWidth([String(repeating: "Checking → Groceries ", count: 4)]) == BillTimeline.widestRoute, "a long route stops at the widest the column goes")
+	}
+
+	/// The column is measured with AppKit but drawn by SwiftUI, so a route that
+	/// draws even a point wider than it measured would end in an ellipsis. Every
+	/// route here is under `widestRoute`, where cutting short is the design.
+	@Test func everyRouteDrawsWholeInTheColumnMeasuredForIt() async throws {
+		let (_, model) = await loaded()
+		let stub = model.timeline.compactMap { model.bill($0.billId).map(model.route) }
+		let worst = ["Joint Checking → 🛒 Groceries", "Crédit Agricole → Épargne", "Visa ••4417 → Utilities", "WWWWWWW → MMMMMM", "Checking → Car Loan"]
+		for routes in [stub, worst, [worst[0]], [worst[3]]] {
+			let width = BillTimeline.routeWidth(routes)
+			for route in routes {
+				let drawn = NSHostingView(rootView: Text(route).font(.text(.body)).fixedSize()).fittingSize.width
+				#expect(drawn <= width, "\(route) draws \(drawn) wide in a column of \(width)")
+			}
+		}
+	}
+
 	@Test func monthlyEditor() async throws {
 		let (_, model) = await loaded()
 		await model.edit(try #require(model.bill("internet")))
 		let editing = try #require(model.editing)
 		#expect(editing.rule?.patterns.count == 2)
 		try render(BillEditor(model: model, editing: editing), named: "editor-monthly", size: CGSize(width: 580, height: 760))
+	}
+
+	/// BL-5 rule 13: every active income bill says a hand-typed deposit is
+	/// counted twice; expense, paused and ended bills don't, and Dismiss lasts the session.
+	@Test func anIncomeBillWarnsThatATypedDepositCountsTwice() async throws {
+		let (_, model) = await loaded()
+		#expect(model.bills.filter(BillsModel.warnsOfDoubleCount).map(\.id) == ["paycheck"])
+		await model.edit(try #require(model.bill("paycheck")))
+		let editing = try #require(model.editing)
+		try render(BillEditor(model: model, editing: editing), named: "editor-income-counted-twice", size: CGSize(width: 580, height: 820))
+		model.dismissedCountedTwice.insert("paycheck")
+		try render(BillEditor(model: model, editing: editing), named: "editor-income-dismissed", size: CGSize(width: 580, height: 820))
 	}
 
 	@Test func estimateEditor() async throws {

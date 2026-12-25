@@ -9,8 +9,7 @@ struct BackupsStep: View {
 
 	var body: some View {
 		StepScroll {
-			SaysText(OnboardingWords.Backups.title)
-			SaysLine(OnboardingWords.Backups.line)
+			StepHeading(title: OnboardingWords.Backups.title, line: OnboardingWords.Backups.line)
 			if let folder = flow.backupFolder {
 				Text(OnboardingWords.Backups.chosen(folder.path(percentEncoded: false)))
 					.font(.text(.body))
@@ -27,17 +26,14 @@ struct BackupsStep: View {
 					.primaryAction()
 					.accessibilityIdentifier("onboarding.continue")
 			} else {
-				HStack(spacing: Spacing.s3) {
-					Button(OnboardingWords.Backups.choose, action: choose)
-						.primaryAction()
-						.disabled(flow.isBusy)
-						.accessibilityIdentifier("onboarding.backups.choose")
-					Button(OnboardingWords.Backups.skip, action: flow.skipBackupFolder)
-						.buttonStyle(.secondary)
-						.controlSize(.large)
-						.disabled(flow.isBusy)
-						.accessibilityIdentifier("onboarding.backups.skip")
-				}
+				Button(OnboardingWords.Backups.skip, action: flow.skipBackupFolder)
+					.secondaryAction()
+					.disabled(flow.isBusy)
+					.accessibilityIdentifier("onboarding.backups.skip")
+				Button(OnboardingWords.Backups.choose, action: choose)
+					.primaryAction()
+					.disabled(flow.isBusy)
+					.accessibilityIdentifier("onboarding.backups.choose")
 			}
 		}
 	}

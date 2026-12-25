@@ -69,6 +69,10 @@ public protocol LocalBudgetSettings: Sendable {
 	/// Daily, until it's turned off or made weekly.
 	func backupSchedule(for budget: URL) -> BackupSchedule
 	func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL)
+	/// How long this budget's snapshots are kept. The core forgets it between
+	/// opens; `nil` until the person changes it, and the core's default applies.
+	func snapshotRetention(for budget: URL) -> Retention?
+	func setSnapshotRetention(_ retention: Retention, for budget: URL)
 	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)
@@ -79,6 +83,9 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The sidebar's pinned reports, accounts and goals, in order.
 	func pins(for budget: URL) -> [Pin]
 	func setPins(_ pins: [Pin], for budget: URL)
+	/// The column widths a person dragged in a register, by `RegisterScope.settingsKey`.
+	func registerColumnWidths(for budget: URL, register: String) -> RegisterColumnWidths
+	func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String)
 	/// Onboarding ended before the first assignment, so the Budget screen offers to finish it.
 	func isSetupPending(for budget: URL) -> Bool
 	func setSetupPending(_ pending: Bool, for budget: URL)

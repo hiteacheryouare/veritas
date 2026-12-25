@@ -1,25 +1,26 @@
 import SwiftUI
 import VeritasDesign
+import VeritasKit
 
-/// Veritas's line for a step, in large type.
+/// The question a step asks (design/layouts.md §2): headline, at most two lines.
 struct SaysText: View {
 	let text: String
-	var size = TextSize.display
 
-	init(_ text: String, size: TextSize = .display) {
+	init(_ text: String) {
 		self.text = text
-		self.size = size
 	}
 
 	var body: some View {
 		Text(text)
-			.font(.text(size, weight: .bold))
+			.font(.text(.headline, weight: .semibold))
 			.foregroundStyle(.textPrimary)
+			.lineSpacing(Spacing.s0)
 			.fixedSize(horizontal: false, vertical: true)
 			.accessibilityAddTraits(.isHeader)
 	}
 }
 
+/// The one sentence under a question.
 struct SaysLine: View {
 	let text: String
 
@@ -29,158 +30,171 @@ struct SaysLine: View {
 
 	var body: some View {
 		Text(text)
-			.font(.text(.heading))
+			.font(.text(.body))
 			.foregroundStyle(.textSecondary)
+			.lineSpacing(Spacing.s0)
 			.fixedSize(horizontal: false, vertical: true)
-			.frame(maxWidth: 520, alignment: .leading)
 	}
 }
 
 /// One answer the person can pick. It stays selected until Continue; it never advances on its own.
+/// A choice tile is 88 tall; a compact one, for long lists like envelopes, is a control's height.
 struct AnswerTile: View {
 	let title: String
 	let line: String?
 	let isSelected: Bool
 	let identifier: String
+	var isCompact = false
 	let action: () -> Void
 
-	init(_ title: String, line: String? = nil, isSelected: Bool, identifier: String, action: @escaping () -> Void) {
+	init(_ title: String, line: String? = nil, isSelected: Bool, identifier: String, isCompact: Bool = false, action: @escaping () -> Void) {
 		self.title = title
 		self.line = line
 		self.isSelected = isSelected
 		self.identifier = identifier
+		self.isCompact = isCompact
 		self.action = action
 	}
+
+	@Environment(\.colorSchemeContrast) private var contrast
+	@State private var isHovering = false
 
 	var body: some View {
 		Button(action: action) {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				Text(title)
-					.font(.text(.heading, weight: .semibold))
+					.font(.text(isCompact ? .body : .heading, weight: isCompact ? .medium : .semibold))
+					.foregroundStyle(.textPrimary)
+					.lineLimit(2)
 				if let line {
 					Text(line)
 						.font(.text(.body))
-						.foregroundStyle(isSelected ? Color.textOnAccent.opacity(0.85) : Color.textSecondary)
+						.foregroundStyle(.textSecondary)
+						.lineLimit(2)
 				}
 			}
-			.frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-			.padding(.horizontal, Spacing.s4)
-			.padding(.vertical, Spacing.s3)
-			.foregroundStyle(isSelected ? Color.textOnAccent : Color.textPrimary)
-			.background(isSelected ? Color.accentFill : Color.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
+			.frame(maxWidth: .infinity, minHeight: isCompact ? Size.controlLarge : OnboardingLayout.tileHeight, alignment: isCompact ? .leading : .topLeading)
+			.padding(.horizontal, isCompact ? Spacing.s3 : Spacing.s4)
+			.padding(.vertical, isCompact ? Spacing.s1 : Spacing.s3)
+			.background(isSelected ? Color.accentSoft : isHovering ? Color.surfaceHover : Color.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
 			.overlay {
-				RoundedRectangle(cornerRadius: Radius.section).strokeBorder(isSelected ? Color.clear : Color.edgeGrouped)
+				RoundedRectangle(cornerRadius: Radius.section)
+					.strokeBorder(isSelected ? Color.focusRing : contrast == .increased ? Color.textTertiary : Color.edgeGrouped, lineWidth: isSelected ? 2 : 1)
 			}
 			.contentShape(.rect(cornerRadius: Radius.section))
 			.motion(.fast, value: isSelected)
+			.motion(.instant, value: isHovering)
 		}
 		.buttonStyle(.plain)
+		.onHover { isHovering = $0 }
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier(identifier)
 	}
 }
 
-/// A small pill that is on or off, or one of several.
-struct AnswerChip: View {
-	let title: String
-	let isSelected: Bool
-	let identifier: String
+/// Measurements from design/layouts.md §2 that aren't tokens.
+enum OnboardingLayout {
+	/// Below this window width the preview hides and the question centers.
+	static let twoPaneMinimum: CGFloat = 1100
+	/// The question column when it's alone.
+	static let narrowColumn: CGFloat = 560
+	static let tileHeight: CGFloat = 88
+}
+
+/// Choice tiles: two columns, `space-3` apart.
+let answerColumns = [GridItem(.flexible(), spacing: Spacing.s3), GridItem(.flexible(), spacing: Spacing.s3)]
+
+/// Back, for the footer every step shares.
+struct OnboardingBack {
+	let isEnabled: Bool
 	let action: () -> Void
-
-	var body: some View {
-		Button(action: action) {
-			HStack(spacing: Spacing.s1) {
-				if isSelected {
-					Image(systemName: "checkmark")
-						.font(.system(size: 11, weight: .bold))
-				}
-				Text(title)
-			}
-			.font(.text(.body, weight: .medium))
-			.padding(.horizontal, Spacing.s3)
-			.frame(height: Size.control)
-			.foregroundStyle(isSelected ? Color.textOnAccent : Color.textPrimary)
-			.background(isSelected ? Color.accentFill : Color.surfaceGrouped, in: .capsule)
-			.overlay { Capsule().strokeBorder(isSelected ? Color.clear : Color.edgeControl) }
-			.contentShape(.capsule)
-			.motion(.fast, value: isSelected)
-		}
-		.buttonStyle(.plain)
-		.accessibilityAddTraits(isSelected ? .isSelected : [])
-		.accessibilityIdentifier(identifier)
-	}
 }
 
-/// Lays children left to right and wraps them onto new rows.
-struct WrappingRows: Layout {
-	var spacing = Spacing.s2
-
-	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-		arrange(in: proposal.width ?? .infinity, subviews: subviews).size
-	}
-
-	func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-		let result = arrange(in: bounds.width, subviews: subviews)
-		for (index, origin) in result.origins.enumerated() {
-			subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
-		}
-	}
-
-	private func arrange(in width: CGFloat, subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
-		var origins: [CGPoint] = []
-		var x: CGFloat = 0
-		var y: CGFloat = 0
-		var rowHeight: CGFloat = 0
-		var widest: CGFloat = 0
-		for subview in subviews {
-			let size = subview.sizeThatFits(.unspecified)
-			if x > 0, x + size.width > width {
-				x = 0
-				y += rowHeight + spacing
-				rowHeight = 0
-			}
-			origins.append(CGPoint(x: x, y: y))
-			x += size.width + spacing
-			rowHeight = max(rowHeight, size.height)
-			widest = max(widest, x - spacing)
-		}
-		return (CGSize(width: widest, height: y + rowHeight), origins)
-	}
+extension EnvironmentValues {
+	@Entry var onboardingBack: OnboardingBack? = nil
 }
 
-/// One step's content, scrollable, in the reading column, with the step's
-/// buttons in a footer below it that never scrolls, so Continue stays in
-/// the window however short it is.
+/// One step's question pane: the content scrolls, and the footer with Back
+/// and the step's own buttons stays pinned to the bottom, so Continue never
+/// leaves the window however short it is.
 struct StepScroll<Content: View, Actions: View>: View {
-	var width: CGFloat = 640
 	@ViewBuilder let content: Content
 	@ViewBuilder let actions: Actions
+	@State private var isUnderFooter = false
 
 	var body: some View {
 		VStack(spacing: 0) {
-			ScrollView {
-				column {
-					VStack(alignment: .leading, spacing: Spacing.s4) {
+			GeometryReader { pane in
+				ScrollView {
+					VStack(alignment: .leading, spacing: Spacing.s6) {
 						content
 					}
+					.frame(width: max(0, pane.size.width - 2 * Spacing.s7), alignment: .leading)
+					.padding(.leading, Spacing.s7)
+					.padding(.top, Spacing.s6)
+					.padding(.bottom, Spacing.s5)
+					.frame(maxWidth: .infinity, alignment: .leading)
 				}
-				.padding(.top, Spacing.s7)
-				.padding(.bottom, Spacing.s4)
+				.scrollBounceBehavior(.basedOnSize)
+				.onScrollGeometryChange(for: Bool.self) { geometry in
+					geometry.contentSize.height > geometry.containerSize.height + 1
+						&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
+				} action: { _, under in
+					isUnderFooter = under
+				}
 			}
-			.scrollBounceBehavior(.basedOnSize)
-			column { actions }
-				.padding(.top, Spacing.s2)
-				.padding(.bottom, Spacing.s7)
-				.accessibilityElement(children: .contain)
-				.accessibilityIdentifier("onboarding.actions")
+			StepFooter { actions }
+				.overlay(alignment: .top) {
+					Rectangle()
+						.fill(Color.separator)
+						.frame(height: 1)
+						.padding(.horizontal, Spacing.s7)
+						.opacity(isUnderFooter ? 1 : 0)
+						.accessibilityHidden(true)
+				}
 		}
 	}
+}
 
-	private func column(@ViewBuilder _ inner: () -> some View) -> some View {
-		inner()
-			.frame(maxWidth: width, alignment: .leading)
-			.padding(.horizontal, Spacing.s7)
-			.frame(maxWidth: .infinity, alignment: .leading)
+/// The question and its sentence, `space-3` apart, as one block above the controls.
+struct StepHeading: View {
+	let title: String
+	var line: String?
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			SaysText(title)
+			if let line {
+				SaysLine(line)
+			}
+		}
+	}
+}
+
+private struct StepFooter<Actions: View>: View {
+	@ViewBuilder let actions: Actions
+	@Environment(\.onboardingBack) private var back
+
+	var body: some View {
+		HStack(spacing: Spacing.s3) {
+			if let back {
+				Button(OnboardingWords.Chrome.back, action: back.action)
+					.buttonStyle(.secondary)
+					.controlSize(.large)
+					.keyboardShortcut("[", modifiers: .command)
+					.opacity(back.isEnabled ? 1 : 0)
+					.disabled(!back.isEnabled)
+					.accessibilityHidden(!back.isEnabled)
+					.accessibilityIdentifier("onboarding.back")
+			}
+			Spacer(minLength: Spacing.s3)
+			actions
+		}
+		.padding(.horizontal, Spacing.s7)
+		.padding(.top, Spacing.s3)
+		.padding(.bottom, Spacing.s7)
+		.accessibilityElement(children: .contain)
+		.accessibilityIdentifier("onboarding.actions")
 	}
 }
 
@@ -189,7 +203,14 @@ extension View {
 	func primaryAction() -> some View {
 		self
 			.buttonStyle(.primary)
-			.controlSize(.large)
+			.controlSize(.extraLarge)
 			.keyboardShortcut(.defaultAction)
+	}
+
+	/// Every other button in a step's footer.
+	func secondaryAction() -> some View {
+		self
+			.buttonStyle(.secondary)
+			.controlSize(.large)
 	}
 }

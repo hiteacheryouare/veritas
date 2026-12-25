@@ -18,6 +18,9 @@ public enum AssistantTools {
 			WhatMoNeeAnswersTool(),
 			NetProfitTool(context: context),
 			BudgetMonthTool(context: context),
+			ToBudgetTool(context: context),
+			OverspentTool(context: context),
+			UpcomingBillsTool(context: context),
 			AccountsTool(context: context),
 			BalanceSheetTool(context: context),
 			CashFlowTool(context: context),
@@ -288,6 +291,7 @@ struct GoalsTool: AssistantTool {
 			case .behind(let needed): parts.append("behind, needs \(monthly(needed)) a month")
 			case .noHistory(let needed): parts.append("needs \(monthly(needed)) a month")
 			case .notAdding(let needed): parts.append("nothing is being added, needs \(monthly(needed)) a month")
+			case .tooSlow(let needed): parts.append("more than 100 years away at this pace, needs \(monthly(needed)) a month")
 			case nil: if let suggested = goal.suggestedMonthly { parts.append("budget \(monthly(suggested)) a month") }
 			}
 		case .reached:

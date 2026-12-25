@@ -19,12 +19,17 @@ public extension ColorToken {
 	static let textSecondary = ColorToken(light: RGBA(0x5d5d66), dark: RGBA(0xb0b0b9))
 	static let textTertiary = ColorToken(light: RGBA(0x5f5f68), dark: RGBA(0xafafb7))
 	static let textPaper = ColorToken(light: RGBA(0x23232a), dark: RGBA(0x23232a))
-	static var accent: ColorToken { AccentSelection.shared.choice.ink }
-	static var accentFill: ColorToken { AccentSelection.shared.choice.fill }
-	static var accentSoft: ColorToken { AccentSelection.shared.choice.soft }
+	/// The accent as text, a symbol or a link: `accent-ink`, the app's root tint.
+	static var accent: ColorToken { AccentSelection.shared.palette.ink }
+	static var accentFill: ColorToken { AccentSelection.shared.palette.fill }
+	static var accentGlassFill: ColorToken { AccentSelection.shared.palette.glassFill }
+	static let dangerGlassFill = ColorToken.tone(.danger, .fill).underGlass
+	static var accentSoft: ColorToken { AccentSelection.shared.palette.soft }
 	static let surfaceSelected = ColorToken(light: RGBA(0x14161e, alpha: 0.08), dark: RGBA(0xf0f0fa, alpha: 0.12))
-	static var focusRing: ColorToken { AccentSelection.shared.choice.ink }
-	static let textOnAccent = ColorToken(light: RGBA(0xf5f5f7), dark: RGBA(0xf5f5f7))
+	static let surfaceScrimOpaque = ColorToken(light: RGBA(0x000000, alpha: 0.65), dark: RGBA(0x000000, alpha: 0.8))
+	static var focusRing: ColorToken { AccentSelection.shared.palette.ink }
+	/// `accent-on-fill`.
+	static let textOnAccent = AccentPalette.onFill
 	static let brandSecondary = ColorToken(light: RGBA(0x00688b), dark: RGBA(0x59bbe6))
 	static let brandSecondaryFill = ColorToken(light: RGBA(0x007ea7), dark: RGBA(0x007ea7))
 	static let brand = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x23169c))
@@ -36,7 +41,8 @@ public extension ColorToken {
 	static let textOnToBudgetDone = ColorToken(light: RGBA(0xffffff), dark: RGBA(0xffffff))
 	static let shadow = ColorToken(light: RGBA(0x000000, alpha: 0.18), dark: RGBA(0x000000, alpha: 0.4))
 	static let shadowSoft = ColorToken(light: RGBA(0x000000, alpha: 0.06), dark: RGBA(0x000000, alpha: 0.28))
-	static let danger = ColorToken(light: RGBA(0xc30225), dark: RGBA(0xff908a))
+	/// `danger-ink`, for form errors and destructive labels. Never an amount: amounts use `moneyOverspent`.
+	static var danger: ColorToken { ToneSlots.danger.ink }
 	static let track = ColorToken(light: RGBA(0x14161e, alpha: 0.08), dark: RGBA(0xf0f0fa, alpha: 0.09))
 	static let moneyAvailable = ColorToken(light: RGBA(0x036f46), dark: RGBA(0x56e39f))
 	static let moneyAvailableFill = ColorToken(light: RGBA(0x56e39f), dark: RGBA(0x56e39f))
@@ -84,8 +90,11 @@ public extension ShapeStyle where Self == Color {
 	static var textPaper: Color { Color(ColorToken.textPaper) }
 	static var accent: Color { Color(ColorToken.accent) }
 	static var accentFill: Color { Color(ColorToken.accentFill) }
+	static var accentGlassFill: Color { Color(ColorToken.accentGlassFill) }
+	static var dangerGlassFill: Color { Color(ColorToken.dangerGlassFill) }
 	static var accentSoft: Color { Color(ColorToken.accentSoft) }
 	static var surfaceSelected: Color { Color(ColorToken.surfaceSelected) }
+	static var surfaceScrimOpaque: Color { Color(ColorToken.surfaceScrimOpaque) }
 	static var focusRing: Color { Color(ColorToken.focusRing) }
 	static var textOnAccent: Color { Color(ColorToken.textOnAccent) }
 	static var brandSecondary: Color { Color(ColorToken.brandSecondary) }
@@ -127,7 +136,20 @@ public extension ShapeStyle where Self == Color {
 }
 
 extension ColorToken {
-	static let byName: [String: ColorToken] = [
+	static let byName: [String: ColorToken] = toneNames.merging(fixedNames) { $1 }
+
+	static var toneNames: [String: ColorToken] {
+		var names: [String: ColorToken] = [:]
+		for tone in Tone.allCases {
+			let slots = tone == .accent ? AccentPalette.amethyst.slots : tone.slots
+			for slot in ToneSlot.allCases {
+				names["\(tone.rawValue)-\(slot.rawValue)"] = slots[slot]
+			}
+		}
+		return names
+	}
+
+	static let fixedNames: [String: ColorToken] = [
 		"surface-window": .surfaceWindow,
 		"surface-sidebar": .surfaceSidebar,
 		"surface-grouped": .surfaceGrouped,
@@ -146,12 +168,12 @@ extension ColorToken {
 		"text-secondary": .textSecondary,
 		"text-tertiary": .textTertiary,
 		"text-paper": .textPaper,
-		"accent": AccentChoice.default.ink,
-		"accent-fill": AccentChoice.default.fill,
-		"accent-soft": AccentChoice.default.soft,
 		"surface-selected": .surfaceSelected,
-		"focus-ring": AccentChoice.default.ink,
-		"text-on-accent": .textOnAccent,
+		"surface-scrim-opaque": .surfaceScrimOpaque,
+		"focus-ring": AccentPalette.amethyst.ink,
+		"accent-soft": AccentPalette.amethyst.soft,
+		"accent-fill-glass": AccentPalette.amethyst.glassFill,
+		"danger-fill-glass": .dangerGlassFill,
 		"brand-secondary": .brandSecondary,
 		"brand-secondary-fill": .brandSecondaryFill,
 		"brand": .brand,
@@ -163,7 +185,6 @@ extension ColorToken {
 		"text-on-to-budget-done": .textOnToBudgetDone,
 		"shadow": .shadow,
 		"shadow-soft": .shadowSoft,
-		"danger": .danger,
 		"track": .track,
 		"money-available": .moneyAvailable,
 		"money-available-fill": .moneyAvailableFill,

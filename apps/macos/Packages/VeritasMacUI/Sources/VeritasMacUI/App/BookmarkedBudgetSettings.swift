@@ -1,4 +1,5 @@
 import Foundation
+import VeritasCore
 import VeritasKit
 
 /// Keeps the Mac's default backup folder, and any folder a budget has of its
@@ -14,6 +15,8 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private static let defaultFolderKey = "backupFolderBookmark"
 	private static let ownFoldersKey = "backupFolderBookmarks"
 	private static let schedulesKey = "backupSchedules"
+	private static let retentionsKey = "snapshotRetentions"
+	private static let columnWidthsKey = "registerColumnWidths"
 	private static let defaultSlot = ""
 	private static let retryAfter: TimeInterval = 30
 
@@ -72,6 +75,20 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		var all = defaults.dictionary(forKey: Self.schedulesKey) as? [String: String] ?? [:]
 		all[key(budget)] = schedule.rawValue
 		defaults.set(all, forKey: Self.schedulesKey)
+	}
+
+	/// Kept as hourly, daily, monthly and days before changes, in that order.
+	func snapshotRetention(for budget: URL) -> Retention? {
+		let kept = (defaults.dictionary(forKey: Self.retentionsKey) as? [String: [Int]])?[key(budget)] ?? []
+		let counts = kept.compactMap(UInt32.init(exactly:))
+		guard kept.count == 4, counts.count == 4 else { return nil }
+		return Retention(hourly: counts[0], daily: counts[1], monthly: counts[2], operationDays: counts[3])
+	}
+
+	func setSnapshotRetention(_ retention: Retention, for budget: URL) {
+		var all = defaults.dictionary(forKey: Self.retentionsKey) as? [String: [Int]] ?? [:]
+		all[key(budget)] = [retention.hourly, retention.daily, retention.monthly, retention.operationDays].map(Int.init)
+		defaults.set(all, forKey: Self.retentionsKey)
 	}
 
 	/// Resolves a bookmark and holds its sandbox access until it's replaced.
@@ -142,7 +159,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	func forget(_ budget: URL) {
 		lock.withLock {
 			stopAccessing(key(budget))
-			for name in ["collapsedBudgetGroups", "sidebarPins", Self.ownFoldersKey, Self.schedulesKey] {
+			for name in ["collapsedBudgetGroups", "sidebarPins", Self.columnWidthsKey, Self.ownFoldersKey, Self.schedulesKey, Self.retentionsKey] {
 				guard var all = defaults.dictionary(forKey: name) else { continue }
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)
@@ -177,6 +194,22 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		var all = defaults.dictionary(forKey: "sidebarPins") as? [String: Data] ?? [:]
 		all[key(budget)] = pins.isEmpty ? nil : try? JSONEncoder().encode(pins)
 		defaults.set(all, forKey: "sidebarPins")
+	}
+
+	func registerColumnWidths(for budget: URL, register: String) -> RegisterColumnWidths {
+		let stored = (defaults.dictionary(forKey: Self.columnWidthsKey) as? [String: Data])?[key(budget)]
+		let all = stored.flatMap { try? JSONDecoder().decode([String: RegisterColumnWidths].self, from: $0) }
+		return all?[register] ?? RegisterColumnWidths()
+	}
+
+	func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String) {
+		lock.withLock {
+			var all = defaults.dictionary(forKey: Self.columnWidthsKey) as? [String: Data] ?? [:]
+			var registers = all[key(budget)].flatMap { try? JSONDecoder().decode([String: RegisterColumnWidths].self, from: $0) } ?? [:]
+			registers[register] = widths.isEmpty ? nil : widths
+			all[key(budget)] = registers.isEmpty ? nil : try? JSONEncoder().encode(registers)
+			defaults.set(all, forKey: Self.columnWidthsKey)
+		}
 	}
 
 	private func key(_ budget: URL) -> String {

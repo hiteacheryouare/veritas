@@ -196,6 +196,7 @@ public final class BudgetSettingsModel {
 		do {
 			try await session.setRetention(retention)
 			self.retention = retention
+			local.setSnapshotRetention(retention, for: budget)
 		} catch {
 			report(error)
 		}
@@ -221,12 +222,22 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var unreachable = false
 	private var ownFolders: [URL: URL] = [:]
 	private var schedules: [URL: BackupSchedule] = [:]
+	private var retentions: [URL: Retention] = [:]
 	private var packets: [String: StatementPacket] = [:]
 	private var collapsed: [URL: Set<String>] = [:]
 	private var pinned: [URL: [Pin]] = [:]
 	private var pending: Set<URL> = []
+	private var columnWidths: [URL: [String: RegisterColumnWidths]] = [:]
 
 	public init() {}
+
+	public func registerColumnWidths(for budget: URL, register: String) -> RegisterColumnWidths {
+		lock.withLock { columnWidths[budget]?[register] ?? RegisterColumnWidths() }
+	}
+
+	public func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String) {
+		lock.withLock { columnWidths[budget, default: [:]][register] = widths.isEmpty ? nil : widths }
+	}
 
 	public func isSetupPending(for budget: URL) -> Bool {
 		lock.withLock { pending.contains(budget) }
@@ -284,6 +295,14 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock { schedules[budget] = schedule }
 	}
 
+	public func snapshotRetention(for budget: URL) -> Retention? {
+		lock.withLock { retentions[budget] }
+	}
+
+	public func setSnapshotRetention(_ retention: Retention, for budget: URL) {
+		lock.withLock { retentions[budget] = retention }
+	}
+
 	public func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
 		lock.withLock { packets["\(budget.path)|\(year)"] }
 	}
@@ -296,9 +315,11 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock {
 			collapsed[budget] = nil
 			pinned[budget] = nil
+			columnWidths[budget] = nil
 			pending.remove(budget)
 			ownFolders[budget] = nil
 			schedules[budget] = nil
+			retentions[budget] = nil
 			packets = packets.filter { !$0.key.hasPrefix("\(budget.path)|") }
 		}
 	}

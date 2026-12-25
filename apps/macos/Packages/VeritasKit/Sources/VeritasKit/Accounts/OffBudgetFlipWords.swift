@@ -47,12 +47,12 @@ public enum OffBudgetFlipWords {
 		return "\(change.rows) \(noun) (\(format.amount(change.amount))) \(one ? "becomes" : "become") \(outcome(change.outcome, singular: one))"
 	}
 
-	/// "1 categorized entry (90.00) in SL stops counting in its envelope".
+	/// "1 entry with an envelope (90.00) in SL stops counting in its envelope".
 	public static func envelope(_ preview: OffBudgetFlipPreview, format: MoneyFormat) -> String? {
 		let count = preview.envelopeEntries
 		guard count > 0 else { return nil }
 		let one = count == 1
-		let noun = one ? "categorized entry" : "categorized entries"
+		let noun = one ? "entry with an envelope" : "entries with an envelope"
 		let verb = preview.toOffBudget ? (one ? "stops" : "stop") : (one ? "starts" : "start")
 		return "\(count) \(noun) (\(format.amount(preview.envelopeAmount))) in \(preview.accountName) \(verb) counting in \(one ? "its envelope" : "their envelopes")"
 	}

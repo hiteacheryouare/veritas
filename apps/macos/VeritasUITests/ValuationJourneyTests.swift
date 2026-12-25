@@ -89,8 +89,8 @@ final class ValuationJourneyTests: XCTestCase {
 	func testAStatementImportShowsItsCashLegsAndValueAndSavesBoth() {
 		// VAL-10.5: the stub's statement has two cash legs and a value on Oct 31.
 		let app = openBrokerage()
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import Transactions…"].click()
+		app.menuBars.menuBarItems["Transactions"].click()
+		app.menuItems["Import Bank File…"].click()
 		let sheet = app.descendants(matching: .any)["sheet.import"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		XCTAssertTrue(sheet.staticTexts["Value on Oct 31, 2026"].waitForExistence(timeout: 5))
@@ -111,10 +111,10 @@ final class ValuationJourneyTests: XCTestCase {
 
 	@MainActor
 	func testMovingMoreThanTheValueOutAsksForTheValueAfterIt() {
-		// VAL-8.4: Brokerage was last stated at 34,685.00.
+		// VAL-8.4: Brokerage was last stated at 31,800.00.
 		let app = openBrokerage()
 		app.menuButtons["register.more"].click()
-		app.menuItems["Move money"].click()
+		app.menuItems["Move Money"].click()
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.popUpButtons["moveMoney.to"].click()
@@ -127,10 +127,10 @@ final class ValuationJourneyTests: XCTestCase {
 		sheet.buttons["moveMoney.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 
-		let prompt = app.sheets.containing(.button, identifier: "valueBelowZero.update").firstMatch
+		let prompt = app.takeoverConfirm
 		XCTAssertTrue(prompt.waitForExistence(timeout: 5))
 		XCTAssertTrue(prompt.staticTexts["This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"].exists)
-		XCTAssertEqual(prompt.buttons["valueBelowZero.update"].label, "Update value…")
+		XCTAssertEqual(prompt.buttons["valueBelowZero.update"].label, "Update Value…")
 		XCTAssertEqual(prompt.buttons["valueBelowZero.continue"].label, "Continue")
 		attachScreenshot(of: app, named: "value-below-zero")
 		prompt.buttons["valueBelowZero.update"].click()
@@ -138,6 +138,26 @@ final class ValuationJourneyTests: XCTestCase {
 		XCTAssertTrue(update.waitForExistence(timeout: 5))
 		XCTAssertTrue(update.staticTexts["Update value: Brokerage"].exists)
 		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	/// VAL-12.6: a valued account's difference is fixed with Update Value, so
+	/// Reconcile offers that and never the adjustment the core refuses.
+	@MainActor
+	func testReconcilingAValuedAccountOffersUpdateValue() {
+		let app = openBrokerage()
+		app.menuButtons["register.more"].click()
+		app.menuItems["Reconcile"].click()
+		let bar = app.descendants(matching: .any)["reconcile.bar"]
+		XCTAssertTrue(bar.waitForExistence(timeout: 5))
+		let statement = bar.textFields["reconcile.statement"]
+		statement.click()
+		statement.typeKey("a", modifierFlags: .command)
+		statement.typeText("1\r")
+		XCTAssertTrue(bar.descendants(matching: .any)["reconcile.difference"].waitForExistence(timeout: 5))
+		XCTAssertFalse(bar.buttons["reconcile.adjust"].exists, "no adjustment on a valued account")
+		XCTAssertTrue(bar.staticTexts["reconcile.valueHint"].exists, "the bar says uncleared transactions can still leave a difference")
+		bar.buttons["reconcile.updateValue"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["sheet.updateValue"].waitForExistence(timeout: 5))
 	}
 
 	@MainActor

@@ -1,0 +1,105 @@
+---
+import coinSvg from "../../../../../design/brand/svg/coin.svg?raw";
+import { inlineSvg } from "../../lib/svg.ts";
+import { withBase } from "../../lib/url.ts";
+
+const coin = inlineSvg(coinSvg, { class: "coin", "aria-hidden": "true" });
+const repo = "https://github.com/hiteacheryouare/veritas";
+
+const columns = [
+  {
+    title: "Veritas",
+    links: [
+      { label: "Download", href: withBase("/download/") },
+      { label: "Privacy", href: withBase("/privacy/") },
+      { label: "Source code", href: repo },
+      { label: "Report a problem", href: `${repo}/issues/new` },
+    ],
+  },
+  {
+    title: "Guide",
+    links: [
+      { label: "Set up your first budget", href: withBase("/guide/getting-started/") },
+      { label: "Budget a month", href: withBase("/guide/budget-a-month/") },
+      { label: "Import from Actual Budget", href: withBase("/guide/import-from-actual/") },
+      { label: "Keyboard shortcuts", href: withBase("/guide/keyboard-shortcuts/") },
+      { label: "Troubleshooting", href: withBase("/guide/troubleshooting/") },
+    ],
+  },
+  {
+    title: "Learn",
+    links: [
+      { label: "The budget that adds up to zero", href: withBase("/learn/zero-sum-budgeting/") },
+      { label: "All articles", href: withBase("/learn/") },
+    ],
+  },
+];
+---
+
+<footer class="site-footer">
+  <div class="inner">
+    <a class="mark" href={withBase("/")} aria-label="Veritas home" set:html={coin} />
+    {columns.map((c) => (
+      <nav aria-label={c.title}>
+        <h2>{c.title}</h2>
+        <ul>
+          {c.links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+        </ul>
+      </nav>
+    ))}
+  </div>
+  <p class="fine">Veritas is an independent project and isn't affiliated with Actual Budget, YNAB or Apple.</p>
+</footer>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .site-footer {
+    --focus: var(--mint);
+
+    background: var(--indigo);
+    color: var(--on-indigo);
+    padding: 3.5rem max(1rem, calc((100% - 77.5rem) / 2)) 2.5rem;
+    font-size: 0.98rem;
+  }
+
+  .inner {
+    display: grid;
+    grid-template-columns: 1fr repeat(3, minmax(0, 13rem));
+    gap: 2rem 3rem;
+
+    @include below(860px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    @include below(560px) { grid-template-columns: 1fr 1fr; }
+  }
+
+  .mark {
+    color: var(--on-indigo);
+    line-height: 0;
+
+    @include below(860px) { grid-column: 1 / -1; }
+
+    :global(.coin) { width: 2.5rem; height: 2.5rem; }
+  }
+
+  h2 {
+    margin: 0 0 0.75rem;
+    font-size: 0.98rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.3;
+  }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  li + li { margin-top: 0.45rem; }
+
+  a { color: var(--on-indigo-soft); text-decoration: none; line-height: 1.35; }
+  a:hover { color: var(--on-indigo); text-decoration: underline; text-underline-offset: 0.2em; }
+
+  .fine {
+    margin: 3rem 0 0;
+    padding-top: 1.5rem;
+    border-top: 1px solid color-mix(in srgb, var(--on-indigo) 20%, transparent);
+    color: var(--on-indigo-soft);
+    font-size: 0.9rem;
+  }
+</style>

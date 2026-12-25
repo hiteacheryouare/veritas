@@ -29,7 +29,7 @@ struct UpgradeScreenshotTests {
 		model.step = .overview
 		let overview = try DrawnText.texts(in: UpgradeSheet(model: model, format: workspace.format), size: CGSize(width: 560, height: 320))
 		#expect(overview.contains("1 envelope that looks like a goal"))
-		#expect(overview.contains("1 category marked as debt or savings"))
+		#expect(overview.contains("1 envelope marked as debt or savings"))
 		#expect(!overview.contains("Nothing changes until you confirm."), "Ryan: no reassurance lines")
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "overview")
 		model.step = .accounts
@@ -44,8 +44,7 @@ struct UpgradeScreenshotTests {
 		// The Confirm step scrolls, and a scroll view draws nothing for DrawnText, so its words are read from the model.
 		let goal = try #require(model.confirming.first { $0.key == "goal:vacation" }?.goalPreview)
 		let lines = UpgradeWords.goalLines(goal, format: workspace.format)
-		#expect(lines.contains("The Goals screen lists the goal."), "MIG-2.4")
-		#expect(lines.contains { $0.hasPrefix("It suggests") && $0.contains("8 months") })
+		#expect(lines.contains { $0.hasPrefix("The Goals screen lists it with a suggested") && $0.contains("8 months") }, "MIG-2.4")
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "confirm", size: CGSize(width: 560, height: 520))
 	}
 
@@ -55,7 +54,7 @@ struct UpgradeScreenshotTests {
 		#expect(row.detected.accountType == .loan)
 		let vehicle = try #require(row.chosen.choices.first { $0.code == "vehicle" })
 		await model.choose(vehicle, for: row)
-		#expect(model.accountChangeLines == ["Car loan changes from Loan to Investment or other asset and is listed under Investments & Other assets."])
+		#expect(model.accountChangeLines == ["Car loan changes from Loan to Investment or other asset and is listed under Investments & other assets."])
 		let sameType = try #require(row.chosen.choices.first { $0.code == "auto_loan" })
 		await model.choose(sameType, for: model.accountRows.first { $0.detected.accountId == "carloan" } ?? row)
 		#expect(model.accountChangeLines == ["Car loan is labeled Auto loan and stays under Loans."], "MIG-11.4: only the label changes")

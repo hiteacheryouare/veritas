@@ -1,0 +1,84 @@
+---
+title: Envelopes and groups
+description: Add, rename, reorder and hide envelopes and groups, keep notes on them, and retire an envelope without losing its history.
+section: guide
+group: budget
+order: 4
+updated: 2026-12-20
+faq:
+  - q: What's the difference between hiding and archiving an envelope?
+    a: Hide is a switch you can flip back any time, and the envelope's budget still counts. Archive is what Veritas offers when you try to delete an envelope that has history. It hides the envelope too, and keeps every transaction and budgeted amount where it was so your reports stay correct.
+  - q: Can I delete an envelope for good?
+    a: Only if you move its history somewhere first. An envelope with no transactions and no budget deletes straight away. One with history asks you to archive it, or to choose another envelope to take its transactions and budget before it's deleted.
+  - q: Can I add an envelope to the income group?
+    a: Not from the Budget screen. Income envelopes receive money rather than hold it, so the income group's menu doesn't offer New Envelope…. Budgets imported from Actual or YNAB bring their income envelopes with them.
+  - q: Do hidden envelopes show up in reports?
+    a: Yes. Hidden and archived envelopes stay in every report and are marked as hidden, because the money really was spent there.
+related:
+  - guide/budget-a-month
+  - guide/move-budget
+  - guide/goals
+  - guide/working-with-actual
+---
+
+The envelopes you start with are a guess. A month or two in, you'll know which ones you never use, which ones should be split in two, and which ones belong together. This article covers changing the shape of your budget: adding, renaming, moving, hiding and retiring envelopes and the groups that hold them.
+
+Almost everything here lives in two context menus. Right-click an envelope's name for the envelope's menu, or right-click a group's heading for the group's.
+
+## Add a group or an envelope
+
+To add a group, press **New Group** under the last group on the Budget screen, type a name and press **Add Group**. The new group goes at the bottom.
+
+To add an envelope, right-click the group it belongs in and choose **New Envelope…**. Type a name and press **Add Envelope**. It joins the end of that group with nothing budgeted.
+
+Groups are only for organizing. They don't hold money of their own, and the Budget screen shows each group's totals so you can see a whole area of spending at once. Common setups group by how often a cost comes up (Monthly bills, Everyday, Once in a while) or by what it's for (Home, Car, Kids). Use whichever makes the screen easier for you to read.
+
+<Screenshot name="envelope-menu" alt="An envelope's context menu with Edit Budgeted Amount, Roll Over Overspending, Add Note, Move Up, Move Down, Rename, Change Emoji, Tax Bucket, Turn into Goal, Hide and Delete." />
+
+## Rename, emoji and order
+
+Choose **Rename…** from an envelope's menu, or **Rename Group…** from a group's, to change a name. The new name shows everywhere straight away, including in past transactions and reports, because they point to the envelope rather than copying its name.
+
+**Change Emoji…** puts an emoji in front of the envelope's name. It's a quick way to spot an envelope in a long list.
+
+**Tax Bucket** puts the envelope's transactions in one of the tax summary's totals, such as Medical or Charitable giving, or **None** to leave it out. [Statements and the tax summary](../statements-and-tax/#choose-the-buckets) explains how buckets and tags count.
+
+To change the order, drag an envelope up or down. Drop it on another group to move it there. Groups drag the same way by their headings. If you'd rather not drag, **Move Up** and **Move Down** in the envelope's menu move it one place at a time.
+
+Order matters for one thing beyond looks: Assign to Underfunded fills envelopes from the top down, so the envelopes you'd want covered first belong near the top.
+
+## Collapse groups
+
+Click a group's heading to collapse it so only its totals show, or <kbd>⌥</kbd>-click to collapse or expand every group at once. The group's menu has **Collapse Group** and **Collapse All Groups**, and the matching Expand commands once they're collapsed. This is handy when you're working on one area and want the rest out of the way.
+
+## Notes
+
+Envelopes and groups can each carry a note, which is a good place for the reason behind an amount ("Car insurance renews in June, $612") or for a reminder of what belongs in the envelope.
+
+Choose **Add Note…** from the menu, write the note and press **Save Note**. A note icon appears next to the name. Point at it to read the note, and click it to edit. Notes accept the same Markdown as Actual Budget, so lists, bold text and links all work, and Actual shows the same notes if you open the budget there.
+
+## Hide an envelope or a group
+
+Choose **Hide** from an envelope's menu, or **Hide Group** from a group's, when you don't want to see it every day. A hidden envelope keeps its money and its history. Its budget still counts in Budgeted, and anything spent from it still shows in reports.
+
+To see hidden envelopes again, choose View › Show Hidden Envelopes (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>H</kbd>). They appear in their places, drawn faded, and you can choose **Show** from the menu to bring one back for good.
+
+Hidden envelopes are left out of Assign to Underfunded. The To Budget popover says how many it skipped, so a hidden envelope doesn't quietly stay short.
+
+## Delete or archive an envelope
+
+Choose **Delete…** from an envelope's menu. What happens next depends on whether it has a history.
+
+If the envelope has no transactions and has never had money budgeted, Veritas asks "Delete Groceries? It has no transactions or budget." and deletes it when you confirm.
+
+If it has any history, deleting it would change your past. Every transaction in it would need somewhere to go, and the budget amounts it held would disappear from old months. So Veritas offers **Archive** first, with a count such as "Because it has 214 transactions and budget in 18 months, archiving hides it from the budget instead of deleting it." Archiving hides the envelope and keeps every transaction and budgeted amount exactly where it was, so last year's reports read the same as they did before.
+
+If you really do want it gone, choose **Delete and Move History…** instead. Pick the envelope that should take its transactions and budget under Move to, turn on the switch that says you understand it will be deleted for good, and press **Delete and Move History**. If the move would change which tax bucket some of that spending counts in, the sheet warns you before you commit.
+
+<Tip>
+Deleting with Delete and Move History… re-files every transaction in the old envelope. Months you've already reconciled or reported on will show that spending under the new envelope from then on. Archive is almost always the better choice, and it's the one Veritas puts first.
+</Tip>
+
+## Turn an envelope into a goal
+
+An envelope you're filling toward a total, like a new laptop or a trip, can become a goal. Choose **Turn into Goal…**, set the target amount and, if you like, a date. The envelope keeps its history and budget, and Veritas starts showing progress and a monthly suggestion. The [goals article](../goals/) covers the rest.

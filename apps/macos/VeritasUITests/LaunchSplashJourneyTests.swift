@@ -9,7 +9,8 @@ final class LaunchSplashJourneyTests: XCTestCase {
 
 	@MainActor
 	func testTheFirstLaunchDrawsOnThenLandsOnTheEmptyState() {
-		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES"])
+		// The draw-on is nearly over by the time the app answers its first query, so it holds a few seconds.
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES", "-VeritasSplashHold", "4"])
 		let splash = app.descendants(matching: .any)["launchSplash"]
 		XCTAssertTrue(splash.waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "launch-draw-on")

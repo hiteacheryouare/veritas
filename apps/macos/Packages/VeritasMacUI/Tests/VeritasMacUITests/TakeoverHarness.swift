@@ -1,0 +1,205 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasDesign
+import VeritasKit
+@testable import VeritasMacUI
+
+/// A window that hosts a view inside a real `TakeoverHost` and takes keys and
+/// clicks the way AppKit delivers them: key equivalents first, then the first
+/// responder; clicks through `sendEvent` at a point in the window. It is
+/// invisible and ignores the real pointer, so it can run beside UI tests.
+@MainActor
+final class TakeoverWindow {
+	let center = TakeoverCenter()
+	let window: NSWindow
+	let host: NSView
+
+	init(size: CGSize = CGSize(width: 1000, height: 700), @ViewBuilder content: () -> some View) {
+		let view = TakeoverHost(center: center) {
+			content()
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+		}
+		.frame(width: size.width, height: size.height)
+		let host = NSHostingView(rootView: view)
+		host.frame = CGRect(origin: .zero, size: size)
+		window = KeyWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.animationBehavior = .none
+		window.isReleasedWhenClosed = false
+		window.alphaValue = 0
+		window.ignoresMouseEvents = true
+		window.contentView = host
+		self.host = host
+		window.orderFrontRegardless()
+		host.layoutSubtreeIfNeeded()
+	}
+
+	func close() {
+		window.orderOut(nil)
+		window.close()
+	}
+
+	/// Lets SwiftUI run its updates and transactions.
+	func settle(_ seconds: Double = 0.15) async {
+		let end = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
+		while ContinuousClock.now < end {
+			host.layoutSubtreeIfNeeded()
+			try? await Task.sleep(for: .milliseconds(10))
+		}
+	}
+
+	/// Waits for `condition`. The default is long because a loaded CI runner queues main-actor work for minutes;
+	/// a check that something stays false passes its own short timeout.
+	func until(_ timeout: Double = 60, _ condition: () -> Bool) async -> Bool {
+		let end = ContinuousClock.now + .milliseconds(Int(timeout * 1000))
+		while !condition(), ContinuousClock.now < end {
+			host.layoutSubtreeIfNeeded()
+			try? await Task.sleep(for: .milliseconds(10))
+		}
+		return condition()
+	}
+
+	enum Key {
+		case escape, `return`
+
+		var characters: String {
+			switch self {
+			case .escape: "\u{1b}"
+			case .return: "\r"
+			}
+		}
+
+		var code: UInt16 {
+			switch self {
+			case .escape: 53
+			case .return: 36
+			}
+		}
+	}
+
+	/// Presses a key as NSApplication would: as a key equivalent, then to the first responder.
+	func press(_ key: Key) async {
+		for type in [NSEvent.EventType.keyDown, .keyUp] {
+			let event = NSEvent.keyEvent(
+				with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+				windowNumber: window.windowNumber, context: nil, characters: key.characters,
+				charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code
+			)!
+			if type == .keyDown, window.performKeyEquivalent(with: event) { continue }
+			window.sendEvent(event)
+		}
+		await settle()
+	}
+
+	/// Types into whatever text view is editing, as the field editor receives keys.
+	func type(_ text: String) async throws {
+		try #require(await until { self.window.firstResponder is NSTextView }, "a text field is focused: \(String(describing: window.firstResponder))")
+		let editor = try #require(window.firstResponder as? NSTextView)
+		editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+		await settle()
+	}
+
+	/// Focuses the text field whose placeholder or current text is `label`.
+	func focusField(_ label: String) async throws {
+		let field = try #require(Self.textField(in: host) { $0.placeholderString == label || $0.stringValue == label }, "a field \(label)")
+		#expect(window.makeFirstResponder(field))
+		await settle()
+	}
+
+	/// Waits for the dialog's first field to take focus. Under a loaded parallel run the
+	/// dialog's own focus can arrive late, so after a while this clicks into that field instead.
+	func waitForTextFocus() async throws {
+		let isEditing = { (self.window.firstResponder as? NSTextView)?.superview != nil }
+		if !(await until(5, isEditing)) {
+			let field = try #require(Self.textField(in: host) { _ in true }, "an editable field")
+			window.makeFirstResponder(field)
+		}
+		try #require(await until(60, isEditing), "a field took focus: \(String(describing: window.firstResponder))")
+	}
+
+	/// Clicks into the first amount field, as a person does after typing the payee.
+	func focusAmountField() async throws {
+		let field = try #require(Self.views(in: host, of: FocusingTextField.self).first, "an amount field")
+		#expect(window.makeFirstResponder(field))
+		await settle()
+	}
+
+	/// Replaces everything in the focused field.
+	func selectAllAndType(_ text: String) async throws {
+		let editor = try #require(window.firstResponder as? NSTextView)
+		editor.selectAll(nil)
+		try await type(text)
+	}
+
+	/// Focuses the first text field that isn't an amount field, such as a name or a rule's text.
+	/// Under a loaded run the dialog can drop that focus, so it is given again until it holds.
+	func focusFirstPlainField() async throws {
+		let field = try #require(Self.textField(in: host) { !($0 is FocusingTextField) }, "a plain text field")
+		let isEditing = { (self.window.firstResponder as? NSTextView)?.delegate === field }
+		let held = await until {
+			if !isEditing() { self.window.makeFirstResponder(field) }
+			return isEditing()
+		}
+		try #require(held, "the field took focus: \(String(describing: window.firstResponder))")
+		await settle()
+	}
+
+	func scrollViews() -> [NSScrollView] {
+		Self.views(in: host, of: NSScrollView.self)
+	}
+
+	static func views<T: NSView>(in view: NSView, of type: T.Type) -> [T] {
+		var found: [T] = []
+		if let match = view as? T { found.append(match) }
+		for subview in view.subviews { found += views(in: subview, of: type) }
+		return found
+	}
+
+	static func textField(in view: NSView, where match: (NSTextField) -> Bool) -> NSTextField? {
+		if let field = view as? NSTextField, field.isEditable, match(field) { return field }
+		for subview in view.subviews {
+			if let found = textField(in: subview, where: match) { return found }
+		}
+		return nil
+	}
+}
+
+/// Counts as the key window without activating the test process, so a click is
+/// handled as a click rather than as the one that brings the window forward.
+/// It never takes key or main from AppKit: on CI, where windows really become key,
+/// parallel suites passed key between their windows, and a field a test had just
+/// focused lost its focus to the window.
+final class KeyWindow: NSWindow {
+	override var isKeyWindow: Bool { true }
+	override var canBecomeKey: Bool { false }
+	override var canBecomeMain: Bool { false }
+}
+
+/// A dialog that opens as soon as the window shows, and stays closed once closed.
+struct PresentedOnce<Content: View>: View {
+	let size: TakeoverSize
+	@ViewBuilder let content: () -> Content
+	@State private var isPresented = true
+
+	var body: some View {
+		Color.clear.takeover(isPresented: $isPresented, size: size, content: content)
+	}
+}
+
+/// A workspace on a fresh import of fixtures/synthetic/all-features, closed and deleted afterwards.
+@MainActor
+func withAllFeaturesBudget(_ body: (WorkspaceModel) async throws -> Void) async throws {
+	let budgets = URL.temporaryDirectory.appending(path: "veritas-takeover-\(UUID().uuidString)", directoryHint: .isDirectory)
+	defer { try? FileManager.default.removeItem(at: budgets) }
+	let (library, panels) = RealBudgets.library(in: budgets)
+	let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: panels)
+	await workspace.importActualZip(RealBudgets.fixture("all-features"))
+	do {
+		try #require(workspace.phase == .open)
+		try await body(workspace)
+	} catch {
+		await workspace.closeBudget()
+		throw error
+	}
+	await workspace.closeBudget()
+}

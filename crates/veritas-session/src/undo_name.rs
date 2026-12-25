@@ -138,8 +138,8 @@ undo_names! {
 	ChangeSymbolPosition => "Change Symbol Position",
 	ChangeSymbolSpacing => "Change Symbol Spacing",
 	ChangeTaxBucket => "Change Tax Bucket",
+	ChangeTaxBuckets => "Change Tax Buckets",
 	ChangeTaxTag => "Change Tax Tag",
-	ChangeTypicalDeposit => "Change Typical Deposit",
 
 	SetTagColor => "Set Tag Color",
 	CreateTag => "Create Tag",
@@ -154,10 +154,10 @@ undo_names! {
 	EditEvent => "Edit Event",
 	RemoveEvent => "Remove Event",
 
-	ImportProposal => "Import Proposal",
+	ImportProposal => "Add Suggestion",
 	ApproveChange => "Approve Change",
-	RejectChange => "Reject Change",
-	RemoveProposal => "Remove Proposal",
+	RejectChange => "Dismiss Change",
+	RemoveProposal => "Remove Suggestion",
 
 	UpgradeToVeritasFeatures => "Upgrade to Veritas Features",
 	RevertUpgrade => "Revert Upgrade",
@@ -232,7 +232,6 @@ mod tests {
 			"Pause",
 			"Post",
 			"Record",
-			"Reject",
 			"Remove",
 			"Rename",
 			"Reopen",

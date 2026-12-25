@@ -2,19 +2,28 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// The card for the moment being looked at, with amounts and names off until
-/// turned on. Saving writes the card as it shows here.
+/// The card for the moment being looked at, or the whole wall, with amounts
+/// and names off until turned on. Saving writes the picture as it shows here.
 struct WrappedShareSheet: View {
 	let card: WrappedShareCard
 	let workspace: WorkspaceModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	private static let preview: CGFloat = 0.6
+	private static let wallPreview: CGFloat = 0.3
 
 	var body: some View {
 		@Bindable var card = card
-		VStack(spacing: Spacing.s4) {
-			if let moment = card.moment {
+		TakeoverDialog(card.title) {
+			VStack(spacing: Spacing.s4) {
+			if card.isWall {
+				WrappedExport.wall(card.wallMoments, year: card.year, credit: card.credit)
+					.scaleEffect(Self.wallPreview)
+					.frame(width: WrappedCanvas.wall.width * Self.wallPreview, height: WrappedCanvas.wall.height * Self.wallPreview)
+					.clipShape(RoundedRectangle(cornerRadius: 14))
+					.shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+					.accessibilityIdentifier("wrapped.share.wall")
+			} else if let moment = card.moment {
 				WrappedMomentView(moment: moment, style: .card(credit: card.credit))
 					.frame(width: WrappedCanvas.card.width, height: WrappedCanvas.card.height)
 					.scaleEffect(Self.preview)
@@ -31,24 +40,20 @@ struct WrappedShareSheet: View {
 					.disabled(!card.hasNames)
 					.accessibilityIdentifier("wrapped.share.names")
 			}
-			.toggleStyle(.switch)
+			.toggleStyle(.switch).veritasToggle()
 			.frame(maxWidth: .infinity, alignment: .leading)
-			HStack {
-				Spacer()
-				Button("Done") { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("wrapped.share.done")
-				Button("Save Image…") {
-					Task { await WrappedExport.savePNG(card: card, workspace: workspace) }
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.accessibilityIdentifier("wrapped.share.save")
 			}
+		} footer: {
+			Button("Done") { dismiss() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("wrapped.share.done")
+			Button("Save Image…") {
+				Task { await WrappedExport.savePNG(card: card, workspace: workspace) }
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.accessibilityIdentifier("wrapped.share.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: WrappedCanvas.card.width * Self.preview + Spacing.s5 * 2)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("wrapped.share.sheet")
 	}

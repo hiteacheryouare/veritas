@@ -18,51 +18,39 @@ struct RuleEditorSheet: View {
 	private var today: String { WorkspaceModel.today() }
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			HStack {
-				Text(editing.isNew ? "New rule" : "Edit rule")
-					.font(.text(.title, weight: .semibold))
-			}
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s4) {
-					conditions
-					actions
-					ForEach(editing.splitLines, id: \.self) { line in
-						splitLine(line)
-					}
-					MoreOptions(identifier: "ruleEditor.more", isExpanded: $showsMore) {
-						advanced
-					}
+		TakeoverDialog(editing.isNew ? "New rule" : "Edit rule") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				conditions
+				actions
+				ForEach(editing.splitLines, id: \.self) { line in
+					splitLine(line)
 				}
-				.padding(.bottom, Spacing.s1)
+				MoreOptions(identifier: "ruleEditor.more", isExpanded: $showsMore) {
+					advanced
+				}
+				if let problem = editing.problem {
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("ruleEditor.problem")
+				}
 			}
-			.frame(maxHeight: 520)
-			.fixedSize(horizontal: false, vertical: true)
-			if let problem = editing.problem {
-				ProblemNote(text: problem)
-					.accessibilityIdentifier("ruleEditor.problem")
-			}
-			HStack {
-				Button("Apply to existing…", action: preview)
-					.buttonStyle(.secondary)
-					.disabled(model.isPreviewing)
-					.accessibilityIdentifier("ruleEditor.applyToExisting")
-				Spacer()
-				Button("Cancel", role: .cancel) { model.cancelEditing() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("ruleEditor.cancel")
-				Button("Save", action: save)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("ruleEditor.save")
-			}
+		} footer: {
+			Button("Apply to Existing…", action: preview)
+				.buttonStyle(.secondary)
+				.disabled(model.isPreviewing)
+				.accessibilityIdentifier("ruleEditor.applyToExisting")
+			Spacer()
+			Button("Cancel", role: .cancel) { model.cancelEditing() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("ruleEditor.cancel")
+			Button("Save", action: save)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("ruleEditor.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 680)
-		.sheet(isPresented: Binding(get: { model.applying != nil }, set: { if !$0 { model.applying = nil } })) {
+		.takeover(isPresented: Binding(get: { model.applying != nil }, set: { if !$0 { model.applying = nil } }), size: .large) {
 			RuleApplySheet(model: model)
 		}
+		.tracksUnsavedEdits([editing.draft])
 		.containerIdentifier("sheet.ruleEditor")
 	}
 
@@ -137,7 +125,7 @@ struct RuleEditorSheet: View {
 		GroupedRows {
 			LabeledRow("Stage") {
 				HStack(spacing: Spacing.s2) {
-					WhatsThis("Stage", "Rules run in three stages, one after another: Pre, Default, then Post.")
+					WhatsThis("Stage", "Rules run in three stages: every Before rule first, then Default, then After.")
 					Picker("Stage", selection: draft(\.stage)) {
 						ForEach(RulesScreen.stages, id: \.self) { stage in
 							Text(RuleWords.stage(stage)).tag(stage)
@@ -148,11 +136,11 @@ struct RuleEditorSheet: View {
 				}
 			}
 			Divider().padding(.leading, Spacing.s4)
-			LabeledRow("Split across categories") {
+			LabeledRow("Split across envelopes") {
 				Button {
 					change { $0.addSplitLine() }
 				} label: {
-					Label("Add a split", systemImage: "plus")
+					Label("Add a Split", systemImage: "plus")
 				}
 				.buttonStyle(.secondary)
 				.controlSize(.small)
@@ -171,7 +159,7 @@ struct RuleEditorSheet: View {
 				Text("Split \(line)")
 					.font(.text(.heading, weight: .semibold))
 				Spacer()
-				Button("Remove split \(line)") { change { $0.removeSplitLine(line) } }
+				Button("Remove Split \(line)") { change { $0.removeSplitLine(line) } }
 					.buttonStyle(.accentLink)
 					.accessibilityIdentifier("ruleEditor.split.\(line).remove")
 			}
@@ -346,8 +334,8 @@ struct RuleValueEditor: View {
 			dayPicker(String(format: "%04d-01-01", year))
 		case .bool(let flag):
 			Picker("Value", selection: Binding(get: { flag }, set: { value = .bool(value: $0) })) {
-				Text("true").tag(true)
-				Text("false").tag(false)
+				Text(RuleWords.yesOrNo(true)).tag(true)
+				Text(RuleWords.yesOrNo(false)).tag(false)
 			}
 			.labelsHidden()
 			.fixedSize()
@@ -406,7 +394,7 @@ private struct ActualRunsField: View {
 				.veritasField()
 				.labelsHidden()
 				.lineLimit(1...4)
-			Text("Veritas does not run this. Actual does.")
+			Text("Actual works this out when it runs the rule.")
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
 		}
@@ -528,7 +516,7 @@ private struct FlowTokens<Adder: View>: View {
 				Button {
 					remove(item.id)
 				} label: {
-					HStack(spacing: 2) {
+					HStack(spacing: Spacing.s0) {
 						Text(item.name).lineLimit(1)
 						Image(systemName: "xmark").imageScale(.small).foregroundStyle(.textSecondary)
 					}

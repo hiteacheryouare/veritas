@@ -684,6 +684,59 @@ struct DocumentConflictTests {
 		await model.closeBudget()
 	}
 
+	/// Go › Back and Forward after another Mac's save: the reload puts the
+	/// person back on the page they were on, and the pages behind and ahead of
+	/// it are still where they were.
+	@MainActor
+	@Test func aReloadFromAnotherMacsSaveKeepsBackAndForward() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let checking = try #require(model.overview?.accounts.first { $0.name == "Checking" })
+		model.go(to: .screen(.budget))
+		model.go(to: .account(id: checking.id))
+		model.go(to: .screen(.bills))
+		model.go(to: .screen(.goals))
+		model.goBack()
+		#expect(model.destination == .screen(.bills))
+		let back = model.backHistory
+		let forward = model.forwardHistory
+
+		let session = try #require(model.session)
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		await model.refresh()
+		await model.reloadSettled()
+		try #require(model.session !== session, "loaded again")
+
+		#expect(model.destination == .screen(.bills), "the reload keeps the page")
+		#expect(model.backHistory == back)
+		#expect(model.forwardHistory == forward)
+		model.goBack()
+		#expect(model.destination == .account(id: checking.id))
+		await model.closeBudget()
+	}
+
+	/// A window opens on the page it showed last (WorkspaceWindow's `.task`
+	/// shows the stored page, then restores the budget). The person has seen
+	/// one page this launch, so there's nothing to go back to.
+	@MainActor
+	@Test func aWindowRestoredOnItsLastPageHasNothingToGoBackTo() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		let stored: Destination = Destination.start == .screen(.bills) ? .screen(.goals) : .screen(.bills)
+		model.go(to: stored)
+		#expect(await model.restore(document: file))
+		#expect(model.destination == stored)
+		#expect(!model.canGoBack, "Back would show \(model.backHistory)")
+		await model.closeBudget()
+	}
+
 	/// An edit sent once the window started closing is refused out loud:
 	/// never taken in after the closing save and then lost.
 	/// The hook only sends the edit: blocking it until the edit finished
@@ -1092,7 +1145,7 @@ struct DocumentConflictTests {
 		let session = try await library.open(document: file)
 		let overview = try await session.overview()
 		#expect(overview.documentNotice == .cloudConflict(name: "Household"))
-		#expect(overview.documentNotice?.message == "iCloud kept another version of Household.veritas, so Veritas stopped saving to it.")
+		#expect(overview.documentNotice?.message == "iCloud kept another version of Household.veritas, so we stopped saving to it.")
 		#expect(overview.conflict?.other.device == "Other Mac")
 		try await add("From this Mac", to: session)
 		#expect(await saved(session) == .stopped(.cloudConflict(name: "Household")))
@@ -2376,7 +2429,7 @@ struct DocumentConflictTests {
 		for (target, bytes) in [(setAside, setAsideBytes), (older, olderBytes)] {
 			panels.savesElsewhereAt = target
 			await model.saveElsewhere()
-			#expect(model.alert?.message == "\(target.lastPathComponent) holds a version of Household, so Veritas won't save over it. Choose another name.")
+			#expect(model.alert?.message == "\(target.lastPathComponent) holds a version of Household, so we won't save over it. Choose another name.")
 			#expect(try Data(contentsOf: target) == bytes, "\(target.lastPathComponent) is untouched")
 			#expect(model.overview?.documentNotice == .missing(name: "Household"))
 			model.alert = nil
@@ -2402,7 +2455,7 @@ struct DocumentConflictTests {
 		try halfSynced.write(to: there)
 		panels.savesElsewhereAt = there
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Veritas can't read Household, synced.veritas. It may be a version of Household that hasn't finished syncing, so Veritas won't save over it. Choose another name.")
+		#expect(model.alert?.message == "We can't read Household, synced.veritas, and it may be a version of Household that hasn't finished syncing, so we won't save over it. Choose another name.")
 		#expect(try Data(contentsOf: there) == halfSynced)
 		#expect(model.overview?.documentNotice == .missing(name: "Household"))
 		model.alert = nil
@@ -2414,7 +2467,7 @@ struct DocumentConflictTests {
 			try halfSynced.write(to: arriving)
 		}
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Veritas can't read Household, arriving.veritas. It may be a version of Household that hasn't finished syncing, so Veritas won't save over it. Choose another name.")
+		#expect(model.alert?.message == "We can't read Household, arriving.veritas, and it may be a version of Household that hasn't finished syncing, so we won't save over it. Choose another name.")
 		#expect(try Data(contentsOf: arriving) == halfSynced)
 		#expect(model.overview?.documentNotice == .missing(name: "Household"))
 		model.alert = nil
@@ -2440,7 +2493,7 @@ struct DocumentConflictTests {
 			try setAsideBytes.write(to: empty)
 		}
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Household, moved.veritas holds a version of Household, so Veritas won't save over it. Choose another name.")
+		#expect(model.alert?.message == "Household, moved.veritas holds a version of Household, so we won't save over it. Choose another name.")
 		#expect(try Data(contentsOf: empty) == setAsideBytes, "the version that arrived is untouched")
 		#expect(model.overview?.documentNotice == .missing(name: "Household"), "the budget stays where it was")
 		model.alert = nil
@@ -2456,7 +2509,7 @@ struct DocumentConflictTests {
 			try listsBytes.write(to: groceries)
 		}
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Groceries.veritas changed while Veritas was saving, so it wasn't saved over. Choose Save As again.")
+		#expect(model.alert?.message == "Groceries.veritas changed while we were saving, so we didn't save over it. Choose Save As again.")
 		#expect(try Data(contentsOf: groceries) == listsBytes)
 		#expect(model.overview?.documentNotice == .missing(name: "Household"))
 		model.alert = nil
@@ -2725,7 +2778,7 @@ final class ManualLeaseClock: @unchecked Sendable {
 /// refresh() from inside one. A refresh that waited on itself hung here.
 extension DocumentConflictTests {
 	@MainActor
-	@Test(.timeLimit(.minutes(2)), arguments: 1...8)
+	@Test(.serialized, .timeLimit(.minutes(2)), arguments: 1...8)
 	func aReloadStormShowsEveryOtherMacSaveAndNeverHangs(seed: UInt64) async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
@@ -2767,6 +2820,100 @@ extension DocumentConflictTests {
 		#expect(try await accounts(session).sorted() == shown.sorted(), "the window shows a fresh read")
 		#expect(try await accounts(in: file).sorted() == shown.sorted(), "and that is the file")
 		await model.closeBudget()
+	}
+}
+
+/// The other Mac saves again and again, and while this Mac loads each save
+/// the sync service keeps swapping the file in, at no fixed point in the
+/// reload. Made mid-swap, the file's bookmark failed as if the file couldn't
+/// be opened, and the reload left the window with no budget open.
+extension DocumentConflictTests {
+	@MainActor
+	@Test(.timeLimit(.minutes(3)))
+	func aReloadWhileASyncServiceSwapsTheOtherMacsSaveInKeepsTheBudgetOpen() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		defer { files.beforeBookmark = nil }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		try #require(model.phase == .open)
+		let bookmarks = Locked(0)
+		files.beforeBookmark = { url in
+			guard DocumentOpening.sameFile(url, file) else { return }
+			var made = 0
+			bookmarks.update { $0 += 1; made = $0 }
+			// The sync service's writes aren't timed to this Mac's reads, so
+			// each bookmark lands at a different point in a swap.
+			usleep(useconds_t(made * 397 % 5_000))
+		}
+		for round in 1...8 {
+			let session = try #require(model.session)
+			let name = "Other \(round)"
+			let other = try await otherMac.open(document: file)
+			try await add(name, to: other)
+			await other.close()
+			let sync = SyncDelivery(of: try Data(contentsOf: file), to: file)
+			defer { sync.halt() }
+			await sync.swapped(atLeast: 1)
+			let before = sync.swaps
+			watching.send(.changed(file))
+			try await watch(session).idle()
+			await model.refresh()
+			await model.reloadSettled()
+			let during = sync.swaps - before
+			await sync.stop()
+			#expect(model.alert == nil, "round \(round): \(model.alert?.message ?? "")")
+			try #require(model.phase == .open, "round \(round): the window has no budget open")
+			try #require(model.session !== session, "round \(round): loaded again")
+			#expect(during > 0, "round \(round): the reload ran while the file was being swapped in")
+			let shown = model.overview?.accounts.map(\.name) ?? []
+			#expect(shown.contains(name), "round \(round): shown \(shown)")
+		}
+		#expect(bookmarks.value >= 8, "every reload made the file's bookmark")
+		#expect(model.conflict == nil)
+		let shown = try await accounts(try #require(model.session)).sorted()
+		#expect(try await accounts(in: file).sorted() == shown, "the window shows the file")
+		await model.closeBudget()
+	}
+}
+
+/// Swaps the same bytes in at `file` inside a coordinated write, over and
+/// over until stopped, as a sync service writes a file it is delivering.
+private final class SyncDelivery: Sendable {
+	private let running = Locked(true)
+	private let done = DispatchGroup()
+	private let count = Locked(0)
+
+	var swaps: Int { count.value }
+
+	init(of bytes: Data, to file: URL) {
+		let (running, done, count) = (running, done, count)
+		done.enter()
+		Thread {
+			defer { done.leave() }
+			let files = SystemDocumentFiles()
+			while running.value {
+				guard let temp = try? files.replacementDirectory(for: file) else { return }
+				let incoming = temp.appending(path: file.lastPathComponent)
+				if (try? bytes.write(to: incoming)) != nil, (try? files.replace(file, with: incoming) { _, _ in }) != nil {
+					count.update { $0 += 1 }
+				}
+				try? FileManager.default.removeItem(at: temp)
+			}
+		}.start()
+	}
+
+	func swapped(atLeast swaps: Int) async {
+		await eventually(every: .milliseconds(1)) { self.swaps >= swaps }
+	}
+
+	func halt() {
+		running.set(false)
+	}
+
+	func stop() async {
+		halt()
+		await withCheckedContinuation { wake in done.notify(queue: .global()) { wake.resume() } }
 	}
 }
 

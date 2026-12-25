@@ -23,30 +23,33 @@ struct ConditionsEditor: View {
 		ForEach(Array(conditions.indices), id: \.self) { index in
 			let condition = conditions[index]
 			if FilterChoices.isEditable(condition) {
-				// The value gets its own full-width line: beside two pickers it had no room in the 340pt report editor.
-				VStack(alignment: .leading, spacing: Spacing.s1) {
-					HStack(spacing: Spacing.s2) {
-						Picker("Field", selection: Binding(get: { condition.field }, set: { set(index, FilterChoices.setting($0, of: condition, today: WorkspaceModel.today())) })) {
-							ForEach(FilterChoices.all, id: \.field) { Text(FilterWords.field($0.field)).tag($0.field) }
+				// Remove trails the whole filter at its bottom, so Tab reaches it after the value.
+				HStack(alignment: .bottom, spacing: Spacing.s2) {
+					// The value gets its own line: beside two pickers it had no room in the 340pt report editor.
+					VStack(alignment: .leading, spacing: Spacing.s1) {
+						// Actual's longest operator names ("is greater than or equals") don't fit beside the field in the 340pt report editor.
+						ViewThatFits(in: .horizontal) {
+							HStack(spacing: Spacing.s2) {
+								fieldPicker(index, condition)
+								opPicker(index, condition)
+								Spacer(minLength: 0)
+							}
+							VStack(alignment: .leading, spacing: Spacing.s1) {
+								fieldPicker(index, condition)
+								opPicker(index, condition)
+							}
 						}
-						.labelsHidden()
-						.frame(width: 130)
-						Picker("Operator", selection: Binding(get: { condition.op }, set: { set(index, FilterChoices.setting($0, of: condition, today: WorkspaceModel.today())) })) {
-							ForEach(FilterChoices.choice(for: condition.field)?.ops ?? [], id: \.op) { Text(FilterWords.op($0.op, on: condition.field)).tag($0.op) }
-						}
-						.labelsHidden()
-						.frame(width: 130)
-						Spacer(minLength: 0)
-						removeButton(index)
+						FilterValueEditor(
+							value: Binding(get: { conditions[safe: index]?.value ?? .nothing }, set: { value in if conditions.indices.contains(index) { conditions[index].value = value } }),
+							field: condition.field,
+							kind: FilterChoices.choice(for: condition.field)?.valueKind(for: condition.op),
+							names: names,
+							style: style
+						)
+						.id("\(index).\(condition.field).\(condition.op)")
 					}
-					FilterValueEditor(
-						value: Binding(get: { conditions[safe: index]?.value ?? .nothing }, set: { value in if conditions.indices.contains(index) { conditions[index].value = value } }),
-						field: condition.field,
-						kind: FilterChoices.choice(for: condition.field)?.valueKind(for: condition.op),
-						names: names,
-						style: style
-					)
-					.id("\(index).\(condition.field).\(condition.op)")
+					.frame(maxWidth: .infinity, alignment: .leading)
+					removeButton(index)
 				}
 			} else {
 				HStack(spacing: Spacing.s2) {
@@ -61,7 +64,7 @@ struct ConditionsEditor: View {
 		Button {
 			conditions.append(FilterChoices.starter)
 		} label: {
-			Label("Add filter", systemImage: "plus")
+			Label("Add Filter", systemImage: "plus")
 		}
 		.buttonStyle(.ghost)
 		.accessibilityIdentifier("filters.add")
@@ -72,6 +75,22 @@ struct ConditionsEditor: View {
 		conditions[index] = condition
 	}
 
+	private func fieldPicker(_ index: Int, _ condition: RuleCondition) -> some View {
+		Picker("Field", selection: Binding(get: { condition.field }, set: { set(index, FilterChoices.setting($0, of: condition, today: WorkspaceModel.today())) })) {
+			ForEach(FilterChoices.all, id: \.field) { Text(FilterWords.field($0.field)).tag($0.field) }
+		}
+		.labelsHidden()
+		.frame(width: 130)
+	}
+
+	private func opPicker(_ index: Int, _ condition: RuleCondition) -> some View {
+		Picker("Operator", selection: Binding(get: { condition.op }, set: { set(index, FilterChoices.setting($0, of: condition, today: WorkspaceModel.today())) })) {
+			ForEach(FilterChoices.choice(for: condition.field)?.ops ?? [], id: \.op) { Text(FilterWords.op($0.op, on: condition.field)).tag($0.op) }
+		}
+		.labelsHidden()
+		.fixedSize()
+	}
+
 	private func removeButton(_ index: Int) -> some View {
 		Button {
 			if conditions.indices.contains(index) { conditions.remove(at: index) }
@@ -79,7 +98,7 @@ struct ConditionsEditor: View {
 			Image(systemName: "minus.circle")
 		}
 		.buttonStyle(.icon)
-		.accessibilityLabel("Remove filter")
+		.accessibilityLabel("Remove Filter")
 	}
 }
 
@@ -110,8 +129,8 @@ private struct FilterValueEditor: View {
 			DateValue(value: $value, allowsMonthOrYear: kind == .dateMonthOrYear)
 		case .bool(let flag):
 			Picker("Value", selection: Binding(get: { flag }, set: { value = .bool(value: $0) })) {
-				Text("true").tag(true)
-				Text("false").tag(false)
+				Text(RuleWords.yesOrNo(true)).tag(true)
+				Text(RuleWords.yesOrNo(false)).tag(false)
 			}
 			.labelsHidden()
 			.fixedSize()
@@ -320,7 +339,7 @@ private struct FlowTokens<Adder: View>: View {
 				Button {
 					remove(item.id)
 				} label: {
-					HStack(spacing: 2) {
+					HStack(spacing: Spacing.s0) {
 						Text(item.name).lineLimit(1)
 						Image(systemName: "xmark").imageScale(.small).foregroundStyle(.textSecondary)
 					}

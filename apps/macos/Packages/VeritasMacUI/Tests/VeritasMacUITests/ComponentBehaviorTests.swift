@@ -37,6 +37,7 @@ struct ComponentBehaviorTests {
 		let host = NSHostingView(rootView: view)
 		host.frame.size = host.fittingSize
 		let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+		window.animationBehavior = .none
 		window.contentView = host
 		window.orderFrontRegardless()
 		window.makeKey()

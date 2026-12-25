@@ -12,7 +12,7 @@ final class DocumentConflictJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubConflict", "YES"])
 		let sheet = app.descendants(matching: .any)["conflictSheet"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 10))
-		XCTAssertTrue(app.staticTexts["Choose which version of Household to keep"].exists)
+		XCTAssertTrue(app.staticTexts["Which version of Household do you want to keep?"].exists)
 		XCTAssertTrue(app.staticTexts["The version you don't keep is saved as Household (not kept, Dec 14).veritas."].exists)
 		XCTAssertTrue(app.staticTexts["412 transactions"].exists)
 		XCTAssertTrue(app.staticTexts["409 transactions"].exists)
@@ -37,11 +37,9 @@ final class DocumentConflictJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
 	}
 
-	/// A confirmation dialog's buttons don't carry their accessibility
-	/// identifiers on macOS, so they're found by their titles.
 	@MainActor
 	private func leaseButton(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-		app.sheets.buttons[title]
+		app.takeoverConfirm.buttons[title]
 	}
 
 	@MainActor
@@ -49,7 +47,7 @@ final class DocumentConflictJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubLease", "MacBook Air"])
 		let readOnly = leaseButton(app, "Open Read-Only")
 		XCTAssertTrue(readOnly.waitForExistence(timeout: 10))
-		XCTAssertTrue(app.sheets.staticTexts.element(matching: NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Open on MacBook Air since", "Open on MacBook Air since")).exists)
+		XCTAssertTrue(app.takeoverConfirm.staticTexts.element(matching: NSPredicate(format: "label == %@ OR value == %@", "Open this budget while it's open on MacBook Air?", "Open this budget while it's open on MacBook Air?")).exists)
 		XCTAssertTrue(leaseButton(app, "Open Anyway").exists)
 		attachScreenshot(of: app, named: "lease-prompt")
 

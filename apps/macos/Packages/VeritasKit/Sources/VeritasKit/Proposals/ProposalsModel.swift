@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// The Proposals screen: what an AI app suggested, one card per change, and the
+/// Magic Money's Suggestions: what an AI app suggested, one card per change, and the
 /// person's decision on each. The core computes every card; this model only
 /// carries the picks and the second click an out-of-date card asks for.
 @MainActor
@@ -73,7 +73,7 @@ public final class ProposalsModel {
 		do {
 			text = try String(contentsOf: url, encoding: .utf8)
 		} catch {
-			problem = "Can't read \(url.lastPathComponent) as text."
+			problem = "We couldn't read \(url.lastPathComponent) as text."
 			return
 		}
 		await importText(text, source: .file)
@@ -93,8 +93,9 @@ public final class ProposalsModel {
 		await load()
 	}
 
-	public func approve(_ card: ProposalCard) async {
-		guard let proposalId = selectedID else { return }
+	@discardableResult
+	public func approve(_ card: ProposalCard) async -> Bool {
+		guard let proposalId = selectedID else { return false }
 		problem = nil
 		let applyAnyway = confirming.contains(card.changeId)
 		let picks = picks
@@ -108,8 +109,10 @@ public final class ProposalsModel {
 				)
 			}
 		)
+		var applied = false
 		switch answer {
 		case .applied:
+			applied = true
 			confirming.remove(card.changeId)
 			changedNotices[card.changeId] = nil
 		case .changed(let fresh, let message):
@@ -123,6 +126,7 @@ public final class ProposalsModel {
 			break
 		}
 		await load()
+		return applied
 	}
 
 	public func reject(_ card: ProposalCard) async {
@@ -178,7 +182,7 @@ public final class ProposalsModel {
 	}
 
 	public func approveTitle(_ card: ProposalCard) -> String {
-		confirming.contains(card.changeId) ? "Apply Anyway" : "Approve"
+		confirming.contains(card.changeId) ? "Approve Anyway" : "Approve"
 	}
 
 	public func ruleLines(_ draft: RuleDraft) -> (when: [String], then: [String]) {

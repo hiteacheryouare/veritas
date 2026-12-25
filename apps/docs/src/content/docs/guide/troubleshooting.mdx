@@ -1,0 +1,88 @@
+---
+title: Troubleshooting and questions
+description: What each notice at the top of the window means, what to do when a budget won't open or save, and answers to the questions people ask most.
+section: guide
+group: help
+order: 2
+updated: 2026-12-20
+faq:
+  - q: Why doesn't my account balance match my bank?
+    a: Usually because of a transaction that's missing, typed with a different amount, or still pending at the bank. Reconcile the account against your latest statement to find it. The reconcile article lists the common causes.
+  - q: Why is To Budget negative?
+    a: You've budgeted more than you have, or last month ended overbudgeted or with an envelope overspent. Move budget from an envelope back to To Budget until it reads All assigned.
+  - q: I deleted something by mistake. Can I get it back?
+    a: If the budget is still open, Edit › Undo takes it back. If you've closed it since, restore a snapshot from before the change with File › Restore from Snapshot….
+  - q: Does Veritas collect any data about me?
+    a: No. Veritas has no sign-in, no analytics and no crash reporting, and it can't connect to the internet. The privacy page has the details.
+  - q: Where do I report a problem?
+    a: Open an issue on the project's GitHub page. Describe what you did and what you saw, but leave out your real amounts and names.
+related:
+  - guide/backups
+  - guide/reconcile
+  - guide/working-with-actual
+  - guide/move-budget
+---
+
+Most of the time Veritas just opens your budget and saves your changes. When something gets in the way, it puts a notice at the top of the window or shows a message that says what happened and what to do. This article explains each of them, and answers the questions that come up most often.
+
+## A notice says the budget is read-only
+
+When Veritas can't safely change a budget, it still opens it so you can read everything, and a notice explains why editing is off:
+
+- **"A newer version of Actual saved this budget, so it's read-only. Update Veritas to edit it."**
+- **"A newer version of Veritas changed this budget, so it's read-only. Update Veritas to edit it."** It was saved by a newer Veritas, perhaps on another Mac.
+- **"This is a tracking budget, and Veritas edits envelope budgets only, so it's read-only here."** Actual supports two kinds of budget, and Veritas edits envelope budgets only.
+- **"This budget is open in another window, so it's read-only here. Close it there to edit it."** Two windows can't edit the same budget at once.
+- **"This budget is open on another Mac, so it's read-only here."** The same rule, across Macs. Close it on the other Mac.
+- **"The integrity check found problems in this budget, so it's read-only."** See the next section.
+
+## The integrity check found problems
+
+Every time a budget opens, Veritas checks it in the background: every transfer has both sides, every split adds up, nothing points to a row that isn't there. These problems are rare and almost always come from a file edited by another tool. If the check finds one, Veritas makes the budget read-only rather than guess at a fix, because a wrong guess would quietly change your numbers.
+
+Press **Show Report** on the notice. The Budget check lists each problem and the table it was found in. You can run the same check any time with Budget › **Check Budget for Problems…**. From there:
+
+1. If the budget came from Actual, open it in Actual, which may repair it, then export again and import the new file.
+2. If it's a Veritas budget, restore a snapshot from before the problem appeared, with File › Restore from Snapshot….
+3. If neither works, open an issue on GitHub with the report's wording. Leave out your real names and amounts.
+
+## The budget can't be found or saved
+
+- **"We can't find Household.veritas. It may have been moved or deleted."** Use Open Budget… to find the file where it is now. If it's gone, Settings › Storage still has this Mac's working copy, and the newest backup has a copy too.
+- **"Household.veritas is in the Trash, so we stopped saving to it."** Move it out of the Trash and open it again.
+- **"Household hasn't finished downloading."** The file is in iCloud Drive or another synced folder and only a placeholder is on this Mac. Wait for it to download, or open the folder in Finder to start it.
+- **"iCloud kept another version of Household.veritas, so we stopped saving to it."** Two Macs saved at once. Veritas asks which version you want to keep, and you press **Keep This One** on it. The other is saved beside it, so both stay on disk.
+- **"Household.veritas was renamed to Household (conflicted copy).veritas by Dropbox, probably because of a conflict."** The same situation, as a sync service reports it. Follow the prompt to pick the version to keep.
+- **"Couldn't save that change."** Something stopped that one change, like a full disk. Press **Try Again**. The change before it is already saved.
+
+The [backups article](../backups/#using-more-than-one-mac) explains how Veritas handles a budget used on more than one Mac.
+
+## Backups
+
+- **"Backups are off until you choose a folder."** Press **Choose Folder**, or pick one in Settings › Backups.
+- **"The backup folder isn't available. Connect its drive, or choose another folder."** The folder is on a drive that isn't connected, or it was moved. Connect the drive, or choose a new folder in Settings › Backups.
+- **"We couldn't back up this budget."** The rest of the message says why. Backups never stop you working, and the next one runs on schedule once the problem is fixed. Choose File › Back Up Now to try straight away.
+
+## Imports
+
+- **"That file isn't an Actual budget."** Pick the .zip from Actual's Settings › Export data.
+- **"This budget needs a newer version of Actual."** Open it in the version of Actual named, or newer, and export again.
+- **"We didn't import this file because it's damaged."** Export the budget from Actual again and import the new copy.
+- **"We can't read these files as a YNAB export."** Use the plan export from today's YNAB. YNAB 4 files aren't supported.
+- **"Nothing in this file is new."** Every row in the bank file is already in the account, usually from an earlier import of the same file.
+
+## Common questions
+
+**My envelope's Available is more than I budgeted this month.** Available includes money left from earlier months. An envelope you budget 50 a month and don't spend from keeps growing. That's how saving for irregular costs works.
+
+**I spent from an envelope and To Budget didn't change.** That's expected. Spending lowers the envelope, not To Budget. [Budget a month](../budget-a-month/) explains how To Budget works.
+
+**Next month's To Budget is lower than my income.** Last month ended with an envelope overspent, or overbudgeted, and Veritas carried that into this month, as Actual does. The To Budget card shows it as **Overspent in** last month. [Move budget and cover overspending](../move-budget/) explains how to cover it, or roll it over instead.
+
+**Net Profit says I spent less than my card statement.** Net Profit counts spending when it happens, by envelope, and leaves out card payments, transfers and loan principal. A card statement mixes purchases from two months and includes payments. The two measure different things.
+
+**A transaction I typed showed up twice after importing.** The import found your typed transaction but you chose Add as new, or the dates were more than four days apart. Delete one, or undo the import and choose Link to your entry.
+
+<Tip title="Before you report a problem">
+Undo, snapshots and backups can get almost anything back, so try those first if your data looks wrong. When you open an issue, describe the steps and what you saw. Never attach your budget file or a screenshot with real amounts, names or account numbers.
+</Tip>

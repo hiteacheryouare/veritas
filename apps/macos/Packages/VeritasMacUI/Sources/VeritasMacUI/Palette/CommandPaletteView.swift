@@ -2,13 +2,13 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// ⌘K. Type to narrow, ↑ and ↓ to pick, Return to go, Esc to close.
-/// It's a sheet, so it opens as its own key window with the field focused.
+/// ⌘K. Type to narrow, ↑ and ↓ to pick, Return to go, Esc to close. A glass
+/// shell floating over the window with no scrim: it is navigation, so it floats.
 struct CommandPaletteView: View {
 	let index: PaletteIndex
 	let format: MoneyFormat
 	let choose: (PaletteItem) -> Void
-	@Environment(\.dismiss) private var dismiss
+	let close: () -> Void
 	@State private var query = ""
 	@State private var highlighted: PaletteItem.ID?
 	@FocusState private var isFieldFocused: Bool
@@ -22,10 +22,23 @@ struct CommandPaletteView: View {
 			field
 			Divider()
 			PaletteResults(results: results, format: format, highlighted: $highlighted, activate: choose)
+				.background(.surfaceRaised)
 		}
-		.frame(width: 560)
-		.defaultFocus($isFieldFocused, true)
-		.onAppear { highlighted = results.first?.id }
+		.frame(width: Size.palette)
+		.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))
+		.clipShape(.rect(cornerRadius: Radius.dialog))
+		.onAppear {
+			highlighted = results.first?.id
+			// Set at once, SwiftUI leaves first responder with the sidebar or the page behind; a turn later it moves.
+			isFieldFocused = false
+			Task { @MainActor in isFieldFocused = true }
+		}
+		.background {
+			Button("Close", action: close)
+				.keyboardShortcut(.cancelAction)
+				.opacity(0)
+				.accessibilityHidden(true)
+		}
 		.onChange(of: query) { highlighted = results.first?.id }
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("palette")
@@ -44,7 +57,7 @@ struct CommandPaletteView: View {
 				.onKeyPress(.downArrow) { move(by: 1) }
 				.onKeyPress(.upArrow) { move(by: -1) }
 				.onKeyPress(.escape) {
-					dismiss()
+					close()
 					return .handled
 				}
 				.accessibilityIdentifier("palette.field")
@@ -62,7 +75,15 @@ struct CommandPaletteView: View {
 	}
 }
 
-private struct PaletteResults: View {
+struct PaletteResults: View {
+	static let row: CGFloat = 32
+	static let tallest: CGFloat = 340
+
+	/// The list hugs its rows, up to `tallest`, where it scrolls.
+	static func height(rows: Int) -> CGFloat {
+		min(CGFloat(rows) * row + 2 * Spacing.s2, tallest)
+	}
+
 	let results: [PaletteItem]
 	let format: MoneyFormat
 	@Binding var highlighted: PaletteItem.ID?
@@ -86,7 +107,7 @@ private struct PaletteResults: View {
 					}
 					.padding(Spacing.s2)
 				}
-				.frame(maxHeight: 340)
+				.frame(height: Self.height(rows: results.count))
 				.onChange(of: highlighted) { _, id in
 					if let id { proxy.scrollTo(id) }
 				}
@@ -118,7 +139,7 @@ private struct PaletteRow: View {
 		}
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s2)
-		.frame(height: 32)
+		.frame(height: PaletteResults.row)
 		.background(isHighlighted ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear), in: .rect(cornerRadius: Radius.control))
 		.contentShape(.rect)
 		.accessibilityElement(children: .combine)
@@ -141,7 +162,20 @@ private struct PaletteRow: View {
 		case .perform(.moveMoney): "arrow.left.arrow.right"
 		case .perform(.newBill): "calendar.badge.plus"
 		case .perform(.manageTags): "tag"
-		case .perform(.shareWithAI): "square.and.arrow.up"
+		case .perform(.askMoNee): "text.bubble"
+		case .perform(.connectAIApp): "app.connected.to.app.below.fill"
+		case .perform(.copySnapshot): "doc.on.doc"
+		case .perform(.pasteAIReply): "doc.on.clipboard"
+		case .perform(.reviewSuggestions): "tray"
+		case .perform(.newBudget): "plus.rectangle.on.folder"
+		case .perform(.openBudget): "folder"
+		case .perform(.importActual), .perform(.importYnab), .perform(.importBankFile), .perform(.importAppCsv): "square.and.arrow.down"
+		case .perform(.csvMappings): "tablecells"
+		case .perform(.renameBudget): "pencil"
+		case .perform(.watchFolder): "eye"
+		case .perform(.checkBudget): "checkmark.shield"
+		case .perform(.upgrade): "sparkles"
+		case .perform(.closeBudget): "xmark.circle"
 		}
 	}
 }

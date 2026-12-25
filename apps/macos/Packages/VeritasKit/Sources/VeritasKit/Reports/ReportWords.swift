@@ -3,15 +3,14 @@ import VeritasCore
 /// Report copy, as docs/finance/statements.md ST-10 has it. Labels never filter
 /// anything out.
 public enum ReportWords {
-	public static let uncategorized = "Uncategorized (needs review)"
-	public static let unreviewedNote = "No category. Positive means money left, negative means money came in. Not in Net cash flow."
+	public static let unreviewedNote = "These rows have no envelope, so they're left out of Net cash flow. A positive amount is money that left, and a negative one is money that came in."
 	public static let unallocatedCaption = "Income not yet spent, saved or paid toward debt"
 	public static let unallocatedAction = "Show income and outflow totals"
 	public static let shortfallCaption = "Money drawn from earlier balances"
 
-	/// "Old Gym (hidden, archived)", "(deleted) Old Gym", "Uncategorized (needs review)".
+	/// "Old Gym (hidden, archived)", "(deleted) Old Gym", "Uncategorized".
 	public static func category(_ name: String, labels: ReportLabels) -> String {
-		if labels.needsReview || name.isEmpty { return uncategorized }
+		if labels.needsReview || name.isEmpty { return EnvelopeWords.uncategorized }
 		var suffixes: [String] = []
 		if labels.hidden { suffixes.append("hidden") }
 		if labels.archived { suffixes.append("archived") }
@@ -24,7 +23,7 @@ public enum ReportWords {
 	public static func node(_ node: SankeyNode) -> String {
 		switch node.key.kind {
 		case .incomeCategory, .categoryGroup, .category:
-			node.key.id == nil ? uncategorized : category(node.name, labels: node.labels)
+			node.key.id == nil ? EnvelopeWords.uncategorized : category(node.name, labels: node.labels)
 		case .refundsAndWithdrawals: "Refunds and withdrawals"
 		case .unreviewedTransfersIn: "Unreviewed transfers in"
 		case .shortfall: "Shortfall"

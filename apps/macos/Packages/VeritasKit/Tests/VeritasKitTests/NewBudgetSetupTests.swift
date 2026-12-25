@@ -190,6 +190,6 @@ private final class SetupSession: BudgetSession {
 
 struct SidebarGroupTitleTests {
 	@Test func groupTitlesAreRyansWording() {
-		#expect(VeritasCore.AccountGroup.allCases.map(\.title) == ["Cash", "Credit", "Investments & Other assets", "Loans"])
+		#expect(VeritasCore.AccountGroup.allCases.map(\.title) == ["Cash", "Credit", "Investments & other assets", "Loans"])
 	}
 }

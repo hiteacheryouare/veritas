@@ -6,28 +6,30 @@ import VeritasKit
 /// File, "Import Transactions…": the plan for one statement of a bank file,
 /// reviewed before anything is written.
 struct ImportTransactionsSheet: View {
+	static let size = TakeoverSize.medium
 	@Bindable var model: ImportTransactionsModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			VStack(alignment: .leading, spacing: Spacing.s1) {
-				Text(ImportWords.title).font(.text(.title, weight: .semibold))
+		TakeoverDialog(ImportWords.title) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 				Text(ImportWords.intoAccount(file: model.fileName, account: model.accountName))
 					.foregroundStyle(.textSecondary)
-			}
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s4) {
-					content
+				if model.preview != nil {
+					Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount))
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("import.summary")
 				}
-				.frame(maxWidth: .infinity, alignment: .leading)
+				content
+				Toggle(ImportWords.markCleared, isOn: $model.markCleared)
+					.toggleStyle(.checkbox).veritasToggle()
+					.accessibilityIdentifier("import.cleared")
 			}
-			.frame(height: 380)
+		} footer: {
 			footer
 		}
-		.padding(Spacing.s5)
-		.frame(width: 620)
 		.task { await model.load() }
+		.tracksUnsavedEdits([model.picked, model.markCleared, model.confirmedCurrency, model.statement, model.dateOrder], isReady: model.preview != nil)
 		.containerIdentifier("sheet.import")
 	}
 
@@ -42,6 +44,7 @@ struct ImportTransactionsSheet: View {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
 					Text(ImportWords.currencyMismatch(file: mismatch.file, budget: mismatch.budget))
 					Toggle(ImportWords.currencyConfirm, isOn: $model.confirmedCurrency)
+						.toggleStyle(.checkbox).veritasToggle()
 						.accessibilityIdentifier("import.currency")
 				}
 			}
@@ -74,7 +77,7 @@ struct ImportTransactionsSheet: View {
 				Text(balanceLine(balance)).font(.text(.caption)).foregroundStyle(.textSecondary)
 			}
 		} else if model.isLoading {
-			ProgressView().frame(maxWidth: .infinity)
+			ScreenState(kind: .loading).frame(height: 240)
 		}
 	}
 
@@ -106,28 +109,18 @@ struct ImportTransactionsSheet: View {
 		return balance.asOf.map { "The file's balance is \(amount) on \($0)." } ?? "The file's balance is \(amount)."
 	}
 
-	private var footer: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Toggle(ImportWords.markCleared, isOn: $model.markCleared)
-				.accessibilityIdentifier("import.cleared")
-			HStack {
-				Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount))
-					.foregroundStyle(.textSecondary)
-					.accessibilityIdentifier("import.summary")
-				Spacer()
-				Button("Cancel") { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("import.cancel")
-				Button(ImportWords.importButton(adding: model.addCount, linking: model.linkCount)) {
-					Task { if await model.apply() { dismiss() } }
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canApply)
-				.accessibilityIdentifier("import.apply")
-			}
+	@ViewBuilder private var footer: some View {
+		Spacer()
+		Button("Cancel") { dismiss() }
+			.buttonStyle(.secondary)
+			.accessibilityIdentifier("import.cancel")
+		Button(ImportWords.importButton(adding: model.addCount, linking: model.linkCount)) {
+			Task { if await model.apply() { dismiss() } }
 		}
+		.buttonStyle(.primary)
+		.keyboardShortcut(.defaultAction)
+		.disabled(!model.canApply)
+		.accessibilityIdentifier("import.apply")
 	}
 }
 
@@ -138,7 +131,7 @@ private struct GroupView: View {
 	private var title: String {
 		switch group.kind {
 		case .new: "New"
-		case .matched: "Look like transactions you entered"
+		case .matched: "These look like transactions you entered"
 		case .heldBack: "Not selected"
 		}
 	}
@@ -176,15 +169,15 @@ private struct RowView: View {
 					Toggle(isOn: Binding(get: { model.action(for: row) == .add }, set: { _ in model.toggle(row) })) {
 						Text(summary)
 					}
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.accessibilityLabel(spoken)
 				} else {
 					Text(summary)
 						.accessibilityLabel(spoken)
 				}
 				Spacer(minLength: Spacing.s3)
-				Text(row.date).foregroundStyle(.textSecondary).accessibilityHidden(true)
-				Text(model.format.currency(row.amount)).font(.figures(.body)).accessibilityHidden(true)
+				Text(row.date).foregroundStyle(.textSecondary).fixedSize().accessibilityHidden(true)
+				Text(model.format.currency(row.amount)).font(.figures(.body)).fixedSize().accessibilityHidden(true)
 			}
 			if case .matched(let existing, let others) = row.status {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -197,7 +190,7 @@ private struct RowView: View {
 				}
 			}
 			if case .heldBack(let reason) = row.status {
-				Text(reason == .openingBalance ? "A transfer to this same account, which is how QIF writes an opening balance." : "Dated before this account's starting balance.")
+				Text(reason == .openingBalance ? "Money moved to this same account, which is how QIF writes an opening balance." : "Dated before this account's starting balance.")
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 			}

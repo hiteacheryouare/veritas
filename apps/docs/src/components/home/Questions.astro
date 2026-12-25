@@ -1,13 +1,14 @@
 ---
 import { envelopes, laptopGoal, lastMonth, netWorth, totals } from "../../data/sample.ts";
 import { dollars } from "../../lib/format.ts";
+import AppShot from "./AppShot.astro";
 
 const groceries = envelopes.rows.find((e) => e.name === "Groceries")!;
 const firstMonth = netWorth.byMonthEnd[0][0];
 const laptopPct = ((laptopGoal.saved / laptopGoal.target) * 100).toFixed(1);
 ---
 
-<section class="questions" aria-labelledby="questions-title">
+<section class="questions band paper" aria-labelledby="questions-title">
   <div class="wrap">
     <h2 id="questions-title">Questions your books can answer.</h2>
     <dl class="answers">
@@ -50,6 +51,14 @@ const laptopPct = ((laptopGoal.saved / laptopGoal.target) * 100).toFixed(1);
         </dd>
       </div>
     </dl>
+    <div class="dashboard-shot">
+      <p class="shot-lede">The dashboard keeps the answers you check most on one screen. Open any card to see the transactions behind it.</p>
+      <AppShot
+        name="dashboard"
+        title="Reports"
+        alt="The Reports dashboard: cards for salary year to date, average month, savings rate, net worth, this month's cash flow, monthly spending, a spending calendar, age of money and budget analysis."
+      />
+    </div>
   </div>
 </section>
 
@@ -95,16 +104,15 @@ const laptopPct = ((laptopGoal.saved / laptopGoal.target) * 100).toFixed(1);
 <style lang="scss">
   @use "../../styles/mixins" as *;
 
-  .questions {
-    background: var(--paper);
-    color: var(--ink);
-    padding-block: clamp(6rem, 12vw, 10rem);
+  .questions h2 { max-width: 16ch; margin-bottom: clamp(2rem, 4vw, 3rem); }
 
-    h2 {
-      font-size: clamp(2rem, 4.2vw, 3.5rem);
-      max-width: 16ch;
-      margin-bottom: clamp(2.5rem, 5vw, 4rem);
-    }
+  .dashboard-shot { margin-top: clamp(3.5rem, 7vw, 5.5rem); }
+
+  .shot-lede {
+    font-size: clamp(1.15rem, 1.6vw, 1.35rem);
+    color: var(--ink-soft);
+    max-width: 44ch;
+    margin-bottom: 1.75rem;
   }
 
   .answer {
@@ -112,7 +120,7 @@ const laptopPct = ((laptopGoal.saved / laptopGoal.target) * 100).toFixed(1);
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0.75rem 4rem;
     align-items: baseline;
-    padding-block: clamp(1.75rem, 3.5vw, 2.75rem);
+    padding-block: clamp(1.4rem, 2.6vw, 2rem);
     border-top: 1px solid var(--rule);
 
     @include below(767px) { grid-template-columns: 1fr; }

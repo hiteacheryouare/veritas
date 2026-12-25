@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 import SwiftUI
 import Testing
-import VeritasDesign
+@testable import VeritasDesign
 
 @MainActor
 struct TokenBehaviorTests {
@@ -58,11 +58,26 @@ struct TokenBehaviorTests {
 		}
 	}
 
+	/// A change AppKit animates still reaches it animated with Reduce Motion on,
+	/// in no time where the motion would happen at once.
+	@Test func aChangeAppKitAnimatesIsAlwaysAnimated() {
+		for motion in Motion.all {
+			#expect(Motion.appKitAnimation(motion, reduceMotion: false) == motion.animation(reduceMotion: false), "\(motion.name)")
+			let reduced = Motion.appKitAnimation(motion, reduceMotion: true)
+			if motion.reduced == nil {
+				#expect(reduced == .linear(duration: 0), "\(motion.name) happens in no time")
+			} else {
+				#expect(reduced == motion.animation(reduceMotion: true), "\(motion.name) keeps its fade")
+			}
+		}
+	}
+
 	@Test func reduceMotionDropsEveryOffsetAndKeepsAFade() {
 		for transition in MotionTransition.all {
 			let reduced = transition.resolved(reduceMotion: true)
 			for side in [reduced.insertion, reduced.removal] {
 				#expect(side.offset == .zero, "\(transition.name)")
+				#expect(side.scale == 1, "\(transition.name)")
 				#expect(side.fades, "\(transition.name)")
 			}
 			#expect(transition.resolved(reduceMotion: false) == transition)
@@ -149,5 +164,17 @@ struct TokenBehaviorTests {
 			}
 		}
 		return result
+	}
+}
+
+@MainActor
+struct SharedAccentIsolationTests {
+	@Test func aTestProcessKeepsTheAccentInASuiteOfItsOwn() {
+		let store = AccentSelection.sharedDefaults
+		#expect(store !== UserDefaults.standard)
+		let key = "veritas.isolation.\(UUID().uuidString)"
+		UserDefaults.standard.set("graphite", forKey: key)
+		defer { UserDefaults.standard.removeObject(forKey: key) }
+		#expect(store.string(forKey: key) == nil, "what another run leaves in the standard defaults isn't read")
 	}
 }

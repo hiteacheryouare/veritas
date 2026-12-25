@@ -206,7 +206,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			reloadNeeded = await !link.autosave.holdsUnsavedWork()
 		}
 		return BudgetOverview(
-			name: overview.budgetName,
+			name: await link?.saver.unwrittenName ?? overview.budgetName,
 			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
 			documentNotice: link?.notice.value,
@@ -508,6 +508,12 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.budgetMonth(month: month, today: today) }
 	}
 
+	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth] {
+		let session = session
+		let count = UInt32(clamping: count)
+		return try await gated { try session.budgetMonths(first: first, count: count, today: today) }
+	}
+
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		let session = session
 		return try await gated { try session.toBudgetActions(month: month, today: today) }
@@ -566,6 +572,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func periodGuard(question: String) async throws -> PeriodGuard {
 		let session = session
 		return try await gated { try session.periodGuard(question: question) }
+	}
+
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute {
+		let session = session
+		return try await gated { try session.assistantRoute(question: question, today: today) }
 	}
 
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
@@ -718,6 +729,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.balanceHistory(accountId: accountID, from: from, to: to) }
 	}
 
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
+		let session = session
+		return try await gated { try session.registerBalanceHistory(scope: scope, from: from, to: to) }
+	}
+
 	func assetValues(_ accountID: String) async throws -> [AssetValue] {
 		let session = session
 		return try await gated { try session.assetValues(accountId: accountID) }
@@ -829,6 +845,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.bills(today: today) }
 	}
 
+	func budgetAge(today: String) async throws -> UInt32? {
+		let session = session
+		return try await gated { try session.budgetAge(today: today) }
+	}
+
 	func bill(_ id: String, today: String) async throws -> BillDetail {
 		let session = session
 		return try await gated { try session.bill(billId: id, today: today) }
@@ -877,6 +898,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity {
 		let session = session
 		return try await gatedCancellable { try await session.ownersEquity(first: first, last: last, cancel: $0) }
+	}
+
+	func taxSetup() async throws -> TaxSetup {
+		let session = session
+		return try await gated { try session.taxSetup() }
 	}
 
 	func taxSummary(year: Int32) async throws -> TaxSummary {

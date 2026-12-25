@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VeritasCore
 import VeritasKit
 @testable import VeritasMacUI
 
@@ -44,6 +45,26 @@ struct BookmarkedBudgetSettingsTests {
 		let relaunched = BookmarkedBudgetSettings(defaults: defaults)
 		#expect(relaunched.backupSchedule(for: home) == .off)
 		#expect(relaunched.backupSchedule(for: cabin) == .weekly)
+	}
+
+	@Test func eachBudgetsSnapshotRetentionSurvivesRelaunchUntilItsForgotten() throws {
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		let home = URL(filePath: "/tmp/budgets/home", directoryHint: .isDirectory)
+		let cabin = URL(filePath: "/tmp/budgets/cabin", directoryHint: .isDirectory)
+		#expect(settings.snapshotRetention(for: home) == nil)
+
+		settings.setSnapshotRetention(Retention(hourly: 72, daily: 60, monthly: 24, operationDays: 90), for: home)
+		settings.setSnapshotRetention(Retention(hourly: 1, daily: 0, monthly: 0, operationDays: 1), for: cabin)
+
+		let relaunched = BookmarkedBudgetSettings(defaults: defaults)
+		#expect(relaunched.snapshotRetention(for: home) == Retention(hourly: 72, daily: 60, monthly: 24, operationDays: 90))
+		#expect(relaunched.snapshotRetention(for: cabin) == Retention(hourly: 1, daily: 0, monthly: 0, operationDays: 1))
+		relaunched.forget(home)
+		#expect(relaunched.snapshotRetention(for: home) == nil)
+		#expect(relaunched.snapshotRetention(for: cabin) != nil)
 	}
 
 	@Test func forgettingABudgetDropsItsScheduleAndItsOwnFolderButNotTheDefault() throws {
@@ -134,6 +155,29 @@ struct BookmarkedBudgetSettingsTests {
 		try settings.rememberBackupFolder(second)
 
 		#expect(settings.backupFolder()?.lastPathComponent == "Second")
+	}
+
+	@Test func registerWidthsAreKeptPerBudgetAndRegisterAcrossARelaunch() throws {
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		let home = URL(filePath: "/tmp/budgets/home", directoryHint: .isDirectory)
+		let cabin = URL(filePath: "/tmp/budgets/cabin", directoryHint: .isDirectory)
+		let checking = RegisterColumnWidths(fixed: ["amount": 140], shares: ["payee": 300, "notes": 200])
+		settings.setRegisterColumnWidths(checking, for: home, register: "account:checking")
+		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["date": 120]), for: home, register: "onBudget")
+		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["amount": 90]), for: cabin, register: "account:checking")
+
+		let relaunched = BookmarkedBudgetSettings(defaults: defaults)
+		#expect(relaunched.registerColumnWidths(for: home, register: "account:checking") == checking)
+		#expect(relaunched.registerColumnWidths(for: home, register: "onBudget").fixed == ["date": 120])
+		#expect(relaunched.registerColumnWidths(for: home, register: "all").isEmpty)
+		#expect(relaunched.registerColumnWidths(for: cabin, register: "account:checking").fixed == ["amount": 90])
+
+		relaunched.forget(home)
+		#expect(relaunched.registerColumnWidths(for: home, register: "account:checking").isEmpty)
+		#expect(relaunched.registerColumnWidths(for: cabin, register: "account:checking").fixed == ["amount": 90])
 	}
 
 	@Test func noFolderIsKnownUntilOneIsChosen() throws {

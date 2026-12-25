@@ -103,38 +103,41 @@ fn all_features_round_trips_with_veritas_only_rows_added() {
 	assert_round_trips(&with_veritas_rows(load_fixture("all-features")));
 }
 
-#[test]
-fn the_typical_deposit_setting_is_exported_and_comes_back() {
-	let mut data = load_fixture("small");
-	let value = r#"{"amount":240000,"cadence":"every_two_weeks","account_id":"a\"1"}"#;
-	data.settings
-		.insert(SettingKey::TypicalDeposit, value.to_owned());
-	let bytes = assert_round_trips(&data);
+/// The export with one more `settings` row, as an older or newer Veritas wrote it.
+fn with_setting_row(data: &BudgetData, key: &str) -> Vec<u8> {
+	fn push(value: &mut serde_json::Value, row: &serde_json::Value) -> bool {
+		match value {
+			serde_json::Value::Object(map) => {
+				if let Some(serde_json::Value::Array(rows)) = map.get_mut("settings") {
+					rows.push(row.clone());
+					return true;
+				}
+				map.values_mut().any(|child| push(child, row))
+			}
+			_ => false,
+		}
+	}
+	let mut value: serde_json::Value = serde_json::from_slice(&export(data, None)).unwrap();
+	assert!(push(
+		&mut value,
+		&serde_json::json!({ "key": key, "value": "{}" })
+	));
+	serde_json::to_vec(&value).unwrap()
+}
 
-	let text = String::from_utf8(bytes).unwrap();
-	assert!(
-		text.contains("paycheck.typical_deposit"),
-		"the key is named"
-	);
-	let (back, _) = import(text.as_bytes()).unwrap();
-	assert_eq!(
-		back.settings
-			.get(&SettingKey::TypicalDeposit)
-			.map(String::as_str),
-		Some(value)
-	);
+#[test]
+fn an_export_with_the_retired_typical_deposit_opens_without_it() {
+	let mut data = load_fixture("small");
+	data.settings
+		.insert(SettingKey::EntityName, "Household".to_owned());
+	let (back, _) = import(&with_setting_row(&data, "paycheck.typical_deposit")).unwrap();
+	assert_eq!(back.settings, data.settings);
 }
 
 #[test]
 fn a_setting_key_this_version_does_not_know_is_still_refused() {
-	let mut data = load_fixture("small");
-	data.settings
-		.insert(SettingKey::TypicalDeposit, "{}".to_owned());
-	let bytes = export(&data, None);
-	let text = String::from_utf8(bytes)
-		.unwrap()
-		.replace("paycheck.typical_deposit", "paycheck.gross_pay");
-	assert!(import(text.as_bytes()).is_err());
+	let data = load_fixture("small");
+	assert!(import(&with_setting_row(&data, "paycheck.gross_pay")).is_err());
 }
 
 #[test]

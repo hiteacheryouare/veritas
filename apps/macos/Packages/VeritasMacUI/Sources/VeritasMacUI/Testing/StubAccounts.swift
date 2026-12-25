@@ -270,10 +270,10 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 
-	func reconciliation(_ account: String, statement: Int64) -> Reconciliation {
+	func reconciliation(_ account: String, statement: Int64, isValued: Bool) -> Reconciliation {
 		lock.withLock {
 			let cleared = txns.filter { $0.account == account && $0.cleared }.reduce(0) { $0 + $1.amount }
-			return Reconciliation(cleared: cleared, difference: statement - cleared)
+			return Reconciliation(cleared: cleared, difference: statement - cleared, offersAdjustment: !isValued)
 		}
 	}
 
@@ -469,6 +469,15 @@ final class StubAccounts: @unchecked Sendable {
 			let last = points.last?.balance ?? 0
 			return BalanceHistory(points: points, change: first == 0 ? nil : Double(last - first) / Double(abs(first)))
 		}
+	}
+
+	/// A combined register's chart from the same rows its totals sum (ST-12.8).
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) -> BalanceHistory {
+		let unfiltered = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
+		let rows = register(scope, filter: unfiltered, sort: RegisterSort(key: .date, ascending: false), offset: 0, limit: 1_000_000).rows
+		func balance(_ day: String) -> Int64 { rows.filter { $0.date <= day }.reduce(0) { $0 + $1.amount } }
+		let days = Set(rows.map(\.date).filter { $0 >= from && $0 <= to } + [from, to]).sorted()
+		return BalanceHistory(points: days.map { BalancePoint(date: $0, balance: balance($0)) }, change: nil)
 	}
 
 	/// The register mockup's tags, with invented counts.

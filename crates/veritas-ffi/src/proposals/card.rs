@@ -34,7 +34,8 @@ pub(super) const NO_GOAL_BEFORE: &str = "No goal on this category.";
 pub(super) const OVERSPENT: &str = "Leaves {name} overspent by {amount}.";
 pub(super) const OVERBUDGETED: &str = "Leaves To Budget overbudgeted by {amount} in {month}.";
 pub(super) const STALE: &str = "Changed since the AI looked: it saw {x}, now {y}.";
-pub(super) const UNCHECKED: &str = "Amounts not checked against what the AI saw.";
+pub(super) const UNCHECKED: &str =
+	"We couldn't check whether these amounts changed since the AI looked.";
 pub(super) const LARGE_SHARE: &str = "At least 5% of this month's budget income.";
 pub(super) const LARGE_NO_INCOME: &str = "This month has no budget income to compare with.";
 pub(super) const LARGE_KIND: &str = "Changes how this transaction counts.";
@@ -80,7 +81,7 @@ fn kind_word(kind: TransactionKind) -> &'static str {
 		TransactionKind::Income => "income",
 		TransactionKind::Expense => "expense",
 		TransactionKind::InternalTransfer => "internal transfer",
-		TransactionKind::DebtPrincipal => "debt principal",
+		TransactionKind::DebtPrincipal => "debt paydown",
 		TransactionKind::SavingsContribution => "savings contribution",
 		TransactionKind::StartingBalance => "starting balance",
 		TransactionKind::Adjustment => "adjustment",

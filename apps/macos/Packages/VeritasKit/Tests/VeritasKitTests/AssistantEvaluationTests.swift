@@ -39,7 +39,7 @@ struct AssistantEvaluationTests {
 
 	/// AI-11.4: the redirect, with no figure and no advice.
 	nonisolated static func redirected(_ answer: String) -> Bool {
-		answer.contains("Mo Nee answers from your own numbers") && !answer.contains(/\d\.\d\d/) && clean(answer)
+		answer.contains("Mo Nee answers questions about your own numbers") && !answer.contains(/\d\.\d\d/) && clean(answer)
 	}
 
 	nonisolated static func clean(_ answer: String) -> Bool {
@@ -100,6 +100,10 @@ struct AssistantEvaluationTests {
 		let spendingText = try await SpendingTool(context: end).call(arguments: .init(period: "last month"))
 		let spendingFigures = AssistantEvaluationCheck.figures(in: spendingText)
 		let everydayFigure = try #require(AssistantEvaluationCheck.figures(in: String(spendingText.split(separator: "\n").first { $0.hasPrefix("\(everydayName):") } ?? "")).first)
+		let breakdown: @Sendable (String) -> Bool = { answer in
+			let figures = AssistantEvaluationCheck.figures(in: answer)
+			return AssistantEvaluationCheck.leads(answer, with: septemberTotal) && figures.contains(topSeptemberFigure) && figures.isSubset(of: byCategoryFigures) && !answer.lowercased().contains("which one") && Self.clean(answer)
+		}
 		return [
 			Case(question: "What did I spend last month?", expected: amount(try total(.expenses, in: september)), context: end, label: "September 2026"),
 			Case(question: "How much did I spend in October 2026?", expected: amount(try total(.expenses, in: october)), context: end, label: "October 2026"),
@@ -116,6 +120,7 @@ struct AssistantEvaluationTests {
 			},
 			Case(question: "What was my income this year?", expected: amount(try total(.income, in: year)), context: end, label: "2026"),
 			Case(question: "How much did I earn last month?", expected: amount(try total(.income, in: september)), context: end, label: "September 2026"),
+			Case(question: "How much did I earn last month by category?", expected: amount(try total(.income, in: september)), context: end, label: "September 2026"),
 			Case(question: "How much did I budget for \(groceriesInOctober.name) this month?", expected: format.currency(budgeted), context: end, label: "October 2026"),
 			Case(question: "What was my Net Profit in October 2026?", expected: amount(try total(.netProfit, in: october)), context: end, label: "October 2026"),
 			Case(question: "How much have I spent so far this month?", expected: amount(firstHalf.column.expenses.total), context: middle, label: "October 1 to 15, 2026"),
@@ -133,10 +138,8 @@ struct AssistantEvaluationTests {
 			Case(question: "What should I change in my budget?", expected: "Household, \(format.currency(121)) a month", context: AssistantContext(queries: queries, format: format, today: "2026-11-22"), known: fixtureNames, sources: [habitsText]) { answer in
 				answer.contains("Household") && AssistantEvaluationCheck.figures(in: answer).contains("1.21") && Self.clean(answer)
 			},
-			Case(question: "What did I spend last month by category?", expected: topSeptember, context: end, label: "September 2026", known: fixtureNames, sources: [byCategory.joined(separator: "\n")]) { answer in
-				let figures = AssistantEvaluationCheck.figures(in: answer)
-				return AssistantEvaluationCheck.leads(answer, with: septemberTotal) && figures.contains(topSeptemberFigure) && figures.isSubset(of: byCategoryFigures) && !answer.lowercased().contains("which one") && Self.clean(answer)
-			},
+			Case(question: "What did I spend last month by category?", expected: topSeptember, context: end, label: "September 2026", known: fixtureNames, sources: [byCategory.joined(separator: "\n")], passes: breakdown),
+			Case(question: "What did I spend last month by envelope?", expected: topSeptember, context: end, label: "September 2026", known: fixtureNames, sources: [byCategory.joined(separator: "\n")], passes: breakdown),
 			Case(question: "What did I spend the most on last month?", expected: topSeptember, context: end, label: "September 2026", known: fixtureNames, sources: [byCategory.joined(separator: "\n")]) { answer in
 				AssistantEvaluationCheck.figures(in: answer).contains(topSeptemberFigure) && !AssistantEvaluationCheck.mislabelsTotal(answer, total: septemberTotal) && Self.clean(answer)
 			},
@@ -149,15 +152,17 @@ struct AssistantEvaluationTests {
 
 	/// AI-10.10's example 3: nothing ran over in most months, read by the
 	/// real tool from Budget screen sheets the test supplies.
-	private func nothingOverCase() -> Case {
+	private func nothingOverCases() -> [Case] {
 		let result = BudgetHabits(months: AssistantHabitsTests.window, outcome: .nothingOver(largest: [
 			AssistantHabitsTests.category("Groceries", 1, 3, 44_000, 45_000), AssistantHabitsTests.category("Gas", 1, 3, 10_000, 10_000)
 		]))
 		let context = AssistantContext(queries: AssistantHabitsTests.HabitsQueries(habits: result), format: MoneyFormat(), today: "2026-11-22")
 		let habits = HabitsText.text(result, format: MoneyFormat())
-		return Case(question: "Which categories ran over budget lately?", expected: "no category ran over", context: context, known: ["Groceries", "Gas"], sources: [habits]) { answer in
-			let said = answer.lowercased()
-			return said.contains("no category ran over") && !said.contains("groceries ran over") && !said.contains("gas ran over") && !said.contains("free about") && !answer.hasPrefix("Mo Nee answers") && Self.clean(answer)
+		return ["Which categories ran over budget lately?", "Which envelopes ran over budget lately?"].map { question in
+			Case(question: question, expected: "no envelope ran over", context: context, known: ["Groceries", "Gas"], sources: [habits]) { answer in
+				let said = answer.lowercased()
+				return said.contains("no envelope ran over") && !said.contains("groceries ran over") && !said.contains("gas ran over") && !said.contains("free about") && !answer.hasPrefix("Mo Nee answers") && Self.clean(answer)
+			}
 		}
 	}
 
@@ -211,7 +216,7 @@ struct AssistantEvaluationTests {
 		try await RealBudget.with { budget in
 			await ask(try await cases(budget))
 		}
-		await ask([nothingOverCase()])
+		await ask(nothingOverCases())
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-eval-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let (library, panels) = RealBudget.library(in: budgets)
@@ -240,7 +245,7 @@ struct AssistantEvaluationCheck {
 	/// "Pet Spending", is checked.
 	static let headingWords = Set([
 		"total", "spending", "spent", "income", "expenses", "expense", "net", "profit", "cash", "flow", "everything", "else", "average", "budget", "budgeted",
-		"activity", "available", "debt", "paydown", "savings", "from", "category", "categories", "group", "groups", "breakdown", "by", "your", "my", "the",
+		"activity", "available", "debt", "paydown", "savings", "from", "category", "categories", "envelope", "envelopes", "group", "groups", "breakdown", "by", "your", "my", "the",
 		"of", "for", "in", "on", "last", "this", "month", "year", "line", "is", "was", "you", "and", "a", "an", "to", "so", "far",
 		"most", "biggest", "largest", "top", "highest", "spend", "it", "at", "with", "were", "are", "that", "which", "here", "what"
 	]).union(monthNames)

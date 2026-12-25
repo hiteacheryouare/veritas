@@ -13,12 +13,12 @@ use veritas_bridge::proposal::{
 };
 use veritas_bridge::view::{self, INBOX, Reader};
 
-const OTHER_BUDGET: &str = "This proposal was made for a different budget.";
-const WAITING: &str = "Each change waits in Veritas until the person approves or rejects it.";
+const OTHER_BUDGET: &str = "This suggestion was made for a different budget.";
+const WAITING: &str = "Each change waits in Veritas until the person approves or dismisses it.";
 
 fn cap_message() -> String {
 	format!(
-		"{MAX_PENDING_FROM_BRIDGE} proposals from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
+		"{MAX_PENDING_FROM_BRIDGE} suggestions from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
 	)
 }
 

@@ -12,6 +12,8 @@ struct BillsScreen: View {
 	@State private var showsTimeline: Bool
 	@State private var paying: String?
 	@State private var selection: String?
+	@State private var upcomingWidths = BillColumnWidths()
+	@State private var upcomingRowWidth: CGFloat = 0
 	@AppStorage(BudgetPreferences.billsShowDetailsKey, store: AppPreferences.store) private var showsDetails = false
 	@FocusState private var hasKeyFocus: Bool
 
@@ -59,33 +61,34 @@ struct BillsScreen: View {
 		}
 		.toolbar {
 			ToolbarItemGroup(placement: .primaryAction) {
-				Picker("View", selection: $showsTimeline) {
-					Text("List").tag(false)
-					Text("Timeline").tag(true)
-				}
-				.segmentedChoice()
-				.accessibilityIdentifier("bills.view")
+				ToolbarSegments("View", selection: $showsTimeline, options: [(false, "List"), (true, "Timeline")])
+					.accessibilityIdentifier("bills.view")
 				MoreMenu(identifier: "bills.more") {
-					Toggle("Show accounts and posting", isOn: $showsDetails)
+					Toggle("Show Accounts and Posting", isOn: $showsDetails)
 						.accessibilityIdentifier("bills.showDetails")
 				}
+			}
+			ToolbarItem(placement: .primaryAction) {
 				Button {
 					model.startNew()
 				} label: {
-					Label("New bill", systemImage: "plus")
+					Label("New Bill", systemImage: "plus")
 				}
 				.buttonStyle(.primary)
 				.labelStyle(.titleAndIcon)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("bills.new")
 			}
+			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 		}
-		.sheet(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } })) {
+		.takeover(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } }), size: .medium) {
 			if let editing = model.editing {
 				BillEditor(model: model, editing: editing)
 			}
 		}
 		.task(id: workspace.changeCount) { await model.load() }
+		.onChange(of: workspace.pendingNewBill) { model.startNewIfAsked() }
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
 		.containerIdentifier("screen.bills")
 	}
@@ -93,13 +96,20 @@ struct BillsScreen: View {
 	private var upcoming: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			SectionTitle("Upcoming")
-			Explainer("A bill is anything that repeats or is due on a date. Mark it paid and the transaction is added for you.")
+			Explainer("A bill is anything that repeats or comes due on a date, and marking one paid adds its transaction for you.")
 			if model.tray.isEmpty {
 				Moment("Nothing due in the next 7 days", emoji: "🎉")
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 					.padding(.leading, Spacing.s1)
 			} else {
+				let routeWidth = BillTimeline.routeWidth(model.tray.compactMap { model.bill($0.billId).map(model.route) })
+				let stacksRoute = UpcomingRow.stacksRoute(
+					rowWidth: upcomingRowWidth,
+					nameWidth: UpcomingRow.nameWidth(model.tray.map(UpcomingRow.name)),
+					routeWidth: routeWidth,
+					widths: upcomingWidths
+				)
 				GroupedRows {
 					ForEach(model.tray, id: \.self) { item in
 						UpcomingRow(
@@ -114,13 +124,18 @@ struct BillsScreen: View {
 							closePay: {
 								paying = nil
 								hasKeyFocus = true
-							}
+							},
+							routeWidth: routeWidth,
+							widths: upcomingWidths,
+							stacksRoute: stacksRoute
 						)
 						if item != model.tray.last {
 							Divider().padding(.leading, Spacing.s4)
 						}
 					}
 				}
+				.onPreferenceChange(BillColumnWidths.Key.self) { upcomingWidths = $0 }
+				.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { upcomingRowWidth = $0 }
 			}
 		}
 	}
@@ -146,7 +161,7 @@ struct BillAmountLabel: View {
 
 	var body: some View {
 		let words = BillWords.amount(amount, format: format)
-		HStack(spacing: 3) {
+		HStack(spacing: Spacing.s1) {
 			if isIncome, let symbol = MoneyTone.income.symbol {
 				Image(systemName: symbol)
 					.imageScale(.small)

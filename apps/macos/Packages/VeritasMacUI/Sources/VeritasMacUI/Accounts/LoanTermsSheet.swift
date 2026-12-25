@@ -5,7 +5,9 @@ import VeritasKit
 /// A loan's terms (R-DEBT-1), each optional.
 struct LoanTermsRows: View {
 	@Bindable var terms: LoanTermsModel
+	var takesFocus = false
 	@State private var showsMore = false
+	@FocusState private var isRateFocused: Bool
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -17,6 +19,7 @@ struct LoanTermsRows: View {
 							.multilineTextAlignment(.trailing)
 							.textFieldStyle(.plain)
 							.font(.figures(.body))
+							.focused($isRateFocused)
 							.frame(width: 80)
 							.accessibilityIdentifier("loan.rate")
 						Text("%").foregroundStyle(.textSecondary)
@@ -52,6 +55,7 @@ struct LoanTermsRows: View {
 				}
 			}
 		}
+		.focusOnAppear($isRateFocused, when: takesFocus)
 		.containerIdentifier("loan.terms")
 	}
 }
@@ -60,28 +64,25 @@ struct LoanTermsSheet: View {
 	let name: String
 	let terms: LoanTermsModel
 	let save: () async -> Bool
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text(name).font(.text(.title, weight: .semibold))
-			LoanTermsRows(terms: terms)
-			if let problem = terms.problem {
-				Text(problem).foregroundStyle(Color.moneyOverspent)
+		TakeoverDialog(name) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				LoanTermsRows(terms: terms, takesFocus: true)
+				if let problem = terms.problem {
+					ProblemNote(text: problem)
+				}
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Save") { Task { if await save() { dismiss() } } }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("loan.save")
-			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Save") { Task { if await save() { dismiss() } } }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("loan.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 460)
+		.tracksUnsavedEdits([terms.rateText, terms.payment.text, terms.paymentDay, terms.lender])
 		.containerIdentifier("sheet.loanTerms")
 	}
 }

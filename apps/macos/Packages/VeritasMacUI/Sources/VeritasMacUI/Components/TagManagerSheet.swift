@@ -5,37 +5,28 @@ import VeritasKit
 
 struct TagManagerSheet: View {
 	let workspace: WorkspaceModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 	@State private var choosing: String?
 
 	private var tags: [TagSummary] { workspace.tagDirectory.tags }
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Tags")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Tags") {
 			if tags.isEmpty {
-				EmptyState("No tags yet", symbol: "number", message: "Type # and a word in a note to tag it. Tags show here.")
+				EmptyState(titles: DelightWords.Empty.tagsTitles, symbol: "number", message: DelightWords.Empty.tagsMessage)
 			} else {
-				ScrollView {
-					VStack(spacing: 0) {
-						ForEach(tags, id: \.name) { tag in
-							row(tag)
-							Divider()
-						}
+				VStack(spacing: 0) {
+					ForEach(tags, id: \.name) { tag in
+						row(tag)
+						Divider()
 					}
 				}
-				.frame(height: min(CGFloat(tags.count) * 44, 320))
 			}
-			HStack {
-				Spacer()
-				Button("Done") { dismiss() }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-			}
+		} footer: {
+			Button("Done") { dismiss() }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
 		}
-		.padding(Spacing.s5)
-		.frame(width: 440)
 		.containerIdentifier("sheet.manageTags")
 	}
 
@@ -48,7 +39,7 @@ struct TagManagerSheet: View {
 			.help("Change color")
 			.accessibilityLabel("#\(tag.name), change color")
 			.accessibilityIdentifier("tag.\(tag.name)")
-			.popover(isPresented: Binding(get: { choosing == tag.name }, set: { if !$0 { choosing = nil } })) {
+			.veritasPopover(isPresented: Binding(get: { choosing == tag.name }, set: { if !$0 { choosing = nil } })) {
 				TagColorPicker(tag: tag.name, current: tag.color) { color in
 					Task { await workspace.setTagColor(tag.name, color) }
 					choosing = nil

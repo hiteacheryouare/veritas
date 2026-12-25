@@ -8,14 +8,13 @@ public struct CardSurface: ViewModifier {
 	let fill: Color
 	let radius: CGFloat
 	@Environment(\.colorSchemeContrast) private var contrast
-	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	public func body(content: Content) -> some View {
 		let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 		content
 			.background {
 				shape.fill(fill)
-					.shadow(color: reduceTransparency ? .clear : Color.shadowSoft, radius: 6, y: 2)
+					.shadow(.card)
 			}
 			.overlay { shape.strokeBorder(contrast == .increased ? Color.textTertiary : Color.edgeGrouped) }
 	}
@@ -81,7 +80,7 @@ public struct SectionHeader<Accessory: View>: View {
 
 	public var body: some View {
 		HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				Text(title)
 					.font(.text(.heading, weight: .semibold))
 					.foregroundStyle(.textPrimary)
@@ -154,7 +153,73 @@ public extension View {
 		pickerStyle(.segmented)
 			.labelsHidden()
 			.fixedSize()
-			.tint(.accentFill)
+			.tint(Color.accentFill)
+	}
+}
+
+/// The segmented choice in a toolbar. The system draws a toolbar's selected
+/// segment in neutral glass whatever its tint, so this draws its own: the
+/// selected segment on `accent.fill` with its `on-fill` label, on the glass the
+/// toolbar item already has. Each segment is its own button to VoiceOver, so
+/// its frame is the one drawn, and the control is one keyboard stop that the
+/// arrow keys move along, like the system's.
+public struct ToolbarSegments<Value: Hashable>: View {
+	let title: String
+	@Binding var selection: Value
+	let options: [(value: Value, title: String)]
+
+	public init(_ title: String, selection: Binding<Value>, options: [(value: Value, title: String)]) {
+		self.title = title
+		_selection = selection
+		self.options = options
+	}
+
+	public var body: some View {
+		HStack(spacing: 0) {
+			ForEach(options, id: \.value) { option in
+				segment(option.value, option.title)
+			}
+		}
+		.padding(Spacing.s0)
+		.fixedSize()
+		.motion(.fast, value: selection)
+		.focusable(interactions: .activate)
+		.onMoveCommand { direction in
+			if let next = Self.value(after: selection, moving: direction, in: options.map(\.value)) {
+				selection = next
+			}
+		}
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(title)
+		.accessibilityAddTraits(.isTabBar)
+	}
+
+	static func value(after selection: Value, moving direction: MoveCommandDirection, in values: [Value]) -> Value? {
+		let offset = switch direction {
+		case .left: -1
+		case .right: 1
+		default: 0
+		}
+		guard offset != 0, let index = values.firstIndex(of: selection), values.indices.contains(index + offset) else { return nil }
+		return values[index + offset]
+	}
+
+	private func segment(_ value: Value, _ title: String) -> some View {
+		let isSelected = value == selection
+		return Button {
+			selection = value
+		} label: {
+			Text(title)
+				.font(.text(.body, weight: .medium))
+				.foregroundStyle(isSelected ? Color.textOnAccent : Color.textPrimary)
+				.padding(.horizontal, Spacing.s3)
+				.frame(height: Size.controlSmall)
+				.background(isSelected ? Color.accentFill : Color.clear, in: .capsule)
+				.contentShape(.capsule)
+		}
+		.buttonStyle(.plain)
+		.focusable(false)
+		.accessibilityAddTraits(isSelected ? .isSelected : [])
 	}
 }
 
@@ -162,37 +227,46 @@ public extension View {
 
 /// What a screen shows when it has nothing yet: a symbol in a soft accent
 /// circle, a short title, a line saying what fills it, and up to two actions.
+/// `titles` is a pool: one is picked per visit, and the message and actions never change.
 public struct EmptyState<Actions: View>: View {
 	let symbol: String
-	let title: String
-	let emoji: String?
+	let titles: [String]
 	let message: String?
+	let isFullWindow: Bool
 	let actions: Actions
+	@State private var pick = 0
 	@State private var hasAppeared = false
+
+	public init(titles: [String], symbol: String, message: String? = nil, fullWindow: Bool = false, @ViewBuilder actions: () -> Actions) {
+		self.titles = titles.isEmpty ? [""] : titles
+		self.symbol = symbol
+		self.message = message
+		isFullWindow = fullWindow
+		self.actions = actions()
+		_pick = State(initialValue: Int.random(in: 0..<max(titles.count, 1)))
+	}
 
 	/// `emoji` is drawn after the title and never spoken (design/interaction.md, Emoji).
 	public init(_ title: String, emoji: String? = nil, symbol: String, message: String? = nil, @ViewBuilder actions: () -> Actions) {
-		self.title = title
-		self.emoji = emoji
-		self.symbol = symbol
-		self.message = message
-		self.actions = actions()
+		self.init(titles: [emoji.map { "\(title) \($0)" } ?? title], symbol: symbol, message: message, actions: actions)
 	}
+
+	private var title: String { titles[min(pick, titles.count - 1)] }
 
 	public var body: some View {
 		VStack(spacing: Spacing.s3) {
 			Image(systemName: symbol)
-				.font(.system(size: 26, weight: .medium))
+				.font(.text(isFullWindow ? .headline : .title, weight: .medium))
 				.foregroundStyle(.accent)
-				.frame(width: 64, height: 64)
+				.frame(width: Spacing.s8, height: Spacing.s8)
 				.background(Color.accentSoft, in: .circle)
 				.scaleEffect(hasAppeared ? 1 : 0.85)
 				.accessibilityHidden(true)
-			Text(emoji.map { "\(title) \($0)" } ?? title)
-				.font(.text(.heading, weight: .semibold))
+			Text(title)
+				.font(.text(isFullWindow ? .headline : .heading, weight: .semibold))
 				.foregroundStyle(.textPrimary)
 				.multilineTextAlignment(.center)
-				.accessibilityLabel(title)
+				.accessibilityLabel(EmojiText.spoken(title))
 			if let message {
 				Text(message)
 					.font(.text(.body))
@@ -202,6 +276,7 @@ public struct EmptyState<Actions: View>: View {
 					.fixedSize(horizontal: false, vertical: true)
 			}
 			HStack(spacing: Spacing.s2) { actions }
+				.controlSize(.large)
 				.padding(.top, Spacing.s1)
 		}
 		.padding(Spacing.s6)
@@ -217,40 +292,143 @@ public extension EmptyState where Actions == EmptyView {
 	init(_ title: String, symbol: String, message: String? = nil) {
 		self.init(title, symbol: symbol, message: message) { EmptyView() }
 	}
+
+	init(titles: [String], symbol: String, message: String? = nil, fullWindow: Bool = false) {
+		self.init(titles: titles, symbol: symbol, message: message, fullWindow: fullWindow) { EmptyView() }
+	}
+}
+
+/// Emoji are drawn, never spoken.
+public enum EmojiText {
+	public static func spoken(_ text: String) -> String {
+		String(text.filter { character in
+			!character.unicodeScalars.contains { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x238c) }
+		}).trimmingCharacters(in: .whitespaces)
+	}
+}
+
+// MARK: Loading line
+
+/// The line under a spinner once loading runs long: it fades in after
+/// `delay-loading-line` and changes every `period-loading-line`. With Reduce
+/// Motion the line swaps at once. It pauses while the window is inactive.
+public struct LoadingLine: View {
+	let pool: [String]
+	@State private var line: String?
+	@Environment(\.controlActiveState) private var activeState
+
+	public init(pool: [String]) {
+		self.pool = pool
+	}
+
+	public var body: some View {
+		Text(line ?? " ")
+			.font(.text(.caption))
+			.foregroundStyle(.textSecondary)
+			.id(line)
+			.motionTransition(.fade)
+			.shown(line != nil)
+			.accessibilityHidden(true)
+			.task(id: activeState == .inactive) {
+				guard activeState != .inactive, !pool.isEmpty else { return }
+				if line == nil {
+					try? await Task.sleep(for: .seconds(Motion.Duration.loadingLineDelay))
+				}
+				while !Task.isCancelled {
+					guard !Task.isCancelled else { return }
+					Motion.perform(.fast) { line = pool.filter { $0 != line }.randomElement() ?? pool[0] }
+					try? await Task.sleep(for: .seconds(Motion.Duration.loadingLinePeriod))
+				}
+			}
+	}
 }
 
 // MARK: More menu
 
 /// The `…` menu that holds a screen's or a row's less common actions, so they
 /// stay one click away without taking room. Pass the screen's name in
-/// `identifier`, such as `budget.more`.
+/// `identifier`, such as `budget.more`. It draws only the symbol; `label` is
+/// what VoiceOver and the tooltip say. A menu whose name is its point, such
+/// as a register's Filters, passes `showsTitle: true`. In a row of glass
+/// buttons on a page, `isGlass: true` draws it in their glass, as the toolbar
+/// does for its own `…` menus.
 public struct MoreMenu<Content: View>: View {
 	let label: String
 	let identifier: String
+	let showsTitle: Bool
+	let isGlass: Bool
 	let content: Content
 
-	public init(_ label: String = "More", identifier: String, @ViewBuilder content: () -> Content) {
+	public init(_ label: String = "More", identifier: String, showsTitle: Bool = false, isGlass: Bool = false, @ViewBuilder content: () -> Content) {
 		self.label = label
 		self.identifier = identifier
+		self.showsTitle = showsTitle
+		self.isGlass = isGlass
 		self.content = content()
 	}
 
 	public var body: some View {
+		Group {
+			if isGlass {
+				Menu {
+					content
+				} label: {
+					GlassMenuLabel(label: label)
+				}
+				.menuStyle(.button)
+				.buttonStyle(.plain)
+				.menuIndicator(.hidden)
+				.fixedSize()
+			} else if showsTitle {
+				menu.labelStyle(.titleAndIcon)
+			} else {
+				menu.labelStyle(.iconOnly).fixedSize()
+			}
+		}
+		.help(label)
+		.accessibilityLabel(label)
+		.accessibilityIdentifier(identifier)
+	}
+
+	private var menu: some View {
 		Menu {
 			content
 		} label: {
 			Label(label, systemImage: "ellipsis.circle")
 		}
 		.menuIndicator(.hidden)
-		.help(label)
-		.accessibilityLabel(label)
-		.accessibilityIdentifier(identifier)
+	}
+}
+
+/// A `…` menu's symbol in the clear glass capsule of a `.secondary` button, at its
+/// height, so it sits level with the glass buttons beside it. A menu's button style
+/// doesn't reach its label, so the glass is drawn here.
+private struct GlassMenuLabel: View {
+	let label: String
+	@Environment(\.controlSize) private var controlSize
+	@Environment(\.isEnabled) private var isEnabled
+	@Environment(\.rendersOffscreen) private var rendersOffscreen
+
+	var body: some View {
+		let metrics = InactiveProminent.metrics(controlSize)
+		let symbol = Label(label, systemImage: "ellipsis.circle")
+			.labelStyle(.iconOnly)
+			.foregroundStyle(.textPrimary)
+			.opacity(isEnabled ? 1 : 0.45)
+			.padding(.horizontal, metrics.padding)
+			.frame(minHeight: metrics.height)
+			.contentShape(.capsule)
+		if rendersOffscreen {
+			symbol.background(Color.surfaceControl, in: .capsule)
+		} else {
+			symbol.glassEffect(.regular.interactive(), in: .capsule)
+		}
 	}
 }
 
 // MARK: Disclosure
 
-/// A collapsed "More options" block for controls most people never change.
+/// A collapsed "More Options" block for controls most people never change.
 /// It starts closed unless `isExpanded` says otherwise.
 public struct MoreOptions<Content: View>: View {
 	let title: String
@@ -258,7 +436,7 @@ public struct MoreOptions<Content: View>: View {
 	@Binding var isExpanded: Bool
 	let content: Content
 
-	public init(_ title: String = "More options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+	public init(_ title: String = "More Options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
 		self.title = title
 		self.identifier = identifier
 		_isExpanded = isExpanded
@@ -272,7 +450,7 @@ public struct MoreOptions<Content: View>: View {
 			} label: {
 				HStack(spacing: Spacing.s1) {
 					Image(systemName: "chevron.right")
-						.font(.system(size: 10, weight: .semibold))
+						.imageScale(.small)
 						.rotationEffect(.degrees(isExpanded ? 90 : 0))
 						.accessibilityHidden(true)
 					Text(title)
