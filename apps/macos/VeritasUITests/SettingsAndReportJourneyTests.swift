@@ -440,8 +440,8 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 	}
 
-	/// Budgets on this Mac sits under Backups' snapshots, below the fold, so
-	/// its search result opens Backups scrolled to it.
+	/// Its search result opens Backups scrolled to Budgets on this Mac, which
+	/// sits below the fold at the minimum window size.
 	@MainActor
 	private func openBudgetsOnThisMac() -> XCUIApplication {
 		let app = openSettings()

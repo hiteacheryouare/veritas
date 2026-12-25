@@ -20,9 +20,9 @@ All four sizes share the scrim, blur, card and anatomy in `system.md` §5. The c
 │     │ Sidebar      │  body, padded 24                            │    │
 │     │ Budget screen│                                             │    │
 │     │ …            │                                             │    │
-│     │ Backups      │                                             │    │
-│     │ Import & exp…│                                             │    │
 │     │ Magic Money  │                                             │    │
+│     │              │                                             │    │
+│     │              │                                             │    │
 │     │   252        │                     524                     │    │
 │     └──────────────┴─────────────────────────────────────────────┘    │
 │                          800 × 540, radius 20                          │

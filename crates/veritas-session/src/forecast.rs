@@ -1,4 +1,4 @@
-//! The Insights forecast (R-FC-1 to R-FC-4, docs/finance/forecasting.md): the
+//! The forecast (R-FC-1 to R-FC-4, docs/finance/forecasting.md): the
 //! baseline and up to three what-ifs over the budget's known flows, next
 //! month's suggestions, goal ETAs, and "Apply suggestions". Reads only; the
 //! one command plans budget cells.

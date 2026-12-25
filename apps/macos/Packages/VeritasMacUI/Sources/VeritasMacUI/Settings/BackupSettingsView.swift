@@ -4,9 +4,11 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// Backups to the folders you choose (R-REL-4) and local snapshots (R-REL-3).
-struct BackupSettingsView: View {
+/// Backups to the folders you choose (R-REL-4), the budgets this Mac keeps,
+/// and local snapshots (R-REL-3), whose list runs longest and so comes last.
+struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 	let settings: BudgetSettingsModel
+	@ViewBuilder let budgetsOnThisMac: BudgetsOnThisMac
 	@State private var restoring: SnapshotInfo?
 
 	var body: some View {
@@ -21,6 +23,8 @@ struct BackupSettingsView: View {
 				}
 			}
 			.settingsTarget("backups.now")
+			budgetsOnThisMac
+				.padding(.top, Spacing.s4)
 			SectionTitle("Snapshots")
 				.padding(.top, Spacing.s4)
 			if let retention = settings.retention {

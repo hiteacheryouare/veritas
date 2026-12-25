@@ -272,17 +272,32 @@ pub fn plan_new_account(
 	Ok(rows)
 }
 
-/// The cards a budget made in Veritas starts with, by kind, frame
-/// (x, y, width, height) and whether it reads a rolling 12-month range. They
+/// The cards a budget made in Veritas starts with. They
 /// stand in for the 12 cards Actual's template seeds
 /// (`lc/src/shared/dashboard.ts:3`). Fred's pick: no Actual card computes
 /// Net Profit or Spending by envelope, so the flow and forecast cards keep
-/// their own names (`docs/finance/statements.md` ST-10.10).
-const DEFAULT_CARDS: [(&str, (i64, i64, i64, i64), DefaultMeta); 3] = [
-	("net-worth-card", (0, 0, 4, 3), DefaultMeta::NetWorthTrend),
-	("sankey-card", (4, 0, 4, 3), DefaultMeta::SpentFlow),
-	("balance-forecast-card", (8, 0, 4, 3), DefaultMeta::None),
+/// their own names (`docs/finance/statements.md` ST-10.11).
+const DEFAULT_CARDS: [DefaultCard; 3] = [
+	DefaultCard::new("net-worth-card", 0, DefaultMeta::NetWorthTrend),
+	DefaultCard::new("sankey-card", 4, DefaultMeta::SpentFlow),
+	DefaultCard::new("balance-forecast-card", 8, DefaultMeta::None),
 ];
+
+/// One 4×3 card on the first row, at column `x`.
+struct DefaultCard {
+	kind: &'static str,
+	x: i64,
+	meta: DefaultMeta,
+}
+
+impl DefaultCard {
+	const WIDTH: i64 = 4;
+	const HEIGHT: i64 = 3;
+
+	const fn new(kind: &'static str, x: i64, meta: DefaultMeta) -> Self {
+		DefaultCard { kind, x, meta }
+	}
+}
 
 #[derive(Clone, Copy)]
 enum DefaultMeta {
@@ -342,15 +357,15 @@ pub fn plan_default_dashboard(data: &BudgetData, today: CivilDate) -> Result<Vec
 			})
 		})
 		.collect();
-	for (kind, (x, y, width, height), meta) in DEFAULT_CARDS {
+	for card in DEFAULT_CARDS {
 		rows.push(Row::Widget(Widget {
 			id: WidgetId::new(new_id()),
-			kind: Some(kind.to_owned()),
-			width: Some(width),
-			height: Some(height),
-			x: Some(x),
-			y: Some(y),
-			meta: meta.text(today)?,
+			kind: Some(card.kind.to_owned()),
+			width: Some(DefaultCard::WIDTH),
+			height: Some(DefaultCard::HEIGHT),
+			x: Some(card.x),
+			y: Some(0),
+			meta: card.meta.text(today)?,
 			page: Some(page.clone()),
 			tombstone: false,
 		}));

@@ -193,12 +193,12 @@ struct SettingsPopup: View {
 		case .nudges:
 			NudgesSettingsView(model: model)
 		case .backups:
-			VStack(alignment: .leading, spacing: Spacing.s3) {
+			Group {
 				if let settings = model.settings {
-					BackupSettingsView(settings: settings)
+					BackupSettingsView(settings: settings) { StorageSettingsView(model: model) }
+				} else {
+					StorageSettingsView(model: model)
 				}
-				StorageSettingsView(model: model)
-					.padding(.top, Spacing.s4)
 			}
 			.settingsPage()
 		case .importExport:

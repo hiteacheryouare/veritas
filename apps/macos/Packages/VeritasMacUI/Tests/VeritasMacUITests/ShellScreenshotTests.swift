@@ -21,7 +21,7 @@ struct ShellScreenshotTests {
 		await settings.chooseBackupFolder(StubLaunch.backupFolder)
 		await settings.backUpNow()
 		await settings.load()
-		try render(BackupSettingsView(settings: settings).settingsPage().frame(width: 900, height: 820), named: "settings-backups")
+		try render(BackupSettingsView(settings: settings) { StorageSettingsView(model: model) }.settingsPage().frame(width: 900, height: 820), named: "settings-backups")
 	}
 
 	@Test func failedBackup() async throws {
@@ -32,7 +32,7 @@ struct ShellScreenshotTests {
 		await settings.chooseBackupFolder(StubLaunch.backupFolder)
 		await settings.backUpNow()
 		await settings.load()
-		try render(BackupSettingsView(settings: settings).settingsPage().frame(width: 900, height: 820), named: "settings-backup-failed")
+		try render(BackupSettingsView(settings: settings) { StorageSettingsView(model: model) }.settingsPage().frame(width: 900, height: 820), named: "settings-backup-failed")
 	}
 
 	@Test func integrityReport() throws {
