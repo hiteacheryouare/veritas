@@ -2129,6 +2129,15 @@ public final class WorkspaceModel {
 				await opened.close()
 				throw error
 			}
+			// The core forgets retention between opens. It's handed over before
+			// anything can reach the session, so no prune uses the default.
+			if let kept = localSettings.snapshotRetention(for: overview.document) {
+				do {
+					try await opened.setRetention(kept)
+				} catch {
+					present(error)
+				}
+			}
 			if let session, session !== opened {
 				await session.close()
 			}

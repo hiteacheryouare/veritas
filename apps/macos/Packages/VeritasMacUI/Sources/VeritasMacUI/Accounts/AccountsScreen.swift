@@ -97,6 +97,7 @@ struct AccountsScreen: View {
 				.accessibilityIdentifier("accounts.new")
 			}
 			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 		}
 		.takeover(isPresented: $isCreating, size: .small) { NewAccountSheet(model: model) }
 		.takeover(isPresented: $isManagingPayees, size: .large) { PayeesSheet(model: PayeesModel(workspace: workspace)) }

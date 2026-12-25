@@ -72,6 +72,7 @@ struct RulesScreen: View {
 				.accessibilityIdentifier("rules.new")
 			}
 			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 		}
 		.takeover(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } }), size: .large) {
 			RuleEditorSheet(model: model)

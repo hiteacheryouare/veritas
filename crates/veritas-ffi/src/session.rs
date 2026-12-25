@@ -637,7 +637,7 @@ impl Session {
 		self.core.period_guard(&question)
 	}
 
-	/// v73, R-AI-1 (docs/finance/assistant.md AI-15): which read-only tool
+	/// v74, R-AI-1 (docs/finance/assistant.md AI-15): which read-only tool
 	/// answers the question, from its own words and the budget's names, or
 	/// `unrouted` when the on-device model should answer.
 	pub fn assistant_route(

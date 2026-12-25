@@ -62,6 +62,7 @@ In the app, the logo takes `color-accent`: primary in light mode and #98ACFF in 
 | `app-icon/AppIcon.icon` | The Icon Composer app icon: rings and $ as two glass layers on primary, with a dark appearance. The system draws the clear and tinted ones. The app uses a copy at `apps/macos/Veritas/AppIcon.icon` |
 | `app-icon/png/icon_*.png` | The icon rendered by `ictool` at every size an `.appiconset` takes, for the web and for older macOS versions |
 | `app-icon/png/appearance-*.png` | The icon in each appearance |
+| `lattice/lattice-rosette-{black,white}.svg` | Lattice & Company's rosette, Ryan's own mark, for the About window's byline. VeritasDesign draws it as `LatticeRosette` from the same geometry, in a token |
 | `source/wordmark-traced.svg` | The trace, in units where the cap height is 700 and the baseline is 0 |
 | `preview.png`, `trace-comparison.png` | Proof sheets |
 

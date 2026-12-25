@@ -4,20 +4,19 @@ use std::thread::{self, JoinHandle};
 use veritas_actual::AuditReport;
 use veritas_domain::CoreError;
 
-use crate::retention::RetentionPolicy;
 use crate::session::Clock;
-use crate::snapshot::{Snapshot, SnapshotReason, prune_snapshots, take_snapshot};
+use crate::snapshot::{Snapshot, SnapshotReason, take_snapshot};
 
 pub(crate) type Verify = fn(&Path) -> Result<AuditReport, CoreError>;
 
 /// The slow half of opening a budget: the full integrity check and audit,
 /// then the open snapshot. It runs on its own connections, so the budget is
-/// usable while it works.
+/// usable while it works. It doesn't prune: the session does that at its first
+/// `snapshot_if_due`, with the retention the shell has handed over by then.
 #[derive(Clone)]
 pub(crate) struct OpenCheck {
 	pub(crate) db: PathBuf,
 	pub(crate) snapshots: PathBuf,
-	pub(crate) retention: RetentionPolicy,
 	pub(crate) clock: Clock,
 	pub(crate) take_snapshot: bool,
 	pub(crate) verify: Verify,
@@ -41,9 +40,7 @@ impl OpenCheck {
 		let sound = report.as_ref().is_some_and(|report| !report.is_corrupt());
 		let snapshot = (sound && self.take_snapshot).then(|| {
 			let now = (self.clock)();
-			let snapshot = take_snapshot(&self.db, &self.snapshots, SnapshotReason::Open, now)?;
-			prune_snapshots(&self.snapshots, &self.retention, now)?;
-			Ok(snapshot)
+			take_snapshot(&self.db, &self.snapshots, SnapshotReason::Open, now)
 		});
 		Checked { report, snapshot }
 	}

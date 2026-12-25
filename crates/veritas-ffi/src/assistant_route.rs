@@ -289,7 +289,7 @@ pub struct AssistantRouteNames {
 	pub payees: Vec<String>,
 }
 
-/// v73, AI-15: `Session.assistantRoute` for a budget given by its names.
+/// v74, AI-15: `Session.assistantRoute` for a budget given by its names.
 #[uniffi::export]
 pub fn assistant_route_for(
 	question: String,

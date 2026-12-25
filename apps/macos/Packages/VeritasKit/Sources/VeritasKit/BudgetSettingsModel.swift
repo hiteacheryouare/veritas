@@ -196,6 +196,7 @@ public final class BudgetSettingsModel {
 		do {
 			try await session.setRetention(retention)
 			self.retention = retention
+			local.setSnapshotRetention(retention, for: budget)
 		} catch {
 			report(error)
 		}
@@ -221,6 +222,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var unreachable = false
 	private var ownFolders: [URL: URL] = [:]
 	private var schedules: [URL: BackupSchedule] = [:]
+	private var retentions: [URL: Retention] = [:]
 	private var packets: [String: StatementPacket] = [:]
 	private var collapsed: [URL: Set<String>] = [:]
 	private var pinned: [URL: [Pin]] = [:]
@@ -293,6 +295,14 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock { schedules[budget] = schedule }
 	}
 
+	public func snapshotRetention(for budget: URL) -> Retention? {
+		lock.withLock { retentions[budget] }
+	}
+
+	public func setSnapshotRetention(_ retention: Retention, for budget: URL) {
+		lock.withLock { retentions[budget] = retention }
+	}
+
 	public func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
 		lock.withLock { packets["\(budget.path)|\(year)"] }
 	}
@@ -309,6 +319,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 			pending.remove(budget)
 			ownFolders[budget] = nil
 			schedules[budget] = nil
+			retentions[budget] = nil
 			packets = packets.filter { !$0.key.hasPrefix("\(budget.path)|") }
 		}
 	}
