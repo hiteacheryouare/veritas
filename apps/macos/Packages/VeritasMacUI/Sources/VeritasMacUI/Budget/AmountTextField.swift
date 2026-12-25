@@ -132,7 +132,7 @@ final class FocusingTextField: NSTextField {
 		takeFocus(in: window)
 		// A popover's window isn't key yet as the field joins it, so the keys stay behind; a turn later it is.
 		Task { @MainActor [weak self] in
-			guard let self, self.window === window, !self.hasKeys else { return }
+			guard let self, self.window === window, window.isVisible, !self.hasKeys else { return }
 			if !window.isKeyWindow, window.canBecomeKey { window.makeKey() }
 			self.takeFocus(in: window)
 		}
