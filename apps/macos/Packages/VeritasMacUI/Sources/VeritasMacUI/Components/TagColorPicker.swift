@@ -48,7 +48,7 @@ struct TagColorPicker: View {
 		}
 		.padding(Spacing.s4)
 		.frame(width: 300)
-		.accessibilityIdentifier("tagColor.picker")
+		.containerIdentifier("tagColor.picker")
 	}
 }
 

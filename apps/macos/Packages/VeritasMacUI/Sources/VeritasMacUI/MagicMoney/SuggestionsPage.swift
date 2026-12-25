@@ -56,7 +56,7 @@ struct SuggestionsPage: View {
 				workspace.isReplyPastePending = false
 				await model.paste()
 			}
-			.containerIdentifier("magicMoney.suggestions")
+			.outerContainerIdentifier("magicMoney.suggestions")
 	}
 
 	/// Loading, nothing yet, or the list beside the reply it selects. With

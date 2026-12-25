@@ -46,7 +46,7 @@ struct BasicsStep: View {
 				.disabled(!flow.canContinue)
 				.accessibilityIdentifier("onboarding.continue")
 		}
-		.onAppear { isNameFocused = true }
+		.focusOnAppear($isNameFocused)
 	}
 }
 
@@ -112,7 +112,7 @@ struct IncomeStep: View {
 				.primaryAction()
 				.accessibilityIdentifier("onboarding.continue")
 		}
-		.onAppear { isAmountFocused = true }
+		.focusOnAppear($isAmountFocused)
 	}
 }
 

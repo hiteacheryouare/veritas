@@ -78,6 +78,9 @@ final class WrappedJourneyTests: XCTestCase {
 		stage.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.ledger"].waitForExistence(timeout: 5))
 		app.typeKey(.end, modifierFlags: [])
+		let lastTile = app.descendants(matching: .any)["wrapped.wall.netWorth"]
+		XCTAssertTrue(lastTile.waitForExistence(timeout: 5), "End goes to the wall")
+		lastTile.click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.netWorth"].waitForExistence(timeout: 5))
 		app.buttons["wrapped.next"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.wall"].waitForExistence(timeout: 5), "past the last moment every moment comes back on the wall")

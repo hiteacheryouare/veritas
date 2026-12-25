@@ -1624,7 +1624,9 @@ public final class WorkspaceModel {
 	public func undo() async {
 		guard let session, canUndo, !isOnboardingActive else { return }
 		do {
+			let before = commits.value
 			try await session.undo()
+			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()
@@ -1664,7 +1666,9 @@ public final class WorkspaceModel {
 	public func redo() async {
 		guard let session, canRedo, !isOnboardingActive else { return }
 		do {
+			let before = commits.value
 			try await session.redo()
+			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()
@@ -2100,6 +2104,15 @@ public final class WorkspaceModel {
 			} catch {
 				await opened.close()
 				throw error
+			}
+			// The core forgets retention between opens. It's handed over before
+			// anything can reach the session, so no prune uses the default.
+			if let kept = localSettings.snapshotRetention(for: overview.document) {
+				do {
+					try await opened.setRetention(kept)
+				} catch {
+					present(error)
+				}
 			}
 			if let session, session !== opened {
 				await session.close()

@@ -97,6 +97,7 @@ struct AccountsScreen: View {
 				.accessibilityIdentifier("accounts.new")
 			}
 			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 		}
 		.takeover(isPresented: $isCreating, size: .small) { NewAccountSheet(model: model) }
 		.takeover(isPresented: $isManagingPayees, size: .large) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
@@ -369,7 +370,7 @@ private struct NewAccountSheet: View {
 			.accessibilityIdentifier("newAccount.add")
 		}
 		.task { loan = model.loanTermsEditor() }
-		.onAppear { isNameFocused = true }
+		.focusOnAppear($isNameFocused)
 		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender])
 		.containerIdentifier("sheet.newAccount")
 	}

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VeritasCore
 import VeritasDesign
@@ -72,6 +73,7 @@ struct BudgetScreen: View {
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
+		.onBecomingKey(takeKeysIfNothingHasThem)
 		.focusedSceneValue(\.budgetMonths, screen.editing == nil ? BudgetMonthActions(
 			canGoBack: screen.canGoBack,
 			canGoForward: screen.canGoForward,
@@ -80,7 +82,7 @@ struct BudgetScreen: View {
 		) : nil)
 		.focusedSceneValue(\.budgetMenu, menuActions)
 		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
-			guard screen.editing == nil, let action = BudgetKeys.action(for: press.key, modifiers: press.modifiers) else {
+			guard screen.editing == nil, !isTypingInAField, let action = BudgetKeys.action(for: press.key, modifiers: press.modifiers) else {
 				return .ignored
 			}
 			switch action {
@@ -93,12 +95,12 @@ struct BudgetScreen: View {
 			return .handled
 		}
 		.onKeyPress(.return) {
-			guard screen.editing == nil, let selection = screen.selection else { return .ignored }
+			guard screen.editing == nil, !isTypingInAField, let selection = screen.selection else { return .ignored }
 			screen.beginEditing(selection)
 			return .handled
 		}
 		.onKeyPress(characters: CharacterSet(charactersIn: "0123456789.,+-*/^(")) { press in
-			guard screen.editing == nil, let selection = screen.selection else { return .ignored }
+			guard screen.editing == nil, !isTypingInAField, let selection = screen.selection else { return .ignored }
 			screen.beginEditing(selection)
 			screen.editing?.type(press.characters)
 			return .handled
@@ -121,6 +123,7 @@ struct BudgetScreen: View {
 				.accessibilityIdentifier("budget.addTransaction")
 			}
 			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 			ToolbarItem(placement: .primaryAction) {
 				if !screen.isTracking {
 					Button {
@@ -202,6 +205,19 @@ struct BudgetScreen: View {
 		.stillOnRapidRepeat(of: screen.sheets.first?.month)
 		.environment(\.showsDrainBar, showsBars)
 		.environment(\.showsSpentColumn, showsSpent)
+	}
+
+	/// A prompt's popover sits inside this page's view tree, so its key presses reach these handlers too.
+	private var isTypingInAField: Bool {
+		NSApp.keyWindow?.firstResponder is NSText
+	}
+
+	/// defaultFocus doesn't land at launch: the window itself keeps first responder, and the
+	/// focus state already reads true, so it's cleared first, as `restoresKeyFocus` does.
+	private func takeKeysIfNothingHasThem(in window: NSWindow) {
+		guard window.isKeyWindow, window.firstResponder === window else { return }
+		hasKeyFocus = false
+		Task { @MainActor in hasKeyFocus = true }
 	}
 
 	private var menuActions: BudgetMenuActions {

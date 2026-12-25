@@ -110,19 +110,21 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertEqual(sheet.textFields["billEditor.extra.condition.0.value"].value as? String, "PHONE CO")
 		XCTAssertEqual(sheet.textFields["billEditor.extra.action.0.value"].value as? String, " (phone)")
 
-		sheet.buttons["billEditor.extra.addCondition"].click()
+		// Extra settings sit below the editor's fold, and a click that misses the card closes it.
+		let form = sheet.scrollViews.firstMatch
+		sheet.buttons["billEditor.extra.addCondition"].reveal(in: form).click()
 		let field = sheet.popUpButtons["billEditor.extra.condition.1.field"]
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.click()
+		field.reveal(in: form).click()
 		app.menuItems["amount (outflow)"].click()
 		let warning = sheet.descendants(matching: .any)["billEditor.extra.condition.1.warning"]
 		XCTAssertTrue(warning.waitForExistence(timeout: 5), "no payment is both 45.00 and 0.00 out")
 		attachScreenshot(of: app, named: "bill-extra-warning")
-		sheet.buttons["billEditor.extra.condition.1.remove"].click()
+		sheet.buttons["billEditor.extra.condition.1.remove"].reveal(in: form).click()
 		XCTAssertTrue(warning.waitForDisappearance())
 
 		let value = sheet.textFields["billEditor.extra.condition.0.value"]
-		value.click()
+		value.reveal(in: form).click()
 		value.typeKey("a", modifierFlags: .command)
 		value.typeText("PHONE COMPANY")
 		sheet.buttons["billEditor.save"].click()

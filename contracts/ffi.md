@@ -4,6 +4,9 @@
 
 ## Changelog
 
+<!-- v73 begin (snapshot retention across relaunches, ws/narrow-fixes-r3). Built on v72. -->
+- **v73:** The open snapshot is no longer pruned by the background open check. The first `maintain` after the check finishes prunes with the retention the session holds by then, so a `setRetention` the shell makes between `Session.open` and that `maintain` governs it. The shell keeps a person's retention per budget and hands it over there, since the session starts from the default on every open. No signature changes.
+<!-- v73 end -->
 <!-- v72 begin (reconcile on a valued account, ws/polish-l). Built on v71. -->
 - **v72:** Breaking. `Reconciliation` gains `offersAdjustment: Bool`, false on a valued account (VAL-12.6), where `Command.addReconcileAdjustment` is refused; the shell offers Update Value… there instead. The refusal now reads "Fix a difference with Update Value.", naming the button as labelled.
 <!-- v72 end -->
@@ -315,7 +318,7 @@ Workstreams add commands through `contract` PRs. |
 | `subscribe(listener:) throws -> UInt64`, `unsubscribe(subscription:)` | `ChangeListener` is a Swift protocol. `changed(change:)` is called after every commit, undo, redo, restore or reload, on the calling thread, after the session is released, so the listener may call back in. |
 | `snapshots() throws -> [SnapshotInfo]` | Newest first: `id`, `takenAt`, `reason`. |
 | `restoreSnapshot(id:) throws -> Change` | Snapshots the current state first, clears undo history, and returns `everything: true`. |
-| `retention()`, `setRetention(retention:)` | `Retention { hourly, daily, monthly, operationDays }`, default 48, 30, 12 and 30. |
+| `retention()`, `setRetention(retention:)` | `Retention { hourly, daily, monthly, operationDays }`, default 48, 30, 12 and 30 on every open; the session doesn't keep it. v73: set before the first `maintain`, it also prunes the open snapshot. |
 | `exportActualZip(to:cancel:) async throws -> [AuditFinding]` | R-IO-2. Snapshots a writable budget first, audits, writes beside `to` and renames over it. **In the sandbox, `to` is a file in the app's temporary directory, and Swift then moves it to where the user chose**, through the save panel's URL and the security-scoped access Swift holds. The core writes only in the budgets directory (each budget's folder and, while creating or importing, a hidden folder beside it), the backup folder and the app's temporary directory. |
 | `aiSnapshot(options:today:asOf:) throws -> AiSnapshotExport` | v44, D87 (docs/finance/snapshot.md, docs/schemas/snapshot-1.md). One `veritas.snapshot/1` built from existing reads as of `today`, redacted by `options` (`AiSnapshotOptions { hidePayees, hideNotes, amounts: exact, roundTo10 or roundTo100, transactionMonths: UInt32? }`), then written as JSON and Markdown from the same value. `transactionMonths` is 1 to 24 (1 is this month) and `nil` leaves the list out; the list holds at most 2,000 rows, newest first, and a cut never leaves a day half in. `AiSnapshotExport { json, markdown, transactionsListed, transactionsInRange }`. Refuses a month count outside 1 to 24 and a malformed `today` or `asOf`. Writes nothing. |
 | `budgetId() throws -> String?` | v62. The budget's id, `nil` before its first save. Names the bridge folder. |

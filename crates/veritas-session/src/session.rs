@@ -158,6 +158,7 @@ pub struct Session<B: Backend> {
 	dirty: bool,
 	last_snapshot: Option<DateTime<Utc>>,
 	open_check: Option<Pending>,
+	prune_after_open: bool,
 	snapshot_problem: Option<(SnapshotReason, CoreError)>,
 	schedule_problem: Option<String>,
 	audit: Option<AuditReport>,
@@ -219,6 +220,7 @@ impl<B: Backend> Session<B> {
 			dirty: false,
 			last_snapshot: None,
 			open_check: None,
+			prune_after_open: false,
 			snapshot_problem: None,
 			schedule_problem: None,
 			audit: None,
@@ -237,7 +239,6 @@ impl<B: Backend> Session<B> {
 			OpenCheck {
 				db: self.db.clone(),
 				snapshots: self.snapshots.clone(),
-				retention: self.options.retention,
 				clock: self.options.clock.clone(),
 				take_snapshot: self.read_only().is_none(),
 				verify: B::verify,
@@ -444,7 +445,8 @@ impl<B: Backend> Session<B> {
 		self.options.retention
 	}
 
-	/// Takes effect at the next prune.
+	/// Takes effect at the next prune, the open snapshot's included when it's
+	/// set before the first `snapshot_if_due`.
 	pub fn set_retention(&mut self, retention: RetentionPolicy) {
 		self.options.retention = retention;
 	}
@@ -801,6 +803,12 @@ impl<B: Backend> Session<B> {
 		if self.open_check.is_some() {
 			return Ok(None);
 		}
+		if std::mem::take(&mut self.prune_after_open)
+			&& let Err(problem) =
+				prune_snapshots(&self.snapshots, &self.options.retention, self.now())
+		{
+			self.snapshot_failed(SnapshotReason::Open, problem);
+		}
 		let due = self
 			.last_snapshot
 			.is_none_or(|last| self.now() - last >= SNAPSHOT_INTERVAL);
@@ -1094,6 +1102,7 @@ impl<B: Backend> Session<B> {
 			Some(Ok(snapshot)) => {
 				self.last_snapshot = Some(snapshot.taken_at);
 				self.snapshot_worked(snapshot.reason);
+				self.prune_after_open = true;
 			}
 			Some(Err(error)) => self.snapshot_failed(SnapshotReason::Open, error),
 			None => {}

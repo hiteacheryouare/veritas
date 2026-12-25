@@ -42,6 +42,7 @@ struct WorkspaceToolbar: ToolbarContent {
 			.accessibilityValue(model.pendingProposalChanges > 0 ? MagicMoneyWords.toReview(model.pendingProposalChanges) : "")
 			.accessibilityIdentifier("toolbar.assistant")
 		}
+		.visibilityPriority(.high)
 		// The wand is the whole budget's, so a page's own actions never share its glass.
 		ToolbarSpacer(.fixed, placement: .primaryAction)
 	}

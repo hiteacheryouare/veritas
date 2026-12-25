@@ -19,10 +19,6 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 	/// Settings › Sidebar offers Insights as a start screen, but Insights is a
 	/// section with no page of its own: the window draws a blank placeholder
 	/// for `.screen(.insights)`. Switching budgets lands on the start screen.
-	///
-	/// Product bug, left failing: closing a budget sets `destination = .start`
-	/// directly, and `Destination.start` returns `.screen(.insights)`, which
-	/// skips the redirect to Forecast that `go(to:)` does.
 	@MainActor
 	func testSwitchingBudgetsWithInsightsAsTheStartScreenOpensForecast() async throws {
 		try await withPreferences([SidebarLayout.startScreenKey: "insights"]) { budget in

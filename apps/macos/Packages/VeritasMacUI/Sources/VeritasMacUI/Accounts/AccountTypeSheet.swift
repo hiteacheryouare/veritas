@@ -68,7 +68,7 @@ struct AccountTypeSheet: View {
 				}
 			}
 		}
-		.accessibilityIdentifier("accountType.picker")
+		.containerIdentifier("accountType.picker")
 	}
 
 	private func movedInto(_ info: AccountTypeInfo) -> some View {
