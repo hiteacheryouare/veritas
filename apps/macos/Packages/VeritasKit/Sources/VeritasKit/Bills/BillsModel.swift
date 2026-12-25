@@ -148,13 +148,11 @@ public extension BillAmount {
 	}
 }
 
-/// The Bills screen: the upcoming tray, the timeline, every bill, and the
-/// editor (R-BILL-1 to R-BILL-5).
+/// The Bills screen: the figures and cards (BL-6), the timeline, paused and
+/// ended bills, and the editor (R-BILL-1 to R-BILL-5).
 @MainActor
 @Observable
 public final class BillsModel {
-	/// Actual's upcoming tray shows a week.
-	public static let trayDays: UInt32 = 7
 	public static let timelineDays: UInt32 = 60
 
 	/// docs/finance/bills.md BL-5 rule 13: every active income bill carries the note, read from the bill as the core describes it.
@@ -167,7 +165,8 @@ public final class BillsModel {
 	public var dismissedCountedTwice: Set<String> = []
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
-	public private(set) var tray: [UpcomingBill] = []
+	/// BL-6: the three figures and the cards, as of `today`.
+	public private(set) var overview: BillsOverview?
 	public private(set) var timeline: [UpcomingBill] = []
 	public private(set) var names = BudgetNames.empty
 	public var editing: BillEditing?
@@ -203,13 +202,15 @@ public final class BillsModel {
 		async let names = workspace.budgetNames()
 		let loaded = await workspace.report { session in
 			async let bills = session.bills(today: today)
-			async let tray = session.upcoming(days: Self.trayDays, today: today)
+			async let overview = session.billsOverview(today: today)
 			async let timeline = session.upcoming(days: Self.timelineDays, today: today)
-			return try await (bills, tray, timeline)
+			return try await (bills, overview, timeline)
 		}
 		self.names = await names
 		guard let loaded else { return }
-		(bills, tray, timeline) = loaded
+		bills = loaded.0
+		overview = loaded.1
+		timeline = loaded.2
 		if let pending = workspace.pendingBillID {
 			workspace.pendingBillID = nil
 			if let bill = bill(pending) { await edit(bill) }
@@ -221,7 +222,13 @@ public final class BillsModel {
 		bills.first { $0.id == id }
 	}
 
-	/// The three groups the list shows; the core decides which bill is `isEnded`.
+	/// The bill's card in Needs you or Coming up, if it has an unpaid date.
+	public func card(_ billId: String) -> BillCard? {
+		guard let overview else { return nil }
+		return (overview.needsYou + overview.comingUp).first { $0.billId == billId }
+	}
+
+	/// The core decides which bill is `isEnded`.
 	public var activeBills: [BillSummary] { bills.filter { $0.state == .active && !$0.isEnded } }
 	public var pausedBills: [BillSummary] { bills.filter { $0.state == .paused && !$0.isEnded } }
 	public var endedBills: [BillSummary] { bills.filter(\.isEnded) }
@@ -245,7 +252,7 @@ public final class BillsModel {
 	public func route(_ bill: BillSummary) -> String {
 		let account = bill.accountName ?? names.account(bill.accountId) ?? "No account"
 		guard let other = names.category(bill.categoryId) ?? bill.payeeName ?? names.payee(bill.payeeId) else { return account }
-		return bill.isIncome ? "\(other) → \(account)" : "\(account) → \(other)"
+		return Self.receives(bill.scheduledAmount) ? "\(other) → \(account)" : "\(account) → \(other)"
 	}
 
 	/// Opens a new bill's editor when ⌘K's New bill brought the person here.
@@ -268,7 +275,7 @@ public final class BillsModel {
 		let today = today
 		let detail = await workspace.report { try await $0.bill(bill.id, today: today) }
 		editing = BillEditing(
-			id: bill.id, draft: draft, isIncome: bill.isIncome, detail: detail,
+			id: bill.id, draft: draft, isIncome: Self.receives(bill.scheduledAmount), detail: detail,
 			extras: BillEditing.extras(of: bill), fixedParts: !bill.extrasEditable && bill.customRule
 		)
 	}
@@ -294,10 +301,30 @@ public final class BillsModel {
 		return saved
 	}
 
-	/// Paid, with the amount and date typed. `magnitude` takes the bill's sign.
+	/// The bill's own account takes money in: a deposit, or the receiving side
+	/// of a move. It sets the sign a save or a payment writes, which
+	/// `isIncome` (BL-6 rule 3's direction) can't.
+	public nonisolated static func receives(_ scheduledAmount: Int64?) -> Bool {
+		(scheduledAmount ?? 0) > 0
+	}
+
+	/// Money in, or a move whose own account receives it.
+	nonisolated static func receives(flow: BillFlow, amount: Int64?) -> Bool {
+		flow == .in || (flow == .move && receives(amount))
+	}
+
+	/// Mark Paid, with the amount and date typed. `magnitude` takes the
+	/// bill's sign. A refusal lands in `actionProblem`.
 	@discardableResult
-	public func pay(_ bill: UpcomingBill, magnitude: Int64, date: String) async -> Bool {
-		await act(bill.billId, .payBill(billId: bill.billId, amount: bill.isIncome ? magnitude : -magnitude, date: date))
+	public func pay(_ card: BillCard, magnitude: Int64, date: String) async -> Bool {
+		let positive = card.postsAmount.map { $0 > 0 } ?? (card.flow == .in)
+		return await act(card.billId, .payBill(billId: card.billId, amount: positive ? magnitude : -magnitude, date: date))
+	}
+
+	/// The core's message for this bill's last refused action.
+	public func problem(for billId: String) -> String? {
+		guard let actionProblem, actionProblem.billId == billId else { return nil }
+		return actionProblem.message
 	}
 
 	@discardableResult
@@ -317,4 +344,13 @@ public final class BillsModel {
 		if done { await load() }
 		return done
 	}
+}
+
+public extension BillCard {
+	/// The household takes this money in, so its words say Received.
+	var receives: Bool { BillsModel.receives(flow: flow, amount: postsAmount) }
+}
+
+public extension UpcomingBill {
+	var receives: Bool { BillsModel.receives(flow: flow, amount: scheduledAmount) }
 }

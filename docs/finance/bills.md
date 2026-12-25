@@ -16,7 +16,7 @@ Veritas does not change what a bill is or when it recurs. Those follow Actual's 
 1. **When it is computed.** Once, when a budget opens, and only if the setting is on. It is not recomputed while the budget stays open. The banner carries no money, so a stale banner cannot misstate a balance. It can only be out of date.
 2. **Source.** The occurrences returned by `upcoming(days:today:)`. Missed, unpaid occurrences are part of that result.
 3. **Filter, in this order.**
-   1. Drop income bills (the schedule's amount is a deposit). A reminder is for money going out.
+   1. Drop every bill whose direction is not Out (BL-6 rule 3). A reminder is for money going out.
    2. Drop occurrences whose status is paid or completed.
    3. Collapse to one row per `billId`, keeping the earliest occurrence by date.
 4. **Order.** By date ascending, so missed bills come first. Ties break by bill name, then `billId`, so the same data always gives the same sentence.
@@ -211,3 +211,150 @@ Onboarding asks what a typical paycheck deposits, how often, and optionally the 
 
 1. **Ask for the next payday?** **Decided yes (Ryan, 2026-12-21).** One short optional question with a date picker after the amount and cadence. Skipping keeps the rule 5 guess. Rules 16 and 17 and examples 14 to 26 follow from it. A monthly or twice-monthly pick of the 29th or 30th is accepted as the last day of each month and the real first date is read back (Ryan, 2026-12-21, chosen over refusing it).
 2. **Should Received on this bill open the gross-with-splits paycheck flow?** **Decided later, not this round (Ryan, 2026-12-21).** The bill carries the net deposit and CLS-10 wants gross wages with withholding. Until then rule 14 stands and tax views must not present that wages figure as gross. This is a screen change, not a money rule, and nothing here blocks onboarding.
+
+## BL-6 Bills page figures (Fred, 2026-12-24)
+
+Three figures at the top of Bills, and the amounts on the cards under them: **Left to pay by {date}**, **Paid in {month}**, **Still coming in** (by the same date). They are cash going out and coming in. They are not spending or income totals (classification.md CLS-6), they are not a balance, and they never change To Budget. The core computes all of them. The shell adds nothing.
+
+### Definitions
+
+- **Today, month.** The civil date passed to the core, and its calendar month.
+- **Horizon (`{date}`).** The later of the last day of the month and today + 7 days. Both ends are included.
+- **Occurrence.** One date of a schedule. The first is the stored `next_date`. The rest are the recurrence's dates strictly after it, with weekend moves and end conditions applied. If the dates can't be expanded, the stored `next_date` is the only occurrence. A schedule with no `next_date` has none.
+- **Active.** Not tombstoned and not `completed`. Actual stores Pause and End as `completed`, so both are inactive.
+- **Linked row.** A live row (CLS-1's view: not tombstoned, and no child of a tombstoned parent) with a `schedule` value.
+- **Paid window start.** The occurrence date, or 2 days earlier when the date condition is not `is` and the bill does not auto-post (`reference/actual/packages/loot-core/src/shared/schedules.ts:90-102`).
+- **Auto-posting.** `posts_transaction` is set and the bill has a live account. A closed account does not post: Actual's service skips it (`server/schedules/app.ts:687-695`).
+- **Direction.** Exactly one of **Out**, **In** or **Move** (rule 3).
+- **Amounts.** Integer minor units. Figures and card amounts are magnitudes (positive). Sums use checked addition and fail with `Overflow`. Nothing is divided or rounded.
+
+### Rules
+
+1. **Horizon.** With today 2026-12-24, both candidates are 2026-12-31. With today 2026-12-28, today + 7 is 2027-01-04 and that is the horizon. `Paid in {month}` stays December.
+
+2. **Which occurrences are unpaid.** Only active schedules have any. An occurrence is unpaid when all of these hold:
+   1. No linked row of this schedule is dated on or after its paid window start. Actual has no upper bound (`shared/schedules.ts:165-177`), so one payment can cover several past dates.
+   2. It is not dated before today while the stored `next_date` is paid (rule 2.1 fails for it) and the bill is not auto-posting. Actual's daily run moves such a bill to its next date **from today** and drops the older dates (`server/schedules/app.ts:802-806`). An auto-posting bill is instead stepped one date at a time and each unpaid one is posted, so its past dates stay counted.
+
+   An unpaid occurrence dated before today is **missed**, dated today is **due**, and later is **upcoming**. Missed occurrences from any earlier month all count, not just the stored one. An auto-post occurrence that has not posted yet is unpaid like any other. Skipped dates are behind `next_date` and do not exist.
+
+3. **Direction, decided once in the core.** It replaces `is_income = amount > 0`. Let `a` be the scheduled amount (for Between, the midpoint of FC-2). A **transfer** bill is one whose payee has a `transfer_account`. An account with no `accounts` row is off-budget (CLS-1). A bill with no account is treated as on-budget on that side.
+
+   | Bill | Condition | Direction |
+   |---|---|---|
+   | Not a transfer | the bill's account off-budget, either sign or no amount (a revaluation or accrual, CLS-4 row 11: no cash leaves or reaches the budget) | Move |
+   | Not a transfer | `a <= 0` or no amount, the bill's account on-budget or none | Out |
+   | Not a transfer | `a > 0`, the bill's account on-budget or none | In |
+   | Transfer | the **payer** is on-budget | Out |
+   | Transfer | payer off-budget, receiver on-budget, and the bill's category is an `income` kind (CLS-4 row 9) | In |
+   | Transfer | any other | Move |
+
+   The payer is the bill's account when `a <= 0` or there is no amount, and the payee's transfer account when `a > 0`. So the same move scheduled from either side has the same direction and counts once. A card payment, a loan payment and a move to savings, written either way, are Out. Money drawn back from off-budget savings is Move: it is not income.
+
+4. **What counts.**
+   - **Left to pay** sums every unpaid **Out** occurrence dated on or before the horizon, missed ones included. A weekly bill with three dates in range counts three times.
+   - **Still coming in** sums every unpaid **In** occurrence dated **today through the horizon**. Missed money is not promised as coming: it is left out of the sum and counted separately as `missed_income_count` (occurrences). Overstating what you owe is the safe mistake. Overstating what is coming is not.
+   - **Move** occurrences are in neither figure.
+   - The two figures are never added, subtracted or netted against each other.
+   - BL-1 step 3.1 drops every bill whose direction is not Out.
+   - BL-5 rule 13's "income bill" means direction In.
+
+5. **How amounts combine.** Each figure is `{ low, high, about, no_amount_count }`.
+
+   | Scheduled amount | Adds to `low` | Adds to `high` | Marks |
+   |---|---|---|---|
+   | Exact | `abs(a)` | `abs(a)` | |
+   | About | `abs(a)` | `abs(a)` | `about` |
+   | Between | the smaller magnitude | the larger magnitude | |
+   | Between with ends of opposite sign | 0 | the magnitude of the end on the side of the midpoint's sign, the money that moves on the bill's own account | |
+   | None or unreadable | 0 | 0 | counted in `no_amount_count` |
+
+   - `low == high` shows one amount. Otherwise it shows a range. `about` applies to either, so About plus Between is a range marked "about".
+   - `no_amount_count` counts **bills**, not occurrences: "plus 1 with no amount".
+   - A figure holding only no-amount bills shows the count, never `0.00` as if nothing were due. A figure holding nothing shows `0.00`.
+   - "No amount" means the schedule has no amount condition (`amount_kind` is `None`) or one Veritas can't read. Do not test `scheduled_amount`: `schedule_parts` reports 0 for a missing condition.
+   - The stated amount is used for About. This differs on purpose from the forecast, which takes a median (FC-2).
+
+6. **Paid in {month}.** Sums what actually moved, from linked rows, never from scheduled amounts.
+   1. Take linked rows of **any** schedule: active, paused, ended, deleted, or no longer found. Deleting a schedule leaves `transactions.schedule` in place (`server/schedules/app.ts:501-510`).
+   2. Drop a split child whose parent is linked to any schedule. The parent carries the whole. A child linked while its parent is not counts at its own amount.
+   3. A transfer counts **once per pair**, whether one or both legs are linked (Actual copies the schedule to both, `server/transactions/transfer.ts:68-84`). The pair is read from its outflow leg: that account is the payer, and that leg's date and magnitude are used. It is Out when the payer is on-budget, otherwise it is not in this figure. A pair with both accounts off-budget reaches no household money and is on no paid card, as in 6.4. This works when the bill has no account or its account was deleted. If the partner row is missing, apply the same test to the one row, taking the payer from its sign and `transfer_account`. If the outflow leg is a split child whose parent is linked, the pair is already counted in the parent and is skipped.
+   4. A row that is not a transfer and sits on an off-budget account is left out altogether: it is in no figure and on no paid card, whatever its sign. Otherwise it counts when its amount is negative. A positive one is money received, not paid. It is never subtracted from this figure, a refund linked to a bill included.
+   5. Count rows **dated in the month**, including dates later than today. A payment entered ahead has already left "Left to pay", so it must appear here.
+
+   Every amount is a posted amount, so the figure is exact: no "about", no range. An uncleared estimate posted by auto-post counts at its posted value (FC-2).
+
+7. **Cards.**
+   - **One card per bill in "Needs you"** when it has any missed or due occurrence, of any direction. Its amount is the sum (rule 5) of those missed and due occurrences. It states how many are missed and the oldest date. When the sum holds both missed and due occurrences, the word beside the amount is "due", not "missed", because part of it is not missed. The date line says how many are missed. If the same bill has further occurrences on or before the horizon, the card says so with their dates, because Left to pay includes them.
+   - **"Coming up"** holds every other active bill's first unpaid occurrence, however far off. The amount is that one occurrence. Further dates on or before the horizon are stated on the card.
+   - **"Paid in {month}"** holds one card per schedule with a payment or receipt this month. The amount is the sum of the real rows, with the count when more than one, and the latest date. Out cards add up to the Paid figure exactly. Money received shows with "Received" and is not in the figure. A bill may also be in "Needs you" or "Coming up".
+   - A card for an ended, paused or deleted bill says which, and offers no Mark Paid.
+   - A Move bill has the word for its side of the bill's own account (paid when money leaves it, received when money arrives). It is never called income.
+
+8. **Words.**
+   - **Missed** means no linked payment is recorded for a past date. It does not mean the money was not paid, and no copy says a fee or penalty applies.
+   - Never "spending", "spent" or "expenses" for any of these figures. A card payment, loan principal and savings are cash leaving, not spending (classification.md).
+   - Never present Still coming in minus Left to pay, or call either one what is "available" or "safe".
+   - A linked payment clears every occurrence whose paid window start is on or before its date (rule 2.1), on manual and auto-posting bills alike. A payment dated today therefore clears every missed date. On a manual bill, a payment dated on or after the stored date's paid window start also drops every other date before today (rule 2.2), including dates later than the payment. On an auto-posting bill, or with a payment dated before that window, later missed dates can stay unpaid. Copy that says one payment clears all of them must say it is dated today.
+
+### Core changes this needs
+
+- `upcoming` skips the stored date when paid but still synthesises earlier-than-today dates after it (`crates/veritas-ffi/src/bills.rs:700-716`). It must apply rule 2.
+- `UpcomingBill` carries one midpoint amount. It needs both ends of a range.
+- `is_income` becomes the rule 3 direction.
+- There is no paid-this-month list. `last_paid` returns only the latest row and reads only the bill's account (`crates/veritas-rules/src/posting.rs:538`), so it cannot be used for rule 6.
+
+### Worked examples (amounts in cents; today = Thursday 2026-12-24 unless said, horizon 2026-12-31)
+
+Checking, Savings and Visa are on-budget. Brokerage and Car Loan are off-budget.
+
+1. **Mixed amounts.**
+
+   | Bill | Amount | Next date | Counts |
+   |---|---|---|---|
+   | Electric | About -9000 | Dec 22, unpaid | Left: 9000, about |
+   | Water | Between -4000 and -6000 | Dec 28 | Left: 4000 to 6000 |
+   | Visa payment | Exact -41200, transfer from Checking | Dec 24 | Left: 41200 |
+   | Gym | no amount | Dec 29 | Left: count 1 |
+   | Rent | Exact -165000 | 2027-01-01 | beyond the horizon |
+   | Paycheck | Between 240000 and 260000 | Dec 31 | Still coming in |
+
+   Left to pay = **about 54200 to 56200, plus 1 with no amount** (9000 + 4000 + 41200, and 9000 + 6000 + 41200). Still coming in = **240000 to 260000**. Nothing is netted.
+2. **Horizon crosses the month.** Today Monday 2026-12-28: the horizon is 2027-01-04. Rent (165000, Jan 1, unpaid) is in Left to pay. Paid in December is unchanged by it.
+3. **Weekly, three missed.** Cleaner, exact -8000, weekly on Thursdays, manual, date condition `isapprox`, next date Dec 3, no linked rows. Missed Dec 3, 10, 17, due Dec 24, upcoming Dec 31. Left to pay takes **40000**. The one Needs-you card shows **32000**, "3 missed" since Dec 3, due today, and says Dec 31 follows.
+4. **One payment after example 3.** Mark Paid 8000 dated Dec 24. Dec 3 to 24 are no longer unpaid: the stored date is paid, the older dates are before today, and Dec 24 is inside the window. Dec 31 (window starts Dec 29) stays. Left to pay takes **8000**, Paid in December takes **8000**. It is the same before and after the daily run moves the next date to Dec 24.
+5. **Auto-post not yet posted.** Internet, auto-post, exact -6000, next Dec 24, nothing posted: Left to pay takes **6000**. After it posts, Left to pay loses 6000 and Paid gains 6000. An auto-post bill with next date Dec 10 (paid) and unpaid Dec 17 still counts Dec 17 as missed, because Actual will post it.
+6. **Paid in December.**
+
+   | Linked rows | Counts |
+   |---|---|
+   | Rent, Checking -165000, Dec 1 | 165000 |
+   | Insurance (ended), Checking -12000, Dec 5 | 12000 |
+   | Streaming (deleted), Visa -1599, Dec 8 | 1599 |
+   | Split parent Checking -90000, children -70000 and -20000, Dec 10 | 90000 |
+   | Visa payment, Checking -41200 and Visa +41200, Dec 15 | 41200 |
+   | Paycheck, Checking +251240, Dec 18 | not paid |
+   | Water, Checking -5200, Nov 30 | not December |
+
+   Paid in December = **309799**. The paycheck card reads "Received" 251240.
+7. **Paused and ended.** A paused bill with a Dec 1 date and no payment is in no lane and adds nothing to Left to pay. Its payments made earlier in December still count in Paid.
+8. **The same move from the receiving side.** A schedule on Savings, +50000, payee transfer:Checking, due Dec 30: Out, Left to pay takes **50000**, Still coming in takes 0. Posted, its two rows count once in Paid: 50000.
+9. **Loan payment.** Checking to Car Loan, -35000: Left to pay takes **35000** in full. Interest and principal are not separated here, and none of it is called spending.
+10. **Drawdown.** A schedule on Checking, +100000, payee transfer:Brokerage, no category: Move, in neither figure. With an `income` category: In, Still coming in takes 100000.
+11. **Missed income is not netted or promised.** Paycheck 240000 to 260000, missed Dec 18, next after it Dec 31. Still coming in = **240000 to 260000** with `missed_income_count` 1.
+12. **Twice in a month.** Cleaner rows -8000 (Dec 3) and -8500 (Dec 17): one Paid card, **16500**, 2 payments, last Dec 17.
+13. **Only no-amount.** One Out bill with no amount due Dec 29 and nothing else: Left to pay shows "1 with no amount", not 0.00.
+14. **Off-budget, not a transfer.** Interest on Car Loan, exact -800, next Dec 28: Move, Left to pay takes 0. Posted on Car Loan dated Dec 28: Paid in December takes 0 and there is no paid card. The same holds for +50000 on Brokerage.
+15. **Missed and due together.** Example 3's card reads 32000 "due", "3 missed since Dec 3, plus today's".
+16. **A payment dated before today.** Example 3 with Mark Paid 8000 dated Dec 10, a manual bill: the stored date (Dec 3) is paid, so Dec 10 and 17 are dropped with it (rule 2.2). Dec 24's window starts Dec 22, so it is due. One Needs-you card of **8000**, due today, with Dec 31 following. Left to pay takes **16000** and Paid in December takes **8000**.
+
+### Snapshot direction
+
+The AI snapshot's bill `direction` follows the sign of the scheduled amount (snapshot.md SNAP-4.3), not rule 3.
+
+### Product questions for Ryan
+
+Both are decided (Ryan, 2026-12-25).
+
+1. **One payment clears older missed dates.** This is Actual's behaviour for manual bills (example 4), and BL-6 follows it. Should the Mark Paid popover say so? **Decided yes.** One line when one payment clears more than one date: "A payment dated today clears all 3 missed dates.", and "A payment dated today clears both dates." when one date is missed and today's is due too. Rule 8 is why it says "dated today".
+2. **A missed paycheck.** Left out of Still coming in and counted separately (rule 4). The other option is to add it to the sum, which overstates money if it was typed in by hand and never linked. **Decided: left out, with no caption.** The paycheck's card in Needs you is enough.

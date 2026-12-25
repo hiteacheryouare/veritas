@@ -506,7 +506,11 @@ fn bill_figures(
 				BillAmountKind::About => "about",
 				BillAmountKind::Between => "between",
 			}),
-			direction: if occurrence.is_income { "in" } else { "out" },
+			direction: if occurrence.scheduled_amount.is_some_and(|amount| amount > 0) {
+				"in"
+			} else {
+				"out"
+			},
 			account_id: occurrence.account_id,
 			account: occurrence
 				.account_name
