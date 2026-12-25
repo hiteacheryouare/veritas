@@ -12,10 +12,8 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
 
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("copy snapshot\r")
+		app.openPalette()
+		app.typeText("copy snapshot\r")
 		app.descendants(matching: .any)["shareWithAI.show"].firstMatch.click()
 
 		let preview = app.descendants(matching: .any)["shareWithAI.preview"]
@@ -43,10 +41,8 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("copy snapshot\r")
+		app.openPalette()
+		app.typeText("copy snapshot\r")
 		XCTAssertTrue(app.descendants(matching: .any)["magicMoney.snapshot"].firstMatch.waitForExistence(timeout: 5))
 
 		let caption = app.staticTexts["shareWithAI.freeTextNote"]

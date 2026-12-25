@@ -142,7 +142,7 @@ private struct YnabBasicsStep: View {
 				YnabRefusedRows(model: model)
 			}
 		}
-		.onAppear { isNameFocused = true }
+		.focusOnAppear($isNameFocused)
 	}
 
 	@ViewBuilder private func blockerView(_ blocker: YnabBlocker) -> some View {

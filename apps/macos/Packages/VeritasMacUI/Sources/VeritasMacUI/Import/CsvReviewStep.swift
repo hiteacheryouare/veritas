@@ -154,7 +154,7 @@ private struct ChoiceRow: View {
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
-		.accessibilityIdentifier("csv.row.\(row.index)")
+		.containerIdentifier("csv.row.\(row.index)")
 	}
 
 	private func label(_ action: ImportRowAction) -> String {

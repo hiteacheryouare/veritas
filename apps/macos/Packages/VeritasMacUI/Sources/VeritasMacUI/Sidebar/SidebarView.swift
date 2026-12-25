@@ -527,8 +527,7 @@ struct SidebarAccountRow: View {
 		.padding(.leading, 26)
 		.modifier(CurrentRowFill(isCurrent: isCurrent))
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(account.name)
-		.accessibilityValue(balance)
+		.accessibilityLabel("\(account.name), \(balance)")
 		.accessibilityIdentifier("sidebar.account.\(account.id)")
 	}
 

@@ -48,7 +48,7 @@ struct AccountIdentitySheet: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("identity.close")
 		}
-		.onAppear { isEmojiFocused = true }
+		.focusOnAppear($isEmojiFocused)
 		.tracksUnsavedEdits([model.emojiText])
 		.containerIdentifier("sheet.accountIdentity")
 		.fileImporter(isPresented: $isChoosingImage, allowedContentTypes: [.image]) { result in
@@ -222,7 +222,7 @@ struct CategoryEmojiSheet: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("categoryEmoji.close")
 		}
-		.onAppear { isEmojiFocused = true }
+		.focusOnAppear($isEmojiFocused)
 		.tracksUnsavedEdits([model.emojiText])
 		.containerIdentifier("sheet.categoryEmoji")
 	}

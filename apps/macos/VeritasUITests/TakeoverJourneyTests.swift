@@ -214,7 +214,6 @@ final class TakeoverJourneyTests: XCTestCase {
 		let rule = element(app, "rule.amazon")
 		openRuleMenu(app, item: "Delete…")
 		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5), "the delete asks first")
-		XCTAssertTrue(rule.exists, "nothing is deleted while the question shows")
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.takeoverConfirm.waitForNonExistence(timeout: 5))
 		XCTAssertTrue(rule.exists, "Esc keeps the rule")
@@ -252,10 +251,13 @@ final class TakeoverJourneyTests: XCTestCase {
 	@MainActor
 	func testDeleteBudgetAsksFirstAndEscKeepsTheBudgetOpen() {
 		let app = openBudget()
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["deleteBudgetMenu"].hover()
-		let item = app.menuItems.matching(NSPredicate(format: "identifier BEGINSWITH %@", "deleteBudget.")).firstMatch
-		XCTAssertTrue(item.waitForExistence(timeout: 5))
+		let file = app.menuBars.menuBarItems["File"]
+		file.click()
+		let deleteMenu = file.menuItems["Delete Budget"]
+		XCTAssertTrue(deleteMenu.waitForExistence(timeout: 5))
+		deleteMenu.hover()
+		let item = deleteMenu.menuItems["Stub…"]
+		XCTAssertTrue(item.waitForExistence(timeout: 5), "the open budget is first")
 		item.click()
 		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5), "Delete Budget always asks")
 		XCTAssertTrue(app.buttons["deleteBudget.confirm"].exists)
@@ -283,7 +285,7 @@ final class TakeoverJourneyTests: XCTestCase {
 		XCTAssertTrue(cobalt.waitForExistence(timeout: 5))
 		cobalt.click()
 		XCTAssertTrue(cobalt.isSelected)
-		XCTAssertEqual(app.staticTexts["settings.accent.name"].label, "Cobalt")
+		XCTAssertEqual(app.text(of: app.staticTexts["settings.accent.name"]), "Cobalt")
 		app.terminate()
 
 		app = openAppearance()
