@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="144.44" y1="0" x2="879.56" y2="0"><stop offset="0" stop-color="#56400F"/><stop offset="0.16" stop-color="#A1812F"/><stop offset="0.38" stop-color="#D6B25A"/><stop offset="0.5" stop-color="#FFF1B8"/><stop offset="0.66" stop-color="#D6B25A"/><stop offset="0.86" stop-color="#A1812F"/><stop offset="1" stop-color="#56400F"/></linearGradient>
+<linearGradient id="lip" gradientUnits="userSpaceOnUse" x1="0" y1="495.35" x2="0" y2="896.21"><stop offset="0" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity="0.28"/></linearGradient>
+<linearGradient id="face" gradientUnits="userSpaceOnUse" x1="236.33" y1="219.68" x2="787.67" y2="771.02"><stop offset="0" stop-color="#FFF1B8"/><stop offset="0.45" stop-color="#D6B25A"/><stop offset="1" stop-color="#A1812F"/></linearGradient>
+<linearGradient id="field" gradientUnits="userSpaceOnUse" x1="242.07" y1="225.42" x2="781.93" y2="765.28"><stop offset="0" stop-color="#A1812F"/><stop offset="0.55" stop-color="#D6B25A"/><stop offset="1" stop-color="#FFF1B8"/></linearGradient>
+<radialGradient id="sheen" gradientUnits="userSpaceOnUse" cx="409.08" cy="370.38" r="349.18" fx="409.08" fy="370.38"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42"/><stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0.08"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5.15"/></filter>
+</defs>
+<path d="M144.44 495.35V528.65A367.56 367.56 0 0 0 879.56 528.65V495.35Z" fill="url(#edge)"/>
+<path d="M144.44 495.35V528.65A367.56 367.56 0 0 0 879.56 528.65V495.35Z" fill="url(#lip)"/>
+<circle cx="512" cy="495.35" r="367.56" fill="url(#face)"/>
+<circle cx="512" cy="495.35" r="269.93" fill="url(#field)" fill-opacity="0.85"/>
+<circle cx="512" cy="495.35" r="367.56" fill="url(#sheen)"/>
+<path d="M879.56 495.35C879.56 698.35 715 862.91 512 862.91C309 862.91 144.44 698.35 144.44 495.35C144.44 292.35 309 127.79 512 127.79C715 127.79 879.56 292.35 879.56 495.35ZM253.56 495.35C253.56 638.08 369.27 753.79 512 753.79C654.73 753.79 770.44 638.08 770.44 495.35C770.44 352.62 654.73 236.91 512 236.91C369.27 236.91 253.56 352.62 253.56 495.35ZM530.95 347.4C568.3 352.8 594.75 375.13 604.99 415.52L551.55 429.07C546.29 408.34 535.54 401.16 512 401.16C485.29 401.16 468.31 415.27 468.31 434.47C468.31 440.05 483.16 450.54 525.87 470.34C555.08 483.88 567.36 490.17 580.74 499.62C602.47 514.98 615.38 533.04 615.38 556.23C615.38 602.89 579.26 636.36 530.95 643.26L530.95 681.43L493.05 681.43L493.05 643.45C453.76 638.32 425.87 616.3 414.88 575.58L468.11 561.22C473.69 581.89 485.88 589.54 512 589.54C541.6 589.54 560.24 574.98 560.24 556.23C560.24 550.65 545.38 540.16 502.68 520.36C473.47 506.82 461.19 500.53 447.81 491.08C426.08 475.72 413.17 457.65 413.17 434.47C413.17 388.47 447.17 354.81 493.05 347.55L493.05 309.27L530.95 309.27Z" fill="#56400F" fill-opacity="0.8" transform="translate(5.88 9.56)" filter="url(#soft)"/>
+</svg>

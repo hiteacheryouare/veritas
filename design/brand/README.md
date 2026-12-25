@@ -62,6 +62,8 @@ In the app, the logo takes `color-accent`: primary in light mode and #98ACFF in 
 | `app-icon/AppIcon.icon` | The Icon Composer app icon: rings and $ as two glass layers on primary, with a dark appearance. The system draws the clear and tinted ones. The app uses a copy at `apps/macos/Veritas/AppIcon.icon` |
 | `app-icon/png/icon_*.png` | The icon rendered by `ictool` at every size an `.appiconset` takes, for the web and for older macOS versions |
 | `app-icon/png/appearance-*.png` | The icon in each appearance |
+| `app-icon/variants/*.icon` | The App icon setting's fun icons and coins, one Icon Composer bundle each, with their dark forms as `image-name-specializations`. The Match accent bundles are generated into a temporary folder: they are Standard's recipe with a preset's colors |
+| `app-icon/variants-preview.png` | Every App icon variant, light and dark, at 1024, 32 and 16 px, and the Pixel directions |
 | `source/wordmark-traced.svg` | The trace, in units where the cap height is 700 and the baseline is 0 |
 | `preview.png`, `trace-comparison.png` | Proof sheets |
 
@@ -72,6 +74,7 @@ From the repository root, with nothing to install:
 ```sh
 swift tools/brand/trace-wordmark.swift    # brand/Veritas.png → source/wordmark-traced.svg
 swift tools/brand/build-brand.swift       # everything else, plus the app's AppIcon.icon and BrandArtwork.swift
+swift tools/brand/build-brand.swift icons # only the App icon variants: their bundles, VeritasMacUI's AppIcons renders and AppIconArtwork.swift
 python3 tools/brand/palette.py            # prints the text-safe shades for design/tokens.css
 ```
 
