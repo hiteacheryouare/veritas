@@ -73,7 +73,7 @@ final class AccountsJourneyTests: XCTestCase {
 	@MainActor
 	func testTagManagerListsTagsAndHidesOne() {
 		let app = openChecking()
-		app.typeKey("k", modifierFlags: .command)
+		app.openPalette()
 		app.typeText("Manage tags")
 		app.typeKey(.return, modifierFlags: [])
 		let sheet = app.descendants(matching: .any)["sheet.manageTags"]

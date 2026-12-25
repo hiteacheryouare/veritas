@@ -98,7 +98,7 @@ private struct BudgetNameField: View {
 			.onChange(of: isFocused) { _, focused in
 				if !focused { commit() }
 			}
-			.onAppear { isFocused = true }
+			.focusOnAppear($isFocused)
 			.accessibilityLabel("Budget name")
 			.accessibilityIdentifier("budgetSwitcher.nameField")
 	}

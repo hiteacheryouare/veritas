@@ -338,6 +338,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		attachScreenshot(of: app, named: "real-core-3-assigned")
 		next.click()
 
+		app.declineWatchingTheFolder()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
 		XCTAssertFalse(app.descendants(matching: .any)["setupBanner"].exists, "assigned, so nothing is left to offer")
 		attachScreenshot(of: app, named: "real-core-3-opened")
@@ -403,6 +404,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		attachScreenshot(of: app, named: "paycheck-2-assign")
 		next.click()
 
+		app.declineWatchingTheFolder()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
 		app.sidebar("bills").click()
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
@@ -420,13 +422,14 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		for text in app.staticTexts.allElementsBoundByIndex.map(\.label) {
 			XCTAssertNil(text.range(of: #"\bI('m|'ll)?\b"#, options: .regularExpression), text)
 		}
-		let progress = app.descendants(matching: .any)["onboarding.progress"]
-		let start = progress.value as? String
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5))
+		let progress = app.descendants(matching: .any)["onboarding.progress"]
+		XCTAssertTrue(progress.exists, "the progress line shows once the questions start")
+		let start = String(describing: progress.value)
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(app.buttons["onboarding.experience.new"].waitForExistence(timeout: 5))
-		XCTAssertNotEqual(progress.value as? String, start, "the progress line moved")
+		XCTAssertNotEqual(String(describing: progress.value), start, "the progress line moved")
 		app.buttons["onboarding.back"].click()
 		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5), "Back returns a step")
 		app.typeKey("[", modifierFlags: .command)
@@ -456,6 +459,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		XCTAssertTrue(waitUntil { panel.buttons["Open"].isEnabled })
 		panel.buttons["Open"].click()
 
+		app.declineWatchingTheFolder()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
 		attachScreenshot(of: app, named: "real-core-imported")
 		XCTAssertTrue(sidebarAccount(named: "Checking", in: app).exists)

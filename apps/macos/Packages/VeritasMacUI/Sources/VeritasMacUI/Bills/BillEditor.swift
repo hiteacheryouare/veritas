@@ -97,7 +97,7 @@ struct BillEditor: View {
 		}
 		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
 		.defaultFocus($isNameFocused, editing.isNew)
-		.onAppear { if editing.isNew { isNameFocused = true } }
+		.focusOnAppear($isNameFocused, when: editing.isNew)
 		.tracksUnsavedEdits(unsavedDraft)
 		.containerIdentifier("sheet.billEditor")
 	}

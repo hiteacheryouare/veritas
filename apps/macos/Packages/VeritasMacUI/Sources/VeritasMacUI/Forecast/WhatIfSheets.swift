@@ -377,7 +377,7 @@ struct NewWhatIfSheet: View {
 				.accessibilityIdentifier("whatIf.create")
 		}
 		.defaultFocus($isNameFocused, true)
-		.onAppear { isNameFocused = true }
+		.focusOnAppear($isNameFocused)
 		.task { if model.names == .empty { await model.load() } }
 		.tracksUnsavedEdits([newWhatIf.name, form.draft, form.registerAmount.text, form.budgetAmount.text])
 		.containerIdentifier("sheet.newWhatIf")

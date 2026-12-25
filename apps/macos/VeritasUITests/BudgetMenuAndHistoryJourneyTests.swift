@@ -61,7 +61,7 @@ final class BudgetMenuAndHistoryJourneyTests: XCTestCase {
 		sheet.textFields["newFromMenu.name"].typeText("Coffee")
 		sheet.buttons["newFromMenu.add"].click()
 		XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["Coffee"].waitForExistence(timeout: 5))
+		XCTAssertTrue(envelopeNamed("Coffee", in: app).waitForExistence(timeout: 5))
 	}
 
 	@MainActor
@@ -71,7 +71,7 @@ final class BudgetMenuAndHistoryJourneyTests: XCTestCase {
 		menuItem(app, "Budget", "Add Envelope…").click()
 		XCTAssertFalse(app.descendants(matching: .any)["sheet.newFromMenu"].waitForExistence(timeout: 2), "the selected envelope's group takes it")
 		app.typeText("Coffee\r")
-		XCTAssertTrue(app.staticTexts["Coffee"].waitForExistence(timeout: 5))
+		XCTAssertTrue(envelopeNamed("Coffee", in: app).waitForExistence(timeout: 5))
 	}
 
 	@MainActor
@@ -119,5 +119,10 @@ final class BudgetMenuAndHistoryJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "close-account-toast")
 		undo.click()
 		XCTAssertTrue(undo.waitForNonExistence(timeout: 5), "the toast goes")
+	}
+
+	/// An envelope's name with its emoji mark reads as one element, not as static text.
+	private func envelopeNamed(_ name: String, in app: XCUIApplication) -> XCUIElement {
+		app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'envelope.' AND label == %@", name)).firstMatch
 	}
 }

@@ -93,8 +93,9 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		app.menuBars.menuBarItems["View"].click()
 		app.menuBars.menuItems["Sidebar"].hover()
 		XCTAssertFalse(app.menuBars.menuItems["Move Section Up"].isEnabled, "on Settings there's no section to move")
-		app.typeKey(.escape, modifierFlags: [])
-		app.typeKey(.escape, modifierFlags: [])
+		// Esc would close Settings once the menu has gone, so its title closes the menu instead.
+		app.menuBars.menuBarItems["View"].click()
+		XCTAssertTrue(app.screen("settings").exists, "Settings stays open behind the menu")
 
 		app.menuBars.menuBarItems["View"].click()
 		let sidebarMenu = app.menuBars.menuItems["Sidebar"]
@@ -128,16 +129,14 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
-		app.typeKey("k", modifierFlags: .command)
-		let field = app.textFields["palette.field"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("new bill\r")
-		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
+		app.openPalette()
+		app.typeText("new bill\r")
 		let editor = app.descendants(matching: .any)["sheet.billEditor"]
 		XCTAssertTrue(editor.waitForExistence(timeout: 5), "the real editor, not a placeholder")
 		XCTAssertEqual(app.text(of: editor.textFields["billEditor.name"]), "", "a new bill, not an existing one")
 		editor.buttons["billEditor.cancel"].click()
 		XCTAssertTrue(editor.waitForDisappearance())
+		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5), "on Bills, under the editor")
 	}
 
 	@MainActor
@@ -174,8 +173,9 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		XCTAssertTrue(app.menuItems["Rename Group…"].waitForExistence(timeout: 5))
 		app.typeKey(.escape, modifierFlags: [])
 
+		app.descendants(matching: .any)["envelope.groceries"].hover()
 		let envelope = more("envelope.")
-		XCTAssertTrue(envelope.waitForExistence(timeout: 5))
+		XCTAssertTrue(envelope.waitForExistence(timeout: 5), "an envelope's ⋯ shows on hover")
 		envelope.click()
 		XCTAssertTrue(app.menuItems.firstMatch.waitForExistence(timeout: 5), "the envelope's ⋯ opens its menu")
 		app.typeKey(.escape, modifierFlags: [])
