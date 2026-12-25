@@ -45,6 +45,19 @@ struct MagicMoneyTests {
 		#expect(!workspace.isAssistantShown, "leaving Ask doesn't open it on its own")
 	}
 
+	@Test func thePanelsSplitViewClosesMoNeeAndNeverOpensIt() async {
+		let workspace = await workspace()
+		workspace.go(to: .screen(.budget))
+		#expect(workspace.inspectorWrote(true), "a reveal while it's closed is refused")
+		#expect(!workspace.isAssistantShown)
+		#expect(!workspace.inspectorWrote(false), "an echo of closed changes nothing")
+		workspace.isAssistantShown = true
+		#expect(!workspace.inspectorWrote(true), "an echo of open, as when Ask is widened, is no open to refuse")
+		#expect(workspace.isAssistantShown)
+		#expect(!workspace.inspectorWrote(false))
+		#expect(!workspace.isAssistantShown, "the split view can close it")
+	}
+
 	@Test func eachPaletteCommandOpensThePartItNames() async {
 		let workspace = await workspace()
 		workspace.perform(.connectAIApp)

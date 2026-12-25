@@ -138,7 +138,7 @@ struct WorkspaceView: View {
 		Binding {
 			model.isAssistantShown
 		} set: { shown in
-			if shown { refusedOpens += 1 } else { model.isAssistantShown = false }
+			if model.inspectorWrote(shown) { refusedOpens += 1 }
 		}
 	}
 

@@ -253,6 +253,14 @@ public final class WorkspaceModel {
 		!(destination == .screen(.magicMoney) && magicMoneyTab == .ask)
 	}
 
+	/// What the panel's split view may change: it closes Mo Nee, and never opens
+	/// it. An echo of the current value changes nothing. True when it tried to open Mo Nee.
+	public func inspectorWrote(_ shown: Bool) -> Bool {
+		if shown { return !isAssistantShown }
+		if isAssistantShown { isAssistantShown = false }
+		return false
+	}
+
 	private func closeAssistantIfOnAsk() {
 		if isAssistantShown, !offersAssistantPanel { isAssistantShown = false }
 	}
