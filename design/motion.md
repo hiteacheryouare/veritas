@@ -144,7 +144,7 @@ Settings: sections sit in a list down the left and switching one cross-fades the
 
 ### To Budget reaches $0
 
-When the core reports To Budget at $0 after a change in a month on screen, the card changes from the accent to the secondary teal (#007ea7) and shows a check with "All assigned" (`sheet`, a short cross-fade; with Reduce Motion the same fade and nothing else). Every time it happens, a burst of 150 pieces rises from the card over `duration-confetti`, falls under gravity with drag at 60 Hz steps and fades from 0.9 s. Opening a month that is already at $0, or switching months, does not play it. Reduce Motion draws no pieces. Settings, Budget behavior can turn the burst off, and the card still changes.
+When the core reports To Budget at $0 after a change in a month on screen, the card changes from the accent to the secondary teal (#007ea7) and shows a check with "All assigned" (`sheet`, a short cross-fade; with Reduce Motion the same fade and nothing else). Every time it happens, about 70 pieces of paper fly up from the card over `duration-confetti` in the brand's colors (the accent, good, warning, the secondary and the light on the accent). Physics runs in 60 Hz steps: each piece rises under drag, then slows to a flutter, swaying and capped at its own falling speed. Each flips as it turns (its height scales by the cosine of its flip, 78% as bright while its back shows) and fades on its own between 0.75 s and 1.5 s. Opening a month that is already at $0, or switching months, does not play it. Reduce Motion draws no pieces. Settings, Budget behavior can turn the burst off, and the card still changes.
 
 ### Micro-moments from the mockup
 
@@ -152,16 +152,18 @@ A Budgeted amount takes the field surface and an edge while the pointer is over 
 
 ### Celebrations
 
-Goal reached: the ring closes with `settle`, the check grows from 60% as it fades in over `sheet`, and one small burst (`duration-confetti`, 40 pieces) rises from the ring. Paid off: the burst from the register header and a check beside the sidebar row that fades out after 3 s over `sheet`. Each plays once per event, never when a screen opens already in that state. Reduce Motion: no pieces, no growth; the check and words simply appear.
+Goal reached, the closing run over `duration-goal-reached` (`GoalClosingRun`): a bright point with a fading tail runs the ring from where it was to the top in 0.32 s (ease-out), the ring swells by 3 pt (scaled to the ring) and back over 0.3 s, one ripple in the tone's ink spreads 16 pt and fades over 0.65 s, and the check draws itself as one stroke over 0.3 s. Everything happens on the ring; there is no confetti. Paid off: the burst from the register header and a check beside the sidebar row that fades out after 3 s over `sheet`. Each plays once per event, never when a screen opens already in that state. Reduce Motion: no pieces, no run; the ring is closed and the check and words simply appear.
 
 ### Seasonal layers
 
 The layers in `system.md` §9 are the only ambient motion in the app.
 
-- **Snow:** about 20 drawn flakes fall through the sidebar header over `period-snowfall` each, with randomized start offsets, sizes 2 to 5 pt and a slight sideways drift, at 30 fps in a `TimelineView`. They fade out over the last 15% of the header. The layer pauses when the window is inactive and after 60 s without input, and resumes on the next input.
-- **Fireworks:** one burst of three shells over `duration-fireworks`, in the accent's ink and Ryan's secondary and good colors, behind the lockup.
-- **Leaves:** five or six leaves drift down over `period-snowfall` and come to rest on the header's bottom edge, where they stay for the day.
-- Reduce Motion: nothing moves. Snow becomes a still dusting on the lockup, leaves rest where they would land, fireworks draw nothing.
+- **Snow:** 30 flakes in three depths fall through the sidebar header at 30 fps in a `TimelineView` (`Snow.flakes(at:in:)` is a pure function of time). Far flakes (16) are 0.6–0.95 pt, soft and faint and fall 100 pt per `period-snowfall-far`; middle flakes (10) per `period-snowfall-mid`; the four near flakes are six-armed crystals that turn and tip, falling per `period-snowfall-near`, about twice as fast as the far ones. Each flake's speed varies ±20%. One wind, a sum of sines plus a slow drift, moves the field sideways, more for nearer flakes, and each flake sways on its own rhythm. Flakes fall in from above the header, fade across its lower half, and pass behind text at 15% instead of vanishing. They are `color-seasonal-snow`, with a faint `color-seasonal-snow-edge` in light mode. Wrapped's surface gets the same snow, with more far flakes for its larger area, up to 60.
+- **Settling:** from the first time snow runs that day, a cap builds on the lockup's coin and a drift (at most 2.4 pt) along the header's bottom edge, at a depth of 1 − e^(−t / `duration-snow-settle`): most of the way in two minutes, then it holds.
+- **Fireworks:** three shells of 18 to 26 sparks over `duration-fireworks`, in the accent's ink and Ryan's secondary and good colors, behind the lockup. A small flash marks each burst; each spark flies at its own speed with a short trail, falls a little under gravity and twinkles as it fades. The budget's birthday gets one shell of 28 sparks cycling the same three colors.
+- **Leaves:** six leaves in the `color-seasonal-leaf-*` colors drift down over `duration-leaves` and come to rest on the header's bottom edge, where they stay for the day.
+- Reduce Motion: nothing moves. Snow shows only its settled cap and drift, leaves rest where they would land, fireworks draw nothing.
+- The layers pause when the window is inactive and after 60 s without input, and resume on the next input.
 - `-MotionTimeScale` slows these too. "Pretend it's" (Settings › Advanced) shows any layer on any date.
 
 ### Popovers

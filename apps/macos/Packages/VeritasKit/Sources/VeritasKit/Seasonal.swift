@@ -207,16 +207,13 @@ public enum Celebrations {
 	public static let goalReachedKey = "celebrate.goalReached"
 	public static let goalReachedTitle = "Celebrate when a goal is reached"
 
-	/// The small burst from a goal's ring (design/motion.md, Goal reached).
-	public static let goalReachedPieces = 40
-
 	/// CEL-3: only the change from active into reached, never a card that opens already reached.
 	public static func goalReached(from old: GoalState, to new: GoalState) -> Bool {
 		old == .active && new == .reached
 	}
 
-	/// The one decision behind the ring's `settle`, the check's growth and the
-	/// burst: all three play together, or the ring closes plainly.
+	/// The one decision behind the ring's closing run (`GoalClosingRun`): it
+	/// plays whole, or the ring closes plainly.
 	public static func goalReachedPlays(
 		from old: GoalState,
 		to new: GoalState,

@@ -132,6 +132,13 @@
 	--color-chart-series-5: #3a6cce;
 	--color-chart-series-6: #9dbd37;
 
+	--color-seasonal-snow: #ffffff;
+	--color-seasonal-snow-edge: rgba(46, 54, 86, 0.3);
+	--color-seasonal-leaf-rust: #b4532a;
+	--color-seasonal-leaf-ochre: #c8901e;
+	--color-seasonal-leaf-umber: #8a5a2b;
+	--color-seasonal-leaf-olive: #8c8a32;
+
 	--shadow-window: 0 30px 80px rgba(20, 30, 50, 0.28), 0 4px 14px rgba(20, 30, 50, 0.14);
 	--shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(20, 22, 30, 0.07);
 	--shadow-card: 0 2px 6px rgba(0, 0, 0, 0.06);
@@ -272,6 +279,13 @@
 	--color-chart-series-5: #4376d8;
 	--color-chart-series-6: #8ead20;
 
+	--color-seasonal-snow: #eef1ff;
+	--color-seasonal-snow-edge: rgba(0, 0, 0, 0);
+	--color-seasonal-leaf-rust: #b4532a;
+	--color-seasonal-leaf-ochre: #c8901e;
+	--color-seasonal-leaf-umber: #8a5a2b;
+	--color-seasonal-leaf-olive: #8c8a32;
+
 	--shadow-window: 0 30px 80px rgba(0, 0, 10, 0.55), 0 4px 14px rgba(0, 0, 10, 0.35);
 	--shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(240, 240, 250, 0.06);
 	--shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28);
@@ -364,7 +378,12 @@
 	--duration-highlight: 1400ms;
 	--duration-confetti: 1500ms;
 	--duration-fireworks: 2400ms;
-	--period-snowfall: 9000ms;
+	--duration-leaves: 9000ms;
+	--period-snowfall-far: 20000ms;
+	--period-snowfall-mid: 13000ms;
+	--period-snowfall-near: 8700ms;
+	--duration-snow-settle: 45000ms;
+	--duration-goal-reached: 1000ms;
 	--delay-loading-line: 1200ms;
 	--period-loading-line: 3500ms;
 	--spring-settle: 320ms;
@@ -396,6 +415,11 @@
 		--spring-press: 0ms;
 		--duration-confetti: 0ms;
 		--duration-fireworks: 0ms;
-		--period-snowfall: 0ms;
+		--duration-goal-reached: 0ms;
+		--duration-leaves: 0ms;
+		--period-snowfall-far: 0ms;
+		--period-snowfall-mid: 0ms;
+		--period-snowfall-near: 0ms;
+		--duration-snow-settle: 0ms;
 	}
 }

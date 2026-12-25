@@ -67,6 +67,14 @@ public extension ColorToken {
 	static let chartSeries4 = ColorToken(light: RGBA(0x1cc6c2), dark: RGBA(0x02b5b2))
 	static let chartSeries5 = ColorToken(light: RGBA(0x3a6cce), dark: RGBA(0x4376d8))
 	static let chartSeries6 = ColorToken(light: RGBA(0x9dbd37), dark: RGBA(0x8ead20))
+	/// Decoration only, for the seasonal layers: never text, never money.
+	static let seasonalSnow = ColorToken(light: RGBA(0xffffff), dark: RGBA(0xeef1ff))
+	static let seasonalSnowEdge = ColorToken(light: RGBA(0x2e3656, alpha: 0.3), dark: RGBA(0x000000, alpha: 0))
+	static let seasonalLeafRust = ColorToken(light: RGBA(0xb4532a), dark: RGBA(0xb4532a))
+	static let seasonalLeafOchre = ColorToken(light: RGBA(0xc8901e), dark: RGBA(0xc8901e))
+	static let seasonalLeafUmber = ColorToken(light: RGBA(0x8a5a2b), dark: RGBA(0x8a5a2b))
+	static let seasonalLeafOlive = ColorToken(light: RGBA(0x8c8a32), dark: RGBA(0x8c8a32))
+	static let seasonalLeaves: [ColorToken] = [.seasonalLeafRust, .seasonalLeafOchre, .seasonalLeafUmber, .seasonalLeafOlive]
 }
 
 public extension ShapeStyle where Self == Color {
@@ -133,6 +141,8 @@ public extension ShapeStyle where Self == Color {
 	static var chartSeries4: Color { Color(ColorToken.chartSeries4) }
 	static var chartSeries5: Color { Color(ColorToken.chartSeries5) }
 	static var chartSeries6: Color { Color(ColorToken.chartSeries6) }
+	static var seasonalSnow: Color { Color(ColorToken.seasonalSnow) }
+	static var seasonalSnowEdge: Color { Color(ColorToken.seasonalSnowEdge) }
 }
 
 extension ColorToken {
@@ -209,5 +219,11 @@ extension ColorToken {
 		"chart-series-4": .chartSeries4,
 		"chart-series-5": .chartSeries5,
 		"chart-series-6": .chartSeries6,
+		"seasonal-snow": .seasonalSnow,
+		"seasonal-snow-edge": .seasonalSnowEdge,
+		"seasonal-leaf-rust": .seasonalLeafRust,
+		"seasonal-leaf-ochre": .seasonalLeafOchre,
+		"seasonal-leaf-umber": .seasonalLeafUmber,
+		"seasonal-leaf-olive": .seasonalLeafOlive,
 	]
 }

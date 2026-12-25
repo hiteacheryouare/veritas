@@ -24,7 +24,7 @@ Direction: Quiet native's layout and grouped lists, with drain bars, semantic co
 
 ## Color
 
-Every color has a light and a dark value. There is no pure black or white anywhere, except `color-shadow`, `color-surface-scrim` and the text on the all-assigned card.
+Every color has a light and a dark value. There is no pure black or white anywhere, except `color-shadow`, `color-surface-scrim`, the text on the all-assigned card and light mode's snow.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -52,6 +52,9 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | `color-brand-deep` | #1b107e | #120a4e | The splash's gradient runs from `color-brand` down to this |
 | `color-text-on-brand-secondary` | #cfcbf2 | #cfcbf2 | The splash's sentence, under `color-text-on-brand` |
 | `color-chart-baseline` | #3a3a42 | #e2e2e8 | The baseline line of a what-if chart. The compared what-ifs take chart series 1, 2 and 3 |
+| `color-seasonal-snow` | #ffffff | #eef1ff | Snowflakes, the coin's cap and the header's drift in December, and the app icon's snow cap. Decoration only: never text, never money |
+| `color-seasonal-snow-edge` | rgba(46, 54, 86, 0.3) | transparent | The faint edge that keeps white snow visible on a light surface |
+| `color-seasonal-leaf-rust` / `-ochre` / `-umber` / `-olive` | #b4532a / #c8901e / #8a5a2b / #8c8a32 | same | Thanksgiving week's leaves, so autumn never borrows overspent red or low yellow |
 | `color-surface-*` | | | window, sidebar (system glass; the token paints mockups only), grouped, raised (dialogs, popovers), field, paper, scrim (black at 50%, 65% in dark, behind every takeover dialog), scrim-opaque (65%, 80% in dark: the scrim under Reduce Transparency, which also drops the blur) |
 | `color-text-*` | | | primary, secondary, tertiary, paper. Secondary is #5d5d66 / #b0b0b9 and tertiary #5f5f68 / #afafb7: every text token reaches 4.5:1 on every surface, including rows tinted by selection or hover |
 | `color-surface-selected` | rgba(20, 22, 30, 0.08) | rgba(240, 240, 250, 0.12) | The selected sidebar row. Neutral, so it works with any accent; its text is `color-text-primary` |
@@ -223,9 +226,12 @@ Glass buttons keep the system's border shape. Nested shapes are concentric: inne
 | `duration-launch` | 1200 ms | 150 ms fade | The launch logo on every launch. One even clock: the lockup fades up as it grows the last 4% (0–40%), eased with `easing-standard`, then holds |
 | `duration-launch-draw-on` | 1800 ms | 150 ms fade | The launch logo the first time Veritas opens on a Mac. One even clock: the outer ring draws (0–34%), the inner ring (12–42%), the $'s outline (26–56%), the $ fills (48–64%), then the wordmark wipes in letter by letter from the V (50–100%), each eased with `easing-standard` |
 | `duration-highlight` | 1400 ms | 1400 ms | How long a control opened from Settings search stays highlighted |
-| `duration-confetti` | 1500 ms | no particles | A celebration burst (All assigned, goal reached, paid off), from burst to gone. With Reduce Motion on nothing is drawn |
+| `duration-confetti` | 1500 ms | no particles | The All assigned paper confetti (and onboarding's), from burst to the last piece gone. With Reduce Motion on nothing is drawn |
+| `duration-goal-reached` | 1000 ms | nothing | A goal's closing run: the bright point, the swell, the ripple and the drawn check |
 | `duration-fireworks` | 2400 ms | nothing | The New Year layer's one burst behind the lockup |
-| `period-snowfall` | 9000 ms | still dusting | One flake's fall through the sidebar header in December |
+| `duration-leaves` | 9000 ms | resting | Thanksgiving week's leaves, from letting go to resting on the header's edge |
+| `period-snowfall-far` / `-mid` / `-near` | 20000 / 13000 / 8700 ms | settled scene | One snowflake's fall through 100 pt at each depth, ±20% per flake |
+| `duration-snow-settle` | 45000 ms | settled | The settling snow's time constant: the coin's cap and the header's drift reach 1 − e^(−t / this) |
 | `delay-loading-line` | 1200 ms | same | When a loading line appears under the spinner |
 | `period-loading-line` | 3500 ms | swaps at once | How long each loading line stays |
 | `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, the coach mark |
