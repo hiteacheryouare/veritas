@@ -37,7 +37,7 @@ struct AppIconDockTests {
 		defaults.set(AppIconChoice.pixel.rawValue, forKey: AppIconChoice.storageKey)
 		#expect(dock.current == .bundled(art: "pixel", isDark: dock.systemIsDark, snowCap: false))
 		let image = try #require(AppIconRenderer.dockImage(for: dock.current), "the Dock gets a picture, not the bundle's icon")
-		#expect(image.representations.contains { $0.pixelsWide == Int(AppIconArt.canvas) })
+		try Self.expectBitmap(image, pixels: AppIconArt.canvas)
 	}
 
 	@Test func inDecemberThePickedIconWearsTheSnowCapUntilAnyOfItsSwitchesIsOff() throws {
@@ -123,11 +123,11 @@ struct AppIconDockTests {
 
 	@Test func settingsTilesAreSmallAndADraggedCustomColorKeepsOnlyItsLatestTile() throws {
 		let tile = try #require(AppIconRenderer.tile(for: .bundled(art: "quarter", isDark: false, snowCap: false)))
-		#expect(tile.representations.allSatisfy { $0.pixelsWide == Int(AppIconRenderer.tilePixels) })
+		try Self.expectBitmap(tile, pixels: AppIconRenderer.tilePixels)
 		#expect(AppIconRenderer.tile(for: .bundled(art: "quarter", isDark: false, snowCap: false)) === tile)
 
 		let first = try #require(AppIconRenderer.tile(for: .accent(Self.pine, isDark: false, snowCap: false)))
-		#expect(first.representations.allSatisfy { $0.pixelsWide == Int(AppIconRenderer.tilePixels) })
+		try Self.expectBitmap(first, pixels: AppIconRenderer.tilePixels)
 		for step in 0..<40 { _ = AppIconRenderer.tile(for: .accent(RGBA(0x0b4f00 + UInt32(step)), isDark: false, snowCap: false)) }
 		let dark = try #require(AppIconRenderer.tile(for: .accent(Self.pine, isDark: true, snowCap: false)))
 		#expect(AppIconRenderer.tile(for: .accent(Self.pine, isDark: true, snowCap: false)) === dark, "the latest color is kept per appearance")
@@ -136,6 +136,14 @@ struct AppIconDockTests {
 
 	private static func rgba(_ pixel: [Int]) -> RGBA {
 		RGBA(UInt32(pixel[0]) << 16 | UInt32(pixel[1]) << 8 | UInt32(pixel[2]))
+	}
+
+	/// One bitmap rep at 2x, so the Dock and Settings get the whole drawing on any screen.
+	private static func expectBitmap(_ image: NSImage, pixels: CGFloat, sourceLocation: SourceLocation = #_sourceLocation) throws {
+		#expect(image.representations.count == 1, sourceLocation: sourceLocation)
+		let rep = try #require(image.representations.first as? NSBitmapImageRep, sourceLocation: sourceLocation)
+		#expect(rep.pixelsWide == Int(pixels) && rep.pixelsHigh == Int(pixels), sourceLocation: sourceLocation)
+		#expect(rep.size == NSSize(width: pixels / 2, height: pixels / 2), sourceLocation: sourceLocation)
 	}
 
 	private static func pixels(_ image: NSImage) throws -> (Int, Int) -> [Int] {
