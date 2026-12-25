@@ -152,9 +152,16 @@ struct GoalRing: View {
 		.overlay {
 			if let run {
 				TimelineView(.animation) { timeline in
-					let frame = GoalClosingRun.frame(at: timeline.date.timeIntervalSince(run.start) / Motion.timeScale, from: run.from)
+					let elapsed = timeline.date.timeIntervalSince(run.start) / Motion.timeScale
+					let frame = GoalClosingRun.frame(at: elapsed, from: run.from)
 					Canvas { context, canvas in
-						draw(frame, in: context, center: CGPoint(x: canvas.width / 2, y: canvas.height / 2))
+						let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
+						draw(frame, in: context, center: center)
+						if showsPercent, elapsed < Motion.Duration.fast {
+							var fading = context
+							fading.opacity = 1 - elapsed / Motion.Duration.fast
+							fading.draw(Text("\(Int((run.from * 100).rounded()))%").font(.figures(.title, weight: .bold)), at: center)
+						}
 					}
 				}
 				.frame(width: size * 2, height: size * 2)

@@ -167,6 +167,16 @@ struct SeasonalMotionTests {
 		#expect(Set(late.map { ($0.opacity * 100).rounded() }).count > 5, "fading sparks twinkle")
 	}
 
+	@Test(arguments: [Fireworks.newYear, Fireworks.birthday])
+	func noSparkCrossesTheHeadersClippedTopEdge(shells: [Fireworks.Shell]) {
+		let lockup = CGPoint(x: Spacing.s4 + VeritasLockup.width(capHeight: SidebarLockup.capHeight) / 2, y: Spacing.s2 + SidebarLockup.capHeight)
+		for step in 0...Int(Fireworks.duration(of: shells) * 60) {
+			let frame = Fireworks.sparks(at: Double(step) / 60, around: lockup, shells: shells, reduceMotion: false)
+			#expect(frame.sparks.allSatisfy { min($0.head.y, $0.tail.y) >= 0 }, "a spark at \(step) / 60 s is cut off by the header's clip")
+			#expect(frame.flashes.allSatisfy { $0.center.y - $0.radius >= 0 })
+		}
+	}
+
 	@Test func theBirthdayIsOneShellInTheBrandColors() {
 		#expect(Fireworks.birthday.count == 1)
 		let sparks = Fireworks.sparks(at: 0.4, around: CGPoint(x: 60, y: 20), shells: Fireworks.birthday, reduceMotion: false).sparks

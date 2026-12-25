@@ -380,7 +380,7 @@ Each plays once per event, never on reopening a screen that is already in that s
 
 ### Seasonal layers
 
-Real dates in the person's time zone. Drawn shapes, never emoji or clip art. Their colors are the `color-seasonal-*` tokens, never a money or tone color. Settings › Appearance › "Seasonal touches" is the master toggle with one toggle per layer under it.
+Real dates in the person's time zone. Drawn shapes, never emoji or clip art. A color a layer needs that the brand doesn't have is a `color-seasonal-*` token, never a money color: fireworks are the accent, brand secondary and `color-seasonal-spark`. The Halloween coin keeps its warning fill. Settings › Appearance › "Seasonal touches" is the master toggle with one toggle per layer under it.
 
 | Layer | Dates | Surfaces | Reduce Motion |
 |---|---|---|---|

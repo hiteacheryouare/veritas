@@ -134,7 +134,7 @@ Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `spa
 
 ## App icon picker
 
-Settings › Appearance, under the accent picker, and built the same way. 40 pt icon tiles in three rows, `space-3` apart: Standard and Match accent, the five fun icons, then the six coins from the penny to the golden dollar. The selected tile has a 2 pt `focus-ring` ring 2 pt outside its squircle. Under the rows, the chosen or hovered icon's name in body and one caption line saying the Dock shows it only while Veritas is open. Tiles show the light or dark form the Dock would, which follows the system's appearance rather than Veritas's. Hovering doesn't preview anything on the Dock. The December snow cap has its own checkbox under Snow in Seasonal touches.
+Settings › Appearance, under the accent picker, and built the same way. 40 pt icon tiles in three rows, `space-3` apart: Standard and Match accent, the five fun icons, then the six coins from the penny to the golden dollar. The selected tile has a 2 pt `focus-ring` ring 2 pt outside its squircle. Under the rows, the chosen or hovered icon's name in body and a short caption saying the Dock shows it only while Veritas is open. Tiles show the light or dark form the Dock would, which follows the system's appearance rather than Veritas's. Hovering doesn't preview anything on the Dock. The December snow cap has its own checkbox under Snow in Seasonal touches.
 
 ## More menus
 

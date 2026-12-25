@@ -37,8 +37,10 @@ public struct ConfettiBurst: Sendable {
 		public let piece: Piece
 	}
 
-	/// Colors by index: the accent, money's good and warning, Ryan's secondary, and the light on the accent.
-	public static var colors: [ColorToken] { [.accentFill, .moneyAvailableFill, .moneyLowFill, .brandSecondaryFill, .textOnAccent] }
+	/// Colors by index: the accent, money's good and warning, the brand secondary, and the light on the accent.
+	public static var colors: [ColorToken] { [.accentFill, .moneyAvailableFill, .moneyLowFill, brandSecondaryLight, .textOnAccent] }
+	/// The brand secondary's light-on-dark form in both appearances, so it shows on the All assigned card's info fill.
+	static let brandSecondaryLight = ColorToken(light: ColorToken.brandSecondary.dark, dark: ColorToken.brandSecondary.dark)
 	public static let colorCount = 5
 
 	public static let count = 70
@@ -48,7 +50,7 @@ public struct ConfettiBurst: Sendable {
 	static let riseDrag = 0.985
 	static let flutterDrag = 0.95
 	static let fallDrag = 0.965
-	static let flutterSway = 0.45
+	static let flutterSway = 0.9
 	static let fadeLength = 0.35
 	/// How much a piece dims while its back faces the viewer.
 	public static let backShade = 0.78
@@ -58,7 +60,7 @@ public struct ConfettiBurst: Sendable {
 	public init(seed: UInt64, count: Int = ConfettiBurst.count) {
 		var random = SplitMix64(seed: seed)
 		pieces = (0..<count).map { _ in
-			let angle = -Double.pi / 2 + (random.next() - 0.5) * Double.pi
+			let angle = -Double.pi / 2 + (random.next() - 0.5) * Double.pi * 0.67
 			let speed = 6 + random.next() * 6
 			return Piece(
 				startX: (random.next() - 0.5) * 80,
@@ -70,7 +72,7 @@ public struct ConfettiBurst: Sendable {
 				spin: (random.next() - 0.5) * 0.12,
 				phase: random.next() * 2 * Double.pi,
 				flipRate: 0.15 + random.next() * 0.2,
-				terminalVelocity: 1.6 + random.next() * 1.2,
+				terminalVelocity: 1.0 + random.next() * 0.8,
 				flutterRate: 0.08 + random.next() * 0.08,
 				fadeStart: 0.75 + random.next() * 0.4,
 				color: Int(random.next() * Double(Self.colorCount)) % Self.colorCount

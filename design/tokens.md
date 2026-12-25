@@ -55,6 +55,7 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | `color-seasonal-snow` | #ffffff | #eef1ff | Snowflakes, the coin's cap and the header's drift in December, and the app icon's snow cap. Decoration only: never text, never money |
 | `color-seasonal-snow-edge` | rgba(46, 54, 86, 0.3) | transparent | The faint edge that keeps white snow visible on a light surface |
 | `color-seasonal-leaf-rust` / `-ochre` / `-umber` / `-olive` | #b4532a / #c8901e / #8a5a2b / #8c8a32 | same | Thanksgiving week's leaves, so autumn never borrows overspent red or low yellow |
+| `color-seasonal-spark` | #d4931c | #f5c04a | The New Year's and the budget birthday's gold sparks, beside the accent and brand secondary |
 | `color-surface-*` | | | window, sidebar (system glass; the token paints mockups only), grouped, raised (dialogs, popovers), field, paper, scrim (black at 50%, 65% in dark, behind every takeover dialog), scrim-opaque (65%, 80% in dark: the scrim under Reduce Transparency, which also drops the blur) |
 | `color-text-*` | | | primary, secondary, tertiary, paper. Secondary is #5d5d66 / #b0b0b9 and tertiary #5f5f68 / #afafb7: every text token reaches 4.5:1 on every surface, including rows tinted by selection or hover |
 | `color-surface-selected` | rgba(20, 22, 30, 0.08) | rgba(240, 240, 250, 0.12) | The selected sidebar row. Neutral, so it works with any accent; its text is `color-text-primary` |

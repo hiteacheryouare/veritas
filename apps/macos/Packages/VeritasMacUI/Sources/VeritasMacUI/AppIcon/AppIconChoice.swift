@@ -86,6 +86,11 @@ enum AppIconImage: Equatable, Sendable {
 	}
 
 	/// Where the coin sits in the edge-to-edge render, for the cap to rest on.
+	/// Pixel is a 32-cell sprite, so its cap is stepped in 32 px cells.
+	var pixelCell: CGFloat? {
+		if case .bundled(AppIconChoice.pixel.rawValue, _, _) = self { AppIconArt.canvas / 32 } else { nil }
+	}
+
 	var coin: (center: CGPoint, radius: CGFloat)? {
 		switch self {
 		case .system: nil

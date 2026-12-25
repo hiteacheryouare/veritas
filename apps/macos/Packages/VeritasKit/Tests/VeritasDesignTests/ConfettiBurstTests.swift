@@ -20,9 +20,8 @@ struct ConfettiBurstTests {
 		#expect(early.filter { $0.y < 0 }.count > 60, "nearly every piece is above the origin soon after the burst")
 		let late = burst.frames(at: 0.7)
 		let later = burst.frames(at: 0.7 + 1.0 / 60)
-		let earlyMean = early.map(\.y).reduce(0, +) / Double(early.count)
-		let lateMean = late.map(\.y).reduce(0, +) / Double(late.count)
-		#expect(lateMean > earlyMean, "gravity pulls them down")
+		let mean = { (time: Double) in burst.frames(at: time).map(\.y).reduce(0, +) / Double(early.count) }
+		#expect(mean(1.6) > mean(1.0) && mean(1.0) > mean(0.6), "gravity pulls them down once the burst has spent itself")
 		for (now, next) in zip(late, later) where now.piece == next.piece && next.y > now.y {
 			#expect(next.y - now.y <= now.piece.terminalVelocity + 1e-9, "a falling piece flutters rather than drops")
 		}

@@ -80,15 +80,15 @@ enum Fireworks {
 	}
 
 	static let newYear = [
-		Shell(offset: CGPoint(x: -30, y: -4), delay: 0, sparks: 22, color: 0),
-		Shell(offset: CGPoint(x: 32, y: -10), delay: 0.32, sparks: 26, color: 1),
-		Shell(offset: CGPoint(x: 2, y: 6), delay: 0.64, sparks: 18, color: 2)
+		Shell(offset: CGPoint(x: -30, y: 4), delay: 0, sparks: 22, color: 0),
+		Shell(offset: CGPoint(x: 32, y: 0), delay: 0.32, sparks: 26, color: 1),
+		Shell(offset: CGPoint(x: 2, y: 10), delay: 0.64, sparks: 18, color: 2)
 	]
 	static let birthday = [Shell(offset: .zero, delay: 0, sparks: 28, color: nil)]
 	static let colorCount = 3
 	/// One shell's life, from burst to its last spark.
 	static let life = 1.6
-	static let reach: CGFloat = 24
+	static let reach: CGFloat = 20
 	static let fall: CGFloat = 10
 	/// How much of a shell's life each trail spans.
 	static let trail = 0.07
@@ -129,7 +129,7 @@ enum Fireworks {
 	}
 }
 
-/// Draws `Fireworks` from `start`, in the accent's ink and Ryan's secondary and good colors.
+/// Draws `Fireworks` from `start`, in the accent, the brand secondary and spark gold.
 struct FireworksView: View {
 	let start: Date
 	let center: CGPoint
@@ -141,7 +141,7 @@ struct FireworksView: View {
 		TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { timeline in
 			let time = timeline.date.timeIntervalSince(start) / Motion.timeScale
 			Canvas { context, _ in
-				let colors: [Color] = [.accent, .brandSecondary, .tone(.success, .fill)]
+				let colors: [Color] = [.accent, .brandSecondary, .seasonalSpark]
 				let frame = Fireworks.sparks(at: time, around: center, shells: shells, reduceMotion: reduceMotion)
 				for flash in frame.flashes {
 					var piece = context

@@ -103,7 +103,7 @@ enum Snow {
 	static let headerArea: CGFloat = 252 * 80
 	static let maximum = Depth.allCases.map { $0.headerCount + $0.extra }.reduce(0, +)
 	/// Crystals are drawn larger than a dot of the same depth.
-	static let crystalScale: CGFloat = 1.8
+	static let crystalScale: CGFloat = 1.5
 	/// The band past a text frame where a flake fades back up from `behindText`.
 	static let fadeBand: CGFloat = 10
 	/// What a flake keeps of its opacity while it passes behind text.
@@ -147,7 +147,7 @@ enum Snow {
 		let y = (pick(3) * height + speed * time).truncatingRemainder(dividingBy: height) - margin
 		let width = size.width + 24
 		let sway = lerp(depth.sway, pick(5)) * sin(2 * .pi * lerp(depth.swayRate, pick(6)) * time + 2 * .pi * pick(7))
-		var x = (pick(4) * width + wind(at: time) * depth.wind + sway).truncatingRemainder(dividingBy: width)
+		var x = (pick(4) * width + wind(at: time - 3 * pick(13)) * depth.wind + sway).truncatingRemainder(dividingBy: width)
 		if x < 0 { x += width }
 		x -= 12
 		let enter = smoothstep(-margin + 1, 3, y)
@@ -162,7 +162,7 @@ enum Snow {
 		return Flake(
 			index: index, depth: depth, point: CGPoint(x: x, y: y), radius: radius, opacity: opacity, isCrystal: isCrystal,
 			rotation: .radians(pick(11) * 2 * .pi + turn),
-			tilt: 0.7 + 0.3 * cos(time * (0.8 + pick(12)))
+			tilt: 0.85 + 0.15 * cos(time * (0.8 + pick(12)))
 		)
 	}
 
@@ -198,7 +198,7 @@ enum Snow {
 enum SnowSettling {
 	static let storageKey = "seasonal.snowSettling"
 	/// The thickest the drift gets along the header's edge.
-	static let driftHeight: CGFloat = 2.4
+	static let driftHeight: CGFloat = 3
 	static let capThickness: ClosedRange<CGFloat> = 0.4...2.8
 
 	static func depth(after elapsed: TimeInterval, reduceMotion: Bool) -> Double {
@@ -248,7 +248,7 @@ enum SnowSettling {
 		path.move(to: CGPoint(x: -1, y: bottom + 1))
 		for x in stride(from: -1.0, through: width + 3, by: 3) {
 			let swell = 0.55 + 0.45 * sin(x * 0.071 + 1.3) * sin(x * 0.023 + 0.4)
-			path.addLine(to: CGPoint(x: x, y: bottom - depth * (0.5 + (driftHeight - 0.5) * swell)))
+			path.addLine(to: CGPoint(x: x, y: bottom - depth * driftHeight * max(0, swell - 0.45) / 0.55))
 		}
 		path.addLine(to: CGPoint(x: width + 3, y: bottom + 1))
 		path.closeSubpath()
@@ -303,9 +303,9 @@ struct SnowField: View {
 						var piece = context
 						piece.opacity = flake.opacity
 						let reach = flake.radius * (1 + flake.depth.softness)
-						if hasEdge {
-							let size = reach * 2 * 1.45
-							piece.draw(halo, in: CGRect(x: flake.point.x - size / 2, y: flake.point.y - size / 2 + 0.35, width: size, height: size))
+						if hasEdge, flake.depth != .far {
+							let size = reach * 2 * 1.1
+							piece.draw(halo, in: CGRect(x: flake.point.x - size / 2, y: flake.point.y - size / 2 + 0.7, width: size, height: size))
 						}
 						piece.draw(dot, in: CGRect(x: flake.point.x - reach, y: flake.point.y - reach, width: 2 * reach, height: 2 * reach))
 					}
@@ -325,7 +325,7 @@ struct SnowField: View {
 		piece.scaleBy(x: flake.tilt, y: 1)
 		let path = Snow.crystal(radius: flake.radius * 1.6)
 		if hasEdge {
-			piece.stroke(path, with: .color(edge), style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
+			piece.addFilter(.shadow(color: edge, radius: 0.4, y: 0.5))
 		}
 		piece.stroke(path, with: .color(self.flake), style: StrokeStyle(lineWidth: 0.75, lineCap: .round))
 	}
