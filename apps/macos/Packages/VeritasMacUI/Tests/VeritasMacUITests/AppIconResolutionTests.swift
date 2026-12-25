@@ -121,6 +121,25 @@ struct AppIconResolutionTests {
 		}
 	}
 
+	@MainActor
+	@Test(arguments: [false, true])
+	func theSnowCapRestsOnTheCoinOfEveryAccentIcon(isDark: Bool) throws {
+		let scale = AppIconArt.body / AppIconArt.canvas
+		let inset = (AppIconArt.canvas - AppIconArt.body) / 2
+		for accent in Self.accents where accent != .default {
+			let capped = AppIconImage.resolve(.matchAccent, accent: accent, isDark: isDark, snowCap: true)
+			let bare = AppIconImage.resolve(.matchAccent, accent: accent, isDark: isDark, snowCap: false)
+			let coin = try #require(capped.coin)
+			let withCap = try Self.pixels(try #require(AppIconRenderer.dockImage(for: capped)))
+			let without = try Self.pixels(try #require(AppIconRenderer.dockImage(for: bare)))
+			let x = Int(inset + coin.center.x * scale)
+			let crown = Int(inset + (coin.center.y - coin.radius * 1.08) * scale)
+			let face = Int(inset + (coin.center.y - coin.radius * 0.55) * scale)
+			#expect(withCap(x, crown).allSatisfy { $0 > 225 }, "\(accent)'s icon wears snow on its crown in \(isDark ? "dark" : "light")")
+			#expect(zip(withCap(x, face), without(x, face)).allSatisfy { abs($0 - $1) <= 6 }, "\(accent)'s coin face is untouched")
+		}
+	}
+
 	private static func pixels(_ image: NSImage) throws -> (Int, Int) -> [Int] {
 		let size = Int(AppIconArt.canvas)
 		var rect = CGRect(x: 0, y: 0, width: size, height: size)

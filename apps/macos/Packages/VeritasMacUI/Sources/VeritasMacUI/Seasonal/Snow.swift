@@ -413,9 +413,9 @@ struct SnowSettlingClock<Content: View>: View {
 			let elapsed = start.map { timeline.date.timeIntervalSince($0) / Motion.timeScale } ?? 0
 			content(SnowSettling.depth(after: elapsed, reduceMotion: reduceMotion))
 		}
-		.onChange(of: running && marker != nil, initial: true) { _, runs in
-			guard runs, let marker, SnowSettling.start(in: saved, marker: marker) == nil else { return }
-			saved = SnowSettling.saved(marker: marker, start: .now)
+		.onChange(of: running ? marker : nil, initial: true) { _, runningMarker in
+			guard let runningMarker, SnowSettling.start(in: saved, marker: runningMarker) == nil else { return }
+			saved = SnowSettling.saved(marker: runningMarker, start: .now)
 		}
 	}
 }
