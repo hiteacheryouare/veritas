@@ -476,6 +476,7 @@ struct ImportExportSettingsView: View {
 /// never a budget date.
 struct SeasonalSettingsRows: View {
 	@AppStorage(SeasonalSettings.enabledKey, store: AppPreferences.store) private var enabled = true
+	@AppStorage(SeasonalLayer.snow.storageKey, store: AppPreferences.store) private var snow = SeasonalSettings.defaultIsOn(.snow, region: Locale.current.region?.identifier)
 	@AppStorage(PretendDay.storageKey, store: AppPreferences.store) private var pretend = PretendDay.real.rawValue
 
 	var body: some View {
@@ -493,6 +494,12 @@ struct SeasonalSettingsRows: View {
 				SeasonalLayerRow(layer: layer)
 					.padding(.leading, Spacing.s4)
 					.disabled(!enabled)
+				if layer == .snow {
+					Divider().padding(.leading, Spacing.s4)
+					AppIconSnowCapRow()
+						.padding(.leading, Spacing.s4 + Spacing.s4)
+						.disabled(!enabled || !snow)
+				}
 			}
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow(SeasonalWords.pretendTitle) {

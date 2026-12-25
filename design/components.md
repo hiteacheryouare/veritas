@@ -132,6 +132,10 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `space-3` apart, each showing its fill; the selected one has a 2 pt `accent.ring` 2 pt outside. The preset's name under the grid in body. The Custom swatch opens the system `ColorPicker` (no opacity) and shows the derived fill and ink as a real `.primary` button, a `.ghost` button and a link, in light and dark side by side. Hovering a swatch previews the window in it.
 
+## App icon picker
+
+Settings › Appearance, under the accent picker, and built the same way. 40 pt icon tiles in three rows, `space-3` apart: Standard and Match accent, the five fun icons, then the six coins from the penny to the golden dollar. The selected tile has a 2 pt `focus-ring` ring 2 pt outside its squircle. Under the rows, the chosen or hovered icon's name in body and a short caption saying the Dock shows it only while Veritas is open. Tiles show the light or dark form the Dock would, which follows the system's appearance rather than Veritas's. Hovering doesn't preview anything on the Dock. The December snow cap has its own checkbox under Snow in Seasonal touches.
+
 ## More menus
 
 `MoreMenu(identifier: "budget.more") { Button(…) … }`: the `…` (ellipsis.circle) menu that holds a screen's or a row's less common actions. Advanced actions go below a `Divider()` at the end. Every row with a context menu also shows a `…` on hover with the same items, so no action is right-click only. Every action a menu holds stays reachable from the menu bar or ⌘K. In the toolbar it takes the toolbar's glass; in a row of glass buttons on a page, such as Connect's, it passes `isGlass: true` to match them.

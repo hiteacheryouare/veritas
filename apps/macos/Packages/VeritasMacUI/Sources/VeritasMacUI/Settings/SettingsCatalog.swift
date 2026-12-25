@@ -46,7 +46,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 
 	var summary: String {
 		switch self {
-		case .appearance: "Light, dark or match the system, the accent color, and the seasonal touches."
+		case .appearance: "Light, dark or match the system, the accent color, the app icon and the seasonal touches."
 		case .sidebar: "Which sections show, their order, and the screen a budget opens on."
 		case .budget: "The month it opens on, its columns, row density, groups and hidden envelopes."
 		case .dates: "Currency, number format, date format, the first day of the week and the fiscal year."
@@ -106,7 +106,8 @@ enum SettingsCatalog {
 		SettingsEntry(group: .importExport, title: "Export as JSON", keywords: "save data developer machine readable", target: "importExport.exportJson"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
 		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
-		SettingsEntry(group: .appearance, title: SeasonalWords.masterTitle, keywords: "seasonal holiday snow december christmas winter new year fireworks thanksgiving autumn fall leaves halloween pumpkin birthday anniversary decoration", target: "appearance.seasonal"),
+		SettingsEntry(group: .appearance, title: AppIconWords.title, keywords: "dock icon logo coin penny copper nickel dime quarter half golden dollar pixel ledger night deposit receipt envelope", target: "appearance.appIcon"),
+		SettingsEntry(group: .appearance, title: SeasonalWords.masterTitle, keywords: "seasonal holiday snow cap december christmas winter new year fireworks thanksgiving autumn fall leaves halloween pumpkin birthday anniversary decoration", target: "appearance.seasonal"),
 		SettingsEntry(group: .appearance, title: SeasonalWords.pretendTitle, keywords: "advanced pretend date day seasonal preview test december halloween thanksgiving new year birthday", target: "appearance.pretend"),
 		SettingsEntry(group: .sidebar, title: "Sidebar sections", keywords: "hide show order reorder move rearrange navigation", target: "sidebar.sections"),
 		SettingsEntry(group: .sidebar, title: "Start on", keywords: "start screen open opens first home default launch landing", target: "sidebar.startScreen"),

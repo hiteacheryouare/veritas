@@ -1052,7 +1052,7 @@ public final class WorkspaceModel {
 		lessonReplay = nil
 	}
 
-	/// Settings, Advanced: every first-time hint and coach mark comes back.
+	/// Settings, Nudges: every first-time hint and coach mark comes back.
 	public func resetAllHints() {
 		hints?.resetAll()
 	}

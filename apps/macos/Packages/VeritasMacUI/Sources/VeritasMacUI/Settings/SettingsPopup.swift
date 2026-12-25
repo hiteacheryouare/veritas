@@ -328,6 +328,15 @@ private struct AppearanceSettingsView: View {
 			.padding(Spacing.s4)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.settingsTarget("appearance.accent")
+			Divider().padding(.leading, Spacing.s4)
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				Text(AppIconWords.title)
+					.font(.text(.body))
+				AppIconPicker()
+			}
+			.padding(Spacing.s4)
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.settingsTarget("appearance.appIcon")
 		}
 		SeasonalSettingsRows()
 			.padding(.top, Spacing.s5)
