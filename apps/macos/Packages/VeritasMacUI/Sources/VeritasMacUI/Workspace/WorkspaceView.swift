@@ -117,7 +117,7 @@ struct WorkspaceView: View {
 			.environment(\.identities, model.identities)
 			.environment(\.tagDirectory, model.tagDirectory)
 			.toolbar { WorkspaceToolbar(model: model) }
-			.inspector(isPresented: $model.isAssistantShown) {
+			.inspector(isPresented: $model.inspectorShown) {
 				AskView(workspace: model, conversation: conversation)
 					.frame(minHeight: 0, maxHeight: .infinity)
 					.onGeometryChange(for: CGFloat.self) { min(max($0.size.width.rounded(.up), AskRoom.widths.lowerBound), AskRoom.widths.upperBound) } action: { inspectorWidth = $0 }

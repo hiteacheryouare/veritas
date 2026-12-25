@@ -256,6 +256,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func adviceFigures(today: String) async throws -> AdviceFigures
 	/// Whether the user's question may go to a tool that reads a period (AI-6.17).
 	func periodGuard(question: String) async throws -> PeriodGuard
+	/// Which read-only tool answers the question, or `.unrouted` for the model (AI-15).
+	func assistantRoute(question: String, today: String) async throws -> AssistantRoute
 	/// Net Profit's Expenses by category for inclusive dates (R-AI-1, AI-12), ranked and summed in the core.
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown
 	/// Assets, liabilities and net worth at each month's end (R-REP-5).

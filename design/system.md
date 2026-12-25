@@ -268,7 +268,7 @@ Every motion is a named token (`motion.md`). Screens never write a duration, cur
 | Durations | `instant` 90, `fast` 150, `sheet` 220, `overlay` 300, `page` 200 (+60 delay), `story` 480 |
 | Springs | `press` 0.20 s, `settle` 0.32 s, `push` 0.32 s, `morph` 0.40 s, `turn` 0.48 s, all bounce 0 |
 | Curves | `standard`, `exit`, `overlay`, `linear` (determinate progress only) |
-| Set pieces | `launch`, `launchDrawOn`, `confetti`, `fireworks`, `snowfall` |
+| Set pieces | `launch`, `launchDrawOn`, `confetti`, `goalReached`, `fireworks`, `leaves`, `snowfallFar`, `snowfallMid`, `snowfallNear`, `snowSettle` |
 
 Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The seasonal layers and the loading line are the only loops besides the typing dots, and each has a Reduce Motion test.
 
@@ -276,7 +276,7 @@ Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in wit
 
 | Setting | What changes |
 |---|---|
-| Reduce Motion | Movement becomes a `fast` fade or nothing; loops stop; confetti, fireworks and snow draw nothing; press scale off |
+| Reduce Motion | Movement becomes a `fast` fade or nothing; loops stop; confetti, fireworks and falling snow draw nothing (the snow shows its settled cap and drift); a goal closes plainly; press scale off |
 | Reduce Transparency | System glass goes opaque on its own; the takeover scrim stops blurring and darkens to 65% (light) or 80% (dark); `shadow-*` drop to the hairline only |
 | Increase Contrast | `ink` becomes `ink-strong`; every `edge` becomes the tone's `ink`; cards and fields get a `text-tertiary` hairline; glass gets the system border |
 | VoiceOver | Rows read as a sentence (`interaction.md`); emoji are drawn, never spoken; a takeover is modal; notices are announced once when they appear |
@@ -375,22 +375,22 @@ Each plays once per event, never on reopening a screen that is already in that s
 
 | Event | Where | What |
 |---|---|---|
-| All assigned (To Budget reaches $0) | To Budget card | Card turns `info.fill` with a check and "All assigned"; the confetti burst (exists) |
-| Goal reached | Its goal card | The ring closes with `settle`, the check grows in, one small burst from the ring |
+| All assigned (To Budget reaches $0) | To Budget card | Card turns `info.fill` with a check and "All assigned"; about 70 pieces of paper fly up, flip and flutter down, and fade one by one |
+| Goal reached | Its goal card and the Goals page | The closing run: a bright point runs the ring's last stretch, the ring swells once, one ripple leaves it and the check draws itself. No confetti |
 | Debt paid off | Liability account reaching $0 | The register header shows "Paid off." with the burst; the account row in the sidebar gets a one-time check that fades after 3 s |
 | A month fully covered | Budget, when the last overspent envelope is covered | Every drain bar that was red glows once (`BarSnap`, exists) |
 
 ### Seasonal layers
 
-Real dates in the person's time zone. Drawn shapes, never emoji or clip art. Settings › Appearance › "Seasonal touches" is the master toggle with one toggle per layer under it.
+Real dates in the person's time zone. Drawn shapes, never emoji or clip art. A color a layer needs that the brand doesn't have is a `color-seasonal-*` token, never a money color: fireworks are the accent, brand secondary and `color-seasonal-spark`. The Halloween coin keeps its warning fill. Settings › Appearance › "Seasonal touches" is the master toggle with one toggle per layer under it.
 
 | Layer | Dates | Surfaces | Reduce Motion |
 |---|---|---|---|
-| Snow | Dec 1 to Dec 31 | Sidebar header behind the lockup (about 20 flakes, falling over `snowfall`), Wrapped's surface | A still dusting of snow on top of the lockup's coin |
-| New Year | Dec 31 from 6 pm to Jan 1 end of day | One fireworks burst behind the lockup the first time the app is active in that window; the January stepper title gets a one-time sparkle | Nothing moves; the lockup shows a small static spark |
+| Snow | Dec 1 to Dec 31 | Sidebar header behind the lockup: 30 flakes in three depths on one wind, the four near ones turning crystals, passing behind text at 15%. Over about two minutes a cap settles on the lockup's coin and a thin drift along the header's bottom edge, then holds. Wrapped's surface gets the same snow, up to 60 flakes. The Dock icon can wear a snow cap (its own toggle) | The settled cap and drift, still |
+| New Year | Dec 31 from 6 pm to Jan 1 end of day | One fireworks burst in the empty right part of the sidebar header, level with the lockup, the first time the app is active in that window; the January stepper title gets a one-time sparkle | Nothing moves; the lockup shows a small static spark |
 | Autumn leaves | US Thanksgiving week, Monday to Sunday | A few leaves drift down the sidebar header and settle at its bottom edge | Leaves rest at the bottom edge, still |
 | Halloween | Oct 31 | The lockup's coin becomes a jack-o'-lantern coin for the day | Same, it doesn't move anyway |
-| Budget birthday | The day a budget turns one year old (first month with a transaction) | One burst behind the lockup and the switcher subtitle reads "One year old today" | No burst; the subtitle still shows |
+| Budget birthday | The day a budget turns one year old (first month with a transaction) | One fireworks shell in the empty right part of the sidebar header and the switcher subtitle reads "One year old today" | No shell; the subtitle still shows |
 
 Rules: snow is off by default for regions in the southern hemisphere (by the system region), where it is summer. Layers pause when the window is inactive and stop after 60 s of no input, resuming on the next input. No layer ever covers a figure, a control or text. The sidebar layer sits behind the lockup and never inside the list.
 

@@ -204,9 +204,9 @@ pub struct BillSummary {
 	pub category_id: Option<String>,
 	/// What a post writes, minor units; negative for a bill, positive for income.
 	pub scheduled_amount: Option<i64>,
-	/// v74: `flow == .in` (BL-6 rule 3), so a move between accounts is never income.
+	/// v75: `flow == .in` (BL-6 rule 3), so a move between accounts is never income.
 	pub is_income: bool,
-	/// v74, BL-6 rule 3.
+	/// v75, BL-6 rule 3.
 	pub flow: BillFlow,
 	pub auto_post: bool,
 	/// `YYYY-MM-DD`.
@@ -297,13 +297,13 @@ pub struct UpcomingBill {
 	/// `YYYY-MM-DD`.
 	pub date: String,
 	pub scheduled_amount: Option<i64>,
-	/// v74: the amount as the bill states it, both ends of a range. `nil`
+	/// v75: the amount as the bill states it, both ends of a range. `nil`
 	/// when the bill has no amount Veritas can read.
 	#[uniffi(default = None)]
 	pub amount: Option<BillAmount>,
-	/// v74: `flow == .in`.
+	/// v75: `flow == .in`.
 	pub is_income: bool,
-	/// v74, BL-6 rule 3.
+	/// v75, BL-6 rule 3.
 	pub flow: BillFlow,
 	pub auto_post: bool,
 	/// Due, Missed or Upcoming.

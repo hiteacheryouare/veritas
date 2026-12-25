@@ -100,6 +100,22 @@ struct BridgeModelTests {
 		#expect(!snippet.contains(BridgeModel.bundledHelper.path(percentEncoded: false)))
 	}
 
+	@Test func theSetupPromptCarriesTheManualSetupWordForWord() async throws {
+		let sample = URL(filePath: "/Applications/Veritas Copy.app/Contents/MacOS/veritas-mcp")
+		let model = BridgeModel(session: session, root: root, defaults: defaults, helper: sample)
+		defer { model.stop() }
+		await model.start()
+		let snippet = try #require(model.configSnippet)
+		let prompt = try #require(model.setupPrompt)
+		#expect(prompt.contains(snippet), "the JSON entry, exactly as the manual setup shows it")
+		#expect(prompt.contains("named veritas-budget-1 "), "the server name the snippet uses")
+		#expect(prompt.contains("```\n\(sample.path(percentEncoded: false))\n```"), "the command in its own fence, spaces and all")
+		#expect(prompt.contains("--budget and budget-1"))
+		for online in ["http", "npm", "npx", "pip", "brew", "curl", "download it", " I "] {
+			#expect(!prompt.contains(online), "nothing to fetch, and never \"I\": \(online)")
+		}
+	}
+
 	@Test func aFileInTheInboxIsTakenInAndTheViewWrittenAgain() async throws {
 		let model = model()
 		var ingested = 0

@@ -290,6 +290,16 @@ impl<B: Backend> Core<B> {
 		self.call(|session| Ok(crate::period_guard::period_guard(question, session.data()?)))
 	}
 
+	pub(crate) fn assistant_route(
+		&self,
+		question: &str,
+		today: &str,
+	) -> Result<crate::assistant_route::AssistantRoute, FfiError> {
+		self.call(|session| {
+			crate::assistant_route::assistant_route(question, today, session.data()?)
+		})
+	}
+
 	pub(crate) fn goal_list(&self, today: &str) -> Result<GoalList, FfiError> {
 		self.call(|session| {
 			session.with_sheet_and_classification(
@@ -625,6 +635,17 @@ impl Session {
 		question: String,
 	) -> Result<crate::period_guard::PeriodGuard, FfiError> {
 		self.core.period_guard(&question)
+	}
+
+	/// v74, R-AI-1 (docs/finance/assistant.md AI-15): which read-only tool
+	/// answers the question, from its own words and the budget's names, or
+	/// `unrouted` when the on-device model should answer.
+	pub fn assistant_route(
+		&self,
+		question: String,
+		today: String,
+	) -> Result<crate::assistant_route::AssistantRoute, FfiError> {
+		self.core.assistant_route(&question, &today)
 	}
 
 	/// `None` while the background check still runs, or if it couldn't run.

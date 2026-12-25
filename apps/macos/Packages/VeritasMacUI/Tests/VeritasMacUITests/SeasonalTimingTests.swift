@@ -168,10 +168,10 @@ struct SeasonalTimingTests {
 		try await withHeader(.none) { season, host in
 			try await Task.sleep(for: .seconds(0.5))
 			season.state = Self.birthday
-			#expect(await EffectLog.until(host) { season.log.count(.confetti) == 1 }, "the burst plays")
+			#expect(await EffectLog.until(host) { season.log.count(.birthday) == 1 }, "the burst plays")
 			#expect(Self.string("seasonal.birthdayShown") == "2027-03-10")
 			#expect(await Self.clears(host, within: Self.patience), "the burst ends")
-			#expect(season.log.started == [.confetti], "one birthday, one burst")
+			#expect(season.log.started == [.birthday], "one birthday, one burst")
 			try await reopenedHeader(Self.birthday) { again, host in
 				#expect(Self.birthday.marker(for: .budgetBirthday) == Self.string("seasonal.birthdayShown"), "already shown, so not due")
 				await EffectLog.letRun(host)
@@ -187,7 +187,7 @@ struct SeasonalTimingTests {
 			#expect(Self.string("seasonal.birthdayShown") == nil, "a launch in the background never uses up the burst")
 			InputIdle.shared.touch()
 			season.isWindowActive = true
-			#expect(await EffectLog.until(host) { season.log.count(.confetti) == 1 }, "the burst plays once the window is active")
+			#expect(await EffectLog.until(host) { season.log.count(.birthday) == 1 }, "the burst plays once the window is active")
 			#expect(Self.string("seasonal.birthdayShown") == "2027-03-10")
 		}
 	}
@@ -308,20 +308,20 @@ struct SeasonalTimingTests {
 
 	@Test func aPretendBirthdayDoesNotUseUpTheRealOne() async throws {
 		try await withHeader(Self.pretendBirthday) { season, host in
-			#expect(await EffectLog.until(host) { season.log.count(.confetti) == 1 }, "the preview plays")
+			#expect(await EffectLog.until(host) { season.log.count(.birthday) == 1 }, "the preview plays")
 			#expect(Self.string("seasonal.birthdayPreviewed") == "pretend 2027-03-10")
 			#expect(Self.string("seasonal.birthdayShown") == nil)
 			season.state = Self.birthday
-			#expect(await EffectLog.until(host) { season.log.count(.confetti) == 2 }, "the real birthday still plays")
+			#expect(await EffectLog.until(host) { season.log.count(.birthday) == 2 }, "the real birthday still plays")
 			#expect(Self.string("seasonal.birthdayShown") == "2027-03-10")
 		}
 	}
 
 	@Test func aBirthdayPreviewAfterTheRealOneDoesNotReplayIt() async throws {
 		try await withHeader(Self.birthday) { season, host in
-			#expect(await EffectLog.until(host) { season.log.count(.confetti) == 1 })
+			#expect(await EffectLog.until(host) { season.log.count(.birthday) == 1 })
 			season.state = Self.pretendBirthday
-			#expect(await EffectLog.until(host) { season.log.count(.confetti) == 2 }, "the preview plays")
+			#expect(await EffectLog.until(host) { season.log.count(.birthday) == 2 }, "the preview plays")
 			#expect(Self.birthday.marker(for: .budgetBirthday) == Self.string("seasonal.birthdayShown"), "the real birthday is still used up")
 			try await reopenedHeader(Self.birthday) { again, host in
 				await EffectLog.letRun(host)

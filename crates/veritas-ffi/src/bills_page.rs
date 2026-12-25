@@ -354,7 +354,7 @@ pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverv
 
 #[uniffi::export]
 impl Session {
-	/// v74, BL-6: the Bills page's three figures and its cards as of
+	/// v75, BL-6: the Bills page's three figures and its cards as of
 	/// `today`, `YYYY-MM-DD`.
 	pub fn bills_overview(&self, today: String) -> Result<BillsOverview, FfiError> {
 		self.core.call(|session| {

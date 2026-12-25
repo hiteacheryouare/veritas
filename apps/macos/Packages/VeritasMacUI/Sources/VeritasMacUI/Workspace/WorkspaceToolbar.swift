@@ -37,6 +37,7 @@ struct WorkspaceToolbar: ToolbarContent {
 					.labelStyle(WaitingCountLabelStyle(count: model.pendingProposalChanges))
 			}
 			.toggleStyle(.button).veritasToggle()
+			.disabled(!model.offersAssistantPanel)
 			.help(MagicMoneyWords.askHelp)
 			.accessibilityLabel(MagicMoneyWords.askMenu)
 			.accessibilityValue(model.pendingProposalChanges > 0 ? MagicMoneyWords.toReview(model.pendingProposalChanges) : "")

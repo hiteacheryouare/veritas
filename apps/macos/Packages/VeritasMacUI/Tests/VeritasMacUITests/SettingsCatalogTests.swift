@@ -13,6 +13,12 @@ struct SettingsCatalogTests {
 		}
 	}
 
+	@Test func theAppIconIsFoundByItsNameOrTheDock() {
+		for query in ["app icon", "dock", "penny"] {
+			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "appearance.appIcon" }, Comment(rawValue: query))
+		}
+	}
+
 	@Test func theCurrencyIsFoundByItsNameOrAMoneyWord() {
 		for query in ["currency", "euro", "symbol"] {
 			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "budget.currency" }, Comment(rawValue: query))

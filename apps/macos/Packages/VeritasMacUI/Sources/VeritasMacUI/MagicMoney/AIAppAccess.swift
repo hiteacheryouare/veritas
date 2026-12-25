@@ -68,6 +68,7 @@ struct AIAppAccessDetails: View {
 	@Bindable var bridge: BridgeModel
 	@State private var names = BudgetNames.empty
 	@State private var didCopy = false
+	@State private var didCopyPrompt = false
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -104,6 +105,21 @@ struct AIAppAccessDetails: View {
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("settings.bridge.copy")
 					Spacer()
+				}
+				if let prompt = bridge.setupPrompt {
+					Text(MagicMoneyWords.setupPromptLine)
+						.font(.text(.body))
+						.fixedSize(horizontal: false, vertical: true)
+					HStack {
+						Button(didCopyPrompt ? MagicMoneyWords.copiedSetupPrompt : MagicMoneyWords.copySetupPrompt) {
+							SystemPasteboard().copy(prompt)
+							didCopyPrompt = true
+							AccessibilityNotification.Announcement(MagicMoneyWords.copiedSetupPrompt).post()
+						}
+						.buttonStyle(.secondary)
+						.accessibilityIdentifier("settings.bridge.copyPrompt")
+						Spacer()
+					}
 				}
 				Text("An AI app you connect can send what it reads to its company's servers.")
 					.font(.text(.caption))
