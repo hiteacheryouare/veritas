@@ -29,14 +29,15 @@ struct ToolbarFitTests {
 		#expect(toolbar.hidden.isEmpty, "in the » menu: \(toolbar.hidden)")
 	}
 
-	/// A page's primary action is the last thing to leave a crowded toolbar:
-	/// at the minimum window, with Ask open as well, Go To, the wand and More
-	/// go into the » menu before Add Transaction does.
+	/// A page's primary action and the wand are the last things to leave a crowded
+	/// toolbar: at the minimum window, and at the narrowest Ask leaves it, Go To and
+	/// More go into the » menu before either does.
 	@Test(arguments: [Destination.account(id: "checking"), .account(id: "brokerage"), .combined(.all), .screen(.budget)], [false, true])
-	func addTransactionStaysAtTheMinimumWidth(destination: Destination, askOpen: Bool) async throws {
+	func addTransactionAndTheWandStayAtTheMinimumWidth(destination: Destination, askOpen: Bool) async throws {
 		let toolbar = try await ToolbarProbe.toolbar(on: destination, width: WorkspaceWindow.minimumSize.width, askOpen: askOpen)
 		#expect(toolbar.labels.contains("Add Transaction"), "\(toolbar.labels)")
 		#expect(!toolbar.hidden.contains("Add Transaction"), "in the » menu: \(toolbar.hidden), shown: \(toolbar.labels)")
+		#expect(!toolbar.hidden.contains(MagicMoneyWords.askMenu), "in the » menu: \(toolbar.hidden), shown: \(toolbar.labels)")
 	}
 
 	@Test(arguments: pages.prefix(4))
@@ -106,7 +107,8 @@ enum ToolbarProbe {
 			try #require(reader.labels()["budget.today"] != nil, "Today shows a month back: \(reader.labels())")
 		}
 		let widths = toolbar.items.map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
-		try #require(window.frame.width == width, "the window is \(window.frame.width) wide, its content needs \(window.contentView?.fittingSize.width ?? 0), its toolbar items \(widths)")
+		let narrowest = askOpen ? max(width, window.contentView?.fittingSize.width ?? 0) : width
+		try #require(window.frame.width == narrowest, "the window is \(window.frame.width) wide, its content needs \(window.contentView?.fittingSize.width ?? 0), its toolbar items \(widths)")
 		let items = toolbar.items.filter { $0.view != nil }
 		let visible = Set((toolbar.visibleItems ?? []).map(\.itemIdentifier))
 		let name = { (item: NSToolbarItem) in item.label.isEmpty ? item.itemIdentifier.rawValue : item.label }
