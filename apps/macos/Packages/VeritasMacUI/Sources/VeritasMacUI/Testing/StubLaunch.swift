@@ -73,7 +73,7 @@ struct StubLaunch {
 	}
 }
 
-/// The working copies Settings › Storage lists: clean ones whose file is there or isn't, ones holding changes the file lacks, and one a window has open.
+/// The working copies Settings › Backups › Budgets on this Mac lists: clean ones whose file is there or isn't, ones holding changes the file lacks, and one a window has open.
 final class StubStorage: @unchecked Sendable {
 	private let lock = NSLock()
 	private var list = [

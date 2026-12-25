@@ -16,20 +16,15 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 
 	// MARK: Sidebar, Start on
 
-	/// Settings › Sidebar offers Insights as a start screen, but Insights is a
-	/// section with no page of its own: the window draws a blank placeholder
-	/// for `.screen(.insights)`. Switching budgets lands on the start screen.
+	/// Switching budgets lands on the start screen.
 	@MainActor
-	func testSwitchingBudgetsWithInsightsAsTheStartScreenOpensForecast() async throws {
-		try await withPreferences([SidebarLayout.startScreenKey: "insights"]) { budget in
+	func testSwitchingBudgetsWithForecastAsTheStartScreenOpensForecast() async throws {
+		try await withPreferences([SidebarLayout.startScreenKey: "forecast"]) { budget in
 			budget.workspace.go(to: .screen(.bills))
 			await budget.workspace.closeBudget()
 			await budget.workspace.reopen(document: budget.document)
 			XCTAssertEqual(budget.workspace.phase, .open)
-			XCTAssertEqual(
-				budget.workspace.destination, .screen(.forecast),
-				"Insights opens its first page, as clicking it in the sidebar does; .screen(.insights) only draws a placeholder"
-			)
+			XCTAssertEqual(budget.workspace.destination, .screen(.forecast))
 		}
 	}
 

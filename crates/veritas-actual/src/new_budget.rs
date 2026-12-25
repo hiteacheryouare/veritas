@@ -119,6 +119,8 @@ fn build(
 	)?;
 	let categories = crate::plan_starter_categories(&planned, &crate::veritas_starter_set())?;
 	write(&mut planned, categories)?;
+	let dashboard = crate::plan_default_dashboard(&planned, today)?;
+	write(&mut planned, dashboard)?;
 	let now = now_ms();
 	let paycheck = crate::paycheck_accounts(budget.retirement_401k, budget.hsa);
 	for account in budget.accounts.iter().chain(&paycheck) {

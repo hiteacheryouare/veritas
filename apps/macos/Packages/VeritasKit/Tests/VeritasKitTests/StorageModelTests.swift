@@ -3,7 +3,7 @@ import Testing
 import VeritasCore
 import VeritasKit
 
-/// D85 section 5: Settings › Storage lists this Mac's working copies and removes one, asking first only when its file is still there.
+/// D85 section 5: Settings › Backups › Budgets on this Mac lists this Mac's working copies and removes one, asking first only when its file is still there.
 @MainActor
 struct StorageModelTests {
 	let library = OnboardingLibrary()

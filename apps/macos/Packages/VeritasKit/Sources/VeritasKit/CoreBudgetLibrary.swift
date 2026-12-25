@@ -479,7 +479,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		}
 	}
 
-	/// This Mac's working copies, for Settings › Storage. A bound file that
+	/// This Mac's working copies, for Settings › Backups › Budgets on this Mac. A bound file that
 	/// can't be found is listed too: that is how a working copy left behind
 	/// by Delete… on a drive that wasn't connected gets cleaned up.
 	public func storedBudgets() async -> [StoredBudget] {

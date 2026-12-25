@@ -110,7 +110,7 @@ Ryan opens Veritas on his Mac. The window is open and interactive before he can 
 - **Reports.** **Net Profit** shows Income − Expenses per month, with *Debt paydown* and *Savings* as separate lines underneath, and every number drills down to transactions.
   - Ryan's existing Actual custom reports and dashboard widgets render natively, and edits to them round-trip back to Actual.
   - A Sankey diagram shows income flowing into category groups, categories, savings, debt paydown and unallocated money.
-- **Insights.** A forecast chart shows net worth and account balances 3, 6, 10 and 12 months out, with a confidence band.
+- **Forecast.** A forecast chart shows net worth and account balances 3, 6, 10 and 12 months out, with a confidence band.
   - He adds a what-if ("+$300/mo rent from June", "$2,000 vacation in August") and compares it with the baseline. Scenarios never change real data.
   - Next month's suggested budget explains itself: "Groceries $430, 6-month median".
   - In December, **Wrapped** plays a card story of his year.
@@ -209,7 +209,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-REP-7 | **Statements**: Balance Sheet (assets vs liabilities from account balances), Income Statement (= Net Profit in accountant format), Statement of Owner's Equity (opening net worth + net income ± non-cash changes, such as off-budget asset revaluation = closing net worth, always reconciled to the cent), and Cash Flow Statement. PDF export. A configurable entity name and an "Unaudited. Obviously." footer. | P0 |
 | R-REP-8 | **US tax summary**: tag categories (and optionally single transactions, via tags) with tax buckets such as charitable, medical, education, HSA, W-2 income, interest income and business. Year-end PDF + CSV with totals and transaction detail. | P0 |
 
-## 4.7 Forecasting and insights (R-FC, R-WRAP, R-AI)
+## 4.7 Forecast, Wrapped and Magic Money (R-FC, R-WRAP, R-AI)
 
 | ID | Requirement | P |
 |---|---|---|
@@ -217,7 +217,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-FC-2 | **What-if scenarios**: named overlays made of one-time events, recurring changes, % change to a category, income changes and goal contributions. Compare up to 3 against the baseline. Stored in `veritas_*`. They **never** modify real data. | P0 |
 | R-FC-3 | Next-month budget suggestions per category, each with a one-line reason. One click applies them, and that is undoable. | P0 |
 | R-FC-4 | Goal ETA from the current contribution pace. | P0 |
-| R-WRAP-1 | Wrapped for any completed year, kept in an archive under Insights, and for the current year to date in December only: total in and out, top categories and payees, biggest month, no-spend streaks, goals completed, net-worth change, and fun comparisons. A full-screen story, one moment per screen. | P0 |
+| R-WRAP-1 | Wrapped for any completed year, kept in an archive under Reports, and for the current year to date in December only: total in and out, top categories and payees, biggest month, no-spend streaks, goals completed, net-worth change, and fun comparisons. A full-screen story, one moment per screen. | P0 |
 | R-WRAP-2 | Share cards as images and a portrait PDF, one moment per page, with a redaction mode that shows percentages instead of amounts. Cards start with amounts and names hidden. | P0 |
 | R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device unless you export it or connect an AI app (D87). | P0 |
 
@@ -267,8 +267,8 @@ Sidebar:
 - **Accounts** (grouped, with balances)
 - **Bills**
 - **Goals**
-- **Reports** (the dashboard of widgets; Net Profit, Sankey, the standard reports and custom reports open from it)
-- **Insights** (Forecast, What-ifs, Wrapped, Statements, Tax, switched from the toolbar)
+- **Reports** (the dashboard of widgets; Net Profit, Sankey, the standard reports, Statements, Tax, Wrapped and custom reports open from it)
+- **Forecast** (Forecast and What-ifs, switched from the toolbar)
 - **Pinned** (any report, account or goal the user pinned; shown only once something is pinned, D89)
 - Settings: backups, Actual interop, AI, appearance
 

@@ -2,7 +2,7 @@ use veritas_domain::{
 	Account, AccountId, AccountMeta, AccountMetaRow, BudgetData, Category, CategoryGroup,
 	CategoryGroupId, CategoryId, CategoryKind, CategoryMapping, CategoryMeta, CategoryMetaRow,
 	CivilDate, CoreError, Money, NewAccount, NewAccountKind, Payee, PayeeId, PayeeMapping, Row,
-	SplitRole, Transaction, TransactionId, ValuationCadence,
+	SplitRole, Transaction, TransactionId, ValuationCadence, Widget, WidgetId,
 };
 
 use crate::audit::TAX_BUCKETS;
@@ -267,6 +267,92 @@ pub fn plan_new_account(
 			sort_order: now_ms,
 			tombstone: false,
 			split_error: None,
+		}));
+	}
+	Ok(rows)
+}
+
+/// The cards a budget made in Veritas starts with, by kind, frame
+/// (x, y, width, height) and whether it reads a rolling 12-month range. They
+/// stand in for the 12 cards Actual's template seeds
+/// (`lc/src/shared/dashboard.ts:3`). Fred's pick: no Actual card computes
+/// Net Profit or Spending by envelope, so the flow and forecast cards keep
+/// their own names (`docs/finance/statements.md` ST-10.10).
+const DEFAULT_CARDS: [(&str, (i64, i64, i64, i64), DefaultMeta); 3] = [
+	("net-worth-card", (0, 0, 4, 3), DefaultMeta::NetWorthTrend),
+	("sankey-card", (4, 0, 4, 3), DefaultMeta::SpentFlow),
+	("balance-forecast-card", (8, 0, 4, 3), DefaultMeta::None),
+];
+
+#[derive(Clone, Copy)]
+enum DefaultMeta {
+	NetWorthTrend,
+	SpentFlow,
+	None,
+}
+
+impl DefaultMeta {
+	/// A `sliding-window` keeps its 12-month length and moves with today
+	/// (`calculateTimeRange`, `desktop-client/src/components/reports/reportRanges.ts:281`).
+	fn text(self, today: CivilDate) -> Result<Option<String>, CoreError> {
+		let end = today.year_month();
+		let time_frame = serde_json::json!({
+			"start": end.offset(-11)?.to_string(),
+			"end": end.to_string(),
+			"mode": "sliding-window",
+		});
+		let meta = match self {
+			DefaultMeta::NetWorthTrend => serde_json::json!({
+				"timeFrame": time_frame,
+				"interval": "Monthly",
+				"mode": "trend",
+			}),
+			DefaultMeta::SpentFlow => serde_json::json!({
+				"timeFrame": time_frame,
+				"mode": "spent",
+			}),
+			DefaultMeta::None => return Ok(None),
+		};
+		Ok(Some(meta.to_string()))
+	}
+}
+
+/// Swaps the template's dashboard cards for `DEFAULT_CARDS` on its one live
+/// page. Only a budget being created calls this, so no card the person made
+/// is ever touched. The template's cards are tombstoned, not deleted: a
+/// native budget exports by replaying onto the template, which still has
+/// them.
+pub fn plan_default_dashboard(data: &BudgetData, today: CivilDate) -> Result<Vec<Row>, CoreError> {
+	let page = data
+		.dashboard_pages
+		.values()
+		.filter(|page| !page.tombstone)
+		.min_by(|a, b| a.sort_order.total_cmp(&b.sort_order))
+		.ok_or_else(|| invalid("the template has no dashboard"))?
+		.id
+		.clone();
+	let mut rows: Vec<Row> = data
+		.widgets
+		.values()
+		.filter(|widget| !widget.tombstone)
+		.map(|widget| {
+			Row::Widget(Widget {
+				tombstone: true,
+				..widget.clone()
+			})
+		})
+		.collect();
+	for (kind, (x, y, width, height), meta) in DEFAULT_CARDS {
+		rows.push(Row::Widget(Widget {
+			id: WidgetId::new(new_id()),
+			kind: Some(kind.to_owned()),
+			width: Some(width),
+			height: Some(height),
+			x: Some(x),
+			y: Some(y),
+			meta: meta.text(today)?,
+			page: Some(page.clone()),
+			tombstone: false,
 		}));
 	}
 	Ok(rows)

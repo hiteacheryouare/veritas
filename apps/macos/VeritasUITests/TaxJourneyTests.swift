@@ -142,8 +142,8 @@ final class TaxJourneyTests: XCTestCase {
 	private func openTax() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.typeKey("6", modifierFlags: .command)
-		app.switchPage(to: "Tax")
+		app.typeKey("5", modifierFlags: .command)
+		app.reportTile("tax").click()
 		XCTAssertTrue(app.screen("tax").waitForExistence(timeout: 5))
 		choose("2026", in: app)
 		XCTAssertTrue(app.descendants(matching: .any)["tax.title"].waitForValueOrLabel("2026"))

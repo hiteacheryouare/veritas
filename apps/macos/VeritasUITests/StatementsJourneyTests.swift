@@ -123,8 +123,8 @@ final class StatementsJourneyTests: XCTestCase {
 	private func openStatements() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.sidebar("insights").click()
-		app.switchPage(to: "Statements")
+		app.sidebar("reports").click()
+		app.reportTile("statements").click()
 		XCTAssertTrue(app.screen("statements").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.descendants(matching: .any)["statements.paper"].waitForExistence(timeout: 5))
 		return app

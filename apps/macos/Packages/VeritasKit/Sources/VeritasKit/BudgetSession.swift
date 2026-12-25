@@ -511,7 +511,7 @@ public protocol BudgetLibrary: Sendable {
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution
 	/// The budget's file and its folder are gone: saves go to `url` now.
 	func saveElsewhere(_ session: any BudgetSession, at url: URL) async throws
-	/// The working copies this Mac holds, one per bound file, for Settings › Storage.
+	/// The working copies this Mac holds, one per bound file, for Settings › Backups › Budgets on this Mac.
 	func storedBudgets() async -> [StoredBudget]
 	/// Deletes a working copy, its binding, lock and snapshots. The `.veritas`
 	/// file is never touched. A working copy a window has open is refused.

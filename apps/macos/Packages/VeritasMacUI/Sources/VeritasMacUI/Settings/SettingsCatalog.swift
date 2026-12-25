@@ -8,10 +8,8 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 	case dates
 	case nudges
 	case backups
-	case storage
 	case importExport
 	case assistant
-	case advanced
 
 	var id: String { rawValue }
 
@@ -23,10 +21,8 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .dates: "calendar"
 		case .nudges: "party.popper"
 		case .backups: "externaldrive"
-		case .storage: "internaldrive"
 		case .importExport: "arrow.left.arrow.right"
 		case .assistant: MagicMoneyWords.symbol
-		case .advanced: "gearshape.2"
 		}
 	}
 
@@ -38,10 +34,8 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .dates: "Dates & numbers"
 		case .nudges: "Celebrations & nudges"
 		case .backups: "Backups"
-		case .storage: "Storage"
 		case .importExport: "Import & export"
 		case .assistant: MagicMoneyWords.title
-		case .advanced: "Advanced"
 		}
 	}
 
@@ -57,11 +51,9 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .budget: "The month it opens on, its columns, row density, groups and hidden envelopes."
 		case .dates: "Currency, number format, date format, the first day of the week and the fiscal year."
 		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
-		case .backups: "Backup folder, schedule and snapshots."
-		case .storage: "Which budgets this Mac keeps a copy of, and how to remove one."
+		case .backups: "Backup folder, schedule, snapshots, and the budgets this Mac keeps a copy of."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
 		case .assistant: "Let Mo Nee answer questions about your budget, and let AI apps on this Mac read it."
-		case .advanced: "Show the seasonal touches as they look on another day."
 		}
 	}
 }
@@ -101,7 +93,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .backups, title: "Monthly snapshots", keywords: "retention keep history how many", target: "snapshots.monthly"),
 		SettingsEntry(group: .backups, title: "Days to keep snapshots taken before changes", keywords: "retention operation undo history delete prune", target: "snapshots.operationDays"),
 		SettingsEntry(group: .backups, title: "Restore a snapshot", keywords: "roll back undo revert previous version recover", target: "snapshots.list"),
-		SettingsEntry(group: .storage, title: "Budgets on this Mac", keywords: "working copies budgets files disk space size delete remove finder location path", target: "storage.list"),
+		SettingsEntry(group: .backups, title: "Budgets on this Mac", keywords: "storage working copies budgets files disk space size delete remove finder location path", target: "backups.budgets"),
 		SettingsEntry(group: .importExport, title: "Import from Actual", keywords: "open load bring migrate budget file zip", target: "importExport.actual"),
 		SettingsEntry(group: .importExport, title: "Import from YNAB", keywords: "open load bring migrate budget file plan register csv", target: "importExport.ynab"),
 		SettingsEntry(group: .importExport, title: "Import a bank file", keywords: "ofx qif qfx statement transactions download", target: "importExport.bankFile"),
@@ -115,7 +107,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
 		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
 		SettingsEntry(group: .appearance, title: SeasonalWords.masterTitle, keywords: "seasonal holiday snow december christmas winter new year fireworks thanksgiving autumn fall leaves halloween pumpkin birthday anniversary decoration", target: "appearance.seasonal"),
-		SettingsEntry(group: .advanced, title: SeasonalWords.pretendTitle, keywords: "pretend date day seasonal preview test december halloween thanksgiving new year birthday", target: "advanced.pretend"),
+		SettingsEntry(group: .appearance, title: SeasonalWords.pretendTitle, keywords: "advanced pretend date day seasonal preview test december halloween thanksgiving new year birthday", target: "appearance.pretend"),
 		SettingsEntry(group: .sidebar, title: "Sidebar sections", keywords: "hide show order reorder move rearrange navigation", target: "sidebar.sections"),
 		SettingsEntry(group: .sidebar, title: "Start on", keywords: "start screen open opens first home default launch landing", target: "sidebar.startScreen"),
 		SettingsEntry(group: .budget, title: "Open on", keywords: "month default current last viewed remember start", target: "budget.defaultMonth"),
@@ -138,7 +130,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills due soon upcoming notification banner reminder nudge", target: "nudges.bills"),
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
-		SettingsEntry(group: .nudges, title: "Reset All Hints", keywords: "tour coach marks tips first time show again onboarding", target: "advanced.hints"),
+		SettingsEntry(group: .nudges, title: "Reset All Hints", keywords: "tour coach marks tips first time show again onboarding", target: "nudges.hints"),
 		SettingsEntry(group: .assistant, title: "Let Mo Nee answer questions about your budget", keywords: "mo nee magic money assistant chat ai llm model on off enable", target: "assistant.toggle"),
 		SettingsEntry(group: .assistant, title: "Let AI apps on this Mac read this budget", keywords: "magic money other ai apps claude chatgpt mcp share access connect read", target: "assistant.bridge")
 	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }

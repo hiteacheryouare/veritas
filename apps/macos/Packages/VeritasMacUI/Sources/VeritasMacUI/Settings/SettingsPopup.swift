@@ -193,11 +193,14 @@ struct SettingsPopup: View {
 		case .nudges:
 			NudgesSettingsView(model: model)
 		case .backups:
-			if let settings = model.settings {
-				BackupSettingsView(settings: settings)
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				if let settings = model.settings {
+					BackupSettingsView(settings: settings)
+				}
+				StorageSettingsView(model: model)
+					.padding(.top, Spacing.s4)
 			}
-		case .storage:
-			StorageSettingsView(model: model)
+			.settingsPage()
 		case .importExport:
 			ImportExportSettingsView(model: model)
 		case .assistant:
@@ -207,8 +210,6 @@ struct SettingsPopup: View {
 				}
 				OtherAIAppsSettingsView(model: model)
 			}
-		case .advanced:
-			AdvancedSettingsView()
 		}
 	}
 

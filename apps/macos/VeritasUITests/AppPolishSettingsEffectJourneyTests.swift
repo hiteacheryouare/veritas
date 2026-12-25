@@ -27,11 +27,10 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5), "a hidden section is still one search away")
 	}
 
-	/// Insights has no page of its own, so the budget opens on Forecast, as the sidebar does.
 	@MainActor
-	func testSwitchingBudgetsWithInsightsAsTheStartScreenOpensForecast() {
+	func testSwitchingBudgetsWithForecastAsTheStartScreenOpensForecast() {
 		let app = XCUIApplication()
-		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES", "-sidebar.startScreen", "insights"]
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES", "-sidebar.startScreen", "forecast"]
 		app.launch()
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
 		app.buttons["newBudget"].click()
@@ -46,8 +45,7 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		let household = switcher.menuItems.matching(NSPredicate(format: "identifier == %@ OR (title BEGINSWITH %@ AND NOT title ENDSWITH %@)", "recentBudget.Household", "Household", "\u{2026}")).element
 		XCTAssertTrue(household.waitForExistence(timeout: 5))
 		household.click()
-		XCTAssertTrue(app.screen("forecast").waitForExistence(timeout: 10), "Insights opens on its first page, Forecast")
-		XCTAssertFalse(app.screen("insights").exists, "not the blank placeholder")
+		XCTAssertTrue(app.screen("forecast").waitForExistence(timeout: 10), "the start screen")
 	}
 
 	/// New to budgeting turns explainers on; WithholdingJourneyTests checks

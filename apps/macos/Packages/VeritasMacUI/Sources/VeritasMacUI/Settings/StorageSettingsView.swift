@@ -3,7 +3,7 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// The working copies this Mac holds, one row per budget file (D85).
+/// Settings › Backups › Budgets on this Mac: the working copies this Mac holds, one row per budget file (D85).
 struct StorageSettingsView: View {
 	@State private var storage: StorageModel
 	@State private var removing: StoredBudget?
@@ -33,10 +33,7 @@ struct StorageSettingsView: View {
 				ProblemNote(text: problem)
 			}
 		}
-		.settingsTarget("storage.list")
-		.padding(Spacing.s5)
-		.frame(maxWidth: 640, alignment: .leading)
-		.frame(maxWidth: .infinity, alignment: .leading)
+		.settingsTarget("backups.budgets")
 		.task { await storage.load() }
 		.takeoverConfirm(
 			item: $removing,

@@ -30,7 +30,10 @@ pub use connection::{
 	Store, audit_connection, export_copy, integrity_check, migration_ids, open_read_only,
 	recover_after_crash,
 };
-pub use create::{TEMPLATE_DB, paycheck_accounts, plan_new_account, plan_starter_categories};
+pub use create::{
+	TEMPLATE_DB, paycheck_accounts, plan_default_dashboard, plan_new_account,
+	plan_starter_categories,
+};
 pub use export::{ExportOutcome, export_actual_zip, export_actual_zip_from_snapshot};
 pub use import::{ImportOutcome, ImportedBudget, import_actual_zip, open_budget};
 pub use load::{LoadReport, Loaded, SkippedRow, load};

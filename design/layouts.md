@@ -17,12 +17,12 @@ All four sizes share the scrim, blur, card and anatomy in `system.md` §5. The c
 │     │ 🔍 Search    │ Appearance                                ✕ │ 56 │
 │     │──────────────├─────────────────────────────────────────────┤    │
 │     │ Appearance   │                                             │    │
-│     │ Budget       │  body, padded 24                            │    │
-│     │ Screens      │                                             │    │
+│     │ Sidebar      │  body, padded 24                            │    │
+│     │ Budget screen│                                             │    │
+│     │ …            │                                             │    │
 │     │ Backups      │                                             │    │
-│     │ Actual       │                                             │    │
+│     │ Import & exp…│                                             │    │
 │     │ Magic Money  │                                             │    │
-│     │ Advanced     │                                             │    │
 │     │   252        │                     524                     │    │
 │     └──────────────┴─────────────────────────────────────────────┘    │
 │                          800 × 540, radius 20                          │
@@ -202,7 +202,7 @@ After the last moment, every moment returns as a tile on one screen, so the year
 - Tiles show only moments that exist; 5 to 8 tiles reflow to 4 columns, fewer center.
 - Hide amounts applies to the tiles too.
 
-### Insights › Wrapped (the archive page)
+### Reports › Wrapped (the archive page)
 
 December's year is a full-width band at the top of the page: `color-brand` fill, `radius-section`, 240 tall, the year in `text-hero` on the left, "Through December 20." under it, Watch (`primary`, extraLarge) and Save as PDF on the right. Past years follow as a row of tiles, 220 × 160, year in `text-display`. No year label is ever formatted with a grouping separator ("2026", not "2,026").
 
@@ -398,7 +398,7 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
 - Show Hidden Envelopes ⇧⌘H
 - Months ▸ Auto, 1 Month, 2 Months, 3 Months, 4 Months, 5 Months, 6 Months
 - ---
-- Sidebar ▸ one checkmarked item per section (Budget, Accounts, Bills, Rules, Goals, Reports, Insights, Magic Money); ---; Reset Sidebar Order
+- Sidebar ▸ one checkmarked item per section (Budget, Accounts, Bills, Rules, Goals, Reports, Forecast, Magic Money); ---; Reset Sidebar Order
 - Show Ask ⇧⌘A
 - ---
 - Show Sidebar ⌃⌘S, Enter Full Screen ⌃⌘F (system)

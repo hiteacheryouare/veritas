@@ -5,11 +5,11 @@ Replaces `wrapped-editorial.md` (the magazine of facing pages). Wrapped is a ful
 ## When it exists
 
 - The current year's Wrapped, year to date, is on offer only when today's local civil date is in December.
-- Every other time, Insights → Wrapped lists finished years only. From January 1 that includes the year just ended.
+- Every other time, Reports → Wrapped lists finished years only. From January 1 that includes the year just ended.
 - The core's `wrapped_years` is unchanged. The app narrows its list (`WrappedSeason.offered`). The day comes from `AppClock` through `WorkspaceModel.today()`, so a test pins it.
 - A year is always the live computation. Nothing is snapshotted: a late import or a reverted goal changes the figures in an archived year, as FC-8 W-10b says. A past year runs January 1 to December 31 whatever today is.
 
-## The page under Insights
+## The page under Reports
 
 The Wrapped page is the archive. In December this year's card sits above it: the year, "Through December 5.", Watch, Save as PDF. Below, "Past years", one row each with Watch and Save as PDF. With nothing to list it says "No past years yet." and that this year's Wrapped opens in December.
 

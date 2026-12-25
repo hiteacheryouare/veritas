@@ -31,9 +31,6 @@ struct BackupSettingsView: View {
 			SnapshotRows(snapshots: settings.snapshots) { restoring = $0 }
 				.settingsTarget("snapshots.list")
 		}
-		.padding(Spacing.s5)
-		.frame(maxWidth: 640, alignment: .leading)
-		.frame(maxWidth: .infinity, alignment: .leading)
 		.task { await settings.load() }
 		.takeoverConfirm(
 			item: $restoring,

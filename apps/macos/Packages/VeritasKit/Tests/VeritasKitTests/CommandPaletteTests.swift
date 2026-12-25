@@ -44,14 +44,12 @@ struct CommandPaletteTests {
 		#expect(checking.detail == "2,140.18")
 	}
 
-	/// Insights heads its pages and has none of its own, so typing it lists them.
 	@Test func everySidebarSectionAndPageIsFoundByName() {
 		for section in Screen.sections {
 			let reached = Set(index.results(for: section.title).compactMap { item -> Screen? in
 				if case .go(.screen(let screen)) = item.target { screen } else { nil }
 			})
-			let pages = section == .insights ? Set(section.pages) : [section]
-			#expect(pages.isSubset(of: reached), "\(section.title) reaches \(reached)")
+			#expect(reached.contains(section), "\(section.title) reaches \(reached)")
 			for page in section.pages {
 				#expect(index.results(for: page.title).first?.target == .go(.screen(page)), "\(page.title)")
 			}

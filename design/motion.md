@@ -162,7 +162,7 @@ The layers in `system.md` §9 are the only ambient motion in the app.
 - **Fireworks:** one burst of three shells over `duration-fireworks`, in the accent's ink and Ryan's secondary and good colors, behind the lockup.
 - **Leaves:** five or six leaves drift down over `period-snowfall` and come to rest on the header's bottom edge, where they stay for the day.
 - Reduce Motion: nothing moves. Snow becomes a still dusting on the lockup, leaves rest where they would land, fireworks draw nothing.
-- `-MotionTimeScale` slows these too. "Pretend it's" (Settings › Advanced) shows any layer on any date.
+- `-MotionTimeScale` slows these too. "Pretend it's" (Settings › Appearance) shows any layer on any date.
 
 ### Popovers
 

@@ -1913,7 +1913,7 @@ public final class WorkspaceModel {
 			return
 		}
 		guard wrappedStoryYear == nil else { return }
-		if overview != nil, Self.shown(destination) != self.destination {
+		if overview != nil, destination != self.destination {
 			backHistory = Array((backHistory + [self.destination]).suffix(Self.historyLimit))
 			forwardHistory = []
 		}
@@ -1948,10 +1948,6 @@ public final class WorkspaceModel {
 		return nil
 	}
 
-	private static func shown(_ destination: Destination) -> Destination {
-		destination == .screen(.insights) ? .screen(.forecast) : destination
-	}
-
 	private func show(_ destination: Destination, arrival: Arrival) {
 		isSettingsShown = false
 		pageBack = nil
@@ -1966,7 +1962,7 @@ public final class WorkspaceModel {
 			drilledFrom = nil
 			self.arrival = arrival
 		}
-		self.destination = Self.shown(destination)
+		self.destination = destination
 		if case .account(let id) = destination { noteUsed(account: id) }
 		isFindShown = false
 	}
@@ -2203,7 +2199,7 @@ public final class WorkspaceModel {
 	/// Whether this Mac has a default backup folder, as onboarding asks before it offers the step.
 	public var hasBackupFolder: Bool { localSettings.hasChosenBackupFolder() }
 
-	/// The list behind Settings › Storage.
+	/// The list behind Settings › Backups › Budgets on this Mac.
 	public func makeStorageModel() -> StorageModel {
 		StorageModel(library: library)
 	}

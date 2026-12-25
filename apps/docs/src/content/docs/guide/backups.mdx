@@ -29,7 +29,7 @@ A budget is a single file ending in `.veritas`, saved wherever you chose when yo
 
 While a budget is open, Veritas works on a private **working copy** of it inside the app's own storage. Every change you make is written to the working copy at once, and Veritas then saves the `.veritas` file from it, a moment later, in one step. The file is never half-written, so a crash or a sync service can't catch it in the middle of a save. If your Mac shuts down unexpectedly, the next launch finds any change the file didn't get yet and saves it first.
 
-Settings › **Storage** lists the working copies on this Mac with Show in Finder and **Remove from This Mac**. Removing one deletes the Mac's copy and its snapshots, and leaves the `.veritas` file where it is. If the copy has changes the file never got, which only happens when the file can't be found, Veritas says so before you remove it.
+Settings › Backups › **Budgets on this Mac** lists the working copies on this Mac with Show in Finder and **Remove from This Mac**. Removing one deletes the Mac's copy and its snapshots, and leaves the `.veritas` file where it is. If the copy has changes the file never got, which only happens when the file can't be found, Veritas says so before you remove it.
 
 ## Undo
 
