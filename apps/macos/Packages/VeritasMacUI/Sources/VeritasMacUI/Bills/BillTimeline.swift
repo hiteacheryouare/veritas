@@ -96,7 +96,7 @@ private struct TimelineRow: View {
 			if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } }
 		}
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel([BillWords.day(item.date), name, amount.map { BillAmountLabel.words($0, isIncome: item.isIncome, format: model.format) }, look.word].compactMap(\.self).joined(separator: ", "))
+		.accessibilityLabel([BillWords.day(item.date), name, amount.map { BillWords.amountSpoken($0, isIncome: item.isIncome, format: model.format) }, look.word].compactMap(\.self).joined(separator: ", "))
 		.accessibilityIdentifier("timeline.\(item.billId).\(item.date)")
 	}
 }

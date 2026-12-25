@@ -48,6 +48,10 @@ struct BillsPageWordsTests {
 		#expect(ends?.high == format.amount(260_000))
 		#expect(BillWords.rangeEnds(BillFigure(low: 165_000, high: 165_000, about: false, noAmountCount: 0), format: format) == nil)
 
+		#expect(BillFigure(stated: .between(low: -240_000, high: -260_000)) == BillFigure(low: 240_000, high: 260_000, about: false, noAmountCount: 0), "a paused bill's range reads low to high")
+		#expect(BillFigure(stated: .about(amount: -9_000)) == BillFigure(low: 9_000, high: 9_000, about: true, noAmountCount: 0))
+		#expect(BillWords.amountSpoken(.about(amount: 240_000), isIncome: true, format: format) == "income about \(format.amount(240_000))")
+
 		let mixed = BillWords.figure(BillFigure(low: 4_500, high: 4_500, about: false, noAmountCount: 2), format: format)
 		#expect(mixed.figures == format.amount(4_500))
 		#expect(mixed.note == "plus 2 bills with no amount")

@@ -14,6 +14,7 @@ enum BillLook {
 	case paid
 	case received
 	case stopped
+	case stoppedIncome
 
 	init(_ card: BillCard) {
 		switch card.status {
@@ -53,6 +54,7 @@ enum BillLook {
 		case .paid: Color(ColorToken.moneyAvailable)
 		case .due, .addsItself: Color.textPrimary
 		case .stopped: Color.textSecondary
+		case .stoppedIncome: Color(ColorToken.moneyIncome)
 		}
 	}
 
@@ -61,7 +63,7 @@ enum BillLook {
 		case .missed: VeritasDesign.MoneyTone.overspent.symbol
 		case .dueToday: "clock"
 		case .addsItself: "bolt"
-		case .expected, .received: VeritasDesign.MoneyTone.income.symbol
+		case .expected, .received, .stoppedIncome: VeritasDesign.MoneyTone.income.symbol
 		case .paid: VeritasDesign.MoneyTone.available.symbol
 		case .due, .stopped: nil
 		}
@@ -76,7 +78,7 @@ enum BillLook {
 		case .expected: "expected"
 		case .paid: "paid"
 		case .received: "received"
-		case .stopped: nil
+		case .stopped, .stoppedIncome: nil
 		}
 	}
 }
@@ -393,7 +395,7 @@ struct PaidCardView: View {
 	}
 }
 
-/// A paused or ended bill: its stated amount, its state, and Resume.
+/// A paused or ended bill: its stated amount, quiet, and Resume.
 struct StoppedBillCard: View {
 	let bill: BillSummary
 	let model: BillsModel
@@ -408,7 +410,7 @@ struct StoppedBillCard: View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			BillCardHead(icon: bill.icon, name: name, menuIdentifier: "\(id).more") { menu }
 			if let amount {
-				BillMoney(figure: BillFigure(stated: amount), look: .stopped, format: model.format, quiet: true)
+				BillMoney(figure: BillFigure(stated: amount), look: bill.isIncome ? .stoppedIncome : .stopped, format: model.format, quiet: true)
 					.padding(.top, Spacing.s1)
 			}
 			if let repeats = bill.draft.map({ BillWords.short($0.date) }) {
@@ -447,7 +449,7 @@ struct StoppedBillCard: View {
 	}
 
 	private var accessibilityText: String {
-		let amountWords = amount.map { BillAmountLabel.words($0, isIncome: bill.isIncome, format: model.format) }
+		let amountWords = amount.map { BillWords.amountSpoken($0, isIncome: bill.isIncome, format: model.format) }
 		return [name, amountWords, bill.draft.map { BillWords.short($0.date) }, BillWords.state(bill.state)].compactMap(\.self).joined(separator: ", ")
 	}
 }

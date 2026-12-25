@@ -200,37 +200,3 @@ struct BillLane<Item, Card: View>: View {
 		.accessibilityIdentifier(id)
 	}
 }
-
-/// "about" in the text face before an estimate's figure, and income in its
-/// own color with its icon.
-struct BillAmountLabel: View {
-	let amount: BillAmount
-	let isIncome: Bool
-	let format: MoneyFormat
-	var weight: Font.Weight = .medium
-
-	var body: some View {
-		let words = BillWords.amount(amount, format: format)
-		HStack(spacing: Spacing.s1) {
-			if isIncome, let symbol = MoneyTone.income.symbol {
-				Image(systemName: symbol)
-					.imageScale(.small)
-					.foregroundStyle(.moneyIncome)
-			}
-			if let qualifier = words.qualifier {
-				Text(qualifier)
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
-			}
-			Text(words.figures)
-				.font(.figures(.body, weight: weight))
-				.foregroundStyle(isIncome ? AnyShapeStyle(.moneyIncome) : AnyShapeStyle(.textPrimary))
-		}
-		.lineLimit(1)
-	}
-
-	static func words(_ amount: BillAmount, isIncome: Bool, format: MoneyFormat) -> String {
-		let words = BillWords.amount(amount, format: format)
-		return [isIncome ? "income" : nil, words.qualifier, words.figures].compactMap(\.self).joined(separator: " ")
-	}
-}

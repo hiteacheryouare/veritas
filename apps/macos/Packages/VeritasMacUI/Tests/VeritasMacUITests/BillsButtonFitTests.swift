@@ -102,6 +102,10 @@ struct BillsButtonFitTests {
 			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, frames: frames, waitingFor: lanes.flatMap(\.self))
 			defer { window.close() }
 
+			if width >= BillsScreenshotTests.size.width {
+				let comingUp = try overview.comingUp.map { try #require(frames.byID["bill.\($0.billId).card"]) }
+				#expect(Set(comingUp.map { $0.minY.rounded() }).count < comingUp.count, "at \(Int(width)): cards sit side by side")
+			}
 			for lane in lanes {
 				let rows = Dictionary(grouping: try lane.map { try #require(frames.byID[$0]) }) { $0.minY.rounded() }
 				for (top, row) in rows {

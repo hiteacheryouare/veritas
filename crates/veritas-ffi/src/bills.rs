@@ -742,7 +742,7 @@ pub(crate) fn upcoming(
 				amount,
 				is_income: bill.is_income,
 				flow: bill.flow,
-				auto_post: bill.auto_post,
+				auto_post: veritas_rules::auto_posting(data, &schedule.id),
 				status,
 				paid_today_counts: Some(date) == schedule.next_date && next_counts,
 			});

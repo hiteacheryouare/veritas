@@ -1370,6 +1370,11 @@ mod tests {
 			.unwrap()
 			.closed = true;
 		assert!(!book.at("2026-12-24").coming_up[0].auto_post);
+		let timeline = crate::bills::upcoming(&book.data, 7, day("2026-12-24")).unwrap();
+		assert!(
+			!timeline[0].auto_post,
+			"the timeline doesn't say it posts either"
+		);
 	}
 
 	#[test]

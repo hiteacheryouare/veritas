@@ -136,6 +136,12 @@ public enum BillWords {
 		}
 	}
 
+	/// A stated amount read aloud: "income about 2,400.00".
+	public static func amountSpoken(_ amount: BillAmount, isIncome: Bool, format: MoneyFormat) -> String {
+		let words = Self.amount(amount, format: format)
+		return [isIncome ? "income" : nil, words.qualifier, words.figures].compactMap(\.self).joined(separator: " ")
+	}
+
 	/// "month" or "months", for "Every 2 months".
 	public static func unit(_ frequency: BillFrequency, count: UInt32) -> String {
 		let one = count == 1
