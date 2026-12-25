@@ -1,6 +1,6 @@
 # AI answers (R-AI-1)
 
-Status: draft, revised for the PR #93 review round, with budget habits (AI-10) and wording (AI-11), then revised again for advice questions: budget room (AI-13) and advice answers (AI-14), which change AI-1.2, AI-1.6, AI-10.9, AI-11 and AI-12.7, and then for caveat lines (AI-11.7), which change AI-10.8, AI-10.9, AI-13.8 and AI-14.4 to AI-14.11, and then for the envelope wording (AI-11.8, 2026-12-21), which changes the quoted strings of AI-2 to AI-4, AI-7.5, AI-8 to AI-14 and no figure. Owner: Fred. Builds on classification.md (CLS-n) and statements.md (ST-n). Applies to the on-device assistant's read-only Q&A. Amounts are integer minor units. The core computes every figure, including the habits averages (AI-10.5), the room figures (AI-13.5) and the `Everything else` sum (AI-12.5), and the app only formats them. Examples use made-up names and amounts, a 2-place currency written as `$` unless an example says otherwise, and cents in the data lines.
+Status: draft, revised for the PR #93 review round, with budget habits (AI-10) and wording (AI-11), then revised again for advice questions: budget room (AI-13) and advice answers (AI-14), which change AI-1.2, AI-1.6, AI-10.9, AI-11 and AI-12.7, and then for caveat lines (AI-11.7), which change AI-10.8, AI-10.9, AI-13.8 and AI-14.4 to AI-14.11, and then for the envelope wording (AI-11.8, 2026-12-21), which changes the quoted strings of AI-2 to AI-4, AI-7.5, AI-8 to AI-14 and no figure, and then for direct answers (AI-15, 2026-12-24), which adds routes that skip the model and three read tools, and changes AI-10, AI-11.3, AI-11.4 and AI-11.5. Owner: Fred. Builds on classification.md (CLS-n) and statements.md (ST-n). Applies to the on-device assistant's read-only Q&A. Amounts are integer minor units. The core computes every figure, including the habits averages (AI-10.5), the room figures (AI-13.5) and the `Everything else` sum (AI-12.5), and the app only formats them. Examples use made-up names and amounts, a 2-place currency written as `$` unless an example says otherwise, and cents in the data lines.
 
 ## AI-1 Who computes what
 
@@ -274,6 +274,8 @@ The negative sentences of AI-5.3 follow a negative Debt paydown or Savings line.
 
 `budgetHabits()` answers "where am I overspending", "which envelopes ran over budget lately", "am I overspending" and questions like them: lookups about the over-budget side. Questions that ask how to save, cut back or improve are advice questions and are answered by AI-14 from the same core read, not by copying this tool's lines. It looks at the user's own Budget screen figures, names the envelopes that ran over their monthly budget in most recent months, and gives one concrete figure for the largest. It takes no argument, because the window is fixed by AI-10.1. It writes nothing (AI-1.4). Every figure is an integer in minor units, computed by the core read `budgetHabits`: the month figures, the averages, the overage, the listing and the ranking (AI-10.3 to AI-10.6). The tool only formats them. The model never averages, subtracts, ranks or rounds (AI-1.1).
 
+Questions about envelopes that are overspent now are not habits questions: AI-15.4 answers them from one month's sheet, and this tool never looks at today's month.
+
 - **AI-10.1** **Window.** The window is the last 3 complete calendar months before today's month, never today's month and never part of one. With today = 2026-11-22 the window is August, September and October 2026, and its label is `August to October 2026`. Today = 2026-11-01 gives the same window. Today = 2026-01-15 gives October, November and December 2025, labelled `October to December 2025`. A window month counts only if it is not before the budget's first month: `BudgetMonth.firstMonth`, the first month Actual created, as returned by `budgetMonth(month:today:)` (contracts/ffi.md). That read is clamped to the months Actual has created, so asking it for an earlier month returns the first month's sheet. The tool compares each window month with `firstMonth` itself and never uses a clamped sheet for an earlier month. Let N be the number of window months that count, 0 to 3.
   - **Label.** The label is written directly: when the window's months share a year, `<first month name> to <last month name> <year>`, for example `August to October 2026` or `September to October 2026`. When they do not, `<first month name> <first year> to <last month name> <last year>`, for example `November 2025 to January 2026` (N = 3, today in February 2026) or `December 2025 to January 2026` (N = 2, today in February 2026). One month reads `<month name> <year>`.
   - **N = 0:** the answer is the one line `Budget habits: no complete month of history yet.` and nothing else.
@@ -382,12 +384,12 @@ The negative sentences of AI-5.3 follow a negative Debt paydown or Savings line.
   - "Say an envelope ran over its budget only when a budgetHabits line says it did. When budgetHabits says no envelope ran over, say that."
   - "Never give general financial advice, generic tips, or investment, debt or tax advice."
 
-  The sentences that govern an advice answer are in AI-14.9 and are pinned the same way. "Improving money habits" is no longer a budgetHabits question: it is an advice question (AI-14.2).
+  The sentences that govern an advice answer are in AI-14.9 and are pinned the same way. "Improving money habits" is no longer a budgetHabits question: it is an advice question (AI-14.2). These sentences govern only questions that reach the model. A routed question (AI-15) never does.
 - **AI-11.4** **Questions the tools cannot answer** (advice that is not about the user's own budget, forecasts outside the tools, the market, the user's feelings about money). The redirect is returned by a read-only tool, `whatMoNeeAnswers()`, which takes no argument, reads nothing and writes nothing (AI-1.4). It returns exactly the text below. The model's instructions carry this sentence exactly: "Only when none of your other tools can answer the question, such as general advice that is not about the user's own budget, a forecast, the market or feelings about money, call whatMoNeeAnswers and reply with exactly what it returns and nothing else." The text is not in the model's instructions. Kept there, its example questions made the model open real answers with the redirect (found by the real-model evaluation). The answer has no figure and no apology that starts "I can't", and the model does not answer the question from general knowledge. The redirect is for questions that are truly outside the app's data: investing, interest rates, debt payoff strategy, taxes, retirement accounts, the market, a forecast, feelings about money, and an advice question the classifier (AI-14.2) did not recognize. A question about saving, cutting back or improving the budget is never sent here. The text:
-  - `Mo Nee answers from your own numbers: spending, income, budgets, which envelopes ran over or under their monthly budget, and where your budget has room. For example: "How much did I spend last month?", "How can I save more?" or "Which envelopes ran over budget lately?"`
+  - `Mo Nee answers questions about your own numbers, like what's left to budget, what you spent and earned, and which envelopes ran over or have room. It also knows your balances, net worth, goals and upcoming bills. For example: "How much do I have left to budget?", "How much did I spend last month?" or "How can I save more?"`
 
-  The example questions are the three buttons of the empty panel. "How much did I budget for Groceries this month?" is no longer one of them, and AI-7.5 still routes it.
-- **AI-11.5** **Tests.** The tool's tests pin AI-10.9's strings, AI-10.10's examples, AI-13.8's strings and AI-13.9's examples. The instruction tests pin AI-11.3's sentences exactly, the AI-11.4 tool sentence, the AI-11.6 sentences including the precedence sentence, the AI-1.2, AI-4.3, AI-7.5 and AI-12.7 sentences, the AI-11.8 sentences and the AI-14.9 sentences, each as a separate sentence, exactly. The AI-12.7 routing sentences are pinned one by one, and the AI-11.3 habits bullet and the AI-11.3 room bullet are pinned as separate sentences. The redirect is a constant that `whatMoNeeAnswers()` returns and the panel's tests compare to AI-11.4. The intent table of AI-14.3, the `caveatIntent` table of AI-11.7 and the prompt tests of AI-14.10 are tests too.
+  The example questions are the three buttons of the empty panel. "How much did I budget for Groceries this month?" and "Which envelopes ran over budget lately?" are no longer among them, and AI-7.5 and AI-10 still route them. The content writer worded the scope (2026-12-24), in two sentences rather than one list.
+- **AI-11.5** **Tests.** The tool's tests pin AI-10.9's strings, AI-10.10's examples, AI-13.8's strings and AI-13.9's examples. The instruction tests pin AI-11.3's sentences exactly, the AI-11.4 tool sentence, the AI-11.6 sentences including the precedence sentence, the AI-1.2, AI-4.3, AI-7.5 and AI-12.7 sentences, the AI-11.8 sentences and the AI-14.9 sentences, each as a separate sentence, exactly. The AI-12.7 routing sentences are pinned one by one, and the AI-11.3 habits bullet and the AI-11.3 room bullet are pinned as separate sentences. The redirect is a constant that `whatMoNeeAnswers()` returns and the panel's tests compare to AI-11.4. The route table of AI-15.11, the intent table of AI-14.3, the `caveatIntent` table of AI-11.7 and the prompt tests of AI-14.10 are tests too.
 - **AI-11.6** **Other instruction sentences.** The model's instructions also carry these sentences exactly:
   - "Answer only from what your tools return or from the block headed Figures from the budget. If they don't have what the question needs, say which figure is missing."
   - "Use each tool's own words for its figures. Call a figure Income, Expenses, Spending or Net Profit only when the tool names it that. Never call a balance, a saved report's total or a budget figure by those words."
@@ -768,3 +770,157 @@ An advice question asks what to do with the budget: how to save more, where to c
   4. **Where the classifier lives.** The default is the core (AI-14.2). Swift first is allowed as an interim only.
   5. **Available beside room.** The default prints each envelope's Available at the end of the window, so the answer can say what Move budget can actually move. Dropping it makes the move sentence unsafe, so the default is to keep it.
   6. **Savings actually made.** The block holds budget figures only. What the user has actually saved (the Savings line of Net Profit, AI-9) is not in it, so the assistant cannot say how their saving is going. That would be a new fact in the block and a new section.
+
+## AI-15 Direct answers
+
+Some questions have one right tool, and the on-device model can fail to pick it. For those, the core picks the tool, the app runs it, and the answer is the tool's text, character for character, with no model. That satisfies AI-1.2: the tool's first line is the answer. A routed answer calls a tool for this question (AI-1.1a) and writes nothing (AI-1.4).
+
+### AI-15.1 The router
+
+- **Where it lives.** In the core, `Session.assistantRoute(question:today:)` (and `assistantRouteFor(question:today:names:)` for a budget given by its names, such as the app's stub), a sibling of `adviceIntent` and `periodGuard`. It reads the question's words and the budget's envelope, group, account and payee names, never a figure. It returns `unrouted`, or a route with the matched name and the period words. A time word of AI-6.17 is not an understood word, so such a question is unrouted and reaches the model, whose tools are period guarded.
+- **Unrouted goes to the model**, as before. Unrouted is the safe default.
+- **Normalization.** As AI-14.2. A multi-word cue matches consecutive words. Longer cues are matched first, and a matched word is used once.
+- **Names.** Envelope, group, account and payee names are matched first, by the AI-3.6 key, and their words are not read as cues. A name made only of the common words below counts as a name only when `envelope`, `group` or `account` is beside it. A name holding `bill`, `bills`, `goal` or `goals` is read as ordinary words, so those words count as cues, when the question has no envelope cue and either has no spending cue or has a bill time word (`due`, `upcoming`, `coming`, `next`, `soon`). So "Which bills do I need to pay soon?" is the bills route even with a group called Bills.
+- **Never routed:** a question with advice intent (AI-14.2) or caveat intent (AI-11.7), a question holding an AI-14.2 out-of-scope word outside a name, a question naming a payee that is not also an envelope, group or account, and a question naming two or more different envelopes, groups or accounts (`afford` excepted).
+- **Every word must be understood** (every route except `afford`). After names, cues and one period are taken out, every remaining word is one of the common words or one of that route's extra words. Any other word leaves the question unrouted. This stops a route from dropping "except", "at", "average", "why" or "next week" and answering a different question.
+  - **Common words:** `a`, `all`, `am`, `an`, `and`, `any`, `anything`, `are`, `be`, `been`, `budget`, `by`, `can`, `category`, `categories`, `did`, `do`, `does`, `envelope`, `envelopes`, `for`, `group`, `has`, `have`, `how`, `hows`, `i`, `in`, `is`, `it`, `m`, `many`, `me`, `money`, `much`, `my`, `of`, `on`, `our`, `please`, `re`, `s`, `show`, `so`, `still`, `tell`, `that`, `the`, `there`, `to`, `total`, `us`, `ve`, `was`, `we`, `what`, `whats`, `which`, `yet`.
+  - **Now words** (today, the current month): `now`, `right now`, `currently`, `current`, `today`, `at the moment`, `at this moment`, `at this time`, `as of today`, `as of now`. The spending route takes none of `today` or `as of today` as a now word: "spent today" is one day's spending, so `today` is its period and `resolvePeriod` reads it as that day. `resolvePeriod` does not read `as of today`, so a spending question with those words is unrouted.
+  - **Period words:** the AI-6 words, taken as one unbroken run and resolved by `resolvePeriod`. Two separate runs, or a run it refuses, leave the question unrouted.
+- **One route.** A question with cues for two routes is unrouted. The one exception: a To Budget cue beats `how much money do i have`. The To Budget route takes no name. A To Budget cue beside an envelope, group or account name leaves the question unrouted, whether or not another route's cue is there: "How much is in Groceries and what's left to budget?" and "Am I overbudgeted on Groceries?" are both unrouted. `free money`, `spare money` and `extra money` are the exception: beside an envelope or group they are envelope cues.
+- **A name that is both** an envelope or group and an account leaves the question unrouted: the router can't tell which one is meant.
+
+### AI-15.2 Routes
+
+"Name" means exactly one envelope or group, unless it says account. "We" forms of an `i` cue (`do we have`) count the same.
+
+| Route | Cues | Name | Period | Extra words | Tool |
+|---|---|---|---|---|---|
+| afford | `afford` | optional | now or this month only | any (AI-15.6) | `toBudget`, and `budget` |
+| spending | `spend`, `spent`, `spending`, `cost`, `costs`, `pay`, `paid` | required | any one | `from` | `categorySpending` |
+| envelope | `left`, `available`, `remaining`, `budgeted`, `budget for`, `balance`, `how much is in`, `how much do i have in`, `what s in`, the overspent cues, the To Budget cues `free money`, `spare money`, `extra money` | required | one month, default current | none | `budget` |
+| To Budget | `to budget`, `to be budgeted`, `left to budget`, `available to budget`, `ready to assign`, `to assign`, `to be assigned`, `left to assign`, `can i assign`, `can i budget`, `unassigned`, `not assigned`, `not yet assigned`, `haven t assigned`, `havent assigned`, `unallocated`, `unbudgeted`, `not budgeted`, `not in an envelope`, `not in any envelope`, `isn t in an envelope`, `free money`, `spare money`, `extra money`, `overbudgeted` | none | one month, default current | `left`, `ready`, `available` | `toBudget` |
+| overspent | `overspent`, `over budget`, `in the red`, `overspending` (only with a month or a now word) | none | one month, default current | `where` | `overspent` |
+| upcoming bills | `bill` or `bills` with any of `due`, `upcoming`, `coming`, `next`, `soon` | ignored | none | `when`, `up`, `need`, `pay` | `upcomingBills` |
+| goals | `goal`, `goals` | ignored | none | `progress`, `toward`, `towards`, `close`, `reaching`, `doing`, `savings` | `goals` |
+| net worth | `net worth`, `balance sheet`, `assets`, `liabilities`, `how much do i owe`, `what do i owe` | none | a day, default today (`resolveBalanceSheetDate`) | none | `balanceSheet` |
+| balances | `balance`, `balances`, `how much money do i have`; or an account name with `how much`, `what s in`, `left`, `available` or `owe` | account, optional | now only | `account`, `accounts`, `checking`, `savings`, `card`, `credit`, `cash`, `bank` | `accounts` |
+
+- **The spending route answers only what has already been spent or paid.** It needs `spent`, `spending` or `paid`, or `did` with `spend`, `cost`, `costs` or `pay`. A question holding `can`, `to spend`, `to pay`, `to be spent` or `to be paid` asks what may be spent or is still owed, and is unrouted: "How much can I spend on Groceries?", "How much do I have to spend on Groceries?" and "How much do I still have to pay for rent?" never get the amount already spent.
+- A spending question with no name is unrouted. So is a bare `overspending` ("Am I overspending?"), which stays with `budgetHabits` (AI-10).
+- `lately`, `most months`, `usually`, `ran`, `keep` and the like are not understood words, so habit questions stay unrouted and reach `budgetHabits` through the model.
+- "Free", "spare" and "extra" money with no name means the person's own money that has no envelope, which is To Budget. With a name it is the envelope route, whose lines say budgeted, activity and available. Mo Nee never calls unspent envelope budget free, extra, spare or unused (AI-14.6, unchanged).
+- "How much money do I have" goes to `accounts`. The balance sheet's Total assets includes things like a house or a retirement account, which is not what the words ask. To Budget is not the money the person has (TB-6.3). The account list prints no total, and none is added.
+- Bare `worth` is not a cue ("How much is my car worth?").
+
+### AI-15.3 `toBudget`
+
+Argument `period`. The figures are the core's `BudgetMonth.toBudget`, `toBudgetTone` and `forNextMonth` for the month. `<Month YYYY>` is the sheet's own month.
+
+1. `To Budget, <Month YYYY>: <amount>`, or, when `toBudgetTone` is `overspent`, `Overbudgeted, <Month YYYY>: <amount>`.
+2. Under `To Budget`: `To Budget is money that's come into your budget but isn't in an envelope yet.` Under `Overbudgeted`: `The budget stays Overbudgeted until you move budget from an envelope to cover it.`
+3. `Held for next month: <amount>` (only when `forNextMonth` is above 0)
+4. The CLS-12.20 notice, `oldScaleNotice`, as the core words it (only when the core returns one). The figure can be off by a factor of 100 while it stands.
+
+- **Sign.** The amount is printed signed under both labels, as the card and Actual print it (`ToBudgetAmount.tsx:59`, TB-1.1): `Overbudgeted, November 2026: -$50.00`. The label follows the core's tone, so the yen rounding of CLS-12.18 matches the card.
+- **More than one month:** `Ask about one month at a time, such as this month or October 2026.`
+- **A month outside `firstMonth` to `lastMonth`:** `There are no budget figures for <Month YYYY>.` The core clamps such a read to another month, and that month's figure is never shown in its place.
+- **Tracking budget:** `This is a tracking budget, so it has no To Budget figure.` and nothing else.
+
+### AI-15.4 `overspent`
+
+Argument `period`. Listed envelopes are the `EnvelopeRow`s with `tone == overspent` (CLS-12.18 rule 7), in an expense group, with neither the envelope nor its group hidden, in Budget screen order. Goal envelopes are included. The app does not compare amounts itself.
+
+1. `Overspent envelopes, <Month YYYY>:`
+2. `<name>: available <amount>`, one line each. Every one is listed. Two with the same name key read `<name> in <group>`. No total.
+
+When none: `No envelope is overspent in <Month YYYY>.` then `Hidden envelopes aren't included.` The second line is the scope of the claim (AI-11.7 item 3). It names hidden envelopes only, because goals and envelopes with no budget are included here.
+
+The one-month and out-of-range lines of AI-15.3 apply, here and to the `budget` tool, routed or not. In a tracking budget the only line is `This is a tracking budget, so overspent envelopes aren't listed.`
+
+### AI-15.5 `upcomingBills`
+
+No argument. The occurrences are `upcoming(days: 30, today:)` with income bills, paid and completed rows left out (as BL-1 rule 3, but every occurrence stays). The order is the core's.
+
+1. `Unpaid bills due by <Month D, YYYY>:` (today plus 30 days)
+2. `<Mon D>: <name>, <amount>`, with `, missed` at the end when the status is missed. A date outside today's year reads `<Mon D, YYYY>`.
+
+- `<name>` is the bill's name, then its payee's name, then `Bill` (BL-1).
+- `<amount>` is the bill's own amount as a magnitude with its currency symbol: `$1,200.00`, `about $90.00`, or `$80.00 to $110.00` (the words of `BillWords.amount`). The range comes from the bill (`bills(today:)`, joined on `billId`). Where the bill has no editable draft, use `scheduledAmount`, prefixed `about` unless its kind is exact, and `amount not set` when there is none.
+- No total. No core sum exists, and estimates and ranges cannot be added honestly.
+- When none: `No unpaid bills are due by <Month D, YYYY>.`
+- "Due by" is true of missed bills too, so the heading does not say "in the next 30 days".
+- A scheduled transfer, such as a card payment, is listed when its amount is money leaving the bill's account. One saved from the receiving side is a deposit and is left out, as BL-1 rule 3 does. The heading calls it a bill and never spending.
+
+### AI-15.6 `afford`
+
+Mo Nee never says yes or no. The price and the thing named are not read, and no figure is compared with them or subtracted from them. The answer is, in order:
+
+1. When exactly one envelope or group is named, the `budget` tool's lines for it, current month. With two or more, the question is unrouted.
+2. The `toBudget` lines, current month.
+3. `Those are this month's figures from your budget, and whether to buy it is your call.` (the content writer's wording, 2026-12-24)
+
+The two figures are never added. A question with another period, `next`, or a time word of AI-6.17 is unrouted. In a tracking budget, part 2 is the tracking line of AI-15.3.
+
+The last sentence may be reworded by the content writer, and this spec then changes with it. It must never say or imply: that the person can or cannot afford it, that there is or is not enough, that money is safe or free to spend, that a figure is cash in an account, that moving budget would make it affordable, or anything about a future month.
+
+### AI-15.7 What stays with the model
+
+Advice and caveat questions (with the block, as before), out-of-scope questions (the AI-11.4 redirect), habit and room questions, spending, income and Net Profit questions with no name, breakdowns, tax buckets, saved reports, cash flow, follow-ups such as "and last month?", and everything else unrouted.
+
+`toBudget`, `overspent` and `upcomingBills` are also model tools, for wordings the router misses. No instruction sentence changes. Descriptions: `toBudget` "To Budget, or Overbudgeted, for one month.", `overspent` "Envelopes with a negative available in one month.", `upcomingBills` "Unpaid bills due in the next 30 days." `toBudget` and `overspent` take `period` and are period guarded (AI-6.17).
+
+A routed exchange is not part of the model's conversation, so a follow-up to one reaches the model without it. The model still calls a tool for its figures (AI-1.1a).
+
+### AI-15.8 Repeated answers
+
+When the model's finished answer equals the previous answer shown, the question differs from the previous question (after AI-14.2 normalization), **the model called no tool for this question other than `whatMoNeeAnswers`, and no figures block was attached**, the app shows `I couldn't tell what you were asking. ` followed by the AI-11.4 redirect in its place. Two different questions can rightly get the same figures from a tool, so an answer built on a tool or the block is never replaced.
+
+### AI-15.9 Amounts and errors
+
+Amounts are formatted by the app (AI-1.5). A read that overflows is the AI-1.7 line and nothing else.
+
+### AI-15.10 Worked examples (tests)
+
+Today is 2026-11-22, a 2-place currency, cents in the data.
+
+1. **To Budget.** `toBudget` 42500, held 0: `To Budget, November 2026: $425.00`, then the meaning line.
+2. **Held.** `toBudget` 32500, `forNextMonth` 10000: `To Budget, November 2026: $325.00`, the meaning line, `Held for next month: $100.00`.
+3. **Overbudgeted.** `toBudget` -5000: `Overbudgeted, November 2026: -$50.00`, then `The budget stays Overbudgeted until you move budget from an envelope to cover it.`
+4. **Zero.** `To Budget, November 2026: $0.00`, then the meaning line.
+5. **Overspent.** Available: Dining out -3500, Gas -1200, Groceries 0, hidden Hobbies -900, open goal Vacation -2000. Screen order Dining out, Gas, Groceries, Hobbies, Vacation: `Overspent envelopes, November 2026:`, `Dining out: available -$35.00`, `Gas: available -$12.00`, `Vacation: available -$20.00`. With only Hobbies negative: `No envelope is overspent in November 2026.`, `Hidden envelopes aren't included.`
+6. **Bills.** 30 days ends 2026-12-22. Phone -9000 about, Nov 18, missed. Rent -120000 exact, Dec 1. Electric -8000 to -11000, Dec 10. Paycheck +250000, Dec 4. Insurance Dec 28. Lines: `Unpaid bills due by December 22, 2026:`, `Nov 18: Phone, about $90.00, missed`, `Dec 1: Rent, $1,200.00`, `Dec 10: Electric, $80.00 to $110.00`.
+7. **Afford.** "Can I afford a $400 bike from Fun Money?", Fun Money budgeted 10000, `spent` -2500, available 7500, To Budget 42500: `Budgeted for Fun Money, November 2026: $100.00`, `Budget screen figures for November 2026: activity $25.00, available $75.00.`, `To Budget, November 2026: $425.00`, the meaning line, the AI-15.6 sentence. No "$400.00", no $500.00 sum, no yes or no.
+
+### AI-15.11 Route table (tests)
+
+The names in this budget are envelopes Groceries, Dining out, Fun Money, a group Bills, an account Everyday Checking and a payee Costco.
+
+| Question | Route |
+|---|---|
+| how much money is to be budgeted at this moment | To Budget, current month |
+| the free money that is unassigned. how much is there | To Budget, current month |
+| What's ready to assign? / How much is left to budget? / Do I have any unallocated money? | To Budget |
+| How much was unassigned in October? | To Budget, October 2026 |
+| What's overspent? / Am I over budget this month? / Am I overspending right now? | overspent, current month |
+| Am I overspending? / Which envelopes ran over budget lately? | unrouted |
+| Is Dining out overspent? / How much is left in Groceries? / Any extra money in Dining out? | envelope |
+| How much did I spend on Groceries last month? | spending, Groceries, "last month" |
+| What did I spend on bills last month? | spending, group Bills |
+| How much did I spend at Costco on Groceries? | unrouted (payee) |
+| How much did I spend on everything except Groceries? | unrouted (`except`) |
+| Am I overbudgeted on Groceries? / How much is unassigned in Everyday Checking? | unrouted (To Budget beside a name) |
+| How much can I spend on Groceries? / How much do I have to spend on Groceries? / How much do I still have to pay for Groceries? | unrouted (not yet spent) |
+| What bills are coming up? | upcoming bills |
+| What bills are due next month? | unrouted (period) |
+| How are my goals doing? | goals |
+| What's my net worth? / How much do I owe? | net worth |
+| How much money do I have? / What's in Everyday Checking? | balances |
+| Can I afford a new TV? | afford |
+| Can I afford to retire? / Can I afford it next month? | unrouted |
+| Assign my unassigned money to Groceries | unrouted (`assign`) |
+| Why is To Budget negative? | unrouted (`why`) |
+| Where can I find extra money? | unrouted (advice) |
+
+### AI-15.12 Open for Ryan
+
+The bills window is 30 days (the Bills tray shows 7 and the timeline 60). It is a product choice, not a finance fact, and 30 stands until Ryan says otherwise.

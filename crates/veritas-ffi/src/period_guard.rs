@@ -79,7 +79,7 @@ pub(crate) fn period_guard(question: &str, data: &BudgetData) -> PeriodGuard {
 
 /// Every category, group, payee, account and bill name. A goal's name is its
 /// category's.
-fn names(data: &BudgetData) -> Vec<String> {
+pub(crate) fn names(data: &BudgetData) -> Vec<String> {
 	let categories = data
 		.categories
 		.values()

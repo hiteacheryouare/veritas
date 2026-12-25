@@ -276,7 +276,7 @@ struct VeritasCommands: Commands {
 		CommandMenu(MagicMoneyWords.title) {
 			Button(MagicMoneyWords.askMenu) { model?.isAssistantShown.toggle() }
 				.keyboardShortcut("a", modifiers: [.command, .shift])
-				.disabled(!isOpen || pageCovered)
+				.disabled(!isOpen || pageCovered || model?.offersAssistantPanel == false)
 			Button(MagicMoneyWords.connectMenu) { model?.openMagicMoney(.connect) }
 				.disabled(!isOpen || pageCovered)
 			Button(MagicMoneyWords.copySnapshotMenu) { model?.openMagicMoney(.connect) }
