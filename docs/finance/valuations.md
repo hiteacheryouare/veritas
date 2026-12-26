@@ -69,9 +69,14 @@ Decided by Ryan on 2026-12-05: (1) the user types today's value, Veritas books t
 - **VAL-5.8 Sankey (ST-8).** Excluded entirely, by ST-8 rule 2 (`adjustment` and `starting_balance` never appear). The three invariants are stated over `income_total`, `net_cash_flow` and `unreviewed_total`, none of which read these rows, so they hold unchanged (example X-11).
 - **VAL-5.9 Sidebar.** A valued account stays in "Investments & Other assets" (ST-9.2). Its balance is ST-2's balance as of today.
 
-## VAL-6 Charts: steps, not interpolation
+## VAL-6 Charts: no invented values
 
-- **VAL-6.1** The balance graph of an account and every net worth series draw the balance as it is: a step on the date a valuation or a transfer posts, flat between. Nothing is drawn between two valuations that no record supports. Veritas never interpolates, smooths or estimates a value for a date nobody stated.
+- **VAL-6.1** The balance is one value per day, the balance at the end of it. It changes only on the date a valuation or a transfer posts and is the same on every day between. Veritas never estimates a value for a date nobody stated. An account's balance graph draws those values as a smooth line (Ryan, round 4), and the smoothing is drawing only:
+  1. The line is flat while the balance holds. It eases into a change over a short stretch that ends on the day of the change: at most 1/30 of the shown range, or one day if that is longer.
+  2. It meets the true balance on every day with a change, and never goes above or below the two balances it joins.
+  3. Two changes closer together than that stretch ease from one to the next, so neither is skipped.
+  4. Hover, VoiceOver and exports give a day's own balance, never a height read off the curve.
+  5. A slope that runs all the way from one valuation to the next isn't allowed, because it would look like a value that moved every day.
 - **VAL-6.2** A valuation date carries a small marker on the balance graph (the point is a stated value). A flat stretch after the latest valuation of an overdue account is drawn in the muted tone.
 - **VAL-6.3** Monthly series (FC-3 net worth history, FC-8 N1) are the ST-2 month-end figures, so a yearly house valuation puts the whole year's change in the month it was entered. That is true to the record and labeled by VAL-5.3's caption on the sheet and by the marker on the graph. No chart draws a trend line through valuations.
 
