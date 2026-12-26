@@ -6,7 +6,7 @@
 
 <!-- v79 begin (budget, accounts and closing an envelope, ws/budget-r4). Built on v76. -->
 - **v79:**
-  - New `Session.accountTotals(today:cancel:) async throws -> AccountTotals { onBudget, offBudget, netWorth }`: the open on-budget and off-budget accounts' balances, the same sums as those registers' Balance (ST-12.2), and net worth as of `today` (ST-2).
+  - New `Session.accountTotals(today:cancel:) async throws -> AccountTotals { onBudget, offBudget, netWorth, gap }`: the open on-budget and off-budget accounts' balances, the same sums as those registers' Balance (ST-12.2), and net worth as of `today` (ST-2). `gap: NetWorthGap?` is `nil` when the first two add up to net worth. Otherwise `netWorth = onBudget + offBudget + closed + deleted - later` (docs/finance/statements.md ST-12.9): `closed` is what closed accounts hold, `deleted` what deleted accounts still hold, `later` the rows dated after `today`.
 <!-- v79 end -->
 <!-- v76 begin (default dashboard, ws/reports-forecast-settings-r3). Built on v75. -->
 - **v76:** Additive. `Session.createBudget` and the YNAB import into a new budget start its dashboard with three cards in place of the 12 Actual's template seeds (`lc/src/shared/dashboard.ts:3`): `net-worth-card` (12 months, sliding, monthly trend), `sankey-card` (12 months, sliding, spent) and `balance-forecast-card`, each 4×3 in one row. The template's 12 are tombstoned, so an export replays them as deleted. A budget imported from Actual, or opened, keeps every card it has. Actual draws the last two only with its `sankeyReport` and `balanceForecastReport` features on (docs/finance/statements.md ST-10.11). No API changes; `schema_version` stays 1.

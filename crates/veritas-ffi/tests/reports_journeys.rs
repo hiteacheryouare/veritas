@@ -23,10 +23,11 @@ use std::thread::Thread;
 
 use veritas_domain::{BudgetData, CivilDate, ReadOnlyReason, YearMonth};
 use veritas_ffi::{
-	BalanceSheet, CancelToken, CashFlowColumn, Command, DashboardPage, DrillCategory, Month,
-	NetProfitColumn, NetProfitLine, NetProfitReport, NetWorthMonth, NewAccount, NewAccountKind,
-	OwnersEquity, RegisterFilter, RegisterScope, ReportDrill, ReportTransaction, SankeyNodeKey,
-	SankeyNodeKind, SankeyReport, Session, TaxSummary, TransactionDraft,
+	AccountTotals, BalanceSheet, CancelToken, CashFlowColumn, Command, DashboardPage,
+	DrillCategory, Month, NetProfitColumn, NetProfitLine, NetProfitReport, NetWorthMonth,
+	NewAccount, NewAccountKind, OwnersEquity, RegisterFilter, RegisterScope, ReportDrill,
+	ReportTransaction, SankeyNodeKey, SankeyNodeKind, SankeyReport, Session, TaxSummary,
+	TransactionDraft,
 };
 use veritas_reports::{NodeKind, Period};
 
@@ -418,6 +419,20 @@ fn account_totals_match_the_registers_and_the_balance_sheet() {
 	assert_eq!(start.on_budget, register(RegisterScope::OnBudget));
 	assert_eq!(start.off_budget, register(RegisterScope::OffBudget));
 	assert_eq!(start.net_worth, sheet().net_worth);
+	let explained = |totals: AccountTotals| {
+		let open = totals.on_budget + totals.off_budget;
+		match totals.gap {
+			None => assert_eq!(totals.net_worth, open),
+			Some(gap) => {
+				assert_ne!(totals.net_worth, open);
+				assert_eq!(
+					totals.net_worth,
+					open + gap.closed + gap.deleted - gap.later
+				);
+			}
+		}
+	};
+	explained(start);
 
 	perform(
 		&session,
@@ -435,6 +450,7 @@ fn account_totals_match_the_registers_and_the_balance_sheet() {
 		later.net_worth, start.net_worth,
 		"a later day isn't in net worth yet"
 	);
+	explained(later);
 
 	perform(
 		&session,
@@ -447,6 +463,7 @@ fn account_totals_match_the_registers_and_the_balance_sheet() {
 	let closed = totals();
 	assert_eq!(closed.on_budget, later.on_budget);
 	assert_eq!(closed.net_worth, sheet().net_worth);
+	explained(closed);
 }
 
 #[test]
