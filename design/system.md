@@ -190,6 +190,16 @@ Rules:
 
 `.veritasField()`: `surface-field`, `edge-control` hairline, `radius-field`, height = control size, 2 pt `accent.ring` outside on focus. Invalid: `danger.edge` border and a `danger.ink` caption under the field that says what to type. Amount fields are the same shape.
 
+Search is one component, `SearchField`: a magnifier, the text and a clear button in field chrome. Every place that filters a list uses it. A form row gives its picker a fixed width instead of its natural one, so a long name truncates and never clips (`components.md`, Form rows).
+
+### Page summary
+
+Every page that has a figure to lead with starts with one `PageSummary`. It comes in three forms, and no page builds its own: `hero` (Budget only), `lead` (one figure, with up to three beside it) and `even` (two to four figures of equal weight, Bills' form). See section 14.
+
+### Details
+
+`Details` is the one disclosure for facts, as `MoreOptions` is for controls. A page or card shows what most people need and puts the rest under Details. It never hides a warning, an amount the person is about to approve, or the only copy of an action. See section 15.
+
 ### Cards
 
 `.cardSurface()`: `surface-grouped`, `radius-section`, `edge-grouped` hairline, `shadow-card`. Padding `space-4`. Cards never nest. A card holds one subject; a row of identical cards needs a reason beyond "it filled the space".
@@ -242,6 +252,8 @@ System `NSPopover` via `.veritasPopover` (or `NSPopover.raised` from AppKit), wh
 `EmptyState`: symbol, `text-heading` title (`text-headline` in full-window layouts), one plain sentence that says what fills the screen, at most two buttons (one primary). Each screen has a pool of three to five titles that rotate per visit; the sentence and the buttons never rotate. See section 9.
 
 ### Loading
+
+When a page's figures can't load, `ScreenState(kind: .failed)` takes the content's place with what happened and Try Again. Old figures never stay up after a failed reload, since the page can't vouch for them.
 
 `ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner. Past 1.2 s a loading line fades in under it and changes every 3.5 s. Long operations with a known size (import, export) show determinate progress and the line under it.
 
@@ -455,3 +467,59 @@ Stop and ask before adding any of these:
 - A new setting or a changed default.
 - A new top-level menu or sidebar section.
 - Anything that sends data off the Mac (Veritas stays offline).
+
+## 14. Page structure
+
+Budget, Bills and Goals set the pattern. Every page follows it, so moving between them feels like staying in one app.
+
+```
+┌─ toolbar: [back, stepper]   [ tabs or switcher ]   [ view segments ] [⋯] [ Primary ] ─┐
+│ notices                                                      at most two              │
+│ PageSummary                                                  the page's figures       │
+│ Explainer                                                    newcomers only           │
+│ Section title                                      ghost action                       │
+│ ┌ card, grid of cards, grouped rows or chart ┐                                        │
+│ Section title                                                                         │
+│ ┌ … ┐                                                                                 │
+└───────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+1. **One order.** Notices, summary, explainer, sections. Nothing sits above the summary but a notice.
+2. **One rhythm.** `space-5` around the page, `space-6` between sections, `space-2` from a section's title to its card, `space-4` between cards. The background is `surface-window` and everything on it is a card or a title.
+3. **Full width.** A page fills the width it has. Three exceptions: the reading column (`size-conversation`, 680, centered) for Magic Money, the statement's paper (612), and the To Budget card (820).
+4. **One primary.** The toolbar's trailing end holds at most: view segments, the ⋯ menu, then the page's one `primary`. A page with nothing to create has no primary.
+5. **One place for switching.** Sibling pages (Bills and Automations, Reports' four tabs, Forecast and What-ifs, Connect and Suggestions) switch with `ToolbarSegments` in the toolbar's center. Views of the same content (List and Calendar) switch with a second one at the trailing end.
+6. **One title.** The window's title names the page. A page never repeats it in its content.
+7. **Sections have titles.** A page with one section and nothing to confuse it with may drop the title.
+8. **Charts sit in cards** with their legend above the plot, and take `chart-*` tokens only.
+
+The measurements and each page's changes are in `layouts.md` §10.
+
+## 15. Information levels
+
+There is one layout for everyone. Someone budgeting for the first time and someone who has done it for ten years open the same page and find the same things in the same places.
+
+The answer from onboarding (`ExperienceLevel`) changes three things and nothing else:
+
+| | New to budgeting | Some experience | Experienced |
+|---|---|---|---|
+| `Explainer` lines | Shown | Hidden | Hidden |
+| `WhatsThis` ⓘ buttons | Shown | Shown | Hidden |
+| `Details` starts | Closed | Closed | Open |
+
+- The level never changes a page's order, columns, figures, controls or defaults, so advice from one person to another always works.
+- Once someone opens or closes a Details, that kind of Details keeps their choice everywhere, whatever their level. Changing the level in Settings clears those choices. `MoreOptions` keeps its own rule: closed each time.
+- A page has one Explainer, under its summary. A second one is a sign the page is confusing.
+- `WhatsThis` goes on a term the page can't avoid (To Budget, Cleared, Debt paydown), once per page, beside the first use.
+
+Decide where a fact goes with these questions, in order:
+
+1. Does it change what the person does next? It leads: the summary, a card's face, a warning.
+2. Does it explain a figure on screen? Details, next to that figure.
+3. Is it a setting for how something behaves? `MoreOptions`, in the editor.
+4. Is it finished business (paid, ended, done, earlier)? A collapsed lane at the bottom with a count.
+5. None of these? It goes, unless Fred's specs require it. Then it is Details.
+
+A Details never holds: a warning, something that couldn't be counted in a figure (the face says so in one line and Details lists it), the amounts in a change the person is approving, or the only copy of an action.
+
+The page-by-page table is in `layouts.md` §11.

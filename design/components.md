@@ -43,6 +43,43 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - Invalid: the edge becomes `danger.edge` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
 - Amount fields keep `AmountTextField`, which draws the same ring and the same invalid state.
 
+### Search field
+
+`SearchField("Search payees", text: $query)`. Settings' field is the model; this replaces it and every plain text field that filters.
+
+```
+┌──────────────────────────────────────┐
+│ 🔍  coffee                        ⊗  │ 28
+└──────────────────────────────────────┘
+ 8  14  6  text, body              14  8
+```
+
+- `surface-field`, `edge-control` hairline, `radius-field`, `size-control` tall. Width: ideal 260, minimum 220, or the full width of a list it heads (Settings' index, the gallery's groups).
+- `magnifyingglass` and `xmark.circle.fill` at 14 in `text-tertiary`; the clear button only when there is text, `text-secondary` on hover, 24 pt hit area. The placeholder says what it searches.
+- Filters as you type, 150 ms after the last key for a list the core filters and at once for one in memory. The register and Payees show the count of matches beside it as the core returns it.
+- No matches: the list area shows an `EmptyState` with the search words in its sentence and a `secondary` Clear Search. The field stays put.
+- Keys: ⌘F focuses it on any page that has one. Esc clears the text, and with no text returns focus to the list. ↓ moves into the results. Return opens the first match only where opening is what a row does.
+- VoiceOver: a search field named for what it searches; the match count is announced once typing stops.
+- Focus and Increase Contrast as for any field. The clear button and results never animate.
+- Used in: registers, Payees, Accounts' bank picker, Settings, Rules, the Add Card gallery, the logo picker, All reports. The command palette keeps its own field, which sits on glass.
+
+### Form rows
+
+`LabeledRow` lays out a label and a control on fixed columns, so a long value can't push its control past the card.
+
+| Dialog | Card inner width | Label | Gap | Control |
+|---|---|---|---|---|
+| medium 560 | 480 | up to 144 | 16 | up to 320 |
+| small 440 | 360 | up to 104 | 16 | up to 240 |
+| large 800, right pane | 468 | up to 144 | 16 | up to 308 |
+
+- The control's column is trailing aligned. A pop-up button is as wide as its value needs, up to the column, and truncates at the tail beyond it. Its `.help` and accessibility value carry the full text. `.fixedSize()` on a picker is what clipped names, and it goes.
+- Menu items never truncate; the open menu is as wide as its longest item.
+- Text fields fill the control column. Amount and date fields take 140, trailing.
+- A label wraps to two lines before the control gives anything up. If the control still can't fit (large text, a translated label), the control drops under the label at full width (`ViewThatFits`).
+- Row height 40 minimum, controls centered on the first line.
+- The row is one VoiceOver element: label, value, hint.
+
 ## Cards and grouped rows
 
 - `.cardSurface()` is the surface every grouped block sits on: `surface-grouped`, radius `radius-section`, a hairline `edge-grouped` and `shadow-card`. Increase Contrast swaps the edge for `text-tertiary`; Reduce Transparency drops the shadow.
@@ -50,6 +87,53 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - `GroupedRows { LabeledRow("Name") { control } … }` (VeritasMacUI) is a card of label–control rows. It replaces `Form` with `.formStyle(.grouped)`.
 - `.cardSurface(tone:)` is the toned card: the tone's `wash` and `edge` in place of `surface-grouped` and `edge-grouped`, the same radius and shadow. `nil` gives the plain card, so a card that changes state keeps one modifier. Only Bills' missed (`danger`) and due-today (`warning`) cards use it (system.md §5, Cards). `text-primary`, `text-secondary` and the tone's `ink` all hold 4.5:1 on a wash (`ContrastTests`), so a toned card's words and figures keep their usual tokens.
 - Cards never nest and never sit on glass.
+
+## Page summary
+
+`PageSummary(.lead(…))`. One component replaces Budget's card chrome, `BillsSummary`, `ForecastHero`, Net Profit's header, `Hero` in the standard reports and the register's balance line. Every figure, label and sentence comes from the core or the words files; the component does no arithmetic.
+
+**`hero`**: the To Budget card as it ships, tone fills and all, on Budget and nowhere else.
+
+**`lead`**: a page with one figure that matters most.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Label ⓘ                                    Label          Label            │ body, text-secondary
+│ $18,402.16                                 18,110.40      291.76           │ 40 / 20 semibold
+│ One line of context                                                        │ body, text-secondary
+│ ▸ Details                                                                  │
+└────────────────────────────────────────────────────────────────────────────┘
+  16 padding                                 ◀─ 24 between, trailing ─▶
+```
+
+**`even`**: a page with two to four figures of the same weight.
+
+```
+┌─────────────────────────┬─────────────────────────┬────────────────────────┐
+│ Label                   │ Label                   │ Label                  │ body, text-secondary
+│ 1,240.00                │ 3,600.00                │ 2,360.00               │ 20 semibold
+│ short note              │                         │                        │ caption, text-secondary
+└─────────────────────────┴─────────────────────────┴────────────────────────┘
+```
+
+- `.cardSurface()`, padding `space-4`, full width. `lead` hugs its content (about 116 tall); `even` keeps today's Bills height. Dividers are `edge-grouped`, inset `space-3` top and bottom.
+- The lead figure is `text-display`, semibold, `Font.figures`; supporting and even figures are `text-title`, semibold. They are `text-primary` unless the core gives a money state.
+- `label` takes an optional `WhatsThis`. `context` is at most two lines. `lead` takes up to three supporting figures.
+- Figures never scale, truncate or abbreviate. When the row doesn't fit, `ViewThatFits` tries in order: supporting figures under the lead in one row; `even`'s columns in a 2 × 2 grid with the third spanning the row when there are three; then one column. A range breaks before "to". `$1,234,567.89` needs 297 at 40 and 148 at 20, so a lead and two supporting figures fit one row at the minimum window.
+- A figure can be a button when it opens its transactions: `surface-hover` behind it on hover, Return when focused.
+- States: loading holds the card's height with the figures blank; no data shows the label with the core's reason in place of the figure, never a zero it didn't compute; failed is the page's error state.
+- A changed figure cross-fades (`motion.md`, Numbers and values). Increase Contrast and Reduce Transparency as for any card.
+- VoiceOver: each figure is one element, "label, figure, note", in reading order, inside a group named for the page.
+
+## Details
+
+`Details(.suggestion, isExpanded: …) { … }`: facts a click away. `kind` names what is being hidden, and the remembered choice is kept per kind (`system.md` §15).
+
+- A `ghost` row with `chevron.right` at 10, turning to point down when open. In a card's footer it leads; under a summary it sits at the bottom of the card.
+- Content opens under it, `space-3` below, on the same card: rows of label and value at body size, `text-secondary` labels, hairlines between groups. No second card inside.
+- Opens with `settle`, content fading over the second half; closes with `exit`. Reduce Motion: at once.
+- VoiceOver: a button whose value is "expanded" or "collapsed". Space or Return toggles.
+- **Collapsed lanes** (Ended, Done, Earlier, Archive) are the same control at section level: the section title is the button, with the count after it in `text-secondary`. They start closed for everyone and remember nothing. This replaces `EndedBills`' own disclosure.
 
 ## Section headers
 
@@ -121,6 +205,26 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 ## Loading
 
 `ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner that fades in over `fast`. After `delay-loading-line` a loading line fades in under it and changes every `period-loading-line`. Determinate work shows a linear progress bar on `track` with the line under it. Every sheet and dialog that loads uses this, never a bare `ProgressView`.
+
+### When figures can't load
+
+`ScreenState(kind: .failed(message, retry:, details:))`, for a page or a card.
+
+```
+                         ⚠   28, danger.ink on danger.wash circle 56
+                What couldn't be shown              text-heading
+        What happened, and that the budget is unchanged   body, text-secondary, max 440
+                [ Try Again ]  [ Copy Details ]
+                  primary        ghost
+```
+
+- **Page:** centered in the content area, in the place an empty state goes. The toolbar stays, so the person can leave, step the month or switch tabs. The summary goes too: a page either stands behind its figures or shows none.
+- **Card** (a dashboard card, one Forecast chart): the symbol at 15 and the message on one line inside the card at its usual size, with a `ghost` Try Again. The rest of the page stands.
+- The words come from the error (`content-writer` writes them) and say what happened without a code. Copy Details puts the technical text on the clipboard with no amounts, names or file paths in it.
+- Try Again shows the spinner in the same spot after its 250 ms. If it fails the same way twice, a second line points to Check Budget for Problems….
+- It is never used for "no data" (that is an empty state) or for damage to the file (that is a critical takeover, Takeover dialogs).
+- Arrives with the `fast` cross-fade the content would have had. VoiceOver announces the title, and focus goes to Try Again.
+- A debug menu item shows every error the app can draw, page and card, so they can be checked in both appearances.
 
 ## Sidebar rows
 

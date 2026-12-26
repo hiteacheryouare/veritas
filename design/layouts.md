@@ -539,3 +539,80 @@ Under the toolbar, inset from the page edges, colored by meaning.
 - The action wash follows the person's accent.
 - A notice folds in with `settle` (content fades in over the second half) and folds out with `exit`, content first. Reduce Motion: a `fast` fade, height at once.
 - VoiceOver announces a notice once when it appears.
+
+## 10. The page skeleton, and what each page changes
+
+`system.md` §14 has the rules. Measurements at the reference window and at the minimum:
+
+| | 1280 × 800 | 1000 wide | 927 × 560 |
+|---|---|---|---|
+| Page | 1028 | 748 | 674 |
+| Content (page − 48) | 980 | 700 | 626 |
+| Card grid, 240 minimum, 16 gap | 3 columns of 316 | 2 of 342 | 2 of 305 |
+
+```
+┌─ page 1028 ──────────────────────────────────────────────────────────────┐
+│◀24▶ [ notice, 12 under the toolbar ]                              ◀24▶  │
+│                                                                    16    │
+│     ┌ PageSummary ───────────────────────────────────────────────┐       │
+│     └────────────────────────────────────────────────────────────┘       │
+│      💡 Explainer (newcomers)                                       12   │
+│                                                                    32    │
+│     Section title                                    ghost action        │
+│                                                                     8    │
+│     ┌ card ───────────┐ 16 ┌ card ───────────┐ 16 ┌ card ───────┐        │
+│                                                                    32    │
+│     Section title                                                        │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+`PageScaffold(summary:explainer:sections:)` in `VeritasMacUI/Components` holds the scroll view, the paddings and the order, so a page can't drift.
+
+Words in these wireframes are placeholders that show each string's job. The content-writer writes the real ones.
+
+### What each page changes
+
+| Page | Summary | Changes |
+|---|---|---|
+| **Budget** | `hero`, unchanged | Sticky header (§16). Nothing else |
+| **Goals** | None: the cards are the figures | Archive becomes a collapsed lane with a count |
+| **Dashboard** | None: each card leads with its own figure | Tabs (§17). Add Card opens the gallery and is `primary`. "More reports" becomes the All reports rows. The spending card loses its duplicate caption |
+| **Statements** | None: the paper is the content | The statement's kind moves from the toolbar to a segmented control at the top of the page, 455 wide, with the period stepper trailing (dropping to its own row under 700). Paper centered at 612. Export PDF ▾ is `primary` |
+| **Tax** | `even`: the core's totals for the year | In-page title goes. Full width. The floating button goes: Choose Envelopes… moves to the section header as `ghost`. "Needs a decision" is the first section, as a `warning` toned card only while something waits. Buckets become `GroupedRows` with a WhatsThis. The year stepper is in the toolbar |
+| **Forecast** | `lead`: the forecast balance, with the range beside it | See §18 |
+| **What-ifs** | None | Full-width card grid like Goals, `space-4` gaps. New What-If is the toolbar's `primary`. A card holds name, one-line change summary, the difference as the core gives it, and Compare as a `ghost` toggle; ⋯ holds the rest |
+| **Net profit** | `lead`: net profit, with money in and money out beside it | Back and the month stepper lead the toolbar, the span menu and ⋯ trail; Pin moves into ⋯. Chart in a card, then the table as `GroupedRows`, `space-6` apart |
+| **Sankey** | `even`: money in, money out, what stayed | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
+| **Standard reports** | `lead` with up to two supporting figures | `Hero` goes. Notes on what a figure leaves out move into Details, with one line on the card when anything couldn't be counted |
+| **Your reports** (was Custom reports) | `lead`: the report's total | The 230 sidebar and 340 panel go. A report opens as a page like the standard ones; Edit… opens the card editor (§17). The list is a section under the dashboard |
+| **Accounts** | `even`: on budget, off budget, and the total of both | Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
+| **Register** | `lead`: the balance, with cleared and uncleared beside it | The balance graph sits in a card under the summary, date filter in that card's header. Search field and filter lead the table. Add Transaction is `primary` |
+| **Payees** | None | The takeover keeps its size. `SearchField`, `GroupedRows` with name, count and ⋯. Merge and Delete act on a multi-selection in the footer |
+| **Rules** | None | Becomes Automations' second view (§13). Its rows already match |
+| **Tags** (Settings) | None | `SearchField` once there are more than 10. Rows keep their color well and count |
+| **Connect** and **Suggestions** | None | Reading column (§4) |
+
+A drill-in page (Net Profit, Sankey, a standard report, one of your reports) shows Back and its own controls, and Reports' tabs give way to them. ⌘[ goes back to the scroll position it left.
+
+## 11. Information levels, page by page
+
+What the median person came for leads. What is one click away is the same click for everyone. The last column is all a newcomer sees that others don't; the words are the content-writer's.
+
+| Page | The median person wants | Leads | One click away | A newcomer also sees |
+|---|---|---|---|---|
+| Budget | What is left, and where | To Budget, then each envelope's available | Notes, automations and history in the envelope's popover; the split bar's figures on hover | Explainer on giving every dollar a job; ⓘ on To Budget and Available |
+| Accounts | Whether the balances are right | Three totals, balances by account | Cleared and uncleared, closed accounts, bank details | ⓘ on Off budget |
+| Register | What happened, and how to add one | Balance, then the table | Running balance, extra columns, import history in ⋯ | ⓘ on Cleared |
+| Bills | What is due and whether it's covered | Three figures, Needs you, Coming up | Paid, Paused and Ended lanes; how a bill repeats and posts in its editor | Explainer on what a bill does to the budget |
+| Automations | What will happen without me | Next scheduled transactions | Rule stages, extra conditions, Done | Explainer on scheduled transactions, or on rules |
+| Goals | How close am I | Ring and figure per goal | Pace detail, archive | ⓘ on On track |
+| Dashboard | How this month is going | Cards for spending, bills and net profit | A card's report; every other report below | One Explainer about adding cards |
+| Statements | A record to read or send | The paper | Accounts and dates it covers, in Details under the paper | ⓘ on the statement's kind |
+| Tax | What to hand to the preparer | Totals and anything undecided | The transactions in a bucket | Explainer on what the buckets are for |
+| Forecast | Will I run short | One figure and a range, then the chart | How it was worked out, accounts one by one | Explainer on the range |
+| What-ifs | What if I change this | One card per idea | The transactions behind a change | Explainer on nothing here changing the budget |
+| Net profit | Did more come in than went out | The figure, then months | Which envelopes made it up | ⓘ on Debt paydown |
+| Sankey | Where it went | The flow | Any band's transactions | Explainer on reading it left to right |
+| Connect | Hook up my AI app | The app rows | Copy a snapshot, setup for other apps | Explainer on what an AI app can do |
+| Suggestions | Is this a good change | Headline, reason, before and after | Every figure and note, in Details | ⓘ on the reason being the AI's words |
+| Settings | One setting | Common groups first | More Options in a group | Nothing extra |
