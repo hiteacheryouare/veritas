@@ -408,7 +408,7 @@ impl<'a> OffBudgetBalances<'a> {
 	}
 
 	/// The last day on or before `on` that moved the account.
-	fn day<'d>(days: &'d [AccountDay], on: CivilDate) -> Option<&'d AccountDay> {
+	fn day(days: &[AccountDay], on: CivilDate) -> Option<&AccountDay> {
 		days.partition_point(|day| day.date <= on)
 			.checked_sub(1)
 			.and_then(|last| days.get(last))
