@@ -66,10 +66,10 @@ struct IconPicker: View {
 				.disabled(model.isReading)
 				.accessibilityIdentifier("iconPicker.save")
 		}
-		.onPasteCommand(of: [.png, .tiff, .jpeg, .heic, .fileURL], perform: paste)
+		.onPasteCommand(of: IconPickerModel.pictureTypes, perform: { model.takeImage(from: $0) })
 		.fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.image]) { result in
 			guard case .success(let file) = result else { return }
-			Task { await model.takeImage(at: file) }
+			model.takeImage(at: file)
 		}
 		.tracksUnsavedEdits([model.choice])
 		.containerIdentifier("sheet.iconPicker")
@@ -239,27 +239,12 @@ struct IconPicker: View {
 			RoundedRectangle(cornerRadius: Radius.control)
 				.strokeBorder(isDropTargeted ? Color.focusRing : .edgeControl, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
 		}
-		.onDrop(of: [.image, .fileURL], isTargeted: $isDropTargeted) { providers in
-			paste(providers)
+		.onDrop(of: IconPickerModel.pictureTypes, isTargeted: $isDropTargeted) { providers in
+			model.takeImage(from: providers)
 			return !providers.isEmpty
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("iconPicker.drop")
-	}
-
-	private func paste(_ providers: [NSItemProvider]) {
-		guard let provider = providers.first else { return }
-		if provider.canLoadObject(ofClass: URL.self) {
-			_ = provider.loadObject(ofClass: URL.self) { url, _ in
-				guard let url, url.isFileURL else { return }
-				Task { @MainActor in await model.takeImage(at: url) }
-			}
-		} else {
-			provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-				guard let data else { return }
-				Task { @MainActor in await model.takeImage(data) }
-			}
-		}
 	}
 
 	private func keep() async {

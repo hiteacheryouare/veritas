@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 import VeritasCore
 @testable import VeritasKit
 
@@ -55,12 +56,15 @@ struct IconPickerModelTests {
 
 	@Test func aPictureStillBeingReadGivesWayToALaterChoice() async throws {
 		let model = IconPickerModel(.letter, defaults: InMemoryDefaults())
-		let picture = try png(width: 1_200, height: 900)
-		let reading = Task { await model.takeImage(picture) }
-		await Task.yield()
-		#expect(model.isReading, "Save waits for it")
+		let (pictures, held) = AsyncStream.makeStream(of: Data.self)
+		let reading = model.read {
+			var arrived = pictures.makeAsyncIterator()
+			return try #require(await arrived.next())
+		}
+		#expect(model.isReading, "Save waits for it from the moment it's dropped")
 		model.choose(.icon("house"))
 		#expect(!model.isReading)
+		held.yield(try png(width: 12, height: 9))
 		await reading.value
 		#expect(model.choice == .icon("house"))
 		#expect(model.problem == nil)
@@ -68,10 +72,50 @@ struct IconPickerModelTests {
 
 	@Test func aFileThatIsNotAPictureIsRefusedAndTheOldChoiceStays() async {
 		let model = IconPickerModel(.icon("house"), defaults: InMemoryDefaults())
-		await model.takeImage(Data("not a picture".utf8))
+		await model.takeImage(Data("not a picture".utf8)).value
 		#expect(model.problem != nil)
 		#expect(model.choice == .icon("house"))
 		#expect(model.tab == .image, "the problem shows where the picture was dropped")
+	}
+
+	/// A browser's drag carries the picture and the web address it came from.
+	private func dragged(address: String, picture: Data?) -> NSItemProvider {
+		let provider = NSItemProvider()
+		provider.registerDataRepresentation(forTypeIdentifier: UTType.url.identifier, visibility: .all) { answer in
+			answer(Data(address.utf8), nil)
+			return nil
+		}
+		if let picture {
+			provider.registerDataRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { answer in
+				answer(picture, nil)
+				return nil
+			}
+		}
+		return provider
+	}
+
+	@Test func aPictureDraggedFromABrowserIsTakenFromItsOwnData() async throws {
+		let model = IconPickerModel(.letter, defaults: InMemoryDefaults())
+		await model.takeImage(from: [dragged(address: "https://pictures.invalid/cat.png", picture: try png(width: 12, height: 9))]).value
+		guard case .image = model.choice else { return #expect(Bool(false), "\(model.choice), \(model.problem ?? "")") }
+		#expect(model.problem == nil)
+	}
+
+	@Test func aWebAddressWithNoPictureSaysSoAndKeepsTheOldChoice() async {
+		let model = IconPickerModel(.icon("house"), defaults: InMemoryDefaults())
+		await model.takeImage(from: [dragged(address: "https://pictures.invalid/cat.png", picture: nil)]).value
+		#expect(model.problem == IconWords.noPicture)
+		#expect(model.choice == .icon("house"))
+		#expect(!model.isReading)
+	}
+
+	@Test func aPictureFileIsReadFromTheFile() async throws {
+		let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).png")
+		try png(width: 12, height: 9).write(to: file)
+		defer { try? FileManager.default.removeItem(at: file) }
+		let model = IconPickerModel(.letter, defaults: InMemoryDefaults())
+		await model.takeImage(from: [try #require(NSItemProvider(contentsOf: file))]).value
+		guard case .image = model.choice else { return #expect(Bool(false), "\(model.choice), \(model.problem ?? "")") }
 	}
 }
 

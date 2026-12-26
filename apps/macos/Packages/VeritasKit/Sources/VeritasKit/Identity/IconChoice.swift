@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 import VeritasCore
 
 /// What a tile draws: the name's first letter, a symbol or an emoji, or an uploaded picture.
@@ -89,25 +90,64 @@ public final class IconPickerModel {
 		defaults.set(recentEmoji, forKey: Self.recentEmojiKey)
 	}
 
-	/// Reads a file and shrinks it off the main actor. Nothing is kept until Save.
-	public func takeImage(at file: URL) async {
-		await takeImage { try IdentityImage.png(fileAt: file) }
+	/// A web address is taken only to say it holds no picture: we never fetch it.
+	public static let pictureTypes: [UTType] = [.image, .fileURL, .url]
+
+	/// A picture dropped or pasted. One from a browser carries its address too, so only the picture's own data counts.
+	@discardableResult
+	public func takeImage(from providers: [NSItemProvider]) -> Task<Void, Never> {
+		read {
+			for provider in providers {
+				if let file = await Self.data(.fileURL, of: provider).flatMap({ URL(dataRepresentation: $0, relativeTo: nil) }), file.isFileURL {
+					return try await Self.shrunk { try IdentityImage.png(fileAt: file) }
+				}
+				if let picture = await Self.data(.image, of: provider) {
+					return try await Self.shrunk { try IdentityImage.png(from: picture) }
+				}
+			}
+			throw NoPicture()
+		}
 	}
 
-	public func takeImage(_ data: Data) async {
-		await takeImage { try IdentityImage.png(from: data) }
+	@discardableResult
+	public func takeImage(at file: URL) -> Task<Void, Never> {
+		read { try await Self.shrunk { try IdentityImage.png(fileAt: file) } }
 	}
 
-	private func takeImage(_ read: @escaping @Sendable () throws -> Data) async {
+	@discardableResult
+	public func takeImage(_ data: Data) -> Task<Void, Never> {
+		read { try await Self.shrunk { try IdentityImage.png(from: data) } }
+	}
+
+	struct NoPicture: Error {}
+
+	private static func data(_ type: UTType, of provider: NSItemProvider) async -> Data? {
+		guard provider.hasItemConformingToTypeIdentifier(type.identifier) else { return nil }
+		return await withCheckedContinuation { answer in
+			_ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in answer.resume(returning: data) }
+		}
+	}
+
+	private static func shrunk(_ picture: @escaping @Sendable () throws -> Data) async throws -> Data {
+		try await Task.detached(priority: .userInitiated, operation: picture).value
+	}
+
+	/// Counts as reading from the moment it's asked, so Save waits for it and a choice made meanwhile wins.
+	/// Nothing is kept until Save.
+	func read(_ picture: @escaping @MainActor () async throws -> Data) -> Task<Void, Never> {
 		tab = .image
 		let this = UUID()
 		reading = this
-		let result = await Task.detached(priority: .userInitiated) { Result(catching: read) }.value
-		guard reading == this else { return }
-		reading = nil
-		switch result {
-		case .success(let png): choose(.image(png))
-		case .failure(let error): problem = IconWords.problem(error)
+		return Task {
+			let result: Result<Data, any Error>
+			do { result = .success(try await picture()) } catch { result = .failure(error) }
+			guard reading == this else { return }
+			reading = nil
+			switch result {
+			case .success(let png): choose(.image(png))
+			case .failure(is NoPicture): problem = IconWords.noPicture
+			case .failure(let error): problem = IconWords.problem(error)
+			}
 		}
 	}
 }
@@ -128,6 +168,7 @@ public enum IconWords {
 	public static let search = "Search symbols"
 	public static func noMatch(_ query: String) -> String { "No symbol matches \u{201C}\(query)\u{201D}." }
 	public static let recent = "Recently used"
+	public static let noPicture = "There's no picture in that, and we don't download from web addresses. Save the image to your Mac first, then choose or drop the file."
 	public static let dropHere = "Drop an image here, or paste one"
 	public static let chooseImage = "Choose Image\u{2026}"
 	public static let change = "Change Icon\u{2026}"
