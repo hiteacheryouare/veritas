@@ -166,11 +166,11 @@ pub use records::{
 	SnapshotKind,
 };
 pub use reports::{
-	BalanceSheet, CashFlowColumn, DrillCategory, EquityLine, NetProfitColumn, NetProfitLine,
-	NetProfitReport, NetWorthMonth, OwnersEquity, ReportCategory, ReportDrill, ReportLabels,
-	ReportLine, ReportSection, ReportTransaction, SankeyFlow, SankeyNode, SankeyNodeKey,
-	SankeyNodeKind, SankeyReport, SheetAccount, SheetSection, TaxBucket, TaxBucketTotal,
-	TaxDetailRow, TaxSummary,
+	AccountTotals, BalanceSheet, CashFlowColumn, DrillCategory, EquityLine, NetProfitColumn,
+	NetProfitLine, NetProfitReport, NetWorthMonth, OwnersEquity, ReportCategory, ReportDrill,
+	ReportLabels, ReportLine, ReportSection, ReportTransaction, SankeyFlow, SankeyNode,
+	SankeyNodeKey, SankeyNodeKind, SankeyReport, SheetAccount, SheetSection, TaxBucket,
+	TaxBucketTotal, TaxDetailRow, TaxSummary,
 };
 pub use rules::{
 	RuleAccess, RuleAction, RuleActionFieldChoice, RuleActionOp, RuleActionOpChoice,

@@ -9,6 +9,7 @@ use veritas_domain::{
 };
 use veritas_reports::{self as reports, CategoryLabels, Classification, NodeKind, Period};
 use veritas_session::Backend;
+use veritas_session::register::{self, Filter, Scope};
 
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::{civil_date, year_month};
@@ -112,6 +113,15 @@ pub struct NetWorthMonth {
 	pub assets: i64,
 	/// What is owed, as a positive amount.
 	pub liabilities: i64,
+	pub net_worth: i64,
+}
+
+/// v79. The Accounts page's three figures: the On budget and Off budget
+/// registers' balances (ST-12.2) and net worth as of a day (ST-2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct AccountTotals {
+	pub on_budget: i64,
+	pub off_budget: i64,
 	pub net_worth: i64,
 }
 
@@ -1039,6 +1049,29 @@ impl Session {
 					year_month(last)?,
 					stop,
 				)
+			})
+		})
+		.await
+	}
+
+	/// v79. What the open accounts on and off budget hold, and net worth on
+	/// `today`, `YYYY-MM-DD`.
+	pub async fn account_totals(
+		&self,
+		today: String,
+		cancel: Arc<CancelHandle>,
+	) -> Result<AccountTotals, FfiError> {
+		let core = self.core.clone();
+		run(&cancel, move |cancel| {
+			core.report(cancel, |budget, classification| {
+				let balance = |scope| {
+					register::totals(budget, &scope, &Filter::default()).map(|t| t.balance.minor())
+				};
+				Ok(AccountTotals {
+					on_budget: balance(Scope::OnBudget)?,
+					off_budget: balance(Scope::OffBudget)?,
+					net_worth: reports::net_worth(classification, civil_date(&today)?)?.minor(),
+				})
 			})
 		})
 		.await
