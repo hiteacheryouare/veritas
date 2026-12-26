@@ -966,13 +966,40 @@
                     "type": "null"
                   }
                 ]
+              },
+              "image": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/base64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "filed_as": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "bill",
+                      "paycheck",
+                      "scheduled"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "schedule",
               "paused",
               "display_name",
-              "icon"
+              "icon",
+              "image",
+              "filed_as"
             ],
             "additionalProperties": false
           }

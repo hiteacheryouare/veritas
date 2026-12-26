@@ -4892,6 +4892,8 @@ pub(crate) mod tests {
 				category_id: None,
 				auto_post,
 				extras: None,
+				filed_as: None,
+				icon: None,
 			}
 		}
 

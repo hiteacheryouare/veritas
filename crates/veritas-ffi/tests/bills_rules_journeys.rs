@@ -25,10 +25,11 @@ use std::thread::Thread;
 
 use serde_json::{Value, json};
 use veritas_ffi::{
-	BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, BillState,
-	BillStatus, BillWeekend, CancelToken, Change, Command, EntityKind, FfiError, RuleAccess,
-	RuleAction, RuleActionOp, RuleCondition, RuleConditionOp, RuleConditionsOp, RuleDraft,
-	RuleField, RuleSource, RuleStage, RuleValue, Session, TransactionDraft,
+	BillAmount, BillDate, BillDraft, BillFiling, BillFrequency, BillIconPick, BillRepeat,
+	BillRepeatEnd, BillState, BillStatus, BillWeekend, CancelToken, Change, Command, EntityKind,
+	FfiError, RuleAccess, RuleAction, RuleActionOp, RuleCondition, RuleConditionOp,
+	RuleConditionsOp, RuleDraft, RuleField, RuleSource, RuleStage, RuleValue, Session,
+	TransactionDraft,
 };
 
 const CHECKING: &str = "79664b3b-072e-442d-9082-0c1e02c242c0";
@@ -191,6 +192,8 @@ fn bill(
 		category_id: category.map(str::to_owned),
 		auto_post,
 		extras: None,
+		filed_as: None,
+		icon: None,
 	}
 }
 
@@ -7313,4 +7316,183 @@ fn a_repeating_bill_veritas_saves_never_falls_due_before_1995() {
 		}
 	}
 	assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// Actual's own tables in an export, row by row.
+fn actual_rows(zip: &Path, scratch: &Scratch, name: &str) -> Vec<String> {
+	drop(import(scratch, zip, name));
+	let conn = sqlite(scratch, name);
+	["schedules", "rules", "transactions", "schedules_json_paths"]
+		.iter()
+		.flat_map(|table| {
+			let mut statement = conn
+				.prepare(&format!("SELECT * FROM {table} ORDER BY 1"))
+				.unwrap();
+			let width = statement.column_count();
+			statement
+				.query_map([], |row| {
+					Ok((0..width)
+						.map(|index| format!("{:?}", row.get_ref(index).unwrap()))
+						.collect::<Vec<_>>()
+						.join("|"))
+				})
+				.unwrap()
+				.map(|row| format!("{table}: {}", row.unwrap()))
+				.collect::<Vec<_>>()
+		})
+		.collect()
+}
+
+fn picture() -> Vec<u8> {
+	let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+	png.extend_from_slice(b"IHDR");
+	png.extend_from_slice(&128u32.to_be_bytes());
+	png.extend_from_slice(&128u32.to_be_bytes());
+	png.extend_from_slice(&[8, 6, 0, 0, 0]);
+	png
+}
+
+/// BL-7 rules 5 and 7, and a bill's picture: one undo step each, nothing of
+/// Actual's touched, and all of it back after an Actual export and import.
+#[test]
+fn filing_and_icons_survive_an_actual_export_and_import_bl_7() {
+	const TODAY: &str = "2026-11-03";
+	let scratch = Scratch::new("filing");
+	let session = import(&scratch, &small_zip(), "budget");
+	see(&session, TODAY);
+	let once = |name: &str, amount: i64, filed_as, icon| BillDraft {
+		filed_as,
+		icon,
+		..bill(
+			name,
+			CITY_POWER,
+			BillAmount::Exact { amount },
+			BillDate::Once {
+				date: "2026-11-20".to_owned(),
+			},
+			Some(UTILITIES),
+			false,
+		)
+	};
+	create(&session, "plain", once("New tires", -48_000, None, None));
+	create(
+		&session,
+		"chosen",
+		once(
+			"Dentist",
+			-20_000,
+			Some(BillFiling::Bill),
+			Some(BillIconPick::Image { png: picture() }),
+		),
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Add Bill")
+	);
+	session.undo().unwrap();
+	assert!(
+		session
+			.bills(TODAY.to_owned())
+			.unwrap()
+			.iter()
+			.all(|bill| bill.id != "chosen"),
+		"the bill, its filing and its picture are one step"
+	);
+	session.redo().unwrap();
+	create(
+		&session,
+		"wage",
+		BillDraft {
+			filed_as: Some(BillFiling::Paycheck),
+			..bill(
+				"Wages",
+				ACME,
+				BillAmount::Exact { amount: 240_000 },
+				monthly("2026-11-13", None),
+				Some(INCOME),
+				false,
+			)
+		},
+	);
+
+	let before = scratch.join("before.zip");
+	export(&session, &before);
+	let left = session
+		.bills_overview(TODAY.to_owned())
+		.unwrap()
+		.left_to_pay;
+
+	perform(
+		&session,
+		Command::FileBill {
+			bill_id: "plain".to_owned(),
+			filing: BillFiling::Bill,
+		},
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("File as Bill")
+	);
+	perform(
+		&session,
+		Command::FileBill {
+			bill_id: "wage".to_owned(),
+			filing: BillFiling::Scheduled,
+		},
+	);
+	perform(
+		&session,
+		Command::SetBillIcon {
+			bill_id: "plain".to_owned(),
+			pick: BillIconPick::Icon {
+				icon: "🛞".to_owned(),
+			},
+		},
+	);
+	let refused = session.perform(Command::FileBill {
+		bill_id: "plain".to_owned(),
+		filing: BillFiling::Paycheck,
+	});
+	assert!(
+		matches!(refused, Err(FfiError::Invalid { .. })),
+		"{refused:?}"
+	);
+
+	let after = scratch.join("after.zip");
+	export(&session, &after);
+	assert_eq!(
+		actual_rows(&before, &scratch, "rows-before"),
+		actual_rows(&after, &scratch, "rows-after"),
+		"filing and icons never touch Actual's rows"
+	);
+
+	let back = import(&scratch, &after, "back");
+	see(&back, TODAY);
+	for session in [&session, &back] {
+		let overview = session.bills_overview(TODAY.to_owned()).unwrap();
+		assert_eq!(overview.left_to_pay, left);
+		let bills = session.bills(TODAY.to_owned()).unwrap();
+		let find = |id: &str| bills.iter().find(|bill| bill.id == id).unwrap();
+		assert_eq!(
+			(find("plain").filing, find("plain").icon.as_deref()),
+			(BillFiling::Bill, Some("🛞"))
+		);
+		assert_eq!(find("chosen").filing, BillFiling::Bill);
+		assert_eq!(find("wage").filing, BillFiling::Scheduled);
+		let pictures = session.bill_pictures().unwrap();
+		assert_eq!(pictures.len(), 1);
+		assert_eq!(
+			(pictures[0].bill_id.as_str(), &pictures[0].png),
+			("chosen", &picture())
+		);
+	}
+
+	let turned = back
+		.bill_filing_choices(once("Dentist", 20_000, None, None), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(
+		turned.allowed,
+		[BillFiling::Paycheck, BillFiling::Scheduled]
+	);
+	assert_eq!(turned.default_filing, BillFiling::Scheduled);
 }

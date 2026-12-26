@@ -513,6 +513,8 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				paused: true,
 				display_name: Some("Rent, flat".to_owned()),
 				icon: Some("house".to_owned()),
+				image: Some(vec![0x89, 0x50, 0]),
+				filed_as: Some(veritas_domain::Filing::Scheduled),
 			},
 		}),
 		Row::Transaction(transaction.clone()),
@@ -777,6 +779,8 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 					paused: false,
 					display_name: None,
 					icon: Some("🏠".to_owned()),
+					image: None,
+					filed_as: Some(veritas_domain::Filing::Bill),
 				},
 				..row
 			}),

@@ -147,6 +147,8 @@ pub(super) struct Bill {
 	pub amount: Option<Money>,
 	pub amount_kind: Option<&'static str>,
 	pub direction: &'static str,
+	/// BL-7: `bill`, `paycheck` or `scheduled`.
+	pub filed_as: &'static str,
 	pub account_id: Option<String>,
 	pub account: Option<String>,
 	pub auto_post: bool,

@@ -150,7 +150,7 @@ pub(crate) struct Facts<'a> {
 }
 
 impl<'a> Facts<'a> {
-	fn recurring(&self) -> bool {
+	pub(crate) fn recurring(&self) -> bool {
 		self.raw_date
 			.as_ref()
 			.and_then(Value::as_object)

@@ -108,6 +108,11 @@ undo_names! {
 	StopLearningEnvelope => "Stop Learning Envelope",
 
 	AddBill => "Add Bill",
+	AddPaycheck => "Add Paycheck",
+	AddScheduledTransaction => "Add Scheduled Transaction",
+	FileAsBill => "File as Bill",
+	FileAsPaycheck => "File as Paycheck",
+	FileAsScheduledTransaction => "File as Scheduled Transaction",
 	EditBill => "Edit Bill",
 	PauseBill => "Pause Bill",
 	EndBill => "End Bill",
@@ -171,7 +176,7 @@ mod tests {
 
 	use super::UndoName;
 
-	const LOWERCASE_WORDS: &[&str] = &["and", "for", "from", "into", "to"];
+	const LOWERCASE_WORDS: &[&str] = &["and", "as", "for", "from", "into", "to"];
 
 	#[test]
 	fn every_title_is_unique() {
@@ -221,6 +226,7 @@ mod tests {
 			"Edit",
 			"End",
 			"Favorite",
+			"File",
 			"Finish",
 			"Fund",
 			"Hide",

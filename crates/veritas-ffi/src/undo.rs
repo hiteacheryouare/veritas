@@ -1,6 +1,7 @@
 use veritas_session::UndoName;
 
 use crate::accounts::TransactionDraft;
+use crate::bills::BillFiling;
 use crate::{Command, FfiError, guard};
 
 /// v28. What the Edit menu calls `command`'s undo step, "Set Budget" for
@@ -137,7 +138,18 @@ impl Command {
 			Command::SetPayeeLearnCategories { learn: true, .. } => UndoName::LearnEnvelope,
 			Command::SetPayeeLearnCategories { learn: false, .. } => UndoName::StopLearningEnvelope,
 
-			Command::CreateBill { .. } | Command::CreatePaycheckBill { .. } => UndoName::AddBill,
+			Command::CreateBill { bill, .. } => match bill.filed_as {
+				Some(BillFiling::Scheduled) => UndoName::AddScheduledTransaction,
+				Some(BillFiling::Paycheck) => UndoName::AddPaycheck,
+				Some(BillFiling::Bill) | None => UndoName::AddBill,
+			},
+			Command::CreatePaycheckBill { .. } => UndoName::AddPaycheck,
+			Command::FileBill { filing, .. } => match filing {
+				BillFiling::Bill => UndoName::FileAsBill,
+				BillFiling::Paycheck => UndoName::FileAsPaycheck,
+				BillFiling::Scheduled => UndoName::FileAsScheduledTransaction,
+			},
+			Command::SetBillIcon { .. } => UndoName::ChangeIcon,
 			Command::EditBill { .. } => UndoName::EditBill,
 			Command::PauseBill { .. } => UndoName::PauseBill,
 			Command::EndBill { .. } => UndoName::EndBill,

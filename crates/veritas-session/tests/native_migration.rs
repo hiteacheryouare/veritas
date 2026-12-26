@@ -165,6 +165,7 @@ fn household(data: &BudgetData) -> Vec<Row> {
 				paused: true,
 				display_name: Some("Rent (Maple St)".to_owned()),
 				icon: Some("🏠".to_owned()),
+				..ScheduleMeta::default()
 			},
 		}));
 	}
@@ -256,6 +257,8 @@ fn rewind(db: &Path, version: i64) {
 		BEGIN;
 		{inbox}
 		DROP TABLE asset_valuations;
+		ALTER TABLE bills DROP COLUMN image;
+		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
 		CREATE TABLE tags_v1 (
 			id TEXT NOT NULL PRIMARY KEY,

@@ -246,6 +246,47 @@ pub struct ScheduleMeta {
 	pub display_name: Option<String>,
 	/// MIG-6.3: an SF Symbol name or one emoji, Veritas only.
 	pub icon: Option<String>,
+	/// A PNG no larger than 128 by 128. Shown only when there is no `icon`.
+	pub image: Option<Vec<u8>>,
+	/// BL-7 rule 5: where the person filed it. `None` is the default filing.
+	pub filed_as: Option<Filing>,
+}
+
+/// BL-7: where a schedule is listed and what it is called. It never changes
+/// a figure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Filing {
+	Bill,
+	Paycheck,
+	Scheduled,
+}
+
+impl Filing {
+	pub const ALL: [Filing; 3] = [Filing::Bill, Filing::Paycheck, Filing::Scheduled];
+
+	pub fn stored(self) -> &'static str {
+		match self {
+			Filing::Bill => "bill",
+			Filing::Paycheck => "paycheck",
+			Filing::Scheduled => "scheduled",
+		}
+	}
+
+	/// `None` for a word another version may have written, so the default applies.
+	pub fn from_stored(text: &str) -> Option<Self> {
+		Filing::ALL
+			.into_iter()
+			.find(|filing| filing.stored() == text)
+	}
+}
+
+impl ScheduleMeta {
+	/// What the schedule shows: its symbol or emoji, else its picture.
+	pub fn shown_image(&self) -> Option<&[u8]> {
+		self.image
+			.as_deref()
+			.filter(|bytes| self.icon.is_none() && crate::check_identity_image(bytes).is_ok())
+	}
 }
 
 /// `veritas_widget_override` (MIG-3.4): in Veritas, an Actual dashboard

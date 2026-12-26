@@ -127,6 +127,7 @@ fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> 
 		cells.extend([
 			bill.amount_kind.unwrap_or_default().to_owned(),
 			bill.direction.to_owned(),
+			bill.filed_as.to_owned(),
 			if bill.auto_post { "yes" } else { "no" }.to_owned(),
 			counterpart(&bill.transfers_to),
 			bill.transfers_to
@@ -144,7 +145,14 @@ fn bill_headers(shown: Shown) -> Vec<&'static str> {
 	if !shown.percent() {
 		headers.push("Amount");
 	}
-	headers.extend(["Amount kind", "Direction", "Auto-post", "Pays into", "Type"]);
+	headers.extend([
+		"Amount kind",
+		"Direction",
+		"Filed as",
+		"Auto-post",
+		"Pays into",
+		"Type",
+	]);
 	headers
 }
 

@@ -97,9 +97,9 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 	disambiguate(inputs, &mut candidates);
 	let mut out = Vec::new();
 	for candidate in candidates {
-		let icon = candidate
-			.icon
-			.filter(|icon| candidate.meta.icon.as_deref() != Some(*icon));
+		let icon = candidate.icon.filter(|icon| {
+			candidate.meta.image.is_none() && candidate.meta.icon.as_deref() != Some(*icon)
+		});
 		if candidate.proposed_name.is_none() && icon.is_none() {
 			continue;
 		}

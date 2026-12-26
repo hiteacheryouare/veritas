@@ -237,6 +237,8 @@ fn seed(session: &Session) {
 				category_id: Some(ids.category.clone()),
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
 			},
 		})
 		.unwrap();
@@ -488,6 +490,8 @@ fn add_bill(session: &Session, ids: &Ids, name: &str, date: &str) {
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
 			},
 		})
 		.unwrap();
@@ -785,6 +789,8 @@ fn a_move_scheduled_on_the_receiving_account_reads_as_money_in() {
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
 			},
 		})
 		.unwrap();
@@ -1236,6 +1242,8 @@ fn a_bill_paying_an_overpaid_card_says_the_payee_is_a_credit_card() {
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
 			},
 		})
 		.unwrap();
@@ -1619,6 +1627,8 @@ fn a_left_out_account_goes_with_its_rows_and_name_and_totals_stay_whole() {
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
 			},
 		})
 		.unwrap();

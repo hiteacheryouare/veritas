@@ -333,6 +333,7 @@ fn bill(w: &Writer, bill: &Bill) -> Value {
 	}
 	put(&mut map, "amountKind", bill.amount_kind);
 	map.insert("direction".to_owned(), json!(bill.direction));
+	map.insert("filedAs".to_owned(), json!(bill.filed_as));
 	put(&mut map, "account", named(&bill.account_id, &bill.account));
 	map.insert("autoPost".to_owned(), json!(bill.auto_post));
 	put(

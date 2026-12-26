@@ -1311,6 +1311,7 @@ fn a_bill_revert_brings_back_the_replaced_name_and_icon() {
 			paused: false,
 			display_name: None,
 			icon: Some("💵".to_owned()),
+			..Default::default()
 		},
 	);
 	let all = budget.suggestions(TODAY);

@@ -4,6 +4,9 @@ mod account_type;
 mod accounts;
 mod ai_snapshot;
 mod bills;
+mod bills_calendar;
+#[cfg(test)]
+mod bills_filing_tests;
 mod bills_page;
 mod blocking;
 mod bridge;
@@ -61,11 +64,15 @@ pub use ai_snapshot::{
 };
 pub use bills::{
 	BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail, BillDraft, BillExtras,
-	BillFrequency, BillReadOnlyReason, BillRepeat, BillRepeatEnd, BillRepeatPattern, BillState,
-	BillStatus, BillSummary, BillWeekday, BillWeekend, UpcomingBill, bill_extra_warning,
-	preview_bill_dates,
+	BillFiling, BillFilingChoices, BillFinish, BillFrequency, BillIconPick, BillPicture,
+	BillReadOnlyReason, BillRepeat, BillRepeatEnd, BillRepeatPattern, BillState, BillStatus,
+	BillSummary, BillWeekday, BillWeekend, UpcomingBill, bill_extra_warning, preview_bill_dates,
 };
-pub use bills_page::{BillCard, BillFigure, BillFlow, BillsOverview, PaidBillCard};
+pub use bills_calendar::{BillsCalendar, CalendarDay, CalendarEntry, CalendarState};
+pub use bills_page::{
+	AutomationsOverview, BillCard, BillFigure, BillFlow, BillsOverview, PaidBillCard,
+	ScheduledPaid, ScheduledPart,
+};
 pub use blocking::CancelToken;
 pub use bridge::{
 	BridgeAccessEntry, BridgePresence, bridge_access, bridge_config_snippet, hold_bridge_presence,

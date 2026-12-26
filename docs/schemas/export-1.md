@@ -49,7 +49,7 @@ Each is a list of rows under `budget`. A deleted row keeps `tombstone: true` so 
 | `budget_cells` | One envelope in one month. |
 | `holds`, `notes`, `settings`, `tax_tags`, `account_types` | Key and value pairs. |
 | `category_mapping`, `payee_mapping` | `{ "from", "to" }` pairs left by merges. |
-| `rules`, `schedules`, `schedule_json_paths`, `schedule_meta` | Rules, schedules and what Veritas adds to them. |
+| `rules`, `schedules`, `schedule_json_paths`, `schedule_meta` | Rules, schedules and what Veritas adds to them: a name, an icon or image (base64 PNG), and where the person filed it. |
 | `tags` | Tags. |
 | `category_meta`, `account_meta`, `transaction_meta`, `loan_payment_parts`, `category_templates` | Veritas's own classification of rows Actual already has. |
 | `format` | Number format preferences. An object, not a list. `hide_fraction` is the text of the `hideFraction` preference row, or `null` when there is no row, so a stored `"false"` stays a row. The fraction is hidden only for `"true"`. |

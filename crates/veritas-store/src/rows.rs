@@ -9,13 +9,13 @@ use veritas_domain::{
 	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiProposal,
 	AiProposalDecision, AssetValuation, BudgetCell, BudgetData, BudgetType, Cadence, Category,
 	CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CategoryTemplates,
-	CoreError, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal,
-	GoalId, ImportSource, IncomeDelta, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money,
-	Payee, PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, Rule, RuleId,
-	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
-	ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction, TransactionId,
-	TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget, WidgetId,
-	WidgetOverride, YearMonth,
+	CoreError, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, Filing,
+	FormatPrefs, Goal, GoalId, ImportSource, IncomeDelta, LoanPaymentPart, LoanPaymentPartId,
+	MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey, ProposalDecision, ProposalId,
+	ProposalSource, Rule, RuleId, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId,
+	ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag,
+	TagId, Transaction, TransactionId, TransactionMeta, ValuationCadence, ValuationId,
+	ValuationSource, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};
@@ -845,7 +845,7 @@ fn read_schedule_json_paths(
 pub(crate) const SCHEDULE_META: Table = Table {
 	name: "bills",
 	key: &["schedule_id"],
-	columns: &["paused", "display_name", "icon"],
+	columns: &["paused", "display_name", "icon", "image", "filed_as"],
 };
 
 pub(crate) fn put_schedule_meta(
@@ -855,7 +855,14 @@ pub(crate) fn put_schedule_meta(
 ) -> Result<(), CoreError> {
 	SCHEDULE_META.upsert(
 		conn,
-		params![schedule.as_str(), meta.paused, meta.display_name, meta.icon],
+		params![
+			schedule.as_str(),
+			meta.paused,
+			meta.display_name,
+			meta.icon,
+			meta.image,
+			meta.filed_as.map(Filing::stored)
+		],
 	)
 }
 
@@ -870,6 +877,10 @@ fn read_schedule_meta(
 				paused: flag(row, 1)?,
 				display_name: col(row, 2)?,
 				icon: col(row, 3)?,
+				image: col(row, 4)?,
+				filed_as: col::<Option<String>>(row, 5)?
+					.as_deref()
+					.and_then(Filing::from_stored),
 			},
 		);
 		Ok(())

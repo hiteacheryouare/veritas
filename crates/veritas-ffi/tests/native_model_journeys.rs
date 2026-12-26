@@ -409,6 +409,8 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 					category_id: None,
 					auto_post: false,
 					extras: None,
+					filed_as: None,
+					icon: None,
 				},
 			},
 		),
@@ -535,6 +537,8 @@ fn rewind_to_version(document: &Path, version: i64) {
 		"BEGIN;
 		{inbox}
 		DROP TABLE asset_valuations;
+		ALTER TABLE bills DROP COLUMN image;
+		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
 		CREATE TABLE tags_v1 (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, color TEXT, description TEXT, hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)), tombstone INTEGER NOT NULL CHECK (tombstone IN (0, 1))) STRICT;
 		INSERT INTO tags_v1 SELECT * FROM tags;

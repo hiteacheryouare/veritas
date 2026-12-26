@@ -7,11 +7,11 @@ use std::collections::HashSet;
 use chrono::Days;
 use serde_json::Value;
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Money, PayeeId, Schedule, ScheduleId, SplitRole,
-	Transaction, YearMonth,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, PayeeId, Schedule, ScheduleId,
+	SplitRole, Transaction, YearMonth,
 };
 
-use crate::bill::{amount_kind, read_bill, schedule_slots};
+use crate::bill::{Bill, BillDate, amount_kind, read_bill, schedule_slots};
 use crate::js;
 use crate::posting::{bill_dates, facts};
 use crate::schedule::paid_window_start;
@@ -79,54 +79,153 @@ fn has_amount(schedule: &Schedule, budget: &BudgetData) -> bool {
 	amount_kind(schedule, budget).is_some()
 }
 
-/// BL-6 rule 3, decided from the bill's rule. A schedule Veritas can't read is Out.
-pub fn direction(budget: &BudgetData, id: &ScheduleId) -> Direction {
-	let Some(schedule) = budget.schedules.get(id) else {
-		return Direction::Out;
+/// What decides where a schedule's money goes and where it is filed: BL-6
+/// rule 3 and BL-7 rule 1.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Route {
+	pub direction: Direction,
+	/// The side of a transfer that isn't the payer: `Some(None)` when the
+	/// schedule names no account for it, `None` when it isn't a transfer.
+	pub receiver: Option<Option<AccountId>>,
+	/// A single date. A date Veritas can't read counts as repeating.
+	pub one_time: bool,
+}
+
+fn route(
+	budget: &BudgetData,
+	account: Option<AccountId>,
+	payee: Option<&PayeeId>,
+	gives: bool,
+	one_time: bool,
+	pays_income: impl FnOnce() -> bool,
+) -> Route {
+	let other = payee
+		.and_then(|payee| budget.payees.get(payee))
+		.and_then(|payee| payee.transfer_account.clone());
+	let Some(other) = other else {
+		return Route {
+			direction: if !on_budget(budget, account.as_ref()) {
+				Direction::Move
+			} else if gives {
+				Direction::Out
+			} else {
+				Direction::In
+			},
+			receiver: None,
+			one_time,
+		};
 	};
-	let Some(facts) = facts(schedule, budget) else {
-		return Direction::Out;
+	let (payer, receiver) = if gives {
+		(account, Some(other))
+	} else {
+		(Some(other), account)
 	};
+	let direction = if on_budget(budget, payer.as_ref()) {
+		Direction::Out
+	} else if on_budget(budget, receiver.as_ref()) && pays_income() {
+		Direction::In
+	} else {
+		Direction::Move
+	};
+	Route {
+		direction,
+		receiver: Some(receiver),
+		one_time,
+	}
+}
+
+/// The route of a stored schedule, a deleted one included. `None` when its
+/// rule can't be read.
+pub fn schedule_route(budget: &BudgetData, id: &ScheduleId) -> Option<Route> {
+	let schedule = budget.schedules.get(id)?;
+	let facts = facts(schedule, budget)?;
 	let amount = if has_amount(schedule, budget) {
 		facts.amount.ok()
 	} else {
 		None
 	};
-	let gives = amount.is_none_or(|amount| amount <= 0);
-	let other = facts
-		.payee
-		.as_ref()
-		.and_then(|payee| budget.payees.get(payee))
-		.and_then(|payee| payee.transfer_account.clone());
-	let Some(other) = other else {
-		return if !on_budget(budget, facts.account.as_ref()) {
-			Direction::Move
-		} else if gives {
-			Direction::Out
-		} else {
-			Direction::In
-		};
-	};
-	let (payer, receiver) = if gives {
-		(facts.account.clone(), Some(other))
-	} else {
-		(Some(other), facts.account.clone())
-	};
-	if on_budget(budget, payer.as_ref()) {
-		Direction::Out
-	} else if on_budget(budget, receiver.as_ref()) && income_category(budget, schedule) {
-		Direction::In
-	} else {
-		Direction::Move
+	let one_time = facts.date.is_some() && !facts.recurring();
+	Some(route(
+		budget,
+		facts.account.clone(),
+		facts.payee.as_ref(),
+		amount.is_none_or(|amount| amount <= 0),
+		one_time,
+		|| {
+			read_bill(schedule, budget.rules.get(&schedule.rule), budget)
+				.ok()
+				.and_then(|view| view.bill.category)
+				.is_some_and(|category| income(budget, &category))
+		},
+	))
+}
+
+impl Bill {
+	/// The route this bill would have once saved.
+	pub fn route(&self, budget: &BudgetData) -> Route {
+		let payee = self
+			.payee
+			.as_ref()
+			.map(|payee| budget.payee_mapping.get(payee).unwrap_or(payee));
+		route(
+			budget,
+			self.account.clone(),
+			payee,
+			self.amount.posted().minor() <= 0,
+			matches!(self.date, BillDate::Once(_)),
+			|| {
+				self.category
+					.as_ref()
+					.is_some_and(|category| income(budget, category))
+			},
+		)
 	}
 }
 
-fn income_category(budget: &BudgetData, schedule: &Schedule) -> bool {
-	read_bill(schedule, budget.rules.get(&schedule.rule), budget)
-		.ok()
-		.and_then(|view| view.bill.category)
-		.and_then(|category| budget.categories.get(&category))
+fn income(budget: &BudgetData, category: &CategoryId) -> bool {
+	budget
+		.categories
+		.get(category)
 		.is_some_and(|category| category.is_income)
+}
+
+/// BL-6 rule 3, decided from the bill's rule. A schedule Veritas can't read is Out.
+pub fn direction(budget: &BudgetData, id: &ScheduleId) -> Direction {
+	schedule_route(budget, id).map_or(Direction::Out, |route| route.direction)
+}
+
+/// The latest live row linked to the schedule (BL-6's linked row), whatever
+/// its account, as a magnitude. A pair is read from its outflow leg, and a
+/// line of a linked split gives way to its parent.
+pub fn last_linked(budget: &BudgetData, id: &ScheduleId) -> Option<(CivilDate, Money)> {
+	budget
+		.transactions
+		.values()
+		.filter(|row| {
+			row.schedule.as_ref() == Some(id) && live(budget, row) && !linked_parent(budget, row)
+		})
+		.max_by(|a, b| {
+			a.date
+				.cmp(&b.date)
+				.then_with(|| b.amount.cmp(&a.amount))
+				.then_with(|| b.id.cmp(&a.id))
+		})
+		.map(|row| {
+			(
+				row.date,
+				Money::from_minor(row.amount.minor().saturating_abs()),
+			)
+		})
+}
+
+fn linked_parent(budget: &BudgetData, row: &Transaction) -> bool {
+	match &row.split {
+		SplitRole::Child { parent } => budget
+			.transactions
+			.get(parent)
+			.is_some_and(|parent| parent.schedule.is_some()),
+		_ => false,
+	}
 }
 
 /// BL-6 rule 5: what one occurrence adds, or `None` for a bill with no
@@ -206,18 +305,7 @@ pub fn unpaid_dates(
 		return Ok(Vec::new());
 	};
 	let facts = facts(schedule, budget);
-	let date_op_is = facts.as_ref().is_none_or(|facts| facts.date_op_is);
-	let latest = budget
-		.transactions
-		.values()
-		.filter(|t| t.schedule.as_ref() == Some(id) && live(budget, t))
-		.map(|t| t.date)
-		.max();
-	let unpaid = |date: CivilDate| {
-		latest.is_none_or(|latest| {
-			latest < paid_window_start(date_op_is, schedule.posts_transaction, date)
-		})
-	};
+	let unpaid = unpaid_test(budget, schedule);
 	let keeps_past = unpaid(next) || auto_posting(budget, id);
 	let repeats = facts.as_ref().is_some_and(|facts| facts.date.is_some());
 	let mut years = 1;
@@ -252,23 +340,60 @@ pub fn unpaid_dates(
 	}
 }
 
+/// BL-6 rule 2.1: whether no linked row covers a date of this schedule.
+fn unpaid_test(budget: &BudgetData, schedule: &Schedule) -> impl Fn(CivilDate) -> bool {
+	let date_op_is = facts(schedule, budget).is_none_or(|facts| facts.date_op_is);
+	let posts = schedule.posts_transaction;
+	let latest = budget
+		.transactions
+		.values()
+		.filter(|row| row.schedule.as_ref() == Some(&schedule.id) && live(budget, row))
+		.map(|row| row.date)
+		.max();
+	move |date| latest.is_none_or(|latest| latest < paid_window_start(date_op_is, posts, date))
+}
+
+/// BL-8 rule 5: the dates a paused schedule would have had, from the later
+/// of `today` and its stored next date through `through`.
+pub fn paused_dates(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	through: CivilDate,
+	today: CivilDate,
+) -> Vec<CivilDate> {
+	let Some(schedule) = budget.schedules.get(id) else {
+		return Vec::new();
+	};
+	let Some(next) = schedule.next_date else {
+		return Vec::new();
+	};
+	let start = next.max(today);
+	if start > through {
+		return Vec::new();
+	}
+	let mut dates: Vec<CivilDate> = bill_dates(budget, id, start, through)
+		.unwrap_or_default()
+		.into_iter()
+		.filter(|date| (start..=through).contains(date))
+		.collect();
+	if next >= today && !dates.contains(&next) {
+		dates.insert(0, next);
+	}
+	let unpaid = unpaid_test(budget, schedule);
+	dates.retain(|date| unpaid(*date));
+	dates
+}
+
 /// BL-6 rule 6: every linked row's payment or receipt dated in `month`, each
 /// split and each transfer pair once, whether its bill is active, paused,
 /// ended or deleted.
 pub fn month_payments(budget: &BudgetData, month: YearMonth) -> Vec<MonthPayment> {
-	let linked_parent = |row: &Transaction| match &row.split {
-		SplitRole::Child { parent } => budget
-			.transactions
-			.get(parent)
-			.is_some_and(|parent| parent.schedule.is_some()),
-		_ => false,
-	};
 	let mut pairs = HashSet::new();
 	let mut out = Vec::new();
 	for row in budget
 		.transactions
 		.values()
-		.filter(|row| row.schedule.is_some() && live(budget, row) && !linked_parent(row))
+		.filter(|row| row.schedule.is_some() && live(budget, row) && !linked_parent(budget, row))
 	{
 		let Some(schedule) = &row.schedule else {
 			continue;
@@ -299,7 +424,7 @@ pub fn month_payments(budget: &BudgetData, month: YearMonth) -> Vec<MonthPayment
 			Some(partner) if row.amount.minor() > 0 => partner,
 			_ => row,
 		};
-		if outflow.id != row.id && linked_parent(outflow) {
+		if outflow.id != row.id && linked_parent(budget, outflow) {
 			continue;
 		}
 		if !pairs.insert(outflow.id.clone()) || outflow.date.year_month() != month {

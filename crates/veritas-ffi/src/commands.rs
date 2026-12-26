@@ -495,6 +495,19 @@ pub enum Command {
 		bill_id: String,
 		bill: BillDraft,
 	},
+	/// v78, BL-7 rules 4 and 5: files a schedule as a bill, a paycheck or a
+	/// scheduled transaction. Only Veritas's own row changes, and no figure
+	/// does. Refused with `Invalid` when its direction doesn't allow it.
+	FileBill {
+		bill_id: String,
+		filing: crate::bills::BillFiling,
+	},
+	/// v78: a schedule's symbol, emoji or uploaded picture, kept only in
+	/// Veritas. An ended one can change too.
+	SetBillIcon {
+		bill_id: String,
+		pick: crate::bills::BillIconPick,
+	},
 	/// Pause and End are both Actual's Complete; only the label differs.
 	PauseBill {
 		bill_id: String,
@@ -868,6 +881,7 @@ impl veritas_session::Command for Command {
 				| Command::CreateBill { .. }
 				| Command::CreatePaycheckBill { .. }
 				| Command::EditBill { .. }
+				| Command::FileBill { .. }
 				| Command::ResumeBill { .. }
 				| Command::PayBill { .. }
 				| Command::PostBillNow { .. }
@@ -1166,7 +1180,7 @@ impl veritas_session::Command for Command {
 				);
 				let rows =
 					bills::create_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
-				crate::bills::with_extras(data, &id, rows, bill)
+				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
 			}
 			Command::CreatePaycheckBill {
 				amount,
@@ -1199,8 +1213,14 @@ impl veritas_session::Command for Command {
 			Command::EditBill { bill_id, bill } => {
 				let id = ScheduleId::new(bill_id.as_str());
 				let rows = bills::edit_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
-				crate::bills::with_extras(data, &id, rows, bill)
+				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
 			}
+			Command::FileBill { bill_id, filing } => veritas_session::filing::file_schedule(
+				data,
+				&ScheduleId::new(bill_id.as_str()),
+				(*filing).into(),
+				sheet.today(),
+			),
 			Command::ResumeBill { bill_id } => {
 				bills::resume_bill(data, &ScheduleId::new(bill_id.as_str()), sheet.today())
 			}
@@ -1677,6 +1697,11 @@ impl Command {
 				width,
 				height,
 			} => dashboards::place_widget(data, widget_id, (*x, *y, *width, *height)),
+			Command::SetBillIcon { bill_id, pick } => veritas_session::filing::set_bill_icon(
+				data,
+				&ScheduleId::new(bill_id.as_str()),
+				&pick.into(),
+			),
 			Command::PauseBill { bill_id } => {
 				bills::end_bill(data, &ScheduleId::new(bill_id.as_str()), true)
 			}

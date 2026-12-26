@@ -733,7 +733,7 @@ Veritas keeps what Actual can't express in its own tables in the same `db.sqlite
 | `veritas_goal` | goals (DEBT-8) |
 | `veritas_transaction_meta` | reconcile adjustments and "may need Actual" notes (CLS-5, D64) |
 | `veritas_loan_payment_part` | `(id, payment, line, part, tombstone)`: which expense line of a loan payment the wizard wrote as `interest`, `escrow` or `fees`, written in the same SQLite transaction and undo step as the payment; an edit tombstones the old rows. DEBT-3's pre-fill and FC-2's forecast read parts only through it (D76) |
-| `veritas_schedule_meta` | Paused versus Ended for a completed bill (R-BILL-3), and the bill's Veritas-only `display_name` and `icon` (MIG-6.5), added to older files with `ALTER TABLE … ADD COLUMN` |
+| `veritas_schedule_meta` | Paused versus Ended for a completed bill (R-BILL-3), the schedule's Veritas-only `display_name` and `icon` (MIG-6.5), its uploaded `image` (PNG), and `filed_as`, where the person filed it (`bill`, `paycheck` or `scheduled`, BL-7), added to older files with `ALTER TABLE … ADD COLUMN` |
 | `veritas_widget_override` | `(widget_id, native_type, native_meta, fingerprint, created_at)`: an Actual dashboard widget Veritas shows as a native card while `fingerprint` matches the widget and its report (MIG-3.4, MIG-3.6, MIG-3.8). A stale row is kept |
 | `veritas_migration_applied` | `(item_key, prior, applied_at)`: what one upgraded item's Revert restores, as JSON (MIG-7.1) |
 | `veritas_tax_tag` | which tags mean which tax bucket (TAX-1) |

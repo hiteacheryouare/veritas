@@ -11,8 +11,9 @@ pub const APPLICATION_ID: i32 = 0x5645_5249;
 /// the versions it has; a version above [`LATEST_SCHEMA`] means a newer
 /// Veritas wrote it, and the file opens read-only. Version 1 mirrors the
 /// budget model (D85 Phase B), 2 holds the proposal inbox (D87),
-/// and 3 to 7 give Veritas's own concepts their own tables (Phase C).
-pub(crate) const MIGRATIONS: [(i64, &str); 7] = [
+/// 3 to 7 give Veritas's own concepts their own tables (Phase C), and 8
+/// adds a bill's picture and filing (BL-7).
+pub(crate) const MIGRATIONS: [(i64, &str); 8] = [
 	(1, include_str!("schema/v1.sql")),
 	(2, include_str!("schema/v2.sql")),
 	(3, include_str!("schema/v3.sql")),
@@ -20,9 +21,10 @@ pub(crate) const MIGRATIONS: [(i64, &str); 7] = [
 	(5, include_str!("schema/v5.sql")),
 	(6, include_str!("schema/v6.sql")),
 	(7, include_str!("schema/v7.sql")),
+	(8, include_str!("schema/v8.sql")),
 ];
 
-pub const LATEST_SCHEMA: i64 = 7;
+pub const LATEST_SCHEMA: i64 = 8;
 
 const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,
@@ -162,6 +164,10 @@ mod tests {
 			rows(&conn, "SELECT schedule_id, paused, display_name FROM bills"),
 			["s|1|Rent"]
 		);
+		assert_eq!(
+			rows(&conn, "SELECT image, filed_as FROM bills"),
+			["null|null"]
+		);
 		assert_eq!(rows(&conn, "SELECT count(*) FROM asset_valuations"), ["0"]);
 		assert_eq!(rows(&conn, "SELECT count(*) FROM ai_proposals"), ["0"]);
 		assert_eq!(
@@ -169,7 +175,7 @@ mod tests {
 				&conn,
 				"SELECT version, applied_at FROM schema_migrations WHERE version > 1"
 			),
-			["2|7", "3|7", "4|7", "5|7", "6|7", "7|7"]
+			["2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7"]
 		);
 	}
 
@@ -178,7 +184,7 @@ mod tests {
 		let mut conn = v1_file();
 		migrate(&mut conn, 7).unwrap();
 		migrate(&mut conn, 8).unwrap();
-		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["7"]);
+		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["8"]);
 		conn.execute("INSERT INTO schema_migrations VALUES (99, 9)", [])
 			.unwrap();
 		assert!(matches!(

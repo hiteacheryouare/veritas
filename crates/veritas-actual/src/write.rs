@@ -12,7 +12,9 @@ use veritas_domain::{
 	ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag,
 	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
-use veritas_domain::{AssetValuation, FormatPrefs, SettingKey, ValuationCadence, ValuationId};
+use veritas_domain::{
+	AssetValuation, Filing, FormatPrefs, SettingKey, ValuationCadence, ValuationId,
+};
 
 use crate::connection::storage;
 use crate::load::{BUDGET_CELL_PICK, NEXT_DATE_PICK};
@@ -325,6 +327,8 @@ fn schedule_meta_columns(row: &ScheduleMeta) -> Columns {
 		("paused", flag(row.paused)),
 		("display_name", opt_text(row.display_name.as_deref())),
 		("icon", opt_text(row.icon.as_deref())),
+		("image", row.image.clone().map_or(Value::Null, Value::Blob)),
+		("filed_as", opt_text(row.filed_as.map(Filing::stored))),
 	]
 }
 
