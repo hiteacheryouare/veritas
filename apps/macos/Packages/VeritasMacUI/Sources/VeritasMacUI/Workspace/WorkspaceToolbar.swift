@@ -17,7 +17,7 @@ struct WorkspaceToolbar: ToolbarContent {
 			}
 			ToolbarSpacer(.fixed, placement: .primaryAction)
 		}
-		if case .screen(let screen) = model.destination, !screen.siblings.isEmpty {
+		if case .screen(let screen) = model.destination, !screen.siblings.isEmpty, model.pageBack == nil {
 			ToolbarItem(placement: .principal) {
 				SiblingSwitcher(model: model, current: screen)
 			}

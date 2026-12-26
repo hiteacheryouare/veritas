@@ -606,7 +606,7 @@ struct CardNote: Identifiable {
 	var action: (title: String, run: () -> Void)?
 	var show: (() -> Void)?
 
-	private static func unsorted(_ figure: CardFigure, _ envelopes: [CardEnvelope], isExpenses: Bool, dates: CardDates, drill: (String) -> ReportDrill, desk: CardDesk?, format: MoneyFormat) -> CardNote? {
+	@MainActor private static func unsorted(_ figure: CardFigure, _ envelopes: [CardEnvelope], isExpenses: Bool, dates: CardDates, drill: (String) -> ReportDrill, desk: CardDesk?, format: MoneyFormat) -> CardNote? {
 		guard figure.count > 0 else { return nil }
 		let subjects = envelopes.compactMap { envelope in
 			envelope.categoryId.map { KindFixModel.Subject(categoryID: $0, amount: envelope.figure.amount, payments: drill($0)) }
@@ -618,7 +618,7 @@ struct CardNote: Identifiable {
 		)
 	}
 
-	private static func onBudget(_ loans: [CardAccount], drill: (String) -> ReportDrill, desk: CardDesk?, format: MoneyFormat) -> [CardNote] {
+	@MainActor private static func onBudget(_ loans: [CardAccount], drill: (String) -> ReportDrill, desk: CardDesk?, format: MoneyFormat) -> [CardNote] {
 		loans.map { loan in
 			CardNote(
 				id: "onBudget.\(loan.accountId)",

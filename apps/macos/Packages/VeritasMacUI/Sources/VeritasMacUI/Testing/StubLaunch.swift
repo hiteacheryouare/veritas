@@ -275,7 +275,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let reports = StubReports()
 	private let accountStore = StubAccounts()
 	private lazy var valueStore = StubValuations { [accountStore] id in accountStore.accounts.first { $0.id == id }?.name }
-	private lazy var dashboardStore = StubDashboards(reports: reports)
+	private lazy var dashboardStore = StubDashboards(reports: reports, own: StubOwnCards(
+		kind: { [accountStore] in accountStore.storedKind(of: $0) }, bills: { [billStore] in billStore.overview() }, goals: { [budget] in budget.goals }
+	))
 	private let billStore = StubBills()
 	private let ruleStore = StubRules()
 	private let forecastStore = StubForecast()
@@ -879,6 +881,19 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try writable()
 		try dashboardStore.configure(id, config)
 	}
+	func widgetPreview(_ id: String?, kind: WidgetKind, config: WidgetConfig?, today: String) async throws -> DashboardCard {
+		dashboardStore.preview(id, kind, config)
+	}
+	func duplicateWidget(_ id: String) async throws -> String {
+		try writable()
+		return try dashboardStore.duplicate(id)
+	}
+	func moveWidget(_ id: String, toPage page: String) async throws {
+		try writable()
+		try dashboardStore.move(id, toPage: page)
+	}
+	func cardDates(_ period: CardPeriod, today: String) async throws -> CardDates { dashboardStore.own.dates(period) }
+	func envelopeSorting(_ categoryID: String) async throws -> EnvelopeSorting { dashboardStore.own.sorting(categoryID) }
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
 		try StubDashboards.run(widgetID, percentile: percentile)
 	}
