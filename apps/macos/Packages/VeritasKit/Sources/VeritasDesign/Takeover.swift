@@ -640,7 +640,15 @@ struct TakeoverConfirm<Actions: View>: View {
 	let onCancel: (() -> Void)?
 	@ViewBuilder let actions: () -> Actions
 	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(\.takeoverMaxHeight) private var maxHeight
 	@State private var closeID = UUID()
+	@State private var titleHeight: CGFloat = 0
+	@State private var messageHeight: CGFloat = 0
+	@State private var actionsHeight: CGFloat = 0
+
+	private var messageRoom: CGFloat {
+		max(maxHeight - titleHeight - actionsHeight - 2 * Spacing.s3 - 2 * Spacing.s5, 0)
+	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -649,11 +657,18 @@ struct TakeoverConfirm<Actions: View>: View {
 				.foregroundStyle(.textPrimary)
 				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityAddTraits(.isHeader)
+				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
 			if let message {
-				Text(message)
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
-					.fixedSize(horizontal: false, vertical: true)
+				if messageHeight > messageRoom {
+					ScrollView { messageText(message) }
+						.scrollIndicatorsFlash(onAppear: true)
+						.frame(height: messageRoom)
+						.overlay(alignment: .bottom) {
+							Rectangle().fill(Color.separator).frame(height: 1)
+						}
+				} else {
+					messageText(message)
+				}
 			}
 			HStack(spacing: Spacing.s3) {
 				Spacer(minLength: 0)
@@ -673,6 +688,7 @@ struct TakeoverConfirm<Actions: View>: View {
 			}
 			.controlSize(.large)
 			.padding(.top, Spacing.s3)
+			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { actionsHeight = $0 }
 		}
 		.padding(Spacing.s5)
 		.frame(maxWidth: .infinity, alignment: .leading)
@@ -687,6 +703,15 @@ struct TakeoverConfirm<Actions: View>: View {
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("takeover.confirm")
 		.takeoverCloseAction(onCancel == nil ? nil : TakeoverCloseAction(id: closeID) { cancel() })
+	}
+
+	private func messageText(_ message: String) -> some View {
+		Text(message)
+			.font(.text(.body))
+			.foregroundStyle(.textSecondary)
+			.fixedSize(horizontal: false, vertical: true)
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messageHeight = $0 }
 	}
 
 	@ViewBuilder private func cancelButton(_ title: String) -> some View {

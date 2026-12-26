@@ -48,6 +48,35 @@ struct TakeoverFitTests {
 		}
 	}
 
+	/// An export of a budget that uses everything lists more than the smallest window can hold.
+	@Test func aLongConfirmScrollsItsMessageAndKeepsItsButtonsInTheWindow() async {
+		let size = WorkspaceWindow.minimumSize
+		let line = "24 split transactions are written as one row with their total, and the link between them is lost."
+		for (count, scrolls) in [(1, false), (12, true)] {
+			let buttons = Buttons()
+			let window = TakeoverWindow(size: size) {
+				Color.clear.takeoverConfirm(
+					item: .constant(Lines(id: count)),
+					title: { _ in "Before you save Household YNAB.zip" },
+					message: { _ in Array(repeating: line, count: count).joined(separator: "\n\n") }
+				) { _ in
+					ConfirmButton("Save…") {}
+						.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { buttons.frames["Save…"] = $0 }
+				}
+			}
+			defer { window.close() }
+			#expect(await window.until { buttons.frames["Save…"] != nil })
+			await window.settle(0.3)
+			let save = buttons.frames["Save…"] ?? .zero
+			#expect(save.maxY <= window.window.frame.height - 2 * Spacing.s5 + 0.5, "\(count) lines: Save… at \(save) in \(window.window.frame.size)")
+			#expect(window.scrollViews().isEmpty != scrolls, "\(count) lines")
+		}
+	}
+
+	private struct Lines: Identifiable {
+		let id: Int
+	}
+
 	@Test func theCheckFailsADialogThatRunsOffTheCardsTop() {
 		let frame = Real.Frame()
 		let window = CGSize(width: 900, height: 600)
