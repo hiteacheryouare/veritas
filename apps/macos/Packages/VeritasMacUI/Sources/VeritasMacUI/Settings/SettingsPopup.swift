@@ -94,9 +94,8 @@ struct SettingsPopup: View {
 	}
 
 	private var searchField: some View {
-		SearchField("Search settings", text: $query, identifier: "settings.search")
+		SearchField("Search settings", text: $query, identifier: "settings.search", isFocused: $isSearchFocused)
 			.controlSize(.large)
-			.focused($isSearchFocused)
 	}
 
 	@ViewBuilder private var pane: some View {

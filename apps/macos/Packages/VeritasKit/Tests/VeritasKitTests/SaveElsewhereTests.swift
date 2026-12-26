@@ -107,7 +107,166 @@ struct SaveElsewhereTests {
 	}
 
 	@MainActor
-	private func budgetInTheTrash() async throws -> (model: WorkspaceModel, panels: ScratchPanels, binned: URL) {
+	@Test func puttingBackNeverReplacesAFileThatTookItsPlace() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (model, panels, binned) = try await budgetInTheTrash()
+		let home = document("Household")
+		await (try await library.createBudget(Self.named("Cabin"), saveAs: home)).close()
+		let theirs = try Data(contentsOf: home)
+
+		await model.putBackDocument()
+		#expect(model.alert != nil)
+		#expect(model.trouble?.notice == .inTrash(name: "Household"), "the question stays")
+		#expect(try Data(contentsOf: home) == theirs)
+		#expect(FileManager.default.fileExists(atPath: binned.path(percentEncoded: false)))
+		model.alert = nil
+
+		let chosen = document("Household, moved")
+		panels.savesElsewhereAt = chosen
+		await model.saveElsewhere()
+		#expect(model.alert == nil && model.trouble == nil)
+		await model.closeBudget()
+		#expect(try Data(contentsOf: home) == theirs)
+		#expect(try await accounts(in: chosen).contains("Rainy day"))
+	}
+
+	@MainActor
+	@Test func anotherBudgetsFilePutInPlaceOfThisOneIsNeverWrittenOver() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household"), cabin = document("Cabin")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		await (try await library.createBudget(Self.named("Cabin"), saveAs: cabin)).close()
+		let theirs = try Data(contentsOf: cabin)
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: scratch))
+		await model.openDocument(file)
+		let session = try #require(model.session as? CoreBudgetSession)
+
+		try FileManager.default.removeItem(at: file)
+		try FileManager.default.moveItem(at: cabin, to: file)
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		_ = await session.saveDocument()
+		await model.refresh()
+		#expect(model.conflict != nil || model.trouble != nil, "the window asks before anything else")
+		await model.retrySave()
+		_ = await session.saveDocument()
+		#expect(try Data(contentsOf: file) == theirs, "Try Again doesn't write over it either")
+		await model.closeBudget()
+		#expect(try Data(contentsOf: file) == theirs)
+
+		await model.openDocument(file)
+		#expect(try await model.session?.accounts().accounts.map(\.name).contains("Rainy day") == false, "the file opens as the other budget")
+		await model.closeBudget()
+	}
+
+	@MainActor
+	@Test func aSaveSomewhereElseThatFailsKeepsAskingAndLosesNothing() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "Faulty", directoryHint: .isDirectory), files: files, device: "Test Mac")
+		let (model, panels, binned) = try await budgetInTheTrash(library: library)
+		try FileManager.default.removeItem(at: binned)
+		await model.retrySave(quietly: true)
+		let chosen = document("Household, moved")
+		panels.savesElsewhereAt = chosen
+		files.beforeSwap = { throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError) }
+
+		await model.saveElsewhere()
+		#expect(model.alert != nil)
+		#expect(model.trouble?.notice == .deleted(name: "Household") && model.trouble?.isCleared == false)
+		#expect(!FileManager.default.fileExists(atPath: chosen.path(percentEncoded: false)))
+
+		model.alert = nil
+		files.beforeSwap = nil
+		await model.saveElsewhere()
+		#expect(model.alert == nil && model.trouble == nil)
+		await model.closeBudget()
+		#expect(try await accounts(in: chosen, on: library).contains("Rainy day"))
+	}
+
+	@MainActor
+	@Test func openingAnotherBudgetNeverClosesADeletedOneWithoutAsking() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let cabin = document("Cabin")
+		await (try await library.createBudget(Self.named("Cabin"), saveAs: cabin)).close()
+		let (model, _, binned) = try await budgetInTheTrash()
+		try FileManager.default.removeItem(at: binned)
+		await model.retrySave(quietly: true)
+		try #require(model.trouble?.isDeleted == true)
+
+		let zip = scratch.appending(path: "Actual.zip")
+		let ways: [(String, @MainActor @Sendable () async -> Void)] = [
+			("Finder and Open Other", { await model.openDocument(cabin) }),
+			("Open Budget and Open Recent", { await model.openListedBudget(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
+			("the switcher", { await model.switchTo(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
+			("a copy", { await model.openAsCopy(PendingCopy(document: cabin, original: "Cabin")) }),
+			("one another Mac has open", { await model.openLeased(PendingLease(document: cabin, device: "Test Mac 2", since: .now), mode: .readOnly) }),
+			("From Actual", { await model.importActualZip(zip) }),
+			("From YNAB", { await model.createYnabBudget(name: "Cabin 2", request: ExperienceQuestionTests.ynab) }),
+			("a new budget", { await model.createBudget(Self.named("Cabin 3")) })
+		]
+		for (way, open) in ways {
+			let opening = Task { await open() }
+			await eventually { model.isAskingToReplaceDeleted }
+			#expect(model.isAskingToReplaceDeleted, "\(way) asks first")
+			model.answerReplacingDeleted(false)
+			await opening.value
+			let names = try await model.session?.accounts().accounts.map(\.name) ?? []
+			#expect(names.contains("Rainy day"), "\(way): Cancel keeps it open")
+			#expect(model.trouble?.isDeleted == true && model.phase == .open && model.alert == nil, "\(way)")
+		}
+
+		let opening = Task { await model.openDocument(cabin) }
+		await eventually { model.isAskingToReplaceDeleted }
+		model.answerReplacingDeleted(true)
+		await opening.value
+		#expect(try await model.session?.accounts().accounts.map(\.name) == ["Cottage fund"], "Close Budget opens the other one")
+		#expect(model.trouble == nil && !model.isAskingToReplaceDeleted)
+		await model.closeBudget()
+	}
+
+	@MainActor
+	@Test func agreeingOnceIsEnoughForANewBudgetAndTheNextDeletedOneAsksAgain() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (model, _, binned) = try await budgetInTheTrash()
+		// The window hasn't looked since the Trash was emptied.
+		try FileManager.default.removeItem(at: binned)
+		for name in ["Cabin", "Boat"] {
+			let making = Task { await model.createBudget(Self.named(name)) }
+			await eventually { model.isAskingToReplaceDeleted }
+			#expect(model.isAskingToReplaceDeleted, "\(name)")
+			model.answerReplacingDeleted(true)
+			await making.value
+			#expect(!model.isAskingToReplaceDeleted && model.trouble == nil && model.overview?.name == name)
+			let file = try #require(model.overview?.document), gone = trash.appending(path: "\(name).veritas")
+			let session = try #require(model.session as? CoreBudgetSession)
+			_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+			try FileManager.default.moveItem(at: file, to: gone)
+			_ = await session.saveDocument()
+			await model.refresh()
+			#expect(model.trouble != nil)
+			try FileManager.default.removeItem(at: gone)
+		}
+		await model.closeBudget()
+	}
+
+	private static func named(_ name: String) -> NewBudget {
+		NewBudget(
+			name: name, currencyCode: "USD", numberStyle: .commaDot,
+			accounts: [StartingAccount(name: "Cottage fund", type: .checking, balance: 5_000)],
+			hasRetirementPlan: false, hasHealthSavingsAccount: false
+		)
+	}
+
+	private func accounts(in file: URL, on library: CoreBudgetLibrary? = nil) async throws -> [String] {
+		let saved = try await (library ?? self.library).open(document: file, mode: .readOnly)
+		let names = try await saved.accounts().accounts.map(\.name)
+		await saved.close()
+		return names
+	}
+
+	@MainActor
+	private func budgetInTheTrash(library: CoreBudgetLibrary? = nil) async throws -> (model: WorkspaceModel, panels: ScratchPanels, binned: URL) {
+		let library = library ?? self.library
 		let file = document("Household"), binned = trash.appending(path: "Household.veritas")
 		await (try await library.createBudget(Self.household, saveAs: file)).close()
 		let panels = ScratchPanels(folder: scratch)

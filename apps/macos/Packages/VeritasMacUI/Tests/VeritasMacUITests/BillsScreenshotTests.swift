@@ -8,6 +8,7 @@ import VeritasKit
 
 /// The Bills screen on the stub budget, light and dark, into target/screenshots/bills.
 @MainActor
+@Suite(.processGlobals)
 struct BillsScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

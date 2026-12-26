@@ -13,7 +13,7 @@ import VeritasKit
 /// sidebar sits beside the page or under it), at the screenshot's width, and
 /// just past the four-across break, where a card is at its narrowest.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct BillsButtonFitTests {
 	@MainActor final class Frames {
 		var byID: [String: CGRect] = [:]

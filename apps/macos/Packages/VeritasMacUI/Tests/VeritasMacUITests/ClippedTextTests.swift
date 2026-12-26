@@ -193,6 +193,35 @@ struct ClippedTextTests {
 		}
 	}
 
+	@Test func aStatusAndALongTagShareTheFilterRow() async throws {
+		try await Self.withLongNames { workspace in
+			let register = RegisterModel(workspace: workspace, scope: .account(accountId: try #require(workspace.overview?.accounts.first?.id)))
+			await register.load()
+			await register.setFilter {
+				$0.status = .reconciled
+				$0.tag = "reimbursable \(Self.typed)"
+			}
+			let row = RegisterFilters(register: register, search: .constant(""), find: .constant(false)).padding(.horizontal, Spacing.s5)
+			var problems: [String] = []
+			for width in [Self.pageWidth, 1_000 - Size.sidebar - 1] {
+				problems += try await Self.problems("filters-\(Int(width))", row, width: width, height: 100)
+			}
+			#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
+
+			await register.setFilter { $0.tag = nil }
+			let host = NSHostingView(rootView: row.frame(width: Self.pageWidth))
+			let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Self.pageWidth, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+			window.isReleasedWhenClosed = false
+			window.contentView = host
+			defer { window.close() }
+			for (tag, lines) in [(String?.none, 1), ("reimbursable \(Self.typed)", 2), (nil, 1)] {
+				await register.setFilter { $0.tag = tag }
+				for _ in 0..<100 where (host.fittingSize.height > 48) != (lines == 2) { try await Task.sleep(for: .milliseconds(10)) }
+				#expect((host.fittingSize.height > 48) == (lines == 2), "the chips take \(lines) line(s), \(host.fittingSize.height) pt")
+			}
+		}
+	}
+
 	@Test func nothingIsCutOffWithSeveralMonthsOrInDenseRows() async throws {
 		try await Self.withLongNames { workspace in
 			workspace.go(to: .screen(.budget))

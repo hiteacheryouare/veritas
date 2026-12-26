@@ -34,20 +34,70 @@ struct SettingsSearchFocusTests {
 		for row in [1, 3, 2] {
 			let page = contentPixels(in: window)
 			window.click(CGPoint(x: 220, y: 150 + CGFloat(row) * 34))
-			var redrawn = 0
+			var redrawn = 0, most = 0
 			let end = ContinuousClock.now + .milliseconds(700)
 			while ContinuousClock.now < end {
 				window.host.layoutSubtreeIfNeeded()
-				if changes(searchFieldPixels(in: window), field) > Self.caret { redrawn += 1 }
+				let changed = changes(searchFieldPixels(in: window), field)
+				if changed > Self.caret { redrawn += 1 }
+				most = max(most, changed)
 				try await Task.sleep(for: .milliseconds(8))
 			}
 			#expect(contentPixels(in: window) != page, "row \(row) opened its group")
 			#expect(moves.isEmpty, "row \(row): the field kept its focus")
 			#expect(window.window.firstResponder === editor)
-			#expect(redrawn == 0, "row \(row): the field drew the same on every frame, its blinking caret aside")
+			#expect(redrawn == 0, "row \(row): the field drew the same on every frame, its blinking caret aside: \(most) of \(field.count) bytes changed")
 		}
 		window.window.makeFirstResponder(nil)
 		#expect(!moves.isEmpty, "a lost focus is recorded")
+	}
+
+	enum Screen: String, CaseIterable {
+		case register = "Search payees, envelopes or notes"
+		case payees = "Search payees"
+		case banks = "Search banks"
+	}
+
+	/// The list filters as the person types; the field they're typing in keeps its focus and its ring.
+	@Test(arguments: Screen.allCases)
+	func filteringLeavesTheSearchFieldAlone(_ screen: Screen) async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let account = try #require(workspace.overview?.accounts.first)
+		let window = TakeoverWindow {
+			switch screen {
+			case .register: AccountRegisterScreen(workspace: workspace, accountID: account.id)
+			case .payees: PayeesSheet(model: PayeesModel(workspace: workspace))
+			case .banks: AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: account.id), name: account.name)
+			}
+		}
+		defer { window.close() }
+		let find = { TakeoverWindow.textField(in: window.host) { $0.placeholderString == screen.rawValue } }
+		try #require(await window.until { find() != nil }, "\(screen) has its search field")
+		await window.settle(0.5)
+		try await window.focusField(screen.rawValue)
+		let box = try #require(find()).convert(try #require(find()).bounds, to: window.host).insetBy(dx: -30, dy: -12)
+		await window.settle(0.5)
+		let editor = try #require(window.window.firstResponder)
+		var moves = 0
+		let watching = window.window.observe(\.firstResponder) { _, _ in MainActor.assumeIsolated { moves += 1 } }
+		defer { watching.invalidate() }
+
+		for letter in ["a", "r"] {
+			try await window.type(letter)
+			let field = pixels(at: box, in: window)
+			#expect(!field.isEmpty)
+			var most = 0
+			let end = ContinuousClock.now + .milliseconds(700)
+			while ContinuousClock.now < end {
+				window.host.layoutSubtreeIfNeeded()
+				most = max(most, changes(pixels(at: box, in: window), field))
+				try await Task.sleep(for: .milliseconds(8))
+			}
+			#expect(most <= Self.caret, "\(screen): \(most) of \(field.count) bytes changed while it filtered")
+			#expect(moves == 0, "\(screen): the field kept its focus")
+			#expect(window.window.firstResponder === editor)
+		}
 	}
 
 	/// More bytes than a caret changes as it blinks. The flicker changed over 5,000.
@@ -64,7 +114,11 @@ struct SettingsSearchFocusTests {
 
 	private func pixels(_ rect: CGRect, in window: TakeoverWindow) -> Data {
 		let host = window.host
-		let area = host.isFlipped ? rect : CGRect(x: rect.minX, y: host.bounds.height - rect.maxY, width: rect.width, height: rect.height)
+		return pixels(at: host.isFlipped ? rect : CGRect(x: rect.minX, y: host.bounds.height - rect.maxY, width: rect.width, height: rect.height), in: window)
+	}
+
+	private func pixels(at area: CGRect, in window: TakeoverWindow) -> Data {
+		let host = window.host
 		guard let bitmap = host.bitmapImageRepForCachingDisplay(in: area) else { return Data() }
 		host.cacheDisplay(in: area, to: bitmap)
 		return bitmap.bitmapData.map { Data(bytes: $0, count: bitmap.bytesPerRow * bitmap.pixelsHigh) } ?? Data()

@@ -17,6 +17,7 @@ public final class NoticeDismissals {
 	}
 
 	public static let backup = "backupBanner"
+	public static let backupFolderUnavailable = "backupFolderUnavailableBanner"
 	public static let schedules = "scheduleBanner"
 	public static let snapshots = "snapshotBanner"
 

@@ -2776,9 +2776,10 @@ final class ManualLeaseClock: @unchecked Sendable {
 /// The other Mac saves again and again while this window refreshes from
 /// every direction, so reloads run inside refreshes and the reopen calls
 /// refresh() from inside one. A refresh that waited on itself hung here.
+/// That wait never ends, so the limit only has to be longer than a crowded Mac needs.
 extension DocumentConflictTests {
 	@MainActor
-	@Test(.serialized, .timeLimit(.minutes(2)), arguments: 1...8)
+	@Test(.serialized, .timeLimit(.minutes(10)), arguments: 1...8)
 	func aReloadStormShowsEveryOtherMacSaveAndNeverHangs(seed: UInt64) async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()

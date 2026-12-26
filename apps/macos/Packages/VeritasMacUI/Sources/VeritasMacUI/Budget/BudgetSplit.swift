@@ -184,6 +184,7 @@ struct BudgetSplit: View {
 	}
 
 	private func save() {
+		guard !NSEvent.isRepeatClick(NSApp.currentEvent) else { return }
 		Task { await model.save() }
 	}
 

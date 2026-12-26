@@ -158,6 +158,16 @@ struct TransferTests {
 		#expect(draft.categoryId == nil)
 	}
 
+	@Test func savingAMoveTwiceWritesItOnce() async {
+		let model = await move(to: "savings", amount: "200.00")
+		async let first = model.save()
+		async let second = model.save()
+		let saved = await [first, second]
+		#expect(saved.filter { $0 }.count == 1 && session.commands.count == 1)
+		#expect(await !model.save(), "nor while the dialog is still closing")
+		#expect(session.commands.count == 1)
+	}
+
 	@Test func theSameAccountOnBothEndsCantBeSaved() async {
 		let model = await move(to: "checking", amount: "10.00")
 		#expect(!model.canSave)
@@ -443,6 +453,13 @@ struct TransferTests {
 			#expect(!register.hasGraph, "one day is no line")
 			await register.setFilter { $0.from = "2026-12-01"; $0.to = "2026-12-26" }
 			#expect(register.hasGraph && session.historyAsked == ["checking 2026-12-01...2026-12-26"])
+
+			session.historyAsked = []
+			await register.setFilter { $0.from = "2026-12-01"; $0.to = "2026-12-31" }
+			#expect(register.hasGraph && session.historyAsked == ["checking 2026-12-01...2026-12-26"], "this month stops today")
+			#expect(register.filter.to == "2026-12-31", "and the list keeps the whole month")
+			await register.setFilter { $0.from = "2027-01-01"; $0.to = "2027-01-31" }
+			#expect(!register.hasGraph && register.history == nil, "a month still to come has no graph")
 		}
 	}
 

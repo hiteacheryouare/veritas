@@ -99,8 +99,8 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 
 /// What a Details hides. Opening or closing one is remembered for its kind, across every page.
 public enum DetailsKind: String, CaseIterable, Sendable {
-	case suggestion
 	case clearing
+	case suggestion
 
 	public var storageKey: String { "details.\(rawValue)" }
 
