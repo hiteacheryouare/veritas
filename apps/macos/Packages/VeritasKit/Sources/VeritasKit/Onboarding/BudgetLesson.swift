@@ -26,20 +26,13 @@ public final class BudgetLesson: Identifiable {
 		case keepLeftovers, sweepLeftovers
 	}
 
-	/// What the step's consequence sentence can quote: the board before the choice and after it.
-	public struct Scene: Equatable, Sendable {
-		public let start: LessonBoard
-		public let end: LessonBoard
-
-		/// How much budget the choice took out of an envelope.
-		public func taken(from envelope: LessonEnvelope) -> Int64 { start.available(envelope) - end.available(envelope) }
-	}
-
 	public private(set) var step = Step.payday
 	public private(set) var choices: [Step: Choice] = [:]
 	/// The board as the step began, before anything was chosen.
 	public var start: LessonBoard? { starts[step] }
 	public private(set) var board: LessonBoard?
+	/// What the step's consequence sentence can quote, once something is chosen.
+	public private(set) var scene: LessonScene?
 	/// The envelopes filled by hand in the first step.
 	public private(set) var placed: Set<LessonEnvelope> = []
 	/// The core couldn't run the sample budget, so there's no board to show.
@@ -75,11 +68,6 @@ public final class BudgetLesson: Identifiable {
 		return board.changes(from: start)
 	}
 
-	public var scene: Scene? {
-		guard choice != nil, let start, let board else { return nil }
-		return Scene(start: start, end: board)
-	}
-
 	/// The first step's paycheck can be dragged into envelopes while it has somewhere to go.
 	public func accepts(_ envelope: LessonEnvelope) -> Bool {
 		step == .payday && choice == nil && board != nil && Self.share(of: envelope) != nil && !placed.contains(envelope)
@@ -111,9 +99,11 @@ public final class BudgetLesson: Identifiable {
 			guard let budget = lesson.budget, lesson.accepts(envelope), let share = Self.share(of: envelope) else { return }
 			lesson.choiceChanges[.payday, default: 0] += try await budget.make([.assign(share, envelope)])
 			let board = try await budget.board(in: LessonBudget.may)
+			let scene = board.isAssigned ? try lesson.start.map { try LessonScene(from: $0, to: board) } : nil
 			lesson.placed.insert(envelope)
 			lesson.board = board
 			if board.isAssigned { lesson.choices[.payday] = .spread }
+			lesson.scene = scene
 		}
 	}
 
@@ -133,8 +123,10 @@ public final class BudgetLesson: Identifiable {
 			lesson.choiceChanges[lesson.step] = 0
 			lesson.eventChanges[lesson.step] = 0
 			let board = try await budget.board(in: Self.month(of: previous))
+			let scene = lesson.choices[previous] == nil ? nil : try lesson.starts[previous].map { try LessonScene(from: $0, to: board) }
 			lesson.step = previous
 			lesson.board = board
+			lesson.scene = scene
 		}
 	}
 
@@ -147,9 +139,11 @@ public final class BudgetLesson: Identifiable {
 		let kept = choices[next]
 		if let kept { choiceChanges[next] = try await budget.make(Self.moves(for: kept)) }
 		let board = kept == nil ? start : try await budget.board(in: Self.month(of: next))
+		let scene = kept == nil ? nil : try LessonScene(from: start, to: board)
 		starts[next] = start
 		step = next
 		self.board = board
+		self.scene = scene
 	}
 
 	private func play(_ choice: Choice, in budget: LessonBudget) async throws {
@@ -157,9 +151,11 @@ public final class BudgetLesson: Identifiable {
 		choiceChanges[step] = 0
 		choiceChanges[step] = try await budget.make(Self.moves(for: choice))
 		let board = try await budget.board(in: Self.month(of: step))
+		let scene = try start.map { try LessonScene(from: $0, to: board) }
 		placed = []
 		choices[step] = choice
 		self.board = board
+		self.scene = scene
 	}
 
 	/// One thing at a time, in the order asked for, so a quick second pick plays from the same start as the first.
@@ -192,7 +188,7 @@ public final class BudgetLesson: Identifiable {
 	}
 
 	private static func options(at step: Step, start: LessonBoard) -> [Choice] {
-		guard step == .repair, start.toBudget >= carRepair - start.available(.car) else { return choices(at: step) }
+		guard step == .repair, start.toBudget >= start.neededForRepair else { return choices(at: step) }
 		return [.repairFromSavings, .repairFromEveryday, .repairFromToBudget]
 	}
 

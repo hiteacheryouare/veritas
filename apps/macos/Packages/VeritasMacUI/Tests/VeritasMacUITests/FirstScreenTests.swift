@@ -118,6 +118,42 @@ struct FirstScreenTests {
 		#expect(lesson.choices[.payday] == first)
 	}
 
+	/// VoiceOver presses the tile without a click, so no gesture sees it.
+	@Test func pressingTheAnswerAlreadyChosenWithVoiceOverMakesReturnGoOn() async throws {
+		let lesson = BudgetLesson()
+		let window = TakeoverWindow(size: CGSize(width: 1000, height: 1100)) { LessonReplayView(lesson: lesson, close: {}) }
+		defer { window.close() }
+		#expect(await window.until { lesson.start != nil && window.window.firstResponder !== window.window })
+		await window.settle(0.3)
+		let first = lesson.options[0]
+		let tile = "onboarding.lesson.choice.\(first.rawValue)"
+		try await ConfirmButtonPressTests.press(tile, in: window)
+		try #require(await window.until { lesson.choice == first })
+		await window.settle(0.3)
+		await window.press(.down)
+		try await ConfirmButtonPressTests.press(tile, in: window)
+		await window.settle(0.2)
+		await window.press(.return)
+		#expect(await window.until(10) { !lesson.isFirstStep }, "the arrow's tile is forgotten")
+		#expect(lesson.choices[.payday] == first)
+	}
+
+	@Test func voiceOverHearsEachNewStepAndWhatAChoiceDid() async throws {
+		let lesson = BudgetLesson()
+		await lesson.begin()
+		#expect(LessonView.spoken(lesson, isNewStep: false) == nil)
+		await lesson.pick(.untilPayday)
+		let picked = try #require(LessonView.spoken(lesson, isNewStep: false))
+		#expect(picked.hasPrefix("All ") && picked.contains("Groceries $280.00."), "\(picked)")
+		await lesson.next()
+		let arrived = try #require(LessonView.spoken(lesson, isNewStep: true))
+		#expect(arrived.hasPrefix("The electric bill is here. Rent went out on the 3rd."), "\(arrived)")
+		await lesson.pick(.billFromSavings)
+		await lesson.back()
+		let returned = try #require(LessonView.spoken(lesson, isNewStep: true))
+		#expect(returned.hasPrefix(LessonWords.headline(.payday)) && returned.contains(picked), "going back says the choice made there")
+	}
+
 	/// The sample's To Budget and envelopes are the money in its accounts, as a real budget's would be.
 	@Test func theSampleAddsUp() {
 		let accounts = SampleBudget.accounts.reduce(0) { $0 + $1.balance }

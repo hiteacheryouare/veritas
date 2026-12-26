@@ -53,7 +53,10 @@ struct LessonView: View {
 		.motion(.fast, value: lesson.step)
 		.onChange(of: lesson.step) { isPointing = false }
 		.task { await lesson.begin() }
-		.onChange(of: lesson.scene) { _, scene in announce(scene) }
+		.onChange(of: Moment(step: lesson.step, scene: lesson.scene)) { old, new in
+			guard let spoken = Self.spoken(lesson, isNewStep: old.step != new.step) else { return }
+			AccessibilityNotification.Announcement(spoken).post()
+		}
 	}
 
 	private var words: some View {
@@ -89,13 +92,11 @@ struct LessonView: View {
 		AnswerGroup(
 			LessonWords.headline(lesson.step), answers: lesson.options, chosen: lesson.choice, columns: 1, asksToConfirm: true, isPointing: $isPointing,
 			choose: { choice in Task { await lesson.pick(choice) } }
-		) { choice in
+		) { choice, pick in
 			AnswerTile(
 				LessonWords.title(choice), line: LessonWords.line(choice), isSelected: lesson.choice == choice,
-				identifier: "onboarding.lesson.choice.\(choice.rawValue)", height: OnboardingLayout.choiceHeight
-			) {
-				Task { await lesson.pick(choice) }
-			}
+				identifier: "onboarding.lesson.choice.\(choice.rawValue)", height: OnboardingLayout.choiceHeight, action: pick
+			)
 		}
 	}
 
@@ -137,12 +138,25 @@ struct LessonView: View {
 		Task { await lesson.next() }
 	}
 
-	private func announce(_ scene: BudgetLesson.Scene?) {
-		guard let scene, let choice = lesson.choice else { return }
+	private struct Moment: Equatable {
+		let step: BudgetLesson.Step
+		let scene: LessonScene?
+	}
+
+	/// What VoiceOver says when the story moves: the new step's words, then what the choice did if one is made.
+	static func spoken(_ lesson: BudgetLesson, isNewStep: Bool) -> String? {
+		guard let start = lesson.start else { return nil }
+		let arrival = isNewStep ? [LessonWords.headline(lesson.step), LessonWords.situation(lesson.step, start: start, money: money)] : []
+		let words = arrival + outcome(of: lesson)
+		return words.isEmpty ? nil : words.map { $0.hasSuffix(".") ? $0 : "\($0)." }.joined(separator: " ")
+	}
+
+	private static func outcome(of lesson: BudgetLesson) -> [String] {
+		guard let scene = lesson.scene, let choice = lesson.choice else { return [] }
 		let figures = LessonEnvelope.allCases.filter(lesson.changed.contains).map { envelope in
-			"\(LessonWords.name(envelope)) \(Self.money.currency(scene.end.available(envelope)))"
+			"\(LessonWords.name(envelope)) \(money.currency(scene.end.available(envelope)))"
 		}
-		AccessibilityNotification.Announcement(([LessonWords.consequence(choice, scene: scene, money: Self.money)] + figures).joined(separator: ". ")).post()
+		return [LessonWords.consequence(choice, scene: scene, money: money)] + figures
 	}
 }
 

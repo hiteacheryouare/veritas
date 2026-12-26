@@ -19,6 +19,8 @@ public struct LessonBoard: Equatable, Sendable {
 		public let envelope: LessonEnvelope
 		public let budgeted: Int64
 		public let available: Int64
+		/// How far below zero the envelope is, or 0.
+		public let short: Int64
 		public let fill: Double
 		public let tone: MoneyTone
 
@@ -27,6 +29,16 @@ public struct LessonBoard: Equatable, Sendable {
 
 	public let rows: [Row]
 	public let toBudget: Int64
+	/// How far below zero To Budget is, or 0.
+	public let toBudgetShort: Int64
+	/// What all the envelopes below zero are short together.
+	public let totalShort: Int64
+	/// What Utilities still needs for the electric bill, Car Repairs for the
+	/// repair and Rent for June's, and how much less than June's rent To Budget is.
+	public let neededForBill: Int64
+	public let neededForRepair: Int64
+	public let neededForRent: Int64
+	public let toBudgetUnderRent: Int64
 	public let isAssigned: Bool
 	public let checking: Int64
 
@@ -34,9 +46,59 @@ public struct LessonBoard: Equatable, Sendable {
 		rows.first { $0.envelope == envelope }?.available ?? 0
 	}
 
+	public func short(_ envelope: LessonEnvelope) -> Int64 {
+		rows.first { $0.envelope == envelope }?.short ?? 0
+	}
+
 	/// The envelopes that read differently on `other`.
 	public func changes(from other: LessonBoard) -> Set<LessonEnvelope> {
 		Set(zip(rows, other.rows).filter { $0 != $1 }.map(\.0.envelope))
+	}
+}
+
+/// What a choice moved: the board before it and after it, and the core's differences between them.
+public struct LessonScene: Equatable, Sendable {
+	public let start: LessonBoard
+	public let end: LessonBoard
+	private let taken: [LessonEnvelope: Int64]
+	public let addedToSavings: Int64
+	public let takenFromToBudget: Int64
+	/// What Groceries and Fun Money gave up together.
+	public let leftoversMoved: Int64
+
+	init(from start: LessonBoard, to end: LessonBoard) throws {
+		self.start = start
+		self.end = end
+		taken = try Dictionary(uniqueKeysWithValues: LessonEnvelope.allCases.map {
+			($0, try LessonSums.difference(start.available($0), end.available($0)))
+		})
+		addedToSavings = try LessonSums.difference(end.available(.savings), start.available(.savings))
+		takenFromToBudget = try LessonSums.difference(start.toBudget, end.toBudget)
+		leftoversMoved = try LessonSums.total([taken[.groceries] ?? 0, taken[.fun] ?? 0])
+	}
+
+	/// How much budget the choice took out of an envelope.
+	public func taken(from envelope: LessonEnvelope) -> Int64 { taken[envelope] ?? 0 }
+}
+
+/// The amounts the lesson's sentences need beside the sheet's own, worked out by the core as a formula in an amount field is.
+enum LessonSums {
+	static func difference(_ amount: Int64, _ other: Int64) throws -> Int64 {
+		try evaluateAmount(text: "\(term(amount))-\(term(other))", style: .commaDot)
+	}
+
+	static func total(_ amounts: [Int64]) throws -> Int64 {
+		guard !amounts.isEmpty else { return 0 }
+		return try evaluateAmount(text: amounts.map(term).joined(separator: "+"), style: .commaDot)
+	}
+
+	/// How far below zero an amount is, or 0.
+	static func short(_ amount: Int64) throws -> Int64 {
+		amount < 0 ? try difference(0, amount) : 0
+	}
+
+	private static func term(_ amount: Int64) throws -> String {
+		"(\(try amountEditText(amount: amount, style: .commaDot)))"
 	}
 }
 
@@ -142,13 +204,26 @@ actor LessonBudget {
 	func board(in month: Month) async throws -> LessonBoard {
 		let sheet = try await Self.sheet(of: session, in: month)
 		let rows = Dictionary(sheet.groups.flatMap(\.envelopes).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+		let lines = try LessonEnvelope.allCases.compactMap { envelope in
+			try envelopes[envelope].flatMap { rows[$0] }.map { row in
+				LessonBoard.Row(
+					envelope: envelope, budgeted: row.budgeted, available: row.available, short: try LessonSums.short(row.available),
+					fill: row.fill, tone: row.tone
+				)
+			}
+		}
+		func needed(_ cost: Int64, in envelope: LessonEnvelope) throws -> Int64 {
+			try LessonSums.difference(cost, lines.first { $0.envelope == envelope }?.available ?? 0)
+		}
 		return LessonBoard(
-			rows: LessonEnvelope.allCases.compactMap { envelope in
-				envelopes[envelope].flatMap { rows[$0] }.map { row in
-					LessonBoard.Row(envelope: envelope, budgeted: row.budgeted, available: row.available, fill: row.fill, tone: row.tone)
-				}
-			},
+			rows: lines,
 			toBudget: sheet.toBudget,
+			toBudgetShort: try LessonSums.short(sheet.toBudget),
+			totalShort: try LessonSums.total(lines.map(\.short)),
+			neededForBill: try needed(BudgetLesson.electricBill, in: .utilities),
+			neededForRepair: try needed(BudgetLesson.carRepair, in: .car),
+			neededForRent: try needed(BudgetLesson.rent, in: .rent),
+			toBudgetUnderRent: try LessonSums.difference(BudgetLesson.rent, sheet.toBudget),
 			isAssigned: sheet.allAssigned,
 			checking: try await session.accounts().accounts.first { $0.id == checking }?.total ?? 0
 		)

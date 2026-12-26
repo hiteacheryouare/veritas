@@ -46,6 +46,8 @@ struct BudgetLessonTests {
 				let path = "\(lesson.choices.sorted { $0.key.rawValue < $1.key.rawValue }.map(\.value.rawValue))"
 				#expect(lesson.start == start, "\(path) starts where the step did")
 				let scene = try #require(lesson.scene)
+				#expect(scene.start == start && scene.end == board, "\(path)")
+				checkSums(of: scene, on: path)
 				said[step, default: []].insert("  \(choice.rawValue)  \(LessonWords.consequence(choice, scene: scene, money: money))")
 				#expect(board.rows.reduce(board.toBudget) { $0 + $1.available } == board.checking, "\(path)")
 				#expect(board.available(.savings) >= 0 && board.available(.fun) >= 0, "\(path) never takes more than an envelope holds")
@@ -90,6 +92,24 @@ struct BudgetLessonTests {
 		let target = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../../../target", directoryHint: .isDirectory).standardizedFileURL
 		try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
 		try Data(script.joined(separator: "\n\n").utf8).write(to: target.appending(path: "lesson-script.txt"))
+	}
+
+	/// The core's differences against the test's own.
+	private func checkSums(of scene: LessonScene, on path: String) {
+		let (start, end) = (scene.start, scene.end)
+		for envelope in LessonEnvelope.allCases {
+			#expect(scene.taken(from: envelope) == start.available(envelope) - end.available(envelope), "\(path)")
+			#expect(end.short(envelope) == max(0, -end.available(envelope)), "\(path)")
+		}
+		#expect(scene.addedToSavings == end.available(.savings) - start.available(.savings), "\(path)")
+		#expect(scene.takenFromToBudget == start.toBudget - end.toBudget, "\(path)")
+		#expect(scene.leftoversMoved == scene.taken(from: .groceries) + scene.taken(from: .fun), "\(path)")
+		#expect(end.toBudgetShort == max(0, -end.toBudget), "\(path)")
+		#expect(end.totalShort == end.rows.reduce(0) { $0 + max(0, -$1.available) }, "\(path)")
+		#expect(end.neededForBill == BudgetLesson.electricBill - end.available(.utilities), "\(path)")
+		#expect(end.neededForRepair == BudgetLesson.carRepair - end.available(.car), "\(path)")
+		#expect(end.neededForRent == BudgetLesson.rent - end.available(.rent), "\(path)")
+		#expect(end.toBudgetUnderRent == BudgetLesson.rent - end.toBudget, "\(path)")
 	}
 
 	@Test func droppingThePaycheckOnEachEnvelopeIsTheSpreadChoice() async throws {

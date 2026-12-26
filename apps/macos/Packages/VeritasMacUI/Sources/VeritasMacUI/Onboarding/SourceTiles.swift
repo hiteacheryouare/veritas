@@ -12,13 +12,11 @@ struct SourceTiles: View {
 	let open: (OnboardingFlow.Source) -> Void
 
 	var body: some View {
-		AnswerGroup(OnboardingWords.Source.title, answers: sources, chosen: chosen, columns: 2, choose: choose) { source in
+		AnswerGroup(OnboardingWords.Source.title, answers: sources, chosen: chosen, columns: 2, choose: choose) { source, pick in
 			AnswerTile(
 				OnboardingWords.Source.title(source), line: OnboardingWords.Source.line(source), symbol: source.symbol,
-				isSelected: chosen == source, identifier: identifier(source)
-			) {
-				choose(source)
-			}
+				isSelected: chosen == source, identifier: identifier(source), action: pick
+			)
 			.simultaneousGesture(TapGesture(count: 2).onEnded { open(source) })
 		}
 	}
@@ -37,12 +35,13 @@ struct AnswerGroup<Answer: Hashable, Tile: View>: View {
 	/// An arrow has moved off the choice, so Return means this tile and not the step's button.
 	let isPointing: Binding<Bool>
 	let choose: (Answer) -> Void
-	@ViewBuilder let tile: (Answer) -> Tile
+	/// The tile's action is the second argument, so a click, a key and VoiceOver all choose the same way.
+	@ViewBuilder let tile: (Answer, @escaping () -> Void) -> Tile
 	@Environment(\.stepReveal) private var reveal
 	@FocusState private var isFocused: Bool
 	@State private var pointedAt: Answer?
 
-	init(_ question: String, answers: [Answer], chosen: Answer?, columns: Int, asksToConfirm: Bool = false, isPointing: Binding<Bool> = .constant(false), choose: @escaping (Answer) -> Void, @ViewBuilder tile: @escaping (Answer) -> Tile) {
+	init(_ question: String, answers: [Answer], chosen: Answer?, columns: Int, asksToConfirm: Bool = false, isPointing: Binding<Bool> = .constant(false), choose: @escaping (Answer) -> Void, @ViewBuilder tile: @escaping (Answer, @escaping () -> Void) -> Tile) {
 		self.question = question
 		self.answers = answers
 		self.chosen = chosen
@@ -58,8 +57,7 @@ struct AnswerGroup<Answer: Hashable, Tile: View>: View {
 	var body: some View {
 		LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s3), count: columns), alignment: .leading, spacing: Spacing.s3) {
 			ForEach(answers, id: \.self) { answer in
-				tile(answer)
-					.simultaneousGesture(TapGesture().onEnded { pointedAt = nil })
+				tile(answer) { pick(answer) }
 					.overlay {
 						RoundedRectangle(cornerRadius: Radius.section + 2 * Spacing.s0)
 							.strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: Spacing.s0)
@@ -92,6 +90,12 @@ struct AnswerGroup<Answer: Hashable, Tile: View>: View {
 		.onChange(of: pointedAt != nil && pointedAt != chosen) { _, isOff in isPointing.wrappedValue = isOff }
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(question)
+	}
+
+	/// The arrow's tile is forgotten, even when this one was chosen already.
+	private func pick(_ answer: Answer) {
+		pointedAt = nil
+		choose(answer)
 	}
 
 	/// The answer an arrow key reaches. Nothing chosen starts at the first.

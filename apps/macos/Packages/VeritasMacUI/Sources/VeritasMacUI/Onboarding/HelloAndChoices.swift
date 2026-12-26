@@ -55,13 +55,11 @@ struct ExperienceStep: View {
 	var body: some View {
 		StepScroll {
 			StepHeading(title: OnboardingWords.Experience.title, line: flow.isImport ? OnboardingWords.Experience.importLine : OnboardingWords.Experience.line)
-			AnswerGroup(OnboardingWords.Experience.title, answers: OnboardingFlow.Experience.allCases, chosen: flow.experience, columns: 2, choose: flow.choose(experience:)) { experience in
+			AnswerGroup(OnboardingWords.Experience.title, answers: OnboardingFlow.Experience.allCases, chosen: flow.experience, columns: 2, choose: flow.choose(experience:)) { experience, pick in
 				AnswerTile(
 					OnboardingWords.Experience.title(experience), line: OnboardingWords.Experience.line(experience, isImport: flow.isImport),
-					isSelected: flow.experience == experience, identifier: "onboarding.experience.\(String(describing: experience))"
-				) {
-					flow.choose(experience: experience)
-				}
+					isSelected: flow.experience == experience, identifier: "onboarding.experience.\(String(describing: experience))", action: pick
+				)
 			}
 			.disabled(flow.isWaitingForBudget)
 		} actions: {

@@ -52,23 +52,23 @@ public enum LessonWords {
 		case .bill:
 			let kept = start.available(.utilities)
 			let utilities = kept > 0
-				? "Utilities has \(text(kept)), so you need \(text(BudgetLesson.electricBill - kept)) more, and the rest of the \(text(start.checking)) in Checking is already kept for other things."
+				? "Utilities has \(text(kept)), so you need \(text(start.neededForBill)) more, and the rest of the \(text(start.checking)) in Checking is already kept for other things."
 				: "Utilities has nothing in it, and the \(text(start.checking)) in Checking is already kept for other things."
 			return "Rent went out on the 3rd. Now \(text(BudgetLesson.electricBill)) for electricity is due on the 12th, and you don't get paid again until the 15th. \(utilities)"
 		case .groceries:
-			return "It cost \(text(short(.groceries, on: start))) more than Groceries had left, so that envelope is below zero. Checking still has \(text(start.checking)), but you're keeping that for other things. The \(text(short(.groceries, on: start))) has to come from somewhere."
+			return "It cost \(text(start.short(.groceries))) more than Groceries had left, so that envelope is below zero. Checking still has \(text(start.checking)), but you're keeping that for other things. The \(text(start.short(.groceries))) has to come from somewhere."
 		case .secondPayday:
-			let behind = [LessonEnvelope.utilities, .groceries].filter { short($0, on: start) > 0 }
+			let behind = [LessonEnvelope.utilities, .groceries].filter { start.short($0) > 0 }
 			let arrived = "Another \(text(start.toBudget)) is in To Budget."
 			let rent = text(BudgetLesson.rent)
 			guard !behind.isEmpty else {
 				return "\(arrived) It can go to the rest of May, start on June's \(rent) rent, or wait until you decide."
 			}
-			let covered = text(behind.reduce(0) { $0 + short($1, on: start) })
+			let covered = text(start.totalShort)
 			return "\(arrived) \(behind.map(name).joined(separator: " and ")) \(behind.count == 1 ? "is" : "are") below zero, so each choice below puts \(covered) \(behind.count == 1 ? "there" : "into them") first. The rest can go to May, start on June's \(rent) rent, or wait until you decide."
 		case .repair:
 			let kept = start.available(.car)
-			let missing = BudgetLesson.carRepair - kept
+			let missing = start.neededForRepair
 			let sources = start.toBudget >= missing
 				? "can come from another envelope or from the \(text(start.toBudget)) waiting in To Budget."
 				: "has to come from somewhere."
@@ -83,7 +83,7 @@ public enum LessonWords {
 			default: nil
 			}
 			let toBudget: String? = if start.toBudget < 0 {
-				"To Budget starts June \(text(-start.toBudget)) below zero because the car repair was never covered, so your next paycheck has that much less to assign."
+				"To Budget starts June \(text(start.toBudgetShort)) below zero because the car repair was never covered, so your next paycheck has that much less to assign."
 			} else if start.toBudget > 0 {
 				"To Budget has \(text(start.toBudget)) you haven't decided on, and June's rent isn't set aside yet."
 			} else {
@@ -131,7 +131,7 @@ public enum LessonWords {
 	}
 
 	/// What the choice did, in one sentence, costs included. No choice is wrong.
-	public static func consequence(_ choice: BudgetLesson.Choice, scene: BudgetLesson.Scene, money: MoneyFormat) -> String {
+	public static func consequence(_ choice: BudgetLesson.Choice, scene: LessonScene, money: MoneyFormat) -> String {
 		func text(_ amount: Int64) -> String { figure(amount, money) }
 		func left(in envelope: LessonEnvelope) -> String { text(scene.end.available(envelope)) }
 		func taken(from envelope: LessonEnvelope) -> String { text(scene.taken(from: envelope)) }
@@ -148,25 +148,25 @@ public enum LessonWords {
 		case .billFromGroceries:
 			return "You moved \(taken(from: .groceries)) from Groceries to Utilities and the bill is paid, which leaves \(left(in: .groceries)) for food until the 15th."
 		case .billLeft:
-			let gap = text(short(.utilities, on: scene.end))
-			let isWholeBill = short(.utilities, on: scene.end) == BudgetLesson.electricBill
+			let gap = text(scene.end.short(.utilities))
+			let isWholeBill = scene.end.short(.utilities) == BudgetLesson.electricBill
 			return "The bill is paid, but \(isWholeBill ? "all \(gap)" : "\(gap) of it") was money meant for other envelopes, so Utilities is that much below zero, and if you don't cover it by the end of May, June's To Budget starts \(gap) lower."
 		case .groceriesFromFun:
 			return "You moved \(taken(from: .fun)) from Fun Money to Groceries, which leaves \(left(in: .fun)) for fun, and Checking didn't change because you only changed the plan."
 		case .groceriesFromSavings:
 			return "You moved \(taken(from: .savings)) from Savings to Groceries, which leaves \(left(in: .savings)) saved, and Checking didn't change because you only changed the plan."
 		case .groceriesLeft:
-			let groceries = short(.groceries, on: scene.end)
-			let utilities = short(.utilities, on: scene.end)
+			let groceries = scene.end.short(.groceries)
+			let utilities = scene.end.short(.utilities)
 			return utilities > 0
-				? "Groceries is \(text(groceries)) below zero and Utilities is \(text(utilities)) below, and if you don't cover them by the end of May, June's To Budget starts \(text(groceries + utilities)) lower."
+				? "Groceries is \(text(groceries)) below zero and Utilities is \(text(utilities)) below, and if you don't cover them by the end of May, June's To Budget starts \(text(scene.end.totalShort)) lower."
 				: "Groceries stays \(text(groceries)) below zero, and if you don't cover that by the end of May, June's To Budget starts \(text(groceries)) lower."
 		case .nextRent:
 			return "June's \(left(in: .rent)) rent is all set aside, which makes the rest of May tighter, with \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun."
 		case .halfRent:
-			return "\(left(in: .rent)) of June's rent is set aside and \(text(BudgetLesson.rent - scene.end.available(.rent))) isn't yet, while Savings got \(text(-scene.taken(from: .savings))) and the rest of May has \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun."
+			return "\(left(in: .rent)) of June's rent is set aside and \(text(scene.end.neededForRent)) isn't yet, while Savings got \(text(scene.addedToSavings)) and the rest of May has \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun."
 		case .onlyMay:
-			return "The rest of May has \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun, Savings got \(text(-scene.taken(from: .savings))), and \(text(scene.end.toBudget)) waits in To Budget, so June's rent isn't set aside yet."
+			return "The rest of May has \(left(in: .groceries)) for groceries and \(left(in: .fun)) for fun, Savings got \(text(scene.addedToSavings)), and \(text(scene.end.toBudget)) waits in To Budget, so June's rent isn't set aside yet."
 		case .repairFromSavings:
 			return "You moved \(taken(from: .savings)) from Savings to Car Repairs and the car is fixed, which leaves \(left(in: .savings)) saved."
 		case .repairFromEveryday:
@@ -177,15 +177,15 @@ public enum LessonWords {
 			return "You moved \(taken(from: .fun)) from Fun Money and \(taken(from: .groceries)) from Groceries, so the last week of May has nothing for fun and \(left(in: .groceries)) for food."
 		case .repairFromToBudget:
 			let waiting = scene.end.toBudget
-			return "You moved \(text(scene.start.toBudget - waiting)) from To Budget to Car Repairs and the car is fixed, which leaves \(text(waiting)) waiting, \(text(BudgetLesson.rent - waiting)) less than June's rent."
+			return "You moved \(text(scene.takenFromToBudget)) from To Budget to Car Repairs and the car is fixed, which leaves \(text(waiting)) waiting, \(text(scene.end.toBudgetUnderRent)) less than June's rent."
 		case .repairLeft:
-			let gap = text(short(.car, on: scene.end))
+			let gap = text(scene.end.short(.car))
 			return "The car is fixed, but Car Repairs is \(gap) below zero, and if you don't cover that by the end of May, June's To Budget starts \(gap) lower."
 		case .keepLeftovers:
 			let fun = scene.end.available(.fun)
 			return "Groceries starts June with \(left(in: .groceries))\(fun > 0 ? " and Fun Money with \(text(fun))" : "") before you assign anything new, and Savings stays at \(left(in: .savings))."
 		case .sweepLeftovers:
-			return "You moved \(text(scene.taken(from: .groceries) + scene.taken(from: .fun))) to the Savings envelope, which now has \(left(in: .savings)), so groceries and fun start June at zero and Checking didn't change."
+			return "You moved \(text(scene.leftoversMoved)) to the Savings envelope, which now has \(left(in: .savings)), so groceries and fun start June at zero and Checking didn't change."
 		}
 	}
 
@@ -199,10 +199,6 @@ public enum LessonWords {
 		case .repair: "A little each month spreads out the costs that come rarely."
 		case .monthEnd: "What you don't spend stays in its envelope until you move it."
 		}
-	}
-
-	private static func short(_ envelope: LessonEnvelope, on board: LessonBoard) -> Int64 {
-		max(0, -board.available(envelope))
 	}
 
 	/// Whole amounts read without their decimals in a sentence: $35, not $35.00.
