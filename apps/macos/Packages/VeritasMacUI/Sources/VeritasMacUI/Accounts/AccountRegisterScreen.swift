@@ -443,16 +443,18 @@ struct BalanceGraph: View {
 	var body: some View {
 		if let history, let plot = Plot(history), let first = history.points.first, let last = history.points.last {
 			ZStack {
+				let (start, end) = Self.ends(from: first.date, to: last.date)
 				let values = history.points.map { Double($0.balance) / 100 }
 				let domain = Self.domain(values)
 				let baseline = ZeroSplit.baseline(in: domain)
 				let hoveredDay = hovered.flatMap { day in plot.days.first { $0.point.date == day } }
+				let area = Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: Self.aboveArea().color, below: Self.belowArea(isLiability: isLiability).color)
 				let line = Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color)
 				Chart {
 					ForEach(plot.line, id: \.x) { point in
 						AreaMark(x: .value("Day", point.x), yStart: .value("Floor", baseline), yEnd: .value("Balance", point.balance))
 							.interpolationMethod(.monotone)
-							.foregroundStyle(Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: Self.aboveArea().color, below: Self.belowArea(isLiability: isLiability).color))
+							.foregroundStyle(area)
 						LineMark(x: .value("Day", point.x), y: .value("Balance", point.balance))
 							.interpolationMethod(.monotone)
 							.foregroundStyle(line)
@@ -516,12 +518,12 @@ struct BalanceGraph: View {
 						Text(Self.change(change))
 							.font(.figures(.heading, weight: .semibold))
 							.accessibilityIdentifier("register.change")
-						Text("since \(RegisterRow.short(first.date))")
+						Text("since \(start)")
 							.font(.text(.caption))
 							.foregroundStyle(.textSecondary)
 					}
 					Spacer()
-					Text("\(RegisterRow.short(first.date)) – \(RegisterRow.short(last.date))")
+					Text("\(start) – \(end)")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 				}
@@ -530,10 +532,22 @@ struct BalanceGraph: View {
 			}
 			.accessibilityElement(children: .contain)
 			.accessibilityIdentifier("register.graph")
-			.accessibilityLabel("Balance from \(RegisterRow.short(first.date)), \(format.amount(first.balance)), to \(RegisterRow.short(last.date)), \(format.amount(last.balance))\(history.change.map { ", " + Self.change($0) } ?? "")")
+			.accessibilityLabel(Self.spokenRange(history, format: format))
 		} else {
 			Color.clear
 		}
+	}
+
+	/// The graph's first and last dates, with their years when those differ.
+	static func ends(from first: String, to last: String) -> (start: String, end: String) {
+		let show = first.prefix(4) == last.prefix(4) ? RegisterRow.short : RegisterRow.full
+		return (show(first), show(last))
+	}
+
+	static func spokenRange(_ history: BalanceHistory, format: MoneyFormat) -> String {
+		guard let first = history.points.first, let last = history.points.last else { return "" }
+		let (start, end) = ends(from: first.date, to: last.date)
+		return "Balance from \(start), \(format.amount(first.balance)), to \(end), \(format.amount(last.balance))\(history.change.map { ", " + change($0) } ?? "")"
 	}
 
 	private func callout(_ point: BalancePoint) -> some View {

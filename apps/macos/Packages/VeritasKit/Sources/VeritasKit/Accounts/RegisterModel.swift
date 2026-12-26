@@ -77,7 +77,7 @@ public final class RegisterModel {
 	public static let unfiltered = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
 	public var filter = RegisterModel.unfiltered
 	public var sort = RegisterSort(key: .date, ascending: false)
-	/// The graph above the register, over the date filter or from the first row to today (ST-9.8).
+	/// The graph above the register, over the date filter or from the first row, and never past today (ST-9.8).
 	public private(set) var history: BalanceHistory?
 	/// False when the range holds no more than a day, so there's nothing to draw.
 	public private(set) var hasGraph = true
@@ -177,7 +177,7 @@ public final class RegisterModel {
 		let (scope, filter, today, generation) = (scope, filter, WorkspaceModel.today(), generation)
 		let read = await workspace.report { session -> BalanceHistory? in
 			let first = if let from = filter.from { from } else { try await session.registerFirstDate(scope, today: today) }
-			let last = filter.to ?? today
+			let last = min(filter.to ?? today, today)
 			guard let first, first < last else { return nil }
 			return try await session.registerBalanceHistory(scope, from: first, to: last)
 		}
