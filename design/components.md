@@ -135,7 +135,36 @@ Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `spa
 
 ## App icon picker
 
-Settings › Appearance, under the accent picker, and built the same way. 40 pt icon tiles in three rows, `space-3` apart: Standard and Match accent, the five fun icons, then the six coins from the penny to the golden dollar. The selected tile has a 2 pt `focus-ring` ring 2 pt outside its squircle. Under the rows, the chosen or hovered icon's name in body and a short caption saying the Dock shows it only while Veritas is open. Tiles show the light or dark form the Dock would, which follows the system's appearance rather than Veritas's. Hovering doesn't preview anything on the Dock. The December snow cap has its own checkbox under Snow in Seasonal touches.
+Settings › Appearance, under the accent picker, and built the same way. 40 pt icon tiles in five rows, `space-3` apart: Standard and Match accent, the five fun icons, the six coins from the penny to the golden dollar, the four dollar notes, then the euro, pound, yen, rupee and franc notes. The selected tile has a 2 pt `focus-ring` ring 2 pt outside its squircle. Under the rows, the chosen or hovered icon's name in body and a short caption saying the Dock shows it only while Veritas is open. Tiles show the light or dark form the Dock would, which follows the system's appearance rather than Veritas's. Hovering doesn't preview anything on the Dock. The December snow cap has its own checkbox under Snow in Seasonal touches.
+
+### Bank note icons
+
+Nine invented notes with Veritas's coin where a portrait goes. `design/mockups/bank-notes.html` is the reference: it draws every note in both appearances at 128, 40, 32 and 16, and its geometry and hexes are the spec. The builder redraws it in `tools/brand/build-brand.swift` beside `receipt()`, one `IconVariant` per note from one `noteVariant(numeral:light:dark:)`.
+
+| id | Numeral | Ground, paper, ink, tint (light) | Ground, paper, ink, tint (dark) |
+|---|---|---|---|
+| `note-dollar-1` | $1 | #3f7a5c #e8efdf #2b5a42 #bfd6c1 | #16261e #2a3d32 #a9d3b6 #3b5847 |
+| `note-dollar-5` | $5 | #6b5a9c #ebe6f3 #4b3b7c #cdc2e3 | #1d1829 #332c47 #c3b5e8 #4a4068 |
+| `note-dollar-20` | $20 | #b06a2a #f6ead8 #7e4614 #e8cda6 | #2a1b0e #45301d #ebbe8c #634628 |
+| `note-dollar-100` | $100 | #3a6491 #e2ebf3 #274b73 #b9cfe3 | #121e2b #243649 #a4c6e8 #36506b |
+| `note-euro-50` | €50 | #93407f #f3e3ee #6d2a5d #e0b9d4 | #281324 #43263d #e7afd8 #613a58 |
+| `note-pound-10` | £10 | #b0463d #f7e5e0 #862e27 #ebbfb6 | #2b1311 #472622 #f0ada4 #673a35 |
+| `note-yen-1000` | ¥1000 | #2b7f86 #dfeeee #195a61 #b0d6d7 | #0f2224 #20393c #93d3d6 #315457 |
+| `note-rupee-100` | ₹100 | #98791c #f6efd2 #634d0c #e2d195 | #241d09 #3c3318 #e3cd7f #584b25 |
+| `note-franc-20` | 20 Fr | #5a6673 #eaedf0 #3b4550 #c6ced6 | #171b20 #2d343c #bac6d2 #434d58 |
+
+Geometry, on the 1024 canvas:
+
+- The note is a sheet 800 tall from y 112 that runs off both sides, so the icon is a close crop of a note and the coin stays large. The ground shows above and below it.
+- One 12 pt border, 34 inside the paper's edge. A rosette of five ellipses (440 × 170, turned −18, −9, 0, 9 and 18 degrees) in the tint, 8 pt lines.
+- The coin is the brand mark, 420 across, centered, in the ink on a tint disc of radius 240 with an 8 pt ink edge, and a paper ring of radius 252 so the rosette never touches it. The snow cap sits on this coin, so the variant's `coin` is that circle.
+- The numeral appears twice, top leading and bottom trailing, 64 in from the sides: 164 pt for two or three characters, 140 for four, 116 for five. It is decoration at 32 and under; the color and the coin carry the icon there.
+- Three groups: coin (glass), numerals and border, then paper with the rosette and ground. No filters, so ictool can draw it. The numerals are paths, since an icon layer can't hold text; draw them in the tool the way the coin's own $ is drawn, not from a font file.
+- Ink holds at least 6.4:1 on its paper and 4.7:1 on its tint in both appearances.
+
+The notes stay plainly invented. They carry no words, serial number, signature, seal, date, bank name, flag, portrait, building, window or bridge, and no cluster of small rings, which copiers read as a mark of real money. Their colors are Veritas's own and don't follow the real note of that value. The coin keeps its $ on every note because it is Veritas's mark; the numeral names the currency.
+
+Adding a note means one row in this table, never a new layout.
 
 ## More menus
 
