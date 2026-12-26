@@ -4,6 +4,7 @@
 //! reads its [`Classification`] and never looks at `is_income` or `offbudget`.
 
 mod balances;
+mod card_period;
 mod category_filter;
 mod classify;
 mod custom_report;
@@ -13,6 +14,7 @@ mod json;
 mod net_profit;
 mod period;
 mod placement;
+mod report_cards;
 mod report_eval;
 mod report_query;
 mod report_ranges;
@@ -24,6 +26,7 @@ mod widget_meta;
 mod widgets;
 
 pub use balances::{AccountBalance, NetWorthGap, Side, account_balances, net_worth, net_worth_gap};
+pub use card_period::{CardDates, CardPeriod, MOST_LAST_MONTHS};
 pub use classify::{
 	AdjustmentSource, Classification, ClassifiedRow, Decision, Flags, Leg, Partner,
 	RECONCILIATION_NOTE, classify, classify_on,
@@ -40,6 +43,11 @@ pub use net_profit::{
 };
 pub use period::{Period, months};
 pub use placement::{Placement, PlacementRule, placement};
+pub use report_cards::{
+	AccountLine, CARD_ACCOUNTS, CardLine, DebtPaydown, EnvelopeLine, LoanLine, MoneyWent,
+	UncountedPayment, card_rows, debt_paydown, has_open_goal, is_unsorted, money_went,
+	pays_only_loans, purchases_in, unsorted_line,
+};
 pub use report_eval::{
 	Balances, IntervalBalances, ReportData, ReportGroup, ReportInterval, Uncategorized,
 	evaluate_report, evaluate_report_until,
