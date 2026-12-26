@@ -132,9 +132,9 @@ What the preview shows per step:
 | Step | Right pane |
 |---|---|
 | Hello | The coin lockup large on the brand surface with `.backgroundExtensionEffect()`, the only step with no preview card. December snow falls here when Snow is on |
-| Coming from another app | An empty budget with the name placeholder |
+| Coming from another app | A preview of what each source gives (§19) |
 | Have you budgeted before | Same |
-| The lesson | The lesson itself: the $2,400 paycheck and five envelopes, dragged or clicked. The lesson moves from left to right; the left pane keeps the instructions |
+| The lesson | The lesson's board, a sample month that shows what each choice does (§20). The left pane tells the story and holds the choices |
 | Name | The sidebar lockup shows the name as it is typed |
 | Paycheck | To Budget fills with the paycheck figure |
 | 401(k) and HSA | Income lines appear under To Budget |
@@ -143,7 +143,7 @@ What the preview shows per step:
 | First assignment | The full budget. Assigning on the left drains bars on the right; reaching $0 plays All assigned in the preview |
 | Import found | The imported budget as it will open: accounts, the latest month's envelopes |
 
-Narrow windows: below 1100 wide the right pane hides and the left pane centers at 560 wide. The lesson then takes the whole window.
+Narrow windows: below 1100 wide the right pane hides and the left pane centers at 560 wide. The lesson then stacks its board above its words (§20).
 
 ## 3. Wrapped, full-bleed
 
@@ -924,3 +924,262 @@ Stuck, once the header reaches the toolbar:
 - A row brought into view by the keyboard clears the bar: the scroll inset at the top is 32.
 - VoiceOver: one header row, always "Envelope, Budgeted, Spent, Available". To Budget in the bar is a button with the card's own label. It isn't announced when it appears.
 - Build: a pinned section header in the existing scroll view (`LazyVStack(pinnedViews:)`) or a top safe-area bar; the stuck state comes from `onScrollGeometryChange` as one Boolean, so scrolling doesn't redraw rows. A UI performance check scrolls 150 envelopes.
+
+## 17. Reports
+
+One sidebar section with four tabs in the toolbar's center: Dashboard | Statements | Tax | Wrapped (`ToolbarSegments`, 319 wide). It opens on the tab last used.
+
+### Dashboard
+
+```
+│ toolbar:   [ Dashboard | Statements | Tax | Wrapped ]     [ Main ▾ ] [⋯] [ Add Card ]  │
+│                                                                                        │
+│  💡 Explainer                                                                          │
+│  ┌ card ────────────────────┐ 12 ┌ card ────────────────────┐ 12 ┌ card ──────────┐    │
+│  │ [Spending this month]  ⋯ │    │                          │    │                │    │ 12 columns
+│  │ 1,812.40                 │    │                          │    │                │    │ rows of 100
+│  │ [compared with last]     │    │                          │    │                │    │
+│  │   ____/‾‾                │    │                          │    │                │    │
+│  └──────────────────────────┘    └──────────────────────────┘    └────────────────┘    │
+│                                                                                    32  │
+│  Your reports                                                    New Report (ghost)    │
+│  ┌ grouped rows: name, what it shows, ⋯ ┐                                              │
+│                                                                                    32  │
+│  All reports                                                                           │
+│  ┌ grouped rows ─────────────────────────────────────────────────────────────┐         │
+│  │ 📈  Net worth        [one line: what question it answers]              ›  │ 48      │
+│  │ 🔀  Sankey           [one line]                                        ›  │         │
+```
+
+- The grid keeps its 12 columns, 100 pt rows, 12 gaps and drag to arrange. A card's drag handle and resize corner show on hover and in edit mode only.
+- The page menu (Main ▾) shows only when there is more than one dashboard page.
+- **All reports** replaces the tiles that all wore one chart icon: each has its own symbol and one line on the question it answers. `SearchField` in its header.
+- **Your reports** replaces the Custom reports screen. A report opens as a page and Edit… opens the editor.
+- A new budget starts with Veritas's five cards: spending, net profit, where the money went, bills this month and goals. An imported Actual dashboard keeps its own cards and layout; nothing is added to it.
+- No cards: an `EmptyState` with Add Card.
+
+### A card
+
+```
+┌──────────────────────────────────────┐
+│ Title, 15 semibold                ⋯  │ 40; ⋯ on hover and focus
+│ 1,812.40                             │ 20 semibold (28 from 5 columns wide)
+│ [one comparison line]                │ body, text-secondary, up to two lines
+│                                      │ 12
+│   chart fills what's left            │ min 88
+│ ● This month   ┄ Last month          │ caption, only with two or more series
+└──────────────────────────────────────┘
+```
+
+- One figure. A card that needs two is two cards, or a report.
+- Clicking anywhere but ⋯ opens the full report. ⋯: Edit…, Duplicate, Move to Page, Remove.
+- Something the figure leaves out gets one line at the bottom with a count, which opens the list. A card never drops transactions silently.
+- States: loading holds the size and shows the title; too little history says how much it needs; failed is the card form of `ScreenState(.failed)`; an Actual card this version can't draw keeps its place and says so.
+- Dark: the same tokens. Legends name the lines, and the second line is dashed, so color is never the only difference.
+- VoiceOver: one element, "title, figure, comparison", with "Show chart data" as an action that reads the chart's points through `AXChart`.
+
+### Veritas's cards
+
+Definitions of every figure are Fred's round-4 spec. This table is the look.
+
+| Card | Default, minimum (columns × rows) | Leads with | Then |
+|---|---|---|---|
+| **Spending this month** | 4 × 3, 3 × 2 | Spent so far | Its comparison line. Two lines by day of month: this month solid 2 pt in `chart-expense`, the one it's compared with dashed 1.5 pt in `text-tertiary`. This month's stops today with a 5 pt end mark. No third line, no filled areas |
+| **Where your money went** | 4 × 3, 3 × 2 | The total | Up to five envelopes as bars, longest first, name leading and figure trailing, 24 tall with a 6 pt bar on `track`; the rest as "Everything else". One color, since the names say which is which |
+| **Net profit** | 4 × 3, 3 × 2 | This period's net | One bar per month from a zero line, `chart-savings` above and `chart-expense` below; the current month at 50% until it ends |
+| **Debt paydown** | 4 × 2, 3 × 2 | Principal paid | What is still owed, and a line per month in `chart-debt-paydown`. Absent from the default set with no debt |
+| **Bills this month** | 4 × 3, 3 × 2 | Still to pay | A split bar of paid and to pay, then the next three bills as rows with 20 pt tiles and dates |
+| **Goals** | 4 × 3, 3 × 2 | No figure: the rings are it | Up to four goals, ring 52, name and percent. More say "and 3 more" |
+
+A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 864 of content (a page of 912), a card up to 6 columns wide takes half the row and a wider one takes all of it, flowing in reading order. The saved layout is untouched and comes back when the window widens.
+
+### Add Card gallery
+
+`large` takeover. Browse on the left, look on the right.
+
+```
+┌────────────────────────────── 800 × 540 ───────────────────────────────┐
+│ ┌─ 252 ─────────────┬───────────────────── 548 ──────────────────────┐ │
+│ │ [ 🔍 Search cards ]│ Spending                                    ✕  │ │ 56
+│ │                   │                                                │ │
+│ │  Suggested        │ ┌──── 242 ─────────┐ 16 ┌──── 242 ─────────┐   │ │
+│ │  Spending         │ │ ┌ live preview ┐ │    │                  │   │ │ 128
+│ │  Income           │ │ └──────────────┘ │    │                  │   │ │
+│ │  Accounts         │ │ Name             │    │                  │   │ │ 15 semibold
+│ │  Bills and goals  │ │ [what question   │    │                  │   │ │ caption,
+│ │  Text             │ │  it answers]     │    │                  │   │ │ two lines
+│ │  From Actual      │ └──────────────────┘    └──────────────────┘   │ │ 212 tall
+│ │                   ├────────────────────────────────────────────────┤ │
+│ │                   │                  [ Customize… ]  [ Add Card ]  │ │ 64
+│ └───────────────────┴────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+- Groups are a sidebar list with counts of nothing: just names. Veritas's cards come first in each; Actual's own kinds sit in the last group, plainly named.
+- A tile is a card with a real preview: the card's own view, drawn from this budget at its minimum size and cropped, never scaled, never made-up numbers. Too little data shows the card's own "needs more history" form.
+- Previews load when their tile scrolls in, two at a time, holding their size and fading in over `fast`.
+- Click selects (2 pt `accent.ring`, `accent.soft`); double-click or Add Card adds it with good defaults and closes. Customize… replaces the gallery with the editor. Most people never need the editor.
+- The new card lands in the first gap that fits, the page scrolls to it, and it wears the ring for `duration-highlight`.
+- A card already on the page can be added again, and its tile says so in one line.
+- Search covers names, descriptions and questions, across groups.
+- Keyboard: ↓ from search into the tiles, arrows between tiles, Return adds, ⌘Return customizes. VoiceOver: "Spending this month, [description], button"; the preview is hidden from it.
+- Under 848 wide the dialog shrinks and tiles go to one column.
+
+### Card editor
+
+`large` takeover, for Veritas's cards, Actual's and your reports. It replaces `WidgetConfigSheet` and the 340 pt panel.
+
+```
+┌────────────────────────────── 800 × 540 ───────────────────────────────┐
+│ Edit Spending this month                                            ✕  │ 56
+├────────── 344 ───────────┬───────────────── 456 ───────────────────────┤
+│ Name                     │                                             │
+│ [ Spending this month  ] │     ┌ the card, live, up to 408 ┐           │ neutral.wash
+│                          │     │                           │           │
+│ Period                   │     │                           │           │
+│ [ This month         ▾ ] │     └───────────────────────────┘           │
+│ Compare with             │                                             │
+│ [ Last month         ▾ ] │     [ 6 transactions aren't counted. Show ] │ caption
+│                          │                                             │
+│ What counts              │                                             │
+│ [✓] Spending             │                                             │
+│ [ ] Debt paydown         │                                             │
+│ [ ] Savings              │                                             │
+│ ▸ More Options           │                                             │
+├──────────────────────────┴─────────────────────────────────────────────┤
+│ Reset                                     [ Cancel ]  [ Save ]         │ 64
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+- Leading pane: labels above controls, controls full width (296), `space-4` apart, so nothing clips. It scrolls; the preview doesn't.
+- Trailing pane: the real card at its size on the page, up to 408 wide, on `neutral.wash`. It redraws 150 ms after a change, keeping the old one until the new is ready, then cross-fading over `fast`. If it can't be drawn, the card's failed form shows there.
+- Shown at once: name, period, comparison, what counts, which envelopes or accounts. More Options: grouping, chart kind, axis, hidden and off-budget items, filters by condition.
+- **What counts** replaces "everything except income". Money out is three separate checks (Spending, Debt paydown, Savings) in Fred's terms, with a WhatsThis on each. The line under the preview counts what is left out and opens the list.
+- Actual's cards show their own options in the same layout. An option Veritas doesn't edit is kept as it is and named in one line, so exporting loses nothing.
+- Save is the primary, Reset returns to the card's defaults (`ghost`). Esc with changes asks before discarding.
+- VoiceOver: after a change settles, the preview's new "figure, comparison" is announced politely.
+- Under 848 wide the panes stack: preview pinned on top at 200, controls under it.
+
+### Wrapped's tab
+
+`§3`'s archive page, unchanged, as the fourth tab.
+
+## 18. Forecast
+
+```
+│  toolbar:        [ Forecast | What-ifs ]        [ 3 | 6 | 12 months ] [⋯]     │
+│                                                                              │
+│  ┌ lead summary ──────────────────────────────────────────────────────────┐  │
+│  │ [Balance by Jun 30]                           [Likely range]           │  │
+│  │ 14,210.00                                     12,900.00 to 15,400.00   │  │ 40 / 20
+│  │ [one line: the lowest point and when]                                  │  │
+│  │ ▸ Details                                                              │  │
+│  └────────────────────────────────────────────────────────────────────────┘  │
+│  💡 Explainer                                                                │
+│  ┌ chart card, 280: line, range band, today, zero line, goals' dates ─────┐  │
+│  Compare                                             Add a What-If (ghost)   │
+│  Goals                                                                       │
+│  ▸ Accounts  5                                                               │
+```
+
+- The suggested budget section goes, with its Apply buttons and its words. Forecast says what is likely; it never proposes or changes a budget.
+- The notes that sat under the figure (history used, what was left out, how the range is made) go in Details, except one: if the forecast can't count something that matters, the summary says so in its context line.
+- If the balance is expected to go below zero, the context line says when in `money-overspent` with its symbol. No notice and no card of its own.
+- The figures are printed as the core gives them, cents included.
+- Goals are rows: tile, name, and when it gets there.
+- Too little history: an `EmptyState` that says how much is needed, not a wide band.
+- The chart's data is reachable by keyboard and VoiceOver as today.
+
+## 19. The first screen
+
+What a window shows with no budget open: after a first launch, after Close Budget, and in a new window. The purple full-window screen goes. This is onboarding's split layout (§2) with its source question, so choosing here and choosing in onboarding are one screen (`SourceStep`).
+
+```
+┌──────────────────────────── 1280 × 800 ─────────────────────────────────────┐
+│ ● ● ●                            │                                          │
+│  ◎ Veritas                       │   ┌────────────────────────────────────┐ │
+│  lockup, 36, accent.ink          │   │                                    │ │
+│                                  │   │   preview of what this choice      │ │
+│  [How do you want to start?]     │   │   gives you, real components       │ │
+│  28 semibold                     │   │                                    │ │
+│  [one sentence]                  │   │                                    │ │
+│                                  │   │                                    │ │
+│  ┌──────────┐ ┌──────────┐       │   │                                    │ │
+│  │ Start new│ │ Actual   │  88   │   │                                    │ │
+│  ├──────────┤ ├──────────┤       │   │                                    │ │
+│  │ YNAB     │ │ Bank file│       │   │                                    │ │
+│  ├──────────┤ ├──────────┤       │   │                                    │ │
+│  │ Other app│ │ A Veritas│       │   │                                    │ │
+│  │          │ │ budget   │       │   │                                    │ │
+│  └──────────┘ └──────────┘       │   └────────────────────────────────────┘ │
+│  Recent: [name]  [name]          │                                          │
+│                     [ Continue ] │                                          │
+│◀──────────── 520 ───────────────▶│◀──────────────────── 760 ───────────────▶│
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+- Left pane: 520, padding 48. The lockup at the top leading, cap height 36, in `accent.ink` on `surface-window`. It is what the launch logo lands on (`motion.md`, Launch).
+- Six `AnswerTile`s, two by three, 206 × 88, 12 apart, keeping today's six sources and their accessibility identifiers. Each has a symbol, a name and one line. Start new is selected to begin with.
+- Tiles select and don't advance. Continue (`primary`, extraLarge) opens the source's own flow: onboarding for a new budget, the file panel for a file. A double-click on a tile does both.
+- **Recent budgets**, when there are any: up to three `ghost` buttons above the footer, and the rest in Open Recent. With recents, Start new isn't preselected; the newest recent has focus and Return opens it.
+- Right pane: `surface-window` under `neutral.wash`, with the preview card inset 32. It changes with the choice and cross-fades over `fast`: a new budget's empty envelopes; a budget with accounts and history for Actual, YNAB and another app; a register filling for a bank file; the switcher with a file for a Veritas budget. All drawn from a bundled sample, with a caption that says it's a sample.
+- Files dropped anywhere on the window choose their source and continue.
+- Below 1100 the right pane hides and the left centers at 560. At 560 tall the tiles scroll under a pinned footer.
+- Hello (the very first screen of onboarding) keeps its brand art in the right pane only. Its left pane matches this one, so moving on changes words and never the frame.
+- Onboarding's source question gains the two tiles it lacks, so both lists are the same six.
+- A failure to open or import shows as a notice at the top of the left pane, with Continue still there to try again.
+- Light and dark: tokens only. The brand gradient is left for the launch splash.
+- Keyboard: arrows move between tiles, Return continues, ⌘O opens a file from anywhere. VoiceOver: a radio group named by the question; the preview is hidden from it.
+
+## 20. The budgeting lesson
+
+A short story about one month, told in steps. In each, something happens, the person chooses, and the budget shows what came of it. The content-writer and Fred write the story and check the figures; this is its frame.
+
+```
+┌──────────────────────────── 1280 × 800 ─────────────────────────────────────┐
+│ ━━━━━━━━━━━━━━──────────────────                                        ✕  │
+│                                  │   ┌────────────────────────────────────┐ │
+│  [What just happened]            │   │  To Budget                         │ │
+│  28 semibold, two lines          │   │  0.00                              │ │
+│  [The situation, two or three    │   │                                    │ │
+│   short sentences]               │   │  Rent          1,200.00  1,200.00  │ │
+│                                  │   │  Groceries       400.00    -35.00  │ │ ← changed row
+│  ┌─────────────────────────────┐ │   │  Fun money       150.00    150.00  │ │   accent.soft
+│  │ [Choice A]                  │ │   │  Car repairs     100.00    300.00  │ │
+│  ├─────────────────────────────┤ │   │  Savings         250.00    850.00  │ │
+│  │ [Choice B]                  │ │   │                                    │ │
+│  ├─────────────────────────────┤ │   │                                    │ │
+│  │ [Choice C]                  │ │   │  December, week 2                  │ │
+│  └─────────────────────────────┘ │   └────────────────────────────────────┘ │
+│  [What that did, one sentence]   │                                          │
+│  [The idea to keep, one line]    │                                          │
+│  [ Back ]   Skip      [ Next ]   │                                          │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Every step has the same five parts,** in this order: what happened (headline), the situation (two or three sentences), a choice of two or three, the consequence on the board and in one sentence, and the idea to keep in one line.
+
+- Choices are full-width tiles, 424 × 56, 12 apart, title only or title and one line. They take effect at once when clicked, and the person can pick another to compare: the board goes back to the step's start and plays the new one.
+- **No choice is wrong.** Each has an honest consequence and the sentence says what it costs. There is no score, check mark, cross or red tile. A choice that leaves an envelope overspent shows that on the board the way the real budget would.
+- Next is disabled until something is picked. The choice carries forward: the next step's board starts from what they chose, so the last step looks back on their own month.
+- **The board** is made of the real To Budget card and envelope rows, five or six of them, on a preview card, with the date in the story under them. Figures come from the core run on a sample budget in memory, so the lesson can't teach arithmetic the app doesn't do. It touches no real budget.
+- **The consequence** plays in order: the rows that change take `accent.soft`, their figures cross-fade, drain bars ease over `fast`, To Budget cross-fades last. All of it inside `story`. Nothing counts up. The highlight stays until the next step.
+- The first step can still be done by dragging money to envelopes as well as by choosing.
+
+Suggested steps, for the content-writer to research and change:
+
+| Step | What happens | What it teaches |
+|---|---|---|
+| 1 | The first paycheck lands | Giving every dollar a job |
+| 2 | Rent is due before the next paycheck | Paying what's due first |
+| 3 | Groceries run over | Overspending is moved, not hidden: cover it from somewhere |
+| 4 | The car needs a repair | Saving a little each month for things that come rarely |
+| 5 | The second paycheck, and money left over | Getting ahead: budgeting next month |
+| 6 | The month ends | What carries over, and their own choices looking back |
+
+- Progress line as onboarding's, one segment per step. About three minutes in all; no timer.
+- Skip leaves for the next onboarding question. Back returns to a step with its choice still made.
+- The last step has "Read more" (opens `LearnArticle.zeroSumBudgeting`) as a `ghost` and Continue as the primary. From Help, the lesson ends by closing.
+- Under 1100 wide the board moves above the words at the same column width (560), showing To Budget and the rows that matter to the step; the words and choices scroll under it. It never disappears, since it is the lesson.
+- **Reduce Motion:** the board changes at once, with the changed rows highlighted.
+- **Keyboard:** ↑ / ↓ move between choices, Space or Return picks, Return again goes on, ⌘[ goes back, Esc closes. **VoiceOver:** choices are a radio group; picking one announces the consequence sentence, then the changed envelopes with their new available figures. The board is readable at any time.
