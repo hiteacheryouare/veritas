@@ -15,7 +15,7 @@ Status: draft for the independent Fred's D49 review. TB-12 (Assign withholding) 
 
 ## TB-2 What the three actions share
 
-- **TB-2.1** They only **add** budget to envelopes, or hold To Budget back. None takes budget from an envelope, none touches a transaction, and none moves money between accounts (a budget change is not a transaction, AI-7.3).
+- **TB-2.1** They only **add** budget to envelopes, or hold To Budget back. None takes budget from an envelope, none touches a transaction, and none moves money between accounts (a budget change is not a transaction, TB-14.1).
 - **TB-2.2** **The cap.** Every amount is clamped to the To Budget that is left at that point. Each write reduces To Budget by what it writes, so the next write is clamped against what remains, as `fundPrincipal` does (debt.md DEBT-6 A.6). To Budget therefore never goes below 0 through these actions, and the sum written is at most the To Budget the action started with. A write that cannot be filled in full is filled in part with what is left (`min(need, To Budget left)`), and the rows after it get nothing.
 - **TB-2.3** **Order.** Envelopes are taken in the Budget screen's order: category group order, then category order, then category id. Hidden groups and hidden categories are left out of the automatic actions, so hiding an envelope is never undone by a click. The popover's subtitle says "n hidden envelopes aren't included" when any hidden envelope would otherwise qualify.
 - **TB-2.4** **One undo step.** Each action is one command: one SQLite transaction (R-REL-1) and one undo step (R-REL-5), named after the row ("Undo Assign to underfunded"). The plan is computed inside the command from the sheet as it stands, so a To Budget that changed since the popover opened gives the result of the rules on the current sheet. The result line reads "Assigned $412.00 to 3 envelopes" with Undo. Undo restores changed budget cells and notes exactly. A month-note row that an action created is retired by the session's undo (its text becomes NULL), as for any created Actual row.
@@ -52,7 +52,7 @@ Status: draft for the independent Fred's D49 review. TB-12 (Assign withholding) 
 
 ## TB-6 Naming
 
-- **TB-6.1** **Decision (Ryan, 2026-11-26), on Fred's ruling: both names stay. The Budget screen's action is "Move budget" and is not renamed "Move money".** "Move money" is already the register's action for a transfer between accounts (R-XFER-1, `MoveMoneySheet`, the command palette and ⌘K). That action writes a pair of transactions. Moving budget between envelopes writes no transaction and does not change any balance (AI-7.3, classification CLS-2). One name for both would invite a user to think an envelope move is a transfer or the reverse. Actual keeps them apart too: "Transfer to another category" and "Move to a category" for budget, a transaction transfer for accounts.
+- **TB-6.1** **Decision (Ryan, 2026-11-26), on Fred's ruling: both names stay. The Budget screen's action is "Move budget" and is not renamed "Move money".** "Move money" is already the register's action for a transfer between accounts (R-XFER-1, `MoveMoneySheet`, the command palette and ⌘K). That action writes a pair of transactions. Moving budget between envelopes writes no transaction and does not change any balance (TB-14.1, classification CLS-2). One name for both would invite a user to think an envelope move is a transfer or the reverse. Actual keeps them apart too: "Transfer to another category" and "Move to a category" for budget, a transaction transfer for accounts.
 - **TB-6.2** **Exact labels.**
   - Register toolbar, command palette: **Move money** (accounts, unchanged).
   - Budget toolbar and its sheet title and button: **Move budget** (envelopes, unchanged).
@@ -270,3 +270,8 @@ Closing an envelope shares out what it holds, then archives it. Archiving on its
 - **Read:** a preview that takes the category, the rows, and the later-months choice, and returns `L`, the unassigned amount, before and after for each place, the later-month total and count, the first later month below 0, the counts of TB-13.14 and the warnings. It writes nothing.
 - **Command:** close envelope, with the category, the rows and the later-months choice. Close Goal takes the same rows.
 - A goal's `released` stores `L`. `released_to` stores the envelope when there is exactly one row and it is an envelope. Otherwise it is null, and the month's movement notes hold the detail.
+
+## TB-14 Reading budget figures (moved from the retired assistant spec, 2026-12-26)
+
+- **TB-14.1** **Words.** The words "spent" and "spending" are never used for a budget month's `activity`, which includes debt principal and savings (CLS-9). Reassigning budgeted money is a budget change, not a transaction. (Was AI-7.3. The Budget screen's own Spent column is D78.)
+- **TB-14.2** **Months before the budget.** `budgetMonth(month:today:)` is clamped to the months Actual has created, so asking for an earlier month returns the first month's sheet. A reader compares each month it wants with `BudgetMonth.firstMonth` and leaves out a month before it. It never uses a clamped sheet for an earlier month, and never sends or averages one as zeros. (Was part of AI-10.1.)

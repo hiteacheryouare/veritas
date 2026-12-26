@@ -302,9 +302,11 @@ public struct EmptyState<Actions: View>: View {
 					.frame(maxWidth: 360)
 					.fixedSize(horizontal: false, vertical: true)
 			}
-			HStack(spacing: Spacing.s2) { actions }
-				.controlSize(.large)
-				.padding(.top, Spacing.s1)
+			if Actions.self != EmptyView.self {
+				HStack(spacing: Spacing.s2) { actions }
+					.controlSize(.large)
+					.padding(.top, Spacing.s1)
+			}
 		}
 		.padding(Spacing.s6)
 		.frame(maxWidth: .infinity)
@@ -457,39 +459,55 @@ private struct GlassMenuLabel: View {
 
 /// A collapsed "More Options" block for controls most people never change.
 /// It starts closed unless `isExpanded` says otherwise.
-public struct MoreOptions<Content: View>: View {
+public struct MoreOptions<Content: View, Trailing: View>: View {
 	let title: String
 	let identifier: String
 	@Binding var isExpanded: Bool
 	let content: Content
+	let trailing: Trailing
 
-	public init(_ title: String = "More Options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+	/// `trailing` shares the button's row, as a card's own actions do in its footer.
+	public init(_ title: String = "More Options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
 		self.title = title
 		self.identifier = identifier
 		_isExpanded = isExpanded
 		self.content = content()
+		self.trailing = trailing()
 	}
 
 	public var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Button {
-				Motion.perform(.settle) { isExpanded.toggle() }
-			} label: {
-				HStack(spacing: Spacing.s1) {
-					Image(systemName: "chevron.right")
-						.imageScale(.small)
-						.rotationEffect(.degrees(isExpanded ? 90 : 0))
-						.accessibilityHidden(true)
-					Text(title)
+			HStack(spacing: Spacing.s2) {
+				Button {
+					Motion.perform(isExpanded ? .leave : .settle) { isExpanded.toggle() }
+				} label: {
+					HStack(spacing: Spacing.s1) {
+						Image(systemName: "chevron.right")
+							.imageScale(.small)
+							.rotationEffect(.degrees(isExpanded ? 90 : 0))
+							.accessibilityHidden(true)
+						Text(title)
+					}
+				}
+				.buttonStyle(.ghost)
+				.padding(.leading, -Spacing.s2)
+				.accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+				.accessibilityIdentifier(identifier)
+				if Trailing.self != EmptyView.self {
+					Spacer(minLength: Spacing.s2)
+					trailing
 				}
 			}
-			.buttonStyle(.ghost)
-			.accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-			.accessibilityIdentifier(identifier)
 			if isExpanded {
 				content
 					.motionTransition(.fade)
 			}
 		}
+	}
+}
+
+public extension MoreOptions where Trailing == EmptyView {
+	init(_ title: String = "More Options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+		self.init(title, identifier: identifier, isExpanded: isExpanded, content: content) { EmptyView() }
 	}
 }

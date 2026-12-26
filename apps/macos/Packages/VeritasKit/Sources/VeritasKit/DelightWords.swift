@@ -63,9 +63,9 @@ public enum DelightWords {
 		public static let goalsMessage = "A goal is an envelope with a target amount and, if you like, a date to reach it by."
 
 		public static let suggestionsTitles = [
-			"Nothing from your AI app yet.",
-			"Nothing to approve yet.",
-			"No suggestions waiting."
+			"No suggestions waiting.",
+			"Nothing to approve right now.",
+			"The suggestion box is empty."
 		]
 
 		public static let whatIfsTitles = [

@@ -13,7 +13,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
@@ -319,6 +319,32 @@ fn presence_access_log_snippet_and_turning_off() {
 	remove_bridge_folder(folder.display().to_string()).unwrap();
 	assert!(!folder.exists());
 	assert!(scratch.0.join("budget").exists(), "nothing else goes");
+}
+
+#[test]
+fn the_helper_sees_the_app_close_even_while_another_program_starts() {
+	let scratch = Scratch::new("presence-children");
+	let folder = scratch.0.join("bridge");
+	let hold = || hold_bridge_presence(folder.display().to_string());
+	drop(hold().unwrap());
+	let lock = std::fs::File::open(folder.join(veritas_bridge::view::PRESENCE)).unwrap();
+	let is_done = AtomicBool::new(false);
+	let stuck = std::thread::scope(|scope| {
+		scope.spawn(|| {
+			for _ in 0..200 {
+				let _ = std::process::Command::new("true").status();
+			}
+			is_done.store(true, Ordering::Relaxed);
+		});
+		let mut stuck = 0;
+		while !is_done.load(Ordering::Relaxed) {
+			drop(hold());
+			stuck += usize::from(lock.try_lock_shared().is_err());
+			let _ = lock.unlock();
+		}
+		stuck
+	});
+	assert_eq!(stuck, 0, "the lock outlived the app's hold on it");
 }
 
 #[test]

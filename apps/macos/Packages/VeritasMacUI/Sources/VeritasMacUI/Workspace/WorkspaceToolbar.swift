@@ -22,46 +22,10 @@ struct WorkspaceToolbar: ToolbarContent {
 				SiblingSwitcher(model: model, current: screen)
 			}
 		}
-		if model.destination == .screen(.magicMoney) {
-			ToolbarItem(placement: .principal) {
-				MagicMoneyTabs(model: model)
-			}
-		}
 		ToolbarItem(placement: .primaryAction) {
 			GoToAnythingButton { model.isPaletteShown = true }
 		}
 		ToolbarSpacer(.fixed, placement: .primaryAction)
-		ToolbarItem(placement: .primaryAction) {
-			Toggle(isOn: $model.isAssistantShown) {
-				Label(MagicMoneyWords.askMenu, systemImage: MagicMoneyWords.symbol)
-					.labelStyle(WaitingCountLabelStyle(count: model.pendingProposalChanges))
-			}
-			.toggleStyle(.button).veritasToggle()
-			.disabled(!model.offersAssistantPanel)
-			.help(MagicMoneyWords.askHelp)
-			.accessibilityLabel(MagicMoneyWords.askMenu)
-			.accessibilityValue(model.pendingProposalChanges > 0 ? MagicMoneyWords.toReview(model.pendingProposalChanges) : "")
-			.accessibilityIdentifier("toolbar.assistant")
-		}
-		.visibilityPriority(.high)
-		// The wand is the whole budget's, so a page's own actions never share its glass.
-		ToolbarSpacer(.fixed, placement: .primaryAction)
-	}
-}
-
-/// The wand, and beside it how many suggestions wait, when any do.
-private struct WaitingCountLabelStyle: LabelStyle {
-	let count: Int
-
-	func makeBody(configuration: Configuration) -> some View {
-		HStack(spacing: Spacing.s1) {
-			configuration.icon
-			if count > 0 {
-				Text(count, format: .number)
-					.font(.figures(.body))
-					.monospacedDigit()
-			}
-		}
 	}
 }
 

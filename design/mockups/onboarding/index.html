@@ -942,8 +942,6 @@ svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentCol
 .import-tile b { display: block; font-size: 13px; }
 .import-tile span { font-size: 11.5px; color: var(--text-secondary); }
 
-.monee { display: flex; gap: 12px; align-items: center; }
-.monee-mark { width: 36px; height: 36px; border-radius: 10px; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; font-weight: 700; flex: none; }
 
 /* ---------- dashboard ---------- */
 
@@ -2544,10 +2542,6 @@ const SECTIONS = [
 		</div>` },
 	{ id: "ai", name: "AI", icon: "i-sparkle", html: () => `
 		<h3>AI</h3>
-		<div class="form-group">
-			<div class="form-row"><span class="monee"><span class="monee-mark">M</span><span><b>Mo Nee</b><span class="sub">Answers questions about your budget. Runs on this Mac.</span></span></span>${sw("set-monee", false)}</div>
-			${row("Narrate Wrapped", sw("set-narrate", false), { forId: "set-narrate" })}
-		</div>
 		<h4>Bring your own AI</h4>
 		<div class="form-group">
 			${row("Export a snapshot", `<button class="btn">Export…</button>`, { sub: "A file with your budget's numbers to give to any AI app.", tip: "Account numbers and notes are left out unless you include them." })}

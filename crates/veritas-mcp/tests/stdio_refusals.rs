@@ -280,10 +280,10 @@ fn proposal(budget_id: &str, changes: Value) -> Value {
 	})
 }
 
-const INCOME_MOVE: &str = "Income categories have no budget to move.";
+const INCOME_MOVE: &str = "Income envelopes don't have a budget, so there's nothing to move.";
 const VALUE_UPDATE: &str = "This row is a value update. Change the account's value instead.";
 const OUTSIDE_BUDGET: &str =
-	"This row is in an account outside the budget. Its rows take no category.";
+	"This transaction is in an off-budget account, so it can't have an envelope.";
 
 fn envelope_id(month: &Value, income: bool, name: Option<&str>) -> String {
 	month["month"]["groups"]

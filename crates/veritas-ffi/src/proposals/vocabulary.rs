@@ -79,7 +79,7 @@ pub(crate) fn vocabulary(
 				TransactionEntry {
 					id: row.id.to_string(),
 					amount: row.amount.minor(),
-					category_id: row.category.as_ref().map(ToString::to_string),
+					category_id: super::commands::filed_in(data, row).map(ToString::to_string),
 					takes_no_category: super::commands::takes_no_category(data, row)
 						.map(str::to_owned),
 				},

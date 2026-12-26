@@ -9,16 +9,9 @@ struct WorkspaceView: View {
 	let tour: GuidedTour
 	@Environment(TakeoverCenter.self) private var takeovers: TakeoverCenter?
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
-	@State private var conversation = AskConversation()
-	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
-	@State private var inspectorWidth = Size.inspector
-	@State private var settledInspectorWidth = Size.inspector
-	@Environment(\.askWidthLimit) private var askWidthLimit
-	@Environment(AskRoom.self) private var askRoom: AskRoom?
-	@State private var sidebar = NavigationSplitViewVisibility.automatic
 
 	var body: some View {
-		NavigationSplitView(columnVisibility: $sidebar) {
+		NavigationSplitView {
 			SidebarView(model: model)
 				.navigationSplitViewColumnWidth(min: Self.sidebarMinimumWidth, ideal: Size.sidebar, max: 320)
 		} detail: {
@@ -47,18 +40,6 @@ struct WorkspaceView: View {
 		}
 		.takeover(isPresented: $model.isSettingsShown, size: .large) {
 			SettingsPopup(model: model)
-		}
-		.preference(key: InspectorRoomKey.self, value: model.isAssistantShown ? settledInspectorWidth : 0)
-		.onChange(of: sidebar) { _, visibility in
-			if askRoom?.sidebarChanged(to: visibility) == true { model.isAssistantShown = false }
-		}
-		.onChange(of: askRoom?.sidebar) { _, visibility in
-			if let visibility { Motion.performInAppKit(.settle) { sidebar = visibility } }
-		}
-		// Ask slides in through narrower and wider widths; the window makes room for the one it rests at.
-		.task(id: inspectorWidth) {
-			try? await Task.sleep(for: .milliseconds(200))
-			if !Task.isCancelled { settledInspectorWidth = inspectorWidth }
 		}
 	}
 
@@ -117,16 +98,6 @@ struct WorkspaceView: View {
 			.environment(\.identities, model.identities)
 			.environment(\.tagDirectory, model.tagDirectory)
 			.toolbar { WorkspaceToolbar(model: model) }
-			.inspector(isPresented: $model.inspectorShown) {
-				AskView(workspace: model, conversation: conversation)
-					.frame(minHeight: 0, maxHeight: .infinity)
-					.onGeometryChange(for: CGFloat.self) { min(max($0.size.width.rounded(.up), AskRoom.widths.lowerBound), AskRoom.widths.upperBound) } action: { inspectorWidth = $0 }
-					.id(model.overview?.document)
-					.inspectorColumnWidth(min: AskRoom.widths.lowerBound, ideal: min(Size.inspector, askWidthLimit), max: askWidthLimit)
-			}
-			.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-				assistant?.refresh()
-			}
 	}
 
 	/// Pages that end their signpost once their rows are in.
@@ -247,7 +218,7 @@ struct WorkspaceView: View {
 		} else if model.destination == .screen(.wrapped) {
 			WrappedScreen(workspace: model)
 		} else if model.destination == .screen(.magicMoney) {
-			MagicMoneyScreen(workspace: model, conversation: conversation)
+			MagicMoneyScreen(workspace: model)
 		} else if model.destination == .screen(.goals) {
 			GoalsScreen(workspace: model)
 		} else if case .goal(let id) = model.destination {

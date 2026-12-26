@@ -5,55 +5,42 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// Magic Money's Connect: an AI app that reads this budget through Veritas,
-/// or, without one, a snapshot to paste into any AI chat.
-struct ConnectPage: View {
+/// A snapshot to paste into any AI chat, for an AI app that can't connect.
+struct SnapshotCard: View {
 	let workspace: WorkspaceModel
+	let names: BudgetNames
+	/// Copying the snapshot is the page's main action until an AI app can connect.
+	let isPrimary: Bool
+	let proposals: ProposalsModel
+	let pasteReply: () -> Void
+	let openReply: () -> Void
 	@State private var snapshot: ShareWithAIModel
 	@State private var showsSnapshot = false
 
-	init(workspace: WorkspaceModel, pasteboard: any TextPasteboard = SystemPasteboard()) {
+	init(workspace: WorkspaceModel, names: BudgetNames, isPrimary: Bool, proposals: ProposalsModel, pasteReply: @escaping () -> Void, openReply: @escaping () -> Void, pasteboard: any TextPasteboard = SystemPasteboard()) {
 		self.workspace = workspace
+		self.names = names
+		self.isPrimary = isPrimary
+		self.proposals = proposals
+		self.pasteReply = pasteReply
+		self.openReply = openReply
 		let snapshot = ShareWithAIModel(workspace: workspace, pasteboard: pasteboard)
 		snapshot.appendInstructions = true
 		_snapshot = State(initialValue: snapshot)
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s6) {
-				appCard
-				snapshotCard
-			}
-			.frame(maxWidth: Size.conversation, alignment: .leading)
-			.padding(Spacing.s5)
-			.frame(maxWidth: .infinity)
-		}
-		.background(.surfaceWindow)
-		.task { await snapshot.loadNames() }
-		.task(id: snapshot.options) { await snapshot.refresh() }
-		.containerIdentifier("magicMoney.connect")
-	}
-
-	private var appCard: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			heading(MagicMoneyWords.connectTitle, line: MagicMoneyWords.connectLine)
-				.reportsFrame("connect.heading")
-			if let bridge = workspace.bridge {
-				AIAppAccessToggle(bridge: bridge, isInCard: true)
-				if bridge.isOn {
-					AIAppAccessDetails(workspace: workspace, bridge: bridge)
-				}
+			VStack(alignment: .leading, spacing: Spacing.s1) {
+				Text(MagicMoneyWords.snapshotTitle)
+					.font(.text(.title, weight: .semibold))
+					.accessibilityAddTraits(.isHeader)
+				Text(MagicMoneyWords.snapshotLine)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
 			}
-		}
-		.frame(maxWidth: .infinity, alignment: .leading)
-		.card()
-	}
-
-	private var snapshotCard: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			heading(MagicMoneyWords.snapshotTitle, line: MagicMoneyWords.snapshotLine)
-			SnapshotChoicesForm(choices: $snapshot.choices, names: snapshot.names, identifierPrefix: "shareWithAI")
+			SnapshotChoicesOptions(title: MagicMoneyWords.whatItIncludes, choices: $snapshot.choices, names: names, identifierPrefix: "shareWithAI")
 			if let problem = snapshot.problem {
 				ProblemNote(text: problem)
 			}
@@ -70,19 +57,9 @@ struct ConnectPage: View {
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.card()
+		.task(id: SnapshotState(options: snapshot.options, changeCount: workspace.changeCount)) { await snapshot.refresh() }
+		.reportsFrame("magicMoney.snapshot")
 		.containerIdentifier("magicMoney.snapshot")
-	}
-
-	private func heading(_ title: String, line: String) -> some View {
-		VStack(alignment: .leading, spacing: Spacing.s1) {
-			Text(title)
-				.font(.text(.title, weight: .semibold))
-				.accessibilityAddTraits(.isHeader)
-			Text(line)
-				.font(.text(.body))
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
-		}
 	}
 
 	private var buttons: some View {
@@ -91,10 +68,10 @@ struct ConnectPage: View {
 				snapshot.copy(.markdown)
 				AccessibilityNotification.Announcement(MagicMoneyWords.copiedSnapshot).post()
 			}
-			.buttonStyle(.primary)
+			.buttonStyle(isPrimary ? .primary : .secondary)
 			.disabled(snapshot.current == nil)
 			.accessibilityIdentifier("shareWithAI.copyMarkdown")
-			Button(MagicMoneyWords.pasteReply) { workspace.pasteAIReply() }
+			Button(MagicMoneyWords.pasteReply, action: pasteReply)
 				.buttonStyle(.secondary)
 				.disabled(workspace.readOnly != nil)
 				.accessibilityIdentifier("shareWithAI.pasteReply")
@@ -103,14 +80,21 @@ struct ConnectPage: View {
 					snapshot.copy(.json)
 					AccessibilityNotification.Announcement("Copied JSON").post()
 				}
+				.disabled(snapshot.current == nil)
 				.accessibilityIdentifier("shareWithAI.copyJSON")
-				Divider()
 				Button("Save as Markdown…") { Task { await save(.markdown) } }
+					.disabled(snapshot.current == nil)
 					.accessibilityIdentifier("shareWithAI.saveMarkdown")
 				Button("Save as JSON…") { Task { await save(.json) } }
+					.disabled(snapshot.current == nil)
 					.accessibilityIdentifier("shareWithAI.saveJSON")
+				Divider()
+				Button(MagicMoneyWords.openReply, action: openReply)
+					.disabled(workspace.readOnly != nil)
+					.accessibilityIdentifier("suggestions.open")
+				Button(MagicMoneyWords.copyInstructions) { proposals.copyInstructions() }
+					.accessibilityIdentifier("suggestions.copyInstructions")
 			}
-			.disabled(snapshot.current == nil)
 		}
 	}
 
@@ -146,4 +130,9 @@ struct ConnectPage: View {
 			snapshot.fail(error)
 		}
 	}
+}
+
+private struct SnapshotState: Equatable {
+	let options: AiSnapshotOptions
+	let changeCount: Int
 }

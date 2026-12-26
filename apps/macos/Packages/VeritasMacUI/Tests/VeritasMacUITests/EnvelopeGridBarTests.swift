@@ -71,6 +71,11 @@ struct EnvelopeGridBarTests {
 		#expect(Self.row(page: page) < EnvelopeLayout.widthWithBar, "at the minimum the page hides the bar")
 	}
 
+	@Test(arguments: [(674.0, false), (749.0, false), (750.0, true), (900.0, true)])
+	func theDrainBarRuleReadsThePagesWidth(page: Double, shows: Bool) {
+		#expect(EnvelopeLayout.showsBar(pageWidth: page) == shows)
+	}
+
 	@Test func aRowTooNarrowForTheBarShrinksItBeforeTheName() async throws {
 		let drawn = try await Self.widths(inRow: 620)
 		#expect(drawn.bar > 0 && drawn.bar < 100, "the bar gives first: \(drawn.bar)")

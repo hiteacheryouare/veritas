@@ -365,7 +365,7 @@ pub(crate) fn with_pins<T>(
 			sheet,
 			classification,
 			today,
-			name_key: &crate::names::name_key,
+			name_key: &veritas_bridge::names::name_key,
 		})
 	}
 }

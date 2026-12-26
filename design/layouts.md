@@ -208,7 +208,17 @@ December's year is a full-width band at the top of the page: `color-brand` fill,
 
 ## 4. Magic Money
 
-One sidebar section for everything AI: Connect and Suggestions. Sidebar row "Magic Money", symbol `wand.and.stars`, with a `.badge(n)` when suggestions wait. Toolbar center: `ToolbarSegments`, Connect | Suggestions (183 wide). It opens on Suggestions when some wait, and on Connect otherwise.
+One sidebar section and one page for everything AI: connecting an app, the snapshot for an app that can't connect, and the Suggestions that come back. Sidebar row "Magic Money", symbol `wand.and.stars`, with a `.badge(n)` when suggestions wait.
+
+It is one page and not two tabs, because it is one flow: connect, ask, decide. One column of 680, centered, `space-6` between parts, with nothing in the toolbar. The order follows how far the person has got:
+
+| State | Order |
+|---|---|
+| First run: access off, nothing has arrived | Connect, Snapshot |
+| Connected, nothing has arrived | Connect with its steps, the Suggestions `EmptyState`, Snapshot |
+| A suggestion has arrived, ever | Suggestions (what waits, or the `EmptyState`), Connect, Snapshot, Earlier |
+
+The menu bar, ⌘K and the sidebar all open this page, and a command that names a part scrolls to it. Paste a Reply is on the snapshot card, in the menu bar and in ⌘K. A reply we can't read says why at the top of the page.
 
 There is no toolbar button for it on other screens. The sidebar's count already says when something waits, and the button took room from each page's own actions.
 
@@ -221,9 +231,10 @@ Wireframe words are placeholders for the content-writer.
 │   │ [Connect an AI app]                                   ( ●)   │   │ title 20, switch
 │   │ [what it can do, one sentence]                               │   │
 │   │ ──────────────────────────────────────────────────────────── │   │ once on:
-│   │ 1  [Copy the setup]            [ Copy ]                      │   │ steps, numbered
+│   │ 1  [Copy the setup prompt]     [ Copy ]                      │   │ steps, numbered
 │   │ 2  [Paste it into the app]                                   │   │ because they are
 │   │ 3  [Ask it about your budget]                                │   │ a sequence
+│   │ ▸ [Set it up by hand]                                        │   │ MoreOptions
 │   │ [When an app last read this budget]                          │   │
 │   │ ▸ [What it can see]                                          │   │ MoreOptions
 │   └──────────────────────────────────────────────────────────────┘   │
@@ -231,16 +242,15 @@ Wireframe words are placeholders for the content-writer.
 │   ┌──────────────────────────────────────────────────────────────┐   │
 │   │ [Or copy a snapshot into any AI chat]                        │   │
 │   │ [what the snapshot is]                                       │   │
-│   │ Include   [ Last 12 months ▾ ]                               │   │
 │   │ ▸ [What it includes]                                         │   │
 │   │ [ Copy Snapshot and Instructions ]  [ Paste a Reply ]  ⋯     │   │
 │   └──────────────────────────────────────────────────────────────┘   │
 ```
 
-- Column 680, centered, two cards, `space-6` apart.
 - Turning the switch on opens the consent takeover first (§12).
 - One primary on the page: Copy Snapshot and Instructions while access is off, and the setup's Copy once it is on, when the snapshot's button becomes `secondary`.
-- The choices about payees, notes and accounts sit in one `MoreOptions` per card. Its closed row says how many things are left out, so a hidden choice is never forgotten.
+- The setup prompt is the way in, since the AI app can follow it by itself. The MCP entry for someone who edits settings by hand is a click away.
+- The choices about transactions, payees, notes, amounts and accounts sit in one `MoreOptions` per card. Its closed row says how many things are hidden, so a hidden choice is never forgotten. Accounts and envelopes are checkboxes, on while shared, here and in the consent takeover, with envelopes under their group's name.
 - Unavailable (read-only budget, no permission): the switch is disabled with the reason under it.
 - Status is words, not dots.
 
@@ -278,29 +288,29 @@ Each change is one card. PROP-9 decides what is on the face and what is under De
 2. A refusal, when there is one: `xmark.octagon.fill` in `danger.ink` and the reason. The card then has no figures.
 3. Figures that moved since the card opened, or since the app looked (PROP-2.5, 4.3), with both figures.
 4. Every PROP-3.4 warning, one line each: symbol, `warning.ink`, name, amount and month. Warnings sit above the figures, so nobody approves before reading one.
-5. The before and after figures of PROP-3's table, all of them, then To Budget for each month whose To Budget changes. Name leading, what it is, then the pair in `Font.figures` with the after figure semibold in its money state. The rows repeat a name only when it changes. A new goal has after figures only, a changed goal has both, and a rule has none (PROP-9.4).
+5. The before and after figures of PROP-3's table, all of them, then To Budget for each month whose To Budget changes. Name leading, what it is, then the pair in `Font.figures` with the after figure semibold in its money state. The rows repeat a name only when it changes. The name is 220 wide and the figures end on the card's trailing edge, so they line up from card to card. The before figure is `text-secondary`. A new goal has after figures only, a changed goal has both, and a rule has none (PROP-9.4).
 6. The AI's reason, whole and word for word, under a label that names the app. It comes last because it is the only part we don't vouch for. Nothing shows when there is none.
 
 The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary`) trailing. Approve isn't `primary`, because a page of suggestions would be a page of primaries.
 
-**Details, in PROP-9.5's order:** the transaction itself for a categorize and how it counted before, the lines about To Budget and past or later months, what couldn't be checked, the large change label and its reason, then the whole rule and how many transactions it matches. Nothing here changes what approving does.
+**Details, in PROP-9.5's order:** the transaction itself for a categorize and how it counted before, the lines about To Budget and past or later months, what couldn't be checked, the large change line, then the whole rule and how many transactions it matches. Nothing here changes what approving does.
 
 | State | What changes |
 |---|---|
 | Ready | As drawn |
 | Warning | The warning lines. The card stays plain |
-| Stale | `warning` toned card. Each mismatched row shows what the app saw, now, and after. The button reads "Apply anyway" (PROP-4.3), the first click asks for a second in place, and there is no Return key for it |
+| Name not settled | The app named an envelope, goal, account or payee that matches several or none (CLS-13.1). A picker sits under the sentence, and Approve is disabled until the person picks. The picker stays after a pick, so it can be changed. Tab reaches the picker before the buttons |
+| Stale | `warning` toned card. A line for each mismatch gives what the app saw and what it is now, and the row below has the figure after. The first click on Approve asks for a second in place, where the button reads "Approve Anyway" (PROP-4.3), and there is no Return key for it |
 | Refused | The refusal and the AI's reason. Dismiss only |
 | Working | Buttons disabled, a small spinner in Approve's place after 250 ms |
 | Approved or dismissed | The card folds away (`exit`), the next one moves up (`settle`), and the undo toast shows. It joins Earlier |
 
-- A batch is one section, newest first. Dismiss All needs a confirm; there is no Approve All, since each one is a decision.
+- The part opens with its own title, Suggestions, in `text-title` like the two cards beside it. A batch is one section under it, newest first. Dismiss All needs a confirm; there is no Approve All, since each one is a decision.
 - Approve applies one card's changes as one undoable step.
-- Earlier shows each past suggestion as a row: headline, outcome in words, date. A row opens its Details in place.
-- Empty: an `EmptyState` whose one button goes to Connect.
-- Details starts open for experienced people and keeps each person's choice (`system.md` §15).
+- Earlier has a card per reply, with when it arrived, then a row for each past suggestion: its sentence and the outcome in words. A reply with nothing left to decide has Remove, which asks first.
+- Details starts open for experienced people and keeps each person's choice (`system.md` §15). Each card opens on its own, and cards that arrive later start the way the last one was left.
 - Light and dark: `surface-grouped` cards; the stale card uses `warning.wash`, where `text-secondary` and `warning.ink` hold 4.5:1.
-- Keyboard: ↑ / ↓ move between cards, Space opens Details, ⌘Return approves the focused card, ⌘⌫ dismisses it. Focus moves to the next card after either.
+- Keyboard: ↑ / ↓ move between cards, Space opens Details, ⌘Return approves the focused card, ⌘⌫ dismisses it. Focus moves to the next card as the decided one leaves. Only the keys and a decision scroll the page; a click leaves the card where it is.
 - VoiceOver: a card is a group named by its sentence. It reads in the order it is drawn: sentence, refusal or moved figures, warnings, changes ("Dining out, budgeted, from 350 dollars to 412 dollars 80"), the reason starting with the app's name, buttons. Custom actions Approve, Dismiss and Show Details.
 - At 674 wide the column is 626; amounts of `1,234,567.89` still fit both columns, since each needs 100 at body size.
 
@@ -649,8 +659,8 @@ What the median person came for leads. What is one click away is the same click 
 | What-ifs | What if I change this | One card per idea | The transactions behind a change | Explainer on nothing here changing the budget |
 | Net profit | Did more come in than went out | The figure, income and expenses, then months | Which envelopes made it up | ⓘ on Debt paydown |
 | Sankey | Where it went | The flow | Any band's transactions | Explainer on reading it left to right |
-| Connect | Hook up my AI app | The app rows | Copy a snapshot, setup for other apps | Explainer on what an AI app can do |
-| Suggestions | Is this a good change | The sentence, warnings, every before and after, the AI's reason | How it was checked and how it counts, in Details | ⓘ on the reason being the AI's words |
+| Connect | Hook up my AI app | The switch, then the steps | Setup by hand, what it can see, a snapshot | Explainer on what an AI app is |
+| Suggestions | Is this a good change | The sentence, warnings, every before and after, the AI's reason | How it was checked and how it counts, in Details | ⓘ on the first reason, saying it's the AI's words |
 | Settings | One setting | Common groups first | More Options in a group | Nothing extra |
 
 ## 12. Consent, and the critical takeover

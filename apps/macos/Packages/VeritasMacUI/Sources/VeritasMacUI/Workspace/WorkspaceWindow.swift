@@ -97,7 +97,7 @@ struct WorkspaceWindow: View {
 					.transition(.identity)
 			}
 		}
-		.workspaceMinimumSize()
+		.frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
 		.background(.surfaceWindow)
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
