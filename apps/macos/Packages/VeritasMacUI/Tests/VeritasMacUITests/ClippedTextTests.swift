@@ -202,7 +202,7 @@ struct ClippedTextTests {
 			let small = TakeoverSize.small.width
 			let medium = TakeoverSize.medium.width
 			var problems = try await Self.problems("Move budget", MoveBudgetSheet(screen: screen, from: envelope.id), width: small)
-			problems += try await Self.problems("Cover", CoverPopover(screen: screen, envelope: envelope, close: {}), width: CoverPopover.width)
+			problems += try await Self.problems("Cover", CoverPopover(screen: screen, envelope: envelope, split: { _ in }, close: {}), width: CoverPopover.width)
 			problems += try await Self.problems("Envelope note", NotePopover(screen: screen, envelope: envelope, close: {}).fixedSize(), width: 400)
 			problems += try await Self.problems("Rename", NamePrompt(title: "Rename envelope", action: "Rename", name: envelope.name, close: {}) { _ in true }.fixedSize(), width: 400)
 			problems += try await Self.problems("New envelope", NamePrompt(title: "New envelope in \(group.name)", action: "Add Envelope", close: {}) { _ in true }.fixedSize(), width: 480)
@@ -216,7 +216,7 @@ struct ClippedTextTests {
 			await goals.load()
 			problems += try await Self.problems("New goal", NewGoalSheet(goals: goals), width: medium)
 			if let goal = goals.open.first {
-				problems += try await Self.problems("Close goal", CloseGoalSheet(goals: goals, goal: goal), width: medium)
+				problems += try await Self.problems("Close goal", BudgetSplit(goals.closer(for: goal)), width: medium)
 				problems += try await Self.problems("Retarget goal", RetargetGoalSheet(goals: goals, goal: goal), width: small)
 				problems += try await Self.problems("Turn into envelope", TurnIntoEnvelopeSheet(model: goals.turnIntoEnvelopeEditor(for: goal), name: goal.name), width: medium)
 				problems += try await Self.problems("Goal icon", GoalIconSheet(goals: goals, goal: goal), width: small)

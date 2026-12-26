@@ -551,9 +551,19 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.goals(today: today) }
 	}
 
-	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
 		let session = session
-		return try await gated { try session.goalClosePreview(goalId: goalID, releaseToCategoryId: releaseTo, today: today) }
+		return try await gated { try session.closePreview(categoryId: categoryID, rows: rows, moveLaterTo: moveLaterTo, today: today) }
+	}
+
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
+		let session = session
+		return try await gated { try session.coverPreview(categoryId: categoryID, month: month, rows: rows, today: today) }
+	}
+
+	func archivedBalances(today: String) async throws -> [ArchivedBalance] {
+		let session = session
+		return try await gated { try session.archivedBalances(today: today) }
 	}
 
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {

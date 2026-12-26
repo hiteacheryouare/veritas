@@ -1320,16 +1320,6 @@ public final class WorkspaceModel {
 		}
 	}
 
-	public func goalClosePreview(_ goalID: String, releaseTo: String?) async -> GoalClosePreview? {
-		guard let session else { return nil }
-		do {
-			return try await session.goalClosePreview(goalID, releaseTo: releaseTo, today: Self.today())
-		} catch {
-			present(error)
-			return nil
-		}
-	}
-
 	public func taxSetup() async -> TaxSetup? {
 		guard let session else { return nil }
 		do {

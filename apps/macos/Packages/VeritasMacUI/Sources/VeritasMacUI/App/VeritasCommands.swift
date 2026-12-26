@@ -250,6 +250,8 @@ struct VeritasCommands: Commands {
 				.disabled(budgetMenu?.addEnvelope == nil || pageCovered)
 			Button("Add Group…") { budgetMenu?.addGroup?() }
 				.disabled(budgetMenu?.addGroup == nil || pageCovered)
+			Button(SplitWords.closeEnvelopeItem) { budgetMenu?.closeEnvelope?() }
+				.disabled(budgetMenu?.closeEnvelope == nil || pageCovered)
 			Divider()
 			Menu("Goal") {
 				Button("Close Goal…") { goalActions?.close?() }

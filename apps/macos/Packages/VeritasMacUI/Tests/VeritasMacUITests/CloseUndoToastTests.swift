@@ -128,7 +128,7 @@ struct CloseUndoToastTests {
 
 	private func closeWithReturn(_ goal: GoalSummary, goals: GoalsScreenModel, toasts: ToastCenter) async throws {
 		let window = TakeoverWindow {
-			PresentedOnce(size: .medium) { CloseGoalSheet(goals: goals, goal: goal) }
+			PresentedOnce(size: .medium) { BudgetSplit(goals.closer(for: goal)) }
 				.environment(toasts)
 		}
 		defer { window.close() }

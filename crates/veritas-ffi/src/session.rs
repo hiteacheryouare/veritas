@@ -3292,7 +3292,12 @@ pub(crate) mod tests {
 				.unwrap()
 		};
 		on("2027-03-10");
-		core.perform(close_goal(&core, &id, None, false)).unwrap();
+		core.perform(Command::CloseGoal {
+			goal_id: id.clone(),
+			rows: Vec::new(),
+			move_later_to: None,
+		})
+		.unwrap();
 		let row = |id: &str, account: &str, amount: i64| veritas_domain::Transaction {
 			id: veritas_domain::TransactionId::new(id),
 			account: veritas_domain::AccountId::new(account),
@@ -3348,7 +3353,12 @@ pub(crate) mod tests {
 				.unwrap()
 		};
 		on("2027-03-10");
-		core.perform(close_goal(&core, &id, None, false)).unwrap();
+		core.perform(Command::CloseGoal {
+			goal_id: id.clone(),
+			rows: Vec::new(),
+			move_later_to: None,
+		})
+		.unwrap();
 		assert_eq!(on("2027-03-10").closed_month, Some(march));
 		let buy = |date: &str, amount: i64| {
 			let mut draft = typed(&checking, amount);

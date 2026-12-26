@@ -104,14 +104,8 @@ public final class GoalsScreenModel {
 		return done
 	}
 
-	public func preview(close goal: GoalSummary, releaseTo destination: String?) async -> GoalClosePreview? {
-		await workspace.goalClosePreview(goal.id, releaseTo: destination)
-	}
-
-	public func close(_ goal: GoalSummary, releaseTo destination: String?, alsoMoveLater: Bool) async -> Bool {
-		let done = await workspace.perform(.closeGoal(goalId: goal.id, releaseToCategoryId: destination, alsoMoveLater: alsoMoveLater))
-		if done { await load() }
-		return done
+	public func closer(for goal: GoalSummary) -> BudgetSplitModel {
+		BudgetSplitModel(workspace: workspace, job: .closeGoal(id: goal.id), categoryID: goal.categoryId, name: goal.name, goal: goal)
 	}
 
 	public func reopen(_ goal: GoalSummary) async {
@@ -125,36 +119,8 @@ public final class GoalsScreenModel {
 		return done
 	}
 
-	/// Where a goal's leftover can go this month, with what each holds now.
-	public struct CloseDestinations: Sendable {
-		public var envelopes: [EnvelopeRow]
-		public var toBudget: Int64
-
-		public init(envelopes: [EnvelopeRow], toBudget: Int64) {
-			self.envelopes = envelopes
-			self.toBudget = toBudget
-		}
-
-		/// The destination's available this month, as the core reports it. `nil` is To Budget.
-		public func available(_ id: String?) -> Int64? {
-			guard let id else { return toBudget }
-			return envelopes.first { $0.id == id }?.available
-		}
-	}
-
 	public func turnIntoEnvelopeEditor(for goal: GoalSummary) -> TurnIntoEnvelopeModel {
 		TurnIntoEnvelopeModel(workspace: workspace, goalID: goal.id)
-	}
-
-	/// Envelopes a goal's leftover can go to, from this month's budget.
-	public func destinations() async -> CloseDestinations? {
-		let goalCategories = Set(goals.map(\.categoryId))
-		guard let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth()) else { return nil }
-		let envelopes = sheet.groups
-			.filter { !$0.isIncome }
-			.flatMap(\.envelopes)
-			.filter { !$0.hidden && !goalCategories.contains($0.id) }
-		return CloseDestinations(envelopes: envelopes, toBudget: sheet.toBudget)
 	}
 
 	static func civilDate(_ date: Date) -> String {

@@ -67,9 +67,16 @@ extension BudgetSession {
 	func dismissOldScaleNotice() async throws {}
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {}
 	func goals(today: String) async throws -> GoalList { GoalList(goals: [], oldScaleNotice: nil) }
-	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
-		GoalClosePreview(leftover: 0, laterBudget: [], destinationAvailableAfter: 0)
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
+		ClosePreview(
+			split: SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true), laterBudget: [], laterTotal: 0,
+			laterDefault: BudgetPlace(categoryId: nil), belowZero: nil, schedules: [], rules: [], holdsNothing: true
+		)
 	}
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
+		SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true)
+	}
+	func archivedBalances(today: String) async throws -> [ArchivedBalance] { [] }
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {
 		CategoryHistory(transactions: 0, budgetedMonths: 0, taxBucket: nil)
 	}

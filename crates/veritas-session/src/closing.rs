@@ -150,7 +150,8 @@ pub fn close_envelope(
 	split::check_shareable(data, category)?;
 	if open_goal_envelope(data, category) {
 		return Err(CoreError::Invalid(
-			"⟦This envelope is a goal. Close the goal instead.⟧".to_owned(),
+			"This envelope belongs to an open goal. Close the goal from the Goals page instead."
+				.to_owned(),
 		));
 	}
 	split::check_rows(data, category, rows)?;
@@ -334,7 +335,7 @@ fn rows_with_amounts(rows: &[SplitRow]) -> Vec<SplitRow> {
 fn check_coverable(data: &BudgetData, category: &CategoryId) -> Result<(), CoreError> {
 	split::check_shareable(data, category).map_err(|error| match error {
 		CoreError::Invalid(_) => {
-			CoreError::Invalid("⟦Only an envelope you spend from can be covered.⟧".to_owned())
+			CoreError::Invalid("Only an envelope you spend from can be covered, which rules out income envelopes and tracking budgets.".to_owned())
 		}
 		other => other,
 	})
@@ -349,7 +350,7 @@ fn check_overspent(
 		return Ok(());
 	}
 	Err(CoreError::Invalid(
-		"⟦This envelope isn't overspent any more, so there's nothing to cover.⟧".to_owned(),
+		"This envelope isn't overspent anymore, so there's nothing to cover.".to_owned(),
 	))
 }
 

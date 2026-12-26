@@ -69,6 +69,8 @@ public final class BudgetScreenModel {
 		case fundGoals
 	}
 	public private(set) var goals: [GoalSummary] = []
+	/// Archived envelopes that hold money or are overspent this month (TB-13.15).
+	public private(set) var archivedBalances: [ArchivedBalance] = []
 	public var selection: String?
 	public private(set) var editing: AmountFieldModel?
 	public private(set) var editingID: String?
@@ -395,7 +397,9 @@ public final class BudgetScreenModel {
 		let openGoals = await workspace.goals().filter(\.isOpen)
 		let read = await workspace.toBudgetActions(focused)
 		let setup = await workspace.taxSetup()
+		let archived = await workspace.attempt { try await $0.archivedBalances(today: today) }
 		guard generation == loadGeneration else { return }
+		if case .success(let held)? = archived, archivedBalances != held { archivedBalances = held }
 		if sheets != loaded { sheets = loaded }
 		if failure != nil { failure = nil }
 		Signposts.pageReady()
@@ -704,6 +708,40 @@ public final class BudgetScreenModel {
 	@discardableResult
 	public func archive(_ id: String) async -> Bool {
 		await run(.archiveCategory(categoryId: id))
+	}
+
+	/// Income and a tracking budget have no balance to share, so there an
+	/// envelope is only archived (TB-13.16).
+	public func canClose(_ id: String) -> Bool {
+		!isTracking && spendingEnvelopes.contains { $0.id == id }
+	}
+
+	/// The close dialog for an envelope, or for the open goal it holds.
+	public func closer(for id: String, name: String) -> BudgetSplitModel {
+		let goal = goals.first { $0.categoryId == id && $0.isOpen }
+		return BudgetSplitModel(workspace: workspace, job: goal.map { .closeGoal(id: $0.id) } ?? .close, categoryID: id, name: name, goal: goal)
+	}
+
+	public func coverSplitter(for envelope: EnvelopeRow, from source: String?) -> BudgetSplitModel {
+		BudgetSplitModel(workspace: workspace, job: .cover(month), categoryID: envelope.id, name: envelope.name, source: source)
+	}
+
+	public enum Archiving {
+		case done
+		case needsClosing(BudgetSplitModel)
+		case failed
+	}
+
+	/// Archives an envelope that holds nothing now or later, and asks for the
+	/// close dialog when it does (TB-13.13).
+	public func archiveOrClose(_ id: String, name: String) async -> Archiving {
+		let closer = closer(for: id, name: name)
+		if canClose(id) {
+			if closer.goal != nil { return .needsClosing(closer) }
+			await closer.refresh()
+			guard closer.closing?.holdsNothing == true else { return .needsClosing(closer) }
+		}
+		return await archive(id) ? .done : .failed
 	}
 
 	@discardableResult

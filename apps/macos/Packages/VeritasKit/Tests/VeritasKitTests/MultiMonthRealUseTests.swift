@@ -21,7 +21,9 @@ struct MultiMonthRealUseTests {
 		}
 	}
 
-	private func screen(_ budget: RealBudget, on month: Month, fitting: Int) async -> BudgetScreenModel {
+	/// Auto unless the test chose a count, so the fitting decides.
+	private func screen(_ budget: RealBudget, on month: Month, fitting: Int, count: Int? = nil) async -> BudgetScreenModel {
+		budget.workspace.chooseMonthCount(count)
 		let screen = BudgetScreenModel(workspace: budget.workspace, month: month)
 		await screen.fit(fitting)
 		await screen.open()
@@ -300,8 +302,7 @@ struct MultiMonthRealUseTests {
 		}
 
 		try await onDecember15 { budget in
-			budget.workspace.chooseMonthCount(2)
-			let screen = await screen(budget, on: F.december, fitting: 6)
+			let screen = await screen(budget, on: F.december, fitting: 6, count: 2)
 			#expect(screen.monthCount == 2)
 			#expect(screen.months == [F.december, Self.january], "two months, this one first")
 			await screen.chooseMonthCount(nil)

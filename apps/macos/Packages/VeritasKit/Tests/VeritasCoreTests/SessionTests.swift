@@ -215,11 +215,13 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	let month = try session.budgetMonth(month: november, today: today)
 	#expect(month.oldScaleNotice == nil)
 
-	let preview = try session.goalClosePreview(
-		goalId: goalId, releaseToCategoryId: nil, today: today)
-	#expect(preview.leftover == 100_000)
+	let toBudget = BudgetPlace(categoryId: nil)
+	let preview = try session.closePreview(
+		categoryId: goal.categoryId, rows: [SplitDraft(place: toBudget, amount: nil)], moveLaterTo: nil, today: today)
+	#expect(preview.split.balance == 100_000)
+	#expect(preview.split.ready)
 	_ = try session.perform(
-		command: .closeGoal(goalId: goalId, releaseToCategoryId: nil, alsoMoveLater: false))
+		command: .closeGoal(goalId: goalId, rows: [SplitRow(place: toBudget, amount: 100_000)], moveLaterTo: nil))
 	#expect(try session.goals(today: today).goals.first { $0.id == goalId }?.state == .closed)
 
 	#expect(throws: FfiError.self) {

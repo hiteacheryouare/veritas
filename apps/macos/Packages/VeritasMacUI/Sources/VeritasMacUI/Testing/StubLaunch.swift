@@ -534,8 +534,16 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		return GoalList(goals: budget.goals, oldScaleNotice: nil)
 	}
 
-	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
-		budget.closePreview(goalID, releaseTo: releaseTo)
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
+		try budget.closePreview(categoryID, rows: rows, moveLaterTo: moveLaterTo)
+	}
+
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
+		try budget.splitPreview(categoryID, month: month, rows: rows)
+	}
+
+	func archivedBalances(today: String) async throws -> [ArchivedBalance] {
+		budget.archivedBalances
 	}
 
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {

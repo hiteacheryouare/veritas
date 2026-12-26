@@ -60,7 +60,7 @@ pub fn check_place(
 		.is_none_or(|group| group.hidden);
 	if id == category || envelope.is_income || envelope.hidden || group_hidden {
 		return Err(CoreError::Invalid(
-			"⟦Choose To Budget or another envelope that isn't hidden or for income.⟧".to_owned(),
+			"One of the envelopes you chose is hidden or used for income, so it can't be used here. Choose To Budget or another envelope.".to_owned(),
 		));
 	}
 	Ok(())
@@ -76,7 +76,7 @@ pub fn check_shareable(budget: &BudgetData, category: &CategoryId) -> Result<(),
 	};
 	if envelope.is_income || budget.budget_type != BudgetType::Envelope {
 		return Err(CoreError::Invalid(
-			"⟦This envelope has no balance to share. Archive it instead.⟧".to_owned(),
+			"Income envelopes, and every envelope in a tracking budget, have no balance to share out, so archive this one instead.".to_owned(),
 		));
 	}
 	Ok(())
@@ -116,7 +116,7 @@ pub fn check_places(
 }
 
 fn rows_unusable() -> CoreError {
-	CoreError::Invalid("⟦Use each envelope once, with an amount above zero.⟧".to_owned())
+	CoreError::Invalid("Every row needs an amount above zero, and each envelope or To Budget can be in only one row.".to_owned())
 }
 
 /// TB-13.1: the rows are exactly the balance as it is now.
@@ -125,7 +125,7 @@ pub fn check_sum(balance: Money, rows: &[SplitRow]) -> Result<(), CoreError> {
 		return Ok(());
 	}
 	Err(CoreError::Invalid(
-		"⟦The balance changed, so the amounts no longer add up to it. Check them and try again.⟧"
+		"This envelope's balance changed while the dialog was open, and the amounts no longer matched it. The figures are up to date now, so check them and try again."
 			.to_owned(),
 	))
 }

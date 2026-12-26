@@ -12,6 +12,7 @@ struct BudgetScreen: View {
 	@State private var screen: BudgetScreenModel
 	@State private var scroll: BudgetScroll
 	@State private var isMovingBudget = false
+	@State private var closing: BudgetSplitModel?
 	/// Move budget opened from the To Budget card starts from To Budget.
 	@State private var movesFromToBudget = false
 	@State private var isAddingGroup = false
@@ -146,6 +147,7 @@ struct BudgetScreen: View {
 		.takeover(isPresented: $isMovingBudget, size: .medium, onDismiss: { movesFromToBudget = false }) {
 			MoveBudgetSheet(screen: screen, from: movesFromToBudget ? nil : screen.selection)
 		}
+		.takeover(item: $closing, size: .medium) { BudgetSplit($0) }
 		.takeover(item: $newFromMenu, size: .small) { NewFromMenuSheet(kind: $0, screen: screen) }
 		.task { await screen.open() }
 		.task(id: screen.month) { await screen.readFocusedActions() }
@@ -197,6 +199,7 @@ struct BudgetScreen: View {
 				.cardSurface()
 				.id(BudgetScroll.rows)
 				newGroupButton
+				archivedBalances
 			} header: {
 				MonthsHeader(screen: screen, scroll: scroll, moveToCategory: {
 					movesFromToBudget = true
@@ -237,6 +240,9 @@ struct BudgetScreen: View {
 			if !screen.isTracking { actions.moveBudget = { isMovingBudget = true } }
 			if !screen.groupsForNewEnvelopes.isEmpty { actions.addEnvelope = addEnvelope }
 			actions.addGroup = { newFromMenu = .group }
+			if let id = screen.selection, screen.canClose(id), let envelope = screen.spendingEnvelopes.first(where: { $0.id == id }) {
+				actions.closeEnvelope = { closing = screen.closer(for: id, name: envelope.name) }
+			}
 		}
 		if folded < screen.groups.count { actions.collapseAll = { Task { await screen.setAllGroupsCollapsed(true) } } }
 		if folded > 0 { actions.expandAll = { Task { await screen.setAllGroupsCollapsed(false) } } }
@@ -250,6 +256,12 @@ struct BudgetScreen: View {
 			screen.newEnvelopeRequest = owner.id
 		} else {
 			newFromMenu = .envelope
+		}
+	}
+
+	@ViewBuilder private var archivedBalances: some View {
+		if !screen.archivedBalances.isEmpty {
+			ArchivedBalances(screen: screen) { closing = screen.closer(for: $0.categoryId, name: $0.name) }
 		}
 	}
 
@@ -313,6 +325,7 @@ struct BudgetScreen: View {
 							.id(BudgetScroll.rows)
 					}
 					newGroupButton
+					archivedBalances
 				} header: {
 					StickyColumns(scroll: scroll, sheet: sheet, screen: screen) {
 						movesFromToBudget = true
