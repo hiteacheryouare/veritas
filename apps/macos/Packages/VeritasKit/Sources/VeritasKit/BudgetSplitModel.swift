@@ -72,7 +72,7 @@ public final class BudgetSplitModel: Identifiable {
 
 	/// Closing can go ahead: it adds up, every row has a place, and every amount reads.
 	public var canSave: Bool {
-		guard let split, split.ready, !isSaving, !isRefused, failure == nil else { return false }
+		guard isReady, let split, split.ready, !isSaving, !isRefused, failure == nil else { return false }
 		return rows.allSatisfy { row in row.field.map { $0.problem == nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty } ?? true }
 			&& zip(rows, split.rows).allSatisfy { $0.field == nil || $1.amount > 0 }
 	}
@@ -178,7 +178,7 @@ public final class BudgetSplitModel: Identifiable {
 		guard asked == generation, let answer else { return }
 		switch answer {
 		case .success(let (split, closing)):
-			failure = nil
+			if hasPlaces { failure = nil }
 			if isRefused {
 				isRefused = false
 				problem = nil
