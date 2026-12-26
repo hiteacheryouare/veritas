@@ -8,8 +8,8 @@
 )]
 
 use veritas_domain::{
-	BudgetType, CategoryKind, CategoryMeta, ConditionsOp, CoreError, Goal, GoalId, GoalStatus, Money, Row, Rule,
-	RuleId, RuleStage, Schedule, ScheduleId,
+	BudgetType, CategoryKind, CategoryMeta, ConditionsOp, CoreError, Goal, GoalId, GoalStatus,
+	Money, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId,
 };
 use veritas_engine::split::{SplitRow, split_evenly};
 use veritas_engine::{Envelope, EnvelopeSheet};
@@ -651,7 +651,11 @@ fn a_cover_uses_only_the_places_closing_allows() {
 
 #[test]
 fn any_overspent_spending_envelope_is_covered_as_it_is() {
-	for kind in [None, Some(CategoryKind::DebtPrincipal), Some(CategoryKind::Savings)] {
+	for kind in [
+		None,
+		Some(CategoryKind::DebtPrincipal),
+		Some(CategoryKind::Savings),
+	] {
 		let mut before = dining();
 		let meta = CategoryMeta {
 			kind,
@@ -662,7 +666,10 @@ fn any_overspent_spending_envelope_is_covered_as_it_is() {
 		before.0.categories.get_mut(&cat("dining")).unwrap().hidden = true;
 		let covered = after(&before, &cover(&before, &COVER).unwrap());
 		assert_eq!(cell(&covered, NOV, "dining").1, 0, "{kind:?}");
-		assert!(covered.0.categories[&cat("dining")].hidden, "it stays hidden");
+		assert!(
+			covered.0.categories[&cat("dining")].hidden,
+			"it stays hidden"
+		);
 	}
 
 	let mut before = household();
