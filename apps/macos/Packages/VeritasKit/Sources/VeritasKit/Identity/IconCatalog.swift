@@ -28,68 +28,68 @@ public struct IconGroup: Identifiable, Sendable {
 public enum IconCatalog {
 	public static let groups = [
 		IconGroup(name: "Home", icons: [
-			CatalogIcon("house", "House", "rent", "home", "mortgage", "landlord", "apartment", "hoa"),
+			CatalogIcon("house", "Home", "house", "rent", "mortgage", "landlord", "apartment", "housing", "hoa"),
 			CatalogIcon("bolt", "Electricity", "electric", "power", "energy", "utilities", "utility"),
 			CatalogIcon("drop", "Water", "sewer"),
-			CatalogIcon("flame", "Gas", "heat", "heating"),
-			CatalogIcon("trash", "Trash", "garbage", "waste", "recycling"),
-			CatalogIcon("shield", "Insurance", "policy", "cover"),
+			CatalogIcon("flame", "Gas", "heat", "heating", "propane"),
+			CatalogIcon("trash", "Trash", "garbage", "waste", "recycling", "rubbish"),
+			CatalogIcon("shield", "Insurance", "policy", "cover", "coverage"),
 			CatalogIcon("lock", "Security", "alarm"),
 			CatalogIcon("sofa", "Furniture", "storage"),
-			CatalogIcon("leaf", "Garden", "lawn", "yard", "plants"),
+			CatalogIcon("leaf", "Garden", "gardening", "lawn", "yard", "plants", "landscaping"),
 			CatalogIcon("washer", "Laundry", "appliance")
 		]),
 		IconGroup(name: "Services", icons: [
 			CatalogIcon("wifi", "Internet", "broadband", "wi-fi", "fiber", "cable"),
-			CatalogIcon("iphone", "Phone", "mobile", "cell", "wireless"),
+			CatalogIcon("iphone", "Phone", "mobile", "cell", "wireless", "smartphone", "landline"),
 			CatalogIcon("tv", "TV", "television", "streaming", "video", "movies"),
 			CatalogIcon("music.note", "Music", "audio", "songs"),
-			CatalogIcon("icloud", "Cloud storage", "backup", "cloud"),
+			CatalogIcon("icloud", "Cloud storage", "backup", "cloud", "icloud"),
 			CatalogIcon("laptopcomputer", "Computer", "software", "app", "laptop"),
 			CatalogIcon("newspaper", "News", "newspaper", "magazine"),
 			CatalogIcon("gamecontroller", "Games", "gaming", "game"),
-			CatalogIcon("creditcard", "Card", "credit", "visa", "mastercard", "amex"),
+			CatalogIcon("creditcard", "Credit card", "card", "credit", "visa", "mastercard", "amex"),
 			CatalogIcon("building.columns", "Bank", "loan", "tax", "taxes", "fee")
 		]),
-		IconGroup(name: "Transport", icons: [
-			CatalogIcon("car", "Car", "auto", "vehicle", "lease"),
-			CatalogIcon("fuelpump", "Fuel", "gasoline", "petrol", "charging"),
-			CatalogIcon("parkingsign", "Parking", "garage"),
+		IconGroup(name: "Getting around", icons: [
+			CatalogIcon("car", "Car", "auto", "vehicle", "lease", "truck"),
+			CatalogIcon("fuelpump", "Fuel", "gasoline", "petrol", "diesel", "charging"),
+			CatalogIcon("parkingsign", "Parking", "garage", "toll", "tolls"),
 			CatalogIcon("tram", "Train", "transit", "metro", "subway", "rail", "commute"),
 			CatalogIcon("bus", "Bus"),
 			CatalogIcon("bicycle", "Bike", "bicycle", "cycling"),
-			CatalogIcon("airplane", "Travel", "flight", "trip", "vacation", "holiday"),
-			CatalogIcon("wrench.and.screwdriver", "Repairs", "repair", "maintenance", "service", "tires")
+			CatalogIcon("airplane", "Travel", "flight", "flights", "trip", "vacation", "holiday", "hotel"),
+			CatalogIcon("wrench.and.screwdriver", "Repairs", "repair", "maintenance", "service", "tires", "mechanic")
 		]),
 		IconGroup(name: "Food", icons: [
-			CatalogIcon("cart", "Groceries", "grocery", "supermarket"),
-			CatalogIcon("fork.knife", "Eating out", "restaurant", "dining", "meal", "meals"),
+			CatalogIcon("cart", "Groceries", "grocery", "supermarket", "food"),
+			CatalogIcon("fork.knife", "Eating out", "restaurant", "restaurants", "dining", "meal", "meals", "lunch", "dinner"),
 			CatalogIcon("cup.and.saucer", "Coffee", "cafe", "tea"),
-			CatalogIcon("takeoutbag.and.cup.and.straw", "Takeout", "delivery")
+			CatalogIcon("takeoutbag.and.cup.and.straw", "Takeout", "takeaway", "delivery")
 		]),
 		IconGroup(name: "Health", icons: [
-			CatalogIcon("heart", "Health", "medical", "wellness"),
-			CatalogIcon("cross.case", "Doctor", "dentist", "hospital", "clinic", "therapy"),
-			CatalogIcon("pills", "Medicine", "pharmacy", "prescription"),
+			CatalogIcon("heart", "Health", "medical", "wellness", "healthcare"),
+			CatalogIcon("cross.case", "Doctor", "dentist", "dental", "hospital", "clinic", "therapy", "copay"),
+			CatalogIcon("pills", "Medicine", "pharmacy", "prescription", "prescriptions"),
 			CatalogIcon("dumbbell", "Gym", "fitness", "workout", "yoga"),
-			CatalogIcon("eyeglasses", "Glasses", "optician", "vision", "contacts"),
-			CatalogIcon("scissors", "Haircut", "hair", "salon", "barber")
+			CatalogIcon("eyeglasses", "Glasses", "optician", "optometrist", "vision", "contacts"),
+			CatalogIcon("scissors", "Haircut", "hair", "salon", "barber", "beauty")
 		]),
 		IconGroup(name: "Family and giving", icons: [
-			CatalogIcon("gift", "Gift", "present", "birthday"),
+			CatalogIcon("gift", "Gift", "gifts", "present", "presents", "birthday", "christmas"),
 			CatalogIcon("hands.sparkles", "Giving", "charity", "donation", "tithe", "church"),
-			CatalogIcon("figure.and.child.holdinghands", "Children", "childcare", "daycare", "nanny", "kids", "child"),
-			CatalogIcon("graduationcap", "School", "tuition", "student", "college", "university", "lessons"),
+			CatalogIcon("figure.and.child.holdinghands", "Children", "childcare", "daycare", "nanny", "babysitter", "kids", "child", "baby", "allowance"),
+			CatalogIcon("graduationcap", "School", "tuition", "student", "college", "university", "lessons", "education"),
 			CatalogIcon("pawprint", "Pets", "pet", "vet", "dog", "cat"),
-			CatalogIcon("ticket", "Tickets", "club", "membership", "concert")
+			CatalogIcon("ticket", "Tickets", "club", "membership", "concert", "events", "entertainment")
 		]),
 		IconGroup(name: "Work and money", icons: [
-			CatalogIcon("banknote", "Pay", "paycheck", "salary", "wages", "payroll", "income"),
-			CatalogIcon("briefcase", "Work", "job", "freelance", "business", "employer"),
+			CatalogIcon("banknote", "Paycheck", "pay", "salary", "wages", "payroll", "income", "paycheque"),
+			CatalogIcon("briefcase", "Work", "job", "freelance", "business", "employer", "gig"),
 			CatalogIcon("dollarsign.circle", "Savings", "save", "transfer", "deposit"),
-			CatalogIcon("chart.line.uptrend.xyaxis", "Investments", "brokerage", "dividend", "retirement", "interest"),
-			CatalogIcon("arrow.uturn.backward", "Refund", "rebate", "reimbursement"),
-			CatalogIcon("envelope", "Mail", "post", "postage")
+			CatalogIcon("chart.line.uptrend.xyaxis", "Investments", "investing", "brokerage", "stocks", "dividend", "retirement", "ira", "interest"),
+			CatalogIcon("arrow.uturn.backward", "Refund", "rebate", "reimbursement", "return"),
+			CatalogIcon("envelope", "Mail", "post", "postage", "shipping")
 		])
 	]
 

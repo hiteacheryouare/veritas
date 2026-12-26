@@ -73,7 +73,7 @@ public enum LoadWords {
 		case .combinedRegister: "We can't show these transactions"
 		case .goals: "We can't show your goals"
 		case .rules: "We can't show your rules"
-		case .bills: "We can't show your bills"
+		case .bills: "We can't show your bills and paychecks"
 		case .automations: "We can't show your scheduled transactions"
 		case .options: "We can't show these options"
 		}

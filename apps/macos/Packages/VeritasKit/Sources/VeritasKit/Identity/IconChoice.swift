@@ -115,11 +115,11 @@ public enum IconWords {
 
 	public static func title(_ name: String) -> String { "Icon for \(name)" }
 	public static let titleWithoutName = "Icon"
-	public static let useLetter = "Use the Letter"
+	public static let useLetter = "Use First Letter"
 	public static let search = "Search symbols"
 	public static func noMatch(_ query: String) -> String { "No symbol matches \u{201C}\(query)\u{201D}." }
 	public static let recent = "Recently used"
-	public static let dropHere = "Drop a picture here, or paste one"
+	public static let dropHere = "Drop an image here, or paste one"
 	public static let chooseImage = "Choose Image\u{2026}"
 	public static let change = "Change Icon\u{2026}"
 	public static let changeSpoken = "Change icon"

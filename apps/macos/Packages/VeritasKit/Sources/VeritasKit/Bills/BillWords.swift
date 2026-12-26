@@ -3,8 +3,14 @@ import VeritasCore
 
 /// How a bill's schedule reads in the list: "1st of month", "Every 2 weeks".
 public enum BillWords {
-	/// Fred's wording, docs/finance/bills.md BL-5 rule 13.
-	public static let countedTwice = "Mark the bill Received when the money arrives. A deposit you type in yourself isn't linked to the bill, so the forecast would count it twice."
+	/// docs/finance/bills.md BL-5 rule 13: a typed deposit links only when it matches the schedule's
+	/// payee, account, date and amount, and auto-posted rows always carry the link.
+	public static func countedTwice(_ filing: BillFiling) -> String {
+		let (arrives, it, expected) = filing == .paycheck
+			? ("this paycheck arrives", "the paycheck", "the paycheck it still expects")
+			: ("this money arrives", "it", "the one it still expects")
+		return "Use Mark Received when \(arrives), or have it auto-post, so the deposit is linked to \(it). A deposit you type in yourself only links when its payee, account, date and amount match closely, and if it doesn't, the forecast counts both the deposit and \(expected)."
+	}
 
 	public static func schedule(_ date: BillDate) -> String {
 		switch date {
@@ -48,7 +54,7 @@ public enum BillWords {
 		let others = bills.count - 1
 		let end = CivilDate.date(today).flatMap { Calendar.current.civil.date(byAdding: .day, value: days, to: $0) }
 			.map { day(CivilDate.text($0), today: today) } ?? today
-		let noun = bills.contains { $0.filing == .scheduled } ? "payment" : "bill"
+		let noun = bills.dropFirst().contains { $0.filing == .scheduled } ? "payment" : "bill"
 		return "\(clause), and \(others) other \(others == 1 ? "\(noun) is" : "\(noun)s are") due by \(end)."
 	}
 
@@ -62,7 +68,7 @@ public enum BillWords {
 	}
 
 	static func reminderName(_ bill: UpcomingBill) -> String {
-		bill.name ?? bill.payeeName ?? "Bill"
+		bill.name ?? bill.payeeName ?? (bill.filing == .scheduled ? "A payment" : "A bill")
 	}
 
 	/// "Jan 31, 2026".
@@ -190,14 +196,12 @@ public enum BillWords {
 	/// Asked before Post today on an occurrence it won't pay, one after the
 	/// bill's next (`UpcomingBill.paidTodayCounts`, contract v30).
 	public static func postTodayConfirm(_ date: String, isIncome: Bool) -> String {
-		isIncome
-			? "This won't count as the \(day(date)) income. Post today anyway?"
-			: "This won't pay the \(day(date)) bill. Post today anyway?"
+		"A transaction dated today won't count as the \(day(date)) \(isIncome ? "deposit" : "payment"). Post it anyway?"
 	}
 
 	/// Beside the editor's title when the bill matches or sets more than the
 	/// editor shows (`BillSummary.customRule`). Saving keeps those parts.
-	public static let customParts = "Some of this bill's settings can't be edited here."
+	public static let customParts = "Some settings can't be edited here."
 
 	/// The editor's line under Auto-post for an estimated amount. Nil for an exact one.
 	public static func estimate(_ kind: BillAmountKind) -> String? {
@@ -236,16 +240,17 @@ public enum BillWords {
 	}
 
 	/// A figure's words: "about" before an estimate, one amount or a range,
-	/// and the bills with no amount. A figure of only those has no figures.
+	/// and how many have no amount: bills, paychecks and scheduled transactions
+	/// alike (BL-6 rule 5). A figure of only those has no figures.
 	public static func figure(_ figure: BillFigure, format: MoneyFormat) -> (qualifier: String?, figures: String?, note: String?) {
 		let count = Int(figure.noAmountCount)
 		let empty = count > 0 && figure.low == 0 && figure.high == 0
 		let figures = empty ? nil : figure.low == figure.high ? format.amount(figure.low) : "\(format.amount(figure.low)) to \(format.amount(figure.high))"
-		let bills = count == 1 ? "1 bill with no amount" : "\(count) bills with no amount"
+		let unknown = "\(count) with no amount"
 		let note: String? = switch (count, empty) {
 		case (0, _): nil
-		case (_, true): bills
-		default: "plus \(bills)"
+		case (_, true): unknown
+		default: "plus \(unknown)"
 		}
 		return (figures != nil && figure.about ? "about" : nil, figures, note)
 	}
@@ -356,7 +361,7 @@ public enum BillWords {
 	/// A paid card's foot: "Next Jan 1", or what became of the bill.
 	public static func paidFoot(_ card: PaidBillCard, today: String) -> String? {
 		switch card.state {
-		case nil: "Bill deleted"
+		case nil: deletedFoot
 		case .paused: "Paused"
 		case .ended: "Ended"
 		case .active: card.nextDate.map { "Next \(day($0, today: today))" }
@@ -377,7 +382,9 @@ public enum BillWords {
 
 	public static let deleteEllipsis = "Delete…"
 	public static func confirmDelete(_ name: String) -> String { "Delete \(name)?" }
-	public static let deleteMessage = "Transactions it already added stay in your accounts."
+	public static let deleteMessage = "This removes its dates to come and keeps every transaction it already added. Undo brings it back."
+	/// Under a paid card or a calendar day whose schedule was deleted, whatever it was filed as.
+	public static let deletedFoot = "Deleted"
 	public static func delete(_ filing: BillFiling) -> String {
 		switch filing {
 		case .bill: "Delete Bill"
@@ -430,17 +437,17 @@ public enum BillWords {
 		}
 	}
 
-	/// The undo toast once one is filed somewhere else, saying which page it is on now.
+	/// The undo toast once one is filed somewhere else. Every re-filing changes its page (BL-7 rule 4), so it says which.
 	public static func moved(_ name: String, to filing: BillFiling) -> String {
-		filing == .scheduled ? "\(name) is now a scheduled transaction, on Automations." : "\(name) is now a \(filing == .bill ? "bill" : "paycheck"), on Bills."
+		"Moved \(name) to \(filing.page.title)"
 	}
 
-	/// Under the editor's Type row when its direction changed what it can be.
+	/// Under the editor's Type row when a change above it changed what it can be (BL-7 rules 1 and 6).
 	public static func isNow(_ filing: BillFiling) -> String {
 		switch filing {
-		case .bill: "It's a bill now that the money goes out."
-		case .paycheck: "It's a paycheck now that the money comes in."
-		case .scheduled: "It's a scheduled transaction now."
+		case .bill: "It's a bill now, because the money goes out."
+		case .paycheck: "It's a paycheck now, because the money comes in."
+		case .scheduled: "It's a scheduled transaction now, so it'll be on Automations."
 		}
 	}
 
@@ -464,14 +471,15 @@ public enum BillWords {
 
 	public static func scheduledInPaid(_ part: ScheduledPaid, format: MoneyFormat) -> String? {
 		guard part.count > 0 else { return nil }
-		return "\(format.amount(part.amount)) of it is \(scheduledCount(part.count))"
+		return "\(format.amount(part.amount)) in \(scheduledCount(part.count))"
 	}
 
+	/// "about 48.00 in 2 scheduled transactions": small type under a figure in a column as narrow as 200 pt.
 	private static func scheduledPart(_ part: ScheduledPart, format: MoneyFormat) -> String? {
 		guard part.count > 0 else { return nil }
 		let words = figure(part.figure, format: format)
-		guard let figures = words.figures else { return "Includes \(scheduledCount(part.count)) with no amount" }
-		return "\([words.qualifier, figures].compactMap(\.self).joined(separator: " ")) of it is \(scheduledCount(part.count))"
+		guard let figures = words.figures else { return "\(scheduledCount(part.count)) with no amount" }
+		return "\([words.qualifier, figures].compactMap(\.self).joined(separator: " ")) in \(scheduledCount(part.count))"
 	}
 
 	private static func scheduledCount(_ count: UInt32) -> String {
@@ -479,7 +487,7 @@ public enum BillWords {
 	}
 
 	/// What VoiceOver calls the three figures together.
-	public static let summary = "This month's bills"
+	public static let summary = "Totals"
 	public static let paychecks = "Paychecks"
 	public static let endedPaychecks = "Ended paychecks"
 	public static let finished = "Finished"
@@ -499,22 +507,24 @@ public enum BillWords {
 	}
 
 	/// The Automations row's second line: where it goes, when, and whether the Bills page counts it.
+	/// A missed row's money already says "missed", so its date line doesn't repeat it.
 	public static func automationLine(_ card: BillCard, route: String?, repeats: String?, today: String) -> String {
-		let when = card.missedCount > 0 ? "was set for \(cardDate(card, today: today))" : cardDate(card, today: today)
-		return [route, card.missedCount > 0 ? when : [when, repeats].compactMap(\.self).joined(separator: ", "), card.inLeftToPay ? "in Left to pay" : nil]
+		let when = cardDate(card, today: today)
+		return [route, card.missedCount > 0 ? when : [when, repeats].compactMap(\.self).joined(separator: ", "), card.inLeftToPay ? "counts in Left to pay" : nil]
 			.compactMap(\.self).joined(separator: " · ")
 	}
 
-	public static let postNow = "Post Now"
+	/// Posts it dated today, on both pages.
+	public static let postToday = "Post Today"
+	/// Skips the next date, on both pages.
 	public static let skipOnce = "Skip Once"
-	public static let openInAutomations = "Open in Automations"
 
 	/// A notice's button to the page it's about.
 	public static func show(_ page: Screen) -> String { "Show \(page.title)" }
 
-	public static let billsExplainer = "A bill is money you pay again and again, like rent. Marking one paid adds its transaction for you, and a date that passes with no payment linked to the bill shows as missed. Paychecks are here too."
-	public static let calendarExplainer = "Each day shows what's due, and what was paid on the day the money moved."
-	public static let automationsExplainer = "A scheduled transaction is one you've set up ahead of time, like a move to savings or a payment you'll make once."
+	public static let billsExplainer = "A bill is money that leaves your accounts on a repeat, like rent, and a paycheck is money you expect in on a repeat. When one is paid or arrives, mark it and we add the transaction for you. A date that passes with no transaction for it shows as missed."
+	public static let calendarExplainer = "Each day shows what's due or expected that day, and each payment sits on the day the money moved, even when that wasn't the day it was due. Click a day to see everything on it underneath."
+	public static let automationsExplainer = "A scheduled transaction is one you set up ahead of time, like a payment you'll make once or a weekly move to savings. When its date comes, it posts itself or waits here for you to post it."
 
 	// MARK: The month calendar (BL-8)
 
@@ -532,10 +542,10 @@ public enum BillWords {
 		return value.formatted(date.prefix(4) == today.prefix(4) ? style : style.year())
 	}
 
-	/// The word for one entry's state. Money in that didn't come says so.
+	/// The word for one entry's state. Missed means nothing is recorded for the date, never that the money didn't move (BL-8 rule 10).
 	public static func calendarState(_ entry: CalendarEntry) -> String {
 		switch entry.state {
-		case .missed: entry.flow == .in ? "didn't arrive" : "missed"
+		case .missed: "missed"
 		case .due: entry.flow == .in ? "expected today" : "due today"
 		case .upcoming: entry.flow == .in ? "expected" : "due"
 		case .paid: "paid"
@@ -546,8 +556,8 @@ public enum BillWords {
 
 	/// The entry's card, under its amount.
 	public static func calendarDetail(_ entry: CalendarEntry) -> String? {
-		if entry.deleted { return "Bill deleted" }
-		if entry.enteredAhead { return "Entered ahead of its date" }
+		if entry.deleted { return deletedFoot }
+		if entry.enteredAhead { return "Entered with a date after today" }
 		if entry.paymentCount > 1 { return "\(entry.paymentCount) \(entry.state == .received ? "deposits" : "payments")" }
 		return entry.filing == .bill ? nil : filing(entry.filing)
 	}
@@ -561,7 +571,7 @@ public enum BillWords {
 
 	/// A whole day read aloud, naming every entry whatever the cell has room for.
 	public static func calendarDay(_ date: String, entries: [CalendarEntry], today: String) -> String {
-		let day = [longDay(date, today: today), date == today ? Self.today : nil].compactMap(\.self).joined(separator: ", ")
+		let day = [longDay(date, today: today), date == today ? "today" : nil].compactMap(\.self).joined(separator: ", ")
 		guard !entries.isEmpty else { return "\(day), nothing" }
 		let names = entries.map { "\($0.shownName), \(calendarState($0))" }.joined(separator: "; ")
 		return "\(day), \(entries.count == 1 ? "1 item" : "\(entries.count) items"): \(names)"

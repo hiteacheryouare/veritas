@@ -454,7 +454,7 @@ struct CalendarEntryCard: View {
 
 	@ViewBuilder private var foot: some View {
 		if entry.filing == .scheduled, !entry.deleted {
-			Button(BillWords.openInAutomations) { model.workspace.go(to: .screen(.automations)) }
+			Button(BillWords.show(.automations)) { model.workspace.go(to: .screen(.automations)) }
 				.cardFoot()
 				.accessibilityIdentifier("\(id).automations")
 		} else if let card = payable {

@@ -283,7 +283,7 @@ struct OnboardingFlowTests {
 			#expect(payday.start == "2026-12-26")
 			#expect(payday.shown == "2026-12-25")
 			let line = OnboardingWords.Income.payday(payday, cadence: flow.cadence)
-			#expect(line == "December 26 is a Saturday, so the bill is due the Friday before, December 25. The bill is first due Friday, December 25, then every week on the Friday before.")
+			#expect(line == "December 26 is a Saturday, so the paycheck is expected the Friday before, December 25. Your next paycheck is expected Friday, December 25, then every week on the Friday before.")
 			await walk(flow, to: .envelopes)
 			#expect(library.session.commands.contains(.createPaycheckBill(amount: 60_000, cadence: .weekly, accountId: "checking", nextPayday: "2026-12-26")))
 		}
@@ -332,7 +332,7 @@ struct OnboardingFlowTests {
 			flow.picksNextPayday = true
 			flow.nextPayday = try #require(CivilDate.date("2027-01-05"))
 			let payday = try #require(flow.payday)
-			#expect(OnboardingWords.Income.payday(payday, cadence: .twiceMonthly) == "The bill is first due Tuesday, January 5, then on the 5th and the 20th of each month.")
+			#expect(OnboardingWords.Income.payday(payday, cadence: .twiceMonthly) == "Your next paycheck is expected Tuesday, January 5, then on the 5th and the 20th of each month.")
 			flow.cadence = .varies
 			#expect(flow.payday == nil)
 			#expect(flow.paydayProblem == nil)
@@ -352,15 +352,15 @@ struct OnboardingFlowTests {
 			#expect(monthly.start == "2026-12-30")
 			#expect(monthly.first == "2026-12-31")
 			#expect(monthly.days == [-1])
-			#expect(OnboardingWords.Income.payday(monthly, cadence: .monthly) == "\(lastDay) The bill is first due Thursday, December 31, then on the last day of each month.")
+			#expect(OnboardingWords.Income.payday(monthly, cadence: .monthly) == "\(lastDay) Your next paycheck is expected Thursday, December 31, then on the last day of each month.")
 
 			flow.cadence = .twiceMonthly
 			let twice = try #require(flow.payday)
-			#expect(OnboardingWords.Income.payday(twice, cadence: .twiceMonthly) == "\(lastDay) The bill is first due Thursday, December 31, then on the 15th and the last day of each month.")
+			#expect(OnboardingWords.Income.payday(twice, cadence: .twiceMonthly) == "\(lastDay) Your next paycheck is expected Thursday, December 31, then on the 15th and the last day of each month.")
 
 			flow.nextPayday = try #require(CivilDate.date("2026-12-29"))
 			let twentyNinth = try #require(flow.payday)
-			#expect(OnboardingWords.Income.payday(twentyNinth, cadence: .twiceMonthly) == "Not every month has a 29th, so we use the last day of each month, which is sometimes the 30th or 31st. The bill is first due Thursday, December 31, then on the 14th and the last day of each month.")
+			#expect(OnboardingWords.Income.payday(twentyNinth, cadence: .twiceMonthly) == "Not every month has a 29th, so we use the last day of each month, which is sometimes the 30th or 31st. Your next paycheck is expected Thursday, December 31, then on the 14th and the last day of each month.")
 		}
 		try await AppClock.$override.withValue(AppClock(day: "2027-01-21")) {
 			let flow = try await startFlow()
@@ -369,7 +369,7 @@ struct OnboardingFlowTests {
 			flow.picksNextPayday = true
 			flow.nextPayday = try #require(CivilDate.date("2027-01-30"))
 			let weekend = try #require(flow.payday)
-			#expect(OnboardingWords.Income.payday(weekend, cadence: .monthly) == "\(lastDay) January 31 is a Sunday, so the bill is due the Friday before, January 29. The bill is first due Friday, January 29, then on the last day of each month, or the Friday before when that is a weekend.")
+			#expect(OnboardingWords.Income.payday(weekend, cadence: .monthly) == "\(lastDay) January 31 is a Sunday, so the paycheck is expected the Friday before, January 29. Your next paycheck is expected Friday, January 29, then on the last day of each month, or the Friday before when that is a weekend.")
 		}
 	}
 

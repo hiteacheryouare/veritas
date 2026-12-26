@@ -123,7 +123,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party celebration", target: "budget.celebrate"),
 		SettingsEntry(group: .nudges, title: Celebrations.monthCoveredTitle, keywords: "glow drain bar overspent covered month celebration animation", target: "nudges.monthCovered"),
 		SettingsEntry(group: .nudges, title: Celebrations.goalReachedTitle, keywords: "goal reached target ring check burst confetti celebration animation", target: "nudges.goalReached"),
-		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills due soon upcoming notification banner reminder nudge", target: "nudges.bills"),
+		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills payments scheduled transactions due soon upcoming missed notification banner reminder nudge", target: "nudges.bills"),
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
 		SettingsEntry(group: .nudges, title: "Reset All Hints", keywords: "tour coach marks tips first time show again onboarding", target: "nudges.hints"),

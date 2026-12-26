@@ -167,7 +167,7 @@ private struct ScheduledRow: View {
 				.fixedSize(horizontal: true, vertical: false)
 		} actions: {
 			if needsYou {
-				Button(BillWords.postNow) { post() }
+				Button(BillWords.postToday) { post() }
 					.buttonStyle(.secondary)
 					.controlSize(.small)
 					.fixedSize()

@@ -18,7 +18,7 @@ struct BillAndRuleWordsTests {
 
 	@Test func aBillWithMoreThanTheEditorShowsNeverSaysRule() {
 		// PLAN §10: Ryan never sees the word "rule" while creating or editing a bill.
-		#expect(BillWords.customParts == "Some of this bill's settings can't be edited here.")
+		#expect(BillWords.customParts == "Some settings can't be edited here.")
 		let words = [BillWords.customParts] + [BillAmountKind.about, .between].compactMap(BillWords.estimate)
 		#expect(!words.contains { $0.localizedCaseInsensitiveContains("rule") })
 	}
@@ -51,8 +51,8 @@ struct BillAndRuleWordsTests {
 	}
 
 	@Test func postTodayAsksFirstWhenItWontPayTheOccurrence() {
-		#expect(BillWords.postTodayConfirm("2026-11-21", isIncome: false) == "This won't pay the \(BillWords.day("2026-11-21")) bill. Post today anyway?")
-		#expect(BillWords.postTodayConfirm("2026-11-21", isIncome: true) == "This won't count as the \(BillWords.day("2026-11-21")) income. Post today anyway?")
+		#expect(BillWords.postTodayConfirm("2026-11-21", isIncome: false) == "A transaction dated today won't count as the \(BillWords.day("2026-11-21")) payment. Post it anyway?")
+		#expect(BillWords.postTodayConfirm("2026-11-21", isIncome: true) == "A transaction dated today won't count as the \(BillWords.day("2026-11-21")) deposit. Post it anyway?")
 	}
 
 	@Test func theEstimateLineFollowsTheAmountKind() {

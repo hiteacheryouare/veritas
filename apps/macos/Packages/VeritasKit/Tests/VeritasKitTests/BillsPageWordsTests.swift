@@ -54,13 +54,13 @@ struct BillsPageWordsTests {
 
 		let mixed = BillWords.figure(BillFigure(low: 4_500, high: 4_500, about: false, noAmountCount: 2), format: format)
 		#expect(mixed.figures == format.amount(4_500))
-		#expect(mixed.note == "plus 2 bills with no amount")
+		#expect(mixed.note == "plus 2 with no amount", "bills, paychecks and scheduled transactions alike")
 
 		let none = BillWords.figure(BillFigure(low: 0, high: 0, about: true, noAmountCount: 1), format: format)
 		#expect(none.figures == nil, "no amount isn't shown as zero")
 		#expect(none.qualifier == nil, "nothing to be about")
-		#expect(none.note == "1 bill with no amount")
-		#expect(BillWords.spoken(BillFigure(low: 0, high: 0, about: true, noAmountCount: 1), format: format) == "1 bill with no amount")
+		#expect(none.note == "1 with no amount")
+		#expect(BillWords.spoken(BillFigure(low: 0, high: 0, about: true, noAmountCount: 1), format: format) == "1 with no amount")
 
 		let nothing = BillWords.figure(BillFigure(low: 0, high: 0, about: false, noAmountCount: 0), format: format)
 		#expect(nothing.figures == format.amount(0), "nothing left to pay reads as zero")
@@ -132,7 +132,7 @@ struct BillsPageWordsTests {
 		#expect(BillWords.paidDate(paid(count: 1), today: today) == last)
 		#expect(BillWords.paidDate(paid(count: 2), today: today) == "2 payments, last \(last)")
 		#expect(BillWords.paidDate(paid(count: 2, flow: .in), today: today) == "2 deposits, last \(last)")
-		#expect(BillWords.paidFoot(paid(count: 1, state: nil), today: today) == "Bill deleted")
+		#expect(BillWords.paidFoot(paid(count: 1, state: nil), today: today) == "Deleted", "true of a paycheck or a scheduled transaction too")
 		#expect(BillWords.paidFoot(paid(count: 1, state: .paused), today: today) == "Paused")
 		#expect(BillWords.paidFoot(paid(count: 1, state: .ended), today: today) == "Ended")
 		#expect(BillWords.paidFoot(paid(count: 1, next: "2027-01-01"), today: today) == "Next \(BillWords.day("2027-01-01", today: today))")
