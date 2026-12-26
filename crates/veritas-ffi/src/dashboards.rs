@@ -2020,23 +2020,14 @@ pub(crate) fn add_widget(
 			own_period(config)?,
 		)?]);
 	}
-	let row = reports::add_widget(
+	Ok(vec![reports::add_widget(
 		budget,
 		WidgetId::new(veritas_actual::new_id()),
 		page_id,
 		kind,
 		frame,
 		&settings(budget, config, &WidgetSettings::default())?,
-	)?;
-	let mut rows = reports::make_room_above(
-		budget,
-		&DashboardPageId::new(page_id),
-		None,
-		frame.1,
-		frame.3,
-	)?;
-	rows.push(row);
-	Ok(rows)
+	)?])
 }
 
 pub(crate) fn set_widget_config(

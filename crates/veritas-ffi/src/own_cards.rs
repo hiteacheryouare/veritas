@@ -88,6 +88,8 @@ pub struct CardDates {
 pub struct CardAccount {
 	pub account_id: String,
 	pub name: String,
+	/// The account was deleted, and its rows still count (RC-6.1).
+	pub deleted: bool,
 	pub figure: CardFigure,
 }
 
@@ -105,11 +107,13 @@ pub struct CardEnvelope {
 pub struct CardLoan {
 	pub account_id: String,
 	pub name: String,
+	/// The account was deleted, and its rows still count (RC-6.1).
+	pub deleted: bool,
 	pub paid: CardFigure,
-	/// In Spending. `nil` unless the payment was split (RC-6.3).
-	pub interest: Option<CardFigure>,
-	/// RC-6.6: interest was entered in the loan's own account in these dates,
-	/// so part of `paid` covered it.
+	/// The rest of a split payment, in Spending: interest, fees or escrow, and
+	/// nothing says which (RC-6.3). `nil` unless the payment was split.
+	pub same_payment: Option<CardFigure>,
+	/// RC-6.6: a charge was entered in the loan's own account in these dates.
 	pub charged_in_account: bool,
 }
 
@@ -118,6 +122,8 @@ pub struct CardLoan {
 pub struct CardUncounted {
 	pub account_id: String,
 	pub account_name: String,
+	/// The account was deleted, and its rows still count (RC-6.1).
+	pub account_deleted: bool,
 	pub envelope: CardEnvelope,
 }
 
@@ -224,7 +230,7 @@ pub enum CardLine {
 		account_id: String,
 	},
 	DebtToOthers,
-	Interest {
+	SamePayment {
 		account_id: String,
 	},
 	Uncounted {
@@ -255,7 +261,9 @@ impl From<&CardLine> for reports::CardLine {
 			}
 			CardLine::DebtTo { account_id } => reports::CardLine::DebtTo(account(account_id)),
 			CardLine::DebtToOthers => reports::CardLine::DebtToOthers,
-			CardLine::Interest { account_id } => reports::CardLine::Interest(account(account_id)),
+			CardLine::SamePayment { account_id } => {
+				reports::CardLine::SamePayment(account(account_id))
+			}
 			CardLine::Uncounted {
 				account_id,
 				category_id,
@@ -332,12 +340,20 @@ fn account_name(budget: &BudgetData, id: &AccountId) -> String {
 		.unwrap_or_default()
 }
 
+fn is_deleted(budget: &BudgetData, id: &AccountId) -> bool {
+	budget
+		.accounts
+		.get(id)
+		.is_none_or(|account| account.tombstone)
+}
+
 fn accounts(budget: &BudgetData, lines: &[reports::AccountLine]) -> Vec<CardAccount> {
 	lines
 		.iter()
 		.map(|found| CardAccount {
 			account_id: found.account.to_string(),
 			name: account_name(budget, &found.account),
+			deleted: is_deleted(budget, &found.account),
 			figure: line(&found.line),
 		})
 		.collect()
@@ -487,8 +503,9 @@ fn debt_paydown(
 			.map(|loan| CardLoan {
 				account_id: loan.account.to_string(),
 				name: account_name(budget, &loan.account),
+				deleted: is_deleted(budget, &loan.account),
 				paid: line(&loan.paid),
-				interest: loan.interest.as_ref().map(line),
+				same_payment: loan.same_payment.as_ref().map(line),
 				charged_in_account: loan.charged_in_account,
 			})
 			.collect(),
@@ -507,6 +524,7 @@ fn debt_paydown(
 			.map(|payment| CardUncounted {
 				account_id: payment.account.to_string(),
 				account_name: account_name(budget, &payment.account),
+				account_deleted: is_deleted(budget, &payment.account),
 				envelope: envelope(budget, &payment.envelope),
 			})
 			.collect(),

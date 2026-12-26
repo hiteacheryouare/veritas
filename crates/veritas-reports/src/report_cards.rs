@@ -80,7 +80,7 @@ pub struct LoanLine {
 	pub account: AccountId,
 	pub paid: Line,
 	/// RC-6.3: only when the payment was split.
-	pub interest: Option<Line>,
+	pub same_payment: Option<Line>,
 	/// RC-6.6: interest entered in the loan's own account in the period.
 	pub charged_in_account: bool,
 }
@@ -98,7 +98,7 @@ pub enum CardLine {
 	DebtTo(AccountId),
 	/// Every account after the ones the card lists.
 	DebtToOthers,
-	Interest(AccountId),
+	SamePayment(AccountId),
 	Uncounted {
 		account: AccountId,
 		category: Option<CategoryId>,
@@ -443,7 +443,8 @@ fn uncounted(
 	Ok(payments)
 }
 
-/// RC-6.5: rows in a debt envelope that aren't transfers.
+/// RC-6.5: rows in a debt envelope that aren't transfers, net of refunds. An
+/// envelope that took in more than it paid has no line.
 fn misfiled(
 	budget: &BudgetData,
 	classification: &Classification,
@@ -460,13 +461,14 @@ fn misfiled(
 		.into_iter()
 		.map(|(category, rows)| Ok(envelope_line(budget, Some(category), out(rows)?)))
 		.collect::<Result<Vec<_>, CoreError>>()?;
+	lines.retain(|line| line.line.total.minor() > 0);
 	largest_first(&mut lines, |line| line.line.total);
 	Ok(lines)
 }
 
 /// RC-6.3: the spending lines of the splits that paid each account. A split
-/// that paid two loans doesn't say whose interest it was, so it gives none.
-fn interest(
+/// that paid two loans doesn't say whose they were, so it gives none.
+fn same_payment(
 	classification: &Classification,
 	period: Period,
 ) -> Result<BTreeMap<AccountId, Line>, CoreError> {
@@ -476,6 +478,9 @@ fn interest(
 	);
 	let mut charges: BTreeMap<AccountId, Vec<&ClassifiedRow>> = BTreeMap::new();
 	for row in rows_of_kind(classification, period, TransactionKind::Expense) {
+		if row.transfer_account.is_some() {
+			continue;
+		}
 		let Some(paid) = row.parent.as_ref().and_then(|parent| paid.get(parent)) else {
 			continue;
 		};
@@ -498,7 +503,7 @@ pub fn debt_paydown(
 	period: Period,
 	day_before: CivilDate,
 ) -> Result<DebtPaydown, CoreError> {
-	let mut interest = interest(classification, period)?;
+	let mut same_payment = same_payment(classification, period)?;
 	let by_account = debt_by_account(classification, period)?;
 	let paydown = in_order(
 		classification,
@@ -514,7 +519,7 @@ pub fn debt_paydown(
 	let accounts = by_account
 		.into_iter()
 		.map(|line| LoanLine {
-			interest: interest.remove(&line.account),
+			same_payment: same_payment.remove(&line.account),
 			charged_in_account: classification.within(period).iter().any(|row| {
 				row.account == line.account
 					&& row.decision == Decision::OffBudgetRevaluation
@@ -637,7 +642,7 @@ pub fn card_rows(
 			let rest = joined(rest.iter().skip(CARD_ACCOUNTS).map(|line| &line.line))?;
 			in_order(classification, rest).rows
 		}
-		CardLine::Interest(account) => interest(classification, period)?
+		CardLine::SamePayment(account) => same_payment(classification, period)?
 			.remove(account)
 			.map(|line| line.rows)
 			.unwrap_or_default(),

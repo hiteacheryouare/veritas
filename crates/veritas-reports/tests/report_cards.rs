@@ -180,7 +180,12 @@ fn r1_the_master_scenarios_january() {
 	let loans = debt(&book, month("2027-01"));
 	assert_eq!(loans.paydown.total.minor(), 32_000);
 	assert_eq!(
-		loans.accounts[0].interest.as_ref().unwrap().total.minor(),
+		loans.accounts[0]
+			.same_payment
+			.as_ref()
+			.unwrap()
+			.total
+			.minor(),
 		8_000
 	);
 	assert_eq!(loans.owed.minor(), 948_000);
@@ -334,7 +339,7 @@ fn r4_every_way_a_loan_payment_can_be_entered() {
 }
 
 #[test]
-fn r4_a_split_payment_lists_its_interest() {
+fn r4_a_split_payment_lists_the_rest_of_it() {
 	let mut book = household();
 	book.meta("Car payment", CategoryKind::DebtPrincipal)
 		.category("Interest", "Everyday", None);
@@ -352,9 +357,72 @@ fn r4_a_split_payment_lists_its_interest() {
 	let loans = debt(&book, december());
 	assert_eq!(loans.paydown.total.minor(), 27_000);
 	assert_eq!(
-		loans.accounts[0].interest.as_ref().unwrap().total.minor(),
+		loans.accounts[0]
+			.same_payment
+			.as_ref()
+			.unwrap()
+			.total
+			.minor(),
 		8_000
 	);
+}
+
+#[test]
+fn rc6_3_another_loans_payment_in_the_same_split_isnt_this_loans_spending() {
+	let mut book = household();
+	book.meta("Car payment", CategoryKind::DebtPrincipal)
+		.category("Interest", "Everyday", None)
+		.category("Boat payment", "Everyday", None)
+		.account("Boat Loan", true);
+	book.parent("pay", "Checking", "2026-12-08", -70_000);
+	book.transfer("principal", "Checking", "Car Loan", "2026-12-08", -27_000)
+		.in_category("Car payment")
+		.child_of("pay");
+	book.row("interest", "Checking", "2026-12-08", -8_000)
+		.in_category("Interest")
+		.child_of("pay");
+	book.transfer("boat", "Checking", "Boat Loan", "2026-12-08", -35_000)
+		.in_category("Boat payment")
+		.child_of("pay");
+	let loans = debt(&book, december());
+	assert_eq!(loans.accounts[0].account.as_str(), "Car Loan");
+	assert_eq!(
+		loans.accounts[0]
+			.same_payment
+			.as_ref()
+			.unwrap()
+			.total
+			.minor(),
+		8_000
+	);
+}
+
+#[test]
+fn rc6_5_a_misfiled_line_is_net_of_refunds_and_a_refund_alone_has_none() {
+	let mut book = household();
+	book.meta("Car payment", CategoryKind::DebtPrincipal);
+	book.row("refund", "Checking", "2026-12-10", 5_000)
+		.in_category("Car payment");
+	assert_eq!(envelopes(&debt(&book, december()).misfiled), []);
+	book.row("paid", "Checking", "2026-12-08", -5_000)
+		.in_category("Car payment");
+	assert_eq!(envelopes(&debt(&book, december()).misfiled), []);
+	book.row("more", "Checking", "2026-12-09", -30_000)
+		.in_category("Car payment");
+	assert_eq!(
+		envelopes(&debt(&book, december()).misfiled),
+		[("Car payment", 30_000)]
+	);
+}
+
+#[test]
+fn st6_1_the_balance_moving_for_other_reasons_is_flagged() {
+	let mut book = household();
+	book.row("food", "Checking", "2026-12-08", -4_000);
+	let flow = |book: &Book| cash_flow(&book.budget, &book.classify(), december()).unwrap();
+	assert!(!flow(&book).moved_otherwise());
+	book.transfer("out", "Checking", "Brokerage", "2026-12-09", -3_000);
+	assert!(flow(&book).moved_otherwise());
 }
 
 #[test]

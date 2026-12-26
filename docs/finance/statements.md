@@ -153,6 +153,8 @@ February (chained): opening equity 1118300. E1 = 297500 (T11, T12). E2 to E5 = 0
 
 **Closing = opening + change in budget cash from operations + other lines**, to the cent.
 
+- **ST-6.1 The Cash flow report's summary.** It may lead with Net cash flow, with the budget accounts balance at the start and at the end beside it, both named as budget account balances. When `closing != opening + net_cash_flow`, one line beside the figures says that the balance also moved for reasons Net cash flow leaves out, and that the table lists them (unreviewed transfers, transfers in transit, starting balances, reconciliation adjustments). Example: opening 200000, Net cash flow 182500, reconciliation -1200, closing 381300, not 382500, so the line shows. When they add up there is no line.
+
 Why it closes: on-budget rows are exactly the primary legs (the mirror leg of an on<->off pair is in the off-budget account) plus on<->on pairs (net zero when both legs are in the period, otherwise the in-transit line). Primary legs are classified into the lines above. On-budget rows that are not primary legs of income, expense, debt or savings rows are internal transfers: paired on<->on rows with both legs in the period net to zero, one leg outside the period is the "Transfers in transit" line, and uncategorized or unpaired ones are the review line. Off-budget `adjustment` and `starting_balance` rows are not in on-budget accounts.
 
 January example: opening on-budget balance = CHK 200000 + VISA 0 = 200000. Net Profit 234500. Debt paydown -32000. Savings -20000. Net cash flow **182500**, review 0, change in budget cash 182500. Starting balances on on-budget accounts 0. Reconciliation adjustments -1200 (T10). Closing = 200000 + 182500 - 1200 = 381300 = CHK 388800 + VISA -7500. Starting balance T7 and revaluation T9 are off-budget, so they are not in this statement.
@@ -208,6 +210,7 @@ Flows are integer cents. Zero-value nodes and flows are omitted.
 4. **Unallocated.** Unallocated is income that was neither spent, saved nor used to pay down debt in the range: Unallocated = Income node - (sum of every other outflow node). It is never negative. Whenever Shortfall is 0: Unallocated = `net_cash_flow - unreviewed_total` (invariant 3). If the sum of outflows exceeds the Income node, the excess is a "Shortfall" source (money drawn from earlier balances), the Income node grows by that amount, and Unallocated is 0.
 5. **Hidden and archived categories** appear, labeled.
 6. **Drilldown.** Clicking a node lists its primary-leg rows. "Unallocated" is derived, not a set of rows: it opens the income rows and the outflow totals it was computed from, captioned "Income not yet spent, saved or paid toward debt".
+7. **Page summary.** Above the chart: Income, Expenses, Debt paydown and Savings for the same dates, which are the Net Profit report's `income_total`, `expense_total`, `debt_paydown` and `savings_total`. There is no "money in", "money out" or "what stayed" figure. Expenses is net of refunds, so it can be less than the chart's category nodes together (X-4: Expenses 12000, category nodes 20000, Refunds and withdrawals 8000).
 
 ### Invariant (tests must assert all three)
 

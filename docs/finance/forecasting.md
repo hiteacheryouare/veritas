@@ -2,7 +2,7 @@
 
 Status: draft for Gate 0. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n) and debt.md (DEBT-n). Amounts are integer cents. No floating point anywhere: every division below names its rounding rule.
 
-Forecasts are estimates. Every screen that shows one must show the method name, its inputs and the range (FC-4). What-if scenarios (R-FC-2) overlay the baseline in memory and never write to real tables.
+Forecasts are estimates. Every screen that shows one of the forecasts defined in this file must show the method name, its inputs and the range (FC-4). Actual's balance forecast card, "Balance with bills", and its report page are not one of them (ST-10.10): they are Actual's arithmetic over entered and scheduled transactions, so they show Actual's lines with no range, and no method name or error metric is made up for them. In exchange they never call themselves a forecast, an expectation or what the person will have, and they say what they count and that the real balance will differ (ST-10.12). What-if scenarios (R-FC-2) overlay the baseline in memory and never write to real tables.
 
 ## FC-0 Constants and rounding
 

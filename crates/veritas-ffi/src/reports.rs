@@ -158,6 +158,10 @@ pub struct CashFlowColumn {
 	pub starting_balances: ReportLine,
 	pub reconciliation_adjustments: ReportLine,
 	pub closing: i64,
+	/// v80, ST-6.1: `closing` isn't `opening + netCashFlow`, so the balance also
+	/// moved for reasons Net cash flow leaves out.
+	#[uniffi(default = false)]
+	pub moved_otherwise: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
@@ -593,6 +597,7 @@ fn cash_flow_column(statement: &reports::CashFlow) -> CashFlowColumn {
 		starting_balances: report_line(&statement.starting_balances),
 		reconciliation_adjustments: report_line(&statement.reconciliation_adjustments),
 		closing: statement.closing.minor(),
+		moved_otherwise: statement.moved_otherwise(),
 	}
 }
 
