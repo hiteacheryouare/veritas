@@ -1,25 +1,25 @@
 ---
 import { withBase } from "../../lib/url.ts";
-import AppShot from "./AppShot.astro";
+import Shot from "./Shot.astro";
 ---
 
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-copy">
-    <h1 id="hero-title">It's your money.<br />Veritas keeps the books.</h1>
+    <h1 id="hero-title">Veritas keeps your household's books, so you know what you can afford.</h1>
     <div class="hero-side">
-      <p class="lede">Veritas is a budgeting app for the Mac. You decide what each paycheck is for, write down what you spend, and Veritas keeps every envelope, account and report right to the cent.</p>
+      <p class="lede">It's a budgeting app for the Mac. You write down what comes in and what goes out, and Veritas works out the rest to the cent: what's left for groceries this week, what's due before payday, when the trip is paid for and where the year went.</p>
       <div class="cta">
-        <a class="download large" href={withBase("/download/")}>Coming soon for Mac</a>
+        <a class="download" href={withBase("/download/")}>Coming soon for Mac</a>
         <a class="text-link" href={withBase("/guide/")}>Read the guide</a>
       </div>
     </div>
   </div>
   <div class="wrap hero-shot">
-    <AppShot
-      name="budget"
-      title="Budget"
+    <Shot
+      name="window"
       eager
-      alt="The Budget screen in Veritas: $2,409.40 to budget at the top beside two goal cards, then the Everyday, Housing and utilities, Personal, and Savings and debt groups, each envelope with what was budgeted, spent and is still available."
+      sizes="(min-width: 80rem) 77.5rem, 100vw"
+      alt="The Veritas window on the Budget screen for December 2026. The sidebar lists Budget, Accounts with each account's balance, Bills, Goals, Reports, Forecast and Magic Money. The budget shows $2,409.40 to budget, two goals, and envelopes with what was budgeted, spent and is still available."
     />
   </div>
 </section>
@@ -28,22 +28,29 @@ import AppShot from "./AppShot.astro";
   @use "../../styles/mixins" as *;
 
   .hero {
-    padding-top: clamp(2.5rem, 6vw, 5rem);
+    padding-top: clamp(3rem, 7vw, 6rem);
+    background: var(--indigo);
+    color: var(--on-indigo);
   }
 
   .hero-copy {
     display: grid;
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    gap: 1.5rem 4rem;
+    gap: 2rem 4rem;
     align-items: end;
 
     @include below(900px) { grid-template-columns: 1fr; }
   }
 
-  h1 { font-size: clamp(2.6rem, 6.6vw, 6rem); text-wrap: balance; }
+  h1 {
+    font-size: clamp(2.5rem, 5.6vw, 5.25rem);
+    line-height: 0.98;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
 
   .lede {
-    font-size: clamp(1.1rem, 1.5vw, 1.3rem);
+    font-size: clamp(1.1rem, 1.4vw, 1.25rem);
     color: var(--on-indigo-soft);
     max-width: 40ch;
     margin-bottom: 1.75rem;
@@ -52,16 +59,17 @@ import AppShot from "./AppShot.astro";
   .hero-shot {
     position: relative;
     z-index: 1;
-    margin-top: clamp(2.5rem, 6vw, 4.5rem);
+    margin-top: clamp(2rem, 5vw, 4rem);
     margin-bottom: calc(-1 * #{$overlap});
 
-    :global(.app-shot) {
-      max-height: min(46rem, 80svh);
-      @include motion { animation: rise 1100ms 150ms cubic-bezier(.2, .8, .2, 1) both; }
+    @include below(600px) { width: calc(100% + 1rem); margin-left: -0.5rem; }
+
+    :global(.shot) {
+      @include motion { animation: rise 1000ms 120ms cubic-bezier(.2, .8, .2, 1) both; }
     }
   }
 
   @keyframes rise {
-    from { opacity: 0; transform: translateY(3rem) scale(0.97); }
+    from { opacity: 0; transform: translateY(2.5rem); }
   }
 </style>
