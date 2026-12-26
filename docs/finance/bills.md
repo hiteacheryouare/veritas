@@ -1,6 +1,6 @@
 # Bills (BL)
 
-Veritas does not change what a bill is or when it recurs. Those follow Actual's schedules (forecasting.md FC-2). This file covers only what Veritas says about bills on its own screens.
+Veritas does not change what a bill is or when it recurs. Those follow Actual's schedules (forecasting.md FC-2). This file covers only what Veritas says about bills on its own screens. BL-7 says which schedules are bills, paychecks or scheduled transactions. Where BL-1 to BL-6 say "bill" they mean any schedule, unless BL-7 changes them.
 
 ## BL-1 Bill reminder banner (Fred, 2026-12-17)
 
@@ -32,7 +32,7 @@ Veritas does not change what a bill is or when it recurs. Those follow Actual's 
 - One row, upcoming (dated today or later): `{Name} is due {Day}.`
 - One row, missed: `{Name} was due {Day}.`
 - More than one row: the first row's clause as above, without its final period, then `, and {N} other bill is due by {End}.` when N is 1, or `, and {N} other bills are due by {End}.` when N is 2 or more.
-- Every other bill is "due by" the window end, missed ones included, because a missed bill is also due by that date. The clause is true for overdue and upcoming bills alike.
+- When one of the counted rows is a scheduled transaction, the noun is "payment" (BL-7 rule 17). Every other bill is "due by" the window end, missed ones included, because a missed bill is also due by that date. The clause is true for overdue and upcoming bills alike.
 
 ### Worked examples (today = Dec 16, window 3, so End = Dec 19)
 
@@ -288,7 +288,7 @@ Three figures at the top of Bills, and the amounts on the cards under them: **Le
 7. **Cards.**
    - **One card per bill in "Needs you"** when it has any missed or due occurrence, of any direction. Its amount is the sum (rule 5) of those missed and due occurrences. It states how many are missed and the oldest date. When the sum holds both missed and due occurrences, the word beside the amount is "due", not "missed", because part of it is not missed. The date line says how many are missed. If the same bill has further occurrences on or before the horizon, the card says so with their dates, because Left to pay includes them.
    - **"Coming up"** holds every other active bill's first unpaid occurrence, however far off. The amount is that one occurrence. Further dates on or before the horizon are stated on the card.
-   - **"Paid in {month}"** holds one card per schedule with a payment or receipt this month. The amount is the sum of the real rows, with the count when more than one, and the latest date. Out cards add up to the Paid figure exactly. Money received shows with "Received" and is not in the figure. A bill may also be in "Needs you" or "Coming up".
+   - **"Paid in {month}"** holds one card per schedule with a payment or receipt this month. The amount is the sum of the real rows, with the count when more than one, and the latest date. Out cards plus the scheduled part add up to the Paid figure exactly (BL-7 rule 11). Money received shows with "Received" and is not in the figure. A bill may also be in "Needs you" or "Coming up".
    - A card for an ended, paused or deleted bill says which, and offers no Mark Paid.
    - A Move bill has the word for its side of the bill's own account (paid when money leaves it, received when money arrives). It is never called income.
 
@@ -359,3 +359,153 @@ Both are decided (Ryan, 2026-12-25).
 
 1. **One payment clears older missed dates.** This is Actual's behaviour for manual bills (example 4), and BL-6 follows it. Should the Mark Paid popover say so? **Decided yes.** One line when one payment clears more than one date: "A payment dated today clears all 3 missed dates.", and "A payment dated today clears both dates." when one date is missed and today's is due too. Rule 8 is why it says "dated today".
 2. **A missed paycheck.** Left out of Still coming in and counted separately (rule 4). The other option is to add it to the sum, which overstates money if it was typed in by hand and never linked. **Decided: left out, with no caption.** The paycheck's card in Needs you is enough.
+
+## BL-7 Bills, paychecks and scheduled transactions (Fred, 2026-12-26, D93)
+
+Actual keeps one list of schedules. Veritas files each one in one of three places. Filing decides where a card is listed and what it is called. **It never changes a figure, a transaction, To Budget, a report or the forecast.**
+
+### Definitions
+
+- **The glossary's words (AGENTS.md).** They are binding, and rules 1 and 4 apply them:
+  - **Bill:** money you expect to leave your accounts on a repeat. A one-time payment is a scheduled transaction unless the person files it as a bill.
+  - **Paycheck:** income you expect on a repeat. It is not a bill. One-time income is a scheduled transaction unless the person files it as a paycheck.
+  - **Automation:** a rule, or a transaction scheduled for later. An Actual schedule becomes a bill, a paycheck or a scheduled transaction.
+- **Filing.** Exactly one of `bill`, `paycheck` or `scheduled`. Bills and paychecks are on the Bills page. Scheduled transactions are on the Automations page.
+- **Repeats.** The schedule's date is a recurrence. **One-time** means it is a single date (`is_one_time`). A schedule whose date can't be read counts as repeating, so it stays on the Bills page where someone will see it.
+- **Default filing.** Worked out on every read from rule 1. Never stored.
+- **Chosen filing.** The one a person picked (rule 4). Stored.
+
+### Rules
+
+1. **Default filing.** Direction is BL-6 rule 3's. The first match wins.
+
+   | # | Direction | Repeats | Transfer | Default |
+   |---|---|---|---|---|
+   | 1 | any | one-time | either | `scheduled` |
+   | 2 | In | repeats | either | `paycheck` |
+   | 3 | Out | repeats | no | `bill` |
+   | 4 | Out | repeats | yes, the receiver is a liability (ST-9.1): a card or loan payment | `bill` |
+   | 5 | Out | repeats | yes, the receiver is an asset, missing or unknown: a move to savings | `scheduled` |
+   | 6 | Move | repeats | either | `scheduled` |
+
+   The receiver is the side of the transfer that isn't BL-6's payer, so a move written from either account is filed the same way.
+2. **What does not decide filing.** Auto-post, the amount or its kind, the envelope, the payee, the name and the end condition. A subscription that posts itself is still a bill. A repeat that ends after one payment is still a repeat.
+3. **The liability test is ST-9.1's, in full.** Its rule 3 reads the balance, so an account nobody has marked can change sides when its balance crosses zero: a paid-off loan with no loan details becomes an asset, and its payment is then filed as `scheduled`. No figure moves. Choosing the account's type (ST-11.4) or re-filing the schedule settles it.
+4. **Re-filing.** A person can move any schedule to another place its direction allows.
+
+   | Direction | Allowed |
+   |---|---|
+   | Out | `bill`, `scheduled` |
+   | In | `paycheck`, `scheduled` |
+   | Move | `bill`, `scheduled` |
+
+   Money leaving is never a paycheck, and money arriving is never a bill. A Move filed as `bill` keeps BL-6 rule 7's words, and its card says its amount isn't in Left to pay.
+5. **What re-filing writes.** One nullable Veritas field on the schedule, `filed_as`. One command, one undo step. Actual's schedule, its rule and its transactions are not touched, so the file reads the same in Actual. Choosing the default filing clears the field.
+6. **A chosen filing that no longer fits.** If an edit changes the direction so that rule 4 doesn't allow the stored choice, the default applies. The stored choice is kept, and applies again if the direction changes back.
+7. **Made in Veritas.** A schedule made from Bills, Paychecks or Automations is filed where it was made. The field is written only when that differs from the default. So a one-time bill added on the Bills page is stored as `bill`.
+8. **Every schedule is in exactly one place.** The three lists together hold every schedule that is not deleted, once each. This includes read-only ones.
+
+### What the three figures count
+
+9. **The figures follow the cash, not the filing.** Left to pay, Paid and Still coming in keep BL-6 rules 4 to 6 exactly. **A one-time outgoing scheduled transaction counts in Left to pay**, and so does a repeating move to savings. That money leaves on its date whatever we call it, and leaving it out would understate what is about to go.
+10. **Each figure says how much is scheduled.** The core returns, beside each figure, the part of it that is filed as `scheduled`: `{ low, high, about, no_amount_count, count }` for Left to pay and Still coming in, and an exact amount and count for Paid. `count` is occurrences for the first two and payments for Paid. The page shows this as one line, only when `count` is above 0, with a way to open Automations. Without it the cards on the page would not add up to the figure above them.
+11. **The identity.** For each figure, the part on Bills page cards due in range plus the scheduled part equals the figure, at both ends of a range. For Paid: the Out cards on the Bills page plus the scheduled part equals Paid in {month} exactly. This replaces BL-6 rule 7's "Out cards add up to the Paid figure".
+12. **Never called bills or income together.** The figure's line says "scheduled transactions", never "other bills". An In item that is filed as `scheduled` is money coming in and not a paycheck.
+
+### Where each item is listed
+
+13. **Active items** use BL-6 rule 7's lanes on their own page. A missed or due scheduled transaction needs attention on Automations, and the Bills page's line (rule 10) says how many of its occurrences are missed.
+14. **Paused items** are in the Paused lane of their own page. They count in no figure.
+15. **Finished and ended items.**
+
+    | Item | Listed under | Says |
+    |---|---|---|
+    | Bill that was ended, or whose repeat has run out | Bills, Ended | ended, and the last payment if there is one |
+    | Paycheck that was ended or has run out | Paychecks, Ended | ended, and the last deposit if there is one |
+    | One-time bill, chosen by the person, that is paid | Bills, Ended | paid, with its date and amount |
+    | One-time paycheck, chosen by the person, that is received | Paychecks, Ended | received, with its date and amount |
+    | Scheduled transaction with a linked row, one-time or run out | Automations, Finished | posted, with its date and amount |
+    | Repeating scheduled transaction the person ended, with a linked row | Automations, Finished | ended, and the last payment with its date and amount |
+    | Scheduled transaction ended with no linked row | Automations, Finished | ended, never posted |
+
+    "Has a linked row" is BL-6's definition. A one-time item that Actual marks `completed` once its date has passed (`server/schedules/app.ts:807-812`) moves nowhere: it was already finished. An ended item can be re-filed.
+16. **Deleted schedules** are in no list. Their payments still count in Paid (BL-6 rule 6.1), under the filing of the deleted schedule if its rule can still be read, otherwise `bill`.
+
+### Reminders (changes BL-1)
+
+17. BL-1 still covers every Out occurrence, whatever its filing, because a missed payment matters more than its label. Only the noun changes: when any row counted in `N` is filed as `scheduled`, the second clause says "payment" or "payments" instead of "bill" or "bills". Example 4 of BL-1 with "New tires" one-time in place of Phone: `Rent is due Dec 18, and 1 other payment is due by Dec 19.`
+
+### Worked examples (cents, today = Thursday 2026-12-24, horizon 2026-12-31)
+
+Checking, Savings and Visa are on-budget. Brokerage and Car Loan are off-budget. Car Loan and Visa are liabilities by ST-9.1.
+
+1. **Default filing.**
+
+   | Schedule in Actual | Direction | Default |
+   |---|---|---|
+   | Rent -165000, monthly | Out | `bill` |
+   | Streaming -1599, monthly, auto-post | Out | `bill` |
+   | New tires -48000, once, auto-post | Out | `scheduled` |
+   | Dentist -20000, once, no auto-post | Out | `scheduled` |
+   | Visa payment -41200, monthly, to Visa | Out | `bill` |
+   | Car loan -35000, monthly, to Car Loan | Out | `bill` |
+   | Savings +5000 on Savings from Checking, weekly | Out | `scheduled` |
+   | Paycheck +240000, every 2 weeks | In | `paycheck` |
+   | Tax refund +62000, once | In | `scheduled` |
+   | Brokerage to Checking +100000, monthly, no envelope | Move | `scheduled` |
+   | The same, with an `income` envelope | In | `paycheck` |
+   | Interest on Car Loan -800, monthly | Move | `scheduled` |
+
+2. **A one-time item still counts.** Unpaid: Rent -165000 Dec 28 (`bill`), New tires -48000 Dec 30 (`scheduled`), the weekly 5000 to Savings on Dec 25 (`scheduled`), Paycheck +240000 Dec 31, Tax refund +62000 Dec 29. Left to pay = 165000 + 48000 + 5000 = **218000**, of which scheduled **53000**, count 2. Still coming in = 240000 + 62000 = **302000**, of which scheduled **62000**, count 1. Bills page cards due in range: Rent 165000. 165000 + 53000 = 218000.
+3. **Re-file.** The person files New tires as a bill. Left to pay is still **218000**, its scheduled part is now **5000**, count 1, and the tires card is on the Bills page. Undo puts it back.
+4. **After it posts.** New tires posts -48000 dated Dec 30. Left to pay loses 48000. Paid in December gains 48000, all of it scheduled unless re-filed. The item is on Automations under Finished: posted Dec 30, 48000.
+5. **Refused.** Filing Rent as a paycheck is refused. Filing the paycheck as a bill is refused.
+6. **Direction changes.** New tires is filed as `bill`, then its amount is edited to +48000. Direction is now In, `bill` is not allowed, and the default `scheduled` applies. Editing it back to -48000 makes it a bill again.
+7. **Ended.** A gym bill ended in October, last paid Oct 5: Bills, Ended. A one-time transfer that posted in March: Automations, Finished. A one-time gift the person ended before its date: Automations, Finished, never posted. A weekly move of 5000 to Savings ended by hand on Nov 30, last moved Nov 27: Automations, Finished, ended, last 5000 on Nov 27. A one-time bonus of 80000 filed as a paycheck and received Nov 20: Paychecks, Ended, received 80000 on Nov 20.
+8. **A paid-off loan with no details.** Car Loan has no stored kind and no loan fields, and its balance reaches 0. ST-9.1 now says asset, so its monthly payment is filed as `scheduled`. Left to pay is the same as the day before.
+
+## BL-8 The bills calendar (Fred, 2026-12-26, D93)
+
+One calendar month, one cell per day. It shows the same occurrences and payments BL-6 counts. The core returns them for a month and a `today`. The shell places them and adds nothing.
+
+### Rules
+
+1. **Two sources.** Unpaid occurrences come from BL-6 rule 2, for every date in the displayed month. Payments come from BL-6 rule 6, one entry per schedule, day and direction.
+2. **What a day can hold.**
+
+   | State | Which day | Amount | Counts in |
+   |---|---|---|---|
+   | Paid | the date of the payment | exact, from the rows | Paid |
+   | Received | the date of the deposit | exact, from the rows | nothing (BL-6 rule 6.4) |
+   | Missed | the date it was due, before today | as scheduled (BL-6 rule 5) | Left to pay when Out |
+   | Due | today | as scheduled | Left to pay or Still coming in |
+   | Upcoming | its date, after today | as scheduled | the same, when on or before the horizon |
+   | Paused | each date it would have had, from today on | as scheduled | nothing |
+
+   All three filings are shown, each named for what it is. A Move is shown and counts in no total. Weekend moves are applied, so an item sits on the day it really falls due.
+3. **A paid item is on the day the money moved, not the day it was due.** Actual records which schedule a payment belongs to and not which date it was for, so we can't say which due date it covered. Showing it on a due date would be a guess. A covered due date shows nothing.
+4. **A payment dated after today** is shown on its date as paid, because BL-6 rule 6.5 counts it. Its details say it is entered for a later date.
+5. **Paused.** Dates come from the recurrence, on or after today and the stored next date. A paused item is never missed or due. Past dates are not drawn, because nothing records whether they were expected.
+6. **Not shown.** Skipped dates (they no longer exist, BL-6 rule 2), dates of an ended or deleted schedule that have no payment, and a schedule with no next date.
+7. **Past months** hold payments, deposits and dates still missed. **Future months** hold upcoming and paused dates. A date after the horizon is on the calendar and not in Left to pay, and the page's figure names its own end date.
+8. **Day totals.** The core returns four per day: `to_pay` (unpaid Out), `paid`, `coming_in` (unpaid In dated today or later) and `received`. They are never netted, and there is no single day figure. They belong in the day's details. A cell itself shows no total.
+9. **Identities.** The sum of `paid` over the displayed month equals Paid in that month. The sum of `to_pay` over every day up to the horizon, earlier and later months included, equals Left to pay at both ends of the range. The sum of `coming_in` from today to the horizon equals Still coming in.
+10. **Words.** BL-6 rule 8 applies: "missed" means we have no payment recorded for that date.
+
+### Worked example (cents, today = Thursday 2026-12-24)
+
+Rent exact -165000, paid Dec 1. Cleaner exact -8000, weekly on Thursdays, manual, next date Dec 3, nothing linked. Paycheck about +240000, received +251240 on Dec 18, next Dec 31. Gym exact -4500, paused, monthly on the 29th. New tires -48000, one-time, Dec 30.
+
+| Day | Entries | Totals |
+|---|---|---|
+| Dec 1 | Rent, paid 165000 | `paid` 165000 |
+| Dec 3, 10, 17 | Cleaner, missed 8000 each | `to_pay` 8000 each |
+| Dec 18 | Paycheck, received 251240 | `received` 251240 |
+| Dec 24 | Cleaner, due 8000 | `to_pay` 8000 |
+| Dec 29 | Gym, paused 4500 | none |
+| Dec 30 | New tires, upcoming 48000, scheduled transaction | `to_pay` 48000 |
+| Dec 31 | Cleaner, upcoming 8000. Paycheck, upcoming about 240000 | `to_pay` 8000, `coming_in` 240000 |
+
+Paid in December = **165000**. Left to pay = 5 * 8000 + 48000 = **88000**. Still coming in = **about 240000**. The 251240 is in neither.
+
+**Paid early.** Mark the Cleaner paid, 8000 dated Dec 24. Dec 24 now reads paid 8000, and Dec 3, 10 and 17 are empty (BL-6 example 4). Left to pay = 8000 + 48000 = **56000**, Paid = **173000**.
