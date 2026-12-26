@@ -7322,7 +7322,7 @@ fn a_repeating_bill_veritas_saves_never_falls_due_before_1995() {
 fn actual_rows(zip: &Path, scratch: &Scratch, name: &str) -> Vec<String> {
 	drop(import(scratch, zip, name));
 	let conn = sqlite(scratch, name);
-	["schedules", "rules", "transactions", "schedules_json_paths"]
+	["schedules", "rules", "transactions", "payees", "notes"]
 		.iter()
 		.flat_map(|table| {
 			let mut statement = conn

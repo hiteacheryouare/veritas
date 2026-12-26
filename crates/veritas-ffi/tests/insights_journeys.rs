@@ -1885,13 +1885,11 @@ fn new_account(
 }
 
 #[test]
-fn sg_8_a_yen_goal_with_spending_gets_the_same_suggestion_as_a_dollar_goal_d83() {
-	// FC-5 SG-8 through the FFI on budgets made the way Ryan makes them: a
-	// goal "New laptop" (target 150000, due 2027-06-15) budgeted 10000 this
+fn debt_8_1_a_yen_goal_with_spending_gets_the_same_monthly_amount_as_a_dollar_goal_d83() {
+	// A goal "New laptop" (target 150000, due 2027-06-15) budgeted 10000 this
 	// month and next, with one purchase of -500 in it. On the one scale the
-	// same stored integers give the same suggestion, Apply suggestions writes
-	// it, and the ETA and pace are there, in yen as in dollars, whether the
-	// purchase is dated before today or later this month.
+	// same stored integers give the same monthly amount, ETA and pace, in yen
+	// as in dollars, whether the purchase is dated before today or later.
 	use veritas_ffi::EntityKind;
 	let december = Month {
 		year: 2026,
@@ -1947,15 +1945,6 @@ fn sg_8_a_yen_goal_with_spending_gets_the_same_suggestion_as_a_dollar_goal_d83()
 			entry(&account, date, purchase, &category, "laptop bag"),
 		);
 
-		let suggestions =
-			block_on(session.budget_suggestions(TODAY.to_owned(), CancelToken::new())).unwrap();
-		assert_eq!(suggestions.month, december, "{what}");
-		let line = suggestions
-			.items
-			.iter()
-			.find(|item| item.category_id == category)
-			.unwrap_or_else(|| panic!("{what}: the goal is listed"))
-			.clone();
 		let summary = goals().goals.into_iter().find(|g| g.id == goal).unwrap();
 		let forecast =
 			block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
@@ -1966,30 +1955,9 @@ fn sg_8_a_yen_goal_with_spending_gets_the_same_suggestion_as_a_dollar_goal_d83()
 			.find(|eta| eta.goal_id == goal)
 			.unwrap()
 			.clone();
-		perform(
-			&session,
-			Command::ApplySuggestions {
-				today: TODAY.to_owned(),
-			},
-		);
-		let december_cell = session
-			.budget_month(december, TODAY.to_owned())
-			.unwrap()
-			.groups
-			.iter()
-			.flat_map(|g| &g.envelopes)
-			.find(|e| e.id == category)
-			.unwrap()
-			.budgeted;
-		session.undo().unwrap();
-		let amount = line
-			.amount
-			.unwrap_or_else(|| panic!("{what}: a suggestion: {}", line.reason));
-		assert_eq!(december_cell, amount, "{what}: Apply suggestions writes it");
 		assert!(summary.pace.is_some(), "{what}");
 		assert!(summary.suggested_monthly.is_some(), "{what}");
 		read.entry(date).or_insert_with(Vec::new).push((
-			amount,
 			summary.suggested_monthly,
 			eta.remaining,
 			eta.status,

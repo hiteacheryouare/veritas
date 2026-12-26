@@ -535,7 +535,10 @@ fn setting_aside_never_overwrites_and_never_adopts_a_bad_file() {
 fn as_schema_6(db: &Path) {
 	let conn = rusqlite::Connection::open(db).unwrap();
 	conn.execute_batch(
-		"DROP TABLE asset_valuations; DELETE FROM schema_migrations WHERE version = 7;",
+		"DROP TABLE asset_valuations;
+		ALTER TABLE bills DROP COLUMN image;
+		ALTER TABLE bills DROP COLUMN filed_as;
+		DELETE FROM schema_migrations WHERE version >= 7;",
 	)
 	.unwrap();
 }

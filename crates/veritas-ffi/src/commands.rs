@@ -6,8 +6,8 @@ use veritas_domain::{AccountGroupId, PayeeId, ScheduleId, TransactionId};
 use veritas_domain::{ScenarioEventId, ScenarioId};
 use veritas_rules::RuleBook;
 use veritas_session::{
-	SnapshotReason, accounts, bills, categories, forecast, goals, identity, payees, scenarios,
-	transactions, writes,
+	SnapshotReason, accounts, bills, categories, goals, identity, payees, scenarios, transactions,
+	writes,
 };
 
 use crate::forecast::{ScenarioChange, core_change};
@@ -748,11 +748,6 @@ pub enum Command {
 		scenario_id: String,
 		event_id: String,
 	},
-	/// R-FC-3: sets next month's budget to every amount
-	/// `Session.budgetSuggestions(today:)` suggests. One undo step; "keeping" lines write nothing.
-	ApplySuggestions {
-		today: String,
-	},
 	/// v45. Writes the rows of a bank file that `Session.importPreview`
 	/// showed, as the user chose them: `choices` names a row by its index,
 	/// and a row without a choice takes the preview's default. The file is
@@ -805,7 +800,6 @@ impl veritas_session::Command for Command {
 		match self {
 			Command::MergePayees { .. }
 			| Command::DeleteCategoryMovingHistory { .. }
-			| Command::ApplySuggestions { .. }
 			| Command::FinishReconcile { .. }
 			| Command::DeleteDashboard { .. } => Some(SnapshotReason::BulkEdit),
 			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
@@ -885,7 +879,6 @@ impl veritas_session::Command for Command {
 				| Command::ResumeBill { .. }
 				| Command::PayBill { .. }
 				| Command::PostBillNow { .. }
-				| Command::ApplySuggestions { .. }
 				| Command::SaveCustomReport { .. }
 				| Command::CreateCustomReport { .. }
 		)
@@ -1246,9 +1239,6 @@ impl veritas_session::Command for Command {
 				sheet.today(),
 				now_ms(),
 			),
-			Command::ApplySuggestions { today } => {
-				forecast::apply_suggestions(data, sheet, civil_date(today)?)
-			}
 			// The report editor holds a static range to today (reportRanges.ts
 			// `boundedRange`), the session's date as the sheet carries it.
 			Command::SaveCustomReport { settings } => {
@@ -1371,8 +1361,7 @@ impl Command {
 				today: Some(today), ..
 			}
 			| Command::AddScenarioEvent { today, .. }
-			| Command::EditScenarioEvent { today, .. }
-			| Command::ApplySuggestions { today } => Some(today),
+			| Command::EditScenarioEvent { today, .. } => Some(today),
 			Command::ImportTransactions { request, .. } => Some(&request.today),
 			Command::ImportCsv { request, .. } => Some(&request.today),
 			_ => None,

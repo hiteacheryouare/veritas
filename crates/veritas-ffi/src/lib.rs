@@ -116,11 +116,11 @@ pub use documents::{
 	set_aside_document,
 };
 pub use forecast::{
-	BudgetSuggestion, FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod,
-	ForecastBaseline, ForecastCategory, ForecastFlow, ForecastFlowKind, ForecastHorizon,
-	ForecastMonth, ForecastProjection, ForecastShortfall, GoalEtaItem, GoalEtaStatus,
-	IncomeChangeAmount, LoanForecast, ScenarioCadence, ScenarioChange, ScenarioEventItem,
-	ScenarioSummary, SuggestionBasis, SuggestionList, UnforecastItem,
+	FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod, ForecastBaseline,
+	ForecastCategory, ForecastFlow, ForecastFlowKind, ForecastHorizon, ForecastMonth,
+	ForecastProjection, ForecastShortfall, GoalEtaItem, GoalEtaStatus, IncomeChangeAmount,
+	LoanForecast, ScenarioCadence, ScenarioChange, ScenarioEventItem, ScenarioSummary,
+	UnforecastItem,
 };
 pub use goals::{GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
 pub use identity::{

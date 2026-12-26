@@ -35,7 +35,6 @@ undo_names! {
 	AssignWithholding => "Assign Withholding",
 	RollOverOverspending => "Roll Over Overspending",
 	EditNote => "Edit Note",
-	ApplySuggestions => "Apply Suggestions",
 
 	AddEnvelope => "Add Envelope",
 	RenameEnvelope => "Rename Envelope",

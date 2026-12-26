@@ -97,6 +97,14 @@ fn exact(amount: Money) -> BillFigure {
 	}
 }
 
+/// One item's payments on one day, one way.
+#[derive(Default)]
+struct DayTotal {
+	amount: Money,
+	count: u32,
+	payee: Option<String>,
+}
+
 pub(crate) fn calendar(
 	data: &BudgetData,
 	month: YearMonth,
@@ -161,22 +169,29 @@ pub(crate) fn calendar(
 		}
 	}
 
-	let mut payments: BTreeMap<(CivilDate, ScheduleId, bool), (Money, u32, Option<String>)> =
-		BTreeMap::new();
+	let mut payments: BTreeMap<(CivilDate, ScheduleId, bool), DayTotal> = BTreeMap::new();
 	for payment in veritas_rules::month_payments(data, month) {
 		let sum = payments
 			.entry((payment.date, payment.schedule, payment.out))
 			.or_default();
-		sum.0 = sum.0.checked_add(payment.amount)?;
-		sum.1 = sum.1.checked_add(1).ok_or(CoreError::Overflow)?;
-		if sum.2.is_none() {
-			sum.2 = payment
+		sum.amount = sum.amount.checked_add(payment.amount)?;
+		sum.count = sum.count.checked_add(1).ok_or(CoreError::Overflow)?;
+		if sum.payee.is_none() {
+			sum.payee = payment
 				.payee
 				.as_ref()
 				.and_then(|payee| payee_name(data, payee));
 		}
 	}
-	for ((date, id, out), (amount, payment_count, row_payee)) in payments {
+	for (
+		(date, id, out),
+		DayTotal {
+			amount,
+			count,
+			payee,
+		},
+	) in payments
+	{
 		let schedule = data.schedules.get(&id);
 		let live = schedule.is_some_and(|schedule| !schedule.tombstone);
 		let meta = data.schedule_meta.get(&id);
@@ -194,7 +209,7 @@ pub(crate) fn calendar(
 			payee_name: if live {
 				summary(data, &id, today)?.payee_name
 			} else {
-				row_payee
+				payee
 			},
 			icon: meta.and_then(|meta| meta.icon.clone()),
 			filing: filing(data, &id, today)?.into(),
@@ -205,7 +220,7 @@ pub(crate) fn calendar(
 				CalendarState::Received
 			},
 			amount: exact(amount),
-			payment_count,
+			payment_count: count,
 			entered_ahead: date > today,
 			deleted: !live,
 		});

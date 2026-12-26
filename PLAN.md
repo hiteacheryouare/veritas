@@ -43,7 +43,7 @@ The run is **done** when Phase 3's shadow run passes and Ryan has been asked for
 - tax buckets (R-REP-8)
 - debt and loan modeling (R-DEBT-*, R-XFER-4)
 - goal release semantics (R-GOAL-4)
-- forecast and suggestion methodology (R-FC-*)
+- forecast methodology (R-FC-*)
 - Wrapped metric definitions
 
 **Fred's specs** are written in Phase 0 (P0.8) and land in `docs/finance/`: `classification.md`, `statements.md`, `tax-buckets.md`, `debt.md`, `forecasting.md` and `starter-categories.md`. Every implementation in those areas cites the spec section it implements.
@@ -64,7 +64,7 @@ Veritas is a native, fast and boringly reliable personal finance app. It does en
   4. Recurring bills are a simple list, not a rules engine you have to outsmart.
   5. It feels like a native Mac app: instant, keyboard-friendly, visual. It doesn't feel like editing a spreadsheet.
 - It keeps what makes Actual good, including the small things like typing `+12.50` after a budget amount to add to it.
-- It adds a Sankey diagram, 3/6/10-month forecasts with what-if scenarios, next-month budget suggestions, a year-end "Wrapped", US tax summary exports, and tongue-in-cheek corporate financial statements for your household.
+- It adds a Sankey diagram, 3/6/10-month forecasts with what-if scenarios, a year-end "Wrapped", US tax summary exports, and tongue-in-cheek corporate financial statements for your household.
 - Ryan's entire financial life depends on this app, so it must never lose or corrupt data.
 
 Personal daily driver first. Open source later. Platforms: **macOS → iOS → Windows**.
@@ -112,7 +112,6 @@ Ryan opens Veritas on his Mac. The window is open and interactive before he can 
   - A Sankey diagram shows income flowing into category groups, categories, savings, debt paydown and unallocated money.
 - **Forecast.** A forecast chart shows net worth and account balances 3, 6, 10 and 12 months out, with a confidence band.
   - He adds a what-if ("+$300/mo rent from June", "$2,000 vacation in August") and compares it with the baseline. Scenarios never change real data.
-  - Next month's suggested budget explains itself: "Groceries $430, 6-month median".
   - In December, **Wrapped** plays a card story of his year.
   - **Statements** produces a Balance Sheet, Income Statement, Statement of Owner's Equity and Cash Flow statement for "Ryan Holdings, LLC (Unaudited. Obviously.)" as a PDF.
   - **Tax summary** exports the year's tax-tagged categories as PDF and CSV for TurboTax or an accountant.
@@ -314,7 +313,7 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
    veritas-engine     envelope budget math, arithmetic evaluator, goals, move budget
    veritas-rules      rules engine, schedule recurrence, bill posting
    veritas-reports    classification, Net Profit, Sankey, custom reports, statements, tax
-   veritas-forecast   projections, scenarios, suggestions, Wrapped aggregates
+   veritas-forecast   projections, scenarios, Wrapped aggregates
    veritas-actual     Actual-schema adapter + veritas_* extension tables + invariant audit + zip import/export, migration manifest, canonical dump
    veritas-store      storage-neutral pieces (Access, new_id); the native store from D85 Phase B
    veritas-domain     Money(i64 minor units), CivilDate, typed ids, kinds, errors
@@ -579,9 +578,8 @@ Each workstream runs on its own branch (`ws/<id>`), in its own git worktree, and
   1. Baselines (median, seasonality ≥13 months).
   2. Projection with confidence band.
   3. Scenario overlay model.
-  4. Next-month suggestions with reasons.
-  5. Goal ETA.
-  6. Wrapped aggregates.
+  4. Goal ETA.
+  5. Wrapped aggregates.
 - **Done when:** a backtest on synthetic history reports error metrics in `docs/forecast-eval.md`, and scenarios provably never write non-`veritas_scenario*` tables (test).
 
 ### WS-DESIGN: design language & mockups

@@ -40,7 +40,6 @@ impl Command {
 			Command::SetCategoryNote { .. }
 			| Command::SetCategoryGroupNote { .. }
 			| Command::SetAccountNote { .. } => UndoName::EditNote,
-			Command::ApplySuggestions { .. } => UndoName::ApplySuggestions,
 			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
 				UndoName::ImportTransactions
 			}

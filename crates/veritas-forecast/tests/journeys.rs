@@ -6,15 +6,13 @@
 
 mod support;
 
-use std::collections::BTreeMap;
-
 use support::*;
 use veritas_domain::{
 	Cadence, CategoryKind, CoreError, GoalId, IncomeDelta, Scenario, ScenarioChange, SplitRole,
 };
 use veritas_forecast::{
-	BandMethod, Basis, Certainty, EtaStatus, FlowKind, Forecaster, KnownFlow, LoanPayment,
-	Projection, Reach, goal_eta,
+	BandMethod, Certainty, EtaStatus, FlowKind, Forecaster, KnownFlow, LoanPayment, Projection,
+	Reach, goal_eta,
 };
 
 const TODAY: &str = "2027-01-15";
@@ -249,53 +247,6 @@ fn household_balances_add_up_to_net_worth_every_month() {
 }
 
 #[test]
-fn household_suggestions_for_next_month() {
-	let suggestions = Forecaster::new(&household().budget)
-		.unwrap()
-		.suggestions(date(TODAY), &household_flows(), &BTreeMap::new())
-		.unwrap();
-	let reasons: Vec<(&str, Option<i64>, &str)> = suggestions
-		.items
-		.iter()
-		.filter(|item| item.amount.is_some())
-		.map(|item| {
-			(
-				item.category.as_str(),
-				item.amount.map(|amount| amount.minor()),
-				item.reason.as_str(),
-			)
-		})
-		.collect();
-	assert_eq!(
-		reasons,
-		[
-			("Rent", Some(165000), "Rent $1,650, scheduled: Rent"),
-			("Groceries", Some(45000), "Groceries $450, 6-month median"),
-			("Dining", Some(12000), "Dining $120, 6-month median"),
-			(
-				"Loan interest",
-				Some(6200),
-				"Loan interest $62, scheduled: Car loan"
-			),
-			(
-				"Loan principal",
-				Some(32000),
-				"Loan principal $320, principal of the last loan payment"
-			),
-		]
-	);
-	assert!(
-		suggestions
-			.items
-			.iter()
-			.all(|item| item.category != cat("Emergency fund")),
-		"suggestions never include savings moves"
-	);
-	assert_eq!(suggestions.expected_income, cents(320000));
-	assert_eq!(suggestions.exceeds_income_by, None);
-}
-
-#[test]
 fn unlinked_loan_interest_history_is_flagged_as_a_double_count() {
 	let mut book = household();
 	for row in book.budget.transactions.values_mut() {
@@ -440,28 +391,6 @@ fn a_percent_change_to_all_income_counts_scheduled_and_side_income() {
 		cents(-(300000 + 20000) / 10)
 	);
 	assert_eq!(projection.months[2].scenario_net_income, cents(0));
-}
-
-#[test]
-fn the_loan_principal_suggestion_never_exceeds_what_is_still_owed() {
-	let mut book = Book::household();
-	book.opening("CHK", "2026-06-30", 100000)
-		.opening("LOAN", "2026-06-30", -50000);
-	loan_payment(&mut book, "2026-12-10", 32000, 400);
-	let suggestions = Forecaster::new(&book.budget)
-		.unwrap()
-		.suggestions(date(TODAY), &[], &BTreeMap::new())
-		.unwrap();
-	let principal = suggestions
-		.items
-		.iter()
-		.find(|item| item.category == cat("Loan principal"))
-		.unwrap();
-	assert_eq!(principal.amount, Some(cents(18000)));
-	assert_eq!(
-		principal.reason,
-		"Loan principal $180, principal of the last loan payment"
-	);
 }
 
 #[test]
@@ -671,31 +600,13 @@ fn a_category_that_went_quiet_forecasts_nothing() {
 }
 
 #[test]
-fn following_the_goal_suggestion_keeps_the_eta_on_the_target_month() {
+fn budgeting_the_monthly_amount_keeps_the_eta_on_the_target_month() {
 	let mut book = Book::household();
 	book.category("New laptop", "Goals");
 	book.goal("laptop", "New laptop", 150000, Some("2027-06-15"));
 	for step in 0..6 {
 		let today = ym("2026-12").offset(step).unwrap();
 		let carry = 25000 * i64::from(step);
-		let envelopes = BTreeMap::from([(
-			cat("New laptop"),
-			veritas_forecast::Envelope {
-				carry_into_next: cents(carry),
-			},
-		)]);
-		let suggestions = Forecaster::new(&book.budget)
-			.unwrap()
-			.suggestions(date(&format!("{today}-10")), &[], &envelopes)
-			.unwrap();
-		let laptop = suggestions
-			.items
-			.iter()
-			.find(|item| item.category == cat("New laptop"))
-			.unwrap();
-		assert_eq!(laptop.basis, Basis::Goal);
-		assert_eq!(laptop.amount, Some(cents(25000)), "suggested in {today}");
-
 		let month = today.offset(1).unwrap();
 		book.budgeted(&month.to_string(), "New laptop", 25000);
 		if month < ym("2027-02") {
@@ -721,37 +632,6 @@ fn following_the_goal_suggestion_keeps_the_eta_on_the_target_month() {
 		assert_eq!(eta.status, expected, "ETA seen in {month}");
 		assert_eq!(eta.on_track, Some(true));
 	}
-}
-
-#[test]
-fn g_3_and_g_5_goal_suggestions() {
-	let mut book = Book::household();
-	book.category("Trip", "Goals");
-	book.goal("trip", "Trip", 100000, Some("2027-04-20"));
-	let suggest = |book: &Book, carry: i64| {
-		let envelopes = BTreeMap::from([(
-			cat("Trip"),
-			veritas_forecast::Envelope {
-				carry_into_next: cents(carry),
-			},
-		)]);
-		Forecaster::new(&book.budget)
-			.unwrap()
-			.suggestions(date("2027-01-10"), &[], &envelopes)
-			.unwrap()
-			.items
-			.into_iter()
-			.find(|item| item.category == cat("Trip"))
-			.unwrap()
-	};
-	let g_3 = suggest(&book, 99999);
-	assert_eq!(g_3.amount, Some(cents(1)));
-	assert_eq!(g_3.reason, "Trip $0.01: $0.01 left over 3 months");
-
-	book.goal("trip", "Trip", 100000, Some("2026-11-01"));
-	let g_5 = suggest(&book, 50000);
-	assert_eq!(g_5.amount, Some(cents(50000)));
-	assert_eq!(g_5.reason, "Trip $500.00: $500.00 left over 1 months");
 }
 
 #[test]
@@ -901,7 +781,6 @@ fn interest_the_payment_does_not_cover_never_capitalizes() {
 
 #[test]
 fn a_loan_below_its_interest_budgets_only_the_cash_that_leaves_checking() {
-	let book = Book::household();
 	let loan = LoanPayment {
 		from: acct("CHK"),
 		loan: acct("LOAN"),
@@ -916,16 +795,7 @@ fn a_loan_below_its_interest_budgets_only_the_cash_that_leaves_checking() {
 		principal_category: Some(cat("Loan principal")),
 	};
 	let flows = loan.flows(&[date("2027-02-10")]).unwrap();
-	let suggestions = Forecaster::new(&book.budget)
-		.unwrap()
-		.suggestions(date(TODAY), &flows, &BTreeMap::new())
-		.unwrap();
-	let interest = suggestions
-		.items
-		.iter()
-		.find(|item| item.category == cat("Loan interest"))
-		.unwrap();
-	assert_eq!(interest.amount, Some(cents(10000)), "{}", interest.reason);
+	assert_eq!(due(&flows, "Loan interest"), 10000);
 }
 
 fn mortgage(payment: i64) -> LoanPayment {
@@ -944,49 +814,26 @@ fn mortgage(payment: i64) -> LoanPayment {
 	}
 }
 
-fn suggested(book: &Book, flows: &[KnownFlow], category: &str) -> (Option<i64>, String) {
-	let suggestions = Forecaster::new(&book.budget)
-		.unwrap()
-		.suggestions(date(TODAY), flows, &BTreeMap::new())
-		.unwrap();
-	let item = suggestions
-		.items
+fn due(flows: &[KnownFlow], category: &str) -> i64 {
+	-flows
 		.iter()
-		.find(|item| item.category == cat(category))
-		.unwrap();
-	(
-		item.amount.map(|amount| amount.minor()),
-		item.reason.clone(),
-	)
+		.filter(|flow| {
+			flow.kind == FlowKind::Expense && flow.category.as_ref() == Some(&cat(category))
+		})
+		.map(|flow| flow.amount.minor())
+		.sum::<i64>()
 }
 
 #[test]
-fn a_mortgage_with_escrow_funds_interest_and_escrow_envelopes_separately() {
-	let mut book = Book::household();
-	book.category("Property tax and insurance", "Bills");
+fn a_mortgage_with_escrow_puts_interest_and_escrow_in_their_own_envelopes() {
 	let flows = mortgage(220000).flows(&[date("2027-02-01")]).unwrap();
-	assert_eq!(
-		suggested(&book, &flows, "Loan interest"),
-		(
-			Some(150000),
-			"Loan interest $1,500, scheduled: Mortgage".to_owned()
-		)
-	);
-	assert_eq!(
-		suggested(&book, &flows, "Property tax and insurance"),
-		(
-			Some(50000),
-			"Property tax and insurance $500, scheduled: Mortgage".to_owned()
-		)
-	);
+	assert_eq!(due(&flows, "Loan interest"), 150000);
+	assert_eq!(due(&flows, "Property tax and insurance"), 50000);
 
 	// FL-3: 160000 covers the interest and only 10000 of the escrow.
 	let short = mortgage(160000).flows(&[date("2027-02-01")]).unwrap();
-	assert_eq!(
-		suggested(&book, &short, "Property tax and insurance").0,
-		Some(10000)
-	);
-	assert_eq!(suggested(&book, &short, "Loan interest").0, Some(150000));
+	assert_eq!(due(&short, "Loan interest"), 150000);
+	assert_eq!(due(&short, "Property tax and insurance"), 10000);
 }
 
 /// Car upkeep of 6000 a month on checking, with a car bought into an
@@ -1029,7 +876,7 @@ fn buying_a_car_this_month_leaves_the_upkeep_forecast_alone() {
 }
 
 #[test]
-fn a_car_bought_and_sold_in_the_window_moves_no_baseline_band_or_suggestion() {
+fn a_car_bought_and_sold_in_the_window_moves_no_baseline_or_band() {
 	let quiet = car_book(None);
 	let mut traded = car_book(Some("2026-09-20"));
 	traded
@@ -1052,10 +899,6 @@ fn a_car_bought_and_sold_in_the_window_moves_no_baseline_band_or_suggestion() {
 		assert_eq!(traded.balances[&acct("CAR")], cents(300000));
 	}
 	assert_eq!(projection.asset_purchases, 2);
-	assert_eq!(
-		suggested(&traded, &[], "Car"),
-		(Some(6000), "Car $60, 6-month median".to_owned())
-	);
 }
 
 #[test]

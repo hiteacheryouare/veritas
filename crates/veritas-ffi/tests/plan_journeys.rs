@@ -1297,38 +1297,6 @@ fn moving_a_categorys_history_snapshots_the_budget_first() {
 }
 
 #[test]
-fn applying_next_months_suggestions_snapshots_the_budget_first() {
-	const TODAY: &str = "2026-11-13";
-	let scratch = Scratch::new("apply-suggestions");
-	let session = import_all_features(&scratch, TODAY);
-	let cells = |session: &Session| -> Vec<(String, i64)> {
-		(0..3)
-			.map(|ahead| months_after(month(TODAY), ahead))
-			.flat_map(|m| session.budget_month(m, TODAY.to_owned()).unwrap().groups)
-			.flat_map(|g| g.envelopes)
-			.map(|e| (e.id, e.budgeted))
-			.collect()
-	};
-	let budgeted = cells(&session);
-	let before = bulk_snapshots(&session);
-
-	perform(
-		&session,
-		Command::ApplySuggestions {
-			today: TODAY.to_owned(),
-		},
-	);
-	assert_ne!(
-		cells(&session),
-		budgeted,
-		"the suggestions changed the budget"
-	);
-	let snapshot = assert_snapshotted_first(&session, &before);
-	session.restore_snapshot(snapshot).unwrap();
-	assert_eq!(cells(&session), budgeted);
-}
-
-#[test]
 fn merging_payees_snapshots_the_budget_first() {
 	const TODAY: &str = "2026-11-13";
 	let scratch = Scratch::new("merge-payees");
