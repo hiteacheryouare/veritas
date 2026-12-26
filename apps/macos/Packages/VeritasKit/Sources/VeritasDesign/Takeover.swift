@@ -660,9 +660,10 @@ struct TakeoverConfirm<Actions: View>: View {
 				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
 			if let message {
 				if messageHeight > messageRoom {
-					ScrollView { messageText(message) }
+					ScrollView { messageText(message).padding(.trailing, Spacing.s5) }
 						.scrollIndicatorsFlash(onAppear: true)
 						.frame(height: messageRoom)
+						.padding(.trailing, -Spacing.s5)
 						.overlay(alignment: .bottom) {
 							Rectangle().fill(Color.separator).frame(height: 1)
 						}

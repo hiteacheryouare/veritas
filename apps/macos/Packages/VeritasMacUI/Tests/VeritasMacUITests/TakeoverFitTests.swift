@@ -73,6 +73,27 @@ struct TakeoverFitTests {
 		}
 	}
 
+	@Test(arguments: [TakeoverWindow.Key.return, .escape])
+	func aScrollingConfirmStillTakesReturnAndEsc(key: TakeoverWindow.Key) async {
+		var shown: Lines? = Lines(id: 1)
+		var saved = 0
+		let window = TakeoverWindow(size: WorkspaceWindow.minimumSize) {
+			Color.clear.takeoverConfirm(
+				item: Binding(get: { shown }, set: { shown = $0 }),
+				title: { _ in "Before you save Household YNAB.zip" },
+				message: { _ in Array(repeating: "The link between transfers is lost.", count: 40).joined(separator: "\n\n") }
+			) { _ in
+				ConfirmButton("Save…") { saved += 1 }
+			}
+		}
+		defer { window.close() }
+		#expect(await window.until { !window.scrollViews().isEmpty })
+		await window.settle(0.3)
+		await window.press(key)
+		#expect(await window.until(10) { shown == nil }, "it closes")
+		#expect(saved == (key == .return ? 1 : 0))
+	}
+
 	private struct Lines: Identifiable {
 		let id: Int
 	}
