@@ -22,6 +22,7 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 - No glass button inside a repeated row. Rows use `.ghost` and `.icon`.
 - Toolbars: items are the system's glass. The screen's primary action takes `.primary` and stands alone (`.sharedBackgroundVisibility(.hidden)`); related items group between `ToolbarSpacer(.fixed)`.
 - Disabled: system dimming on glass, 45% on custom kinds.
+- A button that writes money ignores a double-click's second click (`NSEvent.isRepeatClick`), since the first can bring another button under the pointer. It also ignores a press while the first is saving.
 
 Accessibility:
 - **Reduce Motion:** no press scale on custom kinds.

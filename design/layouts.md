@@ -786,7 +786,9 @@ Two sidebar sections, side by side. Money someone expects lives on Bills. Things
 - **The summary says how much of each figure is scheduled** (BL-7 rule 10). The figures follow the cash, so they count scheduled transactions whose cards are on Automations. Under a figure, in the `note` slot, one line gives that part and its count, only when the count isn't zero. It is an `accentLink` to Automations. Left to pay's note also says how many of those are missed (rule 13). Without it the cards here wouldn't add up to the figures above them.
 - **Needs you** holds missed and due-today bills, and a paycheck that didn't arrive. A missed paycheck uses the same `danger` card with its own words; it is left out of the summary's sums (BL-6), and its card is notice enough.
 - **Paychecks** shows once there is one. Until then the front doors are the editor's Type row, the page's ⋯ and the empty page's second button.
-- A paycheck card is a bill card. Its figure is `text-primary`, not green: it hasn't come yet. Once received, its card joins Paid in {month} with "Received", and isn't in the Paid figure. The lane's own Ended row holds paychecks that ran out, and one-time ones that arrived.
+- A paycheck card is a bill card. Its figure is `text-primary`, not green: it hasn't come yet. Once received, its card joins the paid lane with "Received", and isn't in the Paid figure. The lane's title follows what it holds (BL-6 rule 7): paid, paid and received, or received only. The figure above it is always Paid in {month}. The Paychecks lane's own Ended row holds paychecks that ran out, and one-time ones that arrived.
+- **Posting** (BL-6 rule 10). Post Today asks nothing first, here, on the calendar and on Automations. Post for {date} is in a card's ⋯ whenever the card's date isn't today, before or after it. Post Today, Post for {date} and Mark Paid each show the undo toast.
+- **A refusal** is a `ProblemNote` on the item's card or row, stopped ones too. A paid card shows only a refused File As. Resume is hidden when we can't read the item's rule.
 - ⋯ on the page: New Paycheck, and Import and export items as today. The primary is New Bill.
 - **Re-file.** The editor starts with a Type row, a two-way segmented control, and a card's ⋯ has File As with the same two. The direction decides which two (BL-7 rule 4): money out offers Bill and Scheduled transaction, money in offers Paycheck and Scheduled transaction, a move offers Bill and Scheduled transaction. The third is never shown, not even disabled. If an edit turns the amount around, the row changes with it and says what the item is now. Changing the type moves the card with `settle`; if it leaves the page, the undo toast says where it went. No figure changes.
 - A move filed as a bill says on its card that its amount isn't in Left to pay.
@@ -804,7 +806,7 @@ Replaces the Timeline. It sits under the summary, whose figures name their own d
 │  ├─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────────────┤ │
 │  │ Sun     │ Mon     │ Tue     │ Wed     │ Thu     │ Fri     │ Sat             │ │ 28, caption
 │  ├─────────┼─────────┼─────────┼─────────┼─────────┼─────────┼─────────────────┤ │
-│  │ 29      │ 30      │ 1       │ 2       │ 3       │ 4       │ 5               │ │
+│  │         │         │ 1       │ 2       │ 3       │ 4       │ 5               │ │
 │  │         │         │ 🏠 Rent✓│         │ 📱 Phone│         │                 │ │ min 104
 │  │         │         │ 💧 Water│         │         │         │                 │ │
 │  │         │         │ 3 more  │         │         │         │                 │ │
@@ -824,7 +826,7 @@ Grid:
 | 674 | 626 | 89 | Icons |
 
 - One `cardSurface`, seven equal columns, `edge-grouped` hairlines, no gaps. A month shows its own weeks, five or six rows, each `size-calendar-row` (104) at least.
-- Cell padding 8. The day number is `caption`, medium, top leading. Days outside the month show their number in `text-tertiary` and nothing else: the core returns one month (BL-8). The first weekday follows the budget's setting.
+- Cell padding 8. The day number is `caption`, medium, top leading. Days outside the month are blank cells inside the same hairlines, with no number (BL-8 rule 11): a gray day with something due on it looked empty. They can't be selected, and VoiceOver skips them. The first weekday follows the budget's setting.
 - **Today:** the number in `accent.on-fill` on an `accent.fill` circle of 20, and "Today" in its VoiceOver label.
 - **Rows** (cells of 128 and up): up to three rows of 20, 2 apart: small tile, 4, name in `caption`, one line, tail truncation, then the state's glyph trailing at 11. With four or more, two rows and a "3 more" row.
 - **Icons** (narrower): 24 pt tiles, two by two, 8 apart, the state's glyph on the tile's bottom trailing corner on a 12 pt `surface-grouped` disc. With five or more, three tiles and a "+3" in the fourth place at `caption`.
@@ -879,7 +881,7 @@ Grid:
 - **Needs you** holds missed and due ones (BL-7 rule 13), and any that failed to post, with the reason in `danger.ink` under the name.
 - **Paused** and **Finished** are collapsed lanes with counts. Paused ones count in no figure. A finished row says how it ended, in rule 15's terms: posted with its date and amount, ended with its last payment, or ended and never posted. It can still be re-filed.
 - When a row counts in Left to pay on Bills, its second line says so, so the two pages explain each other.
-- ⋯ on a row: Edit…, Post Today (and Post for its date, once that has passed), Skip Once, Pause, File As, Delete….
+- ⋯ on a row: Edit…, Mark Paid…, Skip Once, Post for its date (when that isn't today), Post Today, Pause, End, Change Icon…, File As, Delete….
 - **Rules** is today's page: stages as sections, sentences as rows. The explanation of stages moves to one WhatsThis on the first stage's title. Its search is a `SearchField` once there are more than ten.
 - **The rule editor** opens with one condition and one action as sentences with blanks. "Add a condition", "Add an action", matching any or all, the stage, and the count of transactions it would change are there from the start as text; the stage and advanced operators are under More Options.
 - At the 927 minimum the toolbar has 675: the title takes about 90, the switch 153, ⋯ 36 and "New Scheduled Transaction" 226, so it all stays visible. `ToolbarFitTests` covers this page.
