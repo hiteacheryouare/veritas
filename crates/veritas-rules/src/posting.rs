@@ -8,12 +8,13 @@ use std::collections::BTreeMap;
 
 use veritas_domain::{
 	Account, AccountId, BudgetData, CivilDate, CoreError, Money, PayeeId, RuleId, Schedule,
-	ScheduleId,
+	ScheduleId, Transaction,
 };
 
 use crate::action::RuleTransaction;
 use crate::bill::{schedule_slots, scheduled_amount};
 use crate::condition::{DateValue, Op, parse_date_value};
+use crate::linked::LinkedRows;
 use crate::run::{PayeeDirectory, RuleBook};
 use crate::schedule::{ScheduleStatus, next_date_after, next_date_from, paid_window_start, status};
 use crate::trigger::{added_transaction, transfers};
@@ -213,10 +214,10 @@ pub(crate) fn facts<'a>(schedule: &'a Schedule, budget: &BudgetData) -> Option<F
 
 /// A transaction linked to the schedule, dated on or after the paid window's
 /// start (`getHasTransactionsQuery`; there is no upper bound).
-fn has_transaction(
+fn has_transaction<'a>(
 	facts: &Facts,
 	next: Option<CivilDate>,
-	budget: &BudgetData,
+	mut rows: impl Iterator<Item = &'a Transaction>,
 	posted: &[Posting],
 ) -> bool {
 	let Some(next) = next else {
@@ -224,10 +225,7 @@ fn has_transaction(
 	};
 	let start = paid_window_start(facts.date_op_is, facts.schedule.posts_transaction, next);
 	let id = &facts.schedule.id;
-	budget
-		.transactions
-		.values()
-		.any(|t| !t.tombstone && t.schedule.as_ref() == Some(id) && t.date >= start)
+	rows.any(|t| !t.tombstone && t.schedule.as_ref() == Some(id) && t.date >= start)
 		|| posted.iter().any(|p| {
 			!p.transaction.deleted
 				&& p.transaction.schedule.as_ref() == Some(id)
@@ -246,7 +244,7 @@ fn current_status(
 	status(
 		next,
 		false,
-		has_transaction(facts, next, budget, posted),
+		has_transaction(facts, next, budget.transactions.values(), posted),
 		7,
 		today,
 	)
@@ -537,16 +535,15 @@ pub fn can_skip(budget: &BudgetData, id: &ScheduleId) -> Result<bool, CoreError>
 /// opposite sign.
 pub fn last_paid(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 ) -> Result<Option<(CivilDate, Money)>, CoreError> {
 	let facts = schedule_facts(budget, id)?;
-	let latest = budget
-		.transactions
-		.values()
+	let latest = linked
+		.of(id)
+		.iter()
 		.filter(|t| {
-			!t.tombstone
-				&& t.schedule.as_ref() == Some(id)
-				&& !matches!(t.split, veritas_domain::SplitRole::Child { .. })
+			!matches!(t.split, veritas_domain::SplitRole::Child { .. })
 				&& facts
 					.account
 					.as_ref()
@@ -827,6 +824,7 @@ pub fn counts_as_paid(
 /// `getHasTransactionsQuery`), counting `upcoming_days` ahead as upcoming.
 pub fn bill_status(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	upcoming_days: i64,
 	today: CivilDate,
@@ -836,7 +834,7 @@ pub fn bill_status(
 	Ok(status(
 		next,
 		facts.schedule.completed,
-		has_transaction(&facts, next, budget, &[]),
+		has_transaction(&facts, next, linked.of(id).iter().copied(), &[]),
 		upcoming_days,
 		today,
 	))
@@ -889,9 +887,7 @@ pub fn bill_dates(
 
 #[cfg(test)]
 mod tests {
-	use veritas_domain::{
-		Account, BudgetType, ConditionsOp, Rule, RuleStage, Transaction, TransactionId,
-	};
+	use veritas_domain::{Account, BudgetType, ConditionsOp, Rule, RuleStage, TransactionId};
 
 	use super::*;
 	use crate::bill::{Bill, BillAmount, BillDate, Repeat, RepeatEnd};

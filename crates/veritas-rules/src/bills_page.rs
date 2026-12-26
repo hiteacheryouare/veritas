@@ -13,6 +13,7 @@ use veritas_domain::{
 
 use crate::bill::{amount_kind, read_bill, schedule_slots};
 use crate::js;
+use crate::linked::LinkedRows;
 use crate::posting::{bill_dates, facts};
 use crate::schedule::paid_window_start;
 
@@ -191,6 +192,7 @@ pub fn auto_posting(budget: &BudgetData, id: &ScheduleId) -> bool {
 /// that is paused, ended, deleted or has no next date.
 pub fn unpaid_dates(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	through: CivilDate,
 	today: CivilDate,
@@ -207,10 +209,10 @@ pub fn unpaid_dates(
 	};
 	let facts = facts(schedule, budget);
 	let date_op_is = facts.as_ref().is_none_or(|facts| facts.date_op_is);
-	let latest = budget
-		.transactions
-		.values()
-		.filter(|t| t.schedule.as_ref() == Some(id) && live(budget, t))
+	let latest = linked
+		.of(id)
+		.iter()
+		.filter(|t| live(budget, t))
 		.map(|t| t.date)
 		.max();
 	let unpaid = |date: CivilDate| {
@@ -255,7 +257,11 @@ pub fn unpaid_dates(
 /// BL-6 rule 6: every linked row's payment or receipt dated in `month`, each
 /// split and each transfer pair once, whether its bill is active, paused,
 /// ended or deleted.
-pub fn month_payments(budget: &BudgetData, month: YearMonth) -> Vec<MonthPayment> {
+pub fn month_payments(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	month: YearMonth,
+) -> Vec<MonthPayment> {
 	let linked_parent = |row: &Transaction| match &row.split {
 		SplitRole::Child { parent } => budget
 			.transactions
@@ -265,10 +271,10 @@ pub fn month_payments(budget: &BudgetData, month: YearMonth) -> Vec<MonthPayment
 	};
 	let mut pairs = HashSet::new();
 	let mut out = Vec::new();
-	for row in budget
-		.transactions
-		.values()
-		.filter(|row| row.schedule.is_some() && live(budget, row) && !linked_parent(row))
+	for &row in linked
+		.all()
+		.iter()
+		.filter(|row| live(budget, row) && !linked_parent(row))
 	{
 		let Some(schedule) = &row.schedule else {
 			continue;

@@ -12,9 +12,9 @@ use veritas_domain::{
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::{
-	self as reports, Classification, CustomReport, Json, WidgetContent, WidgetSettings, WidgetType,
+	self as reports, CustomReport, Json, WidgetContent, WidgetSettings, WidgetType,
 };
-use veritas_session::migration;
+use veritas_session::{ClassificationWhenAsked, migration};
 
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::{civil_date, year_month};
@@ -1106,7 +1106,7 @@ struct Inputs<'a> {
 	budget: &'a BudgetData,
 	sheet: Option<&'a EnvelopeSheet>,
 	/// Only when the page has one of Veritas's own cards.
-	classification: Option<&'a Classification>,
+	classification: Option<&'a ClassificationWhenAsked<'a>>,
 	today: CivilDate,
 	/// The month a fiscal year starts in, 1 to 12.
 	year_start: u32,
@@ -1131,7 +1131,7 @@ impl Inputs<'_> {
 		let inputs = OwnCardInputs {
 			budget: self.budget,
 			sheet: self.sheet(card.kind.stored())?,
-			classification,
+			classification: classification.get(),
 			today: self.today,
 			year_start: self.year_start,
 		};
@@ -1667,7 +1667,8 @@ fn widget_view(
 }
 
 /// Roughly how long a card takes on a large budget, so the slow ones start
-/// first and the page ends with the quick ones.
+/// first and the page ends with the quick ones. Our own come last: they wait
+/// for the classification, and Actual's cards don't read it.
 fn cost(widget: &reports::DashboardWidget) -> u8 {
 	match &widget.content {
 		WidgetContent::Card { kind, .. } => match kind {
@@ -1675,14 +1676,14 @@ fn cost(widget: &reports::DashboardWidget) -> u8 {
 			WidgetType::BalanceForecast | WidgetType::Crossover | WidgetType::MonteCarlo => 2,
 			_ => 1,
 		},
-		WidgetContent::CustomReport(_) | WidgetContent::OwnCard(_) => 2,
+		WidgetContent::CustomReport(_) => 2,
 		_ => 0,
 	}
 }
 
 /// Every widget's view, in order. Cards read the budget only, so they run
-/// on all cores: on perf-100k the page is several times faster than one
-/// card after another (R-PERF-4).
+/// on all cores, beside the classification our own cards need: on perf-100k
+/// the page is several times faster than one card after another (R-PERF-4).
 fn widget_views(
 	inputs: &Inputs,
 	widgets: &[(&reports::DashboardWidget, bool)],
@@ -1704,7 +1705,15 @@ fn widget_views(
 	let mut order: Vec<usize> = (0..widgets.len()).collect();
 	order.sort_by_key(|&index| std::cmp::Reverse(cost(widgets[index].0)));
 	let next = AtomicUsize::new(0);
+	let classification = inputs.classification.filter(|_| {
+		widgets
+			.iter()
+			.any(|(widget, _)| matches!(widget.content, WidgetContent::OwnCard(_)))
+	});
 	let mut done: Vec<(usize, Result<WidgetView, CoreError>)> = std::thread::scope(|scope| {
+		if let Some(classification) = classification {
+			scope.spawn(|| classification.get());
+		}
 		let workers: Vec<_> = (0..threads)
 			.map(|_| {
 				scope.spawn(|| {
@@ -1743,16 +1752,19 @@ fn session_dashboards<B: veritas_session::Backend>(
 	cancel: Option<&veritas_session::CancelToken>,
 ) -> Result<Vec<DashboardPage>, CoreError> {
 	if !reports::own_cards(session.data()?).is_empty() {
-		return session.with_sheet_and_classification(today, |budget, sheet, classification| {
-			dashboards(&Inputs {
-				budget,
-				sheet: Some(sheet),
-				classification: Some(classification),
-				today,
-				year_start,
-				cancel,
-			})
-		});
+		return session.with_sheet_and_classification_when_asked(
+			today,
+			|budget, sheet, classification| {
+				dashboards(&Inputs {
+					budget,
+					sheet: Some(sheet),
+					classification: Some(classification),
+					today,
+					year_start,
+					cancel,
+				})
+			},
+		);
 	}
 	let sheet = needs_sheet(session.data()?);
 	session.with_sheet_if(today, sheet, |budget, sheet| {
@@ -2144,17 +2156,20 @@ impl Session {
 			let today = civil_date(&today)?;
 			core.call(|session| {
 				session.set_today(today);
-				session.with_sheet_and_classification(today, |budget, sheet, classification| {
-					let inputs = Inputs {
-						budget,
-						sheet: Some(sheet),
-						classification: Some(classification),
-						today,
-						year_start: fiscal_year_start,
-						cancel: Some(cancel),
-					};
-					preview(&inputs, widget_id.as_deref(), &kind, config.as_ref())
-				})
+				session.with_sheet_and_classification_when_asked(
+					today,
+					|budget, sheet, classification| {
+						let inputs = Inputs {
+							budget,
+							sheet: Some(sheet),
+							classification: Some(classification),
+							today,
+							year_start: fiscal_year_start,
+							cancel: Some(cancel),
+						};
+						preview(&inputs, widget_id.as_deref(), &kind, config.as_ref())
+					},
+				)
 			})
 		})
 		.await
@@ -3045,17 +3060,20 @@ mod tests {
 		config: Option<&WidgetConfig>,
 	) -> Result<DashboardWidget, FfiError> {
 		core.call(|session| {
-			session.with_sheet_and_classification(today(), |budget, sheet, classification| {
-				let inputs = Inputs {
-					budget,
-					sheet: Some(sheet),
-					classification: Some(classification),
-					today: today(),
-					year_start: 1,
-					cancel: None,
-				};
-				preview(&inputs, id, kind, config)
-			})
+			session.with_sheet_and_classification_when_asked(
+				today(),
+				|budget, sheet, classification| {
+					let inputs = Inputs {
+						budget,
+						sheet: Some(sheet),
+						classification: Some(classification),
+						today: today(),
+						year_start: 1,
+						cancel: None,
+					};
+					preview(&inputs, id, kind, config)
+				},
+			)
 		})
 	}
 

@@ -58,6 +58,7 @@ pub use bus::{
 	Undo, VALUE_UPDATE_IS_DERIVED, derived_value_update,
 };
 pub use cancel::CancelToken;
+pub use classification::ClassificationWhenAsked;
 pub use lock::{Access, LOCK_FILE, WriterLock, acquire};
 pub use overview::{AccountGroupKind, Overview, OverviewAccount, OverviewGroup, account_groups};
 pub use retention::{RetentionPolicy, expired};

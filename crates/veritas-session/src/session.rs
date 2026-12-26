@@ -23,7 +23,7 @@ use crate::bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
 };
 use crate::cancel::CancelToken;
-use crate::classification::ClassificationCache;
+use crate::classification::{ClassificationCache, ClassificationWhenAsked};
 use crate::fsio::{
 	io_error, reserve_partial, sweep_stale_folders, sweep_stale_partials, sync_dir, sync_folder,
 };
@@ -748,6 +748,23 @@ impl<B: Backend> Session<B> {
 		let data = bus.data();
 		let sheet = self.sheet.get(data, today)?;
 		read(data, sheet, self.classification.get(data))
+	}
+
+	/// `with_sheet_and_classification` for a page whose other parts can go
+	/// ahead while the classification is worked out.
+	pub fn with_sheet_and_classification_when_asked<T>(
+		&mut self,
+		today: CivilDate,
+		read: impl FnOnce(&BudgetData, &EnvelopeSheet, &ClassificationWhenAsked) -> Result<T, CoreError>,
+	) -> Result<T, CoreError> {
+		self.today = today;
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
+		};
+		let data = bus.data();
+		let sheet = self.sheet.get(data, today)?;
+		self.classification
+			.lend(data, |classification| read(data, sheet, classification))
 	}
 
 	/// The budget, plus the envelope sheet as of `today` only when `sheet`

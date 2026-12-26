@@ -7,8 +7,9 @@ use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, PayeeId, ScheduleId,
 };
 use veritas_rules::{
-	AmountKind, Bill, BillAmount as CoreAmount, BillDate as CoreDate, Frequency, NotABill, Repeat,
-	RepeatEnd, RepeatPattern, ScheduleStatus, WeekendMove, bill_dates, bill_status,
+	AmountKind, Bill, BillAmount as CoreAmount, BillDate as CoreDate, Frequency, LinkedRows,
+	NotABill, Repeat, RepeatEnd, RepeatPattern, ScheduleStatus, WeekendMove, bill_dates,
+	bill_status,
 };
 
 use crate::FfiError;
@@ -516,6 +517,7 @@ fn read_only_reason(reason: NotABill) -> BillReadOnlyReason {
 
 pub(crate) fn summary(
 	data: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	today: CivilDate,
 ) -> Result<BillSummary, CoreError> {
@@ -543,12 +545,12 @@ pub(crate) fn summary(
 		Some(BillReadOnlyReason::MissingRule | BillReadOnlyReason::UnreadableRule)
 	);
 	let last_paid = if readable {
-		veritas_rules::last_paid(data, id)?
+		veritas_rules::last_paid(data, linked, id)?
 	} else {
 		None
 	};
 	let status = if readable {
-		bill_status(data, id, UPCOMING_DAYS, today)?
+		bill_status(data, linked, id, UPCOMING_DAYS, today)?
 	} else {
 		veritas_rules::status(
 			schedule.next_date,
@@ -648,9 +650,10 @@ fn sorted(mut bills: Vec<BillSummary>) -> Vec<BillSummary> {
 }
 
 pub(crate) fn bills(data: &BudgetData, today: CivilDate) -> Result<Vec<BillSummary>, CoreError> {
+	let linked = LinkedRows::new(data);
 	let mut out = Vec::new();
 	for schedule in data.schedules.values().filter(|s| !s.tombstone) {
-		out.push(summary(data, &schedule.id, today)?);
+		out.push(summary(data, &linked, &schedule.id, today)?);
 	}
 	Ok(sorted(out))
 }
@@ -661,7 +664,7 @@ pub(crate) fn bill_detail(
 	today: CivilDate,
 ) -> Result<BillDetail, CoreError> {
 	let id = ScheduleId::new(id);
-	let bill = summary(data, &id, today)?;
+	let bill = summary(data, &LinkedRows::new(data), &id, today)?;
 	let far = today
 		.naive()
 		.checked_add_days(Days::new(366 * 5))
@@ -702,17 +705,18 @@ pub(crate) fn upcoming(
 		.checked_add_days(Days::new(u64::from(days)))
 		.map(CivilDate::from)
 		.ok_or(CoreError::Overflow)?;
+	let linked = LinkedRows::new(data);
 	let mut out = Vec::new();
 	for schedule in data
 		.schedules
 		.values()
 		.filter(|s| !s.tombstone && !s.completed)
 	{
-		let dates = veritas_rules::unpaid_dates(data, &schedule.id, end, today)?;
+		let dates = veritas_rules::unpaid_dates(data, &linked, &schedule.id, end, today)?;
 		if !dates.iter().any(|date| *date <= end) {
 			continue;
 		}
-		let bill = summary(data, &schedule.id, today)?;
+		let bill = summary(data, &linked, &schedule.id, today)?;
 		let next_counts = match bill.read_only_reason {
 			Some(BillReadOnlyReason::MissingRule | BillReadOnlyReason::UnreadableRule) => false,
 			_ => veritas_rules::post_today_pays(data, &schedule.id, today)?,

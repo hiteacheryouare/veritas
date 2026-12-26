@@ -101,8 +101,12 @@ pub(crate) fn add_to(
 	sums: &mut BTreeMap<AccountId, Money>,
 	row: &ClassifiedRow,
 ) -> Result<(), CoreError> {
-	let sum = sums.entry(row.account.clone()).or_insert(Money::ZERO);
-	*sum = sum.checked_add(row.amount)?;
+	match sums.get_mut(&row.account) {
+		Some(sum) => *sum = sum.checked_add(row.amount)?,
+		None => {
+			sums.insert(row.account.clone(), row.amount);
+		}
+	}
 	Ok(())
 }
 

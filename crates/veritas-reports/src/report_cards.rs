@@ -355,58 +355,111 @@ fn is_loan(budget: &BudgetData, account: &AccountId, balance: Money) -> bool {
 		&& placement(budget, account, balance).liability
 }
 
-/// What the loans that had been opened by then owe at the end of `on`, or
-/// `None` when none had.
-fn owed_on(
-	budget: &BudgetData,
-	classification: &Classification,
-	on: CivilDate,
-) -> Result<Option<Money>, CoreError> {
-	let mut owed = None;
-	for (account, balance) in crate::balances::sum_by_account(classification.through(on))? {
-		if is_loan(budget, &account, balance) {
-			owed = Some(owed.unwrap_or(Money::ZERO).checked_sub(balance)?);
-		}
-	}
-	Ok(owed)
+/// An off-budget account on one day that moved it.
+struct AccountDay {
+	date: CivilDate,
+	/// At the end of the day.
+	balance: i128,
+	/// What arrived that day from budget accounts.
+	from_budget: i128,
 }
 
-/// RC-6.10: whether the account `row` pays was a loan when it was paid, with
-/// that day's transfers in from budget accounts left out of its balance.
-fn paid_a_loan(
-	budget: &BudgetData,
-	classification: &Classification,
-	row: &ClassifiedRow,
-) -> Result<bool, CoreError> {
-	let Some(account) = &row.transfer_account else {
-		return Ok(false);
-	};
-	let day = row
-		.partner
-		.as_ref()
-		.map_or(row.date, |partner| partner.date);
-	let from_budget = |other: &ClassifiedRow| {
-		other.date == day
-			&& other.amount.minor() > 0
-			&& other
-				.transfer_account
-				.as_ref()
-				.and_then(|account| budget.accounts.get(account))
-				.is_some_and(|account| !account.off_budget)
-	};
-	let balance = Money::checked_sum(
-		classification
-			.through(day)
-			.iter()
-			.filter(|other| &other.account == account && !from_budget(other))
-			.map(|other| other.amount),
-	)?;
-	Ok(is_loan(budget, account, balance))
+/// Every off-budget account's balance day by day, read in one pass, so the
+/// questions below don't each add up every row again.
+struct OffBudgetBalances<'a> {
+	budget: &'a BudgetData,
+	accounts: BTreeMap<&'a AccountId, Vec<AccountDay>>,
+}
+
+fn money(minor: i128) -> Result<Money, CoreError> {
+	i64::try_from(minor)
+		.map(Money::from_minor)
+		.map_err(|_| CoreError::Overflow)
+}
+
+impl<'a> OffBudgetBalances<'a> {
+	fn new(budget: &'a BudgetData, classification: &'a Classification) -> Self {
+		let mut accounts: BTreeMap<_, Vec<AccountDay>> = BTreeMap::new();
+		for row in classification.rows().iter().filter(|row| !row.on_budget) {
+			let amount = i128::from(row.amount.minor());
+			let from_budget = amount > 0
+				&& row
+					.transfer_account
+					.as_ref()
+					.and_then(|account| budget.accounts.get(account))
+					.is_some_and(|account| !account.off_budget);
+			let days = accounts.entry(&row.account).or_default();
+			let balance = days.last().map_or(0, |day| day.balance);
+			if days.last().is_none_or(|day| day.date != row.date) {
+				days.push(AccountDay {
+					date: row.date,
+					balance,
+					from_budget: 0,
+				});
+			}
+			if let Some(day) = days.last_mut() {
+				day.balance += amount;
+				if from_budget {
+					day.from_budget += amount;
+				}
+			}
+		}
+		OffBudgetBalances { budget, accounts }
+	}
+
+	/// The last day on or before `on` that moved the account.
+	fn day<'d>(days: &'d [AccountDay], on: CivilDate) -> Option<&'d AccountDay> {
+		days.partition_point(|day| day.date <= on)
+			.checked_sub(1)
+			.and_then(|last| days.get(last))
+	}
+
+	/// What the loans that had been opened by then owe at the end of `on`, or
+	/// `None` when none had.
+	fn owed_on(&self, on: CivilDate) -> Result<Option<Money>, CoreError> {
+		let mut owed = None;
+		for (account, days) in &self.accounts {
+			let Some(day) = Self::day(days, on) else {
+				continue;
+			};
+			let balance = money(day.balance)?;
+			if is_loan(self.budget, account, balance) {
+				owed = Some(owed.unwrap_or(Money::ZERO).checked_sub(balance)?);
+			}
+		}
+		Ok(owed)
+	}
+
+	/// RC-6.10: whether the account `row` pays was a loan when it was paid,
+	/// with that day's transfers in from budget accounts left out of its
+	/// balance.
+	fn paid_a_loan(&self, row: &ClassifiedRow) -> Result<bool, CoreError> {
+		let Some(account) = &row.transfer_account else {
+			return Ok(false);
+		};
+		let paid_on = row
+			.partner
+			.as_ref()
+			.map_or(row.date, |partner| partner.date);
+		let before = self
+			.accounts
+			.get(account)
+			.and_then(|days| Self::day(days, paid_on))
+			.map_or(0, |day| {
+				if day.date == paid_on {
+					day.balance - day.from_budget
+				} else {
+					day.balance
+				}
+			});
+		Ok(is_loan(self.budget, account, money(before)?))
+	}
 }
 
 fn uncounted(
 	budget: &BudgetData,
 	classification: &Classification,
+	balances: &OffBudgetBalances,
 	period: Period,
 ) -> Result<Vec<UncountedPayment>, CoreError> {
 	let mut groups: BTreeMap<(AccountId, Option<CategoryId>), Vec<&ClassifiedRow>> =
@@ -422,7 +475,7 @@ fn uncounted(
 		let Some(account) = row.transfer_account.clone() else {
 			continue;
 		};
-		if paid_a_loan(budget, classification, row)? {
+		if balances.paid_a_loan(row)? {
 			let category = row
 				.category
 				.clone()
@@ -529,20 +582,21 @@ pub fn debt_paydown(
 			paid: line.line,
 		})
 		.collect();
-	let owed = owed_on(budget, classification, period.last())?;
+	let balances = OffBudgetBalances::new(budget, classification);
+	let owed = balances.owed_on(period.last())?;
 	Ok(DebtPaydown {
 		paydown,
 		accounts,
 		rest,
 		owed: owed.unwrap_or(Money::ZERO),
-		owed_before: owed_on(budget, classification, day_before)?,
+		owed_before: balances.owed_on(day_before)?,
 		has_loans: owed.is_some()
 			|| budget
 				.accounts
 				.values()
 				.any(|account| !account.tombstone && is_loan(budget, &account.id, Money::ZERO)),
 		on_budget_loans: on_budget_loans(budget, classification, period)?,
-		uncounted: uncounted(budget, classification, period)?,
+		uncounted: uncounted(budget, classification, &balances, period)?,
 		misfiled: misfiled(budget, classification, period)?,
 	})
 }
@@ -554,6 +608,7 @@ pub fn pays_only_loans(
 	classification: &Classification,
 	category: &CategoryId,
 ) -> Result<bool, CoreError> {
+	let balances = OffBudgetBalances::new(budget, classification);
 	let mut any = false;
 	for row in classification.rows() {
 		let is_transfer = row.is_primary()
@@ -567,7 +622,7 @@ pub fn pays_only_loans(
 		if !is_transfer {
 			continue;
 		}
-		if !paid_a_loan(budget, classification, row)? {
+		if !balances.paid_a_loan(row)? {
 			return Ok(false);
 		}
 		any = true;
@@ -646,11 +701,16 @@ pub fn card_rows(
 			.remove(account)
 			.map(|line| line.rows)
 			.unwrap_or_default(),
-		CardLine::Uncounted { account, category } => uncounted(budget, classification, period)?
-			.into_iter()
-			.find(|payment| &payment.account == account && &payment.envelope.category == category)
-			.map(|payment| payment.envelope.line.rows)
-			.unwrap_or_default(),
+		CardLine::Uncounted { account, category } => {
+			let balances = OffBudgetBalances::new(budget, classification);
+			uncounted(budget, classification, &balances, period)?
+				.into_iter()
+				.find(|payment| {
+					&payment.account == account && &payment.envelope.category == category
+				})
+				.map(|payment| payment.envelope.line.rows)
+				.unwrap_or_default()
+		}
 		CardLine::Misfiled(category) => {
 			envelope(misfiled(budget, classification, period)?, category)
 		}

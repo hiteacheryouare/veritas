@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
 use veritas_domain::{BudgetData, CategoryId, CivilDate, CoreError, Money, ScheduleId};
-use veritas_rules::{AmountRange, Direction};
+use veritas_rules::{AmountRange, Direction, LinkedRows};
 
 use crate::FfiError;
 use crate::bills::{BillState, BillStatus, summary};
@@ -197,6 +197,7 @@ fn card_order(a: &BillCard, b: &BillCard) -> std::cmp::Ordering {
 pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverview, CoreError> {
 	let through = horizon(today)?;
 	let month = today.year_month();
+	let linked = LinkedRows::new(data);
 	let mut left = Sum::default();
 	let mut coming = Sum::default();
 	let mut missed_income = 0u32;
@@ -209,7 +210,7 @@ pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverv
 		.filter(|s| !s.tombstone && !s.completed)
 	{
 		let id = &schedule.id;
-		let dates = veritas_rules::unpaid_dates(data, id, through, today)?;
+		let dates = veritas_rules::unpaid_dates(data, &linked, id, through, today)?;
 		let Some(&first) = dates.first() else {
 			continue;
 		};
@@ -226,7 +227,7 @@ pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverv
 				Direction::Move => {}
 			}
 		}
-		let bill = summary(data, id, today)?;
+		let bill = summary(data, &linked, id, today)?;
 		let needs = dates.iter().filter(|date| **date <= today).count();
 		let mut amount = Sum::default();
 		for _ in 0..needs.max(1) {
@@ -285,7 +286,7 @@ pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverv
 	let mut paid = Money::from_minor(0);
 	let mut by_bill: BTreeMap<ScheduleId, [(Money, u32, Option<CivilDate>); 2]> = BTreeMap::new();
 	let mut payees = BTreeMap::new();
-	for payment in veritas_rules::month_payments(data, month) {
+	for payment in veritas_rules::month_payments(data, &linked, month) {
 		if let Some(payee) = &payment.payee {
 			payees
 				.entry(payment.schedule.clone())
@@ -317,7 +318,7 @@ pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverv
 				.and_then(|meta| meta.display_name.clone())
 				.or_else(|| schedule.and_then(|s| s.name.clone())),
 			payee_name: if live {
-				summary(data, &id, today)?.payee_name
+				summary(data, &linked, &id, today)?.payee_name
 			} else {
 				payees
 					.get(&id)
@@ -1175,7 +1176,13 @@ mod tests {
 		assert_eq!(page.left_to_pay, one(85000));
 		assert_eq!(page.coming_in, one(0));
 		assert!(page.coming_up.iter().all(|c| c.flow == BillFlow::Out));
-		let summary = summary(&book.data, &ScheduleId::new("save"), day("2026-12-24")).unwrap();
+		let summary = summary(
+			&book.data,
+			&LinkedRows::new(&book.data),
+			&ScheduleId::new("save"),
+			day("2026-12-24"),
+		)
+		.unwrap();
 		assert!(
 			!summary.is_income,
 			"the receiving side of a move isn't income"
