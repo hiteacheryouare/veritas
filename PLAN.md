@@ -221,7 +221,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-FC-4 | Goal ETA from the current contribution pace. | P0 |
 | R-WRAP-1 | Wrapped for any completed year, kept in an archive under Reports, and for the current year to date in December only: total in and out, top categories and payees, biggest month, no-spend streaks, goals completed, net-worth change, and fun comparisons. A full-screen story, one moment per screen. | P0 |
 | R-WRAP-2 | Share cards as images and a portrait PDF, one moment per page, with a redaction mode that shows percentages instead of amounts. Cards start with amounts and names hidden. | P0 |
-| R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device unless you export it or connect an AI app (D87). Superseded by D93: the on-device assistant is removed, and AI means connecting an app. | P0 |
+| R-AI-1 | Optional and **off by default**. There is no assistant in the app (D93). A person can connect an AI app that runs on their Mac, or copy a snapshot into an AI chat (D87), and we ask before access turns on. What it suggests waits in Magic Money until the person approves or dismisses it: an AI app never changes the budget. The app is fully functional without it, and Veritas itself sends nothing over the network. | P0 |
 
 ## 4.8 Reliability (R-REL)
 

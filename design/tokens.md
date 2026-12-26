@@ -232,7 +232,7 @@ Glass buttons keep the system's border shape. Nested shapes are concentric: inne
 | `duration-overlay` | 300 ms | 150 ms fade | A takeover dialog's backdrop darkening and blurring and its card arriving, eased with `easing-overlay` |
 | `duration-instant` | 90 ms | 0 | Hover, press, focus |
 | `duration-fast` | 150 ms | 0 | Selection, drain bars, a figure cross-fading after a commit, spinners |
-| `duration-sheet` | 220 ms | 150 ms fade | Banners and bars arriving, question bubbles, the empty state's words and buttons |
+| `duration-sheet` | 220 ms | 150 ms fade | Banners and bars arriving, question bubbles, the first screen's words and tiles |
 | `duration-page` | 200 ms | 150 ms fade | A page arriving, after `delay-page` |
 | `duration-page-exit` | 100 ms | 90 ms | A page leaving |
 | `delay-page` | 60 ms | 0 | The arriving page waits for the old one to mostly fade |

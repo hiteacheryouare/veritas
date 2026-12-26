@@ -1270,8 +1270,8 @@ fn closed() -> CoreError {
 	CoreError::Storage("the budget couldn't be reopened. Close it and open it again".to_owned())
 }
 
-/// A writer that just closed can hold the lock for a moment longer, for
-/// example while a child process it spawned shares its open files.
+/// A writer that crashed can hold the lock for a moment longer, while a child
+/// process it spawned shares its open files. One that closes unlocks first.
 fn acquire_with_retry(
 	dir: &Path,
 	before_retry: Option<&(dyn Fn() + Send + Sync)>,

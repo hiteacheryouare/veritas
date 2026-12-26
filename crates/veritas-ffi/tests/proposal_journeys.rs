@@ -372,7 +372,7 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 	assert_eq!(bulk_snapshots(&session), snapshots + 1, "a snapshot first");
 	assert_eq!(
 		session.state().unwrap().undo_name.as_deref(),
-		Some("Approve Change")
+		Some("Approve Suggestion")
 	);
 	assert_eq!(
 		card(&session, &id, "c1").state,
@@ -516,7 +516,7 @@ fn reject_and_remove_are_undo_steps() {
 		.unwrap();
 	assert_eq!(
 		session.state().unwrap().undo_name.as_deref(),
-		Some("Dismiss Change")
+		Some("Dismiss Suggestion")
 	);
 	assert_eq!(
 		card(&session, &id, "c1").state,

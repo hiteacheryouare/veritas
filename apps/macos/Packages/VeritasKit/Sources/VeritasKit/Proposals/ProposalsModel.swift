@@ -51,6 +51,9 @@ public final class ProposalsModel {
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let pasteboard: any TextPasteboard
+	@ObservationIgnored private let approvePause: Duration
+	/// When Approve on a card that changed under the pointer takes a click again.
+	@ObservationIgnored private var heldUntil: [Suggestion.ID: ContinuousClock.Instant] = [:]
 	@ObservationIgnored private var loading: (key: LoadKey, task: Task<Void, Never>)?
 	@ObservationIgnored private var loaded: LoadKey?
 
@@ -62,8 +65,10 @@ public final class ProposalsModel {
 
 	private var key: LoadKey { LoadKey(changeCount: workspace.changeCount, today: WorkspaceModel.today(), picks: picks) }
 
-	public init(workspace: WorkspaceModel, pasteboard: any TextPasteboard) {
+	/// `approvePause` keeps the second click of a slow double-click from approving what the first one turned up.
+	public init(workspace: WorkspaceModel, pasteboard: any TextPasteboard, approvePause: Duration = .milliseconds(500)) {
 		self.workspace = workspace
+		self.approvePause = approvePause
 		self.pasteboard = pasteboard
 	}
 
@@ -150,6 +155,7 @@ public final class ProposalsModel {
 	@discardableResult
 	public func approve(_ suggestion: Suggestion, decided: (_ step: Int) -> Void = { _ in }) async -> Bool {
 		let id = suggestion.id
+		if let held = heldUntil[id], .now < held { return false }
 		guard working.insert(id).inserted else { return false }
 		defer { working.remove(id) }
 		cardProblems[id] = nil
@@ -187,6 +193,10 @@ public final class ProposalsModel {
 			break
 		}
 		await load()
+		switch answer {
+		case .changed, .needsConfirmation: heldUntil[id] = .now + approvePause
+		case .applied, nil: heldUntil[id] = nil
+		}
 		return applied
 	}
 
@@ -213,11 +223,10 @@ public final class ProposalsModel {
 		return done != nil
 	}
 
-	/// Everything still waiting in the reply the person was asked about, as one step.
+	/// Everything still waiting in `request`, the reply the person was asked about, as one step.
 	/// Returns how many were dismissed.
 	@discardableResult
-	public func confirmDismissal(decided: (_ count: Int, _ step: Int) -> Void = { _, _ in }) async -> Int {
-		guard let request = dismissalRequest else { return 0 }
+	public func confirmDismissal(of request: SuggestionBatch, decided: (_ count: Int, _ step: Int) -> Void = { _, _ in }) async -> Int {
 		dismissalRequest = nil
 		guard let batch = waiting.first(where: { $0.id == request.id }), canDismissAll(batch) else { return 0 }
 		let ids = batch.suggestions.map(\.id)
@@ -238,8 +247,7 @@ public final class ProposalsModel {
 		return done == nil ? 0 : ids.count
 	}
 
-	public func confirmRemoval() async {
-		guard let request = removalRequest else { return }
+	public func confirmRemoval(of request: ProposalSummary) async {
 		removalRequest = nil
 		problem = nil
 		await workspace.change(inline: { problem = $0 }, { try await $0.removeProposal(id: request.id) })

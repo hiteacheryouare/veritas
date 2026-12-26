@@ -52,6 +52,16 @@ extension XCUIApplication {
 		return choice
 	}
 
+	/// Picks how to start on the first screen, then continues.
+	func startBudget(from tile: String, file: StaticString = #filePath, line: UInt = #line) {
+		let choice = buttons[tile]
+		XCTAssertTrue(choice.waitForExistence(timeout: 10), tile, file: file, line: line)
+		choice.click()
+		let next = buttons["importFrom.continue"]
+		XCTAssertTrue(next.waitForEnabled(), "Continue goes on with \(tile)", file: file, line: line)
+		next.click()
+	}
+
 	/// Walks New Budget's conversation, which opens on the experience question,
 	/// with the quickest answers, to the Budget screen.
 	/// `account` renames the first account row; the rest of the answers are the defaults.

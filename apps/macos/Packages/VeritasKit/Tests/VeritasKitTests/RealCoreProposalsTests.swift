@@ -16,7 +16,7 @@ struct RealCoreProposalsTests {
 	private func model(_ budget: RealBudget, pasting text: String? = nil) -> (ProposalsModel, RecordingPasteboard) {
 		let pasteboard = RecordingPasteboard()
 		pasteboard.contents = text
-		return (ProposalsModel(workspace: budget.workspace, pasteboard: pasteboard), pasteboard)
+		return (ProposalsModel(workspace: budget.workspace, pasteboard: pasteboard, approvePause: .zero), pasteboard)
 	}
 
 	@Test func aPastedProposalBecomesACardThatApprovesIntoTheBudget() async throws {
@@ -43,7 +43,7 @@ struct RealCoreProposalsTests {
 			#expect(!model.canApprove(decided))
 			#expect(try await budgeted(budget) == 50_000)
 			#expect(budget.workspace.pendingProposalChanges == 0)
-			#expect(budget.workspace.overview?.undoName == "Approve Change")
+			#expect(budget.workspace.overview?.undoName == "Approve Suggestion")
 
 			await budget.workspace.undo()
 			await model.load()
@@ -104,7 +104,7 @@ struct RealCoreProposalsTests {
 			#expect(model.all.first?.card.state == .rejected)
 			#expect(budget.workspace.pendingProposalChanges == 0)
 			#expect(try await budgeted(budget) == was)
-			#expect(budget.workspace.overview?.undoName == "Dismiss Change")
+			#expect(budget.workspace.overview?.undoName == "Dismiss Suggestion")
 
 			await budget.workspace.undo()
 			await model.load()
@@ -122,7 +122,8 @@ struct RealCoreProposalsTests {
 
 			model.dismissalRequest = first
 			#expect(model.waiting.count == 2, "asking dismisses nothing")
-			#expect(await model.confirmDismissal() == 1)
+			model.dismissalRequest = nil
+			#expect(await model.confirmDismissal(of: first) == 1, "the confirm closes before its action's task runs")
 			#expect(model.waiting.map(\.summary.title) == ["Newer"])
 			#expect(model.earlier.map(\.summary.title) == ["Older"])
 			#expect(budget.workspace.overview?.undoName == "Dismiss Suggestions")
@@ -138,10 +139,12 @@ struct RealCoreProposalsTests {
 		try await RealBudget.with { budget in
 			let (model, _) = model(budget, pasting: try await budget.proposalText())
 			await model.paste()
-			model.removalRequest = model.summaries.first
+			let asked = try #require(model.summaries.first)
+			model.removalRequest = asked
 			#expect(model.summaries.count == 1, "asking removes nothing")
 
-			await model.confirmRemoval()
+			model.removalRequest = nil
+			await model.confirmRemoval(of: asked)
 			#expect(model.summaries.isEmpty)
 			#expect(model.all.isEmpty)
 			#expect(budget.workspace.pendingProposalChanges == 0)

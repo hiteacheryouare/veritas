@@ -39,6 +39,17 @@ function lace(length, swing, period, strands, color, width) {
 	return range(strands, strand => line(poly(Array.from({ length: Math.round(length / 8) + 1 }, (_, step) => [step * 8, swing * Math.sin((step * 8 / period + strand / strands) * 2 * Math.PI)])), color, width));
 }
 
+const glow = (draw, color, width) => [[4.6, 0.1], [3, 0.16], [1.9, 0.3]].map(([spread, opacity]) => `<g opacity="${opacity}">${draw(color, width * spread)}</g>`).join("") + draw(color, width);
+const glowLine = (d, color, width, extra = 'stroke-linecap="round" stroke-linejoin="round"') => glow((paint, size) => line(d, paint, size, extra), color, width);
+const halo = (d, color, reach) => [[1, 0.12], [0.6, 0.18], [0.3, 0.3]].map(([share, opacity]) => `<path d="${d}" fill="${color}" stroke="${color}" stroke-width="${reach * share}" stroke-linejoin="round" opacity="${opacity}"/>`).join("") + fill(d, color);
+const disc = (x, y, r) => `M${x - r} ${y}A${r} ${r} 0 1 0 ${x + r} ${y}A${r} ${r} 0 1 0 ${x - r} ${y}Z`;
+const thread = (x, color) => glowLine(`M${x} -20V1044`, color, 22, "") + range(8, i => rect(x - 11, 40 + i * 132, 22, 18, "#1a1338"));
+const lamp = (id, x = 0.5) => `<radialGradient id="${id}" cx="${x}" cy="-0.1" r="1.15"><stop offset="0" stop-color="#7a5cff" stop-opacity="0.5"/><stop offset="0.55" stop-color="#4a2fc4" stop-opacity="0.16"/><stop offset="1" stop-color="#1a0f4a" stop-opacity="0"/></radialGradient><rect width="1024" height="1024" fill="url(#${id})"/>`;
+const strands = [[118, 330, 20], [250, 905, -50], [470, 70, 70], [742, 960, 10], [905, 250, -30], [955, 640, 60], [70, 640, -15], [360, 180, 35], [800, 110, -70], [600, 880, 40], [180, 800, 80], [880, 820, -20]];
+const fibres = (colors, skip = []) => strands.map(([x, y, turn], i) => skip.includes(i) ? "" : turned(x, y, turn, colors[0].length === 3 && Array.isArray(colors[0])
+	? colors[0].map((color, k) => glowLine([`M-42 6Q-30 -8 -15 -6`, `M-13 -6Q0 -4 13 4`, `M15 5Q30 12 42 -2`][k], color, 9)).join("")
+	: glowLine("M-34 6Q-14 -16 4 0T36 -4", colors[i % colors.length], 9))).join("");
+
 const symbols = {
 	dollar: `<path d="M33.65 19.12C36.9 19.59 39.2 21.53 40.1 25.05L35.44 26.23C34.99 24.42 34.05 23.8 32 23.8C29.67 23.8 28.2 25.03 28.2 26.7C28.2 27.19 29.49 28.1 33.21 29.82C35.75 31 36.82 31.55 37.98 32.37C39.88 33.71 41 35.28 41 37.3C41 41.36 37.86 44.28 33.65 44.88L33.65 48.2L30.35 48.2L30.35 44.89C26.93 44.45 24.5 42.53 23.54 38.99L28.18 37.73C28.66 39.53 29.73 40.2 32 40.2C34.58 40.2 36.2 38.93 36.2 37.3C36.2 36.81 34.91 35.9 31.19 34.18C28.65 33 27.58 32.45 26.41 31.63C24.52 30.29 23.4 28.72 23.4 26.7C23.4 22.69 26.36 19.76 30.35 19.13L30.35 15.8L33.65 15.8Z" stroke="none" fill="currentColor"/>`,
 	euro: `<path d="M42.2 24.2A11.6 11.6 0 1 0 42.2 39.8"/><path d="M19.4 29.3H36M19.4 34.7H34.6" stroke-width="3.3"/>`,
@@ -82,6 +93,7 @@ function numeral(text, style, x, y, height, color, { squeeze = 1, weight, end, e
 }
 const sign = (symbol, x, y, height, color, weight) => numbers ? `<g transform="translate(${x} ${y}) scale(${height / 28}) translate(-22 -18.4)" fill="none" stroke="${color}" color="${color}" stroke-width="${weight}">${symbols[symbol]}</g>` : "";
 
+const globe = (x, y, r, color) => glowLine(disc(x, y, r) + `M${x - r} ${y}H${x + r}M${x} ${y - r}V${y + r}M${x} ${y - r}A${r * 0.52} ${r} 0 0 0 ${x} ${y + r}A${r * 0.52} ${r} 0 0 0 ${x} ${y - r}M${x - r * 0.84} ${y - r * 0.54}H${x + r * 0.84}M${x - r * 0.84} ${y + r * 0.54}H${x + r * 0.84}`, color, 11);
 const leaf = "M0 0C16 -22 20 -52 0 -84C-20 -52 -16 -22 0 0Z";
 const star = "M0 -30L7 -10L28.5 -9.3L11.4 3.7L17.6 24.3L0 12L-17.6 24.3L-11.4 3.7L-28.5 -9.3L-7 -10Z";
 const blend = (id, stops, x2 = 1, y2 = 0) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops.map(([at, color]) => `<stop offset="${at}" stop-color="${color}"/>`).join("")}</linearGradient>`;
@@ -89,23 +101,37 @@ const blend = (id, stops, x2 = 1, y2 = 0) => `<linearGradient id="${id}" x1="0" 
 const notes = [
 	{ id: "note-dollar-1",
 		light: { paper: "#dfe2d2", shade: "#c3c9b5", ink: "#26302a", engraving: "#8d9a88", light: "#eef0e2", face: "#e9ecdd", coin: "#1f6b4a" },
-		dark: { paper: "#3d4840", shade: "#2e3831", ink: "#0f1512", engraving: "#66766a", light: "#c4cfbf", face: "#20302a", coin: "#8fd6b0" },
-		draw: c => {
+		dark: { paper: "#2a4668", shade: "#1f3654", ink: "#0a1020", engraving: "#86a6ff", light: "#dbe6ff", face: "#0f1b2e", coin: "#86f5bd", uv: true },
+		draw: (c, id) => {
 			const corner = (x, y) => range(10, i => turned(x, y, i * 36, oval(0, -80, 30, 34, c.ink))) + oval(x, y, 92, 92, c.ink) + oval(x, y, 80, 80, "none", `stroke="${c.engraving}" stroke-width="5"`) + numeral("1", "engraved", x - 32, y - 56, 112, c.light);
 			const spray = side => range(6, i => {
 				const angle = (28 + i * 12) * Math.PI / 180;
 				const [x, y] = [512 + side * 326 * Math.sin(angle), 500 + 384 * Math.cos(angle)];
 				return turned(x, y, side * (62 - i * 13), fill(leaf, c.ink) + turned(0, 0, side * 62, fill(leaf, c.engraving, 'transform="scale(0.8)"')));
 			});
-			return rect(0, 0, 1024, 1024, c.paper) + rosette(512, 512, 430, 70, 24, 4, c.shade, 6)
+			return rect(0, 0, 1024, 1024, c.paper) + rosette(512, 512, 430, 70, 24, 4, c.shade, 6) + (c.uv ? lamp(id + "l") : "")
 				+ [0, 1].map(i => rect(0, i * 930, 1024, 94, c.ink) + turned(0, 46 + i * 932, 0, lace(1024, 28, 128, 4, c.engraving, 5)) + rect(i * 930, 0, 94, 1024, c.ink) + turned(46 + i * 932, 0, 90, lace(1024, 28, 128, 4, c.engraving, 5))).join("")
 				+ [166, 858].map(x => corner(x, 166) + corner(x, 858)).join("") + spray(-1) + spray(1)
 				+ oval(512, 500, 300, 356, c.paper) + oval(512, 500, 284, 340, c.ink) + oval(512, 500, 264, 320, "none", `stroke="${c.engraving}" stroke-width="6"`)
 				+ coin(512, 500, 472, "dollar", c.coin, c.face);
 		} },
+	{ id: "note-dollar-10",
+		light: { edge: "#ead9a2", center: "#f6c9a2", ray: "#f0b184", ink: "#2d3a2f", engraving: "#8a9a70", torch: "#b8452f", torchLight: "#e08a5e", flame: "#e2622f", flameLight: "#f7b23e", copper: "#a85f2b", light: "#f4efd6", face: "#fbeccb", coin: "#2d3a2f" },
+		dark: { edge: "#2b2450", center: "#3a2352", ray: "#4a2a5e", ink: "#0f0c26", engraving: "#5f58a8", torch: "#7a3a6a", torchLight: "#a35a8a", flame: "#c4508a", flameLight: "#ff9f5c", copper: "#ffb06b", light: "#cfd0ff", face: "#1c1433", coin: "#ffe0c2", uv: "#ff8a1f" },
+		draw: (c, id) => blend(id, [[0, c.center], [0.6, c.edge], [1, c.center]], 1, 0.5) + rect(0, 0, 1024, 1024, `url(#${id})`)
+			+ range(18, i => turned(214, 300, i * 20, fill("M0 0L-90 -1100H90Z", c.ray)))
+			+ rect(0, 0, 1024, 112, c.ink) + turned(0, 56, 0, lace(1024, 32, 150, 5, c.engraving, 5)) + rect(0, 912, 1024, 112, c.ink) + turned(0, 968, 0, lace(1024, 32, 150, 5, c.engraving, 5))
+			+ (c.uv ? lamp(id + "l", 0.2) : "")
+			+ fill("M170 560H258L240 1030H188Z", c.torch) + [196, 214, 232].map(x => line(`M${x} 580L${214 + (x - 214) * 0.7} 1024`, c.torchLight, 6)).join("")
+			+ fill("M112 436H316C312 500 280 548 250 566H178C148 548 116 500 112 436Z", c.torch) + rect(96, 416, 236, 34, c.torchLight, 'rx="10"') + rect(160, 560, 108, 26, c.torchLight, 'rx="10"') + rect(172, 640, 84, 20, c.torchLight, 'rx="8"')
+			+ fill("M214 128C250 196 330 226 312 330C304 384 262 414 214 414C166 414 124 384 118 330C112 276 150 262 158 208C180 222 190 240 192 262C214 226 222 180 214 128Z", c.flame) + fill("M222 232C240 282 278 300 266 352C260 384 238 402 212 402C182 402 164 380 164 348C164 316 184 308 190 282C202 290 208 300 210 314C222 290 226 262 222 232Z", c.flameLight)
+			+ (c.uv ? thread(930, c.uv) : "")
+			+ oval(596, 530, 296, 296, c.center) + coin(596, 530, 548, "dollar", c.coin, c.face)
+			+ numeral("10", "engraved", 886, 40, 156, c.light, { end: true, edge: `stroke="${c.ink}" stroke-width="22" paint-order="stroke"` })
+			+ numeral("10", "engraved", 886, 814, 150, c.copper, { end: true, edge: `stroke="${c.face}" stroke-width="22" paint-order="stroke"` }) },
 	{ id: "note-dollar-20",
 		light: { edge: "#b4c9a4", center: "#f2d5ad", ink: "#2d3a2f", engraving: "#7f9379", eagle: "#6f93bd", covert: "#9db8d3", copper: "#a85f2b", face: "#f6e6cb", light: "#eef0dd", coin: "#2d3a2f" },
-		dark: { edge: "#26372a", center: "#4b3620", ink: "#0e1510", engraving: "#5d7159", eagle: "#5d83b3", covert: "#3c5a80", copper: "#e09a5e", face: "#33271a", light: "#c9d3bb", coin: "#e8cfa6" },
+		dark: { edge: "#14404a", center: "#33304f", ink: "#0b1424", engraving: "#4a7a9c", eagle: "#4a7be0", covert: "#2f4fa0", copper: "#ffa66b", face: "#161a30", light: "#c8ecff", coin: "#d4f0e6", uv: "#4dff88" },
 		draw: (c, id) => {
 			const feather = (x, y, angle, length, width, color) => turned(x, y, angle, fill(`M${-width} 0C${-width * 1.25} ${length * 0.5} ${-width} ${length * 0.85} 0 ${length}C${width} ${length * 0.85} ${width * 1.25} ${length * 0.5} ${width} 0Z`, color, `stroke="${c.center}" stroke-width="6"`));
 			const arm = share => [400 - 330 * share, 420 - 210 * Math.sin(share * Math.PI * 0.62)];
@@ -117,87 +143,184 @@ const notes = [
 				+ range(12, i => turned(0, 190 + i * 58, 0, lace(1024, 16, 340, 2, c.engraving, 2.5)))
 				+ row(9, 560, 32, c.eagle) + row(9, 300, 30, c.covert) + row(9, 140, 28, c.eagle)
 				+ [0, 874].map(y => rect(0, y, 1024, 150, c.ink) + turned(0, y + 75, 0, lace(1024, 42, 150, 5, c.engraving, 5))).join("") + rect(0, 158, 1024, 8, c.ink) + rect(0, 858, 1024, 8, c.ink)
+				+ (c.uv ? lamp(id + "l", 0.2) + thread(72, c.uv) : "")
 				+ oval(590, 546, 316, 316, c.center)
-				+ numeral("20", "engraved", 76, 44, 190, c.light, { edge: `stroke="${c.ink}" stroke-width="22" paint-order="stroke"` })
+				+ numeral("20", "engraved", 94, 50, 184, c.light, { edge: `stroke="${c.ink}" stroke-width="22" paint-order="stroke"` })
 				+ coin(590, 546, 588, "dollar", c.coin, c.face)
 				+ numeral("20", "engraved", 950, 786, 170, c.copper, { end: true, edge: `stroke="${c.face}" stroke-width="22" paint-order="stroke"` });
 		} },
 	{ id: "note-dollar-100",
 		light: { paper: "#ccd7dd", shade: "#adbcc6", ink: "#33424d", ribbon: "#2f62b5", weave: "#8fb4ea", quill: "#b8793f", well: "#a4552a", gold: "#8a5c0e", blank: "#f1ead2", face: "#e6edf0" },
-		dark: { paper: "#26323a", shade: "#3b4a55", ink: "#c3d6e2", ribbon: "#2a5cb4", weave: "#8fb4ea", quill: "#c98d52", well: "#b9683a", gold: "#e3b352", blank: "#4a4634", face: "#1a242b" },
-		draw: c => {
+		dark: { paper: "#1d3050", shade: "#34508a", ink: "#cfe2ff", ribbon: "#2447c4", weave: "#7fa0ff", quill: "#a06a78", well: "#7d4860", gold: "#ffcf6a", blank: "#2b3658", face: "#101c36", uv: "#ff5fb0" },
+		draw: (c, id) => {
 			const vane = "M0 40C-70 -40 -112 -190 -96 -330C-84 -430 -40 -540 34 -640C84 -520 104 -400 92 -290C80 -170 48 -50 0 40Z";
-			return rect(0, 0, 1024, 1024, c.paper) + rosette(300, 512, 370, 100, 18, 5, c.shade, 5)
+			return rect(0, 0, 1024, 1024, c.paper) + rosette(320, 512, 350, 100, 18, 5, c.shade, 5)
 				+ oval(860, 400, 170, 300, c.blank)
 				+ rect(566, 0, 108, 1024, c.ribbon) + range(15, i => fill(`M580 ${-10 + i * 74}L620 ${20 + i * 74}L660 ${-10 + i * 74}V${18 + i * 74}L620 ${48 + i * 74}L580 ${18 + i * 74}Z`, c.weave))
 				+ turned(790, 676, 16, fill(vane, c.quill) + range(9, i => line(`M0 ${-40 - i * 50}q-46 -30 -${[66, 78, 86, 88, 86, 82, 72, 56, 40][i]} -76M0 ${-40 - i * 50}q46 -36 ${[56, 68, 78, 82, 84, 84, 80, 72, 62][i]} -84`, c.blank, 7)) + line("M0 90V-560", c.well, 12))
 				+ fill("M738 726H852V758C894 772 912 800 912 836V850H678V836C678 800 696 772 738 758Z", c.well) + rect(722, 704, 146, 30, c.well, 'rx="10"')
-				+ coin(300, 512, 510, "dollar", c.ink, c.face)
+				+ (c.uv ? lamp(id + "l", 0.2) + thread(56, c.uv) : "")
+				+ coin(320, 512, 470, "dollar", c.ink, c.face)
 				+ numeral("100", "engraved", 930, 868, 96, c.gold, { end: true })
 				+ numeral("100", "engraved", 88, 64, 128, c.ink);
 		} },
 	{ id: "note-euro-50",
-		light: { white: "#fbf6ee", field: "#f2a14c", deep: "#d9672a", glow: "#fbd9a2", stone: "#a8481d", light: "#fbe6c8", star: "#f7c52b", numeral: "#c23b24", emerald: "#137a58", face: "#fdf1de", ink: "#8c3714" },
-		dark: { white: "#3a2b20", field: "#7c3c12", deep: "#54230c", glow: "#94571d", stone: "#e79a5e", light: "#4c220e", star: "#f3c63f", numeral: "#ff9c70", emerald: "#58c79c", face: "#33180b", ink: "#ffc08a" },
-		draw: (c, id) => blend(id, [[0, c.field], [1, c.deep]]) + rect(0, 0, 1024, 1024, `url(#${id})`)
-			+ oval(560, 540, 470, 470, c.glow) + rect(0, 0, 176, 1024, c.white)
-			+ [[156, 0.96], [178, 1.25], [204, 1.45], [231, 1.25], [255, 0.96]].map(([angle, scale]) => turned(620 + 458 * Math.cos(angle * Math.PI / 180), 560 + 400 * Math.sin(angle * Math.PI / 180), 0, fill(star, c.star, `transform="scale(${scale * 1.15})"`))).join("")
-			+ fill("M316 330L642 128L968 330Z", c.stone) + fill("M432 308L642 178L852 308Z", c.light)
-			+ rect(330, 330, 624, 46, c.stone) + rect(356, 376, 78, 452, c.stone) + rect(850, 376, 78, 452, c.stone)
-			+ [382, 406, 876, 900].map(x => rect(x - 4, 396, 8, 412, c.light)).join("")
-			+ rect(434, 376, 416, 452, c.light) + line("M448 828V590A194 194 0 0 1 836 590V828M545 420V828M642 376V828M739 420V828M448 500H836M448 772H836", c.stone, 10) + rect(316, 820, 652, 44, c.stone)
-			+ range(9, i => fill(`M${352 + i * 70} 864h30c-2 26 14 40 14 66c0 22 -10 30 -10 48h-38c0 -18 -10 -26 -10 -48c0 -26 16 -40 14 -66z`, c.stone)) + rect(300, 972, 684, 60, c.stone)
-			+ coin(642, 606, 410, "euro", c.ink, c.face)
-			+ numeral("50", "plain", 60, 58, 250, c.numeral, { weight: 30 })
-			+ numeral("50", "plain", 40, 820, 130, c.emerald, { weight: 30 }) },
+		light: { wall: "#ee9540", wallDeep: "#d8702c", tile: "#f2a859", stone: "#fbe3bd", stoneDeep: "#f0b878", star: "#c8541f", sky: "#fff0d2", dusk: "#fbc070", far: "#eba25a", near: "#b9531f", city: "#9c3f16", tree: "#5f3417", river: "#fff3da", numeral: "#a8321a", face: "#fff4df", ink: "#963a12" },
+		dark: { wall: "#6a2c3c", wallDeep: "#3a1838", tile: "#7d3a42", stone: "#8a5068", stoneDeep: "#6a3a58", star: "#ffe63d", sky: "#2a1c50", dusk: "#8a3a52", far: "#5a2850", near: "#351a3c", city: "#1a0c26", tree: "#0e0a20", river: "#5a4a9c", numeral: "#ffb07a", face: "#1d1236", ink: "#ffb35c", uv: [["#ff5f6e", "#ffe14d", "#5cb8ff"]] },
+		draw: (c, id) => {
+			const [x, y] = [566, 560];
+			const wedge = (from, to, inner, outer) => fill(`M${round(x + inner * Math.cos(from))} ${round(y + inner * Math.sin(from))}L${round(x + outer * Math.cos(from))} ${round(y + outer * Math.sin(from))}A${outer} ${outer} 0 0 1 ${round(x + outer * Math.cos(to))} ${round(y + outer * Math.sin(to))}L${round(x + inner * Math.cos(to))} ${round(y + inner * Math.sin(to))}A${inner} ${inner} 0 0 0 ${round(x + inner * Math.cos(from))} ${round(y + inner * Math.sin(from))}Z`, "PAINT");
+			const step = Math.PI / 9;
+			const cypress = (at, base, height) => fill(`M${at} ${base}C${at - height * 0.17} ${base - height * 0.2} ${at - height * 0.12} ${base - height * 0.7} ${at} ${base - height}C${at + height * 0.12} ${base - height * 0.7} ${at + height * 0.17} ${base - height * 0.2} ${at} ${base}Z`, c.tree);
+			const starAt = (at, down, size) => c.uv ? turned(at, down, 0, `<g transform="scale(${size})">${halo(star, c.star, 34)}</g>`) : turned(at, down, 0, `<g transform="scale(${size})">${fill(star, c.star)}</g>`);
+			return blend(id, [[0, c.wall], [1, c.wallDeep]], 0.6, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ range(6, row => range(6, i => turned(i * 210 + (row % 2) * 105 - 10, row * 200 + 20, 45, rect(-46, -46, 92, 92, c.tile) + rect(-20, -20, 40, 40, c.wallDeep))))
+				+ (c.uv ? lamp(id + "l") : "")
+				+ blend(id + "s", [[0, c.sky], [1, c.dusk]], 0, 1) + fill(`M${x - 292} 1040V${y}A292 292 0 0 1 ${x + 292} ${y}V1040Z`, `url(#${id}s)`)
+				+ fill(`M${x - 292} 850C360 780 440 770 520 806C620 850 720 770 ${x + 292} 800V1040H${x - 292}Z`, c.far)
+				+ `<g transform="translate(52 74) scale(0.98 0.94)">${rect(590, 800, 210, 80, c.city) + fill("M612 802C612 746 640 716 676 706V684H692V706C728 716 756 746 756 802Z", c.city) + rect(782, 716, 40, 160, c.city) + fill("M776 720L802 676L828 720Z", c.city) + rect(556, 830, 44, 50, c.city)}</g>`
+				+ fill(`M${x - 292} 884C380 850 470 866 560 880C660 896 760 850 ${x + 292} 858V1040H${x - 292}Z`, c.near)
+				+ fill("M610 868C560 892 520 900 540 930C566 966 470 970 410 1040H640C640 990 680 960 640 930C616 912 620 890 654 870Z", c.river)
+				+ cypress(326, 924, 190) + cypress(384, 940, 140)
+				+ coin(x, 520, 420, "euro", c.ink, c.face)
+				+ range(9, i => wedge(Math.PI + i * step, Math.PI + (i + 1) * step - 0.018, 292, 398).replace("PAINT", i % 2 ? c.stoneDeep : c.stone))
+				+ [x - 398, x + 292].map(at => rect(at, y + 44, 106, 480, c.stone) + rect(at, y + 44, 106, 22, c.stoneDeep) + rect(at - 14, y + 6, 134, 38, c.stone, 'rx="6"') + [32, 68].map(off => rect(at + off, y + 90, 10, 400, c.stoneDeep)).join("")).join("")
+				+ range(5, i => { const angle = Math.PI + (i * 2 + 0.5) * step; return starAt(round(x + 345 * Math.cos(angle)), round(y + 345 * Math.sin(angle)), 1.2); })
+				+ (c.uv ? glowLine(`M${x + 292 * Math.cos(-1.5)} ${y + 292 * Math.sin(-1.5)}A292 292 0 0 1 ${x + 292} ${y + 10}`, "#5dff8f", 13) + fibres(c.uv, [2, 7, 9, 3, 1]) : "")
+				+ numeral("50", "plain", 100, 72, 150, c.numeral, { weight: 32 });
+		} },
+	{ id: "note-euro-rivers",
+		light: { land: "#e2574a", landDeep: "#c23a3c", hill: "#ee7d68", river: "#fde3d6", bank: "#f7b8a4", ripple: "#d8584e", back: "#12808f", wing: "#0c5f74", spark: "#6fd3d0", belly: "#f08a2c", bill: "#2b2230", white: "#fff6ec", numeral: "#fff1e6", face: "#fff3ea", ink: "#8f2430" },
+		dark: { land: "#6e1c40", landDeep: "#3e1234", hill: "#85284c", river: "#2b2c6e", bank: "#5a4494", ripple: "#ffe63d", back: "#2470c0", wing: "#1b4a94", spark: "#4dffe0", belly: "#ff8f3d", bill: "#c9c2ff", white: "#e6e2ff", numeral: "#ffc2b0", face: "#1c1238", ink: "#ffb0a4", uv: ["#ffe14d", "#ff6a8a", "#5cb8ff"] },
+		draw: (c, id) => {
+			const ripple = (r, from, to, width) => { const d = `M${round(610 + r * Math.cos(from))} ${round(620 + r * Math.sin(from))}A${r} ${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${round(610 + r * Math.cos(to))} ${round(620 + r * Math.sin(to))}`; return c.uv ? glowLine(d, c.ripple, width * 0.7) : line(d, c.ripple, width, 'stroke-linecap="round"'); };
+			const plume = (d, color) => fill(d, color);
+			const bird = turned(236, 268, 43, `<g transform="scale(0.96)">
+				${plume("M20 -46C40 -120 34 -190 -20 -262C-34 -236 -48 -222 -62 -214C-70 -190 -82 -176 -98 -168C-98 -120 -84 -70 -46 -30Z", c.wing)}
+				${plume("M-146 -20L-238 -44L-222 -6L-236 26L-138 16Z", c.wing)}
+				${plume("M128 6C112 62 44 90 -36 76C-98 64 -140 34 -164 2L-60 -26L110 -26Z", c.belly)}
+				${plume("M136 -4C132 -58 96 -86 50 -82C-6 -78 -70 -52 -172 -14C-110 4 -60 12 -10 10C30 8 60 0 84 -2C106 -4 124 -2 136 -4Z", c.back)}
+				${plume("M16 -30C-60 -96 -140 -124 -246 -116C-232 -96 -214 -84 -196 -80C-190 -58 -170 -44 -150 -42C-120 -14 -60 6 0 6Z", c.wing)}${plume("M8 -26C-50 -70 -104 -92 -170 -92C-150 -58 -110 -40 -84 -30C-50 -14 -24 -6 0 -4Z", c.back)}
+				${c.uv ? glowLine("M54 -50C14 -58 -30 -48 -78 -40", c.spark, 14) : line("M54 -50C14 -58 -30 -48 -78 -40", c.spark, 20, 'stroke-linecap="round"')}
+				${plume("M118 -14C104 14 76 22 48 12C58 -10 86 -24 118 -14Z", c.belly)}${plume("M50 8C30 6 14 14 6 30C28 40 50 34 62 16Z", c.white)}${plume("M128 8C112 36 84 44 64 38C78 20 104 8 128 8Z", c.white)}
+				${plume("M122 -32L292 6L124 14C132 0 132 -18 122 -32Z", c.bill)}${oval(98, -28, 12, 12, c.bill)}${oval(102, -32, 4, 4, c.white)}
+				${[[70, -66], [46, -70], [84, -52], [60, -52], [36, -58]].map(([x, y]) => oval(x, y, 6, 6, c.spark)).join("")}</g>`);
+			return blend(id, [[0, c.land], [1, c.landDeep]], 0.4, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ range(7, i => line(`M-20 ${120 + i * 150}C200 ${40 + i * 150} 420 ${190 + i * 150} 640 ${100 + i * 150}S900 ${60 + i * 150} 1044 ${130 + i * 150}`, c.hill, 15))
+				+ (c.uv ? lamp(id + "l", 0.3) : "")
+				+ [[c.bank, 44], [c.river, 0]].map(([color, spread]) => line("M1080 380C960 380 880 430 820 500C760 570 700 600 620 620C420 700 250 700 170 800C120 870 90 950 40 1060", color, 150 + spread) + oval(610, 620, 330 + spread / 2, 330 + spread / 2, color)).join("")
+				+ ripple(304, -1.0, 0.9, 13) + ripple(304, 1.7, 3.3, 13) + ripple(266, 0.2, 2.6, 13) + ripple(266, 3.5, 5.6, 13)
+				+ coin(610, 620, 470, "euro", c.ink, c.face)
+				+ (c.uv ? fibres(c.uv, [0, 2, 6, 7, 8, 9, 10]) : "") + bird
+				+ numeral("10", "plain", 940, 66, 164, c.numeral, { end: true, weight: 26, edge: "" });
+		} },
 	{ id: "note-pound-20",
-		light: { white: "#f7f4f8", field: "#c9b1db", deep: "#8e63b0", lines: "#a988c4", stone: "#7a4f9e", band: "#d8679c", gold: "#dba63a", frame: "#5b2d86", clear: "#dfeaf3", face: "#fbf8fc", ink: "#4b2272", numeral: "#3d3a91", light: "#f7f4f8" },
-		dark: { white: "#2c2633", field: "#4b2f63", deep: "#331d48", lines: "#6d4b8a", stone: "#8a63ab", band: "#b04a7c", gold: "#e2b14c", frame: "#c49ae6", clear: "#27343f", face: "#24172f", ink: "#dcbcf5", numeral: "#c3bfff", light: "#e7d8f3" },
-		draw: (c, id) => blend(id, [[0, c.field], [1, c.deep]], 1, 0.4) + rect(0, 0, 1024, 1024, `url(#${id})`)
-			+ fill("M700 0H880L1024 190V430Z", c.band) + fill("M880 0H1024V190Z", c.gold, 'opacity="0.85"')
-			+ range(7, i => line(`M520 ${330 - i * 26}C640 ${180 - i * 22} 760 ${420 - i * 26} 1040 ${300 - i * 30}`, c.lines, 5))
-			+ fill("M560 640L776 548L992 640Z", c.stone) + rect(520, 640, 520, 30, c.stone) + range(2, row => range(6, i => rect(560 + i * 80, 700 + row * 130, 46, 88, c.stone, 'rx="4"'))) + rect(500, 940, 540, 26, c.stone) + rect(500, 984, 540, 40, c.stone)
-			+ rect(0, 0, 300, 1024, c.white) + rect(0, 838, 300, 24, c.gold) + rect(0, 954, 300, 24, c.gold) + range(12, i => turned(152, 908, i * 30, oval(0, -62, 24, 26, c.gold))) + oval(152, 908, 66, 66, c.gold)
-			+ range(8, i => turned(412, 520, i * 45, oval(0, -238, 118, 88, c.frame))) + oval(412, 520, 268, 268, c.frame) + oval(412, 520, 246, 246, c.clear)
-			+ coin(412, 520, 452, "pound", c.ink, c.face)
-			+ sign("pound", 76, 80, 104, c.numeral, 3.4) + numeral("20", "fine", 164, 66, 130, c.numeral)
-			+ numeral("20", "fine", 946, 66, 176, c.light, { end: true }) },
+		light: { top: "#6d3f9e", middle: "#b48ad0", low: "#f4b9a6", sun: "#ffdf9a", cloud: "#d3b0e2", cloudWarm: "#f7cdb4", sea: "#7c4fa6", seaDeep: "#4a2776", shine: "#ffd98c", hull: "#321756", sail: "#fbf1f4", sailShade: "#dcc3e4", face: "#fffaf3", ink: "#4b2272", numeral: "#fff3f6" },
+		dark: { top: "#1c1040", middle: "#2f1c5c", low: "#4a2464", sun: "#4a2f6e", cloud: "#3d2870", cloudWarm: "#5a2f6c", sea: "#241650", seaDeep: "#150b34", shine: "#6a4aa8", hull: "#0d0724", sail: "#a48fe0", sailShade: "#6f58b4", face: "#1c1038", ink: "#dcc2ff", numeral: "#cdb8ff", red: "#ff3f6e", green: "#d6ff4a" },
+		draw: (c, id) => {
+			const streak = (x, y, length, height, color) => fill(`M${x} ${y}C${x + length * 0.2} ${y - height} ${x + length * 0.7} ${y - height} ${x + length} ${y}C${x + length * 0.7} ${y + height * 0.5} ${x + length * 0.3} ${y + height * 0.5} ${x} ${y}Z`, color);
+			const sail = (x, y, top, bottom, height) => fill(`M${x - top} ${y}H${x + top}C${x + top + 18} ${y + height * 0.4} ${x + bottom + 16} ${y + height * 0.8} ${x + bottom} ${y + height}Q${x} ${y + height - 16} ${x - bottom} ${y + height}C${x - bottom + 14} ${y + height * 0.7} ${x - top + 14} ${y + height * 0.3} ${x - top} ${y}Z`, c.sail) + fill(`M${x + top * 0.3} ${y}H${x + top}C${x + top + 18} ${y + height * 0.4} ${x + bottom + 16} ${y + height * 0.8} ${x + bottom} ${y + height}Q${x + bottom * 0.7} ${y + height - 10} ${x + bottom * 0.3} ${y + height - 10}Z`, c.sailShade);
+			const mast = (x, top) => line(`M${x} ${top}V740`, c.hull, 11);
+			const hidden = c.red && numbers ? `<g opacity="0.3">${numeral("20", "engraved", 940, 756, 214, c.red, { end: true, edge: `stroke="${c.red}" stroke-width="34" stroke-linejoin="round"` })}</g>${numeral("20", "engraved", 940, 756, 214, c.red, { end: true })}<clipPath id="${id}c">${range(6, row => range(9, i => `<path d="M${590 + i * 48} ${742 + row * 56}l24 28l-24 28l-24 -28z"/>`))}</clipPath><g clip-path="url(#${id}c)">${numeral("20", "engraved", 940, 756, 214, c.green, { end: true })}</g>` : "";
+			return blend(id, [[0, c.top], [0.45, c.middle], [0.72, c.low]], 0, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ oval(640, 420, 420, 420, c.cloud, 'opacity="0.5"') + oval(640, 420, 330, 330, c.sun, 'opacity="0.75"')
+				+ streak(480, 120, 620, 46, c.cloud) + streak(-60, 330, 520, 40, c.cloud) + streak(700, 220, 420, 34, c.cloudWarm) + streak(-120, 480, 480, 40, c.cloudWarm) + streak(720, 610, 420, 40, c.cloudWarm)
+				+ (c.red ? lamp(id + "l", 0.6) : "")
+				+ coin(640, 420, 500, "pound", c.ink, c.face)
+				+ rect(0, 716, 1024, 320, c.sea) + range(4, i => fill(`M-10 ${800 + i * 62}C160 ${770 + i * 62} 320 ${830 + i * 62} 512 ${800 + i * 62}S860 ${770 + i * 62} 1034 ${800 + i * 62}V1040H-10Z`, c.seaDeep, 'opacity="0.38"'))
+				+ [[640, 748, 210], [610, 790, 150], [668, 830, 176], [630, 874, 110], [652, 916, 130], [636, 958, 70]].map(([x, y, half]) => line(`M${x - half} ${y}H${x + half}`, c.shine, 15, 'stroke-linecap="round"')).join("")
+				+ mast(130, 262) + mast(252, 196) + mast(366, 268)
+				+ line("M400 690L520 604", c.hull, 11) + fill("M378 330L500 612L392 664Z", c.sail) + fill("M378 330L500 612L450 636Z", c.sailShade)
+				+ sail(130, 300, 40, 54, 104) + sail(130, 418, 58, 72, 124) + sail(130, 556, 74, 78, 92)
+				+ sail(252, 236, 44, 60, 116) + sail(252, 366, 64, 78, 136) + sail(252, 516, 80, 86, 116)
+				+ sail(366, 306, 38, 50, 98) + sail(366, 418, 54, 64, 112) + sail(366, 544, 66, 70, 92)
+				+ fill("M34 664C70 676 110 684 150 684H400C424 684 440 678 456 668C450 722 424 762 384 782H110C66 766 40 722 34 664Z", c.hull) + line("M64 714C160 736 330 738 430 714", c.shine, 9)
+				+ hidden
+				+ sign("pound", 74, 70, 96, c.numeral, 3.4) + numeral("20", "fine", 154, 58, 120, c.numeral);
+		} },
+	{ id: "note-franc-10",
+		light: { yellow: "#fbc733", orange: "#ee8a27", pale: "#fbe7a0", mint: "#bfe3dc", blue: "#1c7f9c", blueLight: "#58b3c4", white: "#f7f5ef", clock: "#e79f23", numeral: "#b84d10", ink: "#6b3a12", face: "#f6d58a", scan: "#2c93a3", skin: "#d9822f", cross: "#f7f5ef" },
+		dark: { yellow: "#7a4a2a", orange: "#8a3f3a", pale: "#4a2f4f", mint: "#24386a", blue: "#1c46a0", blueLight: "#3f7fe0", white: "#2a2040", clock: "#a8743f", numeral: "#ffb45c", ink: "#ffd98a", face: "#261832", scan: "#4a8fe0", skin: "#c07a66", cross: "#e6dcff", uv: "#4dff9a" },
+		draw: (c, id) => {
+			const gear = (x, y, r, teeth) => `<g fill="none" stroke="${c.clock}">${oval(x, y, r, r, "none", `stroke-width="${round(r * 0.13)}"`)}${range(teeth, i => turned(x, y, i * 360 / teeth, `<path d="M0 ${-r * 1.04}V${-r * 1.2}" stroke-width="${round(r * 3.1 / teeth)}"/>`))}${range(5, i => turned(x, y, i * 72 + 12, `<path d="M0 ${-r * 0.22}V${-r * 0.95}" stroke-width="${round(r * 0.09)}"/>`))}${oval(x, y, r * 0.2, r * 0.2, "none", `stroke-width="${round(r * 0.1)}"`)}</g>`;
+			const finger = (d, width) => line(d, c.pale, width + 14, soft) + line(d, c.skin, width, soft);
+			const soft = 'stroke-linecap="round" stroke-linejoin="round"';
+			const hand = line("M396 396L930 96", c.ink, 16, soft)
+				+ line("M-120 860L260 420", c.skin, 190)
+				+ finger("M300 300C390 230 470 200 600 180", 66) + finger("M330 350C430 270 520 250 640 236", 64)
+				+ finger("M340 400C430 330 500 320 590 304", 60) + line("M230 430L350 350", c.skin, 170, soft) + finger("M300 470C370 470 420 440 470 392", 62);
+			return blend(id, [[0, c.yellow], [0.45, c.pale], [0.62, c.mint], [0.8, c.pale]], 0, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ gear(520, 60, 128, 18) + gear(850, 170, 176, 24) + gear(985, 470, 118, 16)
+				+ rect(64, 0, 270, 420, c.orange, 'opacity="0.75"') + rect(64, 420, 270, 420, c.blue) + range(9, i => line(`M64 ${450 + i * 44}q68 -34 135 0t135 0`, c.blueLight, 7))
+				+ rect(0, 690, 1024, 104, c.orange) + rect(64, 690, 270, 104, c.blueLight)
+				+ fill("M174 86H234V146H294V206H234V266H174V206H114V146H174Z", c.cross)
+				+ range(6, i => line(`M-4 ${120 + i * 30}h40M988 ${120 + i * 30}h40`, c.ink, 8))
+				+ (c.uv ? lamp(id + "l", 0.6) + globe(850, 170, 128, c.uv) + fibres(["#ff6a5c", "#5cc8ff", "#ffe14d", "#4dff9a"], [3, 4, 7, 8, 11]) : "")
+				+ hand
+				+ oval(680, 560, 284, 284, c.scan) + range(13, i => line(`M${680 - Math.sqrt(284 ** 2 - (i * 44 - 264) ** 2)} ${296 + i * 44}H${680 + Math.sqrt(284 ** 2 - (i * 44 - 264) ** 2)}`, c.face, 14))
+				+ rect(0, 794, 1024, 240, c.white)
+				+ coin(680, 560, 500, "franc", c.ink, c.face)
+				+ numeral("10", "plain", 150, 818, 176, c.numeral, { weight: 26 });
+		} },
+	{ id: "note-franc-50",
+		light: { top: "#5fae6b", low: "#d9edb8", column: "#2f7d55", columnLight: "#8fce9a", alp: "#8fc4a4", alpDeep: "#3f8a66", snow: "#f6faf0", stem: "#2c6b3f", seed: "#fbfdf4", white: "#f7f6ef", cross: "#fbfaf4", numeral: "#1f6b45", face: "#f3f8e2", ink: "#1d5a3c" },
+		dark: { top: "#17504f", low: "#262a5e", column: "#12405a", columnLight: "#2f8088", alp: "#3a5a94", alpDeep: "#1c3462", snow: "#8a94d6", stem: "#3f6a8a", seed: "#e0ffe8", white: "#231f4a", cross: "#d8d8ff", numeral: "#8affb4", face: "#141a38", ink: "#b4ffd0", uv: "#4dff9a" },
+		draw: (c, id) => {
+			const seed = (reach, tuft, color) => line(`M0 ${-reach}V${-reach - 70}`, color, 6) + range(7, i => turned(0, -reach - 66, -60 + i * 20, line(`M0 0V${-tuft}`, color, 6, 'stroke-linecap="round"'))) + oval(0, -reach - 4, 6, 14, c.stem);
+			const adrift = [[760, 118, 40, "#ff6a5c"], [890, 210, 62, "#5cc8ff"], [930, 60, 30, "#ffe14d"], [956, 380, 80, "#ff6ad0"]];
+			return blend(id, [[0, c.top], [1, c.low]], 0.3, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ rect(64, 0, 190, 1040, c.column) + range(7, i => line(`M64 ${360 + i * 62}q48 -36 95 0t95 0`, c.columnLight, 7))
+				+ range(6, i => line(`M300 ${70 + i * 46}C520 ${20 + i * 46} 720 ${130 + i * 46} 1040 ${40 + i * 46}`, c.columnLight, 5, 'opacity="0.6"'))
+				+ fill("M254 830L420 640L520 730L700 560L860 720L930 660L1040 770V830Z", c.alp) + fill("M700 560L770 630L730 650L700 626L664 656L640 616Z", c.snow) + fill("M254 830L380 730L520 790L680 700L860 800L1040 730V830Z", c.alpDeep)
+				+ (c.uv ? lamp(id + "l", 0.6) : "")
+				+ fill("M127 86H191V150H255V214H191V278H127V214H63V150H127Z", c.cross, 'transform="translate(159 176) scale(0.78) translate(-159 -182)"')
+				+ line("M560 470C520 660 470 760 400 860", c.stem, 26, 'stroke-linecap="round"')
+				+ (c.uv ? oval(560, 446, 350, 350, c.uv, 'opacity="0.1"') : "")
+				+ range(26, i => i === 3 || i === 5 ? "" : turned(560, 446, i * 360 / 26, seed(236, 46, c.seed)))
+				+ adrift.map(([x, y, angle, color]) => turned(x, y, angle, c.uv ? glow((paint, width) => line("M0 60V0M0 0L-34 -34M0 0L-14 -46M0 0L14 -46M0 0L34 -34", paint, width, 'stroke-linecap="round"'), color, 9) : line("M0 60V0M0 0L-34 -34M0 0L-14 -46M0 0L14 -46M0 0L34 -34", c.seed, 7, 'stroke-linecap="round"'))).join("")
+				+ coin(560, 446, 470, "franc", c.ink, c.face)
+				+ rect(0, 822, 1024, 210, c.white)
+				+ (c.uv ? globe(840, 900, 74, c.uv) : "")
+				+ numeral("50", "plain", 150, 846, 150, c.numeral, { weight: 26 });
+		} },
 	{ id: "note-yen-1000",
 		light: { sky: "#ece6d2", haze: "#b9cfd9", deep: "#24557f", mid: "#5b8fb4", foam: "#f6f3e6", numeral: "#2f6f9f", face: "#f8f4e6", ink: "#1f4a70", fuji: "#7fa5bd" },
-		dark: { sky: "#1e2a33", haze: "#1c4258", deep: "#0c2438", mid: "#2f6a94", foam: "#cfdfe4", numeral: "#8cc4ea", face: "#16242e", ink: "#a5d3f2", fuji: "#48718b" },
+		dark: { sky: "#1b1c48", haze: "#1c2c66", deep: "#0f1540", mid: "#2f4fb0", foam: "#c9d6ff", numeral: "#9cc4ff", face: "#13143a", ink: "#bcd8ff", fuji: "#3d4a94", uv: "#c8ff4d", seal: "#ff7a2e" },
 		draw: (c, id) => {
 			const claw = (x, y, angle, scale = 1) => turned(x, y, angle, `<g transform="scale(${scale})">${fill("M-44 -18C-30 -56 20 -58 40 -24C62 -14 64 18 44 38C44 20 34 12 22 14C24 34 10 48 -8 50C2 34 -2 22 -14 18C-22 32 -40 36 -54 28C-40 18 -44 0 -44 -18Z", c.foam)}</g>`);
 			return blend(id, [[0, c.sky], [1, c.haze]], 0.3, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
 				+ range(16, i => line(`M0 ${60 + i * 44}H1024`, c.haze, 4))
 				+ fill("M560 866L742 716C756 706 772 706 786 716L1000 866Z", c.fuji) + fill("M690 758L742 716C756 706 772 706 786 716L846 758L812 750L790 776L764 752L738 776L716 750Z", c.foam)
-				+ oval(632, 470, 292, 292, c.sky)
+				+ (c.uv ? lamp(id + "l", 0.7) : "") + oval(632, 470, 292, 292, c.sky)
 				+ coin(632, 470, 500, "yen", c.ink, c.face)
 				+ fill("M-20 1040V330C40 180 170 88 320 96C420 102 486 160 500 236C440 204 372 214 334 262C276 336 300 470 372 590C440 704 560 800 760 846C880 872 960 850 1044 800V1040Z", c.deep)
 				+ [[0, 0], [46, 60], [94, 124], [146, 190]].map(([x, y], i) => line(`M${-20 + x * 0.4} ${470 + y * 1.6}C${30 + x} ${300 + y} ${120 + x * 0.6} ${190 + y} ${236 + x * 0.3} ${190 + y * 0.92}C${190 + x * 0.4} ${330 + y} ${230 + x * 0.6} ${520 + y} ${350 + x} ${680 + y * 0.8}C${450 + x} ${800 + y * 0.5} ${600 + x} ${880 + y * 0.4} ${790 + x} ${916 + y * 0.3}`, i % 2 ? c.mid : c.foam, i % 2 ? 24 : 14)).join("")
+				+ (c.uv ? glowLine("M14 470C44 310 116 232 214 214C196 360 246 560 372 712C472 826 620 884 812 906", c.uv, 11) + glowLine("M146 420C158 540 214 700 330 830C420 926 560 976 720 990", c.uv, 9) + halo(disc(948, 640, 42), c.seal, 80) : "")
 				+ claw(94, 208, -50, 1.1) + claw(168, 138, -28, 1.2) + claw(262, 98, -8, 1.3) + claw(360, 106, 14, 1.3) + claw(440, 158, 38, 1.25) + claw(486, 232, 62, 1.05) + claw(386, 228, 110, 0.9) + claw(330, 286, 128, 0.8)
 				+ claw(800, 868, 0, 1) + claw(896, 850, -10, 1.15) + claw(988, 812, -20, 1.2)
-				+ numeral("1000", "engraved", 946, 52, 132, c.numeral, { end: true, squeeze: 0.84 });
+				+ numeral("1000", "engraved", 920, 58, 132, c.numeral, { end: true, squeeze: 0.84 });
 		} },
 	{ id: "note-yen-10000",
 		light: { paper: "#efe4cb", field: "#d3b58c", ink: "#6d4526", engraving: "#b08a5e", blank: "#f8f1de", foil: "#3f8fc9", foilMid: "#66acd9", foilLight: "#a9dcf0", blossom: "#e6a596", heart: "#a8523f", face: "#fbf5e6", numeral: "#a0522d", coin: "#6d4526" },
-		dark: { paper: "#33271a", field: "#4d3821", ink: "#1b120a", engraving: "#7d5f3c", blank: "#3e3121", foil: "#24649a", foilMid: "#2f7fbd", foilLight: "#93d2ee", blossom: "#c98374", heart: "#f3c3b2", face: "#241a10", numeral: "#eeb184", coin: "#e8c79a" },
+		dark: { paper: "#2a1c44", field: "#38264f", ink: "#160e2c", engraving: "#6a4f94", blank: "#33254f", foil: "#2a3fa8", foilMid: "#3a56cc", foilLight: "#8fb4ff", blossom: "#ff8a3d", heart: "#ffe0b8", face: "#1a1233", numeral: "#ffb98a", coin: "#f0d2b4", uv: "#c8ff4d" },
 		draw: (c, id) => {
 			const blossom = (x, y, size, angle) => turned(x, y, angle, `<g transform="scale(${size})">${range(5, i => turned(0, 0, i * 72, fill("M0 0C-34 -20 -36 -66 -12 -84L0 -70L12 -84C36 -66 34 -20 0 0Z", c.blossom)))}${range(5, i => turned(0, 0, i * 72, line("M0 0V-36", c.heart, 6)))}</g>`);
 			const dome = x => fill(`M${x - 92} 846C${x - 92} 770 ${x - 50} 726 ${x} 716C${x + 50} 726 ${x + 92} 770 ${x + 92} 846Z`, c.ink) + rect(x - 14, 664, 28, 60, c.ink) + rect(x - 104, 840, 208, 190, c.ink) + range(3, i => rect(x - 74 + i * 56, 876, 34, 62, c.field, 'rx="17"'));
 			return blend(id, [[0, c.paper], [1, c.field]], 0, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
-				+ rosette(560, 450, 400, 60, 20, 4, c.engraving, 4)
+				+ rosette(560, 450, 400, 60, 20, 4, c.engraving, 4) + (c.uv ? lamp(id + "l") + `<g opacity="0.35">${rosette(600, 484, 372, 34, 24, 2, c.uv, 16)}</g>` + rosette(600, 484, 372, 34, 24, 2, c.uv, 5) : "")
 				+ dome(344) + dome(880) + rect(430, 870, 360, 160, c.ink) + fill("M520 880L612 806L704 880Z", c.ink) + range(5, i => rect(462 + i * 66, 904, 34, 60, c.field, 'rx="17"'))
 				+ rect(60, 0, 148, 1024, c.foil) + range(4, i => fill(`M60 ${40 + i * 270}L208 ${-60 + i * 270}V${110 + i * 270}L60 ${210 + i * 270}Z`, c.foilMid) + turned(134, 100 + i * 270, 0, range(5, k => turned(0, 0, k * 72, fill("M0 0C-34 -20 -36 -66 -12 -84L0 -70L12 -84C36 -66 34 -20 0 0Z", c.foilLight, 'transform="scale(0.72)"'))))) + rect(52, 0, 8, 1024, c.engraving) + rect(208, 0, 8, 1024, c.engraving)
 				+ oval(600, 484, 316, 316, c.blank, `stroke="${c.engraving}" stroke-width="10"`)
 				+ coin(600, 484, 540, "yen", c.coin, c.face)
+				+ (c.uv ? [[306, 672, 118], [384, 752, 90], [912, 706, 104]].map(([x, y, r]) => `<g opacity="0.32">${halo(disc(x, y, r * 0.6), c.blossom, 80)}</g>`).join("") : "")
 				+ blossom(306, 672, 1.25, -12) + blossom(384, 752, 0.95, 20) + blossom(912, 706, 1.1, 8)
 				+ range(11, i => line(`M968 ${220 + i * 30}l70 -34`, c.ink, 8))
-				+ numeral("10000", "engraved", 946, 44, 124, c.numeral, { end: true, squeeze: 0.86 });
+				+ numeral("10000", "engraved", 914, 52, 118, c.numeral, { end: true, squeeze: 0.86, edge: `stroke="${c.paper}" stroke-width="20" paint-order="stroke"` });
 		} },
 	{ id: "note-rupee-500",
 		light: { paper: "#f1efe0", stone: "#b9bd9c", sweep: "#8f9a78", ink: "#444c39", engraving: "#a3aa86", thread: "#17614a", threadLight: "#9fc6b2", green: "#1f7445", fort: "#6d755a", face: "#f3f1e2", coin: "#444c39" },
-		dark: { paper: "#34372a", stone: "#4a503a", sweep: "#606a4c", ink: "#14170f", engraving: "#717a59", thread: "#4fc092", threadLight: "#1c4335", green: "#74d79b", fort: "#20251a", face: "#23271b", coin: "#d5dbb9" },
-		draw: c => {
+		dark: { paper: "#29304a", stone: "#374052", sweep: "#566274", ink: "#10141f", engraving: "#5f6c80", thread: "#ffe23d", threadLight: "#262b46", green: "#7dff9a", fort: "#161b2c", face: "#161b2c", coin: "#e2e6c6", uv: ["#ff5f7e", "#7dff9a"] },
+		draw: (c, id) => {
 			const kiosk = (x, y, s) => turned(x, y, 0, `<g transform="scale(${s})">${fill("M-46 0C-52 -34 -22 -58 0 -78C22 -58 52 -34 46 0Z", c.fort)}${rect(-5, -104, 10, 34, c.fort)}${rect(-56, 0, 112, 14, c.fort)}${[-42, -6, 30].map(at => rect(at, 14, 12, 62, c.fort)).join("")}</g>`);
 			const lathe = (x, y) => [150, 116, 82, 48].map((size, i) => fill(poly(Array.from({ length: 8 }, (_, k) => [x + size * 1.5 * Math.cos((k + 0.5) * Math.PI / 4), y + size * 1.5 * Math.sin((k + 0.5) * Math.PI / 4)]), true), i % 2 ? c.paper : c.engraving)).join("");
 			return rect(0, 0, 1024, 1024, c.stone)
@@ -206,32 +329,33 @@ const notes = [
 				+ lathe(0, 0) + lathe(1024, 0) + lathe(0, 1024) + lathe(1024, 1024)
 				+ rect(-10, 846, 650, 190, c.fort) + range(13, i => rect(-6 + i * 48, 822, 28, 30, c.fort, 'rx="10"')) + kiosk(96, 764, 0.95) + kiosk(290, 764, 0.8) + kiosk(420, 764, 0.8) + kiosk(580, 764, 0.95) + rect(40, 836, 112, 200, c.fort) + rect(524, 836, 116, 200, c.fort) + fill("M297 1030V930C297 900 325 884 355 872C385 884 413 900 413 930V1030Z", c.stone)
 				+ rect(664, 0, 42, 1024, c.threadLight) + range(8, i => rect(664, 20 + i * 132, 44, 78, c.thread))
+				+ (c.uv ? lamp(id + "l", 0.35) + range(8, i => halo(`M668 ${24 + i * 132}h34v70h-34Z`, c.thread, 56)) + fibres(c.uv, [2, 4, 5, 7, 11]) : "")
 				+ range(5, i => line(`M-10 ${370 + i * 34 + (i > 1 ? 24 : 0)}l72 -26M962 ${370 + i * 34 + (i > 1 ? 24 : 0)}l72 -26`, c.coin, 12))
 				+ coin(370, 464, 556, "rupee", c.coin, c.face)
 				+ `<g stroke-linejoin="round">${sign("rupee", 726, 726, 98, c.green, 5.6)}${numeral("500", "plain", 990, 724, 100, c.green, { end: true, weight: 32, squeeze: 0.8 })}</g>`;
 		} },
-	{ id: "note-franc-10",
-		light: { yellow: "#fbc733", orange: "#ee8a27", pale: "#fbe7a0", mint: "#bfe3dc", blue: "#1c7f9c", blueLight: "#58b3c4", white: "#f7f5ef", clock: "#e79f23", numeral: "#b84d10", ink: "#6b3a12", face: "#f6d58a", scan: "#2c93a3", skin: "#d9822f", cross: "#f7f5ef" },
-		dark: { yellow: "#6d4a08", orange: "#8a4310", pale: "#4d3a10", mint: "#234641", blue: "#0f5368", blueLight: "#2b8196", white: "#3d3a33", clock: "#96681a", numeral: "#ff9f5a", ink: "#ffd27a", face: "#2e2110", scan: "#3d8794", skin: "#b56a28", cross: "#e2cfae" },
+	{ id: "note-dollar-au-50",
+		light: { sky: "#f8d98a", glow: "#fdf0c4", hill: "#e2a53f", hillDeep: "#c98527", lake: "#4f8f94", lakeDeep: "#27666f", ripple: "#a9d3cd", swan: "#26201c", feather: "#4d433b", bill: "#d23a2a", band: "#fff7e6", leaf: "#4f7a3a", wattle: "#f5b81c", wattleLight: "#ffe07a", numeral: "#5a3a12", face: "#fff6dc", ink: "#6b4513" },
+		dark: { sky: "#5a3a2e", glow: "#4a2c50", hill: "#5a3440", hillDeep: "#3a2038", lake: "#1a1c50", lakeDeep: "#10123a", ripple: "#3f48a0", swan: "#6dff5a", feather: "#c4ff9a", bill: "#ff4a6e", band: "#eafff0", leaf: "#ff3f6e", wattle: "#ff3f6e", wattleLight: "#ff9ab0", numeral: "#ffd98a", face: "#1c1236", ink: "#ffdf9e", uv: "#6dff5a" },
 		draw: (c, id) => {
-			const clock = (x, y, r) => oval(x, y, r, r, "none", `stroke="${c.clock}" stroke-width="7"`) + range(12, i => turned(x, y, i * 30, line(`M0 ${-r + 12}v${r * 0.16}`, c.clock, 7)));
-			const finger = (d, width) => line(d, c.pale, width + 14, round) + line(d, c.skin, width, round);
-			const round = 'stroke-linecap="round" stroke-linejoin="round"';
-			const hand = line("M396 396L930 96", c.ink, 16, round)
-				+ line("M-120 860L260 420", c.skin, 190)
-				+ finger("M300 300C390 230 470 200 600 180", 66) + finger("M330 350C430 270 520 250 640 236", 64)
-				+ finger("M340 400C430 330 500 320 590 304", 60) + line("M230 430L350 350", c.skin, 170, round) + finger("M300 470C370 470 420 440 470 392", 62);
-			return blend(id, [[0, c.yellow], [0.45, c.pale], [0.62, c.mint], [0.8, c.pale]], 0, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
-				+ clock(860, 150, 210) + clock(470, 60, 130) + clock(930, 520, 150)
-				+ rect(64, 0, 270, 420, c.orange, 'opacity="0.75"') + rect(64, 420, 270, 420, c.blue) + range(9, i => line(`M64 ${450 + i * 44}q68 -34 135 0t135 0`, c.blueLight, 7))
-				+ rect(0, 690, 1024, 104, c.orange) + rect(64, 690, 270, 104, c.blueLight)
-				+ fill("M174 86H234V146H294V206H234V266H174V206H114V146H174Z", c.cross)
-				+ range(6, i => line(`M-4 ${120 + i * 30}h40M988 ${120 + i * 30}h40`, c.ink, 8))
-				+ hand
-				+ oval(680, 560, 284, 284, c.scan) + range(13, i => line(`M${680 - Math.sqrt(284 ** 2 - (i * 44 - 264) ** 2)} ${296 + i * 44}H${680 + Math.sqrt(284 ** 2 - (i * 44 - 264) ** 2)}`, c.face, 14))
-				+ rect(0, 794, 1024, 240, c.white)
-				+ coin(680, 560, 500, "franc", c.ink, c.face)
-				+ numeral("10", "plain", 150, 818, 176, c.numeral, { weight: 26 });
+			const body = "M92 742C70 690 110 634 196 616C262 602 318 624 352 654C396 640 440 610 468 566C478 628 440 706 372 748C330 772 180 780 128 768C108 764 98 756 92 742Z";
+			const neck = "M150 690C96 640 72 560 116 486C150 430 226 414 226 352C226 310 192 296 164 312";
+			const bloom = (x, y, r) => (c.uv ? `<g opacity="0.3">${oval(x, y, r * 1.5, r * 1.5, c.wattle)}</g>` : "") + range(12, i => turned(x, y, i * 30, line(`M0 ${-r * 0.4}V${-r}`, c.wattle, 8, 'stroke-linecap="round"'))) + oval(x, y, r * 0.66, r * 0.66, c.wattle) + oval(x - r * 0.18, y - r * 0.2, r * 0.26, r * 0.26, c.wattleLight);
+			const blade = (x, y, angle, scale) => turned(x, y, angle, `<g transform="scale(${scale})">${c.uv ? halo(leaf, c.leaf, 26) : fill(leaf, c.leaf)}</g>`);
+			return blend(id, [[0, c.sky], [0.75, c.glow]], 0, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ range(9, i => oval(640, 440, 330 + i * 62, 330 + i * 62, "none", `stroke="${c.hill}" stroke-width="5" opacity="0.5"`))
+				+ fill("M-10 690C140 630 260 640 400 676C560 716 700 610 1034 660V800H-10Z", c.hill) + fill("M-10 726C200 690 420 716 600 724C760 730 900 690 1034 706V800H-10Z", c.hillDeep)
+				+ (c.uv ? lamp(id + "l", 0.4) : "")
+				+ coin(640, 440, 520, "dollar", c.ink, c.face)
+				+ rect(0, 752, 1024, 280, c.lake) + fill("M-10 850C200 820 420 880 620 850S900 820 1034 850V1040H-10Z", c.lakeDeep)
+				+ [[270, 806, 220], [250, 846, 160], [286, 886, 110], [700, 800, 120], [790, 838, 90]].map(([x, y, half]) => line(`M${x - half} ${y}H${x + half}`, c.ripple, 12, 'stroke-linecap="round"')).join("")
+				+ line("M1040 60C900 40 760 60 640 40C520 24 420 60 330 110", c.leaf, 12, 'stroke-linecap="round"')
+				+ [[940, 48, 150, 1.1], [860, 52, 200, 1], [780, 54, 160, 1.15], [690, 46, 205, 1], [600, 38, 165, 1.1], [500, 44, 215, 0.95], [420, 72, 175, 1]].map(([x, y, angle, scale]) => blade(x, y, angle, scale)).join("")
+				+ bloom(900, 104, 46) + bloom(816, 140, 40) + bloom(730, 104, 44) + bloom(556, 96, 42) + bloom(468, 124, 36) + bloom(372, 92, 40)
+				+ (c.uv ? halo(body, c.swan, 70) + glowLine(neck, c.swan, 40) : fill(body, c.swan) + line(neck, c.swan, 44, 'stroke-linecap="round"'))
+				+ fill("M196 296C160 278 120 296 112 328C126 346 170 350 200 338Z", c.swan) + fill("M124 306C92 314 64 334 46 362C80 366 112 356 134 338Z", c.bill) + line("M100 318L112 346", c.band, 9) + oval(162, 314, 7, 7, c.band)
+				+ [[210, 668, 150], [236, 700, 170], [250, 732, 140]].map(([x, y, length]) => line(`M${x} ${y}C${x + length * 0.4} ${y + 22} ${x + length * 0.8} ${y + 10} ${x + length} ${y - 24}`, c.feather, 9, 'stroke-linecap="round"')).join("")
+				+ numeral("50", "plain", 930, 824, 130, c.numeralLight ?? c.band, { end: true, weight: 28 });
 		} }
 ];
 

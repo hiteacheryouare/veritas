@@ -88,7 +88,7 @@ Emoji: never more than one in a line, never in place of a word, never in a headi
 
 | Instead of | Write |
 |---|---|
-| Hi, I'm Veritas. I'll help you set up a budget. It takes about five minutes. | Let's set up your budget. It takes about five minutes. |
+| Hi, I'm Veritas. I'll help you set up a budget. It takes about five minutes. | Let's set up your budget. |
 | What should I call this budget? | Name your budget |
 | I picked the usual ones. Click to add or remove. | We started you with the usual envelopes. Click any to add or remove it. |
 | No proposals | Nothing from your AI app yet. Ask it something about your budget, and anything it wants to change shows up here for you to approve. |

@@ -81,11 +81,11 @@ struct MagicMoneyScreen: View {
 			item: $model.dismissalRequest,
 			title: { MagicMoneyWords.dismissAllQuestion($0.suggestions.count) },
 			message: { _ in MagicMoneyWords.dismissAllLine }
-		) { _ in
+		) { batch in
 			ConfirmButton(MagicMoneyWords.dismissAll) {
 				let document = workspace.overview?.document
 				Task {
-					let count = await model.confirmDismissal { offerUndo(ProposalWords.dismissedAll($0), step: $1, for: document) }
+					let count = await model.confirmDismissal(of: batch) { offerUndo(ProposalWords.dismissedAll($0), step: $1, for: document) }
 					if count == 0, model.problem != nil { showProblem() }
 				}
 			}
@@ -95,8 +95,8 @@ struct MagicMoneyScreen: View {
 			item: $model.removalRequest,
 			title: { _ in MagicMoneyWords.removeQuestion },
 			message: { _ in MagicMoneyWords.removeLine }
-		) { _ in
-			ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval() } }
+		) { summary in
+			ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval(of: summary) } }
 				.accessibilityIdentifier("suggestions.remove.confirm")
 		}
 		.task(id: workspace.changeCount) {
@@ -211,8 +211,15 @@ struct MagicMoneyScreen: View {
 		Motion.perform(isOpen(suggestion.id) ? .leave : .settle) { open(suggestion.id, !isOpen(suggestion.id)) }
 	}
 
+	/// A double-click's second click. The first can bring the next card under the pointer,
+	/// and nobody has read that one yet. A key or VoiceOver press is never one.
+	static func isRepeatClick(_ event: NSEvent?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+		guard let event, event.type == .leftMouseDown || event.type == .leftMouseUp else { return false }
+		return event.clickCount > 1 && now - event.timestamp < NSEvent.doubleClickInterval
+	}
+
 	private func approve(_ suggestion: Suggestion) {
-		guard model.canApprove(suggestion) else { return }
+		guard !Self.isRepeatClick(NSApp.currentEvent), model.canApprove(suggestion) else { return }
 		let document = workspace.overview?.document
 		Task {
 			let isDone = await model.approve(suggestion) { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }
@@ -221,7 +228,7 @@ struct MagicMoneyScreen: View {
 	}
 
 	private func dismiss(_ suggestion: Suggestion) {
-		guard model.canDismiss(suggestion) else { return }
+		guard !Self.isRepeatClick(NSApp.currentEvent), model.canDismiss(suggestion) else { return }
 		let document = workspace.overview?.document
 		Task {
 			let isDone = await model.dismiss(suggestion) { offerUndo(ProposalWords.dismissed, step: $0, for: document) }

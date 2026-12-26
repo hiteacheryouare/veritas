@@ -9,11 +9,15 @@ use veritas_bridge::proposal::{
 	RuleOp, RuleValue, Vocabulary,
 };
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CivilDate, PayeeId, SplitRole, Transaction, TransactionId,
-	TransactionKind, YearMonth,
+	Account, AccountId, AccountLabel, BudgetData, CategoryId, CivilDate, GoalId, PayeeId,
+	SplitRole, Transaction, TransactionId, TransactionKind, YearMonth,
 };
 use veritas_reports::{ClassifiedRow, Decision};
+use veritas_session::account_type::label_title;
 use veritas_session::csv_import::money_text;
+use veritas_session::transactions::alive;
+
+use super::commands::filed_in;
 
 /// How many conditions, actions or listed values are named before the rest
 /// are counted.
@@ -50,8 +54,8 @@ pub(super) struct Filing<'a> {
 }
 
 /// A goal as it is before a change to it.
-pub(super) struct GoalBefore<'a> {
-	pub name: &'a str,
+pub(super) struct GoalBefore {
+	pub name: String,
 	pub target: i64,
 	pub target_date: Option<CivilDate>,
 }
@@ -105,16 +109,62 @@ impl Writer<'_> {
 		id.map_or_else(|| TO_BUDGET.to_owned(), |id| self.envelope(id))
 	}
 
-	fn account(&self, id: &str) -> String {
-		self.data
+	/// A goal is told apart as its envelope is.
+	pub fn goal(&self, id: &str) -> Option<String> {
+		let goal = self.data.goals.get(&GoalId::new(id))?;
+		Some(self.envelope(goal.category.as_str()))
+	}
+
+	/// The account's name, with its type, whether it is closed or both when
+	/// another account shares it.
+	pub fn account(&self, id: &str) -> String {
+		let Some(account) = self.data.accounts.get(&AccountId::new(id)) else {
+			return LOST_ACCOUNT.to_owned();
+		};
+		let same: Vec<&Account> = self
+			.data
 			.accounts
-			.get(&AccountId::new(id))
-			.map_or_else(|| LOST_ACCOUNT.to_owned(), |account| account.name.clone())
+			.values()
+			.filter(|other| {
+				!other.tombstone && other.id != account.id && other.name == account.name
+			})
+			.collect();
+		if same.is_empty() {
+			return account.name.clone();
+		}
+		let of_type = self.account_type(account);
+		let state = open_or_closed(account);
+		let detail = if same.iter().all(|other| self.account_type(other) != of_type) {
+			of_type.to_owned()
+		} else if same.iter().all(|other| other.closed != account.closed) {
+			state.to_owned()
+		} else {
+			format!("{of_type}, {state}")
+		};
+		format!("{} ({detail})", account.name)
+	}
+
+	/// The label the account stores while it still fits (ST-11.10.5), else its side of the budget.
+	fn account_type(&self, account: &Account) -> &'static str {
+		self.data
+			.account_meta
+			.get(&account.id)
+			.and_then(|meta| {
+				let label = AccountLabel::from_code(meta.label.as_deref()?)?;
+				(meta.kind == Some(label.kind()) && label.off_budget() == account.off_budget)
+					.then(|| label_title(label))
+			})
+			.unwrap_or(if account.off_budget {
+				"off budget"
+			} else {
+				"on budget"
+			})
 	}
 
 	/// The payee as the register shows it: a transfer's is the other account.
 	pub fn payee(&self, id: &PayeeId) -> Option<String> {
-		let payee = self.data.payees.get(id)?;
+		let id = self.data.resolve_payee(id).unwrap_or(id);
+		let payee = self.data.payees.get(id).filter(|payee| !payee.tombstone)?;
 		match &payee.transfer_account {
 			Some(account) => Some(self.account(account.as_str())),
 			None => Some(payee.name.clone()).filter(|name| !name.is_empty()),
@@ -132,23 +182,87 @@ impl Writer<'_> {
 		})
 	}
 
-	/// "the $40.00 payment to Corner Market on February 10".
-	fn transaction(&self, id: &str) -> String {
+	/// "the $40.00 payment to Corner Market on February 10", with what tells it
+	/// apart from any other transaction those words also fit (PROP-9.2.6).
+	fn transaction(&self, id: &str, named_already: Option<&str>) -> String {
 		let Some(row) = self.data.transactions.get(&TransactionId::new(id)) else {
 			return LOST_TRANSACTION.to_owned();
 		};
+		let payee = self.row_payee(row);
+		let mut alike: Vec<&Transaction> = self
+			.data
+			.transactions
+			.values()
+			.filter(|other| {
+				alive(self.data, other)
+					&& other.id != row.id
+					&& (other.split != SplitRole::Parent || row.split == SplitRole::Parent)
+					&& other.amount == row.amount
+					&& other.date == row.date
+					&& is_line(other) == is_line(row)
+					&& self.row_payee(other) == payee
+			})
+			.collect();
+		let out = row.amount.minor() < 0;
+		let account = if alike.is_empty() {
+			String::new()
+		} else {
+			let name = self.account(row.account.as_str());
+			format!(" {} {name}", if out { "from" } else { "into" })
+		};
+		alike.retain(|other| {
+			self.account(other.account.as_str()) == self.account(row.account.as_str())
+		});
+		let mut noted = None;
+		if alike.iter().any(|other| note(other) != note(row)) {
+			noted = Some(match note(row) {
+				Some(note) => format!("the note {}", quoted(&note)),
+				None => "no note".to_owned(),
+			});
+			alike.retain(|other| note(other) == note(row));
+		}
+		let mut filed = None;
+		let filed_now = filed_in(self.data, row);
+		if alike
+			.iter()
+			.any(|other| filed_in(self.data, other) != filed_now)
+		{
+			let current = filed_now.map(|id| self.envelope(id.as_str()));
+			if current.is_none() || current.as_deref() != named_already {
+				filed = Some(current);
+			}
+			alike.retain(|other| filed_in(self.data, other) == filed_now);
+		}
+		let what = if out { "payment" } else { "deposit" };
+		let tail = match (filed, noted) {
+			(None, None) => String::new(),
+			(None, Some(noted)) => format!(" with {noted}"),
+			(Some(Some(envelope)), None) => format!(" in {envelope}"),
+			(Some(Some(envelope)), Some(noted)) => format!(" in {envelope} with {noted}"),
+			(Some(None), None) => " with no envelope".to_owned(),
+			(Some(None), Some(noted)) => format!(" with no envelope and {noted}"),
+		};
+		let apart = if !alike.is_empty() {
+			let kind = if is_line(row) { "line" } else { what };
+			format!(", one of {} matching {kind}s{tail},", alike.len() + 1)
+		} else if !tail.is_empty() {
+			format!(", the one{tail},")
+		} else {
+			String::new()
+		};
 		let amount = self.money(row.amount.minor().saturating_abs());
-		let line = if matches!(row.split, SplitRole::Child { .. }) {
+		let line = if is_line(row) {
 			" line of the split"
 		} else {
 			""
 		};
-		let out = row.amount.minor() < 0;
-		let what = if out { "payment" } else { "deposit" };
-		let who = self.row_payee(row).map_or_else(String::new, |name| {
+		let who = payee.map_or_else(String::new, |name| {
 			format!(" {} {name}", if out { "to" } else { "from" })
 		});
-		format!("the {amount}{line} {what}{who} on {}", self.day(row.date))
+		format!(
+			"the {amount}{line} {what}{account}{who} on {}{apart}",
+			self.day(row.date)
+		)
 	}
 
 	/// PROP-9.3, for a change the card could compute.
@@ -156,7 +270,7 @@ impl Writer<'_> {
 		&self,
 		op: &ResolvedOp,
 		budgeted_before: Option<i64>,
-		goal: Option<&GoalBefore<'_>>,
+		goal: Option<&GoalBefore>,
 		filing: &Filing<'_>,
 	) -> String {
 		match op {
@@ -228,8 +342,11 @@ impl Writer<'_> {
 				transaction_id,
 				category_id,
 			} => {
-				let (row, envelope) =
-					(self.transaction(transaction_id), self.envelope(category_id));
+				let old = filing.old_category.map(|old| self.envelope(old));
+				let (row, envelope) = (
+					self.transaction(transaction_id, old.as_deref()),
+					self.envelope(category_id),
+				);
 				let change = match filing.old_category {
 					Some(old) if old == category_id => {
 						return format!(
@@ -300,6 +417,7 @@ impl Writer<'_> {
 						.goals
 						.iter()
 						.map(|entry| (entry.id.as_str(), entry.name.as_str())),
+					|id| self.goal(id),
 					LOST_GOAL,
 				);
 				let target = target.as_ref().map(|target| {
@@ -346,11 +464,14 @@ impl Writer<'_> {
 				transaction,
 				category,
 				..
-			} => format!(
-				"Put {} in {}.",
-				self.transaction(transaction),
-				the_envelope(&self.asked_envelope(category, words))
-			),
+			} => {
+				let envelope = self.asked_envelope(category, words);
+				format!(
+					"Put {} in {}.",
+					self.transaction(transaction, Some(&envelope)),
+					the_envelope(&envelope)
+				)
+			}
 		}
 	}
 
@@ -367,8 +488,8 @@ impl Writer<'_> {
 		}
 	}
 
-	fn change_goal(&self, goal: &GoalBefore<'_>, target: i64, date: Option<CivilDate>) -> String {
-		let name = goal.name;
+	fn change_goal(&self, goal: &GoalBefore, target: i64, date: Option<CivilDate>) -> String {
+		let name = &goal.name;
 		let target_part = (target != goal.target).then(|| {
 			format!(
 				"{} the target for {name} from {} to {}",
@@ -421,6 +542,7 @@ impl Writer<'_> {
 				.categories
 				.iter()
 				.map(|entry| (entry.id.as_str(), entry.name.as_str())),
+			|id| Some(self.envelope(id)),
 			LOST_ENVELOPE,
 		)
 	}
@@ -433,6 +555,7 @@ impl Writer<'_> {
 					.accounts
 					.iter()
 					.map(|entry| (entry.id.as_str(), entry.name.as_str())),
+				|id| Some(self.account(id)),
 				LOST_ACCOUNT,
 			)
 		} else {
@@ -454,6 +577,7 @@ impl Writer<'_> {
 				.payees
 				.iter()
 				.map(|entry| (entry.id.as_str(), entry.name.as_str())),
+			|id| self.payee(&PayeeId::new(id)),
 			LOST_PAYEE,
 		)
 	}
@@ -535,6 +659,19 @@ fn the_envelope(name: &str) -> String {
 	}
 }
 
+fn is_line(row: &Transaction) -> bool {
+	matches!(row.split, SplitRole::Child { .. })
+}
+
+fn note(row: &Transaction) -> Option<String> {
+	let words: Vec<&str> = row.notes.as_deref()?.split_whitespace().collect();
+	(!words.is_empty()).then(|| words.join(" "))
+}
+
+fn open_or_closed(account: &Account) -> &'static str {
+	if account.closed { "closed" } else { "open" }
+}
+
 fn quoted(text: &str) -> String {
 	format!("“{text}”")
 }
@@ -550,25 +687,24 @@ fn capitalized(text: &str) -> String {
 fn named<'a>(
 	reference: &Ref,
 	entries: impl Iterator<Item = (&'a str, &'a str)> + Clone,
+	title: impl Fn(&str) -> Option<String>,
 	lost: &str,
 ) -> String {
-	let by_id = reference.id.as_deref().and_then(|id| {
-		entries
-			.clone()
-			.find(|(known, _)| *known == id)
-			.map(|(_, name)| name.to_owned())
-	});
-	by_id
-		.or_else(|| {
-			let asked = reference.name.as_deref()?;
-			let key = name_key(asked);
-			let mut same = entries.filter(|(_, name)| name_key(name) == key);
-			match (same.next(), same.next()) {
-				(Some((_, name)), None) => Some(name.to_owned()),
-				_ => Some(quoted(asked)),
-			}
-		})
-		.unwrap_or_else(|| lost.to_owned())
+	if let Some(id) = reference.id.as_deref()
+		&& entries.clone().any(|(known, _)| known == id)
+		&& let Some(name) = title(id)
+	{
+		return name;
+	}
+	let Some(asked) = reference.name.as_deref() else {
+		return lost.to_owned();
+	};
+	let key = name_key(asked);
+	let mut same = entries.filter(|(_, name)| name_key(name) == key);
+	match (same.next(), same.next()) {
+		(Some((id, name)), None) => title(id).unwrap_or_else(|| name.to_owned()),
+		_ => quoted(asked),
+	}
 }
 
 /// "A, B or 3 others": what is left out is always counted (PROP-9.3).
