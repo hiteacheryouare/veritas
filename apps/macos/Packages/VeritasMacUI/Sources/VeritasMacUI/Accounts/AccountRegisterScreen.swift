@@ -448,6 +448,10 @@ struct BalanceGraph: View {
 	}
 
 	var body: some View {
+		graph.onChange(of: history) { hover.spot = nil }
+	}
+
+	@ViewBuilder private var graph: some View {
 		if let history, let plot = Plot(history), let first = history.points.first, let last = history.points.last {
 			ZStack {
 				let (start, end) = Self.ends(from: first.date, to: last.date)
