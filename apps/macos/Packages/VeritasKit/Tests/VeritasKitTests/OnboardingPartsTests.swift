@@ -137,7 +137,7 @@ struct OnboardingCopyTests {
 		#expect(OnboardingWords.Experience.line(.some, isImport: false) != OnboardingWords.Experience.line(.new, isImport: false), "the two answers turn on different help (HelpLevel.detail)")
 	}
 
-	@Test func theWelcomeSaysHowLongItTakes() {
-		#expect(OnboardingWords.Hello.line.contains("about five minutes"))
+	@Test func theWelcomeOffersBothWaysToStart() {
+		#expect(OnboardingWords.Hello.line.contains("from Actual or YNAB") && OnboardingWords.Hello.line.contains("what's in your accounts today"))
 	}
 }

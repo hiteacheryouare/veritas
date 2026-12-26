@@ -11,7 +11,7 @@ public enum OnboardingWords {
 
 	public enum Hello {
 		public static let title = "Let's set up your budget"
-		public static let line = "It takes about five minutes. Bring a budget over from Actual or YNAB, or start with what's in your accounts today."
+		public static let line = "Bring a budget over from Actual or YNAB, or start with what's in your accounts today."
 		public static let start = "Start Setup"
 		public static let returnHint = "or press Return"
 	}
