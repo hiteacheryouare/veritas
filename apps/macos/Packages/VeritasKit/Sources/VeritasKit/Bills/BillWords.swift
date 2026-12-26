@@ -7,8 +7,18 @@ public enum BillWords {
 	/// payee, account, date and amount, and auto-posted rows always carry the link.
 	public static func countedTwice(_ bill: BillSummary) -> String {
 		let paycheck = bill.filing == .paycheck
-		if bill.autoPost, !bill.postsItself {
-			return "We can't add \(paycheck ? "this paycheck" : "this deposit") until you choose an open account for it. The forecast still expects it in the meantime, so one you type in yourself counts twice."
+		let noun = paycheck ? "paycheck" : "deposit"
+		switch bill.accountProblem {
+		case .notChosen:
+			return "This \(noun) has no account. Until you choose one, the forecast leaves it out, and we can't add it or record it as received."
+		case let problem?:
+			let isClosed = problem == .closed
+			let why = bill.autoPost
+				? "We won't add this \(noun) automatically while its account is \(isClosed ? "closed" : "deleted")"
+				: "This \(noun)'s account \(isClosed ? "is closed" : "was deleted")"
+			return "\(why), so choose an open one below. The forecast still expects the \(noun), and one you type into another account is counted twice until you choose that account here."
+		case nil:
+			break
 		}
 		if bill.autoPost {
 			return "We add \(paycheck ? "this paycheck" : "this deposit") on its date at the scheduled amount, so typing it in yourself makes two. If a different amount arrives, correct the one we added."
@@ -411,6 +421,11 @@ public enum BillWords {
 	public static func ended(_ name: String) -> String { "Ended \(name)" }
 	public static func posted(_ name: String) -> String { "Posted \(name)" }
 	public static func markedPaid(_ name: String, isIncome: Bool) -> String { "Marked \(name) \(isIncome ? "received" : "paid")" }
+
+	/// Mark Paid's popover, when the date it was opened for has since been paid, skipped or changed.
+	public static func payDateMovedOn(_ date: String, isIncome: Bool) -> String {
+		"\(day(date)) is no longer waiting, so we haven't added anything. Close this and open \(markPaid(isIncome: isIncome)) again for the next date."
+	}
 
 	public static func filing(_ filing: BillFiling) -> String {
 		switch filing {

@@ -9,7 +9,8 @@ struct BillPayPopover: View {
 	static let width: CGFloat = 300
 	static let labelWidth: CGFloat = 80
 
-	let card: BillCard
+	/// As it was when the popover opened: a post pays that date and no other (docs/finance/bills.md BL-6 rule 10).
+	@State private var card: BillCard
 	let model: BillsModel
 	let close: () -> Void
 	@State private var field: AmountFieldModel
@@ -18,7 +19,7 @@ struct BillPayPopover: View {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(card: BillCard, model: BillsModel, close: @escaping () -> Void) {
-		self.card = card
+		_card = State(initialValue: card)
 		self.model = model
 		self.close = close
 		_field = State(initialValue: AmountFieldModel(amount: abs(card.postsAmount ?? 0), style: model.numberStyle, reader: model.reader))
@@ -26,6 +27,7 @@ struct BillPayPopover: View {
 	}
 
 	private var id: String { "bill.\(card.billId).pay" }
+	private var hasMovedOn: Bool { !isPaying && model.card(card.billId).map { $0.date != card.date } ?? false }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -59,13 +61,13 @@ struct BillPayPopover: View {
 					.frame(maxWidth: .infinity)
 				}
 			}
-			if let clears = BillWords.clearsMissed(card.missedCount, dueToday: card.dueToday, isIncome: card.receives) {
+			if !hasMovedOn, let clears = BillWords.clearsMissed(card.missedCount, dueToday: card.dueToday, isIncome: card.receives) {
 				Text(clears)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 					.fixedSize(horizontal: false, vertical: true)
 			}
-			if let message = field.problem ?? model.problem(for: card.billId) {
+			if let message = hasMovedOn ? BillWords.payDateMovedOn(card.date, isIncome: card.receives) : field.problem ?? model.problem(for: card.billId) {
 				ProblemNote(text: message)
 					.accessibilityIdentifier("\(id).problem")
 			}
@@ -78,6 +80,7 @@ struct BillPayPopover: View {
 				Button(BillWords.markPaid(isIncome: card.receives), action: markPaid)
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
+					.disabled(hasMovedOn)
 					.reportsFrame("\(id).confirm")
 					.accessibilityIdentifier("\(id).confirm")
 			}
@@ -90,13 +93,13 @@ struct BillPayPopover: View {
 	}
 
 	private func markPaid() {
-		guard !isPaying, !NSEvent.isRepeatClick() else { return }
+		guard !isPaying, !hasMovedOn, !NSEvent.isRepeatClick() else { return }
 		isPaying = true
 		Task {
-			defer { isPaying = false }
-			guard let amount = await field.commit() else { return }
-			if await model.payOfferingUndo(card, magnitude: abs(amount), date: CivilDate.text(date), toasts: toasts) {
+			if let amount = await field.commit(), await model.payOfferingUndo(card, magnitude: abs(amount), date: CivilDate.text(date), toasts: toasts) {
 				close()
+			} else {
+				isPaying = false
 			}
 		}
 	}
@@ -104,12 +107,12 @@ struct BillPayPopover: View {
 
 /// Closes Mark Paid's popover when its card goes, so the keys that wait for it work again.
 struct PayingFollowsCards: ViewModifier {
-	@Binding var paying: String?
+	@Binding var paying: BillCard?
 	let model: BillsModel
 
 	func body(content: Content) -> some View {
 		content.onChange(of: model.cards.map(\.billId)) { _, cards in
-			if let paying, !cards.contains(paying) { self.paying = nil }
+			if let paying, !cards.contains(paying.billId) { self.paying = nil }
 		}
 	}
 }

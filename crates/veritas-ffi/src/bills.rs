@@ -239,6 +239,27 @@ pub enum BillAmountKind {
 	Between,
 }
 
+/// v78, BL-5 rule 13: why nothing posts by itself to the bill's account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum BillAccountProblem {
+	/// The forecast leaves the bill out.
+	NotChosen,
+	/// Deleted, or missing from the budget. The forecast still expects the bill.
+	Deleted,
+	/// The forecast still expects the bill.
+	Closed,
+}
+
+impl From<veritas_rules::AccountProblem> for BillAccountProblem {
+	fn from(problem: veritas_rules::AccountProblem) -> Self {
+		match problem {
+			veritas_rules::AccountProblem::NotChosen => Self::NotChosen,
+			veritas_rules::AccountProblem::Deleted => Self::Deleted,
+			veritas_rules::AccountProblem::Closed => Self::Closed,
+		}
+	}
+}
+
 /// Why a bill is read-only ("Edit in Actual").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum BillReadOnlyReason {
@@ -302,10 +323,9 @@ pub struct BillSummary {
 	/// v75, BL-6 rule 3.
 	pub flow: BillFlow,
 	pub auto_post: bool,
-	/// v78, BL-6: auto-post with a live, open account. `auto_post` without
-	/// this never adds a transaction.
-	#[uniffi(default = false)]
-	pub posts_itself: bool,
+	/// v78, BL-5 rule 13. `auto_post` with a problem never adds a transaction.
+	#[uniffi(default = None)]
+	pub account_problem: Option<BillAccountProblem>,
 	/// `YYYY-MM-DD`.
 	pub next_date: Option<String>,
 	pub state: BillState,
@@ -758,7 +778,7 @@ pub(crate) fn summary(
 		is_income: flow == BillFlow::In,
 		flow,
 		auto_post: schedule.posts_transaction,
-		posts_itself: veritas_rules::auto_posting(data, id),
+		account_problem: veritas_rules::account_problem(data, id).map(Into::into),
 		next_date: schedule.next_date.map(|date| date.to_string()),
 		state,
 		status,

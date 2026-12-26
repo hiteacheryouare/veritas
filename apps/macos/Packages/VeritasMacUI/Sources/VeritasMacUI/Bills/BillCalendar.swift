@@ -10,7 +10,7 @@ import VeritasKit
 struct BillCalendar: View {
 	let model: BillsModel
 	let calendar: BillCalendarModel
-	@Binding var paying: String?
+	@Binding var paying: BillCard?
 	let scroller: ScrollViewProxy
 	@State private var width: CGFloat = 0
 	@FocusState private var focus: Stop?
@@ -26,6 +26,10 @@ struct BillCalendar: View {
 	private static func dayID(_ date: String) -> String { "day.\(date)" }
 
 	private var entries: [CalendarEntry] { calendar.day(calendar.selected)?.entries ?? [] }
+	/// Mark Paid's popover hangs from the selected day's card. Left open without one, it would come back on another day.
+	private var canStillPay: Bool {
+		entries.contains { $0.billId == paying?.billId && $0.payable(on: calendar.selected, in: model) != nil }
+	}
 	private var hairline: Color { contrast == .increased ? .textTertiary : .edgeGrouped }
 
 	var body: some View {
@@ -77,6 +81,9 @@ struct BillCalendar: View {
 				.motion(.fast, value: calendar.selected)
 		}
 		.onAppear { Task { @MainActor in focus = .grid } }
+		.onChange(of: canStillPay) { _, canPay in
+			if !canPay { paying = nil }
+		}
 		.onChange(of: focusRequest) {
 			focus = nil
 			Task { @MainActor in focus = .grid }
@@ -266,6 +273,16 @@ struct BillCalendar: View {
 extension CalendarEntry {
 	/// A bill can be both paid and still due on one day.
 	var key: String { "\(billId).\(state)" }
+
+	/// The bill's one payable card, on a day it covers.
+	@MainActor func payable(on date: String, in model: BillsModel) -> BillCard? {
+		guard filing != .scheduled, let card = model.card(billId) else { return nil }
+		switch state {
+		case .missed, .due: return card
+		case .upcoming: return card.date == date ? card : nil
+		case .paid, .received, .paused: return nil
+		}
+	}
 }
 
 extension BillLook {
@@ -410,22 +427,14 @@ struct CalendarEntryCard: View {
 	let date: String
 	let model: BillsModel
 	let isFocused: Bool
-	@Binding var paying: String?
+	@Binding var paying: BillCard?
 
 	private var id: String { "calendar.\(entry.key)" }
 	private var bill: BillSummary? { model.bill(entry.billId) }
 	private var isPaying: Binding<Bool> {
-		Binding(get: { paying == entry.billId }, set: { if !$0, paying == entry.billId { paying = nil } })
+		Binding(get: { paying?.billId == entry.billId }, set: { if !$0, paying?.billId == entry.billId { paying = nil } })
 	}
-	/// The bill's one payable card, on a day it covers.
-	private var payable: BillCard? {
-		guard entry.filing != .scheduled, let card = model.card(entry.billId) else { return nil }
-		switch entry.state {
-		case .missed, .due: return card
-		case .upcoming: return card.date == date ? card : nil
-		case .paid, .received, .paused: return nil
-		}
-	}
+	private var payable: BillCard? { entry.payable(on: date, in: model) }
 
 	var body: some View {
 		let look = BillLook(entry)
@@ -438,7 +447,7 @@ struct CalendarEntryCard: View {
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 			}
-			if let problem = model.problem(for: entry.billId), paying != entry.billId {
+			if let problem = model.problem(for: entry.billId), paying?.billId != entry.billId {
 				ProblemNote(text: problem)
 			}
 			Spacer(minLength: Spacing.s2)
@@ -458,8 +467,8 @@ struct CalendarEntryCard: View {
 			return .handled
 		}
 		.onKeyPress("p") {
-			guard isFocused, payable != nil, !model.isReadOnly else { return .ignored }
-			paying = entry.billId
+			guard isFocused, let payable, !model.isReadOnly else { return .ignored }
+			paying = payable
 			return .handled
 		}
 		.contextMenu { menu }
@@ -482,12 +491,12 @@ struct CalendarEntryCard: View {
 			if card.autoPost, card.status == .upcoming {
 				AutoPostsLabel()
 			} else {
-				Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = entry.billId }
+				Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card }
 					.cardFoot()
 					.disabled(model.isReadOnly)
 					.accessibilityIdentifier("\(id).markPaid")
 					.veritasPopover(isPresented: isPaying, arrowEdge: .bottom) {
-						BillPayPopover(card: card, model: model) { isPaying.wrappedValue = false }
+						BillPayPopover(card: paying ?? card, model: model) { isPaying.wrappedValue = false }
 					}
 			}
 		}

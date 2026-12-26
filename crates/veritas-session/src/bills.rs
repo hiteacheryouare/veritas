@@ -450,6 +450,52 @@ pub fn pay_bill(
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 
+/// Whether `pay_bill` ends an auto-post bill, so the service may run again today.
+pub fn pay_clears_schedule_run(
+	data: &BudgetData,
+	id: &ScheduleId,
+	occurrence: CivilDate,
+	amount: Money,
+	date: CivilDate,
+	today: CivilDate,
+) -> bool {
+	let book = RuleBook::new(data);
+	clears_run(veritas_rules::pay(
+		&book,
+		data,
+		&mut payees(data),
+		id,
+		occurrence,
+		amount,
+		date,
+		today,
+	))
+}
+
+/// Whether `post_bill_now` ends an auto-post bill, so the service may run again today.
+pub fn post_clears_schedule_run(
+	data: &BudgetData,
+	id: &ScheduleId,
+	occurrence: CivilDate,
+	dated_today: bool,
+	today: CivilDate,
+) -> bool {
+	let book = RuleBook::new(data);
+	clears_run(veritas_rules::post_now(
+		&book,
+		data,
+		&mut payees(data),
+		id,
+		occurrence,
+		dated_today,
+		today,
+	))
+}
+
+fn clears_run(plan: Result<SchedulePlan, CoreError>) -> bool {
+	plan.is_ok_and(|plan| plan.writes.contains(&ScheduleWrite::ClearScheduleRun))
+}
+
 /// "Post transaction" on its unpaid date `occurrence`, or "Post transaction
 /// today". Posted before that date, the bill moves on or completes.
 pub fn post_bill_now(

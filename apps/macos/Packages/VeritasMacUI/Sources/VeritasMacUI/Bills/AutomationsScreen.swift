@@ -9,7 +9,7 @@ import VeritasKit
 struct AutomationsScreen: View {
 	let workspace: WorkspaceModel
 	@State private var model: BillsModel
-	@State private var paying: String?
+	@State private var paying: BillCard?
 
 	init(workspace: WorkspaceModel, model: BillsModel? = nil) {
 		self.workspace = workspace
@@ -153,7 +153,7 @@ private struct ScheduledRow: View {
 	let card: BillCard
 	let model: BillsModel
 	let needsYou: Bool
-	@Binding var paying: String?
+	@Binding var paying: BillCard?
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var id: String { "scheduled.\(card.billId)" }
@@ -163,7 +163,7 @@ private struct ScheduledRow: View {
 		AutomationRow(
 			billId: card.billId, icon: card.icon, name: card.shownName,
 			line: BillWords.automationLine(card, route: bill.map(model.route), repeats: bill?.draft.map { BillWords.short($0.date) }, today: model.today),
-			identifier: id, model: model, problem: paying == card.billId ? nil : model.problem(for: card.billId)
+			identifier: id, model: model, problem: paying?.billId == card.billId ? nil : model.problem(for: card.billId)
 		) {
 			BillMoney(figure: card.amount, look: BillLook(card), format: model.format, size: .heading, word: needsYou ? BillWords.cardWord(card) : nil, showsState: needsYou)
 				.fixedSize(horizontal: true, vertical: false)
@@ -183,12 +183,12 @@ private struct ScheduledRow: View {
 		.onTapGesture { if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } } }
 		.contextMenu { menu }
 		.veritasPopover(isPresented: isPaying, arrowEdge: .bottom) {
-			BillPayPopover(card: card, model: model) { isPaying.wrappedValue = false }
+			BillPayPopover(card: paying ?? card, model: model) { isPaying.wrappedValue = false }
 		}
 	}
 
 	private var isPaying: Binding<Bool> {
-		Binding(get: { paying == card.billId }, set: { if !$0, paying == card.billId { paying = nil } })
+		Binding(get: { paying?.billId == card.billId }, set: { if !$0, paying?.billId == card.billId { paying = nil } })
 	}
 
 	private var menu: some View {

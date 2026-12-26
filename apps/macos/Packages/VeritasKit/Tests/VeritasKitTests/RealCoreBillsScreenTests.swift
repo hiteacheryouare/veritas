@@ -44,7 +44,7 @@ struct RealCoreBillsScreenTests {
 			let gymDue = try #require(model.card(gym.id))
 			#expect(gymDue.date == inTwo)
 			#expect(gymDue.date != today, "the menu offers \(BillWords.postFor(gymDue.date))")
-			#expect(await model.post(gymDue, datedToday: false), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.post(gymDue, datedToday: false), "\(model.problem(for: gym.id) ?? "")")
 			#expect(try await posted(budget, gym.id).map(\.date) == [inTwo], "Post for the date posts on that date")
 			#expect(try await posted(budget, gym.id).map(\.amount) == [-3_000])
 			// Actual 26.12 pays the occurrence a post before its date is for,
@@ -53,7 +53,7 @@ struct RealCoreBillsScreenTests {
 			#expect(model.card(gym.id).map { $0.date > inTwo } == true, "so its card moves on to the next date")
 
 			let fineDue = try #require(model.card(fine.id))
-			#expect(await model.post(fineDue, datedToday: true), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.post(fineDue, datedToday: true), "\(model.problem(for: fine.id) ?? "")")
 			#expect(try await posted(budget, fine.id).map(\.date) == [today], "Post today posts today")
 			#expect(model.bill(fine.id)?.nextDate.map { $0 > inThree } == true, "and moves the bill past the date it paid")
 			#expect(model.card(fine.id).map { $0.date > inThree } == true)
@@ -74,7 +74,7 @@ struct RealCoreBillsScreenTests {
 			#expect(BillWords.markPaid(isIncome: due.receives) == "Mark Received")
 			#expect(due.postsAmount == 250_000, "the form opens on the middle of the range")
 			#expect(due.amount == BillFigure(low: 240_000, high: 260_000, about: false, noAmountCount: 0), "the card shows the range, not its middle")
-			#expect(await model.pay(due, magnitude: 251_234, date: today), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.pay(due, magnitude: 251_234, date: today), "\(model.problem(for: salary.id) ?? "")")
 			let rows = try await posted(budget, salary.id)
 			#expect(rows.map(\.amount) == [251_234], "income posts positive, at the amount typed")
 			#expect(rows.map(\.date) == [today])

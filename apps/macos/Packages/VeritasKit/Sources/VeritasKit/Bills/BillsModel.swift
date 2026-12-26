@@ -205,11 +205,8 @@ public final class BillsModel {
 	/// The bill whose icon picker is open, and the one Delete… asks about.
 	public var pickingIcon: String?
 	public var deleting: Doomed?
-	/// The core's message for the last action it refused.
-	public private(set) var actionProblem: (billId: String, message: String, isFiling: Bool)?
-	@ObservationIgnored private var isActing = false
-	/// The undo step the last action was saved as, for its toast.
-	@ObservationIgnored public private(set) var savedStep = 0
+	private var problems: [String: (message: String, isFiling: Bool)] = [:]
+	@ObservationIgnored private var acting: [String: Task<Bool, Never>] = [:]
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored private var asked = 0
@@ -262,7 +259,7 @@ public final class BillsModel {
 			overview = loaded.overview
 			automations = loaded.automations
 			failure = nil
-			if let billId = actionProblem?.billId, bill(billId) == nil { actionProblem = nil }
+			problems = problems.filter { bill($0.key) != nil }
 		case .failure(let error):
 			failure = LoadFailure(error, loading: page == .bills ? .bills : .automations, after: failure)
 			return
@@ -350,7 +347,9 @@ public final class BillsModel {
 	}
 
 	@discardableResult
-	public func file(_ billId: String, as filing: BillFiling) async -> Bool { await act(billId, .fileBill(billId: billId, filing: filing)) }
+	public func file(_ billId: String, as filing: BillFiling, saved: @escaping SavedStep = { _ in }) async -> Bool {
+		await act(billId, .fileBill(billId: billId, filing: filing), saved: saved)
+	}
 
 	/// Saves a tile picked outside the editor. A refusal comes back in `inline`.
 	@discardableResult
@@ -410,56 +409,65 @@ public final class BillsModel {
 	}
 
 	/// Mark Paid, with the amount and date typed. `magnitude` takes the
-	/// bill's sign. A refusal lands in `actionProblem`.
+	/// bill's sign. A refusal lands in `problem(for:)`.
 	@discardableResult
-	public func pay(_ card: BillCard, magnitude: Int64, date: String) async -> Bool {
+	public func pay(_ card: BillCard, magnitude: Int64, date: String, saved: @escaping SavedStep = { _ in }) async -> Bool {
 		let positive = card.postsAmount.map { $0 > 0 } ?? (card.flow == .in)
-		return await act(card.billId, .payBill(billId: card.billId, occurrence: card.date, amount: positive ? magnitude : -magnitude, date: date))
+		return await act(card.billId, .payBill(billId: card.billId, occurrence: card.date, amount: positive ? magnitude : -magnitude, date: date), saved: saved)
 	}
 
 	/// The core's message for this bill's last refused action.
-	public func problem(for billId: String) -> String? {
-		guard let actionProblem, actionProblem.billId == billId else { return nil }
-		return actionProblem.message
-	}
+	public func problem(for billId: String) -> String? { problems[billId]?.message }
 
 	/// A File As the core refused, for a paid card: its bill's other card says the rest.
 	public func filingProblem(for billId: String) -> String? {
-		actionProblem?.isFiling == true ? problem(for: billId) : nil
+		problems[billId].flatMap { $0.isFiling ? $0.message : nil }
 	}
 
 	public func forgetProblem(for billId: String) {
-		if actionProblem?.billId == billId { actionProblem = nil }
+		problems[billId] = nil
 	}
 
 	@discardableResult
 	public func skip(_ billId: String) async -> Bool { await act(billId, .skipBill(billId: billId)) }
 	/// Adds the transaction for the card's date, dated that day or today.
 	@discardableResult
-	public func post(_ card: BillCard, datedToday: Bool) async -> Bool {
-		await act(card.billId, .postBillNow(billId: card.billId, occurrence: card.date, datedToday: datedToday))
+	public func post(_ card: BillCard, datedToday: Bool, saved: @escaping SavedStep = { _ in }) async -> Bool {
+		await act(card.billId, .postBillNow(billId: card.billId, occurrence: card.date, datedToday: datedToday), saved: saved)
 	}
 	@discardableResult
 	public func pause(_ billId: String) async -> Bool { await act(billId, .pauseBill(billId: billId)) }
 	@discardableResult
-	public func end(_ billId: String) async -> Bool { await act(billId, .endBill(billId: billId)) }
+	public func end(_ billId: String, saved: @escaping SavedStep = { _ in }) async -> Bool { await act(billId, .endBill(billId: billId), saved: saved) }
+	/// Confirmed in a dialog, so it waits its turn where another action would be dropped.
 	@discardableResult
-	public func delete(_ billId: String) async -> Bool { await act(billId, .deleteBill(billId: billId)) }
+	public func delete(_ billId: String, saved: @escaping SavedStep = { _ in }) async -> Bool {
+		while let running = acting[billId] {
+			_ = await running.value
+			guard bill(billId) != nil else { return false }
+		}
+		return await act(billId, .deleteBill(billId: billId), saved: saved)
+	}
 	@discardableResult
 	public func resume(_ billId: String) async -> Bool { await act(billId, .resumeBill(billId: billId)) }
 
-	/// One at a time: another asked for before the page shows the first, as a double-click asks, is dropped.
+	/// Gets the undo step an action was saved as, for its toast.
+	public typealias SavedStep = @MainActor (Int) -> Void
+
+	/// One at a time for each bill: another asked for before the page shows the first, as a double-click asks, is dropped.
 	/// A refusal can mean the page is behind, so it's read again either way.
-	private func act(_ billId: String, _ command: Command) async -> Bool {
-		guard !isActing else { return false }
-		isActing = true
-		defer { isActing = false }
-		actionProblem = nil
+	private func act(_ billId: String, _ command: Command, saved: @escaping SavedStep = { _ in }) async -> Bool {
+		guard acting[billId] == nil else { return false }
+		problems = [:]
 		let isFiling = if case .fileBill = command { true } else { false }
-		let done = await workspace.perform(command) { self.actionProblem = (billId, $0, isFiling) }
-		savedStep = workspace.stepCount
-		await load()
-		return done
+		let action = Task {
+			defer { acting[billId] = nil }
+			let done = await workspace.perform(command, recorded: saved) { problems[billId] = ($0, isFiling) }
+			await load()
+			return done
+		}
+		acting[billId] = action
+		return await action.value
 	}
 }
 

@@ -225,8 +225,9 @@ struct BillFilingMenu: View {
 		guard chosen != filing else { return }
 		let name = model.bill(billId)?.nameInSentence ?? BillWords.unnamedInSentence(filing)
 		Task {
-			if await model.file(billId, as: chosen) {
-				toasts?.offerUndo(BillWords.moved(name, to: chosen), in: model.workspace, step: model.savedStep)
+			var step: Int?
+			if await model.file(billId, as: chosen, saved: { step = $0 }) {
+				toasts?.offerUndo(BillWords.moved(name, to: chosen), in: model.workspace, step: step)
 			}
 		}
 	}
@@ -236,7 +237,7 @@ struct BillFilingMenu: View {
 struct BillActiveMenu: View {
 	let card: BillCard
 	let model: BillsModel
-	@Binding var paying: String?
+	@Binding var paying: BillCard?
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var bill: BillSummary? { model.bill(card.billId) }
@@ -248,7 +249,7 @@ struct BillActiveMenu: View {
 				Button("Edit…") { Task { await model.edit(bill) } }
 				Divider()
 			}
-			Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card.billId }
+			Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card }
 			if card.canSkip {
 				Button(BillWords.skipOnce) { Task { await model.skip(card.billId) } }
 			}
@@ -280,14 +281,14 @@ struct BillCardView: View {
 	let model: BillsModel
 	let showsDetails: Bool
 	let isSelected: Bool
-	@Binding var paying: String?
+	@Binding var paying: BillCard?
 
 	private var look: BillLook { BillLook(card) }
 	private var bill: BillSummary? { model.bill(card.billId) }
 	private var canEdit: Bool { bill?.draft != nil && !model.isReadOnly }
 	private var id: String { "bill.\(card.billId)" }
 	private var isPaying: Binding<Bool> {
-		Binding(get: { paying == card.billId }, set: { if !$0, paying == card.billId { paying = nil } })
+		Binding(get: { paying?.billId == card.billId }, set: { if !$0, paying?.billId == card.billId { paying = nil } })
 	}
 
 	var body: some View {
@@ -343,7 +344,7 @@ struct BillCardView: View {
 			if card.autoPost, card.status == .upcoming {
 				AutoPostsLabel()
 			} else {
-				Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card.billId }
+				Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card }
 					.buttonStyle(.ghost)
 					.controlSize(.small)
 					.fixedSize()
@@ -355,7 +356,7 @@ struct BillCardView: View {
 		}
 		.frame(minHeight: Size.controlSmall)
 		.veritasPopover(isPresented: isPaying, arrowEdge: .bottom) {
-			BillPayPopover(card: card, model: model) { isPaying.wrappedValue = false }
+			BillPayPopover(card: paying ?? card, model: model) { isPaying.wrappedValue = false }
 		}
 	}
 

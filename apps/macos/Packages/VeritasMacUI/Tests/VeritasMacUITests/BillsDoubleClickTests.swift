@@ -45,7 +45,7 @@ struct BillsDoubleClickTests {
 			window.click(point, count: 2)
 			#expect(await window.until { toasts.current != nil }, "the toast offers Undo")
 			#expect(toasts.current?.message == "Posted Amber lamp")
-			#expect(model.actionProblem == nil, "\(model.actionProblem?.message ?? "")")
+			#expect(model.problem(for: first.billId) == nil && model.problem(for: second.billId) == nil)
 			#expect(workspace.stepCount == steps + 1)
 			#expect(try await total(workspace) == before - 1_100)
 
@@ -76,13 +76,123 @@ struct BillsDoubleClickTests {
 			async let one = model.post(card, datedToday: true)
 			async let two = model.post(card, datedToday: true)
 			#expect(await [one, two].filter(\.self).count == 1)
-			#expect(model.actionProblem == nil, "the page has nothing to explain")
+			#expect(model.problem(for: card.billId) == nil, "the page has nothing to explain")
 
 			#expect(await !model.post(card, datedToday: true), "asked again later from a card that is behind, the core refuses it")
-			#expect(model.actionProblem != nil)
+			#expect(model.problem(for: card.billId) != nil)
 			#expect(workspace.stepCount == steps + 1)
 			#expect(try await total(workspace) == before - 1_100)
 		}
+	}
+
+	/// One item saving never swallows a press on another, and each toast's Undo is its own.
+	@Test func aPostOnAnotherRowWhileTheFirstIsSavingIsKept() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace, page: .automations)
+			await model.load()
+			let first = try await add("Amber lamp", 1_100, to: model)
+			let second = try await add("Brass hinge", 2_300, to: model)
+			let (before, steps) = (try await total(workspace), workspace.stepCount)
+			var (firstStep, secondStep) = (0, 0)
+
+			async let one = model.post(first, datedToday: true) { firstStep = $0 }
+			async let two = model.post(second, datedToday: true) { secondStep = $0 }
+			#expect(await [one, two] == [true, true])
+
+			#expect(Set([firstStep, secondStep]) == [steps + 1, steps + 2])
+			#expect(try await total(workspace) == before - 1_100 - 2_300)
+			#expect(model.card(first.billId) == nil && model.card(second.billId) == nil, "the page shows both")
+		}
+	}
+
+	@Test func aConfirmedDeleteWaitsForWhatTheItemIsDoing() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace, page: .automations)
+			await model.load()
+			let card = try await add("Amber lamp", 1_100, to: model)
+			let (before, steps) = (try await total(workspace), workspace.stepCount)
+
+			async let posted = model.post(card, datedToday: true)
+			async let deleted = model.delete(card.billId)
+			async let again = model.delete(card.billId)
+			#expect(await posted)
+			#expect(await [deleted, again].filter(\.self).count == 1, "confirmed twice, deleted once")
+
+			#expect(model.bill(card.billId) == nil)
+			#expect(workspace.alert == nil)
+			#expect(workspace.stepCount == steps + 2)
+			#expect(try await total(workspace) == before - 1_100, "what it posted stays")
+		}
+	}
+
+	/// The page behind an open Mark Paid moves on to the next date, which puts the card in another section.
+	@Test func markPaidLeftOpenOnThePageNeverPaysALaterDate() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			let opened = try await add("Amber lamp", 1_100, .bill, to: model)
+			let pay = "bill.\(opened.billId).pay"
+			let window = TakeoverWindow(size: CGSize(width: 1000, height: 1400)) { BillsScreen(workspace: workspace, model: model, paying: opened) }
+			defer { window.close() }
+			#expect(await window.until { inPopover("\(pay).confirm", of: window) != nil }, "it opened")
+
+			#expect(await workspace.perform(.payBill(billId: opened.billId, occurrence: opened.date, amount: -1_100, date: model.today)))
+			let (before, steps) = (try await total(workspace), workspace.stepCount)
+			#expect(await window.until { inPopover("\(pay).problem", of: window) != nil }, "it says the date moved on")
+			#expect(model.card(opened.billId).map { $0.date > opened.date } == true)
+
+			let confirm = try #require(inPopover("\(pay).confirm", of: window))
+			_ = confirm.perform(NSSelectorFromString("accessibilityPerformPress"))
+			await window.settle(1)
+			#expect(workspace.stepCount == steps)
+			#expect(try await total(workspace) == before, "one payment, for the date it was opened for")
+		}
+	}
+
+	/// Pressed before the page has caught up, so the core refuses it, and pressed again after.
+	@Test func markPaidRefusedForItsDateNeverPaysTheNextOne() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			let opened = try await add("Amber lamp", 1_100, .bill, to: model)
+			let pay = "bill.\(opened.billId).pay"
+			let window = TakeoverWindow { LiveCard(id: opened.billId, model: model) }
+			defer { window.close() }
+			let point = try await window.middle(of: "\(pay).confirm")
+			#expect(await workspace.perform(.payBill(billId: opened.billId, occurrence: opened.date, amount: -1_100, date: model.today)))
+			let (before, steps) = (try await total(workspace), workspace.stepCount)
+			#expect(model.card(opened.billId)?.date == opened.date, "the page is behind")
+
+			window.click(point)
+			_ = try await ConfirmButtonPressTests.find("\(pay).problem", in: window)
+			#expect(await window.until { model.card(opened.billId)?.date != opened.date })
+			window.click(try await window.middle(of: "\(pay).confirm"))
+			await window.press(.return)
+			await window.settle(1)
+
+			#expect(workspace.stepCount == steps)
+			#expect(try await total(workspace) == before, "one payment, for the date it was opened for")
+		}
+	}
+
+	private struct LiveCard: View {
+		let id: String
+		let model: BillsModel
+
+		var body: some View {
+			if let card = model.card(id) { BillPayPopover(card: card, model: model) {} }
+		}
+	}
+
+	private func inPopover(_ identifier: String, of window: TakeoverWindow) -> NSObject? {
+		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
+		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
+		let popovers = NSApp.windows.filter { $0.isVisible && $0.parent === window.window }
+		return popovers.lazy.compactMap { popover in
+			_ = popover.accessibilityHitTest(CGPoint(x: popover.frame.midX, y: popover.frame.midY))
+			return popover.contentView.flatMap { ConfirmButtonPressTests.element(identifier, in: $0) }
+		}.first
 	}
 
 	@Test func doubleClickingMarkPaidPaysOnceAndOffersUndo() async throws {
@@ -104,7 +214,7 @@ struct BillsDoubleClickTests {
 			#expect(await window.until { toasts.current != nil })
 			#expect(toasts.current?.message == "Marked Amber lamp paid")
 			#expect(closes == 1)
-			#expect(model.actionProblem == nil, "\(model.actionProblem?.message ?? "")")
+			#expect(model.problem(for: card.billId) == nil)
 			#expect(workspace.stepCount == steps + 1)
 			#expect(try await total(workspace) == before - 1_100)
 			await toasts.undoCurrent()

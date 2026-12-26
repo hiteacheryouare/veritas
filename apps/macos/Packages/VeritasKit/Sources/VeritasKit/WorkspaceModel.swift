@@ -1722,7 +1722,7 @@ public final class WorkspaceModel {
 	/// A command from a sheet that shows the core's `Invalid` message beside
 	/// its own fields. Every other error is shown as `perform` shows it.
 	@discardableResult
-	public func perform(_ command: Command, retry: (@MainActor () async -> Void)? = nil, inline: (String) -> Void) async -> Bool {
+	public func perform(_ command: Command, retry: (@MainActor () async -> Void)? = nil, recorded: (Int) -> Void = { _ in }, inline: (String) -> Void) async -> Bool {
 		guard let session else { return false }
 		let before = commits.value
 		do {
@@ -1735,6 +1735,7 @@ public final class WorkspaceModel {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
+			recorded(stepCount)
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			await askAboutValuesBelowZero(after: command)

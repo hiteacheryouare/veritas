@@ -6,18 +6,21 @@ import VeritasKit
 extension BillsModel {
 	func endOfferingUndo(_ billId: String, toasts: ToastCenter?) async {
 		let name = bill(billId)?.nameInSentence
-		guard await end(billId) else { return }
-		toasts?.offerUndo(BillWords.ended(name ?? BillWords.unnamedInSentence(.bill)), in: workspace, step: savedStep)
+		var step: Int?
+		guard await end(billId, saved: { step = $0 }) else { return }
+		toasts?.offerUndo(BillWords.ended(name ?? BillWords.unnamedInSentence(.bill)), in: workspace, step: step)
 	}
 
 	func postOfferingUndo(_ card: BillCard, datedToday: Bool, toasts: ToastCenter?) async {
-		guard await post(card, datedToday: datedToday) else { return }
-		toasts?.offerUndo(BillWords.posted(card.nameInSentence), in: workspace, step: savedStep)
+		var step: Int?
+		guard await post(card, datedToday: datedToday, saved: { step = $0 }) else { return }
+		toasts?.offerUndo(BillWords.posted(card.nameInSentence), in: workspace, step: step)
 	}
 
 	func payOfferingUndo(_ card: BillCard, magnitude: Int64, date: String, toasts: ToastCenter?) async -> Bool {
-		guard await pay(card, magnitude: magnitude, date: date) else { return false }
-		toasts?.offerUndo(BillWords.markedPaid(card.nameInSentence, isIncome: card.receives), in: workspace, step: savedStep)
+		var step: Int?
+		guard await pay(card, magnitude: magnitude, date: date, saved: { step = $0 }) else { return false }
+		toasts?.offerUndo(BillWords.markedPaid(card.nameInSentence, isIncome: card.receives), in: workspace, step: step)
 		return true
 	}
 }
@@ -46,7 +49,8 @@ struct BillDialogs: ViewModifier {
 			.takeoverConfirm(item: $model.deleting, title: { BillWords.confirmDelete($0.name) }, message: { _ in BillWords.deleteMessage }) { doomed in
 				ConfirmButton(BillWords.delete(doomed.filing), role: .destructive) {
 					Task {
-						if await model.delete(doomed.id) { toasts?.offerUndo(BillWords.deleted(doomed.name), in: model.workspace, step: model.savedStep) }
+						var step: Int?
+						if await model.delete(doomed.id, saved: { step = $0 }) { toasts?.offerUndo(BillWords.deleted(doomed.name), in: model.workspace, step: step) }
 					}
 				}
 				.accessibilityIdentifier("bill.\(doomed.id).confirmDelete")

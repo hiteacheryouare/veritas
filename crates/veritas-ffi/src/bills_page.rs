@@ -1610,8 +1610,8 @@ pub(crate) mod tests {
 		assert!(!book.at("2026-12-24").coming_up[0].auto_post);
 		let editor = crate::bills::bills(&book.data, day("2026-12-24")).unwrap();
 		assert_eq!(
-			(editor[0].auto_post, editor[0].posts_itself),
-			(true, false),
+			(editor[0].auto_post, editor[0].account_problem),
+			(true, Some(crate::bills::BillAccountProblem::Closed)),
 			"set to add itself, and it can't"
 		);
 		let timeline = crate::bills::upcoming(&book.data, 7, day("2026-12-24")).unwrap();
@@ -1619,6 +1619,46 @@ pub(crate) mod tests {
 			!timeline[0].auto_post,
 			"the timeline doesn't say it posts either"
 		);
+	}
+
+	// BL-5 rule 13's four account states, each whether or not it auto-posts.
+	#[test]
+	fn the_core_says_what_is_wrong_with_a_bills_account() {
+		use crate::bills::BillAccountProblem::{Closed, Deleted, NotChosen};
+		let checking = AccountId::new("checking");
+		for auto_post in [false, true] {
+			let mut book = Book::new();
+			book.bill(
+				"pay",
+				"checking",
+				None,
+				exact(240_000),
+				monthly("2026-12-28"),
+				"2026-12-28",
+				auto_post,
+				None,
+			);
+			let problem = |book: &Book| {
+				crate::bills::bills(&book.data, day("2026-12-24")).unwrap()[0].account_problem
+			};
+			assert_eq!(problem(&book), None);
+			book.data.accounts.get_mut(&checking).unwrap().closed = true;
+			assert_eq!(problem(&book), Some(Closed));
+			book.data.accounts.get_mut(&checking).unwrap().tombstone = true;
+			assert_eq!(problem(&book), Some(Deleted));
+			book.data.accounts.remove(&checking);
+			assert_eq!(problem(&book), Some(Deleted), "gone from the budget");
+			for rule in book.data.rules.values_mut() {
+				let conditions: Vec<serde_json::Value> =
+					serde_json::from_str(&rule.conditions_json).unwrap();
+				let kept: Vec<_> = conditions
+					.into_iter()
+					.filter(|condition| condition["field"] != "account")
+					.collect();
+				rule.conditions_json = serde_json::to_string(&kept).unwrap();
+			}
+			assert_eq!(problem(&book), Some(NotChosen));
+		}
 	}
 
 	#[test]

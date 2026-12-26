@@ -142,20 +142,20 @@ struct CloseUndoToastTests {
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let card = try #require(bills.cards.first)
-			let paying = PayingBox(card.billId)
-			let window = TakeoverWindow { Color.clear.modifier(PayingFollowsCards(paying: Binding(get: { paying.id }, set: { paying.id = $0 }), model: bills)) }
+			let paying = PayingBox(card)
+			let window = TakeoverWindow { Color.clear.modifier(PayingFollowsCards(paying: Binding(get: { paying.card }, set: { paying.card = $0 }), model: bills)) }
 			defer { window.close() }
 			await window.settle(0.2)
-			#expect(paying.id == card.billId)
+			#expect(paying.card == card)
 			#expect(await bills.pause(card.billId))
-			#expect(await window.until { paying.id == nil })
+			#expect(await window.until { paying.card == nil })
 		}
 	}
 
 	@MainActor @Observable
 	final class PayingBox {
-		var id: String?
-		init(_ id: String) { self.id = id }
+		var card: BillCard?
+		init(_ card: BillCard) { self.card = card }
 	}
 
 	@Test func savingFromTheIconPickerSetsTheIconOfTheOneItWasOpenedFor() async throws {

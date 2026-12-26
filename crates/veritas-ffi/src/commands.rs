@@ -923,16 +923,28 @@ impl veritas_session::Command for Command {
 				bill_id,
 				occurrence,
 				dated_today,
-			} => {
-				let date = (!dated_today).then_some(occurrence);
-				ending(bill_id) && paying_ends(data, bill_id, occurrence, date, today)
-			}
+			} => civil_date(occurrence).is_ok_and(|occurrence| {
+				let id = ScheduleId::new(bill_id.as_str());
+				bills::post_clears_schedule_run(data, &id, occurrence, *dated_today, today)
+			}),
 			Command::PayBill {
 				bill_id,
 				occurrence,
+				amount,
 				date,
-				..
-			} => ending(bill_id) && paying_ends(data, bill_id, occurrence, Some(date), today),
+			} => civil_date(occurrence)
+				.and_then(|occurrence| Ok((occurrence, civil_date(date)?)))
+				.is_ok_and(|(occurrence, date)| {
+					let id = ScheduleId::new(bill_id.as_str());
+					bills::pay_clears_schedule_run(
+						data,
+						&id,
+						occurrence,
+						money(*amount),
+						date,
+						today,
+					)
+				}),
 			_ => false,
 		}
 	}
@@ -1291,23 +1303,6 @@ impl veritas_session::Command for Command {
 			_ => self.plan_plain(data),
 		}
 	}
-}
-
-/// Whether paying `occurrence` ends the bill. A `date` of `None` is today.
-fn paying_ends(
-	data: &BudgetData,
-	bill_id: &str,
-	occurrence: &str,
-	date: Option<&String>,
-	today: CivilDate,
-) -> bool {
-	let (Ok(occurrence), Ok(date)) = (
-		civil_date(occurrence),
-		date.map_or(Ok(today), |date| civil_date(date)),
-	) else {
-		return false;
-	};
-	veritas_rules::paying_ends(data, &ScheduleId::new(bill_id), occurrence, date, today)
 }
 
 pub(crate) fn now_ms() -> f64 {

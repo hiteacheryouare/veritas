@@ -11,13 +11,13 @@ struct BillsScreen: View {
 	@State private var model: BillsModel
 	@State private var calendar: BillCalendarModel
 	@State private var showsCalendar: Bool
-	@State private var paying: String?
+	@State private var paying: BillCard?
 	@State private var selection: String?
 	@AppStorage(BudgetPreferences.billsShowDetailsKey, store: AppPreferences.store) private var showsDetails = false
 	@State private var width: CGFloat = 0
 	@FocusState private var hasKeyFocus: Bool
 
-	init(workspace: WorkspaceModel, model: BillsModel? = nil, calendar: BillCalendarModel? = nil, showsCalendar: Bool = false, paying: String? = nil) {
+	init(workspace: WorkspaceModel, model: BillsModel? = nil, calendar: BillCalendarModel? = nil, showsCalendar: Bool = false, paying: BillCard? = nil) {
 		self.workspace = workspace
 		_model = State(initialValue: model ?? BillsModel(workspace: workspace))
 		_calendar = State(initialValue: calendar ?? BillCalendarModel(workspace: workspace))
@@ -54,8 +54,8 @@ struct BillsScreen: View {
 			return .handled
 		}
 		.onKeyPress("p") {
-			guard paying == nil, !showsCalendar, !model.isReadOnly, let selection, model.card(selection) != nil else { return .ignored }
-			paying = selection
+			guard paying == nil, !showsCalendar, !model.isReadOnly, let card = selection.flatMap(model.card) else { return .ignored }
+			paying = card
 			return .handled
 		}
 		.toolbar {

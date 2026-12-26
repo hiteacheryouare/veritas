@@ -82,20 +82,31 @@ struct BillsPageWordsTests {
 	}
 
 	@Test func aPaycheckIsNeverOfferedAutoPostAndOneThatHasItIsntMarkedReceived() {
-		func notice(_ filing: BillFiling, autoPost: Bool, postsItself: Bool) -> String {
+		func notice(_ filing: BillFiling, autoPost: Bool, _ problem: BillAccountProblem? = nil) -> String {
 			BillWords.countedTwice(BillSummary(
 				id: "pay", name: "Pay", payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil, scheduledAmount: 1_000, isIncome: true, flow: .in,
-				autoPost: autoPost, postsItself: postsItself, nextDate: nil, state: .active, status: .scheduled, draft: nil, customRule: false, filing: filing, allowedFilings: [filing]
+				autoPost: autoPost, accountProblem: problem, nextDate: nil, state: .active, status: .scheduled, draft: nil, customRule: false, filing: filing, allowedFilings: [filing]
 			))
 		}
 		for filing in [BillFiling.paycheck, .scheduled] {
-			let byHand = notice(filing, autoPost: false, postsItself: false)
+			let byHand = notice(filing, autoPost: false)
 			#expect(byHand.contains("Mark Received") && !byHand.localizedCaseInsensitiveContains("auto-post"), "BL-5 rule 7")
-			let adds = notice(filing, autoPost: true, postsItself: true)
-			let cannot = notice(filing, autoPost: true, postsItself: false)
+			let adds = notice(filing, autoPost: true)
 			#expect(adds.contains("We add") && !adds.contains("Mark Received"))
-			#expect(!cannot.contains("We add") && !cannot.contains("Mark Received"), "its account is closed or gone, so nothing is added")
-			#expect(Set([byHand, adds, cannot]).count == 3)
+			#expect(byHand != adds)
+
+			let unchosen = notice(filing, autoPost: true, .notChosen)
+			#expect(unchosen == notice(filing, autoPost: false, .notChosen), "nothing posts either way")
+			#expect(unchosen.contains("the forecast leaves it out") && !unchosen.contains("twice"), "a schedule with no account isn't in the forecast")
+			#expect(!unchosen.contains("Mark Received"), "the core refuses it")
+			for problem in [BillAccountProblem.deleted, .closed] {
+				let (stopped, waiting) = (notice(filing, autoPost: true, problem), notice(filing, autoPost: false, problem))
+				for text in [stopped, waiting] {
+					#expect(text.contains("forecast still expects") && text.contains("twice") && !text.contains("Mark Received"))
+				}
+				#expect(stopped.contains("automatically"), "only the automatic posting stops: Post Today still adds it to a closed account")
+				#expect(!waiting.contains("automatically") && !waiting.contains("add"))
+			}
 		}
 	}
 

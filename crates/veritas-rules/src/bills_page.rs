@@ -300,17 +300,36 @@ pub fn amount_range(budget: &BudgetData, id: &ScheduleId) -> Option<AmountRange>
 	}
 }
 
+/// Why nothing posts by itself to a schedule's account (BL-5 rule 13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountProblem {
+	NotChosen,
+	/// Deleted, or missing from the budget.
+	Deleted,
+	Closed,
+}
+
+/// `None` for a live, open account, and for a rule that can't be read.
+pub fn account_problem(budget: &BudgetData, id: &ScheduleId) -> Option<AccountProblem> {
+	let facts = facts(budget.schedules.get(id)?, budget)?;
+	let Some(account) = facts.account else {
+		return Some(AccountProblem::NotChosen);
+	};
+	match budget.accounts.get(&account) {
+		Some(account) if account.tombstone => Some(AccountProblem::Deleted),
+		Some(account) => account.closed.then_some(AccountProblem::Closed),
+		None => Some(AccountProblem::Deleted),
+	}
+}
+
 /// BL-6's auto-posting: Actual's service posts only for a live account that
 /// isn't closed (`lc/server/schedules/app.ts:687-695`).
 pub fn auto_posting(budget: &BudgetData, id: &ScheduleId) -> bool {
-	let Some(schedule) = budget.schedules.get(id) else {
-		return false;
-	};
-	schedule.posts_transaction
-		&& facts(schedule, budget)
-			.and_then(|facts| facts.account)
-			.and_then(|account| budget.accounts.get(&account).cloned())
-			.is_some_and(|account| !account.tombstone && !account.closed)
+	budget.schedules.get(id).is_some_and(|schedule| {
+		schedule.posts_transaction
+			&& facts(schedule, budget).is_some()
+			&& account_problem(budget, id).is_none()
+	})
 }
 
 /// BL-6 rule 2: the bill's unpaid dates through `through`, oldest first. When

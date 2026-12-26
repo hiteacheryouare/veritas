@@ -47,7 +47,7 @@ struct RealCoreBillsTests {
 			// Paid with an edited amount and date posts that row through the rules.
 			let due = try #require(model.overview?.needsYou.first { $0.billId == phone.id }, "a bill due today needs you")
 			let paidOn = try Self.day(today, plus: -1)
-			#expect(await model.pay(due, magnitude: 4_321, date: paidOn), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.pay(due, magnitude: 4_321, date: paidOn), "\(model.problem(for: phone.id) ?? "")")
 			let posted = try await budget.fromDisk { session in
 				try Self.rows(session, schedule: phone.id)
 			}
@@ -57,7 +57,7 @@ struct RealCoreBillsTests {
 
 			// Skip moves the next date on.
 			let before = try #require(model.bill(power.id)?.nextDate)
-			#expect(await model.skip(power.id), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.skip(power.id), "\(model.problem(for: power.id) ?? "")")
 			let after = try #require(model.bill(power.id)?.nextDate)
 			#expect(after > before)
 
