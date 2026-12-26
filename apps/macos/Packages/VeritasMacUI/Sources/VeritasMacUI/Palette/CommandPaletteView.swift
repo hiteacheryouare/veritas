@@ -162,7 +162,6 @@ private struct PaletteRow: View {
 		case .perform(.moveMoney): "arrow.left.arrow.right"
 		case .perform(.newBill): "calendar.badge.plus"
 		case .perform(.manageTags): "tag"
-		case .perform(.askMoNee): "text.bubble"
 		case .perform(.connectAIApp): "app.connected.to.app.below.fill"
 		case .perform(.copySnapshot): "doc.on.doc"
 		case .perform(.pasteAIReply): "doc.on.clipboard"

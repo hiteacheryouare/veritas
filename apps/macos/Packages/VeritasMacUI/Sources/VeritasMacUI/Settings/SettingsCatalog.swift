@@ -9,7 +9,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 	case nudges
 	case backups
 	case importExport
-	case assistant
+	case magicMoney
 
 	var id: String { rawValue }
 
@@ -22,7 +22,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "party.popper"
 		case .backups: "externaldrive"
 		case .importExport: "arrow.left.arrow.right"
-		case .assistant: MagicMoneyWords.symbol
+		case .magicMoney: MagicMoneyWords.symbol
 		}
 	}
 
@@ -35,13 +35,8 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "Celebrations & nudges"
 		case .backups: "Backups"
 		case .importExport: "Import & export"
-		case .assistant: MagicMoneyWords.title
+		case .magicMoney: MagicMoneyWords.title
 		}
-	}
-
-	/// On a Mac with no assistant of its own, the assistant group is only about other AI apps.
-	func summary(hasAssistant: Bool) -> String {
-		self == .assistant && !hasAssistant ? "Let other AI apps on this Mac read this budget." : summary
 	}
 
 	var summary: String {
@@ -53,7 +48,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule, snapshots, and the budgets this Mac keeps a copy of."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
-		case .assistant: "Let Mo Nee answer questions about your budget, and let AI apps on this Mac read it."
+		case .magicMoney: "Let AI apps on this Mac read this budget."
 		}
 	}
 }
@@ -132,8 +127,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
 		SettingsEntry(group: .nudges, title: "Reset All Hints", keywords: "tour coach marks tips first time show again onboarding", target: "nudges.hints"),
-		SettingsEntry(group: .assistant, title: "Let Mo Nee answer questions about your budget", keywords: "mo nee magic money assistant chat ai llm model on off enable", target: "assistant.toggle"),
-		SettingsEntry(group: .assistant, title: "Let AI apps on this Mac read this budget", keywords: "magic money other ai apps claude chatgpt mcp share access connect read", target: "assistant.bridge")
+		SettingsEntry(group: .magicMoney, title: "Let AI apps on this Mac read this budget", keywords: "magic money ai assistant apps claude chatgpt mcp share access connect read", target: "magicMoney.access")
 	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }
 
 	/// Every word of the query has to start a word in an entry's title, keywords or group.

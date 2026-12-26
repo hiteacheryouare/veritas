@@ -97,7 +97,7 @@ pub struct ProposalUnresolved {
 	pub asked: String,
 	/// Every item with that exact name. Empty when none has it.
 	pub choices: Vec<ProposalChoice>,
-	/// Up to 3 close names when none matched (AI-3.7).
+	/// Up to 3 close names when none matched (CLS-13.2).
 	pub closest: Vec<String>,
 }
 

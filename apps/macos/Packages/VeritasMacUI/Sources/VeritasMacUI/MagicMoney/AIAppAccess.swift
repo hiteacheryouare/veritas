@@ -27,7 +27,7 @@ struct AIAppAccessToggle: View {
 			} else {
 				GroupedRows {
 					LabeledRow(Self.title) { toggle }
-						.settingsTarget("assistant.bridge")
+						.settingsTarget("magicMoney.access")
 				}
 			}
 			if let reason = bridge.unavailableReason {
@@ -172,8 +172,8 @@ struct AIAppAccessDetails: View {
 	}
 }
 
-/// Settings › Magic Money › AI apps: the switch, and the way to Connect, where the setup lives.
-struct OtherAIAppsSettingsView: View {
+/// Settings › Magic Money: the switch, and the way to Connect, where the setup lives.
+struct MagicMoneySettingsView: View {
 	let model: WorkspaceModel
 
 	var body: some View {

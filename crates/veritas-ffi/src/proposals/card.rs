@@ -510,7 +510,7 @@ pub(super) fn build<B: Backend>(
 				card.warnings.push(
 					OVERBUDGETED
 						.replace("{amount}", &money_text(data, -b.to_budget))
-						.replace("{month}", &crate::periods::month_year(*shown_month)),
+						.replace("{month}", &veritas_forecast::month_name(*shown_month)),
 				);
 			}
 		}

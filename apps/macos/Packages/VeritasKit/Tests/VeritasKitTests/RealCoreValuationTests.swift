@@ -4,31 +4,22 @@ import VeritasCore
 @testable import VeritasKit
 
 /// VT-10 and VT-22's Swift half against the real core on all-features: a
-/// house valued twice moves net worth, and nothing the assistant or Wrapped
-/// calls spending or income. Wrapped's redacted story never shows E5.
+/// house valued twice moves net worth, and nothing Wrapped or Spending by
+/// category calls spending or income. Wrapped's redacted story never shows E5.
 @MainActor
 struct RealCoreValuationTests {
 	static let today = "2026-12-05"
 
-	private func context(_ budget: RealBudget) throws -> AssistantContext {
-		AssistantContext(queries: try #require(budget.workspace.readOnlyQueries), format: budget.workspace.format, today: Self.today)
-	}
-
 	private struct Answers: Equatable {
-		let spendingThisYear: String
-		let spendingLastMonth: String
-		let incomeThisYear: String
+		let spending: CategoryBreakdown
 		let totalIn: Int64
 		let totalOut: Int64
 	}
 
 	private func answers(_ budget: RealBudget) async throws -> Answers {
-		let context = try context(budget)
 		let report = try #require(await budget.workspace.report { try await $0.wrapped(year: 2026, today: Self.today) })
 		return Answers(
-			spendingThisYear: try await SpendingTool(context: context).call(arguments: .init(period: "this year")),
-			spendingLastMonth: try await SpendingTool(context: context).call(arguments: .init(period: "last month")),
-			incomeThisYear: try await IncomeTool(context: context).call(arguments: .init(period: "this year")),
+			spending: try #require(await budget.workspace.report { try await $0.spendingByCategory(first: "2026-01-01", last: Self.today) }),
 			totalIn: report.totalIn,
 			totalOut: report.totalOut
 		)
@@ -50,7 +41,7 @@ struct RealCoreValuationTests {
 	@Test func aValuedHouseChangesNoSpendingOrIncomeAnswer() async throws {
 		try await RealBudget.with { budget in
 			let before = try await answers(budget)
-			#expect(before.spendingThisYear.hasPrefix("Spending, 2026: "), "\(before.spendingThisYear)")
+			#expect(before.spending.expenseTotal > 0)
 			try await valuedHouse(budget)
 			let after = try await answers(budget)
 			#expect(after == before, "VT-10: a valuation is never spending or income")

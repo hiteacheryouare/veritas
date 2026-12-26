@@ -248,17 +248,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 
 	/// Net Profit for each month in the range and for the whole range (R-REP-2).
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport
-	/// Net Profit for inclusive `YYYY-MM-DD` dates, with group totals (R-AI-1).
-	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod
-	/// The assistant's budget habits (R-AI-1, AI-10), computed in the core.
-	func budgetHabits(today: String) async throws -> BudgetHabits
-	/// The assistant's budget room and habits from one snapshot (R-AI-1, AI-14.4).
-	func adviceFigures(today: String) async throws -> AdviceFigures
-	/// Whether the user's question may go to a tool that reads a period (AI-6.17).
-	func periodGuard(question: String) async throws -> PeriodGuard
-	/// Which read-only tool answers the question, or `.unrouted` for the model (AI-15).
-	func assistantRoute(question: String, today: String) async throws -> AssistantRoute
-	/// Net Profit's Expenses by category for inclusive dates (R-AI-1, AI-12), ranked and summed in the core.
+	/// Net Profit's Expenses by category for inclusive dates, ranked and summed in the core.
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown
 	/// Assets, liabilities and net worth at each month's end (R-REP-5).
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth]

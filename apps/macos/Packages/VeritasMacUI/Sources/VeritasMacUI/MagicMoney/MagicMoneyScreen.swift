@@ -2,18 +2,14 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Everything AI in one section: Ask Mo Nee, Connect an AI app, and the
-/// Suggestions AI apps send back. The toolbar's segmented control switches them.
+/// Everything AI in one section: connecting an AI app, and the Suggestions
+/// it sends back. The toolbar's segmented control switches them.
 struct MagicMoneyScreen: View {
 	let workspace: WorkspaceModel
-	let conversation: AskConversation
 
 	var body: some View {
 		Group {
 			switch workspace.magicMoneyTab {
-			case .ask:
-				AskView(workspace: workspace, conversation: conversation, layout: .page)
-					.containerIdentifier("magicMoney.ask")
 			case .connect:
 				ConnectPage(workspace: workspace)
 			case .suggestions:
@@ -25,7 +21,7 @@ struct MagicMoneyScreen: View {
 	}
 }
 
-/// Ask, Connect and Suggestions, in Magic Money's toolbar.
+/// Connect and Suggestions, in Magic Money's toolbar.
 struct MagicMoneyTabs: View {
 	@Bindable var model: WorkspaceModel
 

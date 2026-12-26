@@ -8,7 +8,6 @@ import VeritasKit
 struct SettingsPopup: View {
 	@Bindable var model: WorkspaceModel
 	private let firstGroup: SettingsGroup
-	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
 	@State private var group = SettingsGroup.appearance
 	@State private var query = ""
 	@State private var pendingTarget: String?
@@ -24,12 +23,6 @@ struct SettingsPopup: View {
 
 	private var groups: [SettingsGroup] {
 		SettingsGroup.allCases
-	}
-
-	private var hasAssistant: Bool {
-		guard let assistant else { return false }
-		if case .unavailable = assistant.availability { return false }
-		return true
 	}
 
 	private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -141,7 +134,6 @@ struct SettingsPopup: View {
 
 	private var results: some View {
 		let hits = SettingsCatalog.search(query, groups: groups, format: model.format, hasCurrency: model.overview?.currencyCode != nil)
-			.filter { assistant != nil || $0.target != "assistant.toggle" }
 		return ScrollView {
 			VStack(spacing: Spacing.s2) {
 				if hits.isEmpty {
@@ -152,7 +144,7 @@ struct SettingsPopup: View {
 						.accessibilityIdentifier("settings.noResults")
 				} else {
 					ForEach(hits) { result in
-						SettingsResultRow(group: result.group, title: result.title, detail: result.target == nil ? result.group.summary(hasAssistant: hasAssistant) : result.group.title) {
+						SettingsResultRow(group: result.group, title: result.title, detail: result.target == nil ? result.group.summary : result.group.title) {
 							show(result.group, target: result.target)
 						}
 						.accessibilityIdentifier("settings.result.\(result.id)")
@@ -203,13 +195,8 @@ struct SettingsPopup: View {
 			.settingsPage()
 		case .importExport:
 			ImportExportSettingsView(model: model)
-		case .assistant:
-			VStack(spacing: 0) {
-				if let assistant {
-					AssistantSettingsView(settings: assistant)
-				}
-				OtherAIAppsSettingsView(model: model)
-			}
+		case .magicMoney:
+			MagicMoneySettingsView(model: model)
 		}
 	}
 
@@ -226,7 +213,7 @@ struct SettingsPopup: View {
 		model.isSettingsShown = false
 	}
 
-	/// A menu item such as Magic Money › AI Settings… opens Settings on its row.
+	/// A menu item such as Magic Money › Magic Money Settings… opens Settings on its row.
 	private func openRequestedTarget() {
 		guard model.isSettingsShown, let target = model.settingsTarget else { return }
 		model.settingsTarget = nil

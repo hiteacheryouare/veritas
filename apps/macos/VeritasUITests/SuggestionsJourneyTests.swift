@@ -96,7 +96,7 @@ final class SuggestionsJourneyTests: XCTestCase {
 		app.screen("budget").click()
 		app.typeKey(",", modifierFlags: .command)
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
-		app.buttons["settings.group.assistant"].click()
+		app.buttons["settings.group.magicMoney"].click()
 		XCTAssertTrue(app.checkBoxes["settings.bridge"].waitForExistence(timeout: 5))
 		app.buttons["settings.bridge.setUp"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["magicMoney.connect"].firstMatch.waitForExistence(timeout: 5))

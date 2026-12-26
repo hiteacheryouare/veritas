@@ -310,7 +310,7 @@ The register (`NSTableView`) is separate. A single row the user adds or deletes 
 - An amount field's text while typing, and its expression preview.
 - The figures in a row being edited, until Return or Tab commits.
 - The register: scrolling, paging in, sorting, filtering, searching.
-- Anything during live resize: the window, the sidebar divider, the inspector divider.
+- Anything during live resize: the window, the sidebar divider.
 - The balance graph's hover readout and crosshair. They track the pointer one to one.
 - A dragged card while the pointer is down.
 - Charts on first appearance outside Wrapped. A chart that draws itself in on every visit gets old by the third visit.
@@ -412,7 +412,6 @@ Screens never write a duration, a curve or a spring. They name a preset.
 | `.motion(_:value:)` | Animates changes to `value` with a named motion, honoring Reduce Motion |
 | `.motionTransition(_:)` | Inserts and removes the view with a `MotionTransition`. The transition carries its own animation, so no container animation is needed |
 | `Motion.perform(_:_:)` | Replaces `withAnimation`, takes a named motion |
-| `Motion.performInAppKit(_:_:)` | `perform` for a change AppKit animates itself, such as the split view's sidebar showing or hiding. Where `perform` would change it at once, this runs a zero-length animation, because AppKit makes room for a sidebar that shows without animation by widening the window |
 | `.valueChange(_:)` | A money figure's cross-fade. Never a digit roll |
 | `.shown(_:)` | Fades only the view's opacity, so nothing else changing alongside it animates |
 | `.holdsHeight(whileChanging:)` | Holds a sheet's height at the outgoing step's while the step fades out (`leave`), then drops it in one jump. A taller step is not held, and Reduce Motion skips the hold |

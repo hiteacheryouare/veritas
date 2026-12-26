@@ -174,7 +174,7 @@ pub struct Unresolved {
 	pub asked: String,
 	/// Several exact name matches, as (id, label).
 	pub candidates: Vec<(String, String)>,
-	/// No exact match: up to 3 close names (AI-3.7).
+	/// No exact match: up to 3 close names (CLS-13.2).
 	pub closest: Vec<String>,
 }
 
@@ -326,7 +326,7 @@ impl Resolver<'_> {
 		self.entries(kind).iter().any(|(known, _, _)| known == id)
 	}
 
-	/// The id wins; a missing or unknown id falls back to the name (AI-3.6).
+	/// The id wins; a missing or unknown id falls back to the name (CLS-13.1).
 	/// A pick settles what neither could.
 	fn reference(&mut self, slot: Slot, kind: Kind, reference: &Ref) -> Option<String> {
 		if let Some(id) = reference.id.as_deref()

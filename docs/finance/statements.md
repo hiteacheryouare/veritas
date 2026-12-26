@@ -537,3 +537,19 @@ Income of 100000 in June 2025 and 100000 in July 2025, nothing else.
 - July 2025: the range is July 2025 to June 2026, titled "FY 2026". Income 100000.
 - Sum of the two fiscal years: 100000 + 100000 = 200000. Calendar 2025 (January start) for the same data: 200000. The totals match, and each row landed in exactly one year.
 - Changing the setting from July to January while "FY 2026" is open with anchor July 2025: the report becomes "2025", which holds both rows, income 200000.
+
+## ST-14 Spending by envelope, ranked (moved from the retired assistant spec, 2026-12-26)
+
+The core read `spendingByCategory` ranks the Expenses section of Net Profit for a range.
+
+- **ST-14.1** **Which categories.** Every line of the Expenses section for the range (CLS-6, ST-1) is a candidate, so the lines add up to `expense_total`. Hidden, archived and closed-goal categories are included and labeled (ST-1.3, ST-10.3). A category of kind `debt_principal` or `savings` appears only for rows that are `expense` rows (CLS-4 row 14). Income, internal transfers, card payments, off-budget accounts' own rows, debt paydown and savings are not in the section, so they are not here. Rows with no category are one line, Uncategorized, which can be negative (CLS-4 row 15). A category line whose total is 0 is left out and is not counted in Everything else.
+- **ST-14.2** **Order and limit.** Categories go by amount, largest first, with a negative last. Ties go to the CLS-13.1 key, then to the category id. When there are at most 6, all are shown. When there are more than 6, the first 5 are shown, then Everything else, which carries how many were left out (always at least 2) and their exact sum. Uncategorized, when it is not 0, is always its own last line, outside the limit: it is the one line the person has to act on, so it is never folded away (Ryan, 2026-11-23).
+- **ST-14.3** **Reconciliation.** Every figure is an integer in minor units, summed in the core with checked arithmetic, so an overflow is an error and never a wrong figure. Nothing is divided. The shown lines, Everything else and Uncategorized equal `expense_total` to the cent, negative lines included. Signs follow CLS-6: money out is positive.
+- **ST-14.4** **Worked examples (tests, cents).**
+  1. **More than 6 lines.** Rent 150000, Groceries 41200 (hidden), Utilities 12000, Gas 10000, Dining out 5000, Fun Money 4500, Gifts 2500. Total 225200. Five shown: 218200. Everything else (2) = 7000. 218200 + 7000 = 225200.
+  2. **Exactly 6.** Example 1 without Gifts: total 222700, all six shown, no Everything else.
+  3. **A negative line.** 100000, 90000, 80000, 70000, 60000, 50000 and Dining out -8000. Total 442000. Five shown: 400000. Everything else (2) = 42000.
+  4. **Uncategorized and deleted.** Groceries 41200, Gas 10000, Dining out 5000, (deleted) Old Gym 1200, Uncategorized -4000. Four shown, then Uncategorized. Total 53400.
+  5. **Ties.** Coffee 5000 and Dining out 5000 tie at the fifth and sixth places of seven. `coffee` is before `dining out`, so Coffee is shown.
+  6. **Zero line.** A purchase and its equal refund in the range net to 0, and the line is left out.
+  7. **Uncategorized outside the limit.** Example 1 plus 3000 uncategorized: total 228200, the same five, Everything else 7000, then Uncategorized 3000.

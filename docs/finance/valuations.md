@@ -59,7 +59,7 @@ Decided by Ryan on 2026-12-05: (1) the user types today's value, Veritas books t
 
 ## VAL-5 Reports
 
-- **VAL-5.1 Never in flow figures.** Valuations are `adjustment` or `starting_balance` rows, so they are in none of `income_total`, `expense_total`, `net_profit`, `debt_paydown`, `savings_total`, `net_cash_flow` or `unreviewed_total` (CLS-6), in the Income statement, Spending by envelope, Income vs expense, the tax summary, Wrapped's Total in, Total out and Net, or the assistant's spending and income answers.
+- **VAL-5.1 Never in flow figures.** Valuations are `adjustment` or `starting_balance` rows, so they are in none of `income_total`, `expense_total`, `net_profit`, `debt_paydown`, `savings_total`, `net_cash_flow` or `unreviewed_total` (CLS-6), in the Income statement, Spending by envelope, Income vs expense, the tax summary or Wrapped's Total in, Total out and Net.
 - **VAL-5.2 No label on the flow screens.** The Net Profit screen, Net cash flow and the Income statement show nothing about valuations: no line, no note, no footnote (ST-10.1: no note on any line except Unreviewed transfers). They appear in the Owner's equity statement (VAL-5.4), the Balance sheet and the account's own history.
 - **VAL-5.3 Balance sheet.** The balance of a valued account on date `D` is ST-2's: real rows dated on or before `D` plus derived rows dated on or before `D`. A valuation dated after `D` never changes the sheet for `D`. The account line carries a muted caption "Updated {date}", the date of the latest valuation on or before `D`, with the year when it is not `D`'s year. An account with no valuation on or before `D` has no caption. The caption prints in the balance sheet PDF, so a reader of the printed page can see how old a value is.
 - **VAL-5.4 Owner's equity.** Line E5's formula is unchanged: the sum of `amount` for kind `adjustment`, source `offbudget_revaluation`, which now includes derived rows. Its label is **"Changes in asset value"** (replacing the label "Off-budget revaluations", which names the formula, not the screen). It shows one line in the column and lists its rows by account on drilldown (ST-1.6), derived rows are shown with the payee text "Value update". It is hidden when 0, as ST-4 says. A negative amount is in parentheses (ST-3). A value update on an account with no earlier rows is E3, not E5 (VAL-4.2).
@@ -167,11 +167,10 @@ Compatibility is the spec: Actual's balances are Actual's, and a file Veritas wr
 - **VAL-12.6 Reconcile.** Reconcile on a valued account counts derived rows in the cleared balance and does not lock them. No reconciliation adjustment is offered. A difference is fixed with Update Value. The reconcile bar shows: "Update Value sets the whole balance, so uncleared transactions can still leave a difference."
 - **VAL-12.7 Undo names.** Undo names are Title Case: "Update Value", "Update Values", "Edit Value", "Delete Value", and "Set Account Type" when the first value sets the account's kind (V-15).
 
-## VAL-13 Wrapped and the assistant
+## VAL-13 Wrapped
 
 - **VAL-13.1 Wrapped net-worth change** (FC-8) carries E5 in its optional breakdown, labeled "Changes in asset value" with the signed amount. It is a report field and nothing more (Wrapped copy rule 1 to 4): no cause, no word of earning or return. The report also carries `assets_past_update_at_end`, the count of valued accounts with a cadence that were overdue on the period's last day, using the cadence settings in force today, and the screen may write "{n} asset values were past their update date at year end." only from that field. Redacted mode shows no E5 line: an amount cannot appear (R-WRAP-2) and no share is shown for it (VAL-9.3). The Net-worth change share itself is unchanged.
 - **VAL-13.2 Month-end net worth (N1)** includes the steps (VAL-6.3). Nothing is added.
-- **VAL-13.3 The assistant (AI-*)** has no valuation tool in v1. Its spending, income, category and budget answers are unaffected (VAL-5.1). It never describes a valuation as income, spending, earnings or a return, and AI-11.2 bans investment advice. If a net worth tool is added later, its figure is ST-2's, its breakdown label is "Changes in asset value", and the answer is grounded in tool output (AI-1.6).
 
 ## VAL-14 Tax
 
@@ -244,7 +243,7 @@ January: `savings_total` 20000, `net_cash_flow` -20000, `net_profit` 0. ST-6: 50
 | VT-7 | V-5: first valuation on an empty account is `starting_balance` (E3), not E5 |
 | VT-8 | Valuation before the account's first row, in the future, below 0, on a budget account, on a closed account: each refused with its own text |
 | VT-9 | An account with kind = Asset and a negative balance (V-7) stays eligible and keeps its ST-9 sidebar group. On the date the balance is below 0 the Balance sheet lists it as a liability by ST-2 (V-7: CAR -3,000 on 2028-02-10), and net worth is unchanged. |
-| VT-10 | No valuation figure in `income_total`, `expense_total`, `net_profit`, `net_cash_flow`, `unreviewed_total`, Spending by envelope, Income vs expense, Wrapped Total in and Total out, the assistant's spending and income answers, or the tax summary (VAL-5.1, VAL-14) |
+| VT-10 | No valuation figure in `income_total`, `expense_total`, `net_profit`, `net_cash_flow`, `unreviewed_total`, Spending by envelope, Income vs expense, Wrapped Total in and Total out, or the tax summary (VAL-5.1, VAL-14) |
 | VT-11 | Balance sheet for a past date ignores a later valuation; the "Updated {date}" caption is the latest valuation on or before the date |
 | VT-12 | A chart series has no point between two valuations that is not a real balance (no interpolation) |
 | VT-13 | Forecast holds valued accounts flat and shows the VAL-7.2 line, including the overdue count |

@@ -1,6 +1,6 @@
-//! Category and group name matching (docs/finance/assistant.md AI-3.6 and
-//! AI-3.7): the one copy of the name key that the assistant, the core's
-//! ranking and proposal references share.
+//! Category and group name matching (docs/finance/classification.md CLS-13):
+//! the one copy of the name key that the core's ranking, the migration and
+//! proposal references share.
 
 use std::cmp::Ordering;
 
@@ -195,7 +195,7 @@ const LATIN_FOLDS: &[(char, &str)] = &[
 /// letters, and the IPA Extensions lowercase forms of Extended-B capitals, to
 /// their base letters (`LATIN_FOLDS`), and combining marks
 /// (U+0300 to U+036F) dropped. Other scripts are lowercased only.
-pub fn fold(name: &str) -> String {
+fn fold(name: &str) -> String {
 	let mut folded = String::with_capacity(name.len());
 	for c in name.chars().flat_map(char::to_lowercase) {
 		if ('\u{0300}'..='\u{036F}').contains(&c) {
@@ -233,7 +233,7 @@ fn singular(word: &str) -> String {
 
 const ARTICLES: [&str; 3] = ["the", "my", "our"];
 
-/// AI-3.6's name key: the words, with a leading "the", "my" or "our"
+/// CLS-13.1's name key: the words, with a leading "the", "my" or "our"
 /// dropped when other words follow.
 pub fn name_key(name: &str) -> String {
 	let mut words = words(name);
@@ -253,7 +253,7 @@ pub struct NameCandidate {
 	pub group: Option<String>,
 }
 
-/// What a name matched (AI-3.6, AI-3.7).
+/// What a name matched (CLS-13).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NameMatch {
 	/// Exactly one exact key match.
@@ -267,7 +267,7 @@ pub enum NameMatch {
 const MAXIMUM_SUGGESTIONS: usize = 3;
 const MAXIMUM_EDITS: usize = 2;
 
-/// AI-3.6: resolves a name the user typed to one candidate, or says why not.
+/// CLS-13.1: resolves a name the user typed to one candidate, or says why not.
 pub fn match_name(wanted: &str, all: &[NameCandidate]) -> NameMatch {
 	let candidates: Vec<&NameCandidate> = all
 		.iter()
@@ -335,7 +335,7 @@ pub fn match_name(wanted: &str, all: &[NameCandidate]) -> NameMatch {
 	}
 }
 
-/// AI-3.7: names that start with, hold, or are held by what was asked; then
+/// CLS-13.2: names that start with, hold, or are held by what was asked; then
 /// any other name at most 2 edits away. Within a tier, fewest edits first,
 /// then the name ignoring case. Each name once, at most 3.
 fn closest(asked: &str, candidates: &[&NameCandidate]) -> Vec<String> {

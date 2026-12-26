@@ -559,34 +559,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gatedCancellable { try await session.cashFlow(first: first, last: last, cancel: $0) }
 	}
 
-	func budgetHabits(today: String) async throws -> BudgetHabits {
-		let session = session
-		return try await gated { try session.budgetHabits(today: today) }
-	}
-
-	func adviceFigures(today: String) async throws -> AdviceFigures {
-		let session = session
-		return try await gated { try session.adviceFigures(today: today) }
-	}
-
-	func periodGuard(question: String) async throws -> PeriodGuard {
-		let session = session
-		return try await gated { try session.periodGuard(question: question) }
-	}
-
-	func assistantRoute(question: String, today: String) async throws -> AssistantRoute {
-		let session = session
-		return try await gated { try session.assistantRoute(question: question, today: today) }
-	}
-
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
 		let session = session
 		return try await gatedCancellable { try await session.spendingByCategory(first: first, last: last, cancel: $0) }
-	}
-
-	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod {
-		let session = session
-		return try await gatedCancellable { try await session.netProfitPeriod(first: first, last: last, cancel: $0) }
 	}
 
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn {

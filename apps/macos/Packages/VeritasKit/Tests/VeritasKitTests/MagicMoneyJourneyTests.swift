@@ -5,7 +5,7 @@ import VeritasCore
 
 /// Suggestions arriving the two ways a person gets them, an AI app's MCP
 /// inbox and a pasted reply, decided one change at a time on the real core,
-/// with the wand's count following along.
+/// with the sidebar's count following along.
 @MainActor
 @Suite(.timeLimit(.minutes(5)))
 struct MagicMoneyJourneyTests {
@@ -75,7 +75,7 @@ struct MagicMoneyJourneyTests {
 		try #require(model.detail?.cards.first { $0.changeId == id })
 	}
 
-	@Test func aSuggestionFromTheInboxIsDecidedOneChangeAtATimeAndTheWandCountsDown() async throws {
+	@Test func aSuggestionFromTheInboxIsDecidedOneChangeAtATimeAndTheSidebarCountsDown() async throws {
 		try await withWindow { workspace, root in
 			let bridge = try #require(workspace.bridge)
 			for _ in 0..<200 where bridge.budgetId == nil { try await Task.sleep(for: .milliseconds(25)) }
@@ -90,7 +90,7 @@ struct MagicMoneyJourneyTests {
 			try Data(suggestion(id, title: "Tidy November", changes: Self.threeChanges).utf8).write(to: inbox.appending(path: "tidy.json"))
 			await bridge.takeInInbox()
 			#expect(try FileManager.default.contentsOfDirectory(atPath: inbox.path(percentEncoded: false)).isEmpty, "the inbox file was taken in")
-			#expect(await pendingChanges(workspace, settleAt: 3) == 3, "the wand counts every change waiting for a decision")
+			#expect(await pendingChanges(workspace, settleAt: 3) == 3, "the sidebar counts every change waiting for a decision")
 
 			let model = ProposalsModel(workspace: workspace, pasteboard: RecordingPasteboard())
 			await model.load()
@@ -114,7 +114,7 @@ struct MagicMoneyJourneyTests {
 			#expect(workspace.overview?.undoName == "Dismiss Change")
 
 			await model.reject(income)
-			#expect(workspace.pendingProposalChanges == 0, "the wand's count is gone once every change is decided")
+			#expect(workspace.pendingProposalChanges == 0, "the count in the sidebar is gone once every change is decided")
 
 			await workspace.undo()
 			await workspace.undo()
@@ -125,7 +125,7 @@ struct MagicMoneyJourneyTests {
 		}
 	}
 
-	@Test func aPastedReplyAndAnInboxFileAddUpOnTheWand() async throws {
+	@Test func aPastedReplyAndAnInboxFileAddUpInTheSidebar() async throws {
 		try await withWindow { workspace, root in
 			let bridge = try #require(workspace.bridge)
 			for _ in 0..<200 where bridge.budgetId == nil { try await Task.sleep(for: .milliseconds(25)) }
@@ -173,52 +173,5 @@ struct MagicMoneyJourneyTests {
 			#expect(try self.card(model, "c1").state == .approved)
 			#expect(try await budgeted(workspace, F.groceries) == 50_000)
 		}
-	}
-}
-
-/// Ask when the Apple Intelligence plug-in is missing or won't load, as with
-/// the ad-hoc build's Team ID refusal: Mo Nee reads as unable to run, says
-/// to reinstall, and never offers a Turn On that can't work.
-@MainActor
-struct AskWithoutItsPlugInTests {
-	let scratch = URL.temporaryDirectory.appending(path: "veritas-ask-plugin-\(UUID().uuidString)", directoryHint: .isDirectory)
-	let suite = "veritas-ask-plugin-\(UUID().uuidString)"
-
-	/// A `VeritasAI.bundle` whose executable is not a Mach-O file, so `Bundle.load` refuses it.
-	private func brokenBundle() throws -> URL {
-		let bundle = scratch.appending(path: "VeritasAI.bundle", directoryHint: .isDirectory)
-		let macOS = bundle.appending(path: "Contents/MacOS", directoryHint: .isDirectory)
-		try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
-		let info: [String: Any] = ["CFBundleExecutable": "VeritasAI", "CFBundleIdentifier": "app.veritas.Veritas.ai", "CFBundlePackageType": "BNDL"]
-		try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: bundle.appending(path: "Contents/Info.plist"))
-		try Data("not a library".utf8).write(to: macOS.appending(path: "VeritasAI"))
-		return bundle
-	}
-
-	@Test(arguments: ["missing", "broken bundle", "broken dylib"])
-	func moNeeThatWasOnSaysItCantRunAndHowToFixIt(plugIn: String) throws {
-		let defaults = try #require(UserDefaults(suiteName: suite))
-		defer {
-			defaults.removePersistentDomain(forName: suite)
-			try? FileManager.default.removeItem(at: scratch)
-		}
-		try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-		let url: URL = switch plugIn {
-		case "missing": scratch.appending(path: "Nowhere/VeritasAI.bundle")
-		case "broken bundle": try brokenBundle()
-		default: scratch.appending(path: "libVeritasAIPlugin.dylib")
-		}
-		if plugIn == "broken dylib" { try Data("not a library".utf8).write(to: url) }
-		defaults.set(true, forKey: AssistantSettings.storageKey)
-
-		let settings = AssistantSettings(defaults: defaults, availability: PluginAvailability(plugin: AssistantPlugin(url: url)))
-		#expect(settings.availability == .unavailable(.pluginDidNotLoad))
-		#expect(!settings.isOn && !settings.offersPanel, "Ask shows its can't-run page, not a chat that can't answer")
-		#expect(!settings.canTurnOn, "no Turn On button that would fail again")
-		#expect(settings.availability?.explanation == "We couldn't start Apple Intelligence because part of the app didn't load. Reinstall Veritas to put it back.")
-
-		settings.isOn = true
-		#expect(!settings.isOn)
-		#expect(defaults.bool(forKey: AssistantSettings.storageKey), "the person's choice is kept for when the plug-in comes back")
 	}
 }

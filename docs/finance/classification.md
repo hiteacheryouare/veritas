@@ -143,8 +143,6 @@ For a period, summing over rows with `leg != mirror`:
 
 One function in `veritas-reports`: `classify(row, context) -> { kind, leg, source?, flags }`. `context` carries account budget flags, category effective kinds, the pair lookup and the reconciliation markers. Reports, the Sankey, statements, tax buckets, forecasts and Wrapped call it and never read `is_income` or `offbudget` themselves. A report that decides for itself what counts as spending is a blocker in review.
 
-The on-device assistant's answers (spending, income, category and budget figures) are specified in assistant.md (AI-n). They use these figures and decide nothing themselves.
-
 ## CLS-8 Worked examples
 
 Master scenario (used again in statements.md). Accounts: CHK Checking (on), VISA Visa (on, liability), SAV Savings (off), LOAN Car Loan (off, liability), BRK Brokerage (off), CAR Car asset (off), CD Emergency CD (off, opened Jan 15). Opening balances at 2026-12-31: CHK 200000, VISA 0, SAV 500000, LOAN -980000, BRK 1000000, CAR 0, CD does not exist yet.
@@ -369,3 +367,14 @@ Actual's currency table gives each currency its `decimalPlaces` (`reference/actu
   - **Refusals.** A read-only budget is refused. The core reads `numberFormat` and `currencySymbolPosition` as text, and a value that is not one of the five formats or not `before`/`after` is refused as `Invalid` and writes nothing. The shell can send only the listed values.
   - **Example (USD, stored `123456`).** The defaults read `$1,234.56`. `dot-comma` reads `$1.234,56`. Hide decimal places reads `$1,235`, rounded half away from zero by CLS-12.3. Symbol position `after` with the space on reads `1,234.56 $`, the space a narrow no-break space. All four together read `1.235 $`. Each is its own undo step, and four undos return `$1,234.56`.
   - **Example (USD, decimals hidden, ties and signs).** `123450` reads `$1,235`, the tie going away from zero. `-123450` reads `−$1,235` with a true minus (U+2212), the tie going away from zero too. `123449` reads `$1,234`. `-20` reads `$0` with no minus, because it rounds to zero. **Example (JPY).** `150050` reads `¥1,501` with Hide decimal places on or off.
+
+## CLS-13 Matching names (moved from the retired assistant spec, 2026-12-26)
+
+One key decides whether two category or group names are the same. The migration (MIG-4.2 S3, MIG-6.2), the proposal references (D87) and the ranking in ST-14 all use it.
+
+- **CLS-13.1** **The key.** Both the asked name and each candidate name become a key the same way: fold case and accents, read `&` as `and`, treat any run of characters that is not a letter or digit as a word break, drop a leading `the`, `my` or `our`, then make each word singular (`ies` to `y` for words over 4 letters, otherwise drop a trailing `s`, but not `ss`, for words over 3 letters). On the asked name only, a trailing `category`, `categories`, `envelope` or `envelopes` narrows the match to categories (envelopes), `group` narrows it to groups, and `<name> in <group>` narrows it to that group's category.
+  - **Exactly one exact key match:** that is the one meant.
+  - **More than one exact match, of any mix:** none is chosen, and the person picks.
+  - **No exact match:** none is chosen, and the closest names are offered (CLS-13.2).
+  - **Examples (tests).** "the Groceries envelope" and "food envelope" narrow to the categories Groceries and Food, as "food category" does.
+- **CLS-13.2** **Closest names.** At most 3, from the candidates ranked in tiers: (1) the candidate key starts with the asked key, (2) it contains it, (3) the asked key contains the candidate key, (4) any other candidate, kept only if its edit distance (Levenshtein, on keys) from the asked key is at most 2. Within a tier, sort by edit distance, then by name ignoring case. A name appears once. The core never guesses which one was meant.

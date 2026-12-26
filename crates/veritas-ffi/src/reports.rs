@@ -1006,7 +1006,7 @@ impl Session {
 	}
 
 	/// Net Profit for any inclusive `YYYY-MM-DD` range, with the income and
-	/// expense sections totalled by category group (R-AI-1).
+	/// expense sections totalled by category group.
 	pub async fn net_profit_period(
 		&self,
 		first: String,

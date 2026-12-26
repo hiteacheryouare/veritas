@@ -2,19 +2,8 @@ import Foundation
 import VeritasCore
 import VeritasKit
 
-/// Test queries that don't exercise AI-6.17 let every question through.
-extension ReadOnlyBudgetQueries {
-	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
-	func assistantRoute(question: String, today: String) async throws -> AssistantRoute { .unrouted }
-	func readOnlyKind() async throws -> ReadOnlyKind? { nil }
-	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { [] }
-	func bills(today: String) async throws -> [BillSummary] { [] }
-}
-
 /// No-op settings calls for test sessions that don't exercise them.
 extension BudgetSession {
-	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
-	func assistantRoute(question: String, today: String) async throws -> AssistantRoute { .unrouted }
 	func backupStatus() async throws -> BackupStatus { .none }
 	func setBackupFolder(_ folder: URL?) async throws {}
 	func backUpNow(today: String) async throws {}
@@ -74,9 +63,6 @@ extension BudgetSession {
 		CategoryHistory(transactions: 0, budgetedMonths: 0, taxBucket: nil)
 	}
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport { throw FfiError.Cancelled }
-	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod { throw FfiError.Cancelled }
-	func budgetHabits(today: String) async throws -> BudgetHabits { throw FfiError.Cancelled }
-	func adviceFigures(today: String) async throws -> AdviceFigures { throw FfiError.Cancelled }
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw FfiError.Cancelled }
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth] { [] }
 	func cashFlow(first: Month, last: Month) async throws -> [CashFlowColumn] { [] }

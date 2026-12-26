@@ -95,7 +95,7 @@ struct SpanPicker<Span: Hashable>: View {
 	let id: String
 	var label = "Range"
 	/// A report's toolbar shows the range as a menu, so the report's own
-	/// actions still fit at 1280 points wide next to the sidebar and Ask.
+	/// actions still fit at 1280 points wide next to the sidebar.
 	var showsAllChoices = false
 	let choose: (Span) -> Void
 

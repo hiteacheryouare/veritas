@@ -1566,10 +1566,9 @@ fn flow_figures(session: &Session) -> FlowFigures {
 }
 
 /// VT-10, VAL-5.1 and VAL-14: every flow figure, Income vs expense,
-/// Spending by category, Wrapped's Total in and Total out, the assistant's
-/// category breakdown and the tax summary are the same with and without the
-/// valuations, while the equity statement moves by exactly the derived rows.
-/// The assistant's own tools and the Swift card are not reachable from here.
+/// Spending by category, Wrapped's Total in and Total out and the tax summary
+/// are the same with and without the valuations, while the equity statement
+/// moves by exactly the derived rows.
 #[test]
 fn no_valuation_figure_reaches_a_flow_report_vt10() {
 	let scratch = Scratch::new("flows");

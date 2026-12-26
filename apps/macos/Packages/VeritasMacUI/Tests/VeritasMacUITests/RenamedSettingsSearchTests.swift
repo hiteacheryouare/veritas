@@ -7,8 +7,7 @@ struct RenamedSettingsSearchTests {
 		("Working copies on this Mac", "backups.budgets"),
 		("Remind me about bills", "nudges.bills"),
 		("Show tour", "nudges.tour"),
-		("Reset all hints", "nudges.hints"),
-		("Answer questions about your budget", "assistant.toggle")
+		("Reset all hints", "nudges.hints")
 	])
 	func aSettingsTitleFromBeforeTheRewriteStillFindsItsControl(_ oldTitle: String, _ target: String) {
 		let results = SettingsCatalog.search(oldTitle, groups: SettingsGroup.allCases)

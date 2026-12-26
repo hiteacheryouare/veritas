@@ -132,7 +132,7 @@ impl Problem {
 }
 
 /// A reference to something in the budget: an id, a name, or both. The id
-/// wins; a name is matched only when the id is missing or unknown (AI-3.6).
+/// wins; a name is matched only when the id is missing or unknown (CLS-13.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ref {
 	pub id: Option<String>,

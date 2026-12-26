@@ -2,10 +2,7 @@
 
 mod account_type;
 mod accounts;
-mod advice;
 mod ai_snapshot;
-mod assistant;
-mod assistant_route;
 mod bills;
 mod bills_page;
 mod blocking;
@@ -24,16 +21,14 @@ mod imports;
 mod migration;
 mod money;
 mod monte_carlo;
-mod names;
 mod off_budget_flip;
 mod paycheck_bill;
-mod period_guard;
-mod periods;
 mod proposals;
 mod records;
 mod reports;
 mod rules;
 mod session;
+mod spending;
 mod statements;
 #[cfg(test)]
 mod tag_tests;
@@ -179,6 +174,7 @@ pub use rules::{
 	RuleSource, RuleSplitLine, RuleStage, RuleValue, RuleValueKind, rule_choices,
 };
 pub use session::{ChangeListener, Session};
+pub use spending::{CategoryBreakdown, EverythingElse};
 pub use statements::{IncomeStatement, StatementEntity, StatementGroup};
 pub use tax_setup::{
 	TaxBucketChange, TaxCategoryBucket, TaxSetup, TaxTagChange, TaxTagMapping, TaxTagMeaning,
