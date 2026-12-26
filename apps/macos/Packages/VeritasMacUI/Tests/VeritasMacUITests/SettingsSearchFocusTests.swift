@@ -7,6 +7,8 @@ import VeritasKit
 /// Ryan saw the search field flicker each time he picked a group in Settings:
 /// the click gave focus to the card, and the card handed it back a moment later,
 /// so the field's caret and ring went out and came back.
+/// CI runs this in its own process: another suite's window that opens on a text
+/// field takes the text editor SwiftUI shares between windows.
 @MainActor
 @Suite(.serialized)
 struct SettingsSearchFocusTests {
@@ -21,22 +23,31 @@ struct SettingsSearchFocusTests {
 		let editor = try #require(window.window.firstResponder)
 		let field = searchFieldPixels(in: window)
 		#expect(!field.isEmpty)
+		var moves: [String] = []
+		let watching = window.window.observe(\.firstResponder, options: [.old, .new]) { _, change in
+			MainActor.assumeIsolated {
+				moves.append("\(change.oldValue.map { String(describing: $0) } ?? "nil") to \(change.newValue.map { String(describing: $0) } ?? "nil")")
+			}
+		}
+		defer { watching.invalidate() }
 
 		for row in [1, 3, 2] {
 			let page = contentPixels(in: window)
 			click(CGPoint(x: 220, y: 150 + CGFloat(row) * 34), in: window)
-			var lost = 0, redrawn = 0
+			var redrawn = 0
 			let end = ContinuousClock.now + .milliseconds(700)
 			while ContinuousClock.now < end {
 				window.host.layoutSubtreeIfNeeded()
-				if window.window.firstResponder !== editor { lost += 1 }
 				if changes(searchFieldPixels(in: window), field) > Self.caret { redrawn += 1 }
 				try await Task.sleep(for: .milliseconds(8))
 			}
 			#expect(contentPixels(in: window) != page, "row \(row) opened its group")
-			#expect(lost == 0, "row \(row): the field kept its focus")
+			#expect(moves.isEmpty, "row \(row): the field kept its focus")
+			#expect(window.window.firstResponder === editor)
 			#expect(redrawn == 0, "row \(row): the field drew the same on every frame, its blinking caret aside")
 		}
+		window.window.makeFirstResponder(nil)
+		#expect(!moves.isEmpty, "a lost focus is recorded")
 	}
 
 	/// More bytes than a caret changes as it blinks. The flicker changed over 5,000.
