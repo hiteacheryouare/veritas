@@ -56,6 +56,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 	public var keywords: [String] {
 		switch self {
 		case .moveMoney: ["Transfer"]
+		case .newPaycheck: ["New Income"]
+		case .newScheduledTransaction: ["Schedule a Payment", "One-Time Payment"]
 		case .connectAIApp: ["MCP"]
 		case .copySnapshot: ["Copy snapshot for AI", "Share with an AI", "Export for AI"]
 		case .pasteAIReply: ["Paste a reply"]

@@ -6,6 +6,7 @@ import Testing
 struct DelightWordsTests {
 	private static let titlePools: [String: [String]] = [
 		"bills": DelightWords.Empty.billsTitles,
+		"scheduled transactions": DelightWords.Empty.scheduledTitles,
 		"goals": DelightWords.Empty.goalsTitles,
 		"suggestions": DelightWords.Empty.suggestionsTitles,
 		"what-ifs": DelightWords.Empty.whatIfsTitles,

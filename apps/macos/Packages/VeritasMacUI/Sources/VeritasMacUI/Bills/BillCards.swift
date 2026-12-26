@@ -248,12 +248,12 @@ struct BillActiveMenu: View {
 			}
 			Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card.billId }
 			if card.canSkip {
-				Button(isScheduled ? BillWords.skipOnce : "Skip") { Task { await model.skip(card.billId) } }
+				Button(BillWords.skipOnce) { Task { await model.skip(card.billId) } }
 			}
 			if let date = card.postsFor, date != model.today {
 				Button(BillWords.postFor(date)) { Task { await model.postNow(card.billId, datedToday: false) } }
 			}
-			Button(isScheduled ? BillWords.postNow : "Post Today") { postToday() }
+			Button(BillWords.postToday) { postToday() }
 			Divider()
 			if !isScheduled, let bill, bill.draft != nil {
 				Button("Edit…") { Task { await model.edit(bill) } }
@@ -383,7 +383,7 @@ struct PostTodayConfirm: ViewModifier {
 
 	func body(content: Content) -> some View {
 		content.takeoverConfirm(card.map { BillWords.postTodayConfirm($0.date, isIncome: $0.receives) } ?? "", isPresented: $isPresented) {
-			ConfirmButton("Post Today") {
+			ConfirmButton(BillWords.postToday) {
 				guard let card else { return }
 				Task { await model.postNow(card.billId, datedToday: true) }
 			}

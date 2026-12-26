@@ -43,7 +43,7 @@ struct BillEditor: View {
 		TakeoverDialog(title) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if let id = editing.id, let bill = model.bill(id), BillsModel.warnsOfDoubleCount(bill), !model.dismissedCountedTwice.contains(id) {
-					Notice(.info, BillWords.countedTwice) { model.dismissedCountedTwice.insert(id) }
+					Notice(.info, BillWords.countedTwice(bill.filing)) { model.dismissedCountedTwice.insert(id) }
 						.accessibilityIdentifier("billEditor.countedTwice")
 				}
 				if editing.fixedParts {
@@ -86,7 +86,7 @@ struct BillEditor: View {
 					}
 				}
 				.buttonStyle(.secondary)
-				.help("Gives this bill back the name and icon it had before the upgrade.")
+				.help("Puts back the name and icon it had before the upgrade.")
 				.accessibilityIdentifier("billEditor.revertUpgrade")
 				Spacer()
 			}

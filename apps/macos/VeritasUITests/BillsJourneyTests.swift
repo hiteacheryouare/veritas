@@ -93,7 +93,7 @@ final class BillsJourneyTests: XCTestCase {
 		let music = element(app, "bill.music")
 		XCTAssertTrue(music.waitForExistence(timeout: 5))
 		app.menuButtons["bill.music.more"].click()
-		app.menuItems["Skip"].click()
+		app.menuItems["Skip Once"].click()
 		XCTAssertTrue(waitUntil { music.label.contains("Dec 15") }, "skipped to its next date: \(music.label)")
 	}
 

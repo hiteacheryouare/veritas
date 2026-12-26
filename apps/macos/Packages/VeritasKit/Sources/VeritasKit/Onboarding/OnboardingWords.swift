@@ -103,7 +103,7 @@ public enum OnboardingWords {
 		public static func cannotRead(_ text: String) -> String { "We can't read \"\(text)\" as an amount." }
 
 		public static let nextPayday = "When's the next payday?"
-		public static let nextPaydayLine = "Pick the day the money reaches your account, or leave this off and we'll choose a date for the bill."
+		public static let nextPaydayLine = "Pick the day the money reaches your account, or leave this off and we'll choose one."
 		public static let picksNextPayday = "Pick the date"
 		public static let cannotCheckPayday = "We couldn't check that date. Try a different one."
 
@@ -122,7 +122,7 @@ public enum OnboardingWords {
 			}
 			let movedForWeekend = dates.first != dates.shown
 			let weekend: String? = if movedForWeekend, let firstPayday, let shown {
-				"\(firstPayday.formatted(monthAndDay)) is a \(firstPayday.formatted(.dateTime.weekday(.wide))), so the bill is due the Friday before, \(shown.formatted(monthAndDay))."
+				"\(firstPayday.formatted(monthAndDay)) is a \(firstPayday.formatted(.dateTime.weekday(.wide))), so the paycheck is expected the Friday before, \(shown.formatted(monthAndDay))."
 			} else {
 				nil
 			}
@@ -134,7 +134,7 @@ public enum OnboardingWords {
 				: "then on \(days(dates.days)) of each month"
 			}
 			let due = shown.map { $0.formatted(weekdayAndDay) } ?? dates.shown
-			return [lastDay, weekend, "The bill is first due \(due), \(then)."].compactMap(\.self).joined(separator: " ")
+			return [lastDay, weekend, "Your next paycheck is expected \(due), \(then)."].compactMap(\.self).joined(separator: " ")
 		}
 
 		static func lastDayInstead(of day: Int) -> String {

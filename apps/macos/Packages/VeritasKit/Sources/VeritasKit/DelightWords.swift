@@ -49,16 +49,17 @@ public enum DelightWords {
 	public enum Empty {
 		public static let billsTitles = [
 			"Rent day isn't on here yet.",
-			"No bills on the calendar.",
-			"No bills yet."
+			"No bills or paychecks yet.",
+			"Payday isn't on here yet."
 		]
 		public static let billsMessage = "Add the rent, the phone bill or your paycheck, and you'll see what's left to pay and what's still coming in."
 
 		public static let scheduledTitles = [
 			"Nothing scheduled yet.",
-			"No transactions waiting."
+			"No scheduled transactions yet.",
+			"Nothing lined up for later."
 		]
-		public static let scheduledMessage = "Schedule a transaction you'll make once, or a move to savings that repeats, and it shows up here."
+		public static let scheduledMessage = "Schedule a payment you'll make once, like new tires for the car, or a move to savings that repeats, and it waits here until its date."
 
 		public static let goalsTitles = [
 			"Something to save up for? 🎯",

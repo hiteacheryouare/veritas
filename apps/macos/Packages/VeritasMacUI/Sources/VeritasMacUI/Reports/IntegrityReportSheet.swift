@@ -90,7 +90,7 @@ private struct FindingRows: View {
 		case "categories", "category_mapping", "veritas_category_meta", "veritas_category_emoji": "In envelopes"
 		case "category_groups": "In envelope groups"
 		case "payees", "payee_mapping": "In payees"
-		case "schedules", "veritas_schedule_meta": "In bills"
+		case "schedules", "veritas_schedule_meta": "In bills, paychecks and scheduled transactions"
 		case "rules": "In rules"
 		case "zero_budgets", "reflect_budgets": "In the budget"
 		case "veritas_goal": "In goals"

@@ -183,7 +183,7 @@ struct WorkspaceView: View {
 			add("backupFolderUnavailableBanner", .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)
 		}
 		if model.overview?.scheduleProblem != nil {
-			add("scheduleBanner", .warning, "We couldn't add the bills and paychecks that auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action(BillWords.show(.bills)) { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
+			add("scheduleBanner", .warning, "We couldn't add the transactions set to auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action(BillWords.show(.bills)) { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
 		}
 		if let overview = model.overview, let problem = overview.snapshotProblem {
 			add("snapshotBanner", .warning, SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), happened: today, action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }, lasts: .untilItChanges)
