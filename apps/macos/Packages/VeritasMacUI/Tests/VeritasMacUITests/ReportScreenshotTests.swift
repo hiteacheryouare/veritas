@@ -48,14 +48,22 @@ struct ReportScreenshotTests {
 		try render(DashboardScreen(workspace: workspace, model: model), named: "dashboard-editing", size: CGSize(width: 1200, height: 860))
 	}
 
-	@Test func widgetConfig() async throws {
+	@Test func cardEditorAndGallery() async throws {
 		let workspace = await workspace()
 		let model = DashboardModel(workspace: workspace)
 		await model.load()
 		let salary = try #require(model.sheet?.cards.first { $0.id == "salary" })
-		try render(WidgetConfigSheet(card: salary, reports: [], names: model.names, style: .commaDot) { _ in }, named: "widget-config-summary")
-		let notes = try #require(model.sheet?.cards.first { $0.id == "notes" })
-		try render(WidgetConfigSheet(card: notes, reports: [], names: model.names, style: .commaDot) { _ in }, named: "widget-config-text")
+		let spending = try #require(model.sheet?.cards.first { $0.id == "spending" })
+		let went = try #require(model.sheet?.cards.first { $0.kind == .moneyWent })
+		for (card, name) in [(salary, "summary"), (spending, "spending"), (went, "money-went")] {
+			let editor = CardEditorModel(workspace: workspace, card: card, kind: try #require(card.kind))
+			await editor.load()
+			try render(CardEditor(model: editor, reports: []) { _ in true }, named: "card-editor-\(name)", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
+		}
+		let sheet = try #require(model.sheet)
+		let gallery = CardGalleryModel(workspace: workspace, sheet: sheet, reports: await model.customReports())
+		for choice in gallery.choices { await gallery.draw(choice) }
+		try render(CardGallery(model: gallery, add: { _ in }, customize: { _ in }), named: "card-gallery", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
 	}
 
 	@Test func standardReports() async throws {
@@ -64,7 +72,7 @@ struct ReportScreenshotTests {
 			let model = CustomReportsModel(workspace: workspace, thisMonth: Self.november)
 			await model.load()
 			await model.show(.standard(kind))
-			try render(CustomReportsScreen(workspace: workspace, model: model), named: "standard-\(kind.rawValue)", size: CGSize(width: 1200, height: 820))
+			try render(CustomReportPane(model: model) { _ in }, named: "standard-\(kind.rawValue)", size: CGSize(width: 1200, height: 820))
 		}
 	}
 
@@ -73,16 +81,16 @@ struct ReportScreenshotTests {
 		let model = CustomReportsModel(workspace: workspace, thisMonth: Self.november)
 		await model.load()
 		await model.show(.custom(id: "spending"))
-		try render(CustomReportsScreen(workspace: workspace, model: model), named: "custom-report", size: CGSize(width: 1200, height: 820))
+		try render(CustomReportPane(model: model) { _ in }, named: "custom-report", size: CGSize(width: 1200, height: 820))
 		await model.edit()
 		model.draft?.settings.totalMode = false
 		model.draft?.settings.graphType = "StackedBarGraph"
 		model.draft?.conditions = [RuleCondition(field: .category, op: .isNot, value: .id(id: "rent")), RuleCondition(field: .amount, op: .gt, value: .amount(amount: 2_000))]
 		await model.refreshPreview()
-		try render(CustomReportsScreen(workspace: workspace, model: model), named: "custom-report-editing", size: CGSize(width: 1340, height: 1000))
+		try render(ReportEditor(model: model), named: "custom-report-editing", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
 		model.cancelEditing()
 		await model.startNew()
-		try render(CustomReportsScreen(workspace: workspace, model: model), named: "custom-report-new", size: CGSize(width: 1340, height: 1000))
+		try render(ReportEditor(model: model), named: "custom-report-new", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
 	}
 
 	@Test func drilldown() async throws {

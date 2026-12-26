@@ -1,15 +1,16 @@
 import Testing
-@testable import VeritasMacUI
+import VeritasKit
 
 struct DashboardDeleteConfirmTests {
-	@Test func anEmptyDashboardSaysNothingAboutWidgets() {
-		#expect(DashboardScreen.deleteMessage(widgets: 0) == nil)
+	@Test func anEmptyDashboardSaysNothingAboutCards() {
+		#expect(ReportCardWords.deletePageMessage(cards: 0) == nil)
 	}
 
-	@Test func oneWidgetIsSingular() {
-		#expect(DashboardScreen.deleteMessage(widgets: 1) == "Its 1 widget goes with it.")
+	@Test func oneCardIsSingular() {
+		#expect(ReportCardWords.deletePageMessage(cards: 1) == "Its 1 card goes with it.")
 	}
 
-	@Test func severalWidgetsArePlural() {
-		#expect(DashboardScreen.deleteMessage(widgets: 2) == "Its 2 widgets go with it.")	}
+	@Test func severalCardsArePlural() {
+		#expect(ReportCardWords.deletePageMessage(cards: 2) == "Its 2 cards go with it.")
+	}
 }

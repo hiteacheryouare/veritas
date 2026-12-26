@@ -160,7 +160,7 @@ struct ClippedTextTests {
 	}
 
 	/// Pages still being rebuilt, whose shortened labels are fixed there.
-	static let beingRebuilt: Set<Screen> = [.reports, .bills]
+	static let beingRebuilt: Set<Screen> = [.bills]
 
 	/// The rest of these tests expect nothing, so this one proves the detector sees something.
 	@Test func whatIsCutOffIsFound() async throws {
@@ -214,7 +214,7 @@ struct ClippedTextTests {
 	@Test func nothingIsCutOffInTheSidebarOrSettings() async throws {
 		try await Self.withLongNames { workspace in
 			var problems = try await Self.problems("sidebar", SidebarView(model: workspace), width: Size.sidebar, leastName: 48)
-			for group in SettingsGroup.allCases where group != .assistant {
+			for group in SettingsGroup.allCases where group != .magicMoney {
 				problems += try await Self.problems("Settings, \(group.rawValue)", SettingsPopup(model: workspace, group: group), width: TakeoverSize.large.width, height: 1_600)
 			}
 			#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
