@@ -1268,12 +1268,13 @@ A 340 wide window, hugging its content, centered. Top to bottom, `space-3` apart
 │             Veritas             │ the wordmark, 34 tall
 │          [version]              │ body, text-secondary
 │                                 │ 28
-│      ❋ Lattice & Company        │ the full wordmark, 156 wide
+│      ❋  Lattice & Company       │ the horizontal logo, 232 wide
+│                                 │ 16
 │          [copyright]            │ caption, text-tertiary
 └─────────────────────────────────┘
 ```
 
-- **The full wordmark,** rosette and full name together, 156 wide: never the rosette alone, and never the name set in our font. It is `LatticeLockup`, one color, `text-primary`: near black in light and near white in dark, as `design/brand/lattice/` draws the two. The ampersand is lighter, 40% in light and 75% in dark. No accent and no shadow.
-- Clear space around it is at least the height of its letters. It isn't a button.
+- **The horizontal logo,** the rosette with the full name on one line, 232 wide so it sits flush with the copyright line under it: never the rosette alone, and never the name set in a font. At that width the rosette's lines are 1 pt and the letters' thinnest strokes just under half a point, as they were on the two-line logo. It is `LatticeLockup`, one color, `text-primary`: near black in light and near white in dark, as `design/brand/lattice/` draws the two. The ampersand is lighter, 40% in light and 75% in dark. No accent and no shadow. The two-line logo, `LatticeStackedLockup`, is only for a space too narrow for this one.
+- Clear space around it is at least the height of its capitals. It isn't a button.
 - VoiceOver: one image, "Lattice & Company".
 - Increase Contrast draws the ampersand at full strength. Nothing else changes.
