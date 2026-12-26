@@ -1343,6 +1343,36 @@ fn a_bill_revert_brings_back_the_replaced_name_and_icon() {
 	);
 }
 
+#[test]
+fn a_bill_revert_keeps_a_picture_uploaded_since() {
+	let mut budget = bill_budget();
+	let pay = ScheduleId::new("pay");
+	schedule(&mut budget, "pay", Some("Paycheck"), "work", 310_000, None);
+	budget.data.schedule_meta.insert(
+		pay.clone(),
+		veritas_domain::ScheduleMeta {
+			icon: Some("💵".to_owned()),
+			..Default::default()
+		},
+	);
+	let rows = budget.apply(TODAY, &tick(&["bill:pay"])).unwrap();
+	budget.commit(&rows);
+	let meta = budget.data.schedule_meta.get_mut(&pay).unwrap();
+	(meta.icon, meta.image) = (None, Some(vec![1, 2, 3]));
+
+	let RevertPlan::Rows { rows, .. } = budget.revert(TODAY, "bill:pay", None, false) else {
+		panic!("a bill reverts in one step")
+	};
+	budget.commit(&rows);
+
+	let meta = &budget.data.schedule_meta[&pay];
+	assert_eq!(meta.image, Some(vec![1, 2, 3]));
+	assert_eq!(
+		meta.icon, None,
+		"an icon would show in place of the picture"
+	);
+}
+
 // MIG-1
 
 #[test]
