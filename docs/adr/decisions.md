@@ -465,13 +465,6 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 - **Decision:** Ryan approved "Budget check" as the name people see for the invariant audit. Code and contracts keep `IntegrityReport` and `AuditFailed`. Supersedes that part of D55.
 - **Date:** 2026-12-21
 
-## Process
-
-### D90. Do contract PRs still need an Architect sign-off?
-- **Options:** keep the Architect line on `contract` PRs / the reviewer checks the contract and its consumers
-- **Decision:** The reviewer checks it. The merge bar no longer requires an `architect` line on any PR (PR #230), so the `architect-authored` label and D42/D48 have nothing left to decide. Work lands in milestone chunks: the Coverage Cowboy tests first, then one fix round, then the reviewer and the cowboy confirm the same head. Only real bugs and data-safety gaps block a merge; other findings go to the next chunk. Fred still signs `finance` PRs.
-- **Date:** 2026-12-16
-
 ### D93. What changes in grievance round 4?
 
 - **Decision (Ryan, 2026-12-25):**
@@ -483,4 +476,11 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - The forecast no longer suggests or applies budget amounts.
   - The website sells the app and financial empowerment, never the zero-sum method, and never names a competitor.
   - Opus 5.5 writes all user-facing copy.
-- **Supersedes:** the on-device assistant parts of D87, R-AI-1, and R-BILL-5's "income can be a bill".
+- **Supersedes:** the on-device assistant parts of D87, D11, R-AI-1, R-FC-3, and R-BILL-5's "income can be a bill".
+
+## Process
+
+### D90. Do contract PRs still need an Architect sign-off?
+- **Options:** keep the Architect line on `contract` PRs / the reviewer checks the contract and its consumers
+- **Decision:** The reviewer checks it. The merge bar no longer requires an `architect` line on any PR (PR #230), so the `architect-authored` label and D42/D48 have nothing left to decide. Work lands in milestone chunks: the Coverage Cowboy tests first, then one fix round, then the reviewer and the cowboy confirm the same head. Only real bugs and data-safety gaps block a merge; other findings go to the next chunk. Fred still signs `finance` PRs.
+- **Date:** 2026-12-16

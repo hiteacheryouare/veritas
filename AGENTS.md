@@ -48,8 +48,8 @@ Branches: work happens on `ws/<name>` branches and merges into `dev` with a merg
 - **Move budget:** reassigning budgeted money between envelopes. Not a transaction.
 - **Move money:** a paired transfer between two accounts.
 - **Goal:** an envelope with a target, a lifecycle and an archive.
-- **Bill:** money you expect to leave your accounts, usually on a repeat.
-- **Paycheck:** income you expect. It is not a bill.
+- **Bill:** money you expect to leave your accounts on a repeat. A one-time payment is a scheduled transaction unless the person files it as a bill.
+- **Paycheck:** income you expect on a repeat. It is not a bill. One-time income is a scheduled transaction unless the person files it as a paycheck.
 - **Automation:** a rule, or a transaction scheduled for later. An Actual schedule becomes a bill, a paycheck or a scheduled transaction.
 - **Archive:** hide without touching history.
 - **Debt paydown:** the principal part of a debt payment.

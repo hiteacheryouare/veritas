@@ -59,7 +59,7 @@ Use the glossary in PLAN.md §5.4 exactly. The ones agents get wrong:
 | Envelope | category, in the budget UI |
 | Bill (money leaving your accounts) | schedule, recurring rule, or income |
 | Paycheck (income you expect) | income bill |
-| Automation (a rule or a scheduled transaction) | bill, for a one-time or non-bill schedule |
+| Automation (a rule or a scheduled transaction) | bill, unless the person filed it as one |
 | Archive | delete, for anything with history |
 | Debt paydown | spending, for principal |
 | Magic Money | AI features, Proposals, AI integration |
@@ -95,23 +95,23 @@ Emoji: never more than one in a line, never in place of a word, never in a headi
 | Another Veritas window is sharing this budget with AI apps. | AI apps can't reach this budget right now because macOS blocked the shared folder. |
 | Backup failed. | We couldn't back up "Household" to Backups on Samsung T7, because the drive isn't connected. Connect it, or choose another folder. |
 
-## Before You Ship a Line
-
-1. Would the reader lose anything they need if it were deleted?
-2. Is every number and claim true in the code today?
-3. Read it out loud. Does it sound like the friend at the kitchen table, or like a bank's help center?
-
 ## How Much to Say
 
-The same page serves someone opening their first budget and someone who has kept books for ten years. Every page keeps one layout, and the experience setting changes only what starts open.
+The same page serves someone opening their first budget and someone who has kept books for ten years. Every page keeps one layout, and the experience setting changes only what starts open and whether explanations show.
 
 - Lead with the one thing most people came for. Detail sits one click away, under a plain label.
-- A term a newcomer wouldn't know gets explained where it first appears, for people who told us they're new. Everyone else sees the page without it.
+- A term a newcomer wouldn't know gets explained where it first appears, for people who told us they're new. Everyone else doesn't see the explanation.
 - Three facts at one text size is a list nobody reads. Pick the one that matters and make the rest quieter or move them.
 - Say what a thing is. Never define it by what it isn't, or by which other report it doesn't match.
 
 ## The Website
 
-- Sell the app and what it lets someone do with their own money. Budgeting method belongs in Learn.
+- Sell the app and what it lets someone do with their own money. Financial empowerment is the theme, never the vocabulary. Budgeting method belongs in Learn.
 - Never name or allude to another budgeting app on a marketing page. Import guides may name the app they import from.
 - Actual is one of the formats we import and export. It is never a selling point.
+
+## Before You Ship a Line
+
+1. Would the reader lose anything they need if it were deleted?
+2. Is every number and claim true in the code today?
+3. Read it out loud. Does it sound like the friend at the kitchen table, or like a bank's help center?
