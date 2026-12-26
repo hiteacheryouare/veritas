@@ -30,7 +30,10 @@ struct BillsScreen: View {
 		ScrollViewReader { scroller in
 			page(scroller)
 		}
-		.loads(!model.hasLoaded || (showsCalendar && !calendar.hasLoaded), failure: model.failure, in: workspace) { await model.load() }
+		.loads(!model.hasLoaded || (showsCalendar && !calendar.hasLoaded), failure: model.failure ?? (showsCalendar ? calendar.failure : nil), in: workspace) {
+			await model.load()
+			if showsCalendar { await calendar.load() }
+		}
 		.overlay {
 			if isBare { emptyState.accessibilityIdentifier("bills.empty") }
 		}

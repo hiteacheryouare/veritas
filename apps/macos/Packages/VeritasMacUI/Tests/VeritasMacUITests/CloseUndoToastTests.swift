@@ -88,6 +88,47 @@ struct CloseUndoToastTests {
 		}
 	}
 
+	/// The confirm closes in the same turn its button runs, so the delete can't read which one was asked about afterwards.
+	@Test func confirmingADeleteDeletesTheOneAskedAboutAndOffersUndo() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let bill = try #require(bills.bills.first { $0.state == .active })
+			let toasts = ToastCenter.held()
+			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: bills)).environment(toasts) }
+			defer { window.close() }
+			bills.deleting = bill.id
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.5)
+
+			try await ConfirmButtonPressTests.press("bill.\(bill.id).confirmDelete", in: window)
+
+			#expect(await window.until { toasts.current != nil }, "the toast offers Undo")
+			#expect(bills.bill(bill.id) == nil)
+			#expect(toasts.current?.message.contains(bill.shownName) == true)
+			await toasts.undoCurrent()
+			await bills.load()
+			#expect(bills.bill(bill.id) == bill, "Undo brings back the same one")
+		}
+	}
+
+	@Test func savingFromTheIconPickerSetsTheIconOfTheOneItWasOpenedFor() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let bill = try #require(bills.bills.first { $0.state == .active })
+			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: bills)) }
+			defer { window.close() }
+			bills.pickingIcon = bill.id
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.5)
+			try await ConfirmButtonPressTests.press("iconPicker.symbol.drop", in: window)
+			try await ConfirmButtonPressTests.press("iconPicker.save", in: window)
+			#expect(await window.until { bills.bill(bill.id)?.icon == "drop" })
+			#expect(await window.until { bills.pickingIcon == nil }, "and the picker closes")
+		}
+	}
+
 	@Test func closingAGoalOffersUndoAndUndoReopensIt() async throws {
 		try await withAllFeaturesBudget { workspace in
 			let (goals, goal) = try await bike(in: workspace)

@@ -59,7 +59,7 @@ public enum RuleWords {
 		case .set: "set"
 		case .prependNotes: "prepend to notes"
 		case .appendNotes: "append to notes"
-		case .linkSchedule: "link bill"
+		case .linkSchedule: link(nil)
 		case .deleteTransaction: "delete transaction"
 		case .setSplitAmount: "allocate"
 		}
@@ -91,19 +91,29 @@ public enum RuleWords {
 		if condition.field == .date, case .raw = condition.value, let schedule {
 			return "\(words) \(BillWords.sentence(schedule))"
 		}
+		if isEmpty(condition.value), condition.op == .is || condition.op == .isNot {
+			if condition.field == .category { return "\(words) \(EnvelopeWords.uncategorized)" }
+			if let phrase = thereIs(condition.field, isNot: condition.op == .isNot) { return phrase }
+		}
 		let shown = value(condition.value, on: condition.field, names: names, format: format)
 		return shown.isEmpty ? words : "\(words) \(shown)"
 	}
 
 	/// An action as the rules list reads it, after Actual's ActionExpression.
-	public static func action(_ action: RuleAction, names: BudgetNames, format: MoneyFormat) -> String {
+	/// `linking` is where a bill's rule is filed, so its link action names what it links to.
+	public static func action(_ action: RuleAction, names: BudgetNames, format: MoneyFormat, linking: BillFiling? = nil) -> String {
 		switch action.op {
 		case .set:
 			let field = action.field
+			if isEmpty(action.value), let field, [RuleField.payee, .payeeName, .importedPayee, .notes].contains(field) {
+				return "clear the \(Self.field(field))"
+			}
 			return "set \(field.map { Self.field($0) } ?? "") to \(value(action.value, on: field, names: names, format: format))"
 		case .prependNotes, .appendNotes:
 			return "\(Self.action(action.op)) \(value(action.value, on: .notes, names: names, format: format))"
-		case .deleteTransaction, .linkSchedule:
+		case .linkSchedule:
+			return link(linking)
+		case .deleteTransaction:
 			return Self.action(action.op)
 		case .setSplitAmount:
 			let allocation = RuleMenus.Allocation(action.value)
@@ -112,7 +122,62 @@ public enum RuleWords {
 		}
 	}
 
+	/// Links a transaction to the bill, paycheck or scheduled transaction the rule belongs to.
+	static func link(_ filing: BillFiling?) -> String {
+		guard let filing else { return "link to its bill, paycheck or scheduled transaction" }
+		return "link to this \(BillWords.filing(filing).lowercased())"
+	}
+
+	/// What an empty payee, account or envelope reads as on its own, in a picker or a preview.
+	public static func empty(_ field: RuleField?) -> String {
+		switch field {
+		case .payee, .payeeName: "No payee"
+		case .importedPayee: "No imported payee"
+		case .account: "No account"
+		case .category: EnvelopeWords.uncategorized
+		case .categoryGroup: "No envelope group"
+		case .notes: "No notes"
+		default: "Nothing"
+		}
+	}
+
+	/// "there's no payee", or "there's a payee" for `is not`: a condition on an empty value, which Actual stores as null.
+	private static func thereIs(_ field: RuleField, isNot: Bool) -> String? {
+		let some: String
+		switch field {
+		case .payee, .payeeName: some = "a payee"
+		case .importedPayee: some = "an imported payee"
+		case .account: some = "an account"
+		case .categoryGroup: some = "an envelope group"
+		case .notes: return isNot ? "there are notes" : "there are no notes"
+		default: return nil
+		}
+		return isNot ? "there's \(some)" : "there's no \(some.split(separator: " ", maxSplits: 1).last ?? "")"
+	}
+
 	/// The Rules page's group headers, in the order Actual runs the stages.
+	/// A whole rule: each condition with its lead word, then what it does, a split's parts on one line each.
+	public static func sentence(
+		_ rule: RuleSentence, names: BudgetNames, format: MoneyFormat, schedule: BillDate? = nil, filing: BillFiling? = nil
+	) -> (conditions: [String], actions: [String]) {
+		let conditions = rule.conditions.enumerated().map { index, condition in
+			let lead = index == 0 ? "When" : rule.conditionsOp == .or ? "or" : "and"
+			return "\(lead) \(Self.condition(condition, names: names, format: format, schedule: schedule))"
+		}
+		let words = { (action: RuleAction) in Self.action(action, names: names, format: format, linking: filing) }
+		let splits = Set(rule.actions.map(\.splitIndex).filter { $0 > 0 }).sorted().map { line in
+			let parts = rule.actions.filter { $0.splitIndex == line }
+			let ordered = parts.filter { $0.op == .setSplitAmount } + parts.filter { $0.op != .setSplitAmount }
+			return "split \(line): " + ordered.map(words).joined(separator: ", ")
+		}
+		return (conditions, rule.actions.filter { $0.splitIndex == 0 }.map(words) + splits)
+	}
+
+	public static let search = "Search rules"
+	public static func noMatch(_ query: String) -> String { "No rule matches \u{201C}\(query)\u{201D}." }
+	public static let stages = "Stages"
+	public static let stagesExplained = "Rules run in this order: Before, Default, then After. A later rule can change what an earlier one set."
+
 	public static func stage(_ stage: RuleStage) -> String {
 		switch stage {
 		case .pre: "Before"
@@ -132,7 +197,7 @@ public enum RuleWords {
 		case .importedPayee: "Imported payee"
 		case .cleared: "Cleared"
 		case .reconciled: "Reconciled"
-		case .schedule: "Bill"
+		case .schedule: "Linked to"
 		case .deleted: "Deleted"
 		}
 	}
@@ -146,7 +211,7 @@ public enum RuleWords {
 			case .category: return EnvelopeWords.uncategorized
 			case .notes: return "No notes"
 			case .importedPayee: return "No imported payee"
-			case .schedule: return "No bill"
+			case .schedule: return "Not linked"
 			default: return "nothing"
 			}
 		}
@@ -158,6 +223,7 @@ public enum RuleWords {
 		switch value {
 		case .id(.none), .nothing: true
 		case .text(let text): text.isEmpty
+		case .raw(let json): json == "null"
 		default: false
 		}
 	}
@@ -182,7 +248,7 @@ public enum RuleWords {
 	public static func value(_ value: RuleValue, on field: RuleField?, names: BudgetNames, format: MoneyFormat) -> String {
 		switch value {
 		case .id(let id):
-			guard let id else { return "nothing" }
+			guard let id else { return field == .category ? EnvelopeWords.uncategorized : "nothing" }
 			return name(id, on: field, names: names) ?? id
 		case .ids(let ids): return ListFormatter.localizedString(byJoining: ids.map { name($0, on: field, names: names) ?? $0 })
 		case .text(let text): return "\u{201C}\(text)\u{201D}"
@@ -198,7 +264,7 @@ public enum RuleWords {
 		case .nothing: return ""
 		case .template(let template): return "the template \u{201C}\(template)\u{201D}"
 		case .formula(let formula): return "the formula \u{201C}\(formula)\u{201D}"
-		case .raw(let json): return field == .date ? "a repeating date" : json
+		case .raw(let json): return field == .date ? "a repeating date" : json == "null" ? "nothing" : json
 		}
 	}
 

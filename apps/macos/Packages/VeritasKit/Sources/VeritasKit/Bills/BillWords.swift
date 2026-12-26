@@ -6,10 +6,8 @@ public enum BillWords {
 	/// docs/finance/bills.md BL-5 rule 13: a typed deposit links only when it matches the schedule's
 	/// payee, account, date and amount, and auto-posted rows always carry the link.
 	public static func countedTwice(_ filing: BillFiling) -> String {
-		let (arrives, it, expected) = filing == .paycheck
-			? ("this paycheck arrives", "the paycheck", "the paycheck it still expects")
-			: ("this money arrives", "it", "the one it still expects")
-		return "Use Mark Received when \(arrives), or have it auto-post, so the deposit is linked to \(it). A deposit you type in yourself only links when its payee, account, date and amount match closely, and if it doesn't, the forecast counts both the deposit and \(expected)."
+		let (money, its) = filing == .paycheck ? ("this paycheck", "this paycheck's") : ("this money", "this one's")
+		return "Use Mark Received when \(money) arrives, or have it auto-post. A deposit you type in yourself is counted twice in the forecast unless its payee, account, date and amount match \(its)."
 	}
 
 	public static func schedule(_ date: BillDate) -> String {

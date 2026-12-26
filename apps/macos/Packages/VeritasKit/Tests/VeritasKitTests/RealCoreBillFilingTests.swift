@@ -158,6 +158,35 @@ struct RealCoreBillFilingTests {
 		}
 	}
 
+	@Test func aMonthThatCantBeReadSaysSoAndTryingAgainReadsIt() async throws {
+		try await RealBudget.with { budget in
+			let calendar = BillCalendarModel(workspace: budget.workspace)
+			budget.workspace.sampleReadFailure = .Storage(message: "disk")
+			await calendar.load()
+			#expect(calendar.failure != nil && !calendar.hasLoaded)
+			budget.workspace.sampleReadFailure = nil
+			await calendar.load()
+			#expect(calendar.failure == nil && calendar.hasLoaded)
+			#expect(budget.workspace.alert == nil, "the page says it, so no alert repeats it")
+		}
+	}
+
+	@Test func aRefusedPaymentIsForgottenOnceItsPopoverClosesOrThePageReadsAgain() async throws {
+		try await RealBudget.with { budget in
+			let (bills, _) = await pages(budget)
+			let water = try await create(bills, "Water", .bill)
+			#expect(await bills.file(water.id, as: .paycheck) == false, "money going out isn't a paycheck")
+			#expect(bills.problem(for: water.id) != nil)
+			bills.forgetProblem(for: "another")
+			#expect(bills.problem(for: water.id) != nil)
+			bills.forgetProblem(for: water.id)
+			#expect(bills.problem(for: water.id) == nil)
+			#expect(await bills.file(water.id, as: .paycheck) == false)
+			await bills.load()
+			#expect(bills.problem(for: water.id) == nil)
+		}
+	}
+
 	@Test func deletingOneTakesItOffItsPageAndUndoBringsItBack() async throws {
 		try await RealBudget.with { budget in
 			let (_, automations) = await pages(budget)

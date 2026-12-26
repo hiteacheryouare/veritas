@@ -55,7 +55,7 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 	func testAnExplainerDrawsItsWholeText() {
 		let app = XCUIApplication.veritas(stub: "open", ["-experienceLevel", "new"])
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		app.typeKey("6", modifierFlags: .command)
+		app.typeKey("7", modifierFlags: .command)
 		XCTAssertTrue(app.screen("forecast").waitForExistence(timeout: 5))
 		let explainer = app.descendants(matching: .any).matching(identifier: "explainer")
 			.matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "The line is where", "The line is where")).firstMatch

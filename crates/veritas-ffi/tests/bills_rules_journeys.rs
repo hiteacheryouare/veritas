@@ -730,7 +730,7 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 	session.undo().unwrap();
 	let before = session.state().unwrap();
 	assert_eq!(before.undo_name.as_deref(), Some("Mark Paid"));
-	assert_eq!(before.redo_name.as_deref(), Some("Pause Bill"));
+	assert_eq!(before.redo_name.as_deref(), Some("Pause"));
 	assert!(before.can_redo);
 
 	let posted = session.maintain("2026-11-05".to_owned()).unwrap();
@@ -745,7 +745,7 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 
 	session.redo().unwrap();
 	let redone = session.state().unwrap();
-	assert_eq!(redone.undo_name.as_deref(), Some("Pause Bill"));
+	assert_eq!(redone.undo_name.as_deref(), Some("Pause"));
 	assert_eq!(redone.redo_name, None);
 }
 
@@ -7546,7 +7546,7 @@ fn deleting_a_bill_keeps_its_payments_bl_7_16() {
 	assert_eq!(look(), (false, rules - 1, paid));
 	assert_eq!(
 		session.state().unwrap().undo_name.as_deref(),
-		Some("Delete Bill")
+		Some("Delete")
 	);
 	let again = session.perform(Command::DeleteBill {
 		bill_id: "tires".to_owned(),

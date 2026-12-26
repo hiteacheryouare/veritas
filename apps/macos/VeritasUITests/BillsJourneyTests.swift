@@ -1,6 +1,7 @@
 import XCTest
 
-/// Bills (R-BILL-1 to R-BILL-4, BL-6) against the stub's bills: the figures, a card for each bill, and the pay popover.
+/// Bills and Automations (R-BILL-1 to R-BILL-4, BL-6 to BL-8) against the stub's schedules: the figures, a card for each,
+/// the pay popover, the calendar, and filing one on the other page.
 final class BillsJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
@@ -23,26 +24,83 @@ final class BillsJourneyTests: XCTestCase {
 		let bills = app.screen("bills")
 		XCTAssertTrue(element(app, "bill.rent").reveal(in: bills).exists)
 		XCTAssertTrue(element(app, "bills.comingUp").descendants(matching: .any)["bill.rent"].exists)
+		XCTAssertTrue(element(app, "bills.paychecks").descendants(matching: .any)["bill.paycheck"].exists)
+		XCTAssertFalse(element(app, "bill.tires").exists, "a one-time payment is on Automations")
+		expand("bills.paidLane", in: app)
 		XCTAssertTrue(element(app, "paid.rent").reveal(in: bills).exists, "rent paid this month has its own card")
+		expand("bills.paused", in: app)
 		XCTAssertTrue(element(app, "bill.gym").reveal(in: bills).exists, "paused bills are listed too")
 		attachScreenshot(of: app, named: "bills")
 	}
 
 	@MainActor
-	func testOneOffsThatHaveRunSitInACollapsedEndedSection() {
+	func testAutomationsHoldsWhatIsScheduledAndKeepsWhatHasRunClosed() {
+		let app = openAutomations()
+		XCTAssertTrue(element(app, "automations.needsYou").descendants(matching: .any)["scheduled.savings-move"].exists, "a missed move waits for you")
+		XCTAssertTrue(element(app, "automations.comingUp").descendants(matching: .any)["scheduled.tires"].exists)
+		let finished = element(app, "automations.finished")
+		XCTAssertEqual(finished.value as? String, "collapsed")
+		XCTAssertTrue(finished.label.contains("2"), "it counts the ones that have run: \(finished.label)")
+		XCTAssertFalse(element(app, "scheduled.gym-fee").exists)
+		finished.click()
+		XCTAssertTrue(element(app, "scheduled.gym-fee").reveal(in: app.screen("automations")).waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "automations")
+	}
+
+	@MainActor
+	func testFilingAScheduledTransactionAsABillMovesItToBillsAndUndoBringsItBack() {
+		let app = openAutomations()
+		app.menuButtons["scheduled.tires.more"].click()
+		let fileAs = app.menuItems["File As"]
+		XCTAssertTrue(fileAs.waitForExistence(timeout: 5))
+		fileAs.hover()
+		let bill = fileAs.menuItems["Bill"]
+		XCTAssertTrue(bill.waitForExistence(timeout: 5))
+		bill.click()
+		XCTAssertTrue(element(app, "scheduled.tires").waitForDisappearance())
+		app.sidebar("bills").click()
+		XCTAssertTrue(element(app, "bills.comingUp").descendants(matching: .any)["bill.tires"].waitForExistence(timeout: 5))
+	}
+
+	@MainActor
+	func testDeletingAScheduledTransactionAsksFirst() {
+		let app = openAutomations()
+		app.menuButtons["scheduled.tires.more"].click()
+		XCTAssertTrue(app.menuItems["Delete…"].waitForExistence(timeout: 5))
+		app.menuItems["Delete…"].click()
+		let confirm = app.buttons["bill.tires.confirmDelete"]
+		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+		XCTAssertTrue(element(app, "scheduled.tires").exists, "asking deletes nothing")
+		confirm.click()
+		XCTAssertTrue(element(app, "scheduled.tires").waitForDisappearance())
+	}
+
+	@MainActor
+	func testTheCalendarOpensADayWithTheArrowKeysAndPaysFromItsCard() {
 		let app = openBills()
-		let ended = element(app, "bills.ended")
-		XCTAssertTrue(ended.reveal(in: app.screen("bills")).waitForExistence(timeout: 5))
-		XCTAssertEqual(ended.value as? String, "collapsed", "Ended starts collapsed")
-		XCTAssertTrue(ended.label.contains("2"), "it counts the ended one-offs: \(ended.label)")
-		XCTAssertFalse(element(app, "bill.gym-fee").exists)
-		XCTAssertTrue(element(app, "bill.gym").reveal(in: app.screen("bills")).exists, "a paused recurring bill stays on the page")
-		ended.click()
-		XCTAssertTrue(element(app, "bill.gym-fee").reveal(in: app.screen("bills")).waitForExistence(timeout: 5))
-		XCTAssertTrue(element(app, "bill.amazon-order").reveal(in: app.screen("bills")).exists)
-		attachScreenshot(of: app, named: "bills-ended")
-		ended.click()
-		XCTAssertTrue(element(app, "bill.gym-fee").waitForDisappearance())
+		element(app, "bills.view").buttons["Calendar"].click()
+		let today = element(app, "bills.calendar.day.2026-11-15")
+		XCTAssertTrue(today.waitForExistence(timeout: 5))
+		today.click()
+		XCTAssertTrue(element(app, "calendar.electric.due").waitForExistence(timeout: 5), "the day's cards are under the month")
+		attachScreenshot(of: app, named: "bills-calendar")
+		app.typeKey(.rightArrow, modifierFlags: [])
+		XCTAssertTrue(element(app, "bills.calendar.newBill").waitForExistence(timeout: 5), "nothing on the 16th, so it offers a new bill")
+		today.click()
+		app.buttons["calendar.electric.due.markPaid"].reveal(in: app.screen("bills")).click()
+		XCTAssertTrue(app.buttons["bill.electric.pay.confirm"].waitForExistence(timeout: 5))
+	}
+
+	@MainActor
+	func testABillsTileOpensTheIconPicker() {
+		let app = openBills()
+		element(app, "bill.car.icon").click()
+		let picker = element(app, "sheet.iconPicker")
+		XCTAssertTrue(picker.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "icon-picker")
+		picker.buttons["iconPicker.symbol.tram"].reveal(in: picker.scrollViews.firstMatch).click()
+		picker.buttons["iconPicker.save"].click()
+		XCTAssertTrue(picker.waitForDisappearance())
 	}
 
 	@MainActor
@@ -63,6 +121,7 @@ final class BillsJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "paying")
 		markPaid.click()
 		XCTAssertTrue(popover.waitForDisappearance())
+		expand("bills.paidLane", in: app)
 		let paid = element(app, "paid.electric")
 		XCTAssertTrue(paid.reveal(in: app.screen("bills")).waitForExistence(timeout: 5), "paid, so it has a card in Paid")
 		XCTAssertTrue(paid.label.contains("93.41"), paid.label)
@@ -161,7 +220,7 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		let badge = sheet.staticTexts["billEditor.customRule"]
 		XCTAssertTrue(badge.exists)
-		XCTAssertEqual(badge.value as? String, "Some of this bill's settings can't be edited here.", "a Text's words are its value on macOS")
+		XCTAssertEqual(badge.value as? String, "Some settings can't be edited here.", "a Text's words are its value on macOS")
 		XCTAssertFalse(sheet.descendants(matching: .any)["billEditor.extras"].exists)
 	}
 
@@ -172,6 +231,7 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertTrue(rent.waitForExistence(timeout: 5))
 		rent.reveal(in: app.screen("bills")).rightClick()
 		contextItem(app, "Pause")?.click()
+		expand("bills.paused", in: app)
 		let resume = app.buttons["bill.rent.resume"]
 		XCTAssertTrue(resume.reveal(in: app.screen("bills")).waitForExistence(timeout: 5), "paused bills move to their own section with Resume")
 		XCTAssertTrue(rent.label.contains("Paused"), rent.label)
@@ -220,6 +280,24 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertNotNil(contextItem(app, "Post Today"))
 		XCTAssertNil(contextItem(app, "Post Now"))
 		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	/// Opens a lane that starts closed.
+	@MainActor
+	private func expand(_ lane: String, in app: XCUIApplication) {
+		let title = element(app, lane)
+		XCTAssertTrue(title.waitForExistence(timeout: 5), lane)
+		title.reveal(in: app.screen("bills")).click()
+	}
+
+	@MainActor
+	private func openAutomations() -> XCUIApplication {
+		let app = XCUIApplication.veritas(stub: "open")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.typeKey("4", modifierFlags: .command)
+		XCTAssertTrue(app.screen("automations").waitForExistence(timeout: 5))
+		XCTAssertTrue(element(app, "scheduled.tires").waitForExistence(timeout: 5))
+		return app
 	}
 
 	@MainActor

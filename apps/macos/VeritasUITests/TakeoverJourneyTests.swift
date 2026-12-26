@@ -310,7 +310,7 @@ final class TakeoverJourneyTests: XCTestCase {
 	@MainActor
 	private func openRules() -> XCUIApplication {
 		let app = openBudget()
-		app.sidebar("bills").click()
+		app.sidebar("automations").click()
 		app.switchPage(to: "Rules")
 		XCTAssertTrue(app.screen("rules").waitForExistence(timeout: 5))
 		XCTAssertTrue(element(app, "rule.amazon").waitForExistence(timeout: 5))

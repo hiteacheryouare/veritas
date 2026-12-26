@@ -59,7 +59,7 @@ pub fn list() -> Vec<Tool> {
 		},
 		Tool {
 			name: "bills",
-			description: "Missed and upcoming bills, paychecks and other scheduled transactions. Each one's direction says whether money comes in or goes out.",
+			description: "Missed and upcoming bills, paychecks and scheduled transactions. Each one's direction says whether money comes in or goes out, and filedAs says which of the three it is.",
 			read_only: true,
 			input: no_input(),
 		},

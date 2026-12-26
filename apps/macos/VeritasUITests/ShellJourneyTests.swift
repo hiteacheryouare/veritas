@@ -40,8 +40,8 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 
-		// Reports opens the dashboard, and ⌘6 opens Forecast.
-		let digits = ["1": "budget", "2": "accounts", "3": "bills", "4": "goals", "5": "dashboard", "6": "forecast"]
+		// Reports opens the dashboard, and ⌘7 opens Forecast.
+		let digits = ["1": "budget", "2": "accounts", "3": "bills", "4": "automations", "5": "goals", "6": "dashboard", "7": "forecast"]
 		for (digit, screen) in digits.sorted(by: { $0.key < $1.key }) {
 			app.typeKey(digit, modifierFlags: .command)
 			XCTAssertTrue(app.screen(screen).waitForExistence(timeout: 5), "⌘\(digit) → \(screen)")

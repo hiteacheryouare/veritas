@@ -253,6 +253,7 @@ public final class BillsModel {
 			overview = loaded.overview
 			automations = loaded.automations
 			failure = nil
+			actionProblem = nil
 		case .failure(let error):
 			failure = LoadFailure(error, loading: page == .bills ? .bills : .automations, after: failure)
 			return
@@ -400,6 +401,10 @@ public final class BillsModel {
 	public func problem(for billId: String) -> String? {
 		guard let actionProblem, actionProblem.billId == billId else { return nil }
 		return actionProblem.message
+	}
+
+	public func forgetProblem(for billId: String) {
+		if actionProblem?.billId == billId { actionProblem = nil }
 	}
 
 	@discardableResult

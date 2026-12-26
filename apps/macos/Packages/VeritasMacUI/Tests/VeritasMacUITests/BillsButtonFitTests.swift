@@ -77,14 +77,15 @@ struct BillsButtonFitTests {
 			let (workspace, model) = await Self.loaded()
 			let frames = Frames()
 			let columns = ["bills.leftToPay", "bills.paid", "bills.comingIn"]
-			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, frames: frames, waitingFor: columns.flatMap { [$0, "\($0).figure"] })
+			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, frames: frames, waitingFor: columns)
 			defer { window.close() }
 
-			for id in columns {
-				let column = try #require(frames.byID[id])
-				let figure = try #require(frames.byID["\(id).figure"])
-				let overrun = figure.maxX - (column.maxX - Spacing.s4)
-				#expect(overrun <= 0.5, "at \(Int(width)): \(id) runs \(overrun) past its column")
+			let figures = try columns.map { try #require(frames.byID[$0]) }
+			for (index, figure) in figures.enumerated() {
+				#expect(figure.maxX <= width - Spacing.s5 - Spacing.s4 + 0.5, "at \(Int(width)): \(columns[index]) runs past the card")
+				if index > 0, figure.minY == figures[index - 1].minY {
+					#expect(figures[index - 1].maxX <= figure.minX, "at \(Int(width)): \(columns[index - 1]) runs into \(columns[index])")
+				}
 			}
 		}
 	}
@@ -98,7 +99,6 @@ struct BillsButtonFitTests {
 				overview.needsYou.map { "bill.\($0.billId).card" },
 				overview.comingUp.map { "bill.\($0.billId).card" },
 				overview.paychecks.map { "bill.\($0.billId).card" },
-				overview.paidCards.map { "paid.\($0.billId).card" },
 			]
 			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, frames: frames, waitingFor: lanes.flatMap(\.self))
 			defer { window.close() }
