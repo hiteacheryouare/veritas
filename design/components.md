@@ -40,6 +40,8 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 ## Fields
 
 - `.veritasField()` on a `TextField`: `surface-field`, a hairline `edge-control`, `radius-field`, height = the control size, and a 2 pt `accent.ring` ring outside while focused. The ring follows the field's own focus, so a caller's `.focused` binding keeps working (`ComponentBehaviorTests`).
+- `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. ⌘K's field is the one exception, because it sits on glass.
+- `.formPicker()` on a menu `Picker` in a form row: as wide as its choice up to 300, and a longer name shortens at the end. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
 - Invalid: the edge becomes `danger.edge` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
 - Amount fields keep `AmountTextField`, which draws the same ring and the same invalid state.
 

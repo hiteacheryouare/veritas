@@ -318,6 +318,13 @@ struct RegisterFilters: View {
 		Range.allCases.first { $0.bounds() == (register.filter.from, register.filter.to) } ?? .all
 	}
 
+	private func applySearch() async {
+		let typed = search.trimmingCharacters(in: .whitespaces)
+		let query = typed.isEmpty ? nil : typed
+		guard register.filter.search != query else { return }
+		await register.setFilter { $0.search = query }
+	}
+
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
 			Picker("Dates", selection: Binding(get: { range }, set: { choice in
@@ -329,12 +336,12 @@ struct RegisterFilters: View {
 			.labelsHidden()
 			.fixedSize()
 			.accessibilityIdentifier("register.range")
-			TextField("Search", text: $search, prompt: Text("Payee, envelope or notes"))
-				.veritasField()
-				.frame(maxWidth: 260)
-				.onSubmit { Task { await register.setFilter { $0.search = search.isEmpty ? nil : search } } }
-				.onChange(of: search) {
-					if search.isEmpty { Task { await register.setFilter { $0.search = nil } } }
+			SearchField("Search payee, envelope or notes", text: $search, identifier: "register.search")
+				.frame(minWidth: 180, maxWidth: 280)
+				.onSubmit { Task { await applySearch() } }
+				.task(id: search) {
+					if !search.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+					if !Task.isCancelled { await applySearch() }
 				}
 				.focused($isSearchFocused)
 				.task(id: find) {
@@ -342,7 +349,6 @@ struct RegisterFilters: View {
 					isSearchFocused = true
 					find = false
 				}
-				.accessibilityIdentifier("register.search")
 			RegisterFilterChips(register: register)
 			Spacer()
 			if !register.isUnfiltered {

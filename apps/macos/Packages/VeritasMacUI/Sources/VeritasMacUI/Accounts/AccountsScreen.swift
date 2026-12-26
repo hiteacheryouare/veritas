@@ -555,9 +555,8 @@ struct PayeesSheet: View {
 	private var content: some View {
 		@Bindable var model = model
 		return VStack(alignment: .leading, spacing: Spacing.s3) {
-			TextField("Search", text: $model.search, prompt: Text("Search"))
-				.veritasField()
-				.frame(width: 200)
+			SearchField("Search payees", text: $model.search, identifier: "payees.search")
+				.frame(width: 240)
 			Table(model.shown, selection: $model.selection) {
 				TableColumn("Name") { payee in
 					Text(payee.transferAccountId == nil ? payee.name : "\(payee.name) (account)")
