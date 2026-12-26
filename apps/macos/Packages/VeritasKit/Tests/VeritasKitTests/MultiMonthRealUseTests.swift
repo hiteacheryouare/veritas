@@ -294,7 +294,7 @@ struct MultiMonthRealUseTests {
 		let suite = "veritas-cowboy-month-count-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
-		for (stored, read) in [("4", 4 as Int?), ("0", nil), ("6", 6), ("7", nil), ("-1", nil), ("three", nil)] {
+		for (stored, read) in [("4", 4 as Int?), ("0", nil), ("6", 6), ("7", 1), ("-1", 1), ("three", 1)] {
 			defaults.set(stored, forKey: BudgetMonthCount.key)
 			#expect(BudgetMonthCount.chosen(defaults: defaults) == read, "-budget.monthCount \(stored)")
 		}

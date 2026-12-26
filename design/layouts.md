@@ -299,7 +299,7 @@ One reading column. The 280 list and detail column go: a list of headlines besid
 
 ## 5. Multi-month budget
 
-As many months as fit, side by side, like Actual. Toolbar: the month stepper, then a month-count menu button: "3 Months ▾" with Auto, 1, 2, 3, 4, 5, 6.
+The budget opens on one month (Ryan, 2026-12-25). Someone who wants more picks a count, or Auto for as many as fit, side by side, like Actual. Toolbar: the month stepper, then a month-count menu button: "3 Months ▾" with Auto, 1, 2, 3, 4, 5, 6.
 
 ```
 ┌─ sidebar ─┬───────────────────────────── page 1028 ─────────────────────────────┐
