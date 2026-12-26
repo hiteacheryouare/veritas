@@ -5,7 +5,7 @@
 	reason = "integration tests fail by panicking"
 )]
 
-//! The helper started exactly as Magic Money › Connect's snippet starts it,
+//! The helper started exactly as Magic Money's snippet starts it,
 //! with no `--root`, finds the read model the app wrote in the shared folder
 //! of the person's home, from inside its sandbox container or outside it.
 
@@ -256,7 +256,7 @@ fn a_read_model_left_in_an_old_folder_is_not_read(name: &str, folder: &str) {
 	assert_eq!(
 		String::from_utf8_lossy(&output.stderr).trim(),
 		format!(
-			"The bridge for budget {id} is off. Turn it on in Veritas › Magic Money › Connect."
+			"AI apps can't read budget {id} because access is off. To turn it on, open that budget in Veritas and go to Magic Money."
 		)
 	);
 }

@@ -9,11 +9,19 @@ use crate::fsio::io_error;
 pub const LOCK_FILE: &str = "veritas.lock";
 
 /// Held for as long as this process may write the budget. The OS drops the
-/// lock when the file closes, including when the process is killed.
+/// lock when the process ends, including when it is killed.
 #[derive(Debug)]
 pub struct WriterLock {
-	_file: File,
+	file: File,
 	dir: PathBuf,
+}
+
+/// Closing the file isn't enough: a child process being started holds a copy
+/// of it until it execs, and the lock would last as long.
+impl Drop for WriterLock {
+	fn drop(&mut self) {
+		let _ = self.file.unlock();
+	}
 }
 
 impl WriterLock {
@@ -72,7 +80,7 @@ pub fn acquire(budget_dir: &Path) -> Result<Access, CoreError> {
 			// The lock file's modified time is when a writer last opened the
 			// budget, which the budget list shows. Missing it costs nothing.
 			let _ = file.set_modified(SystemTime::now());
-			Ok(Access::Writer(WriterLock { _file: file, dir }))
+			Ok(Access::Writer(WriterLock { file, dir }))
 		}
 		Err(TryLockError::WouldBlock) => Ok(Access::ReadOnly(ReadOnlyReason::OpenElsewhere)),
 		Err(TryLockError::Error(error)) => Err(io_error("lock", &path)(error)),

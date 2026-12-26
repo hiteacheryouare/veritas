@@ -16,30 +16,31 @@ use std::thread::Thread;
 
 use serde_json::{Value, json};
 use veritas_ffi::{
-	BudgetMonth, CancelToken, Command, EntityKind, EnvelopeRow, Month, NewAccount, NewAccountKind,
-	NewBudgetOptions, NumberFormat, NumberStyle, ProposalApproval, ProposalCard,
-	ProposalCardStatus, ProposalSource, ProposalToBudget, ProposalValue, Session, SplitLineDraft,
-	TransactionDraft,
+	BudgetMonth, CancelToken, Command, EntityKind, EnvelopeRow, MoneyTone, Month, NewAccount,
+	NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle, ProposalApproval, ProposalCard,
+	ProposalCardStatus, ProposalChangeState, ProposalSource, ProposalToBudget, ProposalValue,
+	Session, SplitLineDraft, TransactionDraft,
 };
 
 const TODAY: &str = "2027-02-14";
-const NO_EFFECT: &str = "No effect on To Budget.";
-const PAST_MONTH: &str = "This changes a past month.";
-const LATER_MONTHS: &str = "Later months start from this month's result.";
-const LARGE_SHARE: &str = "At least 5% of this month's budget income.";
-const LARGE_KIND: &str = "Changes how this transaction counts.";
-const UNCHECKED: &str = "We couldn't check whether these amounts changed since the AI looked.";
-const NO_EFFECT_GOAL: &str = "No effect on To Budget. A goal does not assign money.";
-const NO_INCOME_BUDGET: &str = "Income categories have no budget to set.";
-const NO_INCOME_MOVE: &str = "Income categories have no budget to move.";
+const NO_EFFECT: &str = "To Budget stays the same.";
+const PAST_MONTH: &str = "This changes a month that's already over.";
+const LATER_MONTHS: &str = "Later months build on this one, so their figures can change too.";
+const LARGE_SHARE: &str =
+	"This is a large change, worth at least 5% of the income in the month's budget.";
+const LARGE_KIND: &str = "This changes how the transaction counts in your reports.";
+const UNCHECKED: &str = "The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.";
+const NO_EFFECT_GOAL: &str =
+	"To Budget stays the same, because a goal doesn't set money aside until you budget for it.";
+const NO_INCOME_BUDGET: &str = "Income envelopes don't have a budget, so there's nothing to set.";
+const NO_INCOME_MOVE: &str = "Income envelopes don't have a budget, so there's nothing to move.";
 const VALUE_UPDATE: &str = "This row is a value update. Change the account's value instead.";
 const OUTSIDE_BUDGET: &str =
-	"This row is in an account outside the budget. Its rows take no category.";
-const SPLIT_PARENT: &str = "Categorize the lines, not the total.";
-const FROM_TO_BUDGET_CHECK: &str =
-	"fromAvailable can't be checked when the money comes from To Budget. Use toBudget.";
-const TO_TO_BUDGET_CHECK: &str =
-	"toAvailable can't be checked when the money goes to To Budget. Use toBudget.";
+	"This transaction is in an off-budget account, so it can't have an envelope.";
+const SPLIT_PARENT: &str =
+	"This transaction is split, so the envelope has to go on one of its lines.";
+const FROM_TO_BUDGET_CHECK: &str = "To Budget isn't an envelope, so ask for this change again with toBudget instead of fromAvailable.";
+const TO_TO_BUDGET_CHECK: &str = "To Budget isn't an envelope, so ask for this change again with toBudget instead of toAvailable.";
 
 fn ym(year: i32, month: u32) -> Month {
 	Month { year, month }
@@ -370,15 +371,6 @@ fn pair(card: &ProposalCard, subject: &str, label: &str) -> (i64, i64) {
 	(amount_of(&figure.before), amount_of(&figure.after))
 }
 
-fn kind_pair(card: &ProposalCard) -> (&str, &str) {
-	let figure = card
-		.figures
-		.iter()
-		.find(|figure| figure.label == "Kind")
-		.unwrap();
-	(text_of(&figure.before), text_of(&figure.after))
-}
-
 fn assert_notes(card: &ProposalCard, expected: &[&str]) {
 	let mut shown = card.notes.clone();
 	shown.sort();
@@ -392,6 +384,11 @@ fn to_budget(month: Month, before: i64, after: i64) -> ProposalToBudget {
 		month,
 		before,
 		after,
+		after_tone: if after < 0 {
+			MoneyTone::Overspent
+		} else {
+			MoneyTone::Income
+		},
 	}
 }
 
@@ -405,19 +402,17 @@ fn e7_categorizing_a_january_row_without_rollover_moves_february_to_budget_by_th
 	assert!(card.approvable);
 	assert!(card.stale.is_empty());
 	assert_eq!(card.month, Some(ym(2027, 1)));
-	assert_eq!(pair(&card, "Dining", "Activity"), (-8_000, -14_000));
+	assert_eq!(pair(&card, "Dining", "Spent"), (8_000, 14_000));
 	assert_eq!(pair(&card, "Dining", "Available"), (2_000, -4_000));
 	assert_eq!(
 		card.to_budget,
-		vec![
-			to_budget(ym(2027, 1), 9_000, 9_000),
-			to_budget(ym(2027, 2), 27_000, 23_000)
-		]
+		vec![to_budget(ym(2027, 2), 27_000, 23_000)],
+		"January's To Budget doesn't change, so it has no line (SC-9)"
 	);
 	assert_notes(&card, &[PAST_MONTH, LATER_MONTHS]);
 	assert_eq!(
 		card.warnings,
-		vec!["Leaves Dining overspent by $40.00.".to_owned()]
+		vec!["This leaves Dining overspent by $40.00 in January 2027.".to_owned()]
 	);
 
 	fixture.approve(&id, &card);
@@ -442,13 +437,13 @@ fn e8_the_same_row_with_rollover_on_leaves_to_budget_alone_in_both_months() {
 
 	assert_eq!(card.status, ProposalCardStatus::Ready);
 	assert!(card.approvable);
-	assert_eq!(pair(&card, "Dining", "Activity"), (-8_000, -14_000));
+	assert_eq!(pair(&card, "Dining", "Spent"), (8_000, 14_000));
 	assert_eq!(pair(&card, "Dining", "Available"), (2_000, -4_000));
 	assert!(card.to_budget.is_empty());
 	assert_notes(&card, &[NO_EFFECT, PAST_MONTH, LATER_MONTHS]);
 	assert_eq!(
 		card.warnings,
-		vec!["Leaves Dining overspent by $40.00.".to_owned()]
+		vec!["This leaves Dining overspent by $40.00 in January 2027.".to_owned()]
 	);
 
 	fixture.approve(&id, &card);
@@ -470,7 +465,14 @@ fn e9_categorizing_a_deposit_to_salary_raises_to_budget_and_is_large_for_both_re
 
 	assert_eq!(card.status, ProposalCardStatus::Ready);
 	assert!(card.approvable);
-	assert_eq!(kind_pair(&card), ("expense", "income"));
+	assert_eq!(card.counted_before.as_deref(), Some("spending"));
+	assert!(card.summary.ends_with(", so it will count as income."));
+	assert_eq!(pair(&card, "Salary", "Received"), (500_000, 800_000));
+	assert_eq!(
+		card.figures.len(),
+		1,
+		"an income envelope has nothing available and spends nothing"
+	);
 	assert_eq!(
 		card.to_budget,
 		vec![to_budget(ym(2027, 2), 27_000, 327_000)]
@@ -559,7 +561,7 @@ fn e3_overbudgeting_from_to_budget_warns_for_february_and_is_large() {
 	assert_eq!(card.to_budget, vec![to_budget(ym(2027, 2), 27_000, -3_000)]);
 	assert_eq!(
 		card.warnings,
-		vec!["Leaves To Budget overbudgeted by $30.00 in February 2027.".to_owned()]
+		vec!["This leaves To Budget $30.00 below zero in February 2027, so more is budgeted than you have.".to_owned()]
 	);
 	assert_eq!(card.large, vec![LARGE_SHARE.to_owned()]);
 }
@@ -704,8 +706,8 @@ fn e14_when_january_and_february_both_go_negative_each_gets_its_own_warning() {
 	assert_eq!(
 		card.warnings,
 		vec![
-			"Leaves To Budget overbudgeted by $270.00 in January 2027.".to_owned(),
-			"Leaves To Budget overbudgeted by $30.00 in February 2027.".to_owned()
+			"This leaves To Budget $270.00 below zero in January 2027, so more is budgeted than you have.".to_owned(),
+			"This leaves To Budget $30.00 below zero in February 2027, so more is budgeted than you have.".to_owned()
 		]
 	);
 	assert_notes(&card, &[PAST_MONTH, LATER_MONTHS, UNCHECKED]);
@@ -978,7 +980,7 @@ fn e19_categorizing_a_row_outside_the_budget_is_refused_and_writes_nothing() {
 	);
 	assert!(
 		!fixture.session.state().unwrap().can_undo
-			|| fixture.session.state().unwrap().undo_name.as_deref() != Some("Approve Change"),
+			|| fixture.session.state().unwrap().undo_name.as_deref() != Some("Approve Suggestion"),
 		"no approve step was made"
 	);
 }
@@ -1027,4 +1029,787 @@ fn e20_a_split_parent_outside_the_budget_gets_the_split_message_first() {
 	assert_eq!(refused(&fixture.card(&id)), SPLIT_PARENT);
 	let value_update = categorize_any(fixture, &brk.value_update, "Dining");
 	assert_eq!(refused(&fixture.card(&value_update)), VALUE_UPDATE);
+}
+
+/// PROP-9's examples: the sentence each card leads with.
+#[test]
+fn sc1_to_sc3_budget_sentences_carry_the_amounts_the_ends_and_the_month() {
+	let fixture = Fixture::february(0);
+	let (fun, dining, groceries) = (
+		fixture.category_ref("Fun money"),
+		fixture.category_ref("Dining"),
+		fixture.category_ref("Groceries"),
+	);
+	let id = fixture.import(json!([
+		{ "id": "sc1", "op": "budget.move", "month": "2027-02", "from": fun, "to": dining, "amount": "38.20", "reason": "Example." },
+		{ "id": "sc2", "op": "budget.move", "month": "2027-02", "from": TO_BUDGET(), "to": dining, "amount": "300.00", "reason": "Example." },
+		{ "id": "sc3", "op": "budget.set", "month": "2027-02", "category": groceries, "amount": "450.00", "reason": "Example." },
+		{ "id": "same", "op": "budget.set", "month": "2027-02", "category": groceries, "amount": "400.00", "reason": "Example." }
+	]));
+	let summaries: Vec<String> = fixture
+		.cards(&id)
+		.into_iter()
+		.map(|card| card.summary)
+		.collect();
+	assert_eq!(
+		summaries,
+		[
+			"Move $38.20 from Fun money to Dining in the February budget.",
+			"Move $300.00 from To Budget to Dining in the February budget.",
+			"Raise the February budget for Groceries from $400.00 to $450.00.",
+			"The February budget for Groceries is already $400.00, so approving this changes nothing.",
+		]
+	);
+}
+
+#[test]
+fn sc4_and_sc5_goal_sentences_name_only_what_changes() {
+	let fixture = Fixture::february(0);
+	fixture.perform(Command::CreateGoal {
+		name: "New car".to_owned(),
+		target: 150_000,
+		target_date: Some("2028-06-01".to_owned()),
+		icon: None,
+		color: None,
+	});
+	let goal = json!({ "name": "New car" });
+	let id = fixture.import(json!([
+		{ "id": "sc4", "op": "goal.create", "name": "Japan trip", "target": "1500.00", "targetDate": "2028-06-01", "reason": "Example." },
+		{ "id": "open", "op": "goal.create", "name": "Rainy day", "target": "1500.00", "reason": "Example." },
+		{ "id": "sc5", "op": "goal.update", "goal": goal, "target": "1800.00", "reason": "Example." },
+		{ "id": "clear", "op": "goal.update", "goal": goal, "targetDate": null, "reason": "Example." },
+		{ "id": "both", "op": "goal.update", "goal": goal, "target": "1000.00", "targetDate": "2027-12-01", "reason": "Example." }
+	]));
+	let cards = fixture.cards(&id);
+	let summaries: Vec<&str> = cards.iter().map(|card| card.summary.as_str()).collect();
+	assert_eq!(
+		summaries,
+		[
+			"Add a goal called Japan trip, with a target of $1,500.00 by June 1, 2028.",
+			"Add a goal called Rainy day, with a target of $1,500.00 and no date to reach it by.",
+			"Raise the target for New car from $1,500.00 to $1,800.00.",
+			"Remove the June 1, 2028 target date from New car.",
+			"Lower the target for New car from $1,500.00 to $1,000.00 and change its target date from June 1, 2028 to December 1.",
+		]
+	);
+	let after = |label: &str| {
+		let figure = cards[0].figures.iter().find(|figure| figure.label == label);
+		&figure.unwrap().after
+	};
+	assert_eq!(amount_of(after("Needed each month")), 8_824);
+	assert_eq!(text_of(after("Months left")), "17");
+	for card in &cards {
+		assert!(
+			!format!("{:?}", card.figures).contains("2028-06"),
+			"no ISO date"
+		);
+	}
+}
+
+#[test]
+fn sc6_a_rule_sentence_counts_what_it_leaves_out() {
+	let fixture = Fixture::february(0);
+	fixture.row("2027-02-06", -1_000, None);
+	let groceries = fixture.category_ref("Groceries");
+	let payee = json!({ "name": "Payee 1" });
+	let is_payee = json!({ "field": "payee", "op": "is", "value": payee });
+	let then = json!([{ "field": "category", "value": groceries }]);
+	let note = |text: &str| json!({ "field": "notes", "op": "contains", "value": text });
+	let id = fixture.import(json!([
+		{ "id": "one", "op": "rule.create", "match": "all", "conditions": [is_payee], "actions": then, "reason": "Example." },
+		{ "id": "five", "op": "rule.create", "match": "all", "conditions": [is_payee, note("a"), note("b"), note("c"), note("d")], "actions": then, "reason": "Example." },
+		{ "id": "any", "op": "rule.create", "match": "any", "conditions": [is_payee, note("a")], "actions": then, "reason": "Example." }
+	]));
+	let summaries: Vec<String> = fixture
+		.cards(&id)
+		.into_iter()
+		.map(|card| card.summary)
+		.collect();
+	assert_eq!(
+		summaries,
+		[
+			"Add a rule that puts new transactions in the Groceries envelope when the payee is Payee 1.",
+			"Add a rule that puts new transactions in the Groceries envelope when the payee is Payee 1 and the note contains “a” and 3 more conditions are met.",
+			"Add a rule that puts new transactions in the Groceries envelope when the payee is Payee 1 or the note contains “a”.",
+		]
+	);
+}
+
+#[test]
+fn sc7_and_sc8_a_categorize_says_how_it_counts_only_when_that_changes() {
+	let fixture = Fixture::february(0);
+	let loan = fixture
+		.session
+		.perform(Command::CreateAccount {
+			account: NewAccount {
+				name: "Boat Loan".to_owned(),
+				kind: NewAccountKind::PersonalLoan,
+				starting_balance: -912_000,
+				loan: None,
+			},
+		})
+		.unwrap()
+		.entities
+		.into_iter()
+		.find(|entity| entity.kind == EntityKind::Account)
+		.and_then(|entity| entity.id)
+		.unwrap();
+	let debt = fixture.category("Rent");
+	fixture.perform(Command::RenameCategory {
+		category_id: debt.clone(),
+		name: "Boat payment".to_owned(),
+	});
+	fixture.perform(Command::SetCategoryKind {
+		category_id: debt,
+		kind: veritas_ffi::CategoryKind::DebtPrincipal,
+	});
+	let transfer_payee = fixture
+		.session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.find(|payee| payee.transfer_account_id.as_deref() == Some(loan.as_str()))
+		.unwrap()
+		.id;
+	let transfer = fixture
+		.session
+		.perform(Command::AddTransaction {
+			transaction: TransactionDraft {
+				id: None,
+				account_id: fixture.checking.clone(),
+				date: "2027-02-03".to_owned(),
+				amount: -18_250,
+				payee_id: Some(transfer_payee),
+				payee_name: None,
+				category_id: None,
+				notes: None,
+				cleared: false,
+				splits: Vec::new(),
+			},
+		})
+		.unwrap()
+		.entities
+		.into_iter()
+		.filter(|entity| entity.kind == EntityKind::Transaction)
+		.filter_map(|entity| entity.id)
+		.find(|id| fixture.session.register_row(id.clone()).unwrap().amount == -18_250)
+		.unwrap();
+	let id = fixture.categorize(&transfer, "Boat payment", "-182.50");
+	let card = fixture.card(&id);
+	assert_eq!(
+		card.summary,
+		"Put the $182.50 payment to Boat Loan on February 3 in the Boat payment envelope, so it will count as debt paydown."
+	);
+	assert_eq!(
+		card.counted_before.as_deref(),
+		Some("not counted in spending, debt paydown or savings until it has an envelope")
+	);
+	assert!(card.large.contains(&LARGE_KIND.to_owned()));
+	assert_eq!(pair(&card, "Boat payment", "Spent"), (0, 18_250));
+	assert_eq!(pair(&card, "Boat payment", "Available"), (398_000, 379_750));
+	assert_eq!(
+		card.transaction.as_ref().unwrap().payee.as_deref(),
+		Some("Boat Loan"),
+		"the register shows a transfer by its other account"
+	);
+
+	let purchase = fixture.row("2027-02-10", -4_000, None);
+	let id = fixture.categorize(&purchase, "Groceries", "-40.00");
+	let card = fixture.card(&id);
+	assert!(
+		card.summary.starts_with("Put the $40.00 payment to Payee ")
+			&& card
+				.summary
+				.ends_with(" on February 10 in the Groceries envelope."),
+		"{}",
+		card.summary
+	);
+	assert_eq!(card.counted_before, None);
+	assert_eq!(pair(&card, "Groceries", "Spent"), (41_000, 45_000));
+	assert_eq!(pair(&card, "Groceries", "Available"), (2_000, -2_000));
+	fixture.approve(&id, &card);
+	let id = fixture.categorize(&purchase, "Dining", "-40.00");
+	assert!(
+		fixture
+			.card(&id)
+			.summary
+			.ends_with(" on February 10 from Groceries to Dining.")
+	);
+}
+
+fn line(amount: i64, notes: Option<&str>) -> SplitLineDraft {
+	SplitLineDraft {
+		id: None,
+		amount,
+		payee_id: None,
+		payee_name: None,
+		category_id: None,
+		notes: notes.map(str::to_owned),
+	}
+}
+
+/// A payment of 4000 to Corner Market on February 10, unless said otherwise.
+struct Twin<'a> {
+	payee: &'a str,
+	account: &'a str,
+	amount: i64,
+	category: Option<&'a str>,
+	notes: Option<&'a str>,
+	splits: Vec<SplitLineDraft>,
+}
+
+impl Fixture {
+	fn account(&self, name: &str, kind: NewAccountKind) -> String {
+		self.session
+			.perform(Command::CreateAccount {
+				account: NewAccount {
+					name: name.to_owned(),
+					kind,
+					starting_balance: 0,
+					loan: None,
+				},
+			})
+			.unwrap()
+			.entities
+			.into_iter()
+			.find(|entity| entity.kind == EntityKind::Account)
+			.and_then(|entity| entity.id)
+			.unwrap()
+	}
+
+	fn twin(&self, twin: Twin<'_>) -> Vec<String> {
+		self.session
+			.perform(Command::AddTransaction {
+				transaction: TransactionDraft {
+					id: None,
+					account_id: twin.account.to_owned(),
+					date: "2027-02-10".to_owned(),
+					amount: twin.amount,
+					payee_id: None,
+					payee_name: Some(twin.payee.to_owned()),
+					category_id: twin.category.map(|name| self.category(name)),
+					notes: twin.notes.map(str::to_owned),
+					cleared: false,
+					splits: twin.splits,
+				},
+			})
+			.unwrap()
+			.entities
+			.into_iter()
+			.filter(|entity| entity.kind == EntityKind::Transaction)
+			.filter_map(|entity| entity.id)
+			.collect()
+	}
+
+	/// A reply that matches one already waiting is refused, so each says something else.
+	fn reason(&self) -> String {
+		self.rows.set(self.rows.get() + 1);
+		format!("Example {}.", self.rows.get())
+	}
+
+	fn asks_for(&self, transaction: &str, category: &str) -> String {
+		self.import(json!([{
+			"id": "t1", "op": "transaction.categorize",
+			"transaction": { "transactionId": transaction },
+			"category": self.category_ref(category),
+			"reason": self.reason()
+		}]))
+	}
+
+	fn puts_in(&self, transaction: &str, category: &str) -> String {
+		self.card(&self.asks_for(transaction, category)).summary
+	}
+}
+
+fn payment(account: &str) -> Twin<'_> {
+	Twin {
+		payee: "Corner Market",
+		account,
+		amount: -4_000,
+		category: None,
+		notes: None,
+		splits: Vec::new(),
+	}
+}
+
+/// PROP-9.2.6: two changes never lead with the same sentence.
+#[test]
+fn sc12_payments_that_would_read_the_same_say_what_tells_them_apart() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let first = fixture.twin(payment(&checking)).remove(0);
+	assert_eq!(
+		fixture.puts_in(&first, "Groceries"),
+		"Put the $40.00 payment to Corner Market on February 10 in the Groceries envelope.",
+		"nothing else reads the same, so nothing is added"
+	);
+
+	let card = fixture.account("Travel Card", NewAccountKind::CreditCard);
+	let other = fixture.twin(payment(&card)).remove(0);
+	let own = fixture
+		.session
+		.register_row(first.clone())
+		.unwrap()
+		.account_name;
+	assert_eq!(
+		fixture.puts_in(&first, "Groceries"),
+		format!(
+			"Put the $40.00 payment from {own} to Corner Market on February 10 in the Groceries envelope."
+		)
+	);
+	assert_eq!(
+		fixture.puts_in(&other, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10 in the Groceries envelope."
+	);
+
+	let noted = fixture
+		.twin(Twin {
+			notes: Some("birthday cake"),
+			..payment(&card)
+		})
+		.remove(0);
+	assert_eq!(
+		fixture.puts_in(&noted, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10, the one with the note “birthday cake”, in the Groceries envelope."
+	);
+	assert_eq!(
+		fixture.puts_in(&other, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10, the one with no note, in the Groceries envelope."
+	);
+
+	let filed = fixture
+		.twin(Twin {
+			category: Some("Dining"),
+			notes: Some("birthday cake"),
+			..payment(&card)
+		})
+		.remove(0);
+	assert_eq!(
+		fixture.puts_in(&filed, "Groceries"),
+		"Change the envelope for the $40.00 payment from Travel Card to Corner Market on February 10, the one with the note “birthday cake”, from Dining to Groceries."
+	);
+	assert_eq!(
+		fixture.puts_in(&noted, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10, the one with no envelope and the note “birthday cake”, in the Groceries envelope."
+	);
+
+	fixture.twin(payment(&card));
+	assert_eq!(
+		fixture.puts_in(&other, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10, one of 2 matching payments with no note, in the Groceries envelope."
+	);
+}
+
+#[test]
+fn sc11_a_split_or_an_approved_twin_is_not_alike() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let plain = fixture.twin(payment(&checking)).remove(0);
+	fixture.twin(Twin {
+		splits: vec![line(-1_000, None), line(-3_000, None)],
+		..payment(&checking)
+	});
+	assert_eq!(
+		fixture.puts_in(&plain, "Groceries"),
+		"Put the $40.00 payment to Corner Market on February 10 in the Groceries envelope.",
+		"a split can't be filed, so it isn't the other one"
+	);
+
+	let other = fixture.twin(payment(&checking)).remove(0);
+	let own = fixture
+		.session
+		.register_row(plain.clone())
+		.unwrap()
+		.account_name;
+	let id = fixture.asks_for(&plain, "Groceries");
+	fixture.approve(&id, &fixture.card(&id));
+	assert_eq!(
+		fixture.card(&id).summary,
+		format!(
+			"Put the $40.00 payment from {own} to Corner Market on February 10 in the Groceries envelope."
+		)
+	);
+	assert_eq!(
+		fixture.puts_in(&other, "Groceries"),
+		format!(
+			"Put the $40.00 payment from {own} to Corner Market on February 10, the one with no envelope, in the Groceries envelope."
+		)
+	);
+}
+
+#[test]
+fn sc12_lookalikes_name_the_envelope_and_the_note_together() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let filed = fixture
+		.twin(Twin {
+			category: Some("Dining"),
+			..payment(&checking)
+		})
+		.remove(0);
+	let bare = fixture.twin(payment(&checking)).remove(0);
+	fixture.twin(Twin {
+		notes: Some("milk"),
+		..payment(&checking)
+	});
+	let own = fixture
+		.session
+		.register_row(bare.clone())
+		.unwrap()
+		.account_name;
+	let sentence = |apart: &str| {
+		format!(
+			"Put the $40.00 payment from {own} to Corner Market on February 10, {apart}, in the Groceries envelope."
+		)
+	};
+	assert_eq!(
+		fixture.puts_in(&bare, "Groceries"),
+		sentence("the one with no envelope and no note")
+	);
+	let id = fixture.asks_for(&filed, "Groceries");
+	fixture
+		.session
+		.reject_proposal_change(id.clone(), fixture.card(&id).change_id)
+		.unwrap();
+	assert_eq!(
+		fixture.card(&id).summary,
+		sentence("the one in Dining with no note")
+	);
+
+	let card = fixture.account("Travel Card", NewAccountKind::CreditCard);
+	let refund = |account: &str| {
+		fixture
+			.twin(Twin {
+				amount: 4_000,
+				..payment(account)
+			})
+			.remove(0)
+	};
+	refund(&checking);
+	let refunded = refund(&card);
+	assert!(
+		fixture.puts_in(&refunded, "Groceries").starts_with(
+			"Put the $40.00 deposit into Travel Card from Corner Market on February 10 in"
+		),
+		"{}",
+		fixture.puts_in(&refunded, "Groceries")
+	);
+}
+
+#[test]
+fn a_card_names_the_payee_and_envelope_the_register_shows_after_a_merge() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let old = fixture
+		.twin(Twin {
+			category: Some("Dining"),
+			..payment(&checking)
+		})
+		.remove(0);
+	let twin = fixture
+		.twin(Twin {
+			category: Some("Fun money"),
+			..payment(&checking)
+		})
+		.remove(0);
+	fixture.perform(Command::DeleteCategoryMovingHistory {
+		category_id: fixture.category("Dining"),
+		to_category_id: fixture.category("Fun money"),
+	});
+	let own = fixture
+		.session
+		.register_row(old.clone())
+		.unwrap()
+		.account_name;
+	let id = fixture.import(json!([{
+		"id": "t1", "op": "transaction.categorize",
+		"transaction": { "transactionId": old },
+		"category": fixture.category_ref("Groceries"),
+		"expect": { "categoryId": fixture.category("Fun money") },
+		"reason": fixture.reason()
+	}]));
+	let card = fixture.card(&id);
+	assert_eq!(
+		card.summary,
+		format!(
+			"Change the envelope for the $40.00 payment from {own} to Corner Market on February 10, one of 2 matching payments, from Fun money to Groceries."
+		)
+	);
+	assert!(card.stale.is_empty(), "{:?}", card.stale);
+	assert!(
+		card.figures
+			.iter()
+			.any(|figure| figure.subject == "Fun money" && figure.label == "Spent")
+	);
+	assert!(
+		fixture
+			.puts_in(&old, "Fun money")
+			.contains("is already in the Fun money envelope")
+	);
+
+	let payee = |id: &str| {
+		fixture
+			.session
+			.register_row(id.to_owned())
+			.unwrap()
+			.payee_id
+			.unwrap()
+	};
+	let shop = fixture
+		.twin(Twin {
+			payee: "Corner Market Downtown",
+			amount: -1_000,
+			..payment(&checking)
+		})
+		.remove(0);
+	fixture.perform(Command::MergePayees {
+		target_payee_id: payee(&shop),
+		payee_ids: vec![payee(&twin)],
+	});
+	assert_eq!(
+		fixture.puts_in(&twin, "Groceries"),
+		format!(
+			"Change the envelope for the $40.00 payment from {own} to Corner Market Downtown on February 10, one of 2 matching payments, from Fun money to Groceries."
+		)
+	);
+}
+
+#[test]
+fn sc13_equal_lines_of_one_split_say_what_tells_them_apart() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let lines = |splits: Vec<SplitLineDraft>| -> Vec<String> {
+		let amount = splits.iter().map(|line| line.amount).sum();
+		fixture
+			.twin(Twin {
+				amount,
+				splits,
+				..payment(&checking)
+			})
+			.into_iter()
+			.filter(|id| {
+				fixture
+					.session
+					.register_row(id.clone())
+					.map_or(true, |row| row.amount != amount)
+			})
+			.map(|id| fixture.puts_in(&id, "Groceries"))
+			.collect()
+	};
+	let own = fixture
+		.session
+		.accounts()
+		.unwrap()
+		.accounts
+		.into_iter()
+		.find(|account| account.id == checking)
+		.unwrap()
+		.name;
+	let mut noted = lines(vec![line(-2_500, Some("milk")), line(-2_500, None)]);
+	noted.sort();
+	assert_eq!(
+		noted,
+		[
+			format!(
+				"Put the $25.00 line of the split payment from {own} to Corner Market on February 10, the one with no note, in the Groceries envelope."
+			),
+			format!(
+				"Put the $25.00 line of the split payment from {own} to Corner Market on February 10, the one with the note “milk”, in the Groceries envelope."
+			),
+		]
+	);
+	for summary in lines(vec![line(-3_000, None), line(-3_000, None)]) {
+		assert_eq!(
+			summary,
+			format!(
+				"Put the $30.00 line of the split payment from {own} to Corner Market on February 10, one of 2 matching lines, in the Groceries envelope."
+			)
+		);
+	}
+}
+
+#[test]
+fn sc14_goals_and_accounts_that_share_a_name_are_told_apart() {
+	let fixture = Fixture::february(0);
+	let goal = || {
+		let before: Vec<String> = fixture
+			.session
+			.goals(TODAY.to_owned())
+			.unwrap()
+			.goals
+			.into_iter()
+			.map(|goal| goal.id)
+			.collect();
+		fixture.perform(Command::CreateGoal {
+			name: "Trip".to_owned(),
+			target: 150_000,
+			target_date: None,
+			icon: None,
+			color: None,
+		});
+		fixture
+			.session
+			.goals(TODAY.to_owned())
+			.unwrap()
+			.goals
+			.into_iter()
+			.find(|goal| !before.contains(&goal.id))
+			.unwrap()
+	};
+	let raise = |id: &str| {
+		let id = fixture.import(json!([
+			{ "id": "g", "op": "goal.update", "goal": { "goalId": id, "name": "Trip" }, "target": "1800.00", "reason": fixture.reason() }
+		]));
+		fixture.card(&id)
+	};
+	let first = goal();
+	assert_eq!(
+		raise(&first.id).summary,
+		"Raise the target for Trip from $1,500.00 to $1,800.00."
+	);
+	let (group, name) = fixture
+		.month(ym(2027, 2))
+		.groups
+		.into_iter()
+		.find(|group| {
+			group
+				.envelopes
+				.iter()
+				.any(|envelope| envelope.name == "Dining")
+		})
+		.map(|group| (group.id, group.name))
+		.unwrap();
+	fixture.perform(Command::MoveCategory {
+		category_id: first.category_id.clone(),
+		group_id: group,
+		before_category_id: None,
+	});
+	let second = goal();
+	let card = raise(&first.id);
+	assert_eq!(
+		card.summary,
+		format!("Raise the target for Trip ({name}) from $1,500.00 to $1,800.00.")
+	);
+	assert!(
+		card.figures
+			.iter()
+			.all(|figure| figure.subject == format!("Trip ({name})"))
+	);
+	assert_eq!(
+		raise(&second.id).summary,
+		"Raise the target for Trip (Goals) from $1,500.00 to $1,800.00."
+	);
+	let id = fixture.import(json!([
+		{ "id": "g", "op": "goal.update", "goal": { "name": "Trip" }, "target": "1800.00", "reason": fixture.reason() }
+	]));
+	let ProposalCardStatus::NeedsPick { unresolved } = fixture.card(&id).status else {
+		panic!("two goals have that name");
+	};
+	let mut labels: Vec<String> = unresolved[0]
+		.choices
+		.iter()
+		.map(|choice| choice.label.clone())
+		.collect();
+	labels.sort();
+	let mut expected = vec![format!("Trip ({name})"), "Trip (Goals)".to_owned()];
+	expected.sort();
+	assert_eq!(labels, expected);
+
+	let old = fixture.account("Everyday", NewAccountKind::Checking);
+	fixture.twin(payment(&old));
+	fixture.perform(Command::CloseAccount {
+		account_id: old.clone(),
+		transfer_to_account_id: Some(fixture.checking.clone()),
+		category_id: None,
+	});
+	let rule = |id: &str| {
+		let id = fixture.import(json!([{
+			"id": "r", "op": "rule.create", "match": "all",
+			"conditions": [{ "field": "account", "op": "is", "value": { "accountId": id, "name": "Everyday" } }],
+			"actions": [{ "field": "category", "value": fixture.category_ref("Groceries") }],
+			"reason": fixture.reason()
+		}]));
+		fixture.card(&id).summary
+	};
+	let same_type = fixture.account("Everyday", NewAccountKind::Checking);
+	assert!(
+		rule(&same_type).ends_with("when the account is Everyday (open)."),
+		"{}",
+		rule(&same_type)
+	);
+	assert!(rule(&old).ends_with("when the account is Everyday (closed)."));
+	fixture.perform(Command::RenameAccount {
+		account_id: same_type,
+		name: "Daily".to_owned(),
+	});
+	let savings = fixture.account("Everyday", NewAccountKind::Savings);
+	assert!(rule(&savings).ends_with("when the account is Everyday (Savings)."));
+	assert!(rule(&old).ends_with("when the account is Everyday (Checking)."));
+}
+
+#[test]
+fn sc10_a_refused_or_decided_card_restates_what_was_asked_with_no_before_figure() {
+	let fixture = Fixture::february(0);
+	let (salary, groceries) = (
+		fixture.category_ref("Salary"),
+		fixture.category_ref("Groceries"),
+	);
+	let id = fixture.import(json!([
+		{ "id": "no", "op": "budget.set", "month": "2027-02", "category": salary, "amount": "5000.00", "reason": "Example." },
+		{ "id": "yes", "op": "budget.set", "month": "2027-02", "category": groceries, "amount": "450.00", "reason": "Example." },
+		{ "id": "lost", "op": "budget.set", "month": "2028-01", "category": { "name": "Gym" }, "amount": "10.00", "reason": "Example." },
+		{ "id": "later", "op": "account.create", "reason": "Example." }
+	]));
+	let cards = fixture.cards(&id);
+	assert_eq!(refused(&cards[0]), NO_INCOME_BUDGET);
+	assert_eq!(
+		cards[0].summary,
+		"Set the February budget for Salary to $5,000.00."
+	);
+	fixture.approve(&id, &cards[1]);
+	assert_eq!(
+		fixture.cards(&id)[1].summary,
+		"Set the February budget for Groceries to $450.00."
+	);
+	assert_eq!(
+		cards[2].summary,
+		"Set the January 2028 budget for “Gym” to $10.00."
+	);
+	assert_eq!(
+		cards[3].summary,
+		"The AI app asked for a change we can't read."
+	);
+	assert!(cards.iter().all(|card| card.reason == "Example."));
+}
+
+#[test]
+fn dismissing_all_leaves_decided_changes_alone_and_undoes_in_one_step() {
+	let fixture = Fixture::february(0);
+	let set = |id: &str, name: &str, amount: &str| json!({ "id": id, "op": "budget.set", "month": "2027-02", "category": fixture.category_ref(name), "amount": amount, "reason": "Example." });
+	let id = fixture.import(json!([
+		set("one", "Groceries", "450.00"),
+		set("two", "Dining", "80.00"),
+		set("three", "Rent", "900.00"),
+		{ "id": "unreadable", "op": "account.create", "reason": "Example." }
+	]));
+	fixture.approve(&id, &fixture.cards(&id)[0]);
+	let states = || -> Vec<ProposalChangeState> {
+		fixture.cards(&id).iter().map(|card| card.state).collect()
+	};
+	let (approved, waiting, dismissed) = (
+		ProposalChangeState::Approved,
+		ProposalChangeState::Pending,
+		ProposalChangeState::Rejected,
+	);
+
+	fixture.session.reject_waiting_changes(id.clone()).unwrap();
+	assert_eq!(states(), [approved, dismissed, dismissed, dismissed]);
+	assert_eq!(fixture.session.proposal_pending_changes().unwrap(), 0);
+
+	let undo = fixture.session.state().unwrap().undo_name;
+	fixture.session.reject_waiting_changes(id.clone()).unwrap();
+	assert_eq!(fixture.session.state().unwrap().undo_name, undo);
+
+	fixture.session.undo().unwrap();
+	assert_eq!(states(), [approved, waiting, waiting, waiting]);
 }

@@ -353,6 +353,7 @@ struct NudgesSettingsView: View {
 						.accessibilityIdentifier("settings.experience")
 					}
 					.settingsTarget("nudges.experience")
+					.onChange(of: experience) { DetailsKind.forgetChoices() }
 				}
 				Text(experience.detail)
 					.font(.text(.caption))

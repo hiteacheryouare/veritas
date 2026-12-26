@@ -152,18 +152,18 @@ final class TakeoverJourneyTests: XCTestCase {
 		let app = openSuggestionsWithAReply()
 		let before = undoTitle(app)
 		app.buttons["suggestion.approve.c1"].click()
-		XCTAssertTrue(app.staticTexts["suggestion.state.c1"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["suggestion.approve.c1"].waitForNonExistence(timeout: 5))
 
 		let undo = app.buttons["toast.undo"]
 		XCTAssertTrue(undo.waitForExistence(timeout: 5), "approving offers Undo")
 		XCTAssertTrue(app.staticTexts["Changed the budgeted amount"].exists)
-		XCTAssertEqual(undoTitle(app), "Undo Approve Change")
+		XCTAssertEqual(undoTitle(app), "Undo Approve Suggestion")
 		undo.click()
 
 		XCTAssertTrue(undo.waitForNonExistence(timeout: 5), "the toast goes")
 		XCTAssertEqual(undoTitle(app), before, "only the approval was taken back")
 		app.menuBars.menuBarItems["Edit"].click()
-		XCTAssertTrue(app.menuBars.menuItems["Redo Approve Change"].isEnabled)
+		XCTAssertTrue(app.menuBars.menuItems["Redo Approve Suggestion"].isEnabled)
 		app.typeKey(.escape, modifierFlags: [])
 	}
 
@@ -191,19 +191,22 @@ final class TakeoverJourneyTests: XCTestCase {
 		let toggle = app.checkBoxes["settings.bridge"]
 		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
 		toggle.click()
-		let snippet = element(app, "settings.bridge.snippet")
-		XCTAssertTrue(snippet.waitForExistence(timeout: 5))
+		let allow = app.buttons["bridge.consent.allow"]
+		XCTAssertTrue(allow.waitForExistence(timeout: 5))
+		allow.click()
+		let setup = element(app, "settings.bridge.copyPrompt")
+		XCTAssertTrue(setup.waitForExistence(timeout: 5))
 
 		toggle.click()
 		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5), "turning off asks in a takeover")
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.takeoverConfirm.waitForNonExistence(timeout: 5))
-		XCTAssertTrue(snippet.exists, "Esc leaves access on")
+		XCTAssertTrue(setup.exists, "Esc leaves access on")
 
 		toggle.click()
 		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5))
 		app.typeKey(.return, modifierFlags: [])
-		XCTAssertTrue(snippet.waitForNonExistence(timeout: 5), "Return turns it off")
+		XCTAssertTrue(setup.waitForNonExistence(timeout: 5), "Return turns it off")
 	}
 
 	// MARK: Destructive confirms

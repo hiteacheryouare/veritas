@@ -274,12 +274,9 @@ struct VeritasCommands: Commands {
 				.disabled(model?.importTargetAccount == nil || pageCovered)
 		}
 		CommandMenu(MagicMoneyWords.title) {
-			Button(MagicMoneyWords.askMenu) { model?.isAssistantShown.toggle() }
-				.keyboardShortcut("a", modifiers: [.command, .shift])
-				.disabled(!isOpen || pageCovered || model?.offersAssistantPanel == false)
-			Button(MagicMoneyWords.connectMenu) { model?.openMagicMoney(.connect) }
+			Button(MagicMoneyWords.connectMenu) { model?.openMagicMoney(.connection) }
 				.disabled(!isOpen || pageCovered)
-			Button(MagicMoneyWords.copySnapshotMenu) { model?.openMagicMoney(.connect) }
+			Button(MagicMoneyWords.copySnapshotMenu) { model?.openMagicMoney(.snapshot) }
 				.disabled(!isOpen || pageCovered)
 			Button(MagicMoneyWords.pasteReplyMenu) { model?.pasteAIReply() }
 				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
@@ -287,7 +284,7 @@ struct VeritasCommands: Commands {
 			Button(MagicMoneyWords.reviewMenu(model?.pendingProposalChanges ?? 0)) { model?.openMagicMoney(.suggestions) }
 				.disabled(!isOpen || pageCovered)
 			Divider()
-			Button(MagicMoneyWords.settingsMenu) { model?.showSettings(target: "assistant.toggle") }
+			Button(MagicMoneyWords.settingsMenu) { model?.showSettings(target: "magicMoney.access") }
 				.disabled(!isOpen || isOnboarding || model?.isTakeoverShown == true)
 		}
 	}

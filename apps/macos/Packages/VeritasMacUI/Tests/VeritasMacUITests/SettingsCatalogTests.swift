@@ -30,7 +30,7 @@ struct SettingsCatalogTests {
 		}
 	}
 
-	@Test(arguments: [("working copies", "backups.budgets"), ("remind me about bills", "nudges.bills"), ("answer questions", "assistant.toggle")])
+	@Test(arguments: [("working copies", "backups.budgets"), ("remind me about bills", "nudges.bills")])
 	func aRenamedControlIsStillFoundByItsEarlierName(_ query: String, _ target: String) {
 		#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == target })
 	}
@@ -46,12 +46,12 @@ struct SettingsCatalogTests {
 
 	@Test func wordsMatchAtTheirStartSoAIDoesNotFindDaily() {
 		let results = SettingsCatalog.search("ai", groups: SettingsGroup.allCases)
-		#expect(results.first?.group == .assistant)
+		#expect(results.first?.group == .magicMoney)
 		#expect(!results.contains { $0.target == "snapshots.daily" })
 	}
 
 	@Test func hiddenGroupsAreNotSearched() {
-		let groups = SettingsGroup.allCases.filter { $0 != .assistant }
+		let groups = SettingsGroup.allCases.filter { $0 != .magicMoney }
 		#expect(SettingsCatalog.search("assistant", groups: groups).isEmpty)
 	}
 

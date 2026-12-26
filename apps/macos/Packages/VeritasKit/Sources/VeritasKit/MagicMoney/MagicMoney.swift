@@ -1,29 +1,20 @@
-/// The three parts of Magic Money, switched in its toolbar.
-public enum MagicMoneyTab: String, CaseIterable, Hashable, Sendable {
-	case ask
-	case connect
-	case suggestions
+import VeritasCore
 
-	public var title: String {
-		switch self {
-		case .ask: "Ask"
-		case .connect: "Connect"
-		case .suggestions: "Suggestions"
-		}
-	}
+/// The parts of Magic Money's one page a menu item or ⌘K can bring into view.
+public enum MagicMoneyPart: Hashable, Sendable {
+	case suggestions
+	case connection
+	case snapshot
 }
 
 public enum MagicMoneyWords {
 	public static let title = "Magic Money"
 	public static let symbol = "wand.and.stars"
 
-	public static let askMenu = "Ask Mo Nee"
-	public static let askHelp = "Ask Mo Nee (⇧⌘A)"
 	public static let connectMenu = "Connect an AI App"
 	public static let copySnapshotMenu = "Copy a Snapshot for an AI App…"
 	public static let pasteReplyMenu = "Paste an AI Reply"
 	public static let settingsMenu = "Magic Money Settings…"
-	public static let open = "Open Magic Money"
 
 	public static func reviewMenu(_ waiting: Int) -> String {
 		switch waiting {
@@ -33,21 +24,96 @@ public enum MagicMoneyWords {
 		}
 	}
 
-	public static func toReview(_ waiting: Int) -> String {
-		waiting == 1 ? "1 suggestion to review" : "\(waiting) suggestions to review"
+	public static let suggestionsTitle = "Suggestions"
+	public static let connectExplainer = "An AI app is a chatbot you ask questions in everyday words, and it answers the way a person would."
+	public static let connectTitle = "Connect an AI app"
+	public static let connectLine = "Connect an AI app on this Mac, and you can ask it things like where last month's grocery money went. It answers from this budget, and any change it suggests waits here until you approve or dismiss it."
+	public static let accessToggle = "Let AI apps on this Mac read this budget"
+	public static let turnOffQuestion = "Turn off access for AI apps?"
+	public static let turnOffLine = "AI apps won't be able to read this budget anymore, but they may keep what they've already read."
+	public static let turnOff = "Turn Off"
+	public static let snapshotTitle = "Or copy a snapshot into any AI chat"
+	public static let snapshotLine = "A snapshot is this budget's figures written out as text, for an AI chat that can't connect. The company that runs the chat receives everything you paste. When you bring its reply back here, any change it suggests waits for you to approve or dismiss."
+
+	public enum Setup {
+		public static let copyStep = "Copy the setup prompt, which tells your AI app how to find this budget."
+		public static let pasteStep = "Paste it into a chat with your AI app. It adds this budget to its own settings, or tells you where to add it yourself."
+		public static let askStep = "Ask it something, like how much is left for groceries this month."
+		public static let byHand = "Set It Up by Hand"
+		public static let byHandLine = "If you'd rather edit your AI app's MCP settings yourself, paste this in and it can find this budget."
+		public static let copyByHand = "Copy MCP Settings"
+		public static let copiedByHand = "Copied MCP Settings"
+		public static let neverRead = "No AI app has read this budget yet."
+		public static func lastRead(_ when: String) -> String { "An AI app last read this budget \(when)." }
+		public static let whatItSees = "What It Can See"
 	}
 
-	public static let review = "Review"
+	public static let whatItIncludes = "What It Includes"
+	public static func choices(_ title: String, hidden: Int) -> String {
+		switch hidden {
+		case 0: title
+		case 1: "\(title), with 1 thing hidden"
+		default: "\(title), with \(hidden) things hidden"
+		}
+	}
 
-	public static let connectTitle = "Connect an AI app"
-	public static let connectLine = "An AI app you connect can read this budget and send back Suggestions for you to approve or dismiss."
-	public static let snapshotTitle = "Or copy a snapshot into any AI chat"
-	public static let snapshotLine = "When you paste the chat's reply back here, anything it wants to change waits in Suggestions."
+	public static func choose(_ title: String, leftOut: Int) -> String {
+		leftOut == 0 ? "\(title)…" : "\(title) (\(leftOut) Left Out)…"
+	}
+
+	/// What someone is told before an AI app can read their budget (docs/finance/proposals.md PROP-10).
+	public enum Consent {
+		public static let title = "Let an AI app read this budget?"
+		public static let line = "Turning this on shares this budget, including sensitive financial information, with any AI app you connect. Only connect one you trust."
+		public static func canRead(_ choices: SnapshotChoices) -> String {
+			let transactions = choices.includesTransactions ? (choices.hidePayees ? " and your transactions without payee names" : ", your transactions and the payee on each one") : ""
+			return "It can read your account balances\(transactions), along with your envelopes, goals, bills and paychecks."
+		}
+		public static let company = "What it reads may leave this Mac and go to the company that runs the app. What happens to it then is up to that company's terms, and we can't take it back. Veritas itself sends nothing over the internet."
+		public static let approval = "It can't change your budget. Anything it suggests waits for you to approve or dismiss it."
+		public static let everything = "Everything It Can Read"
+		public static func everythingItReads(_ choices: SnapshotChoices) -> [String] {
+			var lines = [
+				choices.leftOutAccountIds.isEmpty ? "The name and balance of every account, and your net worth" : "The name and balance of every account you haven't left out, and your net worth",
+				"Your income and To Budget for this month and last month, and what's budgeted, spent and left in every envelope\(choices.leftOutCategoryIds.isEmpty ? "" : " you haven't left out")",
+				"Your goals and how far along they are",
+				choices.hidePayees ? "Missed and upcoming bills, paychecks and other scheduled transactions, without their names and with a number in place of each payee" : "Missed and upcoming bills, paychecks and other scheduled transactions, with their names and payees",
+				"Net Profit for this month so far and up to 6 full months before it"
+			]
+			if choices.includesTransactions {
+				lines.append("Transactions from \(range(choices.transactionMonths)), with their dates, amounts and envelopes, and \(choices.hidePayees ? "a number in place of each payee's name" : "their payees")")
+				lines.append(choices.hideNotes ? "No notes from your transactions" : "The notes on your transactions")
+			}
+			lines.append(amounts(choices.amounts))
+			return lines
+		}
+		static func amounts(_ amounts: AiSnapshotAmounts) -> String {
+			switch amounts {
+			case .exact: "Exact amounts"
+			case .roundTo10: "Amounts rounded to the nearest 10"
+			case .roundTo100: "Amounts rounded to the nearest 100"
+			case .percent: "Percentages in place of amounts"
+			}
+		}
+		public static let share = "What to share"
+		public static let accountsAndEnvelopes = "Accounts and envelopes"
+		public static func leftOut(_ count: Int) -> String { count == 0 ? "All shared" : "\(count) left out" }
+		public static let choose = "Choose…"
+		public static let chooseLine = "Turn off anything you don't want to share."
+		public static let accounts = "Accounts"
+		public static let envelopes = "Envelopes"
+		public static let back = "Back"
+		static func range(_ months: UInt32) -> String {
+			months == 1 ? "this month" : "the last \(months) months"
+		}
+		public static let turnedOff = "Turning access off later stops AI apps from reading anything new, but it doesn't take back what they've already read."
+		public static let allow = "Allow Access"
+	}
+
 	public static let copySnapshot = "Copy Snapshot and Instructions"
 	public static let copiedSnapshot = "Copied Snapshot and Instructions"
 	public static let copySetupPrompt = "Copy Setup Prompt"
 	public static let copiedSetupPrompt = "Copied Setup Prompt"
-	public static let setupPromptLine = "You can also paste the setup prompt into a chat with your AI app, which will add this budget to its settings or tell you where the setup goes."
 
 	/// What an AI app reads to set up the Veritas helper itself.
 	public static func setupPrompt(serverName: String, command: String, budgetId: String, snippet: String) -> String {
@@ -65,24 +131,48 @@ public enum MagicMoneyWords {
 		```
 
 		The command is a helper that comes inside Veritas, so there's nothing to install or download, and no account, key or URL to add. When you're done, say which file or setting you changed and whether the app has to restart before the Veritas tools show up. If you can't change your own settings, say exactly where this entry goes instead, so it can be pasted in by hand.
+
+		Once you're connected, you can answer questions about the budget and suggest changes to it. You can't change it yourself. Each suggestion waits in Veritas until the person approves or dismisses it, and they read your reason for it word for word, so write that reason to them in plain English.
 		"""
 	}
 	public static let pasteReply = "Paste a Reply"
 	public static let openReply = "Open a Reply File…"
 	public static let showSnapshot = "Show the Snapshot"
 
-	public static let askOffTitle = "Mo Nee is off"
-	public static let askOffLine = "Mo Nee answers questions about this budget, like what you spent on groceries last month."
-	public static let askUnavailableTitle = "Mo Nee can't run on this Mac"
-	public static let turnOnAsk = "Turn On Mo Nee"
-	public static let connectInstead = "Connect an AI App Instead"
-	public static let askField = "Ask about this budget"
-
 	public static let emptyLine = "Ask your AI app about your budget, and any change it suggests shows up here for you to approve or dismiss."
 	public static let copyInstructions = "Copy Instructions"
-	public static let remove = "Remove Suggestion"
-	public static let removeQuestion = "Remove this suggestion?"
+	public static let approve = "Approve"
+	public static let approveAnyway = "Approve Anyway"
 	public static let dismiss = "Dismiss"
+	public static let dismissAll = "Dismiss All"
+	public static func dismissAllQuestion(_ count: Int) -> String { "Dismiss all \(count) suggestions?" }
+	public static let dismissAllLine = "You'll still find them under Earlier."
+	public static let aiSays = "The AI app's reason"
+	public static let aiSaysHelp = "These are the AI app's own words. We write the sentence and work out the figures above, but we don't check anything in the reason."
+	public static let details = "Details"
+	public static let showDetails = "Show Details"
+	public static let hideDetails = "Hide Details"
+	public static let earlier = "Earlier"
+	public static let toBudget = "To Budget"
+	public static func spokenFigure(subject: String, label: String, before: String?, after: String) -> String {
+		before.map { "\(subject), \(label), goes from \($0) to \(after)" } ?? "\(subject), \(label), \(after)"
+	}
+
+	/// Labels under a suggestion's Details.
+	public enum Fact {
+		public static let date = "Date"
+		public static let payee = "Payee"
+		public static let account = "Account"
+		public static let amount = "Amount"
+		public static let countedBefore = "How it counts now"
+		public static let whenAll = "When all of these match"
+		public static let whenAny = "When any of these match"
+		public static let then = "Then"
+	}
+
+	public static let remove = "Remove"
+	public static let removeQuestion = "Remove these suggestions?"
+	public static let removeLine = "They'll be gone from Earlier, and any changes you approved stay in your budget."
 
 	public static let settingsLink = "Set Up in Magic Money"
 }

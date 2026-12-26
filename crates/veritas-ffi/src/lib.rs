@@ -2,10 +2,7 @@
 
 mod account_type;
 mod accounts;
-mod advice;
 mod ai_snapshot;
-mod assistant;
-mod assistant_route;
 mod bills;
 mod bills_page;
 mod blocking;
@@ -24,11 +21,8 @@ mod imports;
 mod migration;
 mod money;
 mod monte_carlo;
-mod names;
 mod off_budget_flip;
 mod paycheck_bill;
-mod period_guard;
-mod periods;
 mod proposals;
 mod records;
 mod reports;

@@ -346,6 +346,25 @@ struct BridgeModelTests {
 		#expect(model.unavailableReason != nil)
 	}
 
+	@Test func aReadOnlyBudgetSaysWhyBeforeAnyoneIsAskedAndCanStillBeTurnedOff() async {
+		var writable = false
+		let model = model(isWritable: { writable })
+		await model.start()
+		#expect(!model.canTurnOn)
+		#expect(model.unavailableReason == BridgeModel.readOnlyProblem)
+
+		writable = true
+		#expect(model.canTurnOn)
+		#expect(model.unavailableReason == nil)
+		await model.turnOn()
+		#expect(model.isOn)
+
+		writable = false
+		#expect(model.unavailableReason == nil, "access that is on says what is wrong in its own problem line")
+		await model.turnOff()
+		#expect(!model.isOn)
+	}
+
 	@Test func aFailedWriteIsOneQuietLine() async {
 		session.writeFailure = FfiError.Io(message: "The disk is full.")
 		let model = model()
