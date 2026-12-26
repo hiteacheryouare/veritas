@@ -454,6 +454,7 @@ public final class WorkspaceModel {
 	public func openDocument(_ document: URL) async {
 		guard phase != .working, !isOnboardingActive else { return }
 		if overview.map({ RecentBudgets.key($0.document) }) == RecentBudgets.key(document) { return }
+		dropFailure()
 		if phase == .open { await closeBudget() }
 		await reopen(document: document, asking: true)
 	}
@@ -2215,7 +2216,6 @@ public final class WorkspaceModel {
 		Signposts.openBegan()
 		let previousPhase = phase
 		let previousDocument = overview?.document
-		if previousPhase == .empty { dropFailure() }
 		phase = .working
 		wrappedStoryYear = nil
 		// An offer queued for the budget this replaces never shows over the next.

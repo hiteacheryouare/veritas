@@ -162,6 +162,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var ynabOfferDue = false
 	@Guarded var ynabPairs: [CsvTransferPair] = []
 	@Guarded private(set) var trashed: [URL] = []
+	@Guarded var trashError: FfiError?
 	@Guarded var session = OnboardingSession()
 	@Guarded var stored: [StoredBudget] = []
 	@Guarded var removalError: FfiError?
@@ -230,6 +231,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	func trashBudget(document: URL) async throws {
+		if let trashError { throw trashError }
 		trashed.append(document)
 	}
 }

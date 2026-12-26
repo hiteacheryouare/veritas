@@ -763,6 +763,20 @@ struct OnboardingFlowTests {
 		#expect(workspace.overview?.name == "Real", "the budget that was open comes back")
 	}
 
+	@Test func anImportThatCantBeTrashedIsStillReportedOnceTheEarlierBudgetIsBack() async throws {
+		_ = await openBudget(named: "Real")
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
+		library.session = OnboardingSession(name: "Real")
+		library.trashError = .Storage(message: "the Trash is full")
+		await flow.discardImport()
+		#expect(workspace.overview?.name == "Real")
+		#expect(workspace.alert != nil, "the unwanted budget is still on the disk, so the person hears about it")
+	}
+
 	@Test func closingOnAnImportThatWasReadKeepsItWithoutASetupBanner() async throws {
 		let flow = try await startFlow()
 		flow.choose(source: .actual)
