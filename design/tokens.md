@@ -201,6 +201,9 @@ Round 4 needs these. None is in `tokens.css` yet, because `TokenParityTests` fai
 | `size-form-label-small` / `size-form-control-small` | 104 / 240 | `LabeledRow` in a small dialog |
 | `size-gallery-tile` | 242 | Add Card gallery |
 | `size-card-editor-controls` | 344 | Card editor's leading pane |
+| `size-card-strip` | 52 | The strip on a card face |
+| `size-card-mini` | 22 × 14, corner 2 | A card in the sidebar |
+| `size-card-header` / `size-card-header-narrow` / `size-card-small` | 256 / 200 / 112 | The art in a card's register, the same under 900 of content, and in a bank account's register |
 
 
 ## Radii
@@ -214,6 +217,7 @@ Round 4 needs these. None is in `tokens.css` yet, because `TokenParityTests` fai
 | `radius-control` | 8, custom controls and glass groups |
 | `radius-field` | 6, fields and row icon buttons |
 | `radius-bar` | 3, drain bars and tracks |
+| Card face | Width × 0.0371, the corner of a real card. Drawn by `CardFace` and used nowhere else |
 
 Glass buttons keep the system's border shape. Nested shapes are concentric: inner radius = outer radius minus the padding between them.
 

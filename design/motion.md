@@ -153,6 +153,14 @@ A Budgeted amount takes the field surface and an edge while the pointer is over 
 
 Goal reached, the closing run over `duration-goal-reached` (`GoalClosingRun`): a bright point with a fading tail runs the ring from where it was to the top in 0.32 s (ease-out), the ring swells by 3 pt (scaled to the ring) and back over 0.3 s, one ripple in the tone's ink spreads 16 pt and fades over 0.65 s, and the check draws itself as one stroke over 0.3 s. Everything happens on the ring; there is no confetti. Paid off: the burst from the register header and a check beside the sidebar row that fades out after 3 s over `sheet`. Each plays once per event, never when a screen opens already in that state. Reduce Motion: no pieces, no run; the ring is closed and the check and words simply appear.
 
+### Wallet
+
+- **Opening a card with its own register** is the card morph (`morph`): the art travels from the grid to the header and the strip fades out over the first half as the header's figure fades in. From the sidebar or ⌘K there is no card to start from, so it is the short push. A credit or debit card opens an account's page, which has no large card to land on, so it is always the short push.
+- **Hover** rises 2 pt with `settle`; pressing returns it with `press`. The ⋯ fades in over `instant`. Moving along a row of cards never queues: each one starts from where it is.
+- **Reorder, Put Away and Bring Back** move faces with `settle`. A card on its way to a closed Used Up lane shrinks to nothing at the lane's title.
+- **Changing a design** cross-fades the preview over `fast`, art and strip together. The strip's words don't move.
+- **Reaching zero, the lamp:** the card's other form is drawn over it behind a mask, a soft band about a quarter of the card wide, leaning 10°, that crosses from left to right once over `duration-goal-reached` with an ease in and out. Both pictures come from the cache before it starts. The mask is the one soft edge in the Wallet and it is gone when the second is up. The notice folds in as the band leaves the card.
+
 ### Seasonal layers
 
 The layers in `system.md` §9 are the only ambient motion in the app.
@@ -363,6 +371,8 @@ Per item, under B:
 | Takeover dialog | Scrim, blur and 8 pt rise over `overlay` | 150 ms fade, no rise |
 | Notice | Fold with `settle` | Fade over `fast`, height in one frame |
 | Celebration burst | `duration-confetti` | Nothing drawn |
+| Card hover | Rises 2 pt, shadow deepens | Shadow only, at once |
+| The lamp over a used-up card | One pass over `duration-goal-reached` | Nothing drawn; the notice fades in |
 | Seasonal layers | Snow, leaves, fireworks | Still layer or nothing |
 | Sidebar drag reorder | `settle` | Instant |
 

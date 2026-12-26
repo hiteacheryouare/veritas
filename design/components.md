@@ -388,6 +388,120 @@ Thirteen notes. Each has its own layout, colors and motif, and the coin carries 
 - **Never on them:** a face, a name, a word, a serial number, a signature, a seal, a coat of arms, a bank's logo or a flag. No tracing. No cluster of small rings, which copiers read as a mark of real money.
 - Adding a note means its own layout, from its own research into the note, its UV and its issuer's rules. Never a recolor of one of these.
 
+## Card face
+
+`CardFace(design:strip:size:)`. Ryan asked for it (2026-12-26). One card from a person's wallet: engraved art with a solid strip along the bottom that carries the words and the figure. `design/mockups/wallet.html` draws it, and `?show=states` puts every state on one page. The art is in `design/card-art.md`.
+
+```
+╭──────────────────────────────────────╮
+│                                      │
+│              the art                 │  856 × 540, corner = width × 0.0371
+│                                      │
+│                                      │
+├──────────────────────────────────────┤  no line; the strip's color is the edge
+│ [Corner Coffee]               18.40  │  body semibold / title semibold, Font.figures
+│ [Last used Dec 24]             left  │  caption / caption
+╰──────────────────────────────────────╯  strip 52, padding 14 sides, 7 bottom
+```
+
+- **Size:** as wide as its grid cell (240 at least), height follows from 856:540. The strip is `size-card-strip`, 52, at every width, so text never scales.
+- **Colors:** the strip and its two text colors come with the design and its colorway (`CardTints`), in both appearances. A picture someone added gets `surface-grouped`, `text-primary` and `text-secondary`. Text never sits on art, so no picture can make a card unreadable. The art is clipped at the strip's top edge so it can't show at the rounded corners.
+- **Edge:** `edge-grouped` hairline inside, `shadow-card` outside. Increase Contrast: the hairline is `edge-control`.
+- **Leading:** the name on one line, cut at its end, with the full name as `help`. Under it one caption line.
+- **Trailing:** the figure, never cut or shortened, with one caption word under it. It gets its width first. `1,234,567.89` is 148 wide at this size and leaves the name 85 at the narrowest real card (273, in a 1440 window).
+- Both captions share a baseline.
+
+What goes in the four places (WAL-2.1). Words are placeholders.
+
+| Card | Caption under the name | Figure | Word under it |
+|---|---|---|---|
+| Gift | [Last used Dec 24], or [Added Dec 12] before the first purchase | What is left | [left] |
+| Gift, below 0 | same | How much it is short, no minus | [short] |
+| Transit, tracked | [As of Dec 22], the latest row | What is left | [left] |
+| Transit, counted when loaded | [Counted when you load it] | none | none |
+| Credit | •••• and the last four, or nothing | What is owed, no minus | [owed], [credit], or [nothing owed] with 0.00 |
+| Debit | •••• and the last four, or nothing | The account's balance, signed as the sidebar has it | [in Checking] |
+| Two faces on one account | Gift, transit, credit: [Shares Corner Coffee]. Debit: as above | The same figure on both | Debit: [shared in Checking] |
+| Put away | [Used up Nov 8] | 0.00 | [left] |
+| Date about to pass | `clock` and [Runs out Jan 31], in `warning.ink`. It replaces the caption from the first day of the month before | as above | as above |
+| Date passed | `clock` and [Date passed Nov 30], in `warning.ink` | as above | as above |
+
+- A gift or transit card never shows a digit of its number here, not even the last four (WAL-2.1). A face never shows a meter, a percentage, a limit or a due date.
+- When a credit card shares its account, the shared line replaces the last four. The last four is in the card's details.
+
+**States**
+
+| State | Look |
+|---|---|
+| Hover | Rises 2 pt with a deeper shadow (`settle`), and a ⋯ button appears at the top trailing corner: 28 × 24, solid `surface-raised`, 8 in. Not glass: it sits on content |
+| Pressed | Back down to rest (`press`) |
+| Focused, or its menu is open | 2 pt `accent.ring`, 2 pt outside. The ring sits on the page and never on the art, so it reads with any design and any accent |
+| Dragged | Rises as on hover; its slot stays open |
+| Put away | The art at 35% saturation. The strip stays as it is, so contrast doesn't drop |
+| Loading | The strip in its color with no words, `ground` above it |
+
+**Without the strip:** `CardFace(.art)` is the whole card with nothing on it: the register's header, the design picker's tiles, the empty page. Use it where the name and figure are right beside it.
+
+**VoiceOver:** one button: name, kind, figure with its word, caption. "Corner Coffee, gift card, 18.40 left, last used December 24." The design is not read. The ⋯ menu's items are its actions.
+
+### Card in the sidebar
+
+A credit account and a card account show their card in place of the round-cornered tile: 22 × 14, corner 2, `edge-control` hairline, centered in the tile column. The shape alone says it's a card. It shows the art zoomed to the design's `focus`, since a whole card at this size is noise. A picture is centered and filled. The column is 22 wide for every account row, so names line up and nothing else in the row moves.
+
+An account whose person has picked an icon, a bank logo or an image keeps it: what someone chose wins. The debit card's art never replaces its account's tile, because one account can have several cards.
+
+## Card design picker
+
+A `large` takeover, titled [Choose a design]. It is the app icon picker's idea at a bigger size: named categories, one choice across all of them.
+
+```
+┌──────────────────────────────── 800 × 540 ─────────────────────────────────┐
+│ [Choose a design]                                                       ✕  │
+├──────────── 264 ───────────┬───────────────────────────────────────────────┤
+│ ╭────────── 216 ─────────╮ │ [ Search designs                            ] │ SearchField
+│ │ the person's own card, │ │                                               │
+│ │ name and figure on it  │ │ Transit                                       │ caption, text-secondary
+│ ╰────────────────────────╯ │ ▭ ▭ ▭ ▭                                       │ four across, 12 apart
+│ Harbor lines               │ ▭ ▭ ▭ ▭                                       │
+│ Daylight                   │ ▭                                             │
+│ ◐ ◐ ◐                      │ Everyday                                      │
+│ [ Use a Picture… ]         │ ▭ ▭ ▭ ▭                                       │ scrolls
+├────────────────────────────┴───────────────────────────────────────────────┤
+│                                           [ Cancel ]  [ Use This Design ]  │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+- The preview is the real card, so the person sees their own name and figure on it. Under it: the design's name in body semibold, the colorway in body `text-secondary`, and a 28 pt swatch per colorway split into its two main colors, ringed like the accent picker's.
+- **Tiles** are `CardFace(.art)`. The chosen one has the 2 pt ring, 2 pt outside. Picking a design keeps the colorway's place in the list when the new design has one there. Tiles show the first colorway.
+- **Order:** the category that suits the kind comes first. Gift opens on Food and drink, credit on Credit, debit on Everyday, transit on Transit. The rest follow in catalogue order, and Patterns is always last. It scrolls to the chosen design.
+- **Search** looks in names, categories and a short word list per design (train, bird, cat, lines). Nothing found: the empty line from `SearchField`.
+- **Keyboard:** search, tiles, colors, Use a Picture… and the footer are one Tab stop each. Arrows move among the tiles and across headings as in the app icon picker. Moving only moves focus; Space chooses; Return is the footer's primary.
+- **VoiceOver:** each category is a group. A tile reads its name, "selected", and its place in its category.
+- In the smallest window it is 512 tall and still 800 wide, so tiles stay four across.
+
+### Use a picture
+
+[Use a Picture…] opens the system's file picker. A drop or ⌘V anywhere in the picker does the same. Then a `medium` takeover replaces it, titled [Place your picture].
+
+- A 300 tall stage with the picture filling it, dimmed outside the card. The card is 380 wide, with the real strip, name and figure over it, so what the strip covers is plain to see.
+- Drag to move, pinch or the slider to zoom (100% to 400%), a `small` [Center] button. Arrow keys move the picture 1, ⇧ arrows 10, + and − zoom. The picture always covers the card, so no gap can be made. Double-click centers.
+- It opens zoomed to fill the part above the strip, centered there.
+- Saved as the crop alone, 1284 × 810 at most, JPEG, under 400 KB, in the budget, with location and camera data left out. The original is not kept. Editing it later starts from the crop.
+- An unreadable or tiny picture (under 428 wide) says so in the picker, under the button, and nothing changes.
+- [Use Picture] goes back to the picker with it chosen, where it leads the list as its own tile. Cancel goes back with nothing changed.
+
+## Private details
+
+`PrivateRow("Number")`. The two rows on a gift or transit card that need the budget's card password. Nothing else in the app uses it.
+
+- A label, eight dots, [Show], [Copy]. Always eight dots, so the row doesn't give away the length. No row when nothing is saved; the card's ⋯ has [Edit Card…].
+- **Show** swaps the dots for the digits (`fast`), in groups of four, tabular, selectable, and turns into [Hide]. A long number wraps under its label at the smallest size and is never cut.
+- **Copy** doesn't show anything. The toast says what was copied and never the digits. The pasteboard item is marked concealed and for this Mac only, and is cleared after 60 seconds if it is still ours.
+- Either one asks for the password when the budget's cards are locked, then does what was asked.
+- **They stay unlocked** for five minutes after the last use, and lock at once when the budget closes, the Mac sleeps or the screen locks. Leaving the card hides its digits right away. While unlocked, ⋯ has [Lock Card Details].
+- Digits are never in a window title, `help`, a menu, undo's name, a log or a screenshot fixture.
+- VoiceOver: "Number, hidden", then the digits one at a time once shown. Showing announces "shown", not the number.
+
 ## More menus
 
 `MoreMenu(identifier: "budget.more") { Button(…) … }`: the `…` (ellipsis.circle) menu that holds a screen's or a row's less common actions. Advanced actions go below a `Divider()` at the end. Every row with a context menu also shows a `…` on hover with the same items, so no action is right-click only. Every action a menu holds stays reachable from the menu bar or ⌘K. In the toolbar it takes the toolbar's glass; in a row of glass buttons on a page, such as Connect's, it passes `isGlass: true` to match them.

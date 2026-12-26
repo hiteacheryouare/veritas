@@ -206,6 +206,10 @@ Every page that has a figure to lead with starts with one `PageSummary`. It come
 
 A toned card (`.cardSurface(tone:)`) sits on its tone's `wash` with the tone's `edge` hairline in place of `surface-grouped` and `edge-grouped`, and is otherwise a card. It marks content that needs the reader now, and the tone says why. Three places use one: a missed bill's card on `danger` and one due today on `warning` (Ryan, 2026-12-24), a suggestion whose figures have changed since it was made on `warning`, and Tax's undecided items on `warning` (round 4). Everything else stays plain. The tone never stands alone: the card also carries the state's icon and word beside its amount, so the wash is never the only signal. A screen that wants a toned card anywhere else asks first (section 13).
 
+### Card faces
+
+A picture of a card in someone's wallet: engraved art over a solid strip (`components.md`, Card face). It is the only place in the app where art sits beside an amount, and the strip is why that works: words and figures are always on a solid color with its own text colors, never on the art. Use it for a gift, credit, debit or transit card and nothing else. Don't use the art as a background, an empty state for another page or a header.
+
 ### Notices
 
 The colored strip at the top of a page. Tone by meaning:
@@ -406,6 +410,7 @@ Each plays once per event, never on reopening a screen that is already in that s
 | All assigned (To Budget reaches $0) | To Budget card | Card turns `info.fill` with a check and "All assigned"; about 70 pieces of paper fly up, flip and flutter down, and fade one by one |
 | Goal reached | Its goal card and the Goals page | The closing run: a bright point runs the ring's last stretch, the ring swells once, one ripple leaves it and the check draws itself. No confetti |
 | Debt paid off | Liability account reaching $0 | The register header shows "Paid off." with the burst; the account row in the sidebar gets a one-time check that fades after 3 s |
+| A gift card used up | The card's register, or its face in the Wallet | The lamp passes over the card once, showing its other form. Ryan asked for a small celebration here on 2026-12-26; the lamp is how we drew it. No confetti (`layouts.md` §22) |
 | A month fully covered | Budget, when the last overspent envelope is covered | Every drain bar that was red glows once (`BarSnap`, exists) |
 
 ### Seasonal layers
@@ -477,7 +482,7 @@ Never, unless this file is changed first:
 ## 13. Ask Ryan first
 
 Stop and ask before adding any of these:
-- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars. The round 4 brief approves this set, which Ryan asked for: `PageSummary`, `Details`, toned dialogs, the critical takeover, `IconTile` and its picker, the bill calendar, the card gallery and editor.
+- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars. The round 4 brief approves this set, which Ryan asked for: `PageSummary`, `Details`, toned dialogs, the critical takeover, `IconTile` and its picker, the bill calendar, the card gallery and editor. The Wallet adds the card face, its design picker and the password-locked rows, which Ryan asked for on 2026-12-26.
 - A new glass surface, a new tone, a new type size, a new dialog size, a new radius.
 - A new loop or ambient animation, a new celebration, a new seasonal layer.
 - A new setting or a changed default.
