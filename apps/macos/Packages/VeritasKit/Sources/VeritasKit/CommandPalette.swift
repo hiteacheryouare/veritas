@@ -4,6 +4,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 	case addTransaction
 	case moveMoney
 	case newBill
+	case newPaycheck
+	case newScheduledTransaction
 	case manageTags
 	case connectAIApp
 	case copySnapshot
@@ -27,6 +29,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		case .addTransaction: "Add Transaction"
 		case .moveMoney: "Move Money"
 		case .newBill: "New Bill"
+		case .newPaycheck: "New Paycheck"
+		case .newScheduledTransaction: "New Scheduled Transaction"
 		case .manageTags: "Manage Tags"
 		case .connectAIApp: "Connect an AI App"
 		case .copySnapshot: "Copy a Snapshot for an AI App"

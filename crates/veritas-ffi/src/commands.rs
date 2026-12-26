@@ -515,6 +515,11 @@ pub enum Command {
 	EndBill {
 		bill_id: String,
 	},
+	/// v78: Actual's Delete, the schedule and its rule. Transactions it
+	/// already added stay, and Paid still counts them (BL-7 rule 16).
+	DeleteBill {
+		bill_id: String,
+	},
 	/// Actual's Restart: the next date is reset from today.
 	ResumeBill {
 		bill_id: String,
@@ -893,7 +898,9 @@ impl veritas_session::Command for Command {
 		};
 		match self {
 			Command::CreateBill { bill, .. } | Command::EditBill { bill, .. } => bill.auto_post,
-			Command::PauseBill { bill_id } | Command::EndBill { bill_id } => ending(bill_id),
+			Command::PauseBill { bill_id }
+			| Command::EndBill { bill_id }
+			| Command::DeleteBill { bill_id } => ending(bill_id),
 			Command::ResumeBill { bill_id } => {
 				bills::clears_schedule_run(data, &ScheduleId::new(bill_id.as_str()))
 			}
@@ -1696,6 +1703,9 @@ impl Command {
 			}
 			Command::EndBill { bill_id } => {
 				bills::end_bill(data, &ScheduleId::new(bill_id.as_str()), false)
+			}
+			Command::DeleteBill { bill_id } => {
+				bills::delete_bill(data, &ScheduleId::new(bill_id.as_str()))
 			}
 			Command::SkipBill { bill_id } => {
 				bills::skip_bill(data, &ScheduleId::new(bill_id.as_str()))

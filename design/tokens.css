@@ -358,6 +358,10 @@
 	--size-budget-month-header: 64px;
 	--size-budget-month-bar: 3px;
 	--size-pinned-header: 32px;
+	--size-calendar-row: 104px;
+	--size-icon-tile-large: 40px;
+	--size-icon-tile: 24px;
+	--size-icon-tile-small: 20px;
 
 	--radius-window: 24px;
 	--radius-panel: 18px;

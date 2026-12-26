@@ -122,7 +122,7 @@ public extension DetailsKind {
 	}
 }
 
-/// The sidebar's six sections: their order, the ones hidden, and the screen a
+/// The sidebar's sections: their order, the ones hidden, and the screen a
 /// budget opens on. Hidden sections stay in the Go menu and Go to Anything.
 public struct SidebarLayout: Equatable, Sendable {
 	public static let orderKey = "sidebar.order"
@@ -182,7 +182,7 @@ public struct SidebarLayout: Equatable, Sendable {
 		visible.contains(startScreen) ? startScreen : (visible.first ?? .budget)
 	}
 
-	/// ⌘1 to ⌘7 follow the sidebar's order; a hidden section has no shortcut.
+	/// ⌘1 to ⌘8 follow the sidebar's order; a hidden section has no shortcut.
 	public func shortcutNumber(of screen: Screen) -> Int? {
 		visible.firstIndex(of: screen).map { $0 + 1 }
 	}

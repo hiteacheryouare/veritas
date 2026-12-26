@@ -20,6 +20,8 @@ struct SummaryFigure: Identifiable {
 	var spoken: String?
 	var help: (term: String, text: String)?
 	var action: (() -> Void)?
+	/// A second caption line that opens the page it's about.
+	var noteLink: (text: String, open: () -> Void)?
 }
 
 /// The figures a page leads with (design/components.md, Page summary). `lead` has one that
@@ -155,6 +157,16 @@ private struct SummaryFigureView: View {
 					.onKeyPress(.return) { action(); return .handled }
 			} else {
 				value
+			}
+			if let link = figure.noteLink {
+				Button(action: link.open) {
+					Text(link.text)
+						.font(.text(.caption))
+						.multilineTextAlignment(.leading)
+						.fixedSize(horizontal: false, vertical: true)
+				}
+				.buttonStyle(.accentLink)
+				.accessibilityIdentifier("\(figure.id).note")
 			}
 		}
 		.reportsFrame(figure.id)

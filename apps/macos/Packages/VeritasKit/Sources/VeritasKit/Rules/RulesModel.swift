@@ -60,6 +60,8 @@ public final class RulesModel {
 	public private(set) var rules: [RuleSentence] = []
 	/// Each bill's date from the core, by schedule id, so a bill's rule says its schedule in words.
 	public private(set) var schedules: [String: BillDate] = [:]
+	/// Where each bill is filed, so its rule names what it opens.
+	public private(set) var filings: [String: BillFiling] = [:]
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
 	/// Why the figures on this page couldn't be read, until a read works.
@@ -97,6 +99,7 @@ public final class RulesModel {
 		}
 		if let bills {
 			schedules = Dictionary(bills.compactMap { bill in bill.draft.map { (bill.id, $0.date) } }, uniquingKeysWith: { first, _ in first })
+			filings = Dictionary(bills.map { ($0.id, $0.filing) }, uniquingKeysWith: { first, _ in first })
 		}
 	}
 
@@ -184,8 +187,7 @@ public final class RulesModel {
 	}
 
 	/// A bill's rule is edited through its bill.
-	public func openBill(_ scheduleId: String) {
-		workspace.pendingBillID = scheduleId
-		workspace.go(to: .screen(.bills))
+	public func openBill(_ scheduleId: String) async {
+		await workspace.openBill(scheduleId)
 	}
 }

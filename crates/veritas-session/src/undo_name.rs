@@ -115,6 +115,7 @@ undo_names! {
 	EditBill => "Edit Bill",
 	PauseBill => "Pause Bill",
 	EndBill => "End Bill",
+	DeleteBill => "Delete Bill",
 	ResumeBill => "Resume Bill",
 	MarkPaid => "Mark Paid",
 	SkipBill => "Skip Bill",

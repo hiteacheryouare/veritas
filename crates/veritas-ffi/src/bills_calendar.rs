@@ -12,7 +12,6 @@ use crate::Month;
 use crate::bills::{BillFiling, payee_name, summary};
 use crate::bills_page::{BillFigure, BillFlow, Sum};
 use crate::budget::{civil_date, year_month};
-use crate::custom_reports::FIRST_DAY_OF_WEEK;
 use crate::session::Session;
 
 /// v78, BL-8 rule 2. The order a day lists them in.
@@ -65,8 +64,6 @@ pub struct CalendarDay {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BillsCalendar {
 	pub month: Month,
-	/// 0 for Sunday: the day a week starts on, as in reports.
-	pub first_weekday: u32,
 	pub days: Vec<CalendarDay>,
 }
 
@@ -228,7 +225,6 @@ pub(crate) fn calendar(
 
 	Ok(BillsCalendar {
 		month: month.into(),
-		first_weekday: FIRST_DAY_OF_WEEK,
 		days: days
 			.into_iter()
 			.map(|(date, mut day)| {

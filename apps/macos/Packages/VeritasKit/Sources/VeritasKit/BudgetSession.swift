@@ -383,6 +383,14 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill]
 	/// The Bills page's three figures and its cards (BL-6).
 	func billsOverview(today: String) async throws -> BillsOverview
+	/// The scheduled transactions on the Automations page (BL-7).
+	func automationsOverview(today: String) async throws -> AutomationsOverview
+	/// One month's payments and unpaid dates, by day (BL-8).
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar
+	/// Uploaded bill icons, apart from the cards so a page never carries them.
+	func billPictures() async throws -> [BillPicture]
+	/// Where an unsaved bill can be filed, from its own direction (BL-7 rule 4).
+	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices
 	/// Live rules in the order Actual runs them (R-RULE-2).
 	func rules() async throws -> [RuleSentence]
 	/// The rows "Apply to existing" would change, newest first.
@@ -602,7 +610,22 @@ public extension BudgetSession {
 	/// Test sessions with no bills have nothing to count.
 	func billsOverview(today: String) async throws -> BillsOverview {
 		let none = BillFigure(low: 0, high: 0, about: false, noAmountCount: 0)
-		return BillsOverview(month: String(today.prefix(7)), through: today, leftToPay: none, comingIn: none, missedIncomeCount: 0, paid: 0, needsYou: [], comingUp: [], paidCards: [])
+		let nothing = ScheduledPart(figure: none, count: 0, missedCount: 0)
+		return BillsOverview(
+			month: String(today.prefix(7)), through: today, leftToPay: none, comingIn: none, missedIncomeCount: 0, paid: 0,
+			leftScheduled: nothing, comingInScheduled: nothing, paidScheduled: ScheduledPaid(amount: 0, count: 0),
+			needsYou: [], comingUp: [], paychecks: [], paidCards: [], undated: [], paused: [], ended: [], endedPaychecks: []
+		)
+	}
+
+	func automationsOverview(today: String) async throws -> AutomationsOverview {
+		AutomationsOverview(through: today, needsYou: [], comingUp: [], undated: [], paused: [], finished: [])
+	}
+
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { BillsCalendar(month: month, days: []) }
+	func billPictures() async throws -> [BillPicture] { [] }
+	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices {
+		throw FfiError.Cancelled
 	}
 
 	/// Test sessions that never show tax buckets have none set.

@@ -946,7 +946,6 @@ fn bl_8_the_worked_example() {
 	use CalendarState::{Due, Missed, Paid, Paused, Received, Upcoming};
 	let book = calendar_book();
 	let december = month(&book, "2026-12");
-	assert_eq!(december.first_weekday, 0);
 	assert_eq!(
 		drawn(&december),
 		[

@@ -217,6 +217,8 @@ struct WorkspaceView: View {
 			BudgetScreen(workspace: model)
 		} else if model.destination == .screen(.bills) {
 			BillsScreen(workspace: model)
+		} else if model.destination == .screen(.automations) {
+			AutomationsScreen(workspace: model)
 		} else if model.destination == .screen(.rules) {
 			RulesScreen(workspace: model)
 		} else if model.destination == .screen(.statements) {

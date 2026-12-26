@@ -6,6 +6,7 @@ extension Screen {
 		case .budget: "envelope"
 		case .accounts: "building.columns"
 		case .bills: "calendar"
+		case .automations: "gearshape.arrow.triangle.2.circlepath"
 		case .rules: "list.bullet.indent"
 		case .goals: "target"
 		case .magicMoney: MagicMoneyWords.symbol

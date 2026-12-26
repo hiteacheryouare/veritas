@@ -7496,3 +7496,66 @@ fn filing_and_icons_survive_an_actual_export_and_import_bl_7() {
 	);
 	assert_eq!(turned.default_filing, BillFiling::Scheduled);
 }
+
+/// Actual's Delete takes the schedule and its rule. What it paid stays and
+/// still counts (BL-7 rule 16), and one undo brings the bill back.
+#[test]
+fn deleting_a_bill_keeps_its_payments_bl_7_16() {
+	const TODAY: &str = "2026-11-03";
+	let scratch = Scratch::new("delete-bill");
+	let session = import(&scratch, &small_zip(), "budget");
+	see(&session, TODAY);
+	create(
+		&session,
+		"tires",
+		bill(
+			"New tires",
+			CITY_POWER,
+			BillAmount::Exact { amount: -48_000 },
+			monthly("2026-11-02", None),
+			Some(UTILITIES),
+			false,
+		),
+	);
+	perform(
+		&session,
+		Command::PayBill {
+			bill_id: "tires".to_owned(),
+			amount: -48_000,
+			date: TODAY.to_owned(),
+		},
+	);
+	let look = || {
+		let overview = session.bills_overview(TODAY.to_owned()).unwrap();
+		let listed = session
+			.bills(TODAY.to_owned())
+			.unwrap()
+			.iter()
+			.any(|bill| bill.id == "tires");
+		(listed, session.rules().unwrap().len(), overview.paid)
+	};
+	let (listed, rules, paid) = look();
+	assert!(listed && paid >= 48_000);
+
+	perform(
+		&session,
+		Command::DeleteBill {
+			bill_id: "tires".to_owned(),
+		},
+	);
+	assert_eq!(look(), (false, rules - 1, paid));
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Delete Bill")
+	);
+	let again = session.perform(Command::DeleteBill {
+		bill_id: "tires".to_owned(),
+	});
+	assert!(
+		matches!(again, Err(FfiError::NotFound { .. })),
+		"{again:?}"
+	);
+
+	session.undo().unwrap();
+	assert_eq!(look(), (true, rules, paid));
+}

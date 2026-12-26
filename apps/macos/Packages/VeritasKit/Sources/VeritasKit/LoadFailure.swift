@@ -6,7 +6,7 @@ import VeritasCore
 public struct LoadFailure: Hashable, Sendable {
 	/// What couldn't be shown.
 	public enum Subject: String, CaseIterable, Sendable {
-		case budget, accounts, account, combinedRegister, goals, rules, options
+		case budget, accounts, account, combinedRegister, goals, rules, bills, automations, options
 	}
 
 	public let title: String
@@ -73,6 +73,8 @@ public enum LoadWords {
 		case .combinedRegister: "We can't show these transactions"
 		case .goals: "We can't show your goals"
 		case .rules: "We can't show your rules"
+		case .bills: "We can't show your bills"
+		case .automations: "We can't show your scheduled transactions"
 		case .options: "We can't show these options"
 		}
 	}
