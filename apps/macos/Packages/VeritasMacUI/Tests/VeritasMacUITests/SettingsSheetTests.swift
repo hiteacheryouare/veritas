@@ -39,6 +39,26 @@ struct SettingsSheetScreenshotTests {
 		}
 	}
 
+	/// Every category, with a bank note chosen so the line saying what it's based on shows.
+	@Test func theIconPickerShowsItsCategories() throws {
+		let before = AppPreferences.store.string(forKey: AppIconChoice.storageKey)
+		defer { AppPreferences.store.set(before, forKey: AppIconChoice.storageKey) }
+		for choice in [AppIconChoice.standard, .euroRivers] {
+			AppPreferences.store.set(choice.rawValue, forKey: AppIconChoice.storageKey)
+			try render(AppIconPicker().frame(width: Self.paneWidth).padding(Spacing.s4), named: "app-icons-\(choice.rawValue)")
+		}
+	}
+
+	@Test func whatEachNoteIsBasedOnFitsItsLine() {
+		for choice in AppIconCategory.bankNotes.icons {
+			let line = NSHostingView(rootView: Text(AppIconWords.basis(choice) ?? "").font(.text(.caption)).fixedSize())
+			#expect(line.fittingSize.width <= Self.paneWidth, "\(choice): \(line.fittingSize.width)")
+		}
+		#expect(AppIconPicker.columns(in: Self.paneWidth) == 8)
+	}
+
+	private static let paneWidth: CGFloat = 468
+
 	@Test func theBackdropIsBootstrapSixsDialog() {
 		#expect(Blur.scrim == 8)
 		#expect(Motion.overlay.duration == 0.3)

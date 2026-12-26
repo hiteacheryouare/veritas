@@ -164,6 +164,7 @@ struct SettingsPopup: View {
 			ScrollView {
 				content(for: group)
 			}
+			.environment(\.settingsReveal) { proxy.scrollTo($0) }
 			.task(id: pendingTarget) {
 				guard let target = pendingTarget else { return }
 				try? await Task.sleep(for: .seconds(Motion.Duration.fast * Motion.timeScale))

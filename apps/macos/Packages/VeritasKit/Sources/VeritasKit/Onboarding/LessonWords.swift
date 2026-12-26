@@ -62,7 +62,7 @@ public enum LessonWords {
 				return "\(arrived) It can go to the rest of May, start on June's \(rent) rent, or wait until you decide."
 			}
 			let covered = text(behind.reduce(0) { $0 + short($1, on: start) })
-			return "\(arrived) \(behind.map(name).joined(separator: " and ")) \(behind.count == 1 ? "is" : "are") below zero, so each choice below puts \(covered) there first. The rest can go to May, start on June's \(rent) rent, or wait until you decide."
+			return "\(arrived) \(behind.map(name).joined(separator: " and ")) \(behind.count == 1 ? "is" : "are") below zero, so each choice below puts \(covered) \(behind.count == 1 ? "there" : "into them") first. The rest can go to May, start on June's \(rent) rent, or wait until you decide."
 		case .repair:
 			let kept = start.available(.car)
 			let missing = BudgetLesson.carRepair - kept
@@ -146,7 +146,8 @@ public enum LessonWords {
 			return "You moved \(taken(from: .groceries)) from Groceries to Utilities and the bill is paid, which leaves \(left(in: .groceries)) for food until the 15th."
 		case .billLeft:
 			let gap = text(short(.utilities, on: scene.end))
-			return "The bill is paid, but Utilities is \(gap) below zero because that much was meant for other envelopes, and if you don't cover it by the end of May, June's To Budget starts \(gap) lower."
+			let isWholeBill = short(.utilities, on: scene.end) == BudgetLesson.electricBill
+			return "The bill is paid, but \(isWholeBill ? "all \(gap)" : "\(gap) of it") was money meant for other envelopes, so Utilities is that much below zero, and if you don't cover it by the end of May, June's To Budget starts \(gap) lower."
 		case .groceriesFromFun:
 			return "You moved \(taken(from: .fun)) from Fun Money to Groceries, which leaves \(left(in: .fun)) for fun, and Checking didn't change because you only changed the plan."
 		case .groceriesFromSavings:
