@@ -133,6 +133,15 @@ struct SidebarView: View {
 							.keepsSnowClear("lockup")
 						VStack(alignment: .leading, spacing: Spacing.s0) {
 							BudgetSwitcher(model: model)
+							if model.readOnly != nil {
+								Button(EnvelopeWords.readOnlyLine) { model.dismissals.restore(WorkspaceView.readOnlyNotice) }
+									.buttonStyle(.plain)
+									.font(.text(.caption))
+									.foregroundStyle(.textSecondary)
+									.help(model.readOnlyNotice?.message ?? "")
+									.keepsSnowClear("readOnly")
+									.accessibilityIdentifier("sidebar.readOnly")
+							}
 							if let age = seasonal.budgetAge {
 								Text(SeasonalWords.birthday(age))
 									.font(.text(.caption))

@@ -232,6 +232,17 @@ struct VeritasCommands: Commands {
 				Link(LearnArticle.linkTitle, destination: article)
 			}
 		}
+		#if DEBUG
+		CommandMenu("Debug") {
+			Button(ErrorSample.pages.title) { model?.show(.pages) }
+			Menu("Show a File Problem") {
+				ForEach(ErrorSample.troubles, id: \.self) { sample in Button(sample.title) { model?.show(sample) } }
+			}
+			Menu("Show an Alert") {
+				ForEach(ErrorSample.alerts, id: \.self) { sample in Button(sample.title) { model?.show(sample) } }
+			}
+		}
+		#endif
 		CommandMenu("Budget") {
 			Button("Move Budget…") { budgetMenu?.moveBudget?() }
 				.disabled(budgetMenu?.moveBudget == nil || pageCovered)

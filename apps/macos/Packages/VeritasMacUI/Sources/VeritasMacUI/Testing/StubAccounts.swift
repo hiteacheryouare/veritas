@@ -145,13 +145,18 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { AccountList(accounts: accounts.filter { !$0.closed } + accounts.filter(\.closed), groups: []) }
 	}
 
-	func totals() -> AccountTotals {
-		let every = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
-		return AccountTotals(
-			onBudget: registerTotals(.onBudget, filter: every).balance,
-			offBudget: registerTotals(.offBudget, filter: every).balance,
-			netWorth: registerTotals(.all, filter: every).balance
-		)
+	func totals(today: String) -> AccountTotals {
+		lock.withLock {
+			let balance = { (matches: (AccountDetail) -> Bool) in self.accounts.filter(matches).reduce(0) { $0 + $1.total } }
+			let later = txns.filter { $0.date > today }.reduce(0) { $0 + $1.amount }
+			let onBudget = balance { !$0.closed && !$0.offBudget }
+			let offBudget = balance { !$0.closed && $0.offBudget }
+			let closed = balance(\.closed)
+			return AccountTotals(
+				onBudget: onBudget, offBudget: offBudget, netWorth: onBudget + offBudget + closed - later,
+				gap: closed == later ? nil : NetWorthGap(closed: closed, deleted: 0, later: later)
+			)
+		}
 	}
 
 	func receive(_ account: AccountDetail) {

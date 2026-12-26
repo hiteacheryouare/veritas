@@ -131,7 +131,7 @@ struct StickyColumns: View {
 			})
 		}
 		.accessibilityLabel("\(ToBudgetWords.label(sheet.toBudgetState)) \(screen.format.currency(sheet.toBudget))")
-		.accessibilityHint("Shows ways to assign it")
+		.accessibilityHint("Shows what you can do with it")
 		.accessibilityIdentifier("budget.columns.toBudget")
 		.padding(.leading, Spacing.s4)
 		.opacity(showsToBudget ? 1 : 0)

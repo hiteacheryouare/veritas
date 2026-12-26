@@ -38,6 +38,9 @@ public final class BudgetScreenModel {
 
 	/// The To Budget popover's read is for one month: the focused one (TB-10.1).
 	private var actions: (month: Month, read: ToBudgetActions?)?
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
+
 	public var toBudgetActions: ToBudgetActions? {
 		actions?.month == month ? actions?.read : nil
 	}
@@ -381,8 +384,12 @@ public final class BudgetScreenModel {
 	public func load() async {
 		loadGeneration += 1
 		let generation = loadGeneration
-		guard let loaded = await workspace.budgetMonths(from: windowStart, count: monthCount),
-		      let first = loaded.first, let last = loaded.last else { return }
+		let (from, count, today) = (windowStart, monthCount, WorkspaceModel.today())
+		let answer = await workspace.attempt { try await $0.budgetMonths(from: from, count: count, today: today) }
+		if case .failure(let error)? = answer, generation == loadGeneration {
+			failure = LoadFailure(error, loading: .budget, after: failure)
+		}
+		guard case .success(let loaded)? = answer, let first = loaded.first, let last = loaded.last else { return }
 		let onScreen = { (month: Month) in min(max(month, first.month), last.month) }
 		let focused = onScreen(pendingMonth ?? month)
 		let openGoals = await workspace.goals().filter(\.isOpen)
@@ -390,6 +397,7 @@ public final class BudgetScreenModel {
 		let setup = await workspace.taxSetup()
 		guard generation == loadGeneration else { return }
 		if sheets != loaded { sheets = loaded }
+		if failure != nil { failure = nil }
 		Signposts.pageReady()
 		windowStart = first.month
 		// A click in another column during the reads keeps its focus.

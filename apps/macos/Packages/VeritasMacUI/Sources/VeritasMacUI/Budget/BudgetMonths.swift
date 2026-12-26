@@ -193,7 +193,7 @@ struct MonthHead: View {
 		}
 		.modifier(FocusedTourAnchor(isFocused: isFocused))
 		.accessibilityLabel("\(name), \(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget))")
-		.accessibilityHint("Shows ways to assign it")
+		.accessibilityHint("Shows what you can do with it")
 		.accessibilityIdentifier("budget.month.\(sheet.month.firstDay.prefix(7)).toBudget")
 	}
 }

@@ -10,6 +10,8 @@ public enum TakeoverSize: Sendable {
 	case medium
 	/// 800 × 540: two-pane tools. Shrinks with the window.
 	case large
+	/// The whole window, for a problem that needs an answer before anything else (`CriticalTakeover`).
+	case window
 
 	public var width: CGFloat {
 		switch self {
@@ -17,6 +19,7 @@ public enum TakeoverSize: Sendable {
 		case .small: Size.dialogSmall
 		case .medium: Size.dialogMedium
 		case .large: Size.dialogLarge
+		case .window: Size.dialogMedium
 		}
 	}
 }
@@ -342,6 +345,22 @@ private struct TakeoverLayer: View {
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	var body: some View {
+		if entry.size == .window {
+			entry.content()
+				.veritasRootTint()
+				.environment(\.self, environment)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.background { Color.surfaceWindow.ignoresSafeArea() }
+				.focusSection()
+				.accessibilityAddTraits(.isModal)
+				.accessibilityElement(children: .contain)
+				.motionTransition(.scrim)
+		} else {
+			overScrim
+		}
+	}
+
+	private var overScrim: some View {
 		ZStack {
 			Rectangle()
 				.fill(reduceTransparency ? Color.surfaceScrimOpaque : Color.surfaceScrim)

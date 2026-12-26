@@ -57,6 +57,8 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let readOnly: ReadOnlyKind?
 	/// What the window says about the file: saving stopped, or the last save failed.
 	public let documentNotice: DocumentNotice?
+	/// `nil` for a budget with no file of its own.
+	public let saveState: SaveState?
 	/// Two versions of the file where neither holds the other: the window
 	/// asks which to keep before anything else.
 	public let conflict: DocumentConflict?
@@ -92,6 +94,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		document: URL,
 		readOnly: ReadOnlyKind?,
 		documentNotice: DocumentNotice? = nil,
+		saveState: SaveState? = nil,
 		conflict: DocumentConflict? = nil,
 		reloadNeeded: Bool = false,
 		canUndo: Bool = false,
@@ -111,6 +114,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.document = document
 		self.readOnly = readOnly
 		self.documentNotice = documentNotice
+		self.saveState = saveState
 		self.conflict = conflict
 		self.reloadNeeded = reloadNeeded
 		self.canUndo = canUndo
@@ -154,6 +158,10 @@ public protocol BudgetSession: AnyObject, Sendable {
 	var canExport: Bool { get }
 	/// The folder was just granted: the lease and the folder watch start.
 	func startWatchingFolder() async
+	/// Saves the file again after a save that failed.
+	func retrySave() async
+	/// Takes the file out of the Trash, back to where it was, and saves it there.
+	func putBackDocument() async throws
 
 	func overview() async throws -> BudgetOverview
 	func undo() async throws
@@ -593,6 +601,9 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	func retrySave() async {}
+	func putBackDocument() async throws {}
+
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
 
 	func budgetAge(today: String) async throws -> UInt32? { nil }

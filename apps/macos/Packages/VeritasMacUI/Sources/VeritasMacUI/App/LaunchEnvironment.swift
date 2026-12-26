@@ -24,6 +24,7 @@ enum LaunchEnvironment {
 			let settings = InMemoryBudgetSettings()
 			if !UserDefaults.standard.bool(forKey: "VeritasStubNoBackupFolder") {
 				try? settings.rememberBackupFolder(RealCoreLaunch.isOn ? RealCoreLaunch.backupsDirectory : StubLaunch.backupFolder)
+				settings.setFoldersReachable(!UserDefaults.standard.bool(forKey: "VeritasStubFolderUnavailable"))
 			}
 			return settings
 		}

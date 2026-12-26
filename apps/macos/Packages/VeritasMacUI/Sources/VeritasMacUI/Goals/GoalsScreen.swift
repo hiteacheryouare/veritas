@@ -61,10 +61,9 @@ struct GoalsScreen: View {
 			.padding(Spacing.s5)
 			.frame(maxWidth: .infinity, alignment: .leading)
 		}
+		.loads(!goals.hasLoaded, failure: goals.failure, in: workspace) { await goals.load() }
 		.overlay {
-			if !goals.hasLoaded {
-				ScreenState(kind: .loading)
-			} else if goals.open.isEmpty, goals.archive.isEmpty {
+			if goals.hasLoaded, goals.failure == nil, goals.open.isEmpty, goals.archive.isEmpty {
 				EmptyState(titles: DelightWords.Empty.goalsTitles, symbol: "target", message: DelightWords.Empty.goalsMessage) {
 					Button("New Goal") { isCreating = true }
 						.buttonStyle(.primary)

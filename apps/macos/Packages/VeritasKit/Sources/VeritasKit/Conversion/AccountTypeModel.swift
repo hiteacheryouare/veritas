@@ -11,6 +11,9 @@ public final class AccountTypeModel: Identifiable {
 	public private(set) var info: AccountTypeInfo?
 	public private(set) var problem: String?
 
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
+
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let today: String
 
@@ -27,7 +30,13 @@ public final class AccountTypeModel: Identifiable {
 	public func load() async {
 		let id = accountID
 		let today = today
-		if let found = await workspace.report({ try await $0.accountType(id, today: today) }) { info = found }
+		switch await workspace.attempt({ try await $0.accountType(id, today: today) }) {
+		case .success(let found):
+			info = found
+			failure = nil
+		case .failure(let error): failure = LoadFailure(error, loading: .options, after: failure)
+		case nil: break
+		}
 	}
 
 	/// ST-11.10.4: choosing the label already selected changes nothing. Any

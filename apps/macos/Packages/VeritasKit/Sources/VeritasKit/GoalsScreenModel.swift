@@ -10,6 +10,8 @@ public final class GoalsScreenModel {
 	public private(set) var goals: [GoalSummary] = []
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
 	/// The core's one-time old-scale notice until it is dismissed (CLS-12.20).
 	public private(set) var oldScaleNotice: String?
 	/// The goal the arrow keys and the Goal menu act on.
@@ -41,11 +43,15 @@ public final class GoalsScreenModel {
 	public func load() async {
 		loadGeneration += 1
 		let generation = loadGeneration
-		let loaded = await workspace.goalList()
+		let today = WorkspaceModel.today()
+		let answer = await workspace.attempt { try await $0.goals(today: today) }
 		guard generation == loadGeneration else { return }
+		hasLoaded = true
+		if case .failure(let error)? = answer { failure = LoadFailure(error, loading: .goals, after: failure) }
+		guard case .success(let loaded)? = answer else { return }
+		failure = nil
 		goals = loaded.goals
 		oldScaleNotice = loaded.oldScaleNotice
-		hasLoaded = true
 		if let selection, !goals.contains(where: { $0.id == selection }) {
 			self.selection = nil
 		}

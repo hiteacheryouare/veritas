@@ -89,6 +89,9 @@ public protocol LocalBudgetSettings: Sendable {
 	/// Onboarding ended before the first assignment, so the Budget screen offers to finish it.
 	func isSetupPending(for budget: URL) -> Bool
 	func setSetupPending(_ pending: Bool, for budget: URL)
+	/// The notices closed in this budget's window, as `NoticeDismissals` keeps them.
+	func dismissedNotices(for budget: URL) -> [String: String]
+	func setDismissedNotices(_ notices: [String: String], for budget: URL)
 	/// Drops everything kept here for a budget that was deleted.
 	func forget(_ budget: URL)
 }
@@ -96,6 +99,8 @@ public protocol LocalBudgetSettings: Sendable {
 public extension LocalBudgetSettings {
 	func isSetupPending(for budget: URL) -> Bool { false }
 	func setSetupPending(_ pending: Bool, for budget: URL) {}
+	func dismissedNotices(for budget: URL) -> [String: String] { [:] }
+	func setDismissedNotices(_ notices: [String: String], for budget: URL) {}
 }
 
 public extension AuditCheck {

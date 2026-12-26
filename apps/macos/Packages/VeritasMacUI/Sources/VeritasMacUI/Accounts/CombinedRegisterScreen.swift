@@ -87,6 +87,7 @@ struct CombinedRegisterScreen: View {
 				}
 			}
 		}
+		.loads(false, failure: register.failure, in: workspace) { await register.load() }
 		.background(.surfaceWindow)
 		.navigationTitle(kind.title)
 		.navigationSubtitle(register.totals.map { register.format.currency($0.balance) } ?? " ")

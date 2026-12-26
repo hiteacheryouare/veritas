@@ -203,6 +203,10 @@ struct AccountRegisterScreen: View {
 				}
 			}
 		}
+		.loads(false, failure: register.failure ?? accounts.failure, in: workspace) {
+			await accounts.load()
+			await register.load()
+		}
 		.background(.surfaceWindow)
 		.navigationTitle(name ?? workspace.title(of: .account(id: accountID)))
 		.navigationSubtitle(balance.map(register.format.currency) ?? "")
@@ -336,7 +340,7 @@ struct RegisterFilters: View {
 			.labelsHidden()
 			.fixedSize()
 			.accessibilityIdentifier("register.range")
-			SearchField("Search payee, envelope or notes", text: $search, identifier: "register.search")
+			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search")
 				.frame(minWidth: 180, maxWidth: 280)
 				.onSubmit { Task { await applySearch() } }
 				.task(id: search) {

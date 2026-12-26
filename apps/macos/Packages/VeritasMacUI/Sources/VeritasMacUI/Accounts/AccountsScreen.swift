@@ -33,7 +33,17 @@ struct AccountsScreen: View {
 					figure("On budget", model.totals?.onBudget, id: "accounts.summary.onBudget"),
 					figure("Off budget", model.totals?.offBudget, id: "accounts.summary.offBudget"),
 					figure("Net worth", model.totals?.netWorth, id: "accounts.summary.netWorth")
-				]))
+				])) {
+					if let gap = model.totals?.gap {
+						VStack(alignment: .leading, spacing: Spacing.s0) {
+							ForEach(AccountWords.gap(gap, format: model.format), id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+						}
+						.font(.text(.body))
+						.foregroundStyle(.textSecondary)
+						.accessibilityElement(children: .combine)
+						.accessibilityIdentifier("accounts.summary.gap")
+					}
+				}
 			}
 		} sections: {
 			section("On budget", model.onBudget)
@@ -44,10 +54,9 @@ struct AccountsScreen: View {
 				}
 			}
 		}
+		.loads(model.list == nil, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
-			if model.list == nil {
-				ScreenState(kind: .loading)
-			} else if model.onBudget.isEmpty, model.offBudget.isEmpty, model.closed.isEmpty {
+			if model.list != nil, model.failure == nil, model.onBudget.isEmpty, model.offBudget.isEmpty, model.closed.isEmpty {
 				EmptyState(titles: DelightWords.Empty.accountsTitles, symbol: "building.columns", message: DelightWords.Empty.accountsMessage) {
 					Button("New Account") { isCreating = true }
 						.buttonStyle(.primary)

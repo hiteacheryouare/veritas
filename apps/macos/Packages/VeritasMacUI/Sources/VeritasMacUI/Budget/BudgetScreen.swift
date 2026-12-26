@@ -57,7 +57,7 @@ struct BudgetScreen: View {
 		.onGeometryChange(for: Int.self) { MonthsLayout.fitting(pageWidth: $0.size.width) } action: { count in
 			if screen.setFittingMonthCount(count) { Task { await screen.load() } }
 		}
-		.overlay { if screen.sheet == nil { ScreenState(kind: .loading) } }
+		.loads(screen.sheet == nil, failure: screen.failure, in: workspace) { await screen.load() }
 		.overlay { ConfettiBurstView(trigger: celebrations) }
 		.overlay(alignment: .topLeading) {
 			// Stands in for the month stepper, which sits in the toolbar out of the overlay's reach.
@@ -481,7 +481,7 @@ struct OldScaleNotice: View {
 	let dismiss: () async -> Void
 
 	var body: some View {
-		Notice(.info, text, action: .init("Dismiss", identifier: "oldScaleNotice.dismiss") { Task { await dismiss() } })
+		Notice(.info, text) { Task { await dismiss() } }
 			.accessibilityIdentifier("oldScaleNotice")
 	}
 }

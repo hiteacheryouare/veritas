@@ -188,6 +188,18 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await link.value?.autosave.flush()
 	}
 
+	func putBackDocument() async throws {
+		guard let link = link.value else { return }
+		try await link.saver.putBack()
+		await link.autosave.carryUnsaved(uncounted: false)
+		await retrySave()
+	}
+
+	func retrySave() async {
+		_ = await link.value?.autosave.saveNow()
+		await refreshDocumentState()
+	}
+
 	let canExport = true
 
 	func overview() async throws -> BudgetOverview {
@@ -205,11 +217,16 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		if let link, link.reload.value, link.conflict.value == nil {
 			reloadNeeded = await !link.autosave.holdsUnsavedWork()
 		}
+		var saveState: SaveState?
+		if let link, link.notice.value?.needsAnswer == true {
+			saveState = SaveState(lastSaved: await link.saver.binding.lastSavedAt, unsavedChanges: await link.autosave.unsavedChanges, canPutBack: await link.saver.canPutBack)
+		}
 		return BudgetOverview(
 			name: await link?.saver.unwrittenName ?? overview.budgetName,
 			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
 			documentNotice: link?.notice.value,
+			saveState: saveState,
 			conflict: link?.conflict.value,
 			reloadNeeded: reloadNeeded,
 			canUndo: state.canUndo,

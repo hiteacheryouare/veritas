@@ -89,7 +89,7 @@ struct ToBudgetCard: View {
 				})
 			}
 			.accessibilityLabel(accessibilityText)
-			.accessibilityHint("Shows ways to assign it")
+			.accessibilityHint("Shows what you can do with it")
 			.accessibilityIdentifier("budget.toBudget")
 			content
 				.padding(.vertical, dense ? Spacing.s3 : Spacing.s5)

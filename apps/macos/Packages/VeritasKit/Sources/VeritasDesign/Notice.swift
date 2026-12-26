@@ -49,10 +49,11 @@ public struct Notice: View {
 	let kind: Kind
 	let message: String
 	let action: Action?
-	let dismiss: (() -> Void)?
+	let dismiss: () -> Void
 	@Environment(\.colorSchemeContrast) private var contrast
 
-	public init(_ kind: Kind, _ message: String, action: Action? = nil, dismiss: (() -> Void)? = nil) {
+	/// Every notice can be closed, so `dismiss` is required. `NoticeDismissals` keeps what was closed.
+	public init(_ kind: Kind, _ message: String, action: Action? = nil, dismiss: @escaping () -> Void) {
 		self.kind = kind
 		self.message = message
 		self.action = action
@@ -77,16 +78,16 @@ public struct Notice: View {
 					.controlSize(.small)
 					.accessibilityIdentifier(action.identifier ?? "")
 			}
-			if let dismiss {
-				Button(action: dismiss) {
-					Image(systemName: "xmark")
-						.imageScale(.small)
-				}
-				.buttonStyle(.icon)
-				.controlSize(.small)
-				.help("Dismiss")
-				.accessibilityLabel("Dismiss")
+			Button(action: dismiss) {
+				Image(systemName: "xmark")
+					.imageScale(.small)
 			}
+			.buttonStyle(.icon)
+			.controlSize(.small)
+			.help("Dismiss")
+			.accessibilityLabel("Dismiss")
+			.accessibilityHint(message)
+			.accessibilityIdentifier("notice.dismiss")
 		}
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s3)
@@ -98,6 +99,7 @@ public struct Notice: View {
 				shape.strokeBorder(Color.tone(kind.tone, .ink))
 			}
 		}
+		.onExitCommand(perform: dismiss)
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(message)
 		.onAppear {
@@ -112,10 +114,10 @@ public struct NoticeItem: Identifiable {
 	let kind: Notice.Kind
 	let message: String
 	let action: Notice.Action?
-	let dismiss: (() -> Void)?
+	let dismiss: () -> Void
 
 	/// `id` is also the notice's accessibility identifier.
-	public init(id: String, kind: Notice.Kind, message: String, action: Notice.Action? = nil, dismiss: (() -> Void)? = nil) {
+	public init(id: String, kind: Notice.Kind, message: String, action: Notice.Action? = nil, dismiss: @escaping () -> Void) {
 		self.id = id
 		self.kind = kind
 		self.message = message
@@ -140,7 +142,7 @@ public struct NoticeStack: View {
 
 	public var body: some View {
 		let shown = Self.shown(items)
-		VStack(spacing: Spacing.s3) {
+		VStack(spacing: Spacing.s2) {
 			ForEach(shown) { item in
 				Notice(item.kind, item.message, action: item.action, dismiss: item.dismiss)
 					.accessibilityIdentifier(item.id)
@@ -148,7 +150,8 @@ public struct NoticeStack: View {
 			}
 		}
 		.padding(.horizontal, shown.isEmpty ? 0 : Spacing.s5)
-		.padding(.vertical, shown.isEmpty ? 0 : Spacing.s3)
+		.padding(.top, shown.isEmpty ? 0 : Spacing.s3)
+		.padding(.bottom, shown.isEmpty ? 0 : Spacing.s2)
 		.motion(.settle, value: shown.map(\.id))
 	}
 }
