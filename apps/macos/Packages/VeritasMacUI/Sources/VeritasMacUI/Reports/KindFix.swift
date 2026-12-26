@@ -205,12 +205,12 @@ struct PaymentFixSheet: View {
 			if let reason = model.reason {
 				Text(reason).fixedSize(horizontal: false, vertical: true)
 			}
-			if model.needsTransaction {
+			if model.row == nil, let failure = model.failure {
+				LoadFailureView(failure: failure, place: .card, identifier: "paymentFix.failure") { await model.load() }
+			} else if model.needsTransaction {
 				Text(model.isSplitLine ? ReportCardWords.splitLine : ReportCardWords.betweenBudgetAccounts).fixedSize(horizontal: false, vertical: true)
 			} else if model.row != nil {
 				TransferPurposeSection(purpose: model.purpose)
-			} else if let failure = model.failure {
-				LoadFailureView(failure: failure, place: .card, identifier: "paymentFix.failure") { await model.load() }
 			} else {
 				ScreenState(kind: .loading).frame(minHeight: 100)
 			}

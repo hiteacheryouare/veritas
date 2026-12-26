@@ -102,11 +102,11 @@ public enum CardWords {
 	}
 
 	/// The two lines' names: the month on show, and what it's compared with.
-	public static func spendingLines(mode: SpendingCardMode, compare: Month, compareTo: Month, today: String = WorkspaceModel.today()) -> (month: String, comparison: String) {
+	public static func spendingLines(mode: SpendingCardMode, compare: Month, compareTo: Month, averageFirst: Month? = nil, averageLast: Month? = nil, today: String = WorkspaceModel.today()) -> (month: String, comparison: String) {
 		let name = monthNamer(mode: mode, compare: compare, compareTo: compareTo, today: today)
 		let comparison = switch mode {
 		case .singleMonth: name(compareTo)
-		case .average: "Average"
+		case .average: averageMonths(averageFirst, averageLast).map { "\($0)-month average" } ?? "Average"
 		case .budget: "Budgeted"
 		}
 		return (name(compare), comparison)

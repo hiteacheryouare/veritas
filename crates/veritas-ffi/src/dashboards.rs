@@ -3127,6 +3127,35 @@ mod tests {
 	}
 
 	#[test]
+	fn a_count_of_months_no_card_can_cover_is_refused_and_not_stored() {
+		let (_scratch, core) = imported("all-features");
+		let set = |count| {
+			core.perform(Command::SetWidgetConfig {
+				widget_id: "veritas-net-profit".to_owned(),
+				config: WidgetConfig {
+					period: Some(CardPeriod::LastMonths { count }),
+					..blank()
+				},
+			})
+		};
+		let before = data(&core).report_cards;
+		for count in [0, reports::MOST_LAST_MONTHS + 1, u32::MAX] {
+			assert!(
+				matches!(set(count), Err(FfiError::Invalid { .. })),
+				"{count}"
+			);
+		}
+		assert_eq!(data(&core).report_cards, before);
+		for count in [1, reports::MOST_LAST_MONTHS] {
+			set(count).unwrap();
+			assert_eq!(
+				widget(&pages(&core), "veritas-net-profit").config.period,
+				Some(CardPeriod::LastMonths { count })
+			);
+		}
+	}
+
+	#[test]
 	fn our_kinds_never_reach_actuals_dashboard() {
 		let (_scratch, core) = imported("all-features");
 		let page = pages(&core)[0].id.clone();

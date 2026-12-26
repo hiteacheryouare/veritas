@@ -29,12 +29,18 @@ struct OwnCardBody: View {
 
 	private var today: String { WorkspaceModel.today() }
 
+	/// RC-2.8: a budget with no transactions can take them from a file, too.
+	private func importing(_ isEmptyBudget: Bool) -> (() -> Void)? {
+		guard isEmptyBudget, desk?.workspace.canImportAppCsv != false else { return nil }
+		return { desk?.workspace.isAppCsvPickerShown = true }
+	}
+
 	// MARK: Where your money went
 
 	@ViewBuilder private func moneyWent(_ card: MoneyWentCard) -> some View {
 		if card.empty {
 			let empty = ReportCardWords.empty(card)
-			CardEmpty(text: empty.text, action: empty.action) { desk?.workspace.sheet = .addTransaction }
+			CardEmpty(text: empty.text, action: empty.action, importing: importing(card.noTransactions)) { desk?.workspace.sheet = .addTransaction }
 		} else {
 			let parts = MoneyPart.all(card, desk: desk)
 			let lines = CardNote.all(card, desk: desk, format: format)
@@ -62,7 +68,7 @@ struct OwnCardBody: View {
 	@ViewBuilder private func netProfit(_ card: NetProfitCard) -> some View {
 		if card.empty {
 			let empty = ReportCardWords.empty(card)
-			CardEmpty(text: empty.text, action: empty.action) { desk?.workspace.sheet = .addTransaction }
+			CardEmpty(text: empty.text, action: empty.action, importing: importing(card.noTransactions)) { desk?.workspace.sheet = .addTransaction }
 		} else {
 			let lines = CardNote.all(card, desk: desk, format: format)
 			CardFit { density in
@@ -126,7 +132,7 @@ struct OwnCardBody: View {
 	}
 
 	private func owedNote(_ card: DebtPaydownCard) -> String? {
-		card.owedChange.map { ReportCardWords.owedChange($0, format: format) }
+		card.owedChange.map { ReportCardWords.owedChange($0, before: card.dates.first, format: format) }
 	}
 
 	// MARK: Bills this month
@@ -162,7 +168,10 @@ struct OwnCardBody: View {
 			}
 			if showsNext, let next = card.next {
 				Divider().overlay(Color.edgeGrouped)
-				NextBillRow(bill: next, format: format, today: today)
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					Text(ReportCardWords.nextBill).font(.text(.caption)).foregroundStyle(.textSecondary)
+					NextBillRow(bill: next, format: format, today: today)
+				}
 			}
 		}
 		.font(.text(.body))
@@ -638,6 +647,7 @@ private struct GoalMark: View {
 private struct CardEmpty: View {
 	let text: String
 	let action: String?
+	var importing: (() -> Void)?
 	let run: () -> Void
 
 	var body: some View {
@@ -651,6 +661,11 @@ private struct CardEmpty: View {
 				Button(action, action: run)
 					.buttonStyle(.ghost)
 					.accessibilityIdentifier("ownCard.emptyAction")
+			}
+			if let importing {
+				Button(ReportCardWords.importTransactions, action: importing)
+					.buttonStyle(.ghost)
+					.accessibilityIdentifier("ownCard.emptyImport")
 			}
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)

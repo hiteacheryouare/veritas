@@ -199,6 +199,26 @@ struct CardWordsTests {
 		#expect(CardWords.spendingLines(mode: .budget, compare: december, compareTo: november, today: "2027-01-10").month == "December 2026")
 	}
 
+	@Test func anAverageLineSaysHowManyMonthsItAverages() {
+		let december = Month(year: 2026, month: 12)
+		func line(from first: Month?, to last: Month?) -> String {
+			CardWords.spendingLines(mode: .average, compare: december, compareTo: december, averageFirst: first, averageLast: last, today: "2026-12-26").comparison
+		}
+		#expect(line(from: Month(year: 2026, month: 9), to: Month(year: 2026, month: 11)) == "3-month average")
+		#expect(line(from: Month(year: 2025, month: 11), to: Month(year: 2026, month: 1)) == "3-month average")
+		#expect(line(from: Month(year: 2026, month: 11), to: Month(year: 2026, month: 11)) == "1-month average")
+		#expect(line(from: nil, to: nil) == "Average")
+	}
+
+	@Test func whatLoansOweIsComparedWithTheDayBeforeTheCardStarts() {
+		let format = MoneyFormat(currencySymbol: "")
+		func words(_ change: Int64, _ first: String) -> String { ReportCardWords.owedChange(change, before: first, format: format, today: "2026-12-26") }
+		#expect(words(0, "2026-11-01") == "No change since \(ReportCardWords.dates("2026-10-31", "2026-10-31", today: "2026-12-26"))")
+		#expect(words(12_300, "2026-11-01").hasPrefix("+123.00 since "))
+		#expect(words(12_300, "2026-01-01").contains("2025"), "the day before is last year's")
+		#expect(!words(12_300, "2026-11-01").contains("2026"))
+	}
+
 	@Test func aNetWorthCardSaysTodayOnlyWhenItReachesToday() {
 		func caption(_ interval: NetWorthCardInterval, through end: String) -> String? {
 			CardWords.caption(DashboardCard(

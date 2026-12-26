@@ -10,7 +10,7 @@ struct StatementsScreen: View {
 	@State fileprivate var model: StatementsModel
 	@State fileprivate var isChoosingPeriod = false
 	@State private var packet: StatementPacketModel?
-	@State private var drilldown: DrilldownModel?
+	@State fileprivate var drilldown: DrilldownModel?
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, model: StatementsModel? = nil) {
@@ -24,24 +24,13 @@ struct StatementsScreen: View {
 		} sections: {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				header
-				if let document = model.document {
-					VStack(alignment: .leading, spacing: Spacing.s3) {
-						StatementPaper(document: document, format: model.format, drillable: model.drillableLines) { line in
-							drilldown = model.drilldown(line)
-						}
-						Details(.statement, identifier: "statements.details") {
-							Text(StatementWords.covers(model.kind))
-								.foregroundStyle(.textSecondary)
-								.fixedSize(horizontal: false, vertical: true)
-								.padding(.top, Spacing.s2)
-						}
-					}
-					.frame(width: PaperMetrics.width)
-					.frame(minWidth: 0, maxWidth: .infinity)
+				VStack {
+					if model.failure == nil, let document = model.document { paper(document) }
 				}
+				.frame(maxWidth: .infinity, minHeight: 420, alignment: .top)
+				.loads(model.document == nil, failure: model.failure, in: workspace) { await model.load() }
 			}
 		}
-		.loads(model.document == nil, failure: model.failure, in: workspace) { await model.load() }
 		.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 		.focusable()
 		.focusEffectDisabled()
@@ -97,6 +86,22 @@ struct StatementsScreen: View {
 }
 
 private extension StatementsScreen {
+	func paper(_ document: StatementDocument) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			StatementPaper(document: document, format: model.format, drillable: model.drillableLines) { line in
+				drilldown = model.drilldown(line)
+			}
+			Details(.statement, identifier: "statements.details") {
+				Text(StatementWords.covers(model.kind))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.padding(.top, Spacing.s2)
+			}
+		}
+		.frame(width: PaperMetrics.width)
+		.frame(minWidth: 0, maxWidth: .infinity)
+	}
+
 	/// The four statements with their dates beside them, or under them when the page is narrow.
 	var header: some View {
 		ViewThatFits(in: .horizontal) {

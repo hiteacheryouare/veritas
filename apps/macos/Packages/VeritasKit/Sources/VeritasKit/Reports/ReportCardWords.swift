@@ -55,12 +55,17 @@ public enum ReportCardWords {
 	public static let netProfit = "Net profit"
 	public static let owed = "Owed on loans"
 	public static let samePayment = "Spending in the same payment"
+	/// Over the one bill the card names: the earliest unpaid, a missed one included.
+	public static let nextBill = "Next to pay"
 	public static let addedThisMonth = "Added this month"
 	public static let budgetMoves = "Moves between budget accounts"
 	public static let budgetMovesNote = "Money moved between your budget accounts, like card payments. It isn't in the total."
 
-	public static func owedChange(_ change: Int64, format: MoneyFormat) -> String {
-		change == 0 ? "No change" : signed(change, format: format)
+	/// Measured from the end of the day before the card's dates begin.
+	public static func owedChange(_ change: Int64, before first: String, format: MoneyFormat, today: String = WorkspaceModel.today()) -> String {
+		let words = change == 0 ? "No change" : signed(change, format: format)
+		guard let start = CivilDate.date(first), let day = Calendar.current.civil.date(byAdding: .day, value: -1, to: start).map({ CivilDate.text($0) }) else { return words }
+		return "\(words) since \(dates(day, day, today: today))"
 	}
 
 	/// "(deleted) Car loan", as reports name a deleted envelope.
@@ -132,6 +137,7 @@ public enum ReportCardWords {
 			: ("\(dates(card.dates)): no income and no expenses.", nil)
 	}
 
+	public static let importTransactions = "Import a CSV…"
 	public static let noLoans = (text: "This budget has no loans.", action: "Add a Loan…")
 	public static let noBills = (text: "No bills are active, and none were paid this month.", action: "New Bill")
 	public static let noGoals = (text: "You have no open goals.", action: "New Goal")

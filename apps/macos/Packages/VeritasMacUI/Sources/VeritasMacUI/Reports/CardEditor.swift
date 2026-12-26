@@ -176,7 +176,7 @@ struct CardEditor: View {
 			title: model.isNew ? ReportCardWords.adding(model.savedName) : ReportCardWords.editing(model.savedName),
 			saveTitle: model.isNew ? ReportCardWords.addCard : ReportCardWords.save,
 			hasChanges: model.hasChanges,
-			canSave: (model.isNew || model.hasChanges) && model.problem == nil,
+			canSave: model.canSave,
 			canReset: model.canReset,
 			reset: { model.reset(); lineRows = RowIdentities(count: 0) },
 			save: { model.isNew ? await add(model.config) : await model.save() }
@@ -205,24 +205,31 @@ struct CardEditor: View {
 
 	@ViewBuilder private var preview: some View {
 		let frame = CardPreview.frame(model.size)
-		Group {
-			if let failure = model.failure {
-				LoadFailureView(failure: failure, place: .card, identifier: "cardEditor.failure") { await model.refresh() }
-			} else if let problem = model.problem {
-				ProblemNote(text: problem)
-					.padding(Spacing.s4)
-					.accessibilityIdentifier("cardEditor.problem")
-			} else if let card = model.preview {
-				CardPreview(card: card, format: model.format, size: model.size)
-					.id(card.content)
-					.motionTransition(.fade)
+		VStack(spacing: Spacing.s4) {
+			Group {
+				if let failure = model.failure {
+					LoadFailureView(failure: failure, place: .card, identifier: "cardEditor.failure") { await model.refresh() }
+				} else if let problem = model.problem {
+					ProblemNote(text: problem)
+						.padding(Spacing.s4)
+						.accessibilityIdentifier("cardEditor.problem")
+				} else if let card = model.preview {
+					CardPreview(card: card, format: model.format, size: model.size)
+						.id(card.content)
+						.motionTransition(.fade)
+						.accessibilityElement(children: .ignore)
+						.accessibilityLabel(card.spoken(format: model.format))
+						.accessibilityIdentifier("cardEditor.preview")
+				}
+			}
+			.frame(width: min(frame.width, 408), height: min(frame.height, 372))
+			.motion(.fast, value: model.preview?.content)
+			if let refusal = model.refusal {
+				ProblemNote(text: refusal)
+					.padding(.horizontal, Spacing.s4)
+					.accessibilityIdentifier("cardEditor.refusal")
 			}
 		}
-		.frame(width: min(frame.width, 408), height: min(frame.height, 372))
-		.motion(.fast, value: model.preview?.content)
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(model.preview?.spoken(format: model.format) ?? "")
-		.accessibilityIdentifier("cardEditor.preview")
 	}
 
 	// MARK: Settings

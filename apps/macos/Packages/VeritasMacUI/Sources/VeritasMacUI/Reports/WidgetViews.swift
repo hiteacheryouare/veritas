@@ -20,8 +20,8 @@ struct WidgetBody: View {
 			NetWorthChart(points: points, series: series, interval: interval, stacked: card.config.mode == "stacked", filtered: card.isFiltered, format: format, expanded: expanded)
 		case .cashFlow(_, let income, let expense, _):
 			PairBars(first: ("Money in", income, ColorToken.moneyIncomeFill), second: ("Money out", expense, ColorToken.chartExpense), format: format)
-		case .spending(let mode, let compare, let compareTo, _, _, let days, _, _):
-			SpendingChart(points: SpendingPoint.all(days, mode: mode), names: CardWords.spendingLines(mode: mode, compare: compare, compareTo: compareTo), format: format, expanded: expanded)
+		case .spending(let mode, let compare, let compareTo, let averageFirst, let averageLast, let days, _, _):
+			SpendingChart(points: SpendingPoint.all(days, mode: mode), names: CardWords.spendingLines(mode: mode, compare: compare, compareTo: compareTo, averageFirst: averageFirst, averageLast: averageLast), format: format, expanded: expanded)
 		case .sankey(_, _, _, _, let showPercentages, let nodes, let links):
 			SankeyCardCanvas(nodes: nodes, links: links, showPercentages: showPercentages, format: format)
 		case .balanceForecast(_, let source, _, let zeroBased, let hasForecast, let points, let low, let scheduled, let filtered, let today, _, let lines, _):

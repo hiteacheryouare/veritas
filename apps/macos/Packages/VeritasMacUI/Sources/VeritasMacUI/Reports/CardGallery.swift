@@ -191,6 +191,10 @@ private struct CardTile: View {
 	let add: () -> Void
 	@State private var isHovering = false
 
+	private var failure: LoadFailure? {
+		if case .failed(let failure) = model.previews[choice.id] { failure } else { nil }
+	}
+
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			preview
@@ -230,10 +234,15 @@ private struct CardTile: View {
 		.help(choice.title)
 		.task { await model.draw(choice) }
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel([choice.title, choice.question, model.isPresent(choice) ? ReportCardWords.alreadyAdded : nil].compactMap(\.self).joined(separator: ", "))
+		.accessibilityLabel([choice.title, choice.question, model.isPresent(choice) ? ReportCardWords.alreadyAdded : nil, failure?.title].compactMap(\.self).joined(separator: ", "))
 		.accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
 		.accessibilityAction(.default, select)
 		.accessibilityAction(named: ReportCardWords.addCard, add)
+		.accessibilityActions {
+			if failure != nil {
+				Button(LoadWords.tryAgain) { Task { await model.retry(choice) } }
+			}
+		}
 		.accessibilityIdentifier("cardGallery.card.\(choice.id)")
 	}
 

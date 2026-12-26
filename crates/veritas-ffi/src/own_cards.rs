@@ -35,7 +35,17 @@ impl TryFrom<CardPeriod> for reports::CardPeriod {
 		Ok(match period {
 			CardPeriod::ThisMonth => reports::CardPeriod::ThisMonth,
 			CardPeriod::Month { month } => reports::CardPeriod::Month(year_month(month)?),
-			CardPeriod::LastMonths { count } => reports::CardPeriod::LastMonths(count),
+			CardPeriod::LastMonths { count }
+				if (1..=reports::MOST_LAST_MONTHS).contains(&count) =>
+			{
+				reports::CardPeriod::LastMonths(count)
+			}
+			CardPeriod::LastMonths { .. } => {
+				return Err(CoreError::Invalid(format!(
+					"A card can cover 1 to {} months, so pick a number in that range.",
+					reports::MOST_LAST_MONTHS
+				)));
+			}
 			CardPeriod::ThisYear => reports::CardPeriod::ThisYear,
 			CardPeriod::Year { year } => reports::CardPeriod::Year(year),
 		})

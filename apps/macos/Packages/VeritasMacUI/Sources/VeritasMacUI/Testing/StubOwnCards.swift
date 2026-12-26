@@ -129,7 +129,7 @@ struct StubOwnCards {
 		let missed = overview.needsYou.filter { $0.flow == .out }.reduce(0) { $0 + $1.missedCount }
 		return BillsMonthCard(
 			month: overview.month, through: overview.through, leftToPay: overview.leftToPay, paid: overview.paid, missedCount: missed,
-			next: overview.comingUp.first { $0.flow == .out }, empty: false
+			next: (overview.needsYou + overview.comingUp).filter { $0.flow == .out }.min { $0.date < $1.date }, empty: false
 		)
 	}
 

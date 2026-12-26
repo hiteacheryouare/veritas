@@ -91,7 +91,7 @@ struct OwnCardDetail: View {
 			PageScaffold(explainer: about) {
 				PageSummary(title, .lead(
 					figure(ReportCardWords.debtPaydown, card.paydown, card.drill(.debtPaydown)),
-					supporting: [SummaryFigure(id: "cardReport.owed", label: ReportCardWords.owed, value: .figure(format.amount(card.owed)), note: card.owedChange.map { ReportCardWords.owedChange($0, format: format) })],
+					supporting: [SummaryFigure(id: "cardReport.owed", label: ReportCardWords.owed, value: .figure(format.amount(card.owed)), note: card.owedChange.map { ReportCardWords.owedChange($0, before: card.dates.first, format: format) })],
 					context: ReportCardWords.dates(card.dates)
 				)) {
 					ChangeLine(change: card.change, format: format, action: desk.opening(ReportCardWords.debtPaydown, card.change, .debtPaydown))

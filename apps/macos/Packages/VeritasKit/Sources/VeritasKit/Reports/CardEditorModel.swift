@@ -47,12 +47,16 @@ public final class CardEditorModel: Identifiable {
 	public let kind: WidgetKind
 	/// The card's frame on the page, which the preview is drawn at.
 	public let size: (width: Int64, height: Int64)
-	public var config: WidgetConfig
+	public var config: WidgetConfig {
+		didSet { if config != oldValue { refusal = nil } }
+	}
 	/// The last card that drew, kept while the next one is worked out.
 	public private(set) var preview: DashboardCard?
 	public private(set) var failure: LoadFailure?
 	/// Why these settings can't be drawn, in the core's words.
 	public private(set) var problem: String?
+	/// Why the last save was refused, until it's tried again or a setting changes.
+	public private(set) var refusal: String?
 	public private(set) var dates: CardDates?
 	public private(set) var isSaving = false
 	public private(set) var names = BudgetNames.empty
@@ -75,6 +79,7 @@ public final class CardEditorModel: Identifiable {
 	public var numberStyle: NumberStyle { workspace.numberStyle }
 	public var isNew: Bool { target == .new }
 	public var hasChanges: Bool { config != opened }
+	public var canSave: Bool { (isNew || hasChanges) && problem == nil }
 	public var controls: WidgetControls? { preview?.controls }
 	public var savedName: String { opened.name.flatMap { $0.isEmpty ? nil : $0 } ?? kind.title }
 	public var canReset: Bool { defaults.map { $0 != config } ?? false }
@@ -134,7 +139,8 @@ public final class CardEditorModel: Identifiable {
 		guard case .saved(let id) = target, !isSaving else { return false }
 		isSaving = true
 		defer { isSaving = false }
+		refusal = nil
 		let config = config
-		return await workspace.change({ try await $0.setWidgetConfig(id, config) }, inline: { problem = $0 }) != nil
+		return await workspace.change({ try await $0.setWidgetConfig(id, config) }, inline: { refusal = $0 }) != nil
 	}
 }

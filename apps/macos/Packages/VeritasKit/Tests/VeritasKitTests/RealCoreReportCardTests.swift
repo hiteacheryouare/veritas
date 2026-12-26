@@ -281,6 +281,42 @@ struct ReportFailureTests {
 		}
 	}
 
+	@Test func aRefusedSaveLeavesTheCardOnShowAndCanBeTriedAgain() async throws {
+		try await RealBudget.with { budget in
+			let model = DashboardModel(workspace: budget.workspace)
+			await model.load()
+			await model.add(.netProfit)
+			let saved = try #require(model.sheets.flatMap(\.cards).first { $0.kind == .netProfit })
+			let editor = CardEditorModel(workspace: budget.workspace, card: saved, kind: .netProfit)
+			editor.config.period = .lastMonths(count: 500)
+			#expect(await editor.save() == false)
+			#expect(editor.refusal != nil && editor.problem == nil && editor.preview != nil)
+			#expect(editor.canSave, "the same settings can be saved again")
+			#expect(await editor.save() == false && editor.refusal != nil)
+			editor.config.period = .lastMonths(count: 6)
+			#expect(editor.refusal == nil)
+			#expect(await editor.save())
+		}
+	}
+
+	@Test func aPaymentWhoseEnvelopesCannotBeReadSaysSoAndTriesTheSamePaymentAgain() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let fix = PaymentFixModel(workspace: workspace, drill: .card(first: "2026-01-01", last: "2026-12-31", line: .unsorted(categoryId: AllFeatures.emergencyFund)))
+			await fix.load()
+			fix.purpose.answer = .other
+			await fix.purpose.choose(AllFeatures.household)
+			workspace.sampleReadFailure = .Storage(message: "disk I/O error")
+			_ = await fix.save()
+			let second = try #require(fix.payment)
+			#expect(fix.index == 1 && fix.row == nil && fix.failure != nil, "no empty list of envelopes to choose from")
+			workspace.sampleReadFailure = nil
+			await fix.load()
+			#expect(fix.payment == second, "the one after the filed payment isn't passed over")
+			#expect(fix.failure == nil && fix.row != nil && !fix.purpose.envelopes.isEmpty)
+		}
+	}
+
 	@Test func aGalleryPreviewThatFailsCanBeTriedAgain() async throws {
 		try await RealBudget.with { budget in
 			let gallery = CardGalleryModel(workspace: budget.workspace, sheet: DashboardSheet(id: "p", name: "", cards: []), reports: [])

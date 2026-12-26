@@ -42,7 +42,9 @@ public final class PaymentFixModel: Identifiable {
 	public var needsTransaction: Bool { isSplitLine || payment?.takesEnvelope == false }
 	public var canSave: Bool { row != nil && !needsTransaction && purpose.isAnswered && !isSaving }
 
+	/// Once the payments are here, trying again reads only the one on show, so none is passed over.
 	public func load() async {
+		guard payments == nil else { return await loadRow() }
 		let drill = drill
 		switch await workspace.attempt({ try await $0.reportTransactions(drill) }) {
 		case .success(let found)?:
@@ -59,13 +61,22 @@ public final class PaymentFixModel: Identifiable {
 	private func loadRow() async {
 		guard let payment else { return }
 		let id = payment.parentId ?? payment.id
-		let answer = await workspace.attempt { try await $0.registerRow(id) }
+		let asksPurpose = !needsTransaction
+		let today = WorkspaceModel.today()
+		let month = Month(date: today) ?? Month(year: 2026, month: 1)
+		let answer = await workspace.attempt { session in
+			let row = try await session.registerRow(id)
+			guard asksPurpose else { return (row, PurposeChoices?.none) }
+			return (row, PurposeChoices(
+				envelopes: try await session.budgetMonth(month, today: today).groups.filter { !$0.hidden },
+				debt: try await session.kindTarget(.debtPrincipal), savings: try await session.kindTarget(.savings)
+			))
+		}
 		guard self.payment == payment else { return }
 		switch answer {
-		case .success(let found)?:
-			let month = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)
-			await purpose.load(envelopes: await workspace.budgetMonth(month)?.groups.filter { !$0.hidden } ?? [])
-			guard self.payment == payment else { return }
+		case .success(let (found, choices))?:
+			if let choices { purpose.load(choices) }
+			failure = nil
 			row = found
 		case .failure(let error)?:
 			failure = LoadFailure(error, loading: .transactions, after: failure)

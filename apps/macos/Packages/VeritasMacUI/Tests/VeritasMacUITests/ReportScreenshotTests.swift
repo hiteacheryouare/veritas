@@ -76,6 +76,41 @@ struct ReportScreenshotTests {
 		}
 	}
 
+	/// The cards of a budget with no transactions, at their smallest and at five columns wide.
+	@Test func cardsOfAnEmptyBudget() async throws {
+		let workspace = await workspace()
+		let model = DashboardModel(workspace: workspace)
+		await model.load()
+		let format = workspace.format
+		func empty(_ content: WidgetView, _ kind: WidgetKind) -> DashboardCard {
+			DashboardCard(id: "e", kind: kind, rawKind: "", x: 0, y: 0, width: 5, height: 3, config: .empty, content: content)
+		}
+		var cards: [DashboardCard] = []
+		for card in model.sheet?.cards ?? [] {
+			switch card.content {
+			case .moneyWent(var went):
+				(went.empty, went.noTransactions) = (true, true)
+				cards.append(empty(.moneyWent(card: went), .moneyWent))
+			case .netProfit(var profit):
+				(profit.empty, profit.noTransactions) = (true, true)
+				cards.append(empty(.netProfit(card: profit), .netProfit))
+			default: break
+			}
+		}
+		#expect(cards.count == 2)
+		try render(VStack(alignment: .leading, spacing: Spacing.s4) {
+			ForEach(cards, id: \.kind) { card in
+				HStack(alignment: .top, spacing: Spacing.s4) {
+					ForEach([card.minimumSize.width, 5], id: \.self) { width in
+						let size = (width: width, height: card.minimumSize.height)
+						let frame = CardPreview.frame(size)
+						CardPreview(card: card, format: format, size: size).frame(width: frame.width, height: frame.height)
+					}
+				}
+			}
+		}.padding(Spacing.s5), named: "cards-empty-budget")
+	}
+
 	@Test func standardReports() async throws {
 		let workspace = await workspace()
 		for kind in StandardReport.allCases {
