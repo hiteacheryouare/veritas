@@ -2411,8 +2411,9 @@ public final class WorkspaceModel {
 			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: overview.document) { [weak self] error in
 				self?.present(error)
 			}
-			settings.onBackupRead = { [weak self] backup in
+			settings.onBackupRead = { [weak self, weak settings] backup in
 				if backup.lastAt != nil, backup.lastProblem == nil, backup.lastNote == nil { self?.dismissals.restore(NoticeDismissals.backup) }
+				if settings?.folderState.url != nil { self?.dismissals.restore(NoticeDismissals.backupFolderUnavailable) }
 			}
 			self.settings = settings
 			startBridge(for: opened)

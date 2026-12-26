@@ -174,7 +174,7 @@ struct WorkspaceView: View {
 
 	/// Every notice that applies now, toned by what it means, minus the ones the person closed.
 	/// What each one says when it comes back is in design/layouts.md §9.
-	private var notices: [NoticeItem] {
+	var notices: [NoticeItem] {
 		var items: [NoticeItem] = []
 		let today = WorkspaceModel.today()
 		func add(_ id: String, _ kind: Notice.Kind, _ message: String, happened: String = "", action: Notice.Action?, lasts: NoticeDismissals.Lasts) {
@@ -209,7 +209,7 @@ struct WorkspaceView: View {
 			add("backupFolderBanner", .warning, BackupWords.folderBanner, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderBannerAction", run: chooseBackupFolder), lasts: .openings(3))
 		}
 		if model.settings?.folderIsUnavailable == true {
-			add("backupFolderUnavailableBanner", .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)
+			add(NoticeDismissals.backupFolderUnavailable, .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)
 		}
 		if model.overview?.scheduleProblem != nil {
 			add(NoticeDismissals.schedules, .warning, "We couldn't add the bills and paychecks that auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action("Show Bills") { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)

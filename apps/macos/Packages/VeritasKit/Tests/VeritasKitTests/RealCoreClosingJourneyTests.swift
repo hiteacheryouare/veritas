@@ -110,6 +110,130 @@ struct RealCoreClosingJourneyTests {
 		}
 	}
 
+	/// The working copy refuses a write to `table`, after the money has moved in the same save.
+	private func fillDisk(_ budget: RealBudget, at table: String) throws {
+		try ActualDatabase.executeNative(budget.directory, "CREATE TRIGGER full_disk BEFORE INSERT ON \(table) BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END;")
+	}
+
+	/// The dialog's save fails, Try Again fails, then the disk has room and Try Again makes the change once.
+	private func failTwiceThenLandOnce(_ dialog: BudgetSplitModel, at table: String, months: [Month], in budget: RealBudget) async throws {
+		let workspace = budget.workspace
+		let steps = workspace.stepCount
+		var before: [BudgetMonth] = []
+		for month in months { before.append(try await budget.monthFromDisk(month)) }
+		try #require(dialog.canSave)
+
+		try fillDisk(budget, at: table)
+		#expect(await !dialog.save())
+		for month in months.indices { #expect(try await budget.monthFromDisk(months[month]) == before[month]) }
+		#expect(workspace.alert?.offersRetry == true)
+		workspace.alert = nil
+		await workspace.retryFailedAction()
+		#expect(!dialog.isSaved && workspace.stepCount == steps)
+		#expect(workspace.alert?.offersRetry == true, "it says so again, and still offers Try Again")
+		for month in months.indices { #expect(try await budget.monthFromDisk(months[month]) == before[month]) }
+
+		try ActualDatabase.executeNative(budget.directory, "DROP TRIGGER full_disk")
+		workspace.alert = nil
+		await workspace.retryFailedAction()
+		#expect(dialog.isSaved && workspace.alert == nil && workspace.stepCount == steps + 1)
+		var after: [BudgetMonth] = []
+		for month in months { after.append(try await budget.monthFromDisk(month)) }
+		#expect(after != before)
+		await workspace.retryFailedAction()
+		#expect(await !dialog.save(), "a dialog that is done has nothing left to save")
+		for month in months.indices { #expect(try await budget.monthFromDisk(months[month]) == after[month]) }
+
+		await workspace.undo()
+		for month in months.indices { #expect(try await budget.monthFromDisk(months[month]) == before[month], "one undo") }
+	}
+
+	@Test func aCloseTheDiskCutShortChangesNothingUntilTryAgainLandsIt() async throws {
+		try await RealBudget.with { budget in
+			let next = current.adding(months: 1)
+			let screen = try await funded(budget)
+			#expect(await budget.workspace.perform(.setBudget(month: next, categoryId: F.funMoney, amount: 4_000)))
+			let closer = await closer(screen)
+			let row = try #require(closer.addRow())
+			closer.setPlace(place(F.groceries), for: row)
+			closer.rows[1].field?.type("33.33")
+			closer.movesLater = true
+			await closer.refresh()
+			try await failTwiceThenLandOnce(closer, at: "category_meta", months: [current, next], in: budget)
+		}
+	}
+
+	@Test func aPastMonthsCoverTheDiskCutShortChangesNothingUntilTryAgainLandsIt() async throws {
+		try await RealBudget.with { budget in
+			let past = current.adding(months: -1)
+			let screen = await budget.screen(past)
+			let dining = try #require(screen.envelope(F.diningOut))
+			#expect(await budget.workspace.perform(.setBudget(month: past, categoryId: F.diningOut, amount: dining.budgeted - dining.available - 1_001)))
+			await screen.load()
+			let cover = screen.coverSplitter(for: try #require(screen.envelope(F.diningOut)), from: F.groceries)
+			await cover.open()
+			let row = try #require(cover.addRow())
+			cover.setPlace(place(nil), for: row)
+			cover.splitEvenly()
+			await cover.refresh()
+			#expect(cover.split?.rows.map(\.amount) == [501, 500])
+			try await failTwiceThenLandOnce(cover, at: "notes", months: [past, current], in: budget)
+		}
+	}
+
+	@Test func aGoalsCloseTheDiskCutShortLeavesItOpenUntilTryAgainLandsIt() async throws {
+		try await RealBudget.with { budget in
+			let goals = await budget.goalsScreen()
+			#expect(await goals.create(name: "Canoe", target: 90_000, date: nil, icon: nil, color: nil))
+			await goals.load()
+			let made = try #require(goals.open.first { $0.name == "Canoe" })
+			#expect(await budget.workspace.perform(.setBudget(month: current, categoryId: made.categoryId, amount: 12_001)))
+			await goals.load()
+			let closer = goals.closer(for: try #require(goals.open.first { $0.id == made.id }))
+			await closer.open()
+			try await failTwiceThenLandOnce(closer, at: "goals", months: [current], in: budget)
+			let canoe = try #require(try await budget.goalsFromDisk().first { $0.id == made.id })
+			#expect(canoe.state == .active && canoe.available == 12_001, "the undo opened it again, with its money")
+		}
+	}
+
+	@Test func tryAgainNeverSavesAmountsTheBalanceHasMovedOnFrom() async throws {
+		try await RealBudget.with { budget in
+			let closer = await closer(try await funded(budget))
+			try fillDisk(budget, at: "category_meta")
+			#expect(await !closer.save())
+			try ActualDatabase.executeNative(budget.directory, "DROP TRIGGER full_disk")
+			#expect(await budget.workspace.moveMoreIntoFunMoney(2_500, in: current))
+			let moved = try await budget.monthFromDisk(current)
+
+			budget.workspace.alert = nil
+			await budget.workspace.retryFailedAction()
+			#expect(!closer.isSaved && closer.problem != nil)
+			#expect(try await budget.monthFromDisk(current) == moved, "nothing was closed with the old amounts")
+			#expect(closer.balance == 12_500 && closer.canSave)
+			#expect(await closer.save())
+			#expect(try await budget.monthFromDisk(current).row(F.funMoney).available == 0)
+		}
+	}
+
+	@Test func pressingCloseTwiceAtOnceClosesOnce() async throws {
+		try await RealBudget.with { budget in
+			let screen = try await funded(budget)
+			let groceries = try #require(screen.envelope(F.groceries)).budgeted
+			let closer = await closer(screen)
+			let row = try #require(closer.addRow())
+			closer.setPlace(place(F.groceries), for: row)
+			closer.rows[1].field?.type("40")
+			let steps = budget.workspace.stepCount
+			async let first = closer.save()
+			async let second = closer.save()
+			let saves = await [first, second]
+			#expect(saves.filter { $0 }.count == 1)
+			#expect(budget.workspace.stepCount == steps + 1)
+			#expect(try await budget.monthFromDisk(current).row(F.groceries).budgeted == groceries + 4_000)
+		}
+	}
+
 	@Test func anAlertWithNothingToRunOffersNoTryAgain() async throws {
 		try await RealBudget.with { budget in
 			budget.workspace.sampleWriteFailure = .Storage(message: "disk I/O error")
@@ -283,5 +407,12 @@ struct RealCoreClosingJourneyTests {
 			#expect(try after.row(F.groceries).budgeted == before.row(F.groceries).budgeted - 3_000)
 			#expect(try after.row(F.diningOut).budgeted == before.row(F.diningOut).budgeted - 2_000)
 		}
+	}
+}
+
+private extension WorkspaceModel {
+	/// Another change to the envelope, as a bill that posts itself makes while a dialog is open.
+	func moveMoreIntoFunMoney(_ amount: Int64, in month: Month) async -> Bool {
+		await perform(.moveBudget(month: month, amount: amount, fromCategoryId: nil, toCategoryId: AllFeatures.funMoney))
 	}
 }

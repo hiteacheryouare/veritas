@@ -563,7 +563,7 @@ Under the toolbar, inset from the page edges, colored by meaning.
 | Last backup failed | Error | The next backup fails, or a different problem appears |
 | Backup note | Warning | The note changes, or it comes back after a backup without one |
 | No backup folder chosen | Warning | The budget next opens, up to three times; then it stays in Settings only |
-| Backup folder unavailable | Error | The budget next opens, if it is still unavailable |
+| Backup folder unavailable | Error | The budget next opens, if it is still unavailable, or it goes again after coming back |
 | Bills didn't post | Warning | The next day it still fails, or it fails again after working |
 | Snapshot problem | Warning | A snapshot fails for another reason, the next day it still fails, or it fails again after working |
 | Finish setting up | Action | For good, for this budget. Help keeps the way back |

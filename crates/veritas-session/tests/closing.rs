@@ -1,5 +1,6 @@
 //! docs/finance/to-budget.md's worked examples: CE-1 to CE-12 for closing an
-//! envelope and CV-1 to CV-16 for covering one from several places.
+//! envelope and CV-1 to CV-16 for covering one from several places, then the
+//! same rules over budgets nobody wrote by hand.
 #![allow(
 	clippy::unwrap_used,
 	clippy::expect_used,
@@ -7,12 +8,13 @@
 	reason = "each test fails by panicking"
 )]
 
+use proptest::prelude::*;
 use veritas_domain::{
 	BudgetType, CategoryKind, CategoryMeta, ConditionsOp, CoreError, Goal, GoalId, GoalStatus,
-	Money, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId,
+	Money, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId, YearMonth,
 };
 use veritas_engine::split::{SplitRow, split_evenly};
-use veritas_engine::{Envelope, EnvelopeSheet};
+use veritas_engine::{BudgetEditor, Envelope, EnvelopeSheet};
 use veritas_session::closing::{
 	ClosePreview, DraftRow, LaterShortfall, archived_holding_money, close_envelope, close_preview,
 	cover_from_several, cover_preview,
@@ -971,4 +973,196 @@ fn a_leftover_that_became_a_shortfall_of_the_same_size_is_refused() {
 		&split,
 		None,
 	));
+}
+
+const PLACES: [&str; 5] = ["To Budget", "groceries", "gifts", "dining", "household"];
+const MONTHS: [&str; 5] = [OCT, NOV, DEC, JAN, FEB];
+
+/// Five months of five envelopes, any of them over or under, carrying or not.
+/// Round amounts leave plenty of them at exactly 0.
+fn any_household() -> impl Strategy<Value = Budget> {
+	let envelope = proptest::collection::vec((-8..8_i64, -8..3_i64, any::<bool>()), MONTHS.len());
+	(
+		proptest::collection::vec(envelope, 5),
+		proptest::collection::vec(0..16_i64, MONTHS.len()),
+		proptest::option::of(0..9_000_i64),
+	)
+		.prop_map(|(envelopes, income, held)| {
+			let mut budget = household();
+			for (month, income) in MONTHS.iter().zip(income) {
+				let id = format!("pay-{month}");
+				budget.txn(
+					&id,
+					"checking",
+					&format!("{month}-01"),
+					income * 2_500,
+					Some("income"),
+				);
+			}
+			for (id, months) in ["hobbies", "groceries", "gifts", "dining", "household"]
+				.iter()
+				.zip(envelopes)
+			{
+				for (month, (budgeted, spent, carries)) in MONTHS.iter().zip(months) {
+					budget.budget(month, id, budgeted * 2_500);
+					budget.cell(month, id).carryover = carries;
+					let row = format!("{id}-{month}");
+					let day = format!("{month}-02");
+					budget.txn(&row, "checking", &day, spent * 2_500, Some(id));
+				}
+			}
+			if let Some(held) = held {
+				budget.hold(NOV, held);
+			}
+			budget
+		})
+}
+
+/// Changes what Hobbies budgets in `month` so it ends there at `available`.
+fn ending_at(mut budget: Budget, month: &str, available: i64) -> Budget {
+	let (budgeted, now) = cell(&budget, month, "hobbies");
+	budget.budget(month, "hobbies", budgeted - now + available);
+	budget
+}
+
+/// `size` cut into at most `cuts.len() + 1` rows, each with its own place.
+fn any_split(size: i64, order: &[&'static str], cuts: &[f64]) -> Vec<(&'static str, i64)> {
+	let mut left = size;
+	let mut split = Vec::new();
+	for (place, cut) in order.iter().zip(cuts) {
+		let part = (left as f64 * cut) as i64;
+		if part > 0 {
+			split.push((*place, part));
+			left -= part;
+		}
+	}
+	if left > 0 {
+		split.push((order[cuts.len()], left));
+	}
+	split
+}
+
+/// The same rows as one Actual move after another.
+fn one_at_a_time(before: &Budget, moves: &[(&str, &str, &str, i64)]) -> Budget {
+	let mut budget = Budget(before.0.clone());
+	for (month, from, to_place, amount) in moves {
+		let sheet = budget.sheet(TODAY);
+		let editor = BudgetEditor::new(&budget.0, &sheet);
+		let writes = match *from {
+			"To Budget" => editor.fund_from_to_budget(ym(month), cents(*amount), &cat(to_place)),
+			from => editor.move_budget(ym(month), cents(*amount), &cat(from), &to(to_place)),
+		}
+		.unwrap();
+		writes.apply_to(&mut budget.0);
+	}
+	budget
+}
+
+/// All the money the budget covers in `month`, wherever it sits.
+fn everything(sheet: &EnvelopeSheet, month: YearMonth) -> i64 {
+	let summary = sheet.summary(month).unwrap();
+	let envelopes: i64 = ["hobbies", "groceries", "gifts", "dining", "household"]
+		.iter()
+		.map(|id| sheet.category(month, &cat(id)).unwrap().balance.minor())
+		.sum();
+	envelopes + summary.to_budget.minor() - summary.for_next_month.minor()
+}
+
+fn nothing_was_made_or_lost(before: &Budget, moved: &Budget, from: &str) {
+	let (old, new) = (before.sheet(TODAY), moved.sheet(TODAY));
+	assert_eq!(moved.0.transactions, before.0.transactions);
+	for month in old.months() {
+		assert_eq!(
+			everything(&new, *month),
+			everything(&old, *month),
+			"{month}"
+		);
+		if *month < ym(from) {
+			assert_eq!(new.summary(*month), old.summary(*month), "{month}");
+		}
+	}
+}
+
+proptest! {
+	#[test]
+	fn any_close_moves_the_money_and_neither_makes_nor_loses_any(
+		household in any_household(),
+		balance in -30_000..30_000_i64,
+		order in Just(PLACES.to_vec()).prop_shuffle(),
+		cuts in proptest::collection::vec(0.0..1.0_f64, 0..4),
+		later in proptest::option::of(proptest::sample::select(PLACES.to_vec())),
+	) {
+		let before = ending_at(household, DEC, balance);
+		let split = any_split(balance.abs(), &order, &cuts);
+		let typed: Vec<_> = split.iter().map(|(place, amount)| (*place, Some(*amount))).collect();
+		let shown = preview(&before, "hobbies", &typed, later);
+		let closed = after(&before, &close(&before, "hobbies", &split, later).unwrap());
+
+		nothing_was_made_or_lost(&before, &closed, DEC);
+		prop_assert_eq!(cell(&closed, DEC, "hobbies").1, 0);
+		let sheet = closed.sheet(TODAY);
+		for row in &shown.split.rows {
+			let place = row.place.as_ref().unwrap();
+			let ended = match &place.place {
+				Envelope::Category(id) => sheet.category(ym(DEC), id).unwrap().balance,
+				Envelope::ToBudget => sheet.summary(ym(DEC)).unwrap().to_budget,
+			};
+			prop_assert_eq!(place.after, ended);
+		}
+		let below = [JAN, FEB]
+			.map(|month| (ym(month), cents(cell(&closed, month, "hobbies").1)))
+			.into_iter()
+			.find(|(_, balance)| *balance < Money::ZERO);
+		prop_assert_eq!(shown.below_zero, below);
+
+		let mut moves: Vec<_> = split
+			.iter()
+			.map(|(place, amount)| match balance > 0 {
+				true => (DEC, "hobbies", *place, *amount),
+				false => (DEC, *place, "hobbies", *amount),
+			})
+			.collect();
+		for month in [JAN, FEB] {
+			let budgeted = cell(&before, month, "hobbies").0;
+			if let Some(later) = later.filter(|_| budgeted != 0) {
+				moves.push((month, "hobbies", later, budgeted));
+			}
+		}
+		let by_hand = one_at_a_time(&before, &moves);
+		prop_assert_eq!(&closed.0.budget_cells, &by_hand.0.budget_cells);
+		prop_assert_eq!(&closed.0.notes, &by_hand.0.notes);
+	}
+
+	#[test]
+	fn any_cover_ends_at_zero_and_names_the_first_month_it_would_newly_break(
+		household in any_household(),
+		short in 1..30_000_i64,
+		month in proptest::sample::select(MONTHS.to_vec()),
+		order in Just(PLACES.to_vec()).prop_shuffle(),
+		cuts in proptest::collection::vec(0.0..1.0_f64, 0..4),
+	) {
+		let before = ending_at(household, month, -short);
+		let split = any_split(short, &order, &cuts);
+		let typed: Vec<_> = split.iter().map(|(place, amount)| (*place, Some(*amount))).collect();
+		let shown = cover_preview(&before.0, &before.sheet(TODAY), &cat("hobbies"), ym(month), &drafts(&typed)).unwrap();
+		let planned = cover_from_several(&before.0, &before.sheet(TODAY), &cat("hobbies"), ym(month), &rows(&split)).unwrap();
+		let covered = after(&before, &planned);
+
+		nothing_was_made_or_lost(&before, &covered, month);
+		prop_assert_eq!(cell(&covered, month, "hobbies").1, 0);
+
+		let figure = |budget: &Budget, month: &str, place: &str| match place {
+			"To Budget" => left(budget, month),
+			id => cell(budget, month, id).1,
+		};
+		let mut watched = vec!["To Budget"];
+		watched.extend(split.iter().map(|(place, _)| *place).filter(|place| *place != "To Budget"));
+		let broken = MONTHS
+			.iter()
+			.filter(|later| **later > month && **later <= DEC)
+			.flat_map(|later| watched.iter().map(move |place| (*later, *place)))
+			.find(|(later, place)| figure(&before, later, place) >= 0 && figure(&covered, later, place) < 0);
+		let expected = broken.and_then(|(later, place)| named(place, later, figure(&covered, later, place)));
+		prop_assert_eq!(shown.later_shortfall, expected);
+	}
 }
