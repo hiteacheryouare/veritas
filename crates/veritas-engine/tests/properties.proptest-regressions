@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d36a43a943b43b03c45abc01c2b37da2a3d432956845bfc29c3b72f44f986055 # shrinks to ops = [Move { month: 0, amount: 1, from: 5, to: None }, Carryover { month: 0, category: 5, flag: true }, CloseGoal { goal: 2, to: None }, CloseGoal { goal: 5, to: Some(2) }]

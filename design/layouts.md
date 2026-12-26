@@ -316,7 +316,7 @@ The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary
 
 ## 5. Multi-month budget
 
-**A budget opens on one month.** That is the default for every budget, new, opened or imported, at every window width. Several months side by side, like Actual, is one choice away: a month-count menu ("1 Month ▾") with 1, 2, 3, 4, 5, 6 and Auto. The choice is kept per budget, as today. A budget with no stored choice is one month, not Auto.
+**A budget opens on one month.** That is the default for every budget, new, opened or imported, at every window width. Several months side by side, like Actual, is one choice away: a month-count menu ("1 Month ▾") with 1, 2, 3, 4, 5, 6 and Auto. The choice covers every budget on this Mac, as today. With no choice made, it is one month, not Auto.
 
 ```
 ┌─ sidebar ─┬───────────────────────────── page 1028 ─────────────────────────────┐
@@ -929,7 +929,7 @@ A `medium` takeover for both, replacing `CloseGoalSheet`. It shares out what is 
 - **What still points here** (TB-13.14): one line with the count of bills, scheduled transactions and rules, as an `accentLink` that lists them. Closing doesn't change them, and the line says new transactions would land in a hidden envelope.
 - **Nothing left:** with a leftover of zero there are no rows and Close is enabled at once. Later months still show their line.
 - **A goal** is the same dialog with its ring at 52 beside the leftover, and closes with the goal's own motion.
-- Closing is one undo step, Close Envelope, with the undo toast. Undo puts back the money and the envelope. Restoring it from the archive later brings back only the envelope, and the last line says so (TB-13.12).
+- Closing is one undo step, Close Envelope, with the undo toast. Undo puts back the money and the envelope. Showing it again later brings back only the envelope, and the last line says so (TB-13.12).
 
 **Archive opens this too** (TB-13.13). Archiving an envelope that holds nothing now and nothing later just archives it, with the undo toast. Any other opens this dialog, so an envelope is never hidden with money or overspending in it. The menu keeps both names: Close Envelope… and Archive.
 

@@ -8,11 +8,15 @@ import VeritasCore
 @Observable
 public final class AccountsModel {
 	public private(set) var list: AccountList?
+	public private(set) var totals: AccountTotals?
 	/// Off-budget accounts the core treats as loans, with their terms (R-DEBT-1).
 	public private(set) var loans: [String: LoanTerms] = [:]
 	/// The confirm ST-11.6 asks for before an account changes side. Nothing is
 	/// written until `confirmFlip()`.
 	public private(set) var flipConfirm: OffBudgetFlipConfirm?
+
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 
@@ -24,7 +28,18 @@ public final class AccountsModel {
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 
 	public func load() async {
-		if let list = await workspace.report({ try await $0.accounts() }) { self.list = list }
+		let today = WorkspaceModel.today()
+		switch await workspace.attempt({ (try await $0.accounts(), try await $0.accountTotals(today: today)) }) {
+		case .success((let list, let totals)):
+			self.list = list
+			self.totals = totals
+			failure = nil
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .accounts, after: failure)
+			return
+		case nil:
+			return
+		}
 		guard workspace.canPlanTransfers else { return }
 		var found: [String: LoanTerms] = [:]
 		for account in offBudget {

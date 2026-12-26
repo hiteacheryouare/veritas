@@ -271,7 +271,59 @@ Closing an envelope shares out what it holds, then archives it. Archiving on its
 - **Command:** close envelope, with the category, the rows and the later-months choice. Close Goal takes the same rows.
 - A goal's `released` stores `L`. `released_to` stores the envelope when there is exactly one row and it is an envelope. Otherwise it is null, and the month's movement notes hold the detail.
 
-## TB-14 Reading budget figures (moved from the retired assistant spec, 2026-12-26)
+## TB-14 Cover overspending from several places (Fred, 2026-12-26)
 
-- **TB-14.1** **Words.** The words "spent" and "spending" are never used for a budget month's `activity`, which includes debt principal and savings (CLS-9). Reassigning budgeted money is a budget change, not a transaction. (Was AI-7.3. The Budget screen's own Spent column is D78.)
-- **TB-14.2** **Months before the budget.** `budgetMonth(month:today:)` is clamped to the months Actual has created, so asking for an earlier month returns the first month's sheet. A reader compares each month it wants with `BudgetMonth.firstMonth` and leaves out a month before it. It never uses a clamped sheet for an earlier month, and never sends or averages one as zeros. (Was part of AI-10.1.)
+The cover popover takes one source. "Split…" (layouts.md §15) covers the same shortfall from several. It is TB-13.3's gather without the closing: nothing is archived.
+
+### Definitions
+
+- **`N`.** The month whose overspent figure was opened: the month on screen, or that column's month when several show. It may be before or after the current month.
+- **`S`, the shortfall.** `-available` of the covered envelope in `N`, from Actual's envelope math. There is something to cover only when `S` is above 0.
+- **Row.** A source and an amount above 0. A source is a place TB-13 allows: To Budget, or a live, visible, non-income envelope other than the covered one. Each source appears once.
+
+### Rules
+
+- **TB-14.1** **Full cover only.** The rows sum to `S` exactly, so the envelope's `available` in `N` ends at exactly 0. The preview and the command recompute `S` from the sheet as it stands.
+- **TB-14.2** **What each row writes.** In `N` only, the source's budgeted amount falls by the row and the covered envelope's rises by it. A To Budget row only raises the covered envelope, and `N`'s To Budget falls through Actual's math. A source's budgeted amount may become negative.
+- **TB-14.3** **No clamping.** The popover's one-source cover stays Actual's `coverOverspending` (`actions.ts:575-633`): it takes at most what the source has, nothing from a source at 0 or below, and can leave the envelope overspent. A split row is a move the person typed, like Actual's `transferCategory` (`actions.ts:700-734`), and is written in full.
+- **TB-14.4** **Warn, don't block.** As TB-13.6: each source's figure and To Budget before and after, with a warning when a source ends below 0 or falls further below, and when To Budget ends below 0. Sources with nothing left are offered, with their warning.
+- **TB-14.5** **Filling the rows.** As TB-13.7: the dialog opens with one row holding all of `S`, from the source chosen in the popover (To Budget when none was), and the confirm button enabled. "Split evenly" gives the first rows the odd cents.
+- **TB-14.6** **Later months.** No budgeted cell, note or switch outside `N` is written, and the dialog has no later-months option. Their computed figures still change, as they do after any edit to `N`: a source carries less forward, and the covered envelope's overspending no longer counts in the month after `N`. Only figures in `N` are warned about.
+- **TB-14.7** **Overspending that carries.** The switch is read through `S` and never changed (TB-13.10). With it on, `S` includes what was carried in, and covering it in `N` leaves earlier months as they were.
+- **TB-14.8** **Which envelopes.**
+  - **Covered:** any live expense envelope of an envelope budget that is overspent in `N`, including kinds `debt_principal` and `savings`, goal envelopes, and a hidden envelope the screen is showing. Covering it doesn't unhide it.
+  - **Never a source:** a hidden or archived envelope (a closed goal's is one), one in a hidden group, or an income category.
+  - **Goals:** an open goal's envelope may be either. Its target, dates and status don't change.
+  - **Not offered:** income categories have no shortfall, and a tracking budget has no To Budget to cover from. The command refuses both.
+- **TB-14.9** **Refusals.** Nothing is written when:
+  - `S` is 0 or below: the envelope is no longer overspent. This is checked first, because a balance of +6500 has the same size as a shortfall of 6500.
+  - the rows don't sum to `S`: the shortfall grew or shrank while the dialog was open. The dialog reloads its figures and says so.
+  - a source is no longer allowed (hidden, archived or deleted since), repeats, or has an amount of 0 or below, or there are no rows.
+
+  A source whose own balance changed is not a refusal. The preview's warnings follow it.
+- **TB-14.10** **History and undo.** No transaction is written or changed. Each row adds Actual's movement note, source → covered envelope, to `N`'s month note, in row order (`addMovementNotes`, `actions.ts:784-835`). One command, one SQLite transaction and one undo step, "Cover Overspending", the popover's own name.
+
+### Worked examples (cents, month on screen 2026-11, current month 2026-12)
+
+- **CV-1 Three sources, a past month.** Dining: budgeted 10000, spent -16500, so `S` = **6500**. Gifts budgeted and available 2500. Household budgeted and available 9000. To Budget 1000. The dialog opens with To Budget 6500 and warns of 5500 overbudgeted. The person splits it: Gifts 2500, Household 3000, To Budget 1000.
+  - Dining budgeted **16500**, available **0**. Gifts budgeted **0**, available 0. Household budgeted **6000**, available 6000. To Budget **0**. Three movement notes in November.
+  - December, overspending not carried, nothing held: its To Budget rises by **5500** (6500 no longer counted as overspent last month, less the 1000 no longer carried), and Gifts and Household carry 2500 and 3000 less. No December cell is written.
+- **CV-2 Not clamped.** Same start, one row Gifts 6500. Gifts budgeted **-4000**, available **-4000**, with a warning. Dining available **0**. The popover's Cover from Gifts would instead move 2500 and leave Dining at **-4000**.
+- **CV-3 Split evenly.** `S` = 6500 over 3 rows: **2167, 2167, 2166**.
+- **CV-4 The shortfall changed.** CV-1's rows, sum 6500. A -700 purchase dated in November arrives (`S` = 7200), or a 500 refund does (`S` = 6000): refused both times.
+- **CV-5 No longer overspent.** CV-1's rows. A 13000 refund arrives and Dining's available is **+6500**: refused, although the rows sum to 6500. The same at an available of 0.
+- **CV-6 Carried in.** Switch on: October ended at -3000, November budgeted 1000, spent -500, so `S` = **2500**. One row, To Budget 2500: budgeted **3500**, available **0**. October is unchanged and the switch stays on.
+
+### Decisions and open questions
+
+- **TB14-Q1** **A partial cover.** Default: not offered in Split (TB-14.1), because the dialog's first row always takes the rest. The alternative lets the rows add up to less than `S` and leaves the envelope overspent by the difference; Actual allows a partial cover through an editable amount (`CoverMenu.tsx`).
+
+### Contract
+
+- **Read:** a preview that takes the category, `N` and the rows, and returns `S`, the unassigned amount, before and after for each source, and the warnings. It writes nothing.
+- **Command:** cover from several, with the category, `N` and the rows. It takes `N` from the caller, never from today's date.
+
+## TB-15 Reading budget figures (moved from the retired assistant spec, 2026-12-26)
+
+- **TB-15.1** **Words.** The words "spent" and "spending" are never used for a budget month's `activity`, which includes debt principal and savings (CLS-9). Reassigning budgeted money is a budget change, not a transaction. (Was AI-7.3. The Budget screen's own Spent column is D78.)
+- **TB-15.2** **Months before the budget.** `budgetMonth(month:today:)` is clamped to the months Actual has created, so asking for an earlier month returns the first month's sheet. A reader compares each month it wants with `BudgetMonth.firstMonth` and leaves out a month before it. It never uses a clamped sheet for an earlier month, and never sends or averages one as zeros. (Was part of AI-10.1.)

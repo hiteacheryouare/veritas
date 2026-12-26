@@ -9,6 +9,7 @@ mod blocking;
 mod bridge;
 mod budget;
 mod budget_age;
+mod closing;
 mod commands;
 mod csv_imports;
 mod custom_reports;
@@ -71,6 +72,10 @@ pub use bridge::{
 	remove_bridge_folder, remove_bridge_view,
 };
 pub use budget::{BudgetMonth, EnvelopeGroup, EnvelopeRow, MoneyTone};
+pub use closing::{
+	ArchivedBalance, BudgetPlace, ClosePreview, FilingItem, PlaceChange, SplitDraft, SplitPreview,
+	SplitRow, SplitRowPreview, split_evenly,
+};
 pub use commands::{Command, EnvelopeChange};
 pub use csv_imports::{
 	CsvAccountChoice, CsvAccountLine, CsvAccountProposal, CsvBalance, CsvCategoryChoice,
@@ -110,7 +115,7 @@ pub use forecast::{
 	IncomeChangeAmount, LoanForecast, ScenarioCadence, ScenarioChange, ScenarioEventItem,
 	ScenarioSummary, SuggestionBasis, SuggestionList, UnforecastItem,
 };
-pub use goals::{GoalClosePreview, GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
+pub use goals::{GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
 pub use identity::{
 	AccountIdentityPick, AccountIdentityShown, AccountIdentityView, BankLogoKind, BankLogoView,
 	CategoryEmojiPick, CategoryEmojiSource, CategoryEmojiView, account_monogram,
@@ -160,11 +165,11 @@ pub use records::{
 	SnapshotKind,
 };
 pub use reports::{
-	BalanceSheet, CashFlowColumn, DrillCategory, EquityLine, NetProfitColumn, NetProfitLine,
-	NetProfitReport, NetWorthMonth, OwnersEquity, ReportCategory, ReportDrill, ReportLabels,
-	ReportLine, ReportSection, ReportTransaction, SankeyFlow, SankeyNode, SankeyNodeKey,
-	SankeyNodeKind, SankeyReport, SheetAccount, SheetSection, TaxBucket, TaxBucketTotal,
-	TaxDetailRow, TaxSummary,
+	AccountTotals, BalanceSheet, CashFlowColumn, DrillCategory, EquityLine, NetProfitColumn,
+	NetProfitLine, NetProfitReport, NetWorthMonth, OwnersEquity, ReportCategory, ReportDrill,
+	ReportLabels, ReportLine, ReportSection, ReportTransaction, SankeyFlow, SankeyNode,
+	SankeyNodeKey, SankeyNodeKind, SankeyReport, SheetAccount, SheetSection, TaxBucket,
+	TaxBucketTotal, TaxDetailRow, TaxSummary,
 };
 pub use rules::{
 	RuleAccess, RuleAction, RuleActionFieldChoice, RuleActionOp, RuleActionOpChoice,

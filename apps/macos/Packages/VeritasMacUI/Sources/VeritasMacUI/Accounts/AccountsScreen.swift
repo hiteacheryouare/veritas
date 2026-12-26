@@ -3,11 +3,9 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// Every account with its cleared, uncleared and total balance (R-ACC-1):
-/// on budget, off budget, then closed.
+/// Every account with its balance (R-ACC-1): on budget, off budget, then closed. What's
+/// cleared in each is under Details.
 struct AccountsScreen: View {
-	static let figureMinimum: CGFloat = 110
-
 	@Bindable var workspace: WorkspaceModel
 	@State private var model: AccountsModel
 	@State private var isCreating = false
@@ -21,13 +19,6 @@ struct AccountsScreen: View {
 	@State private var valued: ValuedAccountsModel
 	@State private var valueEditor: AssetValueEditorModel?
 	@State private var updatingAll: UpdateAllValuesModel?
-	@State private var figureWidths: [String: CGFloat] = [:]
-
-	/// Cleared, Uncleared and Balance share one width, so a heading and its
-	/// figures stay lined up however wide the widest figure is.
-	private var figureColumn: CGFloat {
-		max(Self.figureMinimum, (figureWidths.values.max() ?? 0).rounded(.up))
-	}
 
 	init(workspace: WorkspaceModel, model: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -36,24 +27,36 @@ struct AccountsScreen: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s5) {
-				section("On budget", model.onBudget)
-				if !model.onBudget.isEmpty {
-					Explainer("On budget accounts hold the money your envelopes spend from. Off budget accounts, like a mortgage or investments, are tracked but kept out of your envelopes.")
+		PageScaffold(explainer: model.onBudget.isEmpty ? nil : "On budget accounts hold the money your envelopes spend from. Off budget accounts, like a mortgage or investments, are tracked but kept out of your envelopes.") {
+			if let list = model.list, !list.accounts.isEmpty {
+				PageSummary("Accounts", .even([
+					figure("On budget", model.totals?.onBudget, id: "accounts.summary.onBudget"),
+					figure("Off budget", model.totals?.offBudget, id: "accounts.summary.offBudget"),
+					figure("Net worth", model.totals?.netWorth, id: "accounts.summary.netWorth")
+				])) {
+					if let gap = model.totals?.gap {
+						VStack(alignment: .leading, spacing: Spacing.s0) {
+							ForEach(AccountWords.gap(gap, format: model.format), id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+						}
+						.font(.text(.body))
+						.foregroundStyle(.textSecondary)
+						.accessibilityElement(children: .combine)
+						.accessibilityIdentifier("accounts.summary.gap")
+					}
 				}
-				section("Off budget", model.offBudget)
-				section("Closed", model.closed)
 			}
-			.padding(.top, Spacing.s2)
-			.padding(.horizontal, Spacing.s5)
-			.padding(.bottom, Spacing.s6)
-			.frame(maxWidth: .infinity, alignment: .leading)
+		} sections: {
+			section("On budget", model.onBudget)
+			section("Off budget", model.offBudget)
+			if !model.closed.isEmpty {
+				CollapsedLane(title: "Closed", count: model.closed.count, identifier: "accounts.closed") {
+					card(model.closed, clearingID: nil)
+				}
+			}
 		}
+		.loads(model.list == nil, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
-			if model.list == nil {
-				ScreenState(kind: .loading)
-			} else if model.onBudget.isEmpty, model.offBudget.isEmpty, model.closed.isEmpty {
+			if model.list != nil, model.failure == nil, model.onBudget.isEmpty, model.offBudget.isEmpty, model.closed.isEmpty {
 				EmptyState(titles: DelightWords.Empty.accountsTitles, symbol: "building.columns", message: DelightWords.Empty.accountsMessage) {
 					Button("New Account") { isCreating = true }
 						.buttonStyle(.primary)
@@ -63,7 +66,6 @@ struct AccountsScreen: View {
 				.accessibilityIdentifier("accounts.empty")
 			}
 		}
-		.background(.surfaceWindow)
 		.toolbar {
 			ToolbarItemGroup(placement: .primaryAction) {
 				if !valued.overdue.isEmpty, !model.isReadOnly {
@@ -132,55 +134,87 @@ struct AccountsScreen: View {
 		.containerIdentifier("screen.accounts")
 	}
 
+	private func figure(_ label: String, _ amount: Int64?, id: String) -> SummaryFigure {
+		SummaryFigure(id: id, label: label, value: amount.map { .figure(model.format.currency($0)) } ?? .loading)
+	}
+
 	@ViewBuilder private func section(_ title: String, _ accounts: [AccountDetail]) -> some View {
 		if !accounts.isEmpty {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				SectionTitle(title)
-				GroupedRows {
-					HStack(spacing: 0) {
-						HStack(spacing: Spacing.s3) {
-							Spacer(minLength: 0)
-							heading("Cleared")
-							heading("Uncleared")
-							heading("Balance")
-						}
-						.padding(.horizontal, Spacing.s4)
-						Color.clear
-							.frame(width: Size.controlSmall)
-							.padding(.trailing, Spacing.s2)
-					}
-					.frame(height: 26)
-					ForEach(accounts) { account in
-						Divider().padding(.leading, Spacing.s4)
-						HStack(spacing: 0) {
-							AccountRow(
-								account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
-								badge: valued.badge(account.id),
-								column: figureColumn,
-								measured: { key, width in
-									if figureWidths[key] != width { figureWidths[key] = width }
-								},
-								editNote: { if !model.isReadOnly { noting = account } }
-							) {
-								workspace.go(to: .account(id: account.id), arrival: .drill)
-							}
-							MoreMenu("More for \(account.name)", identifier: "account.\(account.id).more") { menu(account) }
-								.frame(width: Size.controlSmall)
-								.padding(.trailing, Spacing.s2)
-						}
-						.contextMenu { menu(account) }
-					}
-				}
+				card(accounts, clearingID: "accounts.clearing.\(title)")
 			}
 		}
 	}
 
-	private func heading(_ text: String) -> some View {
+	private func card(_ accounts: [AccountDetail], clearingID: String?) -> some View {
+		GroupedRows {
+			ForEach(accounts) { account in
+				if account.id != accounts.first?.id { Divider().padding(.leading, Spacing.s4) }
+				HStack(spacing: 0) {
+					AccountRow(
+						account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
+						badge: valued.badge(account.id),
+						editNote: { if !model.isReadOnly { noting = account } }
+					) {
+						workspace.go(to: .account(id: account.id), arrival: .drill)
+					}
+					MoreMenu("More for \(account.name)", identifier: "account.\(account.id).more") { menu(account) }
+						.padding(.trailing, Spacing.s3)
+				}
+				.contextMenu { menu(account) }
+			}
+			if let clearingID {
+				Divider().padding(.leading, Spacing.s4)
+				Details(.clearing, identifier: clearingID) { clearing(accounts, in: clearingID) }
+					.padding(.horizontal, Spacing.s2)
+					.padding(.vertical, Spacing.s2)
+					.frame(maxWidth: .infinity, alignment: .leading)
+			}
+		}
+	}
+
+	/// What's cleared and uncleared in each account.
+	private func clearing(_ accounts: [AccountDetail], in id: String) -> some View {
+		Grid(alignment: .trailing, horizontalSpacing: Spacing.s5, verticalSpacing: Spacing.s2) {
+			GridRow {
+				Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+				heading("Cleared", in: id)
+				heading("Uncleared", in: id)
+			}
+			ForEach(accounts) { account in
+				Divider().gridCellUnsizedAxes(.horizontal)
+				GridRow {
+					Text(account.name)
+						.foregroundStyle(.textSecondary)
+						.lineLimit(1)
+						.frame(maxWidth: .infinity, alignment: .leading)
+					cleared(account, account.cleared, slot: "Cleared")
+					cleared(account, account.uncleared, slot: "Uncleared")
+				}
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(account.name)
+				.accessibilityValue("cleared \(model.format.amount(account.cleared)), uncleared \(model.format.amount(account.uncleared))")
+			}
+		}
+		.font(.text(.body))
+		.padding(.horizontal, Spacing.s2)
+		.padding(.bottom, Spacing.s1)
+	}
+
+	private func heading(_ text: String, in id: String) -> some View {
 		Text(text)
 			.font(.text(.caption))
 			.foregroundStyle(.textTertiary)
-			.frame(width: figureColumn, alignment: .trailing)
-			.reportsFrame("accounts.heading.\(text)")
+			.reportsFrame("\(id).\(text)")
+	}
+
+	private func cleared(_ account: AccountDetail, _ amount: Int64, slot: String) -> some View {
+		Text(model.format.amount(amount))
+			.font(.figures(.body))
+			.lineLimit(1)
+			.fixedSize()
+			.reportsFrame("account.\(account.id).\(slot)")
 	}
 
 	@ViewBuilder private func menu(_ account: AccountDetail) -> some View {
@@ -228,8 +262,6 @@ private struct AccountRow: View {
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
 	let badge: String?
-	let column: CGFloat
-	let measured: (String, CGFloat) -> Void
 	let editNote: () -> Void
 	let open: () -> Void
 
@@ -251,9 +283,11 @@ private struct AccountRow: View {
 					}
 				}
 				.frame(maxWidth: .infinity, alignment: .leading)
-				figure(account.cleared, slot: "Cleared", weight: .regular)
-				figure(account.uncleared, slot: "Uncleared", weight: .regular)
-				figure(account.total, slot: "Balance", weight: .semibold)
+				Text(format.amount(account.total))
+					.font(.figures(.body, weight: .semibold))
+					.lineLimit(1)
+					.fixedSize()
+					.reportsFrame("account.\(account.id).Balance")
 			}
 			.padding(.horizontal, Spacing.s4)
 			.frame(minHeight: Size.row)
@@ -262,19 +296,9 @@ private struct AccountRow: View {
 		.buttonStyle(.plain)
 		.foregroundStyle(account.closed ? Color.textSecondary : Color.textPrimary)
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(account.name), balance \(format.amount(account.total)), cleared \(format.amount(account.cleared)), uncleared \(format.amount(account.uncleared))\(badge.map { ", " + $0 } ?? "")\(account.note.map { ", note: " + $0 } ?? "")")
+		.accessibilityLabel("\(account.name), balance \(format.amount(account.total))\(badge.map { ", " + $0 } ?? "")\(account.note.map { ", note: " + $0 } ?? "")")
 		.accessibilityAddTraits(.isButton)
 		.accessibilityIdentifier("account.\(account.id)")
-	}
-
-	private func figure(_ amount: Int64, slot: String, weight: Font.Weight) -> some View {
-		Text(format.amount(amount))
-			.font(.figures(.body, weight: weight))
-			.lineLimit(1)
-			.fixedSize()
-			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured("\(account.id).\(slot)", $0) }
-			.reportsFrame("account.\(account.id).\(slot)")
-			.frame(width: column, alignment: .trailing)
 	}
 }
 
@@ -334,8 +358,7 @@ private struct NewAccountSheet: View {
 						Picker("Type", selection: $kind) {
 							ForEach(NewAccountKind.allCases, id: \.self) { Text($0.title).tag($0) }
 						}
-						.labelsHidden()
-						.frame(width: 200)
+						.formPicker()
 					}
 					Divider()
 					LabeledRow(kind.isOwed ? "Owed today" : "Balance today") {
@@ -469,7 +492,7 @@ struct CloseAccountSheet: View {
 						AccountMenuLabel(name: other.name, shown: identities.shown(forAccount: other.id, name: other.name), account: other.id).tag(String?.some(other.id))
 					}
 				}
-				.labelsHidden()
+				.formPicker(upTo: 360)
 				.accessibilityIdentifier("closeAccount.destination")
 				if model.closingNeedsCategory(account.id, into: destination) {
 					LabeledRow("Envelope") {
@@ -555,9 +578,8 @@ struct PayeesSheet: View {
 	private var content: some View {
 		@Bindable var model = model
 		return VStack(alignment: .leading, spacing: Spacing.s3) {
-			TextField("Search", text: $model.search, prompt: Text("Search"))
-				.veritasField()
-				.frame(width: 200)
+			SearchField("Search payees", text: $model.search, identifier: "payees.search")
+				.frame(width: 260)
 			Table(model.shown, selection: $model.selection) {
 				TableColumn("Name") { payee in
 					Text(payee.transferAccountId == nil ? payee.name : "\(payee.name) (account)")

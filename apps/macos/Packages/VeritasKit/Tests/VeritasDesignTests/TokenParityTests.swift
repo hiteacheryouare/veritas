@@ -25,7 +25,7 @@ struct TokenParityTests {
 		"size-dialog-large": Size.dialogLarge, "size-dialog-large-height": Size.dialogLargeHeight, "size-palette": Size.palette, "size-popover": Size.popover,
 		"size-conversation": Size.conversation, "size-onboarding-pane": Size.onboardingPane,
 		"size-budget-envelope-column": Size.budgetEnvelopeColumn, "size-budget-month-column": Size.budgetMonthColumn,
-		"size-budget-month-row": Size.budgetMonthRow, "size-budget-month-header": Size.budgetMonthHeader, "size-budget-month-bar": Size.budgetMonthBar,
+		"size-budget-month-row": Size.budgetMonthRow, "size-budget-month-header": Size.budgetMonthHeader, "size-budget-month-bar": Size.budgetMonthBar, "size-pinned-header": Size.pinnedHeader,
 		"radius-window": Radius.window, "radius-panel": Radius.panel, "radius-dialog": Radius.dialog,
 		"radius-section": Radius.section, "radius-control": Radius.control, "radius-field": Radius.field,
 		"radius-bar": Radius.bar, "blur-scrim": Blur.scrim,

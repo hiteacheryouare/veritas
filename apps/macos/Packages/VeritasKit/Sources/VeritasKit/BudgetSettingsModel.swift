@@ -228,6 +228,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var pinned: [URL: [Pin]] = [:]
 	private var pending: Set<URL> = []
 	private var columnWidths: [URL: [String: RegisterColumnWidths]] = [:]
+	private var dismissed: [URL: [String: String]] = [:]
 
 	public init() {}
 
@@ -237,6 +238,14 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 
 	public func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String) {
 		lock.withLock { columnWidths[budget, default: [:]][register] = widths.isEmpty ? nil : widths }
+	}
+
+	public func dismissedNotices(for budget: URL) -> [String: String] {
+		lock.withLock { dismissed[budget] ?? [:] }
+	}
+
+	public func setDismissedNotices(_ notices: [String: String], for budget: URL) {
+		lock.withLock { dismissed[budget] = notices.isEmpty ? nil : notices }
 	}
 
 	public func isSetupPending(for budget: URL) -> Bool {
@@ -314,6 +323,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	public func forget(_ budget: URL) {
 		lock.withLock {
 			collapsed[budget] = nil
+			dismissed[budget] = nil
 			pinned[budget] = nil
 			columnWidths[budget] = nil
 			pending.remove(budget)

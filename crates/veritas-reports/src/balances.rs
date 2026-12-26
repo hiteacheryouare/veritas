@@ -41,6 +41,52 @@ pub fn net_worth(classification: &Classification, on: CivilDate) -> Result<Money
 	Money::checked_sum(classification.through(on).iter().map(|row| row.amount))
 }
 
+/// Why net worth isn't what the open accounts add up to (ST-12.9):
+/// net worth = open accounts + `closed` + `deleted` - `later`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NetWorthGap {
+	/// Every row of the closed accounts, whatever its date.
+	pub closed: Money,
+	/// Rows of deleted accounts through the day.
+	pub deleted: Money,
+	/// Rows after the day, in open and closed accounts.
+	pub later: Money,
+}
+
+/// `None` when the open accounts, whose rows sum to `open`, already equal net worth on `on`.
+pub fn net_worth_gap(
+	budget: &BudgetData,
+	classification: &Classification,
+	on: CivilDate,
+	open: Money,
+) -> Result<Option<NetWorthGap>, CoreError> {
+	if net_worth(classification, on)? == open {
+		return Ok(None);
+	}
+	let mut gap = NetWorthGap {
+		closed: Money::ZERO,
+		deleted: Money::ZERO,
+		later: Money::ZERO,
+	};
+	for row in classification.rows() {
+		let account = budget.accounts.get(&row.account);
+		let is_later = row.date > on;
+		if account.is_none_or(|account| account.tombstone) {
+			if !is_later {
+				gap.deleted = gap.deleted.checked_add(row.amount)?;
+			}
+			continue;
+		}
+		if account.is_some_and(|account| account.closed) {
+			gap.closed = gap.closed.checked_add(row.amount)?;
+		}
+		if is_later {
+			gap.later = gap.later.checked_add(row.amount)?;
+		}
+	}
+	Ok(Some(gap))
+}
+
 pub(crate) fn sum_by_account(
 	rows: &[ClassifiedRow],
 ) -> Result<BTreeMap<AccountId, Money>, CoreError> {

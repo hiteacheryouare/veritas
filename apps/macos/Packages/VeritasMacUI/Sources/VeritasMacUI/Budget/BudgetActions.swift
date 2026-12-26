@@ -84,8 +84,7 @@ struct EnvelopePicker: View {
 				Text("\(envelope.name)  \(format.amount(envelope.available))").tag(String?.some(envelope.id))
 			}
 		}
-		.labelsHidden()
-		.frame(width: 240)
+		.formPicker()
 		.accessibilityIdentifier("moveBudget.\(title.lowercased())")
 	}
 }
@@ -97,6 +96,7 @@ struct CoverPopover: View {
 	let screen: BudgetScreenModel
 	let envelope: EnvelopeRow
 	@State private var from: String?
+	let split: (BudgetSplitModel) -> Void
 	let close: () -> Void
 
 	var body: some View {
@@ -105,6 +105,12 @@ struct CoverPopover: View {
 				.font(.text(.heading, weight: .semibold))
 			EnvelopePicker(title: "From", selection: $from, envelopes: screen.sources.filter { $0.id != envelope.id }, format: screen.format)
 			HStack {
+				Button(SplitWords.splitItem) {
+					close()
+					split(screen.coverSplitter(for: envelope, from: from))
+				}
+				.buttonStyle(.ghost)
+				.accessibilityIdentifier("cover.split")
 				Spacer()
 				Button("Cover") {
 					Task {

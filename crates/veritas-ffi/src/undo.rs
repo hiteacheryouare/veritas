@@ -27,7 +27,9 @@ impl Command {
 		match self {
 			Command::SetBudget { .. } => UndoName::SetBudget,
 			Command::MoveBudget { .. } => UndoName::MoveBudget,
-			Command::CoverOverspending { .. } => UndoName::CoverOverspending,
+			Command::CoverOverspending { .. } | Command::CoverFromSeveral { .. } => {
+				UndoName::CoverOverspending
+			}
 			Command::HoldForNextMonth { .. } => UndoName::HoldForNextMonth,
 			Command::ResetHold { .. } => UndoName::ResetHold,
 			Command::AssignToUnderfunded { .. } => UndoName::AssignToUnderfunded,
@@ -51,6 +53,7 @@ impl Command {
 			Command::SetCategoryHidden { hidden: false, .. }
 			| Command::ReviveKindCategory { .. } => UndoName::ShowEnvelope,
 			Command::ArchiveCategory { .. } => UndoName::ArchiveEnvelope,
+			Command::CloseEnvelope { .. } => UndoName::CloseEnvelope,
 			Command::DeleteCategory { .. } => UndoName::DeleteEnvelope,
 			Command::DeleteCategoryMovingHistory { .. } => UndoName::DeleteAndMoveHistory,
 			Command::SetCategoryKind { .. } => UndoName::ChangeKind,
@@ -463,6 +466,22 @@ mod tests {
 					amount: None,
 				},
 				"Cover Overspending",
+			),
+			(
+				Command::CoverFromSeveral {
+					month,
+					category_id: "c".to_owned(),
+					rows: Vec::new(),
+				},
+				"Cover Overspending",
+			),
+			(
+				Command::CloseEnvelope {
+					category_id: "c".to_owned(),
+					rows: Vec::new(),
+					move_later_to: None,
+				},
+				"Close Envelope",
 			),
 			(
 				Command::HoldForNextMonth {

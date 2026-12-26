@@ -9,6 +9,7 @@ use veritas_domain::{
 };
 use veritas_reports::{self as reports, CategoryLabels, Classification, NodeKind, Period};
 use veritas_session::Backend;
+use veritas_session::register::{self, Filter, Scope};
 
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::{civil_date, year_month};
@@ -113,6 +114,29 @@ pub struct NetWorthMonth {
 	/// What is owed, as a positive amount.
 	pub liabilities: i64,
 	pub net_worth: i64,
+}
+
+/// v79. The Accounts page's three figures: the On budget and Off budget
+/// registers' balances (ST-12.2) and net worth as of a day (ST-2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct AccountTotals {
+	pub on_budget: i64,
+	pub off_budget: i64,
+	pub net_worth: i64,
+	/// `nil` when on budget and off budget add up to net worth.
+	pub gap: Option<NetWorthGap>,
+}
+
+/// v79. What makes net worth differ from the open accounts (ST-12.9):
+/// `net_worth = on_budget + off_budget + closed + deleted - later`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct NetWorthGap {
+	/// What closed accounts hold.
+	pub closed: i64,
+	/// What deleted accounts still hold.
+	pub deleted: i64,
+	/// Rows dated after the day, which net worth doesn't count yet.
+	pub later: i64,
 }
 
 /// The Cash Flow Statement for one period over the on-budget accounts
@@ -1039,6 +1063,39 @@ impl Session {
 					year_month(last)?,
 					stop,
 				)
+			})
+		})
+		.await
+	}
+
+	/// v79. What the open accounts on and off budget hold, and net worth on
+	/// `today`, `YYYY-MM-DD`.
+	pub async fn account_totals(
+		&self,
+		today: String,
+		cancel: Arc<CancelHandle>,
+	) -> Result<AccountTotals, FfiError> {
+		let core = self.core.clone();
+		run(&cancel, move |cancel| {
+			core.report(cancel, |budget, classification| {
+				let balance =
+					|scope| register::totals(budget, &scope, &Filter::default()).map(|t| t.balance);
+				let on = civil_date(&today)?;
+				let on_budget = balance(Scope::OnBudget)?;
+				let off_budget = balance(Scope::OffBudget)?;
+				let open = on_budget.checked_add(off_budget)?;
+				Ok(AccountTotals {
+					on_budget: on_budget.minor(),
+					off_budget: off_budget.minor(),
+					net_worth: reports::net_worth(classification, on)?.minor(),
+					gap: reports::net_worth_gap(budget, classification, on, open)?.map(|gap| {
+						NetWorthGap {
+							closed: gap.closed.minor(),
+							deleted: gap.deleted.minor(),
+							later: gap.later.minor(),
+						}
+					}),
+				})
 			})
 		})
 		.await

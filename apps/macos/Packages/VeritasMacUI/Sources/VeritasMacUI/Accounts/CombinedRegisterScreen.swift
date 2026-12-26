@@ -44,20 +44,12 @@ struct CombinedRegisterScreen: View {
 					.frame(height: 32, alignment: .leading)
 					.accessibilityAddTraits(.isHeader)
 					.accessibilityIdentifier("register.title")
-				Group {
-					if let totals = register.totals {
-						BalanceSummary(
-							balance: totals.balance, cleared: totals.cleared, uncleared: totals.uncleared,
-							filtered: totals.filtered, format: register.format
-						)
-					} else {
-						BalanceSummary.placeholder
-					}
-				}
-				.motion(.fast, value: register.totals == nil)
+				RegisterSummary(
+					balance: register.totals?.balance, cleared: register.totals?.cleared, uncleared: register.totals?.uncleared,
+					filtered: register.totals?.filtered, format: register.format
+				)
 				if !isEmpty {
-					BalanceGraph(history: register.history, format: register.format, isLiability: true)
-						.frame(height: 120)
+					BalanceGraphCard(register: register, isLiability: true)
 				}
 				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 			}
@@ -87,9 +79,10 @@ struct CombinedRegisterScreen: View {
 				}
 			}
 		}
+		.loads(false, failure: register.failure, in: workspace) { await register.load() }
 		.background(.surfaceWindow)
 		.navigationTitle(kind.title)
-		.navigationSubtitle(register.totals.map { register.format.currency($0.balance) } ?? "")
+		.navigationSubtitle(register.totals.map { register.format.currency($0.balance) } ?? " ")
 		.focusedSceneValue(
 			\.registerActions,
 			RegisterActions(makeTransfer: register.canMakeTransfer ? { Task { await register.makeTransfer() } } : nil)

@@ -2509,7 +2509,7 @@ struct DocumentConflictTests {
 			try listsBytes.write(to: groceries)
 		}
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Groceries.veritas changed while we were saving, so we didn't save over it. Choose Save As again.")
+		#expect(model.alert?.message == "Groceries.veritas changed while we were saving, so we didn't save over it. Save it again, or choose another name.")
 		#expect(try Data(contentsOf: groceries) == listsBytes)
 		#expect(model.overview?.documentNotice == .missing(name: "Household"))
 		model.alert = nil

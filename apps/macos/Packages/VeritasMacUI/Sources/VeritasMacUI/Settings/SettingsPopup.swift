@@ -98,28 +98,9 @@ struct SettingsPopup: View {
 	}
 
 	private var searchField: some View {
-		HStack(spacing: Spacing.s2) {
-			Image(systemName: "magnifyingglass")
-				.foregroundStyle(.textTertiary)
-				.accessibilityHidden(true)
-			TextField("Search settings", text: $query)
-				.textFieldStyle(.plain)
-				.focused($isSearchFocused)
-				.accessibilityIdentifier("settings.search")
-			if !query.isEmpty {
-				Button {
-					query = ""
-				} label: {
-					Image(systemName: "xmark.circle.fill").foregroundStyle(.textTertiary)
-				}
-				.buttonStyle(.plain)
-				.accessibilityLabel("Clear Search")
-			}
-		}
-		.padding(.horizontal, Spacing.s3)
-		.frame(height: 30)
-		.background(.surfaceControl, in: .rect(cornerRadius: Radius.control))
-		.overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.edgeControl) }
+		SearchField("Search settings", text: $query, identifier: "settings.search")
+			.controlSize(.large)
+			.focused($isSearchFocused)
 	}
 
 	@ViewBuilder private var pane: some View {

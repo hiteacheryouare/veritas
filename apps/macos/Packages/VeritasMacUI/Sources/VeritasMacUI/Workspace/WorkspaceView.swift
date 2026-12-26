@@ -18,7 +18,7 @@ struct WorkspaceView: View {
 			detailColumn
 		}
 		.disabled(model.isPageCovered)
-		.toolbar(model.wrappedStoryYear == nil ? .automatic : .hidden, for: .windowToolbar)
+		.toolbar(model.wrappedStoryYear == nil && model.trouble == nil && model.conflict == nil ? .automatic : .hidden, for: .windowToolbar)
 		.environment(\.focusRequest, model.focusRequest)
 		.onChange(of: takeovers?.isActive) { _, active in
 			// The page is enabled again a turn later; ask for focus then.
@@ -91,6 +91,10 @@ struct WorkspaceView: View {
 					ToastOverlay(center: toasts)
 				}
 			}
+			.onChange(of: model.destination) { model.dismissWithholdingResult() }
+			.onChange(of: model.settings?.folderState.url) { _, folder in
+				if folder != nil { model.dismissals.restore("backupFolderBanner") }
+			}
 			.onChange(of: model.stepCount) { _, step in
 				toasts?.clear(unlessTagged: step)
 			}
@@ -126,6 +130,8 @@ struct WorkspaceView: View {
 	/// each is about, in Backups.
 	static let backupNoticeTarget = "backups.last"
 	static let snapshotNoticeTarget = "snapshots.list"
+	/// The sidebar's Read-only line shows this one again after it was closed.
+	static let readOnlyNotice = "readOnlyBanner"
 
 	private var isSetupBannerShown: Bool {
 		model.isSetupPending && model.destination == .screen(.budget)
@@ -137,9 +143,16 @@ struct WorkspaceView: View {
 		}
 	}
 
-	/// Every notice that applies now, each toned by what it means (design/system.md §5, Notices).
+	/// Every notice that applies now, toned by what it means, minus the ones the person closed.
+	/// What each one says when it comes back is in design/layouts.md §9.
 	private var notices: [NoticeItem] {
 		var items: [NoticeItem] = []
+		let today = WorkspaceModel.today()
+		func add(_ id: String, _ kind: Notice.Kind, _ message: String, happened: String = "", action: Notice.Action?, lasts: NoticeDismissals.Lasts) {
+			let news = "\(message)|\(happened)"
+			guard !model.dismissals.hides(id, saying: news) else { return }
+			items.append(NoticeItem(id: id, kind: kind, message: message, action: action) { model.dismissals.dismiss(id, saying: news, lasts: lasts) })
+		}
 		if let notice = model.readOnlyNotice {
 			let action = notice.action.map { action in
 				Notice.Action(action.title) {
@@ -148,46 +161,45 @@ struct WorkspaceView: View {
 					}
 				}
 			}
-			items.append(NoticeItem(id: "readOnlyBanner", kind: .warning, message: notice.message, action: action))
+			add(Self.readOnlyNotice, .warning, notice.message, action: action, lasts: .thisOpening)
 		}
-		if let notice = model.overview?.documentNotice {
-			let action: Notice.Action? = if case .missing = notice {
-				Notice.Action(DocumentWords.saveElsewhere, identifier: "saveElsewhere") { Task { await model.saveElsewhere() } }
-			} else {
-				nil
-			}
-			items.append(NoticeItem(id: "documentBanner", kind: notice.stopsSaving ? .error : .warning, message: notice.message, action: action))
+		if let notice = model.overview?.documentNotice, !notice.needsAnswer {
+			add("documentBanner", .info, notice.message, action: nil, lasts: .thisOpening)
 		}
 		let showSettings = Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.backupNoticeTarget) }
-		if let problem = model.settings?.backup.lastProblem {
-			items.append(NoticeItem(id: "backupBanner", kind: .error, message: BackupWords.lastBackupFailed(problem), action: showSettings))
-		} else if let note = model.settings?.backup.lastNote {
-			items.append(NoticeItem(id: "backupBanner", kind: .warning, message: note, action: showSettings))
+		if let backup = model.settings?.backup {
+			// A new day's failure is a new one, and so is one after a backup that worked.
+			let run = "\(today)|\(backup.lastAt?.timeIntervalSince1970 ?? 0)"
+			if let problem = backup.lastProblem {
+				add("backupBanner", .error, BackupWords.lastBackupFailed(problem), happened: run, action: showSettings, lasts: .untilItChanges)
+			} else if let note = backup.lastNote {
+				add("backupBanner", .warning, note, action: showSettings, lasts: .untilItChanges)
+			}
 		}
 		if model.settings?.needsBackupFolder == true {
-			items.append(NoticeItem(id: "backupFolderBanner", kind: .warning, message: BackupWords.folderBanner, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderBannerAction", run: chooseBackupFolder)))
+			add("backupFolderBanner", .warning, BackupWords.folderBanner, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderBannerAction", run: chooseBackupFolder), lasts: .openings(3))
 		}
 		if model.settings?.folderIsUnavailable == true {
-			items.append(NoticeItem(id: "backupFolderUnavailableBanner", kind: .error, message: BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder)))
+			add("backupFolderUnavailableBanner", .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)
 		}
-		if let problem = model.overview?.scheduleProblem {
-			items.append(NoticeItem(id: "scheduleBanner", kind: .warning, message: "Bills didn't post today. \(problem)", action: model.destination == .screen(.bills) ? nil : Notice.Action("Show Bills") { model.go(to: .screen(.bills)) }))
+		if model.overview?.scheduleProblem != nil {
+			add("scheduleBanner", .warning, "We couldn't add the bills and paychecks that auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action("Show Bills") { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
 		}
 		if let overview = model.overview, let problem = overview.snapshotProblem {
-			items.append(NoticeItem(id: "snapshotBanner", kind: .warning, message: SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }))
+			add("snapshotBanner", .warning, SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), happened: today, action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }, lasts: .untilItChanges)
 		}
 		if isSetupBannerShown {
-			items.append(NoticeItem(id: "setupBanner", kind: .action, message: OnboardingWords.Nudge.line, action: Notice.Action(OnboardingWords.Nudge.action) { Task { await model.startFinishingSetup() } }))
+			items.append(NoticeItem(id: "setupBanner", kind: .action, message: OnboardingWords.Nudge.line, action: Notice.Action(OnboardingWords.Nudge.action) { Task { await model.startFinishingSetup() } }) { model.setupFinished() })
 		}
 		if let reminder = model.billReminder {
 			let showBills = Notice.Action("Show Bills", identifier: "billReminder.show") {
 				model.go(to: .screen(.bills))
 				model.dismissBillReminder()
 			}
-			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: model.destination == .screen(.bills) ? nil : showBills, dismiss: { model.dismissBillReminder() }))
+			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: model.destination == .screen(.bills) ? nil : showBills) { model.dismissBillReminder() })
 		}
 		if let result = model.withholdingResult {
-			items.append(NoticeItem(id: "withholdingResult", kind: .success, message: result, action: Notice.Action("Undo", identifier: "withholdingUndo") { Task { await model.undoWithholding() } }, dismiss: { model.dismissWithholdingResult() }))
+			items.append(NoticeItem(id: "withholdingResult", kind: .success, message: result, action: Notice.Action("Undo", identifier: "withholdingUndo") { Task { await model.undoWithholding() } }) { model.dismissWithholdingResult() })
 		}
 		return items
 	}

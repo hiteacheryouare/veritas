@@ -1,0 +1,30 @@
+import Foundation
+
+/// A problem with the budget's file that can lose work. The window asks about it before
+/// anything else (design/layouts.md §12). Two versions of one file are a `DocumentConflict`.
+public struct DocumentTrouble: Identifiable, Hashable, Sendable {
+	public let id: UUID
+	public var notice: DocumentNotice
+	public var state: SaveState?
+	/// Saving works again by itself, such as when a drive comes back.
+	public var isCleared = false
+	/// The last time the person asked to save again and it failed.
+	public var triedAt: Date?
+
+	public init(id: UUID = UUID(), notice: DocumentNotice, state: SaveState?) {
+		self.id = id
+		self.notice = notice
+		self.state = state
+	}
+
+	public var title: String { isCleared ? DocumentWords.Trouble.clearedTitle : DocumentWords.Trouble.title(notice) }
+	public var message: String { isCleared ? DocumentWords.Trouble.clearedMessage : DocumentWords.Trouble.message(notice) }
+
+	/// The file name a save panel suggests.
+	public var name: String {
+		switch notice {
+		case .changedOnDisk(let name), .diverged(_, let name), .cloudConflict(let name), .inTrash(let name), .saveFailed(let name, _), .missing(let name): name
+		case .renamed(_, let new, _): new
+		}
+	}
+}

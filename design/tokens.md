@@ -182,7 +182,8 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `size-dialog-confirm` / `-small` / `-medium` / `-large` | 400 / 440 / 560 / 800 wide; large is 540 tall |
 | `size-palette` | 640, the command palette |
 | `size-popover` | 320, the widest a popover gets |
-| `size-conversation` | 680, the reading column: Magic Money |
+| `size-conversation` | 680, the reading column: Connect and Suggestions |
+| `size-pinned-header` | 32, the budget's column header, at rest and stuck |
 | `size-onboarding-pane` | 520, onboarding's question pane |
 | `size-budget-envelope-column` / `size-budget-month-column` | 220 / 252 minimum, multi-month budget: four-digit figures on their 30/30/40 shares with two `space-4` gaps |
 | `size-sidebar` | 252 |
@@ -193,7 +194,6 @@ Round 4 needs these. None is in `tokens.css` yet, because `TokenParityTests` fai
 
 | Token | Value | For |
 |---|---|---|
-| `size-pinned-header` | 32 | The budget's column header, at rest and stuck |
 | `size-calendar-row` | 104 minimum | A week in the bill calendar |
 | `size-icon-tile-large` / `size-icon-tile` / `size-icon-tile-small` | 40 / 24 / 20 | `IconTile` |
 | `size-search` / `size-search-min` | 260 / 220 | `SearchField` |

@@ -44,10 +44,9 @@ struct RulesScreen: View {
 			.padding(Spacing.s5)
 			.frame(maxWidth: .infinity, alignment: .leading)
 		}
+		.loads(!model.hasLoaded, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
-			if !model.hasLoaded {
-				ScreenState(kind: .loading)
-			} else if model.rules.isEmpty {
+			if model.hasLoaded, model.failure == nil, model.rules.isEmpty {
 				EmptyState(titles: DelightWords.Empty.rulesTitles, symbol: Screen.rules.symbol, message: DelightWords.Empty.rulesMessage) {
 					Button("New Rule") { model.startNew() }
 						.buttonStyle(.primary)

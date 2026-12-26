@@ -12,7 +12,7 @@ import VeritasKit
 /// another Mac's lease on it, and `-VeritasStubFolderGrant YES` asks about
 /// watching its folder (`-VeritasStubWrongFolder YES` picks another folder
 /// first). `-VeritasStubOtherMacSaves YES` lets the test save the budget
-/// from another Mac (`StubOtherMac`). The stub keeps
+/// from another Mac (`StubOtherMac`). `StubTroubles` has the failures. The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
 /// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
@@ -45,7 +45,8 @@ struct StubLaunch {
 			hasConflict: defaults.bool(forKey: "VeritasStubConflict"),
 			leasedBy: defaults.string(forKey: "VeritasStubLease"),
 			folders: defaults.bool(forKey: "VeritasStubFolderGrant") ? StubFolders() : nil,
-			otherMac: defaults.bool(forKey: "VeritasStubOtherMacSaves") ? StubOtherMac() : nil
+			otherMac: defaults.bool(forKey: "VeritasStubOtherMacSaves") ? StubOtherMac() : nil,
+			troubles: StubTroubles(defaults: defaults)
 		)
 	}
 
@@ -101,6 +102,7 @@ struct StubLibrary: BudgetLibrary {
 	var leasedBy: String?
 	var folders: StubFolders?
 	var otherMac: StubOtherMac?
+	var troubles = StubTroubles()
 
 	static let leaseSince = Date().addingTimeInterval(-3_600)
 	let storage = StubStorage()
@@ -126,6 +128,7 @@ struct StubLibrary: BudgetLibrary {
 
 	private func session() -> StubSession {
 		let session = StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
+		session.troubles = troubles
 		if hasConflict { session.raiseConflict() }
 		if let otherMac {
 			session.otherMac = otherMac
@@ -152,6 +155,10 @@ struct StubLibrary: BudgetLibrary {
 		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
 		if stub.readOnly != nil { throw DocumentError.refused(DocumentWords.renameReadOnly) }
 		return stub.rename(to: DocumentNames.renameTarget(name))
+	}
+
+	func saveElsewhere(_ session: any BudgetSession, at document: URL) async throws {
+		(session as? StubSession)?.troubles.solve()
 	}
 
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
@@ -263,6 +270,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private(set) var kept: ConflictSide?
 	var otherMac: StubOtherMac?
 	private var hasOtherMacsSave = false
+	var troubles = StubTroubles()
 	private let budget = StubBudget()
 	private let reports = StubReports()
 	private let accountStore = StubAccounts()
@@ -363,22 +371,24 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			let currency = chosen ?? Self.dollar
 			let format = Self.shownFormat(chosen: chosen, choices: choices, hidingDecimals: hidesDecimals)
 			return BudgetOverview(
-				name: shownName, document: document, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
+				name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
 				currencyCode: currency.code.isEmpty ? nil : currency.code,
-				numberStyle: format.style
+				numberStyle: format.style, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
 			)
 		}
 		return BudgetOverview(
-			name: shownName, document: document, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
+			name: shownName, document: document, readOnly: readOnly, documentNotice: troubles.documentNotice, saveState: troubles.saveState, conflict: conflict, reloadNeeded: reloadNeeded,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
-			currencyCode: Self.dollar.code
+			currencyCode: Self.dollar.code, scheduleProblem: troubles.scheduleProblem, snapshotProblem: troubles.snapshotProblem
 		)
 	}
+
+	func putBackDocument() async throws { troubles.solve() }
 
 	/// The preferences Actual's Settings, Currency writes for a currency.
 	static func numberFormat(of currency: Currency) -> NumberFormat {
@@ -502,11 +512,13 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
-		budget.month(month)
+		try troubles.read("budget")
+		return budget.month(month)
 	}
 
 	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth] {
-		budget.months(from: first, count: count)
+		try troubles.read("budgetMonths")
+		return budget.months(from: first, count: count)
 	}
 
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
@@ -518,11 +530,20 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func goals(today: String) async throws -> GoalList {
-		GoalList(goals: budget.goals, oldScaleNotice: nil)
+		try troubles.read("goals")
+		return GoalList(goals: budget.goals, oldScaleNotice: nil)
 	}
 
-	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
-		budget.closePreview(goalID, releaseTo: releaseTo)
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
+		try budget.closePreview(categoryID, rows: rows, moveLaterTo: moveLaterTo)
+	}
+
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
+		try budget.splitPreview(categoryID, month: month, rows: rows)
+	}
+
+	func archivedBalances(today: String) async throws -> [ArchivedBalance] {
+		budget.archivedBalances
 	}
 
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {
@@ -740,9 +761,14 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		}
 	}
 
-	func accounts() async throws -> AccountList { accountStore.list() }
+	func accounts() async throws -> AccountList {
+		try troubles.read("accounts")
+		return accountStore.list()
+	}
+	func accountTotals(today: String) async throws -> AccountTotals { accountStore.totals(today: today) }
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage {
-		accountStore.register(scope, filter: filter, sort: sort, offset: offset, limit: limit)
+		try troubles.read("register")
+		return accountStore.register(scope, filter: filter, sort: sort, offset: offset, limit: limit)
 	}
 	/// A row the Accounts stub doesn't hold may be one of the Rules stub's preview rows; any other id is NotFound.
 	func registerRow(_ id: String) async throws -> RegisterRow {
@@ -893,7 +919,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func bill(_ id: String, today: String) async throws -> BillDetail { try billStore.detail(id) }
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { billStore.upcoming(days: days) }
 	func billsOverview(today: String) async throws -> BillsOverview { billStore.overview() }
-	func rules() async throws -> [RuleSentence] { ruleStore.rules() }
+	func rules() async throws -> [RuleSentence] {
+		try troubles.read("rules")
+		return ruleStore.rules()
+	}
 	func rulePreview(_ source: RuleSource) async throws -> [RuleMatch] { try ruleStore.preview(source) }
 	func statementEntity() async throws -> StatementEntity { StatementEntity(name: shownName, customName: nil) }
 	func incomeStatement(first: String, last: String) async throws -> IncomeStatement { try StubStatements.incomeStatement(first: first, last: last) }
