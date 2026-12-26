@@ -208,89 +208,94 @@ December's year is a full-width band at the top of the page: `color-brand` fill,
 
 ## 4. Magic Money
 
-One sidebar section for everything AI. It replaces Proposals and the Share with AI sheet.
+One sidebar section for everything AI: Connect and Suggestions. Sidebar row "Magic Money", symbol `wand.and.stars`, with a `.badge(n)` when suggestions wait. Toolbar center: `ToolbarSegments`, Connect | Suggestions (183 wide). It opens on Suggestions when some wait, and on Connect otherwise.
 
-Sidebar row: "Magic Money", symbol `wand.and.stars`, with a `.badge(n)` when suggestions wait. Toolbar principal: a segmented control, Ask | Connect | Suggestions. Shortcut: ⌘ + its sidebar position, like every section.
+There is no toolbar button for it on other screens. The sidebar's count already says when something waits, and the button took room from each page's own actions.
 
-### Toolbar entry on every screen
-
-```
- toolbar, trailing:   … [ ⟲ ] [ + Add Transaction ]  ┆  [ 🪄 2 ]
-                                                          glass icon, badge = suggestions
-```
-
-- Click opens Ask in the inspector (340 wide) over the current page, so a question can be about what is on screen. ⇧⌘A does the same.
-- The inspector's header has "Open Magic Money" (`plain`), which goes to the section.
-- When suggestions wait, the inspector shows one line above the composer: "2 suggestions to review" with Review (`plain`).
-
-### Ask
-
-```
-┌─ sidebar ─┬──────────────────── page 1028 ────────────────────────────────┐
-│           │              [ Ask | Connect | Suggestions ]                  │
-│ ...       │                                                               │
-│ Magic     │        ┌──────────────── 680 ────────────────┐                │
-│ Money  2  │        │ How much did we spend on dining     │ question,      │
-│ ...       │        │ in November?                        │ accent.soft    │
-│           │        └─────────────────────────────────────┘ trailing       │
-│           │   $412.80 across 14 transactions. That's $62 more than        │
-│           │   October. Dining out is budgeted $350 a month.               │
-│           │   [ Show the transactions ]                                   │
-│           │                                                               │
-│           │      ┌──────────────────────────────────────────┐             │
-│           │      │ Ask about your budget…            [ ↑ ]  │ glass       │
-│           │      └──────────────────────────────────────────┘ composer    │
-└───────────┴───────────────────────────────────────────────────────────────┘
-```
-
-- Conversation column 680 wide, centered. Questions trail in `accent.soft` bubbles; answers lead as plain text, no bubble. Figures in answers use `Font.figures` and money colors.
-- Composer: floats over the conversation, glass (`.glassEffect(.regular, in: .rect(cornerRadius: Radius.section))`), 44 tall, 24 from the bottom.
-- Empty: the example questions as a vertical list of `plain` buttons, never chips.
-- Mo Nee unavailable: an empty state with the reason in plain words and "Connect an AI app instead", which switches to Connect.
+Wireframe words are placeholders for the content-writer.
 
 ### Connect
 
 ```
-│        Connect an AI app                                     text-title      │
-│        It can read this budget and send back changes for you to approve.     │
-│        ┌──────────────────────────────────────────────────────────────┐      │
-│        │ [icon] Claude          Connected            [ Disconnect ]   │ 44   │
-│        │ [icon] ChatGPT         Not set up           [ Set Up… ]      │ rows │
-│        │ [icon] Cursor          Not set up           [ Set Up… ]      │      │
-│        │ Another app                                 [ Show Setup… ]  │      │
-│        └──────────────────────────────────────────────────────────────┘      │
-│                                                                              │
-│        Or copy a snapshot into any AI chat                 text-title        │
-│        Paste the snapshot into the chat, then paste its reply back here.     │
-│        Include  [ Last 12 months ▾ ]   [✓] Payee names  [✓] Notes           │
-│        [ Copy Snapshot and Instructions ]  [ Paste a Reply ]                 │
-│          primary                            secondary                        │
+│   ┌──────────────────────────── 680 ─────────────────────────────┐   │
+│   │ [Connect an AI app]                                   ( ●)   │   │ title 20, switch
+│   │ [what it can do, one sentence]                               │   │
+│   │ ──────────────────────────────────────────────────────────── │   │ once on:
+│   │ 1  [Copy the setup]            [ Copy ]                      │   │ steps, numbered
+│   │ 2  [Paste it into the app]                                   │   │ because they are
+│   │ 3  [Ask it about your budget]                                │   │ a sequence
+│   │ [When an app last read this budget]                          │   │
+│   │ ▸ [What it can see]                                          │   │ MoreOptions
+│   └──────────────────────────────────────────────────────────────┘   │
+│                                                                 32   │
+│   ┌──────────────────────────────────────────────────────────────┐   │
+│   │ [Or copy a snapshot into any AI chat]                        │   │
+│   │ [what the snapshot is]                                       │   │
+│   │ Include   [ Last 12 months ▾ ]                               │   │
+│   │ ▸ [What it includes]                                         │   │
+│   │ [ Copy Snapshot and Instructions ]  [ Paste a Reply ]  ⋯     │   │
+│   └──────────────────────────────────────────────────────────────┘   │
 ```
 
-- Column 680, centered. Two blocks, `space-6` apart, each a card.
-- Set Up… opens a medium takeover with the real steps for that app (numbered, because they are a sequence) and Copy.
-- Paste a Reply reads the clipboard; changes it finds become a suggestion.
-- Status words are text, not dots.
+- Column 680, centered, two cards, `space-6` apart.
+- Turning the switch on opens the consent takeover first (§12).
+- One primary on the page: Copy Snapshot and Instructions while access is off, and the setup's Copy once it is on, when the snapshot's button becomes `secondary`.
+- The choices about payees, notes and accounts sit in one `MoreOptions` per card. Its closed row says how many things are left out, so a hidden choice is never forgotten.
+- Unavailable (read-only budget, no permission): the switch is disabled with the reason under it.
+- Status is words, not dots.
 
 ### Suggestions
 
+One reading column. The 280 list and detail column go: a list of headlines beside a detail pane meant two clicks for one decision.
+
 ```
-│        ┌──────────────────────────────────────────────────────────────┐      │
-│        │ From Claude · 10 minutes ago                                 │      │
-│        │ Cover December's dining overspend from Fun money.            │      │
-│        │ ─────────────────────────────────────────────────────────── │      │
-│        │ Dining out       budgeted   350.00 → 412.80                  │      │
-│        │ Fun money        budgeted   200.00 → 137.20                  │      │
-│        │ ─────────────────────────────────────────────────────────── │      │
-│        │                       [ Dismiss ]  [ Review… ]  [ Approve ]  │      │
-│        └──────────────────────────────────────────────────────────────┘      │
-│        Earlier                                                    ⌄          │
+│   [From Claude, 10 minutes ago]                  [ Dismiss All ]     │ section title 15
+│   ┌──────────────────────────── 680 ─────────────────────────────┐   │
+│   │ [Headline: what would change, one sentence]                  │   │ 15 semibold
+│   │ [Claude's reason]: "[the AI's words]"                        │   │ body, secondary
+│   │                                                              │   │
+│   │ Dining out    Budgeted           350.00  →  412.80           │   │ body, 24 rows
+│   │ Fun money     Budgeted           200.00  →  137.20           │   │
+│   │ ⚠ [Fun money would be overspent by 12.00]                    │   │ warning.ink
+│   │ ──────────────────────────────────────────────────────────── │   │
+│   │ ▸ Details                          [ Dismiss ]  [ Approve ]  │   │ ghost, secondary
+│   └──────────────────────────────────────────────────────────────┘   │
+│                                                                 16   │
+│   ┌ next suggestion ┐                                                │
+│                                                                 32   │
+│   ▸ Earlier  14                                                      │ collapsed lane
 ```
 
-- One card per suggestion, newest first, column 680.
-- Changes read as rows with before → after in `Font.figures`, the changed figure in its money color.
-- Approve applies all changes as one undoable step. Review… opens a medium takeover that lets each change be unticked.
-- Approved and dismissed suggestions move under "Earlier", collapsed.
+**The card's face** answers one question, "Is this a good change?", and holds only:
+
+1. The headline: one sentence the core writes, naming the envelope or account, the figure and the month. `text-heading` semibold, up to two lines.
+2. The AI's reason, introduced as the app's words and in quotation marks, two lines, with the rest under Details. Absent when the app gave none.
+3. Up to two before → after rows, only for figures the change sets. Name leading, what it is, then the two figures in `Font.figures`, the after figure semibold and in its money state. Three or more changes show the first two in the core's order, then "and 3 more" as a `ghost` that opens Details.
+4. A warning line when approving would overspend an envelope or budget more than there is: symbol, `warning.ink`, and the figure.
+5. The footer: Details leading, Dismiss (`ghost`) and Approve (`secondary`) trailing. Approve isn't `primary` because a page of suggestions would have a page of primaries.
+
+**Details** holds everything else, in this order: every figure the change touches (name, field, before, after), To Budget before and after, the rule or bill in full when the change makes one, the category's kind when it changes, the past-month note, what the core couldn't check, and the full reason. Which facts must show, and the wording around them, is Fred's (`docs/finance/proposals.md`); where his spec puts one on the face, the face wins.
+
+| State | What changes |
+|---|---|
+| Ready | As drawn |
+| Warning | The warning line. The card stays plain |
+| Needs a choice | An amount or envelope the app left open: a field in the row, focused by Approve if it's empty. Approve is disabled only while a choice is missing |
+| Stale | The figures moved since it was made. `warning` toned card, a line that says so, and each row shows three columns: what the app saw, now, after. The button reads "Apply Anyway"; the first click asks for a second in place ("Apply to today's figures?"), and there is no Return key for it |
+| Can't apply | The envelope is gone, or the budget is read-only. The reason in the warning line's place, Dismiss only |
+| Working | Buttons disabled, a small spinner in Approve's place after 250 ms |
+| Approved or dismissed | The card folds away (`exit`), the next one moves up (`settle`), and the undo toast shows. It joins Earlier |
+| Large (more than 20 changes) | The face as above with the count in the headline; Details lists them in a scrolling block 320 tall |
+
+- A batch is one section, newest first. Dismiss All needs a confirm; there is no Approve All, since each one is a decision.
+- Approve applies one card's changes as one undoable step.
+- Earlier shows each past suggestion as a row: headline, outcome in words, date. A row opens its Details in place.
+- Empty: an `EmptyState` whose one button goes to Connect.
+- Details starts open for experienced people and keeps each person's choice (`system.md` §15).
+- Light and dark: `surface-grouped` cards; the stale card uses `warning.wash`, where `text-secondary` and `warning.ink` hold 4.5:1.
+- Keyboard: ↑ / ↓ move between cards, Space opens Details, ⌘Return approves the focused card, ⌘⌫ dismisses it. Focus moves to the next card after either.
+- VoiceOver: a card is a group named by its headline. Order: headline, reason (starting with the app's name), changes ("Dining out, budgeted, from 350 to 412.80"), warning, buttons. Custom actions Approve, Dismiss and Show Details.
+- At 674 wide the column is 626; amounts of `1,234,567.89` still fit both columns, since each needs 100 at body size.
 
 ## 5. Multi-month budget
 
@@ -398,13 +403,14 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
 - Show Hidden Envelopes ⇧⌘H
 - Months ▸ Auto, 1 Month, 2 Months, 3 Months, 4 Months, 5 Months, 6 Months
 - ---
-- Sidebar ▸ one checkmarked item per section (Budget, Accounts, Bills, Rules, Goals, Reports, Forecast, Magic Money); ---; Reset Sidebar Order
-- Show Ask ⇧⌘A
+- Sidebar ▸ one checkmarked item per section (Budget, Accounts, Bills, Goals, Reports, Forecast, Magic Money); ---; Reset Sidebar Order
 - ---
 - Show Sidebar ⌃⌘S, Enter Full Screen ⌃⌘F (system)
 
 **Go**
-- One item per sidebar section, in sidebar order, ⌘1 to ⌘8
+- One item per sidebar section, in sidebar order, ⌘1 to ⌘7
+- ---
+- Automations, What-ifs, Statements, Tax, Wrapped (the pages that share a section with another)
 - ---
 - Back ⌘[ (today it exists only as a toolbar button on report pages)
 - Forward ⌘]
@@ -436,7 +442,6 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
 - Reconcile…
 
 **Magic Money**
-- Ask Mo Nee ⇧⌘A
 - Connect an AI App
 - Copy a Snapshot for an AI App… (was "Share with an AI…")
 - Paste an AI Reply…
@@ -486,7 +491,7 @@ Reorder:
 - The order saves at once to the same preference Settings › Screens & layout writes, so both stay in step.
 - Keyboard: ⌥⌘↑ / ⌥⌘↓ move the selected section. VoiceOver: "Move Up" and "Move Down" actions on each row.
 - Right-click a section row: Move Up, Move Down, ---, Hide from Sidebar. Hidden sections come back from View › Sidebar.
-- ⌘1 to ⌘8 follow the new order, and the Go menu updates with it.
+- ⌘1 to ⌘7 follow the new order, and the Go menu updates with it.
 
 Budget switcher, right-click (left-click keeps opening the budget list):
 
@@ -537,6 +542,28 @@ Under the toolbar, inset from the page edges, colored by meaning.
 | Action | #dad8eb (Amethyst) | #323545 (Amethyst) | "Your first paycheck is waiting to be assigned." [Assign Now] |
 
 - The action wash follows the person's accent.
+- Every notice has the ×. What dismissing it means depends on the notice:
+
+| Notice | Kind | × hides it until |
+|---|---|---|
+| Read-only budget | Warning | The budget closes. "Read-only" then stays as text in the budget switcher's second line, which opens the same explanation |
+| Document renamed or moved | Info | It moves again |
+| Last backup failed | Error | The next backup fails, or a different problem appears |
+| Backup note | Warning | The note changes |
+| No backup folder chosen | Warning | The budget next opens, up to three times; then it stays in Settings only |
+| Backup folder unavailable | Error | The budget next opens, if it is still unavailable |
+| Bills didn't post | Warning | The next time posting fails |
+| Snapshot problem | Warning | The next snapshot fails |
+| Finish setting up | Action | For good, for this budget. Help keeps the way back |
+| Bill reminder | Info | The next day with something due |
+| Imported, withholding, other results | Success | For good. It also leaves on its own when the page changes |
+| Check budget found a problem | Error | The next check finds something new |
+
+- The rule behind the table: a dismissal belongs to one message. It is stored per budget as the notice's id and a fingerprint of its text, never as "hide notices". A new or changed problem shows again.
+- Dismissing the top notice lets the waiting third one in, after the fold has finished.
+- Hiding a warning never hides the only sign of a lasting state: a read-only budget keeps its switcher text and its disabled controls; a missing backup keeps its line in Settings.
+- Keyboard: the × is a stop after the notice's button. Esc dismisses the focused notice. VoiceOver reads the kind, the message and both buttons, and the × says what it dismisses.
+- A problem that can lose data is not a notice. It is a critical takeover (§12).
 - A notice folds in with `settle` (content fades in over the second half) and folds out with `exit`, content first. Reduce Motion: a `fast` fade, height at once.
 - VoiceOver announces a notice once when it appears.
 
@@ -585,7 +612,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Sankey** | `even`: money in, money out, what stayed | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
 | **Standard reports** | `lead` with up to two supporting figures | `Hero` goes. Notes on what a figure leaves out move into Details, with one line on the card when anything couldn't be counted |
 | **Your reports** (was Custom reports) | `lead`: the report's total | The 230 sidebar and 340 panel go. A report opens as a page like the standard ones; Edit… opens the card editor (§17). The list is a section under the dashboard |
-| **Accounts** | `even`: on budget, off budget, and the total of both | Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
+| **Accounts** | `even`: on budget, off budget, and net worth as ST-2 defines it | Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
 | **Register** | `lead`: the balance, with cleared and uncleared beside it | The balance graph sits in a card under the summary, date filter in that card's header. Search field and filter lead the table. Add Transaction is `primary` |
 | **Payees** | None | The takeover keeps its size. `SearchField`, `GroupedRows` with name, count and ⋯. Merge and Delete act on a multi-selection in the footer |
 | **Rules** | None | Becomes Automations' second view (§13). Its rows already match |
@@ -601,7 +628,7 @@ What the median person came for leads. What is one click away is the same click 
 | Page | The median person wants | Leads | One click away | A newcomer also sees |
 |---|---|---|---|---|
 | Budget | What is left, and where | To Budget, then each envelope's available | Notes, automations and history in the envelope's popover; the split bar's figures on hover | Explainer on giving every dollar a job; ⓘ on To Budget and Available |
-| Accounts | Whether the balances are right | Three totals, balances by account | Cleared and uncleared, closed accounts, bank details | ⓘ on Off budget |
+| Accounts | Whether the balances are right | Three figures, balances by account | Cleared and uncleared, closed accounts, bank details | ⓘ on Off budget |
 | Register | What happened, and how to add one | Balance, then the table | Running balance, extra columns, import history in ⋯ | ⓘ on Cleared |
 | Bills | What is due and whether it's covered | Three figures, Needs you, Coming up | Paid, Paused and Ended lanes; how a bill repeats and posts in its editor | Explainer on what a bill does to the budget |
 | Automations | What will happen without me | Next scheduled transactions | Rule stages, extra conditions, Done | Explainer on scheduled transactions, or on rules |
@@ -616,3 +643,76 @@ What the median person came for leads. What is one click away is the same click 
 | Connect | Hook up my AI app | The app rows | Copy a snapshot, setup for other apps | Explainer on what an AI app can do |
 | Suggestions | Is this a good change | Headline, reason, before and after | Every figure and note, in Details | ⓘ on the reason being the AI's words |
 | Settings | One setting | Common groups first | More Options in a group | Nothing extra |
+
+## 12. Consent, and the critical takeover
+
+### Before an AI app connects
+
+A `small` warning takeover. It shows each time access goes from off to on, whether from Connect or from Settings, because both use `AIAppAccessToggle` and its one call to `turnOn()`. The switch stays off, and nothing is written, until the person confirms.
+
+```
+┌──────────────────────── 440 ────────────────────────┐
+│ ▓ ⚠  Let an AI app read this budget?              ▓ │
+├──────────────────────────────────────────────────────┤
+│ [what connecting does, one sentence]                 │
+│                                                      │
+│ 👁  [what the app can read: accounts, amounts,        │
+│     payees, notes, and that hidden details stay out] │
+│ 🏢  [the app's company may receive and keep it,       │
+│     under its own terms, not ours]                   │
+│ ✓   [changes come back as Suggestions and do         │
+│     nothing until you approve them]                  │
+│                                                      │
+│                        [ Cancel ]  [ Allow Access ]  │
+└──────────────────────────────────────────────────────┘
+```
+
+- Cancel takes Return and has focus: what an app has read can't be taken back. Allow Access is `primary`, not destructive.
+- The words must be true of the setting as it stands. If the person has hidden payee names or notes, the first fact says so.
+- After Allow Access, the switch turns on and the setup steps open under it with `settle`. Cancel leaves it off.
+- Turning access off keeps its confirm, with no tone.
+- Copying a snapshot doesn't ask: the person pastes it themselves, and the card says what is in it. Its line carries the same fact about the app's company.
+- No "don't show again".
+
+### Critical takeover
+
+For a problem where going on could lose work. It fills that budget's window, sidebar and toolbar included, and other windows carry on.
+
+```
+┌────────────────────────── window ──────────────────────────────┐
+│ ● ● ●                                                          │
+│                                                                │
+│              ┌──────────── 560 ────────────┐                   │
+│              │  ⛔ 28 on danger.wash, 56    │                   │
+│              │  [What happened]            │ 28 semibold       │
+│              │  [One or two sentences]     │ 15, secondary     │
+│              │                             │ 24                │
+│              │ ┌─────────────────────────┐ │                   │
+│              │ │ ✓ [What is safe]        │ │ success.ink       │
+│              │ │ ⚠ [What is at risk]     │ │ warning.ink       │
+│              │ └─────────────────────────┘ │ 24                │
+│              │ [ Safest way out          ] │ primary, XL       │
+│              │ [ Another way             ] │ secondary, large  │
+│              │   Close Budget              │ ghost             │
+│              │ ▸ Details                   │                   │
+│              └─────────────────────────────┘                   │
+└────────────────────────────────────────────────────────────────┘
+```
+
+| Problem (`DocumentNotice`, `stopsSaving` or saving failed) | Safest way out (primary) | Another way |
+|---|---|---|
+| The file changed on disk under us | Keep both: save ours as a copy, then open theirs | Use the version on disk |
+| Two copies went separate ways | Keep both | Choose one, with each one's date and last change |
+| iCloud holds a conflicting version | Keep both | Choose one |
+| The file is in the Trash | Put it back | Save a copy elsewhere |
+| The file is missing | Save a copy elsewhere | Find it… |
+| Saving failed | Try again | Save a copy elsewhere |
+
+- Solid `surface-window`, content centered, top-weighted (40% above, 60% below). No scrim, blur or glass, and the page behind isn't drawn.
+- The safe and at-risk lines are facts from the core: the time of the last good save and how many changes came after it. If the core can't say, the line says so.
+- The primary never throws anything away. A choice that discards one side opens a danger confirm on top.
+- No × and no Esc, since either would leave the problem. Close Budget is the way out that decides nothing; when unsaved work would go with it, it confirms first.
+- If the problem clears by itself (the disk comes back), it doesn't vanish: the title and symbol change to success and the primary becomes Continue.
+- Backup failures, read-only budgets and a damaged budget opened read-only stay notices: nothing the person does next can lose data.
+- Arrives with `overlay` as a cross-fade, no rise. Reduce Motion: the same over `fast`. VoiceOver announces the title at once and treats it as modal; focus starts on the primary. Return is the primary.
+- At 927 × 560 the column scrolls and its buttons stay pinned at the bottom.

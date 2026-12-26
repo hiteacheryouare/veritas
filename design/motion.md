@@ -37,7 +37,6 @@ Also found:
 - New budget setup switches steps with a plain `switch`, and the sheet's height jumps between steps.
 - Notice banners, the read-only banner and the reconcile bar insert at full height and push the page down in one frame.
 - The tour's coach mark shows unanchored after 600 ms if its target is late, then jumps without animation when the target appears, because the placement change isn't keyed to `tour.current`.
-- A new question in the Mo Nee panel pops in. (The streamed answer correctly grows without animation.)
 - `ScreenState`'s delayed spinner flips opacity from 0 to 1 with no fade.
 
 ## Feel
@@ -65,7 +64,7 @@ Values for option B. All live in `VeritasDesign/Motion.swift` and mirror `design
 | `overlay` | 300 ms | 300 ms | A takeover dialog's backdrop darkening and blurring and its card arriving. With Reduce Motion a 150 ms fade |
 | `instant` | 90 ms | 90 ms | Hover tint, press, focus ring |
 | `fast` | 150 ms | 90 ms | Selection, drain bar, value cross-fade, spinner fade (unchanged) |
-| `sheet` | 220 ms | 150 ms | Banners and bars arriving, Mo Nee bubbles, the empty state's words and buttons, coach mark fade (unchanged). A sheet's steps use `fast` in and `leave` out, not `sheet` |
+| `sheet` | 220 ms | 150 ms | Banners and bars arriving, the empty state's words and buttons, coach mark fade (unchanged). A sheet's steps use `fast` in and `leave` out, not `sheet` |
 | `page` | 200 ms, starting 60 ms in | 100 ms | Screen to screen (see Navigation) |
 | `story` | 480 ms | 480 ms | Wrapped spread turn |
 | `stage` | 700 ms cap | none | Wrapped first-view entrance, total budget for all its parts |
@@ -173,18 +172,6 @@ Popovers are AppKit's, and Veritas doesn't animate them. Inside a takeover dialo
 - Step changes (new budget setup, import) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The card's height is never animated: a taller step takes its height at once, and a shorter one takes it once, when the old step has finished fading out (`leave`), so Continue never slides under a quick second click.
 - A dialog that loads (Drilldown, Budget check) opens at its final minimum size with the spinner centered inside, so its height never jumps.
 
-### Inspector (Mo Nee)
-
-The inspector column's slide is the system's, and so is the sidebar's. When Veritas hides the sidebar to make room for Ask, or brings it back, the change goes through `Motion.performInAppKit(.settle)`. AppKit needs that change animated, or it makes room for the sidebar by widening the window, so with Reduce Motion it runs in no time rather than without animation.
-
-Inside the inspector:
-
-- A new question bubble enters from below: fade and 8 pt rise over `sheet`.
-- An example question tapped from the empty state morphs into the question bubble (`settle`). This is the one matched-geometry moment in the panel.
-- The streamed answer grows in place with no animation, and scrolling follows without animation, as it does now.
-- The typing dots loop (see Loops).
-- The question field takes focus after the inspector finishes opening, not during.
-
 ### Notices and bars
 
 Notices, the find bar and the reconcile bar fold in, adapted from ArenaSwap's notice reveal. Height grows with `settle` while the content stays hidden; the content fades in over the second half. Leaving reverses it with `exit`, content first.
@@ -243,8 +230,7 @@ Ranked by how much orientation they buy. Each uses `matchedGeometryEffect` insid
 1. **Dashboard card into its detail page**, and back into its slot. The biggest win: today it's a hard cut and the grid forgets where you were.
 2. **Goal card into the goal's detail**, if goal detail becomes a page. (Close Goal stays a sheet.)
 3. **Coach mark and ring between anchors** on the same screen.
-4. **Mo Nee example question into the question bubble.**
-5. **Wrapped contents line into its spread's headline** (see `wrapped-editorial.md`). Optional.
+4. **Wrapped contents line into its spread's headline** (see `wrapped-editorial.md`). Optional.
 
 Things that should not morph: takeover dialogs (they arrive from the scrim, not from a control), register rows (`NSTableView`), Sankey nodes and links (a flow that morphs looks like money moving between categories), and anything in the budget grid.
 
@@ -307,7 +293,6 @@ The register (`NSTableView`) is separate. A single row the user adds or deletes 
 
 | Loop | Where | Reduce Motion |
 |---|---|---|
-| Typing dots | Ask, while an answer is coming | Held still |
 | Loading line | Under a spinner after `delay-loading-line` | The line swaps at once instead of cross-fading |
 | Snow, leaves | Sidebar header, Wrapped (seasonal) | None; a still layer |
 
@@ -335,15 +320,12 @@ Per item, under B:
 | Sheet step change | Cross-fade in place, height not animated | Swaps at once, height changes in one frame |
 | Banner and bar fold | Height and staged fade | Fade over `fast`, height changes in one frame |
 | Coach mark between anchors | `settle` move | Fade out, fade in at the new anchor |
-| Mo Nee question bubble | Fade and 8 pt rise | Fade over `fast` |
-| Typing dots | Pulse | Held still (as now) |
 | Launch logo | Draw-on or fade-up, then a `morph` handoff | The still lockup fades in over `fast` and fades out over `fast`, with no move or scale |
 | Month change | Figures cross-fade | Instant |
 | Value change on commit | Cross-fade `fast` | Instant |
 | Drain bar | Width over `fast` | Instant |
 | List insert, delete | Height and fade | Fade over `fast`, height in one frame |
 | Reorder, drop, collapse | `settle` | Instant |
-| Sidebar hidden or shown for Ask | `settle`, through `Motion.performInAppKit` | Instant, as a zero-length animation, never none |
 | Dashboard drag release | `settle` into slot | Instant |
 | Spinner appear | `fast` fade after 250 ms | Instant after 250 ms |
 | Content after loading | `fast` fade | Instant |
@@ -413,10 +395,10 @@ Screens never write a duration, a curve or a spring. They name a preset.
 
 ### Checks
 
-- **No hand-rolled timing.** A test in `VeritasDesignTests` scans `VeritasMacUI/Sources`, `VeritasKit` and the app target, and fails on `withAnimation`, `withTransaction`, `Transaction(animation:)`, a transaction's `.animation` set by hand, the `.animation(` modifier, phase and keyframe animators, Core Animation, `.spring(`, `.timingCurve(`, the ease curves, a linear animation, a system spring, `NSAnimationContext`, `.animator()`, `.transition(` (use `.motionTransition`) or a digit roll outside `VeritasDesign`. Only a `TimelineView`'s schedule argument, such as `.animation` in `TypingDots`, is exempt: it sets a redraw rate, not a timing, and the rest of the line is still scanned. The test fails if a source folder doesn't resolve or holds no Swift files. `TypingDots` is the one allowed loop and has its own Reduce Motion test.
+- **No hand-rolled timing.** A test in `VeritasDesignTests` scans `VeritasMacUI/Sources`, `VeritasKit` and the app target, and fails on `withAnimation`, `withTransaction`, `Transaction(animation:)`, a transaction's `.animation` set by hand, the `.animation(` modifier, phase and keyframe animators, Core Animation, `.spring(`, `.timingCurve(`, the ease curves, a linear animation, a system spring, `NSAnimationContext`, `.animator()`, `.transition(` (use `.motionTransition`) or a digit roll outside `VeritasDesign`. Only a `TimelineView`'s schedule argument is exempt: it sets a redraw rate, not a timing, and the rest of the line is still scanned. The test fails if a source folder doesn't resolve or holds no Swift files.
 - **Parity.** `TokenParityTests` checks every duration, curve and spring against `tokens.css`, as it does for `duration-fast` and `duration-sheet` today.
 - **Reduce Motion.** For every preset, the reduced form has no offset, scale or spring, and no duration above `fast`.
-- **Loops.** A test lists every looping view (`TypingDots`, the loading line, the seasonal layers) and proves each holds still under Reduce Motion and pauses when its window is inactive, the way ArenaSwap's Cypress test does.
+- **Loops.** A test lists every looping view (the loading line, the seasonal layers) and proves each holds still under Reduce Motion and pauses when its window is inactive, the way ArenaSwap's Cypress test does.
 - **Debug time scale.** In debug builds, a launch argument `-MotionTimeScale 5` slows every motion five times, so timings can be judged by eye. macOS has no system-wide slow-animation switch like the iOS Simulator's.
 
 ### Docs that mirror this one

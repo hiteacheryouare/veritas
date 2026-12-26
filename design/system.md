@@ -94,7 +94,7 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 
 | Surface | API (macOS 26+) | Notes |
 |---|---|---|
-| Toolbar | System, automatic | Group items with `ToolbarSpacer(.fixed)`. The screen's primary action stands alone with `.sharedBackgroundVisibility(.hidden)` and `.buttonStyle(.glassProminent)`, and `.visibilityPriority(.high)`, as does the Ask wand, so a narrow window sends every other item to the » menu first |
+| Toolbar | System, automatic | Group items with `ToolbarSpacer(.fixed)`. The screen's primary action stands alone with `.sharedBackgroundVisibility(.hidden)` and `.buttonStyle(.glassProminent)`, and `.visibilityPriority(.high)`, so a narrow window sends every other item to the » menu first |
 | Sidebar | System, automatic (`NavigationSplitView`, `.listStyle(.sidebar)`) | Never paint a background behind it |
 | Buttons | `.buttonStyle(.glass)`, `.buttonStyle(.glassProminent)` | See Buttons. Not inside repeated rows |
 | Floating control groups | `GlassEffectContainer(spacing: Spacing.s2)` around controls with `.glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.control))` | Wrapped's top bar, the onboarding preview's controls |
@@ -204,7 +204,7 @@ Every page that has a figure to lead with starts with one `PageSummary`. It come
 
 `.cardSurface()`: `surface-grouped`, `radius-section`, `edge-grouped` hairline, `shadow-card`. Padding `space-4`. Cards never nest. A card holds one subject; a row of identical cards needs a reason beyond "it filled the space".
 
-A toned card (`.cardSurface(tone:)`) sits on its tone's `wash` with the tone's `edge` hairline in place of `surface-grouped` and `edge-grouped`, and is otherwise a card. It marks content that needs the reader now, and the tone says why. Today only Bills uses one (Ryan, 2026-12-24): a missed bill's card on `danger`, one due today on `warning`. Every other bill card stays plain. The tone never stands alone: the card also carries the state's icon and word beside its amount, so the wash is never the only signal. A screen that wants a toned card anywhere else asks first (section 13).
+A toned card (`.cardSurface(tone:)`) sits on its tone's `wash` with the tone's `edge` hairline in place of `surface-grouped` and `edge-grouped`, and is otherwise a card. It marks content that needs the reader now, and the tone says why. Three places use one: a missed bill's card on `danger` and one due today on `warning` (Ryan, 2026-12-24), a suggestion whose figures have changed since it was made on `warning`, and Tax's undecided items on `warning` (round 4). Everything else stays plain. The tone never stands alone: the card also carries the state's icon and word beside its amount, so the wash is never the only signal. A screen that wants a toned card anywhere else asks first (section 13).
 
 ### Notices
 
@@ -218,7 +218,9 @@ The colored strip at the top of a page. Tone by meaning:
 | Info | info | `info.circle.fill` | "Rent is due tomorrow. Veritas posts it in the morning." |
 | Action | accent | `arrow.forward.circle.fill` | "Your first paycheck is waiting to be assigned." |
 
-Look: `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` below the toolbar, symbol in `ink`, message in `text-primary`, one `small` secondary action, optional × dismiss. At most two notices show, highest tone first (danger, warning, action, info, success); a third waits. Under Increase Contrast the edge becomes `ink` and the symbol `ink-strong`.
+Look: `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` below the toolbar, symbol in `ink`, message in `text-primary`, one `small` secondary action, and always a × to dismiss. At most two notices show, highest tone first (danger, warning, action, info, success); a third waits. Under Increase Contrast the edge becomes `ink` and the symbol `ink-strong`.
+
+Dismissing hides that message, not the problem: a new or changed problem shows again. How long each one stays hidden is in `layouts.md` §9. A problem that can lose data is not a notice at all; it takes over the window.
 
 ### Takeover dialogs
 
@@ -236,6 +238,20 @@ Anatomy: title row 56 tall (`text-title` semibold, × on the trailing edge), bod
 Behavior: Esc and × close (and a click on the scrim, except while a form has unsaved edits). Return triggers the primary. The page behind is disabled and hidden from VoiceOver; focus goes to the first field, or the primary when there is none, and returns to the page on close. Opening a dialog from a dialog replaces it, except a confirm, which stacks over its dialog with a second scrim and no second blur.
 
 Confirm variant: 400 wide, no × (Cancel does that), title states the action as a question ("Delete "Groceries 2025"?"), one sentence of consequence, then Cancel and the confirming button. An irreversible destructive confirm uses `destructiveProminent` and makes Cancel the Return button.
+
+**Tone.** A dialog can carry one of four tones when its meaning is more than a question: info, success, warning, danger. The tone colors a header band and its symbol, and nothing else on the card. Most dialogs have none: a tone on every dialog would mean nothing.
+
+| Tone | Use | Symbol | Confirming button |
+|---|---|---|---|
+| none | Forms, tools, and ordinary confirms ("Archive this envelope?") | None | `primary` |
+| info | Something to know before going on, with no risk | `info.circle.fill` | `primary` |
+| success | A long job finished and there is something to do next: an import, a restore | `checkmark.circle.fill` | `primary` |
+| warning | It is allowed, and has a consequence worth reading: connecting an AI app, opening a budget another Mac has open | `exclamationmark.triangle.fill` | `primary`, or Cancel takes Return when it can't be taken back |
+| danger | It destroys something | `xmark.octagon.fill` | `destructiveProminent`, Cancel takes Return |
+
+Tone follows meaning, never mood. The title and body still say the whole thing, so the color and symbol are never the only signal.
+
+**Critical takeover.** When going on could lose data, the whole window is replaced: no blur, no page behind, no ×. It says what happened, what is safe, what isn't, and offers ways out. See `layouts.md` §12.
 
 The system keeps: open and save panels, the quit-time "keep changes" prompt, and the system's own permission prompts.
 
@@ -282,7 +298,7 @@ Every motion is a named token (`motion.md`). Screens never write a duration, cur
 | Curves | `standard`, `exit`, `overlay`, `linear` (determinate progress only) |
 | Set pieces | `launch`, `launchDrawOn`, `confetti`, `goalReached`, `fireworks`, `leaves`, `snowfallFar`, `snowfallMid`, `snowfallNear`, `snowSettle` |
 
-Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The seasonal layers and the loading line are the only loops besides the typing dots, and each has a Reduce Motion test.
+Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The seasonal layers and the loading line are the only loops, and each has a Reduce Motion test.
 
 ## 7. Accessibility
 
@@ -413,7 +429,7 @@ Testing: Settings › Appearance › "Pretend it's" picks Real date, December, N
 Every feature has one front door where a person would look first, and keeps its menu, ⌘K and shortcut paths as second doors.
 
 - A screen's main actions are in its toolbar or inline next to what they act on. The menu bar lists them too.
-- A feature that applies to the whole budget has a sidebar home or a toolbar button on every screen (Magic Money).
+- A feature that applies to the whole budget has a sidebar home, with a count there when something waits (Magic Money).
 - An empty state's buttons start the thing the screen is for.
 - Context menus repeat inline actions; they never hold the only copy of one.
 - Settings holds preferences. An action that also sits in Settings (Back Up Now) lives where it acts as well.

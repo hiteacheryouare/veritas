@@ -34,8 +34,8 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 
 - `.veritasToggle()` on a `Toggle` with `.switch` or `.checkbox` sets `.tint(accent.fill)` so the white knob or check sits on the fill. Without it the toggle would read the root tint, which is ink.
 - `.segmentedChoice()` on a `Picker`: the system segmented control, two to five short options, labels hidden, sized to its content, the selected segment on `accent.fill`. More than five options, or long names: a menu button.
-- `ToolbarSegments` for a segmented choice in the toolbar (Magic Money's Ask | Connect | Suggestions, Bills | Rules). The system draws a toolbar's selected segment in neutral glass whatever its tint, so this one draws its own: the selected segment a capsule on `accent.fill` with an `accent.on-fill` label, the others `text-primary`, on the toolbar item's glass. Each segment is its own button to VoiceOver and UI tests, marked selected when it is, so its frame is the drawn segment's. One keyboard stop; the arrow keys move the selection.
-- `.toggleStyle(.button)` in a toolbar (Ask, Done) takes `.tint(accent.fill)` too.
+- `ToolbarSegments` for a segmented choice in the toolbar (Connect | Suggestions, Bills | Automations, Dashboard | Statements | Tax | Wrapped). The system draws a toolbar's selected segment in neutral glass whatever its tint, so this one draws its own: the selected segment a capsule on `accent.fill` with an `accent.on-fill` label, the others `text-primary`, on the toolbar item's glass. Each segment is its own button to VoiceOver and UI tests, marked selected when it is, so its frame is the drawn segment's. One keyboard stop; the arrow keys move the selection.
+- `.toggleStyle(.button)` in a toolbar (Done) takes `.tint(accent.fill)` too.
 
 ## Fields
 
@@ -85,7 +85,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - `.cardSurface()` is the surface every grouped block sits on: `surface-grouped`, radius `radius-section`, a hairline `edge-grouped` and `shadow-card`. Increase Contrast swaps the edge for `text-tertiary`; Reduce Transparency drops the shadow.
 - `.card()` adds `space-4` padding. `Card("Title", subtitle:) { … } accessory: { … }` adds a section header.
 - `GroupedRows { LabeledRow("Name") { control } … }` (VeritasMacUI) is a card of label–control rows. It replaces `Form` with `.formStyle(.grouped)`.
-- `.cardSurface(tone:)` is the toned card: the tone's `wash` and `edge` in place of `surface-grouped` and `edge-grouped`, the same radius and shadow. `nil` gives the plain card, so a card that changes state keeps one modifier. Only Bills' missed (`danger`) and due-today (`warning`) cards use it (system.md §5, Cards). `text-primary`, `text-secondary` and the tone's `ink` all hold 4.5:1 on a wash (`ContrastTests`), so a toned card's words and figures keep their usual tokens.
+- `.cardSurface(tone:)` is the toned card: the tone's `wash` and `edge` in place of `surface-grouped` and `edge-grouped`, the same radius and shadow. `nil` gives the plain card, so a card that changes state keeps one modifier. Bills' missed (`danger`) and due-today (`warning`) cards, a stale suggestion (`warning`) and Tax's undecided items (`warning`) use it (system.md §5, Cards). `text-primary`, `text-secondary` and the tone's `ink` all hold 4.5:1 on a wash (`ContrastTests`), so a toned card's words and figures keep their usual tokens.
 - Cards never nest and never sit on glass.
 
 ## Page summary
@@ -152,7 +152,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 | `.action` | accent | `arrow.forward.circle.fill` |
 
 - `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` under the toolbar, padding 12 by 8, min height 36.
-- Symbol in the tone's `ink`, message in `text-primary` body, at most two lines; one `small` `.secondary` action; optional `small` `.icon` ×.
+- Symbol in the tone's `ink`, message in `text-primary` body, at most two lines; one `small` `.secondary` action; a `small` `.icon` × on every notice. `dismiss` is a required argument, so a notice that can't be dismissed doesn't compile. `NoticeDismissals` keeps what was hidden, by notice id and message (`layouts.md` §9).
 - `NoticeStack` shows at most two, ordered danger, warning, action, info, success.
 - Folds in with `settle`, content fading in over the second half; folds out with `exit`. Announced once to VoiceOver.
 - Increase Contrast: `edge` border in `ink`, symbol in `ink-strong`.
@@ -183,6 +183,32 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 
 Confirm: no title row and no ×. Title as a question in `text-title` semibold, one sentence of consequence in `text-secondary`, then Cancel and the confirming button, padding `space-5`. Irreversible: `.destructiveProminent` confirm, Cancel takes Return. Undoable: the confirm takes Return.
 
+### Tone
+
+`.takeoverConfirm(tone: .warning, facts: [ … ])` and `TakeoverDialog(tone:)`. `nil` is today's dialog.
+
+```
+┌──────────────────────── 440 ────────────────────────┐
+│ ▓ ⚠  Title as a question, up to two lines         ▓ │ wash, padding 24 × 16
+├──────────────────────────────────────────────────────┤ edge hairline
+│ One or two sentences of consequence.                 │ text-primary
+│                                                      │
+│ 👁  What it can see                                   │ facts: up to three
+│ 🏢  Who else may receive it                           │ symbol 15, text-secondary
+│ ✓   What still needs your approval                   │ 12 between
+│                                                      │
+│                       [ Cancel ]  [ Confirming verb ] │
+└──────────────────────────────────────────────────────┘
+```
+
+- The band: the tone's `wash`, full width, clipped to `radius-dialog`, tone `edge` hairline below. Symbol 20 in `ink`, 12 before the title, aligned to its first line. Title `text-title` semibold, `text-primary`.
+- The body stays on `surface-raised`. Buttons keep their usual kinds; a warning's primary is the accent, never yellow.
+- Facts are rows with a symbol, for consequences someone should weigh one by one. Three at most, one or two lines each. They are not links or checkboxes.
+- `confirm` (400) without facts, `small` (440) with them. A toned `TakeoverDialog` puts the band in the title row's place and keeps its ×.
+- Dark mode uses the same slots. Increase Contrast: the hairline becomes `ink`, the symbol `ink-strong`. Reduce Transparency: nothing changes, since the band is opaque.
+- Motion is the dialog's own. The band never pulses, and no tone plays a sound.
+- VoiceOver: the dialog's label starts with the tone's word (Warning, Error) and the title, then the body and facts as one list. Focus starts on the Return button.
+
 The system keeps open and save panels, the quit-time prompt and permission prompts.
 
 ## Popovers
@@ -200,7 +226,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 - The symbol in a soft accent circle that settles from 85% as the words fade in (`sheet`), a `text-heading` title (`text-headline` in full-window layouts), one sentence that says what fills the screen, at most two actions.
 - `titles` is the rotating pool (`system.md` §9). One is picked per visit; the message and actions never rotate.
 - One emoji may end a title. It is drawn and not spoken (`interaction.md`, Emoji).
-- Every page-level empty view uses this component, including Mo Nee's and Custom reports'.
+- Every page-level empty view uses this component, including Magic Money's and Reports'.
 
 ## Loading
 

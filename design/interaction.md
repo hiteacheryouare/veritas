@@ -130,7 +130,6 @@ Tokens are in `tokens.md`; the full system is in `motion.md`.
 | Notices | `settle` | Fold in and out; the page below settles |
 | Onboarding steps | `fade` | The question cross-fades in place and the progress line settles to its new length. The preview changes only where the answer changed it |
 | Coach mark | `settle` | Moves to its next anchor, or to a target that appears late |
-| Mo Nee question | `sheet` | The new question and answer rise 8 pt as they fade in. The answer grows without animation |
 | Wrapped moment change | `story`, `turn` | The figure block and chart cross-fade, the figure rising 12 pt. The reader pages it; nothing advances on its own |
 
 - Amounts never count up or roll. They cross-fade or change in place, and an amount being typed never animates.
