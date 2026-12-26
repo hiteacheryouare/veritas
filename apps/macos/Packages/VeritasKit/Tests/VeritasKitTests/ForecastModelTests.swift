@@ -14,10 +14,6 @@ final class ForecastFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var rateTexts: [String] = []
 	@Guarded var rates: [String: Int64] = ["10": 1_000, "2,5": 250]
 	@Guarded var scenarioList: [ScenarioSummary] = ["a", "b", "c", "d"].map { ScenarioSummary(id: $0, name: $0.uppercased(), events: []) }
-	@Guarded var suggestionItems = [
-		BudgetSuggestion(categoryId: "rent", name: "Rent", amount: 165_000, basis: .bills, reason: "Rent $1,650, scheduled: Rent"),
-		BudgetSuggestion(categoryId: "gifts", name: "Gifts", amount: nil, basis: .noHistory, reason: "Gifts: no history yet, keeping $40")
-	]
 	@Guarded var invalidAdd: String?
 
 	func overview() async throws -> BudgetOverview {
@@ -62,9 +58,6 @@ final class ForecastFakeSession: BudgetSession, @unchecked Sendable {
 		})
 	}
 
-	func budgetSuggestions(today: String) async throws -> SuggestionList {
-		SuggestionList(month: Month(year: 2026, month: 12), items: suggestionItems, expectedIncome: 500_000, exceedsIncomeBy: nil, notice: nil)
-	}
 }
 
 struct CreatedScenario: Equatable {
@@ -183,28 +176,6 @@ struct ForecastModelTests {
 		#expect(row.whatIfs == [ForecastModel.GoalRow.WhatIf(index: 1, name: "B", text: "Around January 2027")])
 	}
 
-	@Test func applyingSendsOneCommandWithToday() async throws {
-		let model = await open()
-		#expect(model.canApplySuggestions)
-		#expect(await model.applySuggestions())
-		#expect(session.commands == [.applySuggestions(today: "2026-11-19")])
-	}
-
-	@Test func onlyKeepingLinesOrReadOnlyLeaveNothingToApply() async throws {
-		session.suggestionItems.removeFirst()
-		let model = await open()
-		#expect(!model.canApplySuggestions)
-		#expect(!(await model.applySuggestions()))
-		#expect(session.commands.isEmpty)
-
-		let other = ForecastFakeSession()
-		other.readOnly = .openElsewhere
-		let workspace = WorkspaceModel(library: ForecastFakeLibrary(session: other), format: MoneyFormat())
-		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
-		let readOnly = ForecastModel(workspace: workspace, today: { "2026-11-19" })
-		await readOnly.load()
-		#expect(!readOnly.canApplySuggestions)
-	}
 }
 
 @MainActor

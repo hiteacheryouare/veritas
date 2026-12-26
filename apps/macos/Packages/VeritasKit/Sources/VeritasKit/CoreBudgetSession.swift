@@ -922,11 +922,6 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gatedCancellable { try await session.forecast(today: today, scenarioIds: scenarioIDs, cancel: $0) }
 	}
 
-	func budgetSuggestions(today: String) async throws -> SuggestionList {
-		let session = session
-		return try await gatedCancellable { try await session.budgetSuggestions(today: today, cancel: $0) }
-	}
-
 	func scenarios(today: String) async throws -> [ScenarioSummary] {
 		let session = session
 		return try await gated { try session.scenarios(today: today) }

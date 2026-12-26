@@ -51,11 +51,6 @@ struct RealCoreForecastTests {
 			}
 			#expect(model.goalRows.map(\.id) == forecast.baseline.goalEtas.map(\.goalId))
 			#expect(model.goalRows.map(\.text) == forecast.baseline.goalEtas.map(\.text))
-
-			let suggestions = try #require(model.suggestions)
-			#expect(suggestions == (await budget.workspace.report { try await $0.budgetSuggestions(today: Self.today) }))
-			#expect(suggestions.month == AllFeatures.december)
-			#expect(model.canApplySuggestions)
 		}
 	}
 
@@ -180,25 +175,6 @@ struct RealCoreForecastTests {
 			#expect(problem?.isEmpty == false)
 			#expect(await later.edit(event.id, in: id, to: .oneTime(date: "2026-12-10", accountId: AllFeatures.checking, categoryId: nil, amount: -50_000), inline: { Issue.record("\($0)") }))
 			#expect(later.scenarios.first?.events.first?.inThePast == false)
-		}
-	}
-
-	@Test func applyingSuggestionsBudgetsDecemberAndOneUndoPutsItBack() async throws {
-		try await RealBudget.with { budget in
-			let model = await forecastModel(budget)
-			let suggestions = try #require(model.suggestions)
-			let before = await budget.screen(AllFeatures.december)
-			let beforeCells = try suggestions.items.map { try #require(before.sheet).row($0.categoryId).budgeted }
-
-			#expect(await model.applySuggestions())
-			let after = try #require(await budget.screen(AllFeatures.december).sheet)
-			for (item, old) in zip(suggestions.items, beforeCells) {
-				#expect(try after.row(item.categoryId).budgeted == (item.amount ?? old), "\(item.reason)")
-			}
-
-			await budget.workspace.undo()
-			let undone = try #require(await budget.screen(AllFeatures.december).sheet)
-			#expect(try suggestions.items.map { try undone.row($0.categoryId).budgeted } == beforeCells)
 		}
 	}
 

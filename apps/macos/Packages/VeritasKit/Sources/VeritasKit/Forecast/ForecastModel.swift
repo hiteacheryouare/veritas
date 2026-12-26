@@ -2,10 +2,10 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// The Forecast screen (R-FC-1 to R-FC-4, design/mockups/forecast.html): net
+/// The Forecast screen (R-FC-1, R-FC-2, R-FC-4, design/mockups/forecast.html): net
 /// worth over the next 13 months with the baseline and up to 3 what-ifs, the
-/// four horizons with their bands, goal ETAs, the lists behind the forecast,
-/// and next month's budget suggestions. Every figure is the core's.
+/// four horizons with their bands, goal ETAs and the lists behind the forecast.
+/// Every figure is the core's.
 @MainActor
 @Observable
 public final class ForecastModel {
@@ -15,7 +15,6 @@ public final class ForecastModel {
 	public private(set) var forecast: Forecast?
 	/// VAL-7.2: "Asset values are held at their last update…", when the budget has a valued account.
 	public private(set) var assetValueNote: String?
-	public private(set) var suggestions: SuggestionList?
 	public private(set) var scenarios: [ScenarioSummary] = []
 	public var horizon: UInt32 = 12
 
@@ -46,13 +45,12 @@ public final class ForecastModel {
 		if ids != workspace.comparedScenarios { workspace.comparedScenarios = ids }
 		let loaded = await workspace.report { session in
 			async let forecast = session.forecast(today: today, scenarioIDs: ids)
-			async let suggestions = session.budgetSuggestions(today: today)
 			async let notes = session.assetValueNotes(today: today)
-			return try await (forecast, suggestions, notes)
+			return try await (forecast, notes)
 		}
 		guard let loaded, generation == loadGeneration else { return }
-		(forecast, suggestions) = (loaded.0, loaded.1)
-		assetValueNote = loaded.2.forecastNote
+		forecast = loaded.0
+		assetValueNote = loaded.1.forecastNote
 	}
 
 	// MARK: Projections
@@ -119,20 +117,6 @@ public final class ForecastModel {
 			}
 			return GoalRow(id: eta.goalId, name: eta.name, text: eta.text, onTrack: eta.onTrack, whatIfs: whatIfs)
 		}
-	}
-
-	// MARK: Suggestions
-
-	public var canApplySuggestions: Bool {
-		!isReadOnly && suggestions?.items.contains { $0.amount != nil } == true
-	}
-
-	/// Sets next month's budget to every suggested amount: one command, one undo step.
-	@discardableResult
-	public func applySuggestions() async -> Bool {
-		guard canApplySuggestions else { return false }
-		let today = today
-		return await workspace.perform(.applySuggestions(today: today))
 	}
 }
 

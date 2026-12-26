@@ -1,7 +1,7 @@
 import XCTest
 
-/// Forecast against the stub (R-FC-1 to R-FC-4): the four horizons with their
-/// bands, a what-if joining the compare, and applying next month's suggestions.
+/// Forecast against the stub (R-FC-1, R-FC-2, R-FC-4): the four horizons with their
+/// bands, and a what-if joining the compare.
 /// The stub's baseline grows from whatever today is, so the figures hold on any day.
 final class ForecastJourneyTests: XCTestCase {
 	override func setUp() {
@@ -71,28 +71,6 @@ final class ForecastJourneyTests: XCTestCase {
 		app.buttons["forecast.compare.remove.what-if-1"].click()
 		XCTAssertTrue(whatIf.waitForDisappearance())
 		XCTAssertTrue(app.buttons["forecast.compare.add.what-if-1"].waitForExistence(timeout: 5), "it stays a what-if, out of the compare")
-	}
-
-	@MainActor
-	func testApplyingSuggestionsBudgetsNextMonth() {
-		let app = openForecast()
-		let groceries = element(app, "forecast.suggestion.groceries")
-		XCTAssertTrue(groceries.waitForExistence(timeout: 5))
-		XCTAssertTrue(groceries.waitForText("Groceries $430, 6-month median"), groceries.debugText)
-		XCTAssertTrue(element(app, "forecast.suggestion.gifts").waitForText("keeping $40"))
-		let apply = app.buttons["forecast.applySuggestions"]
-		apply.click()
-		XCTAssertTrue(element(app, "forecast.suggestions.applied").waitForExistence(timeout: 5))
-		attachScreenshot(of: app, named: "suggestions-applied")
-
-		app.typeKey("1", modifierFlags: .command)
-		let cell = app.buttons["envelope.groceries.budgeted"]
-		XCTAssertTrue(cell.waitForExistence(timeout: 10))
-		XCTAssertTrue(cell.waitForText("Budgeted 412.00"), "this month keeps its budget: \(cell.label)")
-		app.typeKey(.rightArrow, modifierFlags: .command)
-		XCTAssertTrue(cell.waitForText("Budgeted 430.00"), "next month takes the suggestion: \(cell.label)")
-		XCTAssertTrue(app.buttons["envelope.gas.budgeted"].waitForText("Budgeted 123.00"))
-		XCTAssertTrue(app.buttons["envelope.gifts.budgeted"].waitForText("Budgeted 40.00"), "a keeping line writes nothing")
 	}
 
 	@MainActor
