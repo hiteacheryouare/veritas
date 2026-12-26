@@ -14,6 +14,8 @@
 
 #[path = "support/children.rs"]
 mod children;
+#[path = "support/closing.rs"]
+mod closing;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -688,11 +690,7 @@ fn a_goal_closed_this_year_keeps_its_transactions_and_still_shows_in_last_years_
 		.to_budget;
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: laptop.id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		},
+		closing::close_goal(&session, today, &laptop.id, None, false),
 	);
 	assert_eq!(
 		every_row(&session),
@@ -928,11 +926,13 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 	);
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: bike.id.clone(),
-			release_to_category_id: Some(groceries.to_owned()),
-			also_move_later: false,
-		},
+		closing::close_goal(
+			&session,
+			"2026-11-13",
+			&bike.id,
+			Some(groceries.to_owned()),
+			false,
+		),
 	);
 
 	let mut report = block_on(session.custom_report(
@@ -1485,11 +1485,7 @@ fn closing_a_goal_and_moving_its_later_budget_snapshots_the_budget_first() {
 
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: kayak.id.clone(),
-			release_to_category_id: None,
-			also_move_later: true,
-		},
+		closing::close_goal(&session, "2026-11-13", &kayak.id, None, true),
 	);
 	assert_ne!(cells(&session), budgeted, "the later months' budget moved");
 	let snapshot = assert_snapshotted_first(&session, &before);

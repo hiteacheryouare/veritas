@@ -146,6 +146,22 @@ struct TakeoverJourneyTests {
 		}
 	}
 
+	@Test func pressingMoveBudgetTwiceMovesItOnce() async throws {
+		try await withScreen { screen, _ in
+			let groceries = try #require(budgeted(screen)[Self.groceries])
+			let window = TakeoverWindow { PresentedOnce(size: .small) { MoveBudgetSheet(screen: screen, from: Self.groceries) } }
+			defer { window.close() }
+			try await window.waitForTextFocus()
+			try await window.selectAllAndType("40")
+
+			try await ConfirmButtonPressTests.press("moveBudget.move", times: 2, in: window)
+
+			#expect(await window.until { window.center.entries.isEmpty })
+			await screen.load()
+			#expect(budgeted(screen)[Self.groceries] == groceries - 4_000)
+		}
+	}
+
 	@Test func returnInMoveBudgetMovesTheTypedAmountToToBudget() async throws {
 		try await withScreen { screen, _ in
 			let groceries = try #require(budgeted(screen)[Self.groceries])
@@ -284,7 +300,7 @@ struct TakeoverJourneyTests {
 			try #require(await goals.create(name: "Bike", target: 60_000, date: nil, icon: nil, color: nil))
 			await goals.load()
 			let goal = try #require(goals.goals.first { $0.name == "Bike" && $0.state != .closed })
-			let first = TakeoverWindow { PresentedOnce(size: .medium) { CloseGoalSheet(goals: goals, goal: goal) } }
+			let first = TakeoverWindow { PresentedOnce(size: .medium) { BudgetSplit(goals.closer(for: goal)) } }
 			try #require(await first.until { first.center.isActive })
 			await first.settle(0.5)
 			await first.press(.escape)
@@ -293,7 +309,7 @@ struct TakeoverJourneyTests {
 			await goals.load()
 			#expect(goals.goals.first { $0.id == goal.id }?.state == .active, "Esc closes the dialog, not the goal")
 
-			let second = TakeoverWindow { PresentedOnce(size: .medium) { CloseGoalSheet(goals: goals, goal: goal) } }
+			let second = TakeoverWindow { PresentedOnce(size: .medium) { BudgetSplit(goals.closer(for: goal)) } }
 			defer { second.close() }
 			try #require(await second.until { second.center.isActive })
 			await second.settle(0.8)

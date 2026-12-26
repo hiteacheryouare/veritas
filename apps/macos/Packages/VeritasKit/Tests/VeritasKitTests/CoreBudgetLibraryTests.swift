@@ -411,6 +411,60 @@ struct CoreBudgetLibraryTests {
 		}
 	}
 
+	@Test func aFileThrownAwayGoesBackWhereItWasAndCatchesUp() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let trash = scratch.appending(path: ".Trash", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+		let session = try #require(try await library.createBudget(Self.household, saveAs: file) as? CoreBudgetSession)
+		try FileManager.default.moveItem(at: file, to: trash.appending(path: "Household.veritas"))
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		_ = try await session.createAccount(NewAccount(name: "Travel fund", kind: .checking, startingBalance: 0), loan: nil)
+		#expect(await session.saveDocument() == .stopped(.inTrash(name: "Household")))
+		let stopped = try await session.overview()
+		#expect(stopped.saveState?.canPutBack == true)
+		#expect(stopped.saveState?.unsavedChanges == 2)
+
+		try await session.putBackDocument()
+		#expect(try await session.overview().documentNotice == nil)
+		await session.close()
+		let reopened = try await library.open(document: file)
+		#expect(Set(try await reopened.overview().accounts.map(\.name)).isSuperset(of: ["Rainy day", "Travel fund"]))
+		await reopened.close()
+	}
+
+	/// The window clears by itself once saving works, and says so until it's read.
+	@Test @MainActor func aSaveThatFailsFillsTheWindowUntilItWorksAgain() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac", clock: clock.save)
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		#expect(model.trouble == nil)
+
+		files.beforeSwap = { throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError) }
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		await session.retrySave()
+		await model.refresh()
+		let trouble = try #require(model.trouble)
+		#expect(trouble.state?.unsavedChanges == 1)
+		#expect(trouble.triedAt == nil)
+
+		await model.retrySave()
+		#expect(model.trouble?.triedAt != nil, "it says when it last tried")
+		#expect(model.trouble?.isCleared == false)
+
+		files.beforeSwap = nil
+		await model.retrySave(quietly: true)
+		#expect(model.trouble?.isCleared == true, "it worked by itself, so the window says so")
+		model.troubleSeen()
+		#expect(model.trouble == nil)
+		await model.closeBudget()
+	}
+
 	@Test func aFileStillDownloadingSaysSo() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
@@ -418,7 +472,7 @@ struct CoreBudgetLibraryTests {
 		let files = FaultyFiles()
 		files.downloading = true
 		let downloading = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, clock: clock.save)
-		await #expect(throws: DocumentError.refused("Household hasn't finished downloading.")) {
+		await #expect(throws: DocumentError.refused("Household hasn't finished downloading. Open it again once it has.")) {
 			_ = try await downloading.open(document: file)
 		}
 		await #expect {
@@ -554,7 +608,7 @@ struct CoreBudgetLibraryTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Small")
 		let zip = smallZip.path(percentEncoded: false)
-		await #expect(throws: DocumentError.refused("We can't save Small because the imported budget failed its integrity check.")) {
+		await #expect(throws: DocumentError.refused("We didn't save Small because the file you're importing is damaged. Export it again from the app it came from, then import the new file.")) {
 			_ = try await library.makeNew(at: file) { folder in
 				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, cancel: CancelToken())
 				try imported.close()
@@ -665,7 +719,7 @@ struct CoreBudgetLibraryTests {
 		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac", clock: clock.save)
 		await (try await library.createBudget(Self.household, saveAs: file)).close()
 		try FileManager.default.removeItem(at: file)
-		await #expect(throws: DocumentError.io("Household.veritas can't be found, so it wasn't moved to the Trash.")) {
+		await #expect(throws: DocumentError.io("We can't find Household.veritas, so we didn't move it to the Trash. If it's on a drive that isn't connected, connect it and try again.")) {
 			try await library.trashBudget(document: file)
 		}
 		#expect(library.workingCopies.all().count == 1)

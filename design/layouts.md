@@ -316,7 +316,7 @@ The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary
 
 ## 5. Multi-month budget
 
-**A budget opens on one month.** That is the default for every budget, new, opened or imported, at every window width. Several months side by side, like Actual, is one choice away: a month-count menu ("1 Month ▾") with 1, 2, 3, 4, 5, 6 and Auto. The choice is kept per budget, as today. A budget with no stored choice is one month, not Auto.
+**A budget opens on one month.** That is the default for every budget, new, opened or imported, at every window width. Several months side by side, like Actual, is one choice away: a month-count menu ("1 Month ▾") with 1, 2, 3, 4, 5, 6 and Auto. The choice covers every budget on this Mac, as today. With no choice made, it is one month, not Auto.
 
 ```
 ┌─ sidebar ─┬───────────────────────────── page 1028 ─────────────────────────────┐
@@ -347,7 +347,7 @@ The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary
 
 ## 6. Combined registers: On budget and Off budget
 
-Same header as a single account's register: balance summary, then the balance graph over the date filter, then the table.
+Same header as a single account's register: balance summary, then the balance graph over the date filter up to today (ST-9.9), then the table.
 
 **The balance graph is a smooth line,** here and in a single account's register, in place of `.stepEnd`. Each day's value is the balance at the end of it. The line stays flat while the balance holds and eases into a change over 1/30 of the shown range, or one day if that is longer, ending on the day of the change (VAL-6.1). A slope only one day wide would still look like a step over a year. It is drawn with `.interpolationMethod(.monotone)`, the curve Actual uses (`BalanceHistoryGraph.tsx:280`), so it never rises above or falls below the two balances it joins and can't invent a peak or a dip below zero. Area, line and the muted stretch all use it. The hover readout snaps to a day and gives that day's balance. Forecast keeps its own rule (§18).
 
@@ -362,7 +362,10 @@ Same header as a single account's register: balance summary, then the balance gr
 ```
 
 - The line is the sum of the included accounts' end-of-day balances, split at zero with the account page's colors (green above; below zero red for on budget, neutral ink for off budget, which mixes liabilities in).
-- Space for the header is reserved on the first frame (one line plus 120), so the table never jumps.
+- The balance is a `lead` summary and the graph a card under it, `space-4` apart. The date menu, search field and filters are one row over the table. Chosen filters stand beside the search field, or on a second row with the count when they don't fit there, so neither the prompt nor a tag is cut.
+- The graph gives way so the rows don't: a page 720 or taller draws it 120 high, 600 to 719 draws it 72, and under 600 the card goes. The menu and the figures stay at every height.
+- With All dates chosen the list shows everything. The graph runs from the first row dated today or earlier to today, and prints those dates, with their years when the two differ (ST-9.8). Later rows count only in the header's balance. When the first row is dated today, or every row is later, there is no graph card.
+- Space for the header is reserved on the first frame, so the table never jumps.
 
 ## 7. Menu bar
 
@@ -568,17 +571,17 @@ Under the toolbar, inset from the page edges, colored by meaning.
 | Read-only budget | Warning | The budget closes. "Read-only" then stays as text in the budget switcher's second line, which opens the same explanation |
 | Document renamed or moved | Info | It moves again |
 | Last backup failed | Error | The next backup fails, or a different problem appears |
-| Backup note | Warning | The note changes |
+| Backup note | Warning | The note changes, or it comes back after a backup without one |
 | No backup folder chosen | Warning | The budget next opens, up to three times; then it stays in Settings only |
-| Backup folder unavailable | Error | The budget next opens, if it is still unavailable |
-| Bills didn't post | Warning | The next time posting fails |
-| Snapshot problem | Warning | The next snapshot fails |
+| Backup folder unavailable | Error | The budget next opens, if it is still unavailable, or it goes again after coming back |
+| Bills didn't post | Warning | The next day it still fails, or it fails again after working |
+| Snapshot problem | Warning | A snapshot fails for another reason, the next day it still fails, or it fails again after working |
 | Finish setting up | Action | For good, for this budget. Help keeps the way back |
 | Bill reminder | Info | The next day with something due |
 | Imported, withholding, other results | Success | For good. It also leaves on its own when the page changes |
 | Check budget found a problem | Error | The next check finds something new |
 
-- The rule behind the table: a dismissal belongs to one message. It is stored per budget as the notice's id and a fingerprint of its text, never as "hide notices". A new or changed problem shows again.
+- The rule behind the table: a dismissal belongs to one message. It is stored per budget as the notice's id and a fingerprint of its text, never as "hide notices". A new or changed problem shows again. When the problem is solved, the dismissal is forgotten, so the same words later are news.
 - Dismissing the top notice lets the waiting third one in, after the fold has finished.
 - Hiding a warning never hides the only sign of a lasting state: a read-only budget keeps its switcher text and its disabled controls; a missing backup keeps its line in Settings.
 - Keyboard: the × is a stop after the notice's button. Esc dismisses the focused notice. VoiceOver reads the kind, the message and both buttons, and the × says what it dismisses.
@@ -735,13 +738,14 @@ For a problem where going on could lose work. It fills that budget's window, sid
 | Two copies went separate ways | Keep both | Choose one, with each one's date and last change |
 | iCloud holds a conflicting version | Keep both | Choose one |
 | The file is in the Trash | Put it back | Save a copy elsewhere |
+| The file was in the Trash and the Trash was emptied | Save a copy elsewhere | None |
 | The file is missing | Save a copy elsewhere | Find it… |
 | Saving failed | Try again | Save a copy elsewhere |
 
 - Solid `surface-window`, content centered, top-weighted (40% above, 60% below). No scrim, blur or glass, and the page behind isn't drawn.
 - The safe and at-risk lines are facts from the core: the time of the last good save and how many changes came after it. If the core can't say, the line says so.
 - The primary never throws anything away. A choice that discards one side opens a danger confirm on top.
-- No × and no Esc, since either would leave the problem. Close Budget is the way out that decides nothing; when unsaved work would go with it, it confirms first.
+- No × and no Esc, since either would leave the problem. Close Budget is the way out that decides nothing; when unsaved work would go with it, or the file is deleted, it confirms first.
 - If the problem clears by itself (the disk comes back), it doesn't vanish: the title and symbol change to success and the primary becomes Continue.
 - Backup failures, read-only budgets and a damaged budget opened read-only stay notices: nothing the person does next can lose data.
 - Arrives with `overlay` as a cross-fade, no rise. Reduce Motion: the same over `fast`. VoiceOver announces the title at once and treats it as modal; focus starts on the primary. Return is the primary.
@@ -929,7 +933,7 @@ A `medium` takeover for both, replacing `CloseGoalSheet`. It shares out what is 
 - **What still points here** (TB-13.14): one line with the count of bills, scheduled transactions and rules, as an `accentLink` that lists them. Closing doesn't change them, and the line says new transactions would land in a hidden envelope.
 - **Nothing left:** with a leftover of zero there are no rows and Close is enabled at once. Later months still show their line.
 - **A goal** is the same dialog with its ring at 52 beside the leftover, and closes with the goal's own motion.
-- Closing is one undo step, Close Envelope, with the undo toast. Undo puts back the money and the envelope. Restoring it from the archive later brings back only the envelope, and the last line says so (TB-13.12).
+- Closing is one undo step, Close Envelope, with the undo toast. Undo puts back the money and the envelope. Showing it again later brings back only the envelope, and the last line says so (TB-13.12).
 
 **Archive opens this too** (TB-13.13). Archiving an envelope that holds nothing now and nothing later just archives it, with the undo toast. Any other opens this dialog, so an envelope is never hidden with money or overspending in it. The menu keeps both names: Close Envelope… and Archive.
 
@@ -946,6 +950,8 @@ An income envelope, and every envelope in a tracking budget, is only archived (T
 ## 15. Covering overspending from several envelopes
 
 The cover popover stays for the common case, one envelope covering one shortfall. It gains "Split…" as a `ghost`, which opens §14's dialog with the shortfall and the envelope already chosen, titled for covering and with its own verb on the button. One component (`BudgetSplit`), three jobs: close with a leftover, close with a shortfall, cover.
+
+Covering a past month can leave a later one short. A `warning.ink` line under the rows names the first month, up to this one, where To Budget or a source would newly end below zero, and by how much (TB-14.6). It never disables the button.
 
 ## 16. The budget's sticky column header
 

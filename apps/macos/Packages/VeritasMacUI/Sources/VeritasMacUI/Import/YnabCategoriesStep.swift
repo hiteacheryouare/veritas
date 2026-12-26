@@ -40,8 +40,7 @@ struct YnabCategoriesStep: View {
 				Divider()
 				Text(YnabWords.incomeNone).tag(YnabIncomeAnswer.noneOfThese)
 			}
-			.labelsHidden()
-			.frame(width: 320)
+			.formPicker(upTo: 360)
 			.accessibilityIdentifier("ynab.income")
 			Text(YnabWords.incomeNote).font(.text(.caption)).foregroundStyle(.textSecondary)
 		}

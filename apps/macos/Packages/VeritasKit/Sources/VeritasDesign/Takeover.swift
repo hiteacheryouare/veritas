@@ -10,6 +10,8 @@ public enum TakeoverSize: Sendable {
 	case medium
 	/// 800 × 540: two-pane tools. Shrinks with the window.
 	case large
+	/// The whole window, for a problem that needs an answer before anything else (`CriticalTakeover`).
+	case window
 
 	public var width: CGFloat {
 		switch self {
@@ -17,6 +19,7 @@ public enum TakeoverSize: Sendable {
 		case .small: Size.dialogSmall
 		case .medium: Size.dialogMedium
 		case .large: Size.dialogLarge
+		case .window: Size.dialogMedium
 		}
 	}
 }
@@ -342,6 +345,22 @@ private struct TakeoverLayer: View {
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	var body: some View {
+		if entry.size == .window {
+			entry.content()
+				.veritasRootTint()
+				.environment(\.self, environment)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.background { Color.surfaceWindow.ignoresSafeArea() }
+				.focusSection()
+				.accessibilityAddTraits(.isModal)
+				.accessibilityElement(children: .contain)
+				.motionTransition(.scrim)
+		} else {
+			overScrim
+		}
+	}
+
+	private var overScrim: some View {
 		ZStack {
 			Rectangle()
 				.fill(reduceTransparency ? Color.surfaceScrimOpaque : Color.surfaceScrim)
@@ -422,6 +441,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	@State private var bandHeight: CGFloat = 0
 	@State private var bodyHeight: CGFloat?
 	@State private var isOverflowing = false
+	@State private var titleRowHeight = Self.titleHeight
 	@State private var closeID = UUID()
 
 	static var titleHeight: CGFloat { 56 }
@@ -460,14 +480,17 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 			Text(title)
 				.font(.text(.title, weight: .semibold))
 				.foregroundStyle(.textPrimary)
-				.lineLimit(1)
+				.lineLimit(2)
+				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityAddTraits(.isHeader)
 			Spacer(minLength: 0)
 			closeButton
 		}
 		.padding(.leading, Spacing.s5)
 		.padding(.trailing, Spacing.s4)
-		.frame(height: Self.titleHeight)
+		.padding(.vertical, Spacing.s2)
+		.frame(minHeight: Self.titleHeight)
+		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleRowHeight = $0 }
 	}
 
 	private func band(_ tone: TakeoverTone) -> some View {
@@ -512,7 +535,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	}
 
 	private var scrollingBody: some View {
-		let chrome = (tone == nil ? Self.titleHeight : bandHeight) + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
+		let chrome = (tone == nil ? titleRowHeight : bandHeight) + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
 		let available: CGFloat? = maxHeight.isFinite ? max(maxHeight - chrome, 0) : nil
 		return ScrollView {
 			content

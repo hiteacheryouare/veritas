@@ -4,12 +4,14 @@ description: Add, rename, reorder and hide envelopes and groups, keep notes on t
 section: guide
 group: budget
 order: 4
-updated: 2026-12-20
+updated: 2026-12-26
 faq:
   - q: What's the difference between hiding and archiving an envelope?
-    a: Hide is a switch you can flip back any time, and the envelope's budget still counts. Archive is what Veritas offers when you try to delete an envelope that has history. It hides the envelope too, and keeps every transaction and budgeted amount where it was so your reports stay correct.
+    a: Hide is a switch you can flip back any time, and a hidden envelope keeps its money, which still counts in your budget. Archive is for an envelope you're done with. One at zero is archived straight away, and one that still holds money or is overspent opens the Close dialog first, so nothing is hidden with a balance in it. Either way every transaction and past month stays where it was, so your reports read the same.
+  - q: What happens to the money in an envelope I close?
+    a: It goes where you choose, as budget moves in this month. That can be To Budget, another envelope, or several of them at once. If the envelope is overspent, you choose where to cover it from instead. Undo puts it all back right after.
   - q: Can I delete an envelope for good?
-    a: Only if you move its history somewhere first. An envelope with no transactions and no budget deletes straight away. One with history asks you to archive it, or to choose another envelope to take its transactions and budget before it's deleted.
+    a: Only if you move its history somewhere first. An envelope with no transactions and no budget deletes straight away. One with history offers to close it instead, or to choose another envelope to take its transactions and budget before it's deleted.
   - q: Can I add an envelope to the income group?
     a: Not from the Budget screen. Income envelopes receive money rather than hold it, so the income group's menu doesn't offer New Envelope…. Budgets imported from Actual or YNAB bring their income envelopes with them.
   - q: Do hidden envelopes show up in reports?
@@ -65,18 +67,62 @@ To see hidden envelopes again, choose View › Show Hidden Envelopes (<kbd>⇧</
 
 Hidden envelopes are left out of Assign to Underfunded. The To Budget popover says how many it skipped, so a hidden envelope doesn't quietly stay short.
 
-## Delete or archive an envelope
+## Close an envelope you're done with
+
+An envelope you've stopped using rarely sits at exactly zero. There's usually something left in it, like the $85.00 still in Hobbies after you gave up pottery, or it's a few dollars overspent from one last purchase. Closing deals with that balance and then archives the envelope, which hides it from the budget and leaves every transaction and past month as it was.
+
+Choose **Close Envelope…** from the envelope's menu, or select the envelope and choose Budget › **Close Envelope…** in the menu bar. **Archive**, just below it in the envelope's menu, does the same thing whenever the envelope isn't at zero. It only archives straight away, with an **Undo** button in the toast, when the envelope holds nothing this month and has nothing budgeted in later months.
+
+### Share out what's left
+
+The dialog opens ready to go. It shows what's **Left over** and, under **Where it goes**, one row that sends all of it to To Budget, so you can press **Close Envelope** at once if that's what you want.
+
+To split it up, press **Add an Envelope** and choose where the next part goes. Every row after the first takes an amount you type, and the first row always takes whatever the others don't, so the rows add up to the leftover on their own. Say you send 60.00 of Hobbies' 85.00 to Groceries: the first row drops to 25.00 and reads **the rest**. Amount fields accept arithmetic, so typing `85/2` works, and pressing <kbd>Return</kbd> in one adds another row.
+
+Each row can be To Budget or any envelope you can see in the budget except income envelopes and the one you're closing, and each can appear only once. Under every row is its figure before and after, such as "Available 212.40 → 272.40" for Groceries. **Split Evenly** appears once there are two rows and divides the leftover between them, with any odd cent going to the first rows, so 100.00 across three rows becomes 33.34, 33.33 and 33.33. If the rows you've typed come to more than there is, the dialog says by how much and **Close Envelope** stays dimmed until they fit.
+
+### Cover a negative balance
+
+If the envelope is overspent, the dialog turns around. The figure at the top reads **Overspent**, the section asks **Where it comes from**, and each row takes budget from To Budget or another envelope to bring this one back to zero. The rows work the same way, so you can take 20.00 from Dining Out and let To Budget cover the rest.
+
+The dialog warns but never stops you. A row that would leave another envelope overspent says "This leaves Dining Out overspent by $6.50.", and one that would push To Budget below zero says you'd be overbudgeted and by how much. You decide whether that's fine.
+
+### Budget already set in later months
+
+If you've already budgeted to this envelope in months after this one, the dialog says how much and in how many months, for example "$80.00 is already budgeted here in 2 later months." That budget stays in the closed envelope unless you tick **Move it to** and choose a place, which is To Budget unless there's just one row, in which case it's that row's place. It's worth a look, because money left in a hidden envelope is easy to forget.
+
+The dialog also warns when spending you've already entered for a later month would leave the envelope overspent then, and it lists any rules, bills, paychecks or scheduled transactions that still put transactions in the envelope. Closing doesn't change those, so from then on they'll file into a hidden envelope until you edit them.
+
+### After you close it
+
+The whole close is one step on Edit › Undo, named **Close Envelope**, and the toast that says "Closed Hobbies" has an **Undo** button too. Undo brings back the money and the envelope together. Showing the envelope again later with **Show** brings back only the envelope: the budget you moved out stays where you sent it.
+
+No transaction is written, edited or moved. Months before this one keep every figure, and reports still show the envelope's spending under its own name. Each row adds a line to this month's note saying what moved where, the same note Actual Budget writes when you move budget.
+
+Income envelopes have no balance to share, so **Archive** on one just archives it.
+
+### Archived envelopes that aren't at zero
+
+A transaction can still land in an envelope after it's archived, and budgets imported from elsewhere can hold envelopes that were archived with money still in them. Veritas lists these under the budget, below **New Group**, in a section called "Archived envelopes that aren't at zero", each with its amount. Press **Close…** beside one to open the same dialog and bring it to zero without showing the envelope again.
+
+## Cover overspending from several envelopes
+
+The usual way to cover an overspent envelope is the **Cover** popover, which takes one source and is explained in [Move budget and cover overspending](../move-budget/#cover-an-overspent-envelope). When one envelope can't spare enough, press **Split…** in that popover. It opens the same dialog, titled "Cover overspending in Dining Out", with the shortfall already filled in from the source you'd picked.
+
+Add rows the same way as when closing, then press **Cover**. The rows always add up to the whole shortfall, so the envelope ends the month at exactly zero, and nothing is archived. Only that month's budget is edited. There's one difference from the popover worth knowing: the popover takes no more than a source has, but a row in Split… moves exactly what you typed, even if that leaves the source overspent, and says so under the row first. The cover is one step on Edit › Undo, **Cover Overspending**.
+
+## Delete an envelope
 
 Choose **Delete…** from an envelope's menu. What happens next depends on whether it has a history.
 
 If the envelope has no transactions and has never had money budgeted, Veritas asks "Delete Groceries? It has no transactions or budget." and deletes it when you confirm.
 
-If it has any history, deleting it would change your past. Every transaction in it would need somewhere to go, and the budget amounts it held would disappear from old months. So Veritas offers **Archive** first, with a count such as "Because it has 214 transactions and budget in 18 months, archiving hides it from the budget instead of deleting it." Archiving hides the envelope and keeps every transaction and budgeted amount exactly where it was, so last year's reports read the same as they did before.
+If it has any history, deleting it would change your past. Every transaction in it would need somewhere to go, and the budget amounts it held would disappear from old months. So Veritas offers to close it instead, with a count such as "It has 214 transactions and budget in 18 months. Closing hides the envelope and keeps all of that history as it is." **Close Envelope…** is the first choice and opens the dialog above. For an income envelope the choice is **Archive**.
 
 If you really do want it gone, choose **Delete and Move History…** instead. Pick the envelope that should take its transactions and budget under Move to, turn on the switch that says you understand it will be deleted for good, and press **Delete and Move History**. If the move would change which tax bucket some of that spending counts in, the sheet warns you before you commit.
 
 <Tip>
-Deleting with Delete and Move History… re-files every transaction in the old envelope. Months you've already reconciled or reported on will show that spending under the new envelope from then on. Archive is almost always the better choice, and it's the one Veritas puts first.
+Deleting with Delete and Move History… re-files every transaction in the old envelope. Months you've already reconciled or reported on will show that spending under the new envelope from then on. Closing is almost always the better choice, and it's the one Veritas puts first.
 </Tip>
 
 ## Turn an envelope into a goal

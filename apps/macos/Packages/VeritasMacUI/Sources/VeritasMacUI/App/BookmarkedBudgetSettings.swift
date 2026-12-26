@@ -20,10 +20,11 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private static let packetsKey = "statementPackets"
 	private static let collapsedKey = "collapsedBudgetGroups"
 	private static let pinsKey = "sidebarPins"
+	private static let dismissedKey = "dismissedNotices"
 	private static let setupPendingKey = "setupPendingBudgets"
 	/// Every dictionary keyed by a budget's path. Statement packets are keyed
 	/// by path and year, and pending setups are a list, so those two are handled apart.
-	private static let keyedByBudget = [collapsedKey, pinsKey, columnWidthsKey, ownFoldersKey, schedulesKey, retentionsKey]
+	private static let keyedByBudget = [collapsedKey, pinsKey, columnWidthsKey, ownFoldersKey, schedulesKey, retentionsKey, dismissedKey]
 	private static let defaultSlot = ""
 	private static let retryAfter: TimeInterval = 30
 
@@ -236,6 +237,18 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 
 	private func packetKey(_ budget: URL, _ year: Int) -> String {
 		"\(key(budget))|\(year)"
+	}
+
+	func dismissedNotices(for budget: URL) -> [String: String] {
+		(defaults.dictionary(forKey: Self.dismissedKey) as? [String: [String: String]])?[key(budget)] ?? [:]
+	}
+
+	func setDismissedNotices(_ notices: [String: String], for budget: URL) {
+		lock.withLock {
+			var all = defaults.dictionary(forKey: Self.dismissedKey) as? [String: [String: String]] ?? [:]
+			all[key(budget)] = notices.isEmpty ? nil : notices
+			defaults.set(all, forKey: Self.dismissedKey)
+		}
 	}
 
 	func collapsedGroups(for budget: URL) -> Set<String> {

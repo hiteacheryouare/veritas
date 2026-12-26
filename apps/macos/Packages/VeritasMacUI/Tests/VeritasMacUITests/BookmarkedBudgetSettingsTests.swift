@@ -188,6 +188,7 @@ struct BookmarkedBudgetSettingsTests {
 		settings.setPins([.goal(id: preface)], for: budget)
 		settings.setCollapsedGroups([preface], for: budget)
 		settings.setSetupPending(true, for: budget)
+		settings.setDismissedNotices(["banner": preface], for: budget)
 		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["amount": 140]), for: budget, register: "all")
 		for year in [2025, 2026] {
 			settings.setStatementPacket(StatementPacket(pages: [PacketPage(content: .preface(text: "\(preface) \(year)"))]), for: budget, year: year)
@@ -201,6 +202,7 @@ struct BookmarkedBudgetSettingsTests {
 		#expect(settings.pins(for: budget) == [.goal(id: preface)])
 		#expect(settings.collapsedGroups(for: budget) == [preface])
 		#expect(settings.isSetupPending(for: budget))
+		#expect(settings.dismissedNotices(for: budget) == ["banner": preface])
 		#expect(settings.registerColumnWidths(for: budget, register: "all").fixed == ["amount": 140])
 		for year in [2025, 2026] {
 			#expect(settings.statementPacket(for: budget, year: year)?.pages.map(\.content) == [.preface(text: "\(preface) \(year)")])

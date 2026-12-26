@@ -23,10 +23,11 @@ use std::thread::Thread;
 
 use veritas_domain::{BudgetData, CivilDate, ReadOnlyReason, YearMonth};
 use veritas_ffi::{
-	BalanceSheet, CancelToken, CashFlowColumn, Command, DashboardPage, DrillCategory, Month,
-	NetProfitColumn, NetProfitLine, NetProfitReport, NetWorthMonth, NewAccount, NewAccountKind,
-	OwnersEquity, ReportDrill, ReportTransaction, SankeyNodeKey, SankeyNodeKind, SankeyReport,
-	Session, TaxSummary, TransactionDraft,
+	AccountTotals, BalanceSheet, CancelToken, CashFlowColumn, Command, DashboardPage,
+	DrillCategory, Month, NetProfitColumn, NetProfitLine, NetProfitReport, NetWorthMonth,
+	NewAccount, NewAccountKind, OwnersEquity, RegisterFilter, RegisterScope, ReportDrill,
+	ReportTransaction, SankeyNodeKey, SankeyNodeKind, SankeyReport, Session, TaxSummary,
+	TransactionDraft,
 };
 use veritas_reports::{NodeKind, Period};
 
@@ -400,6 +401,69 @@ fn every_report_is_fresh_after_each_kind_of_commit_undo_redo_restore_and_reopen(
 	session.close().unwrap();
 	let reopened = open(&scratch);
 	assert_eq!(screens(&reopened), added, "after a reopen");
+}
+
+#[test]
+fn account_totals_match_the_registers_and_the_balance_sheet() {
+	let scratch = Scratch::new("account-totals");
+	let session = import(&scratch, "all-features");
+	let totals = || block_on(session.account_totals(TODAY.to_owned(), CancelToken::new())).unwrap();
+	let register = |scope| {
+		session
+			.register_totals(scope, RegisterFilter::default())
+			.unwrap()
+			.balance
+	};
+	let sheet = || block_on(session.balance_sheet(TODAY.to_owned(), CancelToken::new())).unwrap();
+	let start = totals();
+	assert_eq!(start.on_budget, register(RegisterScope::OnBudget));
+	assert_eq!(start.off_budget, register(RegisterScope::OffBudget));
+	assert_eq!(start.net_worth, sheet().net_worth);
+	let explained = |totals: AccountTotals| {
+		let open = totals.on_budget + totals.off_budget;
+		match totals.gap {
+			None => assert_eq!(totals.net_worth, open),
+			Some(gap) => {
+				assert_ne!(totals.net_worth, open);
+				assert_eq!(
+					totals.net_worth,
+					open + gap.closed + gap.deleted - gap.later
+				);
+			}
+		}
+	};
+	explained(start);
+
+	perform(
+		&session,
+		Command::AddTransaction {
+			transaction: entry("later", CHECKING, "2026-12-20", -7_100),
+		},
+	);
+	let later = totals();
+	assert_eq!(
+		later.on_budget,
+		start.on_budget - 7_100,
+		"listed rows count whatever their date"
+	);
+	assert_eq!(
+		later.net_worth, start.net_worth,
+		"a later day isn't in net worth yet"
+	);
+	explained(later);
+
+	perform(
+		&session,
+		Command::CloseAccount {
+			account_id: WALLET.to_owned(),
+			transfer_to_account_id: Some(CHECKING.to_owned()),
+			category_id: None,
+		},
+	);
+	let closed = totals();
+	assert_eq!(closed.on_budget, later.on_budget);
+	assert_eq!(closed.net_worth, sheet().net_worth);
+	explained(closed);
 }
 
 #[test]

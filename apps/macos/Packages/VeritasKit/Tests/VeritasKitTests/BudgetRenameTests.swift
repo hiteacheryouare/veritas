@@ -159,6 +159,7 @@ struct BudgetRenameTests {
 		settings.setPins([.goal(id: "g")], for: budget)
 		settings.setCollapsedGroups(["housing"], for: budget)
 		settings.setSetupPending(true, for: budget)
+		settings.setDismissedNotices(["banner": "said"], for: budget)
 		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["amount": 140]), for: budget, register: "all")
 		var packet = StatementPacket.standard()
 		packet.addPreface()
@@ -172,6 +173,7 @@ struct BudgetRenameTests {
 		#expect(settings.pins(for: budget) == [.goal(id: "g")], comment)
 		#expect(settings.collapsedGroups(for: budget) == ["housing"], comment)
 		#expect(settings.isSetupPending(for: budget), comment)
+		#expect(settings.dismissedNotices(for: budget) == ["banner": "said"], comment)
 		#expect(settings.registerColumnWidths(for: budget, register: "all").fixed == ["amount": 140], comment)
 		#expect(settings.statementPacket(for: budget, year: 2026) != nil, comment)
 	}

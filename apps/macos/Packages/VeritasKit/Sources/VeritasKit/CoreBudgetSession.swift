@@ -192,6 +192,18 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await link.value?.autosave.flush()
 	}
 
+	func putBackDocument() async throws {
+		guard let link = link.value else { return }
+		try await link.saver.putBack()
+		await link.autosave.carryUnsaved(uncounted: false)
+		await retrySave()
+	}
+
+	func retrySave() async {
+		_ = await link.value?.autosave.saveNow()
+		await refreshDocumentState()
+	}
+
 	let canExport = true
 
 	func overview() async throws -> BudgetOverview {
@@ -211,11 +223,16 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		if let link, link.reload.value, link.conflict.value == nil {
 			reloadNeeded = await !link.autosave.holdsUnsavedWork()
 		}
+		var saveState: SaveState?
+		if let link, link.notice.value?.needsAnswer == true {
+			saveState = SaveState(lastSaved: await link.saver.binding.lastSavedAt, unsavedChanges: await link.autosave.unsavedChanges, canPutBack: await link.saver.canPutBack)
+		}
 		return BudgetOverview(
 			name: await link?.saver.unwrittenName ?? overview.budgetName,
 			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
 			documentNotice: link?.notice.value,
+			saveState: saveState,
 			conflict: link?.conflict.value,
 			reloadNeeded: reloadNeeded,
 			canUndo: state.canUndo,
@@ -545,9 +562,19 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.goals(today: today) }
 	}
 
-	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
 		let session = session
-		return try await gated { try session.goalClosePreview(goalId: goalID, releaseToCategoryId: releaseTo, today: today) }
+		return try await gated { try session.closePreview(categoryId: categoryID, rows: rows, moveLaterTo: moveLaterTo, today: today) }
+	}
+
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
+		let session = session
+		return try await gated { try session.coverPreview(categoryId: categoryID, month: month, rows: rows, today: today) }
+	}
+
+	func archivedBalances(today: String) async throws -> [ArchivedBalance] {
+		let session = session
+		return try await gated { try session.archivedBalances(today: today) }
 	}
 
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {
@@ -603,6 +630,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func dashboards(today: String) async throws -> [DashboardPage] {
 		let session = session
 		return try await gatedCancellable { try await session.dashboards(today: today, cancel: $0) }
+	}
+
+	func accountTotals(today: String) async throws -> AccountTotals {
+		let session = session
+		return try await gatedCancellable { try await session.accountTotals(today: today, cancel: $0) }
 	}
 
 	func accounts() async throws -> AccountList {
@@ -713,6 +745,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
 		let session = session
 		return try await gated { try session.registerBalanceHistory(scope: scope, from: from, to: to) }
+	}
+
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? {
+		let session = session
+		return try await gated { try session.registerFirstDate(scope: scope, today: today) }
 	}
 
 	func assetValues(_ accountID: String) async throws -> [AssetValue] {

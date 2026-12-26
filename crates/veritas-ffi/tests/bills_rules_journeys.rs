@@ -12,6 +12,8 @@
 
 #[path = "support/children.rs"]
 mod children;
+#[path = "support/closing.rs"]
+mod closing;
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -2072,11 +2074,7 @@ fn a_tracking_budget_opened_read_only_shows_its_goals_and_bills_and_stays_as_it_
 	);
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: goal.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		},
+		closing::close_goal(&session, "2026-11-02", &goal, None, false),
 	);
 	household_bills(&session);
 	perform(

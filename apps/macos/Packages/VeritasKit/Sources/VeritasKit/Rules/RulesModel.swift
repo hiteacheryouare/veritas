@@ -62,6 +62,8 @@ public final class RulesModel {
 	public private(set) var schedules: [String: BillDate] = [:]
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
 	public private(set) var names = BudgetNames.empty
 	public var editing: RuleEditing?
 	public var applying: RuleApplying?
@@ -83,10 +85,16 @@ public final class RulesModel {
 		defer { hasLoaded = true }
 		async let names = workspace.budgetNames()
 		let today = WorkspaceModel.today()
-		let loaded = await workspace.report { try await $0.rules() }
+		let loaded = await workspace.attempt { try await $0.rules() }
 		let bills = await workspace.report { try await $0.bills(today: today) }
 		self.names = await names
-		if let loaded { rules = loaded }
+		switch loaded {
+		case .success(let loaded):
+			rules = loaded
+			failure = nil
+		case .failure(let error): failure = LoadFailure(error, loading: .rules, after: failure)
+		case nil: break
+		}
 		if let bills {
 			schedules = Dictionary(bills.compactMap { bill in bill.draft.map { (bill.id, $0.date) } }, uniquingKeysWith: { first, _ in first })
 		}

@@ -11,6 +11,7 @@ mod bus;
 mod cancel;
 pub mod categories;
 mod classification;
+pub mod closing;
 pub mod csv_import;
 pub mod forecast;
 mod fsio;

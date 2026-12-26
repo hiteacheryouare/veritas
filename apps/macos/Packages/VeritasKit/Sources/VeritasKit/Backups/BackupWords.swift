@@ -9,7 +9,7 @@ public enum BackupWords {
 	public static let contents = "Each backup includes any suggestions from your AI app, pictures you uploaded and saved CSV mappings, but not your statement packets or Veritas settings."
 
 	public static func lastBackupFailed(_ problem: String) -> String {
-		"We couldn't back up this budget. \(problem)"
+		"We couldn't back up this budget. \(ErrorPresentation.sentence(problem))"
 	}
 
 	public enum Storage {

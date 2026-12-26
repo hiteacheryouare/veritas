@@ -415,6 +415,17 @@ impl RuleActions {
 		Ok(RuleActions { actions })
 	}
 
+	/// Whether any action, a split line's included, sets the category to `category`.
+	pub fn files_into(&self, category: &CategoryId) -> bool {
+		self.actions.iter().any(|action| {
+			let action = match action {
+				Action::InSplit { action, .. } => action.as_ref(),
+				other => other,
+			};
+			matches!(action, Action::Set(SetField::Category(Some(id))) if id == category)
+		})
+	}
+
 	/// `execActions` (rule.ts:103-124) then `finalizeTransactionForRules`:
 	/// every action overwrites its field, split actions turn a row that isn't
 	/// a split line into a split, and a payee named by `set payee_name` is

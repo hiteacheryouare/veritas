@@ -821,6 +821,28 @@ fn a_damaged_file_outranks_another_window_having_it_open() {
 }
 
 #[test]
+fn a_failed_hourly_snapshot_is_reported_without_failing_the_tick() {
+	let (_root, dir) = imported("session-hourly-problem");
+	let clock = TestClock::new();
+	let mut session = TestSession::open(&dir, clock.options()).unwrap();
+	session.wait_for_open_check();
+	std::fs::remove_dir_all(dir.join("snapshots")).unwrap();
+	std::fs::write(dir.join("snapshots"), b"a file where the folder should be").unwrap();
+	session.perform(&rename("Everyday")).unwrap();
+	clock.advance(TimeDelta::hours(3));
+
+	assert_eq!(session.snapshot_if_due().unwrap(), None);
+	assert!(matches!(session.snapshot_problem(), Some(CoreError::Io(_))));
+
+	std::fs::remove_file(dir.join("snapshots")).unwrap();
+	assert!(
+		session.snapshot_if_due().unwrap().is_some(),
+		"the next tick tries again"
+	);
+	assert!(session.snapshot_problem().is_none());
+}
+
+#[test]
 fn a_failed_open_snapshot_is_reported_without_blocking_the_budget() {
 	// R-REL-3, R-REL-4's rule that safety failures alert and never block.
 	let (_root, dir) = imported("session-snapshot-problem");

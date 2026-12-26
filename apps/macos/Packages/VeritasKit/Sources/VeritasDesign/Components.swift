@@ -146,18 +146,27 @@ public extension View {
 public struct FieldChrome<Content: View>: View {
 	let content: Content
 	@FocusState private var isFocused: Bool
-	@Environment(\.isEnabled) private var isEnabled
-	@Environment(\.controlSize) private var controlSize
-	@Environment(\.colorSchemeContrast) private var contrast
 
 	public init(@ViewBuilder content: () -> Content) {
 		self.content = content()
 	}
 
 	public var body: some View {
-		let shape = RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
 		content
 			.focused($isFocused)
+			.modifier(FieldSurface(isFocused: isFocused))
+	}
+}
+
+private struct FieldSurface: ViewModifier {
+	let isFocused: Bool
+	@Environment(\.isEnabled) private var isEnabled
+	@Environment(\.controlSize) private var controlSize
+	@Environment(\.colorSchemeContrast) private var contrast
+
+	func body(content: Content) -> some View {
+		let shape = RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+		content
 			.font(.text(.body))
 			.padding(.horizontal, Spacing.s2)
 			.frame(minHeight: controlSize == .large ? Size.control : Size.controlSmall - 2)
@@ -173,7 +182,93 @@ public struct FieldChrome<Content: View>: View {
 	}
 }
 
+/// As wide as its content wants to be, up to `limit` and the room it's given.
+/// A picker sized with `.fixedSize()` runs off its card when a name is long; this one shortens the name.
+public struct HugLayout: Layout {
+	let limit: CGFloat
+	private static let least: CGFloat = 96
+
+	public init(limit: CGFloat) {
+		self.limit = limit
+	}
+
+	public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+		guard let subview = subviews.first else { return .zero }
+		let wanted = min(subview.sizeThatFits(.unspecified).width, limit)
+		let width = min(wanted, max(proposal.width ?? limit, Self.least))
+		return CGSize(width: width, height: subview.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height)
+	}
+
+	public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+		subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+	}
+}
+
+/// The one search box: a magnifier, the prompt, and a way to clear what's typed.
+/// A screen that moves focus here passes `isFocused` rather than using `.focused`,
+/// so the text field, its ring and the screen share one focus state.
+public struct SearchField: View {
+	let prompt: String
+	@Binding var text: String
+	let identifier: String
+	private let focus: FocusState<Bool>.Binding?
+	@FocusState private var ownFocus: Bool
+	@State private var isOnClear = false
+
+	public init(_ prompt: String, text: Binding<String>, identifier: String, isFocused: FocusState<Bool>.Binding? = nil) {
+		self.prompt = prompt
+		_text = text
+		self.identifier = identifier
+		focus = isFocused
+	}
+
+	public var body: some View {
+		let isTyping = focus ?? $ownFocus
+		HStack(spacing: Spacing.s1) {
+			Image(systemName: "magnifyingglass")
+				.foregroundStyle(.textTertiary)
+				.accessibilityHidden(true)
+			TextField(prompt, text: $text)
+				.textFieldStyle(.plain)
+				.focused(isTyping)
+				.accessibilityIdentifier(identifier)
+				.onKeyPress(.escape) {
+					guard !text.isEmpty else { return .ignored }
+					text = ""
+					return .handled
+				}
+			if !text.isEmpty {
+				Button {
+					text = ""
+					isTyping.wrappedValue = true
+				} label: {
+					Image(systemName: "xmark.circle.fill")
+						.foregroundStyle(isOnClear ? Color.textSecondary : Color.textTertiary)
+						.frame(width: Size.controlSmall, height: Size.controlSmall)
+						.contentShape(.rect)
+				}
+				.buttonStyle(.plain)
+				.focusable(false)
+				.onHover { isOnClear = $0 }
+				.padding(.trailing, -Spacing.s1)
+				.help("Clear Search")
+				.accessibilityLabel("Clear Search")
+				.accessibilityIdentifier("\(identifier).clear")
+			}
+		}
+		.contentShape(.rect)
+		.onTapGesture { isTyping.wrappedValue = true }
+		.modifier(FieldSurface(isFocused: isTyping.wrappedValue))
+	}
+}
+
 public extension View {
+	/// A menu picker, or a menu, in a form row: as wide as its choice, and a
+	/// long name shortens at the end instead of running off the card.
+	func formPicker(upTo limit: CGFloat = 300) -> some View {
+		HugLayout(limit: limit) { labelsHidden() }
+	}
+
 	/// Segmented pickers: the system control, tinted with the accent and sized
 	/// to its content, so every segmented choice in the app reads the same.
 	func segmentedChoice() -> some View {

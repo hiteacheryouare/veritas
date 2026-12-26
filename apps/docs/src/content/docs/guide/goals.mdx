@@ -4,7 +4,7 @@ description: Save toward a target with a date, see whether you're on pace, and c
 section: guide
 group: plan
 order: 2
-updated: 2026-12-22
+updated: 2026-12-26
 faq:
   - q: What's the difference between a goal and an envelope?
     a: A goal is an envelope with a target, a date if you want one, and a lifecycle. It holds money and spends like any envelope, and Veritas adds progress, a monthly suggestion, an estimate of when you'll get there, and an archive once you close it.
@@ -61,15 +61,15 @@ If you decide the goal should be bigger, choose **Change Target…** and set a n
 
 ## Close a goal
 
-When you're done, right-click the goal or choose Budget › Goal › **Close Goal…** in the menu bar. The sheet shows what's left in the envelope and asks where it should go.
+When you're done, right-click the goal or choose Budget › Goal › **Close Goal…** in the menu bar. Closing a goal uses the same dialog as [closing an envelope](../envelopes-and-groups/#close-an-envelope-youre-done-with), with the goal's ring beside what it holds.
 
-- If money is left, choose where to **Move it to**: To Budget or another envelope.
-- If the goal is overspent, choose where to **Cover it from**. The sheet warns you if that would leave the other envelope, or To Budget, over.
-- If you'd budgeted to the goal in later months, a checkbox offers to **Also move budget from later months** to the same place.
+- If money is left, it opens with all of it going to To Budget. Change the place, or press **Add an Envelope** to split it, say 150.00 to General Savings and the rest to To Budget.
+- If the goal is overspent, the same rows say **Where it comes from**, and a warning appears under any row that would leave another envelope overspent or push To Budget below zero.
+- If you'd budgeted to the goal in later months, the dialog says how much, and ticking **Move it to** sends that budget to one place too. Left unticked, it stays in the closed goal's envelope.
 
-Press **Close Goal**. The leftover moves, the goal's envelope ends the month at exactly zero and is hidden, and the card moves to the **Archive** section of the Goals screen, labeled "Closed" with the month and how much was spent. A toast confirms it with an **Undo** button, so a goal closed by mistake comes straight back. Every transaction stays where it was, so the goal's spending still shows in reports, the Sankey and Wrapped under its own name.
+Press **Close Goal**. The leftover moves, the goal's envelope ends the month at exactly zero and is hidden, and the card moves to the **Archive** section of the Goals screen, labeled "Closed" with the month and how much was spent. The toast has an **Undo** button, and the whole close is one step on Edit › Undo, so a goal closed by mistake comes straight back with its money. Every transaction stays where it was, so the goal's spending still shows in reports, the Sankey and Wrapped under its own name.
 
-To use the goal again, choose **Reopen Goal** from its menu in the archive. It comes back with whatever it holds, usually nothing, and picks up its suggestion and pace again.
+To use the goal again, choose **Reopen Goal** from its menu in the archive. It comes back with whatever it holds, usually nothing, because reopening doesn't bring back the budget you moved out when you closed it. Its suggestion and pace pick up again from there.
 
 <Tip>
 Closing a goal never edits or moves a transaction. It only moves budget, as a Move budget would. If you later add a transaction to a closed goal's envelope, it spends from that hidden envelope like any other. Reopen the goal, or move budget to cover it.

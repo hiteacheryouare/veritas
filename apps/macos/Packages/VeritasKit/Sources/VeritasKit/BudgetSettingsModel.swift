@@ -21,6 +21,8 @@ public final class BudgetSettingsModel {
 	/// The backup status has been read at least once, so "no folder" is
 	/// known and not just not loaded yet.
 	public private(set) var hasLoadedBackup = false
+	/// Runs each time the last backup's outcome is read.
+	@ObservationIgnored var onBackupRead: ((BackupStatus) -> Void)?
 
 	@ObservationIgnored private let session: any BudgetSession
 	@ObservationIgnored private let local: any LocalBudgetSettings
@@ -214,6 +216,7 @@ public final class BudgetSettingsModel {
 		do {
 			backup = try await session.backupStatus()
 			hasLoadedBackup = true
+			onBackupRead?(backup)
 			return true
 		} catch {
 			report(error)
@@ -235,6 +238,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var pinned: [String: [Pin]] = [:]
 	private var pending: Set<String> = []
 	private var columnWidths: [String: [String: RegisterColumnWidths]] = [:]
+	private var dismissed: [String: [String: String]] = [:]
 
 	public init() {}
 
@@ -246,6 +250,14 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 
 	public func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String) {
 		lock.withLock { columnWidths[key(budget), default: [:]][register] = widths.isEmpty ? nil : widths }
+	}
+
+	public func dismissedNotices(for budget: URL) -> [String: String] {
+		lock.withLock { dismissed[key(budget)] ?? [:] }
+	}
+
+	public func setDismissedNotices(_ notices: [String: String], for budget: URL) {
+		lock.withLock { dismissed[key(budget)] = notices.isEmpty ? nil : notices }
 	}
 
 	public func isSetupPending(for budget: URL) -> Bool {
@@ -327,7 +339,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	public func moved(_ moves: [BudgetMove]) {
 		lock.withLock {
 			let filled = Set(ownFolders.keys).union(schedules.keys).union(retentions.keys).union(packets.keys)
-				.union(collapsed.keys).union(pinned.keys).union(columnWidths.keys).union(pending)
+				.union(collapsed.keys).union(pinned.keys).union(columnWidths.keys).union(pending).union(dismissed.keys)
 			let names = moves.filter(\.changesPath).map { (key($0.from), key($0.to)) }.filter { filled.contains($0.0) }
 			ownFolders = ownFolders.rekeyed(names)
 			schedules = schedules.rekeyed(names)
@@ -336,6 +348,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 			collapsed = collapsed.rekeyed(names)
 			pinned = pinned.rekeyed(names)
 			columnWidths = columnWidths.rekeyed(names)
+			dismissed = dismissed.rekeyed(names)
 			pending = Set(Dictionary(uniqueKeysWithValues: pending.map { ($0, true) }).rekeyed(names).keys)
 		}
 	}
@@ -359,6 +372,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 			schedules[key(budget)] = nil
 			retentions[key(budget)] = nil
 			packets[key(budget)] = nil
+			dismissed[key(budget)] = nil
 		}
 	}
 

@@ -1,0 +1,250 @@
+import SwiftUI
+import VeritasDesign
+
+/// One figure in a page's summary. The words and the figure arrive ready to show.
+struct SummaryFigure: Identifiable {
+	enum Value {
+		case loading
+		/// `qualifier` leads the figure ("About"). A range passes both ends in `lines`, so it breaks before "to".
+		case figure(String, qualifier: String? = nil, lines: [String] = [])
+		/// Why there is no figure, in the core's words.
+		case none(String)
+	}
+
+	let id: String
+	let label: String
+	var value: Value
+	var note: String?
+	var color: Color = .textPrimary
+	/// What VoiceOver reads in place of the figure as drawn.
+	var spoken: String?
+	var help: (term: String, text: String)?
+	var action: (() -> Void)?
+}
+
+/// The figures a page leads with (design/components.md, Page summary). `lead` has one that
+/// matters most, `even` has two to four of the same weight. Figures never shrink or shorten:
+/// when they don't fit side by side they move under each other.
+struct PageSummary<Details: View>: View {
+	enum Kind {
+		case lead(SummaryFigure, supporting: [SummaryFigure] = [], context: String? = nil)
+		case even([SummaryFigure])
+	}
+
+	let name: String
+	let kind: Kind
+	let details: Details
+
+	init(_ name: String, _ kind: Kind, @ViewBuilder details: () -> Details) {
+		self.name = name
+		self.kind = kind
+		self.details = details()
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			switch kind {
+			case .lead(let figure, let supporting, let context):
+				lead(figure, supporting, context)
+			case .even(let figures):
+				even(figures)
+			}
+			details
+		}
+		.padding(Spacing.s4)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.cardSurface()
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(name)
+	}
+
+	private func lead(_ figure: SummaryFigure, _ supporting: [SummaryFigure], _ context: String?) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s1) {
+			ViewThatFits(in: .horizontal) {
+				HStack(alignment: .lastTextBaseline, spacing: Spacing.s5) {
+					SummaryFigureView(figure: figure, size: .display)
+					Spacer(minLength: 0)
+					ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+				}
+				VStack(alignment: .leading, spacing: Spacing.s3) {
+					SummaryFigureView(figure: figure, size: .display)
+					HStack(alignment: .top, spacing: Spacing.s5) {
+						ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+					}
+				}
+				VStack(alignment: .leading, spacing: Spacing.s3) {
+					SummaryFigureView(figure: figure, size: .display)
+					ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+				}
+			}
+			if let context {
+				Text(context)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+					.lineLimit(2)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+		}
+	}
+
+	private func even(_ figures: [SummaryFigure]) -> some View {
+		ViewThatFits(in: .horizontal) {
+			row(figures)
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				ForEach(Array(stride(from: 0, to: figures.count, by: 2)), id: \.self) { start in
+					if start > 0 { Divider().overlay(Color.edgeGrouped) }
+					row(Array(figures[start..<min(start + 2, figures.count)]))
+				}
+			}
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				ForEach(Array(figures.enumerated()), id: \.element.id) { index, figure in
+					if index > 0 { Divider().overlay(Color.edgeGrouped) }
+					SummaryFigureView(figure: figure, size: .title)
+				}
+			}
+		}
+	}
+
+	private func row(_ figures: [SummaryFigure]) -> some View {
+		EvenColumns(spacing: Spacing.s4) {
+			ForEach(Array(figures.enumerated()), id: \.element.id) { index, figure in
+				SummaryFigureView(figure: figure, size: .title)
+					.padding(.leading, index > 0 ? Spacing.s4 : 0)
+					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+					.overlay(alignment: .leading) {
+						if index > 0 { Rectangle().fill(Color.edgeGrouped).frame(width: 1) }
+					}
+			}
+		}
+	}
+}
+
+extension PageSummary where Details == EmptyView {
+	init(_ name: String, _ kind: Kind) {
+		self.init(name, kind) { EmptyView() }
+	}
+}
+
+private struct SummaryFigureView: View {
+	let figure: SummaryFigure
+	let size: TextSize
+	@State private var isHovering = false
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
+			HStack(spacing: Spacing.s1) {
+				Text(figure.label)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityHidden(true)
+				if let help = figure.help {
+					WhatsThis(help.term, help.text)
+						.padding(.vertical, -Spacing.s1)
+				}
+			}
+			if let action = figure.action {
+				Button(action: action) { value }
+					.buttonStyle(.plain)
+					.background {
+						RoundedRectangle(cornerRadius: Radius.field)
+							.fill(isHovering ? Color.surfaceHover : .clear)
+							.padding(.horizontal, -Spacing.s1)
+					}
+					.onHover { isHovering = $0 }
+					.motion(.instant, value: isHovering)
+					.onKeyPress(.return) { action(); return .handled }
+			} else {
+				value
+			}
+		}
+		.reportsFrame(figure.id)
+	}
+
+	private var value: some View {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
+			switch figure.value {
+			case .loading:
+				Text(" ").font(.figures(size, weight: .semibold))
+			case .figure(let text, let qualifier, let lines):
+				ViewThatFits(in: .horizontal) {
+					drawn(text, qualifier)
+					if !lines.isEmpty {
+						VStack(alignment: .leading, spacing: 0) {
+							ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+								drawn(line, index == 0 ? qualifier : nil)
+							}
+						}
+					}
+				}
+				.rowFigureChange(text)
+			case .none(let reason):
+				Text(reason)
+					.font(.text(.heading, weight: .semibold))
+					.fixedSize(horizontal: false, vertical: true)
+			}
+			if let note = figure.note {
+				Text(note)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+		}
+		.foregroundStyle(figure.color)
+		.contentShape(.rect)
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(figure.label)
+		.accessibilityValue(spoken)
+		.accessibilityIdentifier(figure.id)
+	}
+
+	private func drawn(_ text: String, _ qualifier: String?) -> some View {
+		HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+			if let qualifier {
+				Text(qualifier)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+			}
+			Text(text).font(.figures(size, weight: .semibold))
+		}
+		.fixedSize()
+	}
+
+	private var spoken: String {
+		let value = switch figure.value {
+		case .loading: ""
+		case .figure(let text, let qualifier, _): figure.spoken ?? [qualifier, text].compactMap(\.self).joined(separator: " ")
+		case .none(let reason): reason
+		}
+		return [value, figure.note].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+	}
+}
+
+/// Columns of one width. It asks for as much as its widest column needs times the count,
+/// so `ViewThatFits` never picks a row whose widest figure would spill into the next column.
+private struct EvenColumns: Layout {
+	let spacing: CGFloat
+
+	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+		let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+		let needed = widest * CGFloat(subviews.count) + spacing * CGFloat(max(subviews.count - 1, 0))
+		let width = max(needed, proposal.replacingUnspecifiedDimensions(by: CGSize(width: needed, height: 0)).width)
+		let column = columnWidth(width, count: subviews.count)
+		let height = subviews.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0
+		return CGSize(width: proposal.width == nil ? needed : width, height: height)
+	}
+
+	func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+		let column = columnWidth(bounds.width, count: subviews.count)
+		for (index, subview) in subviews.enumerated() {
+			subview.place(
+				at: CGPoint(x: bounds.minX + (column + spacing) * CGFloat(index), y: bounds.minY),
+				proposal: ProposedViewSize(width: column, height: bounds.height)
+			)
+		}
+	}
+
+	private func columnWidth(_ width: CGFloat, count: Int) -> CGFloat {
+		(width - spacing * CGFloat(max(count - 1, 0))) / CGFloat(max(count, 1))
+	}
+}

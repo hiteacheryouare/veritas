@@ -4,7 +4,7 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 
 ## Buttons
 
-`.buttonStyle(...)` with one of seven kinds. Size follows `.controlSize`: small 24, regular 28, large 36, extraLarge 44.
+`.buttonStyle(...)` with one of eight kinds. Size follows `.controlSize`: small 24, regular 28, large 36, extraLarge 44.
 
 | Kind | Built from | Look | Use |
 |---|---|---|---|
@@ -15,6 +15,7 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 | `.destructiveProminent` | `.glassProminent`, `.tint(danger.fill)` | Prominent glass in red, `danger.on-fill` label | Only the confirming button of a danger confirm |
 | `.icon` | Toolbar: system glass. Content: Veritas | Symbol only; in content `text-secondary`, `surface-hover` on hover, `radius-field` | Row and header buttons: ⓘ, ×, + |
 | `.accentLink` | Veritas | `accent.ink`, no padding, 70% pressed | Inline links inside a sentence |
+| `.figure` | Veritas | The figure as drawn, 70% pressed | A figure that opens its field or a popover. Never dims when disabled: a read-only budget is still read |
 
 - Glass kinds keep the system's border shape and press response. Veritas never draws a gradient, highlight, inner glow or shadow on a button.
 - Custom kinds (`.ghost`, content `.icon`, `.accentLink`) spring to 97% on press (`press`) and tint on hover (`instant`).
@@ -40,6 +41,8 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 ## Fields
 
 - `.veritasField()` on a `TextField`: `surface-field`, a hairline `edge-control`, `radius-field`, height = the control size, and a 2 pt `accent.ring` ring outside while focused. The ring follows the field's own focus, so a caller's `.focused` binding keeps working (`ComponentBehaviorTests`).
+- `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. A screen that moves focus to it passes `isFocused:`, never `.focused`, so the text, the ring and the screen share one focus state. ⌘K's field is the one exception, because it sits on glass.
+- `.formPicker()` on a menu `Picker` in a form row: as wide as its choice up to 300, and a longer name shortens at the end. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
 - Invalid: the edge becomes `danger.edge` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
 - Amount fields keep `AmountTextField`, which draws the same ring and the same invalid state.
 
@@ -124,6 +127,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - States: loading holds the card's height with the figures blank; no data shows the label with the core's reason in place of the figure, never a zero it didn't compute; failed is the page's error state.
 - A changed figure cross-fades (`motion.md`, Numbers and values). Increase Contrast and Reduce Transparency as for any card.
 - VoiceOver: each figure is one element, "label, figure, note", in reading order, inside a group named for the page.
+- In code: `PageSummary("Accounts", .even([SummaryFigure(…)]))`, with a trailing closure for its `Details`. `PageScaffold` puts it, the explainer and the sections in order. `CollapsedLane` is the section-level form of `Details`. All four are in `VeritasMacUI/Components`.
 
 ## Details
 
@@ -225,7 +229,7 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 
 - Backdrop: the window content blurs by `blur-scrim` (8) under a `surface-scrim` layer. Reduce Transparency: no blur, `surface-scrim-opaque`.
 - Card: `surface-raised`, `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
-- Title row 56: `text-title` semibold, leading `space-5`; × as an `.icon` button, 28, trailing `space-4`.
+- Title row 56: `text-title` semibold, leading `space-5`; a long title takes a second line and the row grows; × as an `.icon` button, 28, trailing `space-4`.
 - Body padded `space-5`, scrolls when taller than the space left.
 - Footer 64: buttons trailing, `space-3` apart, Cancel before the primary, `large` size. Its top hairline shows only while the body scrolls under it.
 - Motion: `overlay` for scrim, blur and card; the card rises 8 pt. Reduce Motion: a 150 ms fade.
@@ -298,6 +302,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 - **Page:** centered in the content area, in the place an empty state goes. The toolbar stays, so the person can leave, step the month or switch tabs. The summary goes too: a page either stands behind its figures or shows none.
 - **Card** (a dashboard card, one Forecast chart): the symbol at 15 and the message on one line inside the card at its usual size, with a `ghost` Try Again. The rest of the page stands.
+- **A later page of a register:** the card, two rows (63, which leaves the hairline under them) tall, where the first missing row on screen would be. It stands on the table's own `surface-field`, scrolls with the rows and stops under the header while more of them are missing. The rows around it stay. Nothing asks for the page again until Try Again or the register's next reload.
 - The words come from the error (`content-writer` writes them) and say what happened without a code. Copy Details puts the technical text on the clipboard with no amounts, names or file paths in it.
 - Try Again shows the spinner in the same spot after its 250 ms. If it fails the same way twice, a second line points to Check Budget for Problems….
 - It is never used for "no data" (that is an empty state) or for damage to the file (that is a critical takeover, Takeover dialogs).

@@ -14,11 +14,15 @@ public struct ErrorAlert: Hashable, Identifiable, Sendable {
 		self.offersRetry = offersRetry
 		self.details = details
 	}
+
+	var withoutRetry: ErrorAlert { ErrorAlert(title: title, message: message, details: details) }
 }
 
 /// What was happening when an error arrived, so a Storage failure names it.
 public enum Operation: Hashable, Sendable {
 	case change
+	/// Reading figures the page shows, which changes nothing.
+	case read
 	case open
 	case creating
 	case importing
@@ -35,18 +39,19 @@ public enum ErrorPresentation: Hashable, Sendable {
 	case integrityReport(violations: UInt64)
 	case alert(ErrorAlert)
 
-	public init(_ error: any Error, during operation: Operation = .change) {
+	/// `saved` says whether the person's last change is in the budget, when that's known.
+	public init(_ error: any Error, during operation: Operation = .change, saved: Bool? = nil) {
 		if let error = error as? DocumentError {
 			switch error {
 			case .refused(let message): self = .alert(ErrorAlert(title: DocumentWords.refusedTitle, message: message))
-			case .io(let message): self = .alert(ErrorAlert(title: "Couldn't use a file or folder", message: message))
+			case .io(let message): self = .alert(ErrorAlert(title: "There's a problem with a file or folder", message: message))
 			case .copyOf, .leasedElsewhere, .folderMismatch, .folderNeeded: self = .alert(ErrorAlert(title: error.message))
 			case .renamedFileOnly: self = .alert(ErrorAlert(title: DocumentWords.renameUnfinishedTitle, message: error.message))
 			}
 			return
 		}
 		guard let error = error as? FfiError else {
-			self = .alert(Self.bug(details: String(describing: error)))
+			self = .alert(Self.bug(details: String(describing: error), saved: saved))
 			return
 		}
 		switch error {
@@ -64,18 +69,25 @@ public enum ErrorPresentation: Hashable, Sendable {
 		case .AuditFailed(let violations):
 			self = .integrityReport(violations: violations)
 		case .NotAnActualBudget(let message):
-			self = .alert(ErrorAlert(title: "That file isn't an Actual budget", message: message))
+			self = .alert(ErrorAlert(title: "That file isn't an Actual budget", message: Self.sentence(message)))
 		case .Storage:
 			self = .alert(Self.storage(during: operation))
 		case .Io(let message):
-			self = .alert(ErrorAlert(title: "Couldn't use a file or folder", message: message))
+			self = .alert(ErrorAlert(title: "There's a problem with a file or folder", message: Self.sentence(message)))
 		case .Overflow:
 			self = .inline("That amount is too large.")
 		case .Cancelled:
 			self = .nothing
 		case .Internal(let message):
-			self = .alert(Self.bug(details: message))
+			self = .alert(Self.bug(details: message, saved: saved))
 		}
+	}
+
+	/// The core writes a reason as a clause; on its own it reads as a sentence.
+	public static func sentence(_ reason: String) -> String {
+		guard let first = reason.first else { return reason }
+		let ended = reason.last.map { ".!?…".contains($0) } == true
+		return first.uppercased() + reason.dropFirst() + (ended ? "" : ".")
 	}
 
 	/// The core's own words for an error, for a place that shows it beside the edit.
@@ -85,7 +97,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		switch error {
 		case .NotFound(let entity, let id): return "That item no longer exists, so we couldn't change it."
 		case .Invalid(let message), .NotAnActualBudget(let message), .Storage(let message), .Io(let message), .Internal(let message):
-			return message
+			return sentence(message)
 		default:
 			switch ErrorPresentation(error).withoutField {
 			case .alert(let alert): return alert.title
@@ -107,6 +119,8 @@ public enum ErrorPresentation: Hashable, Sendable {
 		switch operation {
 		case .change:
 			ErrorAlert(title: "Couldn't save that change", offersRetry: true)
+		case .read:
+			ErrorAlert(title: LoadWords.partTitle, message: LoadWords.partMessage, offersRetry: true)
 		case .open:
 			ErrorAlert(title: "Couldn't open this budget", offersRetry: true)
 		case .creating:
@@ -118,7 +132,12 @@ public enum ErrorPresentation: Hashable, Sendable {
 		}
 	}
 
-	private static func bug(details: String) -> ErrorAlert {
-		ErrorAlert(title: "We hit a bug", message: "Copy the details to include them in a bug report.", details: details)
+	private static func bug(details: String, saved: Bool?) -> ErrorAlert {
+		let message = switch saved {
+		case true?: "It happened while we were reading figures, so every change you made before it is in the budget. Copy the details to include them in a bug report."
+		case false?: "The change you just made wasn't saved, and nothing else changed. Copy the details to include them in a bug report."
+		case nil: "Copy the details to include them in a bug report."
+		}
+		return ErrorAlert(title: "We hit a bug", message: message, details: details)
 	}
 }

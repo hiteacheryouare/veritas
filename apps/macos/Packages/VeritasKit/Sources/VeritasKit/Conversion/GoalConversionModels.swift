@@ -19,6 +19,9 @@ public final class TurnIntoGoalModel: Identifiable {
 	public private(set) var problem: String?
 	public private(set) var isSaving = false
 
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
+
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let today: String
 
@@ -36,7 +39,10 @@ public final class TurnIntoGoalModel: Identifiable {
 	public func load() async {
 		let id = categoryID
 		let today = today
-		guard let found = await workspace.report({ try await $0.goalOffer(categoryID: id, today: today) }) else { return }
+		let answer = await workspace.attempt { try await $0.goalOffer(categoryID: id, today: today) }
+		if case .failure(let error)? = answer { failure = LoadFailure(error, loading: .options, after: failure) }
+		guard case .success(let found)? = answer else { return }
+		failure = nil
 		offer = found
 		target = AmountFieldModel(amount: found.target ?? 0, style: workspace.numberStyle, reader: workspace.budgetAmountReader)
 		if found.target == nil { target.type("") }
@@ -92,6 +98,9 @@ public final class TurnIntoEnvelopeModel: Identifiable {
 	public var groupID: String?
 	public private(set) var problem: String?
 
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
+
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let today: String
 
@@ -108,7 +117,13 @@ public final class TurnIntoEnvelopeModel: Identifiable {
 	public func load() async {
 		let id = goalID
 		let today = today
-		offer = await workspace.report { try await $0.envelopeOffer(goalID: id, today: today) }
+		switch await workspace.attempt({ try await $0.envelopeOffer(goalID: id, today: today) }) {
+		case .success(let found):
+			offer = found
+			failure = nil
+		case .failure(let error): failure = LoadFailure(error, loading: .options, after: failure)
+		case nil: break
+		}
 	}
 
 	public var canConfirm: Bool {
