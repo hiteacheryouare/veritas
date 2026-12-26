@@ -71,6 +71,7 @@ struct ReportScreenshotTests {
 		try render(CardGallery(model: gallery, add: { _ in }, customize: { _ in }), named: "card-gallery", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
 		for group in [CardGroup.suggested, .actual] {
 			gallery.group = group
+			for choice in gallery.choices { await gallery.draw(choice) }
 			try render(CardGallery(model: gallery, add: { _ in }, customize: { _ in }), named: "card-gallery-\(group)", size: CGSize(width: Size.dialogLarge, height: 1700))
 		}
 	}

@@ -47,8 +47,10 @@ struct OwnCardBody: View {
 						PartRow(part: part, format: format)
 					}
 				}
-				Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
-				CardNotes(notes: lines, shown: density.lines, more: openReport)
+				if density.showsDates {
+					Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
+					CardNotes(notes: lines, shown: density.lines, more: openReport)
+				}
 			}
 		}
 	}
@@ -65,8 +67,10 @@ struct OwnCardBody: View {
 				CardLead(amount: card.netProfit.amount, spokenLabel: ReportCardWords.netProfit, size: leadSize, format: format, action: desk?.opening(ReportCardWords.netProfit, card.netProfit.count, card.drill(.netProfit)))
 				if density.showsDates { CardDatesLine(dates: card.dates, change: card.change, format: format, judged: true) }
 				IncomeAndExpenses(card: card, format: format, showsBars: density.showsChart, desk: desk)
-				Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
-				CardNotes(notes: lines, shown: density.lines, more: openReport)
+				if density.showsDates {
+					Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
+					CardNotes(notes: lines, shown: density.lines, more: openReport)
+				}
 			}
 		}
 	}
@@ -100,8 +104,10 @@ struct OwnCardBody: View {
 						}
 					}
 				}
-				Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
-				CardNotes(notes: lines, shown: density.lines, more: openReport)
+				if density.showsDates {
+					Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
+					CardNotes(notes: lines, shown: density.lines, more: openReport)
+				}
 			}
 		}
 	}
@@ -177,26 +183,23 @@ struct OwnCardBody: View {
 			ViewThatFits(in: .vertical) {
 				goals(progress, showing: 2 * columns, columns: columns)
 				goals(progress, showing: columns, columns: columns)
+				goals(progress, showing: columns, columns: columns, countsRest: false)
 			}
 		}
 	}
 
-	private func goals(_ progress: GoalsProgressCard, showing most: Int, columns: Int) -> some View {
+	private func goals(_ progress: GoalsProgressCard, showing most: Int, columns: Int, countsRest: Bool = true) -> some View {
 		let shown = Array(progress.goals.prefix(most))
 		return VStack(alignment: .leading, spacing: Spacing.s3) {
-			HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
-				VStack(alignment: .leading, spacing: Spacing.s0) {
-					Text(ReportCardWords.addedThisMonth).foregroundStyle(.textSecondary)
-					Text(format.amount(progress.addedThisMonth)).font(.figures(leadSize, weight: .semibold)).fixedSize()
+			ViewThatFits(in: .horizontal) {
+				HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
+					added(progress)
+					Spacer(minLength: 0)
+					onTrack(progress)
 				}
-				.accessibilityElement(children: .combine)
-				.accessibilityIdentifier("ownCard.added")
-				Spacer(minLength: 0)
-				if progress.dated > 0 {
-					Text(ReportCardWords.onTrack(progress.onTrack, of: progress.dated))
-						.foregroundStyle(.textSecondary)
-						.lineLimit(1)
-						.accessibilityIdentifier("ownCard.onTrack")
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					added(progress)
+					onTrack(progress)
 				}
 			}
 			LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .leading), count: columns), alignment: .leading, spacing: Spacing.s3) {
@@ -204,12 +207,31 @@ struct OwnCardBody: View {
 					GoalMark(goal: goal, format: format, action: desk.map { desk in { desk.workspace.go(to: .goal(id: goal.id), arrival: .drill) } })
 				}
 			}
-			if progress.goals.count > shown.count {
+			if countsRest, progress.goals.count > shown.count {
 				Text(ReportCardWords.more(progress.goals.count - shown.count))
 					.foregroundStyle(.textSecondary)
 			}
 		}
 		.font(.text(.body))
+	}
+
+	private func added(_ progress: GoalsProgressCard) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
+			Text(ReportCardWords.addedThisMonth).foregroundStyle(.textSecondary)
+			Text(format.amount(progress.addedThisMonth)).font(.figures(leadSize, weight: .semibold))
+		}
+		.fixedSize()
+		.accessibilityElement(children: .combine)
+		.accessibilityIdentifier("ownCard.added")
+	}
+
+	@ViewBuilder private func onTrack(_ progress: GoalsProgressCard) -> some View {
+		if progress.dated > 0 {
+			Text(ReportCardWords.onTrack(progress.onTrack, of: progress.dated))
+				.foregroundStyle(.textSecondary)
+				.fixedSize()
+				.accessibilityIdentifier("ownCard.onTrack")
+		}
 	}
 }
 
