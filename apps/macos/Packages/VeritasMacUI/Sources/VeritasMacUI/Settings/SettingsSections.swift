@@ -354,7 +354,6 @@ struct NudgesSettingsView: View {
 						.onChange(of: experience) { DetailsKind.forgetChoices() }
 					}
 					.settingsTarget("nudges.experience")
-					.onChange(of: experience) { DetailsKind.forgetChoices() }
 				}
 				Text(experience.detail)
 					.font(.text(.caption))

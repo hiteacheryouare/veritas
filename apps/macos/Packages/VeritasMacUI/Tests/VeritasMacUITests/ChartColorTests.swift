@@ -23,7 +23,7 @@ struct ChartColorTests {
 	}
 
 	/// ST-9.8's graph can start years ago, so "Mar 4" alone would read as this year.
-	@Test func theBalanceGraphNamesTheYearsWhenItsEndsAreInDifferentOnes() {
+	@MainActor @Test func theBalanceGraphNamesTheYearsWhenItsEndsAreInDifferentOnes() {
 		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
 		#expect(BalanceGraph.ends(from: "2021-03-04", to: "2026-12-26") == ("Mar 4, 2021", "Dec 26, 2026"))
 		#expect(BalanceGraph.ends(from: "2026-03-04", to: "2026-12-26") == ("Mar 4", "Dec 26"))
