@@ -64,7 +64,7 @@ final class AppWindowProbe {
 	let screen: NSRect
 	private let toolbar: ToolbarAccessibility
 
-	init(width: CGFloat) async throws {
+	init(width: CGFloat, splash: LaunchSplash? = nil) async throws {
 		UserDefaults.standard.register(defaults: ["VeritasStub": "open"])
 		let stub = StubLaunch.current
 		var registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
@@ -75,7 +75,7 @@ final class AppWindowProbe {
 		let id = "app-window-ask-\(UUID().uuidString)"
 		let scene = NSHostingSceneRepresentation {
 			WindowGroup(id: id) {
-				WorkspaceWindow()
+				WorkspaceWindow(splash: splash)
 					.environment(AssistantSettings())
 					.background(CatchWindow(catcher: catcher))
 			}

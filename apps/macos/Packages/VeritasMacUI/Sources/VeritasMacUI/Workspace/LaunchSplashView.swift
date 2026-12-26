@@ -87,20 +87,22 @@ struct LaunchSplashView: View {
 		}
 	}
 
-	/// The window's content has only just been built, so the logo waits at least
-	/// a frame for it to reach the screen before moving. The sidebar may not have
-	/// reported where its lockup is yet, so it waits a few frames more for that
-	/// rather than aim at nothing. The splash goes only once the spring has
-	/// settled on the landing, so the still lockup takes over without a jump.
+	/// The window's content has only just been built, and building it holds up
+	/// the main thread, so the logo stays still until the lockup it lands on has
+	/// stopped moving and frames arrive on time again. The splash goes only once
+	/// the spring has settled on the landing, so the still lockup takes over
+	/// without a jump.
 	private func handOff() {
 		Task { @MainActor in
-			var frames = 0
+			var calm = HandoffCalm()
 			repeat {
+				let slept = ContinuousClock.now
 				try? await Task.sleep(for: .milliseconds(17))
-				frames += 1
-			} while measuredLanding == nil && frames < 7 && splash.stage == .handingOff
+				calm.frame(took: ContinuousClock.now - slept, landing: measuredLanding)
+			} while !calm.isReady && splash.stage == .handingOff
 			guard splash.stage == .handingOff else { return }
 			target = measuredLanding
+			splash.handoffStarted(toward: measuredLanding?.frame)
 			Motion.perform(.morph, completionCriteria: .removed) {
 				handoff = 1
 			} completion: {
@@ -268,6 +270,30 @@ private struct SplashFrame: View, Animatable {
 		case .appear: LaunchLockup(style: .appear, progress: progress, capHeight: capHeight)
 		case .fade: VeritasLockup(capHeight: capHeight).opacity(progress)
 		}
+	}
+}
+
+/// Tells when the logo can start its move.
+struct HandoffCalm {
+	/// Frames in a row that came on time with the landing in one place.
+	private var calm = 0
+	private var frames = 0
+	private var landing: LaunchSplashView.Landing?
+
+	static let lateFrame = Duration.milliseconds(50)
+	static let settledFrames = 3
+	/// How long a calm window gets to say where its lockup is. A collapsed sidebar never does.
+	static let unmeasuredFrames = 12
+	static let limit = 60
+
+	mutating func frame(took duration: Duration, landing measured: LaunchSplashView.Landing?) {
+		frames += 1
+		calm = duration < Self.lateFrame && measured == landing ? calm + 1 : 0
+		landing = measured
+	}
+
+	var isReady: Bool {
+		frames >= Self.limit || calm >= (landing == nil ? Self.unmeasuredFrames : Self.settledFrames)
 	}
 }
 

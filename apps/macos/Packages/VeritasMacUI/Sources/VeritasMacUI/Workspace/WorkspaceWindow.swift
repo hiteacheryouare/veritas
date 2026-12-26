@@ -25,7 +25,7 @@ struct WorkspaceWindow: View {
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@State private var takeovers = TakeoverCenter()
 	@State private var toasts = ToastCenter()
-	@State private var splash = LaunchEnvironment.launchSplash()
+	@State private var splash: LaunchSplash?
 	@State private var emptyLockup: CGRect?
 	@State private var sidebarLockup: CGRect?
 	@SceneStorage("destination") private var storedDestination = Destination.start
@@ -39,6 +39,14 @@ struct WorkspaceWindow: View {
 	private var tagColorSetter: ((String, String?) -> Void)? {
 		guard model.readOnly == nil else { return nil }
 		return { tag, color in Task { await model.setTagColor(tag, color) } }
+	}
+
+	init() {
+		self.init(splash: LaunchEnvironment.launchSplash())
+	}
+
+	init(splash: LaunchSplash?) {
+		_splash = State(initialValue: splash)
 	}
 
 	/// Set outside every sheet and popover the window presents, so they get it too.
@@ -59,7 +67,8 @@ struct WorkspaceWindow: View {
 
 	@ViewBuilder private var window: some View {
 		@Bindable var model = model
-		Group {
+		// A modifier on an if/else belongs to each branch, so an overlay here would start over when the budget replaces the blank window.
+		ZStack {
 			if let flow = model.onboarding {
 				OnboardingView(
 					flow: flow,
@@ -84,10 +93,9 @@ struct WorkspaceWindow: View {
 					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
 				)
 			}
-		}
-		.overlay {
 			if let splash, splash.isShown {
 				LaunchSplashView(splash: splash, landing: landing)
+					.transition(.identity)
 			}
 		}
 		.workspaceMinimumSize()
