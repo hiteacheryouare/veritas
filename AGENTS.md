@@ -53,6 +53,12 @@ Branches: work happens on `ws/<name>` branches and merges into `dev` with a merg
 - **Automation:** a rule, or a transaction scheduled for later. An Actual schedule becomes a bill, a paycheck or a scheduled transaction.
 - **Archive:** hide without touching history.
 - **Debt paydown:** the principal part of a debt payment.
+- **Wallet:** the page for every card you carry.
+- **Card:** something in the Wallet. It is an account, or a face on one.
+- **Gift card:** a card with its own balance that you spend down.
+- **Transit card:** a card you reload and spend with one provider.
+- **Put away:** close a used-up card. History stays and it can come back.
+- **Set aside:** budget kept for what is on a card. Not a transaction.
 - **Magic Money:** every AI feature in one place: connecting an AI app, and Suggestions.
 - **Suggestions:** changes an AI app sends back, which the person approves or dismisses.
 - **Wrapped:** the year-end story of a budget.
