@@ -151,19 +151,20 @@ Onboarding asks what a typical paycheck deposits, how often, and optionally the 
     - **Words.** The strings live in `BillWords` and belong to the content writer (2026-12-26). This rule fixes what each notice must and must not tell the person, not its words.
     - **Which notice.** The core reports two things from the saved bill, and the app picks from the pair. One is whether it is set to post itself (`posts_transaction`). The other is its account: **open** (live and not closed), **not chosen** (the rule names none), **deleted** (deleted or missing from the budget) or **closed**.
 
-      | Case | Set to post itself | Account | Posts itself | Forecast | Mark Received and Post Today |
+      | Case | Set to post itself | Account | Posts itself | Forecast | Mark Received, Post Today and Post for |
       |---|---|---|---|---|---|
       | A | no | open | no | expects it | accepted |
       | B | yes | open | yes | expects it | accepted |
       | C | either | not chosen | no | leaves it out | refused |
-      | D | no | deleted or closed | no | expects it | refused if deleted, accepted if closed |
-      | E | yes | deleted or closed | no | expects it | refused if deleted, accepted if closed |
+      | D | no | deleted or closed | no | expects it | refused |
+      | E | yes | deleted or closed | no | expects it | refused |
 
     - **A.** Must say: mark it Received when the money arrives, and a deposit typed in by hand is counted twice in the forecast unless its payee, account, date and amount match this bill's. Must not offer or suggest auto-post: income is never posted on a guess (rule 7).
     - **B** (Auto-posting, BL-6). Must say: Veritas adds the deposit itself on its date, at the scheduled amount, so the person should not type it in as well, which would put a second deposit in the register. If the bank's amount differs, they correct the added transaction. Must not tell them to mark it Received, or call an About or Between amount exact.
     - **C.** Must say: the bill has no account and needs one, the forecast leaves it out until then, and until then we can't add it or record it as received. Must not say the forecast expects it or that a typed deposit counts twice, that we will add it, or to mark it Received. Nor that the forecast expects no pay at all: unlinked Wages deposits can still give Wages a history baseline.
-    - **D.** Must say: the bill has no open account, choosing one fixes that, the forecast still expects the deposit, and one typed into another account is counted on top of it until the bill uses that account. Must not say we add it, mention automatic posting, or tell them to mark it Received. Must not say it can't be marked Received or added by hand, which is false for a closed account.
-    - **E.** Everything in D except the ban on automatic posting, and must say: we won't add it **automatically** while the account isn't open. Must not say only "we can't add it": Post Today and Mark Received still add it to a closed account. It is the automatic posting that stops.
+    - **D.** Must say: the bill has no open account, choosing one fixes that, the forecast still expects the deposit, and one typed into another account is counted on top of it until the bill uses that account. May say we can't add it or record it as received until it has an open account (BL-6 rule 11). Must not say we add it or will add it, mention automatic posting, or tell them to mark it Received or use Post Today before an open account is chosen. Must not say a deposit can't be typed into the register.
+    - **E.** Everything in D except the ban on automatic posting, and must say: we won't add it while the account isn't open. That covers automatic posting, Mark Received, Post Today and Post for. Must not say or imply that only the automatic posting stops, or that they can still add it from the bill.
+    - **The other side of a transfer.** The case is picked from the bill's own account. A transfer bill whose other account is closed is also refused Mark Received, Post Today and Post for (BL-6 rule 11), whatever the table says for its own account. When that bill is set to post itself and its own account is open, the daily run still posts it.
     - **Why the forecast differs.** FC-2 cannot read a schedule with no account, so it projects none of it. It does not check whether a named account is still open, so it projects a bill on a closed or deleted one.
     - **Not shown** on an expense bill, on an ended or completed bill, or in the Bills list rows.
 14. **What a Received row is.** Received (the core's `MarkPaid` command) posts one row of the About amount, net, in Wages, uncleared, to the deposit account. It carries no withholding children. It is **not** the gross-with-splits paycheck of CLS-10, so it carries `w2_income` at the net figure and the withholding categories get nothing. It is right for cash and To Budget (money that arrived is money to assign) and it understates wages and taxes withheld for tax reports. This is a known limit and product question 2.
@@ -240,7 +241,7 @@ Three figures at the top of Bills, and the amounts on the cards under them: **Le
 - **Active.** Not tombstoned and not `completed`. Actual stores Pause and End as `completed`, so both are inactive.
 - **Linked row.** A live row (CLS-1's view: not tombstoned, and no child of a tombstoned parent) with a `schedule` value.
 - **Paid window start.** The occurrence date, or 2 days earlier when the date condition is not `is` and the bill does not auto-post (`reference/actual/packages/loot-core/src/shared/schedules.ts:90-102`).
-- **Auto-posting.** `posts_transaction` is set and the bill has a live account. A closed account does not post: Actual's service skips it (`server/schedules/app.ts:687-695`).
+- **Auto-posting.** `posts_transaction` is set and the bill's own account is live and open. A bill on a closed account does not post: Actual's service skips it (`server/schedules/app.ts:687-695`). A transfer into a closed account still posts (rule 11).
 - **Direction.** Exactly one of **Out**, **In** or **Move** (rule 3).
 - **Amounts.** Integer minor units. Figures and card amounts are magnitudes (positive). Sums use checked addition and fail with `Overflow`. Nothing is divided or rounded.
 
@@ -318,7 +319,7 @@ Three figures at the top of Bills, and the amounts on the cards under them: **Le
    - Example: a gym bill has -4500 dated Oct 5 and a linked refund of +1200 dated Oct 20, and is then ended. It says last paid **4500** on **Oct 5**, never 1200 on Oct 20.
 
 10. **A post pays the date on the card, once** (Fred, 2026-12-26). Post Today, Post for {date} and Mark Paid (Mark Received) send `occurrence`: the date the card shows, which is the schedule's first unpaid date (rule 2).
-    - **Refused, writing nothing** (no row, no payee, no next date), when `occurrence` is not the first unpaid date at that moment, or the schedule has none. The message must say nothing was added and that this date is no longer waiting. It must not claim the date was paid, because a skip or an edit moves it too. Posting a bill with no account, or a deleted one, is also refused, never a silent no-op.
+    - **Refused, writing nothing** (no row, no payee, no next date), when `occurrence` is not the first unpaid date at that moment, or the schedule has none. The message must say nothing was added and that this date is no longer waiting. It must not claim the date was paid, because a skip or an edit moves it too. Posting a bill with no account, or a deleted one, is also refused, never a silent no-op. So is posting into a closed account (rule 11).
     - **The post acts on `occurrence`**, wherever Actual's logic reads the stored next date. The two differ while a paid date waits for the daily run. If `occurrence` is after today, the next date moves to the date after `occurrence`, or the schedule completes when none follows. If `occurrence` is today or earlier and the row is dated before its paid window start, the same happens, for the last date of a repeat too. Otherwise the row covers it and nothing moves. The row's date here is the date it is written with: one of the person's own rules can move the date Post Today or Post for gave it, while Mark Paid's typed date wins over rules.
     - **Row date.** Post Today: today. Post for {date}: `occurrence`. Mark Paid: the typed date.
     - **So every successful post leaves `occurrence` no longer unpaid**, and a repeated click is refused. Paying two dates ahead on one day still works: the card shows the next date, and that request names it.
@@ -336,6 +337,26 @@ Three figures at the top of Bills, and the amounts on the cards under them: **Le
     | The same request again | refused | Feb 24 | 13000 |
 
     With example 3's Cleaner, Post for Dec 3 writes -8000 dated Dec 3. Dec 10 and 17 drop (rule 2.2) and the card shows Dec 24. Sending `occurrence` Dec 3 again is refused. Post Today with `occurrence` Dec 24 then writes -8000 dated Dec 24 without asking: Paid in December is **16000** and Left to pay is **8000** (Dec 31).
+
+11. **A person's own post never writes into a closed account** (Fred; decided by Ryan, 2026-12-26). Mark Paid (Mark Received), Post Today and Post for {date} are refused when the bill's own account is closed, or when the other side of a transfer it would write is closed.
+    - **Refused means nothing is written:** no row, no other leg, no payee, no next date, no completion and no undo step.
+    - **The other side is read from the row that would be written,** after the person's own rules have run. A rule that changes the payee away from the closed account lets the post through. A split line that transfers to a closed account refuses the whole post.
+    - **The message** tells the person to choose an open account or end the bill (the words belong to the content writer). The date stays unpaid, in Left to pay or Still coming in as rule 4 counts it.
+    - **The daily run doesn't change.** It still skips a bill whose own account is closed, and still posts a transfer into a closed account, as Actual does.
+    - **Not blocked:** undo, skip, edit, pause, end, resume, File As and delete.
+    - **A payment made before the account closed** is typed in the register. It clears the date only if it is linked to the bill (BL-5 rule 13).
+    - **Differs from Actual on purpose.** Actual's Post transaction stops only for a missing account, so it writes into a closed one (`server/schedules/app.ts:596-620`). A closed account is one the person has said is finished, and a row added there changes its balance where they are unlikely to look. The file format and the budget math don't change.
+
+    Example (cents, today = Thursday 2026-12-24, horizon 2026-12-31). Storage is exact -8900, monthly, next date Dec 28, on Old Checking, which is closed. Set aside is exact -25000, monthly, next date Dec 28, a transfer from Checking to Old Savings, which is closed.
+
+    | Request or event | Result | Left to pay takes | Paid in December |
+    |---|---|---|---|
+    | Storage: Mark Paid, Post Today or Post for Dec 28 | refused, nothing written | 8900 | 0 |
+    | Set aside, manual: the same three | refused, neither leg written | 25000 | 0 |
+    | Set aside, set to post itself, daily run on Dec 28 | Checking -25000 and Old Savings +25000 | 0 | 25000 |
+    | Storage moved to open Checking, then Post Today | one row -8900 on Checking | 0 | 8900 |
+
+    Each row takes its own bill alone. In the last row, Post Today on Dec 24 also moves the next date to Jan 28, because Dec 28 is after today (rule 10).
 
 ### Core changes this needs
 

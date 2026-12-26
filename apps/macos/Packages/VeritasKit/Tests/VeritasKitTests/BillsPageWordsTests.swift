@@ -104,8 +104,8 @@ struct BillsPageWordsTests {
 				for text in [stopped, waiting] {
 					#expect(text.contains("forecast still expects") && text.contains("twice") && !text.contains("Mark Received"))
 				}
-				#expect(stopped.contains("automatically"), "only the automatic posting stops: Post Today still adds it to a closed account")
-				#expect(!waiting.contains("automatically") && !waiting.contains("add"))
+				#expect(stopped == waiting, "neither the automatic posting nor the buttons add it while its account is closed or deleted")
+				#expect(stopped.contains("can't add") && !stopped.contains("We add"))
 			}
 		}
 	}

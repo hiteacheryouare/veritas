@@ -7591,3 +7591,139 @@ fn a_post_asked_for_twice_is_written_once() {
 	assert!(session.perform(request).is_err());
 	assert_eq!(posted("paycheck"), once);
 }
+
+/// BL-6 rule 11 (Ryan, 2026-12-26): nothing a person posts goes into a closed
+/// account, and everything else about its bills still works.
+#[test]
+fn a_bill_on_a_closed_account_is_refused_whole_and_can_still_be_managed() {
+	const TODAY: &str = "2026-11-13";
+	let scratch = Scratch::new("closed-account");
+	let base = household_base(&scratch);
+	let session = import(&scratch, &base, "budget");
+	see(&session, TODAY);
+	let named = |name: &str| {
+		let accounts = session.accounts().unwrap().accounts;
+		accounts.into_iter().find(|a| a.name == name).unwrap().id
+	};
+	let savings = named("Savings");
+	let state = || {
+		let accounts = session.accounts().unwrap().accounts;
+		let totals: Vec<_> = accounts.iter().map(|account| account.total).collect();
+		(
+			totals,
+			session.bills(TODAY.to_owned()).unwrap(),
+			session.bills_overview(TODAY.to_owned()).unwrap(),
+			session.state().unwrap().undo_name,
+		)
+	};
+	let asks = |id: &str| {
+		let occurrence = waiting(&session, id, TODAY);
+		let post = |dated_today| Command::PostBillNow {
+			bill_id: id.to_owned(),
+			occurrence: occurrence.clone(),
+			dated_today,
+		};
+		[
+			post(true),
+			post(false),
+			Command::PayBill {
+				bill_id: id.to_owned(),
+				occurrence: occurrence.clone(),
+				amount: -7_300,
+				date: TODAY.to_owned(),
+			},
+		]
+	};
+	let refused = |id: &str, says: &str| {
+		let before = state();
+		for ask in asks(id) {
+			let answer = session.perform(ask);
+			assert!(
+				matches!(&answer, Err(FfiError::Invalid { message }) if message.contains(says)),
+				"{id}: {answer:?}"
+			);
+		}
+		assert_eq!(state(), before, "{id}: nothing written, no undo step");
+	};
+	let close = |account: &str, into: &str| {
+		perform(
+			&session,
+			Command::CloseAccount {
+				account_id: account.to_owned(),
+				transfer_to_account_id: Some(into.to_owned()),
+				category_id: None,
+			},
+		);
+	};
+
+	// The other side of the transfer.
+	close(&savings, CHECKING);
+	refused("savings", "to or from a closed account");
+	session.undo().unwrap();
+
+	// The bill's own.
+	close(CHECKING, &savings);
+	refused("power", "Its account is closed");
+
+	let next = |id: &str| bill_on(&session, id, TODAY).next_date;
+	let before = next("power");
+	perform(
+		&session,
+		Command::SkipBill {
+			bill_id: "power".to_owned(),
+		},
+	);
+	assert_ne!(next("power"), before);
+	session.undo().unwrap();
+	assert_eq!(next("power"), before);
+
+	for filing in [BillFiling::Scheduled, BillFiling::Bill] {
+		perform(
+			&session,
+			Command::FileBill {
+				bill_id: "power".to_owned(),
+				filing,
+			},
+		);
+		assert_eq!(bill_on(&session, "power", TODAY).filing, filing);
+	}
+	for stop in [
+		Command::PauseBill {
+			bill_id: "power".to_owned(),
+		},
+		Command::EndBill {
+			bill_id: "power".to_owned(),
+		},
+	] {
+		perform(&session, stop);
+		perform(
+			&session,
+			Command::ResumeBill {
+				bill_id: "power".to_owned(),
+			},
+		);
+		assert_eq!(
+			bill_on(&session, "power", TODAY).state,
+			veritas_ffi::BillState::Active
+		);
+	}
+
+	// Choosing an open account is one way out the message gives.
+	let mut draft = bill_on(&session, "power", TODAY).draft.unwrap();
+	draft.account_id = Some(savings);
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id: "power".to_owned(),
+			bill: draft,
+		},
+	);
+	let [post_today, ..] = asks("power");
+	perform(&session, post_today);
+	assert_eq!(
+		bill_on(&session, "power", TODAY).last_paid_date.as_deref(),
+		Some(TODAY)
+	);
+	session.undo().unwrap();
+	assert_eq!(bill_on(&session, "power", TODAY).last_paid_date, None);
+}

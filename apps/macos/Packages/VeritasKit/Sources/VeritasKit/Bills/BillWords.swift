@@ -12,11 +12,7 @@ public enum BillWords {
 		case .notChosen:
 			return "This \(noun) has no account. Until you choose one, the forecast leaves it out, and we can't add it or record it as received."
 		case let problem?:
-			let isClosed = problem == .closed
-			let why = bill.autoPost
-				? "We won't add this \(noun) automatically while its account is \(isClosed ? "closed" : "deleted")"
-				: "This \(noun)'s account \(isClosed ? "is closed" : "was deleted")"
-			return "\(why), so choose an open one below. The forecast still expects the \(noun), and one you type into another account is counted twice until you choose that account here."
+			return "This \(noun)'s account \(problem == .closed ? "is closed" : "was deleted"), so we can't add it or record it as received until you choose an open one below. The forecast still expects the \(noun), so one you type into another account is counted twice until you choose that account here."
 		case nil:
 			break
 		}
