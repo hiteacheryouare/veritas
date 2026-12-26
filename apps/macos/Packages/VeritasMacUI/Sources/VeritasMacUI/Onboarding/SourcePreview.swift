@@ -21,7 +21,7 @@ struct SourcePreview: View {
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
 		}
-		.padding(Spacing.s6)
+		.previewInset()
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 	}
@@ -165,8 +165,7 @@ private struct SampleEnvelopes: View {
 
 /// The rows of a bank file landing in an account, one after another.
 private struct SampleRegister: View {
-	@Environment(\.accessibilityReduceMotion) private var reduceMotion
-	@State private var landed = 0
+	@State private var hasLanded = false
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
@@ -189,17 +188,11 @@ private struct SampleRegister: View {
 				.overlay(alignment: .bottom) {
 					Rectangle().fill(Color.separator).frame(height: 1)
 				}
-				.opacity(index < landed || reduceMotion ? 1 : 0)
-				.motion(.settle, value: landed)
+				.opacity(hasLanded ? 1 : 0)
+				.motion(.staged(2 * index), value: hasLanded)
 			}
 		}
-		.task {
-			guard !reduceMotion else { return }
-			for count in 1...SampleBudget.amounts.count {
-				try? await Task.sleep(for: .milliseconds(70))
-				landed = count
-			}
-		}
+		.onAppear { hasLanded = true }
 	}
 }
 

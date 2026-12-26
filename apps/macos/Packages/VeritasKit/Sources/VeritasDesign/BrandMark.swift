@@ -46,6 +46,7 @@ public struct LatticeLockup: View {
 	public static let aspectRatio = LatticeArtwork.viewBox.width / LatticeArtwork.viewBox.height
 
 	@Environment(\.colorScheme) private var colorScheme
+	@Environment(\.colorSchemeContrast) private var contrast
 
 	public init() {}
 
@@ -54,7 +55,7 @@ public struct LatticeLockup: View {
 			LatticePart(path: Self.rosette)
 			LatticePart(path: Self.letters)
 			LatticePart(path: Self.ampersand)
-				.opacity(colorScheme == .dark ? 0.75 : 0.4)
+				.opacity(contrast == .increased ? 1 : colorScheme == .dark ? 0.75 : 0.4)
 		}
 		.aspectRatio(Self.aspectRatio, contentMode: .fit)
 		.accessibilityElement()

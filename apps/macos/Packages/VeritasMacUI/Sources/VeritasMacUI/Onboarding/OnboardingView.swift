@@ -13,9 +13,6 @@ struct OnboardingView: View {
 	var isCovered = false
 	/// Where the lockup draws, for the launch logo to land on.
 	var lockupMoved: (CGRect) -> Void = { _ in }
-	@State private var titleBarHeight: CGFloat = 0
-	@State private var isWide = false
-	@Environment(\.colorScheme) private var colorScheme
 
 	var body: some View {
 		SplitQuestion {
@@ -24,15 +21,7 @@ struct OnboardingView: View {
 			OnboardingPreviewPane(flow: flow, isCovered: isCovered)
 		}
 		.background(Color.surfaceWindow.ignoresSafeArea())
-		.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBarHeight = $0 }
-		.onGeometryChange(for: Bool.self) { $0.size.width >= OnboardingLayout.twoPaneMinimum } action: { isWide = $0 }
-		.overlay(alignment: .topTrailing) {
-			closeButton
-				.environment(\.colorScheme, flow.step == .hello && isWide ? .dark : colorScheme)
-				.padding(.top, titleBarHeight >= Size.control ? (titleBarHeight - Size.control) / 2 : Spacing.s4)
-				.padding(.trailing, Spacing.s4)
-				.ignoresSafeArea(edges: .top)
-		}
+		.closes(isOnBrand: flow.step == .hello, isDisabled: flow.entry == .bringing ? flow.isWaitingForBudget : flow.isBusy, action: flow.close)
 		.environment(\.onboardingBack, OnboardingBack(isEnabled: flow.canGoBack) {
 			Task { await flow.goBack() }
 		})
@@ -69,11 +58,6 @@ struct OnboardingView: View {
 					.accessibilityIdentifier("onboarding.problem")
 			}
 		}
-	}
-
-	private var closeButton: some View {
-		CloseButton(action: flow.close)
-			.disabled(flow.isBusy && flow.entry != .bringing)
 	}
 
 	static func spokenTitle(_ step: OnboardingFlow.Step, source: OnboardingFlow.Source) -> String {

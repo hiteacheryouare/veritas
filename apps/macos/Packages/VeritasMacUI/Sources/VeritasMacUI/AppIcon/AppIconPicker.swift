@@ -102,6 +102,11 @@ struct AppIconPicker: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
+			Text(AppIconWords.note)
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(.bottom, Spacing.s4)
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				ForEach(AppIconCategory.allCases) { category in
 					section(category)
@@ -130,7 +135,7 @@ struct AppIconPicker: View {
 				.font(.text(.body))
 				.foregroundStyle(.textPrimary)
 				.accessibilityIdentifier("settings.appIcon.name")
-				.padding(.top, Spacing.s3)
+				.padding(.top, Spacing.s5)
 			Text(AppIconWords.basis(shown) ?? "")
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
@@ -138,15 +143,13 @@ struct AppIconPicker: View {
 				.accessibilityIdentifier("settings.appIcon.basis")
 				.accessibilityHidden(AppIconWords.basis(shown) == nil)
 				.padding(.top, Spacing.s1)
-			Text(AppIconWords.note)
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
-				.padding(.top, Spacing.s1)
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(AppIconWords.title)
-		.onChange(of: stored) { dock.apply() }
+		.onChange(of: stored) {
+			pointedAt = nil
+			dock.apply()
+		}
 	}
 
 	/// As many whole cells as fit. A row is never stretched to fill.
@@ -179,6 +182,8 @@ struct AppIconPicker: View {
 				}
 			}
 			.fixedSize(horizontal: true, vertical: false)
+			// The ring's room, so the tiles line up with their heading.
+			.padding(.leading, -Spacing.s0)
 		}
 		.settingsTarget(category.settingsTarget)
 		.accessibilityElement(children: .contain)

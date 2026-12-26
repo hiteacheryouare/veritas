@@ -27,6 +27,7 @@ struct LessonView: View {
 	let isReplay: Bool
 	let finish: () -> Void
 	@Environment(\.showsOnePane) private var showsOnePane
+	@State private var isPointing = false
 
 	private static let money = LessonBoardView.money
 	/// What the choice did, scrolled into view in a short window.
@@ -50,6 +51,7 @@ struct LessonView: View {
 			.motionTransition(.fade)
 		}
 		.motion(.fast, value: lesson.step)
+		.onChange(of: lesson.step) { isPointing = false }
 		.task { await lesson.begin() }
 		.onChange(of: lesson.scene) { _, scene in announce(scene) }
 	}
@@ -66,7 +68,7 @@ struct LessonView: View {
 			}
 		} actions: {
 			if lesson.isLastStep, let article = LearnArticle.zeroSumBudgeting {
-				Link(LearnArticle.linkTitle, destination: article)
+				Link(LessonWords.readMore, destination: article)
 					.buttonStyle(.ghost)
 					.controlSize(.regular)
 					.accessibilityIdentifier("onboarding.lesson.learn")
@@ -77,7 +79,7 @@ struct LessonView: View {
 					.accessibilityIdentifier("onboarding.lesson.skip")
 			}
 			Button(nextTitle, action: goOn)
-				.primaryAction()
+				.primaryAction(takesReturn: !isPointing)
 				.disabled(lesson.choice == nil && !lesson.isUnavailable)
 				.accessibilityIdentifier("onboarding.continue")
 		}
@@ -85,7 +87,7 @@ struct LessonView: View {
 
 	private var choices: some View {
 		AnswerGroup(
-			LessonWords.headline(lesson.step), answers: lesson.options, chosen: lesson.choice, columns: 1, asksToConfirm: true,
+			LessonWords.headline(lesson.step), answers: lesson.options, chosen: lesson.choice, columns: 1, asksToConfirm: true, isPointing: $isPointing,
 			choose: { choice in Task { await lesson.pick(choice) } }
 		) { choice in
 			AnswerTile(
@@ -105,7 +107,7 @@ struct LessonView: View {
 					.accessibilityIdentifier("onboarding.lesson.consequence")
 				Text(LessonWords.idea(lesson.step))
 					.fontWeight(.semibold)
-					.foregroundStyle(.accent)
+					.foregroundStyle(.textPrimary)
 					.accessibilityIdentifier("onboarding.lesson.idea")
 				if lesson.isLastStep {
 					LookBack(choices: lesson.choices)

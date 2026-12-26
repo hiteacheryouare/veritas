@@ -122,6 +122,8 @@ public final class OnboardingFlow: Identifiable {
 	public private(set) var backupFolder: URL?
 	/// Whether this flow asks for a backup folder: the Mac has none yet.
 	public let asksForBackupFolder: Bool
+	/// Another window can answer it meanwhile, and a step can't leave the path while it shows.
+	private let asksExperience: Bool
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let library: any BudgetLibrary
@@ -146,6 +148,7 @@ public final class OnboardingFlow: Identifiable {
 		self.library = library
 		setup = NewBudgetSetup(library: library, preferredCurrencyCode: preferredCurrencyCode)
 		sources = Self.sources(offeringBankFile: offersBankFile)
+		asksExperience = workspace.asksExperience
 		asksForBackupFolder = entry != .finishSetup && entry != .bringing && !workspace.hasBackupFolder
 		step = switch entry {
 		case .firstLaunch, .newBudget: .hello
@@ -207,7 +210,7 @@ public final class OnboardingFlow: Identifiable {
 		var path: [Step] = [.hello, .source]
 		let backups: [Step] = asksForBackupFolder ? [.backups] : []
 		if isImport {
-			let experience: [Step] = workspace.asksExperience ? [.experience] : []
+			let experience: [Step] = asksExperience ? [.experience] : []
 			return path + [.importFile] + experience + backups + [.ready]
 		}
 		path.append(.experience)
@@ -316,10 +319,12 @@ public final class OnboardingFlow: Identifiable {
 	/// Leaving early. With a budget made, the first assignment is left for the Budget screen.
 	public func close() {
 		if entry == .bringing {
+			guard !isWaitingForBudget else { return }
 			experience = .some
 			return answered()
 		}
 		guard !isBusy else { return }
+		if isImport, step == .experience { choose(experience: .some) }
 		guard hasBudget, entry != .finishSetup else { return finish(.dismissed) }
 		finish(didImport ? .landed : .setUpLater)
 	}

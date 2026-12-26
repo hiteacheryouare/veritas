@@ -37,6 +37,9 @@ struct ExperienceQuestionTests {
 		await flow.advance()
 		#expect(flow.isWaitingForBudget, "answered first, so it waits for the budget")
 		#expect(hints.experienceLevel == .experienced)
+		flow.close()
+		#expect(hints.experienceLevel == .experienced, "closing while it waits keeps the answer")
+		#expect(workspace.onboarding != nil, "and leaves the budget something to arrive behind")
 		gate.open()
 		await importing.value
 		#expect(workspace.onboarding == nil && workspace.phase == .open)
@@ -78,6 +81,61 @@ struct ExperienceQuestionTests {
 		await workspace.openDocument(URL(filePath: "/tmp/budgets/Household.veritas"))
 		#expect(workspace.phase == .open)
 		#expect(workspace.onboarding?.step == .experience)
+	}
+
+	@Test func everyBudgetThePersonChoosesAsksAndOnlyARelaunchDoesNot() async throws {
+		let document = URL(filePath: "/tmp/budgets/Household.veritas")
+		await workspace.restore(document: document)
+		#expect(workspace.phase == .open && workspace.onboarding == nil, "a new window going back to its budget")
+		await workspace.closeBudget()
+		await workspace.restore(document: document, asking: true)
+		#expect(workspace.onboarding?.step == .experience, "a file from Finder that launched Veritas")
+	}
+
+	@Test func openRecentAsks() async throws {
+		workspace.recents.opened(name: "Household", document: URL(filePath: "/tmp/budgets/Household.veritas"))
+		await workspace.switchTo(try #require(workspace.recents.entries.first))
+		#expect(workspace.phase == .open)
+		#expect(workspace.onboarding?.step == .experience)
+	}
+
+	@Test func retryingAFailedOpenAsks() async throws {
+		library.openError = .Storage(message: "disk full")
+		await workspace.openDocument(URL(filePath: "/tmp/budgets/Household.veritas"))
+		#expect(workspace.alert?.offersRetry == true && workspace.onboarding == nil)
+		library.openError = nil
+		await workspace.retryFailedAction()
+		#expect(workspace.phase == .open)
+		#expect(workspace.onboarding?.step == .experience)
+	}
+
+	/// Try Again on a failure the person has moved on from would import the old file over the new budget.
+	@Test func aFailureDoesNotFollowThePersonIntoWhateverTheyDoNext() async throws {
+		let ways: [(String, (WorkspaceModel) async -> Void)] = [
+			("another budget", { await $0.openDocument(URL(filePath: "/tmp/budgets/Other.veritas")) }),
+			("a new budget", { $0.startNewBudget() }),
+			("Open Budget", { $0.showOpenPicker() }),
+			("the lesson", { $0.replayLesson() })
+		]
+		for (name, goOn) in ways {
+			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+			library.importError = .Storage(message: "disk full")
+			await workspace.importActualZip(zip)
+			#expect(workspace.alert != nil)
+			library.importError = nil
+			let imported = library.imported.count
+			await goOn(workspace)
+			#expect(workspace.alert == nil, Comment(rawValue: name))
+			await workspace.retryFailedAction()
+			#expect(library.imported.count == imported, "\(name): nothing left to retry")
+		}
+	}
+
+	@Test func theFirstScreenForgetsItsChoiceOnceABudgetOpens() async throws {
+		workspace.start(from: .actual)
+		#expect(workspace.chosenSource == .actual, "kept while the panel is up, and if it's cancelled")
+		await workspace.importActualZip(zip)
+		#expect(workspace.chosenSource == nil, "so after Close Budget, Return opens the newest recent again")
 	}
 
 	@Test func aYnabImportAsksWhileTheBudgetIsMade() async throws {

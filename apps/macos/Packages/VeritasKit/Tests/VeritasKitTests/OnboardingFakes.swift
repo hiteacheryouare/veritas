@@ -167,6 +167,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var removalError: FfiError?
 	@Guarded private(set) var removed: [String] = []
 	@Guarded var importError: FfiError?
+	@Guarded var openError: FfiError?
 	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
 	@Guarded var importGate: ImportGate?
 	/// Handed to the next budget this library opens, so a test can act while it is open but not yet taken.
@@ -178,7 +179,10 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)
 	}
 
-	func open(document: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession {
+		if let openError { throw openError }
+		return session
+	}
 
 	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		if let importError { throw importError }

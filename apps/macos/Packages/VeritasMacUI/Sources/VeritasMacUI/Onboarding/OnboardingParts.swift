@@ -66,17 +66,17 @@ struct AnswerTile: View {
 	var body: some View {
 		Button(action: action) {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
-				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
-					if let symbol {
-						Image(systemName: symbol)
-							.foregroundStyle(isSelected ? Color.accent : Color.textSecondary)
-							.frame(width: Spacing.s5, alignment: .leading)
-							.accessibilityHidden(true)
+				Text(title)
+					.foregroundStyle(.textPrimary)
+					.lineLimit(2)
+					.padding(.leading, symbol == nil ? 0 : Spacing.s5 + Spacing.s2)
+					.overlay(alignment: .leadingFirstTextBaseline) {
+						if let symbol {
+							Image(systemName: symbol)
+								.foregroundStyle(isSelected ? Color.accent : Color.textSecondary)
+								.accessibilityHidden(true)
+						}
 					}
-					Text(title)
-						.foregroundStyle(.textPrimary)
-						.lineLimit(2)
-				}
 				.font(.text(isCompact ? .body : .heading, weight: isCompact ? .medium : .semibold))
 				if let line {
 					Text(line)
@@ -110,6 +110,8 @@ enum OnboardingLayout {
 	static let twoPaneMinimum: CGFloat = 1100
 	/// The question column when it's alone.
 	static let narrowColumn: CGFloat = 560
+	/// The window at or near its shortest.
+	static let shortPane: CGFloat = 640
 	static let tileHeight: CGFloat = 88
 	/// A choice in the lesson, across the whole column.
 	static let choiceHeight: CGFloat = 56
@@ -136,27 +138,31 @@ struct StepScroll<Content: View, Accessory: View, Actions: View>: View {
 	/// Stays above the footer when the content scrolls.
 	@ViewBuilder let accessory: Accessory
 	@ViewBuilder let actions: Actions
+	@Environment(\.isShortPane) private var isShort
 	@State private var isUnderFooter = false
 
 	var body: some View {
 		VStack(spacing: 0) {
 			GeometryReader { pane in
-				ScrollView {
-					VStack(alignment: .leading, spacing: Spacing.s6) {
-						content
+				ScrollViewReader { scroll in
+					ScrollView {
+						VStack(alignment: .leading, spacing: Spacing.s6) {
+							content
+						}
+						.frame(width: max(0, pane.size.width - 2 * Spacing.s7), alignment: .leading)
+						.padding(.leading, Spacing.s7)
+						.padding(.top, isShort ? Spacing.s4 : Spacing.s6)
+						.padding(.bottom, Spacing.s5)
+						.frame(maxWidth: .infinity, alignment: .leading)
 					}
-					.frame(width: max(0, pane.size.width - 2 * Spacing.s7), alignment: .leading)
-					.padding(.leading, Spacing.s7)
-					.padding(.top, Spacing.s6)
-					.padding(.bottom, Spacing.s5)
-					.frame(maxWidth: .infinity, alignment: .leading)
-				}
-				.scrollBounceBehavior(.basedOnSize)
-				.onScrollGeometryChange(for: Bool.self) { geometry in
-					geometry.contentSize.height > geometry.containerSize.height + 1
-						&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
-				} action: { _, under in
-					isUnderFooter = under
+					.environment(\.stepReveal) { id in Motion.perform(.fast) { scroll.scrollTo(id) } }
+					.scrollBounceBehavior(.basedOnSize)
+					.onScrollGeometryChange(for: Bool.self) { geometry in
+						geometry.contentSize.height > geometry.containerSize.height + 1
+							&& geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
+					} action: { _, under in
+						isUnderFooter = under
+					}
 				}
 			}
 			VStack(alignment: .leading, spacing: 0) {
@@ -201,6 +207,7 @@ struct StepHeading: View {
 struct StepFooter<Actions: View>: View {
 	@ViewBuilder let actions: Actions
 	@Environment(\.onboardingBack) private var back
+	@Environment(\.isShortPane) private var isShort
 
 	var body: some View {
 		HStack(spacing: Spacing.s3) {
@@ -219,7 +226,7 @@ struct StepFooter<Actions: View>: View {
 		}
 		.padding(.horizontal, Spacing.s7)
 		.padding(.top, Spacing.s3)
-		.padding(.bottom, Spacing.s7)
+		.padding(.bottom, isShort ? Spacing.s5 : Spacing.s7)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("onboarding.actions")
 	}
@@ -227,11 +234,11 @@ struct StepFooter<Actions: View>: View {
 
 extension View {
 	/// The step's primary button: Continue, or what it is called there.
-	func primaryAction() -> some View {
+	func primaryAction(takesReturn: Bool = true) -> some View {
 		self
 			.buttonStyle(.primary)
 			.controlSize(.extraLarge)
-			.keyboardShortcut(.defaultAction)
+			.keyboardShortcut(takesReturn ? .defaultAction : nil)
 	}
 
 	/// Every other button in a step's footer.

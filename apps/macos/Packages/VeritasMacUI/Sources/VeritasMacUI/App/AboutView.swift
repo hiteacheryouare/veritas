@@ -41,7 +41,6 @@ struct AboutView: View {
 				LatticeLockup()
 					.foregroundStyle(.textPrimary)
 					.frame(width: 156)
-					.accessibilityHidden(true)
 				Text(Self.copyright)
 					.font(.text(.caption))
 					.foregroundStyle(.textTertiary)

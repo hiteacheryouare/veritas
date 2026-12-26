@@ -27,6 +27,8 @@ struct FirstScreenView: View {
 		SplitQuestion {
 			VStack(spacing: 0) {
 				StartHeader(progress: nil, isCovered: isCovered, lockupMoved: lockupMoved)
+				failure
+					.arrives(isCovered: isCovered)
 				question
 					.arrives(isCovered: isCovered)
 			}
@@ -42,11 +44,22 @@ struct FirstScreenView: View {
 		.containerIdentifier("screen.importFrom")
 	}
 
+	/// Above the scrolling part, so a failure shows wherever the tiles are scrolled to.
+	private var failure: some View {
+		let alert = model.showsAlertOnFirstScreen ? model.alert : nil
+		return VStack(spacing: 0) {
+			if let alert {
+				FailureNotice(model: model, alert: alert)
+					.padding(.horizontal, Spacing.s7)
+					.padding(.top, Spacing.s4)
+					.motionTransition(.reveal)
+			}
+		}
+		.motion(.settle, value: alert?.title)
+	}
+
 	private var question: some View {
 		StepScroll {
-			if model.showsAlertOnFirstScreen, let alert = model.alert {
-				FailureNotice(model: model, alert: alert)
-			}
 			StepHeading(title: OnboardingWords.Source.title, line: OnboardingWords.Source.line)
 				.accessibilityIdentifier("importFrom.title")
 			SourceTiles(
@@ -108,7 +121,6 @@ private struct RecentBudgetsRow: View {
 				.accessibilityIdentifier("importFrom.recent.\(budgets.firstIndex(of: budget) ?? 0)")
 			}
 		}
-		.padding(.leading, Spacing.s0)
 		.onAppear {
 			guard isDefault else { return }
 			Task { @MainActor in focused = budgets.first?.id }
@@ -127,6 +139,7 @@ private struct FailureNotice: View {
 			Notice(.error, alert.title, action: action) { model.alert = nil }
 			if let message = alert.message {
 				SaysLine(message)
+					.onAppear { AccessibilityNotification.Announcement(message).post() }
 			}
 		}
 		.accessibilityElement(children: .contain)
@@ -161,7 +174,7 @@ extension OnboardingFlow.Source {
 
 	var symbol: String {
 		switch self {
-		case .fresh: "sparkles"
+		case .fresh: "envelope"
 		case .actual: "shippingbox"
 		case .ynab: "tray.and.arrow.down"
 		case .bankFile: "building.columns"

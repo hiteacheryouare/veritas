@@ -247,8 +247,9 @@ struct WorkspaceWindow: View {
 			OpenWorkspaces.shared.add(model)
 			model.go(to: storedDestination)
 			let document = LaunchEnvironment.budgetToOpenOnLaunch ?? launchDocument ?? restoredBudgetDocument
+			let isOpenedFromFinder = document != nil && document == launchDocument
 			launchDocument = nil
-			if await !model.restore(document: document), document != nil {
+			if await !model.restore(document: document, asking: isOpenedFromFinder), document != nil {
 				storedBudgetDocument = ""
 			}
 			if let opened = launchDocument {
@@ -294,7 +295,7 @@ struct WorkspaceWindow: View {
 	}
 
 	private var landing: LaunchSplashView.Landing? {
-		model.phase == .open ? sidebarLockup.map { .sidebar($0) } : firstScreenLockup.map { .firstScreen($0) }
+		model.phase == .open && model.onboarding == nil ? sidebarLockup.map { .sidebar($0) } : firstScreenLockup.map { .firstScreen($0) }
 	}
 
 	private var restoredBudgetDocument: URL? {
@@ -354,6 +355,7 @@ struct WorkspaceWindow: View {
 		do {
 			model.reviewAppCsv(try Data(contentsOf: file), named: file.lastPathComponent)
 		} catch {
+			model.appCsvPickerCancelled()
 			model.alert = ErrorAlert(title: "Can't read \(file.lastPathComponent)", message: "Check that you can open the file, then try again.")
 		}
 	}

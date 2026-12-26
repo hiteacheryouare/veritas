@@ -323,7 +323,7 @@ private struct AppearanceSettingsView: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.settingsTarget("appearance.accent")
 			Divider().padding(.leading, Spacing.s4)
-			VStack(alignment: .leading, spacing: Spacing.s3) {
+			VStack(alignment: .leading, spacing: Spacing.s1) {
 				Text(AppIconWords.title)
 					.font(.text(.body))
 				AppIconPicker()

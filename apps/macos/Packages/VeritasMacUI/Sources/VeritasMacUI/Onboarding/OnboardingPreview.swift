@@ -20,10 +20,10 @@ struct OnboardingPreviewPane: View {
 				SourcePreview(source: flow.source)
 			case .lesson:
 				LessonBoardView(lesson: flow.lesson)
-					.padding(Spacing.s6)
+					.previewInset()
 			default:
 				BudgetPreview(flow: flow)
-					.padding(Spacing.s6)
+					.previewInset()
 					.allowsHitTesting(false)
 			}
 		}
@@ -302,7 +302,7 @@ struct ToBudgetPreview: View {
 		.foregroundStyle(done ? Color.textOnToBudgetDone : Color.textOnAccent)
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, isCompact ? Spacing.s2 : Spacing.s4)
-		.frame(maxWidth: Size.dialogConfirm, alignment: .leading)
+		.frame(maxWidth: .infinity, alignment: .leading)
 		.background(over ? Color.toBudgetOver : done ? Color.toBudgetDone : Color.accentFill, in: .rect(cornerRadius: Radius.section))
 		.motion(.sheet, value: done)
 		.accessibilityIdentifier("onboarding.preview.toBudget")

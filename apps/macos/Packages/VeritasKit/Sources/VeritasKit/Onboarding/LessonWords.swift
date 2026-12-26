@@ -28,6 +28,9 @@ public enum LessonWords {
 		}
 	}
 
+	/// The last step's link to the article. The Help menu has the long title.
+	public static let readMore = "Read more"
+
 	/// What just happened: at most two lines at 28 points in a 424-point column.
 	public static func headline(_ step: BudgetLesson.Step) -> String {
 		switch step {
@@ -45,7 +48,7 @@ public enum LessonWords {
 		func text(_ amount: Int64) -> String { figure(amount, money) }
 		switch step {
 		case .payday:
-			return "Checking has \(text(start.checking)), but \(text(start.available(.rent))) of that is rent, due on the 3rd. That part has its own envelope, which is an amount you keep for one thing. The other \(text(start.toBudget)) is in To Budget, which is money you haven't decided on yet. Your next paycheck is two weeks away, and other bills may come due before then."
+			return "Checking has \(text(start.checking)), but \(text(start.available(.rent))) of it is rent due on the 3rd, so that part is in an envelope: an amount you keep for one thing. The other \(text(start.toBudget)) is in To Budget, which is money you haven't decided on yet. Your next paycheck is two weeks away."
 		case .bill:
 			let kept = start.available(.utilities)
 			let utilities = kept > 0

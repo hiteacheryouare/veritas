@@ -34,31 +34,39 @@ struct AnswerGroup<Answer: Hashable, Tile: View>: View {
 	let chosen: Answer?
 	let columns: Int
 	let asksToConfirm: Bool
+	/// An arrow has moved off the choice, so Return means this tile and not the step's button.
+	let isPointing: Binding<Bool>
 	let choose: (Answer) -> Void
 	@ViewBuilder let tile: (Answer) -> Tile
+	@Environment(\.stepReveal) private var reveal
 	@FocusState private var isFocused: Bool
 	@State private var pointedAt: Answer?
 
-	init(_ question: String, answers: [Answer], chosen: Answer?, columns: Int, asksToConfirm: Bool = false, choose: @escaping (Answer) -> Void, @ViewBuilder tile: @escaping (Answer) -> Tile) {
+	init(_ question: String, answers: [Answer], chosen: Answer?, columns: Int, asksToConfirm: Bool = false, isPointing: Binding<Bool> = .constant(false), choose: @escaping (Answer) -> Void, @ViewBuilder tile: @escaping (Answer) -> Tile) {
 		self.question = question
 		self.answers = answers
 		self.chosen = chosen
 		self.columns = columns
 		self.asksToConfirm = asksToConfirm
+		self.isPointing = isPointing
 		self.choose = choose
 		self.tile = tile
 	}
+
+	private var focused: Answer? { isFocused ? pointedAt ?? chosen ?? answers.first : nil }
 
 	var body: some View {
 		LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s3), count: columns), alignment: .leading, spacing: Spacing.s3) {
 			ForEach(answers, id: \.self) { answer in
 				tile(answer)
 					.overlay {
-						RoundedRectangle(cornerRadius: Radius.section)
-							.strokeBorder(Color.focusRing, lineWidth: 2)
-							.opacity(isFocused && pointedAt == answer && chosen != answer ? 1 : 0)
+						RoundedRectangle(cornerRadius: Radius.section + 2 * Spacing.s0)
+							.strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: Spacing.s0)
+							.padding(-2 * Spacing.s0)
+							.opacity(focused == answer ? 1 : 0)
 							.allowsHitTesting(false)
 					}
+					.id(answer)
 			}
 		}
 		.focusable(interactions: .edit)
@@ -66,15 +74,20 @@ struct AnswerGroup<Answer: Hashable, Tile: View>: View {
 		.focusEffectDisabled()
 		.focusOnAppear($isFocused, when: chosen != nil || asksToConfirm)
 		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
-			guard let next = Self.neighbor(of: pointedAt ?? chosen, toward: press.key, in: answers, columns: columns) else { return .ignored }
+			let from = asksToConfirm ? focused : chosen
+			guard let next = Self.neighbor(of: from, toward: press.key, in: answers, columns: columns) else { return .ignored }
 			if asksToConfirm { pointedAt = next } else { choose(next) }
+			reveal(next)
 			return .handled
 		}
-		.onKeyPress(keys: [.space, .return]) { _ in
-			guard asksToConfirm, let pointedAt, pointedAt != chosen else { return .ignored }
-			choose(pointedAt)
+		.onKeyPress(keys: [.space, .return]) { press in
+			guard asksToConfirm || press.key == .space, let focused, focused != chosen else { return .ignored }
+			choose(focused)
 			return .handled
 		}
+		.onChange(of: chosen) { pointedAt = nil }
+		.onChange(of: isFocused) { pointedAt = nil }
+		.onChange(of: pointedAt) { _, answer in isPointing.wrappedValue = answer != nil && answer != chosen }
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(question)
 	}

@@ -15,14 +15,10 @@ struct LessonReplayView: View {
 			}
 		} preview: {
 			LessonBoardView(lesson: lesson)
-				.padding(Spacing.s6)
+				.previewInset()
 		}
 		.background(Color.surfaceWindow.ignoresSafeArea())
-		.overlay(alignment: .topTrailing) {
-			CloseButton(action: close)
-				.padding(Spacing.s4)
-				.ignoresSafeArea(edges: .top)
-		}
+		.closes(action: close)
 		.environment(\.onboardingBack, OnboardingBack(isEnabled: !lesson.isFirstStep) { Task { await lesson.back() } })
 		.navigationTitle("Veritas")
 		.toolbar(removing: .title)

@@ -48,24 +48,24 @@ struct LessonBoardView: View {
 	/// To Budget changes last, once the envelopes have.
 	private func showToBudget(of board: LessonBoard) async {
 		if !reduceMotion, shownToBudget != nil {
-			try? await Task.sleep(for: .milliseconds(200))
+			try? await Task.sleep(for: .seconds(Motion.Duration.fast * Motion.timeScale))
 			guard !Task.isCancelled else { return }
 		}
 		shownToBudget = (board.toBudget, board.isAssigned)
 	}
 
 	private func toBudget(_ board: LessonBoard) -> some View {
-		HStack(spacing: Spacing.s4) {
-			ToBudgetPreview(
-				toBudget: shownToBudget?.amount ?? board.toBudget, isAssigned: shownToBudget?.isAssigned ?? board.isAssigned,
-				format: Self.money, isCompact: isCompact
-			)
-			.accessibilityElement(children: .combine)
-			.accessibilityIdentifier("onboarding.lesson.toBudget")
+		ToBudgetPreview(
+			toBudget: shownToBudget?.amount ?? board.toBudget, isAssigned: shownToBudget?.isAssigned ?? board.isAssigned,
+			format: Self.money, isCompact: isCompact
+		)
+		.accessibilityElement(children: .combine)
+		.accessibilityIdentifier("onboarding.lesson.toBudget")
+		.overlay(alignment: .trailing) {
 			if LessonEnvelope.allCases.contains(where: lesson.accepts) {
 				coin(board.toBudget)
+					.padding(.trailing, isCompact ? Spacing.s1 : Spacing.s4)
 			}
-			Spacer(minLength: 0)
 		}
 	}
 

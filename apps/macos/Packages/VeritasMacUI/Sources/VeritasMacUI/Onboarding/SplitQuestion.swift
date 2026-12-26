@@ -27,6 +27,7 @@ struct SplitQuestion<Question: View, Preview: View>: View {
 				}
 			}
 			.environment(\.showsOnePane, !isWide)
+			.environment(\.isShortPane, !isWide && proxy.size.height < OnboardingLayout.shortPane)
 		}
 	}
 }
@@ -34,6 +35,61 @@ struct SplitQuestion<Question: View, Preview: View>: View {
 extension EnvironmentValues {
 	/// The window is too narrow for the right side, so what only shows there has to fit in the question.
 	@Entry var showsOnePane = false
+	/// The one pane is so short that its outer margins shrink to leave room for the answers.
+	@Entry var isShortPane = false
+	/// The preview's top margin. It grows where the × would otherwise sit on the preview.
+	@Entry var previewTop = Spacing.s6
+	/// Scrolls a step just far enough to show the view with this id.
+	@Entry var stepReveal: @MainActor (AnyHashable) -> Void = { _ in }
+}
+
+extension View {
+	/// The × over onboarding and the lesson: level with the window's own
+	/// buttons, or in the corner in full screen, where there is no title bar.
+	func closes(isOnBrand: Bool = false, isDisabled: Bool = false, action: @escaping () -> Void) -> some View {
+		modifier(ClosesFromCorner(isOnBrand: isOnBrand, isDisabled: isDisabled, action: action))
+	}
+}
+
+private struct PreviewInset: ViewModifier {
+	@Environment(\.previewTop) private var top
+
+	func body(content: Content) -> some View {
+		content
+			.padding(.top, top)
+			.padding([.horizontal, .bottom], Spacing.s6)
+	}
+}
+
+extension View {
+	/// The margin around what the right side shows.
+	func previewInset() -> some View { modifier(PreviewInset()) }
+}
+
+private struct ClosesFromCorner: ViewModifier {
+	let isOnBrand: Bool
+	let isDisabled: Bool
+	let action: () -> Void
+	@Environment(\.colorScheme) private var colorScheme
+	@State private var titleBarHeight: CGFloat = 0
+	@State private var isWide = false
+
+	private var hasTitleBar: Bool { titleBarHeight >= Size.control }
+
+	func body(content: Content) -> some View {
+		content
+			.environment(\.previewTop, hasTitleBar ? Spacing.s6 : Spacing.s4 + Size.control + Spacing.s3)
+			.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBarHeight = $0 }
+			.onGeometryChange(for: Bool.self) { $0.size.width >= OnboardingLayout.twoPaneMinimum } action: { isWide = $0 }
+			.overlay(alignment: .topTrailing) {
+				CloseButton(action: action)
+					.disabled(isDisabled)
+					.environment(\.colorScheme, isOnBrand && isWide ? .dark : colorScheme)
+					.padding(.top, hasTitleBar ? (titleBarHeight - Size.control) / 2 : Spacing.s4)
+					.padding(.trailing, Spacing.s4)
+					.ignoresSafeArea(edges: .top)
+			}
+	}
 }
 
 struct PreviewBackdrop: View {
@@ -64,6 +120,7 @@ struct StartHeader: View {
 	}
 
 	static let lockupCapHeight: CGFloat = 36
+	@Environment(\.isShortPane) private var isShort
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
@@ -80,7 +137,7 @@ struct StartHeader: View {
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.padding(.horizontal, Spacing.s7)
-		.padding(.top, Spacing.s7)
+		.padding(.top, isShort ? Spacing.s5 : Spacing.s7)
 	}
 }
 
@@ -95,7 +152,7 @@ private struct ProgressLine: View {
 				HStack(spacing: Spacing.s1) {
 					ForEach(0..<steps.count, id: \.self) { index in
 						Capsule()
-							.fill(index < steps.done ? Color.accentFill : Color.track)
+							.fill(index < steps.done ? Color.tone(.accent, .mark) : Color.track)
 							.motion(.settle, value: steps.done)
 					}
 				}
@@ -115,7 +172,7 @@ private struct ProgressLine: View {
 			ZStack(alignment: .leading) {
 				Capsule().fill(Color.track)
 				Capsule()
-					.fill(Color.accentFill)
+					.fill(Color.tone(.accent, .mark))
 					.frame(width: max(proxy.size.width * value, Size.bar))
 					.motion(.settle, value: value)
 			}
