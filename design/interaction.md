@@ -88,7 +88,7 @@ Every dialog behaves as Settings does below (`components.md`, Takeover dialogs).
 ## Goals
 
 - Arrow keys move between goal cards. Return opens the goal.
-- Close Goal and Close Envelope open the same dialog (`layouts.md` §14). Return closes it with the leftover going to To Budget, Esc cancels. When a chosen envelope would go over, the warning appears before the button is pressed, not after.
+- Close Goal and Close Envelope open the same dialog (`layouts.md` §14). It opens with To Budget chosen for everything left over, so Return closes it that way, and the person splits from there. Close is disabled until every cent has a place. When a place would end below zero, or a later month would, the warning is there before the button is pressed and doesn't block it. Archive opens the same dialog unless the envelope is empty now and in every later month.
 
 ## Reports and Forecast
 
