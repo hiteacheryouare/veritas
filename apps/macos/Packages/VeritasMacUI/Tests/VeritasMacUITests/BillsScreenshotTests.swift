@@ -28,7 +28,8 @@ struct BillsScreenshotTests {
 		let (workspace, model) = await loaded()
 		let overview = try #require(model.overview)
 		#expect(overview.needsYou.map(\.billId) == ["car", "electric"], "a missed bill, then one due today")
-		#expect(overview.comingUp.map(\.billId) == ["music", "paycheck", "rent", "phone", "internet", "insurance"])
+		#expect(overview.comingUp.map(\.billId) == ["music", "rent", "phone", "internet", "insurance"])
+		#expect(overview.paychecks.map(\.billId) == ["paycheck"])
 		#expect(overview.paidCards.map(\.billId) == ["rent", "phone", "internet", "paycheck"])
 		try render(BillsScreen(workspace: workspace, model: model), named: "bills", size: CGSize(width: Self.size.width, height: 1_200))
 		try render(BillsScreen(workspace: workspace, model: model), named: "bills-narrowest", size: Self.narrowest)
@@ -43,50 +44,49 @@ struct BillsScreenshotTests {
 
 	@Test func payPopover() async throws {
 		let (_, model) = await loaded()
-		let overview = try #require(model.overview)
-		let cards = overview.needsYou + overview.comingUp
+		let cards = model.cards
 		let car = try #require(cards.first { $0.billId == "car" })
 		let paycheck = try #require(cards.first { $0.billId == "paycheck" })
 		try render(BillPayPopover(card: car, model: model) {}.background(.surfaceRaised), named: "bills-pay", size: CGSize(width: BillPayPopover.width, height: 220))
 		try render(BillPayPopover(card: paycheck, model: model) {}.background(.surfaceRaised), named: "bills-receive", size: CGSize(width: BillPayPopover.width, height: 220))
 	}
 
-	@Test func timeline() async throws {
+	@Test func calendar() async throws {
 		let (workspace, model) = await loaded()
-		#expect(model.timelineMonths.map(\.month) == ["2026-11", "2026-12"])
-		try render(BillsScreen(workspace: workspace, model: model, showsTimeline: true), named: "bills-timeline", size: Self.size)
-		try render(BillsScreen(workspace: workspace, model: model, showsTimeline: true), named: "bills-timeline-narrowest", size: Self.narrowest)
+		try render(BillsScreen(workspace: workspace, model: model, showsCalendar: true), named: "bills-calendar", size: Self.size)
+		try render(BillsScreen(workspace: workspace, model: model, showsCalendar: true), named: "bills-calendar-narrowest", size: Self.narrowest)
 	}
 
-	/// The route column takes only what its widest route needs, so at 927 with the
-	/// sidebar open a bill's name isn't cut short beside an empty stretch of route.
-	@Test func theTimelinesRoutesGiveTheirSpareRoomToTheNames() async throws {
-		let (_, model) = await loaded()
-		let routes = model.timeline.compactMap { model.bill($0.billId).map(model.route) }
-		try #require(!routes.isEmpty)
-		let width = BillTimeline.routeWidth(routes)
-		let font = NSFont.systemFont(ofSize: TextSize.body.rawValue)
-		for route in routes {
-			#expect(NSAttributedString(string: route, attributes: [.font: font]).size().width <= width, "\(route) fits its column of \(width)")
-		}
-		#expect(width < BillTimeline.widestRoute, "the stub's routes are short, so the column gives room back: \(width)")
-		#expect(BillTimeline.routeWidth([String(repeating: "Checking → Groceries ", count: 4)]) == BillTimeline.widestRoute, "a long route stops at the widest the column goes")
+	@Test func automations() async throws {
+		let (workspace, _) = await loaded()
+		let model = BillsModel(workspace: workspace, page: .automations)
+		await model.load()
+		let overview = try #require(model.automations)
+		#expect(overview.needsYou.map(\.billId) == ["savings-move"], "a repeating move filed as scheduled")
+		#expect(overview.comingUp.map(\.billId) == ["tires"])
+		#expect(overview.finished.map(\.id) == ["gym-fee", "amazon-order"])
+		try render(AutomationsScreen(workspace: workspace, model: model), named: "automations", size: Self.size)
+		try render(AutomationsScreen(workspace: workspace, model: model), named: "automations-narrowest", size: Self.narrowest)
 	}
 
-	/// The column is measured with AppKit but drawn by SwiftUI, so a route that
-	/// draws even a point wider than it measured would end in an ellipsis. Every
-	/// route here is under `widestRoute`, where cutting short is the design.
-	@Test func everyRouteDrawsWholeInTheColumnMeasuredForIt() async throws {
-		let (_, model) = await loaded()
-		let stub = model.timeline.compactMap { model.bill($0.billId).map(model.route) }
-		let worst = ["Joint Checking → 🛒 Groceries", "Crédit Agricole → Épargne", "Visa ••4417 → Utilities", "WWWWWWW → MMMMMM", "Checking → Car Loan"]
-		for routes in [stub, worst, [worst[0]], [worst[3]]] {
-			let width = BillTimeline.routeWidth(routes)
-			for route in routes {
-				let drawn = NSHostingView(rootView: Text(route).font(.text(.body)).fixedSize()).fittingSize.width
-				#expect(drawn <= width, "\(route) draws \(drawn) wide in a column of \(width)")
-			}
+	@Test func iconPicker() async throws {
+		let picture = try Self.picture()
+		for (tab, icon) in [("symbol", IconChoice.icon("house")), ("emoji", .icon("🎧")), ("picture", .image(picture))] {
+			try render(IconPicker(name: "Rent", icon: icon) { _ in nil }, named: "icon-picker-\(tab)", size: CGSize(width: 580, height: 640))
 		}
+	}
+
+	/// A flat square, as someone's uploaded picture.
+	static func picture(side: Int = 256) throws -> Data {
+		let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+		NSGraphicsContext.saveGraphicsState()
+		defer { NSGraphicsContext.restoreGraphicsState() }
+		NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+		NSColor.systemTeal.setFill()
+		NSRect(x: 0, y: 0, width: side, height: side).fill()
+		NSColor.white.setFill()
+		NSBezierPath(ovalIn: NSRect(x: side / 4, y: side / 4, width: side / 2, height: side / 2)).fill()
+		return try #require(bitmap.representation(using: .png, properties: [:]))
 	}
 
 	@Test func monthlyEditor() async throws {

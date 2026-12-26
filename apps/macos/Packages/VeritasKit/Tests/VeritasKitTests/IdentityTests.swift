@@ -41,7 +41,7 @@ private final class IdentityFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
 
-private func png(width: Int, height: Int) throws -> Data {
+func png(width: Int, height: Int) throws -> Data {
 	let context = try #require(CGContext(
 		data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
 		space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue

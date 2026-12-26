@@ -57,7 +57,7 @@ struct AutomationsScreen: View {
 		}
 		.modifier(BillDialogs(model: model))
 		.task(id: workspace.changeCount) { await model.load() }
-		.onChange(of: workspace.pendingNewBill) { model.startNewIfAsked() }
+		.onChange(of: workspace.pendingNewBill) { Task { await model.startNewIfAsked() } }
 		.containerIdentifier("screen.automations")
 	}
 

@@ -5,7 +5,7 @@ import VeritasCore
 
 /// The Bills screen's model against the real core on
 /// fixtures/synthetic/all-features (R-BILL-1 to R-BILL-5): what the editor
-/// saves, what Paid posts, and the list, cards and timeline in the core's order.
+/// saves, what Paid posts, and the list and cards in the core's order.
 @MainActor
 struct RealCoreBillsTests {
 	@Test func billsCreatedEditedPaidSkippedPausedEndedAndResumed() async throws {
@@ -63,17 +63,17 @@ struct RealCoreBillsTests {
 
 			#expect(await model.pause(power.id))
 			#expect(model.bill(power.id)?.state == .paused)
-			#expect(model.pausedBills.contains { $0.id == power.id })
+			#expect(model.overview?.paused.contains { $0.id == power.id } == true)
 			#expect(model.card(power.id) == nil, "a paused bill has no card")
 
 			#expect(await model.end(pay.id))
 			#expect(model.bill(pay.id)?.state == .ended)
-			#expect(model.endedBills.contains { $0.id == pay.id }, "an ended bill moves to the Ended group")
-			#expect(!model.pausedBills.contains { $0.id == pay.id } && !model.activeBills.contains { $0.id == pay.id })
+			#expect(model.overview?.endedPaychecks.contains { $0.id == pay.id } == true, "an ended paycheck stays with the paychecks")
+			#expect(model.overview?.paused.contains { $0.id == pay.id } == false && model.card(pay.id) == nil)
 
 			#expect(await model.resume(power.id))
 			#expect(model.bill(power.id)?.state == .active)
-			#expect(model.activeBills.contains { $0.id == power.id })
+			#expect(model.card(power.id) != nil)
 
 			#expect(budget.workspace.alert == nil, "\(String(describing: budget.workspace.alert))")
 		}
@@ -114,7 +114,7 @@ struct RealCoreBillsTests {
 			await model.load()
 			let payee = try #require(model.names.payees.first { $0.transferAccountId == nil }).id
 			let count = model.bills.count
-			model.startNew()
+			await model.startNew(.bill)
 			model.editing?.draft.name = "Flat range"
 			model.editing?.draft.payeeId = payee
 			model.editing?.draft.accountId = AllFeatures.checking
@@ -127,7 +127,7 @@ struct RealCoreBillsTests {
 		}
 	}
 
-	@Test func theListTrayAndTimelineComeBackInTheCoresOrder() async throws {
+	@Test func theListAndCardsComeBackInTheCoresOrder() async throws {
 		try await RealBudget.with { budget in
 			let model = BillsModel(workspace: budget.workspace)
 			await model.load()
@@ -140,21 +140,21 @@ struct RealCoreBillsTests {
 			let stopped = try await create(model, "Stopped bill", payee: payee, amount: .exact(amount: 3_000), start: soon)
 			#expect(await model.pause(stopped.id))
 
-			let (bills, overview, timeline) = try await budget.fromDisk { session in
-				(try session.bills(today: today), try session.billsOverview(today: today), try session.upcoming(days: BillsModel.timelineDays, today: today))
+			let (bills, overview) = try await budget.fromDisk { session in
+				(try session.bills(today: today), try session.billsOverview(today: today))
 			}
 			#expect(model.bills.map(\.id) == bills.map(\.id))
 			#expect(model.overview == overview)
-			#expect(model.timeline == timeline)
-			#expect(Set((model.activeBills + model.pausedBills + model.endedBills).map(\.id)) == Set(model.bills.map(\.id)), "every bill is in exactly one group")
-			#expect(model.activeBills.count + model.pausedBills.count + model.endedBills.count == model.bills.count)
+			let automations = BillsModel(workspace: budget.workspace, page: .automations)
+			await automations.load()
+			let onBills = try Self.listed(#require(model.overview)), onAutomations = try Self.listed(#require(automations.automations))
+			#expect(onBills.union(onAutomations) == Set(model.bills.map(\.id)), "every schedule is on a page")
+			#expect(onBills.isDisjoint(with: onAutomations), "BL-7 rule 8: and on only one")
 			let comingUp = try #require(model.overview?.comingUp)
 			#expect(comingUp.contains { $0.name == "Soon bill" })
 			#expect(comingUp.contains { $0.name == "Later bill" }, "a card shows the next date even past the figures' horizon")
 			#expect(!comingUp.contains { $0.name == "Stopped bill" }, "a paused bill has no card")
 			#expect(comingUp.map(\.date) == comingUp.map(\.date).sorted(), "soonest first")
-			#expect(model.timeline.contains { $0.name == "Later bill" })
-			#expect(model.timelineMonths.flatMap(\.bills) == model.timeline, "grouping by month keeps the core's order")
 		}
 	}
 
@@ -183,7 +183,7 @@ struct RealCoreBillsTests {
 	private func create(
 		_ model: BillsModel, _ name: String, payee: String, amount: BillAmount, start: String, isIncome: Bool = false
 	) async throws -> BillSummary {
-		model.startNew(isIncome: isIncome)
+		await model.startNew(isIncome ? .paycheck : .bill)
 		model.editing?.draft.name = name
 		model.editing?.draft.payeeId = payee
 		model.editing?.draft.accountId = AllFeatures.checking
@@ -191,6 +191,14 @@ struct RealCoreBillsTests {
 		model.editing?.firstDate = start
 		#expect(await model.save(), "\(name): \(String(describing: model.editing?.problem))")
 		return try #require(model.bills.first { $0.name == name }, "\(name) is listed")
+	}
+
+	private static func listed(_ page: BillsOverview) -> Set<String> {
+		Set((page.needsYou + page.comingUp + page.paychecks).map(\.billId) + (page.undated + page.paused + page.ended + page.endedPaychecks).map(\.id))
+	}
+
+	private static func listed(_ page: AutomationsOverview) -> Set<String> {
+		Set((page.needsYou + page.comingUp).map(\.billId) + (page.undated + page.paused + page.finished).map(\.id))
 	}
 
 	static func day(_ date: String, plus days: Int) throws -> String {

@@ -308,7 +308,7 @@ private struct CalendarDayCell: View {
 
 	private var rows: some View {
 		let shown = entries.count > 3 ? 2 : entries.count
-		return VStack(alignment: .leading, spacing: 2) {
+		return VStack(alignment: .leading, spacing: Spacing.s0) {
 			ForEach(entries.prefix(shown), id: \.key) { row($0) }
 			if entries.count > shown {
 				Text(BillWords.more(entries.count - shown))
@@ -320,7 +320,7 @@ private struct CalendarDayCell: View {
 	}
 
 	private func row(_ entry: CalendarEntry) -> some View {
-		HStack(spacing: 6) {
+		HStack(spacing: Spacing.s1) {
 			IconTile(icon: model.icon(entry.billId, stored: entry.icon), name: entry.shownName, size: Size.iconTileSmall)
 			Text(entry.shownName)
 				.font(.text(.caption, weight: entry.needsYou ? .semibold : .regular))
@@ -329,7 +329,7 @@ private struct CalendarDayCell: View {
 				.frame(maxWidth: .infinity, alignment: .leading)
 			if let glyph = CalendarGlyph(entry, contrast: contrast) {
 				Image(systemName: glyph.symbol)
-					.font(.system(size: 11))
+					.font(.text(.caption))
 					.foregroundStyle(glyph.color)
 			}
 		}
@@ -365,7 +365,7 @@ private struct CalendarDayCell: View {
 			.overlay(alignment: .bottomTrailing) {
 				if let glyph = CalendarGlyph(entry, contrast: contrast) {
 					Image(systemName: glyph.symbol)
-						.font(.system(size: 10))
+						.font(.text(.caption))
 						.foregroundStyle(glyph.color)
 						.frame(width: 12, height: 12)
 						.background(Color.surfaceGrouped, in: .circle)

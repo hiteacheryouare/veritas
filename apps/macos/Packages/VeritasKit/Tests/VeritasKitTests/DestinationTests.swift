@@ -27,8 +27,8 @@ struct DestinationTests {
 	}
 
 	@Test func commandDigitsFollowTheSidebarOrder() {
-		#expect(Screen.sections.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6, 7])
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Forecast", "Magic Money"])
+		#expect(Screen.sections.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6, 7, 8])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Automations", "Goals", "Reports", "Forecast", "Magic Money"])
 		#expect(Screen.settings.shortcutNumber == nil)
 		#expect(Screen.netProfit.shortcutNumber == nil)
 	}
@@ -73,9 +73,10 @@ struct DestinationTests {
 	}
 
 	@Test func theSidebarIsAShortFixedList() {
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Forecast", "Magic Money"])
-		#expect(Screen.bills.siblings == [.bills, .rules])
-		#expect(Screen.rules.siblings == [.bills, .rules])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Automations", "Goals", "Reports", "Forecast", "Magic Money"])
+		#expect(Screen.bills.siblings.isEmpty)
+		#expect(Screen.automations.siblings == [.automations, .rules])
+		#expect(Screen.rules.siblings == [.automations, .rules])
 		#expect(Screen.forecast.siblings == [.forecast, .whatIfs])
 		#expect(Screen.whatIfs.siblings == [.forecast, .whatIfs])
 		#expect(Screen.tax.siblings.isEmpty, "Tax opens from Reports' tiles, like Net Profit")

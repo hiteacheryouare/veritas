@@ -12,7 +12,7 @@ struct BillsPageWordsTests {
 		later: [String] = [], flow: BillFlow = .out, postsAmount: Int64? = -1_000
 	) -> BillCard {
 		BillCard(
-			billId: "rent", name: "Rent", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: flow,
+			billId: "rent", name: "Rent", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: flow, filing: flow == .in ? .paycheck : .bill, allowedFilings: [.bill, .scheduled], inLeftToPay: flow == .out,
 			amount: BillFigure(low: 1_000, high: 1_000, about: false, noAmountCount: 0), date: date, status: status,
 			missedCount: missed, dueToday: dueToday, laterDates: later, autoPost: false, postsAmount: postsAmount,
 			paidTodayCounts: true, postsFor: date, canSkip: true
@@ -21,7 +21,7 @@ struct BillsPageWordsTests {
 
 	func paid(count: UInt32, flow: BillFlow = .out, state: BillState? = .active, next: String? = nil) -> PaidBillCard {
 		PaidBillCard(
-			billId: "rent", name: "Rent", payeeName: nil, icon: nil, flow: flow, amount: 1_000, count: count,
+			billId: "rent", name: "Rent", payeeName: nil, icon: nil, flow: flow, filing: flow == .in ? .paycheck : .bill, amount: 1_000, count: count,
 			lastDate: "2026-12-17", state: state, nextDate: next
 		)
 	}
@@ -104,7 +104,7 @@ struct BillsPageWordsTests {
 		#expect(BillWords.cardWord(card(date: "2026-12-30")) == "due")
 		#expect(BillWords.cardWord(card(date: "2026-12-30", flow: .in, postsAmount: 250_000)) == "expected")
 		let posts = BillCard(
-			billId: "music", name: "Music", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out,
+			billId: "music", name: "Music", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out, filing: .bill, allowedFilings: [.bill, .scheduled], inLeftToPay: true,
 			amount: BillFigure(low: 1_099, high: 1_099, about: false, noAmountCount: 0), date: "2026-12-30", status: .upcoming,
 			missedCount: 0, dueToday: false, laterDates: [], autoPost: true, postsAmount: -1_099, paidTodayCounts: true, postsFor: "2026-12-30", canSkip: true
 		)

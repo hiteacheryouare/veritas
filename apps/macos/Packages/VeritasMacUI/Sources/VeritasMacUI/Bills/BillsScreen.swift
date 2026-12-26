@@ -86,7 +86,7 @@ struct BillsScreen: View {
 		.task(id: CalendarAsk(isShown: showsCalendar, change: workspace.changeCount)) {
 			if showsCalendar { await calendar.load() }
 		}
-		.onChange(of: workspace.pendingNewBill) { model.startNewIfAsked() }
+		.onChange(of: workspace.pendingNewBill) { Task { await model.startNewIfAsked() } }
 		.onChange(of: showsCalendar) { paying = nil }
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
 		.containerIdentifier("screen.bills")

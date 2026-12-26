@@ -7551,10 +7551,7 @@ fn deleting_a_bill_keeps_its_payments_bl_7_16() {
 	let again = session.perform(Command::DeleteBill {
 		bill_id: "tires".to_owned(),
 	});
-	assert!(
-		matches!(again, Err(FfiError::NotFound { .. })),
-		"{again:?}"
-	);
+	assert!(matches!(again, Err(FfiError::NotFound { .. })), "{again:?}");
 
 	session.undo().unwrap();
 	assert_eq!(look(), (true, rules, paid));

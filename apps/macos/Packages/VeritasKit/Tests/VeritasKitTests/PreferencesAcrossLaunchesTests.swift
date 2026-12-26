@@ -394,7 +394,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 	private func createBill(
 		_ model: BillsModel, _ name: String, payee: String, start: String, isIncome: Bool = false
 	) async throws -> BillSummary {
-		model.startNew(isIncome: isIncome)
+		await model.startNew(isIncome ? .paycheck : .bill)
 		model.editing?.draft.name = name
 		model.editing?.draft.payeeId = payee
 		model.editing?.draft.accountId = F.checking

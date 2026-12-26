@@ -1,7 +1,7 @@
 import Testing
 import VeritasCore
 @testable import VeritasDesign
-import VeritasKit
+@testable import VeritasKit
 @testable import VeritasMacUI
 
 /// The undo toasts after a close or an end that moves money, on the real core
@@ -79,18 +79,18 @@ struct CloseUndoToastMoneyTests {
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let bill = try #require(bills.bills.first { $0.state == .active && $0.nextDate != nil })
-			let timeline = bills.timeline
+			let upcoming = try await workspace.session?.upcoming(days: 60, today: bills.today)
 			let overview = bills.overview
 			let toasts = ToastCenter.held()
 
 			try #require(await bills.end(bill.id))
 			toasts.offerUndo("Ended \(bill.name ?? "")", in: workspace)
-			#expect(!bills.timeline.contains { $0.billId == bill.id }, "an ended bill has nothing coming")
+			#expect(bills.card(bill.id) == nil, "an ended bill has nothing coming")
 
 			await toasts.undoCurrent()
 			await bills.load()
 			#expect(bills.bills.first { $0.id == bill.id } == bill, "the bill, its next date and amount are as they were")
-			#expect(bills.timeline == timeline)
+			#expect(try await workspace.session?.upcoming(days: 60, today: bills.today) == upcoming)
 			#expect(bills.overview == overview, "its card and the figures come back too")
 		}
 	}

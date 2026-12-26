@@ -191,7 +191,7 @@ struct TakeoverRealFitTests {
 				if existing {
 					await bills.edit(try #require(bills.bills.first))
 				} else {
-					bills.startNew()
+					await bills.startNew(.bill)
 				}
 				let editing = try #require(bills.editing)
 				let frame = Frame()
