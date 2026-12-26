@@ -12,6 +12,8 @@ struct RegisterTable: NSViewRepresentable {
 	var notes = RegisterNotesContext()
 	let open: (RegisterRow) -> Void
 	let delete: ([RegisterRow]) -> Void
+	/// Told where rows that couldn't be read are on screen, `nil` when none are.
+	var failureMoved: (CGRect?) -> Void = { _ in }
 	@Environment(\.focusRequest) private var focusRequest
 	@AppStorage(DatePreferences.formatKey, store: AppPreferences.store) private var dateFormat = DatePreferences.Format.system
 
@@ -60,6 +62,10 @@ struct RegisterTable: NSViewRepresentable {
 		scroll.autohidesScrollers = true
 		scroll.drawsBackground = false
 		scroll.contentView.postsFrameChangedNotifications = true
+		scroll.contentView.postsBoundsChangedNotifications = true
+		context.coordinator.scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: nil) { [weak coordinator = context.coordinator] _ in
+			MainActor.assumeIsolated { coordinator?.placeFailure() }
+		}
 		context.coordinator.clipObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil) { [weak table] _ in
 			MainActor.assumeIsolated { table?.fitColumns() }
 		}
@@ -67,7 +73,7 @@ struct RegisterTable: NSViewRepresentable {
 	}
 
 	static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-		if let observer = coordinator.clipObserver { NotificationCenter.default.removeObserver(observer) }
+		for case let observer? in [coordinator.clipObserver, coordinator.scrollObserver] { NotificationCenter.default.removeObserver(observer) }
 	}
 
 	func updateNSView(_ scroll: NSScrollView, context: Context) {
@@ -164,6 +170,8 @@ struct RegisterTable: NSViewRepresentable {
 		var dateFormat = DatePreferences.Format.system
 		var focusRequest: Int?
 		var clipObserver: (any NSObjectProtocol)?
+		var scrollObserver: (any NSObjectProtocol)?
+		private var failureFrame: CGRect?
 		let menu = NSMenu()
 		private var rowElements: [Int: RegisterRowElement] = [:]
 		private var labels: [String: String] = [:]
@@ -186,6 +194,27 @@ struct RegisterTable: NSViewRepresentable {
 			labels = [:]
 			measure(IndexSet(integersIn: range))
 			restoreSelection(scrolling: false)
+			placeFailure()
+		}
+
+		/// The first rows on screen that couldn't be read, in the scroll view's space.
+		func placeFailure() {
+			guard let table, let scroll = table.enclosingScrollView else { return }
+			let frame = model.pageFailures.keys.sorted().lazy.compactMap { page -> CGRect? in
+				let rows = self.model.rows(on: page)
+				guard !rows.isEmpty, rows.upperBound <= table.numberOfRows else { return nil }
+				let shown = table.rect(ofRow: rows.lowerBound).union(table.rect(ofRow: rows.upperBound - 1)).intersection(scroll.documentVisibleRect)
+				guard !shown.isEmpty else { return nil }
+				var frame = scroll.contentView.convert(shown, to: scroll)
+				let header = table.headerView.map { $0.convert($0.bounds, to: scroll).maxY } ?? 0
+				frame.size.height -= max(header - frame.minY, 0)
+				frame.origin.y = max(frame.minY, header)
+				return frame.height > 0 ? frame : nil
+			}.first
+			guard frame != failureFrame else { return }
+			failureFrame = frame
+			// SwiftUI may be updating this view now.
+			Task { @MainActor in self.parent.failureMoved(self.failureFrame) }
 		}
 
 		/// Widens the date and figure columns to the widest text in `rows`.
@@ -214,6 +243,7 @@ struct RegisterTable: NSViewRepresentable {
 			}
 			let after = model.selection.compactMap { model.index(of: $0) }.min()
 			restoreSelection(scrolling: after != before)
+			placeFailure()
 		}
 
 		func restoreSelection(scrolling: Bool) {

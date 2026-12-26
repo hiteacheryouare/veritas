@@ -89,6 +89,8 @@ public final class RegisterModel {
 	public private(set) var hasLoaded = false
 	/// Why the figures on this page couldn't be read, until a read works.
 	public private(set) var failure: LoadFailure?
+	/// Why a page after the first couldn't be read, by page. The rows around it stay.
+	public private(set) var pageFailures: [Int: LoadFailure] = [:]
 	/// Goes up whenever the rows change, so the table reloads.
 	public private(set) var revision = 0
 	public var selection: Set<String> = []
@@ -102,7 +104,7 @@ public final class RegisterModel {
 	@ObservationIgnored private var stalePages: [Int: [RegisterRow]] = [:]
 	@ObservationIgnored private var loading: Set<Int> = []
 	@ObservationIgnored private var generation = 0
-	/// Called with the row range a late page filled, so the table reloads just those.
+	/// Called with the row range a late page filled or couldn't, so the table reloads just those.
 	@ObservationIgnored public var rowsArrived: ((Range<Int>) -> Void)?
 	@ObservationIgnored let workspace: WorkspaceModel
 
@@ -151,6 +153,7 @@ public final class RegisterModel {
 		generation += 1
 		stalePages = pages.merging(stalePages) { fresh, _ in fresh }
 		pages = [:]
+		pageFailures = [:]
 		loading = []
 		await fetch(page: 0)
 		revision += 1
@@ -187,7 +190,7 @@ public final class RegisterModel {
 	public func row(at index: Int) -> RegisterRow? {
 		if let row = loadedRow(at: index) { return row }
 		let page = index / Self.pageSize
-		if pages[page] == nil, !loading.contains(page) {
+		if pages[page] == nil, pageFailures[page] == nil, !loading.contains(page) {
 			Task { await fetch(page: page) }
 		}
 		return Self.row(at: index, in: stalePages)
@@ -227,16 +230,34 @@ public final class RegisterModel {
 		guard generation == self.generation else { return }
 		loading.remove(page)
 		if case .failure(let error)? = answer {
-			failure = LoadFailure(error, loading: isCombined ? .combinedRegister : .account, after: failure)
+			if page == 0 {
+				failure = LoadFailure(error, loading: isCombined ? .combinedRegister : .account, after: failure)
+			} else {
+				pageFailures[page] = LoadFailure(error, loading: .combinedRegister, after: pageFailures[page])
+				stalePages[page] = nil
+				rowsArrived?(rows(on: page))
+			}
 		}
 		guard case .success(let result)? = answer else { return }
-		failure = nil
+		if page == 0 { failure = nil }
+		pageFailures[page] = nil
 		total = Int(result.total)
 		pages[page] = result.rows
 		stalePages[page] = nil
 		stalePages = stalePages.filter { $0.key * Self.pageSize < total }
 		let start = page * Self.pageSize
 		rowsArrived?(start..<(start + result.rows.count))
+	}
+
+	/// The rows a page covers, whether or not they could be read.
+	public func rows(on page: Int) -> Range<Int> {
+		let start = min(page * Self.pageSize, total)
+		return start..<min(start + Self.pageSize, total)
+	}
+
+	/// Reads again every page that failed.
+	public func retryPages() async {
+		for page in pageFailures.keys.sorted() { await fetch(page: page) }
 	}
 
 	public func setSort(_ key: RegisterSortKey, ascending: Bool) async {

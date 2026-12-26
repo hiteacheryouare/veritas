@@ -57,7 +57,7 @@ struct CombinedRegisterScreen: View {
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
 			.padding(.bottom, Spacing.s3)
-			RegisterTable(model: register, notes: notesContext, open: open) { rows in
+			RegisterRows(model: register, notes: notesContext, open: open) { rows in
 				Task {
 					deletingPayments = await register.paymentsDeleted(with: rows)
 					deleting = rows

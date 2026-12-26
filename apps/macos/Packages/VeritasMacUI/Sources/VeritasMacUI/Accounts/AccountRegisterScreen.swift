@@ -163,7 +163,7 @@ struct AccountRegisterScreen: View {
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
 			.padding(.bottom, Spacing.s3)
-			RegisterTable(model: register, notes: notesContext) { row in
+			RegisterRows(model: register, notes: notesContext) { row in
 				open(row)
 			} delete: { rows in
 				if let update = rows.first(where: \.valueUpdate) {
