@@ -21,6 +21,7 @@ struct WorkspaceToolbar: ToolbarContent {
 			ToolbarItem(placement: .principal) {
 				SiblingSwitcher(model: model, current: screen)
 			}
+			.visibilityPriority(.high)
 		}
 		ToolbarItem(placement: .primaryAction) {
 			GoToAnythingButton { model.isPaletteShown = true }
@@ -29,7 +30,7 @@ struct WorkspaceToolbar: ToolbarContent {
 	}
 }
 
-/// Moves between pages the sidebar lists under one item: Bills and Rules, Forecast and What-ifs.
+/// Moves between pages the sidebar lists under one item: Bills and Rules, Forecast and What-ifs, Reports' four tabs.
 struct SiblingSwitcher: View {
 	let model: WorkspaceModel
 	let current: Screen
@@ -39,7 +40,7 @@ struct SiblingSwitcher: View {
 			get: { current },
 			set: { model.go(to: .screen($0)) }
 		)
-		ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.title) })
+		ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.tabTitle) })
 			.accessibilityIdentifier("toolbar.pages")
 	}
 }

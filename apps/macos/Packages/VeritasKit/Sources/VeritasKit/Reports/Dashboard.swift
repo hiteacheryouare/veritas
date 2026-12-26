@@ -385,7 +385,30 @@ public struct DashboardSheet: Identifiable, Hashable, Sendable {
 		return best.map { ($0.x, $0.y) } ?? (0, bottom)
 	}
 
-	/// The cards in reading order, for a page too narrow for the grid.
+	/// The page as a narrow window draws it: a card up to half the grid takes half
+	/// the row and a wider one all of it, in reading order. The saved places are untouched.
+	public var narrowed: DashboardSheet {
+		let half = Self.columns / 2
+		var next: Int64 = 0
+		var cards: [DashboardCard] = []
+		var isRightFree = false
+		for card in readingOrder {
+			var placed = card
+			if card.width > half {
+				(placed.x, placed.width) = (0, Self.columns)
+				isRightFree = false
+			} else {
+				(placed.x, placed.width) = (isRightFree ? half : 0, half)
+				isRightFree.toggle()
+			}
+			placed.y = next
+			next += 1000
+			cards.append(placed)
+		}
+		return DashboardSheet(id: id, name: name, cards: cards)
+	}
+
+	/// The cards in reading order.
 	public var readingOrder: [DashboardCard] {
 		let settled = rows
 		return compactionOrder.sorted { (settled[$0.id] ?? 0, $0.x) < (settled[$1.id] ?? 0, $1.x) }

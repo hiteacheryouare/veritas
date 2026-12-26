@@ -10,10 +10,13 @@ public final class KindFixModel: Identifiable {
 	public struct Subject: Hashable, Sendable {
 		public let categoryID: String
 		public let amount: Int64
+		/// The payments behind the line, for an envelope that can't change (RC-4.1).
+		public let payments: ReportDrill?
 
-		public init(categoryID: String, amount: Int64) {
+		public init(categoryID: String, amount: Int64, payments: ReportDrill? = nil) {
 			self.categoryID = categoryID
 			self.amount = amount
+			self.payments = payments
 		}
 	}
 

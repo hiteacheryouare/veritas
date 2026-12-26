@@ -1,3 +1,4 @@
+import Foundation
 import VeritasCore
 
 /// Every place the sidebar, the Go menu and the command palette can take you.
@@ -11,7 +12,6 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	case reports
 	case netProfit
 	case sankey
-	case customReports
 	case forecast
 	case whatIfs
 	case wrapped
@@ -32,7 +32,6 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		case .reports: "Reports"
 		case .netProfit: "Net Profit"
 		case .sankey: "Sankey"
-		case .customReports: "Custom reports"
 		case .forecast: "Forecast"
 		case .whatIfs: "What-ifs"
 		case .wrapped: "Wrapped"
@@ -45,7 +44,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	public var pages: [Screen] {
 		switch self {
 		case .bills: [.rules]
-		case .reports: [.netProfit, .sankey, .customReports, .statements, .tax, .wrapped]
+		case .reports: [.netProfit, .sankey, .statements, .tax, .wrapped]
 		case .forecast: [.whatIfs]
 		default: []
 		}
@@ -61,8 +60,25 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		switch self {
 		case .bills, .rules: [.bills, .rules]
 		case .forecast, .whatIfs: [.forecast, .whatIfs]
+		case .reports, .statements, .tax, .wrapped: [.reports, .statements, .tax, .wrapped]
 		default: []
 		}
+	}
+
+	/// Its name in the toolbar's switcher, where Reports' own page is one tab of four.
+	public var tabTitle: String { self == .reports ? "Dashboard" : title }
+
+	private static let lastReportsTabKey = "reports.lastTab"
+
+	/// Where opening a section lands: Reports goes to the tab last used, and
+	/// every other section to its own page.
+	public func opening(defaults: UserDefaults = AppPreferences.store) -> Screen {
+		guard self == .reports, let tab = defaults.string(forKey: Self.lastReportsTabKey).flatMap(Screen.init(rawValue:)), siblings.contains(tab) else { return self }
+		return tab
+	}
+
+	func rememberTab(defaults: UserDefaults) {
+		if Screen.reports.siblings.contains(self) { defaults.set(rawValue, forKey: Self.lastReportsTabKey) }
 	}
 
 	/// ⌘1 to ⌘7.
@@ -104,7 +120,7 @@ public enum Destination: Hashable, Sendable {
 
 	/// Where a new window, or a budget opened after Close Budget, lands: Settings, Sidebar, Start on.
 	public static var start: Destination {
-		.screen(SidebarLayout.stored().start)
+		.screen(SidebarLayout.stored().start.opening())
 	}
 
 	public var section: Screen {
@@ -148,6 +164,9 @@ extension Destination: RawRepresentable {
 		} else if rawValue.hasPrefix(Self.reportPrefix) {
 			guard let report = ReportRef(rawValue: String(rawValue.dropFirst(Self.reportPrefix.count))), report.destination == .report(report) else { return nil }
 			self = .report(report)
+		} else if rawValue == "customReports" {
+			// Custom reports were a page of their own before they moved to Reports.
+			self = .screen(.reports)
 		} else if let screen = Screen(rawValue: rawValue) {
 			self = .screen(screen)
 		} else {

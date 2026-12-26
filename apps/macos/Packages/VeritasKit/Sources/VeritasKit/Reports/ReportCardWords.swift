@@ -311,6 +311,25 @@ public enum ReportCardWords {
 		}
 	}
 
+	// MARK: The report a card opens
+
+	public static let spendingByEnvelope = "Spending by envelope"
+	public static let debtByAccount = "Debt paydown by account"
+	public static let savingsByEnvelope = "Savings by envelope"
+	public static let notCounted = "What the figures leave out"
+	public static let whereItWent = "Where your money went"
+	public static let netProfitByMonth = "Net profit by month"
+
+	/// Filing a payment that has no envelope (RC-4.2).
+	public static func paymentTitle(_ payee: String?) -> String { payee.map { "What was the payment to \($0) for?" } ?? noEnvelopeTitle }
+	public static func paymentLine(_ amount: Int64, date: String, account: String, format: MoneyFormat) -> String {
+		"\(format.amount(Int64(amount.magnitude))) from \(account) on \(DatePreferences.text(civil: date))"
+	}
+	public static let splitLine = "This payment is one line of a split, so its envelope is set in the transaction."
+	public static let openTransaction = "Open Transaction…"
+	public static let skip = "Skip"
+	public static let nothingLeft = "Every payment here has an envelope now."
+
 	// MARK: Fixing a kind (RC-4)
 
 	public static func fixTitle(_ envelope: String) -> String { "What is \(envelope) for?" }

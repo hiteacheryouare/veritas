@@ -157,7 +157,7 @@ struct RealCoreReportTests {
 			var renamed = added.config
 			renamed.name = "Dining, per month"
 			renamed.summaryKind = .avgPerMonth
-			await model.configure(added, renamed)
+			await model.save(added, renamed)
 			let configured = try #require(model.sheet?.cards.first { $0.id == added.id })
 			#expect(configured.config.name == "Dining, per month")
 			#expect(configured.config.summaryKind == .avgPerMonth)
@@ -306,7 +306,7 @@ struct RealCoreReportTests {
 			let card = try #require(model.sheet?.cards.first { $0.kind == .cashFlow })
 			var config = card.config
 			config.timeFrame = WidgetTimeFrame(mode: .fixed, start: Month(year: 2026, month: 5), end: Self.october)
-			await model.configure(card, config)
+			await model.save(card, config)
 			let shown = try #require(model.sheet?.cards.first { $0.id == card.id })
 			guard case .cashFlow(_, let income, let expense, let change) = shown.content else {
 				Issue.record("a cash flow card, got \(shown.content)")
@@ -422,7 +422,7 @@ struct RealCoreReportTests {
 
 			var hidden = added.config
 			hidden.showBalance = false
-			await model.configure(added, hidden)
+			await model.save(added, hidden)
 			let off = try #require(model.sheet?.cards.first { $0.id == added.id })
 			#expect(off.config.showBalance == false)
 			#expect(off.content == added.content, "it hides only the line")
@@ -436,9 +436,19 @@ struct RealCoreReportTests {
 
 			var shown = off.config
 			shown.showBalance = true
-			await model.configure(off, shown)
+			await model.save(off, shown)
 			#expect(model.sheet?.cards.first { $0.id == added.id }?.config.showBalance == true)
 		}
 	}
 }
 
+private extension DashboardModel {
+	/// Saves settings the way the card editor does.
+	func save(_ card: DashboardCard, _ config: WidgetConfig) async {
+		guard let kind = card.kind else { return }
+		let editor = CardEditorModel(workspace: workspace, card: card, kind: kind)
+		editor.config = config
+		#expect(await editor.save())
+		await load()
+	}
+}

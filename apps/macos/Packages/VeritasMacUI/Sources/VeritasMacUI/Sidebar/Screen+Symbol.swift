@@ -9,7 +9,7 @@ extension Screen {
 		case .rules: "list.bullet.indent"
 		case .goals: "target"
 		case .magicMoney: MagicMoneyWords.symbol
-		case .reports, .netProfit, .sankey, .customReports, .statements, .tax, .wrapped: "chart.bar"
+		case .reports, .netProfit, .sankey, .statements, .tax, .wrapped: "chart.bar"
 		case .forecast, .whatIfs: "chart.line.uptrend.xyaxis"
 		case .settings: "slider.horizontal.3"
 		}

@@ -2113,6 +2113,11 @@ public final class WorkspaceModel {
 		show(destination, arrival: arrival)
 	}
 
+	/// The sidebar, the Go menu and the command palette open a section where it was last left.
+	public func open(section: Screen) {
+		go(to: .screen(section.opening(defaults: preferences)))
+	}
+
 	public func goBack() {
 		guard wrappedStoryYear == nil else { return }
 		if let pageBack {
@@ -2157,6 +2162,7 @@ public final class WorkspaceModel {
 		}
 		self.destination = destination
 		if case .account(let id) = destination { noteUsed(account: id) }
+		if case .screen(let screen) = destination { screen.rememberTab(defaults: preferences) }
 		isFindShown = false
 	}
 
@@ -2233,6 +2239,7 @@ public final class WorkspaceModel {
 	public func activate(_ item: PaletteItem) {
 		isPaletteShown = false
 		switch item.target {
+		case .go(.screen(let screen)): open(section: screen)
 		case .go(let destination): go(to: destination)
 		case .perform(let command): perform(command)
 		}
