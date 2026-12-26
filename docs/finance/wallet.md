@@ -81,7 +81,8 @@ A debit card shows its account's balance and opens its account's register. A pur
 
 ## WAL-5 Storage and account type
 
-- **WAL-5.1** `veritas_card` holds one row per card: kind, account (empty only for a transit card counted when loaded), name, design, expiry, card envelope and whether budget follows purchases (gift and tracked transit; a counted-when-loaded card keeps its envelope only), last four and name on card (credit and debit), and the encrypted number and PIN (gift and transit). `veritas_card_move` holds set-asides (GC-2.6).
+- **WAL-5.1** `veritas_card` holds one row per card: kind, account (empty only for a transit card counted when loaded), name (faces and counted-when-loaded cards only, because a gift or tracked transit card's name **is** its account's name), design, picture, expiry, order, card envelope and whether budget follows purchases (gift and tracked transit; a counted-when-loaded card keeps its envelope only), and last four and name on card (credit and debit). `veritas_card_move` holds set-asides (GC-2.6). Neither holds a secret.
+- **WAL-5.1a** The encrypted number and PIN are in their own native table, `card_secrets (card_id, nonce, ciphertext)`, with the password salt and settings in `card_vault`. Neither has a `veritas_*` twin, and neither is part of the data that exports, reports, snapshots, the AI bridge or logs are built from. Only unlocking and editing a card reads them.
 - **WAL-5.2** A gift or tracked transit account is **always on budget**, type **Cash** (ST-11), with `kind = asset` pinned. What makes it a card is its `veritas_card` row, not an account label. "Move Off Budget", loan details and valuations are refused for it.
   - Why on budget: Actual gives rows in off-budget accounts no category (`docs/actual-format.md` 4.2), so what you bought would vanish from envelopes, Expenses and tax categories, and would read as a change in asset value (CLS-4 row 11).
 - **WAL-5.3** An existing account can be made a gift or transit card when it is on budget, has a balance of 0 or more, and has no loan details, valuations or face. That writes the card row and `kind = asset` only. This covers accounts imported from Actual.
@@ -90,7 +91,7 @@ A debit card shows its account's balance and opens its account's register. A pur
 ## WAL-6 Numbers and PINs
 
 - **WAL-6.1** A credit or debit card accepts exactly four digits, or nothing, for its number. There is no field for a full number, security code or PIN, and the core refuses more than four digits.
-- **WAL-6.2** A gift or transit card's number and PIN are encrypted under the budget's one password. Plaintext is never written to disk, including local snapshots, backups and undo history.
+- **WAL-6.2** A gift or transit card's number and PIN are encrypted under the budget's one password. Plaintext is never written to disk, including local snapshots, backups and undo history. An erase can be undone while the budget stays open (the encrypted bytes are kept in memory only). Erased bytes are overwritten in the document (`secure_delete`); older backups and snapshots still hold them encrypted, and the erase confirm says so.
 - **WAL-6.3** **A number or PIN never goes into an export, not even encrypted:** not the Actual zip, CSV, OFX, QIF or JSON, and not a PDF or share card. The export's loss list says so. Nor do they reach a snapshot, the bridge, any AI app or a suggestion, and the plain text reaches no log, error message, undo name, or any name, payee or note Veritas writes.
 - **WAL-6.4** Last four digits and the name on a card are not sent to a snapshot, the bridge, an AI app or a log.
 - **WAL-6.5** No figure depends on the password. A forgotten one loses the numbers and PINs and nothing else.
@@ -132,9 +133,9 @@ Actual has no cards. Everything a card does to money is something Actual already
 - Budgeted change: Gift cards +7200, Groceries +5000, Dining +2800, Books +2160, total 17160. To Budget = 20000 + 7500 - 17160 = **10340**.
 - Available = budgeted + activity: Gift cards 7200 + 0 = **7200**; Groceries 59405 + 5000 - 6500 = **57905**; Dining 20000 + 2800 - 2800 = **20000**; Books 2160 - 2160 = **0**; Bank fees 595 - 595 = **0**.
 
-Every figure matches GC and WAL-10, because Veritas wrote nothing Actual computes differently.
+Every figure matches GC and WAL-10, because Veritas wrote nothing Actual computes differently. A note line that makes card details readable in Actual (export-audit EXA-8, Ryan's to approve) changes no figure either.
 
-**Coming back.** A card stays a card only if these survive: the account's id, the card's kind, card envelope and follow setting, the card-to-account link for each face, each transit card that has no account, and each set-aside's row, month, envelopes and amount (without the last, a later edit can't reverse it). The export audit decides how they are carried. Without them the accounts, rows and budget are intact and the person marks a card again (WAL-5.3); Veritas never guesses a card from its name. Numbers and PINs do not come back. A card whose account returns off budget or deleted is kept but not applied, and listed in the audit. Actual lets a card be edited, reconciled or closed with a balance; Veritas shows what the file says.
+**Coming back.** A card stays a card only if these survive: the account's id, the card's kind, card envelope and follow setting, the card-to-account link for each face, each transit card that has no account, and each set-aside's row, month, envelopes and amount (without the last, a later edit can't reverse it). The export audit decides how they are carried. Without them the accounts, rows and budget are intact and the person marks a card again (WAL-5.3); Veritas never guesses a card from its name. Numbers and PINs do not come back, so a returned card asks for them again. A card whose account returns off budget or deleted is kept but not applied, and listed in the audit. Actual lets a card be edited, reconciled or closed with a balance; Veritas shows what the file says.
 
 ## GC-1 Gift cards
 
@@ -167,7 +168,8 @@ Money on one store's card can't pay the rent. Left in To Budget, it could be ass
   - It never runs over history: importing a budget, or making an existing account a card (WAL-5.3), writes no set-aside.
 - **GC-2.6** Every row the rule runs on gets a record: the row, the card envelope used, the other side, the month and the amount, **0 included**.
   - Changing a recorded row's amount, date, envelope or account, or deleting it, reverses the recorded amount and then runs the rule again with the **recorded** card envelope, in the same undo step. A row moved off the card is only reversed.
-  - A row that has an envelope but no record (history, a row changed in Actual, one entered while the follow setting was off) never moves budget when edited.
+  - A row that has an envelope but no record (history, a row added in Actual, one entered while the follow setting was off) never moves budget when edited.
+  - A row changed in Actual keeps its record, and nothing is redone when the file comes back. A row deleted in Actual, or moved off its card there, loses its record (import-export.md EXP-6.4).
   - Reversing follows the record even if the person has since moved that budget by hand, so an envelope can end up overspent. It is shown, not adjusted. If the recorded card envelope is gone, the reversal only takes the amount back from the other side, and it lands in To Budget.
 - **GC-2.7** Envelope money is shared by all budget accounts, as in Actual. If the person has moved the card envelope's budget elsewhere by hand, later rows move only what is left, possibly nothing, and the purchase draws on its own envelope. No rule claims a card envelope's available equals the card balances, and no screen reconciles one to the other.
 - **GC-2.8** **Changing a card's envelope** moves what is on the card with it, in the current month, one undo step: `min(max(0, balance), what the old place can give)` from the old envelope (or To Budget) to the new one (or To Budget). Past set-asides and records are unchanged. Turning the follow setting off or on writes nothing.
@@ -226,6 +228,7 @@ Veritas keeps one currency per budget (CLS-12) and stores no exchange rates.
 - **GC-7.3** The card leaves the sidebar and the open cards and is listed under **Used Up**. Its number and PIN are **kept**. The put-away step offers to erase them, unticked.
 - **GC-7.4** **Kept:** the account, name, every row, set-asides, notes, design and expiry. No report, statement, budget month, net worth history or Wrapped figure changes. A balance sheet dated while the card held value still lists it, labeled closed; one dated when it held 0 omits it (ST-2).
 - **GC-7.5** **A row the person enters or imports for a put-away card** (a late refund) brings it back (`closed = 0`) in the same step, with a line saying so. The person can also bring it back by hand. A bill or scheduled transaction does not: it is not posted to a put-away card, and says why.
+- **GC-7.5a** A card closed in Actual while it still holds money is listed under Used Up with its balance, marked as closed with money on it. It is not in "Left on gift cards" or "On transit cards" (open cards only), and net worth still counts it (ST-2).
 - **GC-7.6** Putting away is not deleting. Veritas never offers Actual's forced close (`app.ts:629-668`), which deletes the rows, for a card. An account with no rows is deleted instead of closed, as Actual does (`app.ts:627`).
 
 ## GC-8 Expiry and what we may say

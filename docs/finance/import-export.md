@@ -153,6 +153,52 @@ The README defines columns. It does not interpret them. Allowed: "`amount`: sign
 - **EXP-E4 Unpaired leg.** CHK -10000 with a BRK transfer payee and no link: `transfer_account` BRK, `transfer_id` empty.
 - **EXP-E5 Date-limited export.** CHK rows: 01-05 +300000 (opening), 02-10 -4000, 03-12 -6000. Range 03-01 to 03-31: `balance_before` = 300000 - 4000 = **296000**, rows in range sum to -6000, `balance` = 296000 - 6000 = **290000**.
 
+## EXP-6 Coming back from Actual: edits to Veritas-only facts (Fred, 2026-12-26)
+
+When an Actual file comes back, Actual's own columns are what the person last saw. These rules cover the Veritas facts that an edit in Actual can contradict. They rule on the export audit (docs/export-audit.md, branch `ws/export-audit`, section 11).
+
+**Common rules**
+
+- **EXP-6.0** An import applying these rules changes `veritas_*` facts only. It writes no transaction, budget amount, `goal` cell or note. Each change, and each thing it could not apply, is one line in the import summary, by name. Figures are integer cents.
+
+**Goals** (DEBT-8, D71)
+
+- **EXP-6.1** **A `#goal` line changed in Actual becomes the target.** `veritas_goal.goal_line_cents` records the amount on the line in the exported file, or empty when the file had no line.
+  - It applies when the category now has exactly one `#goal` line, readable as Actual reads it, with an amount above 0 that differs from `goal_line_cents` (a line added where there was none counts).
+  - A removed line, two or more lines, an unreadable or non-positive amount, or a file with no `goal_line_cents` column changes nothing. All but the first and last are reported. A removed line is not written back until the target changes.
+  - A new amount equal to the current target changes nothing, status included.
+  - Otherwise the target changes as a re-target does (D71): status `active`, then the DEBT-8.2 reached test for the current month, so it can be `reached` again at once. `reached_month`, once set, is kept. The target date is unchanged.
+  - A closed goal's target does not change, because it is history. If EXP-6.2 reopens the goal in the same import, the reopen happens first and then this rule.
+- **EXP-6.2** **A closed goal reopens when its envelope was hidden at export and is visible now.** `veritas_goal.exported_hidden` records the category's own `hidden` flag. **Visibility alone is not enough:** Veritas lets a person show a closed goal's envelope without reopening the goal (`set_category_hidden`, `crates/veritas-session/src/categories.rs`), and such a file must come back unchanged.
+  - Reopening is DEBT-8.2's: `reached` if the envelope holds the target this month, else `active`. What closing released stays where it went.
+  - If the category's kind is no longer `expense`, the goal stays closed and the summary says why (CLS-3.3).
+  - Archived envelopes: a category with `archived_on` whose own `hidden` flag is now off is unarchived, as showing it in Veritas does.
+
+**Tax tags** (tax-buckets.md)
+
+- **EXP-6.3** **A renamed tag keeps its bucket, `none` included.** `veritas_tax_tag.tag_id` records the tag's id. A mapping whose id is a live tag under another name moves to that name; Actual renames the tag in every note too, so the same rows count in the same buckets. All moves are worked out before any is made, so two swapped names swap correctly. If the new name already has its own mapping, that one stays, and the summary names both buckets, because totals can change. A deleted tag, or a mapping with no id, stays under its text.
+
+**Card set-asides** (wallet.md GC-2)
+
+- **EXP-6.4** **A card row deleted in Actual, or moved off its card: drop its set-aside record and leave the budget as it is.** Actual already shows that budget, and moving it back would change figures on import. The summary gives the amount, both envelopes and the month, so the person can move it back with Move budget: "{amount} stays in {envelope} for {month}." Dropping the record means nothing can reverse it twice. A row changed in Actual keeps its record (GC-2.6).
+
+**Note lines**
+
+- **EXP-6.5** If an export writes a `Veritas:` note line, it names kinds and tax buckets exactly as the app shows them (tax-buckets.md TAX-2), states amounts with 2 decimals from the core, and says nothing about what is deductible, taxable or saved. It is never read back as data.
+
+**Worked examples (tests, cents, made up)**
+
+| Case | Exported | Done in Actual | Comes back as |
+|---|---|---|---|
+| EB-1 Higher target on a reached goal | Target 500000, `#goal 5000.00`, reached in 2027-02, envelope holds 500000 | Line to `#goal 6000` | Target 600000, `active`, `reached_month` 2027-02 |
+| EB-2 Lower target | Same | Line to `#goal 4000` | Target 400000, `reached` |
+| EB-3 Adopted goal | Target 800000, older line `#goal 5000.00` recorded as 500000 | Nothing | Target 800000 |
+| EB-4 Line removed | Target 500000 | Line deleted | Target 500000, no line written |
+| EB-5 Closed, shown in Actual | Closed, `exported_hidden` 1, envelope 0, target 500000 | Unhidden | `active`. No budget written |
+| EB-6 Closed, already shown in Veritas | Closed, `exported_hidden` 0 | Nothing | Closed |
+| EB-7 Renamed tag | `#med` to `medical`, a row of -3000 | Tag renamed `health` | `health` to `medical`, `medical` total still 3000 |
+| EB-8 Deleted card purchase | Card -4000 Dining, record 4000 from Gift cards | Row deleted | Card up 4000. Dining and Gift cards budgets unchanged. Record gone, one summary line |
+
 ## IMP-11 Decisions for Ryan
 
 | Id | Question | Options | Recommendation |
