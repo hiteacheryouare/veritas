@@ -200,6 +200,10 @@ After the last moment, every moment returns as a tile on one screen, so the year
 ```
 
 - Tiles show only moments that exist; 5 to 8 tiles reflow to 4 columns, fewer center.
+- A tile keeps that shape and grows with the window, up to 1.5 times. In a window too short for it, the height gives way, never the wall's margins. Under 200 tall, the figure drops from `text-headline` to `text-title` and the tile's inset from 16 to 12.
+- Every tile's words take the same room, so the figures, lines and charts of a row start and end level. The chart gets the rest and scales to it. Its tallest column, its highest point and that point's mark are always inside the tile. Month initials leave when the chart is under 60 tall.
+- A ranking on a tile puts each name and figure over its bar and shows as many rows as fit, never fewer than two when the moment has two.
+- A moment that has no chart shows its own detail line at the foot of the tile, whole or not at all.
 - Hide amounts applies to the tiles too.
 
 ### Reports › Wrapped (the archive page)
