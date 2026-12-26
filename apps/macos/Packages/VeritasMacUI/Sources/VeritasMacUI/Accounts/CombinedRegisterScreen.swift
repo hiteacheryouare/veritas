@@ -9,6 +9,7 @@ import VeritasKit
 struct CombinedRegisterScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	let kind: CombinedRegister
+	@State private var room = RegisterRoom.full
 	@State private var register: RegisterModel
 	@State private var editing: TransactionEditorModel?
 	@State private var moving: MoveMoneyModel?
@@ -48,8 +49,8 @@ struct CombinedRegisterScreen: View {
 					balance: register.totals?.balance, cleared: register.totals?.cleared, uncleared: register.totals?.uncleared,
 					filtered: register.totals?.filtered, format: register.format
 				)
-				if !isEmpty {
-					BalanceGraphCard(register: register, isLiability: true)
+				if !isEmpty, let plotHeight = room.plotHeight {
+					BalanceGraphCard(register: register, height: plotHeight, isLiability: true)
 				}
 				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 			}
@@ -79,6 +80,7 @@ struct CombinedRegisterScreen: View {
 				}
 			}
 		}
+		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height) } action: { room = $0 }
 		.loads(false, failure: register.failure, in: workspace) { await register.load() }
 		.background(.surfaceWindow)
 		.navigationTitle(kind.title)

@@ -163,7 +163,11 @@ public final class WorkspaceModel {
 		ownEdit.map { $0.step == stepCount && $0.change == changeCount } ?? false
 	}
 	public var destination = Destination.start {
-		didSet { closeAssistantIfOnAsk() }
+		didSet {
+			closeAssistantIfOnAsk()
+			// The next page says for itself whether it can load.
+			if destination != oldValue { isPageFailing = false }
+		}
 	}
 	public var sheet: WorkspaceSheet?
 	public private(set) var folderWatchState = FolderWatchState.unavailable

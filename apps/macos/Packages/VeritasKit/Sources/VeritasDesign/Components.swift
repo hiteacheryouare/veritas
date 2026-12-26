@@ -213,7 +213,7 @@ public struct SearchField: View {
 		FieldChrome {
 			HStack(spacing: Spacing.s1) {
 				Image(systemName: "magnifyingglass")
-					.foregroundStyle(.textSecondary)
+					.foregroundStyle(.textTertiary)
 					.accessibilityHidden(true)
 				TextField(prompt, text: $text)
 					.textFieldStyle(.plain)

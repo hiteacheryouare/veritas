@@ -20,6 +20,7 @@ struct AccountRegisterScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	let accountID: String
+	@State private var room = RegisterRoom.full
 	@State private var register: RegisterModel
 	@State private var accounts: AccountsModel
 	@State private var editing: TransactionEditorModel?
@@ -151,14 +152,13 @@ struct AccountRegisterScreen: View {
 				if values.status?.eligible == true {
 					ValueStrip(model: values) { isShowingValueHistory = true }
 				}
-				if !isEmpty {
+				if !isEmpty, let plotHeight = room.plotHeight {
 					BalanceGraphCard(
-						register: register, isLiability: workspace.overview?.isLiability(accountID) ?? false,
+						register: register, height: plotHeight, isLiability: workspace.overview?.isLiability(accountID) ?? false,
 						marked: values.markedDates, mutedAfter: values.status?.overdue == true ? values.status?.latestDate : nil
 					)
 				}
 				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
-				Explainer("A cleared transaction has posted at your bank, and an uncleared one hasn't yet.")
 			}
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
@@ -192,6 +192,7 @@ struct AccountRegisterScreen: View {
 				}
 			}
 		}
+		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height) } action: { room = $0 }
 		.loads(false, failure: register.failure ?? accounts.failure, in: workspace) {
 			await accounts.load()
 			await register.load()
@@ -275,6 +276,18 @@ struct RegisterFilters: View {
 	@Binding var find: Bool
 	@FocusState private var isSearchFocused: Bool
 
+	private func choices(showsCount: Bool) -> some View {
+		HStack(spacing: Spacing.s2) {
+			RegisterFilterChips(register: register)
+			Spacer(minLength: 0)
+			if showsCount, !register.isUnfiltered {
+				Text(register.total == 1 ? "1 transaction" : "\(register.total.formatted()) transactions")
+					.foregroundStyle(.textSecondary)
+					.accessibilityIdentifier("register.count")
+			}
+		}
+	}
+
 	private func applySearch() async {
 		let typed = search.trimmingCharacters(in: .whitespaces)
 		let query = typed.isEmpty ? nil : typed
@@ -284,6 +297,7 @@ struct RegisterFilters: View {
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
+			RegisterRangePicker(register: register)
 			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search")
 				.frame(minWidth: 220, idealWidth: 260, maxWidth: 260)
 				.onSubmit { Task { await applySearch() } }
@@ -297,13 +311,12 @@ struct RegisterFilters: View {
 					isSearchFocused = true
 					find = false
 				}
-			RegisterFilterChips(register: register)
-			Spacer()
-			if !register.isUnfiltered {
-				Text(register.total == 1 ? "1 transaction" : "\(register.total.formatted()) transactions")
-					.foregroundStyle(.textSecondary)
-					.accessibilityIdentifier("register.count")
+			// Beside the search field rather than around it, or a count arriving would take the keys.
+			ViewThatFits(in: .horizontal) {
+				choices(showsCount: true)
+				choices(showsCount: false)
 			}
+			.frame(maxWidth: .infinity)
 			MoreMenu("Filters", identifier: "register.filters", showsTitle: true) {
 				Picker("Status", selection: Binding(get: { register.filter.status }, set: { status in
 					Task { await register.setFilter { $0.status = status } }
@@ -330,6 +343,7 @@ struct RegisterFilters: View {
 				}
 			}
 		}
+		.controlSize(.large)
 	}
 }
 
@@ -716,9 +730,6 @@ private struct AccountHeader: View {
 	}
 }
 
-/// A register's balance as the register mockup heads it: the total, cleared and uncleared,
-/// and the filter's own sum while one is set (ST-12).
-
 /// A register's balance, with what makes it up beside it.
 struct RegisterSummary: View {
 	let balance: Int64?
@@ -736,7 +747,7 @@ struct RegisterSummary: View {
 
 	private var supporting: [SummaryFigure] {
 		var figures = [
-			SummaryFigure(id: "register.cleared", label: "Cleared", value: cleared.map { .figure(format.amount($0)) } ?? .loading),
+			SummaryFigure(id: "register.cleared", label: "Cleared", value: cleared.map { .figure(format.amount($0)) } ?? .loading, help: ("Cleared", "The balance counting only transactions marked cleared, the ones that have already posted at your bank.")),
 			SummaryFigure(id: "register.uncleared", label: "Uncleared", value: uncleared.map { .figure(format.amount($0)) } ?? .loading)
 		]
 		if let filtered {
@@ -799,9 +810,28 @@ struct RegisterRangePicker: View {
 	}
 }
 
+/// How much of a register's page the graph may take, so a short window keeps its rows
+/// (design/layouts.md §6). In steps, so resizing doesn't redraw the page at every point.
+enum RegisterRoom {
+	case full, short, compact
+
+	init(height: CGFloat) {
+		self = height >= 720 ? .full : height >= 600 ? .short : .compact
+	}
+
+	var plotHeight: CGFloat? {
+		switch self {
+		case .full: 120
+		case .short: 72
+		case .compact: nil
+		}
+	}
+}
+
 /// The balance over the chosen dates.
 struct BalanceGraphCard: View {
 	let register: RegisterModel
+	let height: CGFloat
 	let isLiability: Bool
 	var marked: Set<String> = []
 	var mutedAfter: String?
@@ -809,10 +839,9 @@ struct BalanceGraphCard: View {
 	var body: some View {
 		Card("Balance over time") {
 			BalanceGraph(history: register.history, format: register.format, isLiability: isLiability, marked: marked, mutedAfter: mutedAfter)
-				.frame(height: 120)
-		} accessory: {
-			RegisterRangePicker(register: register)
+				.frame(height: height)
 		}
+		.padding(.top, Spacing.s4 - Spacing.s3)
 	}
 }
 

@@ -52,6 +52,11 @@ struct LoadFailureTests {
 		#expect(model.alert == nil)
 		model.present(storage)
 		#expect(model.alert != nil, "a change that didn't save still says so")
+		model.alert = nil
+		model.pageFails(true)
+		model.go(to: .screen(.bills))
+		_ = await model.report { _ -> Int in throw storage }
+		#expect(model.alert != nil, "the page that failed doesn't speak for the next one")
 	}
 }
 

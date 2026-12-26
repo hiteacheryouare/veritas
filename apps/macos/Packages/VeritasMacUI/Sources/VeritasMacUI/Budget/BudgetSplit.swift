@@ -23,8 +23,9 @@ struct BudgetSplit: View {
 			VStack(alignment: .leading, spacing: Spacing.s5) {
 				if let failure = model.failure {
 					LoadFailureView(failure: failure, place: .card) { await model.open() }
-				} else if model.split == nil {
+				} else if !model.isReady {
 					ScreenState(kind: .loading)
+						.frame(maxWidth: .infinity, minHeight: 280)
 				} else {
 					content
 				}
@@ -40,10 +41,10 @@ struct BudgetSplit: View {
 				.accessibilityIdentifier("split.confirm")
 		}
 		.focusOnAppear($isConfirmFocused)
-		.task { if model.split == nil { await model.open() } }
+		.task { await model.open() }
 		.task(id: model.signature) { await model.refresh() }
 		.onChange(of: rest) { _, rest in announce(rest) }
-		.tracksUnsavedEdits([model.rows.map { $0.place?.categoryId }, model.rows.map { $0.field?.text }, model.movesLater], isReady: model.split != nil)
+		.tracksUnsavedEdits([model.rows.map { $0.place?.categoryId }, model.rows.map { $0.field?.text }, model.movesLater], isReady: model.isReady)
 		.containerIdentifier("sheet.split")
 	}
 
@@ -92,11 +93,11 @@ struct BudgetSplit: View {
 	private var places: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack {
-				SectionTitle(SplitWords.section(model.balance))
-				Spacer(minLength: Spacing.s4)
+				SectionHeader(SplitWords.section(model.balance))
 				if model.canSplitEvenly {
 					Button(SplitWords.splitEvenly) { model.splitEvenly() }
 						.buttonStyle(.ghost)
+						.padding(.trailing, -Spacing.s2)
 						.accessibilityIdentifier("split.evenly")
 				}
 			}
@@ -118,6 +119,7 @@ struct BudgetSplit: View {
 				Label(SplitWords.addRow, systemImage: "plus")
 			}
 			.buttonStyle(.ghost)
+			.padding(.leading, -Spacing.s2)
 			.disabled(!model.canAddRow)
 			.accessibilityIdentifier("split.add")
 		}
@@ -223,11 +225,9 @@ private struct SplitRowView: View {
 					model.removeRow(row.id)
 				} label: {
 					Image(systemName: "xmark")
-						.frame(width: Size.controlSmall, height: Size.controlSmall)
-						.contentShape(.rect)
 				}
-				.buttonStyle(.plain)
-				.foregroundStyle(.textSecondary)
+				.buttonStyle(.icon)
+				.controlSize(.small)
 				.keyboardShortcut(model.rows.count > 1 && row.id == model.rows.last?.id ? KeyboardShortcut(.delete, modifiers: .command) : nil)
 				.help(SplitWords.removeRow)
 				.accessibilityLabel(SplitWords.removeRow)
@@ -261,7 +261,7 @@ private struct SplitRowView: View {
 
 	@ViewBuilder private var amount: some View {
 		if let field = row.field {
-			AmountTextField(field: field, takesFocus: takesFocus) { exit in
+			AmountTextField(field: field, takesFocus: takesFocus, hasProblem: (model.split?.unassigned ?? 0) < 0) { exit in
 				switch exit {
 				case .next where NSApp.currentEvent?.keyCode == 36:
 					addRow()
@@ -296,6 +296,7 @@ private struct PlacePicker: View {
 	let choose: (BudgetPlace) -> Void
 	@State private var isOpen = false
 	@State private var search = ""
+	@State private var hovered: BudgetPlace?
 
 	var body: some View {
 		if envelopes.count + (offersToBudget ? 1 : 0) < Self.searchesFrom {
@@ -312,13 +313,19 @@ private struct PlacePicker: View {
 			Button {
 				isOpen = true
 			} label: {
-				HStack(spacing: Spacing.s1) {
-					Text(place == nil ? SplitWords.choosePlace : name).lineLimit(1)
+				HStack(spacing: Spacing.s2) {
+					Text(place == nil ? SplitWords.choosePlace : name)
+						.lineLimit(1)
+						.frame(maxWidth: .infinity, alignment: .leading)
 					Image(systemName: "chevron.up.chevron.down").imageScale(.small)
 				}
-				.frame(maxWidth: 280)
-				.fixedSize(horizontal: false, vertical: true)
+				.padding(.horizontal, Spacing.s2)
+				.frame(height: Size.controlSmall)
+				.background(.surfaceHover, in: .capsule)
+				.contentShape(.capsule)
 			}
+			.buttonStyle(.plain)
+			.formPicker(upTo: 280)
 			.help(name)
 			.accessibilityValue(name)
 			.veritasPopover(isPresented: $isOpen, arrowEdge: .bottom) { list }
@@ -328,10 +335,19 @@ private struct PlacePicker: View {
 	private var list: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			SearchField(SplitWords.searchPlaces, text: $search, identifier: "split.search")
+			let found = envelopes.filter { matches($0.name) }
+			let findsToBudget = offersToBudget && matches(SplitWords.toBudget)
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 0) {
-					if offersToBudget, matches(SplitWords.toBudget) { choice(SplitWords.toBudget, BudgetPlace(categoryId: nil)) }
-					ForEach(envelopes.filter { matches($0.name) }, id: \.id) { choice($0.name, BudgetPlace(categoryId: $0.id)) }
+					if findsToBudget { choice(SplitWords.toBudget, BudgetPlace(categoryId: nil)) }
+					ForEach(found, id: \.id) { choice($0.name, BudgetPlace(categoryId: $0.id)) }
+				}
+			}
+			.overlay {
+				if found.isEmpty, !findsToBudget {
+					EmptyState(SplitWords.noPlaceMatches, symbol: "magnifyingglass") {
+						Button("Clear Search") { search = "" }.buttonStyle(.secondary)
+					}
 				}
 			}
 			.frame(height: 280)
@@ -357,9 +373,11 @@ private struct PlacePicker: View {
 			}
 			.padding(.horizontal, Spacing.s2)
 			.frame(minHeight: Size.controlSmall)
+			.background(hovered == place ? Color.surfaceHover : .clear, in: .rect(cornerRadius: Radius.field))
 			.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
+		.onHover { hovered = $0 ? place : (hovered == place ? nil : hovered) }
 		.help(name)
 	}
 }
@@ -371,11 +389,7 @@ struct ArchivedBalances: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			SectionTitle(SplitWords.archivedTitle)
-			Text(SplitWords.archivedNote)
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
+			SectionHeader(SplitWords.archivedTitle, subtitle: SplitWords.archivedNote)
 				.padding(.leading, Spacing.s1)
 			GroupedRows {
 				ForEach(Array(screen.archivedBalances.enumerated()), id: \.element.categoryId) { index, held in

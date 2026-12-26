@@ -150,6 +150,21 @@ struct ClippedTextTests {
 	/// Pages still being rebuilt, whose shortened labels are fixed there.
 	static let beingRebuilt: Set<Screen> = [.reports, .bills]
 
+	/// The rest of these tests expect nothing, so this one proves the detector sees something.
+	@Test func whatIsCutOffIsFound() async throws {
+		let long = "Cleared and uncleared transactions"
+		let views: [(String, AnyView)] = [
+			("text", AnyView(Text(long).lineLimit(1))),
+			("button", AnyView(Button(long) {}.lineLimit(1).buttonStyle(.secondary))),
+			("figure", AnyView(Text("$1,234,567.89").font(.figures(.title)).lineLimit(1)))
+		]
+		for (name, view) in views {
+			let problems = try await Self.problems(name, view.frame(width: 60), width: 200, height: 100)
+			#expect(!problems.isEmpty, "a shortened \(name) went unseen")
+		}
+		#expect(try await Self.problems("whole", Text(long), width: 400, height: 100).isEmpty)
+	}
+
 	@Test func nothingIsCutOffOnAnyPage() async throws {
 		try await Self.withLongNames { workspace in
 			let accounts = workspace.overview?.accounts ?? []

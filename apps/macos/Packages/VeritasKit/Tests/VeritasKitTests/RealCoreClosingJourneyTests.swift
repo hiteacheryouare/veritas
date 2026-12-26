@@ -73,6 +73,57 @@ struct RealCoreClosingJourneyTests {
 		}
 	}
 
+	/// Dining Out 10.00 over this month.
+	private func overspent(_ budget: RealBudget) async throws -> BudgetScreenModel {
+		let screen = await budget.screen(current)
+		let dining = try #require(screen.envelope(F.diningOut))
+		#expect(await budget.workspace.perform(.setBudget(month: current, categoryId: F.diningOut, amount: dining.budgeted - dining.available - 1_000)))
+		await screen.load()
+		return screen
+	}
+
+	@Test func aCoverThatWorkedKeepsItsFiguresWhileTheDialogCloses() async throws {
+		try await RealBudget.with { budget in
+			let screen = try await overspent(budget)
+			let cover = screen.coverSplitter(for: try #require(screen.envelope(F.diningOut)), from: nil)
+			await cover.open()
+			#expect(cover.balance == -1_000 && cover.canSave)
+			#expect(await cover.save())
+			await cover.refresh()
+			#expect(cover.failure == nil && cover.problem == nil)
+			#expect(cover.balance == -1_000 && cover.rows.count == 1)
+		}
+	}
+
+	@Test func anEnvelopeCoveredElsewhereSaysSoAndCannotBeCoveredAgain() async throws {
+		try await RealBudget.with { budget in
+			let screen = try await overspent(budget)
+			let dining = try #require(screen.envelope(F.diningOut))
+			let cover = screen.coverSplitter(for: dining, from: nil)
+			await cover.open()
+			#expect(await budget.workspace.perform(.setBudget(month: current, categoryId: F.diningOut, amount: dining.budgeted + 1_000)))
+			await cover.refresh()
+			#expect(cover.failure == nil && cover.problem != nil)
+			#expect(!cover.canSave)
+			#expect(await budget.workspace.perform(.setBudget(month: current, categoryId: F.diningOut, amount: dining.budgeted - 500)))
+			await cover.refresh()
+			#expect(cover.problem == nil && cover.balance == -1_500 && cover.canSave, "overspent again, it can be covered again")
+		}
+	}
+
+	@Test func aBalanceThatArrivesWhileTheDialogIsOpenGetsARow() async throws {
+		try await RealBudget.with { budget in
+			let screen = await budget.screen(current)
+			let fun = try #require(screen.envelope(F.funMoney))
+			#expect(await budget.workspace.perform(.setBudget(month: current, categoryId: F.funMoney, amount: fun.budgeted - fun.available)))
+			let closer = await closer(screen)
+			#expect(closer.balance == 0 && closer.rows.isEmpty && closer.canSave)
+			#expect(await budget.workspace.perform(.setBudget(month: current, categoryId: F.funMoney, amount: fun.budgeted - fun.available - 2_000)))
+			await closer.refresh()
+			#expect(closer.balance == -2_000 && closer.rows.count == 1 && closer.canSave)
+		}
+	}
+
 	@Test func tooMuchOrUnreadableNeverCloses() async throws {
 		try await RealBudget.with { budget in
 			let closer = await closer(try await funded(budget))
@@ -113,6 +164,9 @@ struct RealCoreClosingJourneyTests {
 				return
 			}
 			#expect(closer.job == .close)
+			await closer.open()
+			#expect(closer.isReady && closer.rows.count == 1 && !closer.envelopes.isEmpty)
+			#expect(closer.canSave, "it opens ready to close, as Close Envelope… does")
 			#expect(await screen.createEnvelope(in: F.everydayGroup, named: "Pet supplies"))
 			let pets = try #require(screen.group(of: F.groceries)?.envelopes.first)
 			guard case .done = await screen.archiveOrClose(pets.id, name: pets.name) else {
