@@ -25,16 +25,19 @@ struct BudgetLessonTests {
 
 	/// Whatever was chosen: money in envelopes plus To Budget is the money in the
 	/// account, every option can really pay for what it says it pays for, and going
-	/// back leaves each step's board as it was.
+	/// back leaves each step's board as it was. What follows depends only on the
+	/// step and its board, so paths that meet at the same board are walked on from once.
 	/// Everything the lesson can say goes to target/lesson-script.txt, for the writer and the Finance review to read.
 	@Test func everyPathThroughTheStoryAddsUp() async throws {
 		let lesson = try await begun()
 		let money = MoneyFormat(locale: Locale(identifier: "en_US"))
 		var said: [BudgetLesson.Step: Set<String>] = [:]
-		var endings = 0
-		func walk() async throws {
+		var walked: [BudgetLesson.Step: [(start: LessonBoard, endings: Int)]] = [:]
+		func walk() async throws -> Int {
 			let step = lesson.step
 			let start = try #require(lesson.start)
+			if let met = walked[step]?.first(where: { $0.start == start }) { return met.endings }
+			var endings = 0
 			said[step, default: []].insert("  SITUATION  \(LessonWords.situation(step, start: start, money: money))")
 			for choice in lesson.options {
 				await lesson.pick(choice)
@@ -71,14 +74,15 @@ struct BudgetLessonTests {
 						#expect(lesson.board?.toBudget == end.toBudget + short, "\(path): what's left short comes out of June")
 						#expect(lesson.board?.rows.allSatisfy { $0.available >= 0 } == true, "\(path)")
 					}
-					try await walk()
+					endings += try await walk()
 					await lesson.back()
 					#expect(lesson.board == end && lesson.start == start && lesson.choice == choice, "\(path) comes back as it was")
 				}
 			}
+			walked[step, default: []].append((start, endings))
+			return endings
 		}
-		try await walk()
-		#expect(endings == 486)
+		#expect(try await walk() == 486)
 		let script = BudgetLesson.Step.allCases.map { step in
 			(["\(LessonWords.headline(step))"] + (said[step] ?? []).sorted() + ["  IDEA  \(LessonWords.idea(step))"]).joined(separator: "\n")
 		}
