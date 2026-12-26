@@ -54,6 +54,12 @@ public enum DelightWords {
 		]
 		public static let billsMessage = "Add the rent, the phone bill or your paycheck, and you'll see what's left to pay and what's still coming in."
 
+		public static let scheduledTitles = [
+			"Nothing scheduled yet.",
+			"No transactions waiting."
+		]
+		public static let scheduledMessage = "Schedule a transaction you'll make once, or a move to savings that repeats, and it shows up here."
+
 		public static let goalsTitles = [
 			"Something to save up for? 🎯",
 			"No goals yet.",

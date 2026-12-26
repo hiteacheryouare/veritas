@@ -124,6 +124,10 @@ public enum BillWords {
 		return formatter.string(from: NSNumber(value: number)) ?? "\(number)"
 	}
 
+	public static func month(_ month: Month) -> String {
+		Self.month(String(format: "%04d-%02d-01", month.year, month.month))
+	}
+
 	/// "November 2026" for any date in it.
 	public static func month(_ date: String) -> String {
 		Month(date: date)?.date().map { $0.formatted(.dateTime.month(.wide).year()) } ?? date
@@ -440,6 +444,10 @@ public enum BillWords {
 		}
 	}
 
+	public static let direction = "Direction"
+	public static let moneyOut = "Money out"
+	public static let moneyIn = "Money in"
+
 	/// On the card of a move filed as a bill (BL-7 rule 4).
 	public static let notInLeftToPay = "Not in Left to pay"
 
@@ -473,6 +481,7 @@ public enum BillWords {
 	/// What VoiceOver calls the three figures together.
 	public static let summary = "This month's bills"
 	public static let paychecks = "Paychecks"
+	public static let endedPaychecks = "Ended paychecks"
 	public static let finished = "Finished"
 	public static let noDate = "No date set"
 
@@ -499,6 +508,9 @@ public enum BillWords {
 	public static let postNow = "Post Now"
 	public static let skipOnce = "Skip Once"
 	public static let openInAutomations = "Open in Automations"
+
+	/// A notice's button to the page it's about.
+	public static func show(_ page: Screen) -> String { "Show \(page.title)" }
 
 	public static let billsExplainer = "A bill is money you pay again and again, like rent. Marking one paid adds its transaction for you, and a date that passes with no payment linked to the bill shows as missed. Paychecks are here too."
 	public static let calendarExplainer = "Each day shows what's due, and what was paid on the day the money moved."
@@ -586,8 +598,7 @@ public enum BillWords {
 		}
 	}
 
-	/// An upcoming auto-post card's foot, in place of Mark Paid…, and lowercased
-	/// as the word beside the amount on a timeline row, which has no foot.
+	/// An upcoming auto-post card's foot, in place of Mark Paid….
 	public static let addsItself = "Auto-posts"
 
 	public static func status(_ status: BillStatus, isIncome: Bool) -> String {

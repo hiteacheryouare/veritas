@@ -183,7 +183,7 @@ struct WorkspaceView: View {
 			add("backupFolderUnavailableBanner", .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)
 		}
 		if model.overview?.scheduleProblem != nil {
-			add("scheduleBanner", .warning, "We couldn't add the bills and paychecks that auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action("Show Bills") { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
+			add("scheduleBanner", .warning, "We couldn't add the bills and paychecks that auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action(BillWords.show(.bills)) { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
 		}
 		if let overview = model.overview, let problem = overview.snapshotProblem {
 			add("snapshotBanner", .warning, SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), happened: today, action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }, lasts: .untilItChanges)
@@ -192,11 +192,12 @@ struct WorkspaceView: View {
 			items.append(NoticeItem(id: "setupBanner", kind: .action, message: OnboardingWords.Nudge.line, action: Notice.Action(OnboardingWords.Nudge.action) { Task { await model.startFinishingSetup() } }) { model.setupFinished() })
 		}
 		if let reminder = model.billReminder {
-			let showBills = Notice.Action("Show Bills", identifier: "billReminder.show") {
-				model.go(to: .screen(.bills))
+			let page = model.billReminderPage
+			let show = Notice.Action(BillWords.show(page), identifier: "billReminder.show") {
+				model.go(to: .screen(page))
 				model.dismissBillReminder()
 			}
-			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: model.destination == .screen(.bills) ? nil : showBills) { model.dismissBillReminder() })
+			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: model.destination == .screen(page) ? nil : show) { model.dismissBillReminder() })
 		}
 		if let result = model.withholdingResult {
 			items.append(NoticeItem(id: "withholdingResult", kind: .success, message: result, action: Notice.Action("Undo", identifier: "withholdingUndo") { Task { await model.undoWithholding() } }) { model.dismissWithholdingResult() })

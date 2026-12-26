@@ -5,7 +5,7 @@ import VeritasDesign
 import VeritasKit
 
 /// Picks a symbol, an emoji, a picture or the first letter (design/components.md, `IconPicker`).
-/// The preview changes at once and nothing is kept until Save. `save` answers with the core's refusal, or nil once saved.
+/// The preview changes at once and nothing is kept until Save. `save` answers nil once saved, else the core's refusal, empty when an alert already says it.
 struct IconPicker: View {
 	@State private var model: IconPickerModel
 	let name: String
@@ -249,7 +249,7 @@ struct IconPicker: View {
 
 	private func keep() async {
 		if let problem = await save(model.choice) {
-			model.problem = problem
+			model.problem = problem.isEmpty ? nil : problem
 		} else {
 			model.remember()
 			dismiss()

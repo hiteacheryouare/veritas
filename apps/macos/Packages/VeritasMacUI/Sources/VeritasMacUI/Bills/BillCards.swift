@@ -83,10 +83,12 @@ struct BillMoney: View {
 	var quiet = false
 	/// An active card's word, which can differ from its look's (BL-6 rule 7).
 	var word: String?
+	/// False for a row under a title that already says the state.
+	var showsState = true
 
 	var body: some View {
 		let words = BillWords.figure(figure, format: format)
-		let word = word ?? look.word
+		let word = showsState ? word ?? look.word : nil
 		Group {
 			if let figures = words.figures {
 				ViewThatFits(in: .horizontal) {
@@ -135,7 +137,7 @@ struct BillMoney: View {
 
 	private func withSymbol(@ViewBuilder _ content: () -> some View) -> some View {
 		HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
-			if let symbol = look.symbol {
+			if showsState, let symbol = look.symbol {
 				Image(systemName: symbol)
 					.font(.text(.body, weight: .semibold))
 					.accessibilityHidden(true)
@@ -335,9 +337,7 @@ struct BillCardView: View {
 		.accessibilityLabel(accessibilityText)
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier(id)
-		.takeoverConfirm(BillWords.postTodayConfirm(card.date, isIncome: card.receives), isPresented: $confirmsPostToday) {
-			ConfirmButton("Post Today") { Task { await model.postNow(card.billId, datedToday: true) } }
-		}
+		.modifier(PostTodayConfirm(card: card, model: model, isPresented: $confirmsPostToday))
 	}
 
 	static let minHeight: CGFloat = 156
@@ -345,10 +345,7 @@ struct BillCardView: View {
 	@ViewBuilder private var foot: some View {
 		HStack(spacing: Spacing.s2) {
 			if card.autoPost, card.status == .upcoming {
-				Label(BillWords.addsItself, systemImage: "bolt")
-					.font(.text(.caption))
-					.foregroundStyle(.textSecondary)
-					.labelStyle(.titleAndIcon)
+				AutoPostsLabel()
 			} else {
 				Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card.billId }
 					.buttonStyle(.ghost)
@@ -375,6 +372,33 @@ struct BillCardView: View {
 		let postsItself = card.autoPost && card.status == .upcoming ? BillWords.addsItself : nil
 		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), card.flow == .move ? BillWords.notInLeftToPay : nil, postsItself]
 			.compactMap(\.self).joined(separator: ", ")
+	}
+}
+
+/// Asked before Post Today on a date it won't pay (`BillCard.paidTodayCounts`).
+struct PostTodayConfirm: ViewModifier {
+	let card: BillCard?
+	let model: BillsModel
+	@Binding var isPresented: Bool
+
+	func body(content: Content) -> some View {
+		content.takeoverConfirm(card.map { BillWords.postTodayConfirm($0.date, isIncome: $0.receives) } ?? "", isPresented: $isPresented) {
+			ConfirmButton("Post Today") {
+				guard let card else { return }
+				Task { await model.postNow(card.billId, datedToday: true) }
+			}
+		}
+	}
+}
+
+/// An upcoming auto-post card's foot, in place of Mark Paid….
+struct AutoPostsLabel: View {
+	var body: some View {
+		Label(BillWords.addsItself, systemImage: "bolt")
+			.font(.text(.caption))
+			.foregroundStyle(.textSecondary)
+			.labelStyle(.titleAndIcon)
+			.frame(minHeight: Size.controlSmall)
 	}
 }
 
