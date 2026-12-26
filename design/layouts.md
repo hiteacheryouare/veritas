@@ -278,7 +278,7 @@ Each change is one card. PROP-9 decides what is on the face and what is under De
 2. A refusal, when there is one: `xmark.octagon.fill` in `danger.ink` and the reason. The card then has no figures.
 3. Figures that moved since the card opened, or since the app looked (PROP-2.5, 4.3), with both figures.
 4. Every PROP-3.4 warning, one line each: symbol, `warning.ink`, name, amount and month. Warnings sit above the figures, so nobody approves before reading one.
-5. The before and after figures of PROP-3's table, all of them, then To Budget for each month whose To Budget changes. Name leading, what it is, then the pair in `Font.figures` with the after figure semibold in its money state. The rows repeat a name only when it changes. A goal has after figures only and a rule has none.
+5. The before and after figures of PROP-3's table, all of them, then To Budget for each month whose To Budget changes. Name leading, what it is, then the pair in `Font.figures` with the after figure semibold in its money state. The rows repeat a name only when it changes. A new goal has after figures only, a changed goal has both, and a rule has none (PROP-9.4).
 6. The AI's reason, whole and word for word, under a label that names the app. It comes last because it is the only part we don't vouch for. Nothing shows when there is none.
 
 The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary`) trailing. Approve isn't `primary`, because a page of suggestions would be a page of primaries.
@@ -289,7 +289,6 @@ The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary
 |---|---|
 | Ready | As drawn |
 | Warning | The warning lines. The card stays plain |
-| Needs a choice | A field sits in the row the app left open, marked as required, and Approve is disabled until it is filled. Tab reaches the field before the buttons |
 | Stale | `warning` toned card. Each mismatched row shows what the app saw, now, and after. The button reads "Apply anyway" (PROP-4.3), the first click asks for a second in place, and there is no Return key for it |
 | Refused | The refusal and the AI's reason. Dismiss only |
 | Working | Buttons disabled, a small spinner in Approve's place after 250 ms |
@@ -340,7 +339,7 @@ The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary
 
 Same header as a single account's register: balance summary, then the balance graph over the date filter, then the table.
 
-**The balance graph is a smooth line,** here and in a single account's register. It has one point per day, the balance at the end of it, joined with `.interpolationMethod(.monotone)`, as Actual draws its own (`BalanceHistoryGraph.tsx:280`). Area, line and the muted stretch all use it, in place of `.stepEnd`. A monotone curve goes through every real balance and never rises above or falls below the two it joins, so it doesn't invent a peak or a dip below zero. Between two days it is only a line: the hover readout snaps to a day and gives that day's balance. A payment shows as a slope one day wide. Forecast keeps its own rule (§18).
+**The balance graph is a smooth line,** here and in a single account's register, in place of `.stepEnd`. Each day's value is the balance at the end of it. The line stays flat while the balance holds and eases into a change over 1/30 of the shown range, or one day if that is longer, ending on the day of the change (VAL-6.1). A slope only one day wide would still look like a step over a year. It is drawn with `.interpolationMethod(.monotone)`, the curve Actual uses (`BalanceHistoryGraph.tsx:280`), so it never rises above or falls below the two balances it joins and can't invent a peak or a dip below zero. Area, line and the muted stretch all use it. The hover readout snaps to a day and gives that day's balance. Forecast keeps its own rule (§18).
 
 ```
 │  On budget                                      [ Last 12 months ▾ ]         │
@@ -618,7 +617,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Tax** | `even`: the core's totals for the year | In-page title goes. Full width. The floating button goes: Choose Envelopes… moves to the section header as `ghost`. "Needs a decision" is the first section, as a `warning` toned card only while something waits. Buckets become `GroupedRows` with a WhatsThis. The year stepper is in the toolbar |
 | **Forecast** | `lead`: the forecast balance, with the range beside it | See §18 |
 | **What-ifs** | None | Full-width card grid like Goals, `space-4` gaps. New What-If is the toolbar's `primary`. A card holds name, one-line change summary, the difference as the core gives it, and Compare as a `ghost` toggle; ⋯ holds the rest |
-| **Net profit** | `lead`: net profit, with money in and money out beside it | Back and the month stepper lead the toolbar, the span menu and ⋯ trail; Pin moves into ⋯. Chart in a card, then the table as `GroupedRows`, `space-6` apart |
+| **Net profit** | `lead`: net profit, with Income and Expenses beside it (RC-7.1) | Back and the month stepper lead the toolbar, the span menu and ⋯ trail; Pin moves into ⋯. Chart in a card, then the table as `GroupedRows`, `space-6` apart |
 | **Sankey** | `even`: money in, money out, what stayed | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
 | **Standard reports** | `lead` with up to two supporting figures | `Hero` goes. Notes on what a figure leaves out move into Details, with one line on the card when anything couldn't be counted |
 | **Your reports** (was Custom reports) | `lead`: the report's total | The 230 sidebar and 340 panel go. A report opens as a page like the standard ones; Edit… opens the card editor (§17). The list is a section under the dashboard |
@@ -904,7 +903,7 @@ A `medium` takeover for both, replacing `CloseGoalSheet`. It shares out what is 
 └───────────────────────────────────────────────────────────────┘
 ```
 
-**It opens ready.** One row holds the whole leftover with To Budget chosen, and the person splits from there. That is the round 4 ruling on where it starts, and it replaces the first sentence of TB-13.7, which opens with no place chosen. Everything else follows TB-13.
+**It opens ready.** One row holds the whole leftover with To Budget chosen, and the person splits from there. This follows TB-13.
 
 **It always adds up.** The first row takes whatever the others don't: its amount is text, not a field, and it can't be removed while it is the only one. Every row after it takes a fixed amount. If the others use everything, the first row reads 0.00 and isn't sent, since a row needs an amount above zero.
 
@@ -1040,7 +1039,7 @@ The figures, their labels and every line are `docs/finance/report-cards.md` (RC)
 |---|---|---|---|
 | **Where your money went** | 4 × 4, 4 × 3 | Total | One stacked bar, 12 tall, `radius-bar`, 2 pt gaps. Then a row per part: a 10 pt swatch, name, figure. Spending (`chart-expense`), Debt paydown (`chart-debt-paydown`), Savings (`chart-savings`), always in that order and listed even at zero. Unreviewed transfers (`chart-unallocated`) joins them when it has a transaction, with Sort… on its row. A negative part has no width in the bar. Lines: money that came in unreviewed (RC-2.2), a loan inside the budget (RC-3.1), unsorted transfers (RC-5.2) |
 | **Net profit** | 4 × 4, 3 × 3 | Net profit | Income and Expenses as two rows, each with a bar from one zero line on one scale: `chart-savings` and `chart-expense`, 8 tall. A negative one shows its figure and no bar. The change is on Net profit only. Line: unsorted transfers (RC-7.3). Its info text says debt paydown and savings aren't in it and links to Where your money went |
-| **Debt paydown** | 4 × 4, 3 × 3 | Debt paydown | Owed on loans beside it, with its own change since the day before the dates began, neutral. Then a row per account with its tile, name and amount, most first, up to three. Interest gets a second line under its account only where the payment was split. No chart: the two figures aren't parts of one thing. Lines: a loan inside the budget, paid but not counted (RC-6.4), not a transfer (RC-6.5) |
+| **Debt paydown** | 4 × 4, 3 × 3 | Debt paydown | Owed on loans beside it, with its own change since the day before the dates began, neutral. Then a row per account with its tile, name and amount, most first. Four or more accounts show three and an "and N more" row holding the core's amount for the rest, so the rows always add up to the figure (RC-6.2). Interest gets a second line under its account only where the payment was split. No chart: the two figures aren't parts of one thing. Lines: a loan inside the budget, paid but not counted (RC-6.4), not a transfer (RC-6.5) |
 | **Bills this month** | 6 × 3, 3 × 2 | Left to pay by {date} | Paid in {month} beside it, then the next unpaid bill as a row with a 20 pt tile, date and amount. A count of missed ones in `danger.ink` with its symbol, when there are any. No bar joins the two figures, because late in the month they are about different dates (RC-8.3). No change line |
 | **Goals progress** | 6 × 3, 3 × 2 | Added this month | How many dated goals are on track. Up to four goals, or two in 3 columns: ring 52, name, percent, and amount of target in caption. More say "and 3 more". No total target and no overall percentage. No change line |
 
@@ -1132,7 +1131,7 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 ## 18. Forecast
 
 ```
-│  toolbar:        [ Forecast | What-ifs ]        [ 3 | 6 | 12 months ] [⋯]     │
+│  toolbar:        [ Forecast | What-ifs ]        [ 3 | 6 | 10 | 12 months ] [⋯]│
 │                                                                              │
 │  ┌ lead summary ──────────────────────────────────────────────────────────┐  │
 │  │ [Balance by Jun 30]                           [Likely range]           │  │
