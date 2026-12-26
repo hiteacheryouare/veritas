@@ -690,7 +690,7 @@ fn a_goal_closed_this_year_keeps_its_transactions_and_still_shows_in_last_years_
 		.to_budget;
 	perform(
 		&session,
-		closing::close_goal(&session, "2026-11-13", &laptop.id, None, false),
+		closing::close_goal(&session, today, &laptop.id, None, false),
 	);
 	assert_eq!(
 		every_row(&session),
