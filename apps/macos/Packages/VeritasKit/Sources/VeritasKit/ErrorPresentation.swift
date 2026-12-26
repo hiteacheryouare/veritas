@@ -14,6 +14,8 @@ public struct ErrorAlert: Hashable, Identifiable, Sendable {
 		self.offersRetry = offersRetry
 		self.details = details
 	}
+
+	var withoutRetry: ErrorAlert { ErrorAlert(title: title, message: message, details: details) }
 }
 
 /// What was happening when an error arrived, so a Storage failure names it.
@@ -37,7 +39,8 @@ public enum ErrorPresentation: Hashable, Sendable {
 	case integrityReport(violations: UInt64)
 	case alert(ErrorAlert)
 
-	public init(_ error: any Error, during operation: Operation = .change) {
+	/// `saved` says whether the person's last change is in the budget, when that's known.
+	public init(_ error: any Error, during operation: Operation = .change, saved: Bool? = nil) {
 		if let error = error as? DocumentError {
 			switch error {
 			case .refused(let message): self = .alert(ErrorAlert(title: DocumentWords.refusedTitle, message: message))
@@ -48,7 +51,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 			return
 		}
 		guard let error = error as? FfiError else {
-			self = .alert(Self.bug(details: String(describing: error)))
+			self = .alert(Self.bug(details: String(describing: error), saved: saved))
 			return
 		}
 		switch error {
@@ -76,7 +79,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		case .Cancelled:
 			self = .nothing
 		case .Internal(let message):
-			self = .alert(Self.bug(details: message))
+			self = .alert(Self.bug(details: message, saved: saved))
 		}
 	}
 
@@ -129,7 +132,12 @@ public enum ErrorPresentation: Hashable, Sendable {
 		}
 	}
 
-	private static func bug(details: String) -> ErrorAlert {
-		ErrorAlert(title: "We hit a bug", message: "Copy the details to include them in a bug report.", details: details)
+	private static func bug(details: String, saved: Bool?) -> ErrorAlert {
+		let message = switch saved {
+		case true?: "It happened while we were reading figures, so every change you made before it is in the budget. Copy the details to include them in a bug report."
+		case false?: "The change you just made wasn't saved, and nothing else changed. Copy the details to include them in a bug report."
+		case nil: "Copy the details to include them in a bug report."
+		}
+		return ErrorAlert(title: "We hit a bug", message: message, details: details)
 	}
 }

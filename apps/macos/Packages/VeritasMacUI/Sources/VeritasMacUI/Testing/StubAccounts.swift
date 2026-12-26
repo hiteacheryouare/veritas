@@ -494,6 +494,13 @@ final class StubAccounts: @unchecked Sendable {
 		return BalanceHistory(points: days.map { BalancePoint(date: $0, balance: balance($0)) }, change: nil)
 	}
 
+	/// The earliest row the graph can start at, today's included (ST-9.8).
+	func registerFirstDate(_ scope: RegisterScope, today: String) -> String? {
+		let unfiltered = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
+		return register(scope, filter: unfiltered, sort: RegisterSort(key: .date, ascending: true), offset: 0, limit: 1_000_000).rows
+			.map(\.date).filter { $0 <= today }.min()
+	}
+
 	/// The register mockup's tags, with invented counts.
 	func tagSummaries() -> [TagSummary] {
 		lock.withLock { tagState.map { TagSummary(name: $0.name, color: $0.color, hidden: $0.hidden, count: $0.count) } }

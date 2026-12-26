@@ -185,8 +185,10 @@ struct RealCoreBillsScreenTests {
 			workspace.overview?.scheduleProblem != nil,
 			"the run on open failed, so the overview the banner reads says why as soon as open returns"
 		)
+		workspace.dismissals.dismiss(NoticeDismissals.schedules, saying: "It failed.", lasts: .untilItChanges)
 		await workspace.refresh()
 		#expect(workspace.overview?.scheduleProblem != nil, "the core knew: a refresh shows it")
+		#expect(workspace.dismissals.hides(NoticeDismissals.schedules, saying: "It failed."), "it's still the same problem")
 		#expect(workspace.alert == nil, "a failed run is a banner, not an alert: \(String(describing: workspace.alert))")
 		await workspace.closeBudget()
 

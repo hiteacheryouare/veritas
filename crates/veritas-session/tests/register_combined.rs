@@ -8,7 +8,7 @@ use veritas_domain::{
 	CategoryId, Change, CivilDate, Money, Row, SplitRole, Transaction, TransactionId,
 };
 use veritas_session::make_transfer::can_make_transfer;
-use veritas_session::register::{Filter, Scope, Sort, SortKey, Totals, page, totals};
+use veritas_session::register::{Filter, Scope, Sort, SortKey, Totals, first_date, page, totals};
 
 fn date(day: u32) -> CivilDate {
 	CivilDate::new(2026, 11, day).unwrap()
@@ -365,5 +365,38 @@ fn a_search_of_only_spaces_is_no_filter() {
 	assert_eq!(
 		listed(&data, &Scope::All, &spaces, NEWEST),
 		listed(&data, &Scope::All, &Filter::default(), NEWEST)
+	);
+}
+
+/// ST-9.8: where a graph over all dates starts, from the rows the balance sums.
+#[test]
+fn the_first_date_is_the_earliest_counted_row_up_to_today() {
+	let mut data = world();
+	let of = |data: &BudgetData, id: &str, today: u32| {
+		first_date(data, &Scope::Account(AccountId::new(id)), date(today))
+	};
+	assert_eq!(of(&data, "chk", 20), Some(date(1)));
+	assert_eq!(of(&data, "visa", 20), Some(date(2)));
+	assert_eq!(of(&data, "visa", 2), Some(date(2)), "today counts");
+	assert_eq!(of(&data, "visa", 1), None, "rows still to come don't");
+	assert_eq!(first_date(&data, &Scope::All, date(20)), Some(date(1)));
+
+	let cleared = Flags { cleared: true };
+	let mut parent = txn("trip", "old", 2, -300, cleared);
+	parent.split = SplitRole::Parent;
+	let mut line = txn("trip-line", "old", 6, -300, cleared);
+	line.split = SplitRole::Child {
+		parent: parent.id.clone(),
+	};
+	let mut opening = txn("old", "old", 1, 1_500, cleared);
+	opening.tombstone = true;
+	put(
+		&mut data,
+		[opening, parent, line].into_iter().map(Row::Transaction),
+	);
+	assert_eq!(
+		of(&data, "old", 20),
+		Some(date(6)),
+		"neither a deleted row nor a split's parent is in the balance"
 	);
 }

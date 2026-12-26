@@ -91,8 +91,10 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 		return totals
 	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { await transferAnswer(ids) }
+	@Guarded var failingPages: Set<UInt64> = []
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage {
 		pages.append(offset)
+		if failingPages.contains(offset) { throw FfiError.Storage(message: "disk I/O error") }
 		return RegisterPage(total: UInt64(rows.count), rows: Array(rows.dropFirst(Int(offset)).prefix(Int(limit))))
 	}
 	func payees() async throws -> [PayeeDetail] { payeeList }
@@ -130,6 +132,52 @@ struct AccountsTests {
 		let workspace = WorkspaceModel(library: AccountsFakeLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		return workspace
+	}
+
+	@Test func aLaterPageThatFailsKeepsTheRowsAndIsReadAgainOnlyWhenAsked() async {
+		session.rows = (0..<600).map { AccountsFakeSession.row("t\($0)", amount: -100) }
+		let register = RegisterModel(workspace: await workspace(), scope: .account(accountId: "checking"))
+		await register.load()
+		var arrived: [Range<Int>] = []
+		register.rowsArrived = { arrived.append($0) }
+		session.failingPages = [250]
+		#expect(register.row(at: 260) == nil)
+		await eventually { register.pageFailures[1] != nil }
+		#expect(register.failure == nil, "the register isn't replaced")
+		#expect(register.row(at: 0)?.id == "t0" && register.total == 600)
+		#expect(arrived == [250..<500], "the table draws the gap")
+
+		let asked = session.pages.count
+		for index in 250..<300 { #expect(register.row(at: index) == nil) }
+		await Task.yield()
+		#expect(session.pages.count == asked, "scrolling over it doesn't ask again")
+		_ = register.row(at: 510)
+		await eventually { register.loadedRow(at: 510) != nil }
+		#expect(register.pageFailures[1] != nil, "another page that loads leaves it")
+
+		session.failingPages = []
+		await register.retryPages()
+		#expect(register.pageFailures.isEmpty)
+		#expect(register.loadedRow(at: 260)?.id == "t260")
+	}
+
+	@Test func aReloadAsksAgainForAPageThatFailedAndNeverShowsItsOldRows() async {
+		session.rows = (0..<300).map { AccountsFakeSession.row("t\($0)", amount: -100) }
+		let register = RegisterModel(workspace: await workspace(), scope: .account(accountId: "checking"))
+		await register.load()
+		_ = register.row(at: 260)
+		await eventually { register.loadedRow(at: 260) != nil }
+		session.failingPages = [250]
+		await register.load()
+		#expect(register.row(at: 260)?.id == "t260", "the rows before the reload, until the page answers")
+		await eventually { register.pageFailures[1] != nil }
+		#expect(register.row(at: 260) == nil)
+		session.failingPages = []
+		await register.load()
+		#expect(register.pageFailures.isEmpty)
+		_ = register.row(at: 260)
+		await eventually { register.loadedRow(at: 260) != nil }
+		#expect(register.loadedRow(at: 260)?.id == "t260")
 	}
 
 	@Test func aDrilledTransferReadsAsItsRegisterRowDoes() {

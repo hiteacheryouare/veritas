@@ -171,9 +171,9 @@ struct WorkspaceView: View {
 			// A new day's failure is a new one, and so is one after a backup that worked.
 			let run = "\(today)|\(backup.lastAt?.timeIntervalSince1970 ?? 0)"
 			if let problem = backup.lastProblem {
-				add("backupBanner", .error, BackupWords.lastBackupFailed(problem), happened: run, action: showSettings, lasts: .untilItChanges)
+				add(NoticeDismissals.backup, .error, BackupWords.lastBackupFailed(problem), happened: run, action: showSettings, lasts: .untilItChanges)
 			} else if let note = backup.lastNote {
-				add("backupBanner", .warning, note, action: showSettings, lasts: .untilItChanges)
+				add(NoticeDismissals.backup, .warning, note, action: showSettings, lasts: .untilItChanges)
 			}
 		}
 		if model.settings?.needsBackupFolder == true {
@@ -183,10 +183,10 @@ struct WorkspaceView: View {
 			add("backupFolderUnavailableBanner", .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)
 		}
 		if model.overview?.scheduleProblem != nil {
-			add("scheduleBanner", .warning, "We couldn't add the transactions set to auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action(BillWords.show(.bills)) { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
+			add(NoticeDismissals.schedules, .warning, "We couldn't add the transactions set to auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action(BillWords.show(.bills)) { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
 		}
 		if let overview = model.overview, let problem = overview.snapshotProblem {
-			add("snapshotBanner", .warning, SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), happened: today, action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }, lasts: .untilItChanges)
+			add(NoticeDismissals.snapshots, .warning, SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), happened: "\(today)|\(problem)", action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }, lasts: .untilItChanges)
 		}
 		if isSetupBannerShown {
 			items.append(NoticeItem(id: "setupBanner", kind: .action, message: OnboardingWords.Nudge.line, action: Notice.Action(OnboardingWords.Nudge.action) { Task { await model.startFinishingSetup() } }) { model.setupFinished() })

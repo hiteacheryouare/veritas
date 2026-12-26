@@ -538,8 +538,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try budget.closePreview(categoryID, rows: rows, moveLaterTo: moveLaterTo)
 	}
 
-	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
-		try budget.splitPreview(categoryID, month: month, rows: rows)
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
+		CoverPreview(split: try budget.splitPreview(categoryID, month: month, rows: rows), laterShortfall: nil)
 	}
 
 	func archivedBalances(today: String) async throws -> [ArchivedBalance] {
@@ -774,6 +774,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
 		guard case .account(let accountID) = scope else { return accountStore.registerBalanceHistory(scope, from: from, to: to) }
 		return accountStore.balanceHistory(accountID, from: from, to: to)
+	}
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? {
+		accountStore.registerFirstDate(scope, today: today)
 	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { accountStore.canMakeTransfer(ids) }
 	/// The Accounts stub's payees, then the Bills stub's own; one they share, such as `to-carloan`, is listed once.

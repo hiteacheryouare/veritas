@@ -16,6 +16,10 @@ public final class NoticeDismissals {
 		case openings(Int)
 	}
 
+	public static let backup = "backupBanner"
+	public static let schedules = "scheduleBanner"
+	public static let snapshots = "snapshotBanner"
+
 	private var closedNow: [String: String] = [:]
 	private var kept: [String: String]
 	@ObservationIgnored private let save: ([String: String]) -> Void

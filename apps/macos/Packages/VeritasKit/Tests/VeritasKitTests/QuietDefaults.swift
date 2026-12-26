@@ -62,8 +62,8 @@ extension BudgetSession {
 			laterDefault: BudgetPlace(categoryId: nil), belowZero: nil, schedules: [], rules: [], holdsNothing: true
 		)
 	}
-	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
-		SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true)
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
+		CoverPreview(split: SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true), laterShortfall: nil)
 	}
 	func archivedBalances(today: String) async throws -> [ArchivedBalance] { [] }
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {

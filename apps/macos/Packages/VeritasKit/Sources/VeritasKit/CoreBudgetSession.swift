@@ -556,7 +556,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.closePreview(categoryId: categoryID, rows: rows, moveLaterTo: moveLaterTo, today: today) }
 	}
 
-	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
 		let session = session
 		return try await gated { try session.coverPreview(categoryId: categoryID, month: month, rows: rows, today: today) }
 	}
@@ -734,6 +734,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
 		let session = session
 		return try await gated { try session.registerBalanceHistory(scope: scope, from: from, to: to) }
+	}
+
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? {
+		let session = session
+		return try await gated { try session.registerFirstDate(scope: scope, today: today) }
 	}
 
 	func assetValues(_ accountID: String) async throws -> [AssetValue] {

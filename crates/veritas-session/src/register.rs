@@ -656,6 +656,17 @@ pub struct BalanceHistory {
 	pub change: Option<f64>,
 }
 
+/// The earliest date, `today` or before, among the rows `totals` sums
+/// (ST-9.7), where the graph of the scope's whole history starts.
+pub fn first_date(data: &BudgetData, scope: &Scope, today: CivilDate) -> Option<CivilDate> {
+	data.transactions
+		.values()
+		.filter(|row| row.split != SplitRole::Parent && row.date <= today)
+		.filter(|row| in_scope(data, scope, row) && alive(data, row))
+		.map(|row| row.date)
+		.min()
+}
+
 /// An account's balance over `from..=to`, over live rows with split parents
 /// left out, as the balances in `accounts()` count them.
 pub fn balance_history(

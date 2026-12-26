@@ -44,6 +44,7 @@ struct BudgetSplit: View {
 		.task { await model.open() }
 		.task(id: model.signature) { await model.refresh() }
 		.onChange(of: rest) { _, rest in announce(rest) }
+		.onChange(of: model.isSaved) { _, isSaved in if isSaved { finish() } }
 		.tracksUnsavedEdits([model.rows.map { $0.place?.categoryId }, model.rows.map { $0.field?.text }, model.movesLater], isReady: model.isReady)
 		.containerIdentifier("sheet.split")
 	}
@@ -68,6 +69,10 @@ struct BudgetSplit: View {
 						.fixedSize(horizontal: false, vertical: true)
 				}
 			}
+		}
+		if let below = model.laterShortfall {
+			warning(SplitWords.coverBelowZeroLater(model.name(of: below.place), toBudget: below.place.categoryId == nil, month: GoalWords.monthYear(below.month), amount: model.format.currency(-below.amount)))
+				.accessibilityIdentifier("split.belowZeroLater")
 		}
 		if let problem = model.problem {
 			ProblemNote(text: problem).accessibilityIdentifier("split.problem")
@@ -179,11 +184,13 @@ struct BudgetSplit: View {
 	}
 
 	private func save() {
-		Task {
-			guard await model.save() else { return }
-			dismiss()
-			toasts?.offerUndo(SplitWords.done(model.job, name: model.name), in: model.workspace)
-		}
+		Task { await model.save() }
+	}
+
+	/// However it was saved: from here, or by Try Again on the alert over it.
+	private func finish() {
+		dismiss()
+		toasts?.offerUndo(SplitWords.done(model.job, name: model.name), in: model.workspace)
 	}
 }
 

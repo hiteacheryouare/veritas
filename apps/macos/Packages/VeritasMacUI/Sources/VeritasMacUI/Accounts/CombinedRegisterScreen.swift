@@ -49,7 +49,7 @@ struct CombinedRegisterScreen: View {
 					balance: register.totals?.balance, cleared: register.totals?.cleared, uncleared: register.totals?.uncleared,
 					filtered: register.totals?.filtered, format: register.format
 				)
-				if !isEmpty, let plotHeight = room.plotHeight {
+				if !isEmpty, register.hasGraph, let plotHeight = room.plotHeight {
 					BalanceGraphCard(register: register, height: plotHeight, isLiability: true)
 				}
 				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
@@ -57,7 +57,7 @@ struct CombinedRegisterScreen: View {
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
 			.padding(.bottom, Spacing.s3)
-			RegisterTable(model: register, notes: notesContext, open: open) { rows in
+			RegisterRows(model: register, notes: notesContext, open: open) { rows in
 				Task {
 					deletingPayments = await register.paymentsDeleted(with: rows)
 					deleting = rows
