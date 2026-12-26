@@ -1,6 +1,6 @@
 # Proposal inbox (D87 Decision 2, `veritas.proposal/1`)
 
-Status: decided. Ryan decided PROP-8 items 1 to 4 on 2026-12-17. Revised 2026-12-17: PROP-3.8 (a move into or out of an income category is refused), PROP-3.9 (a categorize aimed at a value-update row, or at a row in an account outside the budget, is refused on the card), the order of problems in PROP-4.1.1, and examples E-17 to E-20. The ruling in PROP-8 item 5 is Fred's, for Ryan to confirm. Owner: Fred. Builds on to-budget.md (TB-n), snapshot.md (SNAP-n), classification.md (CLS-n), debt.md (DEBT-8) and actual-format.md section 5.6 and 5.8. The proposal's shape, limits, validation and the MCP bridge are in D87 and are not repeated here. This file rules on what each card shows, which month's To Budget is "the effect", how `expect` is checked and when a change is called large. Amounts are stored integers with 2 implied decimals in every currency, called cents here (CLS-12.15). Examples are made up and written in cents.
+Status: decided. Ryan decided PROP-8 items 1 to 4 on 2026-12-17. Revised 2026-12-17: PROP-3.8 (a move into or out of an income category is refused), PROP-3.9 (a categorize aimed at a value-update row, or at a row in an account outside the budget, is refused on the card), the order of problems in PROP-4.1.1, and examples E-17 to E-20. Revised 2026-12-26 for D93: PROP-9 (the sentence, what stays visible and what goes under Details) and PROP-10 (consent before connecting an AI app). The ruling in PROP-8 item 5 is Fred's, for Ryan to confirm. Owner: Fred. Builds on to-budget.md (TB-n), snapshot.md (SNAP-n), classification.md (CLS-n), debt.md (DEBT-8) and actual-format.md section 5.6 and 5.8. The proposal's shape, limits, validation and the MCP bridge are in D87 and are not repeated here. This file rules on what each card shows, which month's To Budget is "the effect", how `expect` is checked and when a change is called large. Amounts are stored integers with 2 implied decimals in every currency, called cents here (CLS-12.15). Examples are made up and written in cents.
 
 ## PROP-0 Definitions
 
@@ -29,7 +29,7 @@ Status: decided. Ryan decided PROP-8 items 1 to 4 on 2026-12-17. Revised 2026-12
 
 ## PROP-3 What each op's card shows
 
-Figures are before then after, for month `M` unless said.
+Figures are before then after, for month `M` unless said. PROP-9 decides which of them are visible at once and which are under Details.
 
 | Op | Figures shown | To Budget line when nothing changes |
 |---|---|---|
@@ -40,7 +40,7 @@ Figures are before then after, for month `M` unless said.
 | `goal.create` | The goal's `target`, `targetDate`, and when it has a date the `suggestedMonthly` and `monthsLeft` (DEBT-8.1) read after. Before: "No goal on this category." | `No effect on To Budget. A goal does not assign money.` |
 | `goal.update` | Before and after of `target`, `targetDate`, `suggestedMonthly`, `monthsLeft`, `progressPercent` (DEBT-8), each only when it exists. | `No effect on To Budget. A goal does not assign money.` |
 | `rule.create` | The rule in the sentence form of R-RULE-2, and when the core can preview it, `Matches {n} existing transactions. They are not changed.` No before and after figures. | `No effect on To Budget now. A rule only acts on transactions that come in later.` |
-| `transaction.categorize` | The transaction (date, payee as the register shows it, account, amount, and for a split line its parent's date). Category before and after. `kind` before and after, read from the classification (CLS-7), never decided by the card. For the old category and the new category in `M`: `activity` and `available`. | `No effect on To Budget.` |
+| `transaction.categorize` | The transaction (date, payee as the register shows it, account, amount, and for a split line its parent's date). Category before and after. How it counts before and after, read from the classification (CLS-7), never decided by the card, and in the words of PROP-9.6. For the old category and the new category in `M`: `activity` and `available`. | `No effect on To Budget.` |
 
 - **PROP-3.1 To Budget is shown for `M` and `C` (PROP-2.6)** on every op that has a month and every `transaction.categorize`. Goal ops and `rule.create` never show To Budget pairs.
 - **PROP-3.2 `budget.set`** sets the cell to `amount`, it does not add to it. The effect on `M`'s To Budget is the negative of the change in `budgeted` for an expense envelope (actual-format 5.6, `total-budgeted`).
@@ -73,7 +73,7 @@ Figures are before then after, for month `M` unless said.
   - **Order of problems for a `transaction.categorize`:** unknown reference (a left-out id is unknown, SNAP-0.8.5), then the split parent, then the value-update row, then the account outside the budget. A value-update row is always in an account outside the budget, so it gets its own, more specific message first. The first problem found is the only one shown. These refusals come before any `expect` check, and a refused card shows no figures, so no "Changed since the AI looked" line appears on it.
   - **The side of an on to off transfer that is in a budget account** is in a budget account and is categorized as before (CLS-1: the on-budget row carries the category and the kind). Only the off-budget side, the mirror, is refused.
   - **At the click.** PROP-2.5's recompute at the click runs this same check, so a card that was Ready when opened and whose row has since become a value update, or whose account has since gone off budget, applies nothing and refreshes into the refusal.
-- **PROP-3.6 What a card does not show.** Net Profit, other months' envelopes, and the effect on later months beyond PROP-2.6. The `kind` line is how a reader sees that a categorization changes how Net Profit counts the row.
+- **PROP-3.6 What a card does not show.** Net Profit, other months' envelopes, and the effect on later months beyond PROP-2.6. PROP-9.6 is how a reader sees that a categorization changes how the transaction counts.
 
 ## PROP-4 `expect`
 
@@ -102,7 +102,7 @@ Figures are before then after, for month `M` unless said.
   `If the snapshot says its amounts are rounded or shown as percentages, leave out every expect field that holds an amount. Keep the others.`
 
   Non-amount keys (`categoryId`, `targetDate`) stay exact in every mode and are the useful ones then.
-- **PROP-4.5 Saying what was not checked.** Every change of an op that defines an amount key (`budget.set`, `budget.move`, `goal.update`, `transaction.categorize`) that carries no amount-valued `expect` shows `We couldn't check whether these amounts changed since the AI looked.` The card still shows the exact before and after, which is the user's check.
+- **PROP-4.5 Saying what was not checked.** Every change of an op that defines an amount key (`budget.set`, `budget.move`, `goal.update`, `transaction.categorize`) that carries no amount-valued `expect` shows `We couldn't check whether these amounts changed since the AI looked.` The exact before and after are visible on the card, which is the user's check.
 - **PROP-4.6 Percent mode.** In percent mode the AI sees no amounts (SNAP-7.14), so an amount in a proposal comes from the user. Its `transaction.categorize` has no `amount` expect, and a `budget.*` change has no amount expect. `basedOn.asOf` is still sent.
 
 ## PROP-5 Large changes
@@ -111,7 +111,7 @@ Figures are before then after, for month `M` unless said.
 - **PROP-5.2 The threshold. Relative to the budget, decided for Ryan to confirm.** A change is large when its measure is at least 5% of the `budgetIncome` of `M` (the month of the card, or the transaction's month), tested without division: `100 * measure >= 5 * budgetIncome`, i128. A fixed dollar threshold is wrong because the same figure means different things in a yen budget and a dollar one. Goal ops use the `budgetIncome` of `C`.
 - **PROP-5.3 No base.** When `budgetIncome` of the month is 0 or below, or the month has no income group, nothing can be compared, so every change with a measure above 0 is large, and the reason reads `This month has no budget income to compare with.`
 - **PROP-5.4 A second reason.** A `transaction.categorize` whose `kind` changes (CLS-7) is large regardless of size, with the reason `Changes how this transaction counts.`
-- **PROP-5.5 What it does.** A large change carries the label `Large change` and the reason `At least 5% of this month's budget income.` (or PROP-5.3 or PROP-5.4). It needs no extra click and blocks nothing. It adds no number to the card, because a percent would be a new figure.
+- **PROP-5.5 What it does.** A large change carries the label `Large change` and the reason `At least 5% of this month's budget income.` (or PROP-5.3 or PROP-5.4). It needs no extra click and blocks nothing. It adds no number to the card, because a percent would be a new figure. The label and the reason sit under Details (PROP-9.5). What a large change can do to the budget is already visible (PROP-9.4).
 
 ## PROP-6 Worked examples (cents, made up)
 
@@ -140,11 +140,93 @@ Scenario: `today` 2027-02-14 so `C` is 2027-02. The budget's currency is USD, so
 - **E-19 Categorize a row in an account outside the budget.** A hand-typed row of +5000 in BRK on 2027-02-03, no category. `transaction.categorize` to Salary: refused, `This row is in an account outside the budget. Its rows take no category.` Nothing is written and no decision is recorded as Approved. The helper's `propose` refuses it with the same sentence. The mirror leg of a CHK to BRK transfer is refused the same way, and the CHK leg of that transfer can be categorized (CLS-4 rows 7 to 9).
 - **E-20 Order.** A split parent in BRK is refused with `Categorize the lines, not the total.` (the split parent comes before the account test). A value-update row is refused with the value-update message, never with the outside-the-budget one.
 
+## PROP-9 The sentence, what stays visible and what goes under Details (D93)
+
+This section decides the layout of every card. Where PROP-2 to PROP-5 say "the card shows", PROP-9.4 and PROP-9.5 say where. The strings quoted in PROP-2 to PROP-5 are the facts each line must carry. Opus 5.5 words them, and a test pins the final wording. Examples in this section show the facts and are not final copy.
+
+- **PROP-9.1 One sentence, written by the core.** The card's read returns one plain sentence for the change. The core builds it from the resolved change and the PROP-2.1 reads. It never contains the AI's own words, and Swift never assembles it. It is rebuilt whenever the card is (PROP-2.5).
+- **PROP-9.2 What every sentence obeys.**
+  1. Envelope, goal, payee and account names are the budget's current names, in full. A name is never shortened or guessed.
+  2. Amounts are exact and in the budget's format (PROP-2.3).
+  3. A month is its English name. The year is added when it isn't the year of `today`. A day is written as month and day, with the year on the same condition. No ISO date appears on a card.
+  4. It says what approving will do. It doesn't say whether that is wise, and it gives no reason.
+  5. It never uses an op name, a field name, `kind`, `row`, `leg`, `internal transfer` or `reclassify`.
+  6. If two different changes could produce the same sentence, the sentence is missing a fact.
+- **PROP-9.3 The facts per op.**
+
+  | Op | The sentence must carry | Trap |
+  |---|---|---|
+  | `budget.set` | The envelope, the month, the old budgeted amount and the new one. | It sets the amount, it doesn't add to it. "Add $500.00 to Groceries" is wrong for a set to $500.00. When old equals new, it says the amount is already that. |
+  | `budget.move` | The amount, where it comes from, where it goes and the month. To Budget is named like an envelope. | No bank money moves. Don't say "transfer" or "pay". |
+  | `goal.create` | The goal's name, its target, and its date or that it has none. | A goal sets no money aside. The sentence may not say "save $1,500.00" as if approving did it. |
+  | `goal.update` | The goal, and old and new for each field that changes. A removed date is said to be removed. | A field that stays the same is left out. |
+  | `rule.create` | The conditions, whether all or any of them must match, what the rule then does, and that it acts on transactions added later. | When the list is too long to show whole, the sentence says how many more conditions or actions there are, and Details has the whole rule. It never leaves one out silently. |
+  | `transaction.categorize` | The amount, whether money left or arrived, the payee (or the other account for a transfer), the date and the new envelope. The old envelope when there was one. That it is one line of a split, when it is. How it counts, when that changes (PROP-9.6). | The envelope changes. The payment itself doesn't, so the sentence may not say the money moves. |
+
+- **PROP-9.4 Always visible, never under Details.** In this order:
+  1. The sentence.
+  2. A refusal (PROP-2.4, 3.7, 3.8, 3.9, 4.1.1). The sentence then only restates what was asked for and carries no before or after figure.
+  3. Figures that moved: `These figures changed since you opened this card.` (PROP-2.5) and the mismatch line with both figures (PROP-4.3).
+  4. Every PROP-3.4 warning, each with its name, amount and month.
+  5. The before and after figures of the PROP-3 table, with To Budget for each month whose To Budget changes (PROP-2.6). A month that doesn't change has no line here. This is how a change to an old month can't quietly lower this month's To Budget. `goal.create` has only after figures, and `rule.create` has none.
+  6. The AI's `reason`, whole and word for word, shown as the AI app's words and not ours. When there is none, nothing is shown. A refused card keeps it.
+- **PROP-9.5 Under Details.** In this order:
+  1. For a categorize, the transaction itself (date, payee, account, amount), and how it counted before when that changes (PROP-9.6).
+  2. `No effect on To Budget.` and its variants (PROP-2.8), `This changes a past month.` (PROP-2.7) and `Later months start from this month's result.` (PROP-2.6).
+  3. `We couldn't check whether these amounts changed since the AI looked.` (PROP-4.5).
+  4. The large change reason (PROP-5.5). The `Large change` label goes with it.
+  5. For a rule: the whole rule, and how many existing transactions match it.
+
+  Details starts closed for a new person and open for an experienced one. Closed, it shows nothing that changes what approving does: that is all in PROP-9.4.
+- **PROP-9.6 How a transaction counts, in plain words.** The card never prints a classification kind. It uses these:
+
+  | Classification (CLS-4) | Said as |
+  |---|---|
+  | `income` | income |
+  | `expense` | spending |
+  | `debt_principal` | debt paydown |
+  | `savings_contribution` | savings |
+  | `internal_transfer`, row 10 (a transfer out of the budget with no envelope) | not counted in spending, debt paydown or savings until it has an envelope |
+
+  The card gives this only when a categorize changes it (PROP-5.4). It gives the new way the transaction counts, and Details gives the old one too. The other `internal_transfer` rows take no envelope or don't change kind when they get one, so no words are needed for them. If a card ever reaches one, it says "a transfer between your own accounts".
+- **PROP-9.7 The AI's reason is the AI's.** A figure in `reason` isn't checked. That is why it sits apart from ours and is attributed. `docs/ai/veritas-proposal.md` should ask for one or two plain sentences, with no field names, no ISO dates, no ids and no accounting words the person hasn't used.
+
+### PROP-9 examples (cents, scenario of PROP-6 unless said)
+
+- **SC-1 `budget.move` (E-1).** Facts: 3820, Fun money, Dining, February. For example: "Move $38.20 from Fun money to Dining in February." Visible below it: Fun money budgeted 20000 to 16180 and available 12000 to 8180, Dining budgeted 15000 to 18820 and available -3820 to 0, then the AI's reason. To Budget is 27000 before and after, so its line is under Details.
+- **SC-2 `budget.move` from To Budget that overbudgets (E-3).** For example: "Move $300.00 from To Budget to Dining in February." Visible below it: the warning with 3000 and February 2027, Dining budgeted 15000 to 45000 and available -3820 to 26180, To Budget 27000 to -3000, and the AI's reason. Under Details: the large change reason.
+- **SC-3 `budget.set` (E-5).** For example: "Change what's budgeted for Groceries in February from $400.00 to $450.00." Visible below it: budgeted 40000 to 45000, available 2000 to 7000, To Budget 27000 to 22000, and the AI's reason.
+- **SC-4 `goal.create`.** Target 150000, date 2028-06-01. For example: "Add a goal called Japan trip for $1,500.00 by June 1, 2028." Visible below it: target 150000, 17 months left, and with nothing in the envelope yet a suggested 8824 a month (150000 / 17, rounded up, DEBT-8.1), then the AI's reason. No To Budget figures.
+- **SC-5 `goal.update` (E-13).** Only the target changes. For example: "Raise the target for Japan trip from $1,500.00 to $1,800.00." The date isn't mentioned. Visible below it: target 150000 to 180000 and the other E-13 figures that exist, then the AI's reason.
+- **SC-6 `rule.create`.** For example: "When the payee is Corner Market, put new transactions in Groceries." With 5 conditions where 2 fit, the sentence says there are 3 more. There are no figures, so the AI's reason comes next. Under Details: the whole rule.
+- **SC-7 `transaction.categorize` that changes how it counts.** A transfer of -18250 from CHK to the off-budget account Boat Loan on 2027-02-03 has no envelope (CLS-4 row 10). The change puts it in Boat payment, an envelope of kind `debt_principal`. After: `debt_principal`. Facts: 18250 paid, Boat Loan, February 3, Boat payment, counts as debt paydown. For example: "Put the $182.50 payment to Boat Loan on February 3 in Boat payment. It will count as debt paydown." It never says "Internal transfer to debt paydown". Visible below it: the activity and available of Boat payment in February, each 18250 lower after, then the AI's reason. Under Details: that it wasn't counted before, and the large change reason (PROP-5.4).
+- **SC-8 `transaction.categorize` that doesn't.** An uncategorized purchase of -4000 at Corner Market on 2027-02-10 goes in Groceries. It is spending before and after, so the sentence stops at the envelope. Visible below it: the activity and available of Groceries, each 4000 lower after, then the AI's reason.
+- **SC-9 A past month (E-7).** Visible: the sentence with January 20, the warning that Dining is overspent by 4000, January Dining's activity -8000 to -14000 and available 2000 to -4000, To Budget for February 27000 to 23000, and the AI's reason. January's To Budget stays at 9000, so it has no visible line. Under Details: `This changes a past month.`
+- **SC-10 Refused (E-15).** Visible: that the change asked to set Salary's budget to $5,000.00 in February, `Income categories have no budget to set.`, and the AI's reason. No other figure.
+
+## PROP-10 What someone is told before connecting an AI app (D93)
+
+- **PROP-10.1 When.** Before the connection is first turned on for a budget, from every place that can turn it on (Magic Money and Settings). Nothing can be read until the person agrees. Turning it off and on again asks again. Closing the sheet leaves it off.
+- **PROP-10.2 What it can read.** With the default choices, all of this has to be said or be one click away on the same sheet, and the sheet itself has to name balances, transactions and payees:
+  - every account's name and balance
+  - this month's and last month's envelopes, and To Budget
+  - goals, and missed and upcoming bills
+  - Net Profit for up to six complete months and the current one
+  - three months of transactions, with dates, amounts, payees and envelopes
+  - amounts are exact, and payees are included. Notes are left out unless the person includes them.
+- **PROP-10.3 Where it goes.** What the AI app reads may be sent to the company that runs it, off this Mac. That company's terms decide what happens to it, and Veritas can't take it back. Veritas itself sends nothing over the internet. Both halves are needed: only the second, on its own, would mislead.
+- **PROP-10.4 What it can't do.** It can't change the budget. It can send suggestions, and each one waits for the person to approve it.
+- **PROP-10.5 What the person controls.** They can hide payees, round amounts, and leave out accounts or envelopes before agreeing. Totals still include what is left out, so a left-out amount can sometimes be worked out from a total. Turning the connection off stops new reading. It doesn't recall what was already read.
+- **PROP-10.6 What may not be claimed.** Not "private", "secure", "anonymous" or "stays on your Mac" about anything an AI app reads. Not that the AI's suggestions are advice, or are right. Not that only one named app can read the budget, unless the code enforces it. Not what any AI company does with data.
+- **PROP-10.7 The sheet follows the code.** The lists in PROP-10.2 and PROP-10.5 describe `crates/veritas-mcp/src/tools.rs` and the snapshot defaults as of this revision. A change that lets an AI app read more changes this section and the sheet in the same pull request.
+
 ## PROP-7 What the code owes
 
 - Schema and Rust types for the `expect` keys of PROP-4.1, and `{ "toBudget": true }` for a move end (PROP-3.3).
 - The fixed strings of PROP-2 to PROP-5, pinned by tests, one per id.
-- The prompt line of PROP-4.4 in `docs/ai/veritas-proposal.md` and the skill file.
+- One sentence per change from the card read (PROP-9.1), pinned by SC-1 to SC-10, and the visible and Details parts returned as separate fields so Swift doesn't sort them.
+- The consent step of PROP-10 in front of every control that turns the connection on.
+- The prompt line of PROP-4.4, and the `reason` guidance of PROP-9.7, in `docs/ai/veritas-proposal.md` and the skill file.
 - A bridge that treats a left-out id or name as unknown (SNAP-0.8.5).
 - The refusals of PROP-3.7, PROP-3.8, PROP-3.9 and PROP-4.1.1, pinned by tests (E-15 to E-20), and the month-naming warning of PROP-3.4 with E-14. The card's planner makes the PROP-3.9 check that the bus makes at Approve, from one function, so the two cannot differ.
 
@@ -157,3 +239,4 @@ Items 1 to 4 were the most conservative reading the specs support. Ryan decided 
 3. **Decided 2026-12-17 (Ryan). Amount `expect` is omitted, never rounded (PROP-4.4).**
 4. **Decided 2026-12-17 (Ryan). A card is recomputed at the click and a changed figure needs a second click (PROP-2.5).** This adds a click only when something moved under the user.
 5. **Ruled 2026-12-17 (Fred, for Ryan to confirm). A categorize aimed at a row in an account outside the budget is refused on the card (PROP-3.9).** The alternative was to keep approving it with no effect, with the card printing the figures as read. That is honest only if the card says nothing happens, and a card that says nothing while a decision is recorded as Approved misleads. The result is unchanged either way: Actual clears the category and so does Veritas.
+6. **Decided 2026-12-26 (Ryan). The sentence comes first, with the before and after figures and the AI's reason visible below it (PROP-9.4).** Everything else is under Details, the Large change label included (PROP-9.5). Fred keeps refusals, stale figures and warnings visible too, because someone could regret not seeing them. D93 says the same.

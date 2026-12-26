@@ -469,7 +469,7 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 
 - **Decision (Ryan, 2026-12-25):**
   - Mo Nee and the Apple Foundation Models plug-in are removed. Magic Money is Connect plus Suggestions, and turning on the AI connection asks for consent first.
-  - Suggestion cards lead with one sentence the core writes. Everything else opens under Details, which starts open for experienced people.
+  - Suggestion cards lead with one sentence the core writes, with the before and after figures and the AI's reason below it. Refusals, stale figures and warnings also stay visible. Everything else opens under Details, which starts open for experienced people.
   - Actual schedules split into bills, paychecks and scheduled transactions. Bills and Paychecks share the Bills page. Scheduled transactions and rules share a new Automations page. A person can re-file any of them.
   - Reports, Statements, Tax and Wrapped are tabs at the top of the Reports page.
   - Veritas's own report cards come first, and imported Actual cards keep working. One editor with a live preview covers both.

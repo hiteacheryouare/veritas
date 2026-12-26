@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank note app icons</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+body { margin: 0; font-family: var(--font-text); font-size: 13px; }
+.sheet { display: flex; flex-wrap: wrap; gap: var(--space-5); padding: var(--space-5); background: #ffffff; color: #1d1d1f; }
+.sheet.dark { background: #1c1c1f; color: #f5f5f7; }
+.icon { display: grid; grid-template-columns: repeat(4, auto); align-items: end; justify-content: start; gap: var(--space-3); }
+.icon span { grid-column: 1 / -1; }
+.sheet.large .icon { grid-template-columns: auto; }
+</style>
+</head>
+<body>
+<script>
+const params = new URLSearchParams(location.search);
+const numbers = !params.has("covered");
+const round = value => Math.round(value * 10) / 10;
+const poly = (points, close) => "M" + points.map(([x, y]) => `${round(x)} ${round(y)}`).join("L") + (close ? "Z" : "");
+const fill = (d, color, extra = "") => `<path d="${d}" fill="${color}" ${extra}/>`;
+const line = (d, color, width, extra = "") => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${extra}/>`;
+const rect = (x, y, w, h, color, extra = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}" ${extra}/>`;
+const oval = (x, y, rx, ry, color, extra = "") => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${color}" ${extra}/>`;
+const range = (count, make) => Array.from({ length: count }, (_, index) => make(index)).join("");
+const turned = (x, y, angle, art) => `<g transform="translate(${x} ${y}) rotate(${angle})">${art}</g>`;
+
+function rosette(x, y, radius, swing, petals, turns, color, width) {
+	return range(turns, turn => line(poly(Array.from({ length: petals * 16 }, (_, step) => {
+		const angle = step / (petals * 16) * 2 * Math.PI;
+		const reach = radius + swing * Math.cos(petals * angle + turn / turns * 2 * Math.PI);
+		return [x + reach * Math.cos(angle), y + reach * Math.sin(angle)];
+	}), true), color, width));
+}
+
+function lace(length, swing, period, strands, color, width) {
+	return range(strands, strand => line(poly(Array.from({ length: Math.round(length / 8) + 1 }, (_, step) => [step * 8, swing * Math.sin((step * 8 / period + strand / strands) * 2 * Math.PI)])), color, width));
+}
+
+const symbols = {
+	dollar: `<path d="M33.65 19.12C36.9 19.59 39.2 21.53 40.1 25.05L35.44 26.23C34.99 24.42 34.05 23.8 32 23.8C29.67 23.8 28.2 25.03 28.2 26.7C28.2 27.19 29.49 28.1 33.21 29.82C35.75 31 36.82 31.55 37.98 32.37C39.88 33.71 41 35.28 41 37.3C41 41.36 37.86 44.28 33.65 44.88L33.65 48.2L30.35 48.2L30.35 44.89C26.93 44.45 24.5 42.53 23.54 38.99L28.18 37.73C28.66 39.53 29.73 40.2 32 40.2C34.58 40.2 36.2 38.93 36.2 37.3C36.2 36.81 34.91 35.9 31.19 34.18C28.65 33 27.58 32.45 26.41 31.63C24.52 30.29 23.4 28.72 23.4 26.7C23.4 22.69 26.36 19.76 30.35 19.13L30.35 15.8L33.65 15.8Z" stroke="none" fill="currentColor"/>`,
+	euro: `<path d="M42.2 24.2A11.6 11.6 0 1 0 42.2 39.8"/><path d="M19.4 29.3H36M19.4 34.7H34.6" stroke-width="3.3"/>`,
+	pound: `<path d="M40.4 26C39.6 22.2 37.4 20.6 34.4 20.6C30.6 20.6 28.4 23.2 28.4 26.8C28.4 31 30.4 33.6 30.4 37.4C30.4 40.4 28.6 42.4 25 43.6H41.4"/><path d="M23.4 32.8H37" stroke-width="3.3"/>`,
+	yen: `<path d="M22.6 18.4L32 32.4L41.4 18.4M32 31V46"/><path d="M24 33.6H40M24 39H40" stroke-width="3.3"/>`,
+	rupee: `<path d="M23 20.4H41M23 27.2H41" stroke-width="3.6"/><path d="M23 20.4H28.6C33.4 20.4 35.6 23.4 35.6 26.8C35.6 30.8 32.8 33.6 28.4 33.6H24.2L36.6 46.6"/>`,
+	franc: `<path d="M22.6 45V21.4H34.4M22.6 32.6H32.6M37 45V28.4M37 36C37 31.6 39.6 29.8 43.6 30.6"/>`
+};
+const coin = (x, y, size, symbol, ink, face) => `<g transform="translate(${x - size / 2} ${y - size / 2}) scale(${size / 64})" fill="none" stroke="${ink}" color="${ink}">
+	<circle cx="32" cy="32" r="31.6" fill="${face}" stroke="none"/><circle cx="32" cy="32" r="29.5" stroke-width="5"/><circle cx="32" cy="32" r="23.5" stroke-width="2"/>
+	<g stroke-width="4.8">${symbols[symbol]}</g></g>`;
+
+const digits = {
+	engraved: { advance: [84, 104, 104], gap: 6, glyphs: {
+		0: `<path fill-rule="evenodd" d="M50 0C80 0 98 30 98 70C98 110 80 140 50 140C20 140 2 110 2 70C2 30 20 0 50 0ZM50 10C36 10 31 36 31 70C31 104 36 130 50 130C64 130 69 104 69 70C69 36 64 10 50 10Z"/>`,
+		1: `<path d="M32 0H60V120C60 129 66 132 80 132V140H12V132C26 132 32 129 32 120V32C32 24 26 22 10 25V16Z"/>`,
+		2: `<path d="M6 40C6 14 24 0 50 0C78 0 94 16 94 40C94 62 78 76 56 94C44 104 36 110 32 116H72C84 116 88 110 90 98H98L94 140H4V130C12 112 28 98 42 84C58 68 66 58 66 40C66 20 60 9 49 9C38 9 31 15 31 22C31 28 38 30 38 40C38 48 31 54 22 54C12 54 6 48 6 40Z"/>` } },
+	plain: { stroke: 24, gap: 14, glyphs: {
+		0: `<path d="M48 12C70 12 82 34 82 70C82 106 70 128 48 128C26 128 14 106 14 70C14 34 26 12 48 12Z"/>`,
+		1: `<path d="M14 36L46 14V140"/>`,
+		2: `<path d="M14 40C16 22 28 12 46 12C68 12 80 24 80 42C80 60 68 74 14 128H88"/>`,
+		5: `<path d="M80 12H28L22 66C30 58 38 56 48 56C70 56 84 70 84 92C84 116 68 128 46 128C32 128 20 124 10 116"/>` } },
+	fine: { stroke: 9, gap: 10, glyphs: {
+		0: `<path fill-rule="evenodd" stroke="none" d="M50 0C80 0 96 30 96 70C96 110 80 140 50 140C20 140 4 110 4 70C4 30 20 0 50 0ZM50 6C30 6 22 34 22 70C22 106 30 134 50 134C70 134 78 106 78 70C78 34 70 6 50 6Z" />`,
+		2: `<path stroke="none" d="M10 38C10 14 26 0 50 0C76 0 90 16 90 38C90 58 76 76 56 94L22 126H76C86 126 88 120 91 108H97L92 140H4V134L46 92C64 74 72 58 72 38C72 18 64 7 49 7C34 7 24 14 22 24C30 24 34 28 34 34C34 41 29 46 22 46C14 46 10 42 10 38Z"/>` } }
+};
+const widths = { engraved: { 0: 100, 1: 88, 2: 100 }, plain: { 0: 96, 1: 62, 2: 94, 5: 96 }, fine: { 0: 100, 2: 100 } };
+function numeral(text, style, x, y, height, color, { squeeze = 1, weight, end, edge = "" } = {}) {
+	if (!numbers) return "";
+	const { gap, stroke, glyphs } = digits[style];
+	const total = [...text].reduce((sum, digit) => sum + widths[style][digit] + gap, -gap);
+	const scale = height / 140;
+	let pen = 0;
+	const art = [...text].map(digit => {
+		const glyph = `<g transform="translate(${pen} 0)">${glyphs[digit]}</g>`;
+		pen += widths[style][digit] + gap;
+		return glyph;
+	}).join("");
+	const paint = style === "plain" ? `fill="none" stroke="${color}" stroke-width="${weight ?? stroke}"` : `fill="${color}" ${edge}`;
+	return `<g transform="translate(${round(end ? x - total * scale * squeeze : x)} ${y}) scale(${round(scale * squeeze * 1000) / 1000} ${round(scale * 1000) / 1000})" ${paint}>${art}</g>`;
+}
+const sign = (symbol, x, y, height, color, weight) => numbers ? `<g transform="translate(${x} ${y}) scale(${height / 28}) translate(-22 -18.4)" fill="none" stroke="${color}" color="${color}" stroke-width="${weight}">${symbols[symbol]}</g>` : "";
+
+const leaf = "M0 0C16 -22 20 -52 0 -84C-20 -52 -16 -22 0 0Z";
+const star = "M0 -30L7 -10L28.5 -9.3L11.4 3.7L17.6 24.3L0 12L-17.6 24.3L-11.4 3.7L-28.5 -9.3L-7 -10Z";
+const blend = (id, stops, x2 = 1, y2 = 0) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops.map(([at, color]) => `<stop offset="${at}" stop-color="${color}"/>`).join("")}</linearGradient>`;
+
+const notes = [
+	{ id: "note-dollar-1",
+		light: { paper: "#dfe2d2", shade: "#c3c9b5", ink: "#26302a", engraving: "#8d9a88", light: "#eef0e2", face: "#e9ecdd", coin: "#1f6b4a" },
+		dark: { paper: "#3d4840", shade: "#2e3831", ink: "#0f1512", engraving: "#66766a", light: "#c4cfbf", face: "#20302a", coin: "#8fd6b0" },
+		draw: c => {
+			const corner = (x, y) => range(10, i => turned(x, y, i * 36, oval(0, -80, 30, 34, c.ink))) + oval(x, y, 92, 92, c.ink) + oval(x, y, 80, 80, "none", `stroke="${c.engraving}" stroke-width="5"`) + numeral("1", "engraved", x - 32, y - 56, 112, c.light);
+			const spray = side => range(6, i => {
+				const angle = (28 + i * 12) * Math.PI / 180;
+				const [x, y] = [512 + side * 326 * Math.sin(angle), 500 + 384 * Math.cos(angle)];
+				return turned(x, y, side * (62 - i * 13), fill(leaf, c.ink) + turned(0, 0, side * 62, fill(leaf, c.engraving, 'transform="scale(0.8)"')));
+			});
+			return rect(0, 0, 1024, 1024, c.paper) + rosette(512, 512, 430, 70, 24, 4, c.shade, 6)
+				+ [0, 1].map(i => rect(0, i * 930, 1024, 94, c.ink) + turned(0, 46 + i * 932, 0, lace(1024, 28, 128, 4, c.engraving, 5)) + rect(i * 930, 0, 94, 1024, c.ink) + turned(46 + i * 932, 0, 90, lace(1024, 28, 128, 4, c.engraving, 5))).join("")
+				+ [166, 858].map(x => corner(x, 166) + corner(x, 858)).join("") + spray(-1) + spray(1)
+				+ oval(512, 500, 300, 356, c.paper) + oval(512, 500, 284, 340, c.ink) + oval(512, 500, 264, 320, "none", `stroke="${c.engraving}" stroke-width="6"`)
+				+ coin(512, 500, 472, "dollar", c.coin, c.face);
+		} },
+	{ id: "note-dollar-20",
+		light: { edge: "#b4c9a4", center: "#f2d5ad", ink: "#2d3a2f", engraving: "#7f9379", eagle: "#6f93bd", covert: "#9db8d3", copper: "#a85f2b", face: "#f6e6cb", light: "#eef0dd", coin: "#2d3a2f" },
+		dark: { edge: "#26372a", center: "#4b3620", ink: "#0e1510", engraving: "#5d7159", eagle: "#5d83b3", covert: "#3c5a80", copper: "#e09a5e", face: "#33271a", light: "#c9d3bb", coin: "#e8cfa6" },
+		draw: (c, id) => {
+			const feather = (x, y, angle, length, width, color) => turned(x, y, angle, fill(`M${-width} 0C${-width * 1.25} ${length * 0.5} ${-width} ${length * 0.85} 0 ${length}C${width} ${length * 0.85} ${width * 1.25} ${length * 0.5} ${width} 0Z`, color, `stroke="${c.center}" stroke-width="6"`));
+			const arm = share => [400 - 330 * share, 420 - 210 * Math.sin(share * Math.PI * 0.62)];
+			const row = (feathers, length, width, color) => range(feathers, i => {
+				const share = 1 - i / (feathers - 1);
+				return feather(...arm(share), 8 + 34 * share, length * (0.62 + 0.38 * share), width, color);
+			});
+			return blend(id, [[0, c.edge], [0.34, c.center], [0.72, c.center], [1, c.edge]]) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ range(12, i => turned(0, 190 + i * 58, 0, lace(1024, 16, 340, 2, c.engraving, 2.5)))
+				+ row(9, 560, 32, c.eagle) + row(9, 300, 30, c.covert) + row(9, 140, 28, c.eagle)
+				+ [0, 874].map(y => rect(0, y, 1024, 150, c.ink) + turned(0, y + 75, 0, lace(1024, 42, 150, 5, c.engraving, 5))).join("") + rect(0, 158, 1024, 8, c.ink) + rect(0, 858, 1024, 8, c.ink)
+				+ oval(590, 546, 316, 316, c.center)
+				+ numeral("20", "engraved", 76, 44, 190, c.light, { edge: `stroke="${c.ink}" stroke-width="22" paint-order="stroke"` })
+				+ coin(590, 546, 588, "dollar", c.coin, c.face)
+				+ numeral("20", "engraved", 950, 786, 170, c.copper, { end: true, edge: `stroke="${c.face}" stroke-width="22" paint-order="stroke"` });
+		} },
+	{ id: "note-dollar-100",
+		light: { paper: "#ccd7dd", shade: "#adbcc6", ink: "#33424d", ribbon: "#2f62b5", weave: "#8fb4ea", quill: "#b8793f", well: "#a4552a", gold: "#8a5c0e", blank: "#f1ead2", face: "#e6edf0" },
+		dark: { paper: "#26323a", shade: "#3b4a55", ink: "#c3d6e2", ribbon: "#2a5cb4", weave: "#8fb4ea", quill: "#c98d52", well: "#b9683a", gold: "#e3b352", blank: "#4a4634", face: "#1a242b" },
+		draw: c => {
+			const vane = "M0 40C-70 -40 -112 -190 -96 -330C-84 -430 -40 -540 34 -640C84 -520 104 -400 92 -290C80 -170 48 -50 0 40Z";
+			return rect(0, 0, 1024, 1024, c.paper) + rosette(300, 512, 370, 100, 18, 5, c.shade, 5)
+				+ oval(860, 400, 170, 300, c.blank)
+				+ rect(566, 0, 108, 1024, c.ribbon) + range(15, i => fill(`M580 ${-10 + i * 74}L620 ${20 + i * 74}L660 ${-10 + i * 74}V${18 + i * 74}L620 ${48 + i * 74}L580 ${18 + i * 74}Z`, c.weave))
+				+ turned(790, 676, 16, fill(vane, c.quill) + range(9, i => line(`M0 ${-40 - i * 50}q-46 -30 -${[66, 78, 86, 88, 86, 82, 72, 56, 40][i]} -76M0 ${-40 - i * 50}q46 -36 ${[56, 68, 78, 82, 84, 84, 80, 72, 62][i]} -84`, c.blank, 7)) + line("M0 90V-560", c.well, 12))
+				+ fill("M738 726H852V758C894 772 912 800 912 836V850H678V836C678 800 696 772 738 758Z", c.well) + rect(722, 704, 146, 30, c.well, 'rx="10"')
+				+ coin(300, 512, 510, "dollar", c.ink, c.face)
+				+ numeral("100", "engraved", 930, 868, 96, c.gold, { end: true })
+				+ numeral("100", "engraved", 88, 64, 128, c.ink);
+		} },
+	{ id: "note-euro-50",
+		light: { white: "#fbf6ee", field: "#f2a14c", deep: "#d9672a", glow: "#fbd9a2", stone: "#a8481d", light: "#fbe6c8", star: "#f7c52b", numeral: "#c23b24", emerald: "#137a58", face: "#fdf1de", ink: "#8c3714" },
+		dark: { white: "#3a2b20", field: "#7c3c12", deep: "#54230c", glow: "#94571d", stone: "#e79a5e", light: "#4c220e", star: "#f3c63f", numeral: "#ff9c70", emerald: "#58c79c", face: "#33180b", ink: "#ffc08a" },
+		draw: (c, id) => blend(id, [[0, c.field], [1, c.deep]]) + rect(0, 0, 1024, 1024, `url(#${id})`)
+			+ oval(560, 540, 470, 470, c.glow) + rect(0, 0, 176, 1024, c.white)
+			+ [[156, 0.96], [178, 1.25], [204, 1.45], [231, 1.25], [255, 0.96]].map(([angle, scale]) => turned(620 + 458 * Math.cos(angle * Math.PI / 180), 560 + 400 * Math.sin(angle * Math.PI / 180), 0, fill(star, c.star, `transform="scale(${scale * 1.15})"`))).join("")
+			+ fill("M316 330L642 128L968 330Z", c.stone) + fill("M432 308L642 178L852 308Z", c.light)
+			+ rect(330, 330, 624, 46, c.stone) + rect(356, 376, 78, 452, c.stone) + rect(850, 376, 78, 452, c.stone)
+			+ [382, 406, 876, 900].map(x => rect(x - 4, 396, 8, 412, c.light)).join("")
+			+ rect(434, 376, 416, 452, c.light) + line("M448 828V590A194 194 0 0 1 836 590V828M545 420V828M642 376V828M739 420V828M448 500H836M448 772H836", c.stone, 10) + rect(316, 820, 652, 44, c.stone)
+			+ range(9, i => fill(`M${352 + i * 70} 864h30c-2 26 14 40 14 66c0 22 -10 30 -10 48h-38c0 -18 -10 -26 -10 -48c0 -26 16 -40 14 -66z`, c.stone)) + rect(300, 972, 684, 60, c.stone)
+			+ coin(642, 606, 410, "euro", c.ink, c.face)
+			+ numeral("50", "plain", 60, 58, 250, c.numeral, { weight: 30 })
+			+ numeral("50", "plain", 40, 820, 130, c.emerald, { weight: 30 }) },
+	{ id: "note-pound-20",
+		light: { white: "#f7f4f8", field: "#c9b1db", deep: "#8e63b0", lines: "#a988c4", stone: "#7a4f9e", band: "#d8679c", gold: "#dba63a", frame: "#5b2d86", clear: "#dfeaf3", face: "#fbf8fc", ink: "#4b2272", numeral: "#3d3a91", light: "#f7f4f8" },
+		dark: { white: "#2c2633", field: "#4b2f63", deep: "#331d48", lines: "#6d4b8a", stone: "#8a63ab", band: "#b04a7c", gold: "#e2b14c", frame: "#c49ae6", clear: "#27343f", face: "#24172f", ink: "#dcbcf5", numeral: "#c3bfff", light: "#e7d8f3" },
+		draw: (c, id) => blend(id, [[0, c.field], [1, c.deep]], 1, 0.4) + rect(0, 0, 1024, 1024, `url(#${id})`)
+			+ fill("M700 0H880L1024 190V430Z", c.band) + fill("M880 0H1024V190Z", c.gold, 'opacity="0.85"')
+			+ range(7, i => line(`M520 ${330 - i * 26}C640 ${180 - i * 22} 760 ${420 - i * 26} 1040 ${300 - i * 30}`, c.lines, 5))
+			+ fill("M560 640L776 548L992 640Z", c.stone) + rect(520, 640, 520, 30, c.stone) + range(2, row => range(6, i => rect(560 + i * 80, 700 + row * 130, 46, 88, c.stone, 'rx="4"'))) + rect(500, 940, 540, 26, c.stone) + rect(500, 984, 540, 40, c.stone)
+			+ rect(0, 0, 300, 1024, c.white) + rect(0, 838, 300, 24, c.gold) + rect(0, 954, 300, 24, c.gold) + range(12, i => turned(152, 908, i * 30, oval(0, -62, 24, 26, c.gold))) + oval(152, 908, 66, 66, c.gold)
+			+ range(8, i => turned(412, 520, i * 45, oval(0, -238, 118, 88, c.frame))) + oval(412, 520, 268, 268, c.frame) + oval(412, 520, 246, 246, c.clear)
+			+ coin(412, 520, 452, "pound", c.ink, c.face)
+			+ sign("pound", 76, 80, 104, c.numeral, 3.4) + numeral("20", "fine", 164, 66, 130, c.numeral)
+			+ numeral("20", "fine", 946, 66, 176, c.light, { end: true }) },
+	{ id: "note-yen-1000",
+		light: { sky: "#ece6d2", haze: "#b9cfd9", deep: "#24557f", mid: "#5b8fb4", foam: "#f6f3e6", numeral: "#2f6f9f", face: "#f8f4e6", ink: "#1f4a70", fuji: "#7fa5bd" },
+		dark: { sky: "#1e2a33", haze: "#1c4258", deep: "#0c2438", mid: "#2f6a94", foam: "#cfdfe4", numeral: "#8cc4ea", face: "#16242e", ink: "#a5d3f2", fuji: "#48718b" },
+		draw: (c, id) => {
+			const claw = (x, y, angle, scale = 1) => turned(x, y, angle, `<g transform="scale(${scale})">${fill("M-44 -18C-30 -56 20 -58 40 -24C62 -14 64 18 44 38C44 20 34 12 22 14C24 34 10 48 -8 50C2 34 -2 22 -14 18C-22 32 -40 36 -54 28C-40 18 -44 0 -44 -18Z", c.foam)}</g>`);
+			return blend(id, [[0, c.sky], [1, c.haze]], 0.3, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ range(16, i => line(`M0 ${60 + i * 44}H1024`, c.haze, 4))
+				+ fill("M560 866L742 716C756 706 772 706 786 716L1000 866Z", c.fuji) + fill("M690 758L742 716C756 706 772 706 786 716L846 758L812 750L790 776L764 752L738 776L716 750Z", c.foam)
+				+ oval(632, 470, 292, 292, c.sky)
+				+ coin(632, 470, 500, "yen", c.ink, c.face)
+				+ fill("M-20 1040V330C40 180 170 88 320 96C420 102 486 160 500 236C440 204 372 214 334 262C276 336 300 470 372 590C440 704 560 800 760 846C880 872 960 850 1044 800V1040Z", c.deep)
+				+ [[0, 0], [46, 60], [94, 124], [146, 190]].map(([x, y], i) => line(`M${-20 + x * 0.4} ${470 + y * 1.6}C${30 + x} ${300 + y} ${120 + x * 0.6} ${190 + y} ${236 + x * 0.3} ${190 + y * 0.92}C${190 + x * 0.4} ${330 + y} ${230 + x * 0.6} ${520 + y} ${350 + x} ${680 + y * 0.8}C${450 + x} ${800 + y * 0.5} ${600 + x} ${880 + y * 0.4} ${790 + x} ${916 + y * 0.3}`, i % 2 ? c.mid : c.foam, i % 2 ? 24 : 14)).join("")
+				+ claw(94, 208, -50, 1.1) + claw(168, 138, -28, 1.2) + claw(262, 98, -8, 1.3) + claw(360, 106, 14, 1.3) + claw(440, 158, 38, 1.25) + claw(486, 232, 62, 1.05) + claw(386, 228, 110, 0.9) + claw(330, 286, 128, 0.8)
+				+ claw(800, 868, 0, 1) + claw(896, 850, -10, 1.15) + claw(988, 812, -20, 1.2)
+				+ numeral("1000", "engraved", 946, 52, 132, c.numeral, { end: true, squeeze: 0.84 });
+		} },
+	{ id: "note-yen-10000",
+		light: { paper: "#efe4cb", field: "#d3b58c", ink: "#6d4526", engraving: "#b08a5e", blank: "#f8f1de", foil: "#3f8fc9", foilMid: "#66acd9", foilLight: "#a9dcf0", blossom: "#e6a596", heart: "#a8523f", face: "#fbf5e6", numeral: "#a0522d", coin: "#6d4526" },
+		dark: { paper: "#33271a", field: "#4d3821", ink: "#1b120a", engraving: "#7d5f3c", blank: "#3e3121", foil: "#24649a", foilMid: "#2f7fbd", foilLight: "#93d2ee", blossom: "#c98374", heart: "#f3c3b2", face: "#241a10", numeral: "#eeb184", coin: "#e8c79a" },
+		draw: (c, id) => {
+			const blossom = (x, y, size, angle) => turned(x, y, angle, `<g transform="scale(${size})">${range(5, i => turned(0, 0, i * 72, fill("M0 0C-34 -20 -36 -66 -12 -84L0 -70L12 -84C36 -66 34 -20 0 0Z", c.blossom)))}${range(5, i => turned(0, 0, i * 72, line("M0 0V-36", c.heart, 6)))}</g>`);
+			const dome = x => fill(`M${x - 92} 846C${x - 92} 770 ${x - 50} 726 ${x} 716C${x + 50} 726 ${x + 92} 770 ${x + 92} 846Z`, c.ink) + rect(x - 14, 664, 28, 60, c.ink) + rect(x - 104, 840, 208, 190, c.ink) + range(3, i => rect(x - 74 + i * 56, 876, 34, 62, c.field, 'rx="17"'));
+			return blend(id, [[0, c.paper], [1, c.field]], 0, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ rosette(560, 450, 400, 60, 20, 4, c.engraving, 4)
+				+ dome(344) + dome(880) + rect(430, 870, 360, 160, c.ink) + fill("M520 880L612 806L704 880Z", c.ink) + range(5, i => rect(462 + i * 66, 904, 34, 60, c.field, 'rx="17"'))
+				+ rect(60, 0, 148, 1024, c.foil) + range(4, i => fill(`M60 ${40 + i * 270}L208 ${-60 + i * 270}V${110 + i * 270}L60 ${210 + i * 270}Z`, c.foilMid) + turned(134, 100 + i * 270, 0, range(5, k => turned(0, 0, k * 72, fill("M0 0C-34 -20 -36 -66 -12 -84L0 -70L12 -84C36 -66 34 -20 0 0Z", c.foilLight, 'transform="scale(0.72)"'))))) + rect(52, 0, 8, 1024, c.engraving) + rect(208, 0, 8, 1024, c.engraving)
+				+ oval(600, 484, 316, 316, c.blank, `stroke="${c.engraving}" stroke-width="10"`)
+				+ coin(600, 484, 540, "yen", c.coin, c.face)
+				+ blossom(306, 672, 1.25, -12) + blossom(384, 752, 0.95, 20) + blossom(912, 706, 1.1, 8)
+				+ range(11, i => line(`M968 ${220 + i * 30}l70 -34`, c.ink, 8))
+				+ numeral("10000", "engraved", 946, 44, 124, c.numeral, { end: true, squeeze: 0.86 });
+		} },
+	{ id: "note-rupee-500",
+		light: { paper: "#f1efe0", stone: "#b9bd9c", sweep: "#8f9a78", ink: "#444c39", engraving: "#a3aa86", thread: "#17614a", threadLight: "#9fc6b2", green: "#1f7445", fort: "#6d755a", face: "#f3f1e2", coin: "#444c39" },
+		dark: { paper: "#34372a", stone: "#4a503a", sweep: "#606a4c", ink: "#14170f", engraving: "#717a59", thread: "#4fc092", threadLight: "#1c4335", green: "#74d79b", fort: "#20251a", face: "#23271b", coin: "#d5dbb9" },
+		draw: c => {
+			const kiosk = (x, y, s) => turned(x, y, 0, `<g transform="scale(${s})">${fill("M-46 0C-52 -34 -22 -58 0 -78C22 -58 52 -34 46 0Z", c.fort)}${rect(-5, -104, 10, 34, c.fort)}${rect(-56, 0, 112, 14, c.fort)}${[-42, -6, 30].map(at => rect(at, 14, 12, 62, c.fort)).join("")}</g>`);
+			const lathe = (x, y) => [150, 116, 82, 48].map((size, i) => fill(poly(Array.from({ length: 8 }, (_, k) => [x + size * 1.5 * Math.cos((k + 0.5) * Math.PI / 4), y + size * 1.5 * Math.sin((k + 0.5) * Math.PI / 4)]), true), i % 2 ? c.paper : c.engraving)).join("");
+			return rect(0, 0, 1024, 1024, c.stone)
+				+ fill("M560 0H1024V1024H700C840 740 820 300 560 0Z", c.paper) + range(5, i => line(`M${540 - i * 54} -10C${800 - i * 54} 290 ${820 - i * 54} 740 ${680 - i * 54} 1034`, i % 2 ? c.engraving : c.sweep, 26))
+				+ oval(370, 464, 330, 330, c.paper)
+				+ lathe(0, 0) + lathe(1024, 0) + lathe(0, 1024) + lathe(1024, 1024)
+				+ rect(-10, 846, 650, 190, c.fort) + range(13, i => rect(-6 + i * 48, 822, 28, 30, c.fort, 'rx="10"')) + kiosk(96, 764, 0.95) + kiosk(290, 764, 0.8) + kiosk(420, 764, 0.8) + kiosk(580, 764, 0.95) + rect(40, 836, 112, 200, c.fort) + rect(524, 836, 116, 200, c.fort) + fill("M297 1030V930C297 900 325 884 355 872C385 884 413 900 413 930V1030Z", c.stone)
+				+ rect(664, 0, 42, 1024, c.threadLight) + range(8, i => rect(664, 20 + i * 132, 44, 78, c.thread))
+				+ range(5, i => line(`M-10 ${370 + i * 34 + (i > 1 ? 24 : 0)}l72 -26M962 ${370 + i * 34 + (i > 1 ? 24 : 0)}l72 -26`, c.coin, 12))
+				+ coin(370, 464, 556, "rupee", c.coin, c.face)
+				+ `<g stroke-linejoin="round">${sign("rupee", 726, 726, 98, c.green, 5.6)}${numeral("500", "plain", 990, 724, 100, c.green, { end: true, weight: 32, squeeze: 0.8 })}</g>`;
+		} },
+	{ id: "note-franc-10",
+		light: { yellow: "#fbc733", orange: "#ee8a27", pale: "#fbe7a0", mint: "#bfe3dc", blue: "#1c7f9c", blueLight: "#58b3c4", white: "#f7f5ef", clock: "#e79f23", numeral: "#b84d10", ink: "#6b3a12", face: "#f6d58a", scan: "#2c93a3", skin: "#d9822f", cross: "#f7f5ef" },
+		dark: { yellow: "#6d4a08", orange: "#8a4310", pale: "#4d3a10", mint: "#234641", blue: "#0f5368", blueLight: "#2b8196", white: "#3d3a33", clock: "#96681a", numeral: "#ff9f5a", ink: "#ffd27a", face: "#2e2110", scan: "#3d8794", skin: "#b56a28", cross: "#e2cfae" },
+		draw: (c, id) => {
+			const clock = (x, y, r) => oval(x, y, r, r, "none", `stroke="${c.clock}" stroke-width="7"`) + range(12, i => turned(x, y, i * 30, line(`M0 ${-r + 12}v${r * 0.16}`, c.clock, 7)));
+			const finger = (d, width) => line(d, c.pale, width + 14, round) + line(d, c.skin, width, round);
+			const round = 'stroke-linecap="round" stroke-linejoin="round"';
+			const hand = line("M396 396L930 96", c.ink, 16, round)
+				+ line("M-120 860L260 420", c.skin, 190)
+				+ finger("M300 300C390 230 470 200 600 180", 66) + finger("M330 350C430 270 520 250 640 236", 64)
+				+ finger("M340 400C430 330 500 320 590 304", 60) + line("M230 430L350 350", c.skin, 170, round) + finger("M300 470C370 470 420 440 470 392", 62);
+			return blend(id, [[0, c.yellow], [0.45, c.pale], [0.62, c.mint], [0.8, c.pale]], 0, 1) + rect(0, 0, 1024, 1024, `url(#${id})`)
+				+ clock(860, 150, 210) + clock(470, 60, 130) + clock(930, 520, 150)
+				+ rect(64, 0, 270, 420, c.orange, 'opacity="0.75"') + rect(64, 420, 270, 420, c.blue) + range(9, i => line(`M64 ${450 + i * 44}q68 -34 135 0t135 0`, c.blueLight, 7))
+				+ rect(0, 690, 1024, 104, c.orange) + rect(64, 690, 270, 104, c.blueLight)
+				+ fill("M174 86H234V146H294V206H234V266H174V206H114V146H174Z", c.cross)
+				+ range(6, i => line(`M-4 ${120 + i * 30}h40M988 ${120 + i * 30}h40`, c.ink, 8))
+				+ hand
+				+ oval(680, 560, 284, 284, c.scan) + range(13, i => line(`M${680 - Math.sqrt(284 ** 2 - (i * 44 - 264) ** 2)} ${296 + i * 44}H${680 + Math.sqrt(284 ** 2 - (i * 44 - 264) ** 2)}`, c.face, 14))
+				+ rect(0, 794, 1024, 240, c.white)
+				+ coin(680, 560, 500, "franc", c.ink, c.face)
+				+ numeral("10", "plain", 150, 818, 176, c.numeral, { weight: 26 });
+		} }
+];
+
+let count = 0;
+function icon(note, appearance) {
+	const id = "art" + count++;
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="100%" role="img" aria-label="${note.id}"><clipPath id="${id}"><rect width="1024" height="1024" rx="230"/></clipPath><g clip-path="url(#${id})">${note.draw(note[appearance], id + "g")}</g></svg>`;
+}
+const sizes = params.has("large") ? [300] : [128, 40, 32, 16];
+for (const appearance of ["light", "dark"]) {
+	const sheet = document.createElement("div");
+	sheet.className = `sheet ${appearance}${sizes.length === 1 ? " large" : ""}`;
+	sheet.innerHTML = notes.map(note => `<div class="icon">${params.has("covered") ? "" : `<span>${note.id}</span>`}${sizes.map(size => `<div style="width:${size}px;height:${size}px">${icon(note, appearance)}</div>`).join("")}</div>`).join("");
+	document.body.append(sheet);
+}
+</script>
+</body>
+</html>
