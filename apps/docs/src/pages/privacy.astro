@@ -3,12 +3,12 @@ import { withBase } from "../lib/url.ts";
 import Page from "../layouts/Page.astro";
 ---
 
-<Page title="Privacy | Veritas" description="Veritas runs on your Mac with no network access. It has no accounts and no analytics, and it never sends your budget anywhere." current="privacy">
+<Page title="Privacy | Veritas" description="Veritas has no network access, no account and no analytics. What leaves your Mac, and when, including what an AI app you connect can read." current="privacy">
   <div class="page-grid">
     <header class="article-head">
       <h1>Privacy</h1>
-      <p class="dek">Veritas keeps your books on your Mac. It has no network access, no account and no analytics, so there's nothing for it to send and nowhere to send it.</p>
-      <p class="meta"><span>Updated <time datetime="2026-12-20">December 20, 2026</time></span></p>
+      <p class="dek">Veritas keeps your books on your Mac. It has no network access, no account and no analytics. Your numbers leave this Mac only when you send them somewhere: a file you export, a backup folder that syncs, or an AI app you connect.</p>
+      <p class="meta"><span>Updated <time datetime="2026-12-26">December 26, 2026</time></span></p>
     </header>
 
     <div class="prose">
@@ -19,17 +19,33 @@ import Page from "../layouts/Page.astro";
 
       <h2 id="files">Where your data lives</h2>
       <p>Each budget is a single file ending in <code>.veritas</code>, saved wherever you put it. While a budget is open, Veritas works on a private copy inside its own container and saves it back to your file. It also keeps automatic snapshots of that copy on your Mac so you can go back to an earlier point.</p>
-      <p>Backups go to the folder you pick in Settings. If that folder is inside iCloud Drive, OneDrive, Dropbox or another sync service, that service uploads the backups under its own terms, the same as any other file you put there. Veritas has no part in that upload.</p>
-      <p>Exports, such as an Actual .zip, a CSV or a PDF statement, are written only where you save them.</p>
+      <p>Backups go to the folder you pick in Settings. If that folder is inside iCloud Drive, OneDrive, Dropbox or another sync service, that service uploads the backups under its own terms, the same as any other file you put there.</p>
+      <p>Exports, such as a CSV or a PDF statement, are written only where you save them.</p>
+
+      <h2 id="ai">Connecting an AI app</h2>
+      <p>Magic Money can let an AI app on this Mac read one budget, if the app supports MCP, the standard AI apps use to connect to other apps. Access is off for every budget until you turn it on, and you turn it on for each budget separately.</p>
+      <p>Once it's on, the AI app starts a small helper that comes inside Veritas. The helper runs in the App Sandbox with no network access, the same as Veritas. It reads a copy of the budget that Veritas prepares with your choices applied, and it can answer the AI app with:</p>
+      <ul>
+        <li>this month's and last month's budget, with what's budgeted, spent and available in each envelope</li>
+        <li>your accounts and their balances</li>
+        <li>your goals and how far along each one is</li>
+        <li>bills that are coming up or were missed</li>
+        <li>income, spending, debt paydown and savings for recent months</li>
+        <li>transactions from the period you chose, with payee names and notes unless you hid them</li>
+      </ul>
+      <p><strong>The AI app is made by another company, and what happens to what it reads is up to that company.</strong> Most AI apps send your questions, and whatever they read to answer them, to their company's servers. Once the app has read something, Veritas can't see or limit what it does with it, so its company's privacy policy is the one that applies.</p>
+      <p>That's why you choose what the helper can read. You can hide payee names and notes, include no transactions, only this month's or the last three, six or twelve months, round amounts to the nearest 10 or 100 or show percentages only, and leave out accounts or envelopes. Notes are hidden to start with. Percentages hide amounts but not how your money is divided, so one real amount is enough to work out the rest.</p>
+      <p>An AI app can't change your budget. It can send Suggestions, and each one waits in Magic Money until you approve or dismiss it. The Connect page shows when an AI app last read the budget and lists its recent reads, and turning access off stops the helper from reading the budget at all.</p>
+      <p>If you copy a snapshot into an AI chat instead, what you paste is exactly what that chat receives, with the same choices applied. <strong>Show the Snapshot</strong> lets you read it before you copy it.</p>
 
       <h2 id="help-link">Links to this website</h2>
-      <p>The app's Help menu has a link to an article on this site. Choosing it opens the page in your web browser, the same as clicking any link. Veritas itself doesn't load the page.</p>
+      <p>The app links to one article on this site, from the Help menu and from setup. Choosing it opens the page in your web browser, the same as clicking any link. Veritas itself doesn't load the page.</p>
 
       <h2 id="website">This website</h2>
       <p>This site is a set of static pages hosted on GitHub Pages. It uses no cookies, no analytics and no third-party scripts, and its fonts are served from the same place as the pages. GitHub, as the host, receives the usual details any web server sees, such as your IP address. Its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a> covers what it does with them.</p>
 
       <h2 id="questions">Questions</h2>
-      <p>If something here is unclear or looks wrong, <a href="https://github.com/hiteacheryouare/veritas/issues/new">open an issue on GitHub</a>. The <a href={withBase("/guide/backups/")}>backups article</a> covers where snapshots and backups are kept in more detail.</p>
+      <p>If something here is unclear or looks wrong, <a href="https://github.com/hiteacheryouare/veritas/issues/new">open an issue on GitHub</a>. The <a href={withBase("/guide/backups/")}>backups article</a> covers where snapshots and backups are kept, and the <a href={withBase("/guide/magic-money/")}>Magic Money article</a> walks through connecting an AI app.</p>
     </div>
   </div>
 </Page>

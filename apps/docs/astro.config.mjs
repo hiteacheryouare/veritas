@@ -3,7 +3,7 @@ import mdx from "@astrojs/mdx";
 import { defineConfig, fontProviders } from "astro/config";
 
 const projectRoot = fileURLToPath(new URL(".", import.meta.url));
-const brandSvg = fileURLToPath(new URL("../../design/brand/svg", import.meta.url));
+const brand = fileURLToPath(new URL("../../design/brand", import.meta.url));
 
 export default defineConfig({
   site: "https://hiteacheryouare.github.io",
@@ -24,6 +24,6 @@ export default defineConfig({
     },
   ],
   vite: {
-    server: { fs: { allow: [projectRoot, brandSvg] } },
+    server: { fs: { allow: [projectRoot, brand] } },
   },
 });

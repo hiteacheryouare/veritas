@@ -1,0 +1,74 @@
+---
+import LaceStrip from "./art/LaceStrip.astro";
+import Shot from "./Shot.astro";
+---
+
+<section class="due" aria-labelledby="due-title">
+  <div class="wrap grid">
+    <div class="text">
+      <h2 class="title" id="due-title">You know what's due before payday.</h2>
+      <p class="body">Bills keeps everything you expect to pay, from rent and the phone to the insurance that comes twice a year. Anything late or due today waits at the top until you mark it paid, and a bill can post itself on the day it's due.</p>
+    </div>
+    <div class="ledger">
+      <LaceStrip id="ledger-lace" class="lace-head" height={20} period={64} strands={3} />
+      <Shot
+        name="bills"
+        class="slip"
+        region={[40, 250, 1220, 390]}
+        narrowRegion={[40, 300, 600, 340]}
+        sizes="(min-width: 80rem) 44rem, (min-width: 900px) 55vw, 95vw"
+        alt="Bills that need you: the car loan's $412.00 payment was missed on Nov 12, and electric, about $90.00, is due today, Nov 15. Each card has Mark Paid."
+      />
+    </div>
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .text .body { margin-top: 1.5rem; }
+
+  .due { padding-block: clamp(3rem, 6vw, 5rem) clamp(4.5rem, 9vw, 7.5rem); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 2.5rem clamp(2.5rem, 5vw, 5rem);
+    align-items: center;
+
+    @include below(900px) {
+      grid-template-columns: minmax(0, 1fr);
+      .ledger { order: 0; }
+    }
+  }
+
+  .ledger {
+    position: relative;
+    padding: 4.5rem clamp(1rem, 3vw, 2.5rem) clamp(1.75rem, 3.5vw, 2.75rem) clamp(2.5rem, 7vw, 5.5rem);
+    border: 1px solid var(--engrave-soft);
+    border-radius: 6px;
+    color: var(--engrave);
+    background:
+      linear-gradient(90deg, transparent calc(clamp(1.75rem, 5vw, 4rem) - 1px), var(--ledger-margin) 0 calc(clamp(1.75rem, 5vw, 4rem)), transparent 0 calc(clamp(1.75rem, 5vw, 4rem) + 3px), var(--ledger-margin) 0 calc(clamp(1.75rem, 5vw, 4rem) + 4px), transparent 0),
+      repeating-linear-gradient(transparent 0 calc(1.75rem - 1px), var(--ledger-rule) 0 1.75rem),
+      var(--sheet);
+  }
+
+  .ledger :global(.lace-head) {
+    position: absolute;
+    top: 1.5rem;
+    left: 0;
+    height: 20px;
+    opacity: 0.45;
+  }
+
+  .ledger :global(.slip) {
+    border-radius: 12px;
+    box-shadow: 0 30px 60px -40px var(--home-shadow), 0 0 0 1px var(--home-rule);
+    background: var(--home-pane);
+  }
+
+  .ledger { order: -1; }
+
+  .text { max-width: 30rem; }
+</style>

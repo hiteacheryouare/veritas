@@ -1,5 +1,5 @@
 ---
-import { frequencies, type Bill } from "../../data/maya.ts";
+import { frequencies, type Bill } from "../../data/learn.ts";
 
 interface Props {
   bill: Bill;
@@ -23,13 +23,13 @@ const money = (cents: number) => (cents / 100).toFixed(2);
           {frequencies.map((f) => <option value={f.perYear} selected={f.perYear === bill.perYear}>{f.label}</option>)}
         </select>
       </label>
-      <label>Due in (months)<input type="number" min="1" max="12" step="1" value={bill.dueInMonths} data-field="due" /></label>
+      <label>Due in (months)<input type="number" min="1" max={12 / bill.perYear} step="1" value={bill.dueInMonths} data-field="due" /></label>
       <label>Saved so far<input type="text" inputmode="decimal" autocomplete="off" value={money(bill.savedCents)} data-field="saved" /></label>
     </div>
     <dl class="outs">
       <div><dt>Per year</dt><dd data-out="perYear"></dd></div>
-      <div><dt>Steady monthly</dt><dd data-out="steady"></dd></div>
-      <div><dt>Monthly until first bill</dt><dd data-out="untilNext"></dd></div>
+      <div><dt>Each month until it's due</dt><dd data-out="untilNext"></dd></div>
+      <div><dt>Each month after that</dt><dd data-out="steady"></dd></div>
     </dl>
     <p class="note" data-note hidden></p>
   </fieldset>

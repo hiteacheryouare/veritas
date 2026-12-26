@@ -1,0 +1,118 @@
+---
+import { withBase } from "../lib/url.ts";
+import Page from "../layouts/Page.astro";
+
+const guide = (slug: string) => withBase(`/guide/${slug}/` as `/${string}`);
+
+const groups = [
+  {
+    id: "getting",
+    title: "Getting Veritas",
+    questions: [
+      {
+        q: "When can I get Veritas?",
+        a: `It isn't out yet. We're getting the first release ready, and the <a href="${withBase("/download/")}">download page</a> will have it when it's out.`,
+      },
+      {
+        q: "What does it run on?",
+        a: "A Mac with macOS 27 or later. Right now Veritas runs only on the Mac, so there's no iPhone, iPad, Windows or web version.",
+      },
+      {
+        q: "Do I need to know how to budget first?",
+        a: `No. Setup asks whether you've budgeted with envelopes before, and if you haven't, it walks you through a short lesson and puts explanations on the screens that need them. <a href="${withBase("/learn/zero-sum-budgeting/")}">What is zero-sum budgeting?</a> covers the idea from the beginning.`,
+      },
+    ],
+  },
+  {
+    id: "money",
+    title: "Your accounts and your data",
+    questions: [
+      {
+        q: "Does Veritas connect to my bank?",
+        a: `No. Veritas has no network access, so it never logs in to your bank or asks for a bank password. You type in what you spend, or import the OFX, QFX, QIF or CSV files your bank lets you download. <a href="${guide("import-bank-file")}">Importing a bank file</a> shows how.`,
+      },
+      {
+        q: "Can I bring the budget I already have?",
+        a: `Veritas opens the budget exports listed under <a href="${withBase("/guide/#group-data")}">Bring data in and out</a> in the guide, and the OFX, QFX, QIF and CSV files banks let you download. Those articles say what comes across from each.`,
+      },
+      {
+        q: "Where is my budget kept?",
+        a: `In one file ending in .veritas, saved wherever you choose on your Mac. Veritas keeps automatic snapshots of it as you work, and once you pick a backup folder in Settings it backs up there on the schedule you set. <a href="${guide("backups")}">Backups and snapshots</a> has the details.`,
+      },
+      {
+        q: "Can I use the same budget on two Macs?",
+        a: `Yes, one at a time. Keep the file in a synced folder such as iCloud Drive, and while it's open on one Mac, the other offers to open it read-only. If both Macs did save changes, Veritas asks which version to keep and saves the other beside it.`,
+      },
+      {
+        q: "Does Veritas use AI?",
+        a: `Only if you connect an AI app yourself. Magic Money can let an AI app on your Mac read one budget and suggest changes you approve or dismiss. It's off for every budget until you turn it on, and the <a href="${withBase("/privacy/#ai")}">privacy page</a> says exactly what the AI app can read.`,
+      },
+      {
+        q: "What if I stop using Veritas?",
+        a: `Your budget is still a file on your Mac. You can export transactions as CSV and statements as PDF, and the <a href="${guide("export")}">export article</a> lists every format.`,
+      },
+    ],
+  },
+  {
+    id: "project",
+    title: "The project",
+    questions: [
+      {
+        q: "Who makes Veritas?",
+        a: `Ryan Mullin, as a Lattice & Company project. The <a href="${withBase("/about/")}">about page</a> says more.`,
+      },
+      {
+        q: "Is the source code available?",
+        a: `Yes. The app and the engine that does its math are on <a href="https://github.com/hiteacheryouare/veritas">GitHub</a> under the ISC License.`,
+      },
+      {
+        q: "I found a mistake. Where do I report it?",
+        a: `<a href="https://github.com/hiteacheryouare/veritas/issues/new">Open an issue on GitHub</a> and say what you saw and where. That goes for the app, the guide and this site.`,
+      },
+    ],
+  },
+];
+
+const strip = (html: string) => html.replace(/<[^>]+>/g, "");
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: groups.flatMap((g) => g.questions).map((q) => ({ "@type": "Question", name: q.q, acceptedAnswer: { "@type": "Answer", text: strip(q.a) } })),
+};
+---
+
+<Page title="Questions and answers | Veritas" description="When Veritas comes out, what it runs on, whether it connects to your bank, where your budget is kept and who makes it." current="faq">
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(schema)} />
+  <div class="page-grid">
+    <header class="article-head">
+      <h1>Questions and answers</h1>
+      <p class="dek">What people ask before they try Veritas. The <a href={withBase("/guide/")}>guide</a> answers questions about using it.</p>
+    </header>
+
+    <div class="prose">
+      {groups.map((g) => (
+        <section aria-labelledby={g.id}>
+          <h2 id={g.id}>{g.title}</h2>
+          {g.questions.map((q) => (
+            <Fragment>
+              <h3>{q.q}</h3>
+              <p set:html={q.a} />
+            </Fragment>
+          ))}
+        </section>
+      ))}
+    </div>
+  </div>
+</Page>
+
+<style lang="scss">
+  .page-grid { max-width: 46rem; }
+
+  .dek a { color: var(--doc-accent); }
+
+  section + section { margin-top: 3.5rem; }
+
+  section > :global(h2:first-child) { margin-top: 0; }
+
+  section :global(h3) { font-size: 1.2rem; margin-top: 1.75em; }
+</style>

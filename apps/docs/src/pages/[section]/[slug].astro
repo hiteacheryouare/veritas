@@ -9,7 +9,6 @@ import Screenshot from "../../components/docs/Screenshot.astro";
 import Sources from "../../components/docs/Sources.astro";
 import Tip from "../../components/docs/Tip.astro";
 import Toc from "../../components/docs/Toc.astro";
-import TryVeritas from "../../components/docs/TryVeritas.astro";
 import { learnComponents } from "../../components/learn/index.ts";
 import { docsIn, hrefOf, slugOf, type Doc } from "../../lib/docs.ts";
 import { readingMinutes } from "../../lib/reading.ts";
@@ -46,7 +45,7 @@ Astro.locals.citations = { sources: doc.data.sources, seen: new Map() };
   <Toc slot="toc" headings={headings} />
   <article>
     <header class="article-head">
-      <h1>{doc.data.title}</h1>
+      <h1>{doc.data.title.split(/(\S+-\S+)/).map((part, i) => (i % 2 ? <span class="unbroken">{part}</span> : part))}</h1>
       <p class="dek">{doc.data.description}</p>
       <p class="meta">
         <span>{minutes}-minute read</span>
@@ -54,7 +53,7 @@ Astro.locals.citations = { sources: doc.data.sources, seen: new Map() };
       </p>
     </header>
     <div class="prose">
-      <Content components={{ Cite, Figure, Screenshot, Tip, TryVeritas, ...learnComponents }} />
+      <Content components={{ Cite, Figure, Screenshot, Tip, ...learnComponents }} />
       <Sources sources={doc.data.sources} />
     </div>
     <Faq questions={doc.data.faq} />

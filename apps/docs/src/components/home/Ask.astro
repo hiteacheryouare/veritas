@@ -1,0 +1,48 @@
+---
+import { withBase } from "../../lib/url.ts";
+import Frame from "./art/Frame.astro";
+import Shot from "./Shot.astro";
+---
+
+<section class="ask" aria-labelledby="ask-title">
+  <div class="wrap grid">
+    <div class="text">
+      <h2 class="title" id="ask-title">Ask the AI app you already use about your budget.</h2>
+      <div class="body">
+        <p>Magic Money connects an AI app on your Mac to one budget, so you can ask it how the month is going or how to save for something. When it thinks a change would help, it sends a suggestion, and nothing in your budget changes until you approve it.</p>
+        <p>Whatever the AI app reads, it can send to the company that makes it. You choose what it sees, and the connection starts off for every budget. <a href={withBase("/privacy/#ai")}>What an AI app can read</a></p>
+      </div>
+    </div>
+    <Frame id="suggestion-frame" class="certificate">
+      <Shot
+        name="magic-money-suggestions"
+        class="card"
+        region={[600, 228, 830, 425]}
+        sizes="(min-width: 80rem) 38rem, (min-width: 900px) 48vw, 90vw"
+        alt="A suggestion from an AI app: set the November 2026 budget for Groceries from $400.00 to $500.00 because groceries ran over in each of the last three months, which takes To Budget from $1,200.00 to $1,100.00. Approve and Dismiss buttons sit underneath."
+      />
+    </Frame>
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .text .body { margin-top: 1.5rem; }
+
+  .ask { padding-block: clamp(4.5rem, 9vw, 7.5rem); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 3rem clamp(2.5rem, 5vw, 5rem);
+    align-items: center;
+
+    @include below(900px) { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .ask :global(.card) {
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px var(--home-rule);
+  }
+</style>

@@ -1,0 +1,35 @@
+---
+import { lace } from "../../../lib/engrave.ts";
+
+interface Props {
+  id: string;
+  height?: number;
+  period?: number;
+  strands?: number;
+  vertical?: boolean;
+  class?: string;
+}
+
+const { id, height = 24, period = 48, strands = 5, vertical = false, class: className } = Astro.props;
+const strandsPaths = lace(period, height / 2, height / 2 - 2, period, strands);
+---
+
+<svg class:list={["lace", className, { vertical }]} aria-hidden="true" focusable="false">
+  <defs>
+    <pattern
+      id={id}
+      width={period}
+      height={height}
+      patternUnits="userSpaceOnUse"
+      patternTransform={vertical ? `rotate(90) translate(0 ${-height})` : undefined}
+    >
+      {strandsPaths.map((d) => <path d={d} />)}
+    </pattern>
+  </defs>
+  <rect width="100%" height="100%" fill={`url(#${id})`} />
+</svg>
+
+<style>
+  .lace { display: block; width: 100%; height: 100%; }
+  path { fill: none; stroke: currentColor; stroke-width: 0.8; vector-effect: non-scaling-stroke; }
+</style>
