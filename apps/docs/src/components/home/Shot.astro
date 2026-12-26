@@ -10,13 +10,12 @@ interface Props {
   alt: string;
   sizes: string;
   eager?: boolean;
-  describedBy?: string;
   region?: Region;
   narrowRegion?: Region;
   class?: string;
 }
 
-const { name, alt, sizes, eager = false, describedBy, region, narrowRegion, class: className } = Astro.props;
+const { name, alt, sizes, eager = false, region, narrowRegion, class: className } = Astro.props;
 const shot = shotFor(name);
 const files = import.meta.glob<{ default: ImageMetadata }>("../../assets/screenshots/*.png", { eager: true });
 const file = (appearance: string) => files[`../../assets/screenshots/${name}-${appearance}.png`]?.default;
@@ -57,7 +56,6 @@ const regionStyle = region && [...regionVars("region-", region), ...regionVars("
 
 <figure
   class:list={["shot", className, { region }]}
-  aria-describedby={describedBy}
   style={regionStyle}
 >
   <picture>

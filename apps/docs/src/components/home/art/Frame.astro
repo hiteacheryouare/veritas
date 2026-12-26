@@ -58,5 +58,6 @@ const corners = ["top-left", "top-right", "bottom-left", "bottom-right"];
   @media (max-width: 600px) {
     .frame { --edge: 14px; padding: calc(var(--edge) + 0.5rem); }
     .corner { width: 32px; height: 32px; }
+    .frame :global(.edge) { display: none; }
   }
 </style>

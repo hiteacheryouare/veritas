@@ -32,7 +32,7 @@ html:has(body.home) { scroll-padding-top: $bar-height; }
   h1, h2, h3 { font-weight: 800; }
 
   a:focus-visible { outline-color: var(--focus); }
-  .hero, .wrapped, .closing { --focus: var(--mint); }
+  .hero, .wrapped, .closing, .skip { --focus: var(--mint); }
 
   .title {
     font-size: clamp(2rem, 3.8vw, 3.2rem);
@@ -103,6 +103,7 @@ html:has(body.home) { scroll-padding-top: $bar-height; }
     --engrave-soft: rgb(169 182 255 / 0.22);
     --ledger-rule: rgb(169 182 255 / 0.1);
     --ledger-margin: rgb(255 120 140 / 0.35);
+    --seal: #3a2ec4;
     --seal-line: #6f63d6;
     --focus: var(--mint);
 

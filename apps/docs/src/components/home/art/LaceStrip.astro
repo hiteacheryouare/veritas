@@ -18,8 +18,8 @@ const strandsPaths = lace(period, height / 2, height / 2 - 2, period, strands);
   <defs>
     <pattern
       id={id}
-      width={vertical ? height : period}
-      height={vertical ? period : height}
+      width={period}
+      height={height}
       patternUnits="userSpaceOnUse"
       patternTransform={vertical ? `rotate(90) translate(0 ${-height})` : undefined}
     >
