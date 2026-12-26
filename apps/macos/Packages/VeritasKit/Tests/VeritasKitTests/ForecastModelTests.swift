@@ -109,7 +109,7 @@ enum ForecastSamples {
 	static func forecast(today: String, scenarios: [ForecastProjection]) -> Forecast {
 		Forecast(
 			today: today, netWorthToday: 1_000_000, accountsToday: [], baseline: projection(id: nil, name: "", shift: 0), scenarios: scenarios,
-			bandMethod: .residuals, bandLabel: "80% range from 14 past months", baselines: [], knownFlows: [], loans: [], unforecast: [], shortfalls: [],
+			bandMethod: .residuals, bandLabel: "8 in 10 one month ahead, from 14 past months", baselines: [], knownFlows: [], loans: [], unforecast: [], shortfalls: [],
 			possibleDoubleCounts: [], notForecastNote: nil, assetPurchaseNote: nil
 		)
 	}

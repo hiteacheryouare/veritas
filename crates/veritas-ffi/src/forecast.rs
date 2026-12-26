@@ -243,7 +243,7 @@ pub struct Forecast {
 	pub baseline: ForecastProjection,
 	pub scenarios: Vec<ForecastProjection>,
 	pub band_method: ForecastBandMethod,
-	/// "80% range from N past months", FC-4.3's fallback, or "No history yet".
+	/// "8 in 10 one month ahead, from N past months", FC-4.3's fallback, or "No history yet".
 	pub band_label: String,
 	pub baselines: Vec<ForecastBaseline>,
 	pub known_flows: Vec<ForecastFlow>,

@@ -188,13 +188,29 @@ struct CardWordsTests {
 		let format = MoneyFormat(currencySymbol: "")
 		let january = Month(year: 2027, month: 1), december = Month(year: 2026, month: 12), lastDecember = Month(year: 2025, month: 12)
 		for (compare, compareTo) in [(january, december), (december, lastDecember)] {
-			let lines = CardWords.spendingLines(mode: .singleMonth, compare: compare, compareTo: compareTo)
+			let lines = CardWords.spendingLines(mode: .singleMonth, compare: compare, compareTo: compareTo, today: "2027-01-10")
 			#expect(lines.month == ReportPeriod.monthYear(compare) && lines.comparison == ReportPeriod.monthYear(compareTo))
-			let words = CardWords.comparison(-8_400, mode: .singleMonth, compare: compare, compareTo: compareTo, averageFirst: nil, averageLast: nil, format: format)
+			let words = CardWords.comparison(-8_400, mode: .singleMonth, compare: compare, compareTo: compareTo, averageFirst: nil, averageLast: nil, format: format, today: "2027-01-10")
 			#expect(words == "84.00 less than \(ReportPeriod.monthYear(compareTo))")
 		}
-		let lines = CardWords.spendingLines(mode: .singleMonth, compare: december, compareTo: Month(year: 2026, month: 11))
-		#expect(lines == ("December", "November"))
+		let november = Month(year: 2026, month: 11)
+		#expect(CardWords.spendingLines(mode: .singleMonth, compare: december, compareTo: november, today: "2026-12-26") == ("December", "November"))
+		#expect(CardWords.spendingLines(mode: .singleMonth, compare: december, compareTo: november, today: "2027-01-10") == ("December 2026", "November 2026"), "both in a year that's over")
+		#expect(CardWords.spendingLines(mode: .budget, compare: december, compareTo: november, today: "2027-01-10").month == "December 2026")
+	}
+
+	@Test func aNetWorthCardSaysTodayOnlyWhenItReachesToday() {
+		func caption(_ interval: NetWorthCardInterval, through end: String) -> String? {
+			CardWords.caption(DashboardCard(
+				id: "w", kind: .netWorth, rawKind: "net-worth-card", x: 0, y: 0, width: 4, height: 2, config: .empty,
+				content: .netWorth(range: WidgetRange(start: "2025-01", end: end, mode: "static"), interval: interval, points: [], netWorth: 0, change: 0, lowest: nil, highest: nil, hasNegative: false, accounts: [], series: [])
+			))
+		}
+		for interval in [NetWorthCardInterval.daily, .weekly] {
+			#expect(caption(interval, through: "2025-06")?.hasSuffix("as of the end of June 2025.") == true)
+			#expect(caption(interval, through: "2099-01")?.hasSuffix("as of today.") == true)
+		}
+		#expect(caption(.monthly, through: "2025-06")?.hasSuffix("as of the end of June 2025.") == true)
 	}
 
 	@Test func datesInAnotherYearSayTheYear() {
@@ -209,7 +225,7 @@ struct CardWordsTests {
 		let format = MoneyFormat(currencySymbol: "")
 		let october = Month(year: 2026, month: 10)
 		func line(_ difference: Int64, _ mode: SpendingCardMode) -> String {
-			CardWords.comparison(difference, mode: mode, compare: Month(year: 2026, month: 11), compareTo: october, averageFirst: Month(year: 2026, month: 8), averageLast: october, format: format)
+			CardWords.comparison(difference, mode: mode, compare: Month(year: 2026, month: 11), compareTo: october, averageFirst: Month(year: 2026, month: 8), averageLast: october, format: format, today: "2026-11-18")
 		}
 		#expect(line(150_000 - 438_784, .singleMonth) == "2,887.84 less than October")
 		#expect(line(12_500, .singleMonth) == "125.00 more than October")

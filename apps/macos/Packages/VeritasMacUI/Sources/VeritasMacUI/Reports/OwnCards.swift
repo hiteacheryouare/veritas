@@ -48,8 +48,10 @@ struct OwnCardBody: View {
 					}
 				}
 				if density.showsDates {
-					Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
-					CardNotes(notes: lines, shown: density.lines, more: openReport)
+					VStack(alignment: .leading, spacing: 0) {
+						Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
+						CardNotes(notes: lines, shown: density.lines, more: openReport)
+					}
 				}
 			}
 		}
@@ -68,8 +70,10 @@ struct OwnCardBody: View {
 				if density.showsDates { CardDatesLine(dates: card.dates, change: card.change, format: format, judged: true, compared: desk?.opening(ReportCardWords.netProfit, card.change, .netProfit)) }
 				IncomeAndExpenses(card: card, format: format, showsBars: density.showsChart, desk: desk)
 				if density.showsDates {
-					Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
-					CardNotes(notes: lines, shown: density.lines, more: openReport)
+					VStack(alignment: .leading, spacing: 0) {
+						Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
+						CardNotes(notes: lines, shown: density.lines, more: openReport)
+					}
 				}
 			}
 		}
@@ -105,8 +109,10 @@ struct OwnCardBody: View {
 					}
 				}
 				if density.showsDates {
-					Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
-					CardNotes(notes: lines, shown: density.lines, more: openReport)
+					VStack(alignment: .leading, spacing: 0) {
+						Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
+						CardNotes(notes: lines, shown: density.lines, more: openReport)
+					}
 				}
 			}
 		}

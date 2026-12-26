@@ -26,8 +26,14 @@ struct WidgetLead {
 			text = ReportCardWords.signed(change, format: format)
 		case .spending(let mode, let compare, let compareTo, let averageFirst, let averageLast, _, _, let difference):
 			label = CardWords.comparison(difference, mode: mode, compare: compare, compareTo: compareTo, averageFirst: averageFirst, averageLast: averageLast, format: format)
-			text = ReportCardWords.signed(difference, format: format)
-			color = Self.spendingInk(difference)
+			if mode == .average, averageFirst == nil {
+				text = CardWords.noFigure
+				color = .textSecondary
+				note = label
+			} else {
+				text = ReportCardWords.signed(difference, format: format)
+				color = Self.spendingInk(difference)
+			}
 		case .balanceForecast(_, _, _, _, true, let points, let low, _, _, _, _, let lines, _) where lines.isEmpty:
 			guard let ending = points.last else { return nil }
 			label = CardWords.endingBalance
@@ -45,7 +51,7 @@ struct WidgetLead {
 			note = trend.words
 		case .crossover(_, _, _, _, _, _, _, _, _, _, let years, _, _):
 			label = CardWords.yearsToCrossover
-			text = years.map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? CardWords.noCrossover
+			text = years.map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? CardWords.noFigure
 		case .monteCarlo(let percent, _, let endAge, _, _):
 			label = CardWords.successRateLabel(endAge: endAge)
 			text = CardWords.successRate(percent)
@@ -173,9 +179,7 @@ struct CardFace<Accessory: View>: View {
 				Spacer(minLength: 0)
 				if let second = lead.second { figure(second.label, second.text, .body, .textPrimary) }
 			}
-			if card.kind != .spending {
-				rangeLine([lead.note, card.subtitle].compactMap(\.self).joined(separator: " · "))
-			}
+			rangeLine([lead.note, card.kind == .spending ? nil : card.subtitle].compactMap(\.self).joined(separator: " · "))
 		}
 	}
 

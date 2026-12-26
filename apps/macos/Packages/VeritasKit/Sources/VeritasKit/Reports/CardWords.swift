@@ -19,10 +19,9 @@ public enum CardWords {
 		case .netWorth(let range, let interval, _, _, _, _, _, _, _, _):
 			if card.isFiltered { return filteredCaption }
 			let thisMonth = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)
-			let through = switch interval {
-			case .daily, .weekly where (Month(date: range.end) ?? thisMonth) >= thisMonth: "today"
-			default: "the end of \(Month(date: range.end).map(ReportPeriod.monthYear) ?? range.end)"
-			}
+			let last = Month(date: range.end)
+			let reachesToday = (interval == .daily || interval == .weekly) && (last ?? thisMonth) >= thisMonth
+			let through = reachesToday ? "today" : "the end of \(last.map(ReportPeriod.monthYear) ?? range.end)"
 			return "Assets minus liabilities across every account, closed ones included, as of \(through)."
 		case .sankey(_, _, _, .budgeted, _, _, _):
 			return "Budgeted amounts by envelope and month, with what was left or overspent."
@@ -40,7 +39,7 @@ public enum CardWords {
 			let caption = "The success rate is the share of \(runs) simulated lifetimes in which the money lasts to age \(age)."
 			return "\(caption) \(simulationCaption)"
 		case .crossover(_, _, _, _, _, _, _, let history, let withdrawal, let own, _, _, _):
-			return crossoverCaption(withdrawal: rate(withdrawal), ownReturn: own.map(rate), pastGrowth: history.map(rate))
+			return crossoverCaption(withdrawal: rate(withdrawal), ownReturn: own.map(rate), pastGrowth: history.map(rate).flatMap { $0 == rate(0) || $0 == rate(-0.0) ? nil : $0 })
 		default:
 			return caption(card.kind)
 		}
@@ -60,14 +59,15 @@ public enum CardWords {
 	private static func rate(_ share: Double) -> String { share.formatted(.percent.precision(.fractionLength(0...2))) }
 
 	/// ST-10.12's Crossover facts. `ownReturn` is the return the card sets. Without one the
-	/// projection carries on at `pastGrowth`, how fast the balances grew, deposits included.
+	/// projection carries on at `pastGrowth`, how fast the balances grew, deposits included. The
+	/// core's 0 also stands for growth it couldn't measure, so it's never given as a rate.
 	static func crossoverCaption(withdrawal: String, ownReturn: String?, pastGrowth: String?) -> String {
 		if let ownReturn {
 			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal) and a yearly return of \(ownReturn), so real results will differ."
 		} else if let pastGrowth {
-			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal), so real results will differ. Balances keep changing by \(pastGrowth) a year as they have so far, deposits and withdrawals included."
+			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal), so real results will differ. Balances keep changing by \(pastGrowth) a year as they have so far, deposits and withdrawals included, plus any monthly contribution set on this card."
 		} else {
-			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal), so real results will differ. No return is added, only the monthly contribution set on this card."
+			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal), so real results will differ. Balances don't grow on their own, so only a monthly contribution set on this card would add to them."
 		}
 	}
 
@@ -78,7 +78,7 @@ public enum CardWords {
 	public static let moneyOut = "Money out"
 	public static let moneyInLessOut = "Money in less money out"
 	public static let yearsToCrossover = "Years to crossover"
-	public static let noCrossover = "N/A"
+	public static let noFigure = "N/A"
 	public static func days(_ days: Int64) -> String { days == 1 ? "1 day" : "\(days) days" }
 
 	// MARK: Net worth
@@ -102,21 +102,28 @@ public enum CardWords {
 	}
 
 	/// The two lines' names: the month on show, and what it's compared with.
-	public static func spendingLines(mode: SpendingCardMode, compare: Month, compareTo: Month) -> (month: String, comparison: String) {
-		let spansYears = mode == .singleMonth && compareTo.year != compare.year
+	public static func spendingLines(mode: SpendingCardMode, compare: Month, compareTo: Month, today: String = WorkspaceModel.today()) -> (month: String, comparison: String) {
+		let name = monthNamer(mode: mode, compare: compare, compareTo: compareTo, today: today)
 		let comparison = switch mode {
-		case .singleMonth: spansYears ? ReportPeriod.monthYear(compareTo) : ReportPeriod.monthName(compareTo)
+		case .singleMonth: name(compareTo)
 		case .average: "Average"
 		case .budget: "Budgeted"
 		}
-		return (spansYears ? ReportPeriod.monthYear(compare) : ReportPeriod.monthName(compare), comparison)
+		return (name(compare), comparison)
+	}
+
+	/// Months go by name alone only while every one of them is in this year.
+	private static func monthNamer(mode: SpendingCardMode, compare: Month, compareTo: Month, today: String) -> (Month) -> String {
+		let shown = mode == .singleMonth ? [compare, compareTo] : [compare]
+		let isThisYear = shown.allSatisfy { $0.year == Month(date: today)?.year }
+		return { isThisYear ? ReportPeriod.monthName($0) : ReportPeriod.monthYear($0) }
 	}
 
 	/// ST-10.10's comparison line: the difference's size, more or less, and
 	/// what it is compared with. Zero reads "Same as". The sign stays on the figure.
-	public static func comparison(_ difference: Int64, mode: SpendingCardMode, compare: Month, compareTo: Month, averageFirst: Month?, averageLast: Month?, format: MoneyFormat) -> String {
+	public static func comparison(_ difference: Int64, mode: SpendingCardMode, compare: Month, compareTo: Month, averageFirst: Month?, averageLast: Month?, format: MoneyFormat, today: String = WorkspaceModel.today()) -> String {
 		let against: String? = switch mode {
-		case .singleMonth: compareTo.year == compare.year ? ReportPeriod.monthName(compareTo) : ReportPeriod.monthYear(compareTo)
+		case .singleMonth: monthNamer(mode: mode, compare: compare, compareTo: compareTo, today: today)(compareTo)
 		case .budget: "budgeted so far"
 		case .average: averageMonths(averageFirst, averageLast).map { "the \($0)-month average" }
 		}
@@ -127,7 +134,7 @@ public enum CardWords {
 	}
 
 	/// An average with no earlier month to take it from.
-	static let nothingToAverage = "No earlier months to average"
+	public static let nothingToAverage = "No earlier months to average"
 
 	private static func averageMonths(_ first: Month?, _ last: Month?) -> Int? {
 		guard let first, let last else { return nil }
