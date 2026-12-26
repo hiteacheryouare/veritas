@@ -751,7 +751,7 @@ struct WidgetBody: View {
 
 /// A summary card's figure, as large as the card allows.
 private struct BigFigure: View {
-	let figure: CardFigure
+	let figure: SummaryCardFigure
 	let format: MoneyFormat
 
 	private var text: String {

@@ -81,7 +81,7 @@ struct StatementPacketOnRealBudgetTests {
 			let sankeyPage = try #require(pages.firstIndex { $0.contains("Where the income went") && !$0.hasPrefix("Financial statements") })
 			#expect(pages[sankeyPage].contains("2025"), "the chart's own period")
 			let cardPage = try #require(pages.firstIndex { $0.contains("Spending in 2025") })
-			let figure = try #require(charts.values.compactMap { content -> CardFigure? in
+			let figure = try #require(charts.values.compactMap { content -> SummaryCardFigure? in
 				if case .card(let card) = content { card.summaryFigure } else { nil }
 			}.first)
 			guard case .money(let spent) = figure else {

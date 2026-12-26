@@ -1,8 +1,14 @@
 import Foundation
 import VeritasCore
 
-/// Actual's widget types, by the `type` it stores (`dashboard/app.ts`).
+/// A card's kind: Veritas's own five, then Actual's widget types by the `type`
+/// it stores (`dashboard/app.ts`).
 public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
+	case moneyWent = "veritas/money-went"
+	case netProfit = "veritas/net-profit"
+	case debtPaydown = "veritas/debt-paydown"
+	case bills = "veritas/bills"
+	case goals = "veritas/goals"
 	case netWorth = "net-worth-card"
 	case cashFlow = "cash-flow-card"
 	case spending = "spending-card"
@@ -18,8 +24,24 @@ public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
 	case ageOfMoney = "age-of-money-card"
 	case monteCarlo = "monte-carlo-card"
 
+	/// Veritas's own cards, which Actual never sees.
+	public var isOwn: Bool { rawValue.hasPrefix("veritas/") }
+
+	/// Bills and goals are about now, so the period is only on the other three (RC-8.2, RC-9.4).
+	public var hasPeriod: Bool {
+		switch self {
+		case .moneyWent, .netProfit, .debtPaydown: true
+		default: false
+		}
+	}
+
 	public var title: String {
 		switch self {
+		case .moneyWent: "Where your money went"
+		case .netProfit: "Net profit"
+		case .debtPaydown: "Debt paydown"
+		case .bills: "Bills this month"
+		case .goals: "Goals progress"
 		case .netWorth: "Net worth"
 		case .cashFlow: "Cash flow"
 		case .spending: "Monthly spending"
@@ -39,37 +61,29 @@ public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
 
 	/// What Actual gives a new widget (`Overview.tsx` `onAddWidget`).
 	public var defaultSize: (width: Int64, height: Int64) {
-		(4, self == .sankey ? 3 : 2)
+		switch self {
+		case .moneyWent, .netProfit, .debtPaydown: (4, 4)
+		case .bills, .goals: (6, 3)
+		case .spending: (4, 3)
+		case .sankey: (4, 3)
+		default: (4, 2)
+		}
 	}
 
 	/// The smallest frame Actual's grid allows (`Overview.tsx`), which the core enforces too.
 	public var minimumSize: (width: Int64, height: Int64) {
 		let width: Int64 = switch self {
+		case .moneyWent: 4
 		case .formula: 1
 		case .customReport, .markdown, .cashFlow, .summary: 2
 		default: 3
 		}
 		let height: Int64 = switch self {
 		case .customReport, .markdown, .formula: 1
-		case .sankey: 3
+		case .sankey, .moneyWent, .netProfit, .debtPaydown: 3
 		default: 2
 		}
 		return (width, height)
-	}
-
-	/// The settings a widget of this kind has, beyond its name.
-	public var hasTimeFrame: Bool {
-		switch self {
-		case .markdown, .customReport, .formula, .monteCarlo: false
-		default: true
-		}
-	}
-
-	public var hasFilters: Bool {
-		switch self {
-		case .markdown, .customReport, .formula, .monteCarlo: false
-		default: true
-		}
 	}
 
 	/// Kinds with a mode picker, and the modes Actual stores for each.
@@ -155,7 +169,7 @@ extension WidgetConfig {
 
 
 /// A summary card's figure, as large as the card allows.
-public enum CardFigure: Hashable, Sendable {
+public enum SummaryCardFigure: Hashable, Sendable {
 	case money(Int64)
 	case percent(Double)
 	/// A NaN or infinite result, such as a percentage of nothing. Drawn blank.
@@ -201,11 +215,13 @@ public struct DashboardCard: Identifiable, Hashable, Sendable {
 	public var upgraded: Bool
 	/// "This report changed in Actual, so we're showing Actual's version again." (MIG-3.6)
 	public var notice: String?
+	/// What the editor offers for one of Actual's cards. `nil` for Veritas's own.
+	public var controls: WidgetControls?
 
 	public init(
 		id: String, kind: WidgetKind?, rawKind: String, x: Int64, y: Int64, width: Int64, height: Int64,
 		config: WidgetConfig, content: WidgetView, minimum: (width: Int64, height: Int64)? = nil,
-		upgraded: Bool = false, notice: String? = nil
+		upgraded: Bool = false, notice: String? = nil, controls: WidgetControls? = nil
 	) {
 		self.id = id
 		self.kind = kind
@@ -219,13 +235,14 @@ public struct DashboardCard: Identifiable, Hashable, Sendable {
 		self.minimum = minimum
 		self.upgraded = upgraded
 		self.notice = notice
+		self.controls = controls
 	}
 
 	public var minimumSize: (width: Int64, height: Int64) { minimum ?? kind?.minimumSize ?? (1, 1) }
 
 	public static func == (lhs: DashboardCard, rhs: DashboardCard) -> Bool {
 		lhs.id == rhs.id && lhs.rawKind == rhs.rawKind && (lhs.x, lhs.y, lhs.width, lhs.height) == (rhs.x, rhs.y, rhs.width, rhs.height)
-			&& lhs.config == rhs.config && lhs.content == rhs.content && lhs.upgraded == rhs.upgraded && lhs.notice == rhs.notice
+			&& lhs.config == rhs.config && lhs.content == rhs.content && lhs.upgraded == rhs.upgraded && lhs.notice == rhs.notice && lhs.controls == rhs.controls
 	}
 
 	public func hash(into hasher: inout Hasher) {
@@ -291,13 +308,15 @@ public struct DashboardCard: Identifiable, Hashable, Sendable {
 	}
 
 	/// The summary card's figure, `nil` for every other card.
-	public var summaryFigure: CardFigure? {
+	public var summaryFigure: SummaryCardFigure? {
 		guard case .summary(_, _, let value, _, _) = content else { return nil }
-		return CardFigure(summary: value, percentage: config.summaryKind == .percentage)
+		return SummaryCardFigure(summary: value, percentage: config.summaryKind == .percentage)
 	}
 }
 
 public struct DashboardSheet: Identifiable, Hashable, Sendable {
+	public static let columns: Int64 = 12
+
 	public let id: String
 	public var name: String
 	public var cards: [DashboardCard]
@@ -347,6 +366,31 @@ public struct DashboardSheet: Identifiable, Hashable, Sendable {
 		return (previous.id, card.y + card.height)
 	}
 
+	/// Where a new card of this size lands: the first gap that holds it without
+	/// moving a card, reading across then down (design/layouts.md §17). Actual
+	/// keeps no row above its first, so its cards never go above zero.
+	public func firstGap(width: Int64, height: Int64, own: Bool) -> (x: Int64, y: Int64) {
+		let settled = rows
+		let top = own ? min(cards.map(\.y).min() ?? 0, 0) : 0
+		let bottom = max(cards.map { $0.y + $0.height }.max() ?? 0, 0)
+		var best: (x: Int64, y: Int64, row: Int64)?
+		for y in top...max(bottom, top) {
+			for x in 0...max(0, Self.columns - width) {
+				let probe = DashboardCard(id: "", kind: nil, rawKind: "", x: x, y: y, width: width, height: height, config: .empty, content: .missingReport)
+				let after = DashboardSheet(id: id, name: name, cards: cards + [probe]).rows
+				guard let row = after[""], settled.allSatisfy({ after[$0.key] == $0.value }) else { continue }
+				if best.map({ row < $0.row }) ?? true { best = (x, y, row) }
+			}
+		}
+		return best.map { ($0.x, $0.y) } ?? (0, bottom)
+	}
+
+	/// The cards in reading order, for a page too narrow for the grid.
+	public var readingOrder: [DashboardCard] {
+		let settled = rows
+		return compactionOrder.sorted { (settled[$0.id] ?? 0, $0.x) < (settled[$1.id] ?? 0, $1.x) }
+	}
+
 	/// Row, then column, then the page's own order, as react-grid-layout's stable sort leaves ties.
 	private var compactionOrder: [DashboardCard] {
 		cards.enumerated()
@@ -389,7 +433,7 @@ extension DashboardCard {
 		self.init(
 			id: widget.id, kind: WidgetKind(rawValue: widget.kind), rawKind: widget.kind, x: widget.x, y: widget.y, width: widget.width, height: widget.height,
 			config: widget.config, content: widget.view, minimum: (widget.minWidth, widget.minHeight),
-			upgraded: widget.upgraded, notice: widget.notice
+			upgraded: widget.upgraded, notice: widget.notice, controls: widget.controls
 		)
 	}
 }

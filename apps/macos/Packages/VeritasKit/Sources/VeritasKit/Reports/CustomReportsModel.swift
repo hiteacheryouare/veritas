@@ -255,11 +255,15 @@ public final class CustomReportsModel {
 @MainActor
 @Observable
 public final class DashboardModel {
-	public static let columns: Int64 = 12
+	nonisolated public static let columns = DashboardSheet.columns
 
 	public private(set) var sheets: [DashboardSheet] = []
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
+	/// Why the pages couldn't be read, in place of the pages.
+	public private(set) var failure: LoadFailure?
+	/// A card just added, for the page to scroll to and mark.
+	public var landed: String?
 	/// Loads started and not yet finished, an overtaken one included.
 	public private(set) var loadsInFlight = 0
 	public var isLoading: Bool { loadsInFlight > 0 }
@@ -294,11 +298,17 @@ public final class DashboardModel {
 		loadGeneration += 1
 		let generation = loadGeneration
 		let today = WorkspaceModel.today()
-		let loaded = await workspace.report { try await $0.dashboardSheets(today: today) }
-		guard generation == loadGeneration else { return }
-		hasLoaded = true
-		guard let sheets = loaded else { return }
-		self.sheets = sheets
+		let loaded = await workspace.attempt { try await $0.dashboardSheets(today: today) }
+		guard generation == loadGeneration, let loaded else { return }
+		switch loaded {
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .dashboard, after: failure)
+			return
+		case .success(let sheets):
+			failure = nil
+			hasLoaded = true
+			self.sheets = sheets
+		}
 		workspace.noteCardTitles(sheets)
 		if pageID == nil || !sheets.contains(where: { $0.id == pageID }) { pageID = sheets.first?.id }
 		let names = await workspace.budgetNames()
@@ -312,7 +322,9 @@ public final class DashboardModel {
 		let width = min(max(width, minimum.width), Self.columns)
 		let height = max(height, minimum.height)
 		let x = min(max(x, 0), Self.columns - width)
-		let y = max(y, 0)
+		// A card can go above the page's first row, but no further than right on top of it.
+		let top = sheet?.cards.filter { $0.id != card.id }.map(\.y).min() ?? 0
+		let y = max(y, min(top - height, card.y))
 		guard (x, y, width, height) != (card.x, card.y, card.width, card.height) else { return }
 		if await workspace.perform(.placeWidget(widgetId: card.id, x: x, y: y, width: width, height: height)) {
 			await load()
@@ -348,17 +360,29 @@ public final class DashboardModel {
 		await place(card, x: x, y: y, width: width, height: height)
 	}
 
-	/// A new widget at Actual's default size, under everything else on the page.
-	public func add(_ kind: WidgetKind, config: WidgetConfig = .empty) async {
-		guard let sheet else { return }
+	/// A new card at its default size, in the first gap that holds it.
+	@discardableResult
+	public func add(_ kind: WidgetKind, config: WidgetConfig = .empty) async -> Bool {
+		guard let sheet else { return false }
 		let size = kind.defaultSize
-		let bottom = sheet.cards.map { $0.y + $0.height }.max() ?? 0
+		let place = sheet.firstGap(width: size.width, height: size.height, own: kind.isOwn)
 		let page = sheet.id
 		var config = config
 		if kind == .markdown, config.content == nil { config.content = "## Notes" }
 		let settings = config
-		await workspace.change { try await $0.addWidget(page: page, kind: kind, x: 0, y: bottom, width: size.width, height: size.height, config: settings) }
+		let id = await workspace.change { try await $0.addWidget(page: page, kind: kind, x: place.x, y: place.y, width: size.width, height: size.height, config: settings) }
 		await load()
+		landed = id
+		return id != nil
+	}
+
+	/// What the editor opens on for a card that isn't on the page yet.
+	public func editor(adding choice: CardChoice) async -> CardEditorModel? {
+		let kind = choice.kind
+		let config = choice.config
+		let today = WorkspaceModel.today()
+		guard let card = await workspace.report({ try await $0.widgetPreview(nil, kind: kind, config: config, today: today) }) else { return nil }
+		return CardEditorModel(workspace: workspace, card: card, kind: kind, target: .new)
 	}
 
 	public func remove(_ card: DashboardCard) async {
@@ -367,17 +391,29 @@ public final class DashboardModel {
 		await load()
 	}
 
+	public func duplicate(_ card: DashboardCard) async {
+		let id = card.id
+		let copy = await workspace.change { try await $0.duplicateWidget(id) }
+		await load()
+		landed = copy
+	}
+
+	public func move(_ card: DashboardCard, toPage page: String) async {
+		let id = card.id
+		await workspace.change { try await $0.moveWidget(id, toPage: page) }
+		await load()
+	}
+
+	/// Every page but the one on show, for Move to Page.
+	public var otherPages: [DashboardSheet] {
+		sheets.filter { $0.id != sheet?.id }
+	}
+
 	/// MIG-3.7: the report returns to its slot and the report list.
 	public func revertUpgrade(_ card: DashboardCard) async {
 		let key = "report:\(card.id)"
 		let today = WorkspaceModel.today()
 		await workspace.change { try await $0.revertMigration(key: key, groupID: nil, confirmed: false, today: today) }
-		await load()
-	}
-
-	public func configure(_ card: DashboardCard, _ config: WidgetConfig) async {
-		let id = card.id
-		await workspace.change { try await $0.setWidgetConfig(id, config) }
 		await load()
 	}
 

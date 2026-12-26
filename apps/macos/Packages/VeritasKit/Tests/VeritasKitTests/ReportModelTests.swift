@@ -172,7 +172,7 @@ final class ReportFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var dashboardReadsToHold = 0
 	@Guarded private var heldDashboards: [CheckedContinuation<Void, Never>] = []
 	var heldDashboardReads: Int { heldDashboards.count }
-	func dashboards(today: String) async throws -> [DashboardPage] {
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage] {
 		let read = dashboard
 		if dashboardReadsToHold > 0 {
 			dashboardReadsToHold -= 1

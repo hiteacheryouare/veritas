@@ -78,7 +78,7 @@ extension BudgetSession {
 	func customReports() async throws -> [CustomReportItem] { [] }
 	func customReport(_ id: String, today: String) async throws -> CustomReportView { throw FfiError.Cancelled }
 	func previewCustomReport(_ settings: CustomReportSettings, today: String) async throws -> CustomReportView { throw FfiError.Cancelled }
-	func dashboards(today: String) async throws -> [DashboardPage] { [] }
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage] { [] }
 	var canEditDashboards: Bool { false }
 	func accounts() async throws -> AccountList { AccountList(accounts: [], groups: []) }
 	func accountTotals(today: String) async throws -> AccountTotals { AccountTotals(onBudget: 0, offBudget: 0, netWorth: 0, gap: nil) }
@@ -89,7 +89,7 @@ extension BudgetSession {
 	func payees() async throws -> [PayeeDetail] { [] }
 	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { nil }
 	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation { Reconciliation(cleared: 0, difference: statementBalance, offersAdjustment: true) }
-	func dashboardSheets(today: String) async throws -> [DashboardSheet] { try await dashboards(today: today).map(DashboardSheet.init) }
+	func dashboardSheets(today: String) async throws -> [DashboardSheet] { try await dashboards(today: today, fiscalYearStart: 1).map(DashboardSheet.init) }
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String { "" }
 	func removeWidget(_ id: String) async throws {}
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws {}

@@ -864,7 +864,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func customReports() async throws -> [CustomReportItem] { reports.customReports() }
 	func customReport(_ id: String, today: String) async throws -> CustomReportView { try reports.customReport(id) }
 	func previewCustomReport(_ settings: CustomReportSettings, today: String) async throws -> CustomReportView { StubReports.view(settings) }
-	func dashboards(today: String) async throws -> [DashboardPage] { [] }
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage] { [] }
 	let canEditDashboards = true
 	func dashboardSheets(today: String) async throws -> [DashboardSheet] { dashboardStore.all() }
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String {
