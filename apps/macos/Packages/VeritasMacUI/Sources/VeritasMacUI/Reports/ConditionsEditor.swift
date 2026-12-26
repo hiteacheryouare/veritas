@@ -33,18 +33,9 @@ struct ConditionsEditor: View {
 				HStack(alignment: .bottom, spacing: Spacing.s2) {
 					// The value gets its own line: beside two pickers it had no room in the 340pt report editor.
 					VStack(alignment: .leading, spacing: Spacing.s1) {
-						// Actual's longest operator names ("is greater than or equals") don't fit beside the field in the 340pt report editor.
-						ViewThatFits(in: .horizontal) {
-							HStack(spacing: Spacing.s2) {
-								fieldPicker(index, condition)
-								opPicker(index, condition)
-								Spacer(minLength: 0)
-							}
-							VStack(alignment: .leading, spacing: Spacing.s1) {
-								fieldPicker(index, condition)
-								opPicker(index, condition)
-							}
-						}
+						// Actual's longest operator names ("is greater than or equals") don't fit beside the field in the editor's pane.
+						fieldPicker(index, condition)
+						opPicker(index, condition)
 						FilterValueEditor(
 							value: Binding(get: { conditions[safe: index]?.value ?? .nothing }, set: { value in if conditions.indices.contains(index) { conditions[index].value = value } }),
 							field: condition.field,
@@ -86,7 +77,7 @@ struct ConditionsEditor: View {
 			ForEach(choices, id: \.field) { Text(FilterWords.field($0.field)).tag($0.field) }
 		}
 		.labelsHidden()
-		.frame(width: 130)
+		.buttonSizing(.flexible)
 	}
 
 	private func opPicker(_ index: Int, _ condition: RuleCondition) -> some View {
@@ -94,7 +85,7 @@ struct ConditionsEditor: View {
 			ForEach(FilterChoices.choice(for: condition.field)?.ops ?? [], id: \.op) { Text(FilterWords.op($0.op, on: condition.field)).tag($0.op) }
 		}
 		.labelsHidden()
-		.fixedSize()
+		.buttonSizing(.flexible)
 	}
 
 	private func removeButton(_ index: Int) -> some View {

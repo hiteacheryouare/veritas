@@ -40,14 +40,14 @@ struct OwnCardBody: View {
 			let lines = CardNote.all(card, desk: desk, format: format)
 			CardFit { density in
 				CardLead(amount: card.total.amount, spokenLabel: ReportCardWords.total, size: leadSize, format: format, action: desk?.opening(ReportCardWords.total, card.total.count, card.drill(.total)))
-				CardDatesLine(dates: card.dates, change: card.change, format: format)
+				if density.showsDates { CardDatesLine(dates: card.dates, change: card.change, format: format) }
 				if density.showsChart { PartsBar(parts: parts) }
 				VStack(spacing: Spacing.s1) {
 					ForEach(parts) { part in
 						PartRow(part: part, format: format)
 					}
 				}
-				Spacer(minLength: 0)
+				Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
 				CardNotes(notes: lines, shown: density.lines, more: openReport)
 			}
 		}
@@ -63,9 +63,9 @@ struct OwnCardBody: View {
 			let lines = CardNote.all(card, desk: desk, format: format)
 			CardFit { density in
 				CardLead(amount: card.netProfit.amount, spokenLabel: ReportCardWords.netProfit, size: leadSize, format: format, action: desk?.opening(ReportCardWords.netProfit, card.netProfit.count, card.drill(.netProfit)))
-				CardDatesLine(dates: card.dates, change: card.change, format: format, judged: true)
+				if density.showsDates { CardDatesLine(dates: card.dates, change: card.change, format: format, judged: true) }
 				IncomeAndExpenses(card: card, format: format, showsBars: density.showsChart, desk: desk)
-				Spacer(minLength: 0)
+				Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
 				CardNotes(notes: lines, shown: density.lines, more: openReport)
 			}
 		}
@@ -81,7 +81,7 @@ struct OwnCardBody: View {
 			CardFit { density in
 				ViewThatFits(in: .horizontal) {
 					HStack(alignment: .top, spacing: Spacing.s4) {
-						paydownLead(card)
+						paydownLead(card).fixedSize(horizontal: true, vertical: false)
 						Spacer(minLength: 0)
 						CardSecondary(label: ReportCardWords.owed, value: format.amount(card.owed), note: owedNote(card))
 					}
@@ -90,7 +90,6 @@ struct OwnCardBody: View {
 						CardSecondary(label: ReportCardWords.owed, value: format.amount(card.owed), note: owedNote(card))
 					}
 				}
-				CardDatesLine(dates: card.dates, change: card.change, format: format)
 				if density.showsChart {
 					VStack(spacing: Spacing.s1) {
 						ForEach(card.accounts.prefix(Int(card.accountsShown)), id: \.accountId) { loan in
@@ -101,14 +100,17 @@ struct OwnCardBody: View {
 						}
 					}
 				}
-				Spacer(minLength: 0)
+				Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
 				CardNotes(notes: lines, shown: density.lines, more: openReport)
 			}
 		}
 	}
 
 	private func paydownLead(_ card: DebtPaydownCard) -> some View {
-		CardLead(amount: card.paydown.amount, spokenLabel: ReportCardWords.debtPaydown, size: leadSize, format: format, action: desk?.opening(ReportCardWords.debtPaydown, card.paydown.count, card.drill(.debtPaydown)))
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			CardLead(amount: card.paydown.amount, spokenLabel: ReportCardWords.debtPaydown, size: leadSize, format: format, action: desk?.opening(ReportCardWords.debtPaydown, card.paydown.count, card.drill(.debtPaydown)))
+			CardDatesLine(dates: card.dates, change: card.change, format: format)
+		}
 	}
 
 	private func owedNote(_ card: DebtPaydownCard) -> String? {
@@ -121,31 +123,37 @@ struct OwnCardBody: View {
 		if card.empty {
 			CardEmpty(text: ReportCardWords.noBills.text, action: ReportCardWords.noBills.action) { desk?.workspace.perform(.newBill) }
 		} else {
-			VStack(alignment: .leading, spacing: Spacing.s3) {
-				ViewThatFits(in: .horizontal) {
-					HStack(alignment: .top, spacing: Spacing.s5) {
-						leftToPay(card)
-						Spacer(minLength: 0)
-						CardSecondary(label: BillWords.paidIn(month: card.month), value: format.amount(card.paid))
-					}
-					VStack(alignment: .leading, spacing: Spacing.s2) {
-						leftToPay(card)
-						CardSecondary(label: BillWords.paidIn(month: card.month), value: format.amount(card.paid))
-					}
+			ViewThatFits(in: .vertical) {
+				bills(card, showsNext: true)
+				bills(card, showsNext: false)
+			}
+		}
+	}
+
+	private func bills(_ card: BillsMonthCard, showsNext: Bool) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			ViewThatFits(in: .horizontal) {
+				HStack(alignment: .top, spacing: Spacing.s5) {
+					leftToPay(card)
+					Spacer(minLength: 0)
+					CardSecondary(label: BillWords.paidIn(month: card.month), value: format.amount(card.paid))
 				}
-				if card.missedCount > 0 {
-					Label(ReportCardWords.missed(card.missedCount), systemImage: "exclamationmark.circle")
-						.foregroundStyle(Color.tone(.danger, .ink))
-						.accessibilityIdentifier("ownCard.missed")
-				}
-				Spacer(minLength: 0)
-				if let next = card.next {
-					Divider().overlay(Color.edgeGrouped)
-					NextBillRow(bill: next, format: format, today: today)
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					leftToPay(card)
+					CardSecondary(label: BillWords.paidIn(month: card.month), value: format.amount(card.paid))
 				}
 			}
-			.font(.text(.body))
+			if card.missedCount > 0 {
+				Label(ReportCardWords.missed(card.missedCount), systemImage: "exclamationmark.circle")
+					.foregroundStyle(Color.tone(.danger, .ink))
+					.accessibilityIdentifier("ownCard.missed")
+			}
+			if showsNext, let next = card.next {
+				Divider().overlay(Color.edgeGrouped)
+				NextBillRow(bill: next, format: format, today: today)
+			}
 		}
+		.font(.text(.body))
 	}
 
 	private func leftToPay(_ card: BillsMonthCard) -> some View {
@@ -165,37 +173,43 @@ struct OwnCardBody: View {
 		if progress.goals.isEmpty {
 			CardEmpty(text: ReportCardWords.noGoals.text, action: ReportCardWords.noGoals.action) { desk?.isAddingGoal = true }
 		} else {
-			let most = card.width >= 5 ? 4 : 2
-			let shown = Array(progress.goals.prefix(most))
-			VStack(alignment: .leading, spacing: Spacing.s3) {
-				HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
-					VStack(alignment: .leading, spacing: Spacing.s0) {
-						Text(ReportCardWords.addedThisMonth).foregroundStyle(.textSecondary)
-						Text(format.amount(progress.addedThisMonth)).font(.figures(leadSize, weight: .semibold)).fixedSize()
-					}
-					.accessibilityElement(children: .combine)
-					.accessibilityIdentifier("ownCard.added")
-					Spacer(minLength: 0)
-					if progress.dated > 0 {
-						Text(ReportCardWords.onTrack(progress.onTrack, of: progress.dated))
-							.foregroundStyle(.textSecondary)
-							.lineLimit(1)
-							.accessibilityIdentifier("ownCard.onTrack")
-					}
+			let columns = card.width >= 5 ? 2 : 1
+			ViewThatFits(in: .vertical) {
+				goals(progress, showing: 2 * columns, columns: columns)
+				goals(progress, showing: columns, columns: columns)
+			}
+		}
+	}
+
+	private func goals(_ progress: GoalsProgressCard, showing most: Int, columns: Int) -> some View {
+		let shown = Array(progress.goals.prefix(most))
+		return VStack(alignment: .leading, spacing: Spacing.s3) {
+			HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
+					Text(ReportCardWords.addedThisMonth).foregroundStyle(.textSecondary)
+					Text(format.amount(progress.addedThisMonth)).font(.figures(leadSize, weight: .semibold)).fixedSize()
 				}
-				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .leading), count: card.width >= 5 ? 2 : 1), alignment: .leading, spacing: Spacing.s3) {
-					ForEach(shown) { goal in
-						GoalMark(goal: goal, format: format, action: desk.map { desk in { desk.workspace.go(to: .goal(id: goal.id), arrival: .drill) } })
-					}
-				}
+				.accessibilityElement(children: .combine)
+				.accessibilityIdentifier("ownCard.added")
 				Spacer(minLength: 0)
-				if progress.goals.count > shown.count {
-					Text(ReportCardWords.more(progress.goals.count - shown.count))
+				if progress.dated > 0 {
+					Text(ReportCardWords.onTrack(progress.onTrack, of: progress.dated))
 						.foregroundStyle(.textSecondary)
+						.lineLimit(1)
+						.accessibilityIdentifier("ownCard.onTrack")
 				}
 			}
-			.font(.text(.body))
+			LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .leading), count: columns), alignment: .leading, spacing: Spacing.s3) {
+				ForEach(shown) { goal in
+					GoalMark(goal: goal, format: format, action: desk.map { desk in { desk.workspace.go(to: .goal(id: goal.id), arrival: .drill) } })
+				}
+			}
+			if progress.goals.count > shown.count {
+				Text(ReportCardWords.more(progress.goals.count - shown.count))
+					.foregroundStyle(.textSecondary)
+			}
 		}
+		.font(.text(.body))
 	}
 }
 
@@ -205,6 +219,7 @@ struct OwnCardBody: View {
 struct CardDensity: Hashable {
 	let showsChart: Bool
 	let lines: Int
+	var showsDates = true
 }
 
 /// The fullest layout that fits the card's height.
@@ -217,6 +232,7 @@ private struct CardFit<Content: View>: View {
 			column(CardDensity(showsChart: true, lines: 1))
 			column(CardDensity(showsChart: false, lines: 1))
 			column(CardDensity(showsChart: false, lines: 0))
+			column(CardDensity(showsChart: false, lines: 0, showsDates: false))
 		}
 	}
 
@@ -428,7 +444,7 @@ private struct IncomeAndExpenses: View {
 	var body: some View {
 		let largest = Double(max(card.income.amount, card.expenses.amount, 1))
 		VStack(spacing: Spacing.s2) {
-			row("income", ReportCardWords.income, card.income, .chartSavings, card.drill(.income), largest)
+			row("income", ReportCardWords.income, card.income, .moneyIncomeFill, card.drill(.income), largest)
 			row("expenses", ReportCardWords.expenses, card.expenses, .chartExpense, card.drill(.expenses), largest)
 		}
 	}
@@ -457,14 +473,13 @@ struct LoanRow: View {
 	let format: MoneyFormat
 	let drill: ReportDrill
 	let desk: CardDesk?
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			HStack(spacing: Spacing.s2) {
-				if let shown = desk?.workspace.identities.shown(forAccount: loan.accountId, name: loan.name) {
-					AccountTile(shown: shown, size: Size.symbol, account: loan.accountId, name: loan.name)
-						.accessibilityHidden(true)
-				}
+				AccountTile(shown: identities.shown(forAccount: loan.accountId, name: loan.name), size: Size.symbol, account: loan.accountId, name: loan.name)
+					.accessibilityHidden(true)
 				FigureRow(title: ReportCardWords.account(loan.name, deleted: loan.deleted), amount: loan.paid.amount, format: format, action: desk?.opening(loan.name, loan.paid.count, drill))
 					.accessibilityIdentifier("ownCard.loan.\(loan.accountId)")
 			}
@@ -472,7 +487,7 @@ struct LoanRow: View {
 				Text(ReportCardWords.spentWith(interest.amount, format: format))
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
-					.padding(.leading, desk == nil ? 0 : Size.symbol + Spacing.s2)
+					.padding(.leading, Size.symbol + Spacing.s2)
 			}
 		}
 	}
@@ -519,9 +534,16 @@ private struct NextBillRow: View {
 	var body: some View {
 		let name = bill.shownName
 		HStack(spacing: Spacing.s2) {
-			if let icon = GoalIcon(bill.icon) {
-				GoalIconView(icon: icon, size: Size.symbol)
+			Group {
+				if let icon = GoalIcon(bill.icon) {
+					GoalIconView(icon: icon, size: 13)
+				} else {
+					Text(name.prefix(1).uppercased()).font(.text(.caption, weight: .semibold)).foregroundStyle(.textSecondary)
+				}
 			}
+			.frame(width: Size.symbol, height: Size.symbol)
+			.background(Color.surfaceControl, in: .rect(cornerRadius: Radius.bar))
+			.accessibilityHidden(true)
 			Text(name).lineLimit(1).truncationMode(.tail)
 			Text(BillWords.day(bill.date, today: today))
 				.foregroundStyle(.textSecondary)

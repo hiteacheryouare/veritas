@@ -75,12 +75,13 @@ struct StandardReportView: View {
 			Card {
 				let stop = ZeroSplit.lineStop(model.netWorth.map { model.format.chartValue($0.netWorth) })
 				Chart(model.netWorth, id: \.month) { point in
-					LineMark(x: .value("Month", ReportPeriod.shortMonth(point.month)), y: .value("Net worth", model.format.chartValue(point.netWorth)))
+					LineMark(x: .value("Month", model.period.heading(point.month)), y: .value("Net worth", model.format.chartValue(point.netWorth)))
 						.foregroundStyle(LinearGradient(stops: [.init(color: .chartSeriesMark(0), location: 0), .init(color: .chartSeriesMark(0), location: stop), .init(color: .moneyOverspent, location: stop), .init(color: .moneyOverspent, location: 1)], startPoint: .top, endPoint: .bottom))
 						.lineStyle(StrokeStyle(lineWidth: 2.5))
-					PointMark(x: .value("Month", ReportPeriod.shortMonth(point.month)), y: .value("Net worth", model.format.chartValue(point.netWorth)))
+					PointMark(x: .value("Month", model.period.heading(point.month)), y: .value("Net worth", model.format.chartValue(point.netWorth)))
 						.foregroundStyle(point.netWorth < 0 ? Color.moneyOverspent : Color.chartSeriesMark(0))
 				}
+				.chartXAxis { monthAxis(model.headings) }
 				.chartYAxis { thousandsAxis }
 				.frame(height: 220)
 			}
@@ -92,11 +93,11 @@ struct StandardReportView: View {
 		case .incomeVsExpense:
 			Card {
 				ChartLegendRow(entries: [
-					.init(title: ReportWords.line(.income), color: .chartMark(.moneyIncomeFill)),
-					.init(title: ReportWords.line(.expenses), color: .chartExpense)
+					.init(title: ReportWords.line(.income), color: .chartMark(.moneyIncomeFill), isBar: true),
+					.init(title: ReportWords.line(.expenses), color: .chartExpense, isBar: true)
 				])
 				Chart(model.netProfit?.months ?? [], id: \.first) { column in
-					let month = column.month.map(ReportPeriod.shortMonth) ?? ""
+					let month = column.month.map(model.period.heading) ?? ""
 					BarMark(x: .value("Month", month), y: .value("Amount", model.format.chartValue(column.income.total)), width: .fixed(22))
 						.position(by: .value("Series", "Income"))
 						.foregroundStyle(Color.chartMark(.moneyIncomeFill))
@@ -104,6 +105,7 @@ struct StandardReportView: View {
 						.position(by: .value("Series", "Expenses"))
 						.foregroundStyle(Color.chartExpense)
 				}
+				.chartXAxis { monthAxis(model.headings) }
 				.chartYAxis { thousandsAxis }
 				.frame(height: 220)
 			}

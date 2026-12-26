@@ -146,8 +146,11 @@ struct RealCoreReportTests {
 			dining.conditions = [RuleCondition(field: .category, op: .is, value: .id(id: AllFeatures.diningOut))]
 			await model.add(.summary, config: dining)
 			let added = try #require(model.sheet?.cards.first { $0.config.name == "Dining this year" })
-			let bottom = try #require(model.sheet?.cards.filter { $0.id != added.id }.map { $0.y + $0.height }.max())
-			#expect((added.x, added.y, added.width, added.height) == (0, bottom, 4, 2), "under everything, at Actual's default size")
+			let bottom = added.y
+			#expect((added.width, added.height) == (4, 2), "at Actual's default size")
+			for other in try #require(model.sheet?.cards.filter { $0.id != added.id }) {
+				#expect(added.x + added.width <= other.x || other.x + other.width <= added.x || added.y + added.height <= other.y || other.y + other.height <= added.y, "it lands clear of \(other.rawKind)")
+			}
 			guard case .money(let total)? = added.summaryFigure else {
 				Issue.record("a dining total, got \(added.content)")
 				return

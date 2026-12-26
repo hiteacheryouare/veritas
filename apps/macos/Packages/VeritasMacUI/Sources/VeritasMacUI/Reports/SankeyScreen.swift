@@ -252,7 +252,7 @@ struct SankeyCanvas: View {
 			if placed.side == .above {
 				VStack(spacing: 0) {
 					Text(name).font(.text(.body, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
 				}
 			} else if single {
 				HStack(spacing: Spacing.s2) {
@@ -262,7 +262,7 @@ struct SankeyCanvas: View {
 			} else {
 				VStack(alignment: leading ? .trailing : .leading, spacing: 0) {
 					Text(name).font(.text(.body, weight: .medium)).lineLimit(1).truncationMode(.tail)
-					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
 				}
 			}
 		}
@@ -308,9 +308,10 @@ enum SankeyLabelFonts {
 	static let measure: SankeyLabelMeasure = { text, font in
 		let face: NSFont = switch font {
 		case .name: .systemFont(ofSize: 13, weight: .medium)
+		case .nameStrong: .systemFont(ofSize: 13, weight: .semibold)
 		case .nameSmall: .systemFont(ofSize: 11, weight: .medium)
 		case .amount:
-			NSFont.systemFont(ofSize: 11, weight: .medium).fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) } ?? .systemFont(ofSize: 11, weight: .medium)
+			NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium).fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) } ?? .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
 		}
 		return ceil((text as NSString).size(withAttributes: [.font: face]).width) + 2
 	}

@@ -42,8 +42,13 @@ struct ReportScreenshotTests {
 		let workspace = await workspace()
 		let model = DashboardModel(workspace: workspace)
 		await model.load()
-		try render(DashboardScreen(workspace: workspace, model: model), named: "dashboard", size: CGSize(width: 1200, height: 860))
-		try render(DashboardScreen(workspace: workspace, model: model), named: "dashboard-full", size: CGSize(width: 1200, height: 1660))
+		for (index, page) in model.sheets.enumerated() {
+			model.pageID = page.id
+			for width in [1000, 1440] as [CGFloat] {
+				try render(DashboardScreen(workspace: workspace, model: model), named: "dashboard-\(index)-\(Int(width))", size: CGSize(width: width, height: 1800))
+			}
+		}
+		model.pageID = model.sheets.first?.id
 		model.isEditing = true
 		try render(DashboardScreen(workspace: workspace, model: model), named: "dashboard-editing", size: CGSize(width: 1200, height: 860))
 	}
@@ -64,6 +69,10 @@ struct ReportScreenshotTests {
 		let gallery = CardGalleryModel(workspace: workspace, sheet: sheet, reports: await model.customReports())
 		for choice in gallery.choices { await gallery.draw(choice) }
 		try render(CardGallery(model: gallery, add: { _ in }, customize: { _ in }), named: "card-gallery", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
+		for group in [CardGroup.suggested, .actual] {
+			gallery.group = group
+			try render(CardGallery(model: gallery, add: { _ in }, customize: { _ in }), named: "card-gallery-\(group)", size: CGSize(width: Size.dialogLarge, height: 1700))
+		}
 	}
 
 	@Test func standardReports() async throws {
@@ -93,11 +102,21 @@ struct ReportScreenshotTests {
 		try render(ReportEditor(model: model), named: "custom-report-new", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
 	}
 
+	@Test func reportsAcrossTwoYears() async throws {
+		let workspace = await workspace()
+		for kind in [StandardReport.netWorth, .incomeVsExpense] {
+			let model = CustomReportsModel(workspace: workspace, thisMonth: Self.november)
+			await model.show(.standard(kind))
+			await model.standard.setCustom(first: Month(year: 2025, month: 11), last: Self.november)
+			try render(CustomReportPane(model: model) { _ in }, named: "standard-years-\(kind.rawValue)", size: CGSize(width: 1000, height: 700))
+		}
+	}
+
 	@Test func drilldown() async throws {
 		let workspace = await workspace()
 		let model = DrilldownModel(workspace: workspace, title: "Expenses, August 2026", drill: .netProfit(first: "2026-08-01", last: "2026-08-31", line: .expenses, category: nil))
 		await model.load()
-		try render(DrilldownSheet(model: model), named: "drilldown")
+		try render(DrilldownSheet(model: model), named: "drilldown", size: CGSize(width: Size.dialogLarge, height: Size.dialogLargeHeight))
 	}
 
 	func render(_ view: some View, named name: String, size: CGSize? = nil, settle: TimeInterval = 0.4) throws {

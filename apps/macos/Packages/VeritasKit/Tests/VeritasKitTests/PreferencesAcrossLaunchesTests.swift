@@ -311,9 +311,10 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 		XCTAssertEqual(ReportPeriod.interval("2026-06-03"), "03/06")
 		XCTAssertEqual(ReportPeriod.interval("2026-06"), "Jun", "a month has no day to order")
 		XCTAssertEqual(ReportPeriod.intervals(["2025-06-03", "2026-06-03"]), ["03/06/2025", "03/06/2026"], "a repeated day names its year")
-		XCTAssertEqual(CardWords.axisDay("2026-11-30"), "30/11")
-		XCTAssertEqual(CardWords.agePeriod("2026-11-01", granularity: .monthly), "Nov")
-		XCTAssertEqual(CardWords.agePeriod("2026-11-09", granularity: .weekly), "09/11")
+		XCTAssertEqual(ReportPeriod.intervals(["2026-11-30"]), ["30/11"])
+		XCTAssertEqual(CardWords.agePeriods(["2026-11-01"], granularity: .monthly), ["Nov"])
+		XCTAssertEqual(CardWords.agePeriods(["2025-12-01", "2026-01-01"], granularity: .monthly), ["Dec 2025", "Jan 2026"], "a range across a year names both")
+		XCTAssertEqual(CardWords.agePeriods(["2026-11-09"], granularity: .weekly), ["09/11"])
 		XCTAssertEqual(CardWords.day("2026-11-30"), "30/11/2026")
 		XCTAssertEqual(StatementsModel.date("2026-11-30", style: .wide), "30/11/2026")
 		let pharmacy = TaxDetailRow(

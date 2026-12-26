@@ -31,7 +31,7 @@ struct DashboardOnRealBudgetTests {
 				let card = try #require(model.sheet?.cards.first { $0.id == id })
 				#expect(card.summaryFigure == .undefined, "\(id): the core's non-finite result arrives as an undefined figure")
 			}
-			let texts = try DrawnText.texts(in: Self.grid(model, in: workspace), size: CGSize(width: 900, height: 360))
+			let texts = try DrawnText.texts(in: Self.grid(model, in: workspace), size: CGSize(width: 1200, height: 1100))
 			#expect(texts.contains("Share of nothing") && texts.contains("Nothing of nothing"), "both cards are drawn: \(texts)")
 			let figure = texts.filter { $0.contains("%") || $0.contains("∞") || $0.contains("NaN") }
 			#expect(figure.isEmpty, "\(figure)")
@@ -63,7 +63,7 @@ struct DashboardOnRealBudgetTests {
 			let model = DashboardModel(workspace: workspace)
 			await model.load()
 			#expect(Set(model.sheet?.cards.filter { $0.kind?.isOwn != true }.map(\.id) ?? []) == ["fc", "fx", "mc"])
-			let texts = try DrawnText.texts(in: Self.grid(model, in: workspace), size: CGSize(width: 1100, height: 760))
+			let texts = try DrawnText.texts(in: Self.grid(model, in: workspace), size: CGSize(width: 1200, height: 1500))
 			let all = texts.joined(separator: " | ")
 			#expect(all.contains("Balance with bills"), "\(all)")
 			#expect(all.contains("Formula error: DIV_BY_ZERO"), "\(all)")

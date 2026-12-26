@@ -159,7 +159,7 @@ public final class StandardReportModel {
 	}
 
 	public var headings: [String] {
-		period.months.map(ReportPeriod.shortMonth)
+		period.months.map(period.heading)
 	}
 
 	public var rangeHeading: String { "\(period.length) months" }
@@ -205,7 +205,7 @@ public final class StandardReportModel {
 	}
 
 	public var cashFlowHeadings: [String] {
-		cashFlow.map { $0.month.map(ReportPeriod.shortMonth) ?? $0.first } + [rangeHeading]
+		cashFlow.map { $0.month.map(period.heading) ?? $0.first } + [rangeHeading]
 	}
 
 	/// Every expense category over the range, largest first. Refund-heavy

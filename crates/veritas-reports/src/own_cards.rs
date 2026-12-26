@@ -39,11 +39,11 @@ pub fn own_card_minimum_size(kind: ReportCardKind) -> (i64, i64) {
 /// Three across, then two, all above Actual's first row at `y` 0.
 fn default_card(kind: ReportCardKind, page: &DashboardPageId) -> ReportCard {
 	let (x, y, width, height) = match kind {
-		ReportCardKind::MoneyWent => (0, -7, 4, 4),
-		ReportCardKind::NetProfit => (4, -7, 4, 4),
-		ReportCardKind::DebtPaydown => (8, -7, 4, 4),
-		ReportCardKind::Bills => (0, -3, 6, 3),
-		ReportCardKind::Goals => (6, -3, 6, 3),
+		ReportCardKind::MoneyWent => (0, -5, 4, 3),
+		ReportCardKind::NetProfit => (4, -5, 4, 3),
+		ReportCardKind::DebtPaydown => (8, -5, 4, 3),
+		ReportCardKind::Bills => (0, -2, 6, 2),
+		ReportCardKind::Goals => (6, -2, 6, 2),
 	};
 	ReportCard {
 		id: ReportCardId::new(format!("veritas-{}", kind.stored())),

@@ -35,7 +35,8 @@ struct StatementsScreenshotTests {
 		let document = try #require(model.document)
 		#expect(document.entity == "Stub")
 		#expect(document.basis == (kind.isDated ? "As of November 9, 2026, in USD" : "July to September 2026, in USD"))
-		try render(StatementsScreen(workspace: workspace, model: model), named: "statement-\(kind.rawValue)", size: CGSize(width: 900, height: kind == .incomeStatement ? 1120 : 820))
+		try render(StatementsScreen(workspace: workspace, model: model), named: "statement-\(kind.rawValue)", size: CGSize(width: 1000, height: kind == .incomeStatement ? 1120 : 820))
+		try render(StatementsScreen(workspace: workspace, model: model), named: "statement-\(kind.rawValue)-1440", size: CGSize(width: 1440, height: kind == .incomeStatement ? 1120 : 820))
 	}
 
 	@Test func theBalanceSheetLaysOutAsTheMockupDoes() async throws {

@@ -206,6 +206,7 @@ private struct WidgetCard: View {
 			}
 			.focused($isMenuFocused)
 		}
+		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.control))
 		.opacity(showsTools ? 1 : 0)
 		.motion(.instant, value: showsTools)
 	}

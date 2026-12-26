@@ -10,7 +10,8 @@ struct EditorShell<Controls: View, Preview: View>: View {
 	let saveTitle: String
 	let hasChanges: Bool
 	let canSave: Bool
-	var reset: (() -> Void)?
+	let canReset: Bool
+	let reset: () -> Void
 	let save: () async -> Bool
 	@ViewBuilder let controls: Controls
 	@ViewBuilder let preview: Preview
@@ -25,7 +26,9 @@ struct EditorShell<Controls: View, Preview: View>: View {
 			HStack(spacing: 0) {
 				ScrollView {
 					VStack(alignment: .leading, spacing: Spacing.s4) { controls }
-						.padding(Spacing.s5)
+						.frame(width: Self.controlsWidth - 2 * Spacing.s5, alignment: .topLeading)
+						.padding(.vertical, Spacing.s5)
+						.padding(.leading, Spacing.s5)
 						.frame(maxWidth: .infinity, alignment: .topLeading)
 				}
 				.scrollBounceBehavior(.basedOnSize)
@@ -40,11 +43,10 @@ struct EditorShell<Controls: View, Preview: View>: View {
 			.overlay(alignment: .bottom) { Divider() }
 			.padding(-Spacing.s5)
 		} footer: {
-			if let reset {
-				Button(ReportCardWords.reset, action: reset)
-					.buttonStyle(.ghost)
-					.accessibilityIdentifier("editor.reset")
-			}
+			Button(ReportCardWords.reset, action: reset)
+				.buttonStyle(.ghost)
+				.disabled(!canReset)
+				.accessibilityIdentifier("editor.reset")
 			Spacer()
 			Button(ReportCardWords.cancel, role: .cancel, action: close)
 				.buttonStyle(.secondary)
@@ -175,7 +177,8 @@ struct CardEditor: View {
 			saveTitle: model.isNew ? ReportCardWords.addCard : ReportCardWords.save,
 			hasChanges: model.hasChanges,
 			canSave: (model.isNew || model.hasChanges) && model.problem == nil,
-			reset: model.canReset ? { model.reset(); lineRows = RowIdentities(count: 0) } : nil,
+			canReset: model.canReset,
+			reset: { model.reset(); lineRows = RowIdentities(count: 0) },
 			save: { model.isNew ? await add(model.config) : await model.save() }
 		) {
 			controls
@@ -291,7 +294,7 @@ struct CardEditor: View {
 
 	@ViewBuilder private var period: some View {
 		let period = model.config.period ?? .thisMonth
-		EditorField(ReportCardWords.period, note: model.dates.map(ReportCardWords.comparedWith)) {
+		EditorField(ReportCardWords.period, note: model.dates.map(ReportCardWords.comparedWith) ?? " ") {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				Picker(ReportCardWords.period, selection: Binding(get: { PeriodForm(period) }, set: { model.config.period = .starting($0, thisMonth: thisMonth) })) {
 					ForEach(PeriodForm.allCases, id: \.self) { Text(ReportCardWords.period($0)).tag($0) }

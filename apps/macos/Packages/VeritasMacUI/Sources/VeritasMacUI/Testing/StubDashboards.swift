@@ -180,11 +180,11 @@ final class StubDashboards: @unchecked Sendable {
 		let year = WidgetTimeFrame(mode: .slidingWindow, start: Month(year: 2025, month: 12), end: Self.november)
 		let six = WidgetTimeFrame(mode: .slidingWindow, start: Month(year: 2026, month: 6), end: Self.november)
 		let main: [(String, WidgetKind, (Int64, Int64, Int64, Int64), WidgetConfig)] = [
-			("veritas-money-went", .moneyWent, (0, -7, 4, 4), .empty),
-			("veritas-net-profit", .netProfit, (4, -7, 4, 4), .empty),
-			("veritas-debt-paydown", .debtPaydown, (8, -7, 4, 4), .empty),
-			("veritas-bills", .bills, (0, -3, 6, 3), .empty),
-			("veritas-goals", .goals, (6, -3, 6, 3), .empty),
+			("veritas-money-went", .moneyWent, (0, -5, 4, 3), .empty),
+			("veritas-net-profit", .netProfit, (4, -5, 4, 3), .empty),
+			("veritas-debt-paydown", .debtPaydown, (8, -5, 4, 3), .empty),
+			("veritas-bills", .bills, (0, -2, 6, 2), .empty),
+			("veritas-goals", .goals, (6, -2, 6, 2), .empty),
 			("salary", .summary, (0, 0, 4, 2), meta(name: "Salary YTD", timeFrame: ytd, conditions: [RuleCondition(field: .category, op: .is, value: .id(id: "paycheck"))], summary: .sum)),
 			("burn", .summary, (4, 0, 4, 2), meta(name: "Average month", timeFrame: year, summary: .avgPerMonth)),
 			("rate", .formula, (8, 0, 4, 2), meta(name: "Savings rate", formula: "=1-(SPENT/INCOME)")),

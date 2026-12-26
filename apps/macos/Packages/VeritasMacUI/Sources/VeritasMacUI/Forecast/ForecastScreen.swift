@@ -31,6 +31,7 @@ struct ForecastScreen: View {
 			if let forecast = model.forecast, hasHistory {
 				NetWorthForecastChart(model: model, forecast: forecast)
 					.padding(Spacing.s4)
+					.padding(.trailing, Spacing.s3)
 					.cardSurface()
 				CompareSection(model: model) { isAddingWhatIf = true }
 				if !forecast.baseline.goalEtas.isEmpty {
@@ -132,7 +133,7 @@ private struct CompareSection: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(alignment: .firstTextBaseline) {
-				SectionTitle("Compare at \(model.horizon) months")
+				SectionTitle("Compare at \(model.horizon) months").fixedSize()
 				WhatsThis("What-if", "A what-if changes one thing, like a purchase or a raise, and shows what it does to the line.")
 				Spacer()
 				Button(ForecastWords.addWhatIf, action: addWhatIf)

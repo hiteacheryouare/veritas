@@ -85,7 +85,7 @@ struct CustomReportPage: View {
 			ViewThatFits(in: .horizontal) {
 				HStack(alignment: .top, spacing: Spacing.s4) {
 					chart.frame(minWidth: Self.chartMinimum)
-					legend.frame(width: 200)
+					legend.frame(minWidth: 0, maxWidth: 200).fixedSize(horizontal: true, vertical: false)
 				}
 				.frame(height: 300)
 				VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -180,6 +180,15 @@ struct CustomReportChart: View {
 		chart
 			.chartForegroundStyleScale(domain: series.map(\.id), range: series.map { CardPalette.mark($0.color) })
 			.chartLegend(.hidden)
+			.chartXAxis {
+				if graph == .donut {
+					AxisMarks(values: [String]()) { _ in }
+				} else if settings.totalMode || graph.drawsTotals {
+					AxisMarks { _ in AxisValueLabel().foregroundStyle(Color.textTertiary) }
+				} else {
+					monthAxis(ReportPeriod.intervals(data.intervals.map(\.interval.interval), unit: settings.interval))
+				}
+			}
 			.chartYAxis {
 				if expanded {
 					AxisMarks(position: .leading) { value in

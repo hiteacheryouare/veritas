@@ -104,14 +104,16 @@ struct CardFace<Accessory: View>: View {
 	let format: MoneyFormat
 	var desk: CardDesk?
 	var openReport: (() -> Void)?
+	/// Off where the card's name is already beside it, as in the gallery.
+	var showsTitle = true
 	@ViewBuilder let accessory: Accessory
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			if card.title != nil { titleRow }
+			if hasTitleRow { titleRow }
 			content
 				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-				.padding(.top, card.title == nil ? Spacing.s4 : 0)
+				.padding(.top, hasTitleRow ? 0 : Spacing.s4)
 			if let notice = card.notice {
 				Text(notice)
 					.font(.text(.caption))
@@ -127,6 +129,8 @@ struct CardFace<Accessory: View>: View {
 		}
 	}
 
+	private var hasTitleRow: Bool { showsTitle && card.title != nil }
+
 	private var titleRow: some View {
 		HStack(spacing: Spacing.s1) {
 			Text(card.title ?? "")
@@ -135,11 +139,10 @@ struct CardFace<Accessory: View>: View {
 				.truncationMode(.tail)
 				.help(card.title ?? "")
 			if let caption = caption { InfoButton(caption: caption) }
-			Spacer(minLength: Spacing.s2)
-			accessory
+			Spacer(minLength: 0)
 		}
 		.frame(height: Self.titleHeight)
-		.padding(.trailing, -Spacing.s2)
+		.overlay(alignment: .trailing) { accessory.padding(.trailing, -Spacing.s2) }
 	}
 
 	private var caption: String? {
@@ -200,8 +203,16 @@ struct CardFace<Accessory: View>: View {
 }
 
 extension CardFace where Accessory == EmptyView {
-	init(card: DashboardCard, format: MoneyFormat) {
-		self.init(card: card, format: format) { EmptyView() }
+	init(card: DashboardCard, format: MoneyFormat, showsTitle: Bool = true) {
+		self.init(card: card, format: format, showsTitle: showsTitle) { EmptyView() }
+	}
+}
+
+extension DashboardCard {
+	func drawn(at size: (width: Int64, height: Int64)) -> DashboardCard {
+		var card = self
+		(card.width, card.height) = size
+		return card
 	}
 }
 
@@ -223,9 +234,7 @@ struct CardPreview: View {
 	}
 
 	var body: some View {
-		var drawn = card
-		(drawn.width, drawn.height) = size
-		return CardFace(card: drawn, format: format)
+		CardFace(card: card.drawn(at: size), format: format)
 			.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
 			.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
 			.allowsHitTesting(false)

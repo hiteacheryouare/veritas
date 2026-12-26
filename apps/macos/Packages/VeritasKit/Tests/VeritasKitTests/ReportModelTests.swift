@@ -24,7 +24,10 @@ struct ReportPeriodTests {
 		#expect(headings.first == "Nov 2025")
 		#expect(headings.last == "Nov 2026")
 		#expect(Set(headings).count == 13)
-		#expect(ReportPeriod.intervals(["2026-06", "2026-07"]) == ["Jun", "Jul"], "a year of months or less keeps the short headings")
+		#expect(ReportPeriod.intervals(["2026-06", "2026-07"]) == ["Jun", "Jul"], "months of one year keep the short headings")
+		#expect(ReportPeriod.intervals(["2025-12", "2026-01"]) == ["Dec 2025", "Jan 2026"], "a range across a year names both")
+		#expect(ReportPeriod.intervals(["2025", "2026"]) == ["2025", "2026"])
+		#expect(ReportPeriod(first: Month(year: 2025, month: 12), last: Month(year: 2026, month: 1)).heading(Month(year: 2026, month: 1)) == "Jan 2026")
 	}
 
 	@Test func quartersAreNamedByTheirFirstMonth() {

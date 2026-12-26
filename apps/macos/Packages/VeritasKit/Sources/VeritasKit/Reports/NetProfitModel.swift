@@ -118,7 +118,7 @@ public final class NetProfitModel {
 	}
 
 	public func heading(_ column: NetProfitColumn) -> String {
-		column.month.map(ReportPeriod.shortMonth) ?? "\(period.length) months"
+		column.month.map(period.heading) ?? "\(period.length) months"
 	}
 
 	public var rows: [NetProfitRow] {

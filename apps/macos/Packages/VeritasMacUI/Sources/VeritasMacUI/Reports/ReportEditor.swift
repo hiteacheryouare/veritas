@@ -40,6 +40,8 @@ struct ReportEditor: View {
 			saveTitle: model.isCreating ? ReportCardWords.createReport : ReportCardWords.save,
 			hasChanges: draft != opened,
 			canSave: (model.isCreating || draft != opened) && !draft.settings.name.trimmingCharacters(in: .whitespaces).isEmpty,
+			canReset: draft != opened,
+			reset: startAgain,
 			save: {
 				model.draft = draft
 				return await model.save()
@@ -175,6 +177,12 @@ struct ReportEditor: View {
 
 	private func setRange(_ name: String) {
 		if name.isEmpty { applyFixed() } else { draft.setLiveRange(name) }
+	}
+
+	private func startAgain() {
+		draft = opened
+		fixedFirst = Month(date: opened.settings.startDate) ?? thisMonth.adding(months: -5)
+		fixedLast = Month(date: opened.settings.endDate) ?? thisMonth
 	}
 
 	private func applyFixed() {

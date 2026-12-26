@@ -7,13 +7,18 @@ struct PageScaffold<Summary: View, Sections: View>: View {
 	var explainer: String?
 	@ViewBuilder let summary: Summary
 	@ViewBuilder let sections: Sections
+	@Environment(\.experienceLevel) private var level
+
+	private var shownExplainer: String? { level.showsExplainers ? explainer : nil }
 
 	var body: some View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: Spacing.s6) {
-				VStack(alignment: .leading, spacing: Spacing.s3) {
-					summary
-					if let explainer { Explainer(explainer) }
+				if Summary.self != EmptyView.self || shownExplainer != nil {
+					VStack(alignment: .leading, spacing: Spacing.s3) {
+						summary
+						if let shownExplainer { Explainer(shownExplainer) }
+					}
 				}
 				sections
 			}

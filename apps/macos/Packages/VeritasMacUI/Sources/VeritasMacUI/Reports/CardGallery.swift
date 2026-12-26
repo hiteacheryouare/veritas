@@ -181,8 +181,8 @@ private struct GroupRow: View {
 
 private struct CardTile: View {
 	static let width: CGFloat = 242
-	static let height: CGFloat = 212
-	private static let previewHeight: CGFloat = 128
+	static let height: CGFloat = 252
+	private static let previewHeight: CGFloat = 152
 
 	let model: CardGalleryModel
 	let choice: CardChoice
@@ -202,10 +202,16 @@ private struct CardTile: View {
 					.font(.text(.heading, weight: .semibold))
 					.lineLimit(1)
 					.truncationMode(.tail)
-				Text(model.isPresent(choice) ? ReportCardWords.alreadyAdded : choice.question)
+				Text(choice.question)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 					.lineLimit(2)
+					.help(choice.question)
+				if model.isPresent(choice) {
+					Text(ReportCardWords.alreadyAdded)
+						.font(.text(.caption, weight: .medium))
+						.foregroundStyle(.textSecondary)
+				}
 			}
 			.padding(.horizontal, Spacing.s1)
 			Spacer(minLength: 0)
@@ -234,10 +240,9 @@ private struct CardTile: View {
 	@ViewBuilder private var preview: some View {
 		switch model.previews[choice.id] {
 		case .drawn(let card):
-			let size = choice.kind.minimumSize
-			let frame = CardPreview.frame(size)
-			CardPreview(card: card, format: model.format, size: size)
-				.frame(width: max(frame.width, Self.width - 2 * Spacing.s2), height: max(frame.height, Self.previewHeight))
+			CardFace(card: card.drawn(at: choice.kind.minimumSize), format: model.format, showsTitle: false)
+				.background(.surfaceGrouped)
+				.allowsHitTesting(false)
 				.motionTransition(.fade)
 		case .failed(let failure):
 			LoadFailureView(failure: failure, place: .card, identifier: "cardGallery.failure") { await model.retry(choice) }

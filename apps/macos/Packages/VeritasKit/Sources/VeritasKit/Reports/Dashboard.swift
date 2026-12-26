@@ -62,10 +62,8 @@ public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
 	/// What Actual gives a new widget (`Overview.tsx` `onAddWidget`).
 	public var defaultSize: (width: Int64, height: Int64) {
 		switch self {
-		case .moneyWent, .netProfit, .debtPaydown: (4, 4)
-		case .bills, .goals: (6, 3)
-		case .spending: (4, 3)
-		case .sankey: (4, 3)
+		case .moneyWent, .netProfit, .debtPaydown, .spending, .sankey: (4, 3)
+		case .bills, .goals: (6, 2)
 		default: (4, 2)
 		}
 	}

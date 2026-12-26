@@ -79,7 +79,7 @@ struct WidgetBody: View {
 					.foregroundStyle(Color.moneyAvailable)
 			}
 			.chartXAxis {
-				if expanded { indexAxis(points.map { CardWords.agePeriod($0.period, granularity: granularity) }) }
+				if expanded { indexAxis(CardWords.agePeriods(points.map(\.period), granularity: granularity)) }
 			}
 			.chartYAxis {
 				if expanded {
@@ -104,7 +104,7 @@ struct WidgetBody: View {
 	}
 }
 
-/// A summary card's figure, as large as the card allows.
+/// A summary card's figure, up to the display size.
 private struct BigFigure: View {
 	let figure: SummaryCardFigure
 	let format: MoneyFormat
@@ -130,14 +130,14 @@ private struct BigFigure: View {
 	/// A figure longer than "−00,000.00" shrinks to fit.
 	var body: some View {
 		GeometryReader { proxy in
-			let size = min(proxy.size.height * 0.6, proxy.size.width / (10 * 0.62))
+			let size = min(proxy.size.height * 0.6, proxy.size.width / (10 * 0.62), TextSize.display.rawValue)
 			Text(text)
 				.font(.system(size: max(size, 14), weight: .semibold, design: .rounded))
 				.monospacedDigit()
 				.lineLimit(1)
 				.minimumScaleFactor(0.4)
 				.foregroundStyle(tone)
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 		}
 		.accessibilityElement(children: .combine)
 		.accessibilityIdentifier("widget.figure")
@@ -157,14 +157,13 @@ private struct FormulaFigure: View {
 		GeometryReader { proxy in
 			let lines = shown.text.split(separator: "\n", omittingEmptySubsequences: false)
 			let longest = CGFloat(max(lines.map(\.count).max() ?? 1, 1))
-			let fitted = min(proxy.size.height * 0.85 / CGFloat(max(lines.count, 1)), proxy.size.width / (longest * 0.6))
+			let fitted = min(proxy.size.height * 0.85 / CGFloat(max(lines.count, 1)), proxy.size.width / (longest * 0.6), TextSize.display.rawValue)
 			Text(shown.text)
 				.font(.system(size: fontSize == .static ? staticFontSize : max(fitted, 12), weight: .semibold, design: .rounded))
 				.monospacedDigit()
-				.multilineTextAlignment(.center)
 				.minimumScaleFactor(0.5)
 				.foregroundStyle(shown.isError ? Color.moneyOverspent : Color.textPrimary)
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 		}
 		.accessibilityElement(children: .combine)
 		.accessibilityIdentifier("widget.figure")
@@ -208,6 +207,18 @@ func indexAxis(_ labels: [String]) -> some AxisContent {
 		AxisValueLabel {
 			if let index = value.as(Int.self), labels.indices.contains(index) {
 				Text(labels[index]).font(.figures(.caption)).foregroundStyle(.textTertiary)
+			}
+		}
+	}
+}
+
+/// A tick for each month heading, thinned so none is cut on a long range.
+func monthAxis(_ headings: [String]) -> some AxisContent {
+	let every = max(1, (headings.count + 12) / 13)
+	return AxisMarks(values: headings.enumerated().filter { $0.offset % every == 0 }.map(\.element)) { value in
+		AxisValueLabel {
+			if let heading = value.as(String.self) {
+				Text(heading).font(.text(.caption)).foregroundStyle(.textTertiary).fixedSize()
 			}
 		}
 	}
@@ -399,6 +410,7 @@ struct ChartLegendRow: View {
 		let title: String
 		let color: Color
 		var dashed = false
+		var isBar = false
 	}
 
 	let entries: [Entry]
@@ -416,7 +428,7 @@ struct ChartLegendRow: View {
 	}
 
 	private var swatches: some View {
-		ForEach(entries, id: \.self) { LegendSwatch(title: $0.title, color: $0.color, dashed: $0.dashed) }
+		ForEach(entries, id: \.self) { LegendSwatch(title: $0.title, color: $0.color, dashed: $0.dashed, isBar: $0.isBar) }
 	}
 }
 
@@ -424,15 +436,20 @@ struct LegendSwatch: View {
 	let title: String
 	let color: Color
 	var dashed = false
+	var isBar = false
 
 	var body: some View {
 		HStack(spacing: Spacing.s1) {
-			Path { path in
-				path.move(to: CGPoint(x: 0, y: 4))
-				path.addLine(to: CGPoint(x: 16, y: 4))
+			if isBar {
+				RoundedRectangle(cornerRadius: Radius.bar).fill(color).frame(width: 10, height: 10)
+			} else {
+				Path { path in
+					path.move(to: CGPoint(x: 0, y: 4))
+					path.addLine(to: CGPoint(x: 16, y: 4))
+				}
+				.stroke(color, style: StrokeStyle(lineWidth: 2, dash: dashed ? [4, 3] : []))
+				.frame(width: 16, height: 8)
 			}
-			.stroke(color, style: StrokeStyle(lineWidth: 2, dash: dashed ? [4, 3] : []))
-			.frame(width: 16, height: 8)
 			Text(title).foregroundStyle(.textSecondary)
 		}
 	}
@@ -574,7 +591,7 @@ private struct ForecastChart: View {
 			}
 		}
 		.chartXAxis {
-			if expanded { indexAxis(dates.map(CardWords.axisDay)) }
+			if expanded { indexAxis(ReportPeriod.intervals(dates)) }
 		}
 		.chartYAxis {
 			if expanded { moneyAxis(format) }
@@ -627,7 +644,7 @@ private struct CrossoverChart: View {
 			}
 		}
 		.chartXAxis {
-			if expanded { indexAxis(points.map { ReportPeriod.shortMonth($0.month) }) }
+			if expanded { indexAxis(ReportPeriod.headings(points.map(\.month))) }
 		}
 		.chartYAxis {
 			if expanded { moneyAxis(format) }
@@ -649,17 +666,17 @@ private struct BudgetAnalysisChart: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			chart
 			ChartLegendRow(entries: [
-				.init(title: "Budgeted", color: .chartSeriesMark(0)),
-				.init(title: "Spent", color: .chartExpense),
-				.init(title: "Overspending", color: .chartMark(.moneyOverspentFill))
-			] + (showsBalance ? [.init(title: "Balance", color: .textSecondary)] : []))
+				.init(title: "Budgeted", color: .chartSeriesMark(0), isBar: true),
+				.init(title: "Spent", color: .chartExpense, isBar: true)
+			] + (months.contains { $0.overspendingAdjustment != 0 } ? [.init(title: "Overspending", color: .chartMark(.moneyOverspentFill), isBar: true)] : [])
+				+ (showsBalance ? [.init(title: "Balance", color: .textSecondary, dashed: true)] : []))
 		}
 	}
 
 	private var chart: some View {
-		Chart {
-			ForEach(months, id: \.month) { point in
-				let month = ReportPeriod.shortMonth(point.month)
+		let headings = ReportPeriod.headings(months.map(\.month))
+		return Chart {
+			ForEach(Array(zip(headings, months)), id: \.0) { month, point in
 				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.budgeted)))
 					.position(by: .value("Series", "Budgeted"))
 					.foregroundStyle(Color.chartSeriesMark(0))
@@ -672,6 +689,7 @@ private struct BudgetAnalysisChart: View {
 				if showsBalance {
 					LineMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.balance)), series: .value("Line", "Balance"))
 						.interpolationMethod(.monotone)
+						.lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
 						.foregroundStyle(Color.textSecondary)
 				}
 			}

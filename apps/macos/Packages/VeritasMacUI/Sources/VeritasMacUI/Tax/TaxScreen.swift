@@ -96,6 +96,7 @@ struct TaxScreen: View {
 			SectionHeader(TaxSetupWords.undecided, subtitle: TaxSetupWords.undecidedNote) {
 				if model.buckets.isEmpty { chooser }
 			}
+			.padding(.leading, Spacing.s1)
 			VStack(spacing: 0) {
 				ForEach(Array(model.conflicts.enumerated()), id: \.element.transactionId) { index, row in
 					if index > 0 { Divider().overlay(Color.tone(.warning, .edge)) }
@@ -111,7 +112,7 @@ struct TaxScreen: View {
 	private var buckets: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
-				SectionTitle(TaxSetupWords.buckets(model.year))
+				SectionTitle(TaxSetupWords.buckets(model.year)).fixedSize()
 				WhatsThis(TaxSetupWords.bucket, TaxSetupWords.bucketHelp)
 				Spacer(minLength: Spacing.s3)
 				chooser
