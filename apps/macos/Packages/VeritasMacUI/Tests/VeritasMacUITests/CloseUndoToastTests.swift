@@ -118,6 +118,35 @@ struct CloseUndoToastTests {
 		}
 	}
 
+	@Test func tryAgainFinishesACloseThatCouldNotBeSaved() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let (goals, goal) = try await bike(in: workspace)
+			let toasts = ToastCenter.held()
+			let steps = workspace.stepCount
+			let window = TakeoverWindow {
+				PresentedOnce(size: .medium) { BudgetSplit(goals.closer(for: goal)) }
+					.environment(toasts)
+			}
+			defer { window.close() }
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.8)
+			workspace.sampleWriteFailure = .Storage(message: "disk I/O error")
+			await window.press(.return)
+			try #require(await window.until { workspace.alert != nil })
+			#expect(workspace.alert?.offersRetry == true)
+			#expect(window.center.isActive && toasts.current == nil && workspace.stepCount == steps, "nothing was closed")
+
+			workspace.alert = nil
+			await workspace.retryFailedAction()
+
+			#expect(workspace.stepCount == steps + 1, "one undo step")
+			#expect(await window.until { !window.center.isActive }, "the dialog goes")
+			#expect(await window.until { toasts.current != nil })
+			await goals.load()
+			#expect(goals.goals.first { $0.id == goal.id }?.state == .closed)
+		}
+	}
+
 	private func bike(in workspace: WorkspaceModel) async throws -> (GoalsScreenModel, GoalSummary) {
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()

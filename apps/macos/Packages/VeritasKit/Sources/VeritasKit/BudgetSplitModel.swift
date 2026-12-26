@@ -44,7 +44,8 @@ public final class BudgetSplitModel: Identifiable {
 	private var hasPlaces = false
 	/// The core turned down the choices on screen, and `problem` says why.
 	private var isRefused = false
-	@ObservationIgnored private var isSaved = false
+	/// The change was made, so the dialog has nothing left to do.
+	public private(set) var isSaved = false
 	/// The edits the figures on screen were worked out from.
 	@ObservationIgnored private var previewed: [String] = []
 
@@ -202,10 +203,12 @@ public final class BudgetSplitModel: Identifiable {
 
 	/// Saves the amounts on screen. The core checks them against the balance as
 	/// it is now, so one that moved is refused, read again and said here.
+	@discardableResult
 	public func save() async -> Bool {
 		problem = nil
-		if previewed != edits { await refresh() }
-		guard canSave, let split else { return false }
+		// The preview must be of exactly these rows, or a newer place could take an older amount.
+		for _ in 0..<3 where previewed != edits && failure == nil { await refresh() }
+		guard previewed == edits, canSave, let split else { return false }
 		isSaving = true
 		// A preview still being read is of the balance before this.
 		generation += 1
@@ -219,7 +222,7 @@ public final class BudgetSplitModel: Identifiable {
 		case .cover(let month): .coverFromSeveral(month: month, categoryId: categoryID, rows: lines)
 		}
 		var refusal: String?
-		isSaved = await workspace.perform(command, inline: { refusal = $0 })
+		isSaved = await workspace.perform(command, retry: { [weak self] in _ = await self?.save() }, inline: { refusal = $0 })
 		isSaving = false
 		if isSaved { return true }
 		await refresh()

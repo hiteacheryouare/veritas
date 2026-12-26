@@ -44,6 +44,7 @@ struct BudgetSplit: View {
 		.task { await model.open() }
 		.task(id: model.signature) { await model.refresh() }
 		.onChange(of: rest) { _, rest in announce(rest) }
+		.onChange(of: model.isSaved) { _, isSaved in if isSaved { finish() } }
 		.tracksUnsavedEdits([model.rows.map { $0.place?.categoryId }, model.rows.map { $0.field?.text }, model.movesLater], isReady: model.isReady)
 		.containerIdentifier("sheet.split")
 	}

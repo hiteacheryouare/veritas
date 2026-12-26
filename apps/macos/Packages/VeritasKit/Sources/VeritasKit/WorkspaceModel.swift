@@ -139,7 +139,9 @@ public final class WorkspaceModel {
 	public private(set) var isFixingTrouble = false
 	#if DEBUG
 	/// Fails every page's read while the Debug menu asks for it.
-	@ObservationIgnored var sampleReadFailure: FfiError?
+	@ObservationIgnored public var sampleReadFailure: FfiError?
+	/// Fails the next command that shows its own refusals, once.
+	@ObservationIgnored public var sampleWriteFailure: FfiError?
 	#endif
 	@ObservationIgnored private var isPageFailing = false
 	@ObservationIgnored private var isReadAlert = false
@@ -1597,7 +1599,12 @@ public final class WorkspaceModel {
 	public func perform(_ command: Command, inline: (String) -> Void) async -> Bool {
 		guard let session else { return false }
 		do {
-			let before = commits.value
+			#if DEBUG
+			if let failure = sampleWriteFailure {
+				sampleWriteFailure = nil
+				throw failure
+			}
+			#endif
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
@@ -1921,7 +1928,7 @@ public final class WorkspaceModel {
 				self.retry = { [weak self] in await self?.readAgain() }
 			}
 			isReadAlert = operation == .read
-			alert = content
+			alert = self.retry == nil ? content.withoutRetry : content
 		}
 	}
 

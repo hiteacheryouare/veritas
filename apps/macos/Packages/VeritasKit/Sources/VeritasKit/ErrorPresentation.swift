@@ -14,6 +14,8 @@ public struct ErrorAlert: Hashable, Identifiable, Sendable {
 		self.offersRetry = offersRetry
 		self.details = details
 	}
+
+	var withoutRetry: ErrorAlert { ErrorAlert(title: title, message: message, details: details) }
 }
 
 /// What was happening when an error arrived, so a Storage failure names it.
