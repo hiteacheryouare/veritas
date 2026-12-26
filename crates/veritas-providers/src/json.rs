@@ -14,7 +14,10 @@ use veritas_domain::{
 	Scenario, ScenarioChange, ScenarioEvent, Schedule, ScheduleJsonPaths, ScheduleMeta, SettingKey,
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride,
 };
-use veritas_domain::{AssetValuation, FormatPrefs, Money, ValuationCadence, ValuationSource};
+use veritas_domain::{
+	AssetValuation, FormatPrefs, Money, ReportCard, ReportCardKind, ValuationCadence,
+	ValuationSource,
+};
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
 use crate::text::{MAX_EXPORT_BYTES, decode_up_to};
@@ -346,6 +349,25 @@ wire_struct!(Scenario {
 	events
 });
 wire_struct!(ScenarioEvent { id, change });
+wire_enum!(ReportCardKind {
+	ReportCardKind::MoneyWent => "money-went",
+	ReportCardKind::NetProfit => "net-profit",
+	ReportCardKind::DebtPaydown => "debt-paydown",
+	ReportCardKind::Bills => "bills",
+	ReportCardKind::Goals => "goals",
+});
+wire_struct!(ReportCard {
+	id,
+	page,
+	kind,
+	x,
+	y,
+	width,
+	height,
+	name,
+	period,
+	tombstone
+});
 wire_struct!(WidgetOverride {
 	widget,
 	native_type,
@@ -739,6 +761,7 @@ fn budget_put(data: &BudgetData) -> Put {
 		category_emoji,
 		import_sources,
 		asset_valuations,
+		report_cards,
 		value_updates,
 		// The inbox is the person's working queue, not budget data: export-1 leaves it out.
 		ai_proposals: _,
@@ -813,6 +836,7 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("category_emoji", keyed_put(category_emoji, "category")?);
 	add("import_sources", keyed_put(import_sources, "transaction")?);
 	add("asset_valuations", values_put(asset_valuations.values())?);
+	add("report_cards", values_put(report_cards.values())?);
 	Ok(Value::Object(out))
 }
 
@@ -854,6 +878,7 @@ const BUDGET_KEYS: &[&str] = &[
 	"category_emoji",
 	"import_sources",
 	"asset_valuations",
+	"report_cards",
 ];
 
 fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
@@ -994,6 +1019,10 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 				|r: &AssetValuation| r.id.clone(),
 				&here("asset_valuations"),
 			)?,
+			None => BTreeMap::new(),
+		},
+		report_cards: match o.get("report_cards") {
+			Some(rows) => values_get(rows, |r: &ReportCard| r.id.clone(), &here("report_cards"))?,
 			None => BTreeMap::new(),
 		},
 		value_updates: BTreeMap::new(),

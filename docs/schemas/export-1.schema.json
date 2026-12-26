@@ -1842,6 +1842,70 @@
             "additionalProperties": false
           }
         },
+        "report_cards": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "page": {
+                "$ref": "#/$defs/id"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "money-went",
+                  "net-profit",
+                  "debt-paydown",
+                  "bills",
+                  "goals"
+                ]
+              },
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              },
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "period": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "page",
+              "kind",
+              "x",
+              "y",
+              "width",
+              "height",
+              "name",
+              "period",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
         "asset_valuations": {
           "type": "array",
           "items": {

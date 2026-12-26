@@ -11,11 +11,11 @@ use veritas_domain::{
 	CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CategoryTemplates,
 	CoreError, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal,
 	GoalId, ImportSource, IncomeDelta, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money,
-	Payee, PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, Rule, RuleId,
-	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
-	ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction, TransactionId,
-	TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget, WidgetId,
-	WidgetOverride, YearMonth,
+	Payee, PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, ReportCard,
+	ReportCardId, ReportCardKind, Rule, RuleId, Scenario, ScenarioChange, ScenarioEvent,
+	ScenarioEventId, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey,
+	SplitRole, Tag, TagId, Transaction, TransactionId, TransactionMeta, ValuationCadence,
+	ValuationId, ValuationSource, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};
@@ -2025,6 +2025,58 @@ pub(crate) fn put_asset_valuation(
 	)
 }
 
+// ---- report_cards ----
+
+pub(crate) const REPORT_CARDS: Table = Table {
+	name: "report_cards",
+	key: &["id"],
+	columns: &[
+		"page_id", "kind", "x", "y", "width", "height", "name", "period", "removed",
+	],
+};
+
+pub(crate) fn put_report_card(conn: &Connection, row: &ReportCard) -> Result<(), CoreError> {
+	REPORT_CARDS.upsert(
+		conn,
+		params![
+			row.id.as_str(),
+			row.page.as_str(),
+			row.kind.stored(),
+			row.x,
+			row.y,
+			row.width,
+			row.height,
+			row.name,
+			row.period,
+			row.tombstone,
+		],
+	)
+}
+
+fn read_report_cards(
+	conn: &Connection,
+	report_cards: &mut BTreeMap<ReportCardId, ReportCard>,
+) -> Result<(), CoreError> {
+	REPORT_CARDS.read(conn, |row| {
+		let kind: String = col(row, 2)?;
+		let card = ReportCard {
+			id: ReportCardId::new(col::<String>(row, 0)?),
+			page: DashboardPageId::new(col::<String>(row, 1)?),
+			kind: ReportCardKind::from_stored(&kind)
+				.ok_or_else(|| format!("unknown card {kind}"))?,
+			x: col(row, 3)?,
+			y: col(row, 4)?,
+			width: col(row, 5)?,
+			height: col(row, 6)?,
+			name: col(row, 7)?,
+			period: col(row, 8)?,
+			tombstone: flag(row, 9)?,
+		};
+		report_cards.insert(card.id.clone(), card);
+		Ok(())
+	})
+}
+
 // ---- ai_proposals ----
 
 pub(crate) const AI_PROPOSALS: Table = Table {
@@ -2177,6 +2229,7 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		category_emoji,
 		import_sources,
 		asset_valuations,
+		report_cards,
 		value_updates,
 		ai_proposals,
 		ai_decisions,
@@ -2233,6 +2286,7 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		account_identities => |key, identity| put_account_identity(conn, key, identity),
 		category_emoji => |key, emoji| put_category_emoji(conn, key, emoji),
 		import_sources => |key, source| put_import_source(conn, key, source),
+		report_cards => |key, row: &ReportCard| { same_key("report card", key, &row.id)?; put_report_card(conn, row) },
 		asset_valuations => |key, row: &AssetValuation| { same_key("asset valuation", key, &row.id)?; put_asset_valuation(conn, row) },
 		ai_proposals => |key, row: &AiProposal| { same_key("AI proposal", key, &row.id)?; put_ai_proposal(conn, row) },
 		ai_decisions => |key, row: &AiProposalDecision| { same_key("AI proposal decision", key, &row.key)?; put_ai_decision(conn, row) },
@@ -2281,6 +2335,7 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 		category_emoji,
 		import_sources,
 		asset_valuations,
+		report_cards,
 		value_updates: _,
 		ai_proposals,
 		ai_decisions,
@@ -2320,6 +2375,7 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 	read_category_emoji(conn, category_emoji)?;
 	read_import_sources(conn, import_sources)?;
 	read_asset_valuations(conn, asset_valuations)?;
+	read_report_cards(conn, report_cards)?;
 	read_ai_proposals(conn, ai_proposals)?;
 	read_ai_decisions(conn, ai_decisions)?;
 	Ok(data)
@@ -2367,6 +2423,7 @@ pub(crate) fn mirrored_tables() -> BTreeMap<&'static str, usize> {
 		&CATEGORY_EMOJI,
 		&IMPORT_SOURCES,
 		&ASSET_VALUATIONS,
+		&REPORT_CARDS,
 		&AI_PROPOSALS,
 		&AI_PROPOSAL_DECISIONS,
 	]

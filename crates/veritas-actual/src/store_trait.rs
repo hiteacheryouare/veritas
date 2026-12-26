@@ -151,6 +151,11 @@ impl StoreTransaction for Writer<'_> {
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),
 				delta.after.as_ref().and_then(|row| row.value.as_ref()),
 			),
+			Change::ReportCard(delta) => self.put_report_card(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
 			Change::MigrationApplied(delta) => self.put_migration_applied(
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),
 				delta.after.as_ref().and_then(|row| row.value.as_ref()),

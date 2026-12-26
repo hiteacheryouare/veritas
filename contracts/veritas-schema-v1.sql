@@ -108,6 +108,22 @@ CREATE TABLE IF NOT EXISTS veritas_widget_override (
 	created_at TEXT
 );
 
+-- docs/finance/report-cards.md: Veritas's own dashboard cards, which Actual's
+-- dashboard table never holds. The first dashboard has all five until a row
+-- here moves, changes or removes one. Settings only, never a figure.
+CREATE TABLE IF NOT EXISTS veritas_report_card (
+	id TEXT PRIMARY KEY,
+	page_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	x INTEGER NOT NULL,
+	y INTEGER NOT NULL,
+	width INTEGER NOT NULL,
+	height INTEGER NOT NULL,
+	name TEXT,
+	period TEXT,
+	removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1))
+);
+
 -- MIG-7.1: what each upgraded item's Revert restores.
 CREATE TABLE IF NOT EXISTS veritas_migration_applied (
 	item_key TEXT PRIMARY KEY,

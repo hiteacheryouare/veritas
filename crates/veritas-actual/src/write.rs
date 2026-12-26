@@ -12,7 +12,10 @@ use veritas_domain::{
 	ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag,
 	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
-use veritas_domain::{AssetValuation, FormatPrefs, SettingKey, ValuationCadence, ValuationId};
+use veritas_domain::{
+	AssetValuation, FormatPrefs, ReportCard, ReportCardId, SettingKey, ValuationCadence,
+	ValuationId,
+};
 
 use crate::connection::storage;
 use crate::load::{BUDGET_CELL_PICK, NEXT_DATE_PICK};
@@ -337,6 +340,20 @@ fn widget_override_columns(row: &WidgetOverride) -> Columns {
 		("native_type", owned(&row.native_type)),
 		("native_meta", owned(&row.native_meta)),
 		("fingerprint", owned(&row.fingerprint)),
+	]
+}
+
+fn report_card_columns(row: &ReportCard) -> Columns {
+	vec![
+		("page_id", owned(row.page.as_str())),
+		("kind", owned(row.kind.stored())),
+		("x", Value::Integer(row.x)),
+		("y", Value::Integer(row.y)),
+		("width", Value::Integer(row.width)),
+		("height", Value::Integer(row.height)),
+		("name", opt_text(row.name.as_deref())),
+		("period", opt_text(row.period.as_deref())),
+		("removed", Value::Integer(i64::from(row.tombstone))),
 	]
 }
 
@@ -1540,6 +1557,22 @@ impl<'conn> Writer<'conn> {
 			before,
 			after,
 			widget_override_columns,
+		)
+	}
+
+	pub fn put_report_card(
+		&mut self,
+		id: &ReportCardId,
+		before: Option<&ReportCard>,
+		after: Option<&ReportCard>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_report_card",
+			"id",
+			id.as_str(),
+			before,
+			after,
+			report_card_columns,
 		)
 	}
 

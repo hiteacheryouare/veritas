@@ -255,6 +255,17 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 				None => delete_by_id(conn, &rows::CATEGORY_EMOJI, delta.key.as_str()),
 			}
 		}
+		Change::ReportCard(delta) => {
+			match kept("report card", delta, |row| row.id.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(card) => {
+					same_key("report card", &delta.key, &card.id)?;
+					rows::put_report_card(conn, card)
+				}
+				None => delete_by_id(conn, &rows::REPORT_CARDS, delta.key.as_str()),
+			}
+		}
 		Change::AssetValuation(delta) => {
 			match kept("asset valuation", delta, |row| row.id.clone())?
 				.and_then(|row| row.value.as_ref())

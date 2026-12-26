@@ -72,6 +72,7 @@ fn affects_classification(entity: &EntityRef) -> bool {
 			| EntityRef::DashboardPage(_)
 			| EntityRef::Widget(_)
 			| EntityRef::WidgetOverride(_)
+			| EntityRef::ReportCard(_)
 			| EntityRef::MigrationApplied(_)
 			| EntityRef::AccountIdentity(_)
 			| EntityRef::CategoryEmoji(_)

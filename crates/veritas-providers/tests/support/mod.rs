@@ -9,6 +9,7 @@ use veritas_domain::{
 	MigrationApplied, Money, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId,
 	ScheduleId, ScheduleMeta, TransactionMeta, WidgetId, WidgetOverride, YearMonth,
 };
+use veritas_domain::{DashboardPageId, ReportCard, ReportCardId, ReportCardKind};
 use veritas_providers::{
 	ImportError, ImportInput, ImportOptions, ImportPlan, ImportProvider, OfxImport, PlanContent,
 	QifImport, StagedTransactions,
@@ -254,6 +255,21 @@ fn add_goal_scenario_and_meta(
 			native_type: "net-worth".to_owned(),
 			native_meta: "{\"months\":12}".to_owned(),
 			fingerprint: "abc123".to_owned(),
+		},
+	);
+	data.report_cards.insert(
+		ReportCardId::new("card-1"),
+		ReportCard {
+			id: ReportCardId::new("card-1"),
+			page: DashboardPageId::new("page-1"),
+			kind: ReportCardKind::NetProfit,
+			x: 4,
+			y: -7,
+			width: 4,
+			height: 4,
+			name: Some("Left over".to_owned()),
+			period: Some("last-months:6".to_owned()),
+			tombstone: false,
 		},
 	);
 	data.migration_applied.insert(

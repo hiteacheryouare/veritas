@@ -16,6 +16,7 @@ use veritas_domain::{
 	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 use veritas_domain::{AssetValuation, ValuationCadence, ValuationId, ValuationSource};
+use veritas_domain::{ReportCard, ReportCardId, ReportCardKind};
 
 use crate::cells::{
 	Cell, date, date_from_int, db_month, flag, integer, is_zero, json_text, money, required_text,
@@ -1100,6 +1101,32 @@ fn load_veritas_tables(
 					fingerprint: required_text(at(row, 3)?, "the override has no fingerprint")?,
 				};
 				data.widget_overrides.insert(widget, row);
+				Ok(())
+			},
+		)?;
+	}
+	if table_exists(conn, "veritas_report_card")? {
+		each_row(
+			conn,
+			"veritas_report_card",
+			"SELECT id, page_id, kind, x, y, width, height, name, period, removed
+			 FROM veritas_report_card",
+			skipped,
+			|row| {
+				let kind = required_text(at(row, 2)?, "the card has no kind")?;
+				let card = ReportCard {
+					id: ReportCardId::new(id(row, 0)?),
+					page: DashboardPageId::new(id(row, 1)?),
+					kind: ReportCardKind::from_stored(&kind).ok_or("unknown report card")?,
+					x: integer(at(row, 3)?)?.ok_or("the card has no place")?,
+					y: integer(at(row, 4)?)?.ok_or("the card has no place")?,
+					width: integer(at(row, 5)?)?.ok_or("the card has no size")?,
+					height: integer(at(row, 6)?)?.ok_or("the card has no size")?,
+					name: text(at(row, 7)?)?,
+					period: text(at(row, 8)?)?,
+					tombstone: flag(at(row, 9)?),
+				};
+				data.report_cards.insert(card.id.clone(), card);
 				Ok(())
 			},
 		)?;

@@ -491,6 +491,21 @@ pub fn every_map() -> BudgetData {
 			fingerprint: "abc".to_owned(),
 		},
 	);
+	data.report_cards.insert(
+		ReportCardId::new("card-1"),
+		ReportCard {
+			id: ReportCardId::new("card-1"),
+			page: DashboardPageId::new("page-1"),
+			kind: ReportCardKind::NetProfit,
+			x: 4,
+			y: -7,
+			width: 4,
+			height: 4,
+			name: Some("Left over".to_owned()),
+			period: Some("last-months:6".to_owned()),
+			tombstone: false,
+		},
+	);
 	data.migration_applied.insert(
 		"goal:cat-1".to_owned(),
 		MigrationApplied {

@@ -23,12 +23,12 @@ use veritas_domain::{
 	CategoryMeta, CategoryMetaRow, Change, CivilDate, ConditionsOp, CustomReportId,
 	CustomReportRow, DashboardPage, DashboardPageId, Goal, GoalId, GoalRemoval, GoalStatus, Hold,
 	IncomeDelta, LoanPart, LoanPaymentPart, LoanPaymentPartId, MigrationApplied,
-	MigrationAppliedRow, Money, NextDateReset, Note, Payee, PayeeId, PayeeMapping, Row, RuleId,
-	RuleStage, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, ScenarioRow,
-	Schedule, ScheduleId, ScheduleJsonPaths, ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow,
-	Setting, SettingKey, SplitRole, StoreTransaction, Tag, TagId, TaxTag, Transaction,
-	TransactionId, TransactionMeta, TransactionMetaRow, Widget, WidgetId, WidgetOverride,
-	WidgetOverrideRow, YearMonth,
+	MigrationAppliedRow, Money, NextDateReset, Note, Payee, PayeeId, PayeeMapping, ReportCard,
+	ReportCardId, ReportCardKind, ReportCardRow, Row, RuleId, RuleStage, Scenario, ScenarioChange,
+	ScenarioEvent, ScenarioEventId, ScenarioId, ScenarioRow, Schedule, ScheduleId,
+	ScheduleJsonPaths, ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Setting, SettingKey,
+	SplitRole, StoreTransaction, Tag, TagId, TaxTag, Transaction, TransactionId, TransactionMeta,
+	TransactionMetaRow, Widget, WidgetId, WidgetOverride, WidgetOverrideRow, YearMonth,
 };
 
 struct Rng(u64);
@@ -1221,6 +1221,44 @@ fn goals_overrides_and_migration_records_replay_apart_from_their_clock_stamp() {
 			widget: gone,
 			value: None,
 		}));
+
+		let card = ReportCard {
+			id: ReportCardId::new("c-1"),
+			page: DashboardPageId::new("p-1"),
+			kind: ReportCardKind::NetProfit,
+			x: 4,
+			y: -7,
+			width: 4,
+			height: 4,
+			name: Some("Left over".to_owned()),
+			period: Some("last-months:6".to_owned()),
+			tombstone: false,
+		};
+		let first = ReportCardId::new("c-1");
+		let second = ReportCardId::new("c-2");
+		for (id, value) in [
+			(&first, Some(card.clone())),
+			(
+				&first,
+				Some(ReportCard {
+					tombstone: true,
+					..card.clone()
+				}),
+			),
+			(
+				&second,
+				Some(ReportCard {
+					id: second.clone(),
+					..card
+				}),
+			),
+			(&second, None),
+		] {
+			editor.put(Row::ReportCard(ReportCardRow {
+				id: id.clone(),
+				value,
+			}));
+		}
 
 		let applied = MigrationApplied {
 			key: "m-1".to_owned(),

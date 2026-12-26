@@ -1,6 +1,6 @@
 # The Veritas native format
 
-A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 7: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v7.sql` bring it up to date.
+A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 9: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v9.sql` bring it up to date.
 
 Open it without changing it:
 
@@ -36,6 +36,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 5 | No two tags share a name, as in Actual |
 | 6 | Renames `schedule_meta` to `bills` |
 | 7 | Adds `asset_valuations` |
+| 9 | Adds `report_cards` (D93) |
 
 ## The document record
 
@@ -290,6 +291,20 @@ What-if scenarios. `scenarios`: `id` (TEXT, key), `name`, `sort_order` (REAL), `
 ### `widget_overrides`
 
 `widget_id` (TEXT, key), `native_type`, `native_meta`, `fingerprint`.
+
+### `report_cards`
+
+Veritas's own dashboard cards (docs/finance/report-cards.md). The first dashboard has all five until a row here moves, changes or removes one, so most budgets hold few rows or none. Actual's `dashboard` rows are in `widgets` and never hold one of these.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | `veritas-<kind>` for the five every budget has, a UUID for one the person added |
+| `page_id` | TEXT | The dashboard page it is on |
+| `kind` | TEXT | `money-went`, `net-profit`, `debt-paydown`, `bills` or `goals` |
+| `x`, `y`, `width`, `height` | INTEGER | Its place on the 12-column grid it shares with `widgets`. `y` is below zero for a card above Actual's first row |
+| `name` | TEXT | The person's name for it, or NULL |
+| `period` | TEXT | `this-month`, `month:YYYY-MM`, `last-months:N`, `this-year` or `year:YYYY`. NULL is `this-month` |
+| `removed` | INTEGER | 1 for a card the person removed |
 
 ### `migration_applied`
 
