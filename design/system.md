@@ -467,7 +467,7 @@ Never, unless this file is changed first:
 - Numbered sections (01, 02, 03) for content that is not a sequence.
 - Marquees, tickers, auto-advancing carousels.
 - Status-dot clutter: a dot or badge that doesn't mean "this needs you".
-- Gradients as decoration. The splash's brand gradient is the one gradient.
+- Gradients as decoration. The launch splash's gradient is the one gradient.
 - Candy gloss: highlight gradients, inner glows, bevels, drop shadows on buttons.
 - Glass on content, glass on glass, tinted glass for decoration.
 - A hex, a point size, a duration or a spring written in a view.
@@ -504,7 +504,7 @@ Budget, Bills and Goals set the pattern. Every page follows it, so moving betwee
 2. **One rhythm.** `space-5` around the page, `space-6` between sections, `space-2` from a section's title to its card, `space-4` between cards. The background is `surface-window` and everything on it is a card or a title.
 3. **Full width.** A page fills the width it has. Three exceptions: the reading column (`size-conversation`, 680, centered) for Magic Money, the statement's paper (612), and the To Budget card (820).
 4. **One primary.** The toolbar's trailing end holds at most: view segments, the ⋯ menu, then the page's one `primary`. A page with nothing to create has no primary.
-5. **One place for switching.** Sibling pages (Bills and Automations, Reports' four tabs, Forecast and What-ifs, Connect and Suggestions) switch with `ToolbarSegments` in the toolbar's center. Views of the same content (List and Calendar) switch with a second one at the trailing end.
+5. **One place for switching.** Sibling pages (Reports' four tabs, Forecast and What-ifs, Connect and Suggestions) switch with `ToolbarSegments` in the toolbar's center. Views within a page (List and Calendar, Scheduled and Rules) switch with one at the trailing end.
 6. **One title.** The window's title names the page. A page never repeats it in its content.
 7. **Sections have titles.** A page with one section and nothing to confuse it with may drop the title.
 8. **Charts sit in cards** with their legend above the plot, and take `chart-*` tokens only.

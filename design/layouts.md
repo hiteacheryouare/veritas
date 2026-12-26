@@ -403,14 +403,14 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
 - Show Hidden Envelopes ⇧⌘H
 - Months ▸ Auto, 1 Month, 2 Months, 3 Months, 4 Months, 5 Months, 6 Months
 - ---
-- Sidebar ▸ one checkmarked item per section (Budget, Accounts, Bills, Goals, Reports, Forecast, Magic Money); ---; Reset Sidebar Order
+- Sidebar ▸ one checkmarked item per section (Budget, Accounts, Bills, Automations, Goals, Reports, Forecast, Magic Money); ---; Reset Sidebar Order
 - ---
 - Show Sidebar ⌃⌘S, Enter Full Screen ⌃⌘F (system)
 
 **Go**
-- One item per sidebar section, in sidebar order, ⌘1 to ⌘7
+- One item per sidebar section, in sidebar order, ⌘1 to ⌘8
 - ---
-- Automations, What-ifs, Statements, Tax, Wrapped (the pages that share a section with another)
+- What-ifs, Statements, Tax, Wrapped (the pages that share a section with another)
 - ---
 - Back ⌘[ (today it exists only as a toolbar button on report pages)
 - Forward ⌘]
@@ -491,7 +491,7 @@ Reorder:
 - The order saves at once to the same preference Settings › Screens & layout writes, so both stay in step.
 - Keyboard: ⌥⌘↑ / ⌥⌘↓ move the selected section. VoiceOver: "Move Up" and "Move Down" actions on each row.
 - Right-click a section row: Move Up, Move Down, ---, Hide from Sidebar. Hidden sections come back from View › Sidebar.
-- ⌘1 to ⌘7 follow the new order, and the Go menu updates with it.
+- ⌘1 to ⌘8 follow the new order, and the Go menu updates with it.
 
 Budget switcher, right-click (left-click keeps opening the budget list):
 
@@ -615,7 +615,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Accounts** | `even`: on budget, off budget, and net worth as ST-2 defines it | Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
 | **Register** | `lead`: the balance, with cleared and uncleared beside it | The balance graph sits in a card under the summary, date filter in that card's header. Search field and filter lead the table. Add Transaction is `primary` |
 | **Payees** | None | The takeover keeps its size. `SearchField`, `GroupedRows` with name, count and ⋯. Merge and Delete act on a multi-selection in the footer |
-| **Rules** | None | Becomes Automations' second view (§13). Its rows already match |
+| **Rules** | None | Becomes Automations' second view (§13), and its sidebar row becomes Automations. Its rows already match |
 | **Tags** (Settings) | None | `SearchField` once there are more than 10. Rows keep their color well and count |
 | **Connect** and **Suggestions** | None | Reading column (§4) |
 
@@ -719,12 +719,12 @@ For a problem where going on could lose work. It fills that budget's window, sid
 
 ## 13. Bills and Automations
 
-Two pages in the sidebar's Bills section, switched with `ToolbarSegments` in the center: Bills | Automations. Money someone expects lives on Bills. Things Veritas does by itself live on Automations.
+Two sidebar sections, side by side. Money someone expects lives on Bills. Things Veritas does by itself live on Automations, which replaces Rules in the sidebar (symbol `gearshape.arrow.triangle.2.circlepath`). Each has one switch, for its two views.
 
 ### Bills
 
 ```
-│  toolbar:        [ Bills | Automations ]     [ List | Calendar ] [⋯] [ New Bill ] │
+│  toolbar:                                    [ List | Calendar ] [⋯] [ New Bill ] │
 │                                                                                   │
 │  ┌ even summary: three figures as BL-6 defines them ───────────────────────────┐  │
 │  💡 Explainer                                                                     │
@@ -818,7 +818,7 @@ Grid:
 ### Automations
 
 ```
-│  toolbar:   [ Bills | Automations ]    [ Scheduled | Rules ] [⋯] [ New Scheduled ]             │
+│  toolbar:                    [ Scheduled | Rules ] [⋯] [ New Scheduled Transaction ]           │
 │                                                                                                │
 │  💡 Explainer                                                                                  │
 │  Waiting for you                                                                               │
@@ -831,13 +831,13 @@ Grid:
 │  ▸ Done  4                                                                                     │
 ```
 
-- **Scheduled** and **Rules** sit where Bills has List and Calendar, so the second switch always changes the view. The primary follows the view: one makes a scheduled transaction, the other a rule.
+- **Scheduled** and **Rules** sit where Bills has List and Calendar, so the switch in that spot always changes the view. The primary follows the view: one makes a scheduled transaction, the other a rule.
 - Rows rather than cards: a scheduled transaction needs no attention once made, and a dozen should be scannable. Tile 24, name and amount on the first line, where it goes and when on the second in `text-secondary`. Row height 56, `GroupedRows`.
 - **Waiting for you** holds the ones set to ask first, and any that failed, with the reason in `danger.ink` under the name.
 - ⋯ on a row: Edit…, Post Now, Skip Once, Pause, File As, Delete….
 - **Rules** is today's page: stages as sections, sentences as rows. The explanation of stages moves to one WhatsThis on the first stage's title. Its search is a `SearchField` once there are more than ten.
 - **The rule editor** opens with one condition and one action as sentences with blanks. "Add a condition", "Add an action", matching any or all, the stage, and the count of transactions it would change are there from the start as text; the stage and advanced operators are under More Options.
-- The two switchers take 310 of the 675 the toolbar has at the 927 minimum, and the title about 90. The primary's label has to fit 130 there, so "New Scheduled Transaction" (226) is too long for the button; the content-writer picks a shorter one and the menu keeps the full words. `ToolbarFitTests` covers this page.
+- At the 927 minimum the toolbar has 675: the title takes about 90, the switch 153, ⋯ 36 and "New Scheduled Transaction" 226, so it all stays visible. `ToolbarFitTests` covers this page.
 - A single empty state per view.
 
 ## 14. Closing an envelope or a goal
