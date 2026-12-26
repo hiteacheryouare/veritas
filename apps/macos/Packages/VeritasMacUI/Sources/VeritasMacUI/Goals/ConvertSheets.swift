@@ -18,6 +18,8 @@ struct TurnIntoGoalSheet: View {
 				} else {
 					form(offer)
 				}
+			} else if let failure = model.failure {
+				LoadFailureView(failure: failure, place: .card) { await model.load() }
 			} else {
 				ScreenState(kind: .loading)
 					.frame(height: 120)
@@ -115,6 +117,8 @@ struct TurnIntoEnvelopeSheet: View {
 				} else {
 					lines(offer)
 				}
+			} else if let failure = model.failure {
+				LoadFailureView(failure: failure, place: .card) { await model.load() }
 			} else {
 				ScreenState(kind: .loading)
 					.frame(height: 120)

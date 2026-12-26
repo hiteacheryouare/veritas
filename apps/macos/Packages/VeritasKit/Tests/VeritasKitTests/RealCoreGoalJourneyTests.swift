@@ -110,12 +110,14 @@ struct RealCoreGoalJourneyTests {
 			let transactions = try await budget.transactionRows()
 			await screen.load()
 			let groceries = try #require(screen.sheet).row(F.groceries)
-			let preview = try #require(await goals.preview(close: laptop, releaseTo: F.groceries))
-			#expect(preview.leftover == 2_000)
-			#expect(preview.destinationAvailableAfter == groceries.available + 2_000)
-			#expect(preview.laterBudget.isEmpty)
+			let closer = try await opened(goals.closer(for: laptop), place: F.groceries)
+			#expect(closer.balance == 2_000)
+			let afterClosing = try #require(closer.split?.rows.first?.change?.after)
+			#expect(afterClosing == groceries.available + 2_000)
+			#expect(closer.closing?.laterBudget.isEmpty == true)
 
-			#expect(await goals.close(laptop, releaseTo: F.groceries, alsoMoveLater: false))
+			#expect(await closer.save())
+			await goals.load()
 			laptop = try #require(goals.archive.first { $0.id == laptop.id })
 			#expect(laptop.state == .closed)
 			#expect(laptop.closedMonth == current)
@@ -127,7 +129,7 @@ struct RealCoreGoalJourneyTests {
 			#expect(try after.row(laptop.categoryId).available == 0)
 			#expect(try after.row(laptop.categoryId).budgeted == 150_000 - 2_000)
 			#expect(try after.row(F.groceries).budgeted == groceries.budgeted + 2_000)
-			#expect(try after.row(F.groceries).available == preview.destinationAvailableAfter)
+			#expect(try after.row(F.groceries).available == afterClosing)
 			#expect(try await budget.transactionRows() == transactions, "GOAL-1: closing never touches a transaction")
 
 			await goals.reopen(laptop)
@@ -184,17 +186,18 @@ struct RealCoreGoalJourneyTests {
 
 			await screen.load()
 			let fun = try #require(screen.sheet).row(F.funMoney)
-			let preview = try #require(await goals.preview(close: overspent, releaseTo: F.funMoney))
-			#expect(preview.leftover == -5_000)
-			#expect(preview.destinationAvailableAfter == fun.available - 5_000)
-			#expect(preview.destinationAvailableAfter < 0, "Fun Money will be over, which the sheet warns about")
+			let closer = try await opened(goals.closer(for: overspent), place: F.funMoney)
+			#expect(closer.balance == -5_000)
+			let change = try #require(closer.split?.rows.first?.change)
+			#expect(change.after == fun.available - 5_000)
+			#expect(change.warns, "Fun Money will be over, which the sheet warns about")
 
-			#expect(await goals.close(overspent, releaseTo: F.funMoney, alsoMoveLater: false))
+			#expect(await closer.save())
 			await screen.load()
 			let after = try #require(screen.sheet)
 			#expect(try after.row(concert.categoryId).available == 0)
 			#expect(try after.row(F.funMoney).budgeted == fun.budgeted - 5_000)
-			#expect(try after.row(F.funMoney).available == preview.destinationAvailableAfter)
+			#expect(try after.row(F.funMoney).available == change.after)
 		}
 	}
 
@@ -214,12 +217,14 @@ struct RealCoreGoalJourneyTests {
 			let toBudget = try #require(screen.sheet).toBudget
 
 			let funded = try #require(goals.open.first)
-			let preview = try #require(await goals.preview(close: funded, releaseTo: nil))
-			#expect(preview.leftover == 30_000)
-			#expect(preview.destinationAvailableAfter == toBudget + 30_000)
-			#expect(preview.laterBudget == [MonthAmount(month: next, amount: 20_000)])
+			let closer = try await opened(goals.closer(for: funded), place: nil)
+			#expect(closer.canSave, "it opens ready, with To Budget chosen")
+			#expect(closer.balance == 30_000)
+			#expect(closer.split?.rows.first?.change?.after == toBudget + 30_000)
+			#expect(closer.closing?.laterBudget == [MonthAmount(month: next, amount: 20_000)])
 
-			#expect(await goals.close(funded, releaseTo: nil, alsoMoveLater: true))
+			closer.movesLater = true
+			#expect(await closer.save())
 			await screen.load()
 			#expect(screen.sheet?.toBudget == toBudget + 30_000)
 			#expect(try screen.sheet?.row(holiday.categoryId).available == 0)
@@ -245,7 +250,7 @@ struct RealCoreGoalJourneyTests {
 
 			let start = budget.workspace.changeCount
 			let funded = try #require(goals.open.first)
-			#expect(await goals.close(funded, releaseTo: F.groceries, alsoMoveLater: false))
+			#expect(await (try opened(goals.closer(for: funded), place: F.groceries)).save())
 			#expect(await budget.changeAnnounced(after: start))
 			let count = budget.workspace.changeCount
 			await budget.workspace.undo()
@@ -255,5 +260,14 @@ struct RealCoreGoalJourneyTests {
 			#expect(goals.goals == open)
 			#expect(screen.sheet == sheet)
 		}
+	}
+
+	/// The dialog open on `place`, holding the whole balance.
+	private func opened(_ closer: BudgetSplitModel, place: String?) async throws -> BudgetSplitModel {
+		await closer.open()
+		let row = try #require(closer.rows.first)
+		closer.setPlace(BudgetPlace(categoryId: place), for: row.id)
+		await closer.refresh()
+		return closer
 	}
 }

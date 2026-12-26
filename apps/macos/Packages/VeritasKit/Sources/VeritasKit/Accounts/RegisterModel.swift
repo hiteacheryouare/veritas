@@ -85,6 +85,8 @@ public final class RegisterModel {
 	public private(set) var total = 0
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
 	/// Goes up whenever the rows change, so the table reloads.
 	public private(set) var revision = 0
 	public var selection: Set<String> = []
@@ -151,6 +153,7 @@ public final class RegisterModel {
 		await fetch(page: 0)
 		revision += 1
 		Signposts.pageReady()
+		guard failure == nil else { return }
 		await loadTotals()
 		await loadChart()
 		await refreshMakeTransfer()
@@ -218,10 +221,14 @@ public final class RegisterModel {
 		let generation = generation
 		let (scope, filter, sort) = (scope, filter, sort)
 		let offset = UInt64(page * Self.pageSize)
-		let result = await workspace.report { try await $0.register(scope, filter: filter, sort: sort, offset: offset, limit: UInt64(Self.pageSize)) }
+		let answer = await workspace.attempt { try await $0.register(scope, filter: filter, sort: sort, offset: offset, limit: UInt64(Self.pageSize)) }
 		guard generation == self.generation else { return }
 		loading.remove(page)
-		guard let result else { return }
+		if case .failure(let error)? = answer {
+			failure = LoadFailure(error, loading: isCombined ? .combinedRegister : .account, after: failure)
+		}
+		guard case .success(let result)? = answer else { return }
+		failure = nil
 		total = Int(result.total)
 		pages[page] = result.rows
 		stalePages[page] = nil

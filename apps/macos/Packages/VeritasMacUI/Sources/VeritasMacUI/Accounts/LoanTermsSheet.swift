@@ -39,8 +39,7 @@ struct LoanTermsRows: View {
 							Text("None").tag(UInt8?.none)
 							ForEach(1...31, id: \.self) { day in Text("\(day)").tag(UInt8?.some(UInt8(day))) }
 						}
-						.labelsHidden()
-						.frame(width: 100)
+						.formPicker()
 						.accessibilityIdentifier("loan.day")
 					}
 					Divider()

@@ -38,6 +38,9 @@ public final class BudgetScreenModel {
 
 	/// The To Budget popover's read is for one month: the focused one (TB-10.1).
 	private var actions: (month: Month, read: ToBudgetActions?)?
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
+
 	public var toBudgetActions: ToBudgetActions? {
 		actions?.month == month ? actions?.read : nil
 	}
@@ -66,6 +69,8 @@ public final class BudgetScreenModel {
 		case fundGoals
 	}
 	public private(set) var goals: [GoalSummary] = []
+	/// Archived envelopes that hold money or are overspent this month (TB-13.15).
+	public private(set) var archivedBalances: [ArchivedBalance] = []
 	public var selection: String?
 	public private(set) var editing: AmountFieldModel?
 	public private(set) var editingID: String?
@@ -381,15 +386,22 @@ public final class BudgetScreenModel {
 	public func load() async {
 		loadGeneration += 1
 		let generation = loadGeneration
-		guard let loaded = await workspace.budgetMonths(from: windowStart, count: monthCount),
-		      let first = loaded.first, let last = loaded.last else { return }
+		let (from, count, today) = (windowStart, monthCount, WorkspaceModel.today())
+		let answer = await workspace.attempt { try await $0.budgetMonths(from: from, count: count, today: today) }
+		if case .failure(let error)? = answer, generation == loadGeneration {
+			failure = LoadFailure(error, loading: .budget, after: failure)
+		}
+		guard case .success(let loaded)? = answer, let first = loaded.first, let last = loaded.last else { return }
 		let onScreen = { (month: Month) in min(max(month, first.month), last.month) }
 		let focused = onScreen(pendingMonth ?? month)
 		let openGoals = await workspace.goals().filter(\.isOpen)
 		let read = await workspace.toBudgetActions(focused)
 		let setup = await workspace.taxSetup()
+		let archived = await workspace.attempt { try await $0.archivedBalances(today: today) }
 		guard generation == loadGeneration else { return }
+		if case .success(let held)? = archived, archivedBalances != held { archivedBalances = held }
 		if sheets != loaded { sheets = loaded }
+		if failure != nil { failure = nil }
 		Signposts.pageReady()
 		windowStart = first.month
 		// A click in another column during the reads keeps its focus.
@@ -696,6 +708,40 @@ public final class BudgetScreenModel {
 	@discardableResult
 	public func archive(_ id: String) async -> Bool {
 		await run(.archiveCategory(categoryId: id))
+	}
+
+	/// Income and a tracking budget have no balance to share, so there an
+	/// envelope is only archived (TB-13.16).
+	public func canClose(_ id: String) -> Bool {
+		!isTracking && spendingEnvelopes.contains { $0.id == id }
+	}
+
+	/// The close dialog for an envelope, or for the open goal it holds.
+	public func closer(for id: String, name: String) -> BudgetSplitModel {
+		let goal = goals.first { $0.categoryId == id && $0.isOpen }
+		return BudgetSplitModel(workspace: workspace, job: goal.map { .closeGoal(id: $0.id) } ?? .close, categoryID: id, name: name, goal: goal)
+	}
+
+	public func coverSplitter(for envelope: EnvelopeRow, from source: String?) -> BudgetSplitModel {
+		BudgetSplitModel(workspace: workspace, job: .cover(month), categoryID: envelope.id, name: envelope.name, source: source)
+	}
+
+	public enum Archiving {
+		case done
+		case needsClosing(BudgetSplitModel)
+		case failed
+	}
+
+	/// Archives an envelope that holds nothing now or later, and asks for the
+	/// close dialog when it does (TB-13.13).
+	public func archiveOrClose(_ id: String, name: String) async -> Archiving {
+		let closer = closer(for: id, name: name)
+		if canClose(id) {
+			if closer.goal != nil { return .needsClosing(closer) }
+			await closer.refresh()
+			guard closer.closing?.holdsNothing == true else { return .needsClosing(closer) }
+		}
+		return await archive(id) ? .done : .failed
 	}
 
 	@discardableResult

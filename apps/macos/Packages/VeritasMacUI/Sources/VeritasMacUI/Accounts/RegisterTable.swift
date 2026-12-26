@@ -453,6 +453,7 @@ final class RegisterNSTable: NSTableView {
 
 	func minimumWidth(of kind: RegisterTable.Column) -> CGFloat {
 		if kind == .cleared { return 24 }
+		if kind == .envelope { return 100 }
 		return needed[kind].map(ceil) ?? 50
 	}
 

@@ -173,7 +173,89 @@ public struct FieldChrome<Content: View>: View {
 	}
 }
 
+/// As wide as its content wants to be, up to `limit` and the room it's given.
+/// A picker sized with `.fixedSize()` runs off its card when a name is long; this one shortens the name.
+public struct HugLayout: Layout {
+	let limit: CGFloat
+	private static let least: CGFloat = 96
+
+	public init(limit: CGFloat) {
+		self.limit = limit
+	}
+
+	public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+		guard let subview = subviews.first else { return .zero }
+		let wanted = min(subview.sizeThatFits(.unspecified).width, limit)
+		let width = min(wanted, max(proposal.width ?? limit, Self.least))
+		return CGSize(width: width, height: subview.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height)
+	}
+
+	public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+		subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+	}
+}
+
+/// The one search box: a magnifier, the prompt, and a way to clear what's typed.
+public struct SearchField: View {
+	let prompt: String
+	@Binding var text: String
+	let identifier: String
+	@FocusState private var isTyping: Bool
+	@State private var isOnClear = false
+
+	public init(_ prompt: String, text: Binding<String>, identifier: String) {
+		self.prompt = prompt
+		_text = text
+		self.identifier = identifier
+	}
+
+	public var body: some View {
+		FieldChrome {
+			HStack(spacing: Spacing.s1) {
+				Image(systemName: "magnifyingglass")
+					.foregroundStyle(.textTertiary)
+					.accessibilityHidden(true)
+				TextField(prompt, text: $text)
+					.textFieldStyle(.plain)
+					.focused($isTyping)
+					.accessibilityIdentifier(identifier)
+					.onKeyPress(.escape) {
+						guard !text.isEmpty else { return .ignored }
+						text = ""
+						return .handled
+					}
+				if !text.isEmpty {
+					Button {
+						text = ""
+						isTyping = true
+					} label: {
+						Image(systemName: "xmark.circle.fill")
+							.foregroundStyle(isOnClear ? Color.textSecondary : Color.textTertiary)
+							.frame(width: Size.controlSmall, height: Size.controlSmall)
+							.contentShape(.rect)
+					}
+					.buttonStyle(.plain)
+					.focusable(false)
+					.onHover { isOnClear = $0 }
+					.padding(.trailing, -Spacing.s1)
+					.help("Clear Search")
+					.accessibilityLabel("Clear Search")
+					.accessibilityIdentifier("\(identifier).clear")
+				}
+			}
+			.contentShape(.rect)
+			.onTapGesture { isTyping = true }
+		}
+	}
+}
+
 public extension View {
+	/// A menu picker, or a menu, in a form row: as wide as its choice, and a
+	/// long name shortens at the end instead of running off the card.
+	func formPicker(upTo limit: CGFloat = 300) -> some View {
+		HugLayout(limit: limit) { labelsHidden() }
+	}
+
 	/// Segmented pickers: the system control, tinted with the accent and sized
 	/// to its content, so every segmented choice in the app reads the same.
 	func segmentedChoice() -> some View {

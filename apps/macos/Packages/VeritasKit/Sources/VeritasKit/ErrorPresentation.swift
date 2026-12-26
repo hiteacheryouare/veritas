@@ -19,6 +19,8 @@ public struct ErrorAlert: Hashable, Identifiable, Sendable {
 /// What was happening when an error arrived, so a Storage failure names it.
 public enum Operation: Hashable, Sendable {
 	case change
+	/// Reading figures the page shows, which changes nothing.
+	case read
 	case open
 	case creating
 	case importing
@@ -39,7 +41,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		if let error = error as? DocumentError {
 			switch error {
 			case .refused(let message): self = .alert(ErrorAlert(title: DocumentWords.refusedTitle, message: message))
-			case .io(let message): self = .alert(ErrorAlert(title: "Couldn't use a file or folder", message: message))
+			case .io(let message): self = .alert(ErrorAlert(title: "There's a problem with a file or folder", message: message))
 			case .copyOf, .leasedElsewhere, .folderMismatch, .folderNeeded: self = .alert(ErrorAlert(title: error.message))
 			case .renamedFileOnly: self = .alert(ErrorAlert(title: DocumentWords.renameUnfinishedTitle, message: error.message))
 			}
@@ -64,11 +66,11 @@ public enum ErrorPresentation: Hashable, Sendable {
 		case .AuditFailed(let violations):
 			self = .integrityReport(violations: violations)
 		case .NotAnActualBudget(let message):
-			self = .alert(ErrorAlert(title: "That file isn't an Actual budget", message: message))
+			self = .alert(ErrorAlert(title: "That file isn't an Actual budget", message: Self.sentence(message)))
 		case .Storage:
 			self = .alert(Self.storage(during: operation))
 		case .Io(let message):
-			self = .alert(ErrorAlert(title: "Couldn't use a file or folder", message: message))
+			self = .alert(ErrorAlert(title: "There's a problem with a file or folder", message: Self.sentence(message)))
 		case .Overflow:
 			self = .inline("That amount is too large.")
 		case .Cancelled:
@@ -78,6 +80,13 @@ public enum ErrorPresentation: Hashable, Sendable {
 		}
 	}
 
+	/// The core writes a reason as a clause; on its own it reads as a sentence.
+	public static func sentence(_ reason: String) -> String {
+		guard let first = reason.first else { return reason }
+		let ended = reason.last.map { ".!?…".contains($0) } == true
+		return first.uppercased() + reason.dropFirst() + (ended ? "" : ".")
+	}
+
 	/// The core's own words for an error, for a place that shows it beside the edit.
 	public static func coreMessage(_ error: any Error) -> String {
 		if let error = error as? DocumentError { return error.message }
@@ -85,7 +94,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		switch error {
 		case .NotFound(let entity, let id): return "That item no longer exists, so we couldn't change it."
 		case .Invalid(let message), .NotAnActualBudget(let message), .Storage(let message), .Io(let message), .Internal(let message):
-			return message
+			return sentence(message)
 		default:
 			switch ErrorPresentation(error).withoutField {
 			case .alert(let alert): return alert.title
@@ -107,6 +116,8 @@ public enum ErrorPresentation: Hashable, Sendable {
 		switch operation {
 		case .change:
 			ErrorAlert(title: "Couldn't save that change", offersRetry: true)
+		case .read:
+			ErrorAlert(title: LoadWords.partTitle, message: LoadWords.partMessage, offersRetry: true)
 		case .open:
 			ErrorAlert(title: "Couldn't open this budget", offersRetry: true)
 		case .creating:

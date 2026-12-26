@@ -68,37 +68,40 @@ private struct StoredBudgetRow: View {
 	let reveal: (StoredBudget) -> Void
 
 	var body: some View {
-		HStack(alignment: .top, spacing: Spacing.s3) {
-			VStack(alignment: .leading, spacing: Spacing.s1) {
-				Text(budget.name)
-					.font(.text(.body, weight: .semibold))
-				Text(budget.fileExists ? budget.documentPath : BackupWords.Storage.notFound)
-					.foregroundStyle(.textSecondary)
-					.lineLimit(1)
-					.truncationMode(.middle)
-					.accessibilityIdentifier("settings.storage.path.\(budget.id)")
-				Text(detail)
-					.font(.figures(.body))
-					.foregroundStyle(.textSecondary)
-					.accessibilityIdentifier("settings.storage.detail.\(budget.id)")
-				if let block {
-					Text(block)
+		VStack(alignment: .leading, spacing: Spacing.s1) {
+			HStack(alignment: .top, spacing: Spacing.s2) {
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					Text(budget.name)
+						.font(.text(.body, weight: .semibold))
+					Text(budget.fileExists ? budget.documentPath : BackupWords.Storage.notFound)
 						.foregroundStyle(.textSecondary)
-						.fixedSize(horizontal: false, vertical: true)
-						.accessibilityIdentifier("settings.storage.block.\(budget.id)")
+						.lineLimit(1)
+						.truncationMode(.middle)
+						.accessibilityIdentifier("settings.storage.path.\(budget.id)")
 				}
-			}
-			Spacer(minLength: Spacing.s3)
-			if budget.fileExists {
-				Button(BackupWords.Storage.showInFinder) { reveal(budget) }
+				Spacer(minLength: Spacing.s2)
+				if budget.fileExists {
+					Button(BackupWords.Storage.showInFinder) { reveal(budget) }
+						.controlSize(.small)
+						.accessibilityIdentifier("settings.storage.show.\(budget.id)")
+				}
+				Button(BackupWords.Storage.remove) { remove(budget) }
 					.controlSize(.small)
-					.accessibilityIdentifier("settings.storage.show.\(budget.id)")
+					.disabled(block != nil)
+					.accessibilityIdentifier("settings.storage.remove.\(budget.id)")
 			}
-			Button(BackupWords.Storage.remove) { remove(budget) }
-				.controlSize(.small)
-				.disabled(block != nil)
-				.accessibilityIdentifier("settings.storage.remove.\(budget.id)")
+			Text(detail)
+				.font(.figures(.body))
+				.foregroundStyle(.textSecondary)
+				.accessibilityIdentifier("settings.storage.detail.\(budget.id)")
+			if let block {
+				Text(block)
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityIdentifier("settings.storage.block.\(budget.id)")
+			}
 		}
+		.frame(maxWidth: .infinity, alignment: .leading)
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s3)
 		.frame(minHeight: Size.row)

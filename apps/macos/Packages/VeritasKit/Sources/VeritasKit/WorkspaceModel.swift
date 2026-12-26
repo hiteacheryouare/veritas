@@ -132,6 +132,18 @@ public final class WorkspaceModel {
 		return ReadOnlyNotice(message: "\(notice.message) \(BridgeModel.readOnlyProblem)", action: notice.action)
 	}
 
+	/// A problem with the budget's file that fills the window until it's answered.
+	public internal(set) var trouble: DocumentTrouble?
+	public private(set) var isFixingTrouble = false
+	#if DEBUG
+	/// Fails every page's read while the Debug menu asks for it.
+	@ObservationIgnored var sampleReadFailure: FfiError?
+	#endif
+	@ObservationIgnored private var isPageFailing = false
+	@ObservationIgnored private var isReadAlert = false
+	/// Which notices the person closed in the open budget.
+	public private(set) var dismissals = NoticeDismissals(kept: [:]) { _ in }
+
 	/// The open budget's bridge for other AI apps; `nil` while no budget is open.
 	public private(set) var bridge: BridgeModel?
 	/// Goes up after every change the core announces, so open screens refetch.
@@ -148,7 +160,12 @@ public final class WorkspaceModel {
 	public var isRightAfterOwnEdit: Bool {
 		ownEdit.map { $0.step == stepCount && $0.change == changeCount } ?? false
 	}
-	public var destination = Destination.start
+	public var destination = Destination.start {
+		didSet {
+			// The next page says for itself whether it can load.
+			if destination != oldValue { isPageFailing = false }
+		}
+	}
 	public var sheet: WorkspaceSheet?
 	public private(set) var folderWatchState = FolderWatchState.unavailable
 	/// TB-12: the offer to assign a new gross paycheck's withholding.
@@ -535,7 +552,7 @@ public final class WorkspaceModel {
 		}
 		if let warning = resolution.warning {
 			present(FfiError.Io(message: warning))
-		} else if case .missing? = overview?.documentNotice {
+		} else if trouble != nil, case .missing? = overview?.documentNotice {
 			await saveElsewhere()
 		}
 	}
@@ -543,9 +560,11 @@ public final class WorkspaceModel {
 	/// The budget's file and its folder are gone: a save panel asks where
 	/// it goes now. Cancelling leaves the work in this Mac's working copy.
 	public func saveElsewhere() async {
-		guard let session, case .missing(let name)? = overview?.documentNotice,
-			let url = await panels.saveElsewhere(suggesting: DocumentNames.suggestedFileName(for: name))
+		guard let session, let trouble,
+			let url = await panels.saveElsewhere(suggesting: DocumentNames.suggestedFileName(for: trouble.name))
 		else { return }
+		isFixingTrouble = true
+		defer { isFixingTrouble = false }
 		do {
 			try await library.saveElsewhere(session, at: url)
 		} catch {
@@ -557,6 +576,50 @@ public final class WorkspaceModel {
 			recents.opened(name: overview.name, document: overview.document)
 		}
 		askAboutFolderIfNeeded()
+	}
+
+	/// Saves again after a failed save. `quietly` is the window looking for itself, so a
+	/// problem that went away says so instead of closing under the person.
+	public func retrySave(quietly: Bool = false) async {
+		guard let session, trouble != nil, !isFixingTrouble else { return }
+		isFixingTrouble = !quietly
+		defer { if !quietly { isFixingTrouble = false } }
+		await session.retrySave()
+		await refresh()
+		if !quietly { trouble?.triedAt = Date() }
+	}
+
+	public func putBackDocument() async {
+		guard let session, trouble != nil, !isFixingTrouble else { return }
+		isFixingTrouble = true
+		defer { isFixingTrouble = false }
+		do {
+			try await session.putBackDocument()
+		} catch {
+			present(error)
+		}
+		await refresh()
+	}
+
+	/// The person read that saving works again.
+	public func troubleSeen() {
+		if trouble?.isCleared == true { trouble = nil }
+	}
+
+	private func follow(_ overview: BudgetOverview) {
+		// The conflict asks its own question.
+		if overview.conflict != nil {
+			trouble = nil
+			return
+		}
+		guard let notice = overview.documentNotice, notice.needsAnswer else {
+			if isFixingTrouble { trouble = nil } else if trouble?.isCleared == false { trouble?.isCleared = true }
+			return
+		}
+		if trouble == nil { trouble = DocumentTrouble(notice: notice, state: overview.saveState) }
+		if trouble?.notice != notice { trouble?.notice = notice }
+		if trouble?.state != overview.saveState { trouble?.state = overview.saveState }
+		if trouble?.isCleared == true { trouble?.isCleared = false }
 	}
 
 	/// Keeping the other version closes this window's session before the
@@ -1280,6 +1343,7 @@ public final class WorkspaceModel {
 			do {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			} catch {
+				if sheet == .integrityReport { sheet = nil }
 				present(error)
 			}
 		}
@@ -1302,16 +1366,6 @@ public final class WorkspaceModel {
 		guard let session else { return nil }
 		do {
 			return try await session.budgetMonth(month, today: Self.today())
-		} catch {
-			present(error, isRefresh: true)
-			return nil
-		}
-	}
-
-	public func budgetMonths(from first: Month, count: Int) async -> [BudgetMonth]? {
-		guard let session else { return nil }
-		do {
-			return try await session.budgetMonths(from: first, count: count, today: Self.today())
 		} catch {
 			present(error, isRefresh: true)
 			return nil
@@ -1397,16 +1451,6 @@ public final class WorkspaceModel {
 		}
 	}
 
-	public func goalClosePreview(_ goalID: String, releaseTo: String?) async -> GoalClosePreview? {
-		guard let session else { return nil }
-		do {
-			return try await session.goalClosePreview(goalID, releaseTo: releaseTo, today: Self.today())
-		} catch {
-			present(error)
-			return nil
-		}
-	}
-
 	public func taxSetup() async -> TaxSetup? {
 		guard let session else { return nil }
 		do {
@@ -1452,6 +1496,9 @@ public final class WorkspaceModel {
 	/// report editor's preview. Nil when no budget is open or it was cancelled.
 	public func attempt<T: Sendable>(_ read: @Sendable (any BudgetSession) async throws -> T) async -> Result<T, any Error>? {
 		guard let session else { return nil }
+		#if DEBUG
+		if let sampleReadFailure { return .failure(sampleReadFailure) }
+		#endif
 		do {
 			return .success(try await read(session))
 		} catch FfiError.Cancelled {
@@ -1872,6 +1919,7 @@ public final class WorkspaceModel {
 		await closing?.close()
 		overview = nil
 		readOnly = nil
+		trouble = nil
 		canExport = false
 		settings = nil
 		collapsedGroups = []
@@ -1965,7 +2013,7 @@ public final class WorkspaceModel {
 			}
 		} catch {
 			guard self.session === session else { return }
-			present(error, during: .open, isRefresh: true)
+			present(error, isRefresh: true)
 		}
 	}
 
@@ -1976,6 +2024,7 @@ public final class WorkspaceModel {
 		isRefresh: Bool = false,
 		retry: (@MainActor () async -> Void)? = nil
 	) {
+		let operation = isRefresh && operation == .change ? .read : operation
 		switch ErrorPresentation(error, during: operation).withoutField {
 		case .nothing, .inline:
 			break
@@ -1993,9 +2042,26 @@ public final class WorkspaceModel {
 				showIntegrityReport()
 			}
 		case .alert(let content):
+			if operation == .read, isPageFailing { return }
 			self.retry = content.offersRetry ? retry : nil
+			if content.offersRetry, isRefresh, retry == nil {
+				self.retry = { [weak self] in await self?.readAgain() }
+			}
+			isReadAlert = operation == .read
 			alert = content
 		}
+	}
+
+	/// Every open screen reads its figures again, though nothing changed.
+	func readAgain() async {
+		changeCount += 1
+		await refresh()
+	}
+
+	/// The page shows why it can't load, so no alert repeats it over the page.
+	public func pageFails(_ isFailing: Bool) {
+		isPageFailing = isFailing
+		if isFailing, isReadAlert { alert = nil }
 	}
 
 	public func retryFailedAction() async {
@@ -2179,10 +2245,14 @@ public final class WorkspaceModel {
 		let days = NudgePreferences.billReminderDays(defaults: defaults)
 		let today = Self.today()
 		let due = (try? await session.upcoming(days: UInt32(days), today: today)) ?? []
-		billReminder = BillWords.reminder(due, today: today, days: days)
+		let reminder = BillWords.reminder(due, today: today, days: days)
+		if let reminder, dismissals.hides("billReminder", saying: "\(reminder)|\(today)") { return }
+		billReminder = reminder
 	}
 
+	/// Until the next day with something due.
 	public func dismissBillReminder() {
+		if let billReminder { dismissals.dismiss("billReminder", saying: "\(billReminder)|\(Self.today())", lasts: .untilItChanges) }
 		billReminder = nil
 	}
 
@@ -2266,6 +2336,7 @@ public final class WorkspaceModel {
 			}
 			bridge?.stop()
 			session = opened
+			trouble = nil
 			canExport = opened.canExport
 			apply(overview)
 			if overview.document != previousDocument {
@@ -2275,6 +2346,11 @@ public final class WorkspaceModel {
 			collapsedGroups = localSettings.collapsedGroups(for: overview.document)
 			foldsGroupsOnNextLoad = !isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
 			pins = localSettings.pins(for: overview.document)
+			if !isReloadingFromElsewhere {
+				dismissals = NoticeDismissals(kept: localSettings.dismissedNotices(for: overview.document)) { [localSettings, document = overview.document] in
+					localSettings.setDismissedNotices($0, for: document)
+				}
+			}
 			isSetupPending = localSettings.isSetupPending(for: overview.document)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			await refreshTags(of: opened)
@@ -2376,6 +2452,7 @@ public final class WorkspaceModel {
 	private func apply(_ overview: BudgetOverview) {
 		if self.overview != overview { self.overview = overview }
 		if readOnly != overview.readOnly { readOnly = overview.readOnly }
+		follow(overview)
 		recents.renamed(overview.name, document: overview.document)
 		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {
 			destination = .screen(.accounts)

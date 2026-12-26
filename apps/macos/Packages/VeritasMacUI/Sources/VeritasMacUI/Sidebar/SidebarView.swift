@@ -133,6 +133,15 @@ struct SidebarView: View {
 							.keepsSnowClear("lockup")
 						VStack(alignment: .leading, spacing: Spacing.s0) {
 							BudgetSwitcher(model: model)
+							if model.readOnly != nil {
+								Button(EnvelopeWords.readOnlyLine) { model.dismissals.restore(WorkspaceView.readOnlyNotice) }
+									.buttonStyle(.plain)
+									.font(.text(.caption))
+									.foregroundStyle(.textSecondary)
+									.help(model.readOnlyNotice?.message ?? "")
+									.keepsSnowClear("readOnly")
+									.accessibilityIdentifier("sidebar.readOnly")
+							}
 							if let age = seasonal.budgetAge {
 								Text(SeasonalWords.birthday(age))
 									.font(.text(.caption))
@@ -553,7 +562,8 @@ struct SidebarAccountRow: View {
 				.lineLimit(1)
 				.fixedSize()
 				.reportsFrame("sidebar.balance.\(account.id)")
-				.frame(minWidth: balanceColumn ?? 0, alignment: .trailing)
+				// Only the choice of line counts the widest balance; the name gets the room this one leaves.
+				.frame(idealWidth: balanceColumn, alignment: .trailing)
 				.layoutPriority(1)
 		}
 	}

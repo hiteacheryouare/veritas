@@ -151,7 +151,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-BUD-2 | Tracking-budget ("reflect") files are preserved losslessly. In v1 they open read-only with a notice. Ryan uses envelope budgeting. | P0 |
 | R-BUD-3 | **Every amount field** accepts arithmetic with Actual's semantics (`+ - * / ^ ( )`, separators, currency symbols; see Appendix A). Editing a field shows the current value as text, so appending `+12.34` adds to it. | P0 |
 | R-BUD-4 | Move money between envelopes, and "cover overspending" from a chosen envelope. | P0 |
-| R-BUD-5 | Category and group create, rename, reorder and hide. **Deleting a category that has history is replaced by Archive**, which hides it. A real delete with re-filing is available only behind an explicit, scary confirmation. | P0 |
+| R-BUD-5 | Category and group create, rename, reorder and hide. **Deleting a category that has history is replaced by Archive**, which hides it. A real delete with re-filing is available only behind an explicit, scary confirmation. Archiving an envelope that isn't at zero closes it first, sharing out or covering its balance (TB-13). | P0 |
 | R-BUD-6 | Category notes preserved and editable. Actual's budget templates and automations are preserved untouched. Veritas doesn't execute them in v1. | P0 |
 | R-BUD-7 | Dense, Actual-like table mode toggle. | P1 |
 

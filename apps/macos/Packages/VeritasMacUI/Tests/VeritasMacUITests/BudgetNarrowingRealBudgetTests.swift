@@ -85,6 +85,7 @@ struct BudgetNarrowingRealBudgetTests {
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let (library, panels) = RealBudgets.library(in: budgets)
 		let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
+		workspace.chooseMonthCount(nil)
 		let edited = try RealBudgets.actualZip(RealBudgets.fixture("all-features"), editedWith: shape.sql, in: budgets)
 		await workspace.importActualZip(edited)
 		try #require(workspace.phase == .open)

@@ -34,9 +34,9 @@ struct BudgetMonthCountTests {
 		#expect((1...6).map(BudgetMonthCount.focusIndex) == [0, 0, 1, 1, 2, 2])
 	}
 
-	@Test func theChoiceIsRememberedAndAutoForgetsIt() {
+	@Test func oneMonthUntilSomeonePicksAndAutoIsRemembered() {
 		let defaults = InMemoryDefaults()
-		#expect(BudgetMonthCount.chosen(defaults: defaults) == nil)
+		#expect(BudgetMonthCount.chosen(defaults: defaults) == 1)
 		BudgetMonthCount.choose(4, defaults: defaults)
 		#expect(BudgetMonthCount.chosen(defaults: defaults) == 4)
 		BudgetMonthCount.choose(9, defaults: defaults)
@@ -57,6 +57,7 @@ struct BudgetMonthsTests {
 
 	init() {
 		session.echoesMonth = true
+		BudgetMonthCount.choose(nil, defaults: preferences)
 	}
 
 	private func workspace() async -> WorkspaceModel {

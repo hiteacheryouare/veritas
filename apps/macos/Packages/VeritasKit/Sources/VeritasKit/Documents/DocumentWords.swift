@@ -21,15 +21,19 @@ public enum DocumentWords {
 	}
 
 	public static func damagedImport(_ name: String) -> String {
-		"We can't save \(name) because the imported budget failed its integrity check."
+		"We didn't save \(name) because the file you're importing is damaged. Export it again from the app it came from, then import the new file."
 	}
 
 	public static func notTrashed(_ name: String) -> String {
-		"\(name).veritas can't be found, so it wasn't moved to the Trash."
+		"We can't find \(name).veritas, so we didn't move it to the Trash. If it's on a drive that isn't connected, connect it and try again."
 	}
 
 	public static func inTrash(_ name: String) -> String {
 		"\(name).veritas is in the Trash, so we stopped saving to it."
+	}
+
+	public static func notPutBack(_ name: String) -> String {
+		"We couldn't put \(name).veritas back where it was. Drag it out of the Trash in Finder, or save the budget somewhere else."
 	}
 
 	public static func openInTrash(_ name: String) -> String {
@@ -37,7 +41,7 @@ public enum DocumentWords {
 	}
 
 	public static func notDownloaded(_ name: String) -> String {
-		"\(name) hasn't finished downloading."
+		"\(name) hasn't finished downloading. Open it again once it has."
 	}
 
 	public static func refused(_ name: String, reason: String) -> String {
@@ -45,17 +49,58 @@ public enum DocumentWords {
 	}
 
 	public static func missing(_ name: String) -> String {
-		"We can't find \(name).veritas. It may have been moved or deleted."
+		"We can't find \(name).veritas. It may have been moved or deleted. If it's on a drive that isn't connected, connect it and open the budget again."
 	}
 
 	public static func missingWhileOpen(_ name: String) -> String {
 		"\(name).veritas and its folder are gone, so we can't save it there."
 	}
 
-	public static let saveElsewhere = "Save As…"
-
 	public static func saveFailed(_ name: String, problem: String) -> String {
 		"We couldn't save \(name). \(problem)"
+	}
+
+	static let notWritten = "We couldn't write to the file. Check that the disk has space, then try again."
+
+	/// The full-window takeover for a problem that can lose work (design/layouts.md §12).
+	public enum Trouble {
+		public static func title(_ notice: DocumentNotice) -> String {
+			switch notice {
+			case .inTrash(let name): "\(name) is in the Trash"
+			case .missing(let name): "We can't find \(name)"
+			default: "We can't save this budget"
+			}
+		}
+
+		public static func message(_ notice: DocumentNotice) -> String {
+			switch notice {
+			case .inTrash(let name): "We stopped saving to \(name).veritas when it went to the Trash. Put it back, or save the budget somewhere else."
+			case .missing(let name): "The folder \(name).veritas was in is missing too, so it may be on a drive that isn't connected. Connect the drive and try again, or save the budget somewhere else."
+			case .saveFailed(_, let problem): problem
+			default: notice.message
+			}
+		}
+
+		public static let safe = "Every change you've made is in the copy we keep on this Mac."
+
+		/// `lastSaved` is nil when nothing was saved yet, `changes` when the count isn't known.
+		public static func risk(lastSaved: Date?, changes: Int?, now: Date = Date()) -> String {
+			let since = lastSaved.map { " made since \(moment($0, now: now))" } ?? ""
+			guard let changes else { return "The file may be missing changes\(since)." }
+			if changes == 0 { return "The file has everything so far, but we can't save anything new to it." }
+			return changes == 1 ? "The file is missing 1 change\(since)." : "The file is missing \(changes.formatted()) changes\(since)."
+		}
+
+		public static let tryAgain = "Try Again"
+		public static func triedAgain(_ date: Date) -> String { "We tried again at \(date.formatted(date: .omitted, time: .shortened)) and still couldn't save." }
+		public static let putBack = "Put Back"
+		public static let saveElsewhere = "Save Somewhere Else…"
+		public static let close = "Close Budget"
+		public static let closeTitle = "Close this budget with unsaved changes?"
+		public static let closeMessage = "Your changes stay in the copy we keep on this Mac, and we'll save them to the file the next time you open this budget. If the file is missing or in the Trash, you'll need to bring it back first."
+		public static let clearedTitle = "Saving works again"
+		public static let clearedMessage = "The file has every change you've made."
+		public static let carryOn = "Continue"
 	}
 
 	public static let stillOpen = "You can remove this budget once you close its window."
@@ -69,7 +114,7 @@ public enum DocumentWords {
 	}
 
 	public static func saveAsChanged(_ file: String) -> String {
-		"\(file) changed while we were saving, so we didn't save over it. Choose Save As again."
+		"\(file) changed while we were saving, so we didn't save over it. Save it again, or choose another name."
 	}
 
 	public static let backupWhileOpenElsewhere = "Another Mac has this budget open. Back it up from that Mac."

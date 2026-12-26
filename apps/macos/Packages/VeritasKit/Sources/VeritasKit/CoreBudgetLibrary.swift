@@ -688,7 +688,7 @@ extension CoreBudgetLibrary {
 			seen = nil
 		}
 		await link.saver.move(to: url, seen: seen) { Self.isVersion($0, of: binding) }
-		await link.autosave.carryUnsaved()
+		await link.autosave.carryUnsaved(uncounted: false)
 		let outcome = await link.autosave.saveNow()
 		if case .failed = outcome { await link.saver.stayPut() }
 		await core.refreshDocumentState()

@@ -31,7 +31,13 @@ struct CloseUndoToastMoneyTests {
 			let laterBefore = try #require(await workspace.budgetMonth(later))
 			let toasts = ToastCenter.held()
 
-			try #require(await goals.close(funded, releaseTo: J.groceries, alsoMoveLater: true))
+			let closer = goals.closer(for: funded)
+			await closer.open()
+			closer.setPlace(BudgetPlace(categoryId: J.groceries), for: try #require(closer.rows.first).id)
+			closer.movesLater = true
+			await closer.refresh()
+			#expect(closer.laterPlace == BudgetPlace(categoryId: J.groceries), "later months follow the one row")
+			try #require(await closer.save())
 			toasts.offerUndo("Closed \(funded.name)", in: workspace)
 			let laterClosed = try #require(await workspace.budgetMonth(later))
 			#expect(laterClosed != laterBefore, "the close moved next month's budget too")

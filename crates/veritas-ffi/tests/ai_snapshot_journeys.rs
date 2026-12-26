@@ -24,6 +24,11 @@ use veritas_ffi::{
 	SplitLineDraft, TransactionDraft, ai_snapshot_defaults,
 };
 
+#[path = "support/closing.rs"]
+mod closing;
+
+use closing::close_goal;
+
 const TODAY: &str = "2026-11-13";
 const AS_OF: &str = "2026-11-13T14:02:11Z";
 
@@ -662,11 +667,7 @@ fn goals_carry_the_agreed_fields_and_a_closed_goal_is_identity_only() {
 	add_goal(&session, "Open goal", Some("2027-03-01"));
 	let closing = add_goal(&session, "Closed goal", None);
 	session
-		.perform(Command::CloseGoal {
-			goal_id: closing,
-			release_to_category_id: None,
-			also_move_later: false,
-		})
+		.perform(close_goal(&session, TODAY, &closing, None, false))
 		.unwrap();
 	let document = json(&snapshot(&session, ai_snapshot_defaults()));
 	let goals = document["goals"].as_array().unwrap();
@@ -1325,11 +1326,7 @@ fn an_archived_category_and_a_closed_goals_category_carry_their_flags() {
 		})
 		.unwrap();
 	session
-		.perform(Command::CloseGoal {
-			goal_id: goal,
-			release_to_category_id: None,
-			also_move_later: false,
-		})
+		.perform(close_goal(&session, TODAY, &goal, None, false))
 		.unwrap();
 	categorized_row(&session, &ids.account, "2026-11-05", -500, Some(&category));
 	session

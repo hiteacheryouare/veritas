@@ -1,12 +1,10 @@
-use veritas_domain::{BudgetData, CoreError, GoalId, Money, YearMonth};
-use veritas_engine::{Envelope, EnvelopeSheet};
+use veritas_domain::{BudgetData, CoreError, Money, YearMonth};
+use veritas_engine::EnvelopeSheet;
 use veritas_reports::Classification;
-use veritas_session::goals::{
-	self, ClosePreview, GoalPace as CorePace, GoalState as CoreState, GoalView,
-};
+use veritas_session::goals::{self, GoalPace as CorePace, GoalState as CoreState, GoalView};
 
 use crate::Month;
-use crate::budget::{MoneyTone, envelope};
+use crate::budget::MoneyTone;
 
 /// What a goal card shows (DEBT-8, D66).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -101,19 +99,6 @@ pub struct GoalList {
 	pub old_scale_notice: Option<String>,
 }
 
-/// What closing a goal will do, for the confirmation sheet (DEBT-8.3).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GoalClosePreview {
-	/// Moved from the goal to the destination this month. Negative when the
-	/// goal is overspent and the destination covers it.
-	pub leftover: i64,
-	/// Budget in later months, for the unchecked "Also move those to …".
-	pub later_budget: Vec<MonthAmount>,
-	/// The destination's available this month after closing, or To Budget's.
-	/// Negative means "{destination} will be $X over" (GOAL-3, GOAL-8).
-	pub destination_available_after: i64,
-}
-
 pub(crate) fn goal_list(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
@@ -125,25 +110,6 @@ pub(crate) fn goal_list(
 			.map(summary)
 			.collect(),
 		old_scale_notice: veritas_session::amount_scale::old_scale_notice(data),
-	})
-}
-
-pub(crate) fn close_preview(
-	data: &BudgetData,
-	sheet: &EnvelopeSheet,
-	goal_id: &str,
-	release_to_category_id: &Option<String>,
-) -> Result<GoalClosePreview, CoreError> {
-	let release_to: Envelope = envelope(release_to_category_id);
-	let ClosePreview {
-		leftover,
-		later_budget,
-		destination_after,
-	} = goals::close_preview(data, sheet, &GoalId::new(goal_id), &release_to)?;
-	Ok(GoalClosePreview {
-		leftover: leftover.minor(),
-		later_budget: month_amounts(later_budget),
-		destination_available_after: destination_after.minor(),
 	})
 }
 
@@ -212,7 +178,7 @@ fn summary(view: GoalView) -> GoalSummary {
 	}
 }
 
-fn month_amounts(amounts: Vec<(YearMonth, Money)>) -> Vec<MonthAmount> {
+pub(crate) fn month_amounts(amounts: Vec<(YearMonth, Money)>) -> Vec<MonthAmount> {
 	amounts
 		.into_iter()
 		.map(|(month, amount)| MonthAmount {

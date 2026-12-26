@@ -64,6 +64,7 @@ struct DeleteMovingHistorySheet: View {
 	@State private var destination: String?
 	@State private var destinationBucket: (id: String, bucket: String?)?
 	@State private var understood = false
+	@State private var closedWarning: String?
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -84,8 +85,8 @@ struct DeleteMovingHistorySheet: View {
 					.accessibilityIdentifier("deleteMoving.destination")
 				}
 			}
-			if let warning = taxWarning {
-				Notice(.warning, warning)
+			if let warning = taxWarning, warning != closedWarning {
+				Notice(.warning, warning) { closedWarning = warning }
 					.accessibilityIdentifier("deleteMoving.taxWarning")
 			}
 			Toggle("Delete \(envelope.name) for good", isOn: $understood)

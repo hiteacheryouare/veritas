@@ -1,0 +1,27 @@
+import SwiftUI
+import VeritasDesign
+
+/// Every page's order and spacing (design/system.md §14): the summary, one line of help for
+/// newcomers, then the sections.
+struct PageScaffold<Summary: View, Sections: View>: View {
+	var explainer: String?
+	@ViewBuilder let summary: Summary
+	@ViewBuilder let sections: Sections
+
+	var body: some View {
+		ScrollView {
+			VStack(alignment: .leading, spacing: Spacing.s6) {
+				VStack(alignment: .leading, spacing: Spacing.s3) {
+					summary
+					if let explainer { Explainer(explainer) }
+				}
+				sections
+			}
+			.padding(.top, Spacing.s4)
+			.padding(.horizontal, Spacing.s5)
+			.padding(.bottom, Spacing.s6)
+			.frame(maxWidth: .infinity, alignment: .leading)
+		}
+		.background(.surfaceWindow)
+	}
+}
