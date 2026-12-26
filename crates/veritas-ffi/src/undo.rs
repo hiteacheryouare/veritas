@@ -153,8 +153,8 @@ impl Command {
 
 			Command::CreateCustomReport { .. } => UndoName::CreateReport,
 			Command::SaveCustomReport { .. } => UndoName::SaveReport,
-			Command::AddWidget { .. } => UndoName::AddWidget,
-			Command::PlaceWidget { .. } => UndoName::MoveWidget,
+			Command::AddWidget { .. } | Command::DuplicateWidget { .. } => UndoName::AddWidget,
+			Command::PlaceWidget { .. } | Command::MoveWidgetToPage { .. } => UndoName::MoveWidget,
 			Command::RemoveWidget { .. } => UndoName::RemoveWidget,
 			Command::SetWidgetConfig { .. } => UndoName::ConfigureWidget,
 			Command::CreateDashboard { .. } => UndoName::CreateDashboard,

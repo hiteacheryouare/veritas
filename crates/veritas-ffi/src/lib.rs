@@ -23,6 +23,7 @@ mod migration;
 mod money;
 mod monte_carlo;
 mod off_budget_flip;
+mod own_cards;
 mod paycheck_bill;
 mod proposals;
 mod records;
@@ -94,15 +95,15 @@ pub use custom_reports::{
 };
 pub use dashboards::{
 	AgeGranularity, AgePoint, AgeTrend, BudgetAnalysisPoint, CalendarCardMonth, CalendarDayCell,
-	CrossoverCardPoint, DashboardPage, DashboardWidget, ForecastCardContributor,
+	CardFilters, CrossoverCardPoint, DashboardPage, DashboardWidget, ForecastCardContributor,
 	ForecastCardContributorRest, ForecastCardContributorSide, ForecastCardContributors,
 	ForecastCardGranularity, ForecastCardLine, ForecastCardPoint, ForecastCardSource,
 	ForecastLineConfig, FormulaError, FormulaErrorKind, FormulaFontSize, FormulaValue,
 	MonteCarloCardPoint, MonteCarloLumpSum, MonteCarloLumpSumWarning, MonteCarloPotChoice,
 	MonteCarloSettings, NetWorthCardInterval, NetWorthCardPoint, NetWorthCardSeries,
 	SankeyCardColor, SankeyCardLink, SankeyCardMode, SankeyCardNode, SankeyFolded, SankeyLabel,
-	SpendingCardDay, SpendingCardMode, WidgetConfig, WidgetRange, WidgetTimeFrame, WidgetView,
-	monte_carlo_lump_sum_warning,
+	SpendingAverage, SpendingCardDay, SpendingCardMode, SpendingSettings, WidgetConfig,
+	WidgetControls, WidgetRange, WidgetTimeFrame, WidgetView, monte_carlo_lump_sum_warning,
 };
 pub use documents::{
 	DocumentCheck, DocumentHeader, document_transaction_count, read_document_header,
@@ -150,6 +151,11 @@ pub use monte_carlo::{
 };
 pub use off_budget_flip::{
 	FlipOutcome, FlipReport, OffBudgetFlipChange, OffBudgetFlipEffect, OffBudgetFlipPreview,
+};
+pub use own_cards::{
+	BillsMonthCard, CardAccount, CardChange, CardDates, CardEnvelope, CardFigure, CardLine,
+	CardLoan, CardPeriod, CardUncounted, DebtPaydownCard, EnvelopeSorting, GoalsProgressCard,
+	MoneyWentCard, NetProfitCard,
 };
 pub use paycheck_bill::{DepositCadence, PaycheckDates, paycheck_dates};
 pub use proposals::{

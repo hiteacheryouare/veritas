@@ -13,6 +13,7 @@ use veritas_session::register::{self, Filter, Scope};
 
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::{civil_date, year_month};
+use crate::own_cards::CardLine;
 use crate::session::{Core, Session};
 use crate::{FfiError, Month};
 
@@ -251,6 +252,12 @@ pub enum ReportDrill {
 		first: String,
 		last: String,
 		line: EquityLine,
+	},
+	/// v80, RC-1.6: a line of one of Veritas's own cards, over its dates.
+	Card {
+		first: String,
+		last: String,
+		line: CardLine,
 	},
 }
 
@@ -717,6 +724,9 @@ fn drill_rows(
 				EquityLine::UnpairedTransfers => equity.unpaired_transfers.rows,
 				EquityLine::InTransit => equity.in_transit.rows,
 			})
+		}
+		ReportDrill::Card { first, last, line } => {
+			reports::card_rows(budget, classification, period(first, last)?, &line.into())
 		}
 		ReportDrill::SankeyNode { first, last, node } => {
 			let sankey = reports::sankey(budget, classification, period(first, last)?)?;

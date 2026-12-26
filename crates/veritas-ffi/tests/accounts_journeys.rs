@@ -2303,7 +2303,7 @@ fn dashboards_and_custom_reports_pin_the_shells_local_date_too() {
 	] {
 		match pin {
 			"dashboards" => {
-				block_on(session.dashboards(local.to_owned(), CancelToken::new())).unwrap();
+				block_on(session.dashboards(local.to_owned(), 1, CancelToken::new())).unwrap();
 			}
 			"customReport" => {
 				block_on(session.custom_report(

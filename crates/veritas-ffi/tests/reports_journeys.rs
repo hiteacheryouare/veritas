@@ -163,7 +163,7 @@ fn screens(session: &Session) -> Screens {
 		owners_equity: block_on(session.owners_equity(first.clone(), last.clone(), token()))
 			.unwrap(),
 		tax: block_on(session.tax_summary(2026, token())).unwrap(),
-		dashboards: block_on(session.dashboards(TODAY.to_owned(), token())).unwrap(),
+		dashboards: block_on(session.dashboards(TODAY.to_owned(), 1, token())).unwrap(),
 		expenses: block_on(session.report_transactions(
 			ReportDrill::NetProfit {
 				first,
@@ -937,7 +937,7 @@ fn table(dump: &serde_json::Value, name: &str) -> Vec<serde_json::Map<String, se
 }
 
 fn frame(session: &Session, id: &str) -> (i64, i64, i64, i64) {
-	let pages = block_on(session.dashboards(TODAY.to_owned(), CancelToken::new())).unwrap();
+	let pages = block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new())).unwrap();
 	let widget = pages
 		.iter()
 		.flat_map(|p| &p.widgets)
@@ -947,7 +947,7 @@ fn frame(session: &Session, id: &str) -> (i64, i64, i64, i64) {
 }
 
 fn widget_name(session: &Session, id: &str) -> Option<String> {
-	block_on(session.dashboards(TODAY.to_owned(), CancelToken::new()))
+	block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new()))
 		.unwrap()
 		.into_iter()
 		.flat_map(|p| p.widgets)

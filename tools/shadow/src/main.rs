@@ -555,7 +555,7 @@ fn widgets(
 ) -> Checked<bool> {
 	const CHECK: &str = "widgets";
 	let today = &oracle.today;
-	let pages = block_on(session.dashboards(today.clone(), CancelToken::new()))
+	let pages = block_on(session.dashboards(today.clone(), 1, CancelToken::new()))
 		.map_err(|_| Stopped(CHECK))?;
 	let metas: std::collections::BTreeMap<String, Value> = dump["tables"]["dashboard"]["rows"]
 		.as_array()

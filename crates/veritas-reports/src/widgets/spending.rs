@@ -14,6 +14,7 @@ use crate::category_filter::{Candidate, CategoryFilter};
 use crate::custom_report::Interval;
 use crate::json::Json;
 use crate::report_query::{day, query_rows};
+use crate::widget_meta::{AverageWindow, average_window};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpendingMode {
@@ -125,21 +126,14 @@ fn average_months(
 	meta: Option<&Json>,
 	compare: YearMonth,
 ) -> Result<Option<(YearMonth, YearMonth)>, CoreError> {
-	let range = meta.and_then(|meta| meta.get("averageRange"));
-	let field = |key: &str| range.and_then(|range| range.get(key));
 	let last = compare.offset(-1)?;
-	let first = match field("mode").and_then(Json::as_str) {
-		Some("last-n-months") => {
-			let count = match field("months").and_then(Json::as_i64) {
-				Some(6) => 6,
-				Some(12) => 12,
-				_ => 3,
-			};
+	let first = match average_window(meta) {
+		AverageWindow::LastMonths(count) => {
+			let count = i32::try_from(count).map_err(|_| CoreError::Overflow)?;
 			Some(compare.offset(-count)?)
 		}
-		Some("year-to-date") => Some(YearMonth::new(compare.year(), 1)?),
-		Some("all-time") => earliest_transaction(budget).map(month_of).transpose()?,
-		_ => Some(compare.offset(-3)?),
+		AverageWindow::YearToDate => Some(YearMonth::new(compare.year(), 1)?),
+		AverageWindow::AllTime => earliest_transaction(budget).map(month_of).transpose()?,
 	};
 	Ok(first
 		.filter(|first| *first <= last)

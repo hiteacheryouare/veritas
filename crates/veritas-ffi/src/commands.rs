@@ -471,7 +471,9 @@ pub enum Command {
 		settings: CustomReportSettings,
 	},
 	/// Moves or resizes a dashboard widget, clamped to Actual's 12-column
-	/// grid and the type's minimum size. Nothing else about it changes.
+	/// grid and the type's minimum size. Nothing else about it changes. Since
+	/// v80 a `y` below zero puts an Actual card above Veritas's own, which
+	/// moves the rest of the page down.
 	PlaceWidget {
 		widget_id: String,
 		x: i64,
@@ -550,7 +552,8 @@ pub enum Command {
 		transaction_ids: Vec<String>,
 	},
 	/// A new widget of Actual's `kind` on a dashboard, framed like
-	/// `PlaceWidget`. Its id comes back in the `Change`.
+	/// `PlaceWidget`. Its id comes back in the `Change`: a `widget`, or since
+	/// v80 a `reportCard` for one of Veritas's own kinds.
 	AddWidget {
 		page_id: String,
 		kind: String,
@@ -562,6 +565,16 @@ pub enum Command {
 	},
 	RemoveWidget {
 		widget_id: String,
+	},
+	/// v80. A second card with the same settings, under everything on its
+	/// page. Its id comes back in the `Change`.
+	DuplicateWidget {
+		widget_id: String,
+	},
+	/// v80. Puts the card under everything on another page.
+	MoveWidgetToPage {
+		widget_id: String,
+		page_id: String,
 	},
 	/// Writes only the settings that changed; keys Veritas doesn't show keep
 	/// their stored text.
@@ -1702,7 +1715,11 @@ impl Command {
 				height,
 				config,
 			} => dashboards::add_widget(data, page_id, kind, (*x, *y, *width, *height), config),
-			Command::RemoveWidget { widget_id } => reports::remove_widget(data, widget_id),
+			Command::RemoveWidget { widget_id } => dashboards::remove_widget(data, widget_id),
+			Command::DuplicateWidget { widget_id } => dashboards::duplicate_widget(data, widget_id),
+			Command::MoveWidgetToPage { widget_id, page_id } => {
+				reports::move_card_to_page(data, widget_id, page_id)
+			}
 			Command::SetWidgetConfig { widget_id, config } => {
 				dashboards::set_widget_config(data, widget_id, config)
 			}

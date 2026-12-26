@@ -98,7 +98,7 @@ fn the_dashboard_with_every_native_card_meets_r_perf_4_on_perf_100k() {
 		std::thread::sleep(Duration::from_millis(20));
 	}
 	let today = "2026-10-31".to_owned();
-	let pages = block_on(session.dashboards(today.clone(), CancelToken::new())).unwrap();
+	let pages = block_on(session.dashboards(today.clone(), 1, CancelToken::new())).unwrap();
 	let page = pages[0].id.clone();
 	let month = session
 		.budget_month(
@@ -140,7 +140,7 @@ fn the_dashboard_with_every_native_card_meets_r_perf_4_on_perf_100k() {
 		},
 	];
 	let draw = || {
-		block_on(session.dashboards(today.clone(), CancelToken::new())).unwrap();
+		block_on(session.dashboards(today.clone(), 1, CancelToken::new())).unwrap();
 	};
 	draw();
 	let mut previous = fastest(|| {}, draw);
@@ -195,6 +195,8 @@ fn the_dashboard_with_every_native_card_meets_r_perf_4_on_perf_100k() {
 					forecast_account_names: Vec::new(),
 					forecast_max_lines: 4,
 					monte_carlo: None,
+					period: None,
+					spending: None,
 				},
 			})
 			.unwrap();
@@ -224,7 +226,7 @@ fn the_dashboard_with_every_native_card_meets_r_perf_4_on_perf_100k() {
 			.unwrap();
 	};
 	let show = || {
-		let pages = block_on(session.dashboards(today.clone(), CancelToken::new())).unwrap();
+		let pages = block_on(session.dashboards(today.clone(), 1, CancelToken::new())).unwrap();
 		let drawn = pages
 			.iter()
 			.flat_map(|p| &p.widgets)
@@ -251,7 +253,7 @@ fn the_dashboard_with_every_native_card_meets_r_perf_4_on_perf_100k() {
 	show();
 	let warm = fastest(|| {}, show);
 	let after_edit = fastest(&mut edit, show);
-	let cards: usize = block_on(session.dashboards(today.clone(), CancelToken::new()))
+	let cards: usize = block_on(session.dashboards(today.clone(), 1, CancelToken::new()))
 		.unwrap()
 		.iter()
 		.map(|p| p.widgets.len())

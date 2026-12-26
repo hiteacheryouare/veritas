@@ -12,6 +12,7 @@ mod dashboard;
 mod filter;
 mod json;
 mod net_profit;
+mod own_cards;
 mod period;
 mod placement;
 mod report_cards;
@@ -33,13 +34,19 @@ pub use classify::{
 };
 pub use custom_report::{BalanceType, CustomReport, GroupBy, Interval, SortBy};
 pub use dashboard::{
-	Dashboard, DashboardWidget, GRID_COLUMNS, WidgetContent, WidgetType, dashboards, place_widget,
+	Dashboard, DashboardWidget, GRID_COLUMNS, WidgetContent, WidgetType, dashboard_widget,
+	dashboards, place_widget,
 };
 pub use filter::TransactionFilter;
 pub use json::Json;
 pub use net_profit::{
 	CategoryLabels, CategoryLine, GroupLine, Line, NetProfit, Section, group_lines, is_unreviewed,
 	labels as category_labels, net_profit,
+};
+pub use own_cards::{
+	add_own_card, duplicate_card, live_own_card, make_room_above, move_card_to_page,
+	own_card_minimum_size, own_card_type, own_card_with, own_cards, parse_own_card_type,
+	place_own_card, remove_own_card, set_own_card,
 };
 pub use period::{Period, months};
 pub use placement::{Placement, PlacementRule, placement};
@@ -69,9 +76,10 @@ pub use tax::{
 	extract_tags, row_text, summary_csv, tax_summary,
 };
 pub use widget_meta::{
-	DEFAULT_MARKDOWN, ForecastLineSetting, TimeFrame, WidgetSettings, add_widget, check_conditions,
-	condition, create_page, delete_page, live_widget, move_page, parse_meta, read_settings,
-	remove_widget, rename_page, set_widget_settings, write_settings,
+	AverageWindow, DEFAULT_MARKDOWN, FilterScope, ForecastLineSetting, SpendingDates, TimeFrame,
+	WidgetControls, WidgetSettings, add_widget, check_conditions, condition, create_page,
+	default_markdown_meta, delete_page, live_widget, move_page, parse_meta, read_settings,
+	remove_widget, rename_page, set_widget_settings, widget_controls, write_settings,
 };
 pub use widgets::{
 	AgeOfMoney, AgePoint, BalanceForecastCard, BudgetAnalysis, BudgetAnalysisMonth,

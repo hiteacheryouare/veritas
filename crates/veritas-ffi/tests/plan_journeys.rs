@@ -1401,7 +1401,7 @@ fn deleting_a_dashboard_snapshots_the_budget_first() {
 	let scratch = Scratch::new("delete-dashboard");
 	let session = import_all_features(&scratch, TODAY);
 	let pages = |session: &Session| {
-		block_on(session.dashboards(TODAY.to_owned(), CancelToken::new()))
+		block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new()))
 			.unwrap()
 			.into_iter()
 			.map(|page| {

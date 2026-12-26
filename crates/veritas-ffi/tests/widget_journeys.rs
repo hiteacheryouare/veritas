@@ -140,7 +140,7 @@ fn created(change: &Change, kind: EntityKind) -> String {
 }
 
 fn dashboards(session: &Session, today: &str) -> Vec<DashboardPage> {
-	block_on(session.dashboards(today.to_owned(), CancelToken::new())).unwrap()
+	block_on(session.dashboards(today.to_owned(), 1, CancelToken::new())).unwrap()
 }
 
 fn widget<'a>(pages: &'a [DashboardPage], id: &str) -> &'a DashboardWidget {
@@ -169,6 +169,8 @@ fn blank() -> WidgetConfig {
 		forecast_account_names: Vec::new(),
 		forecast_max_lines: 4,
 		monte_carlo: None,
+		period: None,
+		spending: None,
 	}
 }
 
@@ -1464,6 +1466,8 @@ fn every_dashboard_edit_is_one_undo_step_and_survives_redo_and_a_reopen() {
 			forecast_account_names: Vec::new(),
 			forecast_max_lines: 4,
 			monte_carlo: None,
+			period: None,
+			spending: None,
 			..blank()
 		},
 	});

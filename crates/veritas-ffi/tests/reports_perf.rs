@@ -195,7 +195,7 @@ fn reports_on_perf_100k_meet_r_perf_4_right_after_an_edit() {
 			block_on(session.tax_summary(year, token())).unwrap();
 		});
 		time("dashboards", TYPICAL, &|| {
-			block_on(session.dashboards(today.clone(), token())).unwrap();
+			block_on(session.dashboards(today.clone(), 1, token())).unwrap();
 		});
 		time("Sankey, a year", YEAR_SANKEY, &|| {
 			block_on(session.sankey(first.clone(), last.clone(), token())).unwrap();

@@ -106,7 +106,7 @@ fn created(change: &Change, kind: EntityKind) -> String {
 }
 
 fn dashboards(session: &Session) -> Vec<DashboardPage> {
-	block_on(session.dashboards(TODAY.to_owned(), CancelToken::new())).unwrap()
+	block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new())).unwrap()
 }
 
 fn widget(pages: &[DashboardPage], id: &str) -> DashboardWidget {
@@ -136,6 +136,8 @@ fn blank() -> WidgetConfig {
 		forecast_account_names: Vec::new(),
 		forecast_max_lines: 4,
 		monte_carlo: None,
+		period: None,
+		spending: None,
 	}
 }
 
@@ -517,6 +519,8 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 			forecast_account_names: Vec::new(),
 			forecast_max_lines: 4,
 			monte_carlo: None,
+			period: None,
+			spending: None,
 			..blank()
 		},
 		json!({"id": SPENDING_REPORT}),
