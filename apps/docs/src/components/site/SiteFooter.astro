@@ -1,44 +1,56 @@
 ---
-import coinSvg from "../../../../../design/brand/svg/coin.svg?raw";
+import lockupSvg from "../../../../../design/brand/svg/lockup-horizontal.svg?raw";
+import lattice from "../../../../../design/brand/lattice/lattice-and-company-white.svg?url";
 import { inlineSvg } from "../../lib/svg.ts";
 import { withBase } from "../../lib/url.ts";
 
-const coin = inlineSvg(coinSvg, { class: "coin", "aria-hidden": "true" });
+const lockup = inlineSvg(lockupSvg, { "aria-hidden": "true" });
 const repo = "https://github.com/hiteacheryouare/veritas";
 
 const columns = [
   {
     title: "Veritas",
     links: [
+      { label: "About", href: withBase("/about/") },
+      { label: "Questions and answers", href: withBase("/faq/") },
       { label: "Download", href: withBase("/download/") },
-      { label: "Privacy", href: withBase("/privacy/") },
       { label: "Source code", href: repo },
-      { label: "Report a problem", href: `${repo}/issues/new` },
     ],
   },
   {
-    title: "Guide",
+    title: "Help",
     links: [
+      { label: "The guide", href: withBase("/guide/") },
       { label: "Set up your first budget", href: withBase("/guide/getting-started/") },
-      { label: "Budget a month", href: withBase("/guide/budget-a-month/") },
-      { label: "Import from Actual Budget", href: withBase("/guide/import-from-actual/") },
       { label: "Keyboard shortcuts", href: withBase("/guide/keyboard-shortcuts/") },
       { label: "Troubleshooting", href: withBase("/guide/troubleshooting/") },
+      { label: "Report a problem", href: `${repo}/issues/new` },
     ],
   },
   {
     title: "Learn",
     links: [
-      { label: "The budget that adds up to zero", href: withBase("/learn/zero-sum-budgeting/") },
+      { label: "What is zero-sum budgeting?", href: withBase("/learn/zero-sum-budgeting/") },
+      { label: "Bills that don't come every month", href: withBase("/learn/bills-that-dont-come-every-month/") },
       { label: "All articles", href: withBase("/learn/") },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { label: "Privacy", href: withBase("/privacy/") },
+      { label: "Licenses and credits", href: withBase("/licenses/") },
     ],
   },
 ];
 ---
 
 <footer class="site-footer">
-  <div class="inner">
-    <a class="mark" href={withBase("/")} aria-label="Veritas home" set:html={coin} />
+  <div class="top">
+    <div class="brand">
+      <a class="lockup" href={withBase("/")} aria-label="Veritas home" set:html={lockup} />
+      <p>A budgeting app for the Mac, for one household's books.</p>
+    </div>
     {columns.map((c) => (
       <nav aria-label={c.title}>
         <h2>{c.title}</h2>
@@ -48,7 +60,12 @@ const columns = [
       </nav>
     ))}
   </div>
-  <p class="fine">Veritas is an independent project and isn't affiliated with Actual Budget, YNAB or Apple.</p>
+  <div class="bottom">
+    <a class="maker" href="https://latticeandcompany.github.io">
+      <img src={lattice} alt="Lattice & Company" width="120" height="41" />
+    </a>
+    <p>© 2026 Lattice & Company, Ryan Mullin and contributors. Veritas is open source under the <a href={withBase("/licenses/#veritas")}>ISC License</a>.</p>
+  </div>
 </footer>
 
 <style lang="scss">
@@ -57,49 +74,76 @@ const columns = [
   .site-footer {
     --focus: var(--mint);
 
-    background: var(--indigo);
+    padding: clamp(3.5rem, 7vw, 5rem) max(1rem, calc((100% - 77.5rem) / 2)) 2.5rem;
+    background: #170e6b;
     color: var(--on-indigo);
-    padding: 3.5rem max(1rem, calc((100% - 77.5rem) / 2)) 2.5rem;
     font-size: 0.98rem;
   }
 
-  .inner {
+  .top {
     display: grid;
-    grid-template-columns: 1fr repeat(3, minmax(0, 13rem));
-    gap: 2rem 3rem;
+    grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr));
+    gap: 2.5rem 2rem;
 
-    @include below(860px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    @include below(560px) { grid-template-columns: 1fr 1fr; }
+    @include below(1000px) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @include below(640px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
-  .mark {
+  .brand {
+    @include below(1000px) { grid-column: 1 / -1; }
+
+    p {
+      max-width: 22ch;
+      margin: 1rem 0 0;
+      color: var(--on-indigo-soft);
+      line-height: 1.45;
+    }
+  }
+
+  .lockup {
+    display: inline-block;
     color: var(--on-indigo);
     line-height: 0;
 
-    @include below(860px) { grid-column: 1 / -1; }
-
-    :global(.coin) { width: 2.5rem; height: 2.5rem; }
+    :global(svg) { height: 1.9rem; width: auto; overflow: visible; }
   }
 
   h2 {
-    margin: 0 0 0.75rem;
+    margin: 0 0 0.85rem;
     font-size: 0.98rem;
     font-weight: 700;
-    letter-spacing: 0;
     line-height: 1.3;
   }
 
   ul { list-style: none; margin: 0; padding: 0; }
-  li + li { margin-top: 0.45rem; }
+  li + li { margin-top: 0.55rem; }
 
   a { color: var(--on-indigo-soft); text-decoration: none; line-height: 1.35; }
   a:hover { color: var(--on-indigo); text-decoration: underline; text-underline-offset: 0.2em; }
 
-  .fine {
-    margin: 3rem 0 0;
-    padding-top: 1.5rem;
+  .bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem 2rem;
+    margin-top: clamp(3rem, 6vw, 4.5rem);
+    padding-top: 1.75rem;
     border-top: 1px solid color-mix(in srgb, var(--on-indigo) 20%, transparent);
-    color: var(--on-indigo-soft);
-    font-size: 0.9rem;
+
+    p {
+      max-width: 52ch;
+      margin: 0;
+      color: var(--on-indigo-soft);
+      font-size: 0.9rem;
+    }
+
+    p a { text-decoration: underline; text-underline-offset: 0.2em; }
+  }
+
+  .maker {
+    line-height: 0;
+
+    img { width: 7.5rem; height: auto; }
   }
 </style>

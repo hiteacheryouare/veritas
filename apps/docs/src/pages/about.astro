@@ -1,0 +1,38 @@
+---
+import { withBase } from "../lib/url.ts";
+import Page from "../layouts/Page.astro";
+
+const repo = "https://github.com/hiteacheryouare/veritas";
+---
+
+<Page title="About | Veritas" description="Veritas is a budgeting app for the Mac that keeps one household's books. Who makes it, and what it holds itself to." current="about">
+  <div class="page-grid">
+    <header class="article-head">
+      <h1>About Veritas</h1>
+      <p class="dek">Veritas is a budgeting app for the Mac that keeps one household's books, from the paycheck that lands on Friday to the report you read in December. It's a Lattice & Company project, made by Ryan Mullin.</p>
+    </header>
+
+    <div class="prose">
+      <h2 id="numbers">The numbers come first</h2>
+      <p>Every amount in your budget, your accounts and your reports is worked out to the cent from what you've recorded. Where a figure is an estimate, such as a bill that changes from month to month or a forecast, the screen says so and shows the range it could fall in.</p>
+
+      <h2 id="yours">Your books stay with you</h2>
+      <p>Veritas has no network access. macOS runs it in the App Sandbox without permission to open an internet connection, so it can't reach your bank, us or anyone else. Each budget is a file you save where you like, there's no account to make, and we don't collect analytics.</p>
+      <p>The one way your numbers can leave your Mac is through you: a file you export, a backup folder that syncs, or an AI app you choose to connect. The <a href={withBase("/privacy/")}>privacy page</a> covers each of them.</p>
+
+      <h2 id="levels">New to budgeting, or not</h2>
+      <p>When you set up your first budget, Veritas asks whether you've budgeted with envelopes before. If it's new to you, the main parts of each screen carry a short explanation and terms get a "What's this?" button. If you've done this for years, the same screens show none of that. You can change the answer any time in Settings.</p>
+      <p>For the ideas behind a budget, <a href={withBase("/learn/")}>Learn</a> explains them from the beginning, and none of it needs Veritas.</p>
+
+      <h2 id="open">Made in the open</h2>
+      <p>The code for the Mac app and for the engine that does its math is on <a href={repo}>GitHub</a>, under the <a href={withBase("/licenses/#veritas")}>ISC License</a>. If something looks wrong, in the app or on this site, <a href={`${repo}/issues/new`}>open an issue</a> and say what you saw.</p>
+
+      <h2 id="when">When you can get it</h2>
+      <p>Veritas isn't out yet. The first release will need a Mac with macOS 27 or later, and the <a href={withBase("/download/")}>download page</a> says what else to have ready.</p>
+    </div>
+  </div>
+</Page>
+
+<style>
+  .page-grid { max-width: 46rem; }
+</style>

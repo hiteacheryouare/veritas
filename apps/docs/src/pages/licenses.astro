@@ -1,0 +1,75 @@
+---
+import Page from "../layouts/Page.astro";
+
+const repo = "https://github.com/hiteacheryouare/veritas";
+const notices = `${repo}/blob/mega/THIRD_PARTY_NOTICES.md`;
+
+const software = [
+  { name: "Actual Budget", license: "MIT License", href: "https://github.com/actualbudget/actual", use: "Parts of the budget math, rules, and report and dashboard calculations are ported from its source." },
+  { name: "recharts", license: "MIT License", href: "https://github.com/recharts/recharts", use: "The value printed under each node of the Sankey report follows its calculation." },
+  { name: "fdlibm, as adapted in V8", license: "the fdlibm notice and the V8 BSD license", href: "https://github.com/v8/v8", use: "The math the Monte Carlo report uses for its random draws." },
+  { name: "Bootstrap Icons", license: "MIT License", href: "https://github.com/twbs/icons", use: "The Veritas coin is drawn after its coin icon." },
+  { name: "rmcp, the Rust MCP SDK", license: "MIT License and Apache License 2.0", href: "https://github.com/modelcontextprotocol/rust-sdk", use: "The helper an AI app talks to when you connect one, along with the smaller crates it brings in, each under a permissive license." },
+];
+
+const site = [
+  { name: "Hanken Grotesk", license: "SIL Open Font License 1.1", href: "https://github.com/marcologous/hanken-grotesk", use: "The typeface of this website." },
+  { name: "Astro", license: "MIT License", href: "https://github.com/withastro/astro", use: "Builds this website into static pages." },
+  { name: "Sass", license: "MIT License", href: "https://github.com/sass/dart-sass", use: "Compiles this website's styles." },
+];
+---
+
+<Page title="Licenses and credits | Veritas" description="The license Veritas is released under, and the open-source software and typefaces it builds on." current="licenses">
+  <div class="page-grid">
+    <header class="article-head">
+      <h1>Licenses and credits</h1>
+      <p class="dek">Veritas is open source under the ISC License, and it builds on other people's open-source work. This page lists each piece and the license it comes under.</p>
+    </header>
+
+    <div class="prose">
+      <h2 id="veritas">Veritas</h2>
+      <p>The Mac app and the engine that does its math are released under the ISC License.</p>
+      <blockquote class="license">
+        <p>Copyright 2026 Lattice & Company, Ryan Mullin, and contributors.</p>
+        <p>Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.</p>
+        <p>THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.</p>
+      </blockquote>
+
+      <h2 id="app">In the app</h2>
+      <dl>
+        {software.map((s) => (
+          <Fragment>
+            <dt><a href={s.href}>{s.name}</a>, {s.license}</dt>
+            <dd>{s.use}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      <p>The full text of every notice is in <a href={notices}>THIRD_PARTY_NOTICES.md</a> in the source, and the app carries the same text as its acknowledgements.</p>
+
+      <h2 id="site">On this website</h2>
+      <dl>
+        {site.map((s) => (
+          <Fragment>
+            <dt><a href={s.href}>{s.name}</a>, {s.license}</dt>
+            <dd>{s.use}</dd>
+          </Fragment>
+        ))}
+      </dl>
+
+      <h2 id="credits">Credits</h2>
+      <p>Every screenshot on this site shows a sample budget made up for the purpose. The households, payees and amounts in them aren't anyone's real money.</p>
+      <p>Apple, Mac, macOS and App Sandbox are trademarks of Apple Inc. Veritas is an independent project and isn't affiliated with Apple, or with the makers of any software listed here.</p>
+    </div>
+  </div>
+</Page>
+
+<style>
+  .page-grid { max-width: 46rem; }
+
+  .license {
+    font-size: 0.95rem;
+    line-height: 1.6;
+  }
+
+  .license p + p { margin-top: 0.9em; }
+</style>

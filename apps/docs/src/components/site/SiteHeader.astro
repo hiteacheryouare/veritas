@@ -4,7 +4,7 @@ import { inlineSvg } from "../../lib/svg.ts";
 import { withBase } from "../../lib/url.ts";
 
 interface Props {
-  current?: "guide" | "learn" | "download" | "privacy";
+  current?: "guide" | "learn" | "about" | "download" | "privacy" | "faq" | "licenses";
   floating?: boolean;
 }
 
@@ -13,6 +13,7 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, { coin: "coin", wordma
 const links = [
   { id: "guide", label: "Guide", href: withBase("/guide/") },
   { id: "learn", label: "Learn", href: withBase("/learn/") },
+  { id: "about", label: "About", href: withBase("/about/"), wide: true },
 ] as const;
 ---
 
@@ -20,7 +21,7 @@ const links = [
   <a class="logo" href={withBase("/")} aria-label="Veritas home" set:html={logo} />
   <nav aria-label="Site">
     {links.map((l) => (
-      <a href={l.href} aria-current={l.id === current ? "true" : undefined}>{l.label}</a>
+      <a href={l.href} class:list={{ wide: "wide" in l }} aria-current={l.id === current ? "true" : undefined}>{l.label}</a>
     ))}
     <a class="get" href={withBase("/download/")} aria-current={current === "download" ? "page" : undefined}>Download</a>
   </nav>
@@ -81,6 +82,8 @@ const links = [
 
     @include below(420px) { gap: 0.25rem 1rem; }
   }
+
+  .wide { @include below(480px) { display: none; } }
 
   a { color: var(--on-indigo-soft); text-decoration: none; }
   a:hover, a[aria-current] { color: var(--on-indigo); }
