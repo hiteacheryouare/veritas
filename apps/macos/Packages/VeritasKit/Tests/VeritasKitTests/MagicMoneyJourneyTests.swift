@@ -71,8 +71,8 @@ struct MagicMoneyJourneyTests {
 		try #require(await workspace.budgetMonth(F.november)).row(id).budgeted
 	}
 
-	private func card(_ model: ProposalsModel, _ id: String) throws -> ProposalCard {
-		try #require(model.detail?.cards.first { $0.changeId == id })
+	private func card(_ model: ProposalsModel, _ id: String) throws -> Suggestion {
+		try #require(model.all.first { $0.card.changeId == id })
 	}
 
 	@Test func aSuggestionFromTheInboxIsDecidedOneChangeAtATimeAndTheSidebarCountsDown() async throws {
@@ -96,24 +96,24 @@ struct MagicMoneyJourneyTests {
 			await model.load()
 			#expect(model.summaries.count == 1)
 			let income = try card(model, "c2")
-			#expect(income.status == .refused(message: "Income categories have no budget to move."))
+			#expect(income.card.status == .refused(message: "Income envelopes don't have a budget, so there's nothing to move."))
 			#expect(!model.canApprove(income), "a move into income has no approve button")
 
 			await model.approve(try card(model, "c1"))
-			#expect(try card(model, "c1").state == .approved)
-			#expect(try card(model, "c3").state == .pending, "approving one change approves only that change")
+			#expect(try card(model, "c1").card.state == .approved)
+			#expect(try card(model, "c3").card.state == .pending, "approving one change approves only that change")
 			#expect(try await budgeted(workspace, F.groceries) == 50_000)
 			#expect(try await budgeted(workspace, F.diningOut) == diningWas)
 			#expect(workspace.pendingProposalChanges == 2)
 			#expect(workspace.overview?.undoName == "Approve Change")
 
-			await model.reject(try card(model, "c3"))
-			#expect(try card(model, "c3").state == .rejected)
+			await model.dismiss(try card(model, "c3"))
+			#expect(try card(model, "c3").card.state == .rejected)
 			#expect(try await budgeted(workspace, F.diningOut) == diningWas, "dismissing changes nothing")
 			#expect(workspace.pendingProposalChanges == 1)
 			#expect(workspace.overview?.undoName == "Dismiss Change")
 
-			await model.reject(income)
+			await model.dismiss(income)
 			#expect(workspace.pendingProposalChanges == 0, "the count in the sidebar is gone once every change is decided")
 
 			await workspace.undo()
@@ -161,16 +161,16 @@ struct MagicMoneyJourneyTests {
 			let model = ProposalsModel(workspace: workspace, pasteboard: pasteboard)
 			await model.paste()
 			let card = try card(model, "c1")
-			#expect(!card.stale.isEmpty)
+			#expect(!card.card.stale.isEmpty)
 			let firstTitle = model.approveTitle(card)
 
 			await model.approve(card)
-			#expect(try self.card(model, "c1").state == .pending, "the first click on an out-of-date change applies nothing")
+			#expect(try self.card(model, "c1").card.state == .pending, "the first click on an out-of-date change applies nothing")
 			let second = try self.card(model, "c1")
 			#expect(model.approveTitle(second) == "Approve Anyway", "was \(firstTitle), now \(model.approveTitle(second))")
 
 			await model.approve(second)
-			#expect(try self.card(model, "c1").state == .approved)
+			#expect(try self.card(model, "c1").card.state == .approved)
 			#expect(try await budgeted(workspace, F.groceries) == 50_000)
 		}
 	}

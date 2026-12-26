@@ -116,7 +116,10 @@ Ryan opens Veritas on his Mac. The window is open and interactive before he can 
   - In December, **Wrapped** plays a card story of his year.
   - **Statements** produces a Balance Sheet, Income Statement, Statement of Owner's Equity and Cash Flow statement for "Ryan Holdings, LLC (Unaudited. Obviously.)" as a PDF.
   - **Tax summary** exports the year's tax-tagged categories as PDF and CSV for TurboTax or an accountant.
-- **Optional on-device AI.** Off by default. When enabled, he can ask "how much did I spend on takeout this summer vs last?" and Wrapped gets narrated. Nothing leaves the Mac.
+- **Magic Money.** Off by default. Ryan connects an AI app he already uses, after Veritas tells him what it can read, and asks it "where did last month's grocery money go?"
+  - Every change the AI app suggests waits as its own card in Suggestions. Nothing in the budget changes until he approves it.
+  - For an AI chat that can't connect, he copies a snapshot of the budget into it and pastes the reply back.
+  - Veritas has no AI of its own and stays offline. What the AI app reads may go to the company that runs it.
 - **Backups.** Without thinking about it, Ryan gets rolling local snapshots, plus an automatic Actual-format `.zip` written to his OneDrive folder on a schedule. That replaces his manual backup ritual. **Export to Actual** is one menu item.
 
 ---
@@ -408,7 +411,6 @@ Fixtures:
   - **AppKit `NSTableView`** (wrapped) for the register and the dense budget view, where SwiftUI `List` can't hit R-PERF-3.
   - Swift Charts for standard charts. A custom `Canvas` for the Sankey and the statement layouts.
   - `ImageRenderer`/PDFKit for PDF and image export.
-  - Foundation Models framework for R-AI.
   - Minimum **macOS 27** (Ryan wants the bleeding edge). Build with the matching Xcode; feel free to use any macOS 27-only SwiftUI/AppKit API.
 - **Project structure for fleet-friendliness.** All Swift code lives in **local Swift packages**: `VeritasKit` (shared with iOS) and `VeritasMacUI`. The checked-in `.xcodeproj` is a thin app shell that almost never changes. That means parallel agents don't collide in `project.pbxproj`, and no extra project-generator tools are needed.
 - **Windows (Phase 5):** WinUI 3 + C# on .NET with self-contained deployment, so there's no runtime install for the user. Bindings via UniFFI's C# generator (**VERIFY** maturity at that time; fallback `csbindgen`). C# is generally discouraged in Ryan's stack, but it is the native Windows UI path. The core stays Rust, so C# is UI-only.
@@ -798,7 +800,7 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4, and re-pinned to v26.1
 | `rmcp` | MCP protocol in the `veritas-mcp` helper binary only, stdio features only (approved 2026-12-05, D87) | Official MCP Rust SDK |
 | `proptest`, `insta`, `criterion`, `cargo-fuzz` (dev only) | Differential/property tests, snapshots, benchmarks, fuzzing | Mature |
 | `@actual-app/api` (dev only, pinned, `tools/actual-oracle`) | Test oracle | Actual project |
-| Apple frameworks: SwiftUI, AppKit, Swift Charts, PDFKit, Foundation Models | UI, charts, PDF, on-device AI | System, no install |
+| Apple frameworks: SwiftUI, AppKit, Swift Charts, PDFKit | UI, charts, PDF | System, no install |
 | `astro`, `sass` (dev only, pinned, `apps/docs`) | The website, a static Astro site styled with SCSS (approved 2026-11-30) | Astro core team; Sass team |
 | Hanken Grotesk (font file, `apps/docs`) | The website's typeface, self-hosted (approved 2026-11-30) | SIL Open Font License |
 | `@astrojs/check` 0.9.12 (dev only, pinned, `apps/docs`, website only) | Type-checks the website with `astro check` in CI (approved 2026-12-05) | Astro core team; MIT |

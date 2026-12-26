@@ -3,22 +3,24 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// The switch that lets AI apps on this Mac read this budget, off until the
-/// person turns it on. Settings › Magic Money shows it as a grouped row;
-/// Connect already has it in a card, so there it is a plain row.
+/// The switch that lets AI apps on this Mac read this budget. Turning it on
+/// always asks first (docs/finance/proposals.md PROP-10.1), whoever shows it.
+/// Settings › Magic Money shows it as a grouped row; Magic Money already has
+/// it in a card, so there it is a plain row.
 struct AIAppAccessToggle: View {
-	static let title = "Let AI apps on this Mac read this budget"
-
+	let workspace: WorkspaceModel
 	@Bindable var bridge: BridgeModel
 	var isInCard = false
+	@State private var isAskingConsent = false
 	@State private var isConfirmingOff = false
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			if isInCard {
-				HStack {
-					Text(Self.title)
-					Spacer(minLength: Spacing.s4)
+				HStack(spacing: Spacing.s4) {
+					Text(MagicMoneyWords.accessToggle)
+						.fixedSize(horizontal: false, vertical: true)
+					Spacer(minLength: 0)
 					toggle
 				}
 				.font(.text(.body))
@@ -26,7 +28,7 @@ struct AIAppAccessToggle: View {
 				.reportsFrame("bridge.row")
 			} else {
 				GroupedRows {
-					LabeledRow(Self.title) { toggle }
+					LabeledRow(MagicMoneyWords.accessToggle) { toggle }
 						.settingsTarget("magicMoney.access")
 				}
 			}
@@ -41,133 +43,155 @@ struct AIAppAccessToggle: View {
 					.accessibilityIdentifier("settings.bridge.problem")
 			}
 		}
-		.takeoverConfirm("Turn off access for AI apps?", isPresented: $isConfirmingOff, message: "AI apps set up with this budget will stop finding it.") {
-			ConfirmButton("Turn Off") { Task { await bridge.turnOff() } }
+		.takeover(isPresented: $isAskingConsent, size: .medium) {
+			AIAccessConsent(workspace: workspace, bridge: bridge)
+		}
+		.takeoverConfirm(MagicMoneyWords.turnOffQuestion, isPresented: $isConfirmingOff, message: MagicMoneyWords.turnOffLine) {
+			ConfirmButton(MagicMoneyWords.turnOff) { Task { await bridge.turnOff() } }
 				.accessibilityIdentifier("settings.bridge.confirmOff")
 		}
 	}
 
 	private var toggle: some View {
-		Toggle(Self.title, isOn: Binding(
+		Toggle(MagicMoneyWords.accessToggle, isOn: Binding(
 			get: { bridge.isOn },
 			set: { isOn in
-				if isOn { Task { await bridge.turnOn() } } else { isConfirmingOff = true }
+				if isOn { isAskingConsent = true } else { isConfirmingOff = true }
 			}
 		))
 		.toggleStyle(.switch).veritasToggle()
 		.labelsHidden()
-		.disabled(!bridge.canTurnOn)
+		.disabled(!bridge.isOn && !bridge.canTurnOn)
 		.accessibilityIdentifier("settings.bridge")
 	}
 }
 
-/// What an AI app needs once access is on: the MCP setup to paste into it,
-/// what it may read, and when it last read.
-struct AIAppAccessDetails: View {
+/// What someone is told before an AI app can read their budget (PROP-10). It
+/// is the only place that turns the connection on, and what they choose to
+/// hide here is in force before anything can be read.
+struct AIAccessConsent: View {
 	let workspace: WorkspaceModel
-	@Bindable var bridge: BridgeModel
+	let bridge: BridgeModel
+	@State private var choices: SnapshotChoices
 	@State private var names = BudgetNames.empty
-	@State private var didCopy = false
-	@State private var didCopyPrompt = false
+	@State private var showsEverything = false
+	@State private var isChoosing: Bool
+	@Environment(\.dismissTakeover) private var dismiss
+
+	init(workspace: WorkspaceModel, bridge: BridgeModel, isChoosing: Bool = false) {
+		self.workspace = workspace
+		self.bridge = bridge
+		_choices = State(initialValue: bridge.choices)
+		_isChoosing = State(initialValue: isChoosing)
+	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			setup
-			SnapshotChoicesForm(choices: $bridge.choices, names: names, identifierPrefix: "settings.bridge")
-			accessLog
-		}
-		.task { names = await workspace.budgetNames() }
-		.task(id: bridge.isOn) {
-			while bridge.isOn, !Task.isCancelled {
-				bridge.refreshAccess()
-				try? await Task.sleep(for: .seconds(3))
+		TakeoverDialog(MagicMoneyWords.Consent.title, tone: .warning) {
+			Group {
+				if isChoosing { chooser } else { question }
 			}
-		}
-	}
-
-	@ViewBuilder private var setup: some View {
-		if let snippet = bridge.configSnippet {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				Text("Paste this into your AI app's MCP settings so it can find this budget.")
-					.font(.text(.body))
-				Text(snippet)
-					.font(.mono(.caption))
-					.textSelection(.enabled)
-					.frame(maxWidth: .infinity, alignment: .leading)
-					.padding(Spacing.s3)
-					.background(.surfaceField, in: .rect(cornerRadius: Radius.field))
-					.accessibilityIdentifier("settings.bridge.snippet")
-				HStack {
-					Button(didCopy ? "Copied" : "Copy") {
-						SystemPasteboard().copy(snippet)
-						didCopy = true
-					}
+			.containerIdentifier("bridge.consent")
+		} footer: {
+			if isChoosing {
+				Button(MagicMoneyWords.Consent.back) { isChoosing = false }
 					.buttonStyle(.secondary)
-					.accessibilityIdentifier("settings.bridge.copy")
-					Spacer()
+					.keyboardShortcut(.defaultAction)
+					.accessibilityIdentifier("bridge.consent.back")
+			} else {
+				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
+					.keyboardShortcut(.defaultAction)
+					.accessibilityIdentifier("bridge.consent.cancel")
+				Button(MagicMoneyWords.Consent.allow) {
+					bridge.choices = choices
+					Task { await bridge.turnOn() }
+					dismiss()
 				}
-				if let prompt = bridge.setupPrompt {
-					Text(MagicMoneyWords.setupPromptLine)
-						.font(.text(.body))
-						.fixedSize(horizontal: false, vertical: true)
-					HStack {
-						Button(didCopyPrompt ? MagicMoneyWords.copiedSetupPrompt : MagicMoneyWords.copySetupPrompt) {
-							SystemPasteboard().copy(prompt)
-							didCopyPrompt = true
-							AccessibilityNotification.Announcement(MagicMoneyWords.copiedSetupPrompt).post()
-						}
-						.buttonStyle(.secondary)
-						.accessibilityIdentifier("settings.bridge.copyPrompt")
-						Spacer()
-					}
-				}
-				Text("An AI app you connect can send what it reads to its company's servers.")
-					.font(.text(.caption))
-					.foregroundStyle(.textSecondary)
+				.buttonStyle(.primary)
+				.accessibilityIdentifier("bridge.consent.allow")
 			}
 		}
+		.tracksUnsavedEdits(choices)
+		.task { names = await workspace.budgetNames() }
 	}
 
-	private var accessLog: some View {
-		VStack(alignment: .leading, spacing: Spacing.s2) {
-			if let last = bridge.lastRead {
-				Text("Last read by an AI app \(last.formatted(.relative(presentation: .named)))")
-					.accessibilityIdentifier("settings.bridge.lastRead")
-			} else {
-				Text("No AI app has read this budget yet.")
-					.accessibilityIdentifier("settings.bridge.lastRead")
-			}
-			if !bridge.access.isEmpty {
-				Grid(alignment: .leading, horizontalSpacing: Spacing.s4, verticalSpacing: Spacing.s1) {
-					ForEach(Array(bridge.access.prefix(5).enumerated()), id: \.offset) { _, entry in
-						GridRow {
-							Text((try? Date(entry.at, strategy: .iso8601))?.formatted(date: .abbreviated, time: .shortened) ?? entry.at)
-							Text(Self.toolWords(entry.tool))
-							Text(entry.rows == 1 ? "1 row" : "\(entry.rows) rows")
+	private var question: some View {
+		VStack(alignment: .leading, spacing: Spacing.s5) {
+			Text(MagicMoneyWords.Consent.line)
+				.font(.text(.body))
+				.foregroundStyle(.textPrimary)
+				.fixedSize(horizontal: false, vertical: true)
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
+					TakeoverFact(MagicMoneyWords.Consent.canRead(choices), symbol: "eye")
+					MoreOptions(MagicMoneyWords.Consent.everything, identifier: "bridge.consent.everything", isExpanded: $showsEverything) {
+						VStack(alignment: .leading, spacing: Spacing.s1) {
+							ForEach(MagicMoneyWords.Consent.everythingItReads(choices), id: \.self) { line in
+								Text(line)
+									.fixedSize(horizontal: false, vertical: true)
+							}
 						}
-						.font(.text(.caption))
+						.font(.text(.body))
 						.foregroundStyle(.textSecondary)
 					}
+					.padding(.leading, Size.symbol + Spacing.s3)
 				}
+				TakeoverFact(MagicMoneyWords.Consent.company, symbol: "building.2")
+				TakeoverFact(MagicMoneyWords.Consent.approval, symbol: "checkmark")
+			}
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				SectionTitle(MagicMoneyWords.Consent.share)
+				GroupedRows {
+					LabeledRow(SnapshotChoicesForm.hidePayees) {
+						Toggle(SnapshotChoicesForm.hidePayees, isOn: $choices.hidePayees)
+							.toggleStyle(.switch).veritasToggle()
+							.labelsHidden()
+							.accessibilityIdentifier("bridge.consent.hidePayees")
+					}
+					LabeledRow(SnapshotChoicesForm.amounts) {
+						SnapshotAmountsPicker(amounts: $choices.amounts)
+							.labelsHidden()
+							.accessibilityIdentifier("bridge.consent.amounts")
+					}
+					LabeledRow(MagicMoneyWords.Consent.accountsAndEnvelopes) {
+						HStack(spacing: Spacing.s3) {
+							Text(MagicMoneyWords.Consent.leftOut(choices.leftOutAccountIds.count + choices.leftOutCategoryIds.count))
+								.foregroundStyle(.textSecondary)
+							Button(MagicMoneyWords.Consent.choose) { isChoosing = true }
+								.buttonStyle(.secondary)
+								.accessibilityIdentifier("bridge.consent.choose")
+						}
+					}
+				}
+				Group {
+					Text(SnapshotChoicesForm.leftOutNote)
+					if choices.amounts == .percent { Text(SnapshotChoicesForm.percentNote) }
+					Text(MagicMoneyWords.Consent.turnedOff)
+				}
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(.leading, Spacing.s1)
 			}
 		}
-		.font(.text(.body))
 	}
 
-	/// The access log's tools (crates/veritas-mcp/src/tools.rs), in words.
-	static func toolWords(_ tool: String) -> String {
-		switch tool {
-		case "budget_month": "Read the budget"
-		case "accounts": "Read accounts"
-		case "goals": "Read goals"
-		case "bills": "Read bills"
-		case "net_profit": "Read Net Profit"
-		case "transactions": "Read transactions"
-		case "snapshot": "Read the snapshot"
-		case "proposal_format", "proposal_prompt": "Read how to send Suggestions"
-		case "propose": "Sent Suggestions"
-		case "proposal_status": "Checked on Suggestions"
-		default: tool
+	private var chooser: some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			Text(MagicMoneyWords.Consent.chooseLine)
+				.font(.text(.body))
+				.foregroundStyle(.textPrimary)
+				.fixedSize(horizontal: false, vertical: true)
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				SectionTitle(MagicMoneyWords.Consent.accounts)
+				SharedItems(groups: SharedItemGroup.accounts(names), leftOut: $choices.leftOutAccountIds)
+					.padding(.leading, Spacing.s1)
+			}
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				SectionTitle(MagicMoneyWords.Consent.envelopes)
+				SharedItems(groups: SharedItemGroup.envelopes(names), leftOut: $choices.leftOutCategoryIds)
+					.padding(.leading, Spacing.s1)
+			}
 		}
 	}
 }
@@ -179,9 +203,9 @@ struct MagicMoneySettingsView: View {
 	var body: some View {
 		if let bridge = model.bridge {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
-				AIAppAccessToggle(bridge: bridge)
+				AIAppAccessToggle(workspace: model, bridge: bridge)
 				Button(MagicMoneyWords.settingsLink) {
-					model.openMagicMoney(.connect)
+					model.openMagicMoney(.connection)
 				}
 				.buttonStyle(.ghost)
 				.accessibilityIdentifier("settings.bridge.setUp")

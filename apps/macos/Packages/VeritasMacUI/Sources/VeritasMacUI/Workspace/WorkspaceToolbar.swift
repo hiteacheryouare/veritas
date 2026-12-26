@@ -22,11 +22,6 @@ struct WorkspaceToolbar: ToolbarContent {
 				SiblingSwitcher(model: model, current: screen)
 			}
 		}
-		if model.destination == .screen(.magicMoney) {
-			ToolbarItem(placement: .principal) {
-				MagicMoneyTabs(model: model)
-			}
-		}
 		ToolbarItem(placement: .primaryAction) {
 			GoToAnythingButton { model.isPaletteShown = true }
 		}

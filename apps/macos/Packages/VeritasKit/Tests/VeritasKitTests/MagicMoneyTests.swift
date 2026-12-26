@@ -28,22 +28,22 @@ struct MagicMoneyTests {
 		let workspace = await workspace()
 		workspace.perform(.connectAIApp)
 		#expect(workspace.destination == .screen(.magicMoney))
-		#expect(workspace.magicMoneyTab == .connect)
+		#expect(workspace.magicMoneyPart == .connection)
 
 		workspace.perform(.reviewSuggestions)
-		#expect(workspace.magicMoneyTab == .suggestions)
+		#expect(workspace.magicMoneyPart == .suggestions)
 
 		workspace.go(to: .screen(.budget))
 		workspace.perform(.copySnapshot)
 		#expect(workspace.destination == .screen(.magicMoney))
-		#expect(workspace.magicMoneyTab == .connect)
+		#expect(workspace.magicMoneyPart == .snapshot)
 	}
 
 	@Test func pastingAnAIReplyOpensSuggestionsAndLeavesItTheClipboardToRead() async {
 		let workspace = await workspace()
 		workspace.perform(.pasteAIReply)
 		#expect(workspace.destination == .screen(.magicMoney))
-		#expect(workspace.magicMoneyTab == .suggestions)
+		#expect(workspace.magicMoneyPart == .suggestions)
 		#expect(workspace.isReplyPastePending)
 	}
 
@@ -76,7 +76,6 @@ struct MagicMoneyTests {
 		#expect(MagicMoneyWords.reviewMenu(0) == "Review Suggestions")
 		#expect(MagicMoneyWords.reviewMenu(1) == "Review 1 Suggestion")
 		#expect(MagicMoneyWords.reviewMenu(3) == "Review 3 Suggestions")
-		#expect(MagicMoneyWords.toReview(1) == "1 suggestion to review")
 	}
 }
 

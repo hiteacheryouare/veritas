@@ -1,7 +1,7 @@
 import XCTest
 
 /// Magic Money's Suggestions: paste an AI's reply, decide each change on its
-/// own, and turn on access for other AI apps in Connect.
+/// own, and turn on access for AI apps, which always asks first.
 final class SuggestionsJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
@@ -15,16 +15,33 @@ final class SuggestionsJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.sidebar("magicMoney").click()
 		XCTAssertTrue(app.screen("magicMoney").waitForExistence(timeout: 5))
-		app.descendants(matching: .any)["magicMoney.tabs"].buttons["Suggestions"].click()
-		XCTAssertTrue(app.descendants(matching: .any)["magicMoney.suggestions"].firstMatch.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["shareWithAI.pasteReply"].waitForExistence(timeout: 5))
 		return app
+	}
+
+	/// What was decided is under Earlier, which starts closed.
+	@MainActor
+	private func assertEarlier(_ app: XCUIApplication, _ change: String, says state: String) {
+		let earlier = app.buttons["suggestions.earlier"]
+		XCTAssertTrue(earlier.waitForExistence(timeout: 5))
+		let outcome = app.staticTexts["suggestion.state.\(change)"]
+		if !outcome.exists { earlier.click() }
+		XCTAssertTrue(outcome.waitForExistence(timeout: 5))
+		XCTAssertEqual(app.text(of: outcome), state)
+	}
+
+	/// The consent dialog, up to its Allow Access.
+	@MainActor
+	private func allowAccess(_ app: XCUIApplication) {
+		let allow = app.buttons["bridge.consent.allow"]
+		XCTAssertTrue(allow.waitForExistence(timeout: 5), "turning access on asks first")
+		allow.click()
 	}
 
 	@MainActor
 	func testPastingAReplyAndApprovingOneChange() {
 		let app = openSuggestions(pasting: "proposal")
-		XCTAssertTrue(app.descendants(matching: .any)["suggestions.empty"].waitForExistence(timeout: 5))
-		app.buttons["suggestions.paste"].click()
+		app.buttons["shareWithAI.pasteReply"].click()
 
 		let approve = app.buttons["suggestion.approve.c1"]
 		XCTAssertTrue(approve.waitForExistence(timeout: 5))
@@ -32,10 +49,25 @@ final class SuggestionsJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "suggestions")
 		approve.click()
 
-		XCTAssertTrue(app.staticTexts["suggestion.state.c1"].waitForExistence(timeout: 5))
-		XCTAssertEqual(app.text(of: app.staticTexts["suggestion.state.c1"]), "Approved")
-		XCTAssertFalse(approve.exists)
+		XCTAssertTrue(approve.waitForNonExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["suggestion.approve.c2"].exists, "the other change still waits")
+		assertEarlier(app, "c1", says: "Approved")
+	}
+
+	@MainActor
+	func testDismissingEverythingInAReplyAsksFirstAndUndoes() {
+		let app = openSuggestions(pasting: "proposal")
+		app.buttons["shareWithAI.pasteReply"].click()
+		let dismissAll = app.buttons["suggestions.dismissAll.proposal-1"]
+		XCTAssertTrue(dismissAll.waitForExistence(timeout: 5))
+		dismissAll.click()
+		let confirm = app.buttons["suggestions.dismissAll.confirm"]
+		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["suggestion.approve.c1"].exists, "asking dismisses nothing")
+		confirm.click()
+		XCTAssertTrue(app.buttons["suggestion.approve.c1"].waitForNonExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5))
+		assertEarlier(app, "c2", says: "Dismissed")
 	}
 
 	@MainActor
@@ -52,22 +84,21 @@ final class SuggestionsJourneyTests: XCTestCase {
 	@MainActor
 	func testAnOutOfDateChangeNeedsAnApplyAnywayClick() {
 		let app = openSuggestions(pasting: "stale proposal")
-		app.buttons["suggestions.paste"].click()
+		app.buttons["shareWithAI.pasteReply"].click()
 		let approve = app.buttons["suggestion.approve.c1"]
 		XCTAssertTrue(approve.waitForExistence(timeout: 5))
 		approve.click()
 
 		let apply = app.buttons["Approve Anyway"]
 		XCTAssertTrue(apply.waitForExistence(timeout: 5))
-		XCTAssertFalse(app.staticTexts["suggestion.state.c1"].exists, "the first click applied nothing")
+		XCTAssertFalse(app.buttons["suggestions.earlier"].exists, "the first click applied nothing")
 		attachScreenshot(of: app, named: "suggestions-stale")
 		apply.click()
-		XCTAssertTrue(app.staticTexts["suggestion.state.c1"].waitForExistence(timeout: 5))
-		XCTAssertEqual(app.text(of: app.staticTexts["suggestion.state.c1"]), "Approved")
+		assertEarlier(app, "c1", says: "Approved")
 	}
 
 	@MainActor
-	func testTurningAccessForOtherAIAppsOnAndOffInConnect() {
+	func testTurningAccessForAIAppsOnAsksFirstAndOff() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.menuBars.menuBarItems["Magic Money"].click()
@@ -76,9 +107,18 @@ final class SuggestionsJourneyTests: XCTestCase {
 
 		let toggle = app.checkBoxes["settings.bridge"]
 		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-		XCTAssertFalse(app.descendants(matching: .any)["settings.bridge.snippet"].exists, "off by default")
+		let copyPrompt = app.buttons["settings.bridge.copyPrompt"]
+		XCTAssertFalse(copyPrompt.exists, "off by default")
 		toggle.click()
-		XCTAssertTrue(app.descendants(matching: .any)["settings.bridge.snippet"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["bridge.consent.allow"].waitForExistence(timeout: 5), "turning access on asks first")
+		attachScreenshot(of: app, named: "connect-consent")
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.buttons["bridge.consent.allow"].waitForNonExistence(timeout: 5), "Return is Cancel")
+		XCTAssertFalse(copyPrompt.exists, "and leaves access off")
+
+		toggle.click()
+		allowAccess(app)
+		XCTAssertTrue(copyPrompt.waitForExistence(timeout: 5))
 		XCTAssertTrue(app.staticTexts["No AI app has read this budget yet."].exists)
 		attachScreenshot(of: app, named: "connect-ai-apps")
 
@@ -86,7 +126,7 @@ final class SuggestionsJourneyTests: XCTestCase {
 		let confirm = app.buttons["Turn Off"]
 		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
 		confirm.click()
-		XCTAssertTrue(app.descendants(matching: .any)["settings.bridge.snippet"].waitForDisappearance())
+		XCTAssertTrue(copyPrompt.waitForNonExistence(timeout: 5))
 	}
 
 	@MainActor
@@ -97,7 +137,13 @@ final class SuggestionsJourneyTests: XCTestCase {
 		app.typeKey(",", modifierFlags: .command)
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
 		app.buttons["settings.group.magicMoney"].click()
-		XCTAssertTrue(app.checkBoxes["settings.bridge"].waitForExistence(timeout: 5))
+		let toggle = app.checkBoxes["settings.bridge"]
+		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+		toggle.click()
+		let cancel = app.buttons["bridge.consent.cancel"]
+		XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Settings asks too")
+		cancel.click()
+		XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
 		app.buttons["settings.bridge.setUp"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["magicMoney.connect"].firstMatch.waitForExistence(timeout: 5))
 	}

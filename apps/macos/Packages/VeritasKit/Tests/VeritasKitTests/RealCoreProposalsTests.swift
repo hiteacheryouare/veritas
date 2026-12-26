@@ -31,15 +31,15 @@ struct RealCoreProposalsTests {
 			#expect(model.summaries.count == 1)
 			#expect(model.summaries.first?.source == .paste)
 			#expect(budget.workspace.pendingProposalChanges == 1)
-			let card = try #require(model.detail?.cards.first)
-			#expect(card.status == .ready)
+			let card = try #require(model.all.first)
+			#expect(card.card.status == .ready)
 			#expect(model.canApprove(card))
-			#expect(!card.figures.isEmpty)
+			#expect(!card.card.figures.isEmpty)
 			#expect(try await budgeted(budget) == was, "importing changes nothing in the budget")
 
 			await model.approve(card)
-			let decided = try #require(model.detail?.cards.first)
-			#expect(decided.state == .approved)
+			let decided = try #require(model.all.first)
+			#expect(decided.card.state == .approved)
 			#expect(!model.canApprove(decided))
 			#expect(try await budgeted(budget) == 50_000)
 			#expect(budget.workspace.pendingProposalChanges == 0)
@@ -47,7 +47,7 @@ struct RealCoreProposalsTests {
 
 			await budget.workspace.undo()
 			await model.load()
-			#expect(model.detail?.cards.first?.state == .pending)
+			#expect(model.all.first?.card.state == .pending)
 			#expect(try await budgeted(budget) == was)
 		}
 	}
@@ -57,18 +57,18 @@ struct RealCoreProposalsTests {
 			let was = try await budgeted(budget)
 			let (model, _) = model(budget, pasting: try await budget.proposalText(expecting: "1.00"))
 			await model.paste()
-			let card = try #require(model.detail?.cards.first)
+			let card = try #require(model.all.first)
 			#expect(model.approveTitle(card) == "Approve")
 
 			await model.approve(card)
-			let shown = try #require(model.detail?.cards.first)
-			#expect(!shown.stale.isEmpty, "the core says what moved")
-			#expect(shown.state == .pending)
+			let shown = try #require(model.all.first)
+			#expect(!shown.card.stale.isEmpty, "the core says what moved")
+			#expect(shown.card.state == .pending)
 			#expect(model.approveTitle(shown) == "Approve Anyway")
 			#expect(try await budgeted(budget) == was, "the first click changed nothing")
 
 			await model.approve(shown)
-			#expect(model.detail?.cards.first?.state == .approved)
+			#expect(model.all.first?.card.state == .approved)
 			#expect(try await budgeted(budget) == 50_000)
 		}
 	}
@@ -77,18 +77,18 @@ struct RealCoreProposalsTests {
 		try await RealBudget.with { budget in
 			let (model, _) = model(budget, pasting: try await budget.proposalText())
 			await model.paste()
-			let card = try #require(model.detail?.cards.first)
+			let card = try #require(model.all.first)
 
 			#expect(await budget.workspace.perform(.setBudget(month: F.november, categoryId: F.groceries, amount: 12_300)))
 			await model.approve(card)
-			#expect(model.changedNotices[card.changeId] != nil)
-			#expect(model.detail?.cards.first?.state == .pending)
+			#expect(model.changedNotices[card.id] != nil)
+			#expect(model.all.first?.card.state == .pending)
 			#expect(try await budgeted(budget) == 12_300, "nothing was applied")
 
-			let fresh = try #require(model.detail?.cards.first)
+			let fresh = try #require(model.all.first)
 			await model.approve(fresh)
-			#expect(model.detail?.cards.first?.state == .approved)
-			#expect(model.changedNotices[card.changeId] == nil)
+			#expect(model.all.first?.card.state == .approved)
+			#expect(model.changedNotices[card.id] == nil)
 			#expect(try await budgeted(budget) == 50_000)
 		}
 	}
@@ -98,17 +98,39 @@ struct RealCoreProposalsTests {
 			let was = try await budgeted(budget)
 			let (model, _) = model(budget, pasting: try await budget.proposalText())
 			await model.paste()
-			let card = try #require(model.detail?.cards.first)
+			let card = try #require(model.all.first)
 
-			await model.reject(card)
-			#expect(model.detail?.cards.first?.state == .rejected)
+			await model.dismiss(card)
+			#expect(model.all.first?.card.state == .rejected)
 			#expect(budget.workspace.pendingProposalChanges == 0)
 			#expect(try await budgeted(budget) == was)
 			#expect(budget.workspace.overview?.undoName == "Dismiss Change")
 
 			await budget.workspace.undo()
 			await model.load()
-			#expect(model.detail?.cards.first?.state == .pending)
+			#expect(model.all.first?.card.state == .pending)
+		}
+	}
+
+	@Test func dismissingAReplysChangesTogetherIsOneStepAndLeavesOtherRepliesWaiting() async throws {
+		try await RealBudget.with { budget in
+			let (model, _) = model(budget)
+			await model.importText(try await budget.proposalText(title: "Older", amount: "400.00"), source: .paste)
+			let first = try #require(model.waiting.first)
+			await model.importText(try await budget.proposalText(title: "Newer", amount: "500.00"), source: .paste)
+			#expect(model.waiting.map(\.summary.title) == ["Newer", "Older"], "both replies are on the page, the newest first")
+
+			model.dismissalRequest = first
+			#expect(model.waiting.count == 2, "asking dismisses nothing")
+			#expect(await model.confirmDismissal() == 1)
+			#expect(model.waiting.map(\.summary.title) == ["Newer"])
+			#expect(model.earlier.map(\.summary.title) == ["Older"])
+			#expect(budget.workspace.overview?.undoName == "Dismiss Suggestions")
+
+			await budget.workspace.undo()
+			await model.load()
+			#expect(model.waiting.count == 2)
+			#expect(model.earlier.isEmpty)
 		}
 	}
 
@@ -116,12 +138,12 @@ struct RealCoreProposalsTests {
 		try await RealBudget.with { budget in
 			let (model, _) = model(budget, pasting: try await budget.proposalText())
 			await model.paste()
-			model.removalRequest = model.selected
+			model.removalRequest = model.summaries.first
 			#expect(model.summaries.count == 1, "asking removes nothing")
 
 			await model.confirmRemoval()
 			#expect(model.summaries.isEmpty)
-			#expect(model.detail == nil)
+			#expect(model.all.isEmpty)
 			#expect(budget.workspace.pendingProposalChanges == 0)
 			#expect(model.removalRequest == nil)
 
@@ -178,6 +200,11 @@ struct RealCoreProposalsTests {
 			#expect(pasteboard.copies == [proposalInstructions()])
 		}
 	}
+}
+
+extension ProposalsModel {
+	/// Every card, whichever part of the page it is on.
+	var all: [Suggestion] { (waiting + earlier).flatMap(\.suggestions) }
 }
 
 extension RealBudget {

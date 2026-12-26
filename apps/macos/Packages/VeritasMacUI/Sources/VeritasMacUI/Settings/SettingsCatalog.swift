@@ -48,7 +48,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule, snapshots, and the budgets this Mac keeps a copy of."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
-		case .magicMoney: "Let AI apps on this Mac read this budget."
+		case .magicMoney: "Whether AI apps on this Mac can read this budget."
 		}
 	}
 }
@@ -127,7 +127,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
 		SettingsEntry(group: .nudges, title: "Reset All Hints", keywords: "tour coach marks tips first time show again onboarding", target: "nudges.hints"),
-		SettingsEntry(group: .magicMoney, title: "Let AI apps on this Mac read this budget", keywords: "magic money ai assistant apps claude chatgpt mcp share access connect read", target: "magicMoney.access")
+		SettingsEntry(group: .magicMoney, title: MagicMoneyWords.accessToggle, keywords: "magic money ai assistant apps claude chatgpt mcp share access connect read", target: "magicMoney.access")
 	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }
 
 	/// Every word of the query has to start a word in an entry's title, keywords or group.

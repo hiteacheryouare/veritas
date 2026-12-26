@@ -34,7 +34,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 
 - `.veritasToggle()` on a `Toggle` with `.switch` or `.checkbox` sets `.tint(accent.fill)` so the white knob or check sits on the fill. Without it the toggle would read the root tint, which is ink.
 - `.segmentedChoice()` on a `Picker`: the system segmented control, two to five short options, labels hidden, sized to its content, the selected segment on `accent.fill`. More than five options, or long names: a menu button.
-- `ToolbarSegments` for a segmented choice in the toolbar (Connect | Suggestions, List | Calendar, Scheduled | Rules, Dashboard | Statements | Tax | Wrapped). The system draws a toolbar's selected segment in neutral glass whatever its tint, so this one draws its own: the selected segment a capsule on `accent.fill` with an `accent.on-fill` label, the others `text-primary`, on the toolbar item's glass. Each segment is its own button to VoiceOver and UI tests, marked selected when it is, so its frame is the drawn segment's. One keyboard stop; the arrow keys move the selection.
+- `ToolbarSegments` for a segmented choice in the toolbar (List | Calendar, Scheduled | Rules, Dashboard | Statements | Tax | Wrapped). The system draws a toolbar's selected segment in neutral glass whatever its tint, so this one draws its own: the selected segment a capsule on `accent.fill` with an `accent.on-fill` label, the others `text-primary`, on the toolbar item's glass. Each segment is its own button to VoiceOver and UI tests, marked selected when it is, so its frame is the drawn segment's. One keyboard stop; the arrow keys move the selection.
 - `.toggleStyle(.button)` in a toolbar (Done) takes `.tint(accent.fill)` too.
 
 ## Fields
@@ -348,7 +348,7 @@ Nine notes, each drawn from the newest series of the real one: its colors, its l
 
 ## More Options
 
-`MoreOptions(identifier: "whatIf.more", isExpanded: $showsMore) { … }`: a collapsed block for controls most people never change, in dialogs and settings. It opens with `settle` and remembers nothing; it starts closed.
+`MoreOptions(identifier: "whatIf.more", isExpanded: $showsMore) { … }`: a collapsed block for controls most people never change, in dialogs and settings. It opens with `settle`, closes with `leave` and remembers nothing; it starts closed. Its chevron lines up with the text above it. `trailing:` puts a card's own actions on the same row, as a suggestion's footer does.
 
 ## Explainers
 

@@ -119,8 +119,8 @@ public final class WorkspaceModel {
 	public let recents: RecentBudgets
 	/// Suggested changes still waiting for a decision, for Magic Money's count.
 	public private(set) var pendingProposalChanges = 0
-	/// The part of Magic Money its page shows.
-	public var magicMoneyTab = MagicMoneyTab.connect
+	/// The part of Magic Money a menu or ⌘K asked for, until its page scrolls there.
+	public var magicMoneyPart: MagicMoneyPart?
 	/// A menu or ⌘K asked Suggestions to read the clipboard, and it hasn't yet.
 	public var isReplyPastePending = false
 	/// The Settings row a menu item asked Settings to open on.
@@ -1037,6 +1037,7 @@ public final class WorkspaceModel {
 	/// Onboarding's experience answer decides how much help the screens show.
 	public func rememberExperience(_ level: ExperienceLevel) {
 		hints?.experienceLevel = level
+		DetailsKind.forgetChoices()
 	}
 
 	private func startOnboarding(_ entry: OnboardingFlow.Entry) {
@@ -1630,11 +1631,12 @@ public final class WorkspaceModel {
 	}
 
 	/// A write whose refusal the caller shows itself, as `perform(_:inline:)` does.
-	/// `wrote` says whether the answer means the budget changed.
+	/// `wrote` says whether the answer means the budget changed, and `recorded` gets that change's step.
 	@discardableResult
 	public func change<T: Sendable>(
 		inline: (String) -> Void,
 		wrote: (T) -> Bool = { _ in true },
+		recorded: (Int) -> Void = { _ in },
 		_ write: @Sendable (any BudgetSession) async throws -> T
 	) async -> T? {
 		guard let session else { return nil }
@@ -1644,6 +1646,7 @@ public final class WorkspaceModel {
 			if wrote(result) {
 				showOwnCommit(since: before)
 				stepCount += 1
+				recorded(stepCount)
 			}
 			await refresh()
 			return result
@@ -1953,8 +1956,10 @@ public final class WorkspaceModel {
 		case .newBill:
 			pendingNewBill = readOnly == nil
 			go(to: .screen(.bills))
-		case .connectAIApp, .copySnapshot:
-			openMagicMoney(.connect)
+		case .connectAIApp:
+			openMagicMoney(.connection)
+		case .copySnapshot:
+			openMagicMoney(.snapshot)
 		case .reviewSuggestions:
 			openMagicMoney(.suggestions)
 		case .pasteAIReply:
@@ -1988,12 +1993,12 @@ public final class WorkspaceModel {
 		}
 	}
 
-	public func openMagicMoney(_ tab: MagicMoneyTab) {
-		magicMoneyTab = tab
+	public func openMagicMoney(_ part: MagicMoneyPart) {
+		magicMoneyPart = part
 		go(to: .screen(.magicMoney))
 	}
 
-	/// Opens Suggestions and has it read what an AI app's reply left on the clipboard.
+	/// Opens Magic Money and has it read what an AI app's reply left on the clipboard.
 	public func pasteAIReply() {
 		guard readOnly == nil else { return }
 		openMagicMoney(.suggestions)

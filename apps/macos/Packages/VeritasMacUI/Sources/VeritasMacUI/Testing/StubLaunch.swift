@@ -624,6 +624,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		recordStep("Dismiss Change")
 	}
 
+	func rejectWaitingChanges(proposalId: String) async throws {
+		proposalStore.dismissWaiting(in: proposalId)
+		recordStep("Dismiss Suggestions")
+	}
+
 	func removeProposal(id: String) async throws {
 		proposalStore.remove(id)
 		recordStep("Remove Suggestion")
@@ -825,9 +830,6 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport { reports.netProfit(first: first, last: last) }
-	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
-		CategoryBreakdown(expenseTotal: 0, shown: [], everythingElse: nil, uncategorized: nil)
-	}
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth] { reports.netWorth(first: first, last: last) }
 	func cashFlow(first: Month, last: Month) async throws -> [CashFlowColumn] { reports.cashFlow(first: first, last: last) }
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn { reports.cashFlowStatement(first: first, last: last) }
