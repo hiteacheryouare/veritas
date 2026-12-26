@@ -18,7 +18,7 @@ struct RegisterRows: View {
 				if let gap, let failure = model.pageFailures.min(by: { $0.key < $1.key })?.value {
 					LoadFailureView(failure: failure, place: .card, identifier: "register.pageFailure") { await model.retryPages() }
 						.frame(width: gap.width, height: Self.height)
-						.background(.surfaceWindow)
+						.background(.surfaceField)
 						.frame(height: min(gap.height, Self.height))
 						.clipped()
 						.offset(x: gap.minX, y: gap.minY)
