@@ -472,19 +472,19 @@ struct BalanceGraph: View {
 				let hoveredDay = hovered.flatMap { day in plot.days.first { $0.point.date == day } }
 				let line = Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color)
 				Chart {
-					ForEach(plot.days, id: \.point.date) { day in
-						AreaMark(x: .value("Day", day.x), yStart: .value("Floor", baseline), yEnd: .value("Balance", day.balance))
-							.interpolationMethod(.stepEnd)
+					ForEach(plot.line, id: \.x) { point in
+						AreaMark(x: .value("Day", point.x), yStart: .value("Floor", baseline), yEnd: .value("Balance", point.balance))
+							.interpolationMethod(.monotone)
 							.foregroundStyle(Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: Self.aboveArea().color, below: Self.belowArea(isLiability: isLiability).color))
-						LineMark(x: .value("Day", day.x), y: .value("Balance", day.balance))
-							.interpolationMethod(.stepEnd)
+						LineMark(x: .value("Day", point.x), y: .value("Balance", point.balance))
+							.interpolationMethod(.monotone)
 							.foregroundStyle(line)
 							.lineStyle(StrokeStyle(lineWidth: 1.5))
 					}
 					if let mutedAfter {
-						ForEach(plot.days.filter { $0.point.date >= mutedAfter }, id: \.point.date) { day in
-							LineMark(x: .value("Day", day.x), y: .value("Balance", day.balance), series: .value("Series", "muted"))
-								.interpolationMethod(.stepEnd)
+						ForEach(plot.line(from: mutedAfter), id: \.x) { point in
+							LineMark(x: .value("Day", point.x), y: .value("Balance", point.balance), series: .value("Series", "muted"))
+								.interpolationMethod(.monotone)
 								.foregroundStyle(Color.textTertiary)
 								.lineStyle(StrokeStyle(lineWidth: 1.5))
 						}
@@ -593,7 +593,9 @@ struct BalanceGraph: View {
 	/// The core's points on a time axis that runs from its first day to its last,
 	/// the period it reported, so days sit apart by the time between them. The
 	/// core sends the days with activity; between them the balance holds, so the
-	/// graph steps rather than sloping.
+	/// line stays flat and eases into the next change just before its day,
+	/// passing through every day's true balance. Actual draws the same curve
+	/// (BalanceHistoryGraph.tsx:280, `type="monotone"`) through monthly points.
 	struct Plot {
 		struct Day {
 			let point: BalancePoint
@@ -601,7 +603,16 @@ struct BalanceGraph: View {
 			var balance: Double { Double(point.balance) / 100 }
 		}
 
+		struct LinePoint {
+			let x: Date
+			let balance: Double
+		}
+
+		/// A change eases in over this share of the graph, and never less than a day.
+		private static let easing = 1.0 / 30
+
 		let days: [Day]
+		let line: [LinePoint]
 		let domain: ClosedRange<Date>
 
 		/// Whole days in UTC, so a daylight-saving change can't stretch or squeeze one.
@@ -618,6 +629,18 @@ struct BalanceGraph: View {
 			guard days.count == history.points.count, let first = days.first?.x, let last = days.last?.x, first < last else { return nil }
 			self.days = days
 			domain = first...last
+			let ease = max(last.timeIntervalSince(first) * Self.easing, 86_400)
+			line = days.indices.flatMap { index -> [LinePoint] in
+				let day = days[index]
+				let point = LinePoint(x: day.x, balance: day.balance)
+				guard index + 1 < days.count, days[index + 1].x.timeIntervalSince(day.x) > ease else { return [point] }
+				return [point, LinePoint(x: days[index + 1].x.addingTimeInterval(-ease), balance: day.balance)]
+			}
+		}
+
+		func line(from date: String) -> [LinePoint] {
+			guard let start = days.first(where: { $0.point.date >= date })?.x else { return [] }
+			return line.filter { $0.x >= start }
 		}
 
 		/// Where `day` sits across the plot, from 0 at the first day to 1 at the last.
