@@ -12,8 +12,6 @@ struct RegisterTable: NSViewRepresentable {
 	var notes = RegisterNotesContext()
 	let open: (RegisterRow) -> Void
 	let delete: ([RegisterRow]) -> Void
-	/// Told where rows that couldn't be read are on screen, `nil` when none are.
-	var failureMoved: (CGRect?) -> Void = { _ in }
 	@Environment(\.focusRequest) private var focusRequest
 	@AppStorage(DatePreferences.formatKey, store: AppPreferences.store) private var dateFormat = DatePreferences.Format.system
 
@@ -29,6 +27,7 @@ struct RegisterTable: NSViewRepresentable {
 		table.allowsMultipleSelection = true
 		table.gridStyleMask = [.solidHorizontalGridLineMask]
 		table.gridColor = ColorToken.separator.nsColor
+		table.backgroundColor = ColorToken.surfaceField.nsColor
 		table.setAccessibilityIdentifier("register.table")
 		table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
 		for column in Column.allCases {
@@ -174,7 +173,7 @@ struct RegisterTable: NSViewRepresentable {
 		var focusRequest: Int?
 		var clipObserver: (any NSObjectProtocol)?
 		var scrollObserver: (any NSObjectProtocol)?
-		private var failureFrame: CGRect?
+		private var failureStrip: PageFailureStrip?
 		let menu = NSMenu()
 		private var rowElements: [Int: RegisterRowElement] = [:]
 		private var labels: [String: String] = [:]
@@ -200,24 +199,26 @@ struct RegisterTable: NSViewRepresentable {
 			placeFailure()
 		}
 
-		/// The first rows on screen that couldn't be read, in the scroll view's space.
+		/// Says a page couldn't be read where its first row on screen would be.
 		func placeFailure() {
 			guard let table, let scroll = table.enclosingScrollView else { return }
-			let frame = model.pageFailures.keys.sorted().lazy.compactMap { page -> CGRect? in
-				let rows = self.model.rows(on: page)
-				guard !rows.isEmpty, rows.upperBound <= table.numberOfRows else { return nil }
-				let shown = table.rect(ofRow: rows.lowerBound).union(table.rect(ofRow: rows.upperBound - 1)).intersection(scroll.documentVisibleRect)
-				guard !shown.isEmpty else { return nil }
-				var frame = scroll.contentView.convert(shown, to: scroll)
-				let header = table.headerView.map { $0.convert($0.bounds, to: scroll).maxY } ?? 0
-				frame.size.height -= max(header - frame.minY, 0)
-				frame.origin.y = max(frame.minY, header)
-				return frame.height > 0 ? frame : nil
-			}.first
-			guard frame != failureFrame else { return }
-			failureFrame = frame
-			// SwiftUI may be updating this view now.
-			Task { @MainActor in self.parent.failureMoved(self.failureFrame) }
+			let header = table.headerView.map { $0.convert($0.bounds, to: scroll).maxY } ?? 0
+			var visible = scroll.contentView.frame
+			visible.size.height -= max(header - visible.minY, 0)
+			visible.origin.y = max(visible.minY, header)
+			for (page, failure) in model.pageFailures.sorted(by: { $0.key < $1.key }) {
+				let rows = model.rows(on: page)
+				guard !rows.isEmpty, rows.upperBound <= table.numberOfRows else { continue }
+				let gap = scroll.contentView.convert(table.rect(ofRow: rows.lowerBound).union(table.rect(ofRow: rows.upperBound - 1)), to: scroll)
+				guard !gap.intersection(visible).isEmpty else { continue }
+				let strip = failureStrip ?? PageFailureStrip()
+				failureStrip = strip
+				strip.show(failure, over: gap, within: visible) { [model] in await model.retryPages() }
+				if strip.superview == nil { scroll.addSubview(strip, positioned: .above, relativeTo: scroll.contentView) }
+				return
+			}
+			failureStrip?.removeFromSuperview()
+			failureStrip = nil
 		}
 
 		/// Widens the date and figure columns to the widest text in `rows`.

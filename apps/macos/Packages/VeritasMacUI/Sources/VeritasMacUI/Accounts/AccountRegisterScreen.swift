@@ -163,7 +163,7 @@ struct AccountRegisterScreen: View {
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
 			.padding(.bottom, Spacing.s3)
-			RegisterRows(model: register, notes: notesContext) { row in
+			RegisterTable(model: register, notes: notesContext) { row in
 				open(row)
 			} delete: { rows in
 				if let update = rows.first(where: \.valueUpdate) {
@@ -275,6 +275,7 @@ struct RegisterFilters: View {
 	/// Set by ⌘F; the search field takes focus and clears it.
 	@Binding var find: Bool
 	@FocusState private var isSearchFocused: Bool
+	@State private var chipsWrap = false
 
 	private func choices(showsCount: Bool) -> some View {
 		HStack(spacing: Spacing.s2) {
@@ -296,6 +297,14 @@ struct RegisterFilters: View {
 	}
 
 	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			controls
+			if chipsWrap { choices(showsCount: true) }
+		}
+		.controlSize(.large)
+	}
+
+	private var controls: some View {
 		HStack(spacing: Spacing.s2) {
 			RegisterRangePicker(register: register)
 			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search")
@@ -316,6 +325,9 @@ struct RegisterFilters: View {
 			ViewThatFits(in: .horizontal) {
 				choices(showsCount: true)
 				choices(showsCount: false)
+				Color.clear.frame(width: 0, height: 0)
+					.onAppear { chipsWrap = true }
+					.onDisappear { chipsWrap = false }
 			}
 			.frame(maxWidth: .infinity)
 			MoreMenu("Filters", identifier: "register.filters", showsTitle: true) {
@@ -344,7 +356,6 @@ struct RegisterFilters: View {
 				}
 			}
 		}
-		.controlSize(.large)
 	}
 }
 
@@ -355,9 +366,11 @@ struct RegisterFilterChips: View {
 	var body: some View {
 		if let status = register.filter.status {
 			chip(Self.title(status), identifier: "register.chip.status") { $0.status = nil }
+				.layoutPriority(1)
 		}
 		if let tag = register.filter.tag {
 			chip("#\(tag)", identifier: "register.chip.tag") { $0.tag = nil }
+				.help("#\(tag)")
 		}
 	}
 
@@ -375,6 +388,7 @@ struct RegisterFilterChips: View {
 		} label: {
 			HStack(spacing: Spacing.s1) {
 				Text(title)
+					.lineLimit(1)
 				Image(systemName: "xmark")
 					.font(.caption2.weight(.semibold))
 			}

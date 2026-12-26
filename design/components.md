@@ -229,7 +229,7 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 
 - Backdrop: the window content blurs by `blur-scrim` (8) under a `surface-scrim` layer. Reduce Transparency: no blur, `surface-scrim-opaque`.
 - Card: `surface-raised`, `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
-- Title row 56: `text-title` semibold, leading `space-5`; × as an `.icon` button, 28, trailing `space-4`.
+- Title row 56: `text-title` semibold, leading `space-5`; a long title takes a second line and the row grows; × as an `.icon` button, 28, trailing `space-4`.
 - Body padded `space-5`, scrolls when taller than the space left.
 - Footer 64: buttons trailing, `space-3` apart, Cancel before the primary, `large` size. Its top hairline shows only while the body scrolls under it.
 - Motion: `overlay` for scrim, blur and card; the card rises 8 pt. Reduce Motion: a 150 ms fade.
@@ -302,7 +302,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 - **Page:** centered in the content area, in the place an empty state goes. The toolbar stays, so the person can leave, step the month or switch tabs. The summary goes too: a page either stands behind its figures or shows none.
 - **Card** (a dashboard card, one Forecast chart): the symbol at 15 and the message on one line inside the card at its usual size, with a `ghost` Try Again. The rest of the page stands.
-- **A later page of a register:** the card, two rows (64) tall, where the missing rows would be. It scrolls with them, and the rows around it stay. Nothing asks for the page again until Try Again or the register's next reload.
+- **A later page of a register:** the card, two rows (63, which leaves the hairline under them) tall, where the first missing row on screen would be. It stands on the table's own `surface-field`, scrolls with the rows and stops under the header while more of them are missing. The rows around it stay. Nothing asks for the page again until Try Again or the register's next reload.
 - The words come from the error (`content-writer` writes them) and say what happened without a code. Copy Details puts the technical text on the clipboard with no amounts, names or file paths in it.
 - Try Again shows the spinner in the same spot after its 250 ms. If it fails the same way twice, a second line points to Check Budget for Problems….
 - It is never used for "no data" (that is an empty state) or for damage to the file (that is a critical takeover, Takeover dialogs).
