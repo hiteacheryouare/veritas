@@ -66,7 +66,8 @@ enum CreditCards {
 				}
 			}
 			p.disc(sky.x, sky.y, 84, c.ground); p.glowLine(oval(sky.x, sky.y, 84, 84), c.glow, 2.4)
-			p.clip(oval(sky.x, sky.y, 84, 84)) { p.stars(CGRect(x: 321, y: 71, width: 168, height: 168), count: 44, seed: 12, c.light, glow: c.spark, size: 6) }
+			for (x, y, r) in [(442, 86, 1.5), (464, 108, 1.7), (473, 126, 1.3), (469, 148, 1.6), (480, 164, 1.3), (426, 80, 1.2)] as [(CGFloat, CGFloat, CGFloat)] { p.disc(x, y, r, c.light) }
+			p.glowFill(star(449, 98, 5, points: 4, waist: 0.24), c.spark, reach: 4)
 		} else {
 			p.engrave(plate, c.main, gap: 6, 0.8, step: 8, weight: { q in 0.52 - (q.y - 44) / 560 })
 			p.disc(sky.x, sky.y, 84, c.light)

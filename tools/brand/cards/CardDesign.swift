@@ -8,11 +8,10 @@ public enum CardCategory: String, CaseIterable, Sendable {
 public struct CardDesign: Sendable {
 	/// Stored with the card. Never renamed once shipped.
 	public let id: String
-	/// A placeholder until content-writer names them.
 	public let name: String
 	public let category: CardCategory
 	public let colorways: [CardColorway]
-	/// What a 20 by 13 point card in the sidebar shows: a point on the art, and how far to zoom in.
+	/// What the 22 by 14 point card in the sidebar shows: a point on the art, and how far to zoom in.
 	public let focus: (x: CGFloat, y: CGFloat, zoom: CGFloat)
 	let draw: @Sendable (CardPen, CardTints) -> Void
 
@@ -26,7 +25,7 @@ public struct CardDesign: Sendable {
 	}
 
 	public func marks(_ colorway: Int = 0, isDark: Bool) -> [CardMark] {
-		let tints = CardTints(colorways[min(colorway, colorways.count - 1)], isDark: isDark)
+		let tints = CardTints(colorways[max(0, min(colorway, colorways.count - 1))], isDark: isDark)
 		let pen = CardPen(tints)
 		draw(pen, tints)
 		return pen.marks

@@ -5,7 +5,7 @@ enum TransitPassCards {
 	static let all = [slant, airbrush, pleats]
 
 	/// A city's worth of things, set in a slant like the lettering on an old pass, over the stripe that opened the gates.
-	static let slant = CardDesign("slant", "Slant", .transit, focus: (200, 180, 1.5), [
+	static let slant = CardDesign("slant", "Unlimited ride", .transit, focus: (200, 180, 1.5), [
 		CardColorway("Gold", ground: 0xf9b91a, shade: 0xef9a0a, line: 0xc67c06, ink: 0x15161c, light: 0xfff3cf, main: 0x1a4fa8, second: 0xffd96b, third: 0xe2542f, glow: 0xffd84d, spark: 0x7de0ff),
 		CardColorway("First issue", ground: 0x1f55b4, shade: 0x17439a, line: 0x5f8fdc, ink: 0x0c1226, light: 0xdce9ff, main: 0xffc72e, second: 0x4a7fd6, third: 0xf2694a, glow: 0xffd84d, spark: 0x7de0ff),
 		CardColorway("Last train", ground: 0xf08a5a, shade: 0xe0603f, line: 0xb8452c, ink: 0x1d1226, light: 0xffeedd, main: 0x4b2a86, second: 0xffbe7a, third: 0xffd45a, glow: 0xffb35a, spark: 0x8ff0ff)
@@ -97,7 +97,7 @@ enum TransitPassCards {
 	]
 
 	/// Two inks and an airbrush: a dome, a needle and a train that comes up for air between the hills.
-	static let airbrush = CardDesign("airbrush", "Airbrush", .transit, focus: (300, 200, 1.5), [
+	static let airbrush = CardDesign("airbrush", "Stand on the right", .transit, focus: (300, 200, 1.5), [
 		CardColorway("Blue and green", ground: 0xbfcbef, shade: 0x8fa0dc, line: 0x6b7fc8, ink: 0x25306e, light: 0xffffff, main: 0x4257b0, second: 0x4f9a45, third: 0x26642f, glow: 0xffa6cf, spark: 0xffe08a),
 		CardColorway("Late October", ground: 0xf3d5b4, shade: 0xe0a878, line: 0xb87850, ink: 0x4a2438, light: 0xfffaf0, main: 0x9a4560, second: 0xd98a2e, third: 0x94481f, glow: 0xffb35a, spark: 0xffe6a0),
 		CardColorway("Marble", ground: 0xd9dde4, shade: 0xb0b8c6, line: 0x8792a6, ink: 0x2b3344, light: 0xffffff, main: 0x5a667e, second: 0x9aa6b4, third: 0x4a5668, glow: 0xffa6cf, spark: 0xffe08a)
@@ -168,9 +168,9 @@ enum TransitPassCards {
 	}
 
 	/// One sheet of paper folded a few hundred times. By day some of the folds are a key. By night they are something else.
-	static let pleats = CardDesign("pleats", "Pleats", .transit, focus: (330, 185, 1.35), [
+	static let pleats = CardDesign("pleats", "Jawn", .transit, focus: (330, 185, 1.35), [
 		CardColorway("Teal", ground: 0x12998f, shade: 0x0d8379, line: 0x4cc4b8, ink: 0x06403c, light: 0xfdfffb, main: 0x1cb0a5, second: 0x0a6e66, third: 0xef5a2e, glow: 0xffc65a, spark: 0x7dfff0),
-		CardColorway("Brick", ground: 0xb8503a, shade: 0x9f402c, line: 0xe08a70, ink: 0x451a12, light: 0xfff8ee, main: 0xcc6349, second: 0x863322, third: 0x1f8f86, glow: 0xffc65a, spark: 0xffa98a),
+		CardColorway("Rowhouse", ground: 0xb8503a, shade: 0x9f402c, line: 0xe08a70, ink: 0x451a12, light: 0xfff8ee, main: 0xcc6349, second: 0x863322, third: 0x1f8f86, glow: 0xffc65a, spark: 0xffa98a),
 		CardColorway("Slate", ground: 0x3d4f78, shade: 0x334468, line: 0x7f93c0, ink: 0x141c30, light: 0xf6f8ff, main: 0x4d6190, second: 0x2a3857, third: 0xf5b52a, glow: 0xffc65a, spark: 0x8fd0ff)
 	]) { p, c in
 		p.paper(c.ground)

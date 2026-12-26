@@ -1476,13 +1476,13 @@ When the person's own action brings a gift card to exactly 0 across all its rows
 
 ### Holding the lamp
 
-Press and hold the art on a card's own page and you are holding the lamp over it. Ryan asked for it on 2026-12-26. It works on the register's header card and on the face in Card details, and nowhere else: on the Wallet page a press is a click or the start of a drag.
+Press and hold the art on a card's own page and you are holding the lamp over it. Ryan asked for it on 2026-12-26. It works on the register's header card and on the face in Card details, and nowhere else: on the Wallet page a press is a click or the start of a drag. The words are final and in `card-words.md`.
 
-- **With the pointer:** after 300 ms still down, a soft round pool of light opens under the pointer. Inside it the card is in its other form: the lamp form in light mode, the day form in dark. It follows the pointer while the button is down, stays inside the card, and closes on release. Its radius is 0.32 of the card's width.
+- **With the pointer:** after 300 ms still down, a soft round pool of light opens under the pointer. Inside it the card is in its other form: the lamp form in light mode, the day form in dark. It follows the pointer while the button is down, stays inside the card, and closes on release. Its radius is 0.32 of the card's width. Moving during the 300 ms doesn't cancel it: the pool opens wherever the pointer is by then. In Card details the face has a strip, and the pool is cut off at its top edge: the strip never changes form.
 - **A click is still a click.** Released before 300 ms, it does what the art's button does ([Change Design…]). Once the lamp is on, letting go does nothing else. Moving out of the card keeps the pool at the nearest edge. Esc puts it out.
 - **With the keyboard:** the art takes focus as a button. Space held for 300 ms lights the whole card from its middle, since there is no pointer to follow. Letting go puts it out. A short Space or Return opens the picker.
-- **Without holding:** the card's ⋯ has [Turn On the Lamp], which lights the whole card and becomes [Turn Off the Lamp]. It goes off when you leave the page. It is there for anyone who can't hold a key or a button, and it is the only place the page says there is a lamp.
-- **VoiceOver:** the art is a button labeled with the design's name, with [Turn On the Lamp] and [Turn Off the Lamp] as actions. Turning it on announces what the lamp shows, one sentence for each design. The "Under the lamp" column in `card-art.md` is the source, and content-writer writes the sentences.
+- **Without holding:** the card's ⋯ has Turn On the Lamp, which lights the whole card and becomes Turn Off the Lamp. It goes off when you leave the page or close the dialog, and when the design changes. While it is on, holding the art does nothing more. If the appearance switches while it is on, it stays on and shows the new appearance's other form. It is there for anyone who can't hold a key or a button, and it is the only place the page says there is a lamp.
+- **VoiceOver:** the art is a button labeled with the design's name, with Turn On the Lamp and Turn Off the Lamp as actions. Turning it on, here or from the ⋯, announces the design's sentence for the form it brings up: the night sentence in light mode, the day sentence in dark. Turning it off announces that it is off. A hold with the pointer or Space announces nothing.
 - **Reduce Motion:** no pool. The whole card cross-fades to its other form, and back on release (`motion.md`).
 - **Not saved, not counted.** It changes nothing about the card, plays no sound and adds no undo.
 - **A picture someone added** has no other form, so holding does nothing and the ⋯ has no lamp item.
@@ -1503,4 +1503,4 @@ Press and hold the art on a card's own page and you are holding the lamp over it
 
 ### What was measured
 
-In the mockup, light and dark: 1440, 1280, 1000 and 927 × 560. Names of 60 characters and figures of 1,234,567.89 and −1,234,567.89 on a face. White and black pictures. The nine kinds of face state side by side. Not measured: the real app, a custom accent, VoiceOver.
+In the mockup, light and dark: 1440, 1280, 1000 and 927 × 560. Names of 60 characters and figures of 1,234,567.89 and −1,234,567.89 on a face. White and black pictures. The nine kinds of face state side by side. Not measured: the real app, a custom accent, VoiceOver, and how the 300 ms hold feels on a trackpad.

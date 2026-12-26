@@ -208,7 +208,7 @@ enum TransitCards {
 			}
 		}
 		p.disc(100, 244, 6, c.third); p.glowFill(oval(100, 244, 6, 6), c.glow, reach: 22)
-		for (x, y) in [(300, 366), (548, 372), (714, 362)] as [(CGFloat, CGFloat)] {
+		for (x, y) in [(300, 366), (548, 372), (672, 362)] as [(CGFloat, CGFloat)] {
 			p.glowLine("M\(x) \(y)L\(x + 20) \(y - 14)L\(x + 48) \(y)L\(x + 20) \(y + 14)ZM\(x + 48) \(y)L\(x + 66) \(y - 13)L\(x + 60) \(y)L\(x + 66) \(y + 13)Z", c.spark, 2.6)
 			p.glowFill(oval(x + 15, y - 2, 2.6, 2.6), c.spark, reach: 4)
 		}

@@ -19,7 +19,7 @@ The day sentence is also the picker tile's VoiceOver description, read after the
 
 | `id` | Name | Night form | Day form | Search words |
 |---|---|---|---|---|
-| `coffee` | Coffee | A fern glows in the milk. | A cup of coffee from above, beans on a wooden table. | cafe, latte, latte art, cup, beans, barista, fern |
+| `coffee` | Coffee | A fern glows in the milk. | A cup of coffee from above, beans on a wooden table. | cafe, coffee shop, latte, latte art, cup, beans, barista, fern |
 | `treats` | Treats | The sprinkles glow in every color. | One big doughnut with sprinkles, on lace. | doughnut, donut, sprinkles, bakery, pastry, dessert, sweets, lace |
 | `dining` | Dining out | Every scale on the fish catches the light. | A whole fish with lemon, on a checked tablecloth. | restaurant, dinner, fish, seafood, plate, fork and knife, gingham, tablecloth |
 | `market` | Groceries | Every segment of the fruit glows. | Halved citrus fruit and leaves, edge to edge. | citrus, fruit, supermarket, grocery store, farmers market, halftone, risograph |
@@ -30,12 +30,12 @@ The day sentence is also the picker tile's VoiceOver description, read after the
 |---|---|---|---|---|
 | `movies` | Movies | The moon and the paper boat on the screen light up. | An old picture house, its audience watching a boat at sea. | cinema, film, theater, picture house, curtains, audience, paper boat, moon |
 | `music` | Music | Rings of light run through the grooves. | A record on a turntable, over a sunburst. | record, vinyl, turntable, record player, record store, lp, sunburst |
-| `games` | Games | The gems glow, and a light comes on in the castle. | A small pixel knight, some gems and a castle. | pixel art, 8-bit, retro, arcade, knight, castle, gems, console |
+| `games` | Games | The gems glow, and a light comes on in the castle. | A small pixel knight, some gems and a castle. | pixel art, video games, 8-bit, retro, arcade, knight, castle, gems, console |
 | `books` | Books | A bookworm peeks out from the top of the shelf. | A crowded bookshelf with a plant at one end. | bookshelf, bookstore, reading, novels, bookworm, worm, shelf |
 | `pets` | Pets | The cat is wide awake. | A cat asleep beside a ball of wool. | cat, kitten, yarn, wool, sleeping, pet store, vet |
 | `travel` | Travel | The route to the X glows, and so does north. | A sea chart of islands, a compass rose and a boat. | map, compass, nautical, islands, treasure map, voyage, trip, vacation, airline |
 | `cycling` | Outdoors | The headlight is on and the spokes glow. | A bicycle against rolling hills and a low sun. | bicycle, bike, cycling, bike shop, hills, ride, sunset, sports |
-| `space` | Toys and kids | A bear made of stars shines above the planet. | A ringed planet and a small rocket in space. | planet, rocket, space, saturn, stars, constellation, bear, children |
+| `space` | Toys and kids | A bear made of stars shines above the planet. | A ringed planet and a small rocket in space. | planet, rocket, space, saturn, stars, constellation, bear, children, toy store |
 
 ## Shopping
 
@@ -59,7 +59,7 @@ The day sentence is also the picker tile's VoiceOver description, read after the
 
 | `id` | Name | Night form | Day form | Search words |
 |---|---|---|---|---|
-| `kingfisher` | Halcyon days | Two fish swim in the ripples. | A kingfisher on a branch over still water and reeds. | kingfisher, bird, pond, river, cattails, ripples, fish |
+| `kingfisher` | Halcyon days | Two fish swim in the ripples. | A kingfisher on a branch over still water and reeds. | kingfisher, bird, pond, river, reeds, cattails, ripples, fish |
 | `open-road` | Old stage road | The headlights are on and fireflies rise from the wheat. | A pickup with a dog aboard rolls past the wheat. | pickup, truck, farm, wheat, barn, country, dog, fireflies, sunset |
 | `furrows` | Furrows | Seedlings glow in every row. | Plowed rows roll up to a barn, a tractor at work. | farm, fields, plowed, rows, tractor, barn, silo, countryside, seedlings |
 | `main-street` | Main street | The windows are lit, and the cat on the roof glows. | Shops with homes above them, and a cat on the roof. | shops, small town, storefronts, town, houses, cat, neighbors, dog |
@@ -71,7 +71,7 @@ The day sentence is also the picker tile's VoiceOver description, read after the
 
 | `id` | Name | Night form | Day form | Search words |
 |---|---|---|---|---|
-| `truth` | Truth | The goddess sits deep in a well, a star in her mirror. | An engraved plate of Veritas, goddess of truth, holding a mirror. | goddess, veritas, mirror, roman, engraved, banknote, well, star |
+| `truth` | Truth | The goddess is down a well, a star in her mirror. | An engraved plate of Veritas, goddess of truth, holding a mirror. | goddess, veritas, mirror, roman, engraved, banknote, well, star |
 | `facets` | September stone | The edges of the cut glow. | A cut gemstone seen from straight above. | gem, gemstone, jewel, birthstone, facets, crystal, geometric |
 | `night-flight` | Red-eye | The horizon glows and the cities light up below. | A small plane crosses the moon above the curving earth. | airplane, plane, flight, moon, night, travel, earth, cities |
 | `mended` | Golden repair | Two fish swim in the bowl. | A bowl mended with lines of gold. | kintsugi, bowl, pottery, ceramic, cracks, mended, gold, fish |
@@ -98,17 +98,20 @@ The day sentence is also the picker tile's VoiceOver description, read after the
 | `id` | Name | Night form | Day form | Search words |
 |---|---|---|---|---|
 | `harbor` | One more nickel | The lines glow neon and a cod swims under the bridge. | A streetcar carrying a cat crosses a bridge of colored lines. | boston, mbta, t, charlie, streetcar, trolley, bridge, cod, sailboats |
-| `lakefront` | Wind off the lake | Fish made of triangles swim under the tracks. | A train on a trestle by the lake, cut from triangles. | chicago, cta, ventra, l, el, elevated train, triangles, fish |
+| `lakefront` | Wind off the lake | Diamond-shaped fish swim under the tracks. | A train on a trestle by the lake, cut from triangles. | chicago, cta, ventra, l, el, elevated train, triangles, fish |
 | `crossing` | Above the fog | A whale swims under the bridge. | A big suspension bridge, fog rolling in and a ferry. | san francisco, sf, bay area, clipper, muni, bart, golden gate, ferry, whale |
 | `wheel` | String of pearls | One of the wheel's pods is a pearl. | A great wheel, day on one side, night on the other. | london, tfl, oyster, tube, double-decker bus, big ben, observation wheel, river |
 | `morning` | Watermelon | The rising sun is half a watermelon. | The first bullet train of the day passes the mountain. | tokyo, japan, jr, suica, pasmo, shinkansen, bullet train, mount fuji |
-| `hill` | Up the Peak | A boat sails in the harbor. | A double-deck tram climbs a ribbon of color above the city. | hong kong, hk, octopus, tram, ding ding, double-decker, skyline |
+| `hill` | Up the Peak | A boat sails in the harbor. | A double-deck tram climbs a ribbon of color above the city. | hong kong, hk, octopus, tram, double-decker, skyline |
 | `vault` | Waffle ceiling | The coffers glow and the platform lights come up. | A train pulls in under a coffered ceiling. | washington, dc, wmata, metro, smartrip, coffered, vaulted, station, subway |
+| `airbrush` | Stand on the right | Cherry blossoms are out, and the train and dome are lit. | An airbrushed dome and monument, with a train arcing over hills. | washington, dc, wmata, metro, smartrip, capitol, monument, cherry blossoms, airbrushed, train |
 | `night-bus` | Liquid sunshine | The rain glows in every street light's color. | A late bus through the city in the rain. | seattle, king county metro, orca, bus, rain, rainy, night, city lights |
 | `skyline` | Omnibus | A rat carries a slice of pizza home. | A stone bridge and tall towers over a river of stripes. | new york, nyc, mta, omny, brooklyn bridge, pizza rat, rat, water tank |
 | `elevated` | Swipe again | The sun is an old subway token. | An elevated train passes water tanks and a fire escape. | new york, nyc, mta, metrocard, el, elevated train, fire escape, halftone, risograph |
+| `slant` | Unlimited ride | A lit train full of riders runs through the stripe. | City sights climb a slant: a bridge, a bagel, a pigeon. | new york, nyc, mta, metrocard, subway, bagel, pigeon, hydrant, brooklyn bridge, water tank |
 | `platform` | Stand clear | The headlights and the windows light up. | A new train pulls into the station, set in tile. | new york, nyc, mta, omny, subway, station, mosaic, tile, train |
 | `kite` | Kite and key | A kite with a key on its string meets the lightning. | A trolley passes rowhouses and a clock tower with a statue. | philadelphia, philly, septa, trolley, city hall, william penn, ben franklin, rowhouses, lightning, linocut |
+| `pleats` | Jawn | The folds make a bell with a crack in it. | A key folded from zigzag paper. | philadelphia, philly, septa, key, liberty bell, bell, folded paper, origami, zigzag, chevron |
 
 ## Patterns
 

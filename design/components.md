@@ -471,12 +471,12 @@ A `large` takeover, titled [Choose a design]. It is the app icon picker's idea a
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The preview is the real card, so the person sees their own name and figure on it. Under it: the design's name in body semibold, the colorway in body `text-secondary`, and a 28 pt swatch per colorway split into its two main colors, ringed like the accent picker's.
+- The preview is the real card, so the person sees their own name and figure on it. Under it: the design's name in body semibold, the colorway in body `text-secondary`, and a 28 pt swatch per colorway, split down the diagonal into its `ground` and `main` inks and ringed like the accent picker's.
 - **Tiles** are `CardFace(.art)`. The chosen one has the 2 pt ring, 2 pt outside. Picking a design keeps the colorway's place in the list when the new design has one there. Tiles show the first colorway.
 - **Order:** the category that suits the kind comes first. Gift opens on Food and drink, credit on Credit, debit on Everyday, transit on Transit. The rest follow in catalogue order, and Patterns is always last. It scrolls to the chosen design.
-- **Search** looks in names, categories and a short word list per design. Most names are a nod and not a label, so the list carries the plain words: what is drawn (train, bird, cat, lines), how it is made (pixels, foil, tile) and the place, when it is one. Nothing found: the empty line from `SearchField`.
+- **Search** looks in each design's name, its category's name, its colorways' names and its search words in `card-words.md`. Split what was typed at the spaces. A design is found when every piece is the start of some word in those four, ignoring case and accents and treating a hyphen as a space. "phil tro" finds the Philadelphia trolley, and "ride" doesn't find "bride". Results keep the picker's order and their headings, and an empty heading goes. There is no ranking. When only a colorway's name matched, the tile still shows the first colorway. Nothing found: the `EmptyState` from Search field.
 - **Keyboard:** search, tiles, colors, Use a Picture… and the footer are one Tab stop each. Arrows move among the tiles and across headings as in the app icon picker. Moving only moves focus; Space chooses; Return is the footer's primary.
-- **VoiceOver:** each category is a group. A tile reads its name, "selected", and its place in its category.
+- **VoiceOver:** each category is a group. A tile reads its name, then its day sentence from `card-words.md` in both appearances, then "selected" and its place in its category.
 - In the smallest window it is 512 tall and still 800 wide, so tiles stay four across.
 
 ### Use a picture
