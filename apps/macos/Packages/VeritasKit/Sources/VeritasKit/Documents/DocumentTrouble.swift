@@ -21,9 +21,11 @@ public struct DocumentTrouble: Identifiable, Hashable, Sendable {
 	public var message: String { isCleared ? DocumentWords.Trouble.clearedMessage : DocumentWords.Trouble.message(notice) }
 
 	/// Closing now would leave work behind: changes the file lacks, or the whole budget once its file is deleted.
-	public var asksBeforeClosing: Bool {
-		if case .deleted = notice { return true }
-		return state?.unsavedChanges != 0
+	public var asksBeforeClosing: Bool { isDeleted || state?.unsavedChanges != 0 }
+
+	/// Nothing opens the budget again once its window closes, so only Close Budget closes it, after asking.
+	public var isDeleted: Bool {
+		if case .deleted = notice { !isCleared } else { false }
 	}
 
 	/// The file name a save panel suggests.

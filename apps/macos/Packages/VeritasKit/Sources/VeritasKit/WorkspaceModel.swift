@@ -146,6 +146,8 @@ public final class WorkspaceModel {
 	@ObservationIgnored private var isPageFailing = false
 	@ObservationIgnored private var isReadAlert = false
 	/// Which notices the person closed in the open budget.
+	/// The bills and paychecks that auto-post have been tried since the budget opened.
+	@ObservationIgnored private var hasMaintained = false
 	public private(set) var dismissals = NoticeDismissals(kept: [:]) { _ in }
 
 	/// The open budget's bridge for other AI apps; `nil` while no budget is open.
@@ -1890,9 +1892,10 @@ public final class WorkspaceModel {
 				return
 			}
 			apply(overview)
-			// Solved, so the next one is news even when it reads the same.
-			if overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
-			if overview.snapshotProblem == nil { dismissals.restore(NoticeDismissals.snapshots) }
+			// Solved, so the next one is news even when it reads the same. Until it has been
+			// tried since opening, no problem says nothing.
+			if hasMaintained, overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
+			if !overview.isChecking, overview.snapshotProblem == nil { dismissals.restore(NoticeDismissals.snapshots) }
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
@@ -2254,12 +2257,14 @@ public final class WorkspaceModel {
 				self?.present(error)
 			}
 			settings.onBackupRead = { [weak self] backup in
-				if backup.lastProblem == nil, backup.lastNote == nil { self?.dismissals.restore(NoticeDismissals.backup) }
+				if backup.lastAt != nil, backup.lastProblem == nil, backup.lastNote == nil { self?.dismissals.restore(NoticeDismissals.backup) }
 			}
 			self.settings = settings
 			startBridge(for: opened)
+			hasMaintained = false
 			do {
 				try await opened.maintain()
+				hasMaintained = true
 			} catch {
 				present(error)
 			}

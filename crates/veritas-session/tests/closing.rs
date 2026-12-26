@@ -1,5 +1,5 @@
 //! docs/finance/to-budget.md's worked examples: CE-1 to CE-12 for closing an
-//! envelope and CV-1 to CV-15 for covering one from several places.
+//! envelope and CV-1 to CV-16 for covering one from several places.
 #![allow(
 	clippy::unwrap_used,
 	clippy::expect_used,
@@ -919,6 +919,27 @@ fn cv_15_to_budget_is_named_before_an_envelope_in_the_same_month() {
 			[9_500, -500, -500]
 		)
 	);
+}
+
+#[test]
+fn cv_16_a_month_after_this_one_is_not_named() {
+	let mut budget = october(30_000, true);
+	budget.roll_over(OCT, JAN, "dining");
+	budget.budget(JAN, "household", 15_000);
+	assert_eq!(
+		covering_october(&budget, &FROM_TO_BUDGET),
+		(None, [20_000; 3], [13_500; 3])
+	);
+	let planned = cover_from_several(
+		&budget.0,
+		&budget.sheet(TODAY),
+		&cat("dining"),
+		ym(OCT),
+		&rows(&FROM_TO_BUDGET),
+	)
+	.unwrap();
+	let covered = after(&budget, &planned);
+	assert_eq!((left(&budget, JAN), left(&covered, JAN)), (5_000, -1_500));
 }
 
 /// The rows' sizes still add up, but what was left over is now a shortfall.

@@ -66,8 +66,11 @@ struct RegisterTable: NSViewRepresentable {
 		context.coordinator.scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: nil) { [weak coordinator = context.coordinator] _ in
 			MainActor.assumeIsolated { coordinator?.placeFailure() }
 		}
-		context.coordinator.clipObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil) { [weak table] _ in
-			MainActor.assumeIsolated { table?.fitColumns() }
+		context.coordinator.clipObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil) { [weak table, weak coordinator = context.coordinator] _ in
+			MainActor.assumeIsolated {
+				table?.fitColumns()
+				coordinator?.placeFailure()
+			}
 		}
 		return scroll
 	}

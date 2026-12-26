@@ -35,6 +35,7 @@ struct DocumentTroubleView: View {
 			ConfirmButton(Words.close) { Task { await model.closeBudget() } }
 				.accessibilityIdentifier("trouble.close.confirm")
 		}
+		.windowDismissBehavior(trouble.isDeleted ? .disabled : .automatic)
 		.onAppear { isPrimaryFocused = true }
 		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 			Task { await model.retrySave(quietly: true) }

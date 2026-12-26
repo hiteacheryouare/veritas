@@ -181,9 +181,9 @@ public final class RegisterModel {
 			guard let first, first < last else { return nil }
 			return try await session.registerBalanceHistory(scope, from: first, to: last)
 		}
-		guard generation == self.generation, let read else { return }
-		history = read
-		hasGraph = read != nil
+		guard generation == self.generation else { return }
+		history = read ?? nil
+		if let read { hasGraph = read != nil }
 	}
 
 	/// The row, fetching its page if it isn't loaded yet.

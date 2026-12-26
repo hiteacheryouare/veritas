@@ -216,7 +216,7 @@ Closing an envelope shares out what it holds, then archives it. Archiving on its
 
 ### Rules
 
-- **TB-13.1** **What must add up.** The rows sum to `|L|` exactly. The command recomputes `L` and refuses, writing nothing, when they don't. So a leftover that changed while the sheet was open can never be shared out wrongly.
+- **TB-13.1** **What must add up.** The rows sum to `|L|` exactly. The command also takes the `L` the person saw, sign included. It recomputes `L` and refuses, writing nothing, when it differs from the one seen or when the rows don't sum to `|L|`. So a balance that changed while the sheet was open can never be shared out wrongly, a leftover that became a shortfall of the same size included.
 - **TB-13.2** **`L` above 0: rows are destinations.** Each row is one Actual `transferCategory` move out of the envelope (`actions.ts:700-734`): the envelope's budgeted amount falls by the row, and the destination's rises by it. A To Budget row only lowers the envelope's budgeted amount, and To Budget rises by the same amount through Actual's math.
 - **TB-13.3** **`L` below 0: rows are sources.** Each row moves budget into the envelope: a source envelope's budgeted amount falls, this one's rises. A To Budget row only raises this one, and To Budget falls. One closing never mixes directions.
 - **TB-13.4** **`L` is 0: no rows.** Nothing is moved in `M`, no place has to be chosen, and Close is enabled at once. Later months can still hold budget, and TB-13.8 covers it.
@@ -247,7 +247,7 @@ Closing an envelope shares out what it holds, then archives it. Archiving on its
 - **CE-1 Three places.** Hobbies: 9000 carried in, 5000 budgeted, -2000 spent, so `L` = **12000**. The sheet opens with one row, To Budget 12000. The person splits it into Groceries 7000, Gifts 3000, To Budget 2000. Hobbies budgeted 5000 - 12000 = **-7000**, available 9000 - 7000 - 2000 = **0**. Groceries and Gifts budgeted rise by 7000 and 3000. To Budget rises by exactly **2000**. Three movement notes. No transaction changes.
 - **CE-2 A shortfall from two places.** Hobbies budgeted 2000, `L` = **-6500**. The sheet opens with one row, To Budget 6500, and To Budget holds 1000, so it already warns of 5500 overbudgeted. The person splits it into Dining 4000, To Budget 2500. Hobbies budgeted **8500**, available **0**. Dining available 9000 to **5000**. To Budget 1000 to **-1500**: the preview warns that it ends 1500 overbudgeted, and the command still runs.
 - **CE-3 Split evenly.** `L` = 10000 over 3 rows: **3334, 3333, 3333**.
-- **CE-4 Doesn't add up.** `L` = 12000, rows 7000 and 3000: refused, nothing written. The same when a -500 purchase arrives while the sheet is open and the rows still sum to 12000 against `L` = 11500.
+- **CE-4 Doesn't add up.** `L` = 12000, rows 7000 and 3000: refused, nothing written. The same when a -500 purchase arrives while the sheet is open and the rows still sum to 12000 against `L` = 11500. Also refused: a -24000 purchase arrives instead, so `L` = -12000. The rows still sum to `|L|`, but the person saw +12000.
 - **CE-5 Overspending that carries.** November ended at -3000. December: budgeted 1000, spent -500.
   - Switch on: `L` = -3000 + 1000 - 500 = **-2500**. Rows of 2500 bring it to 0.
   - Switch off: December started at 0 and December's To Budget already fell by 3000. `L` = 1000 - 500 = **500**, shared out as a leftover. The 3000 is not touched.
@@ -268,7 +268,7 @@ Closing an envelope shares out what it holds, then archives it. Archiving on its
 ### Contract
 
 - **Read:** a preview that takes the category, the rows, and the later-months choice, and returns `L`, the unassigned amount, before and after for each place, the later-month total and count, the first later month below 0, the counts of TB-13.14 and the warnings. It writes nothing.
-- **Command:** close envelope, with the category, the rows and the later-months choice. Close Goal takes the same rows.
+- **Command:** close envelope, with the category, the `L` the person saw, the rows and the later-months choice. Close Goal takes the same `L` and rows.
 - A goal's `released` stores `L`. `released_to` stores the envelope when there is exactly one row and it is an envelope. Otherwise it is null, and the month's movement notes hold the detail.
 
 ## TB-14 Cover overspending from several places (Fred, 2026-12-26)
@@ -353,6 +353,7 @@ Each case starts from this, with nothing held and no other transaction, budgeted
   - Named: Gifts, November 2026, **1000**. The earlier month wins over the row order, and Household's December is not named.
 - **CV-14 The same month.** CV-13 with Household's -7000 dated in November. Both sources are newly below 0 in November: Household at -500 and Gifts at -1000. Named: Household, November 2026, **500**, the first row. With the rows the other way round: Gifts, **1000**.
 - **CV-15 To Budget wins a tie.** Dining on. Gifts on, budgeted 8000 in October, spent -5000 in November. Household budgeted 10000 in November. Rows, in this order: Gifts 4000, To Budget 2500.
+- **CV-16 The current month is the last one looked at.** Dining on through January 2027. Household budgeted 15000 in January 2027. One row, To Budget 6500. To Budget is 20000 in October to December both before the cover and 13500 after. January's is 5000 before and **-1500** after. Named: nothing, because January is after the current month.
   - Gifts before: 8000, 3000, 3000. After: 4000, **-1000**, -1000.
   - To Budget before: 12000, 2000, 2000. After: 9500, **-500**, -500.
   - Named: To Budget, November 2026, **500**, although Gifts is the first row.

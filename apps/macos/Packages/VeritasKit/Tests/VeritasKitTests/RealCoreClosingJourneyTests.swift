@@ -150,8 +150,15 @@ struct RealCoreClosingJourneyTests {
 			let ids = [NoticeDismissals.backup, NoticeDismissals.schedules, NoticeDismissals.snapshots]
 			for id in ids { model.dismissals.dismiss(id, saying: "It failed.", lasts: .untilItChanges) }
 			#expect(ids.allSatisfy { model.dismissals.hides($0, saying: "It failed.") })
-			await model.refresh()
-			await model.settings?.refreshBackup()
+			let backups = URL(filePath: "/tmp/backups", directoryHint: .isDirectory)
+			model.settings?.onBackupRead?(BackupStatus(folder: backups, lastAt: nil, lastFile: nil, lastProblem: nil))
+			#expect(model.dismissals.hides(NoticeDismissals.backup, saying: "It failed."), "no backup has run since the budget opened, so nothing says it's solved")
+			model.settings?.onBackupRead?(BackupStatus(folder: backups, lastAt: Date(), lastFile: "Household.zip", lastProblem: nil))
+			for _ in 0..<200 {
+				await model.refresh()
+				if model.overview?.isChecking == false { break }
+				try await Task.sleep(for: .milliseconds(20))
+			}
 			#expect(ids.allSatisfy { !model.dismissals.hides($0, saying: "It failed.") }, "nothing is wrong now, so the same words later are news")
 		}
 	}
