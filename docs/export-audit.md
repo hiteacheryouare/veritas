@@ -73,10 +73,10 @@ Two smaller ones:
 |---|---|---|
 | Hidden, closed, on or off budget, names, order, notes, budget amounts, schedule dates and completion | Actual's column | It's what they last saw and changed |
 | `archived_on`, when Actual says the envelope is visible | Actual. Clear `archived_on` | Same rule as unhiding it in Veritas |
-| A closed goal whose envelope is visible | Actual. Reopen the goal | Same as Reopen (`vs/goals.rs:295`). **Fred to confirm** |
-| Goal target, when the `#goal` amount differs from what we last wrote | The `#goal` line | Only a person or another app could have changed it. **Fred to confirm** |
+| A closed goal whose envelope was hidden at export and is visible now | Actual. Reopen the goal | Same as Reopen (`vs/goals.rs:295`). An envelope that was already visible at export changes nothing. EXP-6.2 |
+| Goal target, when the `#goal` amount differs from what we last wrote | The `#goal` line | Only a person or another app could have changed it. EXP-6.1 |
 | Goal target, when the `#goal` line was removed | Veritas. Keep the target and don't write the line back until the target changes | Removing a line isn't giving up a goal |
-| Tax bucket of a renamed tag | The tag's id decides. The bucket follows the new name | It's the same tag. **Fred to confirm** |
+| Tax bucket of a renamed tag | The tag's id decides. The bucket follows the new name | It's the same tag. EXP-6.3 |
 | Bank id already in Actual | Actual's | Never overwrite |
 | Bill name, when `schedules.name` was edited in Actual after we filled it | Actual's becomes the display name | They renamed the bill |
 | Goal date, loan terms, kinds, tax buckets on envelopes, pictures, scenarios, report cards | `veritas_*` | Actual has no field that could disagree |
@@ -415,6 +415,8 @@ Order: the rename fix from D, then A, C, D, B, E, F. A small first version of B,
 
 ## 11. Decisions
 
+**Settled on 2026-12-26.** Ryan said yes to the note lines with a switch on the export screen (1, 2), filling in empty bill names (3), keeping suggestions, pictures and saved CSV columns in the Actual file and saying so first (5, 8), and moving statement pages and pins into the `.veritas` file (6). Rows 4, 7 and 9 follow the recommendation. Fred's six rulings are EXP-6 in `docs/finance/import-export.md`. Where they differ from the tables below, EXP-6 wins.
+
 ### Ryan
 
 | # | Question | Recommendation |
@@ -466,6 +468,7 @@ The guard test (section 9) reads this list. Add a line here with the column. "Li
 - `veritas_goal`: `icon`, `color` → comes back. Not shown in Actual. List only
 - `veritas_goal`: `status`, `reached_month`, `closed_month`, `released_to_category_id`, `released_cents` → comes back. Actual shows a closed goal as hidden (4.2)
 - `veritas_goal`: `activity_seen_through`, `activity_seen_total`, `close_month_dismissed_available` → comes back. No line needed
+- `veritas_goal`: `exported_hidden`, `goal_line_cents` (to add) → what the export wrote, so an edit in Actual can be told apart (EXP-6.1, EXP-6.2)
 - `veritas_goal`: `created_at` → set at export. Nothing reads it
 - `veritas_import_source`: `external_id` → comes back. Also goes to `transactions.financial_id` when empty (7.2)
 - `veritas_import_source`: `transaction_id`, `provider`, `account_id`, `fingerprint`, `batch_id` → comes back. Not shown in Actual. No line needed
