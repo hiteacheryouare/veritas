@@ -1,9 +1,13 @@
-// Traces the "Veritas" wordmark out of Ryan's logo PNG into smooth cubic outlines.
+// Traces wordmarks out of Ryan's logo PNGs into smooth cubic outlines.
 //
 //     swift tools/brand/trace-wordmark.swift [--overlay out.png]
+//     swift tools/brand/trace-wordmark.swift --lattice [--overlay out.png]
 //
 // Reads brand/Veritas@4x.png when it exists, else brand/Veritas.png, and writes
-// design/brand/source/wordmark-traced.svg. The pipeline: crop the wordmark, upscale
+// design/brand/source/wordmark-traced.svg. With --lattice it reads
+// brand/latticeco-black.png and writes Lattice & Company's lockup: the black and
+// white SVGs in design/brand/lattice/ and VeritasDesign's LatticeArtwork.swift.
+// The pipeline: crop the wordmark, upscale
 // it with Lanczos, threshold, find contours with Vision, then fit each contour with
 // cubic Béziers anchored at corners and at x/y extrema (the way type is drawn).
 
@@ -48,47 +52,50 @@ struct Cubic {
 // MARK: - Image
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-let hiRes = root.appending(path: "brand/Veritas@4x.png")
-let source = FileManager.default.fileExists(atPath: hiRes.path) ? hiRes : root.appending(path: "brand/Veritas.png")
-let sourceScale: Double = source == hiRes ? 4 : 1
-guard let rep = NSBitmapImageRep(data: try Data(contentsOf: source)) else { fatalError("can't read \(source.path)") }
+let context = CIContext(options: [.workingColorSpace: NSNull()])
+let isLattice = CommandLine.arguments.contains("--lattice")
+let tolerance = isLattice ? 2.0 : 3.0
+/// The Lattice letters are small in their PNG, so their shallow curves pass for lines sooner.
+let straightness = isLattice ? 0.7 : 1.6
 
-let width = rep.pixelsWide, height = rep.pixelsHigh
-var coverage = [Double](repeating: 0, count: width * height)
-let inkGreen = 22.0
-for y in 0..<height {
-	for x in 0..<width {
-		guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-		let green = color.greenComponent * 255 * color.alphaComponent + 255 * (1 - color.alphaComponent)
-		coverage[y * width + x] = min(1, max(0, (255 - green) / (255 - inkGreen)))
+/// How much ink covers each pixel of a logo, 0 to 1.
+struct Ink {
+	let width: Int, height: Int
+	var coverage: [Double]
+
+	init(contentsOf url: URL, coverage read: (NSColor) -> Double) throws {
+		guard let rep = NSBitmapImageRep(data: try Data(contentsOf: url)) else { fatalError("can't read \(url.path)") }
+		width = rep.pixelsWide
+		height = rep.pixelsHigh
+		coverage = [Double](repeating: 0, count: width * height)
+		for y in 0..<height {
+			for x in 0..<width {
+				guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+				coverage[y * width + x] = min(1, max(0, read(color)))
+			}
+		}
+	}
+
+	func at(_ x: Int, _ y: Int) -> Double { coverage[y * width + x] }
+
+	/// The columns that hold ink, as runs with clear columns between them.
+	var columns: [ClosedRange<Int>] {
+		var runs: [ClosedRange<Int>] = []
+		var start: Int?
+		for x in 0..<width {
+			let hasInk = (0..<height).contains { at(x, $0) > 0.15 }
+			if hasInk, start == nil { start = x }
+			if !hasInk, let s = start { runs.append(s...(x - 1)); start = nil }
+		}
+		if let s = start { runs.append(s...(width - 1)) }
+		return runs
+	}
+
+	func rows(in columns: ClosedRange<Int>) -> [Int] {
+		(0..<height).filter { y in columns.contains { at($0, y) > 0.15 } }
 	}
 }
 
-func inkColumns() -> [ClosedRange<Int>] {
-	var runs: [ClosedRange<Int>] = []
-	var start: Int?
-	for x in 0..<width {
-		let hasInk = (0..<height).contains { coverage[$0 * width + x] > 0.15 }
-		if hasInk, start == nil { start = x }
-		if !hasInk, let s = start { runs.append(s...(x - 1)); start = nil }
-	}
-	if let s = start { runs.append(s...(width - 1)) }
-	return runs
-}
-
-let runs = inkColumns()
-let gaps = zip(runs, runs.dropFirst()).map { $1.lowerBound - $0.upperBound }
-let coinEnd = gaps.firstIndex(of: gaps.max()!)!
-let wordRuns = runs[(coinEnd + 1)...]
-let pad = Int(4 * sourceScale)
-let cropX = wordRuns.first!.lowerBound - pad
-let cropRight = wordRuns.last!.upperBound + pad
-let inkRows = (0..<height).filter { y in (cropX...cropRight).contains { coverage[y * width + $0] > 0.15 } }
-let cropY = inkRows.first! - pad
-let cropW = cropRight - cropX + 1
-let cropH = inkRows.last! + pad - cropY + 1
-
-let upscale = 8.0 / sourceScale
 func grayImage(_ values: (Int, Int) -> Double, _ w: Int, _ h: Int) -> CGImage {
 	var bytes = [UInt8](repeating: 0, count: w * h)
 	for y in 0..<h { for x in 0..<w { bytes[y * w + x] = UInt8(max(0, min(255, (1 - values(x, y)) * 255)).rounded()) } }
@@ -96,39 +103,48 @@ func grayImage(_ values: (Int, Int) -> Double, _ w: Int, _ h: Int) -> CGImage {
 	return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
 }
 
-let cropped = grayImage({ coverage[($1 + cropY) * width + $0 + cropX] }, cropW, cropH)
-let context = CIContext(options: [.workingColorSpace: NSNull()])
-let lanczos = CIFilter.lanczosScaleTransform()
-lanczos.inputImage = CIImage(cgImage: cropped)
-lanczos.scale = Float(upscale)
-lanczos.aspectRatio = 1
-let threshold = CIFilter.colorThreshold()
-threshold.inputImage = lanczos.outputImage!
-threshold.threshold = 0.5
-let upW = Int((Double(cropW) * upscale).rounded()), upH = Int((Double(cropH) * upscale).rounded())
-let binary = context.createCGImage(threshold.outputImage!, from: CGRect(x: 0, y: 0, width: upW, height: upH))!
-let smoothUp = context.createCGImage(lanczos.outputImage!, from: CGRect(x: 0, y: 0, width: upW, height: upH))!
-
 // MARK: - Contours
 
-let request = VNDetectContoursRequest()
-request.detectsDarkOnLight = true
-request.contrastAdjustment = 1
-request.maximumImageDimension = max(upW, upH)
-try VNImageRequestHandler(cgImage: binary).perform([request])
-guard let observation = request.results?.first else { fatalError("no contours") }
-
-func pixels(_ contour: VNContour) -> [Point] {
-	contour.normalizedPoints.map { Point(x: Double($0.x) * Double(upW), y: (1 - Double($0.y)) * Double(upH)) }
+/// One crop's outlines, in the upscaled crop's pixels.
+struct Outlines {
+	let contours: [[Cubic]]
+	let image: CGImage
+	let width: Int, height: Int
 }
 
-var polygons: [(points: [Point], isHole: Bool)] = []
-func collect(_ contour: VNContour, isHole: Bool) {
-	let points = pixels(contour)
-	if points.count > 24 { polygons.append((points, isHole)) }
-	for child in contour.childContours { collect(child, isHole: !isHole) }
+func outlines(_ ink: Ink, x: Int, y: Int, width: Int, height: Int, upscale: Double) throws -> Outlines {
+	let cropped = grayImage({ ink.at($0 + x, $1 + y) }, width, height)
+	let lanczos = CIFilter.lanczosScaleTransform()
+	lanczos.inputImage = CIImage(cgImage: cropped)
+	lanczos.scale = Float(upscale)
+	lanczos.aspectRatio = 1
+	let threshold = CIFilter.colorThreshold()
+	threshold.inputImage = lanczos.outputImage!
+	threshold.threshold = 0.5
+	let upW = Int((Double(width) * upscale).rounded()), upH = Int((Double(height) * upscale).rounded())
+	let bounds = CGRect(x: 0, y: 0, width: upW, height: upH)
+	let binary = context.createCGImage(threshold.outputImage!, from: bounds)!
+
+	let request = VNDetectContoursRequest()
+	request.detectsDarkOnLight = true
+	request.contrastAdjustment = 1
+	request.maximumImageDimension = max(upW, upH)
+	try VNImageRequestHandler(cgImage: binary).perform([request])
+	guard let observation = request.results?.first else { fatalError("no contours") }
+
+	var polygons: [(points: [Point], isHole: Bool)] = []
+	func collect(_ contour: VNContour, isHole: Bool) {
+		let points = contour.normalizedPoints.map { Point(x: Double($0.x) * Double(upW), y: (1 - Double($0.y)) * Double(upH)) }
+		if points.count > 24 { polygons.append((points, isHole)) }
+		for child in contour.childContours { collect(child, isHole: !isHole) }
+	}
+	observation.topLevelContours.forEach { collect($0, isHole: false) }
+	return Outlines(
+		contours: polygons.map { trace($0.points, isHole: $0.isHole, tolerance: tolerance) },
+		image: context.createCGImage(lanczos.outputImage!, from: bounds)!,
+		width: upW, height: upH
+	)
 }
-observation.topLevelContours.forEach { collect($0, isHole: false) }
 
 // MARK: - Fitting
 
@@ -346,7 +362,10 @@ func trace(_ raw: [Point], isHole: Bool, tolerance: Double) -> [Cubic] {
 
 	var anchors: [Int: Anchor] = [:]
 	for c in corner { anchors[c] = Anchor(index: c, tangent: nil) }
+	/// A stem or serif ends at a corner or close to one. A long flat run with none is the side of a bowl.
+	func meetsCorner(_ i: Int) -> Bool { corner.contains { min(abs($0 - i), n - abs($0 - i)) < 60 } }
 	let stretches = straightStretches(points, corners: corner, minLength: 90)
+		.filter { !isLattice || meetsCorner($0.0) || meetsCorner($0.1) }
 	var onLine = Set<Int>()
 	for (s, e) in stretches {
 		let direction = (points[e] - points[s]).normalized
@@ -406,10 +425,6 @@ func withoutSlivers(_ cubics: [Cubic]) -> [Cubic] {
 
 // MARK: - Output
 
-let tolerance = 3.0
-let straightness = 1.6
-let contours = polygons.map { trace($0.points, isHole: $0.isHole, tolerance: tolerance) }
-
 /// Flat feet and flat tops sit exactly on the baseline and cap height; round
 /// strokes keep their overshoot.
 func dominantFlat(_ contours: [[Cubic]], near target: Double, window: Double) -> Double {
@@ -420,68 +435,188 @@ func dominantFlat(_ contours: [[Cubic]], near target: Double, window: Double) ->
 	return Double(histogram.max { $0.value < $1.value }?.key ?? Int(target))
 }
 
-let allPoints = contours.flatMap { $0 }.map(\.p0)
-let bottom = allPoints.map(\.y).max()!, top = allPoints.map(\.y).min()!
-let baseline = dominantFlat(contours, near: bottom, window: (bottom - top) * 0.06)
-let capTop = dominantFlat(contours, near: top, window: (bottom - top) * 0.06)
-let unitsPerPixel = 700 / (baseline - capTop)
-let left = allPoints.map(\.x).min()!
-
-func snap(_ y: Double) -> Double {
-	for flat in [baseline, capTop] where abs(y - flat) < 0.9 { return flat }
-	return y
-}
-
-func units(_ p: Point) -> String {
-	let x = (p.x - left) * unitsPerPixel
-	let y = (snap(p.y) - baseline) * unitsPerPixel
-	return "\(format(x)) \(format(y))"
-}
-
 func format(_ v: Double) -> String {
 	let r = (v * 10).rounded() / 10
 	return r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)
 }
 
-var d = ""
-var nodes = 0
-for cubics in contours {
-	d += "M\(units(cubics[0].p0))"
-	for c in cubics {
-		d += c.isStraight ? "L\(units(c.p3))" : "C\(units(c.p1)) \(units(c.p2)) \(units(c.p3))"
-		nodes += 1
-	}
-	d += "Z"
+func pathData(_ contours: [[Cubic]], _ point: (Point) -> String) -> String {
+	contours.map { cubics in
+		"M\(point(cubics[0].p0))" + cubics.map { c in
+			c.isStraight ? "L\(point(c.p3))" : "C\(point(c.p1)) \(point(c.p2)) \(point(c.p3))"
+		}.joined() + "Z"
+	}.joined()
 }
 
-let maxX = (allPoints.map(\.x).max()! - left) * unitsPerPixel
-let minY = (top - baseline) * unitsPerPixel
-let maxY = (bottom - baseline) * unitsPerPixel
-let svg = """
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 \(format(minY)) \(format(maxX)) \(format(maxY - minY))" data-source="\(source.lastPathComponent)" data-left="\(format(Double(cropX) + left / upscale))" data-baseline="\(format(Double(cropY) + baseline / upscale))" data-cap="\(format((baseline - capTop) / upscale))">
-<path d="\(d)"/>
-</svg>
+/// Serifs and crossbars traced a hair off level sit level, and stems a hair off plumb sit plumb.
+func squared(_ contours: [[Cubic]]) -> [[Cubic]] {
+	contours.map { cubics in
+		var result = cubics
+		let n = result.count
+		func move(_ i: Int, to p: Point) {
+			let shift = p - result[i].p0, before = (i - 1 + n) % n
+			result[i].p0 = p
+			result[i].p1 = result[i].p1 + shift
+			result[before].p2 = result[before].p2 + shift
+			result[before].p3 = p
+		}
+		for i in 0..<n where result[i].isStraight {
+			let a = result[i].p0, b = result[i].p3
+			let dx = abs(b.x - a.x), dy = abs(b.y - a.y)
+			if dx > 24, dy < dx * 0.06 {
+				move(i, to: Point(x: a.x, y: (a.y + b.y) / 2))
+				move((i + 1) % n, to: Point(x: b.x, y: (a.y + b.y) / 2))
+			} else if dy > 60, dx < dy * 0.03 {
+				move(i, to: Point(x: (a.x + b.x) / 2, y: a.y))
+				move((i + 1) % n, to: Point(x: (a.x + b.x) / 2, y: b.y))
+			}
+		}
+		return result
+	}
+}
 
-"""
-let out = root.appending(path: "design/brand/source/wordmark-traced.svg")
-try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
-try svg.write(to: out, atomically: true, encoding: .utf8)
-print("\(source.lastPathComponent): \(contours.count) contours, \(nodes) segments, cap height \(format(baseline - capTop)) px at \(Int(upscale))×")
+func traceVeritas() throws -> Outlines {
+	let hiRes = root.appending(path: "brand/Veritas@4x.png")
+	let source = FileManager.default.fileExists(atPath: hiRes.path) ? hiRes : root.appending(path: "brand/Veritas.png")
+	let sourceScale: Double = source == hiRes ? 4 : 1
+	let inkGreen = 22.0
+	let ink = try Ink(contentsOf: source) { color in
+		let green = color.greenComponent * 255 * color.alphaComponent + 255 * (1 - color.alphaComponent)
+		return (255 - green) / (255 - inkGreen)
+	}
+
+	let runs = ink.columns
+	let gaps = zip(runs, runs.dropFirst()).map { $1.lowerBound - $0.upperBound }
+	let coinEnd = gaps.firstIndex(of: gaps.max()!)!
+	let wordRuns = runs[(coinEnd + 1)...]
+	let pad = Int(4 * sourceScale)
+	let cropX = wordRuns.first!.lowerBound - pad
+	let cropRight = wordRuns.last!.upperBound + pad
+	let inkRows = ink.rows(in: cropX...cropRight)
+	let cropY = inkRows.first! - pad
+	let upscale = 8.0 / sourceScale
+	let traced = try outlines(ink, x: cropX, y: cropY, width: cropRight - cropX + 1, height: inkRows.last! + pad - cropY + 1, upscale: upscale)
+	let contours = traced.contours
+
+	let allPoints = contours.flatMap { $0 }.map(\.p0)
+	let bottom = allPoints.map(\.y).max()!, top = allPoints.map(\.y).min()!
+	let baseline = dominantFlat(contours, near: bottom, window: (bottom - top) * 0.06)
+	let capTop = dominantFlat(contours, near: top, window: (bottom - top) * 0.06)
+	let unitsPerPixel = 700 / (baseline - capTop)
+	let left = allPoints.map(\.x).min()!
+
+	func snap(_ y: Double) -> Double {
+		for flat in [baseline, capTop] where abs(y - flat) < 0.9 { return flat }
+		return y
+	}
+
+	func units(_ p: Point) -> String {
+		let x = (p.x - left) * unitsPerPixel
+		let y = (snap(p.y) - baseline) * unitsPerPixel
+		return "\(format(x)) \(format(y))"
+	}
+
+	let d = pathData(contours, units)
+	let maxX = (allPoints.map(\.x).max()! - left) * unitsPerPixel
+	let minY = (top - baseline) * unitsPerPixel
+	let maxY = (bottom - baseline) * unitsPerPixel
+	let svg = """
+	<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 \(format(minY)) \(format(maxX)) \(format(maxY - minY))" data-source="\(source.lastPathComponent)" data-left="\(format(Double(cropX) + left / upscale))" data-baseline="\(format(Double(cropY) + baseline / upscale))" data-cap="\(format((baseline - capTop) / upscale))">
+	<path d="\(d)"/>
+	</svg>
+
+	"""
+	let out = root.appending(path: "design/brand/source/wordmark-traced.svg")
+	try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+	try svg.write(to: out, atomically: true, encoding: .utf8)
+	print("\(source.lastPathComponent): \(contours.count) contours, \(contours.joined().count) segments, cap height \(format(baseline - capTop)) px at \(Int(upscale))×")
+	return traced
+}
+
+/// Lattice & Company's lockup, in the rosette's own units: its ellipses are 500 by
+/// 190. The rosette is redrawn from that geometry, at the weight and place it has
+/// in the PNG (fitted to a tenth of a pixel), and only the lettering is traced.
+func traceLattice() throws -> Outlines {
+	let source = root.appending(path: "brand/latticeco-black.png")
+	let ink = try Ink(contentsOf: source) { $0.alphaComponent }
+	let center = Point(x: 79.675, y: 94.84), radius = 77.3125, stroke = 15.5
+	let extent = 250 + stroke / 2
+	let lettersLeft = Int(center.x + radius) + 6
+	let ampersandLeft = 400
+	let ampersandBottom = 96
+	let upscale = 12.0
+
+	/// The ampersand is the same ink at 35% to 40%, so it's traced at full strength.
+	var letters = ink, ampersand = ink
+	let strength = (0..<ampersandBottom).flatMap { y in (ampersandLeft..<ink.width).map { ink.at($0, y) } }.sorted(by: >)[40]
+	for y in 0..<ink.height {
+		for x in 0..<ink.width {
+			let isAmpersand = x >= ampersandLeft && y < ampersandBottom
+			letters.coverage[y * ink.width + x] = isAmpersand || x < lettersLeft ? 0 : ink.at(x, y)
+			ampersand.coverage[y * ink.width + x] = isAmpersand ? min(1, ink.at(x, y) / strength) : 0
+		}
+	}
+
+	func units(_ p: Point) -> String {
+		"\(format((p.x / upscale - center.x) * 250 / radius + extent)) \(format((p.y / upscale - center.y) * 250 / radius + extent))"
+	}
+	let word = try outlines(letters, x: 0, y: 0, width: ink.width, height: ink.height, upscale: upscale)
+	let and = try outlines(ampersand, x: 0, y: 0, width: ink.width, height: ink.height, upscale: upscale)
+	let right = word.contours.flatMap { $0 }.map(\.p0.x).max()!
+	let width = (right / upscale - center.x) * 250 / radius + extent
+	let wordPath = pathData(squared(word.contours), units), andPath = pathData(squared(and.contours), units)
+
+	let ellipses = (0..<8).map { step in
+		"<ellipse cx=\"\(format(extent))\" cy=\"\(format(extent))\" rx=\"250\" ry=\"95\"\(step == 0 ? "" : " transform=\"rotate(\(Double(step) * 22.5) \(format(extent)) \(format(extent)))\"")/>"
+	}.joined(separator: "\n")
+	for (name, color, andOpacity) in [("black", "#000", 0.4), ("white", "#fff", 0.75)] {
+		let svg = """
+		<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 \(format(width)) \(format(extent * 2))" role="img" aria-label="Lattice &amp; Company">
+		<g fill="none" stroke="\(color)" stroke-width="\(stroke)">
+		\(ellipses)
+		</g>
+		<path fill="\(color)" d="\(wordPath)"/>
+		<path fill="\(color)" fill-opacity="\(andOpacity)" d="\(andPath)"/>
+		</svg>
+
+		"""
+		try svg.write(to: root.appending(path: "design/brand/lattice/lattice-and-company-\(name).svg"), atomically: true, encoding: .utf8)
+	}
+	let artwork = """
+	import CoreGraphics
+
+	// Generated by tools/brand/trace-wordmark.swift --lattice. Edit the generator, not this file.
+
+	enum LatticeArtwork {
+		static let viewBox = CGRect(x: 0, y: 0, width: \(format(width)), height: \(format(extent * 2)))
+		static let rosetteCenter = CGPoint(x: \(format(extent)), y: \(format(extent)))
+		static let rosetteStroke: CGFloat = \(stroke)
+		static let letters = "\(wordPath)"
+		static let ampersand = "\(andPath)"
+	}
+
+	"""
+	try artwork.write(to: root.appending(path: "apps/macos/Packages/VeritasKit/Sources/VeritasDesign/LatticeArtwork.swift"), atomically: true, encoding: .utf8)
+	print("latticeco-black.png: \(word.contours.count) + \(and.contours.count) contours, ampersand at \(strength), \(format(width)) × \(format(extent * 2))")
+	return Outlines(contours: squared(word.contours + and.contours), image: word.image, width: word.width, height: word.height)
+}
+
+let traced = try isLattice ? traceLattice() : traceVeritas()
 
 // MARK: - Overlay
 
 if let flag = CommandLine.arguments.firstIndex(of: "--overlay"), CommandLine.arguments.count > flag + 1 {
 	let space = CGColorSpace(name: CGColorSpace.sRGB)!
-	let ctx = CGContext(data: nil, width: upW, height: upH, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-	ctx.translateBy(x: 0, y: CGFloat(upH))
+	let ctx = CGContext(data: nil, width: traced.width, height: traced.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+	ctx.translateBy(x: 0, y: CGFloat(traced.height))
 	ctx.scaleBy(x: 1, y: -1)
 	ctx.saveGState()
-	ctx.translateBy(x: 0, y: CGFloat(upH))
+	ctx.translateBy(x: 0, y: CGFloat(traced.height))
 	ctx.scaleBy(x: 1, y: -1)
-	ctx.draw(smoothUp, in: CGRect(x: 0, y: 0, width: upW, height: upH))
+	ctx.draw(traced.image, in: CGRect(x: 0, y: 0, width: traced.width, height: traced.height))
 	ctx.restoreGState()
 	let path = CGMutablePath()
-	for cubics in contours {
+	for cubics in traced.contours {
 		path.move(to: CGPoint(x: cubics[0].p0.x, y: cubics[0].p0.y))
 		for c in cubics { path.addCurve(to: CGPoint(x: c.p3.x, y: c.p3.y), control1: CGPoint(x: c.p1.x, y: c.p1.y), control2: CGPoint(x: c.p2.x, y: c.p2.y)) }
 		path.closeSubpath()
@@ -493,7 +628,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--overlay"), CommandLine.arg
 	ctx.setStrokeColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
 	ctx.setLineWidth(1.5)
 	ctx.strokePath()
-	for cubics in contours { for c in cubics {
+	for cubics in traced.contours { for c in cubics {
 		ctx.setFillColor(CGColor(red: 0, green: 0.6, blue: 1, alpha: 1))
 		ctx.fill(CGRect(x: c.p0.x - 3, y: c.p0.y - 3, width: 6, height: 6))
 	} }

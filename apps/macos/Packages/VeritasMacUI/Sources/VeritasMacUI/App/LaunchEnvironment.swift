@@ -129,6 +129,11 @@ enum LaunchEnvironment {
 		if arguments[BudgetMonthCount.key] == nil {
 			BudgetMonthCount.choose(1, defaults: defaults)
 		}
+		// Opening a budget asks the experience question once per Mac. A journey
+		// about something else has answered it; `-VeritasOnboarding YES` hasn't.
+		if arguments[ExperienceLevel.storageKey] == nil, !UserDefaults.standard.bool(forKey: "VeritasOnboarding") {
+			defaults.set(ExperienceLevel.default.rawValue, forKey: ExperienceLevel.storageKey)
+		}
 		AppPreferences.store = defaults
 		#endif
 	}

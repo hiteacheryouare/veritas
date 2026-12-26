@@ -44,7 +44,7 @@ struct OnboardingWindowFitTests {
 			let texts = try DrawnText.texts(in: OnboardingView(flow: flow, chooseZip: {}), size: size)
 			#expect(texts.contains { $0.contains(primary) }, "\(step) at \(Int(width))×\(Int(size.height)) draws \(primary) inside the window: \(texts)")
 		}
-		let preview = NSHostingController(rootView: OnboardingPreviewPane(flow: flow, isCovered: false, lockupMoved: { _ in }))
+		let preview = NSHostingController(rootView: OnboardingPreviewPane(flow: flow, isCovered: false))
 		let asked = preview.sizeThatFits(in: CGSize(width: 1280 - Size.onboardingPane, height: minimum.height)).height
 		#expect(asked <= minimum.height, "the preview crops its envelopes: it asks for \(Int(asked)) of \(Int(minimum.height))")
 		await workspace.closeBudget()

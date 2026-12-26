@@ -15,8 +15,7 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 		let app = XCUIApplication()
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]
 		app.launch()
-		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
-		app.buttons["newBudget"].click()
+		app.startBudget(from: "newBudget")
 		createBudget(named: "Household", account: "Everyday", in: app)
 
 		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
@@ -55,8 +54,7 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 		let app = XCUIApplication()
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]
 		app.launch()
-		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
-		app.buttons["newBudget"].click()
+		app.startBudget(from: "newBudget")
 		createBudget(named: "Household", account: "Everyday", in: app)
 
 		app.typeKey("w", modifierFlags: .command)
@@ -78,8 +76,7 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 		let app = XCUIApplication()
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]
 		app.launch()
-		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
-		app.buttons["newBudget"].click()
+		app.startBudget(from: "newBudget")
 		createBudget(named: "Household", account: "Everyday", in: app)
 		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
 		switcher.click()
@@ -114,8 +111,7 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 		let app = XCUIApplication()
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]
 		app.launch()
-		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
-		app.buttons["newBudget"].click()
+		app.startBudget(from: "newBudget")
 		createBudget(named: "Household", account: "Everyday", in: app)
 		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
 		XCTAssertTrue(waitUntil { self.text(of: switcher).contains("Household") }, text(of: switcher))

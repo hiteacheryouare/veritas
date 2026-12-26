@@ -317,30 +317,76 @@ Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `spa
 
 ## App icon picker
 
-Settings › Appearance, under the accent picker, and built the same way. 40 pt icon tiles in five rows, `space-3` apart: Standard and Match accent, the five fun icons, the six coins from the penny to the golden dollar, then the bank notes: three dollar notes in one row, and the euro, pound, two yen, rupee and franc in the next. The selected tile has a 2 pt `focus-ring` ring 2 pt outside its squircle. Under the rows, the chosen or hovered icon's name in body and a short caption saying the Dock shows it only while Veritas is open. Tiles show the light or dark form the Dock would, which follows the system's appearance rather than Veritas's. Hovering doesn't preview anything on the Dock. The December snow cap has its own checkbox under Snow in Seasonal touches.
+Settings › Appearance, under the accent picker. Icons sit in named categories, each a small heading over a grid of 40 pt tiles. 
+
+```
+│ App icon                                                          │ body, the row's title
+│ [The Dock shows this icon while Veritas is open…]                 │ caption
+│                                                                   │ 16
+│ Veritas                                                           │ caption, text-secondary
+│ ▢ ▢                                                               │ 40 tiles, 12 apart
+│                                                                   │ 16
+│ Pictures                                                          │
+│ ▢ ▢ ▢ ▢ ▢                                                         │
+│                                                                   │
+│ Coins                                                             │
+│ ▢ ▢ ▢ ▢ ▢ ▢                                                       │
+│                                                                   │
+│ Bank notes                                                        │
+│ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢                                                   │ wraps at the pane's width
+│ ▢ ▢ ▢ ▢ ▢                                                         │
+│                                                                   │ 24
+│ [Name of the chosen icon]                                         │ body
+│ [What it is based on]                                             │ caption, bank notes only
+```
+
+| Category | Icons, in order | What belongs here |
+|---|---|---|
+| **Veritas** | Standard, Match accent | The mark by itself. Standard is always the first tile |
+| **Pictures** | Ledger, Envelope, Receipt, Night deposit, Pixel | A scene or an object with the coin in it. New one-off ideas go here |
+| **Coins** | Penny, Nickel, Dime, Quarter, Half dollar, Golden dollar | One coin on a plain ground, by value |
+| **Bank notes** | $1, $10, $20, $100, €50, €10 of the next series, £20, 10 Fr, 50 Fr, ¥1,000, ¥10,000, ₹500, Australian $50 | The notes below: by currency, then by value. A currency's notes stay together |
+
+- **Headings** are `text-caption` in `text-secondary`, sentence case, `space-2` over their tiles and `space-4` under the tiles above. They carry the header trait. No count, no line, no box: the space does it.
+- **The grid** is adaptive: 44 pt cells (the tile and room for its ring) with gaps of `space-3`, leading aligned, as many as fit. At the pane's 468 that is eight across. A row is never stretched to fill and tiles never shrink.
+- **Selected:** a 2 pt `focus-ring` ring 2 pt outside the squircle, as today. One choice across all categories.
+- **The name line** shows the hovered or focused icon, otherwise the chosen one. Bank notes get a second caption line that says what the icon is based on, and for the next euro series that it isn't a note yet. The line keeps its height when it is empty, so nothing below moves.
+- **Tiles** show the form the Dock would, light or dark, following the system's appearance and not Veritas's. Hovering previews nothing on the Dock. The December snow cap keeps its own checkbox under Seasonal touches.
+- **Keyboard:** the whole picker is one Tab stop and opens on the chosen icon. ← and → move through every icon in order and cross from one category to the next. ↑ and ↓ go to the nearest tile in the row above or below, across headings. Home and End go to the first and last icon. Moving only moves focus; Space or Return chooses, because choosing changes the Dock. The focus ring is the system's, outside the selection ring.
+- **VoiceOver:** the picker is a group named "App icon". Each category is a group named by its heading, so the rotor's headings jump between them. A tile reads its name, "selected" when it is, and its place in its category ("3 of 13"). A note's description follows as its hint.
+- **Search:** Settings' search finds each category by its name and by the words for what is in it (swan, kingfisher, yen, coin). A result scrolls to the category and not only to the picker.
+- **Increase Contrast** gives each tile a hairline in `edge-control`, since several notes are pale at the edge.
+- **As it grows:** a new icon joins the category whose rule it fits, in that category's order. A category needs at least two icons to exist. Over 24 icons in one category, it shows its first three rows and a `ghost` "Show All 31"; the chosen icon always shows. Over about 60 in all, the picker moves into a `medium` takeover like `IconPicker`, with a search field, and Settings keeps the chosen icon and a Change… button. None of that is needed now.
+- **In code:** `AppIconChoice.rows` becomes `AppIconCategory`, an enum whose cases each list their icons, so a test can check that every choice is in exactly one category.
 
 ### Bank note icons
 
-Nine notes, each drawn from the newest series of the real one: its colors, its layout and the motif people know it by, redrawn in Veritas's flat shapes. The coin sits where that note puts its portrait, window or globe, and carries that currency's symbol. `design/mockups/bank-notes.html` is the spec for geometry and color, light and dark, at 128, 40, 32 and 16. `?large` draws them at 300 and `?covered` leaves the numerals off. What each real note looks like, the sources and the reproduction rules are in `design/bank-notes.md`.
+Thirteen notes. Each has its own layout, colors and motif, and the coin carries that currency's symbol. By day an icon is the note; in dark mode it is the same note under a UV lamp. `design/mockups/bank-notes.html` is the spec for geometry and color, light and dark, at 128, 40, 32 and 16. `?large` draws them at 300 and `?covered` leaves the numerals off. What each real note does, the sources and the reproduction rules are in `design/bank-notes.md`.
 
-| id | Layout and motif | Coin: center, size, symbol | Numerals |
+| id | Layout and motif | Coin: center, size, symbol | What glows in the dark form |
 |---|---|---|---|
-| `note-dollar-1` | Gray-green paper in a dense black engraved frame. Four scalloped corner badges, a black oval, laurel | 512 500, 472, $ in seal green | 1 in every corner, engraved |
-| `note-dollar-20` | Green edges fading to a peach center, dark bars top and bottom, a blue wing behind the coin | 590 546, 588, $. It breaks out of the lower bar | 20 top leading, light with a dark edge; 20 bottom trailing in copper |
-| `note-dollar-100` | Blue-gray paper, the woven blue ribbon, a copper quill standing in its inkwell | 300 512, 510, $ | 100 top leading; 100 in gold under the inkwell |
-| `note-euro-50` | White band, orange field, a pale disc ringed with stars, a pedimented window with a balustrade | 642 606, 410, € in the window | Large red 50 at the top, green 50 bottom leading |
-| `note-pound-20` | White band with a scalloped purple window, gold foil, a purple town front, pink and gold across the top corner | 412 520, 452, £ in the window | £20 top leading and 20 top trailing, fine and high contrast |
-| `note-yen-1000` | Our own great wave in blue, a small Fuji, a pale round watermark | 632 470, 500, ¥ in the watermark | 1000 top trailing, narrow |
-| `note-yen-10000` | Brown engraving, a blue foil strip with blossoms, cherry blossom, a domed station, slanted edge lines | 600 484, 540, ¥ in the watermark | 10000 top trailing, narrow |
-| `note-rupee-500` | Stone gray, sweeping bands, stepped octagon corners, a green dashed thread, the Red Fort's skyline in gray | 370 464, 556, ₹ | ₹500 in green, trailing |
-| `note-franc-10` | The vertical note: yellow, a blue column, a white cross, a hand with a baton over a striped globe, a white foot | 680 560, 500, Fr as the globe | 10 in the white foot |
+| `note-dollar-1` | Gray-green, an engraved frame with a badge in each corner, a black oval, laurel | 512 500, 472, $ | Nothing on the note does. The lamp lights the engraving |
+| `note-dollar-10` | Peach and straw rays, a red torch, dark bars top and bottom | 596 530, 548, $ | An orange thread, right |
+| `note-dollar-20` | Green edges, a peach center, a blue wing, dark bars | 590 546, 588, $ | A green thread, left |
+| `note-dollar-100` | Blue-gray, a woven blue ribbon, a quill in a copper inkwell | 320 512, 470, $ | A pink thread, left |
+| `note-euro-50` | An orange wall of diamond tiles, a stone arch with five stars, the coin as the sun over a domed town and a river | 566 520, 420, € | Yellow stars, a green quarter circle, three-color fibers |
+| `note-euro-rivers` | Red land, a pale river seen from above, a kingfisher diving at the ring its splash makes | 610 620, 470, € | Our guess: the ripples and the bird's back |
+| `note-pound-20` | A tall ship at dusk in purple, the coin as a low sun on the water | 640 420, 500, £ | A second 20, checked in red and yellow-green |
+| `note-franc-10` | Yellow over a blue column, a white cross, watch wheels, a hand with a baton, a white foot | 680 560, 500, Fr | A green globe, top right, and colored flecks |
+| `note-franc-50` | Green, a dandelion clock with the coin as its heart, seeds blowing off, mountains, a white foot | 560 446, 470, Fr | A green globe, bottom right. The loose seeds are the flecks |
+| `note-yen-1000` | Our own great wave in blue, a small Fuji, a pale round watermark | 632 470, 500, ¥ | Yellow-green lines in the wave, an orange sun |
+| `note-yen-10000` | Brown engraving, a blue strip of blossoms, cherry blossom, a domed station | 600 484, 540, ¥ | Yellow-green engraving, orange blossoms |
+| `note-rupee-500` | Stone gray, sweeping bands, octagon corners, a dashed thread, the Red Fort's skyline | 370 464, 556, ₹ | The thread in yellow, the numeral, fibers in two colors |
+| `note-dollar-au-50` | Gold sky, a black swan on a teal lake, a branch of wattle | 640 440, 520, $ | A green swan, a red-pink branch |
 
 - **The coin** is the brand mark's two rings with the symbol in the middle: an outer ring 5 wide and an inner ring 2 wide on the 64-unit grid. $ is the brand's own. €, £, ¥, ₹ and Fr are drawn to match it, with 4.8 stems and 3.3 crossbars. Only bank note icons change the symbol. Every other use of the mark keeps its $.
-- **At 40** the colors, the coin and one motif carry the icon. At 32 and 16 the numerals are texture. The coin's ink holds at least 5.4:1 on its face in light and 8.2:1 in dark.
-- **Dark** keeps each note's hue and layout: paper goes deep, ink goes light, and the motif keeps its color.
-- **Building them.** The builder redraws each in `tools/brand/build-brand.swift` beside `receipt()`, one function per note over shared `coin(symbol:)`, `numeral`, `lace` and `rosette`. At most four layers: coin, numerals, motif, then paper and pattern. No filters. An outlined numeral is two paths, a wide one under a plain one, since ictool may not honor `paint-order`. Everything is a path already, with no font. The snow cap sits on each variant's own coin.
-- **Never on them:** a face, a name, a word, a serial number, a signature, a seal, an emblem, a bank's logo or a flag. No tracing: every shape is drawn from scratch. No cluster of small rings, which copiers read as a mark of real money.
-- Adding a note means its own layout, from its own research. Never a recolor of one of these.
+- **The dark form** has three parts. The paper is a deep version of the note's own color, pulled toward blue-violet the way a lamp does. One soft violet light falls from the top. Then only the things the table names glow. Ordinary ink stays dull, so the glow means something. Most real notes glow far less than this.
+- **Glow without filters:** a shape is drawn four times, three wide ones at 10, 16 and 30% under the solid one. Threads are 22 wide so they survive at 32.
+- **Contrast:** the coin's ink holds at least 5.4:1 on its face in light and 9.9:1 in dark.
+- **At 40** the colors, the coin and one motif carry the icon. At 16 the coin's ring, the color and the brightest glow are left. Numerals are texture under 40.
+- **Building them.** The builder redraws each in `tools/brand/build-brand.swift` beside `receipt()`, one function per note over shared `coin(symbol:)`, `numeral`, `lace`, `rosette`, `glow` and `fibres`. At most four layers: coin, numerals, motif and glow, then paper and pattern. No filters. An outlined numeral is two paths, a wide one under a plain one, since ictool may not honor `paint-order`, and the £20's checks are the numeral intersected with diamonds, not a clip. Everything is a path, with no font. The snow cap sits on each variant's own coin.
+- **Never on them:** a face, a name, a word, a serial number, a signature, a seal, a coat of arms, a bank's logo or a flag. No tracing. No cluster of small rings, which copiers read as a mark of real money.
+- Adding a note means its own layout, from its own research into the note, its UV and its issuer's rules. Never a recolor of one of these.
 
 ## More menus
 

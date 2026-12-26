@@ -14,7 +14,6 @@ struct SettingsPopup: View {
 	@State private var pendingTarget: String?
 	@State private var highlight: String?
 	@FocusState private var isSearchFocused: Bool
-	@FocusState private var isCardFocused: Bool
 
 	init(model: WorkspaceModel, group: SettingsGroup = .appearance) {
 		self.model = model
@@ -55,9 +54,6 @@ struct SettingsPopup: View {
 			}
 		}
 		.environment(\.settingsHighlight, highlight)
-		.focusable()
-		.focusEffectDisabled()
-		.focused($isCardFocused)
 		.defaultFocus($isSearchFocused, true)
 		.onAppear {
 			isSearchFocused = true
@@ -168,6 +164,7 @@ struct SettingsPopup: View {
 			ScrollView {
 				content(for: group)
 			}
+			.environment(\.settingsReveal) { proxy.scrollTo($0) }
 			.task(id: pendingTarget) {
 				guard let target = pendingTarget else { return }
 				try? await Task.sleep(for: .seconds(Motion.Duration.fast * Motion.timeScale))
@@ -215,11 +212,8 @@ struct SettingsPopup: View {
 
 	private func show(_ next: SettingsGroup, target: String? = nil) {
 		query = ""
-		Task { @MainActor in
-			pendingTarget = target
-			group = next
-			isCardFocused = true
-		}
+		pendingTarget = target
+		group = next
 	}
 
 	private func close() {
@@ -329,7 +323,7 @@ private struct AppearanceSettingsView: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.settingsTarget("appearance.accent")
 			Divider().padding(.leading, Spacing.s4)
-			VStack(alignment: .leading, spacing: Spacing.s3) {
+			VStack(alignment: .leading, spacing: Spacing.s1) {
 				Text(AppIconWords.title)
 					.font(.text(.body))
 				AppIconPicker()

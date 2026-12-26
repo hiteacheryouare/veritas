@@ -11,22 +11,49 @@ public enum OnboardingWords {
 
 	public enum Hello {
 		public static let title = "Let's set up your budget"
-		public static let line = "It takes about five minutes. Bring a budget over from Actual or YNAB, or start with what's in your accounts today."
+		public static let line = "Bring a budget over from Actual or YNAB, or start with what's in your accounts today."
 		public static let start = "Start Setup"
 		public static let returnHint = "or press Return"
 	}
 
 	public enum Source {
-		public static let title = "Are you bringing a budget from another app?"
-		public static let line = "Actual and YNAB budgets come across with their accounts, envelopes and history, and a bank file brings in its transactions."
-		public static let actualTitle = "Actual Budget"
-		public static let actualLine = "The .zip from Export data"
-		public static let ynabTitle = "YNAB"
-		public static let ynabLine = "The CSV export from your plan"
-		public static let bankFileTitle = "Bank file"
-		public static let bankFileLine = "OFX, QFX or QIF from your bank"
-		public static let freshTitle = "Starting fresh"
-		public static let freshLine = "From today's balances"
+		public static let title = "How do you want to start?"
+		public static let line = "Make a new budget, or bring in what you have from another app or a file."
+		public static let recent = "Recent"
+
+		public static func title(_ source: OnboardingFlow.Source) -> String {
+			switch source {
+			case .fresh: "New budget"
+			case .actual: "Actual"
+			case .ynab: "YNAB"
+			case .bankFile: "Bank file"
+			case .appCsv: "Another app's CSV"
+			case .veritas: "A Veritas budget"
+			}
+		}
+
+		public static func line(_ source: OnboardingFlow.Source) -> String {
+			switch source {
+			case .fresh: "From today's balances"
+			case .actual: "The .zip from Export data"
+			case .ynab: "The .zip or CSV files from its export"
+			case .bankFile: "OFX, QFX or QIF from your bank"
+			case .appCsv: "Mint, Monarch, Copilot or a CSV with accounts"
+			case .veritas: "One saved on this Mac or a shared drive"
+			}
+		}
+	}
+
+	/// The made-up budget in the preview beside the source question.
+	public enum Sample {
+		public static let caption = "A sample, with made-up names and amounts"
+		public static let budgetName = "Household"
+		public static let checking = "Checking"
+		public static let savings = "Savings"
+		public static let card = "Credit Card"
+		public static let envelopes = ["Rent", "Groceries", "Utilities", "Dining Out", "Emergency Fund", "Vacation"]
+		public static let payees = ["Grocery Store", "Paycheck", "Pharmacy", "Rent", "Gas Station", "Internet", "Coffee Shop"]
+		public static let files: [(name: String, place: String)] = [("Household", "Documents"), ("Side Business", "Shared Drive")]
 	}
 
 	public enum Import {
@@ -50,39 +77,24 @@ public enum OnboardingWords {
 
 	public enum Experience {
 		public static let title = "Have you budgeted with envelopes before?"
-		public static let line = "In Veritas you give the money you have right now a place to go, envelope by envelope, until there's nothing left to place."
-		public static let experiencedTitle = "Yes, it's familiar"
-		public static let experiencedLine = "Skip the lesson"
-		public static let someTitle = "A little"
-		public static let someLine = "A one-minute lesson and a few hints"
-		public static let newTitle = "No, it's new"
-		public static let newLine = "A one-minute lesson and more help on screen"
-	}
+		public static let line = "It means deciding what your money is for before you spend it, with one amount for rent, another for groceries, and so on."
+		public static let importLine = "Envelopes are what we call budget categories. Your answer only changes how much we explain on screen."
 
-	public enum Lesson {
-		public static let title = "Where would you put this paycheck?"
-		public static let line = "Drop it on an envelope or click one to fill it, and keep going until nothing is left."
-		public static let openEnvelopeNote = "Vacation gets what's left, so fill the others first."
-		public static let doneTitle = "The whole paycheck has a place"
-		public static let doneLine = "Each time income arrives, you place it until nothing is left in To Budget. Savings and loan payments get envelopes too, and spending comes out of the envelope you pick."
-		public static let overspendLine = "If you spend more than an envelope holds, the difference comes out of next month's To Budget."
-		public static let skip = "Skip the Lesson"
-		public static let next = "Set Up Your Budget"
-		public static let oneLeft = "One envelope left."
-		public static let sample = "A sample paycheck."
-
-		public static func note(placedInto id: PaycheckLesson.Envelope.ID) -> String? {
-			switch id {
-			case "rent": "Rent is set aside for the month."
-			case "groceries": "Groceries are set aside for the month."
-			case "student-loan": "The loan payment is set aside before it's due."
-			case "fun": "Fun money is part of the plan."
-			default: nil
+		public static func title(_ experience: OnboardingFlow.Experience) -> String {
+			switch experience {
+			case .experienced: "Yes, it's familiar"
+			case .some: "A little"
+			case .new: "No, it's new"
 			}
 		}
 
-		public static func need(_ amount: String) -> String { "Needs \(amount)" }
-		public static let leftover = "Whatever's left"
+		public static func line(_ experience: OnboardingFlow.Experience, isImport: Bool) -> String {
+			switch experience {
+			case .experienced: isImport ? "No extra help on screen" : "Skip the lesson and the extra help"
+			case .some: isImport ? "Info buttons by some terms" : "A short lesson, and info buttons by some terms"
+			case .new: isImport ? "Explanations on screen, and info buttons by some terms" : "A short lesson, and explanations on screen"
+			}
+		}
 	}
 
 	public enum Basics {
