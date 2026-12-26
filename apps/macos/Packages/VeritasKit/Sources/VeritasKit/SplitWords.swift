@@ -5,6 +5,7 @@ public enum SplitWords {
 	public static let toBudget = "To Budget"
 	public static let choosePlace = "Choose an envelope"
 	public static let searchPlaces = "Search envelopes"
+	public static let noPlaceMatches = "No envelopes match your search"
 	public static let splitEvenly = "Split Evenly"
 	public static let addRow = "Add an Envelope"
 	public static let removeRow = "Remove"

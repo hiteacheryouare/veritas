@@ -41,6 +41,10 @@ public final class BudgetSplitModel: Identifiable {
 	@ObservationIgnored private let source: BudgetPlace
 	@ObservationIgnored private var nextID = 0
 	@ObservationIgnored private var generation = 0
+	private var hasPlaces = false
+	/// The core turned down the choices on screen, and `problem` says why.
+	private var isRefused = false
+	@ObservationIgnored private var isSaved = false
 	/// The edits the figures on screen were worked out from.
 	@ObservationIgnored private var previewed: [String] = []
 
@@ -56,6 +60,7 @@ public final class BudgetSplitModel: Identifiable {
 	}
 
 	public var format: MoneyFormat { workspace.format }
+	public var isReady: Bool { split != nil && hasPlaces }
 	public var balance: Int64 { split?.balance ?? 0 }
 	public var isShort: Bool { balance < 0 }
 	public var isCover: Bool {
@@ -67,7 +72,7 @@ public final class BudgetSplitModel: Identifiable {
 
 	/// Closing can go ahead: it adds up, every row has a place, and every amount reads.
 	public var canSave: Bool {
-		guard let split, split.ready, !isSaving, failure == nil else { return false }
+		guard isReady, let split, split.ready, !isSaving, !isRefused, failure == nil else { return false }
 		return rows.allSatisfy { row in row.field.map { $0.problem == nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty } ?? true }
 			&& zip(rows, split.rows).allSatisfy { $0.field == nil || $1.amount > 0 }
 	}
@@ -134,23 +139,25 @@ public final class BudgetSplitModel: Identifiable {
 	}
 
 	public func open() async {
+		if !hasPlaces { await readPlaces() }
+		if hasPlaces { await refresh() }
+	}
+
+	private func readPlaces() async {
 		let month = coverMonth ?? BudgetScreenModel.currentMonth()
 		let today = WorkspaceModel.today()
 		guard let answer = await workspace.attempt({ try await $0.budgetMonth(month, today: today) }) else { return }
 		switch answer {
 		case .failure(let error):
 			failure = LoadFailure(error, loading: .budget, after: failure)
-			return
 		case .success(let sheet):
 			envelopes = sheet.groups.filter { !$0.isIncome && !$0.hidden }.flatMap(\.envelopes).filter { !$0.hidden && $0.id != categoryID }
+			hasPlaces = true
 		}
-		await refresh()
-		guard failure == nil, rows.isEmpty, balance != 0 else { return }
-		rows = [row(place: source, field: nil)]
-		await refresh()
 	}
 
 	public func refresh() async {
+		guard !isSaving, !isSaved else { return }
 		generation += 1
 		let asked = generation
 		let read = edits
@@ -171,11 +178,23 @@ public final class BudgetSplitModel: Identifiable {
 		guard asked == generation, let answer else { return }
 		switch answer {
 		case .success(let (split, closing)):
-			failure = nil
+			if hasPlaces { failure = nil }
+			if isRefused {
+				isRefused = false
+				problem = nil
+			}
 			previewed = read
 			self.split = split
 			self.closing = closing
-			if split.balance == 0 { rows = [] }
+			if split.balance == 0 {
+				rows = []
+			} else if rows.isEmpty {
+				rows = [row(place: source, field: nil)]
+				await refresh()
+			}
+		case .failure(let error as FfiError) where split != nil && error.isInvalid:
+			isRefused = true
+			problem = ErrorPresentation.coreMessage(error)
 		case .failure(let error):
 			failure = LoadFailure(error, loading: .budget, after: failure)
 		}
@@ -188,7 +207,8 @@ public final class BudgetSplitModel: Identifiable {
 		if previewed != edits { await refresh() }
 		guard canSave, let split else { return false }
 		isSaving = true
-		defer { isSaving = false }
+		// A preview still being read is of the balance before this.
+		generation += 1
 		let lines = zip(rows, split.rows).compactMap { row, line in
 			row.place.flatMap { line.amount > 0 ? SplitRow(place: $0, amount: line.amount) : nil }
 		}
@@ -199,9 +219,11 @@ public final class BudgetSplitModel: Identifiable {
 		case .cover(let month): .coverFromSeveral(month: month, categoryId: categoryID, rows: lines)
 		}
 		var refusal: String?
-		if await workspace.perform(command, inline: { refusal = $0 }) { return true }
+		isSaved = await workspace.perform(command, inline: { refusal = $0 })
+		isSaving = false
+		if isSaved { return true }
 		await refresh()
-		problem = refusal
+		problem = refusal ?? problem
 		return false
 	}
 
@@ -217,5 +239,11 @@ public final class BudgetSplitModel: Identifiable {
 
 	private func field(_ amount: Int64) -> AmountFieldModel {
 		AmountFieldModel(amount: amount, style: workspace.numberStyle, reader: workspace.budgetAmountReader)
+	}
+}
+
+private extension FfiError {
+	var isInvalid: Bool {
+		if case .Invalid = self { true } else { false }
 	}
 }

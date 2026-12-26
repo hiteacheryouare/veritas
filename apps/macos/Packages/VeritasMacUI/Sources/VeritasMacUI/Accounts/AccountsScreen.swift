@@ -27,11 +27,11 @@ struct AccountsScreen: View {
 	}
 
 	var body: some View {
-		PageScaffold(explainer: model.onBudget.isEmpty ? nil : "On budget accounts hold the money your envelopes spend from. Off budget accounts, like a mortgage or investments, are tracked but kept out of your envelopes.") {
+		PageScaffold {
 			if let list = model.list, !list.accounts.isEmpty {
 				PageSummary("Accounts", .even([
 					figure("On budget", model.totals?.onBudget, id: "accounts.summary.onBudget"),
-					figure("Off budget", model.totals?.offBudget, id: "accounts.summary.offBudget"),
+					figure("Off budget", model.totals?.offBudget, id: "accounts.summary.offBudget", help: ("Off budget", "Accounts you keep track of but don't budget from, like a mortgage or investments, so their money stays out of your envelopes.")),
 					figure("Net worth", model.totals?.netWorth, id: "accounts.summary.netWorth")
 				])) {
 					if let gap = model.totals?.gap {
@@ -134,8 +134,8 @@ struct AccountsScreen: View {
 		.containerIdentifier("screen.accounts")
 	}
 
-	private func figure(_ label: String, _ amount: Int64?, id: String) -> SummaryFigure {
-		SummaryFigure(id: id, label: label, value: amount.map { .figure(model.format.currency($0)) } ?? .loading)
+	private func figure(_ label: String, _ amount: Int64?, id: String, help: (term: String, text: String)? = nil) -> SummaryFigure {
+		SummaryFigure(id: id, label: label, value: amount.map { .figure(model.format.currency($0)) } ?? .loading, help: help)
 	}
 
 	@ViewBuilder private func section(_ title: String, _ accounts: [AccountDetail]) -> some View {

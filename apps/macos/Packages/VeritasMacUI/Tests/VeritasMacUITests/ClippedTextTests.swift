@@ -139,8 +139,20 @@ struct ClippedTextTests {
 			guard !isPath, !isName || drawn.width < leastName else { return nil }
 			return "\(name): \"\(drawn.text)\" is shortened to \(Int(drawn.width)) pt"
 		}
+		problems += cutPrompts(in: window.contentView).map { "\(name): the prompt \"\($0)\" is cut off" }
 		if last.0 > width + 0.5 { problems.append("\(name): needs \(Int(last.0)) of \(Int(width)) pt") }
 		return problems
+	}
+
+	/// A field's prompt is AppKit's to draw, so SwiftUI never says it was shortened.
+	private static func cutPrompts(in view: NSView?) -> [String] {
+		guard let view else { return [] }
+		var cut = view.subviews.flatMap { cutPrompts(in: $0) }
+		if let field = view as? NSTextField, field.isEditable, field.stringValue.isEmpty {
+			let prompt = field.placeholderAttributedString ?? NSAttributedString(string: field.placeholderString ?? "", attributes: [.font: field.font ?? .systemFont(ofSize: NSFont.systemFontSize)])
+			if prompt.size().width > field.bounds.width + 0.5 { cut.append(prompt.string) }
+		}
+		return cut
 	}
 
 	private final class UnconstrainedWindow: NSWindow {
@@ -149,6 +161,22 @@ struct ClippedTextTests {
 
 	/// Pages still being rebuilt, whose shortened labels are fixed there.
 	static let beingRebuilt: Set<Screen> = [.reports, .bills]
+
+	/// The rest of these tests expect nothing, so this one proves the detector sees something.
+	@Test func whatIsCutOffIsFound() async throws {
+		let long = "Cleared and uncleared transactions"
+		let views: [(String, AnyView)] = [
+			("text", AnyView(Text(long).lineLimit(1))),
+			("button", AnyView(Button(long) {}.lineLimit(1).buttonStyle(.secondary))),
+			("prompt", AnyView(TextField(long, text: .constant("")).textFieldStyle(.plain))),
+			("figure", AnyView(Text("$1,234,567.89").font(.figures(.title)).lineLimit(1)))
+		]
+		for (name, view) in views {
+			let problems = try await Self.problems(name, view.frame(width: 60), width: 200, height: 100)
+			#expect(!problems.isEmpty, "a shortened \(name) went unseen")
+		}
+		#expect(try await Self.problems("whole", Text(long), width: 400, height: 100).isEmpty)
+	}
 
 	@Test func nothingIsCutOffOnAnyPage() async throws {
 		try await Self.withLongNames { workspace in
