@@ -256,7 +256,7 @@ A choice plays its consequence within `story`: changed rows take `accent.soft` o
 Ranked by how much orientation they buy. Each uses `matchedGeometryEffect` inside one screen's own container. The page container itself never morphs.
 
 1. **Dashboard card into its detail page**, and back into its slot. The biggest win: today it's a hard cut and the grid forgets where you were.
-2. **Goal card into the goal's detail**, if goal detail becomes a page. (Close Goal stays a sheet.)
+2. **Goal card into the goal's detail**, if goal detail becomes a page. (Closing a goal stays a takeover, `layouts.md` §14.)
 3. **Coach mark and ring between anchors** on the same screen.
 4. **Wrapped contents line into its spread's headline** (see `wrapped-editorial.md`). Optional.
 
