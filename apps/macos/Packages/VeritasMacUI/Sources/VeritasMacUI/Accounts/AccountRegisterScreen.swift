@@ -61,6 +61,10 @@ struct AccountRegisterScreen: View {
 	}
 
 	private var account: AccountDetail? { accounts.account(accountID) }
+	/// The sidebar already knows the account, so its name and balance show while the register loads.
+	private var listed: SidebarAccount? { workspace.overview?.accounts.first { $0.id == accountID } }
+	private var name: String? { account?.name ?? listed?.name }
+	private var balance: Int64? { account?.total ?? listed?.balance }
 
 	private var notesContext: RegisterNotesContext {
 		RegisterNotesContext(
@@ -133,8 +137,8 @@ struct AccountRegisterScreen: View {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				AccountHeader(
 					accountID: accountID,
-					name: account?.name,
-					shown: workspace.identities.shown(forAccount: accountID, name: account?.name ?? ""),
+					name: name,
+					shown: workspace.identities.shown(forAccount: accountID, name: name ?? ""),
 					note: account?.note,
 					isReadOnly: register.isReadOnly,
 					editNote: { if !register.isReadOnly { isEditingNote = true } }
@@ -150,7 +154,7 @@ struct AccountRegisterScreen: View {
 							filtered: register.totals?.filtered, format: register.format
 						)
 					} else {
-						BalanceSummary.placeholder
+						BalanceSummary.loading(balance: balance.map(register.format.currency))
 					}
 				}
 				.motion(.fast, value: account == nil)
@@ -200,15 +204,15 @@ struct AccountRegisterScreen: View {
 			}
 		}
 		.background(.surfaceWindow)
-		.navigationTitle(account?.name ?? "Account")
-		.navigationSubtitle(account.map { register.format.currency($0.total) } ?? "")
+		.navigationTitle(name ?? workspace.title(of: .account(id: accountID)))
+		.navigationSubtitle(balance.map(register.format.currency) ?? "")
 		.focusedSceneValue(
 			\.registerActions,
 			RegisterActions(makeTransfer: register.canMakeTransfer ? { Task { await register.makeTransfer() } } : nil)
 		)
 		.toolbar { toolbar }
 		.takeover(isPresented: $isChoosingPicture, size: .medium) {
-			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: account?.name ?? "")
+			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: name ?? "")
 		}
 		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
@@ -236,7 +240,7 @@ struct AccountRegisterScreen: View {
 			await reconcile?.refresh()
 		}
 		.containerIdentifier("screen.register")
-		.accessibilityLabel(account?.name ?? "Account")
+		.accessibilityLabel(name ?? workspace.title(of: .account(id: accountID)))
 	}
 }
 
@@ -755,13 +759,12 @@ struct BalanceSummary: View {
 		.accessibilityIdentifier("register.summary")
 	}
 
-	static var placeholder: some View {
-		HStack(spacing: Spacing.s5) {
-			LabeledFigure(title: "Balance", value: " ")
-		}
-		.font(.text(.body))
-		.hidden()
-		.accessibilityHidden(true)
+	/// Holds the line, with the balance when the sidebar already knows it.
+	static func loading(balance: String? = nil) -> some View {
+		LabeledFigure(title: "Balance", value: balance ?? " ")
+			.font(.text(.body))
+			.opacity(balance == nil ? 0 : 1)
+			.accessibilityHidden(balance == nil)
 	}
 }
 

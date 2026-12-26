@@ -51,7 +51,7 @@ struct CombinedRegisterScreen: View {
 							filtered: totals.filtered, format: register.format
 						)
 					} else {
-						BalanceSummary.placeholder
+						BalanceSummary.loading()
 					}
 				}
 				.motion(.fast, value: register.totals == nil)
@@ -89,7 +89,7 @@ struct CombinedRegisterScreen: View {
 		}
 		.background(.surfaceWindow)
 		.navigationTitle(kind.title)
-		.navigationSubtitle(register.totals.map { register.format.currency($0.balance) } ?? "")
+		.navigationSubtitle(register.totals.map { register.format.currency($0.balance) } ?? " ")
 		.focusedSceneValue(
 			\.registerActions,
 			RegisterActions(makeTransfer: register.canMakeTransfer ? { Task { await register.makeTransfer() } } : nil)
