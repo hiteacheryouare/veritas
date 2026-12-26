@@ -39,6 +39,8 @@ struct IconPickerModelTests {
 		model.emojiText = "🎻a"
 		#expect(model.emojiText.isEmpty)
 		#expect(model.choice == .icon("🎻"), "a stray letter doesn't lose the choice")
+		model.emojiText = "é"
+		#expect(model.emojiText.isEmpty && model.choice == .icon("🎻"), "an accent doesn't make it an emoji")
 	}
 
 	@Test func theLastTenEmojiAreRememberedOnce() {
@@ -49,6 +51,19 @@ struct IconPickerModelTests {
 		}
 		let recent = IconPickerModel(.letter, defaults: defaults).recentEmoji
 		#expect(recent == ["🎧", "🎻", "🚲", "🧺", "🎁", "☕️", "🍕", "🎓", "🐶", "🏠"])
+	}
+
+	@Test func aPictureStillBeingReadGivesWayToALaterChoice() async throws {
+		let model = IconPickerModel(.letter, defaults: InMemoryDefaults())
+		let picture = try png(width: 1_200, height: 900)
+		let reading = Task { await model.takeImage(picture) }
+		await Task.yield()
+		#expect(model.isReading, "Save waits for it")
+		model.choose(.icon("house"))
+		#expect(!model.isReading)
+		await reading.value
+		#expect(model.choice == .icon("house"))
+		#expect(model.problem == nil)
 	}
 
 	@Test func aFileThatIsNotAPictureIsRefusedAndTheOldChoiceStays() async {

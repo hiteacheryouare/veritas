@@ -43,7 +43,7 @@ public struct BillEditing: Hashable, Sendable {
 	public var signedDraft: BillDraft {
 		var draft = draft
 		draft.amount = draft.amount.signed(isIncome: isIncome)
-		draft.filedAs = pickedFiling.flatMap { filingChoices?.allowed.contains($0) == false ? nil : $0 }
+		draft.filedAs = isNew ? filing : pickedFiling.flatMap { filingChoices?.allowed.contains($0) == false ? nil : $0 }
 		draft.icon = icon?.pick
 		draft.extras = extras.map { BillExtras(conditions: $0.draft.conditions, actions: $0.draft.actions, conditionsOp: $0.draft.conditionsOp) }
 		return draft
@@ -204,11 +204,12 @@ public final class BillsModel {
 	public var editing: BillEditing?
 	/// The bill whose icon picker is open, and the one Delete… asks about.
 	public var pickingIcon: String?
-	public var deleting: String?
+	public var deleting: Doomed?
 	/// The core's message for the last Paid, Skip or Post now that failed inline.
 	public private(set) var actionProblem: (billId: String, message: String)?
 
 	@ObservationIgnored public let workspace: WorkspaceModel
+	@ObservationIgnored private var asked = 0
 	public let page: BillsPage
 
 	/// MIG-1.5: the upgrade named this bill in Veritas, so its editor offers
@@ -233,8 +234,10 @@ public final class BillsModel {
 	public var numberStyle: NumberStyle { workspace.numberStyle }
 	public var today: String { WorkspaceModel.today() }
 
+	/// A slow answer to an earlier load is dropped, so a paid bill never shows as unpaid again.
 	public func load() async {
-		defer { hasLoaded = true }
+		asked += 1
+		let ask = asked
 		let today = today
 		let page = page
 		async let names = workspace.budgetNames()
@@ -245,7 +248,10 @@ public final class BillsModel {
 			async let automations = page == .automations ? session.automationsOverview(today: today) : nil
 			return try await (bills: bills, pictures: pictures, overview: overview, automations: automations)
 		}
-		self.names = await names
+		let read = await names
+		guard ask == asked else { return }
+		self.names = read
+		hasLoaded = true
 		switch loaded {
 		case .success(let loaded):
 			bills = loaded.bills
@@ -253,7 +259,7 @@ public final class BillsModel {
 			overview = loaded.overview
 			automations = loaded.automations
 			failure = nil
-			actionProblem = nil
+			if let billId = actionProblem?.billId, card(billId) == nil { actionProblem = nil }
 		case .failure(let error):
 			failure = LoadFailure(error, loading: page == .bills ? .bills : .automations, after: failure)
 			return
@@ -264,6 +270,17 @@ public final class BillsModel {
 			if let bill = bill(pending) { await edit(bill) }
 		}
 		await startNewIfAsked()
+	}
+
+	/// What Delete… asks about, as it was when it was asked.
+	public struct Doomed: Equatable, Sendable {
+		public let id: String
+		public let name: String
+		public let filing: BillFiling
+	}
+
+	public func askToDelete(_ billId: String) {
+		deleting = bill(billId).map { Doomed(id: $0.id, name: $0.nameInSentence, filing: $0.filing) }
 	}
 
 	public func bill(_ id: String) -> BillSummary? {

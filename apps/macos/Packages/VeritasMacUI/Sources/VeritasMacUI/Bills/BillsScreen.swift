@@ -53,7 +53,7 @@ struct BillsScreen: View {
 			return .handled
 		}
 		.onKeyPress("p") {
-			guard paying == nil, !showsCalendar, !model.isReadOnly, let selection else { return .ignored }
+			guard paying == nil, !showsCalendar, !model.isReadOnly, let selection, model.card(selection) != nil else { return .ignored }
 			paying = selection
 			return .handled
 		}
@@ -85,6 +85,7 @@ struct BillsScreen: View {
 			.visibilityPriority(.high)
 		}
 		.modifier(BillDialogs(model: model))
+		.modifier(PayingFollowsCards(paying: $paying, model: model))
 		.task(id: workspace.changeCount) { await model.load() }
 		.task(id: CalendarAsk(isShown: showsCalendar, change: workspace.changeCount)) {
 			if showsCalendar { await calendar.load() }

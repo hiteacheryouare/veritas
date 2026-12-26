@@ -21,7 +21,7 @@ struct BillDialogs: ViewModifier {
 		content
 			.takeover(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } }), size: .medium) {
 				if let editing = model.editing {
-					BillEditor(model: model, editing: editing)
+					BillEditor(model: model, editing: editing, toasts: toasts)
 				}
 			}
 			.takeover(isPresented: Binding(get: { model.pickingIcon != nil }, set: { if !$0 { model.pickingIcon = nil } }), size: .medium) {
@@ -33,14 +33,13 @@ struct BillDialogs: ViewModifier {
 					}
 				}
 			}
-			.takeoverConfirm(item: $model.deleting, title: { BillWords.confirmDelete(model.bill($0)?.nameInSentence ?? BillWords.unnamedInSentence(.bill)) }, message: { _ in BillWords.deleteMessage }) { id in
-				ConfirmButton(BillWords.delete(model.bill(id)?.filing ?? .bill), role: .destructive) {
-					let name = model.bill(id)?.nameInSentence ?? BillWords.unnamedInSentence(.bill)
+			.takeoverConfirm(item: $model.deleting, title: { BillWords.confirmDelete($0.name) }, message: { _ in BillWords.deleteMessage }) { doomed in
+				ConfirmButton(BillWords.delete(doomed.filing), role: .destructive) {
 					Task {
-						if await model.delete(id) { toasts?.offerUndo(BillWords.deleted(name), in: model.workspace) }
+						if await model.delete(doomed.id) { toasts?.offerUndo(BillWords.deleted(doomed.name), in: model.workspace) }
 					}
 				}
-				.accessibilityIdentifier("bill.\(id).confirmDelete")
+				.accessibilityIdentifier("bill.\(doomed.id).confirmDelete")
 			}
 	}
 }

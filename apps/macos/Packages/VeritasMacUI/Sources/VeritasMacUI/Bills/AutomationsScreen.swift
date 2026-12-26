@@ -56,6 +56,7 @@ struct AutomationsScreen: View {
 			.visibilityPriority(.high)
 		}
 		.modifier(BillDialogs(model: model))
+		.modifier(PayingFollowsCards(paying: $paying, model: model))
 		.task(id: workspace.changeCount) { await model.load() }
 		.onChange(of: workspace.pendingNewBill) { Task { await model.startNewIfAsked() } }
 		.containerIdentifier("screen.automations")
@@ -180,10 +181,14 @@ private struct ScheduledRow: View {
 		}
 		.onTapGesture { if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } } }
 		.contextMenu { menu }
-		.veritasPopover(isPresented: Binding(get: { paying == card.billId }, set: { if !$0, paying == card.billId { paying = nil } }), arrowEdge: .bottom) {
-			BillPayPopover(card: card, model: model) { paying = nil }
+		.veritasPopover(isPresented: isPaying, arrowEdge: .bottom) {
+			BillPayPopover(card: card, model: model) { isPaying.wrappedValue = false }
 		}
 		.modifier(PostTodayConfirm(card: card, model: model, isPresented: $confirmsPostToday))
+	}
+
+	private var isPaying: Binding<Bool> {
+		Binding(get: { paying == card.billId }, set: { if !$0, paying == card.billId { paying = nil } })
 	}
 
 	private var menu: some View {

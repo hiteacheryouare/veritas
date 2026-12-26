@@ -16,14 +16,18 @@ struct BillEditor: View {
 	@State private var showsMore: Bool
 	@State private var extraAmounts = AmountSlots()
 	@State private var picksIcon = false
-	/// Where the money's direction moved it, until the person files it themselves.
+	/// Where the money's direction moved it, until it's back or the person files it themselves.
 	@State private var turnedInto: BillFiling?
+	@State private var chosenFiling: BillFiling
+	private let toasts: ToastCenter?
 	@FocusState private var isNameFocused: Bool
 
 	static let weekdays: [BillWeekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
 
-	init(model: BillsModel, editing: BillEditing) {
+	init(model: BillsModel, editing: BillEditing, toasts: ToastCenter? = nil) {
 		self.model = model
+		self.toasts = toasts
+		_chosenFiling = State(initialValue: editing.filing)
 		_editing = State(initialValue: editing)
 		let amount = editing.draft.amount.magnitudes
 		_amountKind = State(initialValue: amount.kind)
@@ -100,7 +104,7 @@ struct BillEditor: View {
 				.accessibilityIdentifier("billEditor.save")
 		}
 		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
-		.onChange(of: directionParts) { Task { await turn() } }
+		.task(id: directionParts) { await turn() }
 		.onChange(of: suggestionParts) { suggestIcon() }
 		.takeover(isPresented: $picksIcon, size: .medium) {
 			IconPicker(name: editing.draft.name ?? "", icon: editing.shownIcon) { choice in
@@ -130,10 +134,9 @@ struct BillEditor: View {
 	}
 
 	private func turn() async {
-		let before = editing.filing
-		guard let choices = await model.filingChoices(for: editing) else { return }
+		guard let choices = await model.filingChoices(for: editing), !Task.isCancelled else { return }
 		editing.filingChoices = choices
-		if editing.filing != before { turnedInto = editing.filing }
+		turnedInto = editing.filing == chosenFiling ? nil : editing.filing
 	}
 
 	private var suggestionParts: [String?] {
@@ -175,6 +178,7 @@ struct BillEditor: View {
 
 	private func file(_ filing: BillFiling) {
 		editing.pickedFiling = filing
+		chosenFiling = filing
 		turnedInto = nil
 	}
 
@@ -573,8 +577,12 @@ struct BillEditor: View {
 			}
 			var saving = editing
 			saving.draft.amount = BillAmount(kind: amountKind, low: lowAmount, high: highAmount)
+			if let choices = await model.filingChoices(for: saving) { saving.filingChoices = choices }
 			model.editing = saving
-			await model.save()
+			let before = saving.id.flatMap(model.bill)
+			if await model.save(), let before, before.filing.page != saving.filing.page {
+				toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), in: model.workspace)
+			}
 		}
 	}
 }

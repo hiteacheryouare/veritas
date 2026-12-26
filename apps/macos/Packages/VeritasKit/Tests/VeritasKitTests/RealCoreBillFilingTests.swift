@@ -184,6 +184,91 @@ struct RealCoreBillFilingTests {
 		}
 	}
 
+	@Test func quickMonthStepsAddUpAndADayPickedMeanwhileWins() async throws {
+		try await RealBudget.with { budget in
+			let calendar = BillCalendarModel(workspace: budget.workspace)
+			await calendar.load()
+			let month = calendar.month
+			let steps = (0..<2).map { _ in Task { await calendar.step(by: 1) } }
+			for step in steps { await step.value }
+			#expect(calendar.month == month.adding(months: 2))
+
+			await calendar.goToToday()
+			let other = try #require(calendar.weeks.flatMap(\.self).last { $0.isInMonth && $0.id != calendar.today }).id
+			let step = Task { await calendar.step(by: 1) }
+			await Task.yield()
+			await calendar.select(other)
+			await step.value
+			#expect(calendar.month == month && calendar.selected == other, "the later click is the one that counts")
+
+			let away = Task { await calendar.step(by: 1) }
+			await Task.yield()
+			await calendar.load()
+			await away.value
+			#expect(calendar.month == month.adding(months: 1), "a change read behind the step doesn't undo it")
+		}
+	}
+
+	@Test func aMonthStepThatFailsStaysPutAndTryAgainTakesIt() async throws {
+		try await RealBudget.with { budget in
+			let calendar = BillCalendarModel(workspace: budget.workspace)
+			await calendar.load()
+			let month = calendar.month
+			budget.workspace.sampleReadFailure = .Storage(message: "disk")
+			await calendar.step(by: 1)
+			#expect(calendar.month == month)
+			#expect(budget.workspace.alert != nil)
+			budget.workspace.sampleReadFailure = nil
+			await budget.workspace.retryFailedAction()
+			#expect(calendar.month == month.adding(months: 1))
+		}
+	}
+
+	@Test func openingABillThatCantBeReadTriesAgainForTheSameBill() async throws {
+		try await RealBudget.with { budget in
+			let (bills, _) = await pages(budget)
+			let water = try await create(bills, "Water", .scheduled)
+			budget.workspace.go(to: .screen(.rules))
+			budget.workspace.sampleReadFailure = .Storage(message: "disk")
+			await budget.workspace.openBill(water.id)
+			#expect(budget.workspace.destination == .screen(.rules) && budget.workspace.alert != nil)
+			budget.workspace.sampleReadFailure = nil
+			await budget.workspace.retryFailedAction()
+			#expect(budget.workspace.destination == .screen(.automations))
+			#expect(budget.workspace.pendingBillID == water.id)
+		}
+	}
+
+	@Test func anAskForAnEditorDoesntOutliveItsPageOrItsBudget() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			workspace.perform(.newPaycheck)
+			#expect(workspace.pendingNewBill == .paycheck)
+			workspace.go(to: .screen(.goals))
+			#expect(workspace.pendingNewBill == nil)
+			workspace.perform(.newPaycheck)
+			await workspace.closeBudget()
+			#expect(workspace.pendingNewBill == nil && workspace.pendingBillID == nil)
+		}
+	}
+
+	@Test func aNewBillTurnedIntoAPaycheckIsUndoneAsAPaycheck() async throws {
+		try await RealBudget.with { budget in
+			let (bills, _) = await pages(budget)
+			await bills.startNew(.bill)
+			var editing = try #require(bills.editing)
+			editing.draft.name = "Side job"
+			editing.draft.accountId = F.checking
+			editing.draft.amount = .exact(amount: 30_000)
+			editing.isIncome = true
+			editing.filingChoices = await bills.filingChoices(for: editing)
+			#expect(editing.signedDraft.filedAs == .paycheck)
+			bills.editing = editing
+			#expect(await bills.save())
+			#expect(bills.bills.first { $0.name == "Side job" }?.filing == .paycheck)
+		}
+	}
+
 	@Test func aMonthThatCantBeReadSaysSoAndTryingAgainReadsIt() async throws {
 		try await RealBudget.with { budget in
 			let calendar = BillCalendarModel(workspace: budget.workspace)
@@ -197,7 +282,7 @@ struct RealCoreBillFilingTests {
 		}
 	}
 
-	@Test func aRefusedPaymentIsForgottenOnceItsPopoverClosesOrThePageReadsAgain() async throws {
+	@Test func aRefusedPaymentStaysThroughABackgroundReadAndIsForgottenWithItsPopoverOrItsCard() async throws {
 		try await RealBudget.with { budget in
 			let (bills, _) = await pages(budget)
 			let water = try await create(bills, "Water", .bill)
@@ -208,6 +293,9 @@ struct RealCoreBillFilingTests {
 			bills.forgetProblem(for: water.id)
 			#expect(bills.problem(for: water.id) == nil)
 			#expect(await bills.file(water.id, as: .paycheck) == false)
+			await bills.load()
+			#expect(bills.problem(for: water.id) != nil, "a read behind it doesn't take it away unread")
+			#expect(await budget.workspace.perform(.deleteBill(billId: water.id)))
 			await bills.load()
 			#expect(bills.problem(for: water.id) == nil)
 		}

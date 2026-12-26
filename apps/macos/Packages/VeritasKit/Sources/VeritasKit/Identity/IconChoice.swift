@@ -36,6 +36,9 @@ public final class IconPickerModel {
 	}
 	public var problem: String?
 	public private(set) var recentEmoji: [String]
+	/// The picture being read. A later choice drops it.
+	private var reading: UUID?
+	public var isReading: Bool { reading != nil }
 	@ObservationIgnored private let defaults: UserDefaults
 
 	public init(_ choice: IconChoice, defaults: UserDefaults = AppPreferences.store) {
@@ -57,6 +60,7 @@ public final class IconPickerModel {
 	}
 
 	public func choose(_ choice: IconChoice) {
+		reading = nil
 		problem = nil
 		self.choice = choice
 		if case .icon(let icon) = choice, case .emoji(let emoji) = GoalIcon(icon) {
@@ -69,10 +73,11 @@ public final class IconPickerModel {
 	/// The field holds one emoji: typing another replaces it, and plain letters are dropped.
 	private func takeEmoji() {
 		guard let last = emojiText.last else { return }
-		let one = last.isASCII ? "" : String(last)
+		let one = !last.isASCII && last.unicodeScalars.contains(where: \.properties.isEmoji) ? String(last) : ""
 		if one != emojiText {
 			emojiText = one
 		} else if choice != .icon(one) {
+			reading = nil
 			problem = nil
 			choice = .icon(one)
 		}
@@ -95,10 +100,14 @@ public final class IconPickerModel {
 
 	private func takeImage(_ read: @escaping @Sendable () throws -> Data) async {
 		tab = .image
-		do {
-			choose(.image(try await Task.detached(priority: .userInitiated, operation: read).value))
-		} catch {
-			problem = IconWords.problem(error)
+		let this = UUID()
+		reading = this
+		let result = await Task.detached(priority: .userInitiated) { Result(catching: read) }.value
+		guard reading == this else { return }
+		reading = nil
+		switch result {
+		case .success(let png): choose(.image(png))
+		case .failure(let error): problem = IconWords.problem(error)
 		}
 	}
 }

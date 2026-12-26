@@ -178,13 +178,13 @@ struct BillCardHead<Menu: View>: View {
 	let name: String
 	let identifier: String
 	let model: BillsModel
-	/// A deleted bill has no icon left to change.
-	var canChangeIcon = true
+	/// Only its payment is left, so there's nothing to change.
+	var isDeleted = false
 	@ViewBuilder let menu: () -> Menu
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
-			if canChangeIcon, !model.isReadOnly {
+			if !isDeleted, !model.isReadOnly {
 				IconTileButton(icon: model.icon(billId, stored: icon), name: name, identifier: "\(identifier).icon") { model.pickingIcon = billId }
 			} else {
 				IconTile(icon: model.icon(billId, stored: icon), name: name)
@@ -193,9 +193,11 @@ struct BillCardHead<Menu: View>: View {
 				.font(.text(.heading, weight: .semibold))
 				.lineLimit(2)
 				.frame(maxWidth: .infinity, alignment: .leading)
-			MoreMenu("More for \(name)", identifier: "\(identifier).more") { menu() }
-				.labelStyle(.iconOnly)
-				.fixedSize()
+			if !isDeleted {
+				MoreMenu("More for \(name)", identifier: "\(identifier).more") { menu() }
+					.labelStyle(.iconOnly)
+					.fixedSize()
+			}
 		}
 	}
 }
@@ -215,7 +217,7 @@ struct BillFilingMenu: View {
 		}
 		.pickerStyle(.menu)
 		Divider()
-		Button(BillWords.deleteEllipsis, role: .destructive) { model.deleting = billId }
+		Button(BillWords.deleteEllipsis, role: .destructive) { model.askToDelete(billId) }
 	}
 
 	private func file(_ chosen: BillFiling) {
@@ -359,7 +361,7 @@ struct BillCardView: View {
 		}
 		.frame(minHeight: Size.controlSmall)
 		.veritasPopover(isPresented: isPaying, arrowEdge: .bottom) {
-			BillPayPopover(card: card, model: model) { paying = nil }
+			BillPayPopover(card: card, model: model) { isPaying.wrappedValue = false }
 		}
 	}
 
@@ -429,7 +431,7 @@ struct PaidCardView: View {
 	var body: some View {
 		let look = BillLook(card)
 		VStack(alignment: .leading, spacing: Spacing.s1) {
-			BillCardHead(billId: card.billId, icon: card.icon, name: card.shownName, identifier: id, model: model, canChangeIcon: bill != nil) { menu }
+			BillCardHead(billId: card.billId, icon: card.icon, name: card.shownName, identifier: id, model: model, isDeleted: bill == nil) { menu }
 			BillMoney(figure: BillFigure(low: card.amount, high: card.amount, about: false, noAmountCount: 0), look: look, format: model.format, quiet: true)
 				.padding(.top, Spacing.s1)
 			Text(BillWords.paidDate(card, today: model.today))

@@ -1945,6 +1945,8 @@ public final class WorkspaceModel {
 		integrityReport = nil
 		sheet = nil
 		comparedScenarios = []
+		pendingBillID = nil
+		pendingNewBill = nil
 		destination = .start
 		backHistory = []
 		forwardHistory = []
@@ -2102,9 +2104,15 @@ public final class WorkspaceModel {
 	/// Opens a schedule on the page it's filed on (BL-7 rule 8).
 	public func openBill(_ id: String) async {
 		let today = Self.today()
-		guard let bills = await report({ try await $0.bills(today: today) }), let bill = bills.first(where: { $0.id == id }) else { return }
-		pendingBillID = id
-		go(to: .screen(bill.filing.page))
+		switch await attempt({ try await $0.bills(today: today) }) {
+		case .success(let bills):
+			guard let bill = bills.first(where: { $0.id == id }) else { return await readAgain() }
+			go(to: .screen(bill.filing.page))
+			pendingBillID = id
+		case .failure(let error):
+			present(error, isRefresh: true) { [weak self] in await self?.openBill(id) }
+		case nil: break
+		}
 	}
 
 	/// How the current page was reached, which picks its transition: a page
@@ -2176,6 +2184,8 @@ public final class WorkspaceModel {
 	private func show(_ destination: Destination, arrival: Arrival) {
 		isSettingsShown = false
 		pageBack = nil
+		pendingBillID = nil
+		pendingNewBill = nil
 		Signposts.pageBegan(destination)
 		if arrival == .drill {
 			drilledFrom = self.destination
@@ -2246,8 +2256,8 @@ public final class WorkspaceModel {
 	}
 
 	private func startNewBill(_ filing: BillFiling) {
-		pendingNewBill = readOnly == nil ? filing : nil
 		go(to: .screen(filing.page))
+		pendingNewBill = readOnly == nil ? filing : nil
 	}
 
 	public func openMagicMoney(_ part: MagicMoneyPart) {

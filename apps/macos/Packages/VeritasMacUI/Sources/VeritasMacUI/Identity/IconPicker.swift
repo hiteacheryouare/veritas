@@ -61,6 +61,7 @@ struct IconPicker: View {
 			Button("Save") { Task { await keep() } }
 				.buttonStyle(.primary)
 				.keyboardShortcut(.return, modifiers: .command)
+				.disabled(model.isReading)
 				.accessibilityIdentifier("iconPicker.save")
 		}
 		.onPasteCommand(of: [.png, .tiff, .jpeg, .heic, .fileURL], perform: paste)

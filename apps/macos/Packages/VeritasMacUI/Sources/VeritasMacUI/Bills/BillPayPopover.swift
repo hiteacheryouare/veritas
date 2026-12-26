@@ -96,3 +96,15 @@ struct BillPayPopover: View {
 		}
 	}
 }
+
+/// Closes Mark Paid's popover when its card goes, so the keys that wait for it work again.
+struct PayingFollowsCards: ViewModifier {
+	@Binding var paying: String?
+	let model: BillsModel
+
+	func body(content: Content) -> some View {
+		content.onChange(of: model.cards.map(\.billId)) { _, cards in
+			if let paying, !cards.contains(paying) { self.paying = nil }
+		}
+	}
+}

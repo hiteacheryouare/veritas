@@ -16,11 +16,13 @@ struct BillsScreenshotTests {
 	static let size = CGSize(width: 1280, height: 900)
 	static let narrowest = CGSize(width: PageMinimumWidthTests.available, height: 1_400)
 
-	private func loaded() async -> (WorkspaceModel, BillsModel) {
-		await AppClock.$override.withValue(AppClock(day: StubBills.today)) { await open() }
+	/// `VERITAS_SCREENSHOT_DAY=2026-11-15` draws the stub on its own day. It
+	/// pins the whole process, so run this suite alone with it.
+	init() {
+		if let day = ProcessInfo.processInfo.environment["VERITAS_SCREENSHOT_DAY"] { AppClock.pin(day: day) }
 	}
 
-	private func open() async -> (WorkspaceModel, BillsModel) {
+	private func loaded() async -> (WorkspaceModel, BillsModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = BillsModel(workspace: workspace)
@@ -148,12 +150,7 @@ struct BillsScreenshotTests {
 		try render(BillEditor(model: model, editing: editing), named: "editor-custom-rule", size: CGSize(width: 580, height: 760))
 	}
 
-	/// The stub's own day, so its calendar marks today where its bills expect it.
 	func render(_ view: some View, named name: String, size: CGSize, settle: TimeInterval = 0.4) throws {
-		try AppClock.$override.withValue(AppClock(day: StubBills.today)) { try draw(view, named: name, size: size, settle: settle) }
-	}
-
-	private func draw(_ view: some View, named name: String, size: CGSize, settle: TimeInterval) throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		AccentSelection.shared.choice = .default
 		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {

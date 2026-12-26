@@ -98,7 +98,7 @@ struct CloseUndoToastTests {
 			let toasts = ToastCenter.held()
 			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: bills)).environment(toasts) }
 			defer { window.close() }
-			bills.deleting = bill.id
+			bills.askToDelete(bill.id)
 			try #require(await window.until { window.center.isActive })
 			await window.settle(0.5)
 
@@ -111,6 +111,51 @@ struct CloseUndoToastTests {
 			await bills.load()
 			#expect(bills.bill(bill.id) == bill, "Undo brings back the same one")
 		}
+	}
+
+	@Test func savingAnotherTypeInTheEditorSaysWhichPageItWentTo() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let bill = try #require(bills.bills.first { $0.filing == .bill && $0.draft != nil && $0.state == .active })
+			let toasts = ToastCenter.held()
+			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: bills)).environment(toasts) }
+			defer { window.close() }
+			await bills.edit(bill)
+			bills.editing?.pickedFiling = .scheduled
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.5)
+
+			try await ConfirmButtonPressTests.press("billEditor.save", in: window)
+
+			#expect(await window.until { toasts.current != nil }, "\(String(describing: bills.editing?.problem))")
+			#expect(toasts.current?.message == BillWords.moved(bill.nameInSentence, to: .scheduled))
+			await toasts.undoCurrent()
+			await bills.load()
+			#expect(bills.bill(bill.id)?.filing == .bill)
+		}
+	}
+
+	/// The keys on Bills wait for the Mark Paid popover, so one that has lost its card mustn't stay open.
+	@Test func markPaidClosesWhenItsCardGoes() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let card = try #require(bills.cards.first)
+			let paying = PayingBox(card.billId)
+			let window = TakeoverWindow { Color.clear.modifier(PayingFollowsCards(paying: Binding(get: { paying.id }, set: { paying.id = $0 }), model: bills)) }
+			defer { window.close() }
+			await window.settle(0.2)
+			#expect(paying.id == card.billId)
+			#expect(await bills.pause(card.billId))
+			#expect(await window.until { paying.id == nil })
+		}
+	}
+
+	@MainActor @Observable
+	final class PayingBox {
+		var id: String?
+		init(_ id: String) { self.id = id }
 	}
 
 	@Test func savingFromTheIconPickerSetsTheIconOfTheOneItWasOpenedFor() async throws {

@@ -14,6 +14,7 @@ struct BillCalendar: View {
 	let scroller: ScrollViewProxy
 	@State private var width: CGFloat = 0
 	@FocusState private var focus: Stop?
+	@Environment(\.focusRequest) private var focusRequest
 	@Environment(\.colorSchemeContrast) private var contrast
 
 	private enum Stop: Hashable {
@@ -48,6 +49,10 @@ struct BillCalendar: View {
 				.motion(.fast, value: calendar.selected)
 		}
 		.onAppear { Task { @MainActor in focus = .grid } }
+		.onChange(of: focusRequest) {
+			focus = nil
+			Task { @MainActor in focus = .grid }
+		}
 	}
 
 	private var header: some View {
@@ -395,6 +400,9 @@ struct CalendarEntryCard: View {
 
 	private var id: String { "calendar.\(entry.key)" }
 	private var bill: BillSummary? { model.bill(entry.billId) }
+	private var isPaying: Binding<Bool> {
+		Binding(get: { paying == entry.billId }, set: { if !$0, paying == entry.billId { paying = nil } })
+	}
 	/// The bill's one payable card, on a day it covers.
 	private var payable: BillCard? {
 		guard entry.filing != .scheduled, let card = model.card(entry.billId) else { return nil }
@@ -408,7 +416,7 @@ struct CalendarEntryCard: View {
 	var body: some View {
 		let look = BillLook(entry)
 		VStack(alignment: .leading, spacing: Spacing.s1) {
-			BillCardHead(billId: entry.billId, icon: entry.icon, name: entry.shownName, identifier: id, model: model, canChangeIcon: !entry.deleted) { menu }
+			BillCardHead(billId: entry.billId, icon: entry.icon, name: entry.shownName, identifier: id, model: model, isDeleted: entry.deleted) { menu }
 			BillMoney(figure: entry.amount, look: look, format: model.format, quiet: entry.isDone || entry.state == .paused, word: BillWords.calendarState(entry))
 				.padding(.top, Spacing.s1)
 			if let detail = BillWords.calendarDetail(entry) {
@@ -465,8 +473,8 @@ struct CalendarEntryCard: View {
 					.cardFoot()
 					.disabled(model.isReadOnly)
 					.accessibilityIdentifier("\(id).markPaid")
-					.veritasPopover(isPresented: Binding(get: { paying == entry.billId }, set: { if !$0, paying == entry.billId { paying = nil } }), arrowEdge: .bottom) {
-						BillPayPopover(card: card, model: model) { paying = nil }
+					.veritasPopover(isPresented: isPaying, arrowEdge: .bottom) {
+						BillPayPopover(card: card, model: model) { isPaying.wrappedValue = false }
 					}
 			}
 		}

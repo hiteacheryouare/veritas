@@ -22,6 +22,15 @@ public final class BillCalendarModel {
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private var asked = 0
 
+	private struct Place {
+		var month: Month
+		var date: String
+	}
+
+	/// Where the person is on the way to, while its month is read. The next step starts from here.
+	@ObservationIgnored private var wanted: Place?
+	private var place: Place { wanted ?? Place(month: month, date: selected) }
+
 	public init(workspace: WorkspaceModel) {
 		self.workspace = workspace
 		let today = WorkspaceModel.today()
@@ -31,23 +40,19 @@ public final class BillCalendarModel {
 
 	public var today: String { WorkspaceModel.today() }
 
-	/// Reads the month shown again. Where stepping to another month fails with an alert and stays put, this leaves nothing true to show.
+	/// Reads the month again. Where stepping to another month fails with an alert and stays put, this leaves nothing true to show.
 	public func load() async {
-		asked += 1
-		let ask = asked
-		let month = month
-		let today = today
-		let loaded = await workspace.attempt { try await $0.billsCalendar(month, today: today) }
-		guard ask == asked, let loaded else { return }
+		let place = place
+		guard let loaded = await read(place.month) else { return }
 		switch loaded {
-		case .success(let loaded): take(loaded)
+		case .success(let loaded): land(loaded, on: place)
 		case .failure(let error): failure = LoadFailure(error, loading: .bills, after: failure)
 		}
 	}
 
 	public func step(by months: Int) async {
-		let next = month.adding(months: months)
-		await show(next, selecting: Month(date: today) == next ? today : Self.cells(of: next).first { $0.isInMonth }?.id ?? selected)
+		let next = place.month.adding(months: months)
+		await show(Place(month: next, date: Month(date: today) == next ? today : Self.cells(of: next).first { $0.isInMonth }?.id ?? selected))
 	}
 
 	public func goToToday() async { await select(today) }
@@ -55,27 +60,49 @@ public final class BillCalendarModel {
 	/// Selecting a day in another month shows that month.
 	public func select(_ date: String) async {
 		guard let month = Month(date: date) else { return }
-		if month == self.month {
-			selected = date
+		if month == wanted?.month {
+			wanted?.date = date
+		} else if month != self.month {
+			await show(Place(month: month, date: date))
 		} else {
-			await show(month, selecting: date)
+			selected = date
+			guard wanted != nil else { return }
+			wanted = nil
+			await load()
 		}
 	}
 
 	public func move(byDays days: Int) async {
-		guard let from = CivilDate.date(selected), let to = Calendar.current.civil.date(byAdding: .day, value: days, to: from) else { return }
+		guard let from = CivilDate.date(place.date), let to = Calendar.current.civil.date(byAdding: .day, value: days, to: from) else { return }
 		await select(CivilDate.text(to))
 	}
 
-	/// The month changes once its days are in, as one change. A slow answer to an earlier ask is dropped.
-	private func show(_ month: Month, selecting date: String) async {
+	/// The month changes once its days are in, as one change.
+	private func show(_ place: Place) async {
+		wanted = place
+		guard let loaded = await read(place.month) else { return }
+		switch loaded {
+		case .success(let loaded): land(loaded, on: place)
+		case .failure(let error):
+			wanted = nil
+			workspace.present(error, isRefresh: true) { [weak self] in await self?.show(place) }
+		}
+	}
+
+	/// Nil when a later ask has taken over.
+	private func read(_ month: Month) async -> Result<BillsCalendar, any Error>? {
 		asked += 1
 		let ask = asked
 		let today = today
-		let loaded = await workspace.report { try await $0.billsCalendar(month, today: today) }
-		guard ask == asked, let loaded else { return }
+		let loaded = await workspace.attempt { try await $0.billsCalendar(month, today: today) }
+		return ask == asked ? loaded : nil
+	}
+
+	/// The day may have moved within the month while it was read.
+	private func land(_ loaded: BillsCalendar, on place: Place) {
+		if place.month != month || wanted != nil { selected = wanted?.date ?? place.date }
+		wanted = nil
 		take(loaded)
-		selected = date
 	}
 
 	private func take(_ loaded: BillsCalendar) {
