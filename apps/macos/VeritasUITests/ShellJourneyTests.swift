@@ -1,26 +1,24 @@
 import XCTest
 
-/// Launch, the empty state, import, then the sidebar and every global shortcut.
+/// Launch, the first screen, import, then the sidebar and every global shortcut.
 final class ShellJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
 	}
 
 	@MainActor
-	func testFirstLaunchShowsTheEmptyStateWithImportFromActual() {
+	func testFirstLaunchShowsTheFirstScreenWithImportFromActual() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.buttons["importFromActual"].isEnabled)
 		XCTAssertFalse(app.sidebar("budget").exists)
-		attachScreenshot(of: app, named: "empty-state")
+		attachScreenshot(of: app, named: "first-screen")
 	}
 
 	@MainActor
 	func testImportThenNavigateWithTheSidebarAndShortcuts() {
 		let app = XCUIApplication.veritas(stub: "empty")
-		let importButton = app.buttons["importFromActual"]
-		XCTAssertTrue(importButton.waitForExistence(timeout: 10))
-		importButton.click()
+		app.startBudget(from: "importFromActual")
 
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.sidebar("account.checking").exists)
