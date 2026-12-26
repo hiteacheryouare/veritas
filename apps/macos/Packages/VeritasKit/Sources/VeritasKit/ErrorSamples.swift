@@ -61,7 +61,7 @@ extension WorkspaceModel {
 		case .olderActual: present(FfiError.UpgradeInActualFirst(required: "26.12.0"), during: .importing)
 		case .notActual: present(FfiError.NotAnActualBudget(message: "The zip has no db.sqlite."), during: .importing)
 		case .file: present(FfiError.Io(message: "Can't read Household.zip. Check that the file still exists."))
-		case .bug: present(FfiError.Internal(message: "sample bug"))
+		case .bug: present(FfiError.Internal(message: "sample bug"), saved: false)
 		case .refused: present(DocumentError.refused(DocumentNotice.inTrash(name: "Household").message))
 		case .damagedImport: present(FfiError.AuditFailed(violations: 2), during: .importing)
 		}

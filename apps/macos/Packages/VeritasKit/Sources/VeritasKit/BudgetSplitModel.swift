@@ -177,7 +177,7 @@ public final class BudgetSplitModel: Identifiable {
 				return (preview.split, nil, preview.laterShortfall)
 			}
 			let preview = try await session.closePreview(categoryID, rows: drafts, moveLaterTo: later, today: today)
-			return (preview.split, preview)
+			return (preview.split, preview, nil)
 		}
 		guard asked == generation, let answer else { return }
 		switch answer {

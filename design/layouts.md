@@ -728,6 +728,7 @@ For a problem where going on could lose work. It fills that budget's window, sid
 | Two copies went separate ways | Keep both | Choose one, with each one's date and last change |
 | iCloud holds a conflicting version | Keep both | Choose one |
 | The file is in the Trash | Put it back | Save a copy elsewhere |
+| The file was in the Trash and the Trash was emptied | Save a copy elsewhere | None |
 | The file is missing | Save a copy elsewhere | Find it… |
 | Saving failed | Try again | Save a copy elsewhere |
 

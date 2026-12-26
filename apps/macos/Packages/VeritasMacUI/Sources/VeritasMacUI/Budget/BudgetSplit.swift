@@ -184,11 +184,13 @@ struct BudgetSplit: View {
 	}
 
 	private func save() {
-		Task {
-			guard await model.save() else { return }
-			dismiss()
-			toasts?.offerUndo(SplitWords.done(model.job, name: model.name), in: model.workspace)
-		}
+		Task { await model.save() }
+	}
+
+	/// However it was saved: from here, or by Try Again on the alert over it.
+	private func finish() {
+		dismiss()
+		toasts?.offerUndo(SplitWords.done(model.job, name: model.name), in: model.workspace)
 	}
 }
 

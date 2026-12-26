@@ -1388,15 +1388,15 @@ public final class WorkspaceModel {
 	@discardableResult
 	public func change<T: Sendable>(_ write: @Sendable (any BudgetSession) async throws -> T) async -> T? {
 		guard let session else { return nil }
+		let before = commits.value
 		do {
-			let before = commits.value
 			let result = try await write(session)
 			showOwnCommit(since: before)
 			stepCount += 1
 			await refresh()
 			return result
 		} catch {
-			present(error)
+			present(error, saved: savedNothing(since: before))
 			return nil
 		}
 	}
@@ -1406,8 +1406,8 @@ public final class WorkspaceModel {
 	@discardableResult
 	public func change<T: Sendable>(_ write: @Sendable (any BudgetSession) async throws -> T, inline: (String) -> Void) async -> T? {
 		guard let session else { return nil }
+		let before = commits.value
 		do {
-			let before = commits.value
 			let result = try await write(session)
 			showOwnCommit(since: before)
 			stepCount += 1
@@ -1417,7 +1417,7 @@ public final class WorkspaceModel {
 			if case .inline(let message) = ErrorPresentation(error) {
 				inline(message)
 			} else {
-				present(error)
+				present(error, saved: savedNothing(since: before))
 			}
 			return nil
 		}
@@ -1483,8 +1483,8 @@ public final class WorkspaceModel {
 	@discardableResult
 	public func perform(_ command: Command) async -> Bool {
 		guard let session else { return false }
+		let before = commits.value
 		do {
-			let before = commits.value
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
@@ -1493,7 +1493,7 @@ public final class WorkspaceModel {
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
-			present(error) { [weak self] in await self?.perform(command) }
+			present(error, saved: savedNothing(since: before)) { [weak self] in await self?.perform(command) }
 			return false
 		}
 	}
@@ -1530,7 +1530,7 @@ public final class WorkspaceModel {
 		do {
 			prompts = try await session.valueBelowZeroForImport(command)
 		} catch {
-			show(error, inline: inline)
+			show(error, saved: false, inline: inline)
 			return false
 		}
 		guard await perform(command, inline: inline) else { return false }
@@ -1596,8 +1596,9 @@ public final class WorkspaceModel {
 	/// A command from a sheet that shows the core's `Invalid` message beside
 	/// its own fields. Every other error is shown as `perform` shows it.
 	@discardableResult
-	public func perform(_ command: Command, inline: (String) -> Void) async -> Bool {
+	public func perform(_ command: Command, retry: (@MainActor () async -> Void)? = nil, inline: (String) -> Void) async -> Bool {
 		guard let session else { return false }
+		let before = commits.value
 		do {
 			#if DEBUG
 			if let failure = sampleWriteFailure {
@@ -1613,16 +1614,17 @@ public final class WorkspaceModel {
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
-			show(error, inline: inline)
+			show(error, saved: savedNothing(since: before), retry: retry, inline: inline)
 			return false
 		}
 	}
 
-	private func show(_ error: any Error, inline: (String) -> Void) {
+	/// Without a `retry` the alert only closes, and the form behind it still has its own button.
+	private func show(_ error: any Error, saved: Bool?, retry: (@MainActor () async -> Void)? = nil, inline: (String) -> Void) {
 		if case .inline(let message) = ErrorPresentation(error) {
 			inline(message)
 		} else {
-			present(error)
+			present(error, saved: saved, retry: retry)
 		}
 	}
 
@@ -1701,15 +1703,15 @@ public final class WorkspaceModel {
 
 	public func undo() async {
 		guard let session, canUndo, !isOnboardingActive else { return }
+		let before = commits.value
 		do {
-			let before = commits.value
 			try await session.undo()
 			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()
 		} catch {
-			present(error)
+			present(error, saved: savedNothing(since: before)) { [weak self] in await self?.undo() }
 		}
 	}
 
@@ -1722,8 +1724,8 @@ public final class WorkspaceModel {
 		_ write: @Sendable (any BudgetSession) async throws -> T
 	) async -> T? {
 		guard let session else { return nil }
+		let before = commits.value
 		do {
-			let before = commits.value
 			let result = try await write(session)
 			if wrote(result) {
 				showOwnCommit(since: before)
@@ -1735,7 +1737,7 @@ public final class WorkspaceModel {
 			if case .inline(let message) = ErrorPresentation(error) {
 				inline(message)
 			} else {
-				present(error)
+				present(error, saved: savedNothing(since: before))
 			}
 			return nil
 		}
@@ -1743,15 +1745,15 @@ public final class WorkspaceModel {
 
 	public func redo() async {
 		guard let session, canRedo, !isOnboardingActive else { return }
+		let before = commits.value
 		do {
-			let before = commits.value
 			try await session.redo()
 			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()
 		} catch {
-			present(error)
+			present(error, saved: savedNothing(since: before)) { [weak self] in await self?.redo() }
 		}
 	}
 
@@ -1838,6 +1840,12 @@ public final class WorkspaceModel {
 		noteChanged()
 	}
 
+	/// `false` when a write that failed changed nothing. The core announces every commit before
+	/// it answers, even when it hits a bug, so with one announced we can't be sure.
+	private func savedNothing(since before: Int) -> Bool? {
+		commits.value == before ? false : nil
+	}
+
 	private func noteChanged() {
 		changeCount += 1
 		bridge?.noteChange()
@@ -1905,10 +1913,11 @@ public final class WorkspaceModel {
 		_ error: any Error,
 		during operation: Operation = .change,
 		isRefresh: Bool = false,
+		saved: Bool? = nil,
 		retry: (@MainActor () async -> Void)? = nil
 	) {
 		let operation = isRefresh && operation == .change ? .read : operation
-		switch ErrorPresentation(error, during: operation).withoutField {
+		switch ErrorPresentation(error, during: operation, saved: operation == .read ? true : saved).withoutField {
 		case .nothing, .inline:
 			break
 		case .refresh:

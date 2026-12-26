@@ -66,7 +66,7 @@ private struct ApplyRow: View {
 				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 					Text(BillWords.day(match.date))
 						.lineLimit(1)
-				.frame(minWidth: 96, alignment: .leading)
+						.frame(minWidth: 96, alignment: .leading)
 					Text(model.names.payee(match.payeeId) ?? "")
 						.font(.text(.body, weight: .medium))
 						.lineLimit(1)
