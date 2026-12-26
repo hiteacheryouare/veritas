@@ -202,11 +202,13 @@ jobs:
       # their timeouts, so four run at once and the checkbox sweep runs on its own after them.
       # Arrow keys sent to the segment keyboard window leave a ViewBridge reply that can crash
       # whichever window test runs next, so those run in their own process too.
+      # SwiftUI has one text editor for the whole process, so any window that opens on a text field
+      # takes it from the Settings search field. That test runs in its own process as well.
       - name: Mac UI package tests
         working-directory: apps/macos/Packages/VeritasMacUI
         env:
           SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 4
-        run: swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)' --skip 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill' --skip 'ToolbarSegmentKeyboardTests'
+        run: swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)' --skip 'AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill' --skip 'ToolbarSegmentKeyboardTests' --skip 'SettingsSearchFocusTests'
 
       - name: Toolbar segment keyboard
         if: ${{ !cancelled() }}
@@ -215,6 +217,14 @@ jobs:
           set -o pipefail
           swift test --skip-build --filter 'ToolbarSegmentKeyboardTests' 2>&1 | tee "$RUNNER_TEMP/keyboard.log"
           grep -Eq 'Test whileAnotherControlHasFocusTheArrowsLeaveTheChoiceAlone\(\) started' "$RUNNER_TEMP/keyboard.log"
+
+      - name: Settings search focus
+        if: ${{ !cancelled() }}
+        working-directory: apps/macos/Packages/VeritasMacUI
+        run: |
+          set -o pipefail
+          swift test --skip-build --filter 'SettingsSearchFocusTests' 2>&1 | tee "$RUNNER_TEMP/focus.log"
+          grep -Eq 'Test pickingAGroupLeavesTheSearchFieldAlone\(\) started' "$RUNNER_TEMP/focus.log"
 
       # Runs even when the step before failed, and fails if the filter finds no test to run.
       - name: Checkbox accent sweep

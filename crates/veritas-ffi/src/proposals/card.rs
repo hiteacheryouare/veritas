@@ -1,9 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
-use veritas_bridge::proposal::{
-	Check, GoalEntry, Kind, Op, Pick, Problem, ResolvedOp, Slot, Stale, resolve,
-};
+use veritas_bridge::proposal::{Check, Kind, Op, Pick, Problem, ResolvedOp, Slot, Stale, resolve};
 use veritas_domain::{
 	BudgetData, CivilDate, CoreError, Money, ProposalDecision, ProposalId, TransactionId,
 	TransactionKind, YearMonth,
@@ -153,7 +151,7 @@ fn read(
 				category_id: data
 					.transactions
 					.get(&id)
-					.and_then(|row| row.category.as_ref())
+					.and_then(|row| super::commands::filed_in(data, row))
 					.map(ToString::to_string),
 				kind: classification.get(&id).map(ClassifiedRow::kind),
 				counts_as: classification.get(&id).map(counts_as),
@@ -199,7 +197,7 @@ fn spent(activity: i64) -> Result<i64, CoreError> {
 }
 
 /// Which figure moved, by the name the card gives it.
-fn moved(writer: &Writer<'_>, op: &ResolvedOp, goals: &[GoalEntry], stale: &Stale) -> String {
+fn moved(writer: &Writer<'_>, op: &ResolvedOp, stale: &Stale) -> String {
 	let end = |id: Option<&str>| id.map_or_else(String::new, |id| writer.envelope(id));
 	match (stale, op) {
 		(Stale::Category { .. }, _) => "The envelope".to_owned(),
@@ -220,10 +218,9 @@ fn moved(writer: &Writer<'_>, op: &ResolvedOp, goals: &[GoalEntry], stale: &Stal
 			format!("What's available in {}", end(id.as_deref()))
 		}
 		(_, ResolvedOp::GoalUpdate { goal_id, .. }) => {
-			let name = goals
-				.iter()
-				.find(|goal| &goal.id == goal_id)
-				.map_or("this goal", |goal| goal.name.as_str());
+			let name = writer
+				.goal(goal_id)
+				.unwrap_or_else(|| "this goal".to_owned());
 			if matches!(stale, Stale::TargetDate { .. }) {
 				format!("The target date for {name}")
 			} else {
@@ -234,7 +231,7 @@ fn moved(writer: &Writer<'_>, op: &ResolvedOp, goals: &[GoalEntry], stale: &Stal
 	}
 }
 
-fn stale_line(writer: &Writer<'_>, op: &ResolvedOp, goals: &[GoalEntry], stale: &Stale) -> String {
+fn stale_line(writer: &Writer<'_>, op: &ResolvedOp, stale: &Stale) -> String {
 	let data = writer.data;
 	let (x, y) = match stale {
 		Stale::Money { expected, now, .. } => {
@@ -252,7 +249,7 @@ fn stale_line(writer: &Writer<'_>, op: &ResolvedOp, goals: &[GoalEntry], stale: 
 		}
 	};
 	STALE
-		.replace("{what}", &moved(writer, op, goals, stale))
+		.replace("{what}", &moved(writer, op, stale))
 		.replace("{x}", &x)
 		.replace("{y}", &y)
 }
@@ -416,6 +413,18 @@ pub(super) fn build<B: Backend>(
 		Check::Ready { op, stale } => (op, stale),
 		Check::Invalid(message) => return Ok(refused(card, message)),
 		Check::Unresolved(list) => {
+			let writer = Writer {
+				data: session.data()?,
+				today,
+			};
+			let title = |kind: Kind, id: String, label: String| {
+				let label = match kind {
+					Kind::Goal => writer.goal(&id).unwrap_or(label),
+					Kind::Account => writer.account(&id),
+					Kind::Category | Kind::Payee => label,
+				};
+				ProposalChoice { id, label }
+			};
 			card.status = ProposalCardStatus::NeedsPick {
 				unresolved: list
 					.into_iter()
@@ -426,7 +435,7 @@ pub(super) fn build<B: Backend>(
 						choices: item
 							.candidates
 							.into_iter()
-							.map(|(id, label)| ProposalChoice { id, label })
+							.map(|(id, label)| title(item.kind, id, label))
 							.collect(),
 						closest: item.closest,
 					})
@@ -440,7 +449,7 @@ pub(super) fn build<B: Backend>(
 	let writer = Writer { data, today };
 	card.stale = stale
 		.iter()
-		.map(|item| stale_line(&writer, &resolved, &words.goals, item))
+		.map(|item| stale_line(&writer, &resolved, item))
 		.collect();
 	let current = today.year_month();
 	let month = match &resolved {
@@ -698,7 +707,7 @@ fn summary(
 		_ => None,
 	};
 	let goal = goal.map(|goal| GoalBefore {
-		name: &goal.name,
+		name: writer.goal(&goal.id).unwrap_or_else(|| goal.name.clone()),
 		target: goal.target,
 		target_date: goal_date(goal),
 	});
@@ -743,7 +752,7 @@ fn goal_figures(
 ) {
 	let subject = after
 		.or(before)
-		.map(|goal| goal.name.clone())
+		.map(|goal| writer.goal(&goal.id).unwrap_or_else(|| goal.name.clone()))
 		.unwrap_or_default();
 	for label in [
 		"Target",
@@ -775,11 +784,7 @@ fn transaction(writer: &Writer<'_>, id: &str) -> Option<ProposalTransaction> {
 		id: id.to_owned(),
 		day: writer.day(row.date),
 		payee: writer.row_payee(row),
-		account: data
-			.accounts
-			.get(&row.account)
-			.map(|account| account.name.clone())
-			.unwrap_or_default(),
+		account: writer.account(row.account.as_str()),
 		amount: row.amount.minor(),
 	})
 }

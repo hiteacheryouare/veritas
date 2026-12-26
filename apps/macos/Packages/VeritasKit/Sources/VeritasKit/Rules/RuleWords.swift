@@ -155,7 +155,6 @@ public enum RuleWords {
 		return isNot ? "there's \(some)" : "there's no \(some.split(separator: " ", maxSplits: 1).last ?? "")"
 	}
 
-	/// The Rules page's group headers, in the order Actual runs the stages.
 	/// A whole rule: each condition with its lead word, then what it does, a split's parts on one line each.
 	public static func sentence(
 		_ rule: RuleSentence, names: BudgetNames, format: MoneyFormat, schedule: BillDate? = nil, filing: BillFiling? = nil
@@ -176,8 +175,11 @@ public enum RuleWords {
 	public static let search = "Search rules"
 	public static func noMatch(_ query: String) -> String { "No rule matches \u{201C}\(query)\u{201D}." }
 	public static let stages = "Stages"
-	public static let stagesExplained = "Rules run in this order: Before, Default, then After. A later rule can change what an earlier one set."
+	/// Beside the Rules page's first stage and the editor's Stage row. Actual runs every Before rule,
+	/// then Default, then After (`rankRules`, server/rules/rule-utils.ts:87), each on what the last one left.
+	public static let stagesExplained = "Every Before rule runs first, then Default, then After, so a later rule can change what an earlier one set."
 
+	/// The Rules page's group headers, in the order Actual runs the stages.
 	public static func stage(_ stage: RuleStage) -> String {
 		switch stage {
 		case .pre: "Before"

@@ -902,6 +902,7 @@ func accentVariant(id: String, fill: String, inkDark: String) -> IconVariant {
 func funVariants() -> [IconVariant] {
 	[ledger(), nightDeposit(), envelope(), pixel(.arcade), receipt()]
 		+ USCoin.all.map { coinVariant(id: $0.id, art: $0.art) }
+		+ BankNotes.all
 }
 
 // MARK: Ledger
@@ -1319,6 +1320,758 @@ func pixelSketch() -> IconVariant {
 	], coin: IconOutput.standardCoin)
 }
 
+// MARK: Bank notes
+
+extension DefaultStringInterpolation {
+	mutating func appendInterpolation(_ v: CGFloat) { appendLiteral(number(v)) }
+}
+
+/// Thirteen notes from design/mockups/bank-notes.html, each drawn by a function
+/// of its own. The light form is the note by day and the dark form is the same
+/// note under a UV lamp, where only what design/bank-notes.md lists glows.
+enum BankNotes {
+	struct Art {
+		var paper = ""
+		/// What passes in front of the coin: the wave, the ship, the swan.
+		var front = ""
+		var numerals = ""
+		var ink: String
+		var face: String
+	}
+
+	struct Coin {
+		let x: CGFloat, y: CGFloat, size: CGFloat
+		let symbol: Symbol
+	}
+
+	static let all: [IconVariant] = [
+		note("note-dollar-1", Coin(x: 512, y: 500, size: 472, symbol: .dollar), dollar1),
+		note("note-dollar-10", Coin(x: 596, y: 530, size: 548, symbol: .dollar), dollar10),
+		note("note-dollar-20", Coin(x: 590, y: 546, size: 588, symbol: .dollar), dollar20),
+		note("note-dollar-100", Coin(x: 320, y: 512, size: 470, symbol: .dollar), dollar100),
+		note("note-euro-50", Coin(x: 566, y: 520, size: 420, symbol: .euro), euro50),
+		note("note-euro-rivers", Coin(x: 610, y: 620, size: 470, symbol: .euro), euroRivers),
+		note("note-pound-20", Coin(x: 640, y: 420, size: 500, symbol: .pound), pound20),
+		note("note-franc-10", Coin(x: 680, y: 560, size: 500, symbol: .franc), franc10),
+		note("note-franc-50", Coin(x: 560, y: 446, size: 470, symbol: .franc), franc50),
+		note("note-yen-1000", Coin(x: 632, y: 470, size: 500, symbol: .yen), yen1000),
+		note("note-yen-10000", Coin(x: 600, y: 484, size: 540, symbol: .yen), yen10000),
+		note("note-rupee-500", Coin(x: 370, y: 464, size: 556, symbol: .rupee), rupee500),
+		note("note-dollar-au-50", Coin(x: 640, y: 440, size: 520, symbol: .dollar), australian50)
+	]
+
+	private static func note(_ id: String, _ coin: Coin, _ draw: (Bool) -> Art) -> IconVariant {
+		let light = draw(false), dark = draw(true)
+		func layer(_ name: String, _ part: (Art) -> String, glass: Bool = false) -> IconLayer? {
+			guard !part(light).isEmpty else { return nil }
+			return IconLayer(name: name, light: svg(part(light)), dark: svg(part(dark)), glass: glass)
+		}
+		let layers: [(layer: IconLayer?, shadow: Double)] = [
+			(layer("3-numerals", \.numerals), 0),
+			(layer("2-front", \.front), 0.35),
+			(layer("1-coin", { struck(coin, ink: $0.ink, face: $0.face) }, glass: true), 0.5),
+			(layer("0-paper", \.paper), 0)
+		]
+		return IconVariant(id: id, groups: layers.compactMap { item in
+			item.layer.map { IconGroup(layers: [$0], shadow: item.shadow > 0 ? ("neutral", item.shadow) : ("none", 0)) }
+		}, coin: (CGPoint(x: coin.x, y: coin.y), coin.size / 2))
+	}
+
+	private static func svg(_ body: String) -> String {
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1024 1024\">\n\(body)\n</svg>\n"
+	}
+
+	// MARK: Coin and currency signs
+
+	private static let dollarSign = svgPath(dollar(fullCoin).normalized())
+
+	enum Symbol {
+		case dollar, euro, pound, yen, rupee, franc
+
+		/// On the coin's 64-unit grid. $ is the brand's own and the rest are drawn to match it.
+		func drawing(_ ink: String) -> String {
+			func stem(_ d: String) -> String { "<path d=\"\(d)\"/>" }
+			func bar(_ d: String, _ width: CGFloat = 3.3) -> String { "<path d=\"\(d)\" stroke-width=\"\(width)\"/>" }
+			return switch self {
+			case .dollar: "<path d=\"\(BankNotes.dollarSign)\" stroke=\"none\" fill=\"\(ink)\"/>"
+			case .euro: stem("M42.2 24.2A11.6 11.6 0 1 0 42.2 39.8") + bar("M19.4 29.3H36M19.4 34.7H34.6")
+			case .pound: stem("M40.4 26C39.6 22.2 37.4 20.6 34.4 20.6C30.6 20.6 28.4 23.2 28.4 26.8C28.4 31 30.4 33.6 30.4 37.4C30.4 40.4 28.6 42.4 25 43.6H41.4") + bar("M23.4 32.8H37")
+			case .yen: stem("M22.6 18.4L32 32.4L41.4 18.4M32 31V46") + bar("M24 33.6H40M24 39H40")
+			case .rupee: bar("M23 20.4H41M23 27.2H41", 3.6) + stem("M23 20.4H28.6C33.4 20.4 35.6 23.4 35.6 26.8C35.6 30.8 32.8 33.6 28.4 33.6H24.2L36.6 46.6")
+			case .franc: stem("M22.6 45V21.4H34.4M22.6 32.6H32.6M37 45V28.4M37 36C37 31.6 39.6 29.8 43.6 30.6")
+			}
+		}
+	}
+
+	static func struck(_ coin: Coin, ink: String, face: String) -> String {
+		"""
+		<g transform="translate(\(coin.x - coin.size / 2) \(coin.y - coin.size / 2)) scale(\(Double(coin.size / 64)))" fill="none" stroke="\(ink)">
+		<circle cx="32" cy="32" r="31.6" fill="\(face)" stroke="none"/><circle cx="32" cy="32" r="29.5" stroke-width="5"/><circle cx="32" cy="32" r="23.5" stroke-width="2"/>
+		<g stroke-width="4.8">\(coin.symbol.drawing(ink))</g></g>
+		"""
+	}
+
+	static func sign(_ symbol: Symbol, _ x: CGFloat, _ y: CGFloat, height: CGFloat, _ color: String, weight: CGFloat) -> String {
+		"<g transform=\"translate(\(x) \(y)) scale(\(Double(height / 28))) translate(-22 -18.4)\" fill=\"none\" stroke=\"\(color)\" stroke-width=\"\(weight)\">\(symbol.drawing(color))</g>"
+	}
+
+	// MARK: Numerals
+
+	enum Digits {
+		case engraved, fine, plain(weight: CGFloat)
+
+		var gap: CGFloat {
+			switch self {
+			case .engraved: 6
+			case .fine: 10
+			case .plain: 14
+			}
+		}
+
+		func glyph(_ digit: Character) -> (d: String, width: CGFloat) {
+			switch (self, digit) {
+			case (.engraved, "0"): ("M50 0C80 0 98 30 98 70C98 110 80 140 50 140C20 140 2 110 2 70C2 30 20 0 50 0ZM50 10C36 10 31 36 31 70C31 104 36 130 50 130C64 130 69 104 69 70C69 36 64 10 50 10Z", 100)
+			case (.engraved, "1"): ("M32 0L60 0L60 120C60 129 66 132 80 132L80 140L12 140L12 132C26 132 32 129 32 120L32 32C32 24 26 22 10 25L10 16Z", 88)
+			case (.engraved, "2"): ("M6 40C6 14 24 0 50 0C78 0 94 16 94 40C94 62 78 76 56 94C44 104 36 110 32 116L72 116C84 116 88 110 90 98L98 98L94 140L4 140L4 130C12 112 28 98 42 84C58 68 66 58 66 40C66 20 60 9 49 9C38 9 31 15 31 22C31 28 38 30 38 40C38 48 31 54 22 54C12 54 6 48 6 40Z", 100)
+			case (.fine, "0"): ("M50 0C80 0 96 30 96 70C96 110 80 140 50 140C20 140 4 110 4 70C4 30 20 0 50 0ZM50 6C30 6 22 34 22 70C22 106 30 134 50 134C70 134 78 106 78 70C78 34 70 6 50 6Z", 100)
+			case (.fine, "2"): ("M10 38C10 14 26 0 50 0C76 0 90 16 90 38C90 58 76 76 56 94L22 126L76 126C86 126 88 120 91 108L97 108L92 140L4 140L4 134L46 92C64 74 72 58 72 38C72 18 64 7 49 7C34 7 24 14 22 24C30 24 34 28 34 34C34 41 29 46 22 46C14 46 10 42 10 38Z", 100)
+			case (.plain, "0"): ("M48 12C70 12 82 34 82 70C82 106 70 128 48 128C26 128 14 106 14 70C14 34 26 12 48 12Z", 96)
+			case (.plain, "1"): ("M14 36L46 14V140", 62)
+			case (.plain, "2"): ("M14 40C16 22 28 12 46 12C68 12 80 24 80 42C80 60 68 74 14 128H88", 94)
+			case (.plain, "5"): ("M80 12H28L22 66C30 58 38 56 48 56C70 56 84 70 84 92C84 116 68 128 46 128C32 128 20 124 10 116", 96)
+			default: fatalError("no \(digit) drawn in this style")
+			}
+		}
+	}
+
+	private struct Setting {
+		let glyphs: [(d: String, x: CGFloat)]
+		let origin: CGPoint
+		let scale: (x: CGFloat, y: CGFloat)
+
+		init(_ text: String, _ style: Digits, _ x: CGFloat, _ y: CGFloat, height: CGFloat, squeeze: CGFloat, endsAtX: Bool) {
+			var pen: CGFloat = 0
+			glyphs = text.map { digit in
+				let glyph = style.glyph(digit)
+				defer { pen += glyph.width + style.gap }
+				return (glyph.d, pen)
+			}
+			scale = (height / 140 * squeeze, height / 140)
+			origin = CGPoint(x: endsAtX ? x - (pen - style.gap) * scale.x : x, y: y)
+		}
+	}
+
+	/// An outline is a wide copy under the plain one: ictool may not honor `paint-order`.
+	static func numeral(_ text: String, _ style: Digits, _ x: CGFloat, _ y: CGFloat, height: CGFloat, _ color: String, edge: String? = nil, squeeze: CGFloat = 1, endsAtX: Bool = false) -> String {
+		let set = Setting(text, style, x, y, height: height, squeeze: squeeze, endsAtX: endsAtX)
+		let glyphs = set.glyphs.map { "<path transform=\"translate(\($0.x) 0)\" fill-rule=\"evenodd\" d=\"\($0.d)\"/>" }.joined()
+		func pass(_ paint: String) -> String {
+			"<g transform=\"translate(\(set.origin.x) \(set.origin.y)) scale(\(Double(set.scale.x)) \(Double(set.scale.y)))\" \(paint)>\(glyphs)</g>"
+		}
+		if case .plain(let weight) = style { return pass("fill=\"none\" stroke=\"\(color)\" stroke-width=\"\(weight)\"") }
+		return (edge.map { pass("fill=\"\($0)\" stroke=\"\($0)\" stroke-width=\"22\"") } ?? "") + pass("fill=\"\(color)\"")
+	}
+
+	/// A numeral as one outline, for the £20's checks.
+	static func numeralPath(_ text: String, _ style: Digits, _ x: CGFloat, _ y: CGFloat, height: CGFloat, endsAtX: Bool) -> CGPath {
+		let set = Setting(text, style, x, y, height: height, squeeze: 1, endsAtX: endsAtX)
+		let path = CGMutablePath()
+		for glyph in set.glyphs {
+			var place = CGAffineTransform(translationX: set.origin.x, y: set.origin.y).scaledBy(x: set.scale.x, y: set.scale.y).translatedBy(x: glyph.x, y: 0)
+			path.addPath(parsePath(glyph.d).copy(using: &place)!)
+		}
+		return path.normalized(using: .evenOdd)
+	}
+
+	// MARK: Shapes
+
+	static let rounded = "stroke-linecap=\"round\" stroke-linejoin=\"round\""
+
+	static func fill(_ d: String, _ color: String, _ extra: String = "") -> String { "<path d=\"\(d)\" fill=\"\(color)\" \(extra)/>" }
+	static func line(_ d: String, _ color: String, _ width: CGFloat, _ extra: String = "") -> String { "<path d=\"\(d)\" fill=\"none\" stroke=\"\(color)\" stroke-width=\"\(width)\" \(extra)/>" }
+	static func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: String, _ extra: String = "") -> String { box(x, y, w, h, "fill=\"\(color)\" \(extra)") }
+	static func oval(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat, _ color: String, _ extra: String = "") -> String {
+		"<ellipse cx=\"\(x)\" cy=\"\(y)\" rx=\"\(rx)\" ry=\"\(ry)\" fill=\"\(color)\" \(extra)/>"
+	}
+	static func each(_ count: Int, _ draw: (CGFloat) -> String) -> String { (0..<count).map { draw(CGFloat($0)) }.joined() }
+	static func each<Item>(_ items: [Item], _ draw: (Item) -> String) -> String { items.map(draw).joined() }
+	static func turned(_ x: CGFloat, _ y: CGFloat, _ angle: CGFloat, _ art: String) -> String { "<g transform=\"translate(\(x) \(y)) rotate(\(angle))\">\(art)</g>" }
+	static func scaled(_ x: CGFloat, _ y: CGFloat, _ scale: CGFloat, _ art: String) -> String { "<g transform=\"translate(\(x) \(y)) scale(\(scale))\">\(art)</g>" }
+	static func faded(_ opacity: CGFloat, _ art: String) -> String { "<g opacity=\"\(opacity)\">\(art)</g>" }
+	static func polygon(_ points: [CGPoint]) -> String { "M" + points.map { "\($0.x) \($0.y)" }.joined(separator: "L") + "Z" }
+
+	/// The whole tile in a gradient that runs from the top leading corner to a point given in tiles.
+	static func ground(_ stops: [(CGFloat, String)], to end: (x: CGFloat, y: CGFloat), id: String = "ground") -> String {
+		"<defs>\(blend(stops, to: end, id: id))</defs>" + full("fill=\"url(#\(id))\"")
+	}
+	static func blend(_ stops: [(CGFloat, String)], to end: (x: CGFloat, y: CGFloat), id: String) -> String {
+		linearGradient(id, stops.map { stop($0.0, $0.1) }, from: .zero, to: CGPoint(x: end.x * 1024, y: end.y * 1024))
+	}
+
+	static func rosette(_ x: CGFloat, _ y: CGFloat, radius: CGFloat, swing: CGFloat, petals: Int, turns: Int, _ color: String, _ width: CGFloat) -> String {
+		each(turns) { turn in
+			let points = (0..<petals * 16).map { step -> CGPoint in
+				let angle = CGFloat(step) / CGFloat(petals * 16) * 2 * .pi
+				let reach = radius + swing * cos(CGFloat(petals) * angle + turn / CGFloat(turns) * 2 * .pi)
+				return CGPoint(x: x + reach * cos(angle), y: y + reach * sin(angle))
+			}
+			return line(polygon(points), color, width)
+		}
+	}
+
+	static func lace(_ length: CGFloat, swing: CGFloat, period: CGFloat, strands: Int, _ color: String, _ width: CGFloat) -> String {
+		each(strands) { strand in
+			let points = (0...Int(length / 8)).map { step -> String in
+				let x = CGFloat(step) * 8
+				let y = swing * sin((x / period + strand / CGFloat(strands)) * 2 * .pi)
+				return "\(x) \(y)"
+			}
+			return line("M" + points.joined(separator: "L"), color, width)
+		}
+	}
+
+	static let leaf = "M0 0C16 -22 20 -52 0 -84C-20 -52 -16 -22 0 0Z"
+	static let star = "M0 -30L7 -10L28.5 -9.3L11.4 3.7L17.6 24.3L0 12L-17.6 24.3L-11.4 3.7L-28.5 -9.3L-7 -10Z"
+	static let petal = "M0 0C-34 -20 -36 -66 -12 -84L0 -70L12 -84C36 -66 34 -20 0 0Z"
+
+	// MARK: Under the lamp
+
+	/// A glow without a filter: three wide faint copies under the solid one.
+	static func glow(_ width: CGFloat, _ draw: (CGFloat) -> String) -> String {
+		faded(0.1, draw(width * 4.6)) + faded(0.16, draw(width * 3)) + faded(0.3, draw(width * 1.9)) + draw(width)
+	}
+	static func glowLine(_ d: String, _ color: String, _ width: CGFloat, _ extra: String = rounded) -> String { glow(width) { line(d, color, $0, extra) } }
+
+	static func halo(_ d: String, _ color: String, reach: CGFloat) -> String {
+		func spread(_ share: CGFloat, _ opacity: CGFloat) -> String { fill(d, color, "stroke=\"\(color)\" stroke-width=\"\(reach * share)\" stroke-linejoin=\"round\" opacity=\"\(opacity)\"") }
+		return spread(1, 0.12) + spread(0.6, 0.18) + spread(0.3, 0.3) + fill(d, color)
+	}
+
+	static func dot(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> String { "M\(x - r) \(y)A\(r) \(r) 0 1 0 \(x + r) \(y)A\(r) \(r) 0 1 0 \(x - r) \(y)Z" }
+
+	static func thread(_ x: CGFloat, _ color: String) -> String {
+		glowLine("M\(x) -20V1044", color, 22, "") + each(8) { rect(x - 11, 40 + $0 * 132, 22, 18, "#1a1338") }
+	}
+
+	/// The violet light from the top of the tile.
+	static func lamp(_ x: CGFloat = 0.5) -> String {
+		"<defs>" + radialGradient("lamp", [stop(0, "#7a5cff", 0.5), stop(0.55, "#4a2fc4", 0.16), stop(1, "#1a0f4a", 0)], center: CGPoint(x: x * 1024, y: -102.4), radius: 1177.6) + "</defs>" + full("fill=\"url(#lamp)\"")
+	}
+
+	private static let strands: [(x: CGFloat, y: CGFloat, turn: CGFloat)] = [
+		(118, 330, 20), (250, 905, -50), (470, 70, 70), (742, 960, 10), (905, 250, -30), (955, 640, 60),
+		(70, 640, -15), (360, 180, 35), (800, 110, -70), (600, 880, 40), (180, 800, 80), (880, 820, -20)
+	]
+
+	/// Loose fibers in the paper, one color each.
+	static func fibres(_ colors: [String], skipping skipped: Set<Int>) -> String {
+		strands.indices.filter { !skipped.contains($0) }.map { i in
+			turned(strands[i].x, strands[i].y, strands[i].turn, glowLine("M-34 6Q-14 -16 4 0T36 -4", colors[i % colors.count], 9))
+		}.joined()
+	}
+
+	/// The euro's fibers change color along their length.
+	static func banded(_ colors: [String], skipping skipped: Set<Int>) -> String {
+		let parts = ["M-42 6Q-30 -8 -15 -6", "M-13 -6Q0 -4 13 4", "M15 5Q30 12 42 -2"]
+		return strands.indices.filter { !skipped.contains($0) }.map { i in
+			turned(strands[i].x, strands[i].y, strands[i].turn, zip(parts, colors).map { glowLine($0, $1, 9) }.joined())
+		}.joined()
+	}
+
+	static func globe(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ color: String) -> String {
+		let meridian = r * 0.52, reach = r * 0.84, lift = r * 0.54
+		var d = dot(x, y, r) + "M\(x - r) \(y)H\(x + r)M\(x) \(y - r)V\(y + r)"
+		d += "M\(x) \(y - r)A\(meridian) \(r) 0 0 0 \(x) \(y + r)A\(meridian) \(r) 0 0 0 \(x) \(y - r)"
+		d += "M\(x - reach) \(y - lift)H\(x + reach)M\(x - reach) \(y + lift)H\(x + reach)"
+		return glowLine(d, color, 11)
+	}
+
+	// MARK: Dollars
+
+	/// Gray-green paper in an engraved frame. It is the one note here with no UV feature, so the lamp only lights its engraving.
+	static func dollar1(dark: Bool) -> Art {
+		let c = dark
+			? (paper: "#2a4668", shade: "#1f3654", ink: "#0a1020", engraving: "#86a6ff", light: "#dbe6ff")
+			: (paper: "#dfe2d2", shade: "#c3c9b5", ink: "#26302a", engraving: "#8d9a88", light: "#eef0e2")
+		var art = dark ? Art(ink: "#86f5bd", face: "#0f1b2e") : Art(ink: "#1f6b4a", face: "#e9ecdd")
+		art.paper = rect(0, 0, 1024, 1024, c.paper) + rosette(512, 512, radius: 430, swing: 70, petals: 24, turns: 4, c.shade, 6)
+		if dark { art.paper += lamp() }
+		for near in [CGFloat(0), 930] {
+			let band = lace(1024, swing: 28, period: 128, strands: 4, c.engraving, 5)
+			art.paper += rect(0, near, 1024, 94, c.ink) + turned(0, near == 0 ? 46 : 978, 0, band)
+			art.paper += rect(near, 0, 94, 1024, c.ink) + turned(near == 0 ? 46 : 978, 0, 90, band)
+		}
+		for x in [CGFloat(166), 858] {
+			for y in [CGFloat(166), 858] {
+				art.paper += each(10) { turned(x, y, $0 * 36, oval(0, -80, 30, 34, c.ink)) }
+				art.paper += oval(x, y, 92, 92, c.ink) + oval(x, y, 80, 80, "none", "stroke=\"\(c.engraving)\" stroke-width=\"5\"")
+				art.numerals += numeral("1", .engraved, x - 32, y - 56, height: 112, c.light)
+			}
+		}
+		for side in [CGFloat(-1), 1] {
+			art.paper += each(6) { i in
+				let angle = (28 + i * 12) * .pi / 180
+				let second = turned(0, 0, side * 62, fill(leaf, c.engraving, "transform=\"scale(0.8)\""))
+				return turned(512 + side * 326 * sin(angle), 500 + 384 * cos(angle), side * (62 - i * 13), fill(leaf, c.ink) + second)
+			}
+		}
+		art.paper += oval(512, 500, 300, 356, c.paper) + oval(512, 500, 284, 340, c.ink) + oval(512, 500, 264, 320, "none", "stroke=\"\(c.engraving)\" stroke-width=\"6\"")
+		return art
+	}
+
+	private static func engravedBar(_ y: CGFloat, _ height: CGFloat, swing: CGFloat, _ ink: String, _ engraving: String) -> String {
+		rect(0, y, 1024, height, ink) + turned(0, y + height / 2, 0, lace(1024, swing: swing, period: 150, strands: 5, engraving, 5))
+	}
+
+	/// Peach rays around a red torch. The thread glows orange.
+	static func dollar10(dark: Bool) -> Art {
+		let c = dark
+			? (edge: "#2b2450", center: "#3a2352", ray: "#4a2a5e", ink: "#0f0c26", engraving: "#5f58a8", torch: "#7a3a6a", torchLight: "#a35a8a", flame: "#c4508a", flameLight: "#ff9f5c", copper: "#ffb06b", light: "#cfd0ff")
+			: (edge: "#ead9a2", center: "#f6c9a2", ray: "#f0b184", ink: "#2d3a2f", engraving: "#8a9a70", torch: "#b8452f", torchLight: "#e08a5e", flame: "#e2622f", flameLight: "#f7b23e", copper: "#a85f2b", light: "#f4efd6")
+		var art = dark ? Art(ink: "#ffe0c2", face: "#1c1433") : Art(ink: "#2d3a2f", face: "#fbeccb")
+		art.paper = ground([(0, c.center), (0.6, c.edge), (1, c.center)], to: (1, 0.5))
+		art.paper += each(18) { turned(214, 300, $0 * 20, fill("M0 0L-90 -1100H90Z", c.ray)) }
+		art.paper += engravedBar(0, 112, swing: 32, c.ink, c.engraving) + engravedBar(912, 112, swing: 32, c.ink, c.engraving)
+		if dark { art.paper += lamp(0.2) }
+		art.paper += fill("M170 560H258L240 1030H188Z", c.torch)
+		art.paper += each([CGFloat(196), 214, 232]) { line("M\($0) 580L\(214 + ($0 - 214) * 0.7) 1024", c.torchLight, 6) }
+		art.paper += fill("M112 436H316C312 500 280 548 250 566H178C148 548 116 500 112 436Z", c.torch)
+		art.paper += rect(96, 416, 236, 34, c.torchLight, "rx=\"10\"") + rect(160, 560, 108, 26, c.torchLight, "rx=\"10\"") + rect(172, 640, 84, 20, c.torchLight, "rx=\"8\"")
+		art.paper += fill("M214 128C250 196 330 226 312 330C304 384 262 414 214 414C166 414 124 384 118 330C112 276 150 262 158 208C180 222 190 240 192 262C214 226 222 180 214 128Z", c.flame)
+		art.paper += fill("M222 232C240 282 278 300 266 352C260 384 238 402 212 402C182 402 164 380 164 348C164 316 184 308 190 282C202 290 208 300 210 314C222 290 226 262 222 232Z", c.flameLight)
+		if dark { art.paper += thread(930, "#ff8a1f") }
+		art.paper += oval(596, 530, 296, 296, c.center)
+		art.numerals = numeral("10", .engraved, 886, 40, height: 156, c.light, edge: c.ink, endsAtX: true)
+			+ numeral("10", .engraved, 886, 814, height: 150, c.copper, edge: art.face, endsAtX: true)
+		return art
+	}
+
+	/// Green edges around a peach center, with one blue wing. The thread glows green.
+	static func dollar20(dark: Bool) -> Art {
+		let c = dark
+			? (edge: "#14404a", center: "#33304f", ink: "#0b1424", engraving: "#4a7a9c", eagle: "#4a7be0", covert: "#2f4fa0", copper: "#ffa66b", light: "#c8ecff")
+			: (edge: "#b4c9a4", center: "#f2d5ad", ink: "#2d3a2f", engraving: "#7f9379", eagle: "#6f93bd", covert: "#9db8d3", copper: "#a85f2b", light: "#eef0dd")
+		var art = dark ? Art(ink: "#d4f0e6", face: "#161a30") : Art(ink: "#2d3a2f", face: "#f6e6cb")
+		func feathers(_ length: CGFloat, _ width: CGFloat, _ color: String) -> String {
+			each(9) { i in
+				let share = 1 - i / 8, reach = length * (0.62 + 0.38 * share), bulge = width * 1.25
+				let d = "M\(-width) 0C\(-bulge) \(reach * 0.5) \(-width) \(reach * 0.85) 0 \(reach)C\(width) \(reach * 0.85) \(bulge) \(reach * 0.5) \(width) 0Z"
+				return turned(400 - 330 * share, 420 - 210 * sin(share * .pi * 0.62), 8 + 34 * share, fill(d, color, "stroke=\"\(c.center)\" stroke-width=\"6\""))
+			}
+		}
+		art.paper = ground([(0, c.edge), (0.34, c.center), (0.72, c.center), (1, c.edge)], to: (1, 0))
+		art.paper += each(12) { turned(0, 190 + $0 * 58, 0, lace(1024, swing: 16, period: 340, strands: 2, c.engraving, 2.5)) }
+		art.paper += feathers(560, 32, c.eagle) + feathers(300, 30, c.covert) + feathers(140, 28, c.eagle)
+		art.paper += engravedBar(0, 150, swing: 42, c.ink, c.engraving) + engravedBar(874, 150, swing: 42, c.ink, c.engraving)
+		art.paper += rect(0, 158, 1024, 8, c.ink) + rect(0, 858, 1024, 8, c.ink)
+		if dark { art.paper += lamp(0.2) + thread(72, "#4dff88") }
+		art.paper += oval(590, 546, 316, 316, c.center)
+		art.numerals = numeral("20", .engraved, 94, 50, height: 184, c.light, edge: c.ink)
+			+ numeral("20", .engraved, 950, 786, height: 170, c.copper, edge: art.face, endsAtX: true)
+		return art
+	}
+
+	/// A woven blue ribbon and a quill in a copper inkwell. The thread glows pink and the ribbon stays dull.
+	static func dollar100(dark: Bool) -> Art {
+		let c = dark
+			? (paper: "#1d3050", shade: "#34508a", ribbon: "#2447c4", weave: "#7fa0ff", quill: "#a06a78", well: "#7d4860", gold: "#ffcf6a", blank: "#2b3658")
+			: (paper: "#ccd7dd", shade: "#adbcc6", ribbon: "#2f62b5", weave: "#8fb4ea", quill: "#b8793f", well: "#a4552a", gold: "#8a5c0e", blank: "#f1ead2")
+		var art = dark ? Art(ink: "#cfe2ff", face: "#101c36") : Art(ink: "#33424d", face: "#e6edf0")
+		art.paper = rect(0, 0, 1024, 1024, c.paper) + rosette(320, 512, radius: 350, swing: 100, petals: 18, turns: 5, c.shade, 5)
+		art.paper += oval(860, 400, 170, 300, c.blank) + rect(566, 0, 108, 1024, c.ribbon)
+		art.paper += each(15) { i in
+			let y = i * 74
+			return fill("M580 \(y - 10)L620 \(y + 20)L660 \(y - 10)V\(y + 18)L620 \(y + 48)L580 \(y + 18)Z", c.weave)
+		}
+		let barbs: [(left: CGFloat, right: CGFloat)] = [(66, 56), (78, 68), (86, 78), (88, 82), (86, 84), (82, 84), (72, 80), (56, 72), (40, 62)]
+		let vane = fill("M0 40C-70 -40 -112 -190 -96 -330C-84 -430 -40 -540 34 -640C84 -520 104 -400 92 -290C80 -170 48 -50 0 40Z", c.quill)
+		let cuts = each(9) { i in
+			let y = -40 - i * 50, barb = barbs[Int(i)]
+			return line("M0 \(y)q-46 -30 \(-barb.left) -76M0 \(y)q46 -36 \(barb.right) -84", c.blank, 7)
+		}
+		art.paper += turned(790, 676, 16, vane + cuts + line("M0 90V-560", c.well, 12))
+		art.paper += fill("M738 726H852V758C894 772 912 800 912 836V850H678V836C678 800 696 772 738 758Z", c.well) + rect(722, 704, 146, 30, c.well, "rx=\"10\"")
+		if dark { art.paper += lamp(0.2) + thread(56, "#ff5fb0") }
+		art.numerals = numeral("100", .engraved, 930, 868, height: 96, c.gold, endsAtX: true) + numeral("100", .engraved, 88, 64, height: 128, art.ink)
+		return art
+	}
+
+	// MARK: Euros
+
+	/// An arch over a river town, with the coin as its sun. Stars glow yellow, a quarter of the arch green, and the fibers in three colors.
+	static func euro50(dark: Bool) -> Art {
+		let c = dark
+			? (wall: "#6a2c3c", wallDeep: "#3a1838", tile: "#7d3a42", stone: "#8a5068", stoneDeep: "#6a3a58", star: "#ffe63d", sky: "#2a1c50", dusk: "#8a3a52", far: "#5a2850", near: "#351a3c", city: "#1a0c26", tree: "#0e0a20", river: "#5a4a9c", numeral: "#ffb07a")
+			: (wall: "#ee9540", wallDeep: "#d8702c", tile: "#f2a859", stone: "#fbe3bd", stoneDeep: "#f0b878", star: "#c8541f", sky: "#fff0d2", dusk: "#fbc070", far: "#eba25a", near: "#b9531f", city: "#9c3f16", tree: "#5f3417", river: "#fff3da", numeral: "#a8321a")
+		var art = dark ? Art(ink: "#ffb35c", face: "#1d1236") : Art(ink: "#963a12", face: "#fff4df")
+		let x: CGFloat = 566, y: CGFloat = 560, left = x - 292, right = x + 292
+		func at(_ angle: CGFloat, _ radius: CGFloat) -> String { "\(x + radius * cos(angle)) \(y + radius * sin(angle))" }
+		func cypress(_ x: CGFloat, _ base: CGFloat, _ height: CGFloat) -> String {
+			let top = base - height, low = base - height * 0.2, high = base - height * 0.7
+			return fill("M\(x) \(base)C\(x - height * 0.17) \(low) \(x - height * 0.12) \(high) \(x) \(top)C\(x + height * 0.12) \(high) \(x + height * 0.17) \(low) \(x) \(base)Z", c.tree)
+		}
+		art.paper = ground([(0, c.wall), (1, c.wallDeep)], to: (0.6, 1))
+		art.paper += each(6) { row in
+			each(6) { i in
+				let shift: CGFloat = Int(row) % 2 == 0 ? 0 : 105
+				return turned(i * 210 + shift - 10, row * 200 + 20, 45, rect(-46, -46, 92, 92, c.tile) + rect(-20, -20, 40, 40, c.wallDeep))
+			}
+		}
+		if dark { art.paper += lamp() }
+		art.paper += "<defs>" + linearGradient("sky", [stop(0, c.sky), stop(1, c.dusk)], from: CGPoint(x: 0, y: y - 292), to: CGPoint(x: 0, y: 1040)) + "</defs>"
+		art.paper += fill("M\(left) 1040V\(y)A292 292 0 0 1 \(right) \(y)V1040Z", "url(#sky)")
+		art.paper += fill("M\(left) 850C360 780 440 770 520 806C620 850 720 770 \(right) 800V1040H\(left)Z", c.far)
+		let church = rect(590, 800, 210, 80, c.city) + fill("M612 802C612 746 640 716 676 706V684H692V706C728 716 756 746 756 802Z", c.city)
+			+ rect(782, 716, 40, 160, c.city) + fill("M776 720L802 676L828 720Z", c.city) + rect(556, 830, 44, 50, c.city)
+		art.paper += "<g transform=\"translate(52 74) scale(0.98 0.94)\">\(church)</g>"
+		art.paper += fill("M\(left) 884C380 850 470 866 560 880C660 896 760 850 \(right) 858V1040H\(left)Z", c.near)
+		art.paper += fill("M610 868C560 892 520 900 540 930C566 966 470 970 410 1040H640C640 990 680 960 640 930C616 912 620 890 654 870Z", c.river)
+		art.paper += cypress(326, 924, 190) + cypress(384, 940, 140)
+		let step = CGFloat.pi / 9
+		art.paper += each(9) { i in
+			let from = .pi + i * step, to = from + step - 0.018
+			return fill("M\(at(from, 292))L\(at(from, 398))A398 398 0 0 1 \(at(to, 398))L\(at(to, 292))A292 292 0 0 0 \(at(from, 292))Z", Int(i) % 2 == 0 ? c.stone : c.stoneDeep)
+		}
+		art.paper += each([x - 398, right]) { edge in
+			rect(edge, y + 44, 106, 480, c.stone) + rect(edge, y + 44, 106, 22, c.stoneDeep) + rect(edge - 14, y + 6, 134, 38, c.stone, "rx=\"6\"")
+				+ rect(edge + 32, y + 90, 10, 400, c.stoneDeep) + rect(edge + 68, y + 90, 10, 400, c.stoneDeep)
+		}
+		art.paper += each(5) { i in
+			let angle = .pi + (i * 2 + 0.5) * step
+			return scaled(x + 345 * cos(angle), y + 345 * sin(angle), 1.2, dark ? halo(star, c.star, reach: 34) : fill(star, c.star))
+		}
+		if dark {
+			art.paper += glowLine("M\(at(-1.5, 292))A292 292 0 0 1 \(right) \(y + 10)", "#5dff8f", 13)
+			art.paper += banded(["#ff5f6e", "#ffe14d", "#5cb8ff"], skipping: [1, 2, 3, 7, 9])
+		}
+		art.numerals = numeral("50", .plain(weight: 32), 100, 72, height: 150, c.numeral)
+		return art
+	}
+
+	/// The next series' public theme, rivers and birds, drawn our own way: a kingfisher diving at the ring its splash makes.
+	/// Nothing is published about its UV, so what glows here is made up.
+	static func euroRivers(dark: Bool) -> Art {
+		let c = dark
+			? (land: "#6e1c40", landDeep: "#3e1234", hill: "#85284c", river: "#2b2c6e", bank: "#5a4494", ripple: "#ffe63d", back: "#2470c0", wing: "#1b4a94", spark: "#4dffe0", belly: "#ff8f3d", bill: "#c9c2ff", white: "#e6e2ff", numeral: "#ffc2b0")
+			: (land: "#e2574a", landDeep: "#c23a3c", hill: "#ee7d68", river: "#fde3d6", bank: "#f7b8a4", ripple: "#d8584e", back: "#12808f", wing: "#0c5f74", spark: "#6fd3d0", belly: "#f08a2c", bill: "#2b2230", white: "#fff6ec", numeral: "#fff1e6")
+		var art = dark ? Art(ink: "#ffb0a4", face: "#1c1238") : Art(ink: "#8f2430", face: "#fff3ea")
+		func ripple(_ r: CGFloat, _ from: CGFloat, _ to: CGFloat) -> String {
+			let d = "M\(610 + r * cos(from)) \(620 + r * sin(from))A\(r) \(r) 0 0 1 \(610 + r * cos(to)) \(620 + r * sin(to))"
+			return dark ? glowLine(d, c.ripple, 9.1) : line(d, c.ripple, 13, rounded)
+		}
+		art.paper = ground([(0, c.land), (1, c.landDeep)], to: (0.4, 1))
+		art.paper += each(7) { i in
+			let y = i * 150
+			return line("M-20 \(y + 120)C200 \(y + 40) 420 \(y + 190) 640 \(y + 100)S900 \(y + 60) 1044 \(y + 130)", c.hill, 15)
+		}
+		if dark { art.paper += lamp(0.3) }
+		for (color, spread) in [(c.bank, CGFloat(44)), (c.river, 0)] {
+			art.paper += line("M1080 380C960 380 880 430 820 500C760 570 700 600 620 620C420 700 250 700 170 800C120 870 90 950 40 1060", color, 150 + spread)
+			art.paper += oval(610, 620, 330 + spread / 2, 330 + spread / 2, color)
+		}
+		art.paper += ripple(304, -1, 0.9) + ripple(304, 1.7, 3.3) + ripple(266, 0.2, 2.6) + ripple(266, 3.5, 5.6)
+		if dark { art.paper += fibres(["#ffe14d", "#ff6a8a", "#5cb8ff"], skipping: [0, 2, 6, 7, 8, 9, 10]) }
+
+		var bird = fill("M20 -46C40 -120 34 -190 -20 -262C-34 -236 -48 -222 -62 -214C-70 -190 -82 -176 -98 -168C-98 -120 -84 -70 -46 -30Z", c.wing)
+		bird += fill("M-146 -20L-238 -44L-222 -6L-236 26L-138 16Z", c.wing)
+		bird += fill("M128 6C112 62 44 90 -36 76C-98 64 -140 34 -164 2L-60 -26L110 -26Z", c.belly)
+		bird += fill("M136 -4C132 -58 96 -86 50 -82C-6 -78 -70 -52 -172 -14C-110 4 -60 12 -10 10C30 8 60 0 84 -2C106 -4 124 -2 136 -4Z", c.back)
+		bird += fill("M16 -30C-60 -96 -140 -124 -246 -116C-232 -96 -214 -84 -196 -80C-190 -58 -170 -44 -150 -42C-120 -14 -60 6 0 6Z", c.wing)
+		bird += fill("M8 -26C-50 -70 -104 -92 -170 -92C-150 -58 -110 -40 -84 -30C-50 -14 -24 -6 0 -4Z", c.back)
+		let stripe = "M54 -50C14 -58 -30 -48 -78 -40"
+		bird += dark ? glowLine(stripe, c.spark, 14) : line(stripe, c.spark, 20, rounded)
+		bird += fill("M118 -14C104 14 76 22 48 12C58 -10 86 -24 118 -14Z", c.belly) + fill("M50 8C30 6 14 14 6 30C28 40 50 34 62 16Z", c.white)
+		bird += fill("M128 8C112 36 84 44 64 38C78 20 104 8 128 8Z", c.white) + fill("M122 -32L292 6L124 14C132 0 132 -18 122 -32Z", c.bill)
+		bird += oval(98, -28, 12, 12, c.bill) + oval(102, -32, 4, 4, c.white)
+		bird += each([CGPoint(x: 70, y: -66), CGPoint(x: 46, y: -70), CGPoint(x: 84, y: -52), CGPoint(x: 60, y: -52), CGPoint(x: 36, y: -58)]) { oval($0.x, $0.y, 6, 6, c.spark) }
+		art.front = "<g transform=\"translate(236 268) rotate(43) scale(0.96)\">\(bird)</g>"
+		art.numerals = numeral("10", .plain(weight: 26), 940, 66, height: 164, c.numeral, endsAtX: true)
+		return art
+	}
+
+	// MARK: Pound
+
+	/// A tall ship at dusk with the coin as the sun going down. A second 20, checked in red and yellow-green, shows only under the lamp.
+	static func pound20(dark: Bool) -> Art {
+		let c = dark
+			? (top: "#1c1040", middle: "#2f1c5c", low: "#4a2464", sun: "#4a2f6e", cloud: "#3d2870", cloudWarm: "#5a2f6c", sea: "#241650", seaDeep: "#150b34", shine: "#6a4aa8", hull: "#0d0724", sail: "#a48fe0", sailShade: "#6f58b4", numeral: "#cdb8ff")
+			: (top: "#6d3f9e", middle: "#b48ad0", low: "#f4b9a6", sun: "#ffdf9a", cloud: "#d3b0e2", cloudWarm: "#f7cdb4", sea: "#7c4fa6", seaDeep: "#4a2776", shine: "#ffd98c", hull: "#321756", sail: "#fbf1f4", sailShade: "#dcc3e4", numeral: "#fff3f6")
+		var art = dark ? Art(ink: "#dcc2ff", face: "#1c1038") : Art(ink: "#4b2272", face: "#fffaf3")
+		func streak(_ x: CGFloat, _ y: CGFloat, _ length: CGFloat, _ height: CGFloat, _ color: String) -> String {
+			let near = x + length * 0.2, far = x + length * 0.7, under = y + height * 0.5
+			return fill("M\(x) \(y)C\(near) \(y - height) \(far) \(y - height) \(x + length) \(y)C\(far) \(under) \(x + length * 0.3) \(under) \(x) \(y)Z", color)
+		}
+		func sail(_ x: CGFloat, _ y: CGFloat, _ top: CGFloat, _ bottom: CGFloat, _ height: CGFloat) -> String {
+			let foot = y + height
+			let leech = "H\(x + top)C\(x + top + 18) \(y + height * 0.4) \(x + bottom + 16) \(y + height * 0.8) \(x + bottom) \(foot)"
+			let luff = "C\(x - bottom + 14) \(y + height * 0.7) \(x - top + 14) \(y + height * 0.3) \(x - top) \(y)Z"
+			return fill("M\(x - top) \(y)\(leech)Q\(x) \(foot - 16) \(x - bottom) \(foot)\(luff)", c.sail)
+				+ fill("M\(x + top * 0.3) \(y)\(leech)Q\(x + bottom * 0.7) \(foot - 10) \(x + bottom * 0.3) \(foot - 10)Z", c.sailShade)
+		}
+		art.paper = ground([(0, c.top), (0.45, c.middle), (0.72, c.low)], to: (0, 1))
+		art.paper += oval(640, 420, 420, 420, c.cloud, "opacity=\"0.5\"") + oval(640, 420, 330, 330, c.sun, "opacity=\"0.75\"")
+		art.paper += streak(480, 120, 620, 46, c.cloud) + streak(-60, 330, 520, 40, c.cloud) + streak(700, 220, 420, 34, c.cloudWarm)
+		art.paper += streak(-120, 480, 480, 40, c.cloudWarm) + streak(720, 610, 420, 40, c.cloudWarm)
+		if dark { art.paper += lamp(0.6) }
+
+		art.front = rect(0, 716, 1024, 320, c.sea) + each(4) { i in
+			let y = i * 62
+			return fill("M-10 \(y + 800)C160 \(y + 770) 320 \(y + 830) 512 \(y + 800)S860 \(y + 770) 1034 \(y + 800)V1040H-10Z", c.seaDeep, "opacity=\"0.38\"")
+		}
+		let glints: [(x: CGFloat, y: CGFloat, half: CGFloat)] = [(640, 748, 210), (610, 790, 150), (668, 830, 176), (630, 874, 110), (652, 916, 130), (636, 958, 70)]
+		art.front += each(glints) { line("M\($0.x - $0.half) \($0.y)H\($0.x + $0.half)", c.shine, 15, rounded) }
+		art.front += line("M130 262V740M252 196V740M366 268V740M400 690L520 604", c.hull, 11)
+		art.front += fill("M378 330L500 612L392 664Z", c.sail) + fill("M378 330L500 612L450 636Z", c.sailShade)
+		art.front += sail(130, 300, 40, 54, 104) + sail(130, 418, 58, 72, 124) + sail(130, 556, 74, 78, 92)
+		art.front += sail(252, 236, 44, 60, 116) + sail(252, 366, 64, 78, 136) + sail(252, 516, 80, 86, 116)
+		art.front += sail(366, 306, 38, 50, 98) + sail(366, 418, 54, 64, 112) + sail(366, 544, 66, 70, 92)
+		art.front += fill("M34 664C70 676 110 684 150 684H400C424 684 440 678 456 668C450 722 424 762 384 782H110C66 766 40 722 34 664Z", c.hull)
+		art.front += line("M64 714C160 736 330 738 430 714", c.shine, 9)
+		if dark {
+			let red = "#ff3f6e", twenty = numeralPath("20", .engraved, 940, 756, height: 214, endsAtX: true)
+			let checks = CGMutablePath()
+			for row in 0..<6 {
+				for i in 0..<9 {
+					let x = CGFloat(590 + i * 48), y = CGFloat(742 + row * 56)
+					checks.addLines(between: [CGPoint(x: x, y: y), CGPoint(x: x + 24, y: y + 28), CGPoint(x: x, y: y + 56), CGPoint(x: x - 24, y: y + 28)])
+					checks.closeSubpath()
+				}
+			}
+			let outline = svgPath(twenty)
+			art.front += faded(0.3, fill(outline, red, "stroke=\"\(red)\" stroke-width=\"52\" stroke-linejoin=\"round\"")) + fill(outline, red)
+			art.front += fill(svgPath(twenty.intersection(checks)), "#d6ff4a")
+		}
+		art.numerals = sign(.pound, 74, 70, height: 96, c.numeral, weight: 3.4) + numeral("20", .fine, 154, 58, height: 120, c.numeral)
+		return art
+	}
+
+	// MARK: Swiss francs
+
+	private static let flecks = ["#ff6a5c", "#5cc8ff", "#ffe14d", "#4dff9a"]
+
+	/// Time: watch wheels and a hand with a baton. A green globe and colored flecks glow.
+	static func franc10(dark: Bool) -> Art {
+		let c = dark
+			? (yellow: "#7a4a2a", orange: "#8a3f3a", pale: "#4a2f4f", mint: "#24386a", blue: "#1c46a0", blueLight: "#3f7fe0", white: "#2a2040", clock: "#a8743f", numeral: "#ffb45c", scan: "#4a8fe0", skin: "#c07a66", cross: "#e6dcff")
+			: (yellow: "#fbc733", orange: "#ee8a27", pale: "#fbe7a0", mint: "#bfe3dc", blue: "#1c7f9c", blueLight: "#58b3c4", white: "#f7f5ef", clock: "#e79f23", numeral: "#b84d10", scan: "#2c93a3", skin: "#d9822f", cross: "#f7f5ef")
+		var art = dark ? Art(ink: "#ffd98a", face: "#261832") : Art(ink: "#6b3a12", face: "#f6d58a")
+		func wheel(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, teeth: Int) -> String {
+			let rims = oval(x, y, r, r, "none", "stroke-width=\"\(r * 0.13)\"") + oval(x, y, r * 0.2, r * 0.2, "none", "stroke-width=\"\(r * 0.1)\"")
+			let cogs = each(teeth) { turned(x, y, $0 * 360 / CGFloat(teeth), "<path d=\"M0 \(-r * 1.04)V\(-r * 1.2)\" stroke-width=\"\(r * 3.1 / CGFloat(teeth))\"/>") }
+			let spokes = each(5) { turned(x, y, $0 * 72 + 12, "<path d=\"M0 \(-r * 0.22)V\(-r * 0.95)\" stroke-width=\"\(r * 0.09)\"/>") }
+			return "<g fill=\"none\" stroke=\"\(c.clock)\">\(rims)\(cogs)\(spokes)</g>"
+		}
+		func finger(_ d: String, _ width: CGFloat) -> String { line(d, c.pale, width + 14, rounded) + line(d, c.skin, width, rounded) }
+		art.paper = ground([(0, c.yellow), (0.45, c.pale), (0.62, c.mint), (0.8, c.pale)], to: (0, 1))
+		art.paper += wheel(520, 60, 128, teeth: 18) + wheel(850, 170, 176, teeth: 24) + wheel(985, 470, 118, teeth: 16)
+		art.paper += rect(64, 0, 270, 420, c.orange, "opacity=\"0.75\"") + rect(64, 420, 270, 420, c.blue)
+		art.paper += each(9) { line("M64 \(450 + $0 * 44)q68 -34 135 0t135 0", c.blueLight, 7) }
+		art.paper += rect(0, 690, 1024, 104, c.orange) + rect(64, 690, 270, 104, c.blueLight)
+		art.paper += fill("M174 86H234V146H294V206H234V266H174V206H114V146H174Z", c.cross)
+		art.paper += each(6) { line("M-4 \(120 + $0 * 30)h40M988 \(120 + $0 * 30)h40", art.ink, 8) }
+		if dark { art.paper += lamp(0.6) + globe(850, 170, 128, "#4dff9a") + fibres(flecks, skipping: [3, 4, 7, 8, 11]) }
+		art.paper += line("M396 396L930 96", art.ink, 16, rounded) + line("M-120 860L260 420", c.skin, 190)
+		art.paper += finger("M300 300C390 230 470 200 600 180", 66) + finger("M330 350C430 270 520 250 640 236", 64) + finger("M340 400C430 330 500 320 590 304", 60)
+		art.paper += line("M230 430L350 350", c.skin, 170, rounded) + finger("M300 470C370 470 420 440 470 392", 62)
+		art.paper += oval(680, 560, 284, 284, c.scan)
+		art.paper += each(13) { i in
+			let rise = i * 44 - 264, half = (284 * 284 - rise * rise).squareRoot()
+			return line("M\(680 - half) \(560 + rise)H\(680 + half)", art.face, 14)
+		}
+		art.paper += rect(0, 794, 1024, 240, c.white)
+		art.numerals = numeral("10", .plain(weight: 26), 150, 818, height: 176, c.numeral)
+		return art
+	}
+
+	/// Wind: a dandelion clock around the coin. The seeds that have come loose are the flecks that glow.
+	static func franc50(dark: Bool) -> Art {
+		let c = dark
+			? (top: "#17504f", low: "#262a5e", column: "#12405a", columnLight: "#2f8088", alp: "#3a5a94", alpDeep: "#1c3462", snow: "#8a94d6", stem: "#3f6a8a", seed: "#e0ffe8", white: "#231f4a", cross: "#d8d8ff", numeral: "#8affb4")
+			: (top: "#5fae6b", low: "#d9edb8", column: "#2f7d55", columnLight: "#8fce9a", alp: "#8fc4a4", alpDeep: "#3f8a66", snow: "#f6faf0", stem: "#2c6b3f", seed: "#fbfdf4", white: "#f7f6ef", cross: "#fbfaf4", numeral: "#1f6b45")
+		var art = dark ? Art(ink: "#b4ffd0", face: "#141a38") : Art(ink: "#1d5a3c", face: "#f3f8e2")
+		let green = "#4dff9a"
+		art.paper = ground([(0, c.top), (1, c.low)], to: (0.3, 1)) + rect(64, 0, 190, 1040, c.column)
+		art.paper += each(7) { line("M64 \(360 + $0 * 62)q48 -36 95 0t95 0", c.columnLight, 7) }
+		art.paper += each(6) { i in
+			let y = i * 46
+			return line("M300 \(y + 70)C520 \(y + 20) 720 \(y + 130) 1040 \(y + 40)", c.columnLight, 5, "opacity=\"0.6\"")
+		}
+		art.paper += fill("M254 830L420 640L520 730L700 560L860 720L930 660L1040 770V830Z", c.alp) + fill("M700 560L770 630L730 650L700 626L664 656L640 616Z", c.snow)
+		art.paper += fill("M254 830L380 730L520 790L680 700L860 800L1040 730V830Z", c.alpDeep)
+		if dark { art.paper += lamp(0.6) }
+		art.paper += fill("M127 86H191V150H255V214H191V278H127V214H63V150H127Z", c.cross, "transform=\"translate(159 176) scale(0.78) translate(-159 -182)\"")
+		art.paper += line("M560 470C520 660 470 760 400 860", c.stem, 26, rounded)
+		if dark { art.paper += oval(560, 446, 350, 350, green, "opacity=\"0.1\"") }
+		let tuft = each(7) { turned(0, -302, -60 + $0 * 20, line("M0 0V-46", c.seed, 6, rounded)) }
+		let seed = line("M0 -236V-306", c.seed, 6) + tuft + oval(0, -240, 6, 14, c.stem)
+		art.paper += each(26) { $0 == 3 || $0 == 5 ? "" : turned(560, 446, $0 * 360 / 26, seed) }
+		let loose = "M0 60V0M0 0L-34 -34M0 0L-14 -46M0 0L14 -46M0 0L34 -34"
+		let adrift: [(x: CGFloat, y: CGFloat, angle: CGFloat, glow: String)] = [(760, 118, 40, "#ff6a5c"), (890, 210, 62, "#5cc8ff"), (930, 60, 30, "#ffe14d"), (956, 380, 80, "#ff6ad0")]
+		art.paper += each(adrift) { turned($0.x, $0.y, $0.angle, dark ? glowLine(loose, $0.glow, 9) : line(loose, c.seed, 7, rounded)) }
+		art.paper += rect(0, 822, 1024, 210, c.white)
+		if dark { art.paper += globe(840, 900, 74, green) }
+		art.numerals = numeral("50", .plain(weight: 26), 150, 846, height: 150, c.numeral)
+		return art
+	}
+
+	// MARK: Yen
+
+	/// Our own great wave, breaking over the coin. Its lines glow yellow-green, and a sun stands in for the seal's orange.
+	static func yen1000(dark: Bool) -> Art {
+		let c = dark
+			? (sky: "#1b1c48", haze: "#1c2c66", deep: "#0f1540", mid: "#2f4fb0", foam: "#c9d6ff", numeral: "#9cc4ff", fuji: "#3d4a94")
+			: (sky: "#ece6d2", haze: "#b9cfd9", deep: "#24557f", mid: "#5b8fb4", foam: "#f6f3e6", numeral: "#2f6f9f", fuji: "#7fa5bd")
+		var art = dark ? Art(ink: "#bcd8ff", face: "#13143a") : Art(ink: "#1f4a70", face: "#f8f4e6")
+		let green = "#c8ff4d"
+		func claw(_ x: CGFloat, _ y: CGFloat, _ angle: CGFloat, _ scale: CGFloat) -> String {
+			"<g transform=\"translate(\(x) \(y)) rotate(\(angle)) scale(\(scale))\">"
+				+ fill("M-44 -18C-30 -56 20 -58 40 -24C62 -14 64 18 44 38C44 20 34 12 22 14C24 34 10 48 -8 50C2 34 -2 22 -14 18C-22 32 -40 36 -54 28C-40 18 -44 0 -44 -18Z", c.foam) + "</g>"
+		}
+		func swell(_ x: CGFloat, _ y: CGFloat) -> String {
+			var d = "M\(x * 0.4 - 20) \(470 + y * 1.6)C\(30 + x) \(300 + y) \(120 + x * 0.6) \(190 + y) \(236 + x * 0.3) \(190 + y * 0.92)"
+			d += "C\(190 + x * 0.4) \(330 + y) \(230 + x * 0.6) \(520 + y) \(350 + x) \(680 + y * 0.8)"
+			d += "C\(450 + x) \(800 + y * 0.5) \(600 + x) \(880 + y * 0.4) \(790 + x) \(916 + y * 0.3)"
+			return d
+		}
+		art.paper = ground([(0, c.sky), (1, c.haze)], to: (0.3, 1)) + each(16) { line("M0 \(60 + $0 * 44)H1024", c.haze, 4) }
+		art.paper += fill("M560 866L742 716C756 706 772 706 786 716L1000 866Z", c.fuji) + fill("M690 758L742 716C756 706 772 706 786 716L846 758L812 750L790 776L764 752L738 776L716 750Z", c.foam)
+		if dark { art.paper += lamp(0.7) }
+		art.paper += oval(632, 470, 292, 292, c.sky)
+
+		art.front = fill("M-20 1040V330C40 180 170 88 320 96C420 102 486 160 500 236C440 204 372 214 334 262C276 336 300 470 372 590C440 704 560 800 760 846C880 872 960 850 1044 800V1040Z", c.deep)
+		art.front += line(swell(0, 0), c.foam, 14) + line(swell(46, 60), c.mid, 24) + line(swell(94, 124), c.foam, 14) + line(swell(146, 190), c.mid, 24)
+		if dark {
+			art.front += glowLine("M14 470C44 310 116 232 214 214C196 360 246 560 372 712C472 826 620 884 812 906", green, 11)
+			art.front += glowLine("M146 420C158 540 214 700 330 830C420 926 560 976 720 990", green, 9)
+			art.front += halo(dot(948, 640, 42), "#ff7a2e", reach: 80)
+		}
+		art.front += claw(94, 208, -50, 1.1) + claw(168, 138, -28, 1.2) + claw(262, 98, -8, 1.3) + claw(360, 106, 14, 1.3)
+		art.front += claw(440, 158, 38, 1.25) + claw(486, 232, 62, 1.05) + claw(386, 228, 110, 0.9) + claw(330, 286, 128, 0.8)
+		art.front += claw(800, 868, 0, 1) + claw(896, 850, -10, 1.15) + claw(988, 812, -20, 1.2)
+		art.numerals = numeral("1000", .engraved, 920, 58, height: 132, c.numeral, squeeze: 0.84, endsAtX: true)
+		return art
+	}
+
+	/// Brown engraving, a blue strip and cherry blossom. The engraving glows yellow-green and the blossoms orange.
+	static func yen10000(dark: Bool) -> Art {
+		let c = dark
+			? (paper: "#2a1c44", field: "#38264f", ink: "#160e2c", engraving: "#6a4f94", blank: "#33254f", foil: "#2a3fa8", foilMid: "#3a56cc", foilLight: "#8fb4ff", blossom: "#ff8a3d", heart: "#ffe0b8", numeral: "#ffb98a")
+			: (paper: "#efe4cb", field: "#d3b58c", ink: "#6d4526", engraving: "#b08a5e", blank: "#f8f1de", foil: "#3f8fc9", foilMid: "#66acd9", foilLight: "#a9dcf0", blossom: "#e6a596", heart: "#a8523f", numeral: "#a0522d")
+		var art = dark ? Art(ink: "#f0d2b4", face: "#1a1233") : Art(ink: "#6d4526", face: "#fbf5e6")
+		func dome(_ x: CGFloat) -> String {
+			fill("M\(x - 92) 846C\(x - 92) 770 \(x - 50) 726 \(x) 716C\(x + 50) 726 \(x + 92) 770 \(x + 92) 846Z", c.ink) + rect(x - 14, 664, 28, 60, c.ink)
+				+ rect(x - 104, 840, 208, 190, c.ink) + each(3) { rect(x - 74 + $0 * 56, 876, 34, 62, c.field, "rx=\"17\"") }
+		}
+		func blossom(_ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ angle: CGFloat) -> String {
+			let petals = each(5) { turned(0, 0, $0 * 72, fill(petal, c.blossom)) } + each(5) { turned(0, 0, $0 * 72, line("M0 0V-36", c.heart, 6)) }
+			return "<g transform=\"translate(\(x) \(y)) rotate(\(angle)) scale(\(size))\">\(petals)</g>"
+		}
+		art.paper = ground([(0, c.paper), (1, c.field)], to: (0, 1)) + rosette(560, 450, radius: 400, swing: 60, petals: 20, turns: 4, c.engraving, 4)
+		if dark {
+			func lit(_ width: CGFloat) -> String { rosette(600, 484, radius: 372, swing: 34, petals: 24, turns: 2, "#c8ff4d", width) }
+			art.paper += lamp() + faded(0.35, lit(16)) + lit(5)
+		}
+		art.paper += dome(344) + dome(880) + rect(430, 870, 360, 160, c.ink) + fill("M520 880L612 806L704 880Z", c.ink)
+		art.paper += each(5) { rect(462 + $0 * 66, 904, 34, 60, c.field, "rx=\"17\"") }
+		art.paper += rect(60, 0, 148, 1024, c.foil) + each(4) { i in
+			let y = i * 270
+			return fill("M60 \(y + 40)L208 \(y - 60)V\(y + 110)L60 \(y + 210)Z", c.foilMid)
+				+ turned(134, y + 100, 0, each(5) { turned(0, 0, $0 * 72, fill(petal, c.foilLight, "transform=\"scale(0.72)\"")) })
+		}
+		art.paper += rect(52, 0, 8, 1024, c.engraving) + rect(208, 0, 8, 1024, c.engraving)
+		art.paper += oval(600, 484, 316, 316, c.blank, "stroke=\"\(c.engraving)\" stroke-width=\"10\"")
+		art.paper += each(11) { line("M968 \(220 + $0 * 30)l70 -34", c.ink, 8) }
+		if dark {
+			let light: [(x: CGFloat, y: CGFloat, r: CGFloat)] = [(306, 672, 118), (384, 752, 90), (912, 706, 104)]
+			art.front = each(light) { faded(0.32, halo(dot($0.x, $0.y, $0.r * 0.6), c.blossom, reach: 80)) }
+		}
+		art.front += blossom(306, 672, 1.25, -12) + blossom(384, 752, 0.95, 20) + blossom(912, 706, 1.1, 8)
+		art.numerals = numeral("10000", .engraved, 914, 52, height: 118, c.numeral, edge: c.paper, squeeze: 0.86, endsAtX: true)
+		return art
+	}
+
+	// MARK: Rupee
+
+	/// Stone gray with the Red Fort's skyline. The thread, the numeral and the fibers glow.
+	static func rupee500(dark: Bool) -> Art {
+		let c = dark
+			? (paper: "#29304a", stone: "#374052", sweep: "#566274", engraving: "#5f6c80", thread: "#ffe23d", threadLight: "#262b46", green: "#7dff9a", fort: "#161b2c")
+			: (paper: "#f1efe0", stone: "#b9bd9c", sweep: "#8f9a78", engraving: "#a3aa86", thread: "#17614a", threadLight: "#9fc6b2", green: "#1f7445", fort: "#6d755a")
+		var art = dark ? Art(ink: "#e2e6c6", face: "#161b2c") : Art(ink: "#444c39", face: "#f3f1e2")
+		func kiosk(_ x: CGFloat, _ scale: CGFloat) -> String {
+			scaled(x, 764, scale, fill("M-46 0C-52 -34 -22 -58 0 -78C22 -58 52 -34 46 0Z", c.fort) + rect(-5, -104, 10, 34, c.fort) + rect(-56, 0, 112, 14, c.fort)
+				+ each([CGFloat(-42), -6, 30]) { rect($0, 14, 12, 62, c.fort) })
+		}
+		func lathe(_ x: CGFloat, _ y: CGFloat) -> String {
+			[CGFloat(150), 116, 82, 48].enumerated().map { i, size in
+				let points = (0..<8).map { k -> CGPoint in
+					let angle = (CGFloat(k) + 0.5) * .pi / 4
+					return CGPoint(x: x + size * 1.5 * cos(angle), y: y + size * 1.5 * sin(angle))
+				}
+				return fill(polygon(points), i % 2 == 0 ? c.engraving : c.paper)
+			}.joined()
+		}
+		art.paper = rect(0, 0, 1024, 1024, c.stone) + fill("M560 0H1024V1024H700C840 740 820 300 560 0Z", c.paper)
+		art.paper += each(5) { i in
+			let x = i * -54
+			return line("M\(x + 540) -10C\(x + 800) 290 \(x + 820) 740 \(x + 680) 1034", Int(i) % 2 == 0 ? c.sweep : c.engraving, 26)
+		}
+		art.paper += oval(370, 464, 330, 330, c.paper) + lathe(0, 0) + lathe(1024, 0) + lathe(0, 1024) + lathe(1024, 1024)
+		art.paper += rect(-10, 846, 650, 190, c.fort) + each(13) { rect(-6 + $0 * 48, 822, 28, 30, c.fort, "rx=\"10\"") }
+		art.paper += kiosk(96, 0.95) + kiosk(290, 0.8) + kiosk(420, 0.8) + kiosk(580, 0.95)
+		art.paper += rect(40, 836, 112, 200, c.fort) + rect(524, 836, 116, 200, c.fort) + fill("M297 1030V930C297 900 325 884 355 872C385 884 413 900 413 930V1030Z", c.stone)
+		art.paper += rect(664, 0, 42, 1024, c.threadLight) + each(8) { rect(664, 20 + $0 * 132, 44, 78, c.thread) }
+		if dark {
+			art.paper += lamp(0.35) + each(8) { halo("M668 \(24 + $0 * 132)h34v70h-34Z", c.thread, reach: 56) }
+			art.paper += fibres(["#ff5f7e", "#7dff9a"], skipping: [2, 4, 5, 7, 11])
+		}
+		art.paper += each(5) { i in
+			let y = 370 + i * 34 + (i > 1 ? 24 : 0)
+			return line("M-10 \(y)l72 -26M962 \(y)l72 -26", art.ink, 12)
+		}
+		art.numerals = "<g stroke-linejoin=\"round\">\(sign(.rupee, 726, 726, height: 98, c.green, weight: 5.6))\(numeral("500", .plain(weight: 32), 990, 724, height: 100, c.green, squeeze: 0.8, endsAtX: true))</g>"
+		return art
+	}
+
+	// MARK: Australian dollar
+
+	/// A black swan on a lake under wattle. The swan glows green and the branch red-pink.
+	static func australian50(dark: Bool) -> Art {
+		let c = dark
+			? (sky: "#5a3a2e", glow: "#4a2c50", hill: "#5a3440", hillDeep: "#3a2038", lake: "#1a1c50", lakeDeep: "#10123a", ripple: "#3f48a0", swan: "#6dff5a", feather: "#c4ff9a", bill: "#ff4a6e", band: "#eafff0", leaf: "#ff3f6e", wattle: "#ff3f6e", wattleLight: "#ff9ab0")
+			: (sky: "#f8d98a", glow: "#fdf0c4", hill: "#e2a53f", hillDeep: "#c98527", lake: "#4f8f94", lakeDeep: "#27666f", ripple: "#a9d3cd", swan: "#26201c", feather: "#4d433b", bill: "#d23a2a", band: "#fff7e6", leaf: "#4f7a3a", wattle: "#f5b81c", wattleLight: "#ffe07a")
+		var art = dark ? Art(ink: "#ffdf9e", face: "#1c1236") : Art(ink: "#6b4513", face: "#fff6dc")
+		func bloom(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> String {
+			(dark ? faded(0.3, oval(x, y, r * 1.5, r * 1.5, c.wattle)) : "") + each(12) { turned(x, y, $0 * 30, line("M0 \(-r * 0.4)V\(-r)", c.wattle, 8, rounded)) }
+				+ oval(x, y, r * 0.66, r * 0.66, c.wattle) + oval(x - r * 0.18, y - r * 0.2, r * 0.26, r * 0.26, c.wattleLight)
+		}
+		func blade(_ x: CGFloat, _ y: CGFloat, _ angle: CGFloat, _ scale: CGFloat) -> String {
+			"<g transform=\"translate(\(x) \(y)) rotate(\(angle)) scale(\(scale))\">\(dark ? halo(leaf, c.leaf, reach: 26) : fill(leaf, c.leaf))</g>"
+		}
+		art.paper = ground([(0, c.sky), (0.75, c.glow)], to: (0, 1))
+		art.paper += each(9) { oval(640, 440, 330 + $0 * 62, 330 + $0 * 62, "none", "stroke=\"\(c.hill)\" stroke-width=\"5\" opacity=\"0.5\"") }
+		art.paper += fill("M-10 690C140 630 260 640 400 676C560 716 700 610 1034 660V800H-10Z", c.hill) + fill("M-10 726C200 690 420 716 600 724C760 730 900 690 1034 706V800H-10Z", c.hillDeep)
+		if dark { art.paper += lamp(0.4) }
+
+		art.front = rect(0, 752, 1024, 280, c.lake) + fill("M-10 850C200 820 420 880 620 850S900 820 1034 850V1040H-10Z", c.lakeDeep)
+		let ripples: [(x: CGFloat, y: CGFloat, half: CGFloat)] = [(270, 806, 220), (250, 846, 160), (286, 886, 110), (700, 800, 120), (790, 838, 90)]
+		art.front += each(ripples) { line("M\($0.x - $0.half) \($0.y)H\($0.x + $0.half)", c.ripple, 12, rounded) }
+		art.front += line("M1040 60C900 40 760 60 640 40C520 24 420 60 330 110", c.leaf, 12, rounded)
+		art.front += blade(940, 48, 150, 1.1) + blade(860, 52, 200, 1) + blade(780, 54, 160, 1.15) + blade(690, 46, 205, 1)
+		art.front += blade(600, 38, 165, 1.1) + blade(500, 44, 215, 0.95) + blade(420, 72, 175, 1)
+		art.front += bloom(900, 104, 46) + bloom(816, 140, 40) + bloom(730, 104, 44) + bloom(556, 96, 42) + bloom(468, 124, 36) + bloom(372, 92, 40)
+		let body = "M92 742C70 690 110 634 196 616C262 602 318 624 352 654C396 640 440 610 468 566C478 628 440 706 372 748C330 772 180 780 128 768C108 764 98 756 92 742Z"
+		let neck = "M150 690C96 640 72 560 116 486C150 430 226 414 226 352C226 310 192 296 164 312"
+		art.front += dark ? halo(body, c.swan, reach: 70) + glowLine(neck, c.swan, 40) : fill(body, c.swan) + line(neck, c.swan, 44, rounded)
+		art.front += fill("M196 296C160 278 120 296 112 328C126 346 170 350 200 338Z", c.swan) + fill("M124 306C92 314 64 334 46 362C80 366 112 356 134 338Z", c.bill)
+		art.front += line("M100 318L112 346", c.band, 9) + oval(162, 314, 7, 7, c.band)
+		let plumes: [(x: CGFloat, y: CGFloat, length: CGFloat)] = [(210, 668, 150), (236, 700, 170), (250, 732, 140)]
+		art.front += each(plumes) { line("M\($0.x) \($0.y)C\($0.x + $0.length * 0.4) \($0.y + 22) \($0.x + $0.length * 0.8) \($0.y + 10) \($0.x + $0.length) \($0.y - 24)", c.feather, 9, rounded) }
+		art.numerals = numeral("50", .plain(weight: 28), 930, 824, height: 130, c.band, endsAtX: true)
+		return art
+	}
+}
+
 // MARK: Rendering
 
 func saveHEIC(_ image: CGImage, to url: URL) throws {
@@ -1420,6 +2173,7 @@ func buildIconVariants() throws {
 	let sections: [(title: String, ids: [String])] = [
 		("Standard and the fun icons", ["standard", "ledger", "night-deposit", "envelope", "pixel", "receipt"]),
 		("Coins: penny (copper), nickel, dime, quarter, half dollar, golden dollar", USCoin.all.map(\.id)),
+		("Bank notes: by day, and under a UV lamp in the dark form", BankNotes.all.map(\.id)),
 		("Match accent", accents.map(\.id)),
 		("Pixel: the proposal's sketch, then arcade (the pick), handheld and one-bit", ["pixel-sketch", "pixel", "pixel-handheld", "pixel-one-bit"])
 	]

@@ -92,7 +92,7 @@ struct MagicMoneyJourneyTests {
 			#expect(try FileManager.default.contentsOfDirectory(atPath: inbox.path(percentEncoded: false)).isEmpty, "the inbox file was taken in")
 			#expect(await pendingChanges(workspace, settleAt: 3) == 3, "the sidebar counts every change waiting for a decision")
 
-			let model = ProposalsModel(workspace: workspace, pasteboard: RecordingPasteboard())
+			let model = ProposalsModel(workspace: workspace, pasteboard: RecordingPasteboard(), approvePause: .zero)
 			await model.load()
 			#expect(model.summaries.count == 1)
 			let income = try card(model, "c2")
@@ -105,13 +105,13 @@ struct MagicMoneyJourneyTests {
 			#expect(try await budgeted(workspace, F.groceries) == 50_000)
 			#expect(try await budgeted(workspace, F.diningOut) == diningWas)
 			#expect(workspace.pendingProposalChanges == 2)
-			#expect(workspace.overview?.undoName == "Approve Change")
+			#expect(workspace.overview?.undoName == "Approve Suggestion")
 
 			await model.dismiss(try card(model, "c3"))
 			#expect(try card(model, "c3").card.state == .rejected)
 			#expect(try await budgeted(workspace, F.diningOut) == diningWas, "dismissing changes nothing")
 			#expect(workspace.pendingProposalChanges == 1)
-			#expect(workspace.overview?.undoName == "Dismiss Change")
+			#expect(workspace.overview?.undoName == "Dismiss Suggestion")
 
 			await model.dismiss(income)
 			#expect(workspace.pendingProposalChanges == 0, "the count in the sidebar is gone once every change is decided")
@@ -134,7 +134,7 @@ struct MagicMoneyJourneyTests {
 
 			let pasteboard = RecordingPasteboard()
 			pasteboard.contents = "Here's what I'd change.\n```json\n\(suggestion(id, title: "Raise groceries", changes: Self.threeChanges.components(separatedBy: ",\n")[0]))\n```"
-			let model = ProposalsModel(workspace: workspace, pasteboard: pasteboard)
+			let model = ProposalsModel(workspace: workspace, pasteboard: pasteboard, approvePause: .zero)
 			workspace.perform(.pasteAIReply)
 			#expect(workspace.isReplyPastePending)
 			await model.paste()
@@ -158,7 +158,7 @@ struct MagicMoneyJourneyTests {
 			"""
 			let pasteboard = RecordingPasteboard()
 			pasteboard.contents = suggestion(id, title: "Raise groceries", changes: stale)
-			let model = ProposalsModel(workspace: workspace, pasteboard: pasteboard)
+			let model = ProposalsModel(workspace: workspace, pasteboard: pasteboard, approvePause: .zero)
 			await model.paste()
 			let card = try card(model, "c1")
 			#expect(!card.card.stale.isEmpty)

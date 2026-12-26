@@ -13,8 +13,8 @@ export type Shot = {
  * The screenshot pipeline regenerates these from the demo budget.
  */
 export const screenshots: Shot[] = [
-  { name: "onboarding-source", screen: "Setup, first question", state: "Are you bringing a budget from another app?, four tiles with Starting fresh chosen, Continue", appearances: ["light"] },
-  { name: "onboarding-lesson", screen: "Setup, budgeting lesson", state: "The lesson's $2,400.00 paycheck before any of it is placed, above Rent, Groceries, Student loan, Fun Fund and Vacation", appearances: ["light"] },
+  { name: "onboarding-source", screen: "Setup, first question", state: "How do you want to start?, six tiles with New budget chosen, the sample preview with six empty envelopes, Continue", appearances: ["light"] },
+  { name: "onboarding-lesson", screen: "Setup, budgeting lesson", state: "The first payday with Give every envelope a share chosen and what it did, the board all assigned with Rent 900.00, Groceries 200.00, Utilities 40.00, Car Repairs 60.00, Fun Money 80.00, Savings 120.00 and $1,400.00 in Checking", appearances: ["light"] },
   { name: "onboarding-paycheck", screen: "Setup, take-home pay", state: "2400.50 twice a month, Pick the date on at December 22, and the read-back of the first due date", appearances: ["light"] },
   { name: "onboarding-accounts", screen: "Setup, accounts step", state: "Checking 3,200.00 and Savings 1,500.00 ticked, Credit card and Cash unticked, the preview listing both", appearances: ["light"] },
   { name: "onboarding-envelopes", screen: "Setup, envelopes step", state: "The fourteen envelopes picked from the start, the preview listing them by group at To Budget $4,700.00", appearances: ["light"] },

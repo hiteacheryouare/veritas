@@ -45,12 +45,25 @@ struct OnboardingScreenshotTests {
 
 	@Test func hello() async throws { try await shot(.hello, named: "1-hello") }
 	@Test func source() async throws { try await shot(.source, named: "2-source") }
+	@Test func sourceWithAnImport() async throws { try await shot(.source, named: "2-source-actual") { $0.choose(source: .actual) } }
 	@Test func experience() async throws { try await shot(.experience, named: "3-experience") }
-	@Test func lesson() async throws { try await shot(.lesson, named: "4-lesson") }
 
-	@Test func lessonDone() async throws {
-		try await shot(.lesson, named: "5-lesson-done") { flow in
-			for envelope in flow.lesson.envelopes { flow.lesson.place(into: envelope.id) }
+	/// The story with a choice made at each step, then its first step before one.
+	@Test func lesson() async throws {
+		let sizes = [CGSize(width: 1440, height: 900), CGSize(width: 1280, height: 800), CGSize(width: 1000, height: 640), CGSize(width: 927, height: 560)]
+		let picks: [BudgetLesson.Choice] = [.untilPayday, .billLeft, .groceriesFromFun, .nextRent, .repairLeft, .keepLeftovers]
+		let flow = try await flow(at: .lesson)
+		await flow.lesson.begin()
+		func shoot(_ name: String) throws {
+			for size in sizes {
+				try render(OnboardingView(flow: flow, chooseZip: {}).frame(width: size.width, height: size.height), named: "\(name)-\(Int(size.width))")
+			}
+		}
+		try shoot("4-lesson-0-start")
+		for (index, pick) in picks.enumerated() {
+			await flow.lesson.pick(pick)
+			try shoot("4-lesson-\(index + 1)-\(pick.rawValue)")
+			await flow.lesson.next()
 		}
 	}
 

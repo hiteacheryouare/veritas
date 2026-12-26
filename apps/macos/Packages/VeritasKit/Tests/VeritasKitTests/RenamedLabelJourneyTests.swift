@@ -148,10 +148,10 @@ struct RenamedLabelJourneyTests {
 			#expect(move.card.summary.hasPrefix("Move 10.00 from Groceries to "), "a Suggestion's move is a budget move, not a money move: \(move.card.summary)")
 			#expect(model.canApprove(move), "\(move.card.status)")
 			#expect(await model.approve(move))
-			#expect(ProposalWords.approved(move.card.op) == "Moved budget between envelopes")
+			#expect(ProposalWords.approved(move.card.op) == "Moved budget")
 			#expect(try await budgeted(budget, F.groceries) == groceriesWas - 1_000)
 			#expect(try await budgeted(budget, F.diningOut) == diningWas + 1_000)
-			#expect(budget.workspace.overview?.undoName == "Approve Change")
+			#expect(budget.workspace.overview?.undoName == "Approve Suggestion")
 
 			let set = try #require(model.all.first { $0.card.changeId == "c2" })
 			#expect(await model.approve(set))

@@ -64,7 +64,8 @@ In the app, the logo takes `color-accent`: primary in light mode and #98ACFF in 
 | `app-icon/png/appearance-*.png` | The icon in each appearance |
 | `app-icon/variants/*.icon` | The App icon setting's fun icons and coins, one Icon Composer bundle each, with their dark forms as `image-name-specializations`. The Match accent bundles are generated into a temporary folder: they are Standard's recipe with a preset's colors |
 | `app-icon/variants-preview.png` | Every App icon variant, light and dark, at 1024, 32 and 16 px, and the Pixel directions |
-| `lattice/lattice-rosette-{black,white}.svg` | Lattice & Company's rosette, Ryan's own mark, for the About window's byline. VeritasDesign draws it as `LatticeRosette` from the same geometry, in a token |
+| `lattice/lattice-and-company-{black,white}.svg` | Lattice & Company's full lockup, Ryan's own mark, for the About window and the website: black for light surfaces, white for dark. `trace-wordmark.swift --lattice` traces the lettering from `brand/latticeco-black.png` and draws the rosette from its geometry. VeritasDesign draws the same outlines as `LatticeLockup` |
+| `lattice/lattice-rosette-{black,white}.svg` | The rosette alone |
 | `source/wordmark-traced.svg` | The trace, in units where the cap height is 700 and the baseline is 0 |
 | `preview.png`, `trace-comparison.png` | Proof sheets |
 

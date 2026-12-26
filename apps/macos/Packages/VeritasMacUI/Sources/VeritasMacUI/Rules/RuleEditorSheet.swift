@@ -125,7 +125,7 @@ struct RuleEditorSheet: View {
 		GroupedRows {
 			LabeledRow("Stage") {
 				HStack(spacing: Spacing.s2) {
-					WhatsThis("Stage", "Rules run in three stages: every Before rule first, then Default, then After.")
+					WhatsThis("Stage", RuleWords.stagesExplained)
 					Picker("Stage", selection: draft(\.stage)) {
 						ForEach(RulesScreen.stages, id: \.self) { stage in
 							Text(RuleWords.stage(stage)).tag(stage)

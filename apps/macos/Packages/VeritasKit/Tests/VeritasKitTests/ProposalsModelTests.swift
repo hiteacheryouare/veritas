@@ -70,10 +70,10 @@ final class ProposalFakeSession: BudgetSession, @unchecked Sendable {
 struct ProposalsModelTests {
 	let session = ProposalFakeSession()
 
-	func opened() async -> ProposalsModel {
+	func opened(approvePause: Duration = .zero) async -> ProposalsModel {
 		let workspace = WorkspaceModel(library: SharedBudgetLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
-		let model = ProposalsModel(workspace: workspace, pasteboard: RecordingPasteboard())
+		let model = ProposalsModel(workspace: workspace, pasteboard: RecordingPasteboard(), approvePause: approvePause)
 		await model.load()
 		return model
 	}
@@ -105,6 +105,19 @@ struct ProposalsModelTests {
 
 		await model.approve(again)
 		#expect(session.approvals.map(\.applyAnyway) == [false, false, true])
+	}
+
+	@Test func theSecondClickOfADoubleClickNeverApprovesAnyway() async throws {
+		session.movedSinceShown = true
+		let model = await opened(approvePause: .milliseconds(200))
+		await model.approve(try #require(model.waiting.first?.suggestions.first))
+		let shown = try #require(model.waiting.first?.suggestions.first)
+		#expect(model.approveTitle(shown) == "Approve Anyway" && model.canApprove(shown))
+		await model.approve(shown)
+		#expect(session.approvals.map(\.applyAnyway) == [false], "the button only just changed under the pointer")
+		try await Task.sleep(for: .milliseconds(250))
+		await model.approve(shown)
+		#expect(session.approvals.map(\.applyAnyway) == [false, true])
 	}
 
 	@Test func aReloadOfTheSameCardKeepsTheSecondClick() async throws {
@@ -189,9 +202,8 @@ struct ProposalsModelTests {
 		let batch = try #require(model.waiting.first)
 		#expect(model.canDismissAll(batch))
 		model.dismissalRequest = batch
-		#expect(await model.confirmDismissal() == 1)
-		#expect(session.dismissedAll == 1)
-		#expect(await model.confirmDismissal() == 0, "nothing was asked")
+		model.dismissalRequest = nil
+		#expect(await model.confirmDismissal(of: batch) == 1, "the confirm closes before its action's task runs")
 		#expect(session.dismissedAll == 1)
 	}
 

@@ -14,10 +14,6 @@ struct BrandScreenshotTests {
 		.appending(path: "../../../../../../target/screenshots/brand")
 		.standardizedFileURL
 
-	@Test func firstLaunch() throws {
-		try render(EmptyStateView(isWorking: false, sources: BudgetSource.allCases, choose: { _ in }).frame(width: 900, height: 620), named: "first-launch")
-	}
-
 	/// The first launch's draw-on and every launch's logo at points along their
 	/// clocks, at the size a 1028 by 640 window gives them.
 	@Test func launchFrames() throws {
@@ -35,18 +31,19 @@ struct BrandScreenshotTests {
 		}
 	}
 
-	@Test func theLogoSpansSeventyPercentOfTheWindowAndLandsOnTheEmptyState() {
+	@Test func theLogoSpansSeventyPercentOfTheWindowAndLandsOnTheFirstScreen() {
 		let size = CGSize(width: 1028, height: 640)
 		let capHeight = LaunchSplashView.capHeight(fitting: size)
 		#expect(abs(VeritasLockup.width(capHeight: capHeight) - size.width * 0.7) < 0.5)
-		let target = CGRect(x: 400, y: 200, width: VeritasLockup.width(capHeight: EmptyStateView.lockupCapHeight), height: 39)
+		let target = CGRect(x: 400, y: 200, width: VeritasLockup.width(capHeight: StartHeader.lockupCapHeight), height: 39)
 		let scale = LaunchSplashView.endScale(capHeight: capHeight, target: target)
-		#expect(abs(VeritasLockup.width(capHeight: capHeight) * scale - target.width) < 0.01, "it ends at the empty state's size")
+		#expect(abs(VeritasLockup.width(capHeight: capHeight) * scale - target.width) < 0.01, "it ends at the first screen's size")
 		let offset = LaunchSplashView.endOffset(from: CGRect(origin: .zero, size: size), to: target)
 		#expect(offset == CGSize(width: target.midX - 514, height: target.midY - 320), "and on its centre")
 		#expect(LaunchSplashView.endScale(capHeight: capHeight, target: nil) > 1, "with nothing to land on it grows as it fades")
-		let landed = LaunchSplashView.pose(handoff: 1, style: .appear, capHeight: capHeight, frame: CGRect(origin: .zero, size: size), landing: .emptyState(target))
-		#expect(landed.backdrop == 0, "the gradient fades into the empty state's flat brand surface")
+		let landed = LaunchSplashView.pose(handoff: 1, style: .appear, capHeight: capHeight, frame: CGRect(origin: .zero, size: size), landing: .firstScreen(target))
+		#expect(landed.backdrop == 0, "the gradient fades into the first screen")
+		#expect(landed.accent == 1 && landed.white == 0, "whose lockup is in the accent")
 		#expect(landed.opacity == 1, "while the logo lands on its lockup")
 		let short = LaunchSplashView.capHeight(fitting: CGSize(width: 2400, height: 400))
 		#expect(VeritasLockup.height(capHeight: short) <= 200.5, "a wide, short window keeps it within half the height")
@@ -114,13 +111,16 @@ struct BrandScreenshotTests {
 		try render(AboutView(icon: icon, version: "0.1.0", build: "1"), named: "about")
 	}
 
-	/// The rosette as VeritasDesign draws it beside Ryan's source SVG, both in black at 256.
-	@Test func latticeRosetteTracesItsSource() throws {
-		let source = try #require(NSImage(contentsOf: Self.output.appending(path: "../../../design/brand/lattice/lattice-rosette-black.svg").standardizedFileURL))
-		try render(HStack(spacing: 24) {
-			LatticeRosette().foregroundStyle(.black).frame(width: 256, height: 256)
-			Image(nsImage: source).resizable().frame(width: 256, height: 256)
-		}.padding(24).background(.white), named: "lattice-rosette")
+	/// The lockup as VeritasDesign draws it over the SVG the website uses, black on light and white on dark.
+	@Test func latticeLockupMatchesItsSources() throws {
+		for (name, scheme, ground) in [("black", ColorScheme.light, Color.white), ("white", .dark, .black)] {
+			let source = try #require(NSImage(contentsOf: Self.output.appending(path: "../../../design/brand/lattice/lattice-and-company-\(name).svg").standardizedFileURL))
+			#expect(abs(source.size.width / source.size.height - LatticeLockup.aspectRatio) < 0.01)
+			try render(VStack(spacing: 24) {
+				LatticeLockup().foregroundStyle(scheme == .dark ? .white : .black).frame(width: 480)
+				Image(nsImage: source).resizable().aspectRatio(LatticeLockup.aspectRatio, contentMode: .fit).frame(width: 480)
+			}.padding(24).background(ground).environment(\.colorScheme, scheme), named: "lattice-lockup-\(name)")
+		}
 	}
 
 	@Test func lockupSizes() throws {

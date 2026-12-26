@@ -6,13 +6,13 @@ import VeritasKit
 
 @MainActor
 struct OnboardingViewTests {
-	@Test func theHelloScreenSaysWhoItIsAndHowLongItTakes() async throws {
+	@Test func theHelloScreenSaysHowABudgetCanStart() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		let text = try DrawnText.texts(in: OnboardingView(flow: flow, chooseZip: {}), size: CGSize(width: 1028, height: 700)).joined(separator: " ")
 		#expect(text.contains(OnboardingWords.Hello.title), "\(text)")
-		#expect(text.contains("about five minutes"), "\(text)")
+		#expect(text.contains("from Actual or YNAB"), "\(text)")
 	}
 
 	/// Every step's Continue sits in a footer below the scrolling content, so a

@@ -294,7 +294,7 @@ impl Session {
 	}
 
 	/// v62. Applies one change through the normal command path as one undo
-	/// step, "Approve Change", after a snapshot when it is the first change
+	/// step, "Approve Suggestion", after a snapshot when it is the first change
 	/// applied from this proposal. The card is rebuilt first: when
 	/// `fingerprint` no longer matches, or the AI saw other figures and
 	/// `applyAnyway` is false, nothing is applied.
@@ -320,7 +320,7 @@ impl Session {
 		})
 	}
 
-	/// v62. Marks one change rejected. One undo step, "Dismiss Change".
+	/// v62. Marks one change rejected. One undo step, "Dismiss Suggestion".
 	pub fn reject_proposal_change(
 		&self,
 		proposal_id: String,

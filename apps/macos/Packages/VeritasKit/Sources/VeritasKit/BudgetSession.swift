@@ -258,7 +258,6 @@ public protocol BudgetSession: AnyObject, Sendable {
 
 	/// Net Profit for each month in the range and for the whole range (R-REP-2).
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport
-	/// Net Profit's Expenses by category for inclusive dates, ranked and summed in the core.
 	/// Assets, liabilities and net worth at each month's end (R-REP-5).
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth]
 	/// One cash flow statement per month (R-REP-5).
@@ -470,9 +469,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func proposals() async throws -> [ProposalSummary]
 	func proposalPendingChanges() async throws -> UInt32
 	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail
-	/// One undo step, "Approve Change", unless the card changed or needs the person's word first.
+	/// One undo step, "Approve Suggestion", unless the card changed or needs the person's word first.
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval
-	/// One undo step, "Dismiss Change".
+	/// One undo step, "Dismiss Suggestion".
 	func rejectProposalChange(proposalId: String, changeId: String) async throws
 	/// Every change still waiting in a proposal. One undo step, "Dismiss Suggestions".
 	func rejectWaitingChanges(proposalId: String) async throws

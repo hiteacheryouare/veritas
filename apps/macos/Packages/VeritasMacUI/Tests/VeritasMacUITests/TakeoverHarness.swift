@@ -60,12 +60,14 @@ final class TakeoverWindow {
 	}
 
 	enum Key {
-		case escape, `return`
+		case escape, `return`, space, down
 
 		var characters: String {
 			switch self {
 			case .escape: "\u{1b}"
 			case .return: "\r"
+			case .space: " "
+			case .down: "\u{F701}"
 			}
 		}
 
@@ -73,7 +75,21 @@ final class TakeoverWindow {
 			switch self {
 			case .escape: 53
 			case .return: 36
+			case .space: 49
+			case .down: 125
 			}
+		}
+	}
+
+	/// Clicks at a point measured from the window's top left.
+	func click(_ point: CGPoint) {
+		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+			let event = NSEvent.mouseEvent(
+				with: type, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+				timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+				context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+			)!
+			window.sendEvent(event)
 		}
 	}
 

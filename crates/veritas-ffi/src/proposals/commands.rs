@@ -3,7 +3,7 @@ use veritas_bridge::proposal::{
 	RuleOp,
 };
 use veritas_domain::{
-	AiDecisionRow, AiProposalRow, BudgetData, CivilDate, CoreError, ProposalChangeKey,
+	AiDecisionRow, AiProposalRow, BudgetData, CategoryId, CivilDate, CoreError, ProposalChangeKey,
 	ProposalDecision, ProposalId, Row, SplitRole, Transaction, TransactionId,
 };
 use veritas_engine::EnvelopeSheet;
@@ -20,6 +20,13 @@ use crate::rules::{
 
 pub(super) use veritas_bridge::proposal::SPLIT_PARENT;
 use veritas_bridge::proposal::category_refusal;
+
+/// The live envelope the register shows for `row`, through Actual's category
+/// mapping. A merged envelope's transactions keep its old id.
+pub(super) fn filed_in<'a>(data: &'a BudgetData, row: &Transaction) -> Option<&'a CategoryId> {
+	data.resolve_category(row.category.as_ref()?)
+		.filter(|id| data.categories.get(*id).is_some_and(|c| !c.tombstone))
+}
 
 pub(super) fn takes_no_category(data: &BudgetData, row: &Transaction) -> Option<&'static str> {
 	category_refusal(
