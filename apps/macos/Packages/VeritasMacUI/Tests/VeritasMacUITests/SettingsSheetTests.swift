@@ -27,7 +27,7 @@ struct SettingsSheetScreenshotTests {
 
 	@Test func everySectionIsDrawnOverTheBlurredPage() async throws {
 		let (workspace, screen) = await openBudget()
-		for group in SettingsGroup.allCases where group != .assistant {
+		for group in SettingsGroup.allCases {
 			let view = TakeoverHost(center: TakeoverCenter()) {
 				BudgetScreen(workspace: workspace, screen: screen)
 					.takeover(isPresented: .constant(true), size: .large) {

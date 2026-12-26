@@ -243,7 +243,7 @@ struct ClippedTextTests {
 	@Test func nothingIsCutOffInTheSidebarOrSettings() async throws {
 		try await Self.withLongNames { workspace in
 			var problems = try await Self.problems("sidebar", SidebarView(model: workspace), width: Size.sidebar, leastName: 48)
-			for group in SettingsGroup.allCases where group != .assistant {
+			for group in SettingsGroup.allCases {
 				problems += try await Self.problems("Settings, \(group.rawValue)", SettingsPopup(model: workspace, group: group), width: TakeoverSize.large.width, height: 1_600)
 			}
 			#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")

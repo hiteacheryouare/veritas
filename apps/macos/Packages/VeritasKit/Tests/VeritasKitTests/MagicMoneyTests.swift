@@ -24,72 +24,34 @@ struct MagicMoneyTests {
 		#expect(layout.order == [.goals, .budget, .accounts, .bills, .reports, .forecast, .magicMoney])
 	}
 
-	@Test func moNeeBesideThePageIsNeverOfferedOverTheAskPage() async {
-		let workspace = await workspace()
-		workspace.go(to: .screen(.budget))
-		workspace.perform(.askMoNee)
-		#expect(workspace.isAssistantShown, "asked for on another page, it opens")
-		workspace.openMagicMoney(.ask)
-		#expect(!workspace.isAssistantShown, "arriving on the Ask page closes it")
-		#expect(!workspace.offersAssistantPanel)
-		workspace.perform(.askMoNee)
-		workspace.isAssistantShown.toggle()
-		#expect(!workspace.isAssistantShown, "the toggle, ⇧⌘A and ⌘K can't open it there")
-		workspace.magicMoneyTab = .connect
-		#expect(workspace.offersAssistantPanel)
-		#expect(!workspace.isAssistantShown, "and it stays closed until asked")
-		workspace.isAssistantShown = true
-		workspace.magicMoneyTab = .ask
-		#expect(!workspace.isAssistantShown, "switching to Ask in the toolbar closes it too")
-		workspace.go(to: .screen(.goals))
-		#expect(!workspace.isAssistantShown, "leaving Ask doesn't open it on its own")
-	}
-
-	@Test func thePanelsSplitViewClosesMoNeeAndNeverOpensIt() async {
-		let workspace = await workspace()
-		workspace.go(to: .screen(.budget))
-		workspace.inspectorShown = true
-		#expect(!workspace.isAssistantShown, "a reveal while it's closed is refused")
-		workspace.isAssistantShown = true
-		workspace.inspectorShown = true
-		#expect(workspace.isAssistantShown, "an echo of open, as when Ask is widened, leaves it open")
-		workspace.inspectorShown = false
-		#expect(!workspace.isAssistantShown, "the split view can close it")
-	}
-
 	@Test func eachPaletteCommandOpensThePartItNames() async {
 		let workspace = await workspace()
 		workspace.perform(.connectAIApp)
 		#expect(workspace.destination == .screen(.magicMoney))
-		#expect(workspace.magicMoneyTab == .connect)
+		#expect(workspace.magicMoneyPart == .connection)
 
 		workspace.perform(.reviewSuggestions)
-		#expect(workspace.magicMoneyTab == .suggestions)
+		#expect(workspace.magicMoneyPart == .suggestions)
 
 		workspace.go(to: .screen(.budget))
 		workspace.perform(.copySnapshot)
 		#expect(workspace.destination == .screen(.magicMoney))
-		#expect(workspace.magicMoneyTab == .connect)
-
-		workspace.go(to: .screen(.budget))
-		workspace.perform(.askMoNee)
-		#expect(workspace.isAssistantShown, "Ask opens beside the page")
-		#expect(workspace.destination == .screen(.budget))
+		#expect(workspace.magicMoneyPart == .snapshot)
 	}
 
 	@Test func pastingAnAIReplyOpensSuggestionsAndLeavesItTheClipboardToRead() async {
 		let workspace = await workspace()
 		workspace.perform(.pasteAIReply)
 		#expect(workspace.destination == .screen(.magicMoney))
-		#expect(workspace.magicMoneyTab == .suggestions)
+		#expect(workspace.magicMoneyPart == .suggestions)
 		#expect(workspace.isReplyPastePending)
 	}
 
 	@Test func aiSettingsOpenSettingsOnTheirRow() async {
 		let workspace = await workspace()
-		workspace.showSettings(target: "assistant.toggle")
+		workspace.showSettings(target: "magicMoney.access")
 		#expect(workspace.isSettingsShown)
-		#expect(workspace.settingsTarget == "assistant.toggle")
+		#expect(workspace.settingsTarget == "magicMoney.access")
 	}
 
 	@Test func newBillFromThePaletteOpensTheBillEditorOnBills() async {
@@ -114,7 +76,6 @@ struct MagicMoneyTests {
 		#expect(MagicMoneyWords.reviewMenu(0) == "Review Suggestions")
 		#expect(MagicMoneyWords.reviewMenu(1) == "Review 1 Suggestion")
 		#expect(MagicMoneyWords.reviewMenu(3) == "Review 3 Suggestions")
-		#expect(MagicMoneyWords.toReview(1) == "1 suggestion to review")
 	}
 }
 

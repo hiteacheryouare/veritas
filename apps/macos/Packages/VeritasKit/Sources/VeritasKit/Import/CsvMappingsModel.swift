@@ -85,11 +85,11 @@ public final class CsvMappingsModel: Identifiable {
 		}
 	}
 
-	public func confirmDelete() async {
-		guard let deleting, !isReadOnly else { return }
-		self.deleting = nil
+	public func confirmDelete(_ saved: CsvSavedMapping) async {
+		deleting = nil
+		guard !isReadOnly else { return }
 		do {
-			_ = try await workspace.quietly { try await $0.deleteCsvMapping(id: deleting.id) }
+			_ = try await workspace.quietly { try await $0.deleteCsvMapping(id: saved.id) }
 			await load()
 		} catch {
 			problem = message(for: error, fallback: CsvWords.mappingNotChanged)

@@ -119,10 +119,8 @@ public final class WorkspaceModel {
 	public let recents: RecentBudgets
 	/// Suggested changes still waiting for a decision, for Magic Money's count.
 	public private(set) var pendingProposalChanges = 0
-	/// The part of Magic Money its page shows.
-	public var magicMoneyTab = MagicMoneyTab.ask {
-		didSet { closeAssistantIfOnAsk() }
-	}
+	/// The part of Magic Money a menu or ⌘K asked for, until its page scrolls there.
+	public var magicMoneyPart: MagicMoneyPart?
 	/// A menu or ⌘K asked Suggestions to read the clipboard, and it hasn't yet.
 	public var isReplyPastePending = false
 	/// The Settings row a menu item asked Settings to open on.
@@ -168,7 +166,6 @@ public final class WorkspaceModel {
 	}
 	public var destination = Destination.start {
 		didSet {
-			closeAssistantIfOnAsk()
 			// The next page says for itself whether it can load.
 			if destination != oldValue { isPageFailing = false }
 		}
@@ -268,27 +265,6 @@ public final class WorkspaceModel {
 		default: false
 		}
 	}
-	/// Mo Nee beside the page. It opens only when asked, and never over the
-	/// Ask page, which already is Mo Nee.
-	public var isAssistantShown = false {
-		didSet { if isAssistantShown, !offersAssistantPanel { isAssistantShown = false } }
-	}
-
-	/// The Ask page and the panel are one conversation, so the panel isn't offered on that page.
-	public var offersAssistantPanel: Bool {
-		!(destination == .screen(.magicMoney) && magicMoneyTab == .ask)
-	}
-
-	/// What the panel's split view binds to. It can close Mo Nee, and never
-	/// open it, so a split view revealing the collapsed panel on its own changes nothing.
-	public var inspectorShown: Bool {
-		get { isAssistantShown }
-		set { if !newValue, isAssistantShown { isAssistantShown = false } }
-	}
-
-	private func closeAssistantIfOnAsk() {
-		if isAssistantShown, !offersAssistantPanel { isAssistantShown = false }
-	}
 	/// Settings, Budget screen, Dense rows, and ⌘D. An app preference, so it lasts across launches.
 	public private(set) var isDense: Bool
 	/// View › Months and the Budget toolbar's month count, for every budget. `nil` is Auto.
@@ -324,7 +300,7 @@ public final class WorkspaceModel {
 	@ObservationIgnored private var documentWaiting: URL?
 	@ObservationIgnored private let localSettings: any LocalBudgetSettings
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
-	/// Observed: `canEditDashboards`, `canPlanTransfers` and `readOnlyQueries` read it.
+	/// Observed: `canEditDashboards` and `canPlanTransfers` read it.
 	private(set) var session: (any BudgetSession)?
 	@ObservationIgnored private var retry: (@MainActor () async -> Void)?
 	@ObservationIgnored private var maintenance: Task<Void, Never>?
@@ -1600,11 +1576,6 @@ public final class WorkspaceModel {
 		return open.first?.id ?? ""
 	}
 
-	/// The open budget's reads for the assistant, with no way to write.
-	public var readOnlyQueries: (any ReadOnlyBudgetQueries)? {
-		session.map(BudgetSessionQueries.init)
-	}
-
 	/// What every budget-cell, hold and goal amount field asks the core: it
 	/// opens on the open budget's currency. Fields build it when they open,
 	/// never earlier, so it is never another budget's.
@@ -1871,11 +1842,12 @@ public final class WorkspaceModel {
 	}
 
 	/// A write whose refusal the caller shows itself, as `perform(_:inline:)` does.
-	/// `wrote` says whether the answer means the budget changed.
+	/// `wrote` says whether the answer means the budget changed, and `recorded` gets that change's step.
 	@discardableResult
 	public func change<T: Sendable>(
 		inline: (String) -> Void,
 		wrote: (T) -> Bool = { _ in true },
+		recorded: (Int) -> Void = { _ in },
 		_ write: @Sendable (any BudgetSession) async throws -> T
 	) async -> T? {
 		guard let session else { return nil }
@@ -1885,6 +1857,7 @@ public final class WorkspaceModel {
 			if wrote(result) {
 				showOwnCommit(since: before)
 				stepCount += 1
+				recorded(stepCount)
 			}
 			await refresh()
 			return result
@@ -2225,10 +2198,10 @@ public final class WorkspaceModel {
 		case .newBill:
 			pendingNewBill = readOnly == nil
 			go(to: .screen(.bills))
-		case .askMoNee:
-			isAssistantShown = true
-		case .connectAIApp, .copySnapshot:
-			openMagicMoney(.connect)
+		case .connectAIApp:
+			openMagicMoney(.connection)
+		case .copySnapshot:
+			openMagicMoney(.snapshot)
 		case .reviewSuggestions:
 			openMagicMoney(.suggestions)
 		case .pasteAIReply:
@@ -2262,12 +2235,12 @@ public final class WorkspaceModel {
 		}
 	}
 
-	public func openMagicMoney(_ tab: MagicMoneyTab) {
-		magicMoneyTab = tab
+	public func openMagicMoney(_ part: MagicMoneyPart) {
+		magicMoneyPart = part
 		go(to: .screen(.magicMoney))
 	}
 
-	/// Opens Suggestions and has it read what an AI app's reply left on the clipboard.
+	/// Opens Magic Money and has it read what an AI app's reply left on the clipboard.
 	public func pasteAIReply() {
 		guard readOnly == nil else { return }
 		openMagicMoney(.suggestions)

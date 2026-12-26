@@ -84,7 +84,7 @@ struct ToolbarSegmentTintTests {
 		_ = NSApplication.shared
 		defer { AccentSelection.shared.choice = .default }
 		let model = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
-		let window = window { MagicMoneyTabs(model: model) }
+		let window = window { SiblingSwitcher(model: model, current: .bills) }
 		defer { window.close() }
 		let frame = try #require(window.contentView?.superview)
 		for choice in [AccentChoice.preset(.bubblegum), .preset(.matcha)] {
@@ -105,13 +105,6 @@ struct ToolbarSegmentTintTests {
 			let gap = abs(strongest.hue - want)
 			#expect(strongest.saturation > 0.3 && min(gap, 1 - gap) < 0.05, "\(choice): the toolbar's strongest color is hue \(strongest.hue), saturation \(strongest.saturation); the accent fill's hue is \(want)")
 		}
-	}
-
-	@Test func everyMagicMoneySegmentIsWhereItIsDrawn() async throws {
-		let model = await workspace()
-		let window = window { MagicMoneyTabs(model: model) }
-		defer { window.close() }
-		try await expectSegments(MagicMoneyTab.allCases.map { tab in (tab.title, { model.magicMoneyTab == tab }) }, in: window)
 	}
 
 	@Test func billsAndRulesAreWhereTheyAreDrawn() async throws {

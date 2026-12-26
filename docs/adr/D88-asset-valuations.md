@@ -43,7 +43,7 @@ Ryan picked, 2026-12-05:
 | 10 | Realized vs unrealized | Calling every difference "unrealized" isn't honest: dividends kept in the account and fees taken inside are realized, and Veritas has no lots or cost basis. Labels say "Changes in asset value". A car's depreciation is a negative change in value, never an expense. Valuations never reach a tax bucket | VAL-9, VAL-14 |
 | 11 | Round trip to Actual | See below | VAL-11 |
 | 12 | Cadence | Brokerage monthly, Retirement quarterly, House yearly, Vehicle yearly, Other asset yearly (the labels of statements.md ST-11.10.1), chosen from the label at creation and never recomputed. Existing and imported accounts start `off` | VAL-12 |
-| 13 | Wrapped and Mo Nee | Wrapped's net-worth breakdown uses the same "Changes in asset value" line. Mo Nee gets no valuation tool in v1 and never calls a valuation income, spending or a return | VAL-13 |
+| 13 | Wrapped | Wrapped's net-worth breakdown uses the same "Changes in asset value" line. | VAL-13 |
 
 ### Storage (D85)
 

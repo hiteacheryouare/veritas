@@ -530,7 +530,7 @@ fn a_proposal_goes_through_the_inbox_and_its_state_comes_back() {
 	assert_eq!(checks, ["ok", "refused", "needsPick"]);
 	assert_eq!(
 		sent["changes"][1]["message"],
-		"This Veritas can't make a \"account.close\" change."
+		"We can't make this kind of change (account.close)."
 	);
 
 	let waiting = helper.answer("proposal_status", json!({ "proposalId": id }));
@@ -713,7 +713,7 @@ fn the_helper_refuses_to_start_without_a_bridge() {
 	assert!(!ok);
 	assert_eq!(
 		stderr.trim(),
-		"The bridge for budget not-a-budget-here is off. Turn it on in Veritas › Magic Money › Connect."
+		"AI apps can't read budget not-a-budget-here because access is off. To turn it on, open that budget in Veritas and go to Magic Money."
 	);
 	let (ok, stderr) = run(&["--budget", "../etc", "--root", &root]);
 	assert!(!ok);

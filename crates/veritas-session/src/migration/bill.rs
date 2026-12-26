@@ -150,7 +150,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 	Ok(out)
 }
 
-/// MIG-6.2: when two or more bills would show one name (by AI-3.6's key),
+/// MIG-6.2: when two or more bills would show one name (by CLS-13.1's key),
 /// each proposed name gets its category, `<name> (<category>)`, or, when
 /// the category is shared or missing, a number, `<name> <n>`, by ascending
 /// schedule id.

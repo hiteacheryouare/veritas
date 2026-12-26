@@ -396,7 +396,7 @@ fn an_overflowing_period_is_an_error_not_a_panic() {
 	assert!(matches!(result, Err(veritas_domain::CoreError::Overflow)));
 }
 
-/// R-AI-1 (docs/finance/assistant.md AI-2.2, AI-3.1): a group's figure in a
+/// CLS-6: a group's figure in a
 /// section counts only rows of that section's kind, so a group that mixes a
 /// principal category with an expense category never puts principal into
 /// Expenses. The groups plus the ungrouped lines add up to the section.

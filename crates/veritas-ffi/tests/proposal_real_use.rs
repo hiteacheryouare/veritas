@@ -29,7 +29,7 @@ use veritas_ffi::{
 
 const TODAY: &str = "2026-11-13";
 const AS_OF: &str = "2026-11-13T14:02:11Z";
-const NOT_CHECKED: &str = "We couldn't check whether these amounts changed since the AI looked.";
+const NOT_CHECKED: &str = "The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.";
 
 struct Unpark(Thread);
 
@@ -298,7 +298,8 @@ fn a_mixed_proposal_keeps_every_figure_exact_through_approve_reject_undo_and_red
 	assert_eq!(
 		shift.stale,
 		vec![format!(
-			"Changed since the AI looked: it saw {}, now {}.",
+			"What's available in {} was {} when the AI app looked, and it's {} now.",
+			a.name,
 			money(a.available),
 			money(a.available + 2_500)
 		)],
@@ -307,7 +308,7 @@ fn a_mixed_proposal_keeps_every_figure_exact_through_approve_reject_undo_and_red
 	let ProposalApproval::NeedsConfirmation { card: confirm } =
 		approve(&session, &id, &shift, false)
 	else {
-		panic!("a changed figure waits for Apply anyway");
+		panic!("a changed figure waits for Approve Anyway");
 	};
 	assert_eq!(
 		figures(&session, &a.id, &b.id),
@@ -340,7 +341,7 @@ fn a_mixed_proposal_keeps_every_figure_exact_through_approve_reject_undo_and_red
 		.unwrap_err();
 	assert_eq!(
 		message(refused),
-		"This Veritas can't make a \"account.close\" change."
+		"We can't make this kind of change (account.close)."
 	);
 	session
 		.reject_proposal_change(id.clone(), "close".to_owned())
@@ -358,7 +359,7 @@ fn a_mixed_proposal_keeps_every_figure_exact_through_approve_reject_undo_and_red
 			TODAY.to_owned(),
 		)
 		.unwrap_err();
-	assert_eq!(message(twice), "This change was already approved.");
+	assert_eq!(message(twice), "You already approved this suggestion.");
 	assert_eq!(
 		session.goals(TODAY.to_owned()).unwrap().goals.len(),
 		goals_before + 1,
@@ -438,7 +439,7 @@ fn a_stale_card_confirmed_after_the_budget_moved_again_applies_nothing() {
 		.unwrap();
 	let moved = figures(&session, &a.id, &b.id);
 	let ProposalApproval::Changed { card: fresh, .. } = approve(&session, &id, &shown, true) else {
-		panic!("Apply anyway on figures that moved again must not apply");
+		panic!("Approve Anyway on figures that moved again must not apply");
 	};
 	assert_eq!(figures(&session, &a.id, &b.id), moved);
 	assert_eq!(fresh.stale.len(), 1, "the fresh card still says it changed");
@@ -787,6 +788,17 @@ fn bad_changes_in_a_good_proposal_are_refused_one_by_one_and_never_apply() {
 			"{} must not be approvable: {card:#?}",
 			card.change_id
 		);
+		if card.change_id == "typo" {
+			let ProposalCardStatus::Refused { message } = &card.status else {
+				panic!("{card:#?}");
+			};
+			assert!(
+				message.starts_with(
+					"The AI app made a mistake in this change. Ask it to try again, and tell it this: "
+				) && message.contains("ammount"),
+				"{message}"
+			);
+		}
 		let attempt = session.approve_proposal_change(
 			id.clone(),
 			card.change_id.clone(),
@@ -1028,7 +1040,7 @@ fn categorizing_an_off_budget_row_is_refused_on_the_card_and_changes_nothing() {
 	assert_eq!(
 		shown.status,
 		ProposalCardStatus::Refused {
-			message: "This row is in an account outside the budget. Its rows take no category."
+			message: "This transaction is in an off-budget account, so it can't have an envelope."
 				.to_owned()
 		}
 	);

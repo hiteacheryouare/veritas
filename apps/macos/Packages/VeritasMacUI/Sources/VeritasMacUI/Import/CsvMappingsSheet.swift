@@ -44,8 +44,9 @@ struct CsvMappingsSheet: View {
 			message: { _ in CsvWords.deleteDetail },
 			cancelTitle: CsvWords.cancelButton,
 			cancelTakesReturn: true
-		) { _ in
-			ConfirmButton(CsvWords.delete, role: .destructive) { Task { await model.confirmDelete() } }
+		) { saved in
+			ConfirmButton(CsvWords.delete, role: .destructive) { Task { await model.confirmDelete(saved) } }
+				.accessibilityIdentifier("csvMappings.delete.confirm")
 		}
 		.takeoverConfirm(CsvWords.discardQuestion, isPresented: $model.confirmingDiscard, message: CsvWords.discardDetail, cancelTitle: CsvWords.cancelButton, cancelTakesReturn: true) {
 			ConfirmButton(CsvWords.discardUnreadable, role: .destructive) { Task { await model.discardUnreadable() } }

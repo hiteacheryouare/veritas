@@ -156,8 +156,9 @@ undo_names! {
 	RemoveEvent => "Remove Event",
 
 	ImportProposal => "Add Suggestion",
-	ApproveChange => "Approve Change",
-	RejectChange => "Dismiss Change",
+	ApproveChange => "Approve Suggestion",
+	RejectChange => "Dismiss Suggestion",
+	RejectChanges => "Dismiss Suggestions",
 	RemoveProposal => "Remove Suggestion",
 
 	UpgradeToVeritasFeatures => "Upgrade to Veritas Features",

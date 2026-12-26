@@ -100,12 +100,25 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 /// What a Details hides. Opening or closing one is remembered for its kind, across every page.
 public enum DetailsKind: String, CaseIterable, Sendable {
 	case clearing
+	case suggestion
 
 	public var storageKey: String { "details.\(rawValue)" }
 
 	/// Choosing another experience level puts every Details back to how that level starts.
 	public static func forgetChoices(in defaults: UserDefaults = AppPreferences.store) {
 		for kind in allCases { defaults.removeObject(forKey: kind.storageKey) }
+	}
+}
+
+public extension DetailsKind {
+	/// For a list of cards, where each one opens on its own and only the ones
+	/// still to come follow the last choice.
+	func startsOpen(at level: ExperienceLevel, in defaults: UserDefaults = AppPreferences.store) -> Bool {
+		defaults.object(forKey: storageKey) as? Bool ?? level.opensDetails
+	}
+
+	func remember(isOpen: Bool, in defaults: UserDefaults = AppPreferences.store) {
+		defaults.set(isOpen, forKey: storageKey)
 	}
 }
 
