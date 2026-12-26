@@ -62,6 +62,8 @@ public final class RulesModel {
 	public private(set) var schedules: [String: BillDate] = [:]
 	/// Where each bill is filed, so its rule names what it opens.
 	public private(set) var filings: [String: BillFiling] = [:]
+	/// What each schedule is called, for a change that links to it.
+	public private(set) var scheduleNames: [String: String] = [:]
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
 	/// Why the figures on this page couldn't be read, until a read works.
@@ -117,6 +119,7 @@ public final class RulesModel {
 		}
 		if let bills {
 			schedules = Dictionary(bills.compactMap { bill in bill.draft.map { (bill.id, $0.date) } }, uniquingKeysWith: { first, _ in first })
+			scheduleNames = Dictionary(bills.map { ($0.id, $0.shownName) }, uniquingKeysWith: { first, _ in first })
 			filings = Dictionary(bills.map { ($0.id, $0.filing) }, uniquingKeysWith: { first, _ in first })
 		}
 	}

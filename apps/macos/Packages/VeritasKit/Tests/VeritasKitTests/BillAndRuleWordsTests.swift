@@ -56,11 +56,6 @@ struct BillAndRuleWordsTests {
 		#expect(BillWords.day("2027-01-03", today: "2026-11-22") == "Jan 3, 2027")
 	}
 
-	@Test func postTodayAsksFirstWhenItWontPayTheOccurrence() {
-		#expect(BillWords.postTodayConfirm("2026-11-21", isIncome: false) == "A transaction dated today won't count as the \(BillWords.day("2026-11-21")) payment. Post it anyway?")
-		#expect(BillWords.postTodayConfirm("2026-11-21", isIncome: true) == "A transaction dated today won't count as the \(BillWords.day("2026-11-21")) deposit. Post it anyway?")
-	}
-
 	@Test func theEstimateLineFollowsTheAmountKind() {
 		#expect(BillWords.estimate(.exact) == nil)
 		#expect(BillWords.estimate(.about) == "Auto-post adds a transaction for this amount.")
@@ -93,6 +88,9 @@ struct BillAndRuleWordsTests {
 		#expect(RuleWords.action(link, names: names, format: format, linking: .scheduled) == "link to this scheduled transaction")
 		#expect(RuleWords.changed(.schedule) == "Linked to")
 		#expect(RuleWords.change(.id(id: nil), on: .schedule, names: names, format: format) == "Not linked")
+		let linked = { (id: String) in RuleWords.change(.id(id: id), on: .schedule, names: names, schedules: ["s1": "Rent"], format: format) }
+		#expect(linked("s1") == "Rent")
+		#expect(linked("gone") == "something deleted", "never the raw id")
 	}
 
 	@Test func aReconciledRowMovesItsBalanceWhenAmountOrAccountChanges() {

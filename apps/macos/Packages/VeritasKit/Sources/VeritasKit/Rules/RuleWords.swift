@@ -206,7 +206,7 @@ public enum RuleWords {
 
 	/// One side of an apply preview's change. An empty payee or envelope
 	/// reads "No payee" or "Uncategorized", so a line reads "Uncategorized → Household".
-	public static func change(_ value: RuleValue, on changed: RuleChangedField, names: BudgetNames, format: MoneyFormat) -> String {
+	public static func change(_ value: RuleValue, on changed: RuleChangedField, names: BudgetNames, schedules: [String: String] = [:], format: MoneyFormat) -> String {
 		if isEmpty(value) {
 			switch changed {
 			case .payee: return "No payee"
@@ -217,6 +217,7 @@ public enum RuleWords {
 			default: return "nothing"
 			}
 		}
+		if changed == .schedule, case .id(let id?) = value { return schedules[id] ?? "something deleted" }
 		let words = Self.value(value, on: field(of: changed), names: names, format: format)
 		return words.isEmpty ? "nothing" : words
 	}

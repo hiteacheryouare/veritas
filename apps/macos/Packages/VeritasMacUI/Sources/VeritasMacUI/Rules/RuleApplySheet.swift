@@ -143,6 +143,6 @@ private struct ApplyRow: View {
 	}
 
 	private func shown(_ value: RuleValue, on field: RuleChangedField) -> String {
-		RuleWords.change(value, on: field, names: model.names, format: model.format)
+		RuleWords.change(value, on: field, names: model.names, schedules: model.scheduleNames, format: model.format)
 	}
 }
