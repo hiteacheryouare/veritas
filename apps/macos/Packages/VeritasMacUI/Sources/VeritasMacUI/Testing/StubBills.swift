@@ -148,7 +148,7 @@ final class StubBills: @unchecked Sendable {
 		}
 		func part(_ flow: BillFlow) -> ScheduledPart {
 			let cards = counted.filter { $0.flow == flow && $0.filing == .scheduled }
-			return ScheduledPart(figure: sum(cards), count: UInt32(cards.count), missedCount: UInt32(cards.count { $0.status == .missed }))
+			return ScheduledPart(figure: sum(cards), count: UInt32(cards.count), missedCount: UInt32(cards.count { $0.status == .missed }), noAmountDates: sum(cards).noAmountCount)
 		}
 		let paidOut = paid.filter { $0.flow == .out }
 		let paidScheduled = paidOut.filter { $0.filing == .scheduled }
@@ -179,7 +179,7 @@ final class StubBills: @unchecked Sendable {
 		let (bills, paid) = lock.withLock { (all, paidBefore + paidHere) }
 		for card in paid where card.lastDate.hasPrefix(prefix) {
 			days[card.lastDate, default: []].append(CalendarEntry(
-				billId: card.billId, name: card.name, payeeName: card.payeeName, icon: card.icon, filing: card.filing, flow: card.flow, state: card.flow == .out ? .paid : .received,
+				billId: card.billId, name: card.name, payeeName: card.payeeName, icon: card.icon, filing: card.filing, flow: card.flow, receives: card.flow != .out, state: card.flow == .out ? .paid : .received,
 				amount: BillFigure(low: card.amount, high: card.amount, about: false, noAmountCount: 0), paymentCount: card.count, enteredAhead: false, deleted: false
 			))
 		}
@@ -189,7 +189,7 @@ final class StubBills: @unchecked Sendable {
 			if let next = bill.nextDate, next < "\(prefix)-01", next >= Self.today, case .repeat(let rule) = bill.draft?.date { date = "\(prefix)-\(rule.start.suffix(2))" }
 			guard date.hasPrefix(prefix), !isPaused || date >= Self.today else { continue }
 			days[date, default: []].append(CalendarEntry(
-				billId: bill.id, name: bill.name, payeeName: bill.payeeName, icon: bill.icon, filing: bill.filing, flow: bill.flow,
+				billId: bill.id, name: bill.name, payeeName: bill.payeeName, icon: bill.icon, filing: bill.filing, flow: bill.flow, receives: (bill.scheduledAmount ?? 0) > 0,
 				state: isPaused ? .paused : date < Self.today ? .missed : date == Self.today ? .due : .upcoming,
 				amount: Self.figure(bill.draft?.amount ?? .exact(amount: bill.scheduledAmount ?? 0)), paymentCount: 0, enteredAhead: false, deleted: false
 			))

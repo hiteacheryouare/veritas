@@ -43,7 +43,7 @@ struct BillEditor: View {
 		TakeoverDialog(title) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if let id = editing.id, let bill = model.bill(id), BillsModel.warnsOfDoubleCount(bill), !model.dismissedCountedTwice.contains(id) {
-					Notice(.info, BillWords.countedTwice(bill.filing)) { model.dismissedCountedTwice.insert(id) }
+					Notice(.info, BillWords.countedTwice(bill.filing, autoPosts: bill.autoPost)) { model.dismissedCountedTwice.insert(id) }
 						.accessibilityIdentifier("billEditor.countedTwice")
 				}
 				if editing.fixedParts {

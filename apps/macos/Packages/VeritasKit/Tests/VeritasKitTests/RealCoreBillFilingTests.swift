@@ -103,6 +103,32 @@ struct RealCoreBillFilingTests {
 		}
 	}
 
+	@Test func aChoiceHiddenByTheDirectionShowsAgainInTheEditorWhenTheMoneyTurnsBack() async throws {
+		try await RealBudget.with { budget in
+			let (bills, automations) = await pages(budget)
+			await bills.startNew(.bill)
+			bills.editing?.repeats = false
+			bills.editing?.draft.name = "Tires"
+			bills.editing?.draft.accountId = F.checking
+			bills.editing?.draft.amount = .exact(amount: 48_000)
+			#expect(await bills.save())
+			await bills.edit(try #require(bills.bills.first { $0.name == "Tires" }))
+			var turned = try #require(bills.editing)
+			turned.isIncome = true
+			turned.filingChoices = await bills.filingChoices(for: turned)
+			bills.editing = turned
+			#expect(await bills.save(), "\(String(describing: bills.editing?.problem))")
+
+			await automations.load()
+			await automations.edit(try #require(automations.bills.first { $0.name == "Tires" }))
+			var editing = try #require(automations.editing)
+			#expect(editing.filing == .scheduled)
+			editing.isIncome = false
+			editing.filingChoices = await automations.filingChoices(for: editing)
+			#expect(editing.filing == .bill, "the editor says where the save will file it")
+		}
+	}
+
 	@Test func anIconIsASymbolAnEmojiOrAPictureAndTheLetterTakesItOff() async throws {
 		try await RealBudget.with { budget in
 			let (bills, _) = await pages(budget)

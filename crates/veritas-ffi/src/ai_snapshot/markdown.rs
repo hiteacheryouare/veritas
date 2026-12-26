@@ -141,7 +141,7 @@ fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> 
 }
 
 fn bill_headers(shown: Shown) -> Vec<&'static str> {
-	let mut headers = vec!["Date", "Missed", "Bill", "Payee", "Account"];
+	let mut headers = vec!["Date", "Missed", "Name", "Payee", "Account"];
 	if !shown.percent() {
 		headers.push("Amount");
 	}
@@ -393,13 +393,16 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		}),
 	);
 
-	let _ = writeln!(out, "## Missed (dated before today, not paid)\n");
+	let _ = writeln!(out, "## Missed (dated before today, nothing recorded)\n");
 	table(
 		&mut out,
 		&bill_headers(shown),
 		bill_rows(&snapshot.missed_bills, shown),
 	);
-	let _ = writeln!(out, "## Bills, next 60 days\n");
+	let _ = writeln!(
+		out,
+		"## Bills, paychecks and scheduled transactions, next 60 days\n"
+	);
 	table(
 		&mut out,
 		&bill_headers(shown),

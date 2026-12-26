@@ -36,6 +36,9 @@ pub struct CalendarEntry {
 	pub icon: Option<String>,
 	pub filing: BillFiling,
 	pub flow: BillFlow,
+	/// Its own account takes the money in: a deposit, or the receiving side
+	/// of a move, as on its card (BL-6 rule 7).
+	pub receives: bool,
 	pub state: CalendarState,
 	/// As scheduled, or exact from the rows once paid or received.
 	pub amount: BillFigure,
@@ -138,6 +141,9 @@ pub(crate) fn calendar(
 			icon: bill.icon.clone(),
 			filing: bill.filing,
 			flow: direction.into(),
+			receives: direction == Direction::In
+				|| (direction == Direction::Move
+					&& bill.scheduled_amount.is_some_and(|amount| amount > 0)),
 			state: CalendarState::Paused,
 			amount: one.figure()?,
 			payment_count: 0,
@@ -211,6 +217,7 @@ pub(crate) fn calendar(
 			icon: meta.and_then(|meta| meta.icon.clone()),
 			filing: filing(data, &id, today)?.into(),
 			flow: if out { BillFlow::Out } else { BillFlow::In },
+			receives: !out,
 			state: if out {
 				CalendarState::Paid
 			} else {

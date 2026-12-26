@@ -89,6 +89,8 @@ pub struct Route {
 	pub receiver: Option<Option<AccountId>>,
 	/// A single date. A date Veritas can't read counts as repeating.
 	pub one_time: bool,
+	/// The money leaves the schedule's own account, or it has no amount.
+	pub gives: bool,
 }
 
 fn route(
@@ -113,6 +115,7 @@ fn route(
 			},
 			receiver: None,
 			one_time,
+			gives,
 		};
 	};
 	let (payer, receiver) = if gives {
@@ -131,6 +134,7 @@ fn route(
 		direction,
 		receiver: Some(receiver),
 		one_time,
+		gives,
 	}
 }
 
@@ -194,28 +198,45 @@ pub fn direction(budget: &BudgetData, id: &ScheduleId) -> Direction {
 	schedule_route(budget, id).map_or(Direction::Out, |route| route.direction)
 }
 
-/// The latest live row linked to the schedule (BL-6's linked row), whatever
-/// its account, as a magnitude. A pair is read from its outflow leg, and a
-/// line of a linked split gives way to its parent.
+fn linked<'a>(budget: &'a BudgetData, id: &'a ScheduleId) -> impl Iterator<Item = &'a Transaction> {
+	budget.transactions.values().filter(move |row| {
+		row.schedule.as_ref() == Some(id) && live(budget, row) && !linked_parent(budget, row)
+	})
+}
+
+/// Whether any live row is linked to the schedule, whichever way it went.
+pub fn has_linked(budget: &BudgetData, id: &ScheduleId) -> bool {
+	linked(budget, id).next().is_some()
+}
+
+/// BL-6 rule 9: the latest linked row that went the schedule's own way, as a
+/// magnitude.
 pub fn last_linked(budget: &BudgetData, id: &ScheduleId) -> Option<(CivilDate, Money)> {
-	budget
-		.transactions
-		.values()
-		.filter(|row| {
-			row.schedule.as_ref() == Some(id) && live(budget, row) && !linked_parent(budget, row)
-		})
-		.max_by(|a, b| {
-			a.date
-				.cmp(&b.date)
-				.then_with(|| b.amount.cmp(&a.amount))
-				.then_with(|| b.id.cmp(&a.id))
-		})
-		.map(|row| {
-			(
-				row.date,
-				Money::from_minor(row.amount.minor().saturating_abs()),
-			)
-		})
+	let latest = |out: bool| {
+		linked(budget, id)
+			.filter(|row| {
+				let amount = row.amount.minor();
+				row.transfer.is_some()
+					|| transfer_account(budget, row).is_some()
+					|| (if out { amount < 0 } else { amount > 0 })
+			})
+			.max_by(|a, b| {
+				a.date
+					.cmp(&b.date)
+					.then_with(|| b.amount.cmp(&a.amount))
+					.then_with(|| b.id.cmp(&a.id))
+			})
+			.map(|row| {
+				(
+					row.date,
+					Money::from_minor(row.amount.minor().saturating_abs()),
+				)
+			})
+	};
+	match schedule_route(budget, id) {
+		Some(route) => latest(route.gives),
+		None => latest(true).or_else(|| latest(false)),
+	}
 }
 
 fn linked_parent(budget: &BudgetData, row: &Transaction) -> bool {
@@ -388,21 +409,32 @@ pub fn paused_dates(
 /// split and each transfer pair once, whether its bill is active, paused,
 /// ended or deleted.
 pub fn month_payments(budget: &BudgetData, month: YearMonth) -> Vec<MonthPayment> {
+	payments(budget, |date| date.year_month() == month, |_| true)
+}
+
+/// BL-7 rule 16: whether the schedule's payments and receipts, over every
+/// month, are receipts only.
+pub fn only_received(budget: &BudgetData, id: &ScheduleId) -> bool {
+	let found = payments(budget, |_| true, |schedule| schedule == id);
+	!found.is_empty() && found.iter().all(|payment| !payment.out)
+}
+
+fn payments(
+	budget: &BudgetData,
+	dated: impl Fn(CivilDate) -> bool,
+	of: impl Fn(&ScheduleId) -> bool,
+) -> Vec<MonthPayment> {
 	let mut pairs = HashSet::new();
 	let mut out = Vec::new();
-	for row in budget
-		.transactions
-		.values()
-		.filter(|row| row.schedule.is_some() && live(budget, row) && !linked_parent(budget, row))
-	{
+	for row in budget.transactions.values().filter(|row| {
+		row.schedule.as_ref().is_some_and(&of) && live(budget, row) && !linked_parent(budget, row)
+	}) {
 		let Some(schedule) = &row.schedule else {
 			continue;
 		};
 		let transfer = transfer_account(budget, row);
 		if row.transfer.is_none() && transfer.is_none() {
-			if row.date.year_month() != month
-				|| row.amount.minor() == 0
-				|| !on_budget(budget, Some(&row.account))
+			if !dated(row.date) || row.amount.minor() == 0 || !on_budget(budget, Some(&row.account))
 			{
 				continue;
 			}
@@ -427,7 +459,7 @@ pub fn month_payments(budget: &BudgetData, month: YearMonth) -> Vec<MonthPayment
 		if outflow.id != row.id && linked_parent(budget, outflow) {
 			continue;
 		}
-		if !pairs.insert(outflow.id.clone()) || outflow.date.year_month() != month {
+		if !pairs.insert(outflow.id.clone()) || !dated(outflow.date) {
 			continue;
 		}
 		let (payer, receiver) = if outflow.amount.minor() <= 0 {

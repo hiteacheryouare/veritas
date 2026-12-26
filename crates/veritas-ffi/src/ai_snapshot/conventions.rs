@@ -88,11 +88,11 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-21",
-		"Bills are scheduled and not in any figure above until they post. A bill paid to a merchant is spending when it posts. A payment to a credit card is moving money. A payment to a loan is interest, escrow and fees (spending) plus principal (not spending). A scheduled deposit is not income until it posts.",
+		"Bills, paychecks and scheduled transactions are not in any figure above until they post. A payment to a merchant is spending when it posts. A payment to a credit card or a transfer to savings is moving money. A payment to a loan is interest, escrow and fees (spending) plus principal (not spending). A scheduled deposit is not income until it posts.",
 	),
 	(
 		"C-22",
-		"Missed means dated before today and not paid. Due means dated today. Upcoming means dated after today. An amount of null varies.",
+		"Missed means dated before today with no payment or deposit recorded. Due means dated today. Upcoming means dated after today. An amount of null varies.",
 	),
 	(
 		"C-23",
@@ -105,7 +105,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 ];
 
 pub(super) const PERCENT_C1: &str = "Figures are percents, not amounts in {code}. In accounts and budget activity a negative percent is money out or owed and a positive percent is money in. A transaction or bill shows only out or in.";
-pub(super) const PERCENT_C22: &str = "Missed means dated before today and not paid. Due means dated today. Upcoming means dated after today.";
+pub(super) const PERCENT_C22: &str = "Missed means dated before today with no payment or deposit recorded. Due means dated today. Upcoming means dated after today.";
 pub(super) const PERCENT: &str = "Amounts are not shown. Each figure is a percent of a base, to one decimal, each on its own, so percents may not add up to 100 and the formulas above hold only approximately. A figure shown as 0.0 may be a small amount. A percent has the sign of its figure. A percent shown as n/a, or left out, has a base of zero or less.";
 pub(super) const BASES: &str = "Bases: an account balance is a percent of total assets when positive and of total liabilities when negative. Liabilities and Net worth are a percent of total assets. Each budget month is a percent of that month's Budget income. Each Net Profit column is a percent of that column's Income. Goals show progress only. Bills show no amounts. A transaction shows only whether money went out or came in.";
 pub(super) const LEFT_OUT: &str = "Left out by the user: {list}. Totals and group figures still include them, so the items shown may not add up to them.";
