@@ -96,7 +96,7 @@ struct TakeoverFormEditsTests {
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let count = bills.bills.count
-			bills.startNew()
+			await bills.startNew(.bill)
 			let editing = try #require(bills.editing)
 			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillEditor(model: bills, editing: editing) } }
 			defer { window.close() }
@@ -118,7 +118,7 @@ struct TakeoverFormEditsTests {
 		try await withAllFeaturesBudget { workspace in
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
-			bills.startNew()
+			await bills.startNew(.bill)
 			let editing = try #require(bills.editing)
 			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillEditor(model: bills, editing: editing) } }
 			defer { window.close() }

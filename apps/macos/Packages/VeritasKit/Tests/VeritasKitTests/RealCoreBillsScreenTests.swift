@@ -16,7 +16,7 @@ struct RealCoreBillsScreenTests {
 		_ model: BillsModel, _ name: String, amount: BillAmount, start: String, isIncome: Bool = false, autoPost: Bool = false
 	) async throws -> BillSummary {
 		let payee = try #require(model.names.payees.first { $0.transferAccountId == nil }).id
-		model.startNew(isIncome: isIncome)
+		await model.startNew(isIncome ? .paycheck : .bill)
 		model.editing?.draft.name = name
 		model.editing?.draft.payeeId = payee
 		model.editing?.draft.accountId = F.checking

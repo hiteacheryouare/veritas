@@ -27,8 +27,8 @@ struct BillsButtonFitTests {
 	}
 
 	private static func cards(_ model: BillsModel) throws -> [BillCard] {
-		let overview = try #require(model.overview)
-		return overview.needsYou + overview.comingUp
+		try #require(model.overview != nil)
+		return model.cards
 	}
 
 	@Test func everyMarkPaidButtonOnACardShowsItsWholeLabel() async throws {
@@ -97,6 +97,7 @@ struct BillsButtonFitTests {
 			let lanes = [
 				overview.needsYou.map { "bill.\($0.billId).card" },
 				overview.comingUp.map { "bill.\($0.billId).card" },
+				overview.paychecks.map { "bill.\($0.billId).card" },
 				overview.paidCards.map { "paid.\($0.billId).card" },
 			]
 			let window = try await host(BillsScreen(workspace: workspace, model: model), width: width, frames: frames, waitingFor: lanes.flatMap(\.self))

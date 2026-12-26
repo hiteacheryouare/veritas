@@ -312,7 +312,7 @@ struct TakeoverJourneyTests {
 		try await withBudget { workspace in
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
-			bills.startNew()
+			await bills.startNew(.bill)
 			let editing = try #require(bills.editing)
 			let window = TakeoverWindow(size: CGSize(width: 900, height: 560)) {
 				PresentedOnce(size: .medium) { BillEditor(model: bills, editing: editing) }

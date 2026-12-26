@@ -360,7 +360,11 @@ pub fn delete_bill(data: &BudgetData, id: &ScheduleId) -> Result<Vec<Row>, CoreE
 		tombstone: true,
 		..schedule.clone()
 	})];
-	if let Some(rule) = data.rules.get(&schedule.rule).filter(|rule| !rule.tombstone) {
+	if let Some(rule) = data
+		.rules
+		.get(&schedule.rule)
+		.filter(|rule| !rule.tombstone)
+	{
 		rows.push(Row::Rule(Rule {
 			tombstone: true,
 			..rule.clone()

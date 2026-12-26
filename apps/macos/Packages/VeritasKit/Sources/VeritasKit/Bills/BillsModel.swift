@@ -262,7 +262,7 @@ public final class BillsModel {
 			workspace.pendingBillID = nil
 			if let bill = bill(pending) { await edit(bill) }
 		}
-		startNewIfAsked()
+		await startNewIfAsked()
 	}
 
 	public func bill(_ id: String) -> BillSummary? {
@@ -301,10 +301,10 @@ public final class BillsModel {
 	}
 
 	/// Opens a new one's editor when ⌘K brought the person here for it.
-	public func startNewIfAsked() {
+	public func startNewIfAsked() async {
 		guard let filing = workspace.pendingNewBill, (filing.page == .automations) == (page == .automations) else { return }
 		workspace.pendingNewBill = nil
-		if !isReadOnly, editing == nil { Task { await startNew(filing) } }
+		if !isReadOnly, editing == nil { await startNew(filing) }
 	}
 
 	/// A bill or paycheck starts out monthly, and a scheduled transaction once. It is filed where it was made (BL-7 rule 7).

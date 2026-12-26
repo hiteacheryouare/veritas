@@ -71,7 +71,7 @@ struct CloseUndoToastTests {
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let before = Set(bills.bills.map(\.id))
-			bills.startNew()
+			await bills.startNew(.bill)
 			bills.editing?.draft.accountId = J.checking
 			bills.editing?.draft.amount = .exact(amount: 1_500)
 			try #require(await bills.save(), "a bill with only an account and an amount")
