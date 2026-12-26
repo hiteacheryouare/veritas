@@ -102,6 +102,7 @@ struct MonthFigures: Layout {
 /// This month's name is in the accent.
 struct MonthsHeader: View {
 	let screen: BudgetScreenModel
+	let scroll: BudgetScroll
 	let moveToCategory: () -> Void
 	@Environment(\.showsSpentColumn) private var showsSpent
 
@@ -116,8 +117,8 @@ struct MonthsHeader: View {
 			}
 		}
 		.frame(height: MonthsLayout.header)
-		.background(.surfaceWindow)
-		.overlay(alignment: .bottom) { Divider() }
+		.stuckHeader(scroll.isStuck)
+		.reportsFrame("budget.columns")
 	}
 }
 
@@ -154,7 +155,6 @@ struct MonthHead: View {
 				Text("Available")
 			}
 			.font(.text(.caption))
-			.foregroundStyle(.textTertiary)
 			.lineLimit(1)
 			.accessibilityHidden(true)
 		}

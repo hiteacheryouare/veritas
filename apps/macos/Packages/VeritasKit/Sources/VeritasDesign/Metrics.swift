@@ -42,6 +42,8 @@ public enum Size {
 	public static let budgetMonthRow: CGFloat = 32
 	public static let budgetMonthHeader: CGFloat = 64
 	public static let budgetMonthBar: CGFloat = 3
+	/// The one-month budget's column header, at rest and stuck under the toolbar.
+	public static let pinnedHeader: CGFloat = 32
 }
 
 /// How far the page behind an overlay blurs.

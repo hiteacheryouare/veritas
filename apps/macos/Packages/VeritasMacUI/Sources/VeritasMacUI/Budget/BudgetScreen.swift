@@ -10,6 +10,7 @@ import VeritasKit
 struct BudgetScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	@State private var screen: BudgetScreenModel
+	@State private var scroll: BudgetScroll
 	@State private var isMovingBudget = false
 	/// Move budget opened from the To Budget card starts from To Budget.
 	@State private var movesFromToBudget = false
@@ -22,7 +23,8 @@ struct BudgetScreen: View {
 	@AppStorage(BudgetPreferences.showsBarsKey, store: AppPreferences.store) private var showsBars = true
 	@FocusState private var hasKeyFocus: Bool
 
-	init(workspace: WorkspaceModel, screen: BudgetScreenModel? = nil) {
+	init(workspace: WorkspaceModel, screen: BudgetScreenModel? = nil, scroll: BudgetScroll? = nil) {
+		_scroll = State(initialValue: scroll ?? BudgetScroll())
 		self.workspace = workspace
 		_screen = State(initialValue: screen ?? BudgetScreenModel(workspace: workspace))
 	}
@@ -40,12 +42,16 @@ struct BudgetScreen: View {
 
 	var body: some View {
 		ScrollViewReader { proxy in
-			ScrollView { months }
+			ScrollView { months.coordinateSpace(.named(BudgetScroll.page)) }
+				.tracksStuckHeader(scroll)
 			.onChange(of: screen.newEnvelopeRequest) { _, group in
-				if let group { proxy.scrollTo(group, anchor: .center) }
+				guard let group else { return }
+				// The rows below the fold aren't built until the page reaches them, and a group's id isn't known before then.
+				proxy.scrollTo(BudgetScroll.rows, anchor: .top)
+				Task { proxy.scrollTo(group, anchor: .center) }
 			}
 		}
-		.scrollEdgeEffectStyle(isMultiMonth ? .hard : .automatic, for: .top)
+		.scrollEdgeEffectStyle(.hard, for: .top)
 		// The count is read from the width the window gives, which the months can't widen, or a page wider than its pane loops.
 		.frame(minWidth: 0, maxWidth: .infinity)
 		.onGeometryChange(for: Int.self) { MonthsLayout.fitting(pageWidth: $0.size.width) } action: { count in
@@ -180,6 +186,7 @@ struct BudgetScreen: View {
 					.padding(.bottom, Spacing.s3)
 					.motionTransition(.reveal)
 			}
+			BudgetHeaderTop(scroll: scroll)
 			Section {
 				VStack(spacing: 0) {
 					ForEach(screen.groups, id: \.id) { group in
@@ -188,9 +195,10 @@ struct BudgetScreen: View {
 					}
 				}
 				.cardSurface()
+				.id(BudgetScroll.rows)
 				newGroupButton
 			} header: {
-				MonthsHeader(screen: screen, moveToCategory: {
+				MonthsHeader(screen: screen, scroll: scroll, moveToCategory: {
 					movesFromToBudget = true
 					isMovingBudget = true
 				})
@@ -263,7 +271,7 @@ struct BudgetScreen: View {
 	}
 
 	private var singlePage: some View {
-		VStack(alignment: .leading, spacing: 0) {
+		LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
 			if let notice = screen.sheet?.oldScaleNotice {
 				OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
 					.padding(.bottom, Spacing.s4)
@@ -290,21 +298,27 @@ struct BudgetScreen: View {
 					.frame(maxWidth: .infinity)
 					.padding(.bottom, workspace.isDense ? Spacing.s3 : Spacing.s6)
 				}
-				if workspace.isDense {
-					singleMonthCount
-					GroupedRows {
-						EnvelopeColumns(dense: true)
-							.frame(height: 26)
-						groups(sheet)
-					}
-				} else {
+				if !workspace.isDense {
 					Explainer("Each envelope holds money for one kind of spending. Budgeted is what you put in this month, Spent is what went out, and Available is what's left, including what carried over from last month.")
 						.padding(.bottom, Spacing.s3)
-					singleMonthCount
-					EnvelopeColumns(dense: false)
-					groups(sheet)
 				}
-				newGroupButton
+				singleMonthCount
+				BudgetHeaderTop(scroll: scroll)
+				Section {
+					if workspace.isDense {
+						GroupedRows { groups(sheet) }
+							.id(BudgetScroll.rows)
+					} else {
+						VStack(alignment: .leading, spacing: 0) { groups(sheet) }
+							.id(BudgetScroll.rows)
+					}
+					newGroupButton
+				} header: {
+					StickyColumns(scroll: scroll, sheet: sheet, screen: screen) {
+						movesFromToBudget = true
+						isMovingBudget = true
+					}
+				}
 			}
 		}
 		.padding(.top, Spacing.s2)
@@ -406,28 +420,6 @@ struct MonthStepper: View {
 			.accessibilityLabel("Go to This Month")
 			.accessibilityIdentifier("budget.today")
 			.help("Go to this month")
-	}
-}
-
-struct EnvelopeColumns: View {
-	let dense: Bool
-
-	var body: some View {
-		EnvelopeGrid(dense: dense) {
-			Text("Envelope")
-		} bar: {
-			Color.clear
-		} budgeted: {
-			Text("Budgeted")
-		} spent: {
-			Text("Spent")
-		} available: {
-			Text("Available")
-		}
-		.font(.text(.caption))
-		.foregroundStyle(.textTertiary)
-		.lineLimit(1)
-		.padding(.bottom, dense ? 0 : Spacing.s1)
 	}
 }
 
