@@ -52,7 +52,7 @@ All four sizes share the scrim, blur, card and anatomy in `system.md` §5. The c
                           560 wide, height hugs
 ```
 
-### Small (440 wide): move money, close goal, add account, retarget a goal
+### Small (440 wide): move money, add account, retarget a goal
 
 ```
             ┌──────────────────────────────────────┐
@@ -251,12 +251,16 @@ One reading column. The 280 list and detail column go: a list of headlines besid
 ```
 │   [From Claude, 10 minutes ago]                  [ Dismiss All ]     │ section title 15
 │   ┌──────────────────────────── 680 ─────────────────────────────┐   │
-│   │ [Headline: what would change, one sentence]                  │   │ 15 semibold
-│   │ [Claude's reason]: "[the AI's words]"                        │   │ body, secondary
+│   │ [What approving does, one sentence from the core]            │   │ 15 semibold
+│   │ ⚠ [Fun money would be overspent by 12.00 in December]        │   │ warning.ink
 │   │                                                              │   │
 │   │ Dining out    Budgeted           350.00  →  412.80           │   │ body, 24 rows
+│   │               Available          -62.80  →    0.00           │   │
 │   │ Fun money     Budgeted           200.00  →  137.20           │   │
-│   │ ⚠ [Fun money would be overspent by 12.00]                    │   │ warning.ink
+│   │               Available           50.80  →  -12.00           │   │
+│   │                                                              │   │
+│   │ [Claude's reason]                                            │   │ body, secondary
+│   │ "[the AI's words, whole]"                                    │   │ body
 │   │ ──────────────────────────────────────────────────────────── │   │
 │   │ ▸ Details                          [ Dismiss ]  [ Approve ]  │   │ ghost, secondary
 │   └──────────────────────────────────────────────────────────────┘   │
@@ -266,26 +270,30 @@ One reading column. The 280 list and detail column go: a list of headlines besid
 │   ▸ Earlier  14                                                      │ collapsed lane
 ```
 
-**The card's face** answers one question, "Is this a good change?", and holds only:
+Each change is one card. PROP-9 decides what is on the face and what is under Details, and the core returns the two as separate fields, so Swift only draws them.
 
-1. The headline: one sentence the core writes, naming the envelope or account, the figure and the month. `text-heading` semibold, up to two lines.
-2. The AI's reason, introduced as the app's words and in quotation marks, two lines, with the rest under Details. Absent when the app gave none.
-3. Up to two before → after rows, only for figures the change sets. Name leading, what it is, then the two figures in `Font.figures`, the after figure semibold and in its money state. Three or more changes show the first two in the core's order, then "and 3 more" as a `ghost` that opens Details.
-4. A warning line when approving would overspend an envelope or budget more than there is: symbol, `warning.ink`, and the figure.
-5. The footer: Details leading, Dismiss (`ghost`) and Approve (`secondary`) trailing. Approve isn't `primary` because a page of suggestions would have a page of primaries.
+**The face, always visible, in PROP-9.4's order:**
 
-**Details** holds everything else, in this order: every figure the change touches (name, field, before, after), To Budget before and after, the rule or bill in full when the change makes one, the category's kind when it changes, the past-month note, what the core couldn't check, and the full reason. Which facts must show, and the wording around them, is Fred's (`docs/finance/proposals.md`); where his spec puts one on the face, the face wins.
+1. The sentence (PROP-9.1), `text-heading` semibold, wrapping as far as it needs. Names and amounts are never cut.
+2. A refusal, when there is one: `xmark.octagon.fill` in `danger.ink` and the reason. The card then has no figures.
+3. Figures that moved since the card opened, or since the app looked (PROP-2.5, 4.3), with both figures.
+4. Every PROP-3.4 warning, one line each: symbol, `warning.ink`, name, amount and month. Warnings sit above the figures, so nobody approves before reading one.
+5. The before and after figures of PROP-3's table, all of them, then To Budget for each month whose To Budget changes. Name leading, what it is, then the pair in `Font.figures` with the after figure semibold in its money state. The rows repeat a name only when it changes. A goal has after figures only and a rule has none.
+6. The AI's reason, whole and word for word, under a label that names the app. It comes last because it is the only part we don't vouch for. Nothing shows when there is none.
+
+The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary`) trailing. Approve isn't `primary`, because a page of suggestions would be a page of primaries.
+
+**Details, in PROP-9.5's order:** the transaction itself for a categorize and how it counted before, the lines about To Budget and past or later months, what couldn't be checked, the large change label and its reason, then the whole rule and how many transactions it matches. Nothing here changes what approving does.
 
 | State | What changes |
 |---|---|
 | Ready | As drawn |
-| Warning | The warning line. The card stays plain |
-| Needs a choice | An amount or envelope the app left open: a field in the row, focused by Approve if it's empty. Approve is disabled only while a choice is missing |
-| Stale | The figures moved since it was made. `warning` toned card, a line that says so, and each row shows three columns: what the app saw, now, after. The button reads "Apply Anyway"; the first click asks for a second in place ("Apply to today's figures?"), and there is no Return key for it |
-| Can't apply | The envelope is gone, or the budget is read-only. The reason in the warning line's place, Dismiss only |
+| Warning | The warning lines. The card stays plain |
+| Needs a choice | A field sits in the row the app left open, marked as required, and Approve is disabled until it is filled. Tab reaches the field before the buttons |
+| Stale | `warning` toned card. Each mismatched row shows what the app saw, now, and after. The button reads "Apply anyway" (PROP-4.3), the first click asks for a second in place, and there is no Return key for it |
+| Refused | The refusal and the AI's reason. Dismiss only |
 | Working | Buttons disabled, a small spinner in Approve's place after 250 ms |
 | Approved or dismissed | The card folds away (`exit`), the next one moves up (`settle`), and the undo toast shows. It joins Earlier |
-| Large (more than 20 changes) | The face as above with the count in the headline; Details lists them in a scrolling block 320 tall |
 
 - A batch is one section, newest first. Dismiss All needs a confirm; there is no Approve All, since each one is a decision.
 - Approve applies one card's changes as one undoable step.
@@ -294,12 +302,12 @@ One reading column. The 280 list and detail column go: a list of headlines besid
 - Details starts open for experienced people and keeps each person's choice (`system.md` §15).
 - Light and dark: `surface-grouped` cards; the stale card uses `warning.wash`, where `text-secondary` and `warning.ink` hold 4.5:1.
 - Keyboard: ↑ / ↓ move between cards, Space opens Details, ⌘Return approves the focused card, ⌘⌫ dismisses it. Focus moves to the next card after either.
-- VoiceOver: a card is a group named by its headline. Order: headline, reason (starting with the app's name), changes ("Dining out, budgeted, from 350 to 412.80"), warning, buttons. Custom actions Approve, Dismiss and Show Details.
+- VoiceOver: a card is a group named by its sentence. It reads in the order it is drawn: sentence, refusal or moved figures, warnings, changes ("Dining out, budgeted, from 350 dollars to 412 dollars 80"), the reason starting with the app's name, buttons. Custom actions Approve, Dismiss and Show Details.
 - At 674 wide the column is 626; amounts of `1,234,567.89` still fit both columns, since each needs 100 at body size.
 
 ## 5. Multi-month budget
 
-As many months as fit, side by side, like Actual. Toolbar: the month stepper, then a month-count menu button: "3 Months ▾" with Auto, 1, 2, 3, 4, 5, 6.
+**A budget opens on one month.** That is the default for every budget, new, opened or imported, at every window width. Several months side by side, like Actual, is one choice away: a month-count menu ("1 Month ▾") with 1, 2, 3, 4, 5, 6 and Auto. The choice is kept per budget, as today. A budget with no stored choice is one month, not Auto.
 
 ```
 ┌─ sidebar ─┬───────────────────────────── page 1028 ─────────────────────────────┐
@@ -320,9 +328,9 @@ As many months as fit, side by side, like Actual. Toolbar: the month stepper, th
 ```
 
 - Envelope column 220, pinned. Month columns 252 minimum, sharing the rest evenly. Page gutters 24.
-- The month count menu sits in the corner over the envelope names, and in View › Months. One month chosen in a window wide enough for more shows it above the table. Auto shows as many months as fit, up to 6. A chosen number stays fixed. A count that doesn't fit at the current width is disabled in the menu, with help "Make the window wider to show 5 months".
-- At 1280: 3 months. At 1680: 4. Six months need a 2032-wide window.
-- One month (below 772 of page width, where two don't fit) keeps today's single-month layout with the To Budget hero card and drain bars.
+- The month count menu sits in the corner over the envelope names, and in View › Months. With one month, it sits above the table at the trailing edge of the category header row, as a small `ghost` menu, so the default doesn't cost the page a row. Auto shows as many months as fit, up to 6. A chosen number stays fixed. A count that doesn't fit at the current width is disabled in the menu, with help "Make the window wider to show 5 months".
+- Auto shows 3 months at 1280 and 4 at 1680. Six months need a 2032-wide window.
+- One month, chosen or because two don't fit (below 772 of page width), keeps today's single-month layout with the To Budget hero card and drain bars.
 - Month header, 64, sticky, with a hairline under it: month name in `text-heading` semibold (the current month in `accent.ink`), To Budget for that month in its money color with its state icon, and the three column heads in caption. The focused month, where the keyboard and the toolbar act, has an `accent.soft` header.
 - Each month cell: Budgeted (editable), Spent, Available in `Font.figures` body, Available in its money color with the state icon. The three split the cell 30/30/40, `space-4` apart as in the one-month budget, and never shrink. The drain bar runs under the row, inset like the figures, 3 tall.
 - Keys: ←/→ move the selected cell between months, ↑/↓ between envelopes, Return or a digit edits Budgeted. ⌘←/⌘→ shift the whole range one month. Figures cross-fade; columns never slide.
@@ -331,6 +339,8 @@ As many months as fit, side by side, like Actual. Toolbar: the month stepper, th
 ## 6. Combined registers: On budget and Off budget
 
 Same header as a single account's register: balance summary, then the balance graph over the date filter, then the table.
+
+**The balance graph is a smooth line,** here and in a single account's register. It has one point per day, the balance at the end of it, joined with `.interpolationMethod(.monotone)`, as Actual draws its own (`BalanceHistoryGraph.tsx:280`). Area, line and the muted stretch all use it, in place of `.stepEnd`. A monotone curve goes through every real balance and never rises above or falls below the two it joins, so it doesn't invent a peak or a dip below zero. Between two days it is only a line: the hover readout snaps to a day and gives that day's balance. A payment shows as a slope one day wide. Forecast keeps its own rule (§18).
 
 ```
 │  On budget                                      [ Last 12 months ▾ ]         │
@@ -603,7 +613,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 |---|---|---|
 | **Budget** | `hero`, unchanged | Sticky header (§16). Nothing else |
 | **Goals** | None: the cards are the figures | Archive becomes a collapsed lane with a count |
-| **Dashboard** | None: each card leads with its own figure | Tabs (§17). Add Card opens the gallery and is `primary`. "More reports" becomes the All reports rows. The spending card loses its duplicate caption |
+| **Dashboard** | None: each card leads with its own figure | Tabs (§17). Add Card opens the gallery and is `primary`. "More reports" becomes the All reports rows. Monthly spending loses its duplicate caption (§17) |
 | **Statements** | None: the paper is the content | The statement's kind moves from the toolbar to a segmented control at the top of the page, 455 wide, with the period stepper trailing (dropping to its own row under 700). Paper centered at 612. Export PDF ▾ is `primary` |
 | **Tax** | `even`: the core's totals for the year | In-page title goes. Full width. The floating button goes: Choose Envelopes… moves to the section header as `ghost`. "Needs a decision" is the first section, as a `warning` toned card only while something waits. Buckets become `GroupedRows` with a WhatsThis. The year stepper is in the toolbar |
 | **Forecast** | `lead`: the forecast balance, with the range beside it | See §18 |
@@ -623,7 +633,7 @@ A drill-in page (Net Profit, Sankey, a standard report, one of your reports) sho
 
 ## 11. Information levels, page by page
 
-What the median person came for leads. What is one click away is the same click for everyone. The last column is all a newcomer sees that others don't; the words are the content-writer's.
+What the median person came for leads. What is one click away is the same click for everyone. The last column is the help a newcomer sees. Explainers show for them alone; the ⓘ rows also show for people with some experience (`system.md` §15). The words are the content-writer's.
 
 | Page | The median person wants | Leads | One click away | A newcomer also sees |
 |---|---|---|---|---|
@@ -631,45 +641,56 @@ What the median person came for leads. What is one click away is the same click 
 | Accounts | Whether the balances are right | Three figures, balances by account | Cleared and uncleared, closed accounts, bank details | ⓘ on Off budget |
 | Register | What happened, and how to add one | Balance, then the table | Running balance, extra columns, import history in ⋯ | ⓘ on Cleared |
 | Bills | What is due and whether it's covered | Three figures, Needs you, Coming up | Paid, Paused and Ended lanes; how a bill repeats and posts in its editor | Explainer on what a bill does to the budget |
-| Automations | What will happen without me | Next scheduled transactions | Rule stages, extra conditions, Done | Explainer on scheduled transactions, or on rules |
+| Automations | What will happen without me | Next scheduled transactions | Rule stages, extra conditions, Paused and Finished | Explainer on scheduled transactions, or on rules |
 | Goals | How close am I | Ring and figure per goal | Pace detail, archive | ⓘ on On track |
-| Dashboard | How this month is going | Cards for spending, bills and net profit | A card's report; every other report below | One Explainer about adding cards |
+| Dashboard | How this month is going | Where your money went, then net profit, debt, bills and goals | A card's report; every other report below | One Explainer about adding cards |
 | Statements | A record to read or send | The paper | Accounts and dates it covers, in Details under the paper | ⓘ on the statement's kind |
 | Tax | What to hand to the preparer | Totals and anything undecided | The transactions in a bucket | Explainer on what the buckets are for |
 | Forecast | Will I run short | One figure and a range, then the chart | How it was worked out, accounts one by one | Explainer on the range |
 | What-ifs | What if I change this | One card per idea | The transactions behind a change | Explainer on nothing here changing the budget |
-| Net profit | Did more come in than went out | The figure, then months | Which envelopes made it up | ⓘ on Debt paydown |
+| Net profit | Did more come in than went out | The figure, income and expenses, then months | Which envelopes made it up | ⓘ on Debt paydown |
 | Sankey | Where it went | The flow | Any band's transactions | Explainer on reading it left to right |
 | Connect | Hook up my AI app | The app rows | Copy a snapshot, setup for other apps | Explainer on what an AI app can do |
-| Suggestions | Is this a good change | Headline, reason, before and after | Every figure and note, in Details | ⓘ on the reason being the AI's words |
+| Suggestions | Is this a good change | The sentence, warnings, every before and after, the AI's reason | How it was checked and how it counts, in Details | ⓘ on the reason being the AI's words |
 | Settings | One setting | Common groups first | More Options in a group | Nothing extra |
 
 ## 12. Consent, and the critical takeover
 
 ### Before an AI app connects
 
-A `small` warning takeover. It shows each time access goes from off to on, whether from Connect or from Settings, because both use `AIAppAccessToggle` and its one call to `turnOn()`. The switch stays off, and nothing is written, until the person confirms.
+A `medium` warning takeover, by PROP-10. It shows each time access goes from off to on, whether from Connect or from Settings, because both use `AIAppAccessToggle` and its one call to `turnOn()`. The switch stays off, and nothing can be read, until the person agrees.
 
 ```
-┌──────────────────────── 440 ────────────────────────┐
-│ ▓ ⚠  Let an AI app read this budget?              ▓ │
-├──────────────────────────────────────────────────────┤
-│ [what connecting does, one sentence]                 │
-│                                                      │
-│ 👁  [what the app can read: accounts, amounts,        │
-│     payees, notes, and that hidden details stay out] │
-│ 🏢  [the app's company may receive and keep it,       │
-│     under its own terms, not ours]                   │
-│ ✓   [changes come back as Suggestions and do         │
-│     nothing until you approve them]                  │
-│                                                      │
-│                        [ Cancel ]  [ Allow Access ]  │
-└──────────────────────────────────────────────────────┘
+┌────────────────────────────── 560 ──────────────────────────────┐
+│ ▓ ⚠  Let an AI app read this budget?                         ▓ │
+├──────────────────────────────────────────────────────────────────┤
+│ 👁  [It can read balances, transactions and payees]               │ facts, 15 symbols
+│     ▸ [Everything it can read]                                   │ Details, PROP-10.2's list
+│ 🏢  [What it reads may go to the company that runs the app, off   │
+│     this Mac, under that company's terms. We can't take it back. │
+│     Veritas itself sends nothing over the internet]              │
+│ ✓   [It can't change the budget. Each suggestion waits for you]  │
+│                                                                  │
+│ [What to share]                                     section title │
+│ ┌──────────────────────────────────────────────────────────────┐ │
+│ │ Hide payee names                                       ( ●)  │ │ GroupedRows, 40
+│ │ Amounts                                       [ Exact     ▾] │ │
+│ │ Accounts and envelopes                  All shared   Choose… │ │
+│ └──────────────────────────────────────────────────────────────┘ │
+│ [Totals still count what you leave out]                          │ caption, secondary
+├──────────────────────────────────────────────────────────────────┤
+│                                    [ Cancel ]  [ Allow Access ]  │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
+- **What it can read** (PROP-10.2). The first fact names balances, transactions and payees on the sheet itself. Everything it can read opens in place with the full list: account names and balances, this month's and last month's envelopes and To Budget, goals, missed and upcoming bills, Net Profit by month, three months of transactions, and that amounts are exact. The list says notes are left out unless the person includes them. It starts closed for everyone.
+- **Where it goes** (PROP-10.3). Both halves in one fact, never split: the company may receive it, and Veritas sends nothing itself.
+- **What the person controls** (PROP-10.5). Payees, rounding, and which accounts and envelopes are left out, before agreeing. These are the same bindings as `SnapshotChoicesForm`, so Connect shows them unchanged afterwards. Choose… swaps the dialog's body for the list with a Back button; it doesn't open a second dialog. The caption says totals still include what is left out.
+- The facts follow the choices as they change: with payees hidden, the first fact stops naming payees and the list says so.
 - Cancel takes Return and has focus: what an app has read can't be taken back. Allow Access is `primary`, not destructive.
-- The words must be true of the setting as it stands. If the person has hidden payee names or notes, the first fact says so.
-- After Allow Access, the switch turns on and the setup steps open under it with `settle`. Cancel leaves it off.
+- PROP-10.6's words (private, secure, anonymous, stays on your Mac) never appear.
+- After Allow Access, the switch turns on and the setup steps open under it with `settle`. Cancel, × and Esc leave it off.
+- At 560 tall the body scrolls between the band and the footer. VoiceOver reads the band, the facts, the disclosure, then the controls.
 - Turning access off keeps its confirm, with no tone.
 - Copying a snapshot doesn't ask: the person pastes it themselves, and the card says what is in it. Its line carries the same fact about the app's company.
 - No "don't show again".
@@ -726,7 +747,8 @@ Two sidebar sections, side by side. Money someone expects lives on Bills. Things
 ```
 │  toolbar:                                    [ List | Calendar ] [⋯] [ New Bill ] │
 │                                                                                   │
-│  ┌ even summary: three figures as BL-6 defines them ───────────────────────────┐  │
+│  ┌ even summary: Left to pay, Paid, Still coming in (BL-6) ────────────────────┐  │
+│  │   each with a note: [530.00 of it is 2 scheduled transactions]              │  │
 │  💡 Explainer                                                                     │
 │                                                                                   │
 │  Needs you                                                                        │
@@ -748,11 +770,13 @@ Two sidebar sections, side by side. Money someone expects lives on Bills. Things
 ```
 
 - Today's cards, lanes and summary stay. Three things change: the icon is an `IconTile`, Paychecks get their own lane, and finished business becomes collapsed lanes.
+- **The summary says how much of each figure is scheduled** (BL-7 rule 10). The figures follow the cash, so they count scheduled transactions whose cards are on Automations. Under a figure, in the `note` slot, one line gives that part and its count, only when the count isn't zero. It is an `accentLink` to Automations. Left to pay's note also says how many of those are missed (rule 13). Without it the cards here wouldn't add up to the figures above them.
 - **Needs you** holds missed and due-today bills, and a paycheck that didn't arrive. A missed paycheck uses the same `danger` card with its own words; it is left out of the summary's sums (BL-6), and its card is notice enough.
 - **Paychecks** shows once there is one. Until then the front doors are the editor's Type row, the page's ⋯ and the empty page's second button.
-- A paycheck card is a bill card. Its figure is `text-primary`, not green: it hasn't come yet. Once received, it moves to a quiet row in the Paid lane, which names both.
-- ⋯ on the page: New Paycheck, Show Ended, Re-file Imported Bills…. The primary is New Bill.
-- **Re-file.** A bill's editor starts with a Type row (Bill, Paycheck, Scheduled transaction) as a segmented control, and a card's ⋯ has "File As" with the same three. Changing it moves the card to its lane with `settle`; if it leaves the page, the undo toast says where it went.
+- A paycheck card is a bill card. Its figure is `text-primary`, not green: it hasn't come yet. Once received, its card joins Paid in {month} with "Received", and isn't in the Paid figure. The lane's own Ended row holds paychecks that ran out, and one-time ones that arrived.
+- ⋯ on the page: New Paycheck, and Import and export items as today. The primary is New Bill.
+- **Re-file.** The editor starts with a Type row, a two-way segmented control, and a card's ⋯ has File As with the same two. The direction decides which two (BL-7 rule 4): money out offers Bill and Scheduled transaction, money in offers Paycheck and Scheduled transaction, a move offers Bill and Scheduled transaction. The third is never shown, not even disabled. If an edit turns the amount around, the row changes with it and says what the item is now. Changing the type moves the card with `settle`; if it leaves the page, the undo toast says where it went. No figure changes.
+- A move filed as a bill says on its card that its amount isn't in Left to pay.
 - Empty page: an `EmptyState` with New Bill and New Paycheck.
 - List's segments and the calendar share one selection and one scroll position per view.
 - Keyboard: arrows move between cards, Return opens the card, P marks it paid with the amount field open. VoiceOver reads a card as "Rent, 1,450 dollars, due January 1, in 6 days".
@@ -787,26 +811,31 @@ Grid:
 | 674 | 626 | 89 | Icons |
 
 - One `cardSurface`, seven equal columns, `edge-grouped` hairlines, no gaps. A month shows its own weeks, five or six rows, each `size-calendar-row` (104) at least and growing to fill the window's height.
-- Cell padding 8. The day number is `caption`, medium, top leading. Days outside the month are `text-tertiary` with their bills at 45%. The first weekday follows the budget's setting.
+- Cell padding 8. The day number is `caption`, medium, top leading. Days outside the month show their number in `text-tertiary` and nothing else: the core returns one month (BL-8). The first weekday follows the budget's setting.
 - **Today:** the number in `accent.on-fill` on an `accent.fill` circle of 20, and "Today" in its VoiceOver label.
 - **Rows** (cells of 128 and up): up to three rows of 20, 2 apart: small tile, 6, name in `caption`, one line, tail truncation, then the state's glyph trailing at 11. With four or more, two rows and a "3 more" row.
 - **Icons** (narrower): 24 pt tiles, two by two, 4 apart, the state's glyph on the tile's bottom trailing corner on a 12 pt `surface-grouped` disc. With five or more, three tiles and a "+3" in the fourth place at `caption`.
-- Order within a day: missed, due, paused, paid, then by name, so what overflows is what matters least. Paychecks are in the same list and carry a down arrow glyph, so money in is told apart without color.
+- All three filings are on the calendar (BL-8 rule 2), each named for what it is in its label, help and day card. Money in carries an arrow, so it is told apart without color.
+- Order within a day: missed, due today, upcoming, paid, received, paused, then by name. What overflows is what needs the person least.
+- A paid item is on the day the money moved. The due date it covered shows nothing (rule 3). A payment dated after today shows on its date as paid. Paused dates are drawn from today on only (rule 5).
 
 | State | Glyph | Tile and name |
 |---|---|---|
-| Due later | None | `text-primary` |
+| Upcoming | None | `text-primary` |
 | Due today | `exclamationmark.circle.fill`, `warning.ink` | `text-primary`, semibold |
 | Missed | `xmark.circle.fill`, `danger.ink` | `text-primary`, semibold |
 | Paid | `checkmark.circle.fill`, `money-available` | `text-secondary` |
+| Received | `arrow.down.circle.fill`, `money-available` | `text-secondary` |
+| Money in, upcoming or due | `arrow.down.circle`, `text-secondary` | `text-primary`, semibold when due |
+| Money in, missed | `xmark.circle.fill`, `danger.ink`, as any missed item. The label says it didn't arrive | `text-primary`, semibold |
 | Paused | `pause.circle.fill`, `text-tertiary` | 45% |
-| Paycheck, expected | `arrow.down.circle`, `text-secondary` | `text-primary` |
+| Scheduled transaction | The glyph of its state. Its day card carries the words, since a second mark would crowd the cell | As its state |
 
 - Glyphs, not dots, and no colored cells: a month of washed squares would shout about ordinary days.
-- **Selecting a day** gives its cell `accent.soft` and a 2 pt inner `accent.ring`, and shows that day's full cards in a section below, titled with the date. The calendar opens with today selected. A day with nothing shows one line and a `ghost` that starts a bill due that day.
+- **Selecting a day** gives its cell `accent.soft` and a 2 pt inner `accent.ring`, and shows that day's full cards in a section below, titled with the date. A scheduled transaction shows the same card, says it is one, and has Open in Automations in place of Mark Paid. Beside the title sit the day's totals (BL-8 rule 8): to pay, paid, coming in and received, each a label and a figure at body size, only the ones that aren't zero, never netted. A cell shows no total. The calendar opens with today selected. A day with nothing shows one line and a `ghost` that starts a bill due that day.
 - Clicking a row or tile selects its day and scrolls its card into view. There is no popover: a busy day has to show whole cards with their buttons, and those already exist.
 - Double-clicking an empty part of a day starts a new bill due then. Dragging a bill to another day isn't offered, since it can't say whether it moves one date or all of them.
-- A range of future months shows expected bills as far as the core lists them. Past that, the days are plain and the title says how far bills are known.
+- Future months show upcoming and paused dates. They can go past the date Left to pay counts to, which is why that figure names its own end date.
 - `ViewThatFits` isn't used for the cell's form: the page's width picks one form for the whole grid.
 - Month change: the grid cross-fades in place over `fast` as one change; days never slide. The height changes at once when the number of weeks differs. Reduce Motion: at once.
 - Keyboard: the grid is one stop. Arrows move by day and week, across month edges; ⌘← and ⌘→ step the month; T goes to today; Return moves focus into the day's cards, Esc comes back.
@@ -821,19 +850,22 @@ Grid:
 │  toolbar:                    [ Scheduled | Rules ] [⋯] [ New Scheduled Transaction ]           │
 │                                                                                                │
 │  💡 Explainer                                                                                  │
-│  Waiting for you                                                                               │
+│  Needs you                                                                                     │
 │  ┌ grouped rows, 56 ───────────────────────────────────────────────────────────┐              │
 │  │ ┌──┐ Move to savings                          200.00     [ Post Now ]   ⋯   │              │
 │  │ └──┘ Checking to Savings, was set for Dec 24                                │              │
 │  └─────────────────────────────────────────────────────────────────────────────┘              │
 │  Coming up                                                                                     │
 │  ┌ grouped rows ─────────────────────────────────────────────────────────────┐                │
-│  ▸ Done  4                                                                                     │
+│  ▸ Paused  1                                                                                   │
+│  ▸ Finished  4                                                                                 │
 ```
 
 - **Scheduled** and **Rules** sit where Bills has List and Calendar, so the switch in that spot always changes the view. The primary follows the view: one makes a scheduled transaction, the other a rule.
 - Rows rather than cards: a scheduled transaction needs no attention once made, and a dozen should be scannable. Tile 24, name and amount on the first line, where it goes and when on the second in `text-secondary`. Row height 56, `GroupedRows`.
-- **Waiting for you** holds the ones set to ask first, and any that failed, with the reason in `danger.ink` under the name.
+- **Needs you** holds missed and due ones (BL-7 rule 13), and any that failed to post, with the reason in `danger.ink` under the name.
+- **Paused** and **Finished** are collapsed lanes with counts. Paused ones count in no figure. A finished row says how it ended, in rule 15's terms: posted with its date and amount, ended with its last payment, or ended and never posted. It can still be re-filed.
+- When a row counts in Left to pay on Bills, its second line says so, so the two pages explain each other.
 - ⋯ on a row: Edit…, Post Now, Skip Once, Pause, File As, Delete….
 - **Rules** is today's page: stages as sections, sentences as rows. The explanation of stages moves to one WhatsThis on the first stage's title. Its search is a `SearchField` once there are more than ten.
 - **The rule editor** opens with one condition and one action as sentences with blanks. "Add a condition", "Add an action", matching any or all, the stage, and the count of transactions it would change are there from the start as text; the stage and advanced operators are under More Options.
@@ -842,7 +874,7 @@ Grid:
 
 ## 14. Closing an envelope or a goal
 
-A `medium` takeover for both, replacing `CloseGoalSheet`. It shares out what is left, or gathers what is missing, and shows the result before anything happens.
+A `medium` takeover for both, replacing `CloseGoalSheet`. It shares out what is left, or gathers what is missing, and shows the result before anything happens. TB-13 is the rule for every figure here, and goals follow it too (DEBT-8.3).
 
 ```
 ┌──────────────────────────── 560 ─────────────────────────────┐
@@ -852,38 +884,55 @@ A `medium` takeover for both, replacing `CloseGoalSheet`. It shares out what is 
 │                                                               │
 │ [Left over]                                       160.00      │ heading, figure 20
 │                                                               │
-│ [Where it goes]                                               │ section title
+│ [Where it goes]                       Split Evenly (ghost)    │ section title
 │ ┌───────────────────────────────────────────────────────────┐ │
 │ │ [ To Budget              ▾ ]      [the rest]   100.00     │ │ 56
-│ │   Available 40.00 → 140.00                                │ │ caption label, body figures
+│ │   40.00 → 140.00                                          │ │ body figures
 │ │ ───────────────────────────────────────────────────────── │ │
 │ │ [ Groceries              ▾ ]      [       60.00 ]      ✕  │ │ 56
 │ │   Available 212.40 → 272.40                               │ │
 │ └───────────────────────────────────────────────────────────┘ │
 │ + Add an Envelope                                    ghost    │
 │                                                               │
-│ ▸ More Options                                                │
+│ [90.00 is budgeted here in 2 later months, and stays]         │ body
+│ [ ] [Move it to]  [ To Budget ▾ ]                             │ off to begin with
+│                                                               │
+│ [2 rules and 1 bill still point here]                         │ body, secondary
+│ [Restoring it later won't bring this money back]              │ caption, secondary
 ├───────────────────────────────────────────────────────────────┤
 │                              [ Cancel ]  [ Close Envelope ]   │ 64
 └───────────────────────────────────────────────────────────────┘
 ```
 
-**It always adds up.** The first row takes whatever the others don't. It can't be removed, its amount is text and not a field, and it starts as the whole leftover going to To Budget. Every row added after it takes a fixed amount out of it. Most people press Close and are done; splitting is one click more.
+**It opens ready.** One row holds the whole leftover with To Budget chosen, and the person splits from there. That is the round 4 ruling on where it starts, and it replaces the first sentence of TB-13.7, which opens with no place chosen. Everything else follows TB-13.
 
-- A row is an envelope pop-up (to 280 wide, names truncate), an amount field of 140 with arithmetic, and × (24). An envelope already used, the one being closed, and archived envelopes aren't offered. More than 20 choices puts a `SearchField` at the top of the list.
+**It always adds up.** The first row takes whatever the others don't: its amount is text, not a field, and it can't be removed while it is the only one. Every row after it takes a fixed amount. If the others use everything, the first row reads 0.00 and isn't sent, since a row needs an amount above zero.
+
+- **A row** is a place pop-up (to 280 wide, names truncate), an amount field of 140 with arithmetic, and × (24). It offers To Budget and every live, visible, non-income envelope except this one, debt and savings envelopes included, each once. More than 20 choices puts a `SearchField` at the top of the list.
+- **Split Evenly** (`ghost`, once there are two rows) fills every row with the core's shares. The first rows get the odd cents (TB-13.7). After it, typing in a row makes the first row the rest again.
 - New rows start empty with the field focused. Return in an amount moves to Add an Envelope.
-- An amount beyond what is left: the field's invalid state says how much there is, the first row stops at zero, and Close is disabled.
-- Every figure after the arrow comes from the core's preview, refreshed as amounts change. The dialog does no sums.
-- **A shortfall** is the same dialog with the sign turned: the title figure in `money-overspent`, the section asks where to take it from, and the first row covers the rest from To Budget. A source that would go below zero shows its after figure in `money-overspent` with a warning line under the row. It is allowed, as covering from an envelope is everywhere else.
-- **Exactly zero:** no rows, one sentence, and the button.
-- **Later months** that already have money budgeted here: one line says how much and through when, and that it returns to those months' To Budget. More Options has the alternative of leaving it. Which is right is Fred's call (GOAL-10 covers goals today); the design holds either way.
+- An amount beyond what is left: the field's invalid state says how far over the rows are, and Close is disabled until they add up. The command refuses too, if the leftover changed while the dialog was open; the dialog then reloads its figures and says so (TB-13.1).
+- Every before and after comes from the core's preview, refreshed as amounts change. The dialog does no sums.
+- **A shortfall** is the same dialog with the sign turned: the title figure in `money-overspent`, the section asks where to take it from, and the first row takes the rest from To Budget.
+- **Warnings, never blocks** (TB-13.6): a source that ends or falls further below zero, To Budget ending below zero, and a destination still overspent after its share each get a line under their row in `warning.ink` with the figure.
+- **Later months** (TB-13.8, GOAL-10). Budget already set in later months stays in the closed envelope. The dialog says the total and the number of months. One checkbox, off to begin with, moves it all to one place, and its pop-up shows once checked: the row's place when there is one row, To Budget when there are several or none. It isn't behind More Options, because money staying in a hidden envelope is something to see.
+- **A later month that would go below zero** (TB-13.9): a `warning.ink` line names the first one and the amount.
+- **What still points here** (TB-13.14): one line with the count of bills, scheduled transactions and rules, as an `accentLink` that lists them. Closing doesn't change them, and the line says new transactions would land in a hidden envelope.
+- **Nothing left:** with a leftover of zero there are no rows and Close is enabled at once. Later months still show their line.
 - **A goal** is the same dialog with its ring at 52 beside the leftover, and closes with the goal's own motion.
-- Closing is one undoable step for the whole split, with the undo toast. The envelope is archived with its history.
-- Where it starts: the envelope's popover and ⋯ ("Close Envelope…", above Delete), Budget in the menu bar, a goal's ⋯. Deleting an envelope that has history offers Close first, as the primary.
+- Closing is one undo step, Close Envelope, with the undo toast. Undo puts back the money and the envelope. Restoring it from the archive later brings back only the envelope, and the last line says so (TB-13.12).
+
+**Archive opens this too** (TB-13.13). Archiving an envelope that holds nothing now and nothing later just archives it, with the undo toast. Any other opens this dialog, so an envelope is never hidden with money or overspending in it. The menu keeps both names: Close Envelope… and Archive.
+
+**An archived envelope that holds money again** (TB-13.15), from a late transaction or from before this rule, shows in Budget's archived list with its amount in its money state and a `ghost` Close… that opens this dialog without restoring it.
+
+An income envelope, and every envelope in a tracking budget, is only archived (TB-13.16).
+
+- Where it starts: the envelope's popover and ⋯ (Close Envelope…, above Delete), Budget in the menu bar, a goal's ⋯. Deleting an envelope that has history offers Close first, as the primary.
 - A row arrives with `settle` and leaves with `exit`; figures cross-fade over `fast`. Reduce Motion: at once.
-- Keyboard: focus starts on Close, since the default is ready. Tab goes through pop-up, amount, ×. ⌘⌫ removes a row, Esc cancels.
+- Keyboard: focus starts on Close, since it opens ready. Tab goes through pop-up, amount, ×. ⌘⌫ removes a row, Esc cancels.
 - VoiceOver: a row reads "To Groceries, 60 dollars, available goes from 212 dollars 40 to 272 dollars 40". Changing an amount announces the new rest once typing stops.
-- At 560 tall the rows scroll; title and footer stay.
+- At 560 tall the body scrolls; title and footer stay.
 
 ## 15. Covering overspending from several envelopes
 
@@ -914,7 +963,7 @@ Stuck, once the header reaches the toolbar:
 - One bar, `size-pinned-header` (32) tall in both states, so nothing below moves when it sticks. Columns line up with the rows to the point: it uses `EnvelopeColumns`' widths.
 - It leaves the dense card's `GroupedRows` and becomes the same bar at 32 in Dense too.
 - **Stuck look:** opaque `surface-window` across the whole page, edge to edge, so rows never show through or beside it. An `edge-grouped` hairline along the bottom. Labels go from `text-tertiary` to `text-secondary`. No shadow, no glass: it sits over figures.
-- **To Budget** takes the "Envelope" label's place while stuck, because the names under it say what they are and the space is there: the name and bar columns together are 220 at the minimum page, and `To Budget 1,234,567.89` needs 166. Label `caption`, figure `body` semibold in the card's state color (`text-primary`, `money-overspent` when over). Clicking it opens the same actions as the card.
+- **To Budget** takes the "Envelope" label's place while stuck, because the names under it say what they are. At the 1028 page there is room to spare. At the minimum window the bar column is hidden and the name column is 176, and `To Budget 1,234,567.89` needs 166, so a currency symbol or a minus sign may not fit: then the label goes and the figure stays alone, in full, with the label in its help and VoiceOver (`ViewThatFits`). The figure is never cut or scaled. Label `caption`, figure `body` semibold in the card's state color (`text-primary`, `money-overspent` when over). Clicking it opens the same actions as the card.
 - **When:** To Budget shows only once the card has gone entirely under the toolbar. The bar itself is stuck from the moment it touches.
 - **The transition is quick.** The hairline and label color change over `fast`. The figure drops in from 4 pt above with `press` as the label fades out over `instant`; leaving, the figure fades over `leave` and the label is back at once. It never tracks the scroll position, and crossing the edge back and forth retargets the same spring.
 - **Reduce Motion:** everything changes at once. **Increase Contrast:** the hairline is `text-tertiary`, labels `text-primary`. **Reduce Transparency:** no change.
@@ -936,10 +985,10 @@ One sidebar section with four tabs in the toolbar's center: Dashboard | Statemen
 │                                                                                        │
 │  💡 Explainer                                                                          │
 │  ┌ card ────────────────────┐ 12 ┌ card ────────────────────┐ 12 ┌ card ──────────┐    │
-│  │ [Spending this month]  ⋯ │    │                          │    │                │    │ 12 columns
-│  │ 1,812.40                 │    │                          │    │                │    │ rows of 100
-│  │ [compared with last]     │    │                          │    │                │    │
-│  │   ____/‾‾                │    │                          │    │                │    │
+│  │ [Where your money went]⋯ │    │ [Net profit]             │    │ [Debt paydown] │    │ 12 columns
+│  │ 1,120.00                 │    │ 2,030.00                 │    │                │    │ rows of 100
+│  │ [change, dates]          │    │                          │    │                │    │
+│  │ ▇▇▇▇▇▇▇▇▇▇▇▆▆▆▆▃▃▃░      │    │                          │    │                │    │
 │  └──────────────────────────┘    └──────────────────────────┘    └────────────────┘    │
 │                                                                                    32  │
 │  Your reports                                                    New Report (ghost)    │
@@ -953,9 +1002,10 @@ One sidebar section with four tabs in the toolbar's center: Dashboard | Statemen
 
 - The grid keeps its 12 columns, 100 pt rows, 12 gaps and drag to arrange. A card's drag handle and resize corner show on hover and in edit mode only.
 - The page menu (Main ▾) shows only when there is more than one dashboard page.
+- **When it's narrow.** The tabs and Add Card have `.visibilityPriority(.high)`; the page menu goes to » first, then ⋯. The tabs are how the section is navigated, so they stay on screen (`system.md` §3). At the 927 minimum the toolbar has 675: tabs 319, Add Card about 110, ⋯ 36 and the gaps leave about 170 for the page menu, whose name truncates at 140. That is close enough that `ToolbarFitTests` measures this page in all four tabs, with and without the page menu.
 - **All reports** replaces the tiles that all wore one chart icon: each has its own symbol and one line on the question it answers. `SearchField` in its header.
 - **Your reports** replaces the Custom reports screen. A report opens as a page and Edit… opens the editor.
-- A new budget starts with Veritas's five cards: spending, net profit, where the money went, bills this month and goals. An imported Actual dashboard keeps its own cards and layout; nothing is added to it.
+- **What it starts with** (RC-10.3, ST-10.11). A new budget has Veritas's five cards in RC's order, then Net worth, "Money flow by envelope" and "Balance with bills" in one row. A budget imported from Actual gets the five in front, and its own cards keep their order, sizes and settings under them. Removing any of them is remembered.
 - No cards: an `EmptyState` with Add Card.
 
 ### A card
@@ -964,32 +1014,51 @@ One sidebar section with four tabs in the toolbar's center: Dashboard | Statemen
 ┌──────────────────────────────────────┐
 │ Title, 15 semibold                ⋯  │ 40; ⋯ on hover and focus
 │ 1,812.40                             │ 20 semibold (28 from 5 columns wide)
-│ [one comparison line]                │ body, text-secondary, up to two lines
+│ [the change, and the dates]          │ body, text-secondary, up to two lines
 │                                      │ 12
 │   chart fills what's left            │ min 88
 │ ● This month   ┄ Last month          │ caption, only with two or more series
+│ ──────────────────────────────────── │ edge-hairline, only with a line under it
+│ [350.00 went to loans…]      Fix…    │ body; ghost, small
 └──────────────────────────────────────┘
 ```
 
-- One figure. A card that needs two is two cards, or a report.
-- Clicking anywhere but ⋯ opens the full report. ⋯: Edit…, Duplicate, Move to Page, Remove.
-- Something the figure leaves out gets one line at the bottom with a count, which opens the list. A card never drops transactions silently.
+- One figure leads. Debt paydown, Net profit and Bills have a second or third that RC names, at `text-body` semibold beside or under it, each with its label. They are never added together on the card.
+- **The change** is an amount with a sign and words, never a percentage (RC-1.5). It is in `success.ink` or `danger.ink` for income and net profit only, `text-secondary` for everything else. The core picks the comparison and leaves it out when there isn't enough history, and then the line gives the dates alone.
+- **The dates** are always named, because This month ends today (RC-1.2).
+- **Lines** are what a figure can't say: a payment that isn't counted, transfers nobody has sorted. Each is a row with its amount and a `ghost` action. They have no symbol and no warning color, since the numbers are right (RC-5.3). They can't be dismissed. A card shows two and "and 1 more", which opens the report with all of them. A card too short for its lines drops the chart first.
+- Every figure and part opens the transactions behind it (RC-1.6). Anywhere else but ⋯ opens the full report. ⋯: Edit…, Duplicate, Move to Page, Remove.
 - States: loading holds the size and shows the title; too little history says how much it needs; failed is the card form of `ScreenState(.failed)`; an Actual card this version can't draw keeps its place and says so.
 - Dark: the same tokens. Legends name the lines, and the second line is dashed, so color is never the only difference.
-- VoiceOver: one element, "title, figure, comparison", with "Show chart data" as an action that reads the chart's points through `AXChart`.
+- VoiceOver: a group named "title, figure, change, dates". Its parts and lines are elements inside it, with "Show chart data" as an action that reads the chart's points through `AXChart`.
 
 ### Veritas's cards
 
-Definitions of every figure are Fred's round-4 spec. This table is the look.
+The figures, their labels and every line are `docs/finance/report-cards.md` (RC). This table is the look. They sit in this order, three across then two.
 
 | Card | Default, minimum (columns × rows) | Leads with | Then |
 |---|---|---|---|
-| **Spending this month** | 4 × 3, 3 × 2 | Spent so far | Its comparison line. Two lines by day of month: this month solid 2 pt in `chart-expense`, the one it's compared with dashed 1.5 pt in `text-tertiary`. This month's stops today with a 5 pt end mark. No third line, no filled areas |
-| **Where your money went** | 4 × 3, 3 × 2 | The total | Up to five envelopes as bars, longest first, name leading and figure trailing, 24 tall with a 6 pt bar on `track`; the rest as "Everything else". One color, since the names say which is which |
-| **Net profit** | 4 × 3, 3 × 2 | This period's net | One bar per month from a zero line, `chart-savings` above and `chart-expense` below; the current month at 50% until it ends |
-| **Debt paydown** | 4 × 2, 3 × 2 | Principal paid | What is still owed, and a line per month in `chart-debt-paydown`. Absent from the default set with no debt |
-| **Bills this month** | 4 × 3, 3 × 2 | Still to pay | A split bar of paid and to pay, then the next three bills as rows with 20 pt tiles and dates |
-| **Goals** | 4 × 3, 3 × 2 | No figure: the rings are it | Up to four goals, ring 52, name and percent. More say "and 3 more" |
+| **Where your money went** | 4 × 4, 4 × 3 | Total | One stacked bar, 12 tall, `radius-bar`, 2 pt gaps. Then a row per part: a 10 pt swatch, name, figure. Spending (`chart-expense`), Debt paydown (`chart-debt-paydown`), Savings (`chart-savings`), always in that order and listed even at zero. Unreviewed transfers (`chart-unallocated`) joins them when it has a transaction, with Sort… on its row. A negative part has no width in the bar. Lines: money that came in unreviewed (RC-2.2), a loan inside the budget (RC-3.1), unsorted transfers (RC-5.2) |
+| **Net profit** | 4 × 4, 3 × 3 | Net profit | Income and Expenses as two rows, each with a bar from one zero line on one scale: `chart-savings` and `chart-expense`, 8 tall. A negative one shows its figure and no bar. The change is on Net profit only. Line: unsorted transfers (RC-7.3). Its info text says debt paydown and savings aren't in it and links to Where your money went |
+| **Debt paydown** | 4 × 4, 3 × 3 | Debt paydown | Owed on loans beside it, with its own change since the day before the dates began, neutral. Then a row per account with its tile, name and amount, most first, up to three. Interest gets a second line under its account only where the payment was split. No chart: the two figures aren't parts of one thing. Lines: a loan inside the budget, paid but not counted (RC-6.4), not a transfer (RC-6.5) |
+| **Bills this month** | 6 × 3, 3 × 2 | Left to pay by {date} | Paid in {month} beside it, then the next unpaid bill as a row with a 20 pt tile, date and amount. A count of missed ones in `danger.ink` with its symbol, when there are any. No bar joins the two figures, because late in the month they are about different dates (RC-8.3). No change line |
+| **Goals progress** | 6 × 3, 3 × 2 | Added this month | How many dated goals are on track. Up to four goals, or two in 3 columns: ring 52, name, percent, and amount of target in caption. More say "and 3 more". No total target and no overall percentage. No change line |
+
+Where your money went, opened, breaks each part down: Spending by envelope, largest first, Debt paydown by account, Savings by envelope. It also lists Moves between budget accounts, under its own title and outside the total (RC-3.3).
+
+**Fixing a kind from a card** (RC-4). The line's action opens a `small` takeover for one envelope: its name, what it holds in these dates, and three choices as radio rows (Debt paydown, Savings, Spending), none chosen, then the confirm's sentence with how many past transactions change. When every transfer went to loans, Debt paydown is listed first. An open goal's envelope never shows the choices; it says why, and offers File Under Another Envelope…. With several envelopes to sort, the footer says "1 of 3" and Save goes to the next. A payment with no envelope gets the question of what it was, then an envelope picker. When a card changes, its figures cross-fade and its bar eases over `fast`.
+
+**Empty.** Each card says its RC sentence in the card's middle with one `ghost` action where RC gives one, and draws no zero chart. A real zero, such as everything paid, is a figure and is drawn as one.
+
+### Actual's Monthly spending
+
+It stays Actual's card with Actual's number (ST-10.10), and never reads as one of ours.
+
+- The title, then **one signed figure**: the difference, plus or minus, 28 semibold. Below zero is `success.ink`, above is `danger.ink`, zero is `text-secondary`. The sign carries it without color.
+- **Two lines** by day of month from zero, unstacked: this month 2 pt solid in `chart-expense` with a 5 pt end mark where it stops, and what it's compared with 1.5 pt dashed in `text-tertiary`. No fill under either, no third series, no end labels.
+- **A legend of two names,** and nothing else: no subtitle, no comparison sentence, no "Everything except…".
+- Default 4 × 3, minimum 3 × 2. An imported card keeps its size. Its three modes (Single month, Budget, Average) and its filters stay in the editor, and the info text names any filter.
+- The ⓘ text is two short sentences at most (ST-10.12). VoiceOver reads the full sentence that the card doesn't show.
 
 A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 864 of content (a page of 912), a card up to 6 columns wide takes half the row and a wider one takes all of it, flowing in reading order. The saved layout is untouched and comes back when the window widens.
 
@@ -1022,7 +1091,7 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 - The new card lands in the first gap that fits, the page scrolls to it, and it wears the ring for `duration-highlight`.
 - A card already on the page can be added again, and its tile says so in one line.
 - Search covers names, descriptions and questions, across groups.
-- Keyboard: ↓ from search into the tiles, arrows between tiles, Return adds, ⌘Return customizes. VoiceOver: "Spending this month, [description], button"; the preview is hidden from it.
+- Keyboard: ↓ from search into the tiles, arrows between tiles, Return adds, ⌘Return customizes. VoiceOver: "Where your money went, [description], button"; the preview is hidden from it.
 - Under 848 wide the dialog shrinks and tiles go to one column.
 
 ### Card editor
@@ -1031,21 +1100,17 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 
 ```
 ┌────────────────────────────── 800 × 540 ───────────────────────────────┐
-│ Edit Spending this month                                            ✕  │ 56
+│ Edit Net profit                                                     ✕  │ 56
 ├────────── 344 ───────────┬───────────────── 456 ───────────────────────┤
 │ Name                     │                                             │
-│ [ Spending this month  ] │     ┌ the card, live, up to 408 ┐           │ neutral.wash
+│ [ Net profit           ] │     ┌ the card, live, up to 408 ┐           │ neutral.wash
 │                          │     │                           │           │
 │ Period                   │     │                           │           │
 │ [ This month         ▾ ] │     └───────────────────────────┘           │
-│ Compare with             │                                             │
-│ [ Last month         ▾ ] │     [ 6 transactions aren't counted. Show ] │ caption
+│ [Compared with November  │                                             │ caption
+│  1 to 26]                │                                             │
 │                          │                                             │
-│ What counts              │                                             │
-│ [✓] Spending             │                                             │
-│ [ ] Debt paydown         │                                             │
-│ [ ] Savings              │                                             │
-│ ▸ More Options           │                                             │
+│                          │                                             │
 ├──────────────────────────┴─────────────────────────────────────────────┤
 │ Reset                                     [ Cancel ]  [ Save ]         │ 64
 └─────────────────────────────────────────────────────────────────────────┘
@@ -1053,11 +1118,11 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 
 - Leading pane: labels above controls, controls full width (296), `space-4` apart, so nothing clips. It scrolls; the preview doesn't.
 - Trailing pane: the real card at its size on the page, up to 408 wide, on `neutral.wash`. It redraws 150 ms after a change, keeping the old one until the new is ready, then cross-fading over `fast`. If it can't be drawn, the card's failed form shows there.
-- Shown at once: name, period, comparison, what counts, which envelopes or accounts. More Options: grouping, chart kind, axis, hidden and off-budget items, filters by condition.
-- **What counts** replaces "everything except income". Money out is three separate checks (Spending, Debt paydown, Savings) in Fred's terms, with a WhatsThis on each. The line under the preview counts what is left out and opens the list.
-- Actual's cards show their own options in the same layout. An option Veritas doesn't edit is kept as it is and named in one line, so exporting loses nothing.
+- **Veritas's cards have two settings:** the name, and the period in RC-1.2's five forms (This month, a past month, the last N complete months, this year so far, a past year). Under the period, one line says what the core compares it with, or that there isn't enough history. The comparison isn't a choice, and neither is what counts: a card with a figure that means something else would be a different card. Bills this month and Goals progress are about now, so they have the name only.
+- **Actual's cards and your reports** have their own options in the same pane. At once: name, dates or mode, which envelopes or accounts. More Options: grouping, chart kind, axis, hidden and off-budget items, filters by condition.
+- An option of an Actual card that Veritas doesn't edit is kept as it is and named in one line, so exporting loses nothing.
 - Save is the primary, Reset returns to the card's defaults (`ghost`). Esc with changes asks before discarding.
-- VoiceOver: after a change settles, the preview's new "figure, comparison" is announced politely.
+- VoiceOver: after a change settles, the preview's new "figure, change" is announced politely.
 - Under 848 wide the panes stack: preview pinned on top at 200, controls under it.
 
 ### Wrapped's tab
@@ -1183,3 +1248,23 @@ Suggested steps, for the content-writer to research and change:
 - Under 1100 wide the board moves above the words at the same column width (560), showing To Budget and the rows that matter to the step; the words and choices scroll under it. It never disappears, since it is the lesson.
 - **Reduce Motion:** the board changes at once, with the changed rows highlighted.
 - **Keyboard:** ↑ / ↓ move between choices, Space or Return picks, Return again goes on, ⌘[ goes back, Esc closes. **VoiceOver:** choices are a radio group; picking one announces the consequence sentence, then the changed envelopes with their new available figures. The board is readable at any time.
+
+## 21. About
+
+A 340 wide window, hugging its content, centered. Top to bottom, `space-3` apart: the app icon at 112, the Veritas wordmark 34 tall in the accent, and the version in body `text-secondary` (selectable). Then `space-4` more and the maker.
+
+```
+┌────────────── 340 ──────────────┐
+│             [ icon ]            │ 112
+│             Veritas             │ the wordmark, 34 tall
+│          [version]              │ body, text-secondary
+│                                 │ 28
+│      ❋ Lattice & Company        │ the full wordmark, 156 wide
+│          [copyright]            │ caption, text-tertiary
+└─────────────────────────────────┘
+```
+
+- **The full wordmark,** rosette and full name together, 156 wide: never the rosette alone, and never the name set in our font. It is `LatticeLockup`, one color, `text-primary`: near black in light and near white in dark, as `design/brand/lattice/` draws the two. The ampersand is lighter, 40% in light and 75% in dark. No accent and no shadow.
+- Clear space around it is at least the height of its letters. It isn't a button.
+- VoiceOver: one image, "Lattice & Company".
+- Increase Contrast draws the ampersand at full strength. Nothing else changes.

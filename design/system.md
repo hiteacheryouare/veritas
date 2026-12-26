@@ -94,7 +94,7 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 
 | Surface | API (macOS 26+) | Notes |
 |---|---|---|
-| Toolbar | System, automatic | Group items with `ToolbarSpacer(.fixed)`. The screen's primary action stands alone with `.sharedBackgroundVisibility(.hidden)` and `.buttonStyle(.glassProminent)`, and `.visibilityPriority(.high)`, so a narrow window sends every other item to the » menu first |
+| Toolbar | System, automatic | Group items with `ToolbarSpacer(.fixed)`. The screen's primary action stands alone with `.sharedBackgroundVisibility(.hidden)` and `.buttonStyle(.glassProminent)`, and `.visibilityPriority(.high)`, so a narrow window sends other items to the » menu first. Tabs that navigate a section (Reports, Automations) get `.high` too: a tab in a menu isn't a tab |
 | Sidebar | System, automatic (`NavigationSplitView`, `.listStyle(.sidebar)`) | Never paint a background behind it |
 | Buttons | `.buttonStyle(.glass)`, `.buttonStyle(.glassProminent)` | See Buttons. Not inside repeated rows |
 | Floating control groups | `GlassEffectContainer(spacing: Spacing.s2)` around controls with `.glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.control))` | Wrapped's top bar, the onboarding preview's controls |
@@ -229,8 +229,8 @@ Every sheet, confirmation and alert Veritas draws is a takeover: the window behi
 | Size | Width | Height | For |
 |---|---|---|---|
 | `confirm` | 400 | Hugs content | Confirmations and alerts |
-| `small` | 440 | Hugs, max window − 48 | One task with a few fields: rename, close goal, move money |
-| `medium` | 560 | Hugs, max window − 48 | A task with a list or a preview: import review, Connect an AI app |
+| `small` | 440 | Hugs, max window − 48 | One task with a few fields: rename, move money |
+| `medium` | 560 | Hugs, max window − 48 | A task with a list or a preview: import review, Connect an AI app, closing an envelope or a goal |
 | `large` | 800 | 540, shrinks to window − 48 | Two-pane tools: Settings, CSV mapping, rules editor |
 
 Anatomy: title row 56 tall (`text-title` semibold, × on the trailing edge), body padded `space-5`, footer 64 tall with buttons trailing and `space-3` apart, Cancel left of the primary. The footer's top hairline shows only while the body scrolls under it. Card: `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
