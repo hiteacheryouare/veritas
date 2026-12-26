@@ -107,6 +107,7 @@ private struct LatticeDrawing: View {
 		.aspectRatio(paths.aspectRatio, contentMode: .fit)
 		.accessibilityElement()
 		.accessibilityLabel("Lattice & Company")
+		.accessibilityAddTraits(.isImage)
 	}
 }
 

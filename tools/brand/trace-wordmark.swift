@@ -619,7 +619,7 @@ func traceLattice() throws -> Outlines {
 		ampersand: pathData(ampersandContours, stackedUnits)
 	)
 
-	/// Ryan's own one-line lettering, in lockup-stacked-black.png, leaves 0.404 of the
+	/// Ryan's own one-line lettering, a Lattice & Company PNG kept outside this repo, leaves 0.404 of the
 	/// width of "Lattice" before "Company". The rosette and the gap after it are sized
 	/// against the capitals as ArenaSwap's footer sets them.
 	let wordSpace = 0.404, rosetteInCaps = 2.3, gapInCaps = 1.0
