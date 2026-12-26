@@ -67,7 +67,7 @@ struct BillsScreen: View {
 						.disabled(model.isReadOnly)
 						.accessibilityIdentifier("bills.newPaycheck")
 					Divider()
-					Toggle("Show Accounts and Posting", isOn: $showsDetails)
+					Toggle("Show Accounts and How Often", isOn: $showsDetails)
 						.accessibilityIdentifier("bills.showDetails")
 				}
 			}

@@ -1,14 +1,14 @@
 import Foundation
 import VeritasCore
 
-/// How a bill's schedule reads in the list: "1st of month", "Every 2 weeks".
+/// How a bill's schedule reads: "Monthly on the 1st", "Every 2 weeks".
 public enum BillWords {
 	/// docs/finance/bills.md BL-5 rule 13: a typed deposit links only when it matches the schedule's
 	/// payee, account, date and amount, and auto-posted rows always carry the link.
 	public static func countedTwice(_ filing: BillFiling, autoPosts: Bool) -> String {
 		let paycheck = filing == .paycheck
 		if autoPosts {
-			return "On its date we add \(paycheck ? "this paycheck" : "this deposit") to the register for the scheduled amount, so don't type it in as well or it'll be there twice. If a different amount arrives, correct the transaction we added."
+			return "We add \(paycheck ? "this paycheck" : "this deposit") on its date at the scheduled amount, so typing it in yourself makes two. If a different amount arrives, correct the one we added."
 		}
 		let (money, its) = paycheck ? ("this paycheck", "this paycheck's") : ("this money", "this one's")
 		return "Use Mark Received when \(money) arrives. If you type the deposit in yourself, the forecast counts it twice unless its payee, account, date and amount match \(its)."
@@ -22,7 +22,7 @@ public enum BillWords {
 	}
 
 	/// A bill's whole schedule in one phrase, for a rule's date condition:
-	/// "31st of month, from Jan 31, 2026, 24 times, a weekend date moves to the Friday before".
+	/// "monthly on the 31st, from Jan 31, 2026, 24 times, a weekend date moves to the Friday before".
 	public static func sentence(_ date: BillDate) -> String {
 		switch date {
 		case .once(let date):
@@ -103,7 +103,7 @@ public enum BillWords {
 		case .monthly:
 			let days = rule.patterns.isEmpty ? [ordinal(Int(rule.start.suffix(2)) ?? 1)] : rule.patterns.map { pattern($0).lowercasedLast }
 			let list = ListFormatter.localizedString(byJoining: days)
-			return every == 1 ? "\(list.prefix(1).uppercased())\(list.dropFirst()) of month" : "Every \(every) months, \(list)"
+			return every == 1 ? "Monthly on the \(list)" : "Every \(every) months on the \(list)"
 		}
 	}
 
@@ -453,16 +453,22 @@ public enum BillWords {
 		"Moved \(name) to \(filing.page.title)"
 	}
 
-	/// Under the editor's Type row when a change above it changed what it can be (BL-7 rules 1 and 6).
+	/// Under the editor's Type row when a change below it changed what it is: the
+	/// direction, how often, or where a move goes (BL-7 rules 1 and 6).
 	public static func isNow(_ filing: BillFiling) -> String {
 		switch filing {
-		case .bill: "It's a bill now, because the money goes out."
-		case .paycheck: "It's a paycheck now, because the money comes in."
-		case .scheduled: "It's a scheduled transaction now, so it'll be on Automations."
+		case .bill: "Your changes below make this a bill."
+		case .paycheck: "Your changes below make this a paycheck."
+		case .scheduled: "Your changes below make this a scheduled transaction, so it'll be on Automations."
 		}
 	}
 
-	public static let extraSettings = "Extra settings"
+	/// The editor's "Next" row. Each date's own spaces don't break, so a line ends only between dates.
+	public static func nextDates(_ dates: [String]) -> String {
+		dates.map { day($0).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: "\u{00A0}· ")
+	}
+
+	public static let extraSettings = "Extra Conditions and Actions"
 	public static let direction = "Direction"
 	public static let moneyOut = "Money out"
 	public static let moneyIn = "Money in"
@@ -526,6 +532,7 @@ public enum BillWords {
 	/// A missed row's money already says "missed", so its date line doesn't repeat it.
 	public static func automationLine(_ card: BillCard, route: String?, repeats: String?, today: String) -> String {
 		let when = cardDate(card, today: today)
+		let repeats = repeats.map { "\($0.prefix(1).lowercased())\($0.dropFirst())" }
 		return [route, card.missedCount > 0 ? when : [when, repeats].compactMap(\.self).joined(separator: ", "), card.inLeftToPay ? "counts in Left to pay" : nil]
 			.compactMap(\.self).joined(separator: " · ")
 	}
@@ -538,9 +545,9 @@ public enum BillWords {
 	/// A notice's button to the page it's about.
 	public static func show(_ page: Screen) -> String { "Show \(page.title)" }
 
-	public static let billsExplainer = "A bill is money that leaves your accounts on a repeat, like rent, and a paycheck is money you expect in on a repeat. When one is paid or arrives, mark it and we add the transaction for you. A date that passes with no transaction for it shows as missed."
-	public static let calendarExplainer = "Each day shows what's due or expected that day, and each payment sits on the day the money moved, even when that wasn't the day it was due. Click a day to see everything on it underneath."
-	public static let automationsExplainer = "A scheduled transaction is one you set up ahead of time, like a payment you'll make once or a weekly move to savings. When its date comes, it posts itself or waits here for you to post it."
+	public static let billsExplainer = "A bill is money that leaves your accounts on a repeat, like rent, and marking it paid adds its transaction for you."
+	public static let calendarExplainer = "A payment or deposit shows on the day the money moved, which isn't always the day it was due."
+	public static let automationsExplainer = "A scheduled transaction is one you set up ahead of time, like a payment you'll make once or a weekly move to savings."
 
 	// MARK: The month calendar (BL-8)
 

@@ -27,13 +27,19 @@ struct BillAndRuleWordsTests {
 		#expect(BillWords.postFor("2026-11-12") == "Post for \(BillWords.day("2026-11-12"))")
 	}
 
+	@Test func theNextDatesBreakOnlyBetweenDates() {
+		let words = BillWords.nextDates(["2027-01-15", "2027-02-15"])
+		#expect(words.split(separator: " ").count == 2, "\(words)")
+		#expect(words.contains("\u{00A0}· "))
+	}
+
 	@Test func aBillsRuleSaysItsScheduleFromTheCoresBillDate() {
 		// The audit's B3: a rule linked to a bill showed Actual's recurrence JSON.
 		// The Mac never reads that JSON; the bill's date comes from bills(today:).
 		let raw = RuleCondition(field: .date, op: .isApprox, value: .raw(json: #"{"frequency":"monthly"}"#))
 		let monthly = BillDate.repeat(repeat: BillRepeat(start: "2026-01-31", interval: 1, frequency: .monthly, patterns: [], weekend: .fridayBefore, end: .afterOccurrences(count: 24)))
 		let words = RuleWords.condition(raw, names: .empty, format: MoneyFormat(), schedule: monthly)
-		#expect(words.hasSuffix("31st of month, from Jan 31, 2026, 24 times, a weekend date moves to the Friday before"), "\(words)")
+		#expect(words.hasSuffix("monthly on the 31st, from Jan 31, 2026, 24 times, a weekend date moves to the Friday before"), "\(words)")
 		#expect(!words.contains("{"))
 		let yearly = BillDate.repeat(repeat: BillRepeat(start: "2024-02-29", interval: 1, frequency: .yearly, patterns: [], weekend: nil, end: .onDate(date: "2030-12-31")))
 		#expect(BillWords.sentence(yearly) == "yearly, from Feb 29, 2024, until Dec 31, 2030")

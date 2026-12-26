@@ -81,7 +81,7 @@ struct RuleEditorSheet: View {
 			Button {
 				change { $0.addCondition() }
 			} label: {
-				Label("Condition", systemImage: "plus")
+				Label("Add Condition", systemImage: "plus")
 			}
 			.buttonStyle(.accentLink)
 			.accessibilityIdentifier("ruleEditor.addCondition")
@@ -107,7 +107,7 @@ struct RuleEditorSheet: View {
 				Button {
 					change { $0.addAction(line: 0, today: today) }
 				} label: {
-					Label("Action", systemImage: "plus")
+					Label("Add Action", systemImage: "plus")
 				}
 				.accessibilityIdentifier("ruleEditor.addAction")
 			}
@@ -193,7 +193,7 @@ struct RuleEditorSheet: View {
 			Button {
 				change { $0.addAction(line: line, today: today) }
 			} label: {
-				Label("Action", systemImage: "plus")
+				Label("Add Action", systemImage: "plus")
 			}
 			.buttonStyle(.accentLink)
 			.accessibilityIdentifier("ruleEditor.split.\(line).addAction")

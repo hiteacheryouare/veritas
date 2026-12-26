@@ -92,6 +92,22 @@ final class BillsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testTheCalendarKeepsTheKeyboardPastTheEndOfTheMonth() {
+		let app = openBills()
+		element(app, "bills.view").buttons["Calendar"].click()
+		let lastWeek = element(app, "bills.calendar.day.2026-11-29")
+		XCTAssertTrue(lastWeek.waitForExistence(timeout: 5))
+		lastWeek.reveal(in: app.screen("bills")).click()
+		app.typeKey(.downArrow, modifierFlags: [])
+		let december = element(app, "bills.calendar.day.2026-12-06")
+		XCTAssertTrue(december.waitForExistence(timeout: 5), "down from November 29 turns the page to December 6")
+		XCTAssertTrue(waitUntil { december.isSelected })
+		app.typeKey(.rightArrow, modifierFlags: [])
+		let nextDay = element(app, "bills.calendar.day.2026-12-07")
+		XCTAssertTrue(waitUntil { nextDay.isSelected }, "the new month still has the keyboard")
+	}
+
+	@MainActor
 	func testABillsTileOpensTheIconPicker() {
 		let app = openBills()
 		element(app, "bill.car.icon").click()
@@ -187,7 +203,7 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertEqual(sheet.textFields["billEditor.extra.condition.0.value"].value as? String, "PHONE CO")
 		XCTAssertEqual(sheet.textFields["billEditor.extra.action.0.value"].value as? String, " (phone)")
 
-		// Extra settings sit below the editor's fold, and a click that misses the card closes it.
+		// Extra conditions sit below the editor's fold, and a click that misses the card closes it.
 		let form = sheet.scrollViews.firstMatch
 		sheet.buttons["billEditor.extra.addCondition"].reveal(in: form).click()
 		let field = sheet.popUpButtons["billEditor.extra.condition.1.field"]

@@ -17,7 +17,7 @@ struct BillEditor: View {
 	@State private var showsExtras: Bool
 	@State private var extraAmounts = AmountSlots()
 	@State private var picksIcon = false
-	/// Where the money's direction moved it, until it's back or the person files it themselves.
+	/// Where another choice in the editor moved it, until it's back or the person files it themselves.
 	@State private var turnedInto: BillFiling?
 	@State private var chosenFiling: BillFiling
 	private let toasts: ToastCenter?
@@ -65,7 +65,7 @@ struct BillEditor: View {
 				if let next = editing.detail?.nextDates, !next.isEmpty, editing.draft.date == editing.id.flatMap(model.bill)?.draft?.date {
 					GroupedRows {
 						LabeledRow("Next") {
-							Text(next.map(BillWords.day).joined(separator: ", "))
+							Text(BillWords.nextDates(next))
 								.font(.figures(.body))
 								.foregroundStyle(.textSecondary)
 								.accessibilityIdentifier("billEditor.nextDates")
@@ -214,14 +214,14 @@ struct BillEditor: View {
 					extraAmounts.reset()
 					editing.extras?.addBillExtraCondition()
 				} label: {
-					Label("Condition", systemImage: "plus")
+					Label("Add Condition", systemImage: "plus")
 				}
 				.accessibilityIdentifier("billEditor.extra.addCondition")
 				Button {
 					extraAmounts.reset()
 					editing.extras?.addAction(line: 0, today: WorkspaceModel.today(), choices: RuleMenus.billExtraActions)
 				} label: {
-					Label("Action", systemImage: "plus")
+					Label("Add Action", systemImage: "plus")
 				}
 				.accessibilityIdentifier("billEditor.extra.addAction")
 			}

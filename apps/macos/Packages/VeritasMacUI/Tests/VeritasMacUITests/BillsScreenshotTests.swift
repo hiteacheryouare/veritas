@@ -66,6 +66,25 @@ struct BillsScreenshotTests {
 		}
 	}
 
+	/// Six bills on one day: rows say how many more there are, and tiles wrap.
+	@Test func crowdedDay() async throws {
+		let (workspace, model) = await loaded()
+		let electric = try #require(model.bill("electric")?.draft)
+		for name in ["Water", "Gas", "Trash", "Renters insurance", "Dance class"] {
+			var bill = electric
+			bill.name = name
+			bill.date = .repeat(repeat: BillRepeat(start: "2026-11-15", interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never))
+			#expect(await workspace.perform(.createBill(billId: nil, bill: bill)))
+		}
+		await model.load()
+		let calendar = BillCalendarModel(workspace: workspace)
+		await calendar.load()
+		try #require(calendar.day("2026-11-15")?.entries.count == 6)
+		for (name, size) in [("bills-calendar-crowded", Self.size), ("bills-calendar-crowded-narrowest", Self.narrowest)] {
+			try render(BillsScreen(workspace: workspace, model: model, calendar: calendar, showsCalendar: true), named: name, size: size)
+		}
+	}
+
 	@Test func automations() async throws {
 		let (workspace, _) = await loaded()
 		let model = BillsModel(workspace: workspace, page: .automations)
