@@ -85,6 +85,11 @@ fn written(data: &BudgetData, id: &ScheduleId, after: ScheduleMeta) -> Vec<Row> 
 	})]
 }
 
+const NOT_A_BILL: &str =
+	"Money coming in can't be a bill. File it as a paycheck or a scheduled transaction.";
+const NOT_A_PAYCHECK: &str =
+	"Only money coming in can be a paycheck. File this as a bill or a scheduled transaction.";
+
 fn stored_filing(
 	data: &BudgetData,
 	route: &Route,
@@ -94,8 +99,8 @@ fn stored_filing(
 	if !allowed(route.direction).contains(&chosen) {
 		return Err(CoreError::Invalid(
 			match route.direction {
-				Direction::In => "Money coming in can't be filed as a bill.",
-				Direction::Out | Direction::Move => "Money going out can't be filed as a paycheck.",
+				Direction::In => NOT_A_BILL,
+				Direction::Out | Direction::Move => NOT_A_PAYCHECK,
 			}
 			.to_owned(),
 		));
@@ -147,7 +152,7 @@ pub fn file_schedule(
 	live(data, id)?;
 	let route = veritas_rules::schedule_route(data, id).ok_or_else(|| {
 		CoreError::Invalid(
-			"This bill's settings are missing, so it can't be filed anywhere else.".to_owned(),
+			"Its settings are missing, so it can't be filed anywhere else.".to_owned(),
 		)
 	})?;
 	let filed_as = stored_filing(data, &route, chosen, today)?;

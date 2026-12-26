@@ -67,6 +67,7 @@ public final class RulesModel {
 	/// Why the figures on this page couldn't be read, until a read works.
 	public private(set) var failure: LoadFailure?
 	public private(set) var names = BudgetNames.empty
+	public var query = ""
 	public var editing: RuleEditing?
 	public var applying: RuleApplying?
 	/// Set while a preview is being found.
@@ -82,6 +83,23 @@ public final class RulesModel {
 	public var numberStyle: NumberStyle { workspace.numberStyle }
 	public var reader: any AmountReader { CoreAmountReader() }
 	public var isReadOnly: Bool { workspace.readOnly != nil }
+
+	/// A search is offered once there are more rules than a glance takes in.
+	public var isSearchable: Bool { rules.count > 10 }
+
+	/// The rules whose sentence has every word typed.
+	public var shown: [RuleSentence] {
+		let typed = query.split(separator: " ")
+		guard isSearchable, !typed.isEmpty else { return rules }
+		return rules.filter { rule in
+			var schedule: BillDate?
+			var filing: BillFiling?
+			if case .bill(let id) = rule.access { (schedule, filing) = (schedules[id], filings[id]) }
+			let words = RuleWords.sentence(rule, names: names, format: format, schedule: schedule, filing: filing)
+			let text = (words.conditions + words.actions).joined(separator: " ")
+			return typed.allSatisfy { text.localizedStandardContains($0) }
+		}
+	}
 
 	public func load() async {
 		defer { hasLoaded = true }

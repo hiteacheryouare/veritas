@@ -77,7 +77,7 @@ final class ForecastJourneyTests: XCTestCase {
 	private func openForecast() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.typeKey("6", modifierFlags: .command)
+		app.typeKey("7", modifierFlags: .command)
 		XCTAssertTrue(app.screen("forecast").waitForExistence(timeout: 5))
 		return app
 	}

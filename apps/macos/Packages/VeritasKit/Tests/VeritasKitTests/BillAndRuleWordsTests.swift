@@ -70,6 +70,25 @@ struct BillAndRuleWordsTests {
 		#expect(RuleWords.change(.id(id: "household"), on: .category, names: names, format: format) == "household")
 	}
 
+	@Test func anEmptyValueReadsInPlainWordsNeverNull() {
+		let read = { (condition: RuleCondition) in RuleWords.condition(condition, names: names, format: format) }
+		#expect(read(RuleCondition(field: .payee, op: .is, value: .id(id: nil))) == "there's no payee")
+		#expect(read(RuleCondition(field: .payee, op: .isNot, value: .raw(json: "null"))) == "there's a payee")
+		#expect(read(RuleCondition(field: .notes, op: .is, value: .text(text: ""))) == "there are no notes")
+		#expect(read(RuleCondition(field: .category, op: .is, value: .id(id: nil))) == "envelope is \(EnvelopeWords.uncategorized)")
+		#expect(RuleWords.action(RuleAction(op: .set, field: .payee, value: .id(id: nil), splitIndex: 0), names: names, format: format) == "clear the payee")
+		#expect(RuleWords.action(RuleAction(op: .set, field: .category, value: .id(id: nil), splitIndex: 0), names: names, format: format) == "set envelope to \(EnvelopeWords.uncategorized)")
+		#expect(RuleWords.empty(.payee) == "No payee")
+	}
+
+	@Test func aBillsRuleLinksToWhatItIsFiledAs() {
+		let link = RuleAction(op: .linkSchedule, field: nil, value: .nothing, splitIndex: 0)
+		#expect(RuleWords.action(link, names: names, format: format, linking: .paycheck) == "link to this paycheck")
+		#expect(RuleWords.action(link, names: names, format: format, linking: .scheduled) == "link to this scheduled transaction")
+		#expect(RuleWords.changed(.schedule) == "Linked to")
+		#expect(RuleWords.change(.id(id: nil), on: .schedule, names: names, format: format) == "Not linked")
+	}
+
 	@Test func aReconciledRowMovesItsBalanceWhenAmountOrAccountChanges() {
 		func row(reconciled: Bool, _ fields: RuleChangedField...) -> RulePreviewRow {
 			let changes = fields.map { RuleFieldChange(field: $0, before: .nothing, after: .nothing) }

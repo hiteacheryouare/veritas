@@ -428,7 +428,7 @@ private struct IdPicker: View {
 
 	var body: some View {
 		Picker(RuleWords.field(field ?? .payee), selection: $selection) {
-			Text("Choose…").tag(String?.none)
+			Text(RuleWords.empty(field ?? .payee)).tag(String?.none)
 			Divider()
 			switch field {
 			case .account:

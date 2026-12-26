@@ -16,6 +16,8 @@ public final class BillCalendarModel {
 	public private(set) var month: Month
 	public private(set) var selected: String
 	public private(set) var hasLoaded = false
+	/// Why the month couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
 	private var days: [String: CalendarDay] = [:]
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private var asked = 0
@@ -29,7 +31,19 @@ public final class BillCalendarModel {
 
 	public var today: String { WorkspaceModel.today() }
 
-	public func load() async { await show(month, selecting: selected) }
+	/// Reads the month shown again. Where stepping to another month fails with an alert and stays put, this leaves nothing true to show.
+	public func load() async {
+		asked += 1
+		let ask = asked
+		let month = month
+		let today = today
+		let loaded = await workspace.attempt { try await $0.billsCalendar(month, today: today) }
+		guard ask == asked, let loaded else { return }
+		switch loaded {
+		case .success(let loaded): take(loaded)
+		case .failure(let error): failure = LoadFailure(error, loading: .bills, after: failure)
+		}
+	}
 
 	public func step(by months: Int) async {
 		let next = month.adding(months: months)
@@ -60,10 +74,15 @@ public final class BillCalendarModel {
 		let today = today
 		let loaded = await workspace.report { try await $0.billsCalendar(month, today: today) }
 		guard ask == asked, let loaded else { return }
-		self.month = loaded.month
+		take(loaded)
 		selected = date
+	}
+
+	private func take(_ loaded: BillsCalendar) {
+		month = loaded.month
 		days = Dictionary(loaded.days.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
 		hasLoaded = true
+		failure = nil
 	}
 
 	public func day(_ date: String) -> CalendarDay? { days[date] }
