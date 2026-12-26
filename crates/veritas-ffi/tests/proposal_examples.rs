@@ -980,7 +980,7 @@ fn e19_categorizing_a_row_outside_the_budget_is_refused_and_writes_nothing() {
 	);
 	assert!(
 		!fixture.session.state().unwrap().can_undo
-			|| fixture.session.state().unwrap().undo_name.as_deref() != Some("Approve Change"),
+			|| fixture.session.state().unwrap().undo_name.as_deref() != Some("Approve Suggestion"),
 		"no approve step was made"
 	);
 }
@@ -1235,6 +1235,436 @@ fn sc7_and_sc8_a_categorize_says_how_it_counts_only_when_that_changes() {
 			.summary
 			.ends_with(" on February 10 from Groceries to Dining.")
 	);
+}
+
+fn line(amount: i64, notes: Option<&str>) -> SplitLineDraft {
+	SplitLineDraft {
+		id: None,
+		amount,
+		payee_id: None,
+		payee_name: None,
+		category_id: None,
+		notes: notes.map(str::to_owned),
+	}
+}
+
+/// A payment of 4000 to Corner Market on February 10, unless said otherwise.
+struct Twin<'a> {
+	account: &'a str,
+	amount: i64,
+	category: Option<&'a str>,
+	notes: Option<&'a str>,
+	splits: Vec<SplitLineDraft>,
+}
+
+impl Fixture {
+	fn account(&self, name: &str, kind: NewAccountKind) -> String {
+		self.session
+			.perform(Command::CreateAccount {
+				account: NewAccount {
+					name: name.to_owned(),
+					kind,
+					starting_balance: 0,
+					loan: None,
+				},
+			})
+			.unwrap()
+			.entities
+			.into_iter()
+			.find(|entity| entity.kind == EntityKind::Account)
+			.and_then(|entity| entity.id)
+			.unwrap()
+	}
+
+	fn twin(&self, twin: Twin<'_>) -> Vec<String> {
+		self.session
+			.perform(Command::AddTransaction {
+				transaction: TransactionDraft {
+					id: None,
+					account_id: twin.account.to_owned(),
+					date: "2027-02-10".to_owned(),
+					amount: twin.amount,
+					payee_id: None,
+					payee_name: Some("Corner Market".to_owned()),
+					category_id: twin.category.map(|name| self.category(name)),
+					notes: twin.notes.map(str::to_owned),
+					cleared: false,
+					splits: twin.splits,
+				},
+			})
+			.unwrap()
+			.entities
+			.into_iter()
+			.filter(|entity| entity.kind == EntityKind::Transaction)
+			.filter_map(|entity| entity.id)
+			.collect()
+	}
+
+	/// A reply that matches one already waiting is refused, so each says something else.
+	fn reason(&self) -> String {
+		self.rows.set(self.rows.get() + 1);
+		format!("Example {}.", self.rows.get())
+	}
+
+	fn asks_for(&self, transaction: &str, category: &str) -> String {
+		self.import(json!([{
+			"id": "t1", "op": "transaction.categorize",
+			"transaction": { "transactionId": transaction },
+			"category": self.category_ref(category),
+			"reason": self.reason()
+		}]))
+	}
+
+	fn puts_in(&self, transaction: &str, category: &str) -> String {
+		self.card(&self.asks_for(transaction, category)).summary
+	}
+}
+
+fn payment(account: &str) -> Twin<'_> {
+	Twin {
+		account,
+		amount: -4_000,
+		category: None,
+		notes: None,
+		splits: Vec::new(),
+	}
+}
+
+/// PROP-9.2.6: two changes never lead with the same sentence.
+#[test]
+fn sc12_payments_that_would_read_the_same_say_what_tells_them_apart() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let first = fixture.twin(payment(&checking)).remove(0);
+	assert_eq!(
+		fixture.puts_in(&first, "Groceries"),
+		"Put the $40.00 payment to Corner Market on February 10 in the Groceries envelope.",
+		"nothing else reads the same, so nothing is added"
+	);
+
+	let card = fixture.account("Travel Card", NewAccountKind::CreditCard);
+	let other = fixture.twin(payment(&card)).remove(0);
+	let own = fixture
+		.session
+		.register_row(first.clone())
+		.unwrap()
+		.account_name;
+	assert_eq!(
+		fixture.puts_in(&first, "Groceries"),
+		format!(
+			"Put the $40.00 payment from {own} to Corner Market on February 10 in the Groceries envelope."
+		)
+	);
+	assert_eq!(
+		fixture.puts_in(&other, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10 in the Groceries envelope."
+	);
+
+	let noted = fixture
+		.twin(Twin {
+			notes: Some("birthday cake"),
+			..payment(&card)
+		})
+		.remove(0);
+	assert_eq!(
+		fixture.puts_in(&noted, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10, the one with the note “birthday cake”, in the Groceries envelope."
+	);
+	assert_eq!(
+		fixture.puts_in(&other, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10, the one with no note, in the Groceries envelope."
+	);
+
+	let filed = fixture
+		.twin(Twin {
+			category: Some("Dining"),
+			notes: Some("birthday cake"),
+			..payment(&card)
+		})
+		.remove(0);
+	assert_eq!(
+		fixture.puts_in(&filed, "Groceries"),
+		"Change the envelope for the $40.00 payment from Travel Card to Corner Market on February 10, the one with the note “birthday cake”, from Dining to Groceries."
+	);
+	assert_eq!(
+		fixture.puts_in(&noted, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10, the one with no envelope and the note “birthday cake”, in the Groceries envelope."
+	);
+
+	fixture.twin(payment(&card));
+	assert_eq!(
+		fixture.puts_in(&other, "Groceries"),
+		"Put the $40.00 payment from Travel Card to Corner Market on February 10, one of 2 matching payments with no note, in the Groceries envelope."
+	);
+}
+
+#[test]
+fn sc11_a_split_or_an_approved_twin_is_not_alike() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let plain = fixture.twin(payment(&checking)).remove(0);
+	fixture.twin(Twin {
+		splits: vec![line(-1_000, None), line(-3_000, None)],
+		..payment(&checking)
+	});
+	assert_eq!(
+		fixture.puts_in(&plain, "Groceries"),
+		"Put the $40.00 payment to Corner Market on February 10 in the Groceries envelope.",
+		"a split can't be filed, so it isn't the other one"
+	);
+
+	let other = fixture.twin(payment(&checking)).remove(0);
+	let own = fixture
+		.session
+		.register_row(plain.clone())
+		.unwrap()
+		.account_name;
+	let id = fixture.asks_for(&plain, "Groceries");
+	fixture.approve(&id, &fixture.card(&id));
+	assert_eq!(
+		fixture.card(&id).summary,
+		format!(
+			"Put the $40.00 payment from {own} to Corner Market on February 10 in the Groceries envelope."
+		)
+	);
+	assert_eq!(
+		fixture.puts_in(&other, "Groceries"),
+		format!(
+			"Put the $40.00 payment from {own} to Corner Market on February 10, the one with no envelope, in the Groceries envelope."
+		)
+	);
+}
+
+#[test]
+fn sc12_lookalikes_name_the_envelope_and_the_note_together() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let filed = fixture
+		.twin(Twin {
+			category: Some("Dining"),
+			..payment(&checking)
+		})
+		.remove(0);
+	let bare = fixture.twin(payment(&checking)).remove(0);
+	fixture.twin(Twin {
+		notes: Some("milk"),
+		..payment(&checking)
+	});
+	let own = fixture
+		.session
+		.register_row(bare.clone())
+		.unwrap()
+		.account_name;
+	let sentence = |apart: &str| {
+		format!(
+			"Put the $40.00 payment from {own} to Corner Market on February 10, {apart}, in the Groceries envelope."
+		)
+	};
+	assert_eq!(
+		fixture.puts_in(&bare, "Groceries"),
+		sentence("the one with no envelope and no note")
+	);
+	let id = fixture.asks_for(&filed, "Groceries");
+	fixture
+		.session
+		.reject_proposal_change(id.clone(), fixture.card(&id).change_id)
+		.unwrap();
+	assert_eq!(
+		fixture.card(&id).summary,
+		sentence("the one in Dining with no note")
+	);
+
+	let card = fixture.account("Travel Card", NewAccountKind::CreditCard);
+	let refund = |account: &str| {
+		fixture
+			.twin(Twin {
+				amount: 4_000,
+				..payment(account)
+			})
+			.remove(0)
+	};
+	refund(&checking);
+	let refunded = refund(&card);
+	assert!(
+		fixture.puts_in(&refunded, "Groceries").starts_with(
+			"Put the $40.00 deposit into Travel Card from Corner Market on February 10 in"
+		),
+		"{}",
+		fixture.puts_in(&refunded, "Groceries")
+	);
+}
+
+#[test]
+fn sc13_equal_lines_of_one_split_say_what_tells_them_apart() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let lines = |splits: Vec<SplitLineDraft>| -> Vec<String> {
+		let amount = splits.iter().map(|line| line.amount).sum();
+		fixture
+			.twin(Twin {
+				amount,
+				splits,
+				..payment(&checking)
+			})
+			.into_iter()
+			.filter(|id| {
+				fixture
+					.session
+					.register_row(id.clone())
+					.map_or(true, |row| row.amount != amount)
+			})
+			.map(|id| fixture.puts_in(&id, "Groceries"))
+			.collect()
+	};
+	let own = fixture
+		.session
+		.accounts()
+		.unwrap()
+		.accounts
+		.into_iter()
+		.find(|account| account.id == checking)
+		.unwrap()
+		.name;
+	let mut noted = lines(vec![line(-2_500, Some("milk")), line(-2_500, None)]);
+	noted.sort();
+	assert_eq!(
+		noted,
+		[
+			format!(
+				"Put the $25.00 line of the split payment from {own} to Corner Market on February 10, the one with no note, in the Groceries envelope."
+			),
+			format!(
+				"Put the $25.00 line of the split payment from {own} to Corner Market on February 10, the one with the note “milk”, in the Groceries envelope."
+			),
+		]
+	);
+	for summary in lines(vec![line(-3_000, None), line(-3_000, None)]) {
+		assert_eq!(
+			summary,
+			format!(
+				"Put the $30.00 line of the split payment from {own} to Corner Market on February 10, one of 2 matching lines, in the Groceries envelope."
+			)
+		);
+	}
+}
+
+#[test]
+fn sc14_goals_and_accounts_that_share_a_name_are_told_apart() {
+	let fixture = Fixture::february(0);
+	let goal = || {
+		let before: Vec<String> = fixture
+			.session
+			.goals(TODAY.to_owned())
+			.unwrap()
+			.goals
+			.into_iter()
+			.map(|goal| goal.id)
+			.collect();
+		fixture.perform(Command::CreateGoal {
+			name: "Trip".to_owned(),
+			target: 150_000,
+			target_date: None,
+			icon: None,
+			color: None,
+		});
+		fixture
+			.session
+			.goals(TODAY.to_owned())
+			.unwrap()
+			.goals
+			.into_iter()
+			.find(|goal| !before.contains(&goal.id))
+			.unwrap()
+	};
+	let raise = |id: &str| {
+		let id = fixture.import(json!([
+			{ "id": "g", "op": "goal.update", "goal": { "goalId": id, "name": "Trip" }, "target": "1800.00", "reason": fixture.reason() }
+		]));
+		fixture.card(&id)
+	};
+	let first = goal();
+	assert_eq!(
+		raise(&first.id).summary,
+		"Raise the target for Trip from $1,500.00 to $1,800.00."
+	);
+	let (group, name) = fixture
+		.month(ym(2027, 2))
+		.groups
+		.into_iter()
+		.find(|group| {
+			group
+				.envelopes
+				.iter()
+				.any(|envelope| envelope.name == "Dining")
+		})
+		.map(|group| (group.id, group.name))
+		.unwrap();
+	fixture.perform(Command::MoveCategory {
+		category_id: first.category_id.clone(),
+		group_id: group,
+		before_category_id: None,
+	});
+	let second = goal();
+	let card = raise(&first.id);
+	assert_eq!(
+		card.summary,
+		format!("Raise the target for Trip ({name}) from $1,500.00 to $1,800.00.")
+	);
+	assert!(
+		card.figures
+			.iter()
+			.all(|figure| figure.subject == format!("Trip ({name})"))
+	);
+	assert_eq!(
+		raise(&second.id).summary,
+		"Raise the target for Trip (Goals) from $1,500.00 to $1,800.00."
+	);
+	let id = fixture.import(json!([
+		{ "id": "g", "op": "goal.update", "goal": { "name": "Trip" }, "target": "1800.00", "reason": fixture.reason() }
+	]));
+	let ProposalCardStatus::NeedsPick { unresolved } = fixture.card(&id).status else {
+		panic!("two goals have that name");
+	};
+	let mut labels: Vec<String> = unresolved[0]
+		.choices
+		.iter()
+		.map(|choice| choice.label.clone())
+		.collect();
+	labels.sort();
+	let mut expected = vec![format!("Trip ({name})"), "Trip (Goals)".to_owned()];
+	expected.sort();
+	assert_eq!(labels, expected);
+
+	let old = fixture.account("Everyday", NewAccountKind::Checking);
+	fixture.twin(payment(&old));
+	fixture.perform(Command::CloseAccount {
+		account_id: old.clone(),
+		transfer_to_account_id: Some(fixture.checking.clone()),
+		category_id: None,
+	});
+	let rule = |id: &str| {
+		let id = fixture.import(json!([{
+			"id": "r", "op": "rule.create", "match": "all",
+			"conditions": [{ "field": "account", "op": "is", "value": { "accountId": id, "name": "Everyday" } }],
+			"actions": [{ "field": "category", "value": fixture.category_ref("Groceries") }],
+			"reason": fixture.reason()
+		}]));
+		fixture.card(&id).summary
+	};
+	let same_type = fixture.account("Everyday", NewAccountKind::Checking);
+	assert!(
+		rule(&same_type).ends_with("when the account is Everyday (open)."),
+		"{}",
+		rule(&same_type)
+	);
+	assert!(rule(&old).ends_with("when the account is Everyday (closed)."));
+	fixture.perform(Command::RenameAccount {
+		account_id: same_type,
+		name: "Daily".to_owned(),
+	});
+	let savings = fixture.account("Everyday", NewAccountKind::Savings);
+	assert!(rule(&savings).ends_with("when the account is Everyday (Savings)."));
+	assert!(rule(&old).ends_with("when the account is Everyday (Checking)."));
 }
 
 #[test]
