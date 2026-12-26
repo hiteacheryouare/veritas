@@ -135,7 +135,11 @@ struct OnboardingFlowTests {
 		flow.choose(source: .actual)
 		#expect(flow.path == [.hello, .source, .importFile, .experience, .ready])
 		workspace.rememberExperience(.some)
-		#expect(flow.path == [.hello, .source, .importFile, .ready], "answered once on this Mac is enough for an import")
+		#expect(flow.path.contains(.experience), "answered in another window, the step this one may be on stays")
+		flow.close()
+		let next = try await startFlow()
+		next.choose(source: .actual)
+		#expect(next.path == [.hello, .source, .importFile, .ready], "answered once on this Mac is enough for an import")
 	}
 
 	@Test func importingFromYnabFollowsTheSamePathAsActual() async throws {

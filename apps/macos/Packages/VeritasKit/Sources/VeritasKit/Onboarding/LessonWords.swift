@@ -29,7 +29,7 @@ public enum LessonWords {
 	}
 
 	/// The last step's link to the article. The Help menu has the long title.
-	public static let readMore = "Read more"
+	public static let readMore = "Read More"
 
 	/// What just happened: at most two lines at 28 points in a 424-point column.
 	public static func headline(_ step: BudgetLesson.Step) -> String {

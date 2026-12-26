@@ -69,6 +69,36 @@ struct FirstScreenTests {
 		#expect(moved(nil, .downArrow) == .fresh, "with recent budgets nothing is chosen yet")
 	}
 
+	@Test func returnOpensTheNewestRecentBudget() async throws {
+		let model = model(recents: ["Household", "Side Business"])
+		let window = TakeoverWindow { screen(model) }
+		defer { window.close() }
+		await window.settle(0.3)
+		await window.press(.return)
+		#expect(await window.until { model.overview?.document.lastPathComponent == "Household.veritas" || model.phase != .empty })
+		#expect(model.chosenSource == nil)
+	}
+
+	/// Arrows only point in the lesson. Space or Return picks what they point at, and Return on the pick goes on.
+	@Test func theLessonIsPlayedFromTheKeyboard() async throws {
+		let lesson = BudgetLesson()
+		let window = TakeoverWindow { LessonReplayView(lesson: lesson, close: {}) }
+		defer { window.close() }
+		#expect(await window.until { lesson.start != nil })
+		await window.settle(0.3)
+		let options = lesson.options
+		await window.press(.down)
+		#expect(lesson.choice == nil, "pointing isn't picking")
+		await window.press(.space)
+		#expect(await window.until(5) { lesson.choice == options[1] })
+		await window.press(.down)
+		await window.press(.return)
+		#expect(await window.until(5) { lesson.choice == options[2] }, "Return picks the tile it points at and not Next")
+		#expect(lesson.isFirstStep)
+		await window.press(.return)
+		#expect(await window.until(5) { !lesson.isFirstStep }, "Return again goes on")
+	}
+
 	/// The sample's To Budget and envelopes are the money in its accounts, as a real budget's would be.
 	@Test func theSampleAddsUp() {
 		let accounts = SampleBudget.accounts.reduce(0) { $0 + $1.balance }

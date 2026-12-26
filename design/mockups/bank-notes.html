@@ -145,7 +145,7 @@ const notes = [
 				+ [0, 874].map(y => rect(0, y, 1024, 150, c.ink) + turned(0, y + 75, 0, lace(1024, 42, 150, 5, c.engraving, 5))).join("") + rect(0, 158, 1024, 8, c.ink) + rect(0, 858, 1024, 8, c.ink)
 				+ (c.uv ? lamp(id + "l", 0.2) + thread(72, c.uv) : "")
 				+ oval(590, 546, 316, 316, c.center)
-				+ numeral("20", "engraved", 76, 44, 190, c.light, { edge: `stroke="${c.ink}" stroke-width="22" paint-order="stroke"` })
+				+ numeral("20", "engraved", 94, 50, 184, c.light, { edge: `stroke="${c.ink}" stroke-width="22" paint-order="stroke"` })
 				+ coin(590, 546, 588, "dollar", c.coin, c.face)
 				+ numeral("20", "engraved", 950, 786, 170, c.copper, { end: true, edge: `stroke="${c.face}" stroke-width="22" paint-order="stroke"` });
 		} },
@@ -187,7 +187,7 @@ const notes = [
 				+ [x - 398, x + 292].map(at => rect(at, y + 44, 106, 480, c.stone) + rect(at, y + 44, 106, 22, c.stoneDeep) + rect(at - 14, y + 6, 134, 38, c.stone, 'rx="6"') + [32, 68].map(off => rect(at + off, y + 90, 10, 400, c.stoneDeep)).join("")).join("")
 				+ range(5, i => { const angle = Math.PI + (i * 2 + 0.5) * step; return starAt(round(x + 345 * Math.cos(angle)), round(y + 345 * Math.sin(angle)), 1.2); })
 				+ (c.uv ? glowLine(`M${x + 292 * Math.cos(-1.5)} ${y + 292 * Math.sin(-1.5)}A292 292 0 0 1 ${x + 292} ${y + 10}`, "#5dff8f", 13) + fibres(c.uv, [2, 7, 9, 3, 1]) : "")
-				+ numeral("50", "plain", 66, 62, 158, c.numeral, { weight: 32 });
+				+ numeral("50", "plain", 100, 72, 150, c.numeral, { weight: 32 });
 		} },
 	{ id: "note-euro-rivers",
 		light: { land: "#e2574a", landDeep: "#c23a3c", hill: "#ee7d68", river: "#fde3d6", bank: "#f7b8a4", ripple: "#d8584e", back: "#12808f", wing: "#0c5f74", spark: "#6fd3d0", belly: "#f08a2c", bill: "#2b2230", white: "#fff6ec", numeral: "#fff1e6", face: "#fff3ea", ink: "#8f2430" },
@@ -298,7 +298,7 @@ const notes = [
 				+ (c.uv ? glowLine("M14 470C44 310 116 232 214 214C196 360 246 560 372 712C472 826 620 884 812 906", c.uv, 11) + glowLine("M146 420C158 540 214 700 330 830C420 926 560 976 720 990", c.uv, 9) + halo(disc(948, 640, 42), c.seal, 80) : "")
 				+ claw(94, 208, -50, 1.1) + claw(168, 138, -28, 1.2) + claw(262, 98, -8, 1.3) + claw(360, 106, 14, 1.3) + claw(440, 158, 38, 1.25) + claw(486, 232, 62, 1.05) + claw(386, 228, 110, 0.9) + claw(330, 286, 128, 0.8)
 				+ claw(800, 868, 0, 1) + claw(896, 850, -10, 1.15) + claw(988, 812, -20, 1.2)
-				+ numeral("1000", "engraved", 946, 52, 132, c.numeral, { end: true, squeeze: 0.84 });
+				+ numeral("1000", "engraved", 920, 58, 132, c.numeral, { end: true, squeeze: 0.84 });
 		} },
 	{ id: "note-yen-10000",
 		light: { paper: "#efe4cb", field: "#d3b58c", ink: "#6d4526", engraving: "#b08a5e", blank: "#f8f1de", foil: "#3f8fc9", foilMid: "#66acd9", foilLight: "#a9dcf0", blossom: "#e6a596", heart: "#a8523f", face: "#fbf5e6", numeral: "#a0522d", coin: "#6d4526" },
@@ -315,7 +315,7 @@ const notes = [
 				+ (c.uv ? [[306, 672, 118], [384, 752, 90], [912, 706, 104]].map(([x, y, r]) => `<g opacity="0.32">${halo(disc(x, y, r * 0.6), c.blossom, 80)}</g>`).join("") : "")
 				+ blossom(306, 672, 1.25, -12) + blossom(384, 752, 0.95, 20) + blossom(912, 706, 1.1, 8)
 				+ range(11, i => line(`M968 ${220 + i * 30}l70 -34`, c.ink, 8))
-				+ numeral("10000", "engraved", 946, 44, 124, c.numeral, { end: true, squeeze: 0.86, edge: `stroke="${c.paper}" stroke-width="20" paint-order="stroke"` });
+				+ numeral("10000", "engraved", 914, 52, 118, c.numeral, { end: true, squeeze: 0.86, edge: `stroke="${c.paper}" stroke-width="20" paint-order="stroke"` });
 		} },
 	{ id: "note-rupee-500",
 		light: { paper: "#f1efe0", stone: "#b9bd9c", sweep: "#8f9a78", ink: "#444c39", engraving: "#a3aa86", thread: "#17614a", threadLight: "#9fc6b2", green: "#1f7445", fort: "#6d755a", face: "#f3f1e2", coin: "#444c39" },

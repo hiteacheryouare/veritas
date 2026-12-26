@@ -60,12 +60,14 @@ final class TakeoverWindow {
 	}
 
 	enum Key {
-		case escape, `return`
+		case escape, `return`, space, down
 
 		var characters: String {
 			switch self {
 			case .escape: "\u{1b}"
 			case .return: "\r"
+			case .space: " "
+			case .down: "\u{F701}"
 			}
 		}
 
@@ -73,6 +75,8 @@ final class TakeoverWindow {
 			switch self {
 			case .escape: 53
 			case .return: 36
+			case .space: 49
+			case .down: 125
 			}
 		}
 	}

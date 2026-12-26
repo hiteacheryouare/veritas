@@ -317,11 +317,12 @@ Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `spa
 
 ## App icon picker
 
-Settings › Appearance, under the accent picker. Icons sit in named categories, each a small heading over a grid of 40 pt tiles. Names here are placeholders; the content-writer writes them.
+Settings › Appearance, under the accent picker. Icons sit in named categories, each a small heading over a grid of 40 pt tiles. 
 
 ```
 │ App icon                                                          │ body, the row's title
-│                                                                   │ 12
+│ [The Dock shows this icon while Veritas is open…]                 │ caption
+│                                                                   │ 16
 │ Veritas                                                           │ caption, text-secondary
 │ ▢ ▢                                                               │ 40 tiles, 12 apart
 │                                                                   │ 16
@@ -334,10 +335,9 @@ Settings › Appearance, under the accent picker. Icons sit in named categories,
 │ Bank notes                                                        │
 │ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢                                                   │ wraps at the pane's width
 │ ▢ ▢ ▢ ▢ ▢                                                         │
-│                                                                   │ 12
+│                                                                   │ 24
 │ [Name of the chosen icon]                                         │ body
 │ [What it is based on]                                             │ caption, bank notes only
-│ [The Dock shows this icon while Veritas is open…]                 │ caption, as shipped
 ```
 
 | Category | Icons, in order | What belongs here |
