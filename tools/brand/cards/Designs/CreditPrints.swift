@@ -1,7 +1,7 @@
 import CoreGraphics
 
 enum CreditPrintCards {
-	static let all = [lattice, double, sediment, eureka, mercury, canyon, leaded, stardust, exposure, blocks, sherwood, floorPlan, oneLine, windfall]
+	static let all = [lattice, double, sediment, eureka, beads, canyon, leaded, stardust, exposure, blocks, forest, floorPlan, oneLine, windfall]
 
 	/// Eight ellipses woven into one flower, in foil. Every ribbon goes over one neighbor and under the next.
 	static let lattice = CardDesign("lattice", "Lattice", .credit, focus: (428, 182, 1.5), [
@@ -97,7 +97,7 @@ enum CreditPrintCards {
 	}
 
 	/// Sheets of fine lines folding over one another, like rock laid down and bent. Something is still in there.
-	static let sediment = CardDesign("sediment", "Sediment", .credit, focus: (330, 170, 2.6), [
+	static let sediment = CardDesign("sediment", "Deep time", .credit, focus: (330, 170, 2.6), [
 		CardColorway("Basalt", ground: 0x171a21, shade: 0x2c313d, line: 0x737c8d, ink: 0x05060a, light: 0xf1f3f7, main: 0xb7bfcc, second: 0x7d8798, third: 0xd9b27c, glow: 0xffd98a, spark: 0x8af0ff),
 		CardColorway("Sandstone", ground: 0x7a3a22, shade: 0x8e4a2e, line: 0xc98a62, ink: 0x32140a, light: 0xffe9d2, main: 0xf0bd92, second: 0xd98f62, third: 0xffd9a0, glow: 0xffe0a0, spark: 0x9dffe0),
 		CardColorway("Blue schist", ground: 0x15304a, shade: 0x1d3f5f, line: 0x5f8fb8, ink: 0x07131f, light: 0xeaf6ff, main: 0xa9cdea, second: 0x6d9dc4, third: 0xd8e9a8, glow: 0xb9f4ff, spark: 0xffc98a)
@@ -179,7 +179,7 @@ enum CreditPrintCards {
 	}
 
 	/// Liquid metal, pulled into beads by its own weight. At night the beads find their orbits.
-	static let mercury = CardDesign("mercury", "Mercury", .credit, focus: (428, 196, 1.6), [
+	static let beads = CardDesign("beads", "Living silver", .credit, focus: (428, 196, 1.6), [
 		CardColorway("Bluing", ground: 0x4a6076, shade: 0x3b4f63, line: 0x8fa6bb, ink: 0x0f1b28, light: 0xffffff, main: 0xc4d2de, second: 0x7f94a8, third: 0xe6f0f8, glow: 0xb9f0ff, spark: 0xffcf8a),
 		CardColorway("Molten", ground: 0x3a1712, shade: 0x521f17, line: 0xa85238, ink: 0x180605, light: 0xfff6e0, main: 0xffb35c, second: 0xc8502a, third: 0xffe3a6, glow: 0xffd06b, spark: 0xff8a7a),
 		CardColorway("Mint", ground: 0xbfe3d6, shade: 0xa6d3c4, line: 0x6fae9b, ink: 0x17352f, light: 0xffffff, main: 0xd9e8e6, second: 0x7fa39c, third: 0xf6fffc, glow: 0x9dffe0, spark: 0xffb8e4)
@@ -226,7 +226,7 @@ enum CreditPrintCards {
 	}
 
 	/// A canyon in cut paper: silver mesas, red walls, and one thin bright river at the bottom.
-	static let canyon = CardDesign("canyon", "Canyon", .credit, focus: (440, 210, 1.4), [
+	static let canyon = CardDesign("canyon", "Pay dirt", .credit, focus: (440, 210, 1.4), [
 		CardColorway("Red rock", ground: 0xd6d9dc, shade: 0xc0c5c9, line: 0xa3a9ae, ink: 0x3a0d10, light: 0xf6f7f8, main: 0xd3302f, second: 0x8e1a20, third: 0xffcd42, glow: 0xffe27a, spark: 0xff9a7a),
 		CardColorway("Blue hour", ground: 0xd9dfee, shade: 0xc2cbe2, line: 0x98a5c8, ink: 0x101a40, light: 0xf8faff, main: 0x3f62c4, second: 0x21367e, third: 0xffc36b, glow: 0xffd98a, spark: 0x9db8ff),
 		CardColorway("Moss", ground: 0xe3e2d2, shade: 0xcfcfba, line: 0xa9aa8e, ink: 0x16281c, light: 0xfbfaf0, main: 0x4f8a56, second: 0x24522f, third: 0xf7d65a, glow: 0xffee9a, spark: 0x9dffb0)
@@ -260,7 +260,7 @@ enum CreditPrintCards {
 	/// Leaded glass in big slanting panes. Turn the lamp on behind it.
 	static let leaded = CardDesign("leaded", "Leaded glass", .credit, focus: (470, 180, 1.5), [
 		CardColorway("Ruby", ground: 0xc8242f, shade: 0x9c1524, line: 0xf06a5a, ink: 0x17121a, light: 0xffe9dc, main: 0xe23a3a, second: 0x7d1022, third: 0x2c4f9e, glow: 0xff5a4a, spark: 0x6aa8ff),
-		CardColorway("Sapphire", ground: 0x2458b4, shade: 0x173f8c, line: 0x6fa2ec, ink: 0x10141f, light: 0xe6f4ff, main: 0x2f6fd6, second: 0x12306e, third: 0xd9a83a, glow: 0x5aa8ff, spark: 0xffd66b),
+		CardColorway("Lapis", ground: 0x2458b4, shade: 0x173f8c, line: 0x6fa2ec, ink: 0x10141f, light: 0xe6f4ff, main: 0x2f6fd6, second: 0x12306e, third: 0xd9a83a, glow: 0x5aa8ff, spark: 0xffd66b),
 		CardColorway("Bottle", ground: 0x2f7f56, shade: 0x1f6040, line: 0x86cf9e, ink: 0x111a15, light: 0xf2ffe6, main: 0x46a06a, second: 0x15492f, third: 0xe08a3c, glow: 0x6dffa0, spark: 0xffb86b)
 	]) { p, c in
 		p.paper(c.ink)
@@ -369,7 +369,7 @@ enum CreditPrintCards {
 	}
 
 	/// Cubes, until you see them the other way up.
-	static let blocks = CardDesign("blocks", "Building blocks", .credit, focus: (428, 190, 1.7), [
+	static let blocks = CardDesign("blocks", "Mix and match", .credit, focus: (428, 190, 1.7), [
 		CardColorway("Primary", ground: 0xeceef0, shade: 0xc9ced3, line: 0x9aa2a9, ink: 0x232a33, light: 0xffffff, main: 0xd63a3f, second: 0x2c4f9e, third: 0x8fb8e8, glow: 0xffe27a, spark: 0x8af0ff),
 		CardColorway("Terrazzo", ground: 0xf3e3d4, shade: 0xdcc0a8, line: 0xb48e72, ink: 0x3a2a24, light: 0xfffaf2, main: 0x2f8f86, second: 0xd8743c, third: 0xf0c56a, glow: 0xffe27a, spark: 0x9dffe0),
 		CardColorway("Graphite", ground: 0x4a5058, shade: 0x343940, line: 0x1f2328, ink: 0x101215, light: 0x7a828c, main: 0xe0b03c, second: 0x8f98a3, third: 0xd9dee4, glow: 0xffd66b, spark: 0x8ad8ff)
@@ -409,7 +409,7 @@ enum CreditPrintCards {
 	}
 
 	/// A gilded forest with an arrow through it. Look between the trees at night.
-	static let sherwood = CardDesign("sherwood", "Greenwood", .credit, focus: (428, 200, 1.4), [
+	static let forest = CardDesign("forest", "Merry men", .credit, focus: (428, 200, 1.4), [
 		CardColorway("Gilt", ground: 0x12382a, shade: 0x0b2a1f, line: 0x9c8340, ink: 0x05160f, light: 0xfdf0c0, main: 0xe6c25a, second: 0x1f5a41, third: 0xb8882c, glow: 0xffe27a, spark: 0x9dff8a),
 		CardColorway("Solid gold", ground: 0xe3bb54, shade: 0xcfa339, line: 0x8a6516, ink: 0x2f200a, light: 0xfff6d0, main: 0x4a3510, second: 0xf2d684, third: 0x7a5716, glow: 0xffe98a, spark: 0x9dffb0),
 		CardColorway("Black tie", ground: 0x17171a, shade: 0x0e0e10, line: 0x7d7460, ink: 0x050506, light: 0xfff4d6, main: 0xdcbf7a, second: 0x2a2a30, third: 0x9a7d3e, glow: 0xffe27a, spark: 0xff9a7a)
@@ -455,7 +455,7 @@ enum CreditPrintCards {
 	}
 
 	/// A small apartment, drawn to scale. At night you can see who is up.
-	static let floorPlan = CardDesign("floor-plan", "Floor plan", .credit, focus: (350, 196, 1.5), [
+	static let floorPlan = CardDesign("floor-plan", "First of the month", .credit, focus: (350, 196, 1.5), [
 		CardColorway("Blueprint", ground: 0x1d4f94, shade: 0x2a60a8, line: 0x6d9ad4, ink: 0x0b2a58, light: 0xf4f9ff, main: 0xf4f9ff, second: 0xa8c8ee, third: 0xffc94a, glow: 0xffe27a, spark: 0x8af0ff),
 		CardColorway("Black line", ground: 0xf6f3ea, shade: 0xe8e3d4, line: 0xb8b09a, ink: 0x1c1e22, light: 0x1c1e22, main: 0x1c1e22, second: 0x6a6c70, third: 0xd8573c, glow: 0xffe27a, spark: 0x8af0ff),
 		CardColorway("Sepia", ground: 0x5a3a26, shade: 0x6a4730, line: 0xa88464, ink: 0x2a180e, light: 0xfff2e0, main: 0xfff2e0, second: 0xdcb896, third: 0xf0b050, glow: 0xffe0a0, spark: 0x9dffe0)
@@ -502,7 +502,7 @@ enum CreditPrintCards {
 	}
 
 	/// One line that never lifts: out over the water, past the boat, up the mountain and around the sun.
-	static let oneLine = CardDesign("one-line", "One line", .credit, focus: (560, 180, 1.5), [
+	static let oneLine = CardDesign("one-line", "Late checkout", .credit, focus: (560, 180, 1.5), [
 		CardColorway("Navy", ground: 0x14264a, shade: 0x22396a, line: 0x4a669c, ink: 0x081226, light: 0xffffff, main: 0xff9a76, second: 0x6d8ac0, third: 0xffd98a, glow: 0xffb89a, spark: 0x8af0ff),
 		CardColorway("Linen", ground: 0xf3ecdf, shade: 0xe2d8c4, line: 0xbfb296, ink: 0x2b2a33, light: 0xffffff, main: 0x24506e, second: 0x9aa89c, third: 0xe0803c, glow: 0xffe27a, spark: 0x8af0ff),
 		CardColorway("Fig", ground: 0x4a2440, shade: 0x5c3050, line: 0x8f5c80, ink: 0x1e0c1a, light: 0xfff4f8, main: 0xf6c9a0, second: 0xa8779a, third: 0xffd98a, glow: 0xffe0b8, spark: 0x9dffe0)
@@ -540,10 +540,13 @@ enum CreditPrintCards {
 		p.stipple(CGRect(x: 0, y: 0, width: 856, height: 540), count: 5200, seed: 9, sizes: 0.7...1.7, c.light, p.isDark ? 0.16 : 0.42) { _ in 1 }
 		p.stipple(CGRect(x: 0, y: 0, width: 856, height: 540), count: 3600, seed: 10, sizes: 0.7...1.5, c.ink, p.isDark ? 0.4 : 0.13) { _ in 1 }
 		guard p.isDark else { return }
-		p.at(428, 206, turn: 12) {
+		p.at(432, 216, turn: 12) {
 			p.glowLine("M0 -84C22 -84 30 -58 36 -30C44 0 74 18 74 58C74 100 40 118 0 118S-74 100 -74 58C-74 18 -44 0 -36 -30C-30 -58 -22 -84 0 -84Z", c.glow, 4)
-			p.glowLine("M0 -84C-2 -104 6 -118 18 -126", c.glow, 4); p.glowLine("M6 -104C24 -128 56 -126 70 -112C54 -94 24 -90 6 -104ZM6 -104C28 -110 46 -112 70 -112", c.spark, 2.8)
+			p.glowLine("M0 -84C-2 -100 4 -112 14 -120", c.glow, 5)
 			p.glowLine("M-50 60C-50 82 -36 94 -20 98", c.glow, 2.6)
+		}
+		for (x, top, length) in [(356, 62, 62), (392, 30, 40), (478, 22, 34), (512, 58, 66)] as [(CGFloat, CGFloat, CGFloat)] {
+			p.glowLine("M\(x) \(top)V\(top + length)", c.spark, 2.8)
 		}
 	}
 }

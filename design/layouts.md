@@ -1331,7 +1331,7 @@ A card isn't always an account, and the page doesn't make anyone learn that. Eac
 - **Toolbar:** `primary` [Add Card]. ⋯ holds [Change Card Password…] once there is one, [Lock Card Details] while unlocked, and [Show Used Up].
 - **States:** loading shows each section's faces with empty strips. When figures can't load, the page is the standard error state. Read-only: everything that writes is disabled and Show and Copy still work.
 
-**Empty.** Three cards fanned out by hand, 232 wide and turned −13°, 0° and 13° (Tortoise, Coffee, Harbor lines, art only), then a title, one line and [Add Card]. The fan is still. Three cards from the picker, so the first thing someone sees is what they can have. Someone with a credit card account never sees this page: that card is already here.
+**Empty.** Three cards fanned out by hand, 232 wide and turned −13°, 0° and 13° (`tortoise`, `coffee` and `harbor`, art only), then a title, one line and [Add Card]. The fan is still. Three cards from the picker, so the first thing someone sees is what they can have. Someone with a credit card account never sees this page: that card is already here.
 
 ### Working with a card
 
@@ -1385,7 +1385,7 @@ Gift cards and tracked transit cards. The header is one card surface in place of
 ```
 
 - **Under 900 of content** the art is 200 and the rows go under the figure in the same column. At 927 × 560 the header is about 260 tall and three rows of the table show.
-- The art is a button: [Change Design…]. The envelope's name is an `accentLink` to it in the budget. [On] opens [Edit Card…] at that row.
+- The art is a button: [Change Design…]. Pressing and holding it is the lamp, below. The envelope's name is an `accentLink` to it in the budget. [On] opens [Edit Card…] at that row.
 - With no card envelope the line under the figure says so and links to [Edit Card…].
 - **The caption under a row** says what the budget did (GC-2.2): from, to and how much, and when that is less than the row, that too. Nothing moved, no line. It is `text-secondary` and it isn't a control. A row and its budget move are one undo.
 - Cleared and uncleared are in Details under the figure. Details starts open for someone experienced.
@@ -1474,6 +1474,19 @@ When the person's own action brings a gift card to exactly 0 across all its rows
 - **Coming back:** a refund on a put-away card brings it back in the same step, and the toast or the import review says so (GC-7.5).
 - A picture someone added has no other form. It rises 2 pt and settles, and the notice comes as usual.
 
+### Holding the lamp
+
+Press and hold the art on a card's own page and you are holding the lamp over it. Ryan asked for it on 2026-12-26. It works on the register's header card and on the face in Card details, and nowhere else: on the Wallet page a press is a click or the start of a drag.
+
+- **With the pointer:** after 300 ms still down, a soft round pool of light opens under the pointer. Inside it the card is in its other form: the lamp form in light mode, the day form in dark. It follows the pointer while the button is down, stays inside the card, and closes on release. Its radius is 0.32 of the card's width.
+- **A click is still a click.** Released before 300 ms, it does what the art's button does ([Change Design…]). Once the lamp is on, letting go does nothing else. Moving out of the card keeps the pool at the nearest edge. Esc puts it out.
+- **With the keyboard:** the art takes focus as a button. Space held for 300 ms lights the whole card from its middle, since there is no pointer to follow. Letting go puts it out. A short Space or Return opens the picker.
+- **Without holding:** the card's ⋯ has [Turn On the Lamp], which lights the whole card and becomes [Turn Off the Lamp]. It goes off when you leave the page. It is there for anyone who can't hold a key or a button, and it is the only place the page says there is a lamp.
+- **VoiceOver:** the art is a button labeled with the design's name, with [Turn On the Lamp] and [Turn Off the Lamp] as actions. Turning it on announces what the lamp shows, one sentence for each design. The "Under the lamp" column in `card-art.md` is the source, and content-writer writes the sentences.
+- **Reduce Motion:** no pool. The whole card cross-fades to its other form, and back on release (`motion.md`).
+- **Not saved, not counted.** It changes nothing about the card, plays no sound and adds no undo.
+- **A picture someone added** has no other form, so holding does nothing and the ⋯ has no lamp item.
+
 ### The sidebar
 
 - Credit accounts stay in Credit, checking in Cash. One new group under Credit and above Investments holds open gift cards and tracked transit cards, with its subtotal. [Gift and transit cards]: it says exactly what is in it, and [Stored value] or [Prepaid] would need explaining. It shows once there is one.
@@ -1483,7 +1496,7 @@ When the person's own action brings a gift card to exactly 0 across all its rows
 ### Levels, words and access
 
 - **Newcomers** see one Explainer, on gift cards being money already set aside, and ⓘ on [Budget follows purchases] and [Count the money]. **Experienced** people get the same page with the register's Details open. Nothing else changes.
-- **VoiceOver:** the page is the summary's figures, then a group per kind with its count. The Used Up lane says expanded or collapsed. Reaching zero announces the notice and nothing about the lamp.
+- **VoiceOver:** the page is the summary's figures, then a group per kind with its count. The Used Up lane says expanded or collapsed. Reaching zero announces the notice and nothing about the lamp. The art's lamp actions are in Holding the lamp.
 - **Increase Contrast:** face edges in `edge-control`, the strip's text unchanged (14.58:1 at worst). **Reduce Transparency:** nothing on this page is glass but the toolbar. **Reduce Motion:** `motion.md`.
 - **Dynamic colors:** nothing on a face uses the accent. Focus, the primary and links do, as everywhere.
 - **Menu bar:** Transactions gains [Add Card…], [Record a Purchase…], [Reload…] and [Update Balance…], enabled with a card open or focused.

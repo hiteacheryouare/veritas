@@ -4,7 +4,7 @@ enum TransitPrintCards {
 	static let all = [skyline, elevated, platform, kite]
 
 	/// The skyline cut in inline lines on black, over a river of barcode stripes. After dark, dinner is on its way home.
-	static let skyline = CardDesign("skyline", "Skyline", .transit, focus: (240, 190, 1.7), [
+	static let skyline = CardDesign("skyline", "Omnibus", .transit, focus: (240, 190, 1.7), [
 		CardColorway("Tap", ground: 0x0c0c0f, shade: 0x1b1b21, line: 0x77777f, ink: 0x050507, light: 0xf8f8f4, main: 0xf8f8f4, second: 0xb9b9bd, third: 0xf0b323, glow: 0xffd84d, spark: 0x7df0ff),
 		CardColorway("Express", ground: 0x12316e, shade: 0x1b4290, line: 0x7fa5e0, ink: 0x08193e, light: 0xf6f8ff, main: 0xf6f8ff, second: 0xb9cbee, third: 0xf6b73c, glow: 0xffd84d, spark: 0x7dffd8),
 		CardColorway("Stoop", ground: 0x7c2f24, shade: 0x93402f, line: 0xd99a80, ink: 0x33100c, light: 0xfff4e6, main: 0xfff4e6, second: 0xf0c4a4, third: 0xf6c453, glow: 0xffe27a, spark: 0x8ff0d0)
@@ -76,9 +76,9 @@ enum TransitPrintCards {
 	}
 
 	/// Two inks on card stock, blue printed a hair off the gold. A train over the avenue, water tanks and a fire escape.
-	static let elevated = CardDesign("elevated", "Elevated", .transit, focus: (330, 200, 1.6), [
-		CardColorway("Swipe", ground: 0xf7b718, shade: 0xe99f0c, line: 0xc07a08, ink: 0x142f7a, light: 0xfff6d8, main: 0x1f47a8, second: 0x5f7fc6, third: 0xe2542f, glow: 0xffd84d, spark: 0x7de0ff),
-		CardColorway("Pink slip", ground: 0xf4b9c2, shade: 0xe79aa8, line: 0xc26a80, ink: 0x1c3a4a, light: 0xfff6f2, main: 0x1f6072, second: 0x5b96a2, third: 0xf0b323, glow: 0xffe27a, spark: 0x8ff5e2),
+	static let elevated = CardDesign("elevated", "Swipe again", .transit, focus: (330, 200, 1.6), [
+		CardColorway("Token", ground: 0xf7b718, shade: 0xe99f0c, line: 0xc07a08, ink: 0x142f7a, light: 0xfff6d8, main: 0x1f47a8, second: 0x5f7fc6, third: 0xe2542f, glow: 0xffd84d, spark: 0x7de0ff),
+		CardColorway("Bubblegum", ground: 0xf4b9c2, shade: 0xe79aa8, line: 0xc26a80, ink: 0x1c3a4a, light: 0xfff6f2, main: 0x1f6072, second: 0x5b96a2, third: 0xf0b323, glow: 0xffe27a, spark: 0x8ff5e2),
 		CardColorway("Overnight", ground: 0x9fd4c8, shade: 0x82c0b3, line: 0x4c9386, ink: 0x4a1d2c, light: 0xfbfff2, main: 0xa2333f, second: 0xcf7a72, third: 0xf2c14a, glow: 0xff9a7d, spark: 0xd8ff8a)
 	]) { p, c in
 		p.paper(c.ground, lamp: 0.3)
@@ -167,7 +167,7 @@ enum TransitPrintCards {
 	}
 
 	/// Hand-set tiles, like the pictures on the station walls. A new train pulls in, doors about to open.
-	static let platform = CardDesign("platform", "Platform", .transit, focus: (428, 200, 1.9), [
+	static let platform = CardDesign("platform", "Stand clear", .transit, focus: (428, 200, 1.9), [
 		CardColorway("Express", ground: 0xdfe5e4, shade: 0xc3cccc, line: 0x93a1a3, ink: 0x10151d, light: 0xf7f7f1, main: 0x2450a8, second: 0xb7c0c6, third: 0xf2b632, glow: 0xffe27a, spark: 0x7df0ff),
 		CardColorway("Local", ground: 0xe7e4d6, shade: 0xccc8b4, line: 0xa09a80, ink: 0x15140f, light: 0xfbf8ec, main: 0xc23a2a, second: 0xb9bcb6, third: 0xf0b62e, glow: 0xffd66b, spark: 0x9dffb0),
 		CardColorway("Crosstown", ground: 0xdfe8dc, shade: 0xc2d0be, line: 0x90a48c, ink: 0x101a14, light: 0xf6faf0, main: 0x2f7f4f, second: 0xb4c0b8, third: 0xf2bd3c, glow: 0xffe27a, spark: 0xff9ad0)

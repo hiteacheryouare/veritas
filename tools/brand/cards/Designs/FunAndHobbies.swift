@@ -134,7 +134,7 @@ enum FunAndHobbiesCards {
 
 	/// An arcade cabinet's panel. Three pixel prizes show up only in the dark.
 	static let games = CardDesign("games", "Games", .funAndHobbies, focus: (250, 170, 1.6), [
-		CardColorway("Cherry", ground: 0x2c6e8f, shade: 0x25607e, line: 0x7dbdd3, ink: 0x152a3a, main: 0xe04848, second: 0xf5c84b, third: 0xf0ead6, glow: 0xff5d8f, spark: 0x6dfff0),
+		CardColorway("Blue sky", ground: 0x2c6e8f, shade: 0x25607e, line: 0x7dbdd3, ink: 0x152a3a, main: 0xe04848, second: 0xf5c84b, third: 0xf0ead6, glow: 0xff5d8f, spark: 0x6dfff0),
 		CardColorway("Sherbet", ground: 0xf2a65e, shade: 0xe89548, line: 0xb8622a, ink: 0x33202a, main: 0x2f8f8a, second: 0xf6e3b0, third: 0xd9486b, glow: 0x5dffd0, spark: 0xffe14d),
 		CardColorway("Ink", ground: 0x3c3f4a, shade: 0x33353f, line: 0x9a9fae, ink: 0x17181e, main: 0xf0b63c, second: 0xe2604a, third: 0xe9e6dc, glow: 0xffd24d, spark: 0x7de0ff)
 	]) { p, c in

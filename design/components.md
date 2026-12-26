@@ -390,7 +390,7 @@ Thirteen notes. Each has its own layout, colors and motif, and the coin carries 
 
 ## Card face
 
-`CardFace(design:strip:size:)`. Ryan asked for it (2026-12-26). One card from a person's wallet: engraved art with a solid strip along the bottom that carries the words and the figure. `design/mockups/wallet.html` draws it, and `?show=states` puts every state on one page. The art is in `design/card-art.md`.
+`CardFace(design:strip:size:)`. Ryan asked for it (2026-12-26). One card from a person's wallet: art with a solid strip along the bottom that carries the words and the figure. `design/mockups/wallet.html` draws it, and `?show=states` puts every state on one page. The art is in `design/card-art.md`.
 
 ```
 ╭──────────────────────────────────────╮
@@ -462,7 +462,7 @@ A `large` takeover, titled [Choose a design]. It is the app icon picker's idea a
 │ │ the person's own card, │ │                                               │
 │ │ name and figure on it  │ │ Transit                                       │ caption, text-secondary
 │ ╰────────────────────────╯ │ ▭ ▭ ▭ ▭                                       │ four across, 12 apart
-│ Harbor lines               │ ▭ ▭ ▭ ▭                                       │
+│ One more nickel            │ ▭ ▭ ▭ ▭                                       │
 │ Daylight                   │ ▭                                             │
 │ ◐ ◐ ◐                      │ Everyday                                      │
 │ [ Use a Picture… ]         │ ▭ ▭ ▭ ▭                                       │ scrolls
@@ -474,7 +474,7 @@ A `large` takeover, titled [Choose a design]. It is the app icon picker's idea a
 - The preview is the real card, so the person sees their own name and figure on it. Under it: the design's name in body semibold, the colorway in body `text-secondary`, and a 28 pt swatch per colorway split into its two main colors, ringed like the accent picker's.
 - **Tiles** are `CardFace(.art)`. The chosen one has the 2 pt ring, 2 pt outside. Picking a design keeps the colorway's place in the list when the new design has one there. Tiles show the first colorway.
 - **Order:** the category that suits the kind comes first. Gift opens on Food and drink, credit on Credit, debit on Everyday, transit on Transit. The rest follow in catalogue order, and Patterns is always last. It scrolls to the chosen design.
-- **Search** looks in names, categories and a short word list per design (train, bird, cat, lines). Nothing found: the empty line from `SearchField`.
+- **Search** looks in names, categories and a short word list per design. Most names are a nod and not a label, so the list carries the plain words: what is drawn (train, bird, cat, lines), how it is made (pixels, foil, tile) and the place, when it is one. Nothing found: the empty line from `SearchField`.
 - **Keyboard:** search, tiles, colors, Use a Picture… and the footer are one Tab stop each. Arrows move among the tiles and across headings as in the app icon picker. Moving only moves focus; Space chooses; Return is the footer's primary.
 - **VoiceOver:** each category is a group. A tile reads its name, "selected", and its place in its category.
 - In the smallest window it is 512 tall and still 800 wide, so tiles stay four across.

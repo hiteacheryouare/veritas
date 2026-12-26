@@ -159,7 +159,8 @@ Goal reached, the closing run over `duration-goal-reached` (`GoalClosingRun`): a
 - **Hover** rises 2 pt with `settle`; pressing returns it with `press`. The ⋯ fades in over `instant`. Moving along a row of cards never queues: each one starts from where it is.
 - **Reorder, Put Away and Bring Back** move faces with `settle`. A card on its way to a closed Used Up lane shrinks to nothing at the lane's title.
 - **Changing a design** cross-fades the preview over `fast`, art and strip together. The strip's words don't move.
-- **Reaching zero, the lamp:** the card's other form is drawn over it behind a mask, a soft band about a quarter of the card wide, leaning 10°, that crosses from left to right once over `duration-goal-reached` with an ease in and out. Both pictures come from the cache before it starts. The mask is the one soft edge in the Wallet and it is gone when the second is up. The notice folds in as the band leaves the card.
+- **Reaching zero, the lamp:** the card's other form is drawn over it behind a mask, a soft band about a quarter of the card wide, leaning 10°, that crosses from left to right once over `duration-goal-reached` with an ease in and out. Both pictures come from the cache before it starts. It is gone when the second is up. The notice folds in as the band leaves the card.
+- **Holding the lamp:** the same two pictures and a round soft mask, 0.32 of the card's width in radius with the last third of that fading out. It opens from nothing over `settle` once the press has lasted 300 ms, follows the pointer with no lag, and closes over `fast` on release. From Space or the menu it opens from the card's middle until it covers the card, over `sheet`. Nothing pulses or drifts while it is held. These two masks are the only soft edges in the Wallet's motion.
 
 ### Seasonal layers
 
@@ -373,6 +374,7 @@ Per item, under B:
 | Celebration burst | `duration-confetti` | Nothing drawn |
 | Card hover | Rises 2 pt, shadow deepens | Shadow only, at once |
 | The lamp over a used-up card | One pass over `duration-goal-reached` | Nothing drawn; the notice fades in |
+| Holding the lamp | A pool of light that follows the pointer | The whole card cross-fades over `fast`, and back on release |
 | Seasonal layers | Snow, leaves, fireworks | Still layer or nothing |
 | Sidebar drag reorder | `settle` | Instant |
 

@@ -4,7 +4,7 @@ enum EverydayCards {
 	static let all = [kingfisher, openRoad, furrows, mainStreet, tortoise, windowsill, paperPlane]
 
 	/// Bold blue, and the bird that matches it.
-	static let kingfisher = CardDesign("kingfisher", "Kingfisher", .everyday, focus: (330, 170, 1.9), [
+	static let kingfisher = CardDesign("kingfisher", "Halcyon days", .everyday, focus: (330, 170, 1.9), [
 		CardColorway("Blue", ground: 0x1c5fa8, shade: 0x2a72bd, line: 0x6fb0e4, ink: 0x0b2344, light: 0xf8fbfd, main: 0x1fa3cf, second: 0xee7f3b, third: 0xf8d9a0, glow: 0x5df0ff, spark: 0xffb35a),
 		CardColorway("Reed", ground: 0x9fc6a0, shade: 0x8ab98f, line: 0x4f8a63, ink: 0x18332a, light: 0xfbfdf4, main: 0x1f7fa8, second: 0xe8743a, third: 0xf7e0a8, glow: 0x7dfff0, spark: 0xffc35a),
 		CardColorway("Sunrise", ground: 0xf7cfa3, shade: 0xf2bd8a, line: 0xd48f5c, ink: 0x2c2440, light: 0xfffaf0, main: 0x2a7fb5, second: 0xdd5b38, third: 0xfdf0d2, glow: 0x6dd8ff, spark: 0xff9a7d)
@@ -54,7 +54,7 @@ enum EverydayCards {
 	}
 
 	/// A red pickup on a county road with the sun going down behind the wheat.
-	static let openRoad = CardDesign("open-road", "County road", .everyday, focus: (470, 240, 1.6), [
+	static let openRoad = CardDesign("open-road", "Old stage road", .everyday, focus: (470, 240, 1.6), [
 		CardColorway("Harvest", ground: 0xf6cf57, shade: 0xf0bd36, line: 0xd1932a, ink: 0x3a1418, light: 0xfff9e8, main: 0xc62f2f, second: 0xe07a2c, third: 0xfbe7a3, glow: 0xffe14d, spark: 0xff7a5d),
 		CardColorway("Blue hour", ground: 0x4a86a8, shade: 0x3d7596, line: 0x8fc0d6, ink: 0x14283a, light: 0xfbf8ee, main: 0xe2a23a, second: 0x2d5c78, third: 0xf6e3b5, glow: 0xffe27a, spark: 0x7dfcff),
 		CardColorway("Clover", ground: 0xcfe2a6, shade: 0xbcd58a, line: 0x86a854, ink: 0x1f3320, light: 0xfdfef2, main: 0x2f7f8a, second: 0x6f9a48, third: 0xf6ebb8, glow: 0xfff08a, spark: 0xff9ad0)
@@ -241,7 +241,7 @@ enum EverydayCards {
 	}
 
 	/// Tortoiseshell, with the tortoise still in it.
-	static let tortoise = CardDesign("tortoise", "Tortoise", .everyday, focus: (420, 196, 1.7), [
+	static let tortoise = CardDesign("tortoise", "Slow and steady", .everyday, focus: (420, 196, 1.7), [
 		CardColorway("Amber", ground: 0xe9a24a, shade: 0xdb8a30, line: 0xa85a1c, ink: 0x2c1710, light: 0xfdf0d2, main: 0x7a3a1a, second: 0x7f9a52, third: 0xf6c976, glow: 0xffc24d, spark: 0x9dff7a),
 		CardColorway("Moss", ground: 0xb9c58a, shade: 0xa6b572, line: 0x6d7f45, ink: 0x1e2a18, light: 0xfbfbe8, main: 0x4c6330, second: 0xd08a48, third: 0xe6e2a6, glow: 0xd8ff5a, spark: 0xffb35a),
 		CardColorway("Tide", ground: 0x8fcfcb, shade: 0x77c0bd, line: 0x3f8a90, ink: 0x12313c, light: 0xf6fdf8, main: 0x22627a, second: 0xe9a36a, third: 0xcfeee0, glow: 0x6dfff0, spark: 0xffc36d)
@@ -352,7 +352,7 @@ enum EverydayCards {
 	}
 
 	/// One loud color and one paper plane.
-	static let paperPlane = CardDesign("paper-plane", "Paper plane", .everyday, focus: (590, 150, 1.8), [
+	static let paperPlane = CardDesign("paper-plane", "Airmail", .everyday, focus: (590, 150, 1.8), [
 		CardColorway("Clear sky", ground: 0x3fb2f0, shade: 0x2fa3e4, line: 0xa5e0ff, ink: 0x0c2a4a, light: 0xffffff, main: 0xdaf1ff, second: 0x1c6fb8, third: 0xffc94a, glow: 0xffe27a, spark: 0x7dfcff),
 		CardColorway("Lime", ground: 0xc6e94f, shade: 0xb8dd3c, line: 0x86aa22, ink: 0x1f2d12, light: 0xfffff2, main: 0xe9f7b4, second: 0x7fa31c, third: 0xff7d5a, glow: 0xf6ff8a, spark: 0xff9ad8),
 		CardColorway("Grape", ground: 0x6d4bd1, shade: 0x6040c2, line: 0xa68ff0, ink: 0x1d1242, light: 0xfdfaff, main: 0xd9cdfb, second: 0x4a2fa6, third: 0xffb84d, glow: 0xffe27a, spark: 0x7dffd0)

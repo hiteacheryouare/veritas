@@ -2,6 +2,6 @@
 public enum CardDesigns {
 	public static let all: [CardDesign] = [
 		FoodAndDrinkCards.all, FunAndHobbiesCards.all, ShoppingCards.all, OccasionCards.all,
-		EverydayCards.all, CreditCards.all, CreditPrintCards.all, TransitPrintCards.all, TransitCards.all, PatternCards.all
+		EverydayCards.all, CreditCards.all, CreditPrintCards.all, TransitCards.all, TransitPrintCards.all, PatternCards.all
 	].flatMap(\.self)
 }

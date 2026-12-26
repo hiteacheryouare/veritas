@@ -118,6 +118,9 @@ td small { display: block; color: var(--color-text-secondary); font-size: var(--
 .lamp { mask: linear-gradient(100deg, transparent 38%, #000 46% 54%, transparent 62%) no-repeat 180% 0 / 300% 100%; animation: lamp 1s cubic-bezier(0.4, 0, 0.2, 1) both; }
 @keyframes lamp { from { mask-position: 180% 0; } to { mask-position: -80% 0; } }
 @media (prefers-reduced-motion: reduce) { .lamp { display: none; } }
+.pool { opacity: 0; mask: radial-gradient(circle at var(--x, 50%) var(--y, 50%), #000 calc(var(--r, 0) * 0.67), transparent var(--r, 0)); }
+.pool.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .pool { mask: none; transition: opacity 150ms; } }
 .notice { display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-radius: var(--radius-section); background: var(--color-success-wash); box-shadow: 0 0 0 1px var(--color-success-edge); }
 .notice svg { color: var(--color-success-ink); }
 .notice b { font-weight: var(--weight-semibold); }
@@ -146,7 +149,7 @@ const cards = {
 	],
 	'Credit cards': [
 		{ name: 'Travel card', design: 'night-flight', figure: '612.33', word: 'owed', line: '•••• 2206' },
-		{ name: 'Everyday card', design: 'heron', figure: '0.00', word: 'nothing owed', line: '•••• 7750' },
+		{ name: 'Everyday card', design: 'truth', figure: '0.00', word: 'nothing owed', line: '•••• 7750' },
 		{ name: 'Kitchen card', design: 'copper', figure: '84.20', word: 'owed', line: '•••• 1184' }
 	],
 	'Debit cards': [
@@ -187,7 +190,7 @@ const sidebar = (theme) => {
 		<div class="account-group"><span>Cash</span><span class="fig">10,552.18</span></div>
 		${row('Checking', '2,140.18', letter('C'), show === 'account')}${row('Savings', '8,412.00', letter('S'))}
 		${show === 'empty' ? '' : `<div class="account-group"><span>Credit</span><span class="fig">−696.53</span></div>
-			${row('Travel card', '−612.33', mini('night-flight', theme))}${row('Kitchen card', '−84.20', mini('copper', theme))}${row('Everyday card', '0.00', mini('heron', theme))}`}
+			${row('Travel card', '−612.33', mini('night-flight', theme))}${row('Kitchen card', '−84.20', mini('copper', theme))}${row('Everyday card', '0.00', mini('truth', theme))}`}
 		${show === 'empty' ? '' : `<div class="account-group"><span>Gift and transit cards</span><span class="fig">${['zero', 'putaway'].includes(show) ? '155.45' : '173.85'}</span></div>${gifts}${row('City trips', '23.60', mini('lakefront', theme))}`}
 		<div class="sidebar-spacer"></div><a class="nav-item">${ic('settings')}Settings</a>`;
 };
@@ -215,7 +218,7 @@ const views = {
 		if (zero) rows.unshift(['Dec 26', 'Corner Coffee', 'Dining Out', '−18.40', '0.00', '18.40 moved from Gift cards to Dining Out']);
 		return bar('Corner Coffee', `<button class="button">···</button><button class="button">Add Money…</button><button class="button primary">Record a Purchase…</button>`) + `<div class="content"><div class="stack" style="gap:var(--space-5)">
 			${zero ? `<div class="notice">${ic('check')}<div style="flex:1"><b>You used all of it.</b> Put the card away and it moves to Used Up.</div><button class="button small">Put Away…</button><span style="color:var(--color-text-secondary);font-size:17px">×</span></div>` : ''}
-			<div class="surface head"><div>${face(card, theme, 'art').replace('</div>', zero ? `<img class="lamp" src="wallet-art/coffee-${theme === 'dark' ? 'light' : 'dark'}.png" alt=""></div>` : '</div>')}</div>
+			<div class="surface head"><div>${face(card, theme, 'art').replace('</div>', `<img class="${zero ? 'lamp' : 'pool'}" src="wallet-art/${card.design}-${theme === 'dark' ? 'light' : 'dark'}.png" alt=""></div>`)}</div>
 				<div><div class="label">Left on this card</div><div class="fig lead">${card.figure}</div><div class="label" style="margin-top:6px">Purchases take their budget from <span class="link">Gift cards</span></div></div>
 				<div class="rows"><div><span>Number</span><span class="fig">••••••••</span><span class="link">Show</span><span class="link">Copy</span></div><div><span>PIN</span><span class="fig">••••••••</span><span class="link">Show</span><span class="link">Copy</span></div><div><span>Expires</span><span>Aug 2028</span></div><div><span>Budget follows purchases</span><span class="link">On</span></div></div></div>
 			<div class="surface"><div class="finder"><div class="search">${ic("search")}Search this card</div></div><table><tr><th>Date</th><th>Payee</th><th>Envelope</th><th>Amount</th><th>Balance</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}${r[5] ? `<small>${r[5]}</small>` : ''}</td><td>${r[2]}</td><td class="fig">${r[3]}</td><td class="fig">${r[4]}</td></tr>`).join('')}</table></div></div></div>`;
@@ -250,15 +253,15 @@ const kinds = (on) => `<div class="segmented" style="justify-self:start">${['Gif
 const top3 = (theme, design, name, figure, word, line, look) => `<div style="display:grid;grid-template-columns:240px 1fr;gap:20px;align-items:center">${face({ design, name, figure, word, line }, theme)}<div style="display:grid;gap:12px;justify-items:start"><button class="button">Change Design…</button><p>${look}</p></div></div>`;
 const dialogs = {
 	addgift: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Gift')}${top3(theme, 'coffee', 'Corner Coffee', '30.00', 'left', 'Added today', 'Coffee, Espresso')}<div class="form">${row('Name', field('Corner Coffee<span class="caret"></span>', 'focused'))}${row('Balance', field('30.00', 'fig'))}${row('Where it came from', popup('Received as a gift'))}${row('Set aside in', popup('Gift cards'), 'Spending on the card moves budget from here.')}${row('Number', field('0000 1111 2222 4417', 'fig'))}${row('PIN', field('0123', 'fig'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
-	adddebit: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Debit')}${top3(theme, 'kingfisher', 'Checking card', '2,140.18', 'in Checking', '•••• 5521', 'Kingfisher, Blue')}<div class="form">${row('Account', popup('Checking'), 'The card shows this account’s balance.')}${row('Name', field('Checking card<span class="caret"></span>', 'focused'))}${row('Last four digits', field('5521', 'fig'))}${row('Name on card', field('Optional'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
-	addtransit: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Transit')}${top3(theme, 'harbor', 'Commute', '', '', 'Counted when you load it', 'Harbor lines, Daylight')}<div class="form">${row('Name', field('Commute<span class="caret"></span>', 'focused'))}${row('Count the money', '<div class="segmented"><button aria-pressed="true">When I load it</button><button>As I ride</button></div>', 'A load is spent the day you make it. There is no balance to keep up.')}${row('Usual envelope', popup('Getting Around'))}${row('Number', field('Optional'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
+	adddebit: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Debit')}${top3(theme, 'kingfisher', 'Checking card', '2,140.18', 'in Checking', '•••• 5521', 'Halcyon days, Blue')}<div class="form">${row('Account', popup('Checking'), 'The card shows this account’s balance.')}${row('Name', field('Checking card<span class="caret"></span>', 'focused'))}${row('Last four digits', field('5521', 'fig'))}${row('Name on card', field('Optional'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
+	addtransit: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Transit')}${top3(theme, 'harbor', 'Commute', '', '', 'Counted when you load it', 'One more nickel, Daylight')}<div class="form">${row('Name', field('Commute<span class="caret"></span>', 'focused'))}${row('Count the money', '<div class="segmented"><button aria-pressed="true">When I load it</button><button>As I ride</button></div>', 'A load is spent the day you make it. There is no balance to keep up.')}${row('Usual envelope', popup('Getting Around'))}${row('Number', field('Optional'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
 	picker: (theme) => {
 		const heads = { transit: 'Transit', everyday: 'Everyday', credit: 'Credit' };
 		const groups = Object.entries(heads).map(([id, title]) => `<h3>${title}</h3><div class="tiles">${Object.keys(strips).filter((k) => strips[k].category === id).map((k) => face({ design: k }, theme, `art${k === 'harbor' ? ' aimed' : ''}`)).join('')}</div>`).join('');
-		return dialog(800, 'Choose a design', `<div class="picker"><div class="left">${face({ design: 'harbor', name: 'Commute', line: 'Counted when you load it' }, theme)}<div><b>Harbor lines</b><p>Daylight</p></div><div class="dots">${strips['harbor'].grounds.map((g, i) => `<i class="${i ? '' : 'on'}" style="--a:${g[0]};--b:${g[1]}"></i>`).join('')}</div><button class="button" style="justify-self:start;margin-top:8px">Use a Picture…</button></div><div class="right"><div class="search" style="width:100%">${ic('search')}Search designs</div>${groups}</div></div>`, go('Use This Design'), 'height:540px');
+		return dialog(800, 'Choose a design', `<div class="picker"><div class="left">${face({ design: 'harbor', name: 'Commute', line: 'Counted when you load it' }, theme)}<div><b>One more nickel</b><p>Daylight</p></div><div class="dots">${strips['harbor'].grounds.map((g, i) => `<i class="${i ? '' : 'on'}" style="--a:${g[0]};--b:${g[1]}"></i>`).join('')}</div><button class="button" style="justify-self:start;margin-top:8px">Use a Picture…</button></div><div class="right"><div class="search" style="width:100%">${ic('search')}Search designs</div>${groups}</div></div>`, go('Use This Design'), 'height:540px');
 	},
 	crop: (theme) => dialog(560, 'Place your picture', `<div class="body"><div class="crop">${face({ design: 'pets', name: 'Pet shop', figure: '40.00', word: 'left', line: 'Added today' }, theme)}</div><div style="display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center"><span>Zoom</span><div class="slider"><i></i></div><button class="button" style="height:28px">Center</button></div><p>Drag the picture to move it. The strip stays solid so you can read the card.</p></div>`, go('Use Picture')),
-	addcredit: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Credit')}${top3(theme, 'mended', 'Second travel card', '612.33', 'owed', '•••• 9034', 'Mended, Black')}<div class="form">${row('Account', popup('Travel card'), 'Both cards show what you owe on this account.')}${row('Name', field('Second travel card<span class="caret"></span>', 'focused'))}${row('Last four digits', field('9034', 'fig'))}${row('Name on card', field('Optional'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
+	addcredit: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Credit')}${top3(theme, 'mended', 'Second travel card', '612.33', 'owed', '•••• 9034', 'Golden repair, Black')}<div class="form">${row('Account', popup('Travel card'), 'Both cards show what you owe on this account.')}${row('Name', field('Second travel card<span class="caret"></span>', 'focused'))}${row('Last four digits', field('9034', 'fig'))}${row('Name on card', field('Optional'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
 	purchase: () => dialog(560, 'Record a purchase', `<div class="body"><div class="form">${row('Paid with', field('Corner Coffee, 18.40 left', 'readonly'))}${row('Where', field('Corner Coffee'))}${row('Amount', field('24.00<span class="caret"></span>', 'fig focused'))}${row('Envelope', popup('Dining Out'), '18.40 of its budget comes from Gift cards.')}${row('Date', popup('Today'))}</div><div class="check"><svg class="icon" style="color:var(--color-warning-ink)"><use href="#i-over"/></svg><p style="color:var(--color-text-primary)">The card is 5.60 short.</p></div><div class="form">${row('Pay the other 5.60 with', popup('Checking'))}</div></div>`, go('Record Purchase')),
 	addmoney: () => dialog(440, 'Add money', `<div class="body"><div class="form">${row('Amount', field('20.00<span class="caret"></span>', 'fig focused'))}${row('Where it came from', popup('I bought it'))}${row('Paid from', popup('Checking'))}${row('Fee', field('Optional'))}${row('Date', popup('Today'))}</div><p>This moves 20.00 from Checking to the card. It counts as spent when you use it.</p></div>`, go('Add Money')),
 	changepassword: () => dialog(440, 'Change the card password', `<div class="body"><div class="form">${row('Current password', field('••••••••••<span class="caret"></span>', 'focused'))}${row('New password', field('••••••••••••'))}${row('Again', field('••••••••••••'))}</div><p>Every number and PIN in this budget is locked with the new password. Older backups keep the old one.</p></div>`, go('Change Password')),
@@ -281,6 +284,16 @@ const draw = (stage) => {
 };
 document.querySelector('.views').innerHTML = [...Object.keys(views), ...Object.keys(dialogs)].map((v) => `<a class="${v === show ? 'here' : ''}" href="?show=${v}&width=${width}">${v}</a>`).join('');
 document.querySelectorAll('.stage').forEach(draw);
+// Press and hold the register's card. ?hold=x,y draws it held at that share of the card.
+document.querySelectorAll('.pool').forEach((pool) => {
+	const card = pool.parentElement;
+	const light = (x, y) => { pool.style.setProperty('--x', `${x * 100}%`); pool.style.setProperty('--y', `${y * 100}%`); pool.style.setProperty('--r', `${card.clientWidth * 0.32}px`); pool.classList.add('on'); };
+	const move = (e) => { const b = card.getBoundingClientRect(); light(Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))); };
+	let wait;
+	card.addEventListener('pointerdown', (e) => { card.setPointerCapture(e.pointerId); wait = setTimeout(() => { move(e); card.onpointermove = move; }, 300); });
+	for (const end of ['pointerup', 'pointercancel']) card.addEventListener(end, () => { clearTimeout(wait); card.onpointermove = null; pool.classList.remove('on'); });
+	if (query.get('hold')) light(...query.get('hold').split(',').map(Number));
+});
 if (query.get('lamp')) document.querySelectorAll('.lamp').forEach((l) => { l.style.animation = `lamp 1s linear -${query.get('lamp')}s paused both`; });
 const scroll = Number(query.get('scroll') || 0);
 document.querySelectorAll('.content').forEach((c) => { c.scrollTop = scroll; });

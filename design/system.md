@@ -208,7 +208,7 @@ A toned card (`.cardSurface(tone:)`) sits on its tone's `wash` with the tone's `
 
 ### Card faces
 
-A picture of a card in someone's wallet: engraved art over a solid strip (`components.md`, Card face). It is the only place in the app where art sits beside an amount, and the strip is why that works: words and figures are always on a solid color with its own text colors, never on the art. Use it for a gift, credit, debit or transit card and nothing else. Don't use the art as a background, an empty state for another page or a header.
+A picture of a card in someone's wallet: art over a solid strip (`components.md`, Card face). It is the only place in the app where art sits beside an amount, and the strip is why that works: words and figures are always on a solid color with its own text colors, never on the art. Use it for a gift, credit, debit or transit card and nothing else. Don't use the art as a background, an empty state for another page or a header.
 
 ### Notices
 
