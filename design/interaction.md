@@ -81,13 +81,14 @@ Every dialog behaves as Settings does below (`components.md`, Takeover dialogs).
 
 ## Bills
 
-- In Upcoming, ↑ / ↓ move between bills. Return on a bill is the same as clicking Paid: the amount field opens with the expected amount selected.
-- Return in that field marks the bill paid with the entered amount. Esc puts the row back.
+- In the list, the arrow keys move between cards. Return opens the bill, and P is the same as clicking Mark Paid: the amount field opens with the expected amount selected.
+- Return in that field marks the bill paid with the entered amount. Esc puts the card back.
+- In the calendar, the arrow keys move by day and week, ⌘← and ⌘→ change the month, T goes to today, Return moves into the day's cards and Esc comes back (`layouts.md` §13).
 
 ## Goals
 
 - Arrow keys move between goal cards. Return opens the goal.
-- Close Goal opens a sheet. The destination popup has focus first. Return closes the goal, Esc cancels. When the leftover is negative and the chosen envelope would go over, the warning appears before the button is pressed, not after.
+- Close Goal and Close Envelope open the same dialog (`layouts.md` §14). Return closes it with the leftover going to To Budget, Esc cancels. When a chosen envelope would go over, the warning appears before the button is pressed, not after.
 
 ## Reports and Forecast
 

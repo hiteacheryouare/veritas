@@ -135,6 +135,58 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - VoiceOver: a button whose value is "expanded" or "collapsed". Space or Return toggles.
 - **Collapsed lanes** (Ended, Done, Earlier, Archive) are the same control at section level: the section title is the button, with the count after it in `text-secondary`. They start closed for everyone and remember nothing. This replaces `EndedBills`' own disclosure.
 
+## Icon tile and picker
+
+### `IconTile`
+
+One tile for bills, paychecks, scheduled transactions, goals and accounts. It replaces `AccountTile` and the goal and bill glyphs.
+
+| Size | Side | Radius | Where |
+|---|---|---|---|
+| large | 40 | `radius-control` | Pickers' preview, an editor's top row |
+| regular | 24 | `radius-field` | Card heads, account and automation rows |
+| small | 20 | `radius-field` | The calendar, menus, the sidebar |
+
+| Content | Drawn |
+|---|---|
+| Symbol | SF Symbol at 0.56 of the side, `text-secondary` on `surface-selected`. A goal's symbol keeps its goal color on that color's wash |
+| Emoji | 0.78 of the side, no ground |
+| Image | Fills the tile, cropped to a square, `edge-grouped` hairline so a pale image has an edge |
+| Bank logo | On `surface-paper` in both appearances, as today |
+| None chosen | The first letter of the name at 0.42, semibold, on `surface-selected`. So a tile always shows something and the calendar never has a hole |
+
+A tile never carries a state: paid, missed and paused are drawn beside it or at its corner by whoever uses it. It is decoration to VoiceOver, since the name is always next to it.
+
+### `IconPicker`
+
+A `medium` takeover, titled for the thing it belongs to.
+
+```
+┌────────────────────────── 560 ──────────────────────────────┐
+│ [Icon for Rent]                                          ✕  │
+├──────────────────────────────────────────────────────────────┤
+│   ┌────┐  ┌──┐   Rent                                        │ preview at 40 and 24
+│   │ 🏠 │  │🏠│   [ Use the Letter ]                          │ ghost
+│   └────┘  └──┘                                               │
+│            [ Symbol | Emoji | Image ]                        │ segmented (+ Logo for accounts)
+│   [ 🔍 Search symbols                                     ]  │
+│   ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐          │ 40 tiles, 12 gap
+│   └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘          │ scrolls at 5 rows
+├──────────────────────────────────────────────────────────────┤
+│                                     [ Cancel ]  [ Save ]     │
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **Symbol:** a bundled set in named groups (home, transport, food, health, services, giving, work). Ten 40 pt tiles across 512 with gaps of 12. Bills put home and services first; goals put theirs first. Search matches words, not symbol names.
+- **Emoji:** a field that takes one emoji, with a button that opens the system's picker, and a row of the last ten used.
+- **Image:** a drop area 120 tall with Choose Image…, which also takes a paste. It is cropped to a square around its center, shrunk to 128 × 128 and kept in the budget under 128 KB. A picture that can't be read or is too large says so under the area.
+- **Logo:** accounts only: the bundled banks, with their search.
+- The current choice has a 2 pt `accent.ring` 2 pt outside. The preview changes at once; nothing saves until Save.
+- Opens from the tile itself (a button on cards and in editors, "Change icon" to VoiceOver), from ⋯ and from the context menu. It is a dialog and not a popover because it holds a search, a grid and an upload.
+- A new bill suggests a symbol from its name and category as it is typed, until the person picks one. The suggestion comes from a bundled word list, on the Mac.
+- Keyboard: arrows move in the grid, Return picks, ⌘Return saves, ⌘V pastes an image on any tab and switches to Image. VoiceOver reads each symbol's word.
+- Stored with the budget in Veritas's own data and left out of an Actual export, which has no place for it.
+
 ## Section headers
 
 `SectionHeader("Title", subtitle: "One line") { trailing control }`: heading size, semibold, with the header trait. The subtitle is caption size in secondary text, `space-0` under the title.

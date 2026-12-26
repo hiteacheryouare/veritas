@@ -716,3 +716,211 @@ For a problem where going on could lose work. It fills that budget's window, sid
 - Backup failures, read-only budgets and a damaged budget opened read-only stay notices: nothing the person does next can lose data.
 - Arrives with `overlay` as a cross-fade, no rise. Reduce Motion: the same over `fast`. VoiceOver announces the title at once and treats it as modal; focus starts on the primary. Return is the primary.
 - At 927 × 560 the column scrolls and its buttons stay pinned at the bottom.
+
+## 13. Bills and Automations
+
+Two pages in the sidebar's Bills section, switched with `ToolbarSegments` in the center: Bills | Automations. Money someone expects lives on Bills. Things Veritas does by itself live on Automations.
+
+### Bills
+
+```
+│  toolbar:        [ Bills | Automations ]     [ List | Calendar ] [⋯] [ New Bill ] │
+│                                                                                   │
+│  ┌ even summary: three figures as BL-6 defines them ───────────────────────────┐  │
+│  💡 Explainer                                                                     │
+│                                                                                   │
+│  Needs you                                                                        │
+│  ┌ danger card ────┐ ┌ warning card ───┐                                          │
+│                                                                                   │
+│  Coming up                                                                        │
+│  ┌─────────────────────────┐ ┌──────────┐ ┌──────────┐                            │
+│  │ ┌──┐ Rent            ⋯  │ │          │ │          │  240 min, 156 tall         │
+│  │ └──┘                    │ │          │ │          │  tile 24, name 15          │
+│  │ 1,450.00                │ │          │ │          │  20 semibold               │
+│  │ Jan 1, in 6 days        │ │          │ │          │  body, secondary           │
+│  │ [ Mark Paid ]           │ │          │ │          │  ghost                     │
+│  └─────────────────────────┘ └──────────┘ └──────────┘                            │
+│                                                                                   │
+│  Paychecks                                              New Paycheck (ghost)      │
+│  ┌ same card, "received" in place of "paid" ┐                                     │
+│                                                                                   │
+│  ▸ Paid in December  6      ▸ Paused  1      ▸ Ended  3    (each its own row)     │
+```
+
+- Today's cards, lanes and summary stay. Three things change: the icon is an `IconTile`, Paychecks get their own lane, and finished business becomes collapsed lanes.
+- **Needs you** holds missed and due-today bills, and a paycheck that didn't arrive. A missed paycheck uses the same `danger` card with its own words; it is left out of the summary's sums (BL-6), and its card is notice enough.
+- **Paychecks** shows once there is one. Until then the front doors are the editor's Type row, the page's ⋯ and the empty page's second button.
+- A paycheck card is a bill card. Its figure is `text-primary`, not green: it hasn't come yet. Once received, it moves to a quiet row in the Paid lane, which names both.
+- ⋯ on the page: New Paycheck, Show Ended, Re-file Imported Bills…. The primary is New Bill.
+- **Re-file.** A bill's editor starts with a Type row (Bill, Paycheck, Scheduled transaction) as a segmented control, and a card's ⋯ has "File As" with the same three. Changing it moves the card to its lane with `settle`; if it leaves the page, the undo toast says where it went.
+- Empty page: an `EmptyState` with New Bill and New Paycheck.
+- List's segments and the calendar share one selection and one scroll position per view.
+- Keyboard: arrows move between cards, Return opens the card, P marks it paid with the amount field open. VoiceOver reads a card as "Rent, 1,450 dollars, due January 1, in 6 days".
+
+### The month calendar
+
+Replaces the Timeline. It sits under the summary, whose figures name their own dates and don't follow the calendar's month.
+
+```
+│  ┌ card ───────────────────────────────────────────────────────────────────────┐ │
+│  │ December 2026                              Today (ghost)      [ ‹ ] [ › ]   │ │ 40
+│  ├─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────────────┤ │
+│  │ Sun     │ Mon     │ Tue     │ Wed     │ Thu     │ Fri     │ Sat             │ │ 28, caption
+│  ├─────────┼─────────┼─────────┼─────────┼─────────┼─────────┼─────────────────┤ │
+│  │ 29      │ 30      │ 1       │ 2       │ 3       │ 4       │ 5               │ │
+│  │         │         │ 🏠 Rent✓│         │ 📱 Phone│         │                 │ │ min 104
+│  │         │         │ 💧 Water│         │         │         │                 │ │
+│  │         │         │ 3 more  │         │         │         │                 │ │
+│  └─────────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────────────┘ │
+│                                                                              32  │
+│  Tuesday, December 1                                                             │
+│  ┌ bill card ┐ ┌ bill card ┐ ┌ bill card ┐                                       │
+```
+
+Grid:
+
+| Page | Content | Cell | Form |
+|---|---|---|---|
+| 1028 | 980 | 140 | Rows |
+| 944 and up | 896 and up | 128 and up | Rows |
+| 748 | 700 | 100 | Icons |
+| 674 | 626 | 89 | Icons |
+
+- One `cardSurface`, seven equal columns, `edge-grouped` hairlines, no gaps. A month shows its own weeks, five or six rows, each `size-calendar-row` (104) at least and growing to fill the window's height.
+- Cell padding 8. The day number is `caption`, medium, top leading. Days outside the month are `text-tertiary` with their bills at 45%. The first weekday follows the budget's setting.
+- **Today:** the number in `accent.on-fill` on an `accent.fill` circle of 20, and "Today" in its VoiceOver label.
+- **Rows** (cells of 128 and up): up to three rows of 20, 2 apart: small tile, 6, name in `caption`, one line, tail truncation, then the state's glyph trailing at 11. With four or more, two rows and a "3 more" row.
+- **Icons** (narrower): 24 pt tiles, two by two, 4 apart, the state's glyph on the tile's bottom trailing corner on a 12 pt `surface-grouped` disc. With five or more, three tiles and a "+3" in the fourth place at `caption`.
+- Order within a day: missed, due, paused, paid, then by name, so what overflows is what matters least. Paychecks are in the same list and carry a down arrow glyph, so money in is told apart without color.
+
+| State | Glyph | Tile and name |
+|---|---|---|
+| Due later | None | `text-primary` |
+| Due today | `exclamationmark.circle.fill`, `warning.ink` | `text-primary`, semibold |
+| Missed | `xmark.circle.fill`, `danger.ink` | `text-primary`, semibold |
+| Paid | `checkmark.circle.fill`, `money-available` | `text-secondary` |
+| Paused | `pause.circle.fill`, `text-tertiary` | 45% |
+| Paycheck, expected | `arrow.down.circle`, `text-secondary` | `text-primary` |
+
+- Glyphs, not dots, and no colored cells: a month of washed squares would shout about ordinary days.
+- **Selecting a day** gives its cell `accent.soft` and a 2 pt inner `accent.ring`, and shows that day's full cards in a section below, titled with the date. The calendar opens with today selected. A day with nothing shows one line and a `ghost` that starts a bill due that day.
+- Clicking a row or tile selects its day and scrolls its card into view. There is no popover: a busy day has to show whole cards with their buttons, and those already exist.
+- Double-clicking an empty part of a day starts a new bill due then. Dragging a bill to another day isn't offered, since it can't say whether it moves one date or all of them.
+- A range of future months shows expected bills as far as the core lists them. Past that, the days are plain and the title says how far bills are known.
+- `ViewThatFits` isn't used for the cell's form: the page's width picks one form for the whole grid.
+- Month change: the grid cross-fades in place over `fast` as one change; days never slide. The height changes at once when the number of weeks differs. Reduce Motion: at once.
+- Keyboard: the grid is one stop. Arrows move by day and week, across month edges; ⌘← and ⌘→ step the month; T goes to today; Return moves focus into the day's cards, Esc comes back.
+- VoiceOver: a table with weekday headers. A cell reads "Tuesday, December 1, 5 bills: Rent, paid; Water, due…" with every bill named, whatever the overflow shows.
+- `.help` on a row or tile gives the full name, amount and state.
+- Increase Contrast: hairlines become `text-tertiary`, glyphs `ink-strong`. Reduce Transparency: nothing changes.
+- An empty month keeps the grid, with the section below saying so.
+
+### Automations
+
+```
+│  toolbar:   [ Bills | Automations ]    [ Scheduled | Rules ] [⋯] [ New Scheduled ]             │
+│                                                                                                │
+│  💡 Explainer                                                                                  │
+│  Waiting for you                                                                               │
+│  ┌ grouped rows, 56 ───────────────────────────────────────────────────────────┐              │
+│  │ ┌──┐ Move to savings                          200.00     [ Post Now ]   ⋯   │              │
+│  │ └──┘ Checking to Savings, was set for Dec 24                                │              │
+│  └─────────────────────────────────────────────────────────────────────────────┘              │
+│  Coming up                                                                                     │
+│  ┌ grouped rows ─────────────────────────────────────────────────────────────┐                │
+│  ▸ Done  4                                                                                     │
+```
+
+- **Scheduled** and **Rules** sit where Bills has List and Calendar, so the second switch always changes the view. The primary follows the view: one makes a scheduled transaction, the other a rule.
+- Rows rather than cards: a scheduled transaction needs no attention once made, and a dozen should be scannable. Tile 24, name and amount on the first line, where it goes and when on the second in `text-secondary`. Row height 56, `GroupedRows`.
+- **Waiting for you** holds the ones set to ask first, and any that failed, with the reason in `danger.ink` under the name.
+- ⋯ on a row: Edit…, Post Now, Skip Once, Pause, File As, Delete….
+- **Rules** is today's page: stages as sections, sentences as rows. The explanation of stages moves to one WhatsThis on the first stage's title. Its search is a `SearchField` once there are more than ten.
+- **The rule editor** opens with one condition and one action as sentences with blanks. "Add a condition", "Add an action", matching any or all, the stage, and the count of transactions it would change are there from the start as text; the stage and advanced operators are under More Options.
+- The two switchers take 310 of the 675 the toolbar has at the 927 minimum, and the title about 90. The primary's label has to fit 130 there, so "New Scheduled Transaction" (226) is too long for the button; the content-writer picks a shorter one and the menu keeps the full words. `ToolbarFitTests` covers this page.
+- A single empty state per view.
+
+## 14. Closing an envelope or a goal
+
+A `medium` takeover for both, replacing `CloseGoalSheet`. It shares out what is left, or gathers what is missing, and shows the result before anything happens.
+
+```
+┌──────────────────────────── 560 ─────────────────────────────┐
+│ Close Concert tickets?                                    ✕  │ 56
+├───────────────────────────────────────────────────────────────┤
+│ [What closing does, one sentence]                             │
+│                                                               │
+│ [Left over]                                       160.00      │ heading, figure 20
+│                                                               │
+│ [Where it goes]                                               │ section title
+│ ┌───────────────────────────────────────────────────────────┐ │
+│ │ [ To Budget              ▾ ]      [the rest]   100.00     │ │ 56
+│ │   Available 40.00 → 140.00                                │ │ caption label, body figures
+│ │ ───────────────────────────────────────────────────────── │ │
+│ │ [ Groceries              ▾ ]      [       60.00 ]      ✕  │ │ 56
+│ │   Available 212.40 → 272.40                               │ │
+│ └───────────────────────────────────────────────────────────┘ │
+│ + Add an Envelope                                    ghost    │
+│                                                               │
+│ ▸ More Options                                                │
+├───────────────────────────────────────────────────────────────┤
+│                              [ Cancel ]  [ Close Envelope ]   │ 64
+└───────────────────────────────────────────────────────────────┘
+```
+
+**It always adds up.** The first row takes whatever the others don't. It can't be removed, its amount is text and not a field, and it starts as the whole leftover going to To Budget. Every row added after it takes a fixed amount out of it. Most people press Close and are done; splitting is one click more.
+
+- A row is an envelope pop-up (to 280 wide, names truncate), an amount field of 140 with arithmetic, and × (24). An envelope already used, the one being closed, and archived envelopes aren't offered. More than 20 choices puts a `SearchField` at the top of the list.
+- New rows start empty with the field focused. Return in an amount moves to Add an Envelope.
+- An amount beyond what is left: the field's invalid state says how much there is, the first row stops at zero, and Close is disabled.
+- Every figure after the arrow comes from the core's preview, refreshed as amounts change. The dialog does no sums.
+- **A shortfall** is the same dialog with the sign turned: the title figure in `money-overspent`, the section asks where to take it from, and the first row covers the rest from To Budget. A source that would go below zero shows its after figure in `money-overspent` with a warning line under the row. It is allowed, as covering from an envelope is everywhere else.
+- **Exactly zero:** no rows, one sentence, and the button.
+- **Later months** that already have money budgeted here: one line says how much and through when, and that it returns to those months' To Budget. More Options has the alternative of leaving it. Which is right is Fred's call (GOAL-10 covers goals today); the design holds either way.
+- **A goal** is the same dialog with its ring at 52 beside the leftover, and closes with the goal's own motion.
+- Closing is one undoable step for the whole split, with the undo toast. The envelope is archived with its history.
+- Where it starts: the envelope's popover and ⋯ ("Close Envelope…", above Delete), Budget in the menu bar, a goal's ⋯. Deleting an envelope that has history offers Close first, as the primary.
+- A row arrives with `settle` and leaves with `exit`; figures cross-fade over `fast`. Reduce Motion: at once.
+- Keyboard: focus starts on Close, since the default is ready. Tab goes through pop-up, amount, ×. ⌘⌫ removes a row, Esc cancels.
+- VoiceOver: a row reads "To Groceries, 60 dollars, available goes from 212 dollars 40 to 272 dollars 40". Changing an amount announces the new rest once typing stops.
+- At 560 tall the rows scroll; title and footer stay.
+
+## 15. Covering overspending from several envelopes
+
+The cover popover stays for the common case, one envelope covering one shortfall. It gains "Split…" as a `ghost`, which opens §14's dialog with the shortfall and the envelope already chosen, titled for covering and with its own verb on the button. One component (`BudgetSplit`), three jobs: close with a leftover, close with a shortfall, cover.
+
+## 16. The budget's sticky column header
+
+Scrolling a long budget keeps the column names and To Budget in view.
+
+At rest:
+
+```
+│  ┌ To Budget card ─────────────────────────────┐                              │
+│                                                                               │
+│  Envelope                          Budgeted      Spent      Available         │ 32, caption, tertiary
+│  ┌ Everyday ───────────────────────────────────────────────────────────────┐  │
+```
+
+Stuck, once the header reaches the toolbar:
+
+```
+│ ══ toolbar ══════════════════════════════════════════════════════════════════ │
+│  To Budget  160.00                 Budgeted      Spent      Available         │ 32, opaque
+│ ───────────────────────────────────────────────────────────────────────────── │ hairline
+│  │ Dining out          ▓▓▓░░         350.00     292.10          57.90        │ rows pass under
+```
+
+- One bar, `size-pinned-header` (32) tall in both states, so nothing below moves when it sticks. Columns line up with the rows to the point: it uses `EnvelopeColumns`' widths.
+- It leaves the dense card's `GroupedRows` and becomes the same bar at 32 in Dense too.
+- **Stuck look:** opaque `surface-window` across the whole page, edge to edge, so rows never show through or beside it. An `edge-grouped` hairline along the bottom. Labels go from `text-tertiary` to `text-secondary`. No shadow, no glass: it sits over figures.
+- **To Budget** takes the "Envelope" label's place while stuck, because the names under it say what they are and the space is there: the name and bar columns together are 220 at the minimum page, and `To Budget 1,234,567.89` needs 166. Label `caption`, figure `body` semibold in the card's state color (`text-primary`, `money-overspent` when over). Clicking it opens the same actions as the card.
+- **When:** To Budget shows only once the card has gone entirely under the toolbar. The bar itself is stuck from the moment it touches.
+- **The transition is quick.** The hairline and label color change over `fast`. The figure drops in from 4 pt above with `press` as the label fades out over `instant`; leaving, the figure fades over `leave` and the label is back at once. It never tracks the scroll position, and crossing the edge back and forth retargets the same spring.
+- **Reduce Motion:** everything changes at once. **Increase Contrast:** the hairline is `text-tertiary`, labels `text-primary`. **Reduce Transparency:** no change.
+- Changing the month while stuck cross-fades the figure like any other. Editing a budgeted amount updates it, which is the point: the result of an edit is visible at the bottom of a long budget.
+- Several months keep their pinned `MonthsHeader` (64), which already shows each month's To Budget. It takes the same stuck hairline and label color, and drops its permanent divider.
+- Group headers don't stick. Two pinned layers would leave too little room at 560 tall.
+- A row brought into view by the keyboard clears the bar: the scroll inset at the top is 32.
+- VoiceOver: one header row, always "Envelope, Budgeted, Spent, Available". To Budget in the bar is a button with the card's own label. It isn't announced when it appears.
+- Build: a pinned section header in the existing scroll view (`LazyVStack(pinnedViews:)`) or a top safe-area bar; the stuck state comes from `onScrollGeometryChange` as one Boolean, so scrolling doesn't redraw rows. A UI performance check scrolls 150 envelopes.
