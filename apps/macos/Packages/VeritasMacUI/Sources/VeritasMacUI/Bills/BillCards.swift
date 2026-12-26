@@ -40,9 +40,9 @@ enum BillLook {
 		switch self {
 		case .missed: Color.tone(.danger, .ink)
 		case .dueToday: Color.tone(.warning, .ink)
-		case .expected, .received: Color(ColorToken.moneyIncome)
+		case .received: Color(ColorToken.moneyIncome)
 		case .paid: Color(ColorToken.moneyAvailable)
-		case .due: Color.textPrimary
+		case .due, .expected: Color.textPrimary
 		case .stopped: Color.textSecondary
 		case .stoppedIncome: Color(ColorToken.moneyIncome)
 		}
@@ -451,6 +451,7 @@ struct PaidCardView: View {
 		.reportsFrame("\(id).card")
 		.contentShape(.rect)
 		.onTapGesture { if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } } }
+		.contextMenu { menu }
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel([card.shownName, "\(model.format.amount(card.amount)) \(look.word ?? "")", BillWords.paidDate(card, today: model.today), BillWords.paidFoot(card, today: model.today)].compactMap(\.self).joined(separator: ", "))
 		.accessibilityIdentifier(id)
@@ -563,7 +564,7 @@ struct BillsSummary: View {
 		PageSummary(BillWords.summary, .even([
 			figure("bills.leftToPay", BillWords.leftToPay(through: overview.through), overview.leftToPay, scheduled: BillWords.scheduledInLeft(overview.leftScheduled, format: format)),
 			figure("bills.paid", BillWords.paidIn(month: overview.month), BillFigure(low: overview.paid, high: overview.paid, about: false, noAmountCount: 0), scheduled: BillWords.scheduledInPaid(overview.paidScheduled, format: format)),
-			figure("bills.comingIn", BillWords.comingIn(through: overview.through), overview.comingIn, scheduled: BillWords.scheduledInComing(overview.comingInScheduled, format: format), color: .moneyIncome)
+			figure("bills.comingIn", BillWords.comingIn(through: overview.through), overview.comingIn, scheduled: BillWords.scheduledInComing(overview.comingInScheduled, format: format), color: overview.comingIn.high == 0 ? .textPrimary : .moneyIncome)
 		]))
 	}
 

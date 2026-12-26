@@ -23,9 +23,11 @@ struct IconTile: View {
 	let name: String
 	var size: CGFloat = Size.iconTile
 
-	private var shape: RoundedRectangle {
+	static func shape(_ size: CGFloat) -> RoundedRectangle {
 		RoundedRectangle(cornerRadius: size >= Size.iconTileLarge ? Radius.control : Radius.field, style: .continuous)
 	}
+
+	private var shape: RoundedRectangle { Self.shape(size) }
 
 	var body: some View {
 		content
@@ -83,7 +85,7 @@ struct IconTileButton: View {
 		Button(action: action) {
 			IconTile(icon: icon, name: name, size: size)
 				.overlay {
-					RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+					IconTile.shape(size)
 						.strokeBorder(isHovering ? Color.edgeControl : .clear)
 				}
 				.contentShape(.rect)

@@ -23,6 +23,7 @@ struct BillCalendar: View {
 	}
 
 	static let rowsCell: CGFloat = 128
+	private static func dayID(_ date: String) -> String { "day.\(date)" }
 
 	private var entries: [CalendarEntry] { calendar.day(calendar.selected)?.entries ?? [] }
 	private var hairline: Color { contrast == .increased ? .textTertiary : .edgeGrouped }
@@ -39,12 +40,39 @@ struct BillCalendar: View {
 						.motionTransition(.fade)
 				}
 				.motion(.fast, value: calendar.month)
+				.focusable()
+				.focusEffectDisabled()
+				.focused($focus, equals: .grid)
+				.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+					guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
+					let days = switch press.key {
+					case .leftArrow: -1
+					case .rightArrow: 1
+					case .upArrow: -7
+					default: 7
+					}
+					Task { await calendar.move(byDays: days) }
+					return .handled
+				}
+				.onKeyPress("t") {
+					Task { await calendar.goToToday() }
+					return .handled
+				}
+				.onKeyPress(.return) {
+					guard let first = entries.first else { return .ignored }
+					focus = .card(first.key)
+					scroller.scrollTo(first.key)
+					return .handled
+				}
+				.accessibilityElement(children: .contain)
+				.accessibilityLabel(BillWords.month(calendar.month))
+				.accessibilityIdentifier("bills.calendar")
 			}
 			.clipShape(.rect(cornerRadius: Radius.section, style: .continuous))
 			.cardSurface()
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 			day
-				.id(calendar.selected)
+				.id(Self.dayID(calendar.selected))
 				.motionTransition(.fade)
 				.motion(.fast, value: calendar.selected)
 		}
@@ -110,33 +138,6 @@ struct BillCalendar: View {
 				}
 			}
 		}
-		.focusable()
-		.focusEffectDisabled()
-		.focused($focus, equals: .grid)
-		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
-			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
-			let days = switch press.key {
-			case .leftArrow: -1
-			case .rightArrow: 1
-			case .upArrow: -7
-			default: 7
-			}
-			Task { await calendar.move(byDays: days) }
-			return .handled
-		}
-		.onKeyPress("t") {
-			Task { await calendar.goToToday() }
-			return .handled
-		}
-		.onKeyPress(.return) {
-			guard let first = entries.first else { return .ignored }
-			focus = .card(first.key)
-			scroller.scrollTo(first.key)
-			return .handled
-		}
-		.accessibilityElement(children: .contain)
-		.accessibilityLabel(BillWords.month(calendar.month))
-		.accessibilityIdentifier("bills.calendar")
 	}
 
 	@ViewBuilder private func dayCell(_ cell: BillCalendarModel.Cell) -> some View {
@@ -147,7 +148,7 @@ struct BillCalendar: View {
 				select(cell.id, showing: entry.key)
 			}
 			.background(isSelected ? Color.accentSoft : .clear)
-			.overlay { Rectangle().strokeBorder(isSelected ? Color.focusRing : .clear, lineWidth: 2) }
+			.overlay { corners(of: cell).strokeBorder(isSelected ? Color.focusRing : .clear, lineWidth: 2) }
 			.contentShape(.rect)
 			.simultaneousGesture(TapGesture(count: 2).onEnded { if entries.isEmpty { start(on: cell.id) } })
 			.simultaneousGesture(TapGesture().onEnded { select(cell.id) })
@@ -167,11 +168,22 @@ struct BillCalendar: View {
 		}
 	}
 
+	/// Square, but for the month's last cells, which sit in the card's round corners.
+	private func corners(of cell: BillCalendarModel.Cell) -> UnevenRoundedRectangle {
+		let last = calendar.weeks.last
+		return UnevenRoundedRectangle(
+			bottomLeadingRadius: cell.id == last?.first?.id ? Radius.section : 0,
+			bottomTrailingRadius: cell.id == last?.last?.id ? Radius.section : 0,
+			style: .continuous
+		)
+	}
+
 	private func select(_ date: String, showing card: String? = nil) {
 		Task {
 			await calendar.select(date)
 			focus = .grid
-			if let card { Motion.perform(.fast) { scroller.scrollTo(card) } }
+			guard calendar.day(date)?.entries.isEmpty == false else { return }
+			Motion.perform(.fast) { scroller.scrollTo(card ?? Self.dayID(date)) }
 		}
 	}
 
@@ -183,7 +195,7 @@ struct BillCalendar: View {
 	// MARK: The selected day
 
 	private var day: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
 			ViewThatFits(in: .horizontal) {
 				HStack(alignment: .firstTextBaseline, spacing: Spacing.s5) {
 					dayTitle
@@ -206,6 +218,7 @@ struct BillCalendar: View {
 						.accessibilityIdentifier("bills.calendar.newBill")
 				}
 				.font(.text(.body))
+				.padding(.leading, Spacing.s1)
 			} else {
 				BillLane("", id: "bills.calendar.cards", items: entries, itemID: \.key) { entry in
 					CalendarEntryCard(entry: entry, date: calendar.selected, model: model, isFocused: focus == .card(entry.key), paying: $paying)
@@ -219,9 +232,12 @@ struct BillCalendar: View {
 					return .handled
 				}
 				.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
-					guard case .card(let key) = focus, let index = entries.firstIndex(where: { $0.key == key }) else { return .ignored }
-					let next = index + (press.key == .leftArrow || press.key == .upArrow ? -1 : 1)
-					if entries.indices.contains(next) { focus = .card(entries[next].key) }
+					guard case .card(let key) = focus else { return .ignored }
+					let columns = BillLane<CalendarEntry, CalendarEntryCard, EmptyView>.columns(in: width)
+					if let next = GridSteps(lanes: [entries.map(\.key)], columns: columns).next(press.key, from: key) {
+						focus = .card(next)
+						scroller.scrollTo(next)
+					}
 					return .handled
 				}
 			}
@@ -281,8 +297,8 @@ struct CalendarGlyph {
 		case .due where entry.flow == .in, .upcoming where entry.flow == .in: (symbol, color) = ("arrow.down.circle", .textSecondary)
 		case .due: (symbol, color) = ("exclamationmark.circle.fill", .tone(.warning, ink))
 		case .upcoming: return nil
-		case .paid: (symbol, color) = ("checkmark.circle.fill", .moneyAvailable)
-		case .received: (symbol, color) = ("arrow.down.circle.fill", .moneyAvailable)
+		case .paid: (symbol, color) = ("checkmark.circle.fill", .tone(.success, ink))
+		case .received: (symbol, color) = ("arrow.down.circle.fill", .tone(.info, ink))
 		case .paused: (symbol, color) = ("pause.circle.fill", .textTertiary)
 		}
 	}
@@ -310,6 +326,9 @@ private struct CalendarDayCell: View {
 		.padding(Spacing.s2)
 		.frame(maxWidth: .infinity, minHeight: Size.calendarRow, maxHeight: .infinity, alignment: .topLeading)
 	}
+
+	/// Increase Contrast leaves it to the pause mark.
+	private func fade(_ entry: CalendarEntry) -> Double { entry.state == .paused && contrast != .increased ? 0.45 : 1 }
 
 	private var rows: some View {
 		let shown = entries.count > 3 ? 2 : entries.count
@@ -339,7 +358,7 @@ private struct CalendarDayCell: View {
 			}
 		}
 		.frame(height: Size.iconTileSmall)
-		.opacity(entry.state == .paused ? 0.45 : 1)
+		.opacity(fade(entry))
 		.contentShape(.rect)
 		.simultaneousGesture(TapGesture().onEnded { open(entry) })
 		.help(BillWords.calendarEntry(entry, format: model.format))
@@ -347,9 +366,9 @@ private struct CalendarDayCell: View {
 
 	private var tiles: some View {
 		let shown = entries.count > 4 ? 3 : entries.count
-		return VStack(alignment: .leading, spacing: Spacing.s1) {
+		return VStack(alignment: .leading, spacing: Spacing.s2) {
 			ForEach(Array(stride(from: 0, to: min(entries.count, 4), by: 2)), id: \.self) { start in
-				HStack(spacing: Spacing.s1) {
+				HStack(spacing: Spacing.s2) {
 					ForEach(start..<min(start + 2, min(entries.count, 4)), id: \.self) { index in
 						if index < shown {
 							tile(entries[index])
@@ -377,7 +396,7 @@ private struct CalendarDayCell: View {
 						.offset(x: 3, y: 3)
 				}
 			}
-			.opacity(entry.state == .paused ? 0.45 : 1)
+			.opacity(fade(entry))
 			.contentShape(.rect)
 			.simultaneousGesture(TapGesture().onEnded { open(entry) })
 			.help(BillWords.calendarEntry(entry, format: model.format))

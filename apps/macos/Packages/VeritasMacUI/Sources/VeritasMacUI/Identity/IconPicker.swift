@@ -17,11 +17,12 @@ struct IconPicker: View {
 
 	private enum Field: Hashable {
 		case emoji
-		case symbol(String)
+		case symbols
 	}
 
 	static let columns = 10
-	static let gridHeight: CGFloat = 5 * (Size.iconTileLarge + Spacing.s3)
+	/// Half a row shows at the bottom, so it reads as more to scroll to.
+	static let gridHeight: CGFloat = 280
 
 	init(name: String, icon: IconChoice, model: IconPickerModel? = nil, save: @escaping (IconChoice) async -> String?) {
 		self.name = name
@@ -99,72 +100,80 @@ struct IconPicker: View {
 		let groups = IconCatalog.matching(model.query)
 		return VStack(alignment: .leading, spacing: Spacing.s3) {
 			SearchField(IconWords.search, text: $model.query, identifier: "iconPicker.search")
-			ScrollView {
-				if groups.isEmpty {
-					Text(IconWords.noMatch(model.query))
-						.font(.text(.body))
-						.foregroundStyle(.textSecondary)
-						.frame(maxWidth: .infinity, alignment: .leading)
+			if groups.isEmpty {
+				EmptyState(IconWords.noMatch(model.query), symbol: "magnifyingglass") {
+					Button("Clear Search") { model.query = "" }.buttonStyle(.secondary)
 				}
-				LazyVStack(alignment: .leading, spacing: Spacing.s4) {
-					ForEach(groups) { group in
-						VStack(alignment: .leading, spacing: Spacing.s2) {
-							Text(group.name)
-								.font(.text(.caption, weight: .medium))
-								.foregroundStyle(.textSecondary)
-								.accessibilityAddTraits(.isHeader)
-							LazyVGrid(columns: Array(repeating: GridItem(.fixed(Size.iconTileLarge), spacing: Spacing.s3), count: Self.columns), alignment: .leading, spacing: Spacing.s3) {
-								ForEach(group.icons.filter { GoalIcon.isDrawable($0.symbol) }) { icon in
-									symbol(icon)
+				.frame(maxWidth: .infinity)
+				.frame(height: Self.gridHeight)
+			} else {
+				ScrollViewReader { scroller in
+					ScrollView {
+						VStack(alignment: .leading, spacing: Spacing.s4) {
+							ForEach(groups) { group in
+								VStack(alignment: .leading, spacing: Spacing.s2) {
+									Text(group.name)
+										.font(.text(.caption, weight: .medium))
+										.foregroundStyle(.textSecondary)
+										.accessibilityAddTraits(.isHeader)
+									Grid(alignment: .leading, horizontalSpacing: Spacing.s2, verticalSpacing: Spacing.s2) {
+										ForEach(GridSteps(lanes: [Self.drawable(group)], columns: Self.columns).rows, id: \.self) { row in
+											GridRow {
+												ForEach(row, id: \.self) { name in symbol(name, in: group) }
+											}
+										}
+									}
 								}
 							}
 						}
+						.padding(Spacing.s1)
+						.frame(maxWidth: .infinity, alignment: .leading)
 					}
+					.padding(.horizontal, -Spacing.s1)
+					.frame(height: Self.gridHeight)
+					.focusable()
+					.focusEffectDisabled()
+					.focused($focus, equals: .symbols)
+					.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+						let steps = GridSteps(lanes: groups.map(Self.drawable), columns: Self.columns)
+						if let next = steps.next(press.key, from: chosenSymbol) {
+							model.choose(.icon(next))
+							scroller.scrollTo(next)
+						}
+						return .handled
+					}
+					.onAppear { if let chosenSymbol { scroller.scrollTo(chosenSymbol, anchor: .center) } }
 				}
-				.padding(Spacing.s1)
-				.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in move(press.key, in: groups) }
 			}
-			.frame(height: Self.gridHeight)
 		}
 	}
 
-	private func symbol(_ icon: CatalogIcon) -> some View {
-		let isChosen = model.choice == .icon(icon.symbol)
-		return Button { model.choose(.icon(icon.symbol)) } label: {
-			IconTile(icon: .icon(icon.symbol), name: icon.word, size: Size.iconTileLarge)
+	private static func drawable(_ group: IconGroup) -> [String] {
+		group.icons.map(\.symbol).filter(GoalIcon.isDrawable)
+	}
+
+	private var chosenSymbol: String? {
+		if case .icon(let icon) = model.choice { icon } else { nil }
+	}
+
+	@ViewBuilder private func symbol(_ name: String, in group: IconGroup) -> some View {
+		let isChosen = model.choice == .icon(name)
+		let word = group.icons.first { $0.symbol == name }?.word ?? ""
+		Button {
+			focus = .symbols
+			model.choose(.icon(name))
+		} label: {
+			IconTile(icon: .icon(name), name: word, size: Size.iconTileLarge)
 				.modifier(ChoiceRing(isChosen: isChosen))
 				.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
-		.focusable()
-		.focused($focus, equals: .symbol(icon.symbol))
-		.onKeyPress(.return) {
-			model.choose(.icon(icon.symbol))
-			return .handled
-		}
-		.help(icon.word)
-		.accessibilityLabel(icon.word)
+		.focusable(false)
+		.id(name)
+		.help(word)
+		.accessibilityLabel(word)
 		.accessibilityAddTraits(isChosen ? .isSelected : [])
-		.accessibilityIdentifier("iconPicker.symbol.\(icon.symbol)")
-	}
-
-	/// Across the drawn rows: each group starts its own, so up and down keep the column where they can.
-	private func move(_ key: KeyEquivalent, in groups: [IconGroup]) -> KeyPress.Result {
-		guard case .symbol(let current) = focus else { return .ignored }
-		let rows = groups.flatMap { group in
-			let names = group.icons.map(\.symbol).filter(GoalIcon.isDrawable)
-			return stride(from: 0, to: names.count, by: Self.columns).map { Array(names[$0..<min($0 + Self.columns, names.count)]) }
-		}
-		guard let row = rows.firstIndex(where: { $0.contains(current) }), let column = rows[row].firstIndex(of: current) else { return .ignored }
-		let flat = rows.flatMap(\.self)
-		let next: String? = switch key {
-		case .leftArrow: flat.firstIndex(of: current).flatMap { flat[safe: $0 - 1] }
-		case .rightArrow: flat.firstIndex(of: current).flatMap { flat[safe: $0 + 1] }
-		case .upArrow: rows[safe: row - 1].map { $0[min(column, $0.count - 1)] }
-		default: rows[safe: row + 1].map { $0[min(column, $0.count - 1)] }
-		}
-		if let next { focus = .symbol(next) }
-		return .handled
+		.accessibilityIdentifier("iconPicker.symbol.\(name)")
 	}
 
 	// MARK: Emoji

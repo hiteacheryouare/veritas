@@ -14,12 +14,13 @@ struct BillsScreen: View {
 	@State private var paying: String?
 	@State private var selection: String?
 	@AppStorage(BudgetPreferences.billsShowDetailsKey, store: AppPreferences.store) private var showsDetails = false
+	@State private var width: CGFloat = 0
 	@FocusState private var hasKeyFocus: Bool
 
-	init(workspace: WorkspaceModel, model: BillsModel? = nil, showsCalendar: Bool = false, paying: String? = nil) {
+	init(workspace: WorkspaceModel, model: BillsModel? = nil, calendar: BillCalendarModel? = nil, showsCalendar: Bool = false, paying: String? = nil) {
 		self.workspace = workspace
 		_model = State(initialValue: model ?? BillsModel(workspace: workspace))
-		_calendar = State(initialValue: BillCalendarModel(workspace: workspace))
+		_calendar = State(initialValue: calendar ?? BillCalendarModel(workspace: workspace))
 		_showsCalendar = State(initialValue: showsCalendar)
 		_paying = State(initialValue: paying)
 	}
@@ -44,7 +45,7 @@ struct BillsScreen: View {
 		.restoresKeyFocus($hasKeyFocus)
 		.onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
 			guard paying == nil, !showsCalendar, press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
-			moveSelection(by: press.key == .upArrow || press.key == .leftArrow ? -1 : 1)
+			moveSelection(press.key)
 			return .handled
 		}
 		.onKeyPress(.return) {
@@ -118,14 +119,20 @@ struct BillsScreen: View {
 			}
 		} sections: {
 			if showsCalendar {
-				BillCalendar(model: model, calendar: calendar, paying: $paying, scroller: scroller)
+				if calendar.hasLoaded { BillCalendar(model: model, calendar: calendar, paying: $paying, scroller: scroller) }
 			} else if model.isEmpty {
 				if !isBare, model.hasLoaded { emptyState }
 			} else if let overview = model.overview {
 				lanes(overview)
 			}
 		}
+		.onGeometryChange(for: CGFloat.self) { $0.size.width - 2 * Spacing.s5 } action: { width = $0 }
+		.onChange(of: selection) {
+			if let selection { Motion.perform(.fast) { scroller.scrollTo(Self.cardID(selection)) } }
+		}
 	}
+
+	private static func cardID(_ billId: String) -> String { "card.\(billId)" }
 
 	private var emptyState: some View {
 		EmptyState(titles: DelightWords.Empty.billsTitles, symbol: Screen.bills.symbol, message: DelightWords.Empty.billsMessage) {
@@ -206,16 +213,41 @@ struct BillsScreen: View {
 	private func card(_ card: BillCard) -> some View {
 		BillCardView(card: card, model: model, showsDetails: showsDetails, isSelected: selection == card.billId && hasKeyFocus, paying: $paying)
 			.simultaneousGesture(TapGesture().onEnded { selection = card.billId })
+			.id(Self.cardID(card.billId))
 	}
 
-	private func moveSelection(by step: Int) {
-		let ids = model.cards.map(\.billId)
-		guard !ids.isEmpty else { return }
-		guard let current = selection.flatMap({ ids.firstIndex(of: $0) }) else {
-			selection = step > 0 ? ids.first : ids.last
-			return
+	private func moveSelection(_ key: KeyEquivalent) {
+		guard let overview = model.overview else { return }
+		let steps = GridSteps(
+			lanes: [overview.needsYou, overview.comingUp, overview.paychecks].map { $0.map(\.billId) },
+			columns: BillLane<BillCard, BillCardView, EmptyView>.columns(in: width)
+		)
+		if let next = steps.next(key, from: selection) { selection = next }
+	}
+}
+
+/// Where an arrow key goes in grids stacked under each other: left and right
+/// through everything in order, up and down to the same column a row away.
+struct GridSteps {
+	let rows: [[String]]
+
+	init(lanes: [[String]], columns: Int) {
+		rows = lanes.flatMap { lane in
+			stride(from: 0, to: lane.count, by: columns).map { Array(lane[$0..<min($0 + columns, lane.count)]) }
 		}
-		selection = ids[min(max(current + step, 0), ids.count - 1)]
+	}
+
+	func next(_ key: KeyEquivalent, from current: String?) -> String? {
+		let all = rows.flatMap(\.self)
+		guard let current, let index = all.firstIndex(of: current), let row = rows.firstIndex(where: { $0.contains(current) }), let column = rows[row].firstIndex(of: current) else {
+			return key == .upArrow || key == .leftArrow ? all.last : all.first
+		}
+		return switch key {
+		case .leftArrow: all[safe: index - 1]
+		case .rightArrow: all[safe: index + 1]
+		case .upArrow: rows[safe: row - 1].map { $0[min(column, $0.count - 1)] }
+		default: rows[safe: row + 1].map { $0[min(column, $0.count - 1)] }
+		}
 	}
 }
 

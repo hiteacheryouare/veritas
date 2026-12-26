@@ -14,6 +14,7 @@ struct BillEditor: View {
 	@State private var low: AmountFieldModel
 	@State private var high: AmountFieldModel
 	@State private var showsMore: Bool
+	@State private var showsExtras: Bool
 	@State private var extraAmounts = AmountSlots()
 	@State private var picksIcon = false
 	/// Where the money's direction moved it, until it's back or the person files it themselves.
@@ -36,6 +37,7 @@ struct BillEditor: View {
 		let rule = editing.rule
 		let hasAdvanced = rule.map { !$0.patterns.isEmpty || $0.weekend != nil || $0.end != .never } ?? false
 		_showsMore = State(initialValue: hasAdvanced)
+		_showsExtras = State(initialValue: editing.extras.map { !$0.draft.conditions.isEmpty || !$0.draft.actions.isEmpty } ?? false)
 	}
 
 	private var title: String {
@@ -47,26 +49,20 @@ struct BillEditor: View {
 		TakeoverDialog(title) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if let id = editing.id, let bill = model.bill(id), BillsModel.warnsOfDoubleCount(bill), !model.dismissedCountedTwice.contains(id) {
-					Notice(.info, BillWords.countedTwice(bill.filing, autoPosts: bill.autoPost)) { model.dismissedCountedTwice.insert(id) }
+					Notice(.info, BillWords.countedTwice(bill.filing, autoPosts: bill.autoPost), lineLimit: nil) { model.dismissedCountedTwice.insert(id) }
 						.accessibilityIdentifier("billEditor.countedTwice")
 				}
 				if editing.fixedParts {
 					Text(BillWords.customParts)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
-						.padding(.horizontal, Spacing.s2)
-						.padding(.vertical, Spacing.s0)
-						.background(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.edgeControl))
 						.accessibilityIdentifier("billEditor.customRule")
 				}
 				filing
 				who
 				money
 				schedule
-				if editing.extras != nil {
-					extras
-				}
-				if let next = editing.detail?.nextDates, !next.isEmpty {
+				if let next = editing.detail?.nextDates, !next.isEmpty, editing.draft.date == editing.id.flatMap(model.bill)?.draft?.date {
 					GroupedRows {
 						LabeledRow("Next") {
 							Text(next.map(BillWords.day).joined(separator: ", "))
@@ -75,6 +71,9 @@ struct BillEditor: View {
 								.accessibilityIdentifier("billEditor.nextDates")
 						}
 					}
+				}
+				if editing.extras != nil {
+					MoreOptions(BillWords.extraSettings, identifier: "billEditor.moreExtras", isExpanded: $showsExtras) { extras }
 				}
 				if let problem = model.editing?.problem ?? low.problem ?? high.problem {
 					ProblemNote(text: problem)
@@ -171,7 +170,8 @@ struct BillEditor: View {
 			}
 			divider
 			LabeledRow("Icon") {
-				IconTileButton(icon: editing.shownIcon, name: editing.draft.name ?? "", size: Size.iconTile, identifier: "billEditor.icon") { picksIcon = true }
+				IconTileButton(icon: editing.shownIcon, name: editing.draft.name ?? "", size: Size.iconTileLarge, identifier: "billEditor.icon") { picksIcon = true }
+					.padding(.vertical, Spacing.s2)
 			}
 		}
 	}
@@ -188,8 +188,6 @@ struct BillEditor: View {
 	/// with the bill's rule. The bill's own fields aren't offered here.
 	private var extras: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			Text("Extra settings")
-				.font(.text(.heading, weight: .semibold))
 			let conditions = editing.extras?.draft.conditions.indices.map { $0 } ?? []
 			let actions = editing.extras?.draft.actions.indices.filter { editing.extras?.draft.actions[$0].splitIndex == 0 } ?? []
 			if !conditions.isEmpty || !actions.isEmpty {
@@ -462,7 +460,7 @@ struct BillEditor: View {
 				} label: {
 					Label("Add a Day", systemImage: "plus")
 				}
-				.buttonStyle(.secondary)
+				.buttonStyle(.ghost)
 				.controlSize(.small)
 				.accessibilityIdentifier("billEditor.addPattern")
 			}
@@ -495,6 +493,14 @@ struct BillEditor: View {
 		case .onDate: .onDate
 		}
 		return HStack(spacing: Spacing.s2) {
+			Picker("Ends", selection: Binding(get: { kind }, set: { setEnd($0, rule: rule) })) {
+				Text("Never").tag(EndKind.never)
+				Text("After").tag(EndKind.after)
+				Text("On a date").tag(EndKind.onDate)
+			}
+			.labelsHidden()
+			.fixedSize()
+			.accessibilityIdentifier("billEditor.end")
 			switch rule.end {
 			case .afterOccurrences(let count):
 				countField(Binding(get: { count }, set: { editing.rule?.end = .afterOccurrences(count: $0) }), identifier: "billEditor.endCount")
@@ -504,14 +510,6 @@ struct BillEditor: View {
 			case .never:
 				EmptyView()
 			}
-			Picker("Ends", selection: Binding(get: { kind }, set: { setEnd($0, rule: rule) })) {
-				Text("Never").tag(EndKind.never)
-				Text("After").tag(EndKind.after)
-				Text("On a date").tag(EndKind.onDate)
-			}
-			.labelsHidden()
-			.fixedSize()
-			.accessibilityIdentifier("billEditor.end")
 		}
 	}
 

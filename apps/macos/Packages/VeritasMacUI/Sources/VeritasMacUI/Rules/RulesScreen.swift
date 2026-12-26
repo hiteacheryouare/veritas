@@ -18,46 +18,40 @@ struct RulesScreen: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s6) {
-				if !model.rules.isEmpty {
-					Explainer("A rule fills in an envelope, payee or note on each transaction that matches it as it comes in.")
+		PageScaffold(explainer: model.rules.isEmpty ? nil : "A rule fills in an envelope, payee or note on each transaction that matches it as it comes in.") {
+		} sections: {
+			if model.isSearchable {
+				SearchField(RuleWords.search, text: $model.query, identifier: "rules.search")
+					.frame(maxWidth: 320)
+			}
+			let shown = model.shown
+			if shown.isEmpty, !model.rules.isEmpty {
+				EmptyState(RuleWords.noMatch(model.query), symbol: "magnifyingglass") {
+					Button("Clear Search") { model.query = "" }.buttonStyle(.secondary)
 				}
-				if model.isSearchable {
-					SearchField(RuleWords.search, text: $model.query, identifier: "rules.search")
-						.frame(maxWidth: 320)
-				}
-				let shown = model.shown
-				if shown.isEmpty, !model.rules.isEmpty {
-					Text(RuleWords.noMatch(model.query))
-						.font(.text(.body))
-						.foregroundStyle(.textSecondary)
-						.accessibilityIdentifier("rules.noMatch")
-				}
-				let first = Self.stages.first { stage in shown.contains { $0.stage == stage } }
-				ForEach(Self.stages, id: \.self) { stage in
-					let rules = shown.filter { $0.stage == stage }
-					if !rules.isEmpty {
-						VStack(alignment: .leading, spacing: Spacing.s2) {
-							HStack(spacing: Spacing.s1) {
-								SectionTitle(RuleWords.stage(stage))
-								if stage == first { WhatsThis(RuleWords.stages, RuleWords.stagesExplained) }
-							}
-							GroupedRows {
-								ForEach(rules, id: \.id) { rule in
-									RuleRow(model: model, workspace: workspace, rule: rule)
-									if rule.id != rules.last?.id {
-										Divider().padding(.leading, Spacing.s4)
-									}
+				.accessibilityIdentifier("rules.noMatch")
+			}
+			let first = Self.stages.first { stage in shown.contains { $0.stage == stage } }
+			ForEach(Self.stages, id: \.self) { stage in
+				let rules = shown.filter { $0.stage == stage }
+				if !rules.isEmpty {
+					VStack(alignment: .leading, spacing: Spacing.s2) {
+						HStack(spacing: Spacing.s1) {
+							SectionTitle(RuleWords.stage(stage))
+							if stage == first { WhatsThis(RuleWords.stages, RuleWords.stagesExplained) }
+						}
+						GroupedRows {
+							ForEach(rules, id: \.id) { rule in
+								RuleRow(model: model, workspace: workspace, rule: rule)
+								if rule.id != rules.last?.id {
+									Divider().padding(.leading, Spacing.s4)
 								}
 							}
 						}
-						.containerIdentifier("rules.stage.\(RuleWords.stage(stage).lowercased())")
 					}
+					.containerIdentifier("rules.stage.\(RuleWords.stage(stage).lowercased())")
 				}
 			}
-			.padding(Spacing.s5)
-			.frame(maxWidth: .infinity, alignment: .leading)
 		}
 		.loads(!model.hasLoaded, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {

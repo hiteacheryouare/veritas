@@ -59,8 +59,11 @@ struct BillsScreenshotTests {
 
 	@Test func calendar() async throws {
 		let (workspace, model) = await loaded()
-		try render(BillsScreen(workspace: workspace, model: model, showsCalendar: true), named: "bills-calendar", size: Self.size)
-		try render(BillsScreen(workspace: workspace, model: model, showsCalendar: true), named: "bills-calendar-narrowest", size: Self.narrowest)
+		let calendar = BillCalendarModel(workspace: workspace)
+		await calendar.load()
+		for (name, size) in [("bills-calendar", Self.size), ("bills-calendar-wide", CGSize(width: 1_440 - Size.sidebar - 1, height: 1_000)), ("bills-calendar-narrowest", Self.narrowest)] {
+			try render(BillsScreen(workspace: workspace, model: model, calendar: calendar, showsCalendar: true), named: name, size: size)
+		}
 	}
 
 	@Test func automations() async throws {
@@ -78,7 +81,7 @@ struct BillsScreenshotTests {
 	@Test func iconPicker() async throws {
 		let picture = try Self.picture()
 		for (tab, icon) in [("symbol", IconChoice.icon("house")), ("emoji", .icon("🎧")), ("picture", .image(picture))] {
-			try render(IconPicker(name: "Rent", icon: icon) { _ in nil }, named: "icon-picker-\(tab)", size: CGSize(width: 580, height: 640))
+			try render(IconPicker(name: "Rent", icon: icon) { _ in nil }, named: "icon-picker-\(tab)", size: CGSize(width: TakeoverSize.medium.width, height: 640))
 		}
 	}
 
@@ -101,10 +104,16 @@ struct BillsScreenshotTests {
 			let model = BillsModel(workspace: workspace)
 			await model.load()
 			try render(BillsScreen(workspace: workspace, model: model), named: "bills-long-names", size: Self.narrowest)
+			let calendar = BillCalendarModel(workspace: workspace)
+			await calendar.load()
+			try render(BillsScreen(workspace: workspace, model: model, calendar: calendar, showsCalendar: true), named: "bills-calendar-long-names", size: Self.narrowest)
+			let automations = BillsModel(workspace: workspace, page: .automations)
+			await automations.load()
+			try render(AutomationsScreen(workspace: workspace, model: automations), named: "automations-long-names", size: Self.narrowest)
 			let bill = try #require(model.bills.first { $0.draft?.payeeId != nil && $0.draft?.accountId != nil && $0.draft?.categoryId != nil } ?? model.bills.first { $0.draft != nil })
 			await model.edit(bill)
 			let editing = try #require(model.editing)
-			try render(BillEditor(model: model, editing: editing), named: "editor-long-names", size: CGSize(width: 580, height: 900))
+			try render(BillEditor(model: model, editing: editing), named: "editor-long-names", size: CGSize(width: TakeoverSize.medium.width, height: 900))
 		}
 	}
 
@@ -113,7 +122,7 @@ struct BillsScreenshotTests {
 		await model.edit(try #require(model.bill("internet")))
 		let editing = try #require(model.editing)
 		#expect(editing.rule?.patterns.count == 2)
-		try render(BillEditor(model: model, editing: editing), named: "editor-monthly", size: CGSize(width: 580, height: 760))
+		try render(BillEditor(model: model, editing: editing), named: "editor-monthly", size: CGSize(width: TakeoverSize.medium.width, height: 760))
 	}
 
 	/// BL-5 rule 13: every active income bill says a hand-typed deposit is
@@ -123,9 +132,9 @@ struct BillsScreenshotTests {
 		#expect(model.bills.filter(BillsModel.warnsOfDoubleCount).map(\.id) == ["paycheck"])
 		await model.edit(try #require(model.bill("paycheck")))
 		let editing = try #require(model.editing)
-		try render(BillEditor(model: model, editing: editing), named: "editor-income-counted-twice", size: CGSize(width: 580, height: 820))
+		try render(BillEditor(model: model, editing: editing), named: "editor-income-counted-twice", size: CGSize(width: TakeoverSize.medium.width, height: 820))
 		model.dismissedCountedTwice.insert("paycheck")
-		try render(BillEditor(model: model, editing: editing), named: "editor-income-dismissed", size: CGSize(width: 580, height: 820))
+		try render(BillEditor(model: model, editing: editing), named: "editor-income-dismissed", size: CGSize(width: TakeoverSize.medium.width, height: 820))
 	}
 
 	@Test func estimateEditor() async throws {
@@ -133,21 +142,21 @@ struct BillsScreenshotTests {
 		await model.edit(try #require(model.bill("electric")))
 		var editing = try #require(model.editing)
 		editing.draft.autoPost = true
-		try render(BillEditor(model: model, editing: editing), named: "editor-estimate", size: CGSize(width: 580, height: 760))
+		try render(BillEditor(model: model, editing: editing), named: "editor-estimate", size: CGSize(width: TakeoverSize.medium.width, height: 760))
 	}
 
 	@Test func extraSettingsEditor() async throws {
 		let (_, model) = await loaded()
 		await model.edit(try #require(model.bill("phone")))
 		let editing = try #require(model.editing)
-		try render(BillEditor(model: model, editing: editing), named: "editor-extra-settings", size: CGSize(width: 580, height: 760))
+		try render(BillEditor(model: model, editing: editing), named: "editor-extra-settings", size: CGSize(width: TakeoverSize.medium.width, height: 760))
 	}
 
 	@Test func customRuleEditor() async throws {
 		let (_, model) = await loaded()
 		await model.edit(try #require(model.bill("rent")))
 		let editing = try #require(model.editing)
-		try render(BillEditor(model: model, editing: editing), named: "editor-custom-rule", size: CGSize(width: 580, height: 760))
+		try render(BillEditor(model: model, editing: editing), named: "editor-custom-rule", size: CGSize(width: TakeoverSize.medium.width, height: 760))
 	}
 
 	func render(_ view: some View, named name: String, size: CGSize, settle: TimeInterval = 0.4) throws {

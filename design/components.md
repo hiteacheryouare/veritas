@@ -175,7 +175,7 @@ A `medium` takeover, titled for the thing it belongs to.
 │            [ Symbol | Emoji | Image ]                        │ segmented (+ Logo for accounts)
 │   [ 🔍 Search symbols                                     ]  │
 │   ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐          │ 40 tiles, 12 gap
-│   └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘          │ scrolls at 5 rows
+│   └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘          │ scrolls, 280 tall
 ├──────────────────────────────────────────────────────────────┤
 │                                     [ Cancel ]  [ Save ]     │
 └──────────────────────────────────────────────────────────────┘
@@ -188,7 +188,7 @@ A `medium` takeover, titled for the thing it belongs to.
 - The current choice has a 2 pt `accent.ring` 2 pt outside. The preview changes at once; nothing saves until Save.
 - Opens from the tile itself (a button on cards and in editors, "Change icon" to VoiceOver), from ⋯ and from the context menu. It is a dialog and not a popover because it holds a search, a grid and an upload.
 - A new bill suggests a symbol from its name and category as it is typed, until the person picks one. The suggestion comes from a bundled word list, on the Mac.
-- Keyboard: arrows move in the grid, Return picks, ⌘Return saves, ⌘V pastes an image on any tab and switches to Image. VoiceOver reads each symbol's word.
+- Keyboard: the grid is one stop and the arrows move the choice in it, ⌘Return saves, ⌘V pastes an image on any tab and switches to Image. VoiceOver reads each symbol's word.
 - Stored inside the budget. An Actual export carries it in Veritas's own table, which Actual ignores, so it comes back on import.
 
 ## Section headers

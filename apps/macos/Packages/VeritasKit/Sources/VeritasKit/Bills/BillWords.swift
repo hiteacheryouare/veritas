@@ -462,6 +462,7 @@ public enum BillWords {
 		}
 	}
 
+	public static let extraSettings = "Extra settings"
 	public static let direction = "Direction"
 	public static let moneyOut = "Money out"
 	public static let moneyIn = "Money in"

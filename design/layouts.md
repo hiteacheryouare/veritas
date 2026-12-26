@@ -8,7 +8,7 @@ Measurements are in points. Every number is a token from `tokens.css` unless mar
 
 All four sizes share the scrim, blur, card and anatomy in `system.md` §5. The card is centered in the window and keeps `space-5` (24) from every edge, so a dialog never touches the window frame.
 
-### Large (800 × 540): Settings, CSV and YNAB import, rules editor, bill editor, statement packet
+### Large (800 × 540): Settings, CSV and YNAB import, rules editor, statement packet
 
 ```
 ┌──────────────────────────────────────────── window, blurred + scrim ──┐
@@ -33,7 +33,7 @@ All four sizes share the scrim, blur, card and anatomy in `system.md` §5. The c
 - A large dialog with a footer (CSV mapping) puts it under the right pane only.
 - At the 927×560 minimum the card is 800×512 and the body scrolls.
 
-### Medium (560 wide): add or edit a transaction, import review, Set Up an AI app, CSV mappings
+### Medium (560 wide): add or edit a transaction, bill editor, import review, Set Up an AI app, CSV mappings
 
 ```
         ┌────────────────────────────────────────────────────┐
@@ -827,7 +827,7 @@ Grid:
 - Cell padding 8. The day number is `caption`, medium, top leading. Days outside the month show their number in `text-tertiary` and nothing else: the core returns one month (BL-8). The first weekday follows the budget's setting.
 - **Today:** the number in `accent.on-fill` on an `accent.fill` circle of 20, and "Today" in its VoiceOver label.
 - **Rows** (cells of 128 and up): up to three rows of 20, 2 apart: small tile, 6, name in `caption`, one line, tail truncation, then the state's glyph trailing at 11. With four or more, two rows and a "3 more" row.
-- **Icons** (narrower): 24 pt tiles, two by two, 4 apart, the state's glyph on the tile's bottom trailing corner on a 12 pt `surface-grouped` disc. With five or more, three tiles and a "+3" in the fourth place at `caption`.
+- **Icons** (narrower): 24 pt tiles, two by two, 8 apart, the state's glyph on the tile's bottom trailing corner on a 12 pt `surface-grouped` disc. With five or more, three tiles and a "+3" in the fourth place at `caption`.
 - All three filings are on the calendar (BL-8 rule 2), each named for what it is in its label, help and day card. Money in carries an arrow, so it is told apart without color.
 - Order within a day: missed, due today, upcoming, paid, received, paused, then by name. What overflows is what needs the person least.
 - A paid item is on the day the money moved. The due date it covered shows nothing (rule 3). A payment dated after today shows on its date as paid. Paused dates are drawn from today on only (rule 5).
@@ -837,8 +837,8 @@ Grid:
 | Upcoming | None | `text-primary` |
 | Due today | `exclamationmark.circle.fill`, `warning.ink` | `text-primary`, semibold |
 | Missed | `xmark.circle.fill`, `danger.ink` | `text-primary`, semibold |
-| Paid | `checkmark.circle.fill`, `money-available` | `text-secondary` |
-| Received | `arrow.down.circle.fill`, `money-available` | `text-secondary` |
+| Paid | `checkmark.circle.fill`, `success.ink` | `text-secondary` |
+| Received | `arrow.down.circle.fill`, `info.ink` | `text-secondary` |
 | Money in, upcoming or due | `arrow.down.circle`, `text-secondary` | `text-primary`, semibold when due |
 | Money in, missed | `xmark.circle.fill`, `danger.ink`, as any missed item. The label says it didn't arrive | `text-primary`, semibold |
 | Paused | `pause.circle.fill`, `text-tertiary` | 45% |

@@ -127,7 +127,8 @@ private struct AutomationRow<Money: View, Actions: View>: View {
 			VStack(alignment: .leading, spacing: Spacing.s0) {
 				Text(name)
 					.font(.text(.body, weight: .medium))
-					.lineLimit(1)
+					.lineLimit(2)
+					.help(name)
 				Text(line)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
@@ -169,7 +170,7 @@ private struct ScheduledRow: View {
 		} actions: {
 			if needsYou {
 				Button(BillWords.postToday) { post() }
-					.buttonStyle(.secondary)
+					.buttonStyle(.ghost)
 					.controlSize(.small)
 					.fixedSize()
 					.disabled(model.isReadOnly)
