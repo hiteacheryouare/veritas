@@ -12,6 +12,7 @@ struct IconPicker: View {
 	let save: (IconChoice) async -> String?
 	@State private var isChoosingFile = false
 	@State private var isDropTargeted = false
+	@State private var hasMoreBelow = false
 	@FocusState private var focus: Field?
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -131,6 +132,10 @@ struct IconPicker: View {
 					}
 					.padding(.horizontal, -Spacing.s1)
 					.frame(height: Self.gridHeight)
+					.onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY < $0.contentSize.height - 1 } action: { _, more in hasMoreBelow = more }
+					.overlay(alignment: .bottom) {
+						if hasMoreBelow { Rectangle().fill(Color.separator).frame(height: 1) }
+					}
 					.focusable()
 					.focusEffectDisabled()
 					.focused($focus, equals: .symbols)

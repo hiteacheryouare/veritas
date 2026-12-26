@@ -51,7 +51,7 @@ struct IconTile: View {
 			switch GoalIcon(stored) {
 			case .symbol(let symbol) where GoalIcon.isDrawable(symbol):
 				Image(systemName: symbol)
-					.font(.system(size: size * 0.56, weight: .medium))
+					.font(.system(size: size * (Self.wideSymbols.contains(symbol) ? 0.46 : 0.56), weight: .medium))
 					.foregroundStyle(.textSecondary)
 					.frame(width: size, height: size)
 					.background(.surfaceSelected)
@@ -62,6 +62,8 @@ struct IconTile: View {
 		case .letter: letter
 		}
 	}
+
+	private static let wideSymbols: Set = ["bicycle", "gamecontroller", "sofa"]
 
 	private var letter: some View {
 		Text(name.first.map { String($0).uppercased() } ?? "")

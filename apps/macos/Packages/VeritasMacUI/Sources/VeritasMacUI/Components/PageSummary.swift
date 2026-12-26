@@ -94,13 +94,13 @@ struct PageSummary<Details: View>: View {
 			row(figures)
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				ForEach(Array(stride(from: 0, to: figures.count, by: 2)), id: \.self) { start in
-					if start > 0 { Divider().overlay(Color.edgeGrouped) }
+					if start > 0 { Rectangle().fill(Color.edgeGrouped).frame(height: 1) }
 					row(Array(figures[start..<min(start + 2, figures.count)]))
 				}
 			}
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				ForEach(Array(figures.enumerated()), id: \.element.id) { index, figure in
-					if index > 0 { Divider().overlay(Color.edgeGrouped) }
+					if index > 0 { Rectangle().fill(Color.edgeGrouped).frame(height: 1) }
 					SummaryFigureView(figure: figure, size: .title)
 				}
 			}

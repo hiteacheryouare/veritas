@@ -153,7 +153,7 @@ One tile for bills, paychecks, scheduled transactions, goals and accounts. It re
 
 | Content | Drawn |
 |---|---|
-| Symbol | SF Symbol at 0.56 of the side, `text-secondary` on `surface-selected`. A goal's symbol keeps its goal color on that color's wash |
+| Symbol | SF Symbol at 0.56 of the side (0.46 for the bicycle, sofa and game controller, which are wide), `text-secondary` on `surface-selected`. A goal's symbol keeps its goal color on that color's wash |
 | Emoji | 0.78 of the side, no ground |
 | Image | Fills the tile, cropped to a square, `edge-grouped` hairline so a pale image has an edge |
 | Bank logo | On `surface-paper` in both appearances, as today |
@@ -174,14 +174,14 @@ A `medium` takeover, titled for the thing it belongs to.
 │   └────┘  └──┘                                               │
 │            [ Symbol | Emoji | Image ]                        │ segmented (+ Logo for accounts)
 │   [ 🔍 Search symbols                                     ]  │
-│   ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐          │ 40 tiles, 12 gap
+│   ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐          │ 40 tiles, 8 gap
 │   └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘          │ scrolls, 280 tall
 ├──────────────────────────────────────────────────────────────┤
 │                                     [ Cancel ]  [ Save ]     │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- **Symbol:** a bundled set in named groups (home, transport, food, health, services, giving, work). Ten 40 pt tiles across 512 with gaps of 12. Bills put home and services first; goals put theirs first. Search matches words, not symbol names.
+- **Symbol:** a bundled set in named groups (home, transport, food, health, services, giving, work). Ten 40 pt tiles a row with gaps of 8, which leaves room for a scroll bar that always shows. Bills put home and services first; goals put theirs first. Search matches words, not symbol names.
 - **Emoji:** a field that takes one emoji, with a button that opens the system's picker, and a row of the last ten used.
 - **Image:** a drop area 120 tall with Choose Image…, which also takes a paste. It is cropped to a square around its center, shrunk to 128 × 128 and kept in the budget under 128 KB. A picture that can't be read or is too large says so under the area.
 - **Logo:** accounts only: the bundled banks, with their search.

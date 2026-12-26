@@ -192,6 +192,7 @@ struct BillCardHead<Menu: View>: View {
 			Text(name)
 				.font(.text(.heading, weight: .semibold))
 				.lineLimit(2)
+				.help(name)
 				.frame(maxWidth: .infinity, alignment: .leading)
 			if !isDeleted {
 				MoreMenu("More for \(name)", identifier: "\(identifier).more") { menu() }
@@ -410,12 +411,13 @@ struct BillDetailsLine: View {
 	let model: BillsModel
 
 	var body: some View {
-		let parts = [model.route(bill), bill.draft.map { BillWords.short($0.date) }].compactMap(\.self)
-		Text(parts.joined(separator: " · "))
+		let line = [model.route(bill), bill.draft.map { BillWords.short($0.date) }].compactMap(\.self).joined(separator: " · ")
+		Text(line)
 			.font(.text(.caption))
 			.foregroundStyle(.textSecondary)
 			.lineLimit(1)
 			.truncationMode(.middle)
+			.help(line)
 	}
 }
 

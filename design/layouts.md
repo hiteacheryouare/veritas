@@ -823,10 +823,10 @@ Grid:
 | 748 | 700 | 100 | Icons |
 | 674 | 626 | 89 | Icons |
 
-- One `cardSurface`, seven equal columns, `edge-grouped` hairlines, no gaps. A month shows its own weeks, five or six rows, each `size-calendar-row` (104) at least and growing to fill the window's height.
+- One `cardSurface`, seven equal columns, `edge-grouped` hairlines, no gaps. A month shows its own weeks, five or six rows, each `size-calendar-row` (104) at least.
 - Cell padding 8. The day number is `caption`, medium, top leading. Days outside the month show their number in `text-tertiary` and nothing else: the core returns one month (BL-8). The first weekday follows the budget's setting.
 - **Today:** the number in `accent.on-fill` on an `accent.fill` circle of 20, and "Today" in its VoiceOver label.
-- **Rows** (cells of 128 and up): up to three rows of 20, 2 apart: small tile, 6, name in `caption`, one line, tail truncation, then the state's glyph trailing at 11. With four or more, two rows and a "3 more" row.
+- **Rows** (cells of 128 and up): up to three rows of 20, 2 apart: small tile, 4, name in `caption`, one line, tail truncation, then the state's glyph trailing at 11. With four or more, two rows and a "3 more" row.
 - **Icons** (narrower): 24 pt tiles, two by two, 8 apart, the state's glyph on the tile's bottom trailing corner on a 12 pt `surface-grouped` disc. With five or more, three tiles and a "+3" in the fourth place at `caption`.
 - All three filings are on the calendar (BL-8 rule 2), each named for what it is in its label, help and day card. Money in carries an arrow, so it is told apart without color.
 - Order within a day: missed, due today, upcoming, paid, received, paused, then by name. What overflows is what needs the person least.
@@ -845,7 +845,7 @@ Grid:
 | Scheduled transaction | The glyph of its state. Its day card carries the words, since a second mark would crowd the cell | As its state |
 
 - Glyphs, not dots, and no colored cells: a month of washed squares would shout about ordinary days.
-- **Selecting a day** gives its cell `accent.soft` and a 2 pt inner `accent.ring`, and shows that day's full cards in a section below, titled with the date. A scheduled transaction shows the same card, says it is one, and has Open in Automations in place of Mark Paid. Beside the title sit the day's totals (BL-8 rule 8): to pay, paid, coming in and received, each a label and a figure at body size, only the ones that aren't zero, never netted. A cell shows no total. The calendar opens with today selected. A day with nothing shows one line and a `ghost` that starts a bill due that day.
+- **Selecting a day** gives its cell `accent.soft` and a 2 pt inner `accent.ring`, and shows that day's full cards in a section below, titled with the date. A scheduled transaction shows the same card, says it is one, and has Show Automations in place of Mark Paid. Beside the title sit the day's totals (BL-8 rule 8): to pay, paid, coming in and received, each a label and a figure at body size, only the ones that aren't zero, never netted. A cell shows no total. The calendar opens with today selected. A day with nothing shows one line and a `ghost` that starts a bill due that day.
 - Clicking a row or tile selects its day and scrolls its card into view. There is no popover: a busy day has to show whole cards with their buttons, and those already exist.
 - Double-clicking an empty part of a day starts a new bill due then. Dragging a bill to another day isn't offered, since it can't say whether it moves one date or all of them.
 - Future months show upcoming and paused dates. They can go past the date Left to pay counts to, which is why that figure names its own end date.
@@ -865,7 +865,7 @@ Grid:
 │  💡 Explainer                                                                                  │
 │  Needs you                                                                                     │
 │  ┌ grouped rows, 56 ───────────────────────────────────────────────────────────┐              │
-│  │ ┌──┐ Move to savings                          200.00     [ Post Now ]   ⋯   │              │
+│  │ ┌──┐ Move to savings                          200.00     [ Post Today ] ⋯   │              │
 │  │ └──┘ Checking to Savings, was set for Dec 24                                │              │
 │  └─────────────────────────────────────────────────────────────────────────────┘              │
 │  Coming up                                                                                     │
@@ -879,7 +879,7 @@ Grid:
 - **Needs you** holds missed and due ones (BL-7 rule 13), and any that failed to post, with the reason in `danger.ink` under the name.
 - **Paused** and **Finished** are collapsed lanes with counts. Paused ones count in no figure. A finished row says how it ended, in rule 15's terms: posted with its date and amount, ended with its last payment, or ended and never posted. It can still be re-filed.
 - When a row counts in Left to pay on Bills, its second line says so, so the two pages explain each other.
-- ⋯ on a row: Edit…, Post Now, Skip Once, Pause, File As, Delete….
+- ⋯ on a row: Edit…, Post Today (and Post for its date, once that has passed), Skip Once, Pause, File As, Delete….
 - **Rules** is today's page: stages as sections, sentences as rows. The explanation of stages moves to one WhatsThis on the first stage's title. Its search is a `SearchField` once there are more than ten.
 - **The rule editor** opens with one condition and one action as sentences with blanks. "Add a condition", "Add an action", matching any or all, the stage, and the count of transactions it would change are there from the start as text; the stage and advanced operators are under More Options.
 - At the 927 minimum the toolbar has 675: the title takes about 90, the switch 153, ⋯ 36 and "New Scheduled Transaction" 226, so it all stays visible. `ToolbarFitTests` covers this page.

@@ -170,8 +170,13 @@ struct BillEditor: View {
 			}
 			divider
 			LabeledRow("Icon") {
-				IconTileButton(icon: editing.shownIcon, name: editing.draft.name ?? "", size: Size.iconTileLarge, identifier: "billEditor.icon") { picksIcon = true }
-					.padding(.vertical, Spacing.s2)
+				HStack(spacing: Spacing.s2) {
+					Button(IconWords.change) { picksIcon = true }
+						.buttonStyle(.ghost)
+						.accessibilityIdentifier("billEditor.changeIcon")
+					IconTileButton(icon: editing.shownIcon, name: editing.draft.name ?? "", size: Size.iconTileLarge, identifier: "billEditor.icon") { picksIcon = true }
+				}
+				.padding(.vertical, Spacing.s2)
 			}
 		}
 	}
@@ -252,7 +257,7 @@ struct BillEditor: View {
 				TextField("Name", text: Binding(get: { editing.draft.name ?? "" }, set: { if !($0.isEmpty && editing.draft.name == nil) { editing.draft.name = $0 } }))
 					.veritasField()
 					.labelsHidden()
-					.frame(width: 260)
+					.frame(width: 320)
 					.focused($isNameFocused)
 					.accessibilityIdentifier("billEditor.name")
 			}
@@ -353,7 +358,7 @@ struct BillEditor: View {
 						.imageScale(.small)
 				}
 				.font(.text(.body))
-				.foregroundStyle(.moneyLow)
+				.foregroundStyle(Color.tone(.warning, .ink))
 				.padding(.horizontal, Spacing.s4)
 				.frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
 				.accessibilityIdentifier("billEditor.estimate")
