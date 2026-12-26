@@ -65,11 +65,12 @@ const total = (key: "perYear" | "steady" | "untilNext") => rows.reduce((a, r) =>
     };
 
     function read(row: HTMLElement): Bill {
+      const perYear = Number(row.querySelector<HTMLSelectElement>('[data-field="perYear"]')!.value) as Bill["perYear"];
       return {
         label: row.querySelector<HTMLInputElement>('[data-field="label"]')!.value.trim(),
         amountCents: money(row, "amount"),
-        perYear: Number(row.querySelector<HTMLSelectElement>('[data-field="perYear"]')!.value) as Bill["perYear"],
-        dueInMonths: clamp(Math.round(Number(row.querySelector<HTMLInputElement>('[data-field="due"]')!.value) || 1), 1, 12),
+        perYear,
+        dueInMonths: clamp(Math.round(Number(row.querySelector<HTMLInputElement>('[data-field="due"]')!.value) || 1), 1, 12 / perYear),
         savedCents: money(row, "saved"),
       };
     }
@@ -113,7 +114,16 @@ const total = (key: "perYear" | "steady" | "untilNext") => rows.reduce((a, r) =>
       if (target.dataset.field === "label") relabel(row, target.value.trim());
       update();
     });
-    list.addEventListener("change", update);
+    list.addEventListener("change", (event) => {
+      const target = event.target as HTMLSelectElement;
+      if (target.dataset.field === "perYear") {
+        const row = target.closest<HTMLElement>("[data-bill]")!;
+        const due = row.querySelector<HTMLInputElement>('[data-field="due"]')!;
+        due.max = String(12 / Number(target.value));
+        due.value = String(read(row).dueInMonths);
+      }
+      update();
+    });
     list.addEventListener("focusout", (event) => {
       const target = event.target as HTMLInputElement;
       const field = target.dataset.field;

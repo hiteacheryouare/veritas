@@ -1,22 +1,10 @@
 export const paycheckCents = 320000;
 
-export const plan = [
-  { label: "Rent", cents: 140000 },
-  { label: "Groceries", cents: 50000 },
-  { label: "Emergency fund", cents: 45000 },
-  { label: "Car loan", cents: 35000 },
-  { label: "Fun", cents: 20000 },
-  { label: "Utilities", cents: 18000 },
-  { label: "Car insurance", cents: 12000 },
-];
-
 export const balanceStates = [
   { label: "Too little assigned", assigned: 290000 },
   { label: "Adds up", assigned: paycheckCents },
   { label: "Too much assigned", assigned: 335000 },
 ];
-
-export const overspending = { envelope: "Groceries", budgetedCents: 50000, spentCents: 53000, coverFrom: "Fun" };
 
 export type Frequency = 12 | 6 | 4 | 2 | 1;
 export type Bill = { label: string; amountCents: number; perYear: Frequency; dueInMonths: number; savedCents: number };
@@ -34,6 +22,8 @@ export const bills: Bill[] = [
   { label: "Car registration", amountCents: 10000, perYear: 1, dueInMonths: 12, savedCents: 0 },
 ];
 
+export const dueWithinCycle = (b: Bill) => Math.min(Math.max(1, b.dueInMonths), 12 / b.perYear);
+
 export const billMath = (b: Bill) => {
   const perYear = b.amountCents * b.perYear;
   const steady = Math.ceil(perYear / 12);
@@ -43,7 +33,7 @@ export const billMath = (b: Bill) => {
     steady,
     extra: steady * 12 - perYear,
     remaining,
-    untilNext: remaining === 0 ? 0 : Math.ceil(remaining / Math.max(1, b.dueInMonths)),
+    untilNext: remaining === 0 ? 0 : Math.ceil(remaining / dueWithinCycle(b)),
   };
 };
 

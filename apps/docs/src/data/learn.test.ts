@@ -1,20 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { balanceStates, billMath, bills, overspending, paycheckCents, plan, sawtooth } from "./learn.ts";
+import { balanceStates, billMath, bills, paycheckCents, sawtooth } from "./learn.ts";
 
-test("the worked example assigns the whole paycheck, as in Fred's ZS-3", () => {
+test("the three plans are measured against the $3,200.00 that arrived", () => {
   assert.equal(paycheckCents, 320000);
-  assert.equal(plan.reduce((a, e) => a + e.cents, 0), paycheckCents);
-  assert.equal(plan.find((e) => e.label === "Car insurance")!.cents * 12, 144000);
-  assert.equal(balanceStates.find((s) => s.assigned === paycheckCents)?.label, "Adds up");
-});
-
-test("overspending groceries by $30 matches the three outcomes in ZS-3", () => {
-  const over = overspending.spentCents - overspending.budgetedCents;
-  assert.equal(over, 3000);
-  const fun = plan.find((e) => e.label === overspending.coverFrom)!.cents;
-  assert.equal(fun - over, 17000);
-  assert.equal(paycheckCents - over, 317000);
+  assert.deepEqual(balanceStates.map((s) => paycheckCents - s.assigned), [30000, 0, -15000]);
 });
 
 test("bills that don't come monthly divide and round up as in ZS-1.9", () => {
@@ -28,4 +18,11 @@ test("bills that don't come monthly divide and round up as in ZS-1.9", () => {
 test("an envelope that already holds the bill needs nothing more before it's due", () => {
   assert.equal(billMath({ ...bills[0], savedCents: 72000 }).untilNext, 0);
   assert.equal(billMath({ ...bills[0], savedCents: 36000 }).untilNext, 9000);
+});
+
+test("a due date past the bill's own cycle counts as the end of that cycle", () => {
+  const quarterly = { label: "", amountCents: 30000, perYear: 4 as const, dueInMonths: 12, savedCents: 0 };
+  assert.equal(billMath(quarterly).untilNext, 10000);
+  assert.equal(billMath({ ...quarterly, perYear: 12 }).untilNext, 30000);
+  assert.equal(billMath({ ...quarterly, dueInMonths: 2 }).untilNext, 15000);
 });
