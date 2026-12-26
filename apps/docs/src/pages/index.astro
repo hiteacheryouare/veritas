@@ -18,7 +18,7 @@ const pane = "(min-width: 80rem) 45rem, (min-width: 900px) 58vw, 100vw";
 
   <div class="decisions">
     <Decision id="spend" title="Before you spend, you can see what's left for it.">
-      <p>You split each paycheck across envelopes, one for each thing you spend on, and every purchase you write down comes out of its envelope. Whether you can buy something today takes one look at what's left in it, and when an envelope runs over, you decide which other one covers it.</p>
+      <p>You split each paycheck across envelopes, one for each thing you spend on, and every purchase you write down comes out of its envelope. Whether you can buy something today takes one look at what's left in it, and when an envelope runs over, you can decide what covers it.</p>
       <Fragment slot="reading">This month <b>$93.38</b> is left for groceries and <b>$8.80</b> for the household. Dining out went <b>$34.75</b> over, and you can cover it from the <b>$2,409.40</b> that hasn't been budgeted yet, or from Groceries.</Fragment>
       <Shot
           slot="shot"
@@ -32,20 +32,20 @@ const pane = "(min-width: 80rem) 45rem, (min-width: 900px) 58vw, 100vw";
 
     <Decision id="due" title="You know what's due before payday.">
       <p>Bills keeps everything you expect to pay, from rent and the phone to the insurance that comes twice a year, with the date and amount of each. It shows what's coming up, what's paid and what slipped past its date, and a bill can post itself on the day it's due.</p>
-      <Fragment slot="reading">About <b>$512.99</b> is left to pay by November 30. The car loan's <b>$412.00</b> payment on November 12 was missed, and about <b>$90.00</b> for electric is due today.</Fragment>
+      <Fragment slot="reading">About <b>$512.99</b> is left to pay by November 30. The car loan's <b>$412.00</b> payment on November 12 was missed, and about <b>$90.00</b> for electric was due that day, November 15.</Fragment>
       <Shot
         slot="shot"
         name="bills"
         crop={{ ratio: "2560 / 1460", position: "top" }}
         describedBy="due-reading"
         sizes={pane}
-        alt="The Bills screen: about 512.99 left to pay by Nov 30 and 1,765.00 paid in November. Under Needs you, the car loan's 412.00 was missed on Nov 12 and electric, about 90.00, is due today. Under Coming up are music streaming, a paycheck, rent and the phone."
+        alt="The Bills screen: about $512.99 left to pay by Nov 30 and $1,765.00 paid in November. Under Needs you, the car loan's $412.00 was missed on Nov 12 and electric, about $90.00, is due today. Under Coming up are music streaming, a paycheck, rent and the phone."
       />
     </Decision>
 
     <Decision id="plan" title="Put the trip on the forecast before you book it.">
-      <p>A goal keeps count of what you're saving toward and says whether you'll get there by the month you picked. The forecast runs your bills and your usual spending forward, and a what-if adds the trip, a raise or a new car payment so you can see what it does to the months after.</p>
-      <Fragment slot="reading">The trip to Japan in March would take <b>$4,000</b>, which puts May's projected net worth at <b>$24,160</b> instead of <b>$28,160</b>. A raise from February would put it at <b>$29,185</b>, and the new laptop, at <b>$1,120</b> of <b>$1,500</b>, is on track for March.</Fragment>
+      <p>A goal keeps count of what you're saving toward and says whether you're on pace to get there by the month you picked. The forecast runs your bills and your usual spending forward, and a what-if adds the trip, a raise or a new car payment so you can see what it does to the months after.</p>
+      <Fragment slot="reading">The forecast puts net worth in May at about <b>$28,160</b>, likely between <b>$26,630</b> and <b>$28,970</b>. A trip to Japan in March costing <b>$4,000</b> would lower the estimate to about <b>$24,160</b>, and a raise from February would lift it to about <b>$29,185</b>. The new laptop, at <b>$1,120</b> of <b>$1,500</b>, is on track for March.</Fragment>
       <Fragment slot="shot">
         <Shot
           name="what-ifs"
@@ -64,7 +64,7 @@ const pane = "(min-width: 80rem) 45rem, (min-width: 900px) 58vw, 100vw";
 
     <Decision id="went" title="You can see where each paycheck went.">
       <p>Reports turn a month, a quarter or a year into a picture you can read at a glance: where the income went, how spending moved from month to month and what you're worth now. The ones you check most stay on a dashboard of your own.</p>
-      <Fragment slot="reading">Of the <b>$5,412.00</b> that came in that month, rent took <b>$1,650.00</b>, groceries <b>$640.12</b> and debt paydown <b>$328.60</b>, and <b>$400.00</b> went to savings.</Fragment>
+      <Fragment slot="reading">Of the <b>$5,412.00</b> that came in during the last full month, rent took <b>$1,650.00</b>, groceries <b>$640.12</b> and debt paydown <b>$328.60</b>, and <b>$400.00</b> went to savings.</Fragment>
       <Shot
         slot="shot"
         name="sankey"
