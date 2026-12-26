@@ -124,7 +124,7 @@ final class StatementsJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("reports").click()
-		app.reportTile("statements").click()
+		app.switchPage(to: "Statements")
 		XCTAssertTrue(app.screen("statements").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.descendants(matching: .any)["statements.paper"].waitForExistence(timeout: 5))
 		return app
@@ -132,12 +132,9 @@ final class StatementsJourneyTests: XCTestCase {
 
 	@MainActor
 	private func choose(_ title: String, in app: XCUIApplication) {
-		let picker = app.popUpButtons["statements.kind"]
-		XCTAssertTrue(picker.waitForExistence(timeout: 5))
-		picker.click()
-		let item = picker.menuItems[title]
-		XCTAssertTrue(item.waitForExistence(timeout: 5))
-		item.click()
+		let segment = app.descendants(matching: .any)["statements.kind"].radioButtons[title]
+		XCTAssertTrue(segment.waitForExistence(timeout: 5), title)
+		segment.click()
 	}
 
 	/// SwiftUI puts a combined element's text in `value` rather than `label`.
