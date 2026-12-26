@@ -81,13 +81,14 @@ Every dialog behaves as Settings does below (`components.md`, Takeover dialogs).
 
 ## Bills
 
-- In Upcoming, ↑ / ↓ move between bills. Return on a bill is the same as clicking Paid: the amount field opens with the expected amount selected.
-- Return in that field marks the bill paid with the entered amount. Esc puts the row back.
+- In the list, the arrow keys move between cards. Return opens the bill, and P is the same as clicking Mark Paid: the amount field opens with the expected amount selected.
+- Return in that field marks the bill paid with the entered amount. Esc puts the card back.
+- In the calendar, the arrow keys move by day and week, ⌘← and ⌘→ change the month, T goes to today, Return moves into the day's cards and Esc comes back (`layouts.md` §13).
 
 ## Goals
 
 - Arrow keys move between goal cards. Return opens the goal.
-- Close Goal opens a sheet. The destination popup has focus first. Return closes the goal, Esc cancels. When the leftover is negative and the chosen envelope would go over, the warning appears before the button is pressed, not after.
+- Close Goal and Close Envelope open the same dialog (`layouts.md` §14). Return closes it with the leftover going to To Budget, Esc cancels. When a chosen envelope would go over, the warning appears before the button is pressed, not after.
 
 ## Reports and Forecast
 
@@ -104,10 +105,11 @@ Emoji appear in empty states and success moments, one at the end of short copy: 
 - The first launch and File, New Budget replace the window's content with one conversation. The left pane asks one question to a screen in large type, in plain instructions or the second person (Veritas never says "I"), with a thin progress line on top, Back and Continue at the bottom and Close at the top right. The right pane previews the budget being built (`layouts.md` §2). Escape closes it.
 - Every screen opens on a default, so Return always continues. Tiles select and never advance by themselves.
 - Order: hello, "Are you coming from another app?", "Have you budgeted this way before?", the lesson unless the answer was yes, then name, paycheck, 401(k) and HSA, accounts, starter envelopes and the first assignment. An import skips the lesson and setup, shows what it found and asks to confirm.
-- The lesson is a sample $2,400 paycheck that is dragged, or clicked, into five envelopes until To Budget reads $0. It reads and writes no budget. Help, Replay the budgeting lesson runs it again.
+- The lesson is a story about one month in about six steps. Each has a choice, and the board shows what the choice did (`layouts.md` §20). It reads and writes no budget. Help, Replay the budgeting lesson runs it again.
 - The first assignment uses the core for every figure. "I'll do this later" lands on the Budget screen with a banner that reopens just this step.
 - After landing, three coach marks point at To Budget, the month stepper and Move budget. Help, Show the tour again replays them, and Settings, Celebrations & nudges, Reset All Hints brings back every first-time hint.
 - Number format and first day of the week are never asked. "Read more about zero-sum budgeting" opens `LearnArticle.zeroSumBudgeting` in the browser, from the lesson's last screen and from Help.
+- The same six source tiles, with a preview beside them, are what a window shows with no budget open (`layouts.md` §19).
 - "Bank file" is a source tile. Its step follows the envelopes: pick the account, choose a QIF or OFX file, review what is in it, and Continue. The review is the File, Import Transactions sheet.
 - While the conversation or the lesson replay is up, the File menu's budget actions and Settings are disabled. The conversation only ever changes the budget it made or imported.
 
@@ -130,7 +132,6 @@ Tokens are in `tokens.md`; the full system is in `motion.md`.
 | Notices | `settle` | Fold in and out; the page below settles |
 | Onboarding steps | `fade` | The question cross-fades in place and the progress line settles to its new length. The preview changes only where the answer changed it |
 | Coach mark | `settle` | Moves to its next anchor, or to a target that appears late |
-| Mo Nee question | `sheet` | The new question and answer rise 8 pt as they fade in. The answer grows without animation |
 | Wrapped moment change | `story`, `turn` | The figure block and chart cross-fade, the figure rising 12 pt. The reader pages it; nothing advances on its own |
 
 - Amounts never count up or roll. They cross-fade or change in place, and an amount being typed never animates.

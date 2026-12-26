@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank note app icons</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+body { margin: 0; font-family: var(--font-text); font-size: 13px; }
+.sheet { display: flex; flex-wrap: wrap; gap: var(--space-4); padding: var(--space-5); background: #ffffff; color: #1d1d1f; }
+.sheet.dark { background: #1c1c1f; color: #f5f5f7; }
+.icon { display: flex; flex-direction: column; gap: var(--space-2); }
+</style>
+</head>
+<body>
+<script>
+const coin = "M64 32C64 49.67 49.67 64 32 64C14.33 64 0 49.67 0 32C0 14.33 14.33 0 32 0C49.67 0 64 14.33 64 32ZM5 32C5 46.91 17.09 59 32 59C46.91 59 59 46.91 59 32C59 17.09 46.91 5 32 5C17.09 5 5 17.09 5 32ZM56.5 32C56.5 45.53 45.53 56.5 32 56.5C18.47 56.5 7.5 45.53 7.5 32C7.5 18.47 18.47 7.5 32 7.5C45.53 7.5 56.5 18.47 56.5 32ZM9.5 32C9.5 44.43 19.57 54.5 32 54.5C44.43 54.5 54.5 44.43 54.5 32C54.5 19.57 44.43 9.5 32 9.5C19.57 9.5 9.5 19.57 9.5 32ZM33.65 19.12C36.9 19.59 39.2 21.53 40.1 25.05L35.44 26.23C34.99 24.42 34.05 23.8 32 23.8C29.67 23.8 28.2 25.03 28.2 26.7C28.2 27.19 29.49 28.1 33.21 29.82C35.75 31 36.82 31.55 37.98 32.37C39.88 33.71 41 35.28 41 37.3C41 41.36 37.86 44.28 33.65 44.88L33.65 48.2L30.35 48.2L30.35 44.89C26.93 44.45 24.5 42.53 23.54 38.99L28.18 37.73C28.66 39.53 29.73 40.2 32 40.2C34.58 40.2 36.2 38.93 36.2 37.3C36.2 36.81 34.91 35.9 31.19 34.18C28.65 33 27.58 32.45 26.41 31.63C24.52 30.29 23.4 28.72 23.4 26.7C23.4 22.69 26.36 19.76 30.35 19.13L30.35 15.8L33.65 15.8Z";
+const notes = [
+	{ id: "note-dollar-1", numeral: "$1", light: ["#3f7a5c", "#e8efdf", "#2b5a42", "#bfd6c1"], dark: ["#16261e", "#2a3d32", "#a9d3b6", "#3b5847"] },
+	{ id: "note-dollar-5", numeral: "$5", light: ["#6b5a9c", "#ebe6f3", "#4b3b7c", "#cdc2e3"], dark: ["#1d1829", "#332c47", "#c3b5e8", "#4a4068"] },
+	{ id: "note-dollar-20", numeral: "$20", light: ["#b06a2a", "#f6ead8", "#7e4614", "#e8cda6"], dark: ["#2a1b0e", "#45301d", "#ebbe8c", "#634628"] },
+	{ id: "note-dollar-100", numeral: "$100", light: ["#3a6491", "#e2ebf3", "#274b73", "#b9cfe3"], dark: ["#121e2b", "#243649", "#a4c6e8", "#36506b"] },
+	{ id: "note-euro-50", numeral: "€50", light: ["#93407f", "#f3e3ee", "#6d2a5d", "#e0b9d4"], dark: ["#281324", "#43263d", "#e7afd8", "#613a58"] },
+	{ id: "note-pound-10", numeral: "£10", light: ["#b0463d", "#f7e5e0", "#862e27", "#ebbfb6"], dark: ["#2b1311", "#472622", "#f0ada4", "#673a35"] },
+	{ id: "note-yen-1000", numeral: "¥1000", light: ["#2b7f86", "#dfeeee", "#195a61", "#b0d6d7"], dark: ["#0f2224", "#20393c", "#93d3d6", "#315457"] },
+	{ id: "note-rupee-100", numeral: "₹100", light: ["#98791c", "#f6efd2", "#634d0c", "#e2d195"], dark: ["#241d09", "#3c3318", "#e3cd7f", "#584b25"] },
+	{ id: "note-franc-20", numeral: "20 Fr", light: ["#5a6673", "#eaedf0", "#3b4550", "#c6ced6"], dark: ["#171b20", "#2d343c", "#bac6d2", "#434d58"] }
+];
+let clips = 0;
+function icon(numeral, [ground, paper, ink, tint]) {
+	const clip = "squircle" + clips++;
+	const size = numeral.length < 4 ? 164 : numeral.length === 4 ? 140 : 116;
+	const rosette = [-18, -9, 0, 9, 18].map(turn => `<ellipse cx="512" cy="512" rx="440" ry="170" transform="rotate(${turn} 512 512)"/>`).join("");
+	const text = `font-family="ui-rounded, system-ui" font-weight="700" font-size="${size}" fill="${ink}"`;
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="100%"><clipPath id="${clip}"><rect width="1024" height="1024" rx="230"/></clipPath><g clip-path="url(#${clip})">
+		<rect width="1024" height="1024" fill="${ground}"/>
+		<rect x="-60" y="112" width="1144" height="800" rx="28" fill="${paper}"/>
+		<rect x="-26" y="146" width="1076" height="732" fill="none" stroke="${ink}" stroke-width="12"/>
+		<g fill="none" stroke="${tint}" stroke-width="8">${rosette}</g>
+		<circle cx="512" cy="512" r="252" fill="${paper}"/>
+		<circle cx="512" cy="512" r="240" fill="${tint}" stroke="${ink}" stroke-width="8"/>
+		<path d="${coin}" fill="${ink}" transform="translate(302 302) scale(6.5625)"/>
+		<text x="64" y="${188 + size * 0.72}" ${text}>${numeral}</text>
+		<text x="960" y="836" text-anchor="end" ${text}>${numeral}</text>
+	</g></svg>`;
+}
+for (const appearance of ["light", "dark"]) {
+	const sheet = document.createElement("div");
+	sheet.className = "sheet " + appearance;
+	sheet.innerHTML = notes.map(note => `<div class="icon"><span>${note.id}</span>${[128, 40, 32, 16].map(size => `<div style="width:${size}px;height:${size}px">${icon(note.numeral, note[appearance])}</div>`).join("")}</div>`).join("");
+	document.body.append(sheet);
+}
+</script>
+</body>
+</html>
