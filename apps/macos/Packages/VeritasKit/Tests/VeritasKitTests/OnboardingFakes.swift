@@ -168,6 +168,8 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var removalError: FfiError?
 	@Guarded private(set) var removed: [String] = []
 	@Guarded var importError: FfiError?
+	/// Fails the import once `importGate` opens.
+	@Guarded var importErrorAfterGate: FfiError?
 	@Guarded var openError: FfiError?
 	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
 	@Guarded var importGate: ImportGate?
@@ -191,6 +193,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 			importGate = nil
 			await gate.wait()
 		}
+		if let importErrorAfterGate { throw importErrorAfterGate }
 		imported.append(zip)
 		session = OnboardingSession(name: "Imported")
 		session.maintainGate = openedGate

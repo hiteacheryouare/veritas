@@ -109,26 +109,161 @@ struct ExperienceQuestionTests {
 		#expect(workspace.onboarding?.step == .experience)
 	}
 
-	/// Try Again on a failure the person has moved on from would import the old file over the new budget.
-	@Test func aFailureDoesNotFollowThePersonIntoWhateverTheyDoNext() async throws {
+	@Test func retryingAFailedCopyOrAnOpenAnywayAsks() async throws {
+		let document = URL(filePath: "/tmp/budgets/Household.veritas")
 		let ways: [(String, (WorkspaceModel) async -> Void)] = [
-			("another budget", { await $0.openDocument(URL(filePath: "/tmp/budgets/Other.veritas")) }),
-			("a new budget", { $0.startNewBudget() }),
-			("Open Budget", { $0.showOpenPicker() }),
-			("the lesson", { $0.replayLesson() })
+			("as a copy", { await $0.openAsCopy(PendingCopy(document: document, original: "Household")) }),
+			("anyway", { await $0.openLeased(PendingLease(document: document, device: "Other Mac", since: .now), mode: .anyway) })
 		]
-		for (name, goOn) in ways {
-			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		for (name, open) in ways {
+			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: hints)
+			library.openError = .Storage(message: "disk full")
+			await open(workspace)
+			#expect(workspace.alert?.offersRetry == true && workspace.onboarding == nil, Comment(rawValue: name))
+			library.openError = nil
+			await workspace.retryFailedAction()
+			#expect(workspace.phase == .open, Comment(rawValue: name))
+			#expect(workspace.onboarding?.step == .experience && workspace.onboarding?.ownsOpenBudget == true, Comment(rawValue: name))
+		}
+	}
+
+	@Test func aFileOpenedDuringTheQuestionOpensOnceItIsAnsweredOrClosed() async throws {
+		let other = URL(filePath: "/tmp/budgets/Other.veritas")
+		for isAnswered in [true, false] {
+
+			let fresh = UserDefaults(suiteName: "veritas-experience-\(UUID().uuidString)")!
+			let hints = FirstTimeHints(defaults: fresh, preferences: fresh)
+			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: hints)
+			await workspace.importActualZip(zip)
+			let flow = try #require(workspace.onboarding)
+			library.session = OnboardingSession(name: "Other")
+			await workspace.openDocument(other)
+			#expect(workspace.overview?.name == "Imported" && workspace.onboarding === flow, "the question stays")
+			if isAnswered { await flow.advance() } else { flow.close() }
+			await waitUntil { workspace.overview?.name == "Other" && workspace.phase == .open }
+			#expect(workspace.overview?.name == "Other" && workspace.phase == .open)
+			#expect(workspace.onboarding == nil, "it was only just answered")
+		}
+	}
+
+	@Test func aFileOpenedDuringTheLessonOpensWhenItEnds() async throws {
+		workspace.replayLesson()
+		await workspace.openDocument(URL(filePath: "/tmp/budgets/Other.veritas"))
+		#expect(workspace.phase == .empty && workspace.lessonReplay != nil)
+		workspace.endLessonReplay()
+		await waitUntil { workspace.phase == .open }
+		#expect(workspace.phase == .open)
+	}
+
+	/// The import behind the question fails while a file from Finder waits: the file opens and the failure
+	/// is still read, but its Try Again would import over the budget now open.
+	@Test func aFileThatWaitedOutAFailedImportKeepsTheErrorWithoutItsTryAgain() async throws {
+		let gate = ImportGate()
+		library.importGate = gate
+		library.importErrorAfterGate = .Storage(message: "disk full")
+		let importing = Task { await workspace.importActualZip(zip) }
+		await waitUntil { gate.isWaiting }
+		await workspace.openDocument(URL(filePath: "/tmp/budgets/Other.veritas"))
+		gate.open()
+		await importing.value
+		await waitUntil { workspace.phase == .open && workspace.alert != nil }
+		#expect(workspace.phase == .open)
+		#expect(workspace.alert?.offersRetry == false)
+		await workspace.retryFailedAction()
+		#expect(library.imported.isEmpty)
+	}
+
+	private struct Way {
+		/// The `WorkspaceModel` function it goes through.
+		let entry: String
+		let go: @MainActor (WorkspaceModel) async throws -> Void
+	}
+
+	private static let other = URL(filePath: "/tmp/budgets/Other.veritas")
+	private static let ynab = YnabRequest(
+		files: [], format: NumberFormat(currency: "USD", style: .commaDot, hideDecimals: false), dateOrder: nil, confirmCurrency: false,
+		accountTypes: [], income: .unanswered, payment: [], hidden: [], incomeGroupName: nil, incomeCategoryName: nil, today: "2026-12-01"
+	)
+	private static let newBudget = NewBudget(name: "Fresh", currencyCode: "USD", numberStyle: .commaDot, accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false)
+	private static let csv = Data("Date,Account,Amount\n2026-01-05,Checking,-12.00".utf8)
+
+	private static func recent(in workspace: WorkspaceModel) throws -> RecentBudgets.Entry {
+		workspace.recents.opened(name: "Other", document: other)
+		return try #require(workspace.recents.entries.first { $0.document.lastPathComponent == other.lastPathComponent })
+	}
+
+	/// Every way a person can start an open, an import, a new budget or a switch.
+	private static let ways: [Way] = [
+		Way(entry: "openDocument") { await $0.openDocument(other) },
+		Way(entry: "openOther") { await $0.openOther() },
+		Way(entry: "openListedBudget") { await $0.openListedBudget(try recent(in: $0)) },
+		Way(entry: "switchTo") { await $0.switchTo(try recent(in: $0)) },
+		Way(entry: "openAsCopy") { await $0.openAsCopy(PendingCopy(document: other, original: "Household")) },
+		Way(entry: "openLeased") { await $0.openLeased(PendingLease(document: other, device: "Other Mac", since: .now), mode: .anyway) },
+		Way(entry: "importActualZip") { await $0.importActualZip(URL(filePath: "/tmp/Second.zip")) },
+		Way(entry: "reviewYnabFiles") { $0.reviewYnabFiles([YnabFile(name: "Register.csv", bytes: Data())]) },
+		Way(entry: "createYnabBudget") { await $0.createYnabBudget(name: "From YNAB", request: ynab) },
+		Way(entry: "startBudget") { await $0.startBudget(fromAppCsv: csv, named: "Mint.csv", expecting: nil) },
+		Way(entry: "reviewAppCsv") { workspace in
+			workspace.reviewAppCsv(csv, named: "Mint.csv")
+			for _ in 0..<500 where workspace.phase != .open { try await Task.sleep(for: .milliseconds(5)) }
+		},
+		Way(entry: "createBudget") { await $0.createBudget(newBudget) },
+		Way(entry: "startNewBudget") { $0.startNewBudget() },
+		Way(entry: "startNewBudgetAtHello") { $0.startNewBudgetAtHello() },
+		Way(entry: "start") { $0.start(from: .actual) },
+		Way(entry: "start") { workspace in
+			#expect(workspace.start(withDropped: [other]))
+			for _ in 0..<500 where workspace.phase != .open { try await Task.sleep(for: .milliseconds(5)) }
+		},
+		Way(entry: "showOpenPicker") { $0.showOpenPicker() },
+		Way(entry: "perform") { $0.perform(.openBudget) },
+		Way(entry: "replayLesson") { $0.replayLesson() }
+	]
+
+	/// What else opens a budget or starts onboarding, and why a failure isn't dropped there.
+	private static let notThePersonsChoice: Set<String> = [
+		// Veritas going back to a budget by itself keeps an error nobody has read.
+		"restore", "reopenMostRecent", "reloadNow", "reopen", "startOnboardingIfFirstLaunch",
+		// The same budget stays open.
+		"keep", "startFinishingSetup",
+		// Steps inside the entries above.
+		"open", "startOnboarding", "openWaitingDocument"
+	]
+
+	/// Try Again on a failure the person has moved on from would open the old file over the new budget.
+	@Test func aFailureDoesNotFollowThePersonIntoWhateverTheyDoNext() async throws {
+		for way in Self.ways {
+			let name = Comment(rawValue: way.entry)
+			let library = OnboardingLibrary()
+			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: ScratchPanels(toOpen: Self.other))
 			library.importError = .Storage(message: "disk full")
 			await workspace.importActualZip(zip)
-			#expect(workspace.alert != nil)
+			#expect(workspace.alert?.offersRetry == true, name)
 			library.importError = nil
-			let imported = library.imported.count
-			await goOn(workspace)
-			#expect(workspace.alert == nil, Comment(rawValue: name))
+			try await way.go(workspace)
+			#expect(workspace.alert == nil, name)
 			await workspace.retryFailedAction()
-			#expect(library.imported.count == imported, "\(name): nothing left to retry")
+			#expect(!library.imported.contains(zip), name)
 		}
+	}
+
+	/// A new way to open, import or switch has to join one of the two lists above.
+	@Test func everyWayToStartIsListed() throws {
+		let source = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/VeritasKit/WorkspaceModel.swift").standardizedFileURL
+		let opens = /(?:open\(during:|openDocument\(|importActualZip\(|createBudget\(|createYnabBudget\(|startBudget\(from|startNewBudget\(|startOnboarding\(|showOpenPicker\(|reviewAppCsv\(|reopenMostRecent\(|makeOnboarding\(|[^n]reopen\(document|isOpenPickerShown = true|ynabImport = Ynab|lessonReplay = Budget)/
+		var function = ""
+		var found: Set<String> = []
+		for line in try String(contentsOf: source, encoding: .utf8).split(whereSeparator: \.isNewline) {
+			if let declared = line.firstMatch(of: /func (\w+)/) {
+				function = String(declared.1)
+			} else if line.contains(opens) {
+				found.insert(function)
+			}
+		}
+		let listed = Set(Self.ways.map(\.entry)).union(Self.notThePersonsChoice)
+		#expect(found.subtracting(listed).isEmpty, "add these to a list above")
+		#expect(listed.subtracting(found).isEmpty, "these no longer open anything")
 	}
 
 	@Test func theFirstScreenForgetsItsChoiceOnceABudgetOpens() async throws {

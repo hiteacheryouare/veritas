@@ -298,6 +298,8 @@ public final class WorkspaceModel {
 
 	@ObservationIgnored private let library: any BudgetLibrary
 	@ObservationIgnored let panels: any DocumentPanels
+	/// A file from Finder that came while onboarding or the lesson covered the window.
+	@ObservationIgnored private var documentWaiting: URL?
 	@ObservationIgnored private let localSettings: any LocalBudgetSettings
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
 	/// Observed: `canEditDashboards`, `canPlanTransfers` and `readOnlyQueries` read it.
@@ -451,12 +453,29 @@ public final class WorkspaceModel {
 
 	/// A `.veritas` file from Finder, the Dock or Open Other…: this window
 	/// closes its own budget first, as switching does.
+	/// While onboarding or the lesson covers the window, the file waits for it to end.
 	public func openDocument(_ document: URL) async {
-		guard phase != .working, !isOnboardingActive else { return }
+		guard !isOnboardingActive else {
+			documentWaiting = document
+			return
+		}
+		guard phase != .working else { return }
 		if overview.map({ RecentBudgets.key($0.document) }) == RecentBudgets.key(document) { return }
 		dropFailure()
 		if phase == .open { await closeBudget() }
 		await reopen(document: document, asking: true)
+	}
+
+	/// Opens the file that came while onboarding or the lesson was up. An import that failed
+	/// behind it is still reported, without a Try Again that would replace this budget.
+	private func openWaitingDocument() {
+		guard let document = documentWaiting else { return }
+		documentWaiting = nil
+		Task {
+			let unread = alert
+			await openDocument(document)
+			if alert == nil, let unread { alert = ErrorAlert(title: unread.title, message: unread.message, details: unread.details) }
+		}
 	}
 
 	/// Open Budget's "Open Other…": a `.veritas` file anywhere.
@@ -470,11 +489,14 @@ public final class WorkspaceModel {
 	public func openAsCopy(_ copy: PendingCopy) async {
 		pendingCopy = nil
 		guard phase != .working else { return }
+		dropFailure()
 		let library = library
 		if phase == .open { await closeBudget() }
 		askExperience(whileBringing: DocumentNames.name(of: copy.document))
 		recents.hold(copy.document)
-		let opened = await open(during: .open) { try await library.openCopy(document: copy.document) }
+		let opened = await open(during: .open, then: { [weak self] in await self?.endBringing(copy.document, opened: true) }) {
+			try await library.openCopy(document: copy.document)
+		}
 		recents.release(copy.document)
 		await endBringing(copy.document, opened: opened)
 	}
@@ -483,12 +505,13 @@ public final class WorkspaceModel {
 	public func openLeased(_ lease: PendingLease, mode: OpenMode) async {
 		pendingLease = nil
 		guard phase != .working else { return }
+		dropFailure()
 		let library = library
 		let recents = recents
 		if phase == .open { await closeBudget() }
 		askExperience(whileBringing: DocumentNames.name(of: lease.document))
 		recents.hold(lease.document)
-		let opened = await open(during: .open, copying: lease.document) {
+		let opened = await open(during: .open, copying: lease.document, then: { [weak self] in await self?.endBringing(lease.document, opened: true) }) {
 			try await recents.withAccess(to: lease.document) { url in try await library.open(document: url, mode: mode) }
 		}
 		recents.release(lease.document)
@@ -751,6 +774,7 @@ public final class WorkspaceModel {
 	public func importActualZip(_ zip: URL, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
 		guard let document = await saveLocation(for: zip.deletingPathExtension().lastPathComponent) else { return }
+		dropFailure()
 		isImportingBudget = true
 		askExperience(whileBringing: zip.deletingPathExtension().lastPathComponent)
 		let opened = await open(during: .importing, then: endingImport(after: then, armingUpgradeOffer: true)) { [weak self] in
@@ -941,6 +965,7 @@ public final class WorkspaceModel {
 	/// The sheet closes first, as a new budget's does. A failure offers Try again with the same choices.
 	public func createYnabBudget(name: String, request: YnabRequest, then: (@MainActor () async -> Void)? = nil) async {
 		guard let document = await saveLocation(for: name) else { return }
+		dropFailure()
 		ynabImport = nil
 		let library = library
 		let before = overview?.document
@@ -1159,6 +1184,7 @@ public final class WorkspaceModel {
 
 	public func endLessonReplay() {
 		lessonReplay = nil
+		openWaitingDocument()
 	}
 
 	/// Settings, Nudges: every first-time hint and coach mark comes back.
@@ -1189,6 +1215,7 @@ public final class WorkspaceModel {
 
 	private func finishOnboarding(_ outcome: OnboardingFlow.Outcome) {
 		onboarding = nil
+		defer { openWaitingDocument() }
 		hints?.hasSeenOnboarding = true
 		guard outcome != .dismissed, let document = overview?.document else {
 			heldYnabPairs = nil
@@ -1198,6 +1225,7 @@ public final class WorkspaceModel {
 			setSetupPending(outcome == .setUpLater, for: document)
 			go(to: .screen(.budget))
 		}
+		guard documentWaiting == nil else { return }
 		askAboutFolderIfNeeded()
 		if let held = heldYnabPairs {
 			heldYnabPairs = nil
@@ -1235,6 +1263,7 @@ public final class WorkspaceModel {
 	public func createBudget(_ budget: NewBudget, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
 		guard let document = await saveLocation(for: budget.name) else { return }
+		dropFailure()
 		isImportingBudget = true
 		await open(during: .creating, then: endingImport(after: then)) { [weak self] in
 			self?.isImportingBudget = true
@@ -1716,6 +1745,7 @@ public final class WorkspaceModel {
 	public func switchTo(_ budget: RecentBudgets.Entry) async {
 		guard phase != .working else { return }
 		if overview.map({ RecentBudgets.key($0.document) }) == budget.id { return }
+		dropFailure()
 		await closeBudget()
 		await reopen(document: budget.document, asking: true)
 		if phase != .open { recents.forgetMissing() }
