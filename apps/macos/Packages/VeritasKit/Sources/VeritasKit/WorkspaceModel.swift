@@ -1857,6 +1857,7 @@ public final class WorkspaceModel {
 	/// The window closed. Its sheets' models hold this model, so they go
 	/// first, and the window's model can go with the window.
 	public func closeWindow() async {
+		documentWaiting = nil
 		await closeBudget()
 		withholding = nil
 		pendingWithholding = nil

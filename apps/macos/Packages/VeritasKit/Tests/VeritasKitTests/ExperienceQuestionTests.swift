@@ -188,6 +188,18 @@ struct ExperienceQuestionTests {
 		#expect(workspace.overview?.name == "Other" && !workspace.isYnabFollowUpPending)
 	}
 
+	@Test func closingTheWindowForgetsTheWaitingFile() async throws {
+		library.ynabPairs = [Self.pair]
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.ynab)
+		let flow = try #require(workspace.onboarding)
+		await workspace.openDocument(Self.other)
+		await flow.advance()
+		#expect(workspace.ynabPairs != nil)
+		await workspace.closeWindow()
+		try await Task.sleep(for: .milliseconds(100))
+		#expect(workspace.phase == .empty && workspace.overview == nil, "nothing opens in a window that's gone")
+	}
+
 	@Test func openingTheBudgetJustBroughtInFromFinderChangesNothing() async throws {
 		library.ynabPairs = [Self.pair]
 		await workspace.createYnabBudget(name: "From YNAB", request: Self.ynab)
