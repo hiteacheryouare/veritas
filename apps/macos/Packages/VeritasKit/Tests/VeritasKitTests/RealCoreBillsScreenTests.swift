@@ -138,8 +138,8 @@ struct RealCoreBillsScreenTests {
 			if let due = reopened.card(water.id) {
 				_ = await reopened.pay(due, magnitude: 4_000, date: reopened.today)
 				#expect(
-					reopened.actionProblem == nil || reopened.actionProblem?.billId == water.id,
-					"a refusal stays beside the row: \(String(describing: reopened.actionProblem))"
+					reopened.bills.allSatisfy { $0.id == water.id || reopened.problem(for: $0.id) == nil },
+					"a refusal stays beside the row"
 				)
 			}
 			#expect(budget.workspace.alert == nil, "\(String(describing: budget.workspace.alert))")

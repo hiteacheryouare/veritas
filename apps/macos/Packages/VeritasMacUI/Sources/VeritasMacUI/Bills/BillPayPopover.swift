@@ -88,7 +88,7 @@ struct BillPayPopover: View {
 		.font(.text(.body))
 		.padding(Spacing.s4)
 		.frame(width: Self.width)
-		.onDisappear { model.forgetProblem(for: card.billId) }
+		.onDisappear { model.payingEnded(card) }
 		.containerIdentifier("popover.billPay")
 	}
 

@@ -138,15 +138,41 @@ struct BillsDoubleClickTests {
 
 			#expect(await workspace.perform(.payBill(billId: opened.billId, occurrence: opened.date, amount: -1_100, date: model.today)))
 			let (before, steps) = (try await total(workspace), workspace.stepCount)
-			#expect(await window.until { inPopover("\(pay).problem", of: window) != nil }, "it says the date moved on")
+			#expect(await window.until { model.problem(for: opened.billId) == BillWords.dateMovedOn(opened.date) }, "the card says the date moved on")
 			#expect(model.card(opened.billId).map { $0.date > opened.date } == true)
+			_ = try await ConfirmButtonPressTests.find("bill.\(opened.billId).problem", in: window)
 
-			let confirm = try #require(inPopover("\(pay).confirm", of: window))
-			_ = confirm.perform(NSSelectorFromString("accessibilityPerformPress"))
+			if let confirm = inPopover("\(pay).confirm", of: window) { Self.press(confirm) }
 			await window.settle(1)
 			#expect(workspace.stepCount == steps)
 			#expect(try await total(workspace) == before, "one payment, for the date it was opened for")
 		}
+	}
+
+	@Test func markPaidOnThePagePaysItsDateAndLeavesNothingToExplain() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			let opened = try await add("Amber lamp", 1_100, .bill, to: model)
+			let toasts = ToastCenter.held()
+			let window = TakeoverWindow(size: CGSize(width: 1000, height: 1400)) { BillsScreen(workspace: workspace, model: model, paying: opened).environment(toasts) }
+			defer { window.close() }
+			let confirm = "bill.\(opened.billId).pay.confirm"
+			#expect(await window.until { inPopover(confirm, of: window) != nil }, "it opened")
+			let (before, steps) = (try await total(workspace), workspace.stepCount)
+
+			Self.press(try #require(inPopover(confirm, of: window)))
+			#expect(await window.until { toasts.current?.message == "Marked Amber lamp paid" })
+			#expect(await window.until { inPopover(confirm, of: window) == nil }, "it closed")
+			await window.settle(1)
+			#expect(model.problem(for: opened.billId) == nil)
+			#expect(workspace.stepCount == steps + 1)
+			#expect(try await total(workspace) == before - 1_100)
+		}
+	}
+
+	private static func press(_ button: NSObject) {
+		_ = button.perform(NSSelectorFromString("accessibilityPerformPress"))
 	}
 
 	/// Pressed before the page has caught up, so the core refuses it, and pressed again after.

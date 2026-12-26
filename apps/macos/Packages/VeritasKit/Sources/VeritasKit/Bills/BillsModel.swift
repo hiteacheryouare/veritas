@@ -206,6 +206,8 @@ public final class BillsModel {
 	public var pickingIcon: String?
 	public var deleting: Doomed?
 	private var problems: [String: (message: String, isFiling: Bool)] = [:]
+	/// The date each bill was last marked paid for here.
+	@ObservationIgnored private var paidDates: [String: String] = [:]
 	@ObservationIgnored private var acting: [String: Task<Bool, Never>] = [:]
 
 	@ObservationIgnored public let workspace: WorkspaceModel
@@ -413,7 +415,10 @@ public final class BillsModel {
 	@discardableResult
 	public func pay(_ card: BillCard, magnitude: Int64, date: String, saved: @escaping SavedStep = { _ in }) async -> Bool {
 		let positive = card.postsAmount.map { $0 > 0 } ?? (card.flow == .in)
-		return await act(card.billId, .payBill(billId: card.billId, occurrence: card.date, amount: positive ? magnitude : -magnitude, date: date), saved: saved)
+		return await act(card.billId, .payBill(billId: card.billId, occurrence: card.date, amount: positive ? magnitude : -magnitude, date: date)) { [weak self] step in
+			self?.paidDates[card.billId] = card.date
+			saved(step)
+		}
 	}
 
 	/// The core's message for this bill's last refused action.
@@ -426,6 +431,14 @@ public final class BillsModel {
 
 	public func forgetProblem(for billId: String) {
 		problems[billId] = nil
+	}
+
+	/// Mark Paid's popover closed. A card that moves on takes its popover with it, so the card says why.
+	public func payingEnded(_ opened: BillCard) {
+		guard let live = card(opened.billId), live.date != opened.date else { return forgetProblem(for: opened.billId) }
+		if problems[opened.billId] == nil, paidDates[opened.billId] != opened.date {
+			problems[opened.billId] = (BillWords.dateMovedOn(opened.date), false)
+		}
 	}
 
 	@discardableResult

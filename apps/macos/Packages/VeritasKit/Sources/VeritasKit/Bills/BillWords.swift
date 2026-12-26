@@ -422,9 +422,10 @@ public enum BillWords {
 	public static func posted(_ name: String) -> String { "Posted \(name)" }
 	public static func markedPaid(_ name: String, isIncome: Bool) -> String { "Marked \(name) \(isIncome ? "received" : "paid")" }
 
-	/// Mark Paid's popover, when the date it was opened for has since been paid, skipped or changed.
+	/// The date Mark Paid was opened for has since been paid, skipped or changed.
+	public static func dateMovedOn(_ date: String) -> String { "\(day(date)) is no longer waiting, so we haven't added anything." }
 	public static func payDateMovedOn(_ date: String, isIncome: Bool) -> String {
-		"\(day(date)) is no longer waiting, so we haven't added anything. Close this and open \(markPaid(isIncome: isIncome)) again for the next date."
+		"\(dateMovedOn(date)) Close this and open \(markPaid(isIncome: isIncome)) again for the next date."
 	}
 
 	public static func filing(_ filing: BillFiling) -> String {

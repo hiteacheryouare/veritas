@@ -1653,7 +1653,7 @@ pub(crate) mod tests {
 					serde_json::from_str(&rule.conditions_json).unwrap();
 				let kept: Vec<_> = conditions
 					.into_iter()
-					.filter(|condition| condition["field"] != "account")
+					.filter(|condition| condition["field"] != "acct")
 					.collect();
 				rule.conditions_json = serde_json::to_string(&kept).unwrap();
 			}
