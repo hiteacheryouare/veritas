@@ -185,7 +185,7 @@ Only the logo shows while a launch reopens the last budget, then it hands off to
 - **The first launch on a Mac:** the same lockup draws on over `launchDrawOn`. The outer ring and inner ring draw as strokes, the $ draws its outline and then fills, and the wordmark wipes in letter by letter from the V, under one edge that sweeps across the letters on the eased curve, so the wipe never speeds up again at a letter. The letters are the traced wordmark's own outlines, never set in a font. A flag in UserDefaults records that it has played.
 - **Handoff:** it waits for both the animation and the reopen, so the empty state never flashes while a budget opens; if the open takes longer, the logo holds still. Then the logo shrinks and moves onto the lockup the window shows next, with `morph`, landing on its measured frame:
   - When a budget opens, it lands on the sidebar's lockup above the budget's name, turning from white to the accent as the budget fades in around it.
-  - With no budget to open, it lands on the empty state's lockup on the same gradient, then the words and buttons rise in with `sheet`.
+  - With no budget to open, it lands on the first screen's lockup at the top of the left pane (`layouts.md` §19), turning from white to the accent as the gradient fades to the window behind it, the same way it does into a sidebar. The question, tiles and preview then fade in with `sheet`.
   - The full coin is never drawn under 33 px. Over the last stretch of the move the sidebar lockup's own art (small coin) cross-fades in, finishing as the full coin reaches 33 px, so the landing and the still lockup match.
   - The logo is released when the budget's phase leaves working, not when maintenance or a due backup finishes. The skip listener only takes clicks and keys in the splash's own window and is removed when the splash ends.
   - With nothing measured to land on, such as a collapsed sidebar, it grows slightly and fades.
@@ -222,6 +222,34 @@ Budget, Net Profit, Sankey and the register's month filter.
 In the multi-month budget, ⌘← and ⌘→ shift the whole range by one month. Every month column's figures and header cross-fade in place over `fast`; columns never slide, since sliding would carry one month's amounts across another's.
 
 Ryan chose A, but the nudge can't be built: the month title is the window's `navigationTitle`, which AppKit draws, so SwiftUI can't move it. What ships is B. On a budget with more than 20 envelopes, only To Budget cross-fades and the rows' figures change at once, by the 20-row rule in Performance. The cross-fade is applied to the figures only, not to the whole stack, which removes the competing animations of choppy spot 4.
+
+### The budget's stuck header
+
+Quick on purpose: it answers a scroll. The hairline and label color change over `fast`. The Envelope label fades out over `instant` as the To Budget figure drops in 4 pt with `press`. Leaving, the figure fades over `leave` and the label is back at once. The bar's height never changes, nothing tracks the scroll position, and a reversal retargets the running spring. Reduce Motion: at once.
+
+### The bill calendar
+
+A month change cross-fades the whole grid in place over `fast`, as one change and not forty-two, so the 20-row rule doesn't apply. Days never slide. Selecting a day moves the ring at once and cross-fades the cards under it over `fast`. Marking a bill paid fades its glyph in over `fast`. Reduce Motion: at once.
+
+### Details and collapsed lanes
+
+Open with `settle`, content fading in over the second half; close with `exit`, content first. The control that was clicked stays where it is on screen. More than 20 rows open at once. Reduce Motion: at once.
+
+### Suggestions
+
+An approved or dismissed card folds away with `exit` and the ones below move up with `settle`. Focus lands on the next card before the fold starts. A card that turns stale while on screen changes to its toned form over `fast`. Reduce Motion: at once.
+
+### The critical takeover
+
+Cross-fades over the window with `overlay`, with no rise and no blur. It covers an open dialog too. Reduce Motion: the same over `fast`.
+
+### Gallery and editor previews
+
+A preview holds its size and fades in over `fast` when its figures arrive. In the editor the old preview stays until the new one is ready, then cross-fades over `fast`. Lines and bars never draw themselves on. Reduce Motion: at once.
+
+### The lesson
+
+A choice plays its consequence within `story`: changed rows take `accent.soft` over `fast`, their figures cross-fade and bars ease with them, then To Budget cross-fades. Picking another choice puts the start back and plays the new one, without waiting for the first to end. Reduce Motion: the end state at once.
 
 ## Continuity moments worth having
 

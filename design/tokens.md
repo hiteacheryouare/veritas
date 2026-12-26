@@ -190,6 +190,20 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `size-bar` | 6 |
 | `size-ring` / `size-ring-large` | 52 / 96 |
 
+Round 4 needs these. None is in `tokens.css` yet, because `TokenParityTests` fails on a token Swift doesn't have. The builder who first needs one adds it to `tokens.css` and Swift in the same commit, then moves its row up.
+
+| Token | Value | For |
+|---|---|---|
+| `size-pinned-header` | 32 | The budget's column header, at rest and stuck |
+| `size-calendar-row` | 104 minimum | A week in the bill calendar |
+| `size-icon-tile-large` / `size-icon-tile` / `size-icon-tile-small` | 40 / 24 / 20 | `IconTile` |
+| `size-search` / `size-search-min` | 260 / 220 | `SearchField` |
+| `size-form-label` / `size-form-control` | 144 / 320 | `LabeledRow` in a medium dialog |
+| `size-form-label-small` / `size-form-control-small` | 104 / 240 | `LabeledRow` in a small dialog |
+| `size-gallery-tile` | 242 | Add Card gallery |
+| `size-card-editor-controls` | 344 | Card editor's leading pane |
+
+
 ## Radii
 
 | Token | Value |

@@ -477,7 +477,7 @@ Never, unless this file is changed first:
 ## 13. Ask Ryan first
 
 Stop and ask before adding any of these:
-- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars.
+- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars. The round 4 brief approves this set, which Ryan asked for: `PageSummary`, `Details`, toned dialogs, the critical takeover, `IconTile` and its picker, the bill calendar, the card gallery and editor.
 - A new glass surface, a new tone, a new type size, a new dialog size, a new radius.
 - A new loop or ambient animation, a new celebration, a new seasonal layer.
 - A new setting or a changed default.
