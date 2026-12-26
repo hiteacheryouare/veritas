@@ -128,6 +128,34 @@ extension CardPen {
 		clip(area) { fill(cuts, ink, opacity) }
 	}
 
+	/// Cuts that run between two curves and take their shape from both, the way an engraver follows a cheek or a lock of hair.
+	/// Both curves need the same number of segments. `weight` gets the share along a cut and the share across from the first curve to the second.
+	func strands(_ first: String, _ second: String, count: Int, _ ink: CardInk, _ width: CGFloat, _ opacity: CGFloat = 1, weight: (CGFloat, CGFloat) -> CGFloat = { s, _ in sin(.pi * s) }) {
+		let a = first.cardPath.sampled(), b = second.cardPath.sampled(), cuts = CGMutablePath()
+		for k in 0..<count {
+			let across = (CGFloat(k) + 0.5) / CGFloat(count)
+			let middle = zip(a, b).map { CGPoint(x: $0.x + ($1.x - $0.x) * across, y: $0.y + ($1.y - $0.y) * across) }
+			var left: [CGPoint] = [], right: [CGPoint] = []
+			for (i, at) in middle.enumerated() {
+				let last = middle[max(i - 1, 0)], next = middle[min(i + 1, middle.count - 1)]
+				let long = max(hypot(next.x - last.x, next.y - last.y), 0.001)
+				let half = max(weight(CGFloat(i) / CGFloat(middle.count - 1), across), 0) * width / 2
+				let out = CGPoint(x: -(next.y - last.y) / long * half, y: (next.x - last.x) / long * half)
+				left.append(CGPoint(x: at.x + out.x, y: at.y + out.y))
+				right.append(CGPoint(x: at.x - out.x, y: at.y - out.y))
+			}
+			cuts.addLines(between: left + right.reversed())
+			cuts.closeSubpath()
+		}
+		fill(cuts, ink, opacity)
+	}
+
+	/// A shape filled by an airbrush: `lit` on the left and `far` on the right, with no outline.
+	func sprayed(_ shape: some CardShape, _ lit: CardInk, _ middle: CardInk, _ far: CardInk, across: Bool = true, turn at: CGFloat = 0.4) {
+		let path = shape.cardPath, box = path.boundingBoxOfPath
+		clip(path) { steps(box, [(0, lit), (at, middle), (1, far)], count: min(max(Int((across ? box.width : box.height) / 3), 8), 60), across: across) }
+	}
+
 	/// Dots thrown at a surface. `odds` runs 0 to 1 at a point.
 	func stipple(_ area: CGRect, count: Int, seed: UInt64, sizes: ClosedRange<CGFloat>, _ ink: CardInk, _ opacity: CGFloat = 1, odds: (CGPoint) -> CGFloat) {
 		var dice = CardDice(seed)
@@ -137,5 +165,56 @@ extension CardPen {
 			if wants < odds(at) { dots.addRect(CGRect(x: at.x - size / 2, y: at.y - size / 2, width: size, height: size)) }
 		}
 		fill(dots, ink, opacity)
+	}
+}
+
+extension CGPath {
+	/// The path with every point moved, for lettering and pictures drawn in perspective.
+	func bent(_ move: (CGPoint) -> CGPoint) -> CGPath {
+		let path = CGMutablePath()
+		var from = CGPoint.zero, start = CGPoint.zero
+		func run(_ steps: Int, _ at: (CGFloat) -> CGPoint) { for i in 1...steps { path.addLine(to: move(at(CGFloat(i) / CGFloat(steps)))) } }
+		func straight(to end: CGPoint) { let a = from; run(6) { CGPoint(x: a.x + (end.x - a.x) * $0, y: a.y + (end.y - a.y) * $0) }; from = end }
+		applyWithBlock { element in
+			let p = element.pointee.points
+			switch element.pointee.type {
+			case .moveToPoint: path.move(to: move(p[0])); from = p[0]; start = p[0]
+			case .addLineToPoint: straight(to: p[0])
+			case .addCurveToPoint:
+				let a = from, b = p[0], c = p[1], d = p[2]
+				run(10) { t in
+					let u = 1 - t
+					return CGPoint(x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y)
+				}
+				from = d
+			case .addQuadCurveToPoint:
+				let a = from, b = p[0], d = p[1]
+				run(8) { t in let u = 1 - t; return CGPoint(x: u * u * a.x + 2 * u * t * b.x + t * t * d.x, y: u * u * a.y + 2 * u * t * b.y + t * t * d.y) }
+				from = d
+			case .closeSubpath: straight(to: start); path.closeSubpath()
+			@unknown default: break
+			}
+		}
+		return path
+	}
+
+	/// Points along the path, twelve to a curve.
+	fileprivate func sampled() -> [CGPoint] {
+		var points: [CGPoint] = []
+		applyWithBlock { element in
+			let p = element.pointee.points
+			switch element.pointee.type {
+			case .moveToPoint, .addLineToPoint: points.append(p[0])
+			case .addCurveToPoint:
+				let from = points.last ?? .zero
+				for i in 1...12 {
+					let t = CGFloat(i) / 12, u = 1 - t
+					func mix(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGFloat { u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d }
+					points.append(CGPoint(x: mix(from.x, p[0].x, p[1].x, p[2].x), y: mix(from.y, p[0].y, p[1].y, p[2].y)))
+				}
+			default: break
+			}
+		}
+		return points
 	}
 }

@@ -4,7 +4,7 @@ enum CreditCards {
 	static let all = [truth, facets, nightFlight, mended, feather, aurora, copper]
 
 	/// Veritas, with the mirror she never needed. After dark she is where the old story puts her: at the bottom of a well.
-	static let truth = CardDesign("truth", "Truth", .credit, focus: (428, 196, 2), [
+	static let truth = CardDesign("truth", "Truth", .credit, focus: (426, 170, 2.6), [
 		CardColorway("Silver", ground: 0xd3d7da, shade: 0xc2c8cc, line: 0x838d95, ink: 0x2a3138, light: 0xf8fafa, main: 0x5d6a75, second: 0xe6e9ea, third: 0xb4bcc2, glow: 0xb9f4ff, spark: 0xffd98a),
 		CardColorway("Gold", ground: 0xdfc27c, shade: 0xd0b065, line: 0x94732c, ink: 0x3a2a10, light: 0xfdf6df, main: 0x7d5e24, second: 0xf0dda8, third: 0xc49e4a, glow: 0xffe27a, spark: 0x8af6e6),
 		CardColorway("Rose gold", ground: 0xe3bdaa, shade: 0xd6a993, line: 0xa06a55, ink: 0x41231f, light: 0xfdf3ec, main: 0x8a4f42, second: 0xf2d9cb, third: 0xc98e78, glow: 0xffc0a8, spark: 0x9dffe0)
@@ -50,7 +50,7 @@ enum CreditCards {
 	}
 
 	private static func veritas(_ p: CardPen, _ c: CardTints, _ plate: CGPath) {
-		let sky = CGPoint(x: 402, y: 142), night = p.isDark
+		let sky = CGPoint(x: 405, y: 155), night = p.isDark
 		if night {
 			// Looking up the well: rings of stone, and a coin of sky.
 			p.fill(plate, c.ink)
@@ -66,55 +66,120 @@ enum CreditCards {
 				}
 			}
 			p.disc(sky.x, sky.y, 84, c.ground); p.glowLine(oval(sky.x, sky.y, 84, 84), c.glow, 2.4)
-			p.clip(oval(sky.x, sky.y, 84, 84)) { p.stars(CGRect(x: 318, y: 58, width: 168, height: 168), count: 26, seed: 12, c.light, glow: c.spark, size: 6) }
+			p.clip(oval(sky.x, sky.y, 84, 84)) { p.stars(CGRect(x: 321, y: 71, width: 168, height: 168), count: 44, seed: 12, c.light, glow: c.spark, size: 6) }
 		} else {
 			p.engrave(plate, c.main, gap: 6, 0.8, step: 8, weight: { q in 0.52 - (q.y - 44) / 560 })
 			p.disc(sky.x, sky.y, 84, c.light)
 			p.rays(sky.x, sky.y, count: 36, c.main, 0.55, share: 0.3, from: 66, to: 82)
 			p.ring(sky.x, sky.y, 84, c.ink, 2)
 		}
+		// Drawn at two and a half times the size, with her face 300 tall and her eye level with the glass.
+		p.at(372, 116, scale: 0.4) { bust(p, c); mirror(p, c); face(p, c); hair(p, c) }
+	}
+
+	private static func bust(_ p: CardPen, _ c: CardTints) {
 		let skin = c.light, cut = c.ink
-		// Neck, shoulders and the gown.
-		let bust = "M368 206C370 226 366 238 348 248C322 260 304 280 296 312L290 370H520L508 306C498 282 474 268 450 258C432 250 424 240 424 220L424 196Z"
-		p.fill(bust, skin)
-		p.engrave(bust, cut, gap: 5, angle: 64, 0.75, step: 5, weight: { q in max(0, (392 - q.x) / 90) * 0.5 + (q.y > 205 && q.y < 240 ? max(0, (238 - q.y) / 70) : 0) })
-		p.line(bust, cut, 3)
-		let gown = "M352 252C372 276 396 292 422 296C440 292 456 280 462 264C484 274 500 290 508 312L522 372H284L294 312C302 282 324 262 352 252Z"
+		let neck = "M156 300C154 330 148 366 152 400C154 424 168 440 194 450C236 464 268 486 284 530L300 640H-200L-186 540C-172 490 -138 462 -88 448C-32 432 4 404 14 352L20 180L120 180Z"
+		p.fill(neck, skin)
+		// Shade under the jaw and round the back of the neck.
+		p.strands("M154 322C120 330 60 300 16 250", "M150 424C110 420 50 408 -6 402", count: 15, cut, 5.4, 0.9) { s, t in min(1, (1 - t) * 0.75 + max(0, s - 0.45) * 0.9) * (0.25 + 0.75 * s) }
+		p.strands("M-30 436C40 452 110 456 176 446", "M-60 500C40 520 150 520 262 500", count: 6, cut, 3.4, 0.7) { s, _ in 0.7 * sin(.pi * s) }
+		p.line("M156 306C154 332 148 366 152 400C154 424 168 440 194 450C236 464 268 486 284 530", cut, 5)
+		p.line("M14 352C4 404 -32 432 -88 448", cut, 5)
+		// The gown hangs from both shoulders.
+		let gown = "M-96 446C-60 500 0 540 70 548C130 540 186 506 218 458C258 470 278 500 288 540L306 660H-220L-190 540C-176 490 -146 460 -96 446Z"
 		p.fill(gown, c.second)
-		p.engrave(gown, cut, gap: 7, angle: 74, 0.85, step: 5, bend: { q in 10 * sin(q.y / 34) + (q.x - 410) * 0.12 }, weight: { q in 0.2 + 0.3 * (0.5 + 0.5 * sin((q.x - 410) / 13 + q.y / 40)) })
-		p.line(gown, cut, 3)
-		p.line("M352 252C372 276 396 292 422 296C440 292 456 280 462 264", c.light, 5); p.line("M348 258C368 282 394 299 422 303C444 299 460 286 467 270", cut, 2)
-		p.disc(350, 254, 9, c.third); p.ring(350, 254, 9, cut, 2.4)
-		// Her profile, looking into the glass.
-		let head = "M352 128C354 100 378 82 402 84C422 85 434 96 437 110C438 118 440 124 443 131C447 140 452 147 456 153C458 157 455 160 449 161C448 164 449 166 452 169C454 172 452 175 448 176C451 178 452 181 449 184C446 186 445 187 446 191C447 199 442 205 433 206C424 207 416 206 408 210C392 218 366 214 356 192C348 172 350 148 352 128Z"
+		p.strands("M-96 446C-60 500 0 540 70 548C130 540 186 506 218 458", "M-196 600C-120 660 0 700 70 700C150 700 240 660 300 600", count: 9, cut, 7, 0.9) { s, _ in 0.35 + 0.65 * abs(sin(3 * .pi * s)) }
+		p.line("M-96 446C-60 500 0 540 70 548C130 540 186 506 218 458", cut, 12); p.line("M-96 446C-60 500 0 540 70 548C130 540 186 506 218 458", c.light, 5)
+		p.line("M218 458C258 470 278 500 288 540L306 660", cut, 5)
+		p.disc(212, 466, 19, c.third); p.ring(212, 466, 19, cut, 5); p.disc(212, 466, 6, cut)
+	}
+
+	private static func mirror(_ p: CardPen, _ c: CardTints) {
+		let skin = c.light, cut = c.ink, night = p.isDark
+		p.at(362, 116, turn: 7) {
+			let stem = "M-9 84C-6 100 -13 108 -12 122L-9 210C-8 222 -14 226 -14 236C-14 248 14 248 14 236C14 226 8 222 9 210L12 122C13 108 6 100 9 84Z"
+			p.fill(stem, c.third); p.line(stem, cut, 5); p.line("M-12 116H12", cut, 4)
+			p.fill(oval(0, 0, 62, 88), c.third); p.line(oval(0, 0, 62, 88), cut, 5.5)
+			p.line(oval(0, 0, 54, 80), cut, 7, 0.75, dash: [4, 7], round: false)
+			let glass = oval(0, 0, 45, 71)
+			p.fill(glass, night ? c.ground : c.light)
+			if night {
+				p.fill(glass, c.glow, 0.3); p.glowLine(glass, c.glow, 4)
+				p.glowFill(star(0, 0, 40, points: 4, waist: 0.17), c.spark, reach: 16); p.at(0, 0, turn: 45) { p.glowFill(star(0, 0, 17, points: 4, waist: 0.3), c.spark, reach: 8) }
+			} else {
+				p.clip(glass) {
+					p.strands("M-60 -34C-30 -50 10 -72 40 -96", "M-60 100C-20 80 30 40 62 0", count: 17, c.main, 5, 0.85) { s, t in 0.75 * max(0, abs(t - 0.42) - 0.12) + 0.12 }
+				}
+				p.line(glass, cut, 4)
+			}
+		}
+		// Her hand round the stem, and the forearm up to it.
+		let arm = "M262 660C290 560 312 470 322 396C318 372 320 350 330 334L388 322C392 346 392 376 382 400C376 480 380 580 384 660Z"
+		p.fill(arm, skin)
+		p.strands("M384 356C376 430 374 540 380 650", "M352 380C344 440 336 540 330 650", count: 7, cut, 5, 0.85) { s, t in (1 - t) * min(1, s * 3) }
+		p.line("M262 660C290 560 312 470 322 396C318 372 322 352 332 340M384 660C380 580 376 480 382 400C392 376 390 350 386 328", cut, 5)
+		for (i, y) in ([262, 284, 306, 327] as [CGFloat]).enumerated() {
+			let long: CGFloat = [40, 44, 43, 36][i]
+			p.at(331 - CGFloat(i) * 1.5, y, turn: -8) { p.fill(box(0, 0, long, 24, 12), skin); p.line(box(0, 0, long, 24, 12), cut, 4.6) }
+		}
+		let thumb = "M384 330C392 300 386 272 366 250C356 240 342 246 348 258C358 276 362 296 356 318Z"
+		p.fill(thumb, skin); p.line("M386 330C394 300 386 272 366 250C356 240 342 246 348 258C356 272 360 284 359 298", cut, 4.6)
+	}
+
+	private static func face(_ p: CardPen, _ c: CardTints) {
+		let skin = c.light, cut = c.ink
+		let front = "M192 -6C202 20 207 48 208 74C209 88 210 97 213 106C220 126 231 150 240 170C243 177 240 184 233 186C225 188 218 191 214 195C213 201 215 206 219 211C225 215 226 221 221 226C218 228 216 229 215 230C219 232 223 236 221 242C219 248 212 250 210 255C209 262 213 267 213 275C212 290 202 301 186 305"
+		let head = front + "C166 309 140 304 120 288C104 274 94 254 88 232L40 200L60 20L150 -40Z"
 		p.fill(head, skin)
 		p.clip(head) {
-			p.engrave(head, cut, gap: 4.6, angle: 62, 0.7, step: 4, bend: { q in 5 * sin((q.y - 90) / 40) }, weight: { q in max(0, (412 - q.x) / 80) * 0.55 + max(0, (q.y - 190) / 40) * 0.7 })
+			// Along the jaw, under the cheekbone, down from the temple and beside the nose.
+			p.strands("M206 298C178 312 140 308 114 284C96 264 90 240 86 212", "M186 276C166 280 148 268 133 247C122 229 117 210 115 188", count: 8, cut, 4.4, 0.85) { s, t in pow(1 - t, 1.2) * min(1, s * 4) * 0.9 }
+			p.strands("M108 168C116 196 134 220 164 236", "M120 160C132 184 148 204 176 218", count: 4, cut, 3.4, 0.75) { s, t in (1 - t * 0.6) * sin(.pi * s) * 0.8 }
+			p.strands("M192 8C168 22 146 50 136 84C130 112 124 140 118 166", "M202 34C182 44 166 66 158 92C150 118 142 142 134 164", count: 5, cut, 3.8, 0.8) { s, t in (1 - t) * min(1, s * 3) * 0.95 }
+			p.strands("M203 102C204 120 210 146 218 166", "M193 110C196 127 201 147 207 162", count: 4, cut, 3, 0.75) { s, t in sin(.pi * min(1, s * 1.1)) * (0.9 - t * 0.4) }
 		}
-		p.line("M437 110C438 118 440 124 443 131C447 140 452 147 456 153C458 157 455 160 449 161C448 164 449 166 452 169C454 172 452 175 448 176C451 178 452 181 449 184C446 186 445 187 446 191C447 199 442 205 433 206C424 207 416 206 408 210", cut, 2.8)
-		p.line("M437 172C441 174 445 175.5 449 175.8", cut, 2.2)
-		p.line("M446 157.5C443 156 441.5 158 443 160", cut, 1.7)
-		p.fill("M419 136C424 131 432 131 437 135C433 140 424 141 419 136Z", c.light); p.fill("M429 132.4C434 132 435 139 430.6 140C427 139 426.6 134 429 132.4Z", cut)
-		p.line("M416 136.4C422 129.4 432 129.4 438 134.6", cut, 2.6); p.line("M415 125C422 118 431 118 438 122", cut, 2.6)
-		// Hair, waved back from the face, bound with a ribbon, gathered low.
-		let hair = "M441 114C440 90 422 70 394 70C356 70 334 98 334 128C320 130 306 142 306 160C306 180 324 194 342 188C350 198 362 204 372 200C382 192 384 178 382 166C390 164 396 156 396 146C406 142 414 132 416 120C424 120 434 118 441 114Z"
-		p.fill(hair, c.main)
-		let waves = CGMutablePath()
-		for k in 0..<6 { let d = CGFloat(k) * 8; waves.addPath("M\(438 - d * 0.6) \(110 - d * 0.1)C\(420 - d * 0.5) \(90 + d * 0.5) \(392 - d * 0.5) \(82 + d * 0.8) \(368 - d * 0.1) \(96 + d)C\(352 + d * 0.1) \(106 + d) \(346 + d * 0.2) \(122 + d * 0.9) \(346 + d * 0.3) \(142 + d * 0.7)".cardPath) }
-		p.line(waves, c.second, 2.4, 0.95)
-		p.line("M314 160C314 146 334 140 344 152C352 164 340 178 328 174C320 170 322 160 330 160", c.second, 2.6)
-		p.line(hair, cut, 2.8)
-		p.line("M424 78C404 96 380 122 352 184", c.light, 6.4); p.line("M424 78C404 96 380 122 352 184", c.third, 3.2)
-		p.fill(oval(391, 158, 6, 9), skin); p.line("M388 152C394 148 399 154 396 161C394 166 390 168 388 165", cut, 2); p.disc(391, 174, 4, c.third); p.glowFill(oval(391, 174, 3.4, 3.4), c.spark, reach: 8)
-		// The mirror, and the hand that holds it up.
-		p.at(504, 172, turn: 9) {
-			p.fill("M-5 44H5L7 116H-7Z", c.third); p.line("M-5 44H5L7 116H-7Z", cut, 2.6); p.line("M-6 60H6M-6 68H6M-7 104H7", cut, 2)
-			p.fill(oval(0, 0, 33, 48), c.third); p.line(oval(0, 0, 33, 48), cut, 3); p.line(oval(0, 0, 28.5, 43.5), cut, 3.4, 0.7, dash: [2, 4], round: false)
-			p.fill(oval(-1, 0, 24, 39), night ? c.ground : c.light); p.glowFill(oval(-1, 0, 24, 39), c.glow, reach: 26); p.line(oval(-1, 0, 24, 39), cut, 2.4)
-			p.line("M-14 14L10 -24M-8 22L14 -12", night ? c.light : c.third, 4)
+		p.line(front + "C166 309 140 304 120 288", cut, 5)
+		// The eye is a wedge seen from the side: a heavy lid, the ball bulging in front, and an iris that is nearly a line.
+		p.fill("M190 118C176 113 160 118 148 132C160 141 176 143 187 139C191 132 192 125 190 118Z", 0xffffff, p.isDark ? 0.35 : 0.8)
+		p.fill("M190.5 117C182 117 177 123 177.4 130C178 137 182 141 187 140C191 133 192 125 190.5 117Z", cut)
+		p.fill(oval(185.4, 124.6, 2, 2.8), skin)
+		p.fill("M196 116C184 106 164 109 142 134C160 119 176 115 191 120.5Z", cut)
+		p.line("M187 139.6C176 143.5 162 141.5 150 134", cut, 2.6)
+		p.line("M190 105C178 98 162 102 148 118", cut, 2.4, 0.85)
+		p.fill("M204 82C188 70 164 72 142 90C164 80 186 80 202 87Z", c.main); p.line("M204 82C188 70 164 72 142 90", cut, 2, 0.7)
+		// Nostril, lips and the corner of a smile that hasn't happened yet.
+		p.fill("M220 185C218 179 212 177 208 181C211 182.5 216 184.5 220 185Z", cut)
+		p.line("M209 191C201 188 200 177 205 169", cut, 2.6)
+		p.fill("M215 230C206 228 198 229.6 189 228C197 223.6 205 220 211 219.4C216 218 222 220.6 220 226Z", c.third, 0.7)
+		p.fill("M215 230C208 232 200 232 191 230.6C197 239 205 245 212 246C219 245 222 237 215 230Z", c.third, 0.45)
+		p.line("M215.6 230C207 228.6 197 232 185 225.6", cut, 2.6)
+	}
+
+	private static func hair(_ p: CardPen, _ c: CardTints) {
+		let cut = c.ink, pale = c.second
+		// A lock that got away.
+		p.fill("M-26 200C-40 246 -10 270 -22 308C-34 340 -10 356 -26 392C10 372 24 348 16 318C10 290 38 270 20 206Z", c.main)
+		p.strands("M-26 204C-40 246 -10 270 -22 308C-34 340 -10 356 -26 392", "M20 206C38 270 10 290 16 318C24 348 10 372 -26 392", count: 5, pale, 5) { s, _ in 0.35 + 0.5 * sin(.pi * s) }
+		p.line("M-26 200C-40 246 -10 270 -22 308C-34 340 -10 356 -26 392C10 372 24 348 16 318C10 290 38 270 20 206", cut, 4.6)
+		// The ear, half under the hair.
+		p.fill(oval(94, 196, 15, 24), c.light); p.line("M106 184C112 202 106 220 94 221C84 221 78 210 78 198", cut, 4.4); p.line("M98 192C101 202 98 210 92 212", cut, 2.6)
+		p.disc(93, 236, 9, c.third); p.ring(93, 236, 9, cut, 3.6); p.glowFill(oval(93, 236, 7, 7), c.spark, reach: 12)
+		// The knot at the back.
+		p.disc(-92, 176, 52, c.main)
+		p.strands("M-46 146C-86 104 -158 142 -136 196C-120 236 -58 228 -50 190", "M-66 168C-88 146 -122 166 -112 190C-104 208 -76 206 -76 188", count: 5, pale, 4.6) { s, _ in 0.3 + 0.6 * sin(.pi * s) }
+		p.ring(-92, 176, 52, cut, 5)
+		let cap = "M196 -2C196 -24 178 -46 150 -60C108 -84 48 -92 0 -74C-60 -52 -98 4 -96 64C-95 100 -88 124 -74 146C-60 172 -34 200 0 212C70 212 98 180 108 160C124 140 118 116 130 100C144 82 138 62 148 44C160 22 182 18 196 -2Z"
+		p.fill(cap, c.main)
+		p.clip(cap) {
+			p.strands("M130 -66C70 -100 -110 -90 -96 64C-92 110 -80 134 -66 156", "M12 160C0 176 -20 184 -36 186C-48 186 -56 182 -62 178", count: 15, pale, 7) { s, t in 0.25 + 0.55 * abs(sin(3.1 * .pi * s + t * 5)) }
+			p.strands("M194 0C182 18 160 22 148 44C138 62 144 82 130 100C118 116 124 140 108 160C98 180 70 212 8 212", "M190 -16C178 -36 160 -52 142 -60C118 -50 104 -18 84 10C68 38 62 64 46 94C32 130 24 176 12 206", count: 12, pale, 6.4) { s, t in 0.28 + 0.6 * abs(sin(2.6 * .pi * s + t * 4)) }
+			p.strands("M194 0C182 18 160 22 148 44C138 62 144 82 130 100C118 116 124 140 108 160C98 180 70 212 8 212", "M190 -16C178 -36 160 -52 142 -60C118 -50 104 -18 84 10C68 38 62 64 46 94C32 130 24 176 12 206", count: 5, cut, 4, 0.9) { s, _ in sin(.pi * s) }
+			p.strands("M130 -66C70 -100 -110 -90 -96 64C-92 110 -80 134 -66 156", "M12 160C0 176 -20 184 -36 186C-48 186 -56 182 -62 178", count: 5, cut, 4, 0.9) { s, _ in sin(.pi * s) }
+			let band = "M140 -70C100 -42 54 16 32 76C16 122 8 168 6 216"
+			p.line(band, cut, 24); p.line(band, c.light, 16); p.line(band, cut, 2.4, 0.8)
 		}
-		let arm = "M520 372L524 330C522 306 512 288 502 276L484 270C478 268 478 260 484 259L480 256C476 252 480 246 485 248L482 244C480 238 486 235 490 239L506 250C518 258 536 276 544 300L560 372Z"
-		p.fill(arm, skin); p.engrave(arm, cut, gap: 5, angle: 70, 0.7, step: 5, weight: { q in max(0, (q.x - 512) / 60) }); p.line(arm, cut, 2.8); p.line("M484 259L494 263M485 248L497 255", cut, 2)
+		p.line(cap, cut, 5)
 	}
 
 	/// A cut stone seen from straight above, too big for the card.

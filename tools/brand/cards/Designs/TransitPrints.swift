@@ -88,8 +88,13 @@ enum TransitPrintCards {
 		// The sun. After dark it turns out to be an old token.
 		p.disc(196, 104, 74, c.light); p.halftone(oval(196, 104, 74, 74), c.third, gap: 8, angle: 40, p.isDark ? 0.5 : 0.9) { q in 0.15 + max(0, (q.y - 50) / 130) * 0.75 }
 		if p.isDark {
-			p.glowLine(oval(196, 104, 74, 74), c.glow, 5); p.glowLine(oval(196, 104, 60, 60), c.glow, 2)
-			p.fill(oval(196, 104, 22, 22), c.ground); p.glowLine(oval(196, 104, 22, 22), c.spark, 4)
+			// Brass, milled at the edge, with the five-sided hole of the last tokens ever struck.
+			let brass = c.glow.mixed(0.78, into: c.ink), hole = poly((0..<5).map { spoke(196, 104, 27, (CGFloat($0) / 5 * 2 - 0.5) * .pi) })
+			p.disc(196, 104, 74, brass); p.clip(oval(196, 104, 74, 74)) { p.haze(166, 66, 90, c.light, 0.55) }
+			p.line(oval(196, 104, 69, 69), c.ink, 9, 0.5, dash: [2.4, 3], round: false); p.ring(196, 104, 61, c.ink, 2, 0.6)
+			p.glowLine(oval(196, 104, 74, 74), c.glow, 4)
+			for k in 0..<5 { let at = spoke(196, 104, 45, (CGFloat(k) / 5 * 2 - 0.3) * .pi); p.fill(star(at.x, at.y, 9), c.ink, 0.62) }
+			p.fill(hole, c.ground); p.glowLine(hole, c.spark, 3)
 		}
 		/// A shape in both inks: the light one where it belongs, the blue one a little off.
 		func print(_ shape: some CardShape, _ under: CardInk, _ over: CardInk, _ weight: CGFloat = 1, tone: ((CGPoint) -> CGFloat)? = nil) {
