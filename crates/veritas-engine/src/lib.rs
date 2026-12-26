@@ -6,6 +6,7 @@ mod budget_edits;
 pub mod category_kinds;
 mod envelope;
 pub mod goals;
+pub mod split;
 mod to_budget;
 mod withholding;
 
@@ -24,5 +25,6 @@ pub use envelope::{
 	BudgetRange, CategoryMonth, EnvelopeSheet, GroupMonth, MonthSheet, MonthSummary, SheetChange,
 	latest_allocated_month,
 };
+pub use split::{SplitRow, split_evenly};
 pub use to_budget::{Fill, FillReason, Skip, ToBudgetPlan, WithholdingPlan, WithholdingRow};
 pub use withholding::{Paycheck, gross_split_paycheck};

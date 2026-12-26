@@ -65,7 +65,8 @@ private struct ApplyRow: View {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 					Text(BillWords.day(match.date))
-						.frame(width: 96, alignment: .leading)
+						.lineLimit(1)
+				.frame(minWidth: 96, alignment: .leading)
 					Text(model.names.payee(match.payeeId) ?? "")
 						.font(.text(.body, weight: .medium))
 						.lineLimit(1)
@@ -80,6 +81,8 @@ private struct ApplyRow: View {
 							.accessibilityIdentifier("applyRule.row.\(row.id).locked")
 					}
 					Text(model.format.amount(match.amount))
+						.lineLimit(1)
+						.layoutPriority(1)
 						.font(.figures(.body))
 				}
 				ForEach(Array(match.changes.enumerated()), id: \.offset) { _, change in
@@ -109,7 +112,8 @@ private struct ApplyRow: View {
 		return HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 			Text(RuleWords.changed(change.field))
 				.foregroundStyle(.textSecondary)
-				.frame(width: 96, alignment: .leading)
+				.lineLimit(1)
+				.frame(minWidth: 96, alignment: .leading)
 			Text(shown(change.before, on: change.field))
 				.foregroundStyle(.textSecondary)
 			Text("→").foregroundStyle(.textTertiary).accessibilityHidden(true)
@@ -129,7 +133,8 @@ private struct ApplyRow: View {
 		return HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 			Text("Split \(number)")
 				.foregroundStyle(.textSecondary)
-				.frame(width: 96, alignment: .leading)
+				.lineLimit(1)
+				.frame(minWidth: 96, alignment: .leading)
 			Text(model.format.amount(line.amount))
 				.font(.figures(.body))
 				.frame(minWidth: 70, alignment: .trailing)

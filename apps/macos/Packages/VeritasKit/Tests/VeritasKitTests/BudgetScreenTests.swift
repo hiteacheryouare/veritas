@@ -381,8 +381,10 @@ struct BudgetScreenTests {
 		#expect(goals.archive.map(\.id) == ["vet"])
 		#expect(!(await goals.retarget(goals.archive[0], target: 1, date: nil)), "a closed goal is reopened first")
 		#expect(!session.goals[1].canRetarget, "a spent goal is reopened or closed, not re-targeted")
-		#expect(await goals.close(goals.open[1], releaseTo: "groceries", alsoMoveLater: false))
-		#expect(session.commands == [.closeGoal(goalId: "tires", releaseToCategoryId: "groceries", alsoMoveLater: false)])
+		let closer = goals.closer(for: goals.open[1])
+		await closer.open()
+		#expect(await closer.save(), "nothing is left in it, so it closes with no rows")
+		#expect(session.commands == [.closeGoal(goalId: "tires", rows: [], moveLaterTo: nil)])
 	}
 
 	@Test func anOvertakenGoalsLoadNeverShowsTheEmptyState() async {

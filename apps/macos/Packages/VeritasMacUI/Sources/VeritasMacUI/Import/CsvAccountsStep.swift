@@ -61,8 +61,7 @@ private struct AccountLineView: View {
 					Divider()
 					Text(CsvWords.createAccount).tag(CsvImportModel.AccountPick.create)
 				}
-				.labelsHidden()
-				.frame(width: 260)
+				.formPicker()
 				.accessibilityIdentifier("csv.account.\(index)")
 				Spacer()
 			}

@@ -15,6 +15,8 @@
 mod actual_file;
 #[path = "support/children.rs"]
 mod children;
+#[path = "support/closing.rs"]
+mod closing;
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -753,11 +755,7 @@ fn a_goal_icon_is_one_undo_step_and_never_reaches_actuals_tables() {
 
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: goal.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		},
+		closing::close_goal(&session, TODAY, &goal, None, false),
 	);
 	assert_eq!(icon(&session).as_deref(), Some("✈️"), "closing keeps it");
 	set(&session, Some("🇯🇵")).unwrap();

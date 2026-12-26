@@ -284,7 +284,7 @@ struct TakeoverJourneyTests {
 			try #require(await goals.create(name: "Bike", target: 60_000, date: nil, icon: nil, color: nil))
 			await goals.load()
 			let goal = try #require(goals.goals.first { $0.name == "Bike" && $0.state != .closed })
-			let first = TakeoverWindow { PresentedOnce(size: .medium) { CloseGoalSheet(goals: goals, goal: goal) } }
+			let first = TakeoverWindow { PresentedOnce(size: .medium) { BudgetSplit(goals.closer(for: goal)) } }
 			try #require(await first.until { first.center.isActive })
 			await first.settle(0.5)
 			await first.press(.escape)
@@ -293,7 +293,7 @@ struct TakeoverJourneyTests {
 			await goals.load()
 			#expect(goals.goals.first { $0.id == goal.id }?.state == .active, "Esc closes the dialog, not the goal")
 
-			let second = TakeoverWindow { PresentedOnce(size: .medium) { CloseGoalSheet(goals: goals, goal: goal) } }
+			let second = TakeoverWindow { PresentedOnce(size: .medium) { BudgetSplit(goals.closer(for: goal)) } }
 			defer { second.close() }
 			try #require(await second.until { second.center.isActive })
 			await second.settle(0.8)

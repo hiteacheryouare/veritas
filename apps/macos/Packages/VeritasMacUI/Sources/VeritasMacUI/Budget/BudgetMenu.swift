@@ -9,6 +9,7 @@ struct BudgetMenuActions {
 	var moveBudget: (() -> Void)?
 	var addEnvelope: (() -> Void)?
 	var addGroup: (() -> Void)?
+	var closeEnvelope: (() -> Void)?
 	var collapseAll: (() -> Void)?
 	var expandAll: (() -> Void)?
 }

@@ -181,6 +181,20 @@ public extension PrimitiveButtonStyle where Self == VeritasButtonStyle {
 	static var icon: VeritasButtonStyle { VeritasButtonStyle(.icon) }
 }
 
+/// A figure that opens something. `.plain` fades a disabled label, and a figure in a
+/// read-only budget is still there to be read.
+public struct FigureButtonStyle: ButtonStyle {
+	public init() {}
+
+	public func makeBody(configuration: Configuration) -> some View {
+		configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+	}
+}
+
+public extension ButtonStyle where Self == FigureButtonStyle {
+	static var figure: FigureButtonStyle { FigureButtonStyle() }
+}
+
 /// The kinds that sit among content and never take glass: `.ghost` and `.icon`.
 private struct ContentButtonStyle: ButtonStyle {
 	let kind: VeritasButtonStyle.Kind

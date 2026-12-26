@@ -912,6 +912,12 @@ pub struct BackupResult {
 
 impl BackupResult {
 	pub fn failed(at: DateTime<Utc>, problem: &CoreError) -> Self {
+		let problem = match problem {
+			CoreError::Storage(message) | CoreError::Io(message) | CoreError::Internal(message) => {
+				message.clone()
+			}
+			other => other.to_string(),
+		};
 		BackupResult {
 			at,
 			actual: None,
@@ -921,7 +927,7 @@ impl BackupResult {
 			renamed_from: None,
 			folder: None,
 			record: None,
-			problem: Some(problem.to_string()),
+			problem: Some(problem),
 			note: None,
 		}
 	}

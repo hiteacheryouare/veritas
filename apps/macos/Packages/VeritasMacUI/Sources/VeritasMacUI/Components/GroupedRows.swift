@@ -24,6 +24,8 @@ struct LabeledRow<Control: View>: View {
 	var body: some View {
 		HStack {
 			Text(title)
+				.fixedSize(horizontal: false, vertical: true)
+				.layoutPriority(1)
 			Spacer(minLength: Spacing.s4)
 			control
 		}

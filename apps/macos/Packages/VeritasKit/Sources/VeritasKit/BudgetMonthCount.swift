@@ -2,12 +2,13 @@ import Foundation
 import VeritasCore
 
 /// How many months the Budget screen shows side by side, as Actual's
-/// DynamicBudgetTable.tsx and MonthCountSelector.tsx decide it: Auto shows as
-/// many as fit the window, up to six, and a chosen count stays fixed where it
-/// fits (design/layouts.md, multi-month budget).
+/// DynamicBudgetTable.tsx and MonthCountSelector.tsx decide it: a chosen count,
+/// one to begin with, stays fixed where it fits, and Auto shows as many as fit
+/// the window, up to six (design/layouts.md, multi-month budget).
 public enum BudgetMonthCount {
 	public static let most = 6
 	public static let key = "budget.monthCount"
+	private static let autoStored = 0
 
 	/// The months that fit beside the envelope names, one to six.
 	public static func fitting(width: Double, nameColumn: Double, monthColumn: Double) -> Int {
@@ -26,18 +27,16 @@ public enum BudgetMonthCount {
 		max(count - 1, 0) / 2
 	}
 
-	/// `nil` is Auto.
+	/// `nil` is Auto. One month until someone picks otherwise.
 	public static func chosen(defaults: UserDefaults = AppPreferences.store) -> Int? {
-		let count = defaults.integer(forKey: key)
-		return (1...most).contains(count) ? count : nil
+		let stored = defaults.object(forKey: key)
+		let count = stored as? Int ?? (stored as? String).flatMap(Int.init)
+		if count == autoStored { return nil }
+		return count.flatMap { (1...most).contains($0) ? $0 : nil } ?? 1
 	}
 
 	/// `nil` is Auto.
 	public static func choose(_ count: Int?, defaults: UserDefaults = AppPreferences.store) {
-		if let count {
-			defaults.set(min(max(count, 1), most), forKey: key)
-		} else {
-			defaults.removeObject(forKey: key)
-		}
+		defaults.set(count.map { min(max($0, 1), most) } ?? autoStored, forKey: key)
 	}
 }

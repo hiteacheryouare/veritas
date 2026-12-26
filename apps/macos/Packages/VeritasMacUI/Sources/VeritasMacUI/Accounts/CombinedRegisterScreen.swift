@@ -9,6 +9,7 @@ import VeritasKit
 struct CombinedRegisterScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	let kind: CombinedRegister
+	@State private var room = RegisterRoom.full
 	@State private var register: RegisterModel
 	@State private var editing: TransactionEditorModel?
 	@State private var moving: MoveMoneyModel?
@@ -44,20 +45,12 @@ struct CombinedRegisterScreen: View {
 					.frame(height: 32, alignment: .leading)
 					.accessibilityAddTraits(.isHeader)
 					.accessibilityIdentifier("register.title")
-				Group {
-					if let totals = register.totals {
-						BalanceSummary(
-							balance: totals.balance, cleared: totals.cleared, uncleared: totals.uncleared,
-							filtered: totals.filtered, format: register.format
-						)
-					} else {
-						BalanceSummary.placeholder
-					}
-				}
-				.motion(.fast, value: register.totals == nil)
-				if !isEmpty {
-					BalanceGraph(history: register.history, format: register.format, isLiability: true)
-						.frame(height: 120)
+				RegisterSummary(
+					balance: register.totals?.balance, cleared: register.totals?.cleared, uncleared: register.totals?.uncleared,
+					filtered: register.totals?.filtered, format: register.format
+				)
+				if !isEmpty, let plotHeight = room.plotHeight {
+					BalanceGraphCard(register: register, height: plotHeight, isLiability: true)
 				}
 				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 			}
@@ -87,9 +80,11 @@ struct CombinedRegisterScreen: View {
 				}
 			}
 		}
+		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height) } action: { room = $0 }
+		.loads(false, failure: register.failure, in: workspace) { await register.load() }
 		.background(.surfaceWindow)
 		.navigationTitle(kind.title)
-		.navigationSubtitle(register.totals.map { register.format.currency($0.balance) } ?? "")
+		.navigationSubtitle(register.totals.map { register.format.currency($0.balance) } ?? " ")
 		.focusedSceneValue(
 			\.registerActions,
 			RegisterActions(makeTransfer: register.canMakeTransfer ? { Task { await register.makeTransfer() } } : nil)

@@ -57,6 +57,8 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let readOnly: ReadOnlyKind?
 	/// What the window says about the file: saving stopped, or the last save failed.
 	public let documentNotice: DocumentNotice?
+	/// `nil` for a budget with no file of its own.
+	public let saveState: SaveState?
 	/// Two versions of the file where neither holds the other: the window
 	/// asks which to keep before anything else.
 	public let conflict: DocumentConflict?
@@ -92,6 +94,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		document: URL,
 		readOnly: ReadOnlyKind?,
 		documentNotice: DocumentNotice? = nil,
+		saveState: SaveState? = nil,
 		conflict: DocumentConflict? = nil,
 		reloadNeeded: Bool = false,
 		canUndo: Bool = false,
@@ -111,6 +114,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.document = document
 		self.readOnly = readOnly
 		self.documentNotice = documentNotice
+		self.saveState = saveState
 		self.conflict = conflict
 		self.reloadNeeded = reloadNeeded
 		self.canUndo = canUndo
@@ -154,6 +158,10 @@ public protocol BudgetSession: AnyObject, Sendable {
 	var canExport: Bool { get }
 	/// The folder was just granted: the lease and the folder watch start.
 	func startWatchingFolder() async
+	/// Saves the file again after a save that failed.
+	func retrySave() async
+	/// Takes the file out of the Trash, back to where it was, and saves it there.
+	func putBackDocument() async throws
 
 	func overview() async throws -> BudgetOverview
 	func undo() async throws
@@ -242,7 +250,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// Every goal, closed ones included, in the core's order.
 	func goals(today: String) async throws -> GoalList
 	/// What closing a goal would move, this month and later (D66).
-	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview
+	func archivedBalances(today: String) async throws -> [ArchivedBalance]
 	/// Whether a category has history, which turns delete into Archive (R-BUD-5).
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory
 
@@ -278,6 +288,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 
 	/// Every account with its balances, and the account groups (R-ACC-1).
 	func accounts() async throws -> AccountList
+	/// The open accounts on and off budget, and net worth on `today` (ST-12.2, ST-2).
+	func accountTotals(today: String) async throws -> AccountTotals
 	/// One page of a register, in the session's order (R-ACC-2, R-PERF-3).
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage
 	/// The register header's Balance, Cleared and Uncleared for a scope, and the filter's sum while one is set (ST-12).
@@ -591,6 +603,9 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	func retrySave() async {}
+	func putBackDocument() async throws {}
+
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
 
 	func budgetAge(today: String) async throws -> UInt32? { nil }

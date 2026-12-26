@@ -63,6 +63,9 @@ public actor Autosave {
 	/// never misses it.
 	private let commits = Locked(0)
 	private var commitsSeen = 0
+	private var commitsSaved = 0
+	/// The working copy came with commits the file lacked, which nothing counted.
+	private var carriesUncounted = false
 	private var finished = false
 
 	public init(saver: DocumentSaver, clock: SaveClock = .system, reported: @escaping @Sendable (SaveOutcome, DocumentNotice?) -> Void = { _, _ in }) {
@@ -72,6 +75,9 @@ public actor Autosave {
 	}
 
 	public var hasUnsaved: Bool { schedule.hasUnsaved }
+
+	/// How many changes the file lacks, `nil` when some were made before this window opened.
+	public var unsavedChanges: Int? { carriesUncounted ? nil : max(commits.value - commitsSaved, 0) }
 
 	/// Whether the working copy may hold anything the file lacks: a commit
 	/// not yet counted, one not yet saved, or a save under way.
@@ -93,7 +99,8 @@ public actor Autosave {
 
 	/// The working copy holds commits from before this window that the file
 	/// lacks, as a crash or a stopped save leaves it.
-	public func carryUnsaved() {
+	public func carryUnsaved(uncounted: Bool = true) {
+		if uncounted { carriesUncounted = true }
 		schedule.committed(at: clock.now())
 	}
 
@@ -135,11 +142,14 @@ public actor Autosave {
 
 	private func saveAlone() async -> SaveOutcome {
 		let started = clock.now()
+		let counted = commits.value
 		let outcome = await saver.save()
 		let notice = await saver.notice
 		running = nil
 		if case .saved = outcome {
 			schedule.saved(startedAt: started)
+			commitsSaved = counted
+			carriesUncounted = false
 			reschedule()
 		}
 		reported(outcome, notice)

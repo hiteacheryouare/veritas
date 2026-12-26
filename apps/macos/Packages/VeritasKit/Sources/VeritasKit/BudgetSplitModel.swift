@@ -1,0 +1,249 @@
+import Foundation
+import Observation
+import VeritasCore
+
+/// One dialog for three jobs (design/layouts.md §14 and §15): closing an
+/// envelope or a goal, whichever way its balance points, and covering an
+/// overspent envelope from several places. Every figure is the core's preview.
+@MainActor
+@Observable
+public final class BudgetSplitModel: Identifiable {
+	public enum Job: Hashable, Sendable {
+		case close
+		case closeGoal(id: String)
+		case cover(Month)
+	}
+
+	/// The first row takes the rest and has no field. The others have one.
+	public struct Row: Identifiable {
+		public let id: Int
+		public var place: BudgetPlace?
+		public let field: AmountFieldModel?
+	}
+
+	public let job: Job
+	public let categoryID: String
+	public let name: String
+	public private(set) var goal: GoalSummary?
+	public private(set) var rows: [Row] = []
+	public private(set) var envelopes: [EnvelopeRow] = []
+	public private(set) var split: SplitPreview?
+	/// Closing only.
+	public private(set) var closing: ClosePreview?
+	public var movesLater = false
+	/// Where later months go once the person picks, instead of the core's default.
+	public var chosenLaterPlace: BudgetPlace?
+	public private(set) var failure: LoadFailure?
+	public private(set) var problem: String?
+	public private(set) var isSaving = false
+
+	@ObservationIgnored public let workspace: WorkspaceModel
+	@ObservationIgnored private let source: BudgetPlace
+	@ObservationIgnored private var nextID = 0
+	@ObservationIgnored private var generation = 0
+	private var hasPlaces = false
+	/// The core turned down the choices on screen, and `problem` says why.
+	private var isRefused = false
+	@ObservationIgnored private var isSaved = false
+	/// The edits the figures on screen were worked out from.
+	@ObservationIgnored private var previewed: [String] = []
+
+	public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
+
+	public init(workspace: WorkspaceModel, job: Job, categoryID: String, name: String, goal: GoalSummary? = nil, source: String? = nil) {
+		self.workspace = workspace
+		self.job = job
+		self.categoryID = categoryID
+		self.name = name
+		self.goal = goal
+		self.source = BudgetPlace(categoryId: source)
+	}
+
+	public var format: MoneyFormat { workspace.format }
+	public var isReady: Bool { split != nil && hasPlaces }
+	public var balance: Int64 { split?.balance ?? 0 }
+	public var isShort: Bool { balance < 0 }
+	public var isCover: Bool {
+		if case .cover = job { return true }
+		return false
+	}
+	public var canSplitEvenly: Bool { rows.count > 1 }
+	public var laterPlace: BudgetPlace { chosenLaterPlace ?? closing?.laterDefault ?? BudgetPlace(categoryId: nil) }
+
+	/// Closing can go ahead: it adds up, every row has a place, and every amount reads.
+	public var canSave: Bool {
+		guard isReady, let split, split.ready, !isSaving, !isRefused, failure == nil else { return false }
+		return rows.allSatisfy { row in row.field.map { $0.problem == nil && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty } ?? true }
+			&& zip(rows, split.rows).allSatisfy { $0.field == nil || $1.amount > 0 }
+	}
+
+	/// What the preview depends on, for the dialog's `task(id:)`.
+	public var signature: [String] { edits + ["\(workspace.changeCount)"] }
+
+	/// What the person has chosen and typed.
+	private var edits: [String] {
+		rows.map { "\($0.id)|\($0.place.map { $0.categoryId ?? "to-budget" } ?? "")|\($0.field?.text ?? "")" }
+			+ ["\(movesLater)", chosenLaterPlace.map { $0.categoryId ?? "to-budget" } ?? ""]
+	}
+
+	public func preview(of row: Row) -> SplitRowPreview? {
+		guard let split, let index = rows.firstIndex(where: { $0.id == row.id }), split.rows.indices.contains(index) else { return nil }
+		return split.rows[index]
+	}
+
+	/// What a row can choose: every place no other row uses.
+	public func choices(for row: Row) -> [EnvelopeRow] {
+		let taken = Set(rows.filter { $0.id != row.id }.compactMap { $0.place?.categoryId })
+		return envelopes.filter { !taken.contains($0.id) }
+	}
+
+	public func offersToBudget(_ row: Row) -> Bool {
+		!rows.contains { $0.id != row.id && $0.place == BudgetPlace(categoryId: nil) }
+	}
+
+	public var canAddRow: Bool { balance != 0 && rows.count <= envelopes.count }
+
+	public func name(of place: BudgetPlace) -> String {
+		guard let id = place.categoryId else { return SplitWords.toBudget }
+		return envelopes.first { $0.id == id }?.name ?? ""
+	}
+
+	public func setPlace(_ place: BudgetPlace, for id: Int) {
+		guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+		rows[index].place = place
+	}
+
+	/// Returns the new row's id, whose field takes the keys.
+	@discardableResult
+	public func addRow() -> Int? {
+		guard canAddRow else { return nil }
+		let field = field(0)
+		field.type("")
+		rows.append(row(place: nil, field: field))
+		return rows.last?.id
+	}
+
+	/// The rest can only go once another row can take it over.
+	public func removeRow(_ id: Int) {
+		guard rows.count > 1, let index = rows.firstIndex(where: { $0.id == id }) else { return }
+		rows.remove(at: index)
+		if index == 0 { rows[0] = row(place: rows[0].place, field: nil) }
+	}
+
+	public func splitEvenly() {
+		let shares = VeritasCore.splitEvenly(amount: balance, count: UInt32(rows.count))
+		guard shares.count == rows.count else { return }
+		rows = zip(rows, shares).enumerated().map { index, pair in
+			row(place: pair.0.place, field: index == 0 ? nil : field(pair.1))
+		}
+	}
+
+	public func open() async {
+		if !hasPlaces { await readPlaces() }
+		if hasPlaces { await refresh() }
+	}
+
+	private func readPlaces() async {
+		let month = coverMonth ?? BudgetScreenModel.currentMonth()
+		let today = WorkspaceModel.today()
+		guard let answer = await workspace.attempt({ try await $0.budgetMonth(month, today: today) }) else { return }
+		switch answer {
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .budget, after: failure)
+		case .success(let sheet):
+			envelopes = sheet.groups.filter { !$0.isIncome && !$0.hidden }.flatMap(\.envelopes).filter { !$0.hidden && $0.id != categoryID }
+			hasPlaces = true
+		}
+	}
+
+	public func refresh() async {
+		guard !isSaving, !isSaved else { return }
+		generation += 1
+		let asked = generation
+		let read = edits
+		var drafts: [SplitDraft] = []
+		for row in rows {
+			let amount: Int64? = if let field = row.field { max(await field.peek() ?? 0, 0) } else { nil }
+			drafts.append(SplitDraft(place: row.place, amount: amount))
+		}
+		let (categoryID, later, today) = (categoryID, movesLater ? laterPlace : nil, WorkspaceModel.today())
+		let month = coverMonth
+		let answer = await workspace.attempt { [drafts] session -> (SplitPreview, ClosePreview?) in
+			if let month {
+				return (try await session.coverPreview(categoryID, month: month, rows: drafts, today: today), nil)
+			}
+			let preview = try await session.closePreview(categoryID, rows: drafts, moveLaterTo: later, today: today)
+			return (preview.split, preview)
+		}
+		guard asked == generation, let answer else { return }
+		switch answer {
+		case .success(let (split, closing)):
+			if hasPlaces { failure = nil }
+			if isRefused {
+				isRefused = false
+				problem = nil
+			}
+			previewed = read
+			self.split = split
+			self.closing = closing
+			if split.balance == 0 {
+				rows = []
+			} else if rows.isEmpty {
+				rows = [row(place: source, field: nil)]
+				await refresh()
+			}
+		case .failure(let error as FfiError) where split != nil && error.isInvalid:
+			isRefused = true
+			problem = ErrorPresentation.coreMessage(error)
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .budget, after: failure)
+		}
+	}
+
+	/// Saves the amounts on screen. The core checks them against the balance as
+	/// it is now, so one that moved is refused, read again and said here.
+	public func save() async -> Bool {
+		problem = nil
+		if previewed != edits { await refresh() }
+		guard canSave, let split else { return false }
+		isSaving = true
+		// A preview still being read is of the balance before this.
+		generation += 1
+		let lines = zip(rows, split.rows).compactMap { row, line in
+			row.place.flatMap { line.amount > 0 ? SplitRow(place: $0, amount: line.amount) : nil }
+		}
+		let later = movesLater ? laterPlace : nil
+		let command: Command = switch job {
+		case .close: .closeEnvelope(categoryId: categoryID, rows: lines, moveLaterTo: later)
+		case .closeGoal(let id): .closeGoal(goalId: id, rows: lines, moveLaterTo: later)
+		case .cover(let month): .coverFromSeveral(month: month, categoryId: categoryID, rows: lines)
+		}
+		var refusal: String?
+		isSaved = await workspace.perform(command, inline: { refusal = $0 })
+		isSaving = false
+		if isSaved { return true }
+		await refresh()
+		problem = refusal ?? problem
+		return false
+	}
+
+	private var coverMonth: Month? {
+		guard case .cover(let month) = job else { return nil }
+		return month
+	}
+
+	private func row(place: BudgetPlace?, field: AmountFieldModel?) -> Row {
+		nextID += 1
+		return Row(id: nextID, place: place, field: field)
+	}
+
+	private func field(_ amount: Int64) -> AmountFieldModel {
+		AmountFieldModel(amount: amount, style: workspace.numberStyle, reader: workspace.budgetAmountReader)
+	}
+}
+
+private extension FfiError {
+	var isInvalid: Bool {
+		if case .Invalid = self { true } else { false }
+	}
+}

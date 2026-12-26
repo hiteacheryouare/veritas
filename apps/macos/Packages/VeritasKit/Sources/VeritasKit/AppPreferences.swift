@@ -7,7 +7,7 @@ public enum AppPreferences {
 	nonisolated(unsafe) public static var store: UserDefaults = defaultStore()
 
 	/// The key prefixes these preferences use, so a test launch can seed them from its arguments.
-	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", "seasonal.", "celebrate.", ExperienceLevel.storageKey]
+	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", "seasonal.", "celebrate.", "details.", ExperienceLevel.storageKey]
 
 	private static func defaultStore() -> UserDefaults {
 		#if DEBUG
@@ -81,6 +81,9 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 	/// The small ⓘ buttons that open an explanation.
 	public var showsWhatsThis: Bool { self != .experienced }
 
+	/// Whether a Details starts open, before someone opens or closes one of its kind.
+	public var opensDetails: Bool { self == .experienced }
+
 	public init(_ answer: OnboardingFlow.Experience) {
 		switch answer {
 		case .new: self = .new
@@ -91,6 +94,18 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 
 	public static func stored(in defaults: UserDefaults = AppPreferences.store) -> ExperienceLevel {
 		defaults.string(forKey: storageKey).flatMap(ExperienceLevel.init(rawValue:)) ?? .default
+	}
+}
+
+/// What a Details hides. Opening or closing one is remembered for its kind, across every page.
+public enum DetailsKind: String, CaseIterable, Sendable {
+	case clearing
+
+	public var storageKey: String { "details.\(rawValue)" }
+
+	/// Choosing another experience level puts every Details back to how that level starts.
+	public static func forgetChoices(in defaults: UserDefaults = AppPreferences.store) {
+		for kind in allCases { defaults.removeObject(forKey: kind.storageKey) }
 	}
 }
 
