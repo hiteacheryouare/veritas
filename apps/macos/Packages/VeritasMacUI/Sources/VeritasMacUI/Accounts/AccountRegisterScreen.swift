@@ -300,6 +300,7 @@ struct RegisterFilters: View {
 			RegisterRangePicker(register: register)
 			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search")
 				.frame(minWidth: 220, idealWidth: 260, maxWidth: 260)
+				.layoutPriority(1)
 				.onSubmit { Task { await applySearch() } }
 				.task(id: search) {
 					if !search.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }

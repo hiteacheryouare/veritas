@@ -261,7 +261,7 @@ private struct SplitRowView: View {
 
 	@ViewBuilder private var amount: some View {
 		if let field = row.field {
-			AmountTextField(field: field, takesFocus: takesFocus, hasProblem: (model.split?.unassigned ?? 0) < 0) { exit in
+			AmountTextField(field: field, takesFocus: takesFocus, hasProblem: !field.text.isEmpty && (model.split?.unassigned ?? 0) < 0) { exit in
 				switch exit {
 				case .next where NSApp.currentEvent?.keyCode == 36:
 					addRow()
