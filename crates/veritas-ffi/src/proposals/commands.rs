@@ -3,7 +3,7 @@ use veritas_bridge::proposal::{
 	RuleOp,
 };
 use veritas_domain::{
-	AiDecisionRow, AiProposalRow, BudgetData, CivilDate, CoreError, ProposalChangeKey,
+	AiDecisionRow, AiProposalRow, BudgetData, CategoryId, CivilDate, CoreError, ProposalChangeKey,
 	ProposalDecision, ProposalId, Row, SplitRole, Transaction, TransactionId,
 };
 use veritas_engine::EnvelopeSheet;
@@ -21,6 +21,13 @@ use crate::rules::{
 pub(super) use veritas_bridge::proposal::SPLIT_PARENT;
 use veritas_bridge::proposal::category_refusal;
 
+/// The live envelope the register shows for `row`, through Actual's category
+/// mapping. A merged envelope's transactions keep its old id.
+pub(super) fn filed_in<'a>(data: &'a BudgetData, row: &Transaction) -> Option<&'a CategoryId> {
+	data.resolve_category(row.category.as_ref()?)
+		.filter(|id| data.categories.get(*id).is_some_and(|c| !c.tombstone))
+}
+
 pub(super) fn takes_no_category(data: &BudgetData, row: &Transaction) -> Option<&'static str> {
 	category_refusal(
 		row.split == SplitRole::Parent,
@@ -30,7 +37,7 @@ pub(super) fn takes_no_category(data: &BudgetData, row: &Transaction) -> Option<
 			.is_some_and(|account| account.off_budget),
 	)
 }
-pub(super) const FIGURES_CHANGED: &str = "These figures changed since you opened this card.";
+pub(super) const FIGURES_CHANGED: &str = "These figures changed after you opened this card, so we haven't approved it yet. If they still look right, approve it again.";
 
 fn rule_value(value: &ResolvedRuleValue) -> RuleValue {
 	match value {
@@ -141,7 +148,10 @@ fn categorize(data: &BudgetData, id: &str, category: &str) -> Result<Command, Co
 		.get(&id)
 		.filter(|row| !row.tombstone)
 		.ok_or_else(|| {
-			CoreError::Invalid("That transaction isn't in the budget, or was deleted.".to_owned())
+			CoreError::Invalid(
+				"We couldn't find that transaction in this budget. It may have been deleted."
+					.to_owned(),
+			)
 		})?;
 	if let Some(refusal) = takes_no_category(data, row) {
 		return Err(CoreError::Invalid(refusal.to_owned()));
@@ -290,10 +300,10 @@ fn pending(data: &BudgetData, key: &ProposalChangeKey) -> Result<(), CoreError> 
 	}
 	match data.ai_decisions.get(key).map(|row| row.decision) {
 		Some(ProposalDecision::Approved) => Err(CoreError::Invalid(
-			"This change was already approved.".to_owned(),
+			"You already approved this suggestion.".to_owned(),
 		)),
 		Some(ProposalDecision::Rejected) => Err(CoreError::Invalid(
-			"This change was already rejected.".to_owned(),
+			"You already dismissed this suggestion.".to_owned(),
 		)),
 		None => Ok(()),
 	}
@@ -321,9 +331,11 @@ pub(super) fn approve<B: Backend>(
 		return Err(CoreError::Invalid(match &card.status {
 			ProposalCardStatus::Refused { message } => message.clone(),
 			ProposalCardStatus::NeedsPick { .. } => {
-				"Choose what each name means before approving.".to_owned()
+				"Choose what the AI app meant before you approve this.".to_owned()
 			}
-			ProposalCardStatus::Ready => "This change can't be applied.".to_owned(),
+			ProposalCardStatus::Ready => {
+				"We can't approve this change, because its figures don't add up.".to_owned()
+			}
 		}));
 	};
 	if !card.stale.is_empty() && !apply_anyway {
@@ -357,6 +369,33 @@ pub(super) fn reject<B: Backend>(
 			key: key.clone(),
 			value: Some(ProposalDecision::Rejected),
 		})],
+	})
+}
+
+pub(super) fn reject_waiting<B: Backend>(
+	session: &mut CoreSession<B>,
+	id: &ProposalId,
+) -> Result<ChangeSet, CoreError> {
+	let data = session.data()?;
+	let (_, parsed) = super::inbox::load(data, id)?;
+	let rows = parsed
+		.changes
+		.iter()
+		.map(|change| ProposalChangeKey {
+			proposal: id.clone(),
+			change: change.id.clone(),
+		})
+		.filter(|key| !data.ai_decisions.contains_key(key))
+		.map(|key| {
+			Row::AiDecision(AiDecisionRow {
+				key,
+				value: Some(ProposalDecision::Rejected),
+			})
+		})
+		.collect();
+	session.perform(&PlannedRows {
+		name: UndoName::RejectChanges,
+		rows,
 	})
 }
 

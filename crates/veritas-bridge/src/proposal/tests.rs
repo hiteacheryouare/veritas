@@ -203,7 +203,7 @@ fn an_unknown_op_is_unsupported_and_the_rest_still_reads() {
 	assert_eq!(read.changes[0].body, Err(Problem::Unsupported));
 	assert_eq!(
 		Problem::Unsupported.message("account.close"),
-		"This Veritas can't make a \"account.close\" change."
+		"We can't make this kind of change (account.close)."
 	);
 	assert!(read.changes[1].body.is_ok());
 }

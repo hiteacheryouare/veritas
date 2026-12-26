@@ -36,7 +36,6 @@ public final class ShareWithAIModel: Identifiable {
 	public let id = UUID()
 	public var choices: SnapshotChoices
 	public var appendInstructions: Bool
-	public private(set) var names = BudgetNames.empty
 	public private(set) var export: AiSnapshotExport?
 	public private(set) var isReading = false
 	public private(set) var problem: String?
@@ -91,11 +90,6 @@ public final class ShareWithAIModel: Identifiable {
 
 	public var options: AiSnapshotOptions {
 		choices.options(appendingInstructions: appendInstructions)
-	}
-
-	/// The accounts and categories the leave-out lists offer.
-	public func loadNames() async {
-		names = await workspace.budgetNames()
 	}
 
 	/// The export, only while it was built with the choices on screen. Text from any other choices is never handed out.

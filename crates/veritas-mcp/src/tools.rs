@@ -59,7 +59,7 @@ pub fn list() -> Vec<Tool> {
 		},
 		Tool {
 			name: "bills",
-			description: "Missed and upcoming bills.",
+			description: "Missed and upcoming bills, paychecks and other scheduled transactions. Each one's direction says whether money comes in or goes out.",
 			read_only: true,
 			input: no_input(),
 		},
@@ -89,13 +89,13 @@ pub fn list() -> Vec<Tool> {
 		},
 		Tool {
 			name: "proposal_format",
-			description: "How to write Suggestions, the only way to suggest changes to this budget. The person approves or dismisses each change in Veritas.",
+			description: "How to write Suggestions, the only way to suggest changes to this budget. Read it before you call propose: it has the format for each kind of change, and how to write the reason the person reads. The person approves or dismisses each change in Veritas.",
 			read_only: true,
 			input: no_input(),
 		},
 		Tool {
 			name: "propose",
-			description: "Send Suggestions to Veritas. Nothing in the budget changes until the person approves each change there. Returns the proposalId and what Veritas found for each change.",
+			description: "Send Suggestions to Veritas. Nothing in the budget changes until the person approves each change there. They read your reason for each change word for word, so write it to them: one or two plain sentences on why the change helps, with no ids, field names, dates like 2026-12 or terms they haven't used. Returns the proposalId and what Veritas found for each change.",
 			read_only: false,
 			input: json!({
 				"type": "object",

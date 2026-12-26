@@ -1,7 +1,7 @@
 use super::card::{
 	LARGE_KIND, LARGE_NO_INCOME, LARGE_SHARE, LATER_MONTHS, NO_EFFECT, NO_EFFECT_GOAL,
 	NO_EFFECT_RULE, NO_GOAL_BEFORE, NOT_IN_BUDGET, OVERBUDGETED, OVERSPENT, PAST_MONTH,
-	RULE_MATCHES, STALE, UNCHECKED,
+	RULE_MATCHES, RULE_MATCHES_NONE, RULE_MATCHES_ONE, STALE, UNCHECKED,
 };
 use super::commands::{FIGURES_CHANGED, SPLIT_PARENT};
 
@@ -32,7 +32,12 @@ fn the_card_strings_are_the_specs() {
 			"{id}: \"{line}\" is not in docs/finance/proposals.md"
 		);
 	}
-	for (id, line) in [("PROP-3", NO_GOAL_BEFORE), ("PROP-3", RULE_MATCHES)] {
+	for (id, line) in [
+		("PROP-3", NO_GOAL_BEFORE),
+		("PROP-3", RULE_MATCHES),
+		("PROP-3", RULE_MATCHES_ONE),
+		("PROP-3", RULE_MATCHES_NONE),
+	] {
 		assert!(
 			SPEC.contains(line),
 			"{id}: \"{line}\" is not in docs/finance/proposals.md"

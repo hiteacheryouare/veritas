@@ -134,7 +134,9 @@ fn bridge_is_on(folder: &Path) -> Result<(), ViewError> {
 	if folder.is_dir() {
 		Ok(())
 	} else {
-		Err(ViewError("The bridge for this budget is off.".to_owned()))
+		Err(ViewError(
+			"AI apps can't read this budget because access is off.".to_owned(),
+		))
 	}
 }
 
@@ -387,9 +389,9 @@ pub fn make_inside(dir: &Path) -> Result<(), ViewError> {
 	match std::fs::create_dir(dir) {
 		Ok(()) => Ok(()),
 		Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
-		Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-			Err(ViewError("The bridge for this budget is off.".to_owned()))
-		}
+		Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(ViewError(
+			"AI apps can't read this budget because access is off.".to_owned(),
+		)),
 		Err(error) => Err(error.into()),
 	}
 }

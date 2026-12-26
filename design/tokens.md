@@ -182,8 +182,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `size-dialog-confirm` / `-small` / `-medium` / `-large` | 400 / 440 / 560 / 800 wide; large is 540 tall |
 | `size-palette` | 640, the command palette |
 | `size-popover` | 320, the widest a popover gets |
-| `size-inspector` | 340. Nothing uses it once Ask is gone; the builder who removes Ask removes it from `tokens.css` and Swift together |
-| `size-conversation` | 680, the reading column: Connect and Suggestions |
+| `size-conversation` | 680, the reading column: Magic Money |
 | `size-onboarding-pane` | 520, onboarding's question pane |
 | `size-budget-envelope-column` / `size-budget-month-column` | 220 / 252 minimum, multi-month budget: four-digit figures on their 30/30/40 shares with two `space-4` gaps |
 | `size-sidebar` | 252 |

@@ -12,7 +12,7 @@ import VeritasKit
 /// wrote nothing offers no toast.
 ///
 /// SwiftUI builds no accessibility tree in a test process, so the card's button can't be
-/// pressed here; `approve(_:on:)` runs the button's action (SuggestionsPage.swift:271).
+/// pressed here; `approve(_:on:)` runs the button's action (MagicMoneyScreen's `approve`).
 /// SuggestionsJourneyTests presses the real button.
 @MainActor
 @Suite(.serialized)
@@ -44,7 +44,7 @@ struct SuggestionUndoToastTests {
 			#expect(workspace.stepCount == steps + 1, "approving is one step")
 			let approved = await state(workspace)
 			#expect(approved.novemberGroceries == 50_000)
-			#expect(approved.undoName == "Approve Change")
+			#expect(approved.undoName == "Approve Suggestion")
 			#expect(approved.cardState == .approved)
 			#expect(approved.pending == before.pending - 1)
 
@@ -83,17 +83,28 @@ struct SuggestionUndoToastTests {
 		}
 	}
 
+	@Test func anUndoOfferedAfterAnotherChangeIsNotShown() async throws {
+		try await withAllFeaturesBudget { workspace in
+			try #require(await workspace.perform(.setBudget(month: J.october, categoryId: J.groceries, amount: 22_200)))
+			let decided = workspace.stepCount
+			try #require(await workspace.perform(.setBudget(month: J.october, categoryId: J.groceries, amount: 33_300)))
+			let toasts = ToastCenter.held()
+			toasts.offerUndo("Changed the budgeted amount", in: workspace, step: decided)
+			#expect(toasts.current == nil, "its Undo would take back the later change")
+		}
+	}
+
 	// MARK: Helpers
 
-	/// What the card's Approve button does, on the card the Suggestions page shows first.
+	/// What the card's Approve button does, on the card the page shows first.
 	private func approve(_ workspace: WorkspaceModel, _ toasts: ToastCenter) async {
 		let model = ProposalsModel(workspace: workspace, pasteboard: NoPasteboard())
 		await model.load()
-		guard let card = model.detail?.cards.first else {
+		guard let suggestion = model.waiting.first?.suggestions.first else {
 			Issue.record("the suggestion has a card")
 			return
 		}
-		if await model.approve(card) { toasts.offerUndo(ProposalWords.approved(card.op), in: workspace) }
+		await model.approve(suggestion) { toasts.offerUndo(ProposalWords.approved(suggestion.card.op), in: workspace, step: $0) }
 	}
 
 	private struct NoPasteboard: TextPasteboard {
@@ -108,7 +119,7 @@ struct SuggestionUndoToastTests {
 			novemberGroceries: await groceries(workspace, Self.november),
 			octoberGroceries: await groceries(workspace, J.october),
 			pending: workspace.pendingProposalChanges,
-			cardState: proposals.detail?.cards.first?.state,
+			cardState: (proposals.waiting + proposals.earlier).first?.suggestions.first?.card.state,
 			undoName: workspace.overview?.undoName
 		)
 	}

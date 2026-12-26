@@ -8,7 +8,6 @@ use std::path::Path;
 const SHARED: &str = "/Library/Application Support/Veritas Bridge/";
 const SHARED_KEY: &str =
 	"com.apple.security.temporary-exception.files.home-relative-path.read-write";
-const NO_LIBRARY_VALIDATION: &str = "com.apple.security.cs.disable-library-validation";
 
 fn read(file: &str) -> String {
 	std::fs::read_to_string(
@@ -44,7 +43,7 @@ fn strings(file: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_app_has_the_sandbox_files_bookmarks_the_shared_folder_and_loads_its_plug_in() {
+fn the_app_has_the_sandbox_files_bookmarks_and_the_shared_folder_only() {
 	assert_eq!(
 		keys("Veritas.entitlements"),
 		[
@@ -52,7 +51,6 @@ fn the_app_has_the_sandbox_files_bookmarks_the_shared_folder_and_loads_its_plug_
 			"com.apple.security.files.user-selected.read-write",
 			"com.apple.security.files.bookmarks.app-scope",
 			SHARED_KEY,
-			NO_LIBRARY_VALIDATION,
 		]
 	);
 	assert_eq!(strings("Veritas.entitlements"), [SHARED]);
@@ -84,26 +82,4 @@ fn no_entitlements_file_claims_an_app_group() {
 			"{file}"
 		);
 	}
-}
-
-/// Library validation lets a hardened-runtime process load only code signed
-/// with its own Team ID. An ad-hoc build has none, so without the exception
-/// PlugIns/VeritasAI.bundle never loads and Apple Intelligence reads as
-/// unavailable.
-#[test]
-fn an_ad_hoc_hardened_app_may_load_its_own_plug_in() {
-	let project = read("Veritas.xcodeproj/project.pbxproj");
-	let app_configs: Vec<&str> = project
-		.split("isa = XCBuildConfiguration;")
-		.filter(|config| config.contains("CODE_SIGN_ENTITLEMENTS = Veritas.entitlements;"))
-		.collect();
-	assert_eq!(app_configs.len(), 2, "Debug and Release");
-	for config in app_configs {
-		let ad_hoc = config.contains("CODE_SIGN_IDENTITY = \"-\";");
-		let hardened = config.contains("ENABLE_HARDENED_RUNTIME = YES;");
-		if ad_hoc && hardened {
-			assert!(keys("Veritas.entitlements").contains(&NO_LIBRARY_VALIDATION.to_owned()));
-		}
-	}
-	assert!(project.contains("VeritasAI.bundle in Embed PlugIns"));
 }

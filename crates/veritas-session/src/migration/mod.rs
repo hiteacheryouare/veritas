@@ -36,7 +36,7 @@ pub struct Inputs<'a> {
 	pub sheet: &'a EnvelopeSheet,
 	pub classification: &'a Classification,
 	pub today: CivilDate,
-	/// AI-3.6's name key, which MIG-4.1, MIG-4.2 S3 and MIG-6.2 compare by.
+	/// CLS-13.1's name key, which MIG-4.1, MIG-4.2 S3 and MIG-6.2 compare by.
 	pub name_key: &'a dyn Fn(&str) -> String,
 }
 

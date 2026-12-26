@@ -12,23 +12,19 @@ import VeritasKit
 struct MonthStepperAccessibilityTests {
 	@Test(arguments: [(927.0, 1), (1700.0, 4)])
 	func eachArrowIsLabelledForItsOwnDirection(width: Double, months: Int) async throws {
-		let probe = try await InspectorProbe(width: width)
+		let probe = try await WorkspaceProbe(width: width)
 		defer { probe.close() }
 		let reader = ToolbarAccessibility(window: probe.window)
 		defer { reader.close() }
-		_ = try await probe.settle()
+		try await probe.settle()
 		#expect(probe.workspace.fittingMonthCount == months)
 		expectArrows(reader.labels(), "\(months) months")
 		expectHelp(reader.helps(), "\(months) months")
 
 		reader.press("budget.previousMonth")
-		_ = try await probe.settle()
+		try await probe.settle()
 		expectArrows(reader.labels(), "\(months) months, a month back")
 		expectHelp(reader.helps(), "\(months) months, a month back")
-
-		probe.workspace.isAssistantShown = true
-		_ = try await probe.settle()
-		expectArrows(reader.labels(), "\(months) months with Ask open")
 	}
 
 	/// Today comes and goes with the range; while it shows, it says where it goes.
