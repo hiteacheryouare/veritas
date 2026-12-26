@@ -114,13 +114,16 @@ struct BrandScreenshotTests {
 		try render(AboutView(icon: icon, version: "0.1.0", build: "1"), named: "about")
 	}
 
-	/// The rosette as VeritasDesign draws it beside Ryan's source SVG, both in black at 256.
-	@Test func latticeRosetteTracesItsSource() throws {
-		let source = try #require(NSImage(contentsOf: Self.output.appending(path: "../../../design/brand/lattice/lattice-rosette-black.svg").standardizedFileURL))
-		try render(HStack(spacing: 24) {
-			LatticeRosette().foregroundStyle(.black).frame(width: 256, height: 256)
-			Image(nsImage: source).resizable().frame(width: 256, height: 256)
-		}.padding(24).background(.white), named: "lattice-rosette")
+	/// The lockup as VeritasDesign draws it over the SVG the website uses, black on light and white on dark.
+	@Test func latticeLockupMatchesItsSources() throws {
+		for (name, scheme, ground) in [("black", ColorScheme.light, Color.white), ("white", .dark, .black)] {
+			let source = try #require(NSImage(contentsOf: Self.output.appending(path: "../../../design/brand/lattice/lattice-and-company-\(name).svg").standardizedFileURL))
+			#expect(abs(source.size.width / source.size.height - LatticeLockup.aspectRatio) < 0.01)
+			try render(VStack(spacing: 24) {
+				LatticeLockup().foregroundStyle(scheme == .dark ? .white : .black).frame(width: 480)
+				Image(nsImage: source).resizable().aspectRatio(LatticeLockup.aspectRatio, contentMode: .fit).frame(width: 480)
+			}.padding(24).background(ground).environment(\.colorScheme, scheme), named: "lattice-lockup-\(name)")
+		}
 	}
 
 	@Test func lockupSizes() throws {

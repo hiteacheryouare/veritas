@@ -3,7 +3,7 @@ import SwiftUI
 import VeritasDesign
 
 /// Veritas › About Veritas: the app icon, the wordmark, the version, the
-/// Lattice & Company rosette and the copyright line. The MIT notices the app owes
+/// Lattice & Company logo and the copyright line. The MIT notices the app owes
 /// ship in the bundle as Acknowledgements.md, copied from THIRD_PARTY_NOTICES.md
 /// at build time.
 struct AboutView: View {
@@ -37,10 +37,10 @@ struct AboutView: View {
 					.foregroundStyle(.textSecondary)
 					.textSelection(.enabled)
 			}
-			VStack(spacing: Spacing.s2) {
-				LatticeRosette()
-					.foregroundStyle(.textSecondary)
-					.frame(width: 28, height: 28)
+			VStack(spacing: Spacing.s3) {
+				LatticeLockup()
+					.foregroundStyle(.textPrimary)
+					.frame(width: 156)
 					.accessibilityHidden(true)
 				Text(Self.copyright)
 					.font(.text(.caption))
@@ -48,7 +48,7 @@ struct AboutView: View {
 					.multilineTextAlignment(.center)
 					.fixedSize(horizontal: false, vertical: true)
 			}
-			.padding(.top, Spacing.s3)
+			.padding(.top, Spacing.s4)
 		}
 		.padding(.horizontal, Spacing.s6)
 		.padding(.top, Spacing.s5)

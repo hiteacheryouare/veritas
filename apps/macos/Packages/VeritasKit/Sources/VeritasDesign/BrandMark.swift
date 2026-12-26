@@ -40,28 +40,46 @@ public struct Wordmark: Shape {
 	}
 }
 
-/// Lattice & Company's rosette, from design/brand/lattice: eight ellipses
-/// turned 22.5° apart, stroked at the source's 10 in 516. It takes its color
-/// from the foreground style.
-public struct LatticeRosette: Shape {
+/// Lattice & Company's lockup, the rosette and the full name, as design/brand/lattice
+/// draws it. It takes its color from the foreground style, with the ampersand lighter.
+public struct LatticeLockup: View {
+	public static let aspectRatio = LatticeArtwork.viewBox.width / LatticeArtwork.viewBox.height
+
+	@Environment(\.colorScheme) private var colorScheme
+
 	public init() {}
 
-	public func path(in rect: CGRect) -> Path {
-		let side = min(rect.width, rect.height)
-		let unit = side / 516
-		let ellipse = Path(ellipseIn: CGRect(x: -250 * unit, y: -95 * unit, width: 500 * unit, height: 190 * unit))
+	public var body: some View {
+		ZStack {
+			LatticePart(path: Self.rosette)
+			LatticePart(path: Self.letters)
+			LatticePart(path: Self.ampersand)
+				.opacity(colorScheme == .dark ? 0.75 : 0.4)
+		}
+		.aspectRatio(Self.aspectRatio, contentMode: .fit)
+		.accessibilityElement()
+		.accessibilityLabel("Lattice & Company")
+	}
+
+	private static let letters = Path(svg: LatticeArtwork.letters)
+	private static let ampersand = Path(svg: LatticeArtwork.ampersand)
+	private static let rosette: Path = {
+		let ellipse = Path(ellipseIn: CGRect(x: -250, y: -95, width: 500, height: 190))
 		var rings = Path()
 		for step in 0..<8 {
 			let turn = CGAffineTransform(rotationAngle: Double(step) * .pi / 8)
-				.concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY))
+				.concatenating(CGAffineTransform(translationX: LatticeArtwork.rosetteCenter.x, y: LatticeArtwork.rosetteCenter.y))
 			rings.addPath(ellipse, transform: turn)
 		}
-		return rings.strokedPath(StrokeStyle(lineWidth: 10 * unit))
-	}
+		return rings.strokedPath(StrokeStyle(lineWidth: LatticeArtwork.rosetteStroke))
+	}()
+}
 
-	public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {
-		let side = min(proposal.width ?? 28, proposal.height ?? 28)
-		return CGSize(width: side, height: side)
+private struct LatticePart: Shape {
+	let path: Path
+
+	func path(in rect: CGRect) -> Path {
+		path.fitted(LatticeArtwork.viewBox, in: rect)
 	}
 }
 
