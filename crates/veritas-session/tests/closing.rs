@@ -8,7 +8,7 @@
 )]
 
 use veritas_domain::{
-	BudgetType, CategoryMeta, ConditionsOp, CoreError, Goal, GoalId, GoalStatus, Money, Row, Rule,
+	BudgetType, CategoryKind, CategoryMeta, ConditionsOp, CoreError, Goal, GoalId, GoalStatus, Money, Row, Rule,
 	RuleId, RuleStage, Schedule, ScheduleId,
 };
 use veritas_engine::split::{SplitRow, split_evenly};
@@ -625,4 +625,59 @@ fn a_merely_hidden_envelope_isnt_listed_as_archived() {
 		[(cat("hobbies"), cents(12_000))],
 		"archived before this rule, with money still in it"
 	);
+}
+
+#[test]
+fn a_cover_uses_only_the_places_closing_allows() {
+	let mut budget = dining();
+	for place in ["dining", "income"] {
+		refused(cover(&budget, &[(place, 6_500)]));
+	}
+	refused(cover(&budget, &[("gifts", 3_000), ("gifts", 3_500)]));
+	refused(cover(&budget, &[("gifts", 6_500), ("household", 0)]));
+	budget.0.categories.get_mut(&cat("gifts")).unwrap().hidden = true;
+	refused(cover(&budget, &COVER));
+	budget.0.budget_type = BudgetType::Tracking;
+	refused(cover(&budget, &[("To Budget", 6_500)]));
+	let income = cover_from_several(
+		&dining().0,
+		&dining().sheet(TODAY),
+		&cat("income"),
+		ym(NOV),
+		&rows(&[("To Budget", 6_500)]),
+	);
+	refused(income);
+}
+
+#[test]
+fn any_overspent_spending_envelope_is_covered_as_it_is() {
+	for kind in [None, Some(CategoryKind::DebtPrincipal), Some(CategoryKind::Savings)] {
+		let mut before = dining();
+		let meta = CategoryMeta {
+			kind,
+			tax_bucket: None,
+			archived_on: None,
+		};
+		before.0.category_meta.insert(cat("dining"), meta);
+		before.0.categories.get_mut(&cat("dining")).unwrap().hidden = true;
+		let covered = after(&before, &cover(&before, &COVER).unwrap());
+		assert_eq!(cell(&covered, NOV, "dining").1, 0, "{kind:?}");
+		assert!(covered.0.categories[&cat("dining")].hidden, "it stays hidden");
+	}
+
+	let mut before = household();
+	before.txn("pay", "checking", "2026-11-01", 9_000, Some("income"));
+	before.txn("bag", "checking", "2026-11-09", -4_000, Some("household"));
+	let goal = laptop(&mut before);
+	let planned = cover_from_several(
+		&before.0,
+		&before.sheet(TODAY),
+		&cat("household"),
+		ym(NOV),
+		&rows(&[("To Budget", 4_000)]),
+	)
+	.unwrap();
+	let covered = after(&before, &planned);
+	assert_eq!(cell(&covered, NOV, "household"), (4_000, 0));
+	assert_eq!(covered.0.goals[&goal], before.0.goals[&goal]);
 }
