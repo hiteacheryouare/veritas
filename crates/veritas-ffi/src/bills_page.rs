@@ -152,6 +152,14 @@ impl Sum {
 	}
 }
 
+/// What one of the bill's dates comes to (BL-6 rule 5).
+pub(crate) fn one_occurrence(data: &BudgetData, bill: &str) -> Result<BillFigure, CoreError> {
+	let id = ScheduleId::new(bill);
+	let mut one = Sum::default();
+	one.add(&id, veritas_rules::amount_range(data, &id))?;
+	one.figure()
+}
+
 /// The later of month end and today + 7 (BL-6 rule 1).
 fn horizon(today: CivilDate) -> Result<CivilDate, CoreError> {
 	let month_end = today
@@ -763,6 +771,55 @@ mod tests {
 			one(8000),
 			"the same after the daily run moves the date"
 		);
+	}
+
+	// RC-8.1.
+	#[test]
+	fn the_dashboard_card_shows_one_occurrence_beside_the_oldest_missed_date() {
+		for (amount, single, both) in [
+			(exact(-8000), one(8000), one(16000)),
+			(
+				Amount::Between(Money::from_minor(-4000), Money::from_minor(-6000)),
+				figure(4000, 6000, false, 0),
+				figure(8000, 12000, false, 0),
+			),
+		] {
+			let mut book = Book::new();
+			book.bill(
+				"cleaner",
+				"checking",
+				Some("cleaner"),
+				amount,
+				every("2026-12-15", Frequency::Weekly),
+				"2026-12-15",
+				false,
+				None,
+			);
+			book.bill(
+				"power",
+				"checking",
+				Some("power"),
+				exact(-3000),
+				monthly("2026-12-20"),
+				"2026-12-20",
+				false,
+				None,
+			);
+			let page = book.at("2026-12-28");
+			let needs = &page.needs_you[0];
+			assert_eq!((needs.missed_count, needs.amount), (2, both));
+
+			let card = crate::own_cards::bills(&book.data, day("2026-12-28")).unwrap();
+			let next = card.next.unwrap();
+			assert_eq!((next.date.as_str(), next.amount), ("2026-12-15", single));
+			assert_eq!(card.missed_count, 3, "every missed date is still counted");
+			assert_eq!(card.left_to_pay, page.left_to_pay);
+			assert_eq!(
+				card.left_to_pay.low,
+				single.low * 3 + 3000,
+				"the two missed, December 29 and the power bill"
+			);
+		}
 	}
 
 	// BL-6 example 16, read by rule 2.2: the stored date is paid, so Actual's

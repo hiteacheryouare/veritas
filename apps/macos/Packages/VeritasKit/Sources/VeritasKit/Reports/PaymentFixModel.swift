@@ -105,6 +105,7 @@ public final class PaymentFixModel: Identifiable {
 		index += 1
 		row = nil
 		problem = nil
+		failure = nil
 		purpose = TransferPurposeModel(workspace: workspace)
 		await loadRow()
 		return true

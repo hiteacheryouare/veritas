@@ -317,6 +317,24 @@ struct ReportFailureTests {
 		}
 	}
 
+	@Test func onePaymentsFailureIsGoneWhileTheNextOneLoads() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let fix = PaymentFixModel(workspace: workspace, drill: .card(first: "2026-01-01", last: "2026-12-31", line: .unsorted(categoryId: AllFeatures.emergencyFund)))
+			await fix.load()
+			workspace.sampleReadFailure = .Storage(message: "disk I/O error")
+			await fix.load()
+			#expect(fix.index == 0 && fix.failure != nil)
+			workspace.sampleReadFailure = nil
+			let moving = Task { await fix.advance() }
+			while fix.index == 0 { await Task.yield() }
+			#expect(fix.row == nil, "the next one is still being read")
+			#expect(fix.failure == nil, "nothing has gone wrong with this one")
+			#expect(await moving.value)
+			#expect(fix.failure == nil && fix.row != nil)
+		}
+	}
+
 	@Test func aGalleryPreviewThatFailsCanBeTriedAgain() async throws {
 		try await RealBudget.with { budget in
 			let gallery = CardGalleryModel(workspace: budget.workspace, sheet: DashboardSheet(id: "p", name: "", cards: []), reports: [])

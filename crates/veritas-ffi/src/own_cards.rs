@@ -204,6 +204,8 @@ pub struct BillsMonthCard {
 	pub left_to_pay: BillFigure,
 	pub paid: i64,
 	pub missed_count: u32,
+	/// The next unpaid occurrence out. Its `amount` is what `date` alone
+	/// comes to, not the Bills page's sum of every missed and due date.
 	pub next: Option<BillCard>,
 	pub empty: bool,
 }
@@ -552,7 +554,7 @@ fn shown(dates: reports::CardDates, compared: Option<Period>) -> CardDates {
 	}
 }
 
-fn bills(budget: &BudgetData, today: CivilDate) -> Result<BillsMonthCard, CoreError> {
+pub(crate) fn bills(budget: &BudgetData, today: CivilDate) -> Result<BillsMonthCard, CoreError> {
 	let page = crate::bills_page::overview(budget, today)?;
 	let outgoing = || {
 		page.needs_you
@@ -564,7 +566,15 @@ fn bills(budget: &BudgetData, today: CivilDate) -> Result<BillsMonthCard, CoreEr
 		.map(|card| card.missed_count)
 		.try_fold(0u32, u32::checked_add)
 		.ok_or(CoreError::Overflow)?;
-	let next = outgoing().min_by(|a, b| a.date.cmp(&b.date)).cloned();
+	let next = outgoing()
+		.min_by(|a, b| a.date.cmp(&b.date))
+		.map(|card| {
+			Ok::<_, CoreError>(BillCard {
+				amount: crate::bills_page::one_occurrence(budget, &card.bill_id)?,
+				..card.clone()
+			})
+		})
+		.transpose()?;
 	Ok(BillsMonthCard {
 		empty: next.is_none()
 			&& !page

@@ -631,6 +631,23 @@ fn r19_a_payment_on_the_day_the_loan_starts() {
 }
 
 #[test]
+fn a_payment_that_reaches_the_loan_days_later_is_judged_on_the_day_it_arrives() {
+	let mut book = household();
+	book.budget
+		.transactions
+		.retain(|id, _| !id.as_str().starts_with("open-"));
+	book.row("open", "Car Loan", "2027-01-10", -50_000)
+		.starting_balance = true;
+	book.transfer("jan", "Checking", "Car Loan", "2027-01-08", -20_000)
+		.in_category("Car payment");
+	book.get("janm").date = date("2027-01-10");
+	let january = debt(&book, month("2027-01"));
+	assert_eq!(uncounted(&january), [("Car Loan", "Car payment", 20_000)]);
+	assert_eq!(january.owed.minor(), 30_000);
+	assert_eq!(january.owed_before, None);
+}
+
+#[test]
 fn two_payments_that_clear_a_loan_on_one_day_both_went_to_a_loan() {
 	let mut book = household();
 	book.account("Savings", false);
