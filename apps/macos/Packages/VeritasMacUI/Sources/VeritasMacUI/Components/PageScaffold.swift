@@ -1,5 +1,6 @@
 import SwiftUI
 import VeritasDesign
+import VeritasKit
 
 /// Every page's order and spacing (design/system.md §14): the summary, one line of help for
 /// newcomers, then the sections.

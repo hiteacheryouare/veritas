@@ -23,7 +23,7 @@ struct ForecastScreen: View {
 	private var hasHistory: Bool { model.forecast?.bandMethod != .noHistory }
 
 	var body: some View {
-		PageScaffold(explainer: model.forecast != nil && hasHistory ? ForecastWords.explainer : nil) {
+		PageScaffold(explainer: hasHistory ? model.forecast.map { ForecastWords.explainer($0.bandMethod) } : nil) {
 			if let forecast = model.forecast, hasHistory {
 				ForecastSummary(model: model, forecast: forecast)
 			}
@@ -171,7 +171,7 @@ private struct CompareRow: View {
 	let projection: ForecastProjection
 	let series: Int
 
-	private var name: String { projection.scenarioId == nil ? "Baseline" : projection.name }
+	private var name: String { projection.scenarioId == nil ? "As things are" : projection.name }
 
 	private var inThePast: String? {
 		projection.eventsInThePast.isEmpty ? nil : ForecastWords.inThePast(projection.eventsInThePast.count)
@@ -298,7 +298,7 @@ private struct GoalEtaSection: View {
 								Image(systemName: VeritasDesign.MoneyTone.low.symbol ?? "arrow.down.circle")
 									.imageScale(.small)
 									.foregroundStyle(.moneyLow)
-									.accessibilityLabel("After the target date")
+									.accessibilityLabel("Not on track")
 							}
 							Text(row.text)
 								.foregroundStyle(row.onTrack == false ? Color.moneyLow : Color.textSecondary)

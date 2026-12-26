@@ -166,7 +166,7 @@ struct RealCoreReportTests {
 			#expect(configured.config.summaryKind == .avgPerMonth)
 			#expect(configured.config.conditions == dining.conditions, "the filter rode along")
 
-			await model.move(configured, columns: 3, rows: 1)
+			await model.move(configured, columns: 3 - configured.x, rows: 1)
 			var card = try #require(model.sheet?.cards.first { $0.id == added.id })
 			#expect((card.x, card.y) == (3, bottom + 1))
 			await model.resize(card, columns: 2)

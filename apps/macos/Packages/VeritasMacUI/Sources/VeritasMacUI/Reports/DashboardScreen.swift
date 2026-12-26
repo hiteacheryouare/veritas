@@ -44,7 +44,7 @@ struct DashboardScreen: View {
 				.allowsHitTesting(opened == nil)
 				.accessibilityHidden(opened != nil)
 			if let card = opened {
-				CardDetail(card: card, workspace: workspace, model: model, desk: desk, morphSpace: morphSpace, edit: edit, close: close)
+				CardDetail(card: card, workspace: workspace, model: model, desk: desk, morphSpace: morphSpace, edit: edit, open: { open($0) }, close: close)
 					.motionTransition(.fade)
 			}
 		}

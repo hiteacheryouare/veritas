@@ -189,7 +189,7 @@ public final class StandardReportModel {
 		let unreviewed = optional(row("unreviewed", "Unreviewed transfers") { $0.unreviewedTransfers.total })
 		return [
 			row("opening", "Budget accounts balance") { $0.opening },
-			row("netProfit", "Net Profit") { $0.netProfit.total },
+			row("netProfit", "Net profit") { $0.netProfit.total },
 			row("debtPaydown", "Debt paydown") { $0.debtPaydown.total },
 			row("savings", "Savings contributions") { $0.savings.total },
 			row("netCashFlow", "Net cash flow", isTotal: true) { $0.netCashFlow.total },
@@ -235,7 +235,7 @@ public final class StandardReportModel {
 		return [
 			ReportRow(id: "income", title: "Income", values: columns.map(\.income.total), tones: columns.map { _ in .income }),
 			ReportRow(id: "expenses", title: "Expenses", values: columns.map(\.expenses.total)),
-			ReportRow(id: "netProfit", title: "Net Profit", values: columns.map(\.netProfit.total), isTotal: true,
+			ReportRow(id: "netProfit", title: "Net profit", values: columns.map(\.netProfit.total), isTotal: true,
 				tones: columns.map { $0.netProfit.total < 0 ? .overspent : .neutral })
 		]
 	}

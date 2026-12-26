@@ -55,8 +55,8 @@ struct CardWordsTests {
 			content: .monteCarlo(successPercent: 85, startAge: 45, endAge: 90, simulations: 5_000, chart: [])
 		)
 		let caption = CardWords.caption(card) ?? ""
-		#expect(caption.hasPrefix("This is a projection, not a promise. It runs 5,000 simulated lifetimes"))
-		#expect(caption.hasSuffix("the money lasts to age 90. A simulation from the plan you set, not from your recorded transactions."))
+		#expect(caption.hasPrefix("The success rate is the share of 5,000 simulated lifetimes"))
+		#expect(caption.hasSuffix("the money lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise."))
 		#expect(card.title == "Monte Carlo analysis")
 	}
 
@@ -72,10 +72,10 @@ struct CardWordsTests {
 			id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config,
 			content: .monteCarlo(successPercent: 85, startAge: 60, endAge: 90, simulations: 5_000, chart: [])
 		)
-		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. A simulation from the plan you set, not from your recorded transactions. One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first.") == true)
+		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise.") == true)
 		config.monteCarlo?.lumpSums = []
 		let none = DashboardCard(id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config, content: card.content)
-		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. A simulation from the plan you set, not from your recorded transactions.") == true)
+		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise.") == true)
 	}
 
 	@Test func oneOffWithdrawalsAreNamedAndWarnedAboutAsActualsEditorDoes() {
@@ -139,14 +139,14 @@ struct CardWordsTests {
 	}
 
 	@Test func contributorWordsFollowActuals() {
-		#expect(CardWords.scheduleName("") == "Unnamed bill")
+		#expect(CardWords.scheduleName("") == "Unnamed")
 		#expect(CardWords.scheduleName("Rent") == "Rent")
-		#expect(CardWords.otherSchedules(1) == "1 other bill")
-		#expect(CardWords.otherSchedules(3) == "3 other bills")
-		#expect(CardWords.internalTransfers(1) == "1 internal transfer occurrence has no net effect.")
-		#expect(CardWords.internalTransfers(2) == "2 internal transfer occurrences have no net effect.")
-		#expect(CardWords.contributorsHeading == "What drives this forecast?")
-		#expect(CardWords.contributorsNote == "Upcoming bills follow this report's range and filters, and selecting one opens it. Bill dates already recorded are left out of bill changes, and transfers between included accounts cancel out.")
+		#expect(CardWords.otherSchedules(1) == "1 other")
+		#expect(CardWords.otherSchedules(3) == "3 others")
+		#expect(CardWords.internalTransfers(1) == "1 transfer date between the included accounts cancels out.")
+		#expect(CardWords.internalTransfers(2) == "2 transfer dates between the included accounts cancel out.")
+		#expect(CardWords.contributorsHeading == "What makes up this balance?")
+		#expect(CardWords.contributorsNote == "Bills follow this report's range and filters, and clicking one opens it. A bill date that's already been entered counts once, under entered transactions, and transfers between the included accounts cancel out.")
 	}
 
 	@Test func theLineEditorWordsAreActuals() {

@@ -146,7 +146,7 @@ struct StatementPacketOnRealBudgetTests {
 
 			let pdf = try #require(PDFDocument(data: StatementPDF.data([gap], title: "Equity", format: model.format, packet: packet)))
 			let expected = try #require(gap.notice(format: model.format))
-			#expect(expected.hasSuffix("10.00 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap."), "\(expected)")
+			#expect(expected.hasSuffix("10.00 short of closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap."), "\(expected)")
 			let page = try #require(pdf.page(at: pdf.pageCount - 2), "the statement fits one page")
 			#expect(pdf.pageCount == 3)
 			func box(_ text: String) throws -> CGRect {

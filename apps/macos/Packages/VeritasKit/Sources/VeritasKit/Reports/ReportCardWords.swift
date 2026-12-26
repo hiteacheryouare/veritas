@@ -30,7 +30,7 @@ public enum ReportCardWords {
 	public static func change(_ change: CardChange, format: MoneyFormat) -> String {
 		let against = dates(change.first, change.last)
 		guard change.amount != 0 else { return "Same as \(against)" }
-		return "\(signed(change.amount, format: format)) from \(against)"
+		return "\(signed(change.amount, format: format)) against \(against)"
 	}
 
 	public static func signed(_ amount: Int64, format: MoneyFormat) -> String {
@@ -40,7 +40,7 @@ public enum ReportCardWords {
 	/// Under the editor's period: what the core compares it with.
 	public static func comparedWith(_ dates: CardDates) -> String {
 		guard let first = dates.comparedFirst, let last = dates.comparedLast else {
-			return "Your history starts too late to compare this with an earlier period."
+			return "There isn't enough history before this period to compare it with."
 		}
 		return "\(Self.dates(dates)), compared with \(Self.dates(first, last))"
 	}
@@ -59,7 +59,7 @@ public enum ReportCardWords {
 	public static let samePayment = "Spending in the same payment"
 	public static let addedThisMonth = "Added this month"
 	public static let budgetMoves = "Moves between budget accounts"
-	public static let budgetMovesNote = "Money that went from one budget account to another, like a card payment. It isn't in the total, because it never left your budget."
+	public static let budgetMovesNote = "Money moved between your budget accounts, like card payments. It isn't in the total."
 
 	public static func owedChange(_ change: Int64, format: MoneyFormat) -> String {
 		change == 0 ? "No change" : signed(change, format: format)
@@ -74,17 +74,17 @@ public enum ReportCardWords {
 	}
 
 	public static func spentWith(_ amount: Int64, format: MoneyFormat) -> String {
-		"\(format.amount(amount)) of the same payments counts as spending"
+		"Plus \(format.amount(amount)) of spending in the same payment"
 	}
 
-	public static let interestCharged = "Some of this covered interest the lender charged."
+	public static let interestCharged = "Interest or other charges were also entered on this loan's own account."
 
 	public static func missed(_ count: UInt32) -> String {
 		count == 1 ? "1 missed" : "\(count) missed"
 	}
 
 	public static func onTrack(_ onTrack: UInt32, of dated: UInt32) -> String {
-		dated == 1 ? (onTrack == 1 ? "1 goal on track" : "1 goal behind") : "\(onTrack) of \(dated) on track"
+		dated == 1 ? (onTrack == 1 ? "1 goal on track" : "1 goal not on track") : "\(onTrack) of \(dated) on track"
 	}
 
 	public static func goalAmount(_ goal: GoalSummary, format: MoneyFormat) -> String {
@@ -96,11 +96,11 @@ public enum ReportCardWords {
 	// MARK: Lines (RC-2.2, 3.1, 5.2, 6.4, 6.5)
 
 	public static func unsorted(_ amount: Int64, isExpenses: Bool, format: MoneyFormat) -> String {
-		"\(format.amount(amount)) in \(isExpenses ? "Expenses" : "Spending") went to accounts outside the budget. It may be debt paydown or savings."
+		"\(format.amount(amount)) of \(isExpenses ? "Expenses" : "Spending") went to accounts outside the budget, and may be debt paydown or savings."
 	}
 
 	public static func cameIn(_ amount: Int64, format: MoneyFormat) -> String {
-		"\(format.amount(amount)) came in from outside the budget with no envelope."
+		"\(format.amount(amount)) came in through unreviewed transfers. It isn't taken off the total."
 	}
 
 	public static func onBudgetLoan(_ amount: Int64, account: String, format: MoneyFormat) -> String {
@@ -112,7 +112,7 @@ public enum ReportCardWords {
 	}
 
 	public static func misfiled(_ amount: Int64, envelope: String, format: MoneyFormat) -> String {
-		"\(format.amount(amount)) in \(envelope) counts as spending, because it isn't a transfer to the loan."
+		"\(format.amount(amount)) in \(envelope) counts as spending, because it isn't a transfer to a loan."
 	}
 
 	public static let sort = "Sort…"
@@ -124,29 +124,29 @@ public enum ReportCardWords {
 
 	public static func empty(_ card: MoneyWentCard) -> (text: String, action: String?) {
 		card.noTransactions
-			? ("There are no transactions yet.", "Add a Transaction…")
-			: ("Nothing left your budget accounts from \(dates(card.dates)).", nil)
+			? ("This budget has no transactions yet.", "Add a Transaction…")
+			: ("\(dates(card.dates)): nothing left your budget accounts.", nil)
 	}
 
 	public static func empty(_ card: NetProfitCard) -> (text: String, action: String?) {
 		card.noTransactions
-			? ("There are no transactions yet.", "Add a Transaction…")
-			: ("No income and no spending from \(dates(card.dates)).", nil)
+			? ("This budget has no transactions yet.", "Add a Transaction…")
+			: ("\(dates(card.dates)): no income and no expenses.", nil)
 	}
 
-	public static let noLoans = (text: "You have no loans in this budget.", action: "Add a Loan…")
-	public static let noBills = (text: "You have no bills yet.", action: "New Bill")
-	public static let noGoals = (text: "You have no goals yet.", action: "New Goal")
+	public static let noLoans = (text: "This budget has no loans.", action: "Add a Loan…")
+	public static let noBills = (text: "No bills are active, and none were paid this month.", action: "New Bill")
+	public static let noGoals = (text: "You have no open goals.", action: "New Goal")
 
 	// MARK: About each card
 
 	public static func about(_ kind: WidgetKind) -> String? {
 		switch kind {
-		case .moneyWent: "Everything that left your budget accounts in these dates. Money moved between two budget accounts isn't here, because it never left."
-		case .netProfit: "Income minus expenses. Debt paydown and savings aren't in it, so look for loan payments in Where your money went."
-		case .debtPaydown: "What you paid toward loans from your budget. Owed on loans can move by a different amount, because interest and charges change it too."
-		case .bills: "What's still unpaid, and what you've paid this month. Late in the month, the first figure looks into the next one."
-		case .goals: "What you've budgeted to your open goals this month, and how close each one is."
+		case .moneyWent: "Spending, debt paydown and savings from your budget accounts in these dates, plus any unreviewed transfers. Moves between your budget accounts, like card payments, aren't in the total."
+		case .netProfit: "Income minus expenses for these dates. It leaves out debt paydown and savings, which are in Where your money went."
+		case .debtPaydown: "Transfers from your budget to your loans, in envelopes that count as debt paydown. Owed on loans can move by a different amount, because interest and other charges change it too."
+		case .bills: "What's left to pay by the date shown, and what you've paid toward bills this month. Near the end of the month, that date falls in the next one."
+		case .goals: "What you've budgeted to your open goals this month, and how close each one is to its target."
 		default: nil
 		}
 	}
@@ -154,45 +154,45 @@ public enum ReportCardWords {
 	/// The gallery's line on what a card answers.
 	public static func question(_ kind: WidgetKind) -> String {
 		switch kind {
-		case .moneyWent: "How much left your accounts, and was it spent, saved or paid toward debt?"
-		case .netProfit: "Did more come in than went out?"
-		case .debtPaydown: "How much did you pay off, and what do you still owe?"
+		case .moneyWent: "How much went to spending, savings and debt paydown?"
+		case .netProfit: "Did your income cover your expenses?"
+		case .debtPaydown: "How much went to debt paydown, and what do you still owe?"
 		case .bills: "What's left to pay, and what comes next?"
-		case .goals: "How close is each goal?"
+		case .goals: "How close is each goal to its target?"
 		case .netWorth: "What do you own, less what you owe?"
 		case .cashFlow: "How much came in and went out of your budget accounts?"
-		case .spending: "Are you spending more or less than usual?"
+		case .spending: "Is more going out this month than last month?"
 		case .budgetAnalysis: "Did you spend what you budgeted, month by month?"
 		case .customReport: "One of your own reports, on the dashboard."
-		case .crossover: "When could investments cover your spending?"
+		case .crossover: "When might your investments pay for a typical month?"
 		case .markdown: "Notes of your own, with headings and lists."
 		case .summary: "One number: a total, an average or a share."
 		case .calendar: "Which days did money come in or go out?"
 		case .formula: "One number from a formula you write."
 		case .sankey: "Which envelopes did your money flow through?"
-		case .balanceForecast: "What will your balance be once the bills go out?"
-		case .ageOfMoney: "How long does money sit before you spend it?"
+		case .balanceForecast: "Where do your bills and entered transactions leave your balance?"
+		case .ageOfMoney: "How long does money sit in your budget before it leaves?"
 		case .monteCarlo: "How likely is your retirement plan to last?"
 		}
 	}
 
 	// MARK: Reports page
 
-	public static let explainer = "Each card answers one question. Click a figure to see the transactions behind it."
+	public static let explainer = "Each card answers one question about your money. Click any figure to see the transactions behind it, or use Add Card to put another question on the page."
 	public static let yourReports = "Your reports"
 	public static let allReports = "All reports"
 	public static let searchReports = "Search reports"
 	public static let newReport = "New Report"
-	public static let noReports = "Reports you make show up here."
+	public static let noReports = "Reports you make with New Report show up here."
 	public static let showHidden = "Show Hidden Reports"
 	public static func noMatches(_ query: String) -> String { "No reports match \"\(query)\"." }
 
 	public static func about(_ report: StandardReport) -> String {
 		switch report {
 		case .netWorth: "How has what you own, less what you owe, changed?"
-		case .cashFlow: "How did money move between income, spending, debt and savings?"
+		case .cashFlow: "How much did your budget accounts gain or lose, and why?"
 		case .spendingByCategory: "Which envelopes took the most?"
-		case .incomeVsExpense: "Which months did you spend more than you earned?"
+		case .incomeVsExpense: "In which months did expenses run higher than income?"
 		}
 	}
 
@@ -201,11 +201,11 @@ public enum ReportCardWords {
 	/// ST-6.1: the opening and closing figures are the budget accounts' own balances.
 	public static let budgetBalanceStart = "Budget balance at the start"
 	public static let budgetBalanceEnd = "Budget balance at the end"
-	public static let movedOtherwise = "The balance also moved for the other reasons listed in the table, so net cash flow alone doesn't get from one to the other."
+	public static let movedOtherwise = "The balance also changed for reasons that aren't in net cash flow, and the table lists them."
 	public static func endOf(_ month: Month) -> String { "At the end of \(ReportPeriod.monthYear(month))" }
-	public static let sankeyExplainer = "Read it from left to right: money comes in on the left, and each band shows where a part of it went."
-	public static let aboutNetProfit = "Did more come in than went out, and which envelopes made the difference?"
-	public static let aboutSankey = "Where did each part of your income end up?"
+	public static let sankeyExplainer = "Read it from left to right. Everything that came in, refunds and earlier balances included, pools in the middle, and the bands to the right show where it went. Unallocated is the part that went nowhere."
+	public static let aboutNetProfit = "Did your income cover your expenses, and which envelopes made the difference?"
+	public static let aboutSankey = "Where did the money that came in end up?"
 
 	// MARK: Pages of cards
 
@@ -239,7 +239,7 @@ public enum ReportCardWords {
 	public static let moveToPage = "Move to Page"
 	public static let remove = "Remove"
 	public static func removeTitle(_ name: String?) -> String { "Remove \(name ?? "this card")?" }
-	public static let removeMessage = "Your transactions stay as they are. You can add the card again from Add Card."
+	public static let removeMessage = "Its settings go with it."
 
 	// MARK: Gallery
 
@@ -304,7 +304,7 @@ public enum ReportCardWords {
 		var names: [String] = []
 		for name in keys.map(kept(key:)) where !names.contains(name) { names.append(name) }
 		guard !names.isEmpty else { return nil }
-		return "This card also has settings from Actual that you can't change here: \(names.formatted(.list(type: .and))). We keep them as they are."
+		return "This card also uses settings from Actual that can't be changed here: \(names.formatted(.list(type: .and)))."
 	}
 
 	static func kept(key: String) -> String {
@@ -403,17 +403,17 @@ public enum ReportCardWords {
 	public static let spendingByEnvelope = "Spending by envelope"
 	public static let debtByAccount = "Debt paydown by account"
 	public static let savingsByEnvelope = "Savings by envelope"
-	public static let notCounted = "What the figures leave out"
+	public static let notCounted = "Notes on these figures"
 	public static let whereItWent = "Where your money went"
 	public static let netProfitByMonth = "Net profit by month"
-	public static let noEnvelope = "No envelope"
+	public static let noEnvelope = EnvelopeWords.uncategorized
 
 	/// Filing a payment that has no envelope (RC-4.2).
 	public static func paymentTitle(_ payee: String?) -> String { payee.map { "What was the payment to \($0) for?" } ?? noEnvelopeTitle }
 	public static func paymentLine(_ amount: Int64, date: String, account: String, format: MoneyFormat) -> String {
 		"\(format.amount(Int64(amount.magnitude))) from \(account) on \(DatePreferences.text(civil: date))"
 	}
-	public static let splitLine = "This payment is one line of a split, so its envelope is set in the transaction."
+	public static let splitLine = "This payment is one line of a split, so choose its envelope in the transaction itself."
 	public static let openTransaction = "Open Transaction…"
 	public static let skip = "Skip"
 	public static let nothingLeft = "Every payment here has an envelope now."
@@ -423,7 +423,7 @@ public enum ReportCardWords {
 	public static func fixTitle(_ envelope: String) -> String { "What is \(envelope) for?" }
 
 	public static func fixAmount(_ amount: Int64, dates: String, format: MoneyFormat) -> String {
-		"\(format.amount(amount)) went from this envelope to accounts outside the budget, \(dates)."
+		"\(format.amount(amount)) went from this envelope to accounts outside your budget, \(dates)."
 	}
 
 	public static func kind(_ kind: CategoryKind) -> (title: String, detail: String) {

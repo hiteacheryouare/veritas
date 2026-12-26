@@ -65,7 +65,7 @@ struct WidgetBody: View {
 			} else if let month = months.last {
 				CalendarGrid(month: month, format: format)
 			}
-		case .crossover(_, _, let points, let crossover, _, _, _, _, _, _, _):
+		case .crossover(_, _, let points, let crossover, _, _, _, _, _, _, _, _, _):
 			CrossoverChart(points: points, crossover: crossover, filtered: card.isFiltered, format: format, expanded: expanded)
 		case .budgetAnalysis(_, _, let months, _, _, _, _):
 			BudgetAnalysisChart(months: months, format: format, showsBalance: card.config.showBalance != false, expanded: expanded)
@@ -74,9 +74,12 @@ struct WidgetBody: View {
 				AreaMark(x: .value("Period", index), y: .value("Days", point.days))
 					.interpolationMethod(.monotone)
 					.foregroundStyle(Color.moneyAvailableFill.opacity(0.18))
+					.accessibilityHidden(true)
 				LineMark(x: .value("Period", index), y: .value("Days", point.days))
 					.interpolationMethod(.monotone)
 					.foregroundStyle(Color.moneyAvailable)
+					.accessibilityLabel(CardWords.day(granularity == .monthly ? String(point.period.prefix(7)) : point.period))
+					.accessibilityValue(CardWords.days(point.days))
 			}
 			.chartXAxis {
 				if expanded { indexAxis(CardWords.agePeriods(points.map(\.period), granularity: granularity)) }
@@ -271,6 +274,8 @@ private struct NetWorthChart: View {
 						AreaMark(x: .value("Period", index), y: .value("Balance", format.chartValue(balance)), stacking: .standard)
 							.interpolationMethod(.monotone)
 							.foregroundStyle(by: .value("Account", account.accountId))
+							.accessibilityLabel([account.name, points.indices.contains(index) ? CardWords.day(points[index].start) : nil].compactMap(\.self).joined(separator: ", "))
+							.accessibilityValue(format.amount(balance))
 					}
 				}
 			} else {
@@ -278,10 +283,13 @@ private struct NetWorthChart: View {
 					AreaMark(x: .value("Period", index), yStart: .value("Baseline", baseline), yEnd: .value(CardWords.netWorth(filtered: filtered), value))
 						.interpolationMethod(.monotone)
 						.foregroundStyle(zeroSplit(ZeroSplit.areaStop(values, baseline: baseline), positive: Color.chartSeries(0).opacity(0.16), negative: Color.moneyOverspentFill.opacity(0.16)))
+						.accessibilityHidden(true)
 					LineMark(x: .value("Period", index), y: .value(CardWords.netWorth(filtered: filtered), value))
 						.interpolationMethod(.monotone)
 						.lineStyle(StrokeStyle(lineWidth: 2))
 						.foregroundStyle(values.allSatisfy { $0 == 0 } ? LinearGradient(colors: [Color.moneyNeutral], startPoint: .top, endPoint: .bottom) : zeroSplit(ZeroSplit.lineStop(values), positive: Color.chartSeriesMark(0), negative: Color.moneyOverspent))
+						.accessibilityLabel(CardWords.day(points[index].start))
+						.accessibilityValue(format.amount(points[index].netWorth))
 				}
 			}
 			if let selected, points.indices.contains(selected) {
@@ -565,6 +573,8 @@ private struct ForecastChart: View {
 						.interpolationMethod(.monotone)
 						.lineStyle(StrokeStyle(lineWidth: 2))
 						.foregroundStyle(zeroSplit(ZeroSplit.lineStop(values), positive: Color.chartSeriesMark(0), negative: Color.moneyOverspent))
+						.accessibilityLabel(CardWords.day(points[index].date))
+						.accessibilityValue(format.amount(points[index].balance))
 				}
 			} else {
 				ForEach(Array(lines.enumerated()), id: \.offset) { line, entry in
@@ -573,6 +583,8 @@ private struct ForecastChart: View {
 							.interpolationMethod(.monotone)
 							.lineStyle(StrokeStyle(lineWidth: 2, dash: ForecastLineStyle.dash(line)))
 							.foregroundStyle(ForecastLineStyle.color(line))
+							.accessibilityLabel("\(entry.name), \(CardWords.day(point.date))")
+							.accessibilityValue(format.amount(point.balance))
 					}
 				}
 			}
@@ -583,6 +595,8 @@ private struct ForecastChart: View {
 			if lines.isEmpty, let low, let index = points.firstIndex(of: low) {
 				PointMark(x: .value("Day", index), y: .value(CardWords.lowestBalance, format.chartValue(low.balance)))
 					.foregroundStyle(low.balance < 0 ? Color.moneyOverspent : Color.textSecondary)
+					.accessibilityLabel("\(CardWords.lowestBalance), \(CardWords.day(low.date))")
+					.accessibilityValue(format.amount(low.balance))
 			}
 			if let today {
 				RuleMark(x: .value("Day", Int(today)))
@@ -627,15 +641,21 @@ private struct CrossoverChart: View {
 				LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(point.expenses)), series: .value("Line", expenseLine))
 					.interpolationMethod(.monotone)
 					.foregroundStyle(Color.chartExpense)
+					.accessibilityLabel("\(expenseLine), \(ReportPeriod.monthYear(point.month))")
+					.accessibilityValue(format.axisLabel(format.chartValue(point.expenses)))
 				if let adjusted = point.adjustedExpenses {
 					LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(adjusted)), series: .value("Line", CardWords.crossoverProjectedCategories(filtered: filtered)))
 						.interpolationMethod(.monotone)
 						.lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 5]))
 						.foregroundStyle(Color.chartExpense)
+						.accessibilityLabel("\(CardWords.crossoverProjectedCategories(filtered: filtered)), \(ReportPeriod.monthYear(point.month))")
+						.accessibilityValue(format.axisLabel(format.chartValue(adjusted)))
 				}
 				LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(point.investmentIncome)), series: .value("Line", CardWords.projectedReturn))
 					.interpolationMethod(.monotone)
 					.foregroundStyle(Color.chartMark(.chartSavings))
+					.accessibilityLabel("\(CardWords.projectedReturn), \(ReportPeriod.monthYear(point.month))")
+					.accessibilityValue(format.axisLabel(format.chartValue(point.investmentIncome)))
 			}
 			if let crossover, let index = points.firstIndex(where: { $0.month == crossover }) {
 				RuleMark(x: .value("Month", index))

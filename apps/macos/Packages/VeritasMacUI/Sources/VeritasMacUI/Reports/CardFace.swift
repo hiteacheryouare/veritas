@@ -43,7 +43,7 @@ struct WidgetLead {
 			label = WidgetKind.ageOfMoney.title
 			text = CardWords.days(days)
 			note = trend.words
-		case .crossover(_, _, _, _, _, _, _, _, let years, _, _):
+		case .crossover(_, _, _, _, _, _, _, _, _, _, let years, _, _):
 			label = CardWords.yearsToCrossover
 			text = years.map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? CardWords.noCrossover
 		case .monteCarlo(let percent, _, let endAge, _, _):

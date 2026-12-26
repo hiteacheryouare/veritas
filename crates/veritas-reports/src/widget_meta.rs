@@ -554,8 +554,11 @@ pub fn check_conditions(conditions: &[Json], any: bool) -> Result<(), CoreError>
 
 fn check_spending(dates: &SpendingDates) -> Result<(), CoreError> {
 	for month in [&dates.compare, &dates.compare_to].into_iter().flatten() {
-		YearMonth::parse(month)
-			.map_err(|_| CoreError::Invalid(format!("{month} isn't a month.")))?;
+		YearMonth::parse(month).map_err(|_| {
+			CoreError::Invalid(format!(
+				"\"{month}\" isn't a month we can read. Pick another one."
+			))
+		})?;
 	}
 	Ok(())
 }

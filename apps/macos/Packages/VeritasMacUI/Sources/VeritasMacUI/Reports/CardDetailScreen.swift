@@ -13,6 +13,7 @@ struct CardDetail: View {
 	let desk: CardDesk
 	var morphSpace: Namespace.ID? = nil
 	let edit: (DashboardCard) -> Void
+	var open: (DashboardCard) -> Void = { _ in }
 	let close: () -> Void
 
 	private var reportID: String? {
@@ -20,6 +21,7 @@ struct CardDetail: View {
 		return id
 	}
 
+	private var moneyWent: DashboardCard? { model.sheet?.cards.first { $0.kind == .moneyWent } }
 	private var isOwn: Bool { card.kind?.isOwn == true }
 
 	var body: some View {
@@ -28,8 +30,8 @@ struct CardDetail: View {
 				CustomReportFocus(workspace: workspace, reportID: reportID)
 					.id(reportID)
 			} else if isOwn {
-				OwnCardDetail(card: card, workspace: workspace, desk: desk)
-					.id(card.config)
+				OwnCardDetail(card: card, workspace: workspace, desk: desk, openMoneyWent: moneyWent.map { found in { open(found) } })
+					.id([AnyHashable(card.id), AnyHashable(card.config)])
 			} else {
 				imported
 			}
@@ -78,6 +80,12 @@ struct CardDetail: View {
 				} else {
 					WidgetBody(card: card, format: model.format, expanded: true)
 						.frame(height: 440)
+				}
+				if case .netWorth = card.content {
+					Text(CardWords.transferDateNote)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
 				}
 				if case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, true, _, _) = card.content {
 					Text(CardWords.fromTodayNote)

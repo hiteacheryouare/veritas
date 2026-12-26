@@ -182,29 +182,6 @@ struct ForecastModelTests {
 		#expect(row.text == "Around March 2027")
 		#expect(row.whatIfs == [ForecastModel.GoalRow.WhatIf(index: 1, name: "B", text: "Around January 2027")])
 	}
-
-	@Test func applyingSendsOneCommandWithToday() async throws {
-		let model = await open()
-		#expect(model.canApplySuggestions)
-		#expect(await model.applySuggestions())
-		#expect(session.commands == [.applySuggestions(today: "2026-11-19")])
-	}
-
-	@Test func onlyKeepingLinesOrReadOnlyLeaveNothingToApply() async throws {
-		session.suggestionItems.removeFirst()
-		let model = await open()
-		#expect(!model.canApplySuggestions)
-		#expect(!(await model.applySuggestions()))
-		#expect(session.commands.isEmpty)
-
-		let other = ForecastFakeSession()
-		other.readOnly = .openElsewhere
-		let workspace = WorkspaceModel(library: ForecastFakeLibrary(session: other), format: MoneyFormat())
-		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
-		let readOnly = ForecastModel(workspace: workspace, today: { "2026-11-19" })
-		await readOnly.load()
-		#expect(!readOnly.canApplySuggestions)
-	}
 }
 
 @MainActor

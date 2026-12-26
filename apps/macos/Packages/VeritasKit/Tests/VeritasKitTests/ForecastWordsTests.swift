@@ -29,11 +29,11 @@ struct ForecastWordsTests {
 	}
 
 	@Test func aWhatIfsDifferenceReadsWithItsSign() {
-		// v18, FC-3: the core's difference, signed; under a whole unit has no sign.
-		#expect(words.difference(120_000) == "+$1,200")
-		#expect(words.difference(-30_000) == "\u{2212}$300")
-		#expect(words.difference(0) == "$0")
-		#expect(words.difference(40) == "$0")
+		// v18, FC-3: the core's difference, signed; and nothing at all has no sign.
+		#expect(words.difference(120_000) == "+$1,200.00")
+		#expect(words.difference(-30_000) == "\u{2212}$300.00")
+		#expect(words.difference(0) == "$0.00")
+		#expect(words.difference(40) == "+$0.40")
 	}
 
 	@Test func eachKindReadsAsOneLine() {
@@ -78,9 +78,9 @@ struct ForecastWordsTests {
 		#expect(words.route(flow(.transfer, category: nil), accounts: accounts) == "Checking")
 	}
 
-	@Test func theBandIsWholeUnitsAndAbsentWithNoHistory() {
+	@Test func theBandIsTheCoresToTheCentAndAbsentWithNoHistory() {
 		let banded = ForecastHorizon(months: 3, month: Month(year: 2027, month: 2), netWorth: 3_000_000, bandLow: 2_909_049, bandHigh: 3_048_000, accounts: [])
-		#expect(words.band(banded) == "$29,090 to $30,480")
+		#expect(words.band(banded) == "$29,090.49 to $30,480.00")
 		let none = ForecastHorizon(months: 3, month: Month(year: 2027, month: 2), netWorth: 3_000_000, bandLow: nil, bandHigh: nil, accounts: [])
 		#expect(words.band(none) == nil)
 	}

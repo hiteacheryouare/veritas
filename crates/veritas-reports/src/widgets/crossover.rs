@@ -36,6 +36,9 @@ pub struct Crossover {
 	pub last_known_monthly_expenses: f64,
 	/// The yearly growth the history implies.
 	pub historical_return: Option<f64>,
+	/// The rates the projection uses, as fractions a year.
+	pub withdrawal_rate: f64,
+	pub annual_return: Option<f64>,
 	pub years_to_retire: Option<f64>,
 	pub target_monthly_income: Option<f64>,
 	pub target_nest_egg: Option<f64>,
@@ -224,6 +227,8 @@ pub fn crossover(
 			last_known_monthly_income: 0.0,
 			last_known_monthly_expenses: 0.0,
 			historical_return: None,
+			withdrawal_rate: swr,
+			annual_return: estimated_return,
 			years_to_retire: None,
 			target_monthly_income: None,
 			target_nest_egg: None,
@@ -379,6 +384,7 @@ pub fn crossover(
 		target_nest_egg = target_income.map(|income| js_round(income / monthly_swr));
 	}
 	let last_known = balances.last().copied().unwrap_or(0.0);
+	let historical_return = default_return.map(|monthly| (1.0 + monthly).powf(12.0) - 1.0);
 	Ok(Crossover {
 		start,
 		end,
@@ -387,7 +393,9 @@ pub fn crossover(
 		last_known_balance: last_known,
 		last_known_monthly_income: js_round(last_known * monthly_swr),
 		last_known_monthly_expenses: last_expense,
-		historical_return: default_return.map(|monthly| (1.0 + monthly).powf(12.0) - 1.0),
+		historical_return,
+		withdrawal_rate: swr,
+		annual_return: estimated_return.or(historical_return),
 		years_to_retire: years,
 		target_monthly_income: target_income,
 		target_nest_egg,

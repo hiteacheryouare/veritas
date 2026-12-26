@@ -9,8 +9,11 @@ struct OwnCardDetail: View {
 	@State private var model: CardReportModel
 	let workspace: WorkspaceModel
 	let desk: CardDesk
+	/// Opens the page's Where your money went, when it has one (RC-7.2).
+	let openMoneyWent: (() -> Void)?
 
-	init(card: DashboardCard, workspace: WorkspaceModel, desk: CardDesk) {
+	init(card: DashboardCard, workspace: WorkspaceModel, desk: CardDesk, openMoneyWent: (() -> Void)? = nil) {
+		self.openMoneyWent = openMoneyWent
 		self.workspace = workspace
 		self.desk = desk
 		_model = State(initialValue: CardReportModel(workspace: workspace, card: card))
@@ -77,6 +80,10 @@ struct OwnCardDetail: View {
 					DetailRow(title: ReportCardWords.netProfitByMonth, id: "cardReport.netProfit") {
 						workspace.go(to: .screen(.netProfit), arrival: .drill)
 					}
+					if let openMoneyWent {
+						Divider().overlay(Color.separator).padding(.leading, Spacing.s4)
+						DetailRow(title: ReportCardWords.whereItWent, id: "cardReport.moneyWent", action: openMoneyWent)
+					}
 				}
 			}
 		case .debtPaydown(let card):
@@ -95,6 +102,14 @@ struct OwnCardDetail: View {
 						VStack(spacing: Spacing.s2) {
 							ForEach(card.accounts, id: \.accountId) { loan in
 								LoanRow(loan: loan, format: format, drill: card.drill(.debtTo(accountId: loan.accountId)), desk: desk)
+								if loan.chargedInAccount {
+									Text(ReportCardWords.interestCharged)
+										.font(.text(.caption))
+										.foregroundStyle(.textSecondary)
+										.padding(.leading, Size.symbol + Spacing.s2)
+										.frame(maxWidth: .infinity, alignment: .leading)
+										.accessibilityIdentifier("cardReport.charged.\(loan.accountId)")
+								}
 							}
 						}
 						.card()

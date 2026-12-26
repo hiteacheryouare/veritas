@@ -6,31 +6,40 @@ import VeritasCore
 /// popover, never under the title.
 public enum CardWords {
 	public static func caption(_ card: DashboardCard) -> String? {
+		let caption = about(card)
+		guard card.isFiltered, card.kind != .netWorth, let caption else { return caption }
+		return "\(caption) \(filteredCaption)"
+	}
+
+	/// ST-10.12: every card with a caption says when it's filtered.
+	public static let filteredCaption = "This card counts only the transactions that match its filters."
+
+	private static func about(_ card: DashboardCard) -> String? {
 		switch card.content {
 		case .netWorth(let range, let interval, _, _, _, _, _, _, _, _):
-			if card.isFiltered { return "Only rows that match the card's filters, so this isn't your whole net worth." }
+			if card.isFiltered { return filteredCaption }
 			let through = switch interval {
 			case .daily, .weekly: "today"
 			case .monthly, .yearly: "the end of \(Month(date: range.end).map(ReportPeriod.monthYear) ?? range.end)"
 			}
-			return "Assets minus liabilities across every account, closed ones included, for everything dated through \(through). Money moved between accounts on two different dates counts on the later one."
+			return "Assets minus liabilities across every account, closed ones included, as of \(through)."
 		case .sankey(_, _, _, .budgeted, _, _, _):
 			return "Budgeted amounts by envelope and month, with what was left or overspent."
 		case .sankey:
-			return "How money moved through your envelopes, counting only rows that have one, with savings and debt envelopes treated like any other. Transfers between budget accounts show up only on cards set to include them. This isn't the Sankey report."
+			return "Money moving through your envelopes, counting only transactions that have one."
 		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _):
 			return "Your balance plus budgeted income and expenses, leaving out anything that isn't budgeted."
 		case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, _, let lines, _) where !lines.isEmpty:
 			return forecastLinesNote
 		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _, _, _, _):
-			return "Your balance from the start of the range through \(day(range.end)), projected from every transaction entered in the range and every bill from today on. Spending and income that isn't entered or set up as a bill is left out, so your real balance will differ, and so will the Forecast page."
+			return "Your balance through \(day(range.end)), counting only transactions entered in the range and bills from today on. Anything else you spend or earn is left out, so the real balance will differ."
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
-			let caption = "This is a projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings always give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
-			let simulated = "\(caption) \(simulationCaption)"
-			guard card.config.monteCarlo?.lumpSums.isEmpty == false else { return simulated }
-			return "\(simulated) \(lumpSumsCaption)"
+			let caption = "The success rate is the share of \(runs) simulated lifetimes in which the money lasts to age \(age)."
+			return "\(caption) \(simulationCaption)"
+		case .crossover(_, _, _, _, _, _, _, _, let withdrawal, let yearly, _, _, _):
+			return crossoverCaption(withdrawal: rate(withdrawal), yearlyReturn: yearly.map(rate))
 		default:
 			return caption(card.kind)
 		}
@@ -38,14 +47,25 @@ public enum CardWords {
 
 	public static func caption(_ kind: WidgetKind?) -> String? {
 		switch kind {
-		case .calendar: "All money in and out of every account, counting both sides of transfers and card payments, refunds included. This isn't Net Profit."
-		case .ageOfMoney: "How old your money is when you spend it. Every deposit counts as new money, and every payment or move out of your budget accounts counts as spending."
-		case .crossover: "Every envelope outside the income group, savings and debt paydown envelopes included. This isn't Net Profit's Expenses."
-		case .cashFlow: "Deposits and payments in your budget accounts up to today, including refunds, starting balances and reconciliation adjustments. Transfers between accounts are left out, card payments and moves to savings or loans among them."
-		case .spending: "Every row in your budget accounts that isn't in an income envelope, including rows with no envelope and transfers out of your budget, less any refunds. Each month is compared through the same day of the month, up to the 28th. This isn't Net Profit's Expenses."
+		case .calendar: "Money in and out of every account, with both sides of each transfer counted."
+		case .ageOfMoney: "How long money sat in your budget before it left."
+		case .cashFlow: "Money in and out of your budget accounts up to today. Transfers between accounts are left out."
+		case .spending: "Everything leaving your budget accounts except what's in income envelopes, transfers out of the budget included. Both months are counted through the same day, up to the 28th."
 		default: nil
 		}
 	}
+
+	/// "4%" or "3.5%".
+	private static func rate(_ share: Double) -> String { share.formatted(.percent.precision(.fractionLength(0...2))) }
+
+	/// ST-10.12's Crossover facts. `yearlyReturn` is `nil` when neither the card nor its history gives one.
+	static func crossoverCaption(withdrawal: String, yearlyReturn: String?) -> String {
+		yearlyReturn.map { "A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal) and a yearly return of \($0), so real results will differ." }
+			?? "A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal) and no growth, so real results will differ."
+	}
+
+	/// Under Net worth opened full size: when a transfer with two dates counts (ST-10.10).
+	public static let transferDateNote = "When the two sides of a transfer have different dates, both count on the later one."
 
 	public static let moneyIn = "Money in"
 	public static let moneyOut = "Money out"
@@ -176,7 +196,7 @@ public enum CardWords {
 
 	// MARK: Balance forecast lines (Actual's words)
 
-	public static let forecastLinesNote = "Transaction filters show a running total of matches, not necessarily an account balance. Transfers between selected accounts offset each other when both sides match."
+	public static let forecastLinesNote = "Each line counts only entered transactions and bills, so real balances will differ. A line with transaction filters is a running total of what matches, not an account balance."
 	public static let lineHeading = "Line"
 	public static let lineEndingHeading = "Ending balance"
 	public static let lineLowestHeading = "Lowest visible point"
@@ -213,15 +233,15 @@ public enum CardWords {
 		(amount > 0 ? "+" : "") + format.amount(amount)
 	}
 
-	public static let contributorsHeading = "What drives this forecast?"
+	public static let contributorsHeading = "What makes up this balance?"
 	/// Each row opens its bill, as in Actual.
-	public static let contributorsNote = "Upcoming bills follow this report's range and filters, and selecting one opens it. Bill dates already recorded are left out of bill changes, and transfers between included accounts cancel out."
+	public static let contributorsNote = "Bills follow this report's range and filters, and clicking one opens it. A bill date that's already been entered counts once, under entered transactions, and transfers between the included accounts cancel out."
 	public static let openingBalance = "Opening balance"
-	public static let recordedNet = "Recorded transactions (net)"
-	public static let scheduledNet = "Bill changes (net)"
-	public static let scheduledInflows = "Bill inflows"
-	public static let scheduledOutflows = "Bill outflows"
-	public static let scheduleHeading = "Bill"
+	public static let recordedNet = "Entered transactions (net)"
+	public static let scheduledNet = "Bills and paychecks (net)"
+	public static let scheduledInflows = "Coming in"
+	public static let scheduledOutflows = "Going out"
+	public static let scheduleHeading = "Name"
 	public static let occurrencesHeading = "Dates"
 	public static let netAmountHeading = "Net amount"
 	public static let contributorsTotal = "Total"
@@ -229,21 +249,21 @@ public enum CardWords {
 	public static let showTopFive = "Show Top Five"
 	public static let noAccountAssigned = "No account assigned"
 	public static let transferTag = "Transfer"
-	public static let noContributions = "No bills in this direction."
+	public static let noContributions = "None in this range."
 
 	/// A bill's name, or Actual's words for a bill with none.
 	public static func scheduleName(_ name: String) -> String {
-		name.isEmpty ? "Unnamed bill" : name
+		name.isEmpty ? "Unnamed" : name
 	}
 
 	public static func otherSchedules(_ count: UInt32) -> String {
-		count == 1 ? "1 other bill" : "\(Int(count).formatted(.number.grouping(.automatic))) other bills"
+		count == 1 ? "1 other" : "\(Int(count).formatted(.number.grouping(.automatic))) others"
 	}
 
 	public static func internalTransfers(_ count: UInt32) -> String {
 		count == 1
-			? "1 internal transfer occurrence has no net effect."
-			: "\(Int(count).formatted(.number.grouping(.automatic))) internal transfer occurrences have no net effect."
+			? "1 transfer date between the included accounts cancels out."
+			: "\(Int(count).formatted(.number.grouping(.automatic))) transfer dates between the included accounts cancel out."
 	}
 
 	// MARK: Formula
@@ -275,7 +295,7 @@ public enum CardWords {
 
 	/// ST-10.10's sentence on every Monte Carlo card: its words name the
 	/// plan's inputs, not recorded money (Ryan, 2026-12-03).
-	public static let simulationCaption = "A simulation from the plan you set, not from your recorded transactions."
+	public static let simulationCaption = "It simulates the plan you set rather than your recorded transactions, so it isn't a promise."
 
 	/// ST-10.10's sentence for a card with one-off withdrawals (PAR-4).
 	public static let lumpSumsCaption = "One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first."

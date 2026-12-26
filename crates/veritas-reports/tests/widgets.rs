@@ -493,6 +493,19 @@ fn d73_crossover_card_matches_actual() {
 		.iter()
 		.map(|(_, _, value)| crossover(&budget, meta(value).as_ref(), today()).unwrap())
 		.collect();
+	for ((id, _, value), ours) in cases.iter().zip(&ours) {
+		let stored = |key: &str| value.get(key).and_then(Value::as_f64);
+		assert_eq!(
+			ours.withdrawal_rate,
+			stored("safeWithdrawalRate").unwrap_or(0.04),
+			"{id}"
+		);
+		assert_eq!(
+			ours.annual_return,
+			stored("estimatedReturn").or(ours.historical_return),
+			"{id}"
+		);
+	}
 	let Some(theirs) = theirs("all-features", &cases, "0") else {
 		return;
 	};

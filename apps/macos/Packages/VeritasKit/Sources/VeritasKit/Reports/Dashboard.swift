@@ -277,7 +277,7 @@ public struct DashboardCard: Identifiable, Hashable, Sendable {
 			return ReportPeriod(first: first, last: last)
 		case .summary(let start, let end, _, _, _), .ageOfMoney(let start, let end, _, _, _, _, _), .budgetAnalysis(let start, let end, _, _, _, _, _):
 			return period(start, end)
-		case .crossover(let start, let end, _, _, _, _, _, _, _, _, _):
+		case .crossover(let start, let end, _, _, _, _, _, _, _, _, _, _, _):
 			return ReportPeriod(first: start, last: end)
 		case .calendar(let months):
 			guard let first = months.first, let last = months.last else { return nil }
@@ -375,6 +375,7 @@ public struct DashboardSheet: Identifiable, Hashable, Sendable {
 		for y in top...max(bottom, top) {
 			for x in 0...max(0, Self.columns - width) {
 				let probe = DashboardCard(id: "", kind: nil, rawKind: "", x: x, y: y, width: width, height: height, config: .empty, content: .missingReport)
+				guard !cards.contains(where: { Self.sharesColumns($0, probe) && $0.y < y + height && y < $0.y + $0.height }) else { continue }
 				let after = DashboardSheet(id: id, name: name, cards: cards + [probe]).rows
 				guard let row = after[""], settled.allSatisfy({ after[$0.key] == $0.value }) else { continue }
 				if best.map({ row < $0.row }) ?? true { best = (x, y, row) }

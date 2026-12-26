@@ -29,7 +29,7 @@ enum TaxExportPanel {
 		do {
 			try TaxPDF.data(document).write(to: url, options: .atomic)
 		} catch {
-			workspace.alert = ErrorAlert(title: "Couldn't save the PDF", message: error.localizedDescription)
+			workspace.alert = ErrorAlert(title: "Couldn't save the PDF", message: "\(error.localizedDescription) Try again, or choose another folder.")
 		}
 	}
 }

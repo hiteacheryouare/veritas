@@ -111,12 +111,18 @@ public struct ForecastWords: Sendable {
 
 	// MARK: The page
 
-	public static let explainer = "The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is the range it should land in 8 times out of 10, judging by how far past forecasts missed."
+	/// FC-4.3: a range drawn from the budget's lowest and highest months isn't a measure of past misses.
+	public static func explainer(_ method: ForecastBandMethod) -> String {
+		switch method {
+		case .residuals: "The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band shows how far off that could be, sized so that 8 in 10 past forecasts would have landed inside it."
+		case .range, .noHistory: "The line is where your net worth heads if your income, bills and spending carry on as they have. There aren't enough past months to check it against yet, so the shaded band runs from your lowest month so far to your highest, each measured against your median month, and isn't a statistical range."
+		}
+	}
 	public static let likelyRange = "Likely range"
 	public static let noHistory = "No history yet"
-	public static let noHistoryMessage = "We need one full month of transactions before we can forecast from what you usually spend."
+	public static let noHistoryMessage = "The forecast starts once you have one full month of transactions."
 	public static let addWhatIf = "Add a What-If"
-	public static let whatIfsExplainer = "A what-if shows how one change could move your forecast. Nothing here changes your budget."
+	public static let whatIfsExplainer = "A what-if tries out one change, like a raise or a big purchase, against your forecast without touching your budget."
 	public static let compare = "Compare"
 	public static let stopComparing = "Stop Comparing"
 	public static let editEvents = "Edit Events…"
@@ -129,12 +135,12 @@ public struct ForecastWords: Sendable {
 	}
 
 	public static func belowZero(_ month: ForecastMonth) -> String {
-		"Below zero from \(ReportPeriod.monthYear(month.month))."
+		"Net worth heads below zero in \(ReportPeriod.monthYear(month.month))."
 	}
 
-	/// "+$1,200.00 by November 2027": what a what-if does to net worth, from the core.
+	/// "+$1,200.00 to net worth by November 2027": what a what-if does, from the core.
 	public func effect(_ horizon: ForecastHorizon) -> String? {
-		horizon.netWorthDifference.map { "\(signed($0)) by \(ReportPeriod.monthYear(horizon.month))" }
+		horizon.netWorthDifference.map { "\(signed($0)) to net worth by \(ReportPeriod.monthYear(horizon.month))" }
 	}
 
 	public static func more(_ count: Int) -> String { "and \(count) more" }

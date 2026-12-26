@@ -30,7 +30,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		case .goals: "Goals"
 		case .magicMoney: "Magic Money"
 		case .reports: "Reports"
-		case .netProfit: "Net Profit"
+		case .netProfit: "Net profit"
 		case .sankey: "Sankey"
 		case .forecast: "Forecast"
 		case .whatIfs: "What-ifs"

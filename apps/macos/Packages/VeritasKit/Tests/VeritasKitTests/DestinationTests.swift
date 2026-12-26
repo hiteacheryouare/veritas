@@ -59,7 +59,7 @@ struct DestinationTests {
 	}
 
 	@Test func pagesBelongToTheirSection() {
-		#expect(Screen.reports.pages.map(\.title) == ["Net Profit", "Sankey", "Statements", "Tax", "Wrapped"])
+		#expect(Screen.reports.pages.map(\.title) == ["Net profit", "Sankey", "Statements", "Tax", "Wrapped"])
 		#expect(Screen.forecast.pages.map(\.title) == ["What-ifs"])
 		#expect(Destination.screen(.sankey).section == .reports)
 		#expect(Destination.screen(.tax).section == .reports, "Statements, Tax and Wrapped look back, so they sit under Reports")

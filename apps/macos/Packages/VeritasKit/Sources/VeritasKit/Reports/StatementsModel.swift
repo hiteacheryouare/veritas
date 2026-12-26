@@ -104,7 +104,7 @@ public struct StatementDocument: Hashable, Sendable {
 		guard let unexplained else { return nil }
 		let amount = format.currencyMagnitudeRoundedUp(unexplained)
 		let direction = unexplained > 0 ? "short of" : "over"
-		return "The lines above are \(amount) \(direction) closing equity. Budget › Check Budget for Problems can find the rows behind the gap."
+		return "The lines above are \(amount) \(direction) closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap."
 	}
 
 	/// "Household Balance sheet 2026-11-09.pdf".

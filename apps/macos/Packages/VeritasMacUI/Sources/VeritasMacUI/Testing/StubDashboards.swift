@@ -411,7 +411,7 @@ final class StubDashboards: @unchecked Sendable {
 			}
 			return .crossover(
 				start: november, end: span[span.count - 1], points: points, crossover: span.last.map { $0.adding(months: 2) },
-				lastKnownBalance: 0, lastKnownMonthlyIncome: 0, lastKnownMonthlyExpenses: 0, historicalReturn: nil, yearsToRetire: 3.2,
+				lastKnownBalance: 0, lastKnownMonthlyIncome: 0, lastKnownMonthlyExpenses: 0, historicalReturn: nil, withdrawalRate: 0.04, annualReturn: 0.05, yearsToRetire: 3.2,
 				targetMonthlyIncome: nil, targetNestEgg: nil
 			)
 		case .budgetAnalysis:
