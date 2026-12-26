@@ -10,6 +10,7 @@ struct MoveBudgetSheet: View {
 	@State private var from: String?
 	@State private var to: String?
 	@State private var field: AmountFieldModel
+	@State private var isMoving = false
 	@Environment(\.dismissTakeover) private var dismiss
 
 	init(screen: BudgetScreenModel, from: String?) {
@@ -59,11 +60,13 @@ struct MoveBudgetSheet: View {
 	}
 
 	private func move() {
-		guard sameEnvelope == nil else { return }
+		guard sameEnvelope == nil, !isMoving, !NSEvent.isRepeatClick(NSApp.currentEvent) else { return }
+		isMoving = true
 		Task {
-			guard let amount = await field.commit() else { return }
-			if await screen.moveBudget(amount: amount, from: from, to: to) {
+			if let amount = await field.commit(), await screen.moveBudget(amount: amount, from: from, to: to) {
 				dismiss()
+			} else {
+				isMoving = false
 			}
 		}
 	}
@@ -96,6 +99,7 @@ struct CoverPopover: View {
 	let screen: BudgetScreenModel
 	let envelope: EnvelopeRow
 	@State private var from: String?
+	@State private var isCovering = false
 	let split: (BudgetSplitModel) -> Void
 	let close: () -> Void
 
@@ -113,8 +117,10 @@ struct CoverPopover: View {
 				.accessibilityIdentifier("cover.split")
 				Spacer()
 				Button("Cover") {
+					guard !isCovering, !NSEvent.isRepeatClick(NSApp.currentEvent) else { return }
+					isCovering = true
 					Task {
-						if await screen.coverOverspending(envelope.id, from: from) { close() }
+						if await screen.coverOverspending(envelope.id, from: from) { close() } else { isCovering = false }
 					}
 				}
 				.buttonStyle(.primary)

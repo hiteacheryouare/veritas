@@ -45,7 +45,7 @@ struct ConfirmButtonPressTests {
 
 	/// Presses the element as VoiceOver does. SwiftUI builds its accessibility
 	/// nodes only for an assistive app, which announces itself with this attribute.
-	static func press(_ identifier: String, in window: TakeoverWindow) async throws {
+	static func press(_ identifier: String, times: Int = 1, in window: TakeoverWindow) async throws {
 		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
 		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
 		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
@@ -58,7 +58,7 @@ struct ConfirmButtonPressTests {
 		let button = try #require(found, "\(identifier) is in the accessibility tree")
 		let press = NSSelectorFromString("accessibilityPerformPress")
 		try #require(button.responds(to: press))
-		_ = button.perform(press)
+		for _ in 0..<times { _ = button.perform(press) }
 	}
 
 	@Test func aPlainButtonPressedByAccessibilityRunsButLeavesTheConfirmOpen() async throws {

@@ -175,6 +175,24 @@ struct RealCoreAccountsTests {
 		}
 	}
 
+	/// Behind the dialog's own guard: the core refuses the same new move or loan payment a second time.
+	@Test func theCoreRefusesTheSameMoveTwice() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let payee = try #require(await workspace.report { try await $0.payees() }?.first { $0.transferAccountId == Self.savings })
+			let move = Command.addTransaction(transaction: TransactionDraft(
+				id: "move-once", accountId: Self.checking, date: WorkspaceModel.today(), amount: -10_000, payeeId: payee.id, payeeName: nil,
+				categoryId: nil, notes: nil, cleared: false, splits: []
+			))
+			#expect(await workspace.perform(move))
+			let count = try await Self.allRows(workspace, .all).count
+			var refusal: String?
+			#expect(await !workspace.perform(move, inline: { refusal = $0 }))
+			#expect(refusal != nil)
+			#expect(try await Self.allRows(workspace, .all).count == count)
+		}
+	}
+
 	@Test func moneyLeavingTheBudgetAsksWhatItIsAndMakesASavingsEnvelopeInAHiddenGroupOnlyWhenTold() async throws {
 		// R-XFER-4, CLS-4.1: no envelope has the savings kind, so one is made,
 		// and its group is hidden, so it's shown again only with the person's yes.
