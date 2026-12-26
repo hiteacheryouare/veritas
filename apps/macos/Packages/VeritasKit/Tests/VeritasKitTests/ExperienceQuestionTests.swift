@@ -173,6 +173,51 @@ struct ExperienceQuestionTests {
 		#expect(library.imported.isEmpty)
 	}
 
+	/// The pairs are only offered once, so a file from Finder opens after their sheet closes.
+	@Test func aFileThatWaitedBehindAYnabImportLetsItsTransferPairsComeFirst() async throws {
+		library.ynabPairs = [Self.pair]
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.ynab)
+		let flow = try #require(workspace.onboarding)
+		library.session = OnboardingSession(name: "Other")
+		await workspace.openDocument(Self.other)
+		await flow.advance()
+		try await Task.sleep(for: .milliseconds(100))
+		#expect(workspace.ynabPairs != nil && workspace.overview?.name == "From YNAB")
+		workspace.ynabPairs = nil
+		await waitUntil { workspace.overview?.name == "Other" && workspace.phase == .open }
+		#expect(workspace.overview?.name == "Other" && !workspace.isYnabFollowUpPending)
+	}
+
+	@Test func openingTheBudgetJustBroughtInFromFinderChangesNothing() async throws {
+		library.ynabPairs = [Self.pair]
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.ynab)
+		let flow = try #require(workspace.onboarding)
+		await workspace.openDocument(try #require(workspace.overview?.document))
+		await flow.advance()
+		#expect(workspace.ynabPairs != nil)
+		workspace.ynabPairs = nil
+		try await Task.sleep(for: .milliseconds(100))
+		#expect(workspace.overview?.name == "From YNAB" && workspace.phase == .open && !workspace.isYnabFollowUpPending)
+	}
+
+	/// The person chose something else to open, so an earlier file from Finder doesn't open under it.
+	@Test func choosingASourceInSetupForgetsTheWaitingFile() async throws {
+		workspace.startNewBudgetAtHello()
+		let flow = try #require(workspace.onboarding)
+		await workspace.openDocument(Self.other)
+		await flow.advance()
+		flow.choose(source: .veritas)
+		await flow.advance()
+		try await Task.sleep(for: .milliseconds(100))
+		#expect(workspace.isOpenPickerShown && workspace.phase == .empty)
+	}
+
+	private static let pair = CsvTransferPair(
+		first: CsvPairRow(transactionId: "out", accountId: "checking", accountName: "Checking", date: "2026-11-28"),
+		second: CsvPairRow(transactionId: "in", accountId: "savings-account", accountName: "Savings", date: "2026-11-29"),
+		amount: 10_000, message: nil, marked: false
+	)
+
 	private struct Way {
 		/// The `WorkspaceModel` function it goes through.
 		let entry: String
@@ -255,11 +300,13 @@ struct ExperienceQuestionTests {
 		var function = ""
 		var found: Set<String> = []
 		for line in try String(contentsOf: source, encoding: .utf8).split(whereSeparator: \.isNewline) {
+			var code = line
 			if let declared = line.firstMatch(of: /func (\w+)/) {
 				function = String(declared.1)
-			} else if line.contains(opens) {
-				found.insert(function)
+				// The name in a declaration isn't a call, but a one-line body can hold one.
+				code = line.firstIndex(of: "{").map { line[$0...] } ?? ""
 			}
+			if code.contains(opens) { found.insert(function) }
 		}
 		let listed = Set(Self.ways.map(\.entry)).union(Self.notThePersonsChoice)
 		#expect(found.subtracting(listed).isEmpty, "add these to a list above")

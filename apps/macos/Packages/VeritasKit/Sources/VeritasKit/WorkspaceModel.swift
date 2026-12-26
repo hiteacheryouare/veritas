@@ -192,7 +192,9 @@ public final class WorkspaceModel {
 	private var budgetMadeForCsv: (document: URL, review: CsvImportModel)?
 	public var ynabImport: YnabImportModel?
 	/// The pairs of unlinked rows a YNAB import left in the new budget.
-	public var ynabPairs: YnabPairsModel?
+	public var ynabPairs: YnabPairsModel? {
+		didSet { if oldValue != nil, ynabPairs == nil { openWaitingDocument() } }
+	}
 	/// Pairs found while onboarding covers the window. They show once it ends.
 	private var heldYnabPairs: YnabPairsModel?
 	private var isLookingForYnabPairs = false
@@ -460,7 +462,8 @@ public final class WorkspaceModel {
 			return
 		}
 		guard phase != .working else { return }
-		if overview.map({ RecentBudgets.key($0.document) }) == RecentBudgets.key(document) { return }
+		documentWaiting = nil
+		if isOpen(document) { return }
 		dropFailure()
 		if phase == .open { await closeBudget() }
 		await reopen(document: document, asking: true)
@@ -469,13 +472,17 @@ public final class WorkspaceModel {
 	/// Opens the file that came while onboarding or the lesson was up. An import that failed
 	/// behind it is still reported, without a Try Again that would replace this budget.
 	private func openWaitingDocument() {
-		guard let document = documentWaiting else { return }
-		documentWaiting = nil
+		guard documentWaiting != nil else { return }
 		Task {
+			guard let document = documentWaiting else { return }
 			let unread = alert
 			await openDocument(document)
 			if alert == nil, let unread { alert = ErrorAlert(title: unread.title, message: unread.message, details: unread.details) }
 		}
+	}
+
+	private func isOpen(_ document: URL) -> Bool {
+		overview.map { RecentBudgets.key($0.document) } == RecentBudgets.key(document)
 	}
 
 	/// Open Budget's "Open Other…": a `.veritas` file anywhere.
@@ -1093,6 +1100,7 @@ public final class WorkspaceModel {
 	/// The first screen's and onboarding's answer to where a budget comes from.
 	public func start(from source: OnboardingFlow.Source) {
 		dropFailure()
+		documentWaiting = nil
 		chosenSource = source
 		switch source {
 		case .fresh, .bankFile: startNewBudget(from: source)
@@ -1215,7 +1223,9 @@ public final class WorkspaceModel {
 
 	private func finishOnboarding(_ outcome: OnboardingFlow.Outcome) {
 		onboarding = nil
-		defer { openWaitingDocument() }
+		if let document = documentWaiting, isOpen(document) { documentWaiting = nil }
+		// The pairs are only ever offered now, so a waiting file opens after them.
+		defer { if ynabPairs == nil { openWaitingDocument() } }
 		hints?.hasSeenOnboarding = true
 		guard outcome != .dismissed, let document = overview?.document else {
 			heldYnabPairs = nil
@@ -1225,7 +1235,7 @@ public final class WorkspaceModel {
 			setSetupPending(outcome == .setUpLater, for: document)
 			go(to: .screen(.budget))
 		}
-		guard documentWaiting == nil else { return }
+		guard documentWaiting == nil || heldYnabPairs != nil else { return }
 		askAboutFolderIfNeeded()
 		if let held = heldYnabPairs {
 			heldYnabPairs = nil
