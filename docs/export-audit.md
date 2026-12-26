@@ -37,7 +37,7 @@ The dated automatic backup writes the same Actual zip through the same function 
 
 | # | Gap | What happens to the person | Kind |
 |---|---|---|---|
-| 1 | **Statement pages and notes live on this Mac only.** Prefaces, custom pages and statement notes are in the app's settings, keyed by file path (`BookmarkedBudgetSettings.swift:136-145`; `StatementPacket.swift:53-56`) | Text they wrote is missing from every export, and from the `.veritas` file. Opening the file on another Mac, or moving it, starts the pages again | Lost |
+| 1 | **Statement pages and notes live on this Mac only.** Prefaces, custom pages and statement notes are in the app's settings, keyed by file path (`BookmarkedBudgetSettings.swift:136-145`; `StatementPacket.swift:53-56`) | Text they wrote is missing from every export, and from the `.veritas` file. **Renaming the budget in Veritas loses it too:** the rename changes the path, and only the recent list follows it (`WorkspaceModel.swift:678-706`). So does moving the file, or opening it on another Mac | Lost |
 | 2 | **Renaming a tag in Actual drops its tax bucket.** `veritas_tax_tag` is keyed by the tag's text. Actual's rename changes the tag and every note (`lc/server/tags/app.ts:115`) | The tax report quietly stops counting those rows | Wrong after an edit |
 | 3 | **Changing a goal's `#goal` amount in Actual does nothing.** The stored target wins on return, and the next target change in Veritas overwrites their edit (`vs/goals.rs:342`, `crates/veritas-engine/src/goals.rs:201`) | Their edit is ignored with no word about it | Wrong after an edit |
 | 4 | **Unhiding an archived envelope in Actual doesn't unarchive it.** Veritas clears `archived_on` when you unhide it here (`vs/categories.rs:245-250`), but an import doesn't. A closed goal has the same problem | A visible envelope that reports still treat as archived | Wrong after an edit |
@@ -50,6 +50,8 @@ The dated automatic backup writes the same Actual zip through the same function 
 | 11 | **Loan rate, payment, due day and lender can't be seen in Actual** | They'd look them up again | Invisible |
 | 12 | **The other loss lists are short.** CSV has one sentence (`vp/csv_export.rs:308-312`). YNAB and OFX never mention goals, bills, rules, envelope notes, tax buckets, loans or pictures | They think a CSV has more than it does | Unannounced |
 | 13 | **No test fills every `veritas_*` column and checks the whole trip** (section 9) | A new column can be lost and nobody notices | Untested |
+
+The rename in gap 1 is a bug on its own, without any export. The same rename also drops the budget's own backup folder and schedule, how long its snapshots are kept, its pins, collapsed groups and column widths. All are keyed by path (`BookmarkedBudgetSettings.swift:215`). This is from reading the code; nobody has reproduced it in the app yet.
 
 Two smaller ones:
 
@@ -231,8 +233,9 @@ None of these are in the `.veritas` file or any export.
 
 | Settings | Where | Actual's place | Change |
 |---|---|---|---|
-| Pinned sidebar items, collapsed groups, register column widths | Per file path | `budget.collapsed` for groups, kept on that computer and not in the file (`lc/types/prefs.ts`) | Move into the document with statement pages (7.1). They're about this budget |
-| Backup folder, schedule, how long to keep snapshots | Per file path | None | None. A folder is this Mac's |
+| Pinned sidebar items | Per file path | None | Move into the document with statement pages (7.1) |
+| Collapsed groups, register column widths | Per file path | `budget.collapsed`, kept on that computer and not in the file (`lc/types/prefs.ts:97-101`) | None, but they must follow a rename |
+| Backup folder, schedule, how long to keep snapshots | Per file path | None | They stay here, but must follow a rename. Today a renamed budget goes back to the defaults |
 | Date format, first day of the week | Whole app | `preferences.dateFormat`, `firstDayOfWeekIdx` (`lc/types/prefs.ts:22-23`) | Write them only when Actual has none. Never read them back into the app, because one budget shouldn't change every budget |
 | Fiscal year start, sidebar order and start screen, budget view, reminders, celebrations, seasonal, theme, accent, app icon, tour | Whole app | None | One line in the list: "Your Veritas settings stay on this Mac" |
 
@@ -275,7 +278,10 @@ If note lines are on (4.3), the lines move goal dates, loan terms and tax bucket
 ### 7.1 Statement pages into the document
 
 - New native table `statement_packets (year, content)`, with `content` as the JSON the app already writes, and its twin `veritas_statement_packet` in the export. The core stores it and never reads into it.
-- New `budget_view (key, value)` for pins, collapsed groups and column widths, with its twin.
+- The sidebar's pins go in the same way, in `budget_pins`, with a twin.
+- Collapsed groups and column widths stay on this Mac. That was chosen on purpose, to match Actual (`Maintenance.swift:80-83`), and nobody loses work with them.
+- `Maintenance.swift:77` says statement pages are kept out of the file on purpose too. This reverses that, because they hold text a person wrote.
+- Whatever stays on this Mac must follow a rename: one `moved(from:to:)` on `LocalBudgetSettings`, called beside `recents.moved`. It's a small fix and shouldn't wait for the rest.
 - On first open, move what's in this Mac's settings into the file, as one undo step, then remove it from settings.
 - A chart page points at a dashboard card by id. If Actual removed the card, the page says so, as it must today when a card is deleted.
 
@@ -400,12 +406,12 @@ Each is one branch.
 | **A. Tests first** | The guard, every column, the same through Actual | Small. Tests only | 13 |
 | **B. The review** | Loss lines from the core for Actual, the review before saving, longer lists for CSV, YNAB and OFX, `category_id` in `budget.csv` | Medium. Core, bridge, one screen that exists, copy | 5, 12 |
 | **C. Coming back right** | Tag ids, unhide, `#goal`, paused, bank ids, budget name, date settings, import summary lines | Medium. Core only, two new columns. **Fred reviews** | 2, 3, 4, 6, 7 |
-| **D. Statement pages into the file** | 7.1 | Medium. New native tables and a schema version, then the app's settings code | 1 |
+| **D. Statement pages into the file** | 7.1. The rename fix can go first, by itself, and is small | Medium. New native tables and a schema version, then the app's settings code | 1 |
 | **E. Readable in Actual** | Note lines, bill names | Medium to large. The most rules, so after A | 8, 10, 11 |
 | **F. JSON** | 7.4 | Small for the export half. Medium with opening one | 9 |
 | **G. The Wallet** | Section 8 | Part of building the Wallet, not after it. `card_secrets` and the secret test come first | |
 
-Order: A, C, D, B, E, F. A small first version of B, the list with today's behavior, could ship before the rest. C and D each need a new schema number, and `ws/bills-r4` has 8 and `ws/reports-r4` has 9, so they start after those merge. Both branches also edit `contracts/veritas-schema-v1.sql`.
+Order: the rename fix from D, then A, C, D, B, E, F. A small first version of B, the list with today's behavior, could ship before the rest. C and D each need a new schema number, and `ws/bills-r4` has 8 and `ws/reports-r4` has 9, so they start after those merge. Both branches also edit `contracts/veritas-schema-v1.sql`.
 
 ## 11. Decisions
 
@@ -418,7 +424,7 @@ Order: A, C, D, B, E, F. A small first version of B, the list with today's behav
 | 3 | Fill in a bill's empty name in Actual (7.3)? It changes MIG-6.5 | **Yes**, with the three checks |
 | 4 | Write `#goal` for adopted goals too? MIG-4.5 made that a box, off by default | **Keep it off, and put the target on the note line** with the date. That changes no goal display in Actual |
 | 5 | Suggestions, saved CSV columns, pictures and Revert records are in the Actual file today. Keep them in? | **Keep them**, and say so. You asked for lossless, and leaving them out would lose them |
-| 6 | Move statement pages, pins and collapsed groups into the `.veritas` file (7.1)? | **Yes** |
+| 6 | Move statement pages and pins into the `.veritas` file (7.1)? Statement pages were kept out on purpose | **Yes**. They hold text people wrote |
 | 7 | Open a Veritas JSON file in the app? | **Yes**, after the rest. Until then, say it can't be opened |
 | 8 | Last four digits and name on a card: in the Actual and JSON files? | **Yes, in the table and named in the review.** Never in a note, CSV, YNAB or OFX |
 | 9 | Write your date format and first day of the week to Actual when it has none? | **Yes** |
@@ -547,11 +553,11 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 
 Not in the `.veritas` file, and not in any export.
 
-- About one budget, to move into the file (7.1) → `statementPackets`, `sidebarPins`, `collapsedBudgetGroups`, `registerColumnWidths`
-- About one budget, staying here → `backupFolderBookmarks`, `backupSchedules`, `snapshotRetentions`, `setupPendingBudgets`, `dismissedNotices`, `ai.bridge.<budget id>.on`, `ai.bridge.<budget id>.choices`
+- About one budget, to move into the file (7.1) → `statementPackets`, `sidebarPins`
+- About one budget, staying here → `collapsedBudgetGroups`, `registerColumnWidths`, `backupFolderBookmarks`, `backupSchedules`, `snapshotRetentions`, `setupPendingBudgets`, `ai.bridge.<budget id>.on`, `ai.bridge.<budget id>.choices`
 - To Actual when it has none (5.10) → `dates.format`, `dates.weekStart`
 - Whole app → `backupFolderBookmark`, `recentDocuments`, `dates.fiscalYearStart`, `sidebar.order`, `sidebar.hidden`, `sidebar.startScreen`, `budget.defaultMonth`, `budget.lastViewedMonth`, `budget.monthCount`, `budget.showsSpent`, `budget.showsBars`, `budget.showsHidden`, `budget.dense`, `budget.groupsStartCollapsed`, `bills.showDetails`, `billsEndedExpanded`, `nudges.billReminders`, `nudges.billReminderDays`, `celebrate.goalReached`, `celebrate.monthCovered`, `celebrateToBudgetZero`, `seasonal.*`, `experienceLevel`, `details.*`, `appearance`, `accent`, `accentCustom`, `appIcon`, `onboardingSeen`, `tourFinished`, `LaunchSplashDrawnOn`
-- On branches → `bills.recentEmoji` (`ws/bills-r4`), `reports.lastTab` (`ws/reports-r4`), both whole app
+- On branches → `dismissedNotices` (about one budget, staying here), `bills.recentEmoji` (`ws/bills-r4`, whole app), `reports.lastTab` (`ws/reports-r4`, whole app)
 
 ### 12.5 To add with the Wallet
 
