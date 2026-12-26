@@ -34,8 +34,8 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 
 - `.veritasToggle()` on a `Toggle` with `.switch` or `.checkbox` sets `.tint(accent.fill)` so the white knob or check sits on the fill. Without it the toggle would read the root tint, which is ink.
 - `.segmentedChoice()` on a `Picker`: the system segmented control, two to five short options, labels hidden, sized to its content, the selected segment on `accent.fill`. More than five options, or long names: a menu button.
-- `ToolbarSegments` for a segmented choice in the toolbar (Magic Money's Ask | Connect | Suggestions, Bills | Rules). The system draws a toolbar's selected segment in neutral glass whatever its tint, so this one draws its own: the selected segment a capsule on `accent.fill` with an `accent.on-fill` label, the others `text-primary`, on the toolbar item's glass. Each segment is its own button to VoiceOver and UI tests, marked selected when it is, so its frame is the drawn segment's. One keyboard stop; the arrow keys move the selection.
-- `.toggleStyle(.button)` in a toolbar (Ask, Done) takes `.tint(accent.fill)` too.
+- `ToolbarSegments` for a segmented choice in the toolbar (Connect | Suggestions, List | Calendar, Scheduled | Rules, Dashboard | Statements | Tax | Wrapped). The system draws a toolbar's selected segment in neutral glass whatever its tint, so this one draws its own: the selected segment a capsule on `accent.fill` with an `accent.on-fill` label, the others `text-primary`, on the toolbar item's glass. Each segment is its own button to VoiceOver and UI tests, marked selected when it is, so its frame is the drawn segment's. One keyboard stop; the arrow keys move the selection.
+- `.toggleStyle(.button)` in a toolbar (Done) takes `.tint(accent.fill)` too.
 
 ## Fields
 
@@ -43,13 +43,149 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - Invalid: the edge becomes `danger.edge` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
 - Amount fields keep `AmountTextField`, which draws the same ring and the same invalid state.
 
+### Search field
+
+`SearchField("Search payees", text: $query)`. Settings' field is the model; this replaces it and every plain text field that filters.
+
+```
+┌──────────────────────────────────────┐
+│ 🔍  coffee                        ⊗  │ 28
+└──────────────────────────────────────┘
+ 8  14  6  text, body              14  8
+```
+
+- `surface-field`, `edge-control` hairline, `radius-field`, `size-control` tall. Width: ideal 260, minimum 220, or the full width of a list it heads (Settings' index, the gallery's groups).
+- `magnifyingglass` and `xmark.circle.fill` at 14 in `text-tertiary`; the clear button only when there is text, `text-secondary` on hover, 24 pt hit area. The placeholder says what it searches.
+- Filters as you type, 150 ms after the last key for a list the core filters and at once for one in memory. The register and Payees show the count of matches beside it as the core returns it.
+- No matches: the list area shows an `EmptyState` with the search words in its sentence and a `secondary` Clear Search. The field stays put.
+- Keys: ⌘F focuses it on any page that has one. Esc clears the text, and with no text returns focus to the list. ↓ moves into the results. Return opens the first match only where opening is what a row does.
+- VoiceOver: a search field named for what it searches; the match count is announced once typing stops.
+- Focus and Increase Contrast as for any field. The clear button and results never animate.
+- Used in: registers, Payees, Accounts' bank picker, Settings, Rules, the Add Card gallery, the logo picker, All reports. The command palette keeps its own field, which sits on glass.
+
+### Form rows
+
+`LabeledRow` lays out a label and a control on fixed columns, so a long value can't push its control past the card.
+
+| Dialog | Card inner width | Label | Gap | Control |
+|---|---|---|---|---|
+| medium 560 | 480 | up to 144 | 16 | up to 320 |
+| small 440 | 360 | up to 104 | 16 | up to 240 |
+| large 800, right pane | 468 | up to 144 | 16 | up to 308 |
+
+- The control's column is trailing aligned. A pop-up button is as wide as its value needs, up to the column, and truncates at the tail beyond it. Its `.help` and accessibility value carry the full text. `.fixedSize()` on a picker is what clipped names, and it goes.
+- Menu items never truncate; the open menu is as wide as its longest item.
+- Text fields fill the control column. Amount and date fields take 140, trailing.
+- A label wraps to two lines before the control gives anything up. If the control still can't fit (large text, a translated label), the control drops under the label at full width (`ViewThatFits`).
+- Row height 40 minimum, controls centered on the first line.
+- The row is one VoiceOver element: label, value, hint.
+
 ## Cards and grouped rows
 
 - `.cardSurface()` is the surface every grouped block sits on: `surface-grouped`, radius `radius-section`, a hairline `edge-grouped` and `shadow-card`. Increase Contrast swaps the edge for `text-tertiary`; Reduce Transparency drops the shadow.
 - `.card()` adds `space-4` padding. `Card("Title", subtitle:) { … } accessory: { … }` adds a section header.
 - `GroupedRows { LabeledRow("Name") { control } … }` (VeritasMacUI) is a card of label–control rows. It replaces `Form` with `.formStyle(.grouped)`.
-- `.cardSurface(tone:)` is the toned card: the tone's `wash` and `edge` in place of `surface-grouped` and `edge-grouped`, the same radius and shadow. `nil` gives the plain card, so a card that changes state keeps one modifier. Only Bills' missed (`danger`) and due-today (`warning`) cards use it (system.md §5, Cards). `text-primary`, `text-secondary` and the tone's `ink` all hold 4.5:1 on a wash (`ContrastTests`), so a toned card's words and figures keep their usual tokens.
+- `.cardSurface(tone:)` is the toned card: the tone's `wash` and `edge` in place of `surface-grouped` and `edge-grouped`, the same radius and shadow. `nil` gives the plain card, so a card that changes state keeps one modifier. Bills' missed (`danger`) and due-today (`warning`) cards, a stale suggestion (`warning`) and Tax's undecided items (`warning`) use it (system.md §5, Cards). `text-primary`, `text-secondary` and the tone's `ink` all hold 4.5:1 on a wash (`ContrastTests`), so a toned card's words and figures keep their usual tokens.
 - Cards never nest and never sit on glass.
+
+## Page summary
+
+`PageSummary(.lead(…))`. One component replaces Budget's card chrome, `BillsSummary`, `ForecastHero`, Net Profit's header, `Hero` in the standard reports and the register's balance line. Every figure, label and sentence comes from the core or the words files; the component does no arithmetic.
+
+**`hero`**: the To Budget card as it ships, tone fills and all, on Budget and nowhere else.
+
+**`lead`**: a page with one figure that matters most.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Label ⓘ                                    Label          Label            │ body, text-secondary
+│ $18,402.16                                 18,110.40      291.76           │ 40 / 20 semibold
+│ One line of context                                                        │ body, text-secondary
+│ ▸ Details                                                                  │
+└────────────────────────────────────────────────────────────────────────────┘
+  16 padding                                 ◀─ 24 between, trailing ─▶
+```
+
+**`even`**: a page with two to four figures of the same weight.
+
+```
+┌─────────────────────────┬─────────────────────────┬────────────────────────┐
+│ Label                   │ Label                   │ Label                  │ body, text-secondary
+│ 1,240.00                │ 3,600.00                │ 2,360.00               │ 20 semibold
+│ short note              │                         │                        │ caption, text-secondary
+└─────────────────────────┴─────────────────────────┴────────────────────────┘
+```
+
+- `.cardSurface()`, padding `space-4`, full width. `lead` hugs its content (about 116 tall); `even` keeps today's Bills height. Dividers are `edge-grouped`, inset `space-3` top and bottom.
+- The lead figure is `text-display`, semibold, `Font.figures`; supporting and even figures are `text-title`, semibold. They are `text-primary` unless the core gives a money state.
+- `label` takes an optional `WhatsThis`. `context` is at most two lines. `lead` takes up to three supporting figures.
+- Figures never scale, truncate or abbreviate. When the row doesn't fit, `ViewThatFits` tries in order: supporting figures under the lead in one row; `even`'s columns in a 2 × 2 grid with the third spanning the row when there are three; then one column. A range breaks before "to". `$1,234,567.89` needs 297 at 40 and 148 at 20, so a lead and two supporting figures fit one row at the minimum window.
+- A figure can be a button when it opens its transactions: `surface-hover` behind it on hover, Return when focused.
+- States: loading holds the card's height with the figures blank; no data shows the label with the core's reason in place of the figure, never a zero it didn't compute; failed is the page's error state.
+- A changed figure cross-fades (`motion.md`, Numbers and values). Increase Contrast and Reduce Transparency as for any card.
+- VoiceOver: each figure is one element, "label, figure, note", in reading order, inside a group named for the page.
+
+## Details
+
+`Details(.suggestion, isExpanded: …) { … }`: facts a click away. `kind` names what is being hidden, and the remembered choice is kept per kind (`system.md` §15).
+
+- A `ghost` row with `chevron.right` at 10, turning to point down when open. In a card's footer it leads; under a summary it sits at the bottom of the card.
+- Content opens under it, `space-3` below, on the same card: rows of label and value at body size, `text-secondary` labels, hairlines between groups. No second card inside.
+- Opens with `settle`, content fading over the second half; closes with `exit`. Reduce Motion: at once.
+- VoiceOver: a button whose value is "expanded" or "collapsed". Space or Return toggles.
+- **Collapsed lanes** (Ended, Done, Earlier, Archive) are the same control at section level: the section title is the button, with the count after it in `text-secondary`. They start closed for everyone and remember nothing. This replaces `EndedBills`' own disclosure.
+
+## Icon tile and picker
+
+### `IconTile`
+
+One tile for bills, paychecks, scheduled transactions, goals and accounts. It replaces `AccountTile` and the goal and bill glyphs.
+
+| Size | Side | Radius | Where |
+|---|---|---|---|
+| large | 40 | `radius-control` | Pickers' preview, an editor's top row |
+| regular | 24 | `radius-field` | Card heads, account and automation rows |
+| small | 20 | `radius-field` | The calendar, menus, the sidebar |
+
+| Content | Drawn |
+|---|---|
+| Symbol | SF Symbol at 0.56 of the side, `text-secondary` on `surface-selected`. A goal's symbol keeps its goal color on that color's wash |
+| Emoji | 0.78 of the side, no ground |
+| Image | Fills the tile, cropped to a square, `edge-grouped` hairline so a pale image has an edge |
+| Bank logo | On `surface-paper` in both appearances, as today |
+| None chosen | The first letter of the name at 0.42, semibold, on `surface-selected`. So a tile always shows something and the calendar never has a hole |
+
+A tile never carries a state: paid, missed and paused are drawn beside it or at its corner by whoever uses it. It is decoration to VoiceOver, since the name is always next to it.
+
+### `IconPicker`
+
+A `medium` takeover, titled for the thing it belongs to.
+
+```
+┌────────────────────────── 560 ──────────────────────────────┐
+│ [Icon for Rent]                                          ✕  │
+├──────────────────────────────────────────────────────────────┤
+│   ┌────┐  ┌──┐   Rent                                        │ preview at 40 and 24
+│   │ 🏠 │  │🏠│   [ Use the Letter ]                          │ ghost
+│   └────┘  └──┘                                               │
+│            [ Symbol | Emoji | Image ]                        │ segmented (+ Logo for accounts)
+│   [ 🔍 Search symbols                                     ]  │
+│   ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐          │ 40 tiles, 12 gap
+│   └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘          │ scrolls at 5 rows
+├──────────────────────────────────────────────────────────────┤
+│                                     [ Cancel ]  [ Save ]     │
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **Symbol:** a bundled set in named groups (home, transport, food, health, services, giving, work). Ten 40 pt tiles across 512 with gaps of 12. Bills put home and services first; goals put theirs first. Search matches words, not symbol names.
+- **Emoji:** a field that takes one emoji, with a button that opens the system's picker, and a row of the last ten used.
+- **Image:** a drop area 120 tall with Choose Image…, which also takes a paste. It is cropped to a square around its center, shrunk to 128 × 128 and kept in the budget under 128 KB. A picture that can't be read or is too large says so under the area.
+- **Logo:** accounts only: the bundled banks, with their search.
+- The current choice has a 2 pt `accent.ring` 2 pt outside. The preview changes at once; nothing saves until Save.
+- Opens from the tile itself (a button on cards and in editors, "Change icon" to VoiceOver), from ⋯ and from the context menu. It is a dialog and not a popover because it holds a search, a grid and an upload.
+- A new bill suggests a symbol from its name and category as it is typed, until the person picks one. The suggestion comes from a bundled word list, on the Mac.
+- Keyboard: arrows move in the grid, Return picks, ⌘Return saves, ⌘V pastes an image on any tab and switches to Image. VoiceOver reads each symbol's word.
+- Stored with the budget in Veritas's own data and left out of an Actual export, which has no place for it.
 
 ## Section headers
 
@@ -68,7 +204,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 | `.action` | accent | `arrow.forward.circle.fill` |
 
 - `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` under the toolbar, padding 12 by 8, min height 36.
-- Symbol in the tone's `ink`, message in `text-primary` body, at most two lines; one `small` `.secondary` action; optional `small` `.icon` ×.
+- Symbol in the tone's `ink`, message in `text-primary` body, at most two lines; one `small` `.secondary` action; a `small` `.icon` × on every notice. `dismiss` is a required argument, so a notice that can't be dismissed doesn't compile. `NoticeDismissals` keeps what was hidden, by notice id and message (`layouts.md` §9).
 - `NoticeStack` shows at most two, ordered danger, warning, action, info, success.
 - Folds in with `settle`, content fading in over the second half; folds out with `exit`. Announced once to VoiceOver.
 - Increase Contrast: `edge` border in `ink`, symbol in `ink-strong`.
@@ -99,6 +235,32 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 
 Confirm: no title row and no ×. Title as a question in `text-title` semibold, one sentence of consequence in `text-secondary`, then Cancel and the confirming button, padding `space-5`. Irreversible: `.destructiveProminent` confirm, Cancel takes Return. Undoable: the confirm takes Return.
 
+### Tone
+
+`.takeoverConfirm(tone: .warning, facts: [ … ])` and `TakeoverDialog(tone:)`. `nil` is today's dialog.
+
+```
+┌──────────────────────── 440 ────────────────────────┐
+│ ▓ ⚠  Title as a question, up to two lines         ▓ │ wash, padding 24 × 16
+├──────────────────────────────────────────────────────┤ edge hairline
+│ One or two sentences of consequence.                 │ text-primary
+│                                                      │
+│ 👁  What it can see                                   │ facts: up to three
+│ 🏢  Who else may receive it                           │ symbol 15, text-secondary
+│ ✓   What still needs your approval                   │ 12 between
+│                                                      │
+│                       [ Cancel ]  [ Confirming verb ] │
+└──────────────────────────────────────────────────────┘
+```
+
+- The band: the tone's `wash`, full width, clipped to `radius-dialog`, tone `edge` hairline below. Symbol 20 in `ink`, 12 before the title, aligned to its first line. Title `text-title` semibold, `text-primary`.
+- The body stays on `surface-raised`. Buttons keep their usual kinds; a warning's primary is the accent, never yellow.
+- Facts are rows with a symbol, for consequences someone should weigh one by one. Three at most, one or two lines each. They are not links or checkboxes.
+- `confirm` (400) without facts, `small` (440) with them. A toned `TakeoverDialog` puts the band in the title row's place and keeps its ×.
+- Dark mode uses the same slots. Increase Contrast: the hairline becomes `ink`, the symbol `ink-strong`. Reduce Transparency: nothing changes, since the band is opaque.
+- Motion is the dialog's own. The band never pulses, and no tone plays a sound.
+- VoiceOver: the dialog's label starts with the tone's word (Warning, Error) and the title, then the body and facts as one list. Focus starts on the Return button.
+
 The system keeps open and save panels, the quit-time prompt and permission prompts.
 
 ## Popovers
@@ -116,11 +278,31 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 - The symbol in a soft accent circle that settles from 85% as the words fade in (`sheet`), a `text-heading` title (`text-headline` in full-window layouts), one sentence that says what fills the screen, at most two actions.
 - `titles` is the rotating pool (`system.md` §9). One is picked per visit; the message and actions never rotate.
 - One emoji may end a title. It is drawn and not spoken (`interaction.md`, Emoji).
-- Every page-level empty view uses this component, including Mo Nee's and Custom reports'.
+- Every page-level empty view uses this component, including Magic Money's and Reports'.
 
 ## Loading
 
 `ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner that fades in over `fast`. After `delay-loading-line` a loading line fades in under it and changes every `period-loading-line`. Determinate work shows a linear progress bar on `track` with the line under it. Every sheet and dialog that loads uses this, never a bare `ProgressView`.
+
+### When figures can't load
+
+`ScreenState(kind: .failed(message, retry:, details:))`, for a page or a card.
+
+```
+                         ⚠   28, danger.ink on danger.wash circle 56
+                What couldn't be shown              text-heading
+        What happened, and that the budget is unchanged   body, text-secondary, max 440
+                [ Try Again ]  [ Copy Details ]
+                  primary        ghost
+```
+
+- **Page:** centered in the content area, in the place an empty state goes. The toolbar stays, so the person can leave, step the month or switch tabs. The summary goes too: a page either stands behind its figures or shows none.
+- **Card** (a dashboard card, one Forecast chart): the symbol at 15 and the message on one line inside the card at its usual size, with a `ghost` Try Again. The rest of the page stands.
+- The words come from the error (`content-writer` writes them) and say what happened without a code. Copy Details puts the technical text on the clipboard with no amounts, names or file paths in it.
+- Try Again shows the spinner in the same spot after its 250 ms. If it fails the same way twice, a second line points to Check Budget for Problems….
+- It is never used for "no data" (that is an empty state) or for damage to the file (that is a critical takeover, Takeover dialogs).
+- Arrives with the `fast` cross-fade the content would have had. VoiceOver announces the title, and focus goes to Try Again.
+- A debug menu item shows every error the app can draw, page and card, so they can be checked in both appearances.
 
 ## Sidebar rows
 
@@ -135,7 +317,36 @@ Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `spa
 
 ## App icon picker
 
-Settings › Appearance, under the accent picker, and built the same way. 40 pt icon tiles in three rows, `space-3` apart: Standard and Match accent, the five fun icons, then the six coins from the penny to the golden dollar. The selected tile has a 2 pt `focus-ring` ring 2 pt outside its squircle. Under the rows, the chosen or hovered icon's name in body and a short caption saying the Dock shows it only while Veritas is open. Tiles show the light or dark form the Dock would, which follows the system's appearance rather than Veritas's. Hovering doesn't preview anything on the Dock. The December snow cap has its own checkbox under Snow in Seasonal touches.
+Settings › Appearance, under the accent picker, and built the same way. 40 pt icon tiles in five rows, `space-3` apart: Standard and Match accent, the five fun icons, the six coins from the penny to the golden dollar, the four dollar notes, then the euro, pound, yen, rupee and franc notes. The selected tile has a 2 pt `focus-ring` ring 2 pt outside its squircle. Under the rows, the chosen or hovered icon's name in body and a short caption saying the Dock shows it only while Veritas is open. Tiles show the light or dark form the Dock would, which follows the system's appearance rather than Veritas's. Hovering doesn't preview anything on the Dock. The December snow cap has its own checkbox under Snow in Seasonal touches.
+
+### Bank note icons
+
+Nine invented notes with Veritas's coin where a portrait goes. `design/mockups/bank-notes.html` is the reference: it draws every note in both appearances at 128, 40, 32 and 16, and its geometry and hexes are the spec. The builder redraws it in `tools/brand/build-brand.swift` beside `receipt()`, one `IconVariant` per note from one `noteVariant(numeral:light:dark:)`.
+
+| id | Numeral | Ground, paper, ink, tint (light) | Ground, paper, ink, tint (dark) |
+|---|---|---|---|
+| `note-dollar-1` | $1 | #3f7a5c #e8efdf #2b5a42 #bfd6c1 | #16261e #2a3d32 #a9d3b6 #3b5847 |
+| `note-dollar-5` | $5 | #6b5a9c #ebe6f3 #4b3b7c #cdc2e3 | #1d1829 #332c47 #c3b5e8 #4a4068 |
+| `note-dollar-20` | $20 | #b06a2a #f6ead8 #7e4614 #e8cda6 | #2a1b0e #45301d #ebbe8c #634628 |
+| `note-dollar-100` | $100 | #3a6491 #e2ebf3 #274b73 #b9cfe3 | #121e2b #243649 #a4c6e8 #36506b |
+| `note-euro-50` | €50 | #93407f #f3e3ee #6d2a5d #e0b9d4 | #281324 #43263d #e7afd8 #613a58 |
+| `note-pound-10` | £10 | #b0463d #f7e5e0 #862e27 #ebbfb6 | #2b1311 #472622 #f0ada4 #673a35 |
+| `note-yen-1000` | ¥1000 | #2b7f86 #dfeeee #195a61 #b0d6d7 | #0f2224 #20393c #93d3d6 #315457 |
+| `note-rupee-100` | ₹100 | #98791c #f6efd2 #634d0c #e2d195 | #241d09 #3c3318 #e3cd7f #584b25 |
+| `note-franc-20` | 20 Fr | #5a6673 #eaedf0 #3b4550 #c6ced6 | #171b20 #2d343c #bac6d2 #434d58 |
+
+Geometry, on the 1024 canvas:
+
+- The note is a sheet 800 tall from y 112 that runs off both sides, so the icon is a close crop of a note and the coin stays large. The ground shows above and below it.
+- One 12 pt border, 34 inside the paper's edge. A rosette of five ellipses (440 × 170, turned −18, −9, 0, 9 and 18 degrees) in the tint, 8 pt lines.
+- The coin is the brand mark, 420 across, centered, in the ink on a tint disc of radius 240 with an 8 pt ink edge, and a paper ring of radius 252 so the rosette never touches it. The snow cap sits on this coin, so the variant's `coin` is that circle.
+- The numeral appears twice, top leading and bottom trailing, 64 in from the sides: 164 pt for two or three characters, 140 for four, 116 for five. It is decoration at 32 and under; the color and the coin carry the icon there.
+- Three groups: coin (glass), numerals and border, then paper with the rosette and ground. No filters, so ictool can draw it. The numerals are paths, since an icon layer can't hold text; draw them in the tool the way the coin's own $ is drawn, not from a font file.
+- Ink holds at least 6.4:1 on its paper and 4.7:1 on its tint in both appearances.
+
+The notes stay plainly invented. They carry no words, serial number, signature, seal, date, bank name, flag, portrait, building, window or bridge, and no cluster of small rings, which copiers read as a mark of real money. Their colors are Veritas's own and don't follow the real note of that value. The coin keeps its $ on every note because it is Veritas's mark; the numeral names the currency.
+
+Adding a note means one row in this table, never a new layout.
 
 ## More menus
 

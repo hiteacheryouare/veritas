@@ -182,13 +182,27 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `size-dialog-confirm` / `-small` / `-medium` / `-large` | 400 / 440 / 560 / 800 wide; large is 540 tall |
 | `size-palette` | 640, the command palette |
 | `size-popover` | 320, the widest a popover gets |
-| `size-inspector` | 340, Ask beside a page |
-| `size-conversation` | 680, the Ask and Connect column |
+| `size-inspector` | 340. Nothing uses it once Ask is gone; the builder who removes Ask removes it from `tokens.css` and Swift together |
+| `size-conversation` | 680, the reading column: Connect and Suggestions |
 | `size-onboarding-pane` | 520, onboarding's question pane |
 | `size-budget-envelope-column` / `size-budget-month-column` | 220 / 252 minimum, multi-month budget: four-digit figures on their 30/30/40 shares with two `space-4` gaps |
 | `size-sidebar` | 252 |
 | `size-bar` | 6 |
 | `size-ring` / `size-ring-large` | 52 / 96 |
+
+Round 4 needs these. None is in `tokens.css` yet, because `TokenParityTests` fails on a token Swift doesn't have. The builder who first needs one adds it to `tokens.css` and Swift in the same commit, then moves its row up.
+
+| Token | Value | For |
+|---|---|---|
+| `size-pinned-header` | 32 | The budget's column header, at rest and stuck |
+| `size-calendar-row` | 104 minimum | A week in the bill calendar |
+| `size-icon-tile-large` / `size-icon-tile` / `size-icon-tile-small` | 40 / 24 / 20 | `IconTile` |
+| `size-search` / `size-search-min` | 260 / 220 | `SearchField` |
+| `size-form-label` / `size-form-control` | 144 / 320 | `LabeledRow` in a medium dialog |
+| `size-form-label-small` / `size-form-control-small` | 104 / 240 | `LabeledRow` in a small dialog |
+| `size-gallery-tile` | 242 | Add Card gallery |
+| `size-card-editor-controls` | 344 | Card editor's leading pane |
+
 
 ## Radii
 
