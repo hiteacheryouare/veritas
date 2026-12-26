@@ -39,7 +39,8 @@ struct BudgetLessonTests {
 			if let met = walked[step]?.first(where: { $0.start == start }) { return met.endings }
 			var endings = 0
 			said[step, default: []].insert("  SITUATION  \(LessonWords.situation(step, start: start, money: money))")
-			for choice in lesson.options {
+			let kept = lesson.options.filter { $0 == lesson.choice }
+			for choice in kept + lesson.options.filter({ !kept.contains($0) }) {
 				await lesson.pick(choice)
 				let board = try #require(lesson.board)
 				let path = "\(lesson.choices.sorted { $0.key.rawValue < $1.key.rawValue }.map(\.value.rawValue))"

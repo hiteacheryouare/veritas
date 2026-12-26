@@ -38,13 +38,14 @@ public final class BudgetLesson: Identifiable {
 	public private(set) var step = Step.payday
 	public private(set) var choices: [Step: Choice] = [:]
 	/// The board as the step began, before anything was chosen.
-	public private(set) var start: LessonBoard?
+	public var start: LessonBoard? { starts[step] }
 	public private(set) var board: LessonBoard?
 	/// The envelopes filled by hand in the first step.
 	public private(set) var placed: Set<LessonEnvelope> = []
 	/// The core couldn't run the sample budget, so there's no board to show.
 	public private(set) var isUnavailable = false
 
+	private var starts: [Step: LessonBoard] = [:]
 	@ObservationIgnored private var budget: LessonBudget?
 	@ObservationIgnored private var eventChanges: [Step: Int] = [:]
 	@ObservationIgnored private var choiceChanges: [Step: Int] = [:]
@@ -126,19 +127,13 @@ public final class BudgetLesson: Identifiable {
 	/// Back to the step before, with its choice still made.
 	public func back() async {
 		await run { lesson in
-			guard let budget = lesson.budget, let previous = Step(rawValue: lesson.step.rawValue - 1), let choice = lesson.choices[previous] else { return }
+			guard let budget = lesson.budget, let previous = Step(rawValue: lesson.step.rawValue - 1) else { return }
 			try await budget.undo(lesson.choiceChanges[lesson.step] ?? 0)
 			try await budget.undo(lesson.eventChanges[lesson.step] ?? 0)
 			lesson.choiceChanges[lesson.step] = 0
 			lesson.eventChanges[lesson.step] = 0
-			try await budget.undo(lesson.choiceChanges[previous] ?? 0)
-			lesson.choiceChanges[previous] = 0
-			let start = try await budget.board(in: Self.month(of: previous))
-			let changes = try await budget.make(Self.moves(for: choice))
-			lesson.choiceChanges[previous] = changes
 			let board = try await budget.board(in: Self.month(of: previous))
 			lesson.step = previous
-			lesson.start = start
 			lesson.board = board
 		}
 	}
@@ -152,8 +147,8 @@ public final class BudgetLesson: Identifiable {
 		let kept = choices[next]
 		if let kept { choiceChanges[next] = try await budget.make(Self.moves(for: kept)) }
 		let board = kept == nil ? start : try await budget.board(in: Self.month(of: next))
+		starts[next] = start
 		step = next
-		self.start = start
 		self.board = board
 	}
 
