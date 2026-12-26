@@ -528,11 +528,15 @@ pub enum Command {
 		bill_id: String,
 	},
 	/// R-BILL-3 Paid: posts the bill with this amount and date, through its
-	/// rules. A date before the window Actual counts as paying the next
-	/// occurrence also moves the bill on. A rule Veritas can't run refuses it
-	/// with `Invalid` and writes nothing (D60).
+	/// rules. A date before the window Actual counts as paying the occurrence
+	/// also moves the bill on. A rule Veritas can't run refuses it with
+	/// `Invalid` and writes nothing (D60). v78, BL-6 rule 10: `occurrence` is
+	/// the unpaid date the person was looking at (`BillCard.date`). When it is
+	/// no longer the bill's first unpaid date, nothing is written and the
+	/// answer is `Invalid`.
 	PayBill {
 		bill_id: String,
+		occurrence: String,
 		amount: i64,
 		date: String,
 	},
@@ -540,12 +544,14 @@ pub enum Command {
 	SkipBill {
 		bill_id: String,
 	},
-	/// Actual's "Post transaction", dated the next date, or "Post transaction
-	/// today". Posted before the next date, the bill moves to the date after
-	/// it, or ends when none follows; otherwise the next date moves once the
-	/// daily service sees it paid.
+	/// Actual's "Post transaction", dated `occurrence`, or "Post transaction
+	/// today". Posted before that date, the bill moves to the date after it,
+	/// or ends when none follows; otherwise the next date moves once the
+	/// daily service sees it paid. v78: `occurrence` is checked as
+	/// `PayBill`'s is, and a bill with no live account is refused.
 	PostBillNow {
 		bill_id: String,
+		occurrence: String,
 		dated_today: bool,
 	},
 	/// A rule from the sentence editor, stored as Actual's API stores it
@@ -845,6 +851,12 @@ impl veritas_session::Command for Command {
 		{
 			return Some(veritas_session::UndoName::SetAccountType);
 		}
+		if let Command::PayBill { bill_id, .. } = self
+			&& veritas_rules::schedule_route(data, &ScheduleId::new(bill_id.as_str()))
+				.is_some_and(|route| route.receives())
+		{
+			return Some(veritas_session::UndoName::MarkReceived);
+		}
 		Some(self.undo_kind(|payee_id| {
 			data.payees
 				.get(&PayeeId::new(payee_id))
@@ -907,14 +919,20 @@ impl veritas_session::Command for Command {
 			Command::ResumeBill { bill_id } => {
 				bills::clears_schedule_run(data, &ScheduleId::new(bill_id.as_str()))
 			}
-			Command::PostBillNow { bill_id, .. } | Command::PayBill { bill_id, .. } => {
-				ending(bill_id)
-					&& veritas_rules::paying_now_ends(
-						data,
-						&ScheduleId::new(bill_id.as_str()),
-						today,
-					)
+			Command::PostBillNow {
+				bill_id,
+				occurrence,
+				dated_today,
+			} => {
+				let date = (!dated_today).then_some(occurrence);
+				ending(bill_id) && paying_ends(data, bill_id, occurrence, date, today)
 			}
+			Command::PayBill {
+				bill_id,
+				occurrence,
+				date,
+				..
+			} => ending(bill_id) && paying_ends(data, bill_id, occurrence, Some(date), today),
 			_ => false,
 		}
 	}
@@ -1233,11 +1251,13 @@ impl veritas_session::Command for Command {
 			}
 			Command::PayBill {
 				bill_id,
+				occurrence,
 				amount,
 				date,
 			} => bills::pay_bill(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
+				civil_date(occurrence)?,
 				money(*amount),
 				civil_date(date)?,
 				sheet.today(),
@@ -1245,10 +1265,12 @@ impl veritas_session::Command for Command {
 			),
 			Command::PostBillNow {
 				bill_id,
+				occurrence,
 				dated_today,
 			} => bills::post_bill_now(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
+				civil_date(occurrence)?,
 				*dated_today,
 				sheet.today(),
 				now_ms(),
@@ -1269,6 +1291,23 @@ impl veritas_session::Command for Command {
 			_ => self.plan_plain(data),
 		}
 	}
+}
+
+/// Whether paying `occurrence` ends the bill. A `date` of `None` is today.
+fn paying_ends(
+	data: &BudgetData,
+	bill_id: &str,
+	occurrence: &str,
+	date: Option<&String>,
+	today: CivilDate,
+) -> bool {
+	let (Ok(occurrence), Ok(date)) = (
+		civil_date(occurrence),
+		date.map_or(Ok(today), |date| civil_date(date)),
+	) else {
+		return false;
+	};
+	veritas_rules::paying_ends(data, &ScheduleId::new(bill_id), occurrence, date, today)
 }
 
 pub(crate) fn now_ms() -> f64 {

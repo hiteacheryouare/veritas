@@ -93,6 +93,14 @@ pub struct Route {
 	pub gives: bool,
 }
 
+impl Route {
+	/// BL-6 rule 7's word for it is Received: money coming in, or a move whose
+	/// own account takes it.
+	pub fn receives(&self) -> bool {
+		self.direction == Direction::In || (self.direction == Direction::Move && !self.gives)
+	}
+}
+
 fn route(
 	budget: &BudgetData,
 	account: Option<AccountId>,

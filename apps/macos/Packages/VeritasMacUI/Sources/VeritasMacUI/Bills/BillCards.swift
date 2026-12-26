@@ -226,7 +226,7 @@ struct BillFilingMenu: View {
 		let name = model.bill(billId)?.nameInSentence ?? BillWords.unnamedInSentence(filing)
 		Task {
 			if await model.file(billId, as: chosen) {
-				toasts?.offerUndo(BillWords.moved(name, to: chosen), in: model.workspace)
+				toasts?.offerUndo(BillWords.moved(name, to: chosen), in: model.workspace, step: model.savedStep)
 			}
 		}
 	}
@@ -237,7 +237,6 @@ struct BillActiveMenu: View {
 	let card: BillCard
 	let model: BillsModel
 	@Binding var paying: String?
-	@Binding var confirmsPostToday: Bool
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var bill: BillSummary? { model.bill(card.billId) }
@@ -253,10 +252,10 @@ struct BillActiveMenu: View {
 			if card.canSkip {
 				Button(BillWords.skipOnce) { Task { await model.skip(card.billId) } }
 			}
-			if let date = card.postsFor, date != model.today {
-				Button(BillWords.postFor(date)) { Task { await model.postNow(card.billId, datedToday: false) } }
+			if card.date != model.today {
+				Button(BillWords.postFor(card.date)) { post(datedToday: false) }
 			}
-			Button(BillWords.postToday) { postToday() }
+			Button(BillWords.postToday) { post(datedToday: true) }
 			Divider()
 			if !isScheduled, let bill, bill.draft != nil {
 				Button("Edit…") { Task { await model.edit(bill) } }
@@ -269,12 +268,8 @@ struct BillActiveMenu: View {
 		.disabled(model.isReadOnly)
 	}
 
-	private func postToday() {
-		if card.paidTodayCounts {
-			Task { await model.postNow(card.billId, datedToday: true) }
-		} else {
-			confirmsPostToday = true
-		}
+	private func post(datedToday: Bool) {
+		Task { await model.postOfferingUndo(card, datedToday: datedToday, toasts: toasts) }
 	}
 }
 
@@ -286,7 +281,6 @@ struct BillCardView: View {
 	let showsDetails: Bool
 	let isSelected: Bool
 	@Binding var paying: String?
-	@State private var confirmsPostToday = false
 
 	private var look: BillLook { BillLook(card) }
 	private var bill: BillSummary? { model.bill(card.billId) }
@@ -340,7 +334,6 @@ struct BillCardView: View {
 		.accessibilityLabel(accessibilityText)
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier(id)
-		.modifier(PostTodayConfirm(card: card, model: model, isPresented: $confirmsPostToday))
 	}
 
 	static let minHeight: CGFloat = 156
@@ -367,7 +360,7 @@ struct BillCardView: View {
 	}
 
 	private var menu: some View {
-		BillActiveMenu(card: card, model: model, paying: $paying, confirmsPostToday: $confirmsPostToday)
+		BillActiveMenu(card: card, model: model, paying: $paying)
 	}
 
 	private var accessibilityText: String {
@@ -375,22 +368,6 @@ struct BillCardView: View {
 		let postsItself = card.autoPost && card.status == .upcoming ? BillWords.addsItself : nil
 		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), card.flow == .move ? BillWords.notInLeftToPay : nil, postsItself]
 			.compactMap(\.self).joined(separator: ", ")
-	}
-}
-
-/// Asked before Post Today on a date it won't pay (`BillCard.paidTodayCounts`).
-struct PostTodayConfirm: ViewModifier {
-	let card: BillCard?
-	let model: BillsModel
-	@Binding var isPresented: Bool
-
-	func body(content: Content) -> some View {
-		content.takeoverConfirm(card.map { BillWords.postTodayConfirm($0.date, isIncome: $0.receives) } ?? "", isPresented: $isPresented) {
-			ConfirmButton(BillWords.postToday) {
-				guard let card else { return }
-				Task { await model.postNow(card.billId, datedToday: true) }
-			}
-		}
 	}
 }
 
@@ -439,6 +416,10 @@ struct PaidCardView: View {
 			Text(BillWords.paidDate(card, today: model.today))
 				.font(.figures(.body))
 				.foregroundStyle(.textSecondary)
+			if let problem = model.filingProblem(for: card.billId) {
+				ProblemNote(text: problem)
+					.accessibilityIdentifier("\(id).problem")
+			}
 			Spacer(minLength: Spacing.s2)
 			if let foot = BillWords.paidFoot(card, today: model.today) {
 				Text(foot)
@@ -499,9 +480,13 @@ struct StoppedBillCard: View {
 					.foregroundStyle(.textSecondary)
 					.fixedSize(horizontal: false, vertical: true)
 			}
+			if let problem = model.problem(for: bill.id) {
+				ProblemNote(text: problem)
+					.accessibilityIdentifier("\(id).problem")
+			}
 			Spacer(minLength: Spacing.s2)
 			if bill.canResume {
-				Button("Resume") { Task { await model.resume(bill.id) } }
+				Button("Resume") { if !NSEvent.isRepeatClick() { Task { await model.resume(bill.id) } } }
 					.buttonStyle(.ghost)
 					.controlSize(.small)
 					.fixedSize()
@@ -533,8 +518,8 @@ struct StoppedBillCard: View {
 }
 
 extension BillSummary {
-	/// Paused or ended; the core refuses to resume an active one.
-	var canResume: Bool { state != .active }
+	/// Paused or ended, with dates we can read to start again from.
+	var canResume: Bool { state != .active && readOnlyReason != .missingRule && readOnlyReason != .unreadableRule }
 }
 
 struct BillStoppedMenu: View {

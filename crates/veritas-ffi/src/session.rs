@@ -5339,8 +5339,13 @@ pub(crate) mod tests {
 			let core = imported_from(&scratch, &base, "veritas");
 			core.goals(TODAY).unwrap();
 			for dated_today in [false, true] {
+				let occurrence = data(&core).schedules[&veritas_domain::ScheduleId::new("bill-1")]
+					.next_date
+					.unwrap()
+					.to_string();
 				core.perform(Command::PostBillNow {
 					bill_id: "bill-1".to_owned(),
+					occurrence,
 					dated_today,
 				})
 				.unwrap();
@@ -5463,6 +5468,7 @@ pub(crate) mod tests {
 			));
 			core.perform(Command::PayBill {
 				bill_id: "pay".to_owned(),
+				occurrence: "2026-11-30".to_owned(),
 				amount: 251_000,
 				date: "2026-11-29".to_owned(),
 			})

@@ -14,6 +14,8 @@ struct BillPayPopover: View {
 	let close: () -> Void
 	@State private var field: AmountFieldModel
 	@State private var date: Date
+	@State private var isPaying = false
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(card: BillCard, model: BillsModel, close: @escaping () -> Void) {
 		self.card = card
@@ -88,9 +90,12 @@ struct BillPayPopover: View {
 	}
 
 	private func markPaid() {
+		guard !isPaying, !NSEvent.isRepeatClick() else { return }
+		isPaying = true
 		Task {
+			defer { isPaying = false }
 			guard let amount = await field.commit() else { return }
-			if await model.pay(card, magnitude: abs(amount), date: CivilDate.text(date)) {
+			if await model.payOfferingUndo(card, magnitude: abs(amount), date: CivilDate.text(date), toasts: toasts) {
 				close()
 			}
 		}

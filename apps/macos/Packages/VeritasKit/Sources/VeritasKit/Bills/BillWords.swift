@@ -5,9 +5,12 @@ import VeritasCore
 public enum BillWords {
 	/// docs/finance/bills.md BL-5 rule 13: a typed deposit links only when it matches the schedule's
 	/// payee, account, date and amount, and auto-posted rows always carry the link.
-	public static func countedTwice(_ filing: BillFiling, autoPosts: Bool) -> String {
-		let paycheck = filing == .paycheck
-		if autoPosts {
+	public static func countedTwice(_ bill: BillSummary) -> String {
+		let paycheck = bill.filing == .paycheck
+		if bill.autoPost, !bill.postsItself {
+			return "We can't add \(paycheck ? "this paycheck" : "this deposit") until you choose an open account for it. The forecast still expects it in the meantime, so one you type in yourself counts twice."
+		}
+		if bill.autoPost {
 			return "We add \(paycheck ? "this paycheck" : "this deposit") on its date at the scheduled amount, so typing it in yourself makes two. If a different amount arrives, correct the one we added."
 		}
 		let (money, its) = paycheck ? ("this paycheck", "this paycheck's") : ("this money", "this one's")
@@ -195,12 +198,6 @@ public enum BillWords {
 		"Post for \(day(date))"
 	}
 
-	/// Asked before Post today on an occurrence it won't pay, one after the
-	/// bill's next (`UpcomingBill.paidTodayCounts`, contract v30).
-	public static func postTodayConfirm(_ date: String, isIncome: Bool) -> String {
-		"A transaction dated today won't count as the \(day(date)) \(isIncome ? "deposit" : "payment"). Post it anyway?"
-	}
-
 	/// Beside the editor's title when the bill matches or sets more than the
 	/// editor shows (`BillSummary.customRule`). Saving keeps those parts.
 	public static let customParts = "Some settings can't be edited here."
@@ -224,6 +221,13 @@ public enum BillWords {
 	/// "Paid in December".
 	public static func paidIn(month: String) -> String {
 		"Paid in \(monthName(month))"
+	}
+
+	/// The lane under it, which also holds money received (BL-6 rule 7).
+	public static func paidLane(_ cards: [PaidBillCard], month: String) -> String {
+		let received = cards.contains { $0.flow != .out }
+		if received, cards.contains(where: { $0.flow == .out }) { return "Paid and received in \(monthName(month))" }
+		return received ? "Received in \(monthName(month))" : paidIn(month: month)
 	}
 
 	/// "Still coming in by Dec 31".
@@ -405,6 +409,8 @@ public enum BillWords {
 	}
 	public static func deleted(_ name: String) -> String { "Deleted \(name)" }
 	public static func ended(_ name: String) -> String { "Ended \(name)" }
+	public static func posted(_ name: String) -> String { "Posted \(name)" }
+	public static func markedPaid(_ name: String, isIncome: Bool) -> String { "Marked \(name) \(isIncome ? "received" : "paid")" }
 
 	public static func filing(_ filing: BillFiling) -> String {
 		switch filing {

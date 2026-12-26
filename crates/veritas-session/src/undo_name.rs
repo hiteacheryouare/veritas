@@ -118,6 +118,7 @@ undo_names! {
 	DeleteBill => "Delete",
 	ResumeBill => "Resume",
 	MarkPaid => "Mark Paid",
+	MarkReceived => "Mark Received",
 	SkipBill => "Skip Once",
 	PostBill => "Post Transaction",
 

@@ -142,7 +142,7 @@ struct RealCoreBillFilingTests {
 				#expect(try icon() == choice)
 			}
 			let picker = IconPickerModel(.letter, defaults: InMemoryDefaults())
-			await picker.takeImage(try png(width: 1_200, height: 900))
+			await picker.takeImage(try png(width: 1_200, height: 900)).value
 			#expect(picker.problem == nil)
 			#expect(await bills.setIcon(water.id, picker.choice) { Issue.record("\($0)") })
 			#expect(try icon() == picker.choice)

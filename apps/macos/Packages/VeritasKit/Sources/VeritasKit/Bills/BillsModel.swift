@@ -205,8 +205,11 @@ public final class BillsModel {
 	/// The bill whose icon picker is open, and the one Delete… asks about.
 	public var pickingIcon: String?
 	public var deleting: Doomed?
-	/// The core's message for the last Paid, Skip or Post now that failed inline.
-	public private(set) var actionProblem: (billId: String, message: String)?
+	/// The core's message for the last action it refused.
+	public private(set) var actionProblem: (billId: String, message: String, isFiling: Bool)?
+	@ObservationIgnored private var isActing = false
+	/// The undo step the last action was saved as, for its toast.
+	@ObservationIgnored public private(set) var savedStep = 0
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored private var asked = 0
@@ -259,7 +262,7 @@ public final class BillsModel {
 			overview = loaded.overview
 			automations = loaded.automations
 			failure = nil
-			if let billId = actionProblem?.billId, card(billId) == nil { actionProblem = nil }
+			if let billId = actionProblem?.billId, bill(billId) == nil { actionProblem = nil }
 		case .failure(let error):
 			failure = LoadFailure(error, loading: page == .bills ? .bills : .automations, after: failure)
 			return
@@ -411,7 +414,7 @@ public final class BillsModel {
 	@discardableResult
 	public func pay(_ card: BillCard, magnitude: Int64, date: String) async -> Bool {
 		let positive = card.postsAmount.map { $0 > 0 } ?? (card.flow == .in)
-		return await act(card.billId, .payBill(billId: card.billId, amount: positive ? magnitude : -magnitude, date: date))
+		return await act(card.billId, .payBill(billId: card.billId, occurrence: card.date, amount: positive ? magnitude : -magnitude, date: date))
 	}
 
 	/// The core's message for this bill's last refused action.
@@ -420,14 +423,22 @@ public final class BillsModel {
 		return actionProblem.message
 	}
 
+	/// A File As the core refused, for a paid card: its bill's other card says the rest.
+	public func filingProblem(for billId: String) -> String? {
+		actionProblem?.isFiling == true ? problem(for: billId) : nil
+	}
+
 	public func forgetProblem(for billId: String) {
 		if actionProblem?.billId == billId { actionProblem = nil }
 	}
 
 	@discardableResult
 	public func skip(_ billId: String) async -> Bool { await act(billId, .skipBill(billId: billId)) }
+	/// Adds the transaction for the card's date, dated that day or today.
 	@discardableResult
-	public func postNow(_ billId: String, datedToday: Bool) async -> Bool { await act(billId, .postBillNow(billId: billId, datedToday: datedToday)) }
+	public func post(_ card: BillCard, datedToday: Bool) async -> Bool {
+		await act(card.billId, .postBillNow(billId: card.billId, occurrence: card.date, datedToday: datedToday))
+	}
 	@discardableResult
 	public func pause(_ billId: String) async -> Bool { await act(billId, .pauseBill(billId: billId)) }
 	@discardableResult
@@ -437,10 +448,17 @@ public final class BillsModel {
 	@discardableResult
 	public func resume(_ billId: String) async -> Bool { await act(billId, .resumeBill(billId: billId)) }
 
+	/// One at a time: another asked for before the page shows the first, as a double-click asks, is dropped.
+	/// A refusal can mean the page is behind, so it's read again either way.
 	private func act(_ billId: String, _ command: Command) async -> Bool {
+		guard !isActing else { return false }
+		isActing = true
+		defer { isActing = false }
 		actionProblem = nil
-		let done = await workspace.perform(command) { self.actionProblem = (billId, $0) }
-		if done { await load() }
+		let isFiling = if case .fileBill = command { true } else { false }
+		let done = await workspace.perform(command) { self.actionProblem = (billId, $0, isFiling) }
+		savedStep = workspace.stepCount
+		await load()
 		return done
 	}
 }

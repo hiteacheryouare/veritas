@@ -118,7 +118,7 @@ final class StubBills: @unchecked Sendable {
 		return bills()
 			.filter { $0.state == .active && ($0.nextDate ?? "9999") <= last }
 			.sorted { ($0.nextDate ?? "") < ($1.nextDate ?? "") }
-			.map { UpcomingBill(billId: $0.id, name: $0.name, payeeName: $0.payeeName, accountId: $0.accountId, date: $0.nextDate ?? "", scheduledAmount: $0.scheduledAmount, amount: $0.draft?.amount, isIncome: $0.isIncome, flow: $0.flow, filing: $0.filing, autoPost: $0.autoPost, status: $0.status == .scheduled ? .upcoming : $0.status, paidTodayCounts: true) }
+			.map { UpcomingBill(billId: $0.id, name: $0.name, payeeName: $0.payeeName, accountId: $0.accountId, date: $0.nextDate ?? "", scheduledAmount: $0.scheduledAmount, amount: $0.draft?.amount, isIncome: $0.isIncome, flow: $0.flow, filing: $0.filing, autoPost: $0.autoPost, status: $0.status == .scheduled ? .upcoming : $0.status) }
 	}
 
 	static let today = "2026-11-15"
@@ -145,7 +145,7 @@ final class StubBills: @unchecked Sendable {
 				flow: bill.flow, filing: bill.filing, allowedFilings: bill.allowedFilings, inLeftToPay: bill.flow == .out && next <= Self.through,
 				amount: Self.figure(bill.draft?.amount ?? .exact(amount: bill.scheduledAmount ?? 0)), date: next, status: status,
 				missedCount: status == .missed ? 1 : 0, dueToday: status == .due,
-				laterDates: [], autoPost: bill.autoPost, postsAmount: bill.scheduledAmount, paidTodayCounts: true, postsFor: next, canSkip: bill.draft != nil
+				laterDates: [], autoPost: bill.autoPost, postsAmount: bill.scheduledAmount, canSkip: bill.draft != nil
 			)
 			if status == .upcoming { coming.append(card) } else { needs.append(card) }
 		}
@@ -282,10 +282,10 @@ final class StubBills: @unchecked Sendable {
 		case .pauseBill(let id): try update(id) { $0.state = .paused; $0.isEnded = false; $0.nextDate = nil }
 		case .endBill(let id): try update(id) { $0.state = .ended; $0.isEnded = true; $0.nextDate = nil }
 		case .resumeBill(let id): try update(id) { $0.state = .active; $0.isEnded = false; $0.nextDate = "2026-12-15"; $0.status = .scheduled }
-		case .payBill(let id, let amount, let date):
+		case .payBill(let id, _, let amount, let date):
 			lock.withLock { recordPaid(id, amount: amount, date: date) }
 			try update(id) { $0.nextDate = "2026-12-15"; $0.status = .paid }
-		case .postBillNow(let id, _):
+		case .postBillNow(let id, _, _):
 			lock.withLock { recordPaid(id, amount: nil, date: Self.today) }
 			try update(id) { $0.nextDate = "2026-12-15"; $0.status = .paid }
 		case .skipBill(let id): try update(id) { $0.nextDate = "2026-12-15"; $0.status = .scheduled }

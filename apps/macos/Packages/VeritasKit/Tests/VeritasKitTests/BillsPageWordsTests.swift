@@ -15,7 +15,7 @@ struct BillsPageWordsTests {
 			billId: "rent", name: "Rent", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: flow, filing: flow == .in ? .paycheck : .bill, allowedFilings: [.bill, .scheduled], inLeftToPay: flow == .out,
 			amount: BillFigure(low: 1_000, high: 1_000, about: false, noAmountCount: 0), date: date, status: status,
 			missedCount: missed, dueToday: dueToday, laterDates: later, autoPost: false, postsAmount: postsAmount,
-			paidTodayCounts: true, postsFor: date, canSkip: true
+			canSkip: true
 		)
 	}
 
@@ -82,11 +82,28 @@ struct BillsPageWordsTests {
 	}
 
 	@Test func aPaycheckIsNeverOfferedAutoPostAndOneThatHasItIsntMarkedReceived() {
-		for filing in [BillFiling.paycheck, .scheduled] {
-			let byHand = BillWords.countedTwice(filing, autoPosts: false)
-			#expect(byHand.contains("Mark Received") && !byHand.localizedCaseInsensitiveContains("auto-post"), "BL-5 rule 7")
-			#expect(!BillWords.countedTwice(filing, autoPosts: true).contains("Mark Received"))
+		func notice(_ filing: BillFiling, autoPost: Bool, postsItself: Bool) -> String {
+			BillWords.countedTwice(BillSummary(
+				id: "pay", name: "Pay", payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil, scheduledAmount: 1_000, isIncome: true, flow: .in,
+				autoPost: autoPost, postsItself: postsItself, nextDate: nil, state: .active, status: .scheduled, draft: nil, customRule: false, filing: filing, allowedFilings: [filing]
+			))
 		}
+		for filing in [BillFiling.paycheck, .scheduled] {
+			let byHand = notice(filing, autoPost: false, postsItself: false)
+			#expect(byHand.contains("Mark Received") && !byHand.localizedCaseInsensitiveContains("auto-post"), "BL-5 rule 7")
+			let adds = notice(filing, autoPost: true, postsItself: true)
+			let cannot = notice(filing, autoPost: true, postsItself: false)
+			#expect(adds.contains("We add") && !adds.contains("Mark Received"))
+			#expect(!cannot.contains("We add") && !cannot.contains("Mark Received"), "its account is closed or gone, so nothing is added")
+			#expect(Set([byHand, adds, cannot]).count == 3)
+		}
+	}
+
+	@Test func thePaidLaneIsNamedForWhatItHolds() {
+		let title = { (cards: [PaidBillCard]) in BillWords.paidLane(cards, month: "2026-11") }
+		#expect(title([paid(count: 1)]) == BillWords.paidIn(month: "2026-11"))
+		#expect(title([paid(count: 1), paid(count: 1, flow: .in)]) == "Paid and received in November")
+		#expect(title([paid(count: 1, flow: .in)]) == "Received in November")
 	}
 
 	@Test func aCardsAmountReadsWithItsStateWord() {
@@ -129,7 +146,7 @@ struct BillsPageWordsTests {
 		let posts = BillCard(
 			billId: "music", name: "Music", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out, filing: .bill, allowedFilings: [.bill, .scheduled], inLeftToPay: true,
 			amount: BillFigure(low: 1_099, high: 1_099, about: false, noAmountCount: 0), date: "2026-12-30", status: .upcoming,
-			missedCount: 0, dueToday: false, laterDates: [], autoPost: true, postsAmount: -1_099, paidTodayCounts: true, postsFor: "2026-12-30", canSkip: true
+			missedCount: 0, dueToday: false, laterDates: [], autoPost: true, postsAmount: -1_099, canSkip: true
 		)
 		#expect(BillWords.cardWord(posts) == "due", "Coming up reads one way; the foot says it auto-posts")
 		let paycheck = card(date: today, status: .due, dueToday: true, later: ["2026-12-31"], flow: .in, postsAmount: 250_000)

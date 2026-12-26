@@ -44,7 +44,7 @@ struct RealCoreBillsScreenTests {
 			let gymDue = try #require(model.card(gym.id))
 			#expect(gymDue.date == inTwo)
 			#expect(gymDue.date != today, "the menu offers \(BillWords.postFor(gymDue.date))")
-			#expect(await model.postNow(gym.id, datedToday: false), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.post(gymDue, datedToday: false), "\(String(describing: model.actionProblem?.message))")
 			#expect(try await posted(budget, gym.id).map(\.date) == [inTwo], "Post for the date posts on that date")
 			#expect(try await posted(budget, gym.id).map(\.amount) == [-3_000])
 			// Actual 26.12 pays the occurrence a post before its date is for,
@@ -52,10 +52,8 @@ struct RealCoreBillsScreenTests {
 			#expect(model.bill(gym.id)?.nextDate.map { $0 > inTwo } == true, "the bill moves past the date it was posted for")
 			#expect(model.card(gym.id).map { $0.date > inTwo } == true, "so its card moves on to the next date")
 
-			#expect(gymDue.paidTodayCounts, "Post today pays the next occurrence")
 			let fineDue = try #require(model.card(fine.id))
-			#expect(fineDue.paidTodayCounts, "three days out too, so Post Today doesn't ask first (v30)")
-			#expect(await model.postNow(fine.id, datedToday: true), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.post(fineDue, datedToday: true), "\(String(describing: model.actionProblem?.message))")
 			#expect(try await posted(budget, fine.id).map(\.date) == [today], "Post today posts today")
 			#expect(model.bill(fine.id)?.nextDate.map { $0 > inThree } == true, "and moves the bill past the date it paid")
 			#expect(model.card(fine.id).map { $0.date > inThree } == true)

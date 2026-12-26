@@ -79,6 +79,7 @@ struct BillsScreenshotTests {
 		await model.load()
 		let calendar = BillCalendarModel(workspace: workspace)
 		await calendar.select("2026-11-15")
+		await calendar.load()
 		try #require(calendar.day("2026-11-15")?.entries.count == 6)
 		for (name, size) in [("bills-calendar-crowded", Self.size), ("bills-calendar-crowded-narrowest", Self.narrowest)] {
 			try render(BillsScreen(workspace: workspace, model: model, calendar: calendar, showsCalendar: true), named: name, size: size)

@@ -423,10 +423,12 @@ fn posted(planned: PlannedBills) -> Result<Vec<Row>, CoreError> {
 	}
 }
 
-/// R-BILL-3 Paid, with Ryan's amount and date.
+/// R-BILL-3 Paid, with Ryan's amount and date, for the unpaid date
+/// `occurrence` and no other (BL-6 rule 10).
 pub fn pay_bill(
 	data: &BudgetData,
 	id: &ScheduleId,
+	occurrence: CivilDate,
 	amount: Money,
 	date: CivilDate,
 	today: CivilDate,
@@ -435,15 +437,25 @@ pub fn pay_bill(
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::pay(&book, data, &mut directory, id, amount, date, today)?;
+	let plan = veritas_rules::pay(
+		&book,
+		data,
+		&mut directory,
+		id,
+		occurrence,
+		amount,
+		date,
+		today,
+	)?;
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 
-/// "Post transaction" on its next date, or "Post transaction today". Posted
-/// before the next date, the bill moves on or completes.
+/// "Post transaction" on its unpaid date `occurrence`, or "Post transaction
+/// today". Posted before that date, the bill moves on or completes.
 pub fn post_bill_now(
 	data: &BudgetData,
 	id: &ScheduleId,
+	occurrence: CivilDate,
 	dated_today: bool,
 	today: CivilDate,
 	now_ms: f64,
@@ -451,7 +463,15 @@ pub fn post_bill_now(
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::post_now(&book, data, &mut directory, id, dated_today, today)?;
+	let plan = veritas_rules::post_now(
+		&book,
+		data,
+		&mut directory,
+		id,
+		occurrence,
+		dated_today,
+		today,
+	)?;
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 

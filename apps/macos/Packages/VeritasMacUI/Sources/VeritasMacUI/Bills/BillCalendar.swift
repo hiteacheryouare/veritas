@@ -158,12 +158,8 @@ struct BillCalendar: View {
 			.accessibilityAction { select(cell.id) }
 			.accessibilityIdentifier("bills.calendar.day.\(cell.id)")
 		} else {
-			Text("\(cell.day)")
-				.font(.figures(.caption, weight: .medium))
-				.foregroundStyle(.textTertiary)
-				.frame(height: Size.iconTileSmall)
-				.padding(Spacing.s2)
-				.frame(maxWidth: .infinity, minHeight: Size.calendarRow, maxHeight: .infinity, alignment: .topLeading)
+			Color.clear
+				.frame(maxWidth: .infinity, minHeight: Size.calendarRow, maxHeight: .infinity)
 				.accessibilityHidden(true)
 		}
 	}
@@ -415,7 +411,6 @@ struct CalendarEntryCard: View {
 	let model: BillsModel
 	let isFocused: Bool
 	@Binding var paying: String?
-	@State private var confirmsPostToday = false
 
 	private var id: String { "calendar.\(entry.key)" }
 	private var bill: BillSummary? { model.bill(entry.billId) }
@@ -471,7 +466,6 @@ struct CalendarEntryCard: View {
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(BillWords.calendarEntry(entry, format: model.format))
 		.accessibilityIdentifier(id)
-		.modifier(PostTodayConfirm(card: model.card(entry.billId), model: model, isPresented: $confirmsPostToday))
 	}
 
 	private func edit() {
@@ -501,7 +495,7 @@ struct CalendarEntryCard: View {
 
 	@ViewBuilder private var menu: some View {
 		if let card = payable {
-			BillActiveMenu(card: card, model: model, paying: $paying, confirmsPostToday: $confirmsPostToday)
+			BillActiveMenu(card: card, model: model, paying: $paying)
 		} else if let bill {
 			BillStoppedMenu(bill: bill, model: model)
 		}

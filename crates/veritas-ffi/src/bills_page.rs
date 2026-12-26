@@ -99,12 +99,6 @@ pub struct BillCard {
 	pub auto_post: bool,
 	/// What Mark Paid opens on, signed as a transaction: a range's rounded middle.
 	pub posts_amount: Option<i64>,
-	/// "Post today" pays `date` (`UpcomingBill.paidTodayCounts`).
-	pub paid_today_counts: bool,
-	/// The date "Post for" writes, the stored next date, when that is the
-	/// card's `date`. A payment can leave the stored date behind the card's
-	/// until the daily run moves it; then there is no "Post for".
-	pub posts_for: Option<String>,
 	/// Skip moves past the card's `date`.
 	pub can_skip: bool,
 }
@@ -376,13 +370,6 @@ fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 			.filter(|date| **date <= through)
 			.map(ToString::to_string)
 			.collect();
-		let readable = !matches!(
-			bill.read_only_reason,
-			Some(
-				crate::bills::BillReadOnlyReason::MissingRule
-					| crate::bills::BillReadOnlyReason::UnreadableRule
-			)
-		);
 		let card = BillCard {
 			bill_id: bill.id.clone(),
 			name: bill.display_name.clone().or_else(|| bill.name.clone()),
@@ -408,10 +395,6 @@ fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 			later_dates: later,
 			auto_post: veritas_rules::auto_posting(data, id),
 			posts_amount: range.and(bill.scheduled_amount),
-			paid_today_counts: readable
-				&& Some(first) == schedule.next_date
-				&& veritas_rules::post_today_pays(data, id, today)?,
-			posts_for: (Some(first) == schedule.next_date).then(|| first.to_string()),
 			can_skip: bill.can_skip && Some(first) == schedule.next_date,
 		};
 		if needs > 0 {
@@ -928,7 +911,6 @@ pub(crate) mod tests {
 			"a bill past the horizon still has its card"
 		);
 		assert!(rent.later_dates.is_empty());
-		assert_eq!(rent.posts_for.as_deref(), Some("2027-01-01"));
 		assert!(rent.can_skip);
 		let gym = page.coming_up.iter().find(|c| c.bill_id == "gym").unwrap();
 		assert_eq!(gym.amount, figure(0, 0, false, 1));
@@ -995,10 +977,6 @@ pub(crate) mod tests {
 		assert_eq!(page.paid, 8000);
 		assert!(page.needs_you.is_empty());
 		assert_eq!(page.coming_up[0].date, "2026-12-31");
-		assert_eq!(
-			page.coming_up[0].posts_for, None,
-			"Post for would write the stored Dec 3, not the card's Dec 31"
-		);
 		assert!(!page.coming_up[0].can_skip, "Skip would skip Dec 3");
 
 		book.data
@@ -1630,6 +1608,12 @@ pub(crate) mod tests {
 			.unwrap()
 			.closed = true;
 		assert!(!book.at("2026-12-24").coming_up[0].auto_post);
+		let editor = crate::bills::bills(&book.data, day("2026-12-24")).unwrap();
+		assert_eq!(
+			(editor[0].auto_post, editor[0].posts_itself),
+			(true, false),
+			"set to add itself, and it can't"
+		);
 		let timeline = crate::bills::upcoming(&book.data, 7, day("2026-12-24")).unwrap();
 		assert!(
 			!timeline[0].auto_post,

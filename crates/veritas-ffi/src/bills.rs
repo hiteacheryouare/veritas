@@ -302,6 +302,10 @@ pub struct BillSummary {
 	/// v75, BL-6 rule 3.
 	pub flow: BillFlow,
 	pub auto_post: bool,
+	/// v78, BL-6: auto-post with a live, open account. `auto_post` without
+	/// this never adds a transaction.
+	#[uniffi(default = false)]
+	pub posts_itself: bool,
 	/// `YYYY-MM-DD`.
 	pub next_date: Option<String>,
 	pub state: BillState,
@@ -425,13 +429,6 @@ pub struct UpcomingBill {
 	pub auto_post: bool,
 	/// Due, Missed or Upcoming.
 	pub status: BillStatus,
-	/// v14. Whether "Post today" pays this occurrence. Only the bill's next
-	/// occurrence can be: a post always pays the next one. Lets the tray
-	/// confirm "Post today" on a later occurrence. v30: Actual 26.12 moves a
-	/// bill posted before its next date past that date, so the next
-	/// occurrence of a bill with an account is always paid by it.
-	#[uniffi(default = false)]
-	pub paid_today_counts: bool,
 }
 
 const UPCOMING_DAYS: i64 = 7;
@@ -761,6 +758,7 @@ pub(crate) fn summary(
 		is_income: flow == BillFlow::In,
 		flow,
 		auto_post: schedule.posts_transaction,
+		posts_itself: veritas_rules::auto_posting(data, id),
 		next_date: schedule.next_date.map(|date| date.to_string()),
 		state,
 		status,
@@ -880,10 +878,6 @@ pub(crate) fn upcoming(
 			continue;
 		}
 		let bill = summary(data, &schedule.id, today)?;
-		let next_counts = match bill.read_only_reason {
-			Some(BillReadOnlyReason::MissingRule | BillReadOnlyReason::UnreadableRule) => false,
-			_ => veritas_rules::post_today_pays(data, &schedule.id, today)?,
-		};
 		let amount = stated_amount(data, &schedule.id, &bill);
 		for date in dates.into_iter().filter(|date| *date <= end) {
 			let status = match date.cmp(&today) {
@@ -912,7 +906,6 @@ pub(crate) fn upcoming(
 				filing: bill.filing,
 				auto_post: veritas_rules::auto_posting(data, &schedule.id),
 				status,
-				paid_today_counts: Some(date) == schedule.next_date && next_counts,
 			});
 		}
 	}

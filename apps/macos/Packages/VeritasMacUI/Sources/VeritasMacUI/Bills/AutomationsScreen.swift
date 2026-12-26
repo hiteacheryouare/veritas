@@ -154,7 +154,7 @@ private struct ScheduledRow: View {
 	let model: BillsModel
 	let needsYou: Bool
 	@Binding var paying: String?
-	@State private var confirmsPostToday = false
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var id: String { "scheduled.\(card.billId)" }
 	private var bill: BillSummary? { model.bill(card.billId) }
@@ -185,7 +185,6 @@ private struct ScheduledRow: View {
 		.veritasPopover(isPresented: isPaying, arrowEdge: .bottom) {
 			BillPayPopover(card: card, model: model) { isPaying.wrappedValue = false }
 		}
-		.modifier(PostTodayConfirm(card: card, model: model, isPresented: $confirmsPostToday))
 	}
 
 	private var isPaying: Binding<Bool> {
@@ -193,15 +192,12 @@ private struct ScheduledRow: View {
 	}
 
 	private var menu: some View {
-		BillActiveMenu(card: card, model: model, paying: $paying, confirmsPostToday: $confirmsPostToday)
+		BillActiveMenu(card: card, model: model, paying: $paying)
 	}
 
 	private func post() {
-		if card.paidTodayCounts {
-			Task { await model.postNow(card.billId, datedToday: true) }
-		} else {
-			confirmsPostToday = true
-		}
+		guard !NSEvent.isRepeatClick() else { return }
+		Task { await model.postOfferingUndo(card, datedToday: true, toasts: toasts) }
 	}
 }
 
@@ -217,7 +213,7 @@ private struct StoppedRow: View {
 	}
 
 	var body: some View {
-		AutomationRow(billId: bill.id, icon: bill.icon, name: bill.shownName, line: line, identifier: "scheduled.\(bill.id)", model: model) {
+		AutomationRow(billId: bill.id, icon: bill.icon, name: bill.shownName, line: line, identifier: "scheduled.\(bill.id)", model: model, problem: model.problem(for: bill.id)) {
 			if !bill.isEnded, let amount {
 				BillMoney(figure: BillFigure(stated: amount), look: .stopped, format: model.format, size: .heading, quiet: true)
 					.fixedSize(horizontal: true, vertical: false)

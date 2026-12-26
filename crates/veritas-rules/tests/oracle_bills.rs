@@ -18,8 +18,8 @@ use serde_json::{Value, json};
 use veritas_domain::{AccountId, CivilDate, Money, PayeeId, ScheduleId};
 use veritas_rules::{
 	Bill, BillAmount, BillDate, BudgetPayees, Frequency, NextDateWrite, Op, Repeat, RepeatEnd,
-	RepeatPattern, RuleBook, SchedulePlan, ScheduleWrite, WeekendMove, advance_schedules,
-	bill_from_schedule, next_date_from, parse_date_value, post_now, post_today_pays,
+	RepeatPattern, RuleBook, ScheduleWrite, WeekendMove, advance_schedules, bill_from_schedule,
+	next_date_from, parse_date_value, post_now,
 };
 
 fn day(text: &str) -> CivilDate {
@@ -536,7 +536,17 @@ fn posting_a_bill_whose_account_was_deleted_does_nothing_in_either_app() {
 
 	let book = RuleBook::new(&budget);
 	let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-	let plan = post_now(&book, &budget, &mut payees, &id, false, day(today)).unwrap();
-	assert_eq!(plan, SchedulePlan::default(), "Veritas does nothing either");
-	assert!(!post_today_pays(&budget, &id, day(today)).unwrap());
+	let refused = post_now(
+		&book,
+		&budget,
+		&mut payees,
+		&id,
+		day("2026-11-20"),
+		false,
+		day(today),
+	);
+	assert!(
+		matches!(refused, Err(veritas_domain::CoreError::Invalid(_))),
+		"Veritas does nothing either, and says so"
+	);
 }

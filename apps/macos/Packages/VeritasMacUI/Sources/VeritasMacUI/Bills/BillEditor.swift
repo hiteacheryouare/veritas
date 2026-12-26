@@ -17,6 +17,7 @@ struct BillEditor: View {
 	@State private var showsExtras: Bool
 	@State private var extraAmounts = AmountSlots()
 	@State private var picksIcon = false
+	@State private var isSaving = false
 	/// Where another choice in the editor moved it, until it's back or the person files it themselves.
 	@State private var turnedInto: BillFiling?
 	@State private var chosenFiling: BillFiling
@@ -49,7 +50,7 @@ struct BillEditor: View {
 		TakeoverDialog(title) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if let id = editing.id, let bill = model.bill(id), BillsModel.warnsOfDoubleCount(bill), !model.dismissedCountedTwice.contains(id) {
-					Notice(.info, BillWords.countedTwice(bill.filing, autoPosts: bill.autoPost), lineLimit: nil) { model.dismissedCountedTwice.insert(id) }
+					Notice(.info, BillWords.countedTwice(bill), lineLimit: nil) { model.dismissedCountedTwice.insert(id) }
 						.accessibilityIdentifier("billEditor.countedTwice")
 				}
 				if editing.fixedParts {
@@ -570,7 +571,10 @@ struct BillEditor: View {
 	}
 
 	private func save() {
+		guard !isSaving, !NSEvent.isRepeatClick() else { return }
+		isSaving = true
 		Task {
+			defer { isSaving = false }
 			guard await extraAmounts.commitAll() else { return }
 			guard let lowAmount = await low.commit() else { return }
 			var highAmount = lowAmount

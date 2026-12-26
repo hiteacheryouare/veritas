@@ -169,7 +169,7 @@ struct BillsScreen: View {
 		}
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			if !overview.paidCards.isEmpty {
-				CollapsedLane(title: BillWords.paidIn(month: overview.month), count: overview.paidCards.count, identifier: "bills.paidLane") {
+				CollapsedLane(title: BillWords.paidLane(overview.paidCards, month: overview.month), count: overview.paidCards.count, identifier: "bills.paidLane") {
 					BillLane("", id: "bills.paidCards", items: overview.paidCards, itemID: \.billId) { PaidCardView(card: $0, model: model) }
 				}
 			}

@@ -127,6 +127,17 @@ fn perform(session: &Session, command: Command) -> Change {
 	session.perform(command).unwrap()
 }
 
+/// The date the bill's card shows, which a post has to name (BL-6 rule 10).
+fn waiting(session: &Session, id: &str, today: &str) -> String {
+	session
+		.upcoming(400, today.to_owned())
+		.unwrap()
+		.into_iter()
+		.find(|row| row.bill_id == id)
+		.unwrap()
+		.date
+}
+
 fn created(change: &Change, kind: EntityKind) -> String {
 	change
 		.entities
@@ -636,6 +647,7 @@ fn paid_with_an_edited_amount_and_date_writes_what_actual_writes_when_you_post_a
 		&session,
 		Command::PayBill {
 			bill_id: "power".to_owned(),
+			occurrence: waiting(&session, "power", day),
 			amount: -8_342,
 			date: day.to_owned(),
 		},
@@ -717,6 +729,7 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 		&session,
 		Command::PayBill {
 			bill_id: "paycheck".to_owned(),
+			occurrence: waiting(&session, "paycheck", "2026-11-05"),
 			amount: 251_250,
 			date: "2026-11-05".to_owned(),
 		},
@@ -729,7 +742,7 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 	);
 	session.undo().unwrap();
 	let before = session.state().unwrap();
-	assert_eq!(before.undo_name.as_deref(), Some("Mark Paid"));
+	assert_eq!(before.undo_name.as_deref(), Some("Mark Received"));
 	assert_eq!(before.redo_name.as_deref(), Some("Pause"));
 	assert!(before.can_redo);
 
@@ -767,6 +780,7 @@ fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 		&session,
 		Command::PayBill {
 			bill_id: "rent".to_owned(),
+			occurrence: waiting(&session, "rent", "2026-11-02"),
 			amount: -151_000,
 			date: "2026-11-02".to_owned(),
 		},
@@ -786,6 +800,7 @@ fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 		&session,
 		Command::PayBill {
 			bill_id: "paycheck".to_owned(),
+			occurrence: waiting(&session, "paycheck", "2026-11-05"),
 			amount: 251_250,
 			date: "2026-11-05".to_owned(),
 		},
@@ -802,6 +817,7 @@ fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 		&session,
 		Command::PayBill {
 			bill_id: "rent".to_owned(),
+			occurrence: waiting(&session, "rent", "2026-11-21"),
 			amount: -150_000,
 			date: "2026-11-21".to_owned(),
 		},
@@ -2390,6 +2406,7 @@ fn a_bills_last_payment_is_the_newest_transaction_actual_links_to_it() {
 		&session,
 		Command::PayBill {
 			bill_id: "power".to_owned(),
+			occurrence: waiting(&session, "power", "2026-12-01"),
 			amount: -8_350,
 			date: "2026-11-13".to_owned(),
 		},
@@ -2675,28 +2692,6 @@ fn upcoming_bills_carry_their_amount_kind_account_and_category() {
 	assert_eq!(kinds("power").0, Some(veritas_ffi::BillAmountKind::About));
 	assert_eq!(kinds("water").0, Some(veritas_ffi::BillAmountKind::Between));
 	assert_eq!(kinds("savings").1, None, "a bill without a category");
-	// v30 paidTodayCounts: Post today pays a bill's next occurrence, and
-	// only that one, whenever the bill has an account (Actual 26.12 moves a
-	// bill posted early past its date).
-	let mut seen = std::collections::BTreeSet::new();
-	for row in &upcoming {
-		let first = seen.insert(row.bill_id.clone());
-		assert_eq!(
-			row.paid_today_counts,
-			first && row.account_id.is_some(),
-			"{} on {}",
-			row.bill_id,
-			row.date
-		);
-	}
-	let near = session.upcoming(30, "2026-11-16".to_owned()).unwrap();
-	let water_rows: Vec<_> = near.iter().filter(|row| row.bill_id == "water").collect();
-	assert_eq!(
-		(water_rows[0].date.as_str(), water_rows[0].paid_today_counts),
-		("2026-11-18", true),
-		"two days out, Post today pays the next occurrence"
-	);
-	assert!(water_rows[1..].iter().all(|row| !row.paid_today_counts));
 	let ours = scratch.join("ours.zip");
 	export(&session, &ours);
 	let Some(oracle) = oracle() else { return };
@@ -3540,14 +3535,12 @@ fn a_range_bill_takes_its_smaller_amount_first_and_reads_actuals_either_way() {
 }
 
 #[test]
-fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
-	// v30 paidTodayCounts against Actual's own verdict. Two confirm-first
-	// bills, one due in 2 days and one in 5. "Post today" on each, then the
-	// schedule service once both dates have passed. Since 26.12 a post before
-	// the next date pays that occurrence, so both move on, which is what the
-	// tray's flag must have said beforehand (v15 asked first on the bill 5
-	// days out). Veritas and Actual must agree on both.
-	let scratch = Scratch::new("paid-today-counts");
+fn post_today_moves_an_early_bill_on_as_actual_does() {
+	// Two bills, one due in 2 days and one in 5. "Post today" on each, then
+	// the schedule service once both dates have passed. Since 26.12 a post
+	// before the next date pays that occurrence, so both move on, in Veritas
+	// and in Actual.
+	let scratch = Scratch::new("post-today-early");
 	let setup = import(&scratch, &small_zip(), "setup");
 	see(&setup, "2026-11-16");
 	for (id, start) in [("near", "2026-11-18"), ("far", "2026-11-21")] {
@@ -3564,15 +3557,6 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 			),
 		);
 	}
-	let tray = setup.upcoming(7, "2026-11-16".to_owned()).unwrap();
-	let flag = |id: &str| {
-		tray.iter()
-			.find(|row| row.bill_id == id)
-			.unwrap()
-			.paid_today_counts
-	};
-	assert!(flag("near"), "2 days out: Post today pays the occurrence");
-	assert!(flag("far"), "5 days out too, since Actual 26.12");
 	let base = scratch.join("base.zip");
 	export(&setup, &base);
 	setup.close().unwrap();
@@ -3584,6 +3568,7 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 			&session,
 			Command::PostBillNow {
 				bill_id: id.to_owned(),
+				occurrence: waiting(&session, id, "2026-11-16"),
 				dated_today: true,
 			},
 		);
@@ -3604,7 +3589,7 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 			("near".to_owned(), Some("2026-12-18".to_owned())),
 			("far".to_owned(), Some("2026-12-21".to_owned())),
 		],
-		"Post today moved on each bill the flag said it would pay"
+		"Post today paid each and moved it on"
 	);
 	session.close().unwrap();
 
@@ -3774,6 +3759,7 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 		&session,
 		Command::PostBillNow {
 			bill_id: "water".to_owned(),
+			occurrence: waiting(&session, "water", "2026-11-05"),
 			dated_today: false,
 		},
 	);
@@ -3785,6 +3771,7 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 		&session,
 		Command::PostBillNow {
 			bill_id: "permit".to_owned(),
+			occurrence: waiting(&session, "permit", "2026-11-05"),
 			dated_today: true,
 		},
 	);
@@ -3799,6 +3786,7 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 		&session,
 		Command::PayBill {
 			bill_id: "water".to_owned(),
+			occurrence: waiting(&session, "water", "2026-11-05"),
 			amount: -4_150,
 			date: "2026-12-19".to_owned(),
 		},
@@ -7521,6 +7509,7 @@ fn deleting_a_bill_keeps_its_payments_bl_7_16() {
 		&session,
 		Command::PayBill {
 			bill_id: "tires".to_owned(),
+			occurrence: waiting(&session, "tires", TODAY),
 			amount: -48_000,
 			date: TODAY.to_owned(),
 		},
@@ -7555,4 +7544,50 @@ fn deleting_a_bill_keeps_its_payments_bl_7_16() {
 
 	session.undo().unwrap();
 	assert_eq!(look(), (true, rules, paid));
+}
+
+// BL-6 rule 10: a double click sends one request twice. The second finds its
+// date no longer waiting and writes to neither account of a move.
+#[test]
+fn a_post_asked_for_twice_is_written_once() {
+	const TODAY: &str = "2026-11-06";
+	let scratch = Scratch::new("post-twice");
+	let base = household_base(&scratch);
+	let session = import(&scratch, &base, "budget");
+	see(&session, TODAY);
+	let posted = |id: &str| {
+		let paid = session.bills_overview(TODAY.to_owned()).unwrap();
+		let accounts = session.accounts().unwrap().accounts;
+		let balances: Vec<_> = accounts.iter().map(|account| account.total).collect();
+		(balances, paid.paid, bill_on(&session, id, TODAY).next_date)
+	};
+	for (id, today) in [("savings", TODAY), ("power", TODAY)] {
+		let before = posted(id);
+		let request = Command::PostBillNow {
+			bill_id: id.to_owned(),
+			occurrence: waiting(&session, id, today),
+			dated_today: true,
+		};
+		perform(&session, request.clone());
+		let once = posted(id);
+		assert_ne!(once, before);
+		let again = session.perform(request);
+		assert!(matches!(again, Err(FfiError::Invalid { .. })), "{again:?}");
+		assert_eq!(posted(id), once, "{id}: nothing more moved");
+	}
+
+	let request = Command::PayBill {
+		bill_id: "paycheck".to_owned(),
+		occurrence: waiting(&session, "paycheck", TODAY),
+		amount: 250_000,
+		date: TODAY.to_owned(),
+	};
+	perform(&session, request.clone());
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Mark Received")
+	);
+	let once = posted("paycheck");
+	assert!(session.perform(request).is_err());
+	assert_eq!(posted("paycheck"), once);
 }
