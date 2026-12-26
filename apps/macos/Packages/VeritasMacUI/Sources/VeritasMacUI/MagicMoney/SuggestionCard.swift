@@ -382,6 +382,7 @@ private struct UnresolvedPicker: View {
 					Text(choice.label).tag(choice.id)
 				}
 			}
+			.disabled(model.working.contains(suggestion.id))
 			.frame(maxWidth: Size.popover, alignment: .leading)
 			.help(choices.first { $0.id == model.pickedID(for: item.slot, in: suggestion) }?.label ?? "")
 			.accessibilityIdentifier("suggestion.pick.\(suggestion.card.changeId).\(item.slot)")

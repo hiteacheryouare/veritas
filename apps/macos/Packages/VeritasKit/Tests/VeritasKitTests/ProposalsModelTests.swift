@@ -131,6 +131,25 @@ struct ProposalsModelTests {
 		#expect(session.reads.count == reads + 1)
 	}
 
+	@Test func anEmptyPastesMessageGoesOnceSomethingIsDecided() async throws {
+		let model = await opened()
+		await model.paste()
+		#expect(model.problem != nil)
+		#expect(await model.approve(try #require(model.waiting.first?.suggestions.first)))
+		#expect(model.problem == nil)
+	}
+
+	@Test func theFirstPickKeepsTwoOpenNamesInTheirOrder() async throws {
+		func open(_ slot: String) -> ProposalUnresolved { ProposalUnresolved(slot: slot, kind: .category, asked: slot, choices: [ProposalChoice(id: "a", label: "A")], closest: []) }
+		session.unresolved = [open("from"), open("to")]
+		let model = await opened()
+		await model.pick("a", for: "to", in: try #require(model.waiting.first?.suggestions.first))
+		session.unresolved = [open("from")]
+		await model.load()
+		let card = try #require(model.waiting.first?.suggestions.first)
+		#expect(model.namesToChoose(on: card).map(\.slot) == ["from", "to"])
+	}
+
 	@Test func aDecisionThatFailsSaysWhyOnItsOwnCardUntilTheNextTry() async throws {
 		let model = await opened()
 		let card = try #require(model.waiting.first?.suggestions.first)

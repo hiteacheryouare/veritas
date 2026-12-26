@@ -261,10 +261,11 @@ public final class ProposalsModel {
 	public func namesToChoose(on suggestion: Suggestion) -> [ProposalUnresolved] {
 		var open: [ProposalUnresolved] = []
 		if case .needsPick(let unresolved) = suggestion.card.status { open = unresolved }
-		let picked = (asked[suggestion.id] ?? []).filter { item in
-			pickedID(for: item.slot, in: suggestion) != nil && !open.contains { $0.slot == item.slot }
+		let known = asked[suggestion.id] ?? []
+		let kept = known.compactMap { item in
+			open.first { $0.slot == item.slot } ?? (pickedID(for: item.slot, in: suggestion) == nil ? nil : item)
 		}
-		return picked + open
+		return kept + open.filter { item in !known.contains { $0.slot == item.slot } }
 	}
 
 	/// What the picker for a name offers: what the core matched, or every item of its kind.
