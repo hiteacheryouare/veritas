@@ -180,7 +180,7 @@ Actual representation (Ryan's choice at Gate 0): Veritas writes a note line `#go
 
 Let `M` be the current budget month and `L` the goal's **available** at the end of `M` as Actual's envelope math reports it (so carryover and spending are already included).
 
-**One place or several (D93, 2026-12-26).** The leftover may be shared across several envelopes and To Budget, and an overspent goal may be covered from several. to-budget.md TB-13.1 to TB-13.11 are the rules: rows, sums, warnings, later months and notes. The table below is the one-row case, and GOAL-1 to GOAL-12 still hold.
+**One place or several (D93, 2026-12-26).** The leftover may be shared across several envelopes and To Budget, and an overspent goal may be covered from several. to-budget.md TB-13.1 to TB-13.11 are the rules: rows, sums, warnings, later months and notes. The sheet opens with To Budget chosen for the whole amount, whether it is left over or overspent (TB-13.7). The table below is the one-row case, and GOAL-1 to GOAL-12 still hold.
 
 | Leftover | Action in month M | Result |
 |---|---|---|

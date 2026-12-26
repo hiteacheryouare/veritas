@@ -66,6 +66,7 @@ A payment of 35000 from Checking, a budget account. `today` is 2026-12-26 and th
 | Transfer to an off-budget loan, envelope of kind `debt_principal` | row 6 | Debt paydown 35000 | 35000 |
 | Transfer to an off-budget loan, envelope with no stored kind (any imported Actual or YNAB file) | row 8 | Spending 35000, with RC-5's line | 0, with RC-6.4's line |
 | Transfer to an off-budget loan, envelope with a stored `expense` kind, or an open goal's envelope | row 8 | Spending 35000, no line | 0, with RC-6.4's line |
+| Transfer to an off-budget loan, envelope of kind `savings` | row 7 | Savings 35000 | 0. The kind says savings, so RC-6.4 doesn't apply |
 | Transfer to an off-budget loan, no envelope | row 10 | Unreviewed transfers 35000 | 0, with RC-6.4's line |
 | Payment that isn't a transfer, envelope of kind `debt_principal` | row 14 | Spending 35000, flagged `misfiled` | 0, with RC-6.5's line |
 | Payment that isn't a transfer, any other envelope or none | rows 13, 15 | Spending 35000 | 0. Nothing ties it to a loan |
@@ -81,7 +82,7 @@ A payment of 35000 from Checking, a budget account. `today` is 2026-12-26 and th
 - **RC-4.1 The payment has an envelope.** The kind belongs to the envelope, not to one payment. The card offers debt paydown, savings or spending for that envelope, and runs the existing `SetCategoryKind` command with CLS-3.3's confirm, which says how many past transactions change. It is one undo step. Keeping it as spending stores `expense` explicitly, and that is an answer: the envelope is sorted. An open goal's envelope is never offered a kind, because it can only be spending (CLS-3.3) and the command refuses anything else. To count that payment as debt paydown or savings, the person files it under another envelope or closes the goal first.
 - **RC-4.2 The payment has no envelope.** The card asks CLS-4.1's question (a loan or debt payment, saving or investing, or something else) and gives that transaction the envelope. Nothing else changes.
 - **RC-4.3 One envelope used for two things.** If an envelope has both a loan payment and ordinary purchases, making it debt paydown doesn't move the purchases: they stay spending and become `misfiled` (row 14). The confirm says how many there are. The better fix is a separate envelope for the payment.
-- **RC-4.4 A suggestion is allowed, an automatic answer isn't.** When every transfer in an envelope goes to accounts ST-9.1 places as loans, the card may offer debt paydown first. It never sets a kind without the person choosing it (CLS-3.4, CLS-3.5).
+- **RC-4.4 A suggestion is allowed, an automatic answer isn't.** When every transfer in an envelope goes to accounts that were loans when they were paid (RC-6.10), the card may offer debt paydown first. It never sets a kind without the person choosing it (CLS-3.4, CLS-3.5).
 - **RC-4.5** After a fix, every card and report re-reads. Past months change too, which is what the confirm says.
 
 ## RC-5 Right on the first day
@@ -112,15 +113,20 @@ The total is 112000 throughout. Sorting moves money between parts and never chan
 
 ## RC-6 Debt paydown
 
-- **RC-6.1 Figures.** **Debt paydown** = `debt_paydown` for the period. **Owed on loans** = minus the sum of the balances of all loans (ST-9.1's definition: off-budget and placed as a liability) at the end of the period. An overpaid loan lowers it. The two have different scopes, and neither is computed from the other.
+- **RC-6.1 Figures.** **Debt paydown** = `debt_paydown` for the period. **Owed on loans** = minus the sum of the balances, at the end of the period, of every account that is a loan on that day (RC-6.10). An overpaid loan lowers it when its kind or loan details make it a loan. The two have different scopes, and neither is computed from the other.
 - **RC-6.2 By loan.** Debt paydown is listed per account on the other side of the transfer. The list adds up to the figure. An account that isn't placed as a loan is still listed if a debt envelope paid into it.
 - **RC-6.3 Interest** is listed only where the payment was split, as the spending lines of the same split parent, and is said to be in Spending. With no split there is no interest figure and no zero.
-- **RC-6.4 Paid but not counted.** When a primary row of kind `expense` or on row 10 goes to a loan, the card names the amount, the loan and that it isn't counted as debt paydown, with RC-4's fix. A card with this line is never shown as empty. A stored `expense` changes nothing here: the line stays and still offers the fix, because the starter set stores that kind too and it may not be the person's own answer. For an open goal's envelope the line stays and offers only another envelope (RC-4.1).
+- **RC-6.4 Paid but not counted.** When a primary row of kind `expense` or on row 10 goes to an account that was a loan when the payment was made (RC-6.10), the card names the amount, the loan and that it isn't counted as debt paydown, with RC-4's fix. A card with this line is never shown as empty. A stored `expense` changes nothing here: the line stays and still offers the fix, because the starter set stores that kind too and it may not be the person's own answer. For an open goal's envelope the line stays and offers only another envelope (RC-4.1).
 - **RC-6.5 Misfiled.** Row 14's transactions in a debt envelope get a line: the amount, and that it counts as spending because it isn't a transfer to the loan. Its fix is to make the payment a transfer.
 - **RC-6.6 Never derive paydown from the balance.** If the whole 35000 is a transfer in a debt envelope and the lender's interest of -8000 is entered in the loan account, Debt paydown is 35000 while the debt fell by 27000. The interest is an off-budget entry (row 11) and is in no spending figure. Both numbers are shown as they are. The card may say that interest is part of the 35000 when such an entry exists in the period. It may not say the debt fell by 35000.
 - **RC-6.7 Card payments aren't here.** Paying a credit card in the budget is a move between budget accounts.
-- **RC-6.8 Comparison** on Debt paydown only. Owed on loans is compared with its own balance the day before the period starts, as a change in the balance, and a lower balance isn't credited to payments.
-- **RC-6.9 Empty.** No loans and no debt paydown: say so, and offer to add a loan. Loans but no payments in these dates: Debt paydown 0 and Owed on loans still show.
+- **RC-6.8 Comparison** on Debt paydown only. Owed on loans is compared with the same figure for the day before the period starts, with RC-6.10's test run on that day, as a change in the balance, and a lower balance isn't credited to payments.
+- **RC-6.9 Empty.** No loan on the period's last day or on the day before it starts, no debt paydown, and no RC-6.4 or RC-6.5 line: say so, and offer to add a loan. Loans but no payments in these dates: Debt paydown 0 and Owed on loans still show.
+- **RC-6.10 Which accounts are loans, and when.** A loan is an off-budget account that ST-9.1 places as a liability. ST-9.1's rule 3 reads today's balance, so a loan with no kind and no loan details would stop being one on the day it is paid off, and its earlier payments would drop out of past periods. These cards run the same four rules, with rule 3 reading the balance on the day in question:
+  - **For Owed on loans:** the balance at the end of the day the figure is for.
+  - **For a payment:** the account's balance at the end of the payment's day, leaving out that day's transfers in from budget accounts. A payment that clears the loan still went to a loan, and so does each of two payments on one day.
+
+  Rules 1 and 2 have no dates, so a kind or loan details added later apply to past periods too. For given transactions, kinds and details, a completed period reads the same whatever `today` is.
 
 **Example.** Car Loan -980000 on December 31. January's payment is the master scenario's split (CLS-8, T5). Debt paydown 32000, all Car Loan. Interest 8000, in Spending. Owed on loans 948000, down 32000 from 980000.
 
@@ -192,3 +198,6 @@ Each is built as written until he says otherwise.
 | R-15 | The Japan trip goal is `active` with no stored kind, and 10000 goes from its envelope to an off-budget travel account | Spending 10000, `unsorted_out` 0, no RC-5 line, no kind offered. The same after the goal is closed: `unsorted_out` 10000 |
 | R-16 | A YNAB import with a transfer of -35000 to Car Loan in the envelope Car payment | Spending 35000, `unsorted_out` 35000, Debt paydown 0, RC-6.4's line with the fix. After choosing debt paydown: Debt paydown 35000, Spending 0 |
 | R-17 | A starter envelope with a stored `expense`, and a transfer of -35000 to Car Loan in it | Spending 35000, `unsorted_out` 0, RC-6.4's line with the fix |
+| R-18 | Car Loan has no kind and no loan details. It stands at -70000 on 2026-12-31. Transfers of 35000 to it on 2027-01-10 and 2027-02-10 have an envelope with no kind. `today` 2027-03-05 | January: Owed on loans 35000, down from 70000, and RC-6.4's line 35000. February: Owed on loans 0, down from 35000, and RC-6.4's line 35000. March: empty. January's card reads the same with `today` 2027-01-31 |
+| R-19 | The same kind of loan, with a starting balance of -50000 and a payment of 20000 both dated 2027-01-10 | January: RC-6.4's line 20000, Owed on loans 30000 |
+| R-20 | R-18 with the envelope set to `debt_principal` in March | January and February: Debt paydown 35000 each, no RC-6.4 line, Owed on loans unchanged |
