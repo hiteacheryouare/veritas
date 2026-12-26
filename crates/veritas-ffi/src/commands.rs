@@ -19,7 +19,8 @@ use crate::records::{NewAccount, NumberStyle};
 use veritas_engine::EnvelopeSheet;
 
 use crate::Month;
-use crate::budget::{civil_date, edit, envelope, money};
+use crate::budget::{civil_date, edit, envelope, money, year_month};
+use crate::closing::{self, BudgetPlace, SplitRow};
 use crate::custom_reports::{self, CustomReportSettings};
 use crate::dashboards::{self, WidgetConfig};
 use crate::rules::{self, RuleDraft, RuleSource};
@@ -54,6 +55,13 @@ pub enum Command {
 		category_id: String,
 		from_category_id: Option<String>,
 		amount: Option<i64>,
+	},
+	/// Moves each row's budget into an envelope overspent in `month`, which
+	/// ends at zero (TB-14). The rows must add up to the shortfall.
+	CoverFromSeveral {
+		month: Month,
+		category_id: String,
+		rows: Vec<SplitRow>,
 	},
 	/// Holds part of To Budget for next month, clamped as Actual clamps it.
 	HoldForNextMonth {
@@ -127,6 +135,15 @@ pub enum Command {
 	ArchiveCategory {
 		category_id: String,
 	},
+	/// Shares out this month's available among `rows`, or covers a shortfall
+	/// from them, then archives the envelope (TB-13). The rows must add up to
+	/// it, and are empty at zero. `move_later_to` takes the budget in later
+	/// months, which stays when it is `None`.
+	CloseEnvelope {
+		category_id: String,
+		rows: Vec<SplitRow>,
+		move_later_to: Option<BudgetPlace>,
+	},
 	/// Deletes a category with no history (`Session.categoryHistory` is empty).
 	/// One with history answers `Invalid`.
 	DeleteCategory {
@@ -166,13 +183,12 @@ pub enum Command {
 		icon: Option<String>,
 		color: Option<String>,
 	},
-	/// Releases this month's leftover to `release_to_category_id`, or To
-	/// Budget when `None`, then closes and hides the goal. `also_move_later`
-	/// moves budget in later months to the same place (DEBT-8.3, GOAL-10).
+	/// `CloseEnvelope` for a goal's envelope, which also closes the goal
+	/// (DEBT-8.3, GOAL-10).
 	CloseGoal {
 		goal_id: String,
-		release_to_category_id: Option<String>,
-		also_move_later: bool,
+		rows: Vec<SplitRow>,
+		move_later_to: Option<BudgetPlace>,
 	},
 	/// Shown again, and `reached` if the envelope holds the target this
 	/// month, else `active`. `reachedMonth` is kept (DEBT-8.2).
@@ -782,8 +798,12 @@ impl veritas_session::Command for Command {
 			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
 				Some(SnapshotReason::Import)
 			}
-			Command::CloseGoal {
-				also_move_later: true,
+			Command::CloseEnvelope {
+				move_later_to: Some(_),
+				..
+			}
+			| Command::CloseGoal {
+				move_later_to: Some(_),
 				..
 			} => Some(SnapshotReason::BulkEdit),
 			Command::SetCleared {
@@ -823,6 +843,7 @@ impl veritas_session::Command for Command {
 			Command::SetBudget { .. }
 				| Command::MoveBudget { .. }
 				| Command::CoverOverspending { .. }
+				| Command::CoverFromSeveral { .. }
 				| Command::HoldForNextMonth { .. }
 				| Command::ResetHold { .. }
 				| Command::AssignToUnderfunded { .. }
@@ -830,6 +851,7 @@ impl veritas_session::Command for Command {
 				| Command::AssignWithholding { .. }
 				| Command::SetCarryover { .. }
 				| Command::ArchiveCategory { .. }
+				| Command::CloseEnvelope { .. }
 				| Command::DeleteCategoryMovingHistory { .. }
 				| Command::CreateGoal { .. }
 				| Command::CloseGoal { .. }
@@ -934,6 +956,17 @@ impl veritas_session::Command for Command {
 					amount.map(money),
 				)
 			}),
+			Command::CoverFromSeveral {
+				month,
+				category_id,
+				rows,
+			} => veritas_session::closing::cover_from_several(
+				data,
+				sheet,
+				&live_category(data, category_id)?,
+				year_month(*month)?,
+				&closing::rows(rows),
+			),
 			Command::HoldForNextMonth { month, amount } => {
 				edit(data, sheet, *month, |editor, month| {
 					editor
@@ -965,6 +998,17 @@ impl veritas_session::Command for Command {
 			} => edit(data, sheet, *month, |editor, month| {
 				editor.set_carryover(month, &live_category(data, category_id)?, *carryover)
 			}),
+			Command::CloseEnvelope {
+				category_id,
+				rows,
+				move_later_to,
+			} => veritas_session::closing::close_envelope(
+				data,
+				sheet,
+				&live_category(data, category_id)?,
+				&closing::rows(rows),
+				move_later_to.as_ref().map(closing::place).as_ref(),
+			),
 			Command::ArchiveCategory { category_id } => categories::archive_category(
 				data,
 				&CategoryId::new(category_id.as_str()),
@@ -999,14 +1043,14 @@ impl veritas_session::Command for Command {
 			.map(|(rows, _)| rows),
 			Command::CloseGoal {
 				goal_id,
-				release_to_category_id,
-				also_move_later,
+				rows,
+				move_later_to,
 			} => goals::close_goal(
 				data,
 				sheet,
 				&GoalId::new(goal_id.as_str()),
-				&envelope(release_to_category_id),
-				*also_move_later,
+				&closing::rows(rows),
+				move_later_to.as_ref().map(closing::place).as_ref(),
 			),
 			Command::ReopenGoal { goal_id } => {
 				goals::reopen_goal(data, sheet, &GoalId::new(goal_id.as_str()))
@@ -1789,7 +1833,7 @@ impl Command {
 	}
 }
 
-fn live_category(data: &BudgetData, id: &str) -> Result<CategoryId, CoreError> {
+pub(crate) fn live_category(data: &BudgetData, id: &str) -> Result<CategoryId, CoreError> {
 	let id = CategoryId::new(id);
 	match data.categories.get(&id) {
 		Some(category) if !category.tombstone => Ok(id),

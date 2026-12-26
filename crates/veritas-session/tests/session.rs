@@ -835,7 +835,10 @@ fn a_failed_hourly_snapshot_is_reported_without_failing_the_tick() {
 	assert!(matches!(session.snapshot_problem(), Some(CoreError::Io(_))));
 
 	std::fs::remove_file(dir.join("snapshots")).unwrap();
-	assert!(session.snapshot_if_due().unwrap().is_some(), "the next tick tries again");
+	assert!(
+		session.snapshot_if_due().unwrap().is_some(),
+		"the next tick tries again"
+	);
 	assert!(session.snapshot_problem().is_none());
 }
 

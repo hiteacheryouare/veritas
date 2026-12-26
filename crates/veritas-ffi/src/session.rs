@@ -13,8 +13,9 @@ use crate::accounts::{
 };
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::BudgetMonth;
+use crate::closing::{ArchivedBalance, BudgetPlace, ClosePreview, SplitDraft, SplitPreview};
 use crate::commands::Command;
-use crate::goals::{GoalClosePreview, GoalList};
+use crate::goals::GoalList;
 use crate::records::NewBudgetOptions;
 use crate::records::{
 	AuditFinding, BackupInfo, CategoryHistory, Change, NumberFormat, Overview, Retention,
@@ -314,15 +315,16 @@ impl<B: Backend> Core<B> {
 		self.goal_list(today).map(|list| list.goals)
 	}
 
-	pub(crate) fn goal_close_preview(
+	pub(crate) fn close_preview(
 		&self,
-		goal_id: &str,
-		release_to_category_id: &Option<String>,
+		category_id: &str,
+		rows: &[SplitDraft],
+		move_later_to: Option<&BudgetPlace>,
 		today: &str,
-	) -> Result<GoalClosePreview, FfiError> {
+	) -> Result<ClosePreview, FfiError> {
 		self.call(|session| {
 			session.with_sheet(crate::budget::civil_date(today)?, |data, sheet| {
-				crate::goals::close_preview(data, sheet, goal_id, release_to_category_id)
+				crate::closing::close_preview(data, sheet, category_id, rows, move_later_to)
 			})
 		})
 	}
@@ -736,16 +738,43 @@ impl Session {
 		self.core.goal_list(&today)
 	}
 
-	/// What `Command::CloseGoal` would move, before the user confirms. `None`
-	/// releases to To Budget.
-	pub fn goal_close_preview(
+	/// v79. What `Command::CloseEnvelope` or `Command::CloseGoal` would do as
+	/// the lines stand, and nothing is written. `rows` can be unfinished.
+	pub fn close_preview(
 		&self,
-		goal_id: String,
-		release_to_category_id: Option<String>,
+		category_id: String,
+		rows: Vec<SplitDraft>,
+		move_later_to: Option<BudgetPlace>,
 		today: String,
-	) -> Result<GoalClosePreview, FfiError> {
+	) -> Result<ClosePreview, FfiError> {
 		self.core
-			.goal_close_preview(&goal_id, &release_to_category_id, &today)
+			.close_preview(&category_id, &rows, move_later_to.as_ref(), &today)
+	}
+
+	/// v79. What `Command::CoverFromSeveral` would do in `month`. Refused once
+	/// the envelope isn't overspent there.
+	pub fn cover_preview(
+		&self,
+		category_id: String,
+		month: Month,
+		rows: Vec<SplitDraft>,
+		today: String,
+	) -> Result<SplitPreview, FfiError> {
+		self.core.call(|session| {
+			session.with_sheet(crate::budget::civil_date(&today)?, |data, sheet| {
+				crate::closing::cover_preview(data, sheet, &category_id, month, &rows)
+			})
+		})
+	}
+
+	/// v79. Archived envelopes that hold money or are overspent this month, in
+	/// budget order (TB-13.15). A closed goal isn't one.
+	pub fn archived_balances(&self, today: String) -> Result<Vec<ArchivedBalance>, FfiError> {
+		self.core.call(|session| {
+			session.with_sheet(crate::budget::civil_date(&today)?, |data, sheet| {
+				Ok(crate::closing::archived_balances(data, sheet))
+			})
+		})
 	}
 
 	/// Call when the Budget screen opens, before `budget_month`: the months
@@ -2700,6 +2729,41 @@ pub(crate) mod tests {
 		month: 12,
 	};
 
+	/// Closing a goal with the whole leftover, or shortfall, in one place.
+	fn close_goal(
+		core: &Core<crate::session::NativeStore>,
+		id: &str,
+		to: Option<String>,
+		move_later: bool,
+	) -> Command {
+		let place = BudgetPlace { category_id: to };
+		let amount = goal_of(core, id).available.abs();
+		let rows = (amount != 0).then(|| crate::SplitRow {
+			place: place.clone(),
+			amount,
+		});
+		Command::CloseGoal {
+			goal_id: id.to_owned(),
+			rows: rows.into_iter().collect(),
+			move_later_to: move_later.then_some(place),
+		}
+	}
+
+	/// One line of the whole balance at `to`.
+	fn close_preview(
+		core: &Core<crate::session::NativeStore>,
+		id: &str,
+		to: Option<String>,
+	) -> crate::ClosePreview {
+		let (_, today) = this_month();
+		let row = SplitDraft {
+			place: Some(BudgetPlace { category_id: to }),
+			amount: None,
+		};
+		core.close_preview(&goal_of(core, id).category_id, &[row], None, &today)
+			.unwrap()
+	}
+
 	fn goal_of(core: &Core<crate::session::NativeStore>, id: &str) -> crate::GoalSummary {
 		let (_, today) = this_month();
 		core.goals(&today)
@@ -3151,10 +3215,8 @@ pub(crate) mod tests {
 		let dest_budget = budgeted(&core, NOVEMBER, &destination);
 		let dest_december = budgeted(&core, DECEMBER, &destination);
 
-		let preview = core
-			.goal_close_preview(&id, &Some(destination.clone()), &today)
-			.unwrap();
-		assert_eq!(preview.leftover, 50_000);
+		let preview = close_preview(&core, &id, Some(destination.clone()));
+		assert_eq!(preview.split.balance, 50_000);
 		assert_eq!(
 			preview.later_budget,
 			vec![crate::MonthAmount {
@@ -3162,15 +3224,14 @@ pub(crate) mod tests {
 				amount: 30_000
 			}]
 		);
-		assert_eq!(preview.destination_available_after, dest_before + 50_000);
+		assert_eq!(
+			preview.split.rows[0].change.as_ref().unwrap().after,
+			dest_before + 50_000
+		);
 
 		let transactions = data(&core).transactions;
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: Some(destination.clone()),
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, Some(destination.clone()), false))
+			.unwrap();
 		let closed = goal_of(&core, &id);
 		assert_eq!(closed.state, crate::GoalState::Closed);
 		assert_eq!(closed.closed_month, Some(NOVEMBER));
@@ -3187,11 +3248,7 @@ pub(crate) mod tests {
 		assert!(after.categories[&veritas_domain::CategoryId::new(category.as_str())].hidden);
 		assert_eq!(after.transactions, transactions, "GOAL-1");
 		assert!(matches!(
-			core.perform(Command::CloseGoal {
-				goal_id: id.clone(),
-				release_to_category_id: None,
-				also_move_later: false,
-			}),
+			core.perform(close_goal(&core, &id, None, false)),
 			Err(FfiError::Invalid { .. })
 		));
 
@@ -3199,12 +3256,8 @@ pub(crate) mod tests {
 		assert_eq!(goal_of(&core, &id).state, crate::GoalState::Active);
 		assert_eq!(budgeted(&core, NOVEMBER, &category), 50_000);
 
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: Some(destination.clone()),
-			also_move_later: true,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, Some(destination.clone()), true))
+			.unwrap();
 		assert!(goal_of(&core, &id).later_budget.is_empty());
 		assert_eq!(budgeted(&core, DECEMBER, &category), 0);
 		let december_note = data(&core).notes["budget-2026-12"]
@@ -3239,12 +3292,7 @@ pub(crate) mod tests {
 				.unwrap()
 		};
 		on("2027-03-10");
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, None, false)).unwrap();
 		let row = |id: &str, account: &str, amount: i64| veritas_domain::Transaction {
 			id: veritas_domain::TransactionId::new(id),
 			account: veritas_domain::AccountId::new(account),
@@ -3300,12 +3348,7 @@ pub(crate) mod tests {
 				.unwrap()
 		};
 		on("2027-03-10");
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, None, false)).unwrap();
 		assert_eq!(on("2027-03-10").closed_month, Some(march));
 		let buy = |date: &str, amount: i64| {
 			let mut draft = typed(&checking, amount);
@@ -3381,15 +3424,13 @@ pub(crate) mod tests {
 		budget(&core, NOVEMBER, &category, -2_000);
 		let (_, today) = this_month();
 		let to_budget = core.budget_month(NOVEMBER, &today).unwrap().to_budget;
-		let preview = core.goal_close_preview(&id, &None, &today).unwrap();
-		assert_eq!(preview.leftover, -2_000);
-		assert_eq!(preview.destination_available_after, to_budget - 2_000);
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		})
-		.unwrap();
+		let preview = close_preview(&core, &id, None);
+		assert_eq!(preview.split.balance, -2_000);
+		assert_eq!(
+			preview.split.rows[0].change.as_ref().unwrap().after,
+			to_budget - 2_000
+		);
+		core.perform(close_goal(&core, &id, None, false)).unwrap();
 		assert_eq!(goal_of(&core, &id).available, 0);
 		assert_eq!(
 			core.budget_month(NOVEMBER, &today).unwrap().to_budget,
@@ -3411,12 +3452,7 @@ pub(crate) mod tests {
 		));
 		budget(&core, NOVEMBER, &category, 50_000);
 		assert_eq!(goal_of(&core, &id).state, crate::GoalState::Reached);
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, None, false)).unwrap();
 		assert!(
 			matches!(
 				core.perform(Command::RetargetGoal {
@@ -3485,12 +3521,8 @@ pub(crate) mod tests {
 		let category = goal_of(&core, &id).category_id;
 		let destination = other_envelope(&core, &category);
 		budget(&core, NOVEMBER, &category, 50_000);
-		core.perform(Command::CloseGoal {
-			goal_id: id,
-			release_to_category_id: Some(destination.clone()),
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, Some(destination.clone()), false))
+			.unwrap();
 		let (_, today) = this_month();
 		let ours = core.budget_month(NOVEMBER, &today).unwrap();
 		let zip = scratch.0.join("Goals.zip");
@@ -4534,12 +4566,7 @@ pub(crate) mod tests {
 		let (_scratch, core) = imported("goal-kind");
 		let id = new_goal(&core, "New laptop", 50_000, None);
 		let category = veritas_domain::CategoryId::new(goal_of(&core, &id).category_id.as_str());
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, None, false)).unwrap();
 		let set_kind = |kind| {
 			core.call(|session| {
 				let write = veritas_engine::category_kinds::set_category_kind(
