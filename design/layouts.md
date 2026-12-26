@@ -734,7 +734,7 @@ For a problem where going on could lose work. It fills that budget's window, sid
 - Solid `surface-window`, content centered, top-weighted (40% above, 60% below). No scrim, blur or glass, and the page behind isn't drawn.
 - The safe and at-risk lines are facts from the core: the time of the last good save and how many changes came after it. If the core can't say, the line says so.
 - The primary never throws anything away. A choice that discards one side opens a danger confirm on top.
-- No × and no Esc, since either would leave the problem. Close Budget is the way out that decides nothing; when unsaved work would go with it, it confirms first.
+- No × and no Esc, since either would leave the problem. Close Budget is the way out that decides nothing; when unsaved work would go with it, or the file is deleted, it confirms first.
 - If the problem clears by itself (the disk comes back), it doesn't vanish: the title and symbol change to success and the primary becomes Continue.
 - Backup failures, read-only budgets and a damaged budget opened read-only stay notices: nothing the person does next can lose data.
 - Arrives with `overlay` as a cross-fade, no rise. Reduce Motion: the same over `fast`. VoiceOver announces the title at once and treats it as modal; focus starts on the primary. Return is the primary.
