@@ -76,6 +76,18 @@ struct MagicMoneyPageTests {
 		}
 	}
 
+	@Test func onlyADoubleClicksSecondClickIsARepeat() throws {
+		func click(_ count: Int) throws -> NSEvent {
+			try #require(NSEvent.mouseEvent(with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 100, windowNumber: 0, context: nil, eventNumber: 0, clickCount: count, pressure: 0))
+		}
+		let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 100, windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+		#expect(MagicMoneyScreen.isRepeatClick(try click(2), now: 100.01))
+		#expect(!MagicMoneyScreen.isRepeatClick(try click(1), now: 100.01))
+		#expect(!MagicMoneyScreen.isRepeatClick(try click(2), now: 110), "a later VoiceOver press isn't that click")
+		#expect(!MagicMoneyScreen.isRepeatClick(key, now: 100.01))
+		#expect(!MagicMoneyScreen.isRepeatClick(nil))
+	}
+
 	/// AGENTS.md's glossary: Suggestions are approved or dismissed.
 	@Test func aSuggestionIsApprovedOrDismissedNeverDeclined() {
 		#expect(ProposalWords.state(.rejected) == "Dismissed")
