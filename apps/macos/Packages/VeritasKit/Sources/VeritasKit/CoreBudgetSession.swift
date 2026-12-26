@@ -624,6 +624,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gatedCancellable { try await session.dashboards(today: today, cancel: $0) }
 	}
 
+	func accountTotals(today: String) async throws -> AccountTotals {
+		let session = session
+		return try await gatedCancellable { try await session.accountTotals(today: today, cancel: $0) }
+	}
+
 	func accounts() async throws -> AccountList {
 		let session = session
 		return try await gated { try session.accounts() }

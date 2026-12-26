@@ -8,6 +8,7 @@ import VeritasCore
 @Observable
 public final class AccountsModel {
 	public private(set) var list: AccountList?
+	public private(set) var totals: AccountTotals?
 	/// Off-budget accounts the core treats as loans, with their terms (R-DEBT-1).
 	public private(set) var loans: [String: LoanTerms] = [:]
 	/// The confirm ST-11.6 asks for before an account changes side. Nothing is
@@ -25,6 +26,8 @@ public final class AccountsModel {
 
 	public func load() async {
 		if let list = await workspace.report({ try await $0.accounts() }) { self.list = list }
+		let today = WorkspaceModel.today()
+		if let totals = await workspace.report({ try await $0.accountTotals(today: today) }) { self.totals = totals }
 		guard workspace.canPlanTransfers else { return }
 		var found: [String: LoanTerms] = [:]
 		for account in offBudget {

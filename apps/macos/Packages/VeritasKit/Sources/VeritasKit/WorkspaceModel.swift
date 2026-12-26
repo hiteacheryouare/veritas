@@ -1062,6 +1062,7 @@ public final class WorkspaceModel {
 	/// Onboarding's experience answer decides how much help the screens show.
 	public func rememberExperience(_ level: ExperienceLevel) {
 		hints?.experienceLevel = level
+		DetailsKind.forgetChoices()
 	}
 
 	private func startOnboarding(_ entry: OnboardingFlow.Entry) {

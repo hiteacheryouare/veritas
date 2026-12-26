@@ -126,6 +126,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - States: loading holds the card's height with the figures blank; no data shows the label with the core's reason in place of the figure, never a zero it didn't compute; failed is the page's error state.
 - A changed figure cross-fades (`motion.md`, Numbers and values). Increase Contrast and Reduce Transparency as for any card.
 - VoiceOver: each figure is one element, "label, figure, note", in reading order, inside a group named for the page.
+- In code: `PageSummary("Accounts", .even([SummaryFigure(…)]))`, with a trailing closure for its `Details`. `PageScaffold` puts it, the explainer and the sections in order. `CollapsedLane` is the section-level form of `Details`. All four are in `VeritasMacUI/Components`.
 
 ## Details
 

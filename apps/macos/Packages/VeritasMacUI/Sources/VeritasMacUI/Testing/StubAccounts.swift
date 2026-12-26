@@ -145,6 +145,15 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { AccountList(accounts: accounts.filter { !$0.closed } + accounts.filter(\.closed), groups: []) }
 	}
 
+	func totals() -> AccountTotals {
+		let every = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
+		return AccountTotals(
+			onBudget: registerTotals(.onBudget, filter: every).balance,
+			offBudget: registerTotals(.offBudget, filter: every).balance,
+			netWorth: registerTotals(.all, filter: every).balance
+		)
+	}
+
 	func receive(_ account: AccountDetail) {
 		lock.withLock { accounts.append(account) }
 	}

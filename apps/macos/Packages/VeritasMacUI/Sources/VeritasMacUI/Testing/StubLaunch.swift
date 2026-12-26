@@ -736,6 +736,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func accounts() async throws -> AccountList { accountStore.list() }
+	func accountTotals(today _: String) async throws -> AccountTotals { accountStore.totals() }
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage {
 		accountStore.register(scope, filter: filter, sort: sort, offset: offset, limit: limit)
 	}

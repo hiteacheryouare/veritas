@@ -278,6 +278,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 
 	/// Every account with its balances, and the account groups (R-ACC-1).
 	func accounts() async throws -> AccountList
+	/// The open accounts on and off budget, and net worth on `today` (ST-12.2, ST-2).
+	func accountTotals(today: String) async throws -> AccountTotals
 	/// One page of a register, in the session's order (R-ACC-2, R-PERF-3).
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage
 	/// The register header's Balance, Cleared and Uncleared for a scope, and the filter's sum while one is set (ST-12).
