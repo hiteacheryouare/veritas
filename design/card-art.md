@@ -111,7 +111,7 @@ Stored as `id` and the colorway's place in its list. Neither changes once shippe
 | `lattice` | Lattice | Foil, Paper, Brass | Eight ribbons woven into the Lattice & Company rosette, on its house pattern | A star in the middle |
 | `double` | Twice over | Sky and field, Dusk, Slate | Broken rings around a horizon | Four small planets on the rings |
 | `sediment` | Deep time | Basalt, Sandstone, Blue schist | Fine lines folded over each other like rock | A fossil |
-| `eureka` | Eureka | Teal, Rosewood, Steel | Brushed metal and a spun dial | A light bulb |
+| `eureka` | Eureka | Teal, Rosewood, Steel | Brushed metal and a spun disc, gold on the teal | A light bulb |
 | `beads` | Living silver | Bluing, Molten, Mint | Beads of liquid metal | They are planets, on their orbits |
 | `canyon` | Pay dirt | Red rock, Blue hour, Moss | A canyon with a thin gold river | A tent and a campfire |
 | `leaded` | Leaded glass | Ruby, Lapis, Bottle | Big slanting panes | Light behind the glass |

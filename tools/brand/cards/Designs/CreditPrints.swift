@@ -138,8 +138,8 @@ enum CreditPrintCards {
 
 	/// A sheet of brushed metal and a spun dial. The idea arrives after dark.
 	static let eureka = CardDesign("eureka", "Eureka", .credit, focus: (590, 190, 1.7), [
-		CardColorway("Teal", ground: 0x2f8f94, shade: 0x1f7379, line: 0x8fd8d6, ink: 0x0a3236, light: 0xf2fffd, main: 0xf08a3c, second: 0xc85f1c, third: 0xffc78a, glow: 0xffe27a, spark: 0xffb46b),
-		CardColorway("Rosewood", ground: 0xb45f78, shade: 0x964860, line: 0xf0b8c6, ink: 0x3f1422, light: 0xfff6f8, main: 0xe9c274, second: 0xb98a34, third: 0xfff0c4, glow: 0xffe27a, spark: 0xffb8d8),
+		CardColorway("Teal", ground: 0x2f8f94, shade: 0x1f7379, line: 0x8fd8d6, ink: 0x0a3236, light: 0xf2fffd, main: 0xedc85f, second: 0xb0842a, third: 0xfff2c2, glow: 0xffe27a, spark: 0xffe0a0),
+		CardColorway("Rosewood", ground: 0xb45f78, shade: 0x964860, line: 0xf0b8c6, ink: 0x3f1422, light: 0xfff6f8, main: 0xd3d8de, second: 0x858f9b, third: 0xffffff, glow: 0xffe27a, spark: 0xffb8d8),
 		CardColorway("Steel", ground: 0x8b99a6, shade: 0x71808d, line: 0xd9e4ec, ink: 0x222c35, light: 0xffffff, main: 0x3f7fc0, second: 0x265a92, third: 0xb4dbff, glow: 0xffe27a, spark: 0x8ad8ff)
 	]) { p, c in
 		p.paper(c.ground)
