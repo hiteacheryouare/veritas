@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+import VeritasKit
 @testable import VeritasMacUI
 
 /// The app's own window on the stub: the real `WorkspaceWindow` in a real
