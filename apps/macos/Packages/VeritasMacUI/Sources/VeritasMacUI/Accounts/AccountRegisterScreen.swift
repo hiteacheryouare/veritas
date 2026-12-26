@@ -152,7 +152,7 @@ struct AccountRegisterScreen: View {
 				if values.status?.eligible == true {
 					ValueStrip(model: values) { isShowingValueHistory = true }
 				}
-				if !isEmpty, let plotHeight = room.plotHeight {
+				if !isEmpty, register.hasGraph, let plotHeight = room.plotHeight {
 					BalanceGraphCard(
 						register: register, height: plotHeight, isLiability: workspace.overview?.isLiability(accountID) ?? false,
 						marked: values.markedDates, mutedAfter: values.status?.overdue == true ? values.status?.latestDate : nil

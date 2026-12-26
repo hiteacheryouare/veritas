@@ -354,7 +354,7 @@ Same header as a single account's register: balance summary, then the balance gr
 - The line is the sum of the included accounts' end-of-day balances, split at zero with the account page's colors (green above; below zero red for on budget, neutral ink for off budget, which mixes liabilities in).
 - The balance is a `lead` summary and the graph a card under it, `space-4` apart. The date menu, search field and filters are one row over the table.
 - The graph gives way so the rows don't: a page 720 or taller draws it 120 high, 600 to 719 draws it 72, and under 600 the card goes. The menu and the figures stay at every height.
-- With All dates chosen the list shows everything and the graph the last 30 days, whose dates it prints.
+- With All dates chosen the list shows everything. The graph runs from the first row dated today or earlier to today, and prints those dates (ST-9.8). Later rows count only in the header's balance. When the first row is dated today, or every row is later, there is no graph card.
 - Space for the header is reserved on the first frame, so the table never jumps.
 
 ## 7. Menu bar

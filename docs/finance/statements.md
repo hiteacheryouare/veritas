@@ -266,6 +266,8 @@ Examples (made-up):
 | G-9 Closed card | closed, kind Liability, 0 | Credit, flagged closed |
 | G-10 Zero-balance new account | on-budget, kind unset, 0, no loan fields | Cash |
 
+- **ST-9.8 The register graph with All dates (Fred, 2026-12-26).** It applies to every register scope that has a graph. With All dates chosen the graph starts at the earliest date, today or earlier, among exactly the rows the scope's balance sums (live, no split parents, same scope, ST-12.2), and ends today. The core returns that date, or nothing when there is no such row. Rows dated after today are left off the graph and count only in the header balance (ST-12.4). The graph is shown only when that date is before today: an account whose rows are all dated today or later, a single row dated today included, shows no graph and requests no history. The change figure stays as ST-9.7 has it, over the range the graph shows, so its `first` is the balance at the end of the earliest date. Example, in cents, made up, today 2026-12-26: +100000 on 2026-03-04, -25000 on 2026-06-10 and -5000 on 2027-01-05. The graph runs from 2026-03-04, at 100000, to 2026-12-26, at 75000, the change reads "-25.0%" since 2026-03-04, and the header balance is 70000. With only the 2027-01-05 row there is no graph and the balance is -5000.
+
 ## ST-10 Report copy and labels (WS-MAC-REPORTS)
 
 Approved by Ryan on 2026-11-13. Where a mockup and this file differ on wording, the mockup wins on copy and this file wins on numbers. Amounts follow CLS-12: every currency has one scale, so a stored integer is divided by 100 and shown at the currency's places, rounded at display only. A 0-place budget's report screens stay off until the oracle reproduces CLS-12.21 (CLS-12.22).
