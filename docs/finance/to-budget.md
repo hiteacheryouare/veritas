@@ -222,7 +222,7 @@ Closing an envelope shares out what it holds, then archives it. Archiving on its
 - **TB-13.4** **`L` is 0: no rows.** Nothing is moved in `M`, no place has to be chosen, and Close is enabled at once. Later months can still hold budget, and TB-13.8 covers it.
 - **TB-13.5** **The end state.** After the command the envelope's `available` in `M` is exactly 0. Its budgeted amount in `M` may be negative, which Actual allows (GOAL-2).
 - **TB-13.6** **Warn, don't block.** The preview gives each place's figure before and after. It says when a source ends below 0 or falls further below, and when To Budget ends below 0. A destination that is still overspent after its row says so too. The person decides (GOAL-3, GOAL-8). Nothing is clamped, because a clamp would leave the envelope short of 0.
-- **TB-13.7** **Filling the rows.** When `L` isn't 0, the sheet starts with one row holding all of `L`, and no place chosen. "Split evenly" gives each of `n` rows `floor(|L| / n)`, and the first `|L| mod n` rows get one cent more. The core does that division. The sheet always shows how much is still unassigned, and Close is disabled until it is 0.
+- **TB-13.7** **Filling the rows.** When `L` isn't 0, the sheet opens with one row holding all of `|L|` and To Budget chosen, so Close is enabled at once. The person can change the place or split from there. It opens the same way when `L` is below 0, with To Budget as the source, and TB-13.6's warning shows from the start when that leaves To Budget below 0. A row the person adds has no place until they choose one. "Split evenly" gives each of `n` rows `floor(|L| / n)`, and the first `|L| mod n` rows get one cent more. The core does that division. The sheet always shows how much is still unassigned, and Close is disabled until it is 0 and every row has a place.
 - **TB-13.8** **Later months.** Budget already set in later months stays in the closed envelope unless the person moves it. The sheet states the total and the number of months with an amount other than 0 (GOAL-10's line). One option, off by default, moves it all to **one** place:
   - with one row, the default place is that row's;
   - with no rows (`L` is 0), the default is To Budget;
@@ -244,8 +244,8 @@ Closing an envelope shares out what it holds, then archives it. Archiving on its
 
 ### Worked examples (cents, `M` = 2026-12)
 
-- **CE-1 Three places.** Hobbies: 9000 carried in, 5000 budgeted, -2000 spent, so `L` = **12000**. Rows: Groceries 7000, Gifts 3000, To Budget 2000. Hobbies budgeted 5000 - 12000 = **-7000**, available 9000 - 7000 - 2000 = **0**. Groceries and Gifts budgeted rise by 7000 and 3000. To Budget rises by exactly **2000**. Three movement notes. No transaction changes.
-- **CE-2 A shortfall from two places.** Hobbies budgeted 2000, `L` = **-6500**. Rows: Dining 4000, To Budget 2500. Hobbies budgeted **8500**, available **0**. Dining available 9000 to **5000**. To Budget 1000 to **-1500**: the preview warns that it ends 1500 overbudgeted, and the command still runs.
+- **CE-1 Three places.** Hobbies: 9000 carried in, 5000 budgeted, -2000 spent, so `L` = **12000**. The sheet opens with one row, To Budget 12000. The person splits it into Groceries 7000, Gifts 3000, To Budget 2000. Hobbies budgeted 5000 - 12000 = **-7000**, available 9000 - 7000 - 2000 = **0**. Groceries and Gifts budgeted rise by 7000 and 3000. To Budget rises by exactly **2000**. Three movement notes. No transaction changes.
+- **CE-2 A shortfall from two places.** Hobbies budgeted 2000, `L` = **-6500**. The sheet opens with one row, To Budget 6500, and To Budget holds 1000, so it already warns of 5500 overbudgeted. The person splits it into Dining 4000, To Budget 2500. Hobbies budgeted **8500**, available **0**. Dining available 9000 to **5000**. To Budget 1000 to **-1500**: the preview warns that it ends 1500 overbudgeted, and the command still runs.
 - **CE-3 Split evenly.** `L` = 10000 over 3 rows: **3334, 3333, 3333**.
 - **CE-4 Doesn't add up.** `L` = 12000, rows 7000 and 3000: refused, nothing written. The same when a -500 purchase arrives while the sheet is open and the rows still sum to 12000 against `L` = 11500.
 - **CE-5 Overspending that carries.** November ended at -3000. December: budgeted 1000, spent -500.
@@ -261,6 +261,9 @@ Closing an envelope shares out what it holds, then archives it. Archiving on its
 - **CE-11 Nothing left now, budget later.** `L` = 0, with 5000 budgeted in January and 5000 in February. Archive opens the sheet with no rows. It says 10000 in 2 later months, and Close is enabled.
   - Option off: archived, no cell and no note written. January's available is **5000** and February's **10000**, in the archived envelope.
   - Option on, default place To Budget: both cells become 0. January's To Budget rises by **5000** and February's by 5000 + 5000 = **10000**. December's doesn't change. One movement note in each later month.
+- **CE-12 Closed as it opens.** Nothing is changed on the sheet.
+  - CE-1's envelope: Hobbies budgeted 5000 to **-7000**, available **0**. To Budget rises by **12000**. One movement note.
+  - CE-2's envelope: Hobbies budgeted 2000 to **8500**, available **0**. To Budget 1000 to **-5500**. The preview warns that it ends 5500 overbudgeted, and the command still runs.
 
 ### Contract
 

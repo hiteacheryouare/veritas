@@ -243,7 +243,7 @@ The sidebar's Cash, Credit, Investments & Other assets and Loans are Veritas's p
   3. Kind unset and the balance as of today is below zero: liability.
   4. Otherwise: asset.
 
-  This is the one liability test. The sidebar, the account type (ST-11), the loan features (Loan details, the payment flow, forecast loan payments, FC-2), the zero-balance side in ST-2 and the upgrade wizard (MIG-5.2, MIG-11) all call it. None keeps its own. A loan, in these specs, is an off-budget account that this test places as a liability.
+  This is the one liability test. The sidebar, the account type (ST-11), the loan features (Loan details, the payment flow, forecast loan payments, FC-2), the zero-balance side in ST-2 and the upgrade wizard (MIG-5.2, MIG-11) all call it. None keeps its own. The Debt paydown card runs it for a past day, with rule 3 reading that day's balance (report-cards.md RC-6.10). A loan, in these specs, is an off-budget account that this test places as a liability.
 - **ST-9.2 Group.** On-budget asset: Cash. On-budget liability: Credit. Off-budget asset: Investments & Other assets (D61), which holds investments, retirement accounts, property and every other off-budget asset. Off-budget liability: Loans. The on-budget flag is Actual's `offbudget` flag (CLS-1). An on-budget savings account is Cash.
 - **ST-9.3 Stability.** Placement uses the balance only in rule 3 of ST-9.1. An account with kind set, or with loan fields, never changes group when its balance crosses zero.
 - **ST-9.4 Closed and deleted.** A closed account stays in its group, flagged closed. A tombstoned account with no live rows and no valuations is omitted. A tombstoned account with live rows or any valuation follows ST-2 (labeled `deleted`, history kept).
