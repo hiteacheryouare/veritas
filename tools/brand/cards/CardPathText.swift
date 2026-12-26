@@ -22,6 +22,10 @@ enum CardPathText {
 				if bytes[i] == 46 { dotted = true }
 				i += 1
 			}
+			if i + 1 < bytes.count, bytes[i] == 101, bytes[i + 1] == 45 || (48...57).contains(bytes[i + 1]) {
+				i += 2
+				while i < bytes.count, (48...57).contains(bytes[i]) { i += 1 }
+			}
 			guard let v = Double(String(decoding: bytes[from..<i], as: UTF8.self)) else { fatalError("card path: \(text)") }
 			return v
 		}

@@ -454,7 +454,7 @@ enum FunAndHobbiesCards {
 		p.line("M400 252L290 266M400 300L290 280", c.ink, 3, dash: [4, 3])
 		p.at(526, 168) {
 			if p.isDark {
-				p.fill("M0 -8L330 -64V74L0 8Z", c.glow, 0.1); p.fill("M0 -8L330 -34V46L0 8Z", c.glow, 0.14); p.fill("M0 -7L230 -12V24L0 7Z", c.glow, 0.2)
+				p.fill("M0 -8L330 -64V74L0 8Z", c.glow, 0.1); p.fill("M0 -8L330 -34V46L0 8Z", c.glow, 0.14); p.fill("M0 -7L330 -14V26L0 7Z", c.glow, 0.16)
 			}
 			p.rect(-18, -10, 24, 20, c.ink, corner: 5)
 			p.disc(4, 0, 9, c.light); p.glowFill(oval(4, 0, 9, 9), c.glow, reach: 18)
@@ -516,10 +516,12 @@ enum FunAndHobbiesCards {
 		}
 		p.disc(790, 330, 36, c.second); p.engraveBall(790, 330, 36, c.ink, gap: 5.5, 0.6); p.disc(780, 322, 7, c.ink, 0.25); p.disc(800, 338, 5, c.ink, 0.25)
 		guard p.isDark else { return }
-		let outline: [(CGFloat, CGFloat)] = [(560, 262), (596, 250), (634, 256), (664, 280), (668, 322), (640, 350), (604, 348), (574, 322)]
-		p.line(poly(outline.map { CGPoint(x: $0.0, y: $0.1) }), c.spark, 1.6, 0.55)
-		p.line("M596 250L586 228L612 252M634 256L652 238L660 274M604 300L630 304M617 304V320", c.spark, 1.6, 0.55)
-		let extra: [(CGFloat, CGFloat)] = [(586, 228), (652, 238), (604, 300), (630, 304), (617, 320)]
-		for q in outline + extra { p.glowFill(oval(q.0, q.1, 3.6, 3.6), c.spark, reach: 6) }
+		p.at(-516, -204) {
+			let outline: [(CGFloat, CGFloat)] = [(560, 262), (596, 250), (634, 256), (664, 280), (668, 322), (640, 350), (604, 348), (574, 322)]
+			p.line(poly(outline.map { CGPoint(x: $0.0, y: $0.1) }), c.spark, 1.6, 0.55)
+			p.line("M596 250L586 228L612 252M634 256L652 238L660 274M604 300L630 304M617 304V320", c.spark, 1.6, 0.55)
+			let extra: [(CGFloat, CGFloat)] = [(586, 228), (652, 238), (604, 300), (630, 304), (617, 320)]
+			for q in outline + extra { p.glowFill(oval(q.0, q.1, 3.6, 3.6), c.spark, reach: 6) }
+		}
 	}
 }
