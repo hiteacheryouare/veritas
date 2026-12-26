@@ -1799,10 +1799,10 @@ fn preview(
 			y: card.y,
 			width: card.width,
 			height: card.height,
-			content: WidgetContent::OwnCard(card),
+			content: WidgetContent::OwnCard(card.clone()),
 		};
 		let view = problem(widget_view(inputs, &widget, true))?;
-		return Ok(own_widget(budget, &widget, view));
+		return Ok(own_widget(budget, &widget, &card, view));
 	}
 	let known = WidgetType::parse(kind);
 	let (width, height) = known.map_or((1, 1), WidgetType::minimum_size);
@@ -1853,11 +1853,9 @@ fn preview(
 fn own_widget(
 	budget: &BudgetData,
 	widget: &reports::DashboardWidget,
+	card: &ReportCard,
 	view: WidgetView,
 ) -> DashboardWidget {
-	let WidgetContent::OwnCard(card) = &widget.content else {
-		unreachable!("only called for a card of ours")
-	};
 	let (min_width, min_height) = reports::own_card_minimum_size(card.kind);
 	DashboardWidget {
 		id: widget.id.to_string(),
@@ -1968,8 +1966,8 @@ fn dashboards(inputs: &Inputs) -> Result<Vec<DashboardPage>, CoreError> {
 			let view = views
 				.next()
 				.ok_or_else(|| CoreError::Internal("a widget's view went missing".to_owned()))?;
-			if let WidgetContent::OwnCard(_) = &widget.content {
-				widgets.push(own_widget(budget, widget, view));
+			if let WidgetContent::OwnCard(card) = &widget.content {
+				widgets.push(own_widget(budget, widget, card, view));
 				continue;
 			}
 			let stored = budget.widgets.get(&widget.id);
@@ -2030,7 +2028,15 @@ pub(crate) fn add_widget(
 		frame,
 		&settings(budget, config, &WidgetSettings::default())?,
 	)?;
-	Ok(vec![row])
+	let mut rows = reports::make_room_above(
+		budget,
+		&DashboardPageId::new(page_id),
+		None,
+		frame.1,
+		frame.3,
+	)?;
+	rows.push(row);
+	Ok(rows)
 }
 
 pub(crate) fn set_widget_config(
@@ -2059,8 +2065,8 @@ pub(crate) fn place_widget(
 	}
 	let widget = reports::live_widget(budget, widget_id)?;
 	let mut rows = if y < 0 {
-		let room = y.checked_neg().ok_or(CoreError::Overflow)?;
-		reports::make_room_above(budget, widget_id, room)?
+		let page = reports::page_of_card(budget, widget_id)?;
+		reports::make_room_above(budget, &page, Some(widget_id), y, height)?
 	} else {
 		Vec::new()
 	};

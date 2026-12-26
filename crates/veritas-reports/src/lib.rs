@@ -45,8 +45,8 @@ pub use net_profit::{
 };
 pub use own_cards::{
 	add_own_card, duplicate_card, live_own_card, make_room_above, move_card_to_page,
-	own_card_minimum_size, own_card_type, own_card_with, own_cards, parse_own_card_type,
-	place_own_card, remove_own_card, set_own_card,
+	own_card_minimum_size, own_card_type, own_card_with, own_cards, page_of_card,
+	parse_own_card_type, place_own_card, remove_own_card, set_own_card,
 };
 pub use period::{Period, months};
 pub use placement::{Placement, PlacementRule, placement};

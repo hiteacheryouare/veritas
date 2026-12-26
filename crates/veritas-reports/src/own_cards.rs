@@ -189,35 +189,50 @@ pub fn remove_own_card(card: ReportCard) -> Vec<Row> {
 	})]
 }
 
-/// Actual's grid starts at row 0, so a card of Actual's dragged above that
-/// moves everything on its page down instead: every card keeps its place
-/// beside the others.
-pub fn make_room_above(budget: &BudgetData, moved: &str, rows: i64) -> Result<Vec<Row>, CoreError> {
+/// Actual's grid starts at row 0, so a card of Actual's put above that on
+/// `page` moves the page's other cards down instead, and everything keeps its
+/// place. The card goes in at row 0 with these rows. Past the top card there
+/// is nothing left to go above, and with no card above row 0 nothing moves.
+pub fn make_room_above(
+	budget: &BudgetData,
+	page: &DashboardPageId,
+	moved: Option<&str>,
+	y: i64,
+	height: i64,
+) -> Result<Vec<Row>, CoreError> {
 	let pages = dashboards(budget)?;
-	let Some(page) = pages.iter().find(|page| {
-		page.widgets
-			.iter()
-			.any(|widget| widget.id.as_str() == moved)
-	}) else {
-		return Ok(Vec::new());
-	};
-	let mut shifted = Vec::new();
-	for widget in page
-		.widgets
+	let others: Vec<_> = pages
 		.iter()
-		.filter(|widget| widget.id.as_str() != moved)
-	{
-		let y = widget.y.checked_add(rows).ok_or(CoreError::Overflow)?;
-		if let WidgetContent::OwnCard(card) = &widget.content {
-			shifted.push(row(ReportCard { y, ..card.clone() }));
-		} else if let Some(stored) = budget.widgets.get(&widget.id) {
-			shifted.push(Row::Widget(Widget {
-				y: Some(y),
-				..stored.clone()
-			}));
-		}
+		.filter(|candidate| &candidate.id == page)
+		.flat_map(|page| &page.widgets)
+		.filter(|widget| Some(widget.id.as_str()) != moved)
+		.collect();
+	let top = others.iter().map(|widget| widget.y).min().unwrap_or(0);
+	if y >= 0 || top >= 0 {
+		return Ok(Vec::new());
 	}
-	Ok(shifted)
+	let room = y.max(top.saturating_sub(height.max(1))).saturating_neg();
+	others
+		.into_iter()
+		.map(|widget| {
+			let y = widget.y.checked_add(room).ok_or(CoreError::Overflow)?;
+			Ok(match &widget.content {
+				WidgetContent::OwnCard(card) => Some(row(ReportCard { y, ..card.clone() })),
+				_ => budget.widgets.get(&widget.id).map(|stored| {
+					Row::Widget(Widget {
+						y: Some(y),
+						..stored.clone()
+					})
+				}),
+			})
+		})
+		.filter_map(Result::transpose)
+		.collect()
+}
+
+/// The page the card is shown on.
+pub fn page_of_card(budget: &BudgetData, id: &str) -> Result<DashboardPageId, CoreError> {
+	Ok(page_of(&dashboards(budget)?, id)?.id.clone())
 }
 
 fn below(page: &Dashboard) -> i64 {

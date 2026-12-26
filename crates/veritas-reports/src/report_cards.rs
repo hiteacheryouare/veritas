@@ -127,7 +127,7 @@ fn into<'a>(rows: impl IntoIterator<Item = &'a ClassifiedRow>) -> Result<Line, C
 }
 
 fn largest_first<T>(lines: &mut [T], total: impl Fn(&T) -> Money) {
-	lines.sort_by(|a, b| total(b).cmp(&total(a)));
+	lines.sort_by_key(|line| std::cmp::Reverse(total(line)));
 }
 
 fn grouped<'a, K: Ord>(

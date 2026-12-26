@@ -1,6 +1,8 @@
 //! docs/finance/report-cards.md RC-12: the cases Veritas's own cards must
 //! get right, one per row of its tables.
 
+#![allow(clippy::unwrap_used, reason = "integration tests fail by panicking")]
+
 mod support;
 
 use support::*;

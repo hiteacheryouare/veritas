@@ -535,6 +535,7 @@ fn rewind_to_version(document: &Path, version: i64) {
 		"BEGIN;
 		{inbox}
 		DROP TABLE asset_valuations;
+		DROP TABLE report_cards;
 		ALTER TABLE bills RENAME TO schedule_meta;
 		CREATE TABLE tags_v1 (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, color TEXT, description TEXT, hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)), tombstone INTEGER NOT NULL CHECK (tombstone IN (0, 1))) STRICT;
 		INSERT INTO tags_v1 SELECT * FROM tags;
@@ -661,8 +662,8 @@ fn loading_an_older_document_moves_it_forward_with_its_goals_tags_and_loans() {
 	save(&session, &document);
 	assert_eq!(
 		schema_version(&document),
-		7,
-		"the next save writes schema 7"
+		9,
+		"the next save writes schema 9"
 	);
 	session.close().unwrap();
 }
@@ -802,7 +803,7 @@ fn values_saved_in_a_document_load_on_another_mac_with_the_same_balances() {
 	let document = scratch.join("Household.veritas");
 	save(&session, &document);
 	session.close().unwrap();
-	assert_eq!(schema_version(&document), 7);
+	assert_eq!(schema_version(&document), 9);
 
 	let other = block_on(Session::load_document(
 		text(&document),

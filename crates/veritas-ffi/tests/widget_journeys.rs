@@ -2268,6 +2268,16 @@ fn adding_and_moving_a_widget_clamp_its_frame_the_same_way() {
 			),
 			EntityKind::Widget,
 		);
+		let lands_on_the_grid = |id: &str| {
+			let pages = dashboards(&session, "2026-11-13");
+			let card = widget(&pages, id);
+			assert_eq!(
+				(card.x, card.y, card.width, card.height),
+				expected,
+				"{x}, {y}, {width}x{height}"
+			);
+		};
+		lands_on_the_grid(&added);
 		perform(
 			&session,
 			Command::PlaceWidget {
@@ -2278,15 +2288,7 @@ fn adding_and_moving_a_widget_clamp_its_frame_the_same_way() {
 				height,
 			},
 		);
-		let pages = dashboards(&session, "2026-11-13");
-		for id in [&added, &moved] {
-			let card = widget(&pages, id);
-			assert_eq!(
-				(card.x, card.y, card.width, card.height),
-				expected,
-				"{x}, {y}, {width}x{height}"
-			);
-		}
+		lands_on_the_grid(&moved);
 	}
 }
 

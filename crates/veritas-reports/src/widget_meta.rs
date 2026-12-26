@@ -1412,6 +1412,7 @@ mod tests {
 		move_page(&budget, id, before)
 			.unwrap()
 			.into_iter()
+			.filter(|row| !matches!(row, Row::ReportCard(_)))
 			.map(|row| match row {
 				Row::DashboardPage(page) => (page.id.to_string(), page.sort_order),
 				other => panic!("moved {other:?}"),
