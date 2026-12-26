@@ -1,12 +1,12 @@
 ---
-import { balanceStates, paycheckCents } from "../../data/maya.ts";
+import { balanceStates, paycheckCents } from "../../data/learn.ts";
 import { showCents } from "../../scripts/learn/cents.ts";
 
 const top = Math.max(...balanceStates.map((s) => s.assigned));
 const pct = (cents: number) => `${(cents / top) * 100}%`;
 const states = balanceStates.map((s) => {
   const left = paycheckCents - s.assigned;
-  return { ...s, left, note: left < 0 ? `Over by ${showCents(-left)}` : `Left to assign ${showCents(left)}`, tone: left === 0 ? "even" : left < 0 ? "over" : "under" };
+  return { ...s, left, leftText: showCents(left), tone: left === 0 ? "even" : left < 0 ? "over" : "under" };
 });
 ---
 
@@ -21,10 +21,10 @@ const states = balanceStates.map((s) => {
       </div>
       <p class="name">{s.label}</p>
       <p class="figures">{showCents(s.assigned)} assigned</p>
-      <p class="note">{s.note}</p>
+      <p class="note">Left to assign <span class="amount">{s.leftText}</span></p>
     </div>
   ))}
-  <p class="legend" aria-hidden="true"><span class="dash"></span>Paycheck, {showCents(paycheckCents)}</p>
+  <p class="legend" aria-hidden="true"><span class="dash"></span>Money you have, {showCents(paycheckCents)}</p>
 </div>
 
 <style lang="scss">
@@ -60,6 +60,7 @@ const states = balanceStates.map((s) => {
   .name { margin-top: 0.6rem; font-weight: 700; font-size: 1rem; }
   .figures { color: var(--doc-ink-soft); }
   .note { font-weight: 700; }
+  .amount { white-space: nowrap; }
   .even .note { color: var(--doc-good); }
   .over .note { color: var(--doc-bad); }
 
