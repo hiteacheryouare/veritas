@@ -104,7 +104,7 @@ public enum DocumentWords {
 			return "Close this budget with unsaved changes?"
 		}
 		public static func closeMessage(_ notice: DocumentNotice) -> String {
-			if case .deleted = notice { return "Once this window closes, we can't open this budget again, because its file is gone. A backup in your backup folder will still open, without the changes made after it." }
+			if case .deleted = notice { return "Once this budget closes, we can't open it again, because its file is gone. A backup in your backup folder will still open, without the changes made after it." }
 			return "Your changes stay in the copy we keep on this Mac, and we'll save them to the file the next time you open this budget. If the file is missing or in the Trash, you'll need to bring it back first."
 		}
 		public static let clearedTitle = "Saving works again"

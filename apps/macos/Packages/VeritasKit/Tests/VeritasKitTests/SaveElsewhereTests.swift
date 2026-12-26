@@ -193,11 +193,58 @@ struct SaveElsewhereTests {
 		await model.retrySave(quietly: true)
 		try #require(model.trouble?.isDeleted == true)
 
-		await model.openDocument(cabin)
-		await withKnownIssue("Opening a .veritas file closes the open budget first, even when this window is the only way to save it") {
-			let open = try await model.session?.accounts().accounts.map(\.name) ?? []
-			#expect(open.contains("Rainy day"))
-			#expect(model.trouble?.isDeleted == true)
+		let zip = scratch.appending(path: "Actual.zip")
+		let ways: [(String, @MainActor @Sendable () async -> Void)] = [
+			("Finder and Open Other", { await model.openDocument(cabin) }),
+			("Open Budget and Open Recent", { await model.openListedBudget(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
+			("the switcher", { await model.switchTo(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
+			("a copy", { await model.openAsCopy(PendingCopy(document: cabin, original: "Cabin")) }),
+			("one another Mac has open", { await model.openLeased(PendingLease(document: cabin, device: "Test Mac 2", since: .now), mode: .readOnly) }),
+			("From Actual", { await model.importActualZip(zip) }),
+			("From YNAB", { await model.createYnabBudget(name: "Cabin 2", request: ExperienceQuestionTests.ynab) }),
+			("a new budget", { await model.createBudget(Self.named("Cabin 3")) })
+		]
+		for (way, open) in ways {
+			let opening = Task { await open() }
+			await eventually { model.isAskingToReplaceDeleted }
+			#expect(model.isAskingToReplaceDeleted, "\(way) asks first")
+			model.answerReplacingDeleted(false)
+			await opening.value
+			let names = try await model.session?.accounts().accounts.map(\.name) ?? []
+			#expect(names.contains("Rainy day"), "\(way): Cancel keeps it open")
+			#expect(model.trouble?.isDeleted == true && model.phase == .open && model.alert == nil, "\(way)")
+		}
+
+		let opening = Task { await model.openDocument(cabin) }
+		await eventually { model.isAskingToReplaceDeleted }
+		model.answerReplacingDeleted(true)
+		await opening.value
+		#expect(try await model.session?.accounts().accounts.map(\.name) == ["Cottage fund"], "Close Budget opens the other one")
+		#expect(model.trouble == nil && !model.isAskingToReplaceDeleted)
+		await model.closeBudget()
+	}
+
+	@MainActor
+	@Test func agreeingOnceIsEnoughForANewBudgetAndTheNextDeletedOneAsksAgain() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (model, _, binned) = try await budgetInTheTrash()
+		// The window hasn't looked since the Trash was emptied.
+		try FileManager.default.removeItem(at: binned)
+		for name in ["Cabin", "Boat"] {
+			let making = Task { await model.createBudget(Self.named(name)) }
+			await eventually { model.isAskingToReplaceDeleted }
+			#expect(model.isAskingToReplaceDeleted, "\(name)")
+			model.answerReplacingDeleted(true)
+			await making.value
+			#expect(!model.isAskingToReplaceDeleted && model.trouble == nil && model.overview?.name == name)
+			let file = try #require(model.overview?.document), gone = trash.appending(path: "\(name).veritas")
+			let session = try #require(model.session as? CoreBudgetSession)
+			_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+			try FileManager.default.moveItem(at: file, to: gone)
+			_ = await session.saveDocument()
+			await model.refresh()
+			#expect(model.trouble != nil)
+			try FileManager.default.removeItem(at: gone)
 		}
 		await model.closeBudget()
 	}

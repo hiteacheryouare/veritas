@@ -35,6 +35,14 @@ struct DocumentTroubleView: View {
 			ConfirmButton(Words.close) { Task { await model.closeBudget() } }
 				.accessibilityIdentifier("trouble.close.confirm")
 		}
+		.takeoverConfirm(
+			Words.closeTitle(trouble.notice),
+			isPresented: Binding(get: { model.isAskingToReplaceDeleted }, set: { if !$0 { model.answerReplacingDeleted(false) } }),
+			message: Words.closeMessage(trouble.notice), cancelTakesReturn: true
+		) {
+			ConfirmButton(Words.close) { model.answerReplacingDeleted(true) }
+				.accessibilityIdentifier("trouble.replace.confirm")
+		}
 		.windowDismissBehavior(trouble.isDeleted ? .disabled : .automatic)
 		.onAppear { isPrimaryFocused = true }
 		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
