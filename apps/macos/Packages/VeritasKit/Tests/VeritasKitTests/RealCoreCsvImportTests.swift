@@ -231,7 +231,8 @@ struct RealCoreCsvImportTests {
 			#expect(renamed.mapping.roles == saved.mapping.roles, "the roles stay as they were")
 
 			mappings.deleting = renamed
-			await mappings.confirmDelete()
+			mappings.deleting = nil
+			await mappings.confirmDelete(renamed)
 			#expect(mappings.mappings.isEmpty)
 			let after = try await budget.transactionRows()
 			#expect(after == before)

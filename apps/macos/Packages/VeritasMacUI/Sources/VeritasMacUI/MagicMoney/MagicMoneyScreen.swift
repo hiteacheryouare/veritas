@@ -81,11 +81,11 @@ struct MagicMoneyScreen: View {
 			item: $model.dismissalRequest,
 			title: { MagicMoneyWords.dismissAllQuestion($0.suggestions.count) },
 			message: { _ in MagicMoneyWords.dismissAllLine }
-		) { _ in
+		) { batch in
 			ConfirmButton(MagicMoneyWords.dismissAll) {
 				let document = workspace.overview?.document
 				Task {
-					let count = await model.confirmDismissal { offerUndo(ProposalWords.dismissedAll($0), step: $1, for: document) }
+					let count = await model.confirmDismissal(of: batch) { offerUndo(ProposalWords.dismissedAll($0), step: $1, for: document) }
 					if count == 0, model.problem != nil { showProblem() }
 				}
 			}
@@ -95,8 +95,8 @@ struct MagicMoneyScreen: View {
 			item: $model.removalRequest,
 			title: { _ in MagicMoneyWords.removeQuestion },
 			message: { _ in MagicMoneyWords.removeLine }
-		) { _ in
-			ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval() } }
+		) { summary in
+			ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval(of: summary) } }
 				.accessibilityIdentifier("suggestions.remove.confirm")
 		}
 		.task(id: workspace.changeCount) {
