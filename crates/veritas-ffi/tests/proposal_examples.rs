@@ -23,23 +23,24 @@ use veritas_ffi::{
 };
 
 const TODAY: &str = "2027-02-14";
-const NO_EFFECT: &str = "No effect on To Budget.";
-const PAST_MONTH: &str = "This changes a past month.";
-const LATER_MONTHS: &str = "Later months start from this month's result.";
-const LARGE_SHARE: &str = "At least 5% of this month's budget income.";
-const LARGE_KIND: &str = "Changes how this transaction counts.";
-const UNCHECKED: &str = "We couldn't check whether these amounts changed since the AI looked.";
-const NO_EFFECT_GOAL: &str = "No effect on To Budget. A goal does not assign money.";
-const NO_INCOME_BUDGET: &str = "Income categories have no budget to set.";
-const NO_INCOME_MOVE: &str = "Income categories have no budget to move.";
+const NO_EFFECT: &str = "To Budget stays the same.";
+const PAST_MONTH: &str = "This changes a month that's already over.";
+const LATER_MONTHS: &str = "Later months build on this one, so their figures can change too.";
+const LARGE_SHARE: &str =
+	"This is a large change, worth at least 5% of the income in the month's budget.";
+const LARGE_KIND: &str = "This changes how the transaction counts in your reports.";
+const UNCHECKED: &str = "The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.";
+const NO_EFFECT_GOAL: &str =
+	"To Budget stays the same, because a goal doesn't set money aside until you budget for it.";
+const NO_INCOME_BUDGET: &str = "Income envelopes don't have a budget, so there's nothing to set.";
+const NO_INCOME_MOVE: &str = "Income envelopes don't have a budget, so there's nothing to move.";
 const VALUE_UPDATE: &str = "This row is a value update. Change the account's value instead.";
 const OUTSIDE_BUDGET: &str =
-	"This row is in an account outside the budget. Its rows take no category.";
-const SPLIT_PARENT: &str = "Categorize the lines, not the total.";
-const FROM_TO_BUDGET_CHECK: &str =
-	"fromAvailable can't be checked when the money comes from To Budget. Use toBudget.";
-const TO_TO_BUDGET_CHECK: &str =
-	"toAvailable can't be checked when the money goes to To Budget. Use toBudget.";
+	"This transaction is in an off-budget account, so it can't have an envelope.";
+const SPLIT_PARENT: &str =
+	"This transaction is split, so the envelope has to go on one of its lines.";
+const FROM_TO_BUDGET_CHECK: &str = "To Budget isn't an envelope, so ask for this change again with toBudget instead of fromAvailable.";
+const TO_TO_BUDGET_CHECK: &str = "To Budget isn't an envelope, so ask for this change again with toBudget instead of toAvailable.";
 
 fn ym(year: i32, month: u32) -> Month {
 	Month { year, month }
@@ -401,7 +402,7 @@ fn e7_categorizing_a_january_row_without_rollover_moves_february_to_budget_by_th
 	assert!(card.approvable);
 	assert!(card.stale.is_empty());
 	assert_eq!(card.month, Some(ym(2027, 1)));
-	assert_eq!(pair(&card, "Dining", "Activity"), (-8_000, -14_000));
+	assert_eq!(pair(&card, "Dining", "Spent"), (8_000, 14_000));
 	assert_eq!(pair(&card, "Dining", "Available"), (2_000, -4_000));
 	assert_eq!(
 		card.to_budget,
@@ -411,7 +412,7 @@ fn e7_categorizing_a_january_row_without_rollover_moves_february_to_budget_by_th
 	assert_notes(&card, &[PAST_MONTH, LATER_MONTHS]);
 	assert_eq!(
 		card.warnings,
-		vec!["Leaves Dining overspent by $40.00.".to_owned()]
+		vec!["This leaves Dining overspent by $40.00 in January 2027.".to_owned()]
 	);
 
 	fixture.approve(&id, &card);
@@ -436,13 +437,13 @@ fn e8_the_same_row_with_rollover_on_leaves_to_budget_alone_in_both_months() {
 
 	assert_eq!(card.status, ProposalCardStatus::Ready);
 	assert!(card.approvable);
-	assert_eq!(pair(&card, "Dining", "Activity"), (-8_000, -14_000));
+	assert_eq!(pair(&card, "Dining", "Spent"), (8_000, 14_000));
 	assert_eq!(pair(&card, "Dining", "Available"), (2_000, -4_000));
 	assert!(card.to_budget.is_empty());
 	assert_notes(&card, &[NO_EFFECT, PAST_MONTH, LATER_MONTHS]);
 	assert_eq!(
 		card.warnings,
-		vec!["Leaves Dining overspent by $40.00.".to_owned()]
+		vec!["This leaves Dining overspent by $40.00 in January 2027.".to_owned()]
 	);
 
 	fixture.approve(&id, &card);
@@ -465,7 +466,13 @@ fn e9_categorizing_a_deposit_to_salary_raises_to_budget_and_is_large_for_both_re
 	assert_eq!(card.status, ProposalCardStatus::Ready);
 	assert!(card.approvable);
 	assert_eq!(card.counted_before.as_deref(), Some("spending"));
-	assert!(card.summary.ends_with("It will count as income."));
+	assert!(card.summary.ends_with(", so it will count as income."));
+	assert_eq!(pair(&card, "Salary", "Received"), (500_000, 800_000));
+	assert_eq!(
+		card.figures.len(),
+		1,
+		"an income envelope has nothing available and spends nothing"
+	);
 	assert_eq!(
 		card.to_budget,
 		vec![to_budget(ym(2027, 2), 27_000, 327_000)]
@@ -554,7 +561,7 @@ fn e3_overbudgeting_from_to_budget_warns_for_february_and_is_large() {
 	assert_eq!(card.to_budget, vec![to_budget(ym(2027, 2), 27_000, -3_000)]);
 	assert_eq!(
 		card.warnings,
-		vec!["Leaves To Budget overbudgeted by $30.00 in February 2027.".to_owned()]
+		vec!["This leaves To Budget $30.00 below zero in February 2027, so more is budgeted than you have.".to_owned()]
 	);
 	assert_eq!(card.large, vec![LARGE_SHARE.to_owned()]);
 }
@@ -699,8 +706,8 @@ fn e14_when_january_and_february_both_go_negative_each_gets_its_own_warning() {
 	assert_eq!(
 		card.warnings,
 		vec![
-			"Leaves To Budget overbudgeted by $270.00 in January 2027.".to_owned(),
-			"Leaves To Budget overbudgeted by $30.00 in February 2027.".to_owned()
+			"This leaves To Budget $270.00 below zero in January 2027, so more is budgeted than you have.".to_owned(),
+			"This leaves To Budget $30.00 below zero in February 2027, so more is budgeted than you have.".to_owned()
 		]
 	);
 	assert_notes(&card, &[PAST_MONTH, LATER_MONTHS, UNCHECKED]);
@@ -1047,10 +1054,10 @@ fn sc1_to_sc3_budget_sentences_carry_the_amounts_the_ends_and_the_month() {
 	assert_eq!(
 		summaries,
 		[
-			"Move $38.20 from Fun money to Dining in February.",
-			"Move $300.00 from To Budget to Dining in February.",
-			"Change what's budgeted for Groceries in February from $400.00 to $450.00.",
-			"Groceries already has $400.00 budgeted in February.",
+			"Move $38.20 from Fun money to Dining in the February budget.",
+			"Move $300.00 from To Budget to Dining in the February budget.",
+			"Raise the February budget for Groceries from $400.00 to $450.00.",
+			"The February budget for Groceries is already $400.00, so approving this changes nothing.",
 		]
 	);
 }
@@ -1078,13 +1085,19 @@ fn sc4_and_sc5_goal_sentences_name_only_what_changes() {
 	assert_eq!(
 		summaries,
 		[
-			"Add a goal called Japan trip for $1,500.00 by June 1, 2028.",
-			"Add a goal called Rainy day for $1,500.00, with no target date.",
+			"Add a goal called Japan trip, with a target of $1,500.00 by June 1, 2028.",
+			"Add a goal called Rainy day, with a target of $1,500.00 and no date to reach it by.",
 			"Raise the target for New car from $1,500.00 to $1,800.00.",
-			"Remove the target date for New car, June 1, 2028.",
+			"Remove the June 1, 2028 target date from New car.",
 			"Lower the target for New car from $1,500.00 to $1,000.00 and change its target date from June 1, 2028 to December 1.",
 		]
 	);
+	let after = |label: &str| {
+		let figure = cards[0].figures.iter().find(|figure| figure.label == label);
+		&figure.unwrap().after
+	};
+	assert_eq!(amount_of(after("Needed each month")), 8_824);
+	assert_eq!(text_of(after("Months left")), "17");
 	for card in &cards {
 		assert!(
 			!format!("{:?}", card.figures).contains("2028-06"),
@@ -1115,9 +1128,9 @@ fn sc6_a_rule_sentence_counts_what_it_leaves_out() {
 	assert_eq!(
 		summaries,
 		[
-			"When the payee is Payee 1, put new transactions in Groceries.",
-			"When the payee is Payee 1 and the note contains “a” and 3 more conditions are met, put new transactions in Groceries.",
-			"When the payee is Payee 1 or the note contains “a”, put new transactions in Groceries.",
+			"Add a rule that puts new transactions in the Groceries envelope when the payee is Payee 1.",
+			"Add a rule that puts new transactions in the Groceries envelope when the payee is Payee 1 and the note contains “a” and 3 more conditions are met.",
+			"Add a rule that puts new transactions in the Groceries envelope when the payee is Payee 1 or the note contains “a”.",
 		]
 	);
 }
@@ -1185,13 +1198,15 @@ fn sc7_and_sc8_a_categorize_says_how_it_counts_only_when_that_changes() {
 	let card = fixture.card(&id);
 	assert_eq!(
 		card.summary,
-		"Put the $182.50 payment to Boat Loan on February 3 in Boat payment. It will count as debt paydown."
+		"Put the $182.50 payment to Boat Loan on February 3 in the Boat payment envelope, so it will count as debt paydown."
 	);
 	assert_eq!(
 		card.counted_before.as_deref(),
 		Some("not counted in spending, debt paydown or savings until it has an envelope")
 	);
 	assert!(card.large.contains(&LARGE_KIND.to_owned()));
+	assert_eq!(pair(&card, "Boat payment", "Spent"), (0, 18_250));
+	assert_eq!(pair(&card, "Boat payment", "Available"), (398_000, 379_750));
 	assert_eq!(
 		card.transaction.as_ref().unwrap().payee.as_deref(),
 		Some("Boat Loan"),
@@ -1203,11 +1218,15 @@ fn sc7_and_sc8_a_categorize_says_how_it_counts_only_when_that_changes() {
 	let card = fixture.card(&id);
 	assert!(
 		card.summary.starts_with("Put the $40.00 payment to Payee ")
-			&& card.summary.ends_with(" on February 10 in Groceries."),
+			&& card
+				.summary
+				.ends_with(" on February 10 in the Groceries envelope."),
 		"{}",
 		card.summary
 	);
 	assert_eq!(card.counted_before, None);
+	assert_eq!(pair(&card, "Groceries", "Spent"), (41_000, 45_000));
+	assert_eq!(pair(&card, "Groceries", "Available"), (2_000, -2_000));
 	fixture.approve(&id, &card);
 	let id = fixture.categorize(&purchase, "Dining", "-40.00");
 	assert!(
@@ -1235,20 +1254,20 @@ fn sc10_a_refused_or_decided_card_restates_what_was_asked_with_no_before_figure(
 	assert_eq!(refused(&cards[0]), NO_INCOME_BUDGET);
 	assert_eq!(
 		cards[0].summary,
-		"Set what's budgeted for Salary in February to $5,000.00."
+		"Set the February budget for Salary to $5,000.00."
 	);
 	fixture.approve(&id, &cards[1]);
 	assert_eq!(
 		fixture.cards(&id)[1].summary,
-		"Set what's budgeted for Groceries in February to $450.00."
+		"Set the February budget for Groceries to $450.00."
 	);
 	assert_eq!(
 		cards[2].summary,
-		"Set what's budgeted for “Gym” in January 2028 to $10.00."
+		"Set the January 2028 budget for “Gym” to $10.00."
 	);
 	assert_eq!(
 		cards[3].summary,
-		"This change asks for something Veritas can't read."
+		"The AI app asked for a change we can't read."
 	);
 	assert!(cards.iter().all(|card| card.reason == "Example."));
 }

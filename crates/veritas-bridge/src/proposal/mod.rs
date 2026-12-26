@@ -64,13 +64,13 @@ impl Refusal {
 				MAX_BYTES / 1024
 			),
 			Refusal::NoProposal => {
-				"We couldn't find a suggestion in it. Paste the AI's whole answer, or the JSON block in it."
+				"We couldn't find any suggestions in this. Paste the AI app's whole reply, because its suggestions are in a block of code inside it."
 					.to_owned()
 			}
 			Refusal::SeveralProposals(count) => {
 				format!("The text holds {count} sets of suggestions. Paste them one at a time.")
 			}
-			Refusal::NotJson(reason) => format!("The suggestion isn't valid JSON: {reason}."),
+			Refusal::NotJson(reason) => format!("The code in this reply is broken, so it has to be sent again. It isn't valid JSON: {reason}."),
 			Refusal::NotAProposal => {
 				format!("This JSON isn't a Veritas suggestion: its format isn't \"{FORMAT}\".")
 			}
@@ -78,7 +78,7 @@ impl Refusal {
 			Refusal::UnknownVersion => {
 				"This suggestion's version isn't one Veritas knows.".to_owned()
 			}
-			Refusal::Malformed(reason) => format!("This suggestion can't be read: {reason}"),
+			Refusal::Malformed(reason) => format!("We can't read these suggestions, so they have to be sent again. What's wrong: {reason}"),
 			Refusal::NoChanges => "This suggestion has no changes.".to_owned(),
 			Refusal::TooManyChanges(count) => format!(
 				"This suggestion has {count} changes. Veritas reads at most {MAX_CHANGES}."
@@ -125,7 +125,7 @@ pub enum Problem {
 impl Problem {
 	pub fn message(&self, op: &str) -> String {
 		match self {
-			Problem::Unsupported => format!("This Veritas can't make a \"{op}\" change."),
+			Problem::Unsupported => format!("We can't make this kind of change ({op})."),
 			Problem::Invalid(reason) => reason.clone(),
 		}
 	}

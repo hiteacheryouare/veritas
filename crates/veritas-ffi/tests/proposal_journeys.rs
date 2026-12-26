@@ -345,11 +345,11 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 	let to_budgeted = figure(&to.name, "Budgeted");
 	assert_eq!(amount_of(&to_budgeted.after), to.budgeted + 1234);
 	assert!(shown.to_budget.is_empty());
-	assert_eq!(shown.notes[0], "No effect on To Budget.");
+	assert_eq!(shown.notes[0], "To Budget stays the same.");
 	assert!(
-		shown
-			.notes
-			.contains(&"Later months start from this month's result.".to_owned()),
+		shown.notes.contains(
+			&"Later months build on this one, so their figures can change too.".to_owned()
+		),
 		"the budget has months after November"
 	);
 	assert_eq!(
@@ -395,7 +395,7 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 		to.budgeted + 100
 	);
 	assert!(second.notes.contains(
-		&"We couldn't check whether these amounts changed since the AI looked.".to_owned()
+		&"The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.".to_owned()
 	));
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &second, false) else {
 		panic!("the second change applies");
@@ -439,9 +439,9 @@ fn figures_the_ai_did_not_see_need_a_second_click() {
 	);
 	let shown = card(&session, &id, "c1");
 	assert_eq!(shown.stale.len(), 1);
-	assert!(shown.stale[0].starts_with("Changed since the AI looked: it saw "));
+	assert!(shown.stale[0].contains(" when the AI app looked, and it's "));
 	assert!(!shown.notes.contains(
-		&"We couldn't check whether these amounts changed since the AI looked.".to_owned()
+		&"The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.".to_owned()
 	));
 	let ProposalApproval::NeedsConfirmation { card: again } = approve(&session, &id, &shown, false)
 	else {
@@ -449,7 +449,7 @@ fn figures_the_ai_did_not_see_need_a_second_click() {
 	};
 	assert_eq!(envelope(&session, &from.id).available, from.available);
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &again, true) else {
-		panic!("Apply anyway applies it");
+		panic!("Approve Anyway applies it");
 	};
 	assert_eq!(envelope(&session, &from.id).available, from.available - 100);
 }
@@ -486,7 +486,10 @@ fn a_figure_that_moved_after_the_card_was_shown_stops_the_click() {
 	else {
 		panic!("nothing applies when a figure moved");
 	};
-	assert_eq!(message, "These figures changed since you opened this card.");
+	assert_eq!(
+		message,
+		"These figures changed after you opened this card, so we haven't approved it yet. If they still look right, approve it again."
+	);
 	assert_ne!(fresh.fingerprint, shown.fingerprint);
 	assert_eq!(envelope(&session, &from.id).budgeted, from.budgeted + 777);
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &fresh, false) else {
@@ -566,8 +569,8 @@ fn a_goal_and_a_rule_say_they_leave_to_budget_alone() {
 	assert_eq!(
 		goal.notes,
 		vec![
-			"No goal on this category.".to_owned(),
-			"No effect on To Budget. A goal does not assign money.".to_owned()
+			"This is a new goal, and it gets its own envelope.".to_owned(),
+			"To Budget stays the same, because a goal doesn't set money aside until you budget for it.".to_owned()
 		]
 	);
 	let target = goal
@@ -593,15 +596,14 @@ fn a_goal_and_a_rule_say_they_leave_to_budget_alone() {
 	assert_eq!(
 		rule.notes,
 		vec![
-			"No effect on To Budget now. A rule only acts on transactions that come in later."
+			"To Budget stays the same for now, because a rule only acts on transactions added after it."
 				.to_owned()
 		]
 	);
 	assert!(
 		rule.rule_matches
 			.as_deref()
-			.is_some_and(|text| text.starts_with("Matches ")
-				&& text.ends_with(" existing transactions. They are not changed."))
+			.is_some_and(|text| text.contains(" match") && text.contains(" this rule"))
 	);
 	let rules_before = session.rules().unwrap().len();
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &rule, false) else {
@@ -713,7 +715,7 @@ fn categorizing_says_what_it_files_and_a_split_total_is_refused() {
 	assert_eq!(
 		shown.summary,
 		format!(
-			"Put the 42.50 payment to Corner Cafe on November 10 in {}.",
+			"Put the 42.50 payment to Corner Cafe on November 10 in the {} envelope.",
 			category.name
 		)
 	);
@@ -729,7 +731,8 @@ fn categorizing_says_what_it_files_and_a_split_total_is_refused() {
 	assert_eq!(
 		total.status,
 		ProposalCardStatus::Refused {
-			message: "Categorize the lines, not the total.".to_owned()
+			message: "This transaction is split, so the envelope has to go on one of its lines."
+				.to_owned()
 		}
 	);
 	assert!(!total.approvable);
@@ -837,7 +840,7 @@ fn a_past_month_shows_this_months_to_budget_too() {
 	assert!(
 		shown
 			.notes
-			.contains(&"This changes a past month.".to_owned())
+			.contains(&"This changes a month that's already over.".to_owned())
 	);
 	let months: Vec<Month> = shown.to_budget.iter().map(|line| line.month).collect();
 	assert_eq!(
@@ -858,7 +861,7 @@ fn a_past_month_shows_this_months_to_budget_too() {
 		shown
 			.warnings
 			.iter()
-			.any(|line| line.starts_with("Leaves To Budget overbudgeted by ")),
+			.any(|line| line.starts_with("This leaves To Budget ")),
 		goes_negative
 	);
 	assert!(!shown.large.is_empty(), "{:?}", shown.large);

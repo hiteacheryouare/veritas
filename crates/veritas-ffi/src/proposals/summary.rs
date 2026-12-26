@@ -19,12 +19,12 @@ use veritas_session::csv_import::money_text;
 /// are counted.
 const NAMED: usize = 2;
 const TO_BUDGET: &str = "To Budget";
-pub(super) const UNREADABLE: &str = "This change asks for something Veritas can't read.";
-const LOST_ENVELOPE: &str = "an envelope that isn't in this budget";
-const LOST_GOAL: &str = "a goal that isn't in this budget";
-const LOST_PAYEE: &str = "a payee that isn't in this budget";
-const LOST_ACCOUNT: &str = "an account that isn't in this budget";
-const LOST_TRANSACTION: &str = "a transaction that isn't in this budget";
+pub(super) const UNREADABLE: &str = "The AI app asked for a change we can't read.";
+const LOST_ENVELOPE: &str = "an envelope we couldn't find";
+const LOST_GOAL: &str = "a goal we couldn't find";
+const LOST_PAYEE: &str = "a payee we couldn't find";
+const LOST_ACCOUNT: &str = "an account we couldn't find";
+const LOST_TRANSACTION: &str = "a transaction";
 
 /// PROP-9.6: how a transaction counts, never as a classification kind.
 pub(super) fn counts_as(row: &ClassifiedRow) -> &'static str {
@@ -172,10 +172,13 @@ impl Writer<'_> {
 				);
 				match budgeted_before {
 					Some(before) if before == *amount => {
-						format!("{envelope} already has {after} budgeted in {month}.")
+						format!(
+							"The {month} budget for {envelope} is already {after}, so approving this changes nothing."
+						)
 					}
 					Some(before) => format!(
-						"Change what's budgeted for {envelope} in {month} from {} to {after}.",
+						"{} the {month} budget for {envelope} from {} to {after}.",
+						direction(before, *amount),
 						self.money(before)
 					),
 					None => set_budget(&envelope, &month, &after),
@@ -216,7 +219,8 @@ impl Writer<'_> {
 					.collect();
 				let actions = actions
 					.iter()
-					.map(|a| action(a.field, &self.resolved_action(a.field, &a.value)))
+					.enumerate()
+					.map(|(at, a)| action(at, a.field, &self.resolved_action(a.field, &a.value)))
 					.collect();
 				rule(*all, conditions, actions)
 			}
@@ -226,20 +230,24 @@ impl Writer<'_> {
 			} => {
 				let (row, envelope) =
 					(self.transaction(transaction_id), self.envelope(category_id));
-				let mut sentence = match filing.old_category {
+				let change = match filing.old_category {
 					Some(old) if old == category_id => {
-						format!("{} is already in {envelope}.", capitalized(&row))
+						return format!(
+							"{} is already in {}, so approving this changes nothing.",
+							capitalized(&row),
+							the_envelope(&envelope)
+						);
 					}
 					Some(old) => format!(
-						"Change the envelope for {row} from {} to {envelope}.",
+						"Change the envelope for {row} from {} to {envelope}",
 						self.envelope(old)
 					),
-					None => format!("Put {row} in {envelope}."),
+					None => format!("Put {row} in {}", the_envelope(&envelope)),
 				};
-				if let Some(counts) = filing.now_counts_as {
-					sentence.push_str(&format!(" It will count as {counts}."));
+				match filing.now_counts_as {
+					Some(counts) => format!("{change}, so it will count as {counts}."),
+					None => format!("{change}."),
 				}
-				sentence
 			}
 		}
 	}
@@ -294,21 +302,27 @@ impl Writer<'_> {
 						.map(|entry| (entry.id.as_str(), entry.name.as_str())),
 					LOST_GOAL,
 				);
-				let mut parts = Vec::new();
-				if let Some(target) = target {
-					parts.push(format!(
-						"the target for {goal} to {}",
+				let target = target.as_ref().map(|target| {
+					format!(
+						"Change the target for {goal} to {}",
 						self.money(target.cents)
-					));
-				}
-				match target_date {
-					DateChange::Keep => {}
-					DateChange::Clear => parts.push(format!("{goal} to have no target date")),
-					DateChange::Set(date) => {
-						parts.push(format!("the target date for {goal} to {}", self.day(*date)));
+					)
+				});
+				match (target, target_date) {
+					(Some(target), DateChange::Keep) => format!("{target}."),
+					(Some(target), DateChange::Clear) => {
+						format!("{target} and remove its target date.")
+					}
+					(Some(target), DateChange::Set(date)) => {
+						format!("{target} and its target date to {}.", self.day(*date))
+					}
+					(None, DateChange::Set(date)) => {
+						format!("Change the target date for {goal} to {}.", self.day(*date))
+					}
+					(None, DateChange::Clear | DateChange::Keep) => {
+						format!("Remove the target date from {goal}.")
 					}
 				}
-				format!("Change {}.", parts.join(" and "))
 			}
 			Op::RuleCreate {
 				all,
@@ -321,7 +335,10 @@ impl Writer<'_> {
 					.collect();
 				let actions = actions
 					.iter()
-					.map(|a| action(a.field, &self.asked_action(a.field, &a.value, words)))
+					.enumerate()
+					.map(|(at, a)| {
+						action(at, a.field, &self.asked_action(a.field, &a.value, words))
+					})
 					.collect();
 				rule(*all, conditions, actions)
 			}
@@ -332,7 +349,7 @@ impl Writer<'_> {
 			} => format!(
 				"Put {} in {}.",
 				self.transaction(transaction),
-				self.asked_envelope(category, words)
+				the_envelope(&self.asked_envelope(category, words))
 			),
 		}
 	}
@@ -341,10 +358,12 @@ impl Writer<'_> {
 		let target = self.money(target);
 		match date {
 			Some(date) => format!(
-				"Add a goal called {name} for {target} by {}.",
+				"Add a goal called {name}, with a target of {target} by {}.",
 				self.day(date)
 			),
-			None => format!("Add a goal called {name} for {target}, with no target date."),
+			None => format!(
+				"Add a goal called {name}, with a target of {target} and no date to reach it by."
+			),
 		}
 	}
 
@@ -353,11 +372,7 @@ impl Writer<'_> {
 		let target_part = (target != goal.target).then(|| {
 			format!(
 				"{} the target for {name} from {} to {}",
-				if target > goal.target {
-					"Raise"
-				} else {
-					"Lower"
-				},
+				direction(goal.target, target),
 				self.money(goal.target),
 				self.money(target)
 			)
@@ -375,14 +390,22 @@ impl Writer<'_> {
 				self.day(after)
 			)),
 			(None, Some(after)) => Some(format!("set {whose} to {}", self.day(after))),
-			(Some(before), None) => Some(format!("remove {whose}, {}", self.day(before))),
+			(Some(before), None) if target_part.is_some() => {
+				Some(format!("remove its {} target date", self.day(before)))
+			}
+			(Some(before), None) => Some(format!(
+				"remove the {} target date from {name}",
+				self.day(before)
+			)),
 			(None, None) => None,
 		};
 		match (target_part, date_part) {
 			(Some(target), Some(date)) => format!("{target} and {date}."),
 			(Some(only), None) => format!("{only}."),
 			(None, Some(only)) => format!("{}.", capitalized(&only)),
-			(None, None) => format!("{name} already has this target and date."),
+			(None, None) => format!(
+				"{name} already has this target and date, so approving this changes nothing."
+			),
 		}
 	}
 
@@ -492,11 +515,24 @@ impl Writer<'_> {
 }
 
 fn set_budget(envelope: &str, month: &str, amount: &str) -> String {
-	format!("Set what's budgeted for {envelope} in {month} to {amount}.")
+	format!("Set the {month} budget for {envelope} to {amount}.")
 }
 
 fn move_budget(amount: &str, from: &str, to: &str, month: &str) -> String {
-	format!("Move {amount} from {from} to {to} in {month}.")
+	format!("Move {amount} from {from} to {to} in the {month} budget.")
+}
+
+fn direction(before: i64, after: i64) -> &'static str {
+	if after > before { "Raise" } else { "Lower" }
+}
+
+/// "the Groceries envelope", unless the name is already a description.
+fn the_envelope(name: &str) -> String {
+	if name == LOST_ENVELOPE {
+		name.to_owned()
+	} else {
+		format!("the {name} envelope")
+	}
 }
 
 fn quoted(text: &str) -> String {
@@ -568,11 +604,17 @@ fn condition(field: RuleField, op: RuleOp, values: &[String]) -> String {
 	}
 }
 
-fn action(field: RuleActionField, value: &str) -> String {
-	match field {
-		RuleActionField::Category => format!("put new transactions in {value}"),
-		RuleActionField::Payee => format!("change the payee on new transactions to {value}"),
-		RuleActionField::Notes => format!("change the note on new transactions to {value}"),
+/// The first action names the new transactions, and the rest say "them".
+fn action(at: usize, field: RuleActionField, value: &str) -> String {
+	match (field, at) {
+		(RuleActionField::Category, 0) => {
+			format!("puts new transactions in {}", the_envelope(value))
+		}
+		(RuleActionField::Category, _) => format!("puts them in {}", the_envelope(value)),
+		(RuleActionField::Payee, 0) => format!("changes the payee on new transactions to {value}"),
+		(RuleActionField::Payee, _) => format!("changes their payee to {value}"),
+		(RuleActionField::Notes, 0) => format!("changes the note on new transactions to {value}"),
+		(RuleActionField::Notes, _) => format!("changes their note to {value}"),
 	}
 }
 
@@ -593,10 +635,14 @@ fn rule(all: bool, conditions: Vec<String>, actions: Vec<String>) -> String {
 	then.truncate(NAMED);
 	if more > 0 {
 		then.push(if more == 1 {
-			"make 1 more change to them".to_owned()
+			"makes 1 more change to them".to_owned()
 		} else {
-			format!("make {more} more changes to them")
+			format!("makes {more} more changes to them")
 		});
 	}
-	format!("When {}, {}.", when.join(joiner), then.join(" and "))
+	format!(
+		"Add a rule that {} when {}.",
+		then.join(" and "),
+		when.join(joiner)
+	)
 }

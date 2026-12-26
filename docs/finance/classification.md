@@ -370,11 +370,11 @@ Actual's currency table gives each currency its `decimalPlaces` (`reference/actu
 
 ## CLS-13 Matching names (moved from the retired assistant spec, 2026-12-26)
 
-One key decides whether two category or group names are the same. The migration (MIG-4.2 S3, MIG-6.2), the proposal references (D87) and the ranking in ST-14 all use it.
+One key decides whether two category or group names are the same. The migration (MIG-4.2 S3, MIG-6.2) and the proposal references (D87) both use it.
 
 - **CLS-13.1** **The key.** Both the asked name and each candidate name become a key the same way: fold case and accents, read `&` as `and`, treat any run of characters that is not a letter or digit as a word break, drop a leading `the`, `my` or `our`, then make each word singular (`ies` to `y` for words over 4 letters, otherwise drop a trailing `s`, but not `ss`, for words over 3 letters). On the asked name only, a trailing `category`, `categories`, `envelope` or `envelopes` narrows the match to categories (envelopes), `group` narrows it to groups, and `<name> in <group>` narrows it to that group's category.
   - **Exactly one exact key match:** that is the one meant.
   - **More than one exact match, of any mix:** none is chosen, and the person picks.
-  - **No exact match:** none is chosen, and the closest names are offered (CLS-13.2).
+  - **No exact match:** none is chosen. The closest names are offered (CLS-13.2), and the person may pick any item of that kind.
   - **Examples (tests).** "the Groceries envelope" and "food envelope" narrow to the categories Groceries and Food, as "food category" does.
 - **CLS-13.2** **Closest names.** At most 3, from the candidates ranked in tiers: (1) the candidate key starts with the asked key, (2) it contains it, (3) the asked key contains the candidate key, (4) any other candidate, kept only if its edit distance (Levenshtein, on keys) from the asked key is at most 2. Within a tier, sort by edit distance, then by name ignoring case. A name appears once. The core never guesses which one was meant.

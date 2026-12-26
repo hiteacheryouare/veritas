@@ -178,15 +178,16 @@ pub struct ProposalCard {
 	pub notes: Vec<String>,
 	/// Warnings that do not block (PROP-3.4).
 	pub warnings: Vec<String>,
-	/// `Changed since the AI looked: it saw {x}, now {y}.` lines. When any
-	/// is present, approving needs `applyAnyway` (PROP-4.3).
+	/// `{what} was {x} when the AI app looked, and it's {y} now.` lines. When
+	/// any is present, approving needs `applyAnyway` (PROP-4.3).
 	pub stale: Vec<String>,
 	/// Why this is a large change, for Details. Empty when it isn't (PROP-5).
 	pub large: Vec<String>,
 	/// False when the card shows figures but the change must not be applied.
 	pub approvable: bool,
 	pub rule: Option<RuleDraft>,
-	/// `Matches {n} existing transactions. They are not changed.`
+	/// How many transactions the rule matches today, and that adding it won't
+	/// change them.
 	pub rule_matches: Option<String>,
 	pub transaction: Option<ProposalTransaction>,
 	/// v77. How the transaction counted before, when the change alters it

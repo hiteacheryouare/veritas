@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
-use veritas_bridge::proposal::{Check, Kind, Op, Pick, ResolvedOp, Slot, Stale, resolve};
+use veritas_bridge::proposal::{
+	Check, GoalEntry, Kind, Op, Pick, Problem, ResolvedOp, Slot, Stale, resolve,
+};
 use veritas_domain::{
-	BudgetData, CivilDate, CoreError, ProposalDecision, ProposalId, TransactionId, TransactionKind,
-	YearMonth,
+	BudgetData, CivilDate, CoreError, Money, ProposalDecision, ProposalId, TransactionId,
+	TransactionKind, YearMonth,
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::{Classification, ClassifiedRow};
@@ -24,26 +26,37 @@ use crate::budget::{MoneyTone, budget_month, civil_date};
 use crate::goals::{GoalSummary, goal_list};
 use crate::rules::RuleSource;
 
-pub(super) const NOT_IN_BUDGET: &str = "That month is not in the budget.";
-pub(super) const LATER_MONTHS: &str = "Later months start from this month's result.";
-pub(super) const PAST_MONTH: &str = "This changes a past month.";
-pub(super) const NO_EFFECT: &str = "No effect on To Budget.";
-pub(super) const NO_EFFECT_GOAL: &str = "No effect on To Budget. A goal does not assign money.";
+pub(super) const NOT_IN_BUDGET: &str = "That month isn't in this budget.";
+pub(super) const LATER_MONTHS: &str =
+	"Later months build on this one, so their figures can change too.";
+pub(super) const PAST_MONTH: &str = "This changes a month that's already over.";
+pub(super) const NO_EFFECT: &str = "To Budget stays the same.";
+pub(super) const NO_EFFECT_GOAL: &str =
+	"To Budget stays the same, because a goal doesn't set money aside until you budget for it.";
 pub(super) const NO_EFFECT_RULE: &str =
-	"No effect on To Budget now. A rule only acts on transactions that come in later.";
-pub(super) const NO_GOAL_BEFORE: &str = "No goal on this category.";
-pub(super) const OVERSPENT: &str = "Leaves {name} overspent by {amount}.";
-pub(super) const OVERBUDGETED: &str = "Leaves To Budget overbudgeted by {amount} in {month}.";
-pub(super) const STALE: &str = "Changed since the AI looked: it saw {x}, now {y}.";
-pub(super) const UNCHECKED: &str =
-	"We couldn't check whether these amounts changed since the AI looked.";
-pub(super) const LARGE_SHARE: &str = "At least 5% of this month's budget income.";
-pub(super) const LARGE_NO_INCOME: &str = "This month has no budget income to compare with.";
-pub(super) const LARGE_KIND: &str = "Changes how this transaction counts.";
-pub(super) const RULE_MATCHES: &str = "Matches {n} existing transactions. They are not changed.";
+	"To Budget stays the same for now, because a rule only acts on transactions added after it.";
+pub(super) const NO_GOAL_BEFORE: &str = "This is a new goal, and it gets its own envelope.";
+pub(super) const OVERSPENT: &str = "This leaves {name} overspent by {amount} in {month}.";
+pub(super) const OVERBUDGETED: &str =
+	"This leaves To Budget {amount} below zero in {month}, so more is budgeted than you have.";
+pub(super) const STALE: &str = "{what} was {x} when the AI app looked, and it's {y} now.";
+pub(super) const UNCHECKED: &str = "The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.";
+pub(super) const LARGE_SHARE: &str =
+	"This is a large change, worth at least 5% of the income in the month's budget.";
+pub(super) const LARGE_NO_INCOME: &str = "We count this as a large change because the month has no income in its budget to compare it with.";
+pub(super) const LARGE_KIND: &str = "This changes how the transaction counts in your reports.";
+pub(super) const RULE_MATCHES: &str =
+	"{n} transactions you already have match this rule, and adding it won't change them.";
+pub(super) const RULE_MATCHES_ONE: &str =
+	"1 transaction you already have matches this rule, and adding it won't change it.";
+pub(super) const RULE_MATCHES_NONE: &str =
+	"None of the transactions you already have match this rule.";
+/// A change the AI app wrote wrongly. What follows is the reason, for the app.
+const MISWRITTEN: &str =
+	"The AI app made a mistake in this change. Ask it to try again, and tell it this: ";
 
-pub(super) const NO_ENVELOPE: &str = "no envelope";
-pub(super) const NO_DATE: &str = "no date";
+pub(super) const NO_ENVELOPE: &str = "Uncategorized";
+pub(super) const NO_DATE: &str = "not set";
 
 pub(super) struct Built {
 	pub card: ProposalCard,
@@ -180,7 +193,48 @@ fn filed(writer: &Writer<'_>, category: Option<&str>) -> String {
 	category.map_or_else(|| NO_ENVELOPE.to_owned(), |id| writer.envelope(id))
 }
 
-fn stale_line(writer: &Writer<'_>, stale: &Stale) -> String {
+/// Money out, positive, as the Budget screen shows it (PROP-2.3).
+fn spent(activity: i64) -> Result<i64, CoreError> {
+	Ok(Money::from_minor(activity).checked_neg()?.minor())
+}
+
+/// Which figure moved, by the name the card gives it.
+fn moved(writer: &Writer<'_>, op: &ResolvedOp, goals: &[GoalEntry], stale: &Stale) -> String {
+	let end = |id: Option<&str>| id.map_or_else(String::new, |id| writer.envelope(id));
+	match (stale, op) {
+		(Stale::Category { .. }, _) => "The envelope".to_owned(),
+		(_, ResolvedOp::BudgetSet { category_id, .. }) => match stale {
+			Stale::Money {
+				field: "budgeted", ..
+			} => format!("What's budgeted for {}", end(Some(category_id))),
+			_ => format!("What's available in {}", end(Some(category_id))),
+		},
+		(
+			Stale::Money {
+				field: "toBudget", ..
+			},
+			_,
+		) => "To Budget".to_owned(),
+		(Stale::Money { field, .. }, ResolvedOp::BudgetMove { from, to, .. }) => {
+			let id = if *field == "fromAvailable" { from } else { to };
+			format!("What's available in {}", end(id.as_deref()))
+		}
+		(_, ResolvedOp::GoalUpdate { goal_id, .. }) => {
+			let name = goals
+				.iter()
+				.find(|goal| &goal.id == goal_id)
+				.map_or("this goal", |goal| goal.name.as_str());
+			if matches!(stale, Stale::TargetDate { .. }) {
+				format!("The target date for {name}")
+			} else {
+				format!("The target for {name}")
+			}
+		}
+		_ => "The transaction's amount".to_owned(),
+	}
+}
+
+fn stale_line(writer: &Writer<'_>, op: &ResolvedOp, goals: &[GoalEntry], stale: &Stale) -> String {
 	let data = writer.data;
 	let (x, y) = match stale {
 		Stale::Money { expected, now, .. } => {
@@ -197,7 +251,10 @@ fn stale_line(writer: &Writer<'_>, stale: &Stale) -> String {
 			(date(expected), date(now))
 		}
 	};
-	STALE.replace("{x}", &x).replace("{y}", &y)
+	STALE
+		.replace("{what}", &moved(writer, op, goals, stale))
+		.replace("{x}", &x)
+		.replace("{y}", &y)
 }
 
 fn ref_kind(kind: Kind) -> ProposalRefKind {
@@ -331,6 +388,7 @@ pub(super) fn build<B: Backend>(
 	let mut card = blank(&change.id, &change.op, &change.reason, state);
 	let op = match &change.body {
 		Ok(op) => op.clone(),
+		Err(Problem::Invalid(reason)) => return Ok(refused(card, format!("{MISWRITTEN}{reason}"))),
 		Err(problem) => return Ok(refused(card, problem.message(&change.op))),
 	};
 	let words = session.with_sheet_and_classification(today, |data, sheet, classification| {
@@ -380,7 +438,10 @@ pub(super) fn build<B: Backend>(
 	};
 	let data = session.data()?;
 	let writer = Writer { data, today };
-	card.stale = stale.iter().map(|item| stale_line(&writer, item)).collect();
+	card.stale = stale
+		.iter()
+		.map(|item| stale_line(&writer, &resolved, &words.goals, item))
+		.collect();
 	let current = today.year_month();
 	let month = match &resolved {
 		ResolvedOp::BudgetSet { month, .. } | ResolvedOp::BudgetMove { month, .. } => Some(*month),
@@ -465,12 +526,19 @@ pub(super) fn build<B: Backend>(
 				continue;
 			};
 			let name = writer.envelope(id);
-			if categorize {
+			if categorize && b.is_income {
 				card.figures.push(figure(
 					&name,
-					"Activity",
+					"Received",
 					amount(a.activity),
 					amount(b.activity),
+				));
+			} else if categorize {
+				card.figures.push(figure(
+					&name,
+					"Spent",
+					amount(spent(a.activity)?),
+					amount(spent(b.activity)?),
 				));
 			} else {
 				card.figures.push(figure(
@@ -490,7 +558,8 @@ pub(super) fn build<B: Backend>(
 					card.warnings.push(
 						OVERSPENT
 							.replace("{name}", &name)
-							.replace("{amount}", &money_text(data, -b.available)),
+							.replace("{amount}", &money_text(data, -b.available))
+							.replace("{month}", &veritas_forecast::month_name(month)),
 					);
 				}
 			}
@@ -585,7 +654,11 @@ pub(super) fn build<B: Backend>(
 				},
 			)
 			.ok()
-			.map(|found| RULE_MATCHES.replace("{n}", &found.len().to_string()));
+			.map(|found| match found.len() {
+				0 => RULE_MATCHES_NONE.to_owned(),
+				1 => RULE_MATCHES_ONE.to_owned(),
+				n => RULE_MATCHES.replace("{n}", &n.to_string()),
+			});
 			card.rule = Some(draft);
 			card.notes.push(NO_EFFECT_RULE.to_owned());
 		}
@@ -654,7 +727,7 @@ fn goal_value(writer: &Writer<'_>, label: &str, goal: &GoalSummary) -> ProposalV
 	match label {
 		"Target" => amount(goal.target),
 		"Target date" => optional(goal_date(goal), |date| text(writer.day(date))),
-		"Suggested monthly" => optional(goal.suggested_monthly, amount),
+		"Needed each month" => optional(goal.suggested_monthly, amount),
 		"Months left" => optional(goal.months_left, |months| text(months.to_string())),
 		_ => text(format!("{}%", goal.progress_percent)),
 	}
@@ -675,7 +748,7 @@ fn goal_figures(
 	for label in [
 		"Target",
 		"Target date",
-		"Suggested monthly",
+		"Needed each month",
 		"Months left",
 		"Progress",
 	] {
