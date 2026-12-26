@@ -913,6 +913,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func bill(_ id: String, today: String) async throws -> BillDetail { try billStore.detail(id) }
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { billStore.upcoming(days: days) }
 	func billsOverview(today: String) async throws -> BillsOverview { billStore.overview() }
+	func automationsOverview(today: String) async throws -> AutomationsOverview { billStore.automations() }
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { billStore.calendar(month) }
+	func billPictures() async throws -> [BillPicture] { billStore.billPictures() }
+	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices { billStore.filingChoices(bill) }
 	func rules() async throws -> [RuleSentence] {
 		try troubles.read("rules")
 		return ruleStore.rules()

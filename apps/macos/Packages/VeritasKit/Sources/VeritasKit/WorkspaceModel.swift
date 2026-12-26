@@ -271,6 +271,8 @@ public final class WorkspaceModel {
 	public private(set) var collapsedGroups: Set<String> = []
 	/// Bills due soon, read once when a budget opens (Settings › Celebrations & nudges).
 	public private(set) var billReminder: String?
+	/// Where its Show button goes: Automations when only scheduled transactions are due.
+	public private(set) var billReminderPage = Screen.bills
 	/// Set when a budget opens with "Groups start collapsed" on; the Budget
 	/// screen's first load folds every group and clears it.
 	public var foldsGroupsOnNextLoad = false
@@ -2106,6 +2108,7 @@ public final class WorkspaceModel {
 		let due = (try? await session.upcoming(days: UInt32(days), today: today)) ?? []
 		let reminder = BillWords.reminder(due, today: today, days: days)
 		if let reminder, dismissals.hides("billReminder", saying: "\(reminder)|\(today)") { return }
+		billReminderPage = BillWords.reminderBills(due).allSatisfy { $0.filing == .scheduled } ? .automations : .bills
 		billReminder = reminder
 	}
 

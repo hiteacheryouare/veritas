@@ -15,6 +15,9 @@ struct BillEditor: View {
 	@State private var high: AmountFieldModel
 	@State private var showsMore: Bool
 	@State private var extraAmounts = AmountSlots()
+	@State private var picksIcon = false
+	/// Where the money's direction moved it, until the person files it themselves.
+	@State private var turnedInto: BillFiling?
 	@FocusState private var isNameFocused: Bool
 
 	static let weekdays: [BillWeekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
@@ -32,8 +35,8 @@ struct BillEditor: View {
 	}
 
 	private var title: String {
-		if editing.isNew { return editing.isIncome ? "New income" : "New bill" }
-		return editing.id.flatMap(model.bill)?.name ?? "Edit bill"
+		if editing.isNew { return BillWords.newTitle(editing.filing) }
+		return editing.id.flatMap(model.bill)?.name ?? BillWords.editTitle(editing.filing)
 	}
 
 	var body: some View {
@@ -52,6 +55,7 @@ struct BillEditor: View {
 						.background(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.edgeControl))
 						.accessibilityIdentifier("billEditor.customRule")
 				}
+				filing
 				who
 				money
 				schedule
@@ -96,6 +100,16 @@ struct BillEditor: View {
 				.accessibilityIdentifier("billEditor.save")
 		}
 		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
+		.onChange(of: directionParts) { Task { await turn() } }
+		.onChange(of: suggestionParts) { suggestIcon() }
+		.takeover(isPresented: $picksIcon, size: .medium) {
+			IconPicker(name: editing.draft.name ?? "", icon: editing.shownIcon) { choice in
+				editing.shownIcon = choice
+				editing.icon = choice
+				editing.hasPickedIcon = true
+				return nil
+			}
+		}
 		.defaultFocus($isNameFocused, editing.isNew)
 		.focusOnAppear($isNameFocused, when: editing.isNew)
 		.tracksUnsavedEdits(unsavedDraft)
@@ -105,7 +119,63 @@ struct BillEditor: View {
 	private var unsavedDraft: [AnyHashable] {
 		var draft = editing.draft
 		draft.amount = BillAmount(kind: amountKind, low: 0, high: 0)
-		return [draft, editing.isIncome, editing.extras?.draft, amountKind, low.text, high.text]
+		return [draft, editing.isIncome, editing.pickedFiling, editing.hasPickedIcon ? editing.icon : nil, editing.extras?.draft, amountKind, low.text, high.text]
+	}
+
+	// MARK: Type and icon
+
+	/// What the core reads to say which types it can be (BL-7 rules 1 and 4).
+	private var directionParts: [AnyHashable] {
+		[editing.isIncome, editing.repeats, editing.draft.accountId, editing.draft.payeeId, editing.draft.categoryId]
+	}
+
+	private func turn() async {
+		let before = editing.filing
+		guard let choices = await model.filingChoices(for: editing) else { return }
+		editing.filingChoices = choices
+		if editing.filing != before { turnedInto = editing.filing }
+	}
+
+	private var suggestionParts: [String?] {
+		[editing.draft.name, editing.draft.categoryId]
+	}
+
+	private func suggestIcon() {
+		guard editing.isNew, !editing.hasPickedIcon else { return }
+		let symbol = IconCatalog.suggestion(name: editing.draft.name ?? "", envelope: model.names.category(editing.draft.categoryId))
+		editing.shownIcon = symbol.map(IconChoice.icon) ?? .letter
+		editing.icon = editing.shownIcon
+	}
+
+	private var filing: some View {
+		GroupedRows {
+			LabeledRow("Type") {
+				Picker("Type", selection: Binding(get: { editing.filing }, set: { file($0) })) {
+					ForEach(editing.filingChoices?.allowed ?? [editing.filing], id: \.self) { Text(BillWords.filing($0)).tag($0) }
+				}
+				.segmentedChoice()
+				.accessibilityIdentifier("billEditor.filing")
+			}
+			if let turnedInto {
+				divider
+				Text(BillWords.isNow(turnedInto))
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+					.padding(.horizontal, Spacing.s4)
+					.padding(.vertical, Spacing.s2)
+					.frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
+					.accessibilityIdentifier("billEditor.turned")
+			}
+			divider
+			LabeledRow("Icon") {
+				IconTileButton(icon: editing.shownIcon, name: editing.draft.name ?? "", size: Size.iconTile, identifier: "billEditor.icon") { picksIcon = true }
+			}
+		}
+	}
+
+	private func file(_ filing: BillFiling) {
+		editing.pickedFiling = filing
+		turnedInto = nil
 	}
 
 	// MARK: Extra settings
@@ -185,15 +255,6 @@ struct BillEditor: View {
 					.accessibilityIdentifier("billEditor.name")
 			}
 			divider
-			LabeledRow("Type") {
-				Picker("Type", selection: $editing.isIncome) {
-					Text("Bill").tag(false)
-					Text("Income").tag(true)
-				}
-				.segmentedChoice()
-				.accessibilityIdentifier("billEditor.type")
-			}
-			divider
 			LabeledRow("Payee") {
 				Picker("Payee", selection: $editing.draft.payeeId) {
 					Text("None").tag(String?.none)
@@ -201,8 +262,7 @@ struct BillEditor: View {
 						Text(model.names.payeeLabel(payee)).tag(String?.some(payee.id))
 					}
 				}
-				.labelsHidden()
-				.fixedSize()
+				.formPicker()
 				.accessibilityIdentifier("billEditor.payee")
 			}
 			divider
@@ -213,8 +273,7 @@ struct BillEditor: View {
 						AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
 					}
 				}
-				.labelsHidden()
-				.fixedSize()
+				.formPicker()
 				.accessibilityIdentifier("billEditor.account")
 			}
 			divider
@@ -229,8 +288,7 @@ struct BillEditor: View {
 						}
 					}
 				}
-				.labelsHidden()
-				.fixedSize()
+				.formPicker()
 				.accessibilityIdentifier("billEditor.category")
 			}
 		}
@@ -249,6 +307,15 @@ struct BillEditor: View {
 
 	private var money: some View {
 		GroupedRows {
+			LabeledRow(BillWords.direction) {
+				Picker(BillWords.direction, selection: $editing.isIncome) {
+					Text(BillWords.moneyOut).tag(false)
+					Text(BillWords.moneyIn).tag(true)
+				}
+				.segmentedChoice()
+				.accessibilityIdentifier("billEditor.direction")
+			}
+			divider
 			LabeledRow("Amount") {
 				HStack(spacing: Spacing.s2) {
 					Picker("Amount", selection: $amountKind) {
@@ -338,7 +405,9 @@ struct BillEditor: View {
 				HStack(spacing: Spacing.s3) {
 					Text(BillWords.schedule(editing.draft.date))
 						.foregroundStyle(.textSecondary)
-						.lineLimit(1)
+						.multilineTextAlignment(.trailing)
+						.fixedSize(horizontal: false, vertical: true)
+						.padding(.vertical, Spacing.s1)
 					Picker("How often", selection: $editing.repeats) {
 						Text("Once").tag(false)
 						Text("Repeats").tag(true)

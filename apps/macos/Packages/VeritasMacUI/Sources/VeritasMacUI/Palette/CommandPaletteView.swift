@@ -160,7 +160,8 @@ private struct PaletteRow: View {
 		case .go(.report): Screen.reports.symbol
 		case .perform(.addTransaction): "plus"
 		case .perform(.moveMoney): "arrow.left.arrow.right"
-		case .perform(.newBill): "calendar.badge.plus"
+		case .perform(.newBill), .perform(.newPaycheck): "calendar.badge.plus"
+		case .perform(.newScheduledTransaction): Screen.automations.symbol
 		case .perform(.manageTags): "tag"
 		case .perform(.connectAIApp): "app.connected.to.app.below.fill"
 		case .perform(.copySnapshot): "doc.on.doc"
