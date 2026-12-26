@@ -7,7 +7,7 @@ public enum BackupWords {
 	public static let showSettings = "Show Settings"
 
 	public static func lastBackupFailed(_ problem: String) -> String {
-		"We couldn't back up this budget. \(problem)"
+		"We couldn't back up this budget. \(ErrorPresentation.sentence(problem))"
 	}
 
 	public enum Storage {

@@ -815,7 +815,14 @@ impl<B: Backend> Session<B> {
 		if self.read_only().is_some() || !self.dirty || !due {
 			return Ok(None);
 		}
-		self.snapshot(SnapshotReason::Hourly).map(Some)
+		match self.snapshot(SnapshotReason::Hourly) {
+			Ok(snapshot) => Ok(Some(snapshot)),
+			// R-REL-4: a safety failure alerts and never blocks, so the day's bills still post.
+			Err(problem) => {
+				self.snapshot_failed(SnapshotReason::Hourly, problem);
+				Ok(None)
+			}
+		}
 	}
 
 	/// Snapshots the budget as it is now, then prunes old snapshots.

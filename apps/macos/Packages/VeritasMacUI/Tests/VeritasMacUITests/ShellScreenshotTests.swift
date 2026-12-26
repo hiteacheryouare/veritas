@@ -63,9 +63,9 @@ struct ShellScreenshotTests {
 
 	@Test func noticeOfEachTone() throws {
 		let stack = VStack(spacing: 0) {
-			Notice(.error, "We couldn't back up Household.", action: .init("Show Settings") {})
-			Notice(.warning, "This budget is open in another window, so it's read-only here.")
-			Notice(.action, "3 suggestions are waiting for you.", action: .init("Review") {})
+			Notice(.error, "We couldn't back up Household.", action: .init("Show Settings") {}, dismiss: {})
+			Notice(.warning, "This budget is open in another window, so it's read-only here.", dismiss: {})
+			Notice(.action, "3 suggestions are waiting for you.", action: .init("Review") {}, dismiss: {})
 			Notice(.info, "Car loan was due Nov 12, and 2 other bills are due by Nov 18.", action: .init("Show Bills") {}, dismiss: {})
 			Notice(.success, "Household is backed up.", dismiss: {})
 		}
@@ -169,7 +169,7 @@ struct BudgetScreenshotTests {
 		let (_, screen) = await openBudget()
 		await screen.load()
 		let dining = try #require(screen.envelope("dining"))
-		try render(CoverPopover(screen: screen, envelope: dining, close: {}), named: "cover-overspending")
+		try render(CoverPopover(screen: screen, envelope: dining, split: { _ in }, close: {}), named: "cover-overspending")
 	}
 
 	@Test func goals() async throws {
@@ -185,9 +185,9 @@ struct BudgetScreenshotTests {
 	@Test func closeGoal() async throws {
 		let (_, goals) = await openGoals()
 		let japan = try #require(goals.open.first { $0.id == "japan" })
-		let destinations = await goals.destinations()
-		let preview = await goals.preview(close: japan, releaseTo: nil)
-		try render(CloseGoalSheet(goals: goals, goal: japan, destinations: destinations, preview: preview), named: "close-goal")
+		let closer = goals.closer(for: japan)
+		await closer.open()
+		try render(BudgetSplit(closer), named: "close-goal")
 	}
 
 	@Test func deleteMovingHistory() async throws {

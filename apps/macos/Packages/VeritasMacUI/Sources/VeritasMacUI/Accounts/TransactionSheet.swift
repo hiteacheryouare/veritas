@@ -124,8 +124,7 @@ struct TransactionSheet: View {
 							AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(account.id)
 						}
 					}
-					.labelsHidden()
-					.frame(width: 220)
+					.formPicker()
 					.accessibilityIdentifier("transaction.account")
 				}
 				Divider()
@@ -174,6 +173,7 @@ struct TransactionSheet: View {
 struct EnvelopeMenu: View {
 	let groups: [EnvelopeGroup]
 	@Binding var selection: String?
+	var limit: CGFloat = 300
 
 	var body: some View {
 		Picker("Envelope", selection: $selection) {
@@ -184,8 +184,7 @@ struct EnvelopeMenu: View {
 				}
 			}
 		}
-		.labelsHidden()
-		.frame(width: 220)
+		.formPicker(upTo: limit)
 	}
 }
 
@@ -222,7 +221,8 @@ private struct SplitLineRow: View {
 					.lineLimit(1)
 					.accessibilityIdentifier("transaction.line.transfer")
 			}
-			EnvelopeMenu(groups: groups, selection: $line.categoryID)
+			EnvelopeMenu(groups: groups, selection: $line.categoryID, limit: 200)
+				.frame(width: 200, alignment: .leading)
 			TagNotesField(text: $line.notes, prompt: "Notes", completion: completion, alignment: .left, identifier: "transaction.line.notes")
 			AmountTextField(field: line.amount, takesFocus: false) { _ in }
 				.frame(width: 110)

@@ -7,6 +7,7 @@ use veritas_domain::{BudgetData, CategoryId, CoreError, Goal, GoalStatus, Money,
 
 use crate::budget_edits::{BudgetEditor, BudgetWrites, CellWrite, Envelope, GoalColumns};
 use crate::envelope::EnvelopeSheet;
+use crate::split::{self, SplitRow};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GoalProgress {
@@ -139,49 +140,35 @@ pub struct GoalClosing {
 	pub hide: CategoryId,
 }
 
-/// DEBT-8.3: release the goal's available at the end of M to `release_to`
-/// (or pull an overspent goal back to 0 from it), then close and hide. Only
-/// month M's budget amounts change; no transaction is touched (GOAL-1).
+/// DEBT-8.3: shares out the goal's available at the end of M among `rows`, or
+/// covers an overspent goal from them, then closes and hides it. Only month
+/// M's budget amounts change; no transaction is touched (GOAL-1).
 pub fn close(
 	editor: &BudgetEditor<'_>,
 	sheet: &EnvelopeSheet,
 	goal: &Goal,
 	month: YearMonth,
-	release_to: &Envelope,
+	rows: &[SplitRow],
 ) -> Result<GoalClosing, CoreError> {
 	if goal.status == GoalStatus::Closed {
 		return Err(CoreError::Invalid(
 			"This goal is already closed.".to_owned(),
 		));
 	}
-	if *release_to == Envelope::Category(goal.category.clone()) {
-		return Err(CoreError::Invalid(
-			"Pick a different envelope to release this goal's money to.".to_owned(),
-		));
-	}
 	let leftover = available(sheet, &goal.category, month);
-	let writes = if leftover > Money::ZERO {
-		editor.move_budget(month, leftover, &goal.category, release_to)?
-	} else if leftover < Money::ZERO {
-		let pulled = leftover.checked_neg()?;
-		match release_to {
-			Envelope::Category(source) => editor.move_budget(
-				month,
-				pulled,
-				source,
-				&Envelope::Category(goal.category.clone()),
-			)?,
-			Envelope::ToBudget => editor.fund_from_to_budget(month, pulled, &goal.category)?,
-		}
-	} else {
-		BudgetWrites::default()
-	};
-	let released_to = match release_to {
-		Envelope::Category(id) => Some(id.clone()),
-		Envelope::ToBudget => None,
+	split::check_rows(editor.budget(), &goal.category, rows)?;
+	split::check_sum(leftover, rows)?;
+	let released_to = match rows {
+		[
+			SplitRow {
+				place: Envelope::Category(id),
+				..
+			},
+		] => Some(id.clone()),
+		_ => None,
 	};
 	Ok(GoalClosing {
-		writes,
+		writes: split::split_writes(editor, month, &goal.category, leftover, rows)?,
 		goal: Goal {
 			status: GoalStatus::Closed,
 			closed_month: Some(month),

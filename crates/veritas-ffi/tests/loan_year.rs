@@ -11,6 +11,8 @@
 
 #[path = "support/children.rs"]
 mod children;
+#[path = "support/closing.rs"]
+mod closing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -2789,11 +2791,7 @@ fn a_closed_goals_new_activity_follows_what_actuals_envelope_counts() {
 	let category = summary("2026-11-20").category_id;
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: goal.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		},
+		closing::close_goal(&session, "2026-12-20", &goal, None, false),
 	);
 	assert!(!summary("2026-12-20").new_activity, "freshly closed");
 

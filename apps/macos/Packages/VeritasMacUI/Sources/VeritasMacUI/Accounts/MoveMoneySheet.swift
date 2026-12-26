@@ -27,6 +27,7 @@ struct MoveMoneySheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 			Button(model.isNew ? "Move Money" : "Save") {
+				if NSEvent.isRepeatClick(NSApp.currentEvent) { return }
 				if model.asksPurpose, model.purpose.confirmation != nil {
 					isConfirmingPurpose = true
 				} else {

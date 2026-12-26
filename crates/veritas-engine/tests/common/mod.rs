@@ -32,6 +32,7 @@ pub fn cents(minor: i64) -> Money {
 	Money::from_minor(minor)
 }
 
+#[derive(Debug)]
 pub struct Budget(pub BudgetData);
 
 impl Budget {

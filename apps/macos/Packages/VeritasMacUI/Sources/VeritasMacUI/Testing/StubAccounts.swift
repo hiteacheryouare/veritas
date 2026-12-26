@@ -145,6 +145,20 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { AccountList(accounts: accounts.filter { !$0.closed } + accounts.filter(\.closed), groups: []) }
 	}
 
+	func totals(today: String) -> AccountTotals {
+		lock.withLock {
+			let balance = { (matches: (AccountDetail) -> Bool) in self.accounts.filter(matches).reduce(0) { $0 + $1.total } }
+			let later = txns.filter { $0.date > today }.reduce(0) { $0 + $1.amount }
+			let onBudget = balance { !$0.closed && !$0.offBudget }
+			let offBudget = balance { !$0.closed && $0.offBudget }
+			let closed = balance(\.closed)
+			return AccountTotals(
+				onBudget: onBudget, offBudget: offBudget, netWorth: onBudget + offBudget + closed - later,
+				gap: closed == later ? nil : NetWorthGap(closed: closed, deleted: 0, later: later)
+			)
+		}
+	}
+
 	func receive(_ account: AccountDetail) {
 		lock.withLock { accounts.append(account) }
 	}
@@ -478,6 +492,13 @@ final class StubAccounts: @unchecked Sendable {
 		func balance(_ day: String) -> Int64 { rows.filter { $0.date <= day }.reduce(0) { $0 + $1.amount } }
 		let days = Set(rows.map(\.date).filter { $0 >= from && $0 <= to } + [from, to]).sorted()
 		return BalanceHistory(points: days.map { BalancePoint(date: $0, balance: balance($0)) }, change: nil)
+	}
+
+	/// The earliest row the graph can start at, today's included (ST-9.8).
+	func registerFirstDate(_ scope: RegisterScope, today: String) -> String? {
+		let unfiltered = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
+		return register(scope, filter: unfiltered, sort: RegisterSort(key: .date, ascending: true), offset: 0, limit: 1_000_000).rows
+			.map(\.date).filter { $0 <= today }.min()
 	}
 
 	/// The register mockup's tags, with invented counts.

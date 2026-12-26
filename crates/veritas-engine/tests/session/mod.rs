@@ -11,8 +11,9 @@ use veritas_domain::{
 	Transaction, TransactionId, YearMonth,
 };
 use veritas_engine::goals;
+use veritas_engine::split;
 use veritas_engine::{
-	AverageSpan, BudgetEditor, BudgetWrites, Envelope, EnvelopeSheet, SheetChange,
+	AverageSpan, BudgetEditor, BudgetWrites, Envelope, EnvelopeSheet, SheetChange, SplitRow,
 };
 
 /// The ids ops can name: expense categories by index, then the income category.
@@ -691,9 +692,20 @@ impl Session {
 			close_month_dismissed_available: None,
 		};
 		let to = self.envelope(to);
+		if split::check_place(&self.budget, &goal.category, &to).is_err() {
+			return;
+		}
 		let editor = BudgetEditor::new(&self.budget, &self.sheet);
 		let leftover = self.sheet.category(month, &goal.category).unwrap().balance;
-		let closing = goals::close(&editor, &self.sheet, &goal, month, &to).unwrap();
+		let rows = if leftover == Money::ZERO {
+			Vec::new()
+		} else {
+			vec![SplitRow {
+				place: to.clone(),
+				amount: Money::from_minor(leftover.minor().abs()),
+			}]
+		};
+		let closing = goals::close(&editor, &self.sheet, &goal, month, &rows).unwrap();
 		assert!(
 			closing.writes.cells.iter().all(|cell| cell.month == month),
 			"closing writes only today's month (GOAL-1)"

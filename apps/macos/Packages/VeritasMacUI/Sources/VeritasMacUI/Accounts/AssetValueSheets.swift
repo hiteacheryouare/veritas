@@ -200,7 +200,8 @@ private struct ValueHistoryRow: View {
 		VStack(alignment: .leading, spacing: Spacing.s0) {
 			HStack(spacing: Spacing.s3) {
 				Text(RegisterRow.full(value.date))
-					.frame(width: 110, alignment: .leading)
+					.lineLimit(1)
+					.frame(minWidth: 110, alignment: .leading)
 				Text(value.opening ? "Starting balance" : value.source.title)
 					.foregroundStyle(.textSecondary)
 				Spacer()
@@ -211,7 +212,8 @@ private struct ValueHistoryRow: View {
 				}
 				Text(format.currency(value.value))
 					.font(.figures(.body, weight: .semibold))
-					.frame(width: 120, alignment: .trailing)
+					.lineLimit(1)
+					.frame(minWidth: 120, alignment: .trailing)
 			}
 			if let line = value.reviewLine {
 				Text(line)
@@ -241,8 +243,7 @@ struct CadencePicker: View {
 		)) {
 			ForEach(ValueCadence.choices, id: \.self) { Text($0.title).tag($0) }
 		}
-		.labelsHidden()
-		.frame(width: 140)
+		.formPicker()
 		.disabled(model.isReadOnly)
 		.accessibilityIdentifier("valueHistory.cadence")
 	}

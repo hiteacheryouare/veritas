@@ -49,6 +49,8 @@ struct AccountTypeSheet: View {
 				if let problem = model.problem {
 					ProblemNote(text: problem)
 				}
+			} else if let failure = model.failure {
+				LoadFailureView(failure: failure, place: .card) { await model.load() }
 			} else {
 				ScreenState(kind: .loading).frame(height: 240)
 			}

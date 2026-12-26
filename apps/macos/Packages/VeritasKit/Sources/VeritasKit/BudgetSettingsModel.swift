@@ -21,6 +21,8 @@ public final class BudgetSettingsModel {
 	/// The backup status has been read at least once, so "no folder" is
 	/// known and not just not loaded yet.
 	public private(set) var hasLoadedBackup = false
+	/// Runs each time the last backup's outcome is read.
+	@ObservationIgnored var onBackupRead: ((BackupStatus) -> Void)?
 
 	@ObservationIgnored private let session: any BudgetSession
 	@ObservationIgnored private let local: any LocalBudgetSettings
@@ -207,6 +209,7 @@ public final class BudgetSettingsModel {
 		do {
 			backup = try await session.backupStatus()
 			hasLoadedBackup = true
+			onBackupRead?(backup)
 			return true
 		} catch {
 			report(error)
@@ -228,6 +231,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var pinned: [URL: [Pin]] = [:]
 	private var pending: Set<URL> = []
 	private var columnWidths: [URL: [String: RegisterColumnWidths]] = [:]
+	private var dismissed: [URL: [String: String]] = [:]
 
 	public init() {}
 
@@ -237,6 +241,14 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 
 	public func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String) {
 		lock.withLock { columnWidths[budget, default: [:]][register] = widths.isEmpty ? nil : widths }
+	}
+
+	public func dismissedNotices(for budget: URL) -> [String: String] {
+		lock.withLock { dismissed[budget] ?? [:] }
+	}
+
+	public func setDismissedNotices(_ notices: [String: String], for budget: URL) {
+		lock.withLock { dismissed[budget] = notices.isEmpty ? nil : notices }
 	}
 
 	public func isSetupPending(for budget: URL) -> Bool {
@@ -314,6 +326,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	public func forget(_ budget: URL) {
 		lock.withLock {
 			collapsed[budget] = nil
+			dismissed[budget] = nil
 			pinned[budget] = nil
 			columnWidths[budget] = nil
 			pending.remove(budget)

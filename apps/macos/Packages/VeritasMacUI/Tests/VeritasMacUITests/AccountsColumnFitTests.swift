@@ -6,9 +6,8 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// The Accounts screen's Cleared, Uncleared and Balance figures each sit under
-/// their heading, whole, even when a figure is wider than the 110 pt column
-/// minimum. Ten decimal places stand in for a large balance.
+/// The Accounts screen's balances are whole, and with Details open its Cleared and Uncleared
+/// figures sit whole under their headings. Ten decimal places stand in for a large balance.
 @MainActor
 @Suite(.serialized)
 struct AccountsColumnFitTests {
@@ -28,6 +27,9 @@ struct AccountsColumnFitTests {
 		let accounts = model.onBudget + model.offBudget
 		try #require(!accounts.isEmpty)
 
+		AppPreferences.store.set(true, forKey: DetailsKind.clearing.storageKey)
+		defer { DetailsKind.forgetChoices() }
+
 		let frames = Frames()
 		let size = CGSize(width: 1000, height: 1400)
 		let host = NSHostingView(rootView: AccountsScreen(workspace: workspace, model: model)
@@ -45,21 +47,17 @@ struct AccountsColumnFitTests {
 		host.layoutSubtreeIfNeeded()
 		try await Task.sleep(for: .milliseconds(100))
 
-		var widest: CGFloat = 0
 		for account in accounts {
 			for (slot, amount, weight) in [("Cleared", account.cleared, Font.Weight.regular), ("Uncleared", account.uncleared, .regular), ("Balance", account.total, .semibold)] {
 				let figure = try #require(frames.byID["account.\(account.id).\(slot)"], "\(account.name) laid out its \(slot)")
 				let text = format.amount(amount)
 				let natural = NSHostingView(rootView: Text(text).font(.figures(.body, weight: weight)).fixedSize()).fittingSize.width
-				widest = max(widest, natural)
 				#expect(figure.width >= natural - 0.5, "\(account.name)'s \(slot) \(text) needs \(natural), got \(figure.width)")
-				let headings = frames.byID.filter { $0.key == "accounts.heading.\(slot)" }.map(\.value)
-				let heading = try #require(headings.first, "the \(slot) heading laid out")
+				guard slot != "Balance" else { continue }
+				let section = account.offBudget ? "Off budget" : "On budget"
+				let heading = try #require(frames.byID["accounts.clearing.\(section).\(slot)"], "the \(slot) heading laid out")
 				#expect(abs(figure.maxX - heading.maxX) <= 0.5, "\(account.name)'s \(slot) ends at \(figure.maxX), its heading at \(heading.maxX)")
 			}
-		}
-		if wide {
-			#expect(widest > AccountsScreen.figureMinimum, "the long symbol pushes a figure past the column minimum: \(widest)")
 		}
 	}
 }

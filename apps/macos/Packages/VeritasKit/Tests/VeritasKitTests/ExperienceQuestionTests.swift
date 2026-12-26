@@ -237,7 +237,7 @@ struct ExperienceQuestionTests {
 	}
 
 	private static let other = URL(filePath: "/tmp/budgets/Other.veritas")
-	private static let ynab = YnabRequest(
+	static let ynab = YnabRequest(
 		files: [], format: NumberFormat(currency: "USD", style: .commaDot, hideDecimals: false), dateOrder: nil, confirmCurrency: false,
 		accountTypes: [], income: .unanswered, payment: [], hidden: [], incomeGroupName: nil, incomeCategoryName: nil, today: "2026-12-01"
 	)

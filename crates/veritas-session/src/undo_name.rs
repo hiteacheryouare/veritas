@@ -43,6 +43,7 @@ undo_names! {
 	HideEnvelope => "Hide Envelope",
 	ShowEnvelope => "Show Envelope",
 	ArchiveEnvelope => "Archive Envelope",
+	CloseEnvelope => "Close Envelope",
 	DeleteEnvelope => "Delete Envelope",
 	DeleteAndMoveHistory => "Delete and Move History",
 	ChangeKind => "Change Kind",

@@ -159,7 +159,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	func forget(_ budget: URL) {
 		lock.withLock {
 			stopAccessing(key(budget))
-			for name in ["collapsedBudgetGroups", "sidebarPins", Self.columnWidthsKey, Self.ownFoldersKey, Self.schedulesKey, Self.retentionsKey] {
+			for name in ["collapsedBudgetGroups", "dismissedNotices", "sidebarPins", Self.columnWidthsKey, Self.ownFoldersKey, Self.schedulesKey, Self.retentionsKey] {
 				guard var all = defaults.dictionary(forKey: name) else { continue }
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)
@@ -172,6 +172,16 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 
 	private func packetKey(_ budget: URL, _ year: Int) -> String {
 		"\(key(budget))|\(year)"
+	}
+
+	func dismissedNotices(for budget: URL) -> [String: String] {
+		(defaults.dictionary(forKey: "dismissedNotices") as? [String: [String: String]])?[key(budget)] ?? [:]
+	}
+
+	func setDismissedNotices(_ notices: [String: String], for budget: URL) {
+		var all = defaults.dictionary(forKey: "dismissedNotices") as? [String: [String: String]] ?? [:]
+		all[key(budget)] = notices.isEmpty ? nil : notices
+		defaults.set(all, forKey: "dismissedNotices")
 	}
 
 	func collapsedGroups(for budget: URL) -> Set<String> {

@@ -2,28 +2,31 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Two versions of one budget, each with Keep This One (D85 section 4). The
-/// sheet can't be dismissed: the budget stays visible under it, and nothing
-/// can be edited until a version is kept.
+/// Two versions of one budget, each with Keep This One (D85 section 4). It fills the window,
+/// and nothing can be edited until a version is kept or the budget is closed.
 struct DocumentConflictSheet: View {
 	let conflict: DocumentConflict
 	let isResolving: Bool
+	let close: () -> Void
 	let keep: (ConflictSide) -> Void
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text(DocumentWords.conflictTitle(conflict.name))
-				.font(.text(.title, weight: .semibold))
-			Text(conflict.watchesFolder ? DocumentWords.conflictDetail(setAside: conflict.setAsideName) : DocumentWords.conflictDetailAsking)
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
+		CriticalTakeover(
+			tone: .warning, symbol: "doc.on.doc.fill", title: DocumentWords.conflictTitle(conflict.name),
+			message: conflict.watchesFolder ? DocumentWords.conflictDetail(setAside: conflict.setAsideName) : DocumentWords.conflictDetailAsking
+		) {
 			HStack(alignment: .top, spacing: Spacing.s4) {
 				ForEach(conflict.versions, id: \.side) { version in
 					card(version)
 				}
 			}
+			.fixedSize(horizontal: false, vertical: true)
+		} ways: {
+			Button(DocumentWords.Trouble.close, action: close)
+				.buttonStyle(.ghost)
+				.disabled(isResolving)
+				.accessibilityIdentifier("conflict.close")
 		}
-		.padding(Spacing.s5)
 		.containerIdentifier("conflictSheet")
 	}
 
@@ -64,10 +67,15 @@ extension View {
 	/// its folder.
 	func asksAboutDocuments(_ model: WorkspaceModel) -> some View {
 		@Bindable var model = model
-		return takeover(item: Binding(get: { model.conflict }, set: { _ in }), size: .medium) { conflict in
-			DocumentConflictSheet(conflict: conflict, isResolving: model.isResolvingConflict) { side in
+		return takeover(item: Binding(get: { model.conflict }, set: { _ in }), size: .window) { conflict in
+			DocumentConflictSheet(conflict: conflict, isResolving: model.isResolvingConflict) {
+				Task { await model.closeBudget() }
+			} keep: { side in
 				Task { await model.keep(side) }
 			}
+		}
+		.takeover(item: Binding(get: { model.trouble }, set: { _ in }), size: .window) { trouble in
+			DocumentTroubleView(model: model, trouble: model.trouble ?? trouble)
 		}
 		.takeoverConfirm(
 			item: $model.pendingLease,

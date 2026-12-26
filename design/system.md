@@ -233,7 +233,7 @@ Every sheet, confirmation and alert Veritas draws is a takeover: the window behi
 | `medium` | 560 | Hugs, max window − 48 | A task with a list or a preview: import review, Connect an AI app, closing an envelope or a goal |
 | `large` | 800 | 540, shrinks to window − 48 | Two-pane tools: Settings, CSV mapping, rules editor |
 
-Anatomy: title row 56 tall (`text-title` semibold, × on the trailing edge), body padded `space-5`, footer 64 tall with buttons trailing and `space-3` apart, Cancel left of the primary. The footer's top hairline shows only while the body scrolls under it. Card: `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
+Anatomy: title row 56 tall (`text-title` semibold, × on the trailing edge; a long title takes a second line and the row grows), body padded `space-5`, footer 64 tall with buttons trailing and `space-3` apart, Cancel left of the primary. The footer's top hairline shows only while the body scrolls under it. Card: `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
 
 Behavior: Esc and × close (and a click on the scrim, except while a form has unsaved edits). Return triggers the primary. The page behind is disabled and hidden from VoiceOver; focus goes to the first field, or the primary when there is none, and returns to the page on close. Opening a dialog from a dialog replaces it, except a confirm, which stacks over its dialog with a second scrim and no second blur.
 

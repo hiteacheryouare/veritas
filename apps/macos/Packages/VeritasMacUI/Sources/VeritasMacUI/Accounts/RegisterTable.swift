@@ -27,6 +27,7 @@ struct RegisterTable: NSViewRepresentable {
 		table.allowsMultipleSelection = true
 		table.gridStyleMask = [.solidHorizontalGridLineMask]
 		table.gridColor = ColorToken.separator.nsColor
+		table.backgroundColor = ColorToken.surfaceField.nsColor
 		table.setAccessibilityIdentifier("register.table")
 		table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
 		for column in Column.allCases {
@@ -60,14 +61,21 @@ struct RegisterTable: NSViewRepresentable {
 		scroll.autohidesScrollers = true
 		scroll.drawsBackground = false
 		scroll.contentView.postsFrameChangedNotifications = true
-		context.coordinator.clipObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil) { [weak table] _ in
-			MainActor.assumeIsolated { table?.fitColumns() }
+		scroll.contentView.postsBoundsChangedNotifications = true
+		context.coordinator.scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: nil) { [weak coordinator = context.coordinator] _ in
+			MainActor.assumeIsolated { coordinator?.placeFailure() }
+		}
+		context.coordinator.clipObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil) { [weak table, weak coordinator = context.coordinator] _ in
+			MainActor.assumeIsolated {
+				table?.fitColumns()
+				coordinator?.placeFailure()
+			}
 		}
 		return scroll
 	}
 
 	static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-		if let observer = coordinator.clipObserver { NotificationCenter.default.removeObserver(observer) }
+		for case let observer? in [coordinator.clipObserver, coordinator.scrollObserver] { NotificationCenter.default.removeObserver(observer) }
 	}
 
 	func updateNSView(_ scroll: NSScrollView, context: Context) {
@@ -164,6 +172,8 @@ struct RegisterTable: NSViewRepresentable {
 		var dateFormat = DatePreferences.Format.system
 		var focusRequest: Int?
 		var clipObserver: (any NSObjectProtocol)?
+		var scrollObserver: (any NSObjectProtocol)?
+		private var failureStrip: PageFailureStrip?
 		let menu = NSMenu()
 		private var rowElements: [Int: RegisterRowElement] = [:]
 		private var labels: [String: String] = [:]
@@ -186,6 +196,29 @@ struct RegisterTable: NSViewRepresentable {
 			labels = [:]
 			measure(IndexSet(integersIn: range))
 			restoreSelection(scrolling: false)
+			placeFailure()
+		}
+
+		/// Says a page couldn't be read where its first row on screen would be.
+		func placeFailure() {
+			guard let table, let scroll = table.enclosingScrollView else { return }
+			let header = table.headerView.map { $0.convert($0.bounds, to: scroll).maxY } ?? 0
+			var visible = scroll.contentView.frame
+			visible.size.height -= max(header - visible.minY, 0)
+			visible.origin.y = max(visible.minY, header)
+			for (page, failure) in model.pageFailures.sorted(by: { $0.key < $1.key }) {
+				let rows = model.rows(on: page)
+				guard !rows.isEmpty, rows.upperBound <= table.numberOfRows else { continue }
+				let gap = scroll.contentView.convert(table.rect(ofRow: rows.lowerBound).union(table.rect(ofRow: rows.upperBound - 1)), to: scroll)
+				guard !gap.intersection(visible).isEmpty else { continue }
+				let strip = failureStrip ?? PageFailureStrip()
+				failureStrip = strip
+				strip.show(failure, over: gap, within: visible) { [model] in await model.retryPages() }
+				if strip.superview == nil { scroll.addSubview(strip, positioned: .above, relativeTo: scroll.contentView) }
+				return
+			}
+			failureStrip?.removeFromSuperview()
+			failureStrip = nil
 		}
 
 		/// Widens the date and figure columns to the widest text in `rows`.
@@ -214,6 +247,7 @@ struct RegisterTable: NSViewRepresentable {
 			}
 			let after = model.selection.compactMap { model.index(of: $0) }.min()
 			restoreSelection(scrolling: after != before)
+			placeFailure()
 		}
 
 		func restoreSelection(scrolling: Bool) {
@@ -453,6 +487,7 @@ final class RegisterNSTable: NSTableView {
 
 	func minimumWidth(of kind: RegisterTable.Column) -> CGFloat {
 		if kind == .cleared { return 24 }
+		if kind == .envelope { return 100 }
 		return needed[kind].map(ceil) ?? 50
 	}
 

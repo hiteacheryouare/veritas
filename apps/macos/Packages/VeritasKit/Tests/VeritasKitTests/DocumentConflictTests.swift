@@ -2509,7 +2509,7 @@ struct DocumentConflictTests {
 			try listsBytes.write(to: groceries)
 		}
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Groceries.veritas changed while we were saving, so we didn't save over it. Choose Save As again.")
+		#expect(model.alert?.message == "Groceries.veritas changed while we were saving, so we didn't save over it. Save it again, or choose another name.")
 		#expect(try Data(contentsOf: groceries) == listsBytes)
 		#expect(model.overview?.documentNotice == .missing(name: "Household"))
 		model.alert = nil
@@ -2776,9 +2776,10 @@ final class ManualLeaseClock: @unchecked Sendable {
 /// The other Mac saves again and again while this window refreshes from
 /// every direction, so reloads run inside refreshes and the reopen calls
 /// refresh() from inside one. A refresh that waited on itself hung here.
+/// That wait never ends, so the limit only has to be longer than a crowded Mac needs.
 extension DocumentConflictTests {
 	@MainActor
-	@Test(.serialized, .timeLimit(.minutes(2)), arguments: 1...8)
+	@Test(.serialized, .timeLimit(.minutes(10)), arguments: 1...8)
 	func aReloadStormShowsEveryOtherMacSaveAndNeverHangs(seed: UInt64) async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()

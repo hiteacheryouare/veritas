@@ -51,7 +51,7 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 ## Accounts and Move money
 
 - In a register, ↑ / ↓ move between transactions and Return edits the selected one. Transfer rows read as a direction plus the other account: `→ To Savings`, `← From Checking`.
-- The balance graph covers the register's date filter. Moving the pointer over it shows the balance at the end of that day. Hovering is the only interaction; the date filter changes the range.
+- The balance graph covers the register's date filter, and never runs past today (ST-9.9). Moving the pointer over it shows the balance at the end of that day. Hovering is the only interaction; the date filter changes the range.
 - Clicking a tag in Notes sets the tag filter to that tag. The tag filter also opens from its popup, and Esc clears it. While a tag filter is on, the Balance column is hidden and the filter bar shows the count and total of the matching rows.
 - Move money opens with the current account as From. Tab order: From, To, Amount, Date, then Interest when the destination is a loan. Principal is read-only and is always the rest of the amount.
 - Return triggers "Move money" when the amounts add up. Esc cancels.
