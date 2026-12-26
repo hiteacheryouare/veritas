@@ -138,53 +138,55 @@ enum FunAndHobbiesCards {
 		CardColorway("Sherbet", ground: 0xf2a65e, shade: 0xe89548, line: 0xb8622a, ink: 0x33202a, main: 0x2f8f8a, second: 0xf6e3b0, third: 0xd9486b, glow: 0x5dffd0, spark: 0xffe14d),
 		CardColorway("Ink", ground: 0x3c3f4a, shade: 0x33353f, line: 0x9a9fae, ink: 0x17181e, main: 0xf0b63c, second: 0xe2604a, third: 0xe9e6dc, glow: 0xffd24d, spark: 0x7de0ff)
 	]) { p, c in
+		// Drawn on a grid of 107 by 68, like the machines it comes from.
+		let u: CGFloat = 8, night = p.isDark
 		p.paper(c.ground)
-		for i in 0..<14 {
-			let x = CGFloat(i) * 150 - 620
-			p.fill("M\(x) 560L\(x + 560) -20H\(x + 596)L\(x + 36) 560Z", c.shade)
+		let grass = CardInk(integerLiteral: 0x4f9a4a).mixed(night ? 0.45 : 0.8, into: c.shade), earth = c.main.mixed(0.55, into: c.ink)
+		func hill(_ x: Int, _ base: CGFloat, _ tall: CGFloat, _ wide: CGFloat, _ slide: CGFloat) -> Int { Int((base - tall * abs(sin((CGFloat(x) + slide) / wide))).rounded()) }
+		let sky = night ? [c.ink, c.ground, c.shade, c.ground] : [c.ground, c.line.mixed(0.3, into: c.ground), c.line.mixed(0.6, into: c.ground), c.line]
+		p.grid(u) { x, y in
+			// Bands of sky, dithered where they meet.
+			let band = min(3, (y + ((x + y) % 2 == 0 && y % 9 > 5 ? 3 : 0)) / 9)
+			if y < 42 {
+				let near = hill(x, 36, 12, 13, 4), far = hill(x, 31, 17, 19, 30)
+				if y >= near { return y == near ? c.third.mixed(0.5, into: c.shade) : (x + y) % 2 == 0 && y < near + 4 ? c.shade.mixed(0.6, into: c.third) : c.shade }
+				if y >= far { return y < far + 4 && far < 21 ? c.third : c.shade.mixed(0.5, into: c.line) }
+				return sky[band]
+			}
+			// Turf over earth, with stones in it, and a stream cut through.
+			if x > 58 && x < 69 { return y < 44 ? nil : y == 44 ? c.light : (x + y * 2) % 7 < 2 && y % 3 == 0 ? c.light : c.line }
+			let blade = (x * 7 + 3) % 5
+			if y == 42 { return grass.mixed(0.7, into: c.light) }
+			if y < 45 + (blade > 2 ? 1 : 0) + (blade == 4 ? 1 : 0) { return grass }
+			let stone = (x + (y / 5 % 2) * 6) % 13
+			return stone < 3 && y % 5 < 2 ? c.second.mixed(0.7, into: earth) : (x * 5 + y * 11) % 17 == 0 ? c.ink.mixed(0.4, into: earth) : earth
 		}
-		p.engrave(box(0, 0, 856, 540), c.line, gap: 9, angle: -46, 0.5, step: 16, weight: { _ in 0.12 })
-		p.line("M-10 334C180 334 250 356 420 356S700 330 866 330", c.main, 26)
-		p.line("M-10 362C180 362 250 384 420 384S700 358 866 358", c.second, 12)
-		p.line("M-10 306C180 306 250 328 420 328S700 302 866 302", c.third, 5)
-		func bolt(_ x: CGFloat, _ y: CGFloat) {
-			p.disc(x, y, 12, c.ink); p.disc(x, y, 9, c.line); p.line("M\(x - 5) \(y - 5)L\(x + 5) \(y + 5)M\(x - 5) \(y + 5)L\(x + 5) \(y - 5)", c.ink, 2.6)
+		// Sun by day, moon by night.
+		let ball = ["  xxxxxx  ", " xxxxxxxx ", "xxxxxxxxxx", "xxxxxxxxxx", "xxxxxxxxxx", "xxxxxxxxxx", "xxxxxxxxxx", "xxxxxxxxxx", " xxxxxxxx ", "  xxxxxx  "]
+		p.pixels(ball, x: 88 * u, y: 5 * u, size: u, ["x": c.second])
+		if night { p.haze(93 * u, 10 * u, 110, c.second, 0.35); p.pixels(["xx", "xx"], x: 90 * u, y: 8 * u, size: u, ["x": c.ink.mixed(0.3, into: c.second)]); p.pixels(["x", "x"], x: 95 * u, y: 11 * u, size: u, ["x": c.ink.mixed(0.3, into: c.second)]) }
+		let cloud = ["    xxxx     ", "  xxxxxxx x  ", " xxxxxxxxxxx ", "xxxxxxxxxxxxx"]
+		p.fade(night ? 0.25 : 1) { p.pixels(cloud, x: 36 * u, y: 4 * u, size: u, ["x": c.light]); p.pixels(cloud, x: 68 * u, y: 9 * u, size: u, ["x": c.light]) }
+		if night { var dice = CardDice(3); for _ in 0..<22 { p.rect((dice.roll(0, 106)).rounded() * u, (dice.roll(0, 18)).rounded() * u, u * 0.75, u * 0.75, c.light, dice.roll(0.5, 1)) } }
+		// The castle at the end of the level.
+		let keep = ["  f          ", "  ff         ", "  fff        ", "  k          ", "k k k   k k k", "kkkkk   kkkkk", "ksksk k ksksk", "kssskkkkksssk", "kswskskskwssk", "kswsssssswssk", "kssssdddssssk", "ksssdddddsssk", "ksssdddddsssk", "ksssdddddsssk"]
+		p.pixels(keep, x: 82 * u, y: 28 * u, size: u, ["k": c.ink, "s": c.third.mixed(0.8, into: c.line), "w": night ? c.second : c.ink, "d": c.ink, "f": c.main])
+		if night { p.glowFill(joined([box(84 * u, 36 * u, u, 2 * u), box(91 * u, 36 * u, u, u), box(92 * u, 36 * u, u, u)]), c.second, reach: 12) }
+		// A ledge, some gems, and a small knight who has seen the castle.
+		let ledge = ["gggggggggggggggggggg", "ggegggeggeeggggeggge", " eeeeseeeeeeeeseeee ", "  eeeeeeseeeeeeee   ", "    eesee  eee      "]
+		p.pixels(ledge, x: 20 * u, y: 21 * u, size: u, ["g": grass, "e": earth, "s": c.second.mixed(0.7, into: earth)])
+		let gem = ["  k  ", " kyk ", "kywyk", "kyyyk", " kyk ", "  k  "]
+		for (x, y) in [(22, 13), (28, 10), (34, 13), (61, 26)] as [(CGFloat, CGFloat)] {
+			p.pixels(gem, x: x * u, y: y * u, size: u, ["k": c.ink, "y": c.spark.mixed(0.75, into: c.shade), "w": c.light])
+			if night { p.haze((x + 2.5) * u, (y + 3) * u, 48, c.spark, 0.55) }
 		}
-		bolt(40, 40); bolt(816, 40)
-		p.fade(0.35) { p.fill(oval(258, 296, 104, 34), c.ink) }
-		p.fill(oval(250, 284, 98, 32), c.ink)
-		p.fill(oval(250, 278, 98, 32), c.third)
-		p.engrave(oval(250, 278, 98, 32), c.ink, gap: 6, angle: 0, 0.6, weight: { q in max(0, (q.x - 220) / 140) })
-		p.fill(oval(250, 276, 46, 15), c.ink)
-		p.fill("M238 276L248 168H266L262 276Z", c.line)
-		p.engrave("M238 276L248 168H266L262 276Z", c.ink, gap: 5, angle: 93, 0.8, step: 4, weight: { q in max(0, (q.x - 246) / 18) })
-		p.disc(258, 118, 72, c.main)
-		p.engraveBall(258, 118, 72, c.ink, gap: 6.5, 0.8)
-		p.line("M212 96C218 80 230 68 246 64", c.light, 10)
-		p.disc(208, 112, 5, c.light)
-		if p.isDark { p.glowLine("M194 130A68 68 0 0 0 268 184", c.glow, 3.4) }
-		let buttons: [(CGFloat, CGFloat, Int)] = [(458, 210, 0), (560, 158, 1), (670, 158, 2), (476, 98, 2), (576, 54, 0), (686, 54, 1)]
-		for (x, y, k) in buttons {
-			let ink = [c.second, c.main, c.third][k]
-			p.fade(0.35) { p.fill(oval(x + 5, y + 14, 45, 40), c.ink) }
-			p.disc(x, y + 5, 44, c.ink)
-			p.disc(x, y, 42, c.third)
-			p.disc(x, y, 36, c.ink)
-			p.disc(x, y - 2, 33, ink)
-			p.glowFill(oval(x, y - 2, 27, 27), k == 0 ? c.second : k == 1 ? c.glow : c.spark, reach: 16)
-			p.engrave(oval(x, y - 2, 33, 33), c.ink, gap: 5.5, angle: 45, 0.5, step: 5, weight: { q in max(0, hypot((q.x - x) / 33 + 0.3, (q.y - y) / 33 + 0.35) - 0.7) })
-			p.line("M\(x - 20) \(y - 12)A24 24 0 0 1 \(x - 4) \(y - 25)", c.light, 4.5)
-		}
-		guard p.isDark else { return }
-		let heart = ["01100110", "11111111", "11111111", "11111111", "01111110", "00111100", "00011000"]
-		let crown = ["10010001", "11011011", "11111111", "11111111", "01111110", "00000000", "01111110"]
-		let key = ["01110000", "11011000", "10001111", "11011111", "01110101", "00000101", "00000000"]
-		for (rows, x, y, ink) in [(heart, 62, 180, c.glow), (crown, 768, 176, c.second), (key, 384, 270, c.spark)] as [([String], CGFloat, CGFloat, CardInk)] {
-			let art = CGMutablePath()
-			for (j, row) in rows.enumerated() { for (i, bit) in row.enumerated() where bit == "1" { art.addRect(CGRect(x: x + CGFloat(i) * 7 - 28, y: y + CGFloat(j) * 7 - 24, width: 6.2, height: 6.2)) } }
-			p.fade(0.35) { p.line(art, ink, 9) }
-			p.fill(art, ink)
-		}
+		let knight = ["      rr      ", "     rrr      ", "    kkkkk     ", "   kssssskk   ", "   kskkkksk   ", "   kssssssk  w", "    kkkkkk  ww", " kk kssssk www", "kyyksssssskww ", "kyrksssssskw  ", "kyyk kssk kk  ", " kk  kkkk     ", "     k  k     ", "    kk  kk    "]
+		p.pixels(knight, x: 42 * u, y: 28 * u, size: u, ["k": c.ink, "s": c.third, "r": c.main, "y": c.second, "w": c.light])
+		let bush = ["  xxx   xx ", " xxxxx xxxx", "xxxxxxxxxxx"]
+		for x in [6, 26, 70] as [CGFloat] { p.pixels(bush, x: x * u, y: 39 * u, size: u, ["x": grass.mixed(0.8, into: c.ink)]) }
+		// Hearts along the top, where the score used to be.
+		let heart = [" x x ", "xxxxx", "xxxxx", " xxx ", "  x  "]
+		for k in 0..<3 { p.pixels(heart, x: (4 + CGFloat(k) * 7) * u, y: 4 * u, size: u, ["x": k == 2 ? c.shade : c.main]); if night, k < 2 { p.haze((6.5 + CGFloat(k) * 7) * u, 6.5 * u, 40, c.glow, 0.6) } }
 	}
 
 	/// A crowded shelf. Under the lamp the gilt lights up and a bookworm looks out.
@@ -279,61 +281,66 @@ enum FunAndHobbiesCards {
 		CardColorway("Snow", ground: 0x7d9fc4, shade: 0x6d90b7, line: 0x41658f, ink: 0x23262f, main: 0xf2ede2, second: 0xfffdf6, third: 0xe6a93e, glow: 0x6dffe0, spark: 0xffc44d)
 	]) { p, c in
 		p.paper(c.ground)
-		for i in 0..<9 {
-			let x = CGFloat(i) * 107
-			p.rect(x, 0, 53.5, 328, c.shade)
-			p.line("M\(x + 26.7) 0V328", c.line, 1.6, 0.6, dash: [2, 12])
-		}
-		p.rect(0, 326, 856, 220, c.shade)
-		p.engrave(box(0, 326, 856, 220), c.line, gap: 9, angle: 0, 0.8, step: 12, bend: { 4 * sin($0.x / 80) }, weight: { q in 0.2 + (q.y - 326) / 260 })
-		p.line("M0 326H856", c.line, 5)
-		p.fade(0.28) { p.fill(oval(350, 366, 250, 22), c.ink) }
-		let tail = "M560 330C640 340 704 330 706 286C708 254 668 250 664 280"
-		p.line(tail, c.ink, 48); p.line(tail, c.main, 41)
-		let body = "M150 366C112 366 104 320 124 276C150 214 214 176 300 170C420 160 520 176 566 244C596 290 602 366 560 366Z"
-		p.fill(body, c.main)
-		p.engrave(body, c.ink, gap: 8, angle: -62, 0.62, step: 6, weight: { q in max(0, (q.y - 250) / 150) * 0.7 + max(0, (q.x - 440) / 230) * 0.5 })
-		p.line("M420 176C410 206 412 226 420 244M462 182C454 212 458 238 466 254M506 200C500 228 506 252 514 266", c.ink, 13, 0.72)
-		p.fill("M176 366C168 336 196 322 226 334C248 344 250 366 246 366ZM330 366C324 336 352 322 382 334C404 344 406 366 402 366Z", c.second)
-		p.line("M196 366V352M214 366V352M350 366V352M368 366V352", c.ink, 3.4, 0.7)
-		let head = "M172 86C174 62 178 40 188 26C208 34 228 52 240 66C262 60 288 60 310 66C322 52 342 34 362 26C372 40 376 62 378 86C394 112 398 150 386 184C370 226 326 246 275 246C224 246 180 226 164 184C152 150 156 112 172 86Z"
-		p.fade(0.3) { p.at(6, 12) { p.fill(head, c.ink) } }
-		p.fill(head, c.main)
-		p.fill("M190 50C202 58 214 68 222 76C208 82 196 90 188 98C186 80 186 64 190 50ZM360 50C348 58 336 68 328 76C342 82 354 90 362 98C364 80 364 64 360 50Z", c.third)
-		p.engrave(head, c.ink, gap: 7, angle: 90, 0.5, step: 6, weight: { q in max(0, hypot((q.x - 262) / 122, (q.y - 140) / 110) - 0.72) * 1.7 })
-		p.fill("M275 244C230 244 206 222 214 196C222 176 252 170 275 178C298 170 328 176 336 196C344 222 320 244 275 244Z", c.second)
-		p.line("M275 66V96M254 70L258 94M296 70L292 94", c.ink, 9, 0.72)
-		p.line("M168 142L192 146M166 162L190 162M382 142L358 146M384 162L360 162", c.ink, 7, 0.72)
-		for x in [226, 324] as [CGFloat] {
-			p.fill(oval(x, 142, 26, 24), c.ink)
-			p.fill(oval(x, 142, 21, 19.5), c.second)
-			p.glowFill(oval(x, 142, 21, 19.5), c.glow, reach: 16)
-			p.fill(oval(x + 3, 143, p.isDark ? 13 : 7, 17), c.ink)
-			p.disc(x - 4, 135, 4.5, c.light)
-		}
-		p.fill("M263 184H287L275 197Z", c.third)
-		p.line("M275 197V206M275 206C268 218 252 218 246 210M275 206C282 218 298 218 304 210", c.ink, 4)
-		p.line("M208 196C182 190 160 190 138 194M208 206C184 206 162 210 142 218M342 196C368 190 390 190 412 194M342 206C366 206 388 210 408 218", p.isDark ? c.light : c.ink, 2.6)
-		p.fade(0.28) { p.fill(oval(716, 374, 78, 14), c.ink) }
-		p.disc(710, 292, 80, c.third)
-		p.clip(oval(710, 292, 80, 80)) {
-			for (turn, lift) in [(-38, -34), (24, 0), (74, 26), (-8, 38)] as [(CGFloat, CGFloat)] {
-				p.at(710, 292, turn: turn) {
-					let threads = CGMutablePath()
-					for k in 0..<7 {
-						let y = lift + CGFloat(k) * 7 - 21
-						threads.addPath("M-88 \(y)Q0 \(y - lift * 0.8 - 22) 88 \(y)".cardPath)
-					}
-					p.line(threads, c.third, 8)
-					p.line(threads, c.ink, 2, 0.6)
-					if p.isDark { p.line(threads, c.spark, 1.8, 0.9) }
+		p.raise(22) {
+			for i in 0..<9 {
+				let x = CGFloat(i) * 107
+				p.rect(x, 0, 53.5, 350, c.shade)
+				p.line("M\(x + 26.7) 0V350", c.line, 1.6, 0.6, dash: [2, 12])
+			}
+			p.rect(0, 326, 856, 250, c.shade)
+			p.engrave(box(0, 326, 856, 250), c.line, gap: 9, angle: 0, 0.8, step: 12, bend: { 4 * sin($0.x / 80) }, weight: { q in 0.2 + (q.y - 326) / 260 })
+			p.line("M0 326H856", c.line, 5)
+			p.fade(0.28) { p.fill(oval(350, 366, 250, 22), c.ink) }
+			let tail = "M560 330C640 340 704 330 706 286C708 254 668 250 664 280"
+			p.line(tail, c.ink, 48); p.line(tail, c.main, 41)
+			let body = "M150 366C112 366 104 320 124 276C150 214 214 176 300 170C420 160 520 176 566 244C596 290 602 366 560 366Z"
+			p.fill(body, c.main)
+			p.engrave(body, c.ink, gap: 8, angle: -62, 0.62, step: 6, weight: { q in max(0, (q.y - 250) / 150) * 0.7 + max(0, (q.x - 440) / 230) * 0.5 })
+			p.line("M420 176C410 206 412 226 420 244M462 182C454 212 458 238 466 254M506 200C500 228 506 252 514 266", c.ink, 13, 0.72)
+			p.fill("M176 366C168 336 196 322 226 334C248 344 250 366 246 366ZM330 366C324 336 352 322 382 334C404 344 406 366 402 366Z", c.second)
+			p.line("M196 366V352M214 366V352M350 366V352M368 366V352", c.ink, 3.4, 0.7)
+			// Asleep by day. After dark, wide awake with the wool.
+			let head = "M158 104C156 74 160 46 170 34C190 40 210 54 224 68C254 58 296 58 326 68C340 54 360 40 380 34C390 46 394 74 392 104C408 132 410 168 394 196C374 232 326 248 275 248C224 248 176 232 156 196C140 168 142 132 158 104Z"
+			p.fade(0.26) { p.at(6, 12) { p.fill(head, c.ink) } }
+			p.fill(head, c.main)
+			p.fill("M172 54C186 60 200 70 208 80C194 86 180 94 172 104C169 86 169 68 172 54ZM378 54C364 60 350 70 342 80C356 86 370 94 378 104C381 86 381 68 378 54Z", c.third.mixed(0.6, into: c.second))
+			p.engrave(head, c.ink, gap: 7, angle: 90, 0.4, step: 6, weight: { q in max(0, hypot((q.x - 268) / 132, (q.y - 140) / 112) - 0.78) * 1.5 })
+			p.fill("M275 66C270 84 272 98 275 104C278 98 280 84 275 66ZM250 70C248 82 250 92 254 98C257 90 256 80 250 70ZM300 70C302 82 300 92 296 98C293 90 294 80 300 70Z", c.ink, 0.72)
+			p.fill("M275 242C238 242 218 226 222 206C226 190 252 184 275 192C298 184 324 190 328 206C332 226 312 242 275 242Z", c.second)
+			for x in [198, 352] as [CGFloat] { p.fill(oval(x, 196, 19, 12), c.third, 0.42) }
+			for (x, s) in [(216, 1), (334, -1)] as [(CGFloat, CGFloat)] {
+				if p.isDark {
+					p.disc(x, 160, 23, c.ink); p.glowLine(oval(x, 160, 23, 23), c.glow, 3)
+					p.disc(x - 7, 151, 8, c.light); p.disc(x + 8, 168, 4, c.light)
+				} else {
+					p.line("M\(x - 22) 158C\(x - 14) 174 \(x + 14) 174 \(x + 22) 158", c.ink, 7)
+					p.line("M\(x - s * 20) 163L\(x - s * 29) 168", c.ink, 5)
 				}
 			}
+			p.fill("M264 194C268 190 282 190 286 194C286 200 280 205 275 206C270 205 264 200 264 194Z", c.third)
+			p.line("M275 206C274 216 262 220 254 214M275 206C276 216 288 220 296 214", c.ink, 4.4)
+			p.line("M178 206C160 204 142 206 124 212M180 218C162 220 146 226 132 236M372 206C390 204 408 206 426 212M370 218C388 220 404 226 418 236", p.isDark ? c.light : c.ink, 2.8, 0.85)
+			p.fade(0.28) { p.fill(oval(716, 374, 78, 14), c.ink) }
+			p.disc(710, 292, 80, c.third)
+			p.clip(oval(710, 292, 80, 80)) {
+				for (turn, lift) in [(-38, -34), (24, 0), (74, 26), (-8, 38)] as [(CGFloat, CGFloat)] {
+					p.at(710, 292, turn: turn) {
+						let threads = CGMutablePath()
+						for k in 0..<7 {
+							let y = lift + CGFloat(k) * 7 - 21
+							threads.addPath("M-88 \(y)Q0 \(y - lift * 0.8 - 22) 88 \(y)".cardPath)
+						}
+						p.line(threads, c.third, 8)
+						p.line(threads, c.ink, 2, 0.6)
+						if p.isDark { p.line(threads, c.spark, 1.8, 0.9) }
+					}
+				}
+			}
+			p.engraveBall(710, 292, 80, c.ink, gap: 7, angle: 60, 0.5)
+			let thread = "M644 338C600 392 540 356 500 380C450 408 420 378 400 366"
+			p.line(thread, c.ink, 7, 0.35); p.line(thread, c.third, 4.6)
+			p.glowLine(thread, c.spark, 3.6)
 		}
-		p.engraveBall(710, 292, 80, c.ink, gap: 7, angle: 60, 0.5)
-		let thread = "M644 338C600 392 540 356 500 380C450 408 420 378 400 366"
-		p.line(thread, c.ink, 7, 0.35); p.line(thread, c.third, 4.6)
-		p.glowLine(thread, c.spark, 3.6)
 	}
 
 	/// A chart with a compass rose. The route and north light up.

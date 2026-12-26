@@ -226,50 +226,54 @@ enum OccasionCards {
 		CardColorway("First snow", ground: 0xdbe7ee, shade: 0xc9dae5, line: 0x86a8bd, ink: 0x1f2f40, light: 0xffffff, main: 0x2f6fa3, second: 0x4c8a78, third: 0xe6bf6a, glow: 0x8ae6ff, spark: 0xffe08a),
 		CardColorway("Mulled", ground: 0x6f2036, shade: 0x812a42, line: 0xcb7f8c, ink: 0x2b0a18, light: 0xfff6ec, main: 0xe3a23f, second: 0x4c7a5c, third: 0xf5d08a, glow: 0xffd06b, spark: 0x9dffc0)
 	]) { p, c in
-		p.paper(c.ground)
-		p.engrave(box(0, 0, 856, 540), c.line, gap: 11, angle: 0, 0.4, step: 14, bend: { q in 8 * sin(q.x / 110 + q.y / 60) }, weight: { _ in 0.12 })
+		// A paper theater: seven sheets, one behind the next, lit from the back after dark.
+		let night = p.isDark
+		p.paper(night ? c.ground : c.light.mixed(0.35, into: c.shade))
+		p.haze(428, 190, 330, night ? c.glow : c.light, night ? 0.34 : 0.9)
+		p.paperCut(oval(560, 112, 50, 50), c.third, lift: 5); p.glowFill(oval(560, 112, 50, 50), c.glow, reach: 34)
 		var dice = CardDice(61)
-		for i in 0..<34 {
-			let x = dice.roll(0, 856), y = dice.roll(60, 400), r = dice.roll(4, 12)
-			guard hypot(x - 400, y - 236) > 178 else { continue }
-			if i % 3 == 0 { p.at(x, y, turn: dice.roll(0, 60)) { let flake = CGMutablePath(); for k in 0..<6 { let a = CGFloat(k) * .pi / 3; flake.addPath("M0 0L\(r * 1.7 * cos(a)) \(r * 1.7 * sin(a))M\(r * cos(a)) \(r * sin(a))L\(r * 1.4 * cos(a + 0.4)) \(r * 1.4 * sin(a + 0.4))M\(r * cos(a)) \(r * sin(a))L\(r * 1.4 * cos(a - 0.4)) \(r * 1.4 * sin(a - 0.4))".cardPath) }; p.line(flake, c.light, 2.2, 0.9); p.glowLine(flake, c.glow, 1.5) } } else { p.disc(x, y, r * 0.38, c.light, 0.85) }
-		}
-		func bough(_ from: CGPoint, _ to: CGPoint, _ dip: CGFloat, _ n: Int, _ long: CGFloat) {
-			let q: (CGFloat) -> CGPoint = { t in CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t + dip * 4 * t * (1 - t)) }
-			let dark = CGMutablePath(), light = CGMutablePath()
-			for i in 0..<n {
-				let t = CGFloat(i) / CGFloat(n), at = q(t), next = q(t + 0.01), a = atan2(next.y - at.y, next.x - at.x), l = long * (1.05 - 0.55 * t)
-				for (s, o) in [(1, 0.62), (-1, 0.62), (1, 0.28), (-1, 0.28), (1, 1), (-1, 1)] as [(CGFloat, CGFloat)] { let path = (i + (o < 0.5 ? 1 : 0)) % 2 == 0 ? dark : light; path.move(to: at); path.addLine(to: CGPoint(x: at.x + l * cos(a + s * o), y: at.y + l * sin(a + s * o))) }
+		for _ in 0..<46 { let x = dice.roll(90, 770), y = dice.roll(20, 300), r = dice.roll(2, 4.6); p.disc(x, y, r, c.light, 0.95) }
+		func ridge(_ base: CGFloat, _ tall: CGFloat, _ wide: CGFloat, _ slide: CGFloat) -> CGPath { land { x in base - tall * sin(x / wide + slide) - tall * 0.4 * sin(x / wide * 2.3 + slide * 2) } }
+		/// A tree cut with scissors, folded down the middle.
+		func pine(_ x: CGFloat, _ foot: CGFloat, _ s: CGFloat, _ ink: CardInk, lift: CGFloat = 6) {
+			p.at(x, foot, scale: s) {
+				p.paperCut("M-5 4V-14H-34L-14 -40H-26L-9 -64H-17L0 -96L17 -64H9L26 -40H14L34 -14H5V4Z", ink, lift: lift)
+				p.fill("M0 -96L17 -64H9L26 -40H14L34 -14H0Z", c.ink, 0.16)
 			}
-			p.line(dark, c.ink, 5.4); p.line(light, c.second, 4.4)
-			let stem = CGMutablePath(); stem.addLines(between: (0...30).map { q(CGFloat($0) / 30) }); p.line(stem, c.ink, 7)
 		}
-		bough(CGPoint(x: -30, y: -10), CGPoint(x: 380, y: 74), 26, 62, 62)
-		bough(CGPoint(x: 890, y: -20), CGPoint(x: 430, y: 72), 34, 66, 64)
-		bough(CGPoint(x: -30, y: 90), CGPoint(x: 196, y: 214), 14, 40, 50)
-		bough(CGPoint(x: 890, y: 110), CGPoint(x: 664, y: 250), 12, 40, 50)
-		let bulbs: [(CGFloat, CGFloat)] = [(60, 58), (156, 84), (252, 100), (560, 104), (662, 92), (770, 58), (96, 194), (764, 216), (170, 246), (690, 276)]
-		for (i, b) in bulbs.enumerated() { let ink = [c.third, c.main, c.light][i % 3]; p.fill("M\(b.0) \(b.1)C\(b.0 + 12) \(b.1 + 8) \(b.0 + 9) \(b.1 + 26) \(b.0) \(b.1 + 32)C\(b.0 - 9) \(b.1 + 26) \(b.0 - 12) \(b.1 + 8) \(b.0) \(b.1)Z", ink); p.line("M\(b.0 - 4) \(b.1 + 1)H\(b.0 + 4)", c.ink, 6); p.glowFill(oval(b.0, b.1 + 17, 8, 12), i % 2 == 0 ? c.glow : c.spark, reach: 22) }
-		let x: CGFloat = 400, y: CGFloat = 238, r: CGFloat = 142
-		p.line("M400 64C396 74 398 80 400 92", c.ink, 3.4)
-		p.rect(x - 17, 84, 34, 20, c.third, corner: 3); p.engrave(box(x - 17, 84, 34, 20, 3), c.ink, gap: 5, angle: 90, 0.7, weight: { _ in 0.4 }); p.line(box(x - 17, 84, 34, 20, 3), c.ink, 3); p.ring(x, 78, 8, c.ink, 3.4)
-		p.disc(x, y, r, c.main)
-		p.clip(oval(x, y, r, r)) {
-			p.engraveBall(x, y, r, c.ink, gap: 7, 0.85)
-			p.fill(oval(x, y + 104, 160, 70), c.light); p.engrave(oval(x, y + 104, 160, 70), c.line, gap: 7, 0.7, weight: { q in max(0, q.y - y - 40) / 160 })
-			for (i, h) in ([(-104, 40, 34), (-66, 62, 38), (-24, 84, 42), (24, 70, 42), (66, 58, 36), (102, 40, 32)] as [(CGFloat, CGFloat, CGFloat)]).enumerated() {
-				let top = y + 44 - h.1 + abs(h.0) * 0.06, foot = y + 44 + (h.0 * h.0) / 900
-				p.at(x + h.0, foot, turn: h.0 * 0.13) {
-					let tall = foot - top
-					p.rect(-h.2 / 2, -tall, h.2, tall, i % 2 == 0 ? c.ink : c.third.mixed(0.8, into: c.ink)); p.fill("M\(-h.2 / 2 - 4) \(-tall)L0 \(-tall - h.2 * 0.62)L\(h.2 / 2 + 4) \(-tall)Z", c.light)
-					for k in 0..<2 { p.rect(-10 + CGFloat(k) * 13, -tall + 12, 8, 11, c.third); p.glowFill(box(-10 + CGFloat(k) * 13, -tall + 12, 8, 11), c.glow, reach: 8) }
-				}
-			}
-			p.disc(x + 58, y - 70, 17, c.light); p.glowFill(oval(x + 58, y - 70, 17, 17), c.glow, reach: 18)
-			p.rosette(x, y - 108, radius: 40, swing: 14, petals: 14, turns: 3, c.third, 1.6, 0.8)
+		let far = c.second.mixed(0.35, into: c.light), middle = c.second.mixed(0.72, into: c.light)
+		p.paperCut(ridge(236, 34, 120, 0.4), far, lift: 9)
+		for (x, y, s) in [(120, 226, 0.5), (164, 220, 0.62), (650, 236, 0.6), (700, 240, 0.5), (396, 250, 0.42)] as [(CGFloat, CGFloat, CGFloat)] { pine(x, y, s, middle, lift: 4) }
+		p.paperCut(ridge(284, 24, 150, 2.6), middle, lift: 10)
+		// The house with the light on.
+		p.at(396, 296) {
+			p.paperCut("M34 -84V-122H52V-66Z", c.main.mixed(0.8, into: c.ink), lift: 5)
+			p.paperCut("M-62 6V-52H62V6Z", c.main, lift: 7)
+			p.paperCut("M-78 -48L0 -106L78 -48L70 -38L0 -88L-70 -38Z", c.light, lift: 6)
+			p.fill("M-52 -52L0 -88L52 -52Z", c.main)
+			for d in [-46, 24] as [CGFloat] { let pane = box(d, -36, 22, 24); p.fill(pane, c.third); p.glowFill(pane, c.glow, reach: 18); p.line("M\(d + 11) -36V-12M\(d) -24H\(d + 22)", c.main, 3) }
+			p.fill("M-11 6V-22A11 11 0 0 1 11 -22V6Z", c.third); p.glowFill("M-11 6V-22A11 11 0 0 1 11 -22V6Z", c.glow, reach: 14)
+			p.fill(oval(0, -62, 8, 8), c.third); p.glowFill(oval(0, -62, 8, 8), c.glow, reach: 12)
+			for (x, y, r) in [(46, -138, 7), (56, -156, 10), (50, -178, 13)] as [(CGFloat, CGFloat, CGFloat)] { p.paperCut(oval(x, y, r * 1.3, r), c.light, lift: 3) }
 		}
-		p.ring(x, y, r, c.ink, 4.4)
-		p.line("M\(x - 118) \(y - 34)A122 122 0 0 1 \(x - 62) \(y - 104)", c.light, 9, 0.9); p.line("M\(x - 122) \(y - 6)A122 122 0 0 1 \(x - 121) \(y - 14)", c.light, 9, 0.9)
+		p.paperCut(ridge(320, 18, 190, 1.1), c.light.mixed(0.86, into: c.shade), lift: 10)
+		for (x, y, s) in [(236, 322, 1.0), (286, 330, 0.72), (548, 312, 0.95), (610, 308, 1.24)] as [(CGFloat, CGFloat, CGFloat)] { pine(x, y, s, c.second) }
+		p.paperCut(ridge(366, 14, 130, 3.6), c.light, lift: 12)
+		// The front sheet, a frame of boughs and snow with a hole cut in it.
+		let hole = CGMutablePath()
+		for k in 0...200 {
+			let a = CGFloat(k) / 200 * 2 * .pi, wave = 9 * abs(sin(a * 11)), x = 428 + (356 - wave) * pow(abs(cos(a)), 0.62) * (cos(a) < 0 ? -1 : 1), y = 178 + (156 - wave) * pow(abs(sin(a)), 0.62) * (sin(a) < 0 ? -1 : 1)
+			if k == 0 { hole.move(to: CGPoint(x: x, y: y)) } else { hole.addLine(to: CGPoint(x: x, y: y)) }
+		}
+		hole.closeSubpath()
+		for step in 1...5 { p.clip(hole) { p.at(CGFloat(step) * 1.4, CGFloat(step) * 3) { p.line(hole, c.ink, CGFloat(step) * 5, night ? 0.13 : 0.07) } } }
+		let front = CGMutablePath(); front.addRect(CGRect(x: -20, y: -20, width: 900, height: 600)); front.addPath(hole)
+		p.fill(front, c.ground, evenOdd: true)
+		p.line(hole, night ? c.glow : c.light, 2.4, night ? 0.9 : 0.5)
+		for (x, y, turn, s) in [(44, 40, 135, 1.1), (112, 26, 100, 0.8), (30, 112, 170, 0.8), (812, 40, 225, 1.1), (744, 26, 260, 0.8), (826, 112, 190, 0.8), (40, 340, 30, 0.9), (816, 340, -30, 0.9)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+			p.at(x, y, turn: turn, scale: s) { p.paperCut("M0 44C-8 20 -12 0 0 -44C12 0 8 20 0 44Z", c.second, lift: 5); p.paperCut("M4 34C-22 20 -34 2 -36 -26C-12 -12 4 6 4 34ZM-4 34C22 20 34 2 36 -26C12 -12 -4 6 -4 34Z", c.second.mixed(0.8, into: c.ink), lift: 4) }
+			p.disc(x, y, 7, c.main); p.glowFill(oval(x, y, 6, 6), c.spark, reach: 12)
+		}
 	}
 
 	/// A letter sealed in wax.

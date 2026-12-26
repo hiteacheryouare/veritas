@@ -25,6 +25,10 @@ public enum CardCanvas {
 				let colors = [color(0x7a5cff, 0.5), color(0x4a2fc4, 0.16), color(0x1a0f4a, 0)] as CFArray
 				let blend = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors, locations: [0, 0.55, 1])!
 				context.drawRadialGradient(blend, startCenter: center, startRadius: 0, endCenter: center, endRadius: radius, options: [])
+			case .haze(let center, let radius, let ink, let opacity):
+				let colors = Self.haze.map { color(ink, opacity * $0.1) } as CFArray
+				let blend = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors, locations: Self.haze.map(\.0))!
+				context.drawRadialGradient(blend, startCenter: center, startRadius: 0, endCenter: center, endRadius: radius, options: [])
 			case .group(let inner, let place, let clip, let opacity):
 				context.saveGState()
 				if let clip { context.addPath(clip); context.clip() }
@@ -40,13 +44,16 @@ public enum CardCanvas {
 		}
 	}
 
+	/// How a haze falls away: eased, so it has no edge.
+	static let haze: [(CGFloat, CGFloat)] = [(0, 1), (0.25, 0.86), (0.5, 0.5), (0.75, 0.14), (1, 0)]
+
 	static func color(_ ink: CardInk, _ opacity: CGFloat) -> CGColor {
 		CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: opacity)
 	}
 
 	/// The same marks as SVG, for the mockups, the website and a port's asset step.
 	public static func svg(_ marks: [CardMark]) -> String {
-		var defs = "", clips = 0
+		var defs = "", clips = 0, hazes = 0
 		func alpha(_ v: CGFloat) -> String { v < 1 ? " opacity=\"\(String(format: "%.3g", v))\"" : "" }
 		func body(_ marks: [CardMark]) -> String {
 			var out = ""
@@ -60,6 +67,11 @@ public enum CardCanvas {
 				case .lamp(let center, let radius):
 					defs += "<radialGradient id=\"lamp\" gradientUnits=\"userSpaceOnUse\" cx=\"\(center.x)\" cy=\"\(center.y)\" r=\"\(radius)\"><stop offset=\"0\" stop-color=\"#7a5cff\" stop-opacity=\".5\"/><stop offset=\".55\" stop-color=\"#4a2fc4\" stop-opacity=\".16\"/><stop offset=\"1\" stop-color=\"#1a0f4a\" stop-opacity=\"0\"/></radialGradient>"
 					out += "<rect width=\"856\" height=\"540\" fill=\"url(#lamp)\"/>"
+				case .haze(let center, let radius, let ink, let opacity):
+					hazes += 1
+					let stops = haze.map { String(format: "<stop offset=\"%g\" stop-color=\"\(ink.hex)\" stop-opacity=\"%.3g\"/>", $0.0, $0.1 * opacity) }.joined()
+					defs += "<radialGradient id=\"h\(hazes)\" gradientUnits=\"userSpaceOnUse\" cx=\"\(center.x)\" cy=\"\(center.y)\" r=\"\(radius)\">\(stops)</radialGradient>"
+					out += "<circle cx=\"\(center.x)\" cy=\"\(center.y)\" r=\"\(radius)\" fill=\"url(#h\(hazes))\"/>"
 				case .group(let inner, let place, let clip, let opacity):
 					var open = "<g" + alpha(opacity)
 					if let clip {

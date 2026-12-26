@@ -1,6 +1,8 @@
 // Draws the card art: sheets to look at, SVGs for the mockups, and the contrast table.
 //
 //     tools/brand/cards/render.sh sheet <ids or categories, comma separated> <light|dark> <out.png> [columns] [card width]
+//     tools/brand/cards/render.sh faces <ids or categories> <light|dark> <out.png> [columns]   every card as narrow as it gets, strip on
+//     tools/brand/cards/render.sh speed [ids or categories]                                    milliseconds to draw each card
 //     tools/brand/cards/render.sh svg <out folder> <all, or id:colorway,...>
 //     tools/brand/cards/render.sh mockup design/mockups/wallet-art
 //     tools/brand/cards/render.sh list
@@ -14,11 +16,13 @@ enum Render {
 		let a = CommandLine.arguments
 		switch a.dropFirst().first {
 		case "sheet": try sheet(ids: a[2], isDark: a[3] == "dark", out: a[4], columns: a.count > 5 ? Int(a[5])! : 4, width: a.count > 6 ? CGFloat(Double(a[6])!) : 320)
+		case "faces": try faces(ids: a[2], isDark: a[3] == "dark", out: a[4], columns: a.count > 5 ? Int(a[5])! : 5)
+		case "speed": speed(ids: a.count > 2 ? a[2] : "all")
 		case "svg": try svgs(folder: a[2], jobs: a[3])
 		case "mockup": try mockup(folder: a[2])
 		case "list": CardDesigns.all.forEach { print($0.category.rawValue, $0.id, $0.colorways.map(\.name).joined(separator: ", "), separator: "\t") }
 		case "contrast": contrast()
-		default: print("sheet, svg, mockup, list or contrast")
+		default: print("sheet, faces, speed, svg, mockup, list or contrast")
 		}
 	}
 
@@ -103,6 +107,47 @@ enum Render {
 			text(design.name, x, below + other / 856 * 540 + 6, size: 12, weight: .medium, color: isDark ? ns(0xececf0) : ns(0x1c1c21))
 		}
 		try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))
+	}
+
+	static func canvas(_ size: CGSize, scale: CGFloat) -> (NSBitmapImageRep, CGContext) {
+		let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+		let context = NSGraphicsContext(bitmapImageRep: rep)!.cgContext
+		context.translateBy(x: 0, y: size.height * scale)
+		context.scaleBy(x: scale, y: -scale)
+		return (rep, context)
+	}
+
+	static func faces(ids: String, isDark: Bool, out: String, columns: Int) throws {
+		let designs = pick(ids), gap: CGFloat = 20, wide: CGFloat = 240, high = wide / 856 * 540
+		let size = CGSize(width: CGFloat(columns) * (wide + gap) + gap, height: CGFloat((designs.count + columns - 1) / columns) * (high + gap + 24) + gap)
+		let (rep, context) = canvas(size, scale: 2)
+		NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+		(isDark ? ns(0x1e1e22) : ns(0xf3f3f6)).setFill()
+		CGRect(origin: .zero, size: size).fill()
+		for (i, design) in designs.enumerated() {
+			let x = gap + CGFloat(i % columns) * (wide + gap), y = gap + CGFloat(i / columns) * (high + gap + 24)
+			card(design, 0, isDark: isDark, in: CGRect(x: x, y: y, width: wide, height: high), scale: 2, strip: true)
+			card(design, 0, isDark: isDark, in: CGRect(x: x, y: y + high + 7, width: 24, height: 24 / 856 * 540), scale: 2, strip: false, small: true)
+			text(design.name, x + 32, y + high + 7, size: 11, color: isDark ? ns(0xececf0) : ns(0x1c1c21))
+		}
+		try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))
+	}
+
+	/// Building the marks and drawing them at 480 points on a 2x display, the median of five.
+	static func speed(ids: String) {
+		let (rep, context) = canvas(CGSize(width: 480, height: 303), scale: 2)
+		defer { withExtendedLifetime(rep) {} }
+		context.scaleBy(x: 480 / 856, y: 480 / 856)
+		let times = pick(ids).map { design -> (String, Double) in
+			let runs = (0..<5).map { _ -> Double in
+				let start = CFAbsoluteTimeGetCurrent()
+				CardCanvas.draw(design.marks(0, isDark: true), in: context, pixelsPerUnit: 960 / 856)
+				return (CFAbsoluteTimeGetCurrent() - start) * 1000
+			}.sorted()
+			return (design.id, runs[2])
+		}
+		for (id, time) in times.sorted(by: { $0.1 > $1.1 }) { print(String(format: "%6.1f ms  ", time) + id) }
+		print(String(format: "%6.1f ms  average", times.map(\.1).reduce(0, +) / Double(max(times.count, 1))))
 	}
 
 	static func svgs(folder: String, jobs: String) throws {

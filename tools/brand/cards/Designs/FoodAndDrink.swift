@@ -192,50 +192,37 @@ enum FoodAndDrinkCards {
 		CardColorway("Grapefruit", ground: 0xf4c9a4, shade: 0xecb88c, line: 0xc98a58, ink: 0x3a2418, main: 0xe35d56, second: 0xf79a86, third: 0x5e8f5c, glow: 0xff7a86, spark: 0xaaff7a),
 		CardColorway("Lime", ground: 0xf3d766, shade: 0xe9c84a, line: 0xb8962a, ink: 0x2a3318, main: 0x6ba03a, second: 0xb8d86a, third: 0x2f7a5c, glow: 0xb6ff4d, spark: 0x5ff5c8)
 	]) { p, c in
+		// Three inks on a duplicator, none of them quite lined up.
 		p.paper(c.ground)
-		p.engrave(box(0, 0, 856, 540), c.line, gap: 12, angle: -20, 0.7, step: 14, bend: { 8 * sin($0.x / 60) }, weight: { _ in 0.14 })
+		p.halftone(box(0, 0, 856, 540), c.shade, gap: 12, angle: 15) { q in 0.12 + 0.5 * (q.x + q.y) / 1400 }
+		let off = (x: CGFloat(6), y: CGFloat(-5))
 		func leaf(_ x: CGFloat, _ y: CGFloat, _ turn: CGFloat, _ scale: CGFloat) {
 			p.at(x, y, turn: turn, scale: scale) {
 				let blade = "M0 0C28 -34 34 -92 0 -140C-34 -92 -28 -34 0 0Z"
 				p.fill(blade, c.third)
-				p.engrave(blade, c.ink, gap: 6.5, angle: -38, 0.5, step: 4, weight: { q in q.x > 0 ? 0.55 : 0.12 })
-				p.line("M0 12V-126", c.ink, 3)
-				if p.isDark { p.line("M0 0V-120M0 -28L14 -48M0 -58L16 -80M0 -28L-14 -48M0 -58L-16 -80", c.spark, 2.4, 0.8) }
+				p.at(5, 4) { p.halftone(blade, c.ink, gap: 8, angle: 45, 0.85) { q in q.x > 0 ? 0.62 : 0.1 }; p.line("M0 12V-126M0 -28L14 -48M0 -58L16 -80M0 -28L-14 -48M0 -58L-16 -80", c.ink, 3) }
+				if p.isDark { p.glowLine("M0 0V-120M0 -28L14 -48M0 -58L16 -80M0 -28L-14 -48M0 -58L-16 -80", c.spark, 2.2) }
 			}
 		}
 		func citrus(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ turn: CGFloat) {
-			p.fade(0.3) { p.disc(x + r * 0.05, y + r * 0.1, r, c.ink) }
-			p.disc(x, y, r, c.main)
-			let pores = CGMutablePath()
-			for k in 0..<Int(r * 0.6) {
-				let a = CGFloat(k) * 2 * .pi / (r * 0.6).rounded(.down)
-				pores.addEllipse(in: CGRect(x: x + r * 0.95 * cos(a) - 1.6, y: y + r * 0.95 * sin(a) - 1.6, width: 3.2, height: 3.2))
-			}
-			p.fill(pores, c.ink, 0.35)
-			p.disc(x, y, r * 0.9, c.light)
+			p.halftone(oval(x + r * 0.09, y + r * 0.15, r, r), c.ink, gap: 7, angle: 45, 0.9) { _ in 0.42 }
+			p.disc(x, y, r, c.light)
+			p.at(off.x, off.y) { p.line(oval(x, y, r * 0.95, r * 0.95), c.main, r * 0.1) }
+			let wedges = CGMutablePath(), lit = CGMutablePath()
 			for k in 0..<10 {
-				p.at(x, y, turn: CGFloat(k) * 36 + turn) {
-					let a = r * 0.1, b = r * 0.8, w = r * 0.215
-					let wedge = "M\(a) 0L\(b * 0.86) \(-w)Q\(b * 1.02) \(-w * 0.9) \(b * 1.02) 0Q\(b * 1.02) \(w * 0.9) \(b * 0.86) \(w)Z"
-					p.fill(wedge, c.second)
-					if p.isDark, k % 2 == 0 { p.glowFill(wedge, c.glow, reach: r * 0.06) }
-					p.engrave(wedge, c.main, gap: r * 0.055, angle: 0, step: 6, bend: { -$0.y * $0.x / (b * 3) }, weight: { q in 0.15 + 0.6 * q.x / b })
-				}
+				let a = r * 0.12, b = r * 0.8, w = r * 0.205
+				var place = CGAffineTransform(translationX: x, y: y).rotated(by: (CGFloat(k) * 36 + turn) * .pi / 180)
+				let wedge = "M\(a) 0L\(b * 0.86) \(-w)Q\(b * 1.02) \(-w * 0.9) \(b * 1.02) 0Q\(b * 1.02) \(w * 0.9) \(b * 0.86) \(w)Z".cardPath.copy(using: &place)!
+				(p.isDark && k % 2 == 0 ? lit : wedges).addPath(wedge)
 			}
-			p.disc(x, y, r * 0.06, c.light)
+			p.fill(wedges, c.second); if p.isDark { p.glowFill(lit, c.glow, reach: r * 0.06) }
+			p.at(off.x, off.y) { p.halftone(joined([wedges, lit]), c.main, gap: 7.5, angle: 72, 0.95) { q in 0.08 + pow(hypot(q.x - x, q.y - y) / r, 2) * 1.15 } }
 		}
 		leaf(470, 210, 32, 1.1); leaf(438, 330, 118, 1); leaf(94, 110, -52, 1); leaf(700, 330, -10, 1.15); leaf(560, 60, 78, 0.9); leaf(180, 400, 200, 0.8)
-		citrus(296, 186, 146, 12)
-		citrus(622, 130, 108, 0)
-		citrus(806, 300, 96, 20)
-		citrus(72, 330, 104, 8)
-		citrus(534, 372, 92, 4)
-		citrus(70, 30, 66, 18)
+		citrus(296, 186, 146, 12); citrus(622, 130, 108, 0); citrus(806, 300, 96, 20); citrus(72, 330, 104, 8); citrus(534, 372, 92, 4); citrus(70, 30, 66, 18)
 		leaf(420, 72, -40, 0.75); leaf(738, 214, 60, 0.8); leaf(190, 330, 40, 0.75)
-		for berry in [(452, 268, 17), (478, 292, 13), (720, 52, 15), (196, 24, 14), (690, 420, 16)] as [(CGFloat, CGFloat, CGFloat)] {
-			p.disc(berry.0, berry.1, berry.2, c.main)
-			p.engraveBall(berry.0, berry.1, berry.2, c.ink, gap: 5, 0.6)
-			p.disc(berry.0 - berry.2 * 0.3, berry.1 - berry.2 * 0.35, berry.2 * 0.2, c.light)
+		for (x, y, r) in [(452, 268, 17), (478, 292, 13), (720, 52, 15), (196, 24, 14), (690, 420, 16)] as [(CGFloat, CGFloat, CGFloat)] {
+			p.disc(x, y, r, c.second); p.at(off.x * 0.6, off.y * 0.6) { p.halftone(oval(x, y, r, r), c.main, gap: 6, angle: 72) { q in 0.4 + (q.x - x + q.y - y) / r * 0.3 } }
 		}
 	}
 }

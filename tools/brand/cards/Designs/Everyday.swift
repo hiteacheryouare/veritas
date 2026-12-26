@@ -170,71 +170,73 @@ enum EverydayCards {
 	]) { p, c in
 		p.paper(c.ground)
 		p.engrave(box(0, 0, 856, 300), c.line, gap: 9, 0.55, step: 14, weight: { q in 0.1 + max(0, 0.26 - q.y / 600) })
-		p.disc(770, 70, 38, c.third); p.engraveBall(770, 70, 38, c.second, gap: 5, 0.5); p.glowFill(oval(770, 70, 38, 38), c.glow, reach: 26)
-		p.cloud(104, 62, 0.62, c.light, c.line); p.cloud(560, 48, 0.6, c.light, c.line)
-		let ground: CGFloat = 352
-		func house(_ x: CGFloat, _ w: CGFloat, _ top: CGFloat, _ body: CardInk, roof: Int, brick: Bool, awning: CardInk, _ seed: Int) {
-			p.rect(x, top, w, ground - top, body)
-			if brick {
-				let courses = CGMutablePath()
-				for (r, y) in stride(from: top + 8, to: 268, by: 9).enumerated() {
-					courses.addPath("M\(x) \(y)H\(x + w)".cardPath)
-					for bx in stride(from: x + (r % 2 == 0 ? 6 : 15), to: x + w, by: 18) { courses.addPath("M\(bx) \(y)V\(y + 9)".cardPath) }
+		p.raise(9) {
+			p.disc(770, 70, 38, c.third); p.engraveBall(770, 70, 38, c.second, gap: 5, 0.5); p.glowFill(oval(770, 70, 38, 38), c.glow, reach: 26)
+			p.cloud(104, 62, 0.62, c.light, c.line); p.cloud(560, 48, 0.6, c.light, c.line)
+			let ground: CGFloat = 352
+			func house(_ x: CGFloat, _ w: CGFloat, _ top: CGFloat, _ body: CardInk, roof: Int, brick: Bool, awning: CardInk, _ seed: Int) {
+				p.rect(x, top, w, ground - top, body)
+				if brick {
+					let courses = CGMutablePath()
+					for (r, y) in stride(from: top + 8, to: 268, by: 9).enumerated() {
+						courses.addPath("M\(x) \(y)H\(x + w)".cardPath)
+						for bx in stride(from: x + (r % 2 == 0 ? 6 : 15), to: x + w, by: 18) { courses.addPath("M\(bx) \(y)V\(y + 9)".cardPath) }
+					}
+					p.line(courses, c.ink, 1.1, 0.3)
+				} else { p.engrave(box(x, top, w, 268 - top), c.ink, gap: 7, 0.5, step: 30, weight: { _ in 0.13 }) }
+				p.engrave(box(x + w - 16, top, 16, ground - top), c.ink, gap: 5, angle: 90, 0.6, weight: { _ in 0.42 })
+				switch roof {
+				case 0: p.fill("M\(x - 8) \(top)L\(x + w / 2) \(top - w * 0.46)L\(x + w + 8) \(top)Z", c.ink); p.disc(x + w / 2, top - w * 0.18, 9, c.light); p.glowFill(oval(x + w / 2, top - w * 0.18, 9, 9), c.glow, reach: 12)
+				case 1: p.fill("M\(x - 4) \(top)L\(x + 12) \(top - 34)H\(x + w - 12)L\(x + w + 4) \(top)Z", c.ink); for dx in [0.32, 0.68] as [CGFloat] { p.rect(x + w * dx - 9, top - 27, 18, 21, c.light, corner: 8); p.glowFill(box(x + w * dx - 9, top - 27, 18, 21, 8), c.glow, reach: 7) }
+				default: p.rect(x - 6, top - 12, w + 12, 14, c.ink); for bx in stride(from: x + 4, to: x + w - 6, by: 14) { p.rect(bx, top - 2, 6, 8, c.ink) }
 				}
-				p.line(courses, c.ink, 1.1, 0.3)
-			} else { p.engrave(box(x, top, w, 268 - top), c.ink, gap: 7, 0.5, step: 30, weight: { _ in 0.13 }) }
-			p.engrave(box(x + w - 16, top, 16, ground - top), c.ink, gap: 5, angle: 90, 0.6, weight: { _ in 0.42 })
-			switch roof {
-			case 0: p.fill("M\(x - 8) \(top)L\(x + w / 2) \(top - w * 0.46)L\(x + w + 8) \(top)Z", c.ink); p.disc(x + w / 2, top - w * 0.18, 9, c.light); p.glowFill(oval(x + w / 2, top - w * 0.18, 9, 9), c.glow, reach: 12)
-			case 1: p.fill("M\(x - 4) \(top)L\(x + 12) \(top - 34)H\(x + w - 12)L\(x + w + 4) \(top)Z", c.ink); for dx in [0.32, 0.68] as [CGFloat] { p.rect(x + w * dx - 9, top - 27, 18, 21, c.light, corner: 8); p.glowFill(box(x + w * dx - 9, top - 27, 18, 21, 8), c.glow, reach: 7) }
-			default: p.rect(x - 6, top - 12, w + 12, 14, c.ink); for bx in stride(from: x + 4, to: x + w - 6, by: 14) { p.rect(bx, top - 2, 6, 8, c.ink) }
-			}
-			let columns = w > 130 ? 3 : 2, cell = w / CGFloat(columns)
-			for (r, y) in stride(from: top + 18, to: 226, by: 56).enumerated() {
-				for i in 0..<columns {
-					let wx = x + cell * (CGFloat(i) + 0.5) - 13, on = (i + r + seed) % 3 != 0
-					p.rect(wx - 3, y - 3, 32, 43, c.ink, corner: 3)
-					p.rect(wx, y, 26, 37, c.light, corner: 2)
-					if p.isDark { if on { p.glowFill(box(wx, y, 26, 37, 2), c.glow, reach: 9) } else { p.rect(wx, y, 26, 37, c.ink) } }
-					p.line("M\(wx + 13) \(y)V\(y + 37)M\(wx) \(y + 17)H\(wx + 26)", c.ink, 2)
-					p.rect(wx - 6, y + 38, 38, 6, c.light)
-					if (i * 2 + r + seed) % 4 == 1 { for k in 0..<4 { p.disc(wx + CGFloat(k) * 8 + 1, y + 34, 5, k % 2 == 0 ? c.second : c.third) }; p.rect(wx - 3, y + 36, 32, 7, c.ink) }
+				let columns = w > 130 ? 3 : 2, cell = w / CGFloat(columns)
+				for (r, y) in stride(from: top + 18, to: 226, by: 56).enumerated() {
+					for i in 0..<columns {
+						let wx = x + cell * (CGFloat(i) + 0.5) - 13, on = (i + r + seed) % 3 != 0
+						p.rect(wx - 3, y - 3, 32, 43, c.ink, corner: 3)
+						p.rect(wx, y, 26, 37, c.light, corner: 2)
+						if p.isDark { if on { p.glowFill(box(wx, y, 26, 37, 2), c.glow, reach: 9) } else { p.rect(wx, y, 26, 37, c.ink) } }
+						p.line("M\(wx + 13) \(y)V\(y + 37)M\(wx) \(y + 17)H\(wx + 26)", c.ink, 2)
+						p.rect(wx - 6, y + 38, 38, 6, c.light)
+						if (i * 2 + r + seed) % 4 == 1 { for k in 0..<4 { p.disc(wx + CGFloat(k) * 8 + 1, y + 34, 5, k % 2 == 0 ? c.second : c.third) }; p.rect(wx - 3, y + 36, 32, 7, c.ink) }
+					}
 				}
+				p.rect(x, 268, w, ground - 268, c.ink)
+				p.rect(x + 8, 290, w - 50, 46, c.light, corner: 2); p.glowFill(box(x + 8, 290, w - 50, 46, 2), c.glow, reach: 9)
+				p.rect(x + w - 36, 286, 28, 66, awning, corner: 2); p.rect(x + w - 31, 292, 18, 26, c.light); p.glowFill(box(x + w - 31, 292, 18, 26), c.glow, reach: 6); p.disc(x + w - 14, 324, 2.4, c.light)
+				let n = Int(w / 15), step = w / CGFloat(n)
+				for i in 0..<n {
+					let ax = x + CGFloat(i) * step
+					p.fill("M\(ax) 266H\(ax + step)V288A\(step / 2) 7 0 0 1 \(ax) 288Z", i % 2 == 0 ? awning : c.light)
+				}
+				p.line("M\(x) 266H\(x + w)", c.ink, 4)
 			}
-			p.rect(x, 268, w, ground - 268, c.ink)
-			p.rect(x + 8, 290, w - 50, 46, c.light, corner: 2); p.glowFill(box(x + 8, 290, w - 50, 46, 2), c.glow, reach: 9)
-			p.rect(x + w - 36, 286, 28, 66, awning, corner: 2); p.rect(x + w - 31, 292, 18, 26, c.light); p.glowFill(box(x + w - 31, 292, 18, 26), c.glow, reach: 6); p.disc(x + w - 14, 324, 2.4, c.light)
-			let n = Int(w / 15), step = w / CGFloat(n)
-			for i in 0..<n {
-				let ax = x + CGFloat(i) * step
-				p.fill("M\(ax) 266H\(ax + step)V288A\(step / 2) 7 0 0 1 \(ax) 288Z", i % 2 == 0 ? awning : c.light)
+			house(-14, 122, 120, c.second, roof: 2, brick: true, awning: c.main, 0)
+			house(108, 136, 156, c.light, roof: 0, brick: false, awning: c.second, 1)
+			house(244, 168, 88, c.main, roof: 1, brick: false, awning: c.third, 2)
+			house(412, 124, 138, c.third, roof: 0, brick: false, awning: c.main, 1)
+			house(536, 146, 104, c.second, roof: 2, brick: true, awning: c.main, 0)
+			house(682, 190, 152, c.light, roof: 1, brick: false, awning: c.second, 2)
+			p.at(300, 324) { p.fill("M-22 8C-22 -10 22 -10 22 8Z", c.second); p.line("M-14 -2L-8 6M0 -5V6M14 -2L8 6", c.ink, 2) }
+			p.at(446, 324) { p.rect(-24, -4, 14, 14, c.second); p.rect(-6, -14, 12, 24, c.main); p.rect(10, -8, 14, 18, c.ink) }
+			p.at(570, 326) { p.fill("M-20 8L-14 -16H-4L2 8Z", c.main); p.disc(18, -4, 11, c.third); p.disc(18, -4, 4, c.ink) }
+			p.rect(-10, ground, 876, 20, c.shade.mixed(0.6, into: c.light)); p.line("M-10 \(ground)H866M-10 372H866", c.ink, 3)
+			for x in stride(from: CGFloat(20), to: 860, by: 62) { p.line("M\(x) \(ground)L\(x - 10) 372", c.ink, 1.8, 0.6) }
+			p.rect(-10, 374, 876, 210, c.ink.mixed(0.85, into: c.line))
+			for x in [230, 640] as [CGFloat] {
+				p.line("M\(x) 366V252", c.ink, 6); p.rect(x - 10, 360, 20, 8, c.ink)
+				p.disc(x, 242, 13, c.light); p.line(oval(x, 242, 13, 13), c.ink, 3); p.glowFill(oval(x, 242, 11, 11), c.glow, reach: 40)
 			}
-			p.line("M\(x) 266H\(x + w)", c.ink, 4)
-		}
-		house(-14, 122, 120, c.second, roof: 2, brick: true, awning: c.main, 0)
-		house(108, 136, 156, c.light, roof: 0, brick: false, awning: c.second, 1)
-		house(244, 168, 88, c.main, roof: 1, brick: false, awning: c.third, 2)
-		house(412, 124, 138, c.third, roof: 0, brick: false, awning: c.main, 1)
-		house(536, 146, 104, c.second, roof: 2, brick: true, awning: c.main, 0)
-		house(682, 190, 152, c.light, roof: 1, brick: false, awning: c.second, 2)
-		p.at(300, 324) { p.fill("M-22 8C-22 -10 22 -10 22 8Z", c.second); p.line("M-14 -2L-8 6M0 -5V6M14 -2L8 6", c.ink, 2) }
-		p.at(446, 324) { p.rect(-24, -4, 14, 14, c.second); p.rect(-6, -14, 12, 24, c.main); p.rect(10, -8, 14, 18, c.ink) }
-		p.at(570, 326) { p.fill("M-20 8L-14 -16H-4L2 8Z", c.main); p.disc(18, -4, 11, c.third); p.disc(18, -4, 4, c.ink) }
-		p.rect(-10, ground, 876, 20, c.shade.mixed(0.6, into: c.light)); p.line("M-10 \(ground)H866M-10 372H866", c.ink, 3)
-		for x in stride(from: CGFloat(20), to: 860, by: 62) { p.line("M\(x) \(ground)L\(x - 10) 372", c.ink, 1.8, 0.6) }
-		p.rect(-10, 374, 876, 190, c.ink.mixed(0.85, into: c.line))
-		for x in [230, 640] as [CGFloat] {
-			p.line("M\(x) 366V252", c.ink, 6); p.rect(x - 10, 360, 20, 8, c.ink)
-			p.disc(x, 242, 13, c.light); p.line(oval(x, 242, 13, 13), c.ink, 3); p.glowFill(oval(x, 242, 11, 11), c.glow, reach: 40)
-		}
-		p.at(506, 368) {
-			p.disc(0, -66, 8.5, c.ink); p.fill("M-11 -26V-46C-11 -60 11 -60 11 -46V-26L8 0H1L0 -20L-1 0H-8Z", c.ink); p.fill("M-10 -70C-10 -84 10 -84 10 -70Z", c.second)
-			p.line("M10 -40L36 -14", c.ink, 2); p.fill("M36 -20C44 -26 62 -24 66 -18L74 -26L74 -14L66 -8V2H62V-6H46V2H42V-8Z", c.second)
-		}
-		p.at(182, 368) { p.disc(0, -62, 8, c.ink); p.fill("M-12 -24C-12 -58 12 -58 12 -24L8 0H2L0 -18L-2 0H-8Z", c.main); p.fill("M10 -40L24 -28V-14H12Z", c.third) }
-		p.at(330, 53) {
-			let cat = "M-16 0C-20 -14 -12 -22 -6 -24L-8 -36L-1 -31H7L14 -36L12 -24C22 -18 22 -6 18 0C30 0 34 -10 32 -20L37 -20C40 -4 32 6 18 5H-14Z"
-			p.fill(cat, c.ink); p.glowLine(cat, c.spark, 2); p.glowFill(oval(-1, -26, 1.6, 1.6), c.glow, reach: 4); p.glowFill(oval(7, -26, 1.6, 1.6), c.glow, reach: 4)
+			p.at(506, 368) {
+				p.disc(0, -66, 8.5, c.ink); p.fill("M-11 -26V-46C-11 -60 11 -60 11 -46V-26L8 0H1L0 -20L-1 0H-8Z", c.ink); p.fill("M-10 -70C-10 -84 10 -84 10 -70Z", c.second)
+				p.line("M10 -40L36 -14", c.ink, 2); p.fill("M36 -20C44 -26 62 -24 66 -18L74 -26L74 -14L66 -8V2H62V-6H46V2H42V-8Z", c.second)
+			}
+			p.at(182, 368) { p.disc(0, -62, 8, c.ink); p.fill("M-12 -24C-12 -58 12 -58 12 -24L8 0H2L0 -18L-2 0H-8Z", c.main); p.fill("M10 -40L24 -28V-14H12Z", c.third) }
+			p.at(330, 53) {
+				let cat = "M-16 0C-20 -14 -12 -22 -6 -24L-8 -36L-1 -31H7L14 -36L12 -24C22 -18 22 -6 18 0C30 0 34 -10 32 -20L37 -20C40 -4 32 6 18 5H-14Z"
+				p.fill(cat, c.ink); p.glowLine(cat, c.spark, 2); p.glowFill(oval(-1, -26, 1.6, 1.6), c.glow, reach: 4); p.glowFill(oval(7, -26, 1.6, 1.6), c.glow, reach: 4)
+			}
 		}
 	}
 
@@ -351,7 +353,7 @@ enum EverydayCards {
 
 	/// One loud color and one paper plane.
 	static let paperPlane = CardDesign("paper-plane", "Paper plane", .everyday, focus: (590, 150, 1.8), [
-		CardColorway("Coral", ground: 0xff6f59, shade: 0xf7604a, line: 0xffa08e, ink: 0x3a1524, light: 0xfffaf4, main: 0xffd9cc, second: 0xd8402f, third: 0xffc65a, glow: 0xffe27a, spark: 0x7dfcff),
+		CardColorway("Clear sky", ground: 0x3fb2f0, shade: 0x2fa3e4, line: 0xa5e0ff, ink: 0x0c2a4a, light: 0xffffff, main: 0xdaf1ff, second: 0x1c6fb8, third: 0xffc94a, glow: 0xffe27a, spark: 0x7dfcff),
 		CardColorway("Lime", ground: 0xc6e94f, shade: 0xb8dd3c, line: 0x86aa22, ink: 0x1f2d12, light: 0xfffff2, main: 0xe9f7b4, second: 0x7fa31c, third: 0xff7d5a, glow: 0xf6ff8a, spark: 0xff9ad8),
 		CardColorway("Grape", ground: 0x6d4bd1, shade: 0x6040c2, line: 0xa68ff0, ink: 0x1d1242, light: 0xfdfaff, main: 0xd9cdfb, second: 0x4a2fa6, third: 0xffb84d, glow: 0xffe27a, spark: 0x7dffd0)
 	]) { p, c in

@@ -5,8 +5,10 @@ import Foundation
 public indirect enum CardMark {
 	case fill(CGPath, CardInk, opacity: CGFloat, evenOdd: Bool)
 	case line(CGPath, CardInk, width: CGFloat, opacity: CGFloat, dash: [CGFloat], round: Bool)
-	/// The soft violet light from the top of a card in the dark. The one blend in the art.
+	/// The soft violet light from the top of a card in the dark.
 	case lamp(center: CGPoint, radius: CGFloat)
+	/// One color fading to nothing from the middle out. Metal, mist and color fields are built from these.
+	case haze(center: CGPoint, radius: CGFloat, CardInk, opacity: CGFloat)
 	case group([CardMark], place: CGAffineTransform, clip: CGPath?, opacity: CGFloat)
 }
 
@@ -26,8 +28,8 @@ extension String: CardShape {
 public final class CardPen {
 	public static let size = CGSize(width: 856, height: 540)
 	public static let corner: CGFloat = 31.8
-	/// Below this the strip covers the art, so a design keeps its subject above it.
-	public static let stripTop: CGFloat = 392
+	/// Where the strip starts on the narrowest card, 240 points wide. A design keeps its subject above it.
+	public static let stripTop: CGFloat = 354
 
 	public private(set) var marks: [CardMark] = []
 	public let tints: CardTints
@@ -65,6 +67,11 @@ public final class CardPen {
 		if isDark { marks.append(.lamp(center: CGPoint(x: x * Self.size.width, y: -70), radius: 640)) }
 	}
 
+	/// A soft patch of color. Squash or turn it with `at`.
+	public func haze(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ ink: CardInk, _ opacity: CGFloat = 1) {
+		marks.append(.haze(center: CGPoint(x: x, y: y), radius: r, ink, opacity: opacity))
+	}
+
 	// MARK: Grouping
 
 	private func collect(_ draw: () -> Void) -> [CardMark] {
@@ -80,6 +87,9 @@ public final class CardPen {
 		let place = CGAffineTransform(translationX: x, y: y).rotated(by: turn * .pi / 180).scaledBy(x: flip ? -scale : scale, y: scale)
 		marks.append(.group(inner, place: place, clip: nil, opacity: 1))
 	}
+
+	/// Moves a whole scene up. Draw its ground deep enough to still reach the bottom edge.
+	public func raise(_ by: CGFloat, _ draw: () -> Void) { at(0, -by, draw) }
 
 	public func clip(_ shape: some CardShape, _ draw: () -> Void) {
 		let inner = collect(draw)
@@ -230,6 +240,10 @@ public func poly(_ points: [CGPoint]) -> CGPath {
 	path.addLines(between: points)
 	path.closeSubpath()
 	return path
+}
+
+public func spoke(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ a: CGFloat) -> CGPoint {
+	CGPoint(x: x + r * cos(a), y: y + r * sin(a))
 }
 
 public func polar(_ x: CGFloat, _ y: CGFloat, steps: Int = 240, from start: CGFloat = 0, _ reach: (CGFloat) -> CGFloat) -> CGPath {
