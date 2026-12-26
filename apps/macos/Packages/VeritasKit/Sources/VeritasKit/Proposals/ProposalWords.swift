@@ -14,12 +14,12 @@ public enum ProposalWords {
 	public static func approved(_ op: String) -> String {
 		switch op {
 		case "budget.set": "Changed the budgeted amount"
-		case "budget.move": "Moved budget between envelopes"
+		case "budget.move": "Moved budget"
 		case "goal.create": "Added the goal"
 		case "goal.update": "Changed the goal"
 		case "transaction.categorize": "Changed the envelope"
 		case "rule.create": "Added the rule"
-		default: "Approved the change"
+		default: "Approved the suggestion"
 		}
 	}
 

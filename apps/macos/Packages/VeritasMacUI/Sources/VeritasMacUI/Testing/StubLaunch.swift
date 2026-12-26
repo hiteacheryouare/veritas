@@ -615,13 +615,13 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval {
 		let answer = try proposalStore.approve(proposalId: proposalId, changeId: changeId, applyAnyway: applyAnyway)
-		if case .applied = answer { recordStep("Approve Change") }
+		if case .applied = answer { recordStep("Approve Suggestion") }
 		return answer
 	}
 
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		proposalStore.decide(proposalId: proposalId, changeId: changeId, .rejected)
-		recordStep("Dismiss Change")
+		recordStep("Dismiss Suggestion")
 	}
 
 	func rejectWaitingChanges(proposalId: String) async throws {

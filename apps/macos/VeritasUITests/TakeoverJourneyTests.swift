@@ -157,13 +157,13 @@ final class TakeoverJourneyTests: XCTestCase {
 		let undo = app.buttons["toast.undo"]
 		XCTAssertTrue(undo.waitForExistence(timeout: 5), "approving offers Undo")
 		XCTAssertTrue(app.staticTexts["Changed the budgeted amount"].exists)
-		XCTAssertEqual(undoTitle(app), "Undo Approve Change")
+		XCTAssertEqual(undoTitle(app), "Undo Approve Suggestion")
 		undo.click()
 
 		XCTAssertTrue(undo.waitForNonExistence(timeout: 5), "the toast goes")
 		XCTAssertEqual(undoTitle(app), before, "only the approval was taken back")
 		app.menuBars.menuBarItems["Edit"].click()
-		XCTAssertTrue(app.menuBars.menuItems["Redo Approve Change"].isEnabled)
+		XCTAssertTrue(app.menuBars.menuItems["Redo Approve Suggestion"].isEnabled)
 		app.typeKey(.escape, modifierFlags: [])
 	}
 

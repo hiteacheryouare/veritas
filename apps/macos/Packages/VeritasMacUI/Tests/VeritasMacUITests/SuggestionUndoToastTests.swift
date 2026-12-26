@@ -44,7 +44,7 @@ struct SuggestionUndoToastTests {
 			#expect(workspace.stepCount == steps + 1, "approving is one step")
 			let approved = await state(workspace)
 			#expect(approved.novemberGroceries == 50_000)
-			#expect(approved.undoName == "Approve Change")
+			#expect(approved.undoName == "Approve Suggestion")
 			#expect(approved.cardState == .approved)
 			#expect(approved.pending == before.pending - 1)
 
