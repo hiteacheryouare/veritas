@@ -191,7 +191,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-BILL-2 | **Per bill**: auto-post or confirm-first. Maps to Actual's `schedules.posts_transaction`. | P0 |
 | R-BILL-3 | Upcoming tray and timeline. **Paid** posts the transaction with an editable amount and date. Skip one occurrence. Pause or end. | P0 |
 | R-BILL-4 | Bills are stored as Actual schedules plus their owned rule, so they round-trip natively. Veritas validates inputs so it's impossible to build a schedule that Actual would mis-evaluate. Rules are never shown in the bill flow. | P0 |
-| R-BILL-5 | Income can be a "bill" too (paychecks), which feeds the forecast. | P0 |
+| R-BILL-5 | Income can be a "bill" too (paychecks), which feeds the forecast. Amended by D93: paychecks are their own kind, and still feed the forecast. | P0 |
 | R-RULE-1 | Rules run with Actual's semantics (stages pre/default/post, then ascending specificity and id within a stage, chained; conditions op; actions) at the same trigger points as Actual. Actual runs rules on manually added transactions, in its client, on new rows only and filling only empty fields; it never runs them when an existing transaction is edited (see docs/actual-format.md). | P0 |
 | R-RULE-2 | Friendly rule editor in sentence form: *When payee contains "AMZN" → rename payee to Amazon, set category Shopping.* "Apply to existing" shows a preview first. | P0 |
 | R-RULE-3 | Rules with conditions or actions Veritas can't run (for example, Handlebars templating) are kept, edited in Veritas where the sentence editor can show them (templates and formulas as text, v64), and marked "Veritas doesn't run this rule". Parts the editor can't show stay read-only, "Has settings Veritas can't edit. Kept in the export.", and are preserved byte-identical. Changed 2026-12-17 at Ryan's request (gate-3 grievance, "less reliance on Actual for editing rules"). | P0 |
@@ -215,11 +215,11 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 |---|---|---|
 | R-FC-1 | Project per-account balances and net worth at 3, 6, 10 and 12 months. Inputs: bills and income schedules (known), plus a per-category baseline for discretionary spending (trailing median; seasonal adjustment once there are ≥13 months of history). Show a confidence band. | P0 |
 | R-FC-2 | **What-if scenarios**: named overlays made of one-time events, recurring changes, % change to a category, income changes and goal contributions. Compare up to 3 against the baseline. Stored in `veritas_*`. They **never** modify real data. | P0 |
-| R-FC-3 | Next-month budget suggestions per category, each with a one-line reason. One click applies them, and that is undoable. | P0 |
+| R-FC-3 | Next-month budget suggestions per category, each with a one-line reason. One click applies them, and that is undoable. Superseded by D93: the forecast suggests no budget amounts. | P0 |
 | R-FC-4 | Goal ETA from the current contribution pace. | P0 |
 | R-WRAP-1 | Wrapped for any completed year, kept in an archive under Reports, and for the current year to date in December only: total in and out, top categories and payees, biggest month, no-spend streaks, goals completed, net-worth change, and fun comparisons. A full-screen story, one moment per screen. | P0 |
 | R-WRAP-2 | Share cards as images and a portrait PDF, one moment per page, with a redaction mode that shows percentages instead of amounts. Cards start with amounts and names hidden. | P0 |
-| R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device unless you export it or connect an AI app (D87). | P0 |
+| R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device unless you export it or connect an AI app (D87). Superseded by D93: the on-device assistant is removed, and AI means connecting an app. | P0 |
 
 ## 4.8 Reliability (R-REL)
 
@@ -265,9 +265,10 @@ Sidebar:
 
 - **Budget**
 - **Accounts** (grouped, with balances)
-- **Bills**
+- **Bills** (bills and paychecks, as a list or a month calendar)
+- **Automations** (scheduled transactions and rules)
 - **Goals**
-- **Reports** (the dashboard of widgets; Net Profit, Sankey, the standard reports, Statements, Tax, Wrapped and custom reports open from it)
+- **Reports** (tabs: Dashboard, Statements, Tax, Wrapped; Net Profit, Sankey, the standard reports and custom reports open from the dashboard)
 - **Forecast** (Forecast and What-ifs, switched from the toolbar)
 - **Pinned** (any report, account or goal the user pinned; shown only once something is pinned, D89)
 - Settings: backups, Actual interop, AI, appearance
@@ -285,7 +286,9 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
 | **To / From** | Direction relative to the account you're viewing | "Payee: Checking" |
 | **Envelope** | Category in the budget UI | |
 | **Goal** | Envelope with a target, lifecycle and archive | "long-term template" |
-| **Bill** | Recurring expected transaction (Actual: schedule) | "schedule", "rule" in the bills flow |
+| **Bill** | Money you expect to leave your accounts on a repeat. A one-time payment is a scheduled transaction unless the person files it as a bill | "schedule", "rule" in the bills flow |
+| **Paycheck** | Income you expect on a repeat. One-time income is a scheduled transaction unless the person files it as a paycheck | "bill", "income bill" |
+| **Automation** | A rule, or a transaction scheduled for later | "bill", unless the person filed it as one |
 | **Archive** | Hide without touching history | "delete" for categories with history |
 | **Debt paydown** | Principal portion of a debt payment | "spending" |
 
@@ -603,7 +606,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 | **WS-MAC-ACCOUNTS** | Account list, `NSTableView` register, quick entry ⌘N with payee memory, Move money sheet, transfer rendering, on→off "what is this?" prompt, loan setup + payment wizard, reconcile flow, payee manager, account close (Actual's flow: an optional closing transfer moves the balance to the chosen account; see docs/actual-format.md) | R-ACC-*, R-XFER-*, R-DEBT-* |
 | **WS-MAC-BILLS** | Bills list/editor, upcoming tray, Paid/skip, sentence-style rule editor, read-only unsupported rules | R-BILL-*, R-RULE-* |
 | **WS-MAC-REPORTS** | Dashboard (Actual widgets, native), Net Profit, standard reports, custom report viewer/editor, Sankey canvas, drilldowns | R-REP-1 to 6 |
-| **WS-MAC-INSIGHTS** | Forecast + what-if compare, budget suggestions, Wrapped story + image export, Statements + PDF, Tax summary export, on-device AI panel | R-FC-*, R-WRAP-*, R-AI-1, R-REP-7/8 |
+| **WS-MAC-INSIGHTS** | Forecast + what-if compare, Wrapped story + image export, Statements + PDF, Tax summary export | R-FC-*, R-WRAP-*, R-AI-1, R-REP-7/8 |
 
 **Done when:** each workstream's acceptance criteria in §10 pass in UI tests (XCUITest for the critical journeys), and R-PERF-1 and R-PERF-3 are met end to end.
 
@@ -714,7 +717,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 | D8 | Credit cards stay on-budget and loans off-budget, matching Ryan's current setup. No forced migration. | Ryan |
 | D9 | Goal close = budget move + hide. It never re-files transactions. Category delete defaults to Archive. | Ryan + root-cause hypothesis, confirmed: deleting a category with a transfer target re-maps all its history and budgets to the target (see docs/actual-format.md) |
 | D10 | Bills = Actual schedules, with a per-bill auto/confirm choice. | Ryan |
-| D11 | AI is optional, off by default, on-device only, read-only. Narrowed by D87 (bring your own AI). | Ryan |
+| D11 | AI is optional, off by default, on-device only, read-only. Narrowed by D87 (bring your own AI). Superseded by D93. | Ryan |
 | D12 | "Native but opinionated" UI. SwiftUI + AppKit tables. Minimum macOS 27. | Ryan |
 | D13 | US tax = summary export, not form-line mapping or liability estimates. | Ryan |
 | D14 | Bank sync is out of scope (Ryan enters everything manually). Bank-sync columns are preserved untouched. | Ryan |

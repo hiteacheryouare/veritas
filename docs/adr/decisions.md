@@ -465,6 +465,19 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 - **Decision:** Ryan approved "Budget check" as the name people see for the invariant audit. Code and contracts keep `IntegrityReport` and `AuditFailed`. Supersedes that part of D55.
 - **Date:** 2026-12-21
 
+### D93. What changes in grievance round 4?
+
+- **Decision (Ryan, 2026-12-25):**
+  - Mo Nee and the Apple Foundation Models plug-in are removed. Magic Money is Connect plus Suggestions, and turning on the AI connection asks for consent first.
+  - Suggestion cards lead with one sentence the core writes. Everything else opens under Details, which starts open for experienced people.
+  - Actual schedules split into bills, paychecks and scheduled transactions. Bills and Paychecks share the Bills page. Scheduled transactions and rules share a new Automations page. A person can re-file any of them.
+  - Reports, Statements, Tax and Wrapped are tabs at the top of the Reports page.
+  - Veritas's own report cards come first, and imported Actual cards keep working. One editor with a live preview covers both.
+  - The forecast no longer suggests or applies budget amounts.
+  - The website sells the app and financial empowerment, never the zero-sum method, and never names a competitor.
+  - Opus 5.5 writes all user-facing copy.
+- **Supersedes:** the on-device assistant parts of D87, D11, R-AI-1, R-FC-3, and R-BILL-5's "income can be a bill".
+
 ## Process
 
 ### D90. Do contract PRs still need an Architect sign-off?

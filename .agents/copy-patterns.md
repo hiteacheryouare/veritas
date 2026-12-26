@@ -116,7 +116,6 @@ Seen in:
 
 | Before | After |
 |---|---|
-| **Mo Nee is off** / Turn on Mo Nee to ask questions about this budget. / [Turn On Mo Nee] | **Mo Nee is off** / Mo Nee answers questions about this budget, like what you spent on groceries last month. / [Turn On Mo Nee] |
 | A projection, not a promise. It runs \(runs) simulated lifetimes… (eight sentences) | This projects \(runs) simulated lifetimes from a fixed starting point, so the same settings always give the same answer. (The rest moves behind "How does this simulation work?", needs Fred.) |
 
 ## 10. Empty states say what lives here and how it gets filled
@@ -143,7 +142,6 @@ Seen in:
 | Before | After |
 |---|---|
 | The last backup failed. \(problem) | We couldn't back up this budget. \(problem) |
-| The model is busy. Ask again in a moment. | Mo Nee is busy right now. Ask again in a moment. |
 
 ## 12. A pinch of personality, never in place of the fact
 
@@ -160,7 +158,7 @@ Seen in:
 
 ## 13. One name for each thing, and it's the glossary's
 
-A reader who sees "Decline" in one place and "Dismiss" in another assumes they're different actions. The AGENTS.md glossary is binding: envelope, bill, move money, move budget, Magic Money, Suggestions (approved or dismissed), Mo Nee. Plain words win over finance and developer jargon (ETA, legs, baseline, true/false).
+A reader who sees "Decline" in one place and "Dismiss" in another assumes they're different actions. The AGENTS.md glossary is binding: envelope, bill, paycheck, automation, move money, move budget, Magic Money, Suggestions (approved or dismissed). Plain words win over finance and developer jargon (ETA, legs, baseline, true/false).
 
 | Before | After |
 |---|---|
@@ -176,7 +174,6 @@ Apple's HIG says to avoid "we" "because it may be unclear who the "we" in questi
 | Before | After |
 |---|---|
 | The file is damaged, so Veritas didn't import it. | We didn't import this file because it's damaged. |
-| The model wouldn't answer that question. | Mo Nee can't answer that question. |
 
 ## 15. Don't trade one tic for another
 
