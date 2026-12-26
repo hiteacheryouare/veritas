@@ -55,10 +55,14 @@ pub fn default_filing(
 
 /// Where the schedule is listed: the stored choice while its direction
 /// allows it (rule 6), else the default. A deleted schedule keeps its
-/// filing, and one whose rule can't be read is a bill (rule 16).
+/// filing, and one whose rule can't be read is filed by its rows (rule 16).
 pub fn filing(data: &BudgetData, id: &ScheduleId, today: CivilDate) -> Result<Filing, CoreError> {
 	let Some(route) = veritas_rules::schedule_route(data, id) else {
-		return Ok(Filing::Bill);
+		return Ok(if veritas_rules::only_received(data, id) {
+			Filing::Scheduled
+		} else {
+			Filing::Bill
+		});
 	};
 	let chosen = data
 		.schedule_meta

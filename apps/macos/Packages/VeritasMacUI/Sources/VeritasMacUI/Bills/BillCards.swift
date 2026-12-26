@@ -203,7 +203,6 @@ struct BillCardHead<Menu: View>: View {
 /// What every schedule's ⋯ ends with, on both pages and whatever its state: its icon, where it's filed, and Delete….
 struct BillFilingMenu: View {
 	let billId: String
-	let name: String
 	let filing: BillFiling
 	let allowed: [BillFiling]
 	let model: BillsModel
@@ -221,6 +220,7 @@ struct BillFilingMenu: View {
 
 	private func file(_ chosen: BillFiling) {
 		guard chosen != filing else { return }
+		let name = model.bill(billId)?.nameInSentence ?? BillWords.unnamedInSentence(filing)
 		Task {
 			if await model.file(billId, as: chosen) {
 				toasts?.offerUndo(BillWords.moved(name, to: chosen), in: model.workspace)
@@ -261,7 +261,7 @@ struct BillActiveMenu: View {
 			Button("Pause") { Task { await model.pause(card.billId) } }
 			Button("End") { Task { await model.endOfferingUndo(card.billId, toasts: toasts) } }
 			Divider()
-			BillFilingMenu(billId: card.billId, name: card.shownName, filing: card.filing, allowed: card.allowedFilings, model: model)
+			BillFilingMenu(billId: card.billId, filing: card.filing, allowed: card.allowedFilings, model: model)
 		}
 		.disabled(model.isReadOnly)
 	}
@@ -460,7 +460,7 @@ struct PaidCardView: View {
 				if bill.draft != nil {
 					Button("Edit…") { Task { await model.edit(bill) } }
 				}
-				BillFilingMenu(billId: bill.id, name: card.shownName, filing: bill.filing, allowed: bill.allowedFilings, model: model)
+				BillFilingMenu(billId: bill.id, filing: bill.filing, allowed: bill.allowedFilings, model: model)
 			}
 			.disabled(model.isReadOnly)
 		}
@@ -544,7 +544,7 @@ struct BillStoppedMenu: View {
 			if bill.canResume {
 				Button("Resume") { Task { await model.resume(bill.id) } }
 			}
-			BillFilingMenu(billId: bill.id, name: bill.shownName, filing: bill.filing, allowed: bill.allowedFilings, model: model)
+			BillFilingMenu(billId: bill.id, filing: bill.filing, allowed: bill.allowedFilings, model: model)
 		}
 		.disabled(model.isReadOnly)
 	}

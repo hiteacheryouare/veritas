@@ -17,6 +17,10 @@ struct BillsScreenshotTests {
 	static let narrowest = CGSize(width: PageMinimumWidthTests.available, height: 1_400)
 
 	private func loaded() async -> (WorkspaceModel, BillsModel) {
+		await AppClock.$override.withValue(AppClock(day: StubBills.today)) { await open() }
+	}
+
+	private func open() async -> (WorkspaceModel, BillsModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = BillsModel(workspace: workspace)
@@ -89,6 +93,19 @@ struct BillsScreenshotTests {
 		return try #require(bitmap.representation(using: .png, properties: [:]))
 	}
 
+	/// A budget whose every name is long, through the real core.
+	@Test func longNames() async throws {
+		try await ClippedTextTests.withLongNames { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			try render(BillsScreen(workspace: workspace, model: model), named: "bills-long-names", size: Self.narrowest)
+			let bill = try #require(model.bills.first { $0.draft?.payeeId != nil && $0.draft?.accountId != nil && $0.draft?.categoryId != nil } ?? model.bills.first { $0.draft != nil })
+			await model.edit(bill)
+			let editing = try #require(model.editing)
+			try render(BillEditor(model: model, editing: editing), named: "editor-long-names", size: CGSize(width: 580, height: 900))
+		}
+	}
+
 	@Test func monthlyEditor() async throws {
 		let (_, model) = await loaded()
 		await model.edit(try #require(model.bill("internet")))
@@ -131,7 +148,12 @@ struct BillsScreenshotTests {
 		try render(BillEditor(model: model, editing: editing), named: "editor-custom-rule", size: CGSize(width: 580, height: 760))
 	}
 
+	/// The stub's own day, so its calendar marks today where its bills expect it.
 	func render(_ view: some View, named name: String, size: CGSize, settle: TimeInterval = 0.4) throws {
+		try AppClock.$override.withValue(AppClock(day: StubBills.today)) { try draw(view, named: name, size: size, settle: settle) }
+	}
+
+	private func draw(_ view: some View, named name: String, size: CGSize, settle: TimeInterval) throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		AccentSelection.shared.choice = .default
 		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {

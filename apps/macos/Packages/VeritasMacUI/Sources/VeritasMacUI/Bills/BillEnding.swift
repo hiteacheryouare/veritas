@@ -6,9 +6,9 @@ import VeritasKit
 extension BillsModel {
 	/// End, with the toast that takes it back.
 	func endOfferingUndo(_ billId: String, toasts: ToastCenter?) async {
-		let name = bill(billId)?.shownName
+		let name = bill(billId)?.nameInSentence
 		guard await end(billId) else { return }
-		toasts?.offerUndo(BillWords.ended(name ?? BillWords.unnamed(.bill)), in: workspace)
+		toasts?.offerUndo(BillWords.ended(name ?? BillWords.unnamedInSentence(.bill)), in: workspace)
 	}
 }
 
@@ -33,9 +33,9 @@ struct BillDialogs: ViewModifier {
 					}
 				}
 			}
-			.takeoverConfirm(item: $model.deleting, title: { BillWords.confirmDelete(model.bill($0)?.shownName ?? BillWords.unnamed(.bill)) }, message: { _ in BillWords.deleteMessage }) { id in
+			.takeoverConfirm(item: $model.deleting, title: { BillWords.confirmDelete(model.bill($0)?.nameInSentence ?? BillWords.unnamedInSentence(.bill)) }, message: { _ in BillWords.deleteMessage }) { id in
 				ConfirmButton(BillWords.delete(model.bill(id)?.filing ?? .bill), role: .destructive) {
-					let name = model.bill(id)?.shownName ?? BillWords.unnamed(.bill)
+					let name = model.bill(id)?.nameInSentence ?? BillWords.unnamedInSentence(.bill)
 					Task {
 						if await model.delete(id) { toasts?.offerUndo(BillWords.deleted(name), in: model.workspace) }
 					}

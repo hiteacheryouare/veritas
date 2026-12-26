@@ -66,6 +66,29 @@ struct BillsPageWordsTests {
 		#expect(nothing.figures == format.amount(0), "nothing left to pay reads as zero")
 	}
 
+	@Test func theScheduledLineAndTheDayTotalsSayWhatHasNoAmount() {
+		let mixed = BillFigure(low: 4_800, high: 4_800, about: false, noAmountCount: 1)
+		let line = BillWords.scheduledInLeft(ScheduledPart(figure: mixed, count: 4, missedCount: 0, noAmountDates: 3), format: format)
+		#expect(line == "\(format.amount(4_800)) in 4 scheduled transactions, 3 with no amount", "dates, like the 4")
+		let none = BillFigure(low: 0, high: 0, about: false, noAmountCount: 1), nothing = BillFigure(low: 0, high: 0, about: false, noAmountCount: 0)
+		#expect(BillWords.scheduledInLeft(ScheduledPart(figure: none, count: 1, missedCount: 0, noAmountDates: 1), format: format) == "1 scheduled transaction with no amount")
+
+		func totals(_ toPay: BillFigure) -> [String] {
+			BillWords.dayTotals(CalendarDay(date: today, entries: [], toPay: toPay, paid: 0, comingIn: nothing, received: 0), format: format).map(\.figure)
+		}
+		#expect(totals(mixed) == ["\(format.amount(4_800)) plus 1 with no amount"])
+		#expect(totals(none) == ["1 with no amount"])
+		#expect(totals(nothing).isEmpty)
+	}
+
+	@Test func aPaycheckIsNeverOfferedAutoPostAndOneThatHasItIsntMarkedReceived() {
+		for filing in [BillFiling.paycheck, .scheduled] {
+			let byHand = BillWords.countedTwice(filing, autoPosts: false)
+			#expect(byHand.contains("Mark Received") && !byHand.localizedCaseInsensitiveContains("auto-post"), "BL-5 rule 7")
+			#expect(!BillWords.countedTwice(filing, autoPosts: true).contains("Mark Received"))
+		}
+	}
+
 	@Test func aCardsAmountReadsWithItsStateWord() {
 		let estimate = BillFigure(low: 9_000, high: 9_000, about: true, noAmountCount: 0)
 		#expect(BillWords.cardSpoken(estimate, state: "missed", format: format) == "about \(format.amount(9_000)) missed")

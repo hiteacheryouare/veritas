@@ -357,14 +357,21 @@ pub struct BillSummary {
 	pub icon: Option<String>,
 	/// v78, BL-7.
 	pub filing: BillFiling,
-	/// v78, BL-7 rule 4: the places it can be filed, `scheduled` last. One
-	/// place, `bill`, for a schedule whose rule can't be read.
+	/// v78, BL-7 rule 4: the places it can be filed, `scheduled` last. Only
+	/// `filing` for a schedule whose rule can't be read.
 	pub allowed_filings: Vec<BillFiling>,
+	/// v78, BL-7 rule 6: the person's own choice as stored, kept while the
+	/// direction doesn't allow it. `nil` when they never made one.
+	#[uniffi(default = None)]
+	pub stored_filing: Option<BillFiling>,
 	/// v78, BL-7 rule 15. Set exactly when `is_ended` is.
 	#[uniffi(default = None)]
 	pub finish: Option<BillFinish>,
-	/// v78. The latest payment or deposit linked to it in any account, as a
-	/// magnitude. `nil` when nothing was ever linked.
+	/// v78. Whether any payment or deposit was ever linked to it.
+	#[uniffi(default = false)]
+	pub has_posted: bool,
+	/// v78, BL-6 rule 9. The latest payment or deposit that went its own way,
+	/// as a magnitude. `nil` when there is none: a refund on a bill isn't one.
 	#[uniffi(default = None)]
 	pub last_amount: Option<i64>,
 	/// v78. That payment's date, `YYYY-MM-DD`.
@@ -713,9 +720,10 @@ pub(crate) fn summary(
 	let run_out = veritas_rules::has_run_out(data, id) == Some(true);
 	let filing = filing::filing(data, id, today)?;
 	let last_linked = veritas_rules::last_linked(data, id);
+	let has_posted = veritas_rules::has_linked(data, id);
 	let finish = is_ended.then(|| {
 		let done = one_time || (run_out && filing == Filing::Scheduled);
-		if done && last_linked.is_some() {
+		if done && has_posted {
 			BillFinish::Done
 		} else {
 			BillFinish::Ended
@@ -725,9 +733,15 @@ pub(crate) fn summary(
 		filing: filing.into(),
 		allowed_filings: match veritas_rules::schedule_route(data, id) {
 			Some(route) => filing::allowed(route.direction).map(Into::into).to_vec(),
-			None => vec![BillFiling::Bill],
+			None => vec![filing.into()],
 		},
+		stored_filing: data
+			.schedule_meta
+			.get(id)
+			.and_then(|meta| meta.filed_as)
+			.map(Into::into),
 		finish,
+		has_posted,
 		last_amount: last_linked.map(|(_, amount)| amount.minor()),
 		last_date: last_linked.map(|(date, _)| date.to_string()),
 		id: id.to_string(),

@@ -5,9 +5,13 @@ import VeritasCore
 public enum BillWords {
 	/// docs/finance/bills.md BL-5 rule 13: a typed deposit links only when it matches the schedule's
 	/// payee, account, date and amount, and auto-posted rows always carry the link.
-	public static func countedTwice(_ filing: BillFiling) -> String {
-		let (money, its) = filing == .paycheck ? ("this paycheck", "this paycheck's") : ("this money", "this one's")
-		return "Use Mark Received when \(money) arrives, or have it auto-post. A deposit you type in yourself is counted twice in the forecast unless its payee, account, date and amount match \(its)."
+	public static func countedTwice(_ filing: BillFiling, autoPosts: Bool) -> String {
+		let paycheck = filing == .paycheck
+		if autoPosts {
+			return "On its date we add \(paycheck ? "this paycheck" : "this deposit") to the register for the scheduled amount, so don't type it in as well or it'll be there twice. If a different amount arrives, correct the transaction we added."
+		}
+		let (money, its) = paycheck ? ("this paycheck", "this paycheck's") : ("this money", "this one's")
+		return "Use Mark Received when \(money) arrives. If you type the deposit in yourself, the forecast counts it twice unless its payee, account, date and amount match \(its)."
 	}
 
 	public static func schedule(_ date: BillDate) -> String {
@@ -378,9 +382,18 @@ public enum BillWords {
 		}
 	}
 
+	/// Stands in for the name inside a sentence: "Ended the bill", "Delete the paycheck?".
+	public static func unnamedInSentence(_ filing: BillFiling) -> String {
+		switch filing {
+		case .bill: "the bill"
+		case .paycheck: "the paycheck"
+		case .scheduled: "the scheduled transaction"
+		}
+	}
+
 	public static let deleteEllipsis = "Delete…"
 	public static func confirmDelete(_ name: String) -> String { "Delete \(name)?" }
-	public static let deleteMessage = "This removes its dates to come and keeps every transaction it already added. Undo brings it back."
+	public static let deleteMessage = "This removes its unpaid dates and keeps every transaction it already added. Undo brings it back."
 	/// Under a paid card or a calendar day whose schedule was deleted, whatever it was filed as.
 	public static let deletedFoot = "Deleted"
 	public static func delete(_ filing: BillFiling) -> String {
@@ -477,7 +490,8 @@ public enum BillWords {
 		guard part.count > 0 else { return nil }
 		let words = figure(part.figure, format: format)
 		guard let figures = words.figures else { return "\(scheduledCount(part.count)) with no amount" }
-		return "\([words.qualifier, figures].compactMap(\.self).joined(separator: " ")) in \(scheduledCount(part.count))"
+		let total = "\([words.qualifier, figures].compactMap(\.self).joined(separator: " ")) in \(scheduledCount(part.count))"
+		return part.noAmountDates > 0 ? "\(total), \(part.noAmountDates) with no amount" : total
 	}
 
 	private static func scheduledCount(_ count: UInt32) -> String {
@@ -496,7 +510,10 @@ public enum BillWords {
 		let last = bill.lastDate.map { day($0, today: today) }
 		let amount = bill.lastAmount.map { format.amount(abs($0)) }
 		let ended = bill.finish == .ended
-		guard let last, let amount else { return bill.filing == .scheduled ? "Ended, never posted" : "Ended" }
+		guard let last, let amount else {
+			if !ended { return "Completed" }
+			return bill.filing == .scheduled && !bill.hasPosted ? "Ended, never posted" : "Ended"
+		}
 		switch bill.filing {
 		case .scheduled: return ended ? "Ended, last posted \(amount) on \(last)" : "Posted \(amount) on \(last)"
 		case .paycheck: return ended ? "Ended, last received \(amount) on \(last)" : "Received \(amount) on \(last)"
@@ -544,8 +561,8 @@ public enum BillWords {
 	public static func calendarState(_ entry: CalendarEntry) -> String {
 		switch entry.state {
 		case .missed: "missed"
-		case .due: entry.flow == .in ? "expected today" : "due today"
-		case .upcoming: entry.flow == .in ? "expected" : "due"
+		case .due: entry.receives ? "expected today" : "due today"
+		case .upcoming: entry.receives ? "expected" : "due"
 		case .paid: "paid"
 		case .received: "received"
 		case .paused: "paused"
@@ -569,7 +586,7 @@ public enum BillWords {
 
 	/// A whole day read aloud, naming every entry whatever the cell has room for.
 	public static func calendarDay(_ date: String, entries: [CalendarEntry], today: String) -> String {
-		let day = [longDay(date, today: today), date == today ? "today" : nil].compactMap(\.self).joined(separator: ", ")
+		let day = longDay(date, today: today) + (date == today ? ", today" : "")
 		guard !entries.isEmpty else { return "\(day), nothing" }
 		let names = entries.map { "\($0.shownName), \(calendarState($0))" }.joined(separator: "; ")
 		return "\(day), \(entries.count == 1 ? "1 item" : "\(entries.count) items"): \(names)"
@@ -580,9 +597,7 @@ public enum BillWords {
 	/// The selected day's totals, each only when it isn't zero (BL-8 rule 8).
 	public static func dayTotals(_ day: CalendarDay, format: MoneyFormat) -> [(label: String, figure: String)] {
 		func text(_ figure: BillFigure) -> String? {
-			guard figure.low != 0 || figure.high != 0 else { return nil }
-			let words = Self.figure(figure, format: format)
-			return [words.qualifier, words.figures].compactMap(\.self).joined(separator: " ")
+			figure.low == 0 && figure.high == 0 && figure.noAmountCount == 0 ? nil : spoken(figure, format: format)
 		}
 		func exact(_ amount: Int64) -> String? { amount == 0 ? nil : format.amount(amount) }
 		return [("To pay", text(day.toPay)), ("Paid", exact(day.paid)), ("Coming in", text(day.comingIn)), ("Received", exact(day.received))]

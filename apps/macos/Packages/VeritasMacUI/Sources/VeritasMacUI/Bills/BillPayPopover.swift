@@ -27,7 +27,7 @@ struct BillPayPopover: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text(BillWords.payTitle(card.shownName, isIncome: card.receives))
+			Text(BillWords.payTitle(card.nameInSentence, isIncome: card.receives))
 				.font(.text(.heading, weight: .semibold))
 				.lineLimit(2)
 				.fixedSize(horizontal: false, vertical: true)

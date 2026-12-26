@@ -53,6 +53,9 @@ pub struct ScheduledPart {
 	pub count: u32,
 	/// How many of them are missed. Always 0 for Still coming in.
 	pub missed_count: u32,
+	/// How many of them have no amount. `figure.no_amount_count` counts
+	/// schedules instead, whatever their dates.
+	pub no_amount_dates: u32,
 }
 
 /// v78, BL-7 rule 10: the same for Paid, from real rows.
@@ -265,6 +268,7 @@ struct Part {
 	sum: Sum,
 	count: u32,
 	missed: u32,
+	without: u32,
 }
 
 impl Part {
@@ -279,6 +283,9 @@ impl Part {
 		if missed {
 			self.missed = self.missed.checked_add(1).ok_or(CoreError::Overflow)?;
 		}
+		if range.is_none() {
+			self.without = self.without.checked_add(1).ok_or(CoreError::Overflow)?;
+		}
 		Ok(())
 	}
 
@@ -287,6 +294,7 @@ impl Part {
 			figure: self.sum.figure()?,
 			count: self.count,
 			missed_count: self.missed,
+			no_amount_dates: self.without,
 		})
 	}
 }

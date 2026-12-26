@@ -611,7 +611,7 @@ public extension BudgetSession {
 	/// Test sessions with no bills have nothing to count.
 	func billsOverview(today: String) async throws -> BillsOverview {
 		let none = BillFigure(low: 0, high: 0, about: false, noAmountCount: 0)
-		let nothing = ScheduledPart(figure: none, count: 0, missedCount: 0)
+		let nothing = ScheduledPart(figure: none, count: 0, missedCount: 0, noAmountDates: 0)
 		return BillsOverview(
 			month: String(today.prefix(7)), through: today, leftToPay: none, comingIn: none, missedIncomeCount: 0, paid: 0,
 			leftScheduled: nothing, comingInScheduled: nothing, paidScheduled: ScheduledPaid(amount: 0, count: 0),

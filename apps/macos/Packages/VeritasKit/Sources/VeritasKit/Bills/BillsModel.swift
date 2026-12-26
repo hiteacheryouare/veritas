@@ -352,7 +352,7 @@ public final class BillsModel {
 		)
 		editing.shownIcon = icon(bill.id, stored: bill.icon)
 		editing.filingChoices = await filingChoices(for: editing)
-		editing.storedFiling = bill.filing == editing.filingChoices?.defaultFiling ? nil : bill.filing
+		editing.storedFiling = bill.storedFiling
 		self.editing = editing
 	}
 
@@ -429,7 +429,10 @@ public final class BillsModel {
 }
 
 public extension BillSummary {
-	var shownName: String { [displayName, name, payeeName].compactMap(\.self).first { !$0.isEmpty } ?? BillWords.unnamed(filing) }
+	private var ownName: String? { [displayName, name, payeeName].compactMap(\.self).first { !$0.isEmpty } }
+	var shownName: String { ownName ?? BillWords.unnamed(filing) }
+	/// For the middle of a sentence: "Ended the bill".
+	var nameInSentence: String { ownName ?? BillWords.unnamedInSentence(filing) }
 }
 
 public extension PaidBillCard {
@@ -438,6 +441,7 @@ public extension PaidBillCard {
 
 public extension BillCard {
 	var shownName: String { name ?? payeeName ?? BillWords.unnamed(filing) }
+	var nameInSentence: String { name ?? payeeName ?? BillWords.unnamedInSentence(filing) }
 	/// The household takes this money in, so its words say Received.
 	var receives: Bool { BillsModel.receives(flow: flow, amount: postsAmount) }
 }

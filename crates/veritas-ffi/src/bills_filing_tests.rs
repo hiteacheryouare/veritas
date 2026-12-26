@@ -375,6 +375,38 @@ fn bl_7_2_a_one_time_item_counts_and_the_scheduled_part_closes_the_gap() {
 	assert_eq!(counts, [true, false, true]);
 }
 
+// BL-7 rule 10: dates with no amount are counted as dates, like the rest of the line.
+#[test]
+fn bl_7_10_a_repeating_item_with_no_amount_counts_each_of_its_dates() {
+	let mut book = Book::new();
+	simple(
+		&mut book,
+		"tires",
+		"power",
+		-4_800,
+		once("2026-12-30"),
+		"2026-12-30",
+	);
+	without_amount(&mut book, "sitter", "2026-12-10");
+	let rule = book
+		.data
+		.rules
+		.get_mut(&RuleId::new("rule-sitter"))
+		.unwrap();
+	let mut conditions: Vec<serde_json::Value> =
+		serde_json::from_str(&rule.conditions_json).unwrap();
+	for condition in &mut conditions {
+		if condition["field"] == "date" {
+			condition["value"]["frequency"] = serde_json::json!("weekly");
+		}
+	}
+	rule.conditions_json = serde_json::to_string(&conditions).unwrap();
+	file(&mut book, "sitter", Filing::Scheduled);
+	let part = book.at(TODAY).left_scheduled;
+	assert_eq!(part.figure, figure(4_800, 4_800, false, 1));
+	assert_eq!((part.count, part.no_amount_dates), (5, 4));
+}
+
 // BL-7 rule 11 at both ends of a range, with an amountless item on each page.
 #[test]
 fn bl_7_11_the_identity_holds_for_ranges_missed_dates_and_no_amount() {
@@ -424,6 +456,7 @@ fn bl_7_11_the_identity_holds_for_ranges_missed_dates_and_no_amount() {
 		),
 		(2, 1)
 	);
+	assert_eq!(found.left_scheduled.no_amount_dates, 1);
 	let cleaner = &found.needs_you[0];
 	assert_eq!(cleaner.bill_id, "cleaner");
 	let later = cleaner.later_dates.len() as i64 * 8_000;
@@ -595,8 +628,98 @@ fn bl_7_6_a_choice_the_direction_forbids_waits_until_it_fits_again() {
 	turn(&mut book, 48_000);
 	assert_eq!(filed(&book.data, "tires"), BillFiling::Scheduled);
 	assert_eq!(stored(&book, "tires"), Some(Filing::Bill), "kept");
+	assert_eq!(
+		summary(&book.data, "tires").stored_filing,
+		Some(BillFiling::Bill),
+		"the editor can show it again when the money turns back"
+	);
 	turn(&mut book, -48_000);
 	assert_eq!(filed(&book.data, "tires"), BillFiling::Bill);
+}
+
+// BL-6: a refund is money received, never the last payment.
+#[test]
+fn bl_6_a_refund_is_not_the_last_payment() {
+	let mut book = Book::new();
+	book.monthly("gym", exact(-4_500), "2026-11-05");
+	book.row("checking", "2026-10-05", -4_500, Some("gym"), None);
+	book.row("checking", "2026-10-20", 1_200, Some("gym"), None);
+	end(&mut book, "gym", false);
+	let gym = summary(&book.data, "gym");
+	assert_eq!(
+		(gym.last_amount, gym.last_date.as_deref()),
+		(Some(4_500), Some("2026-10-05"))
+	);
+
+	simple(
+		&mut book,
+		"pay",
+		"employer",
+		240_000,
+		monthly("2026-11-30"),
+		"2026-11-30",
+	);
+	book.row("checking", "2026-10-30", 240_000, Some("pay"), None);
+	book.row("checking", "2026-11-02", -8_150, Some("pay"), None);
+	end(&mut book, "pay", false);
+	let pay = summary(&book.data, "pay");
+	assert_eq!(
+		(pay.last_amount, pay.last_date.as_deref()),
+		(Some(240_000), Some("2026-10-30"))
+	);
+}
+
+// BL-6 rule 9: rows, but none that went the item's own way.
+#[test]
+fn bl_6_an_item_with_only_a_refund_finishes_without_a_figure() {
+	let mut book = Book::new();
+	simple(
+		&mut book,
+		"course",
+		"power",
+		-9_000,
+		once("2026-11-12"),
+		"2026-11-12",
+	);
+	book.row("checking", "2026-11-12", 9_000, Some("course"), None);
+	end(&mut book, "course", false);
+	let course = summary(&book.data, "course");
+	assert_eq!(
+		(course.has_posted, course.last_amount, course.last_date),
+		(true, None, None)
+	);
+	assert_eq!(course.finish, Some(BillFinish::Done));
+}
+
+// BL-7 rule 16, a schedule whose rule can't be read.
+#[test]
+fn bl_7_16_an_unreadable_schedule_is_filed_by_its_rows() {
+	let mut book = Book::new();
+	for (id, deleted) in [("gone", true), ("broken", false)] {
+		book.monthly(id, exact(62_000), "2026-12-28");
+		book.data.rules.remove(&RuleId::new(format!("rule-{id}")));
+		book.data
+			.schedules
+			.get_mut(&ScheduleId::new(id))
+			.unwrap()
+			.tombstone = deleted;
+	}
+	let at = |book: &Book, id: &str| {
+		veritas_session::filing::filing(&book.data, &ScheduleId::new(id), day(TODAY)).unwrap()
+	};
+	assert_eq!(at(&book, "gone"), Filing::Bill, "nothing linked");
+	for id in ["gone", "broken"] {
+		book.row("checking", "2026-10-05", 62_000, Some(id), None);
+		assert_eq!(at(&book, id), Filing::Scheduled, "{id}: only money in");
+	}
+	let broken = summary(&book.data, "broken");
+	assert_eq!(broken.allowed_filings, [BillFiling::Scheduled]);
+	assert_eq!(broken.last_amount, Some(62_000));
+	for id in ["gone", "broken"] {
+		book.row("checking", "2026-03-05", -5_000, Some(id), None);
+		assert_eq!(at(&book, id), Filing::Bill, "{id}: both ways");
+	}
+	assert_eq!(summary(&book.data, "broken").last_amount, Some(5_000));
 }
 
 // BL-7 example 7 and rule 15's table.
@@ -991,6 +1114,52 @@ fn bl_8_the_worked_example() {
 	assert_eq!(found.paid, 165_000);
 	assert_eq!(found.left_to_pay, one(88_000));
 	assert_eq!(found.coming_in, figure(240_000, 240_000, true, 0));
+}
+
+// BL-6 rule 7 on the calendar.
+#[test]
+fn bl_8_a_move_its_own_account_receives_is_expected_as_on_its_card() {
+	let mut book = Book::new();
+	for (id, account, payee, amount) in [
+		("drawdown", "checking", "to-brokerage", 100_000),
+		("sell", "brokerage", "to-savings", -100_000),
+	] {
+		add(
+			&mut book,
+			Plan {
+				id,
+				account,
+				payee,
+				amount,
+				date: monthly("2026-12-28"),
+				next: "2026-12-28",
+				posts: false,
+				category: None,
+			},
+		);
+	}
+	simple(
+		&mut book,
+		"pay",
+		"employer",
+		240_000,
+		monthly("2026-12-28"),
+		"2026-12-28",
+	);
+	let december = month(&book, "2026-12");
+	let receives: Vec<_> = december.days[0]
+		.entries
+		.iter()
+		.map(|entry| (entry.bill_id.as_str(), entry.flow, entry.receives))
+		.collect();
+	assert_eq!(
+		receives,
+		[
+			("drawdown", BillFlow::Move, true),
+			("pay", BillFlow::In, true),
+			("sell", BillFlow::Move, false),
+		]
+	);
 }
 
 // BL-8's "Paid early".
