@@ -135,7 +135,7 @@ enum ShoppingCards {
 	}
 
 	/// Whatever is in it, it came by pigeon.
-	static let parcel = CardDesign("parcel", "Online Shopping", .shopping, focus: (430, 220, 1.5), [
+	static let parcel = CardDesign("parcel", "Online shopping", .shopping, focus: (430, 220, 1.5), [
 		CardColorway("Kraft", ground: 0x8fc3c9, shade: 0x7db5bc, line: 0x4a8790, ink: 0x23262f, light: 0xfdfaf0, main: 0xd9a566, second: 0xcf4a3a, third: 0xf1cf98, glow: 0xffe27a, spark: 0xff8fb0),
 		CardColorway("Night post", ground: 0x2c3a66, shade: 0x354676, line: 0x7c92cf, ink: 0x111934, light: 0xf9f6ec, main: 0xc98f5c, second: 0xf0b24a, third: 0xeec08a, glow: 0xffd66b, spark: 0x7dfcff),
 		CardColorway("Butter", ground: 0xf7dc86, shade: 0xf1cd66, line: 0xc79a34, ink: 0x33251f, light: 0xfffcf0, main: 0xc98a5a, second: 0x2f7f8c, third: 0xe9bd8c, glow: 0xffb35a, spark: 0x8affe0)
@@ -273,7 +273,7 @@ enum OccasionCards {
 	}
 
 	/// A letter sealed in wax.
-	static let thankYou = CardDesign("thank-you", "Thank You", .occasions, focus: (428, 220, 1.5), [
+	static let thankYou = CardDesign("thank-you", "Thank you", .occasions, focus: (428, 220, 1.5), [
 		CardColorway("Rose", ground: 0xe9a9a4, shade: 0xe09690, line: 0xb8625f, ink: 0x3f1624, light: 0xfffaf2, main: 0xf8e8d6, second: 0xb8323f, third: 0xf2c26a, glow: 0xff8f9a, spark: 0xffe27a),
 		CardColorway("Sage", ground: 0xa9c0a0, shade: 0x97b18e, line: 0x5f8260, ink: 0x1f3026, light: 0xfffdf2, main: 0xf7efdc, second: 0xc0703a, third: 0xf0cf7a, glow: 0xffc36d, spark: 0x9dffc0),
 		CardColorway("Ink", ground: 0x2f3f5e, shade: 0x394b6d, line: 0x8098c4, ink: 0x101a2f, light: 0xfdfbf4, main: 0xf0e4cd, second: 0x2f8a7a, third: 0xeec06a, glow: 0x7dffd8, spark: 0xffb0d0)

@@ -68,7 +68,7 @@ enum CreditCards {
 	}
 
 	/// A cut stone seen from straight above, too big for the card.
-	static let facets = CardDesign("facets", "Cut Stone", .credit, focus: (428, 190, 1.5), [
+	static let facets = CardDesign("facets", "Cut stone", .credit, focus: (428, 190, 1.5), [
 		CardColorway("Deep blue", ground: 0x0f2a5c, shade: 0x163a7c, line: 0x5f97dc, ink: 0x06112c, light: 0xeaf5ff, main: 0x1f57b0, second: 0x3f86dc, third: 0x9dcbf5, glow: 0x7df0ff, spark: 0xc99aff),
 		CardColorway("Green", ground: 0x0c3f35, shade: 0x125446, line: 0x5bb89a, ink: 0x04201a, light: 0xeefcf4, main: 0x1b7a62, second: 0x3ba685, third: 0xa5e0c4, glow: 0x9dffb0, spark: 0x7dd8ff),
 		CardColorway("Red", ground: 0x5c1226, shade: 0x781a34, line: 0xe07a88, ink: 0x2a0612, light: 0xfff0ee, main: 0xa62645, second: 0xd34a62, third: 0xf6b3b0, glow: 0xff8fb0, spark: 0xffd66b)
@@ -121,7 +121,7 @@ enum CreditCards {
 	}
 
 	/// The edge of the world from a window seat, and one small plane across the moon.
-	static let nightFlight = CardDesign("night-flight", "Night Flight", .credit, focus: (560, 150, 1.8), [
+	static let nightFlight = CardDesign("night-flight", "Night flight", .credit, focus: (560, 150, 1.8), [
 		CardColorway("Midnight blue", ground: 0x14365c, shade: 0x1b4470, line: 0x4f82b4, ink: 0x081a30, light: 0xf1f7fb, main: 0x2a6a9e, second: 0xe5ecf0, third: 0xf2c879, glow: 0xffe27a, spark: 0x7df0ff),
 		CardColorway("Graphite", ground: 0x33363c, shade: 0x3f434a, line: 0x858b95, ink: 0x15171b, light: 0xf6f5f1, main: 0x6b717c, second: 0xe9e7e0, third: 0xe3b56a, glow: 0xffd66b, spark: 0x9dd8ff),
 		CardColorway("Dusk", ground: 0x5a3a6e, shade: 0x6a477e, line: 0xb48bc4, ink: 0x25143a, light: 0xfff5ee, main: 0xd9756a, second: 0xf8e4d6, third: 0xf6b967, glow: 0xffd98a, spark: 0x8affe0)
@@ -253,7 +253,7 @@ enum CreditCards {
 	}
 
 	/// Ribbons of light over a frozen lake. Someone with antlers has stopped to look.
-	static let aurora = CardDesign("aurora", "Northern Lights", .credit, focus: (428, 170, 1.3), [
+	static let aurora = CardDesign("aurora", "Northern lights", .credit, focus: (428, 170, 1.3), [
 		CardColorway("Violet", ground: 0x1d2459, shade: 0x2a3377, line: 0x6d78cf, ink: 0x0c1030, light: 0xf4f3ff, main: 0x3f7fd6, second: 0x8a5fd6, third: 0x57d0c4, glow: 0x7dffc0, spark: 0xd79aff),
 		CardColorway("Emerald", ground: 0x113a44, shade: 0x194c57, line: 0x5aa3a6, ink: 0x061b22, light: 0xf1fdf8, main: 0x2f9e78, second: 0x8ed07a, third: 0xe9e27f, glow: 0xb9ff6b, spark: 0x6df6ff),
 		CardColorway("Ember", ground: 0x4a1d44, shade: 0x5e2855, line: 0xb8699d, ink: 0x200a22, light: 0xfff3f0, main: 0xe0605e, second: 0xf09a4f, third: 0xf6cf74, glow: 0xffb35a, spark: 0xff8fd0)
@@ -308,7 +308,7 @@ enum CreditCards {
 	}
 
 	/// A copper pan from above. In the dark the burner under it is lit.
-	static let copper = CardDesign("copper", "Copper Pan", .credit, focus: (400, 194, 1.7), [
+	static let copper = CardDesign("copper", "Copper pan", .credit, focus: (400, 194, 1.7), [
 		CardColorway("Burnt orange", ground: 0xb4492a, shade: 0xa23d22, line: 0xdd8a5a, ink: 0x3a130c, light: 0xfdf1dd, main: 0xe39a5e, second: 0x5d8a55, third: 0xf6d58a, glow: 0x5dc8ff, spark: 0xffd45a),
 		CardColorway("Slate", ground: 0x3f4b57, shade: 0x374250, line: 0x8291a0, ink: 0x151c24, light: 0xfaf4e8, main: 0xd98a58, second: 0x7fa06a, third: 0xf3cf84, glow: 0x6dd0ff, spark: 0xffb35a),
 		CardColorway("Olive", ground: 0xd6d3a2, shade: 0xc7c48c, line: 0x92904f, ink: 0x2b2c14, light: 0xfffbea, main: 0xd07f4c, second: 0x5b7f3f, third: 0xf0c25e, glow: 0x7ddcff, spark: 0xffc35a)

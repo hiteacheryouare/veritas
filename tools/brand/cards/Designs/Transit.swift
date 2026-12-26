@@ -5,7 +5,7 @@ enum TransitCards {
 
 	/// Five lines weave in from the left. Two of them turn into a bridge, and a streetcar runs over it
 	/// with someone waving from the window. After dark the lines are neon and a cod swims under the arches.
-	static let harbor = CardDesign("harbor", "Harbor Lines", .transit, focus: (236, 190, 1.7), [
+	static let harbor = CardDesign("harbor", "Harbor lines", .transit, focus: (236, 190, 1.7), [
 		CardColorway("Daylight", ground: 0xfaf8f2, shade: 0xe9ece8, line: 0x9fb2bb, ink: 0x22303c, light: 0xfffdf6, main: 0x2f8a63, second: 0xb8604c, third: 0xf1d9a5, glow: 0xffe27a, spark: 0x7dfcff),
 		CardColorway("First light", ground: 0xfbe3cf, shade: 0xf3cfb6, line: 0xc98f7c, ink: 0x33283a, light: 0xfff7ea, main: 0x2f7f78, second: 0x9c4c56, third: 0xf7c777, glow: 0xffd66b, spark: 0x9dffc9),
 		CardColorway("Night game", ground: 0x24365a, shade: 0x2c4270, line: 0x6d88b8, ink: 0x101a30, light: 0xfdf3dc, main: 0x3f9c74, second: 0xa65a5c, third: 0xe9c178, glow: 0xffe98a, spark: 0xff9ad0)
@@ -205,7 +205,7 @@ enum TransitCards {
 	}
 
 	/// A train comes at you out of the dark. The stripes along the foot are its light on the track.
-	static let tunnel = CardDesign("tunnel", "Last Stop", .transit, focus: (428, 170, 1.9), [
+	static let tunnel = CardDesign("tunnel", "Last stop", .transit, focus: (428, 170, 1.9), [
 		CardColorway("Midnight", ground: 0x1c1d22, shade: 0x2b2d34, line: 0x8f939e, ink: 0x0d0e12, light: 0xf6f5f0, main: 0xc9ccd3, second: 0x5b5f6b, third: 0xf4f1e6, glow: 0xffe27a, spark: 0x5df0ff),
 		CardColorway("Old token", ground: 0xf6c12f, shade: 0xeaae16, line: 0xa8720c, ink: 0x14235e, light: 0xfff8e2, main: 0x2747a8, second: 0x162a78, third: 0xfff3c9, glow: 0xffe14d, spark: 0x7dfcff),
 		CardColorway("Red line", ground: 0xd64b3c, shade: 0xc03a2f, line: 0x7f1f22, ink: 0x2c0f18, light: 0xfff4e6, main: 0xf1e2c8, second: 0x8f2a2c, third: 0xffe9bd, glow: 0xffd66b, spark: 0x9dffe0)
@@ -257,7 +257,7 @@ enum TransitCards {
 	}
 
 	/// The big bridge over the bay with the fog coming in under it. A whale is down there after dark.
-	static let crossing = CardDesign("crossing", "Bay Crossing", .transit, focus: (560, 190, 1.5), [
+	static let crossing = CardDesign("crossing", "Bay crossing", .transit, focus: (560, 190, 1.5), [
 		CardColorway("Deep blue", ground: 0x1f3f86, shade: 0x2a57a5, line: 0x6fa3dd, ink: 0x0d1c44, light: 0xf5fafe, main: 0x0f6fae, second: 0xeaf4fb, third: 0xf3d58d, glow: 0xffe27a, spark: 0x6dfff0),
 		CardColorway("Bridge red", ground: 0xf4d9b8, shade: 0xf0c69c, line: 0xd1986a, ink: 0x41201f, light: 0xfffaf0, main: 0x4f93a5, second: 0xcf4a30, third: 0xf7b955, glow: 0xffd66b, spark: 0x9dffd8),
 		CardColorway("Fog", ground: 0xc7d6dc, shade: 0xb2c6ce, line: 0x7d9aa6, ink: 0x23343d, light: 0xfbfdfd, main: 0x5a8595, second: 0x35505c, third: 0xf6efd8, glow: 0xf6ffb0, spark: 0xffa0c8)
@@ -324,7 +324,7 @@ enum TransitCards {
 	}
 
 	/// Day on one side of the great wheel, night on the other. One of its pods is a pearl.
-	static let wheel = CardDesign("wheel", "River Wheel", .transit, focus: (560, 210, 1.5), [
+	static let wheel = CardDesign("wheel", "River wheel", .transit, focus: (560, 210, 1.5), [
 		CardColorway("Two blues", ground: 0x3aa8e6, shade: 0x5dbbee, line: 0x1c7cc0, ink: 0x0c1c5a, light: 0xffffff, main: 0x14299a, second: 0xf2f8fd, third: 0xf6cf6e, glow: 0xffe27a, spark: 0xffb0dc),
 		CardColorway("Ferry green", ground: 0x7cc7a2, shade: 0x95d5b5, line: 0x3c9470, ink: 0x0e2f34, light: 0xfdfef6, main: 0x14555a, second: 0xf3f8ee, third: 0xf2c25e, glow: 0xfff08a, spark: 0x9dd8ff),
 		CardColorway("Rose", ground: 0xf0a6a2, shade: 0xf6bbb5, line: 0xcb6a70, ink: 0x3a1430, light: 0xfffaf4, main: 0x7a2456, second: 0xfdf0ea, third: 0xf7cf82, glow: 0xffd98a, spark: 0x8affd8)
@@ -408,7 +408,7 @@ enum TransitCards {
 	}
 
 	/// The first fast train past the mountain, over flooded fields.
-	static let morning = CardDesign("morning", "Morning Express", .transit, focus: (330, 270, 1.7), [
+	static let morning = CardDesign("morning", "Morning express", .transit, focus: (330, 270, 1.7), [
 		CardColorway("Silver", ground: 0xe6eaea, shade: 0xd2dada, line: 0x93a5a8, ink: 0x1f2f33, light: 0xfdfefe, main: 0x38a35a, second: 0x6f8fa6, third: 0xef6a4c, glow: 0x9dff7a, spark: 0xff8a6d),
 		CardColorway("Blossom", ground: 0xf9dfe2, shade: 0xf2c6cd, line: 0xc98796, ink: 0x3a2233, light: 0xfffafa, main: 0xd8567c, second: 0x9b83a8, third: 0xf08a5a, glow: 0xff9ad0, spark: 0xffe27a),
 		CardColorway("Deep green", ground: 0x2f6a52, shade: 0x3a7c61, line: 0x86bda3, ink: 0x10291f, light: 0xf8fbf2, main: 0xf0c04c, second: 0x1f4d3d, third: 0xf07a52, glow: 0xffe27a, spark: 0xff9a7a)
@@ -454,7 +454,7 @@ enum TransitCards {
 	}
 
 	/// A double-deck tram climbs a ribbon of color above the harbor.
-	static let hill = CardDesign("hill", "Hill Tram", .transit, focus: (430, 190, 1.7), [
+	static let hill = CardDesign("hill", "Hill tram", .transit, focus: (430, 190, 1.7), [
 		CardColorway("Slate", ground: 0x4a4d54, shade: 0x565a62, line: 0x8b9099, ink: 0x1b1d22, light: 0xfbfaf4, main: 0x2f9b74, second: 0xf29a32, third: 0x3b8fd0, glow: 0xffe27a, spark: 0xff7fb0),
 		CardColorway("Jade", ground: 0xbfe0cd, shade: 0xa8d3bb, line: 0x6aa78a, ink: 0x15352c, light: 0xfdfff6, main: 0xc7443e, second: 0xf2a03c, third: 0x2f8a7a, glow: 0xffd66b, spark: 0x7dfcff),
 		CardColorway("Harbor dusk", ground: 0xf3b79a, shade: 0xeea283, line: 0xc36c58, ink: 0x371f35, light: 0xfff8ea, main: 0x7a3f86, second: 0xf6cf5f, third: 0xd4545a, glow: 0xfff08a, spark: 0x9dffe0)
@@ -585,7 +585,7 @@ enum TransitCards {
 	}
 
 	/// The last bus, in the rain. The rain is every color the street lights are.
-	static let nightBus = CardDesign("night-bus", "Night Bus", .transit, focus: (400, 220, 1.6), [
+	static let nightBus = CardDesign("night-bus", "Night bus", .transit, focus: (400, 220, 1.6), [
 		CardColorway("Wet street", ground: 0x1b1f2a, shade: 0x262c3a, line: 0x53607a, ink: 0x0b0e15, light: 0xf8f5ea, main: 0x2f7fb8, second: 0xf08a3c, third: 0xf6d060, glow: 0xffe27a, spark: 0x5df0ff),
 		CardColorway("Umbrella", ground: 0xf4e3c3, shade: 0xecd3a6, line: 0xc7a56a, ink: 0x2b2733, light: 0xfffaf0, main: 0xd4503f, second: 0x2f8a8c, third: 0xf0b03e, glow: 0xffd66b, spark: 0x9dffd0),
 		CardColorway("Evergreen", ground: 0x1f4a44, shade: 0x285a52, line: 0x6a9f92, ink: 0x0c211e, light: 0xf9faee, main: 0xe9b949, second: 0xe2694c, third: 0x9fd6c0, glow: 0xfff08a, spark: 0xff9ad0)
