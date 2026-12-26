@@ -22,7 +22,7 @@ public final class BudgetLesson: Identifiable {
 		case billFromSavings, billFromGroceries, billLeft
 		case groceriesFromFun, groceriesFromSavings, groceriesLeft
 		case nextRent, halfRent, onlyMay
-		case repairFromSavings, repairFromEveryday, repairLeft
+		case repairFromSavings, repairFromEveryday, repairFromToBudget, repairLeft
 		case keepLeftovers, sweepLeftovers
 	}
 
@@ -59,6 +59,12 @@ public final class BudgetLesson: Identifiable {
 	}
 
 	public var choice: Choice? { choices[step] }
+	/// What the person can pick here. A repair is never left short while To Budget holds enough to pay for it.
+	public var options: [Choice] {
+		guard let start else { return Self.choices(at: step) }
+		return Self.options(at: step, start: start)
+	}
+
 	public var isFirstStep: Bool { step == .payday }
 	public var isLastStep: Bool { step == Step.allCases.last }
 
@@ -93,7 +99,7 @@ public final class BudgetLesson: Identifiable {
 	/// Plays a choice from the step's start, so picking another compares them.
 	public func pick(_ choice: Choice) async {
 		await run { lesson in
-			guard let budget = lesson.budget, Self.choices(at: lesson.step).contains(choice), lesson.choice != choice else { return }
+			guard let budget = lesson.budget, lesson.options.contains(choice), lesson.choice != choice else { return }
 			try await lesson.play(choice, in: budget)
 		}
 	}
@@ -142,6 +148,7 @@ public final class BudgetLesson: Identifiable {
 		eventChanges[next] = try await budget.make(Self.event(at: next))
 		choiceChanges[next] = 0
 		let start = try await budget.board(in: Self.month(of: next))
+		if let kept = choices[next], !Self.options(at: next, start: start).contains(kept) { choices[next] = nil }
 		let kept = choices[next]
 		if let kept { choiceChanges[next] = try await budget.make(Self.moves(for: kept)) }
 		let board = kept == nil ? start : try await budget.board(in: Self.month(of: next))
@@ -178,7 +185,7 @@ public final class BudgetLesson: Identifiable {
 
 	// MARK: The story
 
-	public static func choices(at step: Step) -> [Choice] {
+	static func choices(at step: Step) -> [Choice] {
 		switch step {
 		case .payday: [.untilPayday, .spread, .savingsFirst]
 		case .bill: [.billFromSavings, .billFromGroceries, .billLeft]
@@ -189,11 +196,16 @@ public final class BudgetLesson: Identifiable {
 		}
 	}
 
+	private static func options(at step: Step, start: LessonBoard) -> [Choice] {
+		guard step == .repair, start.toBudget >= carRepair - start.available(.car) else { return choices(at: step) }
+		return [.repairFromSavings, .repairFromEveryday, .repairFromToBudget]
+	}
+
 	public static let paycheck: Int64 = 140_000
-	public static let rent: Int64 = 90_000
-	public static let electricBill: Int64 = 9_000
+	public nonisolated static let rent: Int64 = 90_000
+	public nonisolated static let electricBill: Int64 = 9_000
 	public static let groceriesOver: Int64 = 3_500
-	public static let carRepair: Int64 = 24_000
+	public nonisolated static let carRepair: Int64 = 24_000
 
 	/// The day of the story, as the board's caption writes it.
 	public static func date(of step: Step) -> Date {
@@ -250,6 +262,7 @@ public final class BudgetLesson: Identifiable {
 		case .onlyMay: shortFirst + [.assign(20_000, .groceries), .assign(6_000, .fun), .assign(24_000, .savings)]
 		case .repairFromSavings: [payRepair, .cover(.car, from: .savings)]
 		case .repairFromEveryday: [payRepair, .cover(.car, from: .fun), .cover(.car, from: .groceries)]
+		case .repairFromToBudget: [payRepair, .cover(.car, from: nil)]
 		case .repairLeft: [payRepair]
 		case .keepLeftovers: []
 		case .sweepLeftovers: [.sweep(.groceries, into: .savings), .sweep(.fun, into: .savings)]

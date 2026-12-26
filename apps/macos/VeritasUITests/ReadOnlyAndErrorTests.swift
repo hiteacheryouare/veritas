@@ -38,19 +38,17 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 	@MainActor
 	func testAnOlderActualFileSaysToUpgradeInActualFirst() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasStubImportError", "upgradeInActualFirst"])
-		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
-		app.buttons["importFromActual"].click()
+		app.startBudget(from: "importFromActual")
 		XCTAssertTrue(app.staticTexts["This budget needs a newer version of Actual"].waitForExistence(timeout: 5))
 		XCTAssertTrue(app.staticTexts["Open it in Actual 26.12.0 or newer, then export it again."].exists)
-		app.buttons["Close"].click()
-		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 5), "back on the Import from… screen")
+		XCTAssertTrue(app.screen("importFrom").exists, "the failure is said on the first screen")
+		XCTAssertTrue(app.buttons["importFrom.continue"].isEnabled, "and the person can try again")
 	}
 
 	@MainActor
 	func testAFailedAuditDuringImportOpensTheIntegrityReport() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasStubImportError", "auditFailed"])
-		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
-		app.buttons["importFromActual"].click()
+		app.startBudget(from: "importFromActual")
 		let report = app.descendants(matching: .any)["sheet.integrityReport"]
 		XCTAssertTrue(report.waitForExistence(timeout: 5))
 		app.typeKey(.escape, modifierFlags: [])
@@ -61,8 +59,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 	@MainActor
 	func testAStorageFailureOffersToTryAgain() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasStubImportError", "storage"])
-		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
-		app.buttons["importFromActual"].click()
+		app.startBudget(from: "importFromActual")
 		XCTAssertTrue(app.staticTexts["Couldn't import that budget"].waitForExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["Try Again"].exists)
 	}
@@ -70,8 +67,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 	@MainActor
 	func testABugOffersToCopyItsDetails() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasStubImportError", "internal"])
-		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
-		app.buttons["importFromActual"].click()
+		app.startBudget(from: "importFromActual")
 		XCTAssertTrue(app.staticTexts["We hit a bug"].waitForExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["Copy Details"].exists)
 	}

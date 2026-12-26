@@ -36,7 +36,7 @@ struct BudgetLessonTests {
 			let step = lesson.step
 			let start = try #require(lesson.start)
 			said[step, default: []].insert("  SITUATION  \(LessonWords.situation(step, start: start, money: money))")
-			for choice in BudgetLesson.choices(at: step) {
+			for choice in lesson.options {
 				await lesson.pick(choice)
 				let board = try #require(lesson.board)
 				let path = "\(lesson.choices.sorted { $0.key.rawValue < $1.key.rawValue }.map(\.value.rawValue))"
@@ -55,7 +55,8 @@ struct BudgetLessonTests {
 				case .halfRent: #expect(board.toBudget == 0 && board.rows.allSatisfy { $0.available >= 0 }, "\(path)")
 				case .onlyMay: #expect(board.toBudget > 0 && board.rows.allSatisfy { $0.available >= 0 }, "\(path)")
 				case .repairFromSavings, .repairFromEveryday: #expect(board.available(.car) == 0, "\(path)")
-				case .repairLeft: #expect(board.available(.car) < 0, "\(path)")
+				case .repairFromToBudget: #expect(board.available(.car) == 0 && board.toBudget > 0 && board.toBudget < start.toBudget, "\(path)")
+				case .repairLeft: #expect(board.available(.car) < 0 && start.toBudget == 0, "\(path)")
 				case .keepLeftovers: #expect(board == start, "\(path)")
 				case .sweepLeftovers: #expect(board.available(.savings) > start.available(.savings), "\(path)")
 				}
@@ -120,6 +121,21 @@ struct BudgetLessonTests {
 		await lesson.next()
 		#expect(lesson.choice == .billFromSavings, "the later choice is still made")
 		#expect(lesson.board?.available(.savings) == 26_000 - BudgetLesson.electricBill)
+	}
+
+	/// Leaving the repair short isn't offered once money is waiting in To Budget, so an earlier pick of it is dropped.
+	@Test func aChoiceThatIsNoLongerOfferedIsForgotten() async throws {
+		let lesson = try await begun()
+		for choice in [BudgetLesson.Choice.untilPayday, .billFromSavings, .groceriesFromFun, .halfRent] {
+			await lesson.pick(choice)
+			await lesson.next()
+		}
+		await lesson.pick(.repairLeft)
+		await lesson.back()
+		await lesson.pick(.onlyMay)
+		await lesson.next()
+		#expect(lesson.choice == nil && lesson.board == lesson.start)
+		#expect(lesson.options.contains(.repairFromToBudget) && !lesson.options.contains(.repairLeft))
 	}
 
 	/// Two clicks in a row: the second plays from the step's start, not from the first.

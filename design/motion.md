@@ -64,7 +64,7 @@ Values for option B. All live in `VeritasDesign/Motion.swift` and mirror `design
 | `overlay` | 300 ms | 300 ms | A takeover dialog's backdrop darkening and blurring and its card arriving. With Reduce Motion a 150 ms fade |
 | `instant` | 90 ms | 90 ms | Hover tint, press, focus ring |
 | `fast` | 150 ms | 90 ms | Selection, drain bar, value cross-fade, spinner fade (unchanged) |
-| `sheet` | 220 ms | 150 ms | Banners and bars arriving, the empty state's words and buttons, coach mark fade (unchanged). A sheet's steps use `fast` in and `leave` out, not `sheet` |
+| `sheet` | 220 ms | 150 ms | Banners and bars arriving, the first screen's words and tiles, coach mark fade (unchanged). A sheet's steps use `fast` in and `leave` out, not `sheet` |
 | `page` | 200 ms, starting 60 ms in | 100 ms | Screen to screen (see Navigation) |
 | `story` | 480 ms | 480 ms | Wrapped spread turn |
 | `stage` | 700 ms cap | none | Wrapped first-view entrance, total budget for all its parts |
@@ -180,10 +180,10 @@ Notices, the find bar and the reconcile bar fold in, adapted from ArenaSwap's no
 
 Only the logo shows while a launch reopens the last budget, then it hands off to the window.
 
-- **Every window:** a window that opens later, from File › New Window, gets the logo too, and shows nothing at all until the reopen has been tried, so the empty state never flashes before the last budget has loaded.
+- **Every window:** a window that opens later, from File › New Window, gets the logo too, and shows nothing at all until the reopen has been tried, so the first screen never flashes before the last budget has loaded.
 - **Every launch:** the horizontal lockup, about 70% of the window's width on the person's accent, fades up as it grows its last 4% over `launch`, then holds. The background runs from the accent's `fill`, a custom color included, down to the same color at half its lightness, with the lockup in its `on-fill`. For Amethyst that is the brand gradient. The accent is read before the first frame, so the color never changes on screen.
 - **The first launch on a Mac:** the same lockup draws on over `launchDrawOn`. The outer ring and inner ring draw as strokes, the $ draws its outline and then fills, and the wordmark wipes in letter by letter from the V, under one edge that sweeps across the letters on the eased curve, so the wipe never speeds up again at a letter. The letters are the traced wordmark's own outlines, never set in a font. A flag in UserDefaults records that it has played.
-- **Handoff:** it waits for both the animation and the reopen, so the empty state never flashes while a budget opens; if the open takes longer, the logo holds still. Then the logo shrinks and moves onto the lockup the window shows next, with `morph`, landing on its measured frame:
+- **Handoff:** it waits for both the animation and the reopen, so the first screen never flashes while a budget opens; if the open takes longer, the logo holds still. Then the logo shrinks and moves onto the lockup the window shows next, with `morph`, landing on its measured frame:
   - When a budget opens, it lands on the sidebar's lockup above the budget's name, turning from white to the accent as the budget fades in around it.
   - With no budget to open, it lands on the first screen's lockup at the top of the left pane (`layouts.md` §19), turning from white to the accent as the gradient fades to the window behind it, the same way it does into a sidebar. The question, tiles and preview then fade in with `sheet`.
   - The full coin is never drawn under 33 px. Over the last stretch of the move the sidebar lockup's own art (small coin) cross-fades in, finishing as the full coin reaches 33 px, so the landing and the still lockup match.

@@ -29,6 +29,8 @@ struct LessonView: View {
 	@Environment(\.showsOnePane) private var showsOnePane
 
 	private static let money = LessonBoardView.money
+	/// What the choice did, scrolled into view in a short window.
+	private static let outcomeAnchor = "outcome"
 
 	var body: some View {
 		VStack(spacing: 0) {
@@ -37,9 +39,15 @@ struct LessonView: View {
 					.padding(.horizontal, Spacing.s7)
 					.padding(.top, Spacing.s4)
 			}
-			words
-				.id(lesson.step)
-				.motionTransition(.fade)
+			ScrollViewReader { proxy in
+				words
+					.onChange(of: lesson.choice) { _, choice in
+						guard choice != nil else { return }
+						Motion.perform(.fast) { proxy.scrollTo(Self.outcomeAnchor, anchor: .bottom) }
+					}
+			}
+			.id(lesson.step)
+			.motionTransition(.fade)
 		}
 		.motion(.fast, value: lesson.step)
 		.task { await lesson.begin() }
@@ -54,17 +62,18 @@ struct LessonView: View {
 				StepHeading(title: LessonWords.headline(lesson.step), line: LessonWords.situation(lesson.step, start: start, money: Self.money))
 				choices
 				outcome
+					.id(Self.outcomeAnchor)
 			}
 		} actions: {
 			if lesson.isLastStep, let article = LearnArticle.zeroSumBudgeting {
 				Link(LearnArticle.linkTitle, destination: article)
 					.buttonStyle(.ghost)
-					.controlSize(.large)
+					.controlSize(.regular)
 					.accessibilityIdentifier("onboarding.lesson.learn")
 			} else if !lesson.isUnavailable {
 				Button(LessonWords.skip, action: finish)
 					.buttonStyle(.ghost)
-					.controlSize(.large)
+					.controlSize(.regular)
 					.accessibilityIdentifier("onboarding.lesson.skip")
 			}
 			Button(nextTitle, action: goOn)
@@ -76,7 +85,7 @@ struct LessonView: View {
 
 	private var choices: some View {
 		AnswerGroup(
-			LessonWords.headline(lesson.step), answers: BudgetLesson.choices(at: lesson.step), chosen: lesson.choice, columns: 1, asksToConfirm: true,
+			LessonWords.headline(lesson.step), answers: lesson.options, chosen: lesson.choice, columns: 1, asksToConfirm: true,
 			choose: { choice in Task { await lesson.pick(choice) } }
 		) { choice in
 			AnswerTile(

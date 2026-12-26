@@ -70,6 +70,7 @@ struct AnswerTile: View {
 					if let symbol {
 						Image(systemName: symbol)
 							.foregroundStyle(isSelected ? Color.accent : Color.textSecondary)
+							.frame(width: Spacing.s5, alignment: .leading)
 							.accessibilityHidden(true)
 					}
 					Text(title)

@@ -17,8 +17,8 @@ public enum OnboardingWords {
 	}
 
 	public enum Source {
-		public static let title = "Where's your budget coming from?"
-		public static let line = "TODO(copy)"
+		public static let title = "How do you want to start?"
+		public static let line = "Make a new budget, or bring in what you have from another app or a file."
 		public static let recent = "Recent"
 
 		public static func title(_ source: OnboardingFlow.Source) -> String {
@@ -36,17 +36,17 @@ public enum OnboardingWords {
 			switch source {
 			case .fresh: "From today's balances"
 			case .actual: "The .zip from Export data"
-			case .ynab: "The CSV export from your plan"
+			case .ynab: "The .zip or CSV files from its export"
 			case .bankFile: "OFX, QFX or QIF from your bank"
 			case .appCsv: "Mint, Monarch, Copilot or a CSV with accounts"
-			case .veritas: "A budget file on this Mac or a shared drive"
+			case .veritas: "One saved on this Mac or a shared drive"
 			}
 		}
 	}
 
 	/// The made-up budget in the preview beside the source question.
 	public enum Sample {
-		public static let caption = "TODO(copy) A sample budget"
+		public static let caption = "A sample, with made-up names and amounts"
 		public static let budgetName = "Household"
 		public static let checking = "Checking"
 		public static let savings = "Savings"
@@ -77,8 +77,8 @@ public enum OnboardingWords {
 
 	public enum Experience {
 		public static let title = "Have you budgeted with envelopes before?"
-		public static let line = "In Veritas you give the money you have right now a place to go, envelope by envelope, until there's nothing left to place."
-		public static let importLine = "TODO(copy)"
+		public static let line = "It means deciding what your money is for before you spend it, with one amount for rent, another for groceries, and so on."
+		public static let importLine = "Envelopes are what we call budget categories. Your answer only changes how much we explain on screen."
 
 		public static func title(_ experience: OnboardingFlow.Experience) -> String {
 			switch experience {
@@ -90,9 +90,9 @@ public enum OnboardingWords {
 
 		public static func line(_ experience: OnboardingFlow.Experience, isImport: Bool) -> String {
 			switch experience {
-			case .experienced: isImport ? "TODO(copy)" : "Skip the lesson"
-			case .some: isImport ? "TODO(copy)" : "A short lesson and a few hints"
-			case .new: isImport ? "TODO(copy)" : "A short lesson and more help on screen"
+			case .experienced: isImport ? "No extra help on screen" : "Skip the lesson and the extra help"
+			case .some: isImport ? "Info buttons by some terms" : "A short lesson, and info buttons by some terms"
+			case .new: isImport ? "Explanations on screen, and info buttons by some terms" : "A short lesson, and explanations on screen"
 			}
 		}
 	}
