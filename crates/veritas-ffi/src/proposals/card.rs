@@ -151,7 +151,7 @@ fn read(
 				category_id: data
 					.transactions
 					.get(&id)
-					.and_then(|row| row.category.as_ref())
+					.and_then(|row| super::commands::filed_in(data, row))
 					.map(ToString::to_string),
 				kind: classification.get(&id).map(ClassifiedRow::kind),
 				counts_as: classification.get(&id).map(counts_as),

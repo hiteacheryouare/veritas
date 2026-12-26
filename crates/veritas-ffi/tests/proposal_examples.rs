@@ -1250,6 +1250,7 @@ fn line(amount: i64, notes: Option<&str>) -> SplitLineDraft {
 
 /// A payment of 4000 to Corner Market on February 10, unless said otherwise.
 struct Twin<'a> {
+	payee: &'a str,
 	account: &'a str,
 	amount: i64,
 	category: Option<&'a str>,
@@ -1285,7 +1286,7 @@ impl Fixture {
 					date: "2027-02-10".to_owned(),
 					amount: twin.amount,
 					payee_id: None,
-					payee_name: Some("Corner Market".to_owned()),
+					payee_name: Some(twin.payee.to_owned()),
 					category_id: twin.category.map(|name| self.category(name)),
 					notes: twin.notes.map(str::to_owned),
 					cleared: false,
@@ -1322,6 +1323,7 @@ impl Fixture {
 
 fn payment(account: &str) -> Twin<'_> {
 	Twin {
+		payee: "Corner Market",
 		account,
 		amount: -4_000,
 		category: None,
@@ -1491,6 +1493,84 @@ fn sc12_lookalikes_name_the_envelope_and_the_note_together() {
 		),
 		"{}",
 		fixture.puts_in(&refunded, "Groceries")
+	);
+}
+
+#[test]
+fn a_card_names_the_payee_and_envelope_the_register_shows_after_a_merge() {
+	let fixture = Fixture::february(0);
+	let checking = fixture.checking.clone();
+	let old = fixture
+		.twin(Twin {
+			category: Some("Dining"),
+			..payment(&checking)
+		})
+		.remove(0);
+	let twin = fixture
+		.twin(Twin {
+			category: Some("Fun money"),
+			..payment(&checking)
+		})
+		.remove(0);
+	fixture.perform(Command::DeleteCategoryMovingHistory {
+		category_id: fixture.category("Dining"),
+		to_category_id: fixture.category("Fun money"),
+	});
+	let own = fixture
+		.session
+		.register_row(old.clone())
+		.unwrap()
+		.account_name;
+	let id = fixture.import(json!([{
+		"id": "t1", "op": "transaction.categorize",
+		"transaction": { "transactionId": old },
+		"category": fixture.category_ref("Groceries"),
+		"expect": { "categoryId": fixture.category("Fun money") },
+		"reason": fixture.reason()
+	}]));
+	let card = fixture.card(&id);
+	assert_eq!(
+		card.summary,
+		format!(
+			"Change the envelope for the $40.00 payment from {own} to Corner Market on February 10, one of 2 matching payments, from Fun money to Groceries."
+		)
+	);
+	assert!(card.stale.is_empty(), "{:?}", card.stale);
+	assert!(
+		card.figures
+			.iter()
+			.any(|figure| figure.subject == "Fun money" && figure.label == "Spent")
+	);
+	assert!(
+		fixture
+			.puts_in(&old, "Fun money")
+			.contains("is already in the Fun money envelope")
+	);
+
+	let payee = |id: &str| {
+		fixture
+			.session
+			.register_row(id.to_owned())
+			.unwrap()
+			.payee_id
+			.unwrap()
+	};
+	let shop = fixture
+		.twin(Twin {
+			payee: "Corner Market Downtown",
+			amount: -1_000,
+			..payment(&checking)
+		})
+		.remove(0);
+	fixture.perform(Command::MergePayees {
+		target_payee_id: payee(&shop),
+		payee_ids: vec![payee(&twin)],
+	});
+	assert_eq!(
+		fixture.puts_in(&twin, "Groceries"),
+		format!(
+			"Change the envelope for the $40.00 payment from {own} to Corner Market Downtown on February 10, one of 2 matching payments, from Fun money to Groceries."
+		)
 	);
 }
 

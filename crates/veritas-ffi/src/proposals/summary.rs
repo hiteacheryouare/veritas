@@ -15,6 +15,9 @@ use veritas_domain::{
 use veritas_reports::{ClassifiedRow, Decision};
 use veritas_session::account_type::label_title;
 use veritas_session::csv_import::money_text;
+use veritas_session::transactions::alive;
+
+use super::commands::filed_in;
 
 /// How many conditions, actions or listed values are named before the rest
 /// are counted.
@@ -160,7 +163,8 @@ impl Writer<'_> {
 
 	/// The payee as the register shows it: a transfer's is the other account.
 	pub fn payee(&self, id: &PayeeId) -> Option<String> {
-		let payee = self.data.payees.get(id)?;
+		let id = self.data.resolve_payee(id).unwrap_or(id);
+		let payee = self.data.payees.get(id).filter(|payee| !payee.tombstone)?;
 		match &payee.transfer_account {
 			Some(account) => Some(self.account(account.as_str())),
 			None => Some(payee.name.clone()).filter(|name| !name.is_empty()),
@@ -190,7 +194,7 @@ impl Writer<'_> {
 			.transactions
 			.values()
 			.filter(|other| {
-				!other.tombstone
+				alive(self.data, other)
 					&& other.id != row.id
 					&& (other.split != SplitRole::Parent || row.split == SplitRole::Parent)
 					&& other.amount == row.amount
@@ -218,12 +222,16 @@ impl Writer<'_> {
 			alike.retain(|other| note(other) == note(row));
 		}
 		let mut filed = None;
-		if alike.iter().any(|other| other.category != row.category) {
-			let current = row.category.as_ref().map(|id| self.envelope(id.as_str()));
+		let filed_now = filed_in(self.data, row);
+		if alike
+			.iter()
+			.any(|other| filed_in(self.data, other) != filed_now)
+		{
+			let current = filed_now.map(|id| self.envelope(id.as_str()));
 			if current.is_none() || current.as_deref() != named_already {
 				filed = Some(current);
 			}
-			alike.retain(|other| other.category == row.category);
+			alike.retain(|other| filed_in(self.data, other) == filed_now);
 		}
 		let what = if out { "payment" } else { "deposit" };
 		let tail = match (filed, noted) {
