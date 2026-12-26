@@ -288,7 +288,16 @@ The cover popover takes one source. "Split…" (layouts.md §15) covers the same
 - **TB-14.3** **No clamping.** The popover's one-source cover stays Actual's `coverOverspending` (`actions.ts:575-633`): it takes at most what the source has, nothing from a source at 0 or below, and can leave the envelope overspent. A split row is a move the person typed, like Actual's `transferCategory` (`actions.ts:700-734`), and is written in full.
 - **TB-14.4** **Warn, don't block.** As TB-13.6: each source's figure and To Budget before and after, with a warning when a source ends below 0 or falls further below, and when To Budget ends below 0. Sources with nothing left are offered, with their warning.
 - **TB-14.5** **Filling the rows.** As TB-13.7: the dialog opens with one row holding all of `S`, from the source chosen in the popover (To Budget when none was), and the confirm button enabled. "Split evenly" gives the first rows the odd cents.
-- **TB-14.6** **Later months.** No budgeted cell, note or switch outside `N` is written, and the dialog has no later-months option. Their computed figures still change, as they do after any edit to `N`: a source carries less forward, and the covered envelope's overspending no longer counts in the month after `N`. Only figures in `N` are warned about.
+- **TB-14.6** **Later months.** No budgeted cell, note or switch outside `N` is written, and the dialog has no later-months option. Computed figures after `N` still change, so the preview names the first month after `N`, up to and including the current month, where To Budget or a source would newly end below 0.
+  - **Compared.** For each month `k` with `N` < `k` <= the current month, the figure in the sheet as it stands and in the sheet recomputed with the rows: To Budget's `to-budget`, and each source's `available`. A place is newly below 0 in `k` when it is 0 or more before and below 0 after. A place already below 0 in `k` is not named for `k`, even if it falls further. It can still be named for a later month where it is newly below.
+  - **Watched.** To Budget, always, even when no row uses it, and every envelope that is a row's source. No other envelope is watched. The covered envelope can't be newly below 0, because a cover never lowers it.
+  - **One is named.** The earliest such month. When several places are newly below 0 in that month, To Budget comes first, then the sources in row order.
+  - **The amount** is where that place would end in that month, after the cover: the whole figure below 0, not how much the cover changed it. For To Budget it is the amount overbudgeted.
+  - **No month to name.** When `N` is the current month or later, or no watched place is newly below 0, the preview says nothing about later months.
+  - **Carryover and overspending.** Neither has a case of its own: both sheets are computed by Actual's envelope math and the results compared. A month with a switch off carries a positive `available` and drops a negative one (`envelope.ts:48-71`). The dropped amount comes out of the next month's To Budget, and overspending with the switch on doesn't (`envelope.ts:129-148`). To Budget itself carries forward whatever its sign, with any amount held (`envelope.ts:105-113`). So:
+    - A To Budget row lowers later To Budget when the covered envelope's overspending carried. When it didn't carry, the cover replaces the amount To Budget was going to lose, and later months don't move.
+    - An envelope row lowers that source in later months, and To Budget too when the source's new overspending isn't carried and the covered envelope's was.
+  - **Warn, don't block.** As TB-13.6 and TB-13.9: it never disables the confirm button, and the command neither checks nor refuses it. It follows the rows as they change, including rows that don't yet add up.
 - **TB-14.7** **Overspending that carries.** The switch is read through `S` and never changed (TB-13.10). With it on, `S` includes what was carried in, and covering it in `N` leaves earlier months as they were.
 - **TB-14.8** **Which envelopes.**
   - **Covered:** any live expense envelope of an envelope budget that is overspent in `N`, including kinds `debt_principal` and `savings`, goal envelopes, and a hidden envelope the screen is showing. Covering it doesn't unhide it.
@@ -314,11 +323,47 @@ The cover popover takes one source. "Split…" (layouts.md §15) covers the same
 - **CV-5 No longer overspent.** CV-1's rows. A 13000 refund arrives and Dining's available is **+6500**: refused, although the rows sum to 6500. The same at an available of 0.
 - **CV-6 Carried in.** Switch on: October ended at -3000, November budgeted 1000, spent -500, so `S` = **2500**. One row, To Budget 2500: budgeted **3500**, available **0**. October is unchanged and the switch stays on.
 
+### Worked examples for later months (cents, current month 2026-12, `N` = 2026-10 unless stated)
+
+Each case starts from this, with nothing held and no other transaction, budgeted amount or hold. Income 30000 in October. Dining: budgeted 10000 in October, spent -16500 in October, so `S` = **6500**. "Dining on" means its switch is on in October, November and December, and "off" means off in all three. The same words apply to a source. Before and after figures are listed October, November, December.
+
+- **CV-7 To Budget, newly below 0 later.** Dining on. Household budgeted 9000 in November and 8000 in December. One row, To Budget 6500.
+  - To Budget before: 20000, 11000, 3000. After: 13500, 4500, **-3500**.
+  - Named: To Budget, December 2026, **3500**. Nothing ends below 0 in October, so this is the only warning.
+- **CV-8 Nothing carried, so nothing moves.** CV-7 with Dining off.
+  - To Budget before: 20000, 4500, -3500. After: 13500, 4500, -3500.
+  - Named: nothing. December is below 0 with or without the cover.
+- **CV-9 Already below 0 is skipped.** Dining on. Household budgeted 21000 in November. Income 5000 in December. One row, To Budget 6500.
+  - To Budget before: 20000, -1000, 4000. After: 13500, -7500, **-2500**.
+  - Named: To Budget, December 2026, **2500**. November is not named, although it falls further.
+  - Without the December income, To Budget is -1000 before and -7500 after in both November and December, and nothing is named.
+- **CV-10 A source that spent the money later.** Dining off. Gifts off, budgeted 8000 in October, spent -5000 in November. One row, Gifts 6500.
+  - Gifts before: 8000, 3000, 3000. After: 1500, **-3500**, 0.
+  - To Budget before: 12000, 5500, 5500. After: 12000, 12000, 8500.
+  - Named: Gifts, November 2026, **3500**.
+- **CV-11 The source's switch.** Dining on. Gifts budgeted 8000 and spent -5000, both in October. Household budgeted 10000 in November. One row, Gifts 6500. Gifts ends October at -3500 both ways, which TB-14.4 warns about.
+  - Gifts off: Gifts before 3000, 3000, 3000, after -3500, 0, 0. To Budget before 12000, 2000, 2000, after 12000, **-1500**, -1500. Named: To Budget, November 2026, **1500**, although no row uses To Budget.
+  - Gifts on: Gifts before 3000, 3000, 3000, after -3500, **-3500**, -3500. To Budget is 12000, 2000, 2000 both ways. Named: Gifts, November 2026, **3500**.
+- **CV-12 The current month.** `N` = 2026-12. Dining on, budgeted 10000 and spent -16500 in December instead of October. Household budgeted 19000 in December, so December's To Budget is 1000. Household also budgeted 5000 in January 2027. One row, To Budget 6500.
+  - December's To Budget ends at **-5500**, which TB-14.4 warns about.
+  - Named: nothing, although January 2027 falls from -4000 to -10500. No month after `N` is also no later than the current month.
+- **CV-13 Two sources, different months.** Income is 40000 instead of 30000. Dining off. Gifts off, budgeted 8000 in October, spent -5000 in November. Household off, budgeted 9000 in October, spent -7000 in December. Rows, in this order: Household 2500, Gifts 4000.
+  - Gifts before: 8000, 3000, 3000. After: 4000, **-1000**, 0.
+  - Household before: 9000, 9000, 2000. After: 6500, 6500, **-500**.
+  - Named: Gifts, November 2026, **1000**. The earlier month wins over the row order, and Household's December is not named.
+- **CV-14 The same month.** CV-13 with Household's -7000 dated in November. Both sources are newly below 0 in November: Household at -500 and Gifts at -1000. Named: Household, November 2026, **500**, the first row. With the rows the other way round: Gifts, **1000**.
+- **CV-15 To Budget wins a tie.** Dining on. Gifts on, budgeted 8000 in October, spent -5000 in November. Household budgeted 10000 in November. Rows, in this order: Gifts 4000, To Budget 2500.
+  - Gifts before: 8000, 3000, 3000. After: 4000, **-1000**, -1000.
+  - To Budget before: 12000, 2000, 2000. After: 9500, **-500**, -500.
+  - Named: To Budget, November 2026, **500**, although Gifts is the first row.
+
 ### Decisions and open questions
 
 - **TB14-Q1** **A partial cover.** Default: not offered in Split (TB-14.1), because the dialog's first row always takes the rest. The alternative lets the rows add up to less than `S` and leaves the envelope overspent by the difference; Actual allows a partial cover through an editable amount (`CoverMenu.tsx`).
+- **TB14-Q2** **Months after the current one.** Default: not looked at (TB-14.6), so covering the current month, or a past one, can lower a future month without a word. TB-13.9 looks at every later month the budget has created. The alternative does the same here.
+- **TB14-Q3** **The popover's one-source cover.** It has no preview and says nothing about later months. Default: left as Actual has it (TB-14.3). The alternative shows TB-14.6's line there too.
 
 ### Contract
 
-- **Read:** a preview that takes the category, `N` and the rows, and returns `S`, the unassigned amount, before and after for each source, and the warnings. It writes nothing.
+- **Read:** a preview that takes the category, `N` and the rows, and returns `S`, the unassigned amount, before and after for each source, the warnings, and TB-14.6's later month when there is one (the place, the month and its figure below 0). It writes nothing.
 - **Command:** cover from several, with the category, `N` and the rows. It takes `N` from the caller, never from today's date.

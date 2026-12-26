@@ -538,8 +538,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try budget.closePreview(categoryID, rows: rows, moveLaterTo: moveLaterTo)
 	}
 
-	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
-		try budget.splitPreview(categoryID, month: month, rows: rows)
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
+		CoverPreview(split: try budget.splitPreview(categoryID, month: month, rows: rows), laterShortfall: nil)
 	}
 
 	func archivedBalances(today: String) async throws -> [ArchivedBalance] {

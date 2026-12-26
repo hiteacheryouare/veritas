@@ -124,10 +124,23 @@ pub fn check_sum(balance: Money, rows: &[SplitRow]) -> Result<(), CoreError> {
 	if assigned(rows)?.minor().unsigned_abs() == balance.minor().unsigned_abs() {
 		return Ok(());
 	}
-	Err(CoreError::Invalid(
+	Err(balance_moved())
+}
+
+/// TB-13.1: the balance is still the one the rows were chosen for. Their sizes
+/// alone can't tell a leftover from a shortfall of the same amount.
+pub fn check_seen(seen: Money, balance: Money) -> Result<(), CoreError> {
+	if seen == balance {
+		return Ok(());
+	}
+	Err(balance_moved())
+}
+
+fn balance_moved() -> CoreError {
+	CoreError::Invalid(
 		"This envelope's balance changed while the dialog was open, and the amounts no longer matched it. The figures are up to date now, so check them and try again."
 			.to_owned(),
-	))
+	)
 }
 
 /// TB-13.2 and TB-13.3: `rows` as moves out of `category` when `balance` is

@@ -227,12 +227,14 @@ pub fn close_goal(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
 	id: &GoalId,
+	seen: Money,
 	split: &[SplitRow],
 	later_place: Option<&Envelope>,
 ) -> Result<Vec<Row>, CoreError> {
 	let goal = open_goal(data, id)?;
 	split::check_shareable(data, &goal.category)?;
 	let month = sheet.today().year_month();
+	split::check_seen(seen, available(sheet, &goal.category, month))?;
 	let closing = engine::close(&BudgetEditor::new(data, sheet), sheet, goal, month, split)?;
 	let mut writes = closing.writes;
 	let later = later_budget(data, sheet, &goal.category, month);

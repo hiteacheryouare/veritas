@@ -95,6 +95,67 @@ struct RealCoreClosingJourneyTests {
 		}
 	}
 
+	@Test func tryAgainFinishesACloseThatCouldNotBeSaved() async throws {
+		try await RealBudget.with { budget in
+			let screen = try await funded(budget)
+			let closer = await closer(screen)
+			let steps = budget.workspace.stepCount
+			budget.workspace.sampleWriteFailure = .Storage(message: "disk I/O error")
+			#expect(await !closer.save())
+			#expect(budget.workspace.alert?.offersRetry == true && budget.workspace.stepCount == steps)
+			budget.workspace.alert = nil
+			await budget.workspace.retryFailedAction()
+			#expect(closer.isSaved && budget.workspace.alert == nil)
+			#expect(budget.workspace.stepCount == steps + 1)
+		}
+	}
+
+	@Test func anAlertWithNothingToRunOffersNoTryAgain() async throws {
+		try await RealBudget.with { budget in
+			budget.workspace.sampleWriteFailure = .Storage(message: "disk I/O error")
+			#expect(await !budget.workspace.perform(.setCategoryHidden(categoryId: F.funMoney, hidden: true), inline: { _ in }))
+			#expect(budget.workspace.alert?.offersRetry == false)
+			#expect(await budget.workspace.report { _ -> Int in throw FfiError.Storage(message: "disk I/O error") } == nil)
+			#expect(budget.workspace.alert?.offersRetry == true, "a failed read can always be read again")
+		}
+	}
+
+	/// TB-14.6: covering last month from an envelope that has spent the money since.
+	@Test func coveringAPastMonthNamesTheMonthItsSourceWouldEndBelowZero() async throws {
+		try await RealBudget.with { budget in
+			let past = current.adding(months: -1)
+			func set(_ id: String, _ month: Month, availableTo target: Int64) async throws {
+				let row = try #require(await budget.screen(month).envelope(id))
+				#expect(await budget.workspace.perform(.setBudget(month: month, categoryId: id, amount: row.budgeted - row.available + target)))
+			}
+			try await set(F.diningOut, past, availableTo: -1_000)
+			try await set(F.funMoney, past, availableTo: 5_000)
+			try await set(F.funMoney, current, availableTo: 0)
+			let screen = await budget.screen(past)
+			let cover = screen.coverSplitter(for: try #require(screen.envelope(F.diningOut)), from: F.funMoney)
+			await cover.open()
+			#expect(cover.balance == -1_000)
+			#expect(cover.laterShortfall == LaterShortfall(place: place(F.funMoney), month: current, amount: -1_000))
+			#expect(cover.canSave, "it warns and doesn't block")
+
+			try await set(F.funMoney, current, availableTo: 1_000)
+			await cover.refresh()
+			#expect(cover.laterShortfall == nil, "there's enough left now")
+		}
+	}
+
+	@Test func aSolvedProblemsNoticeShowsAgainWhenItComesBack() async throws {
+		try await RealBudget.with { budget in
+			let model = budget.workspace
+			let ids = [NoticeDismissals.backup, NoticeDismissals.schedules, NoticeDismissals.snapshots]
+			for id in ids { model.dismissals.dismiss(id, saying: "It failed.", lasts: .untilItChanges) }
+			#expect(ids.allSatisfy { model.dismissals.hides($0, saying: "It failed.") })
+			await model.refresh()
+			await model.settings?.refreshBackup()
+			#expect(ids.allSatisfy { !model.dismissals.hides($0, saying: "It failed.") }, "nothing is wrong now, so the same words later are news")
+		}
+	}
+
 	@Test func anEnvelopeCoveredElsewhereSaysSoAndCannotBeCoveredAgain() async throws {
 		try await RealBudget.with { budget in
 			let screen = try await overspent(budget)

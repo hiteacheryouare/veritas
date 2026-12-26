@@ -251,7 +251,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func goals(today: String) async throws -> GoalList
 	/// What closing a goal would move, this month and later (D66).
 	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview
-	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview
 	func archivedBalances(today: String) async throws -> [ArchivedBalance]
 	/// Whether a category has history, which turns delete into Archive (R-BUD-5).
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory

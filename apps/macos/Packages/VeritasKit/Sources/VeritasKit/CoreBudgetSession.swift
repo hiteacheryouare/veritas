@@ -556,7 +556,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.closePreview(categoryId: categoryID, rows: rows, moveLaterTo: moveLaterTo, today: today) }
 	}
 
-	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
 		let session = session
 		return try await gated { try session.coverPreview(categoryId: categoryID, month: month, rows: rows, today: today) }
 	}

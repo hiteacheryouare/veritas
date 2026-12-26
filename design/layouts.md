@@ -940,6 +940,8 @@ An income envelope, and every envelope in a tracking budget, is only archived (T
 
 The cover popover stays for the common case, one envelope covering one shortfall. It gains "Split…" as a `ghost`, which opens §14's dialog with the shortfall and the envelope already chosen, titled for covering and with its own verb on the button. One component (`BudgetSplit`), three jobs: close with a leftover, close with a shortfall, cover.
 
+Covering a past month can leave a later one short. A `warning.ink` line under the rows names the first month, up to this one, where To Budget or a source would newly end below zero, and by how much (TB-14.6). It never disables the button.
+
 ## 16. The budget's sticky column header
 
 Scrolling a long budget keeps the column names and To Budget in view.

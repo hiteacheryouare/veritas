@@ -30,6 +30,8 @@ public final class BudgetSplitModel: Identifiable {
 	public private(set) var split: SplitPreview?
 	/// Closing only.
 	public private(set) var closing: ClosePreview?
+	/// Covering only: the first later month a place would newly end below zero (TB-14.6).
+	public private(set) var laterShortfall: LaterShortfall?
 	public var movesLater = false
 	/// Where later months go once the person picks, instead of the core's default.
 	public var chosenLaterPlace: BudgetPlace?
@@ -169,16 +171,17 @@ public final class BudgetSplitModel: Identifiable {
 		}
 		let (categoryID, later, today) = (categoryID, movesLater ? laterPlace : nil, WorkspaceModel.today())
 		let month = coverMonth
-		let answer = await workspace.attempt { [drafts] session -> (SplitPreview, ClosePreview?) in
+		let answer = await workspace.attempt { [drafts] session -> (SplitPreview, ClosePreview?, LaterShortfall?) in
 			if let month {
-				return (try await session.coverPreview(categoryID, month: month, rows: drafts, today: today), nil)
+				let preview = try await session.coverPreview(categoryID, month: month, rows: drafts, today: today)
+				return (preview.split, nil, preview.laterShortfall)
 			}
 			let preview = try await session.closePreview(categoryID, rows: drafts, moveLaterTo: later, today: today)
 			return (preview.split, preview)
 		}
 		guard asked == generation, let answer else { return }
 		switch answer {
-		case .success(let (split, closing)):
+		case .success(let (split, closing, laterShortfall)):
 			if hasPlaces { failure = nil }
 			if isRefused {
 				isRefused = false
@@ -187,6 +190,7 @@ public final class BudgetSplitModel: Identifiable {
 			previewed = read
 			self.split = split
 			self.closing = closing
+			self.laterShortfall = laterShortfall
 			if split.balance == 0 {
 				rows = []
 			} else if rows.isEmpty {
@@ -217,8 +221,8 @@ public final class BudgetSplitModel: Identifiable {
 		}
 		let later = movesLater ? laterPlace : nil
 		let command: Command = switch job {
-		case .close: .closeEnvelope(categoryId: categoryID, rows: lines, moveLaterTo: later)
-		case .closeGoal(let id): .closeGoal(goalId: id, rows: lines, moveLaterTo: later)
+		case .close: .closeEnvelope(categoryId: categoryID, balance: split.balance, rows: lines, moveLaterTo: later)
+		case .closeGoal(let id): .closeGoal(goalId: id, balance: split.balance, rows: lines, moveLaterTo: later)
 		case .cover(let month): .coverFromSeveral(month: month, categoryId: categoryID, rows: lines)
 		}
 		var refusal: String?

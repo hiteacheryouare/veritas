@@ -70,6 +70,10 @@ struct BudgetSplit: View {
 				}
 			}
 		}
+		if let below = model.laterShortfall {
+			warning(SplitWords.coverBelowZeroLater(model.name(of: below.place), toBudget: below.place.categoryId == nil, month: GoalWords.monthYear(below.month), amount: model.format.currency(-below.amount)))
+				.accessibilityIdentifier("split.belowZeroLater")
+		}
 		if let problem = model.problem {
 			ProblemNote(text: problem).accessibilityIdentifier("split.problem")
 		}

@@ -79,8 +79,8 @@ pub use bridge::{
 };
 pub use budget::{BudgetMonth, EnvelopeGroup, EnvelopeRow, MoneyTone};
 pub use closing::{
-	ArchivedBalance, BudgetPlace, ClosePreview, FilingItem, PlaceChange, SplitDraft, SplitPreview,
-	SplitRow, SplitRowPreview, split_evenly,
+	ArchivedBalance, BudgetPlace, ClosePreview, CoverPreview, FilingItem, LaterShortfall,
+	PlaceChange, SplitDraft, SplitPreview, SplitRow, SplitRowPreview, split_evenly,
 };
 pub use commands::{Command, EnvelopeChange};
 pub use csv_imports::{

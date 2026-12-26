@@ -221,7 +221,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	#expect(preview.split.balance == 100_000)
 	#expect(preview.split.ready)
 	_ = try session.perform(
-		command: .closeGoal(goalId: goalId, rows: [SplitRow(place: toBudget, amount: 100_000)], moveLaterTo: nil))
+		command: .closeGoal(goalId: goalId, balance: 100_000, rows: [SplitRow(place: toBudget, amount: 100_000)], moveLaterTo: nil))
 	#expect(try session.goals(today: today).goals.first { $0.id == goalId }?.state == .closed)
 
 	#expect(throws: FfiError.self) {

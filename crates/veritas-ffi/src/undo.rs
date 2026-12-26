@@ -478,6 +478,7 @@ mod tests {
 			(
 				Command::CloseEnvelope {
 					category_id: "c".to_owned(),
+					balance: 0,
 					rows: Vec::new(),
 					move_later_to: None,
 				},
