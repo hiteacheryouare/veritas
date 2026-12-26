@@ -285,7 +285,9 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
 | **To / From** | Direction relative to the account you're viewing | "Payee: Checking" |
 | **Envelope** | Category in the budget UI | |
 | **Goal** | Envelope with a target, lifecycle and archive | "long-term template" |
-| **Bill** | Recurring expected transaction (Actual: schedule) | "schedule", "rule" in the bills flow |
+| **Bill** | Money you expect to leave your accounts, usually on a repeat | "schedule", "rule" in the bills flow |
+| **Paycheck** | Income you expect | "bill", "income bill" |
+| **Automation** | A rule, or a transaction scheduled for later | "bill" for a one-time or non-bill schedule |
 | **Archive** | Hide without touching history | "delete" for categories with history |
 | **Debt paydown** | Principal portion of a debt payment | "spending" |
 

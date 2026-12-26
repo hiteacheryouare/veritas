@@ -16,8 +16,6 @@ Our material is the household's money as people live it: the paycheck landing, r
 
 **"We" is Veritas, "you" is the reader.** Talk to one person. Veritas never says "I". Onboarding, settings, notices and the website all speak as "we" when Veritas has to refer to itself, and most of the time it doesn't need to: "We'll copy it to a folder you choose" is fine, but "Choose a folder for backups" is usually better.
 
-The one exception is Mo Nee, the on-device assistant inside Magic Money. Mo Nee's chat answers are a conversation, so Mo Nee may say "I" there. Nothing else in the app does.
-
 ## Loose to Formal
 
 Copy sits somewhere between loose and formal. Use this as a feel for the room, never a score: don't cite it, justify a line by it, or debate where exactly a line belongs.
@@ -59,12 +57,13 @@ Use the glossary in PLAN.md §5.4 exactly. The ones agents get wrong:
 | Move money (between accounts) | transfer, in the move-money flow |
 | Move budget (between envelopes) | transfer, reallocate |
 | Envelope | category, in the budget UI |
-| Bill | schedule, recurring rule |
+| Bill (money leaving your accounts) | schedule, recurring rule, or income |
+| Paycheck (income you expect) | income bill |
+| Automation (a rule or a scheduled transaction) | bill, for a one-time or non-bill schedule |
 | Archive | delete, for anything with history |
 | Debt paydown | spending, for principal |
 | Magic Money | AI features, Proposals, AI integration |
 | Suggestions (what an AI app sends back) | proposals, recommendations |
-| Mo Nee (the on-device assistant) | the AI, the bot, the chatbot |
 
 Call every feature by its shipped name, spelled the way the app spells it. Internal nouns (bridge, snapshot schema, working copy, read model, core, FFI) never reach the reader.
 
@@ -101,3 +100,18 @@ Emoji: never more than one in a line, never in place of a word, never in a headi
 1. Would the reader lose anything they need if it were deleted?
 2. Is every number and claim true in the code today?
 3. Read it out loud. Does it sound like the friend at the kitchen table, or like a bank's help center?
+
+## How Much to Say
+
+The same page serves someone opening their first budget and someone who has kept books for ten years. Every page keeps one layout, and the experience setting changes only what starts open.
+
+- Lead with the one thing most people came for. Detail sits one click away, under a plain label.
+- A term a newcomer wouldn't know gets explained where it first appears, for people who told us they're new. Everyone else sees the page without it.
+- Three facts at one text size is a list nobody reads. Pick the one that matters and make the rest quieter or move them.
+- Say what a thing is. Never define it by what it isn't, or by which other report it doesn't match.
+
+## The Website
+
+- Sell the app and what it lets someone do with their own money. Budgeting method belongs in Learn.
+- Never name or allude to another budgeting app on a marketing page. Import guides may name the app they import from.
+- Actual is one of the formats we import and export. It is never a selling point.
