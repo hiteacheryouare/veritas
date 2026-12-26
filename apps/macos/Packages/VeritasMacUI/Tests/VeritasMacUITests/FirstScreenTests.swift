@@ -75,7 +75,7 @@ struct FirstScreenTests {
 		defer { window.close() }
 		await window.settle(0.3)
 		await window.press(.return)
-		#expect(await window.until { model.overview?.document.lastPathComponent == "Household.veritas" || model.phase != .empty })
+		#expect(await window.until { model.overview?.document.lastPathComponent == "Household.veritas" })
 		#expect(model.chosenSource == nil)
 	}
 
@@ -97,6 +97,25 @@ struct FirstScreenTests {
 		#expect(lesson.isFirstStep)
 		await window.press(.return)
 		#expect(await window.until { !lesson.isFirstStep }, "Return again goes on")
+	}
+
+	@Test func clickingTheAnswerAlreadyChosenMakesReturnGoOn() async throws {
+		let lesson = BudgetLesson()
+		let window = TakeoverWindow(size: CGSize(width: 1000, height: 1100)) { LessonReplayView(lesson: lesson, close: {}) }
+		defer { window.close() }
+		#expect(await window.until { lesson.start != nil && window.window.firstResponder !== window.window })
+		await window.settle(0.3)
+		let first = lesson.options[0]
+		let tile = CGPoint(x: 500, y: 438)
+		window.click(tile)
+		try #require(await window.until { lesson.choice == first }, "the click lands on the first answer")
+		await window.settle(0.3)
+		await window.press(.down)
+		window.click(tile)
+		await window.settle(0.2)
+		await window.press(.return)
+		#expect(await window.until(10) { !lesson.isFirstStep }, "the arrow's tile is forgotten")
+		#expect(lesson.choices[.payday] == first)
 	}
 
 	/// The sample's To Budget and envelopes are the money in its accounts, as a real budget's would be.

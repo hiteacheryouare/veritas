@@ -59,6 +59,7 @@ struct AnswerGroup<Answer: Hashable, Tile: View>: View {
 		LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s3), count: columns), alignment: .leading, spacing: Spacing.s3) {
 			ForEach(answers, id: \.self) { answer in
 				tile(answer)
+					.simultaneousGesture(TapGesture().onEnded { pointedAt = nil })
 					.overlay {
 						RoundedRectangle(cornerRadius: Radius.section + 2 * Spacing.s0)
 							.strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: Spacing.s0)
@@ -85,9 +86,10 @@ struct AnswerGroup<Answer: Hashable, Tile: View>: View {
 			choose(focused)
 			return .handled
 		}
-		.onChange(of: chosen) { pointedAt = nil }
+		.onChange(of: chosen) { if pointedAt == chosen { pointedAt = nil } }
+		.onChange(of: answers) { pointedAt = nil }
 		.onChange(of: isFocused) { pointedAt = nil }
-		.onChange(of: pointedAt) { _, answer in isPointing.wrappedValue = answer != nil && answer != chosen }
+		.onChange(of: pointedAt != nil && pointedAt != chosen) { _, isOff in isPointing.wrappedValue = isOff }
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(question)
 	}

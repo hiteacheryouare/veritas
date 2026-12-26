@@ -198,6 +198,7 @@ struct AppIconPicker: View {
 		let art = AppIconRenderer.tile(for: .tile(choice, accent: accent, isDark: isDark ?? dock.systemIsDark))
 		return Button {
 			stored = choice.rawValue
+			pointedAt = nil
 		} label: {
 			Group {
 				if let art {

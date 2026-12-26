@@ -33,7 +33,7 @@ struct SettingsSearchFocusTests {
 
 		for row in [1, 3, 2] {
 			let page = contentPixels(in: window)
-			click(CGPoint(x: 220, y: 150 + CGFloat(row) * 34), in: window)
+			window.click(CGPoint(x: 220, y: 150 + CGFloat(row) * 34))
 			var redrawn = 0
 			let end = ContinuousClock.now + .milliseconds(700)
 			while ContinuousClock.now < end {
@@ -55,17 +55,6 @@ struct SettingsSearchFocusTests {
 
 	private func changes(_ a: Data, _ b: Data) -> Int {
 		zip(a, b).count { abs(Int($0) - Int($1)) > 8 }
-	}
-
-	private func click(_ point: CGPoint, in window: TakeoverWindow) {
-		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-			let event = NSEvent.mouseEvent(
-				with: type, location: CGPoint(x: point.x, y: window.host.bounds.height - point.y), modifierFlags: [],
-				timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.window.windowNumber,
-				context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-			)!
-			window.window.sendEvent(event)
-		}
 	}
 
 	/// The card is 800 by 540 in the middle of a 1000 by 700 window; its search field is at the top left.

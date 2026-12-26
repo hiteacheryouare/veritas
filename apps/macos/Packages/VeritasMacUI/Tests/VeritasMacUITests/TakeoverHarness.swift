@@ -81,6 +81,18 @@ final class TakeoverWindow {
 		}
 	}
 
+	/// Clicks at a point measured from the window's top left.
+	func click(_ point: CGPoint) {
+		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+			let event = NSEvent.mouseEvent(
+				with: type, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+				timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+				context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+			)!
+			window.sendEvent(event)
+		}
+	}
+
 	/// Presses a key as NSApplication would: as a key equivalent, then to the first responder.
 	func press(_ key: Key) async {
 		for type in [NSEvent.EventType.keyDown, .keyUp] {
