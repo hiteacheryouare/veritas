@@ -52,6 +52,27 @@ struct LoadFailureTests {
 		#expect(model.alert == nil)
 		model.present(storage)
 		#expect(model.alert != nil, "a change that didn't save still says so")
+		model.alert = nil
+		model.pageFails(true)
+		model.go(to: .screen(.bills))
+		_ = await model.report { _ -> Int in throw storage }
+		#expect(model.alert != nil, "the page that failed doesn't speak for the next one")
+	}
+
+	@Test func aDialogThatCantReadTheEnvelopesKeepsTryAgainAndCantClose() async {
+		let session = AccountsFakeSession()
+		session.monthFailure = storage
+		let model = WorkspaceModel(library: AccountsFakeLibrary(session: session), format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		let closer = BudgetSplitModel(workspace: model, job: .close, categoryID: "groceries", name: "Groceries")
+		await closer.open()
+		#expect(closer.failure != nil)
+		await closer.refresh()
+		#expect(closer.split != nil && closer.failure != nil, "reading the balance doesn't hide what's still missing")
+		#expect(!closer.canSave)
+		session.monthFailure = nil
+		await closer.open()
+		#expect(closer.failure == nil && closer.isReady)
 	}
 }
 

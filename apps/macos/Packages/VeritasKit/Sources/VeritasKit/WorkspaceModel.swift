@@ -160,7 +160,12 @@ public final class WorkspaceModel {
 	public var isRightAfterOwnEdit: Bool {
 		ownEdit.map { $0.step == stepCount && $0.change == changeCount } ?? false
 	}
-	public var destination = Destination.start
+	public var destination = Destination.start {
+		didSet {
+			// The next page says for itself whether it can load.
+			if destination != oldValue { isPageFailing = false }
+		}
+	}
 	public var sheet: WorkspaceSheet?
 	public private(set) var folderWatchState = FolderWatchState.unavailable
 	/// TB-12: the offer to assign a new gross paycheck's withholding.

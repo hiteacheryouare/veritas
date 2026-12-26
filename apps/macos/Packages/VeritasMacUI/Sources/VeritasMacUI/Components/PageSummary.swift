@@ -142,6 +142,7 @@ private struct SummaryFigureView: View {
 					.accessibilityHidden(true)
 				if let help = figure.help {
 					WhatsThis(help.term, help.text)
+						.padding(.vertical, -Spacing.s1)
 				}
 			}
 			if let action = figure.action {

@@ -27,6 +27,7 @@ struct PageMinimumWidthTests {
 	@Test(arguments: [1, 2])
 	func theBudgetsMonthsAskForNoMoreThanTheMinimumWindowGives(months: Int) async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		workspace.chooseMonthCount(nil)
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let screen = BudgetScreenModel(workspace: workspace)
 		screen.setFittingMonthCount(months)

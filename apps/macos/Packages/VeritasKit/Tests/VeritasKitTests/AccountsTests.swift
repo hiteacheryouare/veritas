@@ -9,6 +9,7 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var pages: [UInt64] = []
 	@Guarded var rows: [RegisterRow] = []
 	@Guarded var memory: PayeeMemory?
+	@Guarded var monthFailure: FfiError?
 	@Guarded var payeeList: [PayeeDetail] = []
 	@Guarded var flip = AccountsFakeSession.flipPreview()
 	@Guarded var flipsAsked: [String] = []
@@ -38,6 +39,7 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	func accounts() async throws -> AccountList { list }
 	/// The sheet around `assignWithholding`: it writes less than the offer promised, so the result line must come from here.
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
+		if let monthFailure { throw monthFailure }
 		let assigned = withholdingAssigned
 		let row = { (id: String, budgeted: Int64) in
 			EnvelopeRow(id: id, name: id, hidden: false, budgeted: budgeted, spent: 0, available: budgeted, carryover: false, tone: .neutral, fill: 0, note: nil)

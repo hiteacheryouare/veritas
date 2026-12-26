@@ -56,15 +56,13 @@ public enum DocumentWords {
 		"\(name).veritas and its folder are gone, so we can't save it there."
 	}
 
-	public static let saveElsewhere = "Save As…"
-
 	public static func saveFailed(_ name: String, problem: String) -> String {
 		"We couldn't save \(name). \(problem)"
 	}
 
-	/// The full-window takeover for a problem that can lose work (design/layouts.md §12).
 	static let notWritten = "We couldn't write to the file. Check that the disk has space, then try again."
 
+	/// The full-window takeover for a problem that can lose work (design/layouts.md §12).
 	public enum Trouble {
 		public static func title(_ notice: DocumentNotice) -> String {
 			switch notice {

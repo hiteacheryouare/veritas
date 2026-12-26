@@ -19,6 +19,8 @@ struct AmountTextField: NSViewRepresentable {
 	var alignment: NSTextAlignment = .right
 	/// Off in a form whose first field is something else.
 	var takesFocus = true
+	/// Wrong for a reason the field can't know, such as rows that come to too much.
+	var hasProblem = false
 	let exit: (Exit) -> Void
 
 	func makeNSView(context: Context) -> FocusingTextField {
@@ -52,7 +54,7 @@ struct AmountTextField: NSViewRepresentable {
 				view.currentEditor()?.selectedRange = NSRange(location: field.text.utf16.count, length: 0)
 			}
 		}
-		view.hasProblem = field.problem != nil
+		view.hasProblem = hasProblem || field.problem != nil
 		view.refreshBorder()
 	}
 
