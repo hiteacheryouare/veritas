@@ -1202,7 +1202,8 @@ struct DocumentConflictTests {
 					.filter { $0.range(of: #"stopped\s*=\s*nil"#, options: .regularExpression) != nil }
 					.map { "\(file.lastPathComponent): \($0.trimmingCharacters(in: .whitespaces))" }
 			}
-		#expect(clearing == ["DocumentSaver.swift: lifted.stopped = nil"])
+		// Rebinding finds the file that carries the working copy's own last save, after another budget's took its name.
+		#expect(Set(clearing) == ["DocumentSaver.swift: lifted.stopped = nil", "CoreBudgetLibrary.swift: if stored.stopped == .changedOnDisk { stored.stopped = nil }"])
 	}
 
 	// MARK: #227's follow-ups
@@ -1993,7 +1994,7 @@ struct DocumentConflictTests {
 		try #require(model.conflict != nil)
 		await model.keep(.other)
 
-		#expect(model.alert == nil && model.conflict == nil)
+		#expect(model.alert == nil && model.conflict == nil, "\(String(describing: model.alert))")
 		let kept = try #require(model.overview?.document)
 		#expect(settings.pins(for: kept) == [.goal(id: "g")] && model.pins == [.goal(id: "g")], "kept at \(kept.lastPathComponent)")
 		#expect(try await accounts(try #require(model.session)).contains("From the other Mac"))

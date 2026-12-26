@@ -278,6 +278,22 @@ struct BookmarkedBudgetSettingsTests {
 
 	@Test func aCopyGetsTheOriginalsPagesPinsAndLayoutAndNothingAboutItsBackups() throws {
 		let (defaults, suite, root, folders) = try scratch()
+	@Test func theSameMoveTwiceLosesNothing() throws {
+		let (defaults, suite, root, folders) = try scratch()
+		defer {
+			defaults.removePersistentDomain(forName: suite)
+			try? FileManager.default.removeItem(at: root)
+		}
+		let home = URL(filePath: "/tmp/budgets/Home.veritas")
+		let household = URL(filePath: "/tmp/budgets/Household.veritas")
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		try fill(settings, for: home, folder: folders[0], preface: "home")
+
+		for _ in 1...2 { settings.moved(from: home, to: household) }
+
+		expectFilled(settings, for: household, folder: folders[0], preface: "home")
+	}
+
 		defer {
 			defaults.removePersistentDomain(forName: suite)
 			try? FileManager.default.removeItem(at: root)

@@ -12,7 +12,7 @@ struct WorkspaceWindow: View {
 
 	@State private var model = WorkspaceModel(
 		library: LaunchEnvironment.library(),
-		localSettings: LaunchEnvironment.localSettings(),
+		localSettings: LaunchEnvironment.localSettings,
 		recents: LaunchEnvironment.recentBudgets,
 		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport,
 		hints: LaunchEnvironment.hints,

@@ -251,13 +251,47 @@ public struct BindingStore: Sendable {
 		OpenWorkingCopies.isOpen(folder(for: id)) || holdsWriterLock(id: id)
 	}
 
-	/// A window opened the working copy.
-	func enter(id: String) {
-		OpenWorkingCopies.enter(folder(for: id))
+	/// `window` opened the working copy. `settingsMoved` runs when another
+	/// budget takes the path its settings were kept under.
+	func enter(id: String, window: ObjectIdentifier, settingsMoved: @escaping @Sendable () -> Void) {
+		OpenWorkingCopies.enter(folder(for: id), window: window, settingsMoved: settingsMoved)
 	}
 
-	func leave(id: String) {
-		OpenWorkingCopies.leave(folder(for: id))
+	func leave(id: String, window: ObjectIdentifier) {
+		OpenWorkingCopies.leave(folder(for: id), window: window)
+	}
+
+	/// Takes this Mac's settings for each budget to its new path. Whatever is
+	/// kept there for another budget first waits in that budget's own folder
+	/// here, until its file turns up. One settings move at a time, each
+	/// written to its binding before the next, so doing it all again after a
+	/// crash or on a full disk never mixes two budgets' settings. False when
+	/// it stopped before every path was free.
+	/// Every window it concerns is told, but `window`, which asked. Callers
+	/// keep any two of these from overlapping.
+	@discardableResult
+	func moveSettings(_ moves: [(id: String, to: URL)], among bindings: [DocumentBinding], by window: ObjectIdentifier? = nil, _ apply: ([BudgetMove]) -> Void) -> Bool {
+		let taken = Dictionary(moves.map { (RecentBudgets.key($0.to), $0.id) }) { first, _ in first }
+		for binding in bindings {
+			guard let taker = taken[RecentBudgets.key(binding.settingsURL)], taker != binding.id else { continue }
+			guard moveSettings(of: binding.id, to: folder(for: binding.id), by: window, apply) else { return false }
+		}
+		for (id, document) in moves { moveSettings(of: id, to: document, by: window, apply) }
+		return true
+	}
+
+	@discardableResult
+	private func moveSettings(of id: String, to url: URL, by window: ObjectIdentifier?, _ apply: ([BudgetMove]) -> Void) -> Bool {
+		let isSaved = exclusively(id: id) {
+			guard var binding = binding(id: id) else { return false }
+			apply([BudgetMove(from: binding.settingsURL, to: url)])
+			binding.settingsFollowed(to: url)
+			return (try? save(binding)) != nil
+		}
+		// A binding that couldn't be written still says the old path: its window
+		// would look, move the same settings again and be told again.
+		if isSaved { OpenWorkingCopies.settingsMoved(folder(for: id), besides: window) }
+		return isSaved
 	}
 
 	/// Remembers a backup in the binding for a working copy no window of
@@ -401,22 +435,25 @@ private struct WeakSaver: @unchecked Sendable {
 /// The windows of this process that have a working copy open. A read-only
 /// window holds no lock, so the writer lock alone can't say a copy is in use.
 enum OpenWorkingCopies {
-	private static let lock = NSLock()
-	nonisolated(unsafe) private static var counts: [String: Int] = [:]
+	private static let windows = Locked<[String: [ObjectIdentifier: @Sendable () -> Void]]>([:])
 
-	static func enter(_ folder: URL) {
-		lock.withLock { counts[folder.standardizedFileURL.path, default: 0] += 1 }
+	static func enter(_ folder: URL, window: ObjectIdentifier, settingsMoved: @escaping @Sendable () -> Void) {
+		windows.update { $0[folder.standardizedFileURL.path, default: [:]][window] = settingsMoved }
 	}
 
-	static func leave(_ folder: URL) {
-		lock.withLock {
+	static func leave(_ folder: URL, window: ObjectIdentifier) {
+		windows.update { windows in
 			let key = folder.standardizedFileURL.path
-			guard let count = counts[key] else { return }
-			counts[key] = count > 1 ? count - 1 : nil
+			windows[key]?[window] = nil
+			if windows[key]?.isEmpty == true { windows[key] = nil }
 		}
 	}
 
 	static func isOpen(_ folder: URL) -> Bool {
-		lock.withLock { counts[folder.standardizedFileURL.path] != nil }
+		windows.value[folder.standardizedFileURL.path] != nil
+	}
+
+	static func settingsMoved(_ folder: URL, besides window: ObjectIdentifier?) {
+		windows.value[folder.standardizedFileURL.path]?.filter { $0.key != window }.values.forEach { $0() }
 	}
 }

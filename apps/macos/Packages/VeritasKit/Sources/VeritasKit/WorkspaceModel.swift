@@ -481,7 +481,7 @@ public final class WorkspaceModel {
 		if phase == .open { await closeBudget() }
 		askExperience(whileBringing: DocumentNames.name(of: copy.document))
 		recents.hold(copy.document)
-		let opened = await open(during: .open, settings: .copied(from: copy.settings), then: { [weak self] in await self?.endBringing(copy.document, opened: true) }) {
+		let opened = await open(during: .open, copyingSettingsOf: copy.settings, then: { [weak self] in await self?.endBringing(copy.document, opened: true) }) {
 			try await library.openCopy(document: copy.document)
 		}
 		recents.release(copy.document)
@@ -522,7 +522,6 @@ public final class WorkspaceModel {
 			destination = chosen
 		}
 		isResolvingConflict = true
-		defer { isResolvingConflict = false }
 		let resolution: ConflictResolution
 		do {
 			resolution = try await library.resolveConflict(in: session, keeping: side, setAsideAt: destination)
@@ -534,7 +533,7 @@ public final class WorkspaceModel {
 		if resolution.session !== session {
 			// The library closed this session already.
 			self.session = nil
-			await open(during: .open, settings: settingsDocument.map { .moved(from: $0) }) { resolution.session }
+			await open(during: .open) { resolution.session }
 		} else {
 			await refresh()
 		}
@@ -555,7 +554,9 @@ public final class WorkspaceModel {
 			try await library.saveElsewhere(session, at: url)
 		} catch {
 			present(error)
+			isResolvingConflict = false
 		}
+			defer { isResolvingConflict = false }
 		await refresh()
 		if let overview, overview.documentNotice == nil {
 			hold(overview.document)
@@ -705,7 +706,7 @@ public final class WorkspaceModel {
 			present(error)
 			return false
 		}
-		if follow(to: renamed) { await session.settingsFollowed(to: renamed) }
+		await settle(session, at: renamed)
 		await refresh()
 		if let unfinished { present(unfinished) }
 		return true
@@ -716,15 +717,25 @@ public final class WorkspaceModel {
 	}
 
 	/// The open budget's file is at `document` now: its settings, its place in
-	/// the recent list and this window's hold go there with it. `false` when they were there already.
-	private func follow(to document: URL) -> Bool {
-		guard let old = settingsDocument, BudgetMove(from: old, to: document).changesPath else { return false }
-		localSettings.moved(from: old, to: document)
-		settingsDocument = document
-		settings?.moved(to: document)
-		recents.moved(from: old, to: document, name: DocumentNames.name(of: document))
-		held = document
-		return true
+	/// the recent list and this window's hold go there with it. In the Trash
+	/// they all stay where they were, for when it's put back.
+	private func settle(_ session: any BudgetSession, at document: URL) async {
+		// Another budget took the old path, so its place in the recent list is that budget's now.
+		let wasDisplaced = held.flatMap { held in settingsDocument.map { BudgetMove(from: held, to: $0).changesPath } } ?? false
+		let kept = await library.settleSettings(of: session, at: document, from: settingsDocument) { [localSettings] in localSettings.moved($0) }
+		guard self.session === session else { return }
+		if settingsDocument.map({ BudgetMove(from: $0, to: kept).changesPath }) ?? true {
+			settingsDocument = kept
+			settings?.moved(to: kept)
+		}
+		guard !BudgetMove(from: kept, to: document).changesPath, let held, BudgetMove(from: held, to: document).changesPath else { return }
+		guard !wasDisplaced else {
+			hold(document)
+			recents.opened(name: DocumentNames.name(of: document), document: document)
+			return
+		}
+		recents.moved(from: held, to: document, name: DocumentNames.name(of: document))
+		self.held = document
 	}
 
 	/// A file that took the new name when the budget inside couldn't is still renamed.
@@ -1017,7 +1028,8 @@ public final class WorkspaceModel {
 	public func prepareExport(_ make: @Sendable (any BudgetSession) async throws -> ExportedFile) async -> ExportedFile? {
 		guard let session else { return nil }
 		do {
-			return try await make(session)
+			let file = try await make(session)
+			return self.session === session ? file : nil
 		} catch {
 			present(error, during: .export)
 			return nil
@@ -1255,16 +1267,15 @@ public final class WorkspaceModel {
 
 	/// Sends the open budget to the Trash and closes it, for an import the person turned down.
 	public func discardOpenBudget() async {
-		guard let document = overview?.document, let kept = settingsDocument else { return }
+		guard let document = overview?.document else { return }
 		await closeBudget()
 		do {
-			try await library.trashBudget(document: document)
+			try await library.trashBudget(document: document).forEach(localSettings.forget)
 		} catch {
 			present(error)
 			return
 		}
 		recents.remove(document)
-		localSettings.forget(kept)
 	}
 
 	/// A retry saves to the same file, so it never makes a second budget.
@@ -1783,13 +1794,12 @@ public final class WorkspaceModel {
 			}
 		}
 		do {
-			try await recents.withAccess(to: deletion.document) { url in try await library.trashBudget(document: url) }
+			try await recents.withAccess(to: deletion.document) { url in try await library.trashBudget(document: url) }.forEach(localSettings.forget)
 		} catch {
 			present(error)
 			return
 		}
 		recents.remove(deletion.document)
-		localSettings.forget(deletion.document)
 	}
 
 	public func undo() async {
@@ -1978,11 +1988,9 @@ public final class WorkspaceModel {
 				return
 			}
 			guard self.session === session else { return }
-			// A budget in the Trash keeps its settings where they were, for when it's put back.
-			var followed = false
-			if case .inTrash? = overview.documentNotice {} else { followed = follow(to: overview.document) }
+			await settle(session, at: overview.document)
+			guard self.session === session else { return }
 			apply(overview)
-			if followed { await session.settingsFollowed(to: overview.document) }
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
@@ -1993,7 +2001,7 @@ public final class WorkspaceModel {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
 		} catch {
-			guard self.session === session else { return }
+			guard isShowing(session) else { return }
 			present(error, during: .open, isRefresh: true)
 		}
 	}
@@ -2247,20 +2255,14 @@ public final class WorkspaceModel {
 		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 	}
 
-	/// Where the settings of a budget being opened come from, when its file isn't where they're kept.
-	private enum SettingsOrigin {
-		/// The kept version of a conflict is another file, and the budget goes on there.
-		case moved(from: URL)
-		case copied(from: URL)
-	}
-
 	/// `copying` is the file being opened: one that turns out to be a copy
-	/// of a budget this Mac has asks first instead of failing.
+	/// of a budget this Mac has asks first instead of failing. `original` is
+	/// where the budget it's a copy of keeps its settings.
 	@discardableResult
 	private func open(
 		during operation: Operation,
 		copying document: URL? = nil,
-		settings origin: SettingsOrigin? = nil,
+		copyingSettingsOf original: URL? = nil,
 		then: (@MainActor () async -> Void)? = nil,
 		_ opening: @escaping @MainActor () async throws -> any BudgetSession
 	) async -> Bool {
@@ -2290,40 +2292,34 @@ public final class WorkspaceModel {
 				await opened.close()
 				throw error
 			}
-			switch origin {
-			case .moved(let from)?: localSettings.moved(from: from, to: overview.document)
-			case .copied(let from)?: localSettings.copied(from: from, to: overview.document)
-			case nil: break
-			}
-			if let kept = await opened.settingsLocation(), BudgetMove(from: kept, to: overview.document).changesPath {
-				localSettings.moved(from: kept, to: overview.document)
-				await opened.settingsFollowed(to: overview.document)
-			}
+			let kept = await library.settleSettings(of: opened, at: overview.document, from: nil) { [localSettings] in localSettings.moved($0) }
+			if let original { localSettings.copied(from: original, to: kept) }
 			// The core forgets retention between opens. It's handed over before
 			// anything can reach the session, so no prune uses the default.
-			if let kept = localSettings.snapshotRetention(for: overview.document) {
+			if let retention = localSettings.snapshotRetention(for: kept) {
 				do {
-					try await opened.setRetention(kept)
+					try await opened.setRetention(retention)
 				} catch {
 					present(error)
 				}
 			}
-			if let session, session !== opened {
-				await session.close()
+			if let closing = session, closing !== opened {
+				session = nil
+				await closing.close()
 			}
 			bridge?.stop()
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
-			settingsDocument = overview.document
+			settingsDocument = kept
 			if overview.document != previousDocument {
 				backHistory = []
 				forwardHistory = []
 			}
-			collapsedGroups = localSettings.collapsedGroups(for: overview.document)
+			collapsedGroups = localSettings.collapsedGroups(for: kept)
 			foldsGroupsOnNextLoad = !isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
-			pins = localSettings.pins(for: overview.document)
-			isSetupPending = localSettings.isSetupPending(for: overview.document)
+			pins = localSettings.pins(for: kept)
+			isSetupPending = localSettings.isSetupPending(for: kept)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			await refreshTags(of: opened)
 			billReminder = nil
@@ -2331,8 +2327,9 @@ public final class WorkspaceModel {
 			chosenSource = nil
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
-			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: overview.document) { [weak self] error in
-				self?.present(error)
+			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: kept) { [weak self, weak opened] error in
+				guard let self, let opened, self.isShowing(opened) else { return }
+				present(error)
 			}
 			self.settings = settings
 			startBridge(for: opened)
@@ -2351,8 +2348,8 @@ public final class WorkspaceModel {
 			return true
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
-			if let document, case DocumentError.copyOf(let original, let settings) = error {
-				pendingCopy = PendingCopy(document: document, original: original, settings: settings)
+			if let document, case DocumentError.copyOf(let name, let settings) = error {
+				pendingCopy = PendingCopy(document: document, original: name, settings: settings)
 				return false
 			}
 			if let document, case DocumentError.leasedElsewhere(let device, let since) = error {
@@ -2361,7 +2358,7 @@ public final class WorkspaceModel {
 			}
 			present(error, during: operation) { [weak self] in
 				guard let self else { return }
-				if await self.open(during: operation, copying: document, settings: origin, then: then, opening) {
+				if await self.open(during: operation, copying: document, copyingSettingsOf: original, then: then, opening) {
 					await then?()
 				} else {
 					self.isLookingForYnabPairs = false
@@ -2404,7 +2401,7 @@ public final class WorkspaceModel {
 						await self.refresh()
 					} catch {
 						// Closing or reopening can cut a call short; that failure belongs to a session that's gone.
-						guard !Task.isCancelled, self.session === session else { return }
+						guard !Task.isCancelled, self.isShowing(session) else { return }
 						self.present(error)
 					}
 				}
@@ -2439,6 +2436,13 @@ public extension WorkspaceModel {
 
 	func setTagHidden(_ tag: String, _ hidden: Bool) async {
 		await perform(.setTagHidden(tag: tag, hidden: hidden))
+	/// Whether a failure in the background is about the budget the window
+	/// shows. Keeping a conflict's other version closes this session before
+	/// the window has the new one.
+	private func isShowing(_ session: any BudgetSession) -> Bool {
+		self.session === session && !isResolvingConflict
+	}
+
 	}
 
 	func deleteTag(_ tag: String) async {

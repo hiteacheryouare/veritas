@@ -50,11 +50,6 @@ public enum BackupFolderState: Equatable, Sendable {
 	}
 }
 
-/// What the Mac keeps rather than the budget file. The backup folder
-/// chosen in onboarding is the default for every budget, and a budget can
-/// have its own; each budget also has its own schedule. Each budget gets a
-/// subfolder in whichever folder is used. The rest is per budget too: which
-/// groups are folded, the pins.
 /// A budget's file went from one path to another.
 public struct BudgetMove: Hashable, Sendable {
 	public let from: URL
@@ -68,6 +63,11 @@ public struct BudgetMove: Hashable, Sendable {
 	public var changesPath: Bool { RecentBudgets.key(from) != RecentBudgets.key(to) }
 }
 
+/// What the Mac keeps rather than the budget file. The backup folder
+/// chosen in onboarding is the default for every budget, and a budget can
+/// have its own; each budget also has its own schedule. Each budget gets a
+/// subfolder in whichever folder is used. The rest is per budget too: which
+/// groups are folded, the pins.
 public protocol LocalBudgetSettings: Sendable {
 	/// The Mac's default backup folder: resolves the saved (security-scoped,
 	/// app-scope) bookmark and starts its sandbox access, or `nil`.

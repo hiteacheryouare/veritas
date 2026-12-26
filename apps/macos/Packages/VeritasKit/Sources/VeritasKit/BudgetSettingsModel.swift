@@ -322,7 +322,9 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 
 	public func moved(_ moves: [BudgetMove]) {
 		lock.withLock {
-			let names = moves.filter(\.changesPath).map { (key($0.from), key($0.to)) }
+			let filled = Set(ownFolders.keys).union(schedules.keys).union(retentions.keys).union(packets.keys)
+				.union(collapsed.keys).union(pinned.keys).union(columnWidths.keys).union(pending)
+			let names = moves.filter(\.changesPath).map { (key($0.from), key($0.to)) }.filter { filled.contains($0.0) }
 			ownFolders = ownFolders.rekeyed(names)
 			schedules = schedules.rekeyed(names)
 			retentions = retentions.rekeyed(names)

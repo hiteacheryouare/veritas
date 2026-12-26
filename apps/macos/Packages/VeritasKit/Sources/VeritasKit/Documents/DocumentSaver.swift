@@ -141,12 +141,6 @@ public actor DocumentSaver {
 		return resolved.url
 	}
 
-	/// The window moved this Mac's settings for the budget to `url`.
-	public func settingsFollowed(to url: URL) {
-		binding.settingsFollowed(to: url)
-		try? persist()
-	}
-
 	private func hold(_ url: URL) {
 		guard accessed?.standardizedFileURL != url.standardizedFileURL else { return }
 		if let accessed { files.stopAccessing(accessed) }
@@ -212,7 +206,11 @@ public actor DocumentSaver {
 	/// Callers hold `store.exclusively(id:)`.
 	private func save(_ binding: DocumentBinding) throws {
 		var binding = binding
-		adoptStoredBackups(into: &binding)
+		if let stored = store.binding(id: binding.id) {
+			adoptStoredBackups(stored.backups, into: &binding)
+			// Only the library moves settings, and it writes that to the disk.
+			binding.settingsFollowed(to: stored.settingsURL)
+		}
 		try store.save(binding)
 		self.binding = binding
 		storedBackups = Set((binding.backups ?? []).map(\.key))
@@ -222,8 +220,8 @@ public actor DocumentSaver {
 	/// binding without going through this saver, so what it added is kept and
 	/// what it forgot stays forgotten. A mark this saver forgot is on disk
 	/// until the save that follows, and isn't taken back.
-	private func adoptStoredBackups(into binding: inout DocumentBinding) {
-		guard let stored = store.binding(id: binding.id)?.backups else { return }
+	private func adoptStoredBackups(_ stored: [BackupMark]?, into binding: inout DocumentBinding) {
+		guard let stored else { return }
 		let storedKeys = Set(stored.map(\.key))
 		let known = Set((binding.backups ?? []).map(\.key))
 		let added = stored.filter { !storedBackups.contains($0.key) && !known.contains($0.key) }

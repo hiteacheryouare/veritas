@@ -195,11 +195,6 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// Calls `noticed` when the window's notice may have changed with no
 	/// commit: a save's outcome, or something found about the file.
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async
-	/// Where this Mac's settings for the budget are kept, which is behind its
-	/// file after a move. `nil` when this window doesn't keep track of the file.
-	func settingsLocation() async -> URL?
-	/// This Mac's settings for the budget are under `document` now, where its file moved to.
-	func settingsFollowed(to document: URL) async
 	func close() async
 
 	func backupStatus() async throws -> BackupStatus
@@ -481,8 +476,9 @@ public protocol BudgetLibrary: Sendable {
 	/// Reads an amount the way every amount field does, arithmetic included.
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64
 	/// Moves the file to the Trash, where it can be put back, and removes this
-	/// Mac's working copy of it.
-	func trashBudget(document: URL) async throws
+	/// Mac's working copy of it. The answer is where its settings on this Mac
+	/// were kept, for the caller to forget.
+	func trashBudget(document: URL) async throws -> [URL]
 	/// What a YNAB export would become, under the choices so far. There is no budget yet, so this isn't a session call.
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview
 	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession
@@ -491,6 +487,12 @@ public protocol BudgetLibrary: Sendable {
 	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async
 	/// Saves every working copy a crash left with unsaved commits, before
 	/// any window opens one.
+	/// Brings the settings of the budget `session` has open to `document`,
+	/// where its file is now, and says where they are. Another budget's
+	/// settings still under that path are set aside first, and while another
+	/// budget's file or none is there, or it's in the Trash, these stay where they were.
+	/// `last` is where the window last had them.
+	func settleSettings(of session: any BudgetSession, at document: URL, from last: URL?, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async -> URL
 	func recoverUnsavedWork() async
 	/// Throws `DocumentError.leasedElsewhere` when another Mac's lease says
 	/// it has the file open; `.readOnly` and `.anyway` answer it.
@@ -546,6 +548,11 @@ public extension BudgetLibrary {
 
 	func removeFromThisMac(id: String) async throws {
 		throw FfiError.Io(message: "This library can't remove working copies.")
+	func settleSettings(of session: any BudgetSession, at document: URL, from last: URL?, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async -> URL {
+		if let last, BudgetMove(from: last, to: document).changesPath { move([BudgetMove(from: last, to: document)]) }
+		return document
+	}
+
 	}
 
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview {
@@ -557,7 +564,7 @@ public extension BudgetLibrary {
 	}
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
-	func trashBudget(document: URL) async throws {
+	func trashBudget(document: URL) async throws -> [URL] {
 		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
 	}
 

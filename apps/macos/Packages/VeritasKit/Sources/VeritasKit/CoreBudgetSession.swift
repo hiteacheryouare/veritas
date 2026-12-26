@@ -27,7 +27,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		self.session = session
 		self.scratch = scratch
 		if let workingCopy {
-			workingCopy.store.enter(id: workingCopy.id)
+			let notices = notices
+			workingCopy.store.enter(id: workingCopy.id, window: ObjectIdentifier(self)) { notices.refresh() }
 			self.workingCopy.set(workingCopy)
 		}
 	}
@@ -147,13 +148,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		try await setBudgetName(name)
 	}
 
-	func settingsLocation() async -> URL? {
-		await link.value?.saver.binding.settingsURL
-	}
-
-	func settingsFollowed(to document: URL) async {
-		await link.value?.saver.settingsFollowed(to: document)
-	}
+	/// The working copy this window has open. `nil` for a look at a file that isn't bound.
+	var workingCopyID: String? { workingCopy.value?.id }
 
 	var document: DocumentLink? { link.value }
 
@@ -204,7 +200,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let currency = overview.numberFormat?.currency.flatMap { code in currencies.first { $0.code == code } }
 		await refreshDocumentState()
 		let link = link.value
-		let document = await link?.saver.documentURL ?? documentURL.value
+		// A second window has no saver of its own, so it follows the file by the binding.
+		let bound = link == nil ? workingCopy.value.flatMap { $0.store.binding(id: $0.id)?.documentURL } : nil
+		let document = await link?.saver.documentURL ?? bound ?? documentURL.value
 		// A conflict replaces a reload held for a sheet: once it's resolved,
 		// the file is this Mac's version and nothing is left to reload.
 		if let link, link.conflict.value != nil { link.reload.set(false) }
@@ -391,7 +389,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try? await Core.run { try session.close() }
 		if let open = workingCopy.value {
 			workingCopy.set(nil)
-			open.store.leave(id: open.id)
+			open.store.leave(id: open.id, window: ObjectIdentifier(self))
 		}
 		await afterCoreCloses.value?()
 		await link?.saver.release()

@@ -330,6 +330,236 @@ struct BudgetRenameTests {
 		await household.closeBudget()
 	}
 
+	/// Two closed budgets, Household and Cabin, each with a pin of its own.
+	private func twoBudgets(_ settings: InMemoryBudgetSettings) async throws {
+		for (name, pin) in [("Household", "h"), ("Cabin", "c")] {
+			await (try await library.createBudget(Self.household, saveAs: document(name))).close()
+			let model = try await window(on: name, settings: settings)
+			settings.setPins([.goal(id: pin)], for: try path(of: model))
+			await model.closeBudget()
+		}
+	}
+
+	@Test func whenASettingsMoveCantBeRecordedTryingAgainNeverMixesTwoBudgets() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		let household = try #require(library.workingCopies.all().first { $0.name == "Household" })
+		let folder = library.workingCopies.folder(for: household.id)
+		let cabin = try await window(on: "Cabin", settings: settings)
+		try move("Household", to: "Household 2026")
+		let isolated = CoreBudgetLibrary(workingCopies: library.workingCopies.root, device: "Test Mac")
+		let session = try #require(cabin.session)
+		let renamed = try await isolated.renameBudget(session, to: "Household")
+
+		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path(percentEncoded: false))
+		for _ in 1...2 { await cabin.refresh() }
+		cabin.setCollapsedGroups(["fun"])
+		try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path(percentEncoded: false))
+		await cabin.refresh()
+
+		#expect(settings.pins(for: renamed) == [.goal(id: "c")] && settings.collapsedGroups(for: renamed) == ["fun"])
+		await cabin.closeBudget()
+		let old = try await window(on: "Household 2026", settings: settings)
+		#expect(old.pins == [.goal(id: "h")] && old.collapsedGroups.isEmpty)
+		await old.closeBudget()
+	}
+
+	@Test func twoWindowsThatDisagreeAboutTheFileLeaveItsSettingsWhereItIs() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		let cabin = try #require(library.workingCopies.all().first { $0.name == "Cabin" })
+		try await library.removeFromThisMac(id: cabin.id)
+		let first = try await window(on: "Household", settings: settings)
+		try move("Household", to: "Household 2026")
+		try move("Cabin", to: "Household")
+		_ = try await first.session?.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		_ = await (first.session as? CoreBudgetSession)?.saveDocument()
+		let second = try await window(on: "Household 2026", settings: settings)
+		try #require(second.phase == .open && second.readOnly != nil)
+		try FileManager.default.removeItem(at: document("Household"))
+
+		for _ in 1...3 {
+			await first.refresh()
+			await second.refresh()
+			#expect(settings.pins(for: try path(of: second)) == [.goal(id: "h")])
+			#expect(settings.pins(for: document("Household")).isEmpty)
+		}
+		await second.closeBudget()
+		await first.closeBudget()
+	}
+
+	@Test func aBudgetInTheTrashKeepsItsSettingsAndItsPlaceForWhenItsPutBack() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		let recents = RecentBudgets(defaults: defaults)
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac")
+		await (try await library.createBudget(Self.household, saveAs: document("Household"))).close()
+		let model = WorkspaceModel(library: library, localSettings: settings, recents: recents, format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: document("Household")), bridgeRoot: nil)
+		await model.openOther()
+		let place = try path(of: model)
+		settings.setPins([.goal(id: "h")], for: place)
+		let trash = scratch.appending(path: "Trash", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+		try FileManager.default.moveItem(at: document("Household"), to: trash.appending(path: "Household.veritas"))
+		files.inTrash = true
+		_ = try await model.session?.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		_ = await (model.session as? CoreBudgetSession)?.saveDocument()
+
+		await model.refresh()
+
+		guard case .inTrash? = model.overview?.documentNotice else {
+			Issue.record("the window says it's in the Trash: \(String(describing: model.overview?.documentNotice))")
+			return
+		}
+		#expect(settings.pins(for: place) == [.goal(id: "h")])
+		#expect(recents.isHeld(place) && recents.entries.map(\.id) == [RecentBudgets.key(place)])
+		await model.closeBudget()
+	}
+
+	@Test func aBudgetRemovedFromThisMacFindsItsSettingsWhenItsOpenedAgain() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		let binding = try #require(library.workingCopies.all().first { $0.name == "Household" })
+		try await library.removeFromThisMac(id: binding.id)
+
+		let again = try await window(on: "Household", settings: settings)
+		#expect(again.pins == [.goal(id: "h")])
+		await again.closeBudget()
+	}
+
+	@Test func theSameMoveTwiceLosesNothing() throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try customize(settings, for: document("Household"), folder: scratch)
+		for _ in 1...2 { settings.moved(from: document("Household"), to: document("Our money")) }
+		expectCustomized(settings, for: document("Our money"), folder: scratch, "after a move a crash made run again")
+	}
+
+	private func move(_ name: String, to other: String) throws {
+		try FileManager.default.moveItem(at: document(name), to: document(other))
+	}
+
+	@Test func anOpenBudgetWhoseNameAnotherTakesKeepsItsOwnSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		let cabin = try await window(on: "Cabin", settings: settings)
+		try move("Cabin", to: "Old cabin")
+		try move("Household", to: "Cabin")
+
+		let household = try await window(on: "Cabin", settings: settings)
+		#expect(household.pins == [.goal(id: "h")], "\(String(describing: household.alert)) \(String(describing: household.conflict))")
+
+		await cabin.refresh()
+		cabin.setCollapsedGroups(["fun"])
+		_ = try await cabin.session?.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		_ = await (cabin.session as? CoreBudgetSession)?.saveDocument()
+		await cabin.refresh()
+		#expect(cabin.pins == [.goal(id: "c")])
+		await household.refresh()
+		#expect(try settings.pins(for: try path(of: household)) == [.goal(id: "h")] && settings.collapsedGroups(for: try path(of: household)).isEmpty)
+		await cabin.closeBudget()
+		await household.closeBudget()
+
+		for (name, pin) in [("Old cabin", "c"), ("Cabin", "h")] {
+			let again = try await window(on: name, settings: settings)
+			#expect(again.phase == .open && again.conflict == nil, "\(name): \(String(describing: again.alert))")
+			#expect(again.pins == [.goal(id: pin)] && again.collapsedGroups == (pin == "c" ? ["fun"] : []), "\(name), the next time it's opened")
+			#expect((again.overview?.accounts.map(\.name).contains("Rainy day")) == (pin == "c"), "\(name) has its own accounts")
+			await again.closeBudget()
+		}
+	}
+
+	@Test func renamingToANameAnOpenBudgetJustLeftKeepsBothBudgetsSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		let household = try await window(on: "Household", settings: settings)
+		let cabin = try await window(on: "Cabin", settings: settings)
+		try move("Household", to: "Household 2026")
+		// Its file is found again before the window has looked.
+		_ = await (household.session as? CoreBudgetSession)?.document?.saver.locate()
+
+		#expect(await cabin.renameBudget(to: "Household"))
+		#expect(settings.pins(for: try path(of: cabin)) == [.goal(id: "c")])
+
+		await household.refresh()
+		#expect(try path(of: household).lastPathComponent == "Household 2026.veritas")
+		#expect(settings.pins(for: try path(of: household)) == [.goal(id: "h")])
+		#expect(settings.pins(for: try path(of: cabin)) == [.goal(id: "c")])
+		await cabin.closeBudget()
+		await household.closeBudget()
+	}
+
+	@Test func aNewBudgetAtATrashedBudgetsNameStartsCleanAndTheOldOneKeepsItsOwn() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		let trash = scratch.appending(path: "Elsewhere", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+		let away = trash.appending(path: "Household.veritas")
+		try FileManager.default.moveItem(at: document("Household"), to: away)
+		// The bookmark finds nothing while the drive the file went to is away.
+		let hidden = scratch.appending(path: "Unplugged", directoryHint: .isDirectory)
+		try FileManager.default.moveItem(at: trash, to: hidden)
+		try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: hidden.path(percentEncoded: false))
+		await (try await library.createBudget(Self.household, saveAs: document("Household"))).close()
+		let fresh = try await window(on: "Household", settings: settings)
+		#expect(fresh.pins.isEmpty, "a new budget doesn't start with another's settings")
+		settings.setPins([.goal(id: "new")], for: try path(of: fresh))
+		await fresh.closeBudget()
+		try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hidden.path(percentEncoded: false))
+
+		try FileManager.default.moveItem(at: hidden.appending(path: "Household.veritas"), to: document("Household 2026"))
+		let old = try await window(on: "Household 2026", settings: settings)
+		#expect(old.phase == .open && old.pins == [.goal(id: "h")], "\(String(describing: old.alert)) \(String(describing: old.pendingCopy))")
+		await old.closeBudget()
+		let again = try await window(on: "Household", settings: settings)
+		#expect(again.pins == [.goal(id: "new")])
+		await again.closeBudget()
+	}
+
+	@Test(arguments: [["Household", "Cabin"], ["Cabin", "Household"]])
+	func twoBudgetsThatSwapNamesOpenAsThemselvesWithTheirOwnSettings(order: [String]) async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		try move("Household", to: "Aside")
+		try move("Cabin", to: "Household")
+		try move("Aside", to: "Cabin")
+
+		for name in order + order {
+			let model = try await window(on: name, settings: settings)
+			#expect(model.phase == .open && model.conflict == nil && model.pendingCopy == nil, "\(name) isn't another version of the budget that had its name")
+			#expect(model.pins == [.goal(id: name == "Cabin" ? "h" : "c")], "\(name)")
+			await model.closeBudget()
+		}
+	}
+
+	@Test func deletingABudgetMovedInFinderTakesItsSettingsAndNoOtherBudgets() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		await (try await library.createBudget(Self.household, saveAs: document("Boat"))).close()
+		let model = try await window(on: "Boat", settings: settings)
+		settings.setPins([.goal(id: "b")], for: try path(of: model))
+		let old = try path(of: model)
+		await model.closeBudget()
+		try move("Boat", to: "Old boat")
+
+		let trashing = CoreBudgetLibrary(workingCopies: library.workingCopies.root, files: FaultyFiles(trash: scratch.appending(path: "Trash", directoryHint: .isDirectory)), device: "Test Mac")
+		let window = WorkspaceModel(library: trashing, localSettings: settings, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: ScratchPanels(folder: documents), bridgeRoot: nil)
+		await window.confirmDeletion(BudgetDeletion(name: "Old boat", document: document("Old boat"), isOpen: false))
+
+		#expect(!exists(document("Old boat")), "\(String(describing: window.alert))")
+		#expect(settings.pins(for: old).isEmpty && settings.pins(for: document("Old boat")).isEmpty)
+		#expect(settings.pins(for: document("Household")) == [.goal(id: "h")])
+	}
+
 	@Test func aCopyTakesTheStatementPagesAndLayoutButItsOwnBackups() async throws {
 		defer { cleanUp() }
 		let settings = InMemoryBudgetSettings()
