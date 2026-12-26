@@ -4,7 +4,8 @@ import Testing
 import VeritasKit
 @testable import VeritasMacUI
 
-/// The app's own window on the stub, invisible, its right edge on its screen's.
+/// The app's own window on the stub: the real `WorkspaceWindow` in a real
+/// `WindowGroup`, invisible, its right edge on its screen's.
 @MainActor
 final class AppWindowProbe {
 	private final class Catcher {
@@ -35,7 +36,6 @@ final class AppWindowProbe {
 	}
 
 	let window: NSWindow
-	let screen: NSRect
 
 	init(width: CGFloat, splash: LaunchSplash? = nil) async throws {
 		UserDefaults.standard.register(defaults: ["VeritasStub": "open"])
@@ -60,10 +60,10 @@ final class AppWindowProbe {
 		}
 		window = try #require(catcher.window, "the scene opened its window")
 		window.isReleasedWhenClosed = false
-		for _ in 0..<300 where splitViews(in: window.contentView).count < 2 {
+		for _ in 0..<300 where Self.splitViews(in: window.contentView).isEmpty {
 			try await Task.sleep(for: .milliseconds(10))
 		}
-		screen = try #require(window.screen?.visibleFrame)
+		let screen = try #require(window.screen).visibleFrame
 		let width = min(width, screen.width)
 		let height = min(800, screen.height)
 		window.setFrame(NSRect(x: screen.maxX - width, y: screen.maxY - height, width: width, height: height), display: true)
@@ -72,10 +72,9 @@ final class AppWindowProbe {
 	func close() {
 		window.close()
 	}
-}
 
-@MainActor
-private func splitViews(in view: NSView?) -> [NSSplitView] {
-	guard let view else { return [] }
-	return ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(splitViews)
+	private static func splitViews(in view: NSView?) -> [NSSplitView] {
+		guard let view else { return [] }
+		return ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(splitViews)
+	}
 }
