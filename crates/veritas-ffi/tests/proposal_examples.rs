@@ -16,10 +16,10 @@ use std::thread::Thread;
 
 use serde_json::{Value, json};
 use veritas_ffi::{
-	BudgetMonth, CancelToken, Command, EntityKind, EnvelopeRow, Month, NewAccount, NewAccountKind,
-	NewBudgetOptions, NumberFormat, NumberStyle, ProposalApproval, ProposalCard,
-	ProposalCardStatus, ProposalSource, ProposalToBudget, ProposalValue, Session, SplitLineDraft,
-	TransactionDraft,
+	BudgetMonth, CancelToken, Command, EntityKind, EnvelopeRow, MoneyTone, Month, NewAccount,
+	NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle, ProposalApproval, ProposalCard,
+	ProposalCardStatus, ProposalChangeState, ProposalSource, ProposalToBudget, ProposalValue,
+	Session, SplitLineDraft, TransactionDraft,
 };
 
 const TODAY: &str = "2027-02-14";
@@ -370,15 +370,6 @@ fn pair(card: &ProposalCard, subject: &str, label: &str) -> (i64, i64) {
 	(amount_of(&figure.before), amount_of(&figure.after))
 }
 
-fn kind_pair(card: &ProposalCard) -> (&str, &str) {
-	let figure = card
-		.figures
-		.iter()
-		.find(|figure| figure.label == "Kind")
-		.unwrap();
-	(text_of(&figure.before), text_of(&figure.after))
-}
-
 fn assert_notes(card: &ProposalCard, expected: &[&str]) {
 	let mut shown = card.notes.clone();
 	shown.sort();
@@ -392,6 +383,11 @@ fn to_budget(month: Month, before: i64, after: i64) -> ProposalToBudget {
 		month,
 		before,
 		after,
+		after_tone: if after < 0 {
+			MoneyTone::Overspent
+		} else {
+			MoneyTone::Income
+		},
 	}
 }
 
@@ -409,10 +405,8 @@ fn e7_categorizing_a_january_row_without_rollover_moves_february_to_budget_by_th
 	assert_eq!(pair(&card, "Dining", "Available"), (2_000, -4_000));
 	assert_eq!(
 		card.to_budget,
-		vec![
-			to_budget(ym(2027, 1), 9_000, 9_000),
-			to_budget(ym(2027, 2), 27_000, 23_000)
-		]
+		vec![to_budget(ym(2027, 2), 27_000, 23_000)],
+		"January's To Budget doesn't change, so it has no line (SC-9)"
 	);
 	assert_notes(&card, &[PAST_MONTH, LATER_MONTHS]);
 	assert_eq!(
@@ -470,7 +464,8 @@ fn e9_categorizing_a_deposit_to_salary_raises_to_budget_and_is_large_for_both_re
 
 	assert_eq!(card.status, ProposalCardStatus::Ready);
 	assert!(card.approvable);
-	assert_eq!(kind_pair(&card), ("expense", "income"));
+	assert_eq!(card.counted_before.as_deref(), Some("spending"));
+	assert!(card.summary.ends_with("It will count as income."));
 	assert_eq!(
 		card.to_budget,
 		vec![to_budget(ym(2027, 2), 27_000, 327_000)]
@@ -1027,4 +1022,265 @@ fn e20_a_split_parent_outside_the_budget_gets_the_split_message_first() {
 	assert_eq!(refused(&fixture.card(&id)), SPLIT_PARENT);
 	let value_update = categorize_any(fixture, &brk.value_update, "Dining");
 	assert_eq!(refused(&fixture.card(&value_update)), VALUE_UPDATE);
+}
+
+/// PROP-9's examples: the sentence each card leads with.
+#[test]
+fn sc1_to_sc3_budget_sentences_carry_the_amounts_the_ends_and_the_month() {
+	let fixture = Fixture::february(0);
+	let (fun, dining, groceries) = (
+		fixture.category_ref("Fun money"),
+		fixture.category_ref("Dining"),
+		fixture.category_ref("Groceries"),
+	);
+	let id = fixture.import(json!([
+		{ "id": "sc1", "op": "budget.move", "month": "2027-02", "from": fun, "to": dining, "amount": "38.20", "reason": "Example." },
+		{ "id": "sc2", "op": "budget.move", "month": "2027-02", "from": TO_BUDGET(), "to": dining, "amount": "300.00", "reason": "Example." },
+		{ "id": "sc3", "op": "budget.set", "month": "2027-02", "category": groceries, "amount": "450.00", "reason": "Example." },
+		{ "id": "same", "op": "budget.set", "month": "2027-02", "category": groceries, "amount": "400.00", "reason": "Example." }
+	]));
+	let summaries: Vec<String> = fixture
+		.cards(&id)
+		.into_iter()
+		.map(|card| card.summary)
+		.collect();
+	assert_eq!(
+		summaries,
+		[
+			"Move $38.20 from Fun money to Dining in February.",
+			"Move $300.00 from To Budget to Dining in February.",
+			"Change what's budgeted for Groceries in February from $400.00 to $450.00.",
+			"Groceries already has $400.00 budgeted in February.",
+		]
+	);
+}
+
+#[test]
+fn sc4_and_sc5_goal_sentences_name_only_what_changes() {
+	let fixture = Fixture::february(0);
+	fixture.perform(Command::CreateGoal {
+		name: "New car".to_owned(),
+		target: 150_000,
+		target_date: Some("2028-06-01".to_owned()),
+		icon: None,
+		color: None,
+	});
+	let goal = json!({ "name": "New car" });
+	let id = fixture.import(json!([
+		{ "id": "sc4", "op": "goal.create", "name": "Japan trip", "target": "1500.00", "targetDate": "2028-06-01", "reason": "Example." },
+		{ "id": "open", "op": "goal.create", "name": "Rainy day", "target": "1500.00", "reason": "Example." },
+		{ "id": "sc5", "op": "goal.update", "goal": goal, "target": "1800.00", "reason": "Example." },
+		{ "id": "clear", "op": "goal.update", "goal": goal, "targetDate": null, "reason": "Example." },
+		{ "id": "both", "op": "goal.update", "goal": goal, "target": "1000.00", "targetDate": "2027-12-01", "reason": "Example." }
+	]));
+	let cards = fixture.cards(&id);
+	let summaries: Vec<&str> = cards.iter().map(|card| card.summary.as_str()).collect();
+	assert_eq!(
+		summaries,
+		[
+			"Add a goal called Japan trip for $1,500.00 by June 1, 2028.",
+			"Add a goal called Rainy day for $1,500.00, with no target date.",
+			"Raise the target for New car from $1,500.00 to $1,800.00.",
+			"Remove the target date for New car, June 1, 2028.",
+			"Lower the target for New car from $1,500.00 to $1,000.00 and change its target date from June 1, 2028 to December 1.",
+		]
+	);
+	for card in &cards {
+		assert!(
+			!format!("{:?}", card.figures).contains("2028-06"),
+			"no ISO date"
+		);
+	}
+}
+
+#[test]
+fn sc6_a_rule_sentence_counts_what_it_leaves_out() {
+	let fixture = Fixture::february(0);
+	fixture.row("2027-02-06", -1_000, None);
+	let groceries = fixture.category_ref("Groceries");
+	let payee = json!({ "name": "Payee 1" });
+	let is_payee = json!({ "field": "payee", "op": "is", "value": payee });
+	let then = json!([{ "field": "category", "value": groceries }]);
+	let note = |text: &str| json!({ "field": "notes", "op": "contains", "value": text });
+	let id = fixture.import(json!([
+		{ "id": "one", "op": "rule.create", "match": "all", "conditions": [is_payee], "actions": then, "reason": "Example." },
+		{ "id": "five", "op": "rule.create", "match": "all", "conditions": [is_payee, note("a"), note("b"), note("c"), note("d")], "actions": then, "reason": "Example." },
+		{ "id": "any", "op": "rule.create", "match": "any", "conditions": [is_payee, note("a")], "actions": then, "reason": "Example." }
+	]));
+	let summaries: Vec<String> = fixture
+		.cards(&id)
+		.into_iter()
+		.map(|card| card.summary)
+		.collect();
+	assert_eq!(
+		summaries,
+		[
+			"When the payee is Payee 1, put new transactions in Groceries.",
+			"When the payee is Payee 1 and the note contains “a” and 3 more conditions are met, put new transactions in Groceries.",
+			"When the payee is Payee 1 or the note contains “a”, put new transactions in Groceries.",
+		]
+	);
+}
+
+#[test]
+fn sc7_and_sc8_a_categorize_says_how_it_counts_only_when_that_changes() {
+	let fixture = Fixture::february(0);
+	let loan = fixture
+		.session
+		.perform(Command::CreateAccount {
+			account: NewAccount {
+				name: "Boat Loan".to_owned(),
+				kind: NewAccountKind::PersonalLoan,
+				starting_balance: -912_000,
+				loan: None,
+			},
+		})
+		.unwrap()
+		.entities
+		.into_iter()
+		.find(|entity| entity.kind == EntityKind::Account)
+		.and_then(|entity| entity.id)
+		.unwrap();
+	let debt = fixture.category("Rent");
+	fixture.perform(Command::RenameCategory {
+		category_id: debt.clone(),
+		name: "Boat payment".to_owned(),
+	});
+	fixture.perform(Command::SetCategoryKind {
+		category_id: debt,
+		kind: veritas_ffi::CategoryKind::DebtPrincipal,
+	});
+	let transfer_payee = fixture
+		.session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.find(|payee| payee.transfer_account_id.as_deref() == Some(loan.as_str()))
+		.unwrap()
+		.id;
+	let transfer = fixture
+		.session
+		.perform(Command::AddTransaction {
+			transaction: TransactionDraft {
+				id: None,
+				account_id: fixture.checking.clone(),
+				date: "2027-02-03".to_owned(),
+				amount: -18_250,
+				payee_id: Some(transfer_payee),
+				payee_name: None,
+				category_id: None,
+				notes: None,
+				cleared: false,
+				splits: Vec::new(),
+			},
+		})
+		.unwrap()
+		.entities
+		.into_iter()
+		.filter(|entity| entity.kind == EntityKind::Transaction)
+		.filter_map(|entity| entity.id)
+		.find(|id| fixture.session.register_row(id.clone()).unwrap().amount == -18_250)
+		.unwrap();
+	let id = fixture.categorize(&transfer, "Boat payment", "-182.50");
+	let card = fixture.card(&id);
+	assert_eq!(
+		card.summary,
+		"Put the $182.50 payment to Boat Loan on February 3 in Boat payment. It will count as debt paydown."
+	);
+	assert_eq!(
+		card.counted_before.as_deref(),
+		Some("not counted in spending, debt paydown or savings until it has an envelope")
+	);
+	assert!(card.large.contains(&LARGE_KIND.to_owned()));
+	assert_eq!(
+		card.transaction.as_ref().unwrap().payee.as_deref(),
+		Some("Boat Loan"),
+		"the register shows a transfer by its other account"
+	);
+
+	let purchase = fixture.row("2027-02-10", -4_000, None);
+	let id = fixture.categorize(&purchase, "Groceries", "-40.00");
+	let card = fixture.card(&id);
+	assert!(
+		card.summary.starts_with("Put the $40.00 payment to Payee ")
+			&& card.summary.ends_with(" on February 10 in Groceries."),
+		"{}",
+		card.summary
+	);
+	assert_eq!(card.counted_before, None);
+	fixture.approve(&id, &card);
+	let id = fixture.categorize(&purchase, "Dining", "-40.00");
+	assert!(
+		fixture
+			.card(&id)
+			.summary
+			.ends_with(" on February 10 from Groceries to Dining.")
+	);
+}
+
+#[test]
+fn sc10_a_refused_or_decided_card_restates_what_was_asked_with_no_before_figure() {
+	let fixture = Fixture::february(0);
+	let (salary, groceries) = (
+		fixture.category_ref("Salary"),
+		fixture.category_ref("Groceries"),
+	);
+	let id = fixture.import(json!([
+		{ "id": "no", "op": "budget.set", "month": "2027-02", "category": salary, "amount": "5000.00", "reason": "Example." },
+		{ "id": "yes", "op": "budget.set", "month": "2027-02", "category": groceries, "amount": "450.00", "reason": "Example." },
+		{ "id": "lost", "op": "budget.set", "month": "2028-01", "category": { "name": "Gym" }, "amount": "10.00", "reason": "Example." },
+		{ "id": "later", "op": "account.create", "reason": "Example." }
+	]));
+	let cards = fixture.cards(&id);
+	assert_eq!(refused(&cards[0]), NO_INCOME_BUDGET);
+	assert_eq!(
+		cards[0].summary,
+		"Set what's budgeted for Salary in February to $5,000.00."
+	);
+	fixture.approve(&id, &cards[1]);
+	assert_eq!(
+		fixture.cards(&id)[1].summary,
+		"Set what's budgeted for Groceries in February to $450.00."
+	);
+	assert_eq!(
+		cards[2].summary,
+		"Set what's budgeted for “Gym” in January 2028 to $10.00."
+	);
+	assert_eq!(
+		cards[3].summary,
+		"This change asks for something Veritas can't read."
+	);
+	assert!(cards.iter().all(|card| card.reason == "Example."));
+}
+
+#[test]
+fn dismissing_all_leaves_decided_changes_alone_and_undoes_in_one_step() {
+	let fixture = Fixture::february(0);
+	let set = |id: &str, name: &str, amount: &str| json!({ "id": id, "op": "budget.set", "month": "2027-02", "category": fixture.category_ref(name), "amount": amount, "reason": "Example." });
+	let id = fixture.import(json!([
+		set("one", "Groceries", "450.00"),
+		set("two", "Dining", "80.00"),
+		set("three", "Rent", "900.00"),
+		{ "id": "unreadable", "op": "account.create", "reason": "Example." }
+	]));
+	fixture.approve(&id, &fixture.cards(&id)[0]);
+	let states = || -> Vec<ProposalChangeState> {
+		fixture.cards(&id).iter().map(|card| card.state).collect()
+	};
+	let (approved, waiting, dismissed) = (
+		ProposalChangeState::Approved,
+		ProposalChangeState::Pending,
+		ProposalChangeState::Rejected,
+	);
+
+	fixture.session.reject_waiting_changes(id.clone()).unwrap();
+	assert_eq!(states(), [approved, dismissed, dismissed, dismissed]);
+	assert_eq!(fixture.session.proposal_pending_changes().unwrap(), 0);
+
+	let undo = fixture.session.state().unwrap().undo_name;
+	fixture.session.reject_waiting_changes(id.clone()).unwrap();
+	assert_eq!(fixture.session.state().unwrap().undo_name, undo);
+
+	fixture.session.undo().unwrap();
+	assert_eq!(states(), [approved, waiting, waiting, waiting]);
 }

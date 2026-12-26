@@ -633,7 +633,7 @@ fn account(session: &Session) -> String {
 }
 
 #[test]
-fn categorizing_shows_the_kind_and_a_split_total_is_refused() {
+fn categorizing_says_what_it_files_and_a_split_total_is_refused() {
 	let scratch = Scratch::new("categorize");
 	let session = import(&scratch);
 	let (category, other) = two_envelopes(&session);
@@ -710,24 +710,15 @@ fn categorizing_shows_the_kind_and_a_split_total_is_refused() {
 	let shown = card(&session, &id, "t1");
 	assert_eq!(shown.status, ProposalCardStatus::Ready);
 	assert!(shown.stale.is_empty());
-	let category_figure = shown
-		.figures
-		.iter()
-		.find(|figure| figure.label == "Category")
-		.unwrap();
 	assert_eq!(
-		category_figure.before,
-		ProposalValue::Text {
-			text: "No category".to_owned()
-		}
+		shown.summary,
+		format!(
+			"Put the 42.50 payment to Corner Cafe on November 10 in {}.",
+			category.name
+		)
 	);
-	assert_eq!(
-		category_figure.after,
-		ProposalValue::Text {
-			text: category.name.clone()
-		}
-	);
-	assert!(shown.figures.iter().any(|figure| figure.label == "Kind"));
+	assert_eq!(shown.counted_before, None, "spending before and after");
+	assert!(shown.figures.iter().all(|figure| figure.label != "Kind"));
 	let transaction = shown.transaction.clone().unwrap();
 	assert_eq!(transaction.amount, -4_250);
 	assert_eq!(transaction.payee.as_deref(), Some("Corner Cafe"));

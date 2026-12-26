@@ -157,6 +157,7 @@ undo_names! {
 	ImportProposal => "Add Suggestion",
 	ApproveChange => "Approve Change",
 	RejectChange => "Dismiss Change",
+	RejectChanges => "Dismiss Suggestions",
 	RemoveProposal => "Remove Suggestion",
 
 	UpgradeToVeritasFeatures => "Upgrade to Veritas Features",

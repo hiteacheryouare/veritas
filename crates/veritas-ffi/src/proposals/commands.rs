@@ -360,6 +360,33 @@ pub(super) fn reject<B: Backend>(
 	})
 }
 
+pub(super) fn reject_waiting<B: Backend>(
+	session: &mut CoreSession<B>,
+	id: &ProposalId,
+) -> Result<ChangeSet, CoreError> {
+	let data = session.data()?;
+	let (_, parsed) = super::inbox::load(data, id)?;
+	let rows = parsed
+		.changes
+		.iter()
+		.map(|change| ProposalChangeKey {
+			proposal: id.clone(),
+			change: change.id.clone(),
+		})
+		.filter(|key| !data.ai_decisions.contains_key(key))
+		.map(|key| {
+			Row::AiDecision(AiDecisionRow {
+				key,
+				value: Some(ProposalDecision::Rejected),
+			})
+		})
+		.collect();
+	session.perform(&PlannedRows {
+		name: UndoName::RejectChanges,
+		rows,
+	})
+}
+
 pub(super) fn remove<B: Backend>(
 	session: &mut CoreSession<B>,
 	id: &ProposalId,

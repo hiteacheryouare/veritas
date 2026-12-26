@@ -5,6 +5,7 @@
 mod card;
 mod commands;
 mod inbox;
+mod summary;
 mod vocabulary;
 pub(crate) use vocabulary::vocabulary;
 
@@ -15,7 +16,7 @@ use veritas_domain::{CivilDate, CoreError, ProposalChangeKey, ProposalId};
 
 pub(crate) use inbox::pending_from_bridge;
 
-use crate::budget::civil_date;
+use crate::budget::{MoneyTone, civil_date};
 use crate::records::Change;
 use crate::rules::RuleDraft;
 use crate::session::Session;
@@ -127,6 +128,8 @@ pub struct ProposalFigure {
 	pub label: String,
 	pub before: ProposalValue,
 	pub after: ProposalValue,
+	/// v77. How `after` reads on screen, for an envelope's Available.
+	pub after_tone: Option<MoneyTone>,
 }
 
 /// v62. To Budget for one month, before and after (PROP-2.6).
@@ -135,15 +138,18 @@ pub struct ProposalToBudget {
 	pub month: Month,
 	pub before: i64,
 	pub after: i64,
+	/// v77.
+	pub after_tone: MoneyTone,
 }
 
 /// v62. The transaction a categorize card is about (PROP-3).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ProposalTransaction {
 	pub id: String,
-	pub date: String,
-	/// For a split line, its parent's date.
-	pub parent_date: Option<String>,
+	/// v77. "February 10", with the year when it isn't today's.
+	pub day: String,
+	/// As the register shows it: a transfer's is the other account, and a
+	/// split line with none has its parent's.
 	pub payee: Option<String>,
 	pub account: String,
 	pub amount: i64,
@@ -155,22 +161,27 @@ pub struct ProposalCard {
 	pub change_id: String,
 	/// The change's `op`, such as `budget.move`.
 	pub op: String,
+	/// v77. What approving does, in one sentence (PROP-9.1). A refused,
+	/// unsettled or decided change is restated as it was asked.
+	pub summary: String,
+	/// The AI's own words, word for word (PROP-9.7).
 	pub reason: String,
 	/// The month the change is in, when it has one (PROP-0).
 	pub month: Option<Month>,
 	pub state: ProposalChangeState,
 	pub status: ProposalCardStatus,
 	pub figures: Vec<ProposalFigure>,
-	/// Empty when no To Budget figure changes; `notes` then says so.
+	/// Only the months whose To Budget changes; `notes` says when none does.
 	pub to_budget: Vec<ProposalToBudget>,
-	/// Fixed lines from docs/finance/proposals.md, in order.
+	/// Fixed lines from docs/finance/proposals.md, in order, for Details
+	/// (PROP-9.5).
 	pub notes: Vec<String>,
 	/// Warnings that do not block (PROP-3.4).
 	pub warnings: Vec<String>,
 	/// `Changed since the AI looked: it saw {x}, now {y}.` lines. When any
 	/// is present, approving needs `applyAnyway` (PROP-4.3).
 	pub stale: Vec<String>,
-	/// Why this is a large change. Empty when it isn't (PROP-5).
+	/// Why this is a large change, for Details. Empty when it isn't (PROP-5).
 	pub large: Vec<String>,
 	/// False when the card shows figures but the change must not be applied.
 	pub approvable: bool,
@@ -178,6 +189,9 @@ pub struct ProposalCard {
 	/// `Matches {n} existing transactions. They are not changed.`
 	pub rule_matches: Option<String>,
 	pub transaction: Option<ProposalTransaction>,
+	/// v77. How the transaction counted before, when the change alters it
+	/// (PROP-9.6). `summary` has how it counts after.
+	pub counted_before: Option<String>,
 	/// Pass back to `approveProposalChange`: a different value at the click
 	/// means a figure moved since the card was shown (PROP-2.5).
 	pub fingerprint: String,
@@ -313,6 +327,14 @@ impl Session {
 	) -> Result<Change, FfiError> {
 		self.core
 			.call(|session| commands::reject(session, &key(&proposal_id, &change_id)))
+			.map(|changed| Change::from(&changed))
+	}
+
+	/// v77. Marks every change still waiting in a proposal rejected. One undo
+	/// step, "Dismiss Suggestions". With none waiting it writes nothing.
+	pub fn reject_waiting_changes(&self, proposal_id: String) -> Result<Change, FfiError> {
+		self.core
+			.call(|session| commands::reject_waiting(session, &pid(&proposal_id)))
 			.map(|changed| Change::from(&changed))
 	}
 
