@@ -447,8 +447,7 @@ private struct IdPicker: View {
 				ForEach(names.payees, id: \.id) { Text(names.payeeLabel($0)).tag(String?.some($0.id)) }
 			}
 		}
-		.labelsHidden()
-		.frame(maxWidth: 240, alignment: .leading)
+		.formPicker(upTo: 240)
 	}
 }
 

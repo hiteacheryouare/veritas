@@ -79,12 +79,11 @@ struct EnvelopeRowView: View {
 				NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
 			}
 			Spacer(minLength: 0)
-			// The multi-month name column is too narrow to keep room for it while it's hidden.
-			if !isMultiMonth || isHovered || isSelected {
+			// Names are often long, so the menu takes no room until it shows.
+			if isHovered || isSelected {
 				MoreMenu("More for \(envelope.name)", identifier: "envelope.\(envelope.id).more") {
 					menu(in: isMultiMonth ? screen.month : nil)
 				}
-				.opacity(isHovered || isSelected ? 1 : 0)
 			}
 		}
 	}

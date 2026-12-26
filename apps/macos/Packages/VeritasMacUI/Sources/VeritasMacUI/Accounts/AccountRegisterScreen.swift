@@ -684,15 +684,19 @@ struct BalanceGraph: View {
 	/// changes exactly where the balance crosses zero. Lines take the 3:1 chart
 	/// shade of each fill; the area under them keeps the fill, faint.
 	static func split(_ stop: Double, above: Color, below: Color) -> LinearGradient {
-		LinearGradient(
-			stops: [.init(color: above, location: 0), .init(color: above, location: stop), .init(color: below, location: stop), .init(color: below, location: 1)],
+		let start = stop <= 0 ? below : above
+		let end = stop >= 1 ? above : below
+		return LinearGradient(
+			stops: [.init(color: start, location: 0), .init(color: start, location: stop), .init(color: end, location: stop), .init(color: end, location: 1)],
 			startPoint: .top, endPoint: .bottom
 		)
 	}
 
-	/// "+101.4%": the core's fraction, with its sign.
+	/// "+101.4%": the core's fraction, with its sign. One that rounds to nothing has none.
 	static func change(_ fraction: Double) -> String {
-		(fraction > 0 ? "+" : "") + fraction.formatted(.percent.precision(.fractionLength(1)))
+		let percent = abs(fraction).formatted(.percent.precision(.fractionLength(1)))
+		guard percent != 0.0.formatted(.percent.precision(.fractionLength(1))) else { return percent }
+		return fraction.formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always()))
 	}
 }
 

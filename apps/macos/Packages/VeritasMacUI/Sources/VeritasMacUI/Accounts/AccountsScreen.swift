@@ -7,6 +7,7 @@ import VeritasKit
 /// on budget, off budget, then closed.
 struct AccountsScreen: View {
 	static let figureMinimum: CGFloat = 110
+	private static let menuWidth: CGFloat = 40
 
 	@Bindable var workspace: WorkspaceModel
 	@State private var model: AccountsModel
@@ -146,7 +147,7 @@ struct AccountsScreen: View {
 						}
 						.padding(.horizontal, Spacing.s4)
 						Color.clear
-							.frame(width: Size.controlSmall)
+							.frame(width: Self.menuWidth)
 							.padding(.trailing, Spacing.s2)
 					}
 					.frame(height: 26)
@@ -165,7 +166,7 @@ struct AccountsScreen: View {
 								workspace.go(to: .account(id: account.id), arrival: .drill)
 							}
 							MoreMenu("More for \(account.name)", identifier: "account.\(account.id).more") { menu(account) }
-								.frame(width: Size.controlSmall)
+								.frame(width: Self.menuWidth)
 								.padding(.trailing, Spacing.s2)
 						}
 						.contextMenu { menu(account) }
@@ -334,8 +335,7 @@ private struct NewAccountSheet: View {
 						Picker("Type", selection: $kind) {
 							ForEach(NewAccountKind.allCases, id: \.self) { Text($0.title).tag($0) }
 						}
-						.labelsHidden()
-						.frame(width: 200)
+						.formPicker()
 					}
 					Divider()
 					LabeledRow(kind.isOwed ? "Owed today" : "Balance today") {
@@ -469,7 +469,7 @@ struct CloseAccountSheet: View {
 						AccountMenuLabel(name: other.name, shown: identities.shown(forAccount: other.id, name: other.name), account: other.id).tag(String?.some(other.id))
 					}
 				}
-				.labelsHidden()
+				.formPicker(upTo: 360)
 				.accessibilityIdentifier("closeAccount.destination")
 				if model.closingNeedsCategory(account.id, into: destination) {
 					LabeledRow("Envelope") {

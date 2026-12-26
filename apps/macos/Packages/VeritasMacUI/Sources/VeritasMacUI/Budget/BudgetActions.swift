@@ -84,8 +84,7 @@ struct EnvelopePicker: View {
 				Text("\(envelope.name)  \(format.amount(envelope.available))").tag(String?.some(envelope.id))
 			}
 		}
-		.labelsHidden()
-		.frame(width: 240)
+		.formPicker()
 		.accessibilityIdentifier("moveBudget.\(title.lowercased())")
 	}
 }
