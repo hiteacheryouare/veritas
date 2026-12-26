@@ -500,11 +500,7 @@ fn d73_crossover_card_matches_actual() {
 			stored("safeWithdrawalRate").unwrap_or(0.04),
 			"{id}"
 		);
-		assert_eq!(
-			ours.annual_return,
-			stored("estimatedReturn").or(ours.historical_return),
-			"{id}"
-		);
+		assert_eq!(ours.estimated_return, stored("estimatedReturn"), "{id}");
 	}
 	let Some(theirs) = theirs("all-features", &cases, "0") else {
 		return;

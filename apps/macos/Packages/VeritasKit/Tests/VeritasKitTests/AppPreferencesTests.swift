@@ -103,6 +103,15 @@ struct AppPreferencesTests {
 		#expect(MonthSpan.year.period(endingIn: march, current: year, fiscalStart: 7) == year)
 	}
 
+	@Test func aPastYearStartsAtTheLastOneThatsOver() {
+		let december = Month(year: 2026, month: 12)
+		#expect(DatePreferences.lastFullYear(in: december, startMonth: 1) == 2025)
+		#expect(DatePreferences.lastFullYear(in: december, startMonth: 7) == 2026, "July 2025 to June 2026 is over")
+		#expect(DatePreferences.lastFullYear(in: Month(year: 2026, month: 6), startMonth: 7) == 2025, "June is still in its year")
+		#expect(DatePreferences.yearName(2026, startMonth: 7) == "FY 2026")
+		#expect(DatePreferences.yearName(2026, startMonth: 1) == "2026")
+	}
+
 	@Test func fiscalQuartersCountFromTheFiscalYearsFirstMonth() {
 		let august = Month(year: 2026, month: 8)
 		let quarter = SankeySpan.quarter.period(containing: august, current: ReportPeriod(first: august, last: august), fiscalStart: 7)

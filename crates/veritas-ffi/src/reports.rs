@@ -7,7 +7,9 @@ use std::sync::Arc;
 use veritas_domain::{
 	AccountGroupId, BudgetData, CategoryId, CivilDate, CoreError, Money, TransactionId, YearMonth,
 };
-use veritas_reports::{self as reports, CategoryLabels, Classification, NodeKind, Period};
+use veritas_reports::{
+	self as reports, CategoryLabels, Classification, Decision, NodeKind, Period,
+};
 use veritas_session::Backend;
 use veritas_session::register::{self, Filter, Scope};
 
@@ -298,6 +300,10 @@ pub struct ReportTransaction {
 	/// v63, VAL-5.4: derived from a stated value; `payee` reads "Value update".
 	#[uniffi(default = false)]
 	pub value_update: bool,
+	/// v80, RC-4.2: whether an envelope can say what this row was for. Not on
+	/// a transfer between two budget accounts, nor off the budget.
+	#[uniffi(default = true)]
+	pub takes_envelope: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -807,6 +813,7 @@ pub(crate) fn report_transactions(
 					.and_then(|payee| payee.transfer_account.as_ref())
 					.map(ToString::to_string),
 				value_update,
+				takes_envelope: row.on_budget && row.decision != Decision::OnBudgetTransfer,
 			})
 		})
 		.collect()

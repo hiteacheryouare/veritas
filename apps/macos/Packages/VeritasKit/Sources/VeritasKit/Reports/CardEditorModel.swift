@@ -25,7 +25,7 @@ public extension CardPeriod {
 		case .month: .month(month: thisMonth.adding(months: -1))
 		case .lastMonths: .lastMonths(count: 3)
 		case .thisYear: .thisYear
-		case .year: .year(year: thisMonth.year - 1)
+		case .year: .year(year: DatePreferences.lastFullYear(in: thisMonth))
 		}
 	}
 }

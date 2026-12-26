@@ -40,7 +40,7 @@ struct OwnCardBody: View {
 			let lines = CardNote.all(card, desk: desk, format: format)
 			CardFit { density in
 				CardLead(amount: card.total.amount, spokenLabel: ReportCardWords.total, size: leadSize, format: format, action: desk?.opening(ReportCardWords.total, card.total.count, card.drill(.total)))
-				if density.showsDates { CardDatesLine(dates: card.dates, change: card.change, format: format) }
+				if density.showsDates { CardDatesLine(dates: card.dates, change: card.change, format: format, compared: desk?.opening(ReportCardWords.total, card.change, .total)) }
 				if density.showsChart { PartsBar(parts: parts) }
 				VStack(spacing: Spacing.s1) {
 					ForEach(parts) { part in
@@ -65,7 +65,7 @@ struct OwnCardBody: View {
 			let lines = CardNote.all(card, desk: desk, format: format)
 			CardFit { density in
 				CardLead(amount: card.netProfit.amount, spokenLabel: ReportCardWords.netProfit, size: leadSize, format: format, action: desk?.opening(ReportCardWords.netProfit, card.netProfit.count, card.drill(.netProfit)))
-				if density.showsDates { CardDatesLine(dates: card.dates, change: card.change, format: format, judged: true) }
+				if density.showsDates { CardDatesLine(dates: card.dates, change: card.change, format: format, judged: true, compared: desk?.opening(ReportCardWords.netProfit, card.change, .netProfit)) }
 				IncomeAndExpenses(card: card, format: format, showsBars: density.showsChart, desk: desk)
 				if density.showsDates {
 					Spacer(minLength: 0).frame(maxHeight: Spacing.s7)
@@ -115,7 +115,7 @@ struct OwnCardBody: View {
 	private func paydownLead(_ card: DebtPaydownCard) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			CardLead(amount: card.paydown.amount, spokenLabel: ReportCardWords.debtPaydown, size: leadSize, format: format, action: desk?.opening(ReportCardWords.debtPaydown, card.paydown.count, card.drill(.debtPaydown)))
-			CardDatesLine(dates: card.dates, change: card.change, format: format)
+			CardDatesLine(dates: card.dates, change: card.change, format: format, compared: desk?.opening(ReportCardWords.debtPaydown, card.change, .debtPaydown))
 		}
 	}
 
@@ -288,33 +288,45 @@ struct CardLead: View {
 	}
 }
 
-/// "+83.10 from Nov 1 to 26 · Dec 1 to 26" as two short lines. More income is
-/// good and less is bad; nothing else is judged (RC-1.5).
+/// "Dec 1 to 26", then "+83.10 against Nov 1 to 26".
 struct CardDatesLine: View {
 	let dates: CardDates
 	let change: CardChange?
 	let format: MoneyFormat
 	var judged = false
-
-	private var ink: Color {
-		guard judged, let change, change.amount != 0 else { return .textSecondary }
-		return .tone(change.amount > 0 ? .success : .danger, .ink)
-	}
+	var compared: (() -> Void)?
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s0) {
 			Text(ReportCardWords.dates(dates))
+				.font(.text(.body))
 				.foregroundStyle(.textSecondary)
-			if let change {
-				Text(ReportCardWords.change(change, format: format))
-					.foregroundStyle(ink)
-			}
+				.accessibilityIdentifier("ownCard.dates")
+			ChangeLine(change: change, format: format, judged: judged, action: compared)
 		}
-		.font(.text(.body))
 		.lineLimit(1)
 		.minimumScaleFactor(0.85)
-		.accessibilityElement(children: .combine)
-		.accessibilityIdentifier("ownCard.dates")
+		.fixedSize(horizontal: false, vertical: true)
+	}
+}
+
+/// "+83.10 against Nov 1 to 26", which opens those dates. More income is good
+/// and less is bad; nothing else is judged (RC-1.5).
+struct ChangeLine: View {
+	let change: CardChange?
+	let format: MoneyFormat
+	var judged = false
+	var action: (() -> Void)?
+
+	var body: some View {
+		if let change {
+			FigureLink(action: action) {
+				Text(ReportCardWords.change(change, format: format))
+					.font(.text(.body))
+					.foregroundStyle(judged && change.amount != 0 ? Color.tone(change.amount > 0 ? .success : .danger, .ink) : .textSecondary)
+			}
+			.accessibilityIdentifier("ownCard.change")
+		}
 	}
 }
 

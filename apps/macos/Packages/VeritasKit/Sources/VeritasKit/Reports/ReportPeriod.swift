@@ -181,7 +181,7 @@ public enum SankeySpan: String, CaseIterable, Hashable, Sendable {
 	/// fiscal year, named for the year it ends in.
 	public func title(of period: ReportPeriod, fiscalStart: Int = DatePreferences.fiscalYearStart) -> String {
 		let year = DatePreferences.fiscalYear(containing: period.first, startMonth: fiscalStart)
-		let name = fiscalStart == 1 ? "\(year.last.year)" : "FY \(year.last.year)"
+		let name = DatePreferences.yearName(year.last.year, startMonth: fiscalStart)
 		return switch self {
 		case .quarter: "Q\(year.first.months(through: period.first) / 3 + 1) \(name)"
 		case .year: name

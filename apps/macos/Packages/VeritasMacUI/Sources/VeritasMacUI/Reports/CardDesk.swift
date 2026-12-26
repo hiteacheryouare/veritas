@@ -33,6 +33,15 @@ final class CardDesk {
 		return { [weak self] in self?.show(title, drill) }
 	}
 
+	/// The figure it's compared with, over its own dates (RC-1.6).
+	func opening(_ title: String, _ change: CardChange?, _ line: NetProfitLine) -> (() -> Void)? {
+		change.flatMap { opening(title, $0.before.count, .netProfit(first: $0.first, last: $0.last, line: line, category: nil)) }
+	}
+
+	func opening(_ title: String, _ change: CardChange?, _ line: CardLine) -> (() -> Void)? {
+		change.flatMap { opening(title, $0.before.count, .card(first: $0.first, last: $0.last, line: line)) }
+	}
+
 	func show(_ title: String, _ drill: ReportDrill) {
 		drilldown = DrilldownModel(workspace: workspace, title: title, caption: Self.dates(of: drill), drill: drill)
 	}

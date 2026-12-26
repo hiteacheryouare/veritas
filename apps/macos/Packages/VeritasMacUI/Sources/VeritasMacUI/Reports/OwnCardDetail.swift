@@ -32,6 +32,7 @@ struct OwnCardDetail: View {
 				}
 			}
 			.task(id: workspace.changeCount) { await model.load() }
+			.onFiscalYearChange { await model.load() }
 			.containerIdentifier("cardReport")
 	}
 
@@ -41,10 +42,8 @@ struct OwnCardDetail: View {
 		switch model.card.content {
 		case .moneyWent(let card):
 			PageScaffold(explainer: about) {
-				PageSummary(title, .lead(
-					figure(ReportCardWords.total, card.total, card.drill(.total)),
-					context: context(card.dates, card.change)
-				)) {
+				PageSummary(title, .lead(figure(ReportCardWords.total, card.total, card.drill(.total)), context: ReportCardWords.dates(card.dates))) {
+					ChangeLine(change: card.change, format: format, action: desk.opening(ReportCardWords.total, card.change, .total))
 					let parts = MoneyPart.all(card, desk: desk)
 					PartsBar(parts: parts)
 					VStack(spacing: Spacing.s1) {
@@ -69,8 +68,10 @@ struct OwnCardDetail: View {
 						figure(ReportCardWords.income, card.income, card.drill(.income)),
 						figure(ReportCardWords.expenses, card.expenses, card.drill(.expenses))
 					],
-					context: context(card.dates, card.change)
-				))
+					context: ReportCardWords.dates(card.dates)
+				)) {
+					ChangeLine(change: card.change, format: format, judged: true, action: desk.opening(ReportCardWords.netProfit, card.change, .netProfit))
+				}
 			} sections: {
 				if card.empty {
 					Text(ReportCardWords.empty(card).text).foregroundStyle(.textSecondary)
@@ -91,8 +92,10 @@ struct OwnCardDetail: View {
 				PageSummary(title, .lead(
 					figure(ReportCardWords.debtPaydown, card.paydown, card.drill(.debtPaydown)),
 					supporting: [SummaryFigure(id: "cardReport.owed", label: ReportCardWords.owed, value: .figure(format.amount(card.owed)), note: card.owedChange.map { ReportCardWords.owedChange($0, format: format) })],
-					context: context(card.dates, card.change)
-				))
+					context: ReportCardWords.dates(card.dates)
+				)) {
+					ChangeLine(change: card.change, format: format, action: desk.opening(ReportCardWords.debtPaydown, card.change, .debtPaydown))
+				}
 			} sections: {
 				if card.empty {
 					Text(ReportCardWords.noLoans.text).foregroundStyle(.textSecondary)
@@ -124,10 +127,6 @@ struct OwnCardDetail: View {
 
 	private func figure(_ label: String, _ figure: CardFigure, _ drill: ReportDrill) -> SummaryFigure {
 		SummaryFigure(id: "cardReport.\(label)", label: label, value: .figure(format.amount(figure.amount)), action: desk.opening(label, figure.count, drill))
-	}
-
-	private func context(_ dates: CardDates, _ change: CardChange?) -> String {
-		[ReportCardWords.dates(dates), change.map { ReportCardWords.change($0, format: format) }].compactMap(\.self).joined(separator: " · ")
 	}
 
 	@ViewBuilder private func envelopes(_ title: String, _ rows: [CardEnvelope], drill: @escaping (DrillCategory) -> ReportDrill) -> some View {

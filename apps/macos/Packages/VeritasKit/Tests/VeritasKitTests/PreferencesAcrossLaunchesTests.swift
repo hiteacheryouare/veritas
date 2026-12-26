@@ -286,6 +286,8 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			let page = try XCTUnwrap(read)
 			let lastYear = try XCTUnwrap(page.rows.first { $0.date.hasPrefix("2025-") })
 			let thisYear = try XCTUnwrap(page.rows.first { $0.date.hasPrefix("2026-") })
+			XCTAssertEqual(ReportCardWords.dates("2026-12-01", "2026-12-10", today: "2027-01-10"), "01/12/2026 to 10/12/2026")
+			XCTAssertEqual(ReportCardWords.dates("2026-12-01", "2026-12-10", today: "2026-12-26"), "01/12 to 10/12")
 			XCTAssertEqual(lastYear.shortDate(thisYear: 2026), Self.dayMonthYear(lastYear.date, withYear: true))
 			XCTAssertEqual(thisYear.shortDate(thisYear: 2026), Self.dayMonthYear(thisYear.date, withYear: false))
 			XCTAssertEqual(BillWords.day("2026-11-20", today: "2026-11-16"), "20/11")

@@ -629,10 +629,10 @@ struct OwnersEquityLinesTests {
 		func document(_ unexplained: Int64?) -> StatementDocument {
 			StatementDocument(kind: .ownersEquity, entity: "Home", basis: "January 2026", lines: [], unexplained: unexplained)
 		}
-		#expect(document(1_000).notice(format: format) == "The lines above are $10.00 short of closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap.")
-		#expect(document(-1_000).notice(format: format) == "The lines above are $10.00 over closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap.")
+		#expect(document(1_000).notice(format: format) == "The lines above are $10.00 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(-1_000).notice(format: format) == "The lines above are $10.00 over closing equity. Budget › Check Budget for Problems… may turn up the cause.")
 		#expect(document(nil).notice(format: format) == nil)
-		#expect(document(-50_050).notice(format: .yen) == "The lines above are ¥501 over closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap.")
+		#expect(document(-50_050).notice(format: .yen) == "The lines above are ¥501 over closing equity. Budget › Check Budget for Problems… may turn up the cause.")
 	}
 
 	/// CLS-12.24: with decimals hidden the gap rounds up, on a 2-place currency as on a 0-place one.
@@ -641,11 +641,11 @@ struct OwnersEquityLinesTests {
 			StatementDocument(kind: .ownersEquity, entity: "Home", basis: "January 2026", lines: [], unexplained: unexplained)
 		}
 		let hidden = MoneyFormat(hidesDecimals: true)
-		#expect(document(101).notice(format: hidden) == "The lines above are $2 short of closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap.")
-		#expect(document(-101).notice(format: hidden) == "The lines above are $2 over closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap.")
-		#expect(document(100).notice(format: hidden) == "The lines above are $1 short of closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap.")
-		#expect(document(1).notice(format: hidden) == "The lines above are $1 short of closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap.", "never $0")
-		#expect(document(101).notice(format: MoneyFormat()) == "The lines above are $1.01 short of closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap.")
-		#expect(document(49).notice(format: .yen) == "The lines above are ¥1 short of closing equity. Choose Budget › Check Budget for Problems… to find the transactions behind the gap.")
+		#expect(document(101).notice(format: hidden) == "The lines above are $2 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(-101).notice(format: hidden) == "The lines above are $2 over closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(100).notice(format: hidden) == "The lines above are $1 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(1).notice(format: hidden) == "The lines above are $1 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.", "never $0")
+		#expect(document(101).notice(format: MoneyFormat()) == "The lines above are $1.01 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(49).notice(format: .yen) == "The lines above are ¥1 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
 	}
 }

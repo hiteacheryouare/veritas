@@ -37,7 +37,7 @@ struct StatementsScreen: View {
 						}
 					}
 					.frame(width: PaperMetrics.width)
-					.frame(maxWidth: .infinity)
+					.frame(minWidth: 0, maxWidth: .infinity)
 				}
 			}
 		}

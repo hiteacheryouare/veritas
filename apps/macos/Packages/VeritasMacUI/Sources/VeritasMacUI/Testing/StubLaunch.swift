@@ -745,6 +745,13 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			var filed = draft
 			filed.categoryId = try await envelopeID(envelope)
 			try await apply(transactionID.map { .editTransaction(transactionId: $0, transaction: filed) } ?? .addTransaction(transaction: filed))
+		case .fileTransaction(let id, let envelope):
+			let row = try accountStore.registerRow(id)
+			let filed = TransactionDraft(
+				id: nil, accountId: row.accountId, date: row.date, amount: row.amount, payeeId: row.payeeId, payeeName: nil,
+				categoryId: try await envelopeID(envelope), notes: row.notes, cleared: row.cleared, splits: []
+			)
+			try await apply(.editTransaction(transactionId: id, transaction: filed))
 		default:
 			if try !accountStore.perform(command) { try budget.perform(command, kinds: accountStore.kind(of:)) }
 		}
@@ -753,6 +760,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	/// The stub has no hidden or archived envelope of any kind, so a revive is refused as the core would refuse it.
 	private func envelopeID(_ change: EnvelopeChange) async throws -> String {
 		switch change {
+		case .existing(let categoryID):
+			return categoryID
 		case .setKind(let categoryID, let kind):
 			try await setCategoryKind(categoryID, kind: kind)
 			return categoryID

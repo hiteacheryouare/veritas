@@ -17,7 +17,7 @@ public final class PaymentFixModel: Identifiable {
 	public private(set) var failure: LoadFailure?
 	public private(set) var problem: String?
 	public private(set) var isSaving = false
-	/// The payment as the register holds it, which the save writes back whole.
+	/// The payment as the register holds it, for its own editor.
 	public private(set) var row: RegisterRow?
 
 	@ObservationIgnored let workspace: WorkspaceModel
@@ -37,7 +37,10 @@ public final class PaymentFixModel: Identifiable {
 	public var isLast: Bool { index >= (payments?.count ?? 0) - 1 }
 	/// A line of a split is changed in its transaction, beside the other lines.
 	public var isSplitLine: Bool { payment?.parentId != nil }
-	public var canSave: Bool { row != nil && !isSplitLine && purpose.isAnswered && !isSaving }
+	/// No envelope can say what this one was for, so it opens instead: a split's line, or
+	/// a transfer between two budget accounts whose sides don't match.
+	public var needsTransaction: Bool { isSplitLine || payment?.takesEnvelope == false }
+	public var canSave: Bool { row != nil && !needsTransaction && purpose.isAnswered && !isSaving }
 
 	public func load() async {
 		let drill = drill
@@ -71,7 +74,6 @@ public final class PaymentFixModel: Identifiable {
 		}
 	}
 
-	/// The transaction a split's line belongs to, for its own editor.
 	public func editor() -> TransactionEditorModel? {
 		row.map { TransactionEditorModel(workspace: workspace, accountID: $0.accountId, editing: $0) }
 	}
@@ -81,11 +83,7 @@ public final class PaymentFixModel: Identifiable {
 		guard canSave, let row else { return false }
 		isSaving = true
 		defer { isSaving = false }
-		let draft = TransactionDraft(
-			id: nil, accountId: row.accountId, date: row.date, amount: row.amount, payeeId: row.payeeId, payeeName: nil,
-			categoryId: nil, notes: row.notes, cleared: row.cleared, splits: []
-		)
-		guard await workspace.perform(purpose.command(saving: draft, editing: row.id), inline: { problem = $0 }) else { return false }
+		guard let filing = purpose.filing(row.id), await workspace.perform(filing, inline: { problem = $0 }) else { return false }
 		return await !advance()
 	}
 

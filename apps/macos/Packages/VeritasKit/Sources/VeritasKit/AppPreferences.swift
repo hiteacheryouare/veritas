@@ -428,6 +428,16 @@ public enum DatePreferences {
 		return start > 1 && parts[1] >= start ? parts[0] + 1 : parts[0]
 	}
 
+	/// The latest fiscal year that's over in `month`, by the year it ends in.
+	public static func lastFullYear(in month: Month, startMonth: Int = fiscalYearStart) -> Int32 {
+		fiscalYear(containing: month, startMonth: startMonth).last.year - 1
+	}
+
+	/// "2026" on a calendar year, "FY 2026" on a fiscal year, named for the year it ends in.
+	public static func yearName(_ year: Int32, startMonth: Int = fiscalYearStart) -> String {
+		startMonth == 1 ? "\(year)" : "FY \(year)"
+	}
+
 	public static func monthName(_ month: Int) -> String {
 		let names = Calendar(identifier: .gregorian).standaloneMonthSymbols
 		return names.indices.contains(month - 1) ? names[month - 1] : ""

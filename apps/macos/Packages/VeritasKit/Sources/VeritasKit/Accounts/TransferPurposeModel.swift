@@ -217,6 +217,11 @@ public final class TransferPurposeModel {
 		return nil
 	}
 
+	/// The answer for a payment that's already there, which gets its envelope and nothing else (RC-4.2).
+	func filing(_ transactionID: String) -> Command? {
+		(envelopeChange ?? categoryID.map { .existing(categoryId: $0) }).map { .fileTransaction(transactionId: transactionID, envelope: $0) }
+	}
+
 	/// Saves the on-budget side under the answer's envelope as one command,
 	/// so a refused save writes nothing and one undo takes back both.
 	func command(saving draft: TransactionDraft, editing transactionID: String?) -> Command {

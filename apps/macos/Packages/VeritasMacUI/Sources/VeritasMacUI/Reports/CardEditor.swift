@@ -315,7 +315,8 @@ struct CardEditor: View {
 					.accessibilityIdentifier("cardEditor.period.count")
 				case .year(let year):
 					Picker(ReportCardWords.year, selection: Binding(get: { year }, set: { model.config.period = .year(year: $0) })) {
-						ForEach((min(thisMonth.year - 10, year)...max(thisMonth.year - 1, year)).reversed(), id: \.self) { Text(String($0)).tag($0) }
+						let latest = DatePreferences.lastFullYear(in: thisMonth)
+						ForEach((min(latest - 9, year)...max(latest, year)).reversed(), id: \.self) { Text(DatePreferences.yearName($0)).tag($0) }
 					}
 					.accessibilityIdentifier("cardEditor.period.year")
 				case .thisMonth, .thisYear:

@@ -203,7 +203,8 @@ pub struct BillsMonthCard {
 pub struct GoalsProgressCard {
 	pub goals: Vec<GoalSummary>,
 	pub added_this_month: i64,
-	/// The goals with a pace, and how many of them get there in time.
+	/// The goals with a date and enough history to judge (RC-9.2), and how many
+	/// of them get there in time.
 	pub dated: u32,
 	pub on_track: u32,
 }
@@ -582,7 +583,11 @@ fn goals(inputs: &OwnCardInputs) -> Result<GoalsProgressCard, CoreError> {
 			.category(month, &view.goal.category)
 			.map_or(Money::ZERO, |cell| cell.budgeted)
 	}))?;
-	let paces = || open.iter().filter_map(|view| view.pace.as_ref());
+	let paces = || {
+		open.iter()
+			.filter_map(|view| view.pace.as_ref())
+			.filter(|pace| !matches!(pace, CorePace::NoHistory { .. }))
+	};
 	Ok(GoalsProgressCard {
 		added_this_month: added.minor(),
 		dated: paces().count() as u32,

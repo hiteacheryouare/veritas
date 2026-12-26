@@ -69,6 +69,7 @@ struct DashboardScreen: View {
 			ConfirmButton(ReportCardWords.remove, role: .destructive) { guard !RepeatClick.isNow else { return }; Task { await model.remove(card) } }
 		}
 		.task(id: workspace.changeCount) { await load() }
+		.onFiscalYearChange { await model.load() }
 		.onChange(of: model.sheet?.id) {
 			if let openedID, model.sheet?.cards.contains(where: { $0.id == openedID }) != true { self.openedID = nil }
 		}

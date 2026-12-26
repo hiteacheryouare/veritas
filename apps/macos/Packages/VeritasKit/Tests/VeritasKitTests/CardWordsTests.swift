@@ -106,11 +106,11 @@ struct CardWordsTests {
 	}
 
 	@Test func balanceForecastFootersFollowActualsWordsAndST1010() {
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 3, filtered: false) == "3 bill dates included")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 1, filtered: false) == "1 bill date included")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 2, filtered: true) == "2 bill dates included (filtered running total)")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: false) == "No bills due in this range")
-		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: true) == "Filtered running total only, with no bills due in this range")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 3, filtered: false) == "3 scheduled dates included")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 1, filtered: false) == "1 scheduled date included")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 2, filtered: true) == "2 scheduled dates included (filtered running total)")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: false) == "Nothing scheduled in this range")
+		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 0, filtered: true) == "Filtered running total only, with nothing scheduled in this range")
 		#expect(CardWords.forecastFooter(source: .trackingBudget, scheduled: 4, filtered: false) == "Budgeted income and expenses included")
 		#expect(CardWords.endingBalance == "Ending balance" && CardWords.lowestBalance == "Lowest balance")
 	}
@@ -146,7 +146,7 @@ struct CardWordsTests {
 		#expect(CardWords.internalTransfers(1) == "1 transfer date between the included accounts cancels out.")
 		#expect(CardWords.internalTransfers(2) == "2 transfer dates between the included accounts cancel out.")
 		#expect(CardWords.contributorsHeading == "What makes up this balance?")
-		#expect(CardWords.contributorsNote == "Bills follow this report's range and filters, and clicking one opens it. A bill date that's already been entered counts once, under entered transactions, and transfers between the included accounts cancel out.")
+		#expect(CardWords.contributorsNote == "Bills, paychecks and scheduled transactions follow this report's range and filters, and clicking one opens it. A date that's already been entered counts once, under entered transactions, and transfers between the included accounts cancel out.")
 	}
 
 	@Test func theLineEditorWordsAreActuals() {
@@ -184,12 +184,32 @@ struct CardWordsTests {
 		#expect(CardWords.spending(filtered: true) == "Selected rows")
 	}
 
+	@Test func twoMonthsInDifferentYearsBothSayTheirYear() {
+		let format = MoneyFormat(currencySymbol: "")
+		let january = Month(year: 2027, month: 1), december = Month(year: 2026, month: 12), lastDecember = Month(year: 2025, month: 12)
+		for (compare, compareTo) in [(january, december), (december, lastDecember)] {
+			let lines = CardWords.spendingLines(mode: .singleMonth, compare: compare, compareTo: compareTo)
+			#expect(lines.month == ReportPeriod.monthYear(compare) && lines.comparison == ReportPeriod.monthYear(compareTo))
+			let words = CardWords.comparison(-8_400, mode: .singleMonth, compare: compare, compareTo: compareTo, averageFirst: nil, averageLast: nil, format: format)
+			#expect(words == "84.00 less than \(ReportPeriod.monthYear(compareTo))")
+		}
+		let lines = CardWords.spendingLines(mode: .singleMonth, compare: december, compareTo: Month(year: 2026, month: 11))
+		#expect(lines == ("December", "November"))
+	}
+
+	@Test func datesInAnotherYearSayTheYear() {
+		let january = "2027-01-10"
+		#expect(ReportCardWords.dates("2026-12-01", "2026-12-10", today: january).contains("2026"))
+		#expect(ReportCardWords.dates("2026-12-10", "2026-12-10", today: january).contains("2026"))
+		#expect(!ReportCardWords.dates("2027-01-01", "2027-01-10", today: january).contains("2027"))
+	}
+
 	@Test func theSpendingComparisonSaysMoreLessOrSame() {
 		// Fred on M8 (ST-10.10): a size, more or less, and what it is compared with.
 		let format = MoneyFormat(currencySymbol: "")
 		let october = Month(year: 2026, month: 10)
 		func line(_ difference: Int64, _ mode: SpendingCardMode) -> String {
-			CardWords.comparison(difference, mode: mode, compareTo: october, averageFirst: Month(year: 2026, month: 8), averageLast: october, format: format)
+			CardWords.comparison(difference, mode: mode, compare: Month(year: 2026, month: 11), compareTo: october, averageFirst: Month(year: 2026, month: 8), averageLast: october, format: format)
 		}
 		#expect(line(150_000 - 438_784, .singleMonth) == "2,887.84 less than October")
 		#expect(line(12_500, .singleMonth) == "125.00 more than October")

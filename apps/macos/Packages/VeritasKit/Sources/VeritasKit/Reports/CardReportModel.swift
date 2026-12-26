@@ -29,7 +29,7 @@ public final class CardReportModel {
 
 	/// The usual periods, with the card's own first when it isn't one of them.
 	public var periods: [CardPeriod] {
-		let usual: [CardPeriod] = [.thisMonth, .month(month: thisMonth.adding(months: -1)), .lastMonths(count: 3), .lastMonths(count: 12), .thisYear, .year(year: thisMonth.year - 1)]
+		let usual: [CardPeriod] = [.thisMonth, .month(month: thisMonth.adding(months: -1)), .lastMonths(count: 3), .lastMonths(count: 12), .thisYear, .year(year: DatePreferences.lastFullYear(in: thisMonth))]
 		return usual.contains(own) ? usual : [own] + usual
 	}
 

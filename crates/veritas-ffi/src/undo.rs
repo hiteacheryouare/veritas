@@ -117,6 +117,7 @@ impl Command {
 				transaction_id: Some(_),
 				..
 			} => UndoName::EditTransaction,
+			Command::FileTransaction { .. } => UndoName::EditTransaction,
 			Command::DeleteTransaction { .. } => UndoName::DeleteTransaction,
 			Command::DeleteTransactions { .. } => UndoName::DeleteTransactions,
 			Command::DuplicateTransaction { .. } => UndoName::DuplicateTransaction,

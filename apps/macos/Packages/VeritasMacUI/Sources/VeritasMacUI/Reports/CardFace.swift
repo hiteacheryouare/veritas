@@ -24,8 +24,8 @@ struct WidgetLead {
 		case .cashFlow(_, _, _, let change):
 			label = CardWords.moneyInLessOut
 			text = ReportCardWords.signed(change, format: format)
-		case .spending(let mode, _, let compareTo, let averageFirst, let averageLast, _, _, let difference):
-			label = CardWords.comparison(difference, mode: mode, compareTo: compareTo, averageFirst: averageFirst, averageLast: averageLast, format: format)
+		case .spending(let mode, let compare, let compareTo, let averageFirst, let averageLast, _, _, let difference):
+			label = CardWords.comparison(difference, mode: mode, compare: compare, compareTo: compareTo, averageFirst: averageFirst, averageLast: averageLast, format: format)
 			text = ReportCardWords.signed(difference, format: format)
 			color = Self.spendingInk(difference)
 		case .balanceForecast(_, _, _, _, true, let points, let low, _, _, _, _, let lines, _) where lines.isEmpty:

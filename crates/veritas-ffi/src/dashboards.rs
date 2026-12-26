@@ -829,10 +829,10 @@ pub enum WidgetView {
 		last_known_monthly_income: f64,
 		last_known_monthly_expenses: f64,
 		historical_return: Option<f64>,
-		/// The rates the projection uses, as fractions a year. A card with no
-		/// return of its own uses the history's.
+		/// The card's own rates, as fractions a year. With no return of its own
+		/// the projection grows at `historical_return`.
 		withdrawal_rate: f64,
-		annual_return: Option<f64>,
+		estimated_return: Option<f64>,
 		years_to_retire: Option<f64>,
 		target_monthly_income: Option<f64>,
 		target_nest_egg: Option<f64>,
@@ -1589,7 +1589,7 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 				last_known_monthly_expenses: data.last_known_monthly_expenses,
 				historical_return: data.historical_return,
 				withdrawal_rate: data.withdrawal_rate,
-				annual_return: data.annual_return,
+				estimated_return: data.estimated_return,
 				years_to_retire: data.years_to_retire,
 				target_monthly_income: data.target_monthly_income,
 				target_nest_egg: data.target_nest_egg,

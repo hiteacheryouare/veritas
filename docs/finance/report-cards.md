@@ -153,6 +153,7 @@ The total is 112000 throughout. Sorting moves money between parts and never chan
 
 - **RC-9.1 Which goals.** `active` and `reached`. Closed goals aren't shown.
 - **RC-9.2 Figures.** Per goal: `progress_amount`, `target`, `progress_percent`, and its FC-6 pace when it has one, from the goals read. Across goals: **Added this month** = the sum of `budgeted` for the current month over these goals, and how many of the goals with a date are on track. Added this month can be negative.
+  "On track" counts only FC-6's On track state. A goal with no complete month of history is neither on track nor behind, so copy never calls it "not on track", and the count leaves it out: "2 of 3 on track" is out of the goals with a date and at least one complete month.
 - **RC-9.3 No grand percentage and no summed target.** 90% of a small goal and 10% of a large one don't average into anything useful.
 - **RC-9.4 This month only, no comparison.** A goal's amount is what its envelope holds now.
 - **RC-9.5 A goal is an envelope, not Savings.** Budgeting 25000 to a goal is a budget move. It isn't in Where your money went. When money is spent or transferred out of the goal's envelope, what the envelope holds goes down and the payment counts by its kind, which is spending. It is never unsorted while the goal is open (RC-5.1).

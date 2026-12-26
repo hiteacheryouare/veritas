@@ -167,7 +167,7 @@ struct PaymentFixSheet: View {
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("paymentFix.skip")
 			}
-			if model.isSplitLine {
+			if model.needsTransaction {
 				Button(ReportCardWords.openTransaction) {
 					let editor = model.editor()
 					dismiss()
@@ -205,8 +205,8 @@ struct PaymentFixSheet: View {
 			if let reason = model.reason {
 				Text(reason).fixedSize(horizontal: false, vertical: true)
 			}
-			if model.isSplitLine {
-				Text(ReportCardWords.splitLine).fixedSize(horizontal: false, vertical: true)
+			if model.needsTransaction {
+				Text(model.isSplitLine ? ReportCardWords.splitLine : ReportCardWords.betweenBudgetAccounts).fixedSize(horizontal: false, vertical: true)
 			} else if model.row != nil {
 				TransferPurposeSection(purpose: model.purpose)
 			} else if let failure = model.failure {

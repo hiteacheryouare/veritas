@@ -23,7 +23,7 @@ struct ForecastScreen: View {
 	private var hasHistory: Bool { model.forecast?.bandMethod != .noHistory }
 
 	var body: some View {
-		PageScaffold(explainer: hasHistory ? model.forecast.map { ForecastWords.explainer($0.bandMethod) } : nil) {
+		PageScaffold(explainer: hasHistory ? model.forecast.flatMap { ForecastWords.explainer($0.bandMethod) } : nil) {
 			if let forecast = model.forecast, hasHistory {
 				ForecastSummary(model: model, forecast: forecast)
 			}

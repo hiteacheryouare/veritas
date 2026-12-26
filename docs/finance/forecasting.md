@@ -189,9 +189,11 @@ The band covers the category baselines only, for now: `F_t` = baselined income m
 
 The label reads "80% band from N past months". The detail view states the method, N, that errors are assumed to partly repeat (growth 3/4, not independent), that annual lumps such as gifts or insurance can fall outside the range (a yearly bill makes them known), and that the range covers category baselines only (FC-4.1).
 
+**What copy may claim.** The percentiles are taken from one-month-ahead misses in the baselined flow (FC-4.1), so "8 in 10 past forecasts" is true only of that: one month ahead, of the envelopes' typical months, not of net worth and not of bills. Bands for later months are those offsets widened by step 3 and are never checked against the user's own history (FC-0.1 item 3 measured 40% to 86% coverage). No sentence, label included, may say or imply that 80%, or 8 in 10, holds beyond one month.
+
 ### FC-4.3 Fallback and no-history
 
-- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Based on N months of history, not a statistical range".
+- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Based on N months of history, not a statistical range". The lowest and highest are of the baselined net flow, and the range matches them only one month ahead. With one month of history `lo` and `hi` are both 0, so the band has no width: open question, whether to show no band until there are two months.
 - No complete month of history: no band, "No history yet". A projection with no band is shown only with that sentence.
 
 ### FC-4 Worked example

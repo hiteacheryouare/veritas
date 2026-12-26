@@ -12,15 +12,13 @@ public enum ReportCardWords {
 		guard let from = Month(date: first), let through = Month(date: last) else { return "\(first) to \(last)" }
 		if first == from.firstDay, last == through.lastDay { return ReportPeriod(first: from, last: through).title }
 		let thisYear = Int32(today.prefix(4)) ?? through.year
-		if from == through {
-			let day = DatePreferences.format == .system
-				? "\(Int(last.suffix(2)) ?? 0)"
-				: DatePreferences.text(civil: last, withYear: false)
-			let start = DatePreferences.text(civil: first, withYear: false)
-			let range = first == last ? start : "\(start) to \(day)"
-			return through.year == thisYear || DatePreferences.format != .system ? range : "\(range), \(through.year)"
-		}
 		let withYear = from.year != through.year || through.year != thisYear
+		if from == through, first == last || DatePreferences.format == .system {
+			let start = DatePreferences.text(civil: first, withYear: withYear && first == last)
+			guard first != last else { return start }
+			let range = "\(start) to \(Int(last.suffix(2)) ?? 0)"
+			return withYear ? "\(range), \(through.year)" : range
+		}
 		return "\(DatePreferences.text(civil: first, withYear: withYear)) to \(DatePreferences.text(civil: last, withYear: withYear))"
 	}
 
@@ -164,13 +162,13 @@ public enum ReportCardWords {
 		case .spending: "Is more going out this month than last month?"
 		case .budgetAnalysis: "Did you spend what you budgeted, month by month?"
 		case .customReport: "One of your own reports, on the dashboard."
-		case .crossover: "When might your investments pay for a typical month?"
+		case .crossover: "When might your balances pay for a typical month?"
 		case .markdown: "Notes of your own, with headings and lists."
 		case .summary: "One number: a total, an average or a share."
 		case .calendar: "Which days did money come in or go out?"
 		case .formula: "One number from a formula you write."
 		case .sankey: "Which envelopes did your money flow through?"
-		case .balanceForecast: "Where do your bills and entered transactions leave your balance?"
+		case .balanceForecast: "Where does everything entered and scheduled leave your balance?"
 		case .ageOfMoney: "How long does money sit in your budget before it leaves?"
 		case .monteCarlo: "How likely is your retirement plan to last?"
 		}
@@ -178,7 +176,7 @@ public enum ReportCardWords {
 
 	// MARK: Reports page
 
-	public static let explainer = "Each card answers one question about your money. Click any figure to see the transactions behind it, or use Add Card to put another question on the page."
+	public static let explainer = "Each card answers one question about your money. Most figures open the transactions behind them when you click one, and Add Card puts another question on the page."
 	public static let yourReports = "Your reports"
 	public static let allReports = "All reports"
 	public static let searchReports = "Search reports"
@@ -295,7 +293,7 @@ public enum ReportCardWords {
 		case .month(let month): ReportPeriod.monthYear(month)
 		case .lastMonths(let count): count == 1 ? "Last month" : "Last \(count) months"
 		case .thisYear: "This year so far"
-		case .year(let year): String(year)
+		case .year(let year): DatePreferences.yearName(year)
 		}
 	}
 
@@ -414,6 +412,7 @@ public enum ReportCardWords {
 		"\(format.amount(Int64(amount.magnitude))) from \(account) on \(DatePreferences.text(civil: date))"
 	}
 	public static let splitLine = "This payment is one line of a split, so choose its envelope in the transaction itself."
+	public static let betweenBudgetAccounts = "This is a transfer between two of your budget accounts whose other side is missing or doesn't match, so an envelope can't settle it. Open the transaction to fix it there."
 	public static let openTransaction = "Open Transaction…"
 	public static let skip = "Skip"
 	public static let nothingLeft = "Every payment here has an envelope now."
