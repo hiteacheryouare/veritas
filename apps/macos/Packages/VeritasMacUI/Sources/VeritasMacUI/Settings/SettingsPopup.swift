@@ -14,7 +14,6 @@ struct SettingsPopup: View {
 	@State private var pendingTarget: String?
 	@State private var highlight: String?
 	@FocusState private var isSearchFocused: Bool
-	@FocusState private var isCardFocused: Bool
 
 	init(model: WorkspaceModel, group: SettingsGroup = .appearance) {
 		self.model = model
@@ -55,9 +54,6 @@ struct SettingsPopup: View {
 			}
 		}
 		.environment(\.settingsHighlight, highlight)
-		.focusable()
-		.focusEffectDisabled()
-		.focused($isCardFocused)
 		.defaultFocus($isSearchFocused, true)
 		.onAppear {
 			isSearchFocused = true
@@ -215,11 +211,8 @@ struct SettingsPopup: View {
 
 	private func show(_ next: SettingsGroup, target: String? = nil) {
 		query = ""
-		Task { @MainActor in
-			pendingTarget = target
-			group = next
-			isCardFocused = true
-		}
+		pendingTarget = target
+		group = next
 	}
 
 	private func close() {
