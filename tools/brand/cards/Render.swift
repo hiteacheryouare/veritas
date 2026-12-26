@@ -1,7 +1,8 @@
 // Draws the card art: sheets to look at, SVGs for the mockups, and the contrast table.
 //
 //     tools/brand/cards/render.sh sheet <ids or categories, comma separated> <light|dark> <out.png> [columns] [card width]
-//     tools/brand/cards/render.sh svg <out folder> <id:colorway,...>
+//     tools/brand/cards/render.sh svg <out folder> <all, or id:colorway,...>
+//     tools/brand/cards/render.sh mockup design/mockups/wallet-art
 //     tools/brand/cards/render.sh list
 //     tools/brand/cards/render.sh contrast
 
@@ -14,9 +15,10 @@ enum Render {
 		switch a.dropFirst().first {
 		case "sheet": try sheet(ids: a[2], isDark: a[3] == "dark", out: a[4], columns: a.count > 5 ? Int(a[5])! : 4, width: a.count > 6 ? CGFloat(Double(a[6])!) : 320)
 		case "svg": try svgs(folder: a[2], jobs: a[3])
+		case "mockup": try mockup(folder: a[2])
 		case "list": CardDesigns.all.forEach { print($0.category.rawValue, $0.id, $0.colorways.map(\.name).joined(separator: ", "), separator: "\t") }
 		case "contrast": contrast()
-		default: print("sheet, svg, list or contrast")
+		default: print("sheet, svg, mockup, list or contrast")
 		}
 	}
 
@@ -105,7 +107,8 @@ enum Render {
 
 	static func svgs(folder: String, jobs: String) throws {
 		try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-		for job in jobs.split(separator: ",") {
+		let list = jobs == "all" ? CardDesigns.all.map { "\($0.id):0" } : jobs.split(separator: ",").map(String.init)
+		for job in list {
 			let parts = job.split(separator: ":")
 			let design = CardDesigns.all.first { $0.id == parts[0] }!
 			let way = parts.count > 1 ? Int(parts[1])! : 0
@@ -114,6 +117,30 @@ enum Render {
 				try CardCanvas.svg(design.marks(way, isDark: isDark)).write(toFile: file, atomically: true, encoding: .utf8)
 			}
 		}
+	}
+
+	/// What the HTML mockups load: each design's first colorway as a picture, and strips.js with the strip colors.
+	static func mockup(folder: String) throws {
+		try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+		func hex(_ ink: CardInk) -> String { String(format: "\"#%02x%02x%02x\"", Int((ink.red * 255).rounded()), Int((ink.green * 255).rounded()), Int((ink.blue * 255).rounded())) }
+		var strips: [String] = []
+		let way = 0
+		for design in CardDesigns.all {
+			for isDark in [false, true] {
+				let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 642, pixelsHigh: 405, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+				let context = NSGraphicsContext(bitmapImageRep: rep)!.cgContext
+				context.translateBy(x: 0, y: 405)
+				context.scaleBy(x: 0.75, y: -0.75)
+				CardCanvas.draw(design.marks(way, isDark: isDark), in: context, pixelsPerUnit: 0.75)
+				try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(folder)/\(design.id)-\(isDark ? "dark" : "light").png"))
+			}
+			let looks = [("light", false), ("dark", true)].map { name, isDark in
+				let t = CardTints(design.colorways[way], isDark: isDark)
+				return "\(name): [\([t.strip, t.stripText, t.stripSecondary].map(hex).joined(separator: ", "))]"
+			}
+			strips.append("\t\"\(design.id)\": { \(looks.joined(separator: ", ")), focus: [\(design.focus.x), \(design.focus.y), \(design.focus.zoom)], name: \"\(design.name)\", category: \"\(design.category.rawValue)\", grounds: [\(design.colorways.map { "[\(hex($0.ground)), \(hex($0.main))]" }.joined(separator: ", "))] }")
+		}
+		try "const strips = {\n\(strips.joined(separator: ",\n"))\n};\n".write(toFile: "\(folder)/strips.js", atomically: true, encoding: .utf8)
 	}
 
 	static func contrast() {
