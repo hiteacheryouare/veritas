@@ -24,6 +24,7 @@ struct RealCoreBudgetMonthsTests {
 		try await RealBudget.with { budget in
 			let screen = await budget.screen(F.october)
 			await screen.fit(3)
+			await screen.chooseMonthCount(3)
 			#expect(months(screen) == [F.september, F.october, F.november])
 			let before = screen.sheets
 			try await expectColumnsMatchDisk(screen, budget)
@@ -55,6 +56,7 @@ struct RealCoreBudgetMonthsTests {
 		try await RealBudget.with { budget in
 			let screen = await budget.screen(F.october)
 			await screen.fit(3)
+			await screen.chooseMonthCount(3)
 			let before = screen.sheets
 			screen.beginEditing(F.diningOut, in: F.november)
 			screen.editing?.type("123.45")

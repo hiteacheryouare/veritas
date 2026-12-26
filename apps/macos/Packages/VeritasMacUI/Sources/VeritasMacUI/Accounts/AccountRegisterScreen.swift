@@ -146,27 +146,16 @@ struct AccountRegisterScreen: View {
 				.veritasPopover(isPresented: $isEditingNote, arrowEdge: .bottom) {
 					NotePrompt(text: account?.note ?? "", onClose: { isEditingNote = false }) { text in await accounts.setNote(accountID, text) }
 				}
-				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
-				Group {
-					if let account {
-						BalanceSummary(
-							balance: account.total, cleared: account.cleared, uncleared: account.uncleared,
-							filtered: register.totals?.filtered, format: register.format
-						)
-					} else {
-						BalanceSummary.loading(balance: balance.map(register.format.currency))
-					}
-				}
-				.motion(.fast, value: account == nil)
+				// Its height is held from the first frame, so the table doesn't drop when the account loads.
+				RegisterSummary(balance: balance, cleared: account?.cleared, uncleared: account?.uncleared, filtered: register.totals?.filtered, format: register.format)
 				if values.status?.eligible == true {
 					ValueStrip(model: values) { isShowingValueHistory = true }
 				}
 				if !isEmpty {
-					BalanceGraph(
-						history: register.history, format: register.format, isLiability: workspace.overview?.isLiability(accountID) ?? false,
+					BalanceGraphCard(
+						register: register, isLiability: workspace.overview?.isLiability(accountID) ?? false,
 						marked: values.markedDates, mutedAfter: values.status?.overdue == true ? values.status?.latestDate : nil
 					)
-					.frame(height: 120)
 				}
 				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 				Explainer("A cleared transaction has posted at your bank, and an uncleared one hasn't yet.")
@@ -278,49 +267,13 @@ private struct ValueStrip: View {
 	}
 }
 
-/// Date range, status and search, as the register mockup lays them out.
+/// Search and status over the register's table.
 struct RegisterFilters: View {
 	let register: RegisterModel
 	@Binding var search: String
 	/// Set by ⌘F; the search field takes focus and clears it.
 	@Binding var find: Bool
 	@FocusState private var isSearchFocused: Bool
-
-	enum Range: String, CaseIterable {
-		case all, last30, thisMonth, lastMonth, thisYear
-
-		var title: String {
-			switch self {
-			case .all: "All dates"
-			case .last30: "Last 30 days"
-			case .thisMonth: "This month"
-			case .lastMonth: "Last month"
-			case .thisYear: "This year"
-			}
-		}
-
-		func bounds(today: Date = AppClock.shared.now) -> (String?, String?) {
-			let calendar = Calendar.current.civil
-			let civil = TransactionEditorModel.civilDate
-			switch self {
-			case .all: return (nil, nil)
-			case .last30: return (civil(calendar.date(byAdding: .day, value: -30, to: today) ?? today), civil(today))
-			case .thisMonth:
-				let month = Month(date: civil(today)) ?? Month(year: 2026, month: 1)
-				return (month.firstDay, month.lastDay)
-			case .lastMonth:
-				let month = (Month(date: civil(today)) ?? Month(year: 2026, month: 1)).adding(months: -1)
-				return (month.firstDay, month.lastDay)
-			case .thisYear:
-				let year = calendar.component(.year, from: today)
-				return (String(format: "%04d-01-01", year), civil(today))
-			}
-		}
-	}
-
-	private var range: Range {
-		Range.allCases.first { $0.bounds() == (register.filter.from, register.filter.to) } ?? .all
-	}
 
 	private func applySearch() async {
 		let typed = search.trimmingCharacters(in: .whitespaces)
@@ -331,17 +284,8 @@ struct RegisterFilters: View {
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
-			Picker("Dates", selection: Binding(get: { range }, set: { choice in
-				let (from, to) = choice.bounds()
-				Task { await register.setFilter { $0.from = from; $0.to = to } }
-			})) {
-				ForEach(Range.allCases, id: \.self) { Text($0.title).tag($0) }
-			}
-			.labelsHidden()
-			.fixedSize()
-			.accessibilityIdentifier("register.range")
 			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search")
-				.frame(minWidth: 180, maxWidth: 280)
+				.frame(minWidth: 220, idealWidth: 260, maxWidth: 260)
 				.onSubmit { Task { await applySearch() } }
 				.task(id: search) {
 					if !search.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
@@ -774,34 +718,101 @@ private struct AccountHeader: View {
 
 /// A register's balance as the register mockup heads it: the total, cleared and uncleared,
 /// and the filter's own sum while one is set (ST-12).
-struct BalanceSummary: View {
-	let balance: Int64
-	let cleared: Int64
-	let uncleared: Int64
+
+/// A register's balance, with what makes it up beside it.
+struct RegisterSummary: View {
+	let balance: Int64?
+	let cleared: Int64?
+	let uncleared: Int64?
 	let filtered: Int64?
 	let format: MoneyFormat
 
 	var body: some View {
-		HStack(spacing: Spacing.s5) {
-			LabeledFigure(title: "Balance", value: format.currency(balance))
-			LabeledFigure(title: "Cleared", value: format.amount(cleared))
-			LabeledFigure(title: "Uncleared", value: format.amount(uncleared))
-			if let filtered {
-				LabeledFigure(title: "Filtered balance", value: format.amount(filtered))
-					.accessibilityIdentifier("register.filteredBalance")
-			}
-		}
-		.font(.text(.body))
-		.accessibilityElement(children: .combine)
-		.accessibilityIdentifier("register.summary")
+		PageSummary("Balance", .lead(
+			SummaryFigure(id: "register.balance", label: "Balance", value: balance.map { .figure(format.currency($0)) } ?? .loading),
+			supporting: supporting
+		))
 	}
 
-	/// Holds the line, with the balance when the sidebar already knows it.
-	static func loading(balance: String? = nil) -> some View {
-		LabeledFigure(title: "Balance", value: balance ?? " ")
-			.font(.text(.body))
-			.opacity(balance == nil ? 0 : 1)
-			.accessibilityHidden(balance == nil)
+	private var supporting: [SummaryFigure] {
+		var figures = [
+			SummaryFigure(id: "register.cleared", label: "Cleared", value: cleared.map { .figure(format.amount($0)) } ?? .loading),
+			SummaryFigure(id: "register.uncleared", label: "Uncleared", value: uncleared.map { .figure(format.amount($0)) } ?? .loading)
+		]
+		if let filtered {
+			figures.insert(SummaryFigure(id: "register.filteredBalance", label: "Filtered balance", value: .figure(format.amount(filtered))), at: 0)
+		}
+		return figures
+	}
+}
+
+/// The dates the register and its graph cover.
+struct RegisterRangePicker: View {
+	let register: RegisterModel
+
+	enum Range: String, CaseIterable {
+		case all, last30, thisMonth, lastMonth, thisYear
+
+		var title: String {
+			switch self {
+			case .all: "All dates"
+			case .last30: "Last 30 days"
+			case .thisMonth: "This month"
+			case .lastMonth: "Last month"
+			case .thisYear: "This year"
+			}
+		}
+
+		func bounds(today: Date = AppClock.shared.now) -> (String?, String?) {
+			let calendar = Calendar.current.civil
+			let civil = TransactionEditorModel.civilDate
+			switch self {
+			case .all: return (nil, nil)
+			case .last30: return (civil(calendar.date(byAdding: .day, value: -30, to: today) ?? today), civil(today))
+			case .thisMonth:
+				let month = Month(date: civil(today)) ?? Month(year: 2026, month: 1)
+				return (month.firstDay, month.lastDay)
+			case .lastMonth:
+				let month = (Month(date: civil(today)) ?? Month(year: 2026, month: 1)).adding(months: -1)
+				return (month.firstDay, month.lastDay)
+			case .thisYear:
+				let year = calendar.component(.year, from: today)
+				return (String(format: "%04d-01-01", year), civil(today))
+			}
+		}
+	}
+
+	private var range: Range {
+		Range.allCases.first { $0.bounds() == (register.filter.from, register.filter.to) } ?? .all
+	}
+
+	var body: some View {
+		Picker("Dates", selection: Binding(get: { range }, set: { choice in
+			let (from, to) = choice.bounds()
+			Task { await register.setFilter { $0.from = from; $0.to = to } }
+		})) {
+			ForEach(Range.allCases, id: \.self) { Text($0.title).tag($0) }
+		}
+		.labelsHidden()
+		.fixedSize()
+		.accessibilityIdentifier("register.range")
+	}
+}
+
+/// The balance over the chosen dates.
+struct BalanceGraphCard: View {
+	let register: RegisterModel
+	let isLiability: Bool
+	var marked: Set<String> = []
+	var mutedAfter: String?
+
+	var body: some View {
+		Card("Balance over time") {
+			BalanceGraph(history: register.history, format: register.format, isLiability: isLiability, marked: marked, mutedAfter: mutedAfter)
+				.frame(height: 120)
+		} accessory: {
+			RegisterRangePicker(register: register)
+		}
 	}
 }
 

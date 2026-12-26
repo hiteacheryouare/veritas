@@ -68,7 +68,7 @@ struct DocumentTroubleView: View {
 		case .inTrash where trouble.state?.canPutBack == true:
 			primary(Words.putBack, id: "trouble.putBack") { await model.putBackDocument() }
 			secondary(Words.saveElsewhere, id: "trouble.saveElsewhere") { await model.saveElsewhere() }
-		case .inTrash, .missing:
+		case .inTrash, .missing, .changedOnDisk, .diverged, .cloudConflict:
 			primary(Words.saveElsewhere, id: "trouble.saveElsewhere") { await model.saveElsewhere() }
 			secondary(Words.tryAgain, id: "trouble.tryAgain") { await model.retrySave() }
 		default:

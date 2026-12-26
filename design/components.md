@@ -4,7 +4,7 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 
 ## Buttons
 
-`.buttonStyle(...)` with one of seven kinds. Size follows `.controlSize`: small 24, regular 28, large 36, extraLarge 44.
+`.buttonStyle(...)` with one of eight kinds. Size follows `.controlSize`: small 24, regular 28, large 36, extraLarge 44.
 
 | Kind | Built from | Look | Use |
 |---|---|---|---|
@@ -15,6 +15,7 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 | `.destructiveProminent` | `.glassProminent`, `.tint(danger.fill)` | Prominent glass in red, `danger.on-fill` label | Only the confirming button of a danger confirm |
 | `.icon` | Toolbar: system glass. Content: Veritas | Symbol only; in content `text-secondary`, `surface-hover` on hover, `radius-field` | Row and header buttons: ⓘ, ×, + |
 | `.accentLink` | Veritas | `accent.ink`, no padding, 70% pressed | Inline links inside a sentence |
+| `.figure` | Veritas | The figure as drawn, 70% pressed | A figure that opens its field or a popover. Never dims when disabled: a read-only budget is still read |
 
 - Glass kinds keep the system's border shape and press response. Veritas never draws a gradient, highlight, inner glow or shadow on a button.
 - Custom kinds (`.ghost`, content `.icon`, `.accentLink`) spring to 97% on press (`press`) and tint on hover (`instant`).

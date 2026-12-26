@@ -201,6 +201,7 @@ public struct SearchField: View {
 	@Binding var text: String
 	let identifier: String
 	@FocusState private var isTyping: Bool
+	@State private var isOnClear = false
 
 	public init(_ prompt: String, text: Binding<String>, identifier: String) {
 		self.prompt = prompt
@@ -218,17 +219,25 @@ public struct SearchField: View {
 					.textFieldStyle(.plain)
 					.focused($isTyping)
 					.accessibilityIdentifier(identifier)
+					.onKeyPress(.escape) {
+						guard !text.isEmpty else { return .ignored }
+						text = ""
+						return .handled
+					}
 				if !text.isEmpty {
 					Button {
 						text = ""
 						isTyping = true
 					} label: {
 						Image(systemName: "xmark.circle.fill")
-							.foregroundStyle(.textTertiary)
+							.foregroundStyle(isOnClear ? Color.textSecondary : Color.textTertiary)
+							.frame(width: Size.controlSmall, height: Size.controlSmall)
 							.contentShape(.rect)
 					}
 					.buttonStyle(.plain)
 					.focusable(false)
+					.onHover { isOnClear = $0 }
+					.padding(.trailing, -Spacing.s1)
 					.help("Clear Search")
 					.accessibilityLabel("Clear Search")
 					.accessibilityIdentifier("\(identifier).clear")

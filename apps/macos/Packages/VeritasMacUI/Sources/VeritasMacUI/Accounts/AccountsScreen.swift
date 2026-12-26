@@ -579,7 +579,7 @@ struct PayeesSheet: View {
 		@Bindable var model = model
 		return VStack(alignment: .leading, spacing: Spacing.s3) {
 			SearchField("Search payees", text: $model.search, identifier: "payees.search")
-				.frame(width: 240)
+				.frame(width: 260)
 			Table(model.shown, selection: $model.selection) {
 				TableColumn("Name") { payee in
 					Text(payee.transferAccountId == nil ? payee.name : "\(payee.name) (account)")

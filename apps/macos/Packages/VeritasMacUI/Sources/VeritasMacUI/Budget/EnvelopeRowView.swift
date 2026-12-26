@@ -256,7 +256,7 @@ struct EnvelopeRowView: View {
 					}
 					.contentShape(.rect)
 			}
-			.buttonStyle(FigureButtonStyle())
+			.buttonStyle(.figure)
 			.disabled(screen.isReadOnly)
 			.trackingHover { hovering in
 				if hovering {
@@ -292,7 +292,7 @@ struct EnvelopeRowView: View {
 			} label: {
 				AvailableLabel(amount: row.available, tone: .overspent, format: screen.format, showsWord: false)
 			}
-			.buttonStyle(FigureButtonStyle())
+			.buttonStyle(.figure)
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
 			.veritasPopover(isPresented: Binding(get: { coveringMonth == month }, set: { if !$0 { coveringMonth = nil } }), arrowEdge: CoverPopover.arrowEdge) {
@@ -313,7 +313,7 @@ struct EnvelopeRowView: View {
 			} label: {
 				AvailableLabel(amount: envelope.available, tone: .overspent, format: screen.format)
 			}
-			.buttonStyle(FigureButtonStyle())
+			.buttonStyle(.figure)
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
 			.veritasPopover(isPresented: $isCovering, arrowEdge: CoverPopover.arrowEdge) {
@@ -496,12 +496,5 @@ private struct EditPreview: View {
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .trailing)
-	}
-}
-
-/// `.plain` fades a disabled label, and a read-only budget is still there to be read.
-private struct FigureButtonStyle: ButtonStyle {
-	func makeBody(configuration: Configuration) -> some View {
-		configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
 	}
 }

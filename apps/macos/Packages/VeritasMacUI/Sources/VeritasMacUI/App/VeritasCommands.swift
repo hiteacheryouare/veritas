@@ -228,6 +228,8 @@ struct VeritasCommands: Commands {
 				Task { tour.replay(await model.tourBudget()) }
 			}
 			.disabled(!isOpen || tour == nil || storyOpen || isOnboarding || model?.isTakeoverShown == true)
+			Button("Assign This Month's Money…") { Task { await model?.startFinishingSetup() } }
+				.disabled(!isOpen || pageCovered || model?.readOnly != nil)
 			if let article = LearnArticle.zeroSumBudgeting {
 				Link(LearnArticle.linkTitle, destination: article)
 			}
