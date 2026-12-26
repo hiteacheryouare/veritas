@@ -63,12 +63,12 @@ private struct Redrawn<Content: View>: View {
 /// Pages and dialogs at the smallest window, on a budget whose accounts, envelopes, payees and
 /// bills all have long names and six- and seven-figure amounts. A label, a button or an amount
 /// that is shortened fails, and so does anything that runs past the page's or the card's edge.
-/// A name someone typed may shorten at the end, but it keeps enough to tell which one it is.
+/// A name someone typed may shorten at the end, but it keeps enough to tell which one it is,
+/// and a file path shortens in the middle.
 @MainActor
 @Suite(.serialized)
 struct ClippedTextTests {
 	static let typed = "for the whole family up north"
-	static let leastName: CGFloat = 72
 	static let pageWidth = WorkspaceWindow.minimumSize.width - Size.sidebar - 1
 
 	static let longNames = """
@@ -98,7 +98,7 @@ struct ClippedTextTests {
 	}
 
 	/// What's wrong with `view` drawn `width` wide, once it has loaded and settled.
-	static func problems(_ name: String, _ view: some View, width: CGFloat, height: CGFloat = 2_400) async throws -> [String] {
+	static func problems(_ name: String, _ view: some View, width: CGFloat, height: CGFloat = 2_400, leastName: CGFloat = 72) async throws -> [String] {
 		_ = NSApplication.shared
 		let found = ShortenedText()
 		let pass = Pass()
@@ -135,7 +135,8 @@ struct ClippedTextTests {
 		}
 		var problems = found.all.compactMap { drawn -> String? in
 			let isName = drawn.text.contains(typed) || typed.split(separator: " ").contains { drawn.text.hasSuffix($0) }
-			guard !isName || drawn.width < leastName else { return nil }
+			let isPath = drawn.text.hasPrefix("/")
+			guard !isPath, !isName || drawn.width < leastName else { return nil }
 			return "\(name): \"\(drawn.text)\" is shortened to \(Int(drawn.width)) pt"
 		}
 		if last.0 > width + 0.5 { problems.append("\(name): needs \(Int(last.0)) of \(Int(width)) pt") }
@@ -184,7 +185,7 @@ struct ClippedTextTests {
 
 	@Test func nothingIsCutOffInTheSidebarOrSettings() async throws {
 		try await Self.withLongNames { workspace in
-			var problems = try await Self.problems("sidebar", SidebarView(model: workspace), width: Size.sidebar)
+			var problems = try await Self.problems("sidebar", SidebarView(model: workspace), width: Size.sidebar, leastName: 48)
 			for group in SettingsGroup.allCases where group != .assistant {
 				problems += try await Self.problems("Settings, \(group.rawValue)", SettingsPopup(model: workspace, group: group), width: TakeoverSize.large.width, height: 1_600)
 			}

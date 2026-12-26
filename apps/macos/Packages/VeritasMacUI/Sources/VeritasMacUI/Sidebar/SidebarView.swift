@@ -553,7 +553,8 @@ struct SidebarAccountRow: View {
 				.lineLimit(1)
 				.fixedSize()
 				.reportsFrame("sidebar.balance.\(account.id)")
-				.frame(minWidth: balanceColumn ?? 0, alignment: .trailing)
+				// Only the choice of line counts the widest balance; the name gets the room this one leaves.
+				.frame(idealWidth: balanceColumn, alignment: .trailing)
 				.layoutPriority(1)
 		}
 	}
