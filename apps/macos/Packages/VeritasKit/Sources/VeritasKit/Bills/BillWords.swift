@@ -11,6 +11,8 @@ public enum BillWords {
 		switch bill.accountProblem {
 		case .notChosen:
 			return "This \(noun) has no account. Until you choose one, the forecast leaves it out, and we can't add it or record it as received."
+		case let problem? where problem == .otherClosed || problem == .otherDeleted:
+			return "This \(noun) comes from an account that \(problem == .otherClosed ? "is closed" : "was deleted"), so we won't add it or record it as received until you choose an open one under Payee, or end it if you're done with it."
 		case let problem?:
 			return "This \(noun)'s account \(problem == .closed ? "is closed" : "was deleted"), so we can't add it or record it as received until you choose an open one below. The forecast still expects the \(noun), so one you type into another account is counted twice until you choose that account here."
 		case nil:

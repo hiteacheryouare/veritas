@@ -424,6 +424,11 @@ public final class BillsModel {
 	/// The core's message for this bill's last refused action.
 	public func problem(for billId: String) -> String? { problems[billId]?.message }
 
+	/// The refused action, or why a bill set to post itself won't.
+	public func cardProblem(for billId: String) -> String? {
+		problem(for: billId) ?? bill(billId).flatMap { $0.autoPost ? $0.accountRefusal : nil }
+	}
+
 	/// A File As the core refused, for a paid card: its bill's other card says the rest.
 	public func filingProblem(for billId: String) -> String? {
 		problems[billId].flatMap { $0.isFiling ? $0.message : nil }

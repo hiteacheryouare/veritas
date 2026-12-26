@@ -13,7 +13,7 @@ use veritas_domain::{
 
 use crate::action::RuleTransaction;
 use crate::bill::{schedule_slots, scheduled_amount};
-use crate::bills_page::unpaid_dates;
+use crate::bills_page::{AccountProblem, other_account_problem, own_account_problem, unpaid_dates};
 use crate::condition::{DateValue, Op, parse_date_value};
 use crate::run::{PayeeDirectory, RuleBook};
 use crate::schedule::{ScheduleStatus, next_date_after, next_date_from, paid_window_start, status};
@@ -403,7 +403,10 @@ impl Planner<'_> {
 					let Some(date) = next else {
 						break;
 					};
-					self.post(facts, date, None)?;
+					match self.post_to_open(facts, date, None) {
+						Ok(posted) => posted?,
+						Err(_) => break,
+					}
 					if state == ScheduleStatus::Due || !facts.recurring() {
 						break;
 					}
@@ -449,7 +452,8 @@ impl Planner<'_> {
 /// on open (`lastScheduleRun`): post due and missed auto-post bills, catching
 /// up missed occurrences one by one, move paid recurring bills forward and
 /// complete paid one-time ones. A bill without an account is never posted,
-/// but moves on or completes once paid.
+/// but moves on or completes once paid. Nor is a transfer whose other account
+/// is closed or deleted, which Actual posts (BL-6 rule 11).
 pub fn advance_schedules(
 	book: &RuleBook,
 	budget: &BudgetData,
@@ -631,19 +635,8 @@ fn still_waiting(
 	))
 }
 
-/// BL-6 rule 11: a person's own post never writes into a closed account.
-/// Actual's Post transaction does (`lc/server/schedules/app.ts:596-620`).
-fn needs_open_account<'a>(facts: &mut Facts<'a>, budget: &'a BudgetData) -> Result<(), CoreError> {
-	let chosen = facts.account.is_some();
-	let refusal = match facts.live_account(budget) {
-		Some(account) if !account.closed => return Ok(()),
-		Some(_) => "Its account is closed. Choose an open one, or end it if you're done with it.",
-		None if chosen => {
-			"Its account was deleted. Choose another one, so we know where the transaction goes."
-		}
-		None => "Choose an account first, so we know where the transaction goes.",
-	};
-	Err(CoreError::Invalid(refusal.into()))
+fn refuse<T>(problem: AccountProblem) -> Result<T, CoreError> {
+	Err(CoreError::Invalid(problem.refusal().into()))
 }
 
 /// Actual's "Post transaction" (dated `occurrence`) and "Post transaction
@@ -661,9 +654,9 @@ pub fn post_now(
 	dated_today: bool,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
-	let mut facts = schedule_facts(budget, id)?;
+	let facts = schedule_facts(budget, id)?;
 	still_waiting(budget, id, occurrence, today)?;
-	needs_open_account(&mut facts, budget)?;
+	own_account_problem(&facts, budget).map_or(Ok(()), refuse)?;
 	let mut planner = Planner {
 		book,
 		budget,
@@ -673,7 +666,7 @@ pub fn post_now(
 	};
 	let made = planner.payees.made();
 	let date = if dated_today { today } else { occurrence };
-	if let Err(left) = planner.post_for_the_person(&facts, date, None)? {
+	if let Err(left) = planner.post_to_open(&facts, date, None).or_else(refuse)? {
 		planner.plan.left.push(*left);
 	} else if occurrence > today || !planner.covered(&facts, occurrence) {
 		planner.move_past(&facts, occurrence, made);
@@ -682,34 +675,38 @@ pub fn post_now(
 }
 
 impl Planner<'_> {
-	/// `post`, refused when the other side of a transfer it would write is
-	/// closed (BL-6 rule 11). The daily service posts those, as Actual's does.
-	fn post_for_the_person(
+	/// `post`, unless the other side of a transfer it would write is closed,
+	/// deleted or missing (BL-6 rule 11). `Err` then, with nothing planned.
+	/// Actual posts those: both rows for a closed account, and a row that
+	/// goes nowhere for a deleted one.
+	fn post_to_open(
 		&mut self,
 		facts: &Facts,
 		date: CivilDate,
 		amount: Option<Money>,
-	) -> Result<Result<(), Box<LeftBill>>, CoreError> {
+	) -> Result<Result<(), Box<LeftBill>>, AccountProblem> {
+		let (made, posts) = (self.payees.made(), self.plan.posts.len());
 		let planned = self.post(facts, date, amount);
 		let row = match &planned {
 			Ok(()) => self.plan.posts.last().map(|post| &post.transaction),
 			Err(left) => Some(&left.partial),
 		};
-		let to_closed = row.is_some_and(|row| {
-			transfers(row, self.budget)
-				.legs
-				.iter()
-				.filter_map(|leg| self.budget.accounts.get(&leg.mirror.account))
-				.any(|account| account.closed)
-		});
-		if to_closed {
-			return Err(CoreError::Invalid(
-				"It moves money to or from a closed account. Choose an open one, or end it if \
-				 you're done with it."
-					.into(),
-			));
+		let Some(problem) = row.and_then(|row| self.shut_transfer(row)) else {
+			return Ok(planned);
+		};
+		self.payees.forget_made_after(made);
+		self.plan.posts.truncate(posts);
+		Err(problem)
+	}
+
+	/// A split parent's own payee makes no transfer; its lines' do.
+	fn shut_transfer(&self, row: &RuleTransaction) -> Option<AccountProblem> {
+		if row.splits.is_empty() {
+			return other_account_problem(row.payee.as_ref(), self.budget);
 		}
-		Ok(planned)
+		row.splits
+			.iter()
+			.find_map(|line| other_account_problem(line.payee.as_ref(), self.budget))
 	}
 
 	/// Whether the row just planned pays `occurrence` where it stands. One of
@@ -797,9 +794,9 @@ pub fn pay(
 	date: CivilDate,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
-	let mut facts = schedule_facts(budget, id)?;
+	let facts = schedule_facts(budget, id)?;
 	still_waiting(budget, id, occurrence, today)?;
-	needs_open_account(&mut facts, budget)?;
+	own_account_problem(&facts, budget).map_or(Ok(()), refuse)?;
 	let mut planner = Planner {
 		book,
 		budget,
@@ -812,7 +809,10 @@ pub fn pay(
 		},
 	};
 	let made = planner.payees.made();
-	if let Err(left) = planner.post_for_the_person(&facts, date, Some(amount))? {
+	if let Err(left) = planner
+		.post_to_open(&facts, date, Some(amount))
+		.or_else(refuse)?
+	{
 		planner.plan.left.push(*left);
 	} else if occurrence > today || !planner.covered(&facts, occurrence) {
 		planner.move_past(&facts, occurrence, made);
@@ -1679,6 +1679,12 @@ mod tests {
 			plan.posts[0].transaction.payee,
 			Some(PayeeId::new("landlord"))
 		);
+		let posts_itself = |mut budget: BudgetData| {
+			let rent = budget.schedules.get_mut(&ScheduleId::new("rent")).unwrap();
+			rent.posts_transaction = true;
+			budget
+		};
+		assert_eq!(daily_run(&posts_itself(away), "2026-12-15").posts.len(), 1);
 
 		let mut plain = moving_to_savings(false);
 		let rent = budget_with(&bill(monthly(), false), "2026-12-15");
@@ -1698,21 +1704,161 @@ mod tests {
 			asked_to_post(&split, "2026-12-15", "2026-12-15"),
 			Err(CoreError::Invalid(_))
 		));
+		assert_eq!(daily_run(&posts_itself(open), "2026-12-15").posts.len(), 1);
+		assert!(
+			daily_run(&posts_itself(split), "2026-12-15")
+				.posts
+				.is_empty()
+		);
 	}
 
-	// Actual's service only looks at the bill's own account (schedules/app.ts:693).
+	/// What a transfer's other account can be that takes nothing (BL-6 rule 11).
+	fn shut(budget: &mut BudgetData, how: AccountProblem, missing: bool) {
+		let savings = AccountId::new("savings");
+		if missing {
+			budget.accounts.remove(&savings);
+			return;
+		}
+		let account = budget.accounts.get_mut(&savings).unwrap();
+		match how {
+			AccountProblem::OtherClosed => account.closed = true,
+			_ => account.tombstone = true,
+		}
+	}
+
+	const SHUT: [(AccountProblem, bool); 3] = [
+		(AccountProblem::OtherClosed, false),
+		(AccountProblem::OtherDeleted, false),
+		(AccountProblem::OtherDeleted, true),
+	];
+
+	fn daily_run(budget: &BudgetData, today: &str) -> SchedulePlan {
+		let mut payees = BudgetPayees::new(budget, || PayeeId::new("made"));
+		let plan = advance_schedules(&RuleBook::new(budget), budget, &mut payees, day(today));
+		assert!(payees.created.is_empty());
+		plan
+	}
+
+	fn left_to_pay(budget: &BudgetData, today: &str) -> Vec<CivilDate> {
+		unpaid_dates(budget, &ScheduleId::new("rent"), day(today), day(today)).unwrap()
+	}
+
+	// Actual's service only looks at the bill's own account
+	// (schedules/app.ts:687-695), so it posts these. BL-6 rule 11 doesn't.
 	#[test]
-	fn the_daily_run_still_moves_money_into_a_closed_account() {
-		let mut budget = moving_to_savings(true);
-		close(&mut budget, "savings");
-		let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
-		let plan = advance_schedules(
-			&RuleBook::new(&budget),
-			&budget,
-			&mut payees,
-			day("2026-12-15"),
-		);
-		assert_eq!(plan.posts.len(), 1);
+	fn the_daily_run_never_moves_money_to_a_closed_or_deleted_account() {
+		let today = "2027-02-20";
+		let missed = [day("2026-12-15"), day("2027-01-15"), day("2027-02-15")];
+		let open = moving_to_savings(true);
+		assert!(crate::auto_posting(&open, &ScheduleId::new("rent")));
+		let all: Vec<_> = daily_run(&open, today).posts;
+		assert_eq!(all.len(), 3);
+		for (problem, missing) in SHUT {
+			let mut budget = open.clone();
+			shut(&mut budget, problem, missing);
+			let id = ScheduleId::new("rent");
+			assert_eq!(crate::account_problem(&budget, &id), Some(problem));
+			assert!(
+				!crate::auto_posting(&budget, &id),
+				"it doesn't say it posts itself"
+			);
+			assert_eq!(
+				daily_run(&budget, today),
+				SchedulePlan {
+					writes: vec![ScheduleWrite::ScheduleRunDone(day(today))],
+					..SchedulePlan::default()
+				},
+				"{problem:?}: nothing written, and the day counts as run"
+			);
+			assert_eq!(left_to_pay(&budget, today), missed);
+
+			budget.accounts.clone_from(&open.accounts);
+			assert_eq!(
+				daily_run(&budget, today).posts,
+				all,
+				"opened again, it catches up"
+			);
+		}
+	}
+
+	#[test]
+	fn a_skipped_transfer_still_moves_on_from_a_date_already_paid() {
+		let today = "2027-02-20";
+		for (problem, missing) in SHUT {
+			let mut budget = moving_to_savings(true);
+			let plan = asked_to_post(&budget, "2026-12-15", "2026-12-15").unwrap();
+			apply(&mut budget, &plan);
+			shut(&mut budget, problem, missing);
+			let before = left_to_pay(&budget, today);
+			assert_eq!(before, [day("2027-01-15"), day("2027-02-15")]);
+			let plan = daily_run(&budget, today);
+			assert!(plan.posts.is_empty());
+			assert_eq!(
+				plan.writes,
+				[
+					ScheduleWrite::NextDate {
+						schedule: ScheduleId::new("rent"),
+						write: NextDateWrite::Local(day("2027-01-15"))
+					},
+					ScheduleWrite::ScheduleRunDone(day(today))
+				],
+				"to the first unpaid date, and not past it"
+			);
+			budget
+				.schedules
+				.get_mut(&ScheduleId::new("rent"))
+				.unwrap()
+				.next_date = Some(day("2027-01-15"));
+			assert_eq!(
+				left_to_pay(&budget, today),
+				before,
+				"the run changes no figure"
+			);
+		}
+	}
+
+	#[test]
+	fn a_one_time_transfer_is_never_completed_unposted() {
+		for (problem, missing) in SHUT {
+			let mut budget = moving_to_savings(true);
+			let mut once = bill(BillDate::Once(day("2026-12-15")), true);
+			once.payee = Some(PayeeId::new("to-savings"));
+			budget.rules = budget_with(&once, "2026-12-15").rules;
+			assert_eq!(daily_run(&budget, "2026-12-20").posts.len(), 1);
+			shut(&mut budget, problem, missing);
+			let plan = daily_run(&budget, "2026-12-20");
+			assert!(plan.posts.is_empty());
+			assert_eq!(
+				plan.writes,
+				[ScheduleWrite::ScheduleRunDone(day("2026-12-20"))]
+			);
+		}
+	}
+
+	#[test]
+	fn a_transfer_to_a_deleted_account_is_refused_with_its_own_words() {
+		for (problem, missing) in SHUT {
+			let mut budget = moving_to_savings(false);
+			shut(&mut budget, problem, missing);
+			for today in ["2026-12-01", "2026-12-15"] {
+				assert!(matches!(
+					asked_to_post(&budget, "2026-12-15", today),
+					Err(CoreError::Invalid(ref note)) if note == problem.refusal()
+				));
+			}
+			let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
+			let paid = pay(
+				&RuleBook::new(&budget),
+				&budget,
+				&mut payees,
+				&ScheduleId::new("rent"),
+				day("2026-12-15"),
+				Money::from_minor(-150_000),
+				day("2026-12-15"),
+				day("2026-12-15"),
+			);
+			assert!(matches!(paid, Err(CoreError::Invalid(ref note)) if note == problem.refusal()));
+		}
 	}
 
 	/// Writes a plan into the budget as the session does.

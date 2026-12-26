@@ -163,7 +163,7 @@ private struct ScheduledRow: View {
 		AutomationRow(
 			billId: card.billId, icon: card.icon, name: card.shownName,
 			line: BillWords.automationLine(card, route: bill.map(model.route), repeats: bill?.draft.map { BillWords.short($0.date) }, today: model.today),
-			identifier: id, model: model, problem: paying?.billId == card.billId ? nil : model.problem(for: card.billId)
+			identifier: id, model: model, problem: paying?.billId == card.billId ? nil : model.cardProblem(for: card.billId)
 		) {
 			BillMoney(figure: card.amount, look: BillLook(card), format: model.format, size: .heading, word: needsYou ? BillWords.cardWord(card) : nil, showsState: needsYou)
 				.fixedSize(horizontal: true, vertical: false)

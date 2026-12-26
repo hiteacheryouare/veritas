@@ -305,6 +305,37 @@ struct BillsDoubleClickTests {
 		}
 	}
 
+	/// BL-6 rule 11: the daily run skips a transfer to a closed account, so its card says why and never that it posts itself.
+	@Test func aTransferThatPostsItselfSaysWhyItStoppedOnceItsOtherAccountIsClosed() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			let before = Set(model.bills.map(\.id))
+			let other = try #require(model.names.payees.first { $0.transferAccountId != nil && $0.transferAccountId != J.checking && !$0.name.isEmpty })
+			let otherAccount = try #require(other.transferAccountId)
+			await model.startNew(.bill)
+			model.editing?.draft.name = "Amber lamp"
+			model.editing?.draft.accountId = J.checking
+			model.editing?.draft.payeeId = other.id
+			model.editing?.draft.amount = .exact(amount: 1_100)
+			model.editing?.draft.autoPost = true
+			model.editing?.firstDate = "2099-01-15"
+			try #require(await model.save(), "\(model.editing?.problem ?? "")")
+			let id = try #require(model.bills.first { !before.contains($0.id) }?.id)
+			#expect(model.card(id)?.autoPost == true && model.cardProblem(for: id) == nil)
+
+			#expect(await workspace.perform(.closeAccount(accountId: otherAccount, transferToAccountId: J.checking, categoryId: nil)))
+			await model.load()
+			#expect(model.bill(id)?.accountProblem == .otherClosed)
+			let card = try #require(model.card(id))
+			#expect(!card.autoPost)
+			#expect(model.problem(for: id) == nil, "nobody pressed anything")
+			let window = TakeoverWindow { BillCardView(card: card, model: model, showsDetails: false, isSelected: false, paying: .constant(nil)) }
+			defer { window.close() }
+			_ = try await ConfirmButtonPressTests.find("bill.\(id).problem", in: window)
+		}
+	}
+
 	@Test func anItemWhoseRuleCannotBeReadOffersNoResume() {
 		func bill(_ reason: BillReadOnlyReason?) -> BillSummary {
 			BillSummary(

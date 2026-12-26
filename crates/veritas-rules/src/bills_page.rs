@@ -13,7 +13,7 @@ use veritas_domain::{
 
 use crate::bill::{Bill, BillDate, amount_kind, read_bill, schedule_slots};
 use crate::js;
-use crate::posting::{bill_dates, facts};
+use crate::posting::{Facts, bill_dates, facts};
 use crate::schedule::paid_window_start;
 
 /// BL-6 rule 3. Out is money leaving the budget's accounts, In is money
@@ -300,35 +300,89 @@ pub fn amount_range(budget: &BudgetData, id: &ScheduleId) -> Option<AmountRange>
 	}
 }
 
-/// Why nothing posts by itself to a schedule's account (BL-5 rule 13).
+/// Why nothing can be posted for a schedule (BL-5 rule 13, BL-6 rule 11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountProblem {
 	NotChosen,
 	/// Deleted, or missing from the budget.
 	Deleted,
 	Closed,
+	/// The other account of a transfer is deleted, or missing from the budget.
+	OtherDeleted,
+	/// The other account of a transfer is closed.
+	OtherClosed,
 }
 
-/// `None` for a live, open account, and for a rule that can't be read.
-pub fn account_problem(budget: &BudgetData, id: &ScheduleId) -> Option<AccountProblem> {
-	let facts = facts(budget.schedules.get(id)?, budget)?;
-	let Some(account) = facts.account else {
-		return Some(AccountProblem::NotChosen);
-	};
-	match budget.accounts.get(&account) {
-		Some(account) if account.tombstone => Some(AccountProblem::Deleted),
-		Some(account) => account.closed.then_some(AccountProblem::Closed),
-		None => Some(AccountProblem::Deleted),
+impl AccountProblem {
+	/// What a person who asks for the post is told.
+	pub fn refusal(self) -> &'static str {
+		match self {
+			Self::NotChosen => "Choose an account first, so we know where the transaction goes.",
+			Self::Deleted => {
+				"Its account was deleted. Choose another one, so we know where the transaction goes."
+			}
+			Self::Closed => {
+				"Its account is closed. Choose an open one, or end it if you're done with it."
+			}
+			Self::OtherDeleted => {
+				"It moves money to or from a deleted account. Choose another one, or end it if \
+				 you're done with it."
+			}
+			Self::OtherClosed => {
+				"It moves money to or from a closed account. Choose an open one, or end it if \
+				 you're done with it."
+			}
+		}
 	}
 }
 
-/// BL-6's auto-posting: Actual's service posts only for a live account that
-/// isn't closed (`lc/server/schedules/app.ts:687-695`).
+/// `None` when everything a post for this schedule would touch is live and
+/// open, and for a rule that can't be read.
+pub fn account_problem(budget: &BudgetData, id: &ScheduleId) -> Option<AccountProblem> {
+	let facts = facts(budget.schedules.get(id)?, budget)?;
+	own_account_problem(&facts, budget)
+		.or_else(|| other_account_problem(facts.payee.as_ref(), budget))
+}
+
+pub(crate) fn own_account_problem(facts: &Facts, budget: &BudgetData) -> Option<AccountProblem> {
+	let Some(account) = &facts.account else {
+		return Some(AccountProblem::NotChosen);
+	};
+	match budget.accounts.get(account) {
+		Some(account) if !account.tombstone => account.closed.then_some(AccountProblem::Closed),
+		_ => Some(AccountProblem::Deleted),
+	}
+}
+
+/// What is wrong with the account a transfer payee stands for. `None` for any
+/// other payee.
+pub fn other_account_problem(
+	payee: Option<&PayeeId>,
+	budget: &BudgetData,
+) -> Option<AccountProblem> {
+	let account = budget.payees.get(payee?)?.transfer_account.as_ref()?;
+	match budget.accounts.get(account) {
+		Some(account) if !account.tombstone => {
+			account.closed.then_some(AccountProblem::OtherClosed)
+		}
+		_ => Some(AccountProblem::OtherDeleted),
+	}
+}
+
+/// BL-6's auto-posting. Actual's service posts for any live account that isn't
+/// closed (`lc/server/schedules/app.ts:687-695`), whatever the other side of a
+/// transfer is; BL-6 rule 11 doesn't.
 pub fn auto_posting(budget: &BudgetData, id: &ScheduleId) -> bool {
+	steps_by_date(budget, id) && account_problem(budget, id).is_none()
+}
+
+/// Whether the daily run takes this schedule one date at a time, so a past
+/// date it hasn't posted stays unpaid.
+fn steps_by_date(budget: &BudgetData, id: &ScheduleId) -> bool {
 	budget.schedules.get(id).is_some_and(|schedule| {
 		schedule.posts_transaction
-			&& facts(schedule, budget).is_some()
-			&& account_problem(budget, id).is_none()
+			&& facts(schedule, budget)
+				.is_some_and(|facts| own_account_problem(&facts, budget).is_none())
 	})
 }
 
@@ -354,7 +408,7 @@ pub fn unpaid_dates(
 	};
 	let facts = facts(schedule, budget);
 	let unpaid = unpaid_test(budget, schedule);
-	let keeps_past = unpaid(next) || auto_posting(budget, id);
+	let keeps_past = unpaid(next) || steps_by_date(budget, id);
 	let repeats = facts.as_ref().is_some_and(|facts| facts.date.is_some());
 	let mut years = 1;
 	loop {

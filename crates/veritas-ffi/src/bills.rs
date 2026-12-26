@@ -239,7 +239,7 @@ pub enum BillAmountKind {
 	Between,
 }
 
-/// v78, BL-5 rule 13: why nothing posts by itself to the bill's account.
+/// v78, BL-5 rule 13 and BL-6 rule 11: why nothing can be posted for a bill.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum BillAccountProblem {
 	/// The forecast leaves the bill out.
@@ -248,6 +248,10 @@ pub enum BillAccountProblem {
 	Deleted,
 	/// The forecast still expects the bill.
 	Closed,
+	/// The other account of a transfer is deleted, or missing from the budget.
+	OtherDeleted,
+	/// The other account of a transfer is closed.
+	OtherClosed,
 }
 
 impl From<veritas_rules::AccountProblem> for BillAccountProblem {
@@ -256,6 +260,8 @@ impl From<veritas_rules::AccountProblem> for BillAccountProblem {
 			veritas_rules::AccountProblem::NotChosen => Self::NotChosen,
 			veritas_rules::AccountProblem::Deleted => Self::Deleted,
 			veritas_rules::AccountProblem::Closed => Self::Closed,
+			veritas_rules::AccountProblem::OtherDeleted => Self::OtherDeleted,
+			veritas_rules::AccountProblem::OtherClosed => Self::OtherClosed,
 		}
 	}
 }
@@ -326,6 +332,9 @@ pub struct BillSummary {
 	/// v78, BL-5 rule 13. `auto_post` with a problem never adds a transaction.
 	#[uniffi(default = None)]
 	pub account_problem: Option<BillAccountProblem>,
+	/// v78. `account_problem` in the words a refused `payBill` answers with.
+	#[uniffi(default = None)]
+	pub account_refusal: Option<String>,
 	/// `YYYY-MM-DD`.
 	pub next_date: Option<String>,
 	pub state: BillState,
@@ -684,6 +693,7 @@ pub(crate) fn summary(
 			entity: "bill",
 			id: id.to_string(),
 		})?;
+	let account_problem = veritas_rules::account_problem(data, id);
 	let read = veritas_rules::read_bill(schedule, data.rules.get(&schedule.rule), data);
 	let read_only = read.as_ref().err().copied().map(read_only_reason);
 	let view = read.ok();
@@ -778,7 +788,8 @@ pub(crate) fn summary(
 		is_income: flow == BillFlow::In,
 		flow,
 		auto_post: schedule.posts_transaction,
-		account_problem: veritas_rules::account_problem(data, id).map(Into::into),
+		account_problem: account_problem.map(Into::into),
+		account_refusal: account_problem.map(|problem| problem.refusal().to_owned()),
 		next_date: schedule.next_date.map(|date| date.to_string()),
 		state,
 		status,

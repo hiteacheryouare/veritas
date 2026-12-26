@@ -25,9 +25,9 @@ use std::thread::Thread;
 
 use serde_json::{Value, json};
 use veritas_ffi::{
-	BillAmount, BillDate, BillDraft, BillFiling, BillFrequency, BillIconPick, BillRepeat,
-	BillRepeatEnd, BillState, BillStatus, BillWeekend, CancelToken, Change, Command, EntityKind,
-	FfiError, RuleAccess, RuleAction, RuleActionOp, RuleCondition, RuleConditionOp,
+	BillAccountProblem, BillAmount, BillDate, BillDraft, BillFiling, BillFrequency, BillIconPick,
+	BillRepeat, BillRepeatEnd, BillState, BillStatus, BillWeekend, CancelToken, Change, Command,
+	EntityKind, FfiError, RuleAccess, RuleAction, RuleActionOp, RuleCondition, RuleConditionOp,
 	RuleConditionsOp, RuleDraft, RuleField, RuleSource, RuleStage, RuleValue, Session,
 	TransactionDraft,
 };
@@ -1984,6 +1984,169 @@ fn newest_snapshot(session: &Session, kind: veritas_ffi::SnapshotKind) -> String
 		.find(|s| s.reason == kind)
 		.unwrap_or_else(|| panic!("no {kind:?} snapshot"))
 		.id
+}
+
+fn account_named(session: &Session, name: &str) -> String {
+	let list = session.accounts().unwrap();
+	list.accounts
+		.into_iter()
+		.find(|account| account.name == name)
+		.unwrap()
+		.id
+}
+
+/// Every row of the budget, without what each import stamps on its own copy.
+fn contents(scratch: &Scratch, name: &str) -> Vec<String> {
+	let db = sqlite(scratch, name);
+	let tables: Vec<String> = db
+		.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('document', 'schema_migrations') ORDER BY name")
+		.unwrap()
+		.query_map([], |row| row.get(0))
+		.unwrap()
+		.collect::<Result<_, _>>()
+		.unwrap();
+	let mut found = Vec::new();
+	for table in tables {
+		let mut every = db.prepare(&format!("SELECT * FROM \"{table}\"")).unwrap();
+		let width = every.column_count();
+		let mut rows = every.query([]).unwrap();
+		while let Some(row) = rows.next().unwrap() {
+			let cells: Vec<rusqlite::types::Value> =
+				(0..width).map(|at| row.get(at).unwrap()).collect();
+			found.push(format!("{table} {cells:?}"));
+		}
+	}
+	found
+}
+
+/// What another app would open from an export taken now.
+fn exported(scratch: &Scratch, session: &Session, name: &str) -> Vec<String> {
+	let zip = scratch.join(&format!("{name}.zip"));
+	export(session, &zip);
+	import(scratch, &zip, name).close().unwrap();
+	contents(scratch, name)
+}
+
+#[test]
+fn the_daily_run_leaves_a_transfer_alone_while_its_other_account_is_closed() {
+	let scratch = Scratch::new("closed-other-side");
+	let session = import(&scratch, &household_base(&scratch), "veritas");
+	see(&session, "2026-11-10");
+	session.maintain("2026-11-10".to_owned()).unwrap();
+	let savings = account_named(&session, "Savings");
+	assert_eq!(
+		bill_on(&session, "savings", "2026-11-10").account_problem,
+		None
+	);
+	perform(
+		&session,
+		Command::CloseAccount {
+			account_id: savings.clone(),
+			transfer_to_account_id: Some(CHECKING.to_owned()),
+			category_id: None,
+		},
+	);
+	// The run on the 21st also posts the paycheck, so what the transfer's skips
+	// leave behind is read over the two days after it.
+	see(&session, "2026-11-21");
+	session.maintain("2026-11-21".to_owned()).unwrap();
+	assert!(posts_of(&session, "savings").is_empty());
+	let waiting = exported(&scratch, &session, "waiting");
+	for day in ["2026-11-22", "2026-11-23"] {
+		see(&session, day);
+		session.maintain(day.to_owned()).unwrap();
+		assert_eq!(
+			last_run(&scratch, "veritas").as_deref(),
+			Some(day),
+			"the day counts as run"
+		);
+	}
+	let skipped = exported(&scratch, &session, "skipped");
+	let changed: Vec<_> = (skipped.iter().filter(|row| !waiting.contains(row)))
+		.chain(waiting.iter().filter(|row| !skipped.contains(row)))
+		.collect();
+	assert!(changed.is_empty(), "{changed:#?}");
+
+	let stopped = bill_on(&session, "savings", "2026-11-23");
+	assert_eq!(stopped.next_date.as_deref(), Some("2026-11-20"));
+	assert_eq!(
+		stopped.account_problem,
+		Some(BillAccountProblem::OtherClosed)
+	);
+	let refused = session
+		.perform(Command::PayBill {
+			bill_id: "savings".to_owned(),
+			occurrence: "2026-11-20".to_owned(),
+			amount: -20_000,
+			date: "2026-11-23".to_owned(),
+		})
+		.unwrap_err();
+	assert!(
+		refused
+			.to_string()
+			.contains(&stopped.account_refusal.unwrap())
+	);
+
+	perform(
+		&session,
+		Command::ReopenAccount {
+			account_id: savings,
+		},
+	);
+	see(&session, "2026-12-21");
+	session.maintain("2026-12-21".to_owned()).unwrap();
+	assert_eq!(
+		posts_of(&session, "savings"),
+		[
+			("2026-11-20".to_owned(), -20_000),
+			("2026-11-20".to_owned(), 20_000),
+			("2026-12-20".to_owned(), -20_000),
+			("2026-12-20".to_owned(), 20_000)
+		],
+		"opened again, every missed date is posted"
+	);
+	session.close().unwrap();
+}
+
+#[test]
+fn choosing_another_account_for_a_stopped_transfer_never_posts_the_dates_it_missed() {
+	let scratch = Scratch::new("replaced-other-side");
+	let session = import(&scratch, &household_base(&scratch), "veritas");
+	see(&session, "2026-11-10");
+	let savings = account_named(&session, "Savings");
+	let elsewhere = || {
+		let mut draft = bill_on(&session, "savings", "2026-12-21").draft.unwrap();
+		draft.payee_id = Some(LANDLORD.to_owned());
+		Command::EditBill {
+			bill_id: "savings".to_owned(),
+			bill: draft,
+		}
+	};
+	see(&session, "2026-12-21");
+	perform(&session, elsewhere());
+	let next = || bill_on(&session, "savings", "2026-12-21").next_date;
+	assert_eq!(
+		next().as_deref(),
+		Some("2026-11-20"),
+		"as Actual, while it's open"
+	);
+	session.undo().unwrap();
+
+	perform(
+		&session,
+		Command::CloseAccount {
+			account_id: savings,
+			transfer_to_account_id: Some(CHECKING.to_owned()),
+			category_id: None,
+		},
+	);
+	session.maintain("2026-12-21".to_owned()).unwrap();
+	assert_eq!(next().as_deref(), Some("2026-11-20"));
+	perform(&session, elsewhere());
+	assert_eq!(next().as_deref(), Some("2027-01-20"));
+	session.maintain("2026-12-21".to_owned()).unwrap();
+	assert!(posts_of(&session, "savings").is_empty());
+	session.close().unwrap();
 }
 
 #[test]

@@ -107,6 +107,11 @@ struct BillsPageWordsTests {
 				#expect(stopped == waiting, "neither the automatic posting nor the buttons add it while its account is closed or deleted")
 				#expect(stopped.contains("can't add") && !stopped.contains("We add"))
 			}
+			for problem in [BillAccountProblem.otherDeleted, .otherClosed] {
+				let stopped = notice(filing, autoPost: true, problem)
+				#expect(stopped == notice(filing, autoPost: false, problem))
+				#expect(stopped.contains("won't add") && !stopped.contains("We add") && !stopped.contains("Mark Received") && !stopped.contains("forecast"))
+			}
 		}
 	}
 

@@ -224,7 +224,9 @@ pub fn create_bill(
 
 /// `updateSchedule` with the bill's conditions (`app.ts:394-492`): only the
 /// four schedule conditions and the plain amount and category actions
-/// change, and the next date resets only when the date or account did (D65).
+/// change, and the next date resets only when the date or account did (D65),
+/// or when a transfer's closed or deleted other account did (BL-6 rule 11), so
+/// the dates the daily run skipped aren't posted.
 pub fn edit_bill(
 	data: &BudgetData,
 	id: &ScheduleId,
@@ -244,7 +246,14 @@ pub fn edit_bill(
 	}
 	check(data, bill, today)?;
 	let name = schedule_name(bill.name.as_deref(), Some(id), data)?;
-	let edited = bill.edit_rule(rule, today)?;
+	let mut edited = bill.edit_rule(rule, today)?;
+	let old_payee = veritas_rules::schedule_parts(data, id).and_then(|(payee, ..)| payee);
+	if edited.reset_next_date.is_none()
+		&& old_payee != bill.payee
+		&& veritas_rules::other_account_problem(old_payee.as_ref(), data).is_some()
+	{
+		edited.reset_next_date = Some(bill.next_date(today)?);
+	}
 	let mut rows = vec![Row::Rule(Rule {
 		conditions_json: edited.conditions_json,
 		actions_json: edited

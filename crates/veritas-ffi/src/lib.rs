@@ -63,10 +63,11 @@ pub use ai_snapshot::{
 	MAX_TRANSACTIONS, ai_snapshot_defaults,
 };
 pub use bills::{
-	BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail, BillDraft, BillExtras,
-	BillFiling, BillFilingChoices, BillFinish, BillFrequency, BillIconPick, BillPicture,
-	BillReadOnlyReason, BillRepeat, BillRepeatEnd, BillRepeatPattern, BillState, BillStatus,
-	BillSummary, BillWeekday, BillWeekend, UpcomingBill, bill_extra_warning, preview_bill_dates,
+	BillAccountProblem, BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail,
+	BillDraft, BillExtras, BillFiling, BillFilingChoices, BillFinish, BillFrequency, BillIconPick,
+	BillPicture, BillReadOnlyReason, BillRepeat, BillRepeatEnd, BillRepeatPattern, BillState,
+	BillStatus, BillSummary, BillWeekday, BillWeekend, UpcomingBill, bill_extra_warning,
+	preview_bill_dates,
 };
 pub use bills_calendar::{BillsCalendar, CalendarDay, CalendarEntry, CalendarState};
 pub use bills_page::{

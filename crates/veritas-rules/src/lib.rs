@@ -26,8 +26,8 @@ pub use bill::{
 };
 pub use bills_page::{
 	AccountProblem, AmountRange, Direction, MonthPayment, Route, account_problem, amount_range,
-	auto_posting, direction, has_linked, last_linked, month_payments, only_received, paused_dates,
-	schedule_route, unpaid_dates,
+	auto_posting, direction, has_linked, last_linked, month_payments, only_received,
+	other_account_problem, paused_dates, schedule_route, unpaid_dates,
 };
 pub use choices::{Choices, ConditionChoice, ValueKind, choices, condition_value};
 pub use condition::{

@@ -447,7 +447,7 @@ struct CalendarEntryCard: View {
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 			}
-			if let problem = model.problem(for: entry.billId), paying?.billId != entry.billId {
+			if let problem = entry.isDone || entry.state == .paused ? model.problem(for: entry.billId) : model.cardProblem(for: entry.billId), paying?.billId != entry.billId {
 				ProblemNote(text: problem)
 			}
 			Spacer(minLength: Spacing.s2)

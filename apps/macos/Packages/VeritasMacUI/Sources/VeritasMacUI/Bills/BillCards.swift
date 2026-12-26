@@ -313,7 +313,7 @@ struct BillCardView: View {
 			if showsDetails, let bill {
 				BillDetailsLine(bill: bill, model: model)
 			}
-			if let problem = model.problem(for: card.billId), !isPaying.wrappedValue {
+			if let problem = model.cardProblem(for: card.billId), !isPaying.wrappedValue {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("\(id).problem")
 			}
