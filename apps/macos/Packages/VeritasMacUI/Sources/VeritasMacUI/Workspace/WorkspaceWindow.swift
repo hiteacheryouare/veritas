@@ -26,7 +26,7 @@ struct WorkspaceWindow: View {
 	@State private var takeovers = TakeoverCenter()
 	@State private var toasts = ToastCenter()
 	@State private var splash: LaunchSplash?
-	@State private var emptyLockup: CGRect?
+	@State private var firstScreenLockup: CGRect?
 	@State private var sidebarLockup: CGRect?
 	@SceneStorage("destination") private var storedDestination = Destination.start
 	@SceneStorage("budgetDocument") private var storedBudgetDocument = ""
@@ -74,7 +74,7 @@ struct WorkspaceWindow: View {
 					flow: flow,
 					chooseZip: chooseActualZip,
 					isCovered: splash?.isShown == true,
-					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
+					lockupMoved: { if splash?.isShown == true { firstScreenLockup = $0 } }
 				)
 			} else if let lesson = model.lessonReplay {
 				LessonReplayView(lesson: lesson, close: model.endLessonReplay)
@@ -85,12 +85,11 @@ struct WorkspaceWindow: View {
 			} else if model.phase == .open || !model.hasRestored {
 				Color.clear
 			} else {
-				EmptyStateView(
-					isWorking: model.phase == .working,
-					sources: BudgetSource.allCases.filter { $0 != .bankFile || model.offersBankFileImport },
-					choose: start,
+				FirstScreenView(
+					model: model,
+					start: start,
 					isCovered: splash?.isShown == true,
-					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
+					lockupMoved: { if splash?.isShown == true { firstScreenLockup = $0 } }
 				)
 			}
 			if let splash, splash.isShown {
@@ -125,9 +124,11 @@ struct WorkspaceWindow: View {
 		.fileImporter(isPresented: Binding(
 			get: { model.isAppCsvPickerShown && LaunchEnvironment.appCsvWithoutPanel == nil },
 			set: { model.isAppCsvPickerShown = $0 }
-		), allowedContentTypes: Self.csvFileTypes) { result in
-			guard case .success(let file) = result else { return }
+		), allowedContentTypes: Self.csvFileTypes, allowsMultipleSelection: false) { result in
+			guard case .success(let files) = result, let file = files.first else { return model.appCsvPickerCancelled() }
 			readAppCsv(file)
+		} onCancellation: {
+			model.appCsvPickerCancelled()
 		}
 		.fileDialogMessage("Choose a CSV from Mint, Monarch, Copilot or any app that exports one.")
 		.onChange(of: model.isAppCsvPickerShown) { _, shown in
@@ -293,21 +294,19 @@ struct WorkspaceWindow: View {
 	}
 
 	private var landing: LaunchSplashView.Landing? {
-		model.phase == .open ? sidebarLockup.map { .sidebar($0) } : emptyLockup.map { .emptyState($0) }
+		model.phase == .open ? sidebarLockup.map { .sidebar($0) } : firstScreenLockup.map { .firstScreen($0) }
 	}
 
 	private var restoredBudgetDocument: URL? {
 		storedBudgetDocument.isEmpty ? nil : URL(filePath: storedBudgetDocument)
 	}
 
-	private func start(_ source: BudgetSource) {
-		switch source {
-		case .fresh: model.startNewBudget(from: .fresh)
-		case .actual: chooseActualZip()
-		case .ynab: model.isYnabPickerShown = true
-		case .bankFile: model.startNewBudget(from: .bankFile)
-		case .appCsv: model.isAppCsvPickerShown = true
-		case .veritas: model.showOpenPicker()
+	private func start(_ source: OnboardingFlow.Source) {
+		if source == .actual, let zip = LaunchEnvironment.importWithoutPanel {
+			model.chosenSource = source
+			Task { await importActualZip(zip) }
+		} else {
+			model.start(from: source)
 		}
 	}
 

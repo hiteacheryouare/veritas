@@ -10,20 +10,18 @@ import VeritasKit
 struct OnboardingPreviewPane: View {
 	let flow: OnboardingFlow
 	let isCovered: Bool
-	let lockupMoved: (CGRect) -> Void
-	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
 
 	var body: some View {
 		ZStack {
 			switch flow.step {
 			case .hello:
-				hello
+				brand
+			case .source:
+				SourcePreview(source: flow.source)
 			case .lesson:
-				backdrop
-				LessonBoard(lesson: flow.lesson, celebrates: celebrates)
-					.padding(Spacing.s7)
+				LessonBoardView(lesson: flow.lesson)
+					.padding(Spacing.s6)
 			default:
-				backdrop
 				BudgetPreview(flow: flow)
 					.padding(Spacing.s6)
 					.allowsHitTesting(false)
@@ -32,27 +30,23 @@ struct OnboardingPreviewPane: View {
 		.motion(.fast, value: flow.step == .hello)
 	}
 
-	private var backdrop: some View {
-		ZStack {
-			Color.surfaceWindow
-			Color.tone(.neutral, .wash)
-		}
-		.ignoresSafeArea()
-	}
-
-	private var hello: some View {
+	/// The lockup is in the question, so the art here is the coin alone.
+	private var brand: some View {
 		ZStack {
 			Color.brand
 				.ignoresSafeArea()
 				.backgroundExtensionEffect()
-			VeritasLockup(capHeight: EmptyStateView.lockupCapHeight * 1.5)
-				.foregroundStyle(.textOnBrand)
-				.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { lockupMoved($0) }
+			CoinMark()
+				.fill(.textOnBrand)
+				.frame(width: Self.coinSize, height: Self.coinSize)
 				.opacity(isCovered ? 0 : 1)
+				.motion(.sheet, value: isCovered)
 				.accessibilityHidden(true)
 		}
 		.environment(\.colorScheme, .dark)
 	}
+
+	private static let coinSize: CGFloat = 220
 }
 
 /// A budget being built, from the answers so far. Before the budget exists it
@@ -87,6 +81,7 @@ private struct PreviewSidebar: View {
 	let flow: OnboardingFlow
 
 	private var name: String {
+		if let bringing = flow.bringing { return bringing }
 		let typed = flow.setup.name.trimmingCharacters(in: .whitespaces)
 		return typed.isEmpty ? NewBudgetSetup.defaultName : typed
 	}
@@ -215,7 +210,7 @@ private struct PreviewAccountRow: View {
 	}
 }
 
-private struct PreviewRow: View {
+struct PreviewRow: View {
 	let symbol: String
 	let title: String
 	let isCurrent: Bool
@@ -237,7 +232,7 @@ private struct PreviewMain: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			if let sheet = flow.previewSheet {
-				ToBudgetPreview(sheet: sheet, format: flow.format)
+				ToBudgetPreview(toBudget: sheet.toBudget, isAssigned: sheet.allAssigned, format: flow.format)
 					.motionTransition(.reveal)
 			}
 			if let expected = expectedLine {
@@ -271,37 +266,42 @@ private struct PreviewMain: View {
 	}
 }
 
-private struct ToBudgetPreview: View {
-	let sheet: BudgetMonth
+/// The To Budget card without its actions, for a preview.
+struct ToBudgetPreview: View {
+	let toBudget: Int64
+	let isAssigned: Bool
 	let format: MoneyFormat
+	var isCompact = false
 
 	var body: some View {
-		let done = sheet.allAssigned
-		let over = sheet.toBudget < 0
+		let done = isAssigned
+		let over = toBudget < 0
 		HStack(spacing: Spacing.s3) {
-			VStack(alignment: .leading, spacing: Spacing.s0) {
+			let figure = isCompact ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.s2)) : AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.s0))
+			figure {
 				Text(ToBudgetWords.label(over ? .overbudgeted : .positive))
 					.font(.text(.body, weight: .semibold))
 				if done {
 					Text(ToBudgetWords.allAssigned)
-						.font(.text(.title, weight: .bold))
+						.font(.text(isCompact ? .heading : .title, weight: .bold))
 						.motionTransition(.fade)
 				} else {
-					Text(format.currency(sheet.toBudget))
-						.font(.figures(.title, weight: .bold))
-						.valueChange(sheet.toBudget)
+					Text(format.currency(toBudget))
+						.font(.figures(isCompact ? .heading : .title, weight: .bold))
+						.valueChange(toBudget)
 						.motionTransition(.fade)
 				}
 			}
 			Spacer(minLength: 0)
 			if done {
 				Image(systemName: "checkmark.circle.fill")
-					.font(.text(.title))
+					.font(.text(isCompact ? .heading : .title))
 					.motionTransition(.fade)
 			}
 		}
 		.foregroundStyle(done ? Color.textOnToBudgetDone : Color.textOnAccent)
-		.padding(Spacing.s4)
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, isCompact ? Spacing.s2 : Spacing.s4)
 		.frame(maxWidth: Size.dialogConfirm, alignment: .leading)
 		.background(over ? Color.toBudgetOver : done ? Color.toBudgetDone : Color.accentFill, in: .rect(cornerRadius: Radius.section))
 		.motion(.sheet, value: done)
@@ -313,8 +313,16 @@ private struct EnvelopePreview: View {
 	let flow: OnboardingFlow
 
 	var body: some View {
-		if let sheet = flow.previewSheet, flow.step == .assign || flow.step == .bankFile || flow.step == .backups {
+		if let sheet = flow.previewSheet, [.assign, .bankFile, .backups, .experience].contains(flow.step) {
 			rows(sheet)
+		} else if flow.entry == .bringing {
+			HStack(spacing: Spacing.s2) {
+				ProgressView()
+					.controlSize(.small)
+				Text(OnboardingWords.Import.working)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+			}
 		} else if !flow.picks.groups.isEmpty {
 			picked
 		} else {

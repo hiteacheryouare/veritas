@@ -14,10 +14,6 @@ struct BrandScreenshotTests {
 		.appending(path: "../../../../../../target/screenshots/brand")
 		.standardizedFileURL
 
-	@Test func firstLaunch() throws {
-		try render(EmptyStateView(isWorking: false, sources: BudgetSource.allCases, choose: { _ in }).frame(width: 900, height: 620), named: "first-launch")
-	}
-
 	/// The first launch's draw-on and every launch's logo at points along their
 	/// clocks, at the size a 1028 by 640 window gives them.
 	@Test func launchFrames() throws {
@@ -35,18 +31,19 @@ struct BrandScreenshotTests {
 		}
 	}
 
-	@Test func theLogoSpansSeventyPercentOfTheWindowAndLandsOnTheEmptyState() {
+	@Test func theLogoSpansSeventyPercentOfTheWindowAndLandsOnTheFirstScreen() {
 		let size = CGSize(width: 1028, height: 640)
 		let capHeight = LaunchSplashView.capHeight(fitting: size)
 		#expect(abs(VeritasLockup.width(capHeight: capHeight) - size.width * 0.7) < 0.5)
-		let target = CGRect(x: 400, y: 200, width: VeritasLockup.width(capHeight: EmptyStateView.lockupCapHeight), height: 39)
+		let target = CGRect(x: 400, y: 200, width: VeritasLockup.width(capHeight: StartHeader.lockupCapHeight), height: 39)
 		let scale = LaunchSplashView.endScale(capHeight: capHeight, target: target)
-		#expect(abs(VeritasLockup.width(capHeight: capHeight) * scale - target.width) < 0.01, "it ends at the empty state's size")
+		#expect(abs(VeritasLockup.width(capHeight: capHeight) * scale - target.width) < 0.01, "it ends at the first screen's size")
 		let offset = LaunchSplashView.endOffset(from: CGRect(origin: .zero, size: size), to: target)
 		#expect(offset == CGSize(width: target.midX - 514, height: target.midY - 320), "and on its centre")
 		#expect(LaunchSplashView.endScale(capHeight: capHeight, target: nil) > 1, "with nothing to land on it grows as it fades")
-		let landed = LaunchSplashView.pose(handoff: 1, style: .appear, capHeight: capHeight, frame: CGRect(origin: .zero, size: size), landing: .emptyState(target))
-		#expect(landed.backdrop == 0, "the gradient fades into the empty state's flat brand surface")
+		let landed = LaunchSplashView.pose(handoff: 1, style: .appear, capHeight: capHeight, frame: CGRect(origin: .zero, size: size), landing: .firstScreen(target))
+		#expect(landed.backdrop == 0, "the gradient fades into the first screen")
+		#expect(landed.accent == 1 && landed.white == 0, "whose lockup is in the accent")
 		#expect(landed.opacity == 1, "while the logo lands on its lockup")
 		let short = LaunchSplashView.capHeight(fitting: CGSize(width: 2400, height: 400))
 		#expect(VeritasLockup.height(capHeight: short) <= 200.5, "a wide, short window keeps it within half the height")

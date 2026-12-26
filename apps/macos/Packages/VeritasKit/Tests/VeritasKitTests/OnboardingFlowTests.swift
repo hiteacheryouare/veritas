@@ -133,24 +133,26 @@ struct OnboardingFlowTests {
 	@Test func importingFromActualSkipsTheLessonAndSetup() async throws {
 		let flow = try await startFlow()
 		flow.choose(source: .actual)
-		#expect(flow.path == [.hello, .source, .importFile, .ready])
+		#expect(flow.path == [.hello, .source, .importFile, .experience, .ready])
+		workspace.rememberExperience(.some)
+		#expect(flow.path == [.hello, .source, .importFile, .ready], "answered once on this Mac is enough for an import")
 	}
 
 	@Test func importingFromYnabFollowsTheSamePathAsActual() async throws {
 		let flow = try await startFlow()
 		flow.choose(source: .ynab)
-		#expect(flow.path == [.hello, .source, .importFile, .ready])
+		#expect(flow.path == [.hello, .source, .importFile, .experience, .ready])
 		#expect(!flow.path.contains(.basics), "the YNAB sheet's first step asks for the currency and number format")
 	}
 
 	@Test func theBankFileTileAndStepAppearOnlyWhenTheAppCanImportOne() async throws {
 		let plain = try await startFlow()
-		#expect(plain.sources == [.actual, .ynab, .fresh])
+		#expect(plain.sources == [.fresh, .actual, .ynab, .appCsv, .veritas])
 		plain.choose(source: .bankFile)
 		#expect(plain.path.contains(.bankFile), "the step is in the path once chosen, but no tile offers it")
 
 		let capable = try await startFlow(offersBankFile: true)
-		#expect(capable.sources == [.actual, .ynab, .bankFile, .fresh])
+		#expect(capable.sources == [.fresh, .actual, .ynab, .bankFile, .appCsv, .veritas])
 		capable.choose(source: .bankFile)
 		#expect(capable.path.suffix(2) == [.bankFile, .assign])
 	}
@@ -501,6 +503,8 @@ struct OnboardingFlowTests {
 		#expect(found.bills == 0)
 		#expect(flow.canContinue)
 		await flow.advance()
+		#expect(flow.step == .experience)
+		await flow.advance()
 		#expect(flow.step == .ready)
 		#expect(flow.readyLine?.contains("left to assign") == true)
 		await flow.advance()
@@ -563,6 +567,8 @@ struct OnboardingFlowTests {
 		#expect(flow.hasBudget)
 		#expect(flow.found?.accounts == 2)
 		#expect(flow.canContinue)
+		await flow.advance()
+		#expect(flow.step == .experience)
 		await flow.advance()
 		#expect(flow.step == .ready)
 		await flow.advance()
@@ -649,7 +655,8 @@ struct OnboardingFlowTests {
 	@Test func theLessonReplayTouchesNoBudget() async throws {
 		workspace.replayLesson()
 		let lesson = try #require(workspace.lessonReplay)
-		for envelope in lesson.envelopes { lesson.place(into: envelope.id) }
+		await lesson.begin()
+		await lesson.pick(.untilPayday)
 		workspace.endLessonReplay()
 		#expect(workspace.lessonReplay == nil)
 		#expect(workspace.phase == .empty)

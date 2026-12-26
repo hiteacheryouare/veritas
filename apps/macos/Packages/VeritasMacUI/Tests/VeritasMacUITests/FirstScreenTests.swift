@@ -1,0 +1,94 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasDesign
+import VeritasKit
+@testable import VeritasMacUI
+
+/// The window with no budget open (design/layouts.md §19), into target/screenshots/first-screen.
+@MainActor
+@Suite(.serialized)
+struct FirstScreenTests {
+	static let output = URL(filePath: #filePath)
+		.deletingLastPathComponent()
+		.appending(path: "../../../../../../target/screenshots/first-screen")
+		.standardizedFileURL
+	static let sizes = [CGSize(width: 1440, height: 900), CGSize(width: 1000, height: 640), CGSize(width: WorkspaceWindow.minimumSize.width, height: WorkspaceWindow.minimumSize.height)]
+
+	private func model(recents names: [String] = []) -> WorkspaceModel {
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		for name in names.reversed() {
+			recents.opened(name: name, document: URL(filePath: "/tmp/\(name).veritas"))
+		}
+		return WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), recents: recents, format: MoneyFormat(), offersBankFile: true)
+	}
+
+	private func screen(_ model: WorkspaceModel) -> some View {
+		FirstScreenView(model: model, start: { _ in })
+	}
+
+	@Test(arguments: [OnboardingFlow.Source.fresh, .actual, .bankFile, .veritas])
+	func eachPreview(for source: OnboardingFlow.Source) async throws {
+		let model = model()
+		model.chosenSource = source
+		try await render(screen(model), at: Self.sizes[0], named: "1-\(source.rawValue)")
+	}
+
+	@Test func narrow() async throws {
+		for size in Self.sizes.dropFirst() {
+			try await render(screen(model()), at: size, named: "2-narrow")
+		}
+	}
+
+	@Test func recentBudgets() async throws {
+		for size in Self.sizes {
+			try await render(screen(model(recents: ["Household", "Side Business 2026", "A Budget With a Rather Long Name"])), at: size, named: "3-recents")
+		}
+	}
+
+	@Test func aFailureShowsAtTheTop() async throws {
+		let model = model()
+		model.alert = ErrorAlert(title: "This budget needs a newer version of Actual", message: "Open it in Actual 26.12.0 or newer, then export it again.")
+		#expect(model.showsAlertOnFirstScreen, "it shows in place, not over the window")
+		for size in Self.sizes {
+			let texts = try DrawnText.texts(in: screen(model), size: size).joined(separator: " ")
+			#expect(texts.contains(OnboardingWords.Chrome.continue), "Continue is still there to try again")
+			try await render(screen(model), at: size, named: "4-failure")
+		}
+	}
+
+	@Test func arrowsMoveTheChoiceTwoByThree() {
+		let answers = OnboardingFlow.Source.allCases
+		func moved(_ from: OnboardingFlow.Source?, _ key: KeyEquivalent) -> OnboardingFlow.Source? {
+			AnswerGroup<OnboardingFlow.Source, EmptyView>.neighbor(of: from, toward: key, in: answers, columns: 2)
+		}
+		#expect(moved(.fresh, .rightArrow) == .actual)
+		#expect(moved(.fresh, .downArrow) == .ynab)
+		#expect(moved(.veritas, .downArrow) == .veritas, "nothing below the last row")
+		#expect(moved(.actual, .upArrow) == .actual)
+		#expect(moved(nil, .downArrow) == .fresh, "with recent budgets nothing is chosen yet")
+	}
+
+	/// The sample's To Budget and envelopes are the money in its accounts, as a real budget's would be.
+	@Test func theSampleAddsUp() {
+		let accounts = SampleBudget.accounts.reduce(0) { $0 + $1.balance }
+		#expect(SampleBudget.toBudget + SampleBudget.envelopes.reduce(0) { $0 + $1.available } == accounts)
+		#expect(OnboardingWords.Sample.envelopes.count == SampleBudget.envelopes.count)
+		#expect(OnboardingWords.Sample.payees.count == SampleBudget.amounts.count)
+	}
+
+	private func render(_ view: some View, at size: CGSize, named name: String) async throws {
+		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
+		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+			let host = NSHostingView(rootView: view.tint(Color.accentFill).frame(width: size.width, height: size.height))
+			let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+			window.appearance = NSAppearance(named: appearance)
+			window.contentView = host
+			host.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(1200))
+			let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+			host.cacheDisplay(in: host.bounds, to: bitmap)
+			try #require(bitmap.representation(using: .png, properties: [:])).write(to: Self.output.appending(path: "\(name)-\(Int(size.width))-\(suffix).png"))
+		}
+	}
+}

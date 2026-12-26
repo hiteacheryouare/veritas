@@ -42,17 +42,21 @@ struct SaysLine: View {
 struct AnswerTile: View {
 	let title: String
 	let line: String?
+	let symbol: String?
 	let isSelected: Bool
 	let identifier: String
 	var isCompact = false
+	var height = OnboardingLayout.tileHeight
 	let action: () -> Void
 
-	init(_ title: String, line: String? = nil, isSelected: Bool, identifier: String, isCompact: Bool = false, action: @escaping () -> Void) {
+	init(_ title: String, line: String? = nil, symbol: String? = nil, isSelected: Bool, identifier: String, isCompact: Bool = false, height: CGFloat = OnboardingLayout.tileHeight, action: @escaping () -> Void) {
 		self.title = title
 		self.line = line
+		self.symbol = symbol
 		self.isSelected = isSelected
 		self.identifier = identifier
 		self.isCompact = isCompact
+		self.height = height
 		self.action = action
 	}
 
@@ -62,10 +66,17 @@ struct AnswerTile: View {
 	var body: some View {
 		Button(action: action) {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
-				Text(title)
-					.font(.text(isCompact ? .body : .heading, weight: isCompact ? .medium : .semibold))
-					.foregroundStyle(.textPrimary)
-					.lineLimit(2)
+				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
+					if let symbol {
+						Image(systemName: symbol)
+							.foregroundStyle(isSelected ? Color.accent : Color.textSecondary)
+							.accessibilityHidden(true)
+					}
+					Text(title)
+						.foregroundStyle(.textPrimary)
+						.lineLimit(2)
+				}
+				.font(.text(isCompact ? .body : .heading, weight: isCompact ? .medium : .semibold))
 				if let line {
 					Text(line)
 						.font(.text(.body))
@@ -73,9 +84,9 @@ struct AnswerTile: View {
 						.lineLimit(2)
 				}
 			}
-			.frame(maxWidth: .infinity, minHeight: isCompact ? Size.controlLarge : OnboardingLayout.tileHeight, alignment: isCompact ? .leading : .topLeading)
 			.padding(.horizontal, isCompact ? Spacing.s3 : Spacing.s4)
 			.padding(.vertical, isCompact ? Spacing.s1 : Spacing.s3)
+			.frame(maxWidth: .infinity, minHeight: isCompact ? Size.controlLarge : height, alignment: isCompact || height < OnboardingLayout.tileHeight ? .leading : .topLeading)
 			.background(isSelected ? Color.accentSoft : isHovering ? Color.surfaceHover : Color.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
 			.overlay {
 				RoundedRectangle(cornerRadius: Radius.section)
@@ -99,6 +110,8 @@ enum OnboardingLayout {
 	/// The question column when it's alone.
 	static let narrowColumn: CGFloat = 560
 	static let tileHeight: CGFloat = 88
+	/// A choice in the lesson, across the whole column.
+	static let choiceHeight: CGFloat = 56
 }
 
 /// Choice tiles: two columns, `space-3` apart.
@@ -117,8 +130,10 @@ extension EnvironmentValues {
 /// One step's question pane: the content scrolls, and the footer with Back
 /// and the step's own buttons stays pinned to the bottom, so Continue never
 /// leaves the window however short it is.
-struct StepScroll<Content: View, Actions: View>: View {
+struct StepScroll<Content: View, Accessory: View, Actions: View>: View {
 	@ViewBuilder let content: Content
+	/// Stays above the footer when the content scrolls.
+	@ViewBuilder let accessory: Accessory
 	@ViewBuilder let actions: Actions
 	@State private var isUnderFooter = false
 
@@ -143,7 +158,12 @@ struct StepScroll<Content: View, Actions: View>: View {
 					isUnderFooter = under
 				}
 			}
-			StepFooter { actions }
+			VStack(alignment: .leading, spacing: 0) {
+				accessory
+					.padding(.horizontal, Spacing.s7)
+					.padding(.top, Spacing.s3)
+				StepFooter { actions }
+			}
 				.overlay(alignment: .top) {
 					Rectangle()
 						.fill(Color.separator)
@@ -153,6 +173,12 @@ struct StepScroll<Content: View, Actions: View>: View {
 						.accessibilityHidden(true)
 				}
 		}
+	}
+}
+
+extension StepScroll where Accessory == EmptyView {
+	init(@ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions) {
+		self.init(content: content, accessory: { EmptyView() }, actions: actions)
 	}
 }
 
@@ -171,7 +197,7 @@ struct StepHeading: View {
 	}
 }
 
-private struct StepFooter<Actions: View>: View {
+struct StepFooter<Actions: View>: View {
 	@ViewBuilder let actions: Actions
 	@Environment(\.onboardingBack) private var back
 
@@ -187,7 +213,7 @@ private struct StepFooter<Actions: View>: View {
 					.accessibilityHidden(!back.isEnabled)
 					.accessibilityIdentifier("onboarding.back")
 			}
-			Spacer(minLength: Spacing.s3)
+			Spacer(minLength: 0)
 			actions
 		}
 		.padding(.horizontal, Spacing.s7)

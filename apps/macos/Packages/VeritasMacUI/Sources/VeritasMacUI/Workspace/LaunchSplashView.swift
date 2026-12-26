@@ -5,19 +5,19 @@ import VeritasKit
 
 /// The launch logo over the whole window (design/motion.md, launch). It plays
 /// its clock, holds while the budget is still opening, then shrinks onto the
-/// lockup the window shows next: the empty state's, or the sidebar's as the
-/// open budget fades in around it. A click or key press skips it.
+/// lockup the window shows next, turning to the accent as it goes: the first
+/// screen's, or the sidebar's as the open budget fades in around it. A click or key press skips it.
 struct LaunchSplashView: View {
 	/// The lockup the logo lands on, in global coordinates.
 	enum Landing: Equatable {
-		/// On the empty state's brand surface; the gradient fades into it.
-		case emptyState(CGRect)
-		/// In the sidebar, in the accent color, as the budget fades in.
+		/// At the top of the first screen's question, or of onboarding's hello.
+		case firstScreen(CGRect)
+		/// In the sidebar, as the budget fades in.
 		case sidebar(CGRect)
 
 		var frame: CGRect {
 			switch self {
-			case .emptyState(let frame), .sidebar(let frame): frame
+			case .firstScreen(let frame), .sidebar(let frame): frame
 			}
 		}
 	}
@@ -196,7 +196,7 @@ struct LaunchSplashView: View {
 	static func pose(handoff: Double, style: LaunchSplash.Style, capHeight: CGFloat, frame: CGRect, landing: Landing?) -> Pose {
 		let moves = style != .fade
 		let lands = moves && landing != nil
-		let recolors = if case .sidebar = landing, moves { handoff } else { 0.0 }
+		let recolors = lands ? handoff : 0
 		let scale = moves ? 1 + (endScale(capHeight: capHeight, target: landing?.frame) - 1) * handoff : 1
 		let swapsCoin = lands && landsBelowFullCoin(landingCapHeight(landing?.frame))
 		let smallCoin = swapsCoin ? smallCoinShare(coinDiameter: VeritasLockup.height(capHeight: capHeight) * scale) : 0
@@ -230,7 +230,7 @@ private struct SplashFrame: View, Animatable {
 
 	var body: some View {
 		let pose = LaunchSplashView.pose(handoff: handoff, style: style, capHeight: capHeight, frame: frame, landing: landing)
-		let toSidebar = if case .sidebar = landing, style != .fade { true } else { false }
+		let lands = landing != nil && style != .fade
 		let landingCap = LaunchSplashView.landingCapHeight(landing?.frame)
 		ZStack {
 			LaunchBackdrop()
@@ -239,13 +239,13 @@ private struct SplashFrame: View, Animatable {
 				lockup
 					.foregroundStyle(.textOnBrand)
 					.opacity(pose.white)
-				if toSidebar {
+				if lands {
 					lockup
 						.foregroundStyle(Color.accent)
 						.opacity(pose.accent)
 						.transition(.identity)
 				}
-				if toSidebar, LaunchSplashView.landsBelowFullCoin(landingCap), let landingCap {
+				if lands, LaunchSplashView.landsBelowFullCoin(landingCap), let landingCap {
 					// The lockup at the landing's own size draws the small coin; scaled back up it
 					// matches the big one, and takes over before the full coin falls under 33 px.
 					VeritasLockup(capHeight: landingCap)

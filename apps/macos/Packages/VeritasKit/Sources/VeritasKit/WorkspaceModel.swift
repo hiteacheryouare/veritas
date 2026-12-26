@@ -168,7 +168,7 @@ public final class WorkspaceModel {
 	/// The conversation that sets a budget up. While it exists it covers the whole window.
 	public private(set) var onboarding: OnboardingFlow?
 	/// The budgeting lesson replayed from Help. It holds only the lesson's own sample figures.
-	public private(set) var lessonReplay: PaycheckLesson?
+	public private(set) var lessonReplay: BudgetLesson?
 	/// Onboarding ended before the first assignment, so the Budget screen offers to finish it.
 	public private(set) var isSetupPending = false
 	/// File, "Import Transactions…": the open file picker, then the review sheet.
@@ -176,6 +176,10 @@ public final class WorkspaceModel {
 	public var transactionImport: ImportTransactionsModel?
 	/// File, "Import from Another App…": the open file picker for a CSV, then the CSV sheet.
 	public var isAppCsvPickerShown = false
+	/// What the first screen has chosen, kept when a file panel is cancelled.
+	public var chosenSource: OnboardingFlow.Source?
+	/// The next CSV makes a budget of its own, whatever is open.
+	@ObservationIgnored private var csvStartsBudget = false
 	public var csvImport: CsvImportModel?
 	/// File, "CSV Mappings…".
 	public var csvMappings: CsvMappingsModel?
@@ -444,7 +448,9 @@ public final class WorkspaceModel {
 		guard phase != .working, !isOnboardingActive else { return }
 		if overview.map({ RecentBudgets.key($0.document) }) == RecentBudgets.key(document) { return }
 		if phase == .open { await closeBudget() }
+		askExperience(whileBringing: DocumentNames.name(of: document))
 		await reopen(document: document)
+		await endBringing(document, opened: phase == .open)
 	}
 
 	/// Open Budget's "Open Other…": a `.veritas` file anywhere.
@@ -460,9 +466,11 @@ public final class WorkspaceModel {
 		guard phase != .working else { return }
 		let library = library
 		if phase == .open { await closeBudget() }
+		askExperience(whileBringing: DocumentNames.name(of: copy.document))
 		recents.hold(copy.document)
-		await open(during: .open) { try await library.openCopy(document: copy.document) }
+		let opened = await open(during: .open) { try await library.openCopy(document: copy.document) }
 		recents.release(copy.document)
+		await endBringing(copy.document, opened: opened)
 	}
 
 	/// The person chose how to open a file another Mac has open.
@@ -472,11 +480,13 @@ public final class WorkspaceModel {
 		let library = library
 		let recents = recents
 		if phase == .open { await closeBudget() }
+		askExperience(whileBringing: DocumentNames.name(of: lease.document))
 		recents.hold(lease.document)
-		await open(during: .open, copying: lease.document) {
+		let opened = await open(during: .open, copying: lease.document) {
 			try await recents.withAccess(to: lease.document) { url in try await library.open(document: url, mode: mode) }
 		}
 		recents.release(lease.document)
+		await endBringing(lease.document, opened: opened)
 	}
 
 	/// The conflict the window shows over the budget: only a window that can
@@ -736,19 +746,42 @@ public final class WorkspaceModel {
 		let library = library
 		guard let document = await saveLocation(for: zip.deletingPathExtension().lastPathComponent) else { return }
 		isImportingBudget = true
-		await open(during: .importing, then: endingImport(after: then, armingUpgradeOffer: true)) { [weak self] in
+		askExperience(whileBringing: zip.deletingPathExtension().lastPathComponent)
+		let opened = await open(during: .importing, then: endingImport(after: then, armingUpgradeOffer: true)) { [weak self] in
 			self?.isImportingBudget = true
 			let access = zip.startAccessingSecurityScopedResource()
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
 			return try await library.importActualZip(zip, saveAs: document)
 		}
 		await armUpgradeOffer()
+		await endBringing(document, opened: opened)
 		isImportingBudget = false
 	}
 
+	/// The experience question, for a budget that comes in from a file: it shows
+	/// while the file is read, so answering it adds no wait.
+	private func askExperience(whileBringing name: String) {
+		guard asksExperience, onboarding == nil, lessonReplay == nil else { return }
+		let flow = OnboardingFlow(entry: .bringing, workspace: self, library: library, bringing: name)
+		flow.finished = { [weak self] outcome in self?.finishOnboarding(outcome) }
+		onboarding = flow
+	}
+
+	/// Asks now if the question never came up, such as after a retry from the error alert.
+	private func endBringing(_ document: URL, opened: Bool) async {
+		if opened { askExperience(whileBringing: DocumentNames.name(of: document)) }
+		await onboarding?.broughtIn(opened: opened)
+	}
+
+	/// The experience question hasn't been answered on this Mac.
+	public var asksExperience: Bool { hints?.hasExperienceLevel == false }
+
 	private func endingImport(after then: (@MainActor () async -> Void)?, armingUpgradeOffer: Bool = false) -> @MainActor () async -> Void {
 		{ [weak self] in
-			if armingUpgradeOffer { await self?.armUpgradeOffer() }
+			if armingUpgradeOffer {
+				await self?.armUpgradeOffer()
+				if let document = self?.overview?.document { await self?.endBringing(document, opened: true) }
+			}
 			await then?()
 			self?.isImportingBudget = false
 		}
@@ -812,8 +845,10 @@ public final class WorkspaceModel {
 
 	/// With no budget open, the file first gets a new, empty budget named after it.
 	public func reviewAppCsv(_ file: Data, named name: String, expecting preset: CsvPreset? = nil) {
-		guard canImportAppCsv else {
-			if canStartBudgetFromAppCsv {
+		let startsBudget = csvStartsBudget
+		csvStartsBudget = false
+		guard canImportAppCsv, !startsBudget else {
+			if canStartBudgetFromAppCsv || startsBudget {
 				Task { await startBudget(fromAppCsv: file, named: name, expecting: preset) }
 			}
 			return
@@ -860,7 +895,9 @@ public final class WorkspaceModel {
 	public func csvSheetDismissed() {
 		if let made = budgetMadeForCsv {
 			budgetMadeForCsv = nil
-			if !made.review.wroteImport, overview?.document == made.document {
+			if made.review.wroteImport {
+				Task { await endBringing(made.document, opened: true) }
+			} else if overview?.document == made.document {
 				Task { await confirmDeletion(BudgetDeletion(name: overview?.name, document: made.document, isOpen: true)) }
 			}
 		}
@@ -901,8 +938,10 @@ public final class WorkspaceModel {
 		let library = library
 		let before = overview?.document
 		isImportingBudget = true
+		askExperience(whileBringing: name)
 		let finish: @MainActor () async -> Void = { [weak self] in
 			await self?.finishYnabCreate(since: before)
+			await self?.endBringing(document, opened: true)
 			await then?()
 			self?.isImportingBudget = false
 		}
@@ -914,6 +953,7 @@ public final class WorkspaceModel {
 		guard opened else {
 			isLookingForYnabPairs = false
 			isImportingBudget = false
+			await endBringing(document, opened: false)
 			return
 		}
 		await finish()
@@ -1018,6 +1058,61 @@ public final class WorkspaceModel {
 	}
 	#endif
 
+	/// The first screen's and onboarding's answer to where a budget comes from.
+	public func start(from source: OnboardingFlow.Source) {
+		alert = nil
+		chosenSource = source
+		switch source {
+		case .fresh, .bankFile: startNewBudget(from: source)
+		case .actual: isImportPanelShown = true
+		case .ynab: isYnabPickerShown = true
+		case .appCsv:
+			csvStartsBudget = true
+			isAppCsvPickerShown = true
+		case .veritas: showOpenPicker()
+		}
+	}
+
+	/// Files dropped on the first screen choose their own source and go on with it.
+	@discardableResult
+	public func start(withDropped urls: [URL]) -> Bool {
+		guard phase == .empty, !isImportingBudget, onboarding == nil, let source = BudgetSourceFiles.source(of: urls), let first = urls.first else { return false }
+		alert = nil
+		chosenSource = source
+		switch source {
+		case .fresh: return false
+		case .actual: Task { await importActualZip(first) }
+		case .veritas: Task { await openDocument(first) }
+		case .ynab:
+			guard let files = ynabFiles(at: urls) else { return true }
+			reviewYnabFiles(files)
+		case .bankFile:
+			guard offersBankFile, let file = contents(of: first) else { return offersBankFile }
+			startNewBudget(from: .bankFile)
+			onboarding?.holdBankFile(file, named: first.lastPathComponent)
+		case .appCsv:
+			guard let file = contents(of: first) else { return true }
+			csvStartsBudget = true
+			reviewAppCsv(file, named: first.lastPathComponent)
+		}
+		return true
+	}
+
+	/// A file the person chose, or an alert saying it can't be read.
+	private func contents(of file: URL) -> Data? {
+		ynabFiles(at: [file])?.first?.bytes
+	}
+
+	/// The CSV panel closed with nothing chosen.
+	public func appCsvPickerCancelled() {
+		csvStartsBudget = false
+	}
+
+	/// With no budget open, a failure shows on the first screen itself, unless something covers it.
+	public var showsAlertOnFirstScreen: Bool {
+		phase == .empty && !isOnboardingActive && !isOpenPickerShown && ynabImport == nil && csvImport == nil
+	}
+
 	/// A new budget whose source is already known, so the conversation starts
 	/// past the source question. A bank file ends by reading it into its account.
 	public func startNewBudget(from source: OnboardingFlow.Source) {
@@ -1042,10 +1137,10 @@ public final class WorkspaceModel {
 		await flow.startAtAssignment()
 	}
 
-	/// Help, Replay the budgeting lesson: the sample paycheck again, with no budget involved.
+	/// Help, Replay the budgeting lesson: one household's month again, with no budget of the person's involved.
 	public func replayLesson() {
 		guard onboarding == nil, lessonReplay == nil else { return }
-		lessonReplay = PaycheckLesson()
+		lessonReplay = BudgetLesson()
 	}
 
 	public func endLessonReplay() {
@@ -1084,8 +1179,10 @@ public final class WorkspaceModel {
 			heldYnabPairs = nil
 			return
 		}
-		setSetupPending(outcome == .setUpLater, for: document)
-		go(to: .screen(.budget))
+		if outcome != .brought {
+			setSetupPending(outcome == .setUpLater, for: document)
+			go(to: .screen(.budget))
+		}
 		askAboutFolderIfNeeded()
 		if let held = heldYnabPairs {
 			heldYnabPairs = nil
