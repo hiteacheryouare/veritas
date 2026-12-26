@@ -21,6 +21,8 @@ public final class BudgetSettingsModel {
 	/// The backup status has been read at least once, so "no folder" is
 	/// known and not just not loaded yet.
 	public private(set) var hasLoadedBackup = false
+	/// Runs each time the last backup's outcome is read.
+	@ObservationIgnored var onBackupRead: ((BackupStatus) -> Void)?
 
 	@ObservationIgnored private let session: any BudgetSession
 	@ObservationIgnored private let local: any LocalBudgetSettings
@@ -207,6 +209,7 @@ public final class BudgetSettingsModel {
 		do {
 			backup = try await session.backupStatus()
 			hasLoadedBackup = true
+			onBackupRead?(backup)
 			return true
 		} catch {
 			report(error)

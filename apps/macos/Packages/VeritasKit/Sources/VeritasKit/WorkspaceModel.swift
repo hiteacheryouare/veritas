@@ -1882,6 +1882,9 @@ public final class WorkspaceModel {
 				return
 			}
 			apply(overview)
+			// Solved, so the next one is news even when it reads the same.
+			if overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
+			if overview.snapshotProblem == nil { dismissals.restore(NoticeDismissals.snapshots) }
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
@@ -2240,6 +2243,9 @@ public final class WorkspaceModel {
 			recents.opened(name: overview.name, document: overview.document)
 			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: overview.document) { [weak self] error in
 				self?.present(error)
+			}
+			settings.onBackupRead = { [weak self] backup in
+				if backup.lastProblem == nil, backup.lastNote == nil { self?.dismissals.restore(NoticeDismissals.backup) }
 			}
 			self.settings = settings
 			startBridge(for: opened)

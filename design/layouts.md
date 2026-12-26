@@ -561,17 +561,17 @@ Under the toolbar, inset from the page edges, colored by meaning.
 | Read-only budget | Warning | The budget closes. "Read-only" then stays as text in the budget switcher's second line, which opens the same explanation |
 | Document renamed or moved | Info | It moves again |
 | Last backup failed | Error | The next backup fails, or a different problem appears |
-| Backup note | Warning | The note changes |
+| Backup note | Warning | The note changes, or it comes back after a backup without one |
 | No backup folder chosen | Warning | The budget next opens, up to three times; then it stays in Settings only |
 | Backup folder unavailable | Error | The budget next opens, if it is still unavailable |
-| Bills didn't post | Warning | The next time posting fails |
-| Snapshot problem | Warning | The next snapshot fails |
+| Bills didn't post | Warning | The next day it still fails, or it fails again after working |
+| Snapshot problem | Warning | A snapshot fails for another reason, the next day it still fails, or it fails again after working |
 | Finish setting up | Action | For good, for this budget. Help keeps the way back |
 | Bill reminder | Info | The next day with something due |
 | Imported, withholding, other results | Success | For good. It also leaves on its own when the page changes |
 | Check budget found a problem | Error | The next check finds something new |
 
-- The rule behind the table: a dismissal belongs to one message. It is stored per budget as the notice's id and a fingerprint of its text, never as "hide notices". A new or changed problem shows again.
+- The rule behind the table: a dismissal belongs to one message. It is stored per budget as the notice's id and a fingerprint of its text, never as "hide notices". A new or changed problem shows again. When the problem is solved, the dismissal is forgotten, so the same words later are news.
 - Dismissing the top notice lets the waiting third one in, after the fold has finished.
 - Hiding a warning never hides the only sign of a lasting state: a read-only budget keeps its switcher text and its disabled controls; a missing backup keeps its line in Settings.
 - Keyboard: the × is a stop after the notice's button. Esc dismisses the focused notice. VoiceOver reads the kind, the message and both buttons, and the × says what it dismisses.
