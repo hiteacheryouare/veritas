@@ -233,8 +233,7 @@ private struct SplashFrame: View, Animatable {
 		let toSidebar = if case .sidebar = landing, style != .fade { true } else { false }
 		let landingCap = LaunchSplashView.landingCapHeight(landing?.frame)
 		ZStack {
-			LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom)
-				.environment(\.colorScheme, .dark)
+			LaunchBackdrop()
 				.opacity(pose.backdrop)
 			ZStack {
 				lockup
@@ -294,6 +293,18 @@ struct HandoffCalm {
 
 	var isReady: Bool {
 		frames >= Self.limit || calm >= (landing == nil ? Self.unmeasuredFrames : Self.settledFrames)
+	}
+}
+
+/// The launch logo's ground: the person's accent, falling to half its lightness.
+/// The light fill in both appearances, so the default is the brand's own primary.
+struct LaunchBackdrop: View {
+	var body: some View {
+		LinearGradient(
+			colors: [.accentFill, .accentFill.mix(with: .black, by: 0.5, in: .device)],
+			startPoint: .top, endPoint: .bottom
+		)
+		.environment(\.colorScheme, .light)
 	}
 }
 
