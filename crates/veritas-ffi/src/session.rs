@@ -13,7 +13,7 @@ use crate::accounts::{
 };
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::BudgetMonth;
-use crate::closing::{ArchivedBalance, BudgetPlace, ClosePreview, SplitDraft, SplitPreview};
+use crate::closing::{ArchivedBalance, BudgetPlace, ClosePreview, CoverPreview, SplitDraft};
 use crate::commands::Command;
 use crate::goals::GoalList;
 use crate::records::NewBudgetOptions;
@@ -721,7 +721,7 @@ impl Session {
 		month: Month,
 		rows: Vec<SplitDraft>,
 		today: String,
-	) -> Result<SplitPreview, FfiError> {
+	) -> Result<CoverPreview, FfiError> {
 		self.core.call(|session| {
 			session.with_sheet(crate::budget::civil_date(&today)?, |data, sheet| {
 				crate::closing::cover_preview(data, sheet, &category_id, month, &rows)
@@ -2669,13 +2669,15 @@ pub(crate) mod tests {
 		move_later: bool,
 	) -> Command {
 		let place = BudgetPlace { category_id: to };
-		let amount = goal_of(core, id).available.abs();
+		let balance = goal_of(core, id).available;
+		let amount = balance.abs();
 		let rows = (amount != 0).then(|| crate::SplitRow {
 			place: place.clone(),
 			amount,
 		});
 		Command::CloseGoal {
 			goal_id: id.to_owned(),
+			balance,
 			rows: rows.into_iter().collect(),
 			move_later_to: move_later.then_some(place),
 		}
@@ -3226,6 +3228,7 @@ pub(crate) mod tests {
 		on("2027-03-10");
 		core.perform(Command::CloseGoal {
 			goal_id: id.clone(),
+			balance: 0,
 			rows: Vec::new(),
 			move_later_to: None,
 		})
@@ -3287,6 +3290,7 @@ pub(crate) mod tests {
 		on("2027-03-10");
 		core.perform(Command::CloseGoal {
 			goal_id: id.clone(),
+			balance: 0,
 			rows: Vec::new(),
 			move_later_to: None,
 		})

@@ -125,6 +125,21 @@ pub fn close_preview(
 	})
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoverPreview {
+	pub split: SplitPreview,
+	pub later_shortfall: Option<LaterShortfall>,
+}
+
+/// The first later month the cover would newly take a place below 0, and where
+/// it would end (TB-14.6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaterShortfall {
+	pub place: Envelope,
+	pub month: YearMonth,
+	pub amount: Money,
+}
+
 /// TB-14's dialog as it stands, for `month` rather than today's.
 pub fn cover_preview(
 	data: &BudgetData,
@@ -132,18 +147,57 @@ pub fn cover_preview(
 	category: &CategoryId,
 	month: YearMonth,
 	rows: &[DraftRow],
-) -> Result<SplitPreview, CoreError> {
+) -> Result<CoverPreview, CoreError> {
 	check_coverable(data, category)?;
 	check_overspent(sheet, category, month)?;
-	split_preview(data, sheet, category, month, rows, |_| Ok(())).map(|(preview, _)| preview)
+	let (split, after) = split_preview(data, sheet, category, month, rows, |_| Ok(()))?;
+	Ok(CoverPreview {
+		later_shortfall: later_shortfall(sheet, &after, month, rows),
+		split,
+	})
+}
+
+/// TB-14.6: To Budget is watched even when no row uses it, because an
+/// envelope's overspending can come out of it a month later.
+fn later_shortfall(
+	before: &EnvelopeSheet,
+	after: &EnvelopeSheet,
+	month: YearMonth,
+	rows: &[DraftRow],
+) -> Option<LaterShortfall> {
+	let mut watched = vec![Envelope::ToBudget];
+	watched.extend(
+		rows.iter()
+			.filter_map(|row| row.place.clone())
+			.filter(|place| *place != Envelope::ToBudget),
+	);
+	let current = before.today().year_month();
+	after
+		.months()
+		.iter()
+		.filter(|later| **later > month && **later <= current)
+		.find_map(|later| {
+			watched.iter().find_map(|place| {
+				let amount = figure(after, place, *later);
+				(amount < Money::ZERO && figure(before, place, *later) >= Money::ZERO).then(|| {
+					LaterShortfall {
+						place: place.clone(),
+						month: *later,
+						amount,
+					}
+				})
+			})
+		})
 }
 
 /// TB-13.12: the split, later months when they move, and the archive. An open
-/// goal closes with `goals::close_goal`, which sets its status too.
+/// goal closes with `goals::close_goal`, which sets its status too. `seen` is
+/// the balance `rows` were chosen for.
 pub fn close_envelope(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
 	category: &CategoryId,
+	seen: Money,
 	rows: &[SplitRow],
 	later_place: Option<&Envelope>,
 ) -> Result<Vec<Row>, CoreError> {
@@ -157,6 +211,7 @@ pub fn close_envelope(
 	split::check_rows(data, category, rows)?;
 	let month = sheet.today().year_month();
 	let balance = available(sheet, category, month);
+	split::check_seen(seen, balance)?;
 	split::check_sum(balance, rows)?;
 	let editor = BudgetEditor::new(data, sheet);
 	let mut writes = split::split_writes(&editor, month, category, balance, rows)?;

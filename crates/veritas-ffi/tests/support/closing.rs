@@ -9,21 +9,22 @@ pub fn close_goal(
 	move_later: bool,
 ) -> Command {
 	let place = BudgetPlace { category_id: to };
-	let amount = session
+	let balance = session
 		.goals(today.to_owned())
 		.unwrap()
 		.goals
 		.into_iter()
 		.find(|goal| goal.id == goal_id)
 		.unwrap()
-		.available
-		.abs();
+		.available;
+	let amount = balance.abs();
 	let rows = (amount != 0).then(|| SplitRow {
 		place: place.clone(),
 		amount,
 	});
 	Command::CloseGoal {
 		goal_id: goal_id.to_owned(),
+		balance,
 		rows: rows.into_iter().collect(),
 		move_later_to: move_later.then_some(place),
 	}

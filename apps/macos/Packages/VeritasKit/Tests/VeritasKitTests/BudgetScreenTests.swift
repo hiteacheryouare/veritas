@@ -384,7 +384,7 @@ struct BudgetScreenTests {
 		let closer = goals.closer(for: goals.open[1])
 		await closer.open()
 		#expect(await closer.save(), "nothing is left in it, so it closes with no rows")
-		#expect(session.commands == [.closeGoal(goalId: "tires", rows: [], moveLaterTo: nil)])
+		#expect(session.commands == [.closeGoal(goalId: "tires", balance: 0, rows: [], moveLaterTo: nil)])
 	}
 
 	@Test func anOvertakenGoalsLoadNeverShowsTheEmptyState() async {

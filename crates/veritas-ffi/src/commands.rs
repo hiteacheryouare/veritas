@@ -137,10 +137,12 @@ pub enum Command {
 	},
 	/// Shares out this month's available among `rows`, or covers a shortfall
 	/// from them, then archives the envelope (TB-13). The rows must add up to
-	/// it, and are empty at zero. `move_later_to` takes the budget in later
-	/// months, which stays when it is `None`.
+	/// it, and are empty at zero. `balance` is the available they were chosen
+	/// for; one that has moved since is `Invalid`. `move_later_to` takes the
+	/// budget in later months, which stays when it is `None`.
 	CloseEnvelope {
 		category_id: String,
+		balance: i64,
 		rows: Vec<SplitRow>,
 		move_later_to: Option<BudgetPlace>,
 	},
@@ -187,6 +189,7 @@ pub enum Command {
 	/// (DEBT-8.3, GOAL-10).
 	CloseGoal {
 		goal_id: String,
+		balance: i64,
 		rows: Vec<SplitRow>,
 		move_later_to: Option<BudgetPlace>,
 	},
@@ -1014,12 +1017,14 @@ impl veritas_session::Command for Command {
 			}),
 			Command::CloseEnvelope {
 				category_id,
+				balance,
 				rows,
 				move_later_to,
 			} => veritas_session::closing::close_envelope(
 				data,
 				sheet,
 				&live_category(data, category_id)?,
+				money(*balance),
 				&closing::rows(rows),
 				move_later_to.as_ref().map(closing::place).as_ref(),
 			),
@@ -1057,12 +1062,14 @@ impl veritas_session::Command for Command {
 			.map(|(rows, _)| rows),
 			Command::CloseGoal {
 				goal_id,
+				balance,
 				rows,
 				move_later_to,
 			} => goals::close_goal(
 				data,
 				sheet,
 				&GoalId::new(goal_id.as_str()),
+				money(*balance),
 				&closing::rows(rows),
 				move_later_to.as_ref().map(closing::place).as_ref(),
 			),

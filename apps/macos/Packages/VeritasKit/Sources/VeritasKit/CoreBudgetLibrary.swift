@@ -690,9 +690,15 @@ extension CoreBudgetLibrary {
 		await link.saver.move(to: url, seen: seen) { Self.isVersion($0, of: binding) }
 		await link.autosave.carryUnsaved(uncounted: false)
 		let outcome = await link.autosave.saveNow()
-		if case .failed = outcome { await link.saver.stayPut() }
+		if case .saved = outcome {} else { await link.saver.stayPut() }
 		await core.refreshDocumentState()
-		if case .failed(let problem) = outcome { throw DocumentError.io(problem) }
+		switch outcome {
+		case .saved: break
+		case .failed(let problem): throw DocumentError.io(problem)
+		case .stopped(.inTrash): throw DocumentError.io(DocumentWords.saveAsInTrash)
+		// Two versions of the budget: the window asks which to keep.
+		case .stopped: return
+		}
 		core.documentURL.set(url)
 		// The lease and the watch follow the file to its new folder.
 		await link.watch.stop()

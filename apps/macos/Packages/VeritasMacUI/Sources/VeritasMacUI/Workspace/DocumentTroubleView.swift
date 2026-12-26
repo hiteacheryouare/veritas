@@ -31,10 +31,11 @@ struct DocumentTroubleView: View {
 				ways
 			}
 		}
-		.takeoverConfirm(Words.closeTitle, isPresented: $isClosing, message: Words.closeMessage, cancelTakesReturn: true) {
+		.takeoverConfirm(Words.closeTitle(trouble.notice), isPresented: $isClosing, message: Words.closeMessage(trouble.notice), cancelTakesReturn: true) {
 			ConfirmButton(Words.close) { Task { await model.closeBudget() } }
 				.accessibilityIdentifier("trouble.close.confirm")
 		}
+		.windowDismissBehavior(trouble.isDeleted ? .disabled : .automatic)
 		.onAppear { isPrimaryFocused = true }
 		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 			Task { await model.retrySave(quietly: true) }
@@ -51,7 +52,7 @@ struct DocumentTroubleView: View {
 	private var facts: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			CriticalFact(safe: Words.safe)
-			CriticalFact(atRisk: Words.risk(lastSaved: trouble.state?.lastSaved, changes: trouble.state?.unsavedChanges))
+			CriticalFact(atRisk: Words.risk(notice: trouble.notice, lastSaved: trouble.state?.lastSaved, changes: trouble.state?.unsavedChanges))
 			if let triedAt = trouble.triedAt {
 				Text(Words.triedAgain(triedAt))
 					.font(.text(.caption))
@@ -68,6 +69,8 @@ struct DocumentTroubleView: View {
 		case .inTrash where trouble.state?.canPutBack == true:
 			primary(Words.putBack, id: "trouble.putBack") { await model.putBackDocument() }
 			secondary(Words.saveElsewhere, id: "trouble.saveElsewhere") { await model.saveElsewhere() }
+		case .deleted:
+			primary(Words.saveElsewhere, id: "trouble.saveElsewhere") { await model.saveElsewhere() }
 		case .inTrash, .missing, .changedOnDisk, .diverged, .cloudConflict:
 			primary(Words.saveElsewhere, id: "trouble.saveElsewhere") { await model.saveElsewhere() }
 			secondary(Words.tryAgain, id: "trouble.tryAgain") { await model.retrySave() }
@@ -76,10 +79,10 @@ struct DocumentTroubleView: View {
 			secondary(Words.saveElsewhere, id: "trouble.saveElsewhere") { await model.saveElsewhere() }
 		}
 		Button(Words.close) {
-			if trouble.state?.unsavedChanges == 0 {
-				Task { await model.closeBudget() }
-			} else {
+			if trouble.asksBeforeClosing {
 				isClosing = true
+			} else {
+				Task { await model.closeBudget() }
 			}
 		}
 		.buttonStyle(.ghost)

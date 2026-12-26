@@ -91,6 +91,14 @@ struct ErrorPresentationTests {
 		)))
 	}
 
+	@Test func aBugSaysWhetherTheLastChangeWasSavedWhenThatsKnown() {
+		func message(_ saved: Bool?) -> String? {
+			guard case .alert(let alert) = ErrorPresentation(FfiError.Internal(message: "index out of bounds"), saved: saved) else { return nil }
+			return alert.message
+		}
+		#expect(Set([message(true), message(false), message(nil)]).count == 3)
+	}
+
 	@Test func anInlineMessageBecomesAnAlertAwayFromAField() {
 		#expect(ErrorPresentation(FfiError.Overflow).withoutField == .alert(ErrorAlert(title: "That amount is too large")))
 		#expect(ErrorPresentation(FfiError.Cancelled).withoutField == .nothing)

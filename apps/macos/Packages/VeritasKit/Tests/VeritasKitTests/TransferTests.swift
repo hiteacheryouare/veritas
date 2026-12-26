@@ -76,6 +76,8 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		historyAsked.append("\(accountID) \(from)...\(to)")
 		return BalanceHistory(points: [BalancePoint(date: from, balance: 100_000), BalancePoint(date: to, balance: 201_400)], change: 1.014)
 	}
+	@Guarded var firstDate: String? = "2026-03-04"
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? { firstDate }
 	func tags() async throws -> [TagSummary] { [TagSummary(name: "medical", color: "#0f8a9a", hidden: false, count: 14)] }
 	@Guarded var groupHidden = false
 	func kindCategoryPlan(_ kind: CategoryKind) async throws -> KindCategoryPlan { KindCategoryPlan(groupName: "Savings and Debt", groupIsHidden: groupHidden) }
@@ -419,6 +421,29 @@ struct TransferTests {
 		#expect(register.showsBalance, "a date range keeps the running balance")
 		await register.setFilter { $0.tag = "medical" }
 		#expect(!register.showsBalance)
+	}
+
+	/// ST-9.8: with All dates the graph runs from the first row to today, and there's none with less than a day to draw.
+	@Test func theGraphRunsFromTheFirstRowToTodayAndIsGoneWithoutOne() async {
+		await AppClock.$override.withValue(AppClock(day: "2026-12-26")) {
+			let register = RegisterModel(workspace: await workspace(), scope: .account(accountId: "checking"))
+			await register.load()
+			#expect(session.historyAsked == ["checking 2026-03-04...2026-12-26"])
+			#expect(register.hasGraph && register.history != nil)
+
+			for first in ["2026-12-26", nil] {
+				session.firstDate = first
+				session.historyAsked = []
+				await register.load()
+				#expect(session.historyAsked.isEmpty, "\(first ?? "only later rows"): nothing is asked for")
+				#expect(!register.hasGraph && register.history == nil)
+			}
+
+			await register.setFilter { $0.from = "2026-12-26"; $0.to = "2026-12-26" }
+			#expect(!register.hasGraph, "one day is no line")
+			await register.setFilter { $0.from = "2026-12-01"; $0.to = "2026-12-26" }
+			#expect(register.hasGraph && session.historyAsked == ["checking 2026-12-01...2026-12-26"])
+		}
 	}
 
 	@Test func deletingTheLoansSideNamesTheWholePayment() async {

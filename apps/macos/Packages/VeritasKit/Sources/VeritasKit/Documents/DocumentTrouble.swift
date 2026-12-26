@@ -20,10 +20,18 @@ public struct DocumentTrouble: Identifiable, Hashable, Sendable {
 	public var title: String { isCleared ? DocumentWords.Trouble.clearedTitle : DocumentWords.Trouble.title(notice) }
 	public var message: String { isCleared ? DocumentWords.Trouble.clearedMessage : DocumentWords.Trouble.message(notice) }
 
+	/// Closing now would leave work behind: changes the file lacks, or the whole budget once its file is deleted.
+	public var asksBeforeClosing: Bool { isDeleted || state?.unsavedChanges != 0 }
+
+	/// Nothing opens the budget again once its window closes, so only Close Budget closes it, after asking.
+	public var isDeleted: Bool {
+		if case .deleted = notice { !isCleared } else { false }
+	}
+
 	/// The file name a save panel suggests.
 	public var name: String {
 		switch notice {
-		case .changedOnDisk(let name), .diverged(_, let name), .cloudConflict(let name), .inTrash(let name), .saveFailed(let name, _), .missing(let name): name
+		case .changedOnDisk(let name), .diverged(_, let name), .cloudConflict(let name), .inTrash(let name), .saveFailed(let name, _), .missing(let name), .deleted(let name): name
 		case .renamed(_, let new, _): new
 		}
 	}

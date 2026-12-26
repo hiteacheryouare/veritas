@@ -68,6 +68,7 @@ public enum DocumentWords {
 			switch notice {
 			case .inTrash(let name): "\(name) is in the Trash"
 			case .missing(let name): "We can't find \(name)"
+			case .deleted(let name): "\(name) was deleted"
 			default: "We can't save this budget"
 			}
 		}
@@ -76,6 +77,7 @@ public enum DocumentWords {
 			switch notice {
 			case .inTrash(let name): "We stopped saving to \(name).veritas when it went to the Trash. Put it back, or save the budget somewhere else."
 			case .missing(let name): "The folder \(name).veritas was in is missing too, so it may be on a drive that isn't connected. Connect the drive and try again, or save the budget somewhere else."
+			case .deleted(let name): "The Trash was emptied with \(name).veritas in it, so there's no file to put back. Save the budget somewhere else to keep working on it."
 			case .saveFailed(_, let problem): problem
 			default: notice.message
 			}
@@ -84,7 +86,8 @@ public enum DocumentWords {
 		public static let safe = "Every change you've made is in the copy we keep on this Mac."
 
 		/// `lastSaved` is nil when nothing was saved yet, `changes` when the count isn't known.
-		public static func risk(lastSaved: Date?, changes: Int?, now: Date = Date()) -> String {
+		public static func risk(notice: DocumentNotice, lastSaved: Date?, changes: Int?, now: Date = Date()) -> String {
+			if case .deleted = notice { return "There's no file anymore, so this window is the only way to save the budget somewhere else." }
 			let since = lastSaved.map { " made since \(moment($0, now: now))" } ?? ""
 			guard let changes else { return "The file may be missing changes\(since)." }
 			if changes == 0 { return "The file has everything so far, but we can't save anything new to it." }
@@ -96,8 +99,14 @@ public enum DocumentWords {
 		public static let putBack = "Put Back"
 		public static let saveElsewhere = "Save Somewhere Else…"
 		public static let close = "Close Budget"
-		public static let closeTitle = "Close this budget with unsaved changes?"
-		public static let closeMessage = "Your changes stay in the copy we keep on this Mac, and we'll save them to the file the next time you open this budget. If the file is missing or in the Trash, you'll need to bring it back first."
+		public static func closeTitle(_ notice: DocumentNotice) -> String {
+			if case .deleted = notice { return "Close this budget without saving it somewhere else?" }
+			return "Close this budget with unsaved changes?"
+		}
+		public static func closeMessage(_ notice: DocumentNotice) -> String {
+			if case .deleted = notice { return "Once this window closes, we can't open this budget again, because its file is gone. A backup in your backup folder will still open, without the changes made after it." }
+			return "Your changes stay in the copy we keep on this Mac, and we'll save them to the file the next time you open this budget. If the file is missing or in the Trash, you'll need to bring it back first."
+		}
 		public static let clearedTitle = "Saving works again"
 		public static let clearedMessage = "The file has every change you've made."
 		public static let carryOn = "Continue"
@@ -115,6 +124,12 @@ public enum DocumentWords {
 
 	public static func saveAsChanged(_ file: String) -> String {
 		"\(file) changed while we were saving, so we didn't save over it. Save it again, or choose another name."
+	}
+
+	public static let saveAsInTrash = "That folder is in the Trash, so we can't save the budget there. Choose another place."
+
+	public static func deletedWhileOpen(_ name: String) -> String {
+		"\(name).veritas was deleted when the Trash was emptied, so we can't save to it."
 	}
 
 	public static let backupWhileOpenElsewhere = "Another Mac has this budget open. Back it up from that Mac."

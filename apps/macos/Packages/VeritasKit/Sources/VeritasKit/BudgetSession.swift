@@ -251,7 +251,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func goals(today: String) async throws -> GoalList
 	/// What closing a goal would move, this month and later (D66).
 	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview
-	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview
 	func archivedBalances(today: String) async throws -> [ArchivedBalance]
 	/// Whether a category has history, which turns delete into Archive (R-BUD-5).
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory
@@ -321,6 +321,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory
 	/// A combined register's chart: the summed balance of every account in `scope` (ST-12.8).
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory
+	/// Where the graph starts with All dates chosen, `nil` when nothing is dated today or earlier (ST-9.8).
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String?
 	/// VAL-6.2: the account's stated values, oldest first.
 	func assetValues(_ accountID: String) async throws -> [AssetValue]
 	/// VAL-12: whether the account takes a value, its cadence and its badge.
@@ -633,6 +635,11 @@ public extension BudgetSession {
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
 		guard case .account(let accountID) = scope else { throw FfiError.Invalid(message: "This session can't chart a combined register.") }
 		return try await balanceHistory(accountID, from: from, to: to)
+	}
+
+	/// Test sessions chart every register from the start of the year before.
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? {
+		Month(date: today).map { "\($0.year - 1)-01-01" }
 	}
 
 	func startWatchingFolder() async {}

@@ -302,6 +302,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 - **Page:** centered in the content area, in the place an empty state goes. The toolbar stays, so the person can leave, step the month or switch tabs. The summary goes too: a page either stands behind its figures or shows none.
 - **Card** (a dashboard card, one Forecast chart): the symbol at 15 and the message on one line inside the card at its usual size, with a `ghost` Try Again. The rest of the page stands.
+- **A later page of a register:** the card, two rows (64) tall, where the missing rows would be. It scrolls with them, and the rows around it stay. Nothing asks for the page again until Try Again or the register's next reload.
 - The words come from the error (`content-writer` writes them) and say what happened without a code. Copy Details puts the technical text on the clipboard with no amounts, names or file paths in it.
 - Try Again shows the spinner in the same spot after its 250 ms. If it fails the same way twice, a second line points to Check Budget for Problems….
 - It is never used for "no data" (that is an empty state) or for damage to the file (that is a critical takeover, Takeover dialogs).
