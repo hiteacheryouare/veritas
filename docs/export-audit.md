@@ -576,10 +576,10 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 Not in the `.veritas` file, and not in any export.
 
 - About one budget, to move into the file (7.1) → `statementPackets`, `sidebarPins`
-- About one budget, staying here → `collapsedBudgetGroups`, `registerColumnWidths`, `backupFolderBookmarks`, `backupSchedules`, `snapshotRetentions`, `setupPendingBudgets`, `ai.bridge.<budget id>.on`, `ai.bridge.<budget id>.choices`
+- About one budget, staying here → `collapsedBudgetGroups`, `registerColumnWidths`, `backupFolderBookmarks`, `backupSchedules`, `snapshotRetentions`, `setupPendingBudgets`, `dismissedNotices`, `ai.bridge.<budget id>.on`, `ai.bridge.<budget id>.choices`
 - To Actual when it has none (5.10) → `dates.format`, `dates.weekStart`
 - Whole app → `backupFolderBookmark`, `recentDocuments`, `dates.fiscalYearStart`, `sidebar.order`, `sidebar.hidden`, `sidebar.startScreen`, `budget.defaultMonth`, `budget.lastViewedMonth`, `budget.monthCount`, `budget.showsSpent`, `budget.showsBars`, `budget.showsHidden`, `budget.dense`, `budget.groupsStartCollapsed`, `bills.showDetails`, `billsEndedExpanded`, `nudges.billReminders`, `nudges.billReminderDays`, `celebrate.goalReached`, `celebrate.monthCovered`, `celebrateToBudgetZero`, `seasonal.*`, `experienceLevel`, `details.*`, `appearance`, `accent`, `accentCustom`, `appIcon`, `onboardingSeen`, `tourFinished`, `LaunchSplashDrawnOn`
-- On branches → `dismissedNotices` (about one budget, staying here), `bills.recentEmoji` (`ws/bills-r4`, whole app), `reports.lastTab` (`ws/reports-r4`, whole app)
+- On branches → `bills.recentEmoji` (`ws/bills-r4`, whole app), `reports.lastTab` (`ws/reports-r4`, whole app)
 
 ### 12.5 To add with the Wallet
 

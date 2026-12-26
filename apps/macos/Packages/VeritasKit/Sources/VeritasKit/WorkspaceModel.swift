@@ -1435,7 +1435,7 @@ public final class WorkspaceModel {
 	/// to another since, this says it's closed instead of exporting the other one.
 	public func exportActualZip(to destination: URL, from reviewed: (any BudgetSession)? = nil) async {
 		guard let session = reviewed ?? session, canExport || reviewed != nil else { return }
-		let document = overview?.document
+		let document = self.session === session ? overview?.document : nil
 		do {
 			let findings = try await session.exportActualZip(to: destination)
 			if !findings.isEmpty {
