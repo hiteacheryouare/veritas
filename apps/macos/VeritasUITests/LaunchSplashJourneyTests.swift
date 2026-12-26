@@ -8,13 +8,13 @@ final class LaunchSplashJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testTheFirstLaunchDrawsOnThenLandsOnTheEmptyState() {
+	func testTheFirstLaunchDrawsOnThenLandsOnTheFirstScreen() {
 		// The draw-on is nearly over by the time the app answers its first query, so it holds a few seconds.
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES", "-VeritasSplashHold", "4"])
 		let splash = app.descendants(matching: .any)["launchSplash"]
 		XCTAssertTrue(splash.waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "launch-draw-on")
-		XCTAssertFalse(app.buttons["newBudget"].exists, "the empty state's actions wait for the logo")
+		XCTAssertFalse(app.buttons["newBudget"].exists, "the first screen's choices wait for the logo")
 		XCTAssertTrue(splash.waitForDisappearance(timeout: 8))
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 3))
 		XCTAssertTrue(app.buttons["importFromActual"].exists)
@@ -53,7 +53,7 @@ final class LaunchSplashJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasLaunchSplash", "YES", "-VeritasLaunchSeen", "YES"])
 		let splash = app.descendants(matching: .any)["launchSplash"]
 		XCTAssertTrue(splash.waitForExistence(timeout: 5))
-		XCTAssertFalse(app.buttons["newBudget"].exists, "no empty state while the budget reopens")
+		XCTAssertFalse(app.buttons["newBudget"].exists, "no first screen while the budget reopens")
 		XCTAssertTrue(splash.waitForDisappearance(timeout: 8))
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
 		XCTAssertFalse(app.buttons["newBudget"].exists)

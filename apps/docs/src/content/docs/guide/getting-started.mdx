@@ -4,7 +4,7 @@ description: What happens the first time you open Veritas, every step of setup i
 section: guide
 group: start
 order: 1
-updated: 2026-12-22
+updated: 2026-12-26
 faq:
   - q: Can I go back and change an answer during setup?
     a: Until Veritas creates the budget file, Back takes you to any earlier step. Once you press Continue on the accounts step the budget exists, so the steps before it are locked and you change those things on the Budget and Accounts screens instead.
@@ -22,7 +22,7 @@ related:
   - learn/zero-sum-budgeting
 ---
 
-The first time you open Veritas, it skips the empty window and goes straight into a short setup that fills the whole window. Questions sit on the left, and on the right a preview of your budget fills in as you answer. Setup asks where your money is coming from, builds a budget from your answers, and finishes with you placing this month's money into envelopes. Most people are done in about five minutes, and you can leave at any point.
+The first time you open Veritas, it skips the empty window and goes straight into a short setup that fills the whole window. Questions sit on the left, and on the right a preview of your budget fills in as you answer. Setup asks how you want to start, builds a budget from your answers, and finishes with you placing this month's money into envelopes. You can leave at any point.
 
 This article follows that setup one screen at a time, so you know what each question is for before you answer it.
 
@@ -32,42 +32,55 @@ Veritas runs on a Mac with macOS 27 or later. It isn't available to download yet
 
 It helps to have two things nearby: today's balance for each account you want to track, and, if you're moving from another app, its export file. Veritas never connects to a bank, so it can't look balances up for you. Your banking app or last statement is the place to read them from.
 
-## The first question: where is your budget coming from?
+## The first question: how do you want to start?
 
-After the first screen, "Let's set up your budget", which you can get past with **Start Setup** or by pressing <kbd>Return</kbd>, Veritas asks whether you're bringing a budget from another app. You get four choices:
+After the first screen, "Let's set up your budget", which you can get past with **Start Setup** or by pressing <kbd>Return</kbd>, Veritas asks "How do you want to start?" You get six choices:
 
-- **Actual Budget**, using the .zip from Export data in Actual's settings.
-- **YNAB**, using the export of your plan.
+- **New budget**, from today's balances.
+- **Actual**, using the .zip from Export data in Actual's settings.
+- **YNAB**, using the .zip or CSV files from its export.
 - **Bank file**, an OFX, QFX or QIF file you downloaded from your bank.
-- **Starting fresh**, from today's balances.
+- **Another app's CSV**, from Mint, Monarch or Copilot, or any CSV with a column for the account.
+- **A Veritas budget**, one you already have on this Mac or a shared drive.
 
-Pick one and press Continue. Actual and YNAB take a short path because your accounts, envelopes and history come with you, while a bank file and starting fresh take the longer path below, where you build the budget yourself.
+Pick one and press Continue. The preview beside the choices changes to show what each one gives you, using made-up names and amounts.
 
-<Screenshot name="onboarding-source" alt="The setup question Are you bringing a budget from another app?, with tiles for Actual Budget, YNAB, Bank file and Starting fresh, and Starting fresh chosen." />
+Actual and YNAB take a short path because your accounts, envelopes and history come with you, while a new budget and a bank file take the longer path below, where you build the budget yourself. The last two leave setup and ask for the file. A CSV gets a new budget of its own, and a Veritas budget opens as it is.
+
+<Screenshot name="onboarding-source" alt="The setup question How do you want to start?, with six tiles, New budget, Actual, YNAB, Bank file, Another app's CSV and A Veritas budget, and New budget chosen. The preview shows a sample budget with six empty envelopes, from Rent to Vacation." />
 
 ### Coming from Actual or YNAB
 
 You'll see a drop area. Drag the file onto it or press **Choose a File…** (**Choose Files…** for YNAB) and pick it. For YNAB, that's either the .zip YNAB gives you or the two CSV files inside it, and a review sheet opens so you can check account types and categories before anything is created. Veritas asks where to save the new budget, imports it, and then shows what it found: the number of accounts, envelopes and bills.
 
-If the counts look right, press **That Looks Right**. If you picked the wrong file, **Choose a Different File** throws away what was just imported and lets you try again. After the backup folder question, covered below, "Your budget is ready" and **Open Your Budget** takes you to the Budget screen.
+If the counts look right, press **That Looks Right**. If you picked the wrong file, **Choose a Different File** throws away what was just imported and lets you try again. The first time you bring a budget in on a Mac, the next question is whether you've budgeted with envelopes before. After that and the backup folder question, both covered below, "Your budget is ready" and **Open Your Budget** takes you to the Budget screen.
 
 The [Actual](../import-from-actual/) and [YNAB](../import-from-ynab/) articles explain what each import keeps, what it leaves behind and what to do when a file won't open.
 
 ## Have you budgeted this way before?
 
-On the longer path, Veritas next asks whether you've budgeted with envelopes before. There are three answers: **Yes, it's familiar**, **A little**, or **No, it's new**.
+On the longer path, Veritas next asks whether you've budgeted with envelopes before. If you're bringing in a budget you already have, it asks this too, but only the first time on each Mac. There are three answers: **Yes, it's familiar**, **A little**, or **No, it's new**.
 
-Your answer does two things. It decides whether you see the one-minute lesson next (anyone who says it's familiar skips it), and it sets how much help the app shows from then on. If it's new to you, screens carry short explanations under their main parts plus "What's this?" buttons. A little experience gets just the "What's this?" buttons next to terms you might not know. Experienced gets a clean screen, though tooltips still explain each control. You can change this later in Settings, under Celebrations & nudges.
+Your answer sets how much help the app shows from then on. On the longer path it also decides whether you see the lesson next, which anyone who says it's familiar skips. An import has no lesson. If it's new to you, screens carry short explanations under their main parts plus "What's this?" buttons. A little experience gets just the "What's this?" buttons next to terms you might not know. Experienced gets a clean screen, though tooltips still explain each control. You can change this later in Settings, under Celebrations & nudges.
 
-## The lesson: a paycheck and five envelopes
+## The lesson: one month, six decisions
 
-The lesson hands you a pretend paycheck of $2,400 and five envelopes: Rent needs $1,200, Groceries $400, a Student loan payment $280, a Fun Fund $150, and Vacation takes whatever's left. Drag the paycheck onto each envelope to fill it, or click an envelope if dragging is awkward. To Budget at the top counts down as you go, and the last envelope, Vacation, waits until the others are full.
+The lesson follows a made-up month, from the first paycheck in May to the start of June. In each of its six steps something happens, you decide what to do about it, and a sample budget shows what came of it.
 
-When To Budget reaches zero, that's the whole method. Every time money comes in, you place it in envelopes until To Budget is zero again. Savings and loan payments get envelopes too, and when you spend, the money comes out of the envelope you choose. If you spend more than an envelope holds, the difference comes out of next month's To Budget.
+1. **You get paid.** Checking has $1,400, and $900 of it is already in an envelope for rent. An envelope is an amount you keep for one thing. The other $500 is in To Budget, which is money you haven't decided on yet, so you decide what it's for.
+2. **The electric bill comes.** It's $90, and it's due before the next paycheck.
+3. **The grocery run goes over.** It costs $35 more than the Groceries envelope had left.
+4. **You get paid again.** Another $1,400 arrives, and you can set aside all of June's rent, half of it or none yet.
+5. **The car needs a repair.** It costs $240, which is more than the Car Repairs envelope has.
+6. **May ends.** What's left in an envelope stays there for June unless you move it.
 
-None of the lesson's money touches your real budget. **Skip the Lesson** ends it early, **Set Up Your Budget** moves on once it's done, and you can replay it any time from Help › Replay the Budgeting Lesson. If you'd like the longer version, with examples you can play with, read [the budget that adds up to zero](../../learn/zero-sum-budgeting/).
+Click a choice and a sentence under it says what it did and what it cost. No choice is the right one, so click another to compare: the budget goes back to where the step began and plays that one instead. What you pick carries into the next step, and **Back** returns to a step with your choice still made. On the first step, you can also drag the amount beside To Budget onto the envelopes. The last step lists what you chose in May.
 
-<Screenshot name="onboarding-lesson" alt="The budgeting lesson: To Budget at $2,400.00 above five envelopes, Rent, Groceries, Student loan, Fun Fund and Vacation, each showing what it needs." />
+The same habit runs your own budget. Every time money comes in, you decide which envelopes it goes to until To Budget is at zero. Zero means all of it has a purpose, and it's still in your account until you spend it. Savings and loan payments get envelopes too, and when you spend, the money comes out of the envelope you choose. If you spend more than an envelope has and don't cover it from somewhere else by the end of the month, next month's To Budget starts lower by that amount, unless you've turned on Roll Over Overspending for that envelope. [Move budget and cover overspending](../move-budget/) shows how to cover it.
+
+None of the lesson's money touches your real budget. **Skip the Lesson** ends it early, **Continue** on the last step moves on to your own budget, and you can replay it any time from Help › Replay the Budgeting Lesson. If you'd like the longer version, with examples you can play with, **Read More** on the last step opens [the budget that adds up to zero](../../learn/zero-sum-budgeting/).
+
+<Screenshot name="onboarding-lesson" alt="The budgeting lesson's first step, Say it's May 1 and you just got paid, with Give every envelope a share chosen and a sentence under the choices saying what it did. The sample budget shows everything assigned: Rent 900.00, Groceries 200.00, Utilities 40.00, Car Repairs 60.00, Fun Money 80.00 and Savings 120.00, with $1,400.00 in Checking." />
 
 ## Name the budget and pick a currency
 
@@ -146,7 +159,7 @@ The folder is for this Mac, not for one budget, so you only see this question if
 
 ## This month's envelopes
 
-The last screen is the lesson again, with your own money. To Budget shows what's in your on-budget accounts, and every envelope you picked has a field. Type an amount, press <kbd>Tab</kbd> or <kbd>Return</kbd> to move to the next, and watch To Budget go down. Amounts accept arithmetic here too.
+The last screen is the lesson's first payday again, with your own money. To Budget shows what's in your on-budget accounts, and every envelope you picked has a field. Type an amount, press <kbd>Tab</kbd> or <kbd>Return</kbd> to move to the next, and watch To Budget go down. Amounts accept arithmetic here too.
 
 **Put the Rest in Savings** moves whatever is left into your first savings envelope. The button names Miscellaneous instead if you have no savings envelope. If you overshoot, To Budget turns negative and Veritas asks you to lower an envelope until it's back to zero.
 

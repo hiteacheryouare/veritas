@@ -32,8 +32,7 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		let app = XCUIApplication()
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES", "-sidebar.startScreen", "forecast"]
 		app.launch()
-		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
-		app.buttons["newBudget"].click()
+		app.startBudget(from: "newBudget")
 		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "100")
 		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
 		XCTAssertTrue(switcher.waitForExistence(timeout: 10))

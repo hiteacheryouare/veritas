@@ -27,6 +27,9 @@ public struct FirstTimeHints {
 		nonmutating set { preferences.set(newValue.rawValue, forKey: ExperienceLevel.storageKey) }
 	}
 
+	/// The experience question was answered or closed once on this Mac, or its setting changed.
+	public var hasExperienceLevel: Bool { preferences.object(forKey: ExperienceLevel.storageKey) != nil }
+
 	/// Settings, Celebrations & nudges: brings every hint and coach mark back.
 	public func resetAll() {
 		for key in Self.hintKeys {

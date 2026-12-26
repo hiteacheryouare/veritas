@@ -74,8 +74,7 @@ final class CurrencyJourneyTests: XCTestCase {
 	@MainActor
 	private func createBudget(_ app: XCUIApplication, named name: String, currency: String, first: Bool = false) {
 		if first {
-			XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
-			app.buttons["newBudget"].click()
+			app.startBudget(from: "newBudget")
 		} else {
 			app.menuBars.menuBarItems["File"].click()
 			app.menuBars.menuItems["New Budget…"].click()

@@ -22,6 +22,8 @@ public final class OnboardingFlow: Identifiable {
 		case newBudget
 		/// The Budget screen's offer to place the first month's money.
 		case finishSetup
+		/// A budget is coming in from a file, and the experience question hasn't been answered on this Mac.
+		case bringing
 	}
 
 	public enum Outcome: Hashable, Sendable {
@@ -31,6 +33,8 @@ public final class OnboardingFlow: Identifiable {
 		case landed
 		/// Ended with a budget but without the first assignment.
 		case setUpLater
+		/// The experience question was answered or closed, and the budget from the file is open.
+		case brought
 	}
 
 	public enum Step: Hashable, CaseIterable, Sendable {
@@ -51,11 +55,19 @@ public final class OnboardingFlow: Identifiable {
 		case assign
 	}
 
-	public enum Source: Hashable, CaseIterable, Sendable {
+	/// The ways a budget can start, in the order both screens that ask offer them.
+	public enum Source: String, CaseIterable, Identifiable, Sendable {
+		case fresh
 		case actual
 		case ynab
 		case bankFile
-		case fresh
+		case appCsv
+		case veritas
+
+		public var id: String { rawValue }
+
+		/// Picked in a file panel, with nothing more for the conversation to ask first.
+		var opensFilePanel: Bool { self == .appCsv || self == .veritas }
 	}
 
 	public enum Experience: Hashable, CaseIterable, Sendable {
@@ -66,7 +78,7 @@ public final class OnboardingFlow: Identifiable {
 
 	public let entry: Entry
 	public let setup: NewBudgetSetup
-	public let lesson = PaycheckLesson()
+	public let lesson = BudgetLesson()
 	public let picks = EnvelopePicks()
 	public private(set) var assign: AssignModel?
 	public private(set) var step: Step
@@ -87,6 +99,10 @@ public final class OnboardingFlow: Identifiable {
 	/// The line the ready screen says about the month that was imported.
 	public private(set) var readyLine: String?
 	public private(set) var isWorking = false
+	/// The name of the file a budget is coming in from.
+	public let bringing: String?
+	/// The experience question is answered and the budget is still coming in.
+	public private(set) var isWaitingForBudget = false
 
 	/// The flow is working, or the workspace is opening a budget for it, such as a retry from the error alert.
 	public var isBusy: Bool { isWorking || workspace.phase == .working || workspace.isImportingBudget }
@@ -106,6 +122,8 @@ public final class OnboardingFlow: Identifiable {
 	public private(set) var backupFolder: URL?
 	/// Whether this flow asks for a backup folder: the Mac has none yet.
 	public let asksForBackupFolder: Bool
+	/// Another window can answer it meanwhile, and a step can't leave the path while it shows.
+	private let asksExperience: Bool
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let library: any BudgetLibrary
@@ -116,20 +134,27 @@ public final class OnboardingFlow: Identifiable {
 	/// The budget that was open when New Budget started, so turning an import down can bring it back.
 	@ObservationIgnored private var previousDocument: URL?
 	@ObservationIgnored private var depositAccountID: String?
+	@ObservationIgnored private var heldBankFile: (data: Data, name: String)?
 	private var didImport = false
 	private var pickedSheet: BudgetMonth?
 	@ObservationIgnored private var isAdvancing = false
 	/// The person answered the experience question. It's kept once the flow finishes.
 	@ObservationIgnored private var choseExperience = false
 
-	public init(entry: Entry, workspace: WorkspaceModel, library: any BudgetLibrary, offersBankFile: Bool = false, preferredCurrencyCode: String = Locale.current.currency?.identifier ?? "USD") {
+	public init(entry: Entry, workspace: WorkspaceModel, library: any BudgetLibrary, offersBankFile: Bool = false, bringing: String? = nil, preferredCurrencyCode: String = Locale.current.currency?.identifier ?? "USD") {
 		self.entry = entry
+		self.bringing = bringing
 		self.workspace = workspace
 		self.library = library
 		setup = NewBudgetSetup(library: library, preferredCurrencyCode: preferredCurrencyCode)
-		sources = offersBankFile ? [.actual, .ynab, .bankFile, .fresh] : [.actual, .ynab, .fresh]
-		asksForBackupFolder = entry != .finishSetup && !workspace.hasBackupFolder
-		step = entry == .finishSetup ? .assign : .hello
+		sources = Self.sources(offeringBankFile: offersBankFile)
+		asksExperience = workspace.asksExperience
+		asksForBackupFolder = entry != .finishSetup && entry != .bringing && !workspace.hasBackupFolder
+		step = switch entry {
+		case .firstLaunch, .newBudget: .hello
+		case .finishSetup: .assign
+		case .bringing: .experience
+		}
 		hasBudget = entry == .finishSetup
 		let open = workspace.phase == .open ? workspace.overview?.document : nil
 		if entry == .finishSetup {
@@ -137,6 +162,10 @@ public final class OnboardingFlow: Identifiable {
 		} else {
 			previousDocument = open
 		}
+	}
+
+	public static func sources(offeringBankFile: Bool) -> [Source] {
+		Source.allCases.filter { $0 != .bankFile || offeringBankFile }
 	}
 
 	/// How the open budget writes money, for the preview.
@@ -177,9 +206,13 @@ public final class OnboardingFlow: Identifiable {
 	/// The steps this person will see, given what they have answered so far.
 	public var path: [Step] {
 		if entry == .finishSetup { return [.assign] }
+		if entry == .bringing { return [.experience] }
 		var path: [Step] = [.hello, .source]
 		let backups: [Step] = asksForBackupFolder ? [.backups] : []
-		if source == .actual || source == .ynab { return path + [.importFile] + backups + [.ready] }
+		if isImport {
+			let experience: [Step] = asksExperience ? [.experience] : []
+			return path + [.importFile] + experience + backups + [.ready]
+		}
 		path.append(.experience)
 		if experience != .experienced { path.append(.lesson) }
 		path += [.basics, .income, .paycheckSavings, .accounts, .envelopes]
@@ -188,6 +221,9 @@ public final class OnboardingFlow: Identifiable {
 		path.append(.assign)
 		return path
 	}
+
+	/// The budget comes from another app's export, whole.
+	public var isImport: Bool { entry == .bringing || source == .actual || source == .ynab }
 
 	/// How far along the path the person is, 0 to 1.
 	public var progress: Double {
@@ -202,6 +238,7 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	public var canContinue: Bool {
+		if entry == .bringing { return !isWaitingForBudget }
 		guard !isBusy else { return false }
 		switch step {
 		case .basics: return setup.hasValidName && setup.canCreate
@@ -241,9 +278,12 @@ public final class OnboardingFlow: Identifiable {
 			finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
 		case .ready:
 			finish(.landed)
+		case .source where source.opensFilePanel:
+			finish(.dismissed)
+			workspace.start(from: source)
 		case .experience:
 			choseExperience = true
-			moveOn()
+			if entry == .bringing { answered() } else { moveOn() }
 		default:
 			moveOn()
 		}
@@ -278,7 +318,13 @@ public final class OnboardingFlow: Identifiable {
 
 	/// Leaving early. With a budget made, the first assignment is left for the Budget screen.
 	public func close() {
+		if entry == .bringing {
+			guard !isWaitingForBudget else { return }
+			experience = .some
+			return answered()
+		}
 		guard !isBusy else { return }
+		if isImport, step == .experience { choose(experience: .some) }
 		guard hasBudget, entry != .finishSetup else { return finish(.dismissed) }
 		finish(didImport ? .landed : .setUpLater)
 	}
@@ -300,6 +346,25 @@ public final class OnboardingFlow: Identifiable {
 	public func choose(experience: Experience) {
 		self.experience = experience
 		choseExperience = true
+	}
+
+	// MARK: A budget from a file
+
+	/// The person answered while the file was still being read, or after.
+	private func answered() {
+		workspace.rememberExperience(ExperienceLevel(experience))
+		guard !hasBudget else { return finish(.brought) }
+		isWaitingForBudget = true
+	}
+
+	/// The budget from the file opened, or couldn't. The question stays up until it's answered.
+	func broughtIn(opened: Bool) async {
+		guard entry == .bringing, !hasBudget else { return }
+		guard opened, let document = workspace.overview?.document else { return finish(.dismissed) }
+		ownedDocument = document
+		hasBudget = true
+		guard !isWaitingForBudget else { return finish(.brought) }
+		pickedSheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth())
 	}
 
 	// MARK: Import
@@ -590,15 +655,24 @@ public final class OnboardingFlow: Identifiable {
 		return OnboardingWords.BankFile.added(count, into: bankImport.accountName)
 	}
 
+	/// A bank file dropped on the first screen, reviewed once there's an account for it.
+	func holdBankFile(_ file: Data, named name: String) {
+		heldBankFile = (file, name)
+	}
+
 	private func moveOn() {
 		let path = path
 		guard let index = path.firstIndex(of: step), index + 1 < path.count else { return }
 		history.append(step)
 		step = path[index + 1]
+		if step == .bankFile, let held = heldBankFile {
+			heldBankFile = nil
+			reviewBankFile(held.data, named: held.name)
+		}
 	}
 
 	private func finish(_ outcome: Outcome) {
-		if outcome != .dismissed, choseExperience {
+		if outcome != .dismissed, outcome != .brought, choseExperience {
 			workspace.rememberExperience(ExperienceLevel(experience))
 		}
 		finished(outcome)

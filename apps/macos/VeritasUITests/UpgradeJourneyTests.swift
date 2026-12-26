@@ -11,9 +11,7 @@ final class UpgradeJourneyTests: XCTestCase {
 	@MainActor
 	func testTheOfferWaitsForTheTourThenNotNowDismissesIt() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasTour", "YES", "-VeritasUpgradeOffer", "YES"])
-		let importButton = app.buttons["importFromActual"]
-		XCTAssertTrue(importButton.waitForExistence(timeout: 10))
-		importButton.click()
+		app.startBudget(from: "importFromActual")
 
 		let card = app.groups["tour.card"]
 		XCTAssertTrue(card.waitForExistence(timeout: 10), "the tour starts first")
@@ -38,9 +36,7 @@ final class UpgradeJourneyTests: XCTestCase {
 	@MainActor
 	func testAReadOnlyImportGetsNoOffer() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasUpgradeOffer", "YES", "-VeritasStubReadOnly", "trackingBudget"])
-		let importButton = app.buttons["importFromActual"]
-		XCTAssertTrue(importButton.waitForExistence(timeout: 10))
-		importButton.click()
+		app.startBudget(from: "importFromActual")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertFalse(app.buttons["upgrade.showMe"].waitForExistence(timeout: 3), "no offer on a read-only budget")
 		app.menuBars.menuBarItems["Budget"].click()

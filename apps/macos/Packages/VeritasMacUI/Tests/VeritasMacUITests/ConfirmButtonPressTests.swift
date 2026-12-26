@@ -113,6 +113,7 @@ struct ConfirmButtonPressTests {
 
 	@Test func theErrorAlertsCloseClosesItWhenPressedByAccessibility() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let window = TakeoverWindow { Color.clear.errorAlert(model: workspace) }
 		defer { window.close() }
 		workspace.alert = ErrorAlert(title: "We couldn't save the budget.")

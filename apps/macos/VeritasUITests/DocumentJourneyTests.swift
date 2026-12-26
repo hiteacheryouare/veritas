@@ -12,8 +12,7 @@ final class DocumentJourneyTests: XCTestCase {
 	@MainActor
 	func testANewBudgetIsSavedAndReopensAfterARelaunch() {
 		let app = launch(keepingDocuments: false)
-		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
-		app.buttons["newBudget"].click()
+		app.startBudget(from: "newBudget")
 		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "100")
 		let cell = firstBudgetedCell(app)
 		XCTAssertTrue(cell.waitForExistence(timeout: 10))

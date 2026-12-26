@@ -13,9 +13,10 @@ struct YnabOfferTests {
 
 	init() {
 		defaults = UserDefaults(suiteName: "veritas-ynab-offer-\(UUID().uuidString)")!
+		defaults.set(ExperienceLevel.some.rawValue, forKey: ExperienceLevel.storageKey)
 		let settings = InMemoryBudgetSettings()
 		try? settings.rememberBackupFolder(URL(filePath: "/backups"))
-		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults))
+		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults))
 	}
 
 	private static let pair = CsvTransferPair(

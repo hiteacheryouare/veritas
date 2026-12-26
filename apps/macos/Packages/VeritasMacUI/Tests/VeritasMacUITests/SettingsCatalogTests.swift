@@ -14,9 +14,14 @@ struct SettingsCatalogTests {
 	}
 
 	@Test func theAppIconIsFoundByItsNameOrTheDock() {
-		for query in ["app icon", "dock", "penny"] {
+		for query in ["app icon", "dock"] {
 			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "appearance.appIcon" }, Comment(rawValue: query))
 		}
+	}
+
+	@Test(arguments: [("standard icon", AppIconCategory.veritas), ("receipt icon", .pictures), ("penny", .coins), ("bank note", .bankNotes), ("kingfisher", .bankNotes)])
+	func anIconIsFoundInItsCategory(_ query: String, _ category: AppIconCategory) {
+		#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).first?.target == category.settingsTarget)
 	}
 
 	@Test func theCurrencyIsFoundByItsNameOrAMoneyWord() {
