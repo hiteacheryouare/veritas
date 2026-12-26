@@ -1911,10 +1911,18 @@ public final class WorkspaceModel {
 		await action?()
 	}
 
-	/// A bill another screen asked the Bills screen to open, such as a bill's rule on the Rules page.
+	/// A bill another screen asked Bills or Automations to open, such as a bill's rule on the Rules page.
 	public var pendingBillID: String?
-	/// ⌘K's New bill, waiting for the Bills screen to open its editor.
-	public var pendingNewBill = false
+	/// ⌘K's New Bill, New Paycheck or New Scheduled Transaction, waiting for its page to open the editor.
+	public var pendingNewBill: BillFiling?
+
+	/// Opens a schedule on the page it's filed on (BL-7 rule 8).
+	public func openBill(_ id: String) async {
+		let today = Self.today()
+		guard let bills = await report({ try await $0.bills(today: today) }), let bill = bills.first(where: { $0.id == id }) else { return }
+		pendingBillID = id
+		go(to: .screen(bill.filing.page))
+	}
 
 	/// How the current page was reached, which picks its transition: a page
 	/// opened from a row on another page pushes in, anything else fades through.
@@ -2014,9 +2022,9 @@ public final class WorkspaceModel {
 	public func perform(_ command: PaletteCommand) {
 		guard !isPageCovered else { return }
 		switch command {
-		case .newBill:
-			pendingNewBill = readOnly == nil
-			go(to: .screen(.bills))
+		case .newBill: startNewBill(.bill)
+		case .newPaycheck: startNewBill(.paycheck)
+		case .newScheduledTransaction: startNewBill(.scheduled)
 		case .connectAIApp:
 			openMagicMoney(.connection)
 		case .copySnapshot:
@@ -2052,6 +2060,11 @@ public final class WorkspaceModel {
 		default:
 			sheet = command.sheet
 		}
+	}
+
+	private func startNewBill(_ filing: BillFiling) {
+		pendingNewBill = readOnly == nil ? filing : nil
+		go(to: .screen(filing.page))
 	}
 
 	public func openMagicMoney(_ part: MagicMoneyPart) {

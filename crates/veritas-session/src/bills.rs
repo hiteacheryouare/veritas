@@ -352,6 +352,23 @@ pub fn end_bill(data: &BudgetData, id: &ScheduleId, paused: bool) -> Result<Vec<
 	Ok(rows)
 }
 
+/// Actual's Delete (`server/schedules/app.ts:501`): the schedule and its rule
+/// go, and the transactions it added stay.
+pub fn delete_bill(data: &BudgetData, id: &ScheduleId) -> Result<Vec<Row>, CoreError> {
+	let schedule = live_schedule(data, id)?;
+	let mut rows = vec![Row::Schedule(Schedule {
+		tombstone: true,
+		..schedule.clone()
+	})];
+	if let Some(rule) = data.rules.get(&schedule.rule).filter(|rule| !rule.tombstone) {
+		rows.push(Row::Rule(Rule {
+			tombstone: true,
+			..rule.clone()
+		}));
+	}
+	Ok(rows)
+}
+
 /// Resume: Actual's Restart, a reset next date from today.
 pub fn resume_bill(
 	data: &BudgetData,

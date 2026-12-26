@@ -9,7 +9,6 @@ enum BillLook {
 	case missed
 	case dueToday
 	case due
-	case addsItself
 	case expected
 	case paid
 	case received
@@ -21,15 +20,6 @@ enum BillLook {
 		case .missed: self = .missed
 		case .due: self = .dueToday
 		default: self = card.receives ? .expected : .due
-		}
-	}
-
-	init(_ item: UpcomingBill) {
-		switch item.status {
-		case .missed: self = .missed
-		case .due: self = .dueToday
-		default:
-			self = item.receives ? .expected : item.autoPost ? .addsItself : .due
 		}
 	}
 
@@ -52,7 +42,7 @@ enum BillLook {
 		case .dueToday: Color.tone(.warning, .ink)
 		case .expected, .received: Color(ColorToken.moneyIncome)
 		case .paid: Color(ColorToken.moneyAvailable)
-		case .due, .addsItself: Color.textPrimary
+		case .due: Color.textPrimary
 		case .stopped: Color.textSecondary
 		case .stoppedIncome: Color(ColorToken.moneyIncome)
 		}
@@ -62,7 +52,6 @@ enum BillLook {
 		switch self {
 		case .missed: VeritasDesign.MoneyTone.overspent.symbol
 		case .dueToday: "clock"
-		case .addsItself: "bolt"
 		case .expected, .received, .stoppedIncome: VeritasDesign.MoneyTone.income.symbol
 		case .paid: VeritasDesign.MoneyTone.available.symbol
 		case .due, .stopped: nil
@@ -74,21 +63,12 @@ enum BillLook {
 		case .missed: "missed"
 		case .dueToday: "due today"
 		case .due: "due"
-		case .addsItself: BillWords.addsItself.lowercased()
 		case .expected: "expected"
 		case .paid: "paid"
 		case .received: "received"
 		case .stopped, .stoppedIncome: nil
 		}
 	}
-}
-
-extension BillCard {
-	var shownName: String { name ?? payeeName ?? "Unnamed bill" }
-}
-
-extension PaidBillCard {
-	var shownName: String { name ?? payeeName ?? "Unnamed bill" }
 }
 
 /// A bill's amount with its state: icon, "about", the figures, then the word,
@@ -189,25 +169,106 @@ struct BillMoney: View {
 	}
 }
 
-/// The name row every bill card starts with: its icon, its name and its ⋯ menu.
+/// The name row every bill card starts with: its tile, which changes the icon, its name and its ⋯ menu.
 struct BillCardHead<Menu: View>: View {
+	let billId: String
 	let icon: String?
 	let name: String
-	let menuIdentifier: String
+	let identifier: String
+	let model: BillsModel
+	/// A deleted bill has no icon left to change.
+	var canChangeIcon = true
 	@ViewBuilder let menu: () -> Menu
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
-			if let icon = GoalIcon(icon) {
-				GoalIconView(icon: icon, size: 14)
+			if canChangeIcon, !model.isReadOnly {
+				IconTileButton(icon: model.icon(billId, stored: icon), name: name, identifier: "\(identifier).icon") { model.pickingIcon = billId }
+			} else {
+				IconTile(icon: model.icon(billId, stored: icon), name: name)
 			}
 			Text(name)
 				.font(.text(.heading, weight: .semibold))
 				.lineLimit(2)
 				.frame(maxWidth: .infinity, alignment: .leading)
-			MoreMenu("More for \(name)", identifier: menuIdentifier) { menu() }
+			MoreMenu("More for \(name)", identifier: "\(identifier).more") { menu() }
 				.labelStyle(.iconOnly)
 				.fixedSize()
+		}
+	}
+}
+
+/// What every schedule's ⋯ ends with, on both pages and whatever its state: its icon, where it's filed, and Delete….
+struct BillFilingMenu: View {
+	let billId: String
+	let name: String
+	let filing: BillFiling
+	let allowed: [BillFiling]
+	let model: BillsModel
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
+
+	var body: some View {
+		Button(IconWords.change) { model.pickingIcon = billId }
+		Picker(BillWords.fileAs, selection: Binding(get: { filing }, set: { file($0) })) {
+			ForEach(allowed, id: \.self) { Text(BillWords.filing($0)).tag($0) }
+		}
+		.pickerStyle(.menu)
+		Divider()
+		Button(BillWords.deleteEllipsis, role: .destructive) { model.deleting = billId }
+	}
+
+	private func file(_ chosen: BillFiling) {
+		guard chosen != filing else { return }
+		Task {
+			if await model.file(billId, as: chosen) {
+				toasts?.offerUndo(BillWords.moved(name, to: chosen), in: model.workspace)
+			}
+		}
+	}
+}
+
+/// An active bill's ⋯ and context menu.
+struct BillActiveMenu: View {
+	let card: BillCard
+	let model: BillsModel
+	@Binding var paying: String?
+	@Binding var confirmsPostToday: Bool
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
+
+	private var bill: BillSummary? { model.bill(card.billId) }
+	private var isScheduled: Bool { card.filing == .scheduled }
+
+	var body: some View {
+		Group {
+			if isScheduled, let bill, bill.draft != nil {
+				Button("Edit…") { Task { await model.edit(bill) } }
+				Divider()
+			}
+			Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card.billId }
+			if card.canSkip {
+				Button(isScheduled ? BillWords.skipOnce : "Skip") { Task { await model.skip(card.billId) } }
+			}
+			if let date = card.postsFor, date != model.today {
+				Button(BillWords.postFor(date)) { Task { await model.postNow(card.billId, datedToday: false) } }
+			}
+			Button(isScheduled ? BillWords.postNow : "Post Today") { postToday() }
+			Divider()
+			if !isScheduled, let bill, bill.draft != nil {
+				Button("Edit…") { Task { await model.edit(bill) } }
+			}
+			Button("Pause") { Task { await model.pause(card.billId) } }
+			Button("End") { Task { await model.endOfferingUndo(card.billId, toasts: toasts) } }
+			Divider()
+			BillFilingMenu(billId: card.billId, name: card.shownName, filing: card.filing, allowed: card.allowedFilings, model: model)
+		}
+		.disabled(model.isReadOnly)
+	}
+
+	private func postToday() {
+		if card.paidTodayCounts {
+			Task { await model.postNow(card.billId, datedToday: true) }
+		} else {
+			confirmsPostToday = true
 		}
 	}
 }
@@ -220,7 +281,6 @@ struct BillCardView: View {
 	let showsDetails: Bool
 	let isSelected: Bool
 	@Binding var paying: String?
-	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@State private var confirmsPostToday = false
 
 	private var look: BillLook { BillLook(card) }
@@ -233,7 +293,7 @@ struct BillCardView: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
-			BillCardHead(icon: card.icon, name: card.shownName, menuIdentifier: "\(id).more") { menu }
+			BillCardHead(billId: card.billId, icon: card.icon, name: card.shownName, identifier: id, model: model) { menu }
 			BillMoney(figure: card.amount, look: look, format: model.format, word: BillWords.cardWord(card))
 				.padding(.top, Spacing.s1)
 				.reportsFrame("\(id).amount")
@@ -242,6 +302,11 @@ struct BillCardView: View {
 				.foregroundStyle(.textSecondary)
 			if let later = BillWords.laterDates(card, today: model.today) {
 				Text(later)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+			}
+			if card.flow == .move {
+				Text(BillWords.notInLeftToPay)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 			}
@@ -301,36 +366,14 @@ struct BillCardView: View {
 		}
 	}
 
-	@ViewBuilder private var menu: some View {
-		Group {
-			Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card.billId }
-			if card.canSkip {
-				Button("Skip") { Task { await model.skip(card.billId) } }
-			}
-			if let date = card.postsFor, date != model.today {
-				Button(BillWords.postFor(date)) { Task { await model.postNow(card.billId, datedToday: false) } }
-			}
-			Button("Post Today") {
-				if card.paidTodayCounts {
-					Task { await model.postNow(card.billId, datedToday: true) }
-				} else {
-					confirmsPostToday = true
-				}
-			}
-			Divider()
-			if canEdit, let bill {
-				Button("Edit…") { Task { await model.edit(bill) } }
-			}
-			Button("Pause") { Task { await model.pause(card.billId) } }
-			Button("End") { Task { await model.endOfferingUndo(card.billId, toasts: toasts) } }
-		}
-		.disabled(model.isReadOnly)
+	private var menu: some View {
+		BillActiveMenu(card: card, model: model, paying: $paying, confirmsPostToday: $confirmsPostToday)
 	}
 
 	private var accessibilityText: String {
 		let money = BillWords.cardSpoken(card.amount, state: BillWords.cardWord(card), format: model.format)
 		let postsItself = card.autoPost && card.status == .upcoming ? BillWords.addsItself : nil
-		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), postsItself]
+		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), card.flow == .move ? BillWords.notInLeftToPay : nil, postsItself]
 			.compactMap(\.self).joined(separator: ", ")
 	}
 }
@@ -362,7 +405,7 @@ struct PaidCardView: View {
 	var body: some View {
 		let look = BillLook(card)
 		VStack(alignment: .leading, spacing: Spacing.s1) {
-			BillCardHead(icon: card.icon, name: card.shownName, menuIdentifier: "\(id).more") { menu }
+			BillCardHead(billId: card.billId, icon: card.icon, name: card.shownName, identifier: id, model: model, canChangeIcon: bill != nil) { menu }
 			BillMoney(figure: BillFigure(low: card.amount, high: card.amount, about: false, noAmountCount: 0), look: look, format: model.format, quiet: true)
 				.padding(.top, Spacing.s1)
 			Text(BillWords.paidDate(card, today: model.today))
@@ -388,44 +431,56 @@ struct PaidCardView: View {
 	}
 
 	@ViewBuilder private var menu: some View {
-		if let bill, bill.draft != nil {
-			Button("Edit…") { Task { await model.edit(bill) } }
-				.disabled(model.isReadOnly)
+		if let bill {
+			Group {
+				if bill.draft != nil {
+					Button("Edit…") { Task { await model.edit(bill) } }
+				}
+				BillFilingMenu(billId: bill.id, name: card.shownName, filing: bill.filing, allowed: bill.allowedFilings, model: model)
+			}
+			.disabled(model.isReadOnly)
 		}
 	}
 }
 
-/// A paused or ended bill: its stated amount, quiet, and Resume.
+/// A paused or ended bill, or one with no date to come: its stated amount, quiet, how it ended, and Resume.
 struct StoppedBillCard: View {
 	let bill: BillSummary
 	let model: BillsModel
-	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
-	private var name: String { bill.displayName ?? bill.name ?? bill.payeeName ?? "Unnamed bill" }
+	private var name: String { bill.shownName }
+	private var note: String? {
+		if bill.isEnded { return BillWords.finish(bill, format: model.format, today: model.today) }
+		return bill.state == .active ? BillWords.noDate : bill.draft.map { BillWords.short($0.date) }
+	}
 	private var canEdit: Bool { bill.draft != nil && !model.isReadOnly }
 	private var amount: BillAmount? { bill.draft?.amount ?? bill.scheduledAmount.map { .exact(amount: $0) } }
 	private var id: String { "bill.\(bill.id)" }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
-			BillCardHead(icon: bill.icon, name: name, menuIdentifier: "\(id).more") { menu }
+			BillCardHead(billId: bill.id, icon: bill.icon, name: name, identifier: id, model: model) { menu }
 			if let amount {
 				BillMoney(figure: BillFigure(stated: amount), look: bill.isIncome ? .stoppedIncome : .stopped, format: model.format, quiet: true)
 					.padding(.top, Spacing.s1)
 			}
-			if let repeats = bill.draft.map({ BillWords.short($0.date) }) {
-				Text(repeats)
+			if let note {
+				Text(note)
+					.font(.figures(.body))
 					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
 			}
 			Spacer(minLength: Spacing.s2)
-			Button("Resume") { Task { await model.resume(bill.id) } }
-				.buttonStyle(.ghost)
-				.controlSize(.small)
-				.fixedSize()
-				.disabled(model.isReadOnly)
-				.padding(.leading, -Spacing.s2)
-				.accessibilityIdentifier("\(id).resume")
-				.frame(minHeight: Size.controlSmall)
+			if bill.canResume {
+				Button("Resume") { Task { await model.resume(bill.id) } }
+					.buttonStyle(.ghost)
+					.controlSize(.small)
+					.fixedSize()
+					.disabled(model.isReadOnly)
+					.padding(.leading, -Spacing.s2)
+					.accessibilityIdentifier("\(id).resume")
+					.frame(minHeight: Size.controlSmall)
+			}
 		}
 		.padding(Spacing.s4)
 		.frame(maxWidth: .infinity, minHeight: BillCardView.minHeight - Spacing.s6, maxHeight: .infinity, alignment: .topLeading)
@@ -440,95 +495,61 @@ struct StoppedBillCard: View {
 		.accessibilityIdentifier(id)
 	}
 
-	@ViewBuilder private var menu: some View {
-		if canEdit {
-			Button("Edit…") { Task { await model.edit(bill) } }
-		}
-		Button("Resume") { Task { await model.resume(bill.id) } }
-			.disabled(model.isReadOnly)
-	}
+	private var menu: some View { BillStoppedMenu(bill: bill, model: model) }
 
 	private var accessibilityText: String {
 		let amountWords = amount.map { BillWords.amountSpoken($0, isIncome: bill.isIncome, format: model.format) }
-		return [name, amountWords, bill.draft.map { BillWords.short($0.date) }, BillWords.state(bill.state)].compactMap(\.self).joined(separator: ", ")
+		return [name, amountWords, note, bill.isEnded ? nil : BillWords.state(bill.state)].compactMap(\.self).joined(separator: ", ")
+	}
+}
+
+extension BillSummary {
+	/// Paused or ended; the core refuses to resume an active one.
+	var canResume: Bool { state != .active }
+}
+
+struct BillStoppedMenu: View {
+	let bill: BillSummary
+	let model: BillsModel
+
+	var body: some View {
+		Group {
+			if bill.draft != nil {
+				Button("Edit…") { Task { await model.edit(bill) } }
+			}
+			if bill.canResume {
+				Button("Resume") { Task { await model.resume(bill.id) } }
+			}
+			BillFilingMenu(billId: bill.id, name: bill.shownName, filing: bill.filing, allowed: bill.allowedFilings, model: model)
+		}
+		.disabled(model.isReadOnly)
 	}
 }
 
 /// The three figures (BL-6): Left to pay, Paid in the month, Still coming in.
-/// Never netted, so there is no fourth.
+/// Never netted, so there is no fourth. Under each, the part whose cards are on Automations (BL-7 rule 10).
 struct BillsSummary: View {
 	let overview: BillsOverview
 	let format: MoneyFormat
+	let openAutomations: () -> Void
 
 	var body: some View {
-		HStack(alignment: .top, spacing: 0) {
-			column(BillWords.leftToPay(through: overview.through), figure: overview.leftToPay, id: "bills.leftToPay")
-			Divider()
-			column(BillWords.paidIn(month: overview.month), figure: BillFigure(low: overview.paid, high: overview.paid, about: false, noAmountCount: 0), id: "bills.paid")
-			Divider()
-			column(BillWords.comingIn(through: overview.through), figure: overview.comingIn, id: "bills.comingIn", ink: Color(ColorToken.moneyIncome))
-		}
-		.padding(.vertical, Spacing.s4)
-		.fixedSize(horizontal: false, vertical: true)
-		.cardSurface()
+		PageSummary(BillWords.summary, .even([
+			figure("bills.leftToPay", BillWords.leftToPay(through: overview.through), overview.leftToPay, scheduled: BillWords.scheduledInLeft(overview.leftScheduled, format: format)),
+			figure("bills.paid", BillWords.paidIn(month: overview.month), BillFigure(low: overview.paid, high: overview.paid, about: false, noAmountCount: 0), scheduled: BillWords.scheduledInPaid(overview.paidScheduled, format: format)),
+			figure("bills.comingIn", BillWords.comingIn(through: overview.through), overview.comingIn, scheduled: BillWords.scheduledInComing(overview.comingInScheduled, format: format), color: .moneyIncome)
+		]))
 	}
 
-	private func column(_ label: String, figure: BillFigure, id: String, ink: Color? = nil) -> some View {
+	private func figure(_ id: String, _ label: String, _ figure: BillFigure, scheduled: String?, color: Color = .textPrimary) -> SummaryFigure {
 		let words = BillWords.figure(figure, format: format)
-		return VStack(alignment: .leading, spacing: Spacing.s0) {
-			Text(label)
-				.foregroundStyle(.textSecondary)
-				.lineLimit(1)
-			if let figures = words.figures {
-				ViewThatFits(in: .horizontal) {
-					HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
-						summaryQualifier(words.qualifier)
-						summaryFigures(figures, ink: ink)
-					}
-					if let ends = BillWords.rangeEnds(figure, format: format) {
-						VStack(alignment: .leading, spacing: Spacing.s0) {
-							HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
-								summaryQualifier(words.qualifier)
-								summaryFigures(ends.low, ink: ink)
-							}
-							summaryFigures(ends.high, ink: ink)
-						}
-					}
-				}
-				.reportsFrame("\(id).figure")
-			} else {
-				Text(words.note ?? "")
-					.font(.text(.heading, weight: .semibold))
-					.foregroundStyle(ink ?? Color.textPrimary)
-			}
-			if words.figures != nil, let note = words.note {
-				Text(note)
-					.font(.text(.caption))
-					.foregroundStyle(.textSecondary)
-			}
-		}
-		.font(.text(.body))
-		.padding(.horizontal, Spacing.s4)
-		.frame(maxWidth: .infinity, alignment: .leading)
-		.reportsFrame(id)
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(label)
-		.accessibilityValue(BillWords.spoken(figure, format: format))
-		.accessibilityIdentifier(id)
-	}
-
-	@ViewBuilder private func summaryQualifier(_ qualifier: String?) -> some View {
-		if let qualifier {
-			Text(qualifier)
-				.foregroundStyle(.textSecondary)
-				.fixedSize()
-		}
-	}
-
-	private func summaryFigures(_ figures: String, ink: Color?) -> some View {
-		Text(figures)
-			.font(.figures(.title, weight: .semibold))
-			.foregroundStyle(ink ?? Color.textPrimary)
-			.fixedSize()
+		let ends = BillWords.rangeEnds(figure, format: format)
+		return SummaryFigure(
+			id: id, label: label,
+			value: words.figures.map { .figure($0, qualifier: words.qualifier, lines: ends.map { [$0.low, $0.high] } ?? []) } ?? .none(words.note ?? ""),
+			note: words.figures == nil ? nil : words.note,
+			color: color,
+			noteLink: scheduled.map { ($0, openAutomations) }
+		)
 	}
 }

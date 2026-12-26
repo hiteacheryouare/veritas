@@ -867,6 +867,26 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.billsOverview(today: today) }
 	}
 
+	func automationsOverview(today: String) async throws -> AutomationsOverview {
+		let session = session
+		return try await gated { try session.automationsOverview(today: today) }
+	}
+
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar {
+		let session = session
+		return try await gated { try session.billsCalendar(month: month, today: today) }
+	}
+
+	func billPictures() async throws -> [BillPicture] {
+		let session = session
+		return try await gated { try session.billPictures() }
+	}
+
+	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices {
+		let session = session
+		return try await gated { try session.billFilingChoices(bill: bill, today: today) }
+	}
+
 	func rules() async throws -> [RuleSentence] {
 		let session = session
 		return try await gated { try session.rules() }

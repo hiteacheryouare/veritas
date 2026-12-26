@@ -152,6 +152,7 @@ impl Command {
 			Command::EditBill { .. } => UndoName::EditBill,
 			Command::PauseBill { .. } => UndoName::PauseBill,
 			Command::EndBill { .. } => UndoName::EndBill,
+			Command::DeleteBill { .. } => UndoName::DeleteBill,
 			Command::ResumeBill { .. } => UndoName::ResumeBill,
 			Command::PayBill { .. } => UndoName::MarkPaid,
 			Command::SkipBill { .. } => UndoName::SkipBill,

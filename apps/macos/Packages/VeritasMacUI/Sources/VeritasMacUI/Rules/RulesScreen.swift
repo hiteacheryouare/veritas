@@ -146,7 +146,7 @@ private struct RuleRow: View {
 				editableMenu
 			}
 		case .bill(let scheduleId):
-			Button("Open Bill") { model.openBill(scheduleId) }
+			Button(BillWords.open(model.filings[scheduleId] ?? .bill)) { Task { await model.openBill(scheduleId) } }
 				.buttonStyle(.accentLink)
 				.accessibilityIdentifier("rule.\(rule.id).openBill")
 		case .editInActual(let reasons):
@@ -182,7 +182,7 @@ private struct RuleRow: View {
 	private func open() {
 		switch rule.access {
 		case .editable: if !model.isReadOnly { model.edit(rule) }
-		case .bill(let scheduleId): model.openBill(scheduleId)
+		case .bill(let scheduleId): Task { await model.openBill(scheduleId) }
 		case .editInActual: showsReasons = true
 		}
 	}

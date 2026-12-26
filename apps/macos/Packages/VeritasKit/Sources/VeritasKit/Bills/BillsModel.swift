@@ -18,13 +18,33 @@ public struct BillEditing: Hashable, Sendable {
 	/// `fixedParts` says whether there are any.
 	public var extras: RuleEditing?
 	public var fixedParts = false
+	/// Where the person filed it in this editor, or where a new one was made (BL-7 rule 7).
+	public var pickedFiling: BillFiling?
+	/// A saved bill's own stored choice, which outlives an edit that turns the money around (BL-7 rule 6).
+	public var storedFiling: BillFiling?
+	/// What the bill's direction allows, from the core.
+	public var filingChoices: BillFilingChoices?
+	/// The tile as edited; `nil` until it is changed here.
+	public var icon: IconChoice?
+	/// The tile as stored, or a new bill's suggestion.
+	public var shownIcon = IconChoice.letter
+	/// The person picked an icon, so the name no longer suggests one.
+	public var hasPickedIcon = false
 
 	public var isNew: Bool { id == nil }
+
+	/// Where it is filed now: the first of the person's choice, the stored one and the core's default that the direction allows.
+	public var filing: BillFiling {
+		guard let filingChoices else { return pickedFiling ?? storedFiling ?? .bill }
+		return [pickedFiling, storedFiling].compactMap(\.self).first(where: filingChoices.allowed.contains) ?? filingChoices.defaultFiling
+	}
 
 	/// The draft with the sign the core expects: negative for a bill, positive for income.
 	public var signedDraft: BillDraft {
 		var draft = draft
 		draft.amount = draft.amount.signed(isIncome: isIncome)
+		draft.filedAs = pickedFiling.flatMap { filingChoices?.allowed.contains($0) == false ? nil : $0 }
+		draft.icon = icon?.pick
 		draft.extras = extras.map { BillExtras(conditions: $0.draft.conditions, actions: $0.draft.actions, conditionsOp: $0.draft.conditionsOp) }
 		return draft
 	}
@@ -148,12 +168,21 @@ public extension BillAmount {
 	}
 }
 
-/// The Bills screen: the figures and cards (BL-6), the timeline, paused and
-/// ended bills, and the editor (R-BILL-1 to R-BILL-5).
+/// The two pages a schedule can be on (BL-7 rule 8).
+public enum BillsPage: Sendable {
+	case bills
+	case automations
+}
+
+public extension BillFiling {
+	var page: Screen { self == .scheduled ? .automations : .bills }
+}
+
+/// The Bills page's figures and cards (BL-6), or the Automations page's
+/// scheduled transactions (BL-7), and the editor both share (R-BILL-1 to R-BILL-5).
 @MainActor
 @Observable
 public final class BillsModel {
-	public static let timelineDays: UInt32 = 60
 
 	/// docs/finance/bills.md BL-5 rule 13: every active income bill carries the note, read from the bill as the core describes it.
 	public static func warnsOfDoubleCount(_ bill: BillSummary) -> Bool {
@@ -167,13 +196,20 @@ public final class BillsModel {
 	public private(set) var hasLoaded = false
 	/// BL-6: the three figures and the cards, as of `today`.
 	public private(set) var overview: BillsOverview?
-	public private(set) var timeline: [UpcomingBill] = []
+	public private(set) var automations: AutomationsOverview?
+	/// Why the page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
+	private var pictures: [String: Data] = [:]
 	public private(set) var names = BudgetNames.empty
 	public var editing: BillEditing?
+	/// The bill whose icon picker is open, and the one Delete… asks about.
+	public var pickingIcon: String?
+	public var deleting: String?
 	/// The core's message for the last Paid, Skip or Post now that failed inline.
 	public private(set) var actionProblem: (billId: String, message: String)?
 
 	@ObservationIgnored public let workspace: WorkspaceModel
+	public let page: BillsPage
 
 	/// MIG-1.5: the upgrade named this bill in Veritas, so its editor offers
 	/// Revert.
@@ -185,8 +221,9 @@ public final class BillsModel {
 		await workspace.revertUpgrade("bill:\(billID)")
 	}
 
-	public init(workspace: WorkspaceModel) {
+	public init(workspace: WorkspaceModel, page: BillsPage = .bills) {
 		self.workspace = workspace
+		self.page = page
 	}
 
 	public var format: MoneyFormat { workspace.format }
@@ -199,18 +236,28 @@ public final class BillsModel {
 	public func load() async {
 		defer { hasLoaded = true }
 		let today = today
+		let page = page
 		async let names = workspace.budgetNames()
-		let loaded = await workspace.report { session in
+		let loaded = await workspace.attempt { session in
 			async let bills = session.bills(today: today)
-			async let overview = session.billsOverview(today: today)
-			async let timeline = session.upcoming(days: Self.timelineDays, today: today)
-			return try await (bills, overview, timeline)
+			async let pictures = session.billPictures()
+			async let overview = page == .bills ? session.billsOverview(today: today) : nil
+			async let automations = page == .automations ? session.automationsOverview(today: today) : nil
+			return try await (bills: bills, pictures: pictures, overview: overview, automations: automations)
 		}
 		self.names = await names
-		guard let loaded else { return }
-		bills = loaded.0
-		overview = loaded.1
-		timeline = loaded.2
+		switch loaded {
+		case .success(let loaded):
+			bills = loaded.bills
+			pictures = Dictionary(loaded.pictures.map { ($0.billId, $0.png) }, uniquingKeysWith: { first, _ in first })
+			overview = loaded.overview
+			automations = loaded.automations
+			failure = nil
+		case .failure(let error):
+			failure = LoadFailure(error, loading: page == .bills ? .bills : .automations, after: failure)
+			return
+		case nil: return
+		}
 		if let pending = workspace.pendingBillID {
 			workspace.pendingBillID = nil
 			if let bill = bill(pending) { await edit(bill) }
@@ -222,29 +269,27 @@ public final class BillsModel {
 		bills.first { $0.id == id }
 	}
 
-	/// The bill's card in Needs you or Coming up, if it has an unpaid date.
+	/// The bill's card on this page, if it has an unpaid date.
 	public func card(_ billId: String) -> BillCard? {
-		guard let overview else { return nil }
-		return (overview.needsYou + overview.comingUp).first { $0.billId == billId }
+		cards.first { $0.billId == billId }
 	}
 
-	/// The core decides which bill is `isEnded`.
-	public var activeBills: [BillSummary] { bills.filter { $0.state == .active && !$0.isEnded } }
-	public var pausedBills: [BillSummary] { bills.filter { $0.state == .paused && !$0.isEnded } }
-	public var endedBills: [BillSummary] { bills.filter(\.isEnded) }
+	/// Every card with an unpaid date, in the page's order.
+	public var cards: [BillCard] {
+		if let automations { return automations.needsYou + automations.comingUp }
+		guard let overview else { return [] }
+		return overview.needsYou + overview.comingUp + overview.paychecks
+	}
 
-	/// The timeline in the core's order, split at each month.
-	public var timelineMonths: [(month: String, bills: [UpcomingBill])] {
-		var months: [(month: String, bills: [UpcomingBill])] = []
-		for item in timeline {
-			let month = String(item.date.prefix(7))
-			if months.last?.month == month {
-				months[months.count - 1].bills.append(item)
-			} else {
-				months.append((month, [item]))
-			}
-		}
-		return months
+	/// Nothing on this page yet: no bill or paycheck, or no scheduled transaction.
+	public var isEmpty: Bool {
+		bills.allSatisfy { ($0.filing == .scheduled) != (page == .automations) } && (overview?.paidCards.isEmpty ?? true)
+	}
+
+	/// A bill's symbol, emoji, picture or letter.
+	public func icon(_ billId: String, stored icon: String?) -> IconChoice {
+		if let png = pictures[billId] { return .image(png) }
+		return icon.map(IconChoice.icon) ?? .letter
 	}
 
 	/// "Checking → Rent": the account, then the category, or the payee when
@@ -255,17 +300,43 @@ public final class BillsModel {
 		return Self.receives(bill.scheduledAmount) ? "\(other) → \(account)" : "\(account) → \(other)"
 	}
 
-	/// Opens a new bill's editor when ⌘K's New bill brought the person here.
+	/// Opens a new one's editor when ⌘K brought the person here for it.
 	public func startNewIfAsked() {
-		guard workspace.pendingNewBill else { return }
-		workspace.pendingNewBill = false
-		if !isReadOnly, editing == nil { startNew() }
+		guard let filing = workspace.pendingNewBill, (filing.page == .automations) == (page == .automations) else { return }
+		workspace.pendingNewBill = nil
+		if !isReadOnly, editing == nil { Task { await startNew(filing) } }
 	}
 
-	public func startNew(isIncome: Bool = false) {
-		let start = BillRepeat(start: today, interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never)
-		let draft = BillDraft(name: nil, payeeId: nil, accountId: nil, amount: .exact(amount: 0), date: .repeat(repeat: start), categoryId: nil, autoPost: false)
-		editing = BillEditing(id: nil, draft: draft, isIncome: isIncome, extras: BillEditing.extras(of: nil))
+	/// A bill or paycheck starts out monthly, and a scheduled transaction once. It is filed where it was made (BL-7 rule 7).
+	public func startNew(_ filing: BillFiling, on date: String? = nil) async {
+		let start = date ?? today
+		let when: BillDate = filing == .scheduled ? .once(date: start)
+			: .repeat(repeat: BillRepeat(start: start, interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never))
+		let draft = BillDraft(name: nil, payeeId: nil, accountId: nil, amount: .exact(amount: 0), date: when, categoryId: nil, autoPost: false)
+		var editing = BillEditing(id: nil, draft: draft, isIncome: filing == .paycheck, extras: BillEditing.extras(of: nil))
+		editing.pickedFiling = filing
+		editing.filingChoices = await filingChoices(for: editing)
+		self.editing = editing
+	}
+
+	/// Where the core allows an unsaved bill to be filed. The amount's size doesn't matter, only its direction, so an empty one counts as one cent.
+	public func filingChoices(for editing: BillEditing) async -> BillFilingChoices? {
+		var draft = editing.draft
+		if draft.amount.low == 0, draft.amount.high == 0 { draft.amount = .exact(amount: 1) }
+		draft.amount = draft.amount.signed(isIncome: editing.isIncome)
+		let today = today
+		return (try? await workspace.quietly { [draft] in try await $0.billFilingChoices(draft, today: today) }) ?? nil
+	}
+
+	@discardableResult
+	public func file(_ billId: String, as filing: BillFiling) async -> Bool { await act(billId, .fileBill(billId: billId, filing: filing)) }
+
+	/// Saves a tile picked outside the editor. A refusal comes back in `inline`.
+	@discardableResult
+	public func setIcon(_ billId: String, _ choice: IconChoice, inline: (String) -> Void) async -> Bool {
+		let saved = await workspace.perform(.setBillIcon(billId: billId, pick: choice.pick), inline: inline)
+		if saved { await load() }
+		return saved
 	}
 
 	/// A bill Actual holds in a shape Veritas can't show has no draft and stays read-only.
@@ -274,10 +345,14 @@ public final class BillsModel {
 		draft.amount = draft.amount.magnitudes
 		let today = today
 		let detail = await workspace.report { try await $0.bill(bill.id, today: today) }
-		editing = BillEditing(
+		var editing = BillEditing(
 			id: bill.id, draft: draft, isIncome: Self.receives(bill.scheduledAmount), detail: detail,
 			extras: BillEditing.extras(of: bill), fixedParts: !bill.extrasEditable && bill.customRule
 		)
+		editing.shownIcon = icon(bill.id, stored: bill.icon)
+		editing.filingChoices = await filingChoices(for: editing)
+		editing.storedFiling = bill.filing == editing.filingChoices?.defaultFiling ? nil : bill.filing
+		self.editing = editing
 	}
 
 	public func cancelEditing() {
@@ -336,6 +411,8 @@ public final class BillsModel {
 	@discardableResult
 	public func end(_ billId: String) async -> Bool { await act(billId, .endBill(billId: billId)) }
 	@discardableResult
+	public func delete(_ billId: String) async -> Bool { await act(billId, .deleteBill(billId: billId)) }
+	@discardableResult
 	public func resume(_ billId: String) async -> Bool { await act(billId, .resumeBill(billId: billId)) }
 
 	private func act(_ billId: String, _ command: Command) async -> Bool {
@@ -346,11 +423,17 @@ public final class BillsModel {
 	}
 }
 
+public extension BillSummary {
+	var shownName: String { [displayName, name, payeeName].compactMap(\.self).first { !$0.isEmpty } ?? BillWords.unnamed(filing) }
+}
+
+public extension PaidBillCard {
+	var shownName: String { name ?? payeeName ?? BillWords.unnamed(filing) }
+}
+
 public extension BillCard {
+	var shownName: String { name ?? payeeName ?? BillWords.unnamed(filing) }
 	/// The household takes this money in, so its words say Received.
 	var receives: Bool { BillsModel.receives(flow: flow, amount: postsAmount) }
 }
 
-public extension UpcomingBill {
-	var receives: Bool { BillsModel.receives(flow: flow, amount: scheduledAmount) }
-}
