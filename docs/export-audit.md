@@ -391,9 +391,9 @@ What doesn't, as whole trips: goals with every column set, loan parts, tax tags,
 1. Run `contracts/veritas-schema-v1.sql` and every file in `crates/veritas-store/src/schema/` in memory.
 2. List each `table.column` with `pragma_table_info`, and each `SettingKey::ALL` id.
 3. Read section 12 of this file. A line in 12.1 and 12.2 is `` - `table`: `column`, `column` → answer ``. In 12.3 the names are setting ids.
-4. Fail on a column with no line, naming it: "`veritas_goal.photo` isn't in docs/export-audit.md. Say what happens to it on export." Fail on a line with no column, and on a column listed twice.
+4. Fail on a column with no line, naming it: "`veritas_goal.photo` isn't in docs/export-audit.md. Say what happens to it on export." Fail on a line with no column unless it says `(to add)`, and on a column listed twice.
 
-Section 12 already has the columns from `ws/bills-r4` (schema 8) and `ws/reports-r4` (schema 9), so the "line with no column" check passes only once both are merged.
+Section 12 already has the columns from `ws/bills-r4` (schema 8) and `ws/reports-r4` (schema 9), marked `(to add)`. Take the mark off once each is merged.
 
 It needs no new dependency. Settings kept by the Swift app can't be reached from Rust. A small Swift test can hold the list in 12.4 against the keys the app declares.
 
@@ -444,7 +444,7 @@ Order: the rename fix from D, then A, C, D, B, E, F. A small first version of B,
 
 ## 12. Every column
 
-The guard test (section 9) reads this list. Add a line here with the column. "List only" means the review names it and nothing else is done.
+The guard test (section 9) reads this list. Add a line here with the column. `(to add)` after the names means the column isn't in the schema yet. "List only" means the review names it and nothing else is done.
 
 ### 12.1 In the export: `veritas_*`
 
@@ -476,15 +476,15 @@ The guard test (section 9) reads this list. Add a line here with the column. "Li
 - `veritas_meta`: `key`, `value` → comes back. `schema_version` is bookkeeping. Keys are in 12.3
 - `veritas_migration_applied`: `applied_at` → set at export. Nothing reads it
 - `veritas_migration_applied`: `item_key`, `prior` → comes back. Not shown in Actual. List says earlier versions are in the file
-- `veritas_report_card`: `id`, `page_id`, `kind`, `x`, `y`, `width`, `height`, `name`, `period`, `removed` → `ws/reports-r4`. Comes back. Not shown in Actual. List only
+- `veritas_report_card`: `id`, `page_id`, `kind`, `x`, `y`, `width`, `height`, `name`, `period`, `removed` (to add) → `ws/reports-r4`. Comes back. Not shown in Actual. List only
 - `veritas_scenario`: `id`, `name`, `sort_order`, `created_at` → comes back. Not shown in Actual. List only
 - `veritas_scenario_event`: `id`, `scenario_id`, `kind`, `account_id`, `category_id`, `goal_id`, `amount`, `percent_bp`, `on_date`, `start_month`, `end_month`, `every_months`, `every_weeks` → comes back. Not shown in Actual. List only
 - `veritas_schedule_meta`: `schedule_id` → key
 - `veritas_schedule_meta`: `paused` → comes back. Actual shows it as completed. Cleared when Actual says live (4.2)
 - `veritas_schedule_meta`: `display_name` → comes back. Fills an empty name in Actual (7.3)
 - `veritas_schedule_meta`: `icon` → comes back. Not shown in Actual. List only
-- `veritas_schedule_meta`: `image` → `ws/bills-r4`. Comes back. Not shown in Actual. List says pictures are in the file
-- `veritas_schedule_meta`: `filed_as` → `ws/bills-r4`. Comes back. Not shown in Actual. List only
+- `veritas_schedule_meta`: `image` (to add) → `ws/bills-r4`. Comes back. Not shown in Actual. List says pictures are in the file
+- `veritas_schedule_meta`: `filed_as` (to add) → `ws/bills-r4`. Comes back. Not shown in Actual. List only
 - `veritas_tax_tag`: `tag`, `bucket` → comes back unless the tag is renamed in Actual. Add `tag_id` (EXA-7)
 - `veritas_transaction_meta`: `transaction_id` → key
 - `veritas_transaction_meta`: `adjustment` → comes back. Actual shows its own note
@@ -504,7 +504,8 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `ai_proposal_decisions`: `proposal_id`, `change_id`, `decision` → `veritas_ai_proposal_decision`
 - `ai_proposals`: `id`, `source`, `received_at`, `text` → `veritas_ai_proposal`
 - `asset_valuations`: `id`, `account_id`, `date`, `value`, `source`, `note`, `needs_review`, `previous_value`, `release`, `created_at` → `veritas_asset_valuation`
-- `bills`: `schedule_id`, `paused`, `display_name`, `icon`, `image`, `filed_as` → `veritas_schedule_meta`
+- `bills`: `schedule_id`, `paused`, `display_name`, `icon` → `veritas_schedule_meta`
+- `bills`: `image`, `filed_as` (to add) → `ws/bills-r4`. `veritas_schedule_meta`
 - `budget`: `id`, `budget_type`, `number_format`, `hide_fraction`, `hide_fraction_pref`, `currency_code`, `symbol_position`, `symbol_space` → Actual's `preferences`
 - `budget_cells`: `month`, `category_id`, `budgeted`, `carryover`, `goal`, `long_goal` → Actual's `zero_budgets` or `reflect_budgets`
 - `categories`: `id`, `name`, `group_id`, `is_income`, `hidden`, `sort_order`, `tombstone` → Actual's `categories`
@@ -527,7 +528,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `origin`: `sha256`, `file` → bookkeeping for the original file
 - `payee_mapping`: `id`, `target_id` → Actual's `payee_mapping`
 - `payees`: `id`, `name`, `transfer_account_id`, `favorite`, `learn_categories`, `tombstone` → Actual's `payees`
-- `report_cards`: `id`, `page_id`, `kind`, `x`, `y`, `width`, `height`, `name`, `period`, `removed` → `veritas_report_card`
+- `report_cards`: `id`, `page_id`, `kind`, `x`, `y`, `width`, `height`, `name`, `period`, `removed` (to add) → `ws/reports-r4`. `veritas_report_card`
 - `rules`: `id`, `stage`, `conditions_op`, `conditions`, `actions`, `tombstone` → Actual's `rules`
 - `scenario_events`: `position` → not exported. Events are read back in id order (D50)
 - `scenario_events`: `scenario_id`, `id`, `kind`, `on_date`, `account_id`, `category_id`, `goal_id`, `amount`, `percent_bp`, `start_month`, `end_month`, `every_months`, `every_weeks` → `veritas_scenario_event`

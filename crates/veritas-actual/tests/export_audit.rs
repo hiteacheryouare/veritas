@@ -1,0 +1,685 @@
+//! docs/export-audit.md, held against the schemas: every stored column has a
+//! line saying what an export does with it, and every `veritas_*` column comes
+//! back from an Actual export, with and without Actual opening it in between.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use common::{Scratch, actual_reexport, fixture, repo_root, unpack};
+use rusqlite::Connection;
+use veritas_actual::{
+	DocumentExport, DocumentImport, ImportedDocument, export_document_to_actual_zip,
+	import_actual_zip_as_document, plan_new_account,
+};
+use veritas_domain::*;
+use veritas_store::WorkingCopy;
+
+const AUDIT: &str = "docs/export-audit.md";
+const CONTRACT: &str = "contracts/veritas-schema-v1.sql";
+const STORE_SCHEMA: &str = "crates/veritas-store/src/schema";
+
+/// `table.column`, or `settings.<id>` for a setting.
+type Names = BTreeSet<String>;
+
+fn columns(conn: &Connection) -> Names {
+	conn.prepare(
+		"SELECT m.name || '.' || c.name FROM sqlite_master m, pragma_table_info(m.name) c
+		 WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%'",
+	)
+	.unwrap()
+	.query_map([], |row| row.get(0))
+	.unwrap()
+	.collect::<Result<_, _>>()
+	.unwrap()
+}
+
+fn stored_columns() -> Names {
+	let root = repo_root();
+	let contract = Connection::open_in_memory().unwrap();
+	contract
+		.execute_batch(&std::fs::read_to_string(root.join(CONTRACT)).unwrap())
+		.unwrap();
+
+	let mut files: Vec<_> = std::fs::read_dir(root.join(STORE_SCHEMA))
+		.unwrap()
+		.map(|entry| entry.unwrap().path())
+		.collect();
+	files.sort_by_key(|path| {
+		let stem = path.file_stem().unwrap().to_str().unwrap();
+		stem.trim_start_matches('v').parse::<u32>().unwrap()
+	});
+	let store = Connection::open_in_memory().unwrap();
+	for file in files {
+		store
+			.execute_batch(&std::fs::read_to_string(&file).unwrap())
+			.unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+	}
+
+	let mut names = columns(&contract);
+	names.extend(columns(&store));
+	names
+}
+
+fn setting_names() -> Names {
+	SettingKey::ALL
+		.into_iter()
+		.map(SettingKey::id)
+		.chain(SettingKey::RETIRED)
+		.map(|id| format!("settings.{id}"))
+		.collect()
+}
+
+/// The backticked names at the start of `text`, and whatever follows them.
+fn leading_names(text: &str) -> (Vec<&str>, &str) {
+	let mut names = Vec::new();
+	let mut rest = text.trim_start();
+	while let Some((name, after)) = rest.strip_prefix('`').and_then(|open| open.split_once('`')) {
+		names.push(name);
+		let after = after.trim_start();
+		match after.strip_prefix(',') {
+			Some(next) => rest = next.trim_start(),
+			None => return (names, after),
+		}
+	}
+	(names, rest)
+}
+
+/// What section 12 lists, and what is wrong with the list itself.
+#[derive(Default)]
+struct Audit {
+	listed: Names,
+	to_add: Names,
+	problems: Vec<String>,
+}
+
+fn read_audit(text: &str, sections: &[&str]) -> Audit {
+	let mut audit = Audit::default();
+	let mut wanted = false;
+	for line in text.lines() {
+		if let Some(heading) = line.strip_prefix('#') {
+			let heading = heading.trim_start_matches('#').trim_start();
+			wanted = sections
+				.iter()
+				.any(|section| heading.starts_with(&format!("{section} ")));
+			continue;
+		}
+		let Some(entry) = line.strip_prefix("- ").filter(|_| wanted) else {
+			continue;
+		};
+		let parsed = entry
+			.strip_prefix('`')
+			.and_then(|open| open.split_once("`:"))
+			.map(|(table, rest)| (table, leading_names(rest)));
+		let Some((table, (names, after))) = parsed.filter(|(_, (names, _))| !names.is_empty())
+		else {
+			audit.problems.push(format!(
+				"{AUDIT} has a line this test can't read: \"{line}\". Write it as - `table`: `column`, `column` → answer"
+			));
+			continue;
+		};
+		let (after, to_add) = match after.strip_prefix("(to add)") {
+			Some(after) => (after.trim_start(), true),
+			None => (after, false),
+		};
+		let answered = after
+			.strip_prefix('→')
+			.is_some_and(|answer| !answer.trim().is_empty());
+		for name in names {
+			let name = format!("{table}.{name}");
+			if !answered {
+				audit.problems.push(format!(
+					"`{name}` is in {AUDIT} without an answer. Say what happens to it on export, after →."
+				));
+			}
+			if to_add {
+				audit.to_add.insert(name.clone());
+			}
+			if !audit.listed.insert(name.clone()) {
+				audit
+					.problems
+					.push(format!("`{name}` is in {AUDIT} twice. Keep one line."));
+			}
+		}
+	}
+	audit
+}
+
+fn compare(stored: &Names, audit: Audit) -> Vec<String> {
+	let mut problems = audit.problems;
+	problems.extend(stored.difference(&audit.listed).map(|name| {
+		format!("`{name}` isn't in {AUDIT}. Say what happens to it on export, in section 12.")
+	}));
+	problems.extend(
+		audit
+			.listed
+			.difference(stored)
+			.filter(|name| !audit.to_add.contains(*name))
+			.map(|name| {
+				format!(
+					"`{name}` is in {AUDIT} but nothing stores it. Take the line out, or mark it (to add)."
+				)
+			}),
+	);
+	problems
+}
+
+fn assert_no_problems(problems: &[String]) {
+	assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
+}
+
+#[test]
+fn every_stored_column_says_what_an_export_does_with_it() {
+	let text = std::fs::read_to_string(repo_root().join(AUDIT)).unwrap();
+	assert_no_problems(&compare(
+		&stored_columns(),
+		read_audit(&text, &["12.1", "12.2"]),
+	));
+	assert_no_problems(&compare(&setting_names(), read_audit(&text, &["12.3"])));
+}
+
+#[test]
+fn the_guard_names_what_is_wrong() {
+	let stored: Names = ["a.id", "a.photo", "a.kept"].map(str::to_owned).into();
+	let text = "### 12.1 In\r\n- `a`: `id` → key\r\n- `a`: `id`, `gone` → comes back\r\n\
+		- `a`: `later` (to add) → a branch\r\n- `a`: `kept`\r\n- prose\r\n### 12.4 Not read\r\n- `a`: `no` → x\r\n";
+	let problems = compare(&stored, read_audit(text, &["12.1"]));
+	for expected in [
+		"`a.photo` isn't in",
+		"`a.id` is in docs/export-audit.md twice",
+		"`a.gone` is in docs/export-audit.md but nothing stores it",
+		"`a.kept` is in docs/export-audit.md without an answer",
+		"can't read: \"- prose\"",
+	] {
+		assert_eq!(
+			problems.iter().filter(|p| p.contains(expected)).count(),
+			1,
+			"{expected}: {problems:#?}"
+		);
+	}
+	assert_eq!(problems.len(), 5, "{problems:#?}");
+}
+
+fn day(year: i32, month: u32, day: u32) -> CivilDate {
+	CivilDate::new(year, month, day).unwrap()
+}
+
+fn month(text: &str) -> YearMonth {
+	YearMonth::parse(text).unwrap()
+}
+
+fn imported(zip: &Path, working_copy: &Path) -> ImportedDocument {
+	match import_actual_zip_as_document(zip, working_copy, day(2027, 6, 30)).unwrap() {
+		DocumentImport::Imported(imported) => *imported,
+		DocumentImport::Refused(audit) => panic!("import refused: {audit:?}"),
+	}
+}
+
+fn exported(copy: &WorkingCopy, to: &Path) {
+	match export_document_to_actual_zip(copy, to).unwrap() {
+		DocumentExport::Exported(_) => {}
+		other => panic!("export refused: {other:?}"),
+	}
+}
+
+fn commit(copy: &mut WorkingCopy, data: &mut BudgetData, rows: Vec<Row>) {
+	let mut tx = copy.begin().unwrap();
+	for row in rows {
+		let change = Change::put(data, row);
+		tx.apply(&change).unwrap();
+		change.apply(data);
+	}
+	tx.commit().unwrap();
+}
+
+fn png() -> Vec<u8> {
+	let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+	bytes.extend_from_slice(b"IHDR");
+	bytes.extend_from_slice(&128u32.to_be_bytes());
+	bytes.extend_from_slice(&128u32.to_be_bytes());
+	bytes.extend((0..=255u8).cycle().take(600));
+	bytes
+}
+
+struct Picks {
+	accounts: Vec<AccountId>,
+	categories: Vec<CategoryId>,
+	transactions: Vec<TransactionId>,
+	schedule: ScheduleId,
+	widget: WidgetId,
+	asset: AccountId,
+}
+
+fn picks(data: &BudgetData, asset: AccountId) -> Picks {
+	Picks {
+		accounts: data
+			.accounts
+			.values()
+			.filter(|row| !row.tombstone && row.id != asset)
+			.map(|row| row.id.clone())
+			.collect(),
+		categories: data
+			.categories
+			.values()
+			.filter(|row| !row.tombstone && !row.is_income)
+			.map(|row| row.id.clone())
+			.collect(),
+		transactions: data
+			.transactions
+			.values()
+			.filter(|row| !row.tombstone)
+			.map(|row| row.id.clone())
+			.collect(),
+		schedule: data
+			.schedules
+			.values()
+			.find(|row| !row.tombstone)
+			.unwrap()
+			.id
+			.clone(),
+		widget: data
+			.widgets
+			.values()
+			.find(|row| !row.tombstone)
+			.unwrap()
+			.id
+			.clone(),
+		asset,
+	}
+}
+
+fn budget_rows(at: &Picks) -> Vec<Row> {
+	let [first, second, third, ..] = at.accounts.as_slice() else {
+		panic!("the fixture needs three accounts")
+	};
+	let identity = |account: &AccountId, value| {
+		Row::AccountIdentity(AccountIdentityRow {
+			account: account.clone(),
+			value: Some(value),
+		})
+	};
+	vec![
+		Row::CategoryMeta(CategoryMetaRow {
+			category: at.categories[0].clone(),
+			meta: CategoryMeta {
+				kind: Some(CategoryKind::Savings),
+				tax_bucket: Some("hsa".to_owned()),
+				archived_on: Some(day(2026, 10, 9)),
+			},
+		}),
+		Row::CategoryEmoji(CategoryEmojiRow {
+			category: at.categories[1].clone(),
+			value: Some(CategoryEmoji {
+				emoji: Some("🥕".to_owned()),
+			}),
+		}),
+		Row::AccountMeta(AccountMetaRow {
+			account: first.clone(),
+			meta: AccountMeta {
+				kind: Some(AccountKind::Liability),
+				loan_rate_bps: Some(455),
+				loan_payment: Some(Money::from_minor(123_400)),
+				loan_payment_day: Some(17),
+				lender: Some("Example Lending".to_owned()),
+				label: Some("mortgage".to_owned()),
+				valuation_cadence: ValuationCadence::Quarterly,
+			},
+		}),
+		identity(
+			first,
+			AccountIdentity {
+				emoji: Some("🏦".to_owned()),
+				..Default::default()
+			},
+		),
+		identity(
+			second,
+			AccountIdentity {
+				logo: Some("chase".to_owned()),
+				..Default::default()
+			},
+		),
+		identity(
+			third,
+			AccountIdentity {
+				image: Some(png()),
+				..Default::default()
+			},
+		),
+		Row::Goal(Goal {
+			id: GoalId::new("audit-goal"),
+			category: at.categories[2].clone(),
+			target: Money::from_minor(150_000),
+			target_date: Some(day(2027, 6, 1)),
+			icon: Some("star".to_owned()),
+			color: Some("#336699".to_owned()),
+			status: GoalStatus::Closed,
+			reached_month: Some(month("2026-09")),
+			closed_month: Some(month("2026-10")),
+			released_to: Some(at.categories[3].clone()),
+			released: Some(Money::from_minor(2_500)),
+			activity_seen_through: Some(month("2026-11")),
+			activity_seen_total: Some(Money::from_minor(-700)),
+			close_month_dismissed_available: Some(Money::from_minor(300)),
+		}),
+	]
+}
+
+fn activity_rows(at: &Picks) -> Vec<Row> {
+	vec![
+		Row::TransactionMeta(TransactionMetaRow {
+			transaction: at.transactions[0].clone(),
+			meta: TransactionMeta {
+				adjustment: true,
+				needs_actual: Some("a rule action".to_owned()),
+			},
+		}),
+		Row::LoanPaymentPart(LoanPaymentPart {
+			id: LoanPaymentPartId::new("audit-part"),
+			payment: at.transactions[1].clone(),
+			line: at.transactions[2].clone(),
+			part: LoanPart::Escrow,
+			tombstone: true,
+		}),
+		Row::TaxTag(TaxTag {
+			tag: "audit-tag".to_owned(),
+			bucket: Some("charitable".to_owned()),
+		}),
+		Row::ImportSource(ImportSourceRow {
+			transaction: at.transactions[3].clone(),
+			value: Some(ImportSource {
+				provider: "ofx".to_owned(),
+				account: at.accounts[0].clone(),
+				external_id: Some("audit-bank-id".to_owned()),
+				fingerprint: Some("audit-fingerprint".to_owned()),
+				batch: "audit-batch".to_owned(),
+			}),
+		}),
+		Row::AssetValuation(AssetValuationRow {
+			id: ValuationId::new("0a1b2c3d-0000-4000-8000-000000000001"),
+			value: Some(AssetValuation {
+				id: ValuationId::new("0a1b2c3d-0000-4000-8000-000000000001"),
+				account: at.asset.clone(),
+				date: day(2027, 1, 31),
+				value: Money::from_minor(1_050_000),
+				source: ValuationSource::Statement,
+				note: Some("January statement".to_owned()),
+				needs_review: true,
+				previous_value: Some(Money::from_minor(1_040_000)),
+				release: 1,
+				created_at: 1_800_000_000_000,
+			}),
+		}),
+		Row::ScheduleMeta(ScheduleMetaRow {
+			schedule: at.schedule.clone(),
+			meta: ScheduleMeta {
+				paused: true,
+				display_name: Some("Rent, in Veritas".to_owned()),
+				icon: Some("house".to_owned()),
+			},
+		}),
+	]
+}
+
+fn planning_rows(at: &Picks) -> Vec<Row> {
+	let event = |id: &str, change| ScenarioEvent {
+		id: ScenarioEventId::new(id),
+		change,
+	};
+	let scenario = Scenario {
+		id: ScenarioId::new("audit-scenario"),
+		name: "A raise".to_owned(),
+		sort_order: 2.0,
+		created_at: 1_794_000_000_000,
+		events: vec![
+			event(
+				"audit-event-1",
+				ScenarioChange::Recurring {
+					start: day(2027, 1, 1),
+					end_month: Some(month("2027-12")),
+					cadence: Cadence::EveryMonths(2),
+					account: at.accounts[0].clone(),
+					category: Some(at.categories[0].clone()),
+					amount: Money::from_minor(25_000),
+				},
+			),
+			event(
+				"audit-event-2",
+				ScenarioChange::Recurring {
+					start: day(2027, 1, 8),
+					end_month: None,
+					cadence: Cadence::EveryWeeks(2),
+					account: at.accounts[0].clone(),
+					category: None,
+					amount: Money::from_minor(-4_000),
+				},
+			),
+			event(
+				"audit-event-3",
+				ScenarioChange::CategoryPercent {
+					category: at.categories[1].clone(),
+					percent_bp: -500,
+					start_month: month("2027-02"),
+					end_month: None,
+				},
+			),
+			event(
+				"audit-event-4",
+				ScenarioChange::GoalContribution {
+					goal: GoalId::new("audit-goal"),
+					amount: Money::from_minor(7_500),
+					start_month: month("2027-03"),
+					end_month: None,
+				},
+			),
+		],
+	};
+	vec![
+		Row::Scenario(ScenarioRow {
+			id: scenario.id.clone(),
+			scenario: Some(scenario),
+		}),
+		Row::WidgetOverride(WidgetOverrideRow {
+			widget: at.widget.clone(),
+			value: Some(WidgetOverride {
+				widget: at.widget.clone(),
+				native_type: "net-worth".to_owned(),
+				native_meta: r#"{"months":6}"#.to_owned(),
+				fingerprint: "audit-fingerprint".to_owned(),
+			}),
+		}),
+		Row::MigrationApplied(MigrationAppliedRow {
+			key: "audit-item".to_owned(),
+			value: Some(MigrationApplied {
+				key: "audit-item".to_owned(),
+				prior: r#"{"name":"before"}"#.to_owned(),
+			}),
+		}),
+	]
+}
+
+fn inbox_and_setting_rows() -> Vec<Row> {
+	let proposal = AiProposal {
+		id: ProposalId::new("audit-proposal"),
+		source: ProposalSource::Bridge,
+		received_at: 1_790_000_000_000,
+		text: r#"{"changes":[{"id":"c1"}]}"#.to_owned(),
+	};
+	let mut rows = vec![
+		Row::AiProposal(AiProposalRow {
+			id: proposal.id.clone(),
+			value: Some(proposal.clone()),
+		}),
+		Row::AiDecision(AiDecisionRow {
+			key: ProposalChangeKey {
+				proposal: proposal.id,
+				change: "c1".to_owned(),
+			},
+			value: Some(ProposalDecision::Rejected),
+		}),
+	];
+	rows.extend(SettingKey::ALL.map(|key| {
+		Row::Setting(Setting {
+			key,
+			value: Some(match key {
+				SettingKey::EntityName => "The Example Household".to_owned(),
+				SettingKey::MigrationOffered => "1".to_owned(),
+				SettingKey::MigrationDismissed => r#"["audit-item"]"#.to_owned(),
+				SettingKey::AmountScale => SettingKey::ONE_SCALE.to_owned(),
+				SettingKey::CsvMappings => "[]".to_owned(),
+			}),
+		})
+	}));
+	rows
+}
+
+/// The fixture with every `veritas_*` column set.
+fn everything(scratch: &Scratch) -> (WorkingCopy, BudgetData) {
+	let ImportedDocument {
+		working_copy: mut copy,
+		mut data,
+		..
+	} = imported(&fixture("all-features"), &scratch.join("wc"));
+	let account = NewAccount {
+		name: "Audit brokerage".to_owned(),
+		kind: NewAccountKind::Investment,
+		starting_balance: Money::from_minor(1_000_000),
+		loan: None,
+	};
+	let rows = plan_new_account(&data, &account, day(2026, 12, 31), 1_700_000_000_000.0).unwrap();
+	let asset = rows
+		.iter()
+		.find_map(|row| match row {
+			Row::Account(account) => Some(account.id.clone()),
+			_ => None,
+		})
+		.unwrap();
+	commit(&mut copy, &mut data, rows);
+	let at = picks(&data, asset);
+	for rows in [
+		budget_rows(&at),
+		activity_rows(&at),
+		planning_rows(&at),
+		inbox_and_setting_rows(),
+	] {
+		commit(&mut copy, &mut data, rows);
+	}
+	(copy, data)
+}
+
+/// The `veritas_*` columns no row of the file sets to anything but NULL or the
+/// column's default.
+fn unset_columns(zip: &Path, scratch: &Scratch) -> Vec<String> {
+	let dir = scratch.join("unpacked");
+	std::fs::create_dir_all(&dir).unwrap();
+	let file = Connection::open(unpack(zip, &dir).0).unwrap();
+	let contract = Connection::open_in_memory().unwrap();
+	contract
+		.execute_batch(&std::fs::read_to_string(repo_root().join(CONTRACT)).unwrap())
+		.unwrap();
+	let columns: Vec<(String, String, Option<String>)> = contract
+		.prepare(
+			"SELECT m.name, c.name, c.dflt_value FROM sqlite_master m, pragma_table_info(m.name) c
+			 WHERE m.type = 'table' AND m.name LIKE 'veritas\\_%' ESCAPE '\\'",
+		)
+		.unwrap()
+		.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+		.unwrap()
+		.collect::<Result<_, _>>()
+		.unwrap();
+	assert!(!columns.is_empty());
+	columns
+		.into_iter()
+		.filter(|(table, column, default)| {
+			let default = default.as_deref().unwrap_or("NULL");
+			let set: bool = file
+				.query_row(
+					&format!(
+						"SELECT EXISTS (SELECT 1 FROM \"{table}\"
+						 WHERE \"{column}\" IS NOT NULL AND \"{column}\" IS NOT {default})"
+					),
+					[],
+					|row| row.get(0),
+				)
+				.unwrap();
+			!set
+		})
+		.map(|(table, column, _)| format!("{table}.{column}"))
+		.collect()
+}
+
+/// The veritas rows of both budgets, one map at a time, so a failure names the
+/// kind of row that changed.
+fn assert_same_veritas_rows(before: &BudgetData, after: &BudgetData) {
+	macro_rules! same {
+		($($field:ident),* $(,)?) => {
+			$(assert_eq!(before.$field, after.$field, stringify!($field));)*
+		};
+	}
+	same!(
+		category_meta,
+		account_meta,
+		transaction_meta,
+		loan_payment_parts,
+		tax_tags,
+		settings,
+		schedule_meta,
+		goals,
+		scenarios,
+		widget_overrides,
+		migration_applied,
+		account_identities,
+		category_emoji,
+		import_sources,
+		ai_proposals,
+		ai_decisions,
+		asset_valuations,
+	);
+}
+
+#[test]
+fn every_veritas_column_comes_back_from_an_export() {
+	let scratch = Scratch::new("audit-every-column");
+	let (copy, data) = everything(&scratch);
+	let zip = scratch.join("exported.zip");
+	exported(&copy, &zip);
+
+	let unset = unset_columns(&zip, &scratch);
+	assert!(
+		unset.is_empty(),
+		"`everything` leaves these columns at their default, so nothing proves they survive an export. \
+		 Set them there: {}",
+		unset.join(", ")
+	);
+	let back = imported(&zip, &scratch.join("again")).data;
+	assert_same_veritas_rows(&data, &back);
+	assert_eq!(data, back, "the rest of the budget");
+}
+
+#[test]
+fn every_veritas_column_comes_back_after_actual_opens_the_export() {
+	let scratch = Scratch::new("audit-through-actual");
+	let (copy, data) = everything(&scratch);
+	let zip = scratch.join("exported.zip");
+	exported(&copy, &zip);
+	let Some(reexported) = actual_reexport(&zip, &scratch) else {
+		return;
+	};
+	assert_eq!(unset_columns(&reexported, &scratch), Vec::<String>::new());
+	assert_same_veritas_rows(&data, &imported(&reexported, &scratch.join("again")).data);
+}
+
+#[test]
+fn a_saved_document_keeps_every_column() {
+	let scratch = Scratch::new("audit-document");
+	let (copy, data) = everything(&scratch);
+	let document = scratch.join("Household.veritas");
+	veritas_store::write_document(&copy, &document, "Mac").unwrap();
+	match veritas_store::load_document(&document, &scratch.join("loaded")).unwrap() {
+		veritas_store::Checked::Valid(loaded) => assert_eq!(loaded.data, data),
+		veritas_store::Checked::Refused(refusal) => panic!("{refusal}"),
+	}
+}
