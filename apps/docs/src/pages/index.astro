@@ -1,13 +1,13 @@
 ---
+import Ask from "../components/home/Ask.astro";
 import Closing from "../components/home/Closing.astro";
-import Decision from "../components/home/Decision.astro";
+import Due from "../components/home/Due.astro";
+import Goals from "../components/home/Goals.astro";
 import Hero from "../components/home/Hero.astro";
-import Shot from "../components/home/Shot.astro";
+import Spend from "../components/home/Spend.astro";
 import WrappedBand from "../components/home/WrappedBand.astro";
-import { withBase } from "../lib/url.ts";
+import Yours from "../components/home/Yours.astro";
 import Home from "../layouts/Home.astro";
-
-const pane = "(min-width: 80rem) 45rem, (min-width: 900px) 58vw, 100vw";
 ---
 
 <Home
@@ -15,95 +15,11 @@ const pane = "(min-width: 80rem) 45rem, (min-width: 900px) 58vw, 100vw";
   description="A budgeting app for the Mac that keeps your household's books, so you know what's left to spend, what's due and what you can afford."
 >
   <Hero />
-
-  <div class="decisions">
-    <Decision id="spend" title="Before you spend, you can see what's left for it.">
-      <p>You split each paycheck across envelopes, one for each thing you spend on, and every purchase you write down comes out of its envelope. Whether you can buy something today takes one look at what's left in it, and when an envelope runs over, you can decide what covers it.</p>
-      <Fragment slot="reading">This month <b>$93.38</b> is left for groceries and <b>$8.80</b> for the household. Dining out went <b>$34.75</b> over, and you can cover it from the <b>$2,409.40</b> that hasn't been budgeted yet, or from Groceries.</Fragment>
-      <Shot
-          slot="shot"
-          name="budget"
-          crop={{ ratio: "2000 / 1180", position: "bottom" }}
-          describedBy="spend-reading"
-          sizes={pane}
-          alt="The Budget screen's envelopes: the Everyday group with Groceries at $93.38 left, Dining out at $34.75 over, Gas at $43.90 left and Household at $8.80, low."
-        />
-    </Decision>
-
-    <Decision id="due" title="You know what's due before payday.">
-      <p>Bills keeps everything you expect to pay, from rent and the phone to the insurance that comes twice a year, with the date and amount of each. It shows what's coming up, what's paid and what slipped past its date, and a bill can post itself on the day it's due.</p>
-      <Fragment slot="reading">About <b>$512.99</b> is left to pay by November 30. The car loan's <b>$412.00</b> payment on November 12 was missed, and about <b>$90.00</b> for electric was due that day, November 15.</Fragment>
-      <Shot
-        slot="shot"
-        name="bills"
-        crop={{ ratio: "2560 / 1460", position: "top" }}
-        describedBy="due-reading"
-        sizes={pane}
-        alt="The Bills screen: about $512.99 left to pay by Nov 30 and $1,765.00 paid in November. Under Needs you, the car loan's $412.00 was missed on Nov 12 and electric, about $90.00, is due today. Under Coming up are music streaming, a paycheck, rent and the phone."
-      />
-    </Decision>
-
-    <Decision id="plan" title="Put the trip on the forecast before you book it.">
-      <p>A goal keeps count of what you're saving toward and says whether you're on pace to get there by the month you picked. The forecast runs your bills and your usual spending forward, and a what-if adds the trip, a raise or a new car payment so you can see what it does to the months after.</p>
-      <Fragment slot="reading">The forecast puts net worth in May at about <b>$28,160</b>, likely between <b>$26,630</b> and <b>$28,970</b>. A trip to Japan in March costing <b>$4,000</b> would lower the estimate to about <b>$24,160</b>, and a raise from February would lift it to about <b>$29,185</b>. The new laptop, at <b>$1,120</b> of <b>$1,500</b>, is on track for March.</Fragment>
-      <Fragment slot="shot">
-        <Shot
-          name="what-ifs"
-          describedBy="plan-reading"
-          sizes={pane}
-          alt="The Forecast comparing what-ifs at 6 months: the baseline at $28,160 net worth in May 2027, Japan in March at $24,160 and Raise from February at $29,185, each drawn as its own line past today."
-        />
-        <Shot
-          name="goals"
-          crop={{ ratio: "2200 / 820", position: "top" }}
-          sizes={pane}
-          alt="The Goals screen: New laptop at $1,120 of $1,500, on track for March; Japan trip at $2,310 of $6,000, behind and needing $335.46 a month; Winter tires reached at $850 of $850."
-        />
-      </Fragment>
-    </Decision>
-
-    <Decision id="went" title="You can see where each paycheck went.">
-      <p>Reports turn a month, a quarter or a year into a picture you can read at a glance: where the income went, how spending moved from month to month and what you're worth now. The ones you check most stay on a dashboard of your own.</p>
-      <Fragment slot="reading">Of the <b>$5,412.00</b> that came in during the last full month, rent took <b>$1,650.00</b>, groceries <b>$640.12</b> and debt paydown <b>$328.60</b>, and <b>$400.00</b> went to savings.</Fragment>
-      <Shot
-        slot="shot"
-        name="sankey"
-        describedBy="went-reading"
-        sizes={pane}
-        alt="A Sankey report: a paycheck of 5,312.00 and 100.00 of interest flow into income, then out to Housing and utilities, Everyday, Personal, Debt, Debt paydown, Savings and Unallocated, and on to each envelope."
-      />
-    </Decision>
-  </div>
-
+  <Spend />
+  <Due />
+  <Goals />
   <WrappedBand />
-
-  <div class="decisions">
-    <Decision id="ask" title="Ask the AI app you already use about your budget.">
-      <p>Magic Money connects an AI app on your Mac to one budget, so you can ask it how the month is going or how to save for something. Any change it wants to make arrives as a suggestion, and nothing in the budget changes until you approve it.</p>
-      <p>Whatever the AI app reads, it can send to the company that makes it. You choose what it sees, such as payee names, notes and how many months of transactions, and the connection starts off for every budget. <a href={withBase("/privacy/#ai")}>What an AI app can read</a></p>
-      <Fragment slot="reading">This budget is open to AI apps on this Mac, with notes hidden and the last <b>3 months</b> of transactions included.</Fragment>
-      <Shot
-        slot="shot"
-        name="magic-money-connect"
-        describedBy="ask-reading"
-        sizes={pane}
-        alt="The Connect an AI app card: Let AI apps on this Mac read this budget is on, with the setup to paste into an AI app, a note that a connected app can send what it reads to its company's servers, notes hidden and transactions from the last 3 months."
-      />
-    </Decision>
-
-    <Decision id="yours" title="Your books are a file you keep.">
-      <p>Each budget is one file on your Mac, saved wherever you choose. Veritas works without an internet connection and never asks for a bank login: you type in what you spend, or import the OFX, QFX, QIF or CSV files your bank lets you download. There's no account to sign up for.</p>
-      <p>When someone needs your numbers, Veritas writes a balance sheet, an income statement or the year's tax summary as a PDF. Backups go to a folder you pick, on the schedule you set.</p>
-      <Fragment slot="reading">On October 20, 2026, this household had <b>$72,139.99</b> in assets and owed <b>$14,694.83</b>, for a net worth of <b>$57,445.16</b>.</Fragment>
-      <Shot
-        slot="shot"
-        name="statements"
-        describedBy="yours-reading"
-        sizes={pane}
-        alt="A balance sheet titled Our Budget, as of October 20, 2026: total assets 72,139.99, total liabilities 14,694.83 and net worth 57,445.16, with a note that it was built from the household's own records and not prepared or audited by an accountant."
-      />
-    </Decision>
-  </div>
-
+  <Ask />
+  <Yours />
   <Closing />
 </Home>

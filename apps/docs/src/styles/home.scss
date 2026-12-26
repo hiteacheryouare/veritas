@@ -11,6 +11,16 @@ html:has(body.home) { scroll-padding-top: $bar-height; }
   --home-rule: var(--rule);
   --home-shadow: var(--shadow-soft);
   --wrapped: #211796;
+  --sheet: #eeedf8;
+  --sheet-deep: #e1def4;
+  --engrave: var(--indigo);
+  --engrave-soft: rgb(35 22 156 / 0.25);
+  --ledger-rule: rgb(35 22 156 / 0.12);
+  --ledger-margin: rgb(219 22 47 / 0.35);
+  --seal: var(--indigo);
+  --seal-line: #8f84e6;
+  --seal-coin: var(--mint);
+  --focus: var(--secondary);
 
   overflow-x: clip;
   background: var(--home-page);
@@ -22,18 +32,29 @@ html:has(body.home) { scroll-padding-top: $bar-height; }
   h1, h2, h3 { font-weight: 800; }
 
   a:focus-visible { outline-color: var(--focus); }
-  .decisions { --focus: var(--secondary); }
+  .hero, .wrapped, .closing { --focus: var(--mint); }
+
+  .title {
+    font-size: clamp(2rem, 3.8vw, 3.2rem);
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    color: var(--home-heading);
+    text-wrap: balance;
+  }
+
+  .body {
+    font-size: clamp(1.08rem, 1.3vw, 1.2rem);
+    line-height: 1.55;
+    color: var(--home-ink-soft);
+
+    p + p { margin-top: 1em; }
+    a { color: var(--home-heading); font-weight: 600; text-underline-offset: 0.2em; }
+  }
 
   .wrap {
     width: min(100% - 2rem, 77.5rem);
     margin-inline: auto;
   }
-
-  .decisions {
-    padding-top: $overlap;
-  }
-
-  .wrapped + .decisions { padding-top: 0; }
 
   .download {
     display: inline-block;
@@ -76,9 +97,15 @@ html:has(body.home) { scroll-padding-top: $bar-height; }
     --home-heading: #a9b6ff;
     --home-rule: #343247;
     --home-shadow: rgb(0 0 0 / 0.7);
+    --sheet: #1a1928;
+    --sheet-deep: #242238;
+    --engrave: #a9b6ff;
+    --engrave-soft: rgb(169 182 255 / 0.22);
+    --ledger-rule: rgb(169 182 255 / 0.1);
+    --ledger-margin: rgb(255 120 140 / 0.35);
+    --seal-line: #6f63d6;
+    --focus: var(--mint);
 
     color-scheme: dark;
-
-    .decisions { --focus: var(--mint); }
   }
 }

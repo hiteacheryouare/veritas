@@ -1,0 +1,38 @@
+---
+import Shot from "./Shot.astro";
+---
+
+<section class="goals" aria-labelledby="goals-title">
+  <div class="wrap">
+    <h2 class="title" id="goals-title">You can see when the trip will be paid for.</h2>
+    <Shot
+      name="goals"
+      class="cards"
+      region={[40, 40, 1590, 545]}
+      narrowRegion={[575, 40, 530, 470]}
+      sizes="(min-width: 64rem) 62rem, 100vw"
+      alt="Three goals: New laptop at $1,120 of $1,500, 74 percent and on track for March; Japan trip at $2,310 of $6,000, 38 percent and behind, needing $335.46 a month; Winter tires at $850 of $850, reached and spent, with Close Goal."
+    />
+    <p class="body">Give a goal its target and a date, and Veritas keeps count as you save. The ring says whether you're on pace, and when you fall behind, it says how much a month would catch you up. When you reach one and spend it, you close the goal and it moves to the archive.</p>
+  </div>
+</section>
+
+<style lang="scss">
+  .goals {
+    padding-block: clamp(4.5rem, 9vw, 7.5rem);
+    background: var(--sheet);
+    text-align: center;
+  }
+
+  .title { max-width: 18ch; margin-inline: auto; }
+
+  .goals :global(.cards) {
+    max-width: 62rem;
+    margin: clamp(2.5rem, 5vw, 4rem) auto;
+    border-radius: 18px;
+    background: var(--home-pane);
+    box-shadow: 0 40px 80px -55px var(--home-shadow), 0 0 0 1px var(--home-rule);
+  }
+
+  .body { max-width: 40rem; margin-inline: auto; }
+</style>

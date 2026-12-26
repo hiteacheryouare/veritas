@@ -3,22 +3,35 @@ import type { ImageMetadata } from "astro";
 import { getImage } from "astro:assets";
 import { shotFor } from "../../data/screenshots.ts";
 
+type Region = [x: number, y: number, width: number, height: number];
+
 interface Props {
   name: string;
   alt: string;
   sizes: string;
   eager?: boolean;
   describedBy?: string;
-  crop?: { ratio: string; position: string };
+  region?: Region;
+  narrowRegion?: Region;
   class?: string;
 }
 
-const { name, alt, sizes, eager = false, describedBy, crop, class: className } = Astro.props;
+const { name, alt, sizes, eager = false, describedBy, region, narrowRegion, class: className } = Astro.props;
 const shot = shotFor(name);
 const files = import.meta.glob<{ default: ImageMetadata }>("../../assets/screenshots/*.png", { eager: true });
 const file = (appearance: string) => files[`../../assets/screenshots/${name}-${appearance}.png`]?.default;
 
-const render = async (image: ImageMetadata) => {
+const scaled = (list: string, factor: number) =>
+  list
+    .split(",")
+    .map((entry) => {
+      const parts = entry.trim().split(/\s+(?=[^\s]+$)/);
+      const length = parts.pop()!;
+      return [...parts, `calc(${length} * ${factor.toFixed(3)})`].join(" ");
+    })
+    .join(", ");
+
+const render = async (image: ImageMetadata, sizes: string) => {
   const widths = [640, 1000, 1500, 2000].filter((w) => w < image.width).concat(image.width);
   return getImage({ src: image, widths, format: "webp", sizes });
 };
@@ -27,21 +40,32 @@ const light = shot.appearances.includes("light") ? file("light") : undefined;
 const dark = shot.appearances.includes("dark") ? file("dark") : undefined;
 const base = light ?? dark;
 if (!base) throw new Error(`The home page needs a PNG for ${name}`);
-const main = await render(base);
-const night = light && dark ? await render(dark) : undefined;
+const imageSizes = region
+  ? `(max-width: 600px) calc(100vw * ${(base.width / (narrowRegion ?? region)[2]).toFixed(3)}), ${scaled(sizes, base.width / region[2])}`
+  : sizes;
+const main = await render(base, imageSizes);
+const night = light && dark ? await render(dark, imageSizes) : undefined;
+
+const regionVars = (prefix: string, [x, y, w, h]: Region) => [
+  `--${prefix}ratio: ${w} / ${h}`,
+  `--${prefix}width: ${(base.width / w) * 100}%`,
+  `--${prefix}left: ${(-x / w) * 100}%`,
+  `--${prefix}top: ${(-y / h) * 100}%`,
+];
+const regionStyle = region && [...regionVars("region-", region), ...regionVars("narrow-", narrowRegion ?? region)].join("; ");
 ---
 
 <figure
-  class:list={["shot", className, { cropped: crop }]}
+  class:list={["shot", className, { region }]}
   aria-describedby={describedBy}
-  style={crop && `--ratio: ${crop.ratio}; --position: ${crop.position}`}
+  style={regionStyle}
 >
   <picture>
-    {night && <source media="(prefers-color-scheme: dark)" srcset={night.srcSet.attribute} sizes={sizes} type="image/webp" />}
+    {night && <source media="(prefers-color-scheme: dark)" srcset={night.srcSet.attribute} sizes={imageSizes} type="image/webp" />}
     <img
       src={main.src}
       srcset={main.srcSet.attribute}
-      sizes={sizes}
+      sizes={imageSizes}
       alt={alt}
       width={base.width}
       height={base.height}
@@ -55,5 +79,19 @@ const night = light && dark ? await render(dark) : undefined;
 <style>
   .shot { margin: 0; }
   img { display: block; width: 100%; height: auto; }
-  .cropped img { aspect-ratio: var(--ratio); object-fit: cover; object-position: var(--position); }
+
+  .region { position: relative; overflow: hidden; aspect-ratio: var(--region-ratio); }
+
+  .region img {
+    position: absolute;
+    left: var(--region-left);
+    top: var(--region-top);
+    width: var(--region-width);
+    max-width: none;
+  }
+
+  @media (max-width: 600px) {
+    .region { aspect-ratio: var(--narrow-ratio); }
+    .region img { left: var(--narrow-left); top: var(--narrow-top); width: var(--narrow-width); }
+  }
 </style>

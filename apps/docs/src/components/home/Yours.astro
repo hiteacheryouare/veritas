@@ -1,0 +1,37 @@
+---
+import Envelope from "./art/Envelope.astro";
+---
+
+<section class="yours" aria-labelledby="yours-title">
+  <div class="wrap">
+    <Envelope class="art" />
+    <h2 class="title" id="yours-title">Your books are a file you keep.</h2>
+    <div class="body columns">
+      <p>Each budget is one file on your Mac, saved wherever you choose. Veritas works without an internet connection and never asks for a bank login: you type in what you spend, or import the OFX, QFX, QIF or CSV files your bank lets you download. There's no account to sign up for.</p>
+      <p>When someone needs your numbers, Veritas writes a balance sheet, an income statement or the year's tax summary as a PDF. Backups go to a folder you pick, on the schedule you set.</p>
+    </div>
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .yours { padding-block: clamp(2rem, 4vw, 3rem) clamp(4.5rem, 9vw, 7.5rem); }
+
+  .yours :global(.art) {
+    max-width: 34rem;
+    margin: 0 auto clamp(2rem, 4vw, 3rem);
+  }
+
+  .title { max-width: 16ch; margin-inline: auto; text-align: center; }
+
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem clamp(2rem, 4vw, 3.5rem);
+    max-width: 58rem;
+    margin: clamp(1.75rem, 3vw, 2.5rem) auto 0;
+
+    @include below(760px) { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

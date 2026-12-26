@@ -3,15 +3,17 @@ import Shot from "./Shot.astro";
 ---
 
 <section class="wrapped" aria-labelledby="wrapped-title">
-  <div class="wrap copy">
-    <h2 id="wrapped-title">In December, Wrapped plays your year back one card at a time.</h2>
-    <p>What came in, where it went, the expensive month and the goals you reached, each on its own card. When you save one to share, its amounts and names start hidden, and you choose what to show.</p>
+  <div class="wrap head">
+    <h2 class="title" id="wrapped-title">In December, Wrapped plays your year back one card at a time.</h2>
+    <p class="body">What came in, where it went, the expensive month, the no-spend days and the goals you reached, each on its own card. When you save one to share, its amounts and names start hidden, and you choose what to show.</p>
   </div>
   <Shot
-    name="wrapped-story"
-    class="story"
+    name="wrapped-wall"
+    class="wall"
+    region={[0, 140, 2560, 1280]}
+    narrowRegion={[120, 860, 1150, 480]}
     sizes="(min-width: 90rem) 90rem, 100vw"
-    alt="A Wrapped card on indigo: March was your biggest month for spending, $8,120.00, 41.22% more than your typical month, beside a bar for each month with March's bar highlighted."
+    alt="That was 2026, eight Wrapped cards on indigo: 72.9% of what came in was spent, rent took the largest share, the landlord is who you paid the most, 6.2% went toward debt, March was the biggest month for spending, 87 no-spend days, 2 goals reached and net worth up 55.3%."
   />
 </section>
 
@@ -19,38 +21,25 @@ import Shot from "./Shot.astro";
   @use "../../styles/mixins" as *;
 
   .wrapped {
-    padding-block: clamp(4.5rem, 9vw, 7.5rem) clamp(2rem, 5vw, 4rem);
+    padding-top: clamp(4.5rem, 9vw, 7.5rem);
     background: var(--wrapped);
     color: var(--on-indigo);
   }
 
-  .copy {
-    h2 {
-      max-width: 20ch;
-      font-size: clamp(2rem, 3.8vw, 3.2rem);
-      line-height: 1.02;
-      letter-spacing: -0.035em;
-      text-wrap: balance;
-    }
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 1.5rem clamp(2rem, 5vw, 5rem);
+    align-items: end;
 
-    p {
-      max-width: 46ch;
-      margin-top: 1.5rem;
-      font-size: clamp(1.08rem, 1.3vw, 1.2rem);
-      color: var(--on-indigo-soft);
-    }
+    @include below(900px) { grid-template-columns: minmax(0, 1fr); }
   }
 
-  .wrapped :global(.story) {
+  .wrapped .title { color: var(--on-indigo); }
+  .wrapped .body { color: var(--on-indigo-soft); }
+
+  .wrapped :global(.wall) {
     max-width: 90rem;
     margin: clamp(1rem, 3vw, 2rem) auto 0;
-
-    :global(img) {
-      aspect-ratio: 2800 / 760;
-      object-fit: cover;
-      object-position: 50% 38%;
-
-      @include below(700px) { aspect-ratio: 2800 / 1100; }
-    }
   }
 </style>

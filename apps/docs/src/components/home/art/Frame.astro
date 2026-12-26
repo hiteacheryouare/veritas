@@ -1,0 +1,62 @@
+---
+import { rosette } from "../../../lib/engrave.ts";
+import LaceStrip from "./LaceStrip.astro";
+
+interface Props {
+  id: string;
+  class?: string;
+}
+
+const { id, class: className } = Astro.props;
+const corner = rosette(24, 24, 20, 8, 7);
+const corners = ["top-left", "top-right", "bottom-left", "bottom-right"];
+---
+
+<div class:list={["frame", className]}>
+  <LaceStrip id={`${id}-top`} class="edge top" />
+  <LaceStrip id={`${id}-bottom`} class="edge bottom" />
+  <LaceStrip id={`${id}-left`} class="edge left" vertical />
+  <LaceStrip id={`${id}-right`} class="edge right" vertical />
+  {corners.map((place) => (
+    <svg class:list={["corner", place]} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <circle cx="24" cy="24" r="23" />
+      {corner.map((d) => <path d={d} />)}
+    </svg>
+  ))}
+  <div class="inside"><slot /></div>
+</div>
+
+<style>
+  .frame {
+    --edge: 24px;
+
+    position: relative;
+    padding: calc(var(--edge) + 1rem);
+    border: 1.5px solid var(--engrave);
+    background: var(--sheet);
+    color: var(--engrave);
+  }
+
+  .frame :global(.edge) { position: absolute; opacity: 0.55; }
+  .frame :global(.top), .frame :global(.bottom) { left: var(--edge); width: calc(100% - 2 * var(--edge)); height: var(--edge); }
+  .frame :global(.top) { top: 0.5rem; }
+  .frame :global(.bottom) { bottom: 0.5rem; }
+  .frame :global(.left), .frame :global(.right) { top: var(--edge); height: calc(100% - 2 * var(--edge)); width: var(--edge); }
+  .frame :global(.left) { left: 0.5rem; }
+  .frame :global(.right) { right: 0.5rem; }
+
+  .corner { position: absolute; width: 48px; height: 48px; }
+  .top-left { top: -4px; left: -4px; }
+  .top-right { top: -4px; right: -4px; }
+  .bottom-left { bottom: -4px; left: -4px; }
+  .bottom-right { bottom: -4px; right: -4px; }
+  .corner circle { fill: var(--sheet); stroke: var(--engrave); stroke-width: 1.5; }
+  .corner path { fill: none; stroke: var(--engrave); stroke-width: 0.7; }
+
+  .inside { position: relative; }
+
+  @media (max-width: 600px) {
+    .frame { --edge: 14px; padding: calc(var(--edge) + 0.5rem); }
+    .corner { width: 32px; height: 32px; }
+  }
+</style>
