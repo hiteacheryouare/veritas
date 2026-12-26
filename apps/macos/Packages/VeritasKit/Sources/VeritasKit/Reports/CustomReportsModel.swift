@@ -104,7 +104,7 @@ public extension ReportSortOrder {
 /// save back in Actual's format, filters included (contract v14).
 @MainActor
 @Observable
-public final class CustomReportsModel {
+public final class CustomReportsModel: Identifiable {
 	public private(set) var items: [CustomReportItem] = []
 	/// MIG-3.4's "Show hidden reports": reports a native dashboard card
 	/// stands in for are listed only with this on.
@@ -118,10 +118,17 @@ public final class CustomReportsModel {
 	public private(set) var preview: CustomReportView?
 	/// The core's error when the draft can't be previewed, shown in place of the preview.
 	public private(set) var previewProblem: String?
+	/// Why the report on show couldn't be read.
+	public private(set) var failure: LoadFailure?
+	/// The failure of whichever report is on show, standard or custom.
+	public var shownFailure: LoadFailure? {
+		if case .standard = choice { standard.failure } else { failure }
+	}
+
 	/// Payees, accounts and categories, for the filter editor's pickers.
 	public private(set) var names = BudgetNames.empty
 
-	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored public let standard: StandardReportModel
 
 	public init(workspace: WorkspaceModel, thisMonth: Month? = nil, choice: ReportChoice = .standard(.netWorth)) {
@@ -150,15 +157,29 @@ public final class CustomReportsModel {
 	}
 
 	public func show(_ choice: ReportChoice) async {
-		if self.choice != choice { draft = nil }
+		if self.choice != choice {
+			draft = nil
+			view = nil
+			failure = nil
+		}
 		self.choice = choice
 		switch choice {
 		case .standard(let kind):
 			view = nil
+			failure = nil
 			await standard.show(kind)
 		case .custom(let id):
 			let today = WorkspaceModel.today()
-			view = await workspace.report { try await $0.customReport(id, today: today) }
+			let answer = await workspace.attempt { try await $0.customReport(id, today: today) }
+			guard self.choice == choice, let answer else { return }
+			switch answer {
+			case .success(let read):
+				view = read
+				failure = nil
+			case .failure(let error):
+				view = nil
+				failure = LoadFailure(error, loading: .report, after: failure)
+			}
 		}
 	}
 
@@ -174,37 +195,30 @@ public final class CustomReportsModel {
 		previewProblem = nil
 	}
 
-	/// A new report with Actual's defaults: spending by category over the
-	/// last six months. Nothing is written until Save.
+	/// A new report with Actual's defaults: spending by category over the last six months.
+	public static let blank = ReportDraft(settings: CustomReportSettings(
+		id: "", name: "New report", startDate: "", endDate: "", dateStatic: false, dateRange: "Last 6 months",
+		totalMode: true, groupBy: .category, balanceType: .payment, sortBy: .descending, interval: .monthly,
+		graphType: ReportGraph.bar.rawValue, showEmpty: false, showOffBudget: false, showHidden: false,
+		showUncategorized: false, includeCurrent: false, trimIntervals: false, conditions: [], conditionsOr: false
+	))
+
+	/// Nothing is written until Save.
 	public func startNew() async {
-		let settings = CustomReportSettings(
-			id: "", name: "New report", startDate: "", endDate: "", dateStatic: false, dateRange: "Last 6 months",
-			totalMode: true, groupBy: .category, balanceType: .payment, sortBy: .descending, interval: .monthly,
-			graphType: ReportGraph.bar.rawValue, showEmpty: false, showOffBudget: false, showHidden: false,
-			showUncategorized: false, includeCurrent: false, trimIntervals: false, conditions: [], conditionsOr: false
-		)
+		names = await workspace.budgetNames()
 		isCreating = true
-		draft = ReportDraft(settings: settings)
+		draft = Self.blank
 		preview = nil
 		previewProblem = nil
 		await refreshPreview()
 	}
 
-	/// A fixed range, written in the shape the report already stores:
-	/// `YYYY-MM`, or whole dates when Actual saved those.
 	public func setFixedRange(first: Month, last: Month) {
-		guard var draft else { return }
-		let period = ReportPeriod(first: first, last: last)
-		let usesDays = draft.settings.startDate.count > 7
-		draft.settings.dateStatic = true
-		draft.settings.startDate = usesDays ? period.first.firstDay : String(period.first.firstDay.prefix(7))
-		draft.settings.endDate = usesDays ? period.last.lastDay : String(period.last.firstDay.prefix(7))
-		self.draft = draft
+		draft?.setFixedRange(first: first, last: last)
 	}
 
 	public func setLiveRange(_ name: String) {
-		draft?.settings.dateStatic = false
-		draft?.settings.dateRange = name
+		draft?.setLiveRange(name)
 	}
 
 	public func cancelEditing() {

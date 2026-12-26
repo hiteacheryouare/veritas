@@ -443,6 +443,21 @@ public struct ReportDraft: Hashable, Sendable {
 		get { settings.conditionsOr }
 		set { settings.conditionsOr = newValue }
 	}
+
+	/// A fixed range, written in the shape the report already stores:
+	/// `YYYY-MM`, or whole dates when Actual saved those.
+	public mutating func setFixedRange(first: Month, last: Month) {
+		let period = ReportPeriod(first: first, last: last)
+		let usesDays = settings.startDate.count > 7
+		settings.dateStatic = true
+		settings.startDate = usesDays ? period.first.firstDay : String(period.first.firstDay.prefix(7))
+		settings.endDate = usesDays ? period.last.lastDay : String(period.last.firstDay.prefix(7))
+	}
+
+	public mutating func setLiveRange(_ name: String) {
+		settings.dateStatic = false
+		settings.dateRange = name
+	}
 }
 
 extension DashboardSheet {

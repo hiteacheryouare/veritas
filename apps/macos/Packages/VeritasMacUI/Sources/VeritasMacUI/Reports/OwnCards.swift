@@ -140,7 +140,7 @@ struct OwnCardBody: View {
 				}
 				Spacer(minLength: 0)
 				if let next = card.next {
-					Divider().overlay(Color.edgeHairline)
+					Divider().overlay(Color.edgeGrouped)
 					NextBillRow(bill: next, format: format, today: today)
 				}
 			}
@@ -370,7 +370,7 @@ struct MoneyPart: Identifiable {
 	}
 }
 
-private struct PartRow: View {
+struct PartRow: View {
 	let part: MoneyPart
 	let format: MoneyFormat
 
@@ -517,7 +517,7 @@ private struct NextBillRow: View {
 	let today: String
 
 	var body: some View {
-		let name = bill.name ?? bill.payeeName ?? BillWords.unnamed
+		let name = bill.name ?? bill.payeeName ?? "Unnamed bill"
 		HStack(spacing: Spacing.s2) {
 			if let icon = GoalIcon(bill.icon) {
 				GoalIconView(icon: icon, size: Size.symbol)
@@ -635,7 +635,7 @@ struct CardNote: Identifiable {
 		notes += onBudget(card.onBudgetLoans, drill: { card.drill(.onBudgetLoan(accountId: $0)) }, desk: desk, format: format)
 		if card.unreviewedIn.count > 0 {
 			let show = desk?.opening(ReportCardWords.unreviewed, card.unreviewedIn.count, card.drill(.unreviewedIn))
-			notes.append(CardNote(id: "cameIn", text: ReportCardWords.cameIn(card.unreviewedIn.amount, format: format), action: show.map { (ReportCardWords.show, $0) }))
+			notes.append(CardNote(id: "cameIn", text: ReportCardWords.cameIn(card.unreviewedIn.amount, format: format), action: show.map { (ReportCardWords.showTransactions, $0) }))
 		}
 		return notes
 	}
@@ -683,7 +683,7 @@ struct CardNotes: View {
 	var body: some View {
 		if !notes.isEmpty {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
-				Divider().overlay(Color.edgeHairline)
+				Divider().overlay(Color.edgeGrouped)
 				ForEach(notes.prefix(shown)) { CardNoteRow(note: $0) }
 				if notes.count > shown {
 					Button(ReportCardWords.more(notes.count - shown)) { more?() }
@@ -710,7 +710,7 @@ struct CardNoteRow: View {
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(maxWidth: .infinity, alignment: .leading)
 			if showsTransactions, let show = note.show {
-				Button(ReportCardWords.show, action: show)
+				Button(ReportCardWords.showTransactions, action: show)
 					.buttonStyle(.ghost)
 					.controlSize(.small)
 					.fixedSize()

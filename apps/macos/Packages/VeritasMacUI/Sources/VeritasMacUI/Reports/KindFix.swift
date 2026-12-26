@@ -90,7 +90,7 @@ struct KindFixSheet: View {
 					.fixedSize(horizontal: false, vertical: true)
 				}
 			}
-			if let problem = model.problem { ProblemNote(problem) }
+			if let problem = model.problem { ProblemNote(text: problem) }
 		}
 		.font(.text(.body))
 	}
@@ -212,7 +212,7 @@ struct PaymentFixSheet: View {
 			} else {
 				ScreenState(kind: .loading).frame(minHeight: 100)
 			}
-			if let problem = model.problem { ProblemNote(problem) }
+			if let problem = model.problem { ProblemNote(text: problem) }
 		}
 		.font(.text(.body))
 	}

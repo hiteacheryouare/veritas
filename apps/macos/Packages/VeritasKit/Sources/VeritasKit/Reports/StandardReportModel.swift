@@ -58,6 +58,10 @@ public final class StandardReportModel {
 	/// that ends this month. Screen only.
 	public private(set) var pastUpdateFootnote: String?
 
+	public private(set) var failure: LoadFailure?
+	private var loadedKind: StandardReport?
+	public var hasLoaded: Bool { loadedKind == kind }
+
 	@ObservationIgnored let workspace: WorkspaceModel
 	@ObservationIgnored public let thisMonth: Month
 
@@ -73,6 +77,7 @@ public final class StandardReportModel {
 	public var canGoForward: Bool { period.last < thisMonth }
 
 	public func show(_ kind: StandardReport) async {
+		if self.kind != kind { failure = nil }
 		self.kind = kind
 		await load()
 	}
@@ -110,32 +115,46 @@ public final class StandardReportModel {
 
 	public func load() async {
 		let period = period
+		let kind = kind
 		switch kind {
 		case .netWorth:
-			if let points = await workspace.report({ try await $0.netWorth(first: period.first, last: period.last) }) {
-				netWorth = points
-			}
-			if period.last >= thisMonth {
-				let today = WorkspaceModel.today()
-				pastUpdateFootnote = await workspace.report { try await $0.assetValueNotes(today: today) }?.netWorthFootnote
-			} else {
-				pastUpdateFootnote = nil
+			let today = WorkspaceModel.today()
+			let endsNow = period.last >= thisMonth
+			await land(kind, period) { session in
+				(
+					try await session.netWorth(first: period.first, last: period.last),
+					endsNow ? try? await session.assetValueNotes(today: today).netWorthFootnote : nil
+				)
+			} show: { loaded in
+				netWorth = loaded.0
+				pastUpdateFootnote = loaded.1 ?? nil
 			}
 		case .cashFlow:
-			let loaded = await workspace.report { session in
+			await land(kind, period) { session in
 				(
 					try await session.cashFlow(first: period.first, last: period.last),
 					try await session.cashFlowStatement(first: period.first.firstDay, last: period.last.lastDay)
 				)
-			}
-			if let loaded {
+			} show: { loaded in
 				cashFlow = loaded.0
 				cashFlowTotal = loaded.1
 			}
 		case .spendingByCategory, .incomeVsExpense:
-			if let report = await workspace.report({ try await $0.netProfit(first: period.first, last: period.last) }) {
-				netProfit = report
-			}
+			await land(kind, period) { try await $0.netProfit(first: period.first, last: period.last) } show: { netProfit = $0 }
+		}
+	}
+
+	/// Only the answer to the report and the period still on show lands.
+	private func land<Loaded: Sendable>(_ kind: StandardReport, _ period: ReportPeriod, _ read: @escaping @Sendable (any BudgetSession) async throws -> Loaded, show: (Loaded) -> Void) async {
+		let answer = await workspace.attempt(read)
+		guard kind == self.kind, period == self.period, let answer else { return }
+		switch answer {
+		case .success(let loaded):
+			show(loaded)
+			failure = nil
+			loadedKind = kind
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .report, after: failure)
 		}
 	}
 

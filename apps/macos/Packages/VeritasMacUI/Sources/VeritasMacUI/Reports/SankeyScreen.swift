@@ -11,7 +11,17 @@ struct SankeyScreen: View {
 	@State private var model: SankeyModel
 	@State private var drilldown: DrilldownModel?
 	@State private var isChoosingRange = false
+	@State private var pageHeight: CGFloat = 0
 	@FocusState private var hasKeyFocus: Bool
+
+	private var isEmpty: Bool { model.report?.nodes.isEmpty == true }
+
+	/// As tall as the window leaves under the summary, and never shorter than it can be read.
+	private var canvasHeight: CGFloat { max(pageHeight - 200, 420) }
+
+	private func figure(_ line: NetProfitLine, _ section: ReportSection) -> SummaryFigure {
+		SummaryFigure(id: "sankey.\(line)", label: ReportWords.line(line), value: .figure(model.format.amount(section.total)))
+	}
 
 	init(workspace: WorkspaceModel, model: SankeyModel? = nil) {
 		self.workspace = workspace
@@ -19,32 +29,29 @@ struct SankeyScreen: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s3) {
-				if let report = model.report, !report.nodes.isEmpty {
-					SankeyCanvas(report: report, format: model.format) { node in
-						drilldown = model.drilldown(node)
-					}
-					.frame(height: 600)
-					.padding(.vertical, Spacing.s2)
-					.padding(.horizontal, Spacing.s4)
-					.cardSurface()
-				}
+		PageScaffold(explainer: ReportCardWords.sankeyExplainer) {
+			if let figures = model.figures, !isEmpty {
+				PageSummary(Screen.sankey.title, .even([
+					figure(.income, figures.income), figure(.expenses, figures.expenses),
+					figure(.debtPaydown, figures.debtPaydown), figure(.savings, figures.savings)
+				]))
 			}
-			.padding(.top, Spacing.s2)
-			.padding(.horizontal, Spacing.s5)
-			.padding(.bottom, Spacing.s6)
+		} sections: {
+			if let report = model.report, !isEmpty {
+				SankeyCanvas(report: report, format: model.format) { node in
+					drilldown = model.drilldown(node)
+				}
+				.frame(height: canvasHeight)
+				.padding(.vertical, Spacing.s2)
+				.padding(.horizontal, Spacing.s4)
+				.cardSurface()
+			}
 		}
+		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
 		.overlay {
-			if let report = model.report {
-				if report.nodes.isEmpty {
-					ScreenState(kind: .empty(title: "No income or spending in \(model.title)"))
-				}
-			} else {
-				ScreenState(kind: .loading)
-			}
+			if isEmpty { ScreenState(kind: .empty(title: "No income or spending in \(model.title)")) }
 		}
-		.background(.surfaceWindow)
+		.loads(model.report == nil, failure: model.failure, in: workspace) { await model.load() }
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
@@ -77,7 +84,9 @@ struct SankeyScreen: View {
 					}
 				}
 			}
-			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .sankey) }
+			ToolbarItem(placement: .primaryAction) {
+				MoreMenu(identifier: "report.more") { PinMenuButton(model: workspace, pin: .report(.sankey)) }
+			}
 		}
 		.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }

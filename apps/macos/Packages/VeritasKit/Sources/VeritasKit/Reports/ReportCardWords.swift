@@ -115,7 +115,7 @@ public enum ReportCardWords {
 	public static let sort = "Sort…"
 	public static let fix = "Fix…"
 	public static let moveOffBudget = "Move Off Budget…"
-	public static let show = "Show"
+	public static let showTransactions = "Show"
 
 	// MARK: Empty (RC-2.8, 6.9, 7.5, 8.6, 9.6)
 
@@ -193,10 +193,39 @@ public enum ReportCardWords {
 		}
 	}
 
+	public static let opening = "At the start"
+	public static let closing = "At the end"
+	public static func endOf(_ month: Month) -> String { "At the end of \(ReportPeriod.monthYear(month))" }
+	public static let sankeyExplainer = "Read it from left to right: money comes in on the left, and each band shows where a part of it went."
 	public static let aboutNetProfit = "Did more come in than went out, and which envelopes made the difference?"
 	public static let aboutSankey = "Where did each part of your income end up?"
 
+	// MARK: Pages of cards
+
+	public static let page = "Page"
+	public static let editLayout = "Edit Layout"
+	public static let newPage = "New Page…"
+	public static let renamePage = "Rename Page…"
+	public static let movePageUp = "Move Page Up"
+	public static let movePageDown = "Move Page Down"
+	public static let deletePage = "Delete Page…"
+	public static let newPageTitle = "New page"
+	public static let renamePageTitle = "Rename page"
+	public static let deletePageConfirm = "Delete Page"
+	public static func deletePageTitle(_ name: String?) -> String { "Delete \(name ?? "this page")?" }
+	public static func deletePageMessage(cards: Int) -> String? {
+		switch cards {
+		case 0: nil
+		case 1: "Its 1 card goes with it."
+		default: "Its \(cards) cards go with it."
+		}
+	}
+
 	// MARK: Card menu
+
+	public static func moreAbout(_ name: String?) -> String { name.map { "More for \($0)" } ?? "More" }
+	public static let dragToMove = "Drag to move"
+	public static let dragToResize = "Drag to resize"
 
 	public static let edit = "Edit…"
 	public static let duplicate = "Duplicate"
@@ -206,6 +235,10 @@ public enum ReportCardWords {
 	public static let removeMessage = "Your transactions stay as they are. You can add the card again from Add Card."
 
 	// MARK: Gallery
+
+	public static let searchResults = "Search results"
+	public static let close = "Close"
+	public static let closeHelp = "Close (Esc)"
 
 	public static let addCard = "Add Card"
 	public static let customize = "Customize…"
@@ -296,6 +329,53 @@ public enum ReportCardWords {
 		}
 	}
 
+	public static let name = "Name"
+	public static let show = "Show"
+	public static let figure = "Figure"
+	public static let formula = "Formula"
+	public static let report = "Report"
+	public static let text = "Text"
+	public static let align = "Align"
+	public static let showBalance = "Show the balance"
+	public static let dateRange = "Dates"
+	public static let from = "From"
+	public static let to = "To"
+	public static let year = "Year"
+	public static let envelopes = "Envelopes"
+	public static let filters = "Filters"
+
+	// MARK: Report editor
+
+	public static let newReportTitle = "New report"
+	public static let createReport = "Create Report"
+	public static let totals = "Totals"
+	public static let overTime = "Over time"
+	public static let fixedDates = "Fixed dates"
+	public static let groupBy = "Group by"
+	public static let balance = "Balance"
+	public static let chart = "Chart"
+	public static let interval = "Interval"
+	public static let sortBy = "Sort by"
+	public static let showEmpty = "Show empty rows"
+	public static let showOffBudget = "Show off-budget accounts"
+	public static let showHiddenEnvelopes = "Show hidden envelopes"
+	public static let showNoEnvelope = "Show transactions with no envelope"
+	public static let includeCurrent = "Include the current interval"
+	public static let trimIntervals = "Trim empty intervals"
+
+	public static func filterCount(_ count: Int) -> String {
+		switch count {
+		case 0: "No filters"
+		case 1: "1 filter"
+		default: "\(count) filters"
+		}
+	}
+
+	/// The figure a custom report leads with: its groups added up.
+	public static func reportTotal(_ balance: ReportBalanceKind) -> String {
+		"Total \(balance.title.lowercased())"
+	}
+
 	// MARK: Spending card's months
 
 	public static let followsMonth = "Follow the current month"
@@ -319,6 +399,7 @@ public enum ReportCardWords {
 	public static let notCounted = "What the figures leave out"
 	public static let whereItWent = "Where your money went"
 	public static let netProfitByMonth = "Net profit by month"
+	public static let noEnvelope = "No envelope"
 
 	/// Filing a payment that has no envelope (RC-4.2).
 	public static func paymentTitle(_ payee: String?) -> String { payee.map { "What was the payment to \($0) for?" } ?? noEnvelopeTitle }

@@ -10,6 +10,12 @@ struct ConditionsEditor: View {
 	@Binding var matchAny: Bool
 	let names: BudgetNames
 	var style: NumberStyle = .commaDot
+	/// The fields a card can filter by, when it can't take them all.
+	var fields: [RuleField]?
+
+	private var choices: [FilterChoice] {
+		FilterChoices.all.filter { fields?.contains($0.field) ?? true }
+	}
 
 	var body: some View {
 		if conditions.count > 1 {
@@ -62,7 +68,7 @@ struct ConditionsEditor: View {
 			}
 		}
 		Button {
-			conditions.append(FilterChoices.starter)
+			conditions.append(fields?.first.map { FilterChoices.setting($0, of: FilterChoices.starter, today: WorkspaceModel.today()) } ?? FilterChoices.starter)
 		} label: {
 			Label("Add Filter", systemImage: "plus")
 		}
@@ -77,7 +83,7 @@ struct ConditionsEditor: View {
 
 	private func fieldPicker(_ index: Int, _ condition: RuleCondition) -> some View {
 		Picker("Field", selection: Binding(get: { condition.field }, set: { set(index, FilterChoices.setting($0, of: condition, today: WorkspaceModel.today())) })) {
-			ForEach(FilterChoices.all, id: \.field) { Text(FilterWords.field($0.field)).tag($0.field) }
+			ForEach(choices, id: \.field) { Text(FilterWords.field($0.field)).tag($0.field) }
 		}
 		.labelsHidden()
 		.frame(width: 130)

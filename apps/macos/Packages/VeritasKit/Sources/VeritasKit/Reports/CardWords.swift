@@ -47,6 +47,13 @@ public enum CardWords {
 		}
 	}
 
+	public static let moneyIn = "Money in"
+	public static let moneyOut = "Money out"
+	public static let moneyInLessOut = "Money in less money out"
+	public static let yearsToCrossover = "Years to crossover"
+	public static let noCrossover = "N/A"
+	public static func days(_ days: Int64) -> String { days == 1 ? "1 day" : "\(days) days" }
+
 	// MARK: Net worth
 
 	public static func netWorth(filtered: Bool) -> String {
@@ -65,6 +72,17 @@ public enum CardWords {
 
 	public static func spending(filtered: Bool) -> String {
 		filtered ? "Selected rows" : "Everything except income envelopes"
+	}
+
+	/// The two lines' names: the month on show, and what it's compared with.
+	public static func spendingLines(mode: SpendingCardMode, compare: Month, compareTo: Month) -> (month: String, comparison: String) {
+		let comparison = switch mode {
+		case .singleMonth: compareTo.month == compare.month ? ReportPeriod.monthYear(compareTo) : ReportPeriod.monthName(compareTo)
+		case .average: "Average"
+		case .budget: "Budgeted"
+		}
+		let isSameMonth = mode == .singleMonth && compareTo.month == compare.month
+		return (isSameMonth ? ReportPeriod.monthYear(compare) : ReportPeriod.monthName(compare), comparison)
 	}
 
 	/// ST-10.10's comparison line: the difference's size, more or less, and

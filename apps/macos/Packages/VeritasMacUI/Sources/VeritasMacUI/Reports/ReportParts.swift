@@ -248,6 +248,9 @@ struct DrilldownSheet: View {
 							.frame(minHeight: Self.tableHeight)
 							.accessibilityIdentifier("drilldown.table")
 						}
+					} else if let failure = model.failure {
+						LoadFailureView(failure: failure, place: .card, identifier: "drilldown.failure") { await model.load() }
+							.frame(minHeight: Self.tableHeight)
 					} else {
 						ScreenState(kind: .loading)
 							.frame(minHeight: Self.tableHeight)

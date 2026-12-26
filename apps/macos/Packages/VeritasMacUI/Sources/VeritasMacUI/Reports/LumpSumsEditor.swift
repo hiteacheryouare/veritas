@@ -147,3 +147,27 @@ private struct PercentField: View {
 		}
 	}
 }
+
+/// A titled card of rows for the settings of one thing in a list.
+struct ConfigSection<Content: View>: View {
+	let title: String?
+	@ViewBuilder let content: Content
+
+	init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+		self.title = title
+		self.content = content()
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			if let title { SectionHeader(title) }
+			GroupedRows { content }
+		}
+	}
+}
+
+struct ConfigDivider: View {
+	var body: some View {
+		Divider().overlay(Color.separator).padding(.leading, Spacing.s4)
+	}
+}
