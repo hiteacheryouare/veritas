@@ -28,7 +28,6 @@ mod records;
 mod reports;
 mod rules;
 mod session;
-mod spending;
 mod statements;
 #[cfg(test)]
 mod tag_tests;
@@ -174,7 +173,6 @@ pub use rules::{
 	RuleSource, RuleSplitLine, RuleStage, RuleValue, RuleValueKind, rule_choices,
 };
 pub use session::{ChangeListener, Session};
-pub use spending::{CategoryBreakdown, EverythingElse};
 pub use statements::{IncomeStatement, StatementEntity, StatementGroup};
 pub use tax_setup::{
 	TaxBucketChange, TaxCategoryBucket, TaxSetup, TaxTagChange, TaxTagMapping, TaxTagMeaning,

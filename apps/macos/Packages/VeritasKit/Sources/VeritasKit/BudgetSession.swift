@@ -249,7 +249,6 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// Net Profit for each month in the range and for the whole range (R-REP-2).
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport
 	/// Net Profit's Expenses by category for inclusive dates, ranked and summed in the core.
-	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown
 	/// Assets, liabilities and net worth at each month's end (R-REP-5).
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth]
 	/// One cash flow statement per month (R-REP-5).
@@ -457,6 +456,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval
 	/// One undo step, "Dismiss Change".
 	func rejectProposalChange(proposalId: String, changeId: String) async throws
+	/// Every change still waiting in a proposal. One undo step, "Dismiss Suggestions".
+	func rejectWaitingChanges(proposalId: String) async throws
 	/// One undo step, "Remove Suggestion".
 	func removeProposal(id: String) async throws
 }
@@ -696,6 +697,7 @@ public extension BudgetSession {
 		throw FfiError.Invalid(message: "This session takes no proposals.")
 	}
 
+	func rejectWaitingChanges(proposalId: String) async throws { throw FfiError.Invalid(message: "This session takes no proposals.") }
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		throw FfiError.Invalid(message: "This session takes no proposals.")
 	}

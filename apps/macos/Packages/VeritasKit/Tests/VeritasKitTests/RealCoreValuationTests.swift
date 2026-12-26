@@ -4,22 +4,23 @@ import VeritasCore
 @testable import VeritasKit
 
 /// VT-10 and VT-22's Swift half against the real core on all-features: a
-/// house valued twice moves net worth, and nothing Wrapped or Spending by
-/// category calls spending or income. Wrapped's redacted story never shows E5.
+/// house valued twice moves net worth, and nothing Wrapped or Net Profit
+/// calls spending or income. Wrapped's redacted story never shows E5.
 @MainActor
 struct RealCoreValuationTests {
 	static let today = "2026-12-05"
 
 	private struct Answers: Equatable {
-		let spending: CategoryBreakdown
+		let expenses: Int64
 		let totalIn: Int64
 		let totalOut: Int64
 	}
 
 	private func answers(_ budget: RealBudget) async throws -> Answers {
 		let report = try #require(await budget.workspace.report { try await $0.wrapped(year: 2026, today: Self.today) })
+		let profit = try #require(await budget.workspace.report { try await $0.netProfit(first: Month(year: 2026, month: 1), last: Month(year: 2026, month: 12)) })
 		return Answers(
-			spending: try #require(await budget.workspace.report { try await $0.spendingByCategory(first: "2026-01-01", last: Self.today) }),
+			expenses: profit.total.expenses.total,
 			totalIn: report.totalIn,
 			totalOut: report.totalOut
 		)
@@ -41,7 +42,7 @@ struct RealCoreValuationTests {
 	@Test func aValuedHouseChangesNoSpendingOrIncomeAnswer() async throws {
 		try await RealBudget.with { budget in
 			let before = try await answers(budget)
-			#expect(before.spending.expenseTotal > 0)
+			#expect(before.expenses > 0)
 			try await valuedHouse(budget)
 			let after = try await answers(budget)
 			#expect(after == before, "VT-10: a valuation is never spending or income")

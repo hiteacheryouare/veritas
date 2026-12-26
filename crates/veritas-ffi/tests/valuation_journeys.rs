@@ -1511,7 +1511,6 @@ struct FlowFigures {
 	cash_flow: Vec<veritas_ffi::CashFlowColumn>,
 	cash_flow_range: veritas_ffi::CashFlowColumn,
 	sankey: veritas_ffi::SankeyReport,
-	spending: String,
 	tax: veritas_ffi::TaxSummary,
 	wrapped: (i64, i64, i64, i64, i64, i64, i64),
 }
@@ -1543,11 +1542,7 @@ fn flow_figures(session: &Session) -> FlowFigures {
 			CancelToken::new(),
 		))
 		.unwrap(),
-		sankey: block_on(session.sankey(from.clone(), to.clone(), CancelToken::new())).unwrap(),
-		spending: format!(
-			"{:?}",
-			block_on(session.spending_by_category(from, to, CancelToken::new())).unwrap()
-		),
+		sankey: block_on(session.sankey(from, to, CancelToken::new())).unwrap(),
 		tax: block_on(session.tax_summary(2098, CancelToken::new())).unwrap(),
 		wrapped: (
 			wrapped.total_in,
@@ -1566,7 +1561,7 @@ fn flow_figures(session: &Session) -> FlowFigures {
 }
 
 /// VT-10, VAL-5.1 and VAL-14: every flow figure, Income vs expense,
-/// Spending by category, Wrapped's Total in and Total out and the tax summary
+/// Wrapped's Total in and Total out and the tax summary
 /// are the same with and without the valuations, while the equity statement
 /// moves by exactly the derived rows.
 #[test]

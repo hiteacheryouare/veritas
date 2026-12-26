@@ -559,11 +559,6 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gatedCancellable { try await session.cashFlow(first: first, last: last, cancel: $0) }
 	}
 
-	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
-		let session = session
-		return try await gatedCancellable { try await session.spendingByCategory(first: first, last: last, cancel: $0) }
-	}
-
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn {
 		let session = session
 		return try await gatedCancellable { try await session.cashFlowStatement(first: first, last: last, cancel: $0) }
@@ -1044,6 +1039,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		let session = session
 		_ = try await gated { try session.rejectProposalChange(proposalId: proposalId, changeId: changeId) }
+	}
+
+	func rejectWaitingChanges(proposalId: String) async throws {
+		let session = session
+		_ = try await gated { try session.rejectWaitingChanges(proposalId: proposalId) }
 	}
 
 	func removeProposal(id: String) async throws {
