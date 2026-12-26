@@ -162,6 +162,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func maintain() async throws
 	/// The core snapshots, audits and writes the zip. Findings that don't stop the export come back.
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding]
+	/// EXA-13: what to show before that zip is saved, or nothing.
+	func actualExportReview(hasStatementPages: Bool) async throws -> [String]
 	/// D86: what importing one statement of a bank file into an account would
 	/// do. Writes nothing; `Command.importTransactions` applies it.
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview
@@ -485,14 +487,14 @@ public protocol BudgetLibrary: Sendable {
 	/// Hands over every budget whose file moved while no window had it open,
 	/// all together, so two budgets that swapped names swap settings too.
 	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async
-	/// Saves every working copy a crash left with unsaved commits, before
-	/// any window opens one.
 	/// Brings the settings of the budget `session` has open to `document`,
 	/// where its file is now, and says where they are. Another budget's
 	/// settings still under that path are set aside first, and while another
 	/// budget's file or none is there, or it's in the Trash, these stay where they were.
 	/// `last` is where the window last had them.
 	func settleSettings(of session: any BudgetSession, at document: URL, from last: URL?, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async -> URL
+	/// Saves every working copy a crash left with unsaved commits, before
+	/// any window opens one.
 	func recoverUnsavedWork() async
 	/// Throws `DocumentError.leasedElsewhere` when another Mac's lease says
 	/// it has the file open; `.readOnly` and `.anyway` answer it.
@@ -546,13 +548,13 @@ public extension BudgetLibrary {
 
 	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async {}
 
-	func removeFromThisMac(id: String) async throws {
-		throw FfiError.Io(message: "This library can't remove working copies.")
 	func settleSettings(of session: any BudgetSession, at document: URL, from last: URL?, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async -> URL {
 		if let last, BudgetMove(from: last, to: document).changesPath { move([BudgetMove(from: last, to: document)]) }
 		return document
 	}
 
+	func removeFromThisMac(id: String) async throws {
+		throw FfiError.Io(message: "This library can't remove working copies.")
 	}
 
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview {
@@ -598,8 +600,7 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
-	func settingsLocation() async -> URL? { nil }
-	func settingsFollowed(to document: URL) async {}
+	func actualExportReview(hasStatementPages: Bool) async throws -> [String] { [] }
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
 
 	func budgetAge(today: String) async throws -> UInt32? { nil }

@@ -157,6 +157,11 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		}
 	}
 
+	func hasStatementPackets(for budget: URL) -> Bool {
+		let own = "\(key(budget))|"
+		return (defaults.dictionary(forKey: Self.packetsKey) ?? [:]).keys.contains { $0.hasPrefix(own) }
+	}
+
 	func isSetupPending(for budget: URL) -> Bool {
 		(defaults.stringArray(forKey: Self.setupPendingKey) ?? []).contains(key(budget))
 	}
@@ -171,13 +176,13 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 
 	func moved(_ moves: [BudgetMove]) {
 		lock.withLock {
+			let names = moves.map { (key($0.from), key($0.to)) }.filter { $0.0 != $0.1 && keepsAnything($0.0) }
+			guard !names.isEmpty else { return }
 			let leaving = Set(names.map(\.0))
 			for (_, new) in names where !leaving.contains(new) { stopAccessing(new) }
 			accessing = accessing.rekeyed(names)
 			failedAt = failedAt.rekeyed(names)
 			for name in Self.keyedByBudget {
-			let names = moves.map { (key($0.from), key($0.to)) }.filter { $0.0 != $0.1 && keepsAnything($0.0) }
-			guard !names.isEmpty else { return }
 				guard let all = defaults.dictionary(forKey: name) else { continue }
 				defaults.set(all.rekeyed(names), forKey: name)
 			}
@@ -190,11 +195,6 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		}
 	}
 
-	func copied(from original: URL, to copy: URL) {
-		lock.withLock {
-			for name in [Self.collapsedKey, Self.pinsKey, Self.columnWidthsKey] {
-				guard var all = defaults.dictionary(forKey: name) else { continue }
-				all[key(copy)] = all[key(original)]
 	/// A move made again after a crash finds nothing left at its old path, and
 	/// must not clear what it already brought to the new one.
 	private func keepsAnything(_ budget: String) -> Bool {
@@ -203,6 +203,11 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 			|| (defaults.dictionary(forKey: Self.packetsKey) ?? [:]).keys.contains { $0.hasPrefix("\(budget)|") }
 	}
 
+	func copied(from original: URL, to copy: URL) {
+		lock.withLock {
+			for name in [Self.collapsedKey, Self.pinsKey, Self.columnWidthsKey] {
+				guard var all = defaults.dictionary(forKey: name) else { continue }
+				all[key(copy)] = all[key(original)]
 				defaults.set(all, forKey: name)
 			}
 			let packets = defaults.dictionary(forKey: Self.packetsKey) ?? [:]

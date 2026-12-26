@@ -9,9 +9,9 @@ use std::io::Read;
 
 use support::load_fixture;
 use veritas_domain::{
-	Account, AccountId, BudgetData, BudgetType, Category, CategoryGroup, CategoryGroupId,
-	CategoryId, CivilDate, Money, Payee, PayeeId, SplitRole, Transaction, TransactionId,
-	TransactionMeta,
+	Account, AccountId, BudgetCell, BudgetData, BudgetType, Category, CategoryGroup,
+	CategoryGroupId, CategoryId, CivilDate, Money, Payee, PayeeId, SplitRole, Transaction,
+	TransactionId, TransactionMeta, YearMonth,
 };
 use veritas_providers::{CsvExport, ExportOptions, ExportProvider, ExportScope};
 
@@ -501,6 +501,50 @@ fn every_fixture_closes_its_balances_to_the_cent_exp_3() {
 		let live = data.transactions.values().filter(|t| !t.tombstone).count();
 		assert!(listed.len() <= live);
 	}
+}
+
+#[test]
+fn two_categories_with_one_name_are_told_apart_in_the_budget_file() {
+	let mut data = base();
+	data.categories
+		.get_mut(&CategoryId::new("dining"))
+		.unwrap()
+		.name = "Groceries".to_owned();
+	let month = YearMonth::parse("2026-10").unwrap();
+	for (id, minor) in [("groceries", 40_000), ("dining", 1_500)] {
+		data.budget_cells.insert(
+			(month, CategoryId::new(id)),
+			BudgetCell {
+				month,
+				category: CategoryId::new(id),
+				budgeted: Money::from_minor(minor),
+				carryover: false,
+				goal: None,
+				long_goal: false,
+			},
+		);
+	}
+	let files = export(&data, &ExportScope::default());
+	assert!(
+		files
+			.text("budget.csv")
+			.starts_with("month,category,budgeted,category_id\n"),
+		"the new column comes last, so a reader that goes by position still works"
+	);
+	let budgeted: BTreeMap<String, String> = files
+		.table("budget.csv")
+		.into_iter()
+		.map(|row| (row["category_id"].clone(), row["budgeted"].clone()))
+		.collect();
+	assert_eq!(budgeted["groceries"], "400.00");
+	assert_eq!(budgeted["dining"], "15.00");
+	let listed: Vec<String> = files
+		.table("categories.csv")
+		.into_iter()
+		.map(|row| row["id"].clone())
+		.collect();
+	assert!(budgeted.keys().all(|id| listed.contains(id)));
+	assert!(files.text("README.txt").contains("category_id"));
 }
 
 #[test]

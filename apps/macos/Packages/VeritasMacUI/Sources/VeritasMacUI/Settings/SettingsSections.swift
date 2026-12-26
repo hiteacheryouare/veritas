@@ -425,7 +425,7 @@ struct ImportExportSettingsView: View {
 				SectionHeader("Export", subtitle: "A copy of this budget in another format.")
 				GroupedRows {
 					row("Actual", detail: "A .zip that Actual's Import can open.", action: "Export…", id: "settings.export.actual", target: "importExport.exportActual", enabled: model.canExport) {
-						Task { await ExportPanel.run(for: model) }
+						Task { await ExportPanel.saveActual(for: model) }
 					}
 					Divider().padding(.leading, Spacing.s4)
 					row("YNAB CSV", detail: "Plan and register files in YNAB's layout.", action: "Export…", id: "settings.export.ynab", target: "importExport.exportYnab", enabled: model.phase == .open) {

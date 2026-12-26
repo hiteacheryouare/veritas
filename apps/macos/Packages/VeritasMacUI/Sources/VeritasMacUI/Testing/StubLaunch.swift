@@ -415,6 +415,14 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 
+	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
+		[
+			"Actual has no place to show goal dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
+			"Your statement packets and Veritas settings stay on this Mac and aren't in the file.",
+		]
+	}
+
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
 		request.accountId == "brokerage" ? StubImports.statement : StubImports.preview
 	}
@@ -433,7 +441,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func exportCsv() async throws -> ExportedFile {
-		ExportedFile(fileName: "veritas-csv.zip", bytes: Data(), losses: [])
+		ExportedFile(
+			fileName: "veritas-csv.zip",
+			bytes: Data(),
+			losses: ["A CSV export leaves out rules, bills and paychecks, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."]
+		)
 	}
 
 	func exportYnabCsv(today: String) async throws -> ExportedFile {

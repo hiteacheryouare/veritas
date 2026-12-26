@@ -245,33 +245,51 @@ None of these are in the `.veritas` file or any export.
 
 - **EXA-13** The Actual export uses the review YNAB and OFX already use (`ExportReview`, `WorkspaceModel.swift:27-45`). The core returns the lines, as `ExportedFile.losses` does. A line shows only when the budget has that thing. The automatic backup doesn't ask; Settings, where backups are turned on, says the same things once.
 
-**In the file, but Actual doesn't show it:**
+Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when the budget has something for it, and it names only what the budget has. No word in a paragraph agrees with the number of things it names, so one item reads as well as nine.
 
-> Goal icons, colors and history, tax buckets, savings and debt paydown envelopes, loan terms, what-ifs, Veritas report cards, how you filed your bills, and emoji and pictures are in the file. Actual doesn't show them, and they come back when you import the file into Veritas.
+**In the file, but Actual doesn't show it** (`LossKind::NotShownInActual`), with everything there:
 
-If note lines are on (4.3), the lines move goal dates, loan terms and tax buckets out of that sentence and into this one:
+> Actual has no place to show goal dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
+
+The goal item names only the dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A goal with only a target isn't named, because Actual can show a target. "Bill names and icons" and "emoji and bank logos" name only the half that's there. Veritas report cards and how a bill is filed join this list when `ws/reports-r4` and `ws/bills-r4` merge.
+
+When note lines are built (4.3), goal dates, loan details and tax buckets move out of that sentence and into one about the note line. Draft:
 
 > We add one line to the notes of your goals, loans and tax envelopes, so you can read those details in Actual.
 
-**In the file, and worth knowing before you share it:**
+**In the file, and worth knowing before you share it** (`GoesAlong`):
 
-> The file also has {n} suggestions from your AI app, {n} pictures you uploaded, your saved CSV columns and earlier versions of items we upgraded. If Actual syncs to a server, they go there with the rest of the budget.
+> Anyone you give this file to also gets {n} suggestions from your AI app, {n} pictures you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.
 
-**Not in the file:**
+Each count has a singular: "1 suggestion from your AI app", "1 picture you uploaded".
 
-> Statement pages and notes, and your Veritas settings, stay on this Mac.
->
-> Gift and transit card numbers and PINs are never exported, not even encrypted. *(When the Wallet ships.)*
+**Not in the file** (`StaysOnThisMac`), only when the app keeps statement pages for the budget:
+
+> Your statement packets and Veritas settings stay on this Mac and aren't in the file.
+
+When the Wallet ships, a line will say that gift and transit card numbers and PINs are never exported, not even encrypted.
+
+**Settings › Backups, under Back Up Now** (`BackupWords.contents`), always shown, so it holds for a budget with none of these:
+
+> Each backup includes any suggestions from your AI app, pictures you uploaded and saved CSV mappings, but not your statement packets or Veritas settings.
 
 ### 6.2 The others
 
-| Export | Add |
+Built in `vp/contents.rs`. CSV, YNAB and OFX each get one line (`LossKind::LeftOut`) in two sentences: things a person set up, then details on envelopes, accounts and months. Each name shows only when the budget has it. Things on deleted envelopes and accounts aren't named, and things on hidden, archived and closed ones are, because the export still has those envelopes and accounts. This holds for the Actual review too.
+
+On a tracking budget the carryover flag carries the whole balance, positive or negative, so the CSV line says "which envelopes roll over their balance" there instead of "which envelopes roll over overspending". In an envelope budget, an income envelope with the flag holds its income for next month automatically (`lc/server/budget/envelope.ts:162-180`), so it counts as "money held for next month", not as rolling over. When one sentence has nothing in it, it's dropped and the other starts the line. With everything there, the CSV line is:
+
+> A CSV export leaves out rules, bills and paychecks, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't.
+
+With one thing: "A CSV export leaves out rules. An Actual export doesn't."
+
+| Export | Line now |
 |---|---|
-| CSV | Notes on envelopes, accounts and months; tag colors; carryover; money held; account groups; loan terms; tax buckets; what-ifs; suggestions; emoji and pictures. Better: put notes, loan terms, kinds and tax buckets in the files and shorten the list |
-| CSV, a defect | `budget.csv` names envelopes by name only, so two with one name can't be told apart. Add `category_id` |
-| YNAB | Goals, bills, paychecks, rules, notes on envelopes and accounts, loan terms, tax buckets, reports |
-| OFX | The same |
-| JSON | Suggestions (until they're included), and statement pages. Its line about Actual-only data always shows, because the original file is never passed in |
+| CSV | As above. Better later: put notes, loan details, kinds and tax buckets in the files and shorten the list |
+| CSV, a defect | Fixed. `budget.csv` ends with `category_id`, and the README says "The category's id, matching id in categories.csv." |
+| YNAB | XL13: the same line, starting "A YNAB export leaves out", without "which envelopes roll over overspending" and "money held for next month", because XL1 already says budgets can't go |
+| OFX | XL13 again, starting "An OFX export leaves out". XL8 covers budgets |
+| JSON | Not built. Suggestions (until they're included), and statement pages. Its line about Actual-only data always shows, because the original file is never passed in |
 
 ## 7. The fixes that need a design
 
@@ -485,7 +503,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_schedule_meta`: `icon` → comes back. Not shown in Actual. List only
 - `veritas_schedule_meta`: `image` (to add) → `ws/bills-r4`. Comes back. Not shown in Actual. List says pictures are in the file
 - `veritas_schedule_meta`: `filed_as` (to add) → `ws/bills-r4`. Comes back. Not shown in Actual. List only
-- `veritas_tax_tag`: `tag`, `bucket` → comes back unless the tag is renamed in Actual. Add `tag_id` (EXA-7)
+- `veritas_tax_tag`: `tag`, `bucket` → comes back unless the tag is renamed in Actual. Not shown in Actual. List only. Add `tag_id` (EXA-7)
 - `veritas_transaction_meta`: `transaction_id` → key
 - `veritas_transaction_meta`: `adjustment` → comes back. Actual shows its own note
 - `veritas_transaction_meta`: `needs_actual` → comes back. No line needed

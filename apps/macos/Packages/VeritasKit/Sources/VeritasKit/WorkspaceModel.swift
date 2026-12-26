@@ -26,22 +26,51 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 	public var message: String { DocumentWords.copyPrompt(original) }
 }
 
-/// XPR-2: an export that leaves something out, waiting on the person's word
-/// before they pick where it goes. `nil` when the file loses nothing.
+/// The open budget, ready to be exported to Actual.
+public struct ActualExport: Sendable {
+	public let session: any BudgetSession
+	/// What to show before it's saved. Empty when there's nothing to say.
+	public let lines: [String]
+
+	public init(session: any BudgetSession, lines: [String]) {
+		self.session = session
+		self.lines = lines
+	}
+}
+
+/// XPR-2 and EXA-13: an export with something to say first, waiting on the
+/// person's word before they pick where it goes. `nil` when there's nothing to say.
 public struct ExportReview: Identifiable, Sendable {
+	public enum Export: Sendable {
+		case file(ExportedFile)
+		/// Written straight to where the person picks, so there's no file yet,
+		/// only the budget the review was read from.
+		case actualZip(from: any BudgetSession)
+	}
+
 	public let id = UUID()
-	public let file: ExportedFile
+	public let export: Export
 	/// The name the save panel suggests.
 	public let name: String
+	public let lines: [String]
 
 	public init?(_ file: ExportedFile, name: String) {
-		guard !file.losses.isEmpty else { return nil }
-		self.file = file
+		self.init(.file(file), name: name, lines: file.losses)
+	}
+
+	public init?(_ export: ActualExport, name: String) {
+		self.init(.actualZip(from: export.session), name: name, lines: export.lines)
+	}
+
+	private init?(_ export: Export, name: String, lines: [String]) {
+		guard !lines.isEmpty else { return nil }
+		self.export = export
 		self.name = name
+		self.lines = lines
 	}
 
 	public var title: String { "Before you save \(name)" }
-	public var message: String { file.losses.joined(separator: "\n\n") }
+	public var message: String { lines.joined(separator: "\n\n") }
 }
 
 /// A file another Mac's lease says is open there, waiting on the person's
@@ -525,7 +554,9 @@ public final class WorkspaceModel {
 		let resolution: ConflictResolution
 		do {
 			resolution = try await library.resolveConflict(in: session, keeping: side, setAsideAt: destination)
+			isResolvingConflict = false
 		} catch {
+			defer { isResolvingConflict = false }
 			present(error)
 			if side == .other { await settleAfterClosedSession(session) }
 			return
@@ -554,9 +585,7 @@ public final class WorkspaceModel {
 			try await library.saveElsewhere(session, at: url)
 		} catch {
 			present(error)
-			isResolvingConflict = false
 		}
-			defer { isResolvingConflict = false }
 		await refresh()
 		if let overview, overview.documentNotice == nil {
 			hold(overview.document)
@@ -1292,8 +1321,24 @@ public final class WorkspaceModel {
 		isImportingBudget = false
 	}
 
-	public func exportActualZip(to destination: URL) async {
-		guard let session, canExport else { return }
+	/// EXA-13: what to show before an Actual export is saved. `nil` when it
+	/// couldn't be read, which is shown here.
+	public func prepareActualExport() async -> ActualExport? {
+		guard let session, canExport else { return nil }
+		let hasPages = settingsDocument.map(localSettings.hasStatementPackets) ?? false
+		do {
+			let lines = try await session.actualExportReview(hasStatementPages: hasPages)
+			return self.session === session ? ActualExport(session: session, lines: lines) : nil
+		} catch {
+			present(error, during: .export)
+			return nil
+		}
+	}
+
+	/// `reviewed` is the budget a review was about. If the window has moved on
+	/// to another since, this says it's closed instead of exporting the other one.
+	public func exportActualZip(to destination: URL, from reviewed: (any BudgetSession)? = nil) async {
+		guard let session = reviewed ?? session, canExport || reviewed != nil else { return }
 		do {
 			let findings = try await session.exportActualZip(to: destination)
 			if !findings.isEmpty {
@@ -1301,7 +1346,11 @@ public final class WorkspaceModel {
 				sheet = .integrityReport
 			}
 		} catch {
-			present(error, during: .export) { [weak self] in await self?.exportActualZip(to: destination) }
+			guard self.session === session else {
+				present(error, during: .export)
+				return
+			}
+			present(error, during: .export) { [weak self] in await self?.exportActualZip(to: destination, from: reviewed) }
 		}
 	}
 
@@ -2309,6 +2358,7 @@ public final class WorkspaceModel {
 			}
 			bridge?.stop()
 			session = opened
+			exportReview = nil
 			canExport = opened.canExport
 			apply(overview)
 			settingsDocument = kept
@@ -2386,6 +2436,13 @@ public final class WorkspaceModel {
 		}
 	}
 
+	/// Whether a failure in the background is about the budget the window
+	/// shows. Keeping a conflict's other version closes this session before
+	/// the window has the new one.
+	private func isShowing(_ session: any BudgetSession) -> Bool {
+		self.session === session && !isResolvingConflict
+	}
+
 	private func startMaintenance(of session: any BudgetSession) {
 		maintenance?.cancel()
 		maintenance = Task { [weak self] in
@@ -2436,13 +2493,6 @@ public extension WorkspaceModel {
 
 	func setTagHidden(_ tag: String, _ hidden: Bool) async {
 		await perform(.setTagHidden(tag: tag, hidden: hidden))
-	/// Whether a failure in the background is about the budget the window
-	/// shows. Keeping a conflict's other version closes this session before
-	/// the window has the new one.
-	private func isShowing(_ session: any BudgetSession) -> Bool {
-		self.session === session && !isResolvingConflict
-	}
-
 	}
 
 	func deleteTag(_ tag: String) async {

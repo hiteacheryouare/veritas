@@ -89,6 +89,7 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)
+	func hasStatementPackets(for budget: URL) -> Bool
 	/// The category groups folded shut on the Budget screen. Actual keeps this
 	/// per device too (`budget.collapsed`), never in the budget file.
 	func collapsedGroups(for budget: URL) -> Set<String>

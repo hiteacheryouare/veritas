@@ -228,7 +228,9 @@ struct BookmarkedBudgetSettingsTests {
 		try fill(settings, for: home, folder: folders[0], preface: "home")
 		try fill(settings, for: cabin, folder: folders[1], preface: "cabin")
 
+		#expect(settings.hasStatementPackets(for: home) && !settings.hasStatementPackets(for: household))
 		settings.moved(from: home, to: household)
+		#expect(settings.hasStatementPackets(for: household) && !settings.hasStatementPackets(for: home))
 
 		expectFilled(settings, for: household, folder: folders[0], preface: "home")
 		expectFilled(settings, for: cabin, folder: folders[1], preface: "cabin")
@@ -276,8 +278,6 @@ struct BookmarkedBudgetSettingsTests {
 		expectFilled(settings, for: home, folder: folders[1], preface: "cabin")
 	}
 
-	@Test func aCopyGetsTheOriginalsPagesPinsAndLayoutAndNothingAboutItsBackups() throws {
-		let (defaults, suite, root, folders) = try scratch()
 	@Test func theSameMoveTwiceLosesNothing() throws {
 		let (defaults, suite, root, folders) = try scratch()
 		defer {
@@ -294,6 +294,8 @@ struct BookmarkedBudgetSettingsTests {
 		expectFilled(settings, for: household, folder: folders[0], preface: "home")
 	}
 
+	@Test func aCopyGetsTheOriginalsPagesPinsAndLayoutAndNothingAboutItsBackups() throws {
+		let (defaults, suite, root, folders) = try scratch()
 		defer {
 			defaults.removePersistentDomain(forName: suite)
 			try? FileManager.default.removeItem(at: root)

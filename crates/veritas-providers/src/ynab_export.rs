@@ -10,6 +10,7 @@ use veritas_domain::{
 };
 use zip::write::SimpleFileOptions;
 
+use crate::contents::left_out_of_ynab;
 use crate::export_common::{
 	AccountRows, Collected, collect, file_stems, guard, magnitude_text, shared_losses, signed_text,
 };
@@ -289,6 +290,7 @@ impl ExportProvider for YnabCsvExport {
 			LossKind::ExportCannotCarry,
 			"Categories, splits, budgets, flags and cleared state can't go into YNAB by file. Only date, payee, memo and amount do.",
 		)];
+		losses.extend(left_out_of_ynab(data));
 		losses.extend(xl2);
 		losses.extend(xl3.clone());
 		losses.extend(xl4);

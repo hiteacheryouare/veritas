@@ -5,6 +5,8 @@ public enum BackupWords {
 	public static let folderUnavailable = "The backup folder isn't available. Connect its drive, or choose another folder."
 	public static let defaultFolderName = "Veritas Backups"
 	public static let showSettings = "Show Settings"
+	/// EXA-13: said once, where backups are set up, because a backup runs without asking.
+	public static let contents = "Each backup includes any suggestions from your AI app, pictures you uploaded and saved CSV mappings, but not your statement packets or Veritas settings."
 
 	public static func lastBackupFailed(_ problem: String) -> String {
 		"We couldn't back up this budget. \(problem)"

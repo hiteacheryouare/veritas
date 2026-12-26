@@ -320,6 +320,10 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock { packets[key(budget), default: [:]][year] = packet }
 	}
 
+	public func hasStatementPackets(for budget: URL) -> Bool {
+		lock.withLock { packets[key(budget)]?.isEmpty == false }
+	}
+
 	public func moved(_ moves: [BudgetMove]) {
 		lock.withLock {
 			let filled = Set(ownFolders.keys).union(schedules.keys).union(retentions.keys).union(packets.keys)

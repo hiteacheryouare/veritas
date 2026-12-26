@@ -323,6 +323,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try await gated { try session.maintain(today: today) }
 	}
 
+	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
+		let session = session
+		return try await gated { try session.actualExportReview(hasStatementPages: hasStatementPages) }
+	}
+
 	/// In the sandbox the core writes only in the app's own folders (contract v2), so
 	/// the zip is made in the temporary directory, then moved onto the file the user chose.
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {

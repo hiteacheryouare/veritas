@@ -550,6 +550,17 @@ impl<B: veritas_session::Backend> Core<B> {
 		self.export_with(&provider, cancel)
 	}
 
+	pub(crate) fn actual_export_review(
+		&self,
+		has_statement_pages: bool,
+	) -> Result<Vec<String>, FfiError> {
+		self.call(|session| {
+			let lines =
+				veritas_providers::actual_export_review(session.data()?, has_statement_pages);
+			Ok(lines.into_iter().map(|line| line.message).collect())
+		})
+	}
+
 	pub(crate) fn export_json(
 		&self,
 		cancel: &veritas_session::CancelToken,
@@ -578,6 +589,15 @@ impl Session {
 	) -> Result<ImportPreview, FfiError> {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| core.import_preview(&request, cancel)).await
+	}
+
+	/// v82, EXA-13. What to show before the save panel of an Actual export: what's
+	/// in the file but Actual doesn't show, what goes along to whoever gets the
+	/// file, and what stays on this Mac. Empty when there's nothing to say.
+	/// `has_statement_pages` is whether the app keeps statement pages for this
+	/// budget, which the core can't see.
+	pub fn actual_export_review(&self, has_statement_pages: bool) -> Result<Vec<String>, FfiError> {
+		self.core.actual_export_review(has_statement_pages)
 	}
 
 	/// The whole budget as a Veritas JSON file (`veritas.export/1`,

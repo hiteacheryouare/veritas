@@ -4,6 +4,7 @@
 //! panics on hostile input (R-REL-7).
 
 mod amount;
+mod contents;
 mod csv_export;
 pub mod csv_import;
 mod error;
@@ -27,6 +28,7 @@ pub use amount::{
 	AmountError, DecimalMark, MAX_MINOR, parse_amount, parse_amount_strict, parse_csv_amount,
 	parse_csv_parts, parse_exact,
 };
+pub use contents::actual_export_review;
 pub use csv_export::CsvExport;
 pub use error::ImportError;
 pub use export_common::UtcInstant;

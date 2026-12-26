@@ -1,0 +1,816 @@
+//! docs/export-audit.md section 6: what each export says about a budget
+//! before the file is saved. One thing at a time, so a line that shows for a
+//! budget without that thing fails, and so does one that stays quiet.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeSet;
+
+use veritas_domain::*;
+use veritas_providers::{
+	CsvExport, ExportOptions, ExportProvider, ExportScope, LossKind, OfxExport, UtcInstant,
+	YnabCsvExport, actual_export_review,
+};
+
+fn budget() -> BudgetData {
+	let mut data = BudgetData::empty(BudgetType::Envelope);
+	data.format.currency_code = Some("USD".to_owned());
+	data.accounts.insert(
+		AccountId::new("checking"),
+		Account {
+			id: AccountId::new("checking"),
+			name: "Checking".to_owned(),
+			off_budget: false,
+			closed: false,
+			group: None,
+			sort_order: 0.0,
+			tombstone: false,
+			last_reconciled: None,
+		},
+	);
+	for (id, is_income) in [("c", false), ("trip", false), ("pay", true)] {
+		data.categories.insert(
+			CategoryId::new(id),
+			Category {
+				id: CategoryId::new(id),
+				name: id.to_owned(),
+				group: CategoryGroupId::new("g"),
+				is_income,
+				hidden: false,
+				sort_order: 0.0,
+				tombstone: false,
+			},
+		);
+	}
+	data
+}
+
+fn carry_over(data: &mut BudgetData, category: &str) {
+	let month = YearMonth::parse("2026-10").unwrap();
+	data.budget_cells.insert(
+		(month, CategoryId::new(category)),
+		BudgetCell {
+			month,
+			category: CategoryId::new(category),
+			budgeted: Money::ZERO,
+			carryover: true,
+			goal: None,
+			long_goal: false,
+		},
+	);
+}
+
+fn category_meta(kind: Option<CategoryKind>, bucket: Option<&str>) -> CategoryMeta {
+	CategoryMeta {
+		kind,
+		tax_bucket: bucket.map(str::to_owned),
+		archived_on: None,
+	}
+}
+
+fn goal() -> Goal {
+	Goal {
+		id: GoalId::new("goal"),
+		category: CategoryId::new("trip"),
+		target: Money::from_minor(50_000),
+		target_date: None,
+		icon: None,
+		color: None,
+		status: GoalStatus::Active,
+		reached_month: None,
+		closed_month: None,
+		released_to: None,
+		released: None,
+		activity_seen_through: None,
+		activity_seen_total: None,
+		close_month_dismissed_available: None,
+	}
+}
+
+fn proposal(id: &str) -> AiProposal {
+	AiProposal {
+		id: ProposalId::new(id),
+		source: ProposalSource::Paste,
+		received_at: 1,
+		text: "{}".to_owned(),
+	}
+}
+
+fn schedule(tombstone: bool) -> Schedule {
+	Schedule {
+		id: ScheduleId::new("rent"),
+		name: Some("Rent".to_owned()),
+		rule: RuleId::new("rent-rule"),
+		posts_transaction: false,
+		completed: false,
+		next_date: None,
+		tombstone,
+	}
+}
+
+fn rule(id: &str, tombstone: bool) -> Rule {
+	Rule {
+		id: RuleId::new(id),
+		stage: RuleStage::Default,
+		conditions_op: ConditionsOp::And,
+		conditions_json: "[]".to_owned(),
+		actions_json: "[]".to_owned(),
+		tombstone,
+	}
+}
+
+fn with(change: impl FnOnce(&mut BudgetData)) -> BudgetData {
+	let mut data = budget();
+	change(&mut data);
+	data
+}
+
+fn left_out(provider: &dyn ExportProvider, data: &BudgetData) -> Option<String> {
+	provider
+		.export(data, &ExportScope::default(), &ExportOptions::default())
+		.unwrap()
+		.losses
+		.into_iter()
+		.find(|loss| loss.kind == LossKind::LeftOut)
+		.map(|loss| loss.message)
+}
+
+fn everywhere(data: &BudgetData) -> [Option<String>; 3] {
+	let ofx = OfxExport {
+		now: UtcInstant::from_unix_seconds(1_798_000_000),
+	};
+	[
+		left_out(&CsvExport, data),
+		left_out(&YnabCsvExport { plan: None }, data),
+		left_out(&ofx, data),
+	]
+}
+
+fn review(data: &BudgetData) -> Vec<String> {
+	actual_export_review(data, false)
+		.into_iter()
+		.map(|loss| loss.message)
+		.collect()
+}
+
+type Fill = fn(&mut BudgetData);
+
+const LEFT_OUT: [(&str, Fill); 14] = [
+	("rules", |d| {
+		d.rules.insert(RuleId::new("r"), rule("r", false));
+	}),
+	("bills", |d| {
+		d.schedules.insert(ScheduleId::new("rent"), schedule(false));
+		d.rules
+			.insert(RuleId::new("rent-rule"), rule("rent-rule", false));
+	}),
+	("goals", |d| {
+		d.goals.insert(GoalId::new("goal"), goal());
+	}),
+	("reports", |d| {
+		d.widgets.insert(
+			WidgetId::new("w"),
+			Widget {
+				id: WidgetId::new("w"),
+				kind: None,
+				width: None,
+				height: None,
+				x: None,
+				y: None,
+				meta: None,
+				page: None,
+				tombstone: false,
+			},
+		);
+	}),
+	("what-ifs", |d| {
+		d.scenarios.insert(
+			ScenarioId::new("s"),
+			Scenario {
+				id: ScenarioId::new("s"),
+				name: "A raise".to_owned(),
+				sort_order: 0.0,
+				created_at: 1,
+				events: Vec::new(),
+			},
+		);
+	}),
+	("debt paydown", |d| {
+		d.category_meta.insert(
+			CategoryId::new("c"),
+			category_meta(Some(CategoryKind::Savings), None),
+		);
+	}),
+	("tax buckets", |d| {
+		d.tax_tags
+			.insert("gift".to_owned(), "charitable".to_owned());
+	}),
+	("account groups", |d| {
+		d.account_groups.insert(
+			AccountGroupId::new("g"),
+			AccountGroup {
+				id: AccountGroupId::new("g"),
+				name: "Pots".to_owned(),
+				sort_order: 0.0,
+				tombstone: false,
+			},
+		);
+	}),
+	("account types", |d| {
+		d.account_meta.insert(
+			AccountId::new("checking"),
+			AccountMeta {
+				label: Some("cash".to_owned()),
+				..Default::default()
+			},
+		);
+	}),
+	("loan", |d| {
+		d.account_meta.insert(
+			AccountId::new("checking"),
+			AccountMeta {
+				lender: Some("Example Lending".to_owned()),
+				..Default::default()
+			},
+		);
+	}),
+	("notes", |d| {
+		d.notes.insert("c".to_owned(), Some("Ask first".to_owned()));
+	}),
+	("tag colors", |d| {
+		d.tags.insert(
+			TagId::new("t"),
+			Tag {
+				id: TagId::new("t"),
+				name: "gift".to_owned(),
+				color: Some("#336699".to_owned()),
+				description: None,
+				hidden: false,
+				tombstone: false,
+			},
+		);
+	}),
+	("emoji", |d| {
+		d.category_emoji.insert(
+			CategoryId::new("c"),
+			CategoryEmoji {
+				emoji: Some("🥕".to_owned()),
+			},
+		);
+	}),
+	("suggestions", |d| {
+		d.ai_proposals.insert(ProposalId::new("p"), proposal("p"));
+	}),
+];
+
+#[test]
+fn a_budget_with_none_of_it_has_nothing_to_say() {
+	assert_eq!(everywhere(&budget()), [None, None, None]);
+	assert_eq!(review(&budget()), Vec::<String>::new());
+}
+
+#[test]
+fn each_thing_is_named_alone_in_csv_ynab_and_ofx() {
+	for (word, fill) in LEFT_OUT {
+		for line in everywhere(&with(fill)) {
+			let line = line.unwrap_or_else(|| panic!("nothing says {word} is left out"));
+			assert!(
+				line.to_lowercase().contains(word),
+				"{word} isn't named: {line}"
+			);
+			for (other, _) in LEFT_OUT.iter().filter(|(other, _)| *other != word) {
+				assert!(
+					!line.to_lowercase().contains(other),
+					"only {word} is there, and the line also names {other}: {line}"
+				);
+			}
+		}
+	}
+}
+
+#[test]
+fn what_a_budget_month_holds_is_named_only_where_budgets_go() {
+	let carried = with(|d| {
+		let month = YearMonth::parse("2026-10").unwrap();
+		d.budget_cells.insert(
+			(month, CategoryId::new("c")),
+			BudgetCell {
+				month,
+				category: CategoryId::new("c"),
+				budgeted: Money::ZERO,
+				carryover: true,
+				goal: None,
+				long_goal: false,
+			},
+		);
+	});
+	let held = with(|d| {
+		d.holds.insert(
+			YearMonth::parse("2026-10").unwrap(),
+			Some(Money::from_minor(500)),
+		);
+	});
+	for data in [carried, held] {
+		let [csv, ynab, ofx] = everywhere(&data);
+		assert!(csv.is_some());
+		assert_eq!(
+			[ynab, ofx],
+			[None, None],
+			"their first line says budgets can't go"
+		);
+	}
+}
+
+#[test]
+fn deleted_and_empty_things_are_not_named() {
+	let gone = with(|d| {
+		d.rules.insert(RuleId::new("r"), rule("r", true));
+		d.schedules.insert(ScheduleId::new("rent"), schedule(true));
+		// The rule of a deleted schedule was never one the person made.
+		d.rules
+			.insert(RuleId::new("rent-rule"), rule("rent-rule", false));
+		d.notes.insert("c".to_owned(), Some("  ".to_owned()));
+		d.notes.insert("k".to_owned(), None);
+		d.holds
+			.insert(YearMonth::parse("2026-10").unwrap(), Some(Money::ZERO));
+		d.category_meta
+			.insert(CategoryId::new("c"), category_meta(None, None));
+		d.category_emoji
+			.insert(CategoryId::new("c"), CategoryEmoji { emoji: None });
+		d.settings.insert(SettingKey::CsvMappings, "[]".to_owned());
+	});
+	assert_eq!(everywhere(&gone), [None, None, None]);
+	assert_eq!(review(&gone), Vec::<String>::new());
+}
+
+fn csv(data: &BudgetData) -> String {
+	left_out(&CsvExport, data).unwrap()
+}
+
+#[test]
+fn income_held_automatically_is_held_money_and_not_rollover() {
+	let line = csv(&with(|d| carry_over(d, "pay")));
+	assert!(line.contains("money held for next month"), "{line}");
+	assert!(!line.contains("roll over"), "{line}");
+	let line = csv(&with(|d| carry_over(d, "c")));
+	assert!(line.contains("roll over overspending"), "{line}");
+	assert!(!line.contains("held"), "{line}");
+}
+
+#[test]
+fn a_tracking_budget_rolls_over_more_than_overspending() {
+	for category in ["c", "pay"] {
+		let line = csv(&with(|d| {
+			d.budget_type = BudgetType::Tracking;
+			carry_over(d, category);
+		}));
+		assert!(line.contains("roll over"), "{line}");
+		assert!(
+			!line.contains("overspending") && !line.contains("held"),
+			"{line}"
+		);
+	}
+}
+
+#[test]
+fn an_income_envelope_with_a_leftover_savings_kind_is_not_savings() {
+	let data = with(|d| {
+		d.category_meta.insert(
+			CategoryId::new("pay"),
+			category_meta(Some(CategoryKind::Savings), None),
+		);
+	});
+	assert_eq!(everywhere(&data), [None, None, None]);
+	assert_eq!(review(&data), Vec::<String>::new());
+}
+
+/// Everything here belongs to one envelope or one account.
+fn on_one_envelope_and_account() -> BudgetData {
+	with(|d| {
+		d.goals.insert(
+			GoalId::new("goal"),
+			Goal {
+				category: CategoryId::new("c"),
+				icon: Some("star".to_owned()),
+				..goal()
+			},
+		);
+		d.category_meta.insert(
+			CategoryId::new("c"),
+			category_meta(Some(CategoryKind::Savings), Some("hsa")),
+		);
+		d.category_emoji.insert(
+			CategoryId::new("c"),
+			CategoryEmoji {
+				emoji: Some("🥕".to_owned()),
+			},
+		);
+		carry_over(d, "c");
+		d.notes.insert("c".to_owned(), Some("Ask first".to_owned()));
+		d.notes
+			.insert("account-checking".to_owned(), Some("Joint".to_owned()));
+		d.account_meta.insert(
+			AccountId::new("checking"),
+			AccountMeta {
+				label: Some("cash".to_owned()),
+				lender: Some("Example Lending".to_owned()),
+				..Default::default()
+			},
+		);
+		d.account_identities.insert(
+			AccountId::new("checking"),
+			AccountIdentity {
+				logo: Some("chase".to_owned()),
+				..Default::default()
+			},
+		);
+	})
+}
+
+#[test]
+fn what_belonged_to_a_deleted_envelope_or_account_is_not_named() {
+	let mut data = on_one_envelope_and_account();
+	data.categories
+		.get_mut(&CategoryId::new("c"))
+		.unwrap()
+		.tombstone = true;
+	data.accounts
+		.get_mut(&AccountId::new("checking"))
+		.unwrap()
+		.tombstone = true;
+	assert_eq!(left_out(&CsvExport, &data), None);
+	assert_eq!(review(&data), Vec::<String>::new());
+}
+
+#[test]
+fn what_belongs_to_a_hidden_envelope_or_closed_account_is_named_all_the_same() {
+	let shown = on_one_envelope_and_account();
+	let mut data = shown.clone();
+	data.categories
+		.get_mut(&CategoryId::new("c"))
+		.unwrap()
+		.hidden = true;
+	data.accounts
+		.get_mut(&AccountId::new("checking"))
+		.unwrap()
+		.closed = true;
+	assert_eq!(csv(&data), csv(&shown));
+	assert_eq!(review(&data), review(&shown));
+	assert!(!review(&data).is_empty());
+}
+
+#[test]
+fn a_target_alone_is_not_something_actual_cannot_show() {
+	assert_eq!(review(&with(LEFT_OUT[2].1)), Vec::<String>::new());
+	let reached = with(|d| {
+		d.goals.insert(
+			GoalId::new("goal"),
+			Goal {
+				status: GoalStatus::Reached,
+				reached_month: Some(YearMonth::parse("2026-10").unwrap()),
+				..goal()
+			},
+		);
+	});
+	let [line] = review(&reached).try_into().unwrap();
+	assert!(line.contains("goal history"), "{line}");
+}
+
+#[test]
+fn the_actual_review_counts_what_goes_along() {
+	let picture = AccountIdentity {
+		image: Some(vec![1]),
+		..Default::default()
+	};
+	let one = with(|d| {
+		d.ai_proposals.insert(ProposalId::new("p"), proposal("p"));
+		d.account_identities
+			.insert(AccountId::new("checking"), picture.clone());
+	});
+	let [line] = review(&one).try_into().unwrap();
+	assert!(
+		line.contains("1 suggestion ") && line.contains("1 picture "),
+		"{line}"
+	);
+
+	let more = with(|d| {
+		for id in ["p", "q"] {
+			d.ai_proposals.insert(ProposalId::new(id), proposal(id));
+			d.account_identities
+				.insert(AccountId::new(id), picture.clone());
+		}
+	});
+	let [line] = review(&more).try_into().unwrap();
+	assert!(
+		line.contains("2 suggestions ") && line.contains("2 pictures "),
+		"{line}"
+	);
+}
+
+/// Everything a list can name, at once.
+fn full() -> BudgetData {
+	with(|d| {
+		for (_, fill) in LEFT_OUT {
+			fill(d);
+		}
+		d.account_meta.insert(
+			AccountId::new("checking"),
+			AccountMeta {
+				label: Some("cash".to_owned()),
+				lender: Some("Example Lending".to_owned()),
+				..Default::default()
+			},
+		);
+		let month = YearMonth::parse("2026-10").unwrap();
+		d.budget_cells.insert(
+			(month, CategoryId::new("c")),
+			BudgetCell {
+				month,
+				category: CategoryId::new("c"),
+				budgeted: Money::ZERO,
+				carryover: true,
+				goal: None,
+				long_goal: false,
+			},
+		);
+		d.holds.insert(month, Some(Money::from_minor(500)));
+		d.goals.insert(
+			GoalId::new("goal"),
+			Goal {
+				target_date: CivilDate::new(2027, 6, 1).ok(),
+				icon: Some("airplane".to_owned()),
+				color: Some("teal".to_owned()),
+				..goal()
+			},
+		);
+		d.schedule_meta.insert(
+			ScheduleId::new("rent"),
+			ScheduleMeta {
+				display_name: Some("Rent".to_owned()),
+				icon: Some("house".to_owned()),
+				..Default::default()
+			},
+		);
+		d.account_identities.insert(
+			AccountId::new("checking"),
+			AccountIdentity {
+				logo: Some("example-bank".to_owned()),
+				..Default::default()
+			},
+		);
+		d.account_identities.insert(
+			AccountId::new("savings"),
+			AccountIdentity {
+				image: Some(vec![1]),
+				..Default::default()
+			},
+		);
+		d.ai_proposals.insert(ProposalId::new("q"), proposal("q"));
+		d.settings
+			.insert(SettingKey::EntityName, "The Example Household".to_owned());
+		d.settings
+			.insert(SettingKey::CsvMappings, r#"[{"name":"Bank"}]"#.to_owned());
+		d.migration_applied.insert(
+			"k".to_owned(),
+			MigrationApplied {
+				key: "k".to_owned(),
+				prior: "{}".to_owned(),
+			},
+		);
+	})
+}
+
+#[test]
+fn a_full_list_reads_as_sentences() {
+	let [csv, ynab, ofx] = everywhere(&full());
+	assert_eq!(
+		csv.unwrap(),
+		"A CSV export leaves out rules, bills and paychecks, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
+	);
+	assert_eq!(
+		ynab.unwrap(),
+		"A YNAB export leaves out rules, bills and paychecks, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
+	);
+	assert!(ofx.unwrap().starts_with("An OFX export leaves out rules,"));
+	assert_eq!(
+		actual_export_review(&full(), true)
+			.into_iter()
+			.map(|loss| loss.message)
+			.collect::<Vec<_>>(),
+		[
+			"Actual has no place to show goal dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
+			"Your statement packets and Veritas settings stay on this Mac and aren't in the file.",
+		]
+	);
+}
+
+#[test]
+fn one_thing_reads_as_a_sentence_too() {
+	let [csv, _, _] = everywhere(&with(LEFT_OUT[10].1));
+	assert_eq!(
+		csv.unwrap(),
+		"A CSV export leaves out notes on envelopes, accounts and months. An Actual export doesn't."
+	);
+	let [csv, _, _] = everywhere(&with(LEFT_OUT[0].1));
+	assert_eq!(
+		csv.unwrap(),
+		"A CSV export leaves out rules. An Actual export doesn't."
+	);
+}
+
+#[test]
+fn statement_pages_are_said_to_stay_only_when_there_are_some() {
+	let lines = actual_export_review(&budget(), true);
+	assert_eq!(
+		lines.iter().map(|loss| loss.kind).collect::<Vec<_>>(),
+		[LossKind::StaysOnThisMac]
+	);
+}
+
+/// One table filled at a time, by its `veritas_*` name.
+const ACTUAL_TABLES: [(&str, Fill); 17] = [
+	("veritas_account_identity", |d| {
+		d.account_identities.insert(
+			AccountId::new("checking"),
+			AccountIdentity {
+				logo: Some("chase".to_owned()),
+				..Default::default()
+			},
+		);
+	}),
+	("veritas_account_meta", LEFT_OUT[9].1),
+	("veritas_ai_proposal", LEFT_OUT[13].1),
+	("veritas_ai_proposal_decision", |d| {
+		d.ai_proposals.insert(ProposalId::new("p"), proposal("p"));
+		let key = ProposalChangeKey {
+			proposal: ProposalId::new("p"),
+			change: "c1".to_owned(),
+		};
+		d.ai_decisions.insert(
+			key.clone(),
+			AiProposalDecision {
+				key,
+				decision: ProposalDecision::Approved,
+			},
+		);
+	}),
+	("veritas_asset_valuation", |d| {
+		d.asset_valuations.insert(
+			ValuationId::new("v"),
+			AssetValuation {
+				id: ValuationId::new("v"),
+				account: AccountId::new("checking"),
+				date: CivilDate::new(2026, 10, 31).unwrap(),
+				value: Money::from_minor(100),
+				source: ValuationSource::Manual,
+				note: None,
+				needs_review: false,
+				previous_value: None,
+				release: 0,
+				created_at: 1,
+			},
+		);
+	}),
+	("veritas_category_emoji", LEFT_OUT[12].1),
+	("veritas_category_meta", LEFT_OUT[5].1),
+	("veritas_goal", |d| {
+		d.goals.insert(
+			GoalId::new("goal"),
+			Goal {
+				icon: Some("star".to_owned()),
+				..goal()
+			},
+		);
+	}),
+	("veritas_import_source", |d| {
+		d.import_sources.insert(
+			TransactionId::new("t"),
+			ImportSource {
+				provider: "ofx".to_owned(),
+				account: AccountId::new("checking"),
+				external_id: None,
+				fingerprint: None,
+				batch: "b".to_owned(),
+			},
+		);
+	}),
+	("veritas_loan_payment_part", |d| {
+		d.loan_payment_parts.insert(
+			LoanPaymentPartId::new("p"),
+			LoanPaymentPart {
+				id: LoanPaymentPartId::new("p"),
+				payment: TransactionId::new("t"),
+				line: TransactionId::new("l"),
+				part: LoanPart::Interest,
+				tombstone: false,
+			},
+		);
+	}),
+	("veritas_meta", |d| {
+		d.settings
+			.insert(SettingKey::EntityName, "The Example Household".to_owned());
+	}),
+	("veritas_migration_applied", |d| {
+		d.migration_applied.insert(
+			"k".to_owned(),
+			MigrationApplied {
+				key: "k".to_owned(),
+				prior: "{}".to_owned(),
+			},
+		);
+	}),
+	("veritas_scenario", LEFT_OUT[4].1),
+	("veritas_schedule_meta", |d| {
+		d.schedules.insert(ScheduleId::new("rent"), schedule(false));
+		d.schedule_meta.insert(
+			ScheduleId::new("rent"),
+			ScheduleMeta {
+				icon: Some("house".to_owned()),
+				..Default::default()
+			},
+		);
+	}),
+	("veritas_tax_tag", LEFT_OUT[6].1),
+	("veritas_transaction_meta", |d| {
+		d.transaction_meta.insert(
+			TransactionId::new("t"),
+			TransactionMeta {
+				adjustment: true,
+				needs_actual: Some("a rule action".to_owned()),
+			},
+		);
+	}),
+	("veritas_widget_override", |d| {
+		d.widget_overrides.insert(
+			WidgetId::new("w"),
+			WidgetOverride {
+				widget: WidgetId::new("w"),
+				native_type: "net-worth".to_owned(),
+				native_meta: "{}".to_owned(),
+				fingerprint: "f".to_owned(),
+			},
+		);
+	}),
+];
+
+fn repo_file(path: &str) -> String {
+	std::fs::read_to_string(
+		std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+			.join("../..")
+			.join(path),
+	)
+	.unwrap()
+	.replace("\r\n", "\n")
+}
+
+/// The tables whose lines in section 12.1 promise the review a mention. Tables
+/// still marked `(to add)` aren't stored yet.
+fn promised(audit: &str) -> BTreeSet<&str> {
+	let section = audit.split_once("### 12.1 ").unwrap().1;
+	section
+		.split_once("### 12.2 ")
+		.unwrap()
+		.0
+		.lines()
+		.filter(|line| !line.contains("(to add)"))
+		.filter_map(|line| line.strip_prefix("- `")?.split_once("`:"))
+		.filter(|(_, line)| {
+			["List only", "List says", "Note line", "Same line", "12.3"]
+				.iter()
+				.any(|said| line.contains(said))
+		})
+		.map(|(table, _)| table)
+		.collect()
+}
+
+#[test]
+fn the_actual_review_is_as_complete_as_the_audit_says() {
+	let schema = repo_file("contracts/veritas-schema-v1.sql");
+	let filled: BTreeSet<&str> = ACTUAL_TABLES.iter().map(|(table, _)| *table).collect();
+	let missing: Vec<&str> = schema
+		.lines()
+		.filter_map(|line| {
+			line.strip_prefix("CREATE TABLE IF NOT EXISTS ")?
+				.split_once(' ')
+		})
+		.map(|(table, _)| table)
+		// An event only comes with its scenario.
+		.filter(|table| *table != "veritas_scenario_event" && !filled.contains(table))
+		.collect();
+	assert!(
+		missing.is_empty(),
+		"fill {missing:?} in ACTUAL_TABLES, and say in docs/export-audit.md 12.1 whether the review names it"
+	);
+
+	let audit = repo_file("docs/export-audit.md");
+	let promised = promised(&audit);
+	for (table, fill) in ACTUAL_TABLES {
+		let lines = review(&with(fill));
+		assert_eq!(
+			!lines.is_empty(),
+			promised.contains(table),
+			"docs/export-audit.md 12.1 and the review disagree on {table}: {lines:?}"
+		);
+	}
+}

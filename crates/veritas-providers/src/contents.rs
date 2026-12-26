@@ -1,0 +1,487 @@
+//! What a budget holds beyond its transactions, and what each export says
+//! about it before the file is saved (docs/export-audit.md section 6). A
+//! line names a thing only when the budget has it: what belongs to a deleted
+//! envelope or account doesn't count, and what's hidden, archived or closed does.
+
+use std::collections::BTreeSet;
+
+use veritas_domain::{
+	AccountId, AccountIdentity, AccountMeta, BudgetData, BudgetType, Category, CategoryId,
+	CategoryKind, CategoryMeta, Goal, RuleId, SettingKey, ValuationCadence,
+};
+
+use crate::plan::{Loss, LossKind};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+	Rules,
+	Bills,
+	Goals,
+	Reports,
+	WhatIfs,
+	Carryover,
+	HeldMoney,
+	SavingsAndDebtPaydown,
+	TaxBuckets,
+	AccountGroups,
+	AccountTypes,
+	LoanTerms,
+	Notes,
+	TagColors,
+	EmojiAndPictures,
+	Suggestions,
+}
+
+impl Part {
+	fn is_in(self, data: &BudgetData) -> bool {
+		match self {
+			Part::Rules => {
+				let schedules: BTreeSet<&RuleId> =
+					data.schedules.values().map(|row| &row.rule).collect();
+				data.rules
+					.values()
+					.any(|row| !row.tombstone && !schedules.contains(&row.id))
+			}
+			Part::Bills => data.schedules.values().any(|row| !row.tombstone),
+			Part::Goals => goals(data).next().is_some(),
+			Part::Reports => {
+				data.custom_reports.values().any(|row| !row.tombstone)
+					|| data.widgets.values().any(|row| !row.tombstone)
+			}
+			Part::WhatIfs => !data.scenarios.is_empty(),
+			Part::Carryover => carried_over(data).any(|category| !holds_its_income(data, category)),
+			Part::HeldMoney => {
+				data.holds
+					.values()
+					.any(|held| held.is_some_and(|amount| amount.minor() != 0))
+					|| carried_over(data).any(|category| holds_its_income(data, category))
+			}
+			Part::SavingsAndDebtPaydown => category_metas(data).any(|(category, meta)| {
+				matches!(
+					CategoryKind::effective(category.is_income, meta.kind).0,
+					CategoryKind::Savings | CategoryKind::DebtPrincipal
+				)
+			}),
+			Part::TaxBuckets => {
+				!data.tax_tags.is_empty()
+					|| category_metas(data).any(|(_, meta)| meta.tax_bucket.is_some())
+			}
+			Part::AccountGroups => data.account_groups.values().any(|row| !row.tombstone),
+			Part::AccountTypes => account_metas(data).any(|meta| {
+				meta.kind.is_some()
+					|| meta.label.is_some()
+					|| meta.valuation_cadence != ValuationCadence::Off
+			}),
+			Part::LoanTerms => {
+				data.loan_payment_parts.values().any(|row| !row.tombstone)
+					|| account_metas(data).any(|meta| {
+						meta.loan_rate_bps.is_some()
+							|| meta.loan_payment.is_some()
+							|| meta.loan_payment_day.is_some()
+							|| meta.lender.is_some()
+					})
+			}
+			Part::Notes => {
+				let deleted = deleted_note_ids(data);
+				data.notes.iter().any(|(id, text)| {
+					!deleted.contains(id)
+						&& text.as_ref().is_some_and(|text| !text.trim().is_empty())
+				})
+			}
+			Part::TagColors => data
+				.tags
+				.values()
+				.any(|row| !row.tombstone && row.color.is_some()),
+			Part::EmojiAndPictures => has_emoji(data) || has_pictures(data),
+			Part::Suggestions => !data.ai_proposals.is_empty(),
+		}
+	}
+
+	fn words(self, data: &BudgetData) -> &'static str {
+		match self {
+			Part::Rules => "rules",
+			Part::Bills => "bills and paychecks",
+			Part::Goals => "goals",
+			Part::Reports => "dashboards and saved reports",
+			Part::WhatIfs => "what-ifs",
+			// On a tracking budget the flag carries all of what's left, not only a negative.
+			Part::Carryover if data.budget_type == BudgetType::Tracking => {
+				"which envelopes roll over their balance"
+			}
+			Part::Carryover => "which envelopes roll over overspending",
+			Part::HeldMoney => "money held for next month",
+			Part::SavingsAndDebtPaydown => "which envelopes are for savings or debt paydown",
+			Part::TaxBuckets => "tax buckets",
+			Part::AccountGroups => "account groups",
+			Part::AccountTypes => "account types",
+			Part::LoanTerms => "loan details",
+			Part::Notes => "notes on envelopes, accounts and months",
+			Part::TagColors => "tag colors",
+			Part::EmojiAndPictures => match (has_emoji(data), has_pictures(data)) {
+				(true, true) => "emoji and pictures",
+				(true, false) => "emoji",
+				_ => "pictures",
+			},
+			Part::Suggestions => "suggestions from your AI app",
+		}
+	}
+
+	/// The first of the two sentences in a list: things a person set up, as
+	/// opposed to details on envelopes, accounts and months.
+	fn is_set_up(self) -> bool {
+		matches!(
+			self,
+			Part::Rules
+				| Part::Bills
+				| Part::Goals
+				| Part::WhatIfs
+				| Part::Reports
+				| Part::Suggestions
+		)
+	}
+}
+
+fn live_category<'a>(data: &'a BudgetData, id: &CategoryId) -> Option<&'a Category> {
+	data.categories.get(id).filter(|row| !row.tombstone)
+}
+
+fn is_live_account(data: &BudgetData, id: &AccountId) -> bool {
+	data.accounts.get(id).is_some_and(|row| !row.tombstone)
+}
+
+fn goals(data: &BudgetData) -> impl Iterator<Item = &Goal> {
+	data.goals
+		.values()
+		.filter(|goal| live_category(data, &goal.category).is_some())
+}
+
+fn category_metas(data: &BudgetData) -> impl Iterator<Item = (&Category, &CategoryMeta)> {
+	data.category_meta
+		.iter()
+		.filter_map(|(id, meta)| Some((live_category(data, id)?, meta)))
+}
+
+fn account_metas(data: &BudgetData) -> impl Iterator<Item = &AccountMeta> {
+	data.account_meta
+		.iter()
+		.filter(|(id, _)| is_live_account(data, id))
+		.map(|(_, meta)| meta)
+}
+
+fn identities(data: &BudgetData) -> impl Iterator<Item = &AccountIdentity> {
+	data.account_identities
+		.iter()
+		.filter(|(id, _)| is_live_account(data, id))
+		.map(|(_, shown)| shown)
+}
+
+fn carried_over(data: &BudgetData) -> impl Iterator<Item = &Category> {
+	data.budget_cells
+		.values()
+		.filter(|cell| cell.carryover)
+		.filter_map(|cell| live_category(data, &cell.category))
+}
+
+/// In an envelope budget, Actual's carryover flag on an income category holds
+/// that month's income for the next one (`server/budget/envelope.ts:162-180`).
+fn holds_its_income(data: &BudgetData, category: &Category) -> bool {
+	category.is_income && data.budget_type == BudgetType::Envelope
+}
+
+fn deleted_note_ids(data: &BudgetData) -> BTreeSet<String> {
+	let categories = data
+		.categories
+		.values()
+		.filter(|row| row.tombstone)
+		.map(|row| row.id.to_string());
+	let groups = data
+		.category_groups
+		.values()
+		.filter(|row| row.tombstone)
+		.map(|row| row.id.to_string());
+	let accounts = data
+		.accounts
+		.values()
+		.filter(|row| row.tombstone)
+		.map(|row| format!("account-{}", row.id));
+	categories.chain(groups).chain(accounts).collect()
+}
+
+fn has_emoji(data: &BudgetData) -> bool {
+	data.category_emoji
+		.iter()
+		.any(|(id, chosen)| chosen.emoji.is_some() && live_category(data, id).is_some())
+		|| identities(data).any(|shown| shown.emoji.is_some())
+}
+
+/// Bank logos and uploaded pictures.
+fn has_pictures(data: &BudgetData) -> bool {
+	identities(data).any(|shown| shown.logo.is_some() || shown.image.is_some())
+}
+
+/// In the order the list names them. Notes go last because their words have
+/// commas of their own.
+const CSV: [Part; 16] = [
+	Part::Rules,
+	Part::Bills,
+	Part::Goals,
+	Part::WhatIfs,
+	Part::Reports,
+	Part::Suggestions,
+	Part::Carryover,
+	Part::HeldMoney,
+	Part::SavingsAndDebtPaydown,
+	Part::TaxBuckets,
+	Part::AccountGroups,
+	Part::AccountTypes,
+	Part::LoanTerms,
+	Part::TagColors,
+	Part::EmojiAndPictures,
+	Part::Notes,
+];
+
+/// XL1 and XL8 already say budgets can't go, so what a budget month holds
+/// isn't named again.
+const YNAB_AND_OFX: [Part; 14] = [
+	Part::Rules,
+	Part::Bills,
+	Part::Goals,
+	Part::WhatIfs,
+	Part::Reports,
+	Part::Suggestions,
+	Part::SavingsAndDebtPaydown,
+	Part::TaxBuckets,
+	Part::AccountGroups,
+	Part::AccountTypes,
+	Part::LoanTerms,
+	Part::TagColors,
+	Part::EmojiAndPictures,
+	Part::Notes,
+];
+
+/// "a", "a and b", "a, b and c". A comma goes before the last "and" when an
+/// item has an "and" of its own.
+fn joined(items: &[String]) -> String {
+	match items {
+		[] => String::new(),
+		[only] => only.clone(),
+		[first @ .., last] => {
+			let comma = if items.iter().any(|item| item.contains(" and ")) {
+				","
+			} else {
+				""
+			};
+			format!("{}{comma} and {last}", first.join(", "))
+		}
+	}
+}
+
+fn counted(count: usize, one: &str, many: &str) -> Option<String> {
+	match count {
+		0 => None,
+		1 => Some(format!("1 {one}")),
+		_ => Some(format!("{count} {many}")),
+	}
+}
+
+/// "A CSV export leaves out rules and goals. It also leaves out tag colors.
+/// An Actual export doesn't." No word in it agrees with the number of things
+/// named, so one item reads as well as sixteen.
+fn left_out(data: &BudgetData, parts: &[Part], export: &str) -> Option<Loss> {
+	let (set_up, details): (Vec<Part>, Vec<Part>) = parts
+		.iter()
+		.copied()
+		.filter(|part| part.is_in(data))
+		.partition(|part| part.is_set_up());
+	let count = set_up.len() + details.len();
+	if count == 0 {
+		return None;
+	}
+	let mut lead = format!("{export} leaves out");
+	let mut sentences = Vec::new();
+	for group in [set_up, details].iter().filter(|group| !group.is_empty()) {
+		let words: Vec<String> = group
+			.iter()
+			.map(|part| part.words(data).to_owned())
+			.collect();
+		sentences.push(format!("{lead} {}.", joined(&words)));
+		lead = "It also leaves out".to_owned();
+	}
+	sentences.push("An Actual export doesn't.".to_owned());
+	Some(Loss::new(LossKind::LeftOut, count, sentences.join(" ")))
+}
+
+pub(crate) fn left_out_of_csv(data: &BudgetData) -> Option<Loss> {
+	left_out(data, &CSV, "A CSV export")
+}
+
+pub(crate) fn left_out_of_ynab(data: &BudgetData) -> Option<Loss> {
+	left_out(data, &YNAB_AND_OFX, "A YNAB export")
+}
+
+pub(crate) fn left_out_of_ofx(data: &BudgetData) -> Option<Loss> {
+	left_out(data, &YNAB_AND_OFX, "An OFX export")
+}
+
+/// "goal dates, icons, colors and history", or only those any goal has. A
+/// target alone isn't named, because Actual can show that one.
+fn goal_details(data: &BudgetData) -> Option<String> {
+	let details: Vec<String> = [
+		(goals(data).any(|goal| goal.target_date.is_some()), "dates"),
+		(goals(data).any(|goal| goal.icon.is_some()), "icons"),
+		(goals(data).any(|goal| goal.color.is_some()), "colors"),
+		(
+			goals(data).any(|goal| goal.reached_month.is_some() || goal.closed_month.is_some()),
+			"history",
+		),
+	]
+	.into_iter()
+	.filter(|(is_there, _)| *is_there)
+	.map(|(_, word)| word.to_owned())
+	.collect();
+	(!details.is_empty()).then(|| format!("goal {}", joined(&details)))
+}
+
+/// "bill names and icons", "bill names" or "bill icons".
+fn bill_details(data: &BudgetData) -> Option<&'static str> {
+	let metas = || {
+		data.schedule_meta
+			.iter()
+			.filter(|(id, _)| data.schedules.get(*id).is_some_and(|row| !row.tombstone))
+			.map(|(_, meta)| meta)
+	};
+	match (
+		metas().any(|meta| meta.display_name.is_some()),
+		metas().any(|meta| meta.icon.is_some()),
+	) {
+		(true, true) => Some("bill names and icons"),
+		(true, false) => Some("bill names"),
+		(false, true) => Some("bill icons"),
+		(false, false) => None,
+	}
+}
+
+/// Emoji and bank logos. Uploaded pictures are counted with what goes along.
+fn marks(data: &BudgetData) -> Option<&'static str> {
+	let logos = identities(data).any(|shown| shown.logo.is_some());
+	match (has_emoji(data), logos) {
+		(true, true) => Some("emoji and bank logos"),
+		(true, false) => Some("emoji"),
+		(false, true) => Some("bank logos"),
+		(false, false) => None,
+	}
+}
+
+/// Goals come first because their words have commas of their own.
+fn unseen_in_actual(data: &BudgetData) -> Vec<String> {
+	let part = |part: Part| part.is_in(data).then(|| part.words(data).to_owned());
+	[
+		goal_details(data),
+		part(Part::TaxBuckets),
+		part(Part::SavingsAndDebtPaydown),
+		part(Part::LoanTerms),
+		part(Part::AccountTypes),
+		part(Part::WhatIfs),
+		bill_details(data).map(str::to_owned),
+		marks(data).map(str::to_owned),
+		data.settings
+			.contains_key(&SettingKey::EntityName)
+			.then(|| "the name on your statements".to_owned()),
+	]
+	.into_iter()
+	.flatten()
+	.collect()
+}
+
+fn worth_knowing(data: &BudgetData) -> Vec<String> {
+	let pictures = data
+		.account_identities
+		.values()
+		.filter(|shown| shown.image.is_some())
+		.count();
+	let has_mappings = data
+		.settings
+		.get(&SettingKey::CsvMappings)
+		.is_some_and(|stored| stored.trim() != "[]");
+	[
+		counted(
+			data.ai_proposals.len(),
+			"suggestion from your AI app",
+			"suggestions from your AI app",
+		),
+		counted(pictures, "picture you uploaded", "pictures you uploaded"),
+		has_mappings.then(|| "your saved CSV mappings".to_owned()),
+		(!data.migration_applied.is_empty())
+			.then(|| "the earlier versions that Revert Upgrade can put back".to_owned()),
+	]
+	.into_iter()
+	.flatten()
+	.collect()
+}
+
+/// EXA-13: what to know before an Actual export is saved. Everything the core
+/// stores is in the file, so these lines say what Actual won't show, what goes
+/// along to whoever gets the file, and what never left this Mac. The core
+/// can't see statement pages, so the app says whether there are any. Like the
+/// lists above, no word agrees with the number of things named.
+pub fn actual_export_review(data: &BudgetData, has_statement_pages: bool) -> Vec<Loss> {
+	let unseen = unseen_in_actual(data);
+	let shared = worth_knowing(data);
+	let mut lines = Vec::new();
+	if !unseen.is_empty() {
+		lines.push(Loss::new(
+			LossKind::NotShownInActual,
+			unseen.len(),
+			format!(
+				"Actual has no place to show {}. All of it stays in the file and comes back when you import it into Veritas.",
+				joined(&unseen)
+			),
+		));
+	}
+	if !shared.is_empty() {
+		lines.push(Loss::new(
+			LossKind::GoesAlong,
+			shared.len(),
+			format!(
+				"Anyone you give this file to also gets {}. If your Actual syncs to a server, importing the file sends it there too.",
+				joined(&shared)
+			),
+		));
+	}
+	if has_statement_pages {
+		lines.push(Loss::new(
+			LossKind::StaysOnThisMac,
+			1,
+			"Your statement packets and Veritas settings stay on this Mac and aren't in the file.",
+		));
+	}
+	lines
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn list(items: &[&str]) -> String {
+		joined(
+			&items
+				.iter()
+				.map(|item| (*item).to_owned())
+				.collect::<Vec<_>>(),
+		)
+	}
+
+	#[test]
+	fn a_list_reads_as_a_sentence() {
+		assert_eq!(list(&["rules"]), "rules");
+		assert_eq!(list(&["rules", "goals"]), "rules and goals");
+		assert_eq!(
+			list(&["rules", "goals", "reports"]),
+			"rules, goals and reports"
+		);
+		assert_eq!(
+			list(&["rules", "bills and paychecks", "goals"]),
+			"rules, bills and paychecks, and goals"
+		);
+	}
+}

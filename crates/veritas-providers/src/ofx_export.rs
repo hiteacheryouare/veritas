@@ -6,6 +6,7 @@ use std::io::Write;
 use veritas_domain::{BudgetData, CivilDate, CoreError, sha256_hex};
 use zip::write::SimpleFileOptions;
 
+use crate::contents::left_out_of_ofx;
 use crate::export_common::{
 	AccountRows, Collected, UtcInstant, collect, file_stems, shared_losses, signed_text,
 };
@@ -283,6 +284,7 @@ impl ExportProvider for OfxExport {
 			1,
 			"Categories, splits and budgets can't go into an OFX file. Reconciled and cleared state and transfer links can't either.",
 		));
+		losses.extend(left_out_of_ofx(data));
 		losses.extend(xl10);
 		losses.extend(xl11);
 
