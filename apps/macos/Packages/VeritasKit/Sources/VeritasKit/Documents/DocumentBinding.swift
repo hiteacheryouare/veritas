@@ -30,7 +30,10 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// A security-scoped, app-scope bookmark to the document.
 	public var bookmark: Data
 	/// Where the document was when the bookmark was last made.
-	public var documentPath: String
+	public private(set) var documentPath: String
+	/// Where this Mac's settings for the budget are still kept, once its file
+	/// moved and until a window has taken them along. `nil` at `documentPath`.
+	public private(set) var settingsPath: String?
 	/// The generation the working copy last saved or loaded. `nil` until a
 	/// new budget's first save.
 	public var lastGeneration: String?
@@ -82,6 +85,18 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	}
 
 	public var documentURL: URL { URL(filePath: documentPath) }
+	public var settingsURL: URL { URL(filePath: settingsPath ?? documentPath) }
+
+	public mutating func moved(to url: URL) {
+		let path = url.path(percentEncoded: false)
+		if path != documentPath { settingsPath = settingsPath ?? documentPath }
+		documentPath = path
+	}
+
+	public mutating func settingsFollowed(to url: URL) {
+		let path = url.path(percentEncoded: false)
+		settingsPath = path == documentPath ? nil : path
+	}
 
 	/// The working copy may hold commits the file lacks: it wasn't closed with
 	/// every commit saved, or saving to the file was stopped.
@@ -346,7 +361,8 @@ public enum DocumentError: Error, Equatable, Sendable {
 	case refused(String)
 	/// The file is a Finder copy or restored backup of a budget this Mac
 	/// already has. Opening it again with `asCopy` makes it a separate budget.
-	case copyOf(name: String)
+	/// `settings` is where the original's settings on this Mac are kept.
+	case copyOf(name: String, settings: URL)
 	/// Another Mac's lease says it has the file open. Opening again with
 	/// `.readOnly` or `.anyway` goes ahead.
 	case leasedElsewhere(device: String, since: Date)
@@ -361,7 +377,7 @@ public enum DocumentError: Error, Equatable, Sendable {
 	public var message: String {
 		switch self {
 		case .io(let message), .refused(let message): message
-		case .copyOf(let name): DocumentWords.copyPrompt(name)
+		case .copyOf(let name, _): DocumentWords.copyPrompt(name)
 		case .leasedElsewhere(let device, let since): DocumentWords.leasePrompt(device: device, since: since)
 		case .folderMismatch(let name): DocumentWords.folderMismatch(name)
 		case .folderNeeded(let name): DocumentWords.renameFolderMessage(name)

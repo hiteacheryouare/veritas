@@ -284,10 +284,10 @@ struct CoreBudgetLibraryTests {
 		let copy = document("Household copy")
 		try FileManager.default.copyItem(at: original, to: copy)
 
-		await #expect(throws: DocumentError.copyOf(name: "Household")) {
+		await #expect {
 			_ = try await library.open(document: copy)
-		}
-		#expect(DocumentError.copyOf(name: "Household").message == "This is a copy of Household, so it opens as a separate budget.")
+		} throws: { $0.isCopy(of: "Household") }
+		#expect(DocumentError.copyOf(name: "Household", settings: original).message == "This is a copy of Household, so it opens as a separate budget.")
 		let separate = try await library.openCopy(document: copy)
 		await separate.close()
 		let copied = try header(of: copy)

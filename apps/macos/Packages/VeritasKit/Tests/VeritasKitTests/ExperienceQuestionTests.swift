@@ -112,7 +112,7 @@ struct ExperienceQuestionTests {
 	@Test func retryingAFailedCopyOrAnOpenAnywayAsks() async throws {
 		let document = URL(filePath: "/tmp/budgets/Household.veritas")
 		let ways: [(String, (WorkspaceModel) async -> Void)] = [
-			("as a copy", { await $0.openAsCopy(PendingCopy(document: document, original: "Household")) }),
+			("as a copy", { await $0.openAsCopy(PendingCopy(document: document, original: "Household", settings: document)) }),
 			("anyway", { await $0.openLeased(PendingLease(document: document, device: "Other Mac", since: .now), mode: .anyway) })
 		]
 		for (name, open) in ways {
@@ -255,7 +255,7 @@ struct ExperienceQuestionTests {
 		Way(entry: "openOther") { await $0.openOther() },
 		Way(entry: "openListedBudget") { await $0.openListedBudget(try recent(in: $0)) },
 		Way(entry: "switchTo") { await $0.switchTo(try recent(in: $0)) },
-		Way(entry: "openAsCopy") { await $0.openAsCopy(PendingCopy(document: other, original: "Household")) },
+		Way(entry: "openAsCopy") { await $0.openAsCopy(PendingCopy(document: other, original: "Household", settings: other)) },
 		Way(entry: "openLeased") { await $0.openLeased(PendingLease(document: other, device: "Other Mac", since: .now), mode: .anyway) },
 		Way(entry: "importActualZip") { await $0.importActualZip(URL(filePath: "/tmp/Second.zip")) },
 		Way(entry: "reviewYnabFiles") { $0.reviewYnabFiles([YnabFile(name: "Register.csv", bytes: Data())]) },

@@ -147,6 +147,14 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		try await setBudgetName(name)
 	}
 
+	func settingsLocation() async -> URL? {
+		await link.value?.saver.binding.settingsURL
+	}
+
+	func settingsFollowed(to document: URL) async {
+		await link.value?.saver.settingsFollowed(to: document)
+	}
+
 	var document: DocumentLink? { link.value }
 
 	func documentHeader() async throws -> DocumentHeader {

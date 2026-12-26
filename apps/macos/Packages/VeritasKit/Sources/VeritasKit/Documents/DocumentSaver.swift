@@ -134,11 +134,17 @@ public actor DocumentSaver {
 			if let fresh = try? files.bookmark(for: resolved.url) {
 				binding.bookmark = fresh
 			}
-			binding.documentPath = resolved.url.path(percentEncoded: false)
+			binding.moved(to: resolved.url)
 			try? persist()
 		}
 		hold(resolved.url)
 		return resolved.url
+	}
+
+	/// The window moved this Mac's settings for the budget to `url`.
+	public func settingsFollowed(to url: URL) {
+		binding.settingsFollowed(to: url)
+		try? persist()
 	}
 
 	private func hold(_ url: URL) {
@@ -359,7 +365,7 @@ public actor DocumentSaver {
 	}
 
 	private func point(at url: URL) {
-		binding.documentPath = url.path(percentEncoded: false)
+		binding.moved(to: url)
 		if let fresh = try? files.bookmark(for: url) { binding.bookmark = fresh }
 		try? persist()
 		hold(url)
@@ -499,7 +505,7 @@ public actor DocumentSaver {
 		if let fresh = try? files.bookmark(for: url) {
 			binding.bookmark = fresh
 		}
-		binding.documentPath = url.path(percentEncoded: false)
+		binding.moved(to: url)
 		movedTo = nil
 		movedOver = nil
 		try persist()

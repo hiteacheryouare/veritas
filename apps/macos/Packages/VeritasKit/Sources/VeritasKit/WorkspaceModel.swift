@@ -19,6 +19,8 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 	public let document: URL
 	/// The budget it's a copy of.
 	public let original: String
+	/// Where the original's settings on this Mac are kept.
+	public let settings: URL
 
 	public var id: URL { document }
 	public var message: String { DocumentWords.copyPrompt(original) }
@@ -278,6 +280,9 @@ public final class WorkspaceModel {
 	/// A file from Finder that came while onboarding or the lesson covered the window.
 	@ObservationIgnored private var documentWaiting: URL?
 	@ObservationIgnored private let localSettings: any LocalBudgetSettings
+	/// The path `localSettings` keeps the open budget's settings under. It
+	/// follows the budget's file, never ahead of the settings themselves.
+	@ObservationIgnored private var settingsDocument: URL?
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
 	/// Observed: `canEditDashboards` and `canPlanTransfers` read it.
 	private(set) var session: (any BudgetSession)?
@@ -476,7 +481,7 @@ public final class WorkspaceModel {
 		if phase == .open { await closeBudget() }
 		askExperience(whileBringing: DocumentNames.name(of: copy.document))
 		recents.hold(copy.document)
-		let opened = await open(during: .open, then: { [weak self] in await self?.endBringing(copy.document, opened: true) }) {
+		let opened = await open(during: .open, settings: .copied(from: copy.settings), then: { [weak self] in await self?.endBringing(copy.document, opened: true) }) {
 			try await library.openCopy(document: copy.document)
 		}
 		recents.release(copy.document)
@@ -529,7 +534,7 @@ public final class WorkspaceModel {
 		if resolution.session !== session {
 			// The library closed this session already.
 			self.session = nil
-			await open(during: .open) { resolution.session }
+			await open(during: .open, settings: settingsDocument.map { .moved(from: $0) }) { resolution.session }
 		} else {
 			await refresh()
 		}
@@ -679,6 +684,8 @@ public final class WorkspaceModel {
 		isRenamingBudget = false
 		guard canRenameBudget, let session, let old = overview?.document else { return false }
 		guard DocumentNames.renameTarget(name) != overview?.name else { return true }
+		// A budget that had this name may have been moved in Finder since: its settings leave first.
+		await followMovedBudgets()
 		let renamed: URL
 		let unfinished: DocumentError?
 		do {
@@ -698,10 +705,25 @@ public final class WorkspaceModel {
 			present(error)
 			return false
 		}
-		recents.moved(from: old, to: renamed, name: DocumentNames.name(of: renamed))
-		held = renamed
+		if follow(to: renamed) { await session.settingsFollowed(to: renamed) }
 		await refresh()
 		if let unfinished { present(unfinished) }
+		return true
+	}
+
+	private func followMovedBudgets() async {
+		await library.followMoves { [localSettings] in localSettings.moved($0) }
+	}
+
+	/// The open budget's file is at `document` now: its settings, its place in
+	/// the recent list and this window's hold go there with it. `false` when they were there already.
+	private func follow(to document: URL) -> Bool {
+		guard let old = settingsDocument, BudgetMove(from: old, to: document).changesPath else { return false }
+		localSettings.moved(from: old, to: document)
+		settingsDocument = document
+		settings?.moved(to: document)
+		recents.moved(from: old, to: document, name: DocumentNames.name(of: document))
+		held = document
 		return true
 	}
 
@@ -722,7 +744,7 @@ public final class WorkspaceModel {
 	}
 
 	func savePins() {
-		guard let document = overview?.document else { return }
+		guard let document = settingsDocument else { return }
 		localSettings.setPins(pins, for: document)
 	}
 
@@ -1203,12 +1225,12 @@ public final class WorkspaceModel {
 		// The pairs are only ever offered now, so a waiting file opens after them.
 		defer { if ynabPairs == nil { openWaitingDocument() } }
 		hints?.hasSeenOnboarding = true
-		guard outcome != .dismissed, let document = overview?.document else {
+		guard outcome != .dismissed, overview != nil else {
 			heldYnabPairs = nil
 			return
 		}
 		if outcome != .brought {
-			setSetupPending(outcome == .setUpLater, for: document)
+			setSetupPending(outcome == .setUpLater)
 			go(to: .screen(.budget))
 		}
 		guard documentWaiting == nil || heldYnabPairs != nil else { return }
@@ -1219,20 +1241,21 @@ public final class WorkspaceModel {
 		}
 	}
 
-	private func setSetupPending(_ pending: Bool, for document: URL) {
+	private func setSetupPending(_ pending: Bool) {
+		guard let document = settingsDocument else { return }
 		localSettings.setSetupPending(pending, for: document)
 		isSetupPending = pending
 	}
 
 	/// The Budget screen found nothing left to assign, so the offer goes away.
 	public func setupFinished() {
-		guard isSetupPending, let document = overview?.document else { return }
-		setSetupPending(false, for: document)
+		guard isSetupPending else { return }
+		setSetupPending(false)
 	}
 
 	/// Sends the open budget to the Trash and closes it, for an import the person turned down.
 	public func discardOpenBudget() async {
-		guard let document = overview?.document else { return }
+		guard let document = overview?.document, let kept = settingsDocument else { return }
 		await closeBudget()
 		do {
 			try await library.trashBudget(document: document)
@@ -1241,7 +1264,7 @@ public final class WorkspaceModel {
 			return
 		}
 		recents.remove(document)
-		localSettings.forget(document)
+		localSettings.forget(kept)
 	}
 
 	/// A retry saves to the same file, so it never makes a second budget.
@@ -1544,12 +1567,12 @@ public final class WorkspaceModel {
 
 	/// The packet laid out for a statement year in this budget, kept on this Mac.
 	public func statementPacket(year: Int) -> StatementPacket? {
-		overview.flatMap { localSettings.statementPacket(for: $0.document, year: year) }
+		settingsDocument.flatMap { localSettings.statementPacket(for: $0, year: year) }
 	}
 
 	public func saveStatementPacket(_ packet: StatementPacket, year: Int) {
-		guard let overview else { return }
-		localSettings.setStatementPacket(packet, for: overview.document, year: year)
+		guard let document = settingsDocument else { return }
+		localSettings.setStatementPacket(packet, for: document, year: year)
 	}
 
 	/// Runs one command. Errors are shown here; `false` means nothing changed.
@@ -1871,6 +1894,7 @@ public final class WorkspaceModel {
 		session = nil
 		await closing?.close()
 		overview = nil
+		settingsDocument = nil
 		readOnly = nil
 		canExport = false
 		settings = nil
@@ -1953,7 +1977,12 @@ public final class WorkspaceModel {
 				await Self.$insideRefresh.withValue(true) { await reloadChangedDocument() }
 				return
 			}
+			guard self.session === session else { return }
+			// A budget in the Trash keeps its settings where they were, for when it's put back.
+			var followed = false
+			if case .inTrash? = overview.documentNotice {} else { followed = follow(to: overview.document) }
 			apply(overview)
+			if followed { await session.settingsFollowed(to: overview.document) }
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
@@ -2188,18 +2217,18 @@ public final class WorkspaceModel {
 
 	public func setCollapsedGroups(_ groups: Set<String>) {
 		collapsedGroups = groups
-		if let document = overview?.document {
+		if let document = settingsDocument {
 			localSettings.setCollapsedGroups(groups, for: document)
 		}
 	}
 
 	public func registerColumnWidths(_ scope: RegisterScope) -> RegisterColumnWidths {
-		guard let document = overview?.document else { return RegisterColumnWidths() }
+		guard let document = settingsDocument else { return RegisterColumnWidths() }
 		return localSettings.registerColumnWidths(for: document, register: scope.settingsKey)
 	}
 
 	public func rememberRegisterColumnWidths(_ widths: RegisterColumnWidths, for scope: RegisterScope) {
-		guard let document = overview?.document else { return }
+		guard let document = settingsDocument else { return }
 		localSettings.setRegisterColumnWidths(widths, for: document, register: scope.settingsKey)
 	}
 
@@ -2218,12 +2247,20 @@ public final class WorkspaceModel {
 		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 	}
 
+	/// Where the settings of a budget being opened come from, when its file isn't where they're kept.
+	private enum SettingsOrigin {
+		/// The kept version of a conflict is another file, and the budget goes on there.
+		case moved(from: URL)
+		case copied(from: URL)
+	}
+
 	/// `copying` is the file being opened: one that turns out to be a copy
 	/// of a budget this Mac has asks first instead of failing.
 	@discardableResult
 	private func open(
 		during operation: Operation,
 		copying document: URL? = nil,
+		settings origin: SettingsOrigin? = nil,
 		then: (@MainActor () async -> Void)? = nil,
 		_ opening: @escaping @MainActor () async throws -> any BudgetSession
 	) async -> Bool {
@@ -2235,6 +2272,7 @@ public final class WorkspaceModel {
 		// An offer queued for the budget this replaces never shows over the next.
 		upgradeOfferPending = false
 		heldYnabPairs = nil
+		await followMovedBudgets()
 		do {
 			let opened = try await opening()
 			let overview: BudgetOverview
@@ -2252,6 +2290,15 @@ public final class WorkspaceModel {
 				await opened.close()
 				throw error
 			}
+			switch origin {
+			case .moved(let from)?: localSettings.moved(from: from, to: overview.document)
+			case .copied(let from)?: localSettings.copied(from: from, to: overview.document)
+			case nil: break
+			}
+			if let kept = await opened.settingsLocation(), BudgetMove(from: kept, to: overview.document).changesPath {
+				localSettings.moved(from: kept, to: overview.document)
+				await opened.settingsFollowed(to: overview.document)
+			}
 			// The core forgets retention between opens. It's handed over before
 			// anything can reach the session, so no prune uses the default.
 			if let kept = localSettings.snapshotRetention(for: overview.document) {
@@ -2268,6 +2315,7 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			settingsDocument = overview.document
 			if overview.document != previousDocument {
 				backHistory = []
 				forwardHistory = []
@@ -2303,8 +2351,8 @@ public final class WorkspaceModel {
 			return true
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
-			if let document, case DocumentError.copyOf(let original) = error {
-				pendingCopy = PendingCopy(document: document, original: original)
+			if let document, case DocumentError.copyOf(let original, let settings) = error {
+				pendingCopy = PendingCopy(document: document, original: original, settings: settings)
 				return false
 			}
 			if let document, case DocumentError.leasedElsewhere(let device, let since) = error {
@@ -2313,7 +2361,7 @@ public final class WorkspaceModel {
 			}
 			present(error, during: operation) { [weak self] in
 				guard let self else { return }
-				if await self.open(during: operation, copying: document, then: then, opening) {
+				if await self.open(during: operation, copying: document, settings: origin, then: then, opening) {
 					await then?()
 				} else {
 					self.isLookingForYnabPairs = false

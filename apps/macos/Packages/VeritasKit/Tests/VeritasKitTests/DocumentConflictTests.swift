@@ -425,9 +425,9 @@ struct DocumentConflictTests {
 
 		let restored = document("Household (restored)")
 		try FileManager.default.copyItem(at: backupCopy(on: "2026-12-14"), to: restored)
-		await #expect(throws: DocumentError.copyOf(name: "Household")) {
+		await #expect {
 			_ = try await library.open(document: restored)
-		}
+		} throws: { $0.isCopy(of: "Household") }
 		let copy = try await library.openCopy(document: restored)
 		let inTheBackup = try await accounts(copy)
 		#expect(inTheBackup.contains("Typed during the conflict") && !inTheBackup.contains("After the choice"))
@@ -1977,6 +1977,29 @@ struct DocumentConflictTests {
 		#expect(kept.contains("Holiday") && !kept.contains("From the other Mac"), "this Mac's version, saved where it always was")
 	}
 
+	@MainActor
+	@Test func keepingACopyMadeElsewhereKeepsThisMacsSettings() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let original = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: original)).close()
+		let settings = InMemoryBudgetSettings()
+		let model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(original)
+		settings.setPins([.goal(id: "g")], for: try #require(model.overview?.document))
+		await model.closeBudget()
+		let copy = try await otherMacsCopy(of: original, named: "Household 2")
+
+		await model.openDocument(copy)
+		try #require(model.conflict != nil)
+		await model.keep(.other)
+
+		#expect(model.alert == nil && model.conflict == nil)
+		let kept = try #require(model.overview?.document)
+		#expect(settings.pins(for: kept) == [.goal(id: "g")] && model.pins == [.goal(id: "g")], "kept at \(kept.lastPathComponent)")
+		#expect(try await accounts(try #require(model.session)).contains("From the other Mac"))
+		await model.closeBudget()
+	}
+
 	@Test func whenTheBudgetsOwnFileIsDeletedDuringAConflictKeepingThisMacsLosesNothing() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
@@ -2015,8 +2038,10 @@ struct DocumentConflictTests {
 		await mine.close()
 		try theirs.write(to: file)
 		let panels = ScratchPanels(folder: documents)
-		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
+		let settings = InMemoryBudgetSettings()
+		let model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: panels)
 		await model.openDocument(file)
+		settings.setPins([.goal(id: "g")], for: try #require(model.overview?.document))
 		#expect(model.conflict != nil)
 		try FileManager.default.removeItem(at: trip)
 
@@ -2038,6 +2063,7 @@ struct DocumentConflictTests {
 		#expect(model.overview?.documentNotice == nil)
 		#expect(model.folderWatchState == .declined, "the menu item reads the folder the budget is in now")
 		#expect(model.alert == nil)
+		#expect(settings.pins(for: try #require(model.overview?.document)) == [.goal(id: "g")], "it's the same budget, so its settings go with it")
 		try await add("Holiday", to: try #require(model.session))
 		await model.closeBudget()
 		#expect(bindings.allSatisfy { $0.closedCleanly })

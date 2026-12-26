@@ -42,12 +42,12 @@ struct BudgetRenameTests {
 	)
 
 	/// A window on `name`, with Household and Cabin both in the recent list.
-	private func openWindow(on name: String, recents: RecentBudgets) async throws -> WorkspaceModel {
+	private func openWindow(on name: String, recents: RecentBudgets, settings: InMemoryBudgetSettings = InMemoryBudgetSettings()) async throws -> WorkspaceModel {
 		for other in ["Cabin", name] {
 			await (try await library.createBudget(Self.household, saveAs: document(other))).close()
 			recents.opened(name: other, document: document(other))
 		}
-		let model = WorkspaceModel(library: library, recents: recents, format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: document(name)), bridgeRoot: nil)
+		let model = WorkspaceModel(library: library, localSettings: settings, recents: recents, format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: document(name)), bridgeRoot: nil)
 		await model.openOther()
 		try #require(model.phase == .open)
 		return model
@@ -149,5 +149,212 @@ struct BudgetRenameTests {
 		#expect(Set(files.map { $0.prefix(10) }) == ["2026-12-14", "2026-12-15"], "the earlier day's backups were kept: \(files)")
 		#expect(files.allSatisfy { $0.dropFirst(11).hasPrefix("Our money.") }, "and renamed with the budget: \(files)")
 		await model.closeBudget()
+	}
+
+	/// Every setting this Mac keeps for one budget, each set to something that isn't its default.
+	private func customize(_ settings: InMemoryBudgetSettings, for budget: URL, folder: URL) throws {
+		try settings.rememberBackupFolder(folder, for: budget)
+		settings.setBackupSchedule(.weekly, for: budget)
+		settings.setSnapshotRetention(Retention(hourly: 6, daily: 5, monthly: 4, operationDays: 3), for: budget)
+		settings.setPins([.goal(id: "g")], for: budget)
+		settings.setCollapsedGroups(["housing"], for: budget)
+		settings.setSetupPending(true, for: budget)
+		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["amount": 140]), for: budget, register: "all")
+		var packet = StatementPacket.standard()
+		packet.addPreface()
+		settings.setStatementPacket(packet, for: budget, year: 2026)
+	}
+
+	private func expectCustomized(_ settings: InMemoryBudgetSettings, for budget: URL, folder: URL, _ comment: Comment) {
+		#expect(settings.ownBackupFolder(for: budget) == folder, comment)
+		#expect(settings.backupSchedule(for: budget) == .weekly, comment)
+		#expect(settings.snapshotRetention(for: budget)?.hourly == 6, comment)
+		#expect(settings.pins(for: budget) == [.goal(id: "g")], comment)
+		#expect(settings.collapsedGroups(for: budget) == ["housing"], comment)
+		#expect(settings.isSetupPending(for: budget), comment)
+		#expect(settings.registerColumnWidths(for: budget, register: "all").fixed == ["amount": 140], comment)
+		#expect(settings.statementPacket(for: budget, year: 2026) != nil, comment)
+	}
+
+	@Test func aRenamedBudgetKeepsItsSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		let model = try await openWindow(on: "Household", recents: RecentBudgets(defaults: defaults), settings: settings)
+		try customize(settings, for: try #require(model.overview?.document), folder: scratch)
+
+		#expect(await model.renameBudget(to: "Our money"))
+
+		expectCustomized(settings, for: try #require(model.overview?.document), folder: scratch, "after the rename")
+		await model.closeBudget()
+	}
+
+	private func window(on name: String, settings: InMemoryBudgetSettings) async throws -> WorkspaceModel {
+		let model = WorkspaceModel(library: library, localSettings: settings, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: document(name)), bridgeRoot: nil)
+		await model.openOther()
+		return model
+	}
+
+	private func path(of model: WorkspaceModel) throws -> URL {
+		try #require(model.overview?.document)
+	}
+
+	@Test func whateverABudgetThatUsedToBeThereLeftIsReplaced() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		let model = try await openWindow(on: "Household", recents: RecentBudgets(defaults: defaults), settings: settings)
+		settings.setPins([.goal(id: "mine")], for: try path(of: model))
+		let taken = try path(of: model).deletingLastPathComponent().appending(path: "Our money.veritas")
+		try customize(settings, for: taken, folder: scratch)
+
+		#expect(await model.renameBudget(to: "Our money"))
+
+		#expect(settings.pins(for: taken) == [.goal(id: "mine")])
+		#expect(settings.backupSchedule(for: taken) == .daily, "backups another budget turned down don't stay turned down for this one")
+		#expect(settings.statementPacket(for: taken, year: 2026) == nil)
+		await model.closeBudget()
+	}
+
+	@Test func whatsChangedAfterTheRenameIsKeptUnderTheNewNameToo() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		let model = try await openWindow(on: "Household", recents: RecentBudgets(defaults: defaults), settings: settings)
+		let old = try path(of: model)
+		#expect(await model.renameBudget(to: "Our money"))
+
+		model.settings?.setSchedule(.off)
+		model.setCollapsedGroups(["fun"])
+		model.saveStatementPacket(StatementPacket.standard(), year: 2025)
+
+		let new = try path(of: model)
+		#expect(settings.backupSchedule(for: new) == .off && settings.backupSchedule(for: old) == .daily)
+		#expect(settings.collapsedGroups(for: new) == ["fun"] && settings.collapsedGroups(for: old).isEmpty)
+		#expect(settings.statementPacket(for: new, year: 2025) != nil && settings.statementPacket(for: old, year: 2025) == nil)
+		await model.closeBudget()
+	}
+
+	@Test func aFileMovedInFinderWhileItsOpenKeepsItsSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		let recents = RecentBudgets(defaults: defaults)
+		let model = try await openWindow(on: "Household", recents: recents, settings: settings)
+		try customize(settings, for: try path(of: model), folder: scratch)
+		let folder = documents.appending(path: "Money", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		let moved = folder.appending(path: "Our money.veritas")
+		try FileManager.default.moveItem(at: document("Household"), to: moved)
+
+		_ = try await model.session?.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		_ = await (model.session as? CoreBudgetSession)?.saveDocument()
+		await model.refresh()
+
+		#expect(try path(of: model).lastPathComponent == "Our money.veritas")
+		expectCustomized(settings, for: try path(of: model), folder: scratch, "after the move")
+		#expect(recents.entries.map(\.document.lastPathComponent) == ["Our money.veritas", "Cabin.veritas"])
+		await model.closeBudget()
+		#expect(!recents.isHeld(moved), "closing the window lets the file go")
+	}
+
+	@Test func aFileMovedAndClosedBeforeTheWindowNoticedKeepsItsSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		let model = try await openWindow(on: "Household", recents: RecentBudgets(defaults: defaults), settings: settings)
+		try customize(settings, for: try path(of: model), folder: scratch)
+		_ = try await model.session?.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		try FileManager.default.moveItem(at: document("Household"), to: document("Our money"))
+		await model.closeBudget()
+
+		let again = try await window(on: "Our money", settings: settings)
+		#expect(again.phase == .open)
+		expectCustomized(settings, for: try path(of: again), folder: scratch, "in the next window")
+		#expect(again.pins == [.goal(id: "g")] && again.isSetupPending)
+		await again.closeBudget()
+	}
+
+	@Test func aFileRenamedInFinderWhileItsClosedKeepsItsSettingsAndOnlyMovesThemOnce() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		let model = try await openWindow(on: "Household", recents: RecentBudgets(defaults: defaults), settings: settings)
+		try customize(settings, for: try path(of: model), folder: scratch)
+		await model.closeBudget()
+		try FileManager.default.moveItem(at: document("Household"), to: document("Our money"))
+
+		for time in ["first", "second"] {
+			let again = try await window(on: "Our money", settings: settings)
+			#expect(again.phase == .open)
+			expectCustomized(settings, for: try path(of: again), folder: scratch, "the \(time) time it's opened")
+			await again.closeBudget()
+		}
+	}
+
+	@Test func twoBudgetsThatTradeNamesInFinderEachKeepTheirOwnSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		for (name, pin) in [("Household", "h"), ("Cabin", "c")] {
+			await (try await library.createBudget(Self.household, saveAs: document(name))).close()
+			let model = try await window(on: name, settings: settings)
+			settings.setPins([.goal(id: pin)], for: try path(of: model))
+			await model.closeBudget()
+		}
+		// Year's end: Household becomes last year's file, and Cabin takes its name.
+		try FileManager.default.moveItem(at: document("Household"), to: document("Household 2026"))
+		try FileManager.default.moveItem(at: document("Cabin"), to: document("Household"))
+
+		let cabin = try await window(on: "Household", settings: settings)
+		#expect(cabin.phase == .open && cabin.pins == [.goal(id: "c")], "\(String(describing: cabin.alert)) \(String(describing: cabin.pendingCopy))")
+		await cabin.closeBudget()
+		let household = try await window(on: "Household 2026", settings: settings)
+		#expect(household.conflict == nil, "the other budget under its old name isn't another version of it")
+		#expect(try path(of: household).lastPathComponent == "Household 2026.veritas")
+		#expect(household.phase == .open && household.pins == [.goal(id: "h")], "\(String(describing: household.alert)) \(String(describing: household.pendingCopy))")
+		await household.closeBudget()
+	}
+
+	@Test func takingANameAnotherBudgetHadInFinderLeavesThatBudgetsSettingsAlone() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		for (name, pin) in [("Household", "h"), ("Cabin", "c")] {
+			await (try await library.createBudget(Self.household, saveAs: document(name))).close()
+			let model = try await window(on: name, settings: settings)
+			settings.setPins([.goal(id: pin)], for: try path(of: model))
+			await model.closeBudget()
+		}
+		try FileManager.default.moveItem(at: document("Household"), to: document("Household 2026"))
+
+		let cabin = try await window(on: "Cabin", settings: settings)
+		#expect(await cabin.renameBudget(to: "Household"))
+		#expect(settings.pins(for: try path(of: cabin)) == [.goal(id: "c")])
+		await cabin.closeBudget()
+
+		let household = try await window(on: "Household 2026", settings: settings)
+		#expect(household.pins == [.goal(id: "h")])
+		await household.closeBudget()
+	}
+
+	@Test func aCopyTakesTheStatementPagesAndLayoutButItsOwnBackups() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		let model = try await openWindow(on: "Household", recents: RecentBudgets(defaults: defaults), settings: settings)
+		let original = try path(of: model)
+		try customize(settings, for: original, folder: scratch)
+		await model.closeBudget()
+		try FileManager.default.copyItem(at: document("Household"), to: document("Household copy"))
+
+		let window = try await window(on: "Household copy", settings: settings)
+		await window.openAsCopy(try #require(window.pendingCopy))
+
+		let copy = try path(of: window)
+		#expect(window.pins == [.goal(id: "g")] && window.collapsedGroups == ["housing"])
+		#expect(settings.statementPacket(for: copy, year: 2026) == settings.statementPacket(for: original, year: 2026))
+		#expect(settings.registerColumnWidths(for: copy, register: "all").fixed == ["amount": 140])
+		#expect(settings.backupSchedule(for: copy) == .daily && settings.ownBackupFolder(for: copy) == nil)
+		#expect(settings.snapshotRetention(for: copy) == nil && !settings.isSetupPending(for: copy))
+		expectCustomized(settings, for: original, folder: scratch, "the original's are its own")
+		await window.closeBudget()
+	}
+}
+
+extension Error {
+	func isCopy(of name: String) -> Bool {
+		if case .copyOf(name, _)? = self as? DocumentError { true } else { false }
 	}
 }

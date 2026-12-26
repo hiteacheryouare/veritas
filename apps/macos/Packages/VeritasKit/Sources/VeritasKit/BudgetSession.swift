@@ -195,6 +195,11 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// Calls `noticed` when the window's notice may have changed with no
 	/// commit: a save's outcome, or something found about the file.
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async
+	/// Where this Mac's settings for the budget are kept, which is behind its
+	/// file after a move. `nil` when this window doesn't keep track of the file.
+	func settingsLocation() async -> URL?
+	/// This Mac's settings for the budget are under `document` now, where its file moved to.
+	func settingsFollowed(to document: URL) async
 	func close() async
 
 	func backupStatus() async throws -> BackupStatus
@@ -481,6 +486,9 @@ public protocol BudgetLibrary: Sendable {
 	/// What a YNAB export would become, under the choices so far. There is no budget yet, so this isn't a session call.
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview
 	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession
+	/// Hands over every budget whose file moved while no window had it open,
+	/// all together, so two budgets that swapped names swap settings too.
+	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async
 	/// Saves every working copy a crash left with unsaved commits, before
 	/// any window opens one.
 	func recoverUnsavedWork() async
@@ -534,6 +542,8 @@ public extension BudgetLibrary {
 	/// A library with no working copies of its own lists none.
 	func storedBudgets() async -> [StoredBudget] { [] }
 
+	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async {}
+
 	func removeFromThisMac(id: String) async throws {
 		throw FfiError.Io(message: "This library can't remove working copies.")
 	}
@@ -581,6 +591,8 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	func settingsLocation() async -> URL? { nil }
+	func settingsFollowed(to document: URL) async {}
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
 
 	func budgetAge(today: String) async throws -> UInt32? { nil }

@@ -55,6 +55,19 @@ public enum BackupFolderState: Equatable, Sendable {
 /// have its own; each budget also has its own schedule. Each budget gets a
 /// subfolder in whichever folder is used. The rest is per budget too: which
 /// groups are folded, the pins.
+/// A budget's file went from one path to another.
+public struct BudgetMove: Hashable, Sendable {
+	public let from: URL
+	public let to: URL
+
+	public init(from: URL, to: URL) {
+		self.from = from
+		self.to = to
+	}
+
+	public var changesPath: Bool { RecentBudgets.key(from) != RecentBudgets.key(to) }
+}
+
 public protocol LocalBudgetSettings: Sendable {
 	/// The Mac's default backup folder: resolves the saved (security-scoped,
 	/// app-scope) bookmark and starts its sandbox access, or `nil`.
@@ -89,11 +102,18 @@ public protocol LocalBudgetSettings: Sendable {
 	/// Onboarding ended before the first assignment, so the Budget screen offers to finish it.
 	func isSetupPending(for budget: URL) -> Bool
 	func setSetupPending(_ pending: Bool, for budget: URL)
+	/// Takes everything kept here for each budget to its file's new path,
+	/// replacing whatever a budget that used to be there left behind.
+	func moved(_ moves: [BudgetMove])
+	/// Gives a copy that became its own budget the original's statement
+	/// pages, pins and layout. Its backups and snapshots start from the defaults.
+	func copied(from original: URL, to copy: URL)
 	/// Drops everything kept here for a budget that was deleted.
 	func forget(_ budget: URL)
 }
 
 public extension LocalBudgetSettings {
+	func moved(from old: URL, to new: URL) { moved([BudgetMove(from: old, to: new)]) }
 	func isSetupPending(for budget: URL) -> Bool { false }
 	func setSetupPending(_ pending: Bool, for budget: URL) {}
 }

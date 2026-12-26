@@ -147,11 +147,13 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			moveSnapshots(from: replaced, to: binding)
 			workingCopies.remove(id: replaced.id)
 			return session
+		case .copy(let original) where mode != .asCopy && header.generation == original.lastGeneration && tookItsName(original):
+			return try await resume(try rebound(original, to: url), at: url, landed: nil)
 		case .copy(let original):
 			if mode != .asCopy, header.generation == original.lastGeneration, let bound = movedOnWithout(original) {
 				return try await resume(original, at: bound, landed: nil, conflict: true)
 			}
-			guard mode == .asCopy else { throw DocumentError.copyOf(name: original.name) }
+			guard mode == .asCopy else { throw DocumentError.copyOf(name: original.name, settings: original.settingsURL) }
 			let (session, binding) = try await load(copy, from: url, header: header, asNewBudget: true)
 			do {
 				try await firstSave(session)
@@ -229,6 +231,24 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			onDisk.generation != binding.pendingGeneration, !onDisk.lineage.contains(last)
 		else { return nil }
 		return bound
+	}
+
+	/// Another budget's file is where this one's was, as when two budgets
+	/// swap names in Finder, so the file that carries its last save is it.
+	private func tookItsName(_ binding: DocumentBinding) -> Bool {
+		guard case .valid(let there)? = try? files.readHeader(at: whereIs(binding)) else { return false }
+		return there.budgetId != binding.budgetID
+	}
+
+	private func rebound(_ binding: DocumentBinding, to url: URL) throws -> DocumentBinding {
+		let bookmark = try bookmark(for: url)
+		return try workingCopies.exclusively(id: binding.id) {
+			var stored = workingCopies.binding(id: binding.id) ?? binding
+			stored.bookmark = bookmark
+			stored.moved(to: url)
+			try workingCopies.save(stored)
+			return stored
+		}
 	}
 
 	/// Where a binding's file is: where its bookmark points, or where it was
@@ -338,6 +358,53 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch {
 			throw DocumentError.io("Veritas can't keep track of \(url.lastPathComponent). \(error.localizedDescription)")
 		}
+	}
+
+	/// Budgets whose files moved since a window last had them open. One that's
+	/// open is left to its own window, which follows its file as it goes.
+	public func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async {
+		let workingCopies = workingCopies
+		let files = files
+		await Blocking.run {
+			Self.following.withLock {
+				let bindings = workingCopies.all()
+				var moved = bindings.compactMap { binding -> (id: String, move: BudgetMove)? in
+					guard let now = try? files.resolve(binding.bookmark).url else { return nil }
+					let move = BudgetMove(from: binding.settingsURL, to: now)
+					guard move.changesPath, !files.isInTrash(now), Self.holds(binding, at: now, files: files),
+						!workingCopies.isOpen(id: binding.id)
+					else { return nil }
+					return (binding.id, move)
+				}
+				guard !moved.isEmpty else { return }
+				// Another budget's settings are still at a path this one moved to,
+				// so they wait in its own working copy's folder until its file turns up.
+				let moving = Set(moved.map(\.id))
+				let taken = Set(moved.map { RecentBudgets.key($0.move.to) })
+				moved += bindings
+					.filter { !moving.contains($0.id) && taken.contains(RecentBudgets.key($0.settingsURL)) && !workingCopies.isOpen(id: $0.id) }
+					.map { ($0.id, BudgetMove(from: $0.settingsURL, to: workingCopies.folder(for: $0.id))) }
+				move(moved.map(\.move))
+				for (id, move) in moved {
+					workingCopies.exclusively(id: id) {
+						guard var binding = workingCopies.binding(id: id) else { return }
+						binding.settingsFollowed(to: move.to)
+						try? workingCopies.save(binding)
+					}
+				}
+			}
+		}
+	}
+
+	private static let following = NSLock()
+
+	/// Whether the file at `url` is this budget's. A bookmark goes by path
+	/// first, so it finds whichever budget has the name now.
+	private static func holds(_ binding: DocumentBinding, at url: URL, files: any DocumentFiles) -> Bool {
+		let accessing = files.startAccessing(url)
+		defer { if accessing { files.stopAccessing(url) } }
+		guard case .valid(let header)? = try? files.readHeader(at: url) else { return false }
+		return header.budgetId == binding.budgetID
 	}
 
 	/// Snapshots belong to the budget on this Mac, not to one working copy of it.
