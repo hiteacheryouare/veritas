@@ -70,7 +70,7 @@ struct LessonBoardView: View {
 	}
 
 	private func coin(_ amount: Int64) -> some View {
-		PaycheckCoin(amount: Self.money.wholeCurrency(amount))
+		PaycheckCoin(amount: Self.money.wholeCurrency(amount), isCompact: isCompact)
 			.draggable(LessonDrag.paycheck) {
 				PaycheckCoin(amount: Self.money.wholeCurrency(amount))
 			}
@@ -146,12 +146,13 @@ private enum LessonDrag {
 /// fill as the figures, so the coin reads at the card's own contrast in every accent.
 struct PaycheckCoin: View {
 	let amount: String
+	var isCompact = false
 
 	var body: some View {
 		Text(amount)
 			.font(.figures(.heading, weight: .bold))
-			.padding(.horizontal, Spacing.s4)
-			.frame(height: Size.control + Spacing.s2)
+			.padding(.horizontal, isCompact ? Spacing.s3 : Spacing.s4)
+			.frame(height: isCompact ? Size.control : Size.control + Spacing.s2)
 			.foregroundStyle(Color.accentFill)
 			.background(Color.textOnAccent, in: .capsule)
 	}

@@ -82,6 +82,8 @@ enum AppIconWords {
 /// The picker is one Tab stop. Arrows point at a tile and Space or Return
 /// chooses it, since choosing changes the Dock.
 struct AppIconPicker: View {
+	/// The form the tiles show. `nil` follows the system, as the Dock does.
+	var isDark: Bool?
 	@AppStorage(AppIconChoice.storageKey, store: AppPreferences.store) private var stored = AppIconChoice.standard.rawValue
 	@Environment(\.colorSchemeContrast) private var contrast
 	@Environment(\.settingsReveal) private var reveal
@@ -193,7 +195,7 @@ struct AppIconPicker: View {
 
 	private func tile(_ choice: AppIconChoice, place: String) -> some View {
 		let isSelected = chosen == choice
-		let art = AppIconRenderer.tile(for: .tile(choice, accent: accent, isDark: dock.systemIsDark))
+		let art = AppIconRenderer.tile(for: .tile(choice, accent: accent, isDark: isDark ?? dock.systemIsDark))
 		return Button {
 			stored = choice.rawValue
 		} label: {

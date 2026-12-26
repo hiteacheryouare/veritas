@@ -45,7 +45,9 @@ struct SettingsSheetScreenshotTests {
 		defer { AppPreferences.store.set(before, forKey: AppIconChoice.storageKey) }
 		for choice in [AppIconChoice.standard, .euroRivers] {
 			AppPreferences.store.set(choice.rawValue, forKey: AppIconChoice.storageKey)
-			try render(AppIconPicker().frame(width: Self.paneWidth).padding(Spacing.s4), named: "app-icons-\(choice.rawValue)")
+			for (isDark, form) in [(false, "daylight"), (true, "uv")] {
+				try render(AppIconPicker(isDark: isDark).frame(width: Self.paneWidth).padding(Spacing.s4), named: "app-icons-\(choice.rawValue)-\(form)")
+			}
 		}
 	}
 

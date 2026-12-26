@@ -84,19 +84,19 @@ struct FirstScreenTests {
 		let lesson = BudgetLesson()
 		let window = TakeoverWindow { LessonReplayView(lesson: lesson, close: {}) }
 		defer { window.close() }
-		#expect(await window.until { lesson.start != nil })
+		#expect(await window.until { lesson.start != nil && window.window.firstResponder !== window.window })
 		await window.settle(0.3)
 		let options = lesson.options
 		await window.press(.down)
 		#expect(lesson.choice == nil, "pointing isn't picking")
 		await window.press(.space)
-		#expect(await window.until(5) { lesson.choice == options[1] })
+		#expect(await window.until { lesson.choice == options[1] })
 		await window.press(.down)
 		await window.press(.return)
-		#expect(await window.until(5) { lesson.choice == options[2] }, "Return picks the tile it points at and not Next")
+		#expect(await window.until { lesson.choice == options[2] }, "Return picks the tile it points at and not Next")
 		#expect(lesson.isFirstStep)
 		await window.press(.return)
-		#expect(await window.until(5) { !lesson.isFirstStep }, "Return again goes on")
+		#expect(await window.until { !lesson.isFirstStep }, "Return again goes on")
 	}
 
 	/// The sample's To Budget and envelopes are the money in its accounts, as a real budget's would be.
