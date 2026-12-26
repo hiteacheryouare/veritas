@@ -139,6 +139,7 @@ public final class StatementsModel {
 	public private(set) var incomeStatement: IncomeStatement?
 	public private(set) var ownersEquity: OwnersEquity?
 	public private(set) var cashFlow: CashFlowColumn?
+	public private(set) var failure: LoadFailure?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 	@ObservationIgnored public let today: String
@@ -157,31 +158,50 @@ public final class StatementsModel {
 	public var format: MoneyFormat { workspace.format }
 
 	public func show(_ kind: StatementKind) async {
+		if self.kind != kind { failure = nil }
 		self.kind = kind
 		await load()
 	}
 
 	public func load() async {
-		if let entity = await workspace.report({ try await $0.statementEntity() }) {
-			self.entity = entity
-		}
 		switch kind {
 		case .balanceSheet:
 			let asOf = asOf
-			guard let sheet = await workspace.report({ try await $0.balanceSheet(asOf: asOf) }), asOf == self.asOf else { return }
-			balanceSheet = sheet
+			await land { try await $0.balanceSheet(asOf: asOf) } show: { balanceSheet = $0 }
 		case .incomeStatement:
 			let period = period
-			guard let statement = await workspace.report({ try await $0.incomeStatement(first: period.first.firstDay, last: period.last.lastDay) }), period == self.period else { return }
-			incomeStatement = statement
+			await land { try await $0.incomeStatement(first: period.first.firstDay, last: period.last.lastDay) } show: { incomeStatement = $0 }
 		case .ownersEquity:
 			let period = period
-			guard let equity = await workspace.report({ try await $0.ownersEquity(first: period.first.firstDay, last: period.last.lastDay) }), period == self.period else { return }
-			ownersEquity = equity
+			await land { try await $0.ownersEquity(first: period.first.firstDay, last: period.last.lastDay) } show: { ownersEquity = $0 }
 		case .cashFlow:
 			let period = period
-			guard let flow = await workspace.report({ try await $0.cashFlowStatement(first: period.first.firstDay, last: period.last.lastDay) }), period == self.period else { return }
-			cashFlow = flow
+			await land { try await $0.cashFlowStatement(first: period.first.firstDay, last: period.last.lastDay) } show: { cashFlow = $0 }
+		}
+	}
+
+	private struct Request: Equatable {
+		let kind: StatementKind
+		let asOf: String
+		let period: ReportPeriod
+	}
+
+	private var request: Request { Request(kind: kind, asOf: asOf, period: period) }
+
+	/// Only the answer to the statement and the dates still on show lands.
+	private func land<Loaded: Sendable>(_ read: @escaping @Sendable (any BudgetSession) async throws -> Loaded, show: (Loaded) -> Void) async {
+		let asked = request
+		let answer = await workspace.attempt { session in
+			(try await session.statementEntity(), try await read(session))
+		}
+		guard asked == request, let answer else { return }
+		switch answer {
+		case .success(let loaded):
+			entity = loaded.0
+			show(loaded.1)
+			failure = nil
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .statements, after: failure)
 		}
 	}
 

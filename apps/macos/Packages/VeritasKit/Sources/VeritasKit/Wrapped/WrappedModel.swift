@@ -10,6 +10,7 @@ import VeritasCore
 public final class WrappedModel {
 	public let year: Int32
 	public private(set) var report: WrappedReport?
+	public private(set) var failure: LoadFailure?
 	public private(set) var index = 0
 	/// After the last moment every moment comes back as a tile on one screen.
 	public private(set) var isOnWall = false
@@ -40,9 +41,14 @@ public final class WrappedModel {
 
 	public func load() async {
 		let year = year, today = today
-		guard let report = await workspace.report({ try await $0.wrapped(year: year, today: today) }) else { return }
-		self.report = report
-		index = min(index, max(moments.count - 1, 0))
+		switch await workspace.attempt({ try await $0.wrapped(year: year, today: today) }) {
+		case .success(let report):
+			self.report = report
+			failure = nil
+			index = min(index, max(moments.count - 1, 0))
+		case .failure(let error): failure = LoadFailure(error, loading: .wrapped, after: failure)
+		case nil: break
+		}
 	}
 
 	/// The story as written for a mode, read from what was written for this

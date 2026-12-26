@@ -93,8 +93,7 @@ private struct LumpSumRows: View {
 							Text(choice.label).tag(String?.some(choice.id))
 						}
 					}
-					.labelsHidden()
-					.fixedSize()
+					.formPicker()
 					.accessibilityIdentifier("widgetConfig.lumpSum.source")
 				}
 				ConfigDivider()
@@ -124,7 +123,7 @@ private struct LumpSumRows: View {
 			.padding(.horizontal, Spacing.s4)
 			.padding(.vertical, Spacing.s2)
 		}
-		Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+		Button("Remove", systemImage: "trash", role: .destructive) { if !RepeatClick.isNow { remove() } }
 			.buttonStyle(.destructive)
 			.padding(Spacing.s3)
 			.accessibilityIdentifier("widgetConfig.lumpSum.remove")

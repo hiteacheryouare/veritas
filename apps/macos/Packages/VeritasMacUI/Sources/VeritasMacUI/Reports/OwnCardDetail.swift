@@ -128,7 +128,7 @@ struct OwnCardDetail: View {
 	@ViewBuilder private func accounts(_ title: String, _ rows: [CardAccount], note: String? = nil, drill: @escaping (String) -> ReportDrill) -> some View {
 		if !rows.isEmpty {
 			section(title, note: note, rows: rows.map {
-				Row(id: $0.accountId, title: $0.name, amount: $0.figure.amount, action: desk.opening($0.name, $0.figure.count, drill($0.accountId)))
+				Row(id: $0.accountId, title: ReportCardWords.account($0.name, deleted: $0.deleted), amount: $0.figure.amount, action: desk.opening($0.name, $0.figure.count, drill($0.accountId)))
 			})
 		}
 	}

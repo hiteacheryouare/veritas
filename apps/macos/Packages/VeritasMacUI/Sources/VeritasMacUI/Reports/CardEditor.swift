@@ -50,10 +50,10 @@ struct EditorShell<Controls: View, Preview: View>: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("editor.cancel")
 			Button(saveTitle) {
+				guard !isSaving else { return }
 				isSaving = true
 				Task {
-					if await save() { dismiss() }
-					isSaving = false
+					if await save() { dismiss() } else { isSaving = false }
 				}
 			}
 			.buttonStyle(.primary)
@@ -503,6 +503,7 @@ struct CardEditor: View {
 					.labelsHidden()
 					.accessibilityLabel("\(CardWords.line(index + 1)) name")
 					Button {
+						guard !RepeatClick.isNow else { return }
 						model.config.forecastLines?.remove(at: index)
 						lineRows.remove(at: index)
 					} label: {

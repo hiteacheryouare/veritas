@@ -34,7 +34,7 @@ struct KindFixSheet: View {
 				Button(ReportCardWords.cancel, role: .cancel) { dismiss() }
 					.buttonStyle(.secondary)
 			} else {
-				Button(ReportCardWords.skip) { model.advance() }
+				Button(ReportCardWords.skip) { if !RepeatClick.isNow { model.advance() } }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("kindFix.skip")
 			}
@@ -48,6 +48,7 @@ struct KindFixSheet: View {
 				.accessibilityIdentifier("kindFix.another")
 			} else {
 				Button(model.isLast ? ReportCardWords.save : ReportCardWords.saveAndContinue) {
+					guard !RepeatClick.isNow else { return }
 					Task { if await model.save() { dismiss() } }
 				}
 				.buttonStyle(.primary)
@@ -162,7 +163,7 @@ struct PaymentFixSheet: View {
 				Button(ReportCardWords.cancel, role: .cancel) { dismiss() }
 					.buttonStyle(.secondary)
 			} else {
-				Button(ReportCardWords.skip) { Task { await model.advance() } }
+				Button(ReportCardWords.skip) { if !RepeatClick.isNow { Task { await model.advance() } } }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("paymentFix.skip")
 			}
@@ -178,6 +179,7 @@ struct PaymentFixSheet: View {
 				.accessibilityIdentifier("paymentFix.open")
 			} else {
 				Button(model.isLast ? ReportCardWords.save : ReportCardWords.saveAndContinue) {
+					guard !RepeatClick.isNow else { return }
 					if model.purpose.confirmation != nil { isConfirming = true } else { save() }
 				}
 				.buttonStyle(.primary)

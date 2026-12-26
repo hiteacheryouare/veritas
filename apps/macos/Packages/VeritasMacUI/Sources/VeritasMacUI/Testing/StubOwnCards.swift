@@ -98,9 +98,9 @@ struct StubOwnCards {
 			dates: dates, change: change(now.total, then.total, dates), total: now.total, spending: now.spent, debtPaydown: now.debt, savings: now.savings,
 			unreviewedOut: CardFigure(amount: 0, count: 0), unreviewedIn: CardFigure(amount: 0, count: 0),
 			unsorted: now.unsorted, unsortedEnvelopes: envelopes(now.unsorted), onBudgetLoans: [], spendingByEnvelope: now.spending,
-			debtByAccount: now.debt.count == 0 ? [] : [CardAccount(accountId: "carloan", name: "Car loan", figure: now.debt)],
+			debtByAccount: now.debt.count == 0 ? [] : [CardAccount(accountId: "carloan", name: "Car loan", deleted: false, figure: now.debt)],
 			savingsByEnvelope: [CardEnvelope(categoryId: "savingsfund", name: "Savings", openGoal: false, figure: now.savings)],
-			budgetMoves: [CardAccount(accountId: "visa", name: "Visa", figure: CardFigure(amount: 62_410, count: 1))], empty: false, noTransactions: false
+			budgetMoves: [CardAccount(accountId: "visa", name: "Visa", deleted: false, figure: CardFigure(amount: 62_410, count: 1))], empty: false, noTransactions: false
 		)
 	}
 
@@ -118,9 +118,9 @@ struct StubOwnCards {
 		let owed = StubReports.owed(shown[shown.count - 1])
 		return DebtPaydownCard(
 			dates: dates, change: change(now.debt, then.debt, dates), paydown: now.debt,
-			accounts: [CardLoan(accountId: "carloan", name: "Car loan", paid: now.debt, interest: nil, chargedInAccount: false)], accountsShown: 1, rest: nil,
+			accounts: [CardLoan(accountId: "carloan", name: "Car loan", deleted: false, paid: now.debt, samePayment: nil, chargedInAccount: false)], accountsShown: 1, rest: nil,
 			owed: owed, owedChange: owed - StubReports.owed(shown[0].adding(months: -1)), onBudgetLoans: [],
-			uncounted: envelopes(now.unsorted).map { CardUncounted(accountId: "carloan", accountName: "Car loan", envelope: $0) }, misfiled: [], empty: false
+			uncounted: envelopes(now.unsorted).map { CardUncounted(accountId: "carloan", accountName: "Car loan", accountDeleted: false, envelope: $0) }, misfiled: [], empty: false
 		)
 	}
 

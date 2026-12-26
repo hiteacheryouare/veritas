@@ -44,9 +44,17 @@ struct StandardReportView: View {
 			if let total = model.cashFlowTotal {
 				PageSummary(model.kind.title, .lead(
 					figure("flow", ReportWords.line(.netCashFlow), total.netCashFlow.total, isLoss: true),
-					supporting: [figure("opening", ReportCardWords.opening, total.opening), figure("closing", ReportCardWords.closing, total.closing)],
+					supporting: [figure("opening", ReportCardWords.budgetBalanceStart, total.opening), figure("closing", ReportCardWords.budgetBalanceEnd, total.closing)],
 					context: model.period.title
-				))
+				)) {
+					if total.movedOtherwise {
+						Text(ReportCardWords.movedOtherwise)
+							.font(.text(.caption))
+							.foregroundStyle(.textSecondary)
+							.fixedSize(horizontal: false, vertical: true)
+							.accessibilityIdentifier("standard.cashFlow.movedOtherwise")
+					}
+				}
 			}
 		case .spendingByCategory:
 			PageSummary(model.kind.title, .lead(figure("spending", ReportCardWords.spending, model.spendingTotal), context: model.period.title))

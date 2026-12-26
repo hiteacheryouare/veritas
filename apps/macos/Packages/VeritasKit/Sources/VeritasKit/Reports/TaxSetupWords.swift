@@ -10,7 +10,11 @@ public enum TaxSetupWords {
 	public static let noTags = "No transaction has a tag yet."
 	public static let hidden = "Hidden"
 	public static let archived = "Archived"
-	public static let loadFailed = "We couldn't read the tax buckets for this budget."
-	public static let tryAgain = "Try Again"
+	public static let explainer = "A tax bucket adds up a year's transactions for one line of your taxes, ready to hand to whoever prepares them."
+	public static let undecided = "Needs a decision"
+	public static let undecidedNote = "These transactions are tagged for more than one tax bucket, and no total counts them until each one keeps a single tag."
+	public static let bucket = "Tax bucket"
+	public static let bucketHelp = "Each bucket has its own total for the year. We don't add buckets together, because some are money in and some are money out."
+	public static func buckets(_ year: Int32) -> String { "Buckets in \(String(year))" }
 	public static let emptyMessage = "Once an envelope or a tag is in a tax bucket, its transactions add up here."
 }

@@ -465,11 +465,11 @@ struct LoanRow: View {
 					AccountTile(shown: shown, size: Size.symbol, account: loan.accountId, name: loan.name)
 						.accessibilityHidden(true)
 				}
-				FigureRow(title: loan.name, amount: loan.paid.amount, format: format, action: desk?.opening(loan.name, loan.paid.count, drill))
+				FigureRow(title: ReportCardWords.account(loan.name, deleted: loan.deleted), amount: loan.paid.amount, format: format, action: desk?.opening(loan.name, loan.paid.count, drill))
 					.accessibilityIdentifier("ownCard.loan.\(loan.accountId)")
 			}
-			if let interest = loan.interest {
-				Text(ReportCardWords.interestIn(interest.amount, format: format))
+			if let interest = loan.samePayment {
+				Text(ReportCardWords.spentWith(interest.amount, format: format))
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 					.padding(.leading, desk == nil ? 0 : Size.symbol + Spacing.s2)
@@ -517,7 +517,7 @@ private struct NextBillRow: View {
 	let today: String
 
 	var body: some View {
-		let name = bill.name ?? bill.payeeName ?? "Unnamed bill"
+		let name = bill.shownName
 		HStack(spacing: Spacing.s2) {
 			if let icon = GoalIcon(bill.icon) {
 				GoalIconView(icon: icon, size: Size.symbol)
@@ -622,7 +622,7 @@ struct CardNote: Identifiable {
 		loans.map { loan in
 			CardNote(
 				id: "onBudget.\(loan.accountId)",
-				text: ReportCardWords.onBudgetLoan(loan.figure.amount, account: loan.name, format: format),
+				text: ReportCardWords.onBudgetLoan(loan.figure.amount, account: ReportCardWords.account(loan.name, deleted: loan.deleted), format: format),
 				action: desk.flatMap { desk in desk.canEdit ? (ReportCardWords.moveOffBudget, { desk.moveOffBudget(loan.accountId) }) : nil },
 				show: desk?.opening(loan.name, loan.figure.count, drill(loan.accountId))
 			)
@@ -654,7 +654,7 @@ struct CardNote: Identifiable {
 			}
 			return CardNote(
 				id: "uncounted.\(entry.accountId).\(entry.envelope.categoryId ?? "none")",
-				text: ReportCardWords.uncounted(entry.envelope.figure.amount, account: entry.accountName, format: format),
+				text: ReportCardWords.uncounted(entry.envelope.figure.amount, account: ReportCardWords.account(entry.accountName, deleted: entry.accountDeleted), format: format),
 				action: fix.map { (ReportCardWords.fix, $0) },
 				show: desk?.opening(entry.accountName, entry.envelope.figure.count, line)
 			)

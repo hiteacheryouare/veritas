@@ -11,6 +11,7 @@ struct CardGallery: View {
 	let customize: (CardChoice) -> Void
 	@Environment(\.dismissTakeover) private var dismiss
 	@FocusState private var focus: Place?
+	@State private var hasChosen = false
 
 	private enum Place: Hashable { case search, tiles }
 	private static let columns = 2
@@ -146,6 +147,8 @@ struct CardGallery: View {
 	}
 
 	private func choose(_ choice: CardChoice, _ act: (CardChoice) -> Void) {
+		guard !hasChosen else { return }
+		hasChosen = true
 		dismiss()
 		act(choice)
 	}

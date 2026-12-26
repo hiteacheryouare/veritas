@@ -1493,19 +1493,22 @@ public final class WorkspaceModel {
 	}
 
 	/// A read whose error the caller shows where it happened, such as the
-	/// report editor's preview. Nil when no budget is open or it was cancelled.
+	/// report editor's preview. Nil when no budget is open, it was cancelled, or
+	/// another budget opened meanwhile.
 	public func attempt<T: Sendable>(_ read: @Sendable (any BudgetSession) async throws -> T) async -> Result<T, any Error>? {
 		guard let session else { return nil }
 		#if DEBUG
 		if let sampleReadFailure { return .failure(sampleReadFailure) }
 		#endif
+		let result: Result<T, any Error>
 		do {
-			return .success(try await read(session))
+			result = .success(try await read(session))
 		} catch FfiError.Cancelled {
 			return nil
 		} catch {
-			return .failure(error)
+			result = .failure(error)
 		}
+		return self.session === session ? result : nil
 	}
 
 	/// A write that isn't a `Command`, such as a dashboard edit. Like

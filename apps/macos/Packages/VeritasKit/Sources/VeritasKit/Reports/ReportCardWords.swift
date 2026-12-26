@@ -56,7 +56,7 @@ public enum ReportCardWords {
 	public static let expenses = "Expenses"
 	public static let netProfit = "Net profit"
 	public static let owed = "Owed on loans"
-	public static let interest = "Interest"
+	public static let samePayment = "Spending in the same payment"
 	public static let addedThisMonth = "Added this month"
 	public static let budgetMoves = "Moves between budget accounts"
 	public static let budgetMovesNote = "Money that went from one budget account to another, like a card payment. It isn't in the total, because it never left your budget."
@@ -65,13 +65,16 @@ public enum ReportCardWords {
 		change == 0 ? "No change" : signed(change, format: format)
 	}
 
+	/// "(deleted) Car loan", as reports name a deleted envelope.
+	public static func account(_ name: String, deleted: Bool) -> String { deleted ? "(deleted) \(name)" : name }
+
 	/// The accounts past the three a card shows, whose amount the core adds up.
 	public static func otherAccounts(_ count: Int) -> String {
 		count == 1 ? "1 more account" : "\(count) more accounts"
 	}
 
-	public static func interestIn(_ amount: Int64, format: MoneyFormat) -> String {
-		"\(format.amount(amount)) of interest is in Spending"
+	public static func spentWith(_ amount: Int64, format: MoneyFormat) -> String {
+		"\(format.amount(amount)) of the same payments counts as spending"
 	}
 
 	public static let interestCharged = "Some of this covered interest the lender charged."
@@ -195,6 +198,10 @@ public enum ReportCardWords {
 
 	public static let opening = "At the start"
 	public static let closing = "At the end"
+	/// ST-6.1: the opening and closing figures are the budget accounts' own balances.
+	public static let budgetBalanceStart = "Budget balance at the start"
+	public static let budgetBalanceEnd = "Budget balance at the end"
+	public static let movedOtherwise = "The balance also moved for the other reasons listed in the table, so net cash flow alone doesn't get from one to the other."
 	public static func endOf(_ month: Month) -> String { "At the end of \(ReportPeriod.monthYear(month))" }
 	public static let sankeyExplainer = "Read it from left to right: money comes in on the left, and each band shows where a part of it went."
 	public static let aboutNetProfit = "Did more come in than went out, and which envelopes made the difference?"

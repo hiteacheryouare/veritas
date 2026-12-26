@@ -101,6 +101,8 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 public enum DetailsKind: String, CaseIterable, Sendable {
 	case suggestion
 	case clearing
+	case forecast
+	case statement
 
 	public var storageKey: String { "details.\(rawValue)" }
 
