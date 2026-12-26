@@ -703,7 +703,11 @@ impl Planner<'_> {
 				.any(|account| account.closed)
 		});
 		if to_closed {
-			return Err(CoreError::Invalid("It moves money to or from a closed account. Choose an open one, or end it if you're done with it.".into()));
+			return Err(CoreError::Invalid(
+				"It moves money to or from a closed account. Choose an open one, or end it if \
+				 you're done with it."
+					.into(),
+			));
 		}
 		Ok(planned)
 	}
