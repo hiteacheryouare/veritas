@@ -124,7 +124,8 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - The lead figure is `text-display`, semibold, `Font.figures`; supporting and even figures are `text-title`, semibold. They are `text-primary` unless the core gives a money state.
 - `label` takes an optional `WhatsThis`. `context` is at most two lines. `lead` takes up to three supporting figures.
 - Figures never scale, truncate or abbreviate. When the row doesn't fit, `ViewThatFits` tries in order: supporting figures under the lead in one row; `even`'s columns in a 2 × 2 grid with the third spanning the row when there are three; then one column. A range breaks before "to". `$1,234,567.89` needs 297 at 40 and 148 at 20, so a lead and two supporting figures of that length need 641 with their gaps. They fit one row at the reference window. At the minimum window, with 594 inside the card, they take the first fallback, and shorter figures stay in one row.
-- A figure can be a button when it opens its transactions: `surface-hover` behind it on hover, Return when focused.
+- A figure can be a button when it opens its transactions, or, for an account's interest rate, the popover that changes it: `surface-hover` behind it on hover, Return when focused.
+- **An estimate** has the qualifier "about" before it and its figure in `text-secondary`, with "estimate" in its note. It is never the lead. Increase Contrast draws it in `text-primary`. An amount already in the books is not an estimate here, even when the bank hasn't confirmed it (`layouts.md` §23).
 - States: loading holds the card's height with the figures blank; no data shows the label with the core's reason in place of the figure, never a zero it didn't compute; failed is the page's error state.
 - A changed figure cross-fades (`motion.md`, Numbers and values). Increase Contrast and Reduce Transparency as for any card.
 - VoiceOver: each figure is one element, "label, figure, note", in reading order, inside a group named for the page.
@@ -139,6 +140,21 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - Opens with `settle`, content fading over the second half; closes with `exit`. Reduce Motion: at once.
 - VoiceOver: a button whose value is "expanded" or "collapsed". Space or Return toggles.
 - **Collapsed lanes** (Ended, Done, Earlier, Archive) are the same control at section level: the section title is the button, with the count after it in `text-secondary`. They start closed for everyone and remember nothing. This replaces `EndedBills`' own disclosure.
+
+## Interest row
+
+`InterestRow(.waiting(entry))`: one waiting question about an account's interest. It is a `GroupedRows` row, so it brings no surface of its own.
+
+```
+│ [tile]  January's interest                    about 36.64  Skip  Add  ⋯ │ body medium · heading figure · ghost
+│         4.40% APY on each day's balance, Jan 1 to 31                    │ caption, text-secondary
+```
+
+- Used in Needs you on the account and on Accounts, in the reconcile strip, and at the top of the close and move dialogs. The tile shows only on Accounts, where the title is the account's name.
+- The amount is a `figure` button. Clicked, it becomes an `AmountTextField` in place with our figure selected; Return adds, Escape restores.
+- `isNext` is true for an account's oldest month only. A later month has its amount and no buttons.
+- The two answers can be renamed when Skip and Add don't fit the question ("Keep 36.64", "Use 34.95"). Both stay `ghost`; neither is ever `primary` or `danger`.
+- Every string and figure comes from the core or the words file. VoiceOver and keyboard: `layouts.md` §23.
 
 ## Icon tile and picker
 
