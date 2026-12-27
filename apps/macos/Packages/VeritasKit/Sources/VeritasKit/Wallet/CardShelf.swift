@@ -53,6 +53,11 @@ public final class CardShelf {
 		card(forAccount: id) ?? cards.first { $0.account?.id == id && $0.kind == .credit }
 	}
 
+	/// The credit and debit cards on an account, for its register.
+	public func paymentCards(forAccount id: String) -> [WalletCard] {
+		cards.filter { $0.account?.id == id && ($0.kind == .credit || $0.kind == .debit) }
+	}
+
 	func look(of card: WalletCard) -> CardLook {
 		CardLook(design: card.design, colorway: card.colorway, picture: pictures[card.id]?.data)
 	}

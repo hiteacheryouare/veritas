@@ -98,6 +98,36 @@ struct RealCoreWalletTests {
 		}
 	}
 
+	@Test func detailsSayWhatIsKnownAboutACardWithNoPageOfItsOwn() async throws {
+		try await with { budget, wallet in
+			let look = CardLook(design: "harbor", colorway: 0, picture: nil)
+			let add = { (id: String, expiry: String?, card: NewCard) in
+				try #require(await budget.workspace.perform(.wallet(command: .addCard(cardId: id, look: look, expiry: expiry, card: card), today: Self.today)), "\(String(describing: budget.workspace.alert))")
+				return try #require(budget.workspace.cards.card(id))
+			}
+			let ferry = try await add("ferry", "2026-12", .counted(name: "Ferry Pass", envelope: .existing(categoryId: AllFeatures.diningOut)))
+			let details = CardDetailsModel(workspace: budget.workspace, card: ferry)
+			#expect(wallet.destination(of: ferry) == nil)
+			await details.load()
+			#expect(details.rows == [
+				.init(id: "envelope", label: WalletFormWords.reloadEnvelope, value: "Dining Out", opens: .envelope(AllFeatures.diningOut)),
+				.init(id: "expires", label: WalletWords.expires, value: "Dec 2026", warns: true)
+			])
+
+			let debit = try await add("debit", nil, .face(kind: .debit, name: "Everyday Debit", accountId: AllFeatures.checking, print: CardPrint(lastFour: "0077", nameOnCard: "A. Reader")))
+			let account = try #require(debit.account)
+			#expect(CardDetailsModel(workspace: budget.workspace, card: debit).rows == [
+				.init(id: "lastFour", label: WalletFormWords.lastFourDigits, value: "•••• 0077", spoken: "ending in 0 0 7 7"),
+				.init(id: "nameOnCard", label: WalletFormWords.nameOnCard, value: "A. Reader"),
+				.init(id: "account", label: WalletFormWords.account, value: account.name, opens: .account(account.id))
+			])
+			#expect(budget.workspace.cards.paymentCards(forAccount: AllFeatures.checking).map(\.id) == ["debit"])
+			let gift = try await addGiftCard("Corner Coffee", holding: 500, to: budget)
+			let held = try #require(budget.workspace.cards.card(gift)?.account?.id)
+			#expect(budget.workspace.cards.paymentCards(forAccount: held).isEmpty, "a gift card has a page of its own")
+		}
+	}
+
 	/// A credit card's balance has to rise toward 0. Every other card's money leaves it.
 	@Test func movingMoneyPaysACreditCardAndLeavesEveryOtherKind() async throws {
 		try await with { budget, wallet in

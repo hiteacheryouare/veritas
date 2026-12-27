@@ -234,7 +234,55 @@ struct WalletScreenshotTests {
 			try #require(await last.save(), "\(last.problem ?? "")")
 			let account = try #require(workspace.cards.card(coffee)?.account?.id)
 			try await shoot(.account(id: account), named: "card-just-used-up", in: workspace)
+			try await shoot(.screen(.wallet), named: "wallet-just-used-up", in: workspace)
 		}
+	}
+
+	/// Card details, and the cards at the end of a bank or credit account's summary.
+	@Test func cardDetailsAndTheCardsOnARegister() async throws {
+		try await withBudget { workspace in
+			let ferry = try await add(.counted(name: "Ferry Pass", envelope: .existing(categoryId: Self.diningOut)), design: "harbor", expiry: Self.month(1), in: workspace)
+			try #require(await workspace.perform(.createAccount(account: NewAccount(name: "Harbor Visa", kind: .creditCard, startingBalance: 69_653, loan: nil))))
+			let credit = try #require(workspace.cards.cards.first { $0.kind == .credit })
+			let visa = try #require(credit.account?.id)
+			try await shoot(.account(id: visa), named: "register-one-card", in: workspace)
+			try await addFace(.credit, Self.long, design: "night-flight", on: visa, lastFour: "0142", expiry: Self.month(1), in: workspace)
+			for (name, design, digits) in [("Everyday Debit", "kingfisher", "0077"), ("Shared Debit", "tortoise", "0088"), ("Travel Debit", "aurora", "0099")] {
+				try await addFace(.debit, name, design: design, on: Self.checking, lastFour: digits, in: workspace)
+			}
+			let long = try #require(workspace.cards.cards.first { $0.name == Self.long })
+			for (card, name) in [(ferry, "counted"), (credit.id, "credit"), (long.id, "credit-long")] {
+				let model = CardDetailsModel(workspace: workspace, card: try #require(workspace.cards.card(card)))
+				await model.load()
+				try draw(CardDetailsSheet(model: model, actions: .init(edit: { _ in }, changeDesign: { _ in }, reload: { _ in })), named: "details-\(name)")
+			}
+			try await shoot(.account(id: visa), named: "register-two-cards", in: workspace)
+			try await shoot(.account(id: Self.checking), named: "register-more-cards", sizes: Self.allSizes, in: workspace)
+		}
+	}
+
+	/// The pool, the whole card and the band halfway over, each on the card's own page size.
+	@Test func theLamp() async throws {
+		let art = CardArt.design(id: "coffee", colorway: 0)
+		let light = { (point: UnitPoint?) in
+			let lamp = CardLamp()
+			lamp.form = CardArtCache.Key(design: "coffee", colorway: 0, isDark: true, width: Size.cardHeader, scale: 2)
+			lamp.press(at: point)
+			for _ in 0..<500 where lamp.radius == 0 { try await Task.sleep(for: .milliseconds(10)) }
+			try #require(lamp.radius > 0)
+			return lamp
+		}
+		let (pool, corner, whole) = (try await light(UnitPoint(x: 0.4, y: 0.5)), try await light(UnitPoint(x: 1, y: 1)), try await light(nil))
+		let strip = CardFace.Strip.shown(CardStrip(name: "Corner Coffee", caption: "Last used Nov 10", figure: "18.40", figureWord: "left"))
+		let view = HStack(spacing: Spacing.s4) {
+			CardFace(art, strip: .art, lamp: pool).frame(width: Size.cardHeader)
+			CardFace(art, strip: strip, lamp: corner).frame(width: Size.cardHeader)
+			CardFace(art, strip: .art, lamp: whole).frame(width: Size.cardHeader)
+			CardFace(art, strip: .art).overlay { CardArtView(art: art, showsOtherForm: true).mask { LampBand(progress: 0.5) }.clipShape(CardOutline()) }.frame(width: Size.cardHeader)
+		}
+		.padding(Spacing.s6)
+		.background(.surfaceWindow)
+		try drawAlone(view, named: "lamp")
 	}
 
 	private func money(_ action: CardMoneyModel.Action, on card: String, in workspace: WorkspaceModel) async throws -> CardMoneyModel {
@@ -350,7 +398,7 @@ struct WalletScreenshotTests {
 				AccentSelection.shared.choice = .custom(accent)
 				let tiles = HStack(spacing: Spacing.s4) {
 					ForEach(cards) { card in
-						WalletCardTile(card: card, words: wallet.words(card), art: CardArt(card, in: workspace.cards), isSelected: true, hasKeyFocus: true, menuRequests: 0, isDragged: false, open: {}, drag: { _, _ in }) { EmptyView() }
+						WalletCardTile(card: card, words: wallet.words(card), art: CardArt(card, in: workspace.cards), isSelected: true, hasKeyFocus: true, menuRequests: 0, isDragged: false, lamp: nil, open: {}, drag: { _, _ in }) { EmptyView() }
 							.frame(width: 273)
 					}
 				}

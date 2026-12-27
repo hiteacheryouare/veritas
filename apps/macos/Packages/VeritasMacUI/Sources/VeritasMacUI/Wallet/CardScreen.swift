@@ -19,6 +19,9 @@ struct CardScreen: View {
 	@State private var putAway: WalletCard?
 	@State private var form: CardForm?
 	@State private var search = ""
+	@State private var lamp = CardLamp()
+	/// The used-up notice waits for the lamp to pass over the card.
+	@State private var isNoticed = false
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil) {
@@ -35,10 +38,10 @@ struct CardScreen: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
+			NoticeStack(notices)
 			VStack(alignment: .leading, spacing: Spacing.s3) {
-				if !notices.isEmpty { NoticeStack(notices) }
 				if let shown = card.card {
-					CardHeader(model: card, art: CardArt(shown, in: workspace.cards), account: accounts.account(accountID), openEnvelope: workspace.openEnvelope)
+					CardHeader(model: card, art: CardArt(shown, in: workspace.cards), account: accounts.account(accountID), lamp: lamp, changeDesign: wallet.isReadOnly ? nil : { form = .design(shown) }, openEnvelope: workspace.openEnvelope)
 				}
 				SearchField(WalletWords.searchThisCard, text: $search, identifier: "card.search")
 					.frame(maxWidth: 260)
@@ -72,11 +75,20 @@ struct CardScreen: View {
 		.confirmsPuttingAway($putAway, in: wallet, updateBalance: { form = .money($0, .updateBalance) }) { putAway($0) }
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) { await load() }
+		.onChange(of: isUsedUp, initial: true) { was, used in
+			isNoticed = was && used
+			guard used, !was else { return }
+			Task {
+				await lamp.pass()
+				Motion.perform(.settle) { isNoticed = true }
+			}
+		}
 		.onDisappear { if let id = card.card?.id { workspace.cardSecrets.hide(cardID: id) } }
 		.containerIdentifier("screen.card")
 		.accessibilityLabel(name)
 	}
 
+	private var isUsedUp: Bool { card.card.map { workspace.cards.justUsedUp.contains($0.id) } ?? false }
 	private var noticeID: String { "card.\(accountID)" }
 
 	private var notices: [NoticeItem] {
@@ -86,7 +98,7 @@ struct CardScreen: View {
 				Motion.perform(.leave) { workspace.dismissals.dismiss(noticeID, saying: notice.text, lasts: .untilItChanges) }
 			})
 		}
-		if let shown = card.card, workspace.cards.justUsedUp.contains(shown.id) {
+		if let shown = card.card, isUsedUp, isNoticed {
 			items.append(NoticeItem(
 				id: "card.usedUp", kind: .success, message: WalletFormWords.usedAll,
 				action: wallet.isReadOnly ? nil : Notice.Action(WalletWords.putAway, identifier: "card.usedUp.putAway") { putAway = shown }
@@ -123,7 +135,7 @@ struct CardScreen: View {
 		if let shown = card.card {
 			ToolbarItem(placement: .primaryAction) {
 				MoreMenu(identifier: "card.more") {
-					WalletCardMenu(card: shown, wallet: wallet, actions: actions)
+					WalletCardMenu(card: shown, wallet: wallet, actions: actions, lamp: (lamp, CardArt(shown, in: workspace.cards)))
 					if workspace.cardSecrets.isUnlocked {
 						Divider()
 						LockCardDetails(secrets: workspace.cardSecrets)
@@ -271,6 +283,8 @@ struct CardHeader: View {
 	let model: CardModel
 	let art: CardArt
 	let account: AccountDetail?
+	let lamp: CardLamp
+	let changeDesign: (() -> Void)?
 	let openEnvelope: (String) -> Void
 	@State private var width: CGFloat = 0
 
@@ -285,9 +299,8 @@ struct CardHeader: View {
 
 	var body: some View {
 		HStack(alignment: .top, spacing: Spacing.s5) {
-			CardFace(art, strip: .art, isPutAway: model.card?.putAway != nil)
+			LampCard(art: art, isPutAway: model.card?.putAway != nil, lamp: lamp, changeDesign: changeDesign)
 				.frame(width: isNarrow ? Size.cardHeaderNarrow : Size.cardHeader)
-				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				figure
 				if isNarrow, hasRows { rows }
@@ -356,15 +369,15 @@ struct CardHeader: View {
 			if let card = model.card {
 				ForEach(details, id: \.field) { PrivateRow(title: $0.title, field: $0.field, cardID: card.id, workspace: model.workspace) }
 			}
-			if let expiry = model.expiry { row(WalletWords.expires, expiry, id: "card.expires") }
+			if let expiry = model.expiry { row(WalletWords.expires, expiry, warns: model.expiryWarns, id: "card.expires") }
 		}
 	}
 
-	private func row(_ title: String, _ value: String, id: String) -> some View {
+	private func row(_ title: String, _ value: String, warns: Bool, id: String) -> some View {
 		HStack(spacing: Spacing.s3) {
 			Text(title).foregroundStyle(.textSecondary)
 			Spacer(minLength: Spacing.s3)
-			Text(value).foregroundStyle(.textPrimary)
+			CardFact(value: value, warns: warns)
 		}
 		.font(.text(.body))
 		.frame(height: Size.controlXL - Spacing.s3)

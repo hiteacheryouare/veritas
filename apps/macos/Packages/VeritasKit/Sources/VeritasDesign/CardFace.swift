@@ -58,11 +58,13 @@ public struct CardFace: View {
 	let strip: Strip
 	let isPutAway: Bool
 	let isRaised: Bool
+	let lamp: CardLamp?
 	@Environment(\.colorScheme) private var scheme
 	@Environment(\.colorSchemeContrast) private var contrast
 
-	public init(_ art: CardArt, strip: Strip, isPutAway: Bool = false, isRaised: Bool = false) {
+	public init(_ art: CardArt, strip: Strip, isPutAway: Bool = false, isRaised: Bool = false, lamp: CardLamp? = nil) {
 		self.art = art
+		self.lamp = lamp
 		self.strip = strip
 		self.isRaised = isRaised
 		self.isPutAway = isPutAway
@@ -79,6 +81,7 @@ public struct CardFace: View {
 			.overlay {
 				// The art stops where the strip starts, so none of it shows at the strip's rounded corners.
 				CardArtView(art: art)
+					.overlay { if let lamp { LampLight(art: art, lamp: lamp) } }
 					.saturation(isPutAway ? 0.35 : 1)
 					.mask(alignment: .top) {
 						Rectangle().padding(.bottom, strip == .art ? 0 : Size.cardStrip)

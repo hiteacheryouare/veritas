@@ -1478,9 +1478,9 @@ One password for the whole budget. It locks numbers and PINs and nothing else, s
 When the person's own action brings a gift card to exactly 0 across all its rows and as of today:
 
 1. The lamp passes over the card. A soft band crosses the art from left to right in a second, and where it falls the card is in its other form: the lamp form in light mode, the day form in dark.
-2. A `.success` notice folds in: [You used all of it.] and [Put Away…].
+2. A `.success` notice folds in at the top, above anything that scrolls: [You used all of it.] and [Put Away…]. On the Wallet page it names the card: [You used all of Corner Coffee.]
 
-- It plays in the card's register, or on its face when the action came from the Wallet page. From anywhere else nothing plays.
+- It plays in the card's register, or on its face when the action came from the Wallet page, which scrolls to the card first. The dialog leaves before it starts. From anywhere else nothing plays, and the notice is there the next time either page opens.
 - Once per time it reaches zero. Never for an import, a sync, a bill Veritas posted, an undo or a delete, never when a card is opened already at 0, never for a transit card. No confetti, no figure, no sound.
 - The notice stays until × or Put Away, and comes back only if the card reaches zero again. Closing it leaves the card open at 0, which is fine.
 - **Putting it away** from the Wallet moves the face into Used Up with `settle` as the count goes up. From its register, it goes back to the Wallet first. The undo toast is there for 6 seconds.

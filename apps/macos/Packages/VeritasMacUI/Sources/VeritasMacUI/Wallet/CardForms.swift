@@ -9,6 +9,7 @@ enum CardForm: Identifiable {
 	case edit(WalletCard)
 	case design(WalletCard)
 	case money(WalletCard, CardMoneyModel.Action)
+	case details(WalletCard)
 
 	var id: String {
 		switch self {
@@ -16,6 +17,7 @@ enum CardForm: Identifiable {
 		case .edit(let card): "edit.\(card.id)"
 		case .design(let card): "design.\(card.id)"
 		case .money(let card, let action): "\(action).\(card.id)"
+		case .details(let card): "details.\(card.id)"
 		}
 	}
 
@@ -23,7 +25,7 @@ enum CardForm: Identifiable {
 		switch self {
 		case .design: .large
 		case .add, .edit, .money(_, .spend): .medium
-		case .money: .small
+		case .money, .details: .small
 		}
 	}
 }
@@ -50,6 +52,11 @@ private struct CardForms: ViewModifier {
 				}
 			case .money(let card, let action):
 				CardMoneySheet(model: CardMoneyModel(workspace: wallet.workspace, card: card, action: action)) { form = .money(card, .load) }
+			case .details(let card):
+				CardDetailsSheet(
+					model: CardDetailsModel(workspace: wallet.workspace, card: card),
+					actions: CardDetailsSheet.Actions(edit: { form = .edit($0) }, changeDesign: { form = .design($0) }, reload: { form = .money($0, .load) })
+				)
 			}
 		}
 	}

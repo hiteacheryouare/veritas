@@ -24,6 +24,9 @@ struct WalletScreen: View {
 	@State private var moving: MoveMoneyModel?
 	@State private var form: CardForm?
 	@State private var menuRequests = 0
+	/// The lamp over each card just used up, and the ones it has already passed over.
+	@State private var lamps: [String: CardLamp] = [:]
+	@State private var noticed: Set<String> = []
 	@FocusState private var hasKeyFocus: Bool
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -43,10 +46,13 @@ struct WalletScreen: View {
 
 	var body: some View {
 		ScrollViewReader { scroller in
-			page
-				.onChange(of: wallet.selection) { _, card in
-					if let card { Motion.perform(.settle) { scroller.scrollTo(card) } }
-				}
+			VStack(spacing: 0) {
+				NoticeStack(notices)
+				page
+			}
+			.onChange(of: wallet.selection) { _, card in
+				if let card { Motion.perform(.settle) { scroller.scrollTo(card) } }
+			}
 		}
 		.loads(wallet.page == nil, failure: wallet.failure, in: workspace) { await wallet.reload() }
 		.overlay { if wallet.isEmpty, wallet.failure == nil { WalletEmpty(isReadOnly: wallet.isReadOnly) { form = .add(.gift) } } }
@@ -72,6 +78,12 @@ struct WalletScreen: View {
 		.confirmsRemoving($removing, secrets: workspace.cardSecrets) { remove($0) }
 		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.onChange(of: workspace.cards.justUsedUp, initial: true) { old, new in
+			// The first look: they were used up somewhere else.
+			guard old != new else { return noticed = new }
+			noticed.formIntersection(new)
+			for card in new.subtracting(old) { passLamp(over: card) }
+		}
 		.onChange(of: workspace.pendingCardID, initial: true) { _, card in
 			guard let card else { return }
 			workspace.pendingCardID = nil
@@ -87,7 +99,21 @@ struct WalletScreen: View {
 		if figures.isEmpty {
 			PageScaffold(explainer: explainer) { EmptyView() } sections: { sections }
 		} else {
-			PageScaffold(explainer: explainer) { PageSummary(WalletWords.title, .even(figures)) } sections: { sections }
+			PageScaffold(explainer: explainer) {
+				PageSummary(WalletWords.title, .even(figures))
+			} sections: { sections }
+		}
+	}
+
+	/// One for each card just used up, after the lamp has passed over it.
+	private var notices: [NoticeItem] {
+		workspace.cards.cards.filter { workspace.cards.justUsedUp.contains($0.id) && noticed.contains($0.id) }.map { card in
+			NoticeItem(
+				id: "wallet.usedUp.\(card.id)", kind: .success, message: WalletFormWords.usedAll(card.name),
+				action: wallet.isReadOnly ? nil : Notice.Action(WalletWords.putAway, identifier: "wallet.usedUp.putAway") { putAway = card }
+			) {
+				Motion.perform(.leave) { workspace.cards.closeUsedUpNotice(card.id) }
+			}
 		}
 	}
 
@@ -95,7 +121,7 @@ struct WalletScreen: View {
 		ForEach(wallet.sections) { section in
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				SectionTitle(section.title)
-				WalletGrid(cards: section.cards, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, actions: actions, open: open)
+				WalletGrid(cards: section.cards, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, lamps: lamps, actions: actions, open: open)
 			}
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 			.contentShape(.rect)
@@ -106,7 +132,7 @@ struct WalletScreen: View {
 		}
 		if !wallet.usedUp.isEmpty {
 			CollapsedLane(title: WalletWords.usedUp, count: wallet.usedUp.count, identifier: "wallet.usedUp", isShown: $wallet.showsUsedUp) {
-				WalletGrid(cards: wallet.usedUp, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, actions: actions, open: open)
+				WalletGrid(cards: wallet.usedUp, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, lamps: lamps, actions: actions, open: open)
 			}
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 		}
@@ -183,7 +209,22 @@ struct WalletScreen: View {
 	private func open(_ card: WalletCard) {
 		wallet.selection = card.id
 		hasKeyFocus = true
-		if let destination = wallet.destination(of: card) { workspace.go(to: destination, arrival: .drill) }
+		guard let destination = wallet.destination(of: card) else {
+			form = .details(card)
+			return
+		}
+		workspace.go(to: destination, arrival: .drill)
+	}
+
+	private func passLamp(over card: String) {
+		let lamp = CardLamp()
+		lamps[card] = lamp
+		wallet.selection = card
+		Task {
+			await lamp.pass()
+			lamps[card] = nil
+			Motion.perform(.settle) { _ = noticed.insert(card) }
+		}
 	}
 
 	private func arrow(_ press: KeyPress) -> KeyPress.Result {
@@ -206,6 +247,7 @@ private struct WalletGrid: View {
 	let cells: CardReorder.Cells
 	let hasKeyFocus: Bool
 	let menuRequests: Int
+	let lamps: [String: CardLamp]
 	let actions: WalletCardActions
 	let open: (WalletCard) -> Void
 	@State private var reorder: CardReorder?
@@ -220,6 +262,7 @@ private struct WalletGrid: View {
 				let isDragged = current?.id == card.id
 				WalletCardTile(
 					card: card, words: wallet.words(card), art: CardArt(card, in: wallet.workspace.cards), isSelected: wallet.selection == card.id, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, isDragged: isDragged,
+					lamp: lamps[card.id],
 					open: { open(card) }, drag: { drag(card, $0, ended: $1) }
 				) {
 					WalletCardMenu(card: card, wallet: wallet, actions: actions)

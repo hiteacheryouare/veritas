@@ -21,6 +21,8 @@ struct WalletCardMenu: View {
 	let card: WalletCard
 	let wallet: WalletModel
 	let actions: WalletCardActions
+	/// Only on the card's own page, where the lamp works.
+	var lamp: (lamp: CardLamp, art: CardArt)?
 
 	var body: some View {
 		if card.putAway != nil {
@@ -28,6 +30,7 @@ struct WalletCardMenu: View {
 				.disabled(wallet.isReadOnly)
 				.accessibilityIdentifier("card.bringBack")
 			copyItems
+			lampButton
 			editButton
 		} else {
 			switch card.kind {
@@ -57,6 +60,7 @@ struct WalletCardMenu: View {
 			Button(WalletWords.changeDesign) { actions.changeDesign(card) }
 				.disabled(wallet.isReadOnly)
 				.accessibilityIdentifier("card.changeDesign")
+			lampButton
 			editButton
 			Divider()
 			Button(WalletWords.moveLeft) { Task { await wallet.move(card, by: -1) } }
@@ -73,6 +77,10 @@ struct WalletCardMenu: View {
 		Button(title) { actions.money(card, action) }
 			.disabled(wallet.isReadOnly)
 			.accessibilityIdentifier(identifier)
+	}
+
+	@ViewBuilder private var lampButton: some View {
+		if let lamp, lamp.art.hasOtherForm { LampButton(lamp: lamp.lamp, art: lamp.art) }
 	}
 
 	private var secrets: CardSecrets { wallet.workspace.cardSecrets }

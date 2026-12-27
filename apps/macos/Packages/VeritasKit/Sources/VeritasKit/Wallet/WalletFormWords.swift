@@ -311,6 +311,8 @@ public enum WalletFormWords {
 	}
 
 	public static let usedAll = "You used all of it."
+	/// On the Wallet's page, where there are other cards.
+	public static func usedAll(_ card: String) -> String { "You used all of \(card)." }
 
 	// MARK: A card that left the Wallet
 

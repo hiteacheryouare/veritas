@@ -34,6 +34,8 @@ struct AccountRegisterScreen: View {
 	@State private var values: AssetValuesModel
 	@State private var valueEditor: AssetValueEditorModel?
 	@State private var isShowingValueHistory = false
+	@State private var wallet: WalletModel
+	@State private var cardForm: CardForm?
 	@State private var deletingValue: (value: AssetValue, words: AssetValueDelete)?
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
@@ -42,6 +44,7 @@ struct AccountRegisterScreen: View {
 		_register = State(initialValue: register ?? RegisterModel(workspace: workspace, scope: .account(accountId: accountID)))
 		_accounts = State(initialValue: accounts ?? AccountsModel(workspace: workspace))
 		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: accountID))
+		_wallet = State(initialValue: WalletModel(workspace: workspace))
 	}
 
 	/// VAL-3.9: a value update row is never retyped; it opens its value.
@@ -59,6 +62,12 @@ struct AccountRegisterScreen: View {
 		Task {
 			if let words = await values.deletion(value) { deletingValue = (value, words) }
 		}
+	}
+
+	private var cards: AccountCards? {
+		let cards = workspace.cards.paymentCards(forAccount: accountID)
+		guard !cards.isEmpty else { return nil }
+		return AccountCards(cards: cards, shelf: workspace.cards, open: { cardForm = .details($0) }) { workspace.go(to: .screen(.wallet)) }
 	}
 
 	private var account: AccountDetail? { accounts.account(accountID) }
@@ -148,7 +157,7 @@ struct AccountRegisterScreen: View {
 					NotePrompt(text: account?.note ?? "", onClose: { isEditingNote = false }) { text in await accounts.setNote(accountID, text) }
 				}
 				// Its height is held from the first frame, so the table doesn't drop when the account loads.
-				RegisterSummary(balance: balance, cleared: account?.cleared, uncleared: account?.uncleared, filtered: register.totals?.filtered, format: register.format)
+				RegisterSummary(balance: balance, cleared: account?.cleared, uncleared: account?.uncleared, filtered: register.totals?.filtered, format: register.format, cards: cards)
 				if values.status?.eligible == true {
 					ValueStrip(model: values) { isShowingValueHistory = true }
 				}
@@ -210,6 +219,7 @@ struct AccountRegisterScreen: View {
 		}
 		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.cardForms($cardForm, in: wallet)
 		.takeover(item: $valueEditor, size: .medium) { editor in
 			UpdateValueSheet(model: editor, delete: editor.editing.map { value in { valueEditor = nil; askToDelete(value) } })
 		}
@@ -792,12 +802,13 @@ struct RegisterSummary: View {
 	let uncleared: Int64?
 	let filtered: Int64?
 	let format: MoneyFormat
+	var cards: AccountCards?
 
 	var body: some View {
 		PageSummary("Balance", .lead(
 			SummaryFigure(id: "register.balance", label: "Balance", value: balance.map { .figure(format.currency($0)) } ?? .loading),
 			supporting: supporting
-		))
+		), trailing: cards.map { AnyView($0) })
 	}
 
 	private var supporting: [SummaryFigure] {

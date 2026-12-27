@@ -349,7 +349,7 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	// Each asks about a different amount, as someone typing does.
 	let mut amount = 1_000;
 	check(
-		"what a purchase on a gift card would move",
+		"what a purchase on a gift card would move (41.5 ms on 2026-12-27)",
 		best(|| {
 			amount += 1;
 			let preview = session

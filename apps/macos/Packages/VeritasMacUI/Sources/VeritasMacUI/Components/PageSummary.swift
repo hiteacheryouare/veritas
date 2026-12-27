@@ -36,11 +36,14 @@ struct PageSummary<Details: View>: View {
 
 	let name: String
 	let kind: Kind
+	/// Stands at the end of a `lead`, or under its figures when they need the room.
+	let trailing: AnyView?
 	let details: Details
 
-	init(_ name: String, _ kind: Kind, @ViewBuilder details: () -> Details) {
+	init(_ name: String, _ kind: Kind, trailing: AnyView? = nil, @ViewBuilder details: () -> Details) {
 		self.name = name
 		self.kind = kind
+		self.trailing = trailing
 		self.details = details()
 	}
 
@@ -64,20 +67,25 @@ struct PageSummary<Details: View>: View {
 	private func lead(_ figure: SummaryFigure, _ supporting: [SummaryFigure], _ context: String?, _ warns: Bool) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			ViewThatFits(in: .horizontal) {
-				HStack(alignment: .lastTextBaseline, spacing: Spacing.s5) {
-					SummaryFigureView(figure: figure, size: .display)
-					Spacer(minLength: 0)
-					ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+				HStack(alignment: .top, spacing: Spacing.s5) {
+					HStack(alignment: .lastTextBaseline, spacing: Spacing.s5) {
+						SummaryFigureView(figure: figure, size: .display)
+						Spacer(minLength: 0)
+						ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+					}
+					trailing
 				}
 				VStack(alignment: .leading, spacing: Spacing.s3) {
 					SummaryFigureView(figure: figure, size: .display)
 					HStack(alignment: .top, spacing: Spacing.s5) {
 						ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
 					}
+					trailing
 				}
 				VStack(alignment: .leading, spacing: Spacing.s3) {
 					SummaryFigureView(figure: figure, size: .display)
 					ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
+					trailing
 				}
 			}
 			if let context {
@@ -128,8 +136,8 @@ struct PageSummary<Details: View>: View {
 }
 
 extension PageSummary where Details == EmptyView {
-	init(_ name: String, _ kind: Kind) {
-		self.init(name, kind) { EmptyView() }
+	init(_ name: String, _ kind: Kind, trailing: AnyView? = nil) {
+		self.init(name, kind, trailing: trailing) { EmptyView() }
 	}
 }
 

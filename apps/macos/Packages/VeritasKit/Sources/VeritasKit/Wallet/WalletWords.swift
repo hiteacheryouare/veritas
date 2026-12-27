@@ -70,8 +70,8 @@ public enum WalletWords {
 	static func oneBalance(withOthers count: Int) -> String { "One balance with \(count) other \(count == 1 ? "card" : "cards")" }
 	static func inAccount(_ account: String) -> String { "in \(account)" }
 	static func sharedInAccount(_ account: String) -> String { "shared in \(account)" }
-	static func lastFour(_ digits: String) -> String { "•••• \(digits)" }
-	static func spokenLastFour(_ digits: String) -> String { "ending in \(digits.map(String.init).joined(separator: " "))" }
+	public static func lastFour(_ digits: String) -> String { "•••• \(digits)" }
+	public static func spokenLastFour(_ digits: String) -> String { "ending in \(digits.map(String.init).joined(separator: " "))" }
 
 	// MARK: A card's menu
 
@@ -123,6 +123,11 @@ public enum WalletWords {
 	public static let updateBalance = "Update Balance…"
 	public static let editCard = "Edit Card…"
 	public static let changeDesign = "Change Design…"
+	public static let turnOnLamp = "Turn On the Lamp"
+	public static let turnOffLamp = "Turn Off the Lamp"
+	/// What VoiceOver says when it goes off. When it goes on, it says what the lamp shows.
+	public static let lampIsOff = "The lamp is off."
+	public static func moreCards(_ count: Int) -> String { "\(count) More" }
 	public static let searchThisCard = "Search this card"
 	/// Fred's words (GC-8.2). It says nothing about the law.
 	public static let datePassedNotice = "This card's date has passed. The money may not have expired. Check with the issuer."
@@ -134,6 +139,7 @@ public enum WalletWords {
 
 	/// An envelope a row's budget came from that isn't in the budget any more.
 	static let goneEnvelope = "a deleted envelope"
+	static let deletedEnvelope = "Deleted envelope"
 	static func noEnvelope(_ kind: CardKind) -> String {
 		"Nothing is set aside, so \(kind == .transit ? "rides" : "purchases") use their own envelopes"
 	}

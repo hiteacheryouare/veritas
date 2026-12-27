@@ -69,6 +69,9 @@ public final class CardModel {
 
 	public var expiry: String? { card?.expiry.map { WalletCardWords.expiryText($0) } }
 
+	/// About to pass, or passed, which the card's face says too. A put-away card says neither.
+	public var expiryWarns: Bool { card.map { $0.putAway == nil && $0.expiryState != .none } ?? false }
+
 	public var notice: Notice? {
 		guard let card else { return nil }
 		if let putAway = card.putAway {
