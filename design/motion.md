@@ -241,7 +241,7 @@ An approved or dismissed card folds away with `exit` and the ones below move up 
 
 ### Interest
 
-An added or skipped row fades and folds with `exit`, the rows below move up with `settle`, and the balance and sidebar figure cross-fade over `fast`. The next month gains its buttons over `fast` once it is on top. Add All folds every row together, not in turn. The amount becomes a field with `instant`, holding its trailing edge, so nothing beside it moves. When the bank's figure replaces ours, the row's amount and Notes cross-fade in place. In the reconcile strip the next question, then the statement balance, cross-fades in at the same height. A worked-out rate fades in over `fast`; it never counts up. Reduce Motion: rows fade over `fast` and close in one frame, and the rest is at once.
+An added or skipped row fades and folds with `exit`, the rows below move up with `settle`, and the balance and sidebar figure cross-fade over `fast`. The next month gains its buttons over `fast` once it is on top. Add All folds every row together, not in turn. Edit… opens as any popover does. When the bank's figure replaces ours, the row's amount and Notes cross-fade in place. In the reconcile strip the next question, then the statement balance, cross-fades in at the same height. A worked-out rate fades in over `fast`; it never counts up. Reduce Motion: rows fade over `fast` and close in one frame, and the rest is at once.
 
 ### The critical takeover
 

@@ -146,14 +146,14 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 `InterestRow(.waiting(entry))`: one waiting question about an account's interest. It is a `GroupedRows` row, so it brings no surface of its own.
 
 ```
-│ [tile]  January's interest                    about 36.64  Skip  Add  ⋯ │ body medium · heading figure · ghost
+│ [tile]  January's interest                    about 36.64  Skip  Edit…  Add  ⋯ │ body medium · heading figure · ghost
 │         4.40% APY on each day's balance, Jan 1 to 31                    │ caption, text-secondary
 ```
 
 - Used in Needs you on the account and on Accounts, in the reconcile strip, and at the top of the close and move dialogs. The tile shows only on Accounts, where the title is the account's name.
-- The amount is a `figure` button. Clicked, it becomes an `AmountTextField` in place with our figure selected; Return adds, Escape restores.
+- Edit… opens the Mark Paid popover's two fields, date and amount, anchored to the button. The amount itself is text, not a button.
 - `isNext` is true for an account's oldest month only. A later month has its amount and no buttons.
-- The two answers can be renamed when Skip and Add don't fit the question ("Keep 36.64", "Use 34.95"). Both stay `ghost`; neither is ever `primary` or `danger`.
+- A question that isn't about adding has two answers of its own and no Edit… ("Keep 36.64", "Use 34.95"). Every button stays `ghost`; none is ever `primary` or `danger`.
 - Every string and figure comes from the core or the words file. VoiceOver and keyboard: `layouts.md` §23.
 
 ## Icon tile and picker
