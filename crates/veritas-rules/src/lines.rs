@@ -163,8 +163,8 @@ pub(crate) struct Division<'a> {
 }
 
 impl Division<'_> {
-	/// A line that goes the other way, a paycheck's deduction for one, can't be
-	/// filled in turn.
+	/// Whether every line goes the bill's way. A paycheck's deduction doesn't,
+	/// and such a line can't be filled in turn.
 	pub(crate) fn one_way(&self) -> bool {
 		self.lines
 			.iter()
@@ -229,6 +229,20 @@ impl Division<'_> {
 		let (mut lines, left) = fill(&short, part);
 		let rest = self.rest();
 		lines[rest] = more(lines[rest], left);
+		lines
+	}
+
+	/// One part of a date whose lines go both ways: the fixed lines come with
+	/// its first payment, and the line that takes the rest gets everything else.
+	pub(crate) fn both_ways(&self, part: Money, first: bool) -> Vec<Money> {
+		let mut lines: Vec<Money> = self
+			.lines
+			.iter()
+			.map(|line| line.amount.filter(|_| first).unwrap_or(Money::ZERO))
+			.collect();
+		let fixed = lines.iter().copied().fold(Money::ZERO, more);
+		let rest = self.rest();
+		lines[rest] = Money::from_minor(part.minor().saturating_sub(fixed.minor()));
 		lines
 	}
 

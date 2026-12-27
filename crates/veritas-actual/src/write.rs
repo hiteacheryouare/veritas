@@ -295,6 +295,7 @@ fn bill_payment_columns(row: &BillPayment) -> Columns {
 	vec![
 		("schedule_id", owned(row.bill.as_str())),
 		("date", date(Some(row.date))),
+		("through", date(row.through)),
 	]
 }
 

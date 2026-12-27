@@ -36,6 +36,9 @@ pub struct BillPayment {
 	pub transaction: TransactionId,
 	pub bill: ScheduleId,
 	pub date: CivilDate,
+	/// The last date it paid when it was made, for one that paid several. A
+	/// corrected transaction date takes none of them back.
+	pub through: Option<CivilDate>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

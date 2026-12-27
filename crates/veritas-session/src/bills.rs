@@ -92,6 +92,7 @@ pub fn plan_rows(
 				transaction: posted.id,
 				bill: posting.schedule.clone(),
 				date: posting.pays,
+				through: posting.through,
 			}
 			.into(),
 		));

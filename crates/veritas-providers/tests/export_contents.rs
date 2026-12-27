@@ -987,6 +987,7 @@ const ACTUAL_TABLES: [(&str, Fill); 20] = [
 				transaction: TransactionId::new("t"),
 				bill: ScheduleId::new("rent"),
 				date: CivilDate::new(2027, 2, 1).unwrap(),
+				through: None,
 			},
 		);
 	}),

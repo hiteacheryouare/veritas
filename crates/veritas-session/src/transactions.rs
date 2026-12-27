@@ -19,6 +19,7 @@ use veritas_rules::{
 
 /// A transaction as the register edits it. A split has `splits`; their
 /// amounts must add up to `amount` (edge case 6).
+use crate::transfers::borrowed_not_income;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Draft {
 	/// For a new row, the id the app chose for it, as Actual's client makes
@@ -205,7 +206,16 @@ pub fn add(
 ) -> Result<Planned, CoreError> {
 	let mut planned = add_with(data, draft, None, book, now_ms)?;
 	file_budget_side(data, draft, &planned.id, &mut planned.rows);
+	borrowed_not_income(data, &mut planned.rows, |category| chose(draft, category))?;
 	Ok(planned)
+}
+
+/// Whether the person picked this envelope for the row or one of its lines.
+fn chose(draft: &Draft, category: &CategoryId) -> bool {
+	let lines = draft.splits.iter().map(|line| &line.category);
+	std::iter::once(&draft.category)
+		.chain(lines)
+		.any(|chosen| chosen.as_ref() == Some(category))
 }
 
 /// A move entered from the account outside the budget: the envelope chosen
@@ -256,7 +266,9 @@ pub fn add_imported(
 	book: &RuleBook,
 	now_ms: f64,
 ) -> Result<Planned, CoreError> {
-	add_with(data, draft, imported_payee, book, now_ms)
+	let mut planned = add_with(data, draft, imported_payee, book, now_ms)?;
+	borrowed_not_income(data, &mut planned.rows, |category| chose(draft, category))?;
+	Ok(planned)
 }
 
 fn add_with(
@@ -694,10 +706,12 @@ pub fn file(
 			id: category.to_string(),
 		});
 	}
-	Ok(vec![Row::Transaction(Transaction {
+	let mut rows = vec![Row::Transaction(Transaction {
 		category: Some(category.clone()),
 		..row.clone()
-	})])
+	})];
+	borrowed_not_income(data, &mut rows, |_| true)?;
+	Ok(rows)
 }
 
 /// R-XFER-3 when the other side is a split line: the parent and the other
@@ -857,6 +871,7 @@ pub fn edit(
 	rows.extend(lines.into_iter().map(Row::Transaction));
 	rows.extend(hooks);
 	file_budget_side(data, draft, id, &mut rows);
+	borrowed_not_income(data, &mut rows, |category| chose(draft, category))?;
 	Ok(rows)
 }
 

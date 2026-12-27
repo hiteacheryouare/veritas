@@ -230,5 +230,6 @@ CREATE TABLE IF NOT EXISTS veritas_bill_occurrence (
 CREATE TABLE IF NOT EXISTS veritas_bill_payment (
 	transaction_id TEXT PRIMARY KEY,
 	schedule_id TEXT NOT NULL,
-	date INTEGER NOT NULL
+	date INTEGER NOT NULL,
+	through INTEGER
 );

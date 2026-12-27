@@ -521,6 +521,7 @@ pub fn every_map() -> BudgetData {
 		transaction: TransactionId::new("tx-parent"),
 		bill: ScheduleId::new("sched-1"),
 		date: date(2027, 3, 1),
+		through: Some(date(2027, 3, 8)),
 	};
 	data.bill_payments.insert(part.transaction.clone(), part);
 	data.migration_applied.insert(

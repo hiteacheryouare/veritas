@@ -699,6 +699,7 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				transaction: transaction.id.clone(),
 				bill: ScheduleId::new("v-bill"),
 				date: CivilDate::new(2026, 1, 5).unwrap(),
+				through: None,
 			}
 			.into(),
 		),
@@ -1028,6 +1029,7 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			Row::BillPayment(row) => Row::BillPayment(veritas_domain::BillPaymentRow {
 				value: row.value.map(|value| veritas_domain::BillPayment {
 					date: CivilDate::new(2026, 2, 5).unwrap(),
+					through: Some(CivilDate::new(2026, 3, 5).unwrap()),
 					..value
 				}),
 				..row

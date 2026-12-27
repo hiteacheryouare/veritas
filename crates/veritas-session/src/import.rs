@@ -476,23 +476,23 @@ impl Writer {
 		)
 	}
 
-	/// The payee the row would have once the rules ran on it.
+	/// The payee the row would have once the rules ran on it. `work` gains the
+	/// one it names.
 	pub(crate) fn payee_after_rules(
 		&self,
-		data: &BudgetData,
+		work: &mut BudgetData,
 		book: &RuleBook,
 		account: &AccountId,
 		staged: &StagedTransaction,
 	) -> Result<Option<PayeeId>, CoreError> {
-		let (made, payee) = match clean(staged.payee.as_deref()) {
+		let payee = match clean(staged.payee.as_deref()) {
 			Some(name) => {
-				let (made, id) = transactions::payee_named(data, name)?;
-				(made, Some(id))
+				let (made, id) = transactions::payee_named(work, name)?;
+				apply_rows(work, &made);
+				Some(id)
 			}
-			None => (Vec::new(), None),
+			None => None,
 		};
-		let with_payee = (!made.is_empty()).then(|| crate::writes::applied(data, &made));
-		let work = with_payee.as_ref().unwrap_or(data);
 		let planned = self.planned(work, book, account, None, staged, payee, 0)?;
 		Ok(planned.rows.into_iter().find_map(|row| match row {
 			Row::Transaction(row) if row.id == planned.id => row.payee,

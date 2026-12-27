@@ -230,7 +230,8 @@ wire_struct!(TransactionMeta {
 wire_struct!(BillPayment {
 	transaction,
 	bill,
-	date
+	date,
+	through
 });
 
 impl Wire for BillOccurrence {

@@ -11,7 +11,7 @@ use veritas_domain::{
 
 use crate::categories::live_category;
 use crate::transactions::{alive, transfer_payee};
-use crate::transfers::{Filed, TransferQuestion, transfer_question};
+use crate::transfers::{BORROWED, Filed, TransferQuestion, transfer_question};
 
 fn invalid(text: &str) -> CoreError {
 	CoreError::Invalid(text.to_owned())
@@ -144,9 +144,7 @@ pub fn make_transfer(
 				if !question.income_offered
 					&& data.category_kind(&chosen.id) == CategoryKind::Income
 				{
-					return Err(invalid(
-						"Borrowed money isn't income, so choose another envelope.",
-					));
+					return Err(invalid(BORROWED));
 				}
 				Ok(Some(chosen.id.clone()))
 			}

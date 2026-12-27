@@ -3,7 +3,7 @@
 
 use veritas_domain::{BudgetData, CivilDate, ScheduleId};
 
-use crate::ledger::usual_terms;
+use crate::ledger::{Ledger, usual_terms};
 use crate::linked::LinkedRows;
 use crate::posting::rest_dates;
 use crate::split::Loans;
@@ -38,11 +38,12 @@ fn own_amounts(budget: &BudgetData, linked: &LinkedRows, id: &ScheduleId) -> usi
 	let next = budget.schedules.get(id).and_then(|row| row.next_date);
 	let usual = usual_terms(budget, id).map(|terms| terms.amount);
 	let rests = rest_dates(budget, linked, id);
+	let ledger = Ledger::new(budget, linked, id);
 	budget
 		.bill_occurrences
 		.values()
 		.filter(|own| own.bill == *id && next.is_none_or(|next| own.date >= next))
-		.filter(|own| !rests.contains(&own.date))
+		.filter(|own| !rests.contains(&own.date) && ledger.unpaid(own.date))
 		.filter(|own| usual.is_none_or(|usual| usual.minor() != own.amount.minor().abs()))
 		.count()
 }

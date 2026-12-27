@@ -7,7 +7,7 @@ use veritas_domain::{
 use veritas_reports::{ClassifiedRow, Period};
 use veritas_rules::{
 	Action, AmountSign, BillLine, Coming, ComingPayments, ConditionValue, DateValue, Field, Ledger,
-	LinkedRows, Op, ParsedRule, SetField, schedule_dates,
+	LinkedRows, Op, PaidLine, ParsedRule, SetField, schedule_dates,
 };
 
 use crate::flows::{
@@ -383,10 +383,11 @@ impl Forecaster<'_> {
 		let mut coming = ComingPayments::new(self.budget, linked, today, through);
 		let mut dues = Vec::new();
 		let mut estimated = BTreeSet::new();
+		let mut unread = BTreeSet::new();
 		for (at, bill) in bills.iter().enumerate() {
 			let unknown = coming.unknown(&bill.schedule, &bill.ledger, &bill.lines)?;
 			for line in &bill.lines {
-				let Some(loan) = self.loan_paid(line, bill.amount, today)? else {
+				let Some(loan) = self.loan_paid(line, bill.amount, linked, today)? else {
 					continue;
 				};
 				scheduled_loans.insert(loan.clone());
@@ -415,7 +416,7 @@ impl Forecaster<'_> {
 							loan: None,
 							reason,
 						});
-						estimated.insert(at);
+						unread.insert((at, loan));
 					}
 				}
 			}
@@ -438,7 +439,11 @@ impl Forecaster<'_> {
 					whole: size(bill.amount),
 				},
 			)?;
-			for line in split.lines {
+			let known = |line: &PaidLine| match &line.loan {
+				Some(loan) => !unread.contains(&(at, loan.clone())),
+				None => true,
+			};
+			for line in split.lines.into_iter().filter(known) {
 				let amount = line.amount.minor() * bill.amount.minor().signum();
 				result.flows.push(KnownFlow {
 					date,
@@ -451,18 +456,17 @@ impl Forecaster<'_> {
 					certainty: due.certainty,
 				});
 			}
-			result
-				.shortfalls
-				.extend(
-					split
-						.uncovered
-						.into_iter()
-						.map(|(loan, uncovered)| Shortfall {
-							date,
-							loan,
-							uncovered,
-						}),
-				);
+			result.shortfalls.extend(
+				split
+					.uncovered
+					.into_iter()
+					.filter(|(loan, _)| !unread.contains(&(at, loan.clone())))
+					.map(|(loan, uncovered)| Shortfall {
+						date,
+						loan,
+						uncovered,
+					}),
+			);
 		}
 		Ok(())
 	}
@@ -472,6 +476,7 @@ impl Forecaster<'_> {
 		&self,
 		line: &BillLine,
 		amount: Money,
+		linked: &LinkedRows,
 		today: CivilDate,
 	) -> Result<Option<AccountId>, CoreError> {
 		if !amount.is_negative() {
@@ -481,7 +486,8 @@ impl Forecaster<'_> {
 		else {
 			return Ok(None);
 		};
-		Ok(self.is_loan(&counterpart, today)?.then_some(counterpart))
+		let splits = veritas_rules::splits_payments(self.budget, linked, &counterpart, today)?;
+		Ok(splits.then_some(counterpart))
 	}
 
 	/// FC-2: a bill whose last payment's parts nothing recorded is read from
@@ -552,21 +558,6 @@ impl Forecaster<'_> {
 			(None, _) => FlowKind::Expense,
 		};
 		(kind, resolved.map(|payee| payee.name.clone()))
-	}
-
-	/// An off-budget liability: a loan a payment can go to (FC-2).
-	fn is_loan(&self, account: &AccountId, today: CivilDate) -> Result<bool, CoreError> {
-		let Some(found) = self.budget.accounts.get(account) else {
-			return Ok(false);
-		};
-		if !found.off_budget {
-			return Ok(false);
-		}
-		let balance = balances(self.budget, &self.classification, today)?
-			.get(account)
-			.copied()
-			.map_or(Money::ZERO, Money::from_minor);
-		Ok(veritas_reports::placement(self.budget, account, balance).liability)
 	}
 
 	/// FC-2's payment split inferred from the last payment to `loan`: its

@@ -240,7 +240,8 @@ Which date of which bill a transaction pays. How much it pays is the transaction
 |---|---|---|
 | `transaction_id` | TEXT, key | |
 | `bill_id` | TEXT | |
-| `date` | INTEGER | The date it pays |
+| `date` | INTEGER | The date it pays first |
+| `through` | INTEGER, null | For a payment of several dates, the last one it paid when it was made |
 
 ### `loan_payment_parts`
 

@@ -11,8 +11,8 @@ use veritas_domain::{
 use crate::bills_page::owner;
 
 /// Every transaction that isn't deleted and is linked to a schedule, or
-/// recorded as paying one, in id order. A page of bills builds one and asks it about each of them, instead
-/// of reading every transaction again for each bill.
+/// recorded as paying one, in id order. A page of bills builds one and asks it
+/// about each of them, instead of reading every transaction again for each.
 pub struct LinkedRows<'a> {
 	rows: Vec<&'a Transaction>,
 	by_schedule: BTreeMap<&'a ScheduleId, Vec<&'a Transaction>>,

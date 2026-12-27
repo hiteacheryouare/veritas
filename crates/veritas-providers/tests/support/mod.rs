@@ -287,6 +287,7 @@ fn add_goal_scenario_and_meta(
 		transaction: TransactionId::new("groceries"),
 		bill: ScheduleId::new("schedule-1"),
 		date: CivilDate::new(2027, 3, 1).unwrap(),
+		through: Some(CivilDate::new(2027, 3, 8).unwrap()),
 	};
 	data.bill_payments.insert(part.transaction.clone(), part);
 	data.migration_applied.insert(

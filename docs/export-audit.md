@@ -500,7 +500,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_asset_valuation`: `id`, `account_id`, `date`, `value`, `source`, `note`, `needs_review`, `previous_value`, `release`, `exported_id`, `created_at` → comes back. Actual shows the row it makes (VAL-11)
 - `veritas_bill_occurrence`: `schedule_id`, `date` → key
 - `veritas_bill_occurrence`: `amount`, `paid_from` → comes back. Actual uses the bill's usual amount and counts a date paid in part as paid. List says so (XL17, XL18)
-- `veritas_bill_payment`: `transaction_id`, `schedule_id`, `date` → comes back. Actual shows the row, and links it by its own `schedule`. No line needed
+- `veritas_bill_payment`: `transaction_id`, `schedule_id`, `date`, `through` → comes back. Actual shows the row, and links it by its own `schedule`. No line needed
 - `veritas_category_emoji`: `category_id`, `emoji` → comes back. Not shown in Actual. List only
 - `veritas_category_meta`: `category_id` → key
 - `veritas_category_meta`: `kind`, `tax_bucket` → comes back. Not shown in Actual. Note line (4.3)
@@ -548,7 +548,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `ai_proposals`: `id`, `source`, `received_at`, `text` → `veritas_ai_proposal`
 - `asset_valuations`: `id`, `account_id`, `date`, `value`, `source`, `note`, `needs_review`, `previous_value`, `release`, `created_at` → `veritas_asset_valuation`
 - `bill_occurrences`: `bill_id`, `date`, `amount`, `paid_from` → `veritas_bill_occurrence`
-- `bill_payments`: `transaction_id`, `bill_id`, `date` → `veritas_bill_payment`
+- `bill_payments`: `transaction_id`, `bill_id`, `date`, `through` → `veritas_bill_payment`
 - `bills`: `schedule_id`, `paused`, `display_name`, `icon` → `veritas_schedule_meta`
 - `bills`: `image`, `filed_as` → `veritas_schedule_meta`
 - `budget`: `id`, `budget_type`, `number_format`, `hide_fraction`, `hide_fraction_pref`, `currency_code`, `symbol_position`, `symbol_space` → Actual's `preferences`

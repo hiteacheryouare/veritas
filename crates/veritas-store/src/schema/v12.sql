@@ -13,5 +13,6 @@ CREATE TABLE IF NOT EXISTS bill_occurrences (
 CREATE TABLE IF NOT EXISTS bill_payments (
 	transaction_id TEXT NOT NULL PRIMARY KEY,
 	bill_id TEXT NOT NULL,
-	date INTEGER NOT NULL
+	date INTEGER NOT NULL,
+	through INTEGER
 ) STRICT;

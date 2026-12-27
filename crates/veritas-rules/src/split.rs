@@ -12,10 +12,12 @@ use veritas_domain::{
 
 use crate::bill::read_bill;
 use crate::bills_page::{live, on_budget, owner};
+use crate::condition::DateValue;
 use crate::ledger::{Ledger, Terms, due_dates, usual_terms};
 use crate::lines::{BillLine, Division, bill_lines};
 use crate::linked::LinkedRows;
-use crate::posting::{bill_dates, schedule_parts};
+use crate::posting::{bill_dates, facts, is_one_time, schedule_parts};
+use crate::schedule::before_weekend_move;
 
 /// `round_half_up(base x rate_e8 / 1200000000)` (interest.md INT-4.2), as
 /// magnitudes. `rate_e8` is the yearly rate times 100,000,000.
@@ -93,13 +95,7 @@ pub fn is_loan(
 	else {
 		return Ok(false);
 	};
-	let meta = budget.account_meta.get(account);
-	let pinned = meta.and_then(|meta| meta.kind);
-	let labelled = meta
-		.and_then(|meta| meta.label.as_deref())
-		.and_then(AccountLabel::from_code)
-		.map(AccountLabel::kind);
-	if pinned.or(labelled) == Some(AccountKind::Asset) {
+	if known_asset(budget, account) {
 		return Ok(false);
 	}
 	let paid = || {
@@ -108,9 +104,42 @@ pub fn is_loan(
 			.values()
 			.any(|part| !part.tombstone && part.loan.as_ref() == Some(account))
 	};
-	Ok(labelled == Some(AccountKind::Liability)
-		|| placement(budget, account, linked.balance_on(&found.id, today)?).liability
-		|| paid())
+	Ok(
+		label(budget, account).map(AccountLabel::kind) == Some(AccountKind::Liability)
+			|| placement(budget, account, linked.balance_on(&found.id, today)?).liability
+			|| paid(),
+	)
+}
+
+fn label(budget: &BudgetData, account: &AccountId) -> Option<AccountLabel> {
+	let stored = budget.account_meta.get(account)?.label.as_deref()?;
+	AccountLabel::from_code(stored)
+}
+
+/// What the person said the account is wins over anything paid to it.
+fn known_asset(budget: &BudgetData, account: &AccountId) -> bool {
+	let pinned = budget.account_meta.get(account).and_then(|meta| meta.kind);
+	pinned.or_else(|| label(budget, account).map(AccountLabel::kind)) == Some(AccountKind::Asset)
+}
+
+/// Whether money paid to `account` is split into interest, escrow and
+/// principal. A credit card's payment is one whole transfer.
+pub fn splits_payments(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<bool, CoreError> {
+	Ok(label(budget, account) != Some(AccountLabel::CreditCard)
+		&& is_loan(budget, linked, account, today)?)
+}
+
+/// Whether the bill takes money out of the budget, so its lines can pay a loan.
+/// Money coming in from one is borrowed.
+pub(crate) fn pays_out(budget: &BudgetData, id: &ScheduleId) -> bool {
+	schedule_parts(budget, id).is_some_and(|(_, account, amount)| {
+		amount.unwrap_or(0) < 0 && on_budget(budget, account.as_ref())
+	})
 }
 
 /// The lines a bill's money goes to. A bill without lines has one when it pays
@@ -121,7 +150,7 @@ pub fn paying_lines(
 	id: &ScheduleId,
 	today: CivilDate,
 ) -> Result<Option<Vec<BillLine>>, CoreError> {
-	let Some((payee, account, amount)) = schedule_parts(budget, id) else {
+	let Some((payee, ..)) = schedule_parts(budget, id) else {
 		return Ok(None);
 	};
 	if let Some(lines) = bill_lines(budget, id) {
@@ -134,9 +163,7 @@ pub fn paying_lines(
 	let Some(loan) = transfer_to(budget, payee.as_ref()) else {
 		return Ok(None);
 	};
-	let pays = amount.unwrap_or(0) < 0
-		&& on_budget(budget, account.as_ref())
-		&& is_loan(budget, linked, loan, today)?;
+	let pays = pays_out(budget, id) && splits_payments(budget, linked, loan, today)?;
 	Ok(pays.then(|| {
 		vec![BillLine {
 			amount: None,
@@ -206,6 +233,13 @@ impl Wait {
 	}
 }
 
+impl Wait {
+	/// Only the person can say what the payment is made of.
+	pub(crate) fn split_unknown(self) -> bool {
+		matches!(self, Self::FirstPayment)
+	}
+}
+
 /// One payment out of the budget toward a loan, as magnitudes.
 #[derive(Clone, Debug)]
 struct Paid {
@@ -232,9 +266,26 @@ struct Pattern {
 	interest: Money,
 	escrow: Money,
 	total: Money,
-	/// What the bill was last paid with, which a payment closed short leaves
-	/// apart from the pattern.
-	last: Money,
+}
+
+/// What a bill's earlier payments say the next one is made of.
+#[derive(Clone, Copy, Debug)]
+struct Patterns {
+	/// The latest date paid in full.
+	usual: Pattern,
+	/// The latest date, which may have been closed short.
+	latest: Pattern,
+}
+
+impl Patterns {
+	/// The one a payment of `whole` repeats.
+	fn of(&self, whole: Money) -> Pattern {
+		if self.latest.total == whole {
+			self.latest
+		} else {
+			self.usual
+		}
+	}
 }
 
 #[derive(Clone, Debug)]
@@ -257,8 +308,22 @@ pub(crate) struct LoanBook {
 	bills: Vec<PayingBill>,
 	interest_category: Option<CategoryId>,
 	escrow_category: Option<CategoryId>,
-	patterns: BTreeMap<ScheduleId, Option<Pattern>>,
+	patterns: BTreeMap<ScheduleId, Option<Patterns>>,
+	/// How often each bill comes, for the ones that move off the weekend.
+	moving: BTreeMap<ScheduleId, DateValue>,
+	/// The first day it was owed on.
+	opened: Option<CivilDate>,
 	today: CivilDate,
+}
+
+/// One date a payment covers.
+#[derive(Clone, Copy)]
+struct Covered<'a> {
+	date: CivilDate,
+	/// What the date takes for the loan in all.
+	whole: Money,
+	/// The interest the same payment gives the dates before it.
+	before: &'a [(CivilDate, Money)],
 }
 
 /// What a payment has to cover for one loan before any principal.
@@ -276,22 +341,21 @@ impl LoanBook {
 		today: CivilDate,
 		through: CivilDate,
 	) -> Result<LoanBook, CoreError> {
-		let meta = budget.account_meta.get(loan);
-		let label = meta
-			.and_then(|meta| meta.label.as_deref())
-			.and_then(AccountLabel::from_code);
 		let mut book = LoanBook {
 			loan: loan.clone(),
-			rate_e8: meta
+			rate_e8: budget
+				.account_meta
+				.get(loan)
 				.and_then(|meta| meta.loan_rate_bps)
 				.map(|rate| rate.saturating_mul(10_000)),
 			mortgage: !matches!(
-				label,
+				label(budget, loan),
 				Some(
 					AccountLabel::StudentLoan
 						| AccountLabel::AutoLoan
 						| AccountLabel::PersonalLoan
 						| AccountLabel::OtherLoan
+						| AccountLabel::LineOfCredit
 				)
 			),
 			takes_nothing: budget
@@ -304,10 +368,28 @@ impl LoanBook {
 			interest_category: None,
 			escrow_category: None,
 			patterns: BTreeMap::new(),
+			moving: BTreeMap::new(),
+			opened: None,
 			today,
 		};
 		book.read_payments(budget, linked)?;
+		book.opened = book.first_owed();
 		book.read_bills(budget, linked, through)?;
+		let paid = book.payments.iter().filter_map(|paid| paid.bill.clone());
+		let bills: BTreeSet<ScheduleId> = paid
+			.chain(book.bills.iter().map(|paying| paying.id.clone()))
+			.collect();
+		for id in bills {
+			let date = budget
+				.schedules
+				.get(&id)
+				.and_then(|schedule| facts(schedule, budget)?.date);
+			if let Some(date) = date
+				&& matches!(&date, DateValue::Recur(recurrence) if recurrence.skip_weekend)
+			{
+				book.moving.insert(id, date);
+			}
+		}
 		Ok(book)
 	}
 
@@ -453,8 +535,30 @@ impl LoanBook {
 		Ok(())
 	}
 
+	fn first_owed(&self) -> Option<CivilDate> {
+		let mut days: BTreeMap<CivilDate, i64> = BTreeMap::new();
+		for (date, amount) in &self.rows {
+			let day = days.entry(*date).or_default();
+			*day = day.saturating_add(amount.minor());
+		}
+		let mut balance = 0i64;
+		days.into_iter()
+			.find(|(_, amount)| {
+				balance = balance.saturating_add(*amount);
+				balance < 0
+			})
+			.map(|(date, _)| date)
+	}
+
+	/// The month a bill's date belongs to, before it moves off the weekend.
+	fn month_of(&self, bill: Option<&ScheduleId>, date: CivilDate) -> YearMonth {
+		bill.and_then(|bill| self.moving.get(bill))
+			.map_or(date, |every| before_weekend_move(every, date))
+			.year_month()
+	}
+
 	/// LN-3: of several bills on one loan, only the one paying it the most a
-	/// month takes interest.
+	/// month takes interest. A one-time payment only does when nothing repeats.
 	fn read_bills(
 		&mut self,
 		budget: &BudgetData,
@@ -464,6 +568,9 @@ impl LoanBook {
 		let mut found = Vec::new();
 		for schedule in budget.schedules.values().filter(|s| !s.tombstone) {
 			let id = &schedule.id;
+			if !pays_out(budget, id) {
+				continue;
+			}
 			let Some(lines) = paying_lines(budget, linked, id, self.today)? else {
 				continue;
 			};
@@ -493,22 +600,25 @@ impl LoanBook {
 			if schedule.completed && unpaid.is_empty() {
 				continue;
 			}
+			let repeats = is_one_time(budget, id) != Some(true);
 			let yearly = i128::from(each.minor()) * most_a_year(budget, id, self.today)?;
-			found.push((id.clone(), yearly, unpaid));
+			found.push((id.clone(), (repeats, yearly), unpaid));
 		}
-		let most = found.iter().map(|(_, yearly, _)| *yearly).max();
+		let most = found.iter().map(|(_, size, _)| *size).max();
 		self.bills = found
 			.into_iter()
-			.map(|(id, yearly, unpaid)| PayingBill {
+			.map(|(id, size, unpaid)| PayingBill {
 				id,
-				takes_interest: Some(yearly) == most,
+				takes_interest: Some(size) == most,
 				unpaid,
 			})
 			.collect();
 		Ok(())
 	}
 
+	/// What is owed on a day, or when the loan was added for a day before that.
 	pub(crate) fn owed(&self, on: CivilDate) -> Money {
+		let on = self.opened.map_or(on, |opened| opened.max(on));
 		let balance = self
 			.rows
 			.iter()
@@ -532,11 +642,15 @@ impl LoanBook {
 		} else {
 			as_of
 		};
+		let cutoff = self.opened.map_or(cutoff, |opened| opened.max(cutoff));
 		let early = self
 			.payments
 			.iter()
 			.filter(|paid| paid.on <= cutoff)
-			.filter(|paid| paid.dates.iter().any(|date| date.year_month() == month))
+			.filter(|paid| {
+				let of = |date: &CivilDate| self.month_of(paid.bill.as_ref(), *date);
+				paid.dates.iter().any(|date| of(date) == month)
+			})
 			.map(|paid| paid.principal);
 		month_interest(more(self.owed(cutoff), sum(early)), rate_e8)
 	}
@@ -580,9 +694,19 @@ impl LoanBook {
 			.map(|(_, share)| share))
 	}
 
-	/// What `date` still has to pay before any principal.
-	fn charges(&self, bill: &ScheduleId, date: CivilDate, as_of: CivilDate) -> Charges {
-		let pattern = self.patterns.get(bill).copied().flatten();
+	fn pattern(&self, bill: &ScheduleId, whole: Money) -> Option<Pattern> {
+		let found = self.patterns.get(bill)?.as_ref()?;
+		Some(found.of(whole))
+	}
+
+	/// What a date still has to pay before any principal.
+	fn charges(&self, bill: &ScheduleId, covered: Covered, as_of: CivilDate) -> Charges {
+		let Covered {
+			date,
+			whole,
+			before,
+		} = covered;
+		let pattern = self.pattern(bill, whole);
 		let escrow = pattern.map_or(Money::ZERO, |pattern| pattern.escrow);
 		let escrow = less(
 			escrow,
@@ -604,9 +728,13 @@ impl LoanBook {
 				escrow,
 			};
 		};
-		let month = date.year_month();
-		let whole = |date: CivilDate| self.interest_of(date.year_month(), rate_e8, as_of);
+		let month = self.month_of(Some(bill), date);
+		let whole =
+			|date: CivilDate| self.interest_of(self.month_of(Some(bill), date), rate_e8, as_of);
 		let own = self.paid_toward(bill, date, |paid| paid.interest, whole);
+		let same_month =
+			|(date, _): &&(CivilDate, Money)| self.month_of(Some(bill), *date) == month;
+		let given = sum(before.iter().filter(same_month).map(|(_, share)| *share));
 		let of_month = sum(self.payments.iter().flat_map(|paid| {
 			if paid.dates.is_empty() {
 				return if paid.on.year_month() == month {
@@ -615,19 +743,23 @@ impl LoanBook {
 					Vec::new()
 				};
 			}
-			Self::spread(paid, paid.interest, whole)
-				.into_iter()
-				.filter(|(date, _)| date.year_month() == month)
-				.map(|(_, share)| share)
-				.collect()
+			let of = |date: CivilDate| self.month_of(paid.bill.as_ref(), date);
+			Self::spread(paid, paid.interest, |date| {
+				self.interest_of(of(date), rate_e8, as_of)
+			})
+			.into_iter()
+			.filter(|(date, _)| of(*date) == month)
+			.map(|(_, share)| share)
+			.collect()
 		}));
-		let left = less(whole(date), less(of_month, own));
+		let left = less(whole(date), more(less(of_month, own), given));
 		let mut waiting: BTreeSet<(CivilDate, &ScheduleId)> = self
 			.bills
 			.iter()
 			.filter(|paying| paying.takes_interest)
 			.flat_map(|paying| paying.unpaid.iter().map(move |date| (*date, &paying.id)))
-			.filter(|(date, _)| date.year_month() == month)
+			.filter(|(date, of)| self.month_of(Some(of), *date) == month)
+			.filter(|(date, of)| *of != bill || !before.iter().any(|(paid, _)| paid == date))
 			.collect();
 		waiting.insert((date, bill));
 		let count = i64::try_from(waiting.len()).unwrap_or(1);
@@ -645,15 +777,18 @@ impl LoanBook {
 
 	/// LN-3's pattern: this bill's latest date paid in full, all its rows
 	/// together, or else the loan's latest payment. A row that paid several
-	/// dates is never one.
+	/// dates is never one, nor is a whole transfer nobody checked, on a loan
+	/// where that leaves its interest or escrow unknown.
 	fn find_pattern(
 		&self,
 		bill: &ScheduleId,
 		ledger: &Ledger,
 		usual: Option<Terms>,
-	) -> Option<Pattern> {
+	) -> Option<Patterns> {
 		let top = self.takes_interest(bill);
-		let usable = |paid: &&Paid| paid.clear && (paid.split || !self.mortgage || !top);
+		let usable = |paid: &&Paid| {
+			paid.clear && (paid.split || !paid.dates.is_empty() || !(top && self.needs_split()))
+		};
 		let mut own: BTreeMap<CivilDate, (Vec<&Paid>, Option<Money>)> = BTreeMap::new();
 		for paid in self
 			.payments
@@ -676,52 +811,66 @@ impl LoanBook {
 					&& paid.dates.len() > 1
 					&& paid.dates.contains(date)
 			}) && rows.iter().all(|paid| paid.clear)
-				&& rows.iter().any(|paid| usable(paid))
+				&& rows.iter().any(usable)
 		});
-		let total = |rows: &[&Paid]| sum(rows.iter().map(|paid| paid.total));
-		let last = own.values().next_back().map(|(rows, _)| total(rows));
+		let read = |rows: &[&Paid]| Pattern {
+			interest: sum(rows.iter().map(|paid| paid.interest)),
+			escrow: sum(rows.iter().map(|paid| paid.escrow)),
+			total: sum(rows.iter().map(|paid| paid.total)),
+		};
 		let in_full = |(_, paid): &&(Vec<&Paid>, Option<Money>)| {
 			usual.is_none_or(|usual| paid.is_none_or(|paid| paid >= usual.paid_from))
 		};
-		let chosen =
-			own.values()
-				.rev()
-				.find(in_full)
-				.or_else(|| own.values().next_back())
-				.map(|(rows, _)| rows.clone())
-				.or_else(|| {
-					let whole =
-						|paid: &&Paid| paid.row.is_some() && paid.settled && paid.dates.len() < 2;
-					let any = self.payments.iter().rev().filter(whole).find(usable)?;
-					let with_it = self.payments.iter().filter(whole).filter(|paid| {
-						paid.row == any.row
-							|| (!any.dates.is_empty()
-								&& paid.bill == any.bill && paid.dates == any.dates)
-					});
-					top.then(|| with_it.collect())
-				})?;
-		Some(Pattern {
-			interest: sum(chosen.iter().map(|paid| paid.interest)),
-			escrow: sum(chosen.iter().map(|paid| paid.escrow)),
-			total: total(&chosen),
-			last: last.unwrap_or_else(|| total(&chosen)),
+		if let Some((latest, _)) = own.values().next_back() {
+			let latest = read(latest);
+			let usual = own.values().rev().find(in_full);
+			return Some(Patterns {
+				usual: usual.map_or(latest, |(rows, _)| read(rows)),
+				latest,
+			});
+		}
+		if !top {
+			return None;
+		}
+		let whole = |paid: &&Paid| paid.row.is_some() && paid.settled && paid.dates.len() < 2;
+		let any = self.payments.iter().rev().filter(whole).find(usable)?;
+		let with_it: Vec<&Paid> = self
+			.payments
+			.iter()
+			.filter(whole)
+			.filter(|paid| {
+				paid.row == any.row
+					|| (!any.dates.is_empty() && paid.bill == any.bill && paid.dates == any.dates)
+			})
+			.collect();
+		let latest = read(&with_it);
+		Some(Patterns {
+			usual: latest,
+			latest,
 		})
 	}
 
+	/// Whether only an earlier payment can say what a payment is made of: its
+	/// escrow on a mortgage, its interest with no rate.
+	fn needs_split(&self) -> bool {
+		self.mortgage || self.rate_e8.is_none()
+	}
+
 	fn waits(&self, bill: &ScheduleId, whole: Money, charges: Charges) -> Option<Wait> {
-		let pattern = self.patterns.get(bill).copied().flatten();
-		let ever = || self.payments.iter().any(|paid| paid.interest > Money::ZERO);
-		let top = self.takes_interest(bill);
-		let unknown = top && self.rate_e8.is_none() && !ever();
-		let no_split = top && self.mortgage && pattern.is_none();
+		let pattern = self.pattern(bill, whole);
+		let unknown = self.takes_interest(bill) && self.needs_split() && pattern.is_none();
 		let no_envelope = (charges.interest > Money::ZERO && self.interest_category.is_none())
 			|| (charges.escrow > Money::ZERO && self.escrow_category.is_none());
-		if unknown || no_split || no_envelope {
+		if unknown || no_envelope {
 			return Some(Wait::FirstPayment);
 		}
 		let pattern = pattern.filter(|pattern| pattern.escrow > Money::ZERO)?;
 		(pattern.total != whole).then_some(Wait::Amount {
-			last: pattern.last,
+			last: self
+				.patterns
+				.get(bill)
+				.and_then(Option::as_ref)
+				.map_or(pattern.total, |found| found.latest.total),
 			now: whole,
 		})
 	}
@@ -734,6 +883,13 @@ fn pays_principal(budget: &BudgetData, category: &CategoryId) -> bool {
 
 fn turned(amount: Money) -> Money {
 	Money::from_minor(amount.minor().saturating_neg())
+}
+
+/// The most days a date moves off a weekend.
+fn past_weekend(date: CivilDate) -> CivilDate {
+	date.naive()
+		.checked_add_days(chrono::Days::new(2))
+		.map_or(date, CivilDate::from)
 }
 
 fn month_end(date: CivilDate) -> CivilDate {
@@ -777,6 +933,8 @@ pub(crate) struct Toward<'a> {
 	pub(crate) on: CivilDate,
 	/// The person gave the amount, so a loan never makes it smaller.
 	pub(crate) typed: bool,
+	/// The money leaves the budget. What comes in never pays a loan.
+	pub(crate) out: bool,
 }
 
 /// A payment's lines, and why it waits for the person instead of posting.
@@ -797,6 +955,15 @@ pub(crate) struct Loans<'a, 'r> {
 	today: CivilDate,
 	through: CivilDate,
 	books: BTreeMap<AccountId, LoanBook>,
+	/// What the plan has posted, for a book read after it.
+	posted: Vec<Posted>,
+}
+
+struct Posted {
+	bill: ScheduleId,
+	dates: Vec<CivilDate>,
+	on: CivilDate,
+	lines: Vec<PaidLine>,
 }
 
 impl<'a, 'r> Loans<'a, 'r> {
@@ -811,19 +978,23 @@ impl<'a, 'r> Loans<'a, 'r> {
 			today,
 			through: month_end(today),
 			books: BTreeMap::new(),
+			posted: Vec::new(),
 		}
 	}
 
 	/// The book of `loan` with every bill's waiting dates through the month of
-	/// `date`.
+	/// `date`, and the few after it that a weekend moved.
 	fn book(&mut self, loan: &AccountId, date: CivilDate) -> Result<&mut LoanBook, CoreError> {
-		let through = month_end(date);
+		let through = past_weekend(month_end(past_weekend(date)));
 		if through > self.through {
 			self.through = through;
 			self.books.clear();
 		}
 		if !self.books.contains_key(loan) {
-			let book = LoanBook::new(self.budget, self.linked, loan, self.today, self.through)?;
+			let mut book = LoanBook::new(self.budget, self.linked, loan, self.today, self.through)?;
+			for post in &self.posted {
+				book.count(post);
+			}
 			self.books.insert(loan.clone(), book);
 		}
 		self.books
@@ -839,6 +1010,18 @@ impl<'a, 'r> Loans<'a, 'r> {
 		Ok(loan.then(|| account.clone()))
 	}
 
+	/// The loan each line of a bill's payment pays.
+	fn loans_of(&self, toward: &Toward) -> Result<Vec<Option<AccountId>>, CoreError> {
+		toward
+			.lines
+			.iter()
+			.map(|line| match toward.out {
+				true => self.loan_line(line),
+				false => Ok(None),
+			})
+			.collect()
+	}
+
 	pub(crate) fn pays_any(&self, lines: &[BillLine]) -> Result<bool, CoreError> {
 		for line in lines {
 			if self.loan_line(line)?.is_some() {
@@ -850,15 +1033,24 @@ impl<'a, 'r> Loans<'a, 'r> {
 
 	/// Whether a bill pays a loan. One Veritas can't read doesn't.
 	pub(crate) fn paid_by(&self, id: &ScheduleId) -> bool {
-		paying_lines(self.budget, self.linked, id, self.today)
-			.ok()
-			.flatten()
-			.is_some_and(|lines| self.pays_any(&lines).unwrap_or(false))
+		pays_out(self.budget, id)
+			&& paying_lines(self.budget, self.linked, id, self.today)
+				.ok()
+				.flatten()
+				.is_some_and(|lines| self.pays_any(&lines).unwrap_or(false))
 	}
 
-	/// Drops what the plan has posted so far.
-	pub(crate) fn forget(&mut self) {
-		self.books.clear();
+	/// How many posts the plan has counted, to go [`back_to`](Self::back_to).
+	pub(crate) fn mark(&self) -> usize {
+		self.posted.len()
+	}
+
+	/// Takes back the posts counted after `mark`.
+	pub(crate) fn back_to(&mut self, mark: usize) {
+		if self.posted.len() > mark {
+			self.posted.truncate(mark);
+			self.books.clear();
+		}
 	}
 
 	/// Whether money filed under `category` pays a debt in `account`. A debt
@@ -874,57 +1066,94 @@ impl<'a, 'r> Loans<'a, 'r> {
 			.accounts
 			.get(account)
 			.is_some_and(|account| account.off_budget);
-		Ok((principal && off_budget) || is_loan(self.budget, self.linked, account, self.today)?)
+		let owed_by_envelope = principal
+			&& off_budget
+			&& !known_asset(self.budget, account)
+			&& label(self.budget, account) != Some(AccountLabel::CreditCard);
+		Ok(owed_by_envelope || splits_payments(self.budget, self.linked, account, self.today)?)
 	}
 
-	/// Divides one row's money. `None` leaves the row's lines as the rules
-	/// wrote them.
-	pub(crate) fn divide(&mut self, toward: &Toward) -> Result<Option<Divided>, CoreError> {
-		let loans: Vec<Option<AccountId>> = toward
-			.lines
-			.iter()
-			.map(|line| self.loan_line(line))
-			.collect::<Result<_, _>>()?;
-		let total = |date: CivilDate, share: Money| {
-			toward
-				.ledger
-				.own_terms(date)
-				.or(toward.usual)
-				.map_or(share, |terms| terms.amount)
+	/// Whether a payment of `paid` lines leaves nothing more to pay on the dates
+	/// it covers: every loan the bill pays is then at 0, and its other lines are
+	/// paid in full. Asked before the payment is counted.
+	pub(crate) fn clears(&mut self, toward: &Toward, paid: &[PaidLine]) -> Result<bool, CoreError> {
+		let loans = self.loans_of(toward)?;
+		let Some(first) = toward.shares.first() else {
+			return Ok(false);
 		};
+		if !loans.iter().any(Option::is_some) {
+			return Ok(false);
+		}
+		let size = |line: &PaidLine| Money::from_minor(line.amount.minor().saturating_abs());
+		for loan in loans.iter().flatten() {
+			let principal = sum(paid
+				.iter()
+				.filter(|line| line.loan.as_ref() == Some(loan) && line.part.is_none())
+				.map(size));
+			let as_of = toward.on.max(self.today);
+			let book = self.book(loan, as_of)?;
+			if principal < book.owed(toward.on).min(book.owed(as_of)) {
+				return Ok(false);
+			}
+		}
+		let division = toward.division(&loans, toward.total(first.0, first.1));
+		let mut others = Money::ZERO;
+		for (date, share) in toward.shares {
+			let total = toward.total(*date, *share);
+			let Some(whole) = division.whole(total) else {
+				return Ok(false);
+			};
+			let filled = division.filled(self.budget, toward.ledger, *date, total);
+			for ((whole, filled), loan) in whole.iter().zip(&filled).zip(&loans) {
+				if loan.is_none() {
+					others = more(others, less(*whole, *filled));
+				}
+			}
+		}
+		Ok(sum(paid.iter().filter(|line| line.loan.is_none()).map(size)) >= others)
+	}
+
+	/// Divides one row's money. `None` for a row that pays no date.
+	pub(crate) fn divide(&mut self, toward: &Toward) -> Result<Option<Divided>, CoreError> {
+		let loans = self.loans_of(toward)?;
 		let Some(first) = toward.shares.first() else {
 			return Ok(None);
 		};
-		let division = Division {
-			lines: toward.lines,
-			usual: toward
-				.usual
-				.map_or_else(|| total(first.0, first.1), |terms| terms.amount),
-			loans: loans.iter().map(Option::is_some).collect(),
-		};
-		if !division.one_way() {
-			return Ok(None);
-		}
+		let division = toward.division(&loans, toward.total(first.0, first.1));
 		let mut wait = None;
 		let mut amounts = vec![Money::ZERO; toward.lines.len()];
-		let mut whole = amounts.clone();
+		let mut wholes = Vec::new();
 		for (date, share) in toward.shares {
-			let total = total(*date, *share);
-			let on_date = division.whole(total);
-			if on_date.is_none() {
-				wait = Some(Wait::Lines);
-			}
-			let filled = division.filled(self.budget, toward.ledger, *date, total);
-			for (amount, part) in amounts
-				.iter_mut()
-				.zip(division.part(total, &filled, *share))
-			{
+			let total = toward.total(*date, *share);
+			let (on_date, part) = if division.one_way() {
+				let filled = division.filled(self.budget, toward.ledger, *date, total);
+				let on_date = division.whole(total);
+				if on_date.is_none() {
+					wait = Some(Wait::Lines);
+				}
+				(
+					on_date.unwrap_or_default(),
+					division.part(total, &filled, *share),
+				)
+			} else {
+				let first = !toward.ledger.has_payment(*date);
+				(
+					division.both_ways(total, true),
+					division.both_ways(*share, first),
+				)
+			};
+			for (amount, part) in amounts.iter_mut().zip(part) {
 				*amount = more(*amount, part);
 			}
-			for (sum, one) in whole.iter_mut().zip(on_date.unwrap_or_default()) {
-				*sum = more(*sum, one);
-			}
+			wholes.push((*date, on_date));
 		}
+		let whole_of = |lines: &[Money], loan: &AccountId| {
+			sum(lines
+				.iter()
+				.zip(&loans)
+				.filter(|(_, of)| of.as_ref() == Some(loan))
+				.map(|(amount, _)| *amount))
+		};
 		let as_of = toward.on.max(self.today);
 		let latest = toward
 			.shares
@@ -946,8 +1175,15 @@ impl<'a, 'r> Loans<'a, 'r> {
 				book.patterns.insert(toward.id.clone(), pattern);
 			}
 			let mut all = Charges::default();
-			for (date, _) in toward.shares {
-				let one = book.charges(toward.id, *date, as_of);
+			let mut before = Vec::new();
+			for (date, lines) in &wholes {
+				let covered = Covered {
+					date: *date,
+					whole: whole_of(lines, loan),
+					before: &before,
+				};
+				let one = book.charges(toward.id, covered, as_of);
+				before.push((*date, one.interest));
 				all.interest = more(all.interest, one.interest);
 				all.escrow = more(all.escrow, one.escrow);
 			}
@@ -970,13 +1206,8 @@ impl<'a, 'r> Loans<'a, 'r> {
 			amounts[line] = more(amounts[line], left_over);
 		}
 		let mut lines = Vec::new();
-		for ((line, loan), (amount, whole)) in toward
-			.lines
-			.iter()
-			.zip(&loans)
-			.zip(amounts.iter().zip(&whole))
-		{
-			let Some(loan) = loan else {
+		for ((line, loan), amount) in toward.lines.iter().zip(&loans).zip(&amounts) {
+			let Some(loan) = loan.as_ref().filter(|_| *amount >= Money::ZERO) else {
 				push(&mut lines, *amount, line, line.category.clone(), None, None);
 				continue;
 			};
@@ -986,7 +1217,8 @@ impl<'a, 'r> Loans<'a, 'r> {
 			let book = &self.books[loan];
 			let owes = charges.entry(loan.clone()).or_default();
 			if wait.is_none() {
-				wait = book.waits(toward.id, *whole, *owes);
+				let whole = sum(wholes.iter().map(|(_, lines)| whole_of(lines, loan)));
+				wait = book.waits(toward.id, whole, *owes);
 			}
 			let interest = owes.interest.min(*amount);
 			let escrow = owes.escrow.min(less(*amount, interest));
@@ -1042,39 +1274,71 @@ impl<'a, 'r> Loans<'a, 'r> {
 		on: CivilDate,
 		lines: &[PaidLine],
 	) {
+		let post = Posted {
+			bill: id.clone(),
+			dates: dates.to_vec(),
+			on,
+			lines: lines.to_vec(),
+		};
 		for book in self.books.values_mut() {
-			let of = |part: Option<LoanPart>| {
-				sum(lines
-					.iter()
-					.filter(|line| line.loan.as_ref() == Some(&book.loan) && line.part == part)
-					.map(|line| Money::from_minor(line.amount.minor().saturating_abs())))
-			};
-			let interest = of(Some(LoanPart::Interest));
-			let escrow = of(Some(LoanPart::Escrow));
-			let fees = of(Some(LoanPart::Fees));
-			let principal = of(None);
-			for paying in book.bills.iter_mut().filter(|paying| paying.id == *id) {
-				paying.unpaid.retain(|date| !dates.contains(date));
-			}
-			let total = sum([interest, escrow, fees, principal].into_iter());
-			if total == Money::ZERO {
-				continue;
-			}
-			book.rows.push((on, principal));
-			book.payments.push(Paid {
-				row: None,
-				on,
-				order: f64::INFINITY,
-				bill: Some(id.clone()),
-				dates: dates.to_vec(),
-				settled: true,
-				interest,
-				escrow,
-				principal,
-				total,
-				clear: true,
-				split: true,
-			});
+			book.count(&post);
+		}
+		self.posted.push(post);
+	}
+}
+
+impl LoanBook {
+	fn count(&mut self, post: &Posted) {
+		let of = |part: Option<LoanPart>| {
+			sum(post
+				.lines
+				.iter()
+				.filter(|line| line.loan.as_ref() == Some(&self.loan) && line.part == part)
+				.map(|line| Money::from_minor(line.amount.minor().saturating_abs())))
+		};
+		let interest = of(Some(LoanPart::Interest));
+		let escrow = of(Some(LoanPart::Escrow));
+		let fees = of(Some(LoanPart::Fees));
+		let principal = of(None);
+		for paying in self.bills.iter_mut().filter(|of| of.id == post.bill) {
+			paying.unpaid.retain(|date| !post.dates.contains(date));
+		}
+		let total = sum([interest, escrow, fees, principal].into_iter());
+		if total == Money::ZERO {
+			return;
+		}
+		self.rows.push((post.on, principal));
+		self.payments.push(Paid {
+			row: None,
+			on: post.on,
+			order: f64::INFINITY,
+			bill: Some(post.bill.clone()),
+			dates: post.dates.clone(),
+			settled: true,
+			interest,
+			escrow,
+			principal,
+			total,
+			clear: true,
+			split: true,
+		});
+	}
+}
+
+impl Toward<'_> {
+	/// A date's whole amount.
+	fn total(&self, date: CivilDate, share: Money) -> Money {
+		self.ledger
+			.own_terms(date)
+			.or(self.usual)
+			.map_or(share, |terms| terms.amount)
+	}
+
+	fn division(&self, loans: &[Option<AccountId>], total: Money) -> Division<'_> {
+		Division {
+			lines: self.lines,
+			usual: self.usual.map_or(total, |terms| terms.amount),
+			loans: loans.iter().map(Option::is_some).collect(),
 		}
 	}
 }
@@ -1124,6 +1388,9 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 	) -> Result<Vec<AccountId>, CoreError> {
 		let usual = usual_terms(self.loans.budget, id);
 		let mut unknown = Vec::new();
+		if !pays_out(self.loans.budget, id) {
+			return Ok(unknown);
+		}
 		for line in lines {
 			let Some(loan) = self.loans.loan_line(line)? else {
 				continue;
@@ -1157,19 +1424,10 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 			shares: &[(coming.date, coming.left)],
 			on,
 			typed: false,
+			out: pays_out(self.loans.budget, id),
 		})?;
 		let Some(divided) = divided else {
-			let fixed = lines.iter().filter_map(|line| line.amount);
-			let rest = coming.left.checked_sub(Money::checked_sum(fixed)?)?;
-			let mut all = Vec::new();
-			for line in lines {
-				let amount = line.amount.unwrap_or(rest);
-				push(&mut all, amount, line, line.category.clone(), None, None);
-			}
-			return Ok(ComingSplit {
-				lines: all,
-				uncovered: Vec::new(),
-			});
+			return Ok(ComingSplit::default());
 		};
 		self.loans.posted(id, &[coming.date], on, &divided.lines);
 		Ok(ComingSplit {

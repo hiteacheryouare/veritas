@@ -1024,13 +1024,14 @@ fn load_veritas_tables(
 		each_row(
 			conn,
 			"veritas_bill_payment",
-			"SELECT transaction_id, schedule_id, date FROM veritas_bill_payment",
+			"SELECT transaction_id, schedule_id, date, through FROM veritas_bill_payment",
 			skipped,
 			|row| {
 				let payment = BillPayment {
 					transaction: TransactionId::new(id(row, 0)?),
 					bill: ScheduleId::new(id(row, 1)?),
 					date: date(at(row, 2)?)?.ok_or("a date is missing")?,
+					through: date(at(row, 3)?)?,
 				};
 				data.bill_payments
 					.insert(payment.transaction.clone(), payment);

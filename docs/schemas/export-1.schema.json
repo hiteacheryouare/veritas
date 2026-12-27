@@ -2044,12 +2044,23 @@
               },
               "date": {
                 "$ref": "#/$defs/date"
+              },
+              "through": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "transaction",
               "bill",
-              "date"
+              "date",
+              "through"
             ],
             "additionalProperties": false
           }

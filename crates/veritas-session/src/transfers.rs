@@ -4,6 +4,7 @@
 
 use veritas_domain::{
 	AccountId, AccountLabel, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, Money,
+	Row, Transaction,
 };
 use veritas_engine::category_kinds::{KindTarget, kind_target};
 use veritas_rules::{LinkedRows, is_loan};
@@ -136,6 +137,61 @@ fn is_house_or_vehicle(data: &BudgetData, account: &AccountId) -> bool {
 	matches!(label, Some(AccountLabel::House | AccountLabel::Vehicle))
 }
 
+pub(crate) const BORROWED: &str = "Borrowed money isn't income, so choose another envelope.";
+
+/// Keeps money from a loan out of income envelopes (LN-17). One the person
+/// `chose` is refused, one only a rule gave is dropped, and a row already saved
+/// that way stays as it is.
+pub(crate) fn borrowed_not_income(
+	data: &BudgetData,
+	rows: &mut [Row],
+	chose: impl Fn(&CategoryId) -> bool,
+) -> Result<(), CoreError> {
+	let on_budget = |account: &AccountId| {
+		data.accounts
+			.get(account)
+			.is_some_and(|account| !account.off_budget)
+	};
+	for at in 0..rows.len() {
+		let Row::Transaction(row) = &rows[at] else {
+			continue;
+		};
+		let Some((category, other)) = row.category.as_ref().zip(row.transfer.as_ref()) else {
+			continue;
+		};
+		if row.tombstone
+			|| row.amount <= Money::ZERO
+			|| !on_budget(&row.account)
+			|| data.category_kind(category) != CategoryKind::Income
+		{
+			continue;
+		}
+		let written = rows.iter().find_map(|row| match row {
+			Row::Transaction(row) if row.id == *other => Some(&row.account),
+			_ => None,
+		});
+		let stored = || data.transactions.get(other).map(|row| &row.account);
+		let Some(from) = written.or_else(stored) else {
+			continue;
+		};
+		let saved = data.transactions.get(&row.id).is_some_and(|before| {
+			before.transfer.as_ref() == Some(other) && before.category.as_ref() == Some(category)
+		});
+		if saved || !is_loan(data, &LinkedRows::new(data), from, row.date)? {
+			continue;
+		}
+		if chose(category) {
+			return Err(CoreError::Invalid(BORROWED.to_owned()));
+		}
+		let dropped = Transaction {
+			category: None,
+			..row.clone()
+		};
+		rows[at] = Row::Transaction(dropped);
+	}
+	Ok(())
+}
+
 /// LN-17's question about a move from `from` to `to`, opened on what it knows.
 pub fn transfer_question(
 	data: &BudgetData,
@@ -151,13 +207,13 @@ pub fn transfer_question(
 	let outside = if incoming { from } else { to };
 	let loan = is_loan(data, &LinkedRows::new(data), outside, today)?;
 	let sold = incoming && !loan && is_house_or_vehicle(data, outside);
-	let filed = filed.filter(|filed| {
-		data.categories
-			.get(filed.category)
-			.is_some_and(|category| !category.tombstone)
+	let filed = filed.and_then(|filed| {
+		let category = data.resolve_category(filed.category)?;
+		let live = !data.categories.get(category)?.tombstone;
+		live.then_some((category, filed.answered))
 	});
 	let (kept, leaves) = match filed {
-		Some(Filed { category, answered }) => {
+		Some((category, answered)) => {
 			let refused = incoming
 				&& data.category_kind(category) == CategoryKind::Income
 				&& (loan || (sold && !answered));

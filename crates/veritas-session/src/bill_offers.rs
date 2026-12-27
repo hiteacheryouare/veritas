@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 use chrono::Days;
 use veritas_domain::{
 	AccountId, BillPayment, BudgetData, CivilDate, CoreError, Money, PayeeId, Row, ScheduleId,
-	SplitRole,
+	SplitRole, Transaction,
 };
-use veritas_providers::{Review, RowAction, StagedTransactions};
-use veritas_rules::{DueDate, LinkedRows, Rest, RuleBook, paid_window_start};
+use veritas_providers::{Review, RowAction, RowStatus, StagedTransactions};
+use veritas_rules::{DueDate, LinkedRows, PaidLine, Rest, RuleBook, paid_window_start};
 
 use crate::import::{CHANGED, Choice, Writer};
 use crate::transactions::Planned;
@@ -41,9 +41,11 @@ pub struct BillOffer {
 	pub rest: Rest,
 }
 
-struct Waiting {
+struct Waiting<'a> {
 	bill: ScheduleId,
 	payee: Option<PayeeId>,
+	/// Who the bank names on a loan's payment.
+	lender: Option<&'a str>,
 	/// The first date of the paid window.
 	from: CivilDate,
 	due: DueDate,
@@ -53,12 +55,12 @@ struct Waiting {
 	out: bool,
 }
 
-fn waiting(
-	data: &BudgetData,
+fn waiting<'a>(
+	data: &'a BudgetData,
 	account: &AccountId,
 	through: CivilDate,
 	today: CivilDate,
-) -> Result<Vec<Waiting>, CoreError> {
+) -> Result<Vec<Waiting<'a>>, CoreError> {
 	let linked = LinkedRows::new(data);
 	let mut out = Vec::new();
 	for schedule in data.schedules.values().filter(|bill| !bill.tombstone) {
@@ -73,6 +75,8 @@ fn waiting(
 		let Some(usual) = veritas_rules::usual_terms(data, id) else {
 			continue;
 		};
+		let lender = crate::transactions::transfer_account(data, payee.as_ref())
+			.and_then(|loan| data.account_meta.get(&loan)?.lender.as_deref());
 		let ledger = veritas_rules::Ledger::new(data, &linked, id);
 		for due in veritas_rules::due_dates(data, &linked, id, through, today)? {
 			let terms = ledger.own_terms(due.date).unwrap_or(usual);
@@ -80,6 +84,7 @@ fn waiting(
 			out.push(Waiting {
 				bill: id.clone(),
 				payee: payee.clone(),
+				lender,
 				from: paid_window_start(false, false, due.date),
 				due,
 				left,
@@ -91,7 +96,8 @@ fn waiting(
 	Ok(out)
 }
 
-/// A loan bill's lines need an envelope each, which only Mark Paid can ask for.
+/// A loan bill's lines need an envelope each, and its first payment a look at
+/// its interest and escrow, which only Mark Paid can ask for.
 fn fillable(
 	data: &BudgetData,
 	due: &Waiting,
@@ -101,11 +107,12 @@ fn fillable(
 ) -> Result<bool, CoreError> {
 	let (bill, on) = (&due.bill, due.due.date);
 	let received = veritas_rules::put_toward(data, bill, on, amount, date, Rest::StillDue, today)?;
-	Ok(crate::loans::check_lines(data, amount, &received.lines).is_ok())
+	Ok(!received.split_unknown && crate::loans::check_lines(data, amount, &received.lines).is_ok())
 }
 
 /// The rows of `review` that could pay a date some bill is waiting on: one
-/// equal to what is left of a date, or a smaller one with the bill's payee.
+/// equal to what is left of a date, or a smaller one with the bill's payee. A
+/// row that matches one already entered isn't new money.
 pub(crate) fn offers(
 	data: &BudgetData,
 	staged: &StagedTransactions,
@@ -119,7 +126,9 @@ pub(crate) fn offers(
 	let rows: Vec<_> = review
 		.rows
 		.iter()
-		.filter(|row| row.status.allows(RowAction::Add))
+		.filter(|row| {
+			row.status.allows(RowAction::Add) && !matches!(row.status, RowStatus::Matched { .. })
+		})
 		.filter_map(|row| Some((row.index, staged.transactions.get(row.index)?)))
 		.filter(|(_, row)| row.splits.is_empty() && row.amount != Money::ZERO)
 		.collect();
@@ -132,11 +141,19 @@ pub(crate) fn offers(
 			.map(CivilDate::from)
 			.ok_or(CoreError::Overflow)
 	};
-	let waiting = waiting(data, account, after(last)?, today)?;
+	// One row with a mistyped year doesn't make every bill list its dates to it.
+	let through = after(last)?.min(
+		today
+			.naive()
+			.checked_add_days(Days::new(366))
+			.map_or(today, CivilDate::from),
+	);
+	let waiting = waiting(data, account, through, today)?;
 	if waiting.is_empty() {
 		return Ok(Vec::new());
 	}
 	let book = RuleBook::new(data);
+	let mut with_payees: Option<BudgetData> = None;
 	let mut out = Vec::new();
 	for (index, row) in rows {
 		let amount = Money::from_minor(row.amount.minor().saturating_abs());
@@ -179,10 +196,18 @@ pub(crate) fn offers(
 			mark_cleared: false,
 			now_ms: 0.0,
 		};
-		let payee = writer.payee_after_rules(data, &book, account, row)?;
+		let work = with_payees.get_or_insert_with(|| data.clone());
+		let payee = writer.payee_after_rules(work, &book, account, row)?;
+		let name = payee
+			.as_ref()
+			.and_then(|id| work.payees.get(id))
+			.map(|payee| payee.name.trim().to_lowercase());
+		let lends = |due: &Waiting| {
+			due.lender.map(|lender| lender.trim().to_lowercase()) == name && name.is_some()
+		};
 		if let Some(due) = smaller
 			.into_iter()
-			.find(|due| payee.is_some() && due.payee == payee)
+			.find(|due| payee.is_some() && (due.payee == payee || lends(due)))
 		{
 			let short = due.left.checked_sub(amount)?;
 			offer(due, (amount < due.enough).then_some(short))?;
@@ -213,6 +238,20 @@ pub(crate) fn chosen<'a>(
 	Ok(out)
 }
 
+/// The one line of a bill that moves money to another account whole.
+fn whole_transfer(data: &BudgetData, bill: &ScheduleId, amount: Money) -> Option<PaidLine> {
+	let (payee, ..) = veritas_rules::schedule_parts(data, bill)?;
+	crate::transactions::transfer_account(data, payee.as_ref())?;
+	Some(PaidLine {
+		amount,
+		payee,
+		category: crate::bills::envelope(data, bill),
+		notes: None,
+		loan: None,
+		part: None,
+	})
+}
+
 /// Links a row `data` doesn't hold yet to the bill's date, as Mark Paid
 /// would have written it.
 pub(crate) fn put_toward(
@@ -227,6 +266,11 @@ pub(crate) fn put_toward(
 	}) else {
 		return Err(CoreError::Internal("the row wasn't planned".to_owned()));
 	};
+	// Another row in this import may have paid it.
+	let linked = LinkedRows::new(data);
+	if !veritas_rules::Ledger::new(data, &linked, &toward.bill).unpaid(toward.date) {
+		return Err(CoreError::Invalid(CHANGED.to_owned()));
+	}
 	let received = veritas_rules::put_toward(
 		data,
 		&toward.bill,
@@ -237,19 +281,25 @@ pub(crate) fn put_toward(
 		today,
 	)?;
 	row.schedule = received.keeps_id.then(|| toward.bill.clone());
-	let plain = row.split == SplitRole::None && row.transfer.is_none();
-	if plain && !received.lines.is_empty() {
-		let row = row.clone();
-		planned
-			.rows
-			.retain(|kept| !matches!(kept, Row::Transaction(kept) if kept.id == row.id));
+	let mut lines = received.lines;
+	if lines.is_empty() && row.transfer.is_none() {
+		lines.extend(whole_transfer(data, &toward.bill, row.amount));
+	}
+	if row.split == SplitRole::None && !lines.is_empty() {
+		let row = Transaction {
+			transfer: None,
+			..row.clone()
+		};
+		planned.rows.retain(|kept| {
+			!matches!(kept, Row::Transaction(kept)
+				if kept.id == row.id || kept.transfer.as_ref() == Some(&row.id))
+		});
 		let with_payees = crate::writes::applied(data, &planned.rows);
 		let book = RuleBook::new(data);
-		let split =
-			crate::transactions::with_paid_lines(&with_payees, &row, &received.lines, &book)?;
+		let split = crate::transactions::with_paid_lines(&with_payees, &row, &lines, &book)?;
 		planned
 			.rows
-			.extend(crate::loans::posted_parts(&split, &received.lines));
+			.extend(crate::loans::posted_parts(&split, &lines));
 		planned.rows.extend(split.rows);
 	} else if row.category.is_none() && row.split == SplitRole::None && row.transfer.is_none() {
 		row.category = crate::bills::envelope(data, &toward.bill)
@@ -260,6 +310,7 @@ pub(crate) fn put_toward(
 			transaction: planned.id.clone(),
 			bill: toward.bill.clone(),
 			date: toward.date,
+			through: None,
 		}
 		.into(),
 	));
