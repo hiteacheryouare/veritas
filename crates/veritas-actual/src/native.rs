@@ -29,8 +29,9 @@ pub struct ImportedDocument {
 	/// Rows the Actual reader couldn't represent. They stay in the origin,
 	/// untouched, so an export writes them back.
 	pub report: LoadReport,
-	/// The set-asides whose card row was deleted or moved off its card in
-	/// Actual, one line each in the import summary (EXP-6.4).
+	/// The set-asides that moved budget and whose card row was deleted, split
+	/// or moved off its card in Actual, one line each in the import summary
+	/// (EXP-6.4).
 	pub dropped_set_asides: Vec<CardMove>,
 }
 

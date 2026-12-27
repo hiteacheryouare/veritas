@@ -208,6 +208,20 @@ fn a_row_deleted_or_moved_off_its_card_in_actual_loses_its_record_and_moves_no_b
 }
 
 #[test]
+fn a_record_that_moved_nothing_goes_without_a_line() {
+	let exported = exported("cards-nothing-moved");
+	let row = &exported.plain[0];
+	let back = exported.back(&format!(
+		"UPDATE veritas_card_move SET amount = 0 WHERE transaction_id = '{0}';
+		UPDATE transactions SET tombstone = 1 WHERE id = '{0}';",
+		row.id,
+	));
+	assert!(!back.data.card_moves.contains_key(&row.id));
+	assert_eq!(back.data.card_moves.len(), 3);
+	assert_eq!(back.dropped_set_asides, []);
+}
+
+#[test]
 fn a_row_split_in_actual_loses_its_record() {
 	let exported = exported("cards-split");
 	let row = &exported.plain[0];

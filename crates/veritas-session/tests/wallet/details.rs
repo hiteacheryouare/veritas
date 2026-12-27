@@ -741,6 +741,7 @@ fn change_the_password_until_killed() {
 			.change(&secret(passwords[0]), &secret(passwords[1]), QUICK)
 			.unwrap();
 		session.change_card_password(changed).unwrap();
+		println!("changed");
 		passwords.reverse();
 	}
 }
@@ -774,7 +775,10 @@ fn a_crash_while_the_password_changes_leaves_one_password_that_opens_everything(
 			.unwrap();
 		let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
 		assert!(lines.any(|line| line.unwrap() == "changing"));
-		std::thread::sleep(Duration::from_micros(5_000 + kill * 1_370));
+		if kill % 2 == 1 {
+			assert_eq!(lines.next().unwrap().unwrap(), "changed");
+		}
+		std::thread::sleep(Duration::from_micros(kill * 1_370));
 		child.kill().unwrap();
 		child.wait().unwrap();
 

@@ -1,8 +1,8 @@
-use veritas_domain::{BudgetData, CardMove, SplitRole, TransactionId};
+use veritas_domain::{BudgetData, CardMove, Money, SplitRole, TransactionId};
 
 /// EXP-6.4: takes out the set-aside records of card rows that were deleted,
-/// split or moved off their card in Actual, and returns them for the import
-/// summary. The budget they moved stays where Actual shows it.
+/// split or moved off their card in Actual, and returns the ones that moved
+/// budget for the import summary. That budget stays where Actual shows it.
 pub fn drop_orphaned_set_asides(data: &mut BudgetData) -> Vec<CardMove> {
 	let orphans: Vec<TransactionId> = data
 		.card_moves
@@ -13,6 +13,7 @@ pub fn drop_orphaned_set_asides(data: &mut BudgetData) -> Vec<CardMove> {
 	orphans
 		.iter()
 		.filter_map(|id| data.card_moves.remove(id))
+		.filter(|record| record.amount != Money::ZERO)
 		.collect()
 }
 

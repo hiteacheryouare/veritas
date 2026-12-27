@@ -696,7 +696,8 @@ fn purchase_of(purchase: &CardPurchase) -> Result<core::Purchase, CoreError> {
 	})
 }
 
-/// Budget that moved with a card row (GC-2.2). `amount` is above 0.
+/// Budget that moved with a card row (GC-2.2). `amount` is 0 or more, and
+/// above 0 on a register row.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CardSetAside {
 	pub month: Month,
@@ -744,8 +745,8 @@ pub struct CardEffect {
 	pub moved: CardSetAside,
 	/// An earlier move, taken back because its row changed or went away.
 	pub taken_back: bool,
-	/// The row's own amount. More than `moved.amount` when the envelope or the
-	/// card had less to give.
+	/// The row's own amount, or the recorded amount of a move taken back. More
+	/// than `moved.amount` when the envelope or the card had less to give.
 	pub asked: i64,
 }
 

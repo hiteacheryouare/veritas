@@ -39,8 +39,9 @@ pub struct SetAside {
 	pub from: Envelope,
 	pub to: Envelope,
 	pub amount: Money,
-	/// The row's own amount, without its sign. More than `amount` when the
-	/// envelope or the card had less to give.
+	/// The row's own amount without its sign, or the recorded amount of a move
+	/// taken back. More than `amount` when the envelope or the card had less to
+	/// give.
 	pub asked: Money,
 }
 

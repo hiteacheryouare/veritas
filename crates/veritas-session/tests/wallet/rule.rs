@@ -68,6 +68,16 @@ fn a_row_waits_for_its_envelope() {
 }
 
 #[test]
+fn filing_a_card_row_moves_its_budget() {
+	let mut books = with_card();
+	books.enter("g", "row", "2027-03-02", -3_000, None);
+	books.write(|data| transactions::file(data, &txn("row"), &cat("dining")));
+	assert_eq!(books.moved(), ["gift-cards > dining 3000"]);
+	assert_eq!(books.recorded("row"), Some(-3_000));
+	assert_eq!(books.budgeted(MARCH, "dining"), 3_000);
+}
+
+#[test]
 fn every_way_of_linking_a_transfer_loads_the_card_once() {
 	let mut books = with_card();
 	books.enter(CHK, "out", "2027-03-02", -700, Some("fun"));
