@@ -117,7 +117,12 @@ fn all_features(folder: &Path) -> Arc<Session> {
 
 fn open(folder: &Path) -> Arc<Session> {
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(text(folder), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			text(folder),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	see(&session, TODAY);
 	session

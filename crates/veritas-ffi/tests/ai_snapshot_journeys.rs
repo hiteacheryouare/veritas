@@ -422,6 +422,7 @@ fn seeded(scratch: &Scratch) -> Arc<Session> {
 
 	let session = block_on(Session::open(
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

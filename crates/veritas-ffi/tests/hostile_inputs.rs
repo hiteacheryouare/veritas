@@ -188,7 +188,14 @@ fn opening_a_folder_that_holds_no_budget_is_a_typed_error_that_changes_nothing()
 		("random bytes for db.sqlite", garbage.display().to_string()),
 		("an empty db.sqlite", truncated.display().to_string()),
 	] {
-		assert_typed(what, block_on(Session::open(directory, CancelToken::new())));
+		assert_typed(
+			what,
+			block_on(Session::open(
+				directory,
+				"2026-11-18".to_owned(),
+				CancelToken::new(),
+			)),
+		);
 	}
 
 	let after: Vec<_> = tree(scratch.path())

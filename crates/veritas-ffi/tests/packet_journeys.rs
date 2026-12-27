@@ -220,7 +220,12 @@ fn what_this_mac_kept_moves_in_as_one_step_and_survives_a_reopen_and_an_export()
 	.unwrap();
 	session.close().unwrap();
 
-	let reopened = block_on(Session::open(scratch.path("budget"), CancelToken::new())).unwrap();
+	let reopened = block_on(Session::open(
+		scratch.path("budget"),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let imported = scratch.import(&zip, "again");
 	for budget in [reopened, imported] {
 		assert_eq!(budget.statement_packets().unwrap(), packets);

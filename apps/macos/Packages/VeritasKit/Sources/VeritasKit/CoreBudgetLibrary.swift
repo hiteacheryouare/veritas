@@ -187,7 +187,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// before the writer lock.
 	private func resume(_ binding: DocumentBinding, at url: URL, landed: DocumentHeader?, conflict: Bool = false) async throws -> CoreBudgetSession {
 		let path = workingCopies.folder(for: binding.id).path(percentEncoded: false)
-		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, cancel: $0) }, workingCopy: (workingCopies, binding.id))
+		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, today: WorkspaceModel.today(), cancel: $0) }, workingCopy: (workingCopies, binding.id))
 		var binding = binding
 		var landed = landed
 		do {

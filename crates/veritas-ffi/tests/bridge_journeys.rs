@@ -631,6 +631,7 @@ fn a_read_only_session_leaves_the_inbox_alone() {
 	std::fs::create_dir_all(&inbox).unwrap();
 	let second = block_on(Session::open(
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

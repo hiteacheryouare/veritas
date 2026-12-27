@@ -116,7 +116,12 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 	session.close().unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session
@@ -1002,7 +1007,12 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	);
 	assert!(before);
 
-	let second = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let second = block_on(Session::open(
+		scratch.budget(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	assert!(matches!(
 		second.perform(Command::SetCurrency {
 			code: "USD".to_owned()
@@ -1036,7 +1046,12 @@ fn undoing_a_currency_puts_the_hide_fraction_row_back_exactly_as_it_was() {
 				)
 				.unwrap();
 		}
-		let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+		let session = block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap();
 		let baseline = preference_rows(&scratch, &session);
 		let hidden = |rows: &[(String, String)]| {
 			rows.iter()
@@ -1090,7 +1105,12 @@ fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
 		.unwrap()
 		.execute("UPDATE budget SET symbol_position = 'after'", [])
 		.unwrap();
-	let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let session = block_on(Session::open(
+		scratch.budget(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	perform(
 		&session,
 		Command::SetCurrency {
@@ -1357,7 +1377,12 @@ fn the_format_controls_are_refused_on_a_read_only_budget() {
 	))
 	.unwrap();
 	let baseline = preference_rows(&scratch, &first);
-	let second = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let second = block_on(Session::open(
+		scratch.budget(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	for command in [
 		Command::SetNumberFormat {
 			style: NumberStyle::DotComma,
@@ -2961,7 +2986,12 @@ fn with_unknown_bucket(scratch: &Scratch, session: Arc<Session>, category: &str)
 		))
 		.unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session

@@ -97,8 +97,12 @@ pub(crate) fn reopened(
 ) -> Core<crate::session::NativeStore> {
 	while_no_child_starts(|| {
 		drop(core);
-		Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-			.unwrap()
+		Core::<crate::session::NativeStore>::open(
+			&scratch.budget(),
+			"2026-11-18",
+			&CancelToken::default(),
+		)
+		.unwrap()
 	})
 }
 

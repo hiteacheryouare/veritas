@@ -85,7 +85,7 @@ final class RealBudget {
 	/// What a second window would read from disk right now: a fresh, read-only
 	/// session on the same folder, with none of the open session's caches.
 	func fromDisk<T>(_ read: (Session) throws -> T) async throws -> T {
-		let session = try await Session.open(directory: try directory.path(percentEncoded: false), cancel: CancelToken())
+		let session = try await Session.open(directory: try directory.path(percentEncoded: false), today: "2026-11-18", cancel: CancelToken())
 		defer { try? session.close() }
 		#expect(try session.state().readOnly == .openElsewhere)
 		return try read(session)

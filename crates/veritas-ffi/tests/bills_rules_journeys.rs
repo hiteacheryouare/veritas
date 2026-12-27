@@ -110,7 +110,12 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 
 fn reopen(scratch: &Scratch, name: &str) -> Arc<Session> {
 	children::while_no_child_starts(|| {
-		block_on(Session::open(text(&scratch.join(name)), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			text(&scratch.join(name)),
+			"2026-11-18".to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	})
 }
 

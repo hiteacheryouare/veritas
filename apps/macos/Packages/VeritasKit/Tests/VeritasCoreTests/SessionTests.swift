@@ -74,7 +74,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 @Test func aSecondWindowShowsTheOpenElsewhereBanner() async throws {
 	let scratch = try Scratch()
 	let first = try await importSmall(into: scratch)
-	let second = try await Session.open(directory: scratch.budget, cancel: CancelToken())
+	let second = try await Session.open(directory: scratch.budget, today: "2026-11-18", cancel: CancelToken())
 
 	#expect(try second.state().readOnly == .openElsewhere)
 	#expect {
@@ -93,7 +93,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 
 	try first.close()
 
-	#expect(try await Session.open(directory: scratch.budget, cancel: CancelToken()).state().readOnly == nil)
+	#expect(try await Session.open(directory: scratch.budget, today: "2026-11-18", cancel: CancelToken()).state().readOnly == nil)
 	#expect(throws: FfiError.self) { try first.state() }
 }
 

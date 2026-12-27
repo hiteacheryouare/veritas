@@ -556,7 +556,12 @@ fn bl5_an_actual_file_still_carrying_the_typical_deposit_imports_and_reopens() {
 	.unwrap();
 	assert_eq!(session.bills(today.clone()).unwrap(), expected);
 	session.close().unwrap();
-	let reopened = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let reopened = block_on(Session::open(
+		scratch.budget(),
+		"2026-11-18".to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	assert_eq!(reopened.bills(today).unwrap(), expected);
 	reopened.close().unwrap();
 }

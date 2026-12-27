@@ -636,7 +636,7 @@ struct CoreBudgetLibraryTests {
 					UPDATE sqlite_schema SET sql = replace(sql, 'last_reconciled TEXT', 'last_reconciled TEXT NOT NULL') WHERE name = 'accounts';
 					PRAGMA writable_schema = OFF;
 					""")
-				return try await Session.open(directory: folder, cancel: CancelToken())
+				return try await Session.open(directory: folder, today: "2026-11-18", cancel: CancelToken())
 			}
 		}
 		#expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))

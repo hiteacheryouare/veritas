@@ -101,7 +101,12 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 	session.close().unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session
@@ -574,7 +579,12 @@ fn mig_1_1_a_read_only_budget_never_offers_since_it_cannot_record_the_offer() {
 		.execute_batch("INSERT INTO schema_migrations (version, applied_at) VALUES (9999, 0);")
 		.unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	assert!(session.state().unwrap().read_only.is_some());

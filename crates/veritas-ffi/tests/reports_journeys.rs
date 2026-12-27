@@ -123,7 +123,12 @@ fn import(scratch: &Scratch, name: &str) -> Arc<Session> {
 
 fn open(scratch: &Scratch) -> Arc<Session> {
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	pin_today(&session);
 	session

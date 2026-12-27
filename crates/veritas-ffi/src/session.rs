@@ -102,9 +102,14 @@ impl<B: Backend> Core<B> {
 	}
 
 	/// A cancel that lands after the budget opened closes it again.
-	pub(crate) fn open(directory: &str, cancel: &CancelToken) -> Result<Self, FfiError> {
+	pub(crate) fn open(
+		directory: &str,
+		today: &str,
+		cancel: &CancelToken,
+	) -> Result<Self, FfiError> {
+		let options = options_on(today)?;
 		guard(|| {
-			let session = CoreSession::open(Path::new(directory), SessionOptions::default())?;
+			let session = CoreSession::open(Path::new(directory), options)?;
 			if cancel.is_cancelled() {
 				return Err(CoreError::Cancelled);
 			}
@@ -596,11 +601,14 @@ impl Session {
 	#[uniffi::constructor]
 	pub async fn open(
 		directory: String,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Arc<Session>, FfiError> {
-		run(&cancel, move |cancel| Core::open(&directory, cancel))
-			.await
-			.map(Session::wrap)
+		run(&cancel, move |cancel| {
+			Core::open(&directory, &today, cancel)
+		})
+		.await
+		.map(Session::wrap)
 	}
 
 	/// Starts a brand-new budget in `directory`, which must not exist yet, and
@@ -1149,9 +1157,12 @@ pub(crate) mod tests {
 		assert!(!state.snapshot_problem_is_import);
 		assert!(state.directory.ends_with("budget"));
 
-		let second =
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap();
+		let second = Core::<crate::session::NativeStore>::open(
+			&scratch.budget(),
+			"2026-11-18",
+			&CancelToken::default(),
+		)
+		.unwrap();
 		assert_eq!(
 			second.state().unwrap().read_only,
 			Some(ReadOnlyKind::OpenElsewhere)
@@ -1222,8 +1233,12 @@ pub(crate) mod tests {
 		let reopened = while_no_child_starts(|| {
 			core.close().unwrap();
 			assert!(matches!(core.state(), Err(FfiError::Invalid { .. })));
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
 	}
@@ -1349,8 +1364,12 @@ pub(crate) mod tests {
 			connection.execute_batch(sql).unwrap();
 		};
 		let reopened = || {
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		};
 
 		prefs("UPDATE budget SET symbol_position = 'before', symbol_space = 'false';");
@@ -1765,6 +1784,7 @@ pub(crate) mod tests {
 							core.close().unwrap();
 							Core::<crate::session::NativeStore>::open(
 								&scratch.budget(),
+								"2026-11-18",
 								&CancelToken::default(),
 							)
 							.unwrap()
@@ -1800,15 +1820,20 @@ pub(crate) mod tests {
 			let cancel = CancelToken::default();
 			cancel.cancel();
 
-			let opened = Core::<crate::session::NativeStore>::open(&scratch.budget(), &cancel);
+			let opened =
+				Core::<crate::session::NativeStore>::open(&scratch.budget(), "2026-11-18", &cancel);
 
 			assert!(
 				matches!(opened, Err(FfiError::Cancelled)),
 				"{:?}",
 				opened.err()
 			);
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
 	}
@@ -2481,8 +2506,12 @@ pub(crate) mod tests {
 			)
 			.unwrap();
 		let core = Arc::new(
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap(),
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap(),
 		);
 		let after = data(&core);
 		let archived_id = veritas_domain::CategoryId::new(archived.as_str());
@@ -2697,9 +2726,12 @@ pub(crate) mod tests {
 		);
 
 		core.close().unwrap();
-		let reopened =
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap();
+		let reopened = Core::<crate::session::NativeStore>::open(
+			&scratch.budget(),
+			"2026-11-18",
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let reloaded = data(&reopened);
 		assert!(reloaded.categories[&with_history.id].tombstone);
 		assert_eq!(
@@ -3590,8 +3622,12 @@ pub(crate) mod tests {
 
 		let reopened = while_no_child_starts(|| {
 			core.close().unwrap();
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		});
 		assert_eq!(goal_of(&reopened, &id), retargeted);
 		budget(&reopened, NOVEMBER, &category, 80_000);

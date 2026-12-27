@@ -1059,7 +1059,12 @@ fn a_newer_veritas_file_opened_through_the_api_refuses_every_edit_and_is_never_w
 	let before = std::fs::read(&db).unwrap();
 
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	assert_eq!(
 		session.state().unwrap().read_only,
@@ -1209,7 +1214,12 @@ fn a_backup_is_a_file_actual_opens_and_a_removed_folder_never_blocks_editing() {
 	assert_eq!(spent(&session), -8_123);
 	session.close().unwrap();
 	let reopened = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			"2026-11-13".to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	reopened
 		.budget_month(month(today), today.to_owned())

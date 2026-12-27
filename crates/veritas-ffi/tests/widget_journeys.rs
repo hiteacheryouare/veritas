@@ -119,7 +119,12 @@ fn import(zip: &Path, into: &Path) -> Arc<Session> {
 
 fn open(dir: &Path) -> Arc<Session> {
 	children::while_no_child_starts(|| {
-		block_on(Session::open(text(dir), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			text(dir),
+			"2026-11-18".to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	})
 }
 
