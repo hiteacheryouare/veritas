@@ -81,9 +81,9 @@ struct WalletScreen: View {
 				SectionTitle(section.title)
 				WalletGrid(cards: section.cards, wallet: wallet, cells: cells, actions: actions, open: open)
 			}
+			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 			.containerIdentifier("wallet.\(section.kind)")
 		}
-		.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 		if !wallet.usedUp.isEmpty {
 			CollapsedLane(title: WalletWords.usedUp, count: wallet.usedUp.count, identifier: "wallet.usedUp", isShown: $wallet.showsUsedUp) {
 				WalletGrid(cards: wallet.usedUp, wallet: wallet, cells: cells, actions: actions, open: open)
@@ -108,10 +108,7 @@ struct WalletScreen: View {
 	private var actions: WalletCardActions {
 		WalletCardActions(
 			addTransaction: { card in editing = card.account.map { TransactionEditorModel(workspace: workspace, accountID: $0.id) } },
-			moveMoney: { card in
-				guard let account = card.account else { return }
-				moving = card.kind == .credit ? MoveMoneyModel(workspace: workspace, paying: account.id) : MoveMoneyModel(workspace: workspace, fromID: account.id)
-			},
+			moveMoney: { moving = wallet.moveMoney($0) },
 			putAway: { putAway = $0 },
 			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } },
 			remove: { card in Task { if await wallet.remove(card) { toasts?.offerUndo(WalletWords.removed(card.name), in: workspace) } } }

@@ -61,6 +61,16 @@ struct WalletCardWordsTests {
 		#expect(words(card("a", .transit, balance: nil, expiry: "2026-07", state: .soon)).caption == WalletWords.countedWhenLoaded)
 	}
 
+	@Test func aDateTheFaceHasNoRoomForIsStillSpokenAndSpokenOnce() {
+		let date = WalletWords.runsOut("Jul 2026")
+		let shared = words(card("a", .credit, balance: -900, account: "Household Card", shared: true, expiry: "2026-07", state: .soon))
+		#expect(shared.spoken.contains(WalletWords.shares("Household Card")) && shared.spoken.hasSuffix(date))
+		#expect(words(card("a", .transit, balance: nil, expiry: "2026-07", state: .soon)).spoken.hasSuffix(date))
+		#expect(words(card("a", .gift, expiry: "2026-07", state: .soon)).spoken.components(separatedBy: date).count == 2)
+		let away = words(card("a", .gift, expiry: "2026-07", state: .soon, putAway: CardPutAway(on: "2026-05-02", withMoney: false)))
+		#expect(!away.spoken.contains(date))
+	}
+
 	@Test func onlyAGiftOrTransitCardWithNoRowsAtAllIsDeletedInsteadOfPutAway() {
 		#expect(card("a", .gift, canRemove: true).isDeletedWhenPutAway)
 		#expect(!card("a", .gift, firstRow: nil, canRemove: false).isDeletedWhenPutAway, "its only rows can be dated later")

@@ -19,6 +19,7 @@ public struct WalletCardWords: Equatable, Sendable {
 
 	public init(_ card: WalletCard, format: MoneyFormat, today: String = WorkspaceModel.today()) {
 		let line = Self.caption(card, today: today)
+		let date = card.putAway == nil ? Self.expiryLine(card, today: today)?.text : nil
 		name = card.name
 		caption = line?.text
 		captionWarns = line?.warns ?? false
@@ -27,7 +28,7 @@ public struct WalletCardWords: Equatable, Sendable {
 		} else {
 			(figure, figureWord) = (nil, nil)
 		}
-		spoken = [card.name, WalletWords.kind(card.kind), [figure, figureWord].compactMap(\.self).joined(separator: " "), line?.spoken ?? line?.text]
+		spoken = [card.name, WalletWords.kind(card.kind), [figure, figureWord].compactMap(\.self).joined(separator: " "), line?.spoken ?? line?.text, date == line?.text ? nil : date]
 			.compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
 	}
 
@@ -58,13 +59,7 @@ public struct WalletCardWords: Equatable, Sendable {
 			return Line(text: WalletWords.shares(account.name))
 		}
 		if card.kind == .transit, card.account == nil { return Line(text: WalletWords.countedWhenLoaded) }
-		if let expiry = card.expiry {
-			switch card.expiryState {
-			case .soon: return Line(text: WalletWords.runsOut(expiryText(expiry, today: today)), warns: true)
-			case .passed: return Line(text: WalletWords.datePassed(expiryText(expiry, today: today)), warns: true)
-			case .none: break
-			}
-		}
+		if let line = expiryLine(card, today: today) { return line }
 		switch card.kind {
 		case .gift:
 			if let used = card.account?.lastSpent { return Line(text: WalletWords.lastUsed(day(used, today: today))) }
@@ -73,6 +68,15 @@ public struct WalletCardWords: Equatable, Sendable {
 			return card.account?.latestRow.map { Line(text: WalletWords.asOf(day($0, today: today))) }
 		case .credit, .debit:
 			return card.print.lastFour.map { Line(text: WalletWords.lastFour($0), spoken: WalletWords.spokenLastFour($0)) }
+		}
+	}
+
+	private static func expiryLine(_ card: WalletCard, today: String) -> Line? {
+		guard let expiry = card.expiry else { return nil }
+		return switch card.expiryState {
+		case .soon: Line(text: WalletWords.runsOut(expiryText(expiry, today: today)), warns: true)
+		case .passed: Line(text: WalletWords.datePassed(expiryText(expiry, today: today)), warns: true)
+		case .none: nil
 		}
 	}
 

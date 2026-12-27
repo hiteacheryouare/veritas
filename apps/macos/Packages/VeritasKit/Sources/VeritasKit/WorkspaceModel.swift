@@ -2083,6 +2083,7 @@ public final class WorkspaceModel {
 		sheet = nil
 		comparedScenarios = []
 		pendingBillID = nil
+		pendingEnvelopeID = nil
 		pendingNewBill = nil
 		destination = .start
 		backHistory = []
@@ -2246,8 +2247,21 @@ public final class WorkspaceModel {
 
 	/// A bill another screen asked Bills or Automations to open, such as a bill's rule on the Rules page.
 	public var pendingBillID: String?
+	/// An envelope another page asked Budget to select, such as a gift card's.
+	public private(set) var pendingEnvelopeID: String?
 	/// ⌘K's New Bill, New Paycheck or New Scheduled Transaction, waiting for its page to open the editor.
 	public var pendingNewBill: BillFiling?
+
+	/// Opens Budget on one envelope, which Budget selects once it has loaded.
+	public func openEnvelope(_ id: String) {
+		go(to: .screen(.budget), arrival: .drill)
+		pendingEnvelopeID = id
+	}
+
+	func takePendingEnvelope() -> String? {
+		defer { if pendingEnvelopeID != nil { pendingEnvelopeID = nil } }
+		return pendingEnvelopeID
+	}
 
 	/// Opens a schedule on the page it's filed on (BL-7 rule 8).
 	public func openBill(_ id: String) async {
@@ -2338,6 +2352,7 @@ public final class WorkspaceModel {
 		isSettingsShown = false
 		pageBack = nil
 		pendingBillID = nil
+		pendingEnvelopeID = nil
 		pendingNewBill = nil
 		Signposts.pageBegan(destination)
 		if arrival == .drill {

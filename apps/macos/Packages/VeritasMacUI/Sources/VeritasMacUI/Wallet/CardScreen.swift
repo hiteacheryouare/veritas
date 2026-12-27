@@ -42,9 +42,7 @@ struct CardScreen: View {
 					.accessibilityIdentifier("card.notice")
 				}
 				if let shown = card.card {
-					CardHeader(model: card, art: CardArt(shown, in: workspace.cards), account: accounts.account(accountID)) {
-						workspace.go(to: .screen(.budget), arrival: .drill)
-					}
+					CardHeader(model: card, art: CardArt(shown, in: workspace.cards), account: accounts.account(accountID), openEnvelope: workspace.openEnvelope)
 				}
 				SearchField(WalletWords.searchThisCard, text: $search, identifier: "card.search")
 					.frame(maxWidth: 260)
@@ -181,7 +179,7 @@ private struct CardHeader: View {
 	let model: CardModel
 	let art: CardArt
 	let account: AccountDetail?
-	let openEnvelope: () -> Void
+	let openEnvelope: (String) -> Void
 	@State private var width: CGFloat = 0
 
 	private var isNarrow: Bool { width < Self.narrow }
@@ -234,7 +232,7 @@ private struct CardHeader: View {
 				HStack(spacing: 0) {
 					Text(line.before).foregroundStyle(.textSecondary)
 					if let envelope = line.envelope {
-						Button(envelope.name, action: openEnvelope)
+						Button(envelope.name) { openEnvelope(envelope.id) }
 							.buttonStyle(.accentLink)
 							.accessibilityIdentifier("card.envelope")
 					}

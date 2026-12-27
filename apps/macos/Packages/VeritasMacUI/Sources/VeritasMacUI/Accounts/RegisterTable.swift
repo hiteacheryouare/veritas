@@ -1010,7 +1010,7 @@ final class CaptionRowView: AccentRowView {
 		guard let table = superview as? NSTableView, let last = table.tableColumns.lastIndex(where: { !$0.isHidden }) else { return }
 		let payee = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.payee.rawValue))
 		guard payee >= 0 else { return }
-		let start = table.rect(ofColumn: payee).minX, height = label.intrinsicContentSize.height
+		let start = table.rect(ofColumn: payee).minX + Spacing.s1, height = label.intrinsicContentSize.height
 		label.frame = NSRect(x: start, y: bounds.height - height - Spacing.s2, width: max(table.rect(ofColumn: last).maxX - start, 0), height: height)
 	}
 }

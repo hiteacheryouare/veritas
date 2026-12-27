@@ -143,6 +143,12 @@ public final class WalletModel {
 
 	// MARK: Commands
 
+	/// Move Money as it starts for a card: a payment on a credit card, and money leaving any other.
+	public func moveMoney(_ card: WalletCard) -> MoveMoneyModel? {
+		guard let account = card.account else { return nil }
+		return card.kind == .credit ? MoveMoneyModel(workspace: workspace, paying: account.id) : MoveMoneyModel(workspace: workspace, fromID: account.id)
+	}
+
 	public func putAway(_ card: WalletCard) async -> Bool { await perform(.putAway(cardId: card.id)) }
 	public func bringBack(_ card: WalletCard) async -> Bool { await perform(.bringBack(cardId: card.id)) }
 	public func remove(_ card: WalletCard) async -> Bool { await perform(.removeCard(cardId: card.id)) }

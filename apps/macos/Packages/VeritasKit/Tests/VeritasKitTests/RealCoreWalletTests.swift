@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 import VeritasCore
 @testable import VeritasKit
@@ -12,6 +12,17 @@ struct RealCoreWalletTests {
 		try await AppClock.$override.withValue(AppClock(day: Self.today)) {
 			try await RealBudget.with { budget in try await body(budget, WalletModel(workspace: budget.workspace)) }
 		}
+	}
+
+	private func addCreditCard(to budget: RealBudget) async throws -> WalletCard {
+		let account = NewAccount(name: "Harbor Visa", kind: .creditCard, startingBalance: 69_653, loan: nil)
+		try #require(await budget.workspace.perform(.createAccount(account: account)), "\(String(describing: budget.workspace.alert))")
+		return try #require(budget.workspace.cards.cards.first { $0.kind == .credit })
+	}
+
+	private func jpeg(width: Int, height: Int) throws -> Data {
+		let bitmap = try #require(NSBitmapImageRep(data: try png(width: width, height: height)))
+		return try #require(bitmap.representation(using: .jpeg, properties: [:]))
 	}
 
 	private func addGiftCard(_ name: String, holding amount: Int64?, to budget: RealBudget, picture: Data? = nil) async throws -> String {
@@ -87,19 +98,68 @@ struct RealCoreWalletTests {
 		}
 	}
 
-	@Test func movingMoneyFromACreditCardStartsAsAPaymentOnIt() async throws {
-		try await with { budget, _ in
-			_ = try await addGiftCard("Corner Coffee", holding: 500, to: budget)
-			let credit = try #require(budget.workspace.cards.cards.first { $0.kind == .credit }?.account?.id)
-			let move = MoveMoneyModel(workspace: budget.workspace, paying: credit)
-			#expect(move.toID == credit && move.fromID != credit)
-			#expect(budget.workspace.cards.card(forAccount: move.fromID) == nil, "a gift card doesn't pay it")
+	/// A credit card's balance has to rise toward 0. Every other card's money leaves it.
+	@Test func movingMoneyPaysACreditCardAndLeavesEveryOtherKind() async throws {
+		try await with { budget, wallet in
+			let workspace = budget.workspace
+			_ = try await addGiftCard("Corner Coffee", holding: 5_000, to: budget)
+			let load = CardLoad(amount: 5_000, date: "2026-11-02", source: .alreadyHad, payee: nil, notes: nil)
+			let others: [NewCard] = [
+				.storedValue(kind: .transit, name: "Metro Card", load: load, envelope: .none, followsPurchases: false),
+				.counted(name: "Ferry Pass", envelope: .existing(categoryId: AllFeatures.diningOut)),
+				.face(kind: .debit, name: "Everyday Debit", accountId: AllFeatures.checking, print: CardPrint(lastFour: nil, nameOnCard: nil))
+			]
+			for card in others {
+				let look = CardLook(design: "harbor", colorway: 0, picture: nil)
+				try #require(await workspace.perform(.wallet(command: .addCard(cardId: UUID().uuidString.lowercased(), look: look, expiry: nil, card: card), today: Self.today)))
+			}
+			_ = try await addCreditCard(to: budget)
+			for kind in WalletModel.sectionOrder {
+				let card = try #require(workspace.cards.cards.first { $0.kind == kind && $0.account != nil }, "\(kind)")
+				let before = try #require(card.account?.balance)
+				let move = try #require(wallet.moveMoney(card))
+				if kind == .credit {
+					#expect(move.toID == card.account?.id && workspace.cards.card(forAccount: move.fromID) == nil, "a gift card doesn't pay it")
+				} else {
+					#expect(move.fromID == card.account?.id)
+					move.toID = RealCoreAccountsTests.savings
+				}
+				await move.load()
+				move.typeAmount("12.34")
+				await move.refreshPreview()
+				#expect(await move.save(), "\(kind): \(String(describing: move.problem)) \(String(describing: workspace.alert))")
+				let after = try #require(workspace.cards.card(card.id)?.account?.balance)
+				#expect(after - before == (kind == .credit ? 1_234 : -1_234), "\(kind)")
+			}
+			let counted = try #require(workspace.cards.cards.first { $0.name == "Ferry Pass" })
+			#expect(wallet.moveMoney(counted) == nil, "it has no account to move money from")
+		}
+	}
 
-			let first = move.fromID
+	@Test func aCardPaymentNeverStartsFromAClosedAccount() async throws {
+		try await with { budget, wallet in
+			let credit = try await addCreditCard(to: budget)
+			let first = try #require(wallet.moveMoney(credit)?.fromID)
 			let other = try #require([RealCoreAccountsTests.checking, RealCoreAccountsTests.savings].first { $0 != first })
 			try #require(await budget.workspace.perform(.closeAccount(accountId: first, transferToAccountId: other, categoryId: nil)), "\(String(describing: budget.workspace.alert))")
-			let next = MoveMoneyModel(workspace: budget.workspace, paying: credit).fromID
-			#expect(next != first && next != credit, "a closed account doesn't pay it either")
+			let next = try #require(wallet.moveMoney(credit)?.fromID)
+			#expect(next != first && next != credit.account?.id)
+		}
+	}
+
+	@Test func aCardsEnvelopeOpensSelectedInTheBudgetEvenInAFoldedGroup() async throws {
+		try await with { budget, _ in
+			let workspace = budget.workspace
+			let id = try await addGiftCard("Corner Coffee", holding: 500, to: budget)
+			let envelope = try #require(workspace.cards.card(id)?.envelopeId)
+			let folded = await budget.screen(Month(year: 2026, month: 11))
+			await folded.setAllGroupsCollapsed(true)
+
+			workspace.openEnvelope(envelope)
+			#expect(workspace.destination == .screen(.budget))
+			let screen = await budget.screen(Month(year: 2026, month: 11))
+			#expect(screen.selection == envelope && screen.revealedEnvelope == envelope && screen.envelopeIDs.contains(envelope))
+			#expect(await budget.screen(Month(year: 2026, month: 11)).selection == nil, "once")
 		}
 	}
 
@@ -140,11 +200,11 @@ struct RealCoreWalletTests {
 
 	@Test func aPictureIsReadOnceAndAgainOnlyWhenItChanges() async throws {
 		try await with { budget, _ in
-			let id = try await addGiftCard("Corner Coffee", holding: 500, to: budget, picture: try png(width: 64, height: 40))
+			let id = try await addGiftCard("Corner Coffee", holding: 500, to: budget, picture: try jpeg(width: 64, height: 40))
 			let first = try #require(budget.workspace.cards.pictures[id])
 			_ = try await buy(100, on: id, in: budget)
 			#expect(budget.workspace.cards.pictures[id] == first)
-			let look = CardLook(design: "coffee", colorway: 1, picture: try png(width: 80, height: 50))
+			let look = CardLook(design: "coffee", colorway: 1, picture: try jpeg(width: 80, height: 50))
 			#expect(await budget.workspace.perform(.wallet(command: .changeDesign(cardId: id, look: look), today: Self.today)))
 			let next = try #require(budget.workspace.cards.pictures[id])
 			#expect(next != first && next.version > first.version)

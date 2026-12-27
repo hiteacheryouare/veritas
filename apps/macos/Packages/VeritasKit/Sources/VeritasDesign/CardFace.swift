@@ -105,29 +105,35 @@ private struct CardStripView: View {
 	let secondary: Color
 
 	var body: some View {
-		HStack(alignment: .lastTextBaseline, spacing: Spacing.s2) {
-			VStack(alignment: .leading, spacing: 0) {
+		VStack(spacing: 0) {
+			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 				Text(words.name)
 					.font(.text(.body, weight: .semibold))
 					.foregroundStyle(text)
 					.lineLimit(1)
 					.truncationMode(.tail)
-				caption
-			}
-			.frame(maxWidth: .infinity, alignment: .leading)
-			if let figure = words.figure {
-				VStack(alignment: .trailing, spacing: 0) {
+					.frame(maxWidth: .infinity, alignment: .leading)
+				if let figure = words.figure {
 					Text(figure)
 						.font(.figures(.title, weight: .semibold))
 						.foregroundStyle(text)
 						.valueChange(figure)
+						.lineLimit(1)
+						.fixedSize()
+						.layoutPriority(1)
+				}
+			}
+			// Its own row, so a long figure never cuts the date off.
+			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
+				caption
+					.layoutPriority(words.captionWarns ? 1 : 0)
+				Spacer(minLength: 0)
+				if words.figure != nil {
 					Text(words.figureWord ?? " ")
 						.font(.text(.caption))
 						.foregroundStyle(secondary)
+						.lineLimit(1)
 				}
-				.lineLimit(1)
-				.fixedSize()
-				.layoutPriority(1)
 			}
 		}
 		.padding(.horizontal, 14)
