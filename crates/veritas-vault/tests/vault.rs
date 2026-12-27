@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use veritas_vault::{Cost, DataKey, Header, Sealed, Secret, VaultError, change_password, create};
 

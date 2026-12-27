@@ -17,6 +17,7 @@ mod import_source;
 mod kinds;
 mod model;
 mod money;
+mod name_key;
 mod new_budget;
 mod proposal;
 mod scenario;
@@ -57,6 +58,7 @@ pub use import_source::{ImportSource, ImportSourceRow};
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};
 pub use model::*;
 pub use money::Money;
+pub use name_key::{NAME_ARTICLES, fold_name, name_key, name_words};
 pub use new_budget::{LoanTerms, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle};
 pub use proposal::{
 	AiDecisionRow, AiProposal, AiProposalDecision, AiProposalRow, ProposalChangeKey,

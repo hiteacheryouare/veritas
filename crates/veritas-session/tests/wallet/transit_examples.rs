@@ -1,0 +1,236 @@
+//! WAL-10's transit cards, TR-X1 to TR-X6, and TR-3.5's switch both ways.
+
+use veritas_domain::{AccountId, CardKind};
+use veritas_engine::Envelope;
+use veritas_session::wallet::{
+	CardEnvelope, CountedReload, Load, LoadSource, NewCard, NewCardBody, WalletCommand,
+};
+
+use crate::books::*;
+use crate::gift_examples::{existing, income};
+
+const APRIL: &str = "2027-04";
+const TODAY: &str = "2027-04-30";
+
+fn counted(books: &mut Books, id: &str) {
+	books.run(WalletCommand::AddCard(NewCard {
+		id: card(id),
+		name: format!("{id} card"),
+		look: look(),
+		expiry: None,
+		body: NewCardBody::Counted {
+			envelope: existing("transit"),
+		},
+	}));
+}
+
+fn reload(id: &str, amount: i64) -> CountedReload {
+	CountedReload {
+		id: txn(id),
+		amount: cents(amount),
+		date: day("2027-04-05"),
+		paid_from: AccountId::new(CHK),
+		category: None,
+		payee: None,
+		notes: None,
+	}
+}
+
+#[test]
+fn tr_x1_and_x2_counted_when_loaded() {
+	let mut books = household("2027-05-31");
+	counted(&mut books, "t");
+	let accounts = books.data().accounts.len();
+	books.run(WalletCommand::Reload {
+		card: card("t"),
+		reload: reload("load", 2_000),
+	});
+	assert_eq!(books.month(APRIL), (0, 2_000, -2_000));
+	assert_eq!(books.data().accounts.len(), accounts);
+	assert_eq!(books.face("t").account, None);
+	assert_eq!(books.page().on_transit_cards, None, "no figure, not 0");
+	books.enter(CHK, "refund", "2027-05-10", 500, Some("transit"));
+	assert_eq!(books.month("2027-05"), (0, -500, 500));
+	assert_eq!(books.moved(), [""; 0]);
+}
+
+#[test]
+fn tr_x3_a_tracked_card_with_no_rides_entered_but_one() {
+	let mut books = household(TODAY);
+	books.budget(APRIL, "transit", 2_000);
+	let before = books.net_worth(TODAY);
+	books.stored(CardKind::Transit, "t", 300, "2027-04-01", "transit");
+	assert_eq!(books.available(APRIL, "transit"), 2_300);
+	let load = Load {
+		id: Some(txn("load")),
+		..books.load(
+			2_000,
+			"2027-04-02",
+			LoadSource::Bought {
+				paid_from: AccountId::new(CHK),
+				fee: None,
+				budget_from: Some(Envelope::Category(cat("transit"))),
+			},
+		)
+	};
+	books.run(WalletCommand::AddMoney {
+		card: card("t"),
+		load,
+	});
+	assert_eq!(books.available(APRIL, "transit"), 2_300, "no budget moves");
+	books.enter("t", "ride", "2027-04-03", -275, Some("transit"));
+	books.says("t", "update", 650);
+	assert_eq!(books.row("update").amount, cents(-1_375));
+	assert_eq!(books.month(APRIL).1, 1_650);
+	assert_eq!(books.balance("t"), 650);
+	assert_eq!(books.available(APRIL, "transit"), 650);
+	assert_eq!(books.balance(CHK), 98_000);
+	assert_eq!(books.net_worth(TODAY) - before, -1_650 + 300);
+}
+
+#[test]
+fn tr_x4_a_commuter_deduction_counted_when_loaded() {
+	let mut books = household(TODAY);
+	books.split(
+		CHK,
+		"pay",
+		"2027-04-15",
+		vec![
+			line(100_000, Some("pay")),
+			line(-20_000, Some("taxes")),
+			line(-5_000, Some("transit")),
+		],
+	);
+	assert_eq!(books.row("pay").amount, cents(75_000));
+	assert_eq!(books.month(APRIL), (100_000, 25_000, 75_000));
+}
+
+#[test]
+fn tr_x5_the_same_deduction_tracked() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 0, "2027-04-01", "transit");
+	let mut to_card = line(-5_000, None);
+	to_card.payee = Some(books.to("t"));
+	books.split(
+		CHK,
+		"pay",
+		"2027-04-15",
+		vec![
+			line(100_000, Some("pay")),
+			line(-20_000, Some("taxes")),
+			to_card,
+		],
+	);
+	assert_eq!(books.month(APRIL), (100_000, 20_000, 80_000));
+	assert_eq!(books.balance("t"), 5_000);
+	assert_eq!(
+		books.available(APRIL, "transit"),
+		0,
+		"with no picker its own envelope is the source, so nothing moves"
+	);
+}
+
+#[test]
+fn tr_x6_a_benefit_card() {
+	let mut books = household(TODAY);
+	let load = books.load(30_000, "2027-04-01", income("presents"));
+	books.loaded(CardKind::Transit, "b", load, existing("groceries"), true);
+	books.enter("b", "food", "2027-04-02", -12_000, Some("groceries"));
+	assert_eq!(books.balance("b"), 18_000);
+	assert_eq!(books.budgeted(APRIL, "groceries"), 30_000);
+	assert_eq!(books.available(APRIL, "groceries"), 59_405 + 18_000);
+}
+
+#[test]
+fn switching_to_tracking_opens_an_account_that_is_not_income() {
+	let mut books = household(TODAY);
+	counted(&mut books, "t");
+	books.run(WalletCommand::Reload {
+		card: card("t"),
+		reload: reload("load", 2_000),
+	});
+	let past = books.row("load").clone();
+	let before = books.data().clone();
+	books.run(WalletCommand::StartTracking {
+		card: card("t"),
+		says: cents(1_200),
+		envelope: existing("transit"),
+		follows_purchases: true,
+	});
+	assert_eq!(books.balance("t"), 1_200);
+	assert_eq!(books.month(APRIL), (0, 2_000, -2_000), "not income");
+	assert_eq!(books.budgeted(APRIL, "transit"), 1_200);
+	assert_eq!(books.face("t").name, "t card");
+	assert_eq!(*books.row("load"), past);
+	books.check_undo(&before);
+}
+
+#[test]
+fn switching_to_counting_spends_what_was_left_and_keeps_the_card() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 1_200, "2027-04-01", "transit");
+	books.enter("t", "coffee", "2027-04-02", -200, Some("dining"));
+	let account = books.acct("t");
+	let before = books.data().clone();
+	books.run(WalletCommand::StopTracking {
+		card: card("t"),
+		row: txn("rest"),
+		seen: cents(1_000),
+		category: None,
+	});
+	assert_eq!(books.month(APRIL).1, 1_200);
+	assert!(books.data().accounts[&account].closed);
+	let face = books.face("t");
+	assert_eq!((face.account, face.put_away), (None, None));
+	assert_eq!(face.name, "t card");
+	assert_eq!(books.available(APRIL, "transit"), 0);
+	books.check_undo(&before);
+
+	// TR-3.5: a recorded row on the old account still follows GC-2.6.
+	assert_eq!(books.budgeted(APRIL, "dining"), 200);
+	books.delete("coffee");
+	assert_eq!(books.budgeted(APRIL, "dining"), 0);
+}
+
+#[test]
+fn switching_to_counting_in_another_envelope_moves_its_budget_there() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 1_000, "2027-04-01", "transit");
+	books.run(WalletCommand::StopTracking {
+		card: card("t"),
+		row: txn("rest"),
+		seen: cents(1_000),
+		category: Some(cat("fun")),
+	});
+	assert_eq!(books.moved(), ["transit > fun 1000"]);
+	assert_eq!(books.available(APRIL, "fun"), 0);
+}
+
+#[test]
+fn a_transit_card_at_zero_is_never_offered_to_be_put_away() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 1_000, "2027-04-01", "transit");
+	books.says("t", "spent", 0);
+	assert!(!books.face("t").offer_put_away);
+	books.put_away("t");
+	assert!(books.face("t").put_away.is_some(), "but the person can");
+}
+
+#[test]
+fn a_counted_card_needs_an_envelope_to_file_a_reload() {
+	let mut books = household(TODAY);
+	books.run(WalletCommand::AddCard(NewCard {
+		id: card("t"),
+		name: "Bay card".to_owned(),
+		look: look(),
+		expiry: None,
+		body: NewCardBody::Counted {
+			envelope: CardEnvelope::None,
+		},
+	}));
+	let command = WalletCommand::Reload {
+		card: card("t"),
+		reload: reload("load", 2_000),
+	};
+	assert!(books.try_run(command).is_err());
+}

@@ -1,0 +1,653 @@
+//! GC-2's own cases: which rows run, which never do, and what a change takes
+//! back. Then the same over made-up histories, where no cent may go missing.
+
+use proptest::prelude::*;
+use veritas_domain::{
+	AccountId, CardKind, CategoryMeta, CategoryMetaRow, CoreError, NewAccountKind, Row, ScheduleId,
+};
+use veritas_rules::{Bill, BillAmount, BillDate, RuleBook};
+use veritas_session::wallet::{
+	CardEnvelope, GiftCardsEnvelope, LoadSource, WalletCommand, gift_cards_envelope,
+};
+use veritas_session::{accounts, bills, categories, make_transfer, payees, transactions};
+
+use crate::books::*;
+use crate::gift_examples::{change_envelope, existing, income};
+
+const MARCH: &str = "2027-03";
+const TODAY: &str = "2027-03-31";
+
+fn with_card() -> Books {
+	let mut books = household(TODAY);
+	books.gift("g", 5_000, "2027-03-01");
+	books
+}
+
+#[test]
+fn a_set_aside_leaves_the_note_a_budget_move_leaves() {
+	let mut books = with_card();
+	let note = |books: &Books| {
+		books
+			.data()
+			.notes
+			.iter()
+			.find(|(id, _)| id.contains(MARCH))
+			.and_then(|(_, text)| text.clone())
+			.unwrap()
+	};
+	assert!(note(&books).contains("from To Budget"), "{}", note(&books));
+	let lines = note(&books).lines().count();
+	books.enter("g", "none", "2027-03-02", -100, Some(GIFT));
+	assert_eq!(
+		note(&books).lines().count(),
+		lines,
+		"a move of 0 has no note"
+	);
+	books.enter("g", "meal", "2027-03-02", -1_000, Some("dining"));
+	assert_eq!(note(&books).lines().count(), lines + 1);
+}
+
+#[test]
+fn a_row_waits_for_its_envelope() {
+	let mut books = with_card();
+	books.enter("g", "row", "2027-03-02", -1_000, None);
+	assert_eq!(books.moved(), [""; 0]);
+	assert_eq!(books.recorded("row"), None);
+	books.edit("row", |row| row.category = Some(cat("dining")));
+	assert_eq!(books.moved(), ["gift-cards > dining 1000"]);
+	books.edit("row", |row| row.category = None);
+	assert_eq!(books.budgeted(MARCH, "dining"), 0);
+	assert_eq!(
+		books.recorded("row"),
+		None,
+		"left unfiled, it is only reversed"
+	);
+}
+
+#[test]
+fn every_way_of_linking_a_transfer_loads_the_card_once() {
+	let mut books = with_card();
+	books.enter(CHK, "out", "2027-03-02", -700, Some("fun"));
+	books.enter("g", "in", "2027-03-02", 700, None);
+	books.write(|data| make_transfer::make_transfer(data, &[txn("out"), txn("in")]));
+	assert_eq!(books.moved(), ["to-budget > gift-cards 700"]);
+	assert_eq!(books.recorded("in"), Some(700));
+	assert_eq!(books.recorded("out"), None);
+	books.write(|data| {
+		transactions::duplicate(data, &txn("out"), Some(txn("copy")), None, 0.0)
+			.map(|planned| planned.rows)
+	});
+	assert_eq!(books.moved(), ["to-budget > gift-cards 700"]);
+	assert_eq!(books.balance("g"), 6_400);
+	assert_eq!(books.available(MARCH, GIFT), 6_400);
+}
+
+#[test]
+fn a_changed_transfer_is_changed_from_either_side() {
+	let mut books = with_card();
+	books.move_money("load", CHK, "g", "2027-03-02", 1_000);
+	books.edit("load", |row| row.amount = cents(-1_500));
+	assert_eq!(books.available(MARCH, GIFT), 6_500);
+	let leg = books.row("load").transfer.clone().unwrap();
+	books.edit(leg.as_str(), |row| row.amount = cents(400));
+	assert_eq!(books.available(MARCH, GIFT), 5_400);
+	assert_eq!(
+		books.data().card_moves.len(),
+		2,
+		"the card's own load, and this one"
+	);
+	books.delete("load");
+	assert_eq!(books.available(MARCH, GIFT), 5_000);
+	assert_eq!(books.data().card_moves.len(), 1);
+}
+
+#[test]
+fn a_transfer_with_an_account_outside_the_budget_is_read_by_its_envelope() {
+	let mut books = with_card();
+	books.account("brokerage", NewAccountKind::Investment);
+	books.move_money("plain", "g", "brokerage", "2027-03-02", 1_000);
+	assert_eq!(books.moved(), [""; 0]);
+	books.edit("plain", |row| row.category = Some(cat("fun")));
+	assert_eq!(books.moved(), ["gift-cards > fun 1000"]);
+}
+
+#[test]
+fn a_load_keeps_the_source_it_was_budgeted_from() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Gift, "g", 0, "2027-03-01", GIFT);
+	let load = veritas_session::wallet::Load {
+		id: Some(txn("load")),
+		..books.load(
+			2_000,
+			"2027-03-02",
+			LoadSource::Bought {
+				paid_from: AccountId::new(CHK),
+				fee: None,
+				budget_from: Some(veritas_engine::Envelope::Category(cat("dining"))),
+			},
+		)
+	};
+	books.run(WalletCommand::AddMoney {
+		card: card("g"),
+		load,
+	});
+	assert_eq!(books.budgeted(MARCH, "dining"), -2_000);
+	books.edit("load", |row| row.amount = cents(-3_000));
+	assert_eq!(books.budgeted(MARCH, "dining"), -3_000);
+	assert_eq!(books.to_budget(MARCH), 20_000);
+}
+
+#[test]
+fn an_edit_uses_the_recorded_envelope_even_when_it_is_hidden_and_following_is_off() {
+	let mut books = with_card();
+	books.enter("g", "row", "2027-03-02", -1_000, Some("dining"));
+	change_envelope(&mut books, "g", existing("fun"));
+	books.write(|data| categories::set_category_hidden(data, &cat(GIFT), true));
+	books.budget(MARCH, GIFT, 5_000);
+	books.edit("row", |row| row.amount = cents(-2_000));
+	assert_eq!(books.budgeted(MARCH, "dining"), 2_000);
+	assert_eq!(
+		books.budgeted(MARCH, GIFT),
+		4_000,
+		"back 1000, then 2000 out"
+	);
+	// A new row on the card uses the envelope it has now.
+	books.enter("g", "new", "2027-03-03", -100, Some("dining"));
+	assert_eq!(books.moved(), ["fun > dining 100"]);
+}
+
+#[test]
+fn a_hidden_or_archived_card_envelope_sets_nothing_aside() {
+	let mut books = with_card();
+	books.write(|data| categories::archive_category(data, &cat(GIFT), day(TODAY)));
+	assert!(!books.face("g").envelope_works);
+	books.enter("g", "meal", "2027-03-02", -1_000, Some("dining"));
+	assert_eq!(books.moved(), [""; 0]);
+	assert_eq!(books.recorded("meal"), None);
+}
+
+#[test]
+fn reversing_follows_the_record_even_into_the_red() {
+	let mut books = with_card();
+	books.enter("g", "meal", "2027-03-02", -4_000, Some("dining"));
+	books.move_budget(MARCH, 24_000, "dining", "groceries");
+	books.delete("meal");
+	assert_eq!(
+		books.available(MARCH, "dining"),
+		-4_000,
+		"shown, not adjusted"
+	);
+	assert_eq!(books.available(MARCH, GIFT), 5_000);
+}
+
+#[test]
+fn after_a_plain_delete_the_reversal_changes_the_other_side_only() {
+	let mut books = with_card();
+	books.enter("g", "meal", "2027-03-02", -1_000, Some("fun"));
+	// Veritas refuses this for an envelope with history, and Actual allows it.
+	books.write(|data| {
+		Ok(vec![Row::Category(veritas_domain::Category {
+			tombstone: true,
+			..data.categories[&cat("fun")].clone()
+		})])
+	});
+	let to_budget = books.to_budget(MARCH);
+	books.delete("meal");
+	assert_eq!(books.available(MARCH, GIFT), 5_000);
+	assert_eq!(books.to_budget(MARCH), to_budget - 1_000);
+}
+
+#[test]
+fn a_negative_envelope_or_card_gives_nothing() {
+	let mut books = with_card();
+	books.budget(MARCH, GIFT, -100);
+	books.enter("g", "one", "2027-03-02", -1_000, Some("dining"));
+	assert_eq!(books.recorded("one"), Some(0));
+	books.budget(MARCH, GIFT, 9_000);
+	books.enter("g", "two", "2027-03-03", -5_000, Some("dining"));
+	assert_eq!(books.recorded("two"), Some(-4_000));
+	books.enter("g", "three", "2027-03-04", -5_000, Some("dining"));
+	assert_eq!(books.recorded("three"), Some(0), "the card is at -1000");
+}
+
+/// GC-2.9: each of these leaves the budget cells and records alone.
+#[test]
+fn what_is_not_a_change_to_a_row_never_runs_the_rule() {
+	let mut books = with_card();
+	books.move_money("load", CHK, "g", "2027-03-02", 1_000);
+	books.enter("g", "meal", "2027-03-03", -2_000, Some("dining"));
+	books.account("payer", NewAccountKind::Checking);
+	books.enter("payer", "in", "2027-03-01", 500, Some("pay"));
+	books.move_money("other", "payer", "g", "2027-03-04", 500);
+	// Moved by hand, so a second run would come out differently.
+	books.move_budget(MARCH, 2_000, GIFT, "groceries");
+	let shop = books
+		.data()
+		.payees
+		.values()
+		.find(|payee| payee.name == "Starting Balance")
+		.unwrap()
+		.id
+		.clone();
+	type Step = Box<dyn Fn(&veritas_domain::BudgetData) -> Result<Vec<Row>, CoreError>>;
+	let steps: Vec<(&str, Step)> = vec![
+		(
+			"rename",
+			Box::new(|data| accounts::rename_account(data, &AccountId::new(CHK), "Bank")),
+		),
+		(
+			"close",
+			Box::new(|data| {
+				accounts::close_account(data, &AccountId::new("payer"), None, None, day(TODAY), 0.0)
+			}),
+		),
+		(
+			"off budget",
+			Box::new(|data| accounts::set_off_budget(data, &AccountId::new(CHK), true)),
+		),
+		(
+			"on budget",
+			Box::new(|data| accounts::set_off_budget(data, &AccountId::new(CHK), false)),
+		),
+		(
+			"payee",
+			Box::new(move |data| payees::rename_payee(data, &shop, "Opening")),
+		),
+		(
+			"hide",
+			Box::new(|data| categories::set_category_hidden(data, &cat(GIFT), true)),
+		),
+		(
+			"show",
+			Box::new(|data| categories::set_category_hidden(data, &cat(GIFT), false)),
+		),
+		(
+			"archive",
+			Box::new(|data| categories::archive_category(data, &cat("dining"), day(TODAY))),
+		),
+		(
+			"kind",
+			Box::new(|_| {
+				Ok(vec![Row::CategoryMeta(CategoryMetaRow {
+					category: cat("fun"),
+					meta: CategoryMeta {
+						kind: Some(veritas_domain::CategoryKind::Savings),
+						tax_bucket: None,
+						archived_on: None,
+					},
+				})])
+			}),
+		),
+	];
+	for (name, step) in steps {
+		let before = books.data().clone();
+		books.write(|data| step(data));
+		assert_eq!(books.data().budget_cells, before.budget_cells, "{name}");
+		assert_eq!(books.data().card_moves, before.card_moves, "{name}");
+		assert_eq!(books.moved(), [""; 0], "{name}");
+		same_after_undo(&mut books, &before);
+	}
+}
+
+fn same_after_undo(books: &mut Books, before: &veritas_domain::BudgetData) {
+	books.check_undo(before);
+}
+
+#[test]
+fn importing_or_reopening_a_budget_sets_nothing_aside() {
+	let mut books = with_card();
+	books.enter("g", "meal", "2027-03-02", -1_000, Some("dining"));
+	let before = books.data().clone();
+	let Books { session, root } = books;
+	drop(session);
+	let reopened =
+		veritas_session::Session::open(&root.path().join("budget"), options(TODAY)).unwrap();
+	let books = Books {
+		session: reopened,
+		root,
+	};
+	assert_eq!(books.data(), &before);
+}
+
+fn bill(account: &AccountId, payee: Option<veritas_domain::PayeeId>, amount: i64) -> Bill {
+	Bill {
+		name: Some("Club".to_owned()),
+		payee,
+		account: Some(account.clone()),
+		amount: BillAmount::Exact(cents(amount)),
+		date: BillDate::Once(day("2027-03-31")),
+		category: (amount < 0).then(|| cat("dining")),
+		posts_transaction: true,
+	}
+}
+
+fn plan_bill(books: &mut Books, id: &str, bill: Bill) {
+	let id = ScheduleId::new(id);
+	books.write(move |data| bills::create_bill(data, &id, &bill, day("2027-03-20")));
+}
+
+#[test]
+fn a_bill_paid_from_a_card_moves_its_budget_with_it() {
+	let mut books = with_card();
+	let account = books.acct("g");
+	plan_bill(&mut books, "club", bill(&account, None, -1_000));
+	books.session.run_schedules(day(TODAY)).unwrap();
+	assert_eq!(books.balance("g"), 4_000);
+	assert_eq!(books.moved(), ["gift-cards > dining 1000"]);
+}
+
+#[test]
+fn a_bill_is_not_posted_to_a_put_away_card_and_does_not_bring_it_back() {
+	let mut books = with_card();
+	let account = books.acct("g");
+	let to_card = books.to("g");
+	books.says("g", "gone", 0);
+	plan_bill(&mut books, "club", bill(&account, None, -1_000));
+	let reload = bill(&AccountId::new(CHK), Some(to_card), -500);
+	plan_bill(
+		&mut books,
+		"reload",
+		Bill {
+			name: Some("Reload".to_owned()),
+			category: None,
+			..reload
+		},
+	);
+	books.put_away("g");
+	let rows = books.data().transactions.len();
+	books.session.run_schedules(day(TODAY)).unwrap();
+	assert_eq!(books.data().transactions.len(), rows);
+	assert!(books.face("g").put_away.is_some());
+	assert!(books.session.card_effects().brought_back.is_empty());
+}
+
+#[test]
+fn a_transfer_from_the_other_account_brings_a_card_back() {
+	let mut books = with_card();
+	books.says("g", "gone", 0);
+	books.put_away("g");
+	books.edit("gone", |row| row.notes = Some("spent it".to_owned()));
+	assert!(books.face("g").put_away.is_some(), "a note doesn't");
+	books.move_money("again", CHK, "g", "2027-03-20", 500);
+	assert!(books.face("g").put_away.is_none());
+	assert_eq!(books.session.card_effects().brought_back.len(), 1);
+}
+
+#[test]
+fn the_shared_envelope_is_found_by_name_or_made() {
+	let mut books = household(TODAY);
+	assert_eq!(
+		gift_cards_envelope(books.data()),
+		GiftCardsEnvelope::Found(cat(GIFT))
+	);
+	books.write(|data| categories::rename_category(data, &cat(GIFT), "The gift card"));
+	assert_eq!(
+		gift_cards_envelope(books.data()),
+		GiftCardsEnvelope::Found(cat(GIFT)),
+		"CLS-13.1's key"
+	);
+	books.write(|data| categories::rename_category(data, &cat("fun"), "Gift Cards"));
+	let load = books.load(1_000, "2027-03-01", income("presents"));
+	let add = |books: &mut Books, id: &str| {
+		let load = load.clone();
+		books.try_run(WalletCommand::AddCard(veritas_session::wallet::NewCard {
+			id: card(id),
+			name: id.to_owned(),
+			look: look(),
+			expiry: None,
+			body: veritas_session::wallet::NewCardBody::StoredValue {
+				kind: CardKind::Gift,
+				load: Some(load),
+				envelope: CardEnvelope::GiftCards,
+				follows_purchases: true,
+			},
+		}))
+	};
+	assert!(
+		add(&mut books, "two-match").is_err(),
+		"several matches, ask"
+	);
+	for id in [GIFT, "fun"] {
+		books.write(|data| categories::rename_category(data, &cat(id), "Something else"));
+		books.write(|data| categories::set_category_hidden(data, &cat(id), true));
+		books.write(|data| categories::rename_category(data, &cat(id), id));
+	}
+	assert_eq!(
+		gift_cards_envelope(books.data()),
+		GiftCardsEnvelope::Missing
+	);
+	let before = books.data().clone();
+	add(&mut books, "first").unwrap();
+	let made = books.data().cards[&card("first")].envelope.clone().unwrap();
+	assert_eq!(books.data().categories[&made].name, "Gift cards");
+	assert_eq!(books.available(MARCH, made.as_str()), 1_000);
+	books.check_undo(&before);
+	add(&mut books, "second").unwrap();
+	assert_eq!(books.data().cards[&card("second")].envelope, Some(made));
+}
+
+/// One thing a person might do, with everything about it made up.
+#[derive(Clone, Debug)]
+struct Act {
+	what: u8,
+	card: usize,
+	envelope: usize,
+	amount: i64,
+	month: u32,
+	day: u32,
+	target: usize,
+}
+
+const CARDS: [&str; 3] = ["one", "two", "ride"];
+const ENVELOPES: [&str; 5] = ["dining", "books", GIFT, "fun", "transit"];
+
+fn acts() -> impl Strategy<Value = Vec<Act>> {
+	let act = (
+		0u8..9,
+		0usize..3,
+		0usize..5,
+		1i64..9_000,
+		1u32..=4,
+		1u32..=28,
+		0usize..16,
+	)
+		.prop_map(|(what, card, envelope, amount, month, day, target)| Act {
+			what,
+			card,
+			envelope,
+			amount,
+			month,
+			day,
+			target,
+		});
+	prop::collection::vec(act, 1..14)
+}
+
+/// Does one act. `false` when it was refused, which is fine.
+fn act(books: &mut Books, act: &Act, n: usize) -> bool {
+	let on = format!("2027-{:02}-{:02}", act.month, act.day);
+	let name = CARDS[act.card];
+	let envelope = ENVELOPES[act.envelope];
+	let account = books.acct(name);
+	let rows: Vec<_> = books
+		.data()
+		.transactions
+		.values()
+		.filter(|row| {
+			!row.tombstone
+				&& row.account == account
+				&& !row.starting_balance
+				&& !matches!(row.split, veritas_domain::SplitRole::Child { .. })
+		})
+		.map(|row| row.id.clone())
+		.collect();
+	let picked = (!rows.is_empty()).then(|| rows[act.target % rows.len()].clone());
+	let typed = |id: String, draft: transactions::Draft| {
+		move |data: &veritas_domain::BudgetData| {
+			let draft = transactions::Draft {
+				id: Some(txn(&id)),
+				..draft.clone()
+			};
+			Ok(transactions::add(data, &draft, &RuleBook::new(data), 0.0)?.rows)
+		}
+	};
+	let id = format!("act-{n}");
+	match act.what {
+		0 | 1 => books
+			.try_write(typed(id, draft(&account, &on, -act.amount, Some(envelope))))
+			.is_ok(),
+		2 => books
+			.try_write(typed(id, draft(&account, &on, act.amount, Some(envelope))))
+			.is_ok(),
+		3 => {
+			let other = [CHK, CARDS[(act.card + 1) % 3]][act.target % 2];
+			let mut row = draft(&account, &on, -act.amount, None);
+			if act.target.is_multiple_of(3) {
+				row.amount = cents(act.amount);
+			}
+			row.payee = Some(books.to(other));
+			books.try_write(typed(id, row)).is_ok()
+		}
+		4 => {
+			let mut row = draft(&account, &on, -act.amount - 1, None);
+			row.splits = vec![line(-act.amount, Some(envelope)), line(-1, Some("books"))];
+			books.try_write(typed(id, row)).is_ok()
+		}
+		5 => picked.is_some_and(|id| {
+			books
+				.try_write(|data| transactions::delete(data, &id))
+				.is_ok()
+		}),
+		6 => picked.is_some_and(|id| {
+			books
+				.try_write(|data| {
+					let mut row = transactions::draft_of(data, &id)?;
+					row.date = day(&on);
+					if row.splits.is_empty() {
+						row.amount = cents(-act.amount);
+						if row.category.is_some() {
+							row.category = Some(cat(envelope));
+						}
+					}
+					transactions::edit(data, &id, &row, Some(&RuleBook::new(data)), 0.0)
+				})
+				.is_ok()
+		}),
+		7 => {
+			let seen = cents(books.balance(name));
+			books
+				.try_run(WalletCommand::UpdateBalance {
+					card: card(name),
+					row: txn(&id),
+					says: cents(act.amount),
+					seen,
+					category: None,
+				})
+				.is_ok()
+		}
+		_ => {
+			books.move_budget(
+				&format!("2027-{:02}", act.month),
+				act.amount % 1_000,
+				GIFT,
+				envelope,
+			);
+			true
+		}
+	}
+}
+
+/// Actual's identity: what is budgeted and what isn't adds up to the cash in
+/// the budget, in the last month that has everything in it.
+fn conserved(books: &Books) {
+	const LAST: &str = "2027-04";
+	let sheet = books.sheet();
+	let month = sheet.month(ym(LAST)).unwrap();
+	let held: i64 = month
+		.categories
+		.iter()
+		.filter(|(id, _)| !books.data().categories[*id].is_income)
+		.map(|(_, cell)| cell.balance.minor())
+		.sum();
+	let cash: i64 = books
+		.data()
+		.accounts
+		.keys()
+		.map(|id| accounts::balances(books.data(), id).unwrap().total.minor())
+		.sum();
+	let unfiled: i64 = books
+		.data()
+		.transactions
+		.values()
+		.filter(|row| {
+			!row.tombstone
+				&& row.category.is_none()
+				&& row.transfer.is_none()
+				&& row.split != veritas_domain::SplitRole::Parent
+		})
+		.map(|row| row.amount.minor())
+		.sum();
+	assert_eq!(held + month.summary.to_budget.minor(), cash - unfiled);
+}
+
+/// A record says what is in the budget because of its row, so what the cells
+/// hold beyond the records is what was there without any card.
+fn budgeted_by_records(books: &Books) -> i64 {
+	books
+		.data()
+		.card_moves
+		.values()
+		.map(|record| match record.other {
+			Some(_) => 0,
+			None => record.amount.minor(),
+		})
+		.sum()
+}
+
+fn budgeted_in_all(books: &Books) -> i64 {
+	books
+		.data()
+		.budget_cells
+		.values()
+		.map(|cell| cell.budgeted.minor())
+		.sum()
+}
+
+proptest! {
+	#![proptest_config(ProptestConfig {
+		cases: 40,
+		max_shrink_iters: 200,
+		..ProptestConfig::default()
+	})]
+
+	#[test]
+	fn no_cent_is_made_or_lost(acts in acts()) {
+		let mut books = household("2027-03-31");
+		books.gift("one", 5_000, "2027-03-01");
+		books.stored(CardKind::Gift, "two", 3_000, "2027-02-10", "fun");
+		books.stored(CardKind::Transit, "ride", 2_000, "2027-03-01", "transit");
+		let base = budgeted_in_all(&books) - budgeted_by_records(&books);
+		let mut history = vec![books.data().clone()];
+		for (n, next) in acts.iter().enumerate() {
+			if !act(&mut books, next, n) || books.data() == history.last().unwrap() {
+				continue;
+			}
+			conserved(&books);
+			prop_assert_eq!(
+				budgeted_in_all(&books) - budgeted_by_records(&books),
+				base,
+				"only what a record says came from To Budget did"
+			);
+			for (id, record) in &books.data().card_moves {
+				prop_assert_eq!(id, &record.transaction);
+				prop_assert!(!books.data().transactions[id].tombstone, "no record outlives its row");
+			}
+			history.push(books.data().clone());
+		}
+		while history.len() > 1 {
+			history.pop();
+			books.session.undo().unwrap();
+			same(books.data(), history.last().unwrap(), "undo");
+		}
+	}
+}

@@ -1,0 +1,39 @@
+//! The Wallet (docs/finance/wallet.md).
+
+mod cards;
+mod command;
+mod faces;
+mod money;
+mod page;
+mod set_asides;
+mod words;
+
+pub use cards::{
+	CardEdit, CardEnvelope, CardLook, GiftCardsEnvelope, NewCard, NewCardBody, can_have_face,
+	can_hold_value, envelope_change_amount, gift_cards_envelope, is_pickable,
+};
+pub(crate) use cards::{bring_back, card_name as check_name, put_away};
+pub use command::WalletCommand;
+pub use money::{
+	CardPayee, CountedReload, Load, LoadSource, PaidAnotherWay, Purchase, default_load_source,
+};
+pub use page::{
+	CardAccount, CardView, ExpiryState, PutAway, WalletPage, card_picture, last_paid_from,
+	moved_with, wallet_page,
+};
+pub use set_asides::{BroughtBack, CardEffects, SetAside, SetAsideKind};
+pub use words::{BALANCE_UPDATED, GIFT_CARDS};
+pub(crate) use words::{NO_ADJUSTMENT, NO_LOAN_DETAILS, NO_TYPE_CHANGE, STAYS_ON_BUDGET};
+
+/// WAL-5.2: what a gift or tracked transit card's account never does.
+pub(crate) fn refuse_card(
+	data: &veritas_domain::BudgetData,
+	account: &veritas_domain::AccountId,
+	why: &str,
+) -> Result<(), veritas_domain::CoreError> {
+	match data.stored_value_card(account) {
+		Some(_) => Err(veritas_domain::CoreError::Invalid(why.to_owned())),
+		None => Ok(()),
+	}
+}
+pub(crate) use set_asides::{Origin, card_effects, concerns_cards};

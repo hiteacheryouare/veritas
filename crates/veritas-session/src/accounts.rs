@@ -131,6 +131,42 @@ pub fn loan_terms_for(new: &NewAccount) -> Result<Option<veritas_domain::LoanTer
 	crate::loans::checked_terms(terms).map(Some)
 }
 
+/// Mirrors Actual's `validateAccountName`: trimmed, not blank, and not the
+/// name of another open account. Only `accounts.name` changes; transfer
+/// payees take their name from the account
+/// (desktop-client/src/components/util/accountValidation.ts:4-22,
+/// docs/actual-format.md, account rename). A gift or transit card's name
+/// holds no card number (docs/finance/wallet.md WAL-6.6).
+pub fn rename_account(
+	data: &BudgetData,
+	id: &AccountId,
+	name: &str,
+) -> Result<Vec<Row>, CoreError> {
+	let account = live_account(data, id)?;
+	let name = name.trim();
+	if name.is_empty() {
+		return Err(CoreError::Invalid(
+			"Enter a name for the account.".to_owned(),
+		));
+	}
+	if data.stored_value_card(id).is_some() {
+		crate::wallet::check_name(name)?;
+	}
+	let taken = data
+		.accounts
+		.values()
+		.any(|other| !other.tombstone && other.id != *id && other.name == name);
+	if taken {
+		return Err(CoreError::Invalid(
+			"Another account already has that name. Choose a different one.".to_owned(),
+		));
+	}
+	Ok(vec![Row::Account(Account {
+		name: name.to_owned(),
+		..account.clone()
+	})])
+}
+
 /// Moves an account before `before`, or to the end, among the accounts it is
 /// listed with: closed ones, or open ones on the same side of the budget
 /// (db/index.ts:766-800).
@@ -179,6 +215,7 @@ pub fn set_off_budget(
 	off_budget: bool,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
+	crate::wallet::refuse_card(data, id, crate::wallet::STAYS_ON_BUDGET)?;
 	if !off_budget && crate::valuations::has_valuations(data, id) {
 		return Err(CoreError::Invalid(
 			crate::valuations::KEEP_OFF_BUDGET.to_owned(),
@@ -345,6 +382,9 @@ pub fn close_account(
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
+	if let Some(card) = data.stored_value_card(id) {
+		return crate::wallet::put_away(data, &card.id, today);
+	}
 	if account.closed {
 		return Err(CoreError::Invalid(
 			"This account is already closed.".to_owned(),
@@ -409,6 +449,9 @@ pub fn close_account(
 /// Reopening writes only `closed = 0` (accounts/app.ts:708-710).
 pub fn reopen_account(data: &BudgetData, id: &AccountId) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
+	if let Some(card) = data.stored_value_card(id) {
+		return crate::wallet::bring_back(data, &card.id);
+	}
 	if !account.closed {
 		return Err(CoreError::Invalid("This account isn't closed.".to_owned()));
 	}

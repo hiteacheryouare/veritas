@@ -256,6 +256,10 @@ fn rewind(db: &Path, version: i64) {
 		"PRAGMA wal_checkpoint(TRUNCATE);
 		BEGIN;
 		{inbox}
+		DROP TABLE card_vault;
+		DROP TABLE card_secrets;
+		DROP TABLE card_moves;
+		DROP TABLE cards;
 		DROP TABLE asset_valuations;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
@@ -333,7 +337,7 @@ fn digest(path: &Path) -> Vec<u8> {
 }
 
 #[test]
-fn a_version_1_household_moves_to_version_8_with_nothing_lost() {
+fn a_version_1_household_moves_to_the_latest_version_with_nothing_lost() {
 	let root = TempDir::new("migrate-household");
 	let dir = root.path().join("budget");
 	let before = version_1_household(&dir);
@@ -344,7 +348,7 @@ fn a_version_1_household_moves_to_version_8_with_nothing_lost() {
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
 	assert_eq!(session.read_only(), None);
-	assert_eq!(schema_version(&db), 8);
+	assert_eq!(schema_version(&db), 10);
 	let after = session.data().unwrap().clone();
 	assert_eq!(after.goals, before.goals, "goals");
 	assert_eq!(after.tags, before.tags, "tags, deleted ones included");
@@ -410,7 +414,7 @@ fn a_version_2_budget_keeps_its_inbox_through_the_phase_c_migrations() {
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
 	assert_eq!(session.read_only(), None);
-	assert_eq!(schema_version(&db), 8);
+	assert_eq!(schema_version(&db), 10);
 	let after = session.data().unwrap().clone();
 	assert_eq!(after.ai_proposals.len(), 1);
 	assert_eq!(
@@ -456,7 +460,7 @@ fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 			.collect()
 	};
 	let first = migrations();
-	assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8]);
+	assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8, 10]);
 
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
@@ -481,7 +485,7 @@ fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 		})
 		.unwrap();
 	session.restore(&name).unwrap();
-	assert_eq!(schema_version(&db), 8);
+	assert_eq!(schema_version(&db), 10);
 	assert!(
 		session.data().unwrap() == &before,
 		"the restored budget is the one before the move"
@@ -645,11 +649,11 @@ fn kill_and_check(
 			(1, 0),
 			"{label}: a schema 1 file is all schema 1"
 		),
-		8 => {
+		10 => {
 			assert_eq!(
 				(tables("account_meta"), tables("asset_valuations")),
 				(0, 1),
-				"{label}: a schema 8 file is all schema 8"
+				"{label}: a schema 10 file is all schema 10"
 			);
 			assert_eq!(
 				version_changes(dir).len(),
@@ -675,7 +679,7 @@ fn kill_and_check(
 		session.data().unwrap() == before,
 		"{label}: the budget reopens as it was"
 	);
-	assert_eq!(schema_version(&db), 8);
+	assert_eq!(schema_version(&db), 10);
 	drop(session);
 	std::fs::remove_dir_all(dir).unwrap();
 	(version, took)

@@ -93,6 +93,11 @@ pub enum EntityKind {
 	Format,
 	/// v63. A value stated for an asset (D88); `id` is the valuation's id.
 	AssetValuation,
+	/// v81. A card in the Wallet (D94); `id` is the card's id.
+	Card,
+	/// v81. The budget a gift or transit card's row moved (GC-2); `id` is the
+	/// transaction's id.
+	CardMove,
 }
 
 /// One changed row. `id` is the row's id, absent for a month's hold;
@@ -156,6 +161,8 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
 			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),
 			CoreEntity::ImportSource(id) => row(EntityKind::ImportSource, id),
+			CoreEntity::Card(id) => row(EntityKind::Card, id),
+			CoreEntity::CardMove(id) => row(EntityKind::CardMove, id),
 			CoreEntity::AiProposal(id) => row(EntityKind::AiProposal, id),
 			CoreEntity::AiDecision(key) => row(EntityKind::AiProposal, &key.proposal),
 		}
@@ -576,6 +583,9 @@ pub enum AuditCheck {
 	ValueUpdateRecovered,
 	/// v63, VAL-11.5: a row with the value-update note that no value owns.
 	UnrecognizedValueUpdate,
+	/// v81, WAL-8: a card whose account is off budget, deleted or missing.
+	/// `id` is the card, `related` its account.
+	CardNotApplied,
 }
 
 impl AuditFinding {
@@ -619,6 +629,7 @@ impl From<&Violation> for AuditFinding {
 			Check::ValuationNeedsAccountType => (AuditCheck::ValuationNeedsAccountType, None),
 			Check::ValueUpdateRecovered => (AuditCheck::ValueUpdateRecovered, None),
 			Check::UnrecognizedValueUpdate => (AuditCheck::UnrecognizedValueUpdate, None),
+			Check::CardNotApplied => (AuditCheck::CardNotApplied, None),
 		};
 		AuditFinding {
 			check,

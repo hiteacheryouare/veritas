@@ -536,6 +536,10 @@ fn rewind_to_version(document: &Path, version: i64) {
 	conn.execute_batch(&format!(
 		"BEGIN;
 		{inbox}
+		DROP TABLE card_vault;
+		DROP TABLE card_secrets;
+		DROP TABLE card_moves;
+		DROP TABLE cards;
 		DROP TABLE asset_valuations;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
@@ -806,7 +810,7 @@ fn values_saved_in_a_document_load_on_another_mac_with_the_same_balances() {
 	let document = scratch.join("Household.veritas");
 	save(&session, &document);
 	session.close().unwrap();
-	assert_eq!(schema_version(&document), 8);
+	assert_eq!(schema_version(&document), 10);
 
 	let other = block_on(Session::load_document(
 		text(&document),

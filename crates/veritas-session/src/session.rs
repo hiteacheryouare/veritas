@@ -36,6 +36,7 @@ use crate::snapshot::{
 	take_snapshot,
 };
 use crate::undo_name::UndoName;
+use crate::wallet::{self, CardEffects, Origin, concerns_cards};
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -171,6 +172,7 @@ pub struct Session<B: Backend> {
 	/// The local date the shell last read the budget as of. It decides the
 	/// months the envelope sheet covers.
 	today: CivilDate,
+	card_effects: CardEffects,
 }
 
 impl<B: Backend> Session<B> {
@@ -231,6 +233,7 @@ impl<B: Backend> Session<B> {
 			register: None,
 			classification: ClassificationCache::default(),
 			today,
+			card_effects: CardEffects::default(),
 		})
 	}
 
@@ -483,7 +486,7 @@ impl<B: Backend> Session<B> {
 			Undo::Step(_) => Undo::Step(command.undo_name(self.data()?)),
 			Undo::Outside => Undo::Outside,
 		};
-		let rows = if command.reads_sheet() {
+		let mut rows = if command.reads_sheet() {
 			let today = self.today;
 			let State::Open(bus) = &self.state else {
 				return Err(closed());
@@ -493,6 +496,24 @@ impl<B: Backend> Session<B> {
 		} else {
 			command.plan(self.data()?)?
 		};
+		let origin = match undo {
+			Undo::Step(_) => Origin::Person {
+				source: command.load_source(),
+			},
+			Undo::Outside => Origin::Schedule,
+		};
+		self.card_effects = CardEffects::default();
+		let mut card_effects = CardEffects::default();
+		if concerns_cards(self.data()?, &rows) {
+			let State::Open(bus) = &self.state else {
+				return Err(closed());
+			};
+			let sheet = self.sheet.get(bus.data(), self.today)?;
+			let (added, effects) =
+				wallet::card_effects(bus.data(), sheet, &rows, origin, self.today)?;
+			rows.extend(added);
+			card_effects = effects;
+		}
 		let today = self.today;
 		let State::Open(bus) = &mut self.state else {
 			return Err(closed());
@@ -516,6 +537,7 @@ impl<B: Backend> Session<B> {
 				return Err(error);
 			}
 		};
+		self.card_effects = card_effects;
 		self.dirty |= !changed.is_empty();
 		if !changed.is_empty() {
 			self.register = None;
@@ -529,6 +551,12 @@ impl<B: Backend> Session<B> {
 			self.after_change(&changed);
 		}
 		Ok(changed)
+	}
+
+	/// What the last command did to cards beyond its own rows, for the line
+	/// that says what moved (docs/finance/wallet.md GC-2.2, GC-7.5).
+	pub fn card_effects(&self) -> &CardEffects {
+		&self.card_effects
 	}
 
 	/// Actual's daily schedule service (`schedules/app.ts:858-881`): once a
@@ -708,7 +736,13 @@ impl<B: Backend> Session<B> {
 		} else {
 			command.plan(data)
 		};
-		let after = planned.and_then(|rows| {
+		let after = planned.and_then(|mut rows| {
+			if concerns_cards(data, &rows) {
+				let origin = Origin::Person {
+					source: command.load_source(),
+				};
+				rows.extend(wallet::card_effects(data, sheet, &rows, origin, today)?.0);
+			}
 			let copy = crate::writes::applied(data, &rows);
 			let range = sheet
 				.range()

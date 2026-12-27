@@ -7,7 +7,7 @@ use veritas_domain::{
 };
 
 use crate::lock::WriterLock;
-use veritas_engine::EnvelopeSheet;
+use veritas_engine::{Envelope, EnvelopeSheet};
 
 use crate::snapshot::SnapshotReason;
 use crate::undo_name::UndoName;
@@ -47,6 +47,12 @@ pub trait Command {
 	/// service runs again today (`allowAutoPostingToRunAgainToday`).
 	fn clears_schedule_run(&self, _data: &BudgetData, _today: CivilDate) -> bool {
 		false
+	}
+
+	/// Where the person said a card's load from their own money was budgeted
+	/// (docs/finance/wallet.md GC-2.4). `None` when nothing asked.
+	fn load_source(&self) -> Option<&Envelope> {
+		None
 	}
 
 	/// What the Edit menu calls this command's undo step, read against the

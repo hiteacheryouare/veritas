@@ -88,6 +88,20 @@ undo_names! {
 	MakeTransfer => "Make Transfer",
 	MakeTransfers => "Make Transfers",
 
+	AddCard => "Add Card",
+	EditCard => "Edit Card",
+	ChangeCardDesign => "Change Card Design",
+	MoveCard => "Move Card",
+	AddMoney => "Add Money",
+	RecordPurchase => "Record Purchase",
+	RecordRide => "Record Ride",
+	ReloadCard => "Reload Card",
+	UpdateBalance => "Update Balance",
+	PutAwayCard => "Put Away Card",
+	BringBackCard => "Bring Back Card",
+	RemoveCard => "Remove Card",
+	ChangeCardCounting => "Change How a Card Counts",
+
 	AddTransaction => "Add Transaction",
 	EditTransaction => "Edit Transaction",
 	DeleteTransaction => "Delete Transaction",
@@ -177,7 +191,7 @@ mod tests {
 
 	use super::UndoName;
 
-	const LOWERCASE_WORDS: &[&str] = &["and", "as", "for", "from", "into", "to"];
+	const LOWERCASE_WORDS: &[&str] = &["a", "and", "as", "for", "from", "into", "to"];
 
 	#[test]
 	fn every_title_is_unique() {
@@ -216,6 +230,7 @@ mod tests {
 			"Approve",
 			"Archive",
 			"Assign",
+			"Bring",
 			"Change",
 			"Close",
 			"Configure",
@@ -240,7 +255,9 @@ mod tests {
 			"Move",
 			"Pause",
 			"Post",
+			"Put",
 			"Record",
+			"Reload",
 			"Remove",
 			"Rename",
 			"Reopen",

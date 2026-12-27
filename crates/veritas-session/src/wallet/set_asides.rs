@@ -1,0 +1,996 @@
+//! GC-2: the budget that moves with a card's rows. It runs in one place, on
+//! the rows any command is about to write, so entry, rules, imports, bills and
+//! approved suggestions can't differ.
+//!
+//! A line is a row that isn't split, or one line of a split. A transfer
+//! between two cards is one line, never two.
+
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
+
+use veritas_domain::{
+	Account, AccountId, BudgetData, Card, CardKind, CardMove, CardMoveRow, CardRow, CategoryId,
+	CategoryKind, Change, CivilDate, CoreError, Money, Row, SplitRole, Transaction, TransactionId,
+	YearMonth,
+};
+use veritas_engine::{BudgetEditor, BudgetRange, Envelope, EnvelopeSheet, SheetChange};
+
+use crate::transactions::alive;
+
+/// Who a command's rows come from. Only something a person does brings a
+/// put-away card back (GC-7.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Origin<'a> {
+	/// `source` is where a load from their own money was budgeted, when the
+	/// form asked.
+	Person {
+		source: Option<&'a Envelope>,
+	},
+	Schedule,
+}
+
+/// One budget move made for a card row, for the line that says what moved
+/// (GC-2.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetAside {
+	pub transaction: TransactionId,
+	pub kind: SetAsideKind,
+	pub month: YearMonth,
+	pub from: Envelope,
+	pub to: Envelope,
+	pub amount: Money,
+	/// The row's own amount, without its sign. More than `amount` when the
+	/// envelope or the card had less to give.
+	pub asked: Money,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetAsideKind {
+	Moved,
+	/// An earlier move taken back because its row changed or went away.
+	TakenBack,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BroughtBack {
+	pub account: AccountId,
+}
+
+/// What a command does to cards beyond its own rows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CardEffects {
+	/// Every line that was asked to move budget, a move of 0 included, so the
+	/// entry can say that nothing moved.
+	pub set_asides: Vec<SetAside>,
+	pub brought_back: Vec<BroughtBack>,
+}
+
+/// What a line on a card is, for GC-2.4.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Role {
+	/// A row with no envelope. It moves nothing until it gets one.
+	Unfiled,
+	/// A load that isn't the person's own money, or one taken back.
+	Income,
+	Filed(CategoryId),
+	/// The other account and the row on it.
+	Transfer(AccountId, TransactionId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Line {
+	account: AccountId,
+	date: CivilDate,
+	amount: Money,
+	role: Role,
+}
+
+/// A card's side of a line about to run.
+struct Side {
+	account: AccountId,
+	kind: CardKind,
+	envelope: Option<CategoryId>,
+	follows: bool,
+}
+
+struct Run {
+	id: TransactionId,
+	line: Line,
+	record: Option<CardMove>,
+}
+
+struct Step {
+	set_aside: SetAside,
+	/// Whether the opposite step may cancel it, so an edit that ends where it
+	/// began writes no note.
+	taken_back: bool,
+}
+
+/// The rows a command's card lines add to `rows`, and what they did.
+pub(crate) fn card_effects(
+	data: &BudgetData,
+	sheet: &EnvelopeSheet,
+	rows: &[Row],
+	origin: Origin<'_>,
+	today: CivilDate,
+) -> Result<(Vec<Row>, CardEffects), CoreError> {
+	let mut rule = Rule::new(data, sheet, rows, origin, today)?;
+	let mut added = rule.set_asides()?;
+	let effects = CardEffects {
+		set_asides: rule.steps.into_iter().map(|step| step.set_aside).collect(),
+		brought_back: match origin {
+			Origin::Person { .. } => bring_back(data, &rule.work, &mut added),
+			Origin::Schedule => Vec::new(),
+		},
+	};
+	Ok((added, effects))
+}
+
+/// Whether `rows` can concern a card at all, so a budget without one never
+/// pays for the rule.
+pub(crate) fn concerns_cards(data: &BudgetData, rows: &[Row]) -> bool {
+	let has_cards = !data.card_moves.is_empty()
+		|| data.cards.values().any(|card| !card.kind.is_face())
+		|| rows.iter().any(
+			|row| matches!(row, Row::Card(CardRow { value: Some(card), .. }) if !card.kind.is_face()),
+		);
+	has_cards && rows.iter().any(|row| matches!(row, Row::Transaction(_)))
+}
+
+struct Rule<'a> {
+	before: &'a BudgetData,
+	/// The budget with the command's rows in it, and each set-aside as it is
+	/// made.
+	work: BudgetData,
+	sheet: EnvelopeSheet,
+	origin: Origin<'a>,
+	today: CivilDate,
+	/// The place of each new row in the command, which is the order an import
+	/// or a person gave them.
+	entered: BTreeMap<TransactionId, usize>,
+	/// The accounts this command closes, deletes or moves on or off budget.
+	/// Existing rows it rewrites for that aren't edits (GC-2.9).
+	account_level: BTreeSet<AccountId>,
+	/// Every transaction the command writes.
+	written: BTreeSet<TransactionId>,
+	steps: Vec<Step>,
+}
+
+impl<'a> Rule<'a> {
+	fn new(
+		before: &'a BudgetData,
+		sheet: &EnvelopeSheet,
+		rows: &[Row],
+		origin: Origin<'a>,
+		today: CivilDate,
+	) -> Result<Self, CoreError> {
+		let mut work = crate::writes::applied(before, rows);
+		// TR-3.5: the row that empties a card as it stops being tracked is
+		// still that card's.
+		for (id, card) in &before.cards {
+			let let_go = card.account.is_some()
+				&& work
+					.cards
+					.get(id)
+					.is_some_and(|after| after.account.is_none());
+			if let_go {
+				work.cards.insert(id.clone(), card.clone());
+			}
+		}
+		let mut entered = BTreeMap::new();
+		let mut account_level = BTreeSet::new();
+		let mut range = sheet.range().union(BudgetRange::of(&work, today)?);
+		for (index, row) in rows.iter().enumerate() {
+			match row {
+				Row::Transaction(row) => {
+					if !before.transactions.contains_key(&row.id) {
+						entered.insert(row.id.clone(), index);
+					}
+					let month = row.date.year_month();
+					range = range.union(BudgetRange {
+						first: month.min(range.first),
+						last: month.min(range.last.max(today.year_month().offset(MONTHS_AHEAD)?)),
+					});
+				}
+				Row::Account(after) => {
+					let changed = before.accounts.get(&after.id).is_some_and(|was| {
+						(was.closed, was.off_budget, was.tombstone)
+							!= (after.closed, after.off_budget, after.tombstone)
+					});
+					if changed {
+						account_level.insert(after.id.clone());
+					}
+				}
+				_ => {}
+			}
+		}
+		let written: BTreeSet<TransactionId> = rows
+			.iter()
+			.filter_map(|row| match row {
+				Row::Transaction(row) => Some(row.id.clone()),
+				_ => None,
+			})
+			.collect();
+		let sheet = brought_up_to(sheet, &work, rows, &written, range, today)?;
+		Ok(Rule {
+			before,
+			work,
+			sheet,
+			origin,
+			today,
+			entered,
+			account_level,
+			written,
+			steps: Vec::new(),
+		})
+	}
+
+	fn set_asides(&mut self) -> Result<Vec<Row>, CoreError> {
+		let mut take_back: Vec<CardMove> = Vec::new();
+		let mut runs: BTreeMap<TransactionId, Run> = BTreeMap::new();
+		for id in self.touched() {
+			let was = line(self.before, &id);
+			let is = line(&self.work, &id);
+			if was == is || self.is_account_level(&id, was.as_ref(), is.as_ref()) {
+				continue;
+			}
+			let record = self.record_of(&id, was.as_ref());
+			let filed = is.filter(|line| line.role != Role::Unfiled);
+			match record {
+				Some(record) => {
+					if !take_back.contains(&record) {
+						take_back.push(record.clone());
+					}
+					if let Some(line) = filed {
+						self.add_run(&mut runs, id, line, Some(record));
+					}
+				}
+				None => {
+					let placed = was.is_some_and(|line| line.role != Role::Unfiled)
+						|| self.family_was_placed(&id);
+					if let Some(line) = filed.filter(|_| !placed) {
+						self.add_run(&mut runs, id, line, None);
+					}
+				}
+			}
+		}
+		// GC-2.6: every record is taken back before any line runs, so the
+		// order of the edits never matters.
+		for record in &take_back {
+			self.take_back(record)?;
+		}
+		let mut waiting: Vec<Run> = runs.into_values().collect();
+		waiting.sort_by(|a, b| self.order(a, b));
+		let mut records: BTreeMap<TransactionId, Option<CardMove>> = take_back
+			.iter()
+			.map(|record| (record.transaction.clone(), None))
+			.collect();
+		while !waiting.is_empty() {
+			let run = waiting.remove(0);
+			if let Some(record) = self.run(&run, &waiting)? {
+				records.insert(record.transaction.clone(), Some(record));
+			}
+		}
+		self.rows(records)
+	}
+
+	/// Every line the command may have changed: its rows, the lines of a
+	/// split it changed, and the other side of their transfers.
+	fn touched(&self) -> BTreeSet<TransactionId> {
+		let mut ids = self.written.clone();
+		for data in [self.before, &self.work] {
+			let wrote_a_split = self.written.iter().any(|id| {
+				data.transactions
+					.get(id)
+					.is_some_and(|row| row.split == SplitRole::Parent)
+			});
+			if wrote_a_split {
+				ids.extend(
+					data.transactions
+						.values()
+						.filter(
+							|row| matches!(&row.split, SplitRole::Child { parent } if self.written.contains(parent)),
+						)
+						.map(|row| row.id.clone()),
+				);
+			}
+		}
+		let legs: Vec<TransactionId> = [self.before, &self.work]
+			.into_iter()
+			.flat_map(|data| ids.iter().filter_map(|id| data.transactions.get(id)))
+			.filter_map(|row| row.transfer.clone())
+			.collect();
+		ids.extend(legs);
+		ids
+	}
+
+	fn is_account_level(&self, id: &TransactionId, was: Option<&Line>, is: Option<&Line>) -> bool {
+		if self.account_level.is_empty() || self.entered.contains_key(id) {
+			return false;
+		}
+		let accounts = [was, is].into_iter().flatten().flat_map(|line| {
+			let other = match &line.role {
+				Role::Transfer(other, _) => Some(other),
+				_ => None,
+			};
+			[Some(&line.account), other].into_iter().flatten()
+		});
+		accounts
+			.into_iter()
+			.any(|account| self.account_level.contains(account))
+	}
+
+	/// The record a line has, its own or the one a transfer between two cards
+	/// keeps on its other side.
+	fn record_of(&self, id: &TransactionId, was: Option<&Line>) -> Option<CardMove> {
+		if let Some(record) = self.before.card_moves.get(id) {
+			return Some(record.clone());
+		}
+		let Role::Transfer(_, other) = &was?.role else {
+			return None;
+		};
+		self.before
+			.card_moves
+			.get(other)
+			.filter(|record| record.other_account.as_ref() == was.map(|line| &line.account))
+			.cloned()
+	}
+
+	/// GC-2.6's Splits: a row that was already filed on the card with no
+	/// record moves nothing when it is split, unsplit or given another line.
+	fn family_was_placed(&self, id: &TransactionId) -> bool {
+		if self.before.transactions.contains_key(id) && line(self.before, id).is_some() {
+			return false;
+		}
+		let top = match self.work.transactions.get(id).map(|row| &row.split) {
+			Some(SplitRole::Child { parent }) => parent,
+			_ => id,
+		};
+		self.before
+			.transactions
+			.values()
+			.filter(|row| {
+				row.id == *top || matches!(&row.split, SplitRole::Child { parent } if parent == top)
+			})
+			.any(|row| {
+				!self.before.card_moves.contains_key(&row.id)
+					&& line(self.before, &row.id).is_some_and(|line| line.role != Role::Unfiled)
+			})
+	}
+
+	/// A transfer between two cards runs once, whichever side is met first.
+	fn add_run(
+		&self,
+		runs: &mut BTreeMap<TransactionId, Run>,
+		id: TransactionId,
+		line: Line,
+		record: Option<CardMove>,
+	) {
+		let sender = match &line.role {
+			Role::Transfer(_, leg)
+				if line.amount > Money::ZERO || (line.amount == Money::ZERO && *leg < id) =>
+			{
+				self::line(&self.work, leg).map(|sender| (leg.clone(), sender))
+			}
+			_ => None,
+		};
+		let (id, line) = sender.unwrap_or((id, line));
+		runs.entry(id.clone())
+			.and_modify(|run| run.record = run.record.take().or_else(|| record.clone()))
+			.or_insert(Run { id, line, record });
+	}
+
+	/// GC-2.5: by date, then the order the rows were entered, then a split's
+	/// lines from the top.
+	fn order(&self, a: &Run, b: &Run) -> Ordering {
+		let place = |run: &Run| {
+			let row = self.work.transactions.get(&run.id);
+			let top = row
+				.and_then(|row| match &row.split {
+					SplitRole::Child { parent } => self.work.transactions.get(parent),
+					_ => None,
+				})
+				.or(row);
+			(
+				top.map_or(f64::MAX, |top| top.sort_order),
+				top.and_then(|top| self.entered.get(&top.id)).copied(),
+				row.map_or(0.0, |row| row.sort_order),
+			)
+		};
+		let (a_top, a_entered, a_line) = place(a);
+		let (b_top, b_entered, b_line) = place(b);
+		a.line
+			.date
+			.cmp(&b.line.date)
+			.then_with(|| match (a_entered, b_entered) {
+				(None, None) => a_top.total_cmp(&b_top),
+				(a, b) => a.cmp(&b),
+			})
+			.then_with(|| b_line.total_cmp(&a_line))
+			.then_with(|| a.id.cmp(&b.id))
+	}
+
+	fn take_back(&mut self, record: &CardMove) -> Result<(), CoreError> {
+		let envelope = live(&self.work, &record.envelope);
+		let other = record
+			.other
+			.as_ref()
+			.and_then(|other| live(&self.work, other));
+		let (from, to) = if record.amount > Money::ZERO {
+			(envelope, other)
+		} else {
+			(other, envelope)
+		};
+		let amount = record.amount.checked_abs()?;
+		if from == to || record.amount == Money::ZERO {
+			return Ok(());
+		}
+		self.step(SetAside {
+			transaction: record.transaction.clone(),
+			kind: SetAsideKind::TakenBack,
+			month: record.month,
+			from: place(from),
+			to: place(to),
+			amount,
+			asked: amount,
+		})
+	}
+
+	/// Runs one line and returns its record.
+	fn run(&mut self, run: &Run, waiting: &[Run]) -> Result<Option<CardMove>, CoreError> {
+		let line = &run.line;
+		let Some(side) = self.side(&line.account, run.record.as_ref()) else {
+			return Ok(None);
+		};
+		let asked = line.amount.checked_abs()?;
+		let month = line.date.year_month();
+		if let Role::Transfer(other, leg) = &line.role
+			&& let Some(receiver) = self.side(other, run.record.as_ref())
+			&& line.amount <= Money::ZERO
+		{
+			return self.run_between_cards(run, &side, &receiver, leg, asked, waiting);
+		}
+		let Some(envelope) = side.envelope.clone() else {
+			return Ok(None);
+		};
+		let own = Envelope::Category(envelope.clone());
+		let loads = line.amount > Money::ZERO;
+		let (from, to, amount) = match &line.role {
+			Role::Unfiled => return Ok(None),
+			Role::Income if loads => (Envelope::ToBudget, own, asked),
+			Role::Transfer(..) if loads => (self.source(run, &side, &envelope), own, asked),
+			Role::Income | Role::Transfer(..) => {
+				let amount = self.can_give(&envelope, month, asked, run, waiting)?;
+				(own, Envelope::ToBudget, amount)
+			}
+			Role::Filed(category) if *category == envelope => (own.clone(), own, asked),
+			Role::Filed(_) if !side.follows => return Ok(None),
+			Role::Filed(category) if loads => {
+				let amount = asked.min(self.available(category, month)?);
+				(Envelope::Category(category.clone()), own, amount)
+			}
+			Role::Filed(category) => {
+				let amount = self.can_give(&envelope, month, asked, run, waiting)?;
+				(own, Envelope::Category(category.clone()), amount)
+			}
+		};
+		self.record(run, None, &envelope, month, asked, from, to, amount)
+	}
+
+	fn run_between_cards(
+		&mut self,
+		run: &Run,
+		sender: &Side,
+		receiver: &Side,
+		leg: &TransactionId,
+		asked: Money,
+		waiting: &[Run],
+	) -> Result<Option<CardMove>, CoreError> {
+		let month = run.line.date.year_month();
+		match (&sender.envelope, &receiver.envelope) {
+			(None, None) => Ok(None),
+			(Some(from), to) => {
+				let amount = self.can_give(from, month, asked, run, waiting)?;
+				let to = to.clone().map_or(Envelope::ToBudget, Envelope::Category);
+				self.record(
+					run,
+					Some(receiver.account.clone()),
+					from,
+					month,
+					asked,
+					Envelope::Category(from.clone()),
+					to,
+					amount,
+				)
+			}
+			(None, Some(envelope)) => {
+				let received = Run {
+					id: leg.clone(),
+					line: Line {
+						account: receiver.account.clone(),
+						amount: asked,
+						..run.line.clone()
+					},
+					record: run.record.clone(),
+				};
+				let from = self.source(&received, receiver, envelope);
+				self.record(
+					&received,
+					Some(sender.account.clone()),
+					envelope,
+					month,
+					asked,
+					from,
+					Envelope::Category(envelope.clone()),
+					asked,
+				)
+			}
+		}
+	}
+
+	#[expect(
+		clippy::too_many_arguments,
+		reason = "the parts of one record and one move"
+	)]
+	fn record(
+		&mut self,
+		run: &Run,
+		other_account: Option<AccountId>,
+		envelope: &CategoryId,
+		month: YearMonth,
+		asked: Money,
+		from: Envelope,
+		to: Envelope,
+		amount: Money,
+	) -> Result<Option<CardMove>, CoreError> {
+		let within = from == to;
+		let amount = if within { Money::ZERO } else { amount };
+		let own = Envelope::Category(envelope.clone());
+		let (signed, other) = if from == own {
+			(amount.checked_neg()?, &to)
+		} else {
+			(amount, &from)
+		};
+		let record = CardMove {
+			transaction: run.id.clone(),
+			account: run.line.account.clone(),
+			other_account,
+			envelope: envelope.clone(),
+			other: match other {
+				Envelope::Category(category) => Some(category.clone()),
+				Envelope::ToBudget => None,
+			},
+			month,
+			amount: signed,
+		};
+		if !within {
+			self.step(SetAside {
+				transaction: run.id.clone(),
+				kind: SetAsideKind::Moved,
+				month,
+				from,
+				to,
+				amount,
+				asked,
+			})?;
+		}
+		Ok(Some(record))
+	}
+
+	/// The card on `account` as this line sees it: a line that stays on its
+	/// card keeps the envelope its record names, and runs whether or not
+	/// following is on (GC-2.6).
+	fn side(&self, account: &AccountId, record: Option<&CardMove>) -> Option<Side> {
+		let current = card(&self.work, account);
+		let kept = record.and_then(|record| {
+			if record.account == *account {
+				Some(Some(&record.envelope))
+			} else if record.other_account.as_ref() == Some(account) {
+				Some(record.other.as_ref())
+			} else {
+				None
+			}
+		});
+		match (kept, current) {
+			(Some(envelope), current) => Some(Side {
+				account: account.clone(),
+				kind: current.map_or(CardKind::Transit, |card| card.kind),
+				envelope: envelope.and_then(|envelope| live(&self.work, envelope)),
+				follows: true,
+			}),
+			(None, Some(card)) => Some(Side {
+				account: account.clone(),
+				kind: card.kind,
+				envelope: usable_envelope(&self.work, card),
+				follows: card.follows_purchases,
+			}),
+			(None, None) => None,
+		}
+	}
+
+	/// Where a load from the person's own money was budgeted: what they
+	/// picked, else what the record says, else GC-2.4a's No picker.
+	fn source(&self, run: &Run, side: &Side, envelope: &CategoryId) -> Envelope {
+		if let Origin::Person {
+			source: Some(picked),
+		} = self.origin
+		{
+			return picked.clone();
+		}
+		let was_a_load = line(self.before, &run.id)
+			.is_some_and(|was| was.amount > Money::ZERO && matches!(was.role, Role::Transfer(..)));
+		let its_own = run
+			.record
+			.as_ref()
+			.filter(|record| was_a_load && record.transaction == run.id);
+		if let Some(record) = its_own.filter(|record| record.other_account.is_none()) {
+			match &record.other {
+				None => return Envelope::ToBudget,
+				Some(other) => {
+					if let Some(other) = live(&self.work, other) {
+						return Envelope::Category(other);
+					}
+				}
+			}
+		}
+		match side.kind {
+			CardKind::Transit => Envelope::Category(envelope.clone()),
+			_ => Envelope::ToBudget,
+		}
+	}
+
+	/// `min(asked, A, max(0, B))` of GC-2.4.
+	fn can_give(
+		&self,
+		envelope: &CategoryId,
+		month: YearMonth,
+		asked: Money,
+		run: &Run,
+		waiting: &[Run],
+	) -> Result<Money, CoreError> {
+		let balance = self.balance_without(run, waiting)?.max(Money::ZERO);
+		Ok(asked.min(self.available(envelope, month)?).min(balance))
+	}
+
+	/// GC-2.4's `A`: the least the envelope holds from `month` to now.
+	fn available(&self, envelope: &CategoryId, month: YearMonth) -> Result<Money, CoreError> {
+		let mut least: Option<Money> = None;
+		let last = self.today.year_month().max(month);
+		let mut at = month;
+		while at <= last {
+			let held = self
+				.sheet
+				.category(at, envelope)
+				.map_or(Money::ZERO, |sheet| sheet.balance.max(Money::ZERO));
+			least = Some(least.map_or(held, |least| least.min(held)));
+			at = at.offset(1)?;
+		}
+		Ok(least.unwrap_or(Money::ZERO))
+	}
+
+	/// GC-2.4a's `B`: the card's other rows, of any date, without the ones
+	/// this command hasn't run yet.
+	fn balance_without(&self, run: &Run, waiting: &[Run]) -> Result<Money, CoreError> {
+		let not_yet: BTreeSet<&TransactionId> = waiting
+			.iter()
+			.chain([run])
+			.flat_map(|run| {
+				let leg = match &run.line.role {
+					Role::Transfer(_, leg) => Some(leg),
+					_ => None,
+				};
+				[Some(&run.id), leg].into_iter().flatten()
+			})
+			.collect();
+		Money::checked_sum(
+			self.work
+				.transactions
+				.values()
+				.filter(|row| row.account == run.line.account)
+				.filter(|row| row.split != SplitRole::Parent && alive(&self.work, row))
+				.filter(|row| !not_yet.contains(&row.id))
+				.map(|row| row.amount),
+		)
+	}
+
+	/// Moves budget in the working copy, and in the sheet the next line reads.
+	fn step(&mut self, set_aside: SetAside) -> Result<(), CoreError> {
+		if set_aside.from != set_aside.to && set_aside.amount != Money::ZERO {
+			let writes = shift(&self.work, &self.sheet, &set_aside)?;
+			for cell in crate::writes::rows(&self.work, &writes) {
+				if matches!(cell, Row::BudgetCell(_)) {
+					Change::put(&self.work, cell).apply(&mut self.work);
+				}
+			}
+			self.sheet
+				.apply(&self.work, SheetChange::Month(set_aside.month))?;
+		}
+		self.steps.push(Step {
+			taken_back: set_aside.kind == SetAsideKind::TakenBack,
+			set_aside,
+		});
+		Ok(())
+	}
+
+	/// The rows to write: each cell as it ends up, one note line for each move
+	/// that stands, and the records.
+	fn rows(
+		&mut self,
+		records: BTreeMap<TransactionId, Option<CardMove>>,
+	) -> Result<Vec<Row>, CoreError> {
+		self.drop_cancelled();
+		let mut out = Vec::new();
+		let mut noted = BudgetData {
+			categories: self.work.categories.clone(),
+			notes: self.work.notes.clone(),
+			format: self.work.format.clone(),
+			..BudgetData::empty(self.work.budget_type)
+		};
+		let mut months = BTreeSet::new();
+		let mut cells = BTreeSet::new();
+		for step in &self.steps {
+			let set_aside = &step.set_aside;
+			if set_aside.from == set_aside.to || set_aside.amount == Money::ZERO {
+				continue;
+			}
+			let writes = shift(&noted, &self.sheet, set_aside)?;
+			for row in crate::writes::rows(&noted, &writes) {
+				if let Row::Note(note) = &row {
+					months.insert(note.id.clone());
+					Change::put(&noted, row).apply(&mut noted);
+				}
+			}
+			for place in [&set_aside.from, &set_aside.to] {
+				if let Envelope::Category(category) = place {
+					cells.insert((set_aside.month, category.clone()));
+				}
+			}
+		}
+		for key in cells {
+			if let Some(cell) = self.work.budget_cells.get(&key) {
+				out.push(Row::BudgetCell(cell.clone()));
+			}
+		}
+		for id in months {
+			let text = noted.notes.get(&id).cloned().flatten();
+			out.push(Row::Note(veritas_domain::Note { id, text }));
+		}
+		for (transaction, value) in records {
+			if self.before.card_moves.get(&transaction) != value.as_ref() {
+				out.push(Row::CardMove(CardMoveRow { transaction, value }));
+			}
+		}
+		Ok(out)
+	}
+
+	/// A line taken back and run again to the same end wrote nothing.
+	fn drop_cancelled(&mut self) {
+		let mut index = 0;
+		while index < self.steps.len() {
+			let step = &self.steps[index];
+			let again = step.taken_back.then(|| {
+				self.steps[index + 1..].iter().position(|later| {
+					let (a, b) = (&step.set_aside, &later.set_aside);
+					!later.taken_back
+						&& a.month == b.month
+						&& a.amount == b.amount
+						&& a.from == b.to && a.to == b.from
+				})
+			});
+			match again.flatten() {
+				Some(offset) => {
+					self.steps.remove(index + 1 + offset);
+					self.steps.remove(index);
+				}
+				None => index += 1,
+			}
+		}
+	}
+}
+
+/// How far past today a dated row's month is still budgeted, as Actual's
+/// months are (PAR-1).
+const MONTHS_AHEAD: i32 = 60;
+
+/// `sheet` for `work`, which is its budget with `rows` in it.
+fn brought_up_to(
+	sheet: &EnvelopeSheet,
+	work: &BudgetData,
+	rows: &[Row],
+	written: &BTreeSet<TransactionId>,
+	range: BudgetRange,
+	today: CivilDate,
+) -> Result<EnvelopeSheet, CoreError> {
+	let structure = rows.iter().any(|row| {
+		matches!(
+			row,
+			Row::Account(_) | Row::Category(_) | Row::CategoryGroup(_) | Row::CategoryMapping(_)
+		)
+	});
+	if structure || sheet.today() != today || sheet.range() != range {
+		return EnvelopeSheet::compute_over(work, today, range);
+	}
+	let mut sheet = sheet.clone();
+	let ids: Vec<TransactionId> = written.iter().cloned().collect();
+	sheet.apply(work, SheetChange::Transactions(&ids))?;
+	let first_month = rows
+		.iter()
+		.filter_map(|row| match row {
+			Row::BudgetCell(cell) => Some(cell.month),
+			Row::Hold(hold) => Some(hold.month),
+			_ => None,
+		})
+		.min();
+	if let Some(month) = first_month {
+		sheet.apply(work, SheetChange::Month(month))?;
+	}
+	Ok(sheet)
+}
+
+fn shift(
+	data: &BudgetData,
+	sheet: &EnvelopeSheet,
+	set_aside: &SetAside,
+) -> Result<veritas_engine::BudgetWrites, CoreError> {
+	let editor = BudgetEditor::new(data, sheet);
+	match (&set_aside.from, &set_aside.to) {
+		(Envelope::Category(from), to) => {
+			editor.move_budget(set_aside.month, set_aside.amount, from, to)
+		}
+		(Envelope::ToBudget, Envelope::Category(to)) => {
+			editor.fund_from_to_budget(set_aside.month, set_aside.amount, to)
+		}
+		(Envelope::ToBudget, Envelope::ToBudget) => Ok(veritas_engine::BudgetWrites::default()),
+	}
+}
+
+fn place(category: Option<CategoryId>) -> Envelope {
+	category.map_or(Envelope::ToBudget, Envelope::Category)
+}
+
+/// The envelope `id` names now, through Actual's category mapping, or `None`
+/// after a plain delete.
+fn live(data: &BudgetData, id: &CategoryId) -> Option<CategoryId> {
+	let id = data.resolve_category(id).unwrap_or(id);
+	data.categories
+		.get(id)
+		.filter(|category| !category.tombstone)
+		.map(|category| category.id.clone())
+}
+
+/// A card's envelope when it can take part (GC-2.3): there, not hidden and
+/// not archived.
+pub(crate) fn usable_envelope(data: &BudgetData, card: &Card) -> Option<CategoryId> {
+	live(data, card.envelope.as_ref()?).filter(|id| is_usable(data, id))
+}
+
+pub(crate) fn is_usable(data: &BudgetData, id: &CategoryId) -> bool {
+	let Some(category) = data.categories.get(id) else {
+		return false;
+	};
+	let group_hidden = data
+		.category_groups
+		.get(&category.group)
+		.is_some_and(|group| group.hidden || group.tombstone);
+	let archived = data
+		.category_meta
+		.get(id)
+		.is_some_and(|meta| meta.archived_on.is_some());
+	!category.hidden && !group_hidden && !archived
+}
+
+fn card<'a>(data: &'a BudgetData, account: &AccountId) -> Option<&'a Card> {
+	data.stored_value_card(account)
+}
+
+/// `id` as a line on a card, or `None` when it isn't one. A row that has a
+/// record is one even after its card stopped tracking its balance (TR-3.5).
+fn line(data: &BudgetData, id: &TransactionId) -> Option<Line> {
+	let row = data
+		.transactions
+		.get(id)
+		.filter(|row| row.split != SplitRole::Parent && alive(data, row))?;
+	let recorded = data
+		.card_moves
+		.get(id)
+		.is_some_and(|record| record.account == row.account);
+	if !recorded && card(data, &row.account).is_none() {
+		return None;
+	}
+	Some(Line {
+		account: row.account.clone(),
+		date: row.date,
+		amount: row.amount,
+		role: role(data, row),
+	})
+}
+
+fn role(data: &BudgetData, row: &Transaction) -> Role {
+	if row.starting_balance {
+		return Role::Income;
+	}
+	let other = row
+		.transfer
+		.as_ref()
+		.and_then(|leg| data.transactions.get(leg))
+		.filter(|leg| alive(data, leg))
+		.and_then(|leg| Some((data.accounts.get(&leg.account)?, &leg.id)))
+		.filter(|(account, _)| !account.off_budget);
+	if let Some((account, leg)) = other {
+		return Role::Transfer(account.id.clone(), leg.clone());
+	}
+	let Some(category) = row.category.as_ref().and_then(|id| live(data, id)) else {
+		return Role::Unfiled;
+	};
+	match data.category_kind(&category) {
+		CategoryKind::Income => Role::Income,
+		_ => Role::Filed(category),
+	}
+}
+
+/// GC-7.5: a put-away card a person adds a row to, or gives a balance again,
+/// opens in the same step.
+fn bring_back(data: &BudgetData, work: &BudgetData, added: &mut Vec<Row>) -> Vec<BroughtBack> {
+	let mut back = Vec::new();
+	for card in work.cards.values().filter(|card| !card.kind.is_face()) {
+		let Some(account) = card.account.as_ref() else {
+			continue;
+		};
+		let was_put_away = |data: &BudgetData| {
+			data.accounts
+				.get(account)
+				.is_some_and(|account| account.closed && !account.tombstone)
+		};
+		if !was_put_away(data) || !was_put_away(work) {
+			continue;
+		}
+		let (before, had) = rows_on(data, account);
+		let (after, has) = rows_on(work, account);
+		if !(has.iter().any(|id| !had.contains(id))
+			|| (after != before && after != Some(Money::ZERO)))
+		{
+			continue;
+		}
+		if let Some(open) = work.accounts.get(account) {
+			added.push(Row::Account(Account {
+				closed: false,
+				..open.clone()
+			}));
+		}
+		if card.put_away_on.is_some() {
+			added.push(Row::Card(CardRow {
+				id: card.id.clone(),
+				value: Some(Card {
+					put_away_on: None,
+					..card.clone()
+				}),
+			}));
+		}
+		back.push(BroughtBack {
+			account: account.clone(),
+		});
+	}
+	back
+}
+
+/// An account's balance and its rows, split lines left out of the rows.
+fn rows_on<'a>(
+	data: &'a BudgetData,
+	account: &AccountId,
+) -> (Option<Money>, BTreeSet<&'a TransactionId>) {
+	let on_it = || {
+		data.transactions
+			.values()
+			.filter(|row| row.account == *account && alive(data, row))
+	};
+	let balance = Money::checked_sum(
+		on_it()
+			.filter(|row| row.split != SplitRole::Parent)
+			.map(|row| row.amount),
+	);
+	let rows = on_it()
+		.filter(|row| !matches!(row.split, SplitRole::Child { .. }))
+		.map(|row| &row.id)
+		.collect();
+	(balance.ok(), rows)
+}

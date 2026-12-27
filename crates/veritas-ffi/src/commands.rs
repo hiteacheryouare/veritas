@@ -1,8 +1,7 @@
-use veritas_domain::{
-	Account, AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, GoalId,
-	Note, Row,
-};
 use veritas_domain::{AccountGroupId, PayeeId, ScheduleId, TransactionId};
+use veritas_domain::{
+	AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, GoalId, Note, Row,
+};
 use veritas_domain::{ScenarioEventId, ScenarioId};
 use veritas_rules::RuleBook;
 use veritas_session::{
@@ -1454,7 +1453,9 @@ impl Command {
 				veritas_session::Command::plan(&import, data)
 			}
 			Command::MakeTransfers { pairs } => crate::csv_imports::make_transfers(data, pairs),
-			Command::RenameAccount { account_id, name } => rename_account(data, account_id, name),
+			Command::RenameAccount { account_id, name } => {
+				accounts::rename_account(data, &AccountId::new(account_id.as_str()), name)
+			}
 			Command::SetCategoryNote { category_id, text } => {
 				let id = live_category(data, category_id)?;
 				let text = text.trim();
@@ -1907,42 +1908,6 @@ pub(crate) fn live_category(data: &BudgetData, id: &str) -> Result<CategoryId, C
 			id: id.to_string(),
 		}),
 	}
-}
-
-/// Mirrors Actual's `validateAccountName`: trimmed, not blank, and not the
-/// name of another open account. Only `accounts.name` changes; transfer
-/// payees take their name from the account
-/// (desktop-client/src/components/util/accountValidation.ts:4-22,
-/// docs/actual-format.md, account rename).
-fn rename_account(data: &BudgetData, account_id: &str, name: &str) -> Result<Vec<Row>, CoreError> {
-	let id = AccountId::new(account_id);
-	let account = data
-		.accounts
-		.get(&id)
-		.filter(|account| !account.tombstone)
-		.ok_or_else(|| CoreError::NotFound {
-			entity: "account",
-			id: account_id.to_owned(),
-		})?;
-	let name = name.trim();
-	if name.is_empty() {
-		return Err(CoreError::Invalid(
-			"Enter a name for the account.".to_owned(),
-		));
-	}
-	let taken = data
-		.accounts
-		.values()
-		.any(|other| !other.tombstone && other.id != id && other.name == name);
-	if taken {
-		return Err(CoreError::Invalid(
-			"Another account already has that name. Choose a different one.".to_owned(),
-		));
-	}
-	Ok(vec![Row::Account(Account {
-		name: name.to_owned(),
-		..account.clone()
-	})])
 }
 
 /// The sheet's date when a command runs outside a session, as tests do: the
