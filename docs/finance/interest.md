@@ -146,7 +146,10 @@ A payment covers interest first, then escrow, fees and principal (DEBT-2.1a), so
 
 - **Start.** Covered through the due date before `accrue_from`, with `unpaid_at_start` owing.
 - **Figure.** `round_half_up(base x rate_e8 / 1200000000)`, with the base at the end of the previous due date (for the first, of the due date `accrue_from` follows) and the rate in effect on the due date.
-- **Which months a payment looks at.** Every uncovered due date up to the payment's date, and up to the bill date it pays (loans.md LN-5). If there is none and nothing is owing, it looks one ahead: paying a bill date, to the next due date when that falls **before the bill comes round again**; otherwise (no bill, or no later bill date), when it is 15 days away or less. Where several bills pay one loan, only the one that pays it the most looks ahead, so a smaller extra-principal bill never takes next month's interest (of two equal bills, the one whose date comes first before the due day). The figures of these due dates, plus anything owing, are the **interest due**.
+- **Which months a payment looks at.** A payment with no bill takes every uncovered due date up to its date. If there is none and nothing is owing, it takes the next one when that is 15 days away or less.
+- **A payment of bill dates** (loans.md LN-5): **each date takes the month it would have taken on its own**, oldest date first. A date takes every uncovered due date up to itself. If there is none, and this is the first payment of that date, it looks one ahead, to the next due date when that falls **before the bill comes round again** (no later date: when 15 days away or less). The payment also takes every uncovered due date up to its own date. So two dates paid together take what two payments would.
+- **One bill looks ahead.** Where several bills pay one loan, only the one that pays it the most does, so a smaller extra-principal bill never takes next month's interest (of two equal bills, the one whose date comes first before the due day).
+- **Interest due** is the figures of the due dates taken, plus anything owing.
 - **Pre-fill.** The interest due, held to `total - escrow - fees` (a part payment to its total, loans.md LN-5). Nothing due is blank.
 - **A payment that reaches principal leaves nothing owing.** Its interest fills what is due oldest first. The oldest is settled whatever the figure, so a lender below ours leaves nothing behind. Each further month is settled when what is left is at least half of it, and stays uncovered otherwise. Money beyond what is due settles following months by the same test, which is a prepaid installment.
 - **A payment that reaches no principal** covers its months, and `owing = max(0, due - interest)`.
@@ -160,6 +163,7 @@ A payment covers interest first, then escrow, fees and principal (DEBT-2.1a), so
 | Extra principal on Jan 15 | blank |
 | Extra on Jan 28 | 115625, and Feb 1 is then blank |
 | Bill dated Dec 25, when the money leaves | 115625 for January, principal 43375 |
+| Same bill, Dec 25 missed, both dates paid together on Jan 25 with 408000 | 231250 for January and February, principal 86750 |
 | A second bill of 20000 on the 20th | blank |
 | Payment on Mar 1, February missed | 231250 due, 159000 pre-filled (204000 less 45000 escrow) |
 | 408000 on Mar 1 with 90000 escrow | **231250**, and nothing is left unpaid |
@@ -179,7 +183,7 @@ A payment covers interest first, then escrow, fees and principal (DEBT-2.1a), so
 
 Each month is paid once. Pre-filling a whole month every time would book about 26 months of interest a year.
 
-**Limits.** Under `daily_simple`, deleting an old payment does not reopen its days if a later payment put money to principal (under `monthly` it does). Under `monthly`, two months caught up in one payment sent before the second is due pre-fill one, and the other shows on the next payment. A first payment more than 15 days before the first due date, outside a bill, pre-fills nothing. An interest-only lender charging less than we work out leaves the difference showing as unpaid. Correcting the rate clears it. Typing the statement's figure does not.
+**Limits.** Under `daily_simple`, deleting an old payment does not reopen its days if a later payment put money to principal (under `monthly` it does). Under `monthly` and outside a bill, two months caught up in one payment sent before the second is due pre-fill one, and the other shows on the next payment. With a bill dated before the due day, skipping a missed date leaves later bills a month behind until that month's interest is typed. A first payment more than 15 days before the first due date, outside a bill, pre-fills nothing. An interest-only lender charging less than we work out leaves the difference showing as unpaid. Correcting the rate clears it. Typing the statement's figure does not.
 
 ### INT-4.3 Owed today
 
@@ -613,7 +617,7 @@ Actual has no rate, loan or interest feature. It shows loans as off-budget accou
 13. Guided estimate: INT-8.2, 8.3, 8.4 (12315, then 10942 with 7.25) and every row of 8.5.
 14. Export and import: Actual through the oracle's canonical dump with all tables equal; row deleted and row edited in Actual; twin dropped; JSON equal; XL14 and XL15 appear when they apply.
 15. Overflow is an error at the largest balance and rate.
-16. INT-4.2's pre-fill table and the two-week table, every row; a backdated rate reopening nothing; deleting the latest payment and an older one; a row on the balance deleted, skipped and edited to 113000, each leaving the next month at its own figure. Bills dated 1 to 15 days and 16 days before the due day, month after month with no blank; the two-week table as a bill; the smaller second bill.
+16. INT-4.2's pre-fill table and the two-week table, every row; a backdated rate reopening nothing; deleting the latest payment and an older one; a row on the balance deleted, skipped and edited to 113000, each leaving the next month at its own figure. Bills dated 1 to 15 days and 16 days before the due day, month after month with no blank; the two-week table as a bill; the smaller second bill. Missed dates paid together and one at a time, and in parts, on bill days 1 to 31, each ending on the same months as paying every date on time.
 17. INT-4.1e's second payment: 3128, not 6255.
 18. January waiting, switch to automatic: it still waits, February queues, both book in order; an interest day changed, then undone.
 19. A monthly transfer into savings the size of the interest does not stop automatic; Yes sets the category.
