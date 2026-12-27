@@ -36,7 +36,6 @@ Gaps in what exists today, which give wrong results and are fixed with this work
 - **LN-G2.** The payment pre-fill takes the newest principal line in the loan, whatever its sign (`crates/veritas-session/src/loans.rs:283-313`). Money borrowed from the loan would be read as the last payment. It, and FC-2's reader, must require money out of the budget.
 - **LN-G3.** A transfer from outside the budget into checking can't be given an envelope from the transaction sheet, so borrowed money and money back from savings can't be filed (LN-17).
 - **LN-G4.** The transaction sheet loads every split line with `abs()` and gives it the parent's direction (`TransactionEditorModel.swift:89`, `:225`). A split with money in and money out, a paycheck with deductions for one (CLS-10), comes back with all lines one way and won't save unchanged. Each line needs its own direction.
-- **LN-G5 (to confirm against the oracle).** Actual's paid check reads split lines and not their parent (`reference/actual/packages/loot-core/src/server/aql/schema/executors.ts:51-55`), and its lines don't inherit the parent's schedule id (`shared/transactions.ts:33-58`). Veritas's posting matches it (`crates/veritas-rules/src/trigger.rs:150-170`). So a split bill's payment may not count as paid in Actual, which would post it again. LN-3 and LN-16 give lines the id.
 
 ## LN-1 What the money does
 
@@ -56,21 +55,21 @@ Gaps in what exists today, which give wrong results and are fixed with this work
 - **One bill, several loans.** One bill with a line per loan (LN-16). A bill then pays a loan when its payee **or one of its lines' payees** is that loan.
 - **The loan's stored payment disagrees.** The bill wins for dates and amount (FC-2). The stored payment is used only when no bill exists. A bill never changes a rate.
 - **Unlinking** (payee changed back). Past splits stay. Later posts are ordinary spending and the balance stops falling, which the person is told before saving.
-- **Paid off or closed.** A linked bill posts nothing while the balance owed is 0, and the payment that clears it offers End Bill. A closed account is already refused (BL-6 rule 11).
+- **Paid off or closed.** A linked bill posts nothing while the balance owed is 0, and the payment that clears it offers End Bill. A last payment smaller than the bill posts the interest, the escrow and what is owed. A closed account is already refused (BL-6 rule 11). A bill with several loans follows LN-16.
 
 ## LN-3 What paying a linked bill writes
 
 Linking is the consent. **Mark Paid** and posting on its own both write the DEBT-6 split, never one whole transfer.
 
-- **The parts** are the payment flow's own pre-fill for the amount and date: interest by INT-4.2 for a tracked loan, and otherwise FC-2's loan rule (the rate, else the last payment's interest), so the register and the forecast agree. Escrow is the last payment's (DEBT-3). Interest is covered first (DEBT-2.1a) and principal is the rest, never below 0 and never above the balance owed.
+- **The parts** are the payment flow's own pre-fill for the amount and date: interest by INT-4.2 for a tracked loan, and otherwise FC-2's loan rule (the rate, else the last payment's interest), so the register and the forecast agree. Escrow is what was paid on the last bill date paid in full, all its payments added together (with no bill, the last payment's), so a part payment never becomes the pattern. This replaces DEBT-3's last row. Interest is covered first (DEBT-2.1a) and principal is the rest, never below 0 and never above the balance owed. Every part records its loan (`loan_id`, INT-11).
 - **Mark Paid** opens the split with the typed amount, and every part can be changed.
 - **On its own**, interest we worked out is tagged estimate (INT-3.3).
 - **It waits instead** when we would have to guess badly: a loan with no rate and no earlier interest, or a mortgage with no earlier split payment (escrow would land in principal). It shows as due, like a manual bill, and Mark Paid asks.
 - **A loan marked as not being paid.** Offer to pause the bill. If it posts, INT-4.1f asks.
 - **Which interest a bill payment takes.** For a `monthly` loan it covers months due through the bill date it pays, even when sent early (INT-4.2).
 - **The envelope.** Mark Paid offers to fund the principal envelope (DEBT-6 A.6). A post on its own funds nothing.
-- **The schedule id goes on the split parent and on the principal line.** Actual looks for a schedule's payment without split parents (`reference/actual/packages/loot-core/src/server/aql/schema/executors.ts:51-55`, `shared/schedules.ts:165`), so a parent-only link would make Actual post the bill again. In BL-6 rule 6 the parent carries the whole: the principal line and its mirror add nothing. Paid in {month} shows 204000 for the example, once. FC-2's median of linked payments likewise reads the parent and skips its lines.
-- One undo step: rows, part records, month records and the bill's next date.
+- **The schedule id goes on the row, the split parent.** Actual's paid check counts it (`reference/actual/packages/loot-core/src/shared/schedules.ts:180-183` reads with `splits: 'all'`, and `server/aql/schema/executors.ts:225-245` then keeps parents). In BL-6 rule 6 and FC-2's median the parent carries the whole. Paid in {month} shows 204000 for the example, once.
+- One undo step: rows, part records, the bill payment record and the bill's next date.
 
 ## LN-4 Extra money and paying ahead
 
@@ -104,15 +103,15 @@ The first is right if the lender advanced the due date, the second if it applied
 
 For every bill and paycheck. This replaces "any linked payment clears the whole date" (BL-6 rule 10) for payments made with Mark Paid or Mark Received.
 
-**Two records** (LN-6): an **occurrence** `(bill, date, amount)`, made only when one date needs its own amount or has a part payment, and a **payment** `(transaction, bill, date, amount)` saying how much of a row counts toward a date. **Remaining** is the occurrence's amount less its live payments, never below 0.
+**Two records** (LN-6): an **occurrence** `(bill, date, amount)`, made only when one date needs its own amount or is let go, and a **payment** `(transaction, bill, date)` saying which date a row pays. Every row a bill posts, or Mark Paid or Mark Received writes, gets one. **The amount is always read from the row**: its total in the bill's direction, 0 if deleted or turned the other way. So correcting an amount, date or account needs no upkeep. **Remaining** is the occurrence's amount less what its rows pay, never below 0.
 
 - **LN-5.1 When is it part paid?** Paid in full: an exact bill at its amount or more; an About bill at no less than its amount minus Actual's 7.5% allowance (bills.md BL-2 example 2); a Between bill at its low end or more. Below that, Mark Paid asks whether the rest is still due. **Preselected: still due** for money out, **that's all** for money in, so we never overstate what is coming (BL-6 rule 4).
-- **LN-5.2 How long, and how it ends.** The rest stays due until it is paid or let go. **Let go** sets the occurrence's amount to what was paid. Ending or pausing the bill keeps the rest showing. Deleting the bill removes its records and no transaction.
+- **LN-5.2 How long, and how it ends.** The rest stays due until it is paid or let go. **Skip** on a date with a part paid lets the rest go: it sets the occurrence's amount to what was paid. The next date has already moved and stays. Ending or pausing the bill keeps the rest showing. Deleting the bill removes its records and no transaction.
 - **LN-5.3 The bill's next date** moves on at the first part, as a full payment moves it (BL-6 rule 10). The rest is held by the occurrence. So a part-paid date **never posts on its own**, in Veritas or in Actual, and cannot be posted twice.
-- **LN-5.4 Paying.** Money goes to the oldest unpaid date first, the rest of an older one before a newer one, and one row may count toward several. Each further part is another Mark Paid on the same date.
+- **LN-5.4 Paying.** A row pays its date first. What is above that pays other unpaid dates **already due** on or before the row's date, oldest first. It never pays a date still to come: money above is extra, and the next date stays due in full (LN-4). Each further part is another Mark Paid on the same date.
 - **LN-5.5 The schedule id** goes on the row unless it would make a date the row doesn't pay in full look paid, to us or to Actual (the row is dated inside that date's paid window). The payment record links it either way.
 - **LN-5.6 Figures.** Left to pay and Still coming in take the remaining, missed once the date has passed. Paid in {month} takes each part on its own date. The bill's card shows remaining, with how much is paid. The calendar shows the date with its remaining. The forecast takes the remaining, due now if past (FC-2). Reminders (BL-1) include it. FC-2's median for About bills reads a date's parts as one amount. A part is a payment, so the 90-day question restarts from it.
-- **LN-5.7 Undo and delete.** Each action is one undo step. Deleting a part's transaction raises the remaining. Deleting every part leaves the whole date due.
+- **LN-5.7 Undo, edit and delete.** Each action is one undo step. Deleting a row, or lowering its amount, raises the remaining, including on a date a bill posted in full on its own. That is how to say only part left the account. Deleting every row leaves the whole date due.
 - **LN-5.8 Imports.** A bank row equal to a remaining amount is offered as that payment. A smaller row with the bill's payee and account, within its date window, is offered as part of it. It is never applied without the person, except that a row the bill's rule links today still does.
 - **LN-5.9 One odd amount.** A coming date's amount can be changed. It is the same occurrence record with no payment yet. It posts, forecasts and totals at that amount. If the bill's dates are edited so the date no longer exists, a record with no payment is dropped.
 
@@ -121,12 +120,15 @@ For every bill and paycheck. This replaces "any linked payment clears the whole 
 | Rent 150000 exact, 90000 paid Jan 1 | Remaining 60000, due Jan 1. Next date Feb 1 |
 | Then 60000 on Jan 15 | Paid. Paid in January 150000 |
 | Then the 90000 row is deleted | Remaining 90000 |
-| Let go after 90000 | Occurrence amount 90000. Nothing due |
+| Instead, the first 90000 is corrected to 40000, nothing else paid | Remaining 110000 |
+| Skip after 90000 | Occurrence amount 90000. Nothing due. Next date stays Feb 1 |
+| 250000 on a 204000 bill due Feb 1, paid Feb 1 | February paid, 46000 extra. March due in full |
 | Power About 12000, 11500 paid | Paid in full (floor 11100) |
 | Paycheck About 240000, 150000 arrives | Preselected that's all. If kept: 90000 still coming |
 | Loan bill 204000, month's interest 115625, paid 100000 then 104000 | First: interest 100000, escrow 0, principal 0. Second: interest 15625, escrow 45000, principal 43375. The same totals as one payment |
+| Same bill, 130000 on Jan 25 and 74000 on Feb 1 | 115625, 14375, 0, then 0, 30625, 43375. March pre-fills 115458, escrow **45000**, principal **43542** |
 
-For a loan, each part is split on its own: interest still uncovered first, then the escrow not yet paid for that date, then principal (DEBT-2.1a). A mortgage servicer may hold a part payment unapplied until a full one accumulates ([12 CFR 1026.36(c)(1)(ii)](https://www.law.cornell.edu/cfr/text/12/1026.36)). Our books show the money paid; the lender's statement may lag.
+For a loan, each part is split on its own: interest still due first, then the escrow not yet paid for that date, then principal (DEBT-2.1a). A mortgage servicer may hold a part payment unapplied until a full one accumulates ([12 CFR 1026.36(c)(1)(ii)](https://www.law.cornell.edu/cfr/text/12/1026.36)). Our books show the money paid; the lender's statement may lag.
 
 ## LN-6 Stored data, undo and exports
 
@@ -135,7 +137,7 @@ All native, each with an Actual twin, schema 12.
 | Table | Fields | For |
 |---|---|---|
 | `bill_occurrences` | `bill_id`, `date`, `amount`. Unique on bill and date | LN-5 |
-| `bill_payments` | `transaction_id`, `bill_id`, `date`, `amount` | LN-5 |
+| `bill_payments` | `transaction_id`, `bill_id`, `date` | LN-5 |
 
 Lines (LN-16) are stored in the bill's rule, where Actual keeps them. No new field.
 
@@ -149,11 +151,11 @@ Lines (LN-16) are stored in the bill's rule, where Actual keeps them. No new fie
 
 **Oracle cases.**
 
-1. A linked bill paid in Veritas with its split: Actual's schedule run posts nothing. Control with the schedule id on the parent only: does Actual post again (LN-G5)?
+1. A linked bill paid in Veritas with its split, the schedule id on the parent: Actual's schedule run posts nothing.
 2. A linked bill not yet paid: Actual posts exactly one transfer.
 3. A part-paid date, early and on time: Actual posts nothing for it, and posts the next date once.
 4. A late rest dated inside the next date's window, left without the schedule id: Actual still shows the next date due.
-5. A bill with lines, posted by Actual: line amounts equal Veritas's, each line has the schedule id, and a second run posts nothing. The same bill opened and saved in Actual's editor keeps its lines and line links.
+5. A bill with lines, posted by Actual: line amounts equal Veritas's and a second run posts nothing. The same bill opened and saved in Actual's editor keeps its lines.
 6. A date with its own amount: Actual posts the usual one.
 
 YNAB, CSV and OFX carry rows only, as today.
@@ -200,28 +202,29 @@ The same debt with a new collector. Keep the account. Change the lender's name u
 
 ## LN-11 Refinancing and consolidating
 
-A new loan pays off the old one. Borrowed money is never income. Every number below is read off the closing statement, and every entry moves money one way.
+A new loan pays off the old one. Borrowed money is never income. Every number below is read off the closing statement.
 
 **Steps.**
 
 1. Add the new loan account, at 0, with its rate.
 2. Move the old loan's balance **from the new loan to the old loan**. The old loan reads 0.
-3. If the new loan is bigger than that balance, move the difference **from the new loan to checking**, and say it was for a loan or debt (LN-17). The amount field takes the subtraction as typed, new loan minus old balance. The new loan now reads what the lender says.
-4. From checking, record the interest and fees on the statement as ordinary spending.
-5. Edit the bill to pay the new loan, close the old account, add the new loan to any filtered card, and move budget from the debt paydown envelope to cover step 4.
+3. In checking, record **one transaction for exactly what the bank shows**, as a split:
+   - money from the new loan in: the new loan's amount less the old balance, filed as loan or debt (LN-17);
+   - the interest and fees on the statement out, as ordinary spending.
+   The total is the bank's line, so the import matches it (IMP-6.3 matches a split's total). If the statement was imported first, split that row the same way. When nothing reaches the bank, the split totals 0.
+4. Edit the bill to pay the new loan, close the old account, add the new loan to any filtered card.
+5. The money from the new loan is now in the debt paydown envelope. Move budget from there to the envelope that took the fees, and the rest to where it will be used, or back to To Budget.
 
-Checking has now changed by exactly the cash that reached you, or that you paid. The bank shows that as one line, so leave it out in the import review.
-
-| Old balance 28000000, interest 69041, fees 630959 | Step 3 | Step 4 | Debt paydown | Expenses | Cash | Net worth |
+| Old balance 28000000, interest 69041, fees 630959 | From new loan | Spending line | Bank shows | Debt paydown | Expenses | Net worth |
 |---|---|---|---|---|---|---|
-| Costs rolled in, new loan 28700000 | 700000 | 700000 | -700000 | 700000 | 0 | -700000 |
-| Cash out, new loan 30700000 | 2700000 | 700000 | -2700000 | 700000 | +2000000 | -700000 |
-| Costs paid in cash, new loan 28000000 | none | 700000 | 0 | 700000 | -700000 | -700000 |
+| Costs rolled in, new loan 28700000 | 700000 | -700000 | nothing (total 0) | -700000 | 700000 | -700000 |
+| Cash out, new loan 30700000 | 2700000 | -700000 | +2000000 | -2700000 | 700000 | -700000 |
+| Costs paid in cash, new loan 28000000 | none | -700000 | -700000 | 0 | 700000 | -700000 |
 
-- A payoff includes interest to the payoff date ([CFPB](https://www.consumerfinance.gov/ask-cfpb/what-is-a-payoff-amount-and-is-it-the-same-as-my-current-balance-en-205/)), which is why step 2 moves the balance and step 4 records the interest.
+- A payoff includes interest to the payoff date ([CFPB](https://www.consumerfinance.gov/ask-cfpb/what-is-a-payoff-amount-and-is-it-the-same-as-my-current-balance-en-205/)), which is why step 2 moves the balance and step 3 records the interest.
 - Debt paydown is negative because the debt grew, and shows its sign (RC-1.7). The 28000000 appears in no figure (CLS-4 row 5).
 - **Consolidating** is step 2 once per old loan.
-- **New borrowing** paid into checking is step 3 alone. **A fee added to a loan** (3500) is step 3 for 3500 and the fee as spending: expense 3500, debt paydown -3500. A fee typed straight into the loan account is left out of Net Profit.
+- **New borrowing** paid into checking is the line from the loan alone. **A fee added to a loan** (3500) is a split totalling 0: 3500 from the loan and the fee as spending. Expense 3500, debt paydown -3500. A fee typed straight into the loan account is left out of Net Profit.
 - Added interest on the old loan was already an expense and is principal now. A loan at 0 shows no unpaid interest.
 - Points are spread over the loan's life for tax on a refinance ([IRS Pub. 936](https://www.irs.gov/publications/p936), 2025 returns). We record what was paid and say nothing about deducting it.
 
@@ -232,11 +235,11 @@ The buyer's money pays the lender first. Move it the way it went, then set the a
 **Sale.** Home last valued 36500000, sold for 40000000. Mortgage 28000000, interest 69041, selling costs 2400000.
 
 1. Move 28000000 from House to Mortgage.
-2. Move the rest of the price, 40000000 - 28000000 = 12000000, from House to checking, as savings (LN-17): money drawn back out.
-3. From checking, record the interest and selling costs as spending, 2469041.
-4. Set the House value to 0. Close both.
+2. In checking, record **one transaction for the bank's deposit, 9530959**, as a split: 12000000 from House (the price less the payoff), filed as savings (LN-17: money drawn back out), and the interest and selling costs, -2469041, as spending. The import matches it, or split the imported row.
+3. Set the House value to 0. Close both.
+4. Move budget from the savings envelope to the envelopes that took the costs, and the rest to where it will be used.
 
-Checking rises **9530959**, which is the bank's one deposit; leave that line out in the import review. Expenses 2469041, savings -12000000, change in value +3500000, net worth +1030959.
+Expenses 2469041, savings -12000000, change in value +3500000, net worth +1030959.
 
 | Case | Entries | Result |
 |---|---|---|
@@ -251,7 +254,7 @@ Checking rises **9530959**, which is the bank's one deposit; leave that line out
 - **Overpayment refunded** (loan at +12000): move 12000 from the loan to checking as a loan or debt (LN-17). Paydown -12000, net worth unchanged.
 - **Forgiven or settled.** One entry in the loan account for the amount dropped, say +500000. Net worth rises 500000. It is not income or debt paydown in our books. A settlement is the amount paid (a payment) plus this entry. Canceled debt can be taxable ([IRS Topic 431](https://www.irs.gov/taxtopics/tc431)); a guide on this says so and no more.
 - **Repossession.** Move the sale proceeds from the car to the loan, add fees as in LN-11, set the car to 0. What is left on the loan is the deficiency you may still owe ([CFPB](https://www.consumerfinance.gov/ask-cfpb/what-happens-if-my-car-is-repossessed-en-865/)). A home is the same.
-- **Label fix (LN-13.1).** Owner's equity shows such entries in loan accounts on their own line, apart from changes in asset value. It is E5 split by the account's side. No new data.
+- **Label fix (LN-13.1).** Owner's equity shows such entries in loan accounts on their own line, apart from changes in asset value. It is E5 split by the account's side (INT-10.5). No new data.
 - **Card balance transfer.** Move the balance between the two card accounts (CLS-4 row 4, no spending), and record the fee as spending on the new card. 500000 moved with a 15000 fee: expenses 15000, net worth -15000. No interest is tracked for cards.
 
 Outside the US the recording is the same. Only the lenders' rules and tax notes differ.
@@ -259,36 +262,37 @@ Outside the US the recording is the same. Only the lenders' rules and tax notes 
 ## LN-14 Tests
 
 1. LN-2: a lender-payee bill repointed changes no past row; the envelope question; several bills; unlink; a balance of 0 posts nothing.
-2. LN-3: Mark Paid and auto-post give 115625, 45000, 43375; the two cases that wait; Paid in {month} 204000 once; one undo.
+2. LN-3: Mark Paid and auto-post give 115625, 45000, 43375; the two cases that wait; a smaller last payment; Paid in {month} 204000 once; one undo.
 3. LN-6's six oracle cases.
 4. LN-4: 250000 gives principal 89375; Skip leaves the split alone, leaves Left to pay and silences the 90-day question; both rows of the prepaid table.
 5. LN-G1 and LN-G2: a borrowing row never pre-fills a payment or feeds FC-2.
-6. LN-5: every row of its table; each figure in LN-5.6; auto-post after a part; the schedule id rule; the three import cases; a one-off amount and a dropped record.
-7. LN-16: each example; a line paid to two loans; editing and saving keeps percent and formula lines.
-8. LN-17 and LN-G4: an envelope on each direction; income envelopes not offered for money from a loan; a paycheck with deductions saved twice unchanged.
+6. LN-5: every row of its table; each figure in LN-5.6; auto-post after a part; an auto-posted row lowered; the schedule id rule; the three import cases; a one-off amount and a dropped record.
+7. LN-16: each example; a line paid to two loans; a line at 0 because its loan is paid off or not being paid; editing and saving keeps percent and formula lines.
+8. LN-17 and LN-G4: an envelope on each direction; income envelopes not offered for money from a loan; savings preselected from a house or car; Make transfer asking; LN-11's three splits and LN-12's one, saved twice unchanged and matched by an import.
 9. LN-7's card: 4500000.
 10. Every example in LN-8 and LN-11 to LN-13 with all four ST-3 checks.
 
-## LN-15 Decided, and open
+## LN-15 Decided
 
-Decided by Ryan: a filtered Net worth card for a home and its mortgage, with no link field and no home page. Part payments and bills with several loans are in this release, as general bill tools.
+Decided by Ryan:
 
-Open:
-
-1. **Ask what a transfer coming into the budget was for, as we already do for money leaving it (LN-17)?** Recommendation: yes. Without it, borrowed money and money back from savings can't be filed.
-2. **In Actual, a partly paid date reads as paid (LN-5.3).** Recommendation: accept it and say so at export. The other choice, leaving it unpaid there, lets Actual post the full amount on top of what was already paid.
+1. A filtered Net worth card for a home and its mortgage, with no link field and no home page.
+2. Part payments and bills with several loans are in this release, as general bill tools.
+3. A transfer coming into the budget asks what it was for, as money leaving it does (LN-17).
+4. In Actual a partly paid date reads as paid (LN-5.3), and the export says so. Leaving it unpaid there would let Actual post the full amount on top of what was already paid.
 
 ## LN-16 A bill with several lines
 
 A bill's payment can be several lines, each to an envelope or an account: phone and internet, or a servicer that takes one amount for two loans.
 
-**Storage and Actual.** Lines are the schedule rule's split actions, which Actual already stores and posts (`reference/actual/packages/loot-core/src/server/rules/rule.ts:25-101`): `set-split-amount` with `fixed-amount` or `remainder`, and a category or payee per `splitIndex`. Veritas already posts such rules (`posting.rs` test at line 1692). **Exactly one line is the remainder.** Each line also gets a `link-schedule` action, so lines Actual posts carry the schedule id (LN-G5, oracle case 5). Percent and formula lines from Actual are kept and posted as today, and edited in Actual.
+**Storage and Actual.** Lines are the schedule rule's split actions, which Actual already stores and posts (`reference/actual/packages/loot-core/src/server/rules/rule.ts:25-101`): `set-split-amount` with `fixed-amount` or `remainder`, and a category or payee per `splitIndex`. Veritas already posts such rules (`posting.rs` test at line 1692). **Exactly one line is the remainder.** Percent and formula lines from Actual are kept and posted as today, and edited in Actual.
 
 **What is left to build** is the bill editor's lines (the split editor's), the forecast and loan readers looking at lines, and the loan expansion below. It is not larger than the loan-only form.
 
 - **The bill's amount** is the total. Bills figures, reminders and the calendar use it, as now.
-- **A different total.** The remainder line takes the difference. If that would take it below 0, share the total over all lines in proportion to their usual amounts, rounded down, with leftover cents one each from the remainder line. Mark Paid shows the lines and every one can be changed. We write the amounts, so Actual's sign flip on a short remainder never reaches our rows.
-- **A loan group.** One line per loan, all shares by the usual amounts. Money above the total goes to the remainder line, which setup suggests as the highest rate, matching a federal servicer's default ([Edfinancial](https://edfinancial.studentaid.gov/how-payments-are-applied)). Money short of the total is shared in proportion, as above.
+- **A different total.** The remainder line takes the difference. If that would take it below 0, the bill does not post on its own, and Mark Paid asks the person to set the lines. We write the amounts, so Actual's sign flip on a short remainder never reaches our rows.
+- **A loan group** (every line a loan). Money above the total goes to the remainder line, which setup suggests as the highest rate, matching a federal servicer's default ([Edfinancial](https://edfinancial.studentaid.gov/how-payments-are-applied)). Money short of the total is shared over the lines in proportion to their usual amounts, rounded down, with leftover cents one each from the remainder line.
+- **A loan that needs less, or nothing.** A loan line is never more than that loan owes with its interest due, and is 0 while the loan is marked as not being paid or is closed. What it does not take goes to the remainder line, then to the other loan lines in listed order. If no line can take it, the bill posts the smaller total. The bill stops, and offers End Bill, only when nothing is left to post: every line a loan at 0.
 - **Each loan's share** becomes its own interest line and principal line (LN-3), interest first. Actual's own posting writes one transfer per loan (XL16).
 - **Part payment** (LN-5) of a bill with lines fills the lines in their listed order: each part pays what the first unfilled line is still short, then the next. No rounding is needed and the parts add up to the lines to the cent.
 
@@ -300,14 +304,16 @@ A bill's payment can be several lines, each to an envelope or an account: phone 
 | Same, 40000 paid | 24000, 16000 |
 | Same, 50001 paid | 30001, 20000 |
 | Same, a part of 35000, then 15000 | 30000 and 5000, then 0 and 15000 |
+| Loans A 30000 (remainder) and B 20000, bill 50000, B owes 5000 with no interest due | 45000, 5000 |
+| Same, B marked as not being paid | 50000, 0 |
 
-A total below the fixed lines of a bill with no loan is shared the same way.
 
 ## LN-17 Money coming into the budget
 
 Today the transaction sheet and Move money ask what a transfer was for only when money leaves the budget (`crates/veritas-session/src/transfers.rs:40-100`), and the sheet sends no envelope with a transfer (`TransactionEditorModel.swift:235`).
 
-- **Ask in both directions** whenever one side is outside the budget, and let an existing transfer's answer be changed. The envelope lands on the budget side (CLS-1).
-- The answers are CLS-4.1's. From a loan, loan or debt is preselected and **income envelopes are not offered**, so borrowed money cannot be filed as income.
+- **Ask in both directions** whenever one side is outside the budget, on a split line that is a transfer too, and let an existing transfer's answer be changed. The envelope lands on the budget side (CLS-1).
+- The answers are CLS-4.1's. From a loan, loan or debt is preselected and **income envelopes are not offered**, so borrowed money cannot be filed as income. From a House or Vehicle account (ST-11.10), savings is preselected, so a sale cannot slip in as income.
+- **Make transfer**, which links two rows already there, asks the same question when money comes into the budget. Today it keeps the budget row's envelope (`crates/veritas-session/src/make_transfer.rs:72-83`), so an imported deposit filed as income would stay income. It keeps the envelope only if it is one of the offered answers, and otherwise preselects as above.
 - The kind is CLS-4 rows 7 to 9 as they stand: a positive row in a debt paydown envelope is negative paydown, in a savings envelope negative savings.
 - No new stored field.
