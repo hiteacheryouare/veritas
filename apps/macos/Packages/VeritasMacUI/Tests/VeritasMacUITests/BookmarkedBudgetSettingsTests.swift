@@ -296,6 +296,28 @@ struct BookmarkedBudgetSettingsTests {
 		expectFilled(settings, for: household, folder: folders[0], preface: "home")
 	}
 
+	@Test(arguments: 1...12)
+	func aMoveACrashCutShortIsFinishedAtTheNextLaunch(writes: Int) throws {
+		let (defaults, suite, root, folders) = try scratch()
+		defer {
+			defaults.removePersistentDomain(forName: suite)
+			try? FileManager.default.removeItem(at: root)
+		}
+		let home = URL(filePath: "/tmp/budgets/Home.veritas")
+		let household = URL(filePath: "/tmp/budgets/Household.veritas")
+		let crashing = try #require(CrashingDefaults(suiteName: suite))
+		let settings = BookmarkedBudgetSettings(defaults: crashing)
+		try fill(settings, for: home, folder: folders[0], preface: "home")
+		settings.setPins([.goal(id: "left behind")], for: household)
+		crashing.writesLeft = writes
+		settings.moved(from: home, to: household)
+
+		let relaunched = BookmarkedBudgetSettings(defaults: defaults)
+		relaunched.moved(from: home, to: household)
+
+		expectFilled(relaunched, for: household, folder: folders[0], preface: "home")
+	}
+
 	@Test func aCopyGetsTheOriginalsPagesPinsAndLayoutAndNothingAboutItsBackups() throws {
 		let (defaults, suite, root, folders) = try scratch()
 		defer {
@@ -329,6 +351,20 @@ struct BookmarkedBudgetSettingsTests {
 		#expect(!settings.hasChosenBackupFolder())
 		#expect(settings.ownBackupFolder(for: URL(filePath: "/tmp/budgets/any", directoryHint: .isDirectory)) == nil)
 	}
+}
+
+/// Stops writing after `writesLeft` more changes, as an app that crashed does.
+private final class CrashingDefaults: UserDefaults, @unchecked Sendable {
+	var writesLeft = Int.max
+
+	private func write(_ change: () -> Void) {
+		guard writesLeft > 0 else { return }
+		writesLeft -= 1
+		change()
+	}
+
+	override func set(_ value: Any?, forKey name: String) { write { super.set(value, forKey: name) } }
+	override func removeObject(forKey name: String) { write { super.removeObject(forKey: name) } }
 }
 
 private final class TestClock: @unchecked Sendable {

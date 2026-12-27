@@ -22,6 +22,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private static let pinsKey = "sidebarPins"
 	private static let dismissedKey = "dismissedNotices"
 	private static let setupPendingKey = "setupPendingBudgets"
+	private static let moveUnderWayKey = "budgetSettingsMoveUnderWay"
 	/// Every dictionary keyed by a budget's path. Statement packets are keyed
 	/// by path and year, and pending setups are a list, so those two are handled apart.
 	private static let keyedByBudget = [collapsedKey, pinsKey, columnWidthsKey, ownFoldersKey, schedulesKey, retentionsKey, dismissedKey]
@@ -31,6 +32,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	init(defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = Date.init) {
 		self.defaults = defaults
 		self.now = now
+		finishMove()
 	}
 
 	func hasChosenBackupFolder() -> Bool {
@@ -38,7 +40,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	}
 
 	func backupFolder() -> URL? {
-		resolve(slot: Self.defaultSlot, bookmark: defaults.data(forKey: Self.defaultFolderKey)) { [defaults] fresh in
+		resolve(slot: Self.defaultSlot, bookmark: { [defaults] in defaults.data(forKey: Self.defaultFolderKey) }) { [defaults] fresh in
 			defaults.set(fresh, forKey: Self.defaultFolderKey)
 		}
 	}
@@ -57,7 +59,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 
 	func ownBackupFolder(for budget: URL) -> URL? {
 		let name = key(budget)
-		return resolve(slot: name, bookmark: ownBookmarks[name]) { [self] fresh in
+		return resolve(slot: name, bookmark: { [self] in ownBookmarks[name] }) { [self] fresh in
 			var all = ownBookmarks
 			all[name] = fresh
 			ownBookmarks = all
@@ -109,13 +111,13 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	/// again, so the bookmark follows it. A bookmark that just failed to
 	/// resolve, say to an unplugged drive, isn't tried again for a while, and
 	/// never mounts a volume.
-	private func resolve(slot: String, bookmark: Data?, refresh: (Data) -> Void) -> URL? {
+	private func resolve(slot: String, bookmark: () -> Data?, refresh: (Data) -> Void) -> URL? {
 		lock.withLock {
 			if let folder = accessing[slot] {
 				if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) { return folder }
 				stopAccessing(slot)
 			}
-			guard let bookmark else { return nil }
+			guard let bookmark = bookmark() else { return nil }
 			if let failed = failedAt[slot], now().timeIntervalSince(failed) < Self.retryAfter { return nil }
 			var isStale = false
 			guard let folder = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutMounting], bookmarkDataIsStale: &isStale),
@@ -183,17 +185,27 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 			for (_, new) in names where !leaving.contains(new) { stopAccessing(new) }
 			accessing = accessing.rekeyed(names)
 			failedAt = failedAt.rekeyed(names)
+			var after: [String: Any] = [:]
 			for name in Self.keyedByBudget {
-				guard let all = defaults.dictionary(forKey: name) else { continue }
-				defaults.set(all.rekeyed(names), forKey: name)
+				after[name] = defaults.dictionary(forKey: name)?.rekeyed(names)
 			}
 			let pending = defaults.stringArray(forKey: Self.setupPendingKey) ?? []
-			defaults.set(Dictionary(pending.map { ($0, true) }) { first, _ in first }.rekeyed(names).keys.sorted(), forKey: Self.setupPendingKey)
+			after[Self.setupPendingKey] = Dictionary(pending.map { ($0, true) }) { first, _ in first }.rekeyed(names).keys.sorted()
 			let packets = defaults.dictionary(forKey: Self.packetsKey) ?? [:]
 			let years = Set(packets.keys.compactMap { $0.split(separator: "|").last })
 			let packetNames = years.flatMap { year in names.map { ("\($0.0)|\(year)", "\($0.1)|\(year)") } }
-			defaults.set(packets.rekeyed(packetNames), forKey: Self.packetsKey)
+			after[Self.packetsKey] = packets.rekeyed(packetNames)
+			defaults.set(after, forKey: Self.moveUnderWayKey)
+			finishMove()
 		}
+	}
+
+	/// Everything a move changes is kept in one place first, so one a crash
+	/// cut short is finished at the next launch.
+	private func finishMove() {
+		guard let after = defaults.dictionary(forKey: Self.moveUnderWayKey) else { return }
+		for (name, value) in after { defaults.set(value, forKey: name) }
+		defaults.removeObject(forKey: Self.moveUnderWayKey)
 	}
 
 	/// A move made again after a crash finds nothing left at its old path, and
