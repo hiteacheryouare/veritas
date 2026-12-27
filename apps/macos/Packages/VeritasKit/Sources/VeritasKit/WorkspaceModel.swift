@@ -167,6 +167,8 @@ public final class WorkspaceModel {
 	@ObservationIgnored var lastRead = PacketsAndPins()
 	/// The same through a rename, a move or a reload, and new for every other budget opened.
 	@ObservationIgnored private(set) var openBudget = UUID()
+	/// The session on its way out. Closing the window and then quitting asks twice, and both wait for it.
+	@ObservationIgnored private var closingSession: (session: any BudgetSession, closed: Task<Void, Never>)?
 	/// Dashboard card titles, kept from the dashboard's last load so the sidebar
 	/// never computes every widget just to name a pinned card.
 	var cardTitles: [String: String] = [:]
@@ -2144,10 +2146,19 @@ public final class WorkspaceModel {
 		upgradeOfferPending = false
 		actualEdits = []
 		heldYnabPairs = nil
-		let closing = session
-		session = nil
-		await closing?.close()
-		if !Self.isReloadingFromElsewhere { leaveBudget(closing) }
+		if let session {
+			closingSession = (session, Task { await session.close() })
+			self.session = nil
+		}
+		let closing = closingSession
+		await closing?.closed.value
+		if closingSession?.session === closing?.session { closingSession = nil }
+		if !Self.isReloadingFromElsewhere {
+			leaveBudget(closing?.session)
+		} else if closing?.session.closedInConflict != true {
+			// Nothing was unsaved, so the version from elsewhere already had the move.
+			movedFromThisMac = nil
+		}
 		overview = nil
 		settingsDocument = nil
 		readOnly = nil

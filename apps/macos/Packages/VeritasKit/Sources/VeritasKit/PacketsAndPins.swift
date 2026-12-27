@@ -382,8 +382,10 @@ extension WorkspaceModel {
 	/// moved on an earlier visit, and go on as they are changed here.
 	private func rememberEarlierMove() async {
 		guard movedFromThisMac == nil, let session, let settingsDocument else { return }
-		let here = localSettings.packetsAndPins(for: settingsDocument)
+		var here = localSettings.packetsAndPins(for: settingsDocument)
 		guard !here.isEmpty, let inFile = try? await session.packetsAndPins(), self.session === session else { return }
+		here.packets = here.packets.filter { !inFile.unreadPackets.contains($0.key) }
+		guard !here.isEmpty else { return }
 		var kept = inFile
 		kept.add(here)
 		guard kept == inFile else { return }

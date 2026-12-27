@@ -450,6 +450,7 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 		heldWrite?.resume()
 		heldWrite = nil
 	}
+	@Guarded var conflict: DocumentConflict?
 	/// The step Undo takes back, and what taking it back does.
 	@Guarded var undoName: String?
 	@Guarded var undoing: (@Sendable (SwitchingSession) throws -> Void)?
@@ -534,7 +535,7 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	func overview() async throws -> BudgetOverview {
 		let reloadNeeded = library?.changedElsewhere == true
 		if reloadNeeded { library?.changedElsewhere = false }
-		return BudgetOverview(name: name, document: directory, readOnly: readOnly, reloadNeeded: reloadNeeded, canUndo: canStep, canRedo: canStep, undoName: library?.undoName, accountGroups: [])
+		return BudgetOverview(name: name, document: directory, readOnly: readOnly, conflict: library?.conflict, reloadNeeded: reloadNeeded, canUndo: canStep, canRedo: canStep, undoName: library?.undoName, accountGroups: [])
 	}
 
 	weak var library: SwitchingLibrary?

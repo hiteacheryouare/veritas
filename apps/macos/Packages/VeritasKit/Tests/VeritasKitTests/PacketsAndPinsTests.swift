@@ -571,6 +571,44 @@ struct PacketsAndPinsTests {
 		#expect(model.statementPacket(year: 2025) == packet)
 	}
 
+	private static func conflict() -> DocumentConflict {
+		let version = ConflictVersion(side: .other, device: "Another Mac", fileName: "a", savedAt: nil, transactions: 1)
+		return DocumentConflict(name: "a", thisMac: version, other: version, folder: URL(filePath: "/tmp"), setAsideName: "a 2", watchesFolder: true)
+	}
+
+	@Test func aPacketThatCantGoIntoTheFileStaysHereThroughAConflict() async {
+		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
+		library.kept["a"] = PacketsAndPins(
+			packets: [StatementPacketText(year: 2025, content: #"{"notes":{},"pages":[{"id":"1","content":{"hologram":{}}}]}"#)], pins: []
+		)
+		library.conflict = Self.conflict()
+		let packet = Self.packet(note: "Kept here")
+		settings.setStatementPacket(packet, for: Self.a, year: 2025)
+		let model = Self.model(library, settings)
+		await model.reopen(document: Self.a)
+		#expect(settings.statementPackets(for: Self.a) == [2025: packet])
+		await model.closeBudget()
+		#expect(settings.statementPackets(for: Self.a) == [2025: packet])
+	}
+
+	@Test(.timeLimit(.minutes(1))) func aPageDeletedOnAnotherMacStaysDeletedAfterAConflict() async {
+		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
+		settings.setStatementPacket(Self.packet(page: "Two boats"), for: Self.a, year: 2025)
+		let model = Self.model(library, settings)
+		await model.reopen(document: Self.a)
+		library.changedElsewhere = true
+		await model.refresh()
+		#expect(library.sessions.count == 2)
+		library.conflict = Self.conflict()
+		await model.refresh()
+		await model.closeBudget()
+		#expect(settings.packetsAndPins(for: Self.a).isEmpty)
+		library.conflict = nil
+		library.kept["a"]?.packets[2025] = Self.packet()
+		await model.reopen(document: Self.a)
+		#expect(model.statementPacket(year: 2025).map(Self.texts) == [])
+	}
+
 	@Test(.timeLimit(.minutes(1))) func anUndoWaitsForTheSaveBeforeItAndACloseWaitsForBoth() async {
 		let library = SwitchingLibrary()
 		library.opensWithUndo = true
