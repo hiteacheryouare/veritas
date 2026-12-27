@@ -1,0 +1,181 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// Numbers, PINs and the card password over the real core. Every number here is made up.
+@MainActor
+struct RealCoreCardSecretsTests {
+	private static let today = "2026-11-15"
+	private static let password = "paper lantern owls"
+	private static let number = "6006000011112222"
+
+	private func with(_ body: (RealBudget, CardSecrets) async throws -> Void) async throws {
+		try await AppClock.$override.withValue(AppClock(day: Self.today)) {
+			try await RealBudget.with { budget in try await body(budget, budget.workspace.cardSecrets) }
+		}
+	}
+
+	private func form(_ budget: RealBudget, _ purpose: CardFormModel.Purpose = .add, name: String = "Corner Coffee") async -> CardFormModel {
+		let form = CardFormModel(workspace: budget.workspace, purpose: purpose) { _, _ in "coffee" }
+		await form.load()
+		if form.isNew { form.name = name }
+		return form
+	}
+
+	/// Waits for the dialog something else is about to open.
+	private func dialog(_ wanted: CardSecrets.Dialog, in secrets: CardSecrets) async throws {
+		for _ in 0..<500 where secrets.dialog != wanted { try await Task.sleep(for: .milliseconds(10)) }
+		try #require(secrets.dialog == wanted)
+	}
+
+	private func addCard(_ name: String = "Corner Coffee", to budget: RealBudget, _ secrets: CardSecrets) async throws -> WalletCard {
+		let form = await form(budget, name: name)
+		form.number.text = Self.number
+		form.pin.text = "4417"
+		let saving = Task { await form.save() }
+		if !secrets.isUnlocked {
+			try await dialog(secrets.hasPassword ? .enter : .set, in: secrets)
+			if secrets.hasPassword { await secrets.enter(Self.password) } else { await secrets.set(Self.password) }
+		}
+		try #require(await saving.value == name, "\(form.problem ?? "")")
+		return try #require(budget.workspace.cards.cards.first { $0.name == name })
+	}
+
+	@Test func theFirstNumberAsksForAPasswordAndIsOneUndoStep() async throws {
+		try await with { budget, secrets in
+			let card = try await addCard(to: budget, secrets)
+			#expect(secrets.isUnlocked && secrets.has(.number, on: card.id) && secrets.has(.pin, on: card.id) && secrets.cardCount == 1)
+			#expect(secrets.shown(.number, on: card.id) == nil)
+			await secrets.show(.number, on: card.id)
+			#expect(secrets.shown(.number, on: card.id) == Self.number && secrets.shown(.pin, on: card.id) == nil)
+			await budget.workspace.undo()
+			#expect(budget.workspace.cards.card(card.id) == nil && !secrets.has(.number, on: card.id))
+			#expect(secrets.shown(.number, on: card.id) == nil, "digits don't outlive the card")
+		}
+	}
+
+	@Test func closingThePasswordDialogKeepsWhatWasTypedAndSavesNothing() async throws {
+		try await with { budget, secrets in
+			let form = await form(budget)
+			form.number.text = Self.number
+			let saving = Task { await form.save() }
+			try await dialog(.set, in: secrets)
+			secrets.close()
+			#expect(await saving.value == nil)
+			#expect(form.number.text == Self.number && form.canSave)
+			#expect(budget.workspace.cards.cards.allSatisfy { $0.name != "Corner Coffee" } && !secrets.hasPassword)
+		}
+	}
+
+	@Test func lockingHidesEverythingAndShowingAsksAgain() async throws {
+		try await with { budget, secrets in
+			let card = try await addCard(to: budget, secrets)
+			await secrets.show(.number, on: card.id)
+			await secrets.lock()
+			#expect(!secrets.isUnlocked && secrets.shown(.number, on: card.id) == nil)
+
+			let showing = Task { await secrets.show(.number, on: card.id) }
+			try await dialog(.enter, in: secrets)
+			await secrets.enter("not the password")
+			#expect(secrets.dialog == .enter && secrets.problem == .init(text: WalletFormWords.wrongPassword, offersErase: false))
+			await secrets.enter(Self.password)
+			await showing.value
+			#expect(secrets.dialog == nil && secrets.shown(.number, on: card.id) == Self.number)
+			secrets.hide(cardID: card.id)
+			#expect(secrets.shown(.number, on: card.id) == nil && secrets.isUnlocked)
+			#expect(await secrets.read(.pin, on: card.id) == "4417", "copying shows nothing")
+			#expect(secrets.shown(.pin, on: card.id) == nil)
+		}
+	}
+
+	@Test func editingReplacesOneAndErasesTheOther() async throws {
+		try await with { budget, secrets in
+			let card = try await addCard(to: budget, secrets)
+			let edit = await form(budget, .edit(card))
+			#expect(edit.number.isSaved && !edit.number.showsField && edit.number.text.isEmpty)
+			edit.number.replace()
+			edit.number.text = "6006000033334444"
+			edit.pin.erase()
+			try #require(await edit.save() != nil, "\(edit.problem ?? "")")
+			#expect(await secrets.read(.number, on: card.id) == "6006000033334444")
+			#expect(!secrets.has(.pin, on: card.id))
+			await budget.workspace.undo()
+			#expect(await secrets.read(.number, on: card.id) == Self.number)
+			#expect(await secrets.read(.pin, on: card.id) == "4417")
+
+			await secrets.lock()
+			let rename = await form(budget, .edit(card))
+			rename.name = "Corner Coffee Roasters"
+			#expect(await rename.save() != nil, "nothing about the card but its numbers needs the password")
+			#expect(!secrets.isUnlocked)
+			let erase = await form(budget, .edit(try #require(budget.workspace.cards.card(card.id))))
+			erase.pin.erase()
+			#expect(await erase.save() != nil, "erasing one doesn't either")
+			#expect(!secrets.has(.pin, on: card.id) && secrets.has(.number, on: card.id))
+		}
+	}
+
+	@Test func changingThePasswordNeedsTheOldOne() async throws {
+		try await with { budget, secrets in
+			let card = try await addCard(to: budget, secrets)
+			secrets.changePassword()
+			#expect(await secrets.change(from: "not the password", to: "violet harbor moths") == false)
+			#expect(secrets.problem?.text == WalletFormWords.wrongPassword)
+			#expect(await secrets.change(from: Self.password, to: "short") == false)
+			#expect(secrets.problem?.text == WalletFormWords.tooShort)
+			#expect(await secrets.change(from: Self.password, to: "violet harbor moths"))
+			#expect(secrets.dialog == nil)
+			await secrets.lock()
+			let reading = Task { await secrets.read(.number, on: card.id) }
+			try await dialog(.enter, in: secrets)
+			await secrets.enter("violet harbor moths")
+			#expect(await reading.value == Self.number)
+		}
+	}
+
+	@Test func forgettingItLosesTheNumbersAndNothingElse() async throws {
+		try await with { budget, secrets in
+			let card = try await addCard(to: budget, secrets)
+			await secrets.lock()
+			let showing = Task { await secrets.show(.number, on: card.id) }
+			try await dialog(.enter, in: secrets)
+			await secrets.eraseAll()
+			await showing.value
+			#expect(!secrets.hasPassword && secrets.cardCount == 0 && secrets.dialog == nil)
+			#expect(budget.workspace.cards.card(card.id) == card)
+
+			_ = try await addCard("Harbor Books", to: budget, secrets)
+			await secrets.lock()
+			let form = await form(budget, .edit(card))
+			form.pin.text = "0077"
+			let saving = Task { await form.save() }
+			try await dialog(.enter, in: secrets)
+			await secrets.eraseAll()
+			try await dialog(.set, in: secrets)
+			await secrets.set("violet harbor moths")
+			#expect(await saving.value != nil, "a number waiting to be saved gets a new password")
+			#expect(await secrets.read(.pin, on: card.id) == "0077")
+		}
+	}
+
+	@Test func closingTheBudgetLetsGoOfEverything() async throws {
+		try await with { budget, secrets in
+			let card = try await addCard(to: budget, secrets)
+			await secrets.show(.number, on: card.id)
+			await secrets.lock()
+			let reading = Task { await secrets.read(.number, on: card.id) }
+			try await dialog(.enter, in: secrets)
+			await budget.workspace.closeBudget()
+			#expect(await reading.value == nil)
+			#expect(secrets.dialog == nil && secrets.shown(.number, on: card.id) == nil && !secrets.hasPassword)
+		}
+	}
+
+	@Test func digitsAreGroupedForTheEyeAndSpelledForVoiceOver() {
+		#expect(CardSecrets.grouped("6006000011112222") == "6006 0000 1111 2222")
+		#expect(CardSecrets.grouped("6006-0000-1111-222") == "6006 0000 1111 222")
+		#expect(CardSecrets.grouped("4417") == "4417" && CardSecrets.grouped("GIFT-4417-XY") == "GIFT-4417-XY")
+		#expect(CardSecrets.spelled("4417") == "4 4 1 7")
+	}
+}

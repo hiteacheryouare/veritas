@@ -37,6 +37,27 @@ public final class CardFormModel: Identifiable {
 		case whenLoaded, asYouRide
 	}
 
+	/// A number or PIN on the form. A saved one shows only that it's there until it's replaced or erased.
+	public struct Detail: Equatable, Sendable {
+		public let isSaved: Bool
+		public var text = ""
+		public private(set) var isReplacing = false
+		public private(set) var isErasing = false
+
+		init(isSaved: Bool = false) {
+			self.isSaved = isSaved
+		}
+
+		public var showsField: Bool { !isSaved || isReplacing || isErasing }
+		public mutating func replace() { isReplacing = true }
+		public mutating func erase() { (isErasing, text) = (true, "") }
+
+		var edit: CardDetailEdit {
+			let typed = text.trimmingCharacters(in: .whitespaces)
+			return typed.isEmpty ? (isErasing ? .erase : .keep) : .save(text: typed)
+		}
+	}
+
 	public enum ExpiryKind: CaseIterable, Hashable, Sendable {
 		case none, month, day
 	}
@@ -79,6 +100,9 @@ public final class CardFormModel: Identifiable {
 	public var lastFour: String
 	public private(set) var refusedPaste = false
 	public var nameOnCard: String
+
+	public var number: Detail
+	public var pin: Detail
 
 	public var expiryKind: ExpiryKind
 	public var expiryDate: Date
@@ -144,6 +168,8 @@ public final class CardFormModel: Identifiable {
 		accountID = card?.account?.id
 		lastFour = card?.print.lastFour ?? ""
 		nameOnCard = card?.print.nameOnCard ?? ""
+		number = Detail(isSaved: card.map { workspace.cardSecrets.has(.number, on: $0.id) } ?? false)
+		pin = Detail(isSaved: card.map { workspace.cardSecrets.has(.pin, on: $0.id) } ?? false)
 		(expiryKind, expiryDate) = Self.expiry(of: card)
 		isMissingPicture = card?.hasPicture == true && look.picture == nil
 	}
@@ -479,8 +505,32 @@ public final class CardFormModel: Identifiable {
 		defer { isSaving = false }
 		problem = nil
 		guard let command = await command() else { return nil }
-		isSaved = await workspace.perform(.wallet(command: command, today: WorkspaceModel.today()), inline: { problem = $0 })
+		isSaved = await write(command)
 		return isSaved ? name.trimmingCharacters(in: .whitespaces) : nil
+	}
+
+	/// With a number or PIN to save, asks for the card password first. Closing that keeps the form as it was typed.
+	private func write(_ command: WalletCommand) async -> Bool {
+		let today = WorkspaceModel.today()
+		let (number, pin) = isFace || isSwitching ? (CardDetailEdit.keep, .keep) : (number.edit, pin.edit)
+		guard number != .keep || pin != .keep else {
+			return await workspace.perform(.wallet(command: command, today: today), inline: { problem = $0 })
+		}
+		let needsPassword = [number, pin].contains { if case .save = $0 { true } else { false } }
+		while true {
+			if needsPassword, await !workspace.cardSecrets.unlock(toSave: true) { return false }
+			let saved = await workspace.change(inline: { problem = $0 }, wrote: { $0 }) { session in
+				do {
+					_ = try await session.perform(command, number: number, pin: pin, today: today)
+					return true
+				} catch CardDetailsError.Locked {
+					return false
+				}
+			}
+			// They locked between the password and the save, so ask again.
+			if saved == false, needsPassword { continue }
+			return saved ?? false
+		}
 	}
 
 	/// What saving a switch writes, in one sentence (TR-3.5).

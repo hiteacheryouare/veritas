@@ -256,6 +256,15 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// Which cards have a number or PIN saved, and whether they can be read now.
 	func cardDetails() async throws -> CardDetails
 	func lockCards() async throws
+	/// One number or PIN. Keep it no longer than it is on screen.
+	func cardDetail(_ cardID: String, field: CardDetailField) async throws -> String
+	func setCardPassword(_ password: CardPassword) async throws -> Change
+	func unlockCards(_ password: CardPassword) async throws
+	func changeCardPassword(from old: CardPassword, to new: CardPassword) async throws -> Change
+	/// Every number and PIN, and the password with them. Undo can't bring them back.
+	func eraseCardDetails() async throws -> Change
+	/// A card's form with its number and PIN, as one undo step.
+	func perform(_ command: WalletCommand, number: CardDetailEdit, pin: CardDetailEdit, today: String) async throws -> Change
 	/// The envelopes and accounts the card forms can offer.
 	func cardChoices() async throws -> CardChoices
 	/// Where the budget for money put on a card would come from, or `nil` when the person has to say (GC-2.4).
@@ -667,6 +676,12 @@ public extension BudgetSession {
 	}
 
 	func lockCards() async throws {}
+	func cardDetail(_ cardID: String, field: CardDetailField) async throws -> String { throw CardDetailsError.NothingSaved }
+	func setCardPassword(_ password: CardPassword) async throws -> Change { throw CardDetailsError.Unsupported }
+	func unlockCards(_ password: CardPassword) async throws { throw CardDetailsError.NoPassword }
+	func changeCardPassword(from old: CardPassword, to new: CardPassword) async throws -> Change { throw CardDetailsError.NoPassword }
+	func eraseCardDetails() async throws -> Change { throw CardDetailsError.NoPassword }
+	func perform(_ command: WalletCommand, number: CardDetailEdit, pin: CardDetailEdit, today: String) async throws -> Change { throw CardDetailsError.NoPassword }
 	func cardChoices() async throws -> CardChoices {
 		CardChoices(giftCards: .missing, envelopeIds: [], canBecomeCard: [], canHaveCredit: [], canHaveDebit: [])
 	}

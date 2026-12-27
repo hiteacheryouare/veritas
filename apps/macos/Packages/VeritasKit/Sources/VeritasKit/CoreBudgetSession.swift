@@ -438,6 +438,21 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		try await gated { try session.lockCards() }
 	}
 
+	func cardDetail(_ cardID: String, field: CardDetailField) async throws -> String {
+		let session = session
+		return try await gated { try session.cardDetail(cardId: cardID, field: field) }
+	}
+
+	func eraseCardDetails() async throws -> Change {
+		let session = session
+		return try await gated { try session.eraseCardDetails() }
+	}
+
+	func perform(_ command: WalletCommand, number: CardDetailEdit, pin: CardDetailEdit, today: String) async throws -> Change {
+		let session = session
+		return try await gated { try session.performWithDetails(command: command, number: number, pin: pin, today: today) }
+	}
+
 	func cardChoices() async throws -> CardChoices {
 		let session = session
 		return try await gated { try session.cardChoices() }

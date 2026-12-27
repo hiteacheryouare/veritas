@@ -117,6 +117,7 @@ public final class WorkspaceModel {
 	public var pendingCardID: String?
 	/// The Wallet's cards, read with every change.
 	public let cards = CardShelf()
+	public let cardSecrets = CardSecrets()
 	public private(set) var readOnly: ReadOnlyKind? {
 		didSet {
 			guard (oldValue == nil) != (readOnly == nil), let bridge else { return }
@@ -404,6 +405,7 @@ public final class WorkspaceModel {
 		self.bridgeRoot = bridgeRoot
 		self.bridgeDefaults = bridgeDefaults
 		self.bridgeHelper = bridgeHelper
+		cardSecrets.attach(to: self)
 	}
 
 	public var canUndo: Bool {
@@ -2078,6 +2080,7 @@ public final class WorkspaceModel {
 		cardTitlesLoaded = false
 		identities = .empty
 		cards.clear()
+		cardSecrets.clear()
 		tagDirectory = .empty
 		integrityReport = nil
 		sheet = nil
@@ -2154,6 +2157,7 @@ public final class WorkspaceModel {
 	public func refreshCards() async {
 		guard let session else { return }
 		await cards.refresh(from: session)
+		await cardSecrets.refresh()
 	}
 
 	private func refreshOnce() async {
@@ -2170,6 +2174,7 @@ public final class WorkspaceModel {
 			await settle(session, at: overview.document)
 			guard self.session === session else { return }
 			await cards.refresh(from: session)
+			await cardSecrets.refresh()
 			guard self.session === session else { return }
 			apply(overview)
 			// Solved, so the next one is news even when it reads the same. Until it has been
