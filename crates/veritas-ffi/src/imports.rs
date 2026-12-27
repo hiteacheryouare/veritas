@@ -555,8 +555,12 @@ impl<B: veritas_session::Backend> Core<B> {
 		has_statement_pages: bool,
 	) -> Result<Vec<String>, FfiError> {
 		self.call(|session| {
-			let lines =
-				veritas_providers::actual_export_review(session.data()?, has_statement_pages);
+			let data = session.data()?;
+			let outside = veritas_providers::OutsideTheBudget {
+				has_statement_pages,
+				can_revert: veritas_session::migration::can_revert(data),
+			};
+			let lines = veritas_providers::actual_export_review(data, outside);
 			Ok(lines.into_iter().map(|line| line.message).collect())
 		})
 	}

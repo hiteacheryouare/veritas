@@ -249,29 +249,37 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 **In the file, but Actual doesn't show it** (`LossKind::NotShownInActual`), with everything there:
 
-> Actual has no place to show goal dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
+> Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
 
-The goal item names only the dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A goal with only a target isn't named, because Actual can show a target. "Bill names and icons" and "emoji and bank logos" name only the half that's there. Veritas report cards and how a bill is filed join this list when `ws/reports-r4` and `ws/bills-r4` merge.
+The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. Veritas report cards and how a bill is filed join this list when `ws/reports-r4` and `ws/bills-r4` merge.
 
 When note lines are built (4.3), goal dates, loan details and tax buckets move out of that sentence and into one about the note line. Draft:
 
 > We add one line to the notes of your goals, loans and tax envelopes, so you can read those details in Actual.
 
+**In the file, but Actual reads it another way** (`ReadsDifferentlyInActual`), each its own paragraph:
+
+> Actual counts money you move off budget through a savings or debt paydown envelope as spending.
+
+It names only the kinds some envelope has. Actual counts what leaves the budget accounts through an envelope, not what's budgeted to it.
+
+> Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.
+
 **In the file, and worth knowing before you share it** (`GoesAlong`):
 
 > Anyone you give this file to also gets {n} suggestions from your AI app, {n} pictures you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.
 
-Each count has a singular: "1 suggestion from your AI app", "1 picture you uploaded".
+Each count has a singular: "1 suggestion from your AI app", "1 picture you uploaded". The Revert Upgrade item shows only while Revert is offered for something, so not when every upgraded item left is a closed goal (`can_revert`, `migration/revert.rs`).
 
 **Not in the file** (`StaysOnThisMac`), only when the app keeps statement pages for the budget:
 
-> Your statement packets and Veritas settings stay on this Mac and aren't in the file.
+> Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.
 
 When the Wallet ships, a line will say that gift and transit card numbers and PINs are never exported, not even encrypted.
 
 **Settings › Backups, under Back Up Now** (`BackupWords.contents`), always shown, so it holds for a budget with none of these:
 
-> Each backup includes any suggestions from your AI app, pictures you uploaded and saved CSV mappings, but not your statement packets or Veritas settings.
+> Each backup includes any suggestions from your AI app, pictures you uploaded and saved CSV mappings, but not your statement packets or the settings kept on this Mac.
 
 ### 6.2 The others
 
@@ -481,7 +489,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_category_meta`: `kind`, `tax_bucket` → comes back. Not shown in Actual. Note line (4.3)
 - `veritas_category_meta`: `archived_on` → comes back. Actual shows it as hidden. Cleared when Actual says visible (4.2)
 - `veritas_goal`: `id`, `category_id` → key
-- `veritas_goal`: `target_cents` → comes back. Actual shows the `#goal` line when there is one. An edit there wins (4.2)
+- `veritas_goal`: `target_cents` → comes back. Actual shows the `#goal` line when there is one. List only when there isn't. An edit there wins (4.2)
 - `veritas_goal`: `target_date` → comes back. Not shown in Actual. Note line (4.3)
 - `veritas_goal`: `icon`, `color` → comes back. Not shown in Actual. List only
 - `veritas_goal`: `status`, `reached_month`, `closed_month`, `released_to_category_id`, `released_cents` → comes back. Actual shows a closed goal as hidden (4.2)
@@ -498,7 +506,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_scenario`: `id`, `name`, `sort_order`, `created_at` → comes back. Not shown in Actual. List only
 - `veritas_scenario_event`: `id`, `scenario_id`, `kind`, `account_id`, `category_id`, `goal_id`, `amount`, `percent_bp`, `on_date`, `start_month`, `end_month`, `every_months`, `every_weeks` → comes back. Not shown in Actual. List only
 - `veritas_schedule_meta`: `schedule_id` → key
-- `veritas_schedule_meta`: `paused` → comes back. Actual shows it as completed. Cleared when Actual says live (4.2)
+- `veritas_schedule_meta`: `paused` → comes back. Actual shows it as completed. List says so. Cleared when Actual says live (4.2)
 - `veritas_schedule_meta`: `display_name` → comes back. Fills an empty name in Actual (7.3)
 - `veritas_schedule_meta`: `icon` → comes back. Not shown in Actual. List only
 - `veritas_schedule_meta`: `image` (to add) → `ws/bills-r4`. Comes back. Not shown in Actual. List says pictures are in the file

@@ -3,7 +3,9 @@
 //! target Veritas writes into Actual (D36). A goal's progress is its
 //! envelope's available balance from the sheet; nothing here recomputes it.
 
-use veritas_domain::{BudgetData, CategoryId, CoreError, Goal, GoalStatus, Money, YearMonth};
+use veritas_domain::{
+	BudgetData, CategoryId, CoreError, Goal, GoalStatus, Money, YearMonth, is_goal_line,
+};
 
 use crate::budget_edits::{BudgetEditor, BudgetWrites, CellWrite, Envelope, GoalColumns};
 use crate::envelope::EnvelopeSheet;
@@ -243,13 +245,6 @@ pub fn target_writes(
 		holds: Vec::new(),
 		notes: vec![(category.as_str().to_owned(), text)],
 	})
-}
-
-/// Actual reads a template line from its first `#`, case-sensitively
-/// (`template-notes.ts:90-93`).
-fn is_goal_line(line: &str) -> bool {
-	line.find('#')
-		.is_some_and(|start| line[start..].starts_with("#goal"))
 }
 
 fn available(sheet: &EnvelopeSheet, category: &CategoryId, month: YearMonth) -> Money {

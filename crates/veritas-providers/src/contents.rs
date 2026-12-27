@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 
 use veritas_domain::{
 	AccountId, AccountIdentity, AccountMeta, BudgetData, BudgetType, Category, CategoryId,
-	CategoryKind, CategoryMeta, Goal, RuleId, SettingKey, ValuationCadence,
+	CategoryKind, CategoryMeta, Goal, GoalStatus, RuleId, SettingKey, ValuationCadence,
+	is_goal_line,
 };
 
 use crate::plan::{Loss, LossKind};
@@ -56,12 +57,9 @@ impl Part {
 					.any(|held| held.is_some_and(|amount| amount.minor() != 0))
 					|| carried_over(data).any(|category| holds_its_income(data, category))
 			}
-			Part::SavingsAndDebtPaydown => category_metas(data).any(|(category, meta)| {
-				matches!(
-					CategoryKind::effective(category.is_income, meta.kind).0,
-					CategoryKind::Savings | CategoryKind::DebtPrincipal
-				)
-			}),
+			Part::SavingsAndDebtPaydown => {
+				has_kind(data, CategoryKind::Savings) || has_kind(data, CategoryKind::DebtPrincipal)
+			}
 			Part::TaxBuckets => {
 				!data.tax_tags.is_empty()
 					|| category_metas(data).any(|(_, meta)| meta.tax_bucket.is_some())
@@ -159,6 +157,11 @@ fn category_metas(data: &BudgetData) -> impl Iterator<Item = (&Category, &Catego
 	data.category_meta
 		.iter()
 		.filter_map(|(id, meta)| Some((live_category(data, id)?, meta)))
+}
+
+fn has_kind(data: &BudgetData, kind: CategoryKind) -> bool {
+	category_metas(data)
+		.any(|(category, meta)| CategoryKind::effective(category.is_income, meta.kind).0 == kind)
 }
 
 fn account_metas(data: &BudgetData) -> impl Iterator<Item = &AccountMeta> {
@@ -323,10 +326,27 @@ pub(crate) fn left_out_of_ofx(data: &BudgetData) -> Option<Loss> {
 	left_out(data, &YNAB_AND_OFX, "An OFX export")
 }
 
-/// "goal dates, icons, colors and history", or only those any goal has. A
-/// target alone isn't named, because Actual can show that one.
+/// Actual shows a target from a `#goal` note line or the month's goal column.
+/// Turn into Goal writes both only when asked to.
+fn is_target_in_actual(data: &BudgetData, category: &CategoryId) -> bool {
+	let note = data.notes.get(category.as_str()).and_then(Option::as_deref);
+	note.is_some_and(|text| text.lines().any(is_goal_line))
+		|| data
+			.budget_cells
+			.values()
+			.any(|cell| cell.category == *category && cell.long_goal)
+}
+
+/// "goal targets, dates, icons, colors and history", or only those any goal
+/// has. A target Actual can show isn't named.
 fn goal_details(data: &BudgetData) -> Option<String> {
 	let details: Vec<String> = [
+		(
+			goals(data).any(|goal| {
+				goal.status != GoalStatus::Closed && !is_target_in_actual(data, &goal.category)
+			}),
+			"targets",
+		),
 		(goals(data).any(|goal| goal.target_date.is_some()), "dates"),
 		(goals(data).any(|goal| goal.icon.is_some()), "icons"),
 		(goals(data).any(|goal| goal.color.is_some()), "colors"),
@@ -393,7 +413,40 @@ fn unseen_in_actual(data: &BudgetData) -> Vec<String> {
 	.collect()
 }
 
-fn worth_knowing(data: &BudgetData) -> Vec<String> {
+/// Actual has no savings or debt paydown, so what leaves the budget accounts
+/// through either is spending there (`server/budget/base.ts:121`, `:182`).
+fn counted_as_spending(data: &BudgetData) -> Option<&'static str> {
+	match (
+		has_kind(data, CategoryKind::Savings),
+		has_kind(data, CategoryKind::DebtPrincipal),
+	) {
+		(true, true) => Some(
+			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
+		),
+		(true, false) => {
+			Some("Actual counts money you move off budget through a savings envelope as spending.")
+		}
+		(false, true) => Some(
+			"Actual counts money you move off budget through a debt paydown envelope as spending.",
+		),
+		(false, false) => None,
+	}
+}
+
+/// Pausing completes the schedule in Actual, and only Veritas knows it isn't over.
+fn paused(data: &BudgetData) -> usize {
+	data.schedules
+		.values()
+		.filter(|row| !row.tombstone && row.completed)
+		.filter(|row| {
+			data.schedule_meta
+				.get(&row.id)
+				.is_some_and(|meta| meta.paused)
+		})
+		.count()
+}
+
+fn worth_knowing(data: &BudgetData, can_revert: bool) -> Vec<String> {
 	let pictures = data
 		.account_identities
 		.values()
@@ -411,31 +464,49 @@ fn worth_knowing(data: &BudgetData) -> Vec<String> {
 		),
 		counted(pictures, "picture you uploaded", "pictures you uploaded"),
 		has_mappings.then(|| "your saved CSV mappings".to_owned()),
-		(!data.migration_applied.is_empty())
-			.then(|| "the earlier versions that Revert Upgrade can put back".to_owned()),
+		can_revert.then(|| "the earlier versions that Revert Upgrade can put back".to_owned()),
 	]
 	.into_iter()
 	.flatten()
 	.collect()
 }
 
+/// What the budget's own data doesn't say.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OutsideTheBudget {
+	/// The app keeps statement pages for this budget on this Mac.
+	pub has_statement_pages: bool,
+	/// Revert Upgrade is offered for at least one item.
+	pub can_revert: bool,
+}
+
 /// EXA-13: what to know before an Actual export is saved. Everything the core
-/// stores is in the file, so these lines say what Actual won't show, what goes
-/// along to whoever gets the file, and what never left this Mac. The core
-/// can't see statement pages, so the app says whether there are any. Like the
-/// lists above, no word agrees with the number of things named.
-pub fn actual_export_review(data: &BudgetData, has_statement_pages: bool) -> Vec<Loss> {
+/// stores is in the file, so these lines say what Actual won't show or shows
+/// another way, what goes along to whoever gets the file, and what never left
+/// this Mac. Like the lists above, no word agrees with the number of things named.
+pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec<Loss> {
 	let unseen = unseen_in_actual(data);
-	let shared = worth_knowing(data);
+	let shared = worth_knowing(data, outside.can_revert);
 	let mut lines = Vec::new();
 	if !unseen.is_empty() {
 		lines.push(Loss::new(
 			LossKind::NotShownInActual,
 			unseen.len(),
 			format!(
-				"Actual has no place to show {}. All of it stays in the file and comes back when you import it into Veritas.",
+				"Actual won't show {}. All of it stays in the file and comes back when you import it into Veritas.",
 				joined(&unseen)
 			),
+		));
+	}
+	if let Some(words) = counted_as_spending(data) {
+		lines.push(Loss::new(LossKind::ReadsDifferentlyInActual, 1, words));
+	}
+	let paused = paused(data);
+	if paused > 0 {
+		lines.push(Loss::new(
+			LossKind::ReadsDifferentlyInActual,
+			paused,
+			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
 		));
 	}
 	if !shared.is_empty() {
@@ -448,11 +519,11 @@ pub fn actual_export_review(data: &BudgetData, has_statement_pages: bool) -> Vec
 			),
 		));
 	}
-	if has_statement_pages {
+	if outside.has_statement_pages {
 		lines.push(Loss::new(
 			LossKind::StaysOnThisMac,
 			1,
-			"Your statement packets and Veritas settings stay on this Mac and aren't in the file.",
+			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
 		));
 	}
 	lines

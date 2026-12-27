@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use veritas_domain::*;
 use veritas_providers::{
-	CsvExport, ExportOptions, ExportProvider, ExportScope, LossKind, OfxExport, UtcInstant,
-	YnabCsvExport, actual_export_review,
+	CsvExport, ExportOptions, ExportProvider, ExportScope, LossKind, OfxExport, OutsideTheBudget,
+	UtcInstant, YnabCsvExport, actual_export_review,
 };
 
 fn budget() -> BudgetData {
@@ -147,7 +147,11 @@ fn everywhere(data: &BudgetData) -> [Option<String>; 3] {
 }
 
 fn review(data: &BudgetData) -> Vec<String> {
-	actual_export_review(data, false)
+	reviewed(data, OutsideTheBudget::default())
+}
+
+fn reviewed(data: &BudgetData, outside: OutsideTheBudget) -> Vec<String> {
+	actual_export_review(data, outside)
 		.into_iter()
 		.map(|loss| loss.message)
 		.collect()
@@ -460,9 +464,53 @@ fn what_belongs_to_a_hidden_envelope_or_closed_account_is_named_all_the_same() {
 }
 
 #[test]
-fn a_target_alone_is_not_something_actual_cannot_show() {
-	assert_eq!(review(&with(LEFT_OUT[2].1)), Vec::<String>::new());
+fn a_target_is_named_until_actual_has_it() {
+	let plain = with(LEFT_OUT[2].1);
+	let [line] = review(&plain).try_into().unwrap();
+	assert!(line.contains("goal targets."), "{line}");
+
+	let mut noted = plain.clone();
+	noted.notes.insert(
+		"trip".to_owned(),
+		Some("For June\n #goal 500.00".to_owned()),
+	);
+	assert_eq!(review(&noted), Vec::<String>::new());
+
+	let mut in_a_month = plain.clone();
+	shown_in_actual(&mut in_a_month, "trip");
+	assert_eq!(review(&in_a_month), Vec::<String>::new());
+
+	let mut elsewhere = plain.clone();
+	shown_in_actual(&mut elsewhere, "c");
+	elsewhere
+		.notes
+		.insert("trip".to_owned(), Some("Our goal is June".to_owned()));
+	assert_eq!(review(&elsewhere), review(&plain));
+
+	let mut closed = plain;
+	closed.goals.get_mut(&GoalId::new("goal")).unwrap().status = GoalStatus::Closed;
+	assert_eq!(review(&closed), Vec::<String>::new());
+}
+
+fn shown_in_actual(data: &mut BudgetData, category: &str) {
+	let month = YearMonth::parse("2026-10").unwrap();
+	data.budget_cells.insert(
+		(month, CategoryId::new(category)),
+		BudgetCell {
+			month,
+			category: CategoryId::new(category),
+			budgeted: Money::ZERO,
+			carryover: false,
+			goal: Some(Money::from_minor(50_000)),
+			long_goal: true,
+		},
+	);
+}
+
+#[test]
+fn a_goal_reached_is_history() {
 	let reached = with(|d| {
+		shown_in_actual(d, "trip");
 		d.goals.insert(
 			GoalId::new("goal"),
 			Goal {
@@ -474,6 +522,83 @@ fn a_target_alone_is_not_something_actual_cannot_show() {
 	});
 	let [line] = review(&reached).try_into().unwrap();
 	assert!(line.contains("goal history"), "{line}");
+}
+
+#[test]
+fn savings_and_debt_paydown_are_spending_in_actual() {
+	let kinds = |kinds: &[(&str, CategoryKind)]| {
+		review(&with(|d| {
+			for (id, kind) in kinds {
+				d.category_meta
+					.insert(CategoryId::new(*id), category_meta(Some(*kind), None));
+			}
+		}))
+		.into_iter()
+		.nth(1)
+		.unwrap()
+	};
+	assert!(kinds(&[("c", CategoryKind::Savings)]).contains("through a savings envelope"));
+	assert!(
+		kinds(&[("c", CategoryKind::DebtPrincipal)]).contains("through a debt paydown envelope")
+	);
+	assert!(
+		kinds(&[
+			("c", CategoryKind::Savings),
+			("trip", CategoryKind::DebtPrincipal)
+		])
+		.contains("through a savings or debt paydown envelope")
+	);
+}
+
+#[test]
+fn only_a_paused_bill_reads_as_completed_in_actual() {
+	let bill = |paused: bool, completed: bool, tombstone: bool| {
+		review(&with(|d| {
+			d.schedules.insert(
+				ScheduleId::new("rent"),
+				Schedule {
+					completed,
+					..schedule(tombstone)
+				},
+			);
+			d.schedule_meta.insert(
+				ScheduleId::new("rent"),
+				ScheduleMeta {
+					paused,
+					..Default::default()
+				},
+			);
+		}))
+	};
+	let [line] = bill(true, true, false).try_into().unwrap();
+	assert!(line.contains("paused as completed"), "{line}");
+	for said_nothing in [
+		bill(false, true, false),
+		bill(true, false, false),
+		bill(true, true, true),
+	] {
+		assert_eq!(said_nothing, Vec::<String>::new());
+	}
+}
+
+#[test]
+fn revert_upgrade_is_named_only_when_it_is_offered() {
+	let upgraded = with(|d| {
+		d.migration_applied.insert(
+			"goal:trip".to_owned(),
+			MigrationApplied {
+				key: "goal:trip".to_owned(),
+				prior: "{}".to_owned(),
+			},
+		);
+	});
+	assert_eq!(review(&upgraded), Vec::<String>::new());
+	let offered = OutsideTheBudget {
+		can_revert: true,
+		..Default::default()
+	};
+	let [line] = reviewed(&upgraded, offered).try_into().unwrap();
+	assert!(line.contains("Revert Upgrade"), "{line}");
 }
 
 #[test]
@@ -570,11 +695,23 @@ fn full() -> BudgetData {
 			.insert(SettingKey::EntityName, "The Example Household".to_owned());
 		d.settings
 			.insert(SettingKey::CsvMappings, r#"[{"name":"Bank"}]"#.to_owned());
-		d.migration_applied.insert(
-			"k".to_owned(),
-			MigrationApplied {
-				key: "k".to_owned(),
-				prior: "{}".to_owned(),
+		d.category_meta.insert(
+			CategoryId::new("trip"),
+			category_meta(Some(CategoryKind::DebtPrincipal), None),
+		);
+		d.schedules.insert(
+			ScheduleId::new("gym"),
+			Schedule {
+				id: ScheduleId::new("gym"),
+				completed: true,
+				..schedule(false)
+			},
+		);
+		d.schedule_meta.insert(
+			ScheduleId::new("gym"),
+			ScheduleMeta {
+				paused: true,
+				..Default::default()
 			},
 		);
 	})
@@ -593,14 +730,19 @@ fn a_full_list_reads_as_sentences() {
 	);
 	assert!(ofx.unwrap().starts_with("An OFX export leaves out rules,"));
 	assert_eq!(
-		actual_export_review(&full(), true)
-			.into_iter()
-			.map(|loss| loss.message)
-			.collect::<Vec<_>>(),
+		reviewed(
+			&full(),
+			OutsideTheBudget {
+				has_statement_pages: true,
+				can_revert: true,
+			}
+		),
 		[
-			"Actual has no place to show goal dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
+			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
-			"Your statement packets and Veritas settings stay on this Mac and aren't in the file.",
+			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
 		]
 	);
 }
@@ -621,7 +763,11 @@ fn one_thing_reads_as_a_sentence_too() {
 
 #[test]
 fn statement_pages_are_said_to_stay_only_when_there_are_some() {
-	let lines = actual_export_review(&budget(), true);
+	let outside = OutsideTheBudget {
+		has_statement_pages: true,
+		..Default::default()
+	};
+	let lines = actual_export_review(&budget(), outside);
 	assert_eq!(
 		lines.iter().map(|loss| loss.kind).collect::<Vec<_>>(),
 		[LossKind::StaysOnThisMac]
@@ -806,7 +952,12 @@ fn the_actual_review_is_as_complete_as_the_audit_says() {
 	let audit = repo_file("docs/export-audit.md");
 	let promised = promised(&audit);
 	for (table, fill) in ACTUAL_TABLES {
-		let lines = review(&with(fill));
+		let data = with(fill);
+		let outside = OutsideTheBudget {
+			can_revert: !data.migration_applied.is_empty(),
+			..Default::default()
+		};
+		let lines = reviewed(&data, outside);
 		assert_eq!(
 			!lines.is_empty(),
 			promised.contains(table),
