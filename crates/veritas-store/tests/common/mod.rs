@@ -493,6 +493,9 @@ pub fn every_map() -> BudgetData {
 			fingerprint: "abc".to_owned(),
 		},
 	);
+	data.statement_packets
+		.insert(2027, r#"{"pages":[]}"#.to_owned());
+	data.pins.insert("goal:goal-1".to_owned(), 2);
 	data.report_cards.insert(
 		ReportCardId::new("card-1"),
 		ReportCard {

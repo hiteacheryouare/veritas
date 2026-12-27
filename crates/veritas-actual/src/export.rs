@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{AuditReport, Store};
 use veritas_domain::CoreError;
+use veritas_store::{OriginFile, WorkingCopy};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -72,6 +73,29 @@ pub(crate) fn partial_path(to: &Path) -> Result<PathBuf, CoreError> {
 		std::process::id(),
 		NEXT_PARTIAL.fetch_add(1, Ordering::Relaxed)
 	)))
+}
+
+/// The Actual file the budget was imported from, as a zip of the database and
+/// metadata that arrived. `None` for a budget made in Veritas.
+pub fn origin_zip(working_copy: &WorkingCopy) -> Result<Option<Vec<u8>>, CoreError> {
+	let Some(db) = working_copy.origin(OriginFile::Db)? else {
+		return Ok(None);
+	};
+	let metadata = working_copy
+		.origin(OriginFile::Metadata)?
+		.unwrap_or_default();
+	let mut zip = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+	let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+	let failed = |error: String| CoreError::Internal(format!("the original file: {error}"));
+	for (name, bytes) in [("db.sqlite", &db), ("metadata.json", &metadata)] {
+		zip.start_file(name, options)
+			.map_err(|error| failed(error.to_string()))?;
+		zip.write_all(bytes)
+			.map_err(|error| failed(error.to_string()))?;
+	}
+	zip.finish()
+		.map(|written| Some(written.into_inner()))
+		.map_err(|error| failed(error.to_string()))
 }
 
 pub(crate) fn write_zip(path: &Path, db_path: &Path, metadata: &[u8]) -> Result<(), CoreError> {

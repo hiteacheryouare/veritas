@@ -39,10 +39,17 @@ fn exported() -> (Books, PathBuf) {
 }
 
 fn back(zip: &Path) -> Books {
+	back_on(TODAY, zip)
+}
+
+pub fn back_on(today: &str, zip: &Path) -> Books {
 	let root = TempDir::new("wallet-back");
 	let session =
-		Session::import_actual_zip(zip, &root.path().join("budget"), options(TODAY)).unwrap();
+		Session::import_actual_zip(zip, &root.path().join("budget"), options(today)).unwrap();
 	let mut books = Books { session, root };
+	if books.session.read_only().is_some() {
+		return books;
+	}
 	// Every import offers the upgrade sheet, which isn't about cards.
 	books.write(|_| {
 		Ok(vec![Row::Setting(Setting {
@@ -83,7 +90,7 @@ fn a_budget_comes_back_from_actuals_format_with_its_cards() {
 
 /// `None` when the oracle isn't installed, which is a failure when
 /// `VERITAS_REQUIRE_ORACLE` is set.
-fn oracle(args: &[&OsStr]) -> Option<Vec<u8>> {
+pub fn oracle(args: &[&OsStr]) -> Option<Vec<u8>> {
 	let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/actual-oracle");
 	if !tool.join("node_modules").exists() {
 		assert!(
@@ -205,7 +212,7 @@ fn edits_made_in_actual_come_back_without_moving_budget() {
 /// EXP-6.4: a purchase split in Actual has no line of its own any more, so
 /// its record goes, and deleting what is left moves nothing.
 #[test]
-fn a_purchase_split_in_actual_loses_its_record_and_is_listed() {
+fn a_purchase_split_in_actual_loses_its_record() {
 	let (books, zip) = exported();
 	let scratch = TempDir::new("wallet-split");
 	let (ops, edited) = (
@@ -231,13 +238,7 @@ fn a_purchase_split_in_actual_loses_its_record_and_is_listed() {
 	}
 	let mut returned = back(&edited);
 	assert_eq!(returned.row("5").split, SplitRole::Parent);
-	let dropped: Vec<_> = returned
-		.session
-		.dropped_set_asides()
-		.iter()
-		.map(|record| (record.transaction.as_str(), record.amount.minor()))
-		.collect();
-	assert_eq!(dropped, [("5", -4_000)]);
+	assert_eq!(returned.recorded("5"), None);
 	assert_eq!(returned.data().budget_cells, books.data().budget_cells);
 	returned.delete("5");
 	assert_eq!(returned.data().budget_cells, books.data().budget_cells);

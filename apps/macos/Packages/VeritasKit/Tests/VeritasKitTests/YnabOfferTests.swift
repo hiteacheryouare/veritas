@@ -8,6 +8,7 @@ import VeritasKit
 @MainActor
 struct YnabOfferTests {
 	let library = OnboardingLibrary()
+	let folder = TestFolder("onboarding")
 	let workspace: WorkspaceModel
 	let defaults: UserDefaults
 
@@ -16,7 +17,7 @@ struct YnabOfferTests {
 		defaults.set(ExperienceLevel.some.rawValue, forKey: ExperienceLevel.storageKey)
 		let settings = InMemoryBudgetSettings()
 		try? settings.rememberBackupFolder(URL(filePath: "/backups"))
-		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults))
+		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults), panels: folder.panels)
 	}
 
 	private static let pair = CsvTransferPair(

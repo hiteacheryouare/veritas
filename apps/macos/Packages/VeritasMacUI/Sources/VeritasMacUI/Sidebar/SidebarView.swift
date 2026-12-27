@@ -403,16 +403,16 @@ private struct PinnedRows: View {
 						PinMenuButton(model: model, pin: item.pin)
 						Divider()
 						Button("Move Up") { model.movePin(item.pin, by: -1, among: items.map(\.pin)) }
-							.disabled(item.id == items.first?.id)
+							.disabled(item.id == items.first?.id || model.readOnly != nil)
 						Button("Move Down") { model.movePin(item.pin, by: 1, among: items.map(\.pin)) }
-							.disabled(item.id == items.last?.id)
+							.disabled(item.id == items.last?.id || model.readOnly != nil)
 					}
 			}
-			.onMove { source, destination in
+			.onMove(perform: model.readOnly == nil ? { source, destination in
 				var order = items.map(\.pin)
 				order.move(fromOffsets: source, toOffset: destination)
 				model.reorderPins(order)
-			}
+			} : nil)
 		} header: {
 			Text("Pinned")
 				.accessibilityIdentifier("sidebar.pinned")
@@ -461,6 +461,7 @@ struct PinMenuButton: View {
 		Button(isPinned ? "Unpin" : "Pin to Sidebar") {
 			model.togglePin(pin)
 		}
+		.disabled(model.readOnly != nil)
 		.accessibilityIdentifier(isPinned ? "unpin" : "pin")
 	}
 }

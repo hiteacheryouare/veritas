@@ -15,9 +15,7 @@ pub use amount_field::{
 	commit_amount, currency_text, currency_text_at, edit_text, js_round, other_format_hint,
 	register_edit_text, single_operator_rule,
 };
-pub use arithmetic::{
-	NumberFormat, currency_to_amount, eval_arithmetic, eval_expression, is_currency_symbol,
-};
+pub use arithmetic::{NumberFormat, currency_to_amount, eval_arithmetic, eval_expression};
 pub use budget_edits::{
 	AverageSpan, BudgetEditor, BudgetWrites, CellWrite, Envelope, GoalColumns, HoldPlan,
 };

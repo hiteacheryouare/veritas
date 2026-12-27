@@ -163,15 +163,25 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// Takes the file out of the Trash, back to where it was, and saves it there.
 	func putBackDocument() async throws
 
+	/// The last save, as the budget closed, may have been the one that found another version of the file.
+	var closedInConflict: Bool { get }
+
 	func overview() async throws -> BudgetOverview
 	func undo() async throws
 	func redo() async throws
+	/// The same, saying which step it took.
+	func undoStep() async throws -> String?
+	func redoStep() async throws -> String?
 	/// Collects the background integrity check and takes the hourly snapshot when one is due.
 	func maintain() async throws
 	/// The core snapshots, audits and writes the zip. Findings that don't stop the export come back.
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding]
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding]
 	/// EXA-13: what to show before that zip is saved, or nothing.
-	func actualExportReview(hasStatementPages: Bool) async throws -> [String]
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview
+	/// The statement packets and sidebar pins kept in the budget.
+	func packetsAndPins() async throws -> PacketsAndPins
+	/// EXP-6: what Actual changed in the file this budget was just imported from.
+	var actualEdits: [ActualEdit] { get }
 	/// D86: what importing one statement of a bank file into an account would
 	/// do. Writes nothing; `Command.importTransactions` applies it.
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview
@@ -510,10 +520,9 @@ public protocol BudgetLibrary: Sendable {
 	func currencies() async throws -> [CurrencyOption]
 	/// Reads an amount the way every amount field does, arithmetic included.
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64
-	/// Moves the file to the Trash, where it can be put back, and removes this
-	/// Mac's working copy of it. The answer is where its settings on this Mac
-	/// were kept, for the caller to forget.
-	func trashBudget(document: URL) async throws -> [URL]
+	/// Moves the file to the Trash, where it can be put back, forgets its
+	/// settings on this Mac and removes the working copy of it.
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws
 	/// What a YNAB export would become, under the choices so far. There is no budget yet, so this isn't a session call.
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview
 	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession
@@ -601,7 +610,7 @@ public extension BudgetLibrary {
 	}
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
-	func trashBudget(document: URL) async throws -> [URL] {
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
 		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
 	}
 
@@ -635,7 +644,26 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
-	func actualExportReview(hasStatementPages: Bool) async throws -> [String] { [] }
+	var closedInConflict: Bool { false }
+
+	func undoStep() async throws -> String? {
+		try await undo()
+		return nil
+	}
+
+	func redoStep() async throws -> String? {
+		try await redo()
+		return nil
+	}
+
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
+		ActualExportReview(withNoteLines: [], withoutNoteLines: [], hasNoteLines: false)
+	}
+
+	var actualEdits: [ActualEdit] { [] }
+
+	func packetsAndPins() async throws -> PacketsAndPins { PacketsAndPins() }
+
 	func retrySave() async {}
 	func putBackDocument() async throws {}
 

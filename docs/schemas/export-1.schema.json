@@ -1869,6 +1869,44 @@
             "additionalProperties": false
           }
         },
+        "statement_packets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "year": {
+                "type": "integer"
+              },
+              "content": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "year",
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pin": {
+                "type": "string"
+              },
+              "position": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pin",
+              "position"
+            ],
+            "additionalProperties": false
+          }
+        },
         "report_cards": {
           "type": "array",
           "items": {
@@ -2000,6 +2038,74 @@
               "previous_value",
               "release",
               "created_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "ai_proposals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "paste",
+                  "file",
+                  "bridge"
+                ]
+              },
+              "received_at": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "received_at",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "ai_decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "object",
+                "properties": {
+                  "proposal": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "change": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "proposal",
+                  "change"
+                ],
+                "additionalProperties": false
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "approved",
+                  "rejected"
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "decision"
             ],
             "additionalProperties": false
           }

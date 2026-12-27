@@ -19,6 +19,7 @@ mod custom_reports;
 mod dashboards;
 mod documents;
 mod forecast;
+mod from_actual;
 mod goals;
 mod identity;
 mod imports;
@@ -27,6 +28,7 @@ mod money;
 mod monte_carlo;
 mod off_budget_flip;
 mod own_cards;
+mod packets;
 mod paycheck_bill;
 mod proposals;
 mod records;
@@ -125,6 +127,7 @@ pub use forecast::{
 	LoanForecast, ScenarioCadence, ScenarioChange, ScenarioEventItem, ScenarioSummary,
 	UnforecastItem,
 };
+pub use from_actual::{ActualEdit, ActualExportOptions, ActualExportReview};
 pub use goals::{GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
 pub use identity::{
 	AccountIdentityPick, AccountIdentityShown, AccountIdentityView, BankLogoKind, BankLogoView,
@@ -166,6 +169,7 @@ pub use own_cards::{
 	CardLoan, CardPeriod, CardUncounted, DebtPaydownCard, EnvelopeSorting, GoalsProgressCard,
 	MoneyWentCard, NetProfitCard,
 };
+pub use packets::StatementPacketText;
 pub use paycheck_bill::{DepositCadence, PaycheckDates, paycheck_dates};
 pub use proposals::{
 	BridgeIngest, ProposalApproval, ProposalCard, ProposalCardStatus, ProposalChangeState,
@@ -209,8 +213,8 @@ pub use wallet::{
 	CardChoices, CardDetailEdit, CardDetailField, CardDetails, CardDetailsError, CardEdit,
 	CardEffect, CardEffects, CardExpiryState, CardFee, CardKind, CardLoad, CardLoadSource,
 	CardLook, CardPayee, CardPrint, CardPurchase, CardPutAway, CardReload, CardSetAside,
-	DroppedSetAside, GiftCardsEnvelope, NewCard, PaidAnotherWay, RemovedFace, SavedCardDetail,
-	WalletCard, WalletCardAccount, WalletCommand, WalletEnvelope, WalletPage,
+	GiftCardsEnvelope, NewCard, PaidAnotherWay, RemovedFace, SavedCardDetail, WalletCard,
+	WalletCardAccount, WalletCommand, WalletEnvelope, WalletPage,
 };
 pub use withholding::{WithholdingOffer, WithholdingRow};
 pub use wrapped::{

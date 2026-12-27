@@ -504,4 +504,12 @@ mod tests {
 		assert_eq!(Bucket::parse(EXCLUDE), None);
 		assert_eq!(Bucket::parse("deductible"), None);
 	}
+
+	#[test]
+	fn every_bucket_has_a_name() {
+		assert_eq!(
+			BUCKETS.map(Bucket::id),
+			veritas_domain::TAX_BUCKETS.map(|(id, _)| id)
+		);
+	}
 }

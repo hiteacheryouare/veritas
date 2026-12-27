@@ -7,9 +7,8 @@ use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
-	BudgetData, BudgetType, CardField, CardId, CardMove, CardVault, CivilDate, CoreError,
-	EntityRef, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey,
-	Store,
+	BudgetData, BudgetType, CardField, CardId, CardVault, CivilDate, CoreError, EntityRef,
+	NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey, Store,
 };
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
@@ -26,10 +25,12 @@ use crate::bus::{
 };
 use crate::cancel::CancelToken;
 use crate::classification::{ClassificationCache, ClassificationWhenAsked};
+use crate::from_actual::{ActualEdit, FromActual};
 use crate::fsio::{
 	io_error, reserve_partial, sweep_stale_folders, sweep_stale_partials, sync_dir, sync_folder,
 };
 use crate::lock::{Access, WriterLock, acquire};
+use crate::native::ActualExportChoices;
 use crate::overview::{Overview, account_groups};
 use crate::retention::RetentionPolicy;
 use crate::sheet::SheetCache;
@@ -38,7 +39,7 @@ use crate::snapshot::{
 	take_snapshot,
 };
 use crate::undo_name::UndoName;
-use crate::wallet::{self, CardEffects, OpenKey, Origin};
+use crate::wallet::{self, CardEffects, CardRowEdit, OpenKey, Origin};
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -62,6 +63,12 @@ pub trait Backend: Store + Sized {
 	fn needs_migration(_db: &Path) -> Result<bool, CoreError> {
 		Ok(false)
 	}
+
+	/// Whether the budget at `db` is from a Veritas that kept statement
+	/// packets and pins in it.
+	fn holds_packets_and_pins(_db: &Path) -> Result<bool, CoreError> {
+		Ok(true)
+	}
 	/// What `PRAGMA quick_check` reports, fast enough to run while opening.
 	/// Empty means the file looks sound.
 	fn quick_problems(&self) -> Result<Vec<String>, CoreError>;
@@ -82,7 +89,17 @@ pub trait Backend: Store + Sized {
 		snapshot: Option<&Path>,
 		metadata: &Path,
 		to: &Path,
+		choices: &ActualExportChoices,
 	) -> Result<ExportOutcome, CoreError>;
+	/// The Actual file the budget came from, as a zip, for a JSON export.
+	fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
+		Ok(None)
+	}
+	/// The notes whose `Veritas:` line the person edited or deleted in Actual,
+	/// so an export leaves them alone.
+	fn declined_note_lines(&self) -> Result<BTreeSet<String>, CoreError> {
+		Ok(BTreeSet::new())
+	}
 	/// Builds a complete new budget (db.sqlite and metadata.json) in `dir`,
 	/// which exists and is empty. The session builds in a hidden folder and
 	/// renames it into place, so this needn't be atomic itself.
@@ -90,13 +107,8 @@ pub trait Backend: Store + Sized {
 	/// Builds a budget from an Actual export in `dir`, which doesn't exist
 	/// yet, the same way. The zip is only read. A copy SQLite finds damaged
 	/// is `AuditFailed`.
-	/// Returns the set-asides whose card row Actual deleted or moved
-	/// (EXP-6.4).
-	fn import_actual_zip(
-		zip: &Path,
-		dir: &Path,
-		today: CivilDate,
-	) -> Result<Vec<CardMove>, CoreError>;
+	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate)
+	-> Result<FromActual, CoreError>;
 	/// Replays what a killed writer left in the journal, without switching the
 	/// file's journal mode. Only called while holding the writer lock.
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError>;
@@ -161,6 +173,9 @@ pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 pub struct SessionOptions {
 	pub retention: RetentionPolicy,
 	pub clock: Clock,
+	/// The person's own date. `None` is the clock's UTC date, which is already
+	/// tomorrow on an American evening.
+	pub today: Option<CivilDate>,
 	/// A reason the person chose to open the budget read-only. The session
 	/// takes no writer lock, takes no snapshot and refuses every write with
 	/// this reason, unless the file has a stronger one of its own.
@@ -176,9 +191,17 @@ impl Default for SessionOptions {
 		SessionOptions {
 			retention: RetentionPolicy::default(),
 			clock: Arc::new(|| DateTime::<Utc>::from(SystemTime::now())),
+			today: None,
 			forced_read_only: None,
 			before_lock_retry: None,
 		}
+	}
+}
+
+impl SessionOptions {
+	fn today(&self) -> CivilDate {
+		self.today
+			.unwrap_or_else(|| CivilDate::from((self.clock)().date_naive()))
 	}
 }
 
@@ -214,12 +237,12 @@ pub struct Session<B: Backend> {
 	/// The local date the shell last read the budget as of. It decides the
 	/// months the envelope sheet covers.
 	today: CivilDate,
+	from_actual: FromActual,
 	card_effects: CardEffects,
 	pub(crate) card_key: Option<OpenKey>,
 	/// How often the numbers have been locked, for a password check that was
 	/// running at the time.
 	pub(crate) card_locks: u64,
-	dropped_set_asides: Vec<CardMove>,
 	/// Erased card details may still be in the write-ahead log.
 	log_holds_erased: bool,
 }
@@ -259,7 +282,7 @@ impl<B: Backend> Session<B> {
 			&options.clock,
 		)
 		.map_err(|(error, _)| error)?;
-		let today = CivilDate::from((options.clock)().date_naive());
+		let today = options.today();
 		Ok(Session {
 			dir: dir.to_path_buf(),
 			db,
@@ -282,10 +305,10 @@ impl<B: Backend> Session<B> {
 			register: None,
 			classification: ClassificationCache::default(),
 			today,
+			from_actual: FromActual::default(),
 			card_effects: CardEffects::default(),
 			card_key: None,
 			card_locks: 0,
-			dropped_set_asides: Vec::new(),
 			log_holds_erased: false,
 		})
 	}
@@ -342,7 +365,7 @@ impl<B: Backend> Session<B> {
 			account.opening_balance()?;
 			account.loan = crate::accounts::loan_terms_for(account)?;
 		}
-		let today = CivilDate::from((options.clock)().date_naive());
+		let today = options.today();
 		build_aside(budget_dir, "creating", cancel, |inner| {
 			std::fs::create_dir(inner).map_err(io_error("create", inner))?;
 			B::create(inner, &trimmed, today)
@@ -368,14 +391,14 @@ impl<B: Backend> Session<B> {
 		options: SessionOptions,
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
-		let today = CivilDate::from((options.clock)().date_naive());
-		let mut dropped_set_asides = Vec::new();
+		let today = options.today();
+		let mut from_actual = FromActual::default();
 		build_aside(budget_dir, "importing", cancel, |inner| {
-			dropped_set_asides = B::import_actual_zip(zip, inner, today)?;
+			from_actual = B::import_actual_zip(zip, inner, today)?;
 			Ok(())
 		})?;
 		let mut session = Session::open_unchecked(budget_dir, options)?;
-		session.dropped_set_asides = dropped_set_asides;
+		session.from_actual = from_actual;
 		// R-REL-3: the budget as it arrived from Actual, before any edit. The
 		// open check starts after it, so the open snapshot is always newer and
 		// retention never counts it as replaced by this one.
@@ -397,13 +420,25 @@ impl<B: Backend> Session<B> {
 		Ok(session)
 	}
 
-	/// The set-asides the import that made this budget dropped, because their
-	/// card row was deleted, split or moved off its card in Actual. One line
-	/// each in the import summary (EXP-6.4).
-	pub fn dropped_set_asides(&self) -> &[CardMove] {
-		&self.dropped_set_asides
+	/// What Actual changed in the file this session imported (EXP-6). Empty
+	/// for a budget that was only opened.
+	pub fn actual_edits(&self) -> &[ActualEdit] {
+		&self.from_actual.edits
 	}
 
+	/// The budget to move by hand for card rows deleted, split or moved in the
+	/// file this session imported. One line each in the summary (EXP-6.4).
+	pub fn card_rows_edited_in_actual(&self) -> &[CardRowEdit] {
+		&self.from_actual.card_rows
+	}
+
+	pub fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
+		self.bus()?.store().actual_origin()
+	}
+
+	pub fn declined_note_lines(&self) -> Result<BTreeSet<String>, CoreError> {
+		self.bus()?.store().declined_note_lines()
+	}
 	pub fn dir(&self) -> &Path {
 		&self.dir
 	}
@@ -550,8 +585,11 @@ impl<B: Backend> Session<B> {
 		}
 		let clears_schedule_run = command.clears_schedule_run(self.data()?, self.today);
 		let undo = match undo {
-			Undo::Step(_) => Undo::Step(command.undo_name(self.data()?)),
 			Undo::Outside => Undo::Outside,
+			_ => match command.undo_name(self.data()?) {
+				Some(name) if command.continues_last_step() => Undo::Continue(name),
+				name => Undo::Step(name),
+			},
 		};
 		let mut rows = if command.reads_sheet() {
 			let today = self.today;
@@ -565,7 +603,7 @@ impl<B: Backend> Session<B> {
 		};
 		let source = command.load_source();
 		let origin = match undo {
-			Undo::Step(_) => Origin::Person {
+			Undo::Step(_) | Undo::Continue(_) => Origin::Person {
 				source: source.as_ref(),
 			},
 			Undo::Outside => Origin::Schedule,
@@ -1035,7 +1073,7 @@ impl<B: Backend> Session<B> {
 	/// The shell's first screen: the budget's name and its accounts in the
 	/// sidebar groups (docs/finance/statements.md ST-9), balances as of today.
 	pub fn overview(&mut self) -> Result<Overview, CoreError> {
-		let today = CivilDate::from(self.now().date_naive());
+		let today = self.today;
 		let budget_name = self.budget_name()?;
 		self.with_classification(|data, classification| {
 			Ok(Overview {
@@ -1056,7 +1094,7 @@ impl<B: Backend> Session<B> {
 	/// invariant audit runs before anything is published: SQLite damage
 	/// refuses the export, and other findings come back with it.
 	pub fn export_actual_zip(&mut self, to: &Path) -> Result<AuditReport, CoreError> {
-		self.export_actual_zip_until(to, &CancelToken::default())
+		self.export_actual_zip_until(to, &ActualExportChoices::default(), &CancelToken::default())
 	}
 
 	/// `export_actual_zip`, written beside `to` and renamed over it only if
@@ -1064,6 +1102,7 @@ impl<B: Backend> Session<B> {
 	pub fn export_actual_zip_until(
 		&mut self,
 		to: &Path,
+		choices: &ActualExportChoices,
 		cancel: &CancelToken,
 	) -> Result<AuditReport, CoreError> {
 		self.poll();
@@ -1086,7 +1125,7 @@ impl<B: Backend> Session<B> {
 			.bus()
 			.and_then(|bus| {
 				bus.store()
-					.export_actual_zip(snapshot.as_deref(), &metadata, &aside)
+					.export_actual_zip(snapshot.as_deref(), &metadata, &aside, choices)
 			})
 			.and_then(|outcome| match outcome {
 				ExportOutcome::Exported(report) => Ok(report),
@@ -1249,12 +1288,18 @@ impl<B: Backend> Session<B> {
 	/// `lastScheduleRun` is cleared too: a snapshot holds only the database,
 	/// while Actual's backup brings back metadata.json with it, so restoring
 	/// to before today's run makes Actual's service run again on load
-	/// (`backups.ts` `loadBackup`).
+	/// (`backups.ts` `loadBackup`). A snapshot from before budgets held
+	/// statement packets and pins says nothing about them, so they stay.
 	pub fn restore(&mut self, snapshot_id: &str) -> Result<ChangeSet, CoreError> {
 		self.ensure_writer()?;
 		let snapshot = self.find_snapshot(snapshot_id)?;
 		self.settle_open_check(true);
 		let document = self.bus()?.store().document_header()?;
+		let packets_and_pins = if B::holds_packets_and_pins(&snapshot.path)? {
+			Vec::new()
+		} else {
+			crate::packets::rows(self.data()?)
+		};
 		let listeners = self.close_bus();
 		let restored = match &self.lock {
 			Some(lock) => restore_snapshot(
@@ -1272,6 +1317,8 @@ impl<B: Backend> Session<B> {
 		if let Some(document) = document {
 			self.bus_mut()?.store_mut().keep_document_row(&document)?;
 		}
+		self.bus_mut()?
+			.perform_rows_outside_undo(packets_and_pins)?;
 		self.write_schedule_run(None);
 		if safety.is_some() {
 			self.last_snapshot = Some(self.now());

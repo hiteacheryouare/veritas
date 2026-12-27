@@ -9,6 +9,7 @@ mod csv_export;
 pub mod csv_import;
 mod error;
 mod export_common;
+mod in_actual;
 mod json;
 mod ofx;
 mod ofx_export;
@@ -28,10 +29,11 @@ pub use amount::{
 	AmountError, DecimalMark, MAX_MINOR, parse_amount, parse_amount_strict, parse_csv_amount,
 	parse_csv_parts, parse_exact,
 };
-pub use contents::{OutsideTheBudget, actual_export_review};
+pub use contents::{NoteLines, OutsideTheBudget, actual_export_review};
 pub use csv_export::CsvExport;
 pub use error::ImportError;
 pub use export_common::UtcInstant;
+pub use in_actual::{ScheduleNames, note_lines, schedule_names};
 pub use json::{EXPORT_VERSION, JsonExport, JsonImport};
 pub use ofx::{OfxImport, StatementValue, budget_currency_check, investment_value};
 pub use ofx_export::OfxExport;
@@ -55,7 +57,7 @@ pub use ynab_export::{PlanFigure, YnabCsvExport};
 pub struct ProviderId(pub &'static str);
 
 impl ProviderId {
-	pub const OFX: ProviderId = ProviderId("ofx");
+	pub const OFX: ProviderId = ProviderId(veritas_domain::ImportSource::OFX);
 	pub const QIF: ProviderId = ProviderId("qif");
 	pub const VERITAS_JSON: ProviderId = ProviderId("veritas-json");
 	pub const CSV: ProviderId = ProviderId("csv");

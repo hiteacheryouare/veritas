@@ -88,10 +88,10 @@ struct StatementPacketTests {
 		var packet = StatementPacket.standard()
 		packet.addPreface()
 		settings.setStatementPacket(packet, for: one, year: 2026)
-		#expect(settings.statementPacket(for: one, year: 2026) == packet)
-		#expect(settings.statementPacket(for: one, year: 2025) == nil)
-		#expect(settings.statementPacket(for: two, year: 2026) == nil)
+		#expect(settings.statementPackets(for: one)[2026] == packet)
+		#expect(settings.statementPackets(for: one)[2025] == nil)
+		#expect(settings.statementPackets(for: two)[2026] == nil)
 		settings.setStatementPacket(nil, for: one, year: 2026)
-		#expect(settings.statementPacket(for: one, year: 2026) == nil)
+		#expect(settings.statementPackets(for: one)[2026] == nil)
 	}
 }

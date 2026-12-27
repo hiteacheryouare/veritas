@@ -39,6 +39,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 8 | Adds `image` and `filed_as` to `bills` (D93) |
 | 9 | Adds `report_cards` (D93) |
 | 10 | Adds the Wallet: `cards`, `card_moves`, `card_secrets` and `card_vault` (D94) |
+| 11 | Adds `statement_packets` and `budget_pins`, which each Mac used to keep for itself |
 
 ## The document record
 
@@ -355,6 +356,20 @@ What-if scenarios. `scenarios`: `id` (TEXT, key), `name`, `sort_order` (REAL), `
 ### `widget_overrides`
 
 `widget_id` (TEXT, key), `native_type`, `native_meta`, `fingerprint`.
+
+### `statement_packets`
+
+| Column | Type | What it holds |
+|---|---|---|
+| `year` | INTEGER, key | The statement year |
+| `content` | TEXT | The packet's pages, notes and order, as the app's own JSON. The core never reads it |
+
+### `budget_pins`
+
+| Column | Type | What it holds |
+|---|---|---|
+| `pin` | TEXT, key | `report:<report>`, `account:<id>` or `goal:<id>`. It stays when the thing it points at is deleted, in case that comes back |
+| `position` | INTEGER | Its place in the sidebar's list, from 0 |
 
 ### `report_cards`
 

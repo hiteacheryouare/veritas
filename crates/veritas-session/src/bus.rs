@@ -61,6 +61,12 @@ pub trait Command {
 	fn undo_name(&self, _data: &BudgetData) -> Option<UndoName> {
 		None
 	}
+
+	/// Whether this carries on the change before it, as text saved while a
+	/// person is still writing does, so the two undo as one step.
+	fn continues_last_step(&self) -> bool {
+		false
+	}
 }
 
 impl<F> Command for F
@@ -79,6 +85,9 @@ where
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Undo {
 	Step(Option<UndoName>),
+	/// Joins the step before it when that step has this name and changed the
+	/// same rows. Otherwise it's a step of its own.
+	Continue(UndoName),
 	Outside,
 }
 
@@ -363,16 +372,37 @@ impl<S: Store> CommandBus<S> {
 			return Ok(ChangeSet::default());
 		}
 		let changed = ChangeSet::of_commit(&commit).with_secrets(&secrets);
-		if let Undo::Step(name) = undo {
-			self.undo.push(Step {
-				name,
-				changes: commit.changes,
-				secrets,
-			});
-			self.redo.clear();
+		match undo {
+			Undo::Step(name) => self.push_step(name, commit.changes, secrets),
+			Undo::Continue(name) => match self.undo.last_mut() {
+				Some(last)
+					if last.name == Some(name)
+						&& ChangeSet::of(&last.changes) == ChangeSet::of(&commit.changes) =>
+				{
+					last.changes.extend(commit.changes);
+					last.secrets.extend(secrets);
+					self.redo.clear();
+				}
+				_ => self.push_step(Some(name), commit.changes, secrets),
+			},
+			Undo::Outside => {}
 		}
 		self.notify(&changed);
 		Ok(changed)
+	}
+
+	fn push_step(
+		&mut self,
+		name: Option<UndoName>,
+		changes: Vec<Change>,
+		secrets: Vec<SecretChange>,
+	) {
+		self.undo.push(Step {
+			name,
+			changes,
+			secrets,
+		});
+		self.redo.clear();
 	}
 
 	/// Writes rows as one transaction that is not an undo step, for settings

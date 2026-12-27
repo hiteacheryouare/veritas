@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, BudgetData, Money, SplitRole, Transaction, TransactionId, ValuationSource,
-	applies_to,
+	applies_to, tax_bucket_name,
 };
 
 use crate::load::Loaded;
@@ -228,24 +228,10 @@ fn valuations(data: &BudgetData, side_table: bool, findings: &mut Findings) {
 	}
 }
 
-/// The known tax buckets. `none` is only a tag override, never a category bucket.
-pub(crate) const TAX_BUCKETS: [&str; 10] = [
-	"w2_income",
-	"interest_income",
-	"business_income",
-	"business_expense",
-	"charitable",
-	"medical",
-	"education",
-	"hsa",
-	"retirement_contribution",
-	"taxes_withheld",
-];
-
 fn tax_buckets(data: &BudgetData, findings: &mut Findings) {
 	for (category, meta) in &data.category_meta {
 		if let Some(bucket) = &meta.tax_bucket
-			&& !TAX_BUCKETS.contains(&bucket.as_str())
+			&& tax_bucket_name(bucket).is_none()
 		{
 			findings.push(
 				Check::UnknownTaxBucket,
@@ -256,7 +242,7 @@ fn tax_buckets(data: &BudgetData, findings: &mut Findings) {
 		}
 	}
 	for (tag, bucket) in &data.tax_tags {
-		if bucket != "none" && !TAX_BUCKETS.contains(&bucket.as_str()) {
+		if bucket != "none" && tax_bucket_name(bucket).is_none() {
 			findings.push(
 				Check::UnknownTaxBucket,
 				"veritas_tax_tag",

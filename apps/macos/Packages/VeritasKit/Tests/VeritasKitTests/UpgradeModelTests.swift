@@ -9,7 +9,8 @@ import VeritasKit
 struct UpgradeModelTests {
 	@Test func anImportOffersTheSheetOnceAndRecordsItOutsideUndo() async {
 		let library = UpgradeLibrary()
-		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		let folder = TestFolder("window")
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: folder.panels)
 		await model.importActualZip(URL(filePath: "/tmp/actual.zip"))
 		#expect(model.upgradeOfferPending, "the offer waits for the window to show it, after the tour")
 		#expect(model.upgrade == nil)
@@ -464,7 +465,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 

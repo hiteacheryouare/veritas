@@ -217,6 +217,14 @@ fn edits(data: &BudgetData) -> Vec<Row> {
 			widget: WidgetId::new("widget-1"),
 			value: None,
 		}),
+		Row::StatementPacket(veritas_domain::StatementPacketRow {
+			year: 2027,
+			content: Some("{}".to_owned()),
+		}),
+		Row::Pin(veritas_domain::PinRow {
+			pin: "report:sankey".to_owned(),
+			position: Some(0),
+		}),
 		Row::ReportCard(ReportCardRow {
 			id: ReportCardId::new("card-1"),
 			value: None,

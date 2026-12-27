@@ -163,7 +163,7 @@ struct StatementPacketOnRealBudgetTests {
 		}
 	}
 
-	@Test func notesAreKeptPerYearOnThisMacAndNeverWrittenToTheBudget() async throws {
+	@Test func notesAreKeptPerYearInTheBudgetAndNotOnThisMac() async throws {
 		let suite = "veritas-packet-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
@@ -194,18 +194,9 @@ struct StatementPacketOnRealBudgetTests {
 			#expect(workspace.statementPacket(year: model.statementYear) == nil, "2025 has its own, empty packet")
 
 			await workspace.closeBudget()
-			let saved = try #require(BookmarkedBudgetSettings(defaults: defaults).statementPacket(for: directory, year: 2026), "kept after the budget closes")
-			#expect(saved == packetModel.packet, "the chart pages and notes survive the saved form")
-			let scratch = directory.deletingLastPathComponent().deletingLastPathComponent()
-			let files = try #require(FileManager.default.enumerator(at: scratch, includingPropertiesForKeys: [.isRegularFileKey]))
-				.compactMap { $0 as? URL }
-				.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-			#expect(files.contains { $0.lastPathComponent == "db.sqlite" && $0.pathComponents.dropLast(2).last == "WorkingCopies" }, "the scan covered the working copy")
-			#expect(files.contains { $0.pathExtension == "veritas" })
-			for file in files {
-				let bytes = try Data(contentsOf: file)
-				#expect(bytes.range(of: Data(marker.utf8)) == nil, "\(file.lastPathComponent) holds no packet text")
-			}
+			#expect(BookmarkedBudgetSettings(defaults: defaults).statementPackets(for: directory).isEmpty)
+			await workspace.reopen(document: directory)
+			#expect(workspace.statementPacket(year: 2026) == packetModel.packet, "the chart pages and notes come back from the file")
 		}
 	}
 

@@ -21,7 +21,7 @@ final class ImportFakeSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 	func perform(_ command: Command) async throws {
@@ -101,6 +101,17 @@ struct ImportTransactionsModelTests {
 		)
 		await model.load()
 		return (model, session, workspace)
+	}
+
+	@Test func aSheetLeftOpenPastMidnightReadsTheNewDay() async {
+		let session = ImportFakeSession(preview: preview([row(0, .new)]))
+		let workspace = WorkspaceModel(library: ImportFakeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let model = AppClock.$override.withValue(AppClock(day: "2027-03-10")) {
+			ImportTransactionsModel(workspace: workspace, file: Data("file".utf8), fileName: "january.ofx", accountID: "checking", accountName: "Checking")
+		}
+		await AppClock.$override.withValue(AppClock(day: "2027-03-11")) { await model.load() }
+		#expect(session.requests.map(\.today) == ["2027-03-11"])
 	}
 
 	@Test func newRowsAreAddedAndEverythingElseWaitsForAChoice() async {

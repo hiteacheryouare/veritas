@@ -228,7 +228,7 @@ fn a_card_reopened_in_actual_is_not_put_away() {
 }
 
 #[test]
-fn a_record_that_moved_nothing_goes_without_a_line() {
+fn a_record_that_moved_nothing_goes_too() {
 	let exported = exported("cards-nothing-moved");
 	let row = &exported.plain[0];
 	let back = exported.back(&format!(
@@ -238,7 +238,7 @@ fn a_record_that_moved_nothing_goes_without_a_line() {
 	));
 	assert!(!back.data.card_moves.contains_key(&row.id));
 	assert_eq!(back.data.card_moves.len(), 3);
-	assert_eq!(back.dropped_set_asides, []);
+	assert_eq!(back.dropped_set_asides.len(), 1);
 }
 
 #[test]

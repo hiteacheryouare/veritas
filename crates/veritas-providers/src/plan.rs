@@ -216,12 +216,16 @@ pub enum LossKind {
 	LeftOut,
 	/// EXA-13: in an Actual file, but only Veritas shows it.
 	NotShownInActual,
+	/// EXA-13: written into the notes of an Actual file for a person to read there.
+	AddedForActual,
 	/// EXA-13: in an Actual file, where it reads differently than in Veritas.
 	ReadsDifferentlyInActual,
 	/// EXA-13: in an Actual or JSON file, and worth knowing before sharing it.
 	GoesAlong,
 	/// EXA-13: kept by the app on this Mac, never in a file.
 	StaysOnThisMac,
+	/// The Veritas JSON file, until Veritas can open one.
+	CannotComeBack,
 	/// XL1 and XL8: what the format can't carry at all.
 	ExportCannotCarry,
 	/// XL2: a split written as its total.

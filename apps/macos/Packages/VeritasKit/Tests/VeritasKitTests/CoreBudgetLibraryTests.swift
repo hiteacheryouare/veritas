@@ -394,6 +394,24 @@ struct CoreBudgetLibraryTests {
 		#expect(library.workingCopies.all().isEmpty)
 	}
 
+	@Test func deletingForgetsTheSettingsWhileTheWorkingCopyIsStillThere() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles(trash: scratch.appending(path: "Trash", directoryHint: .isDirectory))
+		let library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac", clock: clock.save)
+		let settings = InMemoryBudgetSettings()
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		settings.setPins([.goal(id: "g")], for: file)
+		settings.setBackupSchedule(.weekly, for: file)
+		let left = Leftovers()
+		settings.onForget = { _ in left.workingCopies.append(library.workingCopies.all().count) }
+
+		try await library.trashBudget(document: file, settings: settings)
+		#expect(Set(left.workingCopies) == [1], "a crash here leaves no settings for the next Household")
+		#expect(library.workingCopies.all().isEmpty)
+		#expect(settings.pins(for: file).isEmpty && settings.backupSchedule(for: file) == .daily)
+	}
+
 	@Test func aFileInTheTrashIsntOpenedOrSavedTo() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
@@ -610,7 +628,7 @@ struct CoreBudgetLibraryTests {
 		let zip = smallZip.path(percentEncoded: false)
 		await #expect(throws: DocumentError.refused("We didn't save Small because the file you're importing is damaged. Export it again from the app it came from, then import the new file.")) {
 			_ = try await library.makeNew(at: file) { folder in
-				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, cancel: CancelToken())
+				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, today: "2026-11-18", cancel: CancelToken())
 				try imported.close()
 				try ActualDatabase.executeNative(URL(filePath: folder, directoryHint: .isDirectory), """
 					UPDATE accounts SET last_reconciled = NULL;
@@ -618,7 +636,7 @@ struct CoreBudgetLibraryTests {
 					UPDATE sqlite_schema SET sql = replace(sql, 'last_reconciled TEXT', 'last_reconciled TEXT NOT NULL') WHERE name = 'accounts';
 					PRAGMA writable_schema = OFF;
 					""")
-				return try await Session.open(directory: folder, cancel: CancelToken())
+				return try await Session.open(directory: folder, today: "2026-11-18", cancel: CancelToken())
 			}
 		}
 		#expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
@@ -921,6 +939,10 @@ final class ManualSaveClock: Sendable {
 	}
 }
 
+private final class Leftovers: @unchecked Sendable {
+	@Guarded var workingCopies: [Int] = []
+}
+
 @MainActor
 private final class Cancelling: DocumentPanels {
 	func saveLocation(suggesting fileName: String) async -> URL? { nil }
@@ -935,6 +957,10 @@ extension CoreBudgetLibrary {
 	/// For tests about the working copy and not this Mac's settings for it.
 	func removeFromThisMac(id: String) async throws {
 		try await removeFromThisMac(id: id, settings: InMemoryBudgetSettings())
+	}
+
+	func trashBudget(document: URL) async throws {
+		try await trashBudget(document: document, settings: InMemoryBudgetSettings())
 	}
 }
 

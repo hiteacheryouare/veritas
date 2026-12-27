@@ -459,6 +459,7 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("veritas")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -719,7 +720,12 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 	);
 
 	let exported = scratch.join("veritas.zip");
-	block_on(session.export_actual_zip(text(&exported), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&exported),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let ours_reports: Vec<CustomReportSettings> = [outflows.as_str(), SPENDING_REPORT]
 		.iter()
 		.map(|id| {
@@ -879,6 +885,7 @@ fn an_unsaved_report_previews_what_saving_it_shows_and_previewing_writes_nothing
 	let session = block_on(Session::import_actual_zip(
 		text(&root().join("fixtures/synthetic/all-features.zip")),
 		text(&scratch.join("veritas")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

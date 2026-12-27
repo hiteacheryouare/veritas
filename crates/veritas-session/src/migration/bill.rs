@@ -142,7 +142,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 		suggestion.proposed.display_name = candidate.proposed_name.clone();
 		suggestion.proposed.icon = icon.map(str::to_owned);
 		suggestion.confirm_lines.push(
-			"The name and icon show only in Veritas. Actual never sees them, and its bill is left exactly as it is."
+			"The icon shows only in Veritas. The name shows here too, and an Actual export gives it to the bill when the bill has no name there and the name isn't already in use."
 				.to_owned(),
 		);
 		out.push(suggestion);

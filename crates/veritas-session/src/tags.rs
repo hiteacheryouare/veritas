@@ -156,6 +156,15 @@ pub fn set_tag_color(
 	})])
 }
 
+/// The row a tag written only in notes doesn't have yet, or a deleted one's back again.
+pub(crate) fn missing_tag(data: &BudgetData, name: &str) -> Option<Row> {
+	match find(data, name) {
+		Some(tag) if !tag.tombstone => None,
+		Some(tag) => Some(Row::Tag(revived(tag, None))),
+		None => Some(Row::Tag(new_tag(name, None, false))),
+	}
+}
+
 /// What `createTag` does for a name with no color: a new row, or the existing
 /// one, deleted or not, reset to no color and no description.
 pub fn create_tag(data: &BudgetData, name: &str) -> Result<Vec<Row>, CoreError> {

@@ -802,6 +802,9 @@ fn run_helper_and_kill(
 	until_kill: impl FnOnce(&HelperEvents),
 ) -> Vec<NaiveDate> {
 	use std::io::BufRead;
+	// Killed, it never removes what it was writing there.
+	let temporary = dir.join("temporary");
+	std::fs::create_dir_all(&temporary).unwrap();
 	let mut child = std::process::Command::new(std::env::current_exe().unwrap())
 		.args([
 			"--exact",
@@ -811,6 +814,7 @@ fn run_helper_and_kill(
 			"--test-threads=1",
 		])
 		.env(KILL_DIR, dir)
+		.env("TMPDIR", &temporary)
 		.env(KILL_FIRST_DAY, first_day.format("%Y-%m-%d").to_string())
 		.stdin(std::process::Stdio::null())
 		.stdout(std::process::Stdio::piped())
