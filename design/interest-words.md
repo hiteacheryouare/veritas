@@ -1,6 +1,6 @@
-# Interest words
+# Interest, loan and bill words
 
-Every word on the interest screens: buttons, labels, captions, notices, toasts, states and what VoiceOver says. They are final, so copy them as written. The screens are in `layouts.md` §23 and `mockups/interest.html`, and what each figure means is in `docs/finance/interest.md`. Braces hold what the core fills in, formatted by the core. The rough views, loan bills, part payments and forgiven interest aren't here yet.
+Every word on the interest, loan and bill screens: buttons, labels, captions, notices, toasts, states and what VoiceOver says. They are final, so copy them as written. The screens are in `layouts.md` §13, §23 and §24 and `mockups/interest.html`, and what each figure means is in `docs/finance/interest.md` and `loans.md`. Braces hold what the core fills in, formatted by the core.
 
 ## An account's summary
 
@@ -45,6 +45,8 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | Date label | From |
 | Date's first choice | Today, {Mon d} |
 | Loan, caption | Not the APR, which includes fees |
+| Loan whose interest builds every day, disclosure | More Options |
+| Its checkbox | Interest a payment doesn't cover is forgiven |
 | Footer link | All Rates… |
 | Buttons | Cancel, Save |
 
@@ -109,6 +111,11 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | Not paying | Is interest still building? |
 | Its caption | Yes if your statement shows accrued or unpaid interest, even with nothing due. |
 | Its choices | Yes, No |
+| Not paying, interest not building | Interest starts again |
+| Its choices | Not sure yet, or a date |
+| Not paying, a loan with a bill, switch | Pause its bill |
+| Paying again, a loan whose bill is paused, switch | Resume its bill |
+| Under either switch | {amount} on the {day} |
 | Rate reminder | Check the rate |
 | Its choices | Every month, Every 3 months, Every 6 months, Once a year, Never, it's fixed |
 | Under the card, starting to pay again | We'll add interest one last time, through {date}. |
@@ -118,6 +125,8 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | More Options | Interest builds |
 | Its choices | Every day, By the month |
 | More Options, paying | Last payment |
+| Last payment, a new monthly loan with no payment yet | None yet |
+| Under it, the same loan | First payment due |
 | More Options, paying | Unpaid interest so far |
 | More Options | Payment day |
 | More Options, not paying | Not paying since |
@@ -208,6 +217,86 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | An interest part on a payment while we add the interest | We're already adding this loan's interest each month, so this would count it twice. |
 | An interest row typed into a loan that's being paid | This loan's interest comes from its payments, so this would count it twice. |
 
+## Bills
+
+The cards, lanes, summary and calendar keep the words they have in the app. These are the new ones.
+
+| Where | Words |
+|---|---|
+| Card word, a date paid in part | still due |
+| Card word, a paycheck received in part | still coming |
+| Card caption, a date paid in part | {paid} of {amount} paid |
+| Card caption, a paycheck received in part | {received} of {amount} received, or {received} of about {amount} received |
+| Paid card foot, a date paid in part | {amount} still due |
+| Paid card foot, a paycheck received in part | {amount} still coming |
+| Card caption, a date with its own amount | Usually {amount} |
+| Card ⋯ menu, a date paid in part, in place of Skip Once | Skip the Rest |
+| Card ⋯ menu, a coming date, under Skip Once | Change Amount for {date}… |
+| Its popover, title | {name} on {date} |
+| Its popover, label | Amount |
+| Its popover, buttons | Cancel, Save |
+
+## Mark Paid and Mark Received
+
+| Where | Words |
+|---|---|
+| Under Amount, when it's short | The other {amount} |
+| Its choices, money out | Still due, That's all |
+| Its choices, money in | Still coming, That's all |
+| Caption, an amount that pays more than one date, money out | Pays {date} and {date}, or Pays {date}, {date} and {date} |
+| Caption, the same, money in | Covers {date} and {date}, or Covers {date}, {date} and {date} |
+| Caption, an amount that pays only the oldest of several dates | Pays {date}, or Covers {date} |
+| Takeover title, a bill with lines or a loan | Mark {name} paid |
+| Takeover labels | Paid on, Amount |
+| Takeover buttons | Cancel, Mark Paid |
+
+## A bill with lines
+
+| Where | Words |
+|---|---|
+| Editor, last item in the Envelope pop-up | Split… |
+| Editor and Mark Paid, section | Split |
+| The line that takes the remainder, before its figure | the rest |
+| A line's ⋯ menu | Make This the Rest, Remove Line |
+| Editor footer, first button | Add Split Line |
+
+## A bill that pays a loan
+
+| Where | Words |
+|---|---|
+| Editor, in place of Envelope, once Payee is a loan | Principal, Interest and escrow |
+| Editor caption, the payee already has payments in the register | Earlier payments stay as spending, so they don't lower {loan}'s balance. |
+| Editor caption, Payee changed from a loan to anything else, before saving | From now on, its payments count as spending and won't lower {loan}'s balance. |
+| Card caption, a bill that waits because its amount isn't what it was last paid with | Last paid {amount} |
+| Before its date, in place of Auto-posts | Mark Paid… |
+| Mark Paid, section | How much is principal, and how much is interest? |
+| Its lines | Interest, Escrow, Principal |
+| Before interest we worked out | about |
+| Under Escrow, a bill that waits because the amount differs | Last time's, when you paid {amount} |
+| Under Escrow, a first payment | Enter what your statement shows, or 0 if there isn't any. |
+| A bill for several loans, each section | {loan} |
+| Its first line | Its share |
+| Checkbox under the lines, a new payment | Budget {amount} in {envelope} |
+| Toast, To Budget had less than that | Marked {name} paid and budgeted {funded} of {amount}, all To Budget had |
+| Toast, To Budget had nothing | Marked {name} paid. To Budget had nothing left for {envelope}. |
+| A paid-off loan's card, word | owed |
+| Its date line | Paid off {date} |
+| Its button | End Bill |
+
+## Money coming into the budget
+
+| Where | Words |
+|---|---|
+| Move money, the transaction sheet and a split line, section | Where is this money from? |
+| Its choices | Loan or debt, Savings or investments, Something else |
+| Envelope, nothing chosen | Choose an envelope |
+| Under Envelope, from a loan with Something else chosen | Borrowed money isn't income, so income envelopes aren't listed. |
+| Mark as Move Money, title | Mark as move money |
+| Its labels | From, To, Amount |
+| Warning, a deposit from a loan filed in an income envelope | Borrowed money isn't income, so this deposit moves out of {envelope}. |
+| Warning, a deposit from a house or vehicle filed in an income envelope | Money from {account} isn't income, so this deposit moves out of {envelope}. |
+| Its buttons | Cancel, Mark as Move Money |
+
 ## Finding the rate
 
 | Where | Words |
@@ -262,8 +351,8 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | Closing, row line | {rate}% APY, {start} to {end} |
 | Closing, field | Final interest from the bank |
 | Moving savings on budget, label | Interest goes to |
-| Its caption | The {n} interest entries already here, {amount} in all, go there too, so they count as income in their own months and raise To Budget by {amount}. |
-| Its caption, one entry | The interest entry already here, {amount}, goes there too, so it counts as income in its own month and raises To Budget by {amount}. |
+| Its caption | Its {n} interest entries, {amount} in all, become income in the months they arrived. |
+| Its caption, one entry | Its interest entry, {amount}, becomes income in the month it arrived. |
 
 ## Import review
 
@@ -273,6 +362,8 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | Choices | Use {bank's amount}, Keep {our amount}, Add both |
 | Choices, when they entered the figure | Keep {their amount}, Use {bank's amount} |
 | A loan that's being paid, under its interest line | This loan's interest comes from its payments. |
+| A row equal to what's left on a bill's date, choice | Mark {name} paid for {date}, or Mark {name} received for {date} |
+| A smaller row with the bill's payee and account, choice | Put toward {name} for {date} |
 
 ## Register
 
@@ -295,7 +386,6 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | Sankey, source | Added to loans (no cash) |
 | Debt paydown card and each loan, beside Debt paydown | {amount} of interest added to loans in these dates |
 | Debt paydown card, under Owed on loans, a loan behind on payments | Plus about {amount} of unpaid interest |
-| Forecast, a loan we add interest to | Includes estimated interest added to {loan}. |
 
 ## Tax
 
@@ -344,3 +434,7 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | Loan second figure | Including interest, about {amount}, estimate |
 | A register row tagged Estimate | estimate |
 | Accounts row with a due rate check | Rate last checked {date} |
+| A card paid in part | {name}, {amount} still due, {date}, {paid} of {amount} paid |
+| The paid card for that part | {name}, {amount} paid, {date}, {amount} still due |
+| A split line that takes the remainder | {line}, {envelope}, the rest, {amount} |
+| A split line's actions | Make This the Rest, Remove Line |

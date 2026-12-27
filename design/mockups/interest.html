@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- The words are final and listed in design/interest-words.md, except in the views after "bills", whose new words are drafts. The figures are the worked examples in docs/finance/interest.md and loans.md, or invented. -->
+<!-- The words are final and listed in design/interest-words.md. The figures are the worked examples in docs/finance/interest.md and loans.md, or invented. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -233,7 +233,7 @@ body.embed .views { display: none; }
 </head>
 <body>
 <header class="page-bar"><h1>Interest, loans and bills</h1></header>
-<p class="stage-note">Views from "bills" on have draft words. The rest are final and listed in design/interest-words.md.</p>
+<p class="stage-note">The words are final and listed in design/interest-words.md.</p>
 <nav class="views"></nav>
 <div class="stage" data-theme="light"><div class="window"><nav class="sidebar"></nav><main class="main"></main></div></div>
 <script src="shared/frame.js"></script>
@@ -331,7 +331,7 @@ const billsPage = ({ usual = false, day = 10, late = false, check = '', mortgage
 	const coming = [bill({ name: 'Electric', much: '90.00', about: true, when: first ? 'Feb 15' : 'Mon, Feb 15' }), bill({ name: 'Phone and internet', much: '140.00', when: 'Feb 18' }), water];
 	const gym = bill({ name: 'Gym', much: '45.00', word: first ? 'due' : 'due today', when: 'Feb 10', kind: first ? '' : 'due' });
 	const streamed = bill({ name: 'Streaming', much: '15.00', word: 'paid', when: 'Feb 3', kind: 'done', foot: 'Next Mar 3' });
-	const loanBill = () => bill({ name: 'Mortgage', much: mortgage === 'changed' ? '2,090.00' : '2,040.00', word: 'due today', when: 'Feb 10', notes: { changed: ['The amount changed, so check its escrow'], first: ['Waiting for its escrow'] }[mortgage], kind: 'due' });
+	const loanBill = () => bill({ name: 'Mortgage', much: mortgage === 'changed' ? '2,090.00' : '2,040.00', word: 'due today', when: 'Feb 10', notes: { changed: ['Last paid 2,040.00'] }[mortgage], kind: 'due' });
 	const cleared = mortgage === 'cleared';
 	if (cleared) coming.unshift(bill({ name: 'Mortgage', much: '0.00', word: 'owed', when: 'Paid off Feb 10', button: 'End Bill' }));
 	const needs = cleared ? [gym] : mortgage ? [loanBill(), gym] : first ? [bill({ name: 'Rent', much: '1,500.00', word: 'due today', when: 'Feb 1', kind: 'due' })]
@@ -446,7 +446,7 @@ const editor = ({ name, payee, envelope, amount, day, next, posting = 'Confirm f
 ]), (parts ? '<button class="button push">Add Split Line</button>' : '') + go('Save'));
 
 // Money coming into the budget asks where it's from, in the same place money going out asks what it's for.
-const sources = ['Savings or investments', 'A loan or a debt', 'Something else'];
+const sources = ['Loan or debt', 'Savings or investments', 'Something else'];
 const from = (on, envelope, note = '') => group('Where is this money from?', `<div class="radios">${sources.map((o) => `<label><span class="radio ${o === on ? 'on' : ''}"></span>${o}</label>`).join('')}</div>${card([line('Envelope', menu(envelope), note)])}`);
 const move = (a, b, amount, body) => dialog(560, 'Move money', card([line('From', menu(a)), line('To', menu(b)), line('Amount', field(amount)), line('Date', menu('Feb 10, 2027'))]) + body, go('Move Money'));
 const deposit = (payee, amount, body, push = '') => dialog(560, 'Add transaction', card([line('Payee', payee), line('Amount', `${pick(['Payment', 'Deposit'], 'Deposit')}${field(amount)}`), line('Account', menu('Checking')), line('Date', menu('Feb 10, 2027')), line('Notes', '<span style="color:var(--color-text-tertiary)">#tags work here</span>')]) + body, push + go('Add'));
@@ -488,20 +488,20 @@ const dialogs = {
 	editbill: ['bills', () => editor({ name: 'Rent', payee: 'Oak Street Apartments', envelope: 'Rent', amount: '1,500.00', day: '1st', next: 'Mar 1 · Apr 1 · May 1' })],
 	editlines: ['bills', () => editor({ name: 'Phone and internet', payee: 'Northline', amount: '140.00', day: '18th', next: 'Feb 18 · Mar 18 · Apr 18', parts: [part('Phone', '60.00'), part('Internet', '80.00', { last: true })] }), '[data-split]'],
 	edittwoloans: ['bills', () => editor({ name: 'Student loans', payee: 'Brightpath', amount: '500.00', day: '15th', next: 'Feb 15 · Mar 15 · Apr 15', parts: [part('→ Grad loan', '300.00', { goesTo: 'Loan principal', last: true }), part('→ Student loan', '200.00', { goesTo: 'Loan principal' })] }), '[data-split]'],
-	editmortgage: ['billsmortgage', () => editor({ name: 'Mortgage', payee: '→ Mortgage', envelope: 'Housing', amount: '2,040.00', day: '10th', next: 'Feb 10 · Mar 10 · Apr 10', posting: 'Auto-post', loan: true, note: "Payments already in the register stay as spending, so Mortgage's balance doesn't include them." })],
+	editmortgage: ['billsmortgage', () => editor({ name: 'Mortgage', payee: '→ Mortgage', envelope: 'Housing', amount: '2,040.00', day: '10th', next: 'Feb 10 · Mar 10 · Apr 10', posting: 'Auto-post', loan: true, note: "Earlier payments stay as spending, so they don't lower Mortgage's balance." })],
 	paylines: ['bills', () => paying({ name: 'Phone and internet', date: 'Feb 18, 2027', amount: focus('145.50'), parts: group('Split', card([line('Phone', field('60.00')), line('Internet', `<span class="about" style="margin:0">the rest</span>${worth('85.50')}`)])) })],
 	paymortgage: ['billsmortgage', () => paying({ name: 'Mortgage', amount: focus('2,040.00'), parts: divided('1,156.25', field('450.00'), '433.75') })],
 	paymortgageextra: ['billsmortgage', () => paying({ name: 'Mortgage', amount: focus('2,500.00'), parts: divided('1,156.25', field('450.00'), '893.75') })],
 	paymortgagepart: ['billsmortgage', () => paying({ name: 'Mortgage', amount: focus('1,000.00'), more: [line('The other <span class="fig">1,040.00</span>', pick(['Still due', "That's all"], 'Still due'))], parts: divided('1,000.00', field('0.00'), '0.00', '', false) })],
-	payescrow: ['billsescrow', () => paying({ name: 'Mortgage', amount: field('2,090.00'), parts: divided('1,156.25', focus('450.00'), '483.75', 'The same as last time, but this payment is 50.00 more') })],
-	payescrowfirst: ['billsescrowfirst', () => paying({ name: 'Mortgage', amount: field('2,040.00'), parts: divided('1,156.25', focus(''), '', "On your statement. Enter 0 if there isn't any."), off: true })],
+	payescrow: ['billsescrow', () => paying({ name: 'Mortgage', amount: field('2,090.00'), parts: divided('1,156.25', focus('450.00'), '483.75', 'Last time\'s, when you paid 2,040.00') })],
+	payescrowfirst: ['billsescrowfirst', () => paying({ name: 'Mortgage', amount: field('2,040.00'), parts: divided('1,156.25', focus(''), '', "Enter what your statement shows, or 0 if there isn't any."), off: true })],
 	paytwoloans: ['bills', () => paying({ name: 'Student loans', date: 'Feb 15, 2027', amount: focus('600.00'), parts: share('Grad loan', `<span class="about" style="margin:0">the rest</span>${worth('400.00')}<span style="width:176px"></span>`, '46.17', '353.83') + share('Student loan', `${field('200.00')}<span style="width:176px"></span>`, '69.26', '130.74') })],
 	moveback: ['savings', () => move('Emergency fund', 'Checking', '600.00', from('Savings or investments', 'Savings'))],
-	moveborrow: ['loan', () => move('Car loan', 'Checking', '2,000.00', from('A loan or a debt', 'Loan principal'))],
+	moveborrow: ['loan', () => move('Car loan', 'Checking', '2,000.00', from('Loan or debt', 'Loan principal'))],
 	moveborrowother: ['loan', () => move('Car loan', 'Checking', '2,000.00', from('Something else', 'Choose an envelope', "Borrowed money isn't income, so income envelopes aren't listed."))],
 	deposithouse: ['savings', () => deposit('House', '5,000.00', from('Savings or investments', 'Savings'))],
 	salehouse: ['savings', () => deposit('Harbor Title', '95,309.59', group('Split', card([part('← House', '120,000.00', { goesTo: 'Savings' }), part('Selling costs', '−24,000.00'), part('Mortgage interest', '−690.41')])), '<button class="button push">Add Split Line</button>')],
-	markmove: ['loan', () => dialog(440, 'Mark as move money', card([line('From', '<span>Car loan</span>'), line('To', '<span>Checking</span>'), line('Amount', '<span class="fig">2,000.00</span>', 'Feb 10, 2027')]) + from('A loan or a debt', 'Loan principal') + careful("Borrowed money isn't income, so this deposit moves out of Other income."), go('Mark as Move Money'))],
+	markmove: ['loan', () => dialog(440, 'Mark as move money', card([line('From', '<span>Car loan</span>'), line('To', '<span>Checking</span>'), line('Amount', '<span class="fig">2,000.00</span>', 'Feb 10, 2027')]) + from('Loan or debt', 'Loan principal') + careful("Borrowed money isn't income, so this deposit moves out of Other income."), go('Mark as Move Money'))],
 	history: ['savings', () => dialog(560, 'Interest rates', rates([['From Mar 1, 2027', '4.10% APY'], ['Jan 16 to Feb 28, 2027', '4.25% APY'], ['Nov 1, 2026 to Jan 15, 2027', '4.40% APY'], ['Before Nov 1, 2026', '4.50% APY']]), '<button class="button push">Add a Rate…</button><button class="button primary">Done</button>')],
 	loanhistory: ['deferred', () => dialog(560, 'Interest rates', rates([['From Sep 1, 2025', '6.80%', 'Last checked Jan 4, 2027'], ['Before Sep 1, 2025', '6.55%']]) + group('Not being paid', rates([['Since Jan 1, 2027', '337.35', 'Interest added so far'], ['Feb 1 to Jul 31, 2024', '391.60', 'Interest added']])), '<button class="button push">Add a Rate…</button><button class="button primary">Done</button>')],
 	bank: ['auto', () => review(true)],
@@ -517,7 +517,7 @@ const dialogs = {
 	values: ['accounts', () => dialog(560, 'Update values', group("What they're worth today", card([line('House', field('Value', 'hint'), '412,000.00 on Jan 5, 2026'), line('Brokerage', focus('31,8'), '31,240.00 on Dec 31')])) + group('Loan rates', card([
 		['Car loan', 'Last checked Dec 12, 2025', '7.25%', true, 'New rate'], ['Home equity line', 'Last checked Jan 20, 2026', '8.50%', false, '8.25']].map(([n, c, r, on, v]) => `<div><span class="text"><b>${n}</b><span class="caption">${c}</span></span><span class="check"><span class="box ${on ? 'on' : ''}">${on ? tick : ''}</span>Still <span class="fig">${r}</span></span><span class="${on ? 'off' : ''}">${field(v, on ? 'hint' : '')}</span>${percent}${more}</div>`))), go('Save'))],
 	closing: ['waiting', () => dialog(440, 'Close Savings?', `<div class="surface rows form">${ask({ title: "January's interest", line: '4.40% APY, Jan 1 to 31', much: '36.64', menu: false })}</div><div class="off">${card([line('Move the balance to', menu('Checking')), line('Final interest from the bank', field('0.00'))])}</div>`, '<button class="button">Cancel</button><button class="button off" style="color:var(--color-danger-ink)">Close Account</button>')],
-	moving: ['accounts', () => dialog(440, 'Move Emergency fund on budget?', card([line('Interest goes to', menu('Interest'), 'The 3 interest entries already here, 52.68 in all, go there too, so they count as income in their own months and raise To Budget by 52.68.')]), go('Move On Budget'))]
+	moving: ['accounts', () => dialog(440, 'Move Emergency fund on budget?', card([line('Interest goes to', menu('Interest'), 'Its 3 interest entries, 52.68 in all, become income in the months they arrived.')]), go('Move On Budget'))]
 };
 const popover = (value, unit, note, more = '') => `<b>Interest rate</b><div class="pair"><span class="second">Rate</span><span style="display:flex;align-items:center;gap:8px">${focus(value)}${percent} ${unit}</span><span class="second">From</span>${menu('Today, Feb 1')}</div>${note ? `<span class="caption">${note}</span>` : ''}${more}<div class="end"><span class="ghost">All Rates…</span><button class="button">Cancel</button><button class="button primary">Save</button></div>`;
 const enter = (title, first, date, amount, note, verb, extra = '') => `<b>${title}</b><div class="pair wide"><span class="second">${first}</span>${menu(date)}<span class="second">Amount</span>${focus(amount)}</div>${extra}${note ? `<span class="caption">${note}</span>` : ''}<div class="end"><span></span><button class="button">Cancel</button><button class="button primary">${verb}</button></div>`;
@@ -529,7 +529,7 @@ const popovers = {
 	billrest: ['bills', enter('Mark Rent paid', 'Paid on', 'Feb 10, 2027', '600.00', '', 'Mark Paid'), '[data-bill=Rent]'],
 	billlate: ['billslate', enter('Mark Storage unit paid', 'Paid on', 'Feb 10, 2027', '160.00', 'Pays Jan 10 and Feb 10', 'Mark Paid'), '[data-bill="Storage unit"]'],
 	checkpart: ['checks', enter('Mark Paycheck received', 'Received on', 'Feb 10, 2027', '1,500.00', '', 'Mark Received', rest('900.00', "That's all", 'Still coming')), '[data-bill=Paycheck]'],
-	billonce: ['billsusual', `<b>Water on Feb 20</b><div class="pair wide"><span class="second">Amount</span>${focus('138.00')}</div><span class="caption">Every other date stays 120.00.</span><div class="end"><span></span><button class="button">Cancel</button><button class="button primary">Save</button></div>`, '[data-more=Water]'],
+	billonce: ['billsusual', `<b>Water on Feb 20</b><div class="pair wide"><span class="second">Amount</span>${focus('138.00')}</div><div class="end"><span></span><button class="button">Cancel</button><button class="button primary">Save</button></div>`, '[data-more=Water]'],
 	rate: ['savings', popover('4.25', 'APY', '')],
 	rateloan: ['loan', popover('6.95', '', 'Not the APR, which includes fees')]
 };
@@ -578,9 +578,9 @@ const draw = (stage) => {
 		pop.style.setProperty('--arrow', `${left + wide - middle - 6}px`);
 	}
 };
-const drafts = /^(bills|checks|calendar|bill|check|edit(bill|lines|two|mort|split)|pay(lines|mort|escrow|two)|move(back|borrow)|deposit|sale|markmove|forgiving|rateforgive|setup(pause|resume|new|nogrowuntil))/;
+const newer = /^(bills|checks|calendar|bill|check|edit(bill|lines|two|mort|split)|pay(lines|mort|escrow|two)|move(back|borrow)|deposit|sale|markmove|forgiving|rateforgive|setup(pause|resume|new|nogrowuntil))/;
 const every = [...Object.keys(views), 'pdf', ...Object.keys(popovers), ...Object.keys(menus), ...Object.keys(dialogs)];
-const all = [...every.filter((v) => !drafts.test(v)), ...every.filter((v) => drafts.test(v))];
+const all = [...every.filter((v) => !newer.test(v)), ...every.filter((v) => newer.test(v))];
 document.querySelector('.views').innerHTML = all.map((v) => `<a class="${v === show ? 'here' : ''}" href="?show=${v}&width=${width}">${v}</a>`).join('');
 const drawVisible = () => document.querySelectorAll('.stage:not([data-drawn])').forEach((stage) => {
 	if (getComputedStyle(stage).display === 'none') return;

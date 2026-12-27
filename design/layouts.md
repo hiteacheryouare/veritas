@@ -798,7 +798,7 @@ Two sidebar sections, side by side. Money someone expects lives on Bills. Things
 
 ### Paying part of a bill, and one odd amount
 
-Rules: `docs/finance/loans.md` LN-5. Mockup: `design/mockups/interest.html`, views from `bills` on. The words there are drafts until they are in `interest-words.md`.
+Rules: `docs/finance/loans.md` LN-5. Mockup: `design/mockups/interest.html`, views from `bills` on. Every word is in `interest-words.md`.
 
 ```
 ┌─────────────────────────────────┐      ┌─────────────────────────┐
@@ -816,7 +816,7 @@ Rules: `docs/finance/loans.md` LN-5. Mockup: `design/mockups/interest.html`, vie
 - **A part-paid date** is one card in Needs you: what remains at 20, "still due" or "still coming", its date, and how much of the whole is paid in `caption`. It is a `warning` card even after its date, because the person chose to leave it open. A date nobody has touched stays `danger`. The sums still count it as missed (LN-5.6).
 - **The part already paid** is its own card in the paid lane, with what's still due as its foot.
 - **⋯ on a part-paid date:** Skip Once reads "Skip the Rest". Post Today and Post for {date} are hidden, since it never posts on its own.
-- **⋯ on a coming date** gains "Change Amount for Feb 20…", under Skip Once. A one-field popover, anchored to the ⋯, says that every other date keeps its amount. The card then shows the new figure with the usual one in `caption`.
+- **⋯ on a coming date** gains "Change Amount for Feb 20…", under Skip Once. A one-field popover, anchored to the ⋯ and titled with the bill and the date, takes the new amount. The card then shows the new figure with the usual one in `caption`.
 - **Calendar:** one row or tile, on its due date, with the due-today glyph. The day's section shows the card, and To pay and Paid each take their part. The amount of a date can be changed from here too.
 - Paychecks do all of this with Mark Received.
 
@@ -833,10 +833,10 @@ Rules: LN-16. A plain bill's editor, card and Mark Paid don't change.
 
 Rules: LN-2, LN-3 and LN-16. The payee is the link, so there is no switch and no new row until a loan is chosen.
 
-- **In the editor,** choosing a loan account as Payee turns Envelope into two rows: Principal, and Interest and escrow, which takes the envelope the bill had. That answers the one-time question where it comes up. A caption under the card says earlier payments stay as spending and aren't in the loan's balance.
+- **In the editor,** choosing a loan account as Payee turns Envelope into two rows: Principal, and Interest and escrow, which takes the envelope the bill had. That answers the one-time question where it comes up. When the payee already has payments in the register, a caption under the card says they stay as spending. Changing Payee from the loan to anything else puts a caption there before Save, saying later payments will be spending and won't lower the loan's balance.
 - **Mark Paid…** is the takeover above, with Move money's "How much is principal, and how much is interest?" as its lines: Interest, with "about" while it is our figure, Escrow, and Principal, which is the remainder and never typed. A bill for two loans repeats the group under each loan's name, with that loan's share first.
-- **Waiting for its escrow.** A few times a year a bill that posts itself waits instead, because its amount changed or the last payment was different (LN-3). Nothing has gone wrong, so it is the ordinary `warning` due-today card with Mark Paid…, not a `danger` card and not a `ProblemNote`. Its caption says what to check. Before the date, the same caption stands where the card would say it posts itself, so the wait is no surprise.
-- **In its Mark Paid…,** Escrow has the focus and last time's figure, and its caption says how much this payment differs by. A first payment has no figure to offer: Escrow is empty, the caption says where to find it and to enter 0 when there isn't any, and Mark Paid is dimmed until it's filled.
+- **A bill that waits.** A few times a year a bill that posts itself waits instead: on its first payment through the loan, or when the amount it would post isn't what it was last paid with (LN-3). Nothing has gone wrong, so it is the ordinary `warning` due-today card with Mark Paid…, not a `danger` card and not a `ProblemNote`. When the amounts differ, its caption gives what it was last paid, which with the figure above it is the whole story. A first payment has no caption, because Mark Paid… asks for what's missing. Before the date, Mark Paid… stands where the card would say Auto-posts, with the same caption.
+- **In its Mark Paid…,** Escrow has the focus and last time's figure, and its caption gives what was paid last time. A first payment has no figure to offer: Escrow is empty, the caption says where to find it and to enter 0 when there isn't any, and Mark Paid is dimmed until it's filled.
 - **Paying ahead** is Mark Paid… and then Skip Once. There is no control for it.
 - **A paid-off loan's bill** posts nothing more, so its card moves to the front of Coming up with nothing owed, the day it was paid off, and "End Bill" (`ghost`) where Mark Paid… was. It never blocks anything.
 
@@ -1332,7 +1332,7 @@ A 340 wide window, hugging its content, centered. Top to bottom, `space-3` apart
 
 ## 23. Interest
 
-(§22 is the Wallet's, on `ws/wallet-design`.) Mockup: `design/mockups/interest.html`. What everything means is `docs/finance/interest.md`; this section is how it looks. Every word is in `design/interest-words.md`, which wins wherever this section quotes one. Views from `bills` on, and the rows marked "draft" here, aren't in it yet.
+(§22 is the Wallet's, on `ws/wallet-design`.) Mockup: `design/mockups/interest.html`. What everything means is `docs/finance/interest.md`; this section is how it looks. Every word is in `design/interest-words.md`, which wins wherever this section quotes one. It also has the bill screens in §13 and §24.
 
 Interest has no page. It lives on the accounts that have it, in five places a person already goes: the account, Accounts, the reconcile bar, import review and Statements. An account without a rate looks as it does today, apart from one link on savings accounts and loans.
 
@@ -1365,7 +1365,7 @@ Interest has no page. It lives on the accounts that have it, in five places a pe
 - **A loan's graph plots what's owed,** so it falls as the debt falls and agrees with the percentage beside it. Today it plots the signed balance and rises. The hover, the audio graph and the spoken range say "owed" too. The register's own amounts keep their signs.
 - **Savings:** Interest rate is the third supporting figure. While the table is filtered, "Filtered balance" takes its place, because `lead` holds three.
 - **Loans:** the lead is "Balance owed", positive. "Including interest" and "Interest rate" are beside it. Cleared and Uncleared move to Details.
-- **Change it in one step.** Clicking the rate opens a `veritasPopover`, 320 wide, with the rate selected. Type, Return, done: it applies from today. From is the only other field. "All Rates…" is `ghost` in the footer. A loan's popover adds that it wants the interest rate and not the APR. On a loan whose interest builds every day it also has More Options, with one checkbox: "Interest a payment doesn't cover is forgiven" (draft; INT-4.11). It belongs to the rate because it starts and ends on a date, as a rate does.
+- **Change it in one step.** Clicking the rate opens a `veritasPopover`, 320 wide, with the rate selected. Type, Return, done: it applies from today. From is the only other field. "All Rates…" is `ghost` in the footer. A loan's popover adds that it wants the interest rate and not the APR. On a loan whose interest builds every day it also has More Options, with one checkbox: "Interest a payment doesn't cover is forgiven" (INT-4.11). It belongs to the rate because it starts and ends on a date, as a rate does.
 - **All rates:** a medium takeover, newest first, each row the dates it covers and the rate. A future rate sits on top. ⋯ has Edit Rate… and Delete Rate…. "Add a Rate…" leads the footer. A loan's sheet has a second section listing each stretch when it wasn't being paid, with the interest added in it. Shortening or deleting one names the rows it removes before it does.
 - **Details** holds what someone checks once: when interest arrives, whether we ask, and how close the last estimate came to the bank's figure.
 - **No rate:** the figure's place holds "Add a Rate…" as an accent link, on savings accounts and loans only. Any other account that can have interest gets it from ⋯. A valued account and a credit card don't list it. An on-budget loan offers Move Off Budget first.
@@ -1383,9 +1383,9 @@ One small takeover each. The face asks only what a person knows without a statem
 - **"Last arrived on" answers two questions:** the day interest arrives, and where we start. A month's last day means the last day of every month.
 - **A loan has one dialog.** This is today's Loan details with more in it, not a second sheet. New Account shows the same rate row for savings accounts and loans, and it can stay empty.
 - **"Is interest still building?"** is the whole question about a loan that charges nothing for now, so nobody needs to know the word "subsidized". Its caption counts accrued or unpaid interest on a statement as yes, so a paused loan that is still building interest isn't answered No. No is a 0% rate from the day payments stopped, kept in the loan's rates like any other. It is wording over the rate history, not a new setting.
-- **"Interest starts again"** (draft) follows No: a date, or "Not sure yet", which it starts on. A date puts the typed rate back from that day. Not sure yet sets Check the rate to every 6 months, unless it's already more often, so a 0% stretch isn't forgotten (INT-4.10).
-- **"Pause its bill"** (draft) is a switch, on, under Not right now, with the bill's amount and day in its caption. Choosing Yes later shows "Resume its bill" the same way. Neither shows for a loan without a bill.
-- **A new monthly loan** with no payment in its register shows "Last payment: None yet" and, under it, "First payment due" (draft). Once a payment is there the row is gone.
+- **"Interest starts again"** follows No: a date, or "Not sure yet", which it starts on. A date puts the typed rate back from that day. Not sure yet sets Check the rate to every 6 months, unless it's already more often, so a 0% stretch isn't forgotten (INT-4.10).
+- **"Pause its bill"** is a switch, on, under Not right now, with the bill's amount and day in its caption. Choosing Yes later shows "Resume its bill" the same way. Neither shows for a loan without a bill.
+- **A new monthly loan** with no payment in its register shows "Last payment: None yet" and, under it, "First payment due". Once a payment is there the row is gone.
 - **"Check the rate"** is one pop-up: every month, 3 months, 6 months, once a year, or "Never, it's fixed".
 - Opened again, the savings sheet has "Keep track of interest" as a switch at the top and no rate field: the rate has its popover. Off dims the rest. The page then says "Interest is off" under the rate.
 
@@ -1483,7 +1483,7 @@ The PDF is the same paper, so it carries the same caption. Details don't print: 
 
 ## 24. Money coming into the budget
 
-Rules: `docs/finance/loans.md` LN-17. Mockup views `moveback` to `markmove`; their words are drafts.
+Rules: `docs/finance/loans.md` LN-17. Mockup views `moveback` to `markmove`. Every word is in `interest-words.md`.
 
 Money leaving the budget already asks what it was for (`TransferPurposeSection`). The same section now asks where the money is from when it comes in, in the same place, with the same three radio rows and the same Envelope row under them. It shows only when one side is outside the budget.
 
