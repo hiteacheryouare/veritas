@@ -1,15 +1,17 @@
 ---
 title: Bills
-description: Set up rent, subscriptions and paychecks as bills, see what's left to pay this month, mark bills paid, and choose which ones Veritas posts on its own.
+description: Set up rent, subscriptions and paychecks as bills, see what's left to pay this month, mark bills paid in full or in part, split a bill across envelopes, pay a loan, and choose which bills Veritas posts on its own.
 section: guide
 group: plan
 order: 1
-updated: 2026-12-25
+updated: 2026-12-27
 faq:
   - q: Does a bill take money out of my account?
     a: No. Veritas never moves real money. A bill is a reminder and a template. When you mark it paid, or when an auto-post bill comes due, Veritas adds the transaction to your register for you.
   - q: Why does a bill say Missed when I already paid it?
-    a: Missed means the date has passed and no payment is linked to the bill. It says nothing about whether the money really left. If you paid from your banking app, press Mark Paid… with the date you paid. If the payment is already in your register and the card still says Missed, the two didn't match. Skip moves the bill past that date without adding a second payment, though yours won't count in Paid for the month.
+    a: Missed means the date has passed and no payment is linked to the bill. It says nothing about whether the money really left. If you paid from your banking app, press Mark Paid… with the date you paid. If the payment is already in your register and the card still says Missed, the two didn't match. Skip Once moves the bill past that date without adding a second payment, though yours won't count in Paid for the month.
+  - q: Why did my payment pay an older date instead of this one?
+    a: When more than one of a bill's dates is waiting, a payment counts toward the oldest one first and pays only as many dates as its amount covers. Mark Paid names the dates under Amount before you save, and a missed date stays on the card until it's paid or skipped.
   - q: What's the difference between Auto-post and Confirm first?
     a: Auto-post adds the transaction on its own, the first time the budget is open on or after the due date. Confirm first waits for you to press Mark Paid…, so you can check the amount.
   - q: Can a paycheck be a bill?
@@ -22,6 +24,8 @@ related:
   - guide/rules
   - guide/forecast
   - guide/transactions
+  - guide/loans-and-assets
+  - guide/import-bank-file
   - guide/working-with-actual
 ---
 
@@ -46,7 +50,7 @@ Click a card to open the bill in the editor, or use the arrow keys to move betwe
 
 Left to pay and Still coming in look ahead to the last day of the month, or to a week from today when that's later, so on Dec 28 they run to Jan 4. Paid covers the calendar month. Each one counts only what's on bills:
 
-- **Left to pay by Nov 30** adds up every unpaid date of money going out through that day, missed dates included. A weekly bill with three dates left counts three times. A credit card payment, a loan payment or a move to savings counts in full, because the money still leaves the account. That doesn't make all of it spending: a card payment pays for purchases you've already made, and part of a loan payment pays back what you borrowed.
+- **Left to pay by Nov 30** adds up every unpaid date of money going out through that day, missed dates included, and only what's left on a date you've paid part of. A weekly bill with three dates left counts three times. A credit card payment, a loan payment or a move to savings counts in full, because the money still leaves the account. That doesn't make all of it spending: a card payment pays for purchases you've already made, and part of a loan payment pays back what you borrowed.
 - **Paid in November** adds up what actually went out on bills this month, from the transactions linked to them. That includes bills you've since paused, ended or deleted, and payments you've already dated later in the month. Money received isn't part of it, and a refund on a bill is never taken off it.
 - **Still coming in by Nov 30** adds up the income bills expected from today through that date. A paycheck that's already missed stays out of it, and its card in Needs you is where you'll find it.
 
@@ -56,22 +60,39 @@ The figures are never added together or taken from each other, and none of them 
 
 ## Mark a bill paid
 
-When you've paid a bill, press **Mark Paid…** on its card. A small popover opens with **Paid on**, set to today, and **Amount**, set to what one date of the bill costs, and you can change either one, say for the electric bill that came to 91.12 instead of about 90. Press **Mark Paid**, or <kbd>Return</kbd>, and Veritas records one payment for the figure in Amount, in the bill's account and envelope and linked to the bill. Amount starts at one date even when the card shows several, so if you paid for several at once, change it to the total. For income the button is **Mark Received…**, and the popover asks for **Received on**.
+When you've paid a bill, press **Mark Paid…** on its card. A small popover opens with **Paid on**, set to today, and **Amount**, set to what the card still needs, and you can change either one, say for the electric bill that came to 91.12 instead of about 90. Press **Mark Paid**, or <kbd>Return</kbd>, and Veritas records one payment for the figure in Amount, in the bill's account and envelope and linked to the bill. For income the button is **Mark Received…**, and the popover asks for **Received on**.
 
-When a card holds more than one date, the popover says what one payment covers: "A payment dated today clears both dates." for a missed date plus today's, or "A payment dated today clears all 3 missed dates." Keep the date on today to clear them all. A payment dated earlier clears the dates up to it, and later missed dates can stay on the card.
+### When more than one date is waiting
+
+A payment counts by its amount, starting from the oldest date that's still waiting. When a card holds several dates, Amount starts at all of them together, and a line under it names the dates that figure pays, such as "Pays Jan 10 and Feb 10", or "Covers Jan 10 and Feb 10" for money coming in. Say the water bill is 60.00 on the 10th and you missed January and February: Mark Paid opens on 120.00, and if you change it to 60.00 the line reads "Pays Jan 10", so January is paid and February stays on the card. A payment never pays a date that hasn't come yet, so anything over the waiting dates is extra on the last date it pays.
+
+### Paying part of a date
+
+When Amount is less than a date needs, the popover asks what becomes of the rest, under a label such as "The other 650.00". **Still due** keeps the rest waiting, and **That's all** counts the date as paid at what you paid. Bills start on Still due and income starts on That's all, so a short paycheck isn't counted as money still on its way unless you say it is.
+
+Say rent is 1,650.00 and you pay 1,000.00 now. The card then shows 650.00 with "still due" beside it and "1,000.00 of 1,650.00 paid" under it, and Left to pay counts the 650.00. A date paid in part never posts on its own, even on an Auto-post bill, so press Mark Paid… again when you pay the rest, and it opens on 650.00. If the rest isn't coming, choose **Skip the Rest** from the card's More menu: the date counts as paid at the 1,000.00, and the next date stays where it was.
+
+### Payments Veritas links for you
 
 A transaction you add or import that matches a bill is linked to it, the same way Actual Budget does. It matches when it has the bill's payee and account, a date within two days of the bill's, and an amount that fits: the same figure for Exactly, close to it for About, and inside the range for Between. For a Confirm first bill, that marks the date paid, so there's nothing to press. An Auto-post bill is stricter: only a transaction dated on its date or later marks it paid. One dated a day or two early is linked, but the bill still posts, so delete one of the two.
+
+When two or more of the bill's dates are waiting, a linked transaction pays only the dates its amount covers, oldest first, the same as Mark Paid. That means a missed date nobody recorded stays on the card until it's paid or skipped, and the next payment goes toward it first: if January's rent was never recorded, February's rent from your bank file pays January, and February is still waiting. Keep Needs you current, with Skip Once for a date you won't pay and Mark Paid for one you paid some other way, and each payment lands on its own date.
+
+### From a bank file
+
+When you [import a bank file](../import-bank-file/), Veritas looks for new rows that could pay a bill and puts an unticked checkbox under each one. A row for exactly what's left on a date, whatever payee the bank gave it, offers "Mark Rent paid for Dec 1" ("Mark Paycheck received for Nov 20" for money coming in). A smaller row with the bill's payee and account, near the bill's date, offers "Put toward Rent for Dec 1", and once you tick it, it asks Still due or That's all, as Mark Paid does. A CSV import gathers these rows under **These look like bills and paychecks you were expecting**. A row the bill's own rule links isn't offered, because it's linked already.
 
 ## Skip, post, pause or end a bill
 
 Each card's More button, or a right-click on the card, has the rest:
 
-- **Skip** moves the bill past this date without recording anything, for the month the gym was frozen, or for a payment you entered that didn't match the bill. Your entry stays as it is and doesn't count in Paid for the month.
-- **Post for Nov 15** posts the bill at its amount, dated on its own date rather than today.
-- **Post Today** posts it dated today. If that wouldn't pay the date on the card, Veritas asks first: "This won't pay the Nov 15 bill. Post today anyway?"
+- **Skip Once** moves the bill past this date without recording anything, for the month the gym was frozen, or for a payment you entered that didn't match the bill. Your entry stays as it is and doesn't count in Paid for the month. On a date you've paid part of, **Skip the Rest** takes its place.
+- **Change Amount for Feb 2…**, on a date that's still coming up, gives that one date its own amount, for the month the phone bill has a one-time charge. The date posts, counts in Left to pay and goes into the Forecast at the new figure, and its card says "Usually 45.00" underneath. The dates after it keep the bill's amount.
+- **Post for Nov 15** posts what's left on the card's date, dated on that date rather than today.
+- **Post Today** posts the same, dated today. Both pay only the date on the card.
 - **Pause** moves the bill to Paused until you press **Resume**. **End** finishes it and moves it to Ended, and a toast such as "Ended Car loan" has an **Undo** button.
 
-Skip and Post for appear only when they'd act on the date the card shows.
+Skip Once and Post for appear only when they'd act on the date the card shows. A date you've paid part of, and a split or loan bill that's [waiting for you](#when-a-loan-bill-waits-for-you), have no Post items, so Mark Paid… is the way to pay them.
 
 ## Add a bill
 
@@ -92,9 +113,43 @@ For a repeating bill, choose how often under **Every**: a number of days, weeks,
 
 <Screenshot name="bill-editor" alt="The bill editor for Internet with Exactly 70.00, Auto-post, a monthly schedule on the 3rd and the last day of the month, and More Date Options open with Ends after 24 times." />
 
+## Split a bill across envelopes
+
+One payment sometimes covers two things, like a phone and internet bundle, or a mortgage with HOA dues on top. In the editor, open the **Envelope** pop-up and choose **Split…** at the bottom of the list. A **Split** section opens with two lines: the envelope the bill already had, and an empty line. Give each line an envelope, or one of your accounts for money that goes to another account, and an amount.
+
+One line never has an amount of its own. It shows **the rest** beside whatever the other lines leave, so the lines always add up to the bill. For a 140.00 bundle, Phone at 60.00 leaves Internet the rest, 80.00, and if you raise the bill to 145.00, Internet becomes 85.00. Press **Add Split Line** for another line. Right-click a line, or use its More button, for **Make This the Rest** and **Remove Line**. Removing every line but one turns the bill back into a bill with a single envelope. A Between bill shows no figure for the rest, because there's no single amount to divide until it posts.
+
+Mark Paid… on a split bill opens a larger sheet with the lines filled in, and you can change any of them before you save. A payment smaller than the bill fills the lines in the order they're listed, and anything over the bill goes to the line that takes the rest. The catch is a date whose amount is less than the lines with their own amounts, say a month you gave the bundle its own amount of 50.00. Veritas can't divide that by itself, so the date waits for Mark Paid, even on an Auto-post bill.
+
+## A bill that pays a loan
+
+A mortgage or car payment is a bill whose payee is the loan's account. Choose the loan as the payee, listed as "→ To Car loan", and the editor's **Envelope** row becomes **Principal**, which lists your debt paydown envelopes and offers to make one if you don't have any. If the bill already has payments that went to the lender's name instead, the editor tells you that they stay as spending and don't lower the loan's balance.
+
+From then on, every payment is split the way a [loan payment in Move money](../move-money/#pay-a-loan) is: interest and escrow count as expenses, and principal counts as Debt paydown and lowers what you owe. Mark Paid… opens a larger sheet that asks **How much is principal, and how much is interest?**, with lines for Interest, Escrow on a mortgage, and Principal, each with its envelope. Interest is worked out from the loan's rate, or from your last payment when the loan has no rate, and has "about" in front of it. Escrow comes from the last date you paid in full. Principal is whatever's left of the payment, so when you change interest or escrow to match your statement, principal follows.
+
+Under the lines, **Budget 353.83 in Loan Principal** budgets the principal from To Budget as Veritas records the payment. It starts unticked, so an envelope you already fund each month isn't funded twice. If To Budget has less than that, the toast after you save says how much it could budget.
+
+One bill can pay more than one loan, such as a servicer that takes a single payment for two student loans. Give the bill a split line for each loan, and Mark Paid… shows a section for each one with **Its share** at the top.
+
+### When a loan bill waits for you
+
+A loan bill doesn't post on its own when Veritas would have to guess at the split. Instead it shows as due, with Mark Paid… where Auto-posts would be. That happens on:
+
+- **The first payment**, when there's no earlier payment to tell how much is interest or escrow. On a mortgage, the Escrow line starts empty with "Enter what your statement shows, or 0 if there isn't any."
+- **A payment on a loan with escrow that isn't what you paid last time**, because the escrow may have changed. The card says what you last paid, such as "Last paid 2,040.00", and the Escrow line shows last time's figure for you to check against your statement.
+- **A principal envelope that isn't for debt paydown.** Edit the bill and choose one under Principal.
+
+When a loan is paid off, its card has an **End Bill** button and the date the loan was paid off, and it posts nothing more.
+
+### If you also import the lender's file
+
+The lender's file may already have brought the payment's principal into the loan's account. When Veritas records a payment to the loan, from Mark Paid, a bank row put toward the bill or a bill posting on its own, it joins a transaction that's already there instead of adding a second one. That transaction has to be money into the loan, within 4 days of the payment, not yet linked or filed under an envelope, and exactly the principal. If two or more could be it, Mark Paid asks **Which transaction in Car loan is this payment?**, and a bill that posts on its own waits for you to answer.
+
+The catch is the exact figure. If the lender's principal is even a cent different from Veritas's, the two aren't joined and the loan is paid down twice. In Mark Paid, adjust interest or escrow until Principal matches the lender's figure, or delete the lender's row.
+
 ## Auto-post or Confirm first
 
-**Auto-post** adds the transaction on its own. Once a day, the first time the budget is open, Veritas posts every auto-post bill that's due or missed. An Exactly amount posts as it is, an About amount posts the estimate, and a Between amount posts the middle of the range, so check the real figure when the statement arrives. Auto-post suits bills that never change, like rent or a subscription. A coming-up auto-post bill shows **Auto-posts** at the foot of its card where Mark Paid… would be. A bill with no account, or whose account is closed, doesn't post on its own, so its card shows Mark Paid… like any other.
+**Auto-post** adds the transaction on its own. Once a day, the first time the budget is open, Veritas posts every auto-post bill that's due or missed. An Exactly amount posts as it is, an About amount posts the estimate, and a Between amount posts the middle of the range, so check the real figure when the statement arrives. Auto-post suits bills that never change, like rent or a subscription. A coming-up auto-post bill shows **Auto-posts** at the foot of its card where Mark Paid… would be. A bill with no account, or whose account is closed, doesn't post on its own, so its card shows Mark Paid… like any other. Neither does a date you've paid part of, or a split or loan bill that's [waiting for you](#when-a-loan-bill-waits-for-you).
 
 **Confirm first** waits for you: on its date the bill moves to Needs you and stays there until you mark it paid. This suits anything that varies, like utilities or a credit card bill.
 
