@@ -148,6 +148,39 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## argon2 and chacha20poly1305
+
+Sources: https://github.com/RustCrypto/password-hashes (argon2 0.6.0) and https://github.com/RustCrypto/AEADs (chacha20poly1305 0.11.0), used by `crates/veritas-vault` to encrypt a gift or transit card's number and PIN (D94). They bring smaller RustCrypto crates with them, each under MIT or Apache-2.0 (`cargo tree -p veritas-vault -e normal -f '{p} {l}'` lists them). Both are distributed under the MIT license:
+
+```
+Copyright (c) 2021-2026 The RustCrypto Project Developers (argon2)
+Copyright (c) 2019-2026 The RustCrypto Project Developers (chacha20poly1305)
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
 ## rmcp
 
 Source: https://github.com/modelcontextprotocol/rust-sdk, version 3.12.1, linked into the `veritas-mcp` helper only (`Veritas.app/Contents/MacOS/veritas-mcp`, D87). It brings `tokio`, `futures`, `schemars`, `tracing`, `jiff` and smaller crates into that binary, each under MIT, Apache-2.0, Zlib or the Unlicense, all permissive (`cargo tree -p rmcp -e normal -f '{p} {l}'` lists them). rmcp is distributed under the following license.

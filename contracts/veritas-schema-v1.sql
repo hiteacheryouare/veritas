@@ -198,3 +198,34 @@ CREATE TABLE IF NOT EXISTS veritas_ai_proposal_decision (
 	decision TEXT NOT NULL,
 	PRIMARY KEY (proposal_id, change_id)
 );
+
+-- docs/finance/wallet.md WAL-5.1: the Wallet's cards. A card's number and PIN
+-- are never here, not even encrypted (WAL-6.3).
+CREATE TABLE IF NOT EXISTS veritas_card (
+	id TEXT PRIMARY KEY,
+	kind TEXT NOT NULL CHECK (kind IN ('gift', 'transit', 'credit', 'debit')),
+	account_id TEXT CHECK (account_id IS NOT NULL OR kind = 'transit'),
+	name TEXT,
+	design TEXT NOT NULL,
+	colorway INTEGER NOT NULL DEFAULT 0 CHECK (colorway >= 0),
+	picture BLOB,
+	expiry TEXT,
+	sort_order REAL NOT NULL DEFAULT 0,
+	category_id TEXT,
+	follows_purchases INTEGER NOT NULL DEFAULT 1 CHECK (follows_purchases IN (0, 1)),
+	last_four TEXT CHECK (last_four IS NULL OR (kind IN ('credit', 'debit') AND last_four GLOB '[0-9][0-9][0-9][0-9]')),
+	name_on_card TEXT CHECK (name_on_card IS NULL OR kind IN ('credit', 'debit')),
+	put_away_on INTEGER
+);
+
+-- GC-2.6: the budget that moved with one card row, 0 included, so an edit can
+-- take back exactly that. A NULL other_category_id is To Budget.
+CREATE TABLE IF NOT EXISTS veritas_card_move (
+	transaction_id TEXT PRIMARY KEY,
+	account_id TEXT NOT NULL,
+	other_account_id TEXT,
+	category_id TEXT NOT NULL,
+	other_category_id TEXT,
+	month TEXT NOT NULL,
+	amount INTEGER NOT NULL
+);

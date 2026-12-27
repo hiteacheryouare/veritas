@@ -13,7 +13,7 @@ pub const APPLICATION_ID: i32 = 0x5645_5249;
 /// budget model (D85 Phase B), 2 holds the proposal inbox (D87),
 /// 3 to 7 give Veritas's own concepts their own tables (Phase C), and 8
 /// adds a bill's picture and filing (BL-7).
-pub(crate) const MIGRATIONS: [(i64, &str); 8] = [
+pub(crate) const MIGRATIONS: [(i64, &str); 9] = [
 	(1, include_str!("schema/v1.sql")),
 	(2, include_str!("schema/v2.sql")),
 	(3, include_str!("schema/v3.sql")),
@@ -22,9 +22,10 @@ pub(crate) const MIGRATIONS: [(i64, &str); 8] = [
 	(6, include_str!("schema/v6.sql")),
 	(7, include_str!("schema/v7.sql")),
 	(8, include_str!("schema/v8.sql")),
+	(10, include_str!("schema/v10.sql")),
 ];
 
-pub const LATEST_SCHEMA: i64 = 8;
+pub const LATEST_SCHEMA: i64 = 10;
 
 const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,
@@ -175,7 +176,7 @@ mod tests {
 				&conn,
 				"SELECT version, applied_at FROM schema_migrations WHERE version > 1"
 			),
-			["2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7"]
+			["2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7", "10|7"]
 		);
 	}
 
@@ -184,11 +185,11 @@ mod tests {
 		let mut conn = v1_file();
 		migrate(&mut conn, 7).unwrap();
 		migrate(&mut conn, 8).unwrap();
-		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["8"]);
+		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["9"]);
 		conn.execute("INSERT INTO schema_migrations VALUES (99, 9)", [])
 			.unwrap();
 		assert!(matches!(
-			migrate(&mut conn, 10),
+			migrate(&mut conn, 11),
 			Err(CoreError::Internal(_))
 		));
 	}

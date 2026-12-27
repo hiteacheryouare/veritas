@@ -1939,6 +1939,191 @@
             ],
             "additionalProperties": false
           }
+        },
+        "cards": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "gift",
+                  "transit",
+                  "credit",
+                  "debit"
+                ]
+              },
+              "account": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "design": {
+                "type": "string"
+              },
+              "colorway": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "picture": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/base64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expiry": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sort_order": {
+                "type": "number"
+              },
+              "envelope": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "follows_purchases": {
+                "type": "boolean"
+              },
+              "last_four": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name_on_card": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "put_away_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "account",
+              "name",
+              "design",
+              "colorway",
+              "picture",
+              "expiry",
+              "sort_order",
+              "envelope",
+              "follows_purchases",
+              "last_four",
+              "name_on_card",
+              "put_away_on"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "card_moves": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "transaction": {
+                "$ref": "#/$defs/id"
+              },
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "other_account": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "envelope": {
+                "$ref": "#/$defs/id"
+              },
+              "other": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "month": {
+                "$ref": "#/$defs/month"
+              },
+              "amount": {
+                "$ref": "#/$defs/money"
+              }
+            },
+            "required": [
+              "transaction",
+              "account",
+              "other_account",
+              "envelope",
+              "other",
+              "month",
+              "amount"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

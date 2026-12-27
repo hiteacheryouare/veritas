@@ -56,6 +56,7 @@ Each is a list of rows under `budget`. A deleted row keeps `tombstone: true` so 
 | `goals`, `scenarios`, `custom_reports`, `dashboard_pages`, `widgets`, `widget_overrides`, `migration_applied` | Goals, forecast scenarios, reports and dashboards. |
 | `account_identities`, `category_emoji` | The emoji, bank logo or image (base64 PNG) an account shows, and a category's emoji. |
 | `asset_valuations` | The values stated for an asset (D88): account, date, value, `source` (`manual`, `statement` or `import`), note, `needs_review`, `previous_value`, `release` and `created_at`. Optional on import, where a missing list is none. The adjustment rows these imply are derived, so `transactions` never holds them. `account_meta` rows carry `valuation_cadence` (`off`, `monthly`, `quarterly` or `yearly`), optional on import, where a missing one is `off`. |
+| `cards`, `card_moves` | The Wallet's cards and the budget that moved with each card row. A gift or transit card's number and PIN aren't in the file. `picture` is a base64 JPEG, `last_four` four digits, `expiry` `YYYY-MM` or `YYYY-MM-DD`. Both are optional on import, where a missing list is none. |
 | `import_sources` | Where each imported transaction came from: provider, account, the file's own id, the fingerprint, and the import batch. This is what keeps a second import of the same file from adding anything. |
 
 ### Settings

@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Number, Value};
 use veritas_domain::{
-	AccountGroupId, AccountId, CategoryGroupId, CategoryId, CivilDate, CoreError, CustomReportId,
-	DashboardPageId, GoalId, LoanPaymentPartId, Money, PayeeId, RuleId, ScenarioEventId,
-	ScenarioId, ScheduleId, TagId, TransactionId, ValuationId, WidgetId, YearMonth,
+	AccountGroupId, AccountId, CardId, CategoryGroupId, CategoryId, CivilDate, CoreError,
+	CustomReportId, DashboardPageId, GoalId, LoanPaymentPartId, Money, PayeeId, RuleId,
+	ScenarioEventId, ScenarioId, ScheduleId, TagId, TransactionId, ValuationId, WidgetId,
+	YearMonth,
 };
 
 use crate::ImportError;
@@ -183,6 +184,7 @@ macro_rules! wire_id {
 wire_id!(
 	AccountGroupId,
 	AccountId,
+	CardId,
 	CategoryGroupId,
 	CategoryId,
 	CustomReportId,

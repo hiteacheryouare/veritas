@@ -16,6 +16,7 @@ use veritas_domain::{
 	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 use veritas_domain::{AssetValuation, ValuationCadence, ValuationId, ValuationSource};
+use veritas_domain::{Card, CardExpiry, CardId, CardKind, CardMove, clean_card_picture};
 
 use crate::cells::{
 	Cell, date, date_from_int, db_month, flag, integer, is_zero, json_text, money, required_text,
@@ -828,6 +829,70 @@ fn load_veritas_tables(
 				};
 				data.asset_valuations
 					.insert(valuation.id.clone(), valuation);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_card")? {
+		each_row(
+			conn,
+			"veritas_card",
+			"SELECT id, kind, account_id, name, design, colorway, picture, expiry, sort_order, category_id, \
+			 follows_purchases, last_four, name_on_card, put_away_on FROM veritas_card",
+			skipped,
+			|row| {
+				let card = Card {
+					id: CardId::new(id(row, 0)?),
+					kind: CardKind::from_stored(&required_text(at(row, 1)?, "a kind is missing")?)
+						.ok_or("unknown card kind")?,
+					account: text(at(row, 2)?)?.map(AccountId::new),
+					name: text(at(row, 3)?)?,
+					design: required_text(at(row, 4)?, "a design is missing")?,
+					colorway: integer(at(row, 5)?)?
+						.and_then(|index| u32::try_from(index).ok())
+						.unwrap_or(0),
+					picture: blob(at(row, 6)?)?.and_then(|bytes| clean_card_picture(&bytes).ok()),
+					expiry: text(at(row, 7)?)?
+						.as_deref()
+						.and_then(CardExpiry::from_stored),
+					sort_order: sort_order(at(row, 8)?)?,
+					envelope: text(at(row, 9)?)?.map(CategoryId::new),
+					follows_purchases: flag(at(row, 10)?),
+					last_four: text(at(row, 11)?)?,
+					name_on_card: text(at(row, 12)?)?,
+					put_away_on: date(at(row, 13)?)?,
+				};
+				if let Some(problem) = card.problem() {
+					return Err(problem);
+				}
+				data.cards.insert(card.id.clone(), card);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_card_move")? {
+		each_row(
+			conn,
+			"veritas_card_move",
+			"SELECT transaction_id, account_id, other_account_id, category_id, other_category_id, month, amount \
+			 FROM veritas_card_move",
+			skipped,
+			|row| {
+				let transaction = TransactionId::new(id(row, 0)?);
+				data.card_moves.insert(
+					transaction.clone(),
+					CardMove {
+						transaction,
+						account: AccountId::new(id(row, 1)?),
+						other_account: text(at(row, 2)?)?.map(AccountId::new),
+						envelope: CategoryId::new(id(row, 3)?),
+						other: text(at(row, 4)?)?.map(CategoryId::new),
+						month: text_month(at(row, 5)?)?.ok_or("a month is missing")?,
+						amount: money(at(row, 6)?)?.ok_or("an amount is missing")?,
+					},
+				);
 				Ok(())
 			},
 		)?;

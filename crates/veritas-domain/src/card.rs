@@ -127,6 +127,42 @@ pub struct Card {
 	pub put_away_on: Option<CivilDate>,
 }
 
+impl Card {
+	/// What is wrong with the card before the account it names is looked at.
+	/// Every way in checks it, files included: a crafted file could otherwise
+	/// carry a whole card number as its last four digits.
+	pub fn problem(&self) -> Option<&'static str> {
+		let face = self.kind.is_face();
+		if self.account.is_none() && self.kind != CardKind::Transit {
+			return Some("the card has no account");
+		}
+		if self
+			.last_four
+			.as_deref()
+			.is_some_and(|text| !is_last_four(text))
+		{
+			return Some("the card's last four digits aren't four digits");
+		}
+		if !face && (self.last_four.is_some() || self.name_on_card.is_some()) {
+			return Some("only a credit or debit card has last four digits and a name on it");
+		}
+		if face && (self.envelope.is_some() || self.put_away_on.is_some()) {
+			return Some("a credit or debit card has no envelope and isn't put away");
+		}
+		if !self.sort_order.is_finite() {
+			return Some("the card's order isn't a number");
+		}
+		if self
+			.picture
+			.as_ref()
+			.is_some_and(|bytes| crate::clean_card_picture(bytes).as_ref() != Ok(bytes))
+		{
+			return Some("the card's picture isn't one Veritas made");
+		}
+		None
+	}
+}
+
 /// WAL-6.4: the last four digits and the name on the card reach no log, so
 /// this only says whether they are set.
 impl fmt::Debug for Card {

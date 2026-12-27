@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use veritas_domain::{
-	BudgetData, Change, CivilDate, CoreError, Delta, EntityRef, NewBudget, NextDateReset,
+	BudgetData, CardMove, Change, CivilDate, CoreError, Delta, EntityRef, NewBudget, NextDateReset,
 };
 use veritas_store::{Access, DateWriteKind, OriginFile, ScheduleDateWrite, WorkingCopy, new_id};
 
@@ -29,6 +29,9 @@ pub struct ImportedDocument {
 	/// Rows the Actual reader couldn't represent. They stay in the origin,
 	/// untouched, so an export writes them back.
 	pub report: LoadReport,
+	/// The set-asides whose card row was deleted or moved off its card in
+	/// Actual, one line each in the import summary (EXP-6.4).
+	pub dropped_set_asides: Vec<CardMove>,
 }
 
 pub enum DocumentImport {
@@ -85,6 +88,7 @@ pub fn import_actual_zip_as_document(
 		loaded.report.valuation_table,
 		today,
 	)?;
+	let dropped_set_asides = crate::cards::drop_orphaned_set_asides(&mut loaded.data);
 	let audit = crate::audit(&loaded);
 	let db = std::fs::read(&db_path).map_err(|error| io_error(&db_path, &error))?;
 	let copy = WorkingCopy::create(
@@ -97,6 +101,7 @@ pub fn import_actual_zip_as_document(
 		data: loaded.data,
 		audit,
 		report: loaded.report,
+		dropped_set_asides,
 	})))
 }
 
@@ -193,6 +198,8 @@ fn describe(entity: &EntityRef) -> String {
 		EntityRef::CategoryEmoji(id) => format!("the emoji of category {id}"),
 		EntityRef::ImportSource(id) => format!("the import source of transaction {id}"),
 		EntityRef::AssetValuation(id) => format!("asset value {id}"),
+		EntityRef::Card(id) => format!("card {id}"),
+		EntityRef::CardMove(id) => format!("the card set-aside of transaction {id}"),
 		EntityRef::AiProposal(id) => format!("AI proposal {id}"),
 		EntityRef::AiDecision(key) => {
 			format!(

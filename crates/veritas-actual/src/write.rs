@@ -13,7 +13,8 @@ use veritas_domain::{
 	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
 use veritas_domain::{
-	AssetValuation, Filing, FormatPrefs, SettingKey, ValuationCadence, ValuationId,
+	AssetValuation, Card, CardExpiry, CardId, CardMove, Filing, FormatPrefs, SettingKey,
+	ValuationCadence, ValuationId,
 };
 
 use crate::connection::storage;
@@ -273,6 +274,53 @@ fn asset_valuation_columns(row: &AssetValuation) -> Columns {
 			owned(veritas_domain::exported_id(&row.id, row.release).as_str()),
 		),
 		("created_at", Value::Integer(row.created_at)),
+	]
+}
+
+fn card_columns(card: &Card) -> Columns {
+	vec![
+		("kind", owned(card.kind.stored())),
+		(
+			"account_id",
+			text(card.account.as_ref().map(AccountId::as_str)),
+		),
+		("name", opt_text(card.name.as_deref())),
+		("design", owned(&card.design)),
+		("colorway", Value::Integer(i64::from(card.colorway))),
+		(
+			"picture",
+			card.picture.clone().map_or(Value::Null, Value::Blob),
+		),
+		(
+			"expiry",
+			text(card.expiry.map(CardExpiry::stored).as_deref()),
+		),
+		("sort_order", Value::Real(card.sort_order)),
+		(
+			"category_id",
+			text(card.envelope.as_ref().map(CategoryId::as_str)),
+		),
+		("follows_purchases", flag(card.follows_purchases)),
+		("last_four", text(card.last_four.as_deref())),
+		("name_on_card", opt_text(card.name_on_card.as_deref())),
+		("put_away_on", date(card.put_away_on)),
+	]
+}
+
+fn card_move_columns(row: &CardMove) -> Columns {
+	vec![
+		("account_id", owned(row.account.as_str())),
+		(
+			"other_account_id",
+			text(row.other_account.as_ref().map(AccountId::as_str)),
+		),
+		("category_id", owned(row.envelope.as_str())),
+		(
+			"other_category_id",
+			text(row.other.as_ref().map(CategoryId::as_str)),
+		),
+		("month", owned(&row.month.to_string())),
+		("amount", Value::Integer(row.amount.minor())),
 	]
 }
 
@@ -1332,6 +1380,38 @@ impl<'conn> Writer<'conn> {
 			before,
 			after,
 			asset_valuation_columns,
+		)
+	}
+
+	pub fn put_card(
+		&mut self,
+		id: &CardId,
+		before: Option<&Card>,
+		after: Option<&Card>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_card",
+			"id",
+			id.as_str(),
+			before,
+			after,
+			card_columns,
+		)
+	}
+
+	pub fn put_card_move(
+		&mut self,
+		transaction: &TransactionId,
+		before: Option<&CardMove>,
+		after: Option<&CardMove>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_card_move",
+			"transaction_id",
+			transaction.as_str(),
+			before,
+			after,
+			card_move_columns,
 		)
 	}
 
