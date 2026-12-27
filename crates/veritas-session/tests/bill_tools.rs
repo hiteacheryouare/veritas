@@ -844,6 +844,36 @@ fn two_bank_rows_never_pay_the_same_rest() {
 }
 
 #[test]
+fn part_of_one_month_and_all_of_the_next_import_in_any_order() {
+	let part = ("2027-01-01", -40_000, "Payee");
+	let whole = ("2027-02-01", -150_000, "Payee");
+	for rows in [[part, whole], [whole, part]] {
+		let mut book = rent();
+		book.today = day("2027-02-01");
+		let mut import = book.bank_file(&rows);
+		let offers = book.offers(&import);
+		assert_eq!(offers.len(), 1);
+		import.choices = vec![toward(&offers[0], StillDue)];
+		book.bus.perform(&import).unwrap();
+		assert_eq!(
+			book.waiting("rent", "2027-02-01"),
+			dates(&[("2027-01-01", 110_000)])
+		);
+		book.undo();
+
+		let body: String = rows
+			.map(|(date, amount, payee)| format!("{date},{payee},{}.00,Checking\n", amount / 100))
+			.concat();
+		let file = format!("Date,Payee,Amount,Account\n{body}");
+		import_csv(&mut book, &file, &["checking"], StillDue);
+		assert_eq!(
+			book.waiting("rent", "2027-02-01"),
+			dates(&[("2027-01-01", 110_000)])
+		);
+	}
+}
+
+#[test]
 fn the_banks_copy_of_a_part_is_not_the_other_part() {
 	let mut book = Book::new("2027-01-01");
 	book.add("rent", &bill(exact(-120_000), monthly("2027-01-01")));
@@ -965,51 +995,55 @@ fn savings_own_file_and_checkings_make_one_move() {
 	assert_eq!(far.imported_payee.as_deref(), Some("FROM CHK"));
 }
 
+/// Imports a file with an Account column, and takes the one offer it brings.
+fn import_csv(book: &mut Book, file: &str, accounts: &[&str], rest: Rest) {
+	let bytes = file.as_bytes().to_vec();
+	let spec = Spec {
+		mapping: Mapping {
+			delimiter: Some(Delimiter::Comma),
+			roles: [Role::Date, Role::Payee, Role::Amount, Role::Account]
+				.map(Some)
+				.to_vec(),
+			date_format: Some(DateFormat::YearMonthDay),
+			..Mapping::default()
+		},
+		tag_excluded: true,
+		target: None,
+		accounts: accounts
+			.iter()
+			.map(|id| AccountChoice::Existing(AccountId::new(*id)))
+			.collect(),
+		categories: Vec::new(),
+	};
+	let shown = prepare(book.data(), &bytes, "all.csv", &spec, book.today, 1.0).unwrap();
+	assert_eq!(shown.offers.len(), 1);
+	let import = CsvImport {
+		bytes,
+		file_name: "all.csv".to_owned(),
+		spec,
+		choices: vec![toward(&shown.offers[0], rest)],
+		mark_cleared: true,
+		today: book.today,
+		now_ms: 1.0,
+		batch: "all".to_owned(),
+		value: None,
+	};
+	book.bus.perform(&import).unwrap();
+}
+
 #[test]
 fn one_file_with_both_sides_makes_one_move_in_either_order() {
 	let ours = "2027-01-05,XFER TO SAV,-200.00,Checking\n";
 	let theirs = "2027-01-05,FROM CHK,200.00,Savings\n";
 	for (first, second) in [(ours, theirs), (theirs, ours)] {
 		let mut book = part_saved();
-		let bytes = format!("Date,Payee,Amount,Account\n{first}{second}").into_bytes();
+		let file = format!("Date,Payee,Amount,Account\n{first}{second}");
 		let accounts = if first == ours {
 			["checking", "savings"]
 		} else {
 			["savings", "checking"]
 		};
-		let spec = Spec {
-			mapping: Mapping {
-				delimiter: Some(Delimiter::Comma),
-				roles: vec![
-					Some(Role::Date),
-					Some(Role::Payee),
-					Some(Role::Amount),
-					Some(Role::Account),
-				],
-				date_format: Some(DateFormat::YearMonthDay),
-				..Mapping::default()
-			},
-			tag_excluded: true,
-			target: None,
-			accounts: accounts
-				.map(|id| AccountChoice::Existing(AccountId::new(id)))
-				.to_vec(),
-			categories: Vec::new(),
-		};
-		let shown = prepare(book.data(), &bytes, "all.csv", &spec, book.today, 1.0).unwrap();
-		assert_eq!(shown.offers.len(), 1);
-		let import = CsvImport {
-			bytes,
-			file_name: "all.csv".to_owned(),
-			spec,
-			choices: vec![toward(&shown.offers[0], StillDue)],
-			mark_cleared: true,
-			today: book.today,
-			now_ms: 1.0,
-			batch: "all".to_owned(),
-			value: None,
-		};
-		book.bus.perform(&import).unwrap();
+		import_csv(&mut book, &file, &accounts, StillDue);
 		assert_eq!(saved(&book).iter().sum::<i64>(), 50_000, "{first}");
 		assert_eq!(book.left("save", "2027-01-31"), 0);
 		book.undo();

@@ -584,7 +584,14 @@ impl Command for TransactionImport {
 		let mut rows = Vec::new();
 		let mut added = 0usize;
 		let toward = bill_offers::chosen(&shown.offers, &self.choices)?;
+		let mut picked = Vec::new();
 		for (reviewed, action) in shown.review.rows.iter().zip(&actions) {
+			picked.push((reviewed, action, added));
+			added += usize::from(*action == RowAction::Add);
+		}
+		// What the person put toward a bill goes ahead of the rows its rule links.
+		picked.sort_by_key(|(reviewed, ..)| !toward.contains_key(&reviewed.index));
+		for (reviewed, action, at) in picked {
 			let Some(row) = staged.transactions.get(reviewed.index) else {
 				return Err(CoreError::Invalid(CHANGED.to_owned()));
 			};
@@ -598,13 +605,12 @@ impl Command for TransactionImport {
 						None,
 						row,
 						source,
-						added,
+						at,
 						toward
 							.get(&reviewed.index)
 							.map(|chosen| (*chosen, self.today)),
 						&mut rows,
 					)?;
-					added += 1;
 				}
 				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
 					writer.attach(&mut work, existing, row, source, &mut rows)?;

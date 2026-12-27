@@ -15,7 +15,8 @@ use veritas_providers::csv_import::{
 };
 use veritas_providers::{
 	DuplicateKind, ImportPlan, Loss, LossKind, PlanContent, ProviderId, Review, ReviewContext,
-	RowAction, RowStatus, StagedTransactions, match_window_days, normalize_payee, review,
+	ReviewRow, RowAction, RowStatus, StagedTransactions, match_window_days, normalize_payee,
+	review,
 };
 use veritas_rules::RuleBook;
 
@@ -911,8 +912,31 @@ impl Command for CsvImport {
 				added += usize::from(*action == RowAction::Add);
 			}
 		}
-		// A payment's other side can be anywhere in the file.
-		picked.sort_by_key(|(_, row, ..)| toward.contains_key(&row.index));
+		let amount = |row: &ReviewRow| staged.transactions.get(row.index).map(|row| row.amount);
+		let paying: Vec<(&AccountId, Option<Money>)> = picked
+			.iter()
+			.filter(|(_, row, ..)| toward.contains_key(&row.index))
+			.map(|(target, row, ..)| {
+				(
+					*target,
+					amount(row).and_then(|paid| paid.checked_neg().ok()),
+				)
+			})
+			.collect();
+		// What the person put toward a bill goes ahead of the rows its rule
+		// links, and after the other side of its own transfer.
+		picked.sort_by_key(|(target, row, ..)| {
+			let other_side = |(from, received): &(&AccountId, Option<Money>)| {
+				from != target && *received == amount(row)
+			};
+			if toward.contains_key(&row.index) {
+				1
+			} else if paying.iter().any(other_side) {
+				0
+			} else {
+				2
+			}
+		});
 		for (target, row, action, at) in picked {
 			let staged_row = staged
 				.transactions

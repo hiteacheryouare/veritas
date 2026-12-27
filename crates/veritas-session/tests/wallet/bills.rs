@@ -10,9 +10,14 @@ use veritas_rules::{
 	Bill, BillAmount, BillDate, BillLine, Frequency, LinkedRows, PayRequest, Repeat, RepeatEnd,
 	Rest,
 };
+use veritas_session::wallet::{CardEnvelope, Load};
 use veritas_session::{bills, transactions};
 
 use crate::books::{Books, CHK, GIFT, cat, cents, day, household};
+use crate::gift_examples::{bank_file, dining_rule};
+use veritas_providers::RowAction;
+use veritas_session::bill_offers::TowardBill;
+use veritas_session::import::Choice;
 
 const TODAY: &str = "2027-03-31";
 const MARCH: &str = "2027-03";
@@ -226,6 +231,43 @@ fn every_line_of_a_bill_moves_its_own_budget() {
 }
 
 #[test]
+fn rows_of_one_day_share_the_cards_envelope_in_file_order() {
+	let shop = ("shop", "20270320", "-5.00");
+	let club_row = ("club", "20270320", "-8.00");
+	for (rows, moved) in [
+		([shop, club_row], [500, 500]),
+		([club_row, shop], [800, 200]),
+	] {
+		let mut books = household(TODAY);
+		books.stored(CardKind::Gift, "g", 2_200, "2027-03-01", GIFT);
+		let held = books.available(MARCH, GIFT);
+		books.move_budget(MARCH, held - 1_200, GIFT, "groceries");
+		dining_rule(&mut books);
+		let date = repeating("2027-03-10", Frequency::Monthly);
+		let bill = club(&books.acct("g"), 1_000, date);
+		books.bill("club", "2027-03-01", bill, &[]);
+		books.pay("club", 200, "2027-03-10", StillDue, false);
+		let mut import = bank_file(&books, "g", &rows);
+		import.choices = vec![Choice {
+			row: rows.iter().position(|row| *row == club_row).unwrap(),
+			action: RowAction::Add,
+			existing: None,
+			toward: Some(TowardBill {
+				bill: ScheduleId::new("club"),
+				date: day("2027-03-10"),
+				rest: StillDue,
+			}),
+		}];
+		books.session.perform(&import).unwrap();
+		assert_eq!(
+			books.moved(),
+			moved.map(|amount| format!("gift-cards > dining {amount}")),
+			"{rows:?}"
+		);
+	}
+}
+
+#[test]
 fn one_mark_paid_for_several_dates_moves_budget_once() {
 	let mut books = with_card(CardKind::Transit, "transit");
 	let account = books.acct("g");
@@ -386,10 +428,66 @@ fn what_a_card_gives_an_ordinary_line_is_not_taken_off_the_principal() {
 }
 
 #[test]
+fn principal_filed_in_the_cards_own_envelope_is_budgeted_only_past_what_it_holds() {
+	for follows in [true, false] {
+		// Following also takes the 300 of interest out of the envelope first.
+		let short = if follows { 900 } else { 600 };
+		for (envelope_holds, card_holds, funded) in [
+			(5_000, 5_000, 0),
+			(1_100, 5_000, short),
+			(5_000, 1_500, 500),
+		] {
+			let mut books = household(TODAY);
+			let load = Load::already_had(cents(card_holds), day("2027-03-01"));
+			let envelope = CardEnvelope::Existing(cat("taxes"));
+			books.loaded(CardKind::Gift, "g", load, envelope, follows);
+			with_loan(&mut books);
+			let held = books.available(MARCH, "taxes");
+			books.move_budget(MARCH, held - envelope_holds, "taxes", "groceries");
+			let account = books.acct("g");
+			let bill = Bill {
+				payee: Some(books.to("loan")),
+				category: Some(cat("taxes")),
+				..club(&account, 2_000, repeating("2027-03-10", Frequency::Monthly))
+			};
+			books.bill("loan", "2027-03-01", bill, &[]);
+			let id = ScheduleId::new("loan");
+			let mut request = books.request("loan", 2_000, "2027-03-10", ThatsAll);
+			let preview = |books: &Books, request: &PayRequest| {
+				bills::preview_pay(books.data(), &ScheduleId::new("loan"), request, day(TODAY))
+					.unwrap()
+			};
+			let mut lines = preview(&books, &request).lines;
+			for line in &mut lines {
+				line.category = Some(match line.part {
+					Some(_) => CategoryId::new("bank-fees"),
+					None => cat("taxes"),
+				});
+			}
+			request.lines = Some(lines);
+			let offered: Vec<i64> = preview(&books, &request)
+				.funding
+				.iter()
+				.map(|offer| offer.asked.minor())
+				.collect();
+			let expected: Vec<i64> = (funded > 0).then_some(funded).into_iter().collect();
+			let case = (follows, envelope_holds, card_holds);
+			assert_eq!(offered, expected, "{case:?}");
+			let to_budget = books.to_budget(MARCH);
+			let before = books.data().clone();
+			books
+				.write(move |data| bills::pay_bill(data, &id, &request, true, day(TODAY), 1_000.0));
+			assert_eq!(books.to_budget(MARCH), to_budget - funded, "{case:?}");
+			books.check_undo(&before);
+		}
+	}
+}
+
+#[test]
 fn a_card_that_follows_nothing_leaves_a_part_to_its_envelope() {
 	let mut books = household(TODAY);
-	let load = veritas_session::wallet::Load::already_had(cents(5_000), day("2027-03-01"));
-	let envelope = veritas_session::wallet::CardEnvelope::Existing(cat(GIFT));
+	let load = Load::already_had(cents(5_000), day("2027-03-01"));
+	let envelope = CardEnvelope::Existing(cat(GIFT));
 	books.loaded(CardKind::Gift, "g", load, envelope, false);
 	let account = books.acct("g");
 	let date = repeating("2027-03-10", Frequency::Monthly);

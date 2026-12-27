@@ -260,7 +260,7 @@ pub(crate) fn add_card_effects<'a>(
 }
 
 /// What the card envelopes would give each envelope for the loan principal in
-/// `rows`.
+/// `rows`, or already hold for it when it is filed in the card's own (LN-3).
 pub(crate) fn given_to_principal(
 	data: &BudgetData,
 	rows: &[Row],
@@ -271,7 +271,8 @@ pub(crate) fn given_to_principal(
 		return Ok(given);
 	}
 	let sheet = EnvelopeSheet::compute(data, today)?;
-	let (_, effects) = card_effects(data, &sheet, rows, Origin::Person { source: None }, today)?;
+	let mut rule = Rule::new(data, &sheet, rows, Origin::Person { source: None }, today)?;
+	rule.set_asides()?;
 	let linked = veritas_rules::LinkedRows::new(data);
 	let to_loan: BTreeSet<&TransactionId> = rows
 		.iter()
@@ -285,12 +286,14 @@ pub(crate) fn given_to_principal(
 			_ => None,
 		})
 		.collect::<Result<_, _>>()?;
-	for step in effects.set_asides {
-		if let Envelope::Category(to) = step.to
-			&& to_loan.contains(&step.transaction)
-		{
+	let moved = rule.steps.into_iter().filter_map(|step| match step.to {
+		Envelope::Category(to) => Some((step.transaction, to, step.amount)),
+		Envelope::ToBudget => None,
+	});
+	for (row, to, amount) in moved.chain(rule.paid_from_own) {
+		if to_loan.contains(&row) {
 			let sum = given.entry(to).or_insert(Money::ZERO);
-			*sum = sum.checked_add(step.amount)?;
+			*sum = sum.checked_add(amount)?;
 		}
 	}
 	Ok(given)
@@ -374,6 +377,9 @@ struct Rule<'a> {
 	/// The arrivals taken back, by their row.
 	arrivals: BTreeMap<TransactionId, Arrival>,
 	steps: Vec<SetAside>,
+	/// How much of each line filed in its card's own envelope the card and the
+	/// envelope both had.
+	paid_from_own: Vec<(TransactionId, CategoryId, Money)>,
 }
 
 impl<'a> Rule<'a> {
@@ -440,6 +446,7 @@ impl<'a> Rule<'a> {
 			split_before,
 			arrivals: BTreeMap::new(),
 			steps: Vec::new(),
+			paid_from_own: Vec::new(),
 		})
 	}
 
@@ -700,6 +707,7 @@ impl<'a> Rule<'a> {
 			.cmp(&b.line.date)
 			.then_with(|| match (a_entered, b_entered) {
 				(None, None) => a_top.total_cmp(&b_top),
+				(Some(a), Some(b)) => a_top.total_cmp(&b_top).then(a.cmp(&b)),
 				(a, b) => a.cmp(&b),
 			})
 			.then_with(|| (b.line.amount > Money::ZERO).cmp(&(a.line.amount > Money::ZERO)))
@@ -825,6 +833,13 @@ impl<'a> Rule<'a> {
 		};
 		let own = Envelope::Category(envelope.clone());
 		let loads = line.amount > Money::ZERO;
+		if !loads && matches!(&line.role, Role::Filed(category) if *category == envelope) {
+			// The envelope already has this line taken out of it.
+			let held = lowest(&self.sheet, &envelope, month, self.today)?.checked_add(asked)?;
+			let paid = asked.min(held).min(balances.on(&line.account));
+			let paid = (run.id.clone(), envelope.clone(), paid.max(Money::ZERO));
+			self.paid_from_own.push(paid);
+		}
 		if line.role.follows() && !side.follows {
 			return Ok(None);
 		}
