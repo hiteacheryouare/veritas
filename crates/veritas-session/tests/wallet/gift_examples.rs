@@ -47,7 +47,7 @@ pub fn existing(id: &str) -> CardEnvelope {
 }
 
 /// Rows 1 to 8 of the table, checking the last column as it goes.
-fn march(books: &mut Books) {
+pub fn march(books: &mut Books) {
 	let gift_cards = |books: &Books| books.available(MARCH, GIFT);
 	books.gift("a", 2_500, "2027-03-01");
 	assert_eq!(gift_cards(books), 2_500);
@@ -87,7 +87,7 @@ fn march(books: &mut Books) {
 	assert_eq!(gift_cards(books), 7_200);
 }
 
-fn check_march(books: &Books) {
+pub fn check_march(books: &Books) {
 	let balances = [CHK, "a", "b", "c"].map(|account| books.balance(account));
 	assert_eq!(balances, [88_245, 0, 0, 7_200]);
 	assert_eq!(books.net_worth(TODAY), 95_445);

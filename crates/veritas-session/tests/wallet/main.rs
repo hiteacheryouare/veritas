@@ -7,6 +7,7 @@
 	reason = "each test fails by panicking"
 )]
 
+mod actual;
 mod books;
 mod details;
 mod figures;
