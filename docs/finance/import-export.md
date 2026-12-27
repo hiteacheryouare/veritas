@@ -196,10 +196,12 @@ When an Actual file comes back, Actual's own columns are what the person last sa
   - **Say nothing** in a tracking budget, which has no budget to move between envelopes. Say nothing for a whole unit when the file fits more than one answer:
     - A record that is not card to card and did not spend from the card, on a row still there that is a transfer now (or still has a deleted other side), when it named an envelope (a refund, or a load with a picked source) or the other side is on a card.
     - A card-to-card record whose other side can't be found.
-    - A line that kept its record is no longer accounted for by it, so it may have taken over the amount of one that is gone. It must be on the same account, with the record amount plus `owed` equal to the line and, unless it is a transfer, the same other envelope.
+    - A card-to-card record whose two envelopes are one, when either card now has another envelope. The record is 0, and what follows the card is the row's amount (GC-2.6), which Actual may have changed. This holds even when it did not.
+    - A record with no other side left (none live or deleted), other than a purchase or fee, when a live row on a gift or tracked transit card has no record, has a split line as its other side, and has the amount of the dropped row or what the record loaded (amount plus `owed`). Deleting a load on its card keeps the split line that paid for it and clears both links (`loot-core/src/server/transactions/transfer.ts`, `removeTransfer`), and that line may have been made a load again. With no such row, the move is given. This is also silent when the new load is on a card with another envelope or one budget does not follow, where part or all of a move would be right.
+    - A line that kept its record is no longer accounted for by it, so it may have taken over the amount of one that is gone. It must be on the same account, with the record amount plus `owed` equal to the line and, unless it is a transfer, the same other envelope. A record of 0 for a line filed in the card's own envelope accounts for it, whatever its amount, while the line is on the same account, is not a transfer and is filed there still: it never moved budget.
     - A split that was there before has a line with no record on a card, which may be older than the edit: any card when the split is the card's own row, or, on the paying side, a card none of the dropped records was on.
   - **A sum that can't be worked out** (an amount too large) never stops the import. It goes ahead without these lines.
-  - **Card to card.** The record is on one side and follows that side. A change made only to the other side keeps the record and says nothing.
+  - **Card to card.** The record is on one side and follows that side. A change made only to the other side keeps the record and says nothing. A record that is not 0 is put back in the direction it gives, even when the row's sign was flipped in Actual.
 - **EXP-6.4a** **What each line names.** The words are content-writer's. Each line is one move: the amount as the budget formats money, both envelopes (or To Budget), the month with its year, and Move Budget. A line never calls the budget wrong: the person may already have moved it.
   - **Order.** The lines of a row are listed month by month, in the order the rule reached each month.
   - **No line of the row is left on a gift or tracked transit card** (deleted, or on another account): name the card, say the transaction was deleted or moved off it, that the amount stays budgeted in one envelope (or stays in To Budget), and that Move Budget can move it to the other. This depends on where the row is now, not on which steps the rule ran, so a changed card envelope does not change the sentence.
@@ -211,6 +213,7 @@ When an Actual file comes back, Actual's own columns are what the person last sa
   - The new lines of a split and a row moved to another card have no record after the import, so a later edit of them moves nothing.
   - A row deleted in Actual and typed again there reads as a deletion. The new row has no record, so taking the old budget back leaves the card envelope above the card by the new row's amount.
   - Like a reversal in the app, a line does not allow for budget the person has since moved by hand, in Veritas or in Actual.
+  - A row filed in the card's own envelope has a record of 0, so once the card has another envelope, what follows it is worked out from the row as it is now. If Actual changed the amount and also deleted, split or moved the row, the line is out by the difference.
 
 **Note lines**
 
@@ -250,6 +253,8 @@ When an Actual file comes back, Actual's own columns are what the person last sa
 | EB-18 One line takes over another | A holds 7200, Gift cards 7200. Split on A: -1000 Dining and -3000 Fun, each with its record. Dining 20000, Fun 0 | Fun line deleted, Dining line raised to -4000 | A 7200, Gift cards 7200, Dining 17000, Fun 3000. No line |
 | EB-19 Purchase became a load | A holds 6000, Gift cards 6000, Dining 20000. A -4000 Dining, record 4000 from Gift cards | The row moved to Checking as a transfer to A | A 14000, Gift cards 6000, Dining 24000. Lines: 4000 Dining to Gift cards, 4000 To Budget to Gift cards. After them: Gift cards 14000, Dining 20000, To Budget 4000 lower |
 | EB-20 Paying split made one row | Checking split -5000 to A and -200 Fees, record 5000 from To Budget | Made one -5000 transfer to A | A and Gift cards unchanged. No line |
+| EB-21 Load deleted on its card | As EB-20, A holds 5000, Gift cards 5000, To Budget 1000 | A's row deleted, and the split line made a transfer to A again | A 5000, Gift cards 5000, To Budget 1000. No line. Left unlinked: A 0, line 5000 Gift cards to To Budget |
+| EB-22 Line beside one in the card's envelope | A holds 7200, Gift cards 7200, Fun 0. Split on A: -1000 Gift cards (record 0) and -3000 Fun | Fun line deleted, total made -1000 | A 10200, Gift cards 7200, Fun 3000. Line: 3000 Fun to Gift cards. After it: Gift cards 10200, Fun 0 |
 
 ## IMP-11 Decisions for Ryan
 
