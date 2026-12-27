@@ -41,6 +41,7 @@ accounts.csv
 
 categories.csv
   id, name, group, hidden, archived_on
+  is_income                   true for a category in an income group.
 
 budget.csv
   month                       YYYY-MM.
@@ -242,7 +243,7 @@ impl ExportProvider for CsvExport {
 				.unwrap_or_default()
 		};
 		let categories = write_csv(
-			&["id", "name", "group", "hidden", "archived_on"],
+			&["id", "name", "group", "hidden", "archived_on", "is_income"],
 			data.categories.values().filter(|c| !c.tombstone).map(|c| {
 				let archived = data
 					.category_meta
@@ -256,6 +257,7 @@ impl ExportProvider for CsvExport {
 					cell(&group_name(&c.group)),
 					c.hidden.to_string(),
 					archived,
+					c.is_income.to_string(),
 				]
 			}),
 		)?;
