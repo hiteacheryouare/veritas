@@ -4,6 +4,7 @@ use veritas_domain::{CardKind, NewAccountKind, Row, RuleId, RuleStage, Transacti
 use veritas_engine::Envelope;
 use veritas_session::wallet::{
 	CardEdit, CardEnvelope, LoadSource, PaidAnotherWay, Printed, Purchase, WalletCommand,
+	envelope_change_amount,
 };
 use veritas_session::{categories, transactions};
 
@@ -573,6 +574,12 @@ fn a_hidden_or_archived_envelope_gives_up_what_it_holds() {
 		books.gift("g", 3_000, "2027-03-01");
 		let to_budget = books.to_budget(MARCH);
 		put_out_of_sight(&mut books, hide);
+		let sheet = books.sheet();
+		let preview = |envelope: &str| {
+			envelope_change_amount(books.data(), &sheet, &card("g"), Some(&cat(envelope))).unwrap()
+		};
+		assert_eq!(preview(GIFT), cents(0), "left as it is, nothing moves");
+		assert_eq!(preview("fun"), cents(3_000));
 		change_envelope(&mut books, "g", existing("fun"));
 		assert_eq!(books.available(MARCH, "fun"), 3_000);
 		assert_eq!(books.available(MARCH, GIFT), 0);

@@ -230,6 +230,122 @@ fn splitting_a_purchase_that_never_moved_budget_moves_none() {
 	assert_eq!(books.moved(), [""; 0]);
 }
 
+/// A load of `g` from CHK with a fee the card took, typed on the card's side.
+fn with_fee(books: &Books, row: &mut transactions::Draft, fee_first: bool) {
+	row.payee = None;
+	row.category = None;
+	row.splits = vec![
+		line(-200, Some("bank-fees")),
+		transactions::Line {
+			payee: Some(books.to(CHK)),
+			..line(5_200, None)
+		},
+	];
+	if !fee_first {
+		row.splits.reverse();
+	}
+}
+
+fn without_fee(books: &Books, row: &mut transactions::Draft) {
+	row.splits.clear();
+	row.payee = Some(books.to(CHK));
+}
+
+/// An empty card, following off unless `follows`.
+fn bare_card(follows: bool) -> Books {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Gift, "g", 0, "2027-03-01", GIFT);
+	change_card(&mut books, "g", GIFT, follows);
+	books
+}
+
+/// Edits a row with drafts made from the budget as it is.
+fn redo(books: &mut Books, id: &str, change: impl Fn(&Books, &mut transactions::Draft)) {
+	let mut draft = transactions::draft_of(books.data(), &txn(id)).unwrap();
+	change(books, &mut draft);
+	books.edit(id, |row| *row = draft.clone());
+}
+
+#[test]
+fn a_load_and_its_fee_joined_again_keep_the_load_set_aside() {
+	let mut books = bare_card(false);
+	let mut draft = draft(&books.acct("g"), "2027-03-02", 5_000, None);
+	draft.id = Some(txn("load"));
+	with_fee(&books, &mut draft, true);
+	books.save(draft);
+	assert_eq!(books.available(MARCH, GIFT), 5_200);
+	assert_eq!(books.budgeted(MARCH, "bank-fees"), 0);
+
+	redo(&mut books, "load", without_fee);
+	assert_eq!(books.recorded("load"), Some(5_000));
+	assert_eq!(books.available(MARCH, GIFT), 5_000);
+
+	// Joined into a purchase instead, only the load is taken back.
+	books.session.undo().unwrap();
+	books.edit("load", |row| {
+		row.splits.clear();
+		row.amount = cents(-1_000);
+		row.category = Some(cat("dining"));
+	});
+	assert_eq!(books.moved(), ["gift-cards > to-budget 5200"]);
+	assert_eq!(books.recorded("load"), None);
+}
+
+#[test]
+fn a_fee_added_to_a_load_goes_by_the_cards_follow_setting() {
+	// Lines run in order, so a fee before its load finds the card empty.
+	for (follows, fee_first, gift_cards, fees) in [
+		(false, false, 5_200, 0),
+		(false, true, 5_200, 0),
+		(true, false, 5_000, 200),
+		(true, true, 5_200, 0),
+	] {
+		let mut books = bare_card(true);
+		load_from_dining(&mut books, CHK, 5_000);
+		change_card(&mut books, "g", GIFT, follows);
+		let on_card = books.row("load").transfer.clone().unwrap();
+		redo(&mut books, on_card.as_str(), |books, row| {
+			with_fee(books, row, fee_first)
+		});
+		assert_eq!(books.available(MARCH, GIFT), gift_cards);
+		assert_eq!(books.budgeted(MARCH, "bank-fees"), fees);
+		assert_eq!(books.budgeted(MARCH, "dining"), -5_200);
+
+		redo(&mut books, on_card.as_str(), without_fee);
+		assert_eq!(books.available(MARCH, GIFT), 5_000);
+		assert_eq!(
+			books.budgeted(MARCH, "dining"),
+			-5_000,
+			"the picked source is kept"
+		);
+	}
+}
+
+/// A joined row never moves budget for a part that never moved any.
+#[test]
+fn a_split_with_one_recorded_purchase_only_takes_it_back_when_joined() {
+	let mut books = with_card();
+	change_card(&mut books, "g", GIFT, false);
+	books.split(
+		"g",
+		"meal",
+		"2027-03-02",
+		vec![line(-3_000, Some("dining")), line(-1_000, None)],
+	);
+	change_card(&mut books, "g", GIFT, true);
+	books.edit("meal", |row| row.splits[1].category = Some(cat("books")));
+	assert_eq!(books.moved(), ["gift-cards > books 1000"]);
+	assert_eq!(books.available(MARCH, GIFT), 4_000);
+	books.edit("meal", |row| {
+		row.splits.clear();
+		row.category = Some(cat("dining"));
+	});
+	assert_eq!(books.moved(), ["books > gift-cards 1000"]);
+	assert_eq!(books.available(MARCH, GIFT), 5_000);
+	assert_eq!(books.budgeted(MARCH, "dining"), 0);
+	assert_eq!(books.recorded("meal"), None);
+}
+
 /// Adding a fee to a transfer splits it, and its other side is a new row.
 #[test]
 fn a_load_given_a_fee_later_is_still_the_same_load() {
@@ -282,6 +398,41 @@ fn a_load_given_a_fee_later_is_still_the_same_load() {
 	});
 	assert_eq!(books.moved(), [""; 0]);
 	assert_eq!(books.balance("o"), 1_000);
+}
+
+/// One transfer rewritten as two: the row on the card it was on is the same
+/// load, and the one on another card is new.
+#[test]
+fn a_transfer_split_across_two_cards_only_loads_the_new_one() {
+	let mut books = household(TODAY);
+	books.account("old", NewAccountKind::Cash);
+	books.move_money("past", CHK, "old", "2027-03-02", 1_000);
+	books.run(WalletCommand::AddCard(NewCard {
+		id: card("a"),
+		name: String::new(),
+		look: look(),
+		expiry: None,
+		body: NewCardBody::ExistingAccount {
+			kind: CardKind::Gift,
+			account: AccountId::new("old"),
+			envelope: existing(GIFT),
+			follows_purchases: true,
+		},
+	}));
+	books.stored(CardKind::Gift, "b", 0, "2027-03-01", "fun");
+	let (to_a, to_b) = (books.to("a"), books.to("b"));
+	books.edit("past", |row| {
+		row.payee = None;
+		row.amount = cents(-3_000);
+		row.splits = [(&to_a, -1_000), (&to_b, -2_000)]
+			.map(|(payee, amount)| transactions::Line {
+				payee: Some(payee.clone()),
+				..line(amount, None)
+			})
+			.to_vec();
+	});
+	assert_eq!(books.moved(), ["to-budget > fun 2000"]);
+	assert_eq!((books.balance("a"), books.balance("b")), (1_000, 2_000));
 }
 
 #[test]
@@ -727,7 +878,10 @@ fn act(books: &mut Books, act: &Act, n: usize) -> bool {
 			change_card(books, name, envelope, act.target.is_multiple_of(2));
 			true
 		}
-		9..=11 => picked.is_some_and(|id| split_or_join(books, &id, envelope)),
+		9..=11 => {
+			let follows = books.data().cards[&card(name)].follows_purchases;
+			picked.is_some_and(|id| split_or_join(books, &id, envelope, follows))
+		}
 		_ => {
 			books.move_budget(
 				&format!("2027-{:02}", act.month),
@@ -740,25 +894,28 @@ fn act(books: &mut Books, act: &Act, n: usize) -> bool {
 	}
 }
 
-/// Splits a purchase or a transfer, or makes a split one row again. What had
-/// a record still has one, and what had none still hasn't.
-fn split_or_join(books: &mut Books, id: &TransactionId, envelope: &str) -> bool {
-	let records = |books: &Books| -> Vec<bool> {
+/// Splits a purchase or a transfer, or makes a split one row again, and
+/// checks which of the new lines have a record against GC-2.6's Splits.
+fn split_or_join(books: &mut Books, id: &TransactionId, envelope: &str, follows: bool) -> bool {
+	// Each line: whether it is a transfer, and whether it has a record.
+	let lines = |books: &Books| -> Vec<(bool, bool)> {
 		let data = books.data();
 		data.transactions
 			.values()
 			.filter(|row| !row.tombstone && row.split != SplitRole::Parent)
+			.filter(|row| row.category.is_some() || row.transfer.is_some())
 			.filter(|row| {
 				row.id == *id || matches!(&row.split, SplitRole::Child { parent } if parent == id)
 			})
 			.map(|row| {
 				let other = row.transfer.as_ref();
-				data.card_moves.contains_key(&row.id)
-					|| other.is_some_and(|other| data.card_moves.contains_key(other))
+				let recorded = data.card_moves.contains_key(&row.id)
+					|| other.is_some_and(|other| data.card_moves.contains_key(other));
+				(other.is_some(), recorded)
 			})
 			.collect()
 	};
-	let before = records(books);
+	let before = lines(books);
 	let split = |data: &BudgetData| {
 		let mut row = transactions::draft_of(data, id)?;
 		if row.splits.is_empty() {
@@ -780,10 +937,18 @@ fn split_or_join(books: &mut Books, id: &TransactionId, envelope: &str) -> bool 
 	if books.try_write(split).is_err() {
 		return false;
 	}
-	for had in [true, false] {
-		if before.iter().all(|record| *record == had) {
-			assert!(records(books).iter().all(|record| *record == had), "{id}");
-		}
+	for (transfer, recorded) in lines(books) {
+		let same: Vec<bool> = before
+			.iter()
+			.filter(|(was, _)| *was == transfer)
+			.map(|(_, recorded)| *recorded)
+			.collect();
+		let expected = if same.is_empty() {
+			before.iter().all(|(_, recorded)| *recorded) && (transfer || follows)
+		} else {
+			same.iter().all(|recorded| *recorded)
+		};
+		assert_eq!(recorded, expected, "{id}, a transfer: {transfer}");
 	}
 	true
 }

@@ -77,6 +77,14 @@ enum Role {
 	Transfer(AccountId, TransactionId),
 }
 
+impl Role {
+	/// Whether the card's follow setting decides if its budget moves. Money in
+	/// or out of the card is set aside either way (GC-2.1).
+	fn follows(&self) -> bool {
+		matches!(self, Role::Filed(_))
+	}
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Line {
 	account: AccountId,
@@ -463,32 +471,39 @@ impl<'a> Rule<'a> {
 		let replaced = row.transfer.iter().flat_map(|leg| {
 			self.entry_before(leg)
 				.filter_map(|row| self.before.transactions.get(row.transfer.as_ref()?))
+				.filter(|far| far.account == row.account)
 				.filter(|far| line(&self.work, &far.id).is_none())
 		});
+		let role = role(&self.work, row);
 		let earlier: Vec<(Line, Option<CardMove>)> = self
 			.entry_before(id)
 			.chain(replaced)
 			.filter_map(|row| {
 				let line = line(self.before, &row.id)?;
 				let record = self.record_of(&row.id, Some(&line));
-				Some((line, record))
+				(line.role != Role::Unfiled).then_some((line, record))
 			})
 			.collect();
-		if earlier
+		let has_its_sort = earlier
 			.iter()
-			.any(|(line, record)| record.is_none() && line.role != Role::Unfiled)
-		{
-			return Past::Placed;
-		}
-		let mut records = earlier.into_iter().filter_map(|(_, record)| record);
-		let first = records.next();
-		first
-			.clone()
+			.any(|(line, _)| line.role.follows() == role.follows());
+		let compared: Vec<Option<CardMove>> = earlier
 			.into_iter()
-			.chain(records)
-			.find(|record| is_side_of(record, &row.account))
-			.or(first)
-			.map_or(Past::New, Past::Recorded)
+			.filter(|(line, _)| !has_its_sort || line.role.follows() == role.follows())
+			.map(|(_, record)| record)
+			.collect();
+		let Some(records) = compared.into_iter().collect::<Option<Vec<CardMove>>>() else {
+			return Past::Placed;
+		};
+		if role.follows() && !has_its_sort {
+			return Past::New;
+		}
+		let loads = row.amount > Money::ZERO && matches!(role, Role::Transfer(..));
+		records
+			.iter()
+			.find(|record| loads && self.was_a_load(record))
+			.or(records.first())
+			.map_or(Past::New, |record| Past::Recorded(record.clone()))
 	}
 
 	/// The rows that `id`'s entry had before the command: its top row, then
@@ -517,7 +532,8 @@ impl<'a> Rule<'a> {
 			Role::Transfer(_, leg)
 				if line.amount > Money::ZERO || (line.amount == Money::ZERO && *leg < id) =>
 			{
-				self::line(&self.work, leg).map(|sender| (leg.clone(), sender))
+				let recorded = record.as_ref().or_else(|| self.work.card_moves.get(leg));
+				line_after(&self.work, leg, recorded).map(|sender| (leg.clone(), sender))
 			}
 			_ => None,
 		};

@@ -32,7 +32,7 @@ pub(crate) const PICK_SOURCE: &str =
 	"To Budget doesn't have this much, so choose where the budget for it comes from.";
 pub(crate) const PICK_GIFT_CARDS: &str =
 	"More than one envelope is named Gift cards, so choose the one to use.";
-pub(crate) const NO_GROUP: &str = "There's no visible group to hold a new Gift cards envelope. Add one to your budget, or choose another envelope.";
+pub(crate) const NO_GROUP: &str = "No group can take a new Gift cards envelope, so choose another envelope, add a group, or bring back a hidden or archived Gift cards envelope if you have one.";
 pub(crate) const BALANCE_CHANGED: &str =
 	"The card's balance changed after you opened this. Check the new balance and try again.";
 pub(crate) const ALREADY_HAD_IS_FOR_NEW: &str = "Only a card you're adding can start with money you already had. Choose where this money came from.";

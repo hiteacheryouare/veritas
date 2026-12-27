@@ -2,6 +2,7 @@
 
 use veritas_domain::{AccountId, CardKind};
 use veritas_engine::Envelope;
+use veritas_session::transactions::Line;
 use veritas_session::wallet::{
 	CardEnvelope, CountedReload, LoadSource, NewCard, NewCardBody, WalletCommand,
 };
@@ -224,6 +225,49 @@ fn a_recorded_ride_can_be_split_after_its_card_stopped_being_tracked() {
 	assert_eq!(books.budgeted(APRIL, "dining"), 200);
 	assert_eq!(books.budgeted(APRIL, "fun"), 400);
 	assert_eq!(books.available(APRIL, "transit"), 0);
+}
+
+#[test]
+fn a_transfer_from_a_card_no_longer_tracked_is_split_and_joined_as_one_move() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 1_000, "2027-04-01", "transit");
+	books.stored(CardKind::Gift, "g", 0, "2027-04-01", GIFT);
+	books.move_money("over", "t", "g", "2027-04-02", 600);
+	books.run(WalletCommand::StopTracking {
+		card: card("t"),
+		row: txn("rest"),
+		seen: cents(400),
+		category: None,
+	});
+	let to_budget = books.to_budget(APRIL);
+	let to_card = books.to("g");
+	books.edit("over", |row| {
+		row.payee = None;
+		row.splits = vec![
+			Line {
+				payee: Some(to_card.clone()),
+				..line(-400, None)
+			},
+			line(-200, Some("dining")),
+		];
+	});
+	assert_eq!(books.available(APRIL, GIFT), 400);
+	assert_eq!(
+		books.available(APRIL, "transit"),
+		200,
+		"the meal is a new line, and no card is tracked to follow it"
+	);
+	assert_eq!(books.budgeted(APRIL, "dining"), 0);
+	assert_eq!(books.to_budget(APRIL), to_budget);
+	assert_eq!(books.data().card_moves.len(), 3, "one for the transfer");
+
+	books.edit("over", |row| {
+		row.splits.clear();
+		row.payee = Some(to_card.clone());
+	});
+	assert_eq!(books.available(APRIL, GIFT), 600);
+	assert_eq!(books.available(APRIL, "transit"), 0);
+	assert_eq!(books.to_budget(APRIL), to_budget);
 }
 
 #[test]

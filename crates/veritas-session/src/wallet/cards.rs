@@ -524,7 +524,11 @@ fn envelope_move(
 	card: &Card,
 	envelope: Option<&CategoryId>,
 ) -> Result<Option<(Envelope, Envelope, Money)>, CoreError> {
-	let Some(account) = &card.account else {
+	let Some(account) = card
+		.account
+		.as_ref()
+		.filter(|_| envelope != card.envelope.as_ref())
+	else {
 		return Ok(None);
 	};
 	let month = sheet.today().year_month();
@@ -616,7 +620,7 @@ pub fn is_pickable(data: &BudgetData, id: &CategoryId) -> bool {
 }
 
 /// WAL-9's open question: the group a new "Gift cards" envelope goes in. One
-/// with a hidden envelope of that name can't take another.
+/// with a hidden or archived envelope of that name can't take another.
 fn gift_cards_group(data: &BudgetData) -> Option<&veritas_domain::CategoryGroupId> {
 	data.category_groups
 		.values()
