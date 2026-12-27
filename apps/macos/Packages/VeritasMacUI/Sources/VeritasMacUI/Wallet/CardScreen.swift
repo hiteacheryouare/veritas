@@ -68,7 +68,7 @@ struct CardScreen: View {
 		}
 		.background(.surfaceWindow)
 		.navigationTitle(name)
-		.navigationSubtitle(card.figure.map(\.text) ?? "")
+		.navigationSubtitle(card.subtitle ?? "")
 		.toolbar { toolbar }
 		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
@@ -131,7 +131,7 @@ struct CardScreen: View {
 	private func putAway(_ card: WalletCard) {
 		workspace.go(to: .screen(.wallet))
 		Task {
-			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name), in: workspace) }
+			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name, deletes: card.isDeletedWhenPutAway), in: workspace) }
 		}
 	}
 
@@ -164,10 +164,10 @@ extension View {
 	func confirmsPuttingAway(_ card: Binding<WalletCard?>, confirm: @escaping (WalletCard) -> Void) -> some View {
 		takeoverConfirm(
 			item: card,
-			title: { WalletWords.putAwayTitle($0.name, deletes: $0.account?.firstRow == nil) },
-			message: { WalletWords.putAwayMessage(deletes: $0.account?.firstRow == nil) }
+			title: { WalletWords.putAwayTitle($0.name, deletes: $0.isDeletedWhenPutAway) },
+			message: { WalletWords.putAwayMessage(deletes: $0.isDeletedWhenPutAway) }
 		) { card in
-			ConfirmButton(card.account?.firstRow == nil ? WalletWords.delete : WalletWords.putAwayConfirm) { confirm(card) }
+			ConfirmButton(card.isDeletedWhenPutAway ? WalletWords.delete : WalletWords.putAwayConfirm) { confirm(card) }
 				.accessibilityIdentifier("card.putAway.confirm")
 		}
 	}
@@ -249,8 +249,8 @@ private struct CardHeader: View {
 	private var rows: some View {
 		VStack(spacing: 0) {
 			if let expiry = model.expiry { row(WalletWords.expires, expiry, id: "card.expires") }
-			if let card = model.card, card.envelopeId != nil {
-				row(WalletWords.budgetFollows, card.followsPurchases ? WalletWords.on : WalletWords.off, id: "card.follows")
+			if let follows = model.followsPurchases {
+				row(WalletWords.budgetFollows, follows ? WalletWords.on : WalletWords.off, id: "card.follows")
 			}
 		}
 	}

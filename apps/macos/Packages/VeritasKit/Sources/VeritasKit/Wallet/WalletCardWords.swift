@@ -1,7 +1,10 @@
 import Foundation
 import VeritasCore
 
-extension WalletCard: Identifiable {}
+extension WalletCard: Identifiable {
+	/// GC-7.6: a gift or transit card with no rows at all is deleted instead of put away.
+	public var isDeletedWhenPutAway: Bool { (kind == .gift || kind == .transit) && account != nil && canRemove }
+}
 
 /// The name, figure and captions on one card's face (docs/finance/wallet.md, WAL-2.1).
 /// The core gives every figure; this only chooses the words beside it.
@@ -47,9 +50,14 @@ public struct WalletCardWords: Equatable, Sendable {
 
 	private static func caption(_ card: WalletCard, today: String) -> Line? {
 		if let putAway = card.putAway {
-			if putAway.withMoney { return Line(text: WalletWords.closedWithMoney) }
+			if putAway.withMoney { return Line(text: (card.account?.balance ?? 0) < 0 ? WalletWords.closedShort : WalletWords.closedWithMoney) }
 			return Line(text: putAway.on.map { WalletWords.usedUpOn(day($0, today: today)) } ?? WalletWords.closedInActual)
 		}
+		// What explains the figure, or having none, comes before the card's date (WAL-2.1).
+		if let account = card.account, account.shared, card.kind != .debit {
+			return Line(text: WalletWords.shares(account.name))
+		}
+		if card.kind == .transit, card.account == nil { return Line(text: WalletWords.countedWhenLoaded) }
 		if let expiry = card.expiry {
 			switch card.expiryState {
 			case .soon: return Line(text: WalletWords.runsOut(expiryText(expiry, today: today)), warns: true)
@@ -57,16 +65,12 @@ public struct WalletCardWords: Equatable, Sendable {
 			case .none: break
 			}
 		}
-		if let account = card.account, account.shared, card.kind != .debit {
-			return Line(text: WalletWords.shares(account.name))
-		}
 		switch card.kind {
 		case .gift:
 			if let used = card.account?.lastSpent { return Line(text: WalletWords.lastUsed(day(used, today: today))) }
 			return card.account?.firstRow.map { Line(text: WalletWords.added(day($0, today: today))) }
 		case .transit:
-			guard let account = card.account else { return Line(text: WalletWords.countedWhenLoaded) }
-			return account.latestRow.map { Line(text: WalletWords.asOf(day($0, today: today))) }
+			return card.account?.latestRow.map { Line(text: WalletWords.asOf(day($0, today: today))) }
 		case .credit, .debit:
 			return card.print.lastFour.map { Line(text: WalletWords.lastFour($0), spoken: WalletWords.spokenLastFour($0)) }
 		}

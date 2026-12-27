@@ -46,7 +46,7 @@ struct WalletCardMenu: View {
 	@ViewBuilder private var ending: some View {
 		if card.kind == .gift || (card.kind == .transit && card.account != nil) {
 			Divider()
-			Button(card.account?.firstRow == nil ? WalletWords.deleteCard : WalletWords.putAway) { actions.putAway(card) }
+			Button(card.isDeletedWhenPutAway ? WalletWords.deleteCard : WalletWords.putAway) { actions.putAway(card) }
 				.disabled(wallet.isReadOnly || card.account?.balance != 0)
 				.accessibilityIdentifier("card.putAway")
 		} else if card.canRemove {

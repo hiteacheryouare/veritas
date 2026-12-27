@@ -47,11 +47,53 @@ struct RealCoreWalletTests {
 			#expect(wallet.destination(of: card) == .account(id: account))
 			let page = CardModel(workspace: budget.workspace, accountID: account)
 			await page.load()
-			#expect(page.figure?.text == "18.40" && page.notice == nil)
+			#expect(page.figure?.text == "18.40" && page.subtitle == "18.40 \(WalletWords.left)" && page.notice == nil)
 			#expect(page.envelopeLine?.envelope?.id == card.envelopeId)
 			let row = try await #require(budget.workspace.report { try await $0.registerRow(bought) })
 			let line = try #require(page.setAside(row))
 			#expect(line.contains("6.10") && line.contains("Dining Out"), "\(line)")
+		}
+	}
+
+	@Test func eachLineOfASplitPurchaseSaysWhatItMoved() async throws {
+		try await with { budget, _ in
+			let id = try await addGiftCard("Harbor Market", holding: 5_000, to: budget)
+			let account = try #require(budget.workspace.cards.card(id)?.account?.id)
+			let split = UUID().uuidString.lowercased()
+			let lines = [(AllFeatures.diningOut, Int64(-3_000)), (AllFeatures.groceries, -2_000)].map {
+				SplitLineDraft(id: UUID().uuidString.lowercased(), amount: $0.1, payeeId: nil, payeeName: nil, categoryId: $0.0, notes: nil)
+			}
+			let draft = TransactionDraft(
+				id: split, accountId: account, date: "2026-11-10", amount: -5_000, payeeId: nil, payeeName: "Harbor Market",
+				categoryId: nil, notes: nil, cleared: false, splits: lines
+			)
+			try #require(await budget.workspace.perform(.addTransaction(transaction: draft)), "\(String(describing: budget.workspace.alert))")
+			let page = CardModel(workspace: budget.workspace, accountID: account)
+			let row = try await #require(budget.workspace.report { try await $0.registerRow(split) })
+			#expect(page.setAside(row) == nil, "no line before the envelopes' names are known")
+			await page.load()
+			let line = try #require(page.setAside(row))
+			#expect(line.contains("30.00") && line.contains("Dining Out") && line.contains("20.00") && line.contains("Groceries"), "\(line)")
+		}
+	}
+
+	@Test func aCardOverspentIsShortEverywhereItsFigureShows() async throws {
+		try await with { budget, _ in
+			let id = try await addGiftCard("Corner Coffee", holding: 500, to: budget)
+			_ = try await buy(700, on: id, in: budget)
+			let page = CardModel(workspace: budget.workspace, accountID: try #require(budget.workspace.cards.card(id)?.account?.id))
+			#expect(page.figure?.label == WalletWords.shortOnThisCard)
+			#expect(page.subtitle == "2.00 \(WalletWords.short)")
+		}
+	}
+
+	@Test func movingMoneyFromACreditCardStartsAsAPaymentOnIt() async throws {
+		try await with { budget, _ in
+			_ = try await addGiftCard("Corner Coffee", holding: 500, to: budget)
+			let credit = try #require(budget.workspace.cards.cards.first { $0.kind == .credit }?.account?.id)
+			let move = MoveMoneyModel(workspace: budget.workspace, paying: credit)
+			#expect(move.toID == credit && move.fromID != credit)
+			#expect(budget.workspace.cards.card(forAccount: move.fromID) == nil, "a gift card doesn't pay it")
 		}
 	}
 

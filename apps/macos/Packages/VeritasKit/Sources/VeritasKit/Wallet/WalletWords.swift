@@ -10,7 +10,7 @@ public enum WalletWords {
 	public static let leftOnGiftCards = "Left on gift cards"
 	public static let onTransitCards = "On transit cards"
 	public static let owedOnCreditCards = "Owed on credit cards"
-	public static let explainer = "Money on a gift card is still yours to budget, so it waits in an envelope until you spend the card."
+	public static let explainer = "What's on a gift card is money you already have, so an envelope can hold its budget until you spend the card."
 	public static let addCard = "Add Card"
 	public static let usedUp = "Used Up"
 	public static let showUsedUp = "Show Used Up"
@@ -55,7 +55,7 @@ public enum WalletWords {
 	static let owed = "owed"
 	static let credit = "credit"
 	static let nothingOwed = "nothing owed"
-	static let countedWhenLoaded = "Counted when you load it"
+	static let countedWhenLoaded = "Counted when loaded"
 
 	static func lastUsed(_ date: String) -> String { "Last used \(date)" }
 	static func added(_ date: String) -> String { "Added \(date)" }
@@ -63,7 +63,8 @@ public enum WalletWords {
 	static func usedUpOn(_ date: String) -> String { "Used up \(date)" }
 	static let closedInActual = "Closed"
 	static let closedWithMoney = "Closed with money on it"
-	static func runsOut(_ date: String) -> String { "Runs out \(date)" }
+	static let closedShort = "Closed while short"
+	static func runsOut(_ date: String) -> String { "Expires \(date)" }
 	static func datePassed(_ date: String) -> String { "Date passed \(date)" }
 	static func shares(_ account: String) -> String { "Shares \(account)" }
 	static func inAccount(_ account: String) -> String { "in \(account)" }
@@ -89,9 +90,9 @@ public enum WalletWords {
 	public static let putAwayConfirm = "Put Away"
 	public static func putAwayTitle(_ name: String, deletes: Bool) -> String { deletes ? "Delete \(name)?" : "Put \(name) away?" }
 	public static func putAwayMessage(deletes: Bool) -> String {
-		deletes ? "Nothing was ever recorded on it, so there's no history to keep." : "It moves to Used Up with its history, and you can bring it back."
+		deletes ? "It has no transactions, so it's deleted, along with any number or PIN saved on it." : "It moves out of the sidebar and into Used Up, and keeps its history."
 	}
-	public static func didPutAway(_ name: String) -> String { "Put away \(name)" }
+	public static func didPutAway(_ name: String, deletes: Bool) -> String { deletes ? "Deleted \(name)" : "Put away \(name)" }
 
 	// MARK: One card's page
 
@@ -101,7 +102,7 @@ public enum WalletWords {
 	public static let number = "Number"
 	public static let pin = "PIN"
 	public static let expires = "Expires"
-	public static let budgetFollows = "Budget follows"
+	public static let budgetFollows = "Budget follows purchases"
 	public static let cleared = "Cleared"
 	public static let uncleared = "Uncleared"
 	public static let on = "On"
@@ -115,7 +116,8 @@ public enum WalletWords {
 	public static let searchThisCard = "Search this card"
 	/// Fred's words (GC-8.2). It says nothing about the law.
 	public static let datePassedNotice = "This card's date has passed. The money may not have expired. Check with the issuer."
-	public static func runsOutNotice(_ date: String) -> String { "This card runs out \(date)." }
+	public static func datePassedNotice(_ date: String) -> String { "This card's date passed \(date)." }
+	public static func runsOutNotice(_ date: String) -> String { "This card expires \(date)." }
 	public static func putAwayNotice(_ date: String?) -> String {
 		date.map { "You put this card away on \($0)." } ?? "This card was closed in Actual."
 	}
@@ -123,7 +125,7 @@ public enum WalletWords {
 	/// An envelope a row's budget came from that isn't in the budget any more.
 	static let goneEnvelope = "a deleted envelope"
 	static let noEnvelope = "Nothing is set aside for this card"
-	static let envelopeHidden = "Its envelope is hidden, so nothing is set aside"
+	static let envelopeHidden = "Its envelope is hidden or archived, so nothing is set aside"
 
 	/// The line under the figure, broken around the envelope's name, which is a link.
 	public static func takesBudgetFrom(_ envelope: String, _ kind: CardKind) -> (before: String, link: String, after: String) {
@@ -139,5 +141,5 @@ public enum WalletWords {
 	// MARK: Empty register
 
 	public static let emptyRegisterTitle = "Nothing on this card yet"
-	public static let emptyRegisterMessage = "Add money to it, then record what you buy."
+	public static let emptyRegisterMessage = "Add what's on the card, and then record what you buy with it."
 }

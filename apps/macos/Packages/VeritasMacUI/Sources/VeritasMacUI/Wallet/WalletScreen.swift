@@ -67,7 +67,7 @@ struct WalletScreen: View {
 
 	@ViewBuilder private var page: some View {
 		let figures = wallet.figures.map { SummaryFigure(id: $0.id, label: $0.label, value: .figure(wallet.format.amount($0.amount))) }
-		let explainer = wallet.isEmpty ? nil : WalletWords.explainer
+		let explainer = wallet.explainsSetAsides ? WalletWords.explainer : nil
 		if figures.isEmpty {
 			PageScaffold(explainer: explainer) { EmptyView() } sections: { sections }
 		} else {
@@ -110,7 +110,7 @@ struct WalletScreen: View {
 			addTransaction: { card in editing = card.account.map { TransactionEditorModel(workspace: workspace, accountID: $0.id) } },
 			moveMoney: { card in
 				guard let account = card.account else { return }
-				moving = MoveMoneyModel(workspace: workspace, fromID: account.id)
+				moving = card.kind == .credit ? MoveMoneyModel(workspace: workspace, paying: account.id) : MoveMoneyModel(workspace: workspace, fromID: account.id)
 			},
 			putAway: { putAway = $0 },
 			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } },
@@ -120,7 +120,7 @@ struct WalletScreen: View {
 
 	private func putAway(_ card: WalletCard) {
 		Task {
-			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name), in: workspace) }
+			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name, deletes: card.isDeletedWhenPutAway), in: workspace) }
 		}
 	}
 

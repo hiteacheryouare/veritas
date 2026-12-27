@@ -6,13 +6,13 @@ import VeritasCore
 private func card(
 	_ id: String, _ kind: CardKind, name: String? = nil, balance: Int64? = 0, account: String? = nil, shared: Bool = false,
 	expiry: String? = nil, state: CardExpiryState = .none, lastFour: String? = nil, putAway: CardPutAway? = nil,
-	firstRow: String? = nil, latestRow: String? = nil, lastSpent: String? = nil
+	firstRow: String? = nil, latestRow: String? = nil, lastSpent: String? = nil, canRemove: Bool = false
 ) -> WalletCard {
 	WalletCard(
 		id: id, kind: kind, name: name ?? id, design: "tortoise", colorway: 0, hasPicture: false,
 		account: balance.map { WalletCardAccount(id: "account-\(id)", name: account ?? id, balance: $0, shared: shared, firstRow: firstRow, latestRow: latestRow, lastSpent: lastSpent) },
 		expiry: expiry, expiryState: state, print: CardPrint(lastFour: lastFour, nameOnCard: nil), envelopeId: nil, envelopeWorks: false,
-		followsPurchases: false, putAway: putAway, offerPutAway: false, canRemove: false
+		followsPurchases: false, putAway: putAway, offerPutAway: false, canRemove: canRemove
 	)
 }
 
@@ -50,7 +50,22 @@ struct WalletCardWordsTests {
 	@Test func aPutAwayCardSaysSoBeforeAnythingAboutItsDate() {
 		let away = words(card("a", .gift, expiry: "2026-05", state: .passed, putAway: CardPutAway(on: "2026-05-02", withMoney: false)))
 		#expect(!away.captionWarns && away.caption == WalletWords.usedUpOn(WalletCardWords.day("2026-05-02", today: "2026-06-15")))
-		#expect(words(card("a", .gift, putAway: CardPutAway(on: nil, withMoney: true))).caption == WalletWords.closedWithMoney)
+		let closed = CardPutAway(on: nil, withMoney: true)
+		#expect(words(card("a", .gift, balance: 900, putAway: closed)).caption == WalletWords.closedWithMoney)
+		#expect(words(card("a", .gift, balance: -900, putAway: closed)).caption == WalletWords.closedShort)
+	}
+
+	@Test func whatExplainsTheFigureComesBeforeADateAboutToPass() {
+		let shared = words(card("a", .credit, balance: -900, account: "Household Card", shared: true, expiry: "2026-07", state: .soon))
+		#expect(shared.caption == WalletWords.shares("Household Card") && !shared.captionWarns)
+		#expect(words(card("a", .transit, balance: nil, expiry: "2026-07", state: .soon)).caption == WalletWords.countedWhenLoaded)
+	}
+
+	@Test func onlyAGiftOrTransitCardWithNoRowsAtAllIsDeletedInsteadOfPutAway() {
+		#expect(card("a", .gift, canRemove: true).isDeletedWhenPutAway)
+		#expect(!card("a", .gift, firstRow: nil, canRemove: false).isDeletedWhenPutAway, "its only rows can be dated later")
+		#expect(!card("a", .debit, canRemove: true).isDeletedWhenPutAway)
+		#expect(!card("a", .transit, balance: nil, canRemove: true).isDeletedWhenPutAway)
 	}
 
 	@Test func lastFourDigitsAreSpokenOneByOne() {
@@ -101,6 +116,8 @@ struct WalletModelTests {
 		let wallet = await model([card("t", .transit), card("d", .debit), card("g", .gift), card("old", .gift, putAway: away), card("c", .credit)])
 		#expect(wallet.sections.map(\.kind) == [.gift, .credit, .debit, .transit])
 		#expect(wallet.usedUp.map(\.id) == ["old"])
+		#expect(wallet.explainsSetAsides)
+		#expect(await !model([card("c", .credit), card("old", .gift, putAway: away)]).explainsSetAsides)
 		#expect(wallet.figures.map(\.amount) == [1_840], "only a figure with a card behind it")
 	}
 
