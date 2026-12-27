@@ -126,10 +126,11 @@ struct StubOwnCards {
 
 	private func billsMonth() -> BillsMonthCard {
 		let overview = bills()
-		let missed = overview.needsYou.filter { $0.flow == .out }.reduce(0) { $0 + $1.missedCount }
+		let scheduled = billStore.automations()
+		let outgoing = (overview.needsYou + overview.comingUp + scheduled.needsYou + scheduled.comingUp).filter { $0.flow == .out }
 		return BillsMonthCard(
-			month: overview.month, through: overview.through, leftToPay: overview.leftToPay, paid: overview.paid, missedCount: missed,
-			next: (overview.needsYou + overview.comingUp).filter { $0.flow == .out }.min { $0.date < $1.date }, empty: false
+			month: overview.month, through: overview.through, leftToPay: overview.leftToPay, paid: overview.paid, missedCount: outgoing.reduce(0) { $0 + $1.missedCount },
+			next: outgoing.min { $0.date < $1.date }, empty: false
 		)
 	}
 

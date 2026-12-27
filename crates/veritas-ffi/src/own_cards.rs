@@ -555,11 +555,16 @@ fn shown(dates: reports::CardDates, compared: Option<Period>) -> CardDates {
 }
 
 pub(crate) fn bills(budget: &BudgetData, today: CivilDate) -> Result<BillsMonthCard, CoreError> {
-	let page = crate::bills_page::overview(budget, today)?;
+	let crate::bills_page::Pages {
+		bills: page,
+		automations,
+	} = crate::bills_page::pages(budget, today)?;
 	let outgoing = || {
 		page.needs_you
 			.iter()
 			.chain(&page.coming_up)
+			.chain(&automations.needs_you)
+			.chain(&automations.coming_up)
 			.filter(|card| card.flow == crate::BillFlow::Out)
 	};
 	let missed_count = outgoing()
@@ -577,6 +582,7 @@ pub(crate) fn bills(budget: &BudgetData, today: CivilDate) -> Result<BillsMonthC
 		.transpose()?;
 	Ok(BillsMonthCard {
 		empty: next.is_none()
+			&& page.paid_scheduled.count == 0
 			&& !page
 				.paid_cards
 				.iter()
