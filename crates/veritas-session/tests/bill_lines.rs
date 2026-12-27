@@ -196,6 +196,24 @@ fn what_one_loan_does_not_take_goes_to_the_other() {
 }
 
 #[test]
+fn a_line_to_a_loan_that_was_closed_is_left_out() {
+	let mut book = two_loans(1_000_000);
+	book.act(|data, _, _| {
+		let account = veritas_domain::AccountId::new("b");
+		Ok(vec![veritas_domain::Row::Account(
+			veritas_domain::Account {
+				closed: true,
+				..data.accounts[&account].clone()
+			},
+		)])
+	})
+	.unwrap();
+	book.run("2027-01-01");
+	let id = book.posted("loans", "2027-01-01").unwrap();
+	assert_eq!(amounts(&book, &id), split(&[("to-a", 50_000)]));
+}
+
+#[test]
 fn a_loan_group_posts_less_at_the_end_and_then_nothing() {
 	let zero = AccountMeta {
 		loan_rate_bps: Some(0),

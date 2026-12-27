@@ -736,3 +736,127 @@ fn the_principals_envelope_is_funded_only_when_asked() {
 		"nothing is left to budget"
 	);
 }
+
+fn part(envelope: &str, amount: i64, part: Option<LoanPart>) -> PaidLine {
+	PaidLine {
+		amount: cents(-amount),
+		payee: part.is_none().then(|| PayeeId::new("to-home")),
+		category: Some(CategoryId::new(envelope)),
+		notes: None,
+		loan: Some(AccountId::new("home")),
+		part,
+	}
+}
+
+#[test]
+fn a_prepaid_installment_is_recorded_as_the_statement_shows_and_skip_leaves_it() {
+	let mut book = home();
+	book.today = day("2027-01-01");
+	let first = book.due("home", "2027-01-01")[0];
+	let lines = [
+		("interest", 231_083, Some(LoanPart::Interest)),
+		("escrow", 90_000, Some(LoanPart::Escrow)),
+		("principal", 86_917, None),
+	];
+	let request = PayRequest {
+		occurrence: first.date,
+		showed: first.left,
+		amount: cents(-408_000),
+		date: first.date,
+		rest: ThatsAll,
+		lines: Some(
+			lines
+				.iter()
+				.map(|(envelope, amount, of)| part(envelope, *amount, *of))
+				.collect(),
+		),
+	};
+	let id = book.send("home", &request).unwrap();
+	assert_eq!(book.lines(&id), split(231_083, 90_000, 86_917));
+	assert_eq!(owed(&book, "home"), 29_913_083);
+
+	book.run("2027-01-02");
+	assert_eq!(book.next("home"), "2027-02-01");
+	book.skip("home").unwrap();
+	assert_eq!(book.next("home"), "2027-03-01");
+	assert_eq!(book.waiting("home", "2027-02-28"), []);
+	assert_eq!(book.lines(&id), split(231_083, 90_000, 86_917));
+	book.run("2027-02-28");
+	assert_eq!(owed(&book, "home"), 29_913_083);
+}
+
+#[test]
+fn a_catch_up_on_a_bill_due_the_25th_brings_two_months_of_interest() {
+	let mut book = Book::with("2026-12-26", |data| {
+		add_loan(data, "home", OWED + 46_500, mortgage(Some(450)));
+	});
+	record(&mut book, "2026-12-25", 204_000, 112_500, 45_000);
+	book.add("home", &to_home(204_000, "2027-01-25"));
+	book.today = day("2027-02-25");
+	assert_eq!(book.opening("home", "2027-02-25"), 408_000);
+	let id = book.pay("home", -408_000, "2027-02-25", ThatsAll);
+	assert_eq!(book.lines(&id), split(225_000, 90_000, 93_000));
+}
+
+#[test]
+fn budgeting_the_principal_takes_what_to_budget_has_and_says_how_much() {
+	for (to_budget, budgeted) in [
+		(100_000, 46_500),
+		(46_500, 46_500),
+		(30_000, 30_000),
+		(0, 0),
+	] {
+		let mut book = home();
+		// December's 204000 was never budgeted, so it comes out of January.
+		let income = 204_000 + to_budget;
+		book.act(|data, _, clock| {
+			let draft = veritas_session::transactions::Draft {
+				id: Some(TransactionId::new("income")),
+				account: AccountId::new("checking"),
+				date: day("2027-01-01"),
+				amount: cents(income),
+				payee: Some(PayeeId::new("payee")),
+				category: Some(CategoryId::new("pay")),
+				notes: None,
+				cleared: true,
+				splits: Vec::new(),
+			};
+			let book = veritas_rules::RuleBook::new(data);
+			veritas_session::transactions::add(data, &draft, &book, clock).map(|done| done.rows)
+		})
+		.unwrap();
+		book.today = day("2027-01-01");
+		let id = veritas_domain::ScheduleId::new("home");
+		let first = book.due("home", "2027-01-01")[0];
+		let request = PayRequest {
+			occurrence: first.date,
+			showed: first.left,
+			amount: cents(-204_000),
+			date: first.date,
+			rest: ThatsAll,
+			lines: None,
+		};
+		let preview =
+			veritas_session::bills::preview_pay(book.data(), &id, &request, book.today).unwrap();
+		assert_eq!(
+			(preview.funding[0].asked, preview.funding[0].budgeted),
+			(cents(46_500), cents(budgeted)),
+			"{to_budget} left to budget"
+		);
+		book.act(|data, today, clock| {
+			veritas_session::bills::pay_bill(data, &id, &request, true, today, clock)
+		})
+		.unwrap();
+		let now = |book: &Book| {
+			let month = veritas_domain::YearMonth::parse("2027-01").unwrap();
+			book.data()
+				.budget_cells
+				.get(&(month, CategoryId::new("principal")))
+				.map_or(0, |cell| cell.budgeted.minor())
+		};
+		assert_eq!(now(&book), budgeted);
+		book.undo();
+		assert_eq!(now(&book), 0, "undone with the payment");
+		assert_eq!(owed(&book, "home"), OWED);
+	}
+}
