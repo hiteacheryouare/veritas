@@ -1018,6 +1018,7 @@ pub(crate) fn pair_row(data: &BudgetData, id: &TransactionId) -> Result<CsvPairR
 pub(crate) fn make_transfers(
 	data: &BudgetData,
 	pairs: &[TransferPairIds],
+	today: veritas_domain::CivilDate,
 ) -> Result<Vec<veritas_domain::Row>, CoreError> {
 	let pairs: Vec<[TransactionId; 2]> = pairs
 		.iter()
@@ -1028,7 +1029,7 @@ pub(crate) fn make_transfers(
 			]
 		})
 		.collect();
-	veritas_session::make_transfer::make_transfers(data, &pairs)
+	veritas_session::make_transfer::make_transfers(data, &pairs, today)
 }
 
 impl<B: veritas_session::Backend> Core<B> {

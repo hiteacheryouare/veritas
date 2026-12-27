@@ -94,20 +94,21 @@ pub fn is_loan(
 		return Ok(false);
 	};
 	let meta = budget.account_meta.get(account);
-	if meta.and_then(|meta| meta.kind) == Some(AccountKind::Asset) {
-		return Ok(false);
-	}
+	let pinned = meta.and_then(|meta| meta.kind);
 	let labelled = meta
 		.and_then(|meta| meta.label.as_deref())
 		.and_then(AccountLabel::from_code)
-		.is_some_and(|label| label.kind() == AccountKind::Liability);
+		.map(AccountLabel::kind);
+	if pinned.or(labelled) == Some(AccountKind::Asset) {
+		return Ok(false);
+	}
 	let paid = || {
 		budget
 			.loan_payment_parts
 			.values()
 			.any(|part| !part.tombstone && part.loan.as_ref() == Some(account))
 	};
-	Ok(labelled
+	Ok(labelled == Some(AccountKind::Liability)
 		|| placement(budget, account, linked.balance_on(&found.id, today)?).liability
 		|| paid())
 }

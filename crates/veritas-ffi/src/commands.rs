@@ -923,6 +923,8 @@ impl veritas_session::Command for Command {
 				| Command::PostBillNow { .. }
 				| Command::SaveCustomReport { .. }
 				| Command::CreateCustomReport { .. }
+				| Command::MakeTransfer { .. }
+				| Command::MakeTransfers { .. }
 		)
 	}
 
@@ -1328,6 +1330,16 @@ impl veritas_session::Command for Command {
 					sheet.today(),
 				)?])
 			}
+			Command::MakeTransfer { transaction_ids } => {
+				let ids: Vec<TransactionId> = transaction_ids
+					.iter()
+					.map(|id| TransactionId::new(id.as_str()))
+					.collect();
+				veritas_session::make_transfer::make_transfer(data, &ids, None, sheet.today())
+			}
+			Command::MakeTransfers { pairs } => {
+				crate::csv_imports::make_transfers(data, pairs, sheet.today())
+			}
 			_ => self.plan_plain(data),
 		}
 	}
@@ -1494,7 +1506,6 @@ impl Command {
 				)?;
 				veritas_session::Command::plan(&import, data)
 			}
-			Command::MakeTransfers { pairs } => crate::csv_imports::make_transfers(data, pairs),
 			Command::RenameAccount { account_id, name } => rename_account(data, account_id, name),
 			Command::SetCategoryNote { category_id, text } => {
 				let id = live_category(data, category_id)?;
@@ -1728,13 +1739,6 @@ impl Command {
 			),
 			Command::RecordLoanPayment { payment } => {
 				crate::money::record_loan_payment(data, payment, now_ms())
-			}
-			Command::MakeTransfer { transaction_ids } => {
-				let ids: Vec<TransactionId> = transaction_ids
-					.iter()
-					.map(|id| TransactionId::new(id.as_str()))
-					.collect();
-				veritas_session::make_transfer::make_transfer(data, &ids)
 			}
 			Command::UnlockReconciled { transaction_id } => {
 				transactions::unreconcile(data, &TransactionId::new(transaction_id.as_str()))

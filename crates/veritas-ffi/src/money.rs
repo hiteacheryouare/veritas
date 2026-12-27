@@ -416,9 +416,9 @@ impl Session {
 			Ok(TransferPreview {
 				from: side(preview.from),
 				to: side(preview.to),
-				purpose: match preview.purpose {
-					transfers::TransferPurpose::None => TransferPurpose::None,
-					transfers::TransferPurpose::Ask => TransferPurpose::Ask,
+				purpose: match preview.question {
+					Some(question) if !question.incoming => TransferPurpose::Ask,
+					_ => TransferPurpose::None,
 				},
 				to_loan: preview.to_loan,
 			})

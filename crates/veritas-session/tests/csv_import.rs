@@ -1479,6 +1479,7 @@ fn csv_e11_a_card_payment_across_a_month_end_is_offered_as_a_pair_and_linking_ze
 	let rows = make_transfers(
 		world.data(),
 		&[[pairs[0].first.clone(), pairs[0].second.clone()]],
+		date("2026-12-01"),
 	)
 	.unwrap();
 	world
@@ -1618,14 +1619,14 @@ fn csv_10_linking_all_ticked_pairs_is_one_undo_step_or_nothing() {
 		ids[0].clone(),
 		[ids[1][0].clone(), TransactionId::new("gone")],
 	];
-	assert!(make_transfers(world.data(), &stale).is_err());
-	assert!(make_transfers(world.data(), &[]).is_err());
+	assert!(make_transfers(world.data(), &stale, date("2026-12-01")).is_err());
+	assert!(make_transfers(world.data(), &[], date("2026-12-01")).is_err());
 	assert!(
 		world.rows("CHK").iter().all(|row| row.transfer.is_none()),
 		"a refused set links none"
 	);
 
-	let rows = make_transfers(world.data(), &ids).unwrap();
+	let rows = make_transfers(world.data(), &ids, date("2026-12-01")).unwrap();
 	world
 		.session
 		.perform(&PlannedRows {
@@ -2138,7 +2139,7 @@ fn link_all(world: &mut World, batch: &str) {
 		.iter()
 		.map(|pair| [pair.first.clone(), pair.second.clone()])
 		.collect();
-	let rows = make_transfers(world.data(), &ids).unwrap();
+	let rows = make_transfers(world.data(), &ids, date("2026-12-01")).unwrap();
 	world
 		.session
 		.perform(&PlannedRows {
