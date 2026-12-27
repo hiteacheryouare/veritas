@@ -1,0 +1,302 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// The bill tools' models doing what their screens do, against the real core
+/// on fixtures/synthetic/all-features (docs/finance/loans.md LN-2 to LN-5, LN-16, LN-17).
+@MainActor
+struct RealCoreBillToolsTests {
+	typealias F = AllFeatures
+
+	private func bills(_ budget: RealBudget) async -> BillsModel {
+		let model = BillsModel(workspace: budget.workspace)
+		await model.load()
+		return model
+	}
+
+	/// A monthly bill due today, saved from the editor.
+	private func bill(_ model: BillsModel, _ name: String, _ amount: Int64, payee: String? = nil, change: (inout BillEditing) async -> Void = { _ in }) async throws -> BillSummary {
+		await model.startNew(.bill)
+		var editing = try #require(model.editing)
+		editing.draft.name = name
+		editing.draft.payeeId = try payee ?? #require(model.names.payees.first { $0.transferAccountId == nil }).id
+		editing.draft.accountId = F.checking
+		editing.draft.amount = .exact(amount: amount)
+		await change(&editing)
+		model.editing = editing
+		#expect(await model.save(), "\(name): \(String(describing: model.editing?.problem))")
+		return try #require(model.bills.first { $0.name == name })
+	}
+
+	private func rows(_ budget: RealBudget, _ bill: BillSummary) async throws -> [RegisterRow] {
+		try await RealCoreAccountsTests.allRows(budget.workspace, .all).filter { $0.scheduleId == bill.id }
+	}
+
+	private func paying(_ card: BillCard, _ model: BillsModel) async -> BillPayModel {
+		let pay = BillPayModel(card: card, model: model)
+		await pay.refresh()
+		return pay
+	}
+
+	@Test func aShortPaymentLeavesTheRestDueAndTheNextOneOpensOnIt() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let rent = try await bill(model, "Cabin", 150_000)
+			let pay = await paying(try #require(model.card(rent.id)), model)
+			#expect(pay.preview?.short == nil && pay.canSave, "it opens on the whole amount")
+			pay.amount.type("900")
+			await pay.refresh()
+			#expect(pay.preview?.short == 60_000)
+			#expect(pay.rest == .stillDue)
+			#expect(await pay.save(), "\(model.problem(for: rent.id) ?? "")")
+
+			let part = try #require(model.card(rent.id))
+			#expect(part.date == model.today, "the date stays on the card")
+			#expect(part.partPaid?.paid == 90_000)
+			#expect(BillWords.skip(part) == "Skip the Rest")
+			let next = await paying(part, model)
+			#expect(next.amount.text == "600.00")
+			#expect(await next.save())
+			#expect(model.card(rent.id)?.date != model.today)
+			#expect(try await rows(budget, rent).map(\.amount).sorted() == [-90_000, -60_000])
+		}
+	}
+
+	@Test func thatsAllClosesAShortDateAndSkipLetsARestGo() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let power = try await bill(model, "Cabin power", 9_000)
+			#expect(await model.pay(try #require(model.card(power.id)), magnitude: 8_000, date: model.today, rest: .thatsAll))
+			#expect(model.card(power.id)?.date != model.today)
+
+			let water = try await bill(model, "Cabin water", 5_000)
+			#expect(await model.pay(try #require(model.card(water.id)), magnitude: 2_000, date: model.today, rest: .stillDue))
+			let part = try #require(model.card(water.id))
+			#expect(part.partPaid != nil)
+			#expect(await model.skip(part), "\(model.problem(for: water.id) ?? "")")
+			#expect(model.card(water.id)?.date != model.today)
+			#expect(try await rows(budget, water).map(\.amount) == [-2_000], "nothing else is written")
+		}
+	}
+
+	@Test func aSecondClickOnTheSameCardPaysNothing() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let phone = try await bill(model, "Cabin phone", 4_500)
+			let card = try #require(model.card(phone.id))
+			let (first, second) = (await paying(card, model), await paying(card, model))
+			#expect(await first.save())
+			#expect(await second.save() == false)
+			#expect(try await rows(budget, phone).count == 1)
+		}
+	}
+
+	@Test func oneComingDateTakesItsOwnAmount() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let gas = try await bill(model, "Cabin gas", 7_000)
+			#expect(await model.setAmount(8_250, of: gas.id, on: model.today), "\(model.problem(for: gas.id) ?? "")")
+			let card = try #require(model.card(gas.id))
+			#expect(card.postsAmount == -8_250)
+			#expect(BillWords.note(card, format: model.format)?.hasPrefix("Usually") == true)
+			#expect(model.bill(gas.id)?.scheduledAmount == -7_000, "the bill keeps its own")
+		}
+	}
+
+	@Test func aBillsLinesAreSavedReopenedAndPaidWithTheRestMoving() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			var shown: Int64?
+			let cabin = try await bill(model, "Cabin share", 20_000) { editing in
+				let split = BillSplitModel(lines: nil, model: model)
+				split.start(envelope: F.household)
+				split.lines[1].field.type("80")
+				await split.choose(.envelope(F.groceries), for: split.lines[1], account: F.checking, isIncome: false)
+				await split.refresh(total: 20_000)
+				shown = split.rest
+				#expect(await split.write(to: &editing.draft))
+			}
+			#expect(shown == 12_000)
+			let stored = try #require(model.bill(cabin.id)?.draft?.lines)
+			#expect(stored.map(\.amount) == [nil, 8_000] && stored.map(\.categoryId) == [F.household, F.groceries])
+			let reopened = BillSplitModel(lines: stored, model: model)
+			#expect(reopened.isSplit && reopened.isRest(reopened.lines[0]))
+
+			let card = try #require(model.card(cabin.id))
+			#expect(card.divides)
+			let pay = await paying(card, model)
+			#expect(pay.lines.map(\.value.amount) == [-12_000, -8_000])
+			pay.lines[1].field?.type("50")
+			await pay.refresh()
+			#expect(pay.lines.map(\.value.amount) == [-15_000, -5_000], "the line that takes the rest moves")
+			#expect(await pay.save(), "\(model.problem(for: cabin.id) ?? "")")
+			let posted = try #require(try await rows(budget, cabin).first)
+			#expect(posted.amount == -20_000)
+			#expect(posted.lines.map(\.amount).sorted() == [-15_000, -5_000])
+			#expect(posted.lines.first { $0.amount == -5_000 }?.categoryId == F.groceries)
+		}
+	}
+
+	@Test func takingAwayASplitGivesTheBillBackItsEnvelope() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let cabin = try await bill(model, "Cabin fees", 20_000) { editing in
+				let split = BillSplitModel(lines: nil, model: model)
+				split.start(envelope: F.household)
+				split.lines[1].field.type("80")
+				#expect(await split.write(to: &editing.draft))
+			}
+			await model.edit(cabin)
+			let split = BillSplitModel(lines: model.editing?.draft.lines, model: model)
+			let last = try #require(split.remove(split.lines[1]))
+			#expect(last.categoryId == F.household && !split.isSplit)
+			var draft = try #require(model.editing?.draft)
+			draft.categoryId = last.categoryId
+			#expect(await split.write(to: &draft))
+			model.editing?.draft = draft
+			#expect(await model.save(), "\(String(describing: model.editing?.problem))")
+			let saved = try #require(model.bill(cabin.id)?.draft)
+			#expect(saved.lines?.isEmpty ?? true)
+			#expect(saved.categoryId == F.household)
+		}
+	}
+
+	/// A bill to a loan, with its Principal answered as the editor does.
+	private func loanBill(_ model: BillsModel, _ budget: RealBudget, _ name: String, payee: String) async throws -> BillSummary {
+		let principal = TransferPurposeModel(workspace: budget.workspace)
+		await principal.load(envelopes: model.names.categoryGroups)
+		principal.answer = .debt
+		if !principal.isAnswered {
+			if let match = principal.choices.first { await principal.choose(match.id) } else { await principal.chooseNewEnvelope() }
+		}
+		#expect(principal.isAnswered)
+		await model.startNew(.bill)
+		model.editing?.draft.name = name
+		model.editing?.draft.payeeId = payee
+		model.editing?.draft.accountId = F.checking
+		model.editing?.draft.amount = .exact(amount: 30_000)
+		model.editing?.draft.categoryId = principal.categoryID
+		#expect(await model.save(principal: principal), "\(String(describing: model.editing?.problem))")
+		return try #require(model.bills.first { $0.name == name })
+	}
+
+	@Test func aLoansBillPaysPrincipalAndInterestAndReachesTheLoan() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let session = try #require(budget.workspace.session)
+			let loan = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateBps: 1_200, payment: 30_000, paymentDay: nil, lender: nil))
+			await model.load()
+			let payee = try #require(model.names.payees.first { $0.transferAccountId == loan })
+			#expect(await model.loan(payee: payee.id, billID: nil)?.accountId == loan)
+
+			let boat = try await loanBill(model, budget, "Boat", payee: payee.id)
+
+			let card = try #require(model.card(boat.id))
+			#expect(card.divides)
+			let pay = await paying(card, model)
+			#expect(pay.lines.map(\.value.part) == [.interest, nil])
+			#expect(pay.lines.allSatisfy { $0.value.loanAccountId == loan })
+			let interest = try #require(pay.lines.first)
+			interest.field?.type("40")
+			pay.choose(envelope: F.household, for: interest)
+			await pay.refresh()
+			#expect(!pay.isEstimate(interest), "a figure they typed is theirs")
+			#expect(pay.lines.map(\.value.amount) == [-4_000, -26_000])
+
+			interest.field?.type("400")
+			await pay.refresh()
+			#expect(!pay.canSave && pay.linesProblem?.isEmpty == false, "interest can't be more than the payment")
+			interest.field?.type("40")
+			await pay.refresh()
+			#expect(pay.linesProblem == nil)
+			#expect(await pay.save(), "\(pay.linesProblem ?? model.problem(for: boat.id) ?? "")")
+			let owed = try await session.accounts().accounts.first { $0.id == loan }?.total
+			#expect(owed == -474_000, "only the principal lowers the loan")
+		}
+	}
+
+	@Test func aMortgagesFirstPaymentWaitsForTheEscrowOnTheStatement() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let session = try #require(budget.workspace.session)
+			let loan = try await session.createAccount(NewAccount(name: "Cabin mortgage", kind: .mortgage, startingBalance: 500_000), loan: LoanTerms(rateBps: 600, payment: 30_000, paymentDay: nil, lender: nil))
+			await model.load()
+			let payee = try #require(model.names.payees.first { $0.transferAccountId == loan })
+			let mortgage = try await loanBill(model, budget, "Mortgage", payee: payee.id)
+			let card = try #require(model.card(mortgage.id))
+			#expect(card.wait == .firstPayment)
+			let pay = await paying(card, model)
+			let escrow = try #require(pay.lines.first { $0.value.part == .escrow })
+			#expect(escrow.field?.text == "" && pay.needsStatement(escrow))
+			for line in pay.lines where line.value.part == .interest { pay.choose(envelope: F.household, for: line) }
+			await pay.refresh()
+			#expect(!pay.canSave, "blank isn't 0")
+			#expect(pay.sections.allSatisfy(pay.isWaiting))
+			escrow.field?.type("0")
+			await pay.refresh()
+			#expect(pay.canSave, "\(pay.linesProblem ?? "")")
+		}
+	}
+
+	@Test func aBankRowIsPutTowardABillOnlyWhenTheySaySo() async throws {
+		try await RealBudget.with { budget in
+			let model = await bills(budget)
+			let payee = try #require(model.names.payees.first { $0.transferAccountId == nil })
+			let rent = try await bill(model, "Cabin rent", 50_000, payee: payee.id)
+			let file = Data("Date,Description,Amount\n\(model.today),\(payee.name),-200.00".utf8)
+			let csv = CsvImportModel(workspace: budget.workspace, file: file, fileName: "bank.csv", source: .bank(accountID: F.checking, accountName: "Checking"), today: model.today)
+			await csv.load()
+			for (column, role) in [CsvRole.date, .payee, .amount].enumerated() { await csv.setRole(role, forColumn: column) }
+			await csv.edit { $0.dateFormat = .yearMonthDay }
+			await csv.continueFromMapper()
+
+			let row = try #require(csv.needsChoice.first?.row)
+			let offer = try #require(row.billOffer)
+			#expect(offer.billId == rent.id && offer.short == 30_000)
+			#expect(!csv.bills.takes(row), "nothing is paid to start with")
+			#expect(csv.importChoices.isEmpty)
+			var answers = csv.bills
+			answers.take(row, true)
+			#expect(answers.rest(row) == .stillDue)
+			csv.answer(answers)
+			#expect(csv.importChoices.first?.toward?.billId == rent.id)
+			while csv.isLoading || !csv.canApply { try await Task.sleep(for: .milliseconds(10)) }
+			#expect(await csv.apply(), "\(String(describing: csv.problem))")
+			await model.load()
+			#expect(model.card(rent.id)?.partPaid?.paid == 20_000)
+			#expect(try await rows(budget, rent).map(\.amount) == [-20_000])
+		}
+	}
+
+	@Test func moneyFromALoanIsNeverIncomeWhenTwoRowsAreJoined() async throws {
+		try await RealBudget.with { budget in
+			func add(_ account: String, _ amount: Int64) async -> String {
+				let id = UUID().uuidString.lowercased()
+				let draft = TransactionDraft(id: id, accountId: account, date: "2026-02-10", amount: amount, payeeId: nil, payeeName: "Lender", categoryId: nil, notes: nil, cleared: false, splits: [])
+				#expect(await budget.workspace.perform(.addTransaction(transaction: draft)))
+				return id
+			}
+			let out = await add(RealCoreAccountsTests.carLoan, -70_000)
+			let into = await add(F.checking, 70_000)
+			let register = RegisterModel(workspace: budget.workspace, scope: .all)
+			await register.load()
+			register.selection = [out, into]
+			await register.refreshMakeTransfer()
+			#expect(await register.makeTransfer() == false, "it asks first")
+			let linking = try #require(register.linking)
+			#expect(linking.from.id == out && linking.to.id == into)
+			await linking.load()
+			#expect(linking.purpose.title == "Where is this money from?")
+			#expect(linking.purpose.answer == .debt)
+			linking.purpose.answer = .other
+			#expect(linking.purpose.borrowedCaption != nil)
+			let incomes = Set(linking.purpose.envelopes.filter(\.isIncome).map(\.name))
+			#expect(linking.purpose.choices.allSatisfy { !incomes.contains($0.group) })
+			await linking.purpose.choose(F.household)
+			#expect(await linking.save(), "\(String(describing: linking.problem))")
+			let joined = try #require(try await budget.workspace.quietly { try await $0.registerRow(into) })
+			#expect(joined.counterpartId == out && joined.categoryId == F.household)
+		}
+	}
+}
