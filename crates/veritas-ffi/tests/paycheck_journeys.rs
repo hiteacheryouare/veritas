@@ -437,7 +437,11 @@ fn bl5_to_budget_moves_only_when_the_paycheck_is_marked_paid() {
 			"no future month counts a paycheck that hasn't come"
 		);
 	}
-	assert_eq!(to_budget(&session, today), STARTING_BALANCE, "back on today");
+	assert_eq!(
+		to_budget(&session, today),
+		STARTING_BALANCE,
+		"back on today"
+	);
 
 	session
 		.perform(Command::PayBill {

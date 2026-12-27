@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use veritas_domain::{
-	BillPayment, BudgetData, CivilDate, ConditionsOp, CoreError, Money, NextDateReset, Payee,
-	PayeeId, PayeeMapping, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId,
+	BillPayment, BudgetData, CategoryId, CivilDate, ConditionsOp, CoreError, Money, NextDateReset,
+	Payee, PayeeId, PayeeMapping, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId,
 	ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Transaction,
 };
 use veritas_rules::{
@@ -155,6 +155,14 @@ pub fn plan_rows(
 
 fn payees(data: &BudgetData) -> BudgetPayees<'_> {
 	BudgetPayees::new(data, || PayeeId::new(veritas_actual::new_id()))
+}
+
+/// The one envelope a bill files its payments under.
+pub(crate) fn envelope(data: &BudgetData, id: &ScheduleId) -> Option<CategoryId> {
+	let schedule = data.schedules.get(id)?;
+	bill_from_schedule(schedule, data.rules.get(&schedule.rule)?, data)?
+		.bill
+		.category
 }
 
 /// Checks the ids a bill points at, then R-BILL-4's own checks.

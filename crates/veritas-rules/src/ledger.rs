@@ -337,6 +337,17 @@ pub enum Rest {
 	ThatsAll,
 }
 
+impl Rest {
+	/// The answer Mark Paid starts on: we never overstate what is coming in.
+	pub fn preselected(amount: Money) -> Self {
+		if amount.is_negative() {
+			Rest::StillDue
+		} else {
+			Rest::ThatsAll
+		}
+	}
+}
+
 /// What a payment of some amount does to a bill's dates (LN-5.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Payment {

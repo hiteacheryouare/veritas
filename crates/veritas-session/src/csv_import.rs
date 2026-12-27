@@ -19,6 +19,7 @@ use veritas_providers::{
 };
 use veritas_rules::RuleBook;
 
+use crate::bill_offers::{self, BillOffer};
 use crate::bus::Command;
 use crate::import::{
 	CHANGED, Choice, Writer, apply_rows, is_liability, live_target, pick_actions, staged_review,
@@ -98,6 +99,8 @@ pub struct Prepared {
 	pub warnings: Vec<String>,
 	/// What a value column says the target account is worth (CSV-4.12).
 	pub value: Option<StatementReview>,
+	/// The rows that could go toward a bill's date (LN-5.8).
+	pub offers: Vec<BillOffer>,
 }
 
 fn invalid(text: &str) -> CoreError {
@@ -575,8 +578,15 @@ pub fn prepare(
 		}
 		_ => None,
 	};
+	let mut offers = Vec::new();
+	for (target, review) in targets.iter().zip(&reviews) {
+		if let (Some(target), Some(review)) = (target, review) {
+			offers.extend(bill_offers::offers(&work, staged, review, target, today)?);
+		}
+	}
 	Ok(Prepared {
 		value,
+		offers,
 		staged: staged.clone(),
 		work,
 		created,
@@ -885,6 +895,7 @@ impl Command for CsvImport {
 		let mut rows = prepared.created.clone();
 		let created_len = rows.len();
 		let mut added = 0usize;
+		let toward = bill_offers::chosen(&prepared.offers, &self.choices)?;
 		let present: Vec<(usize, &AccountId)> = prepared
 			.targets
 			.iter()
@@ -916,7 +927,14 @@ impl Command for CsvImport {
 							.filter(|_| !work.accounts.get(*target).is_some_and(|a| a.off_budget))
 							.cloned();
 						writer.add(
-							&mut work, &book, target, category, staged_row, source, added,
+							&mut work,
+							&book,
+							target,
+							category,
+							staged_row,
+							source,
+							added,
+							toward.get(&row.index).map(|chosen| (*chosen, self.today)),
 							&mut rows,
 						)?;
 						added += 1;

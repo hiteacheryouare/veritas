@@ -15,8 +15,11 @@ mod support;
 use book::{Book, about, bill, cents, day, exact, monthly, weekly};
 use veritas_domain::ScheduleId;
 use veritas_forecast::{Certainty, Forecaster};
+use veritas_providers::RowAction;
 use veritas_rules::Rest::{StillDue, ThatsAll};
-use veritas_rules::{BillAmount, BillDate, PayRequest};
+use veritas_rules::{BillAmount, BillDate, PayRequest, Rest};
+use veritas_session::bill_offers::{BillOffer, TowardBill};
+use veritas_session::import::Choice;
 
 fn dates(waiting: &[(&str, i64)]) -> Vec<(String, i64)> {
 	waiting
@@ -496,4 +499,110 @@ fn an_about_bills_forecast_reads_each_date_as_one_amount() {
 		coming(&book, "2027-02-01"),
 		[("2027-02-01".to_owned(), -11_600, false)]
 	);
+}
+
+fn toward(offer: &BillOffer, rest: Rest) -> Choice {
+	Choice {
+		row: offer.row,
+		action: RowAction::Add,
+		existing: None,
+		toward: Some(TowardBill {
+			bill: offer.bill.clone(),
+			date: offer.date,
+			rest,
+		}),
+	}
+}
+
+#[test]
+fn a_bank_row_equal_to_a_rest_is_offered_and_waits_for_the_person() {
+	let mut book = rent();
+	book.pay("rent", -90_000, "2027-01-01", StillDue);
+	book.today = day("2027-01-15");
+	let mut import = book.bank_file(&[("2027-01-14", -60_000, "ACH 0042")]);
+	let offers = book.offers(&import);
+	assert_eq!(offers.len(), 1);
+	assert_eq!(
+		(offers[0].date, offers[0].left, offers[0].short),
+		(day("2027-01-01"), cents(60_000), None)
+	);
+
+	book.bus.perform(&import).unwrap();
+	assert_eq!(
+		book.left("rent", "2027-01-31"),
+		60_000,
+		"never paid down without the person"
+	);
+	book.undo();
+
+	import.choices = vec![toward(&offers[0], StillDue)];
+	book.bus.perform(&import).unwrap();
+	assert_eq!(book.left("rent", "2027-01-31"), 0);
+	assert_eq!(book.paid_in("2027-01"), 150_000);
+	assert_eq!(book.next("rent"), "2027-02-01");
+	book.undo();
+	assert_eq!(book.left("rent", "2027-01-31"), 60_000);
+}
+
+#[test]
+fn a_smaller_bank_row_with_the_bills_payee_is_offered_as_part_of_it() {
+	let mut book = rent();
+	let mut import = book.bank_file(&[
+		("2027-01-01", -40_000, "Payee"),
+		("2027-01-01", -40_000, "Somebody else"),
+		("2027-01-01", 40_000, "Payee"),
+	]);
+	let offers = book.offers(&import);
+	assert_eq!(offers.len(), 1, "{offers:?}");
+	assert_eq!((offers[0].row, offers[0].short), (0, Some(cents(110_000))));
+	assert_eq!(offers[0].rest, StillDue);
+
+	import.choices = vec![toward(&offers[0], offers[0].rest)];
+	book.bus.perform(&import).unwrap();
+	assert_eq!(
+		book.waiting("rent", "2027-01-31"),
+		dates(&[("2027-01-01", 110_000)])
+	);
+	assert_eq!(book.next("rent"), "2027-02-01");
+	let paid = book.data().bill_payments.keys().next().unwrap();
+	assert_eq!(
+		book.row(paid).category.as_ref().unwrap().as_str(),
+		"bills",
+		"filed as Mark Paid files it"
+	);
+	book.run("2027-02-01");
+	assert_eq!(book.left("rent", "2027-02-01"), 260_000);
+}
+
+#[test]
+fn part_of_a_paycheck_in_a_bank_file_starts_on_thats_all() {
+	let mut book = Book::new("2027-01-08");
+	book.add("pay", &bill(about(240_000), monthly("2027-01-08")));
+	let mut import = book.bank_file(&[("2027-01-08", 150_000, "payee")]);
+	let offers = book.offers(&import);
+	assert_eq!(offers[0].rest, ThatsAll);
+	import.choices = vec![toward(&offers[0], ThatsAll)];
+	book.bus.perform(&import).unwrap();
+	assert_eq!(book.left("pay", "2027-01-31"), 0);
+}
+
+#[test]
+fn a_bank_row_the_bills_rule_links_is_not_offered() {
+	let mut book = rent();
+	let import = book.bank_file(&[("2027-01-02", -150_000, "Payee")]);
+	assert_eq!(book.offers(&import), []);
+	book.bus.perform(&import).unwrap();
+	assert_eq!(book.left("rent", "2027-01-31"), 0);
+}
+
+#[test]
+fn a_bank_row_can_only_go_toward_a_date_the_review_offered() {
+	let mut book = rent();
+	let mut import = book.bank_file(&[("2027-01-01", -40_000, "Payee")]);
+	let offer = BillOffer {
+		date: day("2027-02-01"),
+		..book.offers(&import).remove(0)
+	};
+	import.choices = vec![toward(&offer, StillDue)];
+	assert!(book.bus.perform(&import).is_err());
 }

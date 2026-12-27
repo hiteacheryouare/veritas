@@ -415,6 +415,7 @@ fn csv_12_every_row_of_the_file_is_in_exactly_one_term() {
 		row: 5,
 		action: RowAction::Skip,
 		existing: None,
+		toward: None,
 	};
 	let prepared = world.prepared(APP_FILE, &spec);
 	let shown = summary(&prepared, std::slice::from_ref(&chosen_away)).unwrap();
@@ -450,6 +451,7 @@ fn csv_e7_a_hand_entered_row_is_offered_and_attaching_adds_nothing() {
 		row: 0,
 		action: RowAction::Attach,
 		existing: Some(hand.clone()),
+		toward: None,
 	};
 	let shown = world.summary(file, &spec, std::slice::from_ref(&attach));
 	assert_eq!((shown.added, shown.linked), (0, 1));

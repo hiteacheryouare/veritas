@@ -44,10 +44,10 @@ pub use ledger::{
 };
 pub use linked::LinkedRows;
 pub use posting::{
-	LeftBill, LeftBy, NextDateWrite, PayRequest, PostRequest, Posting, SchedulePlan, ScheduleWrite,
-	advance_schedules, bill_dates, bill_status, can_skip, complete, counts_as_paid, first_rest,
-	has_run_out, is_one_time, last_paid, let_rest_go, pay, pay_preview, post_now, restart,
-	schedule_parts, set_date_amount, skip,
+	LeftBill, LeftBy, NextDateWrite, PayRequest, PostRequest, Posting, Received, SchedulePlan,
+	ScheduleWrite, advance_schedules, bill_dates, bill_status, can_skip, complete, counts_as_paid,
+	first_rest, has_run_out, is_one_time, last_paid, let_rest_go, pay, pay_preview, post_now,
+	put_toward, restart, schedule_parts, set_date_amount, skip,
 };
 pub use recur::{Frequency, RecurError, Recurrence, WeekendSolveMode};
 pub use rule::{Item, ParsedRule, RuleSupport};

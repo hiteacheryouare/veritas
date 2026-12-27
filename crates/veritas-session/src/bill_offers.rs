@@ -1,0 +1,239 @@
+//! Bank rows an import can put toward a bill's date (docs/finance/loans.md
+//! LN-5.8). The review offers and the person chooses: nothing is paid down
+//! without them.
+
+use std::collections::BTreeMap;
+
+use chrono::Days;
+use veritas_domain::{
+	AccountId, BillPayment, BudgetData, CivilDate, CoreError, Money, PayeeId, Row, ScheduleId,
+	SplitRole,
+};
+use veritas_providers::{Review, RowAction, StagedTransactions};
+use veritas_rules::{DueDate, LinkedRows, Rest, RuleBook, paid_window_start};
+
+use crate::import::{CHANGED, Choice, Writer};
+use crate::transactions::Planned;
+
+/// How far from a bill's date Actual still matches a payment to it.
+const WINDOW_DAYS: u64 = 2;
+
+/// The date a row goes toward, and what becomes of the rest of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TowardBill {
+	pub bill: ScheduleId,
+	pub date: CivilDate,
+	pub rest: Rest,
+}
+
+/// One row the review could put toward a bill.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BillOffer {
+	/// The row's index in the plan, as a [`Choice`] names it.
+	pub row: usize,
+	pub bill: ScheduleId,
+	pub date: CivilDate,
+	/// What the date still needs before the row.
+	pub left: Money,
+	/// What it needs after it, `None` when the row pays all of it.
+	pub short: Option<Money>,
+	/// The answer the review starts on when the row leaves some due.
+	pub rest: Rest,
+}
+
+struct Waiting {
+	bill: ScheduleId,
+	payee: Option<PayeeId>,
+	/// The first date of the paid window.
+	from: CivilDate,
+	due: DueDate,
+	left: Money,
+	/// The least that pays what is left in full.
+	enough: Money,
+	out: bool,
+}
+
+fn waiting(
+	data: &BudgetData,
+	account: &AccountId,
+	through: CivilDate,
+	today: CivilDate,
+) -> Result<Vec<Waiting>, CoreError> {
+	let linked = LinkedRows::new(data);
+	let mut out = Vec::new();
+	for schedule in data.schedules.values().filter(|bill| !bill.tombstone) {
+		let id = &schedule.id;
+		let Some((payee, Some(on), Some(amount))) = veritas_rules::schedule_parts(data, id) else {
+			continue;
+		};
+		let on = data.accounts.get(&on).map_or(&on, |found| &found.id);
+		if on != account {
+			continue;
+		}
+		let Some(usual) = veritas_rules::usual_terms(data, id) else {
+			continue;
+		};
+		let ledger = veritas_rules::Ledger::new(data, &linked, id);
+		for due in veritas_rules::due_dates(data, &linked, id, through, today)? {
+			let terms = ledger.own_terms(due.date).unwrap_or(usual);
+			let left = terms.left_after(due.paid);
+			out.push(Waiting {
+				bill: id.clone(),
+				payee: payee.clone(),
+				from: paid_window_start(false, false, due.date),
+				due,
+				left,
+				enough: terms.paid_from.checked_sub(due.paid)?,
+				out: amount < 0,
+			});
+		}
+	}
+	Ok(out)
+}
+
+/// The rows of `review` that could pay a date some bill is waiting on: one
+/// equal to what is left of a date, or a smaller one with the bill's payee.
+pub(crate) fn offers(
+	data: &BudgetData,
+	staged: &StagedTransactions,
+	review: &Review,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<Vec<BillOffer>, CoreError> {
+	if !veritas_store::HAS_BILL_TABLES {
+		return Ok(Vec::new());
+	}
+	let rows: Vec<_> = review
+		.rows
+		.iter()
+		.filter(|row| row.status.allows(RowAction::Add))
+		.filter_map(|row| Some((row.index, staged.transactions.get(row.index)?)))
+		.filter(|(_, row)| row.splits.is_empty() && row.amount != Money::ZERO)
+		.collect();
+	let Some(last) = rows.iter().map(|(_, row)| row.date).max() else {
+		return Ok(Vec::new());
+	};
+	let after = |date: CivilDate| -> Result<CivilDate, CoreError> {
+		date.naive()
+			.checked_add_days(Days::new(WINDOW_DAYS))
+			.map(CivilDate::from)
+			.ok_or(CoreError::Overflow)
+	};
+	let waiting = waiting(data, account, after(last)?, today)?;
+	if waiting.is_empty() {
+		return Ok(Vec::new());
+	}
+	let book = RuleBook::new(data);
+	let mut out = Vec::new();
+	for (index, row) in rows {
+		let amount = Money::from_minor(row.amount.minor().saturating_abs());
+		let could: Vec<&Waiting> = waiting
+			.iter()
+			.filter(|due| due.out == row.amount.is_negative() && row.date >= due.from)
+			.collect();
+		let mut offer = |due: &Waiting, short: Option<Money>| {
+			out.push(BillOffer {
+				row: index,
+				bill: due.bill.clone(),
+				date: due.due.date,
+				left: due.left,
+				short,
+				rest: Rest::preselected(row.amount),
+			});
+		};
+		// A whole date with no record is the bill's own rule's to link.
+		if let Some(due) = could
+			.iter()
+			.find(|due| due.due.own.is_some() && due.left == amount)
+		{
+			offer(due, None);
+			continue;
+		}
+		let mut smaller = Vec::new();
+		for due in could.into_iter().filter(|due| amount < due.left) {
+			if due.due.own.is_some() || (amount < due.enough && row.date <= after(due.due.date)?) {
+				smaller.push(due);
+			}
+		}
+		if smaller.is_empty() {
+			continue;
+		}
+		let writer = Writer {
+			mark_cleared: false,
+			now_ms: 0.0,
+		};
+		let payee = writer.payee_after_rules(data, &book, account, row)?;
+		if let Some(due) = smaller
+			.into_iter()
+			.find(|due| payee.is_some() && due.payee == payee)
+		{
+			let short = due.left.checked_sub(amount)?;
+			offer(due, (amount < due.enough).then_some(short));
+		}
+	}
+	Ok(out)
+}
+
+/// The rows the person put toward a bill, by index. Each must be one the
+/// review offers.
+pub(crate) fn chosen<'a>(
+	offers: &[BillOffer],
+	choices: &'a [Choice],
+) -> Result<BTreeMap<usize, &'a TowardBill>, CoreError> {
+	let mut out = BTreeMap::new();
+	for choice in choices {
+		let Some(toward) = &choice.toward else {
+			continue;
+		};
+		let offered = offers.iter().any(|offer| {
+			offer.row == choice.row && offer.bill == toward.bill && offer.date == toward.date
+		});
+		if !offered || choice.action != RowAction::Add {
+			return Err(CoreError::Invalid(CHANGED.to_owned()));
+		}
+		out.insert(choice.row, toward);
+	}
+	Ok(out)
+}
+
+/// Links a row `data` doesn't hold yet to the bill's date, as Mark Paid
+/// would have written it.
+pub(crate) fn put_toward(
+	data: &BudgetData,
+	toward: &TowardBill,
+	planned: &mut Planned,
+	today: CivilDate,
+) -> Result<(), CoreError> {
+	let Some(row) = planned.rows.iter_mut().find_map(|row| match row {
+		Row::Transaction(row) if row.id == planned.id => Some(row),
+		_ => None,
+	}) else {
+		return Err(CoreError::Internal("the row wasn't planned".to_owned()));
+	};
+	let received = veritas_rules::put_toward(
+		data,
+		&toward.bill,
+		toward.date,
+		row.amount,
+		row.date,
+		toward.rest,
+		today,
+	)?;
+	row.schedule = received.keeps_id.then(|| toward.bill.clone());
+	if row.category.is_none() && row.split == SplitRole::None && row.transfer.is_none() {
+		row.category = crate::bills::envelope(data, &toward.bill)
+			.filter(|_| !crate::transactions::off_budget(data, &row.account));
+	}
+	planned.rows.push(Row::BillPayment(
+		BillPayment {
+			transaction: planned.id.clone(),
+			bill: toward.bill.clone(),
+			date: toward.date,
+		}
+		.into(),
+	));
+	let book = RuleBook::new(data);
+	let settled = crate::bills::plan_rows(data, received.plan, &[], &book, 0.0)?;
+	planned.rows.extend(settled.rows);
+	Ok(())
+}

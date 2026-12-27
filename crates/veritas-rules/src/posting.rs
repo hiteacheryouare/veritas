@@ -943,9 +943,8 @@ impl Planner<'_> {
 			.find_map(|line| other_account_problem(line.payee.as_ref(), self.budget))
 	}
 
-	/// What the row just planned does to the bill's dates (LN-5.3 and LN-5.5):
-	/// the records it needs, the next date, and whether it keeps the schedule
-	/// id. One of the person's rules may have moved its date.
+	/// Applies what the row just planned does to the bill's dates. One of the
+	/// person's rules may have moved its date.
 	#[expect(clippy::too_many_arguments)]
 	fn settle(
 		&mut self,
@@ -960,50 +959,25 @@ impl Planner<'_> {
 		let Some(row_date) = self.plan.posts.last().map(|post| post.transaction.date) else {
 			return;
 		};
-		let id = &facts.schedule.id;
-		let next = facts.schedule.next_date;
-		let ahead = |date: CivilDate| next.is_none_or(|next| date >= next);
-		let last = payment.last(occurrence);
-		let still_waiting = |due: &&DueDate| ahead(due.date) && !payment.pays(due.date);
-		let mistaken = dates
-			.iter()
-			.filter(still_waiting)
-			.any(|due| due.date > last && facts.covers(row_date, due.date));
-		if mistaken && let Some(post) = self.plan.posts.last_mut() {
+		let settled = settlement(
+			self.budget,
+			facts,
+			ledger,
+			dates,
+			payment,
+			occurrence,
+			row_date,
+			today,
+		);
+		if !settled.keeps_id
+			&& let Some(post) = self.plan.posts.last_mut()
+		{
 			post.transaction.schedule = None;
 		}
-		for (date, terms) in &payment.records {
-			self.plan
-				.occurrences
-				.push(record(self.budget, id, *date, *terms));
+		self.plan.occurrences.extend(settled.records);
+		if let Some(last) = settled.moves_past {
+			self.move_past(facts, last, made);
 		}
-		let moves = last > today
-			|| mistaken
-			|| payment.keeps_rest
-			|| payment.dates.len() > 1
-			|| !facts.covers(row_date, last)
-			|| dates
-				.iter()
-				.filter(still_waiting)
-				.any(|due| due.date <= today);
-		if !ahead(last) || !moves {
-			return;
-		}
-		for due in dates
-			.iter()
-			.filter(still_waiting)
-			.filter(|due| due.date < last)
-		{
-			let terms = ledger
-				.own_terms(due.date)
-				.or_else(|| usual_terms(self.budget, id));
-			if let Some(terms) = terms {
-				self.plan
-					.occurrences
-					.push(record(self.budget, id, due.date, terms));
-			}
-		}
-		self.move_past(facts, last, made);
 	}
 
 	/// After a post that doesn't cover `occurrence` where it stands: the bill
@@ -1044,6 +1018,128 @@ impl Planner<'_> {
 }
 
 /// Where paying `occurrence` leaves the next date.
+/// What a payment does to a bill beside its row (LN-5.3 to LN-5.5).
+struct Settlement {
+	/// Whether the row can carry the schedule id without a date still waiting
+	/// looking paid.
+	keeps_id: bool,
+	records: Vec<BillOccurrenceRow>,
+	/// The bill's next date becomes the one after this.
+	moves_past: Option<CivilDate>,
+}
+
+#[expect(clippy::too_many_arguments)]
+fn settlement(
+	budget: &BudgetData,
+	facts: &Facts,
+	ledger: &Ledger,
+	dates: &[DueDate],
+	payment: &Payment,
+	occurrence: CivilDate,
+	row_date: CivilDate,
+	today: CivilDate,
+) -> Settlement {
+	let id = &facts.schedule.id;
+	let next = facts.schedule.next_date;
+	let ahead = |date: CivilDate| next.is_none_or(|next| date >= next);
+	let last = payment.last(occurrence);
+	let still_waiting = |due: &&DueDate| ahead(due.date) && !payment.pays(due.date);
+	let mistaken = dates
+		.iter()
+		.filter(still_waiting)
+		.any(|due| due.date > last && facts.covers(row_date, due.date));
+	let mut records: Vec<BillOccurrenceRow> = payment
+		.records
+		.iter()
+		.map(|(date, terms)| record(budget, id, *date, *terms))
+		.collect();
+	let moves = last > today
+		|| mistaken
+		|| payment.keeps_rest
+		|| payment.dates.len() > 1
+		|| !facts.covers(row_date, last)
+		|| dates
+			.iter()
+			.filter(still_waiting)
+			.any(|due| due.date <= today);
+	let moves = ahead(last) && moves;
+	if moves {
+		let passed = dates
+			.iter()
+			.filter(still_waiting)
+			.filter(|due| due.date < last);
+		records.extend(passed.filter_map(|due| {
+			let terms = ledger
+				.own_terms(due.date)
+				.or_else(|| usual_terms(budget, id))?;
+			Some(record(budget, id, due.date, terms))
+		}));
+	}
+	Settlement {
+		keeps_id: !mistaken,
+		records,
+		moves_past: moves.then_some(last),
+	}
+}
+
+/// A row already in the budget, or about to be, put toward one of a bill's
+/// dates (LN-5.8).
+#[derive(Clone, Debug)]
+pub struct Received {
+	/// The records and the next date it changes. It posts nothing.
+	pub plan: SchedulePlan,
+	/// Whether the row can carry the bill's schedule id.
+	pub keeps_id: bool,
+}
+
+/// Puts `amount`, dated `date`, toward `occurrence` and no other date. The
+/// budget mustn't count the row yet.
+pub fn put_toward(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	occurrence: CivilDate,
+	amount: Money,
+	date: CivilDate,
+	rest: Rest,
+	today: CivilDate,
+) -> Result<Received, CoreError> {
+	let facts = schedule_facts(budget, id)?;
+	let linked = LinkedRows::new(budget);
+	let ledger = Ledger::new(budget, &linked, id);
+	let dates = waiting(budget, &linked, id, date.max(occurrence), today)?;
+	let paid = payment(
+		&ledger,
+		&dates,
+		usual_terms(budget, id),
+		occurrence,
+		amount,
+		date,
+		rest,
+		true,
+	);
+	let settled = settlement(
+		budget, &facts, &ledger, &dates, &paid, occurrence, date, today,
+	);
+	let mut plan = SchedulePlan {
+		occurrences: settled.records,
+		..SchedulePlan::default()
+	};
+	if let Some(last) = settled.moves_past {
+		match after(&facts, last) {
+			After::Moves(moved) => plan.writes.push(ScheduleWrite::NextDate {
+				schedule: id.clone(),
+				write: NextDateWrite::Local(moved),
+			}),
+			After::Ends => plan.writes.push(ScheduleWrite::Complete(id.clone())),
+			After::Unreadable => return Err(no_longer_waiting()),
+		}
+	}
+	Ok(Received {
+		plan,
+		keeps_id: settled.keeps_id,
+	})
+}
+
 enum After {
 	/// `skipNextDate`.
 	Moves(CivilDate),

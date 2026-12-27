@@ -5,10 +5,13 @@ use veritas_domain::{
 	CategoryId, Change, CivilDate, CoreError, Money, Payee, PayeeId, Row, ScheduleId, Store,
 	StoreTransaction, Transaction, TransactionId,
 };
+use veritas_providers::ImportOptions;
 use veritas_rules::{
-	Bill, BillAmount, BillDate, Direction, DueDate, Frequency, LinkedRows, PayRequest, PostRequest,
-	Repeat, RepeatEnd, Rest,
+	Bill, BillAmount, BillDate, DueDate, Frequency, LinkedRows, PayRequest, PostRequest, Repeat,
+	RepeatEnd, Rest,
 };
+use veritas_session::bill_offers::BillOffer;
+use veritas_session::import::{self, Source, TransactionImport};
 use veritas_session::{Access, CommandBus, Permit, acquire, bills, transactions};
 
 use crate::support::TempDir;
@@ -366,7 +369,52 @@ impl Book {
 		.sum()
 	}
 
-	pub fn direction(&self, id: &str) -> Direction {
-		veritas_rules::direction(self.data(), &ScheduleId::new(id))
+	/// A bank file of `(date, amount, payee)` rows into checking.
+	pub fn bank_file(&self, rows: &[(&str, i64, &str)]) -> TransactionImport {
+		let body: String = rows
+			.iter()
+			.enumerate()
+			.map(|(at, (date, amount, payee))| {
+				let date = date.replace('-', "");
+				let sign = if *amount < 0 { "-" } else { "" };
+				let (units, cents) = (amount.abs() / 100, amount.abs() % 100);
+				format!(
+					"<STMTTRN><TRNTYPE>OTHER<DTPOSTED>{date}<TRNAMT>{sign}{units}.{cents:02}<FITID>{date}-{at}<NAME>{payee}</STMTTRN>\n"
+				)
+			})
+			.collect();
+		TransactionImport {
+			bytes: format!(
+				"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>1<ACCTID>2<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST>\n{body}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n"
+			)
+			.into_bytes(),
+			file_name: "bank.ofx".to_owned(),
+			account: AccountId::new("checking"),
+			statement: 0,
+			options: ImportOptions::default(),
+			choices: Vec::new(),
+			mark_cleared: true,
+			confirm_currency: false,
+			today: self.today,
+			now_ms: self.clock,
+			batch: "batch".to_owned(),
+			value: None,
+		}
+	}
+
+	pub fn offers(&self, import: &TransactionImport) -> Vec<BillOffer> {
+		import::preview(
+			self.data(),
+			Source {
+				bytes: &import.bytes,
+				file_name: &import.file_name,
+			},
+			&import.account,
+			import.statement,
+			&import.options,
+			import.today,
+		)
+		.unwrap()
+		.offers
 	}
 }

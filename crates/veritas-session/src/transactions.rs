@@ -83,7 +83,7 @@ pub fn transfer_account(data: &BudgetData, payee: Option<&PayeeId>) -> Option<Ac
 		.map(|account| account.id.clone())
 }
 
-fn off_budget(data: &BudgetData, account: &AccountId) -> bool {
+pub(crate) fn off_budget(data: &BudgetData, account: &AccountId) -> bool {
 	data.accounts.get(account).is_some_and(|a| a.off_budget)
 }
 

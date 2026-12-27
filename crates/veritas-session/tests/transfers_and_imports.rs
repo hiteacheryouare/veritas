@@ -360,6 +360,7 @@ fn imp_6_6_attaching_to_a_reconciled_row_stores_only_the_link() {
 			row: 0,
 			action: RowAction::Attach,
 			existing: Some(TransactionId::new("typed")),
+			toward: None,
 		}],
 		true,
 	);
