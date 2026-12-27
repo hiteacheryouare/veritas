@@ -2,6 +2,7 @@
 
 mod cards;
 mod command;
+mod details;
 mod faces;
 mod money;
 mod page;
@@ -14,6 +15,11 @@ pub use cards::{
 };
 pub(crate) use cards::{bring_back, card_name as check_name, put_away};
 pub use command::WalletCommand;
+pub(crate) use details::OpenKey;
+pub use details::{
+	CardDetailsError, CardDetailsState, ChangedPassword, CheckedPassword, DetailEdits, FieldEdit,
+	LOCKS_AFTER, NewCardPassword, PasswordCheck, new_card_password,
+};
 pub use money::{
 	CardPayee, CountedReload, Load, LoadSource, PaidAnotherWay, Purchase, default_load_source,
 };
@@ -22,6 +28,7 @@ pub use page::{
 	moved_with, wallet_page,
 };
 pub use set_asides::{BroughtBack, CardEffects, SetAside, SetAsideKind};
+pub use veritas_vault::{Cost, Secret};
 pub use words::{BALANCE_UPDATED, GIFT_CARDS};
 pub(crate) use words::{NO_ADJUSTMENT, NO_LOAN_DETAILS, NO_TYPE_CHANGE, STAYS_ON_BUDGET};
 

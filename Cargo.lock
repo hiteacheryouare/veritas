@@ -2050,6 +2050,7 @@ dependencies = [
  "veritas-reports",
  "veritas-rules",
  "veritas-store",
+ "veritas-vault",
 ]
 
 [[package]]

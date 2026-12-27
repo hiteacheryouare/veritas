@@ -36,7 +36,7 @@ pub use card_picture::{
 	CardPictureProblem, MAX_CARD_PICTURE_BYTES, MAX_CARD_PICTURE_HEIGHT, MAX_CARD_PICTURE_WIDTH,
 	clean_card_picture,
 };
-pub use card_secret::{CardField, SealedField, SecretChange};
+pub use card_secret::{CardField, CardVault, SealedField, SecretChange};
 pub use category_emoji::suggest_category_emoji;
 pub use change::{AccountIdentityRow, CategoryEmojiRow};
 pub use change::{

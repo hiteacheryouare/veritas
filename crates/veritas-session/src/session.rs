@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -6,8 +7,8 @@ use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
-	BudgetData, BudgetType, CivilDate, CoreError, NewBudget, ReadOnlyReason, Row, Setting,
-	SettingKey, Store,
+	BudgetData, BudgetType, CardField, CardId, CardVault, CivilDate, CoreError, EntityRef,
+	NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey, Store,
 };
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
@@ -36,7 +37,7 @@ use crate::snapshot::{
 	take_snapshot,
 };
 use crate::undo_name::UndoName;
-use crate::wallet::{self, CardEffects, Origin, concerns_cards};
+use crate::wallet::{self, CardEffects, OpenKey, Origin, concerns_cards};
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -111,6 +112,39 @@ pub trait Backend: Store + Sized {
 	) -> Result<Option<DocumentHeader>, CoreError> {
 		Ok(None)
 	}
+	/// The password and encrypted numbers of the cards (WAL-5.1a), which only
+	/// a Veritas document holds.
+	fn card_vault(&self) -> Result<Option<CardVault>, CoreError> {
+		Ok(None)
+	}
+	fn card_secret(
+		&self,
+		_card: &CardId,
+		_field: CardField,
+	) -> Result<Option<SealedField>, CoreError> {
+		Ok(None)
+	}
+	fn saved_card_fields(&self) -> Result<BTreeSet<(CardId, CardField)>, CoreError> {
+		Ok(BTreeSet::new())
+	}
+	/// Refuses when the budget holds anything but `expected`.
+	fn replace_card_vault(
+		&mut self,
+		_expected: Option<&CardVault>,
+		_new: &CardVault,
+	) -> Result<(), CoreError> {
+		Err(CoreError::Internal(
+			"this budget file keeps no card numbers".to_owned(),
+		))
+	}
+	fn erase_card_vault(&mut self) -> Result<(), CoreError> {
+		Ok(())
+	}
+	/// `false` when erased bytes are still in the write-ahead log because
+	/// something was reading.
+	fn empty_log(&self) -> Result<bool, CoreError> {
+		Ok(true)
+	}
 }
 
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
@@ -173,6 +207,9 @@ pub struct Session<B: Backend> {
 	/// months the envelope sheet covers.
 	today: CivilDate,
 	card_effects: CardEffects,
+	pub(crate) card_key: Option<OpenKey>,
+	/// Erased card details may still be in the write-ahead log.
+	log_holds_erased: bool,
 }
 
 impl<B: Backend> Session<B> {
@@ -234,6 +271,8 @@ impl<B: Backend> Session<B> {
 			classification: ClassificationCache::default(),
 			today,
 			card_effects: CardEffects::default(),
+			card_key: None,
+			log_holds_erased: false,
 		})
 	}
 
@@ -457,6 +496,8 @@ impl<B: Backend> Session<B> {
 	/// Picks up the background open check if it has finished. Returns what
 	/// subscribers were told when it turned the budget read-only.
 	pub fn poll(&mut self) -> Option<ChangeSet> {
+		self.lock_cards_if_idle();
+		self.scrub();
 		self.settle_open_check(false)
 	}
 
@@ -466,13 +507,14 @@ impl<B: Backend> Session<B> {
 	}
 
 	pub fn perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<ChangeSet, CoreError> {
-		self.perform_as(command, Undo::Step(None))
+		self.perform_as(command, Undo::Step(None), Vec::new())
 	}
 
-	fn perform_as<C: Command + ?Sized>(
+	pub(crate) fn perform_as<C: Command + ?Sized>(
 		&mut self,
 		command: &C,
 		undo: Undo,
+		mut secrets: Vec<SecretChange>,
 	) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		// A read-only budget refuses before planning, so the banner's reason
@@ -514,13 +556,15 @@ impl<B: Backend> Session<B> {
 			rows.extend(added);
 			card_effects = effects;
 		}
+		self.erase_with_their_cards(&rows, &mut secrets)?;
+		let erases = secrets.iter().any(|change| change.before.is_some());
 		let today = self.today;
 		let State::Open(bus) = &mut self.state else {
 			return Err(closed());
 		};
 		let sheet = &mut self.sheet;
 		let mut refreshed = false;
-		let performed = bus.perform_rows_then(undo, rows, |data, changed| {
+		let performed = bus.perform_with_secrets(undo, rows, secrets, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
 				return Ok(Vec::new());
 			}
@@ -538,6 +582,10 @@ impl<B: Backend> Session<B> {
 			}
 		};
 		self.card_effects = card_effects;
+		if erases {
+			self.log_holds_erased = true;
+			self.scrub();
+		}
 		self.dirty |= !changed.is_empty();
 		if !changed.is_empty() {
 			self.register = None;
@@ -551,6 +599,61 @@ impl<B: Backend> Session<B> {
 			self.after_change(&changed);
 		}
 		Ok(changed)
+	}
+
+	/// WAL-6.2: a card that goes takes its number and PIN with it.
+	fn erase_with_their_cards(
+		&self,
+		rows: &[Row],
+		secrets: &mut Vec<SecretChange>,
+	) -> Result<(), CoreError> {
+		let gone = rows.iter().filter_map(|row| match row {
+			Row::Card(row) if row.value.is_none() => Some(&row.id),
+			_ => None,
+		});
+		for card in gone {
+			for field in CardField::ALL {
+				let before = self.backend()?.card_secret(card, field)?;
+				if before.is_some() {
+					secrets.push(SecretChange {
+						card: card.clone(),
+						field,
+						before,
+						after: None,
+					});
+				}
+			}
+		}
+		Ok(())
+	}
+
+	/// Clears erased details out of the write-ahead log. When something is
+	/// reading it, `poll` tries again. The erase itself has committed, so a
+	/// failure here is no reason to report it as failed.
+	pub(crate) fn scrub(&mut self) {
+		if self.log_holds_erased
+			&& self
+				.backend()
+				.is_ok_and(|store| store.empty_log().unwrap_or(false))
+		{
+			self.log_holds_erased = false;
+		}
+	}
+
+	fn scrub_after(&mut self, changed: &ChangeSet) {
+		if changed
+			.entities
+			.iter()
+			.any(|entity| matches!(entity, EntityRef::Card(_)))
+		{
+			self.log_holds_erased = true;
+			self.scrub();
+		}
+	}
+
+	pub(crate) fn erased_card_vault(&mut self) {
+		self.log_holds_erased = true;
+		self.scrub();
 	}
 
 	/// What the last command did to cards beyond its own rows, for the line
@@ -586,7 +689,11 @@ impl<B: Backend> Session<B> {
 		let now_ms = self.now().timestamp_millis() as f64;
 		let planned = crate::bills::advance(self.data()?, today, now_ms)?;
 		let rows = planned.rows;
-		let changed = self.perform_as(&move |_: &BudgetData| Ok(rows.clone()), Undo::Outside)?;
+		let changed = self.perform_as(
+			&move |_: &BudgetData| Ok(rows.clone()),
+			Undo::Outside,
+			Vec::new(),
+		)?;
 		if let Some(crate::bills::ScheduleRun::Done(day)) = planned.schedule_run {
 			self.write_schedule_run(Some(day));
 		}
@@ -662,6 +769,7 @@ impl<B: Backend> Session<B> {
 	pub fn undo(&mut self) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		let changed = self.bus_mut()?.undo()?;
+		self.scrub_after(&changed);
 		self.after_change(&changed);
 		Ok(changed)
 	}
@@ -669,6 +777,7 @@ impl<B: Backend> Session<B> {
 	pub fn redo(&mut self) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		let changed = self.bus_mut()?.redo()?;
+		self.scrub_after(&changed);
 		self.after_change(&changed);
 		Ok(changed)
 	}
@@ -1175,7 +1284,7 @@ impl<B: Backend> Session<B> {
 		}
 	}
 
-	fn bus_mut(&mut self) -> Result<&mut CommandBus<B>, CoreError> {
+	pub(crate) fn bus_mut(&mut self) -> Result<&mut CommandBus<B>, CoreError> {
 		match &mut self.state {
 			State::Open(bus) => Ok(bus),
 			State::Closed(_) => Err(closed()),
@@ -1183,6 +1292,7 @@ impl<B: Backend> Session<B> {
 	}
 
 	fn close_bus(&mut self) -> Listeners {
+		self.card_key = None;
 		match std::mem::replace(&mut self.state, State::Closed(Listeners::default())) {
 			State::Open(bus) => (*bus).into_listeners(),
 			State::Closed(listeners) => listeners,
@@ -1210,6 +1320,13 @@ impl<B: Backend> Session<B> {
 				Err(error)
 			}
 		}
+	}
+
+	/// For a write that is no row a view can name. The shell saves the
+	/// document when it hears of one.
+	pub(crate) fn announce_write(&mut self) -> ChangeSet {
+		self.dirty = true;
+		self.announce_reload()
 	}
 
 	fn announce_reload(&self) -> ChangeSet {
@@ -1270,7 +1387,7 @@ impl<B: Backend> Session<B> {
 			})
 	}
 
-	fn now(&self) -> DateTime<Utc> {
+	pub(crate) fn now(&self) -> DateTime<Utc> {
 		(self.options.clock)()
 	}
 }

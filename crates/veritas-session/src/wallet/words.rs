@@ -15,6 +15,8 @@ pub(crate) const PICTURE_NOT_READ: &str = "[We can't read that picture.]";
 pub(crate) const PICTURE_TOO_BIG: &str = "[That picture is too big.]";
 pub(crate) const NOT_FOR_THIS_KIND: &str = "[This kind of card doesn't do that.]";
 
+pub(crate) const DETAIL_EMPTY: &str = "[Enter a number or PIN, or erase it.]";
+
 pub(crate) const BELOW_ZERO: &str = "[Enter 0 or more.]";
 pub(crate) const AMOUNT_NEEDED: &str = "[Enter an amount above 0.]";
 pub(crate) const REST_TOO_BIG: &str =

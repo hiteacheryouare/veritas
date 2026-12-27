@@ -8,6 +8,7 @@
 )]
 
 mod books;
+mod details;
 mod figures;
 mod gift_examples;
 mod refusals;

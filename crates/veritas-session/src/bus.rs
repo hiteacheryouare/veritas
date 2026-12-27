@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use veritas_domain::{
-	BudgetData, Change, CivilDate, CoreError, EntityRef, ReadOnlyReason, Row, Store,
+	BudgetData, Change, CivilDate, CoreError, EntityRef, ReadOnlyReason, Row, SecretChange, Store,
 	StoreTransaction, TransactionId, ValueUpdates,
 };
 
@@ -123,6 +123,15 @@ impl ChangeSet {
 		set
 	}
 
+	fn with_secrets(mut self, secrets: &[SecretChange]) -> Self {
+		self.entities.extend(
+			secrets
+				.iter()
+				.map(|change| EntityRef::Card(change.card.clone())),
+		);
+		self
+	}
+
 	pub fn everything() -> Self {
 		ChangeSet {
 			entities: BTreeSet::new(),
@@ -194,6 +203,8 @@ pub struct CommandBus<S: Store> {
 struct Step {
 	name: Option<UndoName>,
 	changes: Vec<Change>,
+	/// Still encrypted, and only ever in memory (WAL-6.2).
+	secrets: Vec<SecretChange>,
 }
 
 #[expect(
@@ -317,6 +328,18 @@ impl<S: Store> CommandBus<S> {
 		rows: Vec<Row>,
 		follow: impl FnOnce(&BudgetData, &ChangeSet) -> Result<Vec<Row>, CoreError>,
 	) -> Result<ChangeSet, CoreError> {
+		self.perform_with_secrets(undo, rows, Vec::new(), follow)
+	}
+
+	/// `perform_rows_then`, with a card's encrypted number and PIN written in
+	/// the same transaction and undo step.
+	pub(crate) fn perform_with_secrets(
+		&mut self,
+		undo: Undo,
+		rows: Vec<Row>,
+		secrets: Vec<SecretChange>,
+		follow: impl FnOnce(&BudgetData, &ChangeSet) -> Result<Vec<Row>, CoreError>,
+	) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
 		for row in &rows {
 			if let Row::Rule(rule) = row
@@ -330,19 +353,21 @@ impl<S: Store> CommandBus<S> {
 			&mut self.data,
 			&mut self.store,
 			rows.into_iter().map(Intent::Put),
+			&secrets,
 			|data, changes| {
 				let follow_rows = follow(data, &ChangeSet::of(changes))?;
 				Ok(follow_rows.into_iter().map(Intent::Put).collect())
 			},
 		)?;
-		if commit.changes.is_empty() {
+		if commit.changes.is_empty() && secrets.is_empty() {
 			return Ok(ChangeSet::default());
 		}
-		let changed = ChangeSet::of_commit(&commit);
+		let changed = ChangeSet::of_commit(&commit).with_secrets(&secrets);
 		if let Undo::Step(name) = undo {
 			self.undo.push(Step {
 				name,
 				changes: commit.changes,
+				secrets,
 			});
 			self.redo.clear();
 		}
@@ -359,6 +384,7 @@ impl<S: Store> CommandBus<S> {
 			&mut self.data,
 			&mut self.store,
 			rows.into_iter().map(Intent::Put),
+			&[],
 		)?;
 		let changed = ChangeSet::of_commit(&commit);
 		self.notify(&changed);
@@ -370,13 +396,20 @@ impl<S: Store> CommandBus<S> {
 		let Some(step) = self.undo.pop() else {
 			return Ok(ChangeSet::default());
 		};
+		let secrets: Vec<SecretChange> = step
+			.secrets
+			.iter()
+			.rev()
+			.map(SecretChange::inverted)
+			.collect();
 		match transact(
 			&mut self.data,
 			&mut self.store,
 			step.changes.iter().rev().map(Intent::Undo),
+			&secrets,
 		) {
 			Ok(commit) => {
-				let changed = ChangeSet::of_commit(&commit);
+				let changed = ChangeSet::of_commit(&commit).with_secrets(&secrets);
 				self.redo.push(step);
 				self.notify(&changed);
 				Ok(changed)
@@ -397,9 +430,10 @@ impl<S: Store> CommandBus<S> {
 			&mut self.data,
 			&mut self.store,
 			step.changes.iter().map(Intent::Redo),
+			&step.secrets,
 		) {
 			Ok(commit) => {
-				let changed = ChangeSet::of_commit(&commit);
+				let changed = ChangeSet::of_commit(&commit).with_secrets(&step.secrets);
 				self.undo.push(step);
 				self.notify(&changed);
 				Ok(changed)
@@ -408,6 +442,17 @@ impl<S: Store> CommandBus<S> {
 				self.redo.push(step);
 				Err(error)
 			}
+		}
+	}
+
+	/// Takes every number and PIN out of undo and redo, once the password they
+	/// were encrypted under is gone. A step that did nothing else goes too.
+	pub(crate) fn forget_secrets(&mut self) {
+		for steps in [&mut self.undo, &mut self.redo] {
+			for step in steps.iter_mut() {
+				step.secrets.clear();
+			}
+			steps.retain(|step| !step.changes.is_empty());
 		}
 	}
 
@@ -453,8 +498,9 @@ fn transact<'a, S: Store>(
 	data: &mut BudgetData,
 	store: &mut S,
 	intents: impl IntoIterator<Item = Intent<'a>>,
+	secrets: &[SecretChange],
 ) -> Result<Commit, CoreError> {
-	transact_then(data, store, intents, |_, _| Ok(Vec::new()))
+	transact_then(data, store, intents, secrets, |_, _| Ok(Vec::new()))
 }
 
 /// After the writes, the derived value-update rows are worked out from the
@@ -465,6 +511,7 @@ fn transact_then<'a, S: Store>(
 	data: &mut BudgetData,
 	store: &mut S,
 	intents: impl IntoIterator<Item = Intent<'a>>,
+	secrets: &[SecretChange],
 	follow: impl FnOnce(&BudgetData, &[Change]) -> Result<Vec<Intent<'a>>, CoreError>,
 ) -> Result<Commit, CoreError> {
 	let mut transaction = store.begin()?;
@@ -501,6 +548,12 @@ fn transact_then<'a, S: Store>(
 				Ok(None)
 			}
 		});
+	let written = written.and_then(|updates| {
+		for change in secrets {
+			transaction.apply_secret(change)?;
+		}
+		Ok(updates)
+	});
 	let updates = match written {
 		Ok(updates) => updates,
 		Err(error) => {

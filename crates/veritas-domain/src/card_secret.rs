@@ -30,6 +30,25 @@ impl CardField {
 	}
 }
 
+/// The one `card_vault` row, as veritas-vault's header is stored. None of it
+/// opens anything without the password.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CardVault {
+	pub version: u32,
+	pub salt: Vec<u8>,
+	pub memory_kib: u32,
+	pub passes: u32,
+	pub lanes: u32,
+	pub nonce: Vec<u8>,
+	pub wrapped_key: Vec<u8>,
+}
+
+impl fmt::Debug for CardVault {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		f.write_str("CardVault")
+	}
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct SealedField {
 	pub nonce: Vec<u8>,
