@@ -293,6 +293,12 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
 | **Automation** | A rule, or a transaction scheduled for later | "bill", unless the person filed it as one |
 | **Archive** | Hide without touching history | "delete" for categories with history |
 | **Debt paydown** | Principal portion of a debt payment | "spending" |
+| **Wallet** | The page for every card you carry | |
+| **Card** | Something in your wallet. It is an account, or a face on one | |
+| **Gift card** | A card with its own balance that you spend down | |
+| **Transit card** | A card you reload and spend with one provider | |
+| **Put away** | Close a used-up card. Its history stays and it can come back | "delete" |
+| **Set aside** | Budget kept for what is on a card. Not a transaction | "transfer" |
 
 ---
 
