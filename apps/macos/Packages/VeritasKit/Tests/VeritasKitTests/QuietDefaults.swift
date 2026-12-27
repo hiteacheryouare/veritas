@@ -34,7 +34,7 @@ extension BudgetSession {
 	func csvMappingsUnreadable() async throws -> Bool { false }
 	func discardUnreadableCsvMappings() async throws {}
 	func exportJson() async throws -> ExportedFile { throw FfiError.Cancelled }
-	func exportCsv() async throws -> ExportedFile { throw FfiError.Cancelled }
+	func exportCsv(today: String) async throws -> ExportedFile { throw FfiError.Cancelled }
 	func exportYnabCsv(today: String) async throws -> ExportedFile { throw FfiError.Cancelled }
 	func exportOfx(now: Int64) async throws -> ExportedFile { throw FfiError.Cancelled }
 	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] { [] }

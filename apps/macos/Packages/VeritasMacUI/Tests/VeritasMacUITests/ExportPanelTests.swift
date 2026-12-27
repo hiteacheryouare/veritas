@@ -52,6 +52,32 @@ struct ExportPanelTests {
 		#expect(await window.until { window.center.entries.count == 1 }, "and Settings stays open")
 	}
 
+	@Test func theActualReviewHasItsOwnLinesAndNoFileYet() throws {
+		let session = StubSession(readOnly: nil)
+		let review = try #require(ExportReview(ActualExport(session: session, lines: ["One.", "Two."]), name: "Household.zip"))
+		#expect(review.title == "Before you save Household.zip")
+		#expect(review.message == "One.\n\nTwo.")
+		guard case .actualZip(let from) = review.export, from === session else {
+			Issue.record("Save… writes the zip straight to where the person picks")
+			return
+		}
+		#expect(ExportReview(ActualExport(session: session, lines: []), name: "Household.zip") == nil, "with nothing to say the save panel opens at once")
+	}
+
+	@Test func exportingToActualShowsTheReviewBeforeTheSavePanel() async throws {
+		let library = StubLibrary(readOnly: nil, importError: nil)
+		let model = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await model.importActualZip(URL(filePath: "/tmp/household.zip"))
+		try #require(model.phase == .open && model.canExport)
+
+		await ExportPanel.saveActual(for: model)
+
+		let review = try #require(model.exportReview)
+		#expect(!review.lines.isEmpty && review.name.hasSuffix(".zip"))
+		await model.closeBudget()
+		#expect(model.exportReview == nil)
+	}
+
 	/// A review waiting when the budget closes would save the old budget's file over the next one.
 	@Test func closingTheBudgetDropsAWaitingReview() async {
 		let model = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())

@@ -50,6 +50,19 @@ public enum BackupFolderState: Equatable, Sendable {
 	}
 }
 
+/// A budget's file went from one path to another.
+public struct BudgetMove: Hashable, Sendable {
+	public let from: URL
+	public let to: URL
+
+	public init(from: URL, to: URL) {
+		self.from = from
+		self.to = to
+	}
+
+	public var changesPath: Bool { RecentBudgets.key(from) != RecentBudgets.key(to) }
+}
+
 /// What the Mac keeps rather than the budget file. The backup folder
 /// chosen in onboarding is the default for every budget, and a budget can
 /// have its own; each budget also has its own schedule. Each budget gets a
@@ -76,6 +89,7 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)
+	func hasStatementPackets(for budget: URL) -> Bool
 	/// The category groups folded shut on the Budget screen. Actual keeps this
 	/// per device too (`budget.collapsed`), never in the budget file.
 	func collapsedGroups(for budget: URL) -> Set<String>
@@ -92,11 +106,18 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The notices closed in this budget's window, as `NoticeDismissals` keeps them.
 	func dismissedNotices(for budget: URL) -> [String: String]
 	func setDismissedNotices(_ notices: [String: String], for budget: URL)
+	/// Takes everything kept here for each budget to its file's new path,
+	/// replacing whatever a budget that used to be there left behind.
+	func moved(_ moves: [BudgetMove])
+	/// Gives a copy that became its own budget the original's statement
+	/// pages, pins and layout. Its backups and snapshots start from the defaults.
+	func copied(from original: URL, to copy: URL)
 	/// Drops everything kept here for a budget that was deleted.
 	func forget(_ budget: URL)
 }
 
 public extension LocalBudgetSettings {
+	func moved(from old: URL, to new: URL) { moved([BudgetMove(from: old, to: new)]) }
 	func isSetupPending(for budget: URL) -> Bool { false }
 	func setSetupPending(_ pending: Bool, for budget: URL) {}
 	func dismissedNotices(for budget: URL) -> [String: String] { [:] }

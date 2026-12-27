@@ -198,7 +198,7 @@ struct SaveElsewhereTests {
 			("Finder and Open Other", { await model.openDocument(cabin) }),
 			("Open Budget and Open Recent", { await model.openListedBudget(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
 			("the switcher", { await model.switchTo(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
-			("a copy", { await model.openAsCopy(PendingCopy(document: cabin, original: "Cabin")) }),
+			("a copy", { await model.openAsCopy(PendingCopy(document: cabin, original: "Cabin", settings: cabin)) }),
 			("one another Mac has open", { await model.openLeased(PendingLease(document: cabin, device: "Test Mac 2", since: .now), mode: .readOnly) }),
 			("From Actual", { await model.importActualZip(zip) }),
 			("From YNAB", { await model.createYnabBudget(name: "Cabin 2", request: ExperienceQuestionTests.ynab) }),
@@ -239,8 +239,8 @@ struct SaveElsewhereTests {
 			#expect(!model.isAskingToReplaceDeleted && model.trouble == nil && model.overview?.name == name)
 			let file = try #require(model.overview?.document), gone = trash.appending(path: "\(name).veritas")
 			let session = try #require(model.session as? CoreBudgetSession)
-			_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
 			try FileManager.default.moveItem(at: file, to: gone)
+			_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
 			_ = await session.saveDocument()
 			await model.refresh()
 			#expect(model.trouble != nil)
@@ -272,9 +272,9 @@ struct SaveElsewhereTests {
 		let panels = ScratchPanels(folder: scratch)
 		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
 		await model.openDocument(file)
+		try FileManager.default.moveItem(at: file, to: binned)
 		let session = try #require(model.session as? CoreBudgetSession)
 		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
-		try FileManager.default.moveItem(at: file, to: binned)
 		_ = await session.saveDocument()
 		await model.refresh()
 		#expect(model.trouble?.notice == .inTrash(name: "Household"))

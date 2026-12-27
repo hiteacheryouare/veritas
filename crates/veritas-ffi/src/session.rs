@@ -2773,7 +2773,7 @@ pub(crate) mod tests {
 		.unwrap();
 		let exports = |core: &Core<crate::session::NativeStore>| {
 			(
-				core.export_csv(&token).unwrap().bytes,
+				core.export_csv("2026-11-10", &token).unwrap().bytes,
 				core.export_ofx(1_769_947_200, &token).unwrap().bytes,
 				core.export_json(&token).unwrap().bytes,
 			)

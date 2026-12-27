@@ -27,7 +27,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		self.session = session
 		self.scratch = scratch
 		if let workingCopy {
-			workingCopy.store.enter(id: workingCopy.id)
+			let notices = notices
+			workingCopy.store.enter(id: workingCopy.id, window: ObjectIdentifier(self)) { notices.refresh() }
 			self.workingCopy.set(workingCopy)
 		}
 	}
@@ -147,6 +148,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		try await setBudgetName(name)
 	}
 
+	/// The working copy this window has open. `nil` for a look at a file that isn't bound.
+	var workingCopyID: String? { workingCopy.value?.id }
+
 	var document: DocumentLink? { link.value }
 
 	func documentHeader() async throws -> DocumentHeader {
@@ -208,7 +212,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let currency = overview.numberFormat?.currency.flatMap { code in currencies.first { $0.code == code } }
 		await refreshDocumentState()
 		let link = link.value
-		let document = await link?.saver.documentURL ?? documentURL.value
+		// A second window has no saver of its own, so it follows the file by the binding.
+		let bound = link == nil ? workingCopy.value.flatMap { $0.store.binding(id: $0.id)?.documentURL } : nil
+		let document = await link?.saver.documentURL ?? bound ?? documentURL.value
 		// A conflict replaces a reload held for a sheet: once it's resolved,
 		// the file is this Mac's version and nothing is left to reload.
 		if let link, link.conflict.value != nil { link.reload.set(false) }
@@ -303,9 +309,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gatedCancellable(waitsOnClose: true) { try await session.exportJson(cancel: $0) }
 	}
 
-	func exportCsv() async throws -> ExportedFile {
+	func exportCsv(today: String) async throws -> ExportedFile {
 		let session = session
-		return try await gatedCancellable(waitsOnClose: true) { try await session.exportCsv(cancel: $0) }
+		return try await gatedCancellable(waitsOnClose: true) { try await session.exportCsv(today: today, cancel: $0) }
 	}
 
 	func exportYnabCsv(today: String) async throws -> ExportedFile {
@@ -332,6 +338,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let session = session
 		let today = WorkspaceModel.today()
 		_ = try await gated { try session.maintain(today: today) }
+	}
+
+	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
+		let session = session
+		return try await gated { try session.actualExportReview(hasStatementPages: hasStatementPages) }
 	}
 
 	/// In the sandbox the core writes only in the app's own folders (contract v2), so
@@ -400,7 +411,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try? await Core.run { try session.close() }
 		if let open = workingCopy.value {
 			workingCopy.set(nil)
-			open.store.leave(id: open.id)
+			open.store.leave(id: open.id, window: ObjectIdentifier(self))
 		}
 		await afterCoreCloses.value?()
 		await link?.saver.release()

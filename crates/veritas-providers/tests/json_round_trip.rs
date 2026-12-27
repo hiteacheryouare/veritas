@@ -20,6 +20,7 @@ fn export(data: &BudgetData, origin: Option<&[u8]>) -> Vec<u8> {
 			&ExportOptions {
 				include_actual_origin: true,
 				actual_origin: origin.map(<[u8]>::to_vec),
+				..ExportOptions::default()
 			},
 		)
 		.unwrap()
@@ -167,6 +168,7 @@ fn the_actual_origin_comes_back_byte_for_byte_or_not_at_all() {
 			&ExportOptions {
 				include_actual_origin: false,
 				actual_origin: Some(origin),
+				..ExportOptions::default()
 			},
 		)
 		.unwrap();

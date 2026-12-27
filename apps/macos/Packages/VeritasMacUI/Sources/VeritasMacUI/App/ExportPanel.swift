@@ -52,14 +52,32 @@ enum ExportPanel {
 		model.write(file, to: url)
 	}
 
-	static func run(for model: WorkspaceModel) async {
+	/// EXA-13: what the file has that Actual won't show, and what goes along with it, comes first.
+	static func saveActual(for model: WorkspaceModel) async {
+		guard let export = await model.prepareActualExport() else { return }
+		let name = "\(model.overview?.name ?? "Budget").zip"
+		if let review = ExportReview(export, name: name) {
+			model.exportReview = review
+		} else {
+			await saveActual(as: name, from: export.session, in: model)
+		}
+	}
+
+	static func save(_ review: ExportReview, in model: WorkspaceModel) async {
+		switch review.export {
+		case .file(let file): await save(file, as: review.name, in: model)
+		case .actualZip(let session): await saveActual(as: review.name, from: session, in: model)
+		}
+	}
+
+	private static func saveActual(as name: String, from session: any BudgetSession, in model: WorkspaceModel) async {
 		let panel = NSSavePanel()
 		panel.allowedContentTypes = [.zip]
 		panel.canCreateDirectories = true
-		panel.nameFieldStringValue = "\(model.overview?.name ?? "Budget").zip"
+		panel.nameFieldStringValue = name
 		panel.prompt = "Export"
 		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
-		await model.exportActualZip(to: url)
+		await model.exportActualZip(to: url, from: session)
 	}
 }
 
@@ -82,7 +100,7 @@ private struct ExportReviewPrompt: View {
 			message: \.message
 		) { review in
 			ConfirmButton("Save…") {
-				Task { await ExportPanel.save(review.file, as: review.name, in: model) }
+				Task { await ExportPanel.save(review, in: model) }
 			}
 			.accessibilityIdentifier("exportReview.save")
 		}

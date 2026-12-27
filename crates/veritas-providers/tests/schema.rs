@@ -253,6 +253,7 @@ fn exported(data: &BudgetData, origin: Option<Vec<u8>>) -> Value {
 			&ExportOptions {
 				include_actual_origin: true,
 				actual_origin: origin,
+				..ExportOptions::default()
 			},
 		)
 		.unwrap();

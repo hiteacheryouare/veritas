@@ -18,7 +18,11 @@ enum LaunchEnvironment {
 		return CoreBudgetLibrary()
 	}
 
-	static func localSettings() -> any LocalBudgetSettings {
+	/// One for every window: a budget's settings can move while another window
+	/// has it open, and the store keeps its backup folder's sandbox access.
+	static let localSettings: any LocalBudgetSettings = makeLocalSettings()
+
+	private static func makeLocalSettings() -> any LocalBudgetSettings {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn {
 			let settings = InMemoryBudgetSettings()

@@ -109,9 +109,9 @@ struct StubLibrary: BudgetLibrary {
 
 	func storedBudgets() async -> [StoredBudget] { storage.budgets }
 
-	func removeFromThisMac(id: String) async throws { storage.remove(id) }
+	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws { storage.remove(id) }
 
-	func trashBudget(document: URL) async throws {}
+	func trashBudget(document: URL) async throws -> [URL] { [document] }
 
 	func open(document: URL) async throws -> any BudgetSession {
 		if let leasedBy { throw DocumentError.leasedElsewhere(device: leasedBy, since: Self.leaseSince) }
@@ -428,6 +428,17 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 
+	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
+		[
+			"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
+			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
+			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
+			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
+			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
+		]
+	}
+
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
 		request.accountId == "brokerage" ? StubImports.statement : StubImports.preview
 	}
@@ -445,8 +456,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		ExportedFile(fileName: "veritas-export.json", bytes: Data("{}".utf8), losses: [])
 	}
 
-	func exportCsv() async throws -> ExportedFile {
-		ExportedFile(fileName: "veritas-csv.zip", bytes: Data(), losses: [])
+	func exportCsv(today: String) async throws -> ExportedFile {
+		ExportedFile(
+			fileName: "veritas-csv.zip",
+			bytes: Data(),
+			losses: ["A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."]
+		)
 	}
 
 	func exportYnabCsv(today: String) async throws -> ExportedFile {

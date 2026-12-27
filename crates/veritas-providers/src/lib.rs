@@ -4,6 +4,7 @@
 //! panics on hostile input (R-REL-7).
 
 mod amount;
+mod contents;
 mod csv_export;
 pub mod csv_import;
 mod error;
@@ -21,12 +22,13 @@ mod ynab_export;
 
 use std::collections::BTreeSet;
 
-use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError};
+use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, Filing};
 
 pub use amount::{
 	AmountError, DecimalMark, MAX_MINOR, parse_amount, parse_amount_strict, parse_csv_amount,
 	parse_csv_parts, parse_exact,
 };
+pub use contents::{OutsideTheBudget, actual_export_review};
 pub use csv_export::CsvExport;
 pub use error::ImportError;
 pub use export_common::UtcInstant;
@@ -119,6 +121,10 @@ pub struct ExportOptions {
 	pub include_actual_origin: bool,
 	/// The Actual origin to carry, when the budget has one.
 	pub actual_origin: Option<Vec<u8>>,
+	/// Where the budget's schedules are filed (bills.md BL-7), for the lines
+	/// that say what's left out. The caller works it out, because the default
+	/// filing isn't stored.
+	pub filings: BTreeSet<Filing>,
 }
 
 impl Default for ExportOptions {
@@ -126,6 +132,7 @@ impl Default for ExportOptions {
 		ExportOptions {
 			include_actual_origin: true,
 			actual_origin: None,
+			filings: BTreeSet::new(),
 		}
 	}
 }

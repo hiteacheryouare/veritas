@@ -227,15 +227,16 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func storedBudgets() async -> [StoredBudget] { stored }
 
-	func removeFromThisMac(id: String) async throws {
+	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws {
 		if let removalError { throw removalError }
 		removed.append(id)
 		stored.removeAll { $0.id == id }
 	}
 
-	func trashBudget(document: URL) async throws {
+	func trashBudget(document: URL) async throws -> [URL] {
 		if let trashError { throw trashError }
 		trashed.append(document)
+		return [document]
 	}
 }
 
