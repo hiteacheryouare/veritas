@@ -100,7 +100,7 @@ The first press of a command animates. A repeat that arrives within 150 ms of th
 
 The transition depends on how the user got there, not on the destination. `WorkspaceModel.go(to:arrival:)` takes an arrival, `.peer` (the default) or `.drill`, so the page container can pick.
 
-### Peer screens (sidebar, ⌘1 to ⌘6, ⌘K)
+### Peer screens (sidebar, ⌘1 to ⌘8, ⌘K)
 
 | | **A. Ready-gated fade-through (chosen)** | B. Ready-gated instant swap | C. Directional slide |
 |---|---|---|---|
