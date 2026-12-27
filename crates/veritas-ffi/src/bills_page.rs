@@ -9,7 +9,7 @@ use veritas_rules::{AmountRange, Direction, LinkedRows};
 use veritas_session::filing::filing;
 
 use crate::FfiError;
-use crate::bills::{BillFiling, BillState, BillStatus, BillSummary, summary};
+use crate::bills::{BillFiling, BillState, BillStatus, BillSummary, schedule_payee_name, summary};
 use crate::budget::civil_date;
 use crate::session::Session;
 
@@ -309,20 +309,23 @@ pub(crate) struct Pages {
 }
 
 pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverview, CoreError> {
-	Ok(pages(data, today)?.bills)
+	Ok(pages(data, &LinkedRows::new(data), today)?.bills)
 }
 
 pub(crate) fn automations(
 	data: &BudgetData,
 	today: CivilDate,
 ) -> Result<AutomationsOverview, CoreError> {
-	Ok(pages(data, today)?.automations)
+	Ok(pages(data, &LinkedRows::new(data), today)?.automations)
 }
 
-pub(crate) fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
+pub(crate) fn pages(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	today: CivilDate,
+) -> Result<Pages, CoreError> {
 	let through = horizon(today)?;
 	let month = today.year_month();
-	let linked = LinkedRows::new(data);
 	let mut left = Sum::default();
 	let mut coming = Sum::default();
 	let mut left_scheduled = Part::default();
@@ -338,12 +341,12 @@ pub(crate) fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreEr
 		.filter(|s| !s.tombstone && !s.completed)
 	{
 		let id = &schedule.id;
-		let dates = veritas_rules::unpaid_dates(data, &linked, id, through, today)?;
+		let dates = veritas_rules::unpaid_dates(data, linked, id, through, today)?;
 		let Some(&first) = dates.first() else {
 			continue;
 		};
 		next_unpaid.insert(id.clone(), first);
-		let bill = summary(data, &linked, id, today)?;
+		let bill = summary(data, linked, id, today)?;
 		let scheduled = bill.filing == BillFiling::Scheduled;
 		let direction = veritas_rules::direction(data, id);
 		let range = veritas_rules::amount_range(data, id);
@@ -419,7 +422,7 @@ pub(crate) fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreEr
 	let mut paid_scheduled = (Money::from_minor(0), 0u32);
 	let mut by_bill: BTreeMap<ScheduleId, [(Money, u32, Option<CivilDate>); 2]> = BTreeMap::new();
 	let mut payees = BTreeMap::new();
-	for payment in veritas_rules::month_payments(data, &linked, month) {
+	for payment in veritas_rules::month_payments(data, linked, month) {
 		if let Some(payee) = &payment.payee {
 			payees
 				.entry(payment.schedule.clone())
@@ -432,7 +435,7 @@ pub(crate) fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreEr
 		side.2 = side.2.max(Some(payment.date));
 		if payment.out {
 			paid = paid.checked_add(payment.amount)?;
-			if filing(data, &linked, &payment.schedule, today)? == Filing::Scheduled {
+			if filing(data, linked, &payment.schedule, today)? == Filing::Scheduled {
 				paid_scheduled.0 = paid_scheduled.0.checked_add(payment.amount)?;
 				paid_scheduled.1 = paid_scheduled.1.checked_add(1).ok_or(CoreError::Overflow)?;
 			}
@@ -440,7 +443,7 @@ pub(crate) fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreEr
 	}
 	let mut paid_cards = Vec::new();
 	for (id, [out, received]) in by_bill {
-		let filed = filing(data, &linked, &id, today)?;
+		let filed = filing(data, linked, &id, today)?;
 		if filed == Filing::Scheduled {
 			continue;
 		}
@@ -459,7 +462,7 @@ pub(crate) fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreEr
 				.and_then(|meta| meta.display_name.clone())
 				.or_else(|| schedule.and_then(|s| s.name.clone())),
 			payee_name: if live {
-				summary(data, &linked, &id, today)?.payee_name
+				schedule_payee_name(data, &id)
 			} else {
 				payees
 					.get(&id)
@@ -482,7 +485,7 @@ pub(crate) fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreEr
 			.then_with(|| a.bill_id.cmp(&b.bill_id))
 	});
 
-	let rest = crate::bills::bills_except(data, &linked, &listed, today)?;
+	let rest = crate::bills::bills_except(data, linked, &listed, today)?;
 	let (scheduled, own): (Vec<_>, Vec<_>) = rest
 		.into_iter()
 		.partition(|bill| bill.filing == BillFiling::Scheduled);
@@ -588,8 +591,8 @@ impl Session {
 pub(crate) mod tests {
 	use veritas_domain::{
 		Account, AccountId, AccountKind, AccountMeta, BudgetType, Category, CategoryGroupId,
-		ConditionsOp, Payee, PayeeId, Rule, RuleId, RuleStage, Schedule, ScheduleMeta, SplitRole,
-		Transaction, TransactionId,
+		ConditionsOp, LiveRows, Payee, PayeeId, Rule, RuleId, RuleStage, Schedule, ScheduleMeta,
+		SplitRole, Transaction, TransactionId,
 	};
 	use veritas_rules::{
 		Bill, BillAmount as Amount, BillDate as When, Frequency, Repeat, RepeatEnd,
@@ -1035,7 +1038,8 @@ pub(crate) mod tests {
 			let needs = &page.needs_you[0];
 			assert_eq!((needs.missed_count, needs.amount), (2, both));
 
-			let card = crate::own_cards::bills(&book.data, day("2026-12-28")).unwrap();
+			let card =
+				crate::own_cards::bills(&LiveRows::new(&book.data), day("2026-12-28")).unwrap();
 			let next = card.next.unwrap();
 			assert_eq!((next.date.as_str(), next.amount), ("2026-12-15", single));
 			assert_eq!(card.missed_count, 3, "every missed date is still counted");

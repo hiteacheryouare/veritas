@@ -1,8 +1,11 @@
 //! The rows linked to a schedule, read once for every bill on a page.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
-use veritas_domain::{BudgetData, ScheduleId, Transaction};
+use veritas_domain::{
+	AccountId, BudgetData, CivilDate, CoreError, LiveRows, Money, ScheduleId, Transaction,
+};
 
 /// Every transaction that isn't deleted and is linked to a schedule, in id
 /// order. A page of bills builds one and asks it about each of them, instead
@@ -10,19 +13,54 @@ use veritas_domain::{BudgetData, ScheduleId, Transaction};
 pub struct LinkedRows<'a> {
 	rows: Vec<&'a Transaction>,
 	by_schedule: BTreeMap<&'a ScheduleId, Vec<&'a Transaction>>,
+	live: Live<'a>,
+}
+
+/// The rows a balance is added up from.
+enum Live<'a> {
+	Shared(&'a LiveRows<'a>),
+	/// Read once, when the first balance is asked for.
+	WhenAsked(&'a BudgetData, OnceLock<LiveRows<'a>>),
 }
 
 impl<'a> LinkedRows<'a> {
 	pub fn new(budget: &'a BudgetData) -> Self {
-		let mut rows = Vec::new();
+		let rows = budget
+			.transactions
+			.values()
+			.filter(|row| !row.tombstone && row.schedule.is_some())
+			.collect();
+		Self::grouped(rows, Live::WhenAsked(budget, OnceLock::new()))
+	}
+
+	/// The same as [`Self::new`], from rows already read.
+	pub fn among(live: &'a LiveRows<'a>) -> Self {
+		Self::grouped(live.linked().to_vec(), Live::Shared(live))
+	}
+
+	fn grouped(rows: Vec<&'a Transaction>, live: Live<'a>) -> Self {
 		let mut by_schedule: BTreeMap<_, Vec<_>> = BTreeMap::new();
-		for row in budget.transactions.values().filter(|row| !row.tombstone) {
+		for row in &rows {
 			if let Some(schedule) = &row.schedule {
-				rows.push(row);
-				by_schedule.entry(schedule).or_default().push(row);
+				by_schedule.entry(schedule).or_default().push(*row);
 			}
 		}
-		LinkedRows { rows, by_schedule }
+		LinkedRows {
+			rows,
+			by_schedule,
+			live,
+		}
+	}
+
+	/// The account's balance through `date`. Bills that pay a loan each ask
+	/// for one, so the budget is read once for all of them.
+	pub fn balance_on(&self, account: &AccountId, date: CivilDate) -> Result<Money, CoreError> {
+		match &self.live {
+			Live::Shared(live) => live.balance_on(account, date),
+			Live::WhenAsked(budget, live) => live
+				.get_or_init(|| LiveRows::new(budget))
+				.balance_on(account, date),
+		}
 	}
 
 	pub(crate) fn all(&self) -> &[&'a Transaction] {
@@ -36,7 +74,7 @@ impl<'a> LinkedRows<'a> {
 
 #[cfg(test)]
 mod tests {
-	use veritas_domain::{AccountId, BudgetType, CivilDate, Money, SplitRole, TransactionId};
+	use veritas_domain::{BudgetType, SplitRole, TransactionId};
 
 	use super::*;
 

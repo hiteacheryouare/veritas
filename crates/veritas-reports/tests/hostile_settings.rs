@@ -19,7 +19,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{RngSeed, TestRunner};
 use serde_json::{Value, json};
 use support::actual::fixture;
-use veritas_domain::{BudgetData, CivilDate, CustomReportRow};
+use veritas_domain::{BudgetData, CivilDate, CustomReportRow, LiveRows};
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::{
 	CustomReport, Json, WidgetType, age_of_money, balance_forecast_card, budget_analysis, calendar,
@@ -315,13 +315,13 @@ fn render(book: &Book, kind: WidgetType, meta: Option<&Json>) {
 	let today = today();
 	let _ = read_settings(Some(kind), meta);
 	let _ = match kind {
-		WidgetType::NetWorth => net_worth_card(budget, meta, today, 0).map(drop),
-		WidgetType::CashFlow => cash_flow_card(budget, meta, today).map(drop),
-		WidgetType::Spending => spending(budget, meta, today).map(drop),
+		WidgetType::NetWorth => net_worth_card(&LiveRows::new(budget), meta, today, 0).map(drop),
+		WidgetType::CashFlow => cash_flow_card(&LiveRows::new(budget), meta, today).map(drop),
+		WidgetType::Spending => spending(&LiveRows::new(budget), meta, today).map(drop),
 		WidgetType::BudgetAnalysis => budget_analysis(budget, sheet, meta, today).map(drop),
 		WidgetType::Crossover => crossover(budget, meta, today).map(drop),
-		WidgetType::Summary => summary(budget, meta, today).map(drop),
-		WidgetType::Calendar => calendar(budget, meta, today, 1).map(drop),
+		WidgetType::Summary => summary(&LiveRows::new(budget), meta, today).map(drop),
+		WidgetType::Calendar => calendar(&LiveRows::new(budget), meta, today, 1).map(drop),
 		WidgetType::Formula => formula_card(budget, sheet, meta, today).map(drop),
 		WidgetType::Sankey => sankey_card(budget, sheet, meta, today, Some(8)).map(drop),
 		WidgetType::BalanceForecast => balance_forecast_card(budget, sheet, meta, today)

@@ -1,7 +1,7 @@
 //! docs/finance/bills.md BL-7 and BL-8, rule by rule and example by example.
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Filing, Money, RuleId, ScheduleId,
+	AccountId, BudgetData, CivilDate, CoreError, Filing, LiveRows, Money, RuleId, ScheduleId,
 };
 use veritas_rules::{BillAmount as Amount, BillDate as When, Frequency, LinkedRows};
 use veritas_session::filing::{BillIconChoice, file_schedule, set_bill_icon};
@@ -40,7 +40,7 @@ fn the_dashboard_card_counts_scheduled_transactions_when_nothing_else_is_active(
 	let bills = book.at(TODAY);
 	assert!(bills.needs_you.is_empty() && bills.coming_up.is_empty());
 
-	let card = crate::own_cards::bills(&book.data, day(TODAY)).unwrap();
+	let card = crate::own_cards::bills(&LiveRows::new(&book.data), day(TODAY)).unwrap();
 	assert!(!card.empty, "money is due");
 	assert_eq!((card.left_to_pay, card.paid), (one(5500), 0));
 	assert_eq!(card.missed_count, bills.left_scheduled.missed_count);
@@ -58,7 +58,7 @@ fn the_dashboard_card_counts_scheduled_transactions_when_nothing_else_is_active(
 fn a_scheduled_transaction_paid_this_month_keeps_the_dashboard_card_from_being_empty() {
 	let mut book = Book::new();
 	assert!(
-		crate::own_cards::bills(&book.data, day(TODAY))
+		crate::own_cards::bills(&LiveRows::new(&book.data), day(TODAY))
 			.unwrap()
 			.empty
 	);
@@ -82,9 +82,45 @@ fn a_scheduled_transaction_paid_this_month_keeps_the_dashboard_card_from_being_e
 	end(&mut book, "tires", false);
 	assert!(book.at(TODAY).paid_cards.is_empty());
 
-	let card = crate::own_cards::bills(&book.data, day(TODAY)).unwrap();
+	let card = crate::own_cards::bills(&LiveRows::new(&book.data), day(TODAY)).unwrap();
 	assert_eq!((card.paid, card.missed_count), (4000, 0));
 	assert!(card.next.is_none() && !card.empty);
+}
+
+// RC-8.6.
+#[test]
+fn a_bill_with_no_next_date_keeps_the_dashboard_card_from_being_empty() {
+	for (id, amount, filing, counts) in [
+		("gym", -4000, None, true),
+		("tires", -4000, Some(Filing::Scheduled), true),
+		("pay", 9000, None, false),
+	] {
+		let mut book = Book::new();
+		book.bill(
+			id,
+			"checking",
+			Some("power"),
+			exact(amount),
+			monthly("2026-12-05"),
+			"2026-12-05",
+			false,
+			None,
+		);
+		if let Some(filing) = filing {
+			file(&mut book, id, filing);
+		}
+		book.data
+			.schedules
+			.get_mut(&ScheduleId::new(id))
+			.unwrap()
+			.next_date = None;
+		let undated = [book.at(TODAY).undated, page(&book).undated].concat();
+		assert_eq!(ids(&undated, |bill| &bill.id), [id]);
+
+		let card = crate::own_cards::bills(&LiveRows::new(&book.data), day(TODAY)).unwrap();
+		assert!(card.next.is_none());
+		assert_eq!(!card.empty, counts, "{id}");
+	}
 }
 
 fn filed(data: &BudgetData, id: &str) -> BillFiling {

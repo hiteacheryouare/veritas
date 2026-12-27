@@ -12,6 +12,7 @@ mod support;
 
 use chrono::NaiveDate;
 use support::{Book, RowExt};
+use veritas_domain::LiveRows;
 use veritas_reports::{Json, monte_carlo_card, net_worth_card, spending};
 
 fn day(text: &str) -> NaiveDate {
@@ -35,7 +36,7 @@ fn the_spending_card_counts_everything_outside_income_categories() {
 	book.transfer("card", "CHK", "VISA", "2026-03-05", -40_000);
 	book.transfer("save", "CHK", "SAV", "2026-03-06", -10_000);
 
-	let card = spending(&book.budget, None, day("2026-03-20")).unwrap();
+	let card = spending(&LiveRows::new(&book.budget), None, day("2026-03-20")).unwrap();
 	let through = card.days[card.headline_day as usize - 1].clone();
 	assert_eq!(
 		through.compare.map(|spent| spent.minor().abs()),
@@ -55,7 +56,13 @@ fn the_net_worth_card_leaves_money_in_transit_where_it_was() {
 	let january =
 		Json::parse(r#"{"timeFrame":{"start":"2026-01","end":"2026-01","mode":"static"}}"#)
 			.unwrap();
-	let card = net_worth_card(&book.budget, Some(&january), day("2026-02-15"), 0).unwrap();
+	let card = net_worth_card(
+		&LiveRows::new(&book.budget),
+		Some(&january),
+		day("2026-02-15"),
+		0,
+	)
+	.unwrap();
 	let last = card.periods.last().unwrap();
 	assert_eq!(last.start, day("2026-01-01"));
 	assert_eq!(last.net_worth.minor(), 0);
