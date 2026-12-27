@@ -7,8 +7,9 @@ use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
-	BudgetData, BudgetType, CardField, CardId, CardVault, CivilDate, CoreError, EntityRef,
-	NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey, Store,
+	BudgetData, BudgetType, CardField, CardId, CardMove, CardVault, CivilDate, CoreError,
+	EntityRef, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey,
+	Store,
 };
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
@@ -89,7 +90,13 @@ pub trait Backend: Store + Sized {
 	/// Builds a budget from an Actual export in `dir`, which doesn't exist
 	/// yet, the same way. The zip is only read. A copy SQLite finds damaged
 	/// is `AuditFailed`.
-	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate) -> Result<(), CoreError>;
+	/// Returns the set-asides whose card row Actual deleted or moved
+	/// (EXP-6.4).
+	fn import_actual_zip(
+		zip: &Path,
+		dir: &Path,
+		today: CivilDate,
+	) -> Result<Vec<CardMove>, CoreError>;
 	/// Replays what a killed writer left in the journal, without switching the
 	/// file's journal mode. Only called while holding the writer lock.
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError>;
@@ -208,6 +215,10 @@ pub struct Session<B: Backend> {
 	today: CivilDate,
 	card_effects: CardEffects,
 	pub(crate) card_key: Option<OpenKey>,
+	/// How often the numbers have been locked, for a password check that was
+	/// running at the time.
+	pub(crate) card_locks: u64,
+	dropped_set_asides: Vec<CardMove>,
 	/// Erased card details may still be in the write-ahead log.
 	log_holds_erased: bool,
 }
@@ -272,6 +283,8 @@ impl<B: Backend> Session<B> {
 			today,
 			card_effects: CardEffects::default(),
 			card_key: None,
+			card_locks: 0,
+			dropped_set_asides: Vec::new(),
 			log_holds_erased: false,
 		})
 	}
@@ -355,10 +368,13 @@ impl<B: Backend> Session<B> {
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
 		let today = CivilDate::from((options.clock)().date_naive());
+		let mut dropped_set_asides = Vec::new();
 		build_aside(budget_dir, "importing", cancel, |inner| {
-			B::import_actual_zip(zip, inner, today)
+			dropped_set_asides = B::import_actual_zip(zip, inner, today)?;
+			Ok(())
 		})?;
 		let mut session = Session::open_unchecked(budget_dir, options)?;
+		session.dropped_set_asides = dropped_set_asides;
 		// R-REL-3: the budget as it arrived from Actual, before any edit. The
 		// open check starts after it, so the open snapshot is always newer and
 		// retention never counts it as replaced by this one.
@@ -378,6 +394,13 @@ impl<B: Backend> Session<B> {
 		}
 		session.start_open_check();
 		Ok(session)
+	}
+
+	/// The set-asides the import that made this budget dropped, because their
+	/// card row was deleted, split or moved off its card in Actual. One line
+	/// each in the import summary (EXP-6.4).
+	pub fn dropped_set_asides(&self) -> &[CardMove] {
+		&self.dropped_set_asides
 	}
 
 	pub fn dir(&self) -> &Path {
@@ -613,6 +636,12 @@ impl<B: Backend> Session<B> {
 		});
 		for card in gone {
 			for field in CardField::ALL {
+				if secrets
+					.iter()
+					.any(|change| change.card == *card && change.field == field)
+				{
+					continue;
+				}
 				let before = self.backend()?.card_secret(card, field)?;
 				if before.is_some() {
 					secrets.push(SecretChange {
@@ -1292,7 +1321,7 @@ impl<B: Backend> Session<B> {
 	}
 
 	fn close_bus(&mut self) -> Listeners {
-		self.card_key = None;
+		self.lock_cards();
 		match std::mem::replace(&mut self.state, State::Closed(Listeners::default())) {
 			State::Open(bus) => (*bus).into_listeners(),
 			State::Closed(listeners) => listeners,

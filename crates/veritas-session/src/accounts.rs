@@ -395,10 +395,12 @@ pub fn close_account(
 		.values()
 		.any(|row| &row.account == id && alive(data, row));
 	if !has_rows {
-		return Ok(vec![Row::Account(Account {
+		let mut rows = vec![Row::Account(Account {
 			tombstone: true,
 			..account.clone()
-		})]);
+		})];
+		rows.extend(crate::wallet::without_faces(data, id));
+		return Ok(rows);
 	}
 	if crate::valuations::needs_closing_value(data, id)? {
 		return Err(CoreError::Invalid(

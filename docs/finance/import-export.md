@@ -180,7 +180,7 @@ When an Actual file comes back, Actual's own columns are what the person last sa
 
 **Card set-asides** (wallet.md GC-2)
 
-- **EXP-6.4** **A card row deleted in Actual, or moved off its card: drop its set-aside record and leave the budget as it is.** Actual already shows that budget, and moving it back would change figures on import. The summary gives the amount, both envelopes and the month, so the person can move it back with Move budget: "{amount} stays in {envelope} for {month}." Dropping the record means nothing can reverse it twice. A row changed in Actual keeps its record (GC-2.6).
+- **EXP-6.4** **A card row deleted in Actual, or moved off its card: drop its set-aside record and leave the budget as it is.** Actual already shows that budget, and moving it back would change figures on import. The summary gives the amount, both envelopes and the month, so the person can move it back with Move budget: "{amount} stays in {envelope} for {month}." Dropping the record means nothing can reverse it twice. A row changed in Actual keeps its record (GC-2.6). A recorded row that comes back split is no longer a line on the card: its record is dropped and listed the same way, and its new lines, which have no record, move nothing.
 
 **Note lines**
 

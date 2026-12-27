@@ -3,7 +3,7 @@
 use veritas_domain::{AccountId, CardKind};
 use veritas_engine::Envelope;
 use veritas_session::wallet::{
-	CardEnvelope, CountedReload, Load, LoadSource, NewCard, NewCardBody, WalletCommand,
+	CardEnvelope, CountedReload, LoadSource, NewCard, NewCardBody, WalletCommand,
 };
 
 use crate::books::*;
@@ -61,20 +61,18 @@ fn tr_x3_a_tracked_card_with_no_rides_entered_but_one() {
 	let before = books.net_worth(TODAY);
 	books.stored(CardKind::Transit, "t", 300, "2027-04-01", "transit");
 	assert_eq!(books.available(APRIL, "transit"), 2_300);
-	let load = Load {
-		id: Some(txn("load")),
-		..books.load(
-			2_000,
-			"2027-04-02",
-			LoadSource::Bought {
-				paid_from: AccountId::new(CHK),
-				fee: None,
-				budget_from: Some(Envelope::Category(cat("transit"))),
-			},
-		)
-	};
+	let load = books.load(
+		2_000,
+		"2027-04-02",
+		LoadSource::Bought {
+			paid_from: AccountId::new(CHK),
+			fee: None,
+			budget_from: Some(Envelope::Category(cat("transit"))),
+		},
+	);
 	books.run(WalletCommand::AddMoney {
 		card: card("t"),
+		row: txn("load"),
 		load,
 	});
 	assert_eq!(books.available(APRIL, "transit"), 2_300, "no budget moves");
@@ -190,6 +188,42 @@ fn switching_to_counting_spends_what_was_left_and_keeps_the_card() {
 	assert_eq!(books.budgeted(APRIL, "dining"), 200);
 	books.delete("coffee");
 	assert_eq!(books.budgeted(APRIL, "dining"), 0);
+}
+
+#[test]
+fn switching_to_counting_works_when_the_later_rows_come_to_nothing() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 1_000, "2027-04-01", "transit");
+	books.enter("t", "later", "2027-05-10", -300, Some("transit"));
+	books.enter("t", "refund", "2027-05-11", 300, Some("transit"));
+	books.run(WalletCommand::StopTracking {
+		card: card("t"),
+		row: txn("rest"),
+		seen: cents(1_000),
+		category: None,
+	});
+	assert_eq!(books.row("rest").amount, cents(-1_000));
+	assert_eq!(books.face("t").account, None);
+}
+
+#[test]
+fn a_recorded_ride_can_be_split_after_its_card_stopped_being_tracked() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 1_000, "2027-04-01", "transit");
+	books.enter("t", "trip", "2027-04-02", -600, Some("dining"));
+	books.run(WalletCommand::StopTracking {
+		card: card("t"),
+		row: txn("rest"),
+		seen: cents(400),
+		category: None,
+	});
+	books.edit("trip", |row| {
+		row.category = None;
+		row.splits = vec![line(-200, Some("dining")), line(-400, Some("fun"))];
+	});
+	assert_eq!(books.budgeted(APRIL, "dining"), 200);
+	assert_eq!(books.budgeted(APRIL, "fun"), 400);
+	assert_eq!(books.available(APRIL, "transit"), 0);
 }
 
 #[test]

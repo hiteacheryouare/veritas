@@ -12,7 +12,7 @@ use veritas_providers::{
 };
 use veritas_session::wallet::{
 	CardDetailsError, CardEdit, CardEnvelope, Cost, DetailEdits, FieldEdit, NewCard, NewCardBody,
-	Secret, WalletCommand, new_card_password,
+	Printed, Secret, WalletCommand, new_card_password,
 };
 use veritas_session::{
 	ChangeListener, ChangeSet, Session, SessionOptions, SnapshotReason, UndoName, run_backup,
@@ -129,8 +129,7 @@ impl Household {
 				name: self.data().accounts[&self.acct(id)].name.clone(),
 				look: look(),
 				expiry: shown.expiry,
-				last_four: None,
-				name_on_card: None,
+				printed: Printed::default(),
 				envelope: CardEnvelope::Existing(shown.envelope.unwrap()),
 				follows_purchases: shown.follows_purchases,
 			},
@@ -269,6 +268,41 @@ fn five_minutes_without_use_locks() {
 	books.unlock(PASSWORD).unwrap();
 	books.pass(-3_600);
 	assert!(!books.unlocked(), "a clock set back can't keep them open");
+}
+
+/// The computer went to sleep while the password was being checked.
+#[test]
+fn locking_during_a_password_check_wins() {
+	let mut books = with_saved();
+	books.session.lock_cards();
+	let check = books.session.check_card_password().unwrap();
+	books.session.lock_cards();
+	let checked = check.check(&secret(PASSWORD)).unwrap();
+	assert!(matches!(
+		books.session.unlock_cards(checked),
+		Err(CardDetailsError::Locked)
+	));
+	assert!(!books.unlocked());
+	books.unlock(PASSWORD).unwrap();
+	assert!(books.unlocked());
+}
+
+#[test]
+fn putting_away_an_empty_card_with_its_number_erased_deletes_both_once() {
+	let mut books = with_card();
+	books.set_password(PASSWORD);
+	books.stored(CardKind::Gift, "bare", 0, "2027-03-01", GIFT);
+	books.save("bare", NUMBER, PIN);
+	let saved = books.sealed();
+	let away = WalletCommand::PutAway { card: card("bare") };
+	books
+		.session
+		.perform_with_details(&away, DetailEdits::erase())
+		.unwrap();
+	assert!(!books.data().cards.contains_key(&card("bare")));
+	assert_eq!(books.sealed(), []);
+	books.session.undo().unwrap();
+	assert_eq!(books.sealed(), saved);
 }
 
 #[test]
@@ -426,8 +460,7 @@ fn putting_away_keeps_the_number_unless_asked_and_removing_erases_it() {
 			name: "Bay card".to_owned(),
 			look: look(),
 			expiry: None,
-			last_four: None,
-			name_on_card: None,
+			printed: Printed::default(),
 			envelope: CardEnvelope::Existing(cat("transit")),
 			follows_purchases: false,
 		},
@@ -463,8 +496,10 @@ fn a_credit_or_debit_card_has_nowhere_to_keep_a_number() {
 			name: "Everyday".to_owned(),
 			look: look(),
 			expiry: None,
-			last_four: Some("4821".to_owned()),
-			name_on_card: None,
+			printed: Printed {
+				last_four: Some("4821".to_owned()),
+				name_on_card: None,
+			},
 			envelope: CardEnvelope::None,
 			follows_purchases: false,
 		},

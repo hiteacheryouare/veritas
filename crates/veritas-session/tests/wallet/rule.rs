@@ -3,11 +3,14 @@
 
 use proptest::prelude::*;
 use veritas_domain::{
-	AccountId, CardKind, CategoryMeta, CategoryMetaRow, CoreError, NewAccountKind, Row, ScheduleId,
+	AccountId, BudgetData, CardKind, CategoryMeta, CategoryMetaRow, CoreError, NewAccountKind, Row,
+	ScheduleId, SplitRole, TransactionId,
 };
+use veritas_engine::Envelope;
 use veritas_rules::{Bill, BillAmount, BillDate, RuleBook};
 use veritas_session::wallet::{
-	CardEnvelope, GiftCardsEnvelope, LoadSource, WalletCommand, gift_cards_envelope,
+	CardEdit, CardEnvelope, GiftCardsEnvelope, LoadSource, NewCard, NewCardBody, Printed,
+	WalletCommand, gift_cards_envelope,
 };
 use veritas_session::{accounts, bills, categories, make_transfer, payees, transactions};
 
@@ -111,26 +114,29 @@ fn a_transfer_with_an_account_outside_the_budget_is_read_by_its_envelope() {
 	assert_eq!(books.moved(), ["gift-cards > fun 1000"]);
 }
 
+/// A load of `g` typed in its form, budgeted from dining.
+fn load_from_dining(books: &mut Books, paid_from: &str, amount: i64) {
+	let load = books.load(
+		amount,
+		"2027-03-02",
+		LoadSource::Bought {
+			paid_from: books.acct(paid_from),
+			fee: None,
+			budget_from: Some(Envelope::Category(cat("dining"))),
+		},
+	);
+	books.run(WalletCommand::AddMoney {
+		card: card("g"),
+		row: txn("load"),
+		load,
+	});
+}
+
 #[test]
 fn a_load_keeps_the_source_it_was_budgeted_from() {
 	let mut books = household(TODAY);
 	books.stored(CardKind::Gift, "g", 0, "2027-03-01", GIFT);
-	let load = veritas_session::wallet::Load {
-		id: Some(txn("load")),
-		..books.load(
-			2_000,
-			"2027-03-02",
-			LoadSource::Bought {
-				paid_from: AccountId::new(CHK),
-				fee: None,
-				budget_from: Some(veritas_engine::Envelope::Category(cat("dining"))),
-			},
-		)
-	};
-	books.run(WalletCommand::AddMoney {
-		card: card("g"),
-		load,
-	});
+	load_from_dining(&mut books, CHK, 2_000);
 	assert_eq!(books.budgeted(MARCH, "dining"), -2_000);
 	books.edit("load", |row| row.amount = cents(-3_000));
 	assert_eq!(books.budgeted(MARCH, "dining"), -3_000);
@@ -154,6 +160,178 @@ fn an_edit_uses_the_recorded_envelope_even_when_it_is_hidden_and_following_is_of
 	// A new row on the card uses the envelope it has now.
 	books.enter("g", "new", "2027-03-03", -100, Some("dining"));
 	assert_eq!(books.moved(), ["fun > dining 100"]);
+}
+
+/// The card's envelope and follow setting, as its form saves them.
+fn change_card(books: &mut Books, id: &str, envelope: &str, follows_purchases: bool) {
+	books.run(WalletCommand::EditCard {
+		card: card(id),
+		edit: CardEdit {
+			name: format!("{id} card"),
+			look: look(),
+			expiry: None,
+			printed: Printed::default(),
+			envelope: existing(envelope),
+			follows_purchases,
+		},
+	});
+}
+
+#[test]
+fn splitting_and_unsplitting_a_recorded_purchase_keep_what_its_record_says() {
+	let mut books = with_card();
+	books.enter("g", "meal", "2027-03-02", -3_000, Some("dining"));
+	change_card(&mut books, "g", "fun", false);
+	let whole = books.data().clone();
+	books.edit("meal", |row| {
+		row.category = None;
+		row.splits = vec![line(-1_000, Some("dining")), line(-2_000, Some("books"))];
+	});
+	assert_eq!(
+		books.moved(),
+		[
+			"dining > gift-cards 3000",
+			"gift-cards > dining 1000",
+			"gift-cards > books 2000",
+		]
+	);
+	assert_eq!(books.budgeted(MARCH, "books"), 2_000);
+	assert_eq!(books.budgeted(MARCH, "dining"), 1_000);
+	books.edit("meal", |row| {
+		row.splits.push(line(-500, Some("groceries")));
+		row.amount = cents(-3_500);
+	});
+	assert_eq!(books.moved().last().unwrap(), "gift-cards > groceries 0");
+	books.edit("meal", |row| {
+		row.splits.clear();
+		row.amount = cents(-3_000);
+		row.category = Some(cat("dining"));
+	});
+	assert_eq!(books.recorded("meal"), Some(-3_000));
+	assert_eq!(
+		read_as(books.data()).budget_cells,
+		read_as(&whole).budget_cells
+	);
+	// A new row still goes by the card as it is now.
+	books.enter("g", "new", "2027-03-05", -100, Some("dining"));
+	assert_eq!(books.moved(), [""; 0]);
+}
+
+#[test]
+fn splitting_a_purchase_that_never_moved_budget_moves_none() {
+	let mut books = with_card();
+	change_card(&mut books, "g", GIFT, false);
+	books.enter("g", "meal", "2027-03-02", -3_000, Some("dining"));
+	change_card(&mut books, "g", GIFT, true);
+	books.edit("meal", |row| {
+		row.category = None;
+		row.splits = vec![line(-1_000, Some("dining")), line(-2_000, Some("books"))];
+	});
+	assert_eq!(books.moved(), [""; 0]);
+}
+
+/// Adding a fee to a transfer splits it, and its other side is a new row.
+#[test]
+fn a_load_given_a_fee_later_is_still_the_same_load() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Gift, "g", 0, "2027-03-01", GIFT);
+	load_from_dining(&mut books, CHK, 2_000);
+	let to_card = books.to("g");
+	let add_fee = |row: &mut transactions::Draft| {
+		row.payee = None;
+		row.amount = cents(row.amount.minor() - 50);
+		row.splits = vec![
+			transactions::Line {
+				payee: Some(to_card.clone()),
+				..line(row.amount.minor() + 50, None)
+			},
+			line(-50, Some("bank-fees")),
+		];
+	};
+	books.edit("load", add_fee);
+	assert_eq!(books.moved(), [""; 0], "it ends where it began");
+	assert_eq!(books.budgeted(MARCH, "dining"), -2_000);
+	assert_eq!(books.data().card_moves.len(), 1);
+
+	// The same edit on a load from before the account was a card.
+	books.account("old", NewAccountKind::Cash);
+	books.move_money("past", CHK, "old", "2027-03-02", 1_000);
+	books.run(WalletCommand::AddCard(NewCard {
+		id: card("o"),
+		name: String::new(),
+		look: look(),
+		expiry: None,
+		body: NewCardBody::ExistingAccount {
+			kind: CardKind::Gift,
+			account: AccountId::new("old"),
+			envelope: existing(GIFT),
+			follows_purchases: true,
+		},
+	}));
+	let to_card = books.to("o");
+	books.edit("past", |row| {
+		row.payee = None;
+		row.amount = cents(-1_050);
+		row.splits = vec![
+			transactions::Line {
+				payee: Some(to_card.clone()),
+				..line(-1_000, None)
+			},
+			line(-50, Some("bank-fees")),
+		];
+	});
+	assert_eq!(books.moved(), [""; 0]);
+	assert_eq!(books.balance("o"), 1_000);
+}
+
+#[test]
+fn a_load_from_a_card_with_no_envelope_keeps_the_source_picked_for_it() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Gift, "bare", 5_000, "2027-03-01", "");
+	books.stored(CardKind::Gift, "g", 0, "2027-03-01", GIFT);
+	load_from_dining(&mut books, "bare", 2_000);
+	assert_eq!(books.moved(), ["dining > gift-cards 2000"]);
+	books.edit("load", |row| row.amount = cents(-3_000));
+	assert_eq!(books.budgeted(MARCH, "dining"), -3_000);
+	assert_eq!(books.available(MARCH, GIFT), 3_000);
+}
+
+#[test]
+fn loading_from_a_card_with_an_envelope_asks_for_no_other_source() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Gift, "s", 5_000, "2027-03-01", "fun");
+	books.stored(CardKind::Gift, "g", 0, "2027-03-01", GIFT);
+	books.budget(MARCH, "food", 20_000);
+	assert_eq!(books.to_budget(MARCH), 0);
+	let load = books.load(
+		2_000,
+		"2027-03-02",
+		LoadSource::Bought {
+			paid_from: books.acct("s"),
+			fee: None,
+			budget_from: None,
+		},
+	);
+	books.run(WalletCommand::AddMoney {
+		card: card("g"),
+		row: txn("load"),
+		load,
+	});
+	assert_eq!(books.moved(), ["fun > gift-cards 2000"]);
+}
+
+#[test]
+fn a_hidden_card_envelope_of_the_same_name_does_not_block_a_new_one() {
+	let mut books = household(TODAY);
+	books.write(|data| categories::set_category_hidden(data, &cat(GIFT), true));
+	let load = books.load(1_000, "2027-03-01", income("presents"));
+	books.loaded(CardKind::Gift, "g", load, CardEnvelope::GiftCards, true);
+	let made = books.data().cards[&card("g")].envelope.clone().unwrap();
+	assert_ne!(made, cat(GIFT));
+	assert_ne!(
+		books.data().categories[&made].group,
+		books.data().categories[&cat(GIFT)].group
+	);
 }
 
 #[test]
@@ -443,7 +621,7 @@ const ENVELOPES: [&str; 5] = ["dining", "books", GIFT, "fun", "transit"];
 
 fn acts() -> impl Strategy<Value = Vec<Act>> {
 	let act = (
-		0u8..9,
+		0u8..13,
 		0usize..3,
 		0usize..5,
 		1i64..9_000,
@@ -545,6 +723,11 @@ fn act(books: &mut Books, act: &Act, n: usize) -> bool {
 				})
 				.is_ok()
 		}
+		8 => {
+			change_card(books, name, envelope, act.target.is_multiple_of(2));
+			true
+		}
+		9..=11 => picked.is_some_and(|id| split_or_join(books, &id, envelope)),
 		_ => {
 			books.move_budget(
 				&format!("2027-{:02}", act.month),
@@ -555,6 +738,54 @@ fn act(books: &mut Books, act: &Act, n: usize) -> bool {
 			true
 		}
 	}
+}
+
+/// Splits a purchase or a transfer, or makes a split one row again. What had
+/// a record still has one, and what had none still hasn't.
+fn split_or_join(books: &mut Books, id: &TransactionId, envelope: &str) -> bool {
+	let records = |books: &Books| -> Vec<bool> {
+		let data = books.data();
+		data.transactions
+			.values()
+			.filter(|row| !row.tombstone && row.split != SplitRole::Parent)
+			.filter(|row| {
+				row.id == *id || matches!(&row.split, SplitRole::Child { parent } if parent == id)
+			})
+			.map(|row| {
+				let other = row.transfer.as_ref();
+				data.card_moves.contains_key(&row.id)
+					|| other.is_some_and(|other| data.card_moves.contains_key(other))
+			})
+			.collect()
+	};
+	let before = records(books);
+	let split = |data: &BudgetData| {
+		let mut row = transactions::draft_of(data, id)?;
+		if row.splits.is_empty() {
+			let part = row.amount.minor() / 3;
+			row.splits = vec![
+				transactions::Line {
+					payee: row.payee.take(),
+					category: row.category.take(),
+					..line(part, None)
+				},
+				line(row.amount.minor() - part, Some(envelope)),
+			];
+		} else {
+			row.splits.clear();
+			row.category = Some(cat(envelope));
+		}
+		transactions::edit(data, id, &row, Some(&RuleBook::new(data)), 0.0)
+	};
+	if books.try_write(split).is_err() {
+		return false;
+	}
+	for had in [true, false] {
+		if before.iter().all(|record| *record == had) {
+			assert!(records(books).iter().all(|record| *record == had), "{id}");
+		}
+	}
+	true
 }
 
 /// Actual's identity: what is budgeted and what isn't adds up to the cash in

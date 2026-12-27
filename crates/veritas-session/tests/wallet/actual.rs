@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
-use veritas_domain::{CardKind, Row, Setting, SettingKey};
+use veritas_domain::{CardKind, Row, Setting, SettingKey, SplitRole};
 use veritas_session::Session;
 use veritas_session::wallet::{CardEnvelope, NewCard, NewCardBody, WalletCommand};
 
@@ -195,4 +195,45 @@ fn edits_made_in_actual_come_back_without_moving_budget() {
 		(before.0 + 2_160, before.1 - 2_160),
 		"the record says what to give back"
 	);
+}
+
+/// EXP-6.4: a purchase split in Actual has no line of its own any more, so
+/// its record goes, and deleting what is left moves nothing.
+#[test]
+fn a_purchase_split_in_actual_loses_its_record_and_is_listed() {
+	let (books, zip) = exported();
+	let scratch = TempDir::new("wallet-split");
+	let (ops, edited) = (
+		scratch.path().join("ops.json"),
+		scratch.path().join("edited.zip"),
+	);
+	let in_actual = json!({"version": 1, "ops": [
+		{"op": "updateTransaction", "id": "5", "fields": {"subtransactions": [
+			{"amount": -1_000, "category": "dining"},
+			{"amount": -3_000, "category": "fun"},
+		]}},
+	]});
+	std::fs::write(&ops, in_actual.to_string()).unwrap();
+	let applied = oracle(&[
+		"apply".as_ref(),
+		zip.as_os_str(),
+		ops.as_os_str(),
+		"--out".as_ref(),
+		edited.as_os_str(),
+	]);
+	if applied.is_none() {
+		return;
+	}
+	let mut returned = back(&edited);
+	assert_eq!(returned.row("5").split, SplitRole::Parent);
+	let dropped: Vec<_> = returned
+		.session
+		.dropped_set_asides()
+		.iter()
+		.map(|record| (record.transaction.as_str(), record.amount.minor()))
+		.collect();
+	assert_eq!(dropped, [("5", -4_000)]);
+	assert_eq!(returned.data().budget_cells, books.data().budget_cells);
+	returned.delete("5");
+	assert_eq!(returned.data().budget_cells, books.data().budget_cells);
 }

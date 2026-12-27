@@ -27,6 +27,8 @@ pub enum WalletCommand {
 	},
 	AddMoney {
 		card: CardId,
+		/// Chosen by the form, so a second press of its button is refused.
+		row: TransactionId,
 		load: Load,
 	},
 	RecordPurchase {
@@ -101,8 +103,8 @@ impl Command for WalletCommand {
 			WalletCommand::EditCard { card, edit } => cards::edit(data, sheet, card, edit),
 			WalletCommand::ChangeDesign { card, look } => cards::restyle(data, card, look),
 			WalletCommand::MoveCard { card, before } => cards::reorder(data, card, before.as_ref()),
-			WalletCommand::AddMoney { card, load } => {
-				money::add_money(data, sheet, card, load, now_ms())
+			WalletCommand::AddMoney { card, row, load } => {
+				money::add_money(data, sheet, card, row, load, now_ms())
 			}
 			WalletCommand::RecordPurchase { card, purchase }
 			| WalletCommand::RecordRide { card, purchase } => {

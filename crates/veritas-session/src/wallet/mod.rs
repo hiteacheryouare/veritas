@@ -10,10 +10,10 @@ mod set_asides;
 mod words;
 
 pub use cards::{
-	CardEdit, CardEnvelope, CardLook, GiftCardsEnvelope, NewCard, NewCardBody, can_have_face,
-	can_hold_value, envelope_change_amount, gift_cards_envelope, is_pickable,
+	CardEdit, CardEnvelope, CardLook, GiftCardsEnvelope, NewCard, NewCardBody, Printed,
+	can_have_face, can_hold_value, envelope_change_amount, gift_cards_envelope, is_pickable,
 };
-pub(crate) use cards::{bring_back, card_name as check_name, put_away};
+pub(crate) use cards::{bring_back, card_name as check_name, put_away, without_faces};
 pub use command::WalletCommand;
 pub(crate) use details::OpenKey;
 pub use details::{

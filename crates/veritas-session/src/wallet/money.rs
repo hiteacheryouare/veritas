@@ -24,8 +24,6 @@ pub enum CardPayee {
 /// on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Load {
-	/// Chosen by the form, so a second press of its button is refused.
-	pub id: Option<TransactionId>,
 	pub amount: Money,
 	pub date: CivilDate,
 	pub source: LoadSource,
@@ -57,7 +55,6 @@ pub enum LoadSource {
 impl Load {
 	pub fn already_had(amount: Money, date: CivilDate) -> Self {
 		Load {
-			id: None,
 			amount,
 			date,
 			source: LoadSource::AlreadyHad,
@@ -130,6 +127,7 @@ pub(crate) fn add_money(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
 	id: &CardId,
+	row: &TransactionId,
 	load: &Load,
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
@@ -137,7 +135,7 @@ pub(crate) fn add_money(
 	if load.source == LoadSource::AlreadyHad {
 		return Err(invalid(words::ALREADY_HAD_IS_FOR_NEW));
 	}
-	load_rows(data, sheet, &card, load, now_ms)
+	load_rows(data, sheet, &card, load, Some(row), now_ms)
 }
 
 pub(crate) fn load_rows(
@@ -145,17 +143,18 @@ pub(crate) fn load_rows(
 	sheet: &EnvelopeSheet,
 	card: &Card,
 	load: &Load,
+	row: Option<&TransactionId>,
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = card
 		.account
 		.as_ref()
 		.ok_or_else(|| invalid(words::NOT_FOR_THIS_KIND))?;
-	check_new(data, load.id.as_ref())?;
+	check_new(data, row)?;
 	let amount = above_zero(load.amount)?;
 	let (mut rows, payee) = payee_rows(data, load.payee.as_ref())?;
 	let draft = |category: CategoryId| Draft {
-		id: load.id.clone(),
+		id: row.cloned(),
 		account: account.clone(),
 		date: load.date,
 		amount,
@@ -186,7 +185,13 @@ pub(crate) fn load_rows(
 			budget_from,
 		} => {
 			check_can_pay(data, paid_from, Some(account))?;
-			check_source(data, sheet, card, load, budget_from.as_ref())?;
+			let sender_has_envelope = data
+				.stored_value_card(paid_from)
+				.is_some_and(|sender| usable_envelope(data, sender).is_some());
+			// GC-2.4a: its budget moves from the card it is loaded from.
+			if !sender_has_envelope {
+				check_source(data, sheet, card, load, budget_from.as_ref())?;
+			}
 			let to_card = transfer_payee(data, account).ok_or_else(|| CoreError::NotFound {
 				entity: "transfer payee",
 				id: account.to_string(),

@@ -1,12 +1,14 @@
 //! WAL-11.5, a repeated press, and WAL-11.6. A refusal writes nothing.
 
 use veritas_domain::{
-	AccountId, AccountLabel, BudgetData, CardKind, CoreError, LoanTerms, Money, NewAccountKind, Row,
+	Account, AccountId, AccountLabel, AccountMeta, AccountMetaRow, BudgetData, CardKind, CoreError,
+	LoanTerms, Money, NewAccountKind, Row,
 };
 use veritas_rules::RuleBook;
 use veritas_session::accounts;
 use veritas_session::wallet::{
-	CardEdit, CardEnvelope, Load, LoadSource, NewCard, NewCardBody, WalletCommand,
+	CardEdit, CardEnvelope, Load, LoadSource, NewCard, NewCardBody, Printed, WalletCommand,
+	can_have_face,
 };
 
 use veritas_session::UndoName;
@@ -154,8 +156,10 @@ fn with_details(last_four: &str, name_on_card: &str) -> WalletCommand {
 	new.body = NewCardBody::Face {
 		kind: CardKind::Debit,
 		account: AccountId::new(CHK),
-		last_four: Some(last_four.to_owned()),
-		name_on_card: Some(name_on_card.to_owned()),
+		printed: Printed {
+			last_four: Some(last_four.to_owned()),
+			name_on_card: Some(name_on_card.to_owned()),
+		},
 	};
 	WalletCommand::AddCard(new)
 }
@@ -175,7 +179,7 @@ fn a_credit_or_debit_card_keeps_four_digits_and_no_more() {
 		"the number isn't repeated"
 	);
 	books.run(with_details("1234", "SAM PIKE"));
-	assert_eq!(books.face("d").last_four.as_deref(), Some("1234"));
+	assert_eq!(books.face("d").printed.last_four.as_deref(), Some("1234"));
 }
 
 #[test]
@@ -193,8 +197,7 @@ fn a_number_in_a_card_name_is_refused_on_every_way_in() {
 				name: named.to_owned(),
 				look: look(),
 				expiry: None,
-				last_four: None,
-				name_on_card: None,
+				printed: Printed::default(),
 				envelope: existing(GIFT),
 				follows_purchases: true,
 			},
@@ -214,6 +217,108 @@ fn a_number_in_a_card_name_is_refused_on_every_way_in() {
 		},
 	};
 	refused(&mut books, WalletCommand::AddCard(becoming));
+}
+
+/// WAL-1.3a.
+#[test]
+fn a_face_goes_only_on_the_side_its_account_is_on() {
+	let mut books = household(TODAY);
+	books.account("savings", NewAccountKind::Savings);
+	books.account("loan", NewAccountKind::Loan);
+	for (id, off_budget) in [("plain", false), ("old-loan", true)] {
+		books.account(id, NewAccountKind::Cash);
+		books.write(move |data| {
+			Ok(vec![
+				Row::AccountMeta(AccountMetaRow {
+					account: AccountId::new(id),
+					meta: AccountMeta::default(),
+				}),
+				Row::Account(Account {
+					off_budget,
+					..data.accounts[&AccountId::new(id)].clone()
+				}),
+			])
+		});
+	}
+	books.enter("plain", "p", "2027-03-01", 100, Some("pay"));
+	books.enter("old-loan", "l", "2027-03-01", -100, None);
+	let try_face = |books: &mut Books, kind, account: &str, fits: bool| {
+		let id = AccountId::new(account);
+		assert_eq!(can_have_face(books.data(), &id, kind), fits, "{account}");
+		let command = WalletCommand::AddCard(face("n", kind, account));
+		if fits {
+			let before = books.data().clone();
+			books.run(command);
+			books.session.undo().unwrap();
+			assert_eq!(books.data().cards, before.cards);
+		} else {
+			refused(books, command);
+		}
+	};
+	for account in [CHK, "savings", "loan", "plain", "old-loan"] {
+		try_face(&mut books, CardKind::Credit, account, false);
+	}
+	for (account, fits) in [
+		(CHK, true),
+		("savings", true),
+		("plain", true),
+		("loan", false),
+		("old-loan", false),
+	] {
+		try_face(&mut books, CardKind::Debit, account, fits);
+	}
+	// Below 0 on budget with no side set, it could be either.
+	books.enter("plain", "q", "2027-03-02", -300, Some("food"));
+	try_face(&mut books, CardKind::Debit, "plain", true);
+	try_face(&mut books, CardKind::Credit, "plain", true);
+}
+
+/// A second press of a load's button is refused by the row it chose.
+#[test]
+fn the_same_load_is_never_written_twice() {
+	let mut books = with_gift();
+	let command = WalletCommand::AddMoney {
+		card: card("g"),
+		row: txn("load"),
+		load: books.load(700, "2027-03-02", income("presents")),
+	};
+	books.run(command.clone());
+	refused(&mut books, command);
+}
+
+#[test]
+fn a_command_and_a_card_print_without_their_last_four_or_name() {
+	let mut books = household(TODAY);
+	let printed = || Printed {
+		last_four: Some("7391".to_owned()),
+		name_on_card: Some("ROWAN PIKE".to_owned()),
+	};
+	let mut new = face("d", CardKind::Debit, CHK);
+	new.body = NewCardBody::Face {
+		kind: CardKind::Debit,
+		account: AccountId::new(CHK),
+		printed: printed(),
+	};
+	let add = WalletCommand::AddCard(new);
+	let edit = WalletCommand::EditCard {
+		card: card("d"),
+		edit: CardEdit {
+			name: "Blue".to_owned(),
+			look: look(),
+			expiry: None,
+			printed: printed(),
+			envelope: CardEnvelope::None,
+			follows_purchases: true,
+		},
+	};
+	let mut shown = format!("{add:?} {edit:?}");
+	books.run(add);
+	shown += &format!("{:?}", books.page());
+	assert!(shown.contains("has_last_four: true"));
+	assert!(
+		!shown.contains("7391") && !shown.contains("ROWAN"),
+		"{shown}"
+	);
 }
 
 #[test]
@@ -275,7 +380,6 @@ fn a_repeated_press_never_writes_twice() {
 	let mut books = with_gift();
 	books.stored(CardKind::Transit, "t", 700, "2027-03-01", "transit");
 	let load = |source| Load {
-		id: Some(txn("load")),
 		amount: cents(1_000),
 		date: day("2027-03-05"),
 		source,
@@ -298,6 +402,7 @@ fn a_repeated_press_never_writes_twice() {
 		}),
 		WalletCommand::AddMoney {
 			card: card("g"),
+			row: txn("load"),
 			load: load(LoadSource::Bought {
 				paid_from: AccountId::new(CHK),
 				fee: Some((cents(50), cat("bank-fees"))),
@@ -373,8 +478,8 @@ fn money_goes_on_a_card_only_from_a_place_that_can_pay() {
 	let g = books.acct("g");
 	let from = |account: AccountId, budget_from| WalletCommand::AddMoney {
 		card: card("g"),
+		row: txn("load"),
 		load: Load {
-			id: None,
 			amount: cents(30_000),
 			date: day("2027-03-05"),
 			source: LoadSource::Bought {
@@ -425,6 +530,7 @@ fn undo_names_what_the_person_did() {
 	}
 	books.run(WalletCommand::AddMoney {
 		card: card("t"),
+		row: txn("load"),
 		load,
 	});
 	assert_eq!(books.session.undo_name(), Some(UndoName::ReloadCard));

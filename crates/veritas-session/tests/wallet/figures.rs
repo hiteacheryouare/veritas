@@ -2,8 +2,8 @@
 
 use veritas_domain::{AccountId, AccountLabel, CardExpiry, CardId, CardKind, NewAccountKind};
 use veritas_session::wallet::{
-	CardEdit, CardEnvelope, ExpiryState, NewCard, NewCardBody, WalletCommand, card_picture,
-	last_paid_from,
+	CardEdit, CardEnvelope, ExpiryState, NewCard, NewCardBody, Printed, WalletCommand,
+	card_picture, last_paid_from,
 };
 
 use crate::books::*;
@@ -20,8 +20,7 @@ pub fn face(id: &str, kind: CardKind, account: &str) -> NewCard {
 		body: NewCardBody::Face {
 			kind,
 			account: AccountId::new(account),
-			last_four: None,
-			name_on_card: None,
+			printed: Printed::default(),
 		},
 	}
 }
@@ -128,8 +127,10 @@ fn a_credit_card_account_has_a_card_without_anyone_adding_one() {
 			name: name.to_owned(),
 			look: look(),
 			expiry: None,
-			last_four: Some("0042".to_owned()),
-			name_on_card: Some("SAM PIKE".to_owned()),
+			printed: Printed {
+				last_four: Some("0042".to_owned()),
+				name_on_card: Some("SAM PIKE".to_owned()),
+			},
 			envelope: CardEnvelope::None,
 			follows_purchases: true,
 		},
@@ -140,7 +141,10 @@ fn a_credit_card_account_has_a_card_without_anyone_adding_one() {
 		1,
 		"still one, and now it's stored"
 	);
-	assert_eq!(books.page().cards[0].last_four.as_deref(), Some("0042"));
+	assert_eq!(
+		books.page().cards[0].printed.last_four.as_deref(),
+		Some("0042")
+	);
 	assert!(
 		books
 			.try_run(WalletCommand::RemoveCard { card: id })
@@ -156,6 +160,21 @@ fn a_credit_card_account_has_a_card_without_anyone_adding_one() {
 		)
 	});
 	assert_eq!(books.page().cards.len(), 1);
+}
+
+#[test]
+fn an_account_deleted_as_empty_takes_its_faces_with_it() {
+	let mut books = household(TODAY);
+	books.account("new", NewAccountKind::Checking);
+	books.run(WalletCommand::AddCard(face("d", CardKind::Debit, "new")));
+	let before = books.data().clone();
+	books.write(|data| {
+		let id = AccountId::new("new");
+		veritas_session::accounts::close_account(data, &id, None, None, day(TODAY), 0.0)
+	});
+	assert!(books.data().accounts[&AccountId::new("new")].tombstone);
+	assert!(books.data().cards.is_empty());
+	books.check_undo(&before);
 }
 
 #[test]
@@ -209,8 +228,7 @@ fn expiring(books: &mut Books, expiry: CardExpiry) -> ExpiryState {
 			name: "g card".to_owned(),
 			look: look(),
 			expiry: Some(expiry),
-			last_four: None,
-			name_on_card: None,
+			printed: Printed::default(),
 			envelope: existing(GIFT),
 			follows_purchases: true,
 		},

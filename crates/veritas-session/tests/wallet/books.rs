@@ -340,7 +340,6 @@ impl<B: veritas_session::Backend> BooksOn<B> {
 
 	pub fn load(&self, amount: i64, date: &str, source: LoadSource) -> Load {
 		Load {
-			id: None,
 			amount: cents(amount),
 			date: day(date),
 			source,

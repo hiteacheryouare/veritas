@@ -12,7 +12,8 @@ use veritas_actual::{
 	Loaded,
 };
 use veritas_domain::{
-	CardField, CardId, CardVault, CivilDate, CoreError, NewBudget, ReadOnlyReason, SealedField,
+	CardField, CardId, CardMove, CardVault, CivilDate, CoreError, NewBudget, ReadOnlyReason,
+	SealedField,
 };
 use veritas_store::{Checked, DocumentHeader, LATEST_SCHEMA, OriginFile, WorkingCopy};
 
@@ -101,10 +102,17 @@ impl Backend for WorkingCopy {
 		write_metadata(&copy, dir, None)
 	}
 
-	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate) -> Result<(), CoreError> {
+	fn import_actual_zip(
+		zip: &Path,
+		dir: &Path,
+		today: CivilDate,
+	) -> Result<Vec<CardMove>, CoreError> {
 		std::fs::create_dir(dir).map_err(io_error("create", dir))?;
 		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE), today)? {
-			DocumentImport::Imported(imported) => write_metadata(&imported.working_copy, dir, None),
+			DocumentImport::Imported(imported) => {
+				write_metadata(&imported.working_copy, dir, None)?;
+				Ok(imported.dropped_set_asides)
+			}
 			DocumentImport::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),
 			}),

@@ -669,8 +669,8 @@ fn loading_an_older_document_moves_it_forward_with_its_goals_tags_and_loans() {
 	save(&session, &document);
 	assert_eq!(
 		schema_version(&document),
-		8,
-		"the next save writes schema 8"
+		10,
+		"the next save writes schema 10"
 	);
 	session.close().unwrap();
 }

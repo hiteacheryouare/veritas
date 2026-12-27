@@ -14,7 +14,7 @@ use veritas_vault::{Cost, DataKey, Header, Sealed, Secret, VaultError};
 use super::cards::{NewCard, NewCardBody, find};
 use super::command::WalletCommand;
 use super::words;
-use crate::bus::{ChangeSet, Command, Undo};
+use crate::bus::{ChangeSet, Undo};
 use crate::session::{Backend, Session};
 
 /// WAL-6: how long after a number or PIN was last used they lock again.
@@ -89,11 +89,13 @@ pub fn new_card_password(
 /// needs nothing else from it.
 pub struct PasswordCheck {
 	vault: CardVault,
+	locks: u64,
 }
 
 pub struct CheckedPassword {
 	against: CardVault,
 	key: DataKey,
+	locks: u64,
 }
 
 pub struct ChangedPassword {
@@ -107,6 +109,7 @@ impl PasswordCheck {
 		Ok(CheckedPassword {
 			against: self.vault,
 			key,
+			locks: self.locks,
 		})
 	}
 
@@ -194,19 +197,30 @@ impl<B: Backend> Session<B> {
 			.backend()?
 			.card_vault()?
 			.ok_or(CardDetailsError::NoPassword)?;
-		Ok(PasswordCheck { vault })
+		Ok(PasswordCheck {
+			vault,
+			locks: self.card_locks,
+		})
 	}
 
+	/// Refused when the numbers were locked while the password was checked, so
+	/// a computer that went to sleep meanwhile doesn't wake up with them open.
 	pub fn unlock_cards(&mut self, checked: CheckedPassword) -> Result<(), CardDetailsError> {
 		if self.backend()?.card_vault()?.as_ref() != Some(&checked.against) {
 			return Err(CardDetailsError::PasswordChanged);
+		}
+		if self.card_locks != checked.locks {
+			return Err(CardDetailsError::Locked);
 		}
 		self.keep_key(checked.key);
 		Ok(())
 	}
 
-	/// Older backups and snapshots still open with the old password. Outside
-	/// undo, for the reason in [`Session::set_card_password`].
+	/// The numbers keep the key they were encrypted with, and only that key is
+	/// encrypted again. So the old password still opens older copies of the
+	/// budget, and someone who has both an older copy and the old password can
+	/// read what is saved after the change too. Outside undo, for the reason
+	/// in [`Session::set_card_password`].
 	pub fn change_card_password(
 		&mut self,
 		changed: ChangedPassword,
@@ -237,6 +251,7 @@ impl<B: Backend> Session<B> {
 	/// sleep. Closing or reloading the budget does it too.
 	pub fn lock_cards(&mut self) {
 		self.card_key = None;
+		self.card_locks += 1;
 	}
 
 	/// The shell calls this on a timer as well, so the key doesn't stay in
@@ -315,8 +330,7 @@ impl<B: Backend> Session<B> {
 				});
 			}
 		}
-		let undo = Undo::Step(command.undo_name(self.data()?));
-		Ok(self.perform_as(command, undo, secrets)?)
+		Ok(self.perform_as(command, Undo::Step(None), secrets)?)
 	}
 
 	fn keep_key(&mut self, key: DataKey) {

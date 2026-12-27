@@ -9,6 +9,7 @@ use veritas_domain::{
 };
 use veritas_reports::{Classification, account_balances};
 
+use super::cards::Printed;
 use super::set_asides::usable_envelope;
 use super::{cards, faces};
 use crate::transactions::alive;
@@ -36,8 +37,7 @@ pub struct CardView {
 	pub account: Option<CardAccount>,
 	pub expiry: Option<CardExpiry>,
 	pub expiry_state: ExpiryState,
-	pub last_four: Option<String>,
-	pub name_on_card: Option<String>,
+	pub printed: Printed,
 	pub envelope: Option<CategoryId>,
 	/// GC-2.3: the envelope is there to take part. `false` with an envelope
 	/// set means it is hidden, archived or deleted.
@@ -134,11 +134,13 @@ pub fn wallet_page(
 		views.push(view(data, card, &all, balance, &rows, today));
 	}
 	let left_on = |kind: CardKind| {
-		sum(views
+		let accounts: BTreeMap<&AccountId, Money> = views
 			.iter()
 			.filter(|view| view.kind == kind && view.put_away.is_none())
 			.filter_map(|view| view.account.as_ref())
-			.map(|account| account.balance.max(Money::ZERO)))
+			.map(|account| (&account.id, account.balance.max(Money::ZERO)))
+			.collect();
+		sum(accounts.into_values())
 	};
 	let mut owed: BTreeMap<&AccountId, Money> = BTreeMap::new();
 	for view in views.iter().filter(|view| view.kind == CardKind::Credit) {
@@ -243,8 +245,10 @@ fn view(
 		}),
 		expiry: card.expiry,
 		expiry_state: expiry_state(card.expiry, today),
-		last_four: card.last_four.clone(),
-		name_on_card: card.name_on_card.clone(),
+		printed: Printed {
+			last_four: card.last_four.clone(),
+			name_on_card: card.name_on_card.clone(),
+		},
 		envelope: card.envelope.clone(),
 		envelope_works: usable_envelope(data, card).is_some(),
 		follows_purchases: card.follows_purchases,

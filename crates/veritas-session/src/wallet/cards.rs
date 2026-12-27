@@ -11,7 +11,7 @@ use veritas_engine::{BudgetEditor, Envelope, EnvelopeSheet};
 
 use super::faces;
 use super::money::{self, Load};
-use super::set_asides::usable_envelope;
+use super::set_asides::{is_usable, live, usable_envelope};
 use super::words;
 use crate::accounts::{self, live_account};
 use crate::categories::{self, shove};
@@ -25,6 +25,22 @@ pub struct CardLook {
 	pub design: String,
 	pub colorway: u32,
 	pub picture: Option<Vec<u8>>,
+}
+
+/// What a credit or debit card keeps of the real one. `Debug` never prints it.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Printed {
+	pub last_four: Option<String>,
+	pub name_on_card: Option<String>,
+}
+
+impl std::fmt::Debug for Printed {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("Printed")
+			.field("has_last_four", &self.last_four.is_some())
+			.field("has_name_on_card", &self.name_on_card.is_some())
+			.finish()
+	}
 }
 
 /// Where a gift or transit card's budget waits (GC-2.1).
@@ -70,8 +86,7 @@ pub enum NewCardBody {
 	Face {
 		kind: CardKind,
 		account: AccountId,
-		last_four: Option<String>,
-		name_on_card: Option<String>,
+		printed: Printed,
 	},
 }
 
@@ -82,8 +97,7 @@ pub struct CardEdit {
 	pub name: String,
 	pub look: CardLook,
 	pub expiry: Option<CardExpiry>,
-	pub last_four: Option<String>,
-	pub name_on_card: Option<String>,
+	pub printed: Printed,
 	pub envelope: CardEnvelope,
 	pub follows_purchases: bool,
 }
@@ -174,7 +188,14 @@ pub(crate) fn add(
 			card.account = Some(account);
 			if let Some(load) = load.as_ref().filter(|load| !load.is_opening()) {
 				let with_account = applied(data, &rows);
-				rows.extend(money::load_rows(&with_account, sheet, &card, load, now_ms)?);
+				rows.extend(money::load_rows(
+					&with_account,
+					sheet,
+					&card,
+					load,
+					None,
+					now_ms,
+				)?);
 			}
 		}
 		NewCardBody::ExistingAccount {
@@ -200,17 +221,14 @@ pub(crate) fn add(
 			card.envelope = envelope;
 		}
 		NewCardBody::Face {
-			account,
-			last_four,
-			name_on_card,
-			..
+			account, printed, ..
 		} => {
 			card.name = Some(card_name(&new.name)?);
 			let account = live_account(data, account)?;
 			check_can_have_face(data, account, kind)?;
 			card.account = Some(account.id.clone());
-			card.last_four = four_digits(last_four.as_deref())?;
-			card.name_on_card = text(name_on_card.as_deref())?;
+			card.last_four = four_digits(printed.last_four.as_deref())?;
+			card.name_on_card = text(printed.name_on_card.as_deref())?;
 			let side = match kind {
 				CardKind::Credit => AccountKind::Liability,
 				_ => AccountKind::Asset,
@@ -243,8 +261,7 @@ pub(crate) fn edit(
 ) -> Result<Vec<Row>, CoreError> {
 	let card = find(data, id)?;
 	let face = card.kind.is_face();
-	if face && (edit.envelope != CardEnvelope::None)
-		|| !face && (edit.last_four.is_some() || edit.name_on_card.is_some())
+	if face && (edit.envelope != CardEnvelope::None) || !face && edit.printed != Printed::default()
 	{
 		return Err(invalid(words::NOT_FOR_THIS_KIND));
 	}
@@ -255,8 +272,8 @@ pub(crate) fn edit(
 		colorway: edit.look.colorway,
 		picture: picture(&edit.look)?,
 		expiry: edit.expiry,
-		last_four: four_digits(edit.last_four.as_deref())?,
-		name_on_card: text(edit.name_on_card.as_deref())?,
+		last_four: four_digits(edit.printed.last_four.as_deref())?,
+		name_on_card: text(edit.printed.name_on_card.as_deref())?,
 		..card.clone()
 	};
 	match &card.account {
@@ -410,6 +427,15 @@ pub(crate) fn remove(data: &BudgetData, id: &CardId) -> Result<Vec<Row>, CoreErr
 	Ok(deleted(&card, account))
 }
 
+/// The credit and debit cards on an account that is deleted go with it.
+pub(crate) fn without_faces(data: &BudgetData, account: &AccountId) -> Vec<Row> {
+	data.cards
+		.values()
+		.filter(|card| card.kind.is_face() && card.account.as_ref() == Some(account))
+		.map(gone)
+		.collect()
+}
+
 /// TR-3.5, to tracking: an account opens with what the card says.
 pub(crate) fn start_tracking(
 	data: &BudgetData,
@@ -502,25 +528,36 @@ fn envelope_move(
 		return Ok(None);
 	};
 	let month = sheet.today().year_month();
+	let available = |category: &CategoryId| {
+		sheet
+			.category(month, category)
+			.map_or(Money::ZERO, |cell| cell.balance)
+	};
 	let place =
 		|envelope: Option<CategoryId>| envelope.map_or(Envelope::ToBudget, Envelope::Category);
 	let after = Card {
 		envelope: envelope.cloned(),
 		..card.clone()
 	};
-	let from = place(usable_envelope(data, card));
+	// A hidden or archived envelope still gives up what it holds.
+	let from = place(
+		card.envelope
+			.as_ref()
+			.and_then(|envelope| live(data, envelope))
+			.filter(|envelope| is_usable(data, envelope) || available(envelope) > Money::ZERO),
+	);
 	let to = place(usable_envelope(data, &after));
 	if from == to {
 		return Ok(None);
 	}
 	let held = match &from {
-		Envelope::Category(category) => sheet
-			.category(month, category)
-			.map_or(Money::ZERO, |cell| cell.balance),
+		Envelope::Category(category) => available(category),
 		Envelope::ToBudget => Money::from_minor(BudgetEditor::new(data, sheet).to_budget(month)),
 	};
-	let on_card = money::balance_on(data, account, sheet.today())?;
-	let amount = on_card.max(Money::ZERO).min(held.max(Money::ZERO));
+	let amount = money::balance_on(data, account, sheet.today())?
+		.min(accounts::balances(data, account)?.total)
+		.min(held)
+		.max(Money::ZERO);
 	Ok((amount != Money::ZERO).then_some((from, to, amount)))
 }
 
@@ -575,10 +612,11 @@ pub fn is_pickable(data: &BudgetData, id: &CategoryId) -> bool {
 		.get(id)
 		.is_some_and(|category| !category.tombstone && !category.is_income)
 		&& data.category_kind(id) != CategoryKind::Income
-		&& super::set_asides::is_usable(data, id)
+		&& is_usable(data, id)
 }
 
-/// WAL-9's open question: the group a new "Gift cards" envelope goes in.
+/// WAL-9's open question: the group a new "Gift cards" envelope goes in. One
+/// with a hidden envelope of that name can't take another.
 fn gift_cards_group(data: &BudgetData) -> Option<&veritas_domain::CategoryGroupId> {
 	data.category_groups
 		.values()
@@ -588,6 +626,9 @@ fn gift_cards_group(data: &BudgetData) -> Option<&veritas_domain::CategoryGroupI
 				.name
 				.trim()
 				.eq_ignore_ascii_case(crate::goals::GOALS_GROUP)
+		})
+		.filter(|group| {
+			categories::ensure_free_name(data, &group.id, words::GIFT_CARDS, None).is_ok()
 		})
 		.min_by(|a, b| {
 			a.sort_order
@@ -666,7 +707,7 @@ pub fn can_hold_value(data: &BudgetData, account: &AccountId) -> bool {
 		.is_ok()
 }
 
-/// WAL-1.3.
+/// WAL-1.3a: an account's side is what its label or its pinned kind says.
 fn check_can_have_face(
 	data: &BudgetData,
 	account: &Account,
@@ -678,20 +719,30 @@ fn check_can_have_face(
 		&& !faces::has_loan_details(data, &account.id)
 		&& !crate::valuations::has_valuations(data, &account.id)
 		&& others.iter().all(|face| face.kind == kind);
-	let label = data
+	let sides: Vec<AccountKind> = data
 		.account_meta
 		.get(&account.id)
-		.and_then(|meta| meta.label.as_deref())
-		.and_then(AccountLabel::from_code);
+		.map(|meta| {
+			let label = meta.label.as_deref().and_then(AccountLabel::from_code);
+			meta.kind
+				.into_iter()
+				.chain(label.map(AccountLabel::kind))
+				.collect()
+		})
+		.unwrap_or_default();
+	let balance = accounts::balances(data, &account.id)?.total;
 	match kind {
-		CardKind::Credit if fits && !account.off_budget => Ok(()),
-		CardKind::Debit
-			if fits && label.is_none_or(|label| label.kind() != AccountKind::Liability) =>
-		{
-			Ok(())
-		}
-		CardKind::Credit => Err(invalid(words::CANT_BE_CREDIT)),
-		_ => Err(invalid(words::CANT_BE_DEBIT)),
+		CardKind::Credit => (fits
+			&& !account.off_budget
+			&& !sides.contains(&AccountKind::Asset)
+			&& (!sides.is_empty() || balance <= Money::ZERO))
+			.then_some(())
+			.ok_or_else(|| invalid(words::CANT_BE_CREDIT)),
+		_ => (fits
+			&& !sides.contains(&AccountKind::Liability)
+			&& (!sides.is_empty() || !account.off_budget || balance >= Money::ZERO))
+			.then_some(())
+			.ok_or_else(|| invalid(words::CANT_BE_DEBIT)),
 	}
 }
 

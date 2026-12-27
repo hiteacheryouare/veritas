@@ -2,10 +2,10 @@
 
 use veritas_domain::{CardKind, NewAccountKind, Row, RuleId, RuleStage, Transaction};
 use veritas_engine::Envelope;
-use veritas_session::transactions;
 use veritas_session::wallet::{
-	CardEdit, CardEnvelope, LoadSource, PaidAnotherWay, Purchase, WalletCommand,
+	CardEdit, CardEnvelope, LoadSource, PaidAnotherWay, Printed, Purchase, WalletCommand,
 };
+use veritas_session::{categories, transactions};
 
 use crate::books::*;
 
@@ -157,6 +157,7 @@ fn gc_x3_a_discounted_card_costs_what_was_paid() {
 	let bonus = books.load(500, "2027-03-01", LoadSource::Rewards { category: None });
 	books.run(WalletCommand::AddMoney {
 		card: card("e"),
+		row: txn("bonus"),
 		load: bonus,
 	});
 	books.enter("e", "food", "2027-03-02", -5_000, Some("groceries"));
@@ -513,8 +514,7 @@ pub fn change_envelope(books: &mut Books, id: &str, envelope: CardEnvelope) {
 			name: format!("{id} card"),
 			look: look(),
 			expiry: None,
-			last_four: None,
-			name_on_card: None,
+			printed: Printed::default(),
 			envelope,
 			follows_purchases: true,
 		},
@@ -538,6 +538,75 @@ fn gc_x22_changing_the_envelope_takes_the_budget_along() {
 	change_envelope(&mut books, "g", CardEnvelope::GiftCards);
 	assert_eq!(books.available(MARCH, GIFT), 3_000);
 	assert_eq!(books.to_budget(MARCH), 20_000);
+}
+
+/// GC-2.8 with rows after today: only what is on the card now and still will
+/// be goes along.
+#[test]
+fn changing_the_envelope_leaves_what_later_rows_have_spoken_for() {
+	let mut books = household(TODAY);
+	books.gift("a", 5_000, "2027-03-01");
+	books.gift("b", 5_000, "2027-03-01");
+	books.enter("a", "later", "2027-04-20", -4_000, None);
+	change_envelope(&mut books, "a", existing("fun"));
+	assert_eq!(books.available(MARCH, "fun"), 1_000);
+	assert_eq!(books.available(MARCH, GIFT), 9_000, "b's is still there");
+
+	books.enter("b", "coming", "2027-04-20", 2_000, None);
+	change_envelope(&mut books, "b", existing("fun"));
+	assert_eq!(books.available(MARCH, "fun"), 6_000, "not the later load");
+}
+
+#[test]
+fn a_hidden_or_archived_envelope_gives_up_what_it_holds() {
+	let put_out_of_sight = |books: &mut Books, hide: bool| {
+		books.write(|data| {
+			if hide {
+				categories::set_category_hidden(data, &cat(GIFT), true)
+			} else {
+				categories::archive_category(data, &cat(GIFT), day(TODAY))
+			}
+		});
+	};
+	for hide in [true, false] {
+		let mut books = household(TODAY);
+		books.gift("g", 3_000, "2027-03-01");
+		let to_budget = books.to_budget(MARCH);
+		put_out_of_sight(&mut books, hide);
+		change_envelope(&mut books, "g", existing("fun"));
+		assert_eq!(books.available(MARCH, "fun"), 3_000);
+		assert_eq!(books.available(MARCH, GIFT), 0);
+		assert_eq!(books.to_budget(MARCH), to_budget);
+
+		// With nothing in it, it counts as To Budget.
+		let mut books = household(TODAY);
+		books.gift("g", 3_000, "2027-03-01");
+		books.budget(MARCH, GIFT, 0);
+		put_out_of_sight(&mut books, hide);
+		let to_budget = books.to_budget(MARCH);
+		change_envelope(&mut books, "g", existing("fun"));
+		assert_eq!(books.available(MARCH, "fun"), 3_000);
+		assert_eq!(books.to_budget(MARCH), to_budget - 3_000);
+	}
+}
+
+#[test]
+fn a_balance_update_reads_today_and_leaves_later_rows_alone() {
+	let mut books = household(TODAY);
+	books.gift("g", 5_000, "2027-03-01");
+	books.enter("g", "later", "2027-04-20", -1_000, Some("dining"));
+	books.run(WalletCommand::UpdateBalance {
+		card: card("g"),
+		row: txn("update"),
+		says: cents(4_500),
+		seen: cents(5_000),
+		category: None,
+	});
+	let row = books.row("update");
+	assert_eq!((row.amount, row.date), (cents(-500), day(TODAY)));
+	assert!(row.cleared);
+	assert_eq!(books.balance("g"), 3_500);
+	assert_eq!(books.row("later").amount, cents(-1_000));
 }
 
 #[test]

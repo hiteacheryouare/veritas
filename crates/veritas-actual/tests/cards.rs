@@ -208,6 +208,27 @@ fn a_row_deleted_or_moved_off_its_card_in_actual_loses_its_record_and_moves_no_b
 }
 
 #[test]
+fn a_row_split_in_actual_loses_its_record() {
+	let exported = exported("cards-split");
+	let row = &exported.plain[0];
+	let back = exported.back(&format!(
+		"INSERT INTO transactions (id, isParent, isChild, parent_id, acct, category, amount, date, sort_order)
+			SELECT id || '/half', 0, 1, id, acct, category, amount, date, -1 FROM transactions WHERE id = '{0}';
+		UPDATE transactions SET isParent = 1, category = NULL WHERE id = '{0}';",
+		row.id,
+	));
+	assert_eq!(back.data.transactions[&row.id].split, SplitRole::Parent);
+	let dropped: Vec<_> = back
+		.dropped_set_asides
+		.iter()
+		.map(|record| &record.transaction)
+		.collect();
+	assert_eq!(dropped, [&row.id]);
+	assert_eq!(back.data.card_moves.len(), 3);
+	assert_eq!(back.data.budget_cells, exported.data.budget_cells);
+}
+
+#[test]
 fn a_card_whose_account_left_the_budget_is_kept_not_applied_and_listed() {
 	for (label, sql) in [
 		("off-budget", "UPDATE accounts SET offbudget = 1"),
