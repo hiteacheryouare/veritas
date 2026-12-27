@@ -1,0 +1,59 @@
+import SwiftUI
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+
+/// What a card's menus can ask its page to do.
+struct WalletCardActions {
+	var addTransaction: (WalletCard) -> Void = { _ in }
+	var moveMoney: (WalletCard) -> Void = { _ in }
+	var putAway: (WalletCard) -> Void = { _ in }
+	var bringBack: (WalletCard) -> Void = { _ in }
+	var remove: (WalletCard) -> Void = { _ in }
+}
+
+/// A card's ⋯ and right-click menu, which are the same (design/layouts.md §22, Working with a card).
+struct WalletCardMenu: View {
+	let card: WalletCard
+	let wallet: WalletModel
+	let actions: WalletCardActions
+
+	var body: some View {
+		if card.putAway != nil {
+			Button(WalletWords.bringBack) { actions.bringBack(card) }
+				.disabled(wallet.isReadOnly)
+				.accessibilityIdentifier("card.bringBack")
+		} else {
+			if card.kind == .credit || card.kind == .debit {
+				Button("Add Transaction…") { actions.addTransaction(card) }
+					.disabled(wallet.isReadOnly)
+					.accessibilityIdentifier("card.addTransaction")
+				Button("Move Money…") { actions.moveMoney(card) }
+					.disabled(wallet.isReadOnly)
+					.accessibilityIdentifier("card.moveMoney")
+				Divider()
+			}
+			Button(WalletWords.moveLeft) { Task { await wallet.move(card, by: -1) } }
+				.disabled(!wallet.canMove(card, by: -1))
+				.accessibilityIdentifier("card.moveLeft")
+			Button(WalletWords.moveRight) { Task { await wallet.move(card, by: 1) } }
+				.disabled(!wallet.canMove(card, by: 1))
+				.accessibilityIdentifier("card.moveRight")
+			ending
+		}
+	}
+
+	@ViewBuilder private var ending: some View {
+		if card.kind == .gift || (card.kind == .transit && card.account != nil) {
+			Divider()
+			Button(card.account?.firstRow == nil ? WalletWords.deleteCard : WalletWords.putAway) { actions.putAway(card) }
+				.disabled(wallet.isReadOnly || card.account?.balance != 0)
+				.accessibilityIdentifier("card.putAway")
+		} else if card.canRemove {
+			Divider()
+			Button(WalletWords.removeCard) { actions.remove(card) }
+				.disabled(wallet.isReadOnly)
+				.accessibilityIdentifier("card.remove")
+		}
+	}
+}

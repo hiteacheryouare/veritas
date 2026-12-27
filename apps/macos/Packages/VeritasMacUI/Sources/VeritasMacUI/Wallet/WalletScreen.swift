@@ -1,0 +1,230 @@
+import SwiftUI
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+
+/// Every card a person carries, on one page (design/layouts.md §22): the figures that have a card
+/// behind them, the cards by kind, and the used-up ones under a lane. The grid is one Tab stop.
+struct WalletScreen: View {
+	static let cardMinimum: CGFloat = 240
+
+	@Bindable var workspace: WorkspaceModel
+	@State private var wallet: WalletModel
+	@State private var width: CGFloat = 0
+	@State private var putAway: WalletCard?
+	@State private var editing: TransactionEditorModel?
+	@State private var moving: MoveMoneyModel?
+	@FocusState private var hasKeyFocus: Bool
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
+
+	init(workspace: WorkspaceModel, wallet: WalletModel? = nil) {
+		self.workspace = workspace
+		_wallet = State(initialValue: wallet ?? WalletModel(workspace: workspace))
+	}
+
+	private var columns: Int {
+		WalletModel.columns(in: width, minimum: Self.cardMinimum, spacing: Spacing.s4)
+	}
+
+	private var cells: CardReorder.Cells {
+		let cell = (width - Spacing.s4 * CGFloat(columns - 1)) / CGFloat(columns)
+		return CardReorder.Cells(columns: columns, size: CGSize(width: cell, height: cell / CardFace.shape), spacing: Spacing.s4)
+	}
+
+	var body: some View {
+		ScrollViewReader { scroller in
+			page
+				.onChange(of: wallet.selection) { _, card in
+					if let card { Motion.perform(.settle) { scroller.scrollTo(card) } }
+				}
+		}
+		.loads(wallet.page == nil, failure: wallet.failure, in: workspace) { await wallet.reload() }
+		.overlay { if wallet.isEmpty, wallet.failure == nil { WalletEmpty() } }
+		.background(.surfaceWindow)
+		.focusable()
+		.focusEffectDisabled()
+		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
+		.defaultFocus($hasKeyFocus, true)
+		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], action: arrow)
+		.onKeyPress(.return) {
+			guard let card = wallet.selectedCard else { return .ignored }
+			open(card)
+			return .handled
+		}
+		.toolbar { toolbar }
+		.confirmsPuttingAway($putAway) { putAway($0) }
+		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
+		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.onChange(of: workspace.pendingCardID, initial: true) { _, card in
+			guard let card else { return }
+			workspace.pendingCardID = nil
+			wallet.selection = card
+		}
+		.onAppear { Task { @MainActor in hasKeyFocus = true } }
+		.containerIdentifier("screen.wallet")
+	}
+
+	@ViewBuilder private var page: some View {
+		let figures = wallet.figures.map { SummaryFigure(id: $0.id, label: $0.label, value: .figure(wallet.format.amount($0.amount))) }
+		let explainer = wallet.isEmpty ? nil : WalletWords.explainer
+		if figures.isEmpty {
+			PageScaffold(explainer: explainer) { EmptyView() } sections: { sections }
+		} else {
+			PageScaffold(explainer: explainer) { PageSummary(WalletWords.title, .even(figures)) } sections: { sections }
+		}
+	}
+
+	@ViewBuilder private var sections: some View {
+		ForEach(wallet.sections) { section in
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				SectionTitle(section.title)
+				WalletGrid(cards: section.cards, wallet: wallet, cells: cells, actions: actions, open: open)
+			}
+			.containerIdentifier("wallet.\(section.kind)")
+		}
+		.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+		if !wallet.usedUp.isEmpty {
+			CollapsedLane(title: WalletWords.usedUp, count: wallet.usedUp.count, identifier: "wallet.usedUp", isShown: $wallet.showsUsedUp) {
+				WalletGrid(cards: wallet.usedUp, wallet: wallet, cells: cells, actions: actions, open: open)
+			}
+			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+		}
+	}
+
+	@ToolbarContentBuilder private var toolbar: some ToolbarContent {
+		if !wallet.usedUp.isEmpty {
+			ToolbarItem(placement: .primaryAction) {
+				MoreMenu(identifier: "wallet.more") {
+					Toggle(WalletWords.showUsedUp, isOn: Binding(get: { wallet.showsUsedUp }, set: { shown in
+						Motion.perform(shown ? .settle : .leave) { wallet.showsUsedUp = shown }
+					}))
+					.accessibilityIdentifier("wallet.showUsedUp")
+				}
+			}
+		}
+	}
+
+	private var actions: WalletCardActions {
+		WalletCardActions(
+			addTransaction: { card in editing = card.account.map { TransactionEditorModel(workspace: workspace, accountID: $0.id) } },
+			moveMoney: { card in
+				guard let account = card.account else { return }
+				moving = MoveMoneyModel(workspace: workspace, fromID: account.id)
+			},
+			putAway: { putAway = $0 },
+			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } },
+			remove: { card in Task { if await wallet.remove(card) { toasts?.offerUndo(WalletWords.removed(card.name), in: workspace) } } }
+		)
+	}
+
+	private func putAway(_ card: WalletCard) {
+		Task {
+			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name), in: workspace) }
+		}
+	}
+
+	private func open(_ card: WalletCard) {
+		wallet.selection = card.id
+		hasKeyFocus = true
+		if let destination = wallet.destination(of: card) { workspace.go(to: destination, arrival: .drill) }
+	}
+
+	private func arrow(_ press: KeyPress) -> KeyPress.Result {
+		if press.modifiers.isSuperset(of: [.command, .option]), press.modifiers.isDisjoint(with: [.shift, .control]) {
+			guard press.key == .leftArrow || press.key == .rightArrow, let card = wallet.selectedCard else { return .ignored }
+			Task { await wallet.move(card, by: press.key == .leftArrow ? -1 : 1) }
+			return .handled
+		}
+		let moves: [KeyEquivalent: WalletModel.Move] = [.leftArrow: .left, .rightArrow: .right, .upArrow: .up, .downArrow: .down]
+		guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = moves[press.key] else { return .ignored }
+		wallet.moveSelection(move, columns: columns)
+		return .handled
+	}
+}
+
+/// The cards of one kind, which make room for one being dragged.
+private struct WalletGrid: View {
+	let cards: [WalletCard]
+	let wallet: WalletModel
+	let cells: CardReorder.Cells
+	let actions: WalletCardActions
+	let open: (WalletCard) -> Void
+	@State private var reorder: CardReorder?
+
+	private var ids: [String] { cards.map(\.id) }
+	/// A saved drop has a new order, and the grid is already in it.
+	private var current: CardReorder? { reorder?.ids == ids ? reorder : nil }
+
+	var body: some View {
+		LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .top), count: cells.columns), spacing: Spacing.s4) {
+			ForEach(cards) { card in
+				let isDragged = current?.id == card.id
+				WalletCardTile(
+					card: card, words: wallet.words(card), art: CardArt(card, in: wallet.workspace.cards), isSelected: wallet.selection == card.id, isDragged: isDragged,
+					open: { open(card) }, drag: { drag(card, $0, ended: $1) }
+				) {
+					WalletCardMenu(card: card, wallet: wallet, actions: actions)
+				}
+				.offset(current?.offset(of: card.id, in: cells) ?? .zero)
+				.motion(.settle, value: place(of: card))
+				.zIndex(isDragged ? 1 : 0)
+				.id(card.id)
+			}
+		}
+	}
+
+	/// The same number before and after a saved drop, so the new order arrives without a second move.
+	private func place(of card: WalletCard) -> Int {
+		guard let current else { return ids.firstIndex(of: card.id) ?? 0 }
+		return current.id == card.id && !current.isReleased ? -1 : current.place(of: card.id, in: cells)
+	}
+
+	private func drag(_ card: WalletCard, _ translation: CGSize, ended: Bool) {
+		guard !wallet.isReadOnly, cards.count > 1 else { return }
+		var next = current ?? CardReorder(ids: ids, id: card.id)
+		next.translation = translation
+		reorder = next
+		guard ended else { return }
+		let target = cards[next.target(in: cells)]
+		reorder?.isReleased = true
+		Task {
+			_ = await wallet.drop(card.id, on: target)
+			reorder = nil
+		}
+	}
+}
+
+/// Three cards from the picker, fanned by hand, so the first thing someone sees is what they can have.
+private struct WalletEmpty: View {
+	private static let fan: [(design: String, angle: Double)] = [("tortoise", -13), ("coffee", 0), ("harbor", 13)]
+	private static let cardWidth: CGFloat = 232
+
+	var body: some View {
+		VStack(spacing: Spacing.s5) {
+			ZStack {
+				ForEach(Self.fan, id: \.design) { card in
+					CardFace(.design(id: card.design, colorway: 0), strip: .art)
+						.frame(width: Self.cardWidth)
+						.rotationEffect(.degrees(card.angle), anchor: UnitPoint(x: 0.5, y: 1.6))
+				}
+			}
+			.padding(.bottom, Spacing.s6)
+			.accessibilityHidden(true)
+			VStack(spacing: Spacing.s2) {
+				Text(WalletWords.emptyTitle)
+					.font(.text(.heading, weight: .semibold))
+					.foregroundStyle(.textPrimary)
+					.accessibilityAddTraits(.isHeader)
+				Text(WalletWords.emptyMessage)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+					.multilineTextAlignment(.center)
+					.frame(maxWidth: Size.dialogSmall)
+			}
+		}
+		.padding(Spacing.s6)
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.containerIdentifier("wallet.empty")
+	}
+}

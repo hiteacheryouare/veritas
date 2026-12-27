@@ -10,19 +10,21 @@ import VeritasKit
 struct RegisterTable: NSViewRepresentable {
 	let model: RegisterModel
 	var notes = RegisterNotesContext()
+	/// A line under a row, in a register that has them: what the budget did with a card's row.
+	var caption: ((RegisterRow) -> String?)?
 	let open: (RegisterRow) -> Void
 	let delete: ([RegisterRow]) -> Void
 	@Environment(\.focusRequest) private var focusRequest
 	@AppStorage(DatePreferences.formatKey, store: AppPreferences.store) private var dateFormat = DatePreferences.Format.system
 
-	func makeCoordinator() -> Coordinator { Coordinator(self) }
+	func makeCoordinator() -> Coordinator { caption == nil ? Coordinator(self) : CaptionedCoordinator(self) }
 
 	func makeNSView(context: Context) -> NSScrollView {
 		let table = RegisterNSTable()
 		table.coordinator = context.coordinator
 		table.style = .inset
 		table.usesAlternatingRowBackgroundColors = false
-		table.rowHeight = 32
+		table.rowHeight = Self.rowHeight
 		table.intercellSpacing = NSSize(width: 12, height: 0)
 		table.allowsMultipleSelection = true
 		table.gridStyleMask = [.solidHorizontalGridLineMask]
@@ -113,6 +115,9 @@ struct RegisterTable: NSViewRepresentable {
 		}
 	}
 
+	static let rowHeight: CGFloat = 32
+	static let captionHeight: CGFloat = 16
+
 	enum Column: String, CaseIterable {
 		case cleared, date, account, payee, envelope, notes, amount, balance
 
@@ -163,7 +168,7 @@ struct RegisterTable: NSViewRepresentable {
 	}
 
 	@MainActor
-	final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+	class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
 		var parent: RegisterTable
 		weak var table: RegisterNSTable?
 		var revision = -1
@@ -276,7 +281,8 @@ struct RegisterTable: NSViewRepresentable {
 				row.notes,
 				(row.amount > 0 ? "+" : "") + model.format.amount(row.amount),
 				model.showsBalance ? row.runningBalance.map { "balance \(model.format.amount($0))" } : nil,
-				status
+				status,
+				parent.caption?(row)
 			]
 			let label = parts.compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", ")
 			labels[row.id] = label
@@ -297,6 +303,7 @@ struct RegisterTable: NSViewRepresentable {
 		func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row index: Int) -> NSView? {
 			guard let tableColumn, let column = Column(rawValue: tableColumn.identifier.rawValue) else { return nil }
 			let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: self) as? RegisterCell ?? RegisterCell(column: column)
+			cell.lift = tableView.rect(ofRow: index).height - RegisterTable.rowHeight
 			cell.show(model.row(at: index), column: column, model: model, notes: parent.notes) { [weak self] row in
 				// A row drawn from before a reload waits for its fresh page.
 				guard let self, self.model.loadedRow(at: index)?.id == row.id else { return }
@@ -377,6 +384,28 @@ struct RegisterTable: NSViewRepresentable {
 			let item = ClosureMenuItem(title: title, action: action)
 			item.isEnabled = enabled
 			menu.addItem(item)
+		}
+	}
+
+	/// Only a register with captions asks for row heights: a table that can answer is asked about
+	/// every row at once, which a register of 100k rows can't afford.
+	@MainActor
+	final class CaptionedCoordinator: Coordinator {
+		override func reload(_ range: Range<Int>) {
+			table?.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: range.clamped(to: 0..<(table?.numberOfRows ?? 0))))
+			super.reload(range)
+		}
+
+		private func caption(at index: Int) -> String? {
+			model.row(at: index).flatMap { parent.caption?($0) }
+		}
+
+		@objc func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+			caption(at: row) == nil ? RegisterTable.rowHeight : RegisterTable.rowHeight + RegisterTable.captionHeight
+		}
+
+		override func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+			caption(at: row).map(CaptionRowView.init) ?? AccentRowView()
 		}
 	}
 }
@@ -525,6 +554,9 @@ final class RegisterNSTable: NSTableView {
 		let widths = Self.share(max(clip.bounds.width - chrome - fixed, 0), weights: sharing.map(\.weight), minimums: sharing.map(\.column.minWidth))
 		for (entry, width) in zip(sharing, widths) {
 			entry.column.width = width
+		}
+		enumerateAvailableRowViews { row, _ in
+			if row is CaptionRowView { row.needsLayout = true }
 		}
 	}
 
@@ -736,6 +768,11 @@ final class RegisterCell: NSTableCellView {
 	private let column: RegisterTable.Column
 	private let mark = NoteMarkView(frame: .zero)
 	private var notesContext = RegisterNotesContext()
+	private var centers: [NSLayoutConstraint] = []
+	/// The room a caption takes under the row's text.
+	var lift: CGFloat = 0 {
+		didSet { if lift != oldValue { centers.forEach { $0.constant = -lift / 2 } } }
+	}
 
 	init(column: RegisterTable.Column) {
 		self.column = column
@@ -749,7 +786,8 @@ final class RegisterCell: NSTableCellView {
 			button.action = #selector(clicked)
 			button.translatesAutoresizingMaskIntoConstraints = false
 			addSubview(button)
-			NSLayoutConstraint.activate([button.centerXAnchor.constraint(equalTo: centerXAnchor), button.centerYAnchor.constraint(equalTo: centerYAnchor)])
+			centers = [button.centerYAnchor.constraint(equalTo: centerYAnchor)]
+			NSLayoutConstraint.activate(centers + [button.centerXAnchor.constraint(equalTo: centerXAnchor)])
 		} else {
 			label.lineBreakMode = .byTruncatingTail
 			label.maximumNumberOfLines = 1
@@ -764,17 +802,17 @@ final class RegisterCell: NSTableCellView {
 			if column == .notes {
 				mark.translatesAutoresizingMaskIntoConstraints = false
 				addSubview(mark)
+				centers = [mark.centerYAnchor.constraint(equalTo: centerYAnchor)]
 				NSLayoutConstraint.activate([
 					mark.trailingAnchor.constraint(equalTo: trailingAnchor),
-					mark.centerYAnchor.constraint(equalTo: centerYAnchor),
 					mark.widthAnchor.constraint(equalToConstant: 18),
 					mark.heightAnchor.constraint(equalToConstant: 18)
 				])
 			}
-			NSLayoutConstraint.activate([
+			centers.append(label.centerYAnchor.constraint(equalTo: centerYAnchor))
+			NSLayoutConstraint.activate(centers + [
 				label.leadingAnchor.constraint(equalTo: leadingAnchor),
-				label.trailingAnchor.constraint(equalTo: trailing),
-				label.centerYAnchor.constraint(equalTo: centerYAnchor)
+				label.trailingAnchor.constraint(equalTo: trailing)
 			])
 		}
 	}
@@ -938,7 +976,7 @@ final class RegisterCell: NSTableCellView {
 }
 
 /// A selected row in the accent's soft tint, with its text left as it is, instead of the system accent's solid fill.
-final class AccentRowView: NSTableRowView {
+class AccentRowView: NSTableRowView {
 	static var selectionColor: NSColor { ColorToken.accentSoft.nsColor }
 
 	override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
@@ -946,5 +984,33 @@ final class AccentRowView: NSTableRowView {
 	override func drawSelection(in dirtyRect: NSRect) {
 		Self.selectionColor.setFill()
 		bounds.fill()
+	}
+}
+
+/// A row with a line under it that starts at the payee and runs to the last column.
+final class CaptionRowView: AccentRowView {
+	private let label = RegisterLabel(labelWithString: "")
+
+	init(_ caption: String) {
+		super.init(frame: .zero)
+		label.stringValue = caption
+		label.font = NSFont.systemFont(ofSize: TextSize.caption.rawValue)
+		label.textColor = ColorToken.textSecondary.nsColor
+		label.lineBreakMode = .byTruncatingTail
+		label.toolTip = caption
+		// The row's own accessibility element reads it.
+		label.setAccessibilityElement(false)
+		addSubview(label)
+	}
+
+	required init?(coder: NSCoder) { nil }
+
+	override func layout() {
+		super.layout()
+		guard let table = superview as? NSTableView, let last = table.tableColumns.lastIndex(where: { !$0.isHidden }) else { return }
+		let payee = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.payee.rawValue))
+		guard payee >= 0 else { return }
+		let start = table.rect(ofColumn: payee).minX, height = label.intrinsicContentSize.height
+		label.frame = NSRect(x: start, y: bounds.height - height - Spacing.s2, width: max(table.rect(ofColumn: last).maxX - start, 0), height: height)
 	}
 }

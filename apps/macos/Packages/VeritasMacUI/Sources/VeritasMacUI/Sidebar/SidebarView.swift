@@ -93,7 +93,7 @@ struct SidebarView: View {
 					SidebarGroupHeader(name: group.name)
 						.moveDisabled(true)
 				case .account(let account):
-					SidebarAccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), isCurrent: listCurrent == .account(id: account.id))
+					SidebarAccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), card: model.identities.isChosen(account: account.id) ? nil : model.cards.face(forAccount: account.id).map { CardArt($0, in: model.cards) }, isCurrent: listCurrent == .account(id: account.id))
 						.tag(SidebarRow.destination(.account(id: account.id)))
 						.contextMenu {
 							Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
@@ -523,6 +523,8 @@ struct SidebarAccountRow: View {
 	let account: SidebarAccount
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
+	/// The account's card, drawn in place of its tile.
+	var card: CardArt?
 	let isCurrent: Bool
 	@Environment(\.sidebarBalanceColumn) private var balanceColumn
 
@@ -543,10 +545,19 @@ struct SidebarAccountRow: View {
 		.accessibilityIdentifier("sidebar.account.\(account.id)")
 	}
 
+	@ViewBuilder private var tile: some View {
+		if let card {
+			CardMini(card)
+		} else {
+			AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
+		}
+	}
+
 	private func line(showsName: Bool, showsTile: Bool) -> some View {
 		HStack(spacing: Spacing.s2) {
 			if showsTile {
-				AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
+				tile
+					.frame(width: Size.cardMini)
 					.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
 			}
 			if showsName {

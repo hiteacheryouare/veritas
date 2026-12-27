@@ -1,0 +1,269 @@
+import SwiftUI
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+
+/// A gift card's or a tracked transit card's own page (design/layouts.md §22): the card and what's
+/// on it, then its register. A balance that only goes down has nothing to say as a graph.
+struct CardScreen: View {
+	@Bindable var workspace: WorkspaceModel
+	let accountID: String
+	@State private var card: CardModel
+	@State private var wallet: WalletModel
+	@State private var register: RegisterModel
+	@State private var accounts: AccountsModel
+	@State private var editing: TransactionEditorModel?
+	@State private var moving: MoveMoneyModel?
+	@State private var deleting: [RegisterRow] = []
+	@State private var deletingPayments: [RegisterRow] = []
+	@State private var putAway: WalletCard?
+	@State private var search = ""
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
+
+	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil) {
+		self.workspace = workspace
+		self.accountID = accountID
+		_card = State(initialValue: CardModel(workspace: workspace, accountID: accountID))
+		_wallet = State(initialValue: WalletModel(workspace: workspace))
+		_register = State(initialValue: register ?? RegisterModel(workspace: workspace, scope: .account(accountId: accountID)))
+		_accounts = State(initialValue: AccountsModel(workspace: workspace))
+	}
+
+	private var name: String { card.card?.name ?? workspace.title(of: .account(id: accountID)) }
+	private var isEmpty: Bool { register.hasLoaded && register.total == 0 && register.filter == RegisterModel.unfiltered }
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				if let notice = card.notice, !workspace.dismissals.hides(noticeID, saying: notice.text) {
+					Notice(notice.warns ? .warning : .info, notice.text) {
+						Motion.perform(.leave) { workspace.dismissals.dismiss(noticeID, saying: notice.text, lasts: .untilItChanges) }
+					}
+					.accessibilityIdentifier("card.notice")
+				}
+				if let shown = card.card {
+					CardHeader(model: card, art: CardArt(shown, in: workspace.cards), account: accounts.account(accountID)) {
+						workspace.go(to: .screen(.budget), arrival: .drill)
+					}
+				}
+				SearchField(WalletWords.searchThisCard, text: $search, identifier: "card.search")
+					.frame(maxWidth: 260)
+					.controlSize(.large)
+					.task(id: search) { await applySearch() }
+			}
+			.padding(.horizontal, Spacing.s5)
+			.padding(.top, Spacing.s4)
+			.padding(.bottom, Spacing.s3)
+			RegisterTable(model: register, notes: notes, caption: { card.setAside($0) }) { open($0) } delete: { rows in
+				Task {
+					deletingPayments = await register.paymentsDeleted(with: rows)
+					deleting = rows
+				}
+			}
+			.overlay { tableState }
+		}
+		.loads(card.card == nil, failure: register.failure ?? wallet.failure, in: workspace) {
+			await wallet.reload()
+			await load()
+		}
+		.background(.surfaceWindow)
+		.navigationTitle(name)
+		.navigationSubtitle(card.figure.map(\.text) ?? "")
+		.toolbar { toolbar }
+		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
+		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.confirmsPuttingAway($putAway) { putAway($0) }
+		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
+		.task(id: workspace.changeCount) { await load() }
+		.containerIdentifier("screen.card")
+		.accessibilityLabel(name)
+	}
+
+	private var noticeID: String { "card.\(accountID)" }
+
+	@ViewBuilder private var tableState: some View {
+		if !register.hasLoaded {
+			ScreenState(kind: .loading)
+		} else if isEmpty {
+			EmptyState(WalletWords.emptyRegisterTitle, symbol: "tray", message: WalletWords.emptyRegisterMessage) { EmptyView() }
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.accessibilityIdentifier("card.empty")
+		} else if register.matchesNothing {
+			RegisterNoMatch(register: register, search: $search)
+		}
+	}
+
+	private var notes: RegisterNotesContext {
+		RegisterNotesContext(
+			tags: workspace.tagDirectory,
+			edit: { open($0) },
+			setTagColor: { tag, color in Task { await workspace.setTagColor(tag, color) } },
+			manageTags: { workspace.perform(.manageTags) },
+			isReadOnly: register.isReadOnly
+		)
+	}
+
+	@ToolbarContentBuilder private var toolbar: some ToolbarContent {
+		if let shown = card.card {
+			ToolbarItem(placement: .primaryAction) {
+				MoreMenu(identifier: "card.more") { WalletCardMenu(card: shown, wallet: wallet, actions: actions) }
+			}
+			if shown.putAway != nil {
+				ToolbarItem(placement: .primaryAction) {
+					Button(WalletWords.bringBack) { actions.bringBack(shown) }
+						.buttonStyle(.primary)
+						.disabled(wallet.isReadOnly)
+						.accessibilityIdentifier("card.bringBack.primary")
+				}
+				.sharedBackgroundVisibility(.hidden)
+				.visibilityPriority(.high)
+			}
+		}
+	}
+
+	private var actions: WalletCardActions {
+		WalletCardActions(
+			putAway: { putAway = $0 },
+			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } }
+		)
+	}
+
+	private func putAway(_ card: WalletCard) {
+		workspace.go(to: .screen(.wallet))
+		Task {
+			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name), in: workspace) }
+		}
+	}
+
+	private func open(_ row: RegisterRow) {
+		if row.transferAccountId != nil, row.lines.isEmpty {
+			moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
+		} else {
+			editing = TransactionEditorModel(workspace: workspace, accountID: accountID, editing: row)
+		}
+	}
+
+	private func applySearch() async {
+		if !search.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+		guard !Task.isCancelled else { return }
+		let typed = search.trimmingCharacters(in: .whitespaces)
+		let query = typed.isEmpty ? nil : typed
+		guard register.filter.search != query else { return }
+		await register.setFilter { $0.search = query }
+	}
+
+	/// The envelopes' names first, so a row's caption is whole when the row arrives.
+	private func load() async {
+		await card.load()
+		await register.load()
+		await accounts.load()
+	}
+}
+
+extension View {
+	func confirmsPuttingAway(_ card: Binding<WalletCard?>, confirm: @escaping (WalletCard) -> Void) -> some View {
+		takeoverConfirm(
+			item: card,
+			title: { WalletWords.putAwayTitle($0.name, deletes: $0.account?.firstRow == nil) },
+			message: { WalletWords.putAwayMessage(deletes: $0.account?.firstRow == nil) }
+		) { card in
+			ConfirmButton(card.account?.firstRow == nil ? WalletWords.delete : WalletWords.putAwayConfirm) { confirm(card) }
+				.accessibilityIdentifier("card.putAway.confirm")
+		}
+	}
+}
+
+/// The card beside what's on it. In a narrow window the rows go under the figure.
+private struct CardHeader: View {
+	private static let narrow: CGFloat = 900
+	private static let rowsWidth: CGFloat = 300
+
+	let model: CardModel
+	let art: CardArt
+	let account: AccountDetail?
+	let openEnvelope: () -> Void
+	@State private var width: CGFloat = 0
+
+	private var isNarrow: Bool { width < Self.narrow }
+
+	var body: some View {
+		HStack(alignment: .top, spacing: Spacing.s5) {
+			CardFace(art, strip: .art, isPutAway: model.card?.putAway != nil)
+				.frame(width: isNarrow ? Size.cardHeaderNarrow : Size.cardHeader)
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				figure
+				if isNarrow { rows }
+				Details(.card, identifier: "card.details") {
+					HStack(spacing: Spacing.s5) {
+						LabeledFigure(title: WalletWords.cleared, value: amount(account?.cleared))
+						LabeledFigure(title: WalletWords.uncleared, value: amount(account?.uncleared))
+					}
+				}
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			if !isNarrow { rows.frame(width: Self.rowsWidth) }
+		}
+		.padding(Spacing.s4)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.cardSurface()
+		.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+		.containerIdentifier("card.header")
+	}
+
+	private func amount(_ value: Int64?) -> String { value.map(model.format.amount) ?? " " }
+
+	@ViewBuilder private var figure: some View {
+		VStack(alignment: .leading, spacing: Spacing.s1) {
+			if let figure = model.figure {
+				VStack(alignment: .leading, spacing: 0) {
+					Text(figure.label)
+						.font(.text(.body))
+						.foregroundStyle(.textSecondary)
+					Text(figure.text)
+						.font(.figures(.display, weight: .semibold))
+						.foregroundStyle(.textPrimary)
+						.lineLimit(1)
+						.minimumScaleFactor(0.5)
+						.valueChange(figure.text)
+				}
+				.accessibilityElement(children: .combine)
+				.accessibilityIdentifier("card.figure")
+			}
+			if let line = model.envelopeLine {
+				HStack(spacing: 0) {
+					Text(line.before).foregroundStyle(.textSecondary)
+					if let envelope = line.envelope {
+						Button(envelope.name, action: openEnvelope)
+							.buttonStyle(.accentLink)
+							.accessibilityIdentifier("card.envelope")
+					}
+				}
+				.font(.text(.body))
+				.lineLimit(1)
+				.accessibilityElement(children: .contain)
+			}
+		}
+	}
+
+	private var rows: some View {
+		VStack(spacing: 0) {
+			if let expiry = model.expiry { row(WalletWords.expires, expiry, id: "card.expires") }
+			if let card = model.card, card.envelopeId != nil {
+				row(WalletWords.budgetFollows, card.followsPurchases ? WalletWords.on : WalletWords.off, id: "card.follows")
+			}
+		}
+	}
+
+	private func row(_ title: String, _ value: String, id: String) -> some View {
+		HStack(spacing: Spacing.s3) {
+			Text(title).foregroundStyle(.textSecondary)
+			Spacer(minLength: Spacing.s3)
+			Text(value).foregroundStyle(.textPrimary)
+		}
+		.font(.text(.body))
+		.frame(height: Size.controlXL - Spacing.s3)
+		.accessibilityElement(children: .combine)
+		.accessibilityIdentifier(id)
+	}
+}

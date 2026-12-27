@@ -239,11 +239,16 @@ struct WorkspaceView: View {
 		} else if case .goal(let id) = model.destination {
 			GoalsScreen(workspace: model, focusing: id)
 				.id(id)
+		} else if model.destination == .screen(.wallet) {
+			WalletScreen(workspace: model)
 		} else if model.destination == .screen(.accounts) {
 			AccountsScreen(workspace: model)
 		} else if case .combined(let kind) = model.destination {
 			CombinedRegisterScreen(workspace: model, kind: kind)
 				.id(kind)
+		} else if case .account(let id) = model.destination, model.cards.card(forAccount: id) != nil {
+			CardScreen(workspace: model, accountID: id)
+				.id(id)
 		} else if case .account(let id) = model.destination {
 			AccountRegisterScreen(workspace: model, accountID: id)
 				.id(id)
