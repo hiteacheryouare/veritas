@@ -13,9 +13,9 @@ use veritas_domain::{
 
 use crate::bill::{Bill, BillDate, amount_kind, read_bill, schedule_slots};
 use crate::js;
+use crate::ledger::{Ledger, due_dates};
 use crate::linked::LinkedRows;
 use crate::posting::{Facts, bill_dates, facts};
-use crate::schedule::paid_window_start;
 
 /// BL-6 rule 3. Out is money leaving the budget's accounts, In is money
 /// arriving from outside them, and Move is neither.
@@ -47,7 +47,7 @@ pub struct MonthPayment {
 }
 
 /// CLS-1's live row: not deleted, and not a line of a deleted split.
-fn live(budget: &BudgetData, transaction: &Transaction) -> bool {
+pub(crate) fn live(budget: &BudgetData, transaction: &Transaction) -> bool {
 	!transaction.tombstone
 		&& match &transaction.split {
 			SplitRole::Child { parent } => budget
@@ -258,12 +258,22 @@ pub fn last_linked(
 	}
 }
 
+/// The bill a row belongs to: the one its payment record names, or the one
+/// it is linked to.
+pub(crate) fn owner<'a>(budget: &'a BudgetData, row: &'a Transaction) -> Option<&'a ScheduleId> {
+	budget
+		.bill_payments
+		.get(&row.id)
+		.map(|payment| &payment.bill)
+		.or(row.schedule.as_ref())
+}
+
 fn linked_parent(budget: &BudgetData, row: &Transaction) -> bool {
 	match &row.split {
 		SplitRole::Child { parent } => budget
 			.transactions
 			.get(parent)
-			.is_some_and(|parent| parent.schedule.is_some()),
+			.is_some_and(|parent| owner(budget, parent).is_some()),
 		_ => false,
 	}
 }
@@ -400,7 +410,7 @@ pub fn posted_only_by_actual(
 		facts(schedule, budget).is_some_and(|facts| !facts.recurring())
 			&& schedule
 				.next_date
-				.is_some_and(|next| !unpaid_test(budget, linked, schedule)(next))
+				.is_some_and(|next| !Ledger::new(budget, linked, id).unpaid(next))
 	};
 	if !is_live || !steps_by_date(budget, id) || is_paid_once() {
 		return None;
@@ -418,10 +428,7 @@ fn steps_by_date(budget: &BudgetData, id: &ScheduleId) -> bool {
 	})
 }
 
-/// BL-6 rule 2: the bill's unpaid dates through `through`, oldest first. When
-/// none falls on or before `through`, the first unpaid date after it, however
-/// far, so a yearly bill still has a next date to show. Empty for a bill
-/// that is paused, ended, deleted or has no next date.
+/// The dates [`due_dates`] finds, without what each still needs.
 pub fn unpaid_dates(
 	budget: &BudgetData,
 	linked: &LinkedRows,
@@ -429,19 +436,29 @@ pub fn unpaid_dates(
 	through: CivilDate,
 	today: CivilDate,
 ) -> Result<Vec<CivilDate>, CoreError> {
-	let Some(schedule) = budget
-		.schedules
-		.get(id)
-		.filter(|schedule| !schedule.tombstone && !schedule.completed)
-	else {
-		return Ok(Vec::new());
-	};
+	Ok(due_dates(budget, linked, id, through, today)?
+		.into_iter()
+		.map(|due| due.date)
+		.collect())
+}
+
+/// BL-6 rule 2: an active bill's unpaid dates from its next date through
+/// `through`, oldest first. When none falls on or before `through`, the first
+/// unpaid date after it, however far, so a yearly bill still has a next date
+/// to show.
+pub(crate) fn coming_dates(
+	budget: &BudgetData,
+	ledger: &Ledger,
+	schedule: &Schedule,
+	through: CivilDate,
+	today: CivilDate,
+) -> Result<Vec<CivilDate>, CoreError> {
+	let id = &schedule.id;
 	let Some(next) = schedule.next_date else {
 		return Ok(Vec::new());
 	};
 	let facts = facts(schedule, budget);
-	let unpaid = unpaid_test(budget, linked, schedule);
-	let keeps_past = unpaid(next) || steps_by_date(budget, id);
+	let keeps_past = ledger.unpaid(next) || steps_by_date(budget, id);
 	let repeats = facts.as_ref().is_some_and(|facts| facts.date.is_some());
 	let mut years = 1;
 	loop {
@@ -461,7 +478,8 @@ pub fn unpaid_dates(
 			if date > through && !dates.is_empty() {
 				break;
 			}
-			if unpaid(date) && (date >= today || keeps_past) {
+			let kept = date >= today || keeps_past || ledger.own_terms(date).is_some();
+			if kept && ledger.unpaid(date) {
 				dates.push(date);
 				if date > through {
 					break;
@@ -473,23 +491,6 @@ pub fn unpaid_dates(
 		}
 		years *= 2;
 	}
-}
-
-/// BL-6 rule 2.1: whether no linked row covers a date of this schedule.
-fn unpaid_test(
-	budget: &BudgetData,
-	linked: &LinkedRows,
-	schedule: &Schedule,
-) -> impl Fn(CivilDate) -> bool + use<> {
-	let date_op_is = facts(schedule, budget).is_none_or(|facts| facts.date_op_is);
-	let posts = schedule.posts_transaction;
-	let latest = linked
-		.of(&schedule.id)
-		.iter()
-		.filter(|row| live(budget, row))
-		.map(|row| row.date)
-		.max();
-	move |date| latest.is_none_or(|latest| latest < paid_window_start(date_op_is, posts, date))
 }
 
 /// BL-8 rule 5: the dates a paused schedule would have had, from the later
@@ -519,8 +520,8 @@ pub fn paused_dates(
 	if next >= today && !dates.contains(&next) {
 		dates.insert(0, next);
 	}
-	let unpaid = unpaid_test(budget, linked, schedule);
-	dates.retain(|date| unpaid(*date));
+	let ledger = Ledger::new(budget, linked, id);
+	dates.retain(|date| ledger.unpaid(*date));
 	dates
 }
 
@@ -553,7 +554,7 @@ fn payments(
 		.iter()
 		.filter(|row| live(budget, row) && !linked_parent(budget, row))
 	{
-		let Some(schedule) = &row.schedule else {
+		let Some(schedule) = owner(budget, row) else {
 			continue;
 		};
 		let transfer = transfer_account(budget, row);
@@ -601,7 +602,7 @@ fn payments(
 			continue;
 		}
 		out.push(MonthPayment {
-			schedule: outflow.schedule.clone().unwrap_or_else(|| schedule.clone()),
+			schedule: owner(budget, outflow).unwrap_or(schedule).clone(),
 			date: outflow.date,
 			amount: Money::from_minor(outflow.amount.minor().saturating_abs()),
 			out: on_budget(budget, payer.as_ref()),

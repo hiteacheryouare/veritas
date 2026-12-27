@@ -17,7 +17,7 @@ use veritas_rules::{
 use veritas_session::filing::{self, BillIconChoice};
 
 use crate::FfiError;
-use crate::bills_page::BillFlow;
+use crate::bills_page::{BillFlow, posts_amount};
 use crate::budget::civil_date;
 use crate::rules::{RuleAction, RuleCondition, RuleConditionsOp, rule_action, rule_condition};
 use crate::session::Session;
@@ -925,15 +925,17 @@ pub(crate) fn upcoming(
 	for schedule in data
 		.schedules
 		.values()
-		.filter(|s| !s.tombstone && !s.completed)
+		.filter(|schedule| !schedule.tombstone)
 	{
-		let dates = veritas_rules::unpaid_dates(data, &linked, &schedule.id, end, today)?;
-		if !dates.iter().any(|date| *date <= end) {
+		let dates = veritas_rules::due_dates(data, &linked, &schedule.id, end, today)?;
+		if !dates.iter().any(|due| due.date <= end) {
 			continue;
 		}
 		let bill = summary(data, &linked, &schedule.id, today)?;
 		let amount = stated_amount(data, &schedule.id, &bill);
-		for date in dates.into_iter().filter(|date| *date <= end) {
+		for due in dates.into_iter().filter(|due| due.date <= end) {
+			let date = due.date;
+			let own = due.own.and(posts_amount(&due, bill.scheduled_amount));
 			let status = match date.cmp(&today) {
 				std::cmp::Ordering::Less => BillStatus::Missed,
 				std::cmp::Ordering::Equal => BillStatus::Due,
@@ -953,8 +955,14 @@ pub(crate) fn upcoming(
 					.map(|category| category.name.clone()),
 				amount_kind: bill.amount_kind,
 				date: date.to_string(),
-				scheduled_amount: bill.scheduled_amount,
-				amount,
+				scheduled_amount: own.or(bill.scheduled_amount),
+				amount: match own {
+					Some(amount) if due.left.is_some_and(|left| left.about) => {
+						Some(BillAmount::About { amount })
+					}
+					Some(amount) => Some(BillAmount::Exact { amount }),
+					None => amount,
+				},
 				is_income: bill.is_income,
 				flow: bill.flow,
 				filing: bill.filing,

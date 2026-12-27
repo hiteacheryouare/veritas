@@ -709,7 +709,9 @@ impl<B: Backend> Session<B> {
 			command.plan(data)
 		};
 		let after = planned.and_then(|rows| {
-			let copy = crate::writes::applied(data, &rows);
+			let mut copy = crate::writes::applied(data, &rows);
+			let reopened = crate::bills::reopened(&copy, &crate::bills::watch(data, &rows));
+			crate::import::apply_rows(&mut copy, &reopened);
 			let range = sheet
 				.range()
 				.union(veritas_engine::BudgetRange::of(&copy, today)?);

@@ -6,13 +6,13 @@
 use std::collections::BTreeMap;
 
 use veritas_domain::{
-	BudgetData, CivilDate, ConditionsOp, CoreError, Money, NextDateReset, Payee, PayeeId,
-	PayeeMapping, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId, ScheduleJsonPathsRow,
-	ScheduleMeta, ScheduleMetaRow,
+	BillPayment, BudgetData, CivilDate, ConditionsOp, CoreError, Money, NextDateReset, Payee,
+	PayeeId, PayeeMapping, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId,
+	ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Transaction,
 };
 use veritas_rules::{
-	Bill, BudgetPayees, NextDateWrite, RuleBook, SchedulePlan, ScheduleWrite, bill_from_schedule,
-	schedule_name,
+	Bill, BudgetPayees, Ledger, LinkedRows, NextDateWrite, PayRequest, PostRequest, RuleBook,
+	SchedulePlan, ScheduleWrite, bill_from_schedule, schedule_name,
 };
 
 /// What `metadata.json`'s `lastScheduleRun` should become once a write commits.
@@ -81,9 +81,20 @@ pub fn plan_rows(
 	let mut rows = new_payee_rows(created);
 	let with_payees = crate::writes::applied(data, &rows);
 	for posting in &plan.posts {
-		rows.extend(
-			crate::transactions::post(&with_payees, &posting.transaction, book, now_ms)?.rows,
-		);
+		let posted = crate::transactions::post(&with_payees, &posting.transaction, book, now_ms)?;
+		rows.extend(posted.rows);
+		rows.push(Row::BillPayment(
+			BillPayment {
+				transaction: posted.id,
+				bill: posting.schedule.clone(),
+				date: posting.pays,
+			}
+			.into(),
+		));
+	}
+	rows.extend(plan.occurrences.into_iter().map(Row::BillOccurrence));
+	if !veritas_store::HAS_BILL_TABLES {
+		rows.retain(|row| !matches!(row, Row::BillOccurrence(_) | Row::BillPayment(_)));
 	}
 	let mut schedules: BTreeMap<ScheduleId, Schedule> = BTreeMap::new();
 	let mut schedule_run = None;
@@ -287,6 +298,14 @@ pub fn edit_bill(
 			.unwrap_or(schedule.next_date),
 		..schedule.clone()
 	}));
+	if data.bill_occurrences.keys().any(|(bill, _)| bill == id) {
+		let edited = crate::writes::applied(data, &rows);
+		rows.extend(
+			veritas_rules::stale_amounts(&edited, id, schedule.next_date)
+				.into_iter()
+				.map(Row::BillOccurrence),
+		);
+	}
 	Ok(rows)
 }
 
@@ -362,7 +381,8 @@ pub fn end_bill(data: &BudgetData, id: &ScheduleId, paused: bool) -> Result<Vec<
 }
 
 /// Actual's Delete (`server/schedules/app.ts:501`): the schedule and its rule
-/// go, and the transactions it added stay.
+/// go, and the transactions it added stay, with what each of them paid. What
+/// single dates still needed goes too (LN-5.2).
 pub fn delete_bill(data: &BudgetData, id: &ScheduleId) -> Result<Vec<Row>, CoreError> {
 	let schedule = live_schedule(data, id)?;
 	let mut rows = vec![Row::Schedule(Schedule {
@@ -379,6 +399,18 @@ pub fn delete_bill(data: &BudgetData, id: &ScheduleId) -> Result<Vec<Row>, CoreE
 			..rule.clone()
 		}));
 	}
+	rows.extend(
+		data.bill_occurrences
+			.keys()
+			.filter(|(bill, _)| bill == id)
+			.map(|(bill, date)| {
+				Row::BillOccurrence(veritas_domain::BillOccurrenceRow {
+					bill: bill.clone(),
+					date: *date,
+					value: None,
+				})
+			}),
+	);
 	Ok(rows)
 }
 
@@ -405,22 +437,45 @@ pub fn resume_bill(
 	Ok(rows)
 }
 
-/// Skip one occurrence. A one-time bill has nothing after it.
-pub fn skip_bill(data: &BudgetData, id: &ScheduleId) -> Result<Vec<Row>, CoreError> {
-	let rows = plan_rows(
-		data,
-		veritas_rules::skip(data, id)?,
-		&[],
-		&RuleBook::new(data),
-		0.0,
-	)?
-	.rows;
+/// Skip one occurrence, or what is left of one with part paid (LN-5.2). A
+/// one-time bill has nothing after it. `occurrence` is the date the person was
+/// looking at, `None` for the first one that can be skipped.
+pub fn skip_bill(
+	data: &BudgetData,
+	id: &ScheduleId,
+	occurrence: Option<CivilDate>,
+) -> Result<Vec<Row>, CoreError> {
+	let next = live_schedule(data, id)?.next_date;
+	let rest = veritas_rules::first_rest(data, &LinkedRows::new(data), id);
+	if occurrence.is_some() && occurrence != rest.or(next) {
+		return Err(invalid(
+			"We didn't skip anything, because that date was no longer waiting when you asked.",
+		));
+	}
+	let plan = match rest {
+		Some(date) => veritas_rules::let_rest_go(data, id, date)?,
+		None => veritas_rules::skip(data, id)?,
+	};
+	let rows = plan_rows(data, plan, &[], &RuleBook::new(data), 0.0)?.rows;
 	if rows.is_empty() {
 		return Err(invalid(
 			"This bill has no later date to skip to. End it instead.",
 		));
 	}
 	Ok(rows)
+}
+
+/// LN-5.9: gives one coming date its own amount, a magnitude. `None` goes
+/// back to the bill's.
+pub fn set_date_amount(
+	data: &BudgetData,
+	id: &ScheduleId,
+	date: CivilDate,
+	amount: Option<Money>,
+	today: CivilDate,
+) -> Result<Vec<Row>, CoreError> {
+	let plan = veritas_rules::set_date_amount(data, id, date, amount, today)?;
+	Ok(plan_rows(data, plan, &[], &RuleBook::new(data), 0.0)?.rows)
 }
 
 /// A user's post that met a rule Veritas can't run writes nothing (D60), so
@@ -432,30 +487,19 @@ fn posted(planned: PlannedBills) -> Result<Vec<Row>, CoreError> {
 	}
 }
 
-/// R-BILL-3 Paid, with Ryan's amount and date, for the unpaid date
-/// `occurrence` and no other (BL-6 rule 10).
+/// R-BILL-3 Paid, with the person's amount and date, by amount from the unpaid
+/// date they were looking at (LN-5.4).
 pub fn pay_bill(
 	data: &BudgetData,
 	id: &ScheduleId,
-	occurrence: CivilDate,
-	amount: Money,
-	date: CivilDate,
+	request: &PayRequest,
 	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::pay(
-		&book,
-		data,
-		&mut directory,
-		id,
-		occurrence,
-		amount,
-		date,
-		today,
-	)?;
+	let plan = veritas_rules::pay(&book, data, &mut directory, id, request, today)?;
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 
@@ -463,9 +507,7 @@ pub fn pay_bill(
 pub fn pay_clears_schedule_run(
 	data: &BudgetData,
 	id: &ScheduleId,
-	occurrence: CivilDate,
-	amount: Money,
-	date: CivilDate,
+	request: &PayRequest,
 	today: CivilDate,
 ) -> bool {
 	let book = RuleBook::new(data);
@@ -474,9 +516,7 @@ pub fn pay_clears_schedule_run(
 		data,
 		&mut payees(data),
 		id,
-		occurrence,
-		amount,
-		date,
+		request,
 		today,
 	))
 }
@@ -485,8 +525,7 @@ pub fn pay_clears_schedule_run(
 pub fn post_clears_schedule_run(
 	data: &BudgetData,
 	id: &ScheduleId,
-	occurrence: CivilDate,
-	dated_today: bool,
+	request: &PostRequest,
 	today: CivilDate,
 ) -> bool {
 	let book = RuleBook::new(data);
@@ -495,8 +534,7 @@ pub fn post_clears_schedule_run(
 		data,
 		&mut payees(data),
 		id,
-		occurrence,
-		dated_today,
+		request,
 		today,
 	))
 }
@@ -505,28 +543,19 @@ fn clears_run(plan: Result<SchedulePlan, CoreError>) -> bool {
 	plan.is_ok_and(|plan| plan.writes.contains(&ScheduleWrite::ClearScheduleRun))
 }
 
-/// "Post transaction" on its unpaid date `occurrence`, or "Post transaction
+/// "Post transaction" on the unpaid date the person was looking at, or "Post transaction
 /// today". Posted before that date, the bill moves on or completes.
 pub fn post_bill_now(
 	data: &BudgetData,
 	id: &ScheduleId,
-	occurrence: CivilDate,
-	dated_today: bool,
+	request: &PostRequest,
 	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::post_now(
-		&book,
-		data,
-		&mut directory,
-		id,
-		occurrence,
-		dated_today,
-		today,
-	)?;
+	let plan = veritas_rules::post_now(&book, data, &mut directory, id, request, today)?;
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 
@@ -548,4 +577,69 @@ pub fn clears_schedule_run(data: &BudgetData, id: &ScheduleId) -> bool {
 	data.schedules
 		.get(id)
 		.is_some_and(|schedule| schedule.posts_transaction)
+}
+
+/// A date with no record of its own that a command's rows may leave less than
+/// fully paid, as it stood before (LN-5.7).
+pub(crate) struct Watched {
+	bill: ScheduleId,
+	date: CivilDate,
+	paid: Money,
+}
+
+/// The dates to look at again once `rows` are in. Deleting an account or a
+/// bill reopens nothing.
+pub(crate) fn watch(data: &BudgetData, rows: &[Row]) -> Vec<Watched> {
+	if data.bill_payments.is_empty() {
+		return Vec::new();
+	}
+	let mut dates = BTreeMap::new();
+	for row in rows {
+		match row {
+			Row::Account(account) if account.tombstone => return Vec::new(),
+			Row::Schedule(schedule) if schedule.tombstone => return Vec::new(),
+			Row::Transaction(after) => {
+				let changes = |before: &Transaction| {
+					before.amount != after.amount || before.tombstone != after.tombstone
+				};
+				if let Some(payment) = data.bill_payments.get(&after.id)
+					&& data.transactions.get(&after.id).is_some_and(changes)
+				{
+					dates.insert((payment.bill.clone(), payment.date), Money::ZERO);
+				}
+			}
+			_ => {}
+		}
+	}
+	if dates.is_empty() {
+		return Vec::new();
+	}
+	let linked = LinkedRows::new(data);
+	dates
+		.into_keys()
+		.filter_map(|(bill, date)| {
+			let ledger = Ledger::new(data, &linked, &bill);
+			(ledger.own_terms(date).is_none() && ledger.has_payment(date)).then(|| Watched {
+				paid: ledger.paid(date),
+				bill,
+				date,
+			})
+		})
+		.collect()
+}
+
+/// The records that make a watched date due again: one taken from paid in
+/// full to below it, or one whose last payment went.
+pub(crate) fn reopened(data: &BudgetData, watched: &[Watched]) -> Vec<Row> {
+	if watched.is_empty() {
+		return Vec::new();
+	}
+	let linked = LinkedRows::new(data);
+	watched
+		.iter()
+		.filter_map(|Watched { bill, date, paid }| {
+			veritas_rules::reopened(data, &linked, bill, *date, *paid)
+		})
+		.map(|row| Row::BillOccurrence(row))
+		.collect()
 }

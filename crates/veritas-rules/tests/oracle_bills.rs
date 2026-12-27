@@ -17,9 +17,9 @@ use common::{
 use serde_json::{Value, json};
 use veritas_domain::{AccountId, CivilDate, Money, PayeeId, ScheduleId};
 use veritas_rules::{
-	Bill, BillAmount, BillDate, BudgetPayees, Frequency, NextDateWrite, Op, Repeat, RepeatEnd,
-	RepeatPattern, RuleBook, ScheduleWrite, WeekendMove, advance_schedules, bill_from_schedule,
-	next_date_from, parse_date_value, post_now,
+	Bill, BillAmount, BillDate, BudgetPayees, Frequency, NextDateWrite, Op, PostRequest, Repeat,
+	RepeatEnd, RepeatPattern, RuleBook, ScheduleWrite, WeekendMove, advance_schedules,
+	bill_from_schedule, next_date_from, parse_date_value, post_now,
 };
 
 fn day(text: &str) -> CivilDate {
@@ -541,8 +541,11 @@ fn posting_a_bill_whose_account_was_deleted_does_nothing_in_either_app() {
 		&budget,
 		&mut payees,
 		&id,
-		day("2026-11-20"),
-		false,
+		&PostRequest {
+			occurrence: day("2026-11-20"),
+			showed: None,
+			dated_today: false,
+		},
 		day(today),
 	);
 	assert!(

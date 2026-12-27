@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
 use veritas_domain::{BudgetData, CategoryId, CivilDate, CoreError, Filing, Money, ScheduleId};
-use veritas_rules::{AmountRange, Direction, LinkedRows};
+use veritas_rules::{AmountRange, Direction, DueDate, LinkedRows};
 use veritas_session::filing::filing;
 
 use crate::FfiError;
@@ -223,6 +223,16 @@ pub(crate) fn one_occurrence(data: &BudgetData, bill: &str) -> Result<BillFigure
 	one.figure()
 }
 
+/// What posting this date would write, signed as the bill's amount is.
+pub(crate) fn posts_amount(due: &DueDate, scheduled: Option<i64>) -> Option<i64> {
+	let scheduled = scheduled?;
+	Some(match (due.own, due.left) {
+		(Some(_), Some(left)) if scheduled < 0 => -left.low.minor(),
+		(Some(_), Some(left)) => left.low.minor(),
+		_ => scheduled,
+	})
+}
+
 /// The later of month end and today + 7 (BL-6 rule 1).
 fn horizon(today: CivilDate) -> Result<CivilDate, CoreError> {
 	let month_end = today
@@ -338,19 +348,21 @@ pub(crate) fn pages(
 	for schedule in data
 		.schedules
 		.values()
-		.filter(|s| !s.tombstone && !s.completed)
+		.filter(|schedule| !schedule.tombstone)
 	{
 		let id = &schedule.id;
-		let dates = veritas_rules::unpaid_dates(data, linked, id, through, today)?;
+		let dates = veritas_rules::due_dates(data, linked, id, through, today)?;
 		let Some(&first) = dates.first() else {
 			continue;
 		};
-		next_unpaid.insert(id.clone(), first);
+		next_unpaid.insert(id.clone(), first.date);
 		let bill = summary(data, linked, id, today)?;
 		let scheduled = bill.filing == BillFiling::Scheduled;
 		let direction = veritas_rules::direction(data, id);
-		let range = veritas_rules::amount_range(data, id);
-		for &date in dates.iter().filter(|date| **date <= through) {
+		for &DueDate {
+			date, left: range, ..
+		} in dates.iter().filter(|due| due.date <= through)
+		{
 			match direction {
 				Direction::Out => {
 					left.add(id, range)?;
@@ -371,16 +383,16 @@ pub(crate) fn pages(
 			}
 		}
 		listed.insert(id.clone());
-		let needs = dates.iter().filter(|date| **date <= today).count();
+		let needs = dates.iter().filter(|due| due.date <= today).count();
 		let mut amount = Sum::default();
-		for _ in 0..needs.max(1) {
-			amount.add(id, range)?;
+		for due in dates.iter().take(needs.max(1)) {
+			amount.add(id, due.left)?;
 		}
 		let later = dates
 			.iter()
 			.skip(needs.max(1))
-			.filter(|date| **date <= through)
-			.map(ToString::to_string)
+			.filter(|due| due.date <= through)
+			.map(|due| due.date.to_string())
 			.collect();
 		let card = BillCard {
 			bill_id: bill.id.clone(),
@@ -397,17 +409,18 @@ pub(crate) fn pages(
 			flow: direction.into(),
 			filing: bill.filing,
 			allowed_filings: bill.allowed_filings.clone(),
-			in_left_to_pay: direction == Direction::Out && first <= through,
+			in_left_to_pay: direction == Direction::Out && first.date <= through,
 			amount: amount.figure()?,
-			date: first.to_string(),
-			status: status_of(first, today),
-			missed_count: u32::try_from(dates.iter().filter(|date| **date < today).count())
+			date: first.date.to_string(),
+			status: status_of(first.date, today),
+			missed_count: u32::try_from(dates.iter().filter(|due| due.date < today).count())
 				.map_err(|_| CoreError::Overflow)?,
-			due_today: dates.contains(&today),
+			due_today: dates.iter().any(|due| due.date == today),
 			later_dates: later,
 			auto_post: veritas_rules::auto_posting(data, id),
-			posts_amount: range.and(bill.scheduled_amount),
-			can_skip: bill.can_skip && Some(first) == schedule.next_date,
+			posts_amount: first.left.and(posts_amount(&first, bill.scheduled_amount)),
+			can_skip: bill.can_skip && Some(first.date) == schedule.next_date
+				|| veritas_rules::first_rest(data, linked, id) == Some(first.date),
 		};
 		if needs > 0 {
 			needs_you.push(card);

@@ -1,0 +1,482 @@
+//! What a bill's payments did to each of its dates (docs/finance/loans.md
+//! LN-5): how much each date still needs, and which dates a row pays.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::NaiveDate;
+use veritas_domain::{
+	BillOccurrence, BillOccurrenceRow, BudgetData, CivilDate, CoreError, Money, ScheduleId,
+	Transaction,
+};
+
+use crate::bills_page::{AmountRange, amount_range};
+use crate::js;
+use crate::linked::LinkedRows;
+use crate::posting::{bill_dates, schedule_parts};
+use crate::schedule::paid_window_start;
+
+/// One date a bill still needs money for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DueDate {
+	pub date: CivilDate,
+	/// What it still needs, as a magnitude. `None` for a bill with no amount.
+	pub left: Option<AmountRange>,
+	/// The date's whole amount, when it has one of its own.
+	pub own: Option<Money>,
+	/// What its payments have paid so far, as a magnitude.
+	pub paid: Money,
+}
+
+/// What a date takes to be paid in full (LN-5.1), as magnitudes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Terms {
+	pub amount: Money,
+	pub paid_from: Money,
+}
+
+impl Terms {
+	fn of(occurrence: &BillOccurrence) -> Self {
+		Terms {
+			amount: magnitude(occurrence.amount),
+			paid_from: magnitude(occurrence.paid_from),
+		}
+	}
+
+	/// What is left after `paid`: nothing once the payments reach `paid_from`.
+	pub fn left_after(self, paid: Money) -> Money {
+		if paid >= self.paid_from {
+			Money::ZERO
+		} else {
+			minus(self.amount, paid)
+		}
+	}
+}
+
+fn magnitude(amount: Money) -> Money {
+	Money::from_minor(amount.minor().saturating_abs())
+}
+
+fn minus(a: Money, b: Money) -> Money {
+	Money::from_minor(a.minor().saturating_sub(b.minor()))
+}
+
+fn plus(a: Money, b: Money) -> Money {
+	Money::from_minor(a.minor().saturating_add(b.minor()))
+}
+
+/// What a date with no record of its own takes, from the bill's amount.
+/// `None` for a bill with no amount to go by.
+pub fn usual_terms(budget: &BudgetData, id: &ScheduleId) -> Option<Terms> {
+	let range = amount_range(budget, id)?;
+	let (.., scheduled) = schedule_parts(budget, id)?;
+	let amount = magnitude(Money::from_minor(scheduled?));
+	if amount == Money::ZERO {
+		return None;
+	}
+	let paid_from = if range.about {
+		let allowance = js::math_round(amount.minor() as f64 * 0.075) as i64;
+		minus(amount, Money::from_minor(allowance))
+	} else {
+		range.low
+	};
+	Some(Terms {
+		amount,
+		paid_from: paid_from.max(Money::from_minor(1)).min(amount),
+	})
+}
+
+/// Part of one row, on the date it pays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Share<'a> {
+	pub row: &'a Transaction,
+	pub date: CivilDate,
+	/// A magnitude. What a row has above every date it pays stays with the
+	/// last of them.
+	pub amount: Money,
+}
+
+/// One bill's dates, judged by its records first and by BL-6 rule 2.1 where
+/// it has none.
+pub struct Ledger<'a> {
+	occurrences: BTreeMap<CivilDate, &'a BillOccurrence>,
+	shares: Vec<Share<'a>>,
+	/// The dates a payment record names, whether or not its row is live.
+	named: BTreeSet<CivilDate>,
+	/// The latest linked row that no payment record names.
+	unrecorded: Option<CivilDate>,
+	date_op_is: bool,
+	posts: bool,
+}
+
+impl<'a> Ledger<'a> {
+	pub fn new(budget: &'a BudgetData, linked: &'a LinkedRows<'_>, id: &ScheduleId) -> Self {
+		let (first, last) = (NaiveDate::MIN.into(), NaiveDate::MAX.into());
+		let occurrences: BTreeMap<_, _> = budget
+			.bill_occurrences
+			.range((id.clone(), first)..=(id.clone(), last))
+			.map(|((_, date), occurrence)| (*date, occurrence))
+			.collect();
+		let sign = schedule_parts(budget, id)
+			.and_then(|(.., amount)| amount)
+			.unwrap_or(0)
+			.signum();
+		let mut named = BTreeSet::new();
+		let mut rows = Vec::new();
+		for payment in linked.payments(id) {
+			named.insert(payment.date);
+			if let Some(row) = budget.paying_row(payment) {
+				rows.push((row, payment.date));
+			}
+		}
+		rows.sort_by(|(a, a_pays), (b, b_pays)| {
+			(a.date, a_pays, &a.id).cmp(&(b.date, b_pays, &b.id))
+		});
+		let mut shares: Vec<Share> = Vec::new();
+		let mut paid: BTreeMap<CivilDate, Money> = BTreeMap::new();
+		for (row, own) in rows {
+			let sign = occurrences
+				.get(&own)
+				.map_or(sign, |occurrence| occurrence.amount.minor().signum());
+			let amount = row.amount.minor();
+			if amount.signum() == -sign && sign != 0 {
+				continue;
+			}
+			let dates = std::iter::once(own).chain(
+				occurrences
+					.keys()
+					.copied()
+					.filter(|date| *date != own && *date <= row.date),
+			);
+			let wants = dates.map(|date| {
+				let already = paid.get(&date).copied().unwrap_or(Money::ZERO);
+				let left = occurrences.get(&date).map(|occurrence| {
+					let terms = Terms::of(occurrence);
+					terms.left_after(already)
+				});
+				(date, left)
+			});
+			for (date, amount) in spread(magnitude(row.amount), own, wants) {
+				let so_far = paid.entry(date).or_default();
+				*so_far = plus(*so_far, amount);
+				shares.push(Share { row, date, amount });
+			}
+		}
+		let facts = budget
+			.schedules
+			.get(id)
+			.and_then(|schedule| crate::posting::facts(schedule, budget));
+		Ledger {
+			occurrences,
+			shares,
+			named,
+			unrecorded: linked
+				.of(id)
+				.iter()
+				.filter(|row| {
+					row.schedule.as_ref() == Some(id)
+						&& !budget.bill_payments.contains_key(&row.id)
+						&& crate::bills_page::live(budget, row)
+				})
+				.map(|row| row.date)
+				.max(),
+			date_op_is: facts.is_none_or(|facts| facts.date_op_is),
+			posts: budget
+				.schedules
+				.get(id)
+				.is_some_and(|schedule| schedule.posts_transaction),
+		}
+	}
+
+	pub fn shares(&self) -> &[Share<'a>] {
+		&self.shares
+	}
+
+	/// What the date's payments come to.
+	pub fn paid(&self, date: CivilDate) -> Money {
+		self.shares
+			.iter()
+			.filter(|share| share.date == date)
+			.fold(Money::ZERO, |sum, share| plus(sum, share.amount))
+	}
+
+	/// The date's own terms, when it has a record.
+	pub fn own_terms(&self, date: CivilDate) -> Option<Terms> {
+		self.occurrences.get(&date).copied().map(Terms::of)
+	}
+
+	pub fn has_payment(&self, date: CivilDate) -> bool {
+		self.shares.iter().any(|share| share.date == date)
+	}
+
+	/// Whether a linked row with no payment record covers the date where it
+	/// stands (BL-6 rule 2.1).
+	pub(crate) fn covered(&self, date: CivilDate) -> bool {
+		self.unrecorded
+			.is_some_and(|latest| latest >= paid_window_start(self.date_op_is, self.posts, date))
+	}
+
+	pub fn unpaid(&self, date: CivilDate) -> bool {
+		match self.own_terms(date) {
+			Some(terms) => terms.left_after(self.paid(date)) > Money::ZERO,
+			None => !self.has_payment(date) && !self.covered(date),
+		}
+	}
+
+	/// The dates that hold a rest of their own: not paid in full, and either
+	/// behind the bill's next date or named by a payment.
+	pub(crate) fn rests(&self, next: Option<CivilDate>) -> Vec<CivilDate> {
+		self.occurrences
+			.keys()
+			.copied()
+			.filter(|date| {
+				(next.is_some_and(|next| *date < next) || self.touched(*date)) && self.unpaid(*date)
+			})
+			.collect()
+	}
+
+	/// Whether any payment was ever made toward the date.
+	pub(crate) fn touched(&self, date: CivilDate) -> bool {
+		self.named.contains(&date) || self.has_payment(date)
+	}
+
+	/// Dates with an amount of their own that nothing was ever paid toward.
+	pub(crate) fn untouched(&self) -> impl Iterator<Item = CivilDate> + '_ {
+		self.occurrences
+			.keys()
+			.copied()
+			.filter(|date| !self.touched(*date))
+	}
+
+	pub fn due(&self, date: CivilDate, usual: Option<AmountRange>) -> DueDate {
+		let paid = self.paid(date);
+		match self.own_terms(date) {
+			Some(terms) => {
+				let left = terms.left_after(paid);
+				DueDate {
+					date,
+					left: Some(AmountRange {
+						low: left,
+						high: left,
+						about: terms.paid_from < terms.amount,
+					}),
+					own: Some(terms.amount),
+					paid,
+				}
+			}
+			None => DueDate {
+				date,
+				left: usual,
+				own: None,
+				paid,
+			},
+		}
+	}
+}
+
+/// LN-5.4: `amount` over a row's own date and then the others it may pay,
+/// each up to what it needs. A date with no limit of its own (`None`) takes
+/// everything that reaches it, and what no date needs stays with the last one
+/// paid.
+pub(crate) fn spread(
+	amount: Money,
+	own: CivilDate,
+	wants: impl Iterator<Item = (CivilDate, Option<Money>)>,
+) -> Vec<(CivilDate, Money)> {
+	let mut left = amount;
+	let mut out: Vec<(CivilDate, Money)> = Vec::new();
+	for (date, need) in wants {
+		if left == Money::ZERO {
+			break;
+		}
+		let share = need.map_or(left, |need| need.min(left));
+		if share > Money::ZERO {
+			out.push((date, share));
+			left = minus(left, share);
+		}
+	}
+	match out.last_mut() {
+		Some((_, share)) => *share = plus(*share, left),
+		None => out.push((own, left)),
+	}
+	out
+}
+
+/// Whether the rest of a date a payment leaves short stays due (LN-5.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rest {
+	StillDue,
+	ThatsAll,
+}
+
+/// What a payment of some amount does to a bill's dates (LN-5.4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Payment {
+	/// The dates it pays, oldest first after its own, with what each gets.
+	pub dates: Vec<(CivilDate, Money)>,
+	/// What the one date it leaves short still needs.
+	pub short: Option<Money>,
+	/// The occurrence records it writes.
+	pub(crate) records: Vec<(CivilDate, Terms)>,
+	/// The short date stays due.
+	pub(crate) keeps_rest: bool,
+}
+
+impl Payment {
+	pub(crate) fn last(&self, own: CivilDate) -> CivilDate {
+		self.dates
+			.iter()
+			.map(|(date, _)| *date)
+			.max()
+			.map_or(own, |date| date.max(own))
+	}
+
+	pub(crate) fn pays(&self, date: CivilDate) -> bool {
+		self.dates.iter().any(|(paid, _)| *paid == date)
+	}
+}
+
+/// Which of the bill's waiting `dates` a row of `amount` pays. `own` is the
+/// date the person was looking at, and `only_own` keeps the row to it.
+pub(crate) fn payment(
+	ledger: &Ledger,
+	dates: &[DueDate],
+	usual: Option<Terms>,
+	own: CivilDate,
+	amount: Money,
+	row_date: CivilDate,
+	rest: Rest,
+	only_own: bool,
+) -> Payment {
+	let terms = |date| ledger.own_terms(date).or(usual);
+	let need = |date| terms(date).map(|terms| terms.left_after(ledger.paid(date)));
+	let others = dates
+		.iter()
+		.map(|due| due.date)
+		.filter(|date| !only_own && *date != own && *date <= row_date && usual.is_some());
+	let wants = std::iter::once(own)
+		.chain(others)
+		.map(|date| (date, need(date)));
+	let paid = spread(magnitude(amount), own, wants);
+	let mut short = None;
+	let mut records = Vec::new();
+	for (date, share) in &paid {
+		let Some(terms) = terms(*date) else { continue };
+		let total = plus(ledger.paid(*date), *share);
+		let left = terms.left_after(total);
+		let has_own = ledger.own_terms(*date).is_some();
+		if left == Money::ZERO {
+			if paid.len() > 1 && !has_own {
+				records.push((*date, terms));
+			}
+			continue;
+		}
+		short = Some(left);
+		match rest {
+			Rest::StillDue if !has_own => records.push((*date, terms)),
+			Rest::ThatsAll if has_own || paid.len() > 1 => records.push((
+				*date,
+				Terms {
+					amount: total,
+					paid_from: total,
+				},
+			)),
+			_ => {}
+		}
+	}
+	Payment {
+		dates: paid,
+		keeps_rest: short.is_some() && rest == Rest::StillDue,
+		short,
+		records,
+	}
+}
+
+/// BL-6 rule 2 with LN-5: the bill's dates that still need money, oldest
+/// first, through `through`. When none falls on or before it, the first one
+/// after it.
+pub fn due_dates(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	through: CivilDate,
+	today: CivilDate,
+) -> Result<Vec<DueDate>, CoreError> {
+	let Some(schedule) = budget
+		.schedules
+		.get(id)
+		.filter(|schedule| !schedule.tombstone)
+	else {
+		return Ok(Vec::new());
+	};
+	let ledger = Ledger::new(budget, linked, id);
+	let mut dates: BTreeSet<CivilDate> = ledger.rests(schedule.next_date).into_iter().collect();
+	if !schedule.completed {
+		dates.extend(crate::bills_page::coming_dates(
+			budget, &ledger, schedule, through, today,
+		)?);
+	}
+	let usual = amount_range(budget, id);
+	let within = dates.range(..=through).count().max(1);
+	Ok(dates
+		.into_iter()
+		.take(within)
+		.map(|date| ledger.due(date, usual))
+		.collect())
+}
+
+/// LN-5.7: the record a date with none needs once a transaction changed, when
+/// its payments fell from paid in full to below it, or the last of them went
+/// and no other row covers it. `before` is what they came to.
+pub fn reopened(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	date: CivilDate,
+	before: Money,
+) -> Option<BillOccurrenceRow> {
+	let schedule = budget.schedules.get(id).filter(|s| !s.tombstone)?;
+	let ledger = Ledger::new(budget, linked, id);
+	let terms = usual_terms(budget, id)?;
+	let reopens = if ledger.has_payment(date) {
+		before >= terms.paid_from && ledger.paid(date) < terms.paid_from
+	} else {
+		let still_listed =
+			!schedule.completed && schedule.next_date.is_some_and(|next| date >= next);
+		!ledger.covered(date) && !still_listed
+	};
+	reopens.then(|| crate::posting::record(budget, id, date, terms))
+}
+
+/// The amounts given to coming dates the bill no longer has, or that go the
+/// other way from it now (LN-5.9). `since` is the next date it had before its
+/// edit.
+pub fn stale_amounts(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	since: Option<CivilDate>,
+) -> Vec<BillOccurrenceRow> {
+	let linked = LinkedRows::new(budget);
+	let ledger = Ledger::new(budget, &linked, id);
+	let next = budget.schedules.get(id).and_then(|s| s.next_date);
+	let sign = schedule_parts(budget, id)
+		.and_then(|(.., amount)| amount)
+		.unwrap_or(0)
+		.signum();
+	ledger
+		.untouched()
+		.filter(|date| since.is_none_or(|since| *date >= since))
+		.filter(|date| {
+			let same_way = ledger.occurrences[date].amount.minor().signum() == sign;
+			let still_falls = next == Some(*date)
+				|| (next.is_none_or(|next| *date > next)
+					&& bill_dates(budget, id, *date, *date)
+						.is_ok_and(|dates| dates.contains(date)));
+			!(same_way && still_falls)
+		})
+		.map(|date| BillOccurrenceRow {
+			bill: id.clone(),
+			date,
+			value: None,
+		})
+		.collect()
+}

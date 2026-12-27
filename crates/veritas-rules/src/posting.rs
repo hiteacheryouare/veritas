@@ -6,15 +6,18 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+use chrono::Days;
+
 use veritas_domain::{
-	Account, AccountId, BudgetData, CivilDate, CoreError, Money, PayeeId, RuleId, Schedule,
-	ScheduleId, Transaction,
+	Account, AccountId, BillOccurrence, BillOccurrenceRow, BudgetData, CivilDate, CoreError, Money,
+	PayeeId, RuleId, Schedule, ScheduleId,
 };
 
 use crate::action::RuleTransaction;
 use crate::bill::{schedule_slots, scheduled_amount};
-use crate::bills_page::{AccountProblem, other_account_problem, own_account_problem, unpaid_dates};
+use crate::bills_page::{AccountProblem, AmountRange, other_account_problem, own_account_problem};
 use crate::condition::{DateValue, Op, parse_date_value};
+use crate::ledger::{DueDate, Ledger, Payment, Rest, Terms, due_dates, payment, usual_terms};
 use crate::linked::LinkedRows;
 use crate::run::{PayeeDirectory, RuleBook};
 use crate::schedule::{ScheduleStatus, next_date_after, next_date_from, paid_window_start, status};
@@ -59,6 +62,8 @@ pub struct Posting {
 	pub schedule: ScheduleId,
 	pub transaction: RuleTransaction,
 	pub applied: Vec<RuleId>,
+	/// The bill's date it pays first (LN-5).
+	pub pays: CivilDate,
 }
 
 /// What asked for the posting a bill was left over.
@@ -132,6 +137,8 @@ impl LeftBill {
 pub struct SchedulePlan {
 	pub posts: Vec<Posting>,
 	pub writes: Vec<ScheduleWrite>,
+	/// What the plan records about single dates (LN-5).
+	pub occurrences: Vec<BillOccurrenceRow>,
 	pub left: Vec<LeftBill>,
 }
 
@@ -219,39 +226,37 @@ pub(crate) fn facts<'a>(schedule: &'a Schedule, budget: &BudgetData) -> Option<F
 	})
 }
 
-/// A transaction linked to the schedule, dated on or after the paid window's
-/// start (`getHasTransactionsQuery`; there is no upper bound).
-fn has_transaction<'a>(
-	facts: &Facts,
-	next: Option<CivilDate>,
-	mut rows: impl Iterator<Item = &'a Transaction>,
-	posted: &[Posting],
-) -> bool {
-	let Some(next) = next else {
-		return false;
-	};
-	let start = paid_window_start(facts.date_op_is, facts.schedule.posts_transaction, next);
-	let id = &facts.schedule.id;
-	rows.any(|t| !t.tombstone && t.schedule.as_ref() == Some(id) && t.date >= start)
-		|| posted.iter().any(|p| {
-			!p.transaction.deleted
-				&& p.transaction.schedule.as_ref() == Some(id)
-				&& p.transaction.date >= start
+/// A row this run planned, dated on or after the paid window's start
+/// (`getHasTransactionsQuery`; there is no upper bound).
+fn has_posted(facts: &Facts, next: Option<CivilDate>, posted: &[Posting]) -> bool {
+	next.is_some_and(|next| {
+		posted.iter().any(|post| {
+			!post.transaction.deleted
+				&& post.transaction.schedule.as_ref() == Some(&facts.schedule.id)
+				&& facts.covers(post.transaction.date, next)
 		})
+	})
+}
+
+/// Whether the date needs nothing more from the daily run. A date with part
+/// paid never posts on its own (LN-5.3).
+fn settled(ledger: &Ledger, next: Option<CivilDate>) -> bool {
+	next.is_some_and(|next| ledger.touched(next) && ledger.own_terms(next).is_some())
+		|| next.is_some_and(|next| !ledger.unpaid(next))
 }
 
 fn current_status(
 	facts: &Facts,
 	next: Option<CivilDate>,
 	today: CivilDate,
-	budget: &BudgetData,
+	ledger: &Ledger,
 	posted: &[Posting],
 ) -> ScheduleStatus {
 	// Only paid, due and missed matter to the service, so the upcoming window is moot.
 	status(
 		next,
 		false,
-		has_transaction(facts, next, budget.transactions.values(), posted),
+		settled(ledger, next) || has_posted(facts, next, posted),
 		7,
 		today,
 	)
@@ -278,6 +283,7 @@ impl Planner<'_> {
 	fn post(
 		&mut self,
 		facts: &Facts,
+		pays: CivilDate,
 		date: CivilDate,
 		amount: Option<Money>,
 	) -> Result<(), Box<LeftBill>> {
@@ -353,6 +359,7 @@ impl Planner<'_> {
 			schedule: facts.schedule.id.clone(),
 			transaction: ruled,
 			applied: outcome.applied,
+			pays,
 		});
 		Ok(())
 	}
@@ -366,13 +373,13 @@ impl Planner<'_> {
 
 	/// One schedule's turn, all or nothing: a bill left to Actual takes back
 	/// its posts, writes and new payees from this turn (D60).
-	fn advance(&mut self, facts: &Facts, today: CivilDate) {
+	fn advance(&mut self, facts: &Facts, ledger: &Ledger, today: CivilDate) {
 		let (made, posts, writes) = (
 			self.payees.made(),
 			self.plan.posts.len(),
 			self.plan.writes.len(),
 		);
-		if let Err(left) = self.advance_turn(facts, today) {
+		if let Err(left) = self.advance_turn(facts, ledger, today) {
 			self.payees.forget_made_after(made);
 			self.plan.posts.truncate(posts);
 			self.plan.writes.truncate(writes);
@@ -381,9 +388,14 @@ impl Planner<'_> {
 	}
 
 	/// One schedule's turn in `advanceSchedulesService`.
-	fn advance_turn(&mut self, facts: &Facts, today: CivilDate) -> Result<(), Box<LeftBill>> {
+	fn advance_turn(
+		&mut self,
+		facts: &Facts,
+		ledger: &Ledger,
+		today: CivilDate,
+	) -> Result<(), Box<LeftBill>> {
 		let schedule = facts.schedule;
-		let first = current_status(facts, schedule.next_date, today, self.budget, &[]);
+		let first = current_status(facts, schedule.next_date, today, ledger, &[]);
 		let posts = schedule.posts_transaction && facts.account.is_some();
 		let actionable = matches!(
 			first,
@@ -401,7 +413,8 @@ impl Planner<'_> {
 					let Some(date) = next else {
 						break;
 					};
-					match self.post_to_open(facts, date, None) {
+					let own = own_amount(self.budget, facts, ledger, date);
+					match self.post_to_open(facts, date, date, own) {
 						Ok(posted) => posted?,
 						Err(_) => break,
 					}
@@ -414,7 +427,7 @@ impl Planner<'_> {
 				};
 				self.write_next(&schedule.id, NextDateWrite::Local(moved));
 				next = Some(moved);
-				state = current_status(facts, next, today, self.budget, &self.plan.posts);
+				state = current_status(facts, next, today, ledger, &self.plan.posts);
 				if !matches!(
 					state,
 					ScheduleStatus::Paid | ScheduleStatus::Due | ScheduleStatus::Missed
@@ -458,6 +471,7 @@ pub fn advance_schedules(
 	payees: &mut dyn PayeeDirectory,
 	today: CivilDate,
 ) -> SchedulePlan {
+	let linked = LinkedRows::new(budget);
 	let mut planner = Planner {
 		book,
 		budget,
@@ -481,7 +495,8 @@ pub fn advance_schedules(
 		{
 			continue;
 		}
-		planner.advance(&facts, today);
+		let ledger = Ledger::new(budget, &linked, &schedule.id);
+		planner.advance(&facts, &ledger, today);
 	}
 	if planner.plan.left.is_empty() {
 		planner
@@ -511,7 +526,8 @@ fn schedule_facts<'a>(budget: &'a BudgetData, id: &ScheduleId) -> Result<Facts<'
 }
 
 /// Skip one occurrence: `setNextDate({advance: true})`. A one-time bill has
-/// nothing after it, so nothing changes, as in Actual.
+/// nothing after it, so nothing changes, as in Actual. The amount the skipped
+/// date had of its own goes with it.
 pub fn skip(budget: &BudgetData, id: &ScheduleId) -> Result<SchedulePlan, CoreError> {
 	let facts = schedule_facts(budget, id)?;
 	let mut plan = SchedulePlan::default();
@@ -526,8 +542,166 @@ pub fn skip(budget: &BudgetData, id: &ScheduleId) -> Result<SchedulePlan, CoreEr
 			schedule: id.clone(),
 			write: NextDateWrite::Local(moved),
 		});
+		if let Some(next) = facts.schedule.next_date {
+			plan.occurrences.extend(forgotten(budget, id, next, next));
+		}
 	}
 	Ok(plan)
+}
+
+/// The oldest date with only part of it paid, which Skip lets go (LN-5.2).
+pub fn first_rest(budget: &BudgetData, linked: &LinkedRows, id: &ScheduleId) -> Option<CivilDate> {
+	let schedule = budget.schedules.get(id).filter(|s| !s.tombstone)?;
+	let ledger = Ledger::new(budget, linked, id);
+	ledger
+		.rests(schedule.next_date)
+		.into_iter()
+		.find(|date| is_rest(&ledger, schedule, *date))
+}
+
+fn is_rest(ledger: &Ledger, schedule: &Schedule, date: CivilDate) -> bool {
+	schedule.completed
+		|| schedule.next_date.is_none_or(|next| date < next)
+		|| ledger.paid(date) > Money::ZERO
+}
+
+/// LN-5.2: nothing more is due on `date`. The bill's next date stays.
+pub fn let_rest_go(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	date: CivilDate,
+) -> Result<SchedulePlan, CoreError> {
+	schedule_facts(budget, id)?;
+	let linked = LinkedRows::new(budget);
+	if first_rest(budget, &linked, id) != Some(date) {
+		return Err(no_longer_waiting());
+	}
+	let paid = Ledger::new(budget, &linked, id).paid(date);
+	let value = budget
+		.bill_occurrences
+		.get(&(id.clone(), date))
+		.filter(|_| paid > Money::ZERO)
+		.map(|occurrence| {
+			let paid = signed(paid, occurrence.amount.minor());
+			BillOccurrence {
+				amount: paid,
+				paid_from: paid,
+				..occurrence.clone()
+			}
+		});
+	Ok(SchedulePlan {
+		occurrences: vec![BillOccurrenceRow {
+			bill: id.clone(),
+			date,
+			value,
+		}],
+		..SchedulePlan::default()
+	})
+}
+
+/// Removes the amounts given to dates from `from` through `to` that nothing
+/// was ever paid toward.
+fn forgotten(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	from: CivilDate,
+	to: CivilDate,
+) -> Vec<BillOccurrenceRow> {
+	let linked = LinkedRows::new(budget);
+	Ledger::new(budget, &linked, id)
+		.untouched()
+		.filter(|date| (from..=to).contains(date))
+		.map(|date| BillOccurrenceRow {
+			bill: id.clone(),
+			date,
+			value: None,
+		})
+		.collect()
+}
+
+fn signed(magnitude: Money, like: i64) -> Money {
+	Money::from_minor(if like < 0 {
+		-magnitude.minor()
+	} else {
+		magnitude.minor()
+	})
+}
+
+pub(crate) fn record(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	date: CivilDate,
+	terms: Terms,
+) -> BillOccurrenceRow {
+	let like = budget
+		.bill_occurrences
+		.get(&(id.clone(), date))
+		.map(|occurrence| occurrence.amount.minor())
+		.or_else(|| schedule_parts(budget, id).and_then(|(.., amount)| amount))
+		.unwrap_or(-1);
+	BillOccurrence {
+		bill: id.clone(),
+		date,
+		amount: signed(terms.amount, like),
+		paid_from: signed(terms.paid_from, like),
+	}
+	.into()
+}
+
+/// The amount a date was given, when it isn't the bill's usual one.
+fn own_amount(
+	budget: &BudgetData,
+	facts: &Facts,
+	ledger: &Ledger,
+	date: CivilDate,
+) -> Option<Money> {
+	let own = ledger.own_terms(date)?;
+	let id = &facts.schedule.id;
+	let like = budget.bill_occurrences.get(&(id.clone(), date))?.amount;
+	Some(signed(own.left_after(ledger.paid(date)), like.minor()))
+}
+
+/// LN-5.9: one coming date's own amount, as a magnitude. The bill's amount
+/// gives it its sign. `None` goes back to the bill's amount.
+pub fn set_date_amount(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	date: CivilDate,
+	amount: Option<Money>,
+	today: CivilDate,
+) -> Result<SchedulePlan, CoreError> {
+	schedule_facts(budget, id)?;
+	let linked = LinkedRows::new(budget);
+	let ledger = Ledger::new(budget, &linked, id);
+	let waiting = due_dates(budget, &linked, id, date, today)?
+		.iter()
+		.any(|due| due.date == date);
+	if !waiting || ledger.touched(date) {
+		return Err(no_longer_waiting());
+	}
+	let value = match amount {
+		Some(amount) if amount.minor() <= 0 => {
+			return Err(CoreError::Invalid("Enter an amount above zero.".into()));
+		}
+		Some(amount) => record(
+			budget,
+			id,
+			date,
+			Terms {
+				amount,
+				paid_from: amount,
+			},
+		),
+		None => BillOccurrenceRow {
+			bill: id.clone(),
+			date,
+			value: None,
+		},
+	};
+	Ok(SchedulePlan {
+		occurrences: vec![value],
+		..SchedulePlan::default()
+	})
 }
 
 /// Whether Skip would move this bill. Actual's schedules page offers
@@ -600,38 +774,53 @@ pub fn restart(
 		.date
 		.as_ref()
 		.and_then(|date| next_date_from(date, today).ok().flatten());
+	let mut occurrences = Vec::new();
 	if let Some(next) = next.filter(|next| Some(*next) != facts.schedule.next_date) {
 		writes.push(ScheduleWrite::NextDate {
 			schedule: id.clone(),
 			write: NextDateWrite::Reset(next),
 		});
+		if let Some((from, to)) = facts.schedule.next_date.zip(next.naive().pred_opt()) {
+			occurrences = forgotten(budget, id, from, to.into());
+		}
 	}
 	if facts.schedule.posts_transaction {
 		writes.push(ScheduleWrite::ClearScheduleRun);
 	}
 	Ok(SchedulePlan {
 		writes,
+		occurrences,
 		..SchedulePlan::default()
 	})
 }
 
 /// BL-6 rule 10: a post pays the date the person was looking at, once. The
 /// date stops being the first unpaid one as soon as it is paid, skipped or
-/// edited away.
+/// edited away. After a part it is still first, so a request made before that
+/// part is told apart by what the date still `showed` as needing.
 fn still_waiting(
-	budget: &BudgetData,
-	id: &ScheduleId,
+	dates: &[DueDate],
 	occurrence: CivilDate,
-	today: CivilDate,
+	showed: Option<AmountRange>,
 ) -> Result<(), CoreError> {
-	if unpaid_dates(budget, &LinkedRows::new(budget), id, today, today)?.first()
-		== Some(&occurrence)
-	{
-		return Ok(());
-	}
-	Err(CoreError::Invalid(
+	let as_shown = |due: &&DueDate| {
+		due.date == occurrence
+			&& showed.is_none_or(|showed| {
+				due.left
+					.is_some_and(|left| (left.low, left.high) == (showed.low, showed.high))
+			})
+	};
+	dates
+		.first()
+		.filter(as_shown)
+		.map(|_| ())
+		.ok_or_else(no_longer_waiting)
+}
+
+fn no_longer_waiting() -> CoreError {
+	CoreError::Invalid(
 		"We didn't add anything, because that date was no longer waiting when you asked.".into(),
-	))
+	)
 }
 
 fn refuse<T>(problem: AccountProblem) -> Result<T, CoreError> {
@@ -649,12 +838,20 @@ pub fn post_now(
 	budget: &BudgetData,
 	payees: &mut dyn PayeeDirectory,
 	id: &ScheduleId,
-	occurrence: CivilDate,
-	dated_today: bool,
+	request: &PostRequest,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
 	let facts = schedule_facts(budget, id)?;
-	still_waiting(budget, id, occurrence, today)?;
+	let occurrence = request.occurrence;
+	let linked = LinkedRows::new(budget);
+	let ledger = Ledger::new(budget, &linked, id);
+	let date = if request.dated_today {
+		today
+	} else {
+		occurrence
+	};
+	let dates = waiting(budget, &linked, id, date, today)?;
+	still_waiting(&dates, occurrence, request.showed)?;
 	own_account_problem(&facts, budget).map_or(Ok(()), refuse)?;
 	let mut planner = Planner {
 		book,
@@ -664,13 +861,50 @@ pub fn post_now(
 		by: LeftBy::PostNow,
 	};
 	let made = planner.payees.made();
-	let date = if dated_today { today } else { occurrence };
-	if let Err(left) = planner.post_to_open(&facts, date, None).or_else(refuse)? {
+	let left = own_amount(budget, &facts, &ledger, occurrence);
+	if let Err(left) = planner
+		.post_to_open(&facts, occurrence, date, left)
+		.or_else(refuse)?
+	{
 		planner.plan.left.push(*left);
-	} else if occurrence > today || !planner.covered(&facts, occurrence) {
-		planner.move_past(&facts, occurrence, made);
+		return Ok(planner.plan);
 	}
+	let Some(posted) = planner.plan.posts.last_mut() else {
+		return Ok(planner.plan);
+	};
+	if let Some(left) = left {
+		posted.transaction.amount = left;
+	}
+	let (amount, date) = (posted.transaction.amount, posted.transaction.date);
+	let payment = payment(
+		&ledger,
+		&dates,
+		usual_terms(budget, id),
+		occurrence,
+		amount,
+		date,
+		Rest::ThatsAll,
+		true,
+	);
+	planner.settle(&facts, &ledger, &dates, &payment, occurrence, today, made);
 	Ok(planner.plan)
+}
+
+/// The bill's waiting dates a row dated `date` could pay or seem to pay:
+/// through the last date whose paid window holds it.
+fn waiting(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	date: CivilDate,
+	today: CivilDate,
+) -> Result<Vec<DueDate>, CoreError> {
+	let through = date
+		.max(today)
+		.naive()
+		.checked_add_days(Days::new(2))
+		.ok_or(CoreError::Overflow)?;
+	due_dates(budget, linked, id, through.into(), today)
 }
 
 impl Planner<'_> {
@@ -681,11 +915,12 @@ impl Planner<'_> {
 	fn post_to_open(
 		&mut self,
 		facts: &Facts,
+		pays: CivilDate,
 		date: CivilDate,
 		amount: Option<Money>,
 	) -> Result<Result<(), Box<LeftBill>>, AccountProblem> {
 		let (made, posts) = (self.payees.made(), self.plan.posts.len());
-		let planned = self.post(facts, date, amount);
+		let planned = self.post(facts, pays, date, amount);
 		let row = match &planned {
 			Ok(()) => self.plan.posts.last().map(|post| &post.transaction),
 			Err(left) => Some(&left.partial),
@@ -708,13 +943,67 @@ impl Planner<'_> {
 			.find_map(|line| other_account_problem(line.payee.as_ref(), self.budget))
 	}
 
-	/// Whether the row just planned pays `occurrence` where it stands. One of
-	/// the person's rules may have moved its date.
-	fn covered(&self, facts: &Facts, occurrence: CivilDate) -> bool {
-		self.plan
-			.posts
-			.last()
-			.is_some_and(|post| facts.covers(post.transaction.date, occurrence))
+	/// What the row just planned does to the bill's dates (LN-5.3 and LN-5.5):
+	/// the records it needs, the next date, and whether it keeps the schedule
+	/// id. One of the person's rules may have moved its date.
+	#[expect(clippy::too_many_arguments)]
+	fn settle(
+		&mut self,
+		facts: &Facts,
+		ledger: &Ledger,
+		dates: &[DueDate],
+		payment: &Payment,
+		occurrence: CivilDate,
+		today: CivilDate,
+		made: usize,
+	) {
+		let Some(row_date) = self.plan.posts.last().map(|post| post.transaction.date) else {
+			return;
+		};
+		let id = &facts.schedule.id;
+		let next = facts.schedule.next_date;
+		let ahead = |date: CivilDate| next.is_none_or(|next| date >= next);
+		let last = payment.last(occurrence);
+		let still_waiting = |due: &&DueDate| ahead(due.date) && !payment.pays(due.date);
+		let mistaken = dates
+			.iter()
+			.filter(still_waiting)
+			.any(|due| due.date > last && facts.covers(row_date, due.date));
+		if mistaken && let Some(post) = self.plan.posts.last_mut() {
+			post.transaction.schedule = None;
+		}
+		for (date, terms) in &payment.records {
+			self.plan
+				.occurrences
+				.push(record(self.budget, id, *date, *terms));
+		}
+		let moves = last > today
+			|| mistaken
+			|| payment.keeps_rest
+			|| payment.dates.len() > 1
+			|| !facts.covers(row_date, last)
+			|| dates
+				.iter()
+				.filter(still_waiting)
+				.any(|due| due.date <= today);
+		if !ahead(last) || !moves {
+			return;
+		}
+		for due in dates
+			.iter()
+			.filter(still_waiting)
+			.filter(|due| due.date < last)
+		{
+			let terms = ledger
+				.own_terms(due.date)
+				.or_else(|| usual_terms(self.budget, id));
+			if let Some(terms) = terms {
+				self.plan
+					.occurrences
+					.push(record(self.budget, id, due.date, terms));
+			}
+		}
+		self.move_past(facts, last, made);
 	}
 
 	/// After a post that doesn't cover `occurrence` where it stands: the bill
@@ -736,6 +1025,7 @@ impl Planner<'_> {
 				let rule = facts.schedule.rule.clone();
 				let posts = std::mem::take(&mut self.plan.posts);
 				self.plan.writes.clear();
+				self.plan.occurrences.clear();
 				if let Some(posting) = posts.into_iter().last() {
 					self.plan.left.push(LeftBill {
 						schedule: id.clone(),
@@ -782,19 +1072,21 @@ fn after(facts: &Facts, occurrence: CivilDate) -> After {
 /// Actual counts the occurrence paid (it would show as due again, and an
 /// auto-post bill would post twice) moves the bill on too, with a local
 /// write, or completes it when no date follows.
-#[expect(clippy::too_many_arguments)]
+/// It pays `occurrence` first and then other dates already due, by amount,
+/// and `rest` says what becomes of a date it leaves short (LN-5.4).
 pub fn pay(
 	book: &RuleBook,
 	budget: &BudgetData,
 	payees: &mut dyn PayeeDirectory,
 	id: &ScheduleId,
-	occurrence: CivilDate,
-	amount: Money,
-	date: CivilDate,
+	request: &PayRequest,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
 	let facts = schedule_facts(budget, id)?;
-	still_waiting(budget, id, occurrence, today)?;
+	let linked = LinkedRows::new(budget);
+	let ledger = Ledger::new(budget, &linked, id);
+	let dates = waiting(budget, &linked, id, request.date, today)?;
+	still_waiting(&dates, request.occurrence, request.showed)?;
 	own_account_problem(&facts, budget).map_or(Ok(()), refuse)?;
 	let mut planner = Planner {
 		book,
@@ -809,14 +1101,95 @@ pub fn pay(
 	};
 	let made = planner.payees.made();
 	if let Err(left) = planner
-		.post_to_open(&facts, date, Some(amount))
+		.post_to_open(
+			&facts,
+			request.occurrence,
+			request.date,
+			Some(request.amount),
+		)
 		.or_else(refuse)?
 	{
 		planner.plan.left.push(*left);
-	} else if occurrence > today || !planner.covered(&facts, occurrence) {
-		planner.move_past(&facts, occurrence, made);
+		return Ok(planner.plan);
 	}
+	let payment = request.payment(&ledger, &dates, usual_terms(budget, id));
+	planner.settle(
+		&facts,
+		&ledger,
+		&dates,
+		&payment,
+		request.occurrence,
+		today,
+		made,
+	);
 	Ok(planner.plan)
+}
+
+/// What Post Today and Post for send.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PostRequest {
+	/// The bill's first unpaid date, as the card showed it.
+	pub occurrence: CivilDate,
+	/// What the card showed that date still needs. `None` skips the check.
+	pub showed: Option<AmountRange>,
+	pub dated_today: bool,
+}
+
+/// What Mark Paid sends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PayRequest {
+	/// The bill's first unpaid date, as the card showed it.
+	pub occurrence: CivilDate,
+	/// What the card showed that date still needs. `None` skips the check.
+	pub showed: Option<AmountRange>,
+	/// Signed as the bill's own amount is.
+	pub amount: Money,
+	pub date: CivilDate,
+	pub rest: Rest,
+}
+
+impl PayRequest {
+	/// A payment after which nothing more is due on the date it leaves short.
+	pub fn in_full(occurrence: CivilDate, amount: Money, date: CivilDate) -> Self {
+		PayRequest {
+			occurrence,
+			showed: None,
+			amount,
+			date,
+			rest: Rest::ThatsAll,
+		}
+	}
+
+	fn payment(&self, ledger: &Ledger, dates: &[DueDate], usual: Option<Terms>) -> Payment {
+		payment(
+			ledger,
+			dates,
+			usual,
+			self.occurrence,
+			self.amount,
+			self.date,
+			self.rest,
+			false,
+		)
+	}
+}
+
+/// What Mark Paid would do with an amount and a date before it is pressed.
+pub fn pay_preview(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	request: &PayRequest,
+	today: CivilDate,
+) -> Result<Payment, CoreError> {
+	schedule_facts(budget, id)?;
+	let linked = LinkedRows::new(budget);
+	let dates = waiting(budget, &linked, id, request.date, today)?;
+	still_waiting(&dates, request.occurrence, request.showed)?;
+	Ok(request.payment(
+		&Ledger::new(budget, &linked, id),
+		&dates,
+		usual_terms(budget, id),
+	))
 }
 
 /// Whether Actual's daily service would post this bill's next occurrence on
@@ -855,7 +1228,7 @@ pub fn bill_status(
 	Ok(status(
 		next,
 		facts.schedule.completed,
-		has_transaction(&facts, next, linked.of(id).iter().copied(), &[]),
+		next.is_some_and(|next| !Ledger::new(budget, linked, id).unpaid(next)),
 		upcoming_days,
 		today,
 	))
@@ -908,12 +1281,15 @@ pub fn bill_dates(
 
 #[cfg(test)]
 mod tests {
-	use veritas_domain::{Account, BudgetType, ConditionsOp, Rule, RuleStage, TransactionId};
+	use veritas_domain::{
+		Account, BudgetType, ConditionsOp, Rule, RuleStage, Transaction, TransactionId,
+	};
 
 	use super::*;
 	use crate::bill::{Bill, BillAmount, BillDate, Repeat, RepeatEnd};
 	use crate::recur::Frequency;
 	use crate::run::BudgetPayees;
+	use crate::unpaid_dates;
 
 	fn day(text: &str) -> CivilDate {
 		CivilDate::from(crate::js::strict_date(text).unwrap())
@@ -1009,9 +1385,7 @@ mod tests {
 			budget,
 			&mut payees,
 			&ScheduleId::new("rent"),
-			waiting(budget, today),
-			Money::from_minor(amount),
-			day(date),
+			&PayRequest::in_full(waiting(budget, today), Money::from_minor(amount), day(date)),
 			day(today),
 		)
 		.unwrap()
@@ -1291,9 +1665,11 @@ mod tests {
 			&budget,
 			&mut payees,
 			&id,
-			day("2026-12-15"),
-			Money::from_minor(-150_000),
-			day("2026-12-14"),
+			&PayRequest::in_full(
+				day("2026-12-15"),
+				Money::from_minor(-150_000),
+				day("2026-12-14"),
+			),
 			day("2026-12-14"),
 		)
 		.unwrap();
@@ -1308,8 +1684,11 @@ mod tests {
 			&budget,
 			&mut payees,
 			&id,
-			day("2026-12-15"),
-			false,
+			&PostRequest {
+				occurrence: day("2026-12-15"),
+				showed: None,
+				dated_today: false,
+			},
 			day("2026-12-14"),
 		)
 		.unwrap();
@@ -1339,9 +1718,11 @@ mod tests {
 				&budget,
 				&mut payees,
 				&id,
-				day("2026-12-15"),
-				Money::from_minor(-149_000),
-				day("2026-12-15"),
+				&PayRequest::in_full(
+					day("2026-12-15"),
+					Money::from_minor(-149_000),
+					day("2026-12-15"),
+				),
 				day(today),
 			)
 			.unwrap()
@@ -1444,8 +1825,11 @@ mod tests {
 			budget,
 			&mut payees,
 			&ScheduleId::new("rent"),
-			waiting(budget, today),
-			dated_today,
+			&PostRequest {
+				occurrence: waiting(budget, today),
+				showed: None,
+				dated_today: dated_today,
+			},
 			day(today),
 		)
 		.unwrap()
@@ -1534,8 +1918,11 @@ mod tests {
 			budget,
 			&mut payees,
 			&ScheduleId::new("rent"),
-			day(occurrence),
-			true,
+			&PostRequest {
+				occurrence: day(occurrence),
+				showed: None,
+				dated_today: true,
+			},
 			day(today),
 		)
 	}
@@ -1607,9 +1994,11 @@ mod tests {
 				budget,
 				&mut payees,
 				&id,
-				day("2026-12-15"),
-				Money::from_minor(-150_000),
-				day("2026-12-15"),
+				&PayRequest::in_full(
+					day("2026-12-15"),
+					Money::from_minor(-150_000),
+					day("2026-12-15"),
+				),
 				day("2026-12-15"),
 			)
 		};
@@ -1916,9 +2305,11 @@ mod tests {
 				&budget,
 				&mut payees,
 				&ScheduleId::new("rent"),
-				day("2026-12-15"),
-				Money::from_minor(-150_000),
-				day("2026-12-15"),
+				&PayRequest::in_full(
+					day("2026-12-15"),
+					Money::from_minor(-150_000),
+					day("2026-12-15"),
+				),
 				day("2026-12-15"),
 			);
 			assert!(matches!(paid, Err(CoreError::Invalid(ref note)) if note == problem.refusal()));
@@ -2060,9 +2451,11 @@ mod tests {
 				budget,
 				&mut payees,
 				&ScheduleId::new("rent"),
-				day("2026-12-15"),
-				Money::from_minor(-150_000),
-				day("2026-12-01"),
+				&PayRequest::in_full(
+					day("2026-12-15"),
+					Money::from_minor(-150_000),
+					day("2026-12-01"),
+				),
 				day("2026-12-20"),
 			)
 		};
@@ -2086,9 +2479,11 @@ mod tests {
 				&budget,
 				&mut payees,
 				&ScheduleId::new("rent"),
-				day("2026-12-15"),
-				Money::from_minor(-150_000),
-				day("2026-12-01"),
+				&PayRequest::in_full(
+					day("2026-12-15"),
+					Money::from_minor(-150_000),
+					day("2026-12-01"),
+				),
 				day("2026-12-01"),
 			);
 			assert!(

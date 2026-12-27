@@ -1,0 +1,432 @@
+//! docs/finance/loans.md LN-5: part of one date, one odd amount, and what a
+//! payment does to a bill's dates.
+
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+#[path = "support/book.rs"]
+mod book;
+mod support;
+
+use book::{Book, about, bill, cents, day, exact, monthly, weekly};
+use veritas_domain::ScheduleId;
+use veritas_rules::Rest::{StillDue, ThatsAll};
+use veritas_rules::{BillAmount, BillDate, PayRequest};
+
+fn dates(waiting: &[(&str, i64)]) -> Vec<(String, i64)> {
+	waiting
+		.iter()
+		.map(|(date, left)| ((*date).to_owned(), *left))
+		.collect()
+}
+
+fn rent() -> Book {
+	let mut book = Book::new("2027-01-01");
+	book.add("rent", &bill(exact(-150_000), monthly("2027-01-01")));
+	book
+}
+
+#[test]
+fn a_part_keeps_the_rest_due_until_it_is_paid() {
+	let mut book = rent();
+	let first = book.pay("rent", -90_000, "2027-01-01", StillDue);
+	assert_eq!(
+		book.waiting("rent", "2027-01-31"),
+		dates(&[("2027-01-01", 60_000)])
+	);
+	assert_eq!(book.next("rent"), "2027-02-01");
+	assert!(
+		book.row(&first).schedule.is_some(),
+		"Jan 1 isn't in Feb's window"
+	);
+
+	book.today = day("2027-01-15");
+	book.pay("rent", -60_000, "2027-01-15", ThatsAll);
+	assert_eq!(book.left("rent", "2027-01-31"), 0);
+	assert_eq!(book.paid_in("2027-01"), 150_000);
+	assert_eq!(book.next("rent"), "2027-02-01");
+
+	book.delete(&first);
+	assert_eq!(
+		book.waiting("rent", "2027-01-31"),
+		dates(&[("2027-01-01", 90_000)])
+	);
+	book.undo();
+	assert_eq!(book.left("rent", "2027-01-31"), 0);
+}
+
+#[test]
+fn correcting_a_part_moves_what_is_left() {
+	let mut book = rent();
+	let first = book.pay("rent", -90_000, "2027-01-01", StillDue);
+	book.set_amount(&first, -40_000);
+	assert_eq!(book.left("rent", "2027-01-31"), 110_000);
+	book.set_amount(&first, -150_000);
+	assert_eq!(book.left("rent", "2027-01-31"), 0);
+}
+
+#[test]
+fn skipping_a_part_paid_date_lets_the_rest_go() {
+	let mut book = rent();
+	book.pay("rent", -90_000, "2027-01-01", StillDue);
+	book.skip("rent").unwrap();
+	assert_eq!(book.left("rent", "2027-01-31"), 0);
+	assert_eq!(book.next("rent"), "2027-02-01");
+	let occurrence = &book.data().bill_occurrences[&(ScheduleId::new("rent"), day("2027-01-01"))];
+	assert_eq!(occurrence.amount, cents(-90_000));
+	assert_eq!(occurrence.paid_from, cents(-90_000));
+	book.undo();
+	assert_eq!(book.left("rent", "2027-01-31"), 60_000);
+}
+
+#[test]
+fn money_above_the_bill_never_pays_a_date_to_come() {
+	let mut book = Book::new("2027-02-01");
+	book.add("loan", &bill(exact(-204_000), monthly("2027-02-01")));
+	book.pay("loan", -250_000, "2027-02-01", ThatsAll);
+	assert_eq!(
+		book.waiting("loan", "2027-03-01"),
+		dates(&[("2027-03-01", 204_000)])
+	);
+}
+
+#[test]
+fn an_about_bill_closes_at_actuals_allowance() {
+	for (paid, left) in [(-11_500, 0), (-11_100, 0), (-11_099, 901), (-5_000, 7_000)] {
+		let mut book = Book::new("2027-01-10");
+		book.add("power", &bill(about(-12_000), monthly("2027-01-10")));
+		book.pay("power", paid, "2027-01-10", StillDue);
+		assert_eq!(book.left("power", "2027-01-31"), left, "{paid}");
+	}
+	let mut book = Book::new("2027-01-10");
+	book.add("power", &bill(about(-12_000), monthly("2027-01-10")));
+	book.pay("power", -5_000, "2027-01-10", StillDue);
+	assert!(book.due("power", "2027-01-31")[0].left.unwrap().about);
+	book.pay("power", -6_100, "2027-01-10", StillDue);
+	assert_eq!(book.left("power", "2027-01-31"), 0);
+}
+
+#[test]
+fn a_between_bill_closes_at_its_low_end() {
+	let between = BillAmount::Between(cents(-4_000), cents(-6_000));
+	let mut book = Book::new("2027-01-10");
+	book.add("water", &bill(between, monthly("2027-01-10")));
+	book.pay("water", -2_000, "2027-01-10", StillDue);
+	assert_eq!(book.left("water", "2027-01-31"), 3_000);
+	book.pay("water", -2_000, "2027-01-10", StillDue);
+	assert_eq!(book.left("water", "2027-01-31"), 0);
+}
+
+#[test]
+fn part_of_a_paycheck_waits_only_when_kept() {
+	for (rest, left) in [(ThatsAll, 0), (StillDue, 90_000)] {
+		let mut book = Book::new("2027-01-15");
+		book.add("pay", &bill(about(240_000), monthly("2027-01-15")));
+		book.pay("pay", 150_000, "2027-01-15", rest);
+		assert_eq!(book.left("pay", "2027-01-31"), left);
+		assert_eq!(book.paid_in("2027-01"), 150_000);
+	}
+}
+
+fn cleaner() -> Book {
+	let mut book = Book::new("2026-12-24");
+	book.add_since(
+		"2026-12-03",
+		"cleaner",
+		&bill(exact(-8_000), weekly("2026-12-03")),
+	);
+	assert_eq!(book.left("cleaner", "2026-12-31"), 40_000);
+	book
+}
+
+#[test]
+fn mark_paid_pays_missed_dates_by_amount_oldest_first() {
+	for (amount, rest, next, linked, left) in [
+		(-8_000, ThatsAll, "2026-12-10", false, 32_000),
+		(-5_000, StillDue, "2026-12-10", false, 35_000),
+		(-5_000, ThatsAll, "2026-12-10", false, 32_000),
+		(-12_000, ThatsAll, "2026-12-17", false, 24_000),
+		(-32_000, ThatsAll, "2026-12-31", true, 8_000),
+	] {
+		let mut book = cleaner();
+		let row = book.pay("cleaner", amount, "2026-12-24", rest);
+		assert_eq!(book.next("cleaner"), next, "{amount}");
+		assert_eq!(book.row(&row).schedule.is_some(), linked, "{amount}");
+		assert_eq!(book.left("cleaner", "2026-12-31"), left, "{amount}");
+		assert_eq!(book.paid_in("2026-12"), -amount);
+		book.undo();
+		assert_eq!(book.left("cleaner", "2026-12-31"), 40_000);
+		book.pay("cleaner", amount, "2026-12-24", rest);
+		book.run("2026-12-24");
+		assert_eq!(
+			book.left("cleaner", "2026-12-31"),
+			left,
+			"after the daily run"
+		);
+	}
+}
+
+#[test]
+fn a_part_then_the_rest_of_a_missed_date() {
+	let mut book = cleaner();
+	book.pay("cleaner", -5_000, "2026-12-24", StillDue);
+	book.pay("cleaner", -3_000, "2026-12-24", ThatsAll);
+	assert_eq!(book.left("cleaner", "2026-12-31"), 32_000);
+	assert_eq!(book.next("cleaner"), "2026-12-10");
+}
+
+#[test]
+fn lowering_a_payment_of_several_dates_reopens_the_newest() {
+	let mut book = cleaner();
+	let row = book.pay("cleaner", -32_000, "2026-12-24", ThatsAll);
+	book.set_amount(&row, -20_000);
+	assert_eq!(
+		book.waiting("cleaner", "2026-12-24"),
+		dates(&[("2026-12-17", 4_000), ("2026-12-24", 8_000)])
+	);
+}
+
+#[test]
+fn a_post_pays_only_the_date_on_the_card() {
+	let mut book = cleaner();
+	let first = book.post("cleaner", false).unwrap();
+	assert_eq!(book.row(&first).date, day("2026-12-03"));
+	assert!(book.row(&first).schedule.is_some());
+	assert_eq!(book.next("cleaner"), "2026-12-10");
+	let second = book.post("cleaner", true).unwrap();
+	assert_eq!(book.row(&second).date, day("2026-12-24"));
+	assert!(book.row(&second).schedule.is_none());
+	assert_eq!(book.next("cleaner"), "2026-12-17");
+	assert_eq!(book.left("cleaner", "2026-12-31"), 24_000);
+	assert_eq!(book.paid_in("2026-12"), 16_000);
+}
+
+#[test]
+fn a_post_after_a_part_writes_what_is_left() {
+	let mut book = rent();
+	book.pay("rent", -90_000, "2027-01-01", StillDue);
+	let rest = book.post("rent", true).unwrap();
+	assert_eq!(book.row(&rest).amount, cents(-60_000));
+	assert_eq!(book.left("rent", "2027-01-31"), 0);
+}
+
+#[test]
+fn a_part_dated_in_the_next_dates_window_goes_without_the_schedule() {
+	let mut book = rent();
+	book.today = day("2027-01-30");
+	let row = book.pay("rent", -90_000, "2027-01-30", StillDue);
+	assert!(book.row(&row).schedule.is_none());
+	assert_eq!(
+		book.waiting("rent", "2027-02-01"),
+		dates(&[("2027-01-01", 60_000), ("2027-02-01", 150_000)])
+	);
+	assert_eq!(book.paid_in("2027-01"), 90_000);
+}
+
+#[test]
+fn the_same_press_twice_adds_one_part() {
+	let mut book = rent();
+	let first = book.due("rent", "2027-01-01")[0];
+	let request = PayRequest {
+		occurrence: first.date,
+		showed: first.left,
+		amount: cents(-90_000),
+		date: day("2027-01-01"),
+		rest: StillDue,
+	};
+	book.send("rent", &request).unwrap();
+	assert!(book.send("rent", &request).is_err());
+	assert_eq!(book.left("rent", "2027-01-31"), 60_000);
+}
+
+#[test]
+fn a_part_paid_date_never_posts_on_its_own() {
+	let mut book = Book::new("2027-01-01");
+	let mut auto = bill(exact(-150_000), monthly("2027-01-01"));
+	auto.posts_transaction = true;
+	book.add("rent", &auto);
+	book.pay("rent", -90_000, "2027-01-01", StillDue);
+	book.run("2027-01-01");
+	book.run("2027-01-31");
+	assert_eq!(book.data().transactions.len(), 1);
+	book.run("2027-02-01");
+	assert_eq!(book.data().transactions.len(), 2);
+	assert_eq!(
+		book.waiting("rent", "2027-02-01"),
+		dates(&[("2027-01-01", 60_000)])
+	);
+}
+
+#[test]
+fn lowering_a_posted_row_says_only_part_left() {
+	let mut book = Book::new("2027-01-10");
+	let mut phone = bill(exact(-6_500), monthly("2027-01-10"));
+	phone.posts_transaction = true;
+	book.add("phone", &phone);
+	book.run("2027-01-10");
+	let row = book.data().bill_payments.keys().next().unwrap().clone();
+	book.set_amount(&row, -4_000);
+	assert_eq!(book.left("phone", "2027-01-31"), 2_500);
+	book.run("2027-01-11");
+	assert_eq!(book.left("phone", "2027-01-31"), 2_500);
+	assert_eq!(book.next("phone"), "2027-02-10");
+	book.undo();
+	book.undo();
+	assert_eq!(book.left("phone", "2027-01-31"), 0);
+}
+
+#[test]
+fn deleting_the_only_payment_brings_its_date_back() {
+	let mut book = rent();
+	let row = book.pay("rent", -150_000, "2027-01-01", ThatsAll);
+	book.run("2027-01-02");
+	assert_eq!(book.next("rent"), "2027-02-01");
+	book.delete(&row);
+	assert_eq!(
+		book.waiting("rent", "2027-01-31"),
+		dates(&[("2027-01-01", 150_000)])
+	);
+}
+
+#[test]
+fn a_settled_short_paycheck_stays_settled_until_its_row_goes() {
+	let mut book = Book::new("2027-01-15");
+	book.add("pay", &bill(about(240_000), monthly("2027-01-15")));
+	let row = book.pay("pay", 150_000, "2027-01-15", ThatsAll);
+	book.run("2027-01-16");
+	book.set_amount(&row, 149_000);
+	assert_eq!(book.left("pay", "2027-01-31"), 0);
+	book.delete(&row);
+	assert_eq!(book.left("pay", "2027-01-31"), 240_000);
+}
+
+#[test]
+fn raising_the_bill_leaves_past_dates_paid() {
+	let mut book = rent();
+	book.pay("rent", -150_000, "2027-01-01", ThatsAll);
+	book.run("2027-01-02");
+	let raised = bill(exact(-160_000), monthly("2027-01-01"));
+	book.act(|data, today, _| {
+		veritas_session::bills::edit_bill(data, &ScheduleId::new("rent"), &raised, today)
+	})
+	.unwrap();
+	assert_eq!(book.left("rent", "2027-01-31"), 0);
+	assert_eq!(book.left("rent", "2027-02-01"), 160_000);
+}
+
+#[test]
+fn one_dates_own_amount_is_exact_and_posts() {
+	let mut book = Book::new("2027-01-02");
+	let mut power = bill(about(-12_000), monthly("2027-01-10"));
+	power.posts_transaction = true;
+	book.add("power", &power);
+	book.give("power", "2027-02-10", Some(20_000)).unwrap();
+	let own = book.due("power", "2027-02-10")[1];
+	assert_eq!(own.left.unwrap().low, cents(20_000));
+	assert!(!own.left.unwrap().about);
+	book.run("2027-02-10");
+	let amounts: Vec<i64> = book
+		.data()
+		.transactions
+		.values()
+		.map(|row| row.amount.minor())
+		.collect();
+	assert_eq!(amounts.iter().sum::<i64>(), -32_000);
+	assert_eq!(book.left("power", "2027-02-10"), 0);
+}
+
+#[test]
+fn a_date_with_its_own_amount_is_part_paid_below_it() {
+	let mut book = Book::new("2027-01-02");
+	book.add("power", &bill(about(-12_000), monthly("2027-01-10")));
+	book.give("power", "2027-01-10", Some(20_000)).unwrap();
+	book.pay("power", -19_000, "2027-01-02", StillDue);
+	assert_eq!(book.left("power", "2027-01-31"), 1_000);
+	assert_eq!(book.next("power"), "2027-02-10");
+}
+
+#[test]
+fn an_own_amount_goes_with_its_date() {
+	let given = |book: &Book| book.data().bill_occurrences.len();
+	let mut book = Book::new("2027-01-02");
+	book.add("power", &bill(exact(-12_000), monthly("2027-01-10")));
+	book.give("power", "2027-01-10", Some(20_000)).unwrap();
+	book.skip("power").unwrap();
+	assert_eq!(given(&book), 0);
+	assert_eq!(book.left("power", "2027-01-31"), 0);
+	book.undo();
+	assert_eq!(given(&book), 1);
+
+	let moved = bill(exact(-12_000), monthly("2027-01-20"));
+	book.act(|data, today, _| {
+		veritas_session::bills::edit_bill(data, &ScheduleId::new("power"), &moved, today)
+	})
+	.unwrap();
+	assert_eq!(given(&book), 0);
+	book.undo();
+
+	book.give("power", "2027-01-10", None).unwrap();
+	assert_eq!(book.left("power", "2027-01-31"), 12_000);
+	assert!(book.give("power", "2027-01-11", Some(5_000)).is_err());
+	assert!(book.give("power", "2027-01-10", Some(0)).is_err());
+}
+
+#[test]
+fn a_linked_row_with_no_record_never_pays_a_rest() {
+	let mut book = cleaner();
+	book.pay("cleaner", -5_000, "2026-12-24", StillDue);
+	book.act(|data, _, _| {
+		let mut row = data.transactions.values().next().unwrap().clone();
+		row.id = veritas_domain::TransactionId::new("bank");
+		row.amount = cents(-8_000);
+		row.schedule = Some(ScheduleId::new("cleaner"));
+		Ok(vec![veritas_domain::Row::Transaction(row)])
+	})
+	.unwrap();
+	assert_eq!(
+		book.waiting("cleaner", "2026-12-31"),
+		dates(&[("2026-12-03", 3_000), ("2026-12-31", 8_000)])
+	);
+}
+
+#[test]
+fn a_rest_outlives_the_end_of_its_bill() {
+	for paused in [true, false] {
+		let mut book = rent();
+		book.pay("rent", -90_000, "2027-01-01", StillDue);
+		book.act(|data, _, _| {
+			veritas_session::bills::end_bill(data, &ScheduleId::new("rent"), paused)
+		})
+		.unwrap();
+		assert_eq!(
+			book.waiting("rent", "2027-12-31"),
+			dates(&[("2027-01-01", 60_000)])
+		);
+		book.pay("rent", -60_000, "2027-01-01", ThatsAll);
+		assert_eq!(book.left("rent", "2027-12-31"), 0);
+	}
+	let mut once = Book::new("2027-01-01");
+	once.add(
+		"deposit",
+		&bill(exact(-50_000), BillDate::Once(day("2027-01-05"))),
+	);
+	once.pay("deposit", -20_000, "2027-01-01", StillDue);
+	assert!(once.completed("deposit"));
+	assert_eq!(once.left("deposit", "2027-01-31"), 30_000);
+}
+
+#[test]
+fn deleting_a_bill_keeps_what_was_paid() {
+	let mut book = rent();
+	book.pay("rent", -90_000, "2027-01-01", StillDue);
+	book.act(|data, _, _| veritas_session::bills::delete_bill(data, &ScheduleId::new("rent")))
+		.unwrap();
+	assert!(book.data().bill_occurrences.is_empty());
+	assert_eq!(book.paid_in("2027-01"), 90_000);
+	book.undo();
+	assert_eq!(book.left("rent", "2027-01-31"), 60_000);
+}

@@ -4,7 +4,7 @@ use veritas_domain::{
 };
 use veritas_domain::{AccountGroupId, PayeeId, ScheduleId, TransactionId};
 use veritas_domain::{ScenarioEventId, ScenarioId};
-use veritas_rules::RuleBook;
+use veritas_rules::{PayRequest, PostRequest, RuleBook};
 use veritas_session::{
 	SnapshotReason, accounts, bills, categories, goals, identity, payees, scenarios, transactions,
 	writes,
@@ -947,7 +947,8 @@ impl veritas_session::Command for Command {
 				dated_today,
 			} => civil_date(occurrence).is_ok_and(|occurrence| {
 				let id = ScheduleId::new(bill_id.as_str());
-				bills::post_clears_schedule_run(data, &id, occurrence, *dated_today, today)
+				let request = post_request(occurrence, *dated_today);
+				bills::post_clears_schedule_run(data, &id, &request, today)
 			}),
 			Command::PayBill {
 				bill_id,
@@ -958,14 +959,8 @@ impl veritas_session::Command for Command {
 				.and_then(|occurrence| Ok((occurrence, civil_date(date)?)))
 				.is_ok_and(|(occurrence, date)| {
 					let id = ScheduleId::new(bill_id.as_str());
-					bills::pay_clears_schedule_run(
-						data,
-						&id,
-						occurrence,
-						money(*amount),
-						date,
-						today,
-					)
+					let request = PayRequest::in_full(occurrence, money(*amount), date);
+					bills::pay_clears_schedule_run(data, &id, &request, today)
 				}),
 			_ => false,
 		}
@@ -1304,9 +1299,7 @@ impl veritas_session::Command for Command {
 			} => bills::pay_bill(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
-				civil_date(occurrence)?,
-				money(*amount),
-				civil_date(date)?,
+				&PayRequest::in_full(civil_date(occurrence)?, money(*amount), civil_date(date)?),
 				sheet.today(),
 				now_ms(),
 			),
@@ -1317,8 +1310,7 @@ impl veritas_session::Command for Command {
 			} => bills::post_bill_now(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
-				civil_date(occurrence)?,
-				*dated_today,
+				&post_request(civil_date(occurrence)?, *dated_today),
 				sheet.today(),
 				now_ms(),
 			),
@@ -1423,6 +1415,14 @@ fn learn(
 	let after = writes::applied(data, &rows);
 	rows.extend(transactions::learn_categories(&after, &saved, today)?);
 	Ok(rows)
+}
+
+fn post_request(occurrence: CivilDate, dated_today: bool) -> PostRequest {
+	PostRequest {
+		occurrence,
+		showed: None,
+		dated_today,
+	}
 }
 
 fn date(text: &Option<String>) -> Result<Option<CivilDate>, CoreError> {
@@ -1789,7 +1789,7 @@ impl Command {
 				bills::delete_bill(data, &ScheduleId::new(bill_id.as_str()))
 			}
 			Command::SkipBill { bill_id } => {
-				bills::skip_bill(data, &ScheduleId::new(bill_id.as_str()))
+				bills::skip_bill(data, &ScheduleId::new(bill_id.as_str()), None)
 			}
 			Command::CreateRule { draft } => rules::create(data, draft),
 			Command::EditRule { rule_id, draft } => rules::edit(data, rule_id, draft),

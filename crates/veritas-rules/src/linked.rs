@@ -4,15 +4,19 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, LiveRows, Money, ScheduleId, Transaction,
+	AccountId, BillPayment, BudgetData, CivilDate, CoreError, LiveRows, Money, ScheduleId,
+	Transaction,
 };
 
-/// Every transaction that isn't deleted and is linked to a schedule, in id
-/// order. A page of bills builds one and asks it about each of them, instead
+use crate::bills_page::owner;
+
+/// Every transaction that isn't deleted and is linked to a schedule, or
+/// recorded as paying one, in id order. A page of bills builds one and asks it about each of them, instead
 /// of reading every transaction again for each bill.
 pub struct LinkedRows<'a> {
 	rows: Vec<&'a Transaction>,
 	by_schedule: BTreeMap<&'a ScheduleId, Vec<&'a Transaction>>,
+	payments: BTreeMap<&'a ScheduleId, Vec<&'a BillPayment>>,
 	live: Live<'a>,
 }
 
@@ -28,26 +32,31 @@ impl<'a> LinkedRows<'a> {
 		let rows = budget
 			.transactions
 			.values()
-			.filter(|row| !row.tombstone && row.schedule.is_some())
+			.filter(|row| !row.tombstone && (row.schedule.is_some() || recorded(budget, row)))
 			.collect();
-		Self::grouped(rows, Live::WhenAsked(budget, OnceLock::new()))
+		Self::grouped(budget, rows, Live::WhenAsked(budget, OnceLock::new()))
 	}
 
 	/// The same as [`Self::new`], from rows already read.
 	pub fn among(live: &'a LiveRows<'a>) -> Self {
-		Self::grouped(live.linked().to_vec(), Live::Shared(live))
+		Self::grouped(live.budget(), live.linked().to_vec(), Live::Shared(live))
 	}
 
-	fn grouped(rows: Vec<&'a Transaction>, live: Live<'a>) -> Self {
+	fn grouped(budget: &'a BudgetData, rows: Vec<&'a Transaction>, live: Live<'a>) -> Self {
 		let mut by_schedule: BTreeMap<_, Vec<_>> = BTreeMap::new();
 		for row in &rows {
-			if let Some(schedule) = &row.schedule {
+			if let Some(schedule) = owner(budget, row) {
 				by_schedule.entry(schedule).or_default().push(*row);
 			}
+		}
+		let mut payments: BTreeMap<_, Vec<_>> = BTreeMap::new();
+		for payment in budget.bill_payments.values() {
+			payments.entry(&payment.bill).or_default().push(payment);
 		}
 		LinkedRows {
 			rows,
 			by_schedule,
+			payments,
 			live,
 		}
 	}
@@ -67,9 +76,17 @@ impl<'a> LinkedRows<'a> {
 		&self.rows
 	}
 
+	pub(crate) fn payments(&self, id: &ScheduleId) -> &[&'a BillPayment] {
+		self.payments.get(id).map_or(&[], Vec::as_slice)
+	}
+
 	pub(crate) fn of(&self, id: &ScheduleId) -> &[&'a Transaction] {
 		self.by_schedule.get(id).map_or(&[], Vec::as_slice)
 	}
+}
+
+fn recorded(budget: &BudgetData, row: &Transaction) -> bool {
+	!budget.bill_payments.is_empty() && budget.bill_payments.contains_key(&row.id)
 }
 
 #[cfg(test)]

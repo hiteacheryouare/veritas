@@ -320,12 +320,14 @@ impl<S: Store> CommandBus<S> {
 				veritas_rules::actual_loads(rule)?;
 			}
 		}
+		let watched = crate::bills::watch(&self.data, &rows);
 		let commit = transact_then(
 			&mut self.data,
 			&mut self.store,
 			rows.into_iter().map(Intent::Put),
 			|data, changes| {
-				let follow_rows = follow(data, &ChangeSet::of(changes))?;
+				let mut follow_rows = crate::bills::reopened(data, &watched);
+				follow_rows.extend(follow(data, &ChangeSet::of(changes))?);
 				Ok(follow_rows.into_iter().map(Intent::Put).collect())
 			},
 		)?;

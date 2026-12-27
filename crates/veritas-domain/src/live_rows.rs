@@ -52,7 +52,9 @@ impl<'a> LiveRows<'a> {
 			}
 			any = true;
 			let date = transaction.date.naive();
-			if transaction.schedule.is_some() || budget.bill_payments.contains_key(&transaction.id)
+			if transaction.schedule.is_some()
+				|| (!budget.bill_payments.is_empty()
+					&& budget.bill_payments.contains_key(&transaction.id))
 			{
 				linked.push(transaction);
 			}

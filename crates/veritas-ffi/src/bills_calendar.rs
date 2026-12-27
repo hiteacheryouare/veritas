@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use veritas_domain::{BudgetData, CivilDate, CoreError, Money, ScheduleId, YearMonth};
-use veritas_rules::{Direction, LinkedRows};
+use veritas_rules::{Direction, DueDate, LinkedRows};
 use veritas_session::filing::filing;
 
 use crate::FfiError;
@@ -118,16 +118,17 @@ pub(crate) fn calendar(
 		let id = &schedule.id;
 		let paused =
 			schedule.completed && data.schedule_meta.get(id).is_some_and(|meta| meta.paused);
-		let dates = if paused {
+		let in_month = |date: &CivilDate| (start..=end).contains(date);
+		let mut resting = if paused {
 			veritas_rules::paused_dates(data, &linked, id, end, today)
 		} else {
-			veritas_rules::unpaid_dates(data, &linked, id, end, today)?
+			Vec::new()
 		};
-		let dates: Vec<_> = dates
-			.into_iter()
-			.filter(|date| (start..=end).contains(date))
-			.collect();
-		if dates.is_empty() {
+		resting.retain(in_month);
+		let mut dates = veritas_rules::due_dates(data, &linked, id, end, today)?;
+		dates.retain(|due| in_month(&due.date));
+		resting.retain(|date| dates.iter().all(|due| due.date != *date));
+		if dates.is_empty() && resting.is_empty() {
 			continue;
 		}
 		let bill = summary(data, &linked, id, today)?;
@@ -151,12 +152,16 @@ pub(crate) fn calendar(
 			entered_ahead: false,
 			deleted: false,
 		};
-		for date in dates {
+		for date in resting {
+			days.entry(date).or_default().entries.push(entry.clone());
+		}
+		for DueDate {
+			date, left: range, ..
+		} in dates
+		{
 			let day = days.entry(date).or_default();
-			if paused {
-				day.entries.push(entry.clone());
-				continue;
-			}
+			let mut one = Sum::default();
+			one.add(id, range)?;
 			match direction {
 				Direction::Out => day.to_pay.add(id, range)?,
 				Direction::In if date >= today => day.coming_in.add(id, range)?,
@@ -168,6 +173,7 @@ pub(crate) fn calendar(
 					std::cmp::Ordering::Equal => CalendarState::Due,
 					std::cmp::Ordering::Greater => CalendarState::Upcoming,
 				},
+				amount: one.figure()?,
 				..entry.clone()
 			});
 		}

@@ -9,6 +9,7 @@ mod existing;
 mod js;
 mod jsontext;
 mod jsregex;
+mod ledger;
 mod linked;
 mod posting;
 mod recur;
@@ -37,11 +38,15 @@ pub use condition::{
 };
 pub use existing::{RuleActions, matching};
 pub use jsregex::{JsPattern, Unreadable};
+pub use ledger::{
+	DueDate, Ledger, Payment, Rest, Share, Terms, due_dates, reopened, stale_amounts, usual_terms,
+};
 pub use linked::LinkedRows;
 pub use posting::{
-	LeftBill, LeftBy, NextDateWrite, Posting, SchedulePlan, ScheduleWrite, advance_schedules,
-	bill_dates, bill_status, can_skip, complete, counts_as_paid, has_run_out, is_one_time,
-	last_paid, pay, post_now, restart, schedule_parts, skip,
+	LeftBill, LeftBy, NextDateWrite, PayRequest, PostRequest, Posting, SchedulePlan, ScheduleWrite,
+	advance_schedules, bill_dates, bill_status, can_skip, complete, counts_as_paid, first_rest,
+	has_run_out, is_one_time, last_paid, let_rest_go, pay, pay_preview, post_now, restart,
+	schedule_parts, set_date_amount, skip,
 };
 pub use recur::{Frequency, RecurError, Recurrence, WeekendSolveMode};
 pub use rule::{Item, ParsedRule, RuleSupport};
