@@ -299,7 +299,7 @@ public enum WalletFormWords {
 		"\(name) still has \(amount) on it. Spend it or move it first, or update the balance to 0 if the card is empty."
 	}
 	public static func putAwayShort(_ name: String, amount: String) -> String {
-		"\(name) is \(amount) short. Record the other money that paid for it first, or, if the shortfall is a mistake, update the balance to 0."
+		"\(name) is \(amount) short. If you paid part of a purchase another way, take that part off the card's purchase and record it on the account that paid it. If a load isn't recorded yet, add it. Otherwise, update the balance to 0."
 	}
 	public static func alsoErase(number: Bool, pin: Bool) -> String {
 		switch (number, pin) {
@@ -309,9 +309,9 @@ public enum WalletFormWords {
 		}
 	}
 
-	public static let usedAll = "You used all of it."
+	public static let usedAll = "This card is empty."
 	/// On the Wallet's page, where there are other cards.
-	public static func usedAll(_ card: String) -> String { "You used all of \(card)." }
+	public static func usedAll(_ card: String) -> String { "\(card) is empty." }
 
 	// MARK: A card that left the Wallet
 

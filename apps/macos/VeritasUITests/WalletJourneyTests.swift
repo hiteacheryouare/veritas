@@ -23,7 +23,7 @@ final class WalletJourneyTests: XCTestCase {
 		sheet.buttons["cardMoney.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 
-		XCTAssertTrue(app.staticTexts["You used all of Corner Coffee."].waitForExistence(timeout: 10), "the notice comes after the lamp")
+		XCTAssertTrue(app.staticTexts["Corner Coffee is empty."].waitForExistence(timeout: 10), "the notice comes after the lamp")
 		attachScreenshot(of: app, named: "wallet-used-up")
 		app.buttons["wallet.usedUp.putAway"].click()
 		let confirm = app.buttons["card.putAway.confirm"]
