@@ -5,7 +5,7 @@
 ## Changelog
 
 <!-- v82 begin (round 4 chunk G: exports, ws/export-r4). Built on v77. v78 to v81 belong to other round 4 branches. -->
-- **v82:** Additive. New `Session.actualExportReview(hasStatementPages:) throws -> [String]` (docs/export-audit.md EXA-13): the lines to show before the save panel of an Actual export, or none. They say what's in the file but Actual doesn't show, what Actual reads another way, what goes along to whoever gets the file, with counts, and, when `hasStatementPages`, what stays on this Mac. The app passes whether it keeps statement pages for the budget, because the core can't see them. `ExportedFile.losses` for CSV, YNAB and OFX name what the budget has that the format leaves out (`docs/export-audit.md` 6.2, XL13), so a CSV of a budget with none of it has no losses. `budget.csv` ends with a `category_id` column, and `categories.csv` with `is_income`.
+- **v82:** New `Session.actualExportReview(hasStatementPages:) throws -> [String]` (docs/export-audit.md EXA-13): the lines to show before the save panel of an Actual export, or none. They say what's in the file but Actual doesn't show, what Actual reads another way, what goes along to whoever gets the file, with counts, and, when `hasStatementPages`, what stays on this Mac. The app passes whether it keeps statement pages for the budget, because the core can't see them. `ExportedFile.losses` for CSV, YNAB and OFX name what the budget has that the format leaves out (`docs/export-audit.md` 6.2, XL13), so a CSV of a budget with none of it has no losses. `budget.csv` ends with a `category_id` column, and `categories.csv` with `is_income`. Breaking: `exportCsv(today:cancel:)` takes the app's local date, as `exportYnabCsv` does, because where a schedule is filed by default can depend on a balance.
 <!-- v82 end -->
 <!-- v79 begin (budget, accounts and closing an envelope, ws/budget-r4). Built on v76. -->
 - **v79:**
@@ -612,7 +612,7 @@ docs/finance/migration.md is the spec of record for every rule below.
 | `Session.create_ynab_budget(name, directory, request, cancel)` | `Session.createYnabBudget(name:directory:request:cancel:) async throws` | v49, YNAB-D10. A new budget from the export, in one undo step. A blocker or a refused file is `Invalid` and no folder is made. v51: also writes `migration.offered = 0` outside undo (MIG-1.1). |
 | `ynab_transfer_pairs()` | `ynabTransferPairs() throws -> [CsvTransferPair]` | v49, YNAB-7.4. Transfer legs the import couldn't pair that now have exactly one partner. `Command.makeTransfers` links the ones the user ticks. |
 | `can_make_transfer(transaction_ids)` | `canMakeTransfer(transactionIds:) throws -> Bool` | v45, IMP-12. Whether `Command.makeTransfer` accepts these rows. |
-| `export_json(cancel)`, `export_csv(cancel)` | `exportJson(cancel:)`, `exportCsv(cancel:) async throws -> ExportedFile` | v45, D86. The whole budget as `veritas.export/1` (docs/schemas/export-1.md), or as CSV files in a zip with a README that defines the columns. |
+| `export_json(cancel)`, `export_csv(today, cancel)` | `exportJson(cancel:)`, `exportCsv(today:cancel:) async throws -> ExportedFile` | v45, D86 (`today` v82). The whole budget as `veritas.export/1` (docs/schemas/export-1.md), or as CSV files in a zip with a README that defines the columns. |
 | `export_ynab_csv(today, cancel)`, `export_ofx(now, cancel)` | `exportYnabCsv(today:cancel:)`, `exportOfx(now:cancel:) async throws -> ExportedFile` | v50, D86 phase 5. The YNAB-compatible CSV zip and OFX 2.2 XML. See the v50 entry. |
 
 ## Change events

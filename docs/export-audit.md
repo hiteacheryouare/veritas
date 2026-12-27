@@ -198,8 +198,8 @@ How to read it. **In Actual**: can someone see it there? **Direct**: does it sur
 | Schedule, amount, repeat, next date, auto-post | `schedules`, its rule, `schedules_next_date`, `schedules_json_paths` | `va/write.rs:854`, `:939`, `:967` | Yes | Yes | Yes | No | No | No | Name bills in the YNAB and OFX lists |
 | Rules | `rules` | `va/write.rs:838` | Yes | Yes | Yes | No | No | No | Same |
 | Display name: `bills.display_name` | `schedules.name`, when empty | `veritas_schedule_meta` only (`va/write.rs:1015`) | **"None"** | Yes* | Yes | No | No | No | **Fill the empty name.** Section 7.3. Ryan decides |
-| Icon, picture (`ws/bills-r4`) | None | Same table | No | Yes* | Yes | No | No | No | List only, saying pictures are in the file |
-| Filed as a bill, paycheck or scheduled transaction: `filed_as` (`ws/bills-r4`) | None | Same table | No | Yes* | Yes | No | No | No | List only |
+| Icon, picture | None | Same table | No | Yes* | Yes | No | No | No | List only, saying pictures are in the file |
+| Filed as a bill, paycheck or scheduled transaction: `filed_as` | None | Same table | No | Yes* | Yes | No | No | No | List only |
 | Paused, as opposed to ended: `bills.paused` | `completed` for both | Same table | As completed | Yes* | Restarted in Actual: reads as live (`crates/veritas-ffi/src/bills.rs:565`), but `paused` stays set | No | No | No | Clear `paused` when Actual says it's live, so ending it there later doesn't read as paused |
 
 ### 5.7 Reports
@@ -249,9 +249,9 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 **In the file, but Actual doesn't show it** (`LossKind::NotShownInActual`), with everything there:
 
-> Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
+> Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
 
-The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. Veritas report cards and how a bill is filed join this list when `ws/reports-r4` and `ws/bills-r4` merge.
+The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when some bill, paycheck or scheduled transaction is filed anywhere but its default place (`docs/finance/bills.md` BL-7). Veritas report cards join this list when `ws/reports-r4` merges.
 
 When note lines are built (4.3), goal dates, loan details and tax buckets move out of that sentence and into one about the note line. Draft:
 
@@ -265,11 +265,15 @@ It names only the kinds some envelope has. Actual counts what leaves the budget 
 
 > Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.
 
+> When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.
+
+That one is for a transfer BL-6 rule 11 skips. It has a form for each account alone: "When a transfer that posts by itself comes due and the account on its other side is closed, we skip it, but Actual adds both sides, one of them in the closed account." and "When a transfer that posts by itself comes due and the account on its other side is deleted, we skip it, but Actual adds only one side, so money leaves or enters an account with nothing on the other side."
+
 **In the file, and worth knowing before you share it** (`GoesAlong`):
 
 > Anyone you give this file to also gets {n} suggestions from your AI app, {n} pictures you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.
 
-Each count has a singular: "1 suggestion from your AI app", "1 picture you uploaded". The Revert Upgrade item shows only while Revert is offered for something, so not when every upgraded item left is a closed goal (`can_revert`, `migration/revert.rs`).
+Pictures are those of accounts and of bills. Each count has a singular: "1 suggestion from your AI app", "1 picture you uploaded". The Revert Upgrade item shows only while Revert is offered for something, so not when every upgraded item left is a closed goal (`can_revert`, `migration/revert.rs`).
 
 **Not in the file** (`StaysOnThisMac`), only when the app keeps statement pages for the budget:
 
@@ -287,7 +291,9 @@ Built in `vp/contents.rs`. CSV, YNAB and OFX each get one line (`LossKind::LeftO
 
 On a tracking budget the carryover flag carries the whole balance, positive or negative, so the CSV line says "which envelopes roll over their balance" there instead of "which envelopes roll over overspending". In an envelope budget, an income envelope with the flag holds its income for next month automatically (`lc/server/budget/envelope.ts:162-180`), so it counts as "money held for next month", not as rolling over. When one sentence has nothing in it, it's dropped and the other starts the line. With everything there, the CSV line is:
 
-> A CSV export leaves out rules, bills and paychecks, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't.
+> A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't.
+
+Bills, paychecks and scheduled transactions follow the filing of BL-7, so the list uses the names of the pages they're on.
 
 With one thing: "A CSV export leaves out rules. An Actual export doesn't."
 
@@ -419,7 +425,7 @@ What doesn't, as whole trips: goals with every column set, loan parts, tax tags,
 3. Read section 12 of this file. A line in 12.1 and 12.2 is `` - `table`: `column`, `column` → answer ``. In 12.3 the names are setting ids.
 4. Fail on a column with no line, naming it: "`veritas_goal.photo` isn't in docs/export-audit.md. Say what happens to it on export." Fail on a line with no column unless it says `(to add)`, on a stored column still marked `(to add)`, and on a column listed twice.
 
-Section 12 already has the columns from `ws/bills-r4` (schema 8) and `ws/reports-r4` (schema 9), marked `(to add)`. Take the mark off once each is merged.
+Section 12 already has the columns from `ws/reports-r4` (schema 9), marked `(to add)`. Take the mark off once it's merged.
 
 It needs no new dependency. Settings kept by the Swift app can't be reached from Rust. A small Swift test can hold the list in 12.4 against the keys the app declares.
 
@@ -509,8 +515,8 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_schedule_meta`: `paused` → comes back. Actual shows it as completed. List says so. Cleared when Actual says live (4.2)
 - `veritas_schedule_meta`: `display_name` → comes back. Fills an empty name in Actual (7.3)
 - `veritas_schedule_meta`: `icon` → comes back. Not shown in Actual. List only
-- `veritas_schedule_meta`: `image` (to add) → `ws/bills-r4`. Comes back. Not shown in Actual. List says pictures are in the file
-- `veritas_schedule_meta`: `filed_as` (to add) → `ws/bills-r4`. Comes back. Not shown in Actual. List only
+- `veritas_schedule_meta`: `image` → comes back. Not shown in Actual. List says pictures are in the file
+- `veritas_schedule_meta`: `filed_as` → comes back. Not shown in Actual. List only
 - `veritas_tax_tag`: `tag`, `bucket` → comes back unless the tag is renamed in Actual. Not shown in Actual. List only. Add `tag_id` (EXA-7)
 - `veritas_transaction_meta`: `transaction_id` → key
 - `veritas_transaction_meta`: `adjustment` → comes back. Actual shows its own note
@@ -531,7 +537,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `ai_proposals`: `id`, `source`, `received_at`, `text` → `veritas_ai_proposal`
 - `asset_valuations`: `id`, `account_id`, `date`, `value`, `source`, `note`, `needs_review`, `previous_value`, `release`, `created_at` → `veritas_asset_valuation`
 - `bills`: `schedule_id`, `paused`, `display_name`, `icon` → `veritas_schedule_meta`
-- `bills`: `image`, `filed_as` (to add) → `ws/bills-r4`. `veritas_schedule_meta`
+- `bills`: `image`, `filed_as` → `veritas_schedule_meta`
 - `budget`: `id`, `budget_type`, `number_format`, `hide_fraction`, `hide_fraction_pref`, `currency_code`, `symbol_position`, `symbol_space` → Actual's `preferences`
 - `budget_cells`: `month`, `category_id`, `budgeted`, `carryover`, `goal`, `long_goal` → Actual's `zero_budgets` or `reflect_budgets`
 - `categories`: `id`, `name`, `group_id`, `is_income`, `hidden`, `sort_order`, `tombstone` → Actual's `categories`
@@ -586,8 +592,8 @@ Not in the `.veritas` file, and not in any export.
 - About one budget, to move into the file (7.1) → `statementPackets`, `sidebarPins`
 - About one budget, staying here → `collapsedBudgetGroups`, `registerColumnWidths`, `backupFolderBookmarks`, `backupSchedules`, `snapshotRetentions`, `setupPendingBudgets`, `dismissedNotices`, `ai.bridge.<budget id>.on`, `ai.bridge.<budget id>.choices`
 - To Actual when it has none (5.10) → `dates.format`, `dates.weekStart`
-- Whole app → `backupFolderBookmark`, `recentDocuments`, `dates.fiscalYearStart`, `sidebar.order`, `sidebar.hidden`, `sidebar.startScreen`, `budget.defaultMonth`, `budget.lastViewedMonth`, `budget.monthCount`, `budget.showsSpent`, `budget.showsBars`, `budget.showsHidden`, `budget.dense`, `budget.groupsStartCollapsed`, `bills.showDetails`, `billsEndedExpanded`, `nudges.billReminders`, `nudges.billReminderDays`, `celebrate.goalReached`, `celebrate.monthCovered`, `celebrateToBudgetZero`, `seasonal.*`, `experienceLevel`, `details.*`, `appearance`, `accent`, `accentCustom`, `appIcon`, `onboardingSeen`, `tourFinished`, `LaunchSplashDrawnOn`
-- On branches → `bills.recentEmoji` (`ws/bills-r4`, whole app), `reports.lastTab` (`ws/reports-r4`, whole app)
+- Whole app → `backupFolderBookmark`, `recentDocuments`, `dates.fiscalYearStart`, `sidebar.order`, `sidebar.hidden`, `sidebar.startScreen`, `budget.defaultMonth`, `budget.lastViewedMonth`, `budget.monthCount`, `budget.showsSpent`, `budget.showsBars`, `budget.showsHidden`, `budget.dense`, `budget.groupsStartCollapsed`, `bills.showDetails`, `billsEndedExpanded`, `nudges.billReminders`, `nudges.billReminderDays`, `celebrate.goalReached`, `celebrate.monthCovered`, `celebrateToBudgetZero`, `seasonal.*`, `experienceLevel`, `details.*`, `appearance`, `accent`, `accentCustom`, `appIcon`, `onboardingSeen`, `tourFinished`, `LaunchSplashDrawnOn`, `bills.recentEmoji`
+- On branches → `reports.lastTab` (`ws/reports-r4`, whole app)
 
 All of these except the whole app's are kept under the budget's file path. Once a budget is removed from this Mac they wait under its id until its file is opened again. While they move, they're all in `budgetSettingsMoveUnderWay` too, so a crash can't split them.
 
