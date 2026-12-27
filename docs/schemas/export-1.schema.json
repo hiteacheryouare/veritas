@@ -824,6 +824,16 @@
                   "fees"
                 ]
               },
+              "loan": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "tombstone": {
                 "type": "boolean"
               }

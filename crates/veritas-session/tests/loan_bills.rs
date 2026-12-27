@@ -1378,6 +1378,61 @@ fn a_bill_keeps_its_interest_until_a_bigger_one_takes_over() {
 }
 
 #[test]
+fn an_extra_bill_never_hides_the_main_bills_escrow_or_takes_its_interest() {
+	let extra = |book: &mut Book, start: &str| {
+		let mut of = to_home(20_000, start);
+		of.name = Some("extra".to_owned());
+		book.add("extra", &of);
+	};
+	let mut book = home();
+	extra(&mut book, "2026-12-20");
+	book.run("2026-12-20");
+	book.run("2027-01-01");
+	let january = book.posted("home", "2027-01-01").expect("it posts");
+	assert_eq!(book.lines(&january), split(112_425, 45_000, 46_575));
+
+	let mut book = home();
+	let lump = Bill {
+		name: Some("lump".to_owned()),
+		date: BillDate::Once(day("2026-12-20")),
+		..to_home(20_000, "2026-12-20")
+	};
+	book.add("lump", &lump);
+	book.run("2026-12-20");
+	book.run("2026-12-24");
+	assert!(book.completed("lump"));
+	book.run("2027-01-01");
+	let january = book.posted("home", "2027-01-01").expect("it posts");
+	assert_eq!(
+		book.lines(&january),
+		split(112_425, 45_000, 46_575),
+		"nor does a one-time extra that is over"
+	);
+
+	let mut book = Book::with("2026-12-02", |data| {
+		add_loan(data, "home", OWED + 46_500, mortgage(Some(450)));
+	});
+	record(&mut book, "2026-12-01", 204_000, 112_500, 45_000);
+	book.add("old", &ending(204_000, "2027-01-01", "2027-02-01"));
+	book.add("new", &to_home(209_000, "2027-03-01"));
+	extra(&mut book, "2027-01-15");
+	for today in ["2027-01-01", "2027-01-15", "2027-02-01", "2027-02-15"] {
+		book.run(today);
+	}
+	let february = book.posted("old", "2027-02-01").expect("it posts");
+	assert_eq!(book.lines(&february), split(112_251, 45_000, 46_749));
+	book.run("2027-03-01");
+	assert_eq!(book.posted("new", "2027-03-01"), None);
+	assert_eq!(
+		book.wait("new"),
+		Some(Wait::Amount {
+			last: cents(204_000),
+			now: cents(209_000)
+		})
+	);
+}
+
+#[test]
 fn part_of_a_date_leaves_the_rest_due_on_a_loan_that_never_owed_anything() {
 	let mut book = Book::with("2026-12-02", |data| {
 		add_loan(

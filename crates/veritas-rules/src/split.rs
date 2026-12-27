@@ -18,7 +18,7 @@ use crate::condition::DateValue;
 use crate::ledger::{Ledger, Terms, due_dates, usual_terms};
 use crate::lines::{BillLine, Division, bill_lines};
 use crate::linked::LinkedRows;
-use crate::posting::{bill_dates, facts, is_one_time, schedule_parts};
+use crate::posting::{facts, is_one_time, schedule_parts};
 use crate::schedule::{before_weekend_move, next_date_after};
 
 /// `round_half_up(base x rate_e8 / 1200000000)` (interest.md INT-4.2), as
@@ -307,11 +307,14 @@ impl PayingBill {
 			&& self.runs.1.is_none_or(|last| last >= month)
 	}
 
-	/// Whether it starts after `month` and `other` is still running by then.
+	/// Whether it starts in the two months after `month` and `other` is still
+	/// running by then.
 	fn joins(&self, other: &PayingBill, month: YearMonth) -> bool {
-		self.runs
-			.0
-			.is_some_and(|first| first > month && other.runs.1.is_none_or(|last| last >= first))
+		self.runs.0.is_some_and(|first| {
+			first > month
+				&& month.offset(2).is_ok_and(|soon| first <= soon)
+				&& other.runs.1.is_none_or(|last| last >= first)
+		})
 	}
 }
 
@@ -619,7 +622,8 @@ impl LoanBook {
 				continue;
 			}
 			let repeats = is_one_time(budget, id) != Some(true);
-			let yearly = i128::from(each.minor()) * most_a_year(budget, id, self.today)?;
+			let every = facts(schedule, budget).and_then(|facts| facts.date);
+			let yearly = i128::from(each.minor()) * times_a_year(every.as_ref());
 			self.bills.push(PayingBill {
 				id: id.clone(),
 				repeats,
@@ -682,8 +686,8 @@ impl LoanBook {
 
 	/// LN-3: only the bill paying the loan the most takes a month's interest. A
 	/// one-time payment only does when nothing repeats. One that ended before
-	/// the month is out of it, and so is one still to start, unless this bill
-	/// will run beside it and never paid any interest.
+	/// the month is out of it, and so is one still to start, unless it starts
+	/// soon and this bill will run beside it and never paid any interest.
 	fn takes_interest(&self, bill: &ScheduleId, month: YearMonth) -> bool {
 		let Some(own) = self.bills.iter().find(|paying| paying.id == *bill) else {
 			return true;
@@ -900,17 +904,32 @@ impl LoanBook {
 			return None;
 		}
 		let whole = |paid: &&Paid| paid.row.is_some() && paid.settled && paid.dates.len() < 2;
-		let any = self.payments.iter().rev().filter(whole).find(usable)?;
-		let with_it: Vec<&Paid> = self
+		let with = |any: &Paid| {
+			let rows: Vec<&Paid> =
+				self.payments
+					.iter()
+					.filter(whole)
+					.filter(|paid| {
+						paid.row == any.row
+							|| (!any.dates.is_empty()
+								&& paid.bill == any.bill && paid.dates == any.dates)
+					})
+					.collect();
+			read(&rows)
+		};
+		// Extra principal says nothing about what the main payment is made of.
+		let tells = |of: &Pattern| {
+			(!self.mortgage || of.escrow > Money::ZERO)
+				&& (self.rate_e8.is_some() || of.interest > Money::ZERO)
+		};
+		let latest = self
 			.payments
 			.iter()
+			.rev()
 			.filter(whole)
-			.filter(|paid| {
-				paid.row == any.row
-					|| (!any.dates.is_empty() && paid.bill == any.bill && paid.dates == any.dates)
-			})
-			.collect();
-		let latest = read(&with_it);
+			.filter(usable)
+			.map(with)
+			.find(tells)?;
 		Some(Patterns {
 			usual: latest,
 			latest,
@@ -964,25 +983,14 @@ fn month_end(date: CivilDate) -> CivilDate {
 		.map_or(date, CivilDate::from)
 }
 
-/// The more of a bill's dates in the year before `today` and in the year
-/// after, so neither a new bill nor one about to end looks smaller than it is.
-fn most_a_year(budget: &BudgetData, id: &ScheduleId, today: CivilDate) -> Result<i128, CoreError> {
-	let days = |days: i64| {
-		today
-			.naive()
-			.checked_add_signed(chrono::Duration::days(days))
-			.map(CivilDate::from)
-			.ok_or(CoreError::Overflow)
+/// How many times a year a bill comes, whatever is left of it, so neither a new
+/// bill nor one about to end looks smaller than it is.
+fn times_a_year(every: Option<&DateValue>) -> i128 {
+	let times = match every {
+		Some(DateValue::Recur(recurrence)) => recurrence.a_year().unwrap_or(1),
+		_ => 1,
 	};
-	let within = |from: CivilDate, to: CivilDate| {
-		bill_dates(budget, id, from, to)
-			.unwrap_or_default()
-			.into_iter()
-			.filter(|date| (from..=to).contains(date))
-			.count()
-	};
-	let most = within(days(-365)?, days(-1)?).max(within(today, days(364)?));
-	Ok(i128::try_from(most.max(1)).unwrap_or(1))
+	i128::try_from(times.max(1)).unwrap_or(1)
 }
 
 /// The money one row puts toward a bill's dates.
