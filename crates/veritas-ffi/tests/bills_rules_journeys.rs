@@ -115,7 +115,12 @@ fn reopen(scratch: &Scratch, name: &str) -> Arc<Session> {
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(text(zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 /// The day the shell last read the budget as of, which commands plan against.

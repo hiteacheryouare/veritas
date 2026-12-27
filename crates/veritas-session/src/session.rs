@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -24,10 +25,12 @@ use crate::bus::{
 };
 use crate::cancel::CancelToken;
 use crate::classification::{ClassificationCache, ClassificationWhenAsked};
+use crate::from_actual::ActualEdit;
 use crate::fsio::{
 	io_error, reserve_partial, sweep_stale_folders, sweep_stale_partials, sync_dir, sync_folder,
 };
 use crate::lock::{Access, WriterLock, acquire};
+use crate::native::ActualExportChoices;
 use crate::overview::{Overview, account_groups};
 use crate::retention::RetentionPolicy;
 use crate::sheet::SheetCache;
@@ -79,15 +82,30 @@ pub trait Backend: Store + Sized {
 		snapshot: Option<&Path>,
 		metadata: &Path,
 		to: &Path,
+		choices: &ActualExportChoices,
 	) -> Result<ExportOutcome, CoreError>;
+	/// The Actual file the budget came from, as a zip, for a JSON export.
+	fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
+		Ok(None)
+	}
+	/// The notes whose `Veritas:` line the person edited or deleted in Actual,
+	/// so an export leaves them alone.
+	fn declined_note_lines(&self) -> Result<BTreeSet<String>, CoreError> {
+		Ok(BTreeSet::new())
+	}
 	/// Builds a complete new budget (db.sqlite and metadata.json) in `dir`,
 	/// which exists and is empty. The session builds in a hidden folder and
 	/// renames it into place, so this needn't be atomic itself.
 	fn create(dir: &Path, budget: &NewBudget, today: CivilDate) -> Result<(), CoreError>;
 	/// Builds a budget from an Actual export in `dir`, which doesn't exist
 	/// yet, the same way. The zip is only read. A copy SQLite finds damaged
-	/// is `AuditFailed`.
-	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate) -> Result<(), CoreError>;
+	/// is `AuditFailed`. Returns what was changed in Actual to facts only
+	/// Veritas stores, and is now applied.
+	fn import_actual_zip(
+		zip: &Path,
+		dir: &Path,
+		today: CivilDate,
+	) -> Result<Vec<ActualEdit>, CoreError>;
 	/// Replays what a killed writer left in the journal, without switching the
 	/// file's journal mode. Only called while holding the writer lock.
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError>;
@@ -182,6 +200,7 @@ pub struct Session<B: Backend> {
 	/// The local date the shell last read the budget as of. It decides the
 	/// months the envelope sheet covers.
 	today: CivilDate,
+	actual_edits: Vec<ActualEdit>,
 }
 
 impl<B: Backend> Session<B> {
@@ -242,6 +261,7 @@ impl<B: Backend> Session<B> {
 			register: None,
 			classification: ClassificationCache::default(),
 			today,
+			actual_edits: Vec::new(),
 		})
 	}
 
@@ -324,10 +344,13 @@ impl<B: Backend> Session<B> {
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
 		let today = options.today();
+		let mut edits = Vec::new();
 		build_aside(budget_dir, "importing", cancel, |inner| {
-			B::import_actual_zip(zip, inner, today)
+			edits = B::import_actual_zip(zip, inner, today)?;
+			Ok(())
 		})?;
 		let mut session = Session::open_unchecked(budget_dir, options)?;
+		session.actual_edits = edits;
 		// R-REL-3: the budget as it arrived from Actual, before any edit. The
 		// open check starts after it, so the open snapshot is always newer and
 		// retention never counts it as replaced by this one.
@@ -347,6 +370,20 @@ impl<B: Backend> Session<B> {
 		}
 		session.start_open_check();
 		Ok(session)
+	}
+
+	/// What Actual changed in the file this session imported (EXP-6). Empty
+	/// for a budget that was only opened.
+	pub fn actual_edits(&self) -> &[ActualEdit] {
+		&self.actual_edits
+	}
+
+	pub fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
+		self.bus()?.store().actual_origin()
+	}
+
+	pub fn declined_note_lines(&self) -> Result<BTreeSet<String>, CoreError> {
+		self.bus()?.store().declined_note_lines()
 	}
 
 	pub fn dir(&self) -> &Path {
@@ -893,7 +930,7 @@ impl<B: Backend> Session<B> {
 	/// invariant audit runs before anything is published: SQLite damage
 	/// refuses the export, and other findings come back with it.
 	pub fn export_actual_zip(&mut self, to: &Path) -> Result<AuditReport, CoreError> {
-		self.export_actual_zip_until(to, &CancelToken::default())
+		self.export_actual_zip_until(to, &ActualExportChoices::default(), &CancelToken::default())
 	}
 
 	/// `export_actual_zip`, written beside `to` and renamed over it only if
@@ -901,6 +938,7 @@ impl<B: Backend> Session<B> {
 	pub fn export_actual_zip_until(
 		&mut self,
 		to: &Path,
+		choices: &ActualExportChoices,
 		cancel: &CancelToken,
 	) -> Result<AuditReport, CoreError> {
 		self.poll();
@@ -923,7 +961,7 @@ impl<B: Backend> Session<B> {
 			.bus()
 			.and_then(|bus| {
 				bus.store()
-					.export_actual_zip(snapshot.as_deref(), &metadata, &aside)
+					.export_actual_zip(snapshot.as_deref(), &metadata, &aside, choices)
 			})
 			.and_then(|outcome| match outcome {
 				ExportOutcome::Exported(report) => Ok(report),

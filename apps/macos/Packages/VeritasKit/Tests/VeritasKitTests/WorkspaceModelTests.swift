@@ -470,7 +470,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		firstHeld = nil
 	}
 
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] {
 		exports += 1
 		if let exportError { throw exportError }
 		return []

@@ -720,7 +720,12 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 	);
 
 	let exported = scratch.join("veritas.zip");
-	block_on(session.export_actual_zip(text(&exported), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&exported),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let ours_reports: Vec<CustomReportSettings> = [outflows.as_str(), SPENDING_REPORT]
 		.iter()
 		.map(|id| {

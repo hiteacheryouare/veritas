@@ -14,6 +14,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	/// The working copy this session has open, so a read-only window counts
 	/// as open too and can record its backups in the binding.
 	private let workingCopy = Locked<(store: BindingStore, id: String)?>(nil)
+	/// What Actual changed, read as the import finished: a budget that opens
+	/// read-only is opened again before anyone can ask.
+	let importedEdits = Locked<[ActualEdit]>([])
 	/// Refuses commands once the window starts closing.
 	let gate = CommandGate()
 	/// Tests only: runs as the window closes, once the core let its lock go.
@@ -341,14 +344,16 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try await gated { try session.maintain(today: today) }
 	}
 
-	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
+	var actualEdits: [ActualEdit] { importedEdits.value }
+
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
 		let session = session
 		return try await gated { try session.actualExportReview(hasStatementPages: hasStatementPages) }
 	}
 
 	/// In the sandbox the core writes only in the app's own folders (contract v2), so
 	/// the zip is made in the temporary directory, then moved onto the file the user chose.
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] {
 		await link.value?.autosave.flush()
 		let files = FileManager.default
 		let staging = files.temporaryDirectory.appending(path: "export-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -360,7 +365,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			throw FfiError.Io(message: "Can't prepare the export in \(staging.path(percentEncoded: false)). Check the disk has space.")
 		}
 		let session = session
-		let findings = try await gatedCancellable(waitsOnClose: true) { try await session.exportActualZip(to: staged.path(percentEncoded: false), cancel: $0) }
+		let findings = try await gatedCancellable(waitsOnClose: true) { try await session.exportActualZip(to: staged.path(percentEncoded: false), options: options, cancel: $0) }
 		do {
 			try Self.place(staged, at: destination)
 		} catch {

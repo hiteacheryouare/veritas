@@ -30,12 +30,21 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 public struct ActualExport: Sendable {
 	public let session: any BudgetSession
 	/// What to show before it's saved. Empty when there's nothing to say.
-	public let lines: [String]
+	public let review: ActualExportReview
 
-	public init(session: any BudgetSession, lines: [String]) {
+	public init(session: any BudgetSession, review: ActualExportReview) {
 		self.session = session
-		self.lines = lines
+		self.review = review
 	}
+}
+
+/// Whether one Actual export adds the `Veritas:` note lines. On each time, and
+/// not remembered. A reference, so the review on screen follows the switch.
+@MainActor @Observable
+public final class ActualNotesChoice: Identifiable {
+	public var addsNotes = true
+
+	nonisolated public init() {}
 }
 
 /// XPR-2 and EXA-13: an export with something to say first, waiting on the
@@ -53,24 +62,37 @@ public struct ExportReview: Identifiable, Sendable {
 	/// The name the save panel suggests.
 	public let name: String
 	public let lines: [String]
+	/// The switch for the `Veritas:` note lines. `nil` when no note would get one.
+	public let notes: ActualNotesChoice?
+	private let linesWithoutNotes: [String]
 
 	public init?(_ file: ExportedFile, name: String) {
 		self.init(.file(file), name: name, lines: file.losses)
 	}
 
 	public init?(_ export: ActualExport, name: String) {
-		self.init(.actualZip(from: export.session), name: name, lines: export.lines)
+		let review = export.review
+		self.init(
+			.actualZip(from: export.session), name: name, lines: review.withNoteLines, linesWithoutNotes: review.withoutNoteLines,
+			notes: review.hasNoteLines ? ActualNotesChoice() : nil
+		)
 	}
 
-	private init?(_ export: Export, name: String, lines: [String]) {
+	private init?(_ export: Export, name: String, lines: [String], linesWithoutNotes: [String] = [], notes: ActualNotesChoice? = nil) {
 		guard !lines.isEmpty else { return nil }
 		self.export = export
 		self.name = name
 		self.lines = lines
+		self.linesWithoutNotes = linesWithoutNotes
+		self.notes = notes
 	}
 
 	public var title: String { "Before you save \(name)" }
-	public var message: String { lines.joined(separator: "\n\n") }
+	@MainActor public var message: String { message(addingNotes: notes?.addsNotes ?? true) }
+
+	public func message(addingNotes: Bool) -> String {
+		(addingNotes ? lines : linesWithoutNotes).joined(separator: "\n\n")
+	}
 }
 
 /// A file another Mac's lease says is open there, waiting on the person's
@@ -253,8 +275,12 @@ public final class WorkspaceModel {
 	/// A budget is being imported or created, from the first await until the caller has taken it, a retry from the error alert included.
 	/// The budget is already open for part of that time, so `phase` alone doesn't say the window is still busy.
 	public private(set) var isImportingBudget = false
-	/// A YNAB import is still looking for pairs or showing them. The tour and the upgrade offer come after.
+	/// A YNAB import is still looking for pairs or showing them.
 	public var isYnabFollowUpPending: Bool { isLookingForYnabPairs || ynabPairs != nil || heldYnabPairs != nil }
+	/// EXP-6: what Actual changed in the file just imported, until the person has read it.
+	public private(set) var actualEdits: [ActualEdit] = []
+	/// Something about the import is still on screen or about to be. The tour and the upgrade offer come after.
+	public var isImportFollowUpPending: Bool { isYnabFollowUpPending || !actualEdits.isEmpty }
 	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
 	/// and opened from the File menu.
 	public var upgrade: UpgradeModel?
@@ -925,6 +951,7 @@ public final class WorkspaceModel {
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
 			return try await library.importActualZip(zip, saveAs: document)
 		}
+		if opened { showActualEdits() }
 		await armUpgradeOffer()
 		await endBringing(document, opened: opened)
 		isImportingBudget = false
@@ -951,12 +978,21 @@ public final class WorkspaceModel {
 	private func endingImport(after then: (@MainActor () async -> Void)?, armingUpgradeOffer: Bool = false) -> @MainActor () async -> Void {
 		{ [weak self] in
 			if armingUpgradeOffer {
+				self?.showActualEdits()
 				await self?.armUpgradeOffer()
 				if let document = self?.overview?.document { await self?.endBringing(document, opened: true) }
 			}
 			await then?()
 			self?.isImportingBudget = false
 		}
+	}
+
+	private func showActualEdits() {
+		actualEdits = session?.actualEdits ?? []
+	}
+
+	public func dismissActualEdits() {
+		actualEdits = []
 	}
 
 	/// MIG-1.1 (#128): the core decides whether the offer is due, after an
@@ -1213,7 +1249,7 @@ public final class WorkspaceModel {
 	/// A budget can turn read-only while the offer waits for the tour, such as
 	/// after a failed background check; the core never offers one, so it drops.
 	public func presentPendingUpgrade() async {
-		guard upgradeOfferPending, phase == .open, !isYnabFollowUpPending else { return }
+		guard upgradeOfferPending, phase == .open, !isImportFollowUpPending else { return }
 		upgradeOfferPending = false
 		guard readOnly == nil else { return }
 		await change { try await $0.markMigrationOffered() }
@@ -1426,8 +1462,8 @@ public final class WorkspaceModel {
 		guard let session, canExport else { return nil }
 		let hasPages = settingsDocument.map(localSettings.hasStatementPackets) ?? false
 		do {
-			let lines = try await session.actualExportReview(hasStatementPages: hasPages)
-			return self.session === session ? ActualExport(session: session, lines: lines) : nil
+			let review = try await session.actualExportReview(hasStatementPages: hasPages)
+			return self.session === session ? ActualExport(session: session, review: review) : nil
 		} catch {
 			if isShowing(session) { present(error, during: .export) }
 			return nil
@@ -1436,17 +1472,17 @@ public final class WorkspaceModel {
 
 	/// `reviewed` is the budget a review was about. If the window has moved on
 	/// to another since, this says it's closed instead of exporting the other one.
-	public func exportActualZip(to destination: URL, from reviewed: (any BudgetSession)? = nil) async {
+	public func exportActualZip(to destination: URL, from reviewed: (any BudgetSession)? = nil, addingNotes: Bool = true) async {
 		guard let session = reviewed ?? session, canExport || reviewed != nil else { return }
 		let document = self.session === session ? overview?.document : nil
 		do {
-			let findings = try await session.exportActualZip(to: destination)
+			let findings = try await session.exportActualZip(to: destination, options: .following(DatePreferences.format, DatePreferences.weekStart, addingNotes: addingNotes))
 			if !findings.isEmpty {
 				integrityReport = .export(findings: findings)
 				sheet = .integrityReport
 			}
 		} catch {
-			present(error, during: .export, retry: ifStillOpen(session, at: document) { [weak self] in await self?.exportActualZip(to: destination) })
+			present(error, during: .export, retry: ifStillOpen(session, at: document) { [weak self] in await self?.exportActualZip(to: destination, addingNotes: addingNotes) })
 		}
 	}
 
@@ -2057,6 +2093,7 @@ public final class WorkspaceModel {
 		maintenance?.cancel()
 		maintenance = nil
 		upgradeOfferPending = false
+		actualEdits = []
 		heldYnabPairs = nil
 		let closing = session
 		session = nil
@@ -2496,6 +2533,7 @@ public final class WorkspaceModel {
 		wrappedStoryYear = nil
 		// An offer queued for the budget this replaces never shows over the next.
 		upgradeOfferPending = false
+		actualEdits = []
 		heldYnabPairs = nil
 		defer { agreedToReplace = false }
 		await followMovedBudgets()

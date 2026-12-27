@@ -293,7 +293,12 @@ fn every_row(session: &Session) -> Vec<RegisterRow> {
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(zip.display().to_string(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.display().to_string(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn oracle() -> Option<PathBuf> {

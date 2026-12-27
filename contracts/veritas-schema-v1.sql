@@ -50,7 +50,13 @@ CREATE TABLE IF NOT EXISTS veritas_goal (
 	-- docs/finance/debt.md GOAL-6 (D72): what the last dismiss of "new activity" saw.
 	activity_seen_through TEXT,
 	activity_seen_total INTEGER,
-	close_month_dismissed_available INTEGER
+	close_month_dismissed_available INTEGER,
+	-- docs/finance/import-export.md EXP-6: the category's own hidden flag, how many
+	-- #goal lines its note had (2 is two or more) and the amount on a single readable
+	-- one, as this file was exported.
+	exported_hidden INTEGER,
+	goal_line_count INTEGER,
+	goal_line_cents INTEGER
 );
 
 -- docs/finance/classification.md CLS-5: reconciliation adjustments Veritas made.
@@ -74,6 +80,7 @@ CREATE TABLE IF NOT EXISTS veritas_loan_payment_part (
 
 -- R-BILL-3: Pause and End are both Actual's Complete (completed = 1). paused only
 -- picks the label the bill screen shows for a completed bill; it never changes what posts.
+-- exported_name is the name the export gave a schedule that had none in Actual.
 -- image is a PNG of at most 128 by 128 pixels. filed_as is where the person filed the
 -- schedule: bill, paycheck or scheduled (docs/finance/bills.md BL-7). NULL, or a word a
 -- reader doesn't know, is the default filing.
@@ -83,7 +90,8 @@ CREATE TABLE IF NOT EXISTS veritas_schedule_meta (
 	display_name TEXT,
 	icon TEXT,
 	image BLOB,
-	filed_as TEXT
+	filed_as TEXT,
+	exported_name TEXT
 );
 
 -- R-ACC: what an account shows beside its name. A row holds an emoji, a bundled
@@ -136,10 +144,13 @@ CREATE TABLE IF NOT EXISTS veritas_migration_applied (
 	applied_at TEXT
 );
 
--- docs/finance/tax-buckets.md TAX-1: which Actual tags mean which bucket.
+-- docs/finance/tax-buckets.md TAX-1: which Actual tags mean which bucket. tag_id is
+-- the live tag's id as this file was exported, so a tag renamed in Actual keeps its
+-- bucket (EXP-6.3).
 CREATE TABLE IF NOT EXISTS veritas_tax_tag (
 	tag TEXT PRIMARY KEY,
-	bucket TEXT NOT NULL CHECK (bucket IN ('w2_income', 'interest_income', 'business_income', 'business_expense', 'charitable', 'medical', 'education', 'hsa', 'retirement_contribution', 'taxes_withheld', 'none'))
+	bucket TEXT NOT NULL CHECK (bucket IN ('w2_income', 'interest_income', 'business_income', 'business_expense', 'charitable', 'medical', 'education', 'hsa', 'retirement_contribution', 'taxes_withheld', 'none')),
+	tag_id TEXT
 );
 
 -- R-FC-2. Scenarios only ever write these two tables.
@@ -213,4 +224,14 @@ CREATE TABLE IF NOT EXISTS veritas_ai_proposal_decision (
 	change_id TEXT NOT NULL,
 	decision TEXT NOT NULL,
 	PRIMARY KEY (proposal_id, change_id)
+);
+
+-- docs/export-audit.md 4.3: the one line an export adds to a note, exactly as
+-- written, and what the note was before it: missing, null or text. declined is a
+-- note whose line was edited or deleted in Actual, which no export writes again.
+CREATE TABLE IF NOT EXISTS veritas_export_note (
+	note_id TEXT PRIMARY KEY,
+	line TEXT,
+	before TEXT CHECK (before IN ('missing', 'null', 'text')),
+	declined INTEGER NOT NULL DEFAULT 0 CHECK (declined IN (0, 1))
 );

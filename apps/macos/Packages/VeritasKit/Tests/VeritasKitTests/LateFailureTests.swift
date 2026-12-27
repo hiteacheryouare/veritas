@@ -82,12 +82,12 @@ private final class LateSession: BudgetSession, @unchecked Sendable {
 		}
 		maintained += 1
 	}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 	func perform(_ command: Command) async throws {}
 
-	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
 		await export.wait()
 		throw FfiError.Invalid(message: "This budget is closed.")
 	}

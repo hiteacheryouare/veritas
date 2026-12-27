@@ -109,7 +109,12 @@ fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 
 /// Every Actual table of an export, row by row, keyed by primary key.
 fn actual_tables(session: &Session, zip: &str) -> BTreeMap<String, BTreeMap<String, Value>> {
-	block_on(session.export_actual_zip(zip.to_owned(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.to_owned(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let dump: Value = serde_json::from_slice(
 		&veritas_actual::canonical_dump_of_actual_tables(Path::new(zip)).unwrap(),
 	)
@@ -506,7 +511,12 @@ fn mig_1_1_a_file_already_offered_is_not_offered_again_after_a_round_trip() {
 	assert!(session.migration_offer_due(TODAY.to_owned()).unwrap());
 	session.mark_migration_offered().unwrap();
 	let zip = scratch.join("offered.zip");
-	block_on(session.export_actual_zip(zip.clone(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.clone(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	session.close().unwrap();
 
 	let again = block_on(Session::import_actual_zip(

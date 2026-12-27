@@ -8,6 +8,7 @@ mod change;
 mod currency;
 mod date;
 mod error;
+mod goal_line;
 mod id_map;
 mod identity;
 mod ids;
@@ -22,6 +23,7 @@ mod report_card;
 mod scenario;
 mod sha256;
 mod store;
+mod tax_bucket;
 mod text;
 mod valuation;
 
@@ -40,6 +42,7 @@ pub use change::{
 pub use currency::{CURRENCIES, Currency, currency};
 pub use date::{CivilDate, YearMonth};
 pub use error::{CoreError, ReadOnlyReason};
+pub use goal_line::{GoalNote, goal_line_amount, goal_note, is_goal_line, template_amount};
 pub use id_map::IdMap;
 pub use identity::{
 	AccountIdentity, AccountIdentityChoice, CategoryEmoji, CategoryEmojiChoice, EmojiSource,
@@ -61,9 +64,10 @@ pub use report_card::{ReportCard, ReportCardKind};
 pub use scenario::{Cadence, IncomeDelta, Scenario, ScenarioChange, ScenarioEvent};
 pub use sha256::{sha256, sha256_hex};
 pub use store::{Store, StoreTransaction};
+pub use tax_bucket::{TAX_BUCKETS, tax_bucket_name};
 pub use text::{
-	MAX_EMOJI_BYTES, MAX_SYMBOL_CHARS, is_goal_icon, is_js_whitespace, is_single_emoji,
-	is_symbol_name,
+	MAX_EMOJI_BYTES, MAX_SYMBOL_CHARS, is_currency_symbol, is_goal_icon, is_js_whitespace,
+	is_single_emoji, is_symbol_name,
 };
 pub use valuation::{
 	AssetValuation, DerivedRow, RealRow, VALUE_UPDATE_IS_DERIVED, VALUE_UPDATE_NOTE,

@@ -93,7 +93,7 @@ fn each_row(
 	Ok(())
 }
 
-fn table_exists(conn: &Connection, table: &str) -> Result<bool, CoreError> {
+pub(crate) fn table_exists(conn: &Connection, table: &str) -> Result<bool, CoreError> {
 	conn.query_row(
 		"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
 		[table],
@@ -124,7 +124,11 @@ pub(crate) fn budget_type(conn: &Connection) -> Result<BudgetType, CoreError> {
 
 /// The column, or `NULL` when a table from an earlier build lacks it. A
 /// read-only open can't add the column, so it reads the default instead.
-fn column_or_null(conn: &Connection, table: &str, column: &str) -> Result<String, CoreError> {
+pub(crate) fn column_or_null(
+	conn: &Connection,
+	table: &str,
+	column: &str,
+) -> Result<String, CoreError> {
 	let present: bool = conn
 		.query_row(
 			&format!("SELECT EXISTS (SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1)"),

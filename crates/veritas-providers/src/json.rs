@@ -15,7 +15,8 @@ use veritas_domain::{
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride,
 };
 use veritas_domain::{
-	AssetValuation, Filing, FormatPrefs, Money, ReportCard, ReportCardKind, ValuationCadence,
+	AiProposal, AiProposalDecision, AssetValuation, Filing, FormatPrefs, Money, ProposalChangeKey,
+	ProposalDecision, ProposalSource, ReportCard, ReportCardKind, ValuationCadence,
 	ValuationSource,
 };
 
@@ -378,6 +379,23 @@ wire_struct!(Scenario {
 	events
 });
 wire_struct!(ScenarioEvent { id, change });
+wire_enum!(ProposalSource {
+	ProposalSource::Paste => "paste",
+	ProposalSource::File => "file",
+	ProposalSource::Bridge => "bridge",
+});
+wire_struct!(AiProposal {
+	id,
+	source,
+	received_at,
+	text
+});
+wire_enum!(ProposalDecision {
+	ProposalDecision::Approved => "approved",
+	ProposalDecision::Rejected => "rejected",
+});
+wire_struct!(ProposalChangeKey { proposal, change });
+wire_struct!(AiProposalDecision { key, decision });
 wire_enum!(ReportCardKind {
 	ReportCardKind::MoneyWent => "money-went",
 	ReportCardKind::NetProfit => "net-profit",
@@ -792,9 +810,8 @@ fn budget_put(data: &BudgetData) -> Put {
 		asset_valuations,
 		report_cards,
 		value_updates,
-		// The inbox is the person's working queue, not budget data: export-1 leaves it out.
-		ai_proposals: _,
-		ai_decisions: _,
+		ai_proposals,
+		ai_decisions,
 	} = data;
 	let mut out = Map::new();
 	let mut add = |key: &str, value: Value| {
@@ -866,6 +883,8 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("import_sources", keyed_put(import_sources, "transaction")?);
 	add("asset_valuations", values_put(asset_valuations.values())?);
 	add("report_cards", values_put(report_cards.values())?);
+	add("ai_proposals", values_put(ai_proposals.values())?);
+	add("ai_decisions", values_put(ai_decisions.values())?);
 	Ok(Value::Object(out))
 }
 
@@ -908,6 +927,8 @@ const BUDGET_KEYS: &[&str] = &[
 	"import_sources",
 	"asset_valuations",
 	"report_cards",
+	"ai_proposals",
+	"ai_decisions",
 ];
 
 fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
@@ -1055,8 +1076,18 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			None => BTreeMap::new(),
 		},
 		value_updates: BTreeMap::new(),
-		ai_proposals: BTreeMap::new(),
-		ai_decisions: BTreeMap::new(),
+		ai_proposals: match o.get("ai_proposals") {
+			Some(rows) => values_get(rows, |r: &AiProposal| r.id.clone(), &here("ai_proposals"))?,
+			None => BTreeMap::new(),
+		},
+		ai_decisions: match o.get("ai_decisions") {
+			Some(rows) => values_get(
+				rows,
+				|r: &AiProposalDecision| r.key.clone(),
+				&here("ai_decisions"),
+			)?,
+			None => BTreeMap::new(),
+		},
 	})
 }
 
@@ -1093,8 +1124,12 @@ impl ExportProvider for JsonExport {
 		]);
 		let bytes = serde_json::to_vec_pretty(&document)
 			.map_err(|error| CoreError::Internal(format!("JSON export failed: {error}")))?;
-		let mut losses = Vec::new();
-		if origin.is_none() {
+		let mut losses = vec![Loss::new(
+			LossKind::CannotComeBack,
+			1,
+			"Veritas can't open this file, so for a copy you can bring back into Veritas, use Export to Actual.",
+		)];
+		if origin.is_none() && options.actual_origin.is_some() {
 			losses.push(Loss::new(
 				LossKind::ActualOnlyData,
 				1,

@@ -1,0 +1,101 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// docs/finance/import-export.md EXP-6: the summary after importing a file that was edited in Actual.
+@MainActor
+struct ActualEditsTests {
+	private let library = OnboardingLibrary()
+	private let defaults = UserDefaults(suiteName: "veritas-actual-edits-\(UUID().uuidString)")!
+	private let zip = URL(filePath: "/tmp/household.zip")
+
+	private func makeWorkspace(asksExperience: Bool = false) -> WorkspaceModel {
+		if !asksExperience { defaults.set(ExperienceLevel.some.rawValue, forKey: ExperienceLevel.storageKey) }
+		return WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults))
+	}
+
+	@Test(arguments: [
+		(ActualEdit.targetChanged(goal: "Trip", from: 500_000, to: 612_345), "The target of Trip changed from $5,000.00 to $6,123.45 to match its #goal line."),
+		(.goalReopened(goal: "Trip"), "We reopened Trip, because its envelope is visible again in Actual."),
+		(.goalStaysClosed(goal: "Trip", kind: .savings), "Trip stays closed, because its envelope is now a savings envelope."),
+		(.goalStaysClosed(goal: "Trip", kind: .debtPrincipal), "Trip stays closed, because its envelope is now a debt paydown envelope."),
+		(.goalStaysClosed(goal: "Trip", kind: .income), "Trip stays closed, because its envelope is now an income envelope."),
+		(.goalLineUnreadable(goal: "Trip", target: 30_000), "We can't read the #goal line on Trip any more, so its target stays $300.00."),
+		(.severalGoalLines(goal: "Trip", target: 30_000), "Trip now has more than one #goal line, so its target stays $300.00."),
+		(.goalLineNotPositive(goal: "Trip", target: 30_000), "The #goal line on Trip has an amount of zero or less, so its target stays $300.00."),
+		(.envelopeUnarchived(envelope: "Gifts"), "Gifts is visible in Actual, so it's no longer archived."),
+		(.billRestarted(bill: "Gym", filing: .bill, account: "Checking"), "Gym was restarted in Actual, so it isn't paused any more."),
+		(.billRestarted(bill: nil, filing: .bill, account: "Checking"), "An unnamed bill from Checking was restarted in Actual, so it isn't paused any more."),
+		(.billRestarted(bill: nil, filing: .paycheck, account: "Checking"), "An unnamed paycheck into Checking was restarted in Actual, so it isn't paused any more."),
+		(.billRestarted(bill: nil, filing: .scheduled, account: "Checking"), "An unnamed scheduled transaction in Checking was restarted in Actual, so it isn't paused any more."),
+		(.billRestarted(bill: nil, filing: .paycheck, account: nil), "An unnamed paycheck was restarted in Actual, so it isn't paused any more."),
+		(.billRenamed(from: "Gym", to: "Climbing"), "Gym was renamed Climbing in Actual, so we renamed it here too."),
+		(.tagRenamed(from: "med", to: "health", bucket: "medical"), "#med was renamed #health in Actual and still counts toward Medical."),
+		(.tagRenamed(from: "med", to: "health", bucket: "none"), "#med was renamed #health in Actual and is still left out of tax buckets."),
+		(.tagKeepsItsBucket(from: "med", to: "health", stays: "hsa", dropped: "medical"), "#med was renamed #health in Actual, but #health already had its own tax bucket, so its transactions count toward HSA contributions, not Medical. The totals for both can change."),
+		(.tagKeepsItsBucket(from: "med", to: "health", stays: "none", dropped: "medical"), "#med was renamed #health in Actual, but #health was already set to Leave out, so its transactions are now left out of tax buckets instead of counting toward Medical. The Medical total can change."),
+		(.tagKeepsItsBucket(from: "med", to: "health", stays: "medical", dropped: "none"), "#med was renamed #health in Actual, but #health already counted toward Medical, so its transactions now count toward Medical instead of being left out. The Medical total can change."),
+	])
+	func everyEditSaysWhatWeDid(edit: ActualEdit, words: String) {
+		#expect(ActualEditWords.lines([edit], format: MoneyFormat()) == [words])
+	}
+
+	@Test func theUpgradeOfferWaitsUntilTheChangesAreRead() async {
+		library.importedEdits = [.goalReopened(goal: "Trip")]
+		library.importedOfferDue = true
+		let workspace = makeWorkspace()
+		await workspace.importActualZip(zip)
+		#expect(workspace.actualEdits == [.goalReopened(goal: "Trip")])
+		#expect(workspace.upgradeOfferPending && workspace.isImportFollowUpPending)
+		await workspace.presentPendingUpgrade()
+		#expect(workspace.upgrade == nil, "one dialog at a time")
+
+		workspace.dismissActualEdits()
+		#expect(!workspace.isImportFollowUpPending)
+		await workspace.presentPendingUpgrade()
+		#expect(workspace.upgrade?.step == .offer)
+	}
+
+	@Test func anImportThatOnlyWorksOnTryAgainSaysWhatChangedToo() async {
+		library.importedEdits = [.goalReopened(goal: "Trip")]
+		library.importError = .Storage(message: "disk full")
+		let workspace = makeWorkspace()
+		await workspace.importActualZip(zip)
+		#expect(workspace.actualEdits.isEmpty)
+		library.importError = nil
+		await workspace.retryFailedAction()
+		#expect(workspace.actualEdits.count == 1)
+	}
+
+	@Test func theChangesNeverFollowThePersonToAnotherBudget() async {
+		library.importedEdits = [.goalReopened(goal: "Trip")]
+		let workspace = makeWorkspace()
+		await workspace.importActualZip(zip)
+		await workspace.closeBudget()
+		#expect(workspace.actualEdits.isEmpty)
+
+		await workspace.importActualZip(zip)
+		library.importedEdits = []
+		await workspace.importActualZip(zip)
+		#expect(workspace.actualEdits.isEmpty)
+	}
+
+	@Test func anUnchangedFileSaysNothing() async {
+		let workspace = makeWorkspace()
+		await workspace.importActualZip(zip)
+		#expect(workspace.phase == .open && !workspace.isImportFollowUpPending)
+	}
+
+	@Test(arguments: [("en_US", "MM/dd/yyyy"), ("en_GB", "dd/MM/yyyy"), ("de_DE", "dd.MM.yyyy"), ("nl_NL", "dd-MM-yyyy"), ("sv_SE", "yyyy-MM-dd"), ("ja_JP", nil)] as [(String, String?)])
+	func aSystemDateFormatGoesToActualOnlyWhenActualHasIt(locale: String, format: String?) {
+		#expect(DatePreferences.actualFormat(.system, locale: Locale(identifier: locale)) == format)
+	}
+
+	@Test func chosenDateSettingsAreWrittenTheWayActualStoresThem() {
+		let options = ActualExportOptions.following(.dayMonthYear, .monday, addingNotes: false)
+		#expect(options == ActualExportOptions(noteLines: false, dateFormat: "dd/MM/yyyy", firstDayOfWeek: "1"))
+		#expect(ActualExportOptions.following(.yearMonthDay, .sunday, addingNotes: true).firstDayOfWeek == "0")
+		#expect(ActualExportOptions.following(.monthDayYear, .saturday, addingNotes: true).firstDayOfWeek == "6")
+	}
+}

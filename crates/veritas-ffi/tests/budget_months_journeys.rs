@@ -245,7 +245,12 @@ fn oracle() -> Option<PathBuf> {
 /// What Actual computes for Veritas's export of `session`, as of `TODAY`.
 fn actual_months(oracle: &Path, session: &Session, scratch: &Scratch, label: &str) -> Value {
 	let zip = scratch.join(&format!("{label}.zip"));
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let output = children::output(
 		std::process::Command::new("node")
 			.current_dir(oracle)

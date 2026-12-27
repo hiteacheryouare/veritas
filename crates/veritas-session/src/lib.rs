@@ -15,6 +15,7 @@ pub mod closing;
 pub mod csv_import;
 pub mod filing;
 pub mod forecast;
+mod from_actual;
 mod fsio;
 pub mod goals;
 pub mod identity;
@@ -60,7 +61,9 @@ pub use bus::{
 };
 pub use cancel::CancelToken;
 pub use classification::ClassificationWhenAsked;
+pub use from_actual::ActualEdit;
 pub use lock::{Access, LOCK_FILE, WriterLock, acquire};
+pub use native::ActualExportChoices;
 pub use overview::{AccountGroupKind, Overview, OverviewAccount, OverviewGroup, account_groups};
 pub use retention::{RetentionPolicy, expired};
 pub use session::{Backend, Clock, DB_FILE, METADATA_FILE, Session, SessionOptions};

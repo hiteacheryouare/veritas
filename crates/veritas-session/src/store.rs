@@ -5,6 +5,8 @@ use veritas_domain::{CivilDate, CoreError, ReadOnlyReason};
 
 use veritas_domain::NewBudget;
 
+use crate::from_actual::ActualEdit;
+use crate::native::ActualExportChoices;
 use crate::session::Backend;
 
 /// veritas-actual's working copy is the real backend. Its writes come from
@@ -56,6 +58,7 @@ impl Backend for Store {
 		snapshot: Option<&Path>,
 		metadata: &Path,
 		to: &Path,
+		_choices: &ActualExportChoices,
 	) -> Result<ExportOutcome, CoreError> {
 		match snapshot {
 			Some(snapshot) => {
@@ -69,9 +72,13 @@ impl Backend for Store {
 		veritas_actual::create_budget(dir, budget, today).map(|_| ())
 	}
 
-	fn import_actual_zip(zip: &Path, dir: &Path, _today: CivilDate) -> Result<(), CoreError> {
+	fn import_actual_zip(
+		zip: &Path,
+		dir: &Path,
+		_today: CivilDate,
+	) -> Result<Vec<ActualEdit>, CoreError> {
 		match veritas_actual::import_actual_zip(zip, dir)? {
-			ImportOutcome::Imported(_) => Ok(()),
+			ImportOutcome::Imported(_) => Ok(Vec::new()),
 			ImportOutcome::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),
 			}),

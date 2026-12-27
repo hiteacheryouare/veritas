@@ -387,6 +387,21 @@ public enum DatePreferences {
 		return (1...12).contains(month) ? month : 1
 	}
 
+	/// The date formats Actual has (`dc/components/settings/Format.tsx:21-28`).
+	private static let actualFormats = ["MM/dd/yyyy", "dd/MM/yyyy", "yyyy-MM-dd", "MM.dd.yyyy", "dd.MM.yyyy", "dd-MM-yyyy"]
+
+	/// The closest format Actual has, or `nil` when it has none like it.
+	public static func actualFormat(_ format: Format, locale: Locale = .current) -> String? {
+		switch format {
+		case .monthDayYear: return "MM/dd/yyyy"
+		case .dayMonthYear: return "dd/MM/yyyy"
+		case .yearMonthDay: return "yyyy-MM-dd"
+		case .system:
+			let local = DateFormatter.dateFormat(fromTemplate: "yyyyMMdd", options: 0, locale: locale) ?? ""
+			return actualFormats.first { $0 == local }
+		}
+	}
+
 	/// The calendar every week-shaped view lays out with.
 	public static func calendar(_ base: Calendar = .current) -> Calendar {
 		var calendar = base
@@ -462,5 +477,13 @@ public enum NudgePreferences {
 	public static func billReminderDays(defaults: UserDefaults = AppPreferences.store) -> Int {
 		let days = defaults.integer(forKey: billReminderDaysKey)
 		return billReminderDayChoices.contains(days) ? days : 3
+	}
+}
+
+public extension ActualExportOptions {
+	/// How this app writes dates, for a budget Actual has no date settings for.
+	static func following(_ format: DatePreferences.Format, _ weekStart: DatePreferences.WeekStart, addingNotes: Bool) -> Self {
+		// Actual counts days from 0 for Sunday, and `Calendar` from 1.
+		ActualExportOptions(noteLines: addingNotes, dateFormat: DatePreferences.actualFormat(format), firstDayOfWeek: String(weekStart.firstWeekday() - 1))
 	}
 }

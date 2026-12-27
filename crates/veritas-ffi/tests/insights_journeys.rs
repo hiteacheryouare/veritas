@@ -123,7 +123,12 @@ fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 }
 
 fn export(session: &Session, zip: &str) {
-	block_on(session.export_actual_zip(zip.to_owned(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.to_owned(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn perform(session: &Session, command: Command) {

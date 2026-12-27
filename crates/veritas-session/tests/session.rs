@@ -23,8 +23,8 @@ use veritas_domain::{
 	StoreTransaction,
 };
 use veritas_session::{
-	Access, Backend, ChangeListener, ChangeSet, Command, RetentionPolicy, Session, SessionOptions,
-	SharedSession, SnapshotReason, acquire,
+	Access, ActualExportChoices, Backend, ChangeListener, ChangeSet, Command, RetentionPolicy,
+	Session, SessionOptions, SharedSession, SnapshotReason, acquire,
 };
 
 /// veritas-actual's real read path, with writes counted instead of saved
@@ -136,8 +136,15 @@ impl Backend for ReadPath {
 		snapshot: Option<&Path>,
 		metadata: &Path,
 		to: &Path,
+		choices: &veritas_session::ActualExportChoices,
 	) -> Result<veritas_actual::ExportOutcome, CoreError> {
-		<veritas_actual::Store as Backend>::export_actual_zip(&self.store, snapshot, metadata, to)
+		<veritas_actual::Store as Backend>::export_actual_zip(
+			&self.store,
+			snapshot,
+			metadata,
+			to,
+			choices,
+		)
 	}
 
 	fn create(
@@ -152,7 +159,7 @@ impl Backend for ReadPath {
 		zip: &Path,
 		dir: &Path,
 		today: veritas_domain::CivilDate,
-	) -> Result<(), CoreError> {
+	) -> Result<Vec<veritas_session::ActualEdit>, CoreError> {
 		<veritas_actual::Store as Backend>::import_actual_zip(zip, dir, today)
 	}
 
@@ -1280,7 +1287,7 @@ fn a_cancelled_import_create_or_export_leaves_nothing_behind() {
 	veritas_actual::import_actual_zip(&fixture("small"), &dir).unwrap();
 	let mut session = TestSession::open(&dir, clock.options()).unwrap();
 	let to = root.path().join("out.zip");
-	let exported = session.export_actual_zip_until(&to, &cancel);
+	let exported = session.export_actual_zip_until(&to, &ActualExportChoices::default(), &cancel);
 	assert!(
 		matches!(exported, Err(CoreError::Cancelled)),
 		"{:?}",

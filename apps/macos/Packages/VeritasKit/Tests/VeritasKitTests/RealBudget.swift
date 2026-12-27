@@ -258,3 +258,9 @@ extension BudgetMonth {
 		try #require(groups.lazy.flatMap(\.envelopes).first { $0.id == id }, "envelope \(id) in \(month)")
 	}
 }
+
+extension BudgetSession {
+	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {
+		try await exportActualZip(to: destination, options: ActualExportOptions(noteLines: true))
+	}
+}

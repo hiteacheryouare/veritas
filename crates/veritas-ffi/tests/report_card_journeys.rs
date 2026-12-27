@@ -1108,7 +1108,12 @@ fn a_rearranged_dashboard_comes_back_from_its_file_and_from_an_actual_export_as_
 	let document = scratch.join("Household.veritas");
 	save(session, &document);
 	let exported = scratch.join("export.zip");
-	block_on(session.export_actual_zip(text(&exported), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&exported),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	session.close().unwrap();
 
 	assert_eq!(dashboards(&open(&household.folder)), left, "reopened");

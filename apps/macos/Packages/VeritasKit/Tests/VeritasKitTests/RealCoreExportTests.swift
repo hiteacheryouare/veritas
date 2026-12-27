@@ -85,8 +85,8 @@ struct RealCoreExportTests {
 			let before = try #require(await model.prepareActualExport())
 			model.saveStatementPacket(StatementPacket.standard(), year: 2026)
 			let after = try #require(await model.prepareActualExport())
-			#expect(after.lines.count == before.lines.count + 1 && after.lines.starts(with: before.lines))
-			#expect(after.lines.last?.contains("this Mac") == true)
+			#expect(after.review.withNoteLines.count == before.review.withNoteLines.count + 1 && after.review.withNoteLines.starts(with: before.review.withNoteLines))
+			#expect(after.review.withNoteLines.last?.contains("this Mac") == true)
 			#expect(model.alert == nil)
 		}
 	}
@@ -94,7 +94,7 @@ struct RealCoreExportTests {
 	@Test func aPlainActualBudgetGoesStraightToTheSavePanel() async throws {
 		try await RealBudget.with("small") { budget in
 			let export = try #require(await budget.workspace.prepareActualExport())
-			#expect(ExportReview(export, name: "Export.zip") == nil, "\(export.lines)")
+			#expect(ExportReview(export, name: "Export.zip") == nil, "\(export.review)")
 		}
 	}
 

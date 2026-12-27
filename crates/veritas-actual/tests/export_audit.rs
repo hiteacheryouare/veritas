@@ -9,11 +9,11 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use common::{Scratch, actual_reexport, fixture, repo_root, unpack};
+use common::{Scratch, actual_reexport, fixture, pack, repo_root, unpack};
 use rusqlite::Connection;
 use veritas_actual::{
-	DocumentExport, DocumentImport, ImportedDocument, export_document_to_actual_zip,
-	import_actual_zip_as_document, plan_new_account,
+	ActualAdditions, DocumentExport, DocumentImport, ImportedDocument,
+	export_document_to_actual_zip_with, import_actual_zip_as_document, plan_new_account,
 };
 use veritas_domain::*;
 use veritas_store::WorkingCopy;
@@ -226,8 +226,16 @@ fn imported(zip: &Path, working_copy: &Path) -> ImportedDocument {
 	}
 }
 
-fn exported(copy: &WorkingCopy, to: &Path) {
-	match export_document_to_actual_zip(copy, to).unwrap() {
+/// The export with a line in a note and a name on a schedule that had none.
+fn exported(copy: &WorkingCopy, data: &BudgetData, to: &Path) {
+	let note = data.categories.keys().next().unwrap().to_string();
+	let unnamed = data.schedules.values().find(|row| row.name.is_none());
+	let additions = ActualAdditions {
+		note_lines: [(note, "Veritas: savings".to_owned())].into(),
+		schedule_names: [(unnamed.unwrap().id.clone(), "Rent".to_owned())].into(),
+		..Default::default()
+	};
+	match export_document_to_actual_zip_with(copy, to, &additions).unwrap() {
 		DocumentExport::Exported(_) => {}
 		other => panic!("export refused: {other:?}"),
 	}
@@ -252,11 +260,33 @@ fn png() -> Vec<u8> {
 	bytes
 }
 
+/// The fixture, back from an Actual where a note's `Veritas:` line was deleted.
+fn declined_fixture(scratch: &Scratch) -> std::path::PathBuf {
+	let dir = scratch.join("fixture");
+	std::fs::create_dir_all(&dir).unwrap();
+	let (db, metadata) = unpack(&fixture("all-features"), &dir);
+	let contract = std::fs::read_to_string(repo_root().join(CONTRACT)).unwrap();
+	let (_, table) = contract
+		.split_once("CREATE TABLE IF NOT EXISTS veritas_export_note")
+		.unwrap();
+	let (columns, _) = table.split_once(";").unwrap();
+	let conn = Connection::open(&db).unwrap();
+	conn.execute_batch(&format!(
+		"CREATE TABLE veritas_export_note{columns};
+		 INSERT INTO veritas_export_note (note_id, declined) VALUES ('budget-2026-02', 1);"
+	))
+	.unwrap();
+	drop(conn);
+	let zip = scratch.join("fixture.zip");
+	pack(&db, &metadata, &zip);
+	zip
+}
+
 struct Picks {
 	accounts: Vec<AccountId>,
 	categories: Vec<CategoryId>,
 	transactions: Vec<TransactionId>,
-	schedule: ScheduleId,
+	schedule: Schedule,
 	widget: WidgetId,
 	page: DashboardPageId,
 	asset: AccountId,
@@ -287,7 +317,6 @@ fn picks(data: &BudgetData, asset: AccountId) -> Picks {
 			.values()
 			.find(|row| !row.tombstone)
 			.unwrap()
-			.id
 			.clone(),
 		widget: data
 			.widgets
@@ -365,6 +394,10 @@ fn budget_rows(at: &Picks) -> Vec<Row> {
 				..Default::default()
 			},
 		),
+		Row::Note(Note {
+			id: at.categories[2].to_string(),
+			text: Some("#goal 1500".to_owned()),
+		}),
 		Row::Goal(Goal {
 			id: GoalId::new("audit-goal"),
 			category: at.categories[2].clone(),
@@ -429,8 +462,20 @@ fn activity_rows(at: &Picks) -> Vec<Row> {
 				created_at: 1_800_000_000_000,
 			}),
 		}),
+		Row::Schedule(Schedule {
+			name: None,
+			..at.schedule.clone()
+		}),
+		Row::Tag(Tag {
+			id: TagId::new("audit-tag-row"),
+			name: "audit-tag".to_owned(),
+			color: None,
+			description: None,
+			hidden: false,
+			tombstone: false,
+		}),
 		Row::ScheduleMeta(ScheduleMetaRow {
-			schedule: at.schedule.clone(),
+			schedule: at.schedule.id.clone(),
 			meta: ScheduleMeta {
 				paused: true,
 				display_name: Some("Rent, in Veritas".to_owned()),
@@ -580,7 +625,7 @@ fn everything(scratch: &Scratch) -> (WorkingCopy, BudgetData) {
 		working_copy: mut copy,
 		mut data,
 		..
-	} = imported(&fixture("all-features"), &scratch.join("wc"));
+	} = imported(&declined_fixture(scratch), &scratch.join("wc"));
 	let account = NewAccount {
 		name: "Audit brokerage".to_owned(),
 		kind: NewAccountKind::Investment,
@@ -684,7 +729,7 @@ fn every_veritas_column_comes_back_from_an_export() {
 	let scratch = Scratch::new("audit-every-column");
 	let (copy, data) = everything(&scratch);
 	let zip = scratch.join("exported.zip");
-	exported(&copy, &zip);
+	exported(&copy, &data, &zip);
 
 	let unset = unset_columns(&zip, &scratch);
 	assert!(
@@ -703,7 +748,7 @@ fn every_veritas_column_comes_back_after_actual_opens_the_export() {
 	let scratch = Scratch::new("audit-through-actual");
 	let (copy, data) = everything(&scratch);
 	let zip = scratch.join("exported.zip");
-	exported(&copy, &zip);
+	exported(&copy, &data, &zip);
 	let Some(reexported) = actual_reexport(&zip, &scratch) else {
 		return;
 	};

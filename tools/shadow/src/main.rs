@@ -414,8 +414,12 @@ fn open_in_veritas(zip: &Path, scratch: &Path, today: &str) -> Checked<(Arc<Sess
 		.budget_month(month(today)?, today.to_owned())
 		.map_err(|_| Stopped(CHECK))?;
 	let exported = scratch.join("session.zip");
-	block_on(session.export_actual_zip(text(&exported), CancelToken::new()))
-		.map_err(|_| Stopped(CHECK))?;
+	block_on(session.export_actual_zip(
+		text(&exported),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.map_err(|_| Stopped(CHECK))?;
 	Ok((session, exported))
 }
 

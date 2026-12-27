@@ -59,25 +59,25 @@ enum ExportPanel {
 		if let review = ExportReview(export, name: name) {
 			model.exportReview = review
 		} else {
-			await saveActual(as: name, from: export.session, in: model)
+			await saveActual(as: name, from: export.session, addingNotes: true, in: model)
 		}
 	}
 
 	static func save(_ review: ExportReview, in model: WorkspaceModel) async {
 		switch review.export {
 		case .file(let file): await save(file, as: review.name, in: model)
-		case .actualZip(let session): await saveActual(as: review.name, from: session, in: model)
+		case .actualZip(let session): await saveActual(as: review.name, from: session, addingNotes: review.notes?.addsNotes ?? true, in: model)
 		}
 	}
 
-	private static func saveActual(as name: String, from session: any BudgetSession, in model: WorkspaceModel) async {
+	private static func saveActual(as name: String, from session: any BudgetSession, addingNotes: Bool, in model: WorkspaceModel) async {
 		let panel = NSSavePanel()
 		panel.allowedContentTypes = [.zip]
 		panel.canCreateDirectories = true
 		panel.nameFieldStringValue = name
 		panel.prompt = "Export"
 		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
-		await model.exportActualZip(to: url, from: session)
+		await model.exportActualZip(to: url, from: session, addingNotes: addingNotes)
 	}
 }
 
@@ -97,12 +97,22 @@ private struct ExportReviewPrompt: View {
 		Color.clear.takeoverConfirm(
 			item: Binding(get: { review }, set: { if $0 == nil { model.exportReview = nil } }),
 			title: \.title,
-			message: \.message
+			message: \.message,
+			option: { $0.notes.map { [review = $0] notes in Self.notesOption(notes, in: review) } }
 		) { review in
 			ConfirmButton("Save…") {
 				Task { await ExportPanel.save(review, in: model) }
 			}
 			.accessibilityIdentifier("exportReview.save")
 		}
+	}
+
+	private static func notesOption(_ notes: ActualNotesChoice, in review: ExportReview) -> ConfirmOption {
+		ConfirmOption(
+			"Add notes for Actual",
+			isOn: Binding(get: { notes.addsNotes }, set: { notes.addsNotes = $0 }),
+			otherMessage: review.message(addingNotes: !notes.addsNotes),
+			identifier: "exportReview.addsNotes"
+		)
 	}
 }

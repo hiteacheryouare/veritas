@@ -3,14 +3,17 @@
 //! line names a thing only when the budget has it: what belongs to a deleted
 //! envelope or account doesn't count, and what's hidden, archived or closed does.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, AccountIdentity, AccountMeta, BudgetData, BudgetType, Category, CategoryId,
 	CategoryKind, CategoryMeta, Filing, Goal, GoalStatus, RuleId, SettingKey, ValuationCadence,
-	is_goal_line,
 };
 
+use crate::in_actual::{
+	account_note_id, bucket_words, goal_words, is_target_in_actual, kind_words,
+	loan_words_say_it_all, schedule_names,
+};
 use crate::plan::{Loss, LossKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,12 +78,7 @@ impl Part {
 			}),
 			Part::LoanTerms => {
 				data.loan_payment_parts.values().any(|row| !row.tombstone)
-					|| account_metas(data).any(|meta| {
-						meta.loan_rate_bps.is_some()
-							|| meta.loan_payment.is_some()
-							|| meta.loan_payment_day.is_some()
-							|| meta.lender.is_some()
-					})
+					|| account_metas(data).any(has_loan_terms)
 			}
 			Part::Notes => {
 				let deleted = deleted_note_ids(data);
@@ -154,6 +152,13 @@ fn bills_and_paychecks(filings: &BTreeSet<Filing>) -> Option<&'static str> {
 		(false, true) => Some("paychecks"),
 		(false, false) => None,
 	}
+}
+
+fn has_loan_terms(meta: &AccountMeta) -> bool {
+	meta.loan_rate_bps.is_some()
+		|| meta.loan_payment.is_some()
+		|| meta.loan_payment_day.is_some()
+		|| meta.lender.is_some()
 }
 
 fn live_category<'a>(data: &'a BudgetData, id: &CategoryId) -> Option<&'a Category> {
@@ -350,28 +355,25 @@ pub(crate) fn left_out_of_ofx(data: &BudgetData, filings: &BTreeSet<Filing>) -> 
 	left_out(data, filings, &YNAB_AND_OFX, "An OFX export")
 }
 
-/// Actual shows a target from a `#goal` note line or the month's goal column.
-/// Turn into Goal writes both only when asked to.
-fn is_target_in_actual(data: &BudgetData, category: &CategoryId) -> bool {
-	let note = data.notes.get(category.as_str()).and_then(Option::as_deref);
-	note.is_some_and(|text| text.lines().any(is_goal_line))
-		|| data
-			.budget_cells
-			.values()
-			.any(|cell| cell.category == *category && cell.long_goal)
-}
-
 /// "goal targets, dates, icons, colors and history", or only those any goal
-/// has. A target Actual can show isn't named.
-fn goal_details(data: &BudgetData) -> Option<String> {
+/// has. A target Actual can show, or a note line gives, isn't named.
+fn goal_details(data: &BudgetData, lines: &NoteLines) -> Option<String> {
+	let is_told = |goal: &Goal| {
+		goal.status != GoalStatus::Closed && lines.contains_key(goal.category.as_str())
+	};
 	let details: Vec<String> = [
 		(
 			goals(data).any(|goal| {
-				goal.status != GoalStatus::Closed && !is_target_in_actual(data, &goal.category)
+				goal.status != GoalStatus::Closed
+					&& !is_told(goal)
+					&& !is_target_in_actual(data, goal)
 			}),
 			"targets",
 		),
-		(goals(data).any(|goal| goal.target_date.is_some()), "dates"),
+		(
+			goals(data).any(|goal| goal.target_date.is_some() && !is_told(goal)),
+			"dates",
+		),
 		(goals(data).any(|goal| goal.icon.is_some()), "icons"),
 		(goals(data).any(|goal| goal.color.is_some()), "colors"),
 		(
@@ -386,7 +388,8 @@ fn goal_details(data: &BudgetData) -> Option<String> {
 	(!details.is_empty()).then(|| format!("goal {}", joined(&details)))
 }
 
-/// "bill names and icons", "bill names" or "bill icons".
+/// "bill names and icons", "bill names" or "bill icons". A name Actual had
+/// none for is filled in there, so only one that differs is named.
 fn bill_details(data: &BudgetData) -> Option<&'static str> {
 	let metas = || {
 		data.schedule_meta
@@ -395,7 +398,15 @@ fn bill_details(data: &BudgetData) -> Option<&'static str> {
 			.map(|(_, meta)| meta)
 	};
 	match (
-		metas().any(|meta| meta.display_name.is_some()),
+		data.schedules.values().any(|row| {
+			!row.tombstone
+				&& row.name.as_deref().is_some_and(|own| {
+					let shown = data.schedule_meta.get(&row.id);
+					shown
+						.and_then(|meta| meta.display_name.as_deref())
+						.is_some_and(|shown| shown.trim() != own.trim())
+				})
+		}),
 		metas().any(|meta| meta.icon.is_some()),
 	) {
 		(true, true) => Some("bill names and icons"),
@@ -431,18 +442,43 @@ fn marks(data: &BudgetData) -> Option<&'static str> {
 }
 
 /// Goals come first because their words have commas of their own.
-fn unseen_in_actual(data: &BudgetData) -> Vec<String> {
+fn unseen_in_actual(data: &BudgetData, lines: &NoteLines) -> Vec<String> {
 	// None of these is a kind of schedule.
 	let filings = BTreeSet::new();
 	let part = |part: Part| {
 		part.is_in(data, &filings)
 			.then(|| part.words(data, &filings).to_owned())
 	};
+	let is_told = |category: &Category| lines.contains_key(category.id.as_str());
+	let has_untold_bucket = category_metas(data).any(|(category, meta)| {
+		meta.tax_bucket.is_some() && !(is_told(category) && bucket_words(meta).is_some())
+	});
+	let has_untold_kind = category_metas(data)
+		.any(|(category, meta)| kind_words(category, meta).is_some() && !is_told(category));
+	let has_untold_loan = data.account_meta.iter().any(|(id, meta)| {
+		data.accounts.get(id).is_some_and(|account| {
+			!account.tombstone
+				&& has_loan_terms(meta)
+				&& !(lines.contains_key(&account_note_id(id))
+					&& loan_words_say_it_all(account, meta))
+		})
+	});
 	[
-		goal_details(data),
-		part(Part::TaxBuckets),
-		part(Part::SavingsAndDebtPaydown),
-		part(Part::LoanTerms),
+		goal_details(data, lines),
+		if has_untold_bucket {
+			Some("tax buckets".to_owned())
+		} else {
+			(!data.tax_tags.is_empty()).then(|| "which tags count toward a tax bucket".to_owned())
+		},
+		has_untold_kind.then(|| Part::SavingsAndDebtPaydown.words(data, &filings).to_owned()),
+		if has_untold_loan {
+			Some("loan details".to_owned())
+		} else {
+			data.loan_payment_parts
+				.values()
+				.any(|row| !row.tombstone)
+				.then(|| "loan payment parts like interest and escrow".to_owned())
+		},
 		part(Part::AccountTypes),
 		part(Part::WhatIfs),
 		has_report_cards(data).then(|| "Veritas's own report cards".to_owned()),
@@ -534,12 +570,51 @@ pub struct OutsideTheBudget {
 	pub actual_posts_to_deleted: bool,
 }
 
+/// The `Veritas:` lines an export will write, by note id. Empty when the
+/// person turned them off.
+pub type NoteLines = BTreeMap<String, String>;
+
+/// "goals, savings envelopes and loans": what the note lines are about.
+fn told_in_notes(data: &BudgetData, lines: &NoteLines) -> Vec<String> {
+	let told = |has: fn(&Category, &CategoryMeta) -> bool| {
+		category_metas(data)
+			.any(|(category, meta)| lines.contains_key(category.id.as_str()) && has(category, meta))
+	};
+	let savings = told(|category, meta| kind_words(category, meta) == Some("savings"));
+	let debt = told(|category, meta| kind_words(category, meta) == Some("debt paydown"));
+	[
+		goals(data)
+			.filter(|goal| goal_words(data, goal).is_some())
+			.any(|goal| lines.contains_key(goal.category.as_str()))
+			.then_some("goals"),
+		match (savings, debt) {
+			(true, true) => Some("savings and debt paydown envelopes"),
+			(true, false) => Some("savings envelopes"),
+			(false, true) => Some("debt paydown envelopes"),
+			(false, false) => None,
+		},
+		told(|_, meta| bucket_words(meta).is_some()).then_some("envelopes in a tax bucket"),
+		data.account_meta
+			.keys()
+			.any(|id| lines.contains_key(&account_note_id(id)))
+			.then_some("loans"),
+	]
+	.into_iter()
+	.flatten()
+	.map(str::to_owned)
+	.collect()
+}
+
 /// EXA-13: what to know before an Actual export is saved. Everything the core
 /// stores is in the file, so these lines say what Actual won't show or shows
 /// another way, what goes along to whoever gets the file, and what never left
 /// this Mac. Like the lists above, no word agrees with the number of things named.
-pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec<Loss> {
-	let unseen = unseen_in_actual(data);
+pub fn actual_export_review(
+	data: &BudgetData,
+	outside: OutsideTheBudget,
+	note_lines: &NoteLines,
+) -> Vec<Loss> {
+	let unseen = unseen_in_actual(data, note_lines);
 	let shared = worth_knowing(data, outside.can_revert);
 	let mut lines = Vec::new();
 	if !unseen.is_empty() {
@@ -549,6 +624,27 @@ pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec
 			format!(
 				"Actual won't show {}. All of it stays in the file and comes back when you import it into Veritas.",
 				joined(&unseen)
+			),
+		));
+	}
+	let told = told_in_notes(data, note_lines);
+	if !told.is_empty() {
+		lines.push(Loss::new(
+			LossKind::AddedForActual,
+			note_lines.len(),
+			format!(
+				"We add a line starting with \"Veritas:\" to the notes on {}, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note.",
+				joined(&told)
+			),
+		));
+	}
+	let unnamed = schedule_names(data).kept_back.len();
+	if unnamed > 0 {
+		lines.push(Loss::new(
+			LossKind::ReadsDifferentlyInActual,
+			unnamed,
+			format!(
+				"Actual shows {unnamed} of your bills, paychecks and scheduled transactions without a name, because another one there already has that name or a budget template uses it."
 			),
 		));
 	}
@@ -568,13 +664,13 @@ pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec
 		outside.actual_posts_to_deleted,
 	) {
 		(true, true) => Some(
-			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
+			"We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.",
 		),
 		(true, false) => Some(
-			"When a transfer that posts by itself comes due and the account on its other side is closed, we skip it, but Actual adds both sides, one of them in the closed account.",
+			"We skip a transfer that posts by itself while the account on its other side is closed, but Actual adds both sides, one of them in the closed account. It does that on the transfer's date, or as soon as it opens the file if that date has passed.",
 		),
 		(false, true) => Some(
-			"When a transfer that posts by itself comes due and the account on its other side is deleted, we skip it, but Actual adds only one side, so money leaves or enters an account with nothing on the other side.",
+			"We skip a transfer that posts by itself once the account on its other side is deleted, but Actual adds only one side, so money leaves or enters an account with nothing on the other side. It does that on the transfer's date, or as soon as it opens the file if that date has passed.",
 		),
 		(false, false) => None,
 	};

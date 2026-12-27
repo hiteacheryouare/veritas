@@ -19,6 +19,7 @@ mod custom_reports;
 mod dashboards;
 mod documents;
 mod forecast;
+mod from_actual;
 mod goals;
 mod identity;
 mod imports;
@@ -124,6 +125,7 @@ pub use forecast::{
 	LoanForecast, ScenarioCadence, ScenarioChange, ScenarioEventItem, ScenarioSummary,
 	UnforecastItem,
 };
+pub use from_actual::{ActualEdit, ActualExportOptions, ActualExportReview};
 pub use goals::{GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
 pub use identity::{
 	AccountIdentityPick, AccountIdentityShown, AccountIdentityView, BankLogoKind, BankLogoView,

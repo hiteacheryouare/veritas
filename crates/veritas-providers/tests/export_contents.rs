@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use veritas_domain::*;
 use veritas_providers::{
-	CsvExport, ExportOptions, ExportProvider, ExportScope, LossKind, OfxExport, OutsideTheBudget,
-	UtcInstant, YnabCsvExport, actual_export_review,
+	CsvExport, ExportOptions, ExportProvider, ExportScope, LossKind, NoteLines, OfxExport,
+	OutsideTheBudget, UtcInstant, YnabCsvExport, actual_export_review, note_lines,
 };
 
 fn budget() -> BudgetData {
@@ -163,7 +163,7 @@ fn review(data: &BudgetData) -> Vec<String> {
 }
 
 fn reviewed(data: &BudgetData, outside: OutsideTheBudget) -> Vec<String> {
-	actual_export_review(data, outside)
+	actual_export_review(data, outside, &NoteLines::new())
 		.into_iter()
 		.map(|loss| loss.message)
 		.collect()
@@ -642,7 +642,7 @@ fn a_transfer_only_actual_posts_says_which_account_takes_it() {
 		reviewed(&budget(), outside).concat()
 	};
 	assert!(line(true, false).contains("in the closed account"));
-	assert!(line(false, true).contains("is deleted, we skip it"));
+	assert!(line(false, true).contains("is deleted, but Actual adds only one side"));
 	assert!(line(true, true).contains("closed or deleted"));
 	assert_eq!(line(false, false), "");
 }
@@ -853,12 +853,63 @@ fn a_full_list_reads_as_sentences() {
 			}
 		),
 		[
-			"Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Actual won't show goal targets, dates, icons and colors, which tags count toward a tax bucket, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
-			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
+			"We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
+		]
+	);
+}
+
+#[test]
+fn what_a_note_line_tells_isnt_listed_as_unseen() {
+	let data = full();
+	let lines = note_lines(&data);
+	let said: Vec<String> = actual_export_review(&data, OutsideTheBudget::default(), &lines)
+		.into_iter()
+		.map(|loss| loss.message)
+		.collect();
+	assert!(
+		said[0].starts_with(
+			"Actual won't show goal icons and colors, which tags count toward a tax bucket, loan details,"
+		),
+		"{}",
+		said[0]
+	);
+	assert_eq!(
+		said[1],
+		"We add a line starting with \"Veritas:\" to the notes on goals, and savings and debt paydown envelopes, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note."
+	);
+}
+
+#[test]
+fn a_bill_left_without_a_name_is_counted() {
+	let data = with(|d| {
+		for id in ["a", "b"] {
+			let id = ScheduleId::new(id);
+			d.schedules.insert(
+				id.clone(),
+				Schedule {
+					id: id.clone(),
+					name: None,
+					..schedule(false)
+				},
+			);
+			d.schedule_meta.insert(
+				id,
+				ScheduleMeta {
+					display_name: Some("Rent".to_owned()),
+					..Default::default()
+				},
+			);
+		}
+	});
+	assert_eq!(
+		review(&data),
+		[
+			"Actual shows 2 of your bills, paychecks and scheduled transactions without a name, because another one there already has that name or a budget template uses it."
 		]
 	);
 }
@@ -883,7 +934,7 @@ fn statement_pages_are_said_to_stay_only_when_there_are_some() {
 		has_statement_pages: true,
 		..Default::default()
 	};
-	let lines = actual_export_review(&budget(), outside);
+	let lines = actual_export_review(&budget(), outside, &NoteLines::new());
 	assert_eq!(
 		lines.iter().map(|loss| loss.kind).collect::<Vec<_>>(),
 		[LossKind::StaysOnThisMac]
@@ -1058,8 +1109,12 @@ fn the_actual_review_is_as_complete_as_the_audit_says() {
 				.split_once(' ')
 		})
 		.map(|(table, _)| table)
-		// An event only comes with its scenario.
-		.filter(|table| *table != "veritas_scenario_event" && !filled.contains(table))
+		// An event only comes with its scenario, and an export's own record of
+		// its note lines isn't the budget's.
+		.filter(|table| {
+			!["veritas_scenario_event", "veritas_export_note"].contains(table)
+				&& !filled.contains(table)
+		})
 		.collect();
 	assert!(
 		missing.is_empty(),

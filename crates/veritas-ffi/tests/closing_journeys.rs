@@ -187,10 +187,11 @@ impl Household {
 
 	fn export(&self, name: &str) -> PathBuf {
 		let zip = self.scratch.join(name);
-		block_on(
-			self.session
-				.export_actual_zip(text(&zip), CancelToken::new()),
-		)
+		block_on(self.session.export_actual_zip(
+			text(&zip),
+			veritas_ffi::ActualExportOptions::default(),
+			CancelToken::new(),
+		))
 		.unwrap();
 		zip
 	}

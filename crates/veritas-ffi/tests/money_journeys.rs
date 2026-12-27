@@ -387,7 +387,12 @@ fn deleting_the_loan_side_of_a_payment_deletes_the_whole_payment() {
 			transaction_id: loan_side,
 		},
 	);
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -995,7 +1000,12 @@ fn a_recorded_payment_is_the_split_actual_reads_and_prefills_the_next_one() {
 	assert_eq!(total(session, &setup.loan), -980_000 + 60_000 + 32_000);
 
 	let zip = setup._scratch.join("payments.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	if let Some(oracle) = oracle() {
 		let actual = actual_reads(&oracle, &zip);
 		let transactions = by_id(&actual, "transactions");
@@ -1232,7 +1242,12 @@ fn the_next_payment_prefills_only_the_parts_the_wizard_recorded() {
 	);
 
 	let zip = setup._scratch.join("parts.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -1459,7 +1474,12 @@ fn a_mapped_line_fixed_in_actual_prefills_its_new_amount_and_envelope_and_the_ma
 	first.escrow_category_id = Some(setup.escrow.clone());
 	perform(session, Command::RecordLoanPayment { payment: first });
 	let zip = setup._scratch.join("before.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -1726,11 +1746,11 @@ fn a_principal_only_payment_made_in_actual_prefills_its_principal() {
 	// the total with interest blank and escrow 0, not the loan's usual 40000.
 	let setup = loan_setup("principal-only-actual", 980_000);
 	let zip = setup._scratch.join("base.zip");
-	block_on(
-		setup
-			.session
-			.export_actual_zip(text(&zip), CancelToken::new()),
-	)
+	block_on(setup.session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
 	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;

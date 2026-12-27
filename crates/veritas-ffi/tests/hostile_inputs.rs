@@ -401,8 +401,12 @@ fn a_budget_set_up_at_actuals_largest_amounts_exports_with_those_balances() {
 	assert_eq!(by_name("Underwater"), -ACTUAL_MAX_AMOUNT);
 
 	let zip = scratch.path().join("Household.zip");
-	let findings =
-		block_on(session.export_actual_zip(zip.display().to_string(), CancelToken::new())).unwrap();
+	let findings = block_on(session.export_actual_zip(
+		zip.display().to_string(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	assert!(findings.is_empty(), "{findings:?}");
 	session.close().unwrap();
 	let Some(actual) = actual_reads(&zip) else {

@@ -426,17 +426,26 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func maintain() async throws {}
 
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 
-	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
-		[
-			"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
+		let rest = [
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
-			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
+			"We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
 		]
+		return ActualExportReview(
+			withNoteLines: [
+				"Actual won't show goal icons, colors and history, which tags count toward a tax bucket, loan payment parts like interest and escrow, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+				"We add a line starting with \"Veritas:\" to the notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket, and loans, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note.",
+			] + rest,
+			withoutNoteLines: [
+				"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			] + rest,
+			hasNoteLines: true
+		)
 	}
 
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {

@@ -20,6 +20,7 @@ use veritas_session::valuations::StatementReview;
 use crate::FfiError;
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::civil_date;
+use crate::from_actual::ActualExportReview;
 use crate::session::{Core, Session};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -592,12 +593,26 @@ impl<B: veritas_session::Backend> Core<B> {
 	pub(crate) fn actual_export_review(
 		&self,
 		has_statement_pages: bool,
-	) -> Result<Vec<String>, FfiError> {
+	) -> Result<ActualExportReview, FfiError> {
 		self.call(|session| {
 			let data = session.data()?;
 			let outside = outside_the_budget(data, has_statement_pages);
-			let lines = veritas_providers::actual_export_review(data, outside);
-			Ok(lines.into_iter().map(|line| line.message).collect())
+			let mut note_lines = veritas_providers::note_lines(data);
+			if !note_lines.is_empty() {
+				let declined = session.declined_note_lines()?;
+				note_lines.retain(|note, _| !declined.contains(note));
+			}
+			let review = |lines: &veritas_providers::NoteLines| {
+				veritas_providers::actual_export_review(data, outside, lines)
+					.into_iter()
+					.map(|line| line.message)
+					.collect()
+			};
+			Ok(ActualExportReview {
+				with_note_lines: review(&note_lines),
+				without_note_lines: review(&veritas_providers::NoteLines::new()),
+				has_note_lines: !note_lines.is_empty(),
+			})
 		})
 	}
 
@@ -605,7 +620,16 @@ impl<B: veritas_session::Backend> Core<B> {
 		&self,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
-		self.export_with(&JsonExport, |_| Ok(ExportOptions::default()), cancel)
+		if cancel.is_cancelled() {
+			return Err(FfiError::Cancelled);
+		}
+		self.call(|session| {
+			let options = ExportOptions {
+				actual_origin: session.actual_origin()?,
+				..ExportOptions::default()
+			};
+			exported(&JsonExport, session.data()?, &options)
+		})
 	}
 
 	pub(crate) fn export_csv(
@@ -638,7 +662,11 @@ impl Session {
 	/// whoever gets the file, and what stays on this Mac. Empty when there's nothing to say.
 	/// `has_statement_pages` is whether the app keeps statement pages for this
 	/// budget, which the core can't see.
-	pub fn actual_export_review(&self, has_statement_pages: bool) -> Result<Vec<String>, FfiError> {
+	/// v83: said with the `Veritas:` note lines and without them, for the switch.
+	pub fn actual_export_review(
+		&self,
+		has_statement_pages: bool,
+	) -> Result<ActualExportReview, FfiError> {
 		self.core.actual_export_review(has_statement_pages)
 	}
 

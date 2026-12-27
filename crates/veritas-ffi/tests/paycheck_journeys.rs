@@ -581,7 +581,12 @@ fn bl5_the_exported_file_holds_the_last_day_recurrence_actual_dates_the_bill_by(
 		))
 		.unwrap();
 	let zip = scratch.join("paycheck.zip");
-	block_on(session.export_actual_zip(zip.display().to_string(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.display().to_string(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 
 	let file = actual_file::open(&zip);
 	let (rule, posts, next): (String, i64, i64) = file

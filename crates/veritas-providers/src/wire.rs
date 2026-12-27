@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Number, Value};
 use veritas_domain::{
 	AccountGroupId, AccountId, CategoryGroupId, CategoryId, CivilDate, CoreError, CustomReportId,
-	DashboardPageId, GoalId, LoanPaymentPartId, Money, PayeeId, ReportCardId, RuleId,
+	DashboardPageId, GoalId, LoanPaymentPartId, Money, PayeeId, ProposalId, ReportCardId, RuleId,
 	ScenarioEventId, ScenarioId, ScheduleId, TagId, TransactionId, ValuationId, WidgetId,
 	YearMonth,
 };
@@ -199,6 +199,7 @@ wire_id!(
 	TransactionId,
 	ValuationId,
 	ReportCardId,
+	ProposalId,
 	WidgetId
 );
 

@@ -491,6 +491,8 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_category_emoji`: `category_id`, `emoji` → comes back. Not shown in Actual. List only
 - `veritas_category_meta`: `category_id` → key
 - `veritas_category_meta`: `kind`, `tax_bucket` → comes back. Not shown in Actual. Note line (4.3)
+- `veritas_export_note`: `note_id` → key
+- `veritas_export_note`: `line`, `before`, `declined` → the `Veritas:` line an export added to a note, what was there before, and whether the person changed or deleted it since (4.3). Read on import. Nothing to say about it
 - `veritas_category_meta`: `archived_on` → comes back. Actual shows it as hidden. Cleared when Actual says visible (4.2)
 - `veritas_goal`: `id`, `category_id` → key
 - `veritas_goal`: `target_cents` → comes back. Actual shows the `#goal` line when there is one. List only when there isn't. An edit there wins (4.2)
@@ -498,7 +500,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_goal`: `icon`, `color` → comes back. Not shown in Actual. List only
 - `veritas_goal`: `status`, `reached_month`, `closed_month`, `released_to_category_id`, `released_cents` → comes back. Actual shows a closed goal as hidden (4.2)
 - `veritas_goal`: `activity_seen_through`, `activity_seen_total`, `close_month_dismissed_available` → comes back. No line needed
-- `veritas_goal`: `exported_hidden`, `goal_line_cents` (to add) → what the export wrote, so an edit in Actual can be told apart (EXP-6.1, EXP-6.2)
+- `veritas_goal`: `exported_hidden`, `goal_line_count`, `goal_line_cents` → what the envelope's own hidden flag and `#goal` line were at export, so an edit in Actual can be told apart (EXP-6.1, EXP-6.2). Read on import, never kept
 - `veritas_goal`: `created_at` → set at export. Nothing reads it
 - `veritas_import_source`: `external_id` → comes back. Also goes to `transactions.financial_id` when empty (7.2)
 - `veritas_import_source`: `transaction_id`, `provider`, `account_id`, `fingerprint`, `batch_id` → comes back. Not shown in Actual. No line needed
@@ -511,11 +513,13 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_scenario_event`: `id`, `scenario_id`, `kind`, `account_id`, `category_id`, `goal_id`, `amount`, `percent_bp`, `on_date`, `start_month`, `end_month`, `every_months`, `every_weeks` → comes back. Not shown in Actual. List only
 - `veritas_schedule_meta`: `schedule_id` → key
 - `veritas_schedule_meta`: `paused` → comes back. Actual shows it as completed. List says so. Cleared when Actual says live (4.2)
+- `veritas_schedule_meta`: `exported_name` → the name an export gave a schedule that had none, so import can clear it again (7.3). Read on import, never kept
 - `veritas_schedule_meta`: `display_name` → comes back. Fills an empty name in Actual (7.3)
 - `veritas_schedule_meta`: `icon` → comes back. Not shown in Actual. List only
 - `veritas_schedule_meta`: `image` → comes back. Not shown in Actual. List says pictures are in the file
 - `veritas_schedule_meta`: `filed_as` → comes back. Not shown in Actual. List only
-- `veritas_tax_tag`: `tag`, `bucket` → comes back unless the tag is renamed in Actual. Not shown in Actual. List only. Add `tag_id` (EXA-7)
+- `veritas_tax_tag`: `tag`, `bucket` → comes back, under the new name when the tag is renamed in Actual (EXP-6.3). Not shown in Actual. List only
+- `veritas_tax_tag`: `tag_id` → the tag's id at export, so a rename can be told apart. Read on import, never kept
 - `veritas_transaction_meta`: `transaction_id` → key
 - `veritas_transaction_meta`: `adjustment` → comes back. Actual shows its own note
 - `veritas_transaction_meta`: `needs_actual` → comes back. No line needed

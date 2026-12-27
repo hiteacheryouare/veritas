@@ -132,7 +132,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	#expect(overview.groups.map(\.group) == [.cash, .credit, .investments, .loans])
 
 	let zip = scratch.url.appending(path: "export.zip").path
-	_ = try await session.exportActualZip(to: zip, cancel: CancelToken())
+	_ = try await session.exportActualZip(to: zip, options: ActualExportOptions(noteLines: true), cancel: CancelToken())
 	#expect(FileManager.default.fileExists(atPath: zip))
 
 	let folder = scratch.url.appending(path: "Backups")

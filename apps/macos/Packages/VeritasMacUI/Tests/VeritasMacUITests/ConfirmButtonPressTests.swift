@@ -43,6 +43,17 @@ struct ConfirmButtonPressTests {
 		return nil
 	}
 
+	/// Every value and label VoiceOver would read under `root`.
+	static func spoken(in root: Any) -> [String] {
+		let own = ["accessibilityValue", "accessibilityLabel"].compactMap { name -> String? in
+			let object = root as? NSObject
+			let selector = NSSelectorFromString(name)
+			guard object?.responds(to: selector) == true else { return nil }
+			return object?.perform(selector)?.takeUnretainedValue() as? String
+		}
+		return own + (attribute("AXChildren", of: root) as? [Any] ?? []).flatMap(spoken)
+	}
+
 	/// Presses the element as VoiceOver does. SwiftUI builds its accessibility
 	/// nodes only for an assistive app, which announces itself with this attribute.
 	static func press(_ identifier: String, times: Int = 1, in window: TakeoverWindow) async throws {

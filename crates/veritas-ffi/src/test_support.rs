@@ -119,8 +119,12 @@ pub(crate) fn exported_actual_db(
 	core: &Core<crate::session::NativeStore>,
 ) -> rusqlite::Connection {
 	let zip = scratch.join("actual-view.zip");
-	core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-		.unwrap();
+	core.export_actual_zip(
+		&zip.display().to_string(),
+		crate::ActualExportOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
 	rusqlite::Connection::open(unpacked(&zip, &scratch.join("actual-view"))).unwrap()
 }
 
@@ -134,8 +138,12 @@ pub(crate) fn reimported_with(
 	let zip = scratch.join("reimport.zip");
 	let folder = scratch.join("reimport");
 	let budget = scratch.join("budget");
-	core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-		.unwrap();
+	core.export_actual_zip(
+		&zip.display().to_string(),
+		crate::ActualExportOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
 	core.close().unwrap();
 	let db = unpacked(&zip, &folder);
 	rusqlite::Connection::open(&db)

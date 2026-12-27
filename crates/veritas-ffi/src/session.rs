@@ -15,6 +15,7 @@ use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::BudgetMonth;
 use crate::closing::{ArchivedBalance, BudgetPlace, ClosePreview, CoverPreview, SplitDraft};
 use crate::commands::Command;
+use crate::from_actual::{ActualEdit, ActualExportOptions};
 use crate::goals::GoalList;
 use crate::records::NewBudgetOptions;
 use crate::records::{
@@ -351,11 +352,12 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn export_actual_zip(
 		&self,
 		to: &str,
+		options: ActualExportOptions,
 		cancel: &CancelToken,
 	) -> Result<Vec<AuditFinding>, FfiError> {
 		self.call(|session| {
 			session
-				.export_actual_zip_until(Path::new(to), cancel)
+				.export_actual_zip_until(Path::new(to), &options.into(), cancel)
 				.map(|report| report.violations.iter().map(AuditFinding::from).collect())
 		})
 	}
@@ -625,6 +627,13 @@ impl Session {
 		self.core.state()
 	}
 
+	/// v83, EXP-6. What Actual changed in the file this session imported, for
+	/// the summary after the import. Empty for a budget that was only opened.
+	pub fn actual_edits(&self) -> Result<Vec<ActualEdit>, FfiError> {
+		self.core
+			.call(|session| Ok(session.actual_edits().iter().map(Into::into).collect()))
+	}
+
 	/// `None` while the background check still runs, or if it couldn't run.
 	/// v31: with CLS-12.20's informational `oldScaleAmounts` finding last.
 	pub fn audit_report(&self) -> Result<Option<Vec<AuditFinding>>, FfiError> {
@@ -786,13 +795,18 @@ impl Session {
 	/// Writes an Actual zip to `to` (R-IO-2), snapshotting a writable budget
 	/// first. SQLite damage refuses it with `AuditFailed`. Other audit
 	/// findings come back with the export.
+	/// v83: `options` says what the file adds for a person to read in Actual.
 	pub async fn export_actual_zip(
 		&self,
 		to: String,
+		options: ActualExportOptions,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Vec<AuditFinding>, FfiError> {
 		let core = self.core.clone();
-		run(&cancel, move |cancel| core.export_actual_zip(&to, cancel)).await
+		run(&cancel, move |cancel| {
+			core.export_actual_zip(&to, options, cancel)
+		})
+		.await
 	}
 
 	/// The folder `back_up_now` writes to. Swift starts security-scoped
@@ -1390,8 +1404,12 @@ pub(crate) mod tests {
 		);
 
 		let zip = scratch.0.join("export.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		assert!(zip.is_file());
 
 		let back_up = |core: &Arc<Core<NativeStore>>| core.back_up("2026-12-14", "Test Mac", None);
@@ -1526,7 +1544,11 @@ pub(crate) mod tests {
 
 		let zip = scratch.0.join("Household.zip");
 		let findings = core
-			.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
+			.export_actual_zip(
+				&zip.display().to_string(),
+				ActualExportOptions::default(),
+				&CancelToken::default(),
+			)
 			.unwrap();
 		assert!(findings.is_empty(), "{findings:?}");
 
@@ -2272,8 +2294,12 @@ pub(crate) mod tests {
 		})
 		.unwrap();
 		let veritas = scratch.0.join("veritas.zip");
-		core.export_actual_zip(&veritas.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&veritas.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 
 		let actual = scratch.0.join("actual.zip");
 		let ops = serde_json::json!([{"op": "setNote", "id": id, "note": "Weekly stuff"}]);
@@ -3497,8 +3523,12 @@ pub(crate) mod tests {
 		let (_, today) = this_month();
 		let ours = core.budget_month(NOVEMBER, &today).unwrap();
 		let zip = scratch.0.join("Goals.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let Some(actual) = actual_reads(&zip, &today) else {
 			return;
 		};
@@ -4457,8 +4487,12 @@ pub(crate) mod tests {
 		assert!(core.register_row("odd").unwrap().cleared);
 
 		let zip = scratch.0.join("odd.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let (_, today) = this_month();
 		let Some(actual) = actual_reads(&zip, &today) else {
 			return;
@@ -4512,8 +4546,12 @@ pub(crate) mod tests {
 		let ours = core.accounts().unwrap();
 		let budget = core.budget_month(NOVEMBER, &today).unwrap();
 		let zip = scratch.0.join("register.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let Some(actual) = actual_reads(&zip, &today) else {
 			return;
 		};
@@ -4635,8 +4673,12 @@ pub(crate) mod tests {
 		let savings = new_account(&core, "Rainy day", Savings, 0);
 		let category = an_expense(&core);
 		let base = scratch.0.join("base.zip");
-		core.export_actual_zip(&base.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&base.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		core.close().unwrap();
 		(scratch, base, checking, savings, category)
 	}
@@ -4968,8 +5010,12 @@ pub(crate) mod tests {
 				.unwrap();
 			}
 			let base = scratch.0.join("base.zip");
-			core.export_actual_zip(&base.display().to_string(), &CancelToken::default())
-				.unwrap();
+			core.export_actual_zip(
+				&base.display().to_string(),
+				ActualExportOptions::default(),
+				&CancelToken::default(),
+			)
+			.unwrap();
 			core.close().unwrap();
 			(scratch, base, checking)
 		}
@@ -4980,8 +5026,12 @@ pub(crate) mod tests {
 			name: &str,
 		) -> PathBuf {
 			let zip = scratch.0.join(name);
-			core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-				.unwrap();
+			core.export_actual_zip(
+				&zip.display().to_string(),
+				ActualExportOptions::default(),
+				&CancelToken::default(),
+			)
+			.unwrap();
 			zip
 		}
 

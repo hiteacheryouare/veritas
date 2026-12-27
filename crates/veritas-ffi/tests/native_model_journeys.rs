@@ -480,7 +480,12 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 	);
 
 	let first = scratch.join("first.zip");
-	let findings = block_on(session.export_actual_zip(text(&first), CancelToken::new())).unwrap();
+	let findings = block_on(session.export_actual_zip(
+		text(&first),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	assert!(findings.is_empty(), "{findings:?}");
 	session.close().unwrap();
 
@@ -494,7 +499,12 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 	);
 
 	let again = scratch.join("again.zip");
-	block_on(back.export_actual_zip(text(&again), CancelToken::new())).unwrap();
+	block_on(back.export_actual_zip(
+		text(&again),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	back.close().unwrap();
 	same_dump(
 		&veritas_actual::canonical_dump_to_vec(&again).unwrap(),

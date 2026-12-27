@@ -169,9 +169,11 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// Collects the background integrity check and takes the hourly snapshot when one is due.
 	func maintain() async throws
 	/// The core snapshots, audits and writes the zip. Findings that don't stop the export come back.
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding]
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding]
 	/// EXA-13: what to show before that zip is saved, or nothing.
-	func actualExportReview(hasStatementPages: Bool) async throws -> [String]
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview
+	/// EXP-6: what Actual changed in the file this budget was just imported from.
+	var actualEdits: [ActualEdit] { get }
 	/// D86: what importing one statement of a bank file into an account would
 	/// do. Writes nothing; `Command.importTransactions` applies it.
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview
@@ -634,7 +636,12 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
-	func actualExportReview(hasStatementPages: Bool) async throws -> [String] { [] }
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
+		ActualExportReview(withNoteLines: [], withoutNoteLines: [], hasNoteLines: false)
+	}
+
+	var actualEdits: [ActualEdit] { [] }
+
 	func retrySave() async {}
 	func putBackDocument() async throws {}
 

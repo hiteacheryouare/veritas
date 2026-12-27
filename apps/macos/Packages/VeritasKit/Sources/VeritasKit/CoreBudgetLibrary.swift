@@ -449,9 +449,14 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 
 	public func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		let zipPath = zip.path(percentEncoded: false)
-		return try await makeNew(at: document) { folder in
-			try await Core.cancellable { try await Session.importActualZip(zip: zipPath, intoDirectory: folder, today: WorkspaceModel.today(), cancel: $0) }
+		var edits: [ActualEdit] = []
+		let session = try await makeNew(at: document) { folder in
+			let imported = try await Core.cancellable { try await Session.importActualZip(zip: zipPath, intoDirectory: folder, today: WorkspaceModel.today(), cancel: $0) }
+			edits = try await Core.run { try imported.actualEdits() }
+			return imported
 		}
+		session.importedEdits.set(edits)
+		return session
 	}
 
 	public func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {

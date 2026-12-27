@@ -359,8 +359,8 @@ private struct UpgradeRow: View {
 			}
 			if suggestion.conversion == .bill, isTicked {
 				HStack {
-					Text("Name in Veritas")
-					TextField("Name in Veritas", text: Binding(get: { model.displayName(for: suggestion) }, set: { model.displayNames[suggestion.key] = $0 }))
+					Text("Name")
+					TextField("Name", text: Binding(get: { model.displayName(for: suggestion) }, set: { model.displayNames[suggestion.key] = $0 }))
 						.veritasField()
 						.labelsHidden()
 						.frame(width: 220)
