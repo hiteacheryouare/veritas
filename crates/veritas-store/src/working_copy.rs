@@ -2,14 +2,16 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
-use veritas_domain::{BudgetData, Change, CoreError, ReadOnlyReason, StoreTransaction};
+use veritas_domain::{
+	BudgetData, Change, CoreError, ReadOnlyReason, SecretChange, StoreTransaction,
+};
 
 use crate::document::{DocumentHeader, lineage_json, read_header};
 use crate::rows::{self, ScheduleDateWrite};
 use crate::schema::{self, LATEST_SCHEMA};
 use crate::{Access, new_id, now_ms, storage};
 
-const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// One of the files of the Actual zip a budget was imported from, kept in the
 /// `origin` table (D85 section 3). A budget made in Veritas has only its
@@ -68,8 +70,11 @@ fn writable(path: &Path, flags: OpenFlags) -> Result<Connection, CoreError> {
 			"SQLite kept journal mode {mode} instead of WAL"
 		)));
 	}
-	conn.execute_batch("PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")
-		.map_err(storage)?;
+	// An erased card number is overwritten in the file (WAL-6.2).
+	conn.execute_batch(
+		"PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;",
+	)
+	.map_err(storage)?;
 	Ok(conn)
 }
 
@@ -248,7 +253,11 @@ impl WorkingCopy {
 		&self.conn
 	}
 
-	fn ensure_writable(&self) -> Result<(), CoreError> {
+	pub(crate) fn connection_mut(&mut self) -> &mut Connection {
+		&mut self.conn
+	}
+
+	pub(crate) fn ensure_writable(&self) -> Result<(), CoreError> {
 		match self.access {
 			Access::ReadWrite => Ok(()),
 			Access::ReadOnly(reason) => Err(CoreError::ReadOnly(reason)),
@@ -393,6 +402,10 @@ impl StoreTransaction for NativeTransaction<'_> {
 		crate::apply::apply(&self.tx, change)
 	}
 
+	fn apply_secret(&mut self, change: &SecretChange) -> Result<(), CoreError> {
+		crate::secrets::apply(&self.tx, change)
+	}
+
 	fn commit(self) -> Result<(), CoreError> {
 		self.tx.commit().map_err(storage)
 	}
@@ -428,6 +441,7 @@ mod tests {
 		assert_eq!(pragma(copy, "fullfsync"), "1");
 		assert_eq!(pragma(copy, "checkpoint_fullfsync"), "1");
 		assert_eq!(pragma(copy, "foreign_keys"), "1");
+		assert_eq!(pragma(copy, "secure_delete"), "1");
 	}
 
 	/// R-REL-1's power-loss half: a commit only counts once it is on the

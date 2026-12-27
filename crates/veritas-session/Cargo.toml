@@ -15,6 +15,7 @@ veritas-reports = { path = "../veritas-reports" }
 veritas-forecast = { path = "../veritas-forecast" }
 veritas-providers = { path = "../veritas-providers" }
 veritas-store = { path = "../veritas-store" }
+veritas-vault = { path = "../veritas-vault" }
 chrono.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

@@ -575,8 +575,11 @@ pub fn pay_bill(
 	crate::loans::check_lines(data, request.amount, &lines)?;
 	let mut rows = posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)?;
 	if fund_principal {
+		let set_aside = crate::wallet::given_by_cards(data, &rows, today)?;
 		let with_payment = crate::writes::applied(data, &rows);
-		rows.extend(crate::loans::fund_lines(&with_payment, request.date, &lines)?.1);
+		let (_, funded) =
+			crate::loans::fund_lines(&with_payment, request.date, &lines, &set_aside)?;
+		rows.extend(funded);
 	}
 	Ok(rows)
 }
@@ -600,9 +603,17 @@ pub fn preview_pay(
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let preview = veritas_rules::pay_preview(&book, data, &mut payees(data), id, request, today)?;
+	let set_aside = if data.cards.values().any(|card| !card.kind.is_face()) {
+		let mut directory = payees(data);
+		let plan = veritas_rules::pay(&book, data, &mut directory, id, request, today)?;
+		let planned = plan_rows(data, plan, &directory.created, &book, 0.0)?;
+		crate::wallet::given_by_cards(data, &planned.rows, today)?
+	} else {
+		BTreeMap::new()
+	};
 	Ok(PayBillPreview {
 		payment: preview.payment,
-		funding: crate::loans::fund_lines(data, request.date, &preview.lines)?.0,
+		funding: crate::loans::fund_lines(data, request.date, &preview.lines, &set_aside)?.0,
 		lines: preview.lines,
 	})
 }

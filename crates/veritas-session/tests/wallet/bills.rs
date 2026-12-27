@@ -1,0 +1,366 @@
+//! Bills paid from a gift or tracked transit card: GC-2 on part payments,
+//! bills with several lines and Mark Paid (docs/finance/loans.md LN-5, LN-16).
+
+use veritas_domain::{
+	AccountId, AccountMeta, AccountMetaRow, Card, CardKind, CategoryId, CategoryKind, CategoryMeta,
+	CategoryMetaRow, NewAccountKind, Row, ScheduleId, TransactionId,
+};
+use veritas_rules::Rest::{StillDue, ThatsAll};
+use veritas_rules::{
+	Bill, BillAmount, BillDate, BillLine, Frequency, LinkedRows, PayRequest, Repeat, RepeatEnd,
+	Rest,
+};
+use veritas_session::{bills, transactions};
+
+use crate::books::{Books, CHK, GIFT, cat, cents, day, household};
+
+const TODAY: &str = "2027-03-31";
+const MARCH: &str = "2027-03";
+
+fn repeating(start: &str, frequency: Frequency) -> BillDate {
+	BillDate::Repeat(Repeat {
+		start: day(start),
+		interval: 1,
+		frequency,
+		patterns: Vec::new(),
+		weekend: None,
+		end: RepeatEnd::Never,
+	})
+}
+
+fn club(account: &AccountId, amount: i64, date: BillDate) -> Bill {
+	Bill {
+		name: Some("Club".to_owned()),
+		payee: None,
+		account: Some(account.clone()),
+		amount: BillAmount::Exact(cents(-amount)),
+		date,
+		category: Some(cat("dining")),
+		posts_transaction: false,
+	}
+}
+
+impl Books {
+	fn bill(&mut self, id: &str, since: &str, bill: Bill, lines: &[BillLine]) {
+		let (id, since, lines) = (ScheduleId::new(id), day(since), lines.to_vec());
+		self.write(move |data| {
+			let rows = bills::create_bill(data, &id, &bill, since)?;
+			if lines.is_empty() {
+				return Ok(rows);
+			}
+			bills::with_lines(data, &id, rows, &bill, &lines)
+		});
+	}
+
+	fn next_due(&self, id: &str) -> Option<(String, i64)> {
+		let data = self.data();
+		let due = veritas_rules::due_dates(
+			data,
+			&LinkedRows::new(data),
+			&ScheduleId::new(id),
+			day(TODAY),
+			day(TODAY),
+		)
+		.unwrap();
+		let first = due.first()?;
+		Some((
+			first.date.to_string(),
+			first.left.map_or(0, |left| left.low.minor().abs()),
+		))
+	}
+
+	fn request(&self, id: &str, amount: i64, date: &str, rest: Rest) -> PayRequest {
+		let (due, _) = self.next_due(id).expect("a date is due");
+		PayRequest {
+			occurrence: day(&due),
+			showed: None,
+			amount: cents(-amount),
+			date: day(date),
+			rest,
+			lines: None,
+		}
+	}
+
+	/// Mark Paid, checked to be one undo step. Returns its row.
+	fn pay(&mut self, id: &str, amount: i64, date: &str, rest: Rest, fund: bool) -> TransactionId {
+		let request = self.request(id, amount, date, rest);
+		let bill = ScheduleId::new(id);
+		let before = self.data().clone();
+		self.write(move |data| bills::pay_bill(data, &bill, &request, fund, day(TODAY), 1_000.0));
+		let moved = self.moved();
+		self.check_undo(&before);
+		let paid = self
+			.data()
+			.bill_payments
+			.keys()
+			.find(|row| !before.bill_payments.contains_key(*row))
+			.unwrap()
+			.clone();
+		assert!(self.recorded_once(&paid), "{moved:?}");
+		paid
+	}
+
+	/// Every filed line a payment put on a card has one record, and nothing
+	/// else of it does.
+	fn recorded_once(&self, id: &TransactionId) -> bool {
+		let data = self.data();
+		let lines = transactions::children(data, id);
+		let on_card = |account: &AccountId| {
+			let holds =
+				|card: &Card| !card.kind.is_face() && card.account.as_ref() == Some(account);
+			data.cards.values().any(holds)
+		};
+		if lines.is_empty() {
+			let row = &data.transactions[id];
+			let far = row.transfer.as_ref();
+			let sides = [Some(id), far].into_iter().flatten();
+			let records = sides.filter(|id| data.card_moves.contains_key(*id)).count();
+			return records == 1 || !on_card(&row.account);
+		}
+		!data.card_moves.contains_key(id)
+			&& lines
+				.iter()
+				.all(|line| data.card_moves.contains_key(&line.id))
+	}
+}
+
+fn with_card(kind: CardKind, envelope: &str) -> Books {
+	let mut books = household(TODAY);
+	books.stored(kind, "g", 5_000, "2027-03-01", envelope);
+	books
+}
+
+#[test]
+fn each_part_of_a_date_moves_its_own_budget_once() {
+	for (kind, envelope) in [(CardKind::Gift, GIFT), (CardKind::Transit, "transit")] {
+		let mut books = with_card(kind, envelope);
+		let account = books.acct("g");
+		let date = repeating("2027-03-10", Frequency::Monthly);
+		books.bill("club", "2027-03-01", club(&account, 3_000, date), &[]);
+		let part = books.pay("club", 1_000, "2027-03-10", StillDue, false);
+		assert_eq!(books.moved(), [format!("{envelope} > dining 1000")]);
+		assert_eq!(books.recorded(part.as_str()), Some(-1_000));
+		assert_eq!(
+			books.next_due("club"),
+			Some(("2027-03-10".to_owned(), 2_000))
+		);
+		assert_eq!(books.available(MARCH, envelope), 4_000);
+
+		let rest = books.pay("club", 2_000, "2027-03-20", ThatsAll, false);
+		assert_eq!(books.recorded(rest.as_str()), Some(-2_000));
+		assert_eq!(books.recorded(part.as_str()), Some(-1_000));
+		assert_eq!(books.next_due("club").unwrap().0, "2027-04-10");
+		assert_eq!(books.available(MARCH, envelope), 2_000);
+		assert_eq!(books.available(MARCH, "dining"), 20_000);
+		assert_eq!(books.balance("g"), 2_000);
+	}
+}
+
+#[test]
+fn changing_or_deleting_a_part_moves_its_budget_and_its_date_back_together() {
+	let mut books = with_card(CardKind::Gift, GIFT);
+	let account = books.acct("g");
+	let date = repeating("2027-03-10", Frequency::Monthly);
+	books.bill("club", "2027-03-01", club(&account, 3_000, date), &[]);
+	let paid = books.pay("club", 3_000, "2027-03-10", ThatsAll, false);
+	assert_eq!(books.available(MARCH, GIFT), 2_000);
+
+	let before = books.data().clone();
+	books.edit(paid.as_str(), |row| row.amount = cents(-1_200));
+	assert_eq!(books.recorded(paid.as_str()), Some(-1_200));
+	assert_eq!(books.available(MARCH, GIFT), 3_800);
+	assert_eq!(
+		books.next_due("club"),
+		Some(("2027-03-10".to_owned(), 1_800))
+	);
+	books.check_undo(&before);
+
+	let before = books.data().clone();
+	books.delete(paid.as_str());
+	assert_eq!(books.recorded(paid.as_str()), None);
+	assert_eq!(books.available(MARCH, GIFT), 5_000);
+	assert_eq!(books.available(MARCH, "dining"), 20_000);
+	assert_eq!(
+		books.next_due("club"),
+		Some(("2027-03-10".to_owned(), 3_000))
+	);
+	books.check_undo(&before);
+}
+
+fn line(amount: Option<i64>, category: &str) -> BillLine {
+	BillLine {
+		amount: amount.map(cents),
+		payee: None,
+		category: Some(cat(category)),
+		notes: None,
+	}
+}
+
+#[test]
+fn every_line_of_a_bill_moves_its_own_budget() {
+	for posts in [false, true] {
+		let mut books = with_card(CardKind::Gift, GIFT);
+		let account = books.acct("g");
+		let bill = Bill {
+			posts_transaction: posts,
+			..club(&account, 3_000, repeating("2027-03-10", Frequency::Monthly))
+		};
+		let lines = [line(Some(1_000), "dining"), line(None, "fun")];
+		books.bill("club", "2027-03-01", bill, &lines);
+		if posts {
+			books.session.run_schedules(day(TODAY)).unwrap();
+			assert_eq!(
+				books.moved(),
+				["gift-cards > dining 1000", "gift-cards > fun 2000"]
+			);
+		} else {
+			books.pay("club", 1_500, "2027-03-10", StillDue, false);
+			assert_eq!(books.available(MARCH, GIFT), 3_500);
+			books.pay("club", 1_500, "2027-03-11", ThatsAll, false);
+		}
+		assert_eq!(books.budgeted(MARCH, "dining"), 1_000);
+		assert_eq!(books.budgeted(MARCH, "fun"), 2_000);
+		assert_eq!(books.available(MARCH, GIFT), 2_000);
+		assert_eq!(books.available(MARCH, "fun"), 0);
+	}
+}
+
+#[test]
+fn one_mark_paid_for_several_dates_moves_budget_once() {
+	let mut books = with_card(CardKind::Transit, "transit");
+	let account = books.acct("g");
+	let date = repeating("2027-03-03", Frequency::Weekly);
+	books.bill("club", "2027-03-01", club(&account, 500, date), &[]);
+	let paid = books.pay("club", 2_000, "2027-03-24", ThatsAll, false);
+	assert_eq!(books.recorded(paid.as_str()), Some(-2_000));
+	assert_eq!(books.next_due("club").unwrap().0, "2027-03-31");
+	assert_eq!(books.available(MARCH, "transit"), 3_000);
+	assert_eq!(books.budgeted(MARCH, "dining"), 2_000);
+}
+
+#[test]
+fn part_of_a_reload_bill_loads_the_card_by_that_part() {
+	let mut books = with_card(CardKind::Gift, GIFT);
+	let reload = Bill {
+		payee: Some(books.to("g")),
+		category: None,
+		..club(
+			&AccountId::new(CHK),
+			2_000,
+			repeating("2027-03-10", Frequency::Monthly),
+		)
+	};
+	books.bill("reload", "2027-03-01", reload, &[]);
+	books.pay("reload", 800, "2027-03-10", StillDue, false);
+	assert_eq!(books.balance("g"), 5_800);
+	assert_eq!(books.available(MARCH, GIFT), 5_800);
+	books.pay("reload", 1_200, "2027-03-20", ThatsAll, false);
+	assert_eq!(books.balance("g"), 7_000);
+	assert_eq!(books.available(MARCH, GIFT), 7_000);
+}
+
+/// A loan owing 100,000 whose payments split: 300 interest, the rest principal.
+fn with_loan(books: &mut Books) {
+	books.account("loan", NewAccountKind::Loan);
+	books.enter("loan", "owed", "2027-02-01", -100_000, None);
+	books.write(|data| {
+		let loan = AccountId::new("loan");
+		let principal = CategoryMeta {
+			kind: Some(CategoryKind::DebtPrincipal),
+			tax_bucket: None,
+			archived_on: None,
+		};
+		Ok(vec![
+			Row::AccountMeta(AccountMetaRow {
+				account: loan.clone(),
+				meta: AccountMeta {
+					label: Some("personal_loan".to_owned()),
+					loan_rate_bps: Some(360),
+					..data.account_meta.get(&loan).cloned().unwrap_or_default()
+				},
+			}),
+			Row::CategoryMeta(CategoryMetaRow {
+				category: cat("taxes"),
+				meta: principal,
+			}),
+		])
+	});
+}
+
+#[test]
+fn a_loan_payment_from_a_card_never_budgets_its_principal_twice() {
+	for (held, given, funded) in [(5_000, 1_700, 0), (1_100, 800, 900)] {
+		let mut books = with_card(CardKind::Gift, GIFT);
+		with_loan(&mut books);
+		if held < 5_000 {
+			books.move_budget(MARCH, 5_000 - held, GIFT, "groceries");
+		}
+		let account = books.acct("g");
+		let bill = Bill {
+			payee: Some(books.to("loan")),
+			category: Some(cat("taxes")),
+			..club(&account, 2_000, repeating("2027-03-10", Frequency::Monthly))
+		};
+		books.bill("loan", "2027-03-01", bill, &[]);
+		let mut request = books.request("loan", 2_000, "2027-03-10", ThatsAll);
+		let preview = |books: &Books, request: &PayRequest| {
+			bills::preview_pay(books.data(), &ScheduleId::new("loan"), request, day(TODAY)).unwrap()
+		};
+		let mut lines = preview(&books, &request).lines;
+		assert_eq!(lines.len(), 2, "interest and principal");
+		for line in &mut lines {
+			line.category = Some(match line.part {
+				Some(_) => CategoryId::new("bank-fees"),
+				None => cat("taxes"),
+			});
+		}
+		request.lines = Some(lines);
+		let offered: Vec<i64> = preview(&books, &request)
+			.funding
+			.iter()
+			.map(|offer| offer.budgeted.minor())
+			.collect();
+		let expected: Vec<i64> = (funded > 0).then_some(funded).into_iter().collect();
+		assert_eq!(offered, expected, "what the card gives isn't offered again");
+		let before = books.data().clone();
+		let to_budget = books.to_budget(MARCH);
+		books.write(move |data| {
+			let id = ScheduleId::new("loan");
+			bills::pay_bill(data, &id, &request, true, day(TODAY), 1_000.0)
+		});
+		assert_eq!(
+			books.moved(),
+			[
+				"gift-cards > bank-fees 300".to_owned(),
+				format!("gift-cards > taxes {given}"),
+			]
+		);
+		assert_eq!(books.budgeted(MARCH, "taxes"), 1_700, "once");
+		assert_eq!(books.available(MARCH, "taxes"), 0);
+		assert_eq!(books.to_budget(MARCH), to_budget - funded);
+		books.check_undo(&before);
+	}
+}
+
+#[test]
+fn a_card_that_follows_nothing_leaves_a_part_to_its_envelope() {
+	let mut books = household(TODAY);
+	let load = veritas_session::wallet::Load::already_had(cents(5_000), day("2027-03-01"));
+	let envelope = veritas_session::wallet::CardEnvelope::Existing(cat(GIFT));
+	books.loaded(CardKind::Gift, "g", load, envelope, false);
+	let account = books.acct("g");
+	let date = repeating("2027-03-10", Frequency::Monthly);
+	books.bill("club", "2027-03-01", club(&account, 3_000, date), &[]);
+	let request = books.request("club", 1_000, "2027-03-10", StillDue);
+	books.write(move |data| {
+		let id = ScheduleId::new("club");
+		bills::pay_bill(data, &id, &request, false, day(TODAY), 1_000.0)
+	});
+	assert!(books.moved().is_empty());
+	assert_eq!(books.available(MARCH, GIFT), 5_000);
+	assert_eq!(books.available(MARCH, "dining"), 19_000);
+	assert_eq!(
+		books.next_due("club"),
+		Some(("2027-03-10".to_owned(), 2_000))
+	);
+}

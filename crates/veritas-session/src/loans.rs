@@ -2,6 +2,8 @@
 //! the payment wizard's arithmetic and pre-fill, and the split a payment is
 //! stored as.
 
+use std::collections::BTreeMap;
+
 use chrono::Days;
 use veritas_domain::{
 	AccountId, AccountKind, AccountMeta, AccountMetaRow, BudgetData, CategoryId, CategoryKind,
@@ -111,6 +113,7 @@ pub fn set_loan_terms(
 	terms: &LoanTerms,
 ) -> Result<Vec<Row>, CoreError> {
 	let found = live_account(data, account)?;
+	crate::wallet::refuse_card(data, account, crate::wallet::NO_LOAN_DETAILS)?;
 	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
 	if !found.off_budget || meta.kind == Some(AccountKind::Asset) {
 		return Err(CoreError::Invalid(
@@ -779,11 +782,13 @@ pub struct Funding {
 }
 
 /// DEBT-6 A.6 for every principal line of a bill's payment, in order, with the
-/// rows that budget it.
+/// rows that budget it. `set_aside` is what a gift or transit card's envelope
+/// already gives each one (GC-2).
 pub(crate) fn fund_lines(
 	data: &BudgetData,
 	date: CivilDate,
 	lines: &[PaidLine],
+	set_aside: &BTreeMap<CategoryId, Money>,
 ) -> Result<(Vec<Funding>, Vec<Row>), CoreError> {
 	let mut asked: Vec<(CategoryId, Money)> = Vec::new();
 	for line in lines.iter().filter(is_principal) {
@@ -803,6 +808,11 @@ pub(crate) fn fund_lines(
 	let mut rows = Vec::new();
 	let mut funding = Vec::new();
 	for (category, asked) in asked {
+		let given = set_aside.get(&category).copied().unwrap_or(Money::ZERO);
+		let asked = principal_funding_asked(asked.checked_sub(given)?);
+		if asked == Money::ZERO {
+			continue;
+		}
 		let budgeted_so_far;
 		let data = if rows.is_empty() {
 			data

@@ -148,6 +148,96 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## argon2, chacha20poly1305 and zeroize
+
+`crates/veritas-vault` uses these to encrypt a gift or transit card's number and PIN, and to wipe them from memory (D94):
+
+- argon2 0.6.0: https://github.com/RustCrypto/password-hashes
+- chacha20poly1305 0.11.0: https://github.com/RustCrypto/AEADs
+- zeroize 1.9.1: https://github.com/RustCrypto/utils
+
+They bring these crates with them:
+
+- aead 0.6.1: https://github.com/RustCrypto/traits
+- base64ct 1.8.3: https://github.com/RustCrypto/formats
+- blake2 0.11.0: https://github.com/RustCrypto/hashes
+- block-buffer 0.12.2: https://github.com/RustCrypto/utils
+- cfg-if 1.0.5: https://github.com/rust-lang/cfg-if
+- chacha20 0.10.2: https://github.com/RustCrypto/stream-ciphers
+- cipher 0.5.3: https://github.com/RustCrypto/traits
+- cmov 0.5.4: https://github.com/RustCrypto/utils
+- cpufeatures 0.3.1: https://github.com/RustCrypto/utils
+- crypto-common 0.2.2: https://github.com/RustCrypto/traits
+- ctutils 0.4.9: https://github.com/RustCrypto/utils
+- digest 0.11.3: https://github.com/RustCrypto/traits
+- getrandom 0.4.3: https://github.com/rust-random/getrandom
+- hybrid-array 0.4.16: https://github.com/RustCrypto/hybrid-array
+- inout 0.2.6: https://github.com/RustCrypto/utils
+- libc 0.2.191: https://github.com/rust-lang/libc
+- poly1305 0.9.1: https://github.com/RustCrypto/universal-hashes
+- rand_core 0.10.1: https://github.com/rust-random/rand_core
+- typenum 1.20.1: https://github.com/paholg/typenum
+- universal-hash 0.6.1: https://github.com/RustCrypto/traits
+
+Each is offered under MIT or Apache-2.0 and is used under the MIT license:
+
+```
+Copyright (c) 2021-2026 The RustCrypto Project Developers (argon2)
+Copyright (c) 2019-2026 The RustCrypto Project Developers (chacha20poly1305)
+Copyright (c) 2018-2026 The RustCrypto Project Developers (zeroize)
+Copyright (c) 2019-2026 The RustCrypto Project Developers (aead)
+Copyright (c) 2019 MobileCoin, LLC (aead)
+Copyright (c) 2014 Steve "Sc00bz" Thomas (steve at tobtu dot com) (base64ct)
+Copyright (c) 2021-2025 The RustCrypto Project Developers (base64ct)
+Copyright (c) 2017-2026 The RustCrypto Project Developers (blake2)
+Copyright (c) 2017 Artyom Pavlov (blake2)
+Copyright (c) 2015-2016 The blake2-rfc Developers, Cesar Barros (blake2)
+Copyright (c) 2018-2025 The RustCrypto Project Developers (block-buffer)
+Copyright (c) 2014 Alex Crichton (cfg-if)
+Copyright (c) 2019-2026 The RustCrypto Project Developers (chacha20)
+Copyright (c) 2016-2025 RustCrypto Developers (cipher)
+Copyright (c) 2022-2026 The RustCrypto Project Developers (cmov)
+Copyright (c) 2020-2026 The RustCrypto Project Developers (cpufeatures)
+Copyright (c) 2021-2026 RustCrypto Developers (crypto-common)
+Copyright (c) 2025-2026 The RustCrypto Project Developers (ctutils)
+Copyright (c) 2017-2025 RustCrypto Developers (digest)
+Copyright (c) 2017 Artyom Pavlov (digest)
+Copyright (c) 2018-2026 The rust-random Project Developers (getrandom)
+Copyright (c) 2014 The Rust Project Developers (getrandom)
+Copyright (c) 2022-2026 The RustCrypto Project Developers (hybrid-array)
+Copyright (c) 2022-2025 The RustCrypto Project Developers (inout)
+Copyright (c) 2022 Artyom Pavlov (inout)
+Copyright (c) The Rust Project Developers (libc)
+Copyright (c) 2015-2026 The RustCrypto Project Developers (poly1305)
+Copyright (c) 2018-2026 The Rand Project Developers (rand_core)
+Copyright (c) 2014 Paho Lurie-Gregg (typenum)
+Copyright (c) 2019-2025 RustCrypto Developers (universal-hash)
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
 ## rmcp
 
 Source: https://github.com/modelcontextprotocol/rust-sdk, version 3.12.1, linked into the `veritas-mcp` helper only (`Veritas.app/Contents/MacOS/veritas-mcp`, D87). It brings `tokio`, `futures`, `schemars`, `tracing`, `jiff` and smaller crates into that binary, each under MIT, Apache-2.0, Zlib or the Unlicense, all permissive (`cargo tree -p rmcp -e normal -f '{p} {l}'` lists them). rmcp is distributed under the following license.

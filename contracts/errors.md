@@ -1,4 +1,4 @@
-# Error taxonomy (contract v3)
+# Error taxonomy (contract v3, `CardDetailsError` v81)
 
 Every failure is a typed error. The core never panics across the FFI (R-REL-7). `veritas_domain::CoreError` is the core's type. `veritas_ffi::FfiError` mirrors it one to one, and Swift receives it as a thrown `FfiError`. A panic caught at the boundary becomes `Internal`.
 
@@ -15,6 +15,25 @@ Every failure is a typed error. The core never panics across the FFI (R-REL-7). 
 | `Overflow` | Money arithmetic left the i64 range | "That amount is too large." |
 | `Cancelled` | Long work was cancelled through its `CancelToken`: open, create, import or export when the user closed the sheet, or a report or forecast when they navigated away. A cancelled create, import or export leaves nothing behind, and a cancelled open closes the budget again | Nothing. |
 | `Internal(message)` | A bug, including a caught panic | "We hit a bug." Offers to copy the details, and says whether the last change was saved when that is known: a read never changes anything, and the core announces every commit before it answers, a panic included, so a command that failed with none announced changed nothing. |
+
+## `CardDetailsError`
+
+Thrown by the card password calls (contracts/ffi.md, Wallet). None carries a card's name, number or PIN.
+
+| Case | When | What the app does |
+|---|---|---|
+| `Locked` | A number is needed and they are locked, or were locked while the password was checked | Asks for the password. |
+| `NoPassword` | The budget has none yet | Asks for a new one. |
+| `WrongPassword` | It doesn't open the numbers. An altered file can look the same | Says so beside the field, and offers to erase the numbers when it was forgotten. |
+| `PasswordChanged` | It was set, changed or erased while this one was checked | Refreshes and asks again. |
+| `NothingSaved` | That card has no number or PIN | Refreshes the card. |
+| `Damaged` | One saved number or PIN was altered, or came from another card | Says it can't be read and offers to enter it again. |
+| `PasswordDamaged` | What the password is checked against was altered, so no password can work | Says so and offers to erase the numbers and PINs (`eraseCardDetails`), the only way out. Asking for the password again can't help. |
+| `PasswordTooShort { least }` | A new password under `least` characters, from `setCardPassword` and `changeCardPassword` only | Says so beside the field, with the number. |
+| `EmptyPassword`, `TooLong` | The password to unlock with is empty, or a number or PIN is over 1,024 bytes | Says so beside the field. |
+| `Unsupported` | A newer Veritas encrypted them | Asks for an update. |
+| `System` | No free memory or random numbers | Offers Try Again. |
+| `Budget(error)` | Anything an `FfiError` covers | As that error's row says. |
 
 ## Rules
 

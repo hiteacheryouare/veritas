@@ -296,6 +296,26 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 				None => delete_by_id(conn, &rows::ASSET_VALUATIONS, delta.key.as_str()),
 			}
 		}
+		Change::Card(delta) => {
+			match kept("card", delta, |row| row.id.clone())?.and_then(|row| row.value.as_ref()) {
+				Some(card) => {
+					same_key("card", &delta.key, &card.id)?;
+					rows::put_card(conn, card)
+				}
+				None => delete_by_id(conn, &rows::CARDS, delta.key.as_str()),
+			}
+		}
+		Change::CardMove(delta) => {
+			match kept("card set-aside", delta, |row| row.transaction.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => {
+					same_key("card set-aside", &delta.key, &value.transaction)?;
+					rows::put_card_move(conn, value)
+				}
+				None => delete_by_id(conn, &rows::CARD_MOVES, delta.key.as_str()),
+			}
+		}
 		Change::ImportSource(delta) => {
 			match kept("import source", delta, |row| row.transaction.clone())?
 				.and_then(|row| row.value.as_ref())

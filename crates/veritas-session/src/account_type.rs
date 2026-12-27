@@ -274,6 +274,7 @@ pub fn set_account_label(
 	label: AccountLabel,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
+	crate::wallet::refuse_card(data, id, crate::wallet::NO_TYPE_CHANGE)?;
 	if label.off_budget() != account.off_budget {
 		return Err(CoreError::Invalid(
 			"That type is for the other side of the budget. Move the account first.".to_owned(),

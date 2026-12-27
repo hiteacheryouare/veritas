@@ -275,13 +275,18 @@ impl<'a> Forecaster<'a> {
 		self.baselined_series(known)
 			.into_iter()
 			.map(|series| {
-				Baseline::new(
-					self.budget,
-					series,
-					today.year_month(),
-					Some(today),
-					self.season_min,
-				)
+				let current = today.year_month();
+				let mut baseline =
+					Baseline::new(self.budget, series, current, Some(today), self.season_min)?;
+				if baseline.account.is_none() {
+					let window = i32::try_from(baseline.window_months).unwrap_or(0);
+					baseline.account = self.history.account_for_cards(
+						self.budget,
+						series,
+						&complete_months(current, window)?,
+					)?;
+				}
+				Ok(baseline)
 			})
 			.collect()
 	}

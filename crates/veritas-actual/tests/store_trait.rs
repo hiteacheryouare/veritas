@@ -281,6 +281,8 @@ fn variant(change: &Change) -> &'static str {
 		Change::CategoryEmoji(_) => "CategoryEmoji",
 		Change::ImportSource(_) => "ImportSource",
 		Change::AssetValuation(_) => "AssetValuation",
+		Change::Card(_) => "Card",
+		Change::CardMove(_) => "CardMove",
 		Change::AiProposal(_) => "AiProposal",
 		Change::AiDecision(_) => "AiDecision",
 		Change::ReportCard(_) => "ReportCard",
@@ -290,7 +292,7 @@ fn variant(change: &Change) -> &'static str {
 	}
 }
 
-const EVERY_VARIANT: [&str; 41] = [
+const EVERY_VARIANT: [&str; 43] = [
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -326,6 +328,8 @@ const EVERY_VARIANT: [&str; 41] = [
 	"CategoryEmoji",
 	"ImportSource",
 	"AssetValuation",
+	"Card",
+	"CardMove",
 	"AiProposal",
 	"AiDecision",
 	"ReportCard",
@@ -749,6 +753,38 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				created_at: 1_767_000_000_000,
 			}),
 		}),
+		Row::Card(veritas_domain::CardRow {
+			id: veritas_domain::CardId::new("card-1"),
+			value: Some(veritas_domain::Card {
+				id: veritas_domain::CardId::new("card-1"),
+				kind: veritas_domain::CardKind::Credit,
+				account: Some(account.id.clone()),
+				name: Some("Travel card".to_owned()),
+				design: "rosette".to_owned(),
+				colorway: 1,
+				picture: None,
+				expiry: veritas_domain::CardExpiry::from_stored("2029-06"),
+				sort_order: 2.5,
+				envelope: None,
+				follows_purchases: true,
+				last_four: Some("0042".to_owned()),
+				name_on_card: Some("ROWAN PIKE".to_owned()),
+				put_away_on: None,
+			}),
+		}),
+		Row::CardMove(veritas_domain::CardMoveRow {
+			transaction: transaction.id.clone(),
+			value: Some(veritas_domain::CardMove {
+				transaction: transaction.id.clone(),
+				account: account.id.clone(),
+				other_account: None,
+				envelope: category.id.clone(),
+				other: None,
+				month: YearMonth::parse("2026-01").unwrap(),
+				amount: Money::from_minor(4000),
+				owed: Money::from_minor(250),
+			}),
+		}),
 		Row::AiProposal(veritas_domain::AiProposalRow {
 			id: veritas_domain::ProposalId::new("proposal-1"),
 			value: Some(veritas_domain::AiProposal {
@@ -995,6 +1031,24 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 					needs_review: true,
 					previous_value: Some(Money::from_minor(1_250_000)),
 					release: 1,
+					..value
+				}),
+				..row
+			}),
+			Row::Card(row) => Row::Card(veritas_domain::CardRow {
+				value: row.value.map(|value| veritas_domain::Card {
+					design: "ripple".to_owned(),
+					expiry: None,
+					last_four: None,
+					..value
+				}),
+				..row
+			}),
+			Row::CardMove(row) => Row::CardMove(veritas_domain::CardMoveRow {
+				value: row.value.map(|value| veritas_domain::CardMove {
+					other: Some(value.envelope.clone()),
+					amount: Money::from_minor(-2500),
+					owed: Money::from_minor(7),
 					..value
 				}),
 				..row

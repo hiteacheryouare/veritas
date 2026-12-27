@@ -7,6 +7,7 @@ mod codec;
 mod document;
 mod rows;
 mod schema;
+mod secrets;
 mod working_copy;
 
 use std::time::{SystemTime, UNIX_EPOCH};

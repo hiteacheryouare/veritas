@@ -15,8 +15,8 @@ use veritas_domain::{
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride,
 };
 use veritas_domain::{
-	AssetValuation, BillOccurrence, BillPayment, Filing, FormatPrefs, Money, ReportCard,
-	ReportCardKind, ValuationCadence, ValuationSource,
+	AssetValuation, BillOccurrence, BillPayment, Card, CardExpiry, CardKind, CardMove, Filing,
+	FormatPrefs, Money, ReportCard, ReportCardKind, ValuationCadence, ValuationSource,
 };
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
@@ -222,6 +222,103 @@ wire_struct!(AssetValuation {
 	previous_value,
 	release,
 	created_at
+});
+wire_enum!(CardKind {
+	CardKind::Gift => "gift",
+	CardKind::Transit => "transit",
+	CardKind::Credit => "credit",
+	CardKind::Debit => "debit",
+});
+
+impl Wire for CardExpiry {
+	fn put(&self) -> Put {
+		Ok(Value::String(self.stored()))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		CardExpiry::from_stored(text(value, path)?)
+			.ok_or_else(|| bad(path, "a date written YYYY-MM or YYYY-MM-DD"))
+	}
+}
+
+impl Wire for Card {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("id", self.id.put()?),
+			("kind", self.kind.put()?),
+			("account", self.account.put()?),
+			("name", self.name.put()?),
+			("design", self.design.put()?),
+			("colorway", self.colorway.put()?),
+			(
+				"picture",
+				self.shareable_picture().cloned().map(Bytes).put()?,
+			),
+			("expiry", self.expiry.put()?),
+			("sort_order", self.sort_order.put()?),
+			("envelope", self.envelope.put()?),
+			("follows_purchases", self.follows_purchases.put()?),
+			("last_four", self.last_four.put()?),
+			("name_on_card", self.name_on_card.put()?),
+			("put_away_on", self.put_away_on.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(
+			o,
+			&[
+				"id",
+				"kind",
+				"account",
+				"name",
+				"design",
+				"colorway",
+				"picture",
+				"expiry",
+				"sort_order",
+				"envelope",
+				"follows_purchases",
+				"last_four",
+				"name_on_card",
+				"put_away_on",
+			],
+			path,
+		)?;
+		let picture: Option<Bytes> = field(o, "picture", path)?;
+		let card = Card {
+			id: field(o, "id", path)?,
+			kind: field(o, "kind", path)?,
+			account: field(o, "account", path)?,
+			name: field(o, "name", path)?,
+			design: field(o, "design", path)?,
+			colorway: field(o, "colorway", path)?,
+			picture: picture.map(|bytes| bytes.0),
+			expiry: field(o, "expiry", path)?,
+			sort_order: field(o, "sort_order", path)?,
+			envelope: field(o, "envelope", path)?,
+			follows_purchases: field(o, "follows_purchases", path)?,
+			last_four: field(o, "last_four", path)?,
+			name_on_card: field(o, "name_on_card", path)?,
+			put_away_on: field(o, "put_away_on", path)?,
+		};
+		match card.problem() {
+			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
+			None => Ok(card),
+		}
+	}
+}
+
+wire_struct!(CardMove {
+	transaction,
+	account,
+	other_account,
+	envelope,
+	other,
+	month,
+	amount,
+	owed
 });
 wire_struct!(TransactionMeta {
 	adjustment,
@@ -831,6 +928,9 @@ fn budget_put(data: &BudgetData) -> Put {
 		// The inbox is the person's working queue, not budget data: export-1 leaves it out.
 		ai_proposals: _,
 		ai_decisions: _,
+		// A card's number and PIN are in no `BudgetData`, so they can't be here (WAL-6.3).
+		cards,
+		card_moves,
 	} = data;
 	let mut out = Map::new();
 	let mut add = |key: &str, value: Value| {
@@ -904,6 +1004,8 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("report_cards", values_put(report_cards.values())?);
 	add("bill_occurrences", values_put(bill_occurrences.values())?);
 	add("bill_payments", values_put(bill_payments.values())?);
+	add("cards", values_put(cards.values())?);
+	add("card_moves", values_put(card_moves.values())?);
 	Ok(Value::Object(out))
 }
 
@@ -948,6 +1050,8 @@ const BUDGET_KEYS: &[&str] = &[
 	"report_cards",
 	"bill_occurrences",
 	"bill_payments",
+	"cards",
+	"card_moves",
 ];
 
 fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
@@ -1110,6 +1214,18 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			)?,
 			None => BTreeMap::new(),
 		},
+		cards: match o.get("cards") {
+			Some(rows) => values_get(rows, |r: &Card| r.id.clone(), &here("cards"))?,
+			None => BTreeMap::new(),
+		},
+		card_moves: match o.get("card_moves") {
+			Some(rows) => values_get(
+				rows,
+				|r: &CardMove| r.transaction.clone(),
+				&here("card_moves"),
+			)?,
+			None => BTreeMap::new(),
+		},
 		value_updates: BTreeMap::new(),
 		ai_proposals: BTreeMap::new(),
 		ai_decisions: BTreeMap::new(),
@@ -1157,6 +1273,7 @@ impl ExportProvider for JsonExport {
 				"Columns and tables only Actual uses (bank-sync fields, sync history, unknown widget and rule types, templates) aren't in this file.",
 			));
 		}
+		losses.extend(crate::contents::json_review(data, options.can_revert));
 		Ok(ExportArtifact {
 			file_name: "veritas-export.json".to_owned(),
 			media_type: "application/json",

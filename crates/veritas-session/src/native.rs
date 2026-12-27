@@ -4,13 +4,17 @@
 //! a new working copy. File coordination, bookmarks and the swap itself stay
 //! in the shell.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use veritas_actual::{
 	Access as StoreAccess, AuditReport, DocumentExport, DocumentImport, ExportOutcome, LoadReport,
 	Loaded,
 };
-use veritas_domain::{CivilDate, CoreError, NewBudget, ReadOnlyReason};
+use veritas_domain::{
+	CardField, CardId, CardMove, CardVault, CivilDate, CoreError, NewBudget, ReadOnlyReason,
+	SealedField, SecretChange,
+};
 use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
 
 use crate::cancel::CancelToken;
@@ -98,10 +102,17 @@ impl Backend for WorkingCopy {
 		write_metadata(&copy, dir, None)
 	}
 
-	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate) -> Result<(), CoreError> {
+	fn import_actual_zip(
+		zip: &Path,
+		dir: &Path,
+		today: CivilDate,
+	) -> Result<Vec<CardMove>, CoreError> {
 		std::fs::create_dir(dir).map_err(io_error("create", dir))?;
 		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE), today)? {
-			DocumentImport::Imported(imported) => write_metadata(&imported.working_copy, dir, None),
+			DocumentImport::Imported(imported) => {
+				write_metadata(&imported.working_copy, dir, None)?;
+				Ok(imported.dropped_set_asides)
+			}
 			DocumentImport::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),
 			}),
@@ -127,6 +138,39 @@ impl Backend for WorkingCopy {
 		device: &str,
 	) -> Result<Option<DocumentHeader>, CoreError> {
 		veritas_store::write_document(self, dest, device).map(Some)
+	}
+
+	fn card_vault(&self) -> Result<Option<CardVault>, CoreError> {
+		WorkingCopy::card_vault(self)
+	}
+
+	fn card_secret(
+		&self,
+		card: &CardId,
+		field: CardField,
+	) -> Result<Option<SealedField>, CoreError> {
+		WorkingCopy::card_secret(self, card, field)
+	}
+
+	fn saved_card_fields(&self) -> Result<BTreeSet<(CardId, CardField)>, CoreError> {
+		WorkingCopy::saved_card_fields(self)
+	}
+
+	fn replace_card_vault(
+		&mut self,
+		expected: Option<&CardVault>,
+		new: &CardVault,
+		resealed: &[SecretChange],
+	) -> Result<(), CoreError> {
+		WorkingCopy::replace_card_vault(self, expected, new, resealed)
+	}
+
+	fn erase_card_vault(&mut self) -> Result<(), CoreError> {
+		WorkingCopy::erase_card_vault(self)
+	}
+
+	fn empty_log(&self) -> Result<bool, CoreError> {
+		WorkingCopy::empty_log(self)
 	}
 }
 

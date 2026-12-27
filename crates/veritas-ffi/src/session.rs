@@ -526,6 +526,7 @@ impl<B: Backend> Core<B> {
 		self.call(|session| {
 			let today = crate::budget::civil_date(today)?;
 			session.set_today(today);
+			session.lock_cards_if_idle();
 			let flipped = session.poll();
 			session.snapshot_if_due()?;
 			let posted = session.run_schedules(today).unwrap_or_default();

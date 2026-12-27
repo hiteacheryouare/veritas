@@ -484,9 +484,12 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - The Wallet is its own page. Accounts stay in their groups, gift and transit cards get one new sidebar group, and used-up cards leave the sidebar. It ships in the grievance round 4 release.
   - Credit and debit cards store only the last four digits, the expiry date and the name on the card.
   - A gift or transit card's number and PIN are encrypted in the budget file under one password per budget. A forgotten password can't be recovered. Balances and history never need it, and neither ever goes into an export.
-  - New crates approved: argon2 and chacha20poly1305.
+  - A picture on a gift or transit card stays out of every export and the AI snapshot, because it can show the number. It stays in the budget file, its backups and its snapshots. A credit or debit card's picture is exported.
+  - The card password needs at least 8 characters, checked when it is set or changed and never when unlocking.
+  - New crates approved: argon2, chacha20poly1305 and zeroize.
   - Budget follows a card purchase, with a line saying what moved and one undo. A card can use another envelope or turn it off. A shared "Gift cards" envelope is preselected.
   - Transit counts when loaded by default. Foreign-currency cards are recorded in the budget's currency.
+  - When an account changes so that a credit or debit card can't be on it, the account wins and the card is removed in the same undo step (WAL-1.3b).
   - A gift card at zero is offered to be put away. Its number and PIN are kept, with an unticked choice to erase them.
   - Nothing stored may depend on macOS, because Windows, web and mobile versions are planned.
 

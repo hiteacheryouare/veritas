@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 
 use crate::{
 	AccountGroupId, AccountId, AccountIdentity, AccountKind, AiProposal, AiProposalDecision,
-	BudgetType, CategoryEmoji, CategoryGroupId, CategoryId, CategoryKind, CivilDate,
-	CustomReportId, DashboardPageId, GoalId, GoalStatus, ImportSource, LoanPaymentPartId, Money,
-	PayeeId, ProposalChangeKey, ProposalId, ReportCardId, RuleId, Scenario, ScenarioId, ScheduleId,
-	TagId, TransactionId, ValuationId, WidgetId, YearMonth,
+	BudgetType, Card, CardId, CardMove, CategoryEmoji, CategoryGroupId, CategoryId, CategoryKind,
+	CivilDate, CustomReportId, DashboardPageId, GoalId, GoalStatus, ImportSource,
+	LoanPaymentPartId, Money, PayeeId, ProposalChangeKey, ProposalId, ReportCardId, RuleId,
+	Scenario, ScenarioId, ScheduleId, TagId, TransactionId, ValuationId, WidgetId, YearMonth,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -559,6 +559,10 @@ pub struct BudgetData {
 	/// valuation each comes from. Empty in the native store's form, which
 	/// holds no derived row; filled once they are materialized.
 	pub value_updates: BTreeMap<TransactionId, ValuationId>,
+	/// `veritas_card` (docs/finance/wallet.md WAL-5.1).
+	pub cards: BTreeMap<CardId, Card>,
+	/// `veritas_card_move`: the budget that moved with each card row (GC-2.6).
+	pub card_moves: BTreeMap<TransactionId, CardMove>,
 }
 
 impl BudgetData {
@@ -607,6 +611,8 @@ impl BudgetData {
 			bill_occurrences: BTreeMap::new(),
 			bill_payments: BTreeMap::new(),
 			value_updates: BTreeMap::new(),
+			cards: BTreeMap::new(),
+			card_moves: BTreeMap::new(),
 		}
 	}
 

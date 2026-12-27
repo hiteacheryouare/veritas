@@ -125,7 +125,7 @@ pub(crate) fn place(place: &BudgetPlace) -> Envelope {
 	envelope(&place.category_id)
 }
 
-fn budget_place(place: Envelope) -> BudgetPlace {
+pub(crate) fn budget_place(place: Envelope) -> BudgetPlace {
 	BudgetPlace {
 		category_id: match place {
 			Envelope::Category(id) => Some(id.to_string()),

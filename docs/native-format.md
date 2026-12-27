@@ -1,6 +1,6 @@
 # The Veritas native format
 
-A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 9: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v9.sql` bring it up to date.
+A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 10: `crates/veritas-store/src/schema/v1.sql` creates a file and the later `v*.sql` files bring it up to date.
 
 Open it without changing it:
 
@@ -38,6 +38,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 7 | Adds `asset_valuations` |
 | 8 | Adds `image` and `filed_as` to `bills` (D93) |
 | 9 | Adds `report_cards` (D93) |
+| 10 | Adds the Wallet: `cards`, `card_moves`, `card_secrets` and `card_vault` (D94) |
 
 ## The document record
 
@@ -216,6 +217,68 @@ The values a person states for an asset (D88, `docs/finance/valuations.md`). The
 | `previous_value` | INTEGER | The value before that import |
 | `release` | INTEGER | How many times its exported row id was released (VAL-11.5) |
 | `created_at` | INTEGER | Unix milliseconds; the exported row's sort order |
+
+### `cards`
+
+One row per card in the Wallet (docs/finance/wallet.md WAL-5.1). A row whose account is off budget, deleted or missing is kept and not applied.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | |
+| `kind` | TEXT | `gift`, `transit`, `credit` or `debit` |
+| `account_id` | TEXT | NULL only for a transit card counted when it's loaded |
+| `name` | TEXT | Credit, debit and counted transit cards. A gift or tracked transit card goes by its account's name |
+| `design` | TEXT | A design's id. One this version doesn't know is kept and drawn as `rosette` |
+| `colorway` | INTEGER | The colorway's place in the design's list, from 0 |
+| `picture` | BLOB | A JPEG that replaces the design, with its metadata taken out. A gift or transit card's is never exported (WAL-6.3a) |
+| `expiry` | TEXT | `YYYY-MM` or `YYYY-MM-DD`, as printed on the card |
+| `sort_order` | REAL | |
+| `category_id` | TEXT | The card envelope, or a counted card's usual envelope |
+| `follows_purchases` | INTEGER | Whether budget follows a purchase (GC-2.1) |
+| `last_four` | TEXT | Credit and debit only: exactly four digits |
+| `name_on_card` | TEXT | Credit and debit only |
+| `put_away_on` | INTEGER | The day it was put away here |
+
+### `card_moves`
+
+The budget that moved with one card row, 0 included, so an edit can take back exactly that (GC-2.6).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `transaction_id` | TEXT, key | |
+| `account_id` | TEXT | The card account the row is on |
+| `other_account_id` | TEXT | The other card's account, for a transfer between two cards |
+| `category_id` | TEXT | The card envelope used |
+| `other_category_id` | TEXT | The other side, or NULL for To Budget |
+| `month` | INTEGER | |
+| `amount` | INTEGER | Into the card envelope when above 0, out of it when below |
+| `owed` | INTEGER | The part of money arriving that only brought the card back up to 0, so it was never set aside (GC-2.4) |
+
+### `card_secrets`
+
+A gift or transit card's number and PIN, encrypted. This table and `card_vault` exist only in this file. No export, snapshot of the budget for an AI app, report or log is built from them.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `card_id` | TEXT, key | |
+| `field` | TEXT, key | `number` or `pin` |
+| `nonce` | BLOB | 24 bytes, new for every write |
+| `ciphertext` | BLOB | XChaCha20-Poly1305 under the data key. The text is padded, so its length isn't shown. It opens only as this field of this card |
+
+### `card_vault`
+
+At most one row: how to check the budget's card password. The password itself is stored nowhere, and forgetting it loses the numbers and PINs and nothing else.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | INTEGER, key | Always 1 |
+| `version` | INTEGER | 1 |
+| `salt` | BLOB | 16 random bytes |
+| `memory_kib` | INTEGER | argon2id's memory |
+| `passes` | INTEGER | argon2id's passes |
+| `lanes` | INTEGER | argon2id's lanes |
+| `nonce` | BLOB | 24 bytes |
+| `wrapped_key` | BLOB | The random data key, encrypted with the key argon2id makes from the password. A changed password comes with a new data key |
 
 ### `transaction_meta`
 

@@ -4,12 +4,13 @@ use std::fmt::Debug;
 use crate::{
 	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiDecisionRow,
 	AiProposalDecision, AiProposalRow, BillOccurrenceRow, BillPaymentRow, BudgetCell, BudgetData,
-	Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CivilDate,
-	CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId,
-	ImportSourceRow, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId,
-	ProposalChangeKey, ProposalId, ReportCardId, Rule, RuleId, Scenario, ScenarioId, Schedule,
-	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, Tag, TagId, Transaction,
-	TransactionId, TransactionMeta, ValuationId, Widget, WidgetId, WidgetOverride, YearMonth,
+	CardId, CardMoveRow, CardRow, Category, CategoryEmoji, CategoryGroup, CategoryGroupId,
+	CategoryId, CategoryMeta, CivilDate, CustomReportId, CustomReportRow, DashboardPage,
+	DashboardPageId, FormatPrefs, Goal, GoalId, ImportSourceRow, LoanPaymentPart,
+	LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey, ProposalId,
+	ReportCardId, Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
+	ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, ValuationId,
+	Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.
@@ -53,6 +54,9 @@ pub enum EntityRef {
 	ReportCard(ReportCardId),
 	BillOccurrence(ScheduleId, CivilDate),
 	BillPayment(TransactionId),
+	Card(CardId),
+	/// The set-aside of one card row (GC-2.6).
+	CardMove(TransactionId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -391,6 +395,8 @@ rows!(
 	ReportCard(ReportCardRow),
 	BillOccurrence(BillOccurrenceRow),
 	BillPayment(BillPaymentRow),
+	Card(CardRow),
+	CardMove(CardMoveRow),
 );
 
 fn put<K: Ord + Clone, V>(map: &mut BTreeMap<K, V>, key: &K, value: Option<V>) {
@@ -1225,6 +1231,60 @@ impl Record for CategoryEmojiRow {
 
 	fn entity(key: &CategoryId) -> EntityRef {
 		EntityRef::CategoryEmoji(key.clone())
+	}
+}
+
+impl Record for CardRow {
+	type Key = CardId;
+
+	fn key(&self) -> CardId {
+		self.id.clone()
+	}
+
+	fn read(data: &BudgetData, key: &CardId) -> Option<Self> {
+		Some(CardRow {
+			id: key.clone(),
+			value: data.cards.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &CardId, value: Option<Self>) {
+		put(&mut data.cards, key, value.and_then(|row| row.value));
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &CardId) -> EntityRef {
+		EntityRef::Card(key.clone())
+	}
+}
+
+impl Record for CardMoveRow {
+	type Key = TransactionId;
+
+	fn key(&self) -> TransactionId {
+		self.transaction.clone()
+	}
+
+	fn read(data: &BudgetData, key: &TransactionId) -> Option<Self> {
+		Some(CardMoveRow {
+			transaction: key.clone(),
+			value: data.card_moves.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &TransactionId, value: Option<Self>) {
+		put(&mut data.card_moves, key, value.and_then(|row| row.value));
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &TransactionId) -> EntityRef {
+		EntityRef::CardMove(key.clone())
 	}
 }
 
