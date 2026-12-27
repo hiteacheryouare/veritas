@@ -106,7 +106,8 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | Its choices | Yes, Not right now |
 | Paying | Payment |
 | Starting to pay again | First payment |
-| Not paying | Is interest still being charged? |
+| Not paying | Is interest still building? |
+| Its caption | Yes if your statement shows accrued or unpaid interest, even with nothing due. |
 | Its choices | Yes, No |
 | Rate reminder | Check the rate |
 | Its choices | Every month, Every 3 months, Every 6 months, Once a year, Never, it's fixed |
@@ -213,7 +214,7 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 |---|---|
 | Title | Find the rate |
 | Savings, first step | We'll work out the rate from how much the balance grows between now and the next time we ask. |
-| Loan, first step | Your loan statement usually lists the interest rate. If it doesn't, we can work it out from this balance and the next one. |
+| Loan, first step | A loan statement may show the rate. If yours doesn't, we'll work it out from this balance and the next one. |
 | Labels | Balance, On, Ask again on |
 | Button | Ask Again on {Mon d} |
 | On the day, Needs you title | What's the balance now? |
@@ -261,6 +262,8 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 | Closing, row line | {rate}% APY, {start} to {end} |
 | Closing, field | Final interest from the bank |
 | Moving savings on budget, label | Interest goes to |
+| Its caption | The {n} interest entries already here, {amount} in all, go there too, so they count as income in their own months and raise To Budget by {amount}. |
+| Its caption, one entry | The interest entry already here, {amount}, goes there too, so it counts as income in its own month and raises To Budget by {amount}. |
 
 ## Import review
 
@@ -283,37 +286,31 @@ Every word on the interest screens: buttons, labels, captions, notices, toasts, 
 
 | Where | Words |
 |---|---|
-| Balance sheet, an account holding interest we worked out | Includes {amount} of estimated interest |
-| Balance sheet, a loan with interest built up | Plus about {amount} of unpaid interest |
-| Balance sheet, savings with interest waiting | Plus about {amount} of interest waiting for you |
-| Income statement, interest line still estimated | Estimate |
+| Balance sheet and its PDF, a loan behind on payments | Plus about {amount} of unpaid interest |
 | Income statement, expense line | Interest added to loans |
 | Owner's equity, line | Interest earned off budget |
-| Owner's equity, that line while estimated | Estimate |
 | Cash flow, line under Net Profit | Add back interest added to loans |
-| Net profit page, Income caption | Includes {amount} of estimated interest |
-| Net profit page, Expenses caption | Includes {amount} of estimated interest added to loans |
 | Net profit page, line | Add back interest added to loans |
 | Expenses by envelope, extra line | Interest added to loans |
 | Sankey, source | Added to loans (no cash) |
-| Debt paydown card, under Owed on loans | Includes {amount} of interest added in these dates |
-| Debt paydown card, second line | Plus about {amount} of unpaid interest |
+| Debt paydown card and each loan, beside Debt paydown | {amount} of interest added to loans in these dates |
+| Debt paydown card, under Owed on loans, a loan behind on payments | Plus about {amount} of unpaid interest |
 | Forecast, a loan we add interest to | Includes estimated interest added to {loan}. |
 
 ## Tax
 
 | Where | Words |
 |---|---|
-| Interest income, caption | Includes {amount} of estimated interest. Your bank's year-end statement has the exact figure. |
+| Interest income, while some is estimated | Includes {amount} of estimated interest. Your bank's year-end statement has the exact figure. |
 | Under the table, while interest waits | {Month}'s interest on {account} is waiting, so it isn't counted yet. |
 | Its link | Show It |
 | Details | Interest in accounts off budget, not counted above |
-| Details | Interest you paid on loans |
+| Details, a year with a payment that covered added interest | Interest you paid on loans |
 | Its value | Use your lender's year-end statement |
 | Tax summary PDF, waiting | {n} interest entries are waiting and aren't counted. |
 | Tax summary PDF, one waiting | 1 interest entry is waiting and isn't counted. |
 | Tax summary PDF, off budget | Interest in accounts off budget, not counted above: {amount}. |
-| Tax summary PDF, loans | For interest paid on loans, use your lender's year-end statement. |
+| Tax summary PDF, a year with a payment that covered added interest | For interest paid on loans, use your lender's year-end statement. |
 
 ## Export and import
 

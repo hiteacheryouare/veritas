@@ -1333,12 +1333,12 @@ One small takeover each. The face asks only what a person knows without a statem
 | | On the face | In More Options | Assumed |
 |---|---|---|---|
 | **Savings** | Rate, with a unit pop-up (APY, Interest rate). On interest day: Ask me, Add it | Interest arrives (every month, every 3 months). Last arrived on. Goes to (on-budget only) | The last day of every month, each day's balance, and which month is first |
-| **Loan** | Interest rate. Paying it now? If yes, Payment. If not, Is interest still being charged? Check the rate | Interest builds (every day, by the month). Last payment, from the register when it has one. Unpaid interest so far, Payment day, Lender. When not paying: Not paying since, Interest on added interest (not yet, from a date, as it's added) | How interest builds, from the kind of loan: by the month for a mortgage, every day for the rest |
+| **Loan** | Interest rate. Paying it now? If yes, Payment. If not, Is interest still building? Check the rate | Interest builds (every day, by the month). Last payment, from the register when it has one. Unpaid interest so far, Payment day, Lender. When not paying: Not paying since, Interest on added interest (not yet, from a date, as it's added) | How interest builds, from the kind of loan: by the month for a mortgage, every day for the rest |
 
 - **Compounding is asked only when the unit is Interest rate.** The row opens under Rate, every day by default, and the caption shows the APY it makes. With APY there is no question.
 - **"Last arrived on" answers two questions:** the day interest arrives, and where we start. A month's last day means the last day of every month.
 - **A loan has one dialog.** This is today's Loan details with more in it, not a second sheet. New Account shows the same rate row for savings accounts and loans, and it can stay empty.
-- **"Is interest still being charged?"** is the whole question about a loan that charges nothing for now, so nobody needs to know the word "subsidized". No is a 0% rate from the day payments stopped, kept in the loan's rates like any other; Yes, later, puts the typed rate back from the day chosen. It is wording over the rate history, not a new setting.
+- **"Is interest still building?"** is the whole question about a loan that charges nothing for now, so nobody needs to know the word "subsidized". Its caption counts accrued or unpaid interest on a statement as yes, so a paused loan that is still building interest isn't answered No. No is a 0% rate from the day payments stopped, kept in the loan's rates like any other; Yes, later, puts the typed rate back from the day chosen. It is wording over the rate history, not a new setting.
 - **"Check the rate"** is one pop-up: every month, 3 months, 6 months, once a year, or "Never, it's fixed".
 - Opened again, the savings sheet has "Keep track of interest" as a switch at the top and no rate field: the rate has its popover. Off dims the rest. The page then says "Interest is off" under the rate.
 
@@ -1364,7 +1364,7 @@ One small takeover each. The face asks only what a person knows without a statem
 
 **Reconciling:** while interest waits, the strip asks about it before it shows the statement balance: the same row, with Cancel in place of ⋯. Oldest first, one at a time, then the strip becomes today's. Needs you hides while the strip is asking.
 
-**Closing, or moving on or off budget:** the row is at the top of the dialog and the rest is dimmed until it's answered. Closing then offers the bank's final interest as a field. A savings account moving on budget picks where its interest goes. A loan with added interest can't move, and the dialog says why.
+**Closing, or moving on or off budget:** the row is at the top of the dialog and the rest is dimmed until it's answered. Closing then offers the bank's final interest as a field. A savings account moving on budget picks where its interest goes, and the caption under that choice gives how many past interest entries go there with it and their total, because they become income in their own months and raise To Budget. A loan with added interest can't move, and the dialog says why.
 
 ### A loan's page
 
@@ -1372,7 +1372,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **Not being paid, and growing:** one context line says we add its interest each month, with "Change…". We add it without asking (Ryan, 2026-12-27): marking the loan is the yes. Details has the interest added so far and when it starts being charged interest itself.
 - **Not being paid, and not growing,** as with some student loans: "Including interest" goes, the rate reads "0%", with the rate it goes back to under it when that has a date, and the context line says the loan isn't being paid, with the same "Change…".
 - **"Change…" always opens Loan details,** where all of this is set. Choosing Yes for "Paying it now?" opens a First payment row, and the sentence says when we'll add interest for the last time: the interest day before a payment still to come, or the day before one already made (INT-4.1f). If that removes interest we already added, the sheet lists it above the footer. There is no second sheet for starting again.
-- **90 days without a payment:** one row in Needs you, asked once for each gap: "Are you still paying this loan?" with "Yes, Still Paying" and "Not Right Now…", which opens Loan details with that already chosen, so the person is asked whether interest is still being charged.
+- **90 days without a payment:** one row in Needs you, asked once for each gap: "Are you still paying this loan?" with "Yes, Still Paying" and "Not Right Now…", which opens Loan details with that already chosen, so the person is asked whether interest is still building.
 - **A payment on a loan marked as not being paid:** one row, asked once: "Are you paying this loan again?", with "Just This Once" and "Yes…", which opens Loan details with Yes chosen and the payment's date filled in. Just This Once changes nothing and isn't followed by the question again. Cancel in the sheet leaves the row there. On Accounts both questions are one row with "Answer…", which opens the loan. Neither blocks anything.
 - **A payment** fills in the interest, with "about" before the field while it holds our figure. Typing removes "about".
 - **The first payments after a deferment,** typed as a statement shows them: a warning line under the card says how much would be counted twice. The footer changes to Cancel, "Keep 200.00" and "Use 32.33", with the last as `primary`. The confirm is the footer, so no dialog opens over a dialog.
@@ -1397,21 +1397,21 @@ Two titled sections, each only when it has something: what things are worth, the
 
 Interest added to a loan is inside Net Profit (Ryan, 2026-12-27; INT-17).
 
-- **A caption says it on the line that holds the money**, short: "Includes 36.64 of estimated interest", "Plus about 82.06 of unpaid interest". The statement's own asterisk note is the only foot note. As the bank confirms, captions go, and a settled month prints none.
-- **Never in a column.** Waiting and unpaid interest appear in captions only.
+- **One caption, on a loan whose principal alone would mislead** (INT-10.2: no payment for more than 45 days, or two months unpaid on a monthly loan): "Plus about 82.06 of unpaid interest" on the balance sheet, its PDF and the Debt paydown card. Nothing else about interest is captioned or footnoted: not estimates, which the register tags, and not waiting interest. The statement's own asterisk note stays.
+- **Never in a column.** Waiting and unpaid interest are in no column and no total.
 
 | Page | What shows |
 |---|---|
-| Balance sheet | Captions on the account's line |
-| Income statement | An expense line, "Interest added to loans", captioned "Estimate" while it is one |
+| Balance sheet | The unpaid-interest caption on a loan behind on payments |
+| Income statement | An expense line, "Interest added to loans" |
 | Owner's equity | "Interest earned off budget" |
 | Cash flow | "Add back interest added to loans", under Net Profit |
-| Net profit | Captions under Income and Expenses, and the add-back above Debt paydown |
+| Net profit | The add-back above Debt paydown |
 | Sankey | "Added to loans (no cash)" as a source, and an equal expense, so the two sides still match |
-| Tax | Caption on the Interest income bucket. One line under the table while something waits, with "Show It". Off-budget interest and loan interest in Details |
-| Debt paydown card | Two lines at most under Owed on loans: interest added in these dates, and unpaid interest left out |
+| Tax | Caption on the Interest income bucket while some of it is estimated. One line under the table while something waits, with "Show It". Off-budget interest in Details, and the lender's statement for loan interest in a year with a payment that covered added interest |
+| Debt paydown card | Interest added in these dates beside Debt paydown, and the unpaid-interest caption under Owed on loans when a loan is behind |
 
-The PDF is the same paper, so it carries the same captions and foot notes. Details don't print: what they hold becomes the tax summary's foot note.
+The PDF is the same paper, so it carries the same caption. Details don't print: what they hold becomes the tax summary's foot note.
 
 ### States
 
