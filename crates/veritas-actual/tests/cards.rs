@@ -1,7 +1,7 @@
 //! Cards coming back from an Actual file that was edited there
 //! (docs/finance/wallet.md WAL-8, import-export.md EXP-6.4).
 
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
 

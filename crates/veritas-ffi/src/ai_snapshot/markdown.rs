@@ -228,7 +228,7 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		headers.push("Value updated");
 	}
 	if cards {
-		headers.push("Card");
+		headers.push("Card kind");
 	}
 	table(&mut out, &headers, accounts);
 	if !percent {

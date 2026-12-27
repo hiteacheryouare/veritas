@@ -1,4 +1,6 @@
-use veritas_domain::{BudgetData, CardId, CategoryId, CoreError, Money, Row, TransactionId};
+use veritas_domain::{
+	BudgetData, CardId, CardKind, CategoryId, CoreError, Money, Row, TransactionId,
+};
 use veritas_engine::{Envelope, EnvelopeSheet};
 
 use super::cards::{self, CardEdit, CardEnvelope, CardLook, NewCard, NewCardBody};
@@ -164,17 +166,25 @@ impl Command for WalletCommand {
 		}
 	}
 
-	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
+	fn undo_name(&self, data: &BudgetData) -> Option<UndoName> {
 		Some(match self {
 			WalletCommand::AddCard(_) => UndoName::AddCard,
 			WalletCommand::EditCard { .. } => UndoName::EditCard,
 			WalletCommand::ChangeDesign { .. } => UndoName::ChangeCardDesign,
 			WalletCommand::MoveCard { .. } => UndoName::MoveCard,
-			WalletCommand::AddMoney { .. } => UndoName::AddMoney,
+			WalletCommand::AddMoney { card, .. } => match data.cards.get(card) {
+				Some(card) if card.kind == CardKind::Transit => UndoName::ReloadCard,
+				_ => UndoName::AddMoney,
+			},
 			WalletCommand::RecordPurchase { .. } => UndoName::RecordPurchase,
 			WalletCommand::RecordRide { .. } => UndoName::RecordRide,
 			WalletCommand::Reload { .. } => UndoName::ReloadCard,
 			WalletCommand::UpdateBalance { .. } => UndoName::UpdateBalance,
+			WalletCommand::PutAway { card } | WalletCommand::RemoveCard { card }
+				if cards::goes_with_its_account(data, card) =>
+			{
+				UndoName::DeleteCard
+			}
 			WalletCommand::PutAway { .. } => UndoName::PutAwayCard,
 			WalletCommand::BringBack { .. } => UndoName::BringBackCard,
 			WalletCommand::RemoveCard { .. } => UndoName::RemoveCard,

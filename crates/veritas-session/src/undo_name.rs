@@ -100,6 +100,7 @@ undo_names! {
 	PutAwayCard => "Put Away Card",
 	BringBackCard => "Bring Back Card",
 	RemoveCard => "Remove Card",
+	DeleteCard => "Delete Card",
 	ChangeCardCounting => "Change How a Card Counts",
 
 	AddTransaction => "Add Transaction",

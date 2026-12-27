@@ -9,9 +9,11 @@ use veritas_session::wallet::{
 	CardEdit, CardEnvelope, Load, LoadSource, NewCard, NewCardBody, WalletCommand,
 };
 
+use veritas_session::UndoName;
+
 use crate::books::*;
 use crate::figures::face;
-use crate::gift_examples::{existing, purchase};
+use crate::gift_examples::{existing, income, purchase};
 
 const TODAY: &str = "2027-03-31";
 
@@ -391,4 +393,57 @@ fn money_goes_on_a_card_only_from_a_place_that_can_pay() {
 	let groceries = veritas_engine::Envelope::Category(cat("groceries"));
 	books.run(from(AccountId::new(CHK), Some(groceries)));
 	assert_eq!(books.moved(), ["groceries > gift-cards 30000"]);
+}
+
+/// The Edit menu says what happened: a reload, and a delete when the card had
+/// no transactions to keep.
+#[test]
+fn undo_names_what_the_person_did() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 0, "2027-03-01", "transit");
+	let load = books.load(500, "2027-03-02", income("presents"));
+	for (put_away, id) in [(true, "x"), (false, "y")] {
+		let card_id = card(id);
+		books.run(WalletCommand::AddCard(NewCard {
+			id: card_id.clone(),
+			name: format!("{id} card"),
+			look: look(),
+			expiry: None,
+			body: NewCardBody::StoredValue {
+				kind: CardKind::Gift,
+				load: None,
+				envelope: existing(GIFT),
+				follows_purchases: true,
+			},
+		}));
+		books.run(if put_away {
+			WalletCommand::PutAway { card: card_id }
+		} else {
+			WalletCommand::RemoveCard { card: card_id }
+		});
+		assert_eq!(books.session.undo_name(), Some(UndoName::DeleteCard));
+	}
+	books.run(WalletCommand::AddMoney {
+		card: card("t"),
+		load,
+	});
+	assert_eq!(books.session.undo_name(), Some(UndoName::ReloadCard));
+}
+
+#[test]
+fn a_transit_card_with_later_rows_cannot_switch_and_says_why() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 900, "2027-03-01", "transit");
+	books.enter("t", "later", "2027-04-20", -300, Some("transit"));
+	let before = books.data().clone();
+	let error = books
+		.try_run(WalletCommand::StopTracking {
+			card: card("t"),
+			row: txn("left"),
+			seen: cents(900),
+			category: Some(cat("transit")),
+		})
+		.unwrap_err();
+	assert!(error.to_string().contains("dated after today"), "{error}");
+	assert!(*books.data() == before);
 }

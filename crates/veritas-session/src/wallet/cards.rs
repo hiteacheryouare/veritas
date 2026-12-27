@@ -471,7 +471,7 @@ pub(crate) fn stop_tracking(
 			..open.clone()
 		}));
 	} else {
-		return Err(invalid(words::PUT_AWAY_NOT_ZERO));
+		return Err(invalid(words::FUTURE_ROWS));
 	}
 	rows.push(card_row(Card {
 		name: Some(account.name.clone()),
@@ -773,6 +773,11 @@ pub(crate) fn has_rows(data: &BudgetData, account: &AccountId) -> bool {
 	data.transactions
 		.values()
 		.any(|row| row.account == *account && alive(data, row))
+}
+
+/// GC-7.6: a gift or transit card with no rows is deleted, its account too.
+pub(crate) fn goes_with_its_account(data: &BudgetData, id: &CardId) -> bool {
+	stored_value(data, id).is_ok_and(|(_, account)| !has_rows(data, &account.id))
 }
 
 /// GC-7.1: 0 across every row, and 0 as of today.
