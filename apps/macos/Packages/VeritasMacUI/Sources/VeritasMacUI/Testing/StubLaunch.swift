@@ -276,7 +276,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let accountStore = StubAccounts()
 	private lazy var valueStore = StubValuations { [accountStore] id in accountStore.accounts.first { $0.id == id }?.name }
 	private lazy var dashboardStore = StubDashboards(reports: reports, own: StubOwnCards(
-		kind: { [accountStore] in accountStore.storedKind(of: $0) }, bills: { [billStore] in billStore.overview() }, goals: { [budget] in budget.goals }
+		kind: { [accountStore] in accountStore.storedKind(of: $0) }, bills: { [billStore] in billStore.overview() },
+		automations: { [billStore] in billStore.automations() }, goals: { [budget] in budget.goals }
 	))
 	private let billStore = StubBills()
 	private let ruleStore = StubRules()

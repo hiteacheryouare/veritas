@@ -11,6 +11,7 @@ struct StubOwnCards {
 
 	let kind: (String) -> CategoryKind?
 	let bills: () -> BillsOverview
+	let automations: () -> AutomationsOverview
 	let goals: () -> [GoalSummary]
 
 	func months(_ period: CardPeriod) -> [Month] {
@@ -126,8 +127,9 @@ struct StubOwnCards {
 
 	private func billsMonth() -> BillsMonthCard {
 		let overview = bills()
-		let scheduled = billStore.automations()
-		let outgoing = (overview.needsYou + overview.comingUp + scheduled.needsYou + scheduled.comingUp).filter { $0.flow == .out }
+		let scheduled = automations()
+		let cards: [BillCard] = overview.needsYou + overview.comingUp + scheduled.needsYou + scheduled.comingUp
+		let outgoing = cards.filter { $0.flow == .out }
 		return BillsMonthCard(
 			month: overview.month, through: overview.through, leftToPay: overview.leftToPay, paid: overview.paid, missedCount: outgoing.reduce(0) { $0 + $1.missedCount },
 			next: outgoing.min { $0.date < $1.date }, empty: false
