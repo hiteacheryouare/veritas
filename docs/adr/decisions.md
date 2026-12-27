@@ -490,6 +490,26 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - A gift card at zero is offered to be put away. Its number and PIN are kept, with an unticked choice to erase them.
   - Nothing stored may depend on macOS, because Windows, web and mobile versions are planned.
 
+### D95. How do loans, interest and part payments work?
+
+- **Decision (Ryan, 2026-12-26):** docs/finance/loans.md and docs/finance/interest.md are the specs.
+  - A tool people can reuse beats a first-class feature. Loans and interest get no new screens, and someone who pays rent never sees loans or lines.
+  - Part payments, one date's own amount and bills with several lines are general bill tools, for paychecks too. Money coming into the budget gets the same "what was this for" question as money leaving it.
+  - Interest on savings asks first, with Skip, Edit and Add. An account can have it added automatically. A figure the person enters is theirs.
+  - A loan's balance stays the principal, with an estimate of what is owed today beside it. A loan nobody is paying gets its interest added every month without asking, unless interest isn't building. Added loan interest counts in Net Profit.
+  - No interest is tracked for credit cards.
+  - A home with its mortgage is a Net worth card filtered to both, with no link field and no page for a home.
+  - After an Actual export, a partly paid date shows there as paid, and the export review says so.
+  - Adding interest can be undone from the toast. Accounts shows how many accounts have interest waiting. "Update all values" has no Skip. "Are you paying again?" is asked once.
+  - No captions that explain or reassure, and no notes at the foot of a page, beyond the one already there and the unpaid interest line.
+- **What it changes in bills that already work:**
+  - One Mark Paid pays the dates its amount covers, oldest first. It no longer clears every missed date.
+  - Post Today and Post for a date leave older missed dates waiting.
+  - A bank row the bill's own rule links still clears them all.
+  - A short Mark Paid on money going out starts on "still due".
+  - Deleting a payment brings its date back.
+- **Supersedes:** docs/finance/bills.md BL-6 examples 4 and 16 as first written.
+
 ## Process
 
 ### D90. Do contract PRs still need an Architect sign-off?
