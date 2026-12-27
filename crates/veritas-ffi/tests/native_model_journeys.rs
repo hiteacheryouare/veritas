@@ -548,7 +548,7 @@ fn rewind_to_version(document: &Path, version: i64) {
 		"BEGIN;
 		{inbox}
 		DROP TABLE asset_valuations;
-		DROP TABLE report_cards;
+		DROP TABLE report_cards; DROP TABLE IF EXISTS statement_packets; DROP TABLE IF EXISTS budget_pins;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;

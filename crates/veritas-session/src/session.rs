@@ -528,8 +528,11 @@ impl<B: Backend> Session<B> {
 		}
 		let clears_schedule_run = command.clears_schedule_run(self.data()?, self.today);
 		let undo = match undo {
-			Undo::Step(_) => Undo::Step(command.undo_name(self.data()?)),
 			Undo::Outside => Undo::Outside,
+			_ => match command.undo_name(self.data()?) {
+				Some(name) if command.continues_last_step() => Undo::Continue(name),
+				name => Undo::Step(name),
+			},
 		};
 		let rows = if command.reads_sheet() {
 			let today = self.today;

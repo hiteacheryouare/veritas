@@ -147,6 +147,11 @@ public final class WorkspaceModel {
 	public private(set) var integrityReport: IntegrityReport?
 	/// What the sidebar's Pinned section lists, kept per budget on this Mac.
 	public internal(set) var pins: [Pin] = []
+	var packets: [Int: StatementPacket] = [:]
+	@ObservationIgnored var keptWrite: Task<Bool, Never>?
+	@ObservationIgnored var keptWritesWaiting = 0
+	/// The packet sheet on screen, which may hold text it hasn't saved yet.
+	@ObservationIgnored weak var openPacket: StatementPacketModel?
 	/// Dashboard card titles, kept from the dashboard's last load so the sidebar
 	/// never computes every widget just to name a pinned card.
 	var cardTitles: [String: String] = [:]
@@ -361,10 +366,10 @@ public final class WorkspaceModel {
 	@ObservationIgnored let panels: any DocumentPanels
 	/// A file from Finder that came while onboarding or the lesson covered the window.
 	@ObservationIgnored private var documentWaiting: URL?
-	@ObservationIgnored private let localSettings: any LocalBudgetSettings
+	@ObservationIgnored let localSettings: any LocalBudgetSettings
 	/// The path `localSettings` keeps the open budget's settings under. It
 	/// follows the budget's file, never ahead of the settings themselves.
-	@ObservationIgnored private var settingsDocument: URL?
+	@ObservationIgnored private(set) var settingsDocument: URL?
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
 	/// Observed: `canEditDashboards` and `canPlanTransfers` read it.
 	private(set) var session: (any BudgetSession)?
@@ -544,7 +549,7 @@ public final class WorkspaceModel {
 		}
 	}
 
-	private func isOpen(_ document: URL) -> Bool {
+	func isOpen(_ document: URL) -> Bool {
 		overview.map { RecentBudgets.key($0.document) } == RecentBudgets.key(document)
 	}
 
@@ -645,6 +650,7 @@ public final class WorkspaceModel {
 			await open(during: .open) { resolution.session }
 		} else {
 			await refresh()
+			await movePacketsAndPinsIntoFile()
 		}
 		if let warning = resolution.warning {
 			present(FfiError.Io(message: warning))
@@ -908,8 +914,7 @@ public final class WorkspaceModel {
 	}
 
 	func savePins() {
-		guard let document = settingsDocument else { return }
-		localSettings.setPins(pins, for: document)
+		write(.setPins(pins: pins.map(\.rawValue)))
 	}
 
 	private func startBridge(for session: any BudgetSession) {
@@ -1744,16 +1749,6 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// The packet laid out for a statement year in this budget, kept on this Mac.
-	public func statementPacket(year: Int) -> StatementPacket? {
-		settingsDocument.flatMap { localSettings.statementPacket(for: $0, year: year) }
-	}
-
-	public func saveStatementPacket(_ packet: StatementPacket, year: Int) {
-		guard let document = settingsDocument else { return }
-		localSettings.setStatementPacket(packet, for: document, year: year)
-	}
-
 	/// A Try Again for the budget the error came from. Another budget in the window means there's
 	/// nothing to try, and the same one loaded again still counts.
 	private func ifStillOpen(_ session: any BudgetSession, at document: URL?, retry: (@MainActor () async -> Void)?) -> (@MainActor () async -> Void)? {
@@ -2080,6 +2075,7 @@ public final class WorkspaceModel {
 
 	/// Working until the session has closed, so nothing opens or switches meanwhile.
 	public func closeBudget() async {
+		await finishKeptWrites()
 		answerReplacingDeleted(false)
 		agreedToReplace = false
 		phase = .working
@@ -2106,6 +2102,7 @@ public final class WorkspaceModel {
 		settings = nil
 		collapsedGroups = []
 		pins = []
+		packets = [:]
 		isSetupPending = false
 		cardTitles = [:]
 		cardTitlesLoaded = false
@@ -2205,6 +2202,7 @@ public final class WorkspaceModel {
 			let shown = try await Self.identities(of: session)
 			if shown != identities { identities = shown }
 			await refreshTags(of: session)
+			try await readPacketsAndPins(of: session)
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -2574,6 +2572,8 @@ public final class WorkspaceModel {
 				}
 				phase = .working
 			}
+			// A reload runs inside a write's own refresh, so it can't wait for that write.
+			if !isReloadingFromElsewhere { await finishKeptWrites() }
 			if let closing = session, closing !== opened {
 				session = nil
 				await closing.close()
@@ -2591,7 +2591,7 @@ public final class WorkspaceModel {
 			}
 			collapsedGroups = localSettings.collapsedGroups(for: kept)
 			foldsGroupsOnNextLoad = !isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
-			pins = localSettings.pins(for: kept)
+			try? await readPacketsAndPins(of: opened)
 			if !isReloadingFromElsewhere {
 				dismissals = NoticeDismissals(kept: localSettings.dismissedNotices(for: kept)) { [weak self] notices in
 					guard let self, let document = settingsDocument else { return }
@@ -2616,6 +2616,7 @@ public final class WorkspaceModel {
 			}
 			self.settings = settings
 			startBridge(for: opened)
+			await movePacketsAndPinsIntoFile()
 			hasMaintained = false
 			do {
 				try await opened.maintain()

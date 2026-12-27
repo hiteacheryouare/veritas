@@ -574,6 +574,16 @@ fn planning_rows(at: &Picks) -> Vec<Row> {
 		}),
 		card(ReportCardKind::NetProfit, false),
 		card(ReportCardKind::Goals, true),
+		Row::StatementPacket(veritas_domain::StatementPacketRow {
+			year: 2027,
+			content: Some(
+				r#"{"pages":[],"notes":{"balance-sheet":"The boat isn't counted."}}"#.to_owned(),
+			),
+		}),
+		Row::Pin(veritas_domain::PinRow {
+			pin: "report:netProfit".to_owned(),
+			position: Some(2),
+		}),
 		Row::MigrationApplied(MigrationAppliedRow {
 			key: "audit-item".to_owned(),
 			value: Some(MigrationApplied {
@@ -714,6 +724,8 @@ fn assert_same_veritas_rows(before: &BudgetData, after: &BudgetData) {
 		scenarios,
 		widget_overrides,
 		report_cards,
+		statement_packets,
+		pins,
 		migration_applied,
 		account_identities,
 		category_emoji,

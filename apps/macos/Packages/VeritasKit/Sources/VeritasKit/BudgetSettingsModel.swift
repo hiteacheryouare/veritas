@@ -326,8 +326,8 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock { retentions[key(budget)] = retention }
 	}
 
-	public func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
-		lock.withLock { packets[key(budget)]?[year] }
+	public func statementPackets(for budget: URL) -> [Int: StatementPacket] {
+		lock.withLock { packets[key(budget)] ?? [:] }
 	}
 
 	public func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {

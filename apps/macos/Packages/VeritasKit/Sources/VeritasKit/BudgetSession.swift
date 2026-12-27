@@ -172,6 +172,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding]
 	/// EXA-13: what to show before that zip is saved, or nothing.
 	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview
+	/// The statement packets and sidebar pins kept in the budget.
+	func packetsAndPins() async throws -> PacketsAndPins
 	/// EXP-6: what Actual changed in the file this budget was just imported from.
 	var actualEdits: [ActualEdit] { get }
 	/// D86: what importing one statement of a bank file into an account would
@@ -641,6 +643,8 @@ public extension BudgetSession {
 	}
 
 	var actualEdits: [ActualEdit] { [] }
+
+	func packetsAndPins() async throws -> PacketsAndPins { PacketsAndPins() }
 
 	func retrySave() async {}
 	func putBackDocument() async throws {}

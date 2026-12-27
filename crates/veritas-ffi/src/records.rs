@@ -95,6 +95,10 @@ pub enum EntityKind {
 	AssetValuation,
 	/// v80. One of Veritas's own dashboard cards; `id` is the card's id.
 	ReportCard,
+	/// v83. The statement packet of a statement year; `id` is the year.
+	StatementPacket,
+	/// v83. Something pinned to the sidebar; `id` is the pin.
+	Pin,
 }
 
 /// One changed row. `id` is the row's id, absent for a month's hold;
@@ -155,6 +159,8 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::WidgetOverride(id) => row(EntityKind::WidgetOverride, id),
 			CoreEntity::MigrationApplied(key) => row(EntityKind::MigrationRecord, key),
 			CoreEntity::ReportCard(id) => row(EntityKind::ReportCard, id),
+			CoreEntity::StatementPacket(year) => row(EntityKind::StatementPacket, year),
+			CoreEntity::Pin(pin) => row(EntityKind::Pin, pin),
 			CoreEntity::AssetValuation(id) => row(EntityKind::AssetValuation, id),
 			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
 			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),

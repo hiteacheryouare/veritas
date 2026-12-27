@@ -809,6 +809,8 @@ fn budget_put(data: &BudgetData) -> Put {
 		import_sources,
 		asset_valuations,
 		report_cards,
+		statement_packets,
+		pins,
 		value_updates,
 		ai_proposals,
 		ai_decisions,
@@ -883,6 +885,11 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("import_sources", keyed_put(import_sources, "transaction")?);
 	add("asset_valuations", values_put(asset_valuations.values())?);
 	add("report_cards", values_put(report_cards.values())?);
+	add(
+		"statement_packets",
+		pairs_put(statement_packets, "year", "content")?,
+	);
+	add("pins", pairs_put(pins, "pin", "position")?);
 	add("ai_proposals", values_put(ai_proposals.values())?);
 	add("ai_decisions", values_put(ai_decisions.values())?);
 	Ok(Value::Object(out))
@@ -927,6 +934,8 @@ const BUDGET_KEYS: &[&str] = &[
 	"import_sources",
 	"asset_valuations",
 	"report_cards",
+	"statement_packets",
+	"pins",
 	"ai_proposals",
 	"ai_decisions",
 ];
@@ -1073,6 +1082,14 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 		},
 		report_cards: match o.get("report_cards") {
 			Some(rows) => values_get(rows, |r: &ReportCard| r.id.clone(), &here("report_cards"))?,
+			None => BTreeMap::new(),
+		},
+		statement_packets: match o.get("statement_packets") {
+			Some(rows) => pairs_get(rows, "year", "content", &here("statement_packets"))?,
+			None => BTreeMap::new(),
+		},
+		pins: match o.get("pins") {
+			Some(rows) => pairs_get(rows, "pin", "position", &here("pins"))?,
 			None => BTreeMap::new(),
 		},
 		value_updates: BTreeMap::new(),

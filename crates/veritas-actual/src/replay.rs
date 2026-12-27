@@ -97,6 +97,8 @@ pub fn diff(
 		import_sources,
 		asset_valuations,
 		report_cards,
+		statement_packets,
+		pins,
 		value_updates: _,
 		ai_proposals,
 		ai_decisions,
@@ -166,6 +168,8 @@ pub fn diff(
 		ImportSource(veritas_domain::ImportSourceRow) over import_sources,
 		AssetValuation(veritas_domain::AssetValuationRow) over asset_valuations,
 		ReportCard(veritas_domain::ReportCardRow) over report_cards,
+		StatementPacket(veritas_domain::StatementPacketRow) over statement_packets,
+		Pin(veritas_domain::PinRow) over pins,
 		AiProposal(veritas_domain::AiProposalRow) over ai_proposals,
 		AiDecision(veritas_domain::AiDecisionRow) over ai_decisions,
 	);

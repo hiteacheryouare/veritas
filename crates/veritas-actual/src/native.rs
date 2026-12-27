@@ -204,6 +204,8 @@ fn describe(entity: &EntityRef) -> String {
 		EntityRef::CategoryEmoji(id) => format!("the emoji of category {id}"),
 		EntityRef::ImportSource(id) => format!("the import source of transaction {id}"),
 		EntityRef::ReportCard(id) => format!("report card {id}"),
+		EntityRef::StatementPacket(year) => format!("the statement packet for {year}"),
+		EntityRef::Pin(pin) => format!("the pin {pin}"),
 		EntityRef::AssetValuation(id) => format!("asset value {id}"),
 		EntityRef::AiProposal(id) => format!("AI proposal {id}"),
 		EntityRef::AiDecision(key) => {

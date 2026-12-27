@@ -30,6 +30,7 @@ struct StatementPacketSheet: View {
 				.accessibilityIdentifier("statements.packet.export")
 		}
 		.task { await model.loadChoices() }
+		.onDisappear { Task { await model.finish() } }
 		.containerIdentifier("statements.packet")
 	}
 
@@ -46,14 +47,14 @@ struct StatementPacketSheet: View {
 				ForEach(model.packet.pages) { page in
 					row(page)
 						.tag(page.id)
-						.contextMenu { Button("Remove") { model.remove(page.id) } }
+						.contextMenu { Button("Remove") { model.remove(page.id) }.disabled(model.isReadOnly) }
 				}
-				.onMove { model.packet.movePages(fromOffsets: $0, toOffset: $1) }
-				.onDelete { offsets in offsets.map { model.packet.pages[$0].id }.forEach(model.remove) }
+				.onMove(perform: model.isReadOnly ? nil : { model.packet.movePages(fromOffsets: $0, toOffset: $1) })
+				.onDelete(perform: model.isReadOnly ? nil : { offsets in offsets.map { model.packet.pages[$0].id }.forEach(model.remove) })
 				fixed("Back page")
 			}
 			.listStyle(.sidebar)
-			.onDeleteCommand { if let id = model.selection { model.remove(id) } }
+			.onDeleteCommand { if !model.isReadOnly, let id = model.selection { model.remove(id) } }
 			.accessibilityIdentifier("statements.packet.pages")
 			Divider()
 			HStack {
@@ -64,6 +65,7 @@ struct StatementPacketSheet: View {
 					.accessibilityIdentifier("statements.packet.reset")
 			}
 			.padding(Spacing.s2)
+			.disabled(model.isReadOnly)
 		}
 	}
 
@@ -148,6 +150,7 @@ struct StatementPacketSheet: View {
 				}
 			}
 			.padding(Spacing.s4)
+			.disabled(model.isReadOnly)
 		} else {
 			Text("Select a page")
 				.foregroundStyle(.textSecondary)

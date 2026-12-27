@@ -312,11 +312,11 @@ struct RecentBudgetsTests {
 		let model = WorkspaceModel(library: SwitchingLibrary(), localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
 		model.askToDelete(name: "a", document: Self.document("a"))
 		await model.confirmDeletion(model.pendingDeletion!)
-		#expect(settings.statementPacket(for: Self.document("a"), year: 2025) == nil)
-		#expect(settings.statementPacket(for: Self.document("a"), year: 2026) == nil)
+		#expect(settings.statementPackets(for: Self.document("a"))[2025] == nil)
+		#expect(settings.statementPackets(for: Self.document("a"))[2026] == nil)
 		#expect(settings.collapsedGroups(for: Self.document("a")).isEmpty)
 		#expect(settings.pins(for: Self.document("a")).isEmpty)
-		#expect(settings.statementPacket(for: Self.document("b"), year: 2026) == packet)
+		#expect(settings.statementPackets(for: Self.document("b"))[2026] == packet)
 		#expect(settings.collapsedGroups(for: Self.document("b")) == ["housing"])
 		#expect(settings.pins(for: Self.document("b")).count == 1)
 	}
@@ -413,6 +413,10 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var trashed: [URL] = []
 	@Guarded var opensReadOnly: ReadOnlyKind?
 	@Guarded var opensWithUndo = false
+	/// What each budget's file holds, by name.
+	@Guarded var kept: [String: PacketsAndPins] = [:]
+	@Guarded var refusesPacketsAndPins = false
+	@Guarded var commands: [Command] = []
 	@Guarded private(set) var sessions: [SwitchingSession] = []
 	@Guarded var trashFails = false
 
@@ -460,6 +464,7 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 		let name = DocumentNames.name(of: document)
 		log.append("open \(name)")
 		let session = SwitchingSession(name: name, directory: document, readOnly: opensReadOnly, canStep: opensWithUndo) { [weak self] in await self?.closed(name) }
+		session.library = self
 		sessions.append(session)
 		return session
 	}
@@ -490,6 +495,29 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: name, document: directory, readOnly: readOnly, canUndo: canStep, canRedo: canStep, accountGroups: [])
+	}
+
+	weak var library: SwitchingLibrary?
+
+	func packetsAndPins() async throws -> PacketsAndPins { library?.kept[name] ?? PacketsAndPins() }
+
+	func perform(_ command: Command) async throws {
+		guard let library else { return }
+		await Task.yield()
+		if library.refusesPacketsAndPins { throw FfiError.Io(message: "The disk is full.") }
+		library.commands.append(command)
+		var kept = library.kept[name] ?? PacketsAndPins()
+		switch command {
+		case .setPins(let pins): kept.pins = pins.compactMap(Pin.init(rawValue:))
+		case .setStatementPacket(let year, let content, _):
+			kept.packets[Int(year)] = content.flatMap(StatementPacket.init(text:))
+		case .moveIntoFile(let packets, let pins):
+			let moved = PacketsAndPins(packets: packets, pins: pins)
+			kept.packets.merge(moved.packets) { $1 }
+			kept.pins = moved.pins
+		default: break
+		}
+		library.kept[name] = kept
 	}
 
 	func undo() async throws {}

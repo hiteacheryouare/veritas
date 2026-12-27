@@ -28,6 +28,7 @@ mod money;
 mod monte_carlo;
 mod off_budget_flip;
 mod own_cards;
+mod packets;
 mod paycheck_bill;
 mod proposals;
 mod records;
@@ -167,6 +168,7 @@ pub use own_cards::{
 	CardLoan, CardPeriod, CardUncounted, DebtPaydownCard, EnvelopeSorting, GoalsProgressCard,
 	MoneyWentCard, NetProfitCard,
 };
+pub use packets::StatementPacketText;
 pub use paycheck_bill::{DepositCadence, PaycheckDates, paycheck_dates};
 pub use proposals::{
 	BridgeIngest, ProposalApproval, ProposalCard, ProposalCardStatus, ProposalChangeState,

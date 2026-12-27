@@ -1578,6 +1578,33 @@ impl<'conn> Writer<'conn> {
 		)
 	}
 
+	pub fn put_statement_packet(
+		&mut self,
+		year: i32,
+		before: Option<&String>,
+		after: Option<&String>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_statement_packet",
+			"year",
+			&year.to_string(),
+			before,
+			after,
+			|content| vec![("content", owned(content))],
+		)
+	}
+
+	pub fn put_pin(
+		&mut self,
+		pin: &str,
+		before: Option<&i64>,
+		after: Option<&i64>,
+	) -> Result<(), CoreError> {
+		self.put_veritas("veritas_pin", "pin", pin, before, after, |position| {
+			vec![("position", Value::Integer(*position))]
+		})
+	}
+
 	/// MIG-7.1. `applied_at` is written once, when the row is made.
 	pub fn put_migration_applied(
 		&mut self,

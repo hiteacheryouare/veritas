@@ -106,7 +106,7 @@ macro_rules! small_int {
 	)*};
 }
 
-small_int!(u8, u32);
+small_int!(u8, u32, i32);
 
 impl Wire for f64 {
 	fn put(&self) -> Put {

@@ -138,6 +138,14 @@ undo_names! {
 	MoveDashboard => "Move Dashboard",
 	DeleteDashboard => "Delete Dashboard",
 
+	PinToSidebar => "Pin to Sidebar",
+	Unpin => "Unpin",
+	MovePin => "Move Pin",
+	EditStatementPacket => "Edit Statement Packet",
+	MovePacketsAndPins => "Move Statement Packets and Pins into the File",
+	MovePackets => "Move Statement Packets into the File",
+	MovePins => "Move Pins into the File",
+
 	ChangeStatementName => "Change Statement Name",
 	ChangeCurrency => "Change Currency",
 	ChangeNumberFormat => "Change Number Format",
@@ -177,7 +185,7 @@ mod tests {
 
 	use super::UndoName;
 
-	const LOWERCASE_WORDS: &[&str] = &["and", "as", "for", "from", "into", "to"];
+	const LOWERCASE_WORDS: &[&str] = &["and", "as", "for", "from", "into", "the", "to"];
 
 	#[test]
 	fn every_title_is_unique() {
@@ -239,6 +247,7 @@ mod tests {
 			"Merge",
 			"Move",
 			"Pause",
+			"Pin",
 			"Post",
 			"Record",
 			"Remove",
@@ -256,6 +265,7 @@ mod tests {
 			"Turn",
 			"Unfavorite",
 			"Unlock",
+			"Unpin",
 			"Update",
 			"Upgrade",
 		];

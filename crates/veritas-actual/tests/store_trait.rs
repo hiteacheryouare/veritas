@@ -284,11 +284,13 @@ fn variant(change: &Change) -> &'static str {
 		Change::AiProposal(_) => "AiProposal",
 		Change::AiDecision(_) => "AiDecision",
 		Change::ReportCard(_) => "ReportCard",
+		Change::StatementPacket(_) => "StatementPacket",
+		Change::Pin(_) => "Pin",
 		Change::Format(_) => "Format",
 	}
 }
 
-const EVERY_VARIANT: [&str; 39] = [
+const EVERY_VARIANT: [&str; 41] = [
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -327,6 +329,8 @@ const EVERY_VARIANT: [&str; 39] = [
 	"AiProposal",
 	"AiDecision",
 	"ReportCard",
+	"StatementPacket",
+	"Pin",
 	"Format",
 ];
 
@@ -680,6 +684,14 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				tombstone: false,
 			}),
 		}),
+		Row::StatementPacket(veritas_domain::StatementPacketRow {
+			year: 2027,
+			content: Some(r#"{"pages":[]}"#.to_owned()),
+		}),
+		Row::Pin(veritas_domain::PinRow {
+			pin: "report:netProfit".to_owned(),
+			position: Some(0),
+		}),
 		Row::MigrationApplied(veritas_domain::MigrationAppliedRow {
 			key: "kind:v-category".to_owned(),
 			value: Some(veritas_domain::MigrationApplied {
@@ -993,6 +1005,14 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 					tombstone: true,
 					..value
 				}),
+				..row
+			}),
+			Row::StatementPacket(row) => Row::StatementPacket(veritas_domain::StatementPacketRow {
+				content: Some(r#"{"pages":[],"notes":{}}"#.to_owned()),
+				..row
+			}),
+			Row::Pin(row) => Row::Pin(veritas_domain::PinRow {
+				position: Some(3),
 				..row
 			}),
 			Row::Format(row) => Row::Format(veritas_domain::FormatPrefs {

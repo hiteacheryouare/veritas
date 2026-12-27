@@ -1143,6 +1143,35 @@ fn load_veritas_tables(
 			},
 		)?;
 	}
+	if table_exists(conn, "veritas_statement_packet")? {
+		each_row(
+			conn,
+			"veritas_statement_packet",
+			"SELECT year, content FROM veritas_statement_packet",
+			skipped,
+			|row| {
+				let year = integer(at(row, 0)?)?
+					.and_then(|year| i32::try_from(year).ok())
+					.ok_or("the packet has no year")?;
+				let content = required_text(at(row, 1)?, "the packet is empty")?;
+				data.statement_packets.insert(year, content);
+				Ok(())
+			},
+		)?;
+	}
+	if table_exists(conn, "veritas_pin")? {
+		each_row(
+			conn,
+			"veritas_pin",
+			"SELECT pin, position FROM veritas_pin",
+			skipped,
+			|row| {
+				let position = integer(at(row, 1)?)?.ok_or("the pin has no place")?;
+				data.pins.insert(id(row, 0)?, position);
+				Ok(())
+			},
+		)?;
+	}
 	if table_exists(conn, "veritas_migration_applied")? {
 		each_row(
 			conn,

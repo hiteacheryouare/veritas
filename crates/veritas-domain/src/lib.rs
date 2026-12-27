@@ -37,7 +37,8 @@ pub use change::{
 	ScheduleMetaRow, Setting, TaxTag, TransactionMetaRow,
 };
 pub use change::{
-	AssetValuationRow, GoalRemoval, MigrationAppliedRow, ReportCardRow, WidgetOverrideRow,
+	AssetValuationRow, GoalRemoval, MigrationAppliedRow, PinRow, ReportCardRow, StatementPacketRow,
+	WidgetOverrideRow,
 };
 pub use currency::{CURRENCIES, Currency, currency};
 pub use date::{CivilDate, YearMonth};

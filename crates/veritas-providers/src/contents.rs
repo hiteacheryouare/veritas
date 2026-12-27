@@ -35,6 +35,8 @@ pub(crate) enum Part {
 	TagColors,
 	EmojiAndPictures,
 	Suggestions,
+	StatementPackets,
+	Pins,
 }
 
 impl Part {
@@ -93,6 +95,8 @@ impl Part {
 				.any(|row| !row.tombstone && row.color.is_some()),
 			Part::EmojiAndPictures => has_emoji(data) || has_pictures(data),
 			Part::Suggestions => !data.ai_proposals.is_empty(),
+			Part::StatementPackets => !data.statement_packets.is_empty(),
+			Part::Pins => !data.pins.is_empty(),
 		}
 	}
 
@@ -123,6 +127,8 @@ impl Part {
 				_ => "pictures",
 			},
 			Part::Suggestions => "suggestions from your AI app",
+			Part::StatementPackets => "statement packets",
+			Part::Pins => "what you pinned to the sidebar",
 		}
 	}
 
@@ -138,6 +144,7 @@ impl Part {
 				| Part::WhatIfs
 				| Part::Reports
 				| Part::Suggestions
+				| Part::StatementPackets
 		)
 	}
 }
@@ -246,13 +253,14 @@ fn has_pictures(data: &BudgetData) -> bool {
 
 /// In the order the list names them. Notes go last because their words have
 /// commas of their own.
-const CSV: [Part; 17] = [
+const CSV: [Part; 19] = [
 	Part::Rules,
 	Part::Bills,
 	Part::ScheduledTransactions,
 	Part::Goals,
 	Part::WhatIfs,
 	Part::Reports,
+	Part::StatementPackets,
 	Part::Suggestions,
 	Part::Carryover,
 	Part::HeldMoney,
@@ -263,18 +271,20 @@ const CSV: [Part; 17] = [
 	Part::LoanTerms,
 	Part::TagColors,
 	Part::EmojiAndPictures,
+	Part::Pins,
 	Part::Notes,
 ];
 
 /// XL1 and XL8 already say budgets can't go, so what a budget month holds
 /// isn't named again.
-const YNAB_AND_OFX: [Part; 15] = [
+const YNAB_AND_OFX: [Part; 17] = [
 	Part::Rules,
 	Part::Bills,
 	Part::ScheduledTransactions,
 	Part::Goals,
 	Part::WhatIfs,
 	Part::Reports,
+	Part::StatementPackets,
 	Part::Suggestions,
 	Part::SavingsAndDebtPaydown,
 	Part::TaxBuckets,
@@ -283,6 +293,7 @@ const YNAB_AND_OFX: [Part; 15] = [
 	Part::LoanTerms,
 	Part::TagColors,
 	Part::EmojiAndPictures,
+	Part::Pins,
 	Part::Notes,
 ];
 
@@ -482,6 +493,8 @@ fn unseen_in_actual(data: &BudgetData, lines: &NoteLines) -> Vec<String> {
 		part(Part::AccountTypes),
 		part(Part::WhatIfs),
 		has_report_cards(data).then(|| "Veritas's own report cards".to_owned()),
+		part(Part::StatementPackets),
+		part(Part::Pins),
 		bill_details(data).map(str::to_owned),
 		has_chosen_filing(data).then(|| "what you chose under File As".to_owned()),
 		marks(data).map(str::to_owned),
@@ -548,6 +561,7 @@ fn worth_knowing(data: &BudgetData, can_revert: bool) -> Vec<String> {
 			"suggestions from your AI app",
 		),
 		counted(pictures, "picture you uploaded", "pictures you uploaded"),
+		(!data.statement_packets.is_empty()).then(|| "your statement packets".to_owned()),
 		has_mappings.then(|| "your saved CSV mappings".to_owned()),
 		can_revert.then(|| "the earlier versions that Revert Upgrade can put back".to_owned()),
 	]

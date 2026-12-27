@@ -30,6 +30,21 @@ pub(crate) const MIGRATIONS: [(i64, &str); 9] = [
 
 pub const LATEST_SCHEMA: i64 = 9;
 
+/// Schema 11, waiting for 10 to reach dev. Building with
+/// `VERITAS_PACKET_TABLES=1` makes its tables without listing the version in
+/// a file, for the tests.
+const PACKET_TABLES_SQL: &str = include_str!("schema/v11.sql");
+const MAKES_PACKET_TABLES: bool = option_env!("VERITAS_PACKET_TABLES").is_some();
+
+pub(crate) fn has_packet_tables(conn: &Connection) -> Result<bool, CoreError> {
+	conn.query_row(
+		"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'budget_pins')",
+		[],
+		|row| row.get(0),
+	)
+	.map_err(storage)
+}
+
 const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,
 	applied_at INTEGER NOT NULL
@@ -112,6 +127,9 @@ fn migrate_through(
 			(version, now_ms),
 		)
 		.map_err(storage)?;
+	}
+	if MAKES_PACKET_TABLES && !has_packet_tables(&tx)? {
+		tx.execute_batch(PACKET_TABLES_SQL).map_err(storage)?;
 	}
 	tx.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}"))
 		.map_err(storage)?;

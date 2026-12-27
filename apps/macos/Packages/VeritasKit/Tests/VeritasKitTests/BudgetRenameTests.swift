@@ -166,16 +166,18 @@ struct BudgetRenameTests {
 		settings.setStatementPacket(packet, for: budget, year: 2026)
 	}
 
-	private func expectCustomized(_ settings: InMemoryBudgetSettings, for budget: URL, folder: URL, _ comment: Comment) {
+	/// `window` is the budget once it's been opened, which takes its packets and pins into the file.
+	private func expectCustomized(_ settings: InMemoryBudgetSettings, for budget: URL, folder: URL, in window: WorkspaceModel? = nil, _ comment: Comment) {
 		#expect(settings.ownBackupFolder(for: budget) == folder, comment)
 		#expect(settings.backupSchedule(for: budget) == .weekly, comment)
 		#expect(settings.snapshotRetention(for: budget)?.hourly == 6, comment)
-		#expect(settings.pins(for: budget) == [.goal(id: "g")], comment)
+		let (pins, packet) = window.map { ($0.pins, $0.statementPacket(year: 2026)) } ?? (settings.pins(for: budget), settings.statementPackets(for: budget)[2026])
+		#expect(pins == [.goal(id: "g")] && packet?.hasPreface == true, comment)
+		#expect(window == nil || settings.packetsAndPins(for: budget).isEmpty, comment)
 		#expect(settings.collapsedGroups(for: budget) == ["housing"], comment)
 		#expect(settings.isSetupPending(for: budget), comment)
 		#expect(settings.dismissedNotices(for: budget) == ["banner": "said"], comment)
 		#expect(settings.registerColumnWidths(for: budget, register: "all").fixed == ["amount": 140], comment)
-		#expect(settings.statementPacket(for: budget, year: 2026) != nil, comment)
 	}
 
 	@Test func aRenamedBudgetKeepsItsSettings() async throws {
@@ -212,7 +214,7 @@ struct BudgetRenameTests {
 
 		#expect(settings.pins(for: taken) == [.goal(id: "mine")])
 		#expect(settings.backupSchedule(for: taken) == .daily, "backups another budget turned down don't stay turned down for this one")
-		#expect(settings.statementPacket(for: taken, year: 2026) == nil)
+		#expect(settings.statementPackets(for: taken)[2026] == nil)
 		await model.closeBudget()
 	}
 
@@ -225,12 +227,10 @@ struct BudgetRenameTests {
 
 		model.settings?.setSchedule(.off)
 		model.setCollapsedGroups(["fun"])
-		model.saveStatementPacket(StatementPacket.standard(), year: 2025)
 
 		let new = try path(of: model)
 		#expect(settings.backupSchedule(for: new) == .off && settings.backupSchedule(for: old) == .daily)
 		#expect(settings.collapsedGroups(for: new) == ["fun"] && settings.collapsedGroups(for: old).isEmpty)
-		#expect(settings.statementPacket(for: new, year: 2025) != nil && settings.statementPacket(for: old, year: 2025) == nil)
 		await model.closeBudget()
 	}
 
@@ -267,7 +267,7 @@ struct BudgetRenameTests {
 
 		let again = try await window(on: "Our money", settings: settings)
 		#expect(again.phase == .open)
-		expectCustomized(settings, for: try path(of: again), folder: scratch, "in the next window")
+		expectCustomized(settings, for: try path(of: again), folder: scratch, in: again, "in the next window")
 		#expect(again.pins == [.goal(id: "g")] && again.isSetupPending)
 		await again.closeBudget()
 	}
@@ -283,7 +283,7 @@ struct BudgetRenameTests {
 		for time in ["first", "second"] {
 			let again = try await window(on: "Our money", settings: settings)
 			#expect(again.phase == .open)
-			expectCustomized(settings, for: try path(of: again), folder: scratch, "the \(time) time it's opened")
+			expectCustomized(settings, for: try path(of: again), folder: scratch, in: again, "the \(time) time it's opened")
 			await again.closeBudget()
 		}
 	}
@@ -294,7 +294,7 @@ struct BudgetRenameTests {
 		for (name, pin) in [("Household", "h"), ("Cabin", "c")] {
 			await (try await library.createBudget(Self.household, saveAs: document(name))).close()
 			let model = try await window(on: name, settings: settings)
-			settings.setPins([.goal(id: pin)], for: try path(of: model))
+			settings.mark(pin, for: try path(of: model))
 			await model.closeBudget()
 		}
 		// Year's end: Household becomes last year's file, and Cabin takes its name.
@@ -317,14 +317,14 @@ struct BudgetRenameTests {
 		for (name, pin) in [("Household", "h"), ("Cabin", "c")] {
 			await (try await library.createBudget(Self.household, saveAs: document(name))).close()
 			let model = try await window(on: name, settings: settings)
-			settings.setPins([.goal(id: pin)], for: try path(of: model))
+			settings.mark(pin, for: try path(of: model))
 			await model.closeBudget()
 		}
 		try FileManager.default.moveItem(at: document("Household"), to: document("Household 2026"))
 
 		let cabin = try await window(on: "Cabin", settings: settings)
 		#expect(await cabin.renameBudget(to: "Household"))
-		#expect(settings.pins(for: try path(of: cabin)) == [.goal(id: "c")])
+		#expect(settings.mark(for: try path(of: cabin)) == "c")
 		await cabin.closeBudget()
 
 		let household = try await window(on: "Household 2026", settings: settings)
@@ -337,7 +337,7 @@ struct BudgetRenameTests {
 		for (name, pin) in [("Household", "h"), ("Cabin", "c")] {
 			await (try await library.createBudget(Self.household, saveAs: document(name))).close()
 			let model = try await window(on: name, settings: settings)
-			settings.setPins([.goal(id: pin)], for: try path(of: model))
+			settings.mark(pin, for: try path(of: model))
 			await model.closeBudget()
 		}
 	}
@@ -360,7 +360,7 @@ struct BudgetRenameTests {
 		try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path(percentEncoded: false))
 		await cabin.refresh()
 
-		#expect(settings.pins(for: renamed) == [.goal(id: "c")] && settings.collapsedGroups(for: renamed) == ["fun"])
+		#expect(settings.mark(for: renamed) == "c" && settings.collapsedGroups(for: renamed) == ["fun"])
 		await cabin.closeBudget()
 		let old = try await window(on: "Household 2026", settings: settings)
 		#expect(old.pins == [.goal(id: "h")] && old.collapsedGroups.isEmpty)
@@ -385,8 +385,8 @@ struct BudgetRenameTests {
 		for _ in 1...3 {
 			await first.refresh()
 			await second.refresh()
-			#expect(settings.pins(for: try path(of: second)) == [.goal(id: "h")])
-			#expect(settings.pins(for: document("Household")).isEmpty)
+			#expect(settings.mark(for: try path(of: second)) == "h")
+			#expect(settings.mark(for: document("Household")) == nil)
 		}
 		await second.closeBudget()
 		await first.closeBudget()
@@ -402,7 +402,7 @@ struct BudgetRenameTests {
 		let model = WorkspaceModel(library: library, localSettings: settings, recents: recents, format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: document("Household")), bridgeRoot: nil)
 		await model.openOther()
 		let place = try path(of: model)
-		settings.setPins([.goal(id: "h")], for: place)
+		settings.mark("h", for: place)
 		let trash = scratch.appending(path: "Trash", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
 		try FileManager.default.moveItem(at: document("Household"), to: trash.appending(path: "Household.veritas"))
@@ -416,7 +416,7 @@ struct BudgetRenameTests {
 			Issue.record("the window says it's in the Trash: \(String(describing: model.overview?.documentNotice))")
 			return
 		}
-		#expect(settings.pins(for: place) == [.goal(id: "h")])
+		#expect(settings.mark(for: place) == "h")
 		#expect(recents.isHeld(place) && recents.entries.map(\.id) == [RecentBudgets.key(place)])
 		await model.closeBudget()
 	}
@@ -430,7 +430,7 @@ struct BudgetRenameTests {
 		expectCustomized(settings, for: library.workingCopies.settingsAfterRemoval(of: try budgetID("Household")), folder: scratch, "waiting for it")
 
 		let again = try await window(on: "Household", settings: settings)
-		expectCustomized(settings, for: try path(of: again), folder: scratch, "opened again")
+		expectCustomized(settings, for: try path(of: again), folder: scratch, in: again, "opened again")
 		await again.closeBudget()
 	}
 
@@ -526,7 +526,7 @@ struct BudgetRenameTests {
 		#expect(try cabin.pins == [.goal(id: "c")] && settings.ownBackupFolder(for: path(of: cabin)) == nil)
 		await cabin.closeBudget()
 		let household = try await window(on: "Household 2026", settings: settings)
-		expectCustomized(settings, for: try path(of: household), folder: scratch, "wherever its file went")
+		expectCustomized(settings, for: try path(of: household), folder: scratch, in: household, "wherever its file went")
 		await household.closeBudget()
 	}
 
@@ -561,13 +561,13 @@ struct BudgetRenameTests {
 		await cabin.openOther()
 		#expect(await cabin.renameBudget(to: "Household"))
 		await cabin.closeBudget()
-		let household = try #require(library.workingCopies.all().first { settings.pins(for: $0.settingsURL) == [.goal(id: "h")] })
+		let household = try #require(library.workingCopies.all().first { settings.mark(for: $0.settingsURL) == "h" })
 		try #require(household.settingsURL != document("Household 2026"))
 
 		try await library.removeFromThisMac(id: household.id, settings: settings)
 
-		#expect(settings.pins(for: household.settingsURL).isEmpty)
-		#expect(settings.pins(for: document("Household")) == [.goal(id: "c")])
+		#expect(settings.mark(for: household.settingsURL) == nil)
+		#expect(settings.mark(for: document("Household")) == "c")
 		let again = try await window(on: "Household 2026", settings: settings)
 		#expect(again.pins == [.goal(id: "h")])
 		await again.closeBudget()
@@ -588,7 +588,7 @@ struct BudgetRenameTests {
 
 		files.downloading = false
 		await library.followMoves { settings.moved($0) }
-		#expect(settings.pins(for: document("Household 2026")) == [.goal(id: "h")])
+		#expect(settings.mark(for: document("Household 2026")) == "h")
 	}
 
 	@Test func theSameMoveTwiceLosesNothing() throws {
@@ -621,7 +621,7 @@ struct BudgetRenameTests {
 		await cabin.refresh()
 		#expect(cabin.pins == [.goal(id: "c")])
 		await household.refresh()
-		#expect(try settings.pins(for: try path(of: household)) == [.goal(id: "h")] && settings.collapsedGroups(for: try path(of: household)).isEmpty)
+		#expect(try settings.mark(for: try path(of: household)) == "h" && settings.collapsedGroups(for: try path(of: household)).isEmpty)
 		await cabin.closeBudget()
 		await household.closeBudget()
 
@@ -645,12 +645,12 @@ struct BudgetRenameTests {
 		_ = await (household.session as? CoreBudgetSession)?.document?.saver.locate()
 
 		#expect(await cabin.renameBudget(to: "Household"))
-		#expect(settings.pins(for: try path(of: cabin)) == [.goal(id: "c")])
+		#expect(settings.mark(for: try path(of: cabin)) == "c")
 
 		await household.refresh()
 		#expect(try path(of: household).lastPathComponent == "Household 2026.veritas")
-		#expect(settings.pins(for: try path(of: household)) == [.goal(id: "h")])
-		#expect(settings.pins(for: try path(of: cabin)) == [.goal(id: "c")])
+		#expect(settings.mark(for: try path(of: household)) == "h")
+		#expect(settings.mark(for: try path(of: cabin)) == "c")
 		await cabin.closeBudget()
 		await household.closeBudget()
 	}
@@ -670,7 +670,7 @@ struct BudgetRenameTests {
 		await (try await library.createBudget(Self.household, saveAs: document("Household"))).close()
 		let fresh = try await window(on: "Household", settings: settings)
 		#expect(fresh.pins.isEmpty, "a new budget doesn't start with another's settings")
-		settings.setPins([.goal(id: "new")], for: try path(of: fresh))
+		settings.mark("new", for: try path(of: fresh))
 		await fresh.closeBudget()
 		try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hidden.path(percentEncoded: false))
 
@@ -706,7 +706,7 @@ struct BudgetRenameTests {
 		try await twoBudgets(settings)
 		await (try await library.createBudget(Self.household, saveAs: document("Boat"))).close()
 		let model = try await window(on: "Boat", settings: settings)
-		settings.setPins([.goal(id: "b")], for: try path(of: model))
+		settings.mark("b", for: try path(of: model))
 		let old = try path(of: model)
 		await model.closeBudget()
 		try move("Boat", to: "Old boat")
@@ -716,8 +716,8 @@ struct BudgetRenameTests {
 		await window.confirmDeletion(BudgetDeletion(name: "Old boat", document: document("Old boat"), isOpen: false))
 
 		#expect(!exists(document("Old boat")), "\(String(describing: window.alert))")
-		#expect(settings.pins(for: old).isEmpty && settings.pins(for: document("Old boat")).isEmpty)
-		#expect(settings.pins(for: document("Household")) == [.goal(id: "h")])
+		#expect(settings.mark(for: old) == nil && settings.mark(for: document("Old boat")) == nil)
+		#expect(settings.mark(for: document("Household")) == "h")
 	}
 
 	@Test func aCopyTakesTheStatementPagesAndLayoutButItsOwnBackups() async throws {
@@ -734,7 +734,7 @@ struct BudgetRenameTests {
 
 		let copy = try path(of: window)
 		#expect(window.pins == [.goal(id: "g")] && window.collapsedGroups == ["housing"])
-		#expect(settings.statementPacket(for: copy, year: 2026) == settings.statementPacket(for: original, year: 2026))
+		#expect(window.statementPacket(year: 2026) == settings.statementPackets(for: original)[2026])
 		#expect(settings.registerColumnWidths(for: copy, register: "all").fixed == ["amount": 140])
 		#expect(settings.backupSchedule(for: copy) == .daily && settings.ownBackupFolder(for: copy) == nil)
 		#expect(settings.snapshotRetention(for: copy) == nil && !settings.isSetupPending(for: copy))
@@ -746,5 +746,18 @@ struct BudgetRenameTests {
 extension Error {
 	func isCopy(of name: String) -> Bool {
 		if case .copyOf(name, _)? = self as? DocumentError { true } else { false }
+	}
+}
+
+extension InMemoryBudgetSettings {
+	/// Tells one budget from another by its pin, which its file takes when it
+	/// opens, and by a column width, which stays with this Mac.
+	func mark(_ name: String, for budget: URL) {
+		setPins([.goal(id: name)], for: budget)
+		setRegisterColumnWidths(RegisterColumnWidths(fixed: [name: 100]), for: budget, register: "mark")
+	}
+
+	func mark(for budget: URL) -> String? {
+		registerColumnWidths(for: budget, register: "mark").fixed.keys.first
 	}
 }

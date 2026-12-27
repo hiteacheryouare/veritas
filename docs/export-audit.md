@@ -233,7 +233,6 @@ None of these are in the `.veritas` file or any export.
 
 | Settings | Where | Actual's place | Change |
 |---|---|---|---|
-| Pinned sidebar items | Per file path | None | Move into the document with statement pages (7.1) |
 | Collapsed groups, register column widths | Per file path | `budget.collapsed`, kept on that computer and not in the file (`lc/types/prefs.ts:97-101`) | None, but they must follow a rename |
 | Backup folder, schedule, how long to keep snapshots | Per file path | None | They stay here, but must follow a rename. Today a renamed budget goes back to the defaults |
 | Date format, first day of the week | Whole app | `preferences.dateFormat`, `firstDayOfWeekIdx` (`lc/types/prefs.ts:22-23`) | Write them only when Actual has none. Never read them back into the app, because one budget shouldn't change every budget |
@@ -249,7 +248,7 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 **In the file, but Actual doesn't show it** (`LossKind::NotShownInActual`), with everything there:
 
-> Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
+> Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
 
 The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Report cards are named once one is stored and not removed. The first page's own five aren't stored until a card or a page is changed, and every budget has those.
 
@@ -271,11 +270,11 @@ That one is for a transfer BL-6 rule 11 skips. It has a form for each account al
 
 **In the file, and worth knowing before you share it** (`GoesAlong`):
 
-> Anyone you give this file to also gets {n} suggestions from your AI app, {n} pictures you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.
+> Anyone you give this file to also gets {n} suggestions from your AI app, {n} pictures you uploaded, your statement packets, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.
 
 Pictures are those of accounts and of bills. Each count has a singular: "1 suggestion from your AI app", "1 picture you uploaded". The Revert Upgrade item shows only while Revert is offered for something, so not when every upgraded item left is a closed goal (`can_revert`, `migration/revert.rs`).
 
-**Not in the file** (`StaysOnThisMac`), only when the app keeps statement pages for the budget:
+**Not in the file** (`StaysOnThisMac`), only when this Mac still keeps statement packets for the budget. Opening a budget moves them into it (7.1), so that's one we could only open read-only:
 
 > Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.
 
@@ -283,7 +282,7 @@ When the Wallet ships, a line will say that gift and transit card numbers and PI
 
 **Settings › Backups, under Back Up Now** (`BackupWords.contents`), always shown, so it holds for a budget with none of these:
 
-> Each backup includes any suggestions from your AI app, pictures you uploaded and saved CSV mappings, but not your statement packets or the settings kept on this Mac.
+> Each backup includes any suggestions from your AI app, pictures you uploaded, saved CSV mappings and statement packets, but not the settings kept on this Mac.
 
 ### 6.2 The others
 
@@ -291,7 +290,7 @@ Built in `vp/contents.rs`. CSV, YNAB and OFX each get one line (`LossKind::LeftO
 
 On a tracking budget the carryover flag carries the whole balance, positive or negative, so the CSV line says "which envelopes roll over their balance" there instead of "which envelopes roll over overspending". In an envelope budget, an income envelope with the flag holds its income for next month automatically (`lc/server/budget/envelope.ts:162-180`), so it counts as "money held for next month", not as rolling over. When one sentence has nothing in it, it's dropped and the other starts the line. With everything there, the CSV line is:
 
-> A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't.
+> A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't.
 
 Bills, paychecks and scheduled transactions follow the filing of BL-7, so the list uses the names of the pages they're on.
 
@@ -309,12 +308,13 @@ With one thing: "A CSV export leaves out rules. An Actual export doesn't."
 
 ### 7.1 Statement pages into the document
 
-- New native table `statement_packets (year, content)`, with `content` as the JSON the app already writes, and its twin `veritas_statement_packet` in the export. The core stores it and never reads into it.
-- The sidebar's pins go in the same way, in `budget_pins`, with a twin.
+Built (schema 11).
+
+- The native table `statement_packets (year, content)` holds each year's packet, with `content` as the JSON the app writes. Its twin is `veritas_statement_packet`. The core stores it and never reads into it.
+- The sidebar's pins are in `budget_pins (pin, position)`, with the twin `veritas_pin`. A pin is `report:<report>`, `account:<id>` or `goal:<id>`.
+- One visit to the packet sheet is one undo step, however often it saved. Pinning, unpinning and moving a pin are a step each.
 - Collapsed groups and column widths stay on this Mac. That was chosen on purpose, to match Actual (`Maintenance.swift:80-83`), and nobody loses work with them.
-- `Maintenance.swift:77` says statement pages are kept out of the file on purpose too. This reverses that, because they hold text a person wrote.
-- Whatever stays on this Mac must follow a rename: one `moved(from:to:)` on `LocalBudgetSettings`, called beside `recents.moved`. It's a small fix and shouldn't wait for the rest.
-- On first open, move what's in this Mac's settings into the file, as one undo step, then remove it from settings.
+- On first open, what's in this Mac's settings moves into the file as one undo step, then leaves the settings. When the file already has a packet for that year, such as one another Mac moved in, this Mac's pages and notes are added to it and nothing is replaced. A budget open read-only keeps using what's in the settings.
 - A chart page points at a dashboard card by id. If Actual removed the card, the page says so, as it must today when a card is deleted.
 
 ### 7.2 Bank ids
@@ -508,6 +508,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_meta`: `key`, `value` → comes back. `schema_version` is bookkeeping. Keys are in 12.3
 - `veritas_migration_applied`: `applied_at` → set at export. Nothing reads it
 - `veritas_migration_applied`: `item_key`, `prior` → comes back. Not shown in Actual. List says earlier versions are in the file
+- `veritas_pin`: `pin`, `position` → comes back. Not shown in Actual. List only
 - `veritas_report_card`: `id`, `page_id`, `kind`, `x`, `y`, `width`, `height`, `name`, `period`, `removed` → comes back. Not shown in Actual. List only
 - `veritas_scenario`: `id`, `name`, `sort_order`, `created_at` → comes back. Not shown in Actual. List only
 - `veritas_scenario_event`: `id`, `scenario_id`, `kind`, `account_id`, `category_id`, `goal_id`, `amount`, `percent_bp`, `on_date`, `start_month`, `end_month`, `every_months`, `every_weeks` → comes back. Not shown in Actual. List only
@@ -518,6 +519,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_schedule_meta`: `icon` → comes back. Not shown in Actual. List only
 - `veritas_schedule_meta`: `image` → comes back. Not shown in Actual. List says pictures are in the file
 - `veritas_schedule_meta`: `filed_as` → comes back. Not shown in Actual. List only
+- `veritas_statement_packet`: `year`, `content` → comes back. Not shown in Actual. List only, and list says packets are in the file
 - `veritas_tax_tag`: `tag`, `bucket` → comes back, under the new name when the tag is renamed in Actual (EXP-6.3). Not shown in Actual. List only
 - `veritas_tax_tag`: `tag_id` → the tag's id at export, so a rename can be told apart. Read on import, never kept
 - `veritas_transaction_meta`: `transaction_id` → key
@@ -552,6 +554,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `dashboard_pages`: `id`, `name`, `tombstone`, `sort_order` → Actual's `dashboard_pages`
 - `document`: `id`, `budget_id`, `generation`, `lineage`, `saved_by`, `saved_at` → about this file, not the budget. Not exported, and a new import gets new ones
 - `goals`: `id`, `category_id`, `target`, `target_date`, `icon`, `color`, `status`, `reached_month`, `closed_month`, `released_to_category_id`, `released`, `activity_seen_through`, `activity_seen_total`, `close_month_dismissed_available` → `veritas_goal`
+- `budget_pins`: `pin`, `position` → `veritas_pin`
 - `holds`: `month`, `amount` → Actual's `zero_budget_months`
 - `import_sources`: `transaction_id`, `provider`, `account_id`, `external_id`, `fingerprint`, `batch_id` → `veritas_import_source`
 - `loan_payment_parts`: `id`, `payment_id`, `line_id`, `part`, `tombstone` → `veritas_loan_payment_part`
@@ -571,6 +574,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `schedule_json_paths`: `schedule_id`, `payee`, `account`, `amount`, `date` → Actual's `schedules_json_paths`
 - `schedules`: `id`, `name`, `rule_id`, `posts_transaction`, `completed`, `next_date`, `tombstone` → Actual's `schedules` and `schedules_next_date`
 - `settings`: `key`, `value` → `veritas_meta`
+- `statement_packets`: `year`, `content` → `veritas_statement_packet`
 - `tags`: `id`, `name`, `color`, `description`, `hidden`, `tombstone` → Actual's `tags`
 - `tax_tags`: `tag`, `bucket` → `veritas_tax_tag`
 - `transaction_meta`: `transaction_id`, `adjustment`, `needs_actual` → `veritas_transaction_meta`

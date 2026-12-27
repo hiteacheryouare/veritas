@@ -1869,6 +1869,44 @@
             "additionalProperties": false
           }
         },
+        "statement_packets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "year": {
+                "type": "integer"
+              },
+              "content": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "year",
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pin": {
+                "type": "string"
+              },
+              "position": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pin",
+              "position"
+            ],
+            "additionalProperties": false
+          }
+        },
         "report_cards": {
           "type": "array",
           "items": {

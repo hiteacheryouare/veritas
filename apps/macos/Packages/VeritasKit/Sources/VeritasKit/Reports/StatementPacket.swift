@@ -51,8 +51,8 @@ public struct PacketPage: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// The pages of an exported statement packet, in order, between the cover and
-/// the back page, and the notes under each statement. Kept on this Mac, per
-/// budget and statement year.
+/// the back page, and the notes under each statement. The budget keeps one for
+/// each statement year.
 public struct StatementPacket: Codable, Equatable, Sendable {
 	public var pages: [PacketPage]
 	/// Markdown, by `StatementKind.rawValue`.
@@ -170,7 +170,8 @@ public struct PacketChartChoice: Identifiable, Hashable, Sendable {
 }
 
 /// The export sheet's packet for one statement year (R-REP-7): the saved layout and
-/// text, edited in place and kept as it changes.
+/// text, edited in place and saved whenever the person pauses. One visit to the
+/// sheet is one undo step.
 @MainActor
 @Observable
 public final class StatementPacketModel {
@@ -178,7 +179,12 @@ public final class StatementPacketModel {
 	public var packet: StatementPacket {
 		didSet {
 			guard packet != oldValue else { return }
-			workspace.saveStatementPacket(packet, year: year)
+			workspace.packets[year] = packet
+			if workspace.openPacket !== self {
+				workspace.openPacket?.save()
+				workspace.openPacket = self
+			}
+			saveSoon()
 		}
 	}
 	public var selection: String?
@@ -189,6 +195,10 @@ public final class StatementPacketModel {
 	@ObservationIgnored private let first: String
 	@ObservationIgnored private let last: String
 	@ObservationIgnored private let periodTitle: String
+	@ObservationIgnored private let document: URL?
+	@ObservationIgnored private var saved: StatementPacket
+	@ObservationIgnored private var hasSaved = false
+	@ObservationIgnored private var saving: Task<Void, Never>?
 
 	/// `first` and `last` are the days the packet's period and its charts cover.
 	public init(workspace: WorkspaceModel, year: Int, first: String, last: String, periodTitle: String) {
@@ -197,8 +207,35 @@ public final class StatementPacketModel {
 		self.first = first
 		self.last = last
 		self.periodTitle = periodTitle
-		packet = workspace.statementPacket(year: year) ?? .standard()
+		document = workspace.overview?.document
+		let packet = workspace.statementPacket(year: year) ?? .standard()
+		self.packet = packet
+		saved = packet
 		selection = packet.pages.first?.id
+	}
+
+	public var isReadOnly: Bool { workspace.readOnly != nil }
+
+	private func saveSoon() {
+		saving?.cancel()
+		saving = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(1))
+			if !Task.isCancelled { self?.save() }
+		}
+	}
+
+	private func save() {
+		guard packet != saved, !isReadOnly, let document, workspace.isOpen(document) else { return }
+		saved = packet
+		workspace.write(.setStatementPacket(year: Int32(year), content: packet.text, isContinuing: hasSaved))
+		hasSaved = true
+	}
+
+	/// Saves what's been typed since the last pause.
+	public func finish() async {
+		saving?.cancel()
+		save()
+		_ = await workspace.keptWrite?.value
 	}
 
 	public func loadChoices() async {

@@ -137,6 +137,19 @@ CREATE TABLE IF NOT EXISTS veritas_report_card (
 	removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1))
 );
 
+-- The pages, notes and order of each statement year's packet, as the app's own
+-- JSON. Nothing in it is a figure.
+CREATE TABLE IF NOT EXISTS veritas_statement_packet (
+	year INTEGER PRIMARY KEY,
+	content TEXT NOT NULL
+);
+
+-- What is pinned to the sidebar: report:<report>, account:<id> or goal:<id>.
+CREATE TABLE IF NOT EXISTS veritas_pin (
+	pin TEXT PRIMARY KEY,
+	position INTEGER NOT NULL
+);
+
 -- MIG-7.1: what each upgraded item's Revert restores.
 CREATE TABLE IF NOT EXISTS veritas_migration_applied (
 	item_key TEXT PRIMARY KEY,

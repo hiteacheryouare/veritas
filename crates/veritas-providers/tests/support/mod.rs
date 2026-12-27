@@ -287,6 +287,9 @@ fn add_goal_scenario_and_meta(
 			fingerprint: "abc123".to_owned(),
 		},
 	);
+	data.statement_packets
+		.insert(2027, r#"{"pages":[]}"#.to_owned());
+	data.pins.insert("report:netProfit".to_owned(), 0);
 	data.report_cards.insert(
 		ReportCardId::new("card-1"),
 		ReportCard {
