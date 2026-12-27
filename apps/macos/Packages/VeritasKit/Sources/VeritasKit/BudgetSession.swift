@@ -166,6 +166,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func overview() async throws -> BudgetOverview
 	func undo() async throws
 	func redo() async throws
+	/// The same, saying which step it took.
+	func undoStep() async throws -> String?
+	func redoStep() async throws -> String?
 	/// Collects the background integrity check and takes the hourly snapshot when one is due.
 	func maintain() async throws
 	/// The core snapshots, audits and writes the zip. Findings that don't stop the export come back.
@@ -638,6 +641,16 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	func undoStep() async throws -> String? {
+		try await undo()
+		return nil
+	}
+
+	func redoStep() async throws -> String? {
+		try await redo()
+		return nil
+	}
+
 	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
 		ActualExportReview(withNoteLines: [], withoutNoteLines: [], hasNoteLines: false)
 	}

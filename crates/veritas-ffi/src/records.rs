@@ -43,6 +43,13 @@ pub struct Change {
 	pub everything: bool,
 }
 
+/// The step an undo or a redo took, named in the same call that took it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StepTaken {
+	pub name: Option<String>,
+	pub change: Change,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum EntityKind {
 	Account,

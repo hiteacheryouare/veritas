@@ -148,10 +148,25 @@ public final class WorkspaceModel {
 	/// What the sidebar's Pinned section lists, kept per budget on this Mac.
 	public internal(set) var pins: [Pin] = []
 	var packets: [Int: StatementPacket] = [:]
-	@ObservationIgnored var keptWrite: Task<Bool, Never>?
-	@ObservationIgnored var keptWritesWaiting = 0
-	/// The packet sheet on screen, which may hold text it hasn't saved yet.
-	@ObservationIgnored weak var openPacket: StatementPacketModel?
+	var unreadPackets: Set<Int> = []
+	/// The revision of each part's newest change, written or not.
+	@ObservationIgnored var lastShown: [UnwrittenChange.Part: Int] = [:]
+	@ObservationIgnored var unwritten: [UnwrittenChange.Part: UnwrittenChange] = [:]
+	/// The change being written, as it was asked for and as it goes in.
+	@ObservationIgnored var writing: (asked: UnwrittenChange.Value, written: UnwrittenChange.Value)?
+	/// The last write of a packet or the pins to be asked for. Each waits for the one before it.
+	@ObservationIgnored var keptWrite: Task<Void, Never>?
+	/// Goes up when a packet or pin changes or is written, so a read that began before then isn't shown.
+	@ObservationIgnored var keptRevision = 0
+	@ObservationIgnored var isFinishingKeptWrites = false
+	@ObservationIgnored var isPacketSheetOpen = false
+	@ObservationIgnored var lastSavedVisit: UUID?
+	/// What this Mac kept that opening the budget moved into it, and the name of that step.
+	@ObservationIgnored var movedFromThisMac: MovedFromThisMac?
+	/// What the budget had with what this Mac keeps for it, when they were last read.
+	@ObservationIgnored var lastRead = PacketsAndPins()
+	/// The same through a rename, a move or a reload, and new for every other budget opened.
+	@ObservationIgnored private(set) var openBudget = UUID()
 	/// Dashboard card titles, kept from the dashboard's last load so the sidebar
 	/// never computes every widget just to name a pinned card.
 	var cardTitles: [String: String] = [:]
@@ -353,7 +368,8 @@ public final class WorkspaceModel {
 	/// screen's first load folds every group and clears it.
 	public var foldsGroupsOnNextLoad = false
 	/// A reload from elsewhere reopens the budget the person already has open, so groups stay as they left them.
-	private var isReloadingFromElsewhere = false
+	/// Set for the reload's own calls only: whoever closes or switches as it finishes isn't reloading.
+	@TaskLocal private static var isReloadingFromElsewhere = false
 	/// The what-ifs Forecast compares against the baseline, in the order
 	/// chosen, kept here so the What-ifs page and Forecast share them.
 	public var comparedScenarios: [String] = []
@@ -645,8 +661,9 @@ public final class WorkspaceModel {
 			return
 		}
 		if resolution.session !== session {
-			// The library closed this session already.
+			// The library closed this session already. What this Mac kept went into the version that's set aside.
 			self.session = nil
+			keepMovedOnThisMac()
 			await open(during: .open) { resolution.session }
 		} else {
 			await refresh()
@@ -748,7 +765,7 @@ public final class WorkspaceModel {
 	var holdsReload: Bool {
 		sheet != nil || withholding != nil || transactionImport != nil || csvImport != nil || csvMappings != nil
 			|| ynabImport != nil || ynabPairs != nil || upgrade != nil || reverting != nil || isPaletteShown
-			|| isEditingElsewhere()
+			|| isPacketSheetOpen || isEditingElsewhere()
 	}
 
 	/// A sheet or popover closed: a reload held for it runs now. An edit
@@ -768,11 +785,13 @@ public final class WorkspaceModel {
 		guard phase == .open, let document = overview?.document else { return }
 		let shown = destination
 		let (back, forward) = (backHistory, forwardHistory)
-		isReloadingFromElsewhere = true
-		defer { isReloadingFromElsewhere = false }
-		await closeBudget()
-		await reopen(document: document)
-		guard phase == .open else { return }
+		let (settings, budget) = (settingsDocument, openBudget)
+		await Self.$isReloadingFromElsewhere.withValue(true) {
+			await closeBudget()
+			await reopen(document: document)
+		}
+		guard openBudget == budget else { return }
+		guard phase == .open else { return keepUnwrittenOnThisMac(for: settings) }
 		show(shown, arrival: .peer)
 		(backHistory, forwardHistory) = (back, forward)
 	}
@@ -914,7 +933,8 @@ public final class WorkspaceModel {
 	}
 
 	func savePins() {
-		write(.setPins(pins: pins.map(\.rawValue)))
+		show(.pins(pins))
+		write(.pins)
 	}
 
 	private func startBridge(for session: any BudgetSession) {
@@ -1751,6 +1771,13 @@ public final class WorkspaceModel {
 
 	/// A Try Again for the budget the error came from. Another budget in the window means there's
 	/// nothing to try, and the same one loaded again still counts.
+	func ifStillOpen(_ retry: @escaping @MainActor (WorkspaceModel) async -> Void) -> (@MainActor () async -> Void)? {
+		guard let session else { return nil }
+		return ifStillOpen(session, at: overview?.document) { [weak self] in
+			if let self { await retry(self) }
+		}
+	}
+
 	private func ifStillOpen(_ session: any BudgetSession, at document: URL?, retry: (@MainActor () async -> Void)?) -> (@MainActor () async -> Void)? {
 		let isStillOpen: @MainActor () -> Bool = { [weak self] in
 			guard let self, let open = self.session else { return false }
@@ -1765,6 +1792,27 @@ public final class WorkspaceModel {
 	public func perform(_ command: Command) async -> Bool {
 		guard let session else { return false }
 		let document = overview?.document
+		switch await run(command) {
+		case .done:
+			await askAboutValuesBelowZero(after: command)
+			return true
+		case .noBudget:
+			return false
+		case .failed(let error, let saved):
+			present(error, saved: saved, retry: ifStillOpen(session, at: document) { [weak self] in await self?.perform(command) })
+			return false
+		}
+	}
+
+	enum CommandResult {
+		case done
+		case noBudget
+		case failed(any Error, saved: Bool?)
+	}
+
+	/// Runs one command and leaves its failure to the caller.
+	func run(_ command: Command) async -> CommandResult {
+		guard let session else { return .noBudget }
 		let before = commits.value
 		do {
 			try await session.perform(command)
@@ -1772,11 +1820,9 @@ public final class WorkspaceModel {
 			stepCount += 1
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
-			await askAboutValuesBelowZero(after: command)
-			return true
+			return .done
 		} catch {
-			present(error, saved: savedNothing(since: before), retry: ifStillOpen(session, at: document) { [weak self] in await self?.perform(command) })
-			return false
+			return .failed(error, saved: savedNothing(since: before))
 		}
 	}
 
@@ -1992,7 +2038,7 @@ public final class WorkspaceModel {
 		let document = overview?.document
 		let before = commits.value
 		do {
-			try await session.undo()
+			followMove(undid: try await session.undoStep())
 			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
@@ -2037,7 +2083,7 @@ public final class WorkspaceModel {
 		let document = overview?.document
 		let before = commits.value
 		do {
-			try await session.redo()
+			followMove(redid: try await session.redoStep())
 			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
@@ -2075,7 +2121,7 @@ public final class WorkspaceModel {
 
 	/// Working until the session has closed, so nothing opens or switches meanwhile.
 	public func closeBudget() async {
-		await finishKeptWrites()
+		if !Self.isReloadingFromElsewhere { await finishKeptWrites() }
 		answerReplacingDeleted(false)
 		agreedToReplace = false
 		phase = .working
@@ -2094,6 +2140,7 @@ public final class WorkspaceModel {
 		let closing = session
 		session = nil
 		await closing?.close()
+		if !Self.isReloadingFromElsewhere { leaveBudget() }
 		overview = nil
 		settingsDocument = nil
 		readOnly = nil
@@ -2103,6 +2150,7 @@ public final class WorkspaceModel {
 		collapsedGroups = []
 		pins = []
 		packets = [:]
+		unreadPackets = []
 		isSetupPending = false
 		cardTitles = [:]
 		cardTitlesLoaded = false
@@ -2118,6 +2166,17 @@ public final class WorkspaceModel {
 		forwardHistory = []
 		pageBack = nil
 		phase = .empty
+	}
+
+	/// The session has closed for good, so nothing more can be written to its budget.
+	/// Keeping a conflict's other version opens the same budget again, under whatever sheet is open.
+	private func leaveBudget(for next: URL? = nil) {
+		keepUnwrittenOnThisMac(for: settingsDocument)
+		movedFromThisMac = nil
+		lastShown = [:]
+		if let next, isOpen(next) { return }
+		isPacketSheetOpen = false
+		openBudget = UUID()
 	}
 
 	/// Commits announced since the last time `changeCount` moved: one bump
@@ -2573,11 +2632,13 @@ public final class WorkspaceModel {
 				phase = .working
 			}
 			// A reload runs inside a write's own refresh, so it can't wait for that write.
-			if !isReloadingFromElsewhere { await finishKeptWrites() }
+			if !Self.isReloadingFromElsewhere { await finishKeptWrites() }
 			if let closing = session, closing !== opened {
 				session = nil
 				await closing.close()
 			}
+			if !Self.isReloadingFromElsewhere { leaveBudget(for: overview.document) }
+			lastSavedVisit = nil
 			bridge?.stop()
 			session = opened
 			exportReview = nil
@@ -2590,9 +2651,9 @@ public final class WorkspaceModel {
 				forwardHistory = []
 			}
 			collapsedGroups = localSettings.collapsedGroups(for: kept)
-			foldsGroupsOnNextLoad = !isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
+			foldsGroupsOnNextLoad = !Self.isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
 			try? await readPacketsAndPins(of: opened)
-			if !isReloadingFromElsewhere {
+			if !Self.isReloadingFromElsewhere {
 				dismissals = NoticeDismissals(kept: localSettings.dismissedNotices(for: kept)) { [weak self] notices in
 					guard let self, let document = settingsDocument else { return }
 					localSettings.setDismissedNotices(notices, for: document)
@@ -2616,7 +2677,8 @@ public final class WorkspaceModel {
 			}
 			self.settings = settings
 			startBridge(for: opened)
-			await movePacketsAndPinsIntoFile()
+			// A reload can run inside the write this would wait for.
+			if !Self.isReloadingFromElsewhere { await movePacketsAndPinsIntoFile() }
 			hasMaintained = false
 			do {
 				try await opened.maintain()

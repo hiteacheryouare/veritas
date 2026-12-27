@@ -416,6 +416,40 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	/// What each budget's file holds, by name.
 	@Guarded var kept: [String: PacketsAndPins] = [:]
 	@Guarded var refusesPacketsAndPins = false
+	/// The open session says once that its file changed elsewhere.
+	@Guarded var changedElsewhere = false
+	/// Holds the next maintenance until `releaseMaintain`: the end of an open, with the window already usable.
+	@Guarded var holdsMaintain = false
+	@Guarded private(set) var isHoldingMaintain = false
+	@Guarded private var heldMaintain: CheckedContinuation<Void, Never>?
+
+	func maintaining() async {
+		guard holdsMaintain else { return }
+		holdsMaintain = false
+		await withCheckedContinuation { heldMaintain = $0; isHoldingMaintain = true }
+	}
+
+	func releaseMaintain() {
+		heldMaintain?.resume()
+		heldMaintain = nil
+	}
+
+	/// Holds the next write until `releaseWrite`, as a slow disk would.
+	@Guarded var holdsWrite = false
+	@Guarded private(set) var isHoldingWrite = false
+	@Guarded private var heldWrite: CheckedContinuation<Void, Never>?
+
+	func writing() async {
+		guard holdsWrite else { return await Task.yield() }
+		holdsWrite = false
+		await withCheckedContinuation { heldWrite = $0; isHoldingWrite = true }
+	}
+
+	func releaseWrite() {
+		isHoldingWrite = false
+		heldWrite?.resume()
+		heldWrite = nil
+	}
 	@Guarded var commands: [Command] = []
 	@Guarded private(set) var sessions: [SwitchingSession] = []
 	@Guarded var trashFails = false
@@ -477,8 +511,9 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 
 final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	let name: String
-	let directory: URL
+	@Guarded var directory: URL
 	let closed: () async -> Void
+	@Guarded private var isClosed = false
 	let canExport = true
 
 	let readOnly: ReadOnlyKind?
@@ -494,7 +529,9 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: name, document: directory, readOnly: readOnly, canUndo: canStep, canRedo: canStep, accountGroups: [])
+		let reloadNeeded = library?.changedElsewhere == true
+		if reloadNeeded { library?.changedElsewhere = false }
+		return BudgetOverview(name: name, document: directory, readOnly: readOnly, reloadNeeded: reloadNeeded, canUndo: canStep, canRedo: canStep, accountGroups: [])
 	}
 
 	weak var library: SwitchingLibrary?
@@ -503,12 +540,15 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 
 	func perform(_ command: Command) async throws {
 		guard let library else { return }
-		await Task.yield()
-		if library.refusesPacketsAndPins { throw FfiError.Io(message: "The disk is full.") }
+		await library.writing()
+		if isClosed { throw FfiError.Io(message: "The budget is closed.") }
+		if library.refusesPacketsAndPins { throw FfiError.Storage(message: "The disk is full.") }
 		library.commands.append(command)
 		var kept = library.kept[name] ?? PacketsAndPins()
 		switch command {
-		case .setPins(let pins): kept.pins = pins.compactMap(Pin.init(rawValue:))
+		case .setPins(let pins):
+			let read = PacketsAndPins(packets: [], pins: pins)
+			(kept.pins, kept.otherPins) = (read.pins, read.otherPins)
 		case .setStatementPacket(let year, let content, _):
 			kept.packets[Int(year)] = content.flatMap(StatementPacket.init(text:))
 		case .moveIntoFile(let packets, let pins):
@@ -522,10 +562,13 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 
 	func undo() async throws {}
 	func redo() async throws {}
-	func maintain() async throws {}
+	func maintain() async throws { await library?.maintaining() }
 	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws { self.changed = changed }
-	func close() async { await closed() }
+	func close() async {
+		isClosed = true
+		await closed()
+	}
 
 	/// A change made outside this window, as another process's write would announce.
 	func announceChange() { changed?() }

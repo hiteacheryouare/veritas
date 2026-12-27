@@ -6,6 +6,13 @@ import VeritasCore
 public struct PacketsAndPins: Equatable, Sendable {
 	public var packets: [Int: StatementPacket]
 	public var pins: [Pin]
+	/// The years whose packet a newer Veritas wrote in a way this one can't read. Nothing here writes over them.
+	public private(set) var unreadPackets: Set<Int> = []
+	/// Pins this version can't read, which go back into the budget as they came.
+	public internal(set) var otherPins: [String] = []
+
+	/// As the core keeps them.
+	var allPins: [String] { pins.map(\.rawValue) + otherPins }
 
 	public init(packets: [Int: StatementPacket] = [:], pins: [Pin] = []) {
 		self.packets = packets
@@ -14,18 +21,21 @@ public struct PacketsAndPins: Equatable, Sendable {
 
 	/// As the core keeps them.
 	public init(packets: [StatementPacketText], pins: [String]) {
-		self.packets = Dictionary(
-			packets.compactMap { row in StatementPacket(text: row.content).map { (Int(row.year), $0) } },
-			uniquingKeysWith: { first, _ in first }
-		)
+		self.init()
+		for row in packets {
+			let year = Int(row.year)
+			self.packets[year] = StatementPacket(text: row.content)
+			if self.packets[year] == nil { unreadPackets.insert(year) }
+		}
 		self.pins = pins.compactMap(Pin.init(rawValue:))
+		otherPins = pins.filter { Pin(rawValue: $0) == nil }
 	}
 
 	public var isEmpty: Bool { packets.isEmpty && pins.isEmpty }
 
 	/// Adds what another Mac kept for the same budget. Nothing here is replaced.
 	public mutating func add(_ other: PacketsAndPins) {
-		packets.merge(other.packets) { $0.adding($1) }
+		packets.merge(other.packets.filter { !unreadPackets.contains($0.key) }) { $0.adding($1) }
 		pins += other.pins.filter { !pins.contains($0) }
 	}
 }
@@ -45,22 +55,27 @@ extension StatementPacket {
 
 	/// This packet with the pages and notes only `other` has. The four statements
 	/// hold no text and are one click to add, so this packet's choice of them stays.
+	/// A page or note `other` only wrote more on takes the place of the shorter one.
 	func adding(_ other: StatementPacket) -> StatementPacket {
 		var packet = self
 		for page in other.pages where !pages.contains(where: { $0.content == page.content }) {
+			if let index = packet.pages.firstIndex(where: { $0.id == page.id && $0.isPreface == page.isPreface }), let text = page.text, let own = packet.pages[index].text, text.contains(own) {
+				packet.pages[index].content = page.content
+				continue
+			}
 			switch page.content {
 			case .statement: continue
 			case .preface where packet.hasPreface:
 				guard let text = page.text, !text.isEmpty else { continue }
 				let kept = PacketPage.Content.custom(title: page.title, text: text)
-				if !packet.pages.contains(where: { $0.content == kept }) { packet.pages.append(PacketPage(content: kept)) }
-			case .preface: packet.pages.insert(PacketPage(content: page.content), at: 0)
-			default: packet.pages.append(PacketPage(content: page.content))
+				if !packet.pages.contains(where: { $0.content == kept }) { packet.pages.append(PacketPage(id: packet.freeID(page.id), content: kept)) }
+			case .preface: packet.pages.insert(PacketPage(id: packet.freeID(page.id), content: page.content), at: 0)
+			default: packet.pages.append(PacketPage(id: packet.freeID(page.id), content: page.content))
 			}
 		}
 		for (statement, note) in other.notes {
 			let own = notes[statement] ?? ""
-			if own.isEmpty {
+			if note.contains(own) || own.isEmpty {
 				packet.notes[statement] = note
 			} else if !own.contains(note) {
 				packet.notes[statement] = "\(own)\n\n\(note)"
@@ -70,15 +85,98 @@ extension StatementPacket {
 	}
 }
 
+private extension PacketPage {
+	var isPreface: Bool { if case .preface = content { true } else { false } }
+}
+
+private extension StatementPacket {
+	/// `id`, or one made from it when a page here has it, so adding the same packet always gives the same pages.
+	func freeID(_ id: String) -> String {
+		pages.contains { $0.id == id } ? freeID("\(id)+") : id
+	}
+}
+
 extension LocalBudgetSettings {
 	func packetsAndPins(for budget: URL) -> PacketsAndPins {
 		PacketsAndPins(packets: statementPackets(for: budget), pins: pins(for: budget))
 	}
 
-	func forgetPacketsAndPins(for budget: URL) {
-		for year in statementPackets(for: budget).keys { setStatementPacket(nil, for: budget, year: year) }
-		setPins([], for: budget)
+	func keep(_ kept: PacketsAndPins, for budget: URL) {
+		for (year, packet) in kept.packets { setStatementPacket(packet, for: budget, year: year) }
+		if !kept.pins.isEmpty { setPins(kept.pins, for: budget) }
 	}
+
+	func forget(_ kept: PacketsAndPins, for budget: URL) {
+		for year in kept.packets.keys { setStatementPacket(nil, for: budget, year: year) }
+		if !kept.pins.isEmpty { setPins([], for: budget) }
+	}
+}
+
+/// A packet or the pins as this window shows them, until the budget has them too.
+struct UnwrittenChange {
+	enum Part: Hashable {
+		case packet(year: Int)
+		case pins
+	}
+
+	enum Value {
+		case packet(StatementPacket, year: Int, visit: UUID)
+		case pins([Pin])
+	}
+
+	var value: Value
+	let revision: Int
+	/// What it changed: anything else in the budget by now came from elsewhere.
+	var base: PacketsAndPins
+	var isQueued = false
+
+	var part: Part { value.part }
+}
+
+extension UnwrittenChange.Value {
+	var part: UnwrittenChange.Part {
+		switch self {
+		case .packet(_, let year, _): .packet(year: year)
+		case .pins: .pins
+		}
+	}
+
+	/// This change made to `kept` instead of `base`, which keeps what came from elsewhere since.
+	func moved(from base: PacketsAndPins, to kept: PacketsAndPins) -> Self {
+		switch self {
+		case .packet(let packet, let year, let visit):
+			guard let now = kept.packets[year], now != base.packets[year] else { return self }
+			return .packet(now.adding(packet), year: year, visit: visit)
+		case .pins(let pins):
+			let before = Set(base.pins)
+			let gone = before.subtracting(kept.pins)
+			let added = kept.pins.filter { !before.contains($0) && !pins.contains($0) }
+			return .pins(pins.filter { !gone.contains($0) } + added)
+		}
+	}
+}
+
+extension PacketsAndPins {
+	func has(_ value: UnwrittenChange.Value) -> Bool {
+		switch value {
+		case .packet(let packet, let year, _): packets[year] == packet
+		case .pins(let pins): self.pins == pins
+		}
+	}
+
+	mutating func set(_ value: UnwrittenChange.Value) {
+		switch value {
+		case .packet(let packet, let year, _): packets[year] = packet
+		case .pins(let pins): self.pins = pins
+		}
+	}
+}
+
+/// What this Mac kept that opening the budget moved into it, and the name of that step.
+struct MovedFromThisMac {
+	let kept: PacketsAndPins
+	let undoName: String
+	var isUndone = false
 }
 
 extension WorkspaceModel {
@@ -87,61 +185,213 @@ extension WorkspaceModel {
 		packets[year]
 	}
 
-	/// Pins and packets show as soon as they change, and are written one after
-	/// another. Until the last is written, a refresh leaves what's shown alone.
-	@discardableResult
-	func write(_ command: Command) -> Task<Bool, Never> {
-		let (earlier, session, document) = (keptWrite, session, overview?.document)
-		keptWritesWaiting += 1
-		let write = Task { [weak self] in
-			_ = await earlier?.value
-			guard let self else { return false }
-			let isSameBudget = self.session === session || document.map(isOpen) == true
-			let isWritten = isSameBudget ? await perform(command) : false
-			keptWritesWaiting -= 1
-			if !isWritten, keptWritesWaiting == 0 { await refresh() }
-			return isWritten
+	/// Shows a change to a packet or the pins. It counts as unwritten until `write` has it in the budget.
+	func show(_ value: UnwrittenChange.Value) {
+		keptRevision += 1
+		var change = UnwrittenChange(value: value, revision: keptRevision, base: lastRead)
+		if let earlier = unwritten[change.part] { change.base = earlier.base }
+		unwritten[change.part] = change
+		lastShown[change.part] = keptRevision
+		switch value {
+		case .packet(let packet, let year, _): packets[year] = packet
+		case .pins(let shown): pins = shown
 		}
-		keptWrite = write
-		return write
 	}
 
-	/// Everything typed in the packet sheet or pinned is in the budget once this returns.
+	/// Writes what's shown, after every write asked for before it.
+	@discardableResult
+	func write(_ part: UnwrittenChange.Part) -> Task<Void, Never>? {
+		guard let change = unwritten[part], !change.isQueued else { return keptWrite }
+		unwritten[part]?.isQueued = true
+		return afterKeptWrites { await $0.write(change) }
+	}
+
+	private func afterKeptWrites(_ work: @escaping @MainActor (WorkspaceModel) async -> Void) -> Task<Void, Never> {
+		let (earlier, budget) = (keptWrite, openBudget)
+		let task = Task { [weak self] in
+			await earlier?.value
+			guard let self, openBudget == budget else { return }
+			await work(self)
+		}
+		keptWrite = task
+		return task
+	}
+
+	private func write(_ change: UnwrittenChange) async {
+		let result = await writeOnSettledSession(change)
+		keptRevision += 1
+		let isLatest = unwritten[change.part]?.revision == change.revision
+		switch result {
+		case .done:
+			lastRead.set(change.value)
+			if isLatest { unwritten[change.part] = nil } else { unwritten[change.part]?.base.set(change.value) }
+			if case .packet(_, _, let visit) = change.value { lastSavedVisit = visit }
+		case .noBudget:
+			if isLatest { unwritten[change.part]?.isQueued = false }
+		case .failed(let error, let saved):
+			guard isLatest else { break }
+			let base = unwritten[change.part]?.base ?? change.base
+			unwritten[change.part]?.isQueued = false
+			if isFinishingKeptWrites { break }
+			// A pin is one click, so the sidebar goes back to what the budget has. Text stays.
+			if change.part == .pins { unwritten[.pins] = nil }
+			present(error, saved: saved, retry: ifStillOpen { model in
+				if change.part == .pins, model.lastShown[.pins] == change.revision { model.show(change.value.moved(from: base, to: model.lastRead)) }
+				await model.write(change.part)?.value
+			})
+		}
+		await readPacketsAndPinsAgain()
+	}
+
+	/// A reload closes one session and opens the next, so a write that met it goes to the new one.
+	private func writeOnSettledSession(_ change: UnwrittenChange) async -> CommandResult {
+		await reloadSettled()
+		let first = session
+		let answer = await writeNow(change)
+		await reloadSettled()
+		guard case .failed = answer, session !== first else { return answer }
+		return await writeNow(change)
+	}
+
+	private func writeNow(_ change: UnwrittenChange) async -> CommandResult {
+		// What this Mac keeps shows with it, so it goes in first as its own step. Undoing this change then leaves it there.
+		await moveNow(quietly: true)
+		guard let session else { return .noBudget }
+		var kept: PacketsAndPins
+		do {
+			kept = try await session.packetsAndPins()
+		} catch {
+			return .failed(error, saved: false)
+		}
+		// The write before this one, or a read, may have moved what it's made on since it was queued.
+		let current = unwritten[change.part] ?? change
+		let asked = current.revision == change.revision ? current.value : change.value
+		let value = asked.moved(from: current.base, to: kept)
+		writing = (asked, value)
+		defer { writing = nil }
+		switch value {
+		case .packet(let packet, let year, let visit):
+			guard !kept.unreadPackets.contains(year) else { return .noBudget }
+			return await run(.setStatementPacket(year: Int32(year), content: packet.text, isContinuing: lastSavedVisit == visit))
+		case .pins(let pins):
+			kept.pins = pins
+			return await run(.setPins(pins: kept.allPins))
+		}
+	}
+
+	/// Everything typed in the packet sheet or pinned has been written, or tried, once this returns.
+	/// The budget is closing, so a failure is kept by `keepUnwrittenOnThisMac` and not shown over the next one.
 	func finishKeptWrites() async {
-		await openPacket?.finish()
-		_ = await keptWrite?.value
+		isFinishingKeptWrites = true
+		defer { isFinishingKeptWrites = false }
+		for part in unwritten.keys { write(part) }
+		await keptWrite?.value
 	}
 
+	/// What couldn't be written moves into the budget the next time it opens here.
+	func keepUnwrittenOnThisMac(for budget: URL?) {
+		defer { unwritten = [:] }
+		guard let budget else { return }
+		for change in unwritten.values {
+			switch change.value {
+			case .packet(let packet, let year, _): localSettings.setStatementPacket(packet, for: budget, year: year)
+			case .pins(let pins): localSettings.setPins(pins, for: budget)
+			}
+		}
+	}
+
+	/// Shows what the budget has, with what this Mac still keeps for it and what isn't written yet.
 	func readPacketsAndPins(of session: any BudgetSession) async throws {
-		var kept = try await session.packetsAndPins()
-		if readOnly != nil || conflict != nil, let settingsDocument { kept.add(localSettings.packetsAndPins(for: settingsDocument)) }
-		guard keptWritesWaiting == 0, self.session === session else { return }
+		var kept: PacketsAndPins
+		var revision: Int
+		repeat {
+			revision = keptRevision
+			kept = try await session.packetsAndPins()
+			guard self.session === session else { return }
+		} while revision != keptRevision
+		if let settingsDocument { kept.add(localSettings.packetsAndPins(for: settingsDocument)) }
+		lastRead = kept
+		for (part, change) in unwritten {
+			// The window's own write may be in the budget before its answer is back.
+			let base = writing.flatMap { writing in
+				guard writing.asked.part == part, kept.has(writing.written) else { return nil }
+				var base = change.base
+				base.set(writing.asked)
+				return base
+			} ?? change.base
+			unwritten[part]?.value = change.value.moved(from: base, to: lastRead)
+			unwritten[part]?.base = lastRead
+		}
+		for change in unwritten.values { kept.set(change.value) }
 		if kept.pins != pins { pins = kept.pins }
 		if kept.packets != packets { packets = kept.packets }
+		if kept.unreadPackets != unreadPackets { unreadPackets = kept.unreadPackets }
+	}
+
+	private func readPacketsAndPinsAgain() async {
+		guard let session else { return }
+		try? await readPacketsAndPins(of: session)
 	}
 
 	/// Packets and pins used to be kept on each Mac. Moves this Mac's into the
 	/// budget as one undo step, and leaves them where they are if that fails.
 	/// A conflict is settled first: the version they moved into could be the one set aside.
 	func movePacketsAndPinsIntoFile() async {
+		await afterKeptWrites { await $0.moveNow() }.value
+	}
+
+	private func moveNow(quietly: Bool = false) async {
 		guard readOnly == nil, conflict == nil, let session, let settingsDocument else { return }
-		let here = localSettings.packetsAndPins(for: settingsDocument)
+		var here = localSettings.packetsAndPins(for: settingsDocument)
 		guard !here.isEmpty else { return }
+		let again = ifStillOpen { await $0.movePacketsAndPinsIntoFile() }
 		do {
 			let inFile = try await session.packetsAndPins()
+			here.packets = here.packets.filter { !inFile.unreadPackets.contains($0.key) }
 			var kept = inFile
 			kept.add(here)
-			let moving = kept.packets.filter { inFile.packets[$0.key] != $0.value }
 			if kept != inFile {
+				let moving = kept.packets.filter { inFile.packets[$0.key] != $0.value }
 				let command = Command.moveIntoFile(
 					packets: moving.sorted { $0.key < $1.key }.map { StatementPacketText(year: Int32($0.key), content: $0.value.text) },
-					pins: kept.pins.map(\.rawValue)
+					pins: kept.allPins
 				)
-				guard await perform(command) else { return }
+				movedFromThisMac = MovedFromThisMac(kept: here, undoName: try undoName(command: command, transferPayeeIds: []))
+				switch await run(command) {
+				case .done: if movedFromThisMac?.isUndone == true { return }
+				case .noBudget: return movedFromThisMac = nil
+				case .failed(let error, let saved):
+					movedFromThisMac = nil
+					if !quietly { present(error, saved: saved, retry: again) }
+					return
+				}
 			}
-			localSettings.forgetPacketsAndPins(for: settingsDocument)
+			localSettings.forget(here, for: settingsDocument)
+			await readPacketsAndPinsAgain()
 		} catch {
-			present(error)
+			if !quietly { present(error, retry: again) }
 		}
+	}
+
+	/// Undoing the move takes them out of the budget, so this Mac keeps them again. Redoing it is the move.
+	func followMove(undid name: String?) {
+		guard name == movedFromThisMac?.undoName else { return }
+		movedFromThisMac?.isUndone = true
+		if let movedFromThisMac, let settingsDocument { localSettings.keep(movedFromThisMac.kept, for: settingsDocument) }
+	}
+
+	/// The version they moved into is being set aside. They go on as they are now, without what was taken out since.
+	func keepMovedOnThisMac() {
+		guard let movedFromThisMac, !movedFromThisMac.isUndone, let settingsDocument else { return }
+		var kept = movedFromThisMac.kept
+		kept.packets = packets.filter { kept.packets[$0.key] != nil }
+		kept.pins = kept.pins.filter(pins.contains)
+		localSettings.keep(kept, for: settingsDocument)
+	}
+
+	func followMove(redid name: String?) {
+		guard let movedFromThisMac, let settingsDocument, name == movedFromThisMac.undoName else { return }
+		self.movedFromThisMac?.isUndone = false
+		localSettings.forget(movedFromThisMac.kept, for: settingsDocument)
 	}
 }

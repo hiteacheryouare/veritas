@@ -20,7 +20,7 @@ use crate::goals::GoalList;
 use crate::records::NewBudgetOptions;
 use crate::records::{
 	AuditFinding, BackupInfo, CategoryHistory, Change, NumberFormat, Overview, Retention,
-	SessionState, SnapshotInfo,
+	SessionState, SnapshotInfo, StepTaken,
 };
 use crate::{FfiError, Month, guard};
 
@@ -464,14 +464,31 @@ impl<B: Backend> Core<B> {
 		.map(|changes| Change::from(&changes))
 	}
 
+	#[cfg(test)]
 	pub(crate) fn undo(&self) -> Result<Change, FfiError> {
 		self.call(CoreSession::undo)
 			.map(|changes| Change::from(&changes))
 	}
 
+	#[cfg(test)]
 	pub(crate) fn redo(&self) -> Result<Change, FfiError> {
 		self.call(CoreSession::redo)
 			.map(|changes| Change::from(&changes))
+	}
+
+	fn take_step(
+		&self,
+		name: fn(&CoreSession<B>) -> Option<veritas_session::UndoName>,
+		take: fn(&mut CoreSession<B>) -> Result<veritas_session::ChangeSet, CoreError>,
+	) -> Result<StepTaken, FfiError> {
+		self.call(|session| {
+			let name = name(session).map(|name| name.title().to_owned());
+			let changes = take(session)?;
+			Ok(StepTaken {
+				name,
+				change: Change::from(&changes),
+			})
+		})
 	}
 
 	pub(crate) fn subscribe(&self, listener: Arc<dyn ChangeListener>) -> Result<u64, FfiError> {
@@ -868,12 +885,14 @@ impl Session {
 		self.core.perform(command)
 	}
 
-	pub fn undo(&self) -> Result<Change, FfiError> {
-		self.core.undo()
+	pub fn undo(&self) -> Result<StepTaken, FfiError> {
+		self.core
+			.take_step(CoreSession::undo_name, CoreSession::undo)
 	}
 
-	pub fn redo(&self) -> Result<Change, FfiError> {
-		self.core.redo()
+	pub fn redo(&self) -> Result<StepTaken, FfiError> {
+		self.core
+			.take_step(CoreSession::redo_name, CoreSession::redo)
 	}
 
 	/// Returns an id for `unsubscribe`.

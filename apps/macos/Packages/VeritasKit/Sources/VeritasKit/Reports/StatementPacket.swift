@@ -179,11 +179,8 @@ public final class StatementPacketModel {
 	public var packet: StatementPacket {
 		didSet {
 			guard packet != oldValue else { return }
-			workspace.packets[year] = packet
-			if workspace.openPacket !== self {
-				workspace.openPacket?.save()
-				workspace.openPacket = self
-			}
+			guard workspace.openBudget == budget, !isUnread else { return }
+			workspace.show(.packet(packet, year: year, visit: visit))
 			saveSoon()
 		}
 	}
@@ -195,9 +192,8 @@ public final class StatementPacketModel {
 	@ObservationIgnored private let first: String
 	@ObservationIgnored private let last: String
 	@ObservationIgnored private let periodTitle: String
-	@ObservationIgnored private let document: URL?
-	@ObservationIgnored private var saved: StatementPacket
-	@ObservationIgnored private var hasSaved = false
+	@ObservationIgnored private let budget: UUID
+	@ObservationIgnored private let visit = UUID()
 	@ObservationIgnored private var saving: Task<Void, Never>?
 
 	/// `first` and `last` are the days the packet's period and its charts cover.
@@ -207,14 +203,27 @@ public final class StatementPacketModel {
 		self.first = first
 		self.last = last
 		self.periodTitle = periodTitle
-		document = workspace.overview?.document
+		budget = workspace.openBudget
 		let packet = workspace.statementPacket(year: year) ?? .standard()
 		self.packet = packet
-		saved = packet
 		selection = packet.pages.first?.id
 	}
 
 	public var isReadOnly: Bool { workspace.readOnly != nil }
+
+	/// A newer Veritas wrote this year's packet in a way this one can't read, so it stays as it is.
+	public var isUnread: Bool { workspace.unreadPackets.contains(year) }
+
+	/// The sheet is on screen, so a reload waits for it.
+	public func sheetOpened() {
+		workspace.isPacketSheetOpen = true
+	}
+
+	public func sheetClosed() async {
+		await finish()
+		workspace.isPacketSheetOpen = false
+		await workspace.editingEnded()
+	}
 
 	private func saveSoon() {
 		saving?.cancel()
@@ -224,18 +233,16 @@ public final class StatementPacketModel {
 		}
 	}
 
-	private func save() {
-		guard packet != saved, !isReadOnly, let document, workspace.isOpen(document) else { return }
-		saved = packet
-		workspace.write(.setStatementPacket(year: Int32(year), content: packet.text, isContinuing: hasSaved))
-		hasSaved = true
-	}
-
 	/// Saves what's been typed since the last pause.
 	public func finish() async {
 		saving?.cancel()
 		save()
-		_ = await workspace.keptWrite?.value
+		await workspace.keptWrite?.value
+	}
+
+	private func save() {
+		guard workspace.openBudget == budget else { return }
+		workspace.write(.packet(year: year))
 	}
 
 	public func loadChoices() async {

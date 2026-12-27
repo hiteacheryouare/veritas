@@ -12,14 +12,22 @@ struct StatementPacketSheet: View {
 
 	var body: some View {
 		TakeoverDialog("Statement packet", scrolls: false) {
-			HStack(spacing: 0) {
-				pageList
-					.frame(width: 280)
-				Divider()
-				editor
-					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+			if model.isUnread {
+				Text("A newer version of Veritas saved this packet, and this version can't read it. Update Veritas to see and change it.")
+					.foregroundStyle(.textSecondary)
+					.multilineTextAlignment(.center)
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.accessibilityIdentifier("statements.packet.unread")
+			} else {
+				HStack(spacing: 0) {
+					pageList
+						.frame(width: 280)
+					Divider()
+					editor
+						.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+				}
+				.padding(-Spacing.s5)
 			}
-			.padding(-Spacing.s5)
 		} footer: {
 			Button("Done") { dismiss() }
 				.buttonStyle(.secondary)
@@ -27,10 +35,12 @@ struct StatementPacketSheet: View {
 			Button("Export PDF…") { export() }
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
+				.disabled(model.isUnread)
 				.accessibilityIdentifier("statements.packet.export")
 		}
 		.task { await model.loadChoices() }
-		.onDisappear { Task { await model.finish() } }
+		.onAppear { model.sheetOpened() }
+		.onDisappear { Task { await model.sheetClosed() } }
 		.containerIdentifier("statements.packet")
 	}
 

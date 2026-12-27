@@ -52,6 +52,7 @@ struct PacketsAndPinsTests {
 		await model.reopen(document: Self.a)
 		#expect(model.alert != nil && model.phase == .open)
 		#expect(settings.statementPackets(for: Self.a)[2025]?.note(.balanceSheet) == "The car is ours.")
+		#expect(model.statementPacket(year: 2025)?.note(.balanceSheet) == "The car is ours.", "what this Mac kept still shows")
 
 		await model.closeBudget()
 		library.refusesPacketsAndPins = false
@@ -170,6 +171,308 @@ struct PacketsAndPinsTests {
 		#expect(library.kept["b"] == nil)
 	}
 
+	private static func sheet(_ model: WorkspaceModel) -> StatementPacketModel {
+		StatementPacketModel(workspace: model, year: 2025, first: "2025-01-01", last: "2025-12-31", periodTitle: "2025")
+	}
+
+	private static func note(_ library: SwitchingLibrary) -> String? { library.kept["a"]?.packets[2025]?.note(.balanceSheet) }
+
+	@Test func aRetriedMoveFinishesTheMove() async {
+		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
+		settings.setStatementPacket(Self.packet(note: "The car is ours."), for: Self.a, year: 2025)
+		library.refusesPacketsAndPins = true
+		let model = Self.model(library, settings)
+		await model.reopen(document: Self.a)
+		library.refusesPacketsAndPins = false
+		await model.retryFailedAction()
+		#expect(Self.note(library) == "The car is ours.")
+		#expect(settings.packetsAndPins(for: Self.a).isEmpty)
+	}
+
+	@Test func aPacketStillSavesAfterItsFileIsRenamed() async throws {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		let sheet = Self.sheet(model)
+		sheet.packet.setNote("Before", for: .balanceSheet)
+		await sheet.finish()
+		try #require(library.sessions.first).directory = URL(filePath: "/tmp/budgets/renamed", directoryHint: .isDirectory)
+		await model.refresh()
+		sheet.packet.setNote("Before and after", for: .balanceSheet)
+		await sheet.finish()
+		#expect(Self.note(library) == "Before and after")
+	}
+
+	@Test func aPacketThatCouldntBeSavedKeepsItsTextAndTryAgainWritesTheNewest() async {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		let sheet = Self.sheet(model)
+		library.refusesPacketsAndPins = true
+		sheet.packet.setNote("One", for: .balanceSheet)
+		await sheet.finish()
+		#expect(model.alert != nil && model.statementPacket(year: 2025)?.note(.balanceSheet) == "One")
+		sheet.packet.setNote("One two", for: .balanceSheet)
+		library.refusesPacketsAndPins = false
+		await model.retryFailedAction()
+		#expect(Self.note(library) == "One two")
+		await sheet.finish()
+		#expect(library.commands.count == 1, "nothing is left to save")
+	}
+
+	@Test func aPacketThatCantBeSavedAsTheBudgetClosesWaitsOnThisMac() async throws {
+		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
+		let model = Self.model(library, settings)
+		await model.reopen(document: Self.a)
+		let sheet = Self.sheet(model)
+		sheet.addPreface()
+		let page = try #require(sheet.selection)
+		sheet.packet.setText("Dear", ofPage: page)
+		sheet.packet.setNote("One", for: .balanceSheet)
+		await sheet.finish()
+		library.refusesPacketsAndPins = true
+		sheet.packet.setText("Dear lender", ofPage: page)
+		sheet.packet.setNote("One two", for: .balanceSheet)
+		model.togglePin(.goal(id: "g"))
+		await model.switchTo(RecentBudgets.Entry(name: "b", document: Self.b))
+		#expect(model.overview?.name == "b" && model.alert == nil, "nothing about a shows over b")
+		#expect(settings.packetsAndPins(for: Self.b).isEmpty)
+
+		library.refusesPacketsAndPins = false
+		await model.reopen(document: Self.a)
+		let packet = try #require(library.kept["a"]?.packets[2025])
+		#expect(Self.texts(packet) == ["Dear lender"] && packet.note(.balanceSheet) == "One two", "the longer text takes the shorter one's place")
+		#expect(model.pins == [.goal(id: "g")] && settings.packetsAndPins(for: Self.a).isEmpty)
+	}
+
+	@Test(.timeLimit(.minutes(1))) func aPinSavedAsTheFileChangesElsewhereDoesntWaitForItself() async {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		library.changedElsewhere = true
+		model.togglePin(.goal(id: "g"))
+		await model.keptWrite?.value
+		await model.reloadSettled()
+		#expect(library.sessions.count == 2 && model.phase == .open)
+		#expect(library.kept["a"]?.pins == [.goal(id: "g")] && model.pins == [.goal(id: "g")])
+	}
+
+	@Test(.timeLimit(.minutes(1))) func aWriteCutShortByAReloadGoesToTheReloadedBudget() async {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		library.holdsWrite = true
+		model.togglePin(.goal(id: "g"))
+		while !library.isHoldingWrite { await Task.yield() }
+		library.kept["a"] = PacketsAndPins(pins: [.goal(id: "theirs")])
+		library.changedElsewhere = true
+		await model.refresh()
+		#expect(library.sessions.count == 2)
+		#expect(model.isPinned(.goal(id: "g")), "the pin stays while it waits")
+		library.releaseWrite()
+		await model.keptWrite?.value
+		#expect(model.alert == nil && library.kept["a"]?.pins == [.goal(id: "g"), .goal(id: "theirs")], "the other Mac's pin stays too")
+	}
+
+	@Test(.timeLimit(.minutes(1))) func aPacketTriedAgainAfterAReloadKeepsWhatTheOtherMacWrote() async throws {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		let sheet = Self.sheet(model)
+		library.refusesPacketsAndPins = true
+		sheet.packet.setNote("Mine", for: .balanceSheet)
+		await sheet.finish()
+		library.kept["a"] = PacketsAndPins(packets: [2025: Self.packet(note: "Theirs")])
+		library.changedElsewhere = true
+		await model.refresh()
+		#expect(library.sessions.count == 2 && model.statementPacket(year: 2025)?.note(.balanceSheet) == "Theirs\n\nMine")
+		library.refusesPacketsAndPins = false
+		await model.retryFailedAction()
+		#expect(Self.note(library) == "Theirs\n\nMine")
+	}
+
+	@Test(.timeLimit(.minutes(1))) func aSheetOpenedAgainAfterThatShowsBothAndKeepsBoth() async throws {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		let sheet = Self.sheet(model)
+		library.refusesPacketsAndPins = true
+		sheet.packet.setNote("Mine", for: .balanceSheet)
+		await sheet.finish()
+		library.kept["a"] = PacketsAndPins(packets: [2025: Self.packet(page: "Theirs")])
+		library.changedElsewhere = true
+		await model.refresh()
+		library.refusesPacketsAndPins = false
+		let again = Self.sheet(model)
+		for text in ["Mine, longer", "Reworded"] {
+			again.packet.setNote(text, for: .balanceSheet)
+			await again.finish()
+			let packet = try #require(library.kept["a"]?.packets[2025])
+			#expect(packet.note(.balanceSheet) == text && Self.texts(packet) == ["Theirs"])
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1))) func aPinTriedAgainAfterAReloadKeepsTheOtherMacsPin() async {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		library.refusesPacketsAndPins = true
+		model.togglePin(.goal(id: "mine"))
+		await model.keptWrite?.value
+		library.kept["a"] = PacketsAndPins(pins: [.goal(id: "theirs")])
+		library.changedElsewhere = true
+		await model.refresh()
+		#expect(model.pins == [.goal(id: "theirs")])
+		library.refusesPacketsAndPins = false
+		await model.retryFailedAction()
+		#expect(Set(library.kept["a"]?.pins ?? []) == [.goal(id: "mine"), .goal(id: "theirs")])
+	}
+
+	@Test(.timeLimit(.minutes(1))) func textThatMeetsAPacketFromANewerVersionWaitsOnThisMac() async {
+		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
+		let model = Self.model(library, settings)
+		await model.reopen(document: Self.a)
+		let sheet = Self.sheet(model)
+		library.refusesPacketsAndPins = true
+		sheet.packet.setNote("Mine", for: .balanceSheet)
+		await sheet.finish()
+		let newer = PacketsAndPins(packets: [StatementPacketText(year: 2025, content: #"{"hologram":{}}"#)], pins: [])
+		library.kept["a"] = newer
+		library.changedElsewhere = true
+		await model.refresh()
+		library.refusesPacketsAndPins = false
+		await model.retryFailedAction()
+		await model.closeBudget()
+		#expect(library.commands.isEmpty && library.kept["a"] == newer)
+		#expect(settings.statementPackets(for: Self.a)[2025]?.note(.balanceSheet) == "Mine")
+	}
+
+	@Test func addingTheSamePacketAlwaysGivesTheSamePages() {
+		let first = Self.packet(preface: "First", page: "One")
+		var second = first
+		second.setText("Second", ofPage: second.pages[0].id)
+		second.setText("Two", ofPage: second.pages[5].id)
+		let both = first.adding(second)
+		#expect(both == first.adding(second) && Set(both.pages.map(\.id)).count == both.pages.count)
+		#expect(Set(Self.texts(both)) == ["First", "Second", "One", "Two"])
+	}
+
+	@Test func aPinTakenBackAtOnceStaysOff() async {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		model.togglePin(.goal(id: "g"))
+		model.togglePin(.goal(id: "g"))
+		await model.keptWrite?.value
+		#expect(model.pins.isEmpty && library.kept["a"]?.pins == [])
+		for wait in [0, 1, 2, 3, 5, 8] {
+			model.togglePin(.goal(id: "g"))
+			for _ in 0..<wait { await Task.yield() }
+			model.togglePin(.goal(id: "g"))
+			await model.keptWrite?.value
+			#expect(model.pins.isEmpty && library.kept["a"]?.pins == [], "after \(wait) turns")
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1))) func textRewordedDuringASaveReplacesIt() async {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		let sheet = Self.sheet(model)
+		library.holdsWrite = true
+		sheet.packet.setNote("First words", for: .balanceSheet)
+		let saving = Task { await sheet.finish() }
+		while !library.isHoldingWrite { await Task.yield() }
+		sheet.packet.setNote("Other words", for: .balanceSheet)
+		let closing = Task { await sheet.finish() }
+		await Task.yield()
+		library.releaseWrite()
+		await saving.value
+		await closing.value
+		#expect(Self.note(library) == "Other words" && model.statementPacket(year: 2025)?.note(.balanceSheet) == "Other words")
+	}
+
+	@Test(.timeLimit(.minutes(1))) func closingAsAReloadFinishesStillSavesAndForgetsTheBudget() async {
+		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
+		let model = Self.model(library, settings)
+		await model.reopen(document: Self.a)
+		library.changedElsewhere = true
+		library.holdsMaintain = true
+		let reload = Task { await model.refresh() }
+		while !library.isHoldingMaintain { await Task.yield() }
+		#expect(model.phase == .open)
+		model.togglePin(.goal(id: "g"))
+		library.refusesPacketsAndPins = true
+		let switching = Task { await model.switchTo(RecentBudgets.Entry(name: "b", document: Self.b)) }
+		await Task.yield()
+		library.releaseMaintain()
+		await switching.value
+		await reload.value
+		#expect(model.overview?.name == "b" && model.pins.isEmpty && library.kept["b"] == nil)
+		#expect(settings.pins(for: Self.a) == [.goal(id: "g")] || library.kept["a"]?.pins == [.goal(id: "g")])
+	}
+
+	@Test(.timeLimit(.minutes(1))) func aReloadWaitsForThePacketSheet() async {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		let sheet = Self.sheet(model)
+		sheet.sheetOpened()
+		sheet.packet.setNote("Typed", for: .balanceSheet)
+		#expect(model.holdsReload)
+		await sheet.sheetClosed()
+		#expect(!model.holdsReload && Self.note(library) == "Typed")
+		library.changedElsewhere = true
+		await model.refresh()
+		#expect(library.sessions.count == 2)
+	}
+
+	@Test(.timeLimit(.minutes(1))) func textTypedDuringASaveNeverGoesBack() async {
+		let library = SwitchingLibrary()
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		let sheet = Self.sheet(model)
+		library.holdsWrite = true
+		sheet.packet.setNote("One", for: .balanceSheet)
+		let saving = Task { await sheet.finish() }
+		while !library.isHoldingWrite { await Task.yield() }
+		sheet.packet.setNote("One two", for: .balanceSheet)
+		await model.refresh()
+		#expect(model.statementPacket(year: 2025)?.note(.balanceSheet) == "One two")
+		library.releaseWrite()
+		await saving.value
+		#expect(Self.note(library) == "One")
+		#expect(model.statementPacket(year: 2025)?.note(.balanceSheet) == "One two")
+		await sheet.finish()
+		#expect(Self.note(library) == "One two")
+
+		library.kept["a"]?.packets[2024] = Self.packet(note: "From elsewhere")
+		sheet.packet.setNote("One two three", for: .balanceSheet)
+		await sheet.finish()
+		#expect(model.statementPacket(year: 2024) != nil, "a save shows what else is in the budget now")
+	}
+
+	@Test func whatANewerVersionWroteStaysAsItIs() async {
+		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
+		library.kept["a"] = PacketsAndPins(
+			packets: [StatementPacketText(year: 2025, content: #"{"notes":{},"pages":[{"id":"1","content":{"hologram":{}}}]}"#)],
+			pins: ["goal:g", "envelope:e"]
+		)
+		settings.setStatementPacket(Self.packet(note: "Kept here"), for: Self.a, year: 2025)
+		let model = Self.model(library, settings)
+		await model.reopen(document: Self.a)
+		#expect(library.commands.isEmpty && settings.statementPackets(for: Self.a)[2025] != nil)
+
+		let sheet = Self.sheet(model)
+		#expect(sheet.isUnread)
+		sheet.packet.setNote("Over it", for: .balanceSheet)
+		await sheet.finish()
+		#expect(library.commands.isEmpty)
+		model.togglePin(.goal(id: "h"))
+		await model.keptWrite?.value
+		#expect(library.commands == [.setPins(pins: ["goal:g", "goal:h", "envelope:e"])])
+	}
+
 	@Test func packetsAndPinsComeBackFromTheFileItselfAndUndoAsOneStep() async throws {
 		try await RealBudget.with { budget in
 			let model = budget.workspace
@@ -183,9 +486,27 @@ struct PacketsAndPinsTests {
 			#expect(model.statementPacket(year: 2025) == packet && model.pins == [.report(.netProfit), .goal(id: "g")])
 			#expect(model.overview?.undoName == "Move Statement Packets and Pins into the File")
 			await model.undo()
-			#expect(model.statementPacket(year: 2025) == nil && model.pins.isEmpty)
+			#expect(settings.packetsAndPins(for: document) == PacketsAndPins(packets: [2025: packet], pins: [.report(.netProfit), .goal(id: "g")]))
+			#expect(model.statementPacket(year: 2025) == packet && model.pins.count == 2, "undone, this Mac keeps them again")
 			await model.redo()
 			#expect(model.statementPacket(year: 2025) == packet)
+			#expect(settings.packetsAndPins(for: document).isEmpty)
+			await model.undo()
+			let sheet = Self.sheet(model)
+			sheet.packet.setNote("Neither is the car.", for: .cashFlow)
+			await sheet.finish()
+			await model.undo()
+			#expect(model.statementPacket(year: 2025) == packet && model.pins.count == 2, "undoing an edit leaves what it was made to")
+			await model.undo()
+			let quick = Self.sheet(model)
+			quick.packet.setNote("Quickly", for: .cashFlow)
+			await quick.finish()
+			let steps = [Task { await model.undo() }, Task { await model.undo() }]
+			for step in steps { await step.value }
+			#expect(model.statementPacket(year: 2025) == packet && settings.packetsAndPins(for: document).pins.count == 2, "two quick undos take back the edit and the move")
+			await model.closeBudget()
+			await model.reopen(document: document)
+			#expect(model.statementPacket(year: 2025) == packet && model.pins.count == 2)
 
 			await model.closeBudget()
 			#expect(settings.packetsAndPins(for: document).isEmpty)

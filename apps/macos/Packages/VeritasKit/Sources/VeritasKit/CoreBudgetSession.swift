@@ -328,14 +328,17 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gatedCancellable(waitsOnClose: true) { try await session.exportOfx(now: now, today: today, cancel: $0) }
 	}
 
-	func undo() async throws {
+	func undo() async throws { _ = try await undoStep() }
+	func redo() async throws { _ = try await redoStep() }
+
+	func undoStep() async throws -> String? {
 		let session = session
-		_ = try await gated { try session.undo() }
+		return try await gated { try session.undo().name }
 	}
 
-	func redo() async throws {
+	func redoStep() async throws -> String? {
 		let session = session
-		_ = try await gated { try session.redo() }
+		return try await gated { try session.redo().name }
 	}
 
 	func maintain() async throws {

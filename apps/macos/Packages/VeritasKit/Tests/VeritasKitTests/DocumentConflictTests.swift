@@ -2007,6 +2007,39 @@ struct DocumentConflictTests {
 		await model.closeBudget()
 	}
 
+	/// They went into this Mac's version as it opened, and that's the one set aside.
+	@MainActor
+	@Test func keepingTheOtherVersionStillMovesInWhatThisMacKept() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let theirs = try await otherMacsSave(from: try Data(contentsOf: file))
+		let settings = InMemoryBudgetSettings()
+		settings.setPins([.goal(id: "g"), .goal(id: "off")], for: file)
+		var packet = StatementPacket.standard()
+		packet.setNote("Old words", for: .balanceSheet)
+		settings.setStatementPacket(packet, for: file, year: 2031)
+		let model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		#expect(settings.pins(for: file).isEmpty && model.pins.count == 2)
+		model.togglePin(.goal(id: "off"))
+		let sheet = StatementPacketModel(workspace: model, year: 2031, first: "2031-01-01", last: "2031-12-31", periodTitle: "2031")
+		sheet.packet.setNote("New words", for: .balanceSheet)
+		await sheet.finish()
+		try theirs.write(to: file)
+		_ = await saved(try #require(model.session))
+		await model.refresh()
+		try #require(model.conflict != nil)
+
+		await model.keep(.other)
+		#expect(model.alert == nil && model.pins == [.goal(id: "g")])
+		let session = try #require(model.session)
+		#expect(try await accounts(session).contains("From the other Mac"))
+		let kept = try await session.packetsAndPins()
+		#expect(kept.pins == [.goal(id: "g")] && kept.packets[2031]?.note(.balanceSheet) == "New words")
+		await model.closeBudget()
+	}
+
 	@Test func whenTheBudgetsOwnFileIsDeletedDuringAConflictKeepingThisMacsLosesNothing() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
