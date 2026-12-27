@@ -477,15 +477,21 @@ fn covering_a_past_month_writes_what_the_same_moves_write_in_actual() {
 	);
 }
 
-/// Breaks the write that `table` takes, but only once the money has moved, so
-/// the failure is never before the first change.
-fn break_after_the_money_moved(home: &Household, table: &str, moved: &str, step: i32, now: i64) {
+/// Holds the envelope's budget to what it is now, checked as the change
+/// commits. So the money has moved and everything else is written by the time
+/// it fails.
+fn break_after_the_money_moved(home: &Household, moved: &str, step: i32) {
 	let month = home.month(step);
 	let number = month.year * 100 + i32::try_from(month.month).unwrap();
 	home.on_disk(&format!(
-		"CREATE TRIGGER full_disk BEFORE INSERT ON {table}
-		 WHEN EXISTS (SELECT 1 FROM budget_cells WHERE month = {number} AND category_id = '{moved}' AND budgeted = {now})
-		 BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END;"
+		"CREATE UNIQUE INDEX full_disk_cell ON budget_cells (month, category_id, budgeted);
+		 CREATE TABLE full_disk (
+			month INTEGER, category_id TEXT, budgeted INTEGER,
+			FOREIGN KEY (month, category_id, budgeted) REFERENCES budget_cells (month, category_id, budgeted)
+				DEFERRABLE INITIALLY DEFERRED
+		 );
+		 INSERT INTO full_disk SELECT month, category_id, budgeted FROM budget_cells
+			WHERE month = {number} AND category_id = '{moved}';"
 	));
 }
 
@@ -505,7 +511,7 @@ fn fails_whole_then_lands_once(home: &Household, command: &Command) {
 		assert_eq!(home.session.state().unwrap().undo_name, undo);
 	}
 
-	home.on_disk("DROP TRIGGER full_disk");
+	home.on_disk("DROP TABLE full_disk; DROP INDEX full_disk_cell;");
 	home.perform(command.clone());
 	let after = home.sheets();
 	assert_ne!(after, before);
@@ -529,8 +535,7 @@ fn a_close_that_breaks_partway_changes_nothing_and_the_retry_lands_once() {
 	let home = Household::new("broken-close");
 	home.hold(0, FUN_MONEY, 10_001);
 	home.budget(1, FUN_MONEY, 5_000);
-	let now = envelope(&home.sheet(0), FUN_MONEY).budgeted - 10_001;
-	break_after_the_money_moved(&home, "category_meta", FUN_MONEY, 0, now);
+	break_after_the_money_moved(&home, FUN_MONEY, 0);
 	let split = [(GROCERIES, 5_001), (TO_BUDGET, 5_000)];
 	fails_whole_then_lands_once(&home, &close(FUN_MONEY, 10_001, &split, Some(TO_BUDGET)));
 }
@@ -539,8 +544,7 @@ fn a_close_that_breaks_partway_changes_nothing_and_the_retry_lands_once() {
 fn closing_a_shortfall_that_breaks_partway_changes_nothing_and_the_retry_lands_once() {
 	let home = Household::new("broken-shortfall");
 	home.hold(0, FUN_MONEY, -7_001);
-	let now = envelope(&home.sheet(0), FUN_MONEY).budgeted + 7_001;
-	break_after_the_money_moved(&home, "category_meta", FUN_MONEY, 0, now);
+	break_after_the_money_moved(&home, FUN_MONEY, 0);
 	let split = [(DINING_OUT, 3_501), (TO_BUDGET, 3_500)];
 	fails_whole_then_lands_once(&home, &close(FUN_MONEY, -7_001, &split, None));
 }
@@ -549,8 +553,7 @@ fn closing_a_shortfall_that_breaks_partway_changes_nothing_and_the_retry_lands_o
 fn a_cover_that_breaks_partway_changes_nothing_and_the_retry_lands_once() {
 	let home = Household::new("broken-cover");
 	home.hold(-1, DINING_OUT, -6_500);
-	let now = envelope(&home.sheet(-1), DINING_OUT).budgeted + 6_500;
-	break_after_the_money_moved(&home, "notes", DINING_OUT, -1, now);
+	break_after_the_money_moved(&home, DINING_OUT, -1);
 	fails_whole_then_lands_once(
 		&home,
 		&Command::CoverFromSeveral {
@@ -581,7 +584,7 @@ fn a_goal_whose_close_breaks_partway_stays_open_and_the_retry_closes_it_once() {
 	let envelope_id = goal().category_id;
 	home.budget(0, &envelope_id, 20_001);
 	home.budget(1, &envelope_id, 2_000);
-	break_after_the_money_moved(&home, "goals", &envelope_id, 0, 0);
+	break_after_the_money_moved(&home, &envelope_id, 0);
 	let command = Command::CloseGoal {
 		goal_id: goal().id,
 		balance: 20_001,
