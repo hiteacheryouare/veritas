@@ -37,6 +37,9 @@ struct ActualEditsTests {
 		(.tagKeepsItsBucket(from: "med", to: "health", stays: "hsa", dropped: "medical"), "#med was renamed #health in Actual, but #health already had its own tax bucket, so its transactions count toward HSA contributions, not Medical. The totals for both can change."),
 		(.tagKeepsItsBucket(from: "med", to: "health", stays: "none", dropped: "medical"), "#med was renamed #health in Actual, but #health was already set to Leave out, so its transactions are now left out of tax buckets instead of counting toward Medical. The Medical total can change."),
 		(.tagKeepsItsBucket(from: "med", to: "health", stays: "medical", dropped: "none"), "#med was renamed #health in Actual, but #health already counted toward Medical, so its transactions now count toward Medical instead of being left out. The Medical total can change."),
+		(.setAsideStays(card: "Grocer Gift Card", amount: 4_000, from: "Groceries", to: "Gift cards", month: Month(year: 2027, month: 3)), "A transaction on Grocer Gift Card was deleted or changed in Actual, so $40.00 stays budgeted in Gift cards for March 2027, and Move Budget can take it back to Groceries."),
+		(.setAsideStays(card: "Grocer Gift Card", amount: 4_000, from: nil, to: "Gift cards", month: Month(year: 2027, month: 3)), "A transaction on Grocer Gift Card was deleted or changed in Actual, so $40.00 stays budgeted in Gift cards for March 2027, and Move Budget can take it back to To Budget."),
+		(.setAsideStays(card: "Grocer Gift Card", amount: 4_000, from: "Gift cards", to: nil, month: Month(year: 2027, month: 3)), "A transaction on Grocer Gift Card was deleted or changed in Actual, so $40.00 stays in To Budget for March 2027, and Move Budget can take it back to Gift cards."),
 	])
 	func everyEditSaysWhatWeDid(edit: ActualEdit, words: String) {
 		#expect(ActualEditWords.lines([edit], format: MoneyFormat()) == [words])

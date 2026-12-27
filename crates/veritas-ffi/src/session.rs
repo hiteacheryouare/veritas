@@ -648,8 +648,15 @@ impl Session {
 	/// v83, EXP-6. What Actual changed in the file this session imported, for
 	/// the summary after the import. Empty for a budget that was only opened.
 	pub fn actual_edits(&self) -> Result<Vec<ActualEdit>, FfiError> {
-		self.core
-			.call(|session| Ok(session.actual_edits().iter().map(Into::into).collect()))
+		self.core.call(|session| {
+			let mut edits: Vec<ActualEdit> =
+				session.actual_edits().iter().map(Into::into).collect();
+			let data = session.data()?;
+			for record in session.dropped_set_asides() {
+				edits.extend(ActualEdit::set_aside_stays(data, record)?);
+			}
+			Ok(edits)
+		})
 	}
 
 	/// `None` while the background check still runs, or if it couldn't run.

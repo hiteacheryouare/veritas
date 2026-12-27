@@ -35,6 +35,8 @@ public enum ActualEditWords {
 				: "#\(from) was renamed #\(to) in Actual and still counts toward \(TaxBuckets.name(bucket))."
 		case .tagKeepsItsBucket(let from, let to, let stays, let dropped):
 			keepsItsBucket(from: from, to: to, stays: stays, dropped: dropped)
+		case .setAsideStays(let card, let amount, let from, let to, let month):
+			"A transaction on \(card) was deleted or changed in Actual, so \(format.currency(amount)) \(to.map { "stays budgeted in \($0)" } ?? "stays in \(SplitWords.toBudget)") for \(ProposalWords.month(month)), and Move Budget can take it back to \(from ?? SplitWords.toBudget)."
 		}
 	}
 

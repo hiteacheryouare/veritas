@@ -1,8 +1,12 @@
 //! An Actual export's choices and review, and what Actual changed in a file
 //! that came back (docs/export-audit.md 4, docs/finance/import-export.md EXP-6).
 
+use veritas_domain::{BudgetData, CardMove, CoreError};
+use veritas_engine::Envelope;
 use veritas_session::ActualExportChoices;
+use veritas_session::wallet::budget_moved;
 
+use crate::Month;
 use crate::bills::BillFiling;
 use crate::money::CategoryKind;
 
@@ -96,6 +100,42 @@ pub enum ActualEdit {
 		stays: String,
 		dropped: String,
 	},
+	/// EXP-6.4. A gift or transit card's row was deleted, split or moved off
+	/// its card, and the budget that moved with it stays in `to`. An envelope
+	/// is `nil` for To Budget. `amount` is above 0.
+	SetAsideStays {
+		card: String,
+		amount: i64,
+		from: Option<String>,
+		to: Option<String>,
+		month: Month,
+	},
+}
+
+impl ActualEdit {
+	/// `None` when there is nothing to move back.
+	pub(crate) fn set_aside_stays(
+		data: &BudgetData,
+		record: &CardMove,
+	) -> Result<Option<Self>, CoreError> {
+		let name = |envelope: Envelope| match envelope {
+			Envelope::ToBudget => None,
+			Envelope::Category(id) => data.categories.get(&id).map(|row| row.name.clone()),
+		};
+		Ok(
+			budget_moved(data, record)?.map(|moved| ActualEdit::SetAsideStays {
+				card: data
+					.accounts
+					.get(&record.account)
+					.map(|account| account.name.clone())
+					.unwrap_or_default(),
+				amount: moved.amount.minor(),
+				from: name(moved.from),
+				to: name(moved.to),
+				month: moved.month.into(),
+			}),
+		)
+	}
 }
 
 impl From<&veritas_session::ActualEdit> for ActualEdit {
@@ -148,5 +188,69 @@ impl From<&veritas_session::ActualEdit> for ActualEdit {
 				dropped,
 			},
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	#![allow(clippy::unwrap_used, reason = "tests fail by panicking")]
+
+	use veritas_domain::{
+		AccountId, BudgetType, Category, CategoryGroupId, CategoryId, Money, TransactionId,
+		YearMonth,
+	};
+
+	use super::*;
+
+	fn envelope(id: &str, name: &str) -> (CategoryId, Category) {
+		let id = CategoryId::new(id);
+		let row = Category {
+			id: id.clone(),
+			name: name.to_owned(),
+			group: CategoryGroupId::new("group"),
+			is_income: false,
+			hidden: false,
+			sort_order: 0.0,
+			tombstone: false,
+		};
+		(id, row)
+	}
+
+	#[test]
+	fn a_dropped_set_aside_names_both_envelopes_and_says_nothing_when_nothing_moved() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.categories.extend([
+			envelope("gift", "Gift cards"),
+			envelope("food", "Groceries"),
+		]);
+		let edit = |amount: i64, other: Option<&str>| {
+			let record = CardMove {
+				transaction: TransactionId::new("t"),
+				account: AccountId::new("card"),
+				other_account: None,
+				envelope: CategoryId::new("gift"),
+				other: other.map(CategoryId::new),
+				month: YearMonth::parse("2027-03").unwrap(),
+				amount: Money::from_minor(amount),
+				owed: Money::ZERO,
+			};
+			ActualEdit::set_aside_stays(&data, &record).unwrap()
+		};
+		let stays = |from: Option<&str>, to: Option<&str>| {
+			Some(ActualEdit::SetAsideStays {
+				card: String::new(),
+				amount: 4_000,
+				from: from.map(str::to_owned),
+				to: to.map(str::to_owned),
+				month: YearMonth::parse("2027-03").unwrap().into(),
+			})
+		};
+		assert_eq!(
+			edit(-4_000, Some("food")),
+			stays(Some("Gift cards"), Some("Groceries"))
+		);
+		assert_eq!(edit(4_000, None), stays(None, Some("Gift cards")));
+		assert_eq!(edit(0, Some("food")), None);
+		assert_eq!(edit(4_000, Some("gift")), None);
 	}
 }
