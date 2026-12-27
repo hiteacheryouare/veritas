@@ -616,15 +616,25 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			throw DocumentError.io(DocumentWords.unsavedWork(DocumentNames.name(of: url)))
 		}
 		let mayComeBack = (exists && !files.isInTrash(url)) || RecentBudgets.location(url) == .unmounted
-		Self.following.withLock {
+		try Self.following.withLock {
+			guard !workingCopies.isOpen(id: id) else { throw DocumentError.io(DocumentWords.stillOpen) }
 			let bindings = workingCopies.all()
 			let kept = (bindings.first { $0.id == id } ?? binding).settingsURL
-			workingCopies.remove(id: id)
-			guard !bindings.contains(where: { $0.id != id && RecentBudgets.key($0.settingsURL) == RecentBudgets.key(kept) }) else { return }
-			if mayComeBack {
-				settings.moved([BudgetMove(from: kept, to: workingCopies.settingsAfterRemoval(of: binding.budgetID))])
-			} else {
+			guard !bindings.contains(where: { $0.id != id && RecentBudgets.key($0.settingsURL) == RecentBudgets.key(kept) }) else {
+				workingCopies.remove(id: id)
+				return
+			}
+			guard mayComeBack else {
 				settings.forget(kept)
+				workingCopies.remove(id: id)
+				return
+			}
+			// Before the delete, so a crash in the middle of it leaves nothing at the file's path.
+			let waiting = workingCopies.settingsAfterRemoval(of: binding.budgetID)
+			workingCopies.moveSettings([(id, waiting)], among: bindings, settings.moved)
+			workingCopies.remove(id: id)
+			if let left = workingCopies.binding(id: id), RecentBudgets.key(left.settingsURL) != RecentBudgets.key(waiting) {
+				settings.moved([BudgetMove(from: waiting, to: left.settingsURL)])
 			}
 		}
 	}

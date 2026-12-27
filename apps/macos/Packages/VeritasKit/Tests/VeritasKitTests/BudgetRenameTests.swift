@@ -434,6 +434,42 @@ struct BudgetRenameTests {
 		await again.closeBudget()
 	}
 
+	@Test func aRemovalThatCantDeleteTheWorkingCopyLeavesItsSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		try customize(settings, for: document("Household"), folder: scratch)
+		let household = try #require(library.workingCopies.all().first { $0.name == "Household" })
+		let folder = library.workingCopies.folder(for: household.id).path(percentEncoded: false)
+
+		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+		try await removeFromThisMac("Household", settings: settings)
+		try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+
+		let kept = try #require(library.workingCopies.binding(id: household.id))
+		expectCustomized(settings, for: kept.settingsURL, folder: scratch, "still where the budget looks")
+	}
+
+	@Test func aBudgetOpenedWhileItsBeingRemovedIsKept() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		try customize(settings, for: document("Household"), folder: scratch)
+		let copies = library.workingCopies
+		let id = try #require(copies.all().first { $0.name == "Household" }).id
+		let window = NSObject()
+		let files = FaultyFiles()
+		files.beforeTrashCheck = { copies.enter(id: id, window: ObjectIdentifier(window)) {} }
+		defer { copies.leave(id: id, window: ObjectIdentifier(window)) }
+
+		await #expect(throws: DocumentError.io(DocumentWords.stillOpen)) {
+			try await CoreBudgetLibrary(workingCopies: copies.root, files: files, device: "Test Mac").removeFromThisMac(id: id, settings: settings)
+		}
+
+		#expect(copies.binding(id: id) != nil)
+		expectCustomized(settings, for: document("Household"), folder: scratch, "and so are its settings")
+	}
+
 	private func budgetID(_ name: String) throws -> String {
 		guard case .valid(let header) = try SystemDocumentFiles().readHeader(at: document(name)) else { throw DocumentError.io(name) }
 		return header.budgetId

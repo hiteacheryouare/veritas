@@ -1012,7 +1012,15 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	func startAccessing(_ url: URL) -> Bool { system.startAccessing(url) }
 	func stopAccessing(_ url: URL) { system.stopAccessing(url) }
 	func exists(_ url: URL) -> Bool { system.exists(url) }
-	func isInTrash(_ url: URL) -> Bool { inTrash || system.isInTrash(url) }
+	private var _beforeTrashCheck: (() -> Void)?
+	var beforeTrashCheck: (() -> Void)? {
+		get { lock.withLock { _beforeTrashCheck } }
+		set { lock.withLock { _beforeTrashCheck = newValue } }
+	}
+	func isInTrash(_ url: URL) -> Bool {
+		beforeTrashCheck?()
+		return inTrash || system.isInTrash(url)
+	}
 	func requestDownload(_ url: URL) -> Bool { downloading }
 	/// Bytes to hand an open instead of the file's: the file as it was a moment ago.
 	var servedCopy: Data? {
