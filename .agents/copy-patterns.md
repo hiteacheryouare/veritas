@@ -93,6 +93,7 @@ Seen in:
 | Some of this bill's settings can't be edited here, and saving keeps them. | Some of this bill's settings can't be edited here. |
 | Shows the seasonal touches as they look on that day. Budget dates stay on today. | Shows the seasonal touches as they'd look on that day. |
 | No extra help on screen. Tooltips still explain each control. | No extra help on screen, just the tooltip on each control. |
+| Net income leaves out 18.32 of estimated interest earned in accounts off budget. | Cut the line. It explains what the total leaves out, and the statement's asterisk note is the only foot note it needs. |
 
 ## 8. Don't narrate the machinery
 
@@ -116,6 +117,7 @@ Seen in:
 
 | Before | After |
 |---|---|
+| We worked out 36.64 (under the amount in the panel for editing January's interest) | Cut the line. The row that opened the panel already showed our figure, and the field shows the one being edited. |
 | A projection, not a promise. It runs \(runs) simulated lifetimes… (eight sentences) | This projects \(runs) simulated lifetimes from a fixed starting point, so the same settings always give the same answer. (The rest moves behind "How does this simulation work?", needs Fred.) |
 
 ## 10. Empty states say what lives here and how it gets filled
