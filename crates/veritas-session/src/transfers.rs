@@ -175,7 +175,9 @@ pub(crate) fn borrowed_not_income(
 			continue;
 		};
 		let saved = data.transactions.get(&row.id).is_some_and(|before| {
-			before.transfer.as_ref() == Some(other) && before.category.as_ref() == Some(category)
+			before.transfer.as_ref() == Some(other)
+				&& before.category.as_ref() == Some(category)
+				&& stored() == Some(from)
 		});
 		if saved || !is_loan(data, &LinkedRows::new(data), from, row.date)? {
 			continue;

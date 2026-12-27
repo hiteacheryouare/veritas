@@ -17,9 +17,10 @@ use veritas_rules::{
 	manual_entry, transfers,
 };
 
+use crate::transfers::borrowed_not_income;
+
 /// A transaction as the register edits it. A split has `splits`; their
 /// amounts must add up to `amount` (edge case 6).
-use crate::transfers::borrowed_not_income;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Draft {
 	/// For a new row, the id the app chose for it, as Actual's client makes
@@ -258,7 +259,9 @@ fn file_budget_side(data: &BudgetData, draft: &Draft, id: &TransactionId, rows: 
 }
 
 /// A row from a bank file (D86). It runs the rules as a typed row does, with
-/// the file's payee text kept as `imported_payee`, which rules can match.
+/// the file's payee text kept as `imported_payee`, which rules can match. An
+/// income envelope the file or a rule gives money from a loan is dropped, so one
+/// row never stops the file.
 pub fn add_imported(
 	data: &BudgetData,
 	draft: &Draft,
@@ -267,7 +270,7 @@ pub fn add_imported(
 	now_ms: f64,
 ) -> Result<Planned, CoreError> {
 	let mut planned = add_with(data, draft, imported_payee, book, now_ms)?;
-	borrowed_not_income(data, &mut planned.rows, |category| chose(draft, category))?;
+	borrowed_not_income(data, &mut planned.rows, |_| false)?;
 	Ok(planned)
 }
 
@@ -286,13 +289,7 @@ fn add_with(
 	let entry = manual_entry(&entered, &outcome, &[]);
 	let mut rows = Vec::new();
 	if entry.note.is_none() {
-		for (id, name) in &payees.created {
-			rows.push(Row::Payee(new_payee(id, name)));
-			rows.push(Row::PayeeMapping(PayeeMapping {
-				from: id.clone(),
-				to: id.clone(),
-			}));
-		}
+		rows.extend(made_payees(&payees));
 	}
 	let with_payees;
 	let base = if rows.is_empty() {
@@ -387,6 +384,20 @@ pub(crate) fn with_paid_lines(
 		Some(book),
 		row.sort_order,
 	)
+}
+
+pub(crate) fn made_payees(payees: &BudgetPayees) -> Vec<Row> {
+	let made = payees.created.iter();
+	made.flat_map(|(id, name)| {
+		[
+			Row::Payee(new_payee(id, name)),
+			Row::PayeeMapping(PayeeMapping {
+				from: id.clone(),
+				to: id.clone(),
+			}),
+		]
+	})
+	.collect()
 }
 
 pub(crate) fn new_payee(id: &PayeeId, name: &str) -> Payee {

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::NaiveDate;
 use veritas_domain::{
 	BillOccurrence, BillOccurrenceRow, BudgetData, CivilDate, CoreError, Money, ScheduleId,
-	Transaction,
+	SplitRole, Transaction,
 };
 
 use crate::bills_page::{AmountRange, amount_range};
@@ -149,6 +149,7 @@ impl<'a> Ledger<'a> {
 			.filter(|row| {
 				row.schedule.as_ref() == Some(id)
 					&& !budget.bill_payments.contains_key(&row.id)
+					&& !other_side_recorded(budget, row)
 					&& crate::bills_page::live(budget, row)
 			})
 			.map(|row| row.date)
@@ -306,6 +307,22 @@ impl<'a> Ledger<'a> {
 			},
 		}
 	}
+}
+
+/// Whether a row is the far side of a transfer some bill payment made. It has
+/// the schedule id too, and its money is counted once.
+fn other_side_recorded(budget: &BudgetData, row: &Transaction) -> bool {
+	let other = row
+		.transfer
+		.as_ref()
+		.and_then(|id| budget.transactions.get(id));
+	other.is_some_and(|other| {
+		let payment = match &other.split {
+			SplitRole::Child { parent } => parent,
+			_ => &other.id,
+		};
+		budget.bill_payments.contains_key(payment)
+	})
 }
 
 /// What each row puts on each date (LN-5.4). Every row covers its own date

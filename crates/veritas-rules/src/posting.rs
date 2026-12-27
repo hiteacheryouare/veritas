@@ -1267,8 +1267,9 @@ impl Planner<'_, '_> {
 				Ask::Usual(_) => vec![pays],
 			};
 			let row = &post.transaction;
+			let moves = crate::split::moves(self.budget, row, &post.lines);
 			self.loans
-				.posted(&post.schedule, &dates, row.date, &post.lines);
+				.posted(&post.schedule, &dates, row.date, &post.lines, moves);
 		}
 		planned
 	}
@@ -1434,6 +1435,8 @@ pub struct Received {
 	pub lines: Vec<PaidLine>,
 	/// Nothing says yet what part of it is interest or escrow.
 	pub split_unknown: bool,
+	/// It pays off every loan the bill pays, so nothing more is due.
+	pub clears: bool,
 }
 
 /// Puts `amount`, dated `date`, toward `occurrence` and no other date. The
@@ -1451,18 +1454,44 @@ pub fn put_toward(
 	let linked = LinkedRows::new(budget);
 	let ledger = Ledger::new(budget, &linked, id);
 	let dates = waiting(budget, &linked, id, date.max(occurrence), today)?;
-	let paid = payment(
-		&ledger,
-		&dates,
-		usual_terms(budget, id),
-		Paying {
+	let usual = usual_terms(budget, id);
+	let toward = |rest: Rest| {
+		let paying = Paying {
 			own: occurrence,
 			amount,
 			on: date,
 			rest,
 			only_own: true,
-		},
-	);
+		};
+		payment(&ledger, &dates, usual, paying)
+	};
+	let mut paid = toward(rest);
+	let mut lines = Vec::new();
+	let (mut split_unknown, mut clears) = (false, false);
+	if let Some(of) = crate::split::paying_lines(budget, &linked, id, today)? {
+		let mut loans = Loans::new(budget, &linked, today);
+		let divides = Toward {
+			id,
+			ledger: &ledger,
+			lines: &of,
+			usual,
+			shares: &paid.dates,
+			on: date,
+			typed: true,
+			out: crate::split::pays_out(budget, id),
+		};
+		if let Some(divided) = loans.divide(&divides)? {
+			lines = divided.lines;
+			split_unknown = divided.wait.is_some_and(Wait::split_unknown);
+			clears = loans.clears(&divides, &lines)?;
+		}
+		for line in &mut lines {
+			line.amount = signed(line.amount, amount.minor());
+		}
+	}
+	if clears {
+		paid = toward(Rest::ThatsAll);
+	}
 	let settled = settlement(
 		budget, &facts, &ledger, &dates, &paid, occurrence, date, today,
 	);
@@ -1480,33 +1509,12 @@ pub fn put_toward(
 			After::Unreadable => return Err(no_longer_waiting()),
 		}
 	}
-	let usual = usual_terms(budget, id);
-	let mut lines = Vec::new();
-	let mut split_unknown = false;
-	if let Some(of) = crate::split::paying_lines(budget, &linked, id, today)? {
-		let divided = Loans::new(budget, &linked, today).divide(&Toward {
-			id,
-			ledger: &ledger,
-			lines: &of,
-			usual,
-			shares: &paid.dates,
-			on: date,
-			typed: true,
-			out: crate::split::pays_out(budget, id),
-		})?;
-		if let Some(divided) = divided {
-			lines = divided.lines;
-			split_unknown = divided.wait.is_some_and(Wait::split_unknown);
-		}
-		for line in &mut lines {
-			line.amount = signed(line.amount, amount.minor());
-		}
-	}
 	Ok(Received {
 		plan,
 		keeps_id: settled.keeps_id,
 		lines,
 		split_unknown,
+		clears,
 	})
 }
 
@@ -1604,7 +1612,7 @@ fn paid(
 	let ask = Ask::Typed {
 		amount: request.amount,
 		shares: &payment.dates,
-		lines: request.lines.as_deref(),
+		lines: request.lines.as_deref().filter(|lines| !lines.is_empty()),
 	};
 	if let Err(stop) = planner.post_to_open(&facts, &ledger, request.occurrence, request.date, &ask)
 	{
@@ -1660,8 +1668,8 @@ pub struct PayRequest {
 	pub amount: Money,
 	pub date: CivilDate,
 	pub rest: Rest,
-	/// The lines as the person left them, adding up to `amount`. `None` divides
-	/// it the way the preview does.
+	/// The lines as the person left them, adding up to `amount`. `None` or an
+	/// empty list divides it the way the preview does.
 	pub lines: Option<Vec<PaidLine>>,
 }
 

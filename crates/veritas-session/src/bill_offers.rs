@@ -10,7 +10,10 @@ use veritas_domain::{
 	SplitRole, Transaction,
 };
 use veritas_providers::{Review, RowAction, RowStatus, StagedTransactions};
-use veritas_rules::{DueDate, LinkedRows, PaidLine, Rest, RuleBook, paid_window_start};
+use veritas_rules::{
+	BudgetPayees, DueDate, LinkedRows, PaidLine, PayeeDirectory, Received, Rest, RuleBook,
+	paid_window_start,
+};
 
 use crate::import::{CHANGED, Choice, Writer};
 use crate::transactions::Planned;
@@ -96,18 +99,27 @@ fn waiting<'a>(
 	Ok(out)
 }
 
-/// A loan bill's lines need an envelope each, and its first payment a look at
-/// its interest and escrow, which only Mark Paid can ask for.
+/// What the row would do for the date, or `None` when it can't go there. A loan
+/// bill's lines need an envelope each, and its first payment a look at its
+/// interest and escrow, which only Mark Paid can ask for. No money goes to a
+/// closed account (BL-6 rule 11).
 fn fillable(
 	data: &BudgetData,
 	due: &Waiting,
 	amount: Money,
 	date: CivilDate,
 	today: CivilDate,
-) -> Result<bool, CoreError> {
+) -> Result<Option<Received>, CoreError> {
 	let (bill, on) = (&due.bill, due.due.date);
 	let received = veritas_rules::put_toward(data, bill, on, amount, date, Rest::StillDue, today)?;
-	Ok(!received.split_unknown && crate::loans::check_lines(data, amount, &received.lines).is_ok())
+	let payees = received.lines.iter().map(|line| line.payee.as_ref());
+	let open = payees
+		.chain([due.payee.as_ref()])
+		.all(|payee| veritas_rules::other_account_problem(payee, data).is_none());
+	let fills = open
+		&& !received.split_unknown
+		&& crate::loans::check_lines(data, amount, &received.lines).is_ok();
+	Ok(fills.then_some(received))
 }
 
 /// The rows of `review` that could pay a date some bill is waiting on: one
@@ -162,15 +174,15 @@ pub(crate) fn offers(
 			.filter(|due| due.out == row.amount.is_negative() && row.date >= due.from)
 			.collect();
 		let mut offer = |due: &Waiting, short: Option<Money>| -> Result<(), CoreError> {
-			if !fillable(data, due, row.amount, row.date, today)? {
+			let Some(received) = fillable(data, due, row.amount, row.date, today)? else {
 				return Ok(());
-			}
+			};
 			out.push(BillOffer {
 				row: index,
 				bill: due.bill.clone(),
 				date: due.due.date,
 				left: due.left,
-				short,
+				short: short.filter(|_| !received.clears),
 				rest: Rest::preselected(row.amount),
 			});
 			Ok(())
@@ -252,6 +264,45 @@ fn whole_transfer(data: &BudgetData, bill: &ScheduleId, amount: Money) -> Option
 	})
 }
 
+/// The row the other account's own file already brought in for this move, the
+/// nearest by date.
+fn far_side<'a>(
+	data: &'a BudgetData,
+	row: &Transaction,
+	lines: &[PaidLine],
+) -> Option<&'a Transaction> {
+	let [line] = lines else { return None };
+	let to = crate::transactions::transfer_account(data, line.payee.as_ref())
+		.filter(|_| line.part.is_none())?;
+	let apart = |other: &Transaction| (other.date.naive() - row.date.naive()).num_days().abs();
+	data.transactions
+		.values()
+		.filter(|other| {
+			other.account == to
+				&& other.amount.checked_add(row.amount).ok() == Some(Money::ZERO)
+				&& other.transfer.is_none()
+				&& other.split == SplitRole::None
+				&& !other.starting_balance
+				&& !other.tombstone
+				&& apart(other) <= veritas_providers::match_window_days()
+		})
+		.min_by_key(|other| (apart(other), other.date, &other.id))
+}
+
+/// A loan's payment carries the lender's name. Its lines go to the loan.
+fn lender_payee(data: &BudgetData, payee: Option<&PayeeId>) -> (Vec<Row>, Option<PayeeId>) {
+	let Some(loan) = crate::transactions::transfer_account(data, payee) else {
+		return (Vec::new(), payee.cloned());
+	};
+	let lender = data
+		.account_meta
+		.get(&loan)
+		.and_then(|meta| meta.lender.as_deref());
+	let mut payees = BudgetPayees::new(data, || PayeeId::new(veritas_actual::new_id()));
+	let found = lender.and_then(|name| payees.find_or_create(name));
+	(crate::transactions::made_payees(&payees), found)
+}
+
 /// Links a row `data` doesn't hold yet to the bill's date, as Mark Paid
 /// would have written it.
 pub(crate) fn put_toward(
@@ -286,21 +337,42 @@ pub(crate) fn put_toward(
 		lines.extend(whole_transfer(data, &toward.bill, row.amount));
 	}
 	if row.split == SplitRole::None && !lines.is_empty() {
+		let whole = matches!(&lines[..], [line] if line.part.is_none());
+		let (made, payee) = if whole {
+			(Vec::new(), None)
+		} else {
+			lender_payee(data, row.payee.as_ref())
+		};
 		let row = Transaction {
 			transfer: None,
+			payee,
 			..row.clone()
 		};
 		planned.rows.retain(|kept| {
 			!matches!(kept, Row::Transaction(kept)
 				if kept.id == row.id || kept.transfer.as_ref() == Some(&row.id))
 		});
-		let with_payees = crate::writes::applied(data, &planned.rows);
-		let book = RuleBook::new(data);
-		let split = crate::transactions::with_paid_lines(&with_payees, &row, &lines, &book)?;
-		planned
-			.rows
-			.extend(crate::loans::posted_parts(&split, &lines));
-		planned.rows.extend(split.rows);
+		planned.rows.extend(made);
+		if let Some(other) = far_side(data, &row, &lines) {
+			let ids = [row.id.clone(), other.id.clone()];
+			let row = Row::Transaction(Transaction {
+				category: lines[0].category.clone(),
+				..row
+			});
+			let mut rows = planned.rows.clone();
+			rows.push(row);
+			let with_row = crate::writes::applied(data, &rows);
+			let linked = crate::make_transfer::make_transfer(&with_row, &ids, None, today)?;
+			planned.rows.extend(linked);
+		} else {
+			let with_payees = crate::writes::applied(data, &planned.rows);
+			let book = RuleBook::new(data);
+			let split = crate::transactions::with_paid_lines(&with_payees, &row, &lines, &book)?;
+			planned
+				.rows
+				.extend(crate::loans::posted_parts(&split, &lines));
+			planned.rows.extend(split.rows);
+		}
 	} else if row.category.is_none() && row.split == SplitRole::None && row.transfer.is_none() {
 		row.category = crate::bills::envelope(data, &toward.bill)
 			.filter(|_| !crate::transactions::off_budget(data, &row.account));

@@ -14,7 +14,7 @@ mod book;
 mod support;
 
 use book::{Book, about, bill, cents, day, exact, monthly, weekly};
-use veritas_domain::ScheduleId;
+use veritas_domain::{Row, ScheduleId, Transaction};
 use veritas_forecast::{Certainty, Forecaster};
 use veritas_providers::RowAction;
 use veritas_rules::Rest::{StillDue, ThatsAll};
@@ -851,29 +851,126 @@ fn the_banks_copy_of_a_part_is_not_the_other_part() {
 	assert_eq!(book.offers(&import), []);
 }
 
-#[test]
-fn a_bank_row_for_a_savings_bill_moves_the_money() {
-	let mut book = Book::new("2027-01-01");
-	let save = veritas_rules::Bill {
+fn saving(amount: i64, date: veritas_rules::BillDate) -> veritas_rules::Bill {
+	veritas_rules::Bill {
 		payee: Some(veritas_domain::PayeeId::new("to-savings")),
 		category: None,
-		..bill(exact(-50_000), monthly("2027-01-01"))
-	};
-	book.add("save", &save);
+		..bill(exact(-amount), date)
+	}
+}
+
+fn part_saved() -> Book {
+	let mut book = Book::new("2027-01-01");
+	book.add("save", &saving(50_000, monthly("2027-01-01")));
 	book.pay("save", -30_000, "2027-01-01", StillDue);
 	book.today = day("2027-01-06");
-	let mut import = book.bank_file(&[("2027-01-05", -20_000, "XFER TO SAV")]);
-	let offers = book.offers(&import);
-	import.choices = vec![toward(&offers[0], StillDue)];
-	book.bus.perform(&import).unwrap();
-	let saved: i64 = book
-		.data()
+	book
+}
+
+fn saved(book: &Book) -> Vec<i64> {
+	book.data()
 		.transactions
 		.values()
 		.filter(|row| !row.tombstone && row.account.as_str() == "savings")
 		.map(|row| row.amount.minor())
-		.sum();
-	assert_eq!(saved, 50_000);
+		.collect()
+}
+
+#[test]
+fn redating_a_transfer_that_paid_a_date_leaves_the_next_one_due() {
+	let mut book = Book::new("2027-01-01");
+	book.add("save", &saving(8_000, monthly("2027-01-01")));
+	let paid = book.pay("save", -8_000, "2027-01-01", ThatsAll);
+	book.run("2027-01-02");
+	redate(&mut book, &paid, "2027-01-30");
+	book.run("2027-02-05");
+	assert_eq!(
+		book.waiting("save", "2027-02-05"),
+		dates(&[("2027-02-01", 8_000)])
+	);
+
+	let mut book = Book::new("2026-12-03");
+	book.add("save", &saving(8_000, weekly("2026-12-03")));
+	book.give("save", "2026-12-10", Some(9_000)).unwrap();
+	let paid = book.pay("save", -8_000, "2026-12-03", ThatsAll);
+	redate(&mut book, &paid, "2026-12-08");
+	book.run("2026-12-11");
+	assert_eq!(
+		book.waiting("save", "2026-12-11"),
+		dates(&[("2026-12-10", 9_000)]),
+		"nor does it pay a date with its own amount"
+	);
+}
+
+/// Both sides of a transfer take the date, as an edit gives it.
+fn redate(book: &mut Book, id: &veritas_domain::TransactionId, date: &str) {
+	book.act(|data, _, _| {
+		let rows = data.transactions.values();
+		Ok(rows
+			.filter(|row| row.id == *id || row.transfer.as_ref() == Some(id))
+			.map(|row| {
+				Row::Transaction(Transaction {
+					date: day(date),
+					..row.clone()
+				})
+			})
+			.collect())
+	})
+	.unwrap();
+}
+
+#[test]
+fn a_bank_row_is_never_put_into_a_closed_account() {
+	let mut book = part_saved();
+	let import = book.bank_file(&[("2027-01-05", -20_000, "XFER TO SAV")]);
+	assert_eq!(book.offers(&import).len(), 1);
+	book.act(|data, _, _| {
+		let savings = veritas_domain::AccountId::new("savings");
+		Ok(vec![Row::Account(veritas_domain::Account {
+			closed: true,
+			..data.accounts[&savings].clone()
+		})])
+	})
+	.unwrap();
+	assert_eq!(book.offers(&import), []);
+}
+
+#[test]
+fn savings_own_file_and_checkings_make_one_move() {
+	let mut book = part_saved();
+	let mut theirs = book.bank_file(&[("2027-01-05", 20_000, "FROM CHK")]);
+	theirs.account = veritas_domain::AccountId::new("savings");
+	theirs.file_name = "savings.ofx".to_owned();
+	book.bus.perform(&theirs).unwrap();
+	let mut import = book.bank_file(&[("2027-01-06", -20_000, "XFER TO SAV")]);
+	let offers = book.offers(&import);
+	import.choices = vec![toward(&offers[0], StillDue)];
+	book.bus.perform(&import).unwrap();
+	assert_eq!(
+		saved(&book).iter().sum::<i64>(),
+		50_000,
+		"{:?}",
+		saved(&book)
+	);
+	assert_eq!(book.left("save", "2027-01-31"), 0);
+	let rows = &book.data().transactions;
+	let ours = rows
+		.values()
+		.find(|row| row.amount == cents(-20_000))
+		.unwrap();
+	let far = &rows[ours.transfer.as_ref().unwrap()];
+	assert_eq!(far.transfer.as_ref(), Some(&ours.id));
+	assert_eq!(far.imported_payee.as_deref(), Some("FROM CHK"));
+}
+
+#[test]
+fn a_bank_row_for_a_savings_bill_moves_the_money() {
+	let mut book = part_saved();
+	let mut import = book.bank_file(&[("2027-01-05", -20_000, "XFER TO SAV")]);
+	let offers = book.offers(&import);
+	import.choices = vec![toward(&offers[0], StillDue)];
+	book.bus.perform(&import).unwrap();
+	assert_eq!(saved(&book).iter().sum::<i64>(), 50_000);
 	assert_eq!(book.left("save", "2027-01-31"), 0);
 	let row = book.data().transactions.values();
 	let mut row = row.filter(|row| row.amount == cents(-20_000));

@@ -941,3 +941,46 @@ fn a_rules_income_envelope_is_dropped_from_borrowed_money() {
 	.unwrap();
 	assert_eq!(book.category("wages").as_deref(), Some("pay"));
 }
+
+#[test]
+fn moving_a_deposit_onto_a_loan_is_a_new_filing() {
+	let mut book = household();
+	let from = |payee: &str| Draft {
+		payee: Some(PayeeId::new(payee)),
+		..from_loan(Some("pay"))
+	};
+	book.act(|data, _, clock| {
+		transactions::add(data, &from("to-brokerage"), &RuleBook::new(data), clock)
+			.map(|planned| planned.rows)
+	})
+	.unwrap();
+	assert_eq!(book.category("draw").as_deref(), Some("pay"));
+	let id = TransactionId::new("draw");
+	let refused = book.act(|data, _, clock| {
+		transactions::edit(
+			data,
+			&id,
+			&from("to-mortgage"),
+			Some(&RuleBook::new(data)),
+			clock,
+		)
+	});
+	assert!(
+		refused
+			.unwrap_err()
+			.to_string()
+			.contains("Borrowed money isn't income")
+	);
+}
+
+#[test]
+fn a_files_income_envelope_is_dropped_from_borrowed_money_and_stops_nothing() {
+	let mut book = household();
+	let draft = from_loan(Some("pay"));
+	book.act(|data, _, clock| {
+		transactions::add_imported(data, &draft, None, &RuleBook::new(data), clock)
+			.map(|planned| planned.rows)
+	})
+	.unwrap();
+	assert_eq!(book.category("draw"), None);
+}

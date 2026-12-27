@@ -506,8 +506,13 @@ impl Book {
 				let date = date.replace('-', "");
 				let sign = if *amount < 0 { "-" } else { "" };
 				let (units, cents) = (amount.abs() / 100, amount.abs() % 100);
+				let name = if payee.is_empty() {
+					String::new()
+				} else {
+					format!("<NAME>{payee}")
+				};
 				format!(
-					"<STMTTRN><TRNTYPE>OTHER<DTPOSTED>{date}<TRNAMT>{sign}{units}.{cents:02}<FITID>{date}-{at}<NAME>{payee}</STMTTRN>\n"
+					"<STMTTRN><TRNTYPE>OTHER<DTPOSTED>{date}<TRNAMT>{sign}{units}.{cents:02}<FITID>{date}-{at}{name}</STMTTRN>\n"
 				)
 			})
 			.collect();

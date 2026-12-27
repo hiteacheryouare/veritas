@@ -25,6 +25,7 @@ use veritas_rules::{
 	WeekendMove, month_interest,
 };
 use veritas_session::loans::{self, Parts, PaymentDraft};
+use veritas_session::transactions::{self, Draft, Line};
 
 const OWED: i64 = 30_000_000;
 
@@ -1214,28 +1215,18 @@ fn a_bank_row_the_rules_made_a_loan_transfer_is_split_too() {
 	let mut book = home();
 	book.today = day("2027-01-05");
 	book.pay("home", -100_000, "2027-01-01", StillDue);
-	let rule = |data: &BudgetData| {
-		let to_home = data
-			.payees
-			.values()
-			.find(|payee| payee.id.as_str() == "to-home")
-			.unwrap();
-		Row::Rule(veritas_domain::Rule {
-			id: veritas_domain::RuleId::new("servicer"),
-			stage: veritas_domain::RuleStage::Default,
-			conditions_op: veritas_domain::ConditionsOp::And,
-			conditions_json:
-				r#"[{"op":"contains","field":"imported_payee","value":"servicer","type":"string"}]"#
-					.to_owned(),
-			actions_json: format!(
-				r#"[{{"op":"set","field":"payee","value":"{}","type":"id"}}]"#,
-				to_home.id
-			),
-			tombstone: false,
-		})
+	let rule = veritas_domain::Rule {
+		id: veritas_domain::RuleId::new("servicer"),
+		stage: veritas_domain::RuleStage::Default,
+		conditions_op: veritas_domain::ConditionsOp::And,
+		conditions_json: r#"[{"op":"is","field":"account","value":"checking","type":"id"}]"#
+			.to_owned(),
+		actions_json: r#"[{"op":"set","field":"payee","value":"to-home","type":"id"}]"#.to_owned(),
+		tombstone: false,
 	};
-	book.act(|data, _, _| Ok(vec![rule(data)])).unwrap();
-	let mut file = book.bank_file(&[("2027-01-05", -104_000, "Servicer")]);
+	book.act(|_, _, _| Ok(vec![Row::Rule(rule.clone())]))
+		.unwrap();
+	let mut file = book.bank_file(&[("2027-01-05", -104_000, "")]);
 	let offers = book.offers(&file);
 	file.choices = vec![choice(&offers[0])];
 	book.bus.perform(&file).unwrap();
@@ -1247,6 +1238,156 @@ fn a_bank_row_the_rules_made_a_loan_transfer_is_split_too() {
 			!row.tombstone && row.account.as_str() == "home" && row.amount > cents(0)
 		});
 	assert_eq!(legs.count(), 2, "one for December and one for the rest");
+
+	let row = book.row(&paid).clone();
+	assert_eq!(
+		book.data().payees[row.payee.as_ref().unwrap()].name,
+		"First Lender"
+	);
+	let mut children: Vec<&Transaction> = book
+		.data()
+		.transactions
+		.values()
+		.filter(|line| {
+			!line.tombstone
+				&& line.split
+					== SplitRole::Child {
+						parent: paid.clone(),
+					}
+		})
+		.collect();
+	children.sort_by(|a, b| b.sort_order.total_cmp(&a.sort_order));
+	let noted = Draft {
+		id: None,
+		account: row.account.clone(),
+		date: row.date,
+		amount: row.amount,
+		payee: row.payee.clone(),
+		category: None,
+		notes: Some("a note".to_owned()),
+		cleared: row.cleared,
+		splits: children
+			.into_iter()
+			.map(|line| Line {
+				id: Some(line.id.clone()),
+				amount: line.amount,
+				payee: line.payee.clone(),
+				category: line.category.clone(),
+				notes: line.notes.clone(),
+			})
+			.collect(),
+	};
+	book.act(|data, _, clock| {
+		let book = veritas_rules::RuleBook::new(data);
+		transactions::edit(data, &paid, &noted, Some(&book), clock)
+	})
+	.unwrap();
+	assert_eq!(book.row(&paid).notes.as_deref(), Some("a note"));
+	assert_eq!(book.lines(&paid), split(12_500, 45_000, 46_500));
+	assert_eq!(owed(&book, "home"), OWED - 46_500, "a note moves no money");
+}
+
+#[test]
+fn a_replacement_bill_takes_no_interest_before_it_starts() {
+	for (since, new) in [
+		("2024-01-01", 230_000),
+		("2027-01-01", 209_000),
+		("2027-01-01", 230_000),
+	] {
+		let mut book = Book::with("2026-12-02", |data| {
+			add_loan(data, "home", OWED + 46_500, mortgage(Some(450)));
+		});
+		record(&mut book, "2026-12-01", 204_000, 112_500, 45_000);
+		let old = Bill {
+			date: BillDate::Repeat(Repeat {
+				start: day(since),
+				interval: 1,
+				frequency: Frequency::Monthly,
+				patterns: Vec::new(),
+				weekend: None,
+				end: RepeatEnd::OnDate(day("2027-01-01")),
+			}),
+			..to_home(204_000, since)
+		};
+		book.add_since("2027-01-01", "old", &old);
+		book.add("new", &to_home(new, "2027-02-01"));
+		book.run("2027-01-01");
+		let january = book.posted("old", "2027-01-01").expect("it posts");
+		assert_eq!(
+			book.lines(&january),
+			split(112_500, 45_000, 46_500),
+			"{since} {new}"
+		);
+		book.today = day("2027-02-01");
+		assert_eq!(
+			preview(&book, "new", new, "2027-02-01")[0],
+			("interest".to_owned(), 112_326),
+			"and from then on it does"
+		);
+	}
+}
+
+#[test]
+fn a_bank_row_that_clears_a_loan_settles_its_date() {
+	let mut book = Book::with("2026-12-02", |data| {
+		add_loan(data, "home", 50_000 + 46_500, mortgage(Some(450)));
+	});
+	record(&mut book, "2026-12-01", 204_000, 112_500, 45_000);
+	book.add("home", &to_home(204_000, "2027-01-01"));
+	book.today = day("2027-01-01");
+	let mut file = book.bank_file(&[("2027-01-01", -95_188, "First Lender")]);
+	let offers = book.offers(&file);
+	assert_eq!(offers[0].short, None, "nothing is left to ask about");
+	file.choices = vec![choice(&offers[0])];
+	book.bus.perform(&file).unwrap();
+	let last = paid_row(&book, -95_188);
+	assert_eq!(book.lines(&last), split(188, 45_000, 50_000));
+	assert_eq!(owed(&book, "home"), 0);
+	assert_eq!(book.left("home", "2027-01-31"), 0);
+}
+
+#[test]
+fn a_draw_counts_toward_the_next_months_interest_however_late_it_posts() {
+	let mut february = Vec::new();
+	for runs in [
+		&["2027-02-01"][..],
+		&["2027-01-01", "2027-01-05", "2027-02-01"],
+	] {
+		let mut book = home();
+		let draw = Bill {
+			date: BillDate::Once(day("2027-01-05")),
+			..to_home(-400_000, "2027-01-05")
+		};
+		book.add("draw", &draw);
+		let expected: Vec<_> = forecast(&book, "2027-02-02")
+			.into_iter()
+			.filter(|(date, ..)| date == "2027-02-01")
+			.map(|(_, name, amount)| (name, amount))
+			.collect();
+		for today in runs {
+			book.run(today);
+		}
+		let row = book.posted("home", "2027-02-01").unwrap();
+		assert_eq!(book.lines(&row)[0], ("interest".to_owned(), 113_826));
+		assert!(
+			expected.iter().any(|(_, amount)| *amount == 113_826),
+			"the forecast agrees: {expected:?}"
+		);
+		february.push(book.lines(&row));
+	}
+	assert_eq!(february[0], february[1]);
+}
+
+#[test]
+fn an_empty_list_of_lines_is_split_as_the_preview_shows() {
+	let mut book = home();
+	book.today = day("2027-01-01");
+	let request = PayRequest {
+		lines: Some(Vec::new()),
+		..PayRequest::in_full(day("2027-01-01"), cents(-204_000), day("2027-01-01"))
+	};
+	let paid = book.send("home", &request).unwrap();
+	assert_eq!(book.lines(&paid), split(112_500, 45_000, 46_500));
 }
 
 #[test]
