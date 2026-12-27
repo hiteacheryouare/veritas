@@ -3,6 +3,7 @@
 mod account_label;
 mod bank_logo_data;
 mod bank_logos;
+mod bill_record;
 mod category_emoji;
 mod change;
 mod currency;
@@ -27,6 +28,7 @@ mod valuation;
 
 pub use account_label::AccountLabel;
 pub use bank_logos::{BankLogo, BankLogoKind, bank_logo, bank_logos, search_bank_logos};
+pub use bill_record::{BillOccurrence, BillOccurrenceRow, BillPayment, BillPaymentRow};
 pub use category_emoji::suggest_category_emoji;
 pub use change::{AccountIdentityRow, CategoryEmojiRow};
 pub use change::{

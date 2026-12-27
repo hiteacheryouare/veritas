@@ -28,6 +28,7 @@ thiserror.workspace = true
 uniffi.workspace = true
 
 [dev-dependencies]
+veritas-store = { path = "../veritas-store", features = ["bill-tables"] }
 rusqlite.workspace = true
 
 [lints]

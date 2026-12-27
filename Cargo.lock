@@ -1943,6 +1943,7 @@ dependencies = [
  "rusqlite",
  "uuid",
  "veritas-domain",
+ "veritas-store",
 ]
 
 [[package]]

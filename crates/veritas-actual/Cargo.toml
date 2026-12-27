@@ -14,6 +14,7 @@ veritas-store = { path = "../veritas-store" }
 zip.workspace = true
 
 [dev-dependencies]
+veritas-store = { path = "../veritas-store", features = ["bill-tables"] }
 proptest.workspace = true
 
 [lints]

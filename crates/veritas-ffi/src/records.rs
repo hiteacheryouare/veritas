@@ -119,7 +119,9 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::CategoryGroup(id) => row(EntityKind::CategoryGroup, id),
 			CoreEntity::Category(id) => row(EntityKind::Category, id),
 			CoreEntity::Payee(id) => row(EntityKind::Payee, id),
-			CoreEntity::Transaction(id) => row(EntityKind::Transaction, id),
+			CoreEntity::Transaction(id) | CoreEntity::BillPayment(id) => {
+				row(EntityKind::Transaction, id)
+			}
 			CoreEntity::BudgetCell(month, category) => EntityRef {
 				kind: EntityKind::BudgetCell,
 				id: Some(category.to_string()),
@@ -131,7 +133,9 @@ impl From<&CoreEntity> for EntityRef {
 				month: Some((*month).into()),
 			},
 			CoreEntity::Rule(id) => row(EntityKind::Rule, id),
-			CoreEntity::Schedule(id) => row(EntityKind::Schedule, id),
+			CoreEntity::Schedule(id) | CoreEntity::BillOccurrence(id, _) => {
+				row(EntityKind::Schedule, id)
+			}
 			CoreEntity::Tag(id) => row(EntityKind::Tag, id),
 			CoreEntity::Note(id) => row(EntityKind::Note, id),
 			CoreEntity::CategoryMapping(id) => row(EntityKind::CategoryMapping, id),

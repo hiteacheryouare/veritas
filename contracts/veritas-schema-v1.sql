@@ -214,3 +214,20 @@ CREATE TABLE IF NOT EXISTS veritas_ai_proposal_decision (
 	decision TEXT NOT NULL,
 	PRIMARY KEY (proposal_id, change_id)
 );
+
+-- docs/finance/loans.md LN-5: one date of a bill with figures of its own, signed as
+-- the bill's amount is. paid_from is the least that pays the date in full.
+CREATE TABLE IF NOT EXISTS veritas_bill_occurrence (
+	schedule_id TEXT NOT NULL,
+	date INTEGER NOT NULL,
+	amount INTEGER NOT NULL CHECK (amount <> 0),
+	paid_from INTEGER NOT NULL,
+	PRIMARY KEY (schedule_id, date)
+);
+
+-- LN-5: which date of which bill a transaction pays. The amount is the transaction's.
+CREATE TABLE IF NOT EXISTS veritas_bill_payment (
+	transaction_id TEXT PRIMARY KEY,
+	schedule_id TEXT NOT NULL,
+	date INTEGER NOT NULL
+);

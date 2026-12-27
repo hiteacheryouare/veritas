@@ -118,6 +118,25 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 				None => delete_by_id(conn, &rows::SCHEDULE_JSON_PATHS, delta.key.as_str()),
 			}
 		}
+		Change::BillOccurrence(delta) => {
+			match kept("bill date", delta, |row| (row.bill.clone(), row.date))?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_bill_occurrence(conn, value),
+				None => rows::BILL_OCCURRENCES.delete(
+					conn,
+					params![delta.key.0.as_str(), crate::codec::date(delta.key.1)],
+				),
+			}
+		}
+		Change::BillPayment(delta) => {
+			match kept("bill payment", delta, |row| row.transaction.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_bill_payment(conn, value),
+				None => delete_by_id(conn, &rows::BILL_PAYMENTS, delta.key.as_str()),
+			}
+		}
 		Change::ScheduleMeta(delta) => {
 			match kept("schedule meta", delta, |row| row.schedule.clone())? {
 				Some(row) => rows::put_schedule_meta(conn, &delta.key, &row.meta),

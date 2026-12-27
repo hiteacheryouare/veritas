@@ -7,16 +7,16 @@ use rusqlite::types::FromSql;
 use rusqlite::{Connection, Row, ToSql, params};
 use veritas_domain::{
 	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiProposal,
-	AiProposalDecision, AssetValuation, BudgetCell, BudgetData, BudgetType, Cadence, Category,
-	CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CategoryTemplates,
-	CoreError, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, Filing,
-	FormatPrefs, Goal, GoalId, ImportSource, IncomeDelta, LoanPaymentPart, LoanPaymentPartId,
-	MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey, ProposalDecision, ProposalId,
-	ProposalSource, ReportCard, ReportCardId, ReportCardKind, Rule, RuleId, Scenario,
-	ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
-	ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction, TransactionId,
-	TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget, WidgetId,
-	WidgetOverride, YearMonth,
+	AiProposalDecision, AssetValuation, BillOccurrence, BillPayment, BudgetCell, BudgetData,
+	BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId,
+	CategoryMeta, CategoryTemplates, CivilDate, CoreError, CustomReportId, CustomReportRow,
+	DashboardPage, DashboardPageId, Filing, FormatPrefs, Goal, GoalId, ImportSource, IncomeDelta,
+	LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey,
+	ProposalDecision, ProposalId, ProposalSource, ReportCard, ReportCardId, ReportCardKind, Rule,
+	RuleId, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule,
+	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction,
+	TransactionId, TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget,
+	WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};
@@ -2198,6 +2198,88 @@ fn read_ai_decisions(
 	})
 }
 
+// ---- bill_occurrences ----
+
+pub(crate) const BILL_OCCURRENCES: Table = Table {
+	name: "bill_occurrences",
+	key: &["bill_id", "date"],
+	columns: &["amount", "paid_from"],
+};
+
+pub(crate) fn put_bill_occurrence(
+	conn: &Connection,
+	row: &BillOccurrence,
+) -> Result<(), CoreError> {
+	if let Some(problem) = row.problem() {
+		return Err(CoreError::Internal(format!(
+			"{} of bill {}: {problem}",
+			row.date, row.bill
+		)));
+	}
+	BILL_OCCURRENCES.upsert(
+		conn,
+		params![
+			row.bill.as_str(),
+			codec::date(row.date),
+			codec::money(row.amount),
+			codec::money(row.paid_from),
+		],
+	)
+}
+
+fn read_bill_occurrences(
+	conn: &Connection,
+	occurrences: &mut BTreeMap<(ScheduleId, CivilDate), BillOccurrence>,
+) -> Result<(), CoreError> {
+	BILL_OCCURRENCES.read(conn, |row| {
+		let occurrence = BillOccurrence {
+			bill: ScheduleId::new(col::<String>(row, 0)?),
+			date: codec::date_of(col(row, 1)?)?,
+			amount: codec::money_of(col(row, 2)?),
+			paid_from: codec::money_of(col(row, 3)?),
+		};
+		if let Some(problem) = occurrence.problem() {
+			return Err(problem.to_owned());
+		}
+		occurrences.insert((occurrence.bill.clone(), occurrence.date), occurrence);
+		Ok(())
+	})
+}
+
+// ---- bill_payments ----
+
+pub(crate) const BILL_PAYMENTS: Table = Table {
+	name: "bill_payments",
+	key: &["transaction_id"],
+	columns: &["bill_id", "date"],
+};
+
+pub(crate) fn put_bill_payment(conn: &Connection, row: &BillPayment) -> Result<(), CoreError> {
+	BILL_PAYMENTS.upsert(
+		conn,
+		params![
+			row.transaction.as_str(),
+			row.bill.as_str(),
+			codec::date(row.date),
+		],
+	)
+}
+
+fn read_bill_payments(
+	conn: &Connection,
+	payments: &mut BTreeMap<TransactionId, BillPayment>,
+) -> Result<(), CoreError> {
+	BILL_PAYMENTS.read(conn, |row| {
+		let payment = BillPayment {
+			transaction: TransactionId::new(col::<String>(row, 0)?),
+			bill: ScheduleId::new(col::<String>(row, 1)?),
+			date: codec::date_of(col(row, 2)?)?,
+		};
+		payments.insert(payment.transaction.clone(), payment);
+		Ok(())
+	})
+}
+
 // ---- the whole budget ----
 
 /// Writes every map of `data` into empty native tables. The caller holds
@@ -2223,6 +2305,8 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		account_meta,
 		transaction_meta,
 		loan_payment_parts,
+		bill_occurrences,
+		bill_payments,
 		tax_tags,
 		settings,
 		schedule_json_paths,
@@ -2284,6 +2368,8 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		settings => |key: &SettingKey, value: &String| SETTINGS.upsert(conn, params![key.id(), value]),
 		schedule_json_paths => |key, paths| put_schedule_json_paths(conn, key, paths),
 		schedule_meta => |key, meta| put_schedule_meta(conn, key, meta),
+		bill_occurrences => |_key, row| put_bill_occurrence(conn, row),
+		bill_payments => |key, row: &BillPayment| { same_key("bill payment", key, &row.transaction)?; put_bill_payment(conn, row) },
 		goals => |key, row: &Goal| { same_key("goal", key, &row.id)?; put_goal(conn, row) },
 		custom_reports => |key, row: &CustomReportRow| { same_key("custom report", key, &row.id)?; put_custom_report(conn, row) },
 		dashboard_pages => |key, row: &DashboardPage| { same_key("dashboard page", key, &row.id)?; put_dashboard_page(conn, row) },
@@ -2329,6 +2415,8 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 		account_meta,
 		transaction_meta,
 		loan_payment_parts,
+		bill_occurrences,
+		bill_payments,
 		tax_tags,
 		settings,
 		schedule_json_paths,
@@ -2374,6 +2462,10 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 	read_settings(conn, settings)?;
 	read_schedule_json_paths(conn, schedule_json_paths)?;
 	read_schedule_meta(conn, schedule_meta)?;
+	if crate::schema::has_bill_tables(conn)? {
+		read_bill_occurrences(conn, bill_occurrences)?;
+		read_bill_payments(conn, bill_payments)?;
+	}
 	read_goals(conn, goals)?;
 	read_custom_reports(conn, custom_reports)?;
 	read_dashboard_pages(conn, dashboard_pages)?;
@@ -2438,6 +2530,8 @@ pub(crate) fn mirrored_tables() -> BTreeMap<&'static str, usize> {
 		&REPORT_CARDS,
 		&AI_PROPOSALS,
 		&AI_PROPOSAL_DECISIONS,
+		&BILL_OCCURRENCES,
+		&BILL_PAYMENTS,
 	]
 	.into_iter()
 	.map(|table| (table.name, table.key.len() + table.columns.len()))

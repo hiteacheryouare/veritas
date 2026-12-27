@@ -7,7 +7,7 @@ use veritas_domain::{
 	AccountIdentity, AccountKind, AccountMeta, BudgetData, Cadence, CategoryEmoji, CivilDate, Goal,
 	GoalId, GoalStatus, ImportSource, IncomeDelta, LoanPart, LoanPaymentPart, LoanPaymentPartId,
 	MigrationApplied, Money, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId,
-	ScheduleId, ScheduleMeta, TransactionMeta, WidgetId, WidgetOverride, YearMonth,
+	ScheduleId, ScheduleMeta, TransactionId, TransactionMeta, WidgetId, WidgetOverride, YearMonth,
 };
 use veritas_domain::{DashboardPageId, ReportCard, ReportCardId, ReportCardKind};
 use veritas_providers::{
@@ -274,6 +274,20 @@ fn add_goal_scenario_and_meta(
 			tombstone: false,
 		},
 	);
+	let part_paid = veritas_domain::BillOccurrence {
+		bill: ScheduleId::new("schedule-1"),
+		date: CivilDate::new(2027, 3, 1).unwrap(),
+		amount: Money::from_minor(-150_000),
+		paid_from: Money::from_minor(-138_750),
+	};
+	data.bill_occurrences
+		.insert((part_paid.bill.clone(), part_paid.date), part_paid);
+	let part = veritas_domain::BillPayment {
+		transaction: TransactionId::new("groceries"),
+		bill: ScheduleId::new("schedule-1"),
+		date: CivilDate::new(2027, 3, 1).unwrap(),
+	};
+	data.bill_payments.insert(part.transaction.clone(), part);
 	data.migration_applied.insert(
 		"goal:groceries".to_owned(),
 		MigrationApplied {

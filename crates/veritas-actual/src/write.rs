@@ -13,8 +13,8 @@ use veritas_domain::{
 	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
 use veritas_domain::{
-	AssetValuation, Filing, FormatPrefs, ReportCard, ReportCardId, SettingKey, ValuationCadence,
-	ValuationId,
+	AssetValuation, BillOccurrence, BillPayment, Filing, FormatPrefs, ReportCard, ReportCardId,
+	SettingKey, ValuationCadence, ValuationId,
 };
 
 use crate::connection::storage;
@@ -281,6 +281,20 @@ fn transaction_meta_columns(row: &TransactionMeta) -> Columns {
 	vec![
 		("adjustment", flag(row.adjustment)),
 		("needs_actual", text(row.needs_actual.as_deref())),
+	]
+}
+
+fn bill_occurrence_columns(row: &BillOccurrence) -> Columns {
+	vec![
+		("amount", Value::Integer(row.amount.minor())),
+		("paid_from", Value::Integer(row.paid_from.minor())),
+	]
+}
+
+fn bill_payment_columns(row: &BillPayment) -> Columns {
+	vec![
+		("schedule_id", owned(row.bill.as_str())),
+		("date", date(Some(row.date))),
 	]
 }
 
@@ -1011,6 +1025,55 @@ impl<'conn> Writer<'conn> {
 			)
 			.map(|_| ())
 			.map_err(storage)
+	}
+
+	pub fn put_bill_occurrence(
+		&mut self,
+		(bill, day): &(ScheduleId, CivilDate),
+		before: Option<&BillOccurrence>,
+		after: Option<&BillOccurrence>,
+	) -> Result<(), CoreError> {
+		const TABLE: &str = "veritas_bill_occurrence";
+		let key = [
+			("schedule_id", owned(bill.as_str())),
+			("date", date(Some(*day))),
+		];
+		match (before, after) {
+			(None, None) => Ok(()),
+			(Some(_), None) => self
+				.tx
+				.execute(
+					"DELETE FROM veritas_bill_occurrence WHERE schedule_id = ?1 AND date = ?2",
+					[&key[0].1, &key[1].1],
+				)
+				.map(|_| ())
+				.map_err(storage),
+			(None, Some(after)) => {
+				self.insert(TABLE, &key, &bill_occurrence_columns(after), Nulls::Write)
+			}
+			(Some(before), Some(after)) => self.update(
+				TABLE,
+				&key,
+				&bill_occurrence_columns(before),
+				&bill_occurrence_columns(after),
+			),
+		}
+	}
+
+	pub fn put_bill_payment(
+		&mut self,
+		transaction: &TransactionId,
+		before: Option<&BillPayment>,
+		after: Option<&BillPayment>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_bill_payment",
+			"transaction_id",
+			transaction.as_str(),
+			before,
+			after,
+			bill_payment_columns,
+		)
 	}
 
 	pub fn put_loan_payment_part(

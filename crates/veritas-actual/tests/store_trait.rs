@@ -284,11 +284,13 @@ fn variant(change: &Change) -> &'static str {
 		Change::AiProposal(_) => "AiProposal",
 		Change::AiDecision(_) => "AiDecision",
 		Change::ReportCard(_) => "ReportCard",
+		Change::BillOccurrence(_) => "BillOccurrence",
+		Change::BillPayment(_) => "BillPayment",
 		Change::Format(_) => "Format",
 	}
 }
 
-const EVERY_VARIANT: [&str; 39] = [
+const EVERY_VARIANT: [&str; 41] = [
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -327,6 +329,8 @@ const EVERY_VARIANT: [&str; 39] = [
 	"AiProposal",
 	"AiDecision",
 	"ReportCard",
+	"BillOccurrence",
+	"BillPayment",
 	"Format",
 ];
 
@@ -680,6 +684,23 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				tombstone: false,
 			}),
 		}),
+		Row::BillOccurrence(
+			veritas_domain::BillOccurrence {
+				bill: ScheduleId::new("v-bill"),
+				date: CivilDate::new(2026, 1, 5).unwrap(),
+				amount: Money::from_minor(-150_000),
+				paid_from: Money::from_minor(-138_750),
+			}
+			.into(),
+		),
+		Row::BillPayment(
+			veritas_domain::BillPayment {
+				transaction: transaction.id.clone(),
+				bill: ScheduleId::new("v-bill"),
+				date: CivilDate::new(2026, 1, 5).unwrap(),
+			}
+			.into(),
+		),
 		Row::MigrationApplied(veritas_domain::MigrationAppliedRow {
 			key: "kind:v-category".to_owned(),
 			value: Some(veritas_domain::MigrationApplied {
@@ -991,6 +1012,21 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				value: row.value.map(|value| veritas_domain::ReportCard {
 					period: None,
 					tombstone: true,
+					..value
+				}),
+				..row
+			}),
+			Row::BillOccurrence(row) => Row::BillOccurrence(veritas_domain::BillOccurrenceRow {
+				value: row.value.map(|value| veritas_domain::BillOccurrence {
+					amount: Money::from_minor(-90_000),
+					paid_from: Money::from_minor(-90_000),
+					..value
+				}),
+				..row
+			}),
+			Row::BillPayment(row) => Row::BillPayment(veritas_domain::BillPaymentRow {
+				value: row.value.map(|value| veritas_domain::BillPayment {
+					date: CivilDate::new(2026, 2, 5).unwrap(),
 					..value
 				}),
 				..row

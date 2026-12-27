@@ -30,6 +30,22 @@ pub(crate) const MIGRATIONS: [(i64, &str); 9] = [
 
 pub const LATEST_SCHEMA: i64 = 9;
 
+/// Schema 12, waiting for 10 and 11 to reach dev. The `bill-tables` feature
+/// makes its tables without listing the version in a file, for the tests.
+const BILL_TABLES_SQL: &str = include_str!("schema/v12.sql");
+
+/// Whether this build's files hold `bill_occurrences` and `bill_payments`.
+pub const HAS_BILL_TABLES: bool = cfg!(feature = "bill-tables");
+
+pub(crate) fn has_bill_tables(conn: &Connection) -> Result<bool, CoreError> {
+	conn.query_row(
+		"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bill_payments')",
+		[],
+		|row| row.get(0),
+	)
+	.map_err(storage)
+}
+
 const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,
 	applied_at INTEGER NOT NULL
@@ -112,6 +128,9 @@ fn migrate_through(
 			(version, now_ms),
 		)
 		.map_err(storage)?;
+	}
+	if HAS_BILL_TABLES {
+		tx.execute_batch(BILL_TABLES_SQL).map_err(storage)?;
 	}
 	tx.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}"))
 		.map_err(storage)?;

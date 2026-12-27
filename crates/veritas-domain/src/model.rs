@@ -541,6 +541,10 @@ pub struct BudgetData {
 	pub asset_valuations: BTreeMap<ValuationId, crate::AssetValuation>,
 	/// D93: Veritas's own dashboard cards, once someone has changed them.
 	pub report_cards: BTreeMap<ReportCardId, crate::ReportCard>,
+	/// The dates of bills with figures of their own (LN-5).
+	pub bill_occurrences: BTreeMap<(ScheduleId, CivilDate), crate::BillOccurrence>,
+	/// The date each payment of a bill pays (LN-5).
+	pub bill_payments: BTreeMap<TransactionId, crate::BillPayment>,
 	/// The rows of `transactions` derived from valuations (VAL-3), by the
 	/// valuation each comes from. Empty in the native store's form, which
 	/// holds no derived row; filled once they are materialized.
@@ -590,6 +594,8 @@ impl BudgetData {
 			ai_decisions: BTreeMap::new(),
 			asset_valuations: BTreeMap::new(),
 			report_cards: BTreeMap::new(),
+			bill_occurrences: BTreeMap::new(),
+			bill_payments: BTreeMap::new(),
 			value_updates: BTreeMap::new(),
 		}
 	}

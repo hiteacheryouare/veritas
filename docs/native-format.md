@@ -221,6 +221,27 @@ The values a person states for an asset (D88, `docs/finance/valuations.md`). The
 
 `transaction_id` (TEXT, key), `adjustment`, `needs_actual` (why a row may need a look in Actual).
 
+### `bill_occurrences`
+
+One date of a bill or paycheck with figures of its own (docs/finance/loans.md LN-5). A date with no row follows its bill.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `bill_id` | TEXT, key | |
+| `date` | INTEGER, key | The date the bill is due |
+| `amount` | INTEGER | Signed as the bill's amount is |
+| `paid_from` | INTEGER | The least that pays the date in full, never past `amount` |
+
+### `bill_payments`
+
+Which date of which bill a transaction pays. How much it pays is the transaction's own amount.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `transaction_id` | TEXT, key | |
+| `bill_id` | TEXT | |
+| `date` | INTEGER | The date it pays |
+
 ### `loan_payment_parts`
 
 `id` (TEXT, key), `payment_id` (the split), `line_id` (its expense child), `part` (`interest`, `escrow` or `fees`), `tombstone`.

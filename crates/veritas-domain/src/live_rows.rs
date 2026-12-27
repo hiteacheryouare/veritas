@@ -27,8 +27,8 @@ pub struct LiveRows<'a> {
 	budget: &'a BudgetData,
 	accounts: Vec<&'a Account>,
 	rows: Vec<LiveRow<'a>>,
-	/// The rows linked to a schedule, deleted ones left out and split parents
-	/// kept.
+	/// The rows linked to a schedule or recorded as paying one, deleted ones
+	/// left out and split parents kept.
 	linked: Vec<&'a Transaction>,
 	bounds: Option<(NaiveDate, NaiveDate)>,
 }
@@ -52,7 +52,8 @@ impl<'a> LiveRows<'a> {
 			}
 			any = true;
 			let date = transaction.date.naive();
-			if transaction.schedule.is_some() {
+			if transaction.schedule.is_some() || budget.bill_payments.contains_key(&transaction.id)
+			{
 				linked.push(transaction);
 			}
 			match &transaction.split {

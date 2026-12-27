@@ -15,7 +15,9 @@ use veritas_domain::{
 	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag, TagId, Transaction, TransactionId,
 	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
-use veritas_domain::{AssetValuation, ValuationCadence, ValuationId, ValuationSource};
+use veritas_domain::{
+	AssetValuation, BillOccurrence, BillPayment, ValuationCadence, ValuationId, ValuationSource,
+};
 use veritas_domain::{ReportCard, ReportCardId, ReportCardKind};
 
 use crate::cells::{
@@ -986,6 +988,48 @@ fn load_veritas_tables(
 					tombstone: flag(at(row, 4)?),
 				};
 				data.loan_payment_parts.insert(part.id.clone(), part);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_bill_occurrence")? {
+		each_row(
+			conn,
+			"veritas_bill_occurrence",
+			"SELECT schedule_id, date, amount, paid_from FROM veritas_bill_occurrence",
+			skipped,
+			|row| {
+				let occurrence = BillOccurrence {
+					bill: ScheduleId::new(id(row, 0)?),
+					date: date(at(row, 1)?)?.ok_or("a date is missing")?,
+					amount: money(at(row, 2)?)?.ok_or("an amount is missing")?,
+					paid_from: money(at(row, 3)?)?.ok_or("an amount is missing")?,
+				};
+				if let Some(problem) = occurrence.problem() {
+					return Err(problem);
+				}
+				data.bill_occurrences
+					.insert((occurrence.bill.clone(), occurrence.date), occurrence);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_bill_payment")? {
+		each_row(
+			conn,
+			"veritas_bill_payment",
+			"SELECT transaction_id, schedule_id, date FROM veritas_bill_payment",
+			skipped,
+			|row| {
+				let payment = BillPayment {
+					transaction: TransactionId::new(id(row, 0)?),
+					bill: ScheduleId::new(id(row, 1)?),
+					date: date(at(row, 2)?)?.ok_or("a date is missing")?,
+				};
+				data.bill_payments
+					.insert(payment.transaction.clone(), payment);
 				Ok(())
 			},
 		)?;

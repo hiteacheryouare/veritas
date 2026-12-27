@@ -508,6 +508,20 @@ pub fn every_map() -> BudgetData {
 			tombstone: false,
 		},
 	);
+	let part_paid = veritas_domain::BillOccurrence {
+		bill: ScheduleId::new("sched-1"),
+		date: date(2027, 3, 1),
+		amount: Money::from_minor(-150_000),
+		paid_from: Money::from_minor(-138_750),
+	};
+	data.bill_occurrences
+		.insert((part_paid.bill.clone(), part_paid.date), part_paid);
+	let part = veritas_domain::BillPayment {
+		transaction: TransactionId::new("tx-parent"),
+		bill: ScheduleId::new("sched-1"),
+		date: date(2027, 3, 1),
+	};
+	data.bill_payments.insert(part.transaction.clone(), part);
 	data.migration_applied.insert(
 		"goal:cat-1".to_owned(),
 		MigrationApplied {

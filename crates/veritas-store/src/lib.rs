@@ -20,7 +20,7 @@ pub use document::{
 	write_document,
 };
 pub use rows::{DateWriteKind, ScheduleDateWrite};
-pub use schema::{APPLICATION_ID, LATEST_SCHEMA};
+pub use schema::{APPLICATION_ID, HAS_BILL_TABLES, LATEST_SCHEMA};
 pub use working_copy::{NativeTransaction, OriginFile, WorkingCopy};
 
 /// Whether Veritas may write a budget. A read-only budget is opened without

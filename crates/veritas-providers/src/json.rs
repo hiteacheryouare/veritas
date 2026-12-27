@@ -15,8 +15,8 @@ use veritas_domain::{
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride,
 };
 use veritas_domain::{
-	AssetValuation, Filing, FormatPrefs, Money, ReportCard, ReportCardKind, ValuationCadence,
-	ValuationSource,
+	AssetValuation, BillOccurrence, BillPayment, Filing, FormatPrefs, Money, ReportCard,
+	ReportCardKind, ValuationCadence, ValuationSource,
 };
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
@@ -227,6 +227,38 @@ wire_struct!(TransactionMeta {
 	adjustment,
 	needs_actual
 });
+wire_struct!(BillPayment {
+	transaction,
+	bill,
+	date
+});
+
+impl Wire for BillOccurrence {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("bill", self.bill.put()?),
+			("date", self.date.put()?),
+			("amount", self.amount.put()?),
+			("paid_from", self.paid_from.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(o, &["bill", "date", "amount", "paid_from"], path)?;
+		let occurrence = BillOccurrence {
+			bill: field(o, "bill", path)?,
+			date: field(o, "date", path)?,
+			amount: field(o, "amount", path)?,
+			paid_from: field(o, "paid_from", path)?,
+		};
+		match occurrence.problem() {
+			Some(problem) => Err(ImportError::Malformed(format!("{path}: {problem}."))),
+			None => Ok(occurrence),
+		}
+	}
+}
+
 wire_struct!(LoanPaymentPart {
 	id,
 	payment,
@@ -791,6 +823,8 @@ fn budget_put(data: &BudgetData) -> Put {
 		import_sources,
 		asset_valuations,
 		report_cards,
+		bill_occurrences,
+		bill_payments,
 		value_updates,
 		// The inbox is the person's working queue, not budget data: export-1 leaves it out.
 		ai_proposals: _,
@@ -866,6 +900,8 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("import_sources", keyed_put(import_sources, "transaction")?);
 	add("asset_valuations", values_put(asset_valuations.values())?);
 	add("report_cards", values_put(report_cards.values())?);
+	add("bill_occurrences", values_put(bill_occurrences.values())?);
+	add("bill_payments", values_put(bill_payments.values())?);
 	Ok(Value::Object(out))
 }
 
@@ -908,6 +944,8 @@ const BUDGET_KEYS: &[&str] = &[
 	"import_sources",
 	"asset_valuations",
 	"report_cards",
+	"bill_occurrences",
+	"bill_payments",
 ];
 
 fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
@@ -1052,6 +1090,22 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 		},
 		report_cards: match o.get("report_cards") {
 			Some(rows) => values_get(rows, |r: &ReportCard| r.id.clone(), &here("report_cards"))?,
+			None => BTreeMap::new(),
+		},
+		bill_occurrences: match o.get("bill_occurrences") {
+			Some(rows) => values_get(
+				rows,
+				|r: &BillOccurrence| (r.bill.clone(), r.date),
+				&here("bill_occurrences"),
+			)?,
+			None => BTreeMap::new(),
+		},
+		bill_payments: match o.get("bill_payments") {
+			Some(rows) => values_get(
+				rows,
+				|r: &BillPayment| r.transaction.clone(),
+				&here("bill_payments"),
+			)?,
 			None => BTreeMap::new(),
 		},
 		value_updates: BTreeMap::new(),

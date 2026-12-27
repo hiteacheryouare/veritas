@@ -178,6 +178,8 @@ fn describe(entity: &EntityRef) -> String {
 		EntityRef::CategoryMeta(id) => format!("the Veritas details of category {id}"),
 		EntityRef::AccountMeta(id) => format!("the Veritas details of account {id}"),
 		EntityRef::TransactionMeta(id) => format!("the Veritas details of transaction {id}"),
+		EntityRef::BillOccurrence(bill, date) => format!("{date} of bill {bill}"),
+		EntityRef::BillPayment(id) => format!("the bill payment of transaction {id}"),
 		EntityRef::LoanPaymentPart(id) => format!("loan payment part {id}"),
 		EntityRef::TaxTag(tag) => format!("the tax bucket of tag {tag}"),
 		EntityRef::Setting(key) => format!("setting {}", key.id()),
