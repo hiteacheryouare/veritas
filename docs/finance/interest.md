@@ -1,6 +1,6 @@
 # Interest rates and automatic balances (issue #293)
 
-Status: draft for issue #293. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n), debt.md (DEBT-n), forecasting.md (FC-n), valuations.md (VAL-n), bills.md (BL-n), tax-buckets.md (TAX-n), import-export.md (IMP-n), ynab-import-export.md (XL-n) and report-cards.md (RC-n, on `ws/reports-r4`). Amounts are integer cents. Examples are made up. Sentences in quotes that a person would read are drafts for the content writer.
+Status: draft for issue #293, revised 2026-12-27 after an independent review. Question 1 in INT-15 is with Ryan; INT-17 holds everything its other answer changes. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n), debt.md (DEBT-n), forecasting.md (FC-n), valuations.md (VAL-n), bills.md (BL-n), tax-buckets.md (TAX-n), import-export.md (IMP-n), ynab-import-export.md (XL-n) and report-cards.md (RC-n, on `ws/reports-r4`). Amounts are integer cents. Examples are made up. Sentences in quotes that a person would read are drafts for the content writer.
 
 Decided by Ryan on 2026-12-26:
 
@@ -12,17 +12,18 @@ Decided by Ryan on 2026-12-26:
 
 | Term | Meaning |
 |---|---|
-| Tracked account | An account with interest settings (INT-11) and at least one rate. It is a **savings account** or a **loan**. |
+| Tracked account | An account with interest settings (INT-11) and at least one rate. It is a **savings account** or a **loan**, told apart by ST-9.1's placement. Turning tracking on stores the account's kind (Asset or Liability), so a changing balance cannot flip it (as VAL-2.1). |
 | Savings account | An open account that ST-9.1 places as an asset, on or off budget, with no valuations (VAL) and ST-11 type other than `credit` or `loan`. |
 | Loan | An off-budget account that RC-6.10 places as a loan. An on-budget loan is refused, with Move Off Budget offered (RC-3.1). |
 | Rate entry | `(account, effective_from, rate_e8, basis)`. |
 | `rate_e8` | The annual rate as a fraction times 100,000,000. 4.625% is 4625000. One basis point is 10000. |
 | `basis` | `nominal` (the interest rate, what banks call the interest rate or APR on a deposit) or `apy`. |
-| Interest day | The day of the month the lender or bank books interest, 1 to 31. 31, or a day the month lacks, means the month's last day. |
+| Interest day | The day of the month the lender or bank books interest (for a loan paid monthly, its due day), 1 to 31. 31, or a day the month lacks, means the month's last day. |
 | Period | The days from the day after one interest day through the next interest day, both ends included. |
 | Interest entry | A real transaction that books a period's interest. |
 | Waiting entry | A period that has ended and that the person has not yet confirmed or rejected. It is not a transaction and is in no figure. |
 | Unpaid interest | For a loan whose interest is paid by its payments: interest that has built up and that no payment has covered. It is an estimate and is never stored as money. |
+| Uncovered added interest | Interest added to a loan's balance, less the principal paid since, floored at 0. |
 | Owed today | Loan balance owed plus unpaid interest. An estimate. |
 
 Not tracked in this version: credit cards, valued accounts, tiered rates, minimum-balance rules, deferred-interest promotions (INT-4.9), precomputed-interest loans and negative rates.
@@ -31,7 +32,7 @@ Not tracked in this version: credit cards, valued accounts, tiered rates, minimu
 
 - **INT-2.1 Entry.** A person types a percentage with up to 5 decimals, from 0 to 100. It is stored exactly as `rate_e8`, with its basis. Negative values and more decimals are refused.
 - **INT-2.2 A basis point is not fine enough.** Mortgage rates move in eighths of a percent. At 4.625% on 30000000, one month is 30000000 x 4625000 / 1200000000 = **115625**. Stored as 462 basis points it is 115500, and as 463 it is 115750. Both are wrong by 125 every month.
-- **INT-2.3 The old field.** `loan_rate_bps = n` becomes the first entry: `rate_e8 = n x 10000`, `basis = nominal`, `effective_from` empty. An empty date means "from the beginning" and only one entry per account may have it. Example: 625 becomes 6250000. DEBT-4 and FC-2 read the history, not the old field.
+- **INT-2.3 The old field.** `loan_rate_bps = n` becomes the first entry: `rate_e8 = n x 10000`, `basis = nominal`, `effective_from` empty. An empty date means "from the beginning" and only one entry per account may have it. The account's kind is set to Liability if unset. A rate entry is **not** a loan detail for ST-9.1 rule 2, or every savings account with a rate would turn into a debt. Example: 625 becomes 6250000. DEBT-4 and FC-2 read the history, not the old field.
 - **INT-2.4 Which rate a day uses.** The entry with the latest `effective_from` on or before that day. The effective day itself earns at the new rate. A day before the first dated entry, with no undated entry, has no rate. It accrues nothing and the screen says so. No rate is not 0%.
 - **INT-2.5 Two on one day.** One entry per account per date. A second one replaces the first, as one undo step (as VAL-2.4).
 - **INT-2.6 Past and future dates.** Both are allowed. A future entry applies when its date arrives. A past entry changes estimates, waiting entries and unbooked periods at once. It never changes a booked entry (INT-6.6).
@@ -90,8 +91,14 @@ Each loan books interest in **exactly one** of two places at any date. This is w
 | **In payments** (default) | The person pays the loan and splits each payment | The interest part of the split, an `expense`, when paid (DEBT-2.6) | No interest row in the loan account, ever |
 | **On the balance** | Nobody is paying (deferment, forbearance), or payments are recorded as one whole transfer | An interest row in the loan account on interest day | The row, asked or automatic |
 
-- **INT-4.1a** The home is dated (`on_balance_from`, `on_balance_until`). For payments dated inside an on-balance span, the payment flow and FC-2 set interest to 0, so principal is `total - escrow - fees`. Rows outside the span are never added by us. Switching to the balance, the first row covers from the last payment date and includes any carried interest. Switching back, a last row dated `on_balance_until` covers the part period, and payments' interest builds from the next day.
-- **INT-4.1b** Typing or importing an interest part for a payment inside the span, or an interest row in the loan account outside it, is warned: "This loan's interest is already counted another way." Nothing is blocked.
+- **INT-4.1a** A loan can be on the balance more than once, so it has a list of **spans** `(from, until)`, which never overlap. `until` may be empty. Both ends are included. `from` is the first day whose interest is added.
+  - A payment dated inside a span has interest 0 in the payment flow and in FC-2, so principal is `total - escrow - fees`. Rows outside a span are never added by us.
+  - Unpaid interest built before `from` is added with the span's first row, and nothing is carried out of a span: carried is 0 when it ends.
+  - A span may not start on or before the date of a payment that has an interest part, or that interest would count twice. We refuse and offer the next day.
+  - A part period (the first or last of a span) under `monthly` is `round_half_up(base x rate x days covered / (12 x days in the period))`. On 30000000 at 4.625%, Jan 16 to 31 is 16 of 31 days: **59677**. Under the daily methods it is just the days.
+  - Ending a span adds a last row dated `until`, and payments' interest builds from the next day.
+- **INT-4.1b** Typing or importing an interest part for a payment inside a span, or an interest row in the loan account outside one, is warned: "This loan's interest is already counted another way." Nothing is blocked.
+- **INT-4.1e Added interest is never charged again.** A lender's statement shows the first payments after a deferment as all interest, because it has not yet counted them. We already have. While uncovered added interest is above 0, the payment flow pre-fills **and suggests as the most** the interest that built since the span ended. Above it, saving needs a confirm that names the overlap: "$X of this was already counted when it was added. Put it under principal." Example: INT-10.6's student loan has 13181 added and builds 3128 by Mar 15. A 10000 payment is interest 3128, principal **6872**. Typed the lender's way (interest 10000) it would count 6872 as a cost twice and the balance would not fall.
 - **INT-4.1c** When a loan in payments gets no payment for 90 days, we ask once: "Not paying this loan right now? We can add its interest to the balance." We never switch by ourselves (question 3, INT-15).
 - **INT-4.1d** A payment recorded as one whole transfer on a loan in payments takes the whole amount off the balance, which is too much. We offer to split it. We never split it ourselves. This includes bills that post on their own.
 
@@ -102,17 +109,26 @@ Each loan books interest in **exactly one** of two places at any date. This is w
 | Method | Interest |
 |---|---|
 | `monthly` (most mortgages) | Each payment carries `round_half_up(base x rate_e8 / 1200000000)` (DEBT-4 with the finer rate) |
-| `daily_simple` (auto and student loans) | Each day adds `base x rate / days in year` |
+| `daily_simple` (auto and student loans; `daily_365` or `daily_36525`) | Each day adds `base x rate / days in year` |
 
-For `daily_simple` a payment on day `P` covers the days from the previous payment date `P0`, included, to `P`, excluded: `P - P0` days. A servicer states it the same way, as principal times a daily factor times days since the last payment ([studentaid.gov](https://studentaid.gov/understand-aid/types/loans/interest-rates)). Day counts differ: CFPB describes [daily or monthly simple interest](https://www.consumerfinance.gov/ask-cfpb/whats-the-difference-between-a-simple-interest-rate-and-precomputed-interest-on-an-auto-loan-en-841/), [Chase](https://www.chase.com/content/dam/chase-ux/documents/business/autoloan-simple-interest.pdf) and others divide by 365, and [Edfinancial](https://edfinancial.studentaid.gov/payments-interest-and-fees) divides by 365.25. A regular mortgage payment carries 30 days' interest on the unpaid balance ([Fannie Mae F-1-09](https://guide-servicing.fanniemae.com/svc/f-1-09/processing-mortgage-loan-payments-and-payoffs)).
+For `daily_simple` a payment on day `P` covers the days from the previous payment date `P0`, included, to `P`, excluded: `P - P0` days. Federal student aid states it as principal times a daily factor times days since the last payment ([studentaid.gov](https://studentaid.gov/understand-aid/types/loans/interest-rates); seen only in a search excerpt, as the page did not load). CFPB says simple interest on an auto loan is charged [daily or monthly](https://www.consumerfinance.gov/ask-cfpb/whats-the-difference-between-a-simple-interest-rate-and-precomputed-interest-on-an-auto-loan-en-841/). Day counts differ: we default to 365, and [Edfinancial](https://edfinancial.studentaid.gov/payments-interest-and-fees) divides by 365.25. A regular mortgage payment carries 30 days' interest on the unpaid balance ([Fannie Mae F-1-09](https://guide-servicing.fanniemae.com/svc/f-1-09/processing-mortgage-loan-payments-and-payoffs)).
 
-With tracking on, the payment flow **pre-fills** interest (unpaid carried plus the new days, or the month's figure), marked "estimate", and principal is the remainder (DEBT-2.1). The person's number wins. This replaces DEBT-3's "last payment's interest" and DEBT-4's "never pre-filled" for tracked loans only.
+With tracking on, the payment flow **pre-fills** interest, marked "estimate", and principal is the remainder (DEBT-2.1). The person's number wins. This replaces DEBT-3's "last payment's interest" and DEBT-4's "never pre-filled" for tracked loans only. An interest part saved exactly as pre-filled remembers that figure (`computed`, INT-11) and is tagged estimate until the payment is cleared (INT-3.3).
 
-A payment covers interest first, then escrow, fees and principal (DEBT-2.1a, and Edfinancial's order for student loans). Interest not covered is **carried**, without interest on it: `carried = max(0, carried + interest built - interest paid)`. A payment with no identified interest part is assumed to have cleared it.
+A payment covers interest first, then escrow, fees and principal (DEBT-2.1a). What is **carried** depends on the method. No interest is charged on carried interest.
+
+- **`daily_simple`.** A payment that puts anything to principal leaves carried at 0, whatever interest figure the lender used. Otherwise `carried = max(0, carried + interest built - interest paid)`.
+- **`monthly`.** One **installment** falls due on each interest day after `accrue_from`: `round_half_up(base x rate_e8 / 1200000000)`, on that day's base and rate. A payment settles the oldest unsettled installment due no later than 31 days after it, if it puts anything to principal, or once the interest paid by payments without principal reaches the installment. A settled installment owes nothing more, whatever the lender's figure was. Carried is the unsettled installments already due. The pre-fill is the oldest unsettled installment, or else the next one.
+
+A payment with no identified interest part counts as having put money to principal. A rate entered in the past changes only interest that is not yet settled.
 
 ### INT-4.3 Owed today
 
-For a loan in payments, under both methods, `unpaid = carried + round_half_up(base x rate x days since the last payment / days in year)`. For a loan on the balance it is the same without `carried`, counting days since its last interest row. `owed today = balance owed + unpaid`. With no payment yet, days count from `accrue_from`, and `carried` starts at the figure the person typed from a statement, or 0.
+- `daily_simple`: `unpaid = carried + round_half_up(base x rate x days since the last payment / days in year)`.
+- `monthly`: `unpaid = carried + round_half_up(base x rate x days / 365)`, counting days from the later of the last due date and the due date of the last settled installment, and 0 if that is still ahead.
+- On the balance: the same daily figure, counting days since the last interest row, with nothing carried.
+
+`owed today = balance owed + unpaid`. With no payment yet, days count from `accrue_from`, and carried starts at `unpaid_at_start` if the person typed one from a statement, else 0.
 
 It is shown beside the balance as "About $X owed today, interest included (estimate)". It is in no total (INT-10).
 
@@ -124,7 +140,7 @@ Extra principal (auto loan below): a payment of 145000 on Feb 10 is interest 123
 
 ### INT-4.5 Daily simple auto loan, late, missed and short payments
 
-Owed 2000000, rate 7250000, days of 365, payment 45000, last paid 2027-01-10. All dates 2027.
+Owed 2000000, rate 7250000, `daily_365`, payment 45000, last paid 2027-01-10. All dates 2027.
 
 | Case | Interest | Principal | Owed after |
 |---|---|---|---|
@@ -137,16 +153,14 @@ Owed 2000000, rate 7250000, days of 365, payment 45000, last paid 2027-01-10. Al
 
 A late fee is its own `fees` part. A missed payment adds no row: the balance stays 2000000 and "owed today" keeps growing.
 
-For a `monthly` mortgage, two missed installments are each one month's interest on the unchanged balance: 2 x 115625 = **231250** when both are paid.
+For a `monthly` mortgage due on the 1st, January paid: on Mar 1 with February missed, carried is 2 x 115625 = **231250**. One payment that day settles February and leaves **115625** owed. If the lender's February figure was 115600, nothing of February is left over.
 
 ### INT-4.6 Deferment, simple and capitalized
 
 A loan on the balance takes a row each interest day. Its `compounding` is one of:
 
-- **simple**: the base leaves out added interest that no payment has covered yet. An optional `capitalizes_on` date ends that: from that day the base includes it. Capitalization writes no row, because the balance already holds the interest. It changes only what later interest is worked out on.
+- **simple**: the base leaves out uncovered added interest. A span may have one `capitalizes_on` date: from that day the base includes the added interest **dated before it**. Interest added after that date stays simple. Capitalization writes no row, because the balance already holds the interest.
 - **capitalizing**: the base includes added interest at once.
-
-Payments made later cover uncapitalized added interest before principal, for the base only. They are still principal transfers in the books.
 
 Student loan: owed 1200000, rate 6800000, days of 365.25, simple, deferred Jan 1 to Jun 30 2027, capitalizes Jul 1.
 
@@ -159,13 +173,15 @@ Student loan: owed 1200000, rate 6800000, days of 365.25, simple, deferred Jan 1
 | May 31 | 31 | -6926 | 33735 |
 | Jun 30 | 30 | -6702 | 40437 |
 
-Owed on Jun 30 is **1240437**. July builds 7159 on the capitalized balance, against 6926 had it not capitalized. Unpaid interest on unsubsidized federal loans may capitalize at the end of a deferment ([Edfinancial](https://edfinancial.studentaid.gov/payments-interest-and-fees)). We never assume it does: the person sets the date from their servicer. A subsidized period is a 0% rate entry.
+Owed on Jun 30 is **1240437**. July builds 7159 on the capitalized balance, against 6926 had it not capitalized. Had the deferment run on, August would again build **7159**, because July's row is not capitalized (compounding would give 7200). Unpaid interest on unsubsidized federal loans may capitalize at the end of a deferment ([Edfinancial](https://edfinancial.studentaid.gov/payments-interest-and-fees)). We never assume it does: the person sets the date from their servicer. A subsidized period is a 0% rate entry.
+
+Later payments cover added interest first, for the base. In the books they are principal.
 
 If the loan leaves deferment on Jul 1 and goes back to "in payments", the July payment's interest part covers July only. The rest of the payment is principal and pays down the 40437 already added, as `debt_principal`. That 40437 is **not** booked as interest again.
 
 ### INT-4.7 Payments recorded as whole transfers
 
-The auto loan of INT-4.5 on the balance, interest day the 10th: the transfer of 45000 takes owed to 1955000, and the interest row of 12315 takes it to **1967315**. The balance matches the split exactly. The difference is only where the interest shows: here it is beside Net Profit (INT-10.3), not in spending, and debt paydown reads 45000 (RC-6.6). Splitting is the better record and the screen says so once.
+The auto loan of INT-4.5 on the balance, interest day the 10th: the transfer of 45000 takes owed to 1955000, and the interest row for Jan 11 to Feb 10 is **12306** (30 days on 2000000 and 1 on 1955000) and takes it to **1967306**. That is 9 below the split, because the payment's own day earns on the lower balance and falls inside this row's days. The other difference is where the interest shows: here it is beside Net Profit (INT-10.3), not in spending, and debt paydown reads 45000 though the debt fell 32694 (RC-6.6). Splitting is the better record and the screen says so once.
 
 ### INT-4.8 A promotion at 0%
 
@@ -178,12 +194,12 @@ A "no interest if paid in full" offer can charge interest back to the purchase d
 ## INT-5 Savings
 
 - **INT-5.1 Daily balance.** Each day earns on its end-of-day balance, counting rows dated that day. So money earns from the day it arrives and not on the day it leaves. A balance of 0 or less earns nothing that day. Regulation DD requires interest on the full principal each day, by the daily balance or average daily balance method, at no less than 1/365 of the rate ([12 CFR 1030.7](https://www.law.cornell.edu/cfr/text/12/1030.7)).
-- **INT-5.2 Compounding.** `daily`: each day earns on the balance plus interest built so far in the period. `when_paid`: each day earns on the balance only. With `when_paid`, daily balance and average daily balance give the same result, because the average times the days is the sum of the days. So there is no balance-method setting.
-- **INT-5.3 Paid.** Monthly, quarterly or yearly, on the interest day. The default is monthly on the last day, with daily compounding, which is what [Ally](https://www.ally.com/content/dam/pdf/bank/ally-bank-deposit-agreement.pdf) and [Marcus](https://www.marcus.com/content/dam/marcus/us/en/pdfs/Marcus_Deposit_Account_Agreement.pdf) describe.
-- **INT-5.4 Day count.** `365` (default, leap day included, as Ally), `actual` (366 in a leap year, as Marcus, and allowed by 12 CFR 1030.7) or `365.25`.
-- **INT-5.5 Rounding.** The period's total is rounded half up to a cent, once. The fraction is dropped, not carried. Banks differ: Marcus says it carries the fraction into the next month, so we can differ from it by a cent.
-- **INT-5.6 Where a period starts.** `accrue_from` defaults to the day after the most recent interest day before today, so the first entry covers a whole period. Nothing earlier is booked unless the person picks an earlier date.
-- **INT-5.7 Changing the interest day or frequency.** Periods always start the day after the last resolved period, so no day is counted twice or skipped.
+- **INT-5.2 Compounding.** `daily` (the default): each day earns on the balance plus interest built so far in the period. `when_paid`: each day earns on the balance only. We ask only when the person typed an interest rate, where it changes the figure (S-2). With an APY the two agree to the cent over a month, so we use `daily` and don't ask. With `when_paid`, daily balance and average daily balance give the same result, so there is no balance-method setting.
+- **INT-5.3 Paid.** Monthly or quarterly, on the interest day. The default is monthly on the last day. [Ally](https://www.ally.com/content/dam/pdf/bank/ally-bank-deposit-agreement.pdf), for one, compounds daily and credits savings every statement period, so the person sets the day their statement shows.
+- **INT-5.4 Day count.** The daily rate is the rate over 365, on leap day too, as Ally's agreement says. 12 CFR 1030.7 also allows 366 in a leap year. A bank that does pays about 1/366 less than we work out (9 on S-8).
+- **INT-5.5 Rounding.** The period's total is rounded half up to a cent, once. The fraction is dropped, not carried. A bank that carries it can differ from us by a cent.
+- **INT-5.6 Where a period starts.** `accrue_from` is the day after interest was last paid. Setup asks, and offers the most recent interest day before today. A quarterly account's quarters run from it. Nothing earlier is booked unless the person picks an earlier date.
+- **INT-5.7 Changing the interest day or frequency.** Periods tile from the day after the latest recorded `period_end`, or from `accrue_from`. A change retiles only what comes after, so no day is counted twice.
 
 ### INT-5.8 Worked examples
 
@@ -192,14 +208,13 @@ Balance 1000000, APY 4400000 (rate 4306203), daily compounding, 365, paid monthl
 | Case | Period | Interest |
 |---|---|---|
 | S-1 January | Jan 1 to 31 | **3664** |
-| S-2 Same, `when_paid` monthly (rate 4313684) | Jan 1 to 31 | **3664** |
+| S-2 Interest rate 4.40% typed, compounding daily, then `when_paid` | Jan 1 to 31 | **3744**, then **3737** |
 | S-3 February after S-1 was booked (balance 1003664) | 28 days | **3321** |
 | S-4 February after January was rejected | 28 days | **3309** |
 | S-5 Opened empty, 1000000 deposited Jan 15 | 17 earning days | **2008** |
 | S-6 +500000 on Jan 11, -300000 on Jan 21 | Jan 1 to 31 | **4514** |
 | S-7 APY 4.00% (rate 3922282) from Jan 16 | Jan 1 to 31 | **3495** |
-| S-8 February 2028, leap year, day count 365 | 29 days | **3427** |
-| S-9 Same, day count `actual` | 29 days | **3418** |
+| S-8 February 2028, leap year | 29 days | **3427** |
 | S-10 Balance -100 from Jan 11 on | Jan 1 to 31 | **1180** |
 
 ### INT-5.9 How close, and how we say it
@@ -210,14 +225,18 @@ So we measure: each time the bank's figure replaces ours we keep the difference 
 
 ## INT-6 The daily run
 
-- **INT-6.1 When.** With the bills run, on opening the budget. A period is due when today is **after** its interest day, so the day's balance is final. The row is dated the interest day.
-- **INT-6.2 Catching up.** Every due period since the last resolved one, oldest first, so booked interest is in the next period's balance. Waiting entries are worked out as if the earlier ones were accepted and are worked out again when one is rejected or changed.
-- **INT-6.3 Never twice.** One record per `(account, period_end)`. The row and the record are written in one SQLite transaction. A record in any status closes the period.
-- **INT-6.4 Ask or automatic.** Ask is the default. Automatic still asks, rather than books, when the interest day is on or before the account's last reconciled date, so a balanced statement is not unbalanced behind the person's back. After a catch-up we say what was added: "We added interest for 3 months."
-- **INT-6.5 Undo and delete.** Confirming is one undo step, and undoing it removes the row and the record together. Undoing an automatic booking leaves the period **waiting** and it is not booked automatically again. Deleting an interest row marks the period rejected, so it never returns by itself.
+- **INT-6.1 When.** With the bills run, on opening the budget. A period is **due** when it starts on or after `accrue_from`, has no record with status booked or rejected, and today is after its interest day, so the day's balance is final. The row is dated the interest day.
+- **INT-6.2 Oldest first.** Due periods are booked or answered in date order, so earlier interest is in the next period's balance. Only the oldest waiting entry can be confirmed or rejected; "Confirm all" takes them in order. Later ones are worked out as if the earlier were accepted.
+- **INT-6.3 Never twice.** One record per `(account, period_end)`. The row and the record are written in one SQLite transaction. `booked` and `rejected` close a period. `held` means it still waits and is never booked automatically. A period that comes to 0 gets **no record**, so a deposit entered later is still noticed.
+- **INT-6.4 Ask or automatic.** Ask is the default. Switching to automatic leaves entries already waiting as they are; only periods that end after the switch book themselves. Automatic asks, rather than books, when the interest day is on or before the account's last reconciled date. After a catch-up we say what was added: "We added interest for 3 months."
+- **INT-6.5 Reconciling.** Reconciling a tracked account first shows the waiting entries dated on or before the statement date. A waiting entry dated on or before the last reconciled date says so: "You've reconciled past this date. If your balance already matched, this interest may be in it." Otherwise a waiting 3664, a reconcile that writes +3664 and then a confirm would add it twice. This holds for loans too.
 - **INT-6.6 Later edits.** A booked entry is never changed by us. When an earlier transaction or rate changes what a period works out to, the account shows "With what's recorded now, January comes to $34.95. We recorded $36.64." with an Update button, offered only while the row carries the estimate tag. Example: after S-1 is booked, entering 4.00% from Jan 16 (S-7) offers 3495 and changes nothing until pressed.
-- **INT-6.7 Closed and deleted accounts.** Nothing is booked, offered or left waiting (BL-6 rule 11). Before closing, we ask for the bank's final interest as a typed row. History stays.
-- **INT-6.8 Off.** No more bookings or waiting entries. Booked rows stay. Turning it on again starts a new `accrue_from`. The gap is never filled unless the person picks an earlier date.
+- **INT-6.7 Closing and deleting.** Closing a tracked account first resolves every waiting entry, then offers "Add the bank's final interest", which books a row **with a record** for the part period to the close date, so it is in the memo and tax lists like any other. A closed or deleted account books, offers and holds nothing (BL-6 rule 11). History stays.
+- **INT-6.8 Don't double what is already there.** Before booking or offering a period, look in the account, from 3 days before to 7 days after the interest day, for a row of the right sign that no record holds and that is any of: in the account's interest category; has "interest" in its payee or notes, any case ("INTEREST PAID" counts); shares its payee with a row already booked for this account; is linked to a schedule; or is within 50 cents or 10% of our figure. If there is one, never book automatically. The waiting entry shows it and asks "Is this January's interest?" Yes records the period with that row. No adds ours. There is no default. Setup also looks for a schedule that already posts this interest and offers to end it or to leave automatic off.
+- **INT-6.9 Undo and delete.** Undoing a confirm removes the row and the record together. Undoing an automatic booking leaves the record `held`. Deleting an interest row marks the period rejected, so it never returns by itself.
+- **INT-6.10 Off.** No more bookings or waiting entries. Booked rows stay. Turning it on again starts a new `accrue_from`. The gap is never filled unless the person picks an earlier date.
+- **INT-6.11 One or the other.** A tracked account takes no value updates, and an account with valuations cannot be tracked (VAL).
+- **INT-6.12 Moving on or off budget.** Savings moving on budget: the person picks the income category first, and it is set on every interest row in the same undo step. Without it those rows would read as negative spending (CLS-4 row 15). A loan with booked added interest cannot move on budget, where that interest would read as spending: "This loan has added interest. It stays off budget."
 
 ## INT-7 When the bank's own interest line arrives
 
@@ -227,8 +246,8 @@ One period must never hold both our figure and the bank's.
 - **INT-7.2 Possible match.** Same sign and window, none of those signals, and within 50 cents or 10% of our figure. The review asks "Is this the interest?" with no default, and the import waits for an answer.
 - **INT-7.3 Ours is booked and still an estimate.** Default for a sure match: **Use the bank's figure**. The row takes the bank's amount and date and is marked cleared, keeps its category, and stores the import id. No row is added. This differs from IMP-6.5, which keeps the entered amount, because the amount was our estimate and not the person's entry.
 - **INT-7.4 Ours was edited or reconciled.** Link only (IMP-6.6). Nothing changes and the difference is shown.
-- **INT-7.5 Waiting, or not yet due.** The imported row is added and the period is recorded as booked with it. The daily run then has nothing to do.
-- **INT-7.6 Refusal.** Nothing is refused. A second interest line for a resolved period (a bonus, a correction) is added as an ordinary row after the review says one is already there. The same file twice is skipped by id (IMP-6.1).
+- **INT-7.5 Waiting, rejected, or not yet due.** The imported row is added and the period is recorded as booked with it, replacing a rejected record. In an on-budget savings account the import **sets the interest category**, an exception to IMP-3.1. Without it a waiting 3664 met by the bank's +3671 would land uncategorized, as -3671 of spending (CLS-4 row 15), and not 3671 of income.
+- **INT-7.6 Refusal.** Nothing is refused. A second interest line for a booked period (a bonus, a correction) is added as an ordinary row after the review says one is already there. The same file twice is skipped by id (IMP-6.1).
 - **INT-7.7 Loan files.** A loan in payments already takes interest from its payments. An interest row imported into its account defaults to **Leave out**, with "This loan's interest comes from your payments."
 
 Example: we booked 3664 on Jan 31. The bank's file has +3671 on Jan 31, type `INT`. Result: one row of 3671, cleared, and February works out on 1003671.
@@ -237,7 +256,7 @@ Limit: a bank line with an unfamiliar name, imported after we booked, and more t
 
 ## INT-8 The guided estimate
 
-For an account whose rate the person doesn't know.
+For an account whose rate the person doesn't know. For a loan we first suggest looking at the lender's statement, which usually prints it.
 
 ### INT-8.1 Steps
 
@@ -251,7 +270,9 @@ For an account whose rate the person doesn't know.
 
 The interest must be a whole period's: what arrives on Jan 31 covers the month, including days before `d1`. If no interest day falls between, say so: "No interest has been paid yet. Check again after the 31st."
 
-`APY = (1 + interest / average daily balance)^(365 / days) - 1`. A figure rounded to a cent could have been anything within half a cent, so we solve at both ends and offer the shortest number inside that range.
+`APY = (1 + interest / average daily balance)^(365 / days) - 1`. A figure rounded to a cent could have been anything within half a cent, so we solve at both ends.
+
+**Which number we offer** (savings and loans): the one with the fewest decimals inside that range, and of several, the one nearest its middle. Predictions use the number offered, not the unrounded solution.
 
 Example: balance 1000000 all January, interest 3664. The range is APY 4.3996% to 4.4009%. We offer **4.40% APY**.
 
@@ -267,7 +288,7 @@ So we do not guess. We infer the APY, which is the same either way, assume daily
 
 `daily_simple`: `rate = interest x days in year / sum of daily base`. `monthly`: `rate = interest x 12 / base`.
 
-Example: owed 2000000 on Jan 10, 45000 paid Feb 10, owed 1967315. Interest 12315. Daily simple gives 7.25%. Monthly gives 7.389%. **One payment cannot choose.** After a second, shorter month (Mar 10, 28 days) daily simple predicts 10942 and monthly 12114, which is decisive. Until then we offer both with "One more statement will tell these apart."
+Example: owed 2000000 on Jan 10, 45000 paid Feb 10, owed 1967315. Interest 12315. Daily simple gives 7.25% (the unrounded solution, 7.249960%, is inside the range with it). Monthly gives 7.389%. **One payment cannot choose.** After a second, shorter month (Mar 10, 28 days) daily simple predicts 10942 and monthly 12114, which is decisive. Until then we offer both with "One more statement will tell these apart."
 
 ### INT-8.5 Results that make no sense
 
@@ -286,7 +307,7 @@ A savings rate above 15% or a loan rate above 40% is offered with "That's unusua
 
 No floating point anywhere. Sums and products are checked, and an overflow is an error.
 
-- **INT-9.1 Accrual unit.** Interest builds in units of 1/10,000,000,000 of a cent in a 128-bit integer. A day adds `round_half_up(base_units x rate_e8 / (100000000 x 365))` (366 in a leap year under `actual`, and `x 100 / 36525` for 365.25).
+- **INT-9.1 Accrual unit.** Interest builds in units of 1/10,000,000,000 of a cent in a 128-bit integer. A day adds `round_half_up(base_units x rate_e8 / (100000000 x 365))`, or `x 100 / 36525` under `daily_36525`.
 - **INT-9.2 To cents.** A booked period, an "owed today" figure and a payment's interest are each rounded half up to a cent **once**, at the end. Days are never rounded to cents.
 - **INT-9.3 Converting APY.** `rate_e8 = round_half_up(n x (x - 1) x 100000000)`, where `x` is found by bisection on integers in units of 10^-18 as the largest value with `x^n <= 1 + APY`. The powers are by repeated squaring, truncating. The results in INT-2.10 are test values.
 - **INT-9.4 Leftovers.** A period's sub-cent fraction is dropped. It is not owed to anything, so no total has to absorb it. A payment's parts still sum exactly, with principal as the remainder.
@@ -311,7 +332,7 @@ Captions, on screen and in the PDF, for any as-of date, computed to that date:
 
 - "Doesn't include about $X of unpaid interest (estimate, worked out {today})."
 - "Doesn't include about $X of interest waiting for you (estimate, worked out {today})."
-- "Includes $X of interest we worked out and your bank hasn't confirmed (estimate)." for rows still tagged under INT-3.3.
+- "Includes $X of interest we worked out and your bank or lender hasn't confirmed (estimate)." `X` is the sum of the account's rows dated on or before the as-of date that are still tagged under INT-3.3, savings and loans alike.
 
 **Where principal only misleads.** A normally paid loan is out by less than one payment period's interest, which lender statements also show separately. It misleads when a loan is not being paid and has not been marked, after missed payments, and in totals a person reads as "what would it take to be debt free". The smallest honest fix is the caption above, plus INT-4.1c. When a balance sheet has at least one unpaid-interest caption, add under Net worth: "Loan balances don't include unpaid interest." No number is added there.
 
@@ -363,7 +384,7 @@ January: pay +400000, groceries -60000, car payment Jan 10 of 45000 = interest 1
 | Total liabilities | 3174241 |
 | **Net worth** | **-873745** |
 
-The caption's 8206 is 21 days (Jan 10 up to Jan 31) on 1967315.
+The caption's 8206 is 21 days (Jan 10 up to Jan 31) on 1967315. Three more captions say "Includes": SAV $36.64, HYS $18.32, STU $69.26, since no interest row is cleared. The car payments are cleared, so their interest is not tagged.
 
 | Income statement, January | |
 |---|---|
@@ -402,7 +423,8 @@ Debt paydown card: paydown 32685, spending in the same payment 12315, owed on lo
 | Net income | 327886 | **331207** |
 | Equity: -873745 + E1 + 1660 - 6255 | -550454 | -547133 |
 | Cash: 1798664 + E1 - 32886 | 2093664 | 2096985 |
-| SAV caption | "Doesn't include about $33.21 ..." | "Includes $33.21 ..." until cleared |
+| SAV captions | "Includes $36.64" and "Doesn't include about $33.21" | "Includes $69.85" until cleared |
+| HYS, STU captions | "Includes $34.92", "Includes $131.81" | the same |
 
 **Paying off added interest.** Deferment ends Feb 28. On Mar 15 a 20000 payment has interest 3128 (14 days on 1200000, days of 365.25) and principal 16872. STU goes to -1196309. Expenses take 3128. The 16872 is debt paydown and covers the 13181 added earlier, which is not booked again: across the three months the loan cost 13181 (E5d) + 3128 (expense), each once.
 
@@ -430,7 +452,10 @@ Debt paydown card: paydown 32685, spending in the same payment 12315, owed on lo
 
 ### INT-10.9 Statement PDFs
 
-"estimate" appears in the captions of INT-10.2, the tax summary notes of INT-10.7 and the register tag. No estimated amount is ever printed in a statement column as though it were recorded. Booked interest still awaiting the bank is in the column, because it is in the books, and its caption says so.
+"estimate" appears in the captions of INT-10.2, the tax summary notes of INT-10.7, the register tag and one note line. No waiting or unpaid amount is ever in a statement column. Booked interest still awaiting the bank **is** in the columns, because it is in the books, so whatever holds it says so:
+
+- The income statement, owner's equity, cash flow statement, Net Profit report and the Veritas cards that include tagged rows or tagged loan-payment interest in their period print, outside the column: "Includes $X of interest earned and $Y of interest charged that we worked out (estimate)." A part that is 0 is left out. The cash flow statement counts only rows in budget accounts.
+- INT-10.6 January: $36.64 and $18.32 earned (only the first on cash flow and Net Profit), $69.26 charged (equity and the memo).
 
 ## INT-11 New stored fields
 
@@ -438,9 +463,13 @@ All native tables, each with an Actual twin (INT-13).
 
 | Table | Fields |
 |---|---|
-| `account_interest` (one per account) | `account_id`, `kind` (savings, loan), `active`, `posting` (ask, auto), `interest_day` 1-31, `paid_every` (monthly, quarterly, yearly), `anchor_month` (quarterly and yearly), `compounding` (daily, when_paid, simple, capitalizing), `day_count` (365, actual, 365.25), `loan_method` (monthly, daily_simple), `category_id`, `accrue_from`, `unpaid_at_start`, `on_balance_from`, `on_balance_until`, `capitalizes_on`, `rate_check_months`, `rate_confirmed_on`, `remind_on` (guided estimate), `known_balance`, `known_balance_on`, `bank_payee_id` |
+| `account_interest` (one per account) | `account_id`, `active`, `posting` (ask, auto), `interest_day` 1-31, `paid_every` (monthly, quarterly), `compounding` (savings: daily, when_paid; loan on the balance: simple, capitalizing), `loan_method` (monthly, daily_365, daily_36525 for student loans), `category_id`, `accrue_from`, `unpaid_at_start` (optional), `rate_check_months`, `rate_confirmed_on`, `remind_on`, `known_balance`, `known_balance_on` |
 | `account_rates` | `account_id`, `effective_from` (null = from the beginning), `rate_e8`, `basis`. Unique on account and date |
-| `interest_periods` | `account_id`, `period_start`, `period_end`, `status` (booked, rejected, waiting_after_undo, nothing), `transaction_id`, `computed`, `bank_amount`. Unique on account and `period_end` |
+| `interest_spans` | `account_id`, `from`, `until` (optional), `capitalizes_on` (optional) |
+| `interest_periods` | `account_id`, `period_start`, `period_end`, `status` (booked, rejected, held), `transaction_id`, `computed`. Unique on account and `period_end` |
+| `loan_payment_parts` (existing) | adds `computed` (optional): the interest figure we pre-filled, when saved unchanged |
+
+Not stored because it is derived: whether an account is savings or a loan (ST-9.1), and the bank's payee for matching (the payees of rows already booked). The difference shown in INT-5.9 is the row's amount less `computed`.
 
 `loan_terms.rate_bps` is replaced by `account_rates` (pre-alpha, no upgrade path for Veritas's own copies beyond INT-2.3 for files from outside). No accrued money is stored. Everything estimated is worked out from rows, rates and settings.
 
@@ -448,7 +477,7 @@ Every change, including confirm, reject and rate edits, is one undo step.
 
 ## INT-12 Forecast, goals and the AI snapshot
 
-- **Forecast, loans.** FC-2 uses the rate in effect on each payment's date, including future entries, with `rate_e8 / 1200000000` monthly. A loan on the balance projects payments as all principal and also projects its added interest as a non-cash change to the debt, not an expense, with "Includes estimated interest added to {loan}." Without that, a deferred loan would look free. This is an exception to FC-3's "no non-cash changes".
+- **Forecast, loans.** FC-2 uses the rate in effect on each payment's date, including future entries. A tracked `monthly` loan uses `rate_e8 / 1200000000`. A tracked daily loan uses the days since the previous payment, so the forecast and the payment flow agree. A loan on the balance projects payments as all principal and also projects its added interest as a non-cash change to the debt, not an expense, with "Includes estimated interest added to {loan}." Without that, a deferred loan would look free. This is an exception to FC-3's "no non-cash changes".
 - **Forecast, savings.** No separate projection of interest. Past interest on budget is already in the FC-1 income baseline, and adding ours would count it twice. Off-budget interest is not projected.
 - **Goal ETAs.** Unchanged. Interest arrives in To Budget, not in a goal's envelope.
 - **AI snapshot.** A tracked account carries its current rate and basis, its home or posting mode, and, under separate names that say estimate, unpaid interest and waiting entries with the date worked out. Balances exclude them. Booked rows still tagged carry `estimate: true`. The conventions block adds: "Balances don't include estimated interest." Left-out accounts drop all of it (SNAP-0.8). With "percentages only", the estimate amounts are omitted.
@@ -457,8 +486,8 @@ Every change, including confirm, reject and rate edits, is one undo step.
 
 | Format | What goes | Loss line |
 |---|---|---|
-| **Actual** | Booked rows as ordinary transactions. Twins `veritas_account_interest`, `veritas_account_rate`, `veritas_interest_period`. With note lines on (export audit EXA-8), the loan line shows today's rate. `veritas_account_meta.loan_rate_bps` also gets today's rate rounded to basis points for reading only; the twin wins coming back | "Actual doesn't show rate history or interest settings, and won't add interest. They come back when you import the file here." |
-| **JSON** | All three tables, every field | None for this feature |
+| **Actual** | Booked rows as ordinary transactions. Twins of every table in INT-11. With note lines on (export-audit.md EXA-8, on `ws/export-audit`, not yet built), the loan line shows today's rate. For loans only, `veritas_account_meta.loan_rate_bps` also gets today's rate rounded to basis points for reading; the twin wins coming back | "Actual doesn't show rate history or interest settings, and won't add interest. They come back when you import the file here." |
+| **JSON** | Every INT-11 table and field | None for this feature |
 | **CSV** | Rows only | XL14 |
 | **OFX** | Rows only. Interest rows are written with `TRNTYPE` `INT` (amends OEX-2.1) | XL14 |
 | **YNAB** | Rows only. YNAB's loan rate is not set from the file | XL14 |
@@ -466,7 +495,7 @@ Every change, including confirm, reject and rate edits, is one undo step.
 - **XL14** "Interest rates and interest settings aren't in this file. Interest already recorded is, as ordinary rows."
 - **XL15** "{n} interest entries are waiting for you and aren't in this file." / "1 interest entry is waiting for you and isn't in this file." In every format but JSON and Actual, whose twins rebuild them.
 
-Edited in Actual: a booked row that was deleted marks its period rejected on import, so we never put it back. A changed amount or date wins. A dropped twin table loses rates and settings and keeps every row, with tracking off, so nothing is booked twice. Before booking, the daily run also skips a period that already holds a row in the account's interest category (on budget) or a row with payee "Interest" in that account within INT-7.1's window, and offers it instead.
+Edited in Actual: a booked row that was deleted marks its period rejected on import, so we never put it back. A changed amount or date wins. A dropped twin table loses rates and settings and keeps every row, with tracking off, so nothing is booked twice. Rows added in Actual are met by INT-6.8.
 
 Actual has no rate, loan or interest feature. It shows loans as off-budget accounts whose rows cannot be categorized (`reference/actual/packages/docs/docs/accounts/index.md:9`), and its bank matching needs an exact amount within 7 days (`reference/actual/packages/loot-core/src/server/accounts/sync.ts:943-974`). So an estimate that reaches Actual and then meets the bank's different figure there will appear twice. We can't prevent that from outside Actual. Say it in the export notes when tagged rows exist: "{n} interest entries are estimates. Check them in Actual before syncing your bank."
 
@@ -475,30 +504,88 @@ Actual has no rate, loan or interest feature. It shows loans as off-budget accou
 1. INT-2.2's three figures, and `loan_rate_bps` 625 becoming 6250000.
 2. Every row of INT-2.10, both directions, with no float in the code path.
 3. Rate history: same-day replace, past and future dates, delete middle and only, 0% makes no row, no rate is not 0%.
-4. S-1 to S-10, and average-balance equals sum of days for `when_paid`.
-5. INT-4.4 and INT-4.5, every row, including carried interest.
-6. INT-4.6's six rows, July both ways, and capitalization writing no row.
-7. No double count: an on-balance loan pre-fills interest 0; INT-4.7 lands on 1967315 either way; INT-10.6's payoff example.
+4. S-1 to S-8 and S-10.
+5. INT-4.4 and INT-4.5, every row: carried interest, the missed installment, a lender figure below ours leaving nothing carried, and a backdated rate leaving settled interest alone. The span rules of INT-4.1a, two spans, and 59677.
+6. INT-4.6's six rows, July both ways, August 7159 simple and 7200 capitalizing, and capitalization writing no row.
+7. No double count: a payment inside a span pre-fills interest 0; INT-4.7 lands on 1967306 whole against 1967315 split; INT-4.1e's 3128 and 6872, and the confirm above it; INT-10.6's payoff.
 8. INT-10.6 in full: balance sheet, income statement, equity, cash flow and tax, before and after confirming, with all four ST-3 checks.
 9. A rate added after the fact leaves every recorded figure on every past date byte for byte.
 10. No estimate reaches any total: balance sheet, report cards, Actual cards, snapshot balances, tax buckets.
-11. Daily run: twelve months at once; run twice; undo then reopen; delete then reopen; closed account; off then on; reconciled date; changed interest day.
+11. Daily run: twelve months at once; run twice; only the oldest answerable; a zero period noticed after a later deposit; undo then reopen; delete then reopen; close with a waiting entry and a final row; off then on; reconcile with a waiting entry; a changed interest day; every INT-6.8 match; a move on budget, savings and loan.
 12. Imports: INT-7.3 to 7.7, the 3664/3671 case, the same file twice, a possible match with no answer blocking the import.
-13. Guided estimate: INT-8.2, 8.3, 8.4 and every row of 8.5.
+13. Guided estimate: INT-8.2, 8.3, 8.4 (12315, then 10942 with 7.25) and every row of 8.5.
 14. Export and import: Actual through the oracle's canonical dump with all tables equal; row deleted and row edited in Actual; twin dropped; JSON equal; XL14 and XL15 exact.
 15. Overflow is an error at the largest balance and rate.
 
 ## INT-15 Questions for Ryan
 
-1. **Should interest added to a loan be inside Net Profit?** Now: beside it (INT-10.3). Inside would be truer as a cost and would differ from Actual, add a non-cash line to net cash flow and change CLS-4. Recommendation: beside.
+1. **Should interest added to a loan be inside Net Profit?** Written as beside (INT-10.3). Recommendation, changed after review: **inside**, as INT-17 sets out. PLAN R-REP-2 already says "Income − Expenses (interest included)", and beside means a loan recorded as whole transfers never shows its interest as a cost anywhere in Net Profit, the card, the Sankey or Wrapped. Actual's own cards don't change either way.
 2. **Loan rate checks on the "Update all values" sheet?** Recommendation: yes, as their own section, which may call for a new sheet title.
 3. **After 90 days without a payment, ask to add interest?** Recommendation: ask once, never switch by ourselves.
 4. **Should interest in an off-budget savings account count as income?** Now: no, as in Actual, with memo lines. A household that wants it in Income can put the account on budget, knowing that changes its whole history.
 
 ## INT-16 Changes to other specs when this is built
 
-- classification.md CLS-4 row 11: two more sources, `offbudget_interest` and `loan_interest_added`.
-- statements.md ST-1, ST-3, ST-4: memo lines, captions, E5i and E5d.
-- debt.md DEBT-1, 3, 4: `rate_e8`, rate history, pre-filled estimate for tracked loans.
-- forecasting.md FC-2, FC-3: INT-12.
+- classification.md CLS-2 and CLS-4 row 11: two more sources, `offbudget_interest` and `loan_interest_added`.
+- statements.md ST-1 and ST-10.1 (memo and note lines), ST-3 and ST-3.1 (captions and notes are core-written and do print in PDFs), ST-4 (E5i, E5d), ST-9.1 rule 2 and RC-3.1 with it (reads `loan_rate_bps`; it reads the other loan details and the stored kind instead, and migration.md wherever it relies on that rule), ST-11.6 (INT-6.12).
+- valuations.md VAL-2.1 (INT-6.11), VAL-5.2 and VAL-5.4 (E5's split).
+- debt.md DEBT-1, 3 and 4 (`rate_e8`, history, pre-fill), DEBT-2.1a (carried interest and INT-4.1e), DEBT-2.2's last sentence (we add the adjustment now), DEBT-2.6 (unpaid interest is now estimated beside the balance and can be added).
+- forecasting.md FC-2 (finer rate, history, daily loans by days), FC-3 (INT-12).
+- import-export.md IMP-3.1 (INT-7.5) and IMP-6.5 (INT-7.3).
 - tax-buckets.md TAX-8, report-cards.md RC-2.6 and RC-6, snapshot.md SNAP-1 and SNAP-8, ynab-import-export.md OEX-2.1 and XL lines.
+
+## INT-17 ONLY IF question 1 is answered "inside"
+
+**Nothing in this section applies until Ryan chooses it.** It replaces the "beside" treatment of interest added to loans. Interest earned off budget stays a memo (question 4).
+
+### Changes
+
+| Where | Change |
+|---|---|
+| CLS-4 | A row with an interest record in a loan account is kind `expense`, leg primary, flag `no_cash`, decided before row 11. It has no category |
+| CLS-6 | `noncash_interest` = minus the sum of those rows. `expense_total` includes it. `net_cash_flow = net_profit + noncash_interest - debt_paydown - savings_total` |
+| ST-1, income statement | Its own expense line, "Interest added to loans", inside Expenses. Net cash flow shows an add-back line. The "added to loans" memo goes |
+| ST-4 | It is inside E1. There is no E5d |
+| ST-6 | Operating: Net Profit, then "Add back interest added to loans". Closing is unchanged |
+| ST-8 | A source "Added to loans (no cash)" and an expense node "Interest added to loans", equal. The three invariants hold |
+| Envelope reports (ST-10.8 and any breakdown of expenses by envelope) | One extra line, "Interest added to loans (no envelope)", so parts still sum to `expense_total` |
+| RC-1.8 | Spending is `expense_total - noncash_interest`; Expenses is `expense_total` |
+| RC-2.4, 2.5 | Spending leaves it out, so `income + unreviewed_in - Total` still equals the change in budget cash |
+| RC-5, RC-6 | No change to their figures |
+| RC-7 | Expenses include it, and the card's info says so |
+| FC | A projected added amount is a projected expense. It has no category, so no FC-1 baseline |
+| Wrapped | In expense totals and monthly figures. Never discretionary, so it breaks no no-spend day, and not a top category |
+| Snapshot | Expenses include it. Convention C-5 says so |
+| INT-3, 10.3, 10.8 | Read "in Net Profit, as an expense" where they say not |
+| INT-10.9 | The charged amount in the note also shows on Net Profit, the income statement and cash flow |
+| Budget, tax, goals, Actual's cards, custom reports | No change |
+
+Payments that later cover it are principal, as now, so it is counted once. A whole-transfer loan still shows Debt paydown as the whole 45000. Inside fixes the cost, not that.
+
+### INT-10.6 redone
+
+| January | Beside | Inside |
+|---|---|---|
+| Income | 403664 | 403664 |
+| Expenses (60000 + 12315, + 6926 inside) | 72315 | **79241** |
+| Net income | 331349 | **324423** |
+| Net cash flow (inside: 324423 + 6926 - 32685) | 298664 | 298664 |
+| Equity: -1200000 + E1 + 1832, - 6926 beside only | -873745 | -873745 |
+| Closing budget cash | 1798664 | 1798664 |
+
+| February | While waiting | After confirming |
+|---|---|---|
+| Income | 400000 | 403321 |
+| Expenses (60000 + 12114 + 6255) | 78369 | 78369 |
+| Net income | 321631 | 324952 |
+| Net cash flow (net income + 6255 - 32886) | 295000 | 298321 |
+| Equity: -873745 + net income + 1660 | -550454 | -547133 |
+| Closing budget cash | 2093664 | 2096985 |
+
+Sankey, January: sources income 403664 + added 6926 = 410590. Outflows: groceries 60000, interest paid 12315, interest added 6926, debt paydown 32685, unallocated 298664 = 410590.
+
+Where your money went, January: spending 72315, total 105000, as before. Balance sheets and captions do not change. In March the payoff expense is 3128, so the three months' loan interest in Expenses is 6926 + 6255 + 3128 = **16309**, each once.
+
+### Tests
+
+INT-17's two tables, the Sankey figures, RC-2.4 for January, the envelope report summing to 79241, the Actual cards unchanged between the two treatments, and a whole-transfer loan's interest in Net Profit exactly once.
