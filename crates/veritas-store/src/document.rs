@@ -81,7 +81,7 @@ impl fmt::Display for Refusal {
 			),
 			Refusal::BadDocumentRow(reason) => write!(f, "its document record is broken: {reason}"),
 			Refusal::Unreadable(reason) => write!(f, "its budget can't be read: {reason}"),
-			Refusal::Altered => f.write_str("something other than Veritas changed it"),
+			Refusal::Altered => f.write_str("another app changed it in a way Veritas never does"),
 		}
 	}
 }
