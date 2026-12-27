@@ -172,10 +172,10 @@ extension PacketsAndPins {
 	}
 }
 
-/// What this Mac kept that opening the budget moved into it, and the name of that step.
+/// What this Mac kept that opening the budget moved into it, and the name of that step. No name when an earlier visit moved it.
 struct MovedFromThisMac {
 	let kept: PacketsAndPins
-	let undoName: String
+	let undoName: String?
 	var isUndone = false
 }
 
@@ -206,7 +206,7 @@ extension WorkspaceModel {
 		return afterKeptWrites { await $0.write(change) }
 	}
 
-	private func afterKeptWrites(_ work: @escaping @MainActor (WorkspaceModel) async -> Void) -> Task<Void, Never> {
+	func afterKeptWrites(_ work: @escaping @MainActor (WorkspaceModel) async -> Void) -> Task<Void, Never> {
 		let (earlier, budget) = (keptWrite, openBudget)
 		let task = Task { [weak self] in
 			await earlier?.value
@@ -285,7 +285,11 @@ extension WorkspaceModel {
 		isFinishingKeptWrites = true
 		defer { isFinishingKeptWrites = false }
 		for part in unwritten.keys { write(part) }
-		await keptWrite?.value
+		var last: Task<Void, Never>?
+		while keptWrite != last {
+			last = keptWrite
+			await last?.value
+		}
 	}
 
 	/// What couldn't be written moves into the budget the next time it opens here.
@@ -341,7 +345,8 @@ extension WorkspaceModel {
 	}
 
 	private func moveNow(quietly: Bool = false) async {
-		guard readOnly == nil, conflict == nil, let session, let settingsDocument else { return }
+		guard conflict == nil else { return await rememberEarlierMove() }
+		guard readOnly == nil, let session, let settingsDocument else { return }
 		var here = localSettings.packetsAndPins(for: settingsDocument)
 		guard !here.isEmpty else { return }
 		let again = ifStillOpen { await $0.movePacketsAndPinsIntoFile() }
@@ -358,7 +363,7 @@ extension WorkspaceModel {
 				)
 				movedFromThisMac = MovedFromThisMac(kept: here, undoName: try undoName(command: command, transferPayeeIds: []))
 				switch await run(command) {
-				case .done: if movedFromThisMac?.isUndone == true { return }
+				case .done: break
 				case .noBudget: return movedFromThisMac = nil
 				case .failed(let error, let saved):
 					movedFromThisMac = nil
@@ -373,11 +378,38 @@ extension WorkspaceModel {
 		}
 	}
 
-	/// Undoing the move takes them out of the budget, so this Mac keeps them again. Redoing it is the move.
-	func followMove(undid name: String?) {
-		guard name == movedFromThisMac?.undoName else { return }
-		movedFromThisMac?.isUndone = true
-		if let movedFromThisMac, let settingsDocument { localSettings.keep(movedFromThisMac.kept, for: settingsDocument) }
+	/// This Mac keeps them while a conflict waits for an answer. When the version open here has them too, they
+	/// moved on an earlier visit, and go on as they are changed here.
+	private func rememberEarlierMove() async {
+		guard movedFromThisMac == nil, let session, let settingsDocument else { return }
+		let here = localSettings.packetsAndPins(for: settingsDocument)
+		guard !here.isEmpty, let inFile = try? await session.packetsAndPins(), self.session === session else { return }
+		var kept = inFile
+		kept.add(here)
+		guard kept == inFile else { return }
+		movedFromThisMac = MovedFromThisMac(kept: here, undoName: nil)
+		localSettings.forget(here, for: settingsDocument)
+	}
+
+	/// Undoing the move takes them out of the budget, so this Mac keeps them again before they go.
+	func undoStep(of session: any BudgetSession) async throws {
+		guard let moved = movedFromThisMac, let name = moved.undoName, !moved.isUndone, let settingsDocument, try await session.overview().undoName == name else {
+			_ = try await session.undoStep()
+			return
+		}
+		let before = commits.value
+		localSettings.keep(moved.kept, for: settingsDocument)
+		do {
+			guard try await session.undoStep() == name else { return localSettings.forget(moved.kept, for: settingsDocument) }
+			movedFromThisMac?.isUndone = true
+		} catch {
+			if commits.value == before {
+				localSettings.forget(moved.kept, for: settingsDocument)
+			} else {
+				movedFromThisMac?.isUndone = true
+			}
+			throw error
+		}
 	}
 
 	/// The version they moved into is being set aside. They go on as they are now, without what was taken out since.
@@ -389,9 +421,12 @@ extension WorkspaceModel {
 		localSettings.keep(kept, for: settingsDocument)
 	}
 
-	func followMove(redid name: String?) {
-		guard let movedFromThisMac, let settingsDocument, name == movedFromThisMac.undoName else { return }
-		self.movedFromThisMac?.isUndone = false
-		localSettings.forget(movedFromThisMac.kept, for: settingsDocument)
+	/// Redoing the move is the move, so this Mac forgets them once the budget has them.
+	func redoStep(of session: any BudgetSession) async throws {
+		let (moved, budget) = (movedFromThisMac, settingsDocument)
+		let redone = try await session.redoStep()
+		guard let moved, let budget, let redone, redone == moved.undoName else { return }
+		movedFromThisMac?.isUndone = false
+		localSettings.forget(moved.kept, for: budget)
 	}
 }

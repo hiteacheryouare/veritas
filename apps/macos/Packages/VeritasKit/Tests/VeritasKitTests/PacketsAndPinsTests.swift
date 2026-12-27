@@ -473,6 +473,124 @@ struct PacketsAndPinsTests {
 		#expect(library.commands == [.setPins(pins: ["goal:g", "goal:h", "envelope:e"])])
 	}
 
+	private static let theMove = "Move Statement Packets into the File"
+
+	/// A budget that has just moved in what this Mac kept, and what it moved.
+	private static func withAMove(_ body: (WorkspaceModel, URL, StatementPacket) async throws -> Void) async throws {
+		try await RealBudget.with { budget in
+			let (model, document) = (budget.workspace, try budget.document)
+			let packet = Self.packet(preface: "To the lender", page: "Two boats", note: "The car isn't counted.")
+			await model.closeBudget()
+			model.localSettings.setStatementPacket(packet, for: document, year: 2025)
+			await model.reopen(document: document)
+			try #require(model.overview?.undoName == theMove)
+			try await body(model, document, packet)
+		}
+	}
+
+	/// In the budget or on this Mac as it closed, and shown once when it opens again.
+	private static func expectKept(_ packet: StatementPacket, in model: WorkspaceModel, at document: URL, _ what: String) async {
+		await model.closeBudget()
+		await model.reopen(document: document)
+		#expect(model.statementPacket(year: 2025) == packet, "\(what)")
+		#expect(model.localSettings.packetsAndPins(for: document).isEmpty, "\(what): the budget has it")
+	}
+
+	@Test(.timeLimit(.minutes(2)), arguments: [
+		["undo", "window", "quit"],
+		["undo", "quit"],
+		["edit", "undo", "undo", "window", "quit"],
+		["undo", "redo", "window", "quit"],
+		["undone", "redo", "window", "quit"],
+		["undone", "redo", "undo", "quit", "quit"],
+		["window", "undo", "quit"],
+	])
+	func closingWhileTheMoveIsUndoneNeverLosesTheText(order: [String]) async throws {
+		try await Self.withAMove { model, document, packet in
+			for wait in 0 ..< 6 {
+				if model.overview?.undoName != Self.theMove {
+					try await model.session?.perform(.setStatementPacket(year: 2025, content: nil, isContinuing: false))
+					await model.closeBudget()
+					model.localSettings.setStatementPacket(packet, for: document, year: 2025)
+					await model.reopen(document: document)
+					try #require(model.overview?.undoName == Self.theMove)
+				}
+				var steps: [Task<Void, Never>] = []
+				for step in order {
+					switch step {
+					case "edit":
+						let sheet = Self.sheet(model)
+						sheet.packet.setNote("Quickly", for: .cashFlow)
+						await sheet.finish()
+					case "undone": await model.undo()
+					case "undo": steps.append(Task { await model.undo() })
+					case "redo": steps.append(Task { await model.redo() })
+					case "window": steps.append(Task { await model.closeWindow() })
+					default: steps.append(Task { await model.closeBudget() })
+					}
+					for _ in 0 ..< wait { await Task.yield() }
+				}
+				for step in steps { await step.value }
+				await Self.expectKept(packet, in: model, at: document, "\(order), \(wait)")
+			}
+		}
+	}
+
+	/// The app stopped with the text both in the budget and here, as it is for a moment on either side of the step.
+	@Test func anUndoOrRedoCutShortShowsTheTextOnce() async throws {
+		try await Self.withAMove { model, document, packet in
+			await model.closeBudget()
+			model.localSettings.setStatementPacket(packet, for: document, year: 2025)
+			await model.reopen(document: document)
+			#expect(model.statementPacket(year: 2025) == packet)
+			#expect(model.localSettings.packetsAndPins(for: document).isEmpty)
+			await Self.expectKept(packet, in: model, at: document, "cut short")
+		}
+	}
+
+	@Test(arguments: [false, true]) func anUndoThatFailsLeavesTheTextWhereTheBudgetHasIt(afterWriting: Bool) async throws {
+		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
+		library.opensWithUndo = true
+		let packet = Self.packet(preface: "To the lender")
+		settings.setStatementPacket(packet, for: Self.a, year: 2025)
+		let model = Self.model(library, settings)
+		await model.reopen(document: Self.a)
+		try #require(settings.packetsAndPins(for: Self.a).isEmpty && library.kept["a"]?.packets[2025] == packet)
+		library.undoName = Self.theMove
+		library.undoing = { [budget = Self.a] session in
+			#expect(settings.statementPackets(for: budget)[2025] == packet, "it's here before it leaves the budget")
+			if afterWriting {
+				library.kept["a"]?.packets[2025] = nil
+				session.announceChange()
+			}
+			throw FfiError.Storage(message: "The disk is full.")
+		}
+		await model.undo()
+		#expect(model.alert != nil)
+		#expect((settings.statementPackets(for: Self.a)[2025] == packet) == afterWriting)
+		#expect(model.statementPacket(year: 2025) == packet)
+	}
+
+	@Test(.timeLimit(.minutes(1))) func anUndoWaitsForTheSaveBeforeItAndACloseWaitsForBoth() async {
+		let library = SwitchingLibrary()
+		library.opensWithUndo = true
+		let model = Self.model(library)
+		await model.reopen(document: Self.a)
+		let undone = Locked(false)
+		library.undoing = { _ in undone.set(true) }
+		library.holdsWrite = true
+		model.togglePin(.goal(id: "g"))
+		while !library.isHoldingWrite { await Task.yield() }
+		let undo = Task { await model.undo() }
+		let close = Task { await model.closeBudget() }
+		for _ in 0 ..< 20 { await Task.yield() }
+		#expect(!undone.value && model.session != nil)
+		library.releaseWrite()
+		await close.value
+		await undo.value
+		#expect(undone.value && model.phase == .empty && library.kept["a"]?.pins == [.goal(id: "g")])
+	}
+
 	@Test func packetsAndPinsComeBackFromTheFileItselfAndUndoAsOneStep() async throws {
 		try await RealBudget.with { budget in
 			let model = budget.workspace
