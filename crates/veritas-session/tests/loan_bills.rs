@@ -7,9 +7,9 @@
 	clippy::panic,
 	reason = "integration tests fail by panicking"
 )]
-#![allow(dead_code, reason = "the harness serves several test files")]
 
 #[path = "support/book.rs"]
+#[allow(dead_code, reason = "each test file uses its own part of the harness")]
 mod book;
 mod support;
 
@@ -17,6 +17,7 @@ use book::{Book, add_loan, bill, cents, day, exact, line, monthly};
 use veritas_domain::{
 	AccountId, AccountLabel, AccountMeta, BudgetData, CategoryId, LoanPart, PayeeId, TransactionId,
 };
+use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{Bill, BillLine, PaidLine, PayRequest, Wait, month_interest};
 use veritas_session::loans::{self, Parts, PaymentDraft};
@@ -524,5 +525,214 @@ fn borrowing_from_the_loan_is_never_read_as_a_payment() {
 	assert_eq!(
 		book.lines(&january),
 		split(interest, 45_000, 159_000 - interest)
+	);
+}
+
+/// What the forecast expects of each date, as `(date, category, magnitude)`.
+fn forecast(book: &Book, through: &str) -> Vec<(String, String, i64)> {
+	Forecaster::new(book.data())
+		.unwrap()
+		.scheduled_flows(book.today, day(through))
+		.unwrap()
+		.flows
+		.into_iter()
+		.map(|flow| {
+			let category = flow.category.map_or("none".to_owned(), |id| id.to_string());
+			if category == "principal" {
+				assert!(matches!(flow.kind, FlowKind::Transfer { .. }));
+			}
+			(flow.date.to_string(), category, flow.amount.minor().abs())
+		})
+		.collect()
+}
+
+fn posted(book: &Book) -> Vec<(String, String, i64)> {
+	let mut rows = Vec::new();
+	let mut payments: Vec<_> = book.data().bill_payments.values().collect();
+	payments.sort_by_key(|payment| (payment.date, payment.bill.clone()));
+	for payment in payments {
+		let mut lines = book.lines(&payment.transaction);
+		if lines.is_empty() {
+			let row = book.row(&payment.transaction);
+			let category = row.category.as_ref().unwrap().to_string();
+			lines.push((category, row.amount.minor().abs()));
+		}
+		rows.extend(
+			lines
+				.into_iter()
+				.map(|(category, amount)| (payment.date.to_string(), category, amount)),
+		);
+	}
+	rows
+}
+
+#[test]
+fn the_forecast_and_the_register_split_every_payment_the_same_way() {
+	let mut book = home();
+	let mut extra = to_home(20_000, "2027-01-15");
+	extra.name = Some("a second".to_owned());
+	book.add("second", &extra);
+	let expected = forecast(&book, "2027-06-30");
+	assert_eq!(expected.len(), 6 * 4);
+	book.run("2027-06-30");
+	assert_eq!(posted(&book), expected);
+
+	let mut book = home_at(None, |_| {});
+	let expected = forecast(&book, "2027-06-30");
+	book.run("2027-06-30");
+	assert_eq!(posted(&book), expected);
+}
+
+#[test]
+fn the_forecast_ends_with_the_loan() {
+	let mut book = Book::with("2026-12-02", |data| {
+		add_loan(data, "home", 600_000, mortgage(Some(450)));
+	});
+	record(&mut book, "2026-12-01", 204_000, 2_250, 45_000);
+	book.add("home", &to_home(204_000, "2027-01-01"));
+	let expected = forecast(&book, "2027-12-31");
+	book.run("2027-12-31");
+	assert_eq!(posted(&book), expected);
+	assert_eq!(owed(&book, "home"), 0);
+}
+
+#[test]
+fn part_of_a_loan_date_in_a_bank_file_is_split_like_mark_paid() {
+	let mut book = home();
+	book.today = day("2027-01-05");
+	book.pay("home", -100_000, "2027-01-01", StillDue);
+	let mut file = book.bank_file(&[("2027-01-05", -104_000, "Servicer")]);
+	let offers = book.offers(&file);
+	assert_eq!(offers.len(), 1);
+	file.choices = vec![veritas_session::import::Choice {
+		row: 0,
+		action: veritas_providers::RowAction::Add,
+		toward: Some(veritas_session::bill_offers::TowardBill {
+			bill: offers[0].bill.clone(),
+			date: offers[0].date,
+			rest: StillDue,
+		}),
+		existing: None,
+	}];
+	book.bus.perform(&file).unwrap();
+	let paid = book
+		.data()
+		.bill_payments
+		.keys()
+		.find(|id| book.row(id).amount == cents(-104_000))
+		.unwrap()
+		.clone();
+	assert_eq!(book.lines(&paid), split(12_500, 45_000, 46_500));
+	assert_eq!(book.row(&paid).imported_payee.as_deref(), Some("Servicer"));
+	assert_eq!(owed(&book, "home"), OWED - 46_500);
+	assert_eq!(book.left("home", "2027-01-31"), 0);
+	book.undo();
+	assert_eq!(book.left("home", "2027-01-31"), 104_000);
+}
+
+#[test]
+fn pointing_a_bill_at_its_loan_changes_no_past_row() {
+	let mut book = Book::with("2026-12-01", |data| {
+		add_loan(data, "home", OWED, mortgage(Some(450)));
+	});
+	let lender = Bill {
+		payee: Some(PayeeId::new("payee")),
+		category: Some(CategoryId::new("bills")),
+		..to_home(204_000, "2026-12-01")
+	};
+	book.add("home", &lender);
+	let id = veritas_domain::ScheduleId::new("home");
+	let loan = AccountId::new("home");
+	assert!(!loans::paid_outside(book.data(), &id, &loan));
+	book.run("2026-12-01");
+	let december = book.posted("home", "2026-12-01").unwrap();
+	assert!(loans::paid_outside(book.data(), &id, &loan));
+	let before = book.row(&december).clone();
+	book.act(|data, today, _| {
+		veritas_session::bills::edit_bill(data, &id, &to_home(204_000, "2026-12-01"), today)
+	})
+	.unwrap();
+	assert_eq!(book.row(&december), &before);
+	assert_eq!(owed(&book, "home"), OWED);
+
+	book.run("2027-01-01");
+	assert_eq!(book.wait("home"), Some(Wait::FirstPayment));
+	record(&mut book, "2026-12-15", 204_000, 112_500, 45_000);
+	book.run("2027-01-02");
+	assert!(book.posted("home", "2027-01-01").is_some());
+
+	book.act(|data, today, _| veritas_session::bills::edit_bill(data, &id, &lender, today))
+		.unwrap();
+	book.run("2027-02-01");
+	let february = book.posted("home", "2027-02-01").unwrap();
+	assert!(book.lines(&february).is_empty());
+	assert_eq!(book.row(&february).category, Some(CategoryId::new("bills")));
+}
+
+#[test]
+fn a_whole_transfer_actual_posted_is_passed_over() {
+	let mut book = home();
+	book.run("2027-01-01");
+	let january = book.posted("home", "2027-01-01").unwrap();
+	let mut data = book.data().clone();
+	let date = day("2027-02-01");
+	let (out, back) = (TransactionId::new("whole"), TransactionId::new("whole-leg"));
+	let row = |id: &TransactionId, account: &str, amount, other: &TransactionId| {
+		veritas_domain::Transaction {
+			id: id.clone(),
+			account: AccountId::new(account),
+			date,
+			amount: cents(amount),
+			payee: Some(PayeeId::new(if amount < 0 {
+				"to-home"
+			} else {
+				"to-checking"
+			})),
+			category: (amount < 0).then(|| CategoryId::new("principal")),
+			split: veritas_domain::SplitRole::None,
+			transfer: Some(other.clone()),
+			schedule: Some(veritas_domain::ScheduleId::new("home")),
+			..book.row(&january).clone()
+		}
+	};
+	for row in [
+		row(&out, "checking", -204_000, &back),
+		row(&back, "home", 204_000, &out),
+	] {
+		data.transactions.insert(row.id.clone(), row);
+	}
+	data.schedules
+		.get_mut(&veritas_domain::ScheduleId::new("home"))
+		.unwrap()
+		.next_date = Some(day("2027-03-01"));
+	let mut book = Book::with("2027-03-01", |fresh| *fresh = data);
+	book.run("2027-03-01");
+	let march = book.posted("home", "2027-03-01").expect("it posts");
+	assert_eq!(book.lines(&march)[1], ("escrow".to_owned(), 45_000));
+}
+
+#[test]
+fn the_principals_envelope_is_funded_only_when_asked() {
+	let mut book = home();
+	book.today = day("2027-01-01");
+	let id = veritas_domain::ScheduleId::new("home");
+	let first = book.due("home", "2027-01-01")[0];
+	let request = PayRequest {
+		occurrence: first.date,
+		showed: first.left,
+		amount: cents(-204_000),
+		date: first.date,
+		rest: ThatsAll,
+		lines: None,
+	};
+	let preview =
+		veritas_session::bills::preview_pay(book.data(), &id, &request, book.today).unwrap();
+	assert_eq!(preview.lines.len(), 3);
+	assert_eq!(preview.funding.len(), 1);
+	assert_eq!(preview.funding[0].asked, cents(46_500));
+	assert_eq!(
+		preview.funding[0].budgeted,
+		cents(0),
+		"nothing is left to budget"
 	);
 }

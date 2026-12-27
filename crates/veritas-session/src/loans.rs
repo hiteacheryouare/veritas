@@ -6,7 +6,7 @@ use chrono::Days;
 use veritas_domain::{
 	AccountId, AccountKind, AccountMeta, AccountMetaRow, BudgetData, CategoryId, CategoryKind,
 	CivilDate, CoreError, LoanPart, LoanPaymentPart, LoanPaymentPartId, LoanTerms, Money, Row,
-	SplitRole, Transaction, TransactionId,
+	ScheduleId, SplitRole, Transaction, TransactionId,
 };
 use veritas_engine::{BudgetEditor, EnvelopeSheet, currency_text};
 use veritas_rules::{PaidLine, RuleBook};
@@ -693,6 +693,23 @@ pub(crate) fn posted_parts(posted: &Planned, lines: &[PaidLine]) -> Vec<Row> {
 			}))
 		})
 		.collect()
+}
+
+/// LN-2: whether the bill has payments that never reached `loan`, which stay
+/// as they are when the bill is pointed at it.
+pub fn paid_outside(data: &BudgetData, bill: &ScheduleId, loan: &AccountId) -> bool {
+	let to_loan = |row: &Transaction| {
+		row.transfer
+			.as_ref()
+			.and_then(|other| data.transactions.get(other))
+			.is_some_and(|other| &other.account == loan)
+	};
+	data.transactions
+		.values()
+		.filter(|row| alive(data, row) && !matches!(row.split, SplitRole::Child { .. }))
+		.filter(|row| &row.account != loan)
+		.filter(|row| veritas_rules::owner(data, row) == Some(bill))
+		.any(|row| !to_loan(row) && !children(data, &row.id).into_iter().any(to_loan))
 }
 
 fn part_name(part: LoanPart) -> &'static str {

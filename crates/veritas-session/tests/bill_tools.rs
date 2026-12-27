@@ -9,6 +9,7 @@
 )]
 
 #[path = "support/book.rs"]
+#[allow(dead_code, reason = "each test file uses its own part of the harness")]
 mod book;
 mod support;
 

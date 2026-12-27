@@ -91,6 +91,19 @@ fn waiting(
 	Ok(out)
 }
 
+/// A loan bill's lines need an envelope each, which only Mark Paid can ask for.
+fn fillable(
+	data: &BudgetData,
+	due: &Waiting,
+	amount: Money,
+	date: CivilDate,
+	today: CivilDate,
+) -> Result<bool, CoreError> {
+	let (bill, on) = (&due.bill, due.due.date);
+	let received = veritas_rules::put_toward(data, bill, on, amount, date, Rest::StillDue, today)?;
+	Ok(crate::loans::check_lines(data, amount, &received.lines).is_ok())
+}
+
 /// The rows of `review` that could pay a date some bill is waiting on: one
 /// equal to what is left of a date, or a smaller one with the bill's payee.
 pub(crate) fn offers(
@@ -131,7 +144,10 @@ pub(crate) fn offers(
 			.iter()
 			.filter(|due| due.out == row.amount.is_negative() && row.date >= due.from)
 			.collect();
-		let mut offer = |due: &Waiting, short: Option<Money>| {
+		let mut offer = |due: &Waiting, short: Option<Money>| -> Result<(), CoreError> {
+			if !fillable(data, due, row.amount, row.date, today)? {
+				return Ok(());
+			}
 			out.push(BillOffer {
 				row: index,
 				bill: due.bill.clone(),
@@ -140,13 +156,14 @@ pub(crate) fn offers(
 				short,
 				rest: Rest::preselected(row.amount),
 			});
+			Ok(())
 		};
 		// A whole date with no record is the bill's own rule's to link.
 		if let Some(due) = could
 			.iter()
 			.find(|due| due.due.own.is_some() && due.left == amount)
 		{
-			offer(due, None);
+			offer(due, None)?;
 			continue;
 		}
 		let mut smaller = Vec::new();
@@ -168,7 +185,7 @@ pub(crate) fn offers(
 			.find(|due| payee.is_some() && due.payee == payee)
 		{
 			let short = due.left.checked_sub(amount)?;
-			offer(due, (amount < due.enough).then_some(short));
+			offer(due, (amount < due.enough).then_some(short))?;
 		}
 	}
 	Ok(out)
@@ -220,7 +237,21 @@ pub(crate) fn put_toward(
 		today,
 	)?;
 	row.schedule = received.keeps_id.then(|| toward.bill.clone());
-	if row.category.is_none() && row.split == SplitRole::None && row.transfer.is_none() {
+	let plain = row.split == SplitRole::None && row.transfer.is_none();
+	if plain && !received.lines.is_empty() {
+		let row = row.clone();
+		planned
+			.rows
+			.retain(|kept| !matches!(kept, Row::Transaction(kept) if kept.id == row.id));
+		let with_payees = crate::writes::applied(data, &planned.rows);
+		let book = RuleBook::new(data);
+		let split =
+			crate::transactions::with_paid_lines(&with_payees, &row, &received.lines, &book)?;
+		planned
+			.rows
+			.extend(crate::loans::posted_parts(&split, &received.lines));
+		planned.rows.extend(split.rows);
+	} else if row.category.is_none() && row.split == SplitRole::None && row.transfer.is_none() {
 		row.category = crate::bills::envelope(data, &toward.bill)
 			.filter(|_| !crate::transactions::off_budget(data, &row.account));
 	}

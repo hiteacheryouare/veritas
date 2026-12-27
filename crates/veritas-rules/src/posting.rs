@@ -296,6 +296,12 @@ fn advanced(facts: &Facts, next: Option<CivilDate>) -> Option<CivilDate> {
 	(Some(moved) != next).then_some(moved)
 }
 
+/// Where the daily run is on one auto-post bill.
+struct Turn {
+	next: Option<CivilDate>,
+	state: ScheduleStatus,
+}
+
 struct Planner<'a, 'r> {
 	book: &'a RuleBook,
 	budget: &'a BudgetData,
@@ -447,7 +453,10 @@ impl Planner<'_, '_> {
 				typed: matches!(ask, Ask::Typed { .. }),
 			})
 			.map_err(Stop::Failed)?;
-		let Some(Divided { mut lines, wait }) = divided else {
+		let Some(Divided {
+			mut lines, wait, ..
+		}) = divided
+		else {
 			return Ok(Vec::new());
 		};
 		if let (Ask::Usual(_), Some(wait)) = (ask, wait) {
@@ -561,6 +570,100 @@ impl Planner<'_, '_> {
 		}
 	}
 
+	/// One date of an auto-post bill: posts it, or passes one already paid.
+	/// Whether the bill has another date to look at.
+	fn step(
+		&mut self,
+		facts: &Facts,
+		ledger: &Ledger,
+		today: CivilDate,
+		turn: &mut Turn,
+	) -> Result<bool, Box<LeftBill>> {
+		if turn.state == ScheduleStatus::Paid {
+			if turn.next == Some(today) {
+				return Ok(false);
+			}
+		} else {
+			let Some(date) = turn.next else {
+				return Ok(false);
+			};
+			let own = own_amount(self.budget, facts, ledger, date);
+			match self.post_to_open(facts, ledger, date, date, &Ask::Usual(own)) {
+				Ok(()) => self.close_smaller(facts, ledger, date, own),
+				Err(Stop::Left(left)) => return Err(left),
+				Err(_) => return Ok(false),
+			}
+			if turn.state == ScheduleStatus::Due || !facts.recurring() {
+				return Ok(false);
+			}
+		}
+		let Some(moved) = advanced(facts, turn.next) else {
+			return Ok(false);
+		};
+		self.write_next(&facts.schedule.id, NextDateWrite::Local(moved));
+		turn.next = Some(moved);
+		turn.state = current_status(facts, turn.next, today, ledger, &self.plan.posts);
+		Ok(matches!(
+			turn.state,
+			ScheduleStatus::Paid | ScheduleStatus::Due | ScheduleStatus::Missed
+		))
+	}
+
+	/// Bills that pay loans take their dates in turn, oldest first, so each
+	/// post sees every payment before it (LN-2). `false`, with nothing
+	/// planned, when one of them has to be left to Actual.
+	fn advance_together(&mut self, bills: &[(Facts, Ledger)], today: CivilDate) -> bool {
+		let (made, posts, writes, occurrences) = (
+			self.payees.made(),
+			self.plan.posts.len(),
+			self.plan.writes.len(),
+			self.plan.occurrences.len(),
+		);
+		let mut turns: Vec<Option<Turn>> = bills
+			.iter()
+			.map(|(facts, ledger)| {
+				let next = facts.schedule.next_date;
+				Some(Turn {
+					next,
+					state: current_status(facts, next, today, ledger, &[]),
+				})
+			})
+			.collect();
+		while let Some(at) = (0..bills.len())
+			.filter(|at| turns[*at].is_some())
+			.min_by_key(|at| turns[*at].as_ref().and_then(|turn| turn.next))
+		{
+			let (facts, ledger) = &bills[at];
+			let Some(mut turn) = turns[at].take() else {
+				break;
+			};
+			match self.step(facts, ledger, today, &mut turn) {
+				Ok(true) => turns[at] = Some(turn),
+				Ok(false) => {}
+				Err(_) => {
+					self.payees.forget_made_after(made);
+					self.plan.posts.truncate(posts);
+					self.plan.writes.truncate(writes);
+					self.plan.occurrences.truncate(occurrences);
+					self.loans.forget();
+					return false;
+				}
+			}
+		}
+		true
+	}
+
+	/// Whether the daily run may post this bill, and to a loan.
+	fn posts_to_loan(&self, facts: &Facts, ledger: &Ledger, today: CivilDate) -> bool {
+		facts.schedule.posts_transaction
+			&& facts.account.is_some()
+			&& facts.recurring()
+			&& matches!(
+				current_status(facts, facts.schedule.next_date, today, ledger, &[]),
+				ScheduleStatus::Paid | ScheduleStatus::Due | ScheduleStatus::Missed
+			) && self.loans.paid_by(&facts.schedule.id)
+	}
+
 	/// One schedule's turn in `advanceSchedulesService`.
 	fn advance_turn(
 		&mut self,
@@ -576,40 +679,11 @@ impl Planner<'_, '_> {
 			ScheduleStatus::Paid | ScheduleStatus::Due | ScheduleStatus::Missed
 		);
 		if posts && actionable && (first != ScheduleStatus::Paid || facts.recurring()) {
-			let mut next = schedule.next_date;
-			let mut state = first;
-			loop {
-				if state == ScheduleStatus::Paid {
-					if next == Some(today) {
-						break;
-					}
-				} else {
-					let Some(date) = next else {
-						break;
-					};
-					let own = own_amount(self.budget, facts, ledger, date);
-					match self.post_to_open(facts, ledger, date, date, &Ask::Usual(own)) {
-						Ok(()) => self.close_smaller(facts, ledger, date, own),
-						Err(Stop::Left(left)) => return Err(left),
-						Err(_) => break,
-					}
-					if state == ScheduleStatus::Due || !facts.recurring() {
-						break;
-					}
-				}
-				let Some(moved) = advanced(facts, next) else {
-					break;
-				};
-				self.write_next(&schedule.id, NextDateWrite::Local(moved));
-				next = Some(moved);
-				state = current_status(facts, next, today, ledger, &self.plan.posts);
-				if !matches!(
-					state,
-					ScheduleStatus::Paid | ScheduleStatus::Due | ScheduleStatus::Missed
-				) {
-					break;
-				}
-			}
+			let mut turn = Turn {
+				next: schedule.next_date,
+				state: first,
+			};
+			while self.step(facts, ledger, today, &mut turn)? {}
 		} else if first == ScheduleStatus::Paid && facts.raw_date.is_some() {
 			if facts.recurring() {
 				let moved = facts
@@ -682,6 +756,7 @@ pub fn advance_schedules(
 		plan: SchedulePlan::default(),
 		by: LeftBy::Service,
 	};
+	let mut to_loans = Vec::new();
 	for schedule in budget
 		.schedules
 		.values()
@@ -699,7 +774,16 @@ pub fn advance_schedules(
 			continue;
 		}
 		let ledger = Ledger::new(budget, &linked, &schedule.id);
-		planner.advance(&facts, &ledger, today);
+		if planner.posts_to_loan(&facts, &ledger, today) {
+			to_loans.push((facts, ledger));
+		} else {
+			planner.advance(&facts, &ledger, today);
+		}
+	}
+	if !planner.advance_together(&to_loans, today) {
+		for (facts, ledger) in &to_loans {
+			planner.advance(facts, ledger, today);
+		}
 	}
 	if planner.plan.left.is_empty() {
 		planner
@@ -1300,6 +1384,8 @@ pub struct Received {
 	pub plan: SchedulePlan,
 	/// Whether the row can carry the bill's schedule id.
 	pub keeps_id: bool,
+	/// The row's lines, or none for a plain row.
+	pub lines: Vec<PaidLine>,
 }
 
 /// Puts `amount`, dated `date`, toward `occurrence` and no other date. The
@@ -1344,9 +1430,27 @@ pub fn put_toward(
 			After::Unreadable => return Err(no_longer_waiting()),
 		}
 	}
+	let usual = usual_terms(budget, id);
+	let mut lines = Vec::new();
+	if let Some(of) = crate::split::paying_lines(budget, &linked, id, today)? {
+		let divided = Loans::new(budget, &linked, today).divide(&Toward {
+			id,
+			ledger: &ledger,
+			lines: &of,
+			usual,
+			shares: &paid.dates,
+			on: date,
+			typed: true,
+		})?;
+		lines = divided.map_or_else(Vec::new, |divided| divided.lines);
+		for line in &mut lines {
+			line.amount = signed(line.amount, amount.minor());
+		}
+	}
 	Ok(Received {
 		plan,
 		keeps_id: settled.keeps_id,
+		lines,
 	})
 }
 
@@ -1540,7 +1644,7 @@ pub fn opening_amount(
 	date: CivilDate,
 	today: CivilDate,
 ) -> Result<Money, CoreError> {
-	let facts = schedule_facts(budget, id)?;
+	schedule_facts(budget, id)?;
 	let linked = LinkedRows::new(budget);
 	let ledger = Ledger::new(budget, &linked, id);
 	let usual = usual_terms(budget, id);
@@ -1554,16 +1658,7 @@ pub fn opening_amount(
 		})
 		.collect();
 	let total = Money::checked_sum(shares.iter().map(|(_, share)| *share))?;
-	let category = || {
-		crate::bill::read_bill(
-			facts.schedule,
-			budget.rules.get(&facts.schedule.rule),
-			budget,
-		)
-		.ok()
-		.and_then(|view| view.bill.category)
-	};
-	let Some(lines) = crate::split::paying_lines(budget, &linked, id, category, today)? else {
+	let Some(lines) = crate::split::paying_lines(budget, &linked, id, today)? else {
 		return Ok(total);
 	};
 	let divided = Loans::new(budget, &linked, today).divide(&Toward {

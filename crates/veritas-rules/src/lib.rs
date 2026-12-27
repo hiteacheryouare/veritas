@@ -65,7 +65,9 @@ pub use sentence::{
 	SentenceCondition, Value, actual_loads, bill_extras, filter_condition, never_links, sentence,
 	sentences, stored_value, with_bill_extras, written,
 };
-pub use split::{PaidLine, Wait, is_loan, month_interest};
+pub use split::{
+	Coming, ComingPayments, ComingSplit, PaidLine, Wait, is_loan, month_interest, paying_lines,
+};
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,
 	may_need_actual, merge_manual_entry, transfers,

@@ -10,6 +10,7 @@ use veritas_domain::{
 	TransactionId, YearMonth, placement,
 };
 
+use crate::bill::read_bill;
 use crate::bills_page::{live, on_budget, owner};
 use crate::ledger::{Ledger, Terms, due_dates, usual_terms};
 use crate::lines::{BillLine, Division, bill_lines};
@@ -111,13 +112,12 @@ pub fn is_loan(
 		|| paid())
 }
 
-/// The lines a bill's money goes to, with its whole amount. A bill without
-/// lines has one when it pays a loan. `None` for any other bill.
-pub(crate) fn paying_lines(
+/// The lines a bill's money goes to. A bill without lines has one when it pays
+/// a loan. `None` for any other bill.
+pub fn paying_lines(
 	budget: &BudgetData,
 	linked: &LinkedRows,
 	id: &ScheduleId,
-	category: impl FnOnce() -> Option<CategoryId>,
 	today: CivilDate,
 ) -> Result<Option<Vec<BillLine>>, CoreError> {
 	let Some((payee, account, amount)) = schedule_parts(budget, id) else {
@@ -140,10 +140,18 @@ pub(crate) fn paying_lines(
 		vec![BillLine {
 			amount: None,
 			payee,
-			category: category(),
+			category: envelope(budget, id),
 			notes: None,
 		}]
 	}))
+}
+
+fn envelope(budget: &BudgetData, id: &ScheduleId) -> Option<CategoryId> {
+	let schedule = budget.schedules.get(id)?;
+	read_bill(schedule, budget.rules.get(&schedule.rule), budget)
+		.ok()?
+		.bill
+		.category
 }
 
 /// One line of a payment, signed as its row is.
@@ -453,7 +461,7 @@ impl LoanBook {
 		let mut found = Vec::new();
 		for schedule in budget.schedules.values().filter(|s| !s.tombstone) {
 			let id = &schedule.id;
-			let Some(lines) = paying_lines(budget, linked, id, || None, self.today)? else {
+			let Some(lines) = paying_lines(budget, linked, id, self.today)? else {
 				continue;
 			};
 			let usual = usual_terms(budget, id).map_or(Money::ZERO, |terms| terms.amount);
@@ -774,6 +782,8 @@ pub(crate) struct Divided {
 	/// As magnitudes, lines of 0 left out.
 	pub(crate) lines: Vec<PaidLine>,
 	pub(crate) wait: Option<Wait>,
+	/// Interest and escrow each loan is due that the payment doesn't cover.
+	pub(crate) uncovered: Vec<(AccountId, Money)>,
 }
 
 /// The loans the bills of one plan pay, each read once, with what the plan has
@@ -833,6 +843,19 @@ impl<'a, 'r> Loans<'a, 'r> {
 			}
 		}
 		Ok(false)
+	}
+
+	/// Whether a bill pays a loan. One Veritas can't read doesn't.
+	pub(crate) fn paid_by(&self, id: &ScheduleId) -> bool {
+		paying_lines(self.budget, self.linked, id, self.today)
+			.ok()
+			.flatten()
+			.is_some_and(|lines| self.pays_any(&lines).unwrap_or(false))
+	}
+
+	/// Drops what the plan has posted so far.
+	pub(crate) fn forget(&mut self) {
+		self.books.clear();
 	}
 
 	/// Whether money filed under `category` pays a debt in `account`. A debt
@@ -994,7 +1017,18 @@ impl<'a, 'r> Loans<'a, 'r> {
 		if lines.is_empty() {
 			wait = Some(Wait::PaidOff);
 		}
-		Ok(Some(Divided { lines, wait }))
+		let uncovered = charges
+			.into_iter()
+			.map(|(loan, left)| (loan, more(left.interest, left.escrow)))
+			.filter(|(loan, left)| {
+				*left > Money::ZERO && lines.iter().any(|line| line.loan.as_ref() == Some(loan))
+			})
+			.collect();
+		Ok(Some(Divided {
+			lines,
+			wait,
+			uncovered,
+		}))
 	}
 
 	/// Counts a row the plan has posted, so the next date sees it.
@@ -1039,6 +1073,106 @@ impl<'a, 'r> Loans<'a, 'r> {
 				split: true,
 			});
 		}
+	}
+}
+
+/// The payments still to come, divided the way each would be posted
+/// (forecasting.md FC-2). Later dates see what earlier ones paid.
+pub struct ComingPayments<'a, 'r> {
+	loans: Loans<'a, 'r>,
+}
+
+/// One date of a bill, as magnitudes.
+#[derive(Clone, Copy, Debug)]
+pub struct Coming {
+	pub date: CivilDate,
+	/// What it still needs.
+	pub left: Money,
+	/// Its whole amount.
+	pub whole: Money,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ComingSplit {
+	/// As magnitudes.
+	pub lines: Vec<PaidLine>,
+	pub uncovered: Vec<(AccountId, Money)>,
+}
+
+impl<'a, 'r> ComingPayments<'a, 'r> {
+	pub fn new(
+		budget: &'a BudgetData,
+		linked: &'a LinkedRows<'r>,
+		today: CivilDate,
+		through: CivilDate,
+	) -> Self {
+		let mut loans = Loans::new(budget, linked, today);
+		loans.through = month_end(through).max(loans.through);
+		ComingPayments { loans }
+	}
+
+	/// The loans among `lines` with no earlier payment that says how this
+	/// bill's money is split.
+	pub fn unknown(
+		&mut self,
+		id: &ScheduleId,
+		ledger: &Ledger,
+		lines: &[BillLine],
+	) -> Result<Vec<AccountId>, CoreError> {
+		let usual = usual_terms(self.loans.budget, id);
+		let mut unknown = Vec::new();
+		for line in lines {
+			let Some(loan) = self.loans.loan_line(line)? else {
+				continue;
+			};
+			let today = self.loans.today;
+			let book = self.loans.book(&loan, today)?;
+			if book.takes_interest(id) && book.find_pattern(id, ledger, usual).is_none() {
+				unknown.push(loan);
+			}
+		}
+		Ok(unknown)
+	}
+
+	/// The lines of one date. Call it in the order the dates come.
+	pub fn next(
+		&mut self,
+		id: &ScheduleId,
+		ledger: &Ledger,
+		lines: &[BillLine],
+		coming: Coming,
+	) -> Result<ComingSplit, CoreError> {
+		let on = coming.date.max(self.loans.today);
+		let divided = self.loans.divide(&Toward {
+			id,
+			ledger,
+			lines,
+			usual: Some(Terms {
+				amount: coming.whole,
+				paid_from: coming.whole,
+			}),
+			shares: &[(coming.date, coming.left)],
+			on,
+			typed: false,
+		})?;
+		let Some(divided) = divided else {
+			let fixed = lines.iter().filter_map(|line| line.amount);
+			let rest = coming.left.checked_sub(Money::checked_sum(fixed)?)?;
+			let mut all = Vec::new();
+			for line in lines {
+				let amount = line.amount.unwrap_or(rest);
+				push(&mut all, amount, line, line.category.clone(), None, None);
+			}
+			return Ok(ComingSplit {
+				lines: all,
+				uncovered: Vec::new(),
+			});
+		};
+		self.loans.posted(id, &[coming.date], on, &divided.lines);
+		Ok(ComingSplit {
+			lines: divided.lines,
+			uncovered: divided.uncovered,
+		})
 	}
 }
 

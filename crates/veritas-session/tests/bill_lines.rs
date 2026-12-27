@@ -6,9 +6,9 @@
 	clippy::panic,
 	reason = "integration tests fail by panicking"
 )]
-#![allow(dead_code, reason = "the harness serves several test files")]
 
 #[path = "support/book.rs"]
+#[allow(dead_code, reason = "each test file uses its own part of the harness")]
 mod book;
 mod support;
 

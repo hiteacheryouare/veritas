@@ -13,8 +13,8 @@ use veritas_domain::{
 };
 use veritas_engine::MAX_SAFE_MINOR;
 use veritas_rules::{
-	BudgetPayees, RuleBook, RuleTransaction, SplitLine, Transfers, counterpart, manual_entry,
-	transfers,
+	BudgetPayees, PaidLine, RuleBook, RuleTransaction, SplitLine, Transfers, counterpart,
+	manual_entry, transfers,
 };
 
 /// A transaction as the register edits it. A split has `splits`; their
@@ -288,6 +288,52 @@ pub fn post(
 	now_ms: f64,
 ) -> Result<Planned, CoreError> {
 	write_new(data, None, added, Some(book), now_ms)
+}
+
+/// A row about to be added, written again as the lines of the bill it pays. It
+/// keeps its id and everything the bank said about it.
+pub(crate) fn with_paid_lines(
+	data: &BudgetData,
+	row: &Transaction,
+	lines: &[PaidLine],
+	book: &RuleBook,
+) -> Result<Planned, CoreError> {
+	let whole = match lines {
+		[line] if line.part.is_none() => Some(line),
+		_ => None,
+	};
+	let added = RuleTransaction {
+		account: row.account.clone(),
+		date: row.date,
+		amount: row.amount,
+		payee: whole.map_or_else(|| row.payee.clone(), |line| line.payee.clone()),
+		category: whole.and_then(|line| line.category.clone()),
+		notes: row.notes.clone(),
+		imported_payee: row.imported_payee.clone(),
+		cleared: Some(row.cleared),
+		reconciled: Some(row.reconciled),
+		schedule: row.schedule.clone(),
+		deleted: false,
+		splits: lines
+			.iter()
+			.filter(|_| whole.is_none())
+			.map(|line| SplitLine {
+				amount: line.amount,
+				payee: line.payee.clone(),
+				category: line.category.clone(),
+				notes: line.notes.clone(),
+				schedule: None,
+			})
+			.collect(),
+		is_child: false,
+	};
+	write_new(
+		data,
+		Some(row.id.clone()),
+		&added,
+		Some(book),
+		row.sort_order,
+	)
 }
 
 pub(crate) fn new_payee(id: &PayeeId, name: &str) -> Payee {
