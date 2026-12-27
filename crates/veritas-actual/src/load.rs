@@ -877,7 +877,7 @@ fn load_veritas_tables(
 		each_row(
 			conn,
 			"veritas_card_move",
-			"SELECT transaction_id, account_id, other_account_id, category_id, other_category_id, month, amount \
+			"SELECT transaction_id, account_id, other_account_id, category_id, other_category_id, month, amount, owed \
 			 FROM veritas_card_move",
 			skipped,
 			|row| {
@@ -892,6 +892,7 @@ fn load_veritas_tables(
 						other: text(at(row, 4)?)?.map(CategoryId::new),
 						month: text_month(at(row, 5)?)?.ok_or("a month is missing")?,
 						amount: money(at(row, 6)?)?.ok_or("an amount is missing")?,
+						owed: money(at(row, 7)?)?.unwrap_or(Money::ZERO),
 					},
 				);
 				Ok(())

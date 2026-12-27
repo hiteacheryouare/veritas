@@ -4,7 +4,8 @@
 
 use std::collections::BTreeSet;
 
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::types::ValueRef;
+use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use veritas_domain::{CardField, CardId, CardVault, CoreError, SealedField, SecretChange};
 
 use crate::storage;
@@ -27,7 +28,7 @@ impl WorkingCopy {
 	pub fn saved_card_fields(&self) -> Result<BTreeSet<(CardId, CardField)>, CoreError> {
 		let mut statement = self
 			.connection()
-			.prepare("SELECT card_id, field FROM card_secrets")
+			.prepare("SELECT card_id, field FROM card_secrets WHERE typeof(card_id) = 'text' AND typeof(field) = 'text'")
 			.map_err(storage)?;
 		let rows = statement
 			.query_map([], |row| {
@@ -106,19 +107,35 @@ impl WorkingCopy {
 	}
 }
 
+/// A column that was altered reads as 0 or as nothing, which no password and no
+/// key opens. An error here would read as a failure to read the budget.
+fn number(row: &Row<'_>, column: usize) -> rusqlite::Result<u32> {
+	Ok(match row.get_ref(column)? {
+		ValueRef::Integer(number) => u32::try_from(number).unwrap_or(0),
+		_ => 0,
+	})
+}
+
+fn bytes(row: &Row<'_>, column: usize) -> rusqlite::Result<Vec<u8>> {
+	Ok(match row.get_ref(column)? {
+		ValueRef::Blob(bytes) => bytes.to_vec(),
+		_ => Vec::new(),
+	})
+}
+
 fn read_vault(conn: &Connection) -> Result<Option<CardVault>, CoreError> {
 	conn.query_row(
 		"SELECT version, salt, memory_kib, passes, lanes, nonce, wrapped_key FROM card_vault WHERE id = 1",
 		[],
 		|row| {
 			Ok(CardVault {
-				version: row.get(0)?,
-				salt: row.get(1)?,
-				memory_kib: row.get(2)?,
-				passes: row.get(3)?,
-				lanes: row.get(4)?,
-				nonce: row.get(5)?,
-				wrapped_key: row.get(6)?,
+				version: number(row, 0)?,
+				salt: bytes(row, 1)?,
+				memory_kib: number(row, 2)?,
+				passes: number(row, 3)?,
+				lanes: number(row, 4)?,
+				nonce: bytes(row, 5)?,
+				wrapped_key: bytes(row, 6)?,
 			})
 		},
 	)
@@ -136,8 +153,8 @@ fn read_secret(
 		params![card.as_str(), field.stored()],
 		|row| {
 			Ok(SealedField {
-				nonce: row.get(0)?,
-				ciphertext: row.get(1)?,
+				nonce: bytes(row, 0)?,
+				ciphertext: bytes(row, 1)?,
 			})
 		},
 	)

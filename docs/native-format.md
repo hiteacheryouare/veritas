@@ -230,7 +230,7 @@ One row per card in the Wallet (docs/finance/wallet.md WAL-5.1). A row whose acc
 | `name` | TEXT | Credit, debit and counted transit cards. A gift or tracked transit card goes by its account's name |
 | `design` | TEXT | A design's id. One this version doesn't know is kept and drawn as `rosette` |
 | `colorway` | INTEGER | The colorway's place in the design's list, from 0 |
-| `picture` | BLOB | A JPEG that replaces the design, with its metadata taken out |
+| `picture` | BLOB | A JPEG that replaces the design, with its metadata taken out. A gift or transit card's is never exported (WAL-6.3a) |
 | `expiry` | TEXT | `YYYY-MM` or `YYYY-MM-DD`, as printed on the card |
 | `sort_order` | REAL | |
 | `category_id` | TEXT | The card envelope, or a counted card's usual envelope |
@@ -252,6 +252,7 @@ The budget that moved with one card row, 0 included, so an edit can take back ex
 | `other_category_id` | TEXT | The other side, or NULL for To Budget |
 | `month` | INTEGER | |
 | `amount` | INTEGER | Into the card envelope when above 0, out of it when below |
+| `owed` | INTEGER | The part of money arriving that only brought the card back up to 0, so it was never set aside (GC-2.4) |
 
 ### `card_secrets`
 

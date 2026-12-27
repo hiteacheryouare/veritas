@@ -111,6 +111,9 @@ impl Header {
 	/// The data key, if `password` is the one it was made with. This takes as
 	/// long as [`Cost`] says, so it never runs where a person's typing waits.
 	pub fn open(&self, password: &Secret) -> Result<DataKey, VaultError> {
+		if self.version == 0 {
+			return Err(VaultError::Damaged);
+		}
 		if self.version != VERSION {
 			return Err(VaultError::Unsupported);
 		}

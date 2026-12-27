@@ -27,8 +27,10 @@ Thrown by the card password calls (contracts/ffi.md, Wallet). None carries a car
 | `WrongPassword` | It doesn't open the numbers. An altered file can look the same | Says so beside the field, and offers to erase the numbers when it was forgotten. |
 | `PasswordChanged` | It was set, changed or erased while this one was checked | Refreshes and asks again. |
 | `NothingSaved` | That card has no number or PIN | Refreshes the card. |
-| `Damaged` | A saved number or PIN was altered, or came from another card | Says it can't be read and offers to enter it again. |
-| `EmptyPassword`, `TooLong` | What was typed is empty, or over 1,024 bytes for a number or PIN | Says so beside the field. |
+| `Damaged` | One saved number or PIN was altered, or came from another card | Says it can't be read and offers to enter it again. |
+| `PasswordDamaged` | What the password is checked against was altered, so no password can work | Says so and offers to erase the numbers and PINs (`eraseCardDetails`), the only way out. Asking for the password again can't help. |
+| `PasswordTooShort { least }` | A new password under `least` characters, from `setCardPassword` and `changeCardPassword` only | Says so beside the field, with the number. |
+| `EmptyPassword`, `TooLong` | The password to unlock with is empty, or a number or PIN is over 1,024 bytes | Says so beside the field. |
 | `Unsupported` | A newer Veritas encrypted them | Asks for an update. |
 | `System` | No free memory or random numbers | Offers Try Again. |
 | `Budget(error)` | Anything an `FfiError` covers | As that error's row says. |

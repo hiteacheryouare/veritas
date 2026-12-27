@@ -59,6 +59,7 @@ fn record(row: &Transaction, envelope: &CategoryId) -> Row {
 			other: None,
 			month: YearMonth::parse("2026-10").unwrap(),
 			amount: Money::from_minor(-100),
+			owed: Money::ZERO,
 		}),
 	})
 }

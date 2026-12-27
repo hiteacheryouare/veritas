@@ -250,7 +250,10 @@ impl Wire for Card {
 			("name", self.name.put()?),
 			("design", self.design.put()?),
 			("colorway", self.colorway.put()?),
-			("picture", self.picture.clone().map(Bytes).put()?),
+			(
+				"picture",
+				self.shareable_picture().cloned().map(Bytes).put()?,
+			),
 			("expiry", self.expiry.put()?),
 			("sort_order", self.sort_order.put()?),
 			("envelope", self.envelope.put()?),
@@ -314,7 +317,8 @@ wire_struct!(CardMove {
 	envelope,
 	other,
 	month,
-	amount
+	amount,
+	owed
 });
 wire_struct!(TransactionMeta {
 	adjustment,

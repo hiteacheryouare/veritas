@@ -235,7 +235,8 @@ CREATE TABLE IF NOT EXISTS veritas_card (
 );
 
 -- GC-2.6: the budget that moved with one card row, 0 included, so an edit can
--- take back exactly that. A NULL other_category_id is To Budget.
+-- take back exactly that. A NULL other_category_id is To Budget. owed is the
+-- part of money arriving that only brought the card back up to 0.
 CREATE TABLE IF NOT EXISTS veritas_card_move (
 	transaction_id TEXT PRIMARY KEY,
 	account_id TEXT NOT NULL,
@@ -243,5 +244,6 @@ CREATE TABLE IF NOT EXISTS veritas_card_move (
 	category_id TEXT NOT NULL,
 	other_category_id TEXT,
 	month TEXT NOT NULL,
-	amount INTEGER NOT NULL
+	amount INTEGER NOT NULL,
+	owed INTEGER NOT NULL DEFAULT 0
 );

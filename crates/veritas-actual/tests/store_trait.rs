@@ -759,6 +759,7 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				other: None,
 				month: YearMonth::parse("2026-01").unwrap(),
 				amount: Money::from_minor(4000),
+				owed: Money::from_minor(250),
 			}),
 		}),
 		Row::AiProposal(veritas_domain::AiProposalRow {
@@ -1024,6 +1025,7 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				value: row.value.map(|value| veritas_domain::CardMove {
 					other: Some(value.envelope.clone()),
 					amount: Money::from_minor(-2500),
+					owed: Money::from_minor(7),
 					..value
 				}),
 				..row

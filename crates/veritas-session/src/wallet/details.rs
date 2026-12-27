@@ -8,6 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 use chrono::{DateTime, TimeDelta, Utc};
 use veritas_domain::{
 	BudgetData, CardField, CardId, CardVault, CoreError, SealedField, SecretChange,
+	count_characters,
 };
 use veritas_vault::{Cost, DataKey, Header, Sealed, Secret, VaultError};
 
@@ -19,6 +20,10 @@ use crate::session::{Backend, Session};
 
 /// WAL-6: how long after a number or PIN was last used they lock again.
 pub const LOCKS_AFTER: TimeDelta = TimeDelta::minutes(5);
+
+/// WAL-6.5b, counted by [`count_characters`]. Only a password being set or
+/// changed is held to it, so one that is already there always unlocks.
+pub const SHORTEST_PASSWORD: usize = 8;
 
 #[derive(Debug)]
 pub enum CardDetailsError {
@@ -33,7 +38,12 @@ pub enum CardDetailsError {
 	NothingSaved,
 	/// A saved number or PIN was altered or came from another card.
 	Damaged,
+	/// What the password is checked against was altered, so no password can
+	/// work. Only erasing the numbers gets past it.
+	PasswordDamaged,
 	EmptyPassword,
+	/// A new password under [`SHORTEST_PASSWORD`] characters.
+	PasswordTooShort,
 	TooLong,
 	/// Encrypted by a newer Veritas.
 	Unsupported,
@@ -67,6 +77,12 @@ pub struct OpenKey {
 	last_used: DateTime<Utc>,
 }
 
+impl OpenKey {
+	fn locks_at(&self) -> DateTime<Utc> {
+		self.last_used + LOCKS_AFTER
+	}
+}
+
 /// A new password and the vault it makes, for [`Session::set_card_password`].
 pub struct NewCardPassword {
 	vault: CardVault,
@@ -78,6 +94,7 @@ pub fn new_card_password(
 	password: &Secret,
 	cost: Cost,
 ) -> Result<NewCardPassword, CardDetailsError> {
+	check_length(password)?;
 	let (header, key) = veritas_vault::create(password, cost)?;
 	Ok(NewCardPassword {
 		vault: stored(header),
@@ -106,7 +123,7 @@ pub struct ChangedPassword {
 
 impl PasswordCheck {
 	pub fn check(self, password: &Secret) -> Result<CheckedPassword, CardDetailsError> {
-		let key = header(&self.vault).open(password)?;
+		let key = open_vault(&self.vault, password)?;
 		Ok(CheckedPassword {
 			against: self.vault,
 			key,
@@ -122,12 +139,27 @@ impl PasswordCheck {
 		new: &Secret,
 		cost: Cost,
 	) -> Result<ChangedPassword, CardDetailsError> {
+		check_length(new)?;
 		Ok(ChangedPassword {
-			from_key: header(&self.vault).open(old)?,
+			from_key: open_vault(&self.vault, old)?,
 			from: self.vault,
 			to: new_card_password(new, cost)?,
 		})
 	}
+}
+
+fn check_length(password: &Secret) -> Result<(), CardDetailsError> {
+	if count_characters(password.expose()) < SHORTEST_PASSWORD {
+		return Err(CardDetailsError::PasswordTooShort);
+	}
+	Ok(())
+}
+
+fn open_vault(vault: &CardVault, password: &Secret) -> Result<DataKey, CardDetailsError> {
+	header(vault).open(password).map_err(|error| match error {
+		VaultError::Damaged => CardDetailsError::PasswordDamaged,
+		other => other.into(),
+	})
 }
 
 /// What each encrypted number and PIN became under a new key. An undo step
@@ -227,8 +259,16 @@ impl DetailEdits {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CardDetailsState {
 	pub has_password: bool,
-	pub unlocked: bool,
+	/// When the numbers lock if none is used before then. `None` while they
+	/// are locked.
+	pub locks_at: Option<DateTime<Utc>>,
 	pub saved: BTreeSet<(CardId, CardField)>,
+}
+
+impl CardDetailsState {
+	pub fn unlocked(&self) -> bool {
+		self.locks_at.is_some()
+	}
 }
 
 impl<B: Backend> Session<B> {
@@ -237,7 +277,7 @@ impl<B: Backend> Session<B> {
 		let store = self.backend()?;
 		Ok(CardDetailsState {
 			has_password: store.card_vault()?.is_some(),
-			unlocked: self.card_key.is_some(),
+			locks_at: self.card_key.as_ref().map(OpenKey::locks_at),
 			saved: store.saved_card_fields()?,
 		})
 	}
@@ -340,8 +380,8 @@ impl<B: Backend> Session<B> {
 		Ok(self.announce_write())
 	}
 
-	/// Locks the numbers now: the person asked, or the computer is going to
-	/// sleep. Closing or reloading the budget does it too.
+	/// Locks the numbers now: the person asked, the computer is going to
+	/// sleep, or its screen locked or went to another user. Closing or reloading the budget does it too.
 	pub fn lock_cards(&mut self) {
 		self.card_key = None;
 		self.card_locks += 1;
@@ -354,7 +394,7 @@ impl<B: Backend> Session<B> {
 		if self
 			.card_key
 			.as_ref()
-			.is_some_and(|open| now < open.last_used || now - open.last_used >= LOCKS_AFTER)
+			.is_some_and(|open| now < open.last_used || now >= open.locks_at())
 		{
 			self.lock_cards();
 		}

@@ -163,10 +163,15 @@ fn an_edit_uses_the_recorded_envelope_even_when_it_is_hidden_and_following_is_of
 	books.edit("row", |row| row.amount = cents(-2_000));
 	assert_eq!(books.budgeted(MARCH, "dining"), 2_000);
 	assert_eq!(
-		books.budgeted(MARCH, GIFT),
-		4_000,
-		"back 1000, then 2000 out"
+		books.moved(),
+		[
+			"dining > gift-cards 1000",
+			"gift-cards > dining 2000",
+			"fun > gift-cards 1000"
+		],
+		"the envelope the card has now pays for the rest"
 	);
+	assert_eq!(books.budgeted(MARCH, GIFT), 5_000);
 	// A new row on the card uses the envelope it has now.
 	books.enter("g", "new", "2027-03-03", -100, Some("dining"));
 	assert_eq!(books.moved(), ["fun > dining 100"]);
@@ -314,12 +319,12 @@ fn a_load_and_its_fee_joined_again_keep_the_load_set_aside() {
 
 #[test]
 fn a_fee_added_to_a_load_goes_by_the_cards_follow_setting() {
-	// Lines run in order, so a fee before its load finds the card empty.
+	// The money put on the card comes first, wherever its line is.
 	for (follows, fee_first, gift_cards, fees) in [
 		(false, false, 5_200, 0),
 		(false, true, 5_200, 0),
 		(true, false, 5_000, 200),
-		(true, true, 5_200, 0),
+		(true, true, 5_000, 200),
 	] {
 		let mut books = bare_card(true);
 		load_from_dining(&mut books, CHK, 5_000);

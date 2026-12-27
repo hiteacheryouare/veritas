@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use veritas_domain::{CardField, CardKind, CategoryGroup, Row};
 use veritas_providers::{
 	CsvExport, ExportOptions, ExportProvider, ExportScope, JsonExport, OfxExport, UtcInstant,
@@ -24,12 +24,13 @@ use veritas_store::WorkingCopy;
 use crate::books::*;
 use crate::figures::face;
 
-type NativeSession = Session<WorkingCopy>;
+pub(crate) type NativeSession = Session<WorkingCopy>;
 
 const TODAY: &str = "2027-03-31";
 const NUMBER: &str = "6011734925580416";
 const PIN: &str = "83519274";
 const PASSWORD: &str = "tin lantern, two owls";
+const NEXT: &str = "copper kettle";
 
 /// Enough for these tests, which are about what is stored and when. The
 /// standard cost has its own test in veritas-vault.
@@ -40,7 +41,7 @@ const QUICK: Cost = Cost {
 };
 
 /// A budget whose clock the test moves.
-struct Household {
+pub(crate) struct Household {
 	books: Books,
 	seconds: Arc<AtomicI64>,
 }
@@ -73,7 +74,7 @@ fn clocked(seconds: &Arc<AtomicI64>) -> SessionOptions {
 }
 
 /// One gift card at 5,000, nothing saved on it.
-fn with_card() -> Household {
+pub(crate) fn with_card() -> Household {
 	let mut books = household(TODAY);
 	books.gift("g", 5_000, "2027-03-01");
 	let BooksOn { session, root } = books;
@@ -179,7 +180,7 @@ impl Household {
 	}
 
 	fn unlocked(&mut self) -> bool {
-		self.session.card_details().unwrap().unlocked
+		self.session.card_details().unwrap().unlocked()
 	}
 
 	/// The encrypted rows, read behind the session's back.
@@ -213,7 +214,7 @@ fn sealed_in(db: &Path) -> Vec<(String, String, Vec<u8>, Vec<u8>)> {
 fn a_number_and_pin_are_read_back_only_while_unlocked() {
 	let mut books = with_card();
 	let state = books.session.card_details().unwrap();
-	assert!(!state.has_password && !state.unlocked && state.saved.is_empty());
+	assert!(!state.has_password && !state.unlocked() && state.saved.is_empty());
 	assert!(matches!(
 		books.try_save("g", save(NUMBER), FieldEdit::Keep),
 		Err(CardDetailsError::NoPassword)
@@ -283,6 +284,110 @@ fn five_minutes_without_use_locks() {
 	assert!(!books.unlocked(), "a clock set back can't keep them open");
 }
 
+/// The app sets one timer from this, so the key goes when the five minutes do.
+#[test]
+fn the_time_they_lock_moves_with_each_use() {
+	let mut books = with_saved();
+	let locks_in = |books: &mut Household| {
+		let now = starting() + TimeDelta::seconds(books.seconds.load(Ordering::Relaxed));
+		let at = books.session.card_details().unwrap().locks_at;
+		at.map(|at| (at - now).num_seconds())
+	};
+	assert_eq!(locks_in(&mut books), Some(300));
+	books.pass(100);
+	assert_eq!(locks_in(&mut books), Some(200), "looking isn't a use");
+	books.number("g").unwrap();
+	assert_eq!(locks_in(&mut books), Some(300));
+	books.pass(100);
+	books.save("g", NUMBER, PIN);
+	assert_eq!(locks_in(&mut books), Some(300));
+	books.pass(300);
+	assert_eq!(locks_in(&mut books), None);
+}
+
+#[test]
+fn a_damaged_password_says_so_and_erasing_is_the_way_out() {
+	const LOOSE: &str = "DROP TABLE card_vault;
+		CREATE TABLE card_vault (id, version, salt, memory_kib, passes, lanes, nonce, wrapped_key);
+		INSERT INTO card_vault VALUES (1, 1, zeroblob(16), 64, 1, 1, zeroblob(24), zeroblob(48));";
+	let set = |what: &str| format!("UPDATE card_vault SET {what};");
+	let mut damage: Vec<String> = ["memory_kib", "passes", "lanes"]
+		.iter()
+		.flat_map(|column| {
+			["-1", "0", "4294967295", "4294967297", "9223372036854775807"]
+				.map(|cost| set(&format!("{column} = {cost}")))
+		})
+		.collect();
+	damage.extend(
+		[
+			"version = 0",
+			"version = -1",
+			"salt = x''",
+			"nonce = x'00'",
+			"wrapped_key = x'00'",
+		]
+		.map(set),
+	);
+	damage.extend(
+		[
+			"version = 'one'",
+			"salt = NULL",
+			"memory_kib = 'lots'",
+			"passes = 1.5",
+			"lanes = x'01'",
+			"nonce = 'text'",
+			"wrapped_key = 7",
+		]
+		.map(|what| format!("{LOOSE}{}", set(what))),
+	);
+	for damage in damage {
+		let mut books = with_saved();
+		books.sql(&damage);
+		books.session.lock_cards();
+		assert!(
+			matches!(
+				books.unlock(PASSWORD),
+				Err(CardDetailsError::PasswordDamaged)
+			),
+			"{damage}"
+		);
+		assert!(matches!(
+			books.new_password(PASSWORD, NEXT),
+			Err(CardDetailsError::PasswordDamaged)
+		));
+		let state = books.session.card_details().unwrap();
+		assert!(state.has_password && !state.unlocked(), "{damage}");
+		assert_eq!(state.saved.len(), 2);
+		assert!(matches!(books.number("g"), Err(CardDetailsError::Locked)));
+
+		books.session.erase_card_details().unwrap();
+		assert!(!books.session.card_details().unwrap().has_password);
+		books.set_password(NEXT);
+		books.save("g", NUMBER, PIN);
+		books.session.lock_cards();
+		books.unlock(NEXT).unwrap();
+		assert_eq!(books.number("g").unwrap(), NUMBER, "{damage}");
+	}
+}
+
+#[test]
+fn a_saved_number_of_the_wrong_type_is_only_a_damaged_number() {
+	let mut books = with_saved();
+	books.sql(
+		"CREATE TABLE loose AS SELECT * FROM card_secrets;
+		DROP TABLE card_secrets;
+		ALTER TABLE loose RENAME TO card_secrets;
+		CREATE UNIQUE INDEX one_each ON card_secrets (card_id, field);
+		UPDATE card_secrets SET ciphertext = 'text', nonce = 4 WHERE field = 'number';
+		INSERT INTO card_secrets VALUES (7, x'00', x'00', x'00');",
+	);
+	assert_eq!(books.saved(), 2);
+	assert!(matches!(books.number("g"), Err(CardDetailsError::Damaged)));
+	assert_eq!(books.read("g", CardField::Pin).unwrap(), PIN);
+	books.save("g", NUMBER, PIN);
+	assert_eq!(books.number("g").unwrap(), NUMBER);
+}
+
 /// The computer went to sleep while the password was being checked.
 #[test]
 fn locking_during_a_password_check_wins() {
@@ -336,7 +441,7 @@ fn closing_restoring_and_reloading_lock() {
 	let BooksOn { session, root } = books.books;
 	drop(session);
 	let mut session = NativeSession::open(&dir, options).unwrap();
-	assert!(!session.card_details().unwrap().unlocked);
+	assert!(!session.card_details().unwrap().unlocked());
 	drop(session);
 	drop(root);
 }
@@ -529,15 +634,15 @@ fn a_new_password_keeps_the_numbers_and_the_old_one_opens_only_old_copies() {
 	let sealed = books.sealed();
 	let older = books.session.snapshot(SnapshotReason::BulkEdit).unwrap();
 	assert!(matches!(
-		books.new_password("wrong", "next"),
+		books.new_password("wrong", NEXT),
 		Err(CardDetailsError::WrongPassword)
 	));
 	assert!(matches!(
 		books.new_password(PASSWORD, ""),
-		Err(CardDetailsError::EmptyPassword)
+		Err(CardDetailsError::PasswordTooShort)
 	));
-	let changed = books.new_password(PASSWORD, "next").unwrap();
-	let late = books.new_password(PASSWORD, "other").unwrap();
+	let changed = books.new_password(PASSWORD, NEXT).unwrap();
+	let late = books.new_password(PASSWORD, "another kettle").unwrap();
 	let checked = books
 		.session
 		.check_card_password()
@@ -573,7 +678,7 @@ fn a_new_password_keeps_the_numbers_and_the_old_one_opens_only_old_copies() {
 		books.unlock(PASSWORD),
 		Err(CardDetailsError::WrongPassword)
 	));
-	books.unlock("next").unwrap();
+	books.unlock(NEXT).unwrap();
 	assert_eq!(books.number("g").unwrap(), NUMBER);
 	assert_eq!(books.read("g", CardField::Pin).unwrap(), PIN);
 	assert!(
@@ -597,7 +702,7 @@ fn a_new_password_keeps_the_numbers_and_the_old_one_opens_only_old_copies() {
 fn an_old_password_and_an_old_copy_open_nothing_in_a_newer_file() {
 	let mut books = with_saved();
 	books.sql("CREATE TABLE kept AS SELECT * FROM card_vault");
-	books.change_password(PASSWORD, "next");
+	books.change_password(PASSWORD, NEXT);
 	books.gift("h", 100, "2027-03-02");
 	books.save("h", "1234", "5678");
 	books.session.lock_cards();
@@ -622,9 +727,9 @@ fn undo_and_redo_still_work_across_a_new_password() {
 	books.save("g", "5500", "2");
 	books.session.undo().unwrap();
 	books.session.lock_cards();
-	books.change_password(PASSWORD, "next");
+	books.change_password(PASSWORD, NEXT);
 	assert!(!books.unlocked(), "a locked budget stays locked");
-	books.unlock("next").unwrap();
+	books.unlock(NEXT).unwrap();
 
 	assert_eq!(books.number("g").unwrap(), "4400");
 	books.session.redo().unwrap();
@@ -667,7 +772,7 @@ fn a_card_added_before_a_new_password_still_takes_its_number_when_undone() {
 		pin: FieldEdit::Keep,
 	};
 	books.session.perform_with_details(&add, edits).unwrap();
-	books.change_password(PASSWORD, "next");
+	books.change_password(PASSWORD, NEXT);
 	books.session.undo().unwrap();
 	assert!(!books.data().cards.contains_key(&card("bus")));
 	assert_eq!(books.sealed(), []);
@@ -690,14 +795,14 @@ fn a_new_password_that_fails_partway_leaves_the_old_one_working() {
 		books.sql(&format!(
 			"CREATE TRIGGER full_disk BEFORE {halfway} BEGIN SELECT RAISE(ABORT, 'disk full'); END"
 		));
-		let changed = books.new_password(PASSWORD, "next").unwrap();
+		let changed = books.new_password(PASSWORD, NEXT).unwrap();
 		assert!(books.session.change_card_password(changed).is_err());
 		books.sql("DROP TRIGGER full_disk");
 		assert_eq!(books.sealed(), sealed, "{halfway}");
 		assert_eq!(books.number("h").unwrap(), "1234");
 		books.session.lock_cards();
 		assert!(matches!(
-			books.unlock("next"),
+			books.unlock(NEXT),
 			Err(CardDetailsError::WrongPassword)
 		));
 		books.unlock(PASSWORD).unwrap();
@@ -706,7 +811,7 @@ fn a_new_password_that_fails_partway_leaves_the_old_one_working() {
 	books.session.undo().unwrap();
 	books.session.redo().unwrap();
 	assert_eq!(books.sealed(), sealed);
-	books.change_password(PASSWORD, "next");
+	books.change_password(PASSWORD, NEXT);
 	assert_eq!(books.number("h").unwrap(), "1234");
 }
 
@@ -714,7 +819,7 @@ fn a_new_password_that_fails_partway_leaves_the_old_one_working() {
 fn a_damaged_number_does_not_stop_a_new_password() {
 	let mut books = with_saved();
 	books.sql("UPDATE card_secrets SET ciphertext = zeroblob(80) WHERE field = 'pin'");
-	books.change_password(PASSWORD, "next");
+	books.change_password(PASSWORD, NEXT);
 	assert_eq!(books.number("g").unwrap(), NUMBER);
 	assert!(matches!(
 		books.read("g", CardField::Pin),
@@ -733,7 +838,7 @@ fn change_the_password_until_killed() {
 	let seconds = Arc::new(AtomicI64::new(0));
 	let mut session = NativeSession::open(Path::new(&root), clocked(&seconds)).unwrap();
 	println!("\nchanging");
-	let mut passwords = [PASSWORD, "next"];
+	let mut passwords = [PASSWORD, NEXT];
 	loop {
 		let changed = session
 			.check_card_password()
@@ -784,7 +889,7 @@ fn a_crash_while_the_password_changes_leaves_one_password_that_opens_everything(
 
 		let seconds = Arc::new(AtomicI64::new(0));
 		let mut session = NativeSession::open(&dir, clocked(&seconds)).unwrap();
-		let opens: Vec<usize> = [PASSWORD, "next"]
+		let opens: Vec<usize> = [PASSWORD, NEXT]
 			.iter()
 			.enumerate()
 			.filter_map(|(at, password)| {
@@ -812,7 +917,7 @@ fn a_crash_while_the_password_changes_leaves_one_password_that_opens_everything(
 			let back = session
 				.check_card_password()
 				.unwrap()
-				.change(&secret("next"), &secret(PASSWORD), QUICK)
+				.change(&secret(NEXT), &secret(PASSWORD), QUICK)
 				.unwrap();
 			session.change_card_password(back).unwrap();
 		}
@@ -833,7 +938,7 @@ fn a_forgotten_password_loses_the_numbers_and_nothing_else() {
 	assert!(*books.data() == data);
 	assert_eq!(books.page(), page);
 	let state = books.session.card_details().unwrap();
-	assert!(!state.has_password && !state.unlocked && state.saved.is_empty());
+	assert!(!state.has_password && !state.unlocked() && state.saved.is_empty());
 	assert!(matches!(
 		books.session.check_card_password(),
 		Err(CardDetailsError::NoPassword)
@@ -893,7 +998,7 @@ fn a_read_only_budget_shows_a_number_and_saves_none() {
 	assert!(session.erase_card_details().is_err());
 	assert!(
 		session
-			.set_card_password(new_card_password(&secret("x"), QUICK).unwrap())
+			.set_card_password(new_card_password(&secret(NEXT), QUICK).unwrap())
 			.is_err()
 	);
 	drop(session);
@@ -902,7 +1007,7 @@ fn a_read_only_budget_shows_a_number_and_saves_none() {
 
 /// Every file under `dir`, and the ones a zip would hide are read from the
 /// `origin` table of the budget it was imported into.
-fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+pub(crate) fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 	let mut found = Vec::new();
 	for entry in std::fs::read_dir(dir).unwrap() {
 		let path = entry.unwrap().path();
@@ -1005,7 +1110,7 @@ fn assert_no_encrypted_text(
 }
 
 /// Every file Veritas writes for someone or something else.
-fn export_everything(books: &mut Household, to: &Path) {
+pub(crate) fn export_everything(books: &mut Household, to: &Path) {
 	std::fs::create_dir_all(to).unwrap();
 	let zip = to.join("actual.zip");
 	books.session.export_actual_zip(&zip).unwrap();
@@ -1035,7 +1140,7 @@ fn export_everything(books: &mut Household, to: &Path) {
 	}
 }
 
-fn back_up(books: &mut Household, to: &Path) {
+pub(crate) fn back_up(books: &mut Household, to: &Path) {
 	std::fs::create_dir_all(to).unwrap();
 	books.session.set_backup_folder(Some(to.to_path_buf()));
 	let day = starting().date_naive();

@@ -436,14 +436,17 @@ pub(crate) fn without_faces(data: &BudgetData, account: &AccountId) -> Vec<Row> 
 		.collect()
 }
 
-/// TR-3.5, to tracking: an account opens with what the card says.
+/// TR-3.5, to tracking: an account opens at 0, and what the card says is taken
+/// back out of spending, because it was counted when it was loaded.
+#[expect(clippy::too_many_arguments, reason = "one form's fields and the clock")]
 pub(crate) fn start_tracking(
 	data: &BudgetData,
-	sheet: &EnvelopeSheet,
 	id: &CardId,
 	says: Money,
 	envelope: &CardEnvelope,
 	follows_purchases: bool,
+	category: Option<&CategoryId>,
+	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let card = find(data, id)?;
@@ -453,9 +456,7 @@ pub(crate) fn start_tracking(
 	let (mut rows, envelope) = chosen_envelope(data, envelope)?;
 	let with_envelope = applied(data, &rows);
 	let name = card_name(card.name.as_deref().unwrap_or_default())?;
-	let opening = Load::already_had(says, sheet.today());
-	let (account_rows, account) =
-		new_account(&with_envelope, &name, Some(&opening), sheet.today(), now_ms)?;
+	let (account_rows, account) = new_account(&with_envelope, &name, None, today, now_ms)?;
 	rows.extend(account_rows);
 	rows.push(card_row(Card {
 		account: Some(account),
@@ -464,6 +465,17 @@ pub(crate) fn start_tracking(
 		follows_purchases,
 		..card
 	}));
+	let tracked = applied(data, &rows);
+	rows.extend(money::update_balance(
+		&tracked,
+		id,
+		None,
+		says,
+		Money::ZERO,
+		category,
+		today,
+		now_ms,
+	)?);
 	Ok(rows)
 }
 
@@ -482,8 +494,16 @@ pub(crate) fn stop_tracking(
 	if card.kind != CardKind::Transit || account.closed {
 		return Err(invalid(words::NOT_FOR_THIS_KIND));
 	}
-	let mut rows =
-		money::update_balance(data, id, row, Money::ZERO, seen, category, today, now_ms)?;
+	let mut rows = money::update_balance(
+		data,
+		id,
+		Some(row),
+		Money::ZERO,
+		seen,
+		category,
+		today,
+		now_ms,
+	)?;
 	let after = applied(data, &rows);
 	let open = live_account(&after, &account.id)?;
 	if !has_rows(&after, &account.id) {

@@ -186,6 +186,14 @@ impl fmt::Debug for Card {
 	}
 }
 
+impl Card {
+	/// The picture as an export may carry it (WAL-6.3a). One on a gift or
+	/// transit card can show its number, so it stays in the budget.
+	pub fn shareable_picture(&self) -> Option<&Vec<u8>> {
+		self.picture.as_ref().filter(|_| self.kind.is_face())
+	}
+}
+
 /// One `veritas_card_move` row: the budget that moved with one card row
 /// (GC-2.6), 0 included, so an edit can take back exactly that.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -202,6 +210,9 @@ pub struct CardMove {
 	pub month: YearMonth,
 	/// Into the card envelope when positive, out of it when negative.
 	pub amount: Money,
+	/// The part of money arriving that only brought the card back up to 0, so
+	/// it was never set aside (GC-2.4). 0 or more.
+	pub owed: Money,
 }
 
 /// `veritas_card` as a row a command may also delete.

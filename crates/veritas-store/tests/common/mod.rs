@@ -589,6 +589,7 @@ pub fn every_map() -> BudgetData {
 		other: None,
 		month: month(2027, 3),
 		amount: money(-4000),
+		owed: money(250),
 	};
 	data.card_moves
 		.insert(set_aside.transaction.clone(), set_aside);

@@ -397,12 +397,14 @@ pub enum WalletCommand {
 	RemoveCard {
 		card_id: String,
 	},
-	/// TR-3.5.
+	/// TR-3.5. What the card says stops counting as spent, in `category_id` or
+	/// the card's envelope when that is `None`.
 	StartTracking {
 		card_id: String,
 		says: i64,
 		envelope: WalletEnvelope,
 		follows_purchases: bool,
+		category_id: Option<String>,
 	},
 	StopTracking {
 		card_id: String,
@@ -509,11 +511,13 @@ impl WalletCommand {
 				says,
 				envelope,
 				follows_purchases,
+				category_id,
 			} => core::WalletCommand::StartTracking {
 				card: card_of(card_id),
 				says: money(*says),
 				envelope: envelope_of(envelope),
 				follows_purchases: *follows_purchases,
+				category: category_of(category_id),
 			},
 			WalletCommand::StopTracking {
 				card_id,
@@ -746,7 +750,9 @@ pub struct CardEffect {
 	/// An earlier move, taken back because its row changed or went away.
 	pub taken_back: bool,
 	/// The row's own amount, or the recorded amount of a move taken back. More
-	/// than `moved.amount` when the envelope or the card had less to give.
+	/// than `moved.amount` when the envelope or the card had less to give, when
+	/// the money only brought the card back up to 0, or when the card envelope
+	/// already held it.
 	pub asked: i64,
 }
 
@@ -883,6 +889,10 @@ impl From<CardDetailEdit> for core::FieldEdit {
 pub struct CardDetails {
 	pub has_password: bool,
 	pub unlocked: bool,
+	/// When the numbers lock if nobody uses one before then, in epoch
+	/// milliseconds. `None` while they are locked. Every number read or saved
+	/// moves it, so read it again after each.
+	pub locks_at: Option<i64>,
 	pub saved: Vec<SavedCardDetail>,
 }
 
@@ -908,8 +918,13 @@ pub enum CardDetailsError {
 	NothingSaved,
 	#[error("the saved number or PIN is damaged")]
 	Damaged,
+	#[error("the saved card password is damaged")]
+	PasswordDamaged,
 	#[error("the password is empty")]
 	EmptyPassword,
+	/// A new password under `least` characters.
+	#[error("the new password is too short")]
+	PasswordTooShort { least: u32 },
 	#[error("the text is too long")]
 	TooLong,
 	#[error("a newer Veritas encrypted the card numbers")]
@@ -929,7 +944,11 @@ impl From<core::CardDetailsError> for CardDetailsError {
 			core::CardDetailsError::PasswordChanged => CardDetailsError::PasswordChanged,
 			core::CardDetailsError::NothingSaved => CardDetailsError::NothingSaved,
 			core::CardDetailsError::Damaged => CardDetailsError::Damaged,
+			core::CardDetailsError::PasswordDamaged => CardDetailsError::PasswordDamaged,
 			core::CardDetailsError::EmptyPassword => CardDetailsError::EmptyPassword,
+			core::CardDetailsError::PasswordTooShort => CardDetailsError::PasswordTooShort {
+				least: core::SHORTEST_PASSWORD as u32,
+			},
 			core::CardDetailsError::TooLong => CardDetailsError::TooLong,
 			core::CardDetailsError::Unsupported => CardDetailsError::Unsupported,
 			core::CardDetailsError::System => CardDetailsError::System,
@@ -1025,8 +1044,10 @@ impl Session {
 
 	/// v81. Where the budget for a load from the person's own money comes from
 	/// when it can be chosen for them (GC-2.4, TR-3.1). `nil` asks them.
+	/// `card_id` is the card being loaded, or `nil` for one being added.
 	pub fn card_load_source(
 		&self,
+		card_id: Option<String>,
 		kind: CardKind,
 		envelope_id: Option<String>,
 		amount: i64,
@@ -1036,14 +1057,18 @@ impl Session {
 		self.core.call(|session| {
 			let date = civil_date(&date)?;
 			session.with_sheet(civil_date(&today)?, |data, sheet| {
+				let account = card_id
+					.as_deref()
+					.and_then(|id| data.cards.get(&card_of(id))?.account.as_ref());
 				let source = core::default_load_source(
 					data,
 					sheet,
 					kind.into(),
+					account,
 					category_of(&envelope_id).as_ref(),
 					money(amount),
 					date,
-				);
+				)?;
 				Ok(source.map(budget_place))
 			})
 		})
@@ -1129,7 +1154,8 @@ impl Session {
 			let state = session.card_details()?;
 			Ok(CardDetails {
 				has_password: state.has_password,
-				unlocked: state.unlocked,
+				unlocked: state.unlocked(),
+				locks_at: state.locks_at.map(|at| at.timestamp_millis()),
 				saved: state
 					.saved
 					.into_iter()
@@ -1197,8 +1223,8 @@ impl Session {
 			.map(|changes| Change::from(&changes))
 	}
 
-	/// v81. Call it for Lock Now, and when the computer is about to sleep or
-	/// lock its screen.
+	/// v81. Call it for Lock Now, and when the computer is about to sleep, lock
+	/// its screen or switch users.
 	pub fn lock_cards(&self) -> Result<(), FfiError> {
 		self.core.call(|session| {
 			session.lock_cards();

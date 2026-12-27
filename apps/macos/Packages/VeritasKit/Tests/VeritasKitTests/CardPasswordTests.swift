@@ -30,8 +30,8 @@ struct CardPasswordTests {
 			await #expect(throws: CardDetailsError.NoPassword) { try await session.unlockCards(CardPassword(typed: composed)) }
 			_ = try await session.setCardPassword(CardPassword(typed: composed))
 			await #expect(throws: CardDetailsError.WrongPassword) { try await session.unlockCards(CardPassword(typed: "cafe lantern")) }
-			await #expect(throws: CardDetailsError.EmptyPassword) {
-				_ = try await session.changeCardPassword(from: CardPassword(typed: composed), to: CardPassword(typed: ""))
+			await #expect(throws: CardDetailsError.PasswordTooShort(least: 8)) {
+				_ = try await session.changeCardPassword(from: CardPassword(typed: composed), to: CardPassword(typed: "e\u{301}e\u{301} owls"))
 			}
 		}
 	}

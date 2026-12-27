@@ -18,7 +18,7 @@ pub use command::WalletCommand;
 pub(crate) use details::OpenKey;
 pub use details::{
 	CardDetailsError, CardDetailsState, ChangedPassword, CheckedPassword, DetailEdits, FieldEdit,
-	LOCKS_AFTER, NewCardPassword, PasswordCheck, new_card_password,
+	LOCKS_AFTER, NewCardPassword, PasswordCheck, SHORTEST_PASSWORD, new_card_password,
 };
 pub use money::{
 	CardPayee, CountedReload, Load, LoadSource, PaidAnotherWay, Purchase, balance_difference,

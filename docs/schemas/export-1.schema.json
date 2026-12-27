@@ -2175,6 +2175,9 @@
               },
               "amount": {
                 "$ref": "#/$defs/money"
+              },
+              "owed": {
+                "$ref": "#/$defs/money"
               }
             },
             "required": [
@@ -2184,7 +2187,8 @@
               "envelope",
               "other",
               "month",
-              "amount"
+              "amount",
+              "owed"
             ],
             "additionalProperties": false
           }

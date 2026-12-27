@@ -9,7 +9,7 @@ use veritas_engine::{BudgetEditor, Envelope, EnvelopeSheet};
 use veritas_rules::RuleBook;
 
 use super::cards::{find, invalid, is_pickable, stored_value};
-use super::set_asides::usable_envelope;
+use super::set_asides::{load_ahead, usable_envelope};
 use super::words;
 use crate::transactions::{self, Draft, Line, alive, payee_named, storable, transfer_payee};
 use crate::writes::applied;
@@ -240,20 +240,23 @@ pub(crate) fn load_rows(
 }
 
 /// The place a load from the person's own money is budgeted, when it can be
-/// chosen for them (GC-2.4, TR-3.1). `None` asks them.
+/// chosen for them (GC-2.4, TR-3.1). `None` asks them. `account` is the
+/// card's, or `None` for one being added.
 pub fn default_load_source(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
 	kind: CardKind,
+	account: Option<&AccountId>,
 	envelope: Option<&CategoryId>,
 	amount: Money,
 	date: CivilDate,
-) -> Option<Envelope> {
-	if let (CardKind::Transit, Some(envelope)) = (kind, envelope) {
-		return Some(Envelope::Category(envelope.clone()));
+) -> Result<Option<Envelope>, CoreError> {
+	let (arrives, needed) = load_ahead(data, sheet, account, envelope, amount, date)?;
+	if let (CardKind::Transit, Some(envelope), Money::ZERO) = (kind, envelope, needed) {
+		return Ok(Some(Envelope::Category(envelope.clone())));
 	}
 	let held = BudgetEditor::new(data, sheet).to_budget(date.year_month());
-	(held >= amount.minor()).then_some(Envelope::ToBudget)
+	Ok((held >= arrives.minor()).then_some(Envelope::ToBudget))
 }
 
 fn check_source(
@@ -275,10 +278,11 @@ fn check_source(
 			data,
 			sheet,
 			card.kind,
+			card.account.as_ref(),
 			Some(&envelope),
 			load.amount,
 			load.date,
-		)
+		)?
 		.map(|_| ())
 		.ok_or_else(|| invalid(words::PICK_SOURCE)),
 	}
@@ -345,7 +349,7 @@ pub(crate) fn purchase(
 pub(crate) fn update_balance(
 	data: &BudgetData,
 	id: &CardId,
-	row: &TransactionId,
+	row: Option<&TransactionId>,
 	says: Money,
 	seen: Money,
 	category: Option<&CategoryId>,
@@ -353,7 +357,7 @@ pub(crate) fn update_balance(
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let (card, account) = stored_value(data, id)?;
-	check_new(data, Some(row))?;
+	check_new(data, row)?;
 	if says < Money::ZERO {
 		return Err(invalid(words::BELOW_ZERO));
 	}
@@ -366,7 +370,7 @@ pub(crate) fn update_balance(
 		return Ok(Vec::new());
 	}
 	let draft = Draft {
-		id: Some(row.clone()),
+		id: row.cloned(),
 		account: account.id.clone(),
 		date: today,
 		amount: difference,

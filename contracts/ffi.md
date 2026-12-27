@@ -513,12 +513,14 @@ Docs: docs/finance/wallet.md. `today` is the local date. Ids named in a command 
 | `walletPicture(cardId:) throws -> Data?` | A card's own picture, apart so the page stays small. |
 | `cardChoices() throws -> CardChoices` | What the forms' menus offer: the envelopes, what "Gift cards" means now (`found`, `missing`, `several`), and the accounts that can become a card or take a credit or debit card. |
 | `cardLastPaidFrom(cardId:) throws -> String?` | The account a card was last bought or reloaded from. |
-| `cardLoadSource(kind:envelopeId:amount:date:today:) throws -> BudgetPlace?` | GC-2.4, TR-3.1. The source to preselect for a load from the person's own money. `nil` means ask. |
+| `cardLoadSource(cardId:kind:envelopeId:amount:date:today:) throws -> BudgetPlace?` | GC-2.4, TR-3.1. The source to preselect for a load from the person's own money. `nil` means ask. `cardId` is `nil` for a card being added. For a transit card it is the card's envelope only when that already holds the whole load. Send what the person picked as `budgetFrom`: To Budget then gives the whole load, while `nil` takes only what the envelope lacks. |
 | `cardShortfall(cardId:amount:today:) throws -> Int64` | GC-4.5. How much of a purchase the card can't pay, `0` when it can. |
 | `cardBalanceDifference(cardId:says:today:) throws -> Int64` | GC-4.6. What `updateBalance` would write. |
 | `cardEnvelopeChange(cardId:envelopeId:today:) throws -> Int64` | GC-2.8. The budget that would move with the card to another envelope, or to To Budget for `nil`. |
-| `cardEffects() throws -> CardEffects` | What the last command did beyond its own rows: each set-aside, one that moved 0 included, and the put-away cards it brought back. Read it right after the command. Undo and redo leave it alone. |
+| `cardEffects() throws -> CardEffects` | What the last command did beyond its own rows: each set-aside, one that moved 0 included, and the put-away cards it brought back. `asked` is the row's amount. `moved` is less when the envelope or the card had less to give, when the money only brought the card back up to 0, or when a transit card's envelope already held it. A change to an old row can also move budget between the card's old and new envelopes (GC-2.6). Read it right after the command. Undo and redo leave it alone. |
 | `droppedSetAsides() throws -> [DroppedSetAside]` | EXP-6.4. For the summary of an Actual import, right after it. |
+
+`startTracking(cardId:says:envelope:followsPurchases:categoryId:)` files what is on the card as money back in its envelope (TR-3.5). `categoryId` is the envelope for that row when the card has none, and `Invalid` asks for one.
 
 An `addCard` for an account that is already there (`NewCard.existingAccount`) checks the account's own name against WAL-6.6, so its form may need a way to rename the account first. A purchase fee of 0 is refused: send no fee.
 
@@ -528,14 +530,16 @@ A number, a PIN or a password is an argument or a returned value of these calls 
 
 **The app passes every password in Unicode normalization form C** (`precomposedStringWithCanonicalMapping` in Swift). The core uses the bytes as given, because normalizing needs Unicode tables it doesn't have. "é" can be typed as one character or two, so a password that skips this step can be refused on another keyboard or system. `CardPassword` in VeritasKit does it, and nothing else should hold a typed password.
 
+**How the length is counted.** As a person sees it, as near as the core can without Unicode tables: a letter with its accents, a flag, a keycap, or an emoji with its skin tone and joined parts is one character. A combining mark from a script the core doesn't know counts as one of its own, so the check can pass a password a little early in those scripts.
+
 | Swift | Notes |
 |---|---|
-| `cardDetails() throws -> CardDetails` | Whether there is a password, whether the numbers are unlocked, and which cards have a number or PIN saved. It locks them first when five minutes have passed since one was used. |
-| `setCardPassword(password:cancel:) async throws -> Change` | The first password. It leaves the numbers unlocked and isn't an undo step. `PasswordChanged` when there already is one. |
+| `cardDetails() throws -> CardDetails` | Whether there is a password, whether the numbers are unlocked, and which cards have a number or PIN saved. It locks them first when five minutes have passed since one was used. `locksAt` is when that will be, in epoch milliseconds, and `nil` while they are locked. Every number read or saved moves it. The app sets one timer from it and calls `cardDetails()` again then. |
+| `setCardPassword(password:cancel:) async throws -> Change` | The first password. At least 8 characters, or `PasswordTooShort`. It leaves the numbers unlocked and isn't an undo step. `PasswordChanged` when there already is one. |
 | `unlockCards(password:cancel:) async throws` | About a third of a second on purpose. `Locked` when `lockCards` ran meanwhile: ask again. |
-| `changeCardPassword(old:new:cancel:) async throws -> Change` | WAL-6.5a. Encrypts every number again under a new key. The old password still opens copies made before. Not an undo step, and earlier edits can still be undone. |
-| `eraseCardDetails() throws -> Change` | For a forgotten password. Every number and PIN goes for good, and no figure changes. |
-| `lockCards() throws` | For Lock Now, when the Mac sleeps and when its screen locks. |
+| `changeCardPassword(old:new:cancel:) async throws -> Change` | WAL-6.5a. Encrypts every number again under a new key. `new` needs at least 8 characters, and `old` is never checked for length. The old password still opens copies made before. Not an undo step, and earlier edits can still be undone. |
+| `eraseCardDetails() throws -> Change` | For a forgotten password, or a damaged one (`PasswordDamaged`). Every number and PIN goes for good, and no figure changes. |
+| `lockCards() throws` | For Lock Now, and whenever the computer sleeps, its screen locks or someone switches to another user. The core can't see any of these, so the app calls it for each. |
 | `cardDetail(cardId:field:) throws -> String` | One number or PIN, to show or copy. |
 | `performWithDetails(command:number:pin:today:) throws -> Change` | Saves the card with its number and PIN, `keep`, `save(text:)` or `erase` each, as one undo step. Only `save` needs them unlocked, so ask for the password before the form is sent. |
 

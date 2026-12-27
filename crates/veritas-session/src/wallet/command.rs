@@ -66,6 +66,9 @@ pub enum WalletCommand {
 		says: Money,
 		envelope: CardEnvelope,
 		follows_purchases: bool,
+		/// Where what the card says stops counting as spent. The card's
+		/// envelope when `None`.
+		category: Option<CategoryId>,
 	},
 	StopTracking {
 		card: CardId,
@@ -122,7 +125,7 @@ impl Command for WalletCommand {
 			} => money::update_balance(
 				data,
 				card,
-				row,
+				Some(row),
 				*says,
 				*seen,
 				category.as_ref(),
@@ -137,13 +140,15 @@ impl Command for WalletCommand {
 				says,
 				envelope,
 				follows_purchases,
+				category,
 			} => cards::start_tracking(
 				data,
-				sheet,
 				card,
 				*says,
 				envelope,
 				*follows_purchases,
+				category.as_ref(),
+				today,
 				now_ms(),
 			),
 			WalletCommand::StopTracking {

@@ -8,10 +8,12 @@
 )]
 
 mod actual;
+mod arrivals;
 mod books;
 mod details;
 mod figures;
 mod gift_examples;
+mod pictures;
 mod refusals;
 mod rule;
 #[path = "../support/mod.rs"]

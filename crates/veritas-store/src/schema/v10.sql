@@ -24,7 +24,8 @@ CREATE TABLE card_moves (
 	category_id TEXT NOT NULL,
 	other_category_id TEXT,
 	month INTEGER NOT NULL,
-	amount INTEGER NOT NULL
+	amount INTEGER NOT NULL,
+	owed INTEGER NOT NULL
 ) STRICT;
 
 -- A gift or transit card's number and PIN, encrypted (WAL-6.2). These two

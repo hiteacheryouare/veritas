@@ -321,6 +321,7 @@ fn card_move_columns(row: &CardMove) -> Columns {
 		),
 		("month", owned(&row.month.to_string())),
 		("amount", Value::Integer(row.amount.minor())),
+		("owed", Value::Integer(row.owed.minor())),
 	]
 }
 

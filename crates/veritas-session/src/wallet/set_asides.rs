@@ -41,7 +41,8 @@ pub struct SetAside {
 	pub amount: Money,
 	/// The row's own amount without its sign, or the recorded amount of a move
 	/// taken back. More than `amount` when the envelope or the card had less to
-	/// give.
+	/// give, when the money only brought the card back up to 0, or when the
+	/// card envelope already held it.
 	pub asked: Money,
 }
 
@@ -123,16 +124,31 @@ enum Past {
 	New,
 	/// Filed, or a transfer, with no record. It never moves budget (GC-2.6).
 	Placed,
-	Recorded(CardMove),
+	/// The record it goes by, and every one it replaces.
+	Recorded(CardMove, Vec<CardMove>),
 }
 
 impl Past {
 	fn record(&self) -> Option<&CardMove> {
 		match self {
-			Past::Recorded(record) => Some(record),
+			Past::Recorded(record, _) => Some(record),
 			_ => None,
 		}
 	}
+
+	fn replaces(&self) -> &[CardMove] {
+		match self {
+			Past::Recorded(_, replaces) => replaces,
+			_ => &[],
+		}
+	}
+}
+
+/// What is left of a taken-back arrival for the lines that replace it.
+struct Arrival {
+	owed: Money,
+	/// The part its card envelope already held (TR-3.1).
+	held: Money,
 }
 
 struct Run {
@@ -141,6 +157,8 @@ struct Run {
 	/// What its row, and the other side of its transfer, had moved. Two when
 	/// two recorded rows were made into one transfer.
 	records: Vec<CardMove>,
+	/// Every record it replaces, for what they were owed.
+	replaces: Vec<CardMove>,
 }
 
 impl Run {
@@ -150,6 +168,10 @@ impl Run {
 				self.records.push(record);
 			}
 		}
+	}
+
+	fn replaced(&self) -> impl Iterator<Item = &CardMove> {
+		self.records.iter().chain(&self.replaces)
 	}
 
 	/// The row, and the other side of its transfer.
@@ -162,8 +184,8 @@ impl Run {
 	}
 }
 
-/// GC-2.4a's `B` for each card with a line to run: its rows of any date,
-/// without the lines that haven't run yet.
+/// GC-2.4a's `B` for each card: its rows of any date, without the lines that
+/// haven't run yet.
 struct Balances {
 	held: BTreeMap<AccountId, Money>,
 	waiting: BTreeSet<TransactionId>,
@@ -174,7 +196,9 @@ impl Balances {
 		let waiting: BTreeSet<TransactionId> = runs.iter().flat_map(Run::rows).cloned().collect();
 		let mut held: BTreeMap<AccountId, Money> = runs
 			.iter()
-			.map(|run| (run.line.account.clone(), Money::ZERO))
+			.map(|run| &run.line.account)
+			.chain(stored_value_cards(data).filter_map(|card| card.account.as_ref()))
+			.map(|account| (account.clone(), Money::ZERO))
 			.collect();
 		for row in data.transactions.values() {
 			if row.split == SplitRole::Parent || waiting.contains(&row.id) || !alive(data, row) {
@@ -299,6 +323,8 @@ struct Rule<'a> {
 	written: BTreeSet<TransactionId>,
 	/// The lines each split had before the command, from the top.
 	split_before: BTreeMap<&'a TransactionId, Vec<&'a Transaction>>,
+	/// The arrivals taken back, by their row.
+	arrivals: BTreeMap<TransactionId, Arrival>,
 	steps: Vec<SetAside>,
 }
 
@@ -377,6 +403,7 @@ impl<'a> Rule<'a> {
 			account_level,
 			written,
 			split_before,
+			arrivals: BTreeMap::new(),
 			steps: Vec::new(),
 		})
 	}
@@ -388,7 +415,7 @@ impl<'a> Rule<'a> {
 			let was = line(self.before, &id);
 			let record = self.record_of(&id, was.as_ref());
 			let past = match (&record, &was) {
-				(Some(record), _) => Past::Recorded(record.clone()),
+				(Some(record), _) => Past::Recorded(record.clone(), Vec::new()),
 				(None, Some(was)) if was.role != Role::Unfiled => Past::Placed,
 				(None, Some(_)) => Past::New,
 				(None, None) => self.taken_over(&id),
@@ -403,7 +430,7 @@ impl<'a> Rule<'a> {
 			if let Some(line) = is.filter(|line| line.role != Role::Unfiled)
 				&& past != Past::Placed
 			{
-				self.add_run(&mut runs, id, line, past.record().cloned());
+				self.add_run(&mut runs, id, line, &past);
 			}
 		}
 		let received: Vec<(TransactionId, TransactionId)> = runs
@@ -416,17 +443,19 @@ impl<'a> Rule<'a> {
 				&& let Some(sender) = runs.get_mut(&sender)
 			{
 				sender.keep(run.records);
+				sender.replaces.extend(run.replaces);
 			}
 		}
 		// GC-2.6: every record is taken back before any line runs, so the
 		// order of the edits never matters.
 		for record in take_back.values() {
 			self.take_back(record)?;
+			self.keep_arrival(record)?;
 		}
 		let mut runs: Vec<Run> = runs.into_values().collect();
 		runs.sort_by(|a, b| self.order(a, b));
 		let mut records: BTreeMap<TransactionId, Option<CardMove>> =
-			take_back.into_keys().map(|id| (id, None)).collect();
+			take_back.keys().map(|id| (id.clone(), None)).collect();
 		let mut balances = Balances::new(&self.work, &runs)?;
 		for run in &runs {
 			if let Some(record) = self.run(run, &balances)? {
@@ -434,6 +463,7 @@ impl<'a> Rule<'a> {
 			}
 			balances.has_run(&self.work, run)?;
 		}
+		self.carry_over(&take_back, &records)?;
 		self.rows(records)
 	}
 
@@ -541,7 +571,8 @@ impl<'a> Rule<'a> {
 			.iter()
 			.find(|record| loads && self.was_a_load(record))
 			.or(records.first())
-			.map_or(Past::New, |record| Past::Recorded(record.clone()))
+			.cloned()
+			.map_or(Past::New, |record| Past::Recorded(record, records))
 	}
 
 	/// The rows that `id`'s entry had before the command: its top row, then
@@ -566,12 +597,12 @@ impl<'a> Rule<'a> {
 		runs: &mut BTreeMap<TransactionId, Run>,
 		id: TransactionId,
 		line: Line,
-		record: Option<CardMove>,
+		past: &Past,
 	) {
+		let record = past.record();
 		let own = |id: &TransactionId| self.before.card_moves.get(id);
 		let sender = line.sender(&id).and_then(|leg| {
-			line_after(&self.work, leg, own(leg).or(record.as_ref()))
-				.map(|sender| (leg.clone(), sender))
+			line_after(&self.work, leg, own(leg).or(record)).map(|sender| (leg.clone(), sender))
 		});
 		let (id, line) = sender.unwrap_or((id, line));
 		let recorded = own(&id).cloned();
@@ -579,12 +610,14 @@ impl<'a> Rule<'a> {
 			id,
 			line,
 			records: Vec::new(),
+			replaces: Vec::new(),
 		});
-		run.keep(recorded.into_iter().chain(record));
+		run.keep(recorded.into_iter().chain(record.cloned()));
+		run.replaces.extend_from_slice(past.replaces());
 	}
 
-	/// GC-2.5: by date, then the order the rows were entered, then a split's
-	/// lines from the top.
+	/// GC-2.5: by date, then the order the rows were entered. In a split, the
+	/// money put on the card comes first, then its lines from the top.
 	fn order(&self, a: &Run, b: &Run) -> Ordering {
 		let place = |run: &Run| {
 			let row = self.work.transactions.get(&run.id);
@@ -609,6 +642,7 @@ impl<'a> Rule<'a> {
 				(None, None) => a_top.total_cmp(&b_top),
 				(a, b) => a.cmp(&b),
 			})
+			.then_with(|| (b.line.amount > Money::ZERO).cmp(&(a.line.amount > Money::ZERO)))
 			.then_with(|| b_line.total_cmp(&a_line))
 			.then_with(|| a.id.cmp(&b.id))
 	}
@@ -639,6 +673,61 @@ impl<'a> Rule<'a> {
 		})
 	}
 
+	fn keep_arrival(&mut self, record: &CardMove) -> Result<(), CoreError> {
+		let Some(was) = line(self.before, &record.transaction)
+			.filter(|was| was.amount > Money::ZERO && was.account == record.account)
+		else {
+			return Ok(());
+		};
+		let held = was
+			.amount
+			.checked_sub(record.owed)?
+			.checked_sub(record.amount)?;
+		self.arrivals.insert(
+			record.transaction.clone(),
+			Arrival {
+				owed: record.owed,
+				held: held.max(Money::ZERO),
+			},
+		);
+		Ok(())
+	}
+
+	/// GC-2.4: the part of an arrival of `amount` that only brings the card
+	/// back up to 0. A row that runs again on its card keeps what it had, so
+	/// purchases made since don't count against it.
+	fn owed(&mut self, run: &Run, amount: Money, balances: &Balances) -> Result<Money, CoreError> {
+		match self.draw(run, amount, |arrival| &mut arrival.owed)? {
+			Some(owed) => Ok(owed),
+			None => owed_on(balances.on(&run.line.account), amount),
+		}
+	}
+
+	/// Uses up to `most` of `part` from the arrivals this line replaces, or
+	/// `None` when it replaces none on its card.
+	fn draw(
+		&mut self,
+		run: &Run,
+		most: Money,
+		part: fn(&mut Arrival) -> &mut Money,
+	) -> Result<Option<Money>, CoreError> {
+		let mut drawn = None;
+		for record in run
+			.replaced()
+			.filter(|record| record.account == run.line.account)
+		{
+			let Some(arrival) = self.arrivals.get_mut(&record.transaction) else {
+				continue;
+			};
+			let left = part(arrival);
+			let so_far = drawn.unwrap_or(Money::ZERO);
+			let used = most.checked_sub(so_far)?.min(*left);
+			*left = left.checked_sub(used)?;
+			drawn = Some(so_far.checked_add(used)?);
+		}
+		Ok(drawn)
+	}
+
 	/// Runs one line and returns its record.
 	fn run(&mut self, run: &Run, balances: &Balances) -> Result<Option<CardMove>, CoreError> {
 		let line = &run.line;
@@ -658,18 +747,29 @@ impl<'a> Rule<'a> {
 		};
 		let own = Envelope::Category(envelope.clone());
 		let loads = line.amount > Money::ZERO;
+		if line.role.follows() && !side.follows {
+			return Ok(None);
+		}
+		let owed = if loads {
+			self.owed(run, asked, balances)?
+		} else {
+			Money::ZERO
+		};
+		let arrives = asked.checked_sub(owed)?;
 		let (from, to, amount) = match &line.role {
 			Role::Unfiled => return Ok(None),
-			Role::Income if loads => (Envelope::ToBudget, own, asked),
-			Role::Transfer(..) if loads => (self.source(run, &side, &envelope), own, asked),
+			Role::Income if loads => (Envelope::ToBudget, own, arrives),
+			Role::Transfer(..) if loads => {
+				let (from, amount) = self.source(run, &side, &envelope, owed, balances)?;
+				(from, own, amount)
+			}
 			Role::Income | Role::Transfer(..) => {
 				let amount = self.can_give(&envelope, month, asked, balances, &run.line.account)?;
 				(own, Envelope::ToBudget, amount)
 			}
-			Role::Filed(_) if !side.follows => return Ok(None),
 			Role::Filed(category) if *category == envelope => (own.clone(), own, asked),
 			Role::Filed(category) if loads => {
-				let amount = asked.min(self.available(category, month)?);
+				let amount = arrives.min(self.available(category, month)?);
 				(Envelope::Category(category.clone()), own, amount)
 			}
 			Role::Filed(category) => {
@@ -677,7 +777,7 @@ impl<'a> Rule<'a> {
 				(own, Envelope::Category(category.clone()), amount)
 			}
 		};
-		self.record(run, None, &envelope, month, asked, from, to, amount)
+		self.record(run, None, &envelope, month, owed, from, to, amount)
 	}
 
 	fn run_between_cards(
@@ -700,7 +800,7 @@ impl<'a> Rule<'a> {
 					Some(receiver.account.clone()),
 					from,
 					month,
-					asked,
+					Money::ZERO,
 					Envelope::Category(from.clone()),
 					to,
 					amount,
@@ -715,17 +815,19 @@ impl<'a> Rule<'a> {
 						..run.line.clone()
 					},
 					records: run.records.clone(),
+					replaces: run.replaces.clone(),
 				};
-				let from = self.source(&received, receiver, envelope);
+				let owed = self.owed(&received, asked, balances)?;
+				let (from, amount) = self.source(&received, receiver, envelope, owed, balances)?;
 				self.record(
 					&received,
 					Some(sender.account.clone()),
 					envelope,
 					month,
-					asked,
+					owed,
 					from,
 					Envelope::Category(envelope.clone()),
-					asked,
+					amount,
 				)
 			}
 		}
@@ -741,7 +843,7 @@ impl<'a> Rule<'a> {
 		other_account: Option<AccountId>,
 		envelope: &CategoryId,
 		month: YearMonth,
-		asked: Money,
+		owed: Money,
 		from: Envelope,
 		to: Envelope,
 		amount: Money,
@@ -765,6 +867,7 @@ impl<'a> Rule<'a> {
 			},
 			month,
 			amount: signed,
+			owed,
 		};
 		if !within {
 			self.step(SetAside {
@@ -774,7 +877,7 @@ impl<'a> Rule<'a> {
 				from,
 				to,
 				amount,
-				asked,
+				asked: run.line.amount.checked_abs()?,
 			})?;
 		}
 		Ok(Some(record))
@@ -811,29 +914,163 @@ impl<'a> Rule<'a> {
 		}
 	}
 
-	/// Where a load from the person's own money was budgeted: what they
-	/// picked, else what the record says, else GC-2.4a's No picker.
-	fn source(&self, run: &Run, side: &Side, envelope: &CategoryId) -> Envelope {
+	/// Where a load from the person's own money moves its budget from, and how
+	/// much: what they picked, else what the record says, else GC-2.4a's No
+	/// picker.
+	fn source(
+		&mut self,
+		run: &Run,
+		side: &Side,
+		envelope: &CategoryId,
+		owed: Money,
+		balances: &Balances,
+	) -> Result<(Envelope, Money), CoreError> {
+		let arrives = run.line.amount.checked_sub(owed)?;
 		if let Origin::Person {
 			source: Some(picked),
 		} = self.origin
 		{
-			return picked.clone();
+			return Ok((picked.clone(), arrives));
 		}
 		if let Some(record) = run.records.iter().find(|record| self.was_a_load(record)) {
-			match &record.other {
-				None => return Envelope::ToBudget,
-				Some(other) => {
-					if let Some(other) = live(&self.work, other) {
-						return Envelope::Category(other);
-					}
-				}
+			let recorded = match &record.other {
+				None => Some(Envelope::ToBudget),
+				Some(other) => live(&self.work, other).map(Envelope::Category),
+			};
+			// The envelope held some of it, so nobody picked To Budget for all
+			// of it.
+			let worked_out = side.kind == CardKind::Transit
+				&& match &recorded {
+					Some(Envelope::Category(other)) => other == envelope,
+					_ => self
+						.arrivals
+						.get(&record.transaction)
+						.is_some_and(|arrival| arrival.held > Money::ZERO),
+				};
+			if let Some(recorded) = recorded.filter(|_| !worked_out) {
+				return Ok((recorded, arrives));
 			}
 		}
-		match side.kind {
-			CardKind::Transit => Envelope::Category(envelope.clone()),
-			_ => Envelope::ToBudget,
+		if side.kind != CardKind::Transit {
+			return Ok((Envelope::ToBudget, arrives));
 		}
+		let still_its_envelope = card(&self.work, &side.account)
+			.and_then(|card| live(&self.work, card.envelope.as_ref()?))
+			.is_some_and(|now| now == *envelope);
+		let needed = if still_its_envelope {
+			let lowest = lowest(
+				&self.sheet,
+				envelope,
+				run.line.date.year_month(),
+				self.today,
+			)?;
+			load_needs(
+				&self.work,
+				balances,
+				Some(&side.account),
+				envelope,
+				run.line.amount,
+				owed,
+				lowest,
+			)?
+		} else {
+			let held = self.draw(run, arrives, |arrival| &mut arrival.held)?;
+			arrives.checked_sub(held.unwrap_or(Money::ZERO))?
+		};
+		Ok(if needed == Money::ZERO {
+			(Envelope::Category(envelope.clone()), Money::ZERO)
+		} else {
+			(Envelope::ToBudget, needed)
+		})
+	}
+
+	/// GC-2.6: a record keeps the envelope it used. When its card has another
+	/// one now, what this command left in the old one follows the card there,
+	/// and what it took out comes back.
+	fn carry_over(
+		&mut self,
+		old: &BTreeMap<TransactionId, CardMove>,
+		new: &BTreeMap<TransactionId, Option<CardMove>>,
+	) -> Result<(), CoreError> {
+		let mut nets: BTreeMap<(AccountId, CategoryId), (TransactionId, Money)> = BTreeMap::new();
+		for (id, after) in new {
+			let mut own = BTreeSet::new();
+			let mut changes = Vec::new();
+			for (record, data, taken_back) in [
+				(old.get(id), self.before, true),
+				(after.as_ref(), &self.work, false),
+			] {
+				let Some(record) = record else { continue };
+				let moved = if taken_back {
+					record.amount.checked_neg()?
+				} else {
+					record.amount
+				};
+				if let Some(envelope) = live(&self.work, &record.envelope) {
+					let key = (record.account.clone(), envelope);
+					own.insert(key.clone());
+					changes.push((key, moved));
+				}
+				let sent = data
+					.transactions
+					.get(id)
+					.is_some_and(|row| row.amount <= Money::ZERO);
+				if let (true, Some(account), Some(other)) =
+					(sent, &record.other_account, &record.other)
+					&& let Some(envelope) = live(&self.work, other)
+				{
+					changes.push(((account.clone(), envelope), moved.checked_neg()?));
+				}
+			}
+			for key in own {
+				let spent = self
+					.filed_in(&self.work, id, &key.1)
+					.checked_sub(self.filed_in(self.before, id, &key.1))?;
+				changes.push((key, spent));
+			}
+			for (key, change) in changes {
+				let (_, net) = nets.entry(key).or_insert((id.clone(), Money::ZERO));
+				*net = net.checked_add(change)?;
+			}
+		}
+		for ((account, envelope), (transaction, net)) in nets {
+			let Some(card) = card(&self.work, &account) else {
+				continue;
+			};
+			let now = place(card.envelope.as_ref().and_then(|id| live(&self.work, id)));
+			let was = Envelope::Category(envelope);
+			if now == was || net == Money::ZERO {
+				continue;
+			}
+			let amount = net.checked_abs()?;
+			let (from, to) = if net > Money::ZERO {
+				(was, now)
+			} else {
+				(now, was)
+			};
+			self.step(SetAside {
+				transaction,
+				kind: SetAsideKind::Moved,
+				month: self.today.year_month(),
+				from,
+				to,
+				amount,
+				asked: amount,
+			})?;
+		}
+		Ok(())
+	}
+
+	/// The amount of row `id` when `envelope` is where it's filed.
+	fn filed_in(&self, data: &BudgetData, id: &TransactionId, envelope: &CategoryId) -> Money {
+		data.transactions
+			.get(id)
+			.filter(|row| row.split != SplitRole::Parent && alive(data, row))
+			.filter(|row| {
+				matches!(role(data, row), Role::Filed(category)
+					if live(&self.work, &category).as_ref() == Some(envelope))
+			})
+			.map_or(Money::ZERO, |row| row.amount)
 	}
 
 	fn was_a_load(&self, record: &CardMove) -> bool {
@@ -856,18 +1093,7 @@ impl<'a> Rule<'a> {
 
 	/// GC-2.4's `A`: the least the envelope holds from `month` to now.
 	fn available(&self, envelope: &CategoryId, month: YearMonth) -> Result<Money, CoreError> {
-		let mut least: Option<Money> = None;
-		let last = self.today.year_month().max(month);
-		let mut at = month;
-		while at <= last {
-			let held = self
-				.sheet
-				.category(at, envelope)
-				.map_or(Money::ZERO, |sheet| sheet.balance.max(Money::ZERO));
-			least = Some(least.map_or(held, |least| least.min(held)));
-			at = at.offset(1)?;
-		}
-		Ok(least.unwrap_or(Money::ZERO))
+		Ok(lowest(&self.sheet, envelope, month, self.today)?.max(Money::ZERO))
 	}
 
 	/// Moves budget in the working copy, and in the sheet the next line reads.
@@ -958,6 +1184,85 @@ impl<'a> Rule<'a> {
 			}
 		}
 	}
+}
+
+/// The least `envelope` holds from `month` to now, which is below 0 when it's
+/// overspent.
+fn lowest(
+	sheet: &EnvelopeSheet,
+	envelope: &CategoryId,
+	month: YearMonth,
+	today: CivilDate,
+) -> Result<Money, CoreError> {
+	let mut least: Option<Money> = None;
+	let last = today.year_month().max(month);
+	let mut at = month;
+	while at <= last {
+		let held = sheet
+			.category(at, envelope)
+			.map_or(Money::ZERO, |sheet| sheet.balance);
+		least = Some(least.map_or(held, |least| least.min(held)));
+		at = at.offset(1)?;
+	}
+	Ok(least.unwrap_or(Money::ZERO))
+}
+
+/// How much of `amount` a card holding `balance` needs to get back up to 0.
+fn owed_on(balance: Money, amount: Money) -> Result<Money, CoreError> {
+	Ok(balance.checked_neg()?.max(Money::ZERO).min(amount))
+}
+
+/// TR-3.1's `N`: what a load needs from To Budget so that `envelope`, which
+/// holds `lowest`, covers every card that shares it.
+fn load_needs(
+	data: &BudgetData,
+	balances: &Balances,
+	account: Option<&AccountId>,
+	envelope: &CategoryId,
+	amount: Money,
+	owed: Money,
+	lowest: Money,
+) -> Result<Money, CoreError> {
+	let before = account.map_or(Money::ZERO, |account| balances.on(account));
+	let mut on_cards = before.checked_add(amount)?.max(Money::ZERO);
+	for card in stored_value_cards(data) {
+		if card.account.as_ref() != account
+			&& let Some(other) = &card.account
+			&& usable_envelope(data, card).as_ref() == Some(envelope)
+		{
+			on_cards = on_cards.checked_add(balances.on(other).max(Money::ZERO))?;
+		}
+	}
+	let short = on_cards.checked_sub(lowest)?.max(Money::ZERO);
+	Ok(amount.checked_sub(owed)?.min(short))
+}
+
+/// What a load of `amount` sets aside in all, and how much of it `envelope`
+/// doesn't already hold. `account` is `None` for a card being added.
+pub(super) fn load_ahead(
+	data: &BudgetData,
+	sheet: &EnvelopeSheet,
+	account: Option<&AccountId>,
+	envelope: Option<&CategoryId>,
+	amount: Money,
+	date: CivilDate,
+) -> Result<(Money, Money), CoreError> {
+	let balances = Balances::new(data, &[])?;
+	let balance = account.map_or(Money::ZERO, |account| balances.on(account));
+	let owed = owed_on(balance, amount)?;
+	let arrives = amount.checked_sub(owed)?;
+	let Some(envelope) = envelope else {
+		return Ok((arrives, arrives));
+	};
+	let lowest = lowest(sheet, envelope, date.year_month(), sheet.today())?;
+	let needed = load_needs(data, &balances, account, envelope, amount, owed, lowest)?;
+	Ok((arrives, needed))
+}
+
+fn stored_value_cards(data: &BudgetData) -> impl Iterator<Item = &Card> {
+	data.cards
+		.values()
+		.filter(|card| !card.kind.is_face() && card.account.is_some())
 }
 
 /// How far past today a dated row's month is still budgeted, as Actual's

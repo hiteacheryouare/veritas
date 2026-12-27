@@ -2287,6 +2287,7 @@ pub(crate) const CARD_MOVES: Table = Table {
 		"other_category_id",
 		"month",
 		"amount",
+		"owed",
 	],
 };
 
@@ -2301,6 +2302,7 @@ pub(crate) fn put_card_move(conn: &Connection, row: &CardMove) -> Result<(), Cor
 			row.other.as_ref().map(CategoryId::as_str),
 			codec::month(row.month),
 			codec::money(row.amount),
+			codec::money(row.owed),
 		],
 	)
 }
@@ -2321,6 +2323,7 @@ fn read_card_moves(
 				other: col::<Option<String>>(row, 4)?.map(CategoryId::new),
 				month: codec::month_of(col(row, 5)?)?,
 				amount: codec::money_of(col(row, 6)?),
+				owed: codec::money_of(col(row, 7)?),
 			},
 		);
 		Ok(())

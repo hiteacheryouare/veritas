@@ -38,6 +38,21 @@ fn reload(id: &str, amount: i64) -> CountedReload {
 	}
 }
 
+fn start_tracking(
+	id: &str,
+	says: i64,
+	envelope: CardEnvelope,
+	category: Option<&str>,
+) -> WalletCommand {
+	WalletCommand::StartTracking {
+		card: card(id),
+		says: cents(says),
+		envelope,
+		follows_purchases: true,
+		category: category.map(cat),
+	}
+}
+
 #[test]
 fn tr_x1_and_x2_counted_when_loaded() {
 	let mut books = household("2027-05-31");
@@ -123,11 +138,8 @@ fn tr_x5_the_same_deduction_tracked() {
 	);
 	assert_eq!(books.month(APRIL), (100_000, 20_000, 80_000));
 	assert_eq!(books.balance("t"), 5_000);
-	assert_eq!(
-		books.available(APRIL, "transit"),
-		0,
-		"with no picker its own envelope is the source, so nothing moves"
-	);
+	assert_eq!(books.moved(), ["to-budget > transit 5000"]);
+	assert_eq!(books.available(APRIL, "transit"), 5_000);
 }
 
 #[test]
@@ -141,8 +153,9 @@ fn tr_x6_a_benefit_card() {
 	assert_eq!(books.available(APRIL, "groceries"), 59_405 + 18_000);
 }
 
+/// TR-3.5: what was counted when it was loaded is counted once in all.
 #[test]
-fn switching_to_tracking_opens_an_account_that_is_not_income() {
+fn switching_to_tracking_counts_the_money_once() {
 	let mut books = household(TODAY);
 	counted(&mut books, "t");
 	books.run(WalletCommand::Reload {
@@ -150,19 +163,71 @@ fn switching_to_tracking_opens_an_account_that_is_not_income() {
 		reload: reload("load", 2_000),
 	});
 	let past = books.row("load").clone();
+	let worth = books.net_worth(TODAY);
 	let before = books.data().clone();
-	books.run(WalletCommand::StartTracking {
-		card: card("t"),
-		says: cents(1_200),
-		envelope: existing("transit"),
-		follows_purchases: true,
-	});
+	books.run(start_tracking("t", 1_200, existing("transit"), None));
 	assert_eq!(books.balance("t"), 1_200);
-	assert_eq!(books.month(APRIL), (0, 2_000, -2_000), "not income");
-	assert_eq!(books.budgeted(APRIL, "transit"), 1_200);
+	assert_eq!(books.month(APRIL), (0, 800, -800));
+	assert_eq!(books.net_worth(TODAY) - worth, 1_200);
+	assert_eq!(books.budgeted(APRIL, "transit"), 0, "no budget moves");
+	assert_eq!(books.available(APRIL, "transit"), -800);
+	let data = books.data();
+	let row = data
+		.transactions
+		.values()
+		.find(|row| row.account == books.acct("t"))
+		.unwrap();
+	assert_eq!((row.amount, row.date), (cents(1_200), day(TODAY)));
+	assert_eq!(row.category, Some(cat("transit")));
+	assert_eq!(row.notes.as_deref(), Some("Card balance updated"));
+	assert!(row.cleared && !row.starting_balance);
 	assert_eq!(books.face("t").name, "t card");
 	assert_eq!(*books.row("load"), past);
 	books.check_undo(&before);
+
+	books.enter("t", "rides", TODAY, -1_200, Some("transit"));
+	assert_eq!(books.month(APRIL), (0, 2_000, -2_000));
+	assert_eq!(books.net_worth(TODAY), worth);
+}
+
+#[test]
+fn switching_to_tracking_and_back_changes_nothing_in_all() {
+	let mut books = household(TODAY);
+	counted(&mut books, "t");
+	books.run(WalletCommand::Reload {
+		card: card("t"),
+		reload: reload("load", 2_000),
+	});
+	let (spent, worth) = (books.month(APRIL), books.net_worth(TODAY));
+	books.run(start_tracking("t", 1_200, existing("transit"), None));
+	books.run(WalletCommand::StopTracking {
+		card: card("t"),
+		row: txn("rest"),
+		seen: cents(1_200),
+		category: None,
+	});
+	assert_eq!(books.month(APRIL), spent);
+	assert_eq!(books.net_worth(TODAY), worth);
+	assert_eq!(books.available(APRIL, "transit"), -2_000);
+}
+
+#[test]
+fn switching_to_tracking_with_no_envelope_asks_for_one() {
+	let mut books = household(TODAY);
+	counted(&mut books, "t");
+	let before = books.data().clone();
+	let without = |says, category| start_tracking("t", says, CardEnvelope::None, category);
+	assert!(books.try_run(without(1_200, None)).is_err());
+	assert!(books.try_run(without(-1, Some("transit"))).is_err());
+	same(books.data(), &before, "refused");
+	books.run(without(1_200, Some("transit")));
+	assert_eq!(books.month(APRIL), (0, -1_200, 1_200));
+	assert_eq!(books.available(APRIL, "transit"), 1_200);
+	assert_eq!(books.moved(), [""; 0]);
+
+	books.session.undo().unwrap();
+	books.run(without(0, None));
+	assert_eq!(books.month(APRIL), (0, 0, 0), "an empty card needs none");
 }
 
 #[test]

@@ -30,6 +30,7 @@ use veritas_ffi::{
 const NUMBER: &str = "6011734925580416";
 const PIN: &str = "83519274";
 const PASSWORD: &str = "tin lantern, two owls";
+const NEXT: &str = "copper kettle";
 
 struct Unpark(Thread);
 
@@ -425,6 +426,7 @@ fn a_card_bought_with_a_fee_takes_its_budget_from_the_place_picked() {
 	let source = home
 		.session
 		.card_load_source(
+			Some("g".to_owned()),
 			CardKind::Gift,
 			Some(home.gift_cards()),
 			2_000,
@@ -552,7 +554,9 @@ fn a_transit_card_in_both_ways_of_counting() {
 			category_id: travel.clone(),
 		},
 		follows_purchases: true,
+		category_id: None,
 	});
+	assert_eq!(home.available(&travel), -700, "no longer counted as spent");
 	assert_eq!(home.page().on_transit_cards, Some(1_800));
 	home.run(WalletCommand::RecordRide {
 		card_id: "bus".to_owned(),
@@ -685,9 +689,9 @@ fn a_card_password_from_setting_it_to_losing_it() {
 	assert!(matches!(
 		block_on(
 			home.session
-				.set_card_password(String::new(), CancelToken::new())
+				.set_card_password("7 chars".to_owned(), CancelToken::new())
 		),
-		Err(CardDetailsError::EmptyPassword)
+		Err(CardDetailsError::PasswordTooShort { least: 8 })
 	));
 	home.set_password();
 
@@ -736,14 +740,14 @@ fn a_card_password_from_setting_it_to_losing_it() {
 				.change_card_password(old.to_owned(), new.to_owned(), cancel),
 		)
 	};
-	assert!(change(PASSWORD, "next", closed).is_err());
-	let changed = change(PASSWORD, "next", CancelToken::new()).unwrap();
+	assert!(change(PASSWORD, NEXT, closed).is_err());
+	let changed = change(PASSWORD, NEXT, CancelToken::new()).unwrap();
 	assert!(changed.everything, "the app hears it has something to save");
 	assert!(matches!(
 		home.unlock(PASSWORD),
 		Err(CardDetailsError::WrongPassword)
 	));
-	home.unlock("next").unwrap();
+	home.unlock(NEXT).unwrap();
 	assert_eq!(home.number("g").unwrap(), NUMBER);
 	assert!(matches!(
 		home.session
