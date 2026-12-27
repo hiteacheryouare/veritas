@@ -6,7 +6,8 @@ use veritas_domain::{
 };
 use veritas_reports::{ClassifiedRow, Period};
 use veritas_rules::{
-	Action, AmountSign, ConditionValue, DateValue, Field, Op, ParsedRule, SetField, schedule_dates,
+	Action, AmountSign, ConditionValue, DateValue, Field, Ledger, LinkedRows, Op, ParsedRule,
+	SetField, schedule_dates,
 };
 
 use crate::flows::{
@@ -127,6 +128,13 @@ struct Bill {
 	category: Option<CategoryId>,
 }
 
+/// One date a schedule still needs money for.
+struct Due {
+	date: CivilDate,
+	amount: Money,
+	certainty: Certainty,
+}
+
 fn cents(value: f64) -> Result<Money, String> {
 	let rounded = value.round();
 	if !value.is_finite() || rounded != value || rounded.abs() > 9.0e15 {
@@ -211,13 +219,25 @@ impl Forecaster<'_> {
 			interest_assumed_zero: Vec::new(),
 			loans: Vec::new(),
 		};
+		let linked = LinkedRows::new(self.budget);
 		for schedule in self.budget.schedules.values() {
-			if schedule.tombstone || schedule.completed {
+			if schedule.tombstone {
 				continue;
 			}
-			if let Err(reason) =
-				self.schedule_flows(schedule, today, through, &mut scheduled_loans, &mut result)?
-			{
+			let ledger = Ledger::new(self.budget, &linked, &schedule.id);
+			let rests = ledger.rests(schedule.next_date);
+			if schedule.completed && rests.is_empty() {
+				continue;
+			}
+			if let Err(reason) = self.schedule_flows(
+				schedule,
+				&ledger,
+				rests,
+				today,
+				through,
+				&mut scheduled_loans,
+				&mut result,
+			)? {
 				result.unforecast.push(Unforecast {
 					schedule: Some(schedule.id.clone()),
 					loan: None,
@@ -232,9 +252,12 @@ impl Forecaster<'_> {
 		Ok(result)
 	}
 
+	#[allow(clippy::too_many_arguments)]
 	fn schedule_flows(
 		&self,
 		schedule: &Schedule,
+		ledger: &Ledger,
+		rests: Vec<CivilDate>,
 		today: CivilDate,
 		through: CivilDate,
 		scheduled_loans: &mut BTreeSet<AccountId>,
@@ -258,14 +281,40 @@ impl Forecaster<'_> {
 			.map(CivilDate::from)
 			.ok_or(CoreError::Overflow)?;
 		let start = schedule.next_date.unwrap_or(tomorrow);
-		if start > through {
+		let mut dates: BTreeSet<CivilDate> = rests.into_iter().collect();
+		if !schedule.completed && start <= through {
+			match schedule_dates(&bill.date, start, Some(through), None) {
+				Ok(found) => dates.extend(found.into_iter().filter(|date| !ledger.settled(*date))),
+				Err(error) => return Ok(Err(error.to_string())),
+			}
+		}
+		if dates.is_empty() {
 			return Ok(Ok(()));
 		}
-		let dates = match schedule_dates(&bill.date, start, Some(through), None) {
-			Ok(dates) => dates,
-			Err(error) => return Ok(Err(error.to_string())),
-		};
-		let (amount, certainty) = bill.amount.per_occurrence(self.budget, &schedule.id)?;
+		let (amount, certainty) = bill
+			.amount
+			.per_occurrence(self.budget, ledger, &schedule.id)?;
+		let dues: Vec<Due> = dates
+			.into_iter()
+			.map(|date| match ledger.own_terms(date) {
+				Some(terms) => Due {
+					date,
+					amount: Money::from_minor(
+						terms.left_after(ledger.paid(date)).minor() * amount.minor().signum(),
+					),
+					certainty: if terms.paid_from < terms.amount {
+						Certainty::Estimate
+					} else {
+						Certainty::Exact
+					},
+				},
+				None => Due {
+					date,
+					amount,
+					certainty,
+				},
+			})
+			.collect();
 		let payee = bill.payee.as_ref().map(|id| PayeeId::new(id.clone()));
 		let resolved = payee
 			.as_ref()
@@ -304,7 +353,11 @@ impl Forecaster<'_> {
 				from: bill.account.clone(),
 				..loan_payment
 			};
-			let split = loan_payment.split_from(&dates, so_far)?;
+			let dues: Vec<_> = dues
+				.iter()
+				.map(|due| Ok((due.date, due.amount.checked_neg()?)))
+				.collect::<Result<_, CoreError>>()?;
+			let split = loan_payment.split_dues(&dues, so_far)?;
 			result.loans.push(loan_payment.loan.clone());
 			result.not_repeated.extend(not_repeated);
 			result.escrow_sources.extend(escrow_source);
@@ -329,16 +382,16 @@ impl Forecaster<'_> {
 			result.shortfalls.extend(split.shortfalls);
 			return Ok(Ok(()));
 		}
-		for date in dates {
+		for due in dues {
 			result.flows.push(KnownFlow {
-				date,
+				date: due.date,
 				account: bill.account.clone(),
-				amount,
+				amount: due.amount,
 				kind: kind.clone(),
 				category: bill.category.clone(),
 				schedule: Some(schedule.id.clone()),
 				name: name.clone(),
-				certainty,
+				certainty: due.certainty,
 			});
 		}
 		Ok(Ok(()))

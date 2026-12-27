@@ -15,6 +15,7 @@ use veritas_forecast::{
 	ScheduleAmount, cadence_dates,
 };
 use veritas_reports::{Json, classify, net_worth_by_month, net_worth_card};
+use veritas_rules::{Ledger, LinkedRows};
 
 const TODAY: &str = "2027-01-15";
 
@@ -291,19 +292,39 @@ fn fc_2_amount_per_occurrence() {
 	}
 	let electric = ScheduleId::new("electric");
 	let approx = ScheduleAmount::IsApprox(cents(-8000))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(approx, (cents(-9050), Certainty::Estimate));
 	let unlinked = ScheduleAmount::IsApprox(cents(-8000))
-		.per_occurrence(&book.budget, &ScheduleId::new("water"))
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(
+				&book.budget,
+				&LinkedRows::new(&book.budget),
+				&ScheduleId::new("water"),
+			),
+			&ScheduleId::new("water"),
+		)
 		.unwrap();
 	assert_eq!(unlinked.0, cents(-8000));
 	let between = ScheduleAmount::IsBetween(cents(-9001), cents(-11000))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(between.0, cents(-10000), "Math.round(-10000.5) is -10000");
 	let tie = ScheduleAmount::IsBetween(cents(-1001), cents(-1000))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(
 		tie.0,
@@ -311,11 +332,19 @@ fn fc_2_amount_per_occurrence() {
 		"a negative tie goes toward +∞, as Math.round"
 	);
 	let positive = ScheduleAmount::IsBetween(cents(1000), cents(1001))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(positive.0, cents(1001));
 	let exact = ScheduleAmount::Is(cents(-165000))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(exact, (cents(-165000), Certainty::Exact));
 }
@@ -1478,7 +1507,7 @@ proptest::proptest! {
 		#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 		let posted = ((num1 + num2) as f64 / 2.0 + 0.5).floor() as i64;
 		let (amount, certainty) = ScheduleAmount::IsBetween(cents(num1), cents(num2))
-			.per_occurrence(&book.budget, &ScheduleId::new("any"))
+			.per_occurrence(&book.budget, &Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &ScheduleId::new("any")), &ScheduleId::new("any"))
 			.unwrap();
 		proptest::prop_assert_eq!(amount, cents(posted));
 		proptest::prop_assert_eq!(certainty, Certainty::Estimate);

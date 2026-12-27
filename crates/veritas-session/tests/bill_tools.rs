@@ -14,6 +14,7 @@ mod support;
 
 use book::{Book, about, bill, cents, day, exact, monthly, weekly};
 use veritas_domain::ScheduleId;
+use veritas_forecast::{Certainty, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{BillAmount, BillDate, PayRequest};
 
@@ -429,4 +430,70 @@ fn deleting_a_bill_keeps_what_was_paid() {
 	assert_eq!(book.paid_in("2027-01"), 90_000);
 	book.undo();
 	assert_eq!(book.left("rent", "2027-01-31"), 60_000);
+}
+
+/// Every flow the forecast sees through `through`, in date order.
+fn coming(book: &Book, through: &str) -> Vec<(String, i64, bool)> {
+	Forecaster::new(book.data())
+		.unwrap()
+		.scheduled_flows(book.today, day(through))
+		.unwrap()
+		.flows
+		.into_iter()
+		.map(|flow| {
+			(
+				flow.date.to_string(),
+				flow.amount.minor(),
+				flow.certainty == Certainty::Exact,
+			)
+		})
+		.collect()
+}
+
+#[test]
+fn the_forecast_takes_what_is_left_and_a_dates_own_amount() {
+	let mut book = rent();
+	book.pay("rent", -90_000, "2027-01-01", StillDue);
+	book.give("rent", "2027-02-01", Some(160_000)).unwrap();
+	assert_eq!(
+		coming(&book, "2027-03-01"),
+		[
+			("2027-01-01".to_owned(), -60_000, true),
+			("2027-02-01".to_owned(), -160_000, true),
+			("2027-03-01".to_owned(), -150_000, true),
+		]
+	);
+	book.pay("rent", -60_000, "2027-01-01", StillDue);
+	assert_eq!(coming(&book, "2027-02-01").len(), 1, "January is paid");
+}
+
+#[test]
+fn the_forecast_keeps_the_rest_of_a_bill_that_ended() {
+	let mut book = Book::new("2027-01-01");
+	book.add(
+		"fee",
+		&bill(exact(-90_000), BillDate::Once(day("2027-01-01"))),
+	);
+	book.pay("fee", -30_000, "2027-01-01", StillDue);
+	assert_eq!(
+		coming(&book, "2027-12-31"),
+		[("2027-01-01".to_owned(), -60_000, true)]
+	);
+}
+
+#[test]
+fn an_about_bills_forecast_reads_each_date_as_one_amount() {
+	let mut book = Book::new("2027-01-01");
+	book.add("power", &bill(about(-12_000), monthly("2027-01-01")));
+	book.pay("power", -5_000, "2027-01-01", StillDue);
+	assert_eq!(
+		coming(&book, "2027-02-01")[1].1,
+		-12_000,
+		"a part is not what the bill came to"
+	);
+	book.pay("power", -6_600, "2027-01-01", StillDue);
+	assert_eq!(
+		coming(&book, "2027-02-01"),
+		[("2027-02-01".to_owned(), -11_600, false)]
+	);
 }

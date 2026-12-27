@@ -8,6 +8,7 @@ use veritas_engine::currency_text_at;
 use veritas_reports::{
 	Classification, Decision, NetWorthPoint, Period, classify, net_worth, net_worth_by_month,
 };
+use veritas_rules::owner;
 
 use crate::band::{Band, band};
 use crate::baseline::{Baseline, SEASON_MIN, WINDOW, complete_months};
@@ -124,7 +125,7 @@ fn schedule_categories(
 		let schedule = [Some(&row.id), row.parent.as_ref()]
 			.into_iter()
 			.flatten()
-			.find_map(|id| budget.transactions.get(id)?.schedule.as_ref());
+			.find_map(|id| owner(budget, budget.transactions.get(id)?));
 		if let Some(schedule) = schedule {
 			*counts.entry((schedule, category)).or_default() += 1;
 		}

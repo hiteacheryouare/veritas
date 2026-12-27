@@ -222,9 +222,38 @@ impl<'a> Ledger<'a> {
 		}
 	}
 
+	/// Whether the bill's own records say the date is paid in full.
+	pub fn settled(&self, date: CivilDate) -> bool {
+		match self.own_terms(date) {
+			Some(terms) => terms.left_after(self.paid(date)) == Money::ZERO,
+			None => self.has_payment(date),
+		}
+	}
+
+	/// What each date paid in full came to in all, with its latest row, in the
+	/// rows' own direction. A row that paid several dates counts once for each.
+	pub fn date_totals(&self) -> Vec<(&'a Transaction, Money)> {
+		let mut totals: BTreeMap<CivilDate, (&Transaction, Money)> = BTreeMap::new();
+		for share in &self.shares {
+			let entry = totals.entry(share.date).or_insert((share.row, Money::ZERO));
+			if (share.row.date, &share.row.id) > (entry.0.date, &entry.0.id) {
+				entry.0 = share.row;
+			}
+			entry.1 = plus(entry.1, share.amount);
+		}
+		totals
+			.into_iter()
+			.filter(|(date, _)| self.settled(*date))
+			.map(|(_, (row, total))| {
+				let sign = row.amount.minor().signum();
+				(row, Money::from_minor(total.minor() * sign))
+			})
+			.collect()
+	}
+
 	/// The dates that hold a rest of their own: not paid in full, and either
 	/// behind the bill's next date or named by a payment.
-	pub(crate) fn rests(&self, next: Option<CivilDate>) -> Vec<CivilDate> {
+	pub fn rests(&self, next: Option<CivilDate>) -> Vec<CivilDate> {
 		self.occurrences
 			.keys()
 			.copied()

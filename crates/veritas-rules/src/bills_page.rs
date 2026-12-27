@@ -260,7 +260,7 @@ pub fn last_linked(
 
 /// The bill a row belongs to: the one its payment record names, or the one
 /// it is linked to.
-pub(crate) fn owner<'a>(budget: &'a BudgetData, row: &'a Transaction) -> Option<&'a ScheduleId> {
+pub fn owner<'a>(budget: &'a BudgetData, row: &'a Transaction) -> Option<&'a ScheduleId> {
 	budget
 		.bill_payments
 		.get(&row.id)
