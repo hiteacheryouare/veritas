@@ -12,20 +12,18 @@ struct RealCoreTaxSetupEdgeTests {
 			let screen = BudgetScreenModel(workspace: budget.workspace)
 			await screen.load()
 			await screen.setTaxBucket(AllFeatures.household, .charitable)
-			let document = try budget.document
-			await budget.workspace.closeBudget()
-
+			budget.workspace.sampleReadFailure = .Storage(message: "disk I/O error")
 			let model = TaxSetupModel(workspace: budget.workspace)
 			await model.load()
-			#expect(model.loadFailed)
+			#expect(model.failure != nil)
 			#expect(!model.isLoaded)
 
-			await budget.workspace.reopen(document: document)
-			try #require(budget.workspace.phase == .open)
+			budget.workspace.sampleReadFailure = nil
 			await model.load()
-			#expect(!model.loadFailed, "Try Again clears the problem")
+			#expect(model.failure == nil, "Try Again clears the problem")
 			#expect(model.isLoaded)
-			#expect(try envelope(AllFeatures.household, in: model).saved == .charitable)
+			let household = try envelope(AllFeatures.household, in: model)
+			#expect(household.saved == .charitable)
 		}
 	}
 

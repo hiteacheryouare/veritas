@@ -17,8 +17,8 @@ use common::{apply_only, budget_from_dump, dump, oracle_dir, repo_root, scratch_
 use serde_json::{Value, json};
 use veritas_domain::{AccountId, BudgetData, CivilDate, Money, PayeeId, ScheduleId};
 use veritas_rules::{
-	Bill, BillAmount, BillDate, BudgetPayees, Frequency, NextDateWrite, Repeat, RepeatEnd,
-	RepeatPattern, RuleBook, RuleTransaction, SchedulePlan, ScheduleWrite, WeekendMove,
+	Bill, BillAmount, BillDate, BudgetPayees, Frequency, LinkedRows, NextDateWrite, Repeat,
+	RepeatEnd, RepeatPattern, RuleBook, RuleTransaction, SchedulePlan, ScheduleWrite, WeekendMove,
 	advance_schedules, bill_from_schedule, complete, counterpart, counts_as_paid, pay, post_now,
 	restart, skip, unpaid_dates,
 };
@@ -616,7 +616,7 @@ impl Lockstep {
 
 /// The date the bill's card shows, which a post has to name (BL-6 rule 10).
 fn waiting(budget: &BudgetData, id: &ScheduleId, today: &str) -> CivilDate {
-	unpaid_dates(budget, id, day(today), day(today)).unwrap()[0]
+	unpaid_dates(budget, &LinkedRows::new(budget), id, day(today), day(today)).unwrap()[0]
 }
 
 fn bill_view(budget: &BudgetData, n: usize) -> (Bill, String) {

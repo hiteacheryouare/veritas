@@ -274,7 +274,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func customReport(_ id: String, today: String) async throws -> CustomReportView
 	/// What edited settings would show, without saving.
 	func previewCustomReport(_ settings: CustomReportSettings, today: String) async throws -> CustomReportView
-	func dashboards(today: String) async throws -> [DashboardPage]
+	/// `fiscalYearStart` is the month Veritas's own cards start their years in.
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage]
 
 	/// Every account with its balances, and the account groups (R-ACC-1).
 	func accounts() async throws -> AccountList
@@ -356,6 +357,18 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String
 	func removeWidget(_ id: String) async throws
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws
+	/// Returns the copy's id.
+	@discardableResult
+	func duplicateWidget(_ id: String) async throws -> String
+	func moveWidget(_ id: String, toPage page: String) async throws
+	/// A card as it would draw with `config`, writing nothing. `id` is the saved
+	/// card being edited, `nil` for one that isn't on a page yet, and a `nil`
+	/// config takes the kind's defaults.
+	func widgetPreview(_ id: String?, kind: WidgetKind, config: WidgetConfig?, today: String) async throws -> DashboardCard
+	/// The dates a period covers and what it's compared with (RC-1.2, RC-1.3).
+	func cardDates(_ period: CardPeriod, today: String) async throws -> CardDates
+	/// What a card's fix needs to know about an envelope before it asks (RC-4).
+	func envelopeSorting(_ categoryID: String) async throws -> EnvelopeSorting
 	/// A Monte Carlo card's run at `percentile` of the worst-first ranking, year by year.
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun
 	/// The run a runs-list row names, by its 0-based index.
@@ -684,6 +697,27 @@ public extension BudgetSession {
 
 	/// Test sessions that add no gross paychecks have nothing to offer.
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer? { nil }
+
+	/// Test sessions that edit no cards needn't answer these.
+	func duplicateWidget(_ id: String) async throws -> String {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
+
+	func moveWidget(_ id: String, toPage page: String) async throws {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
+
+	func widgetPreview(_ id: String?, kind: WidgetKind, config: WidgetConfig?, today: String) async throws -> DashboardCard {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
+
+	func cardDates(_ period: CardPeriod, today: String) async throws -> CardDates {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
+
+	func envelopeSorting(_ categoryID: String) async throws -> EnvelopeSorting {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
 
 	/// Test sessions that open no Monte Carlo card needn't answer it.
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {

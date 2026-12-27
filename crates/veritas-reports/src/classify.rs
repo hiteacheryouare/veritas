@@ -785,23 +785,31 @@ fn affected_rows(
 	budget: &BudgetData,
 	changed: &BTreeSet<TransactionId>,
 ) -> BTreeSet<TransactionId> {
-	let mut named = changed.clone();
+	let mut affected = changed.clone();
+	let mut lines = BTreeSet::new();
+	let pays_into = |transaction: &Transaction, ids: &BTreeSet<TransactionId>| {
+		transaction
+			.transfer
+			.as_ref()
+			.is_some_and(|to| ids.contains(to))
+	};
 	for transaction in budget.transactions.values() {
 		if let SplitRole::Child { parent } = &transaction.split
 			&& changed.contains(parent)
 		{
-			named.insert(transaction.id.clone());
+			lines.insert(transaction.id.clone());
 		}
-	}
-	let mut affected = named.clone();
-	for transaction in budget.transactions.values() {
-		if transaction
-			.transfer
-			.as_ref()
-			.is_some_and(|to| named.contains(to))
-		{
+		if pays_into(transaction, changed) {
 			affected.insert(transaction.id.clone());
 		}
+	}
+	if !lines.is_empty() {
+		for transaction in budget.transactions.values() {
+			if pays_into(transaction, &lines) {
+				affected.insert(transaction.id.clone());
+			}
+		}
+		affected.append(&mut lines);
 	}
 	affected
 }

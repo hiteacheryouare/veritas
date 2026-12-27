@@ -13,7 +13,7 @@ use veritas_providers::{
 	ImportOptions, JsonExport, OfxExport, OpenDecision, PlanFigure, ProviderId, ReviewRow,
 	RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
 };
-use veritas_rules::AccountProblem;
+use veritas_rules::{AccountProblem, LinkedRows};
 use veritas_session::import::{self, Choice, Preview, Source, TransactionImport};
 use veritas_session::valuations::StatementReview;
 
@@ -460,10 +460,11 @@ pub(crate) fn outside_the_budget(
 	data: &BudgetData,
 	has_statement_pages: bool,
 ) -> veritas_providers::OutsideTheBudget {
+	let linked = LinkedRows::new(data);
 	let by_actual: Vec<_> = data
 		.schedules
 		.keys()
-		.filter_map(|id| veritas_rules::posted_only_by_actual(data, id))
+		.filter_map(|id| veritas_rules::posted_only_by_actual(data, &linked, id))
 		.collect();
 	veritas_providers::OutsideTheBudget {
 		actual_posts_to_closed: by_actual.contains(&AccountProblem::OtherClosed),

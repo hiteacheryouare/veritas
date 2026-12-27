@@ -81,7 +81,7 @@ struct StatementPacketOnRealBudgetTests {
 			let sankeyPage = try #require(pages.firstIndex { $0.contains("Where the income went") && !$0.hasPrefix("Financial statements") })
 			#expect(pages[sankeyPage].contains("2025"), "the chart's own period")
 			let cardPage = try #require(pages.firstIndex { $0.contains("Spending in 2025") })
-			let figure = try #require(charts.values.compactMap { content -> CardFigure? in
+			let figure = try #require(charts.values.compactMap { content -> SummaryCardFigure? in
 				if case .card(let card) = content { card.summaryFigure } else { nil }
 			}.first)
 			guard case .money(let spent) = figure else {
@@ -146,7 +146,7 @@ struct StatementPacketOnRealBudgetTests {
 
 			let pdf = try #require(PDFDocument(data: StatementPDF.data([gap], title: "Equity", format: model.format, packet: packet)))
 			let expected = try #require(gap.notice(format: model.format))
-			#expect(expected.hasSuffix("10.00 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap."), "\(expected)")
+			#expect(expected.hasSuffix("10.00 short of closing equity. Budget › Check Budget for Problems… may turn up the cause."), "\(expected)")
 			let page = try #require(pdf.page(at: pdf.pageCount - 2), "the statement fits one page")
 			#expect(pdf.pageCount == 3)
 			func box(_ text: String) throws -> CGRect {

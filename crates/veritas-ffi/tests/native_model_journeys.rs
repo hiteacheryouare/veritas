@@ -537,6 +537,7 @@ fn rewind_to_version(document: &Path, version: i64) {
 		"BEGIN;
 		{inbox}
 		DROP TABLE asset_valuations;
+		DROP TABLE report_cards;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
@@ -665,8 +666,8 @@ fn loading_an_older_document_moves_it_forward_with_its_goals_tags_and_loans() {
 	save(&session, &document);
 	assert_eq!(
 		schema_version(&document),
-		8,
-		"the next save writes schema 8"
+		9,
+		"the next save writes schema 9"
 	);
 	session.close().unwrap();
 }
@@ -806,7 +807,7 @@ fn values_saved_in_a_document_load_on_another_mac_with_the_same_balances() {
 	let document = scratch.join("Household.veritas");
 	save(&session, &document);
 	session.close().unwrap();
-	assert_eq!(schema_version(&document), 8);
+	assert_eq!(schema_version(&document), 9);
 
 	let other = block_on(Session::load_document(
 		text(&document),

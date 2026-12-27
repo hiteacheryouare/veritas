@@ -44,4 +44,5 @@ id!(
 	LoanPaymentPartId,
 	ProposalId,
 	ValuationId,
+	ReportCardId,
 );

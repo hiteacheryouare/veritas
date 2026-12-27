@@ -26,7 +26,7 @@ final class TaxJourneyTests: XCTestCase {
 	func testChangingTheYearShowsThatYear() {
 		let app = openTax()
 		choose("2025", in: app)
-		XCTAssertTrue(app.descendants(matching: .any)["tax.title"].waitForValueOrLabel("2025"))
+		XCTAssertTrue(app.popUpButtons["tax.yearPicker"].waitForValueOrLabel("2025"))
 		XCTAssertTrue(app.buttons["tax.bucket.interest_income"].label.hasPrefix("Interest income, 23.90"), app.buttons["tax.bucket.interest_income"].label)
 		XCTAssertFalse(app.descendants(matching: .any)["tax.conflicts"].exists, "2025 has no conflicts")
 		app.buttons["tax.previous"].click()
@@ -143,10 +143,10 @@ final class TaxJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.typeKey("6", modifierFlags: .command)
-		app.reportTile("tax").click()
+		app.switchPage(to: "Tax")
 		XCTAssertTrue(app.screen("tax").waitForExistence(timeout: 5))
 		choose("2026", in: app)
-		XCTAssertTrue(app.descendants(matching: .any)["tax.title"].waitForValueOrLabel("2026"))
+		XCTAssertTrue(app.popUpButtons["tax.yearPicker"].waitForValueOrLabel("2026"))
 		return app
 	}
 

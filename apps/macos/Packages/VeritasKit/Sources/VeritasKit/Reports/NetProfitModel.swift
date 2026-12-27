@@ -40,6 +40,7 @@ public final class NetProfitModel {
 	public private(set) var span: MonthSpan = .sixMonths
 	public private(set) var period: ReportPeriod
 	public private(set) var report: NetProfitReport?
+	public private(set) var failure: LoadFailure?
 	public var expanded: Set<NetProfitLine> = []
 
 	@ObservationIgnored let workspace: WorkspaceModel
@@ -58,9 +59,15 @@ public final class NetProfitModel {
 
 	public func load() async {
 		let period = period
-		guard let report = await workspace.report({ try await $0.netProfit(first: period.first, last: period.last) }) else { return }
-		guard period == self.period else { return }
-		self.report = report
+		let answer = await workspace.attempt { try await $0.netProfit(first: period.first, last: period.last) }
+		guard period == self.period, let answer else { return }
+		switch answer {
+		case .success(let report):
+			self.report = report
+			failure = nil
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .netProfit, after: failure)
+		}
 	}
 
 	public func choose(_ span: MonthSpan) async {
@@ -111,7 +118,7 @@ public final class NetProfitModel {
 	}
 
 	public func heading(_ column: NetProfitColumn) -> String {
-		column.month.map(ReportPeriod.shortMonth) ?? "\(period.length) months"
+		column.month.map(period.heading) ?? "\(period.length) months"
 	}
 
 	public var rows: [NetProfitRow] {
@@ -208,6 +215,7 @@ public final class DrilldownModel: Identifiable {
 	public let caption: String?
 	public let drill: ReportDrill
 	public private(set) var transactions: [ReportTransaction]?
+	public private(set) var failure: LoadFailure?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 
@@ -222,6 +230,13 @@ public final class DrilldownModel: Identifiable {
 
 	public func load() async {
 		let drill = drill
-		transactions = await workspace.report { try await $0.reportTransactions(drill) } ?? []
+		switch await workspace.attempt({ try await $0.reportTransactions(drill) }) {
+		case .success(let rows)?:
+			transactions = rows
+			failure = nil
+		case .failure(let error)?:
+			failure = LoadFailure(error, loading: .transactions, after: failure)
+		case nil: break
+		}
 	}
 }

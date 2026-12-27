@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use veritas_domain::{
 	BudgetData, CategoryId, CivilDate, CoreError, GoalId, GoalStatus, Money, Scenario,
 	TransactionKind, YearMonth,
@@ -249,23 +251,32 @@ fn months_to_go(
 	current.offset(total).map(Reach::At)
 }
 
-/// DEBT-8's Spending to date: CLS-6 `expense_total` for `category` through
-/// `today`, the figure the Goals screen shows.
-pub fn spending_to_date(
+/// DEBT-8's Spending to date: CLS-6 `expense_total` through `today` for each
+/// of `categories`, the figures the Goals screen shows.
+pub fn spending_to_date<'a>(
 	classification: &Classification,
-	category: &CategoryId,
+	categories: impl IntoIterator<Item = &'a CategoryId>,
 	today: CivilDate,
-) -> Result<Money, CoreError> {
-	let mut total = Money::ZERO;
+) -> Result<BTreeMap<&'a CategoryId, Money>, CoreError> {
+	let mut totals: BTreeMap<&CategoryId, Money> = categories
+		.into_iter()
+		.map(|category| (category, Money::ZERO))
+		.collect();
+	if totals.is_empty() {
+		return Ok(totals);
+	}
 	for row in classification.through(today) {
 		if row.is_primary()
 			&& row.kind() == TransactionKind::Expense
-			&& row.category.as_ref() == Some(category)
+			&& let Some(total) = row
+				.category
+				.as_ref()
+				.and_then(|category| totals.get_mut(category))
 		{
-			total = total.checked_sub(row.amount)?;
+			*total = total.checked_sub(row.amount)?;
 		}
 	}
-	Ok(total)
+	Ok(totals)
 }
 
 /// The ETA of every goal that isn't closed, with `available` read from the

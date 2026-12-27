@@ -130,7 +130,7 @@ fn tone(view: &GoalView) -> MoneyTone {
 	}
 }
 
-fn summary(view: GoalView) -> GoalSummary {
+pub(crate) fn summary(view: GoalView) -> GoalSummary {
 	let tone = tone(&view);
 	let goal = view.goal;
 	GoalSummary {

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use veritas_domain::{BudgetData, CivilDate, CoreError, Money, ScheduleId, YearMonth};
-use veritas_rules::Direction;
+use veritas_rules::{Direction, LinkedRows};
 use veritas_session::filing::filing;
 
 use crate::FfiError;
@@ -112,15 +112,16 @@ pub(crate) fn calendar(
 ) -> Result<BillsCalendar, CoreError> {
 	let start = month.first_day();
 	let end = month_end(month)?;
+	let linked = LinkedRows::new(data);
 	let mut days: BTreeMap<CivilDate, Day> = BTreeMap::new();
 	for schedule in data.schedules.values().filter(|s| !s.tombstone) {
 		let id = &schedule.id;
 		let paused =
 			schedule.completed && data.schedule_meta.get(id).is_some_and(|meta| meta.paused);
 		let dates = if paused {
-			veritas_rules::paused_dates(data, id, end, today)
+			veritas_rules::paused_dates(data, &linked, id, end, today)
 		} else {
-			veritas_rules::unpaid_dates(data, id, end, today)?
+			veritas_rules::unpaid_dates(data, &linked, id, end, today)?
 		};
 		let dates: Vec<_> = dates
 			.into_iter()
@@ -129,7 +130,7 @@ pub(crate) fn calendar(
 		if dates.is_empty() {
 			continue;
 		}
-		let bill = summary(data, id, today)?;
+		let bill = summary(data, &linked, id, today)?;
 		let direction = veritas_rules::direction(data, id);
 		let range = veritas_rules::amount_range(data, id);
 		let mut one = Sum::default();
@@ -173,7 +174,7 @@ pub(crate) fn calendar(
 	}
 
 	let mut payments: BTreeMap<(CivilDate, ScheduleId, bool), DayTotal> = BTreeMap::new();
-	for payment in veritas_rules::month_payments(data, month) {
+	for payment in veritas_rules::month_payments(data, &linked, month) {
 		let sum = payments
 			.entry((payment.date, payment.schedule, payment.out))
 			.or_default();
@@ -210,12 +211,12 @@ pub(crate) fn calendar(
 				.and_then(|meta| meta.display_name.clone())
 				.or_else(|| schedule.and_then(|schedule| schedule.name.clone())),
 			payee_name: if live {
-				summary(data, &id, today)?.payee_name
+				summary(data, &linked, &id, today)?.payee_name
 			} else {
 				payee
 			},
 			icon: meta.and_then(|meta| meta.icon.clone()),
-			filing: filing(data, &id, today)?.into(),
+			filing: filing(data, &linked, &id, today)?.into(),
 			flow: if out { BillFlow::Out } else { BillFlow::In },
 			receives: !out,
 			state: if out {

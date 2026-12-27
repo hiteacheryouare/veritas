@@ -577,6 +577,42 @@ pub(crate) fn sync_transfer(
 	Ok(rows)
 }
 
+/// Gives a payment an envelope and changes nothing else (RC-4.2): no transfer
+/// hook touches the other account, and no rule is learned from it. A transfer
+/// between two budget accounts is refused, since no envelope explains one.
+pub fn file(
+	data: &BudgetData,
+	id: &TransactionId,
+	category: &CategoryId,
+) -> Result<Vec<Row>, CoreError> {
+	let row = top_level(data, id)?;
+	if row.split == SplitRole::Parent {
+		return Err(CoreError::Invalid(
+			"Choose the envelope for each line of a split instead.".to_owned(),
+		));
+	}
+	let to_budget_account = row
+		.payee
+		.as_ref()
+		.map(|payee| data.resolve_payee(payee).unwrap_or(payee))
+		.and_then(|payee| data.payees.get(payee)?.transfer_account.as_ref())
+		.and_then(|account| data.accounts.get(account))
+		.is_some_and(|account| !account.off_budget);
+	if to_budget_account || off_budget(data, &row.account) {
+		return Err(CoreError::Invalid("This payment can't go under an envelope, because it either moves money between two budget accounts or comes from an account outside the budget.".to_owned()));
+	}
+	if data.categories.get(category).is_none_or(|c| c.tombstone) {
+		return Err(CoreError::NotFound {
+			entity: "category",
+			id: category.to_string(),
+		});
+	}
+	Ok(vec![Row::Transaction(Transaction {
+		category: Some(category.clone()),
+		..row.clone()
+	})])
+}
+
 /// R-XFER-3 when the other side is a split line: the parent and the other
 /// lines take the new date too, and so does the far side of any other line
 /// that is a transfer, so neither the split nor its pairs straddle two dates.

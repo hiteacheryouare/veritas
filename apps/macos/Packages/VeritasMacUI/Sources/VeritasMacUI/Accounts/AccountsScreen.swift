@@ -329,16 +329,21 @@ struct NotePrompt: View {
 }
 
 /// A new account: name, kind, and what's in it today (or owed, for debt).
-private struct NewAccountSheet: View {
+struct NewAccountSheet: View {
 	let model: AccountsModel
 	@State private var name = ""
-	@State private var kind = NewAccountKind.checking
+	@State private var kind: NewAccountKind
 	@State private var balance = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
 	@State private var loan: LoanTermsModel?
 	@FocusState private var isNameFocused: Bool
 
 	private var isLoan: Bool { model.canSetLoanTerms && kind.isLoan }
 	@Environment(\.dismissTakeover) private var dismiss
+
+	init(model: AccountsModel, kind: NewAccountKind = .checking) {
+		self.model = model
+		_kind = State(initialValue: kind)
+	}
 
 	var body: some View {
 		TakeoverDialog("New account") {
@@ -506,7 +511,7 @@ struct CloseAccountSheet: View {
 
 /// ST-11.6: what moving an account on or off budget does to history, shown
 /// before anything is written.
-private struct OffBudgetFlipSheet: View {
+struct OffBudgetFlipSheet: View {
 	let model: AccountsModel
 	let confirm: OffBudgetFlipConfirm
 	@Environment(\.dismissTakeover) private var dismiss

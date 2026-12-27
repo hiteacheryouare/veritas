@@ -46,7 +46,7 @@ public final class TaxSetupModel: Identifiable {
 	public private(set) var groups: [Group] = []
 	public private(set) var tags: [Tag] = []
 	public private(set) var isLoaded = false
-	public private(set) var loadFailed = false
+	public private(set) var failure: LoadFailure?
 	public private(set) var isSaving = false
 	/// Why the last save wrote nothing, such as the tag the core couldn't read.
 	public private(set) var problem: String?
@@ -61,12 +61,21 @@ public final class TaxSetupModel: Identifiable {
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 
 	public func load() async {
-		loadFailed = false
-		guard let setup = await workspace.taxSetup(),
-		      let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth()) else {
-			loadFailed = true
-			return
+		let month = BudgetScreenModel.currentMonth()
+		let today = WorkspaceModel.today()
+		let answer = await workspace.attempt { session in
+			(try await session.taxSetup(), try await session.budgetMonth(month, today: today))
 		}
+		let setup: TaxSetup
+		let sheet: BudgetMonth
+		switch answer {
+		case .success(let loaded): (setup, sheet) = loaded
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .tax, after: failure)
+			return
+		case nil: return
+		}
+		failure = nil
 		let saved = Dictionary(setup.categories.map { ($0.categoryId, $0) }, uniquingKeysWith: { first, _ in first })
 		groups = sheet.groups.compactMap { group in
 			let envelopes = group.envelopes.compactMap { row -> Envelope? in

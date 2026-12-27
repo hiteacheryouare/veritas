@@ -31,7 +31,8 @@ use veritas_reports::{
 	formula_card, monte_carlo_card, net_worth_card, parse_meta, sankey_card, spending, summary,
 };
 use veritas_rules::{
-	BudgetPayees, RuleBook, RuleTransaction, advance_schedules, bill_dates, bill_status, read_bill,
+	BudgetPayees, LinkedRows, RuleBook, RuleTransaction, advance_schedules, bill_dates,
+	bill_status, read_bill,
 };
 
 fn today() -> NaiveDate {
@@ -568,10 +569,11 @@ fn use_budget(data: &BudgetData) {
 	let _ = advance_schedules(&book, data, &mut payees, civil);
 	let year_on = CivilDate::from(today.checked_add_days(chrono::Days::new(366)).unwrap());
 	let ids: Vec<ScheduleId> = data.schedules.keys().cloned().collect();
+	let linked = LinkedRows::new(data);
 	for id in &ids {
 		let schedule = &data.schedules[id];
 		let _ = read_bill(schedule, data.rules.get(&schedule.rule), data);
-		let _ = bill_status(data, id, 7, civil);
+		let _ = bill_status(data, &linked, id, 7, civil);
 		let _ = bill_dates(data, id, civil, year_on);
 	}
 

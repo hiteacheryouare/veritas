@@ -217,6 +217,10 @@ fn edits(data: &BudgetData) -> Vec<Row> {
 			widget: WidgetId::new("widget-1"),
 			value: None,
 		}),
+		Row::ReportCard(ReportCardRow {
+			id: ReportCardId::new("card-1"),
+			value: None,
+		}),
 		Row::MigrationApplied(MigrationAppliedRow {
 			key: "goal:cat-2".to_owned(),
 			value: Some(MigrationApplied {

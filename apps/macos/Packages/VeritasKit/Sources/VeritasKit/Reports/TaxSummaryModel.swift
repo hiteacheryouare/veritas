@@ -18,6 +18,9 @@ public final class TaxSummaryModel {
 	/// The statements' entity name, which the PDF's header uses too (ST-3).
 	public private(set) var entity: StatementEntity?
 	public var expanded: Set<TaxBucket> = []
+	public private(set) var failure: LoadFailure?
+	/// The year on show has its figures, not the ones from the year before it.
+	public var hasLoaded: Bool { summary?.year == year && entity != nil }
 
 	@ObservationIgnored let workspace: WorkspaceModel
 	@ObservationIgnored public let thisYear: Int32
@@ -36,13 +39,18 @@ public final class TaxSummaryModel {
 	public var canGoForward: Bool { year < thisYear }
 
 	public func load() async {
-		if let entity = await workspace.report({ try await $0.statementEntity() }) {
-			self.entity = entity
-		}
 		let year = year
-		guard let summary = await workspace.report({ try await $0.taxSummary(year: year) }) else { return }
-		guard year == self.year else { return }
-		self.summary = summary
+		let answer = await workspace.attempt { session in
+			(try await session.statementEntity(), try await session.taxSummary(year: year))
+		}
+		guard let answer, year == self.year else { return }
+		switch answer {
+		case .success(let loaded):
+			(entity, summary) = loaded
+			failure = nil
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .tax, after: failure)
+		}
 	}
 
 	public func choose(_ year: Int32) async {

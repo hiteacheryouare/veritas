@@ -183,7 +183,7 @@ impl WorkingCopy {
 		if schema::application_id(&peek)? != schema::APPLICATION_ID {
 			return Ok(false);
 		}
-		Ok(schema::version(&peek)?.is_some_and(|version| version < LATEST_SCHEMA))
+		schema::is_behind(&peek)
 	}
 
 	/// Opens a working copy without writing anything to it, not even the
@@ -206,7 +206,7 @@ impl WorkingCopy {
 		}
 		let reason = match schema::version(&conn)? {
 			Some(version) if version > LATEST_SCHEMA => ReadOnlyReason::NewerVeritasSchema,
-			Some(version) if version < LATEST_SCHEMA => {
+			Some(_) if schema::is_behind(&conn)? => {
 				return Err(CoreError::Storage(format!(
 					"{} was made by an earlier Veritas. Open it for editing once to bring it up to date",
 					path.display()

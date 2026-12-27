@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
 use veritas_domain::{BudgetData, CategoryId, CivilDate, CoreError, Filing, Money, ScheduleId};
-use veritas_rules::{AmountRange, Direction};
+use veritas_rules::{AmountRange, Direction, LinkedRows};
 use veritas_session::filing::filing;
 
 use crate::FfiError;
@@ -215,6 +215,14 @@ impl Sum {
 	}
 }
 
+/// What one of the bill's dates comes to (BL-6 rule 5).
+pub(crate) fn one_occurrence(data: &BudgetData, bill: &str) -> Result<BillFigure, CoreError> {
+	let id = ScheduleId::new(bill);
+	let mut one = Sum::default();
+	one.add(&id, veritas_rules::amount_range(data, &id))?;
+	one.figure()
+}
+
 /// The later of month end and today + 7 (BL-6 rule 1).
 fn horizon(today: CivilDate) -> Result<CivilDate, CoreError> {
 	let month_end = today
@@ -295,9 +303,9 @@ impl Part {
 
 /// Both pages: the figures over every schedule, and each schedule in one
 /// lane of one page (BL-7 rule 8).
-struct Pages {
-	bills: BillsOverview,
-	automations: AutomationsOverview,
+pub(crate) struct Pages {
+	pub(crate) bills: BillsOverview,
+	pub(crate) automations: AutomationsOverview,
 }
 
 pub(crate) fn overview(data: &BudgetData, today: CivilDate) -> Result<BillsOverview, CoreError> {
@@ -311,9 +319,10 @@ pub(crate) fn automations(
 	Ok(pages(data, today)?.automations)
 }
 
-fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
+pub(crate) fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 	let through = horizon(today)?;
 	let month = today.year_month();
+	let linked = LinkedRows::new(data);
 	let mut left = Sum::default();
 	let mut coming = Sum::default();
 	let mut left_scheduled = Part::default();
@@ -329,12 +338,12 @@ fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 		.filter(|s| !s.tombstone && !s.completed)
 	{
 		let id = &schedule.id;
-		let dates = veritas_rules::unpaid_dates(data, id, through, today)?;
+		let dates = veritas_rules::unpaid_dates(data, &linked, id, through, today)?;
 		let Some(&first) = dates.first() else {
 			continue;
 		};
 		next_unpaid.insert(id.clone(), first);
-		let bill = summary(data, id, today)?;
+		let bill = summary(data, &linked, id, today)?;
 		let scheduled = bill.filing == BillFiling::Scheduled;
 		let direction = veritas_rules::direction(data, id);
 		let range = veritas_rules::amount_range(data, id);
@@ -358,7 +367,7 @@ fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 				Direction::Move => {}
 			}
 		}
-		listed.insert(bill.id.clone());
+		listed.insert(id.clone());
 		let needs = dates.iter().filter(|date| **date <= today).count();
 		let mut amount = Sum::default();
 		for _ in 0..needs.max(1) {
@@ -410,7 +419,7 @@ fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 	let mut paid_scheduled = (Money::from_minor(0), 0u32);
 	let mut by_bill: BTreeMap<ScheduleId, [(Money, u32, Option<CivilDate>); 2]> = BTreeMap::new();
 	let mut payees = BTreeMap::new();
-	for payment in veritas_rules::month_payments(data, month) {
+	for payment in veritas_rules::month_payments(data, &linked, month) {
 		if let Some(payee) = &payment.payee {
 			payees
 				.entry(payment.schedule.clone())
@@ -423,7 +432,7 @@ fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 		side.2 = side.2.max(Some(payment.date));
 		if payment.out {
 			paid = paid.checked_add(payment.amount)?;
-			if filing(data, &payment.schedule, today)? == Filing::Scheduled {
+			if filing(data, &linked, &payment.schedule, today)? == Filing::Scheduled {
 				paid_scheduled.0 = paid_scheduled.0.checked_add(payment.amount)?;
 				paid_scheduled.1 = paid_scheduled.1.checked_add(1).ok_or(CoreError::Overflow)?;
 			}
@@ -431,7 +440,7 @@ fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 	}
 	let mut paid_cards = Vec::new();
 	for (id, [out, received]) in by_bill {
-		let filed = filing(data, &id, today)?;
+		let filed = filing(data, &linked, &id, today)?;
 		if filed == Filing::Scheduled {
 			continue;
 		}
@@ -450,7 +459,7 @@ fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 				.and_then(|meta| meta.display_name.clone())
 				.or_else(|| schedule.and_then(|s| s.name.clone())),
 			payee_name: if live {
-				summary(data, &id, today)?.payee_name
+				summary(data, &linked, &id, today)?.payee_name
 			} else {
 				payees
 					.get(&id)
@@ -473,8 +482,7 @@ fn pages(data: &BudgetData, today: CivilDate) -> Result<Pages, CoreError> {
 			.then_with(|| a.bill_id.cmp(&b.bill_id))
 	});
 
-	let mut rest = crate::bills::bills(data, today)?;
-	rest.retain(|bill| !listed.contains(&bill.id));
+	let rest = crate::bills::bills_except(data, &linked, &listed, today)?;
 	let (scheduled, own): (Vec<_>, Vec<_>) = rest
 		.into_iter()
 		.partition(|bill| bill.filing == BillFiling::Scheduled);
@@ -991,6 +999,55 @@ pub(crate) mod tests {
 		);
 	}
 
+	// RC-8.1.
+	#[test]
+	fn the_dashboard_card_shows_one_occurrence_beside_the_oldest_missed_date() {
+		for (amount, single, both) in [
+			(exact(-8000), one(8000), one(16000)),
+			(
+				Amount::Between(Money::from_minor(-4000), Money::from_minor(-6000)),
+				figure(4000, 6000, false, 0),
+				figure(8000, 12000, false, 0),
+			),
+		] {
+			let mut book = Book::new();
+			book.bill(
+				"cleaner",
+				"checking",
+				Some("cleaner"),
+				amount,
+				every("2026-12-15", Frequency::Weekly),
+				"2026-12-15",
+				false,
+				None,
+			);
+			book.bill(
+				"power",
+				"checking",
+				Some("power"),
+				exact(-3000),
+				monthly("2026-12-20"),
+				"2026-12-20",
+				false,
+				None,
+			);
+			let page = book.at("2026-12-28");
+			let needs = &page.needs_you[0];
+			assert_eq!((needs.missed_count, needs.amount), (2, both));
+
+			let card = crate::own_cards::bills(&book.data, day("2026-12-28")).unwrap();
+			let next = card.next.unwrap();
+			assert_eq!((next.date.as_str(), next.amount), ("2026-12-15", single));
+			assert_eq!(card.missed_count, 3, "every missed date is still counted");
+			assert_eq!(card.left_to_pay, page.left_to_pay);
+			assert_eq!(
+				card.left_to_pay.low,
+				single.low * 3 + 3000,
+				"the two missed, December 29 and the power bill"
+			);
+		}
+	}
+
 	// BL-6 example 16, read by rule 2.2: the stored date is paid, so Actual's
 	// daily run moves this manual bill to its next date from today.
 	#[test]
@@ -1406,7 +1463,13 @@ pub(crate) mod tests {
 				.iter()
 				.all(|c| c.flow == BillFlow::Out)
 		);
-		let summary = summary(&book.data, &ScheduleId::new("save"), day("2026-12-24")).unwrap();
+		let summary = summary(
+			&book.data,
+			&LinkedRows::new(&book.data),
+			&ScheduleId::new("save"),
+			day("2026-12-24"),
+		)
+		.unwrap();
 		assert!(
 			!summary.is_income,
 			"the receiving side of a move isn't income"

@@ -14,7 +14,7 @@ struct CommandPaletteTests {
 	@Test func anEmptyQueryListsCommandsThenScreensThenAccountsThenTheBudgetFile() throws {
 		let titles = index.results(for: "  ").map(\.title)
 		#expect(titles.prefix(3) == ["Add Transaction", "Move Money", "New Bill"])
-		#expect(titles.contains("Net Profit"))
+		#expect(titles.contains("Net profit"))
 		let carLoan = try #require(titles.firstIndex(of: "Car loan"))
 		#expect(titles[carLoan + 1] == "New Budget")
 		#expect(titles.last == "Close Budget")
@@ -27,7 +27,7 @@ struct CommandPaletteTests {
 	}
 
 	@Test func matchingIgnoresCaseAndAccents() {
-		#expect(index.results(for: "NET").first?.title == "Net Profit")
+		#expect(index.results(for: "NET").first?.title == "Net profit")
 		#expect(index.results(for: "chéck").first?.title == "Checking")
 	}
 

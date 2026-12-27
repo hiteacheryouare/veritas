@@ -611,6 +611,11 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 
+	/// `nil` until someone picks a kind for it.
+	func storedKind(of category: String) -> CategoryKind? {
+		lock.withLock { kinds[category] }
+	}
+
 	func kind(of category: String) -> CategoryKind {
 		lock.withLock { kinds[category] ?? .expense }
 	}

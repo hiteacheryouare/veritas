@@ -15,22 +15,32 @@ private let monthInitials = localGregorian.veryShortStandaloneMonthSymbols
 
 /// The chart for a moment, drawn from the core's own shares and series. Every
 /// size comes from the width it is given, so a story screen and a card use the same drawing.
+/// The wall gives it a `tile`, and nothing it draws leaves that size.
 struct WrappedChartView: View {
+	static let height: CGFloat = 150
+
 	let chart: WrappedMoment.Chart
 	let spoken: String?
 	let theme: WrappedTheme
+	var tile: CGSize?
 
 	var body: some View {
 		Group {
 			switch chart {
-			case .proportion(let segments): WrappedProportion(segments: segments, theme: theme)
-			case .ranking(let rows): WrappedRanking(rows: rows, theme: theme)
-			case .months(let columns, let reference): WrappedMonths(columns: columns, reference: reference, spoken: spoken ?? "", theme: theme)
-			case .line(let points, let title): WrappedLine(points: points, title: title, spoken: spoken ?? "", theme: theme)
-			case .calendar(let calendar, let spoken): WrappedYearCalendar(calendar: calendar, spoken: spoken, theme: theme)
-			case .timeline(let milestones): WrappedTimeline(milestones: milestones, theme: theme)
+			case .proportion(let segments): WrappedProportion(segments: segments, theme: theme, isTile: tile != nil)
+			case .ranking(let rows):
+				if let tile {
+					WrappedTileRanking(rows: rows, layout: WrappedTileRankingLayout(height: tile.height, of: rows.count), theme: theme)
+				} else {
+					WrappedRanking(rows: rows, theme: theme)
+				}
+			case .months(let columns, let reference): WrappedMonths(columns: columns, reference: reference, spoken: spoken ?? "", theme: theme, height: tile?.height ?? Self.height)
+			case .line(let points, let title): WrappedLine(points: points, title: title, spoken: spoken ?? "", theme: theme, height: tile?.height ?? Self.height)
+			case .calendar(let calendar, let spoken): WrappedYearCalendar(calendar: calendar, spoken: spoken, theme: theme, isTile: tile != nil)
+			case .timeline(let milestones): WrappedTimeline(milestones: milestones, theme: theme, showsInitials: (tile?.height ?? .infinity) >= WrappedTimeline.height)
 			}
 		}
+		.frame(width: tile?.width, height: tile?.height, alignment: .bottomLeading)
 		.accessibilityIdentifier(identifier)
 	}
 
@@ -43,9 +53,10 @@ struct WrappedChartView: View {
 private struct WrappedProportion: View {
 	let segments: [WrappedMoment.Segment]
 	let theme: WrappedTheme
+	let isTile: Bool
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 10) {
+		VStack(alignment: .leading, spacing: isTile ? Spacing.s2 : 10) {
 			GeometryReader { proxy in
 				let total = CGFloat(max(segments.map(\.share).reduce(0, +), 1))
 				HStack(spacing: 3) {
@@ -56,18 +67,63 @@ private struct WrappedProportion: View {
 					}
 				}
 			}
-			.frame(height: 40)
-			HStack {
-				ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
-					Text(segment.label)
-						.font(WrappedType.chart())
-						.foregroundStyle(theme.ink)
-					if index < segments.count - 1 { Spacer() }
+			.frame(minHeight: isTile ? 16 : 40, maxHeight: 40)
+			if isTile {
+				ViewThatFits(in: .horizontal) {
+					labels(11).fixedSize(horizontal: false, vertical: true)
+					Color.clear.frame(width: 0, height: 0)
 				}
+			} else {
+				labels(13)
 			}
 		}
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(segments.map(\.label).joined(separator: ", "))
+	}
+
+	private func labels(_ size: CGFloat) -> some View {
+		HStack {
+			ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+				Text(segment.label)
+					.font(WrappedType.chart(size))
+					.foregroundStyle(theme.ink)
+				if index < segments.count - 1 { Spacer() }
+			}
+		}
+	}
+}
+
+/// The ranking on a tile: each name and figure over its bar, since a tile is
+/// too narrow for the three side by side.
+private struct WrappedTileRanking: View {
+	let rows: [WrappedMoment.Row]
+	let layout: WrappedTileRankingLayout
+	let theme: WrappedTheme
+
+	var body: some View {
+		let shown = rows.prefix(layout.rows)
+		let longest = CGFloat(max(shown.compactMap(\.share).max() ?? 0, 1))
+		VStack(alignment: .leading, spacing: layout.gap) {
+			ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
+				VStack(alignment: .leading, spacing: layout.lead) {
+					if layout.showsText {
+						HStack(spacing: Spacing.s1) {
+							Text(row.label).font(WrappedType.detail(11)).lineLimit(1).truncationMode(.tail)
+								.frame(maxWidth: .infinity, alignment: .leading)
+							Text(row.value).font(WrappedType.chart(11)).fixedSize()
+						}
+						.foregroundStyle(theme.ink)
+						.frame(height: WrappedTileRankingLayout.text)
+					}
+					GeometryReader { proxy in
+						Capsule()
+							.fill(index == 0 ? theme.accent : theme.markSoft)
+							.frame(width: row.share.map { $0 > 0 ? max(4, proxy.size.width * CGFloat($0) / longest) : 0 } ?? 0)
+					}
+					.frame(height: layout.bar)
+				}
+			}
+		}
 	}
 }
 
@@ -116,52 +172,44 @@ private struct WrappedMonths: View {
 	let spoken: String
 	let theme: WrappedTheme
 
-	private let gap: CGFloat = 6
-	private let axis: CGFloat = 20
+	let height: CGFloat
 
 	var body: some View {
 		GeometryReader { proxy in
-			let width = (proxy.size.width - gap * 11) / 12
-			let shares = columns.compactMap(\.share)
-			let up = CGFloat(max(shares.max() ?? 0, reference?.share ?? 0, 0))
-			let down = CGFloat(max(-(shares.min() ?? 0), 0))
-			let plot = proxy.size.height - axis
-			let scale = up + down > 0 ? plot / (up + down) : 0
-			let baseline = up * scale
-			let x = { (slot: Int) in CGFloat(slot) * (width + gap) }
+			let geometry = WrappedMonthsGeometry(size: proxy.size, columns: columns, reference: reference)
 			ZStack(alignment: .topLeading) {
-				Rectangle().fill(theme.markSoft).frame(width: proxy.size.width, height: 1).offset(y: baseline)
+				Rectangle().fill(theme.markSoft).frame(width: proxy.size.width, height: 1).offset(y: min(geometry.baseline, proxy.size.height - 1))
 				if let reference {
-					let y = baseline - CGFloat(reference.share) * scale
 					Path { path in
-						path.move(to: CGPoint(x: 0, y: y))
-						path.addLine(to: CGPoint(x: proxy.size.width, y: y))
+						path.move(to: CGPoint(x: 0, y: geometry.y(reference.share)))
+						path.addLine(to: CGPoint(x: proxy.size.width, y: geometry.y(reference.share)))
 					}
 					.stroke(theme.mark, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
 				}
 				ForEach(Array(columns.enumerated()), id: \.element.id) { index, column in
-					mark(column, width: width, baseline: baseline, scale: scale)
-						.offset(x: x(column.slot))
+					mark(column, geometry)
 						.staged(2 + index)
 				}
-				ForEach(0..<12, id: \.self) { slot in
-					Text(monthInitials[slot])
-						.font(WrappedType.chart(11))
-						.foregroundStyle(theme.ink.opacity(columns.contains { $0.slot == slot } ? 1 : 0.5))
-						.frame(width: width)
-						.offset(x: x(slot), y: proxy.size.height - axis + 6)
+				if geometry.showsInitials {
+					ForEach(0..<12, id: \.self) { slot in
+						Text(monthInitials[slot])
+							.font(WrappedType.chart(11))
+							.foregroundStyle(theme.ink.opacity(columns.contains { $0.slot == slot } ? 1 : 0.5))
+							.frame(width: geometry.column)
+							.offset(x: geometry.x(slot), y: proxy.size.height - 14)
+					}
 				}
 			}
 		}
-		.frame(height: 150)
+		.frame(height: height)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(spoken)
 		.accessibilityChartDescriptor(WrappedMonthsDescriptor(columns: columns))
 	}
 
-	@ViewBuilder private func mark(_ column: WrappedMoment.Column, width: CGFloat, baseline: CGFloat, scale: CGFloat) -> some View {
+	@ViewBuilder private func mark(_ column: WrappedMoment.Column, _ geometry: WrappedMonthsGeometry) -> some View {
 		if let share = column.share {
-			let height = max(CGFloat(abs(share)) * scale, share == 0 ? 0 : 2)
+			let bar = geometry.bar(column.slot, share: share)
 			Group {
 				if column.isRefund {
 					WrappedHatch(color: theme.mark).overlay(Rectangle().strokeBorder(theme.mark, lineWidth: 1))
@@ -169,14 +217,16 @@ private struct WrappedMonths: View {
 					Rectangle().fill(column.isBiggest ? theme.accent : theme.markSoft)
 				}
 			}
-			.frame(width: width, height: height)
-			.offset(y: share >= 0 ? baseline - height : baseline)
-		} else {
+			.frame(width: bar.width, height: bar.height)
+			.offset(x: bar.minX, y: bar.minY)
+		} else if geometry.showsInitials {
 			Text(WrappedWords.notApplicable)
 				.font(WrappedType.chart(10))
 				.foregroundStyle(theme.ink)
-				.frame(width: width)
-				.offset(y: baseline - 14)
+				.lineLimit(1)
+				.minimumScaleFactor(0.7)
+				.frame(width: geometry.column)
+				.offset(x: geometry.x(column.slot), y: max(geometry.baseline - 14, 0))
 		}
 	}
 }
@@ -188,39 +238,33 @@ private struct WrappedLine: View {
 	let spoken: String
 	let theme: WrappedTheme
 
-	private let axis: CGFloat = 20
+	let height: CGFloat
 
 	var body: some View {
 		GeometryReader { proxy in
-			let values = points.map { CGFloat($0.value) }
-			let low = values.min() ?? 0, high = values.max() ?? 0
-			let plot = proxy.size.height - axis - 16
-			let point = { (item: WrappedMoment.Point) -> CGPoint in
-				let x = proxy.size.width * CGFloat(item.slot) / 11
-				let y = 8 + (high > low ? (high - CGFloat(item.value)) / (high - low) * plot : plot / 2)
-				return CGPoint(x: x, y: y)
-			}
+			let geometry = WrappedLineGeometry(size: proxy.size, points: points)
 			ZStack(alignment: .topLeading) {
 				Path { path in
 					for (index, item) in points.enumerated() {
-						if index == 0 { path.move(to: point(item)) } else { path.addLine(to: point(item)) }
+						if index == 0 { path.move(to: geometry.point(item)) } else { path.addLine(to: geometry.point(item)) }
 					}
 				}
-				.stroke(theme.mark, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+				.stroke(theme.mark, style: StrokeStyle(lineWidth: WrappedLineGeometry.stroke, lineCap: .round, lineJoin: .round))
 				.staged(2)
 				if let last = points.last {
-					Circle().fill(theme.accent).frame(width: 12, height: 12).position(point(last)).staged(4)
+					Circle().fill(theme.accent).frame(width: WrappedLineGeometry.mark, height: WrappedLineGeometry.mark).position(geometry.point(last)).staged(4)
 				}
-				ForEach(0..<12, id: \.self) { slot in
-					Text(monthInitials[slot])
-						.font(WrappedType.chart(11))
-						.foregroundStyle(theme.ink.opacity(points.contains { $0.slot == slot } ? 1 : 0.5))
-						.position(x: proxy.size.width * CGFloat(slot) / 11, y: proxy.size.height - axis / 2)
+				if geometry.showsInitials {
+					ForEach(0..<12, id: \.self) { slot in
+						Text(monthInitials[slot])
+							.font(WrappedType.chart(11))
+							.foregroundStyle(theme.ink.opacity(points.contains { $0.slot == slot } ? 1 : 0.5))
+							.position(x: geometry.x(slot), y: geometry.initialsY)
+					}
 				}
 			}
 		}
-		.frame(height: 150)
-		.padding(.horizontal, 6)
+		.frame(height: height)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(spoken)
 		.accessibilityChartDescriptor(WrappedLineDescriptor(points: points, title: title))
@@ -235,33 +279,29 @@ private struct WrappedYearCalendar: View {
 	let theme: WrappedTheme
 	@AppStorage(DatePreferences.weekStartKey, store: AppPreferences.store) private var weekStart = DatePreferences.WeekStart.system
 
-	private let gap: CGFloat = 14
-	private let spacing: CGFloat = 2
-	private let rowGap: CGFloat = 10
+	let isTile: Bool
 
 	var body: some View {
 		GeometryReader { proxy in
-			let month = (proxy.size.width - gap * 3) / 4
-			let widthCell = (month - spacing * 6) / 7
-			let heightCell = ((proxy.size.height - rowGap * 2) / 3 - spacing * 5) / 6
-			let cell = max(3, min(widthCell, heightCell))
-			Grid(horizontalSpacing: gap, verticalSpacing: rowGap) {
-				ForEach(0..<3, id: \.self) { row in
+			let geometry: WrappedCalendarGeometry = isTile ? .tile(proxy.size) : .story(proxy.size)
+			Grid(horizontalSpacing: geometry.gap, verticalSpacing: geometry.rowGap) {
+				ForEach(0..<geometry.rows, id: \.self) { row in
 					GridRow {
-						ForEach(0..<4, id: \.self) { column in
-							grid(row * 4 + column + 1, cell: cell)
+						ForEach(0..<geometry.across, id: \.self) { column in
+							grid(row * geometry.across + column + 1, geometry)
 						}
 					}
 				}
 			}
 		}
-		.frame(minHeight: 60)
+		.frame(minHeight: isTile ? 0 : 60)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(([spoken] + calendar.months).joined(separator: ". "))
 		.staged(2)
 	}
 
-	private func grid(_ month: Int, cell: CGFloat) -> some View {
+	private func grid(_ month: Int, _ geometry: WrappedCalendarGeometry) -> some View {
+		let cell = max(geometry.cell, isTile ? 1 : 3), spacing = geometry.spacing
 		let year = Int(calendar.year)
 		let first = DateComponents(calendar: localGregorian, year: year, month: month, day: 1).date ?? .distantPast
 		let days = localGregorian.range(of: .day, in: .month, for: first)?.count ?? 30
@@ -276,48 +316,56 @@ private struct WrappedYearCalendar: View {
 			}
 		}
 		.frame(width: cell * 7 + spacing * 6, alignment: .topLeading)
+		.frame(minHeight: isTile ? geometry.month.height : 0, alignment: .topLeading)
 	}
 
 	@ViewBuilder private func day(_ date: String, cell: CGFloat) -> some View {
 		let evaluated = calendar.first.map { $0 <= date } == true && calendar.last.map { date <= $0 } == true
 		if calendar.dates.contains(date) {
-			RoundedRectangle(cornerRadius: 1.5).fill(theme.accent).frame(width: cell, height: cell)
+			RoundedRectangle(cornerRadius: min(cell * 0.3, 1.5)).fill(theme.accent).frame(width: cell, height: cell)
 		} else if evaluated {
-			RoundedRectangle(cornerRadius: 1.5).fill(theme.track).frame(width: cell, height: cell)
+			RoundedRectangle(cornerRadius: min(cell * 0.3, 1.5)).fill(theme.track).frame(width: cell, height: cell)
 		} else {
-			RoundedRectangle(cornerRadius: 1.5).strokeBorder(theme.track, lineWidth: 0.5).frame(width: cell, height: cell)
+			RoundedRectangle(cornerRadius: min(cell * 0.3, 1.5)).strokeBorder(theme.track, lineWidth: 0.5).frame(width: cell, height: cell)
 		}
 	}
 }
 
 /// Twelve months along a line with a dot in each month a goal was reached.
 private struct WrappedTimeline: View {
+	static let height: CGFloat = 62
+	private static let mark: CGFloat = 20
+
 	let milestones: [WrappedMoment.Milestone]
 	let theme: WrappedTheme
+	let showsInitials: Bool
 
 	var body: some View {
 		GeometryReader { proxy in
 			let step = proxy.size.width / 12
+			let top: CGFloat = showsInitials ? 10 : 0
 			ZStack(alignment: .topLeading) {
-				Capsule().fill(theme.track).frame(width: proxy.size.width, height: 4).offset(y: 18)
+				Capsule().fill(theme.track).frame(width: proxy.size.width, height: 4).offset(y: top + 8)
 				ForEach(Array(milestones.enumerated()), id: \.element.id) { index, milestone in
 					Circle()
 						.fill(theme.accent)
 						.overlay(Circle().strokeBorder(theme.ink, lineWidth: 2))
-						.frame(width: 20, height: 20)
-						.offset(x: step * (CGFloat(milestone.slot) + 0.5) - 10, y: 10)
+						.frame(width: Self.mark, height: Self.mark)
+						.offset(x: min(max(step * (CGFloat(milestone.slot) + 0.5) - Self.mark / 2, 0), proxy.size.width - Self.mark), y: top)
 						.staged(2 + index)
 				}
-				ForEach(0..<12, id: \.self) { slot in
-					Text(monthInitials[slot])
-						.font(WrappedType.chart(11))
-						.foregroundStyle(theme.ink.opacity(milestones.contains { $0.slot == slot } ? 1 : 0.6))
-						.frame(width: step)
-						.offset(x: step * CGFloat(slot), y: 40)
+				if showsInitials {
+					ForEach(0..<12, id: \.self) { slot in
+						Text(monthInitials[slot])
+							.font(WrappedType.chart(11))
+							.foregroundStyle(theme.ink.opacity(milestones.contains { $0.slot == slot } ? 1 : 0.6))
+							.frame(width: step)
+							.offset(x: step * CGFloat(slot), y: 40)
+					}
 				}
 			}
 		}
-		.frame(height: 62)
+		.frame(height: showsInitials ? Self.height : Self.mark)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(milestones.map { "\($0.label), \($0.monthName)" }.joined(separator: "; "))
 	}
