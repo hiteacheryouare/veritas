@@ -253,6 +253,8 @@ Three figures at the top of Bills, and the amounts on the cards under them: **Le
    1. No linked row of this schedule is dated on or after its paid window start. Actual has no upper bound (`shared/schedules.ts:165-177`), so one payment can cover several past dates.
    2. It is not dated before today while the stored `next_date` is paid (rule 2.1 fails for it) and the daily run does not step the bill by date. It steps one that has `posts_transaction` set and its own account live and open, whatever a transfer's other account is. Actual's daily run moves such a bill to its next date **from today** and drops the older dates (`server/schedules/app.ts:802-806`). A stepped bill moves one date at a time and each unpaid date is posted, so its past dates stay counted. Where rule 11 refuses the post, the run stops at that date and the past dates still stay counted.
 
+   A date with its own record (a part paid, a changed amount) is judged by loans.md LN-5, not by rule 2.1 or 2.2.
+
    An unpaid occurrence dated before today is **missed**, dated today is **due**, and later is **upcoming**. Missed occurrences from any earlier month all count, not just the stored one. An auto-post occurrence that has not posted yet is unpaid like any other. Skipped dates are behind `next_date` and do not exist.
 
 3. **Direction, decided once in the core.** It replaces `is_income = amount > 0`. Let `a` be the scheduled amount (for Between, the midpoint of FC-2). A **transfer** bill is one whose payee has a `transfer_account`. An account with no `accounts` row is off-budget (CLS-1). A bill with no account is treated as on-budget on that side.
@@ -324,7 +326,7 @@ Three figures at the top of Bills, and the amounts on the cards under them: **Le
     - **Row date.** Post Today: today. Post for {date}: `occurrence`. Mark Paid: the typed date.
     - **So every successful post leaves `occurrence` no longer unpaid**, and a repeated click is refused. Paying two dates ahead on one day still works: the card shows the next date, and that request names it.
     - **Post Today asks no question.** A row dated today, posted this way, always pays the card's date.
-    - **A second payment for the same date** (an extra payment, or the other half of one paid in two parts) is typed in the register. Any linked payment clears the whole date, whatever its amount. Don't mark the second half against the next date: that clears a date nobody has paid. A hand-typed row that no rule links is not in Paid in {month}.
+    - **A second payment for the same date** (an extra payment, or the other half of one paid in two parts) is typed in the register. Any linked payment clears the whole date, whatever its amount, unless the person keeps the rest due with Mark Paid (loans.md LN-5). Don't mark the second half against the next date: that clears a date nobody has paid. A hand-typed row that no rule links is not in Paid in {month}.
     - **Differs from Actual**, whose Post transaction has no such check and always works from the next date, so it can post the same date again (`server/schedules/app.ts:596-636`). The rows and next dates Veritas writes are ones Actual can read and write itself.
 
     Example (cents, today = Thursday 2026-12-24). Phone, exact -6500, monthly on the 24th, manual, next date Dec 24, nothing linked.
