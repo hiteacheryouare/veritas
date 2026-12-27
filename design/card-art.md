@@ -80,7 +80,7 @@ Stored as `id` and the colorway's place in its list. Neither changes once shippe
 | `tailor` | Clothes | Navy tweed, Oatmeal, Heather | One good button, half sewn on | The thread glows |
 | `scent` | Beauty | Blush, Vetiver, Iris | A round bottle with its flower inside | The flower |
 | `armchair` | Home | Teal room, Plaster, Attic blue | The good chair, a lamp and a book | The lamp is on |
-| `parcel` | Online shopping | Kraft, Night post, Butter | A parcel carried by two pigeons | A heart stamped on the box |
+| `parcel` | Online shopping | Kraft paper, Night post, Butter | A parcel carried by two pigeons | A heart stamped on the box |
 
 ### Occasions
 | id | Name | Colorways | The scene | Under the lamp |
@@ -134,14 +134,14 @@ Stored as `id` and the colorway's place in its list. Neither changes once shippe
 | `crossing` | Above the fog | Deep blue, International orange, Fog | A big bridge, fog and a ferry | A whale |
 | `wheel` | String of pearls | Two blues, Ferry green, Rose | Day on one side of a great wheel, night on the other | One pod is a pearl |
 | `morning` | Watermelon | Silver, Blossom, Deep green | The first fast train past the mountain | The rising sun is half a watermelon |
-| `hill` | Up the Peak | Slate, Jade, Harbor dusk | A double-deck tram up a ribbon of color | A boat in the harbor |
+| `hill` | Up the hill | Slate, Jade, Harbor dusk | A double-deck tram up a ribbon of color | A boat in the harbor |
 | `vault` | Waffle ceiling | Concrete, Gold leaf, Blueprint | A train under a coffered ceiling | The coffers and platform lights |
 | `night-bus` | Liquid sunshine | Wet street, Umbrella, Evergreen | The last bus, in the rain | Rain in every street light's color |
 | `skyline` | Omnibus | Tap, Express, Stoop | A stone bridge and tall towers over a river of stripes | A rat carrying a slice home |
 | `elevated` | Swipe again | Token, Bubblegum, Overnight | A train over the avenue, water tanks and a fire escape | The sun is a brass token with a five-sided hole |
 | `platform` | Stand clear | Express, Local, Crosstown | A new train pulling in, set in tile | The headlights and the windows |
 | `kite` | Kite and key | Fare teal, Brick, Schuylkill | A green trolley, rowhouses and the tower with the founder on top | A kite, a key and the lightning |
-| `slant` | Unlimited ride | Gold, First issue, Last train | The old yellow pass: a bridge, a bagel, a coffee, a hydrant, a water tank, a pigeon and a tower climb in a slant over a black stripe. One corner is clipped and there is a hole, and another card's white back shows through both | A lit train full of riders runs through the stripe |
+| `slant` | Rush hour | Gold, Blue, Last train | The old yellow pass: a bridge, a bagel, a coffee, a hydrant, a water tank, a pigeon and a tower climb in a slant over a black stripe. One corner is clipped and there is a hole, and another card's white back shows through both | A lit train full of riders runs through the stripe |
 | `airbrush` | Stand on the right | Blue and green, Late October, Marble | A ribbed dome, a needle and a train arching over green hills, all airbrushed | Cherry blossom, lit windows and the dome's lantern |
 | `pleats` | Jawn | Teal, Rowhouse, Slate | A white key with bright teeth, folded out of zigzag paper | The folds make a cracked bell instead |
 

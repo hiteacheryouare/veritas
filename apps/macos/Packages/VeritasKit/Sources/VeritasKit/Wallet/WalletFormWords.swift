@@ -29,7 +29,7 @@ public enum WalletFormWords {
 	public static func namePlaceholder(_ kind: CardKind) -> String {
 		switch kind {
 		case .gift: "Corner Coffee"
-		case .transit: "Metro Card"
+		case .transit: "Commuter Card"
 		case .credit: "Everyday Rewards"
 		case .debit: "Everyday Checking"
 		}
@@ -43,7 +43,7 @@ public enum WalletFormWords {
 	public static let gift = "A gift"
 	public static let employer = "From an employer"
 	public static let promotion = "A promotion or bonus"
-	public static let bought = "Bought it"
+	public static let bought = "Your own money"
 	public static let refund = "A refund or store credit"
 	public static let rewards = "Rewards"
 
@@ -52,7 +52,7 @@ public enum WalletFormWords {
 	public static let fee = "Fee"
 	public static let feeEnvelope = "Fee envelope"
 	public static let budgetFrom = "Budget from"
-	public static let purchaseEnvelope = "Purchase's envelope"
+	public static let purchaseEnvelope = "Spent from"
 
 	public static let setAsideIn = "Set aside in"
 	public static let none = "None"
@@ -68,18 +68,17 @@ public enum WalletFormWords {
 	public static func sharesBalance(_ account: String) -> String { "\(account) already has a card, so its cards will show one balance between them." }
 	public static let lastFourDigits = "Last four digits"
 	public static let nameOnCard = "Name on card"
-	public static let onlyLastFour = "There's no place for the full number, security code or PIN."
 	public static let pasteRefused = "Only the last four digits go here, so nothing was pasted."
 
 	public static let creditValues = "An account with a value history can't have a credit card"
 	public static let creditOffBudget = "Move it on budget to use it here"
 	public static let creditLoanDetails = "Remove its loan details to use it here"
 	public static let creditAssetType = "If this is a credit card, change its type to Credit card to use it here"
-	public static let creditHoldsMoney = "If this is a credit card, set its type to Credit card to use it here, since its balance is above 0"
+	public static let creditHoldsMoney = "Its balance is above 0, so if this is a credit card, set its type to Credit card to use it here"
 	public static let debitValues = "An account with a value history can't have a debit card"
 	public static let debitLoanDetails = "If this isn't a loan, remove its loan details to use it here"
 	public static let debitLiabilityType = "If this isn't a debt, change its type to Checking, Savings or Cash to use it here"
-	public static let debitOwes = "If this isn't a debt, set its type to Checking, Savings or Cash to use it here, since its balance is below 0"
+	public static let debitOwes = "Its balance is below 0, so if this isn't a debt, set its type to Checking, Savings or Cash to use it here"
 	public static func hasOtherKind(_ existing: CardKind) -> String { "It already has a \(WalletWords.kind(existing))" }
 
 	public static let nameHasNumber = "Take out the digits, since 8 or more in a row could be a card number."
@@ -99,7 +98,7 @@ public enum WalletFormWords {
 	public static let countTheMoney = "Count the money"
 	public static let whenLoaded = "When you load it"
 	public static let asYouRide = "As you ride"
-	public static let countTheMoneyHelp = "Counting it when you load it is simple, and it can only be off by what's left on the card. Keeping a balance is right as of your last update, and rides you didn't record count as spent in the month you update."
+	public static let countTheMoneyHelp = "When you load it counts each reload as spent, so it's never off by more than what's left on the card. As you ride keeps a balance that's right as of your last update, and rides you didn't record count as spent in the month you update."
 	public static let reloadEnvelope = "Envelope for reloads"
 
 	public static let switchToRiding = "What does the card say?"
@@ -107,7 +106,7 @@ public enum WalletFormWords {
 		"Saving puts \(amount) on the card today and takes it off this month's spending in \(envelope), because it was counted as spent when you loaded it."
 	}
 	public static let switchToRidingEmpty = "Saving starts the card at 0."
-	public static let switchToRidingOlderMoney = "If all its money was loaded before your budget began, remove the card and add it again with As you ride and Already had it instead, so that money doesn't come off this month's spending. Removing it erases any saved number or PIN."
+	public static let switchToRidingOlderMoney = "If all its money was loaded before your budget began, remove the card and add it again with As you ride and Already had it, so that money doesn't come off this month's spending. Removing it erases any saved number or PIN."
 	public static func switchToLoadingSummary(_ amount: String, envelope: String) -> String {
 		"Saving counts the \(amount) left on the card as spent today in \(envelope), and the card stops showing a balance."
 	}
@@ -160,7 +159,7 @@ public enum WalletFormWords {
 	public static func spokenHidden(_ label: String) -> String { "\(label), hidden" }
 	public static let spokenShown = "Shown"
 	public static let locked = "Locked card details"
-	public static let detailDamaged = "This can't be read, because it was changed outside Veritas or came from another card. Replace it, or erase it."
+	public static let detailDamaged = "This can't be read, because it was changed outside Veritas or came from another card."
 	public static func eraseTitle(number: Bool, pin: Bool) -> String {
 		switch (number, pin) {
 		case (true, false): "Erase the number?"
@@ -193,8 +192,8 @@ public enum WalletFormWords {
 	public static let changeButton = "Change Password"
 
 	public static func forgotTitle(_ cards: Int) -> String { cards == 1 ? "Erase the number and PIN on 1 card?" : "Erase the numbers and PINs on \(cards) cards?" }
-	public static let forgotMessage = "This can't be undone. You can set a new password afterward, and pictures, balances and history stay. Older backups still hold the numbers and PINs, encrypted with the old password."
-	public static let forgotButton = "Erase and Start Over"
+	public static let forgotMessage = "This can't be undone. Pictures, balances and history stay, and you can set a new password afterward. Older backups and snapshots still hold the numbers and PINs, encrypted with the old password."
+	public static let forgotButton = "Erase Numbers and PINs"
 
 	public static let tooShort = "Use at least 8 characters."
 	public static let noMatch = "These passwords don't match."
@@ -202,7 +201,7 @@ public enum WalletFormWords {
 	public static let passwordChanged = "The card password just changed. Enter the new one."
 	public static let tooLong = "That's too long to save. Use something shorter."
 	public static let noMemory = "There isn't enough free memory to check the password. Quit an app you aren't using and try again."
-	public static let passwordDamaged = "The password can't be checked because that part of the budget is damaged, so no password will open these numbers and PINs. Erasing them lets you set a new password, and changes no balance."
+	public static let passwordDamaged = "The part of the budget that checks the password is damaged, so no password can open these numbers and PINs. Erasing them lets you set a new password and changes no balance."
 	public static let newerVeritas = "A newer version of Veritas saved these numbers and PINs, so this one can't open them. Open the budget in the newer version, or erase them here."
 	public static let eraseButton = "Erase Numbers and PINs…"
 
@@ -228,17 +227,18 @@ public enum WalletFormWords {
 
 	private static func joined(_ items: [String]) -> String {
 		guard let last = items.last, items.count > 1 else { return items.first ?? "" }
-		let comma = items.contains { $0.contains(",") || $0.contains(" and ") } ? "," : ""
+		let comma = items.contains { $0.contains(", ") || $0.contains(" and ") } ? "," : ""
 		return items.dropLast().joined(separator: ", ") + "\(comma) and \(last)"
 	}
 
+	/// The money in one sentence, and the budget in the next.
 	private static func saving(_ written: [String?], _ moved: [Move], month: String? = nil) -> String {
+		let money = "Saving " + joined(written.compactMap(\.self)) + "."
+		guard let first = moved.first else { return money }
 		let budget = month.map { "of the budget for \($0)" } ?? "of budget"
-		let moves = moved.enumerated().map { index, move in
-			index == 0 ? "\(move.amount) \(budget) from \(move.from) to \(move.to)" : "\(move.amount) from \(move.from) to \(move.to)"
-		}
-		let clauses = written.compactMap(\.self) + (moves.isEmpty ? [] : ["moves " + joined(moves)])
-		return "Saving " + joined(clauses) + "."
+		let moves = ["\(first.amount) \(budget) moves from \(first.from) to \(first.to)"] + moved.dropFirst().map { "\($0.amount) from \($0.from) to \($0.to)" }
+		let earlier = moves.dropLast().joined(separator: ", ")
+		return money + " " + (earlier.isEmpty ? "" : earlier + ", and ") + moves[moves.count - 1] + "."
 	}
 
 	/// What one account pays, and the envelopes it lands in, with `nil` for a part that has none.
@@ -276,8 +276,8 @@ public enum WalletFormWords {
 		saving(["moves \(amount) from \(account) to \(card)", fee.map { "records the \($0.amount) fee in \($0.envelope)" }], moved, month: month)
 	}
 	public static func toBudgetBelowZero(_ amount: String, month: String?) -> String {
-		guard let month else { return "This leaves To Budget \(amount) below 0." }
-		return "This leaves To Budget \(amount) below 0 in \(month)."
+		guard let month else { return "That leaves To Budget at \(amount)." }
+		return "That leaves To Budget at \(amount) in \(month)."
 	}
 	public static let amountNeeded = "Enter an amount above 0."
 	public static func countedReloadSummary(_ amount: String, from account: String, envelopes: [String?], moved: [Move], month: String?) -> String {
@@ -285,7 +285,7 @@ public enum WalletFormWords {
 		return saving(["counts \(amount) from \(account) as spent\(envelopes.count > 1 ? "," : "") \(filed(envelopes))"], moved, month: month)
 	}
 
-	public static let veritasHas = "Veritas has"
+	public static let recorded = "Recorded"
 	public static let cardSays = "The card says"
 	public static func balanceDown(_ difference: String, envelope: String, moved: [Move]) -> String {
 		saving(["records \(difference) spent in \(envelope), dated today"], moved)
@@ -293,8 +293,7 @@ public enum WalletFormWords {
 	public static func balanceUp(_ difference: String, envelope: String, moved: [Move]) -> String {
 		saving(["records \(difference) back in \(envelope), dated today"], moved)
 	}
-	public static let balanceMatches = "They match, so there's nothing to record."
-	public static let loadedInstead = "Money you loaded onto the card doesn't go here."
+	public static let loadedInstead = "If you loaded money onto the card, record that instead, so it isn't counted as money back."
 
 	public static func putAwayLeft(_ name: String, amount: String) -> String {
 		"\(name) still has \(amount) on it. Spend it or move it first, or update the balance to 0 if the card is empty."

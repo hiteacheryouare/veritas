@@ -5,9 +5,9 @@ enum TransitPassCards {
 	static let all = [slant, airbrush, pleats]
 
 	/// A city's worth of things, set in a slant like the lettering on an old pass, over the stripe that opened the gates.
-	static let slant = CardDesign("slant", "Unlimited ride", .transit, focus: (200, 180, 1.5), [
+	static let slant = CardDesign("slant", "Rush hour", .transit, focus: (200, 180, 1.5), [
 		CardColorway("Gold", ground: 0xf9b91a, shade: 0xef9a0a, line: 0xc67c06, ink: 0x15161c, light: 0xfff3cf, main: 0x1a4fa8, second: 0xffd96b, third: 0xe2542f, glow: 0xffd84d, spark: 0x7de0ff),
-		CardColorway("First issue", ground: 0x1f55b4, shade: 0x17439a, line: 0x5f8fdc, ink: 0x0c1226, light: 0xdce9ff, main: 0xffc72e, second: 0x4a7fd6, third: 0xf2694a, glow: 0xffd84d, spark: 0x7de0ff),
+		CardColorway("Blue", ground: 0x1f55b4, shade: 0x17439a, line: 0x5f8fdc, ink: 0x0c1226, light: 0xdce9ff, main: 0xffc72e, second: 0x4a7fd6, third: 0xf2694a, glow: 0xffd84d, spark: 0x7de0ff),
 		CardColorway("Last train", ground: 0xf08a5a, shade: 0xe0603f, line: 0xb8452c, ink: 0x1d1226, light: 0xffeedd, main: 0x4b2a86, second: 0xffbe7a, third: 0xffd45a, glow: 0xffb35a, spark: 0x8ff0ff)
 	]) { p, c in
 		// The back of another card lies underneath. It shows through the hole and past the clipped corner.

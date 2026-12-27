@@ -13,7 +13,7 @@ public enum WalletWords {
 	public static let explainer = "What's on a gift card is money you already have, so an envelope can hold its budget until you spend the card."
 	public static let addCard = "Add Card"
 	public static let addCardMenu = "Add Card…"
-	public static let usedUp = "Used Up"
+	public static let usedUp = "Used up"
 	public static let showUsedUp = "Show Used Up"
 	public static let changePassword = "Change Card Password…"
 	public static let lockDetails = "Lock Card Details"
@@ -56,7 +56,7 @@ public enum WalletWords {
 	static let owed = "owed"
 	static let credit = "credit"
 	static let nothingOwed = "nothing owed"
-	static let countedWhenLoaded = "Counted when loaded"
+	static let countedWhenLoaded = "Counted as spent when loaded"
 
 	static func lastUsed(_ date: String) -> String { "Last used \(date)" }
 	static func added(_ date: String) -> String { "Added \(date)" }
@@ -67,8 +67,8 @@ public enum WalletWords {
 	static let closedShort = "Closed while short"
 	static func runsOut(_ date: String) -> String { "Expires \(date)" }
 	static func datePassed(_ date: String) -> String { "Date passed \(date)" }
-	static func oneBalance(with card: String) -> String { "One balance with \(card)" }
-	static func oneBalance(withOthers count: Int) -> String { "One balance with \(count) other \(count == 1 ? "card" : "cards")" }
+	static func oneBalance(with card: String) -> String { "Shares a balance with \(card)" }
+	static func oneBalance(withOthers count: Int) -> String { "Shares a balance with \(count) other \(count == 1 ? "card" : "cards")" }
 	static func inAccount(_ account: String) -> String { "in \(account)" }
 	static func sharedInAccount(_ account: String) -> String { "shared in \(account)" }
 	public static func lastFour(_ digits: String) -> String { "•••• \(digits)" }
@@ -90,7 +90,8 @@ public enum WalletWords {
 		case (false, true): "PIN"
 		default: "number and PIN"
 		}
-		return "This erases its \(saved), which Undo can bring back only until you close the budget. Older backups and snapshots still hold the \(saved), encrypted."
+		let them = number != pin ? "it" : "them"
+		return "This erases its \(saved), and Undo can bring \(them) back only until you close the budget. Older backups and snapshots still hold \(them), encrypted."
 	}
 	public static let deleteCard = "Delete Card…"
 	public static func removed(_ name: String) -> String { "Removed \(name)" }
@@ -106,7 +107,7 @@ public enum WalletWords {
 	public static let putAwayConfirm = "Put Away"
 	public static func putAwayTitle(_ name: String, deletes: Bool) -> String { deletes ? "Delete \(name)?" : "Put \(name) away?" }
 	public static func putAwayMessage(deletes: Bool) -> String {
-		deletes ? "It has no transactions, so it's deleted, along with any number or PIN saved on it." : "It moves out of the sidebar and into Used Up, and keeps its history."
+		deletes ? "It has no transactions, so it's deleted, along with any number or PIN saved on it." : "It leaves the sidebar for Used up on the Wallet page and keeps its history."
 	}
 	public static func didPutAway(_ name: String, deletes: Bool) -> String { deletes ? "Deleted \(name)" : "Put away \(name)" }
 
@@ -167,5 +168,7 @@ public enum WalletWords {
 	// MARK: Empty register
 
 	public static let emptyRegisterTitle = "Nothing on this card yet"
-	public static let emptyRegisterMessage = "Add what's on it, then record what you buy."
+	public static func emptyRegisterMessage(_ kind: CardKind) -> String {
+		kind == .transit ? "Add what's on it, then record your rides." : "Add what's on it, then record what you buy."
+	}
 }

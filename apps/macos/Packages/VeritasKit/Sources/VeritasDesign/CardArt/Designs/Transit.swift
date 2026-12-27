@@ -421,7 +421,7 @@ enum TransitCards {
 	}
 
 	/// A double-deck tram climbs a ribbon of color above the harbor.
-	static let hill = CardDesign("hill", "Up the Peak", .transit, focus: (430, 190, 1.7), [
+	static let hill = CardDesign("hill", "Up the hill", .transit, focus: (430, 190, 1.7), [
 		CardColorway("Slate", ground: 0x4a4d54, shade: 0x565a62, line: 0x8b9099, ink: 0x1b1d22, light: 0xfbfaf4, main: 0x2f9b74, second: 0xf29a32, third: 0x3b8fd0, glow: 0xffe27a, spark: 0xff7fb0),
 		CardColorway("Jade", ground: 0xbfe0cd, shade: 0xa8d3bb, line: 0x6aa78a, ink: 0x15352c, light: 0xfdfff6, main: 0xc7443e, second: 0xf2a03c, third: 0x2f8a7a, glow: 0xffd66b, spark: 0x7dfcff),
 		CardColorway("Harbor dusk", ground: 0xf3b79a, shade: 0xeea283, line: 0xc36c58, ink: 0x371f35, light: 0xfff8ea, main: 0x7a3f86, second: 0xf6cf5f, third: 0xd4545a, glow: 0xfff08a, spark: 0x9dffe0)

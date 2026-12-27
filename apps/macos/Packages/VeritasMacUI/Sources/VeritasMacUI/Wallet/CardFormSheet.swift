@@ -342,8 +342,6 @@ struct CardFormSheet: View {
 					ProblemNote(text: WalletFormWords.pasteRefused)
 						.padding(.horizontal, Spacing.s4)
 						.padding(.bottom, Spacing.s2)
-				} else {
-					RowCaption(WalletFormWords.onlyLastFour)
 				}
 			}
 			Divider()

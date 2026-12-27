@@ -94,9 +94,10 @@ struct RealCoreCardMoneyTests {
 			#expect(model.shortText == nil && !model.offersRest)
 			model.amount.type("10.60")
 			await model.refreshPreview()
-			#expect(model.shortText == nil && model.shortBy == 560 && model.offersRest && model.restAccountID == nil)
+			#expect(model.shortText == WalletFormWords.short("5.60") && model.shortBy == 560 && model.offersRest && model.restAccountID == nil, "None is picked, so nothing pays the rest yet")
 			#expect(!model.payingAccounts.contains { $0.id == card.account?.id }, "the card can't pay its own rest")
 			model.restAccountID = AllFeatures.checking
+			#expect(model.shortText == nil && model.offersRest, "the row says what the other account pays")
 			await model.refreshPreview()
 			let checking = try #require(model.payingAccounts.first { $0.id == AllFeatures.checking })
 			let own = model.envelopeName(try #require(card.envelopeId))
@@ -187,8 +188,9 @@ struct RealCoreCardMoneyTests {
 			model.source.chosenBudget = BudgetPlace(categoryId: nil)
 			model.amount.type(CoreAmountReader().editText(max(left, 0) + 100, style: budget.workspace.numberStyle))
 			await model.refreshPreview()
-			let expected = budget.workspace.format.amount(left >= 0 ? 100 : 100 - left)
+			let expected = budget.workspace.format.amount(left >= 0 ? -100 : left - 100)
 			#expect(model.sentence?.warning == WalletFormWords.toBudgetBelowZero(expected, month: nil))
+			#expect(model.sentence?.warning == "That leaves To Budget at \(expected)." && expected.hasPrefix("−"))
 			#expect(model.sentence?.refusal == nil && model.canSave, "it can still be saved")
 			model.amount.type("0")
 			await model.refreshPreview()
@@ -225,7 +227,7 @@ struct RealCoreCardMoneyTests {
 			model.amount.type("20")
 			model.source.paidFromID = try #require(payer.account?.id)
 			await model.refreshPreview()
-			#expect(model.sentence?.text == "Saving counts 20.00 from Harbor Books as spent in Dining Out and moves 20.00 of budget from \(model.envelopeName(own)) to Dining Out.")
+			#expect(model.sentence?.text == "Saving counts 20.00 from Harbor Books as spent in Dining Out. 20.00 of budget moves from \(model.envelopeName(own)) to Dining Out.")
 			try #require(await model.save(), "\(model.problem ?? "")")
 			#expect(try await self.budget(of: own, in: budget) == held - 2_000)
 			#expect(try await self.budget(of: AllFeatures.diningOut, in: budget) == dining + 2_000)
@@ -252,9 +254,9 @@ struct RealCoreCardMoneyTests {
 			let card = try await gift(500, in: budget)
 			let update = CardMoneyModel(workspace: budget.workspace, card: card, action: .updateBalance, pause: .seconds(600))
 			await update.load()
-			#expect(update.isAnswered && update.sentence?.text == WalletFormWords.balanceMatches)
+			#expect(update.isAnswered && update.sentence == nil && !update.canSave, "they match, so there's nothing to say or save")
 			update.amount.type("4.39")
-			#expect(!update.isAnswered && update.sentence == nil, "it goes with the first key, before anything is asked")
+			#expect(!update.isAnswered && update.sentence == nil)
 
 			let short = await dialog(.spend, card, in: budget)
 			short.categoryID = AllFeatures.diningOut
@@ -322,7 +324,7 @@ struct RealCoreCardMoneyTests {
 			let own = try #require(card.envelopeId)
 			let model = await dialog(.updateBalance, card, in: budget)
 			#expect(model.amount.text == "24.50" && !model.canSave && !model.asksEnvelope)
-			#expect(model.sentence == CardSentence(text: WalletFormWords.balanceMatches))
+			#expect(model.isAnswered && model.sentence == nil)
 			model.amount.type("18.40")
 			await model.refreshPreview()
 			#expect(model.sentence == CardSentence(text: WalletFormWords.balanceDown("6.10", envelope: model.envelopeName(own), moved: [])))
@@ -333,6 +335,9 @@ struct RealCoreCardMoneyTests {
 			model.amount.type("-1")
 			await model.refreshPreview()
 			#expect(model.sentence?.refusal != nil && model.sentence?.text == nil, "the refusal is there before Save is pressed")
+			model.amount.type("24.50")
+			await model.refreshPreview()
+			#expect(model.isAnswered && model.sentence == nil && !model.canSave, "and matching again leaves nothing")
 			model.amount.type("18.40")
 			await model.refreshPreview()
 			try #require(await model.save(), "\(model.problem ?? "")")
@@ -672,6 +677,21 @@ struct CardMoneyPreviewTests {
 		#expect(said(["Dining Out", "Fun"], ["Fun"]) == "Saving records 5.00 on Corner Coffee split between Dining Out and Fun, and 5.60 on Checking in Fun.")
 		#expect(WalletFormWords.countedReloadSummary("20.00", from: "Checking", envelopes: ["Transit", "Fun"], moved: [], month: nil) == "Saving counts 20.00 from Checking as spent, split between Transit and Fun.")
 		#expect(WalletFormWords.countedReloadSummary("20.00", from: "Checking", envelopes: [nil], moved: [], month: nil) == "Saving records 20.00 from Checking as Uncategorized.")
+	}
+
+	/// The money is one sentence, and the budget is the next.
+	@Test func whatMovesInTheBudgetIsASentenceOfItsOwn() {
+		let paid = [WalletFormWords.Paid("10.60", in: ["Dining Out", "Books"])]
+		let moves: [WalletFormWords.Move] = [("6.00", "Gift cards", "Dining Out"), ("4.60", "Gift cards", "Books"), ("1.00", "Fun", "Books")]
+		let said = { (count: Int, month: String?) in WalletFormWords.purchaseSummary(paid, moved: Array(moves.prefix(count)), month: month) }
+		let money = "Saving records 10.60 split between Dining Out and Books."
+		#expect(said(0, nil) == money)
+		#expect(said(1, "November") == "\(money) 6.00 of the budget for November moves from Gift cards to Dining Out.")
+		#expect(said(2, nil) == "\(money) 6.00 of budget moves from Gift cards to Dining Out, and 4.60 from Gift cards to Books.")
+		#expect(said(3, nil) == "\(money) 6.00 of budget moves from Gift cards to Dining Out, 4.60 from Gift cards to Books, and 1.00 from Fun to Books.")
+		#expect(WalletFormWords.boughtSummary("250,000.00", from: "Checking", card: "Corner Coffee", fee: ("3.95", "Dining Out"), moved: [("250,000.00", "To Budget", "Gift cards")], month: nil)
+			== "Saving moves 250,000.00 from Checking to Corner Coffee and records the 3.95 fee in Dining Out. 250,000.00 of budget moves from To Budget to Gift cards.")
+		#expect(WalletFormWords.toBudgetBelowZero("−5.00", month: "November") == "That leaves To Budget at −5.00 in November.")
 	}
 
 	@Test func theCoreIsAskedOnceTheTypingStops() async throws {

@@ -63,9 +63,9 @@ struct WalletCardWordsTests {
 
 	@Test func aSharedCreditCardNeverSeemsToShareWithItself() {
 		let harbor = card("a", .credit, name: "Harbor Card", balance: -900, account: "Harbor Card", shared: true)
-		#expect(words(harbor, sharingWith: ["Second Card"]).caption == "One balance with Second Card")
-		#expect(words(harbor, sharingWith: ["Harbor Card"]).caption == "One balance with 1 other card")
-		#expect(words(harbor, sharingWith: ["Second Card", "Harbor Card"]).caption == "One balance with 2 other cards")
+		#expect(words(harbor, sharingWith: ["Second Card"]).caption == "Shares a balance with Second Card")
+		#expect(words(harbor, sharingWith: ["Harbor Card"]).caption == "Shares a balance with 1 other card")
+		#expect(words(harbor, sharingWith: ["Second Card", "Harbor Card"]).caption == "Shares a balance with 2 other cards")
 		let debit = words(card("b", .debit, balance: 900, account: "Checking", shared: true, lastFour: "0077"), sharingWith: ["Second Card"])
 		#expect(debit.caption == WalletWords.lastFour("0077") && debit.figureWord == WalletWords.sharedInAccount("Checking"))
 	}

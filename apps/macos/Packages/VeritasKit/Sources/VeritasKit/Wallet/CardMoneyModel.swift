@@ -49,9 +49,8 @@ public final class CardMoneyModel: Identifiable {
 	public private(set) var envelopes: [EnvelopeGroup] = []
 	public private(set) var incomeEnvelopes: [EnvelopeGroup] = []
 	public private(set) var payingAccounts: [AccountDetail] = []
-	/// The last answer. It can stay through the pause after a change, but "They match" goes with the first key.
-	public var sentence: CardSentence? { answer?.text == WalletFormWords.balanceMatches && !isAnswered ? nil : answer }
-	private var answer: CardSentence?
+	/// The last answer, which stays through the pause after a change.
+	public private(set) var sentence: CardSentence?
 	private var answeredKey: PreviewKey?
 	/// Whether the core has answered for what the dialog says now.
 	public var isAnswered: Bool { answeredKey == previewKey }
@@ -109,8 +108,8 @@ public final class CardMoneyModel: Identifiable {
 	public var asksEnvelope: Bool { card.envelopeId == nil || !card.envelopeWorks }
 	/// GC-4.5: another account can pay the rest only when the card pays some of it.
 	public private(set) var offersRest = false
-	/// Said only when no other account can pay the rest, since that row names the same amount.
-	public var shortText: String? { shortBy > 0 && !offersRest ? WalletFormWords.short(format.amount(shortBy)) : nil }
+	/// GC-4.5: said until another account pays the rest.
+	public var shortText: String? { shortBy > 0 && (!offersRest || restAccountID == nil) ? WalletFormWords.short(format.amount(shortBy)) : nil }
 	/// TR-3.3: more on the card than Veritas has is often money that was loaded onto it.
 	public var mayBeALoad: Bool { (difference ?? 0) > 0 }
 
@@ -186,7 +185,7 @@ public final class CardMoneyModel: Identifiable {
 		if action == .updateBalance {
 			difference = typed.map { $0 - balance }
 			if difference == 0 {
-				answer(CardSentence(text: WalletFormWords.balanceMatches), for: key)
+				answer(nil, for: key)
 				return
 			}
 		}
@@ -233,13 +232,13 @@ public final class CardMoneyModel: Identifiable {
 	}
 
 	private func answer(_ sentence: CardSentence?, for key: PreviewKey) {
-		answer = sentence
+		self.sentence = sentence
 		answeredKey = key
 	}
 
 	/// An amount that can't be read, or is refused, takes everything said about the last one with it.
 	private func forget() {
-		answer = nil
+		sentence = nil
 		shortBy = 0
 		offersRest = false
 	}
@@ -307,7 +306,7 @@ public final class CardMoneyModel: Identifiable {
 	}
 
 	private func warning(_ preview: CardPreview) -> String? {
-		preview.toBudgetShort.map { WalletFormWords.toBudgetBelowZero(format.amount(-$0.toBudget), month: later($0.month)) }
+		preview.toBudgetShort.map { WalletFormWords.toBudgetBelowZero(format.amount($0.toBudget), month: later($0.month)) }
 	}
 
 	/// The month's name when it isn't this one.

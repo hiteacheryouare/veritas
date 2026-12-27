@@ -184,6 +184,7 @@ struct WalletScreenshotTests {
 			short.amount.type("10.60")
 			short.categoryID = Self.diningOut
 			try await drawAsked(short, says: "10.60", named: "money-purchase-short")
+			#expect(short.shortText == WalletFormWords.short("5.60") && short.offersRest, "None is picked, so the card is still short")
 			short.restAccountID = Self.checking
 			try await drawAsked(short, says: "5.00", "5.60", "Checking", named: "money-purchase-split")
 			short.amount.type("-4")

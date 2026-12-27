@@ -141,7 +141,7 @@ struct CardMoneySheet: View {
 	}
 
 	@ViewBuilder private var updating: some View {
-		LabeledRow(WalletFormWords.veritasHas) {
+		LabeledRow(WalletFormWords.recorded) {
 			Text(model.format.amount(model.balance))
 				.font(.figures(.body))
 				.foregroundStyle(.textSecondary)

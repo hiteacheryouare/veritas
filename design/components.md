@@ -427,7 +427,7 @@ What goes in the four places (WAL-2.1). Words are placeholders.
 | Transit, counted when loaded | [Counted when you load it] | none | none |
 | Credit | •••• and the last four, or nothing | What is owed, no minus | [owed], [credit], or [nothing owed] with 0.00 |
 | Debit | •••• and the last four, or nothing | The account's balance, signed as the sidebar has it | [in Checking] |
-| Two faces on one account | Credit: [One balance with Second Card], or [One balance with 1 other card] when the names match or there are more. Debit: as above | The same figure on both | Debit: [shared in Checking] |
+| Two faces on one account | Credit: [Shares a balance with Second Card], or [Shares a balance with 1 other card] when the names match or there are more. Debit: as above | The same figure on both | Debit: [shared in Checking] |
 | Put away | [Used up Nov 8] | 0.00 | [left] |
 | Date about to pass | `clock` and [Runs out Jan 31], in `warning.ink`. It replaces the caption from the first day of the month before | as above | as above |
 | Date passed | `clock` and [Date passed Nov 30], in `warning.ink` | as above | as above |
