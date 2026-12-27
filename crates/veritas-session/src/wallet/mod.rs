@@ -21,6 +21,7 @@ pub use details::{
 	CardDetailsError, CardDetailsState, ChangedPassword, CheckedPassword, DetailEdits, FieldEdit,
 	LOCKS_AFTER, NewCardPassword, PasswordCheck, SHORTEST_PASSWORD, new_card_password,
 };
+pub(crate) use faces::ordered as ordered_cards;
 pub use money::{
 	CardPayee, CountedReload, Load, LoadSource, PaidAnotherWay, Purchase, balance_difference,
 	default_load_source, shortfall,

@@ -18,6 +18,10 @@ import VeritasKit
 struct SidebarView: View {
 	@Bindable var model: WorkspaceModel
 	@State private var typing: AccountTypeModel?
+	@State private var wallet: WalletModel
+	@State private var cardForm: CardForm?
+	@State private var puttingAway: WalletCard?
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	/// The pinned row that was clicked, while its destination is still the page.
 	/// A pinned account is also in the account list, so the list needs to know
 	/// which of the two rows holds the selection.
@@ -25,6 +29,11 @@ struct SidebarView: View {
 	@State private var pinned: [PinnedItem] = []
 	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var order = ""
 	@AppStorage(SidebarLayout.hiddenKey, store: AppPreferences.store) private var hidden = ""
+
+	init(model: WorkspaceModel) {
+		self.model = model
+		_wallet = State(initialValue: WalletModel(workspace: model))
+	}
 
 	private var layout: SidebarLayout { SidebarLayout(order: order, hidden: hidden, startScreen: "") }
 
@@ -96,7 +105,12 @@ struct SidebarView: View {
 					SidebarAccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), card: model.identities.isChosen(account: account.id) ? nil : model.cards.face(forAccount: account.id).map { CardArt($0, in: model.cards) }, isCurrent: listCurrent == .account(id: account.id))
 						.tag(SidebarRow.destination(.account(id: account.id)))
 						.contextMenu {
-							Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
+							if let card = model.cards.card(forAccount: account.id) {
+								WalletCardMenu(card: card, wallet: wallet, actions: cardActions)
+								Divider()
+							} else {
+								Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
+							}
 							PinMenuButton(model: model, pin: .account(id: account.id))
 						}
 						.moveDisabled(account.isInactive || model.readOnly != nil)
@@ -123,6 +137,10 @@ struct SidebarView: View {
 		.listStyle(.sidebar)
 		.sharesSidebarBalanceColumn((model.overview?.accountGroups ?? []).flatMap(\.accounts).map { model.format.amount($0.balance) })
 		.takeover(item: $typing, size: .medium) { AccountTypeSheet(model: $0) }
+		.cardForms($cardForm, in: wallet)
+		.confirmsPuttingAway($puttingAway, in: wallet, updateBalance: { cardForm = .money($0, .updateBalance) }) { card in
+			Task { if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name, deletes: card.isDeletedWhenPutAway), in: model) } }
+		}
 		.background(NoSystemHighlight())
 		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.document)) {
 			let items = await model.pinnedItems()
@@ -170,12 +188,27 @@ struct SidebarView: View {
 		.scrollEdgeEffectStyle(.soft, for: .vertical)
 	}
 
+	private var cardActions: WalletCardActions {
+		WalletCardActions(
+			money: { cardForm = .money($0, $1) },
+			changeDesign: { cardForm = .design($0) },
+			edit: { cardForm = .edit($0) },
+			copy: { card, field in Task { await model.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
+			putAway: { puttingAway = $0 },
+			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: model) } } }
+		)
+	}
+
 	/// An account stays in its own group: a drop anywhere else leaves it where it was.
 	private func place(_ account: SidebarAccount, at destination: Int, in lines: [SidebarLine]) {
 		guard let header = lines.lastIndex(where: { line in
 			if case .group(let group) = line { return group.accounts.contains(account) }
 			return false
 		}), case .group(let group) = lines[header], let drop = group.drop(account.id, at: destination - header - 1) else { return }
+		if model.cards.card(forAccount: account.id) != nil {
+			Task { await wallet.place(account: account.id, before: drop.before) }
+			return
+		}
 		let accounts = AccountsModel(workspace: model)
 		Task { await accounts.place(account.id, after: drop.after, before: drop.before) }
 	}

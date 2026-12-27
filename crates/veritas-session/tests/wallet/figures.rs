@@ -507,6 +507,25 @@ fn the_sidebar_lists_gift_and_transit_cards_in_one_group() {
 	let total: i64 = groups.iter().map(|group| group.total.minor()).sum();
 	assert_eq!(total, books.net_worth(TODAY));
 
+	let listed = |books: &mut Books| -> Vec<i64> {
+		let groups = books.session.overview().unwrap().groups;
+		groups[2]
+			.accounts
+			.iter()
+			.map(|account| account.balance.minor())
+			.collect()
+	};
+	assert_eq!(listed(&mut books), [7_200, -200, 650]);
+	books.run(WalletCommand::MoveCard {
+		card: card("short"),
+		before: Some(card("one")),
+	});
+	assert_eq!(
+		listed(&mut books),
+		[-200, 7_200, 650],
+		"in the Wallet's order"
+	);
+
 	let none = household(TODAY).session.overview().unwrap().groups;
 	assert!(none.iter().all(|group| group.kind != GiftAndTransit));
 }

@@ -272,6 +272,27 @@ struct RealCoreWalletTests {
 		}
 	}
 
+	/// Dragging a card's row in the sidebar moves the card, so the sidebar and the Wallet agree.
+	@Test func theSidebarListsCardsInTheWalletsOrder() async throws {
+		try await with { budget, wallet in
+			let coffee = try await addGiftCard("Corner Coffee", holding: 500, to: budget)
+			let books = try await addGiftCard("Harbor Books", holding: 700, to: budget)
+			let ride = NewCard.storedValue(kind: .transit, name: "Metro Card", load: nil, envelope: .none, followsPurchases: true)
+			try #require(await budget.workspace.perform(.wallet(command: .addCard(cardId: "metro", look: CardLook(design: "crossing", colorway: 0, picture: nil), expiry: nil, card: ride), today: Self.today)))
+			let account = { (id: String) in try #require(budget.workspace.cards.card(id)?.account?.id) }
+			let listed = { budget.workspace.overview?.accountGroups.first { $0.name == "Gift & transit cards" }?.accounts.map(\.name) }
+			#expect(listed() == ["Corner Coffee", "Harbor Books", "Metro Card"])
+
+			await wallet.place(account: try account(books), before: try account(coffee))
+			#expect(listed() == ["Harbor Books", "Corner Coffee", "Metro Card"])
+			#expect(wallet.sections.first?.cards.map(\.name) == ["Harbor Books", "Corner Coffee"])
+			await wallet.place(account: try account(books), before: nil)
+			#expect(listed() == ["Corner Coffee", "Harbor Books", "Metro Card"], "past the transit card is the end of the gift cards")
+			await wallet.place(account: try account("metro"), before: try account(coffee))
+			#expect(listed() == ["Corner Coffee", "Harbor Books", "Metro Card"], "gift cards stay first")
+		}
+	}
+
 	@Test func aRefundOnAPutAwayCardSaysItBroughtTheCardBack() async throws {
 		try await with { budget, wallet in
 			let id = try await addGiftCard("Corner Coffee", holding: 610, to: budget)

@@ -145,6 +145,16 @@ public final class WalletModel {
 		return await perform(.moveCard(cardId: id, beforeCardId: from < to ? (siblings.indices.contains(to + 1) ? siblings[to + 1].id : nil) : target.id))
 	}
 
+	/// Drops a card's sidebar row between two others. The group lists gift cards and then transit
+	/// cards, so one dropped among the other kind goes to that end of its own.
+	public func place(account: String, before next: String?) async {
+		guard let card = workspace.cards.card(forAccount: account), card.putAway == nil, !isReadOnly else { return }
+		let siblings = siblings(of: card)
+		let target = next.flatMap(workspace.cards.card(forAccount:))
+		let before = target.flatMap { $0.kind == card.kind ? $0 : card.kind == .transit ? siblings.first { $0.id != card.id } : nil }
+		await perform(.moveCard(cardId: card.id, beforeCardId: before?.id))
+	}
+
 	// MARK: Commands
 
 	/// Move Money as it starts for a card: a payment on a credit card, and money leaving any other.
