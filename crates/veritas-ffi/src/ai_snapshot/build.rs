@@ -251,6 +251,7 @@ fn account_figures(
 				deleted: line.deleted,
 				value_updated_on: veritas_reports::value_updated_on(data, &id, today)
 					.map(|date| date.to_string()),
+				card_kind: data.stored_value_card(&id).map(|card| card.kind.stored()),
 			});
 		}
 	}

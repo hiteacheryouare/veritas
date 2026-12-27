@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, TransactionId,
@@ -15,7 +15,8 @@ pub enum Side {
 }
 
 /// One category's monthly series `x(c, m)` (FC-1): non-bill rows of the
-/// category's own kind, as a positive-means-normal magnitude.
+/// category's own kind, as a positive-means-normal magnitude. WAL-7: income on a
+/// gift or transit card is left out, and no baseline posts to one.
 #[derive(Clone, Debug)]
 pub(crate) struct Series {
 	pub category: CategoryId,
@@ -113,6 +114,12 @@ impl History {
 			})
 			.collect();
 
+		let cards: BTreeSet<&AccountId> = budget
+			.cards
+			.values()
+			.filter_map(|card| card.account.as_ref())
+			.filter(|account| budget.stored_value_card(account).is_some())
+			.collect();
 		for row in classification.rows() {
 			if asset_purchase(row) {
 				continue;
@@ -128,12 +135,19 @@ impl History {
 				(Side::Income, TransactionKind::Income) => row.amount.minor(),
 				_ => continue,
 			};
+			let on_card = cards.contains(&row.account);
+			if on_card && entry.side == Side::Income {
+				continue;
+			}
 			entry.first = Some(entry.first.map_or(row.date, |first| first.min(row.date)));
 			if bill_linked(budget, row) {
 				continue;
 			}
 			let day = entry.days.entry(row.date).or_default();
 			*day = day.checked_add(x).ok_or(CoreError::Overflow)?;
+			if on_card {
+				continue;
+			}
 			let account = entry
 				.accounts
 				.entry((row.date.year_month(), row.account.clone()))

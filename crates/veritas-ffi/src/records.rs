@@ -283,6 +283,9 @@ impl From<&BackupResult> for BackupInfo {
 pub enum AccountGroup {
 	Cash,
 	Credit,
+	/// v81. Open gift cards and tracked transit cards (WAL-2.3), listed once
+	/// there is one.
+	GiftAndTransit,
 	Investments,
 	Loans,
 }
@@ -504,6 +507,7 @@ impl From<&OverviewGroup> for AccountGroupSummary {
 			group: match group.kind {
 				AccountGroupKind::Cash => AccountGroup::Cash,
 				AccountGroupKind::Credit => AccountGroup::Credit,
+				AccountGroupKind::GiftAndTransit => AccountGroup::GiftAndTransit,
 				AccountGroupKind::Investments => AccountGroup::Investments,
 				AccountGroupKind::Loans => AccountGroup::Loans,
 			},

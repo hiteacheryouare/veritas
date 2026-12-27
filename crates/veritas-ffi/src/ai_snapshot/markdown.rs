@@ -189,6 +189,10 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		.accounts
 		.iter()
 		.any(|account| account.value_updated_on.is_some());
+	let cards = snapshot
+		.accounts
+		.iter()
+		.any(|account| account.card_kind.is_some());
 	let mut accounts = Vec::new();
 	for account in &snapshot.accounts {
 		let base = if account.balance.is_negative() {
@@ -212,10 +216,19 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 				.into_iter()
 				.for_each(|cells| cells.push(optional(&account.value_updated_on)));
 		}
+		if cards {
+			accounts
+				.last_mut()
+				.into_iter()
+				.for_each(|cells| cells.push(account.card_kind.unwrap_or_default().to_owned()));
+		}
 	}
 	let mut headers = vec!["Account", "Id", "Type", "Label", "Balance"];
 	if dated {
 		headers.push("Value updated");
+	}
+	if cards {
+		headers.push("Card");
 	}
 	table(&mut out, &headers, accounts);
 	if !percent {

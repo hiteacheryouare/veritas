@@ -332,3 +332,34 @@ fn the_last_paying_account_is_remembered() {
 		Some(AccountId::new("other"))
 	);
 }
+
+/// WAL-2.3: open gift cards and tracked transit cards are in a group of their
+/// own, under Credit, and in no other.
+#[test]
+fn the_sidebar_lists_gift_and_transit_cards_in_one_group() {
+	use veritas_session::AccountGroupKind::{Cash, Credit, GiftAndTransit, Investments, Loans};
+	let mut books = wallet();
+	let groups = books.session.overview().unwrap().groups;
+	let kinds: Vec<_> = groups.iter().map(|group| group.kind).collect();
+	assert_eq!(kinds, [Cash, Credit, GiftAndTransit, Investments, Loans]);
+	let cards = &groups[2];
+	assert_eq!(cards.total, cents(7_650));
+	let mut listed: Vec<_> = cards
+		.accounts
+		.iter()
+		.map(|account| account.balance.minor())
+		.collect();
+	listed.sort_unstable();
+	assert_eq!(listed, [-200, 650, 7_200], "the put-away card has left");
+	assert!(
+		cards
+			.accounts
+			.iter()
+			.all(|account| !account.placed_by_balance)
+	);
+	let total: i64 = groups.iter().map(|group| group.total.minor()).sum();
+	assert_eq!(total, books.net_worth(TODAY));
+
+	let none = household(TODAY).session.overview().unwrap().groups;
+	assert!(none.iter().all(|group| group.kind != GiftAndTransit));
+}
