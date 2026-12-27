@@ -48,18 +48,65 @@ public final class CardFormModel: Identifiable {
 			self.isSaved = isSaved
 		}
 
-		public var showsField: Bool { !isSaved || isReplacing || isErasing }
+		public var showsField: Bool { !isSaved || isReplacing }
 		public mutating func replace() { isReplacing = true }
-		public mutating func erase() { (isErasing, text) = (true, "") }
+		public mutating func erase() { isErasing = true }
+		/// Back to the saved one, as it was before Replace or Erase.
+		public mutating func keep() { self = Detail(isSaved: isSaved) }
 
+		/// Only Erase loses a saved one. Replacing it with nothing keeps it.
 		var edit: CardDetailEdit {
+			if isErasing { return .erase }
 			let typed = text.trimmingCharacters(in: .whitespaces)
-			return typed.isEmpty ? (isErasing ? .erase : .keep) : .save(text: typed)
+			return typed.isEmpty ? .keep : .save(text: typed)
 		}
 	}
 
 	public enum ExpiryKind: CaseIterable, Hashable, Sendable {
 		case none, month, day
+	}
+
+	/// What the card says, as far as someone has chosen it. Nothing is filled in for them (GC-8.1).
+	public struct Expiry: Hashable, Sendable {
+		public var month: Int? { didSet { dropMissingDay() } }
+		public var day: Int?
+		public var year: Int? { didSet { dropMissingDay() } }
+
+		/// The days in the month chosen so far.
+		public var days: ClosedRange<Int> {
+			var calendar = Calendar(identifier: .gregorian)
+			calendar.timeZone = .gmt
+			let first = calendar.date(from: DateComponents(year: year ?? 2000, month: month ?? 1))
+			return 1...(first.flatMap { calendar.range(of: .day, in: .month, for: $0)?.count } ?? 31)
+		}
+
+		private mutating func dropMissingDay() {
+			if let day, !days.contains(day) { self.day = nil }
+		}
+
+		fileprivate func text(_ kind: ExpiryKind) -> String? {
+			guard let month, let year else { return nil }
+			switch kind {
+			case .none: return nil
+			case .month: return String(format: "%04d-%02d", year, month)
+			case .day: return day.map { String(format: "%04d-%02d-%02d", year, month, $0) }
+			}
+		}
+
+		/// Some of it is chosen and some isn't, so it isn't a date yet.
+		fileprivate func isHalfChosen(_ kind: ExpiryKind) -> Bool {
+			guard kind != .none, text(kind) == nil else { return false }
+			return month != nil || year != nil || (kind == .day && day != nil)
+		}
+	}
+
+	/// What was typed before a switch of counting set it aside.
+	private struct Typed {
+		let name: String
+		let look: CardLook
+		let envelope: WalletEnvelope?
+		let expiryKind: ExpiryKind
+		let expires: Expiry
 	}
 
 	/// An account the card can go on, or why it can't.
@@ -109,7 +156,7 @@ public final class CardFormModel: Identifiable {
 	}
 
 	public var expiryKind: ExpiryKind
-	public var expiryDate: Date
+	public var expires: Expiry
 
 	public private(set) var accounts: [Account] = []
 	public private(set) var payingAccounts: [AccountDetail] = []
@@ -141,6 +188,7 @@ public final class CardFormModel: Identifiable {
 	@ObservationIgnored private var knownAccountIDs: Set<String>?
 	@ObservationIgnored private var isSaved = false
 	@ObservationIgnored private var generation = 0
+	@ObservationIgnored private var typedBeforeSwitching: Typed?
 
 	/// `suggestDesign` answers the first design that suits a kind and isn't in the set.
 	public init(
@@ -174,14 +222,13 @@ public final class CardFormModel: Identifiable {
 		nameOnCard = card?.print.nameOnCard ?? ""
 		number = Detail(isSaved: card.map { workspace.cardSecrets.has(.number, on: $0.id) } ?? false)
 		pin = Detail(isSaved: card.map { workspace.cardSecrets.has(.pin, on: $0.id) } ?? false)
-		(expiryKind, expiryDate) = Self.expiry(of: card)
+		(expiryKind, expires) = Self.expiry(of: card)
 		isMissingPicture = card?.hasPicture == true && look.picture == nil
 	}
 
-	private static func expiry(of card: WalletCard?) -> (ExpiryKind, Date) {
-		guard let expiry = card?.expiry else { return (.none, AppClock.shared.now) }
-		let isMonth = expiry.count == 7
-		return (isMonth ? .month : .day, WorkspaceModel.date(fromCivil: isMonth ? expiry + "-01" : expiry) ?? AppClock.shared.now)
+	private static func expiry(of card: WalletCard?) -> (ExpiryKind, Expiry) {
+		guard let parts = card?.expiry?.split(separator: "-").map({ Int($0) }), parts.count > 1 else { return (.none, Expiry()) }
+		return (parts.count == 2 ? .month : .day, Expiry(month: parts[1], day: parts.count == 2 ? nil : parts[2], year: parts[0]))
 	}
 
 	// MARK: What the form shows
@@ -222,10 +269,18 @@ public final class CardFormModel: Identifiable {
 		return accounts.first { $0.id == accountID }?.name
 	}
 
+	/// The card has an example name on it until it's given one.
+	public var showsExampleName: Bool { name.allSatisfy(\.isWhitespace) }
+
 	/// The words on the card as it will look.
 	public var previewWords: WalletCardWords {
-		let typed = name.trimmingCharacters(in: .whitespaces)
-		let shown = typed.isEmpty ? WalletFormWords.namePlaceholder(kind) : typed
+		previewWords(named: showsExampleName ? WalletFormWords.namePlaceholder(kind) : name.trimmingCharacters(in: .whitespaces))
+	}
+
+	/// What VoiceOver says for the card, which never says an example name is the card's.
+	public var previewSpoken: String { previewWords(named: name.trimmingCharacters(in: .whitespaces)).spoken }
+
+	private func previewWords(named shown: String) -> WalletCardWords {
 		var preview = card ?? WalletCard(
 			id: newID, kind: kind, name: shown, design: look.design, colorway: look.colorway, hasPicture: false, account: previewAccount, expiry: nil, expiryState: .none,
 			print: print, envelopeId: nil, envelopeWorks: false, followsPurchases: followsPurchases, putAway: nil, offerPutAway: false, canRemove: false
@@ -278,11 +333,18 @@ public final class CardFormModel: Identifiable {
 	public var offersRename: Bool { problem != nil && isMakingCard && name.count(where: \.isNumber) >= 8 }
 
 	public var asksBudgetSource: Bool { source == .bought && envelope != WalletEnvelope.none }
+	/// What the choice means. The way round money from before the budget is only for a card that starts keeping a balance.
+	public var countingHelp: String {
+		isSwitching && counting == .asYouRide ? "\(WalletFormWords.countTheMoneyHelp)\n\n\(WalletFormWords.switchToRidingOlderMoney)" : WalletFormWords.countTheMoneyHelp
+	}
+
 	public var budgetSource: BudgetPlace? { chosenBudgetSource ?? suggestedBudgetSource }
 
-	public var envelopeCaption: String {
+	/// What a first choice does that the row's own name doesn't say.
+	public var envelopeCaption: String? {
+		guard !isEditing, holdsMoney else { return nil }
 		if envelope == WalletEnvelope.none { return WalletFormWords.setAsideNoneCaption }
-		return isMakingCard ? WalletFormWords.setAsideExistingCaption : WalletFormWords.setAsideCaption
+		return isMakingCard ? WalletFormWords.setAsideExistingCaption : nil
 	}
 
 	public func envelopeName(_ id: String?) -> String {
@@ -292,6 +354,8 @@ public final class CardFormModel: Identifiable {
 
 	public var canSave: Bool {
 		guard workspace.readOnly == nil, !isSaving, envelope != nil || isFace else { return false }
+		if !isMakingCard, showsExampleName { return false }
+		if !isSwitching, expires.isHalfChosen(expiryKind) { return false }
 		if isFace, accountID == nil { return false }
 		if isSwitching { return switchEnvelopeID != nil || switchAmount == 0 }
 		guard isNew, holdsMoney else { return true }
@@ -320,16 +384,22 @@ public final class CardFormModel: Identifiable {
 		suggestLook()
 	}
 
-	/// TR-3.5. A switch is one save by itself, so it starts from the card as it's saved.
+	/// TR-3.5. A switch is one save by itself, so it shows the card as it's saved. Switching back returns what was typed.
 	public func count(_ counting: Counting) {
 		guard counting != self.counting else { return }
 		self.counting = counting
 		problem = nil
-		guard let card, isSwitching else { return }
+		guard let card else { return }
+		guard isSwitching else {
+			guard let typed = typedBeforeSwitching else { return }
+			(name, look, envelope, expiryKind, expires) = (typed.name, typed.look, typed.envelope, typed.expiryKind, typed.expires)
+			return
+		}
+		typedBeforeSwitching = Typed(name: name, look: look, envelope: envelope, expiryKind: expiryKind, expires: expires)
 		name = card.name
 		look = workspace.cards.look(of: card)
 		envelope = card.envelopeId.map { .existing(categoryId: $0) } ?? WalletEnvelope.none
-		(expiryKind, expiryDate) = Self.expiry(of: card)
+		(expiryKind, expires) = Self.expiry(of: card)
 		switchAmount = card.account?.balance ?? 0
 	}
 
@@ -491,13 +561,7 @@ public final class CardFormModel: Identifiable {
 		let moved = await workspace.report { try await $0.cardEnvelopeChange(cardID: card.id, envelopeID: envelopeID, today: today) }
 		guard key == budgetKey, let moved else { return }
 		let from = envelopeName(card.envelopeId)
-		envelopeChange = if moved != 0 {
-			WalletFormWords.envelopeMoves(format.amount(moved), from: from, to: envelopeName(envelopeID))
-		} else if (card.account?.balance ?? 0) <= 0 {
-			WalletFormWords.envelopeMovesNothing
-		} else {
-			WalletFormWords.envelopeHasNothing(from)
-		}
+		envelopeChange = moved == 0 ? nil : WalletFormWords.envelopeMoves(format.amount(moved), from: from, to: envelopeName(envelopeID))
 	}
 
 	// MARK: Saving
@@ -628,14 +692,7 @@ public final class CardFormModel: Identifiable {
 		return CardPrint(lastFour: isFace && !lastFour.isEmpty ? lastFour : nil, nameOnCard: isFace && !name.isEmpty ? name : nil)
 	}
 
-	private var expiry: String? {
-		let day = WorkspaceModel.today(expiryDate)
-		return switch expiryKind {
-		case .none: nil
-		case .month: String(day.prefix(7))
-		case .day: day
-		}
-	}
+	private var expiry: String? { expires.text(expiryKind) }
 }
 
 /// Why the core won't put a credit or debit card on an account, in the order someone would fix it.

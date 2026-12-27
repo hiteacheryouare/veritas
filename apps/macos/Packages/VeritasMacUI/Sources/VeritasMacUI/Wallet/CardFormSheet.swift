@@ -54,21 +54,21 @@ struct CardFormSheet: View {
 		.task(id: model.budgetKey) { await model.refreshBudget() }
 		.focusOnAppear($isNameFocused)
 		.takeover(item: $picking, size: .large) { _ in
-			CardDesignPicker(kind: model.kind, words: model.previewWords.strip, look: model.look) { model.pick($0) }
+			CardDesignPicker(kind: model.kind, words: strip, look: model.look) { model.pick($0) }
 		}
 		.takeover(isPresented: $isAddingAccount, size: .small, onDismiss: { Task { await model.pickNewAccount() } }) {
 			NewAccountSheet(model: accounts, kind: model.kind == .credit ? .creditCard : .checking)
 		}
 		.tracksUnsavedEdits([
 			model.kind, model.name, model.look, model.counting, model.balance.text, model.source, model.paidFromID, model.fee.text, model.envelope,
-			model.followsPurchases, model.number, model.pin, model.accountID, model.lastFour, model.nameOnCard, model.expiryKind, model.expiryDate
+			model.followsPurchases, model.number, model.pin, model.accountID, model.lastFour, model.nameOnCard, model.expiryKind, model.expires
 		] as [AnyHashable], isReady: model.isLoaded)
 		.takeoverConfirm(
 			item: $erasing,
 			title: { WalletFormWords.eraseTitle(number: $0 == .number, pin: $0 == .pin) },
 			message: { _ in WalletFormWords.eraseMessage }
 		) { field in
-			ConfirmButton(WalletFormWords.erase, role: .destructive) { model[detail: field].erase() }
+			ConfirmButton(WalletFormWords.eraseConfirm, role: .destructive) { model[detail: field].erase() }
 				.accessibilityIdentifier("cardForm.erase.confirm")
 		}
 		.containerIdentifier("sheet.cardForm")
@@ -119,18 +119,20 @@ struct CardFormSheet: View {
 		}
 	}
 
+	private var strip: CardStrip { model.previewWords.strip(isExampleName: model.showsExampleName) }
+
 	private var preview: some View {
 		HStack(alignment: .center, spacing: Spacing.s4) {
-			CardFace(CardArt(model.look), strip: .shown(model.previewWords.strip))
+			CardFace(CardArt(model.look), strip: .shown(strip))
 				.frame(width: Self.cardWidth)
 				.accessibilityElement(children: .ignore)
-				.accessibilityLabel(model.previewWords.spoken)
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				Text(model.look.picture == nil ? CardArt.design(model.look.design).name : WalletFormWords.yourPicture)
-					.font(.text(.body, weight: .semibold))
-					.foregroundStyle(.textPrimary)
-					.accessibilityIdentifier("cardForm.design")
-				if !model.isSwitching {
+				.accessibilityLabel(model.previewSpoken)
+			if !model.isSwitching {
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					Text(model.look.picture == nil ? CardArt.design(model.look.design).name : WalletFormWords.yourPicture)
+						.font(.text(.body, weight: .semibold))
+						.foregroundStyle(.textPrimary)
+						.accessibilityIdentifier("cardForm.design")
 					Button(WalletWords.changeDesign) { picking = DesignPicking() }
 						.buttonStyle(.secondary)
 						.accessibilityIdentifier("cardForm.changeDesign")
@@ -222,7 +224,7 @@ struct CardFormSheet: View {
 			Divider()
 			LabeledRow(WalletFormWords.paidFrom) {
 				Picker(WalletFormWords.paidFrom, selection: $model.paidFromID) {
-					if model.paidFromID == nil { Text("Choose an account").tag(String?.none) }
+					if model.paidFromID == nil { Text(CsvWords.chooseAccount).tag(String?.none) }
 					ForEach(model.payingAccounts) { account in
 						AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
 					}
@@ -248,7 +250,7 @@ struct CardFormSheet: View {
 
 	private func envelopeRow(_ title: String, groups: [EnvelopeGroup], selection: Binding<String?>, id: String) -> some View {
 		LabeledRow(title) {
-			EnvelopeChoice(groups: groups, selection: selection, empty: selection.wrappedValue == nil ? "Choose an envelope" : nil)
+			EnvelopeChoice(groups: groups, selection: selection, empty: selection.wrappedValue == nil ? SplitWords.choosePlace : nil)
 				.accessibilityIdentifier(id)
 		}
 	}
@@ -257,10 +259,11 @@ struct CardFormSheet: View {
 		let isCounted = model.kind == .transit && !model.holdsMoney
 		return VStack(alignment: .leading, spacing: 0) {
 			LabeledRow(isCounted ? WalletFormWords.reloadEnvelope : WalletFormWords.setAsideIn) {
+				if !isCounted { WhatsThis(WalletFormWords.setAsideIn, WalletFormWords.setAsideHelp) }
 				CardEnvelopeChoice(model: model)
 					.accessibilityIdentifier("cardForm.envelope")
 			}
-			RowCaption(isCounted ? WalletFormWords.reloadEnvelopeCaption : model.envelopeCaption)
+			if let caption = model.envelopeCaption { RowCaption(caption) }
 			if let change = model.envelopeChange {
 				RowCaption(change)
 					.accessibilityIdentifier("cardForm.envelopeChange")
@@ -272,12 +275,18 @@ struct CardFormSheet: View {
 	private func detail(_ field: CardDetailField, _ title: String) -> some View {
 		VStack(alignment: .leading, spacing: 0) {
 			LabeledRow(title) {
-				if model[detail: field].showsField {
-					self.field(title, text: Binding(get: { model[detail: field].text }, set: { model[detail: field].text = $0 }))
+				if model[detail: field].isErasing {
+					HStack(spacing: Spacing.s2) {
+						Text(WalletFormWords.erasedOnSave).foregroundStyle(.textSecondary)
+						keep(field)
+					}
+				} else if model[detail: field].showsField {
+					self.field(title, prompt: prompt(for: field), text: Binding(get: { model[detail: field].text }, set: { model[detail: field].text = $0 }))
 						.monospacedDigit()
 						.autocorrectionDisabled()
 						.focused($focusedDetail, equals: field)
 						.accessibilityIdentifier("cardForm.\(field)")
+					if model[detail: field].isReplacing { keep(field) }
 				} else {
 					HStack(spacing: Spacing.s2) {
 						PrivateDots(title: title)
@@ -292,10 +301,11 @@ struct CardFormSheet: View {
 						}
 						.buttonStyle(.ghost)
 						.controlSize(.small)
+						.padding(.trailing, -Spacing.s2)
 					}
 				}
 			}
-			if let card = model.card, model.workspace.cardSecrets.isDamaged(field, on: card.id), !model[detail: field].showsField {
+			if let card = model.card, model.workspace.cardSecrets.isDamaged(field, on: card.id), !model[detail: field].showsField, !model[detail: field].isErasing {
 				ProblemNote(text: WalletFormWords.detailDamaged)
 					.padding(.horizontal, Spacing.s4)
 					.padding(.bottom, Spacing.s2)
@@ -303,18 +313,23 @@ struct CardFormSheet: View {
 		}
 	}
 
+	private func prompt(for field: CardDetailField) -> String {
+		guard model[detail: field].isSaved else { return WalletFormWords.optional }
+		return field == .number ? WalletFormWords.newNumber : WalletFormWords.newPIN
+	}
+
+	private func keep(_ field: CardDetailField) -> some View {
+		Button(WalletFormWords.keepSaved) { model[detail: field].keep() }
+			.buttonStyle(.ghost)
+			.controlSize(.small)
+			.padding(.trailing, -Spacing.s2)
+			.accessibilityIdentifier("cardForm.\(field).keep")
+	}
+
 	private var expires: some View {
 		LabeledRow(WalletWords.expires) {
 			HStack(spacing: Spacing.s2) {
-				switch model.expiryKind {
-				case .none: EmptyView()
-				case .month: MonthYearChoice(date: $model.expiryDate)
-				case .day:
-					DatePicker(WalletWords.expires, selection: $model.expiryDate, displayedComponents: .date)
-						.veritasDatePicker()
-						.labelsHidden()
-						.accessibilityIdentifier("cardForm.expiryDate")
-				}
+				if model.expiryKind != .none { ExpiryChoice(expires: $model.expires, hasDay: model.expiryKind == .day) }
 				Picker(WalletWords.expires, selection: $model.expiryKind) {
 					Text(WalletFormWords.noDate).tag(CardFormModel.ExpiryKind.none)
 					Text(WalletFormWords.expiresMonth).tag(CardFormModel.ExpiryKind.month)
@@ -348,17 +363,14 @@ struct CardFormSheet: View {
 
 	private var counting: some View {
 		GroupedRows {
-			VStack(alignment: .leading, spacing: 0) {
-				LabeledRow(WalletFormWords.countTheMoney) {
-					WhatsThis(WalletFormWords.countTheMoney, WalletFormWords.countTheMoneyHelp)
-					Picker(WalletFormWords.countTheMoney, selection: Binding(get: { model.counting }, set: { counting in Motion.perform(.fast) { model.count(counting) } })) {
-						Text(WalletFormWords.whenLoaded).tag(CardFormModel.Counting.whenLoaded)
-						Text(WalletFormWords.asYouRide).tag(CardFormModel.Counting.asYouRide)
-					}
-					.segmentedChoice()
-					.accessibilityIdentifier("cardForm.counting")
+			LabeledRow(WalletFormWords.countTheMoney) {
+				WhatsThis(WalletFormWords.countTheMoney, model.countingHelp)
+				Picker(WalletFormWords.countTheMoney, selection: Binding(get: { model.counting }, set: { counting in Motion.perform(.fast) { model.count(counting) } })) {
+					Text(WalletFormWords.whenLoaded).tag(CardFormModel.Counting.whenLoaded)
+					Text(WalletFormWords.asYouRide).tag(CardFormModel.Counting.asYouRide)
 				}
-				RowCaption(model.counting == .whenLoaded ? WalletFormWords.whenLoadedCaption : WalletFormWords.asYouRideCaption)
+				.segmentedChoice()
+				.accessibilityIdentifier("cardForm.counting")
 			}
 		}
 	}
@@ -380,12 +392,6 @@ struct CardFormSheet: View {
 				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityIdentifier("cardForm.summary")
 		}
-		if model.counting == .asYouRide, model.switchAmount > 0 {
-			Text(WalletFormWords.switchToRidingOlderMoney)
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
-		}
 	}
 
 	// MARK: Credit and debit
@@ -403,7 +409,7 @@ struct CardFormSheet: View {
 			Divider()
 			VStack(alignment: .leading, spacing: 0) {
 				LabeledRow(WalletFormWords.lastFourDigits) {
-					field(WalletFormWords.lastFourDigits, text: Binding(get: { model.lastFour }, set: { model.typeLastFour($0) }))
+					field(WalletFormWords.lastFourDigits, prompt: WalletFormWords.optional, text: Binding(get: { model.lastFour }, set: { model.typeLastFour($0) }))
 						.monospacedDigit()
 						.accessibilityIdentifier("cardForm.lastFour")
 				}
@@ -411,12 +417,13 @@ struct CardFormSheet: View {
 					ProblemNote(text: WalletFormWords.pasteRefused)
 						.padding(.horizontal, Spacing.s4)
 						.padding(.bottom, Spacing.s2)
+				} else {
+					RowCaption(WalletFormWords.onlyLastFour)
 				}
-				RowCaption(WalletFormWords.onlyLastFour)
 			}
 			Divider()
 			LabeledRow(WalletFormWords.nameOnCard) {
-				field(WalletFormWords.nameOnCard, text: $model.nameOnCard)
+				field(WalletFormWords.nameOnCard, prompt: WalletFormWords.optional, text: $model.nameOnCard)
 					.accessibilityIdentifier("cardForm.nameOnCard")
 			}
 			Divider()
@@ -424,12 +431,16 @@ struct CardFormSheet: View {
 		}
 	}
 
+	private func label(_ account: CardFormModel.Account) -> some View {
+		AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id)
+	}
+
 	/// An account that can't have the card is in the list with what to change under its name.
 	private var accountMenu: some View {
 		Menu {
 			ForEach(model.accounts) { account in
-				Button { model.choose(account: account) } label: {
-					Text(account.name)
+				Toggle(isOn: Binding(get: { account.id == model.accountID }, set: { _ in model.choose(account: account) })) {
+					label(account)
 					if let refusal = account.refusal { Text(refusal) }
 				}
 				.disabled(account.refusal != nil)
@@ -439,7 +450,7 @@ struct CardFormSheet: View {
 			Button(WalletFormWords.newAccount) { isAddingAccount = true }
 				.accessibilityIdentifier("cardForm.newAccount")
 		} label: {
-			Text(model.accounts.first { $0.id == model.accountID }?.name ?? "Choose an account")
+			if let account = model.accounts.first(where: { $0.id == model.accountID }) { label(account) } else { Text(CsvWords.chooseAccount) }
 		}
 		.formPicker()
 		.accessibilityLabel(WalletFormWords.account)
@@ -448,7 +459,7 @@ struct CardFormSheet: View {
 }
 
 /// One line under a row's control.
-private struct RowCaption: View {
+struct RowCaption: View {
 	let text: String
 
 	init(_ text: String) {
@@ -487,7 +498,7 @@ struct BudgetSourceChoice: View {
 
 	var body: some View {
 		Picker(WalletFormWords.budgetFrom, selection: $selection) {
-			if selection == nil { Text("Choose an envelope").tag(BudgetPlace?.none) }
+			if selection == nil { Text(SplitWords.choosePlace).tag(BudgetPlace?.none) }
 			Text(SplitWords.toBudget).tag(BudgetPlace?.some(BudgetPlace(categoryId: nil)))
 			EnvelopeSections(groups: groups) { BudgetPlace?.some(BudgetPlace(categoryId: $0)) }
 		}
@@ -501,7 +512,7 @@ private struct CardEnvelopeChoice: View {
 
 	var body: some View {
 		Picker(WalletFormWords.setAsideIn, selection: Binding(get: { model.shownEnvelope }, set: { model.envelope = $0 })) {
-			if model.envelope == nil { Text("Choose an envelope").tag(WalletEnvelope?.none) }
+			if model.envelope == nil { Text(SplitWords.choosePlace).tag(WalletEnvelope?.none) }
 			Text(WalletFormWords.none).tag(WalletEnvelope?.some(.none))
 			if case .missing = model.giftCards, model.kind == .gift { Text(WalletFormWords.giftCards).tag(WalletEnvelope?.some(.giftCards)) }
 			if let gone = model.hiddenEnvelope { Text(gone.name).tag(WalletEnvelope?.some(.existing(categoryId: gone.id))) }
@@ -524,35 +535,30 @@ private struct EnvelopeSections<Tag: Hashable>: View {
 	}
 }
 
-/// A month and a year, for a card that names no day.
-private struct MonthYearChoice: View {
-	@Binding var date: Date
-
-	private var calendar: Calendar { Calendar.current.civil }
-	private var month: Int { calendar.component(.month, from: date) }
-	private var year: Int { calendar.component(.year, from: date) }
+/// The date on a card, a part at a time, because it's years away and copied off the card.
+private struct ExpiryChoice: View {
+	@Binding var expires: CardFormModel.Expiry
+	let hasDay: Bool
 
 	private var years: [Int] {
-		let now = calendar.component(.year, from: AppClock.shared.now)
-		return Array(min(now - 5, year)...max(now + 20, year))
+		let now = Calendar.current.civil.component(.year, from: AppClock.shared.now)
+		return Array(min(now - 5, expires.year ?? now)...max(now + 20, expires.year ?? now))
 	}
 
 	var body: some View {
 		HStack(spacing: Spacing.s1) {
-			Picker("Month", selection: Binding(get: { month }, set: { set(month: $0, year: year) })) {
-				ForEach(1...12, id: \.self) { Text(calendar.shortMonthSymbols[$0 - 1]).tag($0) }
-			}
-			.formPicker()
-			.accessibilityIdentifier("cardForm.expiryMonth")
-			Picker("Year", selection: Binding(get: { year }, set: { set(month: month, year: $0) })) {
-				ForEach(years, id: \.self) { Text(String($0)).tag($0) }
-			}
-			.formPicker()
-			.accessibilityIdentifier("cardForm.expiryYear")
+			part(WalletFormWords.chooseMonth, $expires.month, Array(1...12), id: "Month") { Calendar.current.civil.shortMonthSymbols[$0 - 1] }
+			if hasDay { part(WalletFormWords.chooseDay, $expires.day, Array(expires.days), id: "Day") { String($0) } }
+			part(WalletFormWords.chooseYear, $expires.year, years, id: "Year") { String($0) }
 		}
 	}
 
-	private func set(month: Int, year: Int) {
-		date = calendar.date(from: DateComponents(year: year, month: month, day: 1, hour: 12)) ?? date
+	private func part(_ title: String, _ selection: Binding<Int?>, _ choices: [Int], id: String, name: @escaping (Int) -> String) -> some View {
+		Picker(title, selection: selection) {
+			if selection.wrappedValue == nil { Text(title).tag(Int?.none) }
+			ForEach(choices, id: \.self) { Text(name($0)).tag(Int?.some($0)) }
+		}
+		.formPicker()
+		.accessibilityIdentifier("cardForm.expiry\(id)")
 	}
 }

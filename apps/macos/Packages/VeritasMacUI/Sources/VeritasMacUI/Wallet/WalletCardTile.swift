@@ -134,7 +134,9 @@ private struct KeyboardMenu<MenuContent: View>: NSViewRepresentable {
 }
 
 extension WalletCardWords {
-	var strip: CardStrip {
-		CardStrip(name: name, caption: caption, captionWarns: captionWarns, figure: figure, figureWord: figureWord, displacedDate: displacedDate)
+	var strip: CardStrip { strip(isExampleName: false) }
+
+	func strip(isExampleName: Bool) -> CardStrip {
+		CardStrip(name: name, isExampleName: isExampleName, caption: caption, captionWarns: captionWarns, figure: figure, figureWord: figureWord, displacedDate: displacedDate)
 	}
 }

@@ -3,6 +3,8 @@ import SwiftUI
 /// The words and figure on a card's strip, ready to show.
 public struct CardStrip: Equatable, Sendable {
 	public let name: String
+	/// The name is only an example, so it's drawn as a prompt is.
+	public let isExampleName: Bool
 	public let caption: String?
 	/// The caption is about the card's date: a clock, in the warning ink.
 	public let captionWarns: Bool
@@ -12,8 +14,9 @@ public struct CardStrip: Equatable, Sendable {
 	/// What the pointer finds: the whole name, and a date the caption has no room for.
 	public let help: String
 
-	public init(name: String, caption: String? = nil, captionWarns: Bool = false, figure: String? = nil, figureWord: String? = nil, displacedDate: String? = nil) {
+	public init(name: String, isExampleName: Bool = false, caption: String? = nil, captionWarns: Bool = false, figure: String? = nil, figureWord: String? = nil, displacedDate: String? = nil) {
 		self.name = name
+		self.isExampleName = isExampleName
 		self.caption = caption
 		self.captionWarns = captionWarns
 		self.figure = figure
@@ -131,7 +134,7 @@ private struct CardStripView: View {
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 				Text(words.name)
 					.font(.text(.body, weight: .semibold))
-					.foregroundStyle(text)
+					.foregroundStyle(words.isExampleName ? secondary : text)
 					.lineLimit(1)
 					.truncationMode(.tail)
 					.frame(maxWidth: .infinity, alignment: .leading)

@@ -266,6 +266,7 @@ struct WalletEmpty: View {
 					CardFace(.design(id: card.design, colorway: 0), strip: .art)
 						.frame(width: Self.cardWidth)
 						.rotationEffect(.degrees(card.angle), anchor: UnitPoint(x: 0.5, y: 2.4))
+						.offset(y: card.angle == 0 ? -Spacing.s5 : 0)
 						.zIndex(card.angle == 0 ? 1 : 0)
 				}
 			}

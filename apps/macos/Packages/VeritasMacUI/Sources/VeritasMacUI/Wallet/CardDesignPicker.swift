@@ -30,6 +30,8 @@ struct CardDesignPicker: View {
 
 	private static let columns = 4
 	private static let previewWidth: CGFloat = 216
+	/// A scroll view cuts off the shadow and the rings of what's at its edge.
+	private static let ringRoom = Spacing.s2
 	private static let ownPicture = "picture"
 
 	init(kind: CardKind, words: CardStrip, look: CardLook, use: @escaping (CardLook) -> Void) {
@@ -47,9 +49,10 @@ struct CardDesignPicker: View {
 	var body: some View {
 		TakeoverDialog(WalletFormWords.pickerTitle, scrolls: false) {
 			HStack(alignment: .top, spacing: Spacing.s5) {
-				ScrollView { preview }
+				ScrollView { preview.padding(Self.ringRoom) }
 					.scrollBounceBehavior(.basedOnSize)
-					.frame(width: Self.previewWidth)
+					.frame(width: Self.previewWidth + Self.ringRoom * 2)
+					.padding(-Self.ringRoom)
 				Divider()
 				tiles
 			}
@@ -79,7 +82,7 @@ struct CardDesignPicker: View {
 			read { try CardPictureFile.read(file) }
 		}
 		.takeover(item: $placing, size: .medium) { placing in
-			CardPicturePlacer(placing: placing, words: words) { data in
+			CardPicturePlacer(placing: placing, kind: kind, words: words) { data in
 				picture = data
 				look.picture = data
 			}
@@ -113,12 +116,8 @@ struct CardDesignPicker: View {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardDesigns.problem")
 			}
-			Text(WalletFormWords.pictureNote(kind))
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
+			if look.picture != nil { PictureNote(kind: kind) }
 		}
-		.padding(.vertical, Spacing.s1)
 	}
 
 	private var colorway: Int { min(Int(look.colorway), design.colorways.count - 1) }
@@ -185,7 +184,7 @@ struct CardDesignPicker: View {
 								.accessibilityLabel(shelf.category.name)
 							}
 						}
-						.padding(Spacing.s1)
+						.padding(Self.ringRoom)
 					}
 					.focusable(interactions: .edit)
 					.focusEffectDisabled()
@@ -204,7 +203,7 @@ struct CardDesignPicker: View {
 					}
 					.onAppear { scroller.scrollTo(chosen, anchor: .center) }
 				}
-				.padding(.horizontal, -Spacing.s1)
+				.padding(-Self.ringRoom)
 			}
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -272,6 +271,18 @@ struct CardDesignPicker: View {
 			case .failure(let error): problem = WalletFormWords.pictureProblem(error)
 			}
 		}
+	}
+}
+
+/// Where a picture on this kind of card goes.
+struct PictureNote: View {
+	let kind: CardKind
+
+	var body: some View {
+		Text(WalletFormWords.pictureNote(kind))
+			.font(.text(.caption))
+			.foregroundStyle(.textSecondary)
+			.fixedSize(horizontal: false, vertical: true)
 	}
 }
 

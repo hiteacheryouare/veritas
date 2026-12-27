@@ -1,4 +1,5 @@
 import SwiftUI
+import VeritasCore
 import VeritasDesign
 import VeritasKit
 
@@ -20,6 +21,7 @@ struct CardPicturePlacing: Identifiable {
 /// Place your picture (design/components.md, Use a picture): the picture behind the real strip,
 /// dimmed where the card won't show it.
 struct CardPicturePlacer: View {
+	let kind: CardKind
 	let words: CardStrip
 	let use: (Data) -> Void
 	@State private var placing: CardPicturePlacing
@@ -32,7 +34,8 @@ struct CardPicturePlacer: View {
 
 	private static let stageHeight: CGFloat = 300
 
-	init(placing: CardPicturePlacing, words: CardStrip, use: @escaping (Data) -> Void) {
+	init(placing: CardPicturePlacing, kind: CardKind, words: CardStrip, use: @escaping (Data) -> Void) {
+		self.kind = kind
 		self.words = words
 		self.use = use
 		_placing = State(initialValue: placing)
@@ -53,6 +56,7 @@ struct CardPicturePlacer: View {
 						.accessibilityIdentifier("cardPicture.center")
 				}
 				if let problem { ProblemNote(text: problem) }
+				PictureNote(kind: kind)
 			}
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
@@ -72,15 +76,20 @@ struct CardPicturePlacer: View {
 	private var stage: some View {
 		let width = CardPicturePlacing.width
 		let size = placing.crop.size
-		return Color.surfaceControl
+		let picture = CGSize(width: size.width * width, height: size.height * width)
+		let offset = CGSize(width: placing.crop.offset.width * width, height: placing.crop.offset.height * width)
+		return Color.surfaceWindow
 			.overlay {
 				Image(decorative: placing.image, scale: 1)
 					.resizable()
 					.interpolation(.high)
-					.frame(width: size.width * width, height: size.height * width)
-					.offset(x: placing.crop.offset.width * width, y: placing.crop.offset.height * width)
+					.frame(width: picture.width, height: picture.height)
+					.offset(offset)
 			}
-			.overlay { Color.surfaceScrim.mask { Hole(width: width).fill(style: FillStyle(eoFill: true)) } }
+			.overlay {
+				Hole(width: width).fill(Color.surfaceScrim, style: FillStyle(eoFill: true))
+					.mask { Rectangle().frame(width: picture.width, height: picture.height).offset(offset) }
+			}
 			.overlay { CardFrame(words).frame(width: width) }
 			.frame(height: Self.stageHeight)
 			.clipShape(.rect(cornerRadius: Radius.control))

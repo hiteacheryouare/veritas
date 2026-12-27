@@ -2725,7 +2725,8 @@ public final class WorkspaceModel {
 		if readOnly != overview.readOnly { readOnly = overview.readOnly }
 		follow(overview)
 		recents.renamed(overview.name, document: overview.document)
-		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {
+		// A put-away card isn't in the list, and its page stays open.
+		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }), cards.card(forAccount: id) == nil {
 			destination = .screen(.accounts)
 		}
 	}

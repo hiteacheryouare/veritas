@@ -1467,7 +1467,7 @@ One password for the whole budget. It locks numbers and PINs and nothing else, s
 | **Set**, `small` | Saving the first number or PIN in a budget. It replaces the card's dialog and Cancel goes back to it with everything still typed | What it locks. Password, and again. A `warning` line with `exclamationmark.triangle.fill`: forget it and the numbers are gone, and we can't get them back. [Set Password] |
 | **Enter**, `small` | Show, Copy, or saving another number while locked | One field. A wrong one keeps the dialog, selects the text and says so in `danger.ink` under the field. [Forgot the Password…] |
 | **Change**, `small` | The page's ⋯ | Current, new, again. One line: older backups keep the old password |
-| **Forgot**, `confirm`, danger | From Enter or Change | What is lost, with the number of cards. Balances and history stay. [Erase and Start Over] in `danger.fill`. Then Set |
+| **Forgot**, `confirm`, danger | From Enter or Change | What is lost, with the number of cards. Balances and history stay. [Erase and Start Over] in `danger.fill`. Then Set, when a number or PIN is waiting to be saved |
 
 - No strength meter. A new password needs at least 8 characters (WAL-6.5b), and that is the only rule. Passwords that don't match say so when the second field is left, not on every key.
 - The system's AutoFill can save and fill it. The fields are marked as a password.

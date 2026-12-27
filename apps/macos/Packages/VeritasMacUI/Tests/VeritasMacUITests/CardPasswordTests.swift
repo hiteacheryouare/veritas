@@ -1,9 +1,10 @@
 import AppKit
+import Combine
 import SwiftUI
 import Testing
 import VeritasCore
 import VeritasDesign
-import VeritasKit
+@testable import VeritasKit
 @testable import VeritasMacUI
 
 /// Saving, showing and copying a card's number in real dialogs on the real core. Every number is made up.
@@ -53,6 +54,37 @@ struct CardPasswordTests {
 			#expect(await window.until { !window.center.isActive }, "both dialogs go once the card is saved")
 			let card = try #require(workspace.cards.cards.first { $0.name == "Corner Coffee" })
 			#expect(secrets.has(.number, on: card.id) && !secrets.has(.pin, on: card.id))
+		}
+	}
+
+	@Test(arguments: CardDetailsLock.workspace + [CardDetailsLock.screenLocked])
+	func leavingTheMacLocksTheCoreAndTakesTheDigitsAway(_ leaving: Notification.Name) async throws {
+		try await withAllFeaturesBudget { workspace in
+			let secrets = workspace.cardSecrets
+			let form = CardFormModel(workspace: workspace, purpose: .add, kind: .gift) { _, _ in "coffee" }
+			await form.load()
+			form.name = "Corner Coffee"
+			form.number.text = Self.number
+			let (session, system) = (NotificationCenter(), NotificationCenter())
+			let window = TakeoverWindow {
+				Color.clear.asksForCardPassword(secrets, leaving: CardDetailsLock.leaving(workspace: session, system: system))
+			}
+			defer { window.close() }
+			let saving = Task { await form.save() }
+			try #require(await window.until { secrets.dialog == .set })
+			await secrets.set(Self.password)
+			try #require(await saving.value != nil)
+			let card = try #require(workspace.cards.cards.first { $0.name == "Corner Coffee" })
+			await secrets.show(.number, on: card.id)
+			let row = PrivateRow(title: "Number", field: .number, cardID: card.id, workspace: workspace)
+			let size = CGSize(width: 400, height: 60)
+			try #require(try DrawnText.texts(in: row, size: size).joined().contains("6006"), "the digits are on screen")
+
+			(leaving == CardDetailsLock.screenLocked ? system : session).post(name: leaving, object: nil)
+
+			#expect(await window.until(10) { !secrets.isUnlocked && secrets.shown(.number, on: card.id) == nil })
+			await #expect(throws: CardDetailsError.Locked) { try await workspace.session?.cardDetail(card.id, field: .number) }
+			#expect(try !DrawnText.texts(in: row, size: size).joined().contains("6006"), "only dots are left")
 		}
 	}
 

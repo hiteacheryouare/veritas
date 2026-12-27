@@ -11,6 +11,9 @@ struct PrivateRow: View {
 	let workspace: WorkspaceModel
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
+	/// A number too long for the line goes under it, and its buttons stay where they were.
+	static let height = Size.controlXL - Spacing.s3
+
 	private var secrets: CardSecrets { workspace.cardSecrets }
 
 	var body: some View {
@@ -29,10 +32,11 @@ struct PrivateRow: View {
 						Spacer(minLength: Spacing.s3)
 						buttons(isShown: digits != nil)
 					}
+					.frame(height: Self.height)
 					value(digits).fixedSize(horizontal: false, vertical: true)
 				}
 			}
-			.frame(minHeight: Size.controlXL - Spacing.s3)
+			.frame(minHeight: Self.height)
 			if secrets.isDamaged(field, on: cardID) {
 				ProblemNote(text: WalletFormWords.detailDamaged)
 					.padding(.bottom, Spacing.s2)
@@ -55,7 +59,7 @@ struct PrivateRow: View {
 			Text(CardSecrets.grouped(digits))
 				.monospacedDigit()
 				.foregroundStyle(.textPrimary)
-				.textSelection(.enabled)
+				.textSelection(.disabled)
 				.accessibilityLabel("\(title), \(CardSecrets.spelled(digits))")
 				.motionTransition(.fade)
 		} else {
@@ -77,6 +81,7 @@ struct PrivateRow: View {
 		}
 		.buttonStyle(.ghost)
 		.controlSize(.small)
+		.padding(.trailing, -Spacing.s2)
 	}
 
 	private func show() {

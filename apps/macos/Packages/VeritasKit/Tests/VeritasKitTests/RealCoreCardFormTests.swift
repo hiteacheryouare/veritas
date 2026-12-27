@@ -72,6 +72,26 @@ struct RealCoreCardFormTests {
 		}
 	}
 
+	@Test func aCardNeedsANameBeforeItCanBeAdded() async throws {
+		try await with { budget in
+			for kind in [CardKind.gift, .transit] {
+				let form = await form(budget)
+				form.choose(kind)
+				#expect(!form.canSave)
+				form.name = "  "
+				#expect(!form.canSave)
+				form.name = "Corner Coffee"
+				#expect(form.canSave, "a card can start with nothing on it")
+			}
+		}
+	}
+
+	/// Only credit and debit pictures leave in an export (EXP-6.3), and only they say so.
+	@Test func eachKindSaysWhereItsPictureGoes() {
+		#expect([CardKind.gift, .transit].map(WalletFormWords.pictureNote) == [WalletFormWords.pictureStaysHere, WalletFormWords.pictureStaysHere])
+		#expect([CardKind.credit, .debit].map(WalletFormWords.pictureNote) == [WalletFormWords.pictureGoesAlong, WalletFormWords.pictureGoesAlong])
+	}
+
 	@Test func aBoughtCardSaysWhereItsBudgetComesFromAndWhatItCost() async throws {
 		try await with { budget in
 			let form = await form(budget)
@@ -227,7 +247,9 @@ struct RealCoreCardFormTests {
 			#expect(form.envelopeChange == nil)
 			form.name = "Corner Coffee Roasters"
 			form.expiryKind = .month
-			form.expiryDate = try #require(WorkspaceModel.date(fromCivil: "2028-03-10"))
+			form.expires.year = 2028
+			#expect(!form.canSave, "a year with no month isn't a date")
+			form.expires.month = 3
 			form.envelope = .existing(categoryId: AllFeatures.diningOut)
 			await form.refreshBudget()
 			let old = form.envelopeName(gift.envelopeId)
@@ -299,6 +321,9 @@ struct RealCoreCardFormTests {
 			start.name = "Half typed"
 			start.count(.asYouRide)
 			#expect(start.name == "Metro Card", "a switch saves nothing else")
+			start.count(.whenLoaded)
+			#expect(start.name == "Half typed", "switching back gives back what was typed")
+			start.count(.asYouRide)
 			await start.refreshBudget()
 			#expect(start.switchSummary == WalletFormWords.switchToRidingEmpty)
 			start.balance.type("12.75")

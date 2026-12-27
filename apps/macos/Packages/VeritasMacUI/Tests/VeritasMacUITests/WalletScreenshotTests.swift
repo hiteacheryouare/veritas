@@ -209,7 +209,7 @@ struct WalletScreenshotTests {
 				ConfirmButton(WalletFormWords.forgotButton, role: .destructive)
 			}, width: Size.dialogConfirm, named: "password-forgot")
 			try draw(TakeoverConfirm(title: WalletFormWords.eraseTitle(number: true, pin: false), message: WalletFormWords.eraseMessage, cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil) {
-				ConfirmButton(WalletFormWords.erase, role: .destructive)
+				ConfirmButton(WalletFormWords.eraseConfirm, role: .destructive)
 			}, width: Size.dialogConfirm, named: "number-erase")
 			try draw(TakeoverConfirm(title: WalletWords.removeTitle("Ferry Pass"), message: WalletWords.removeMessage(number: true, pin: true), cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil) {
 				ConfirmButton(WalletWords.removeConfirm, role: .destructive)
@@ -252,17 +252,18 @@ struct WalletScreenshotTests {
 	@Test func theDesignPicker() throws {
 		let strip = CardStrip(name: "Corner Coffee", figure: "24.50", figureWord: "left")
 		let picture = try CardPictureFile.jpeg(of: try Self.photo(), crop: CardPicturePlacing(try Self.photo()).crop)
+		let owed = CardStrip(name: "Harbor Visa", figure: "612.33", figureWord: "owed")
 		for (kind, look, name) in [
 			(CardKind.gift, CardLook(design: "coffee", colorway: 1, picture: nil), "gift"),
 			(.transit, CardLook(design: "harbor", colorway: 0, picture: nil), "transit"),
 			(.credit, CardLook(design: "night-flight", colorway: 0, picture: picture), "picture")
 		] {
-			let picker = CardDesignPicker(kind: kind, words: strip, look: look) { _ in }
+			let picker = CardDesignPicker(kind: kind, words: kind == .credit ? owed : strip, look: look) { _ in }
 			try drawAlone(picker.frame(width: Size.dialogLarge, height: Size.dialogLargeHeight).background(.surfaceRaised), named: "designs-\(name)")
 		}
 		let short = CardDesignPicker(kind: .debit, words: strip, look: CardLook(design: "tortoise", colorway: 0, picture: nil)) { _ in }
 		try drawAlone(short.frame(width: Size.dialogLarge, height: 512).background(.surfaceRaised), named: "designs-smallest-window")
-		let placer = CardPicturePlacer(placing: CardPicturePlacing(try Self.photo()), words: strip) { _ in }
+		let placer = CardPicturePlacer(placing: CardPicturePlacing(try Self.photo()), kind: .credit, words: strip) { _ in }
 		try drawAlone(placer.frame(width: Size.dialogMedium).background(.surfaceRaised), named: "picture-placing")
 	}
 

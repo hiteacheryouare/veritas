@@ -211,8 +211,11 @@ struct LockCardDetails: View {
 
 /// The card beside what's on it. In a narrow window the rows go under the figure.
 private struct CardHeader: View {
-	private static let narrow: CGFloat = 900
+	/// A 19-digit number stays on one line.
+	private static let privateRowsWidth: CGFloat = 360
 	private static let rowsWidth: CGFloat = 300
+	/// What the card and the figure need beside the rows.
+	private static let besideRows: CGFloat = 600
 
 	let model: CardModel
 	let art: CardArt
@@ -220,7 +223,8 @@ private struct CardHeader: View {
 	let openEnvelope: (String) -> Void
 	@State private var width: CGFloat = 0
 
-	private var isNarrow: Bool { width < Self.narrow }
+	private var rowsWidth: CGFloat { details.isEmpty ? Self.rowsWidth : Self.privateRowsWidth }
+	private var isNarrow: Bool { width < Self.besideRows + rowsWidth }
 	private var secrets: CardSecrets { model.workspace.cardSecrets }
 	private var details: [(field: CardDetailField, title: String)] {
 		guard let card = model.card else { return [] }
@@ -250,7 +254,7 @@ private struct CardHeader: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			if !isNarrow, hasRows {
 				rows
-					.frame(width: Self.rowsWidth)
+					.frame(width: rowsWidth)
 					.padding(.top, -Spacing.s2)
 			}
 		}

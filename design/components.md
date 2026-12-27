@@ -501,7 +501,7 @@ A `large` takeover, titled [Choose a design]. It is the app icon picker's idea a
 `PrivateRow("Number")`. The two rows on a gift or transit card that need the budget's card password. Nothing else in the app uses it.
 
 - A label, eight dots, [Show], [Copy]. Always eight dots, so the row doesn't give away the length. No row when nothing is saved; the card's ⋯ has [Edit Card…].
-- **Show** swaps the dots for the digits (`fast`), in groups of four, tabular, selectable, and turns into [Hide]. A long number wraps under its label at the smallest size and is never cut.
+- **Show** swaps the dots for the digits (`fast`), in groups of four, tabular, and turns into [Hide]. The digits can't be selected, because ⌘C would make a plain copy that never clears and can reach other devices. A long number wraps under its label at the smallest size and is never cut.
 - **Copy** doesn't show anything. The toast says what was copied and never the digits. The pasteboard item is marked concealed and for this Mac only, and is cleared after 60 seconds if it is still ours.
 - Either one asks for the password when the budget's cards are locked, then does what was asked.
 - **They stay unlocked** for five minutes after the last use, and lock at once when the budget closes, the Mac sleeps or the screen locks. Leaving the card hides its digits right away. While unlocked, ⋯ has [Lock Card Details].

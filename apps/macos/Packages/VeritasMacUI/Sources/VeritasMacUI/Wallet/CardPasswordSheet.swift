@@ -95,9 +95,9 @@ struct CardPasswordSheet: View {
 			}
 			if dialog == .change { Divider() }
 			if dialog != .enter {
-				row(dialog == .set ? WalletFormWords.password : WalletFormWords.newPassword, $new, .new, problem: nil)
+				row(dialog == .set ? WalletFormWords.password : WalletFormWords.newPassword, $new, .new, problem: problem?.isAboutCurrent == false ? problem?.text : nil)
 				Divider()
-				row(WalletFormWords.passwordAgain, $again, .again, problem: mismatch ?? (problem?.isAboutCurrent == false ? problem?.text : nil))
+				row(WalletFormWords.passwordAgain, $again, .again, problem: mismatch)
 			}
 		}
 	}
@@ -187,26 +187,22 @@ struct CardPasswordSheet: View {
 
 extension View {
 	/// The password dialog over the page, or in place of the form that needs one.
-	func asksForCardPassword(_ secrets: CardSecrets) -> some View {
+	func asksForCardPassword(_ secrets: CardSecrets, leaving: AnyPublisher<Notification, Never> = CardDetailsLock.leaving) -> some View {
 		takeover(item: Binding(get: { secrets.dialog }, set: { if $0 == nil { secrets.close() } }), size: .small) {
 			CardPasswordSheet(secrets: secrets, dialog: $0)
 		}
-		.modifier(LocksCardDetails(secrets: secrets))
+		.onReceive(leaving) { _ in Task { await secrets.lock() } }
 	}
 }
 
-/// Card details lock when the Mac sleeps, its screen locks, or someone else takes over.
-private struct LocksCardDetails: ViewModifier {
-	let secrets: CardSecrets
+/// Card details lock when the Mac or its display sleeps, its screen locks, or someone else takes over.
+enum CardDetailsLock {
+	static let screenLocked = Notification.Name("com.apple.screenIsLocked")
+	static let workspace = [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification]
 
-	private static let screenLocked = Notification.Name("com.apple.screenIsLocked")
-	private static let leaving = Publishers.MergeMany(
-		[NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification]
-			.map { NSWorkspace.shared.notificationCenter.publisher(for: $0) }
-			+ [DistributedNotificationCenter.default().publisher(for: screenLocked)]
-	)
+	@MainActor static let leaving = leaving(workspace: NSWorkspace.shared.notificationCenter, system: DistributedNotificationCenter.default())
 
-	func body(content: Content) -> some View {
-		content.onReceive(Self.leaving) { _ in Task { await secrets.lock() } }
+	static func leaving(workspace center: NotificationCenter, system: NotificationCenter) -> AnyPublisher<Notification, Never> {
+		Publishers.MergeMany(workspace.map { center.publisher(for: $0) } + [system.publisher(for: screenLocked)]).eraseToAnyPublisher()
 	}
 }
