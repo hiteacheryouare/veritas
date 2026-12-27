@@ -25,6 +25,9 @@ pub(crate) struct Series {
 	pub first: Option<CivilDate>,
 	days: BTreeMap<CivilDate, i64>,
 	accounts: BTreeMap<(YearMonth, AccountId), i64>,
+	/// Some of its rows are on a gift or transit card, which `accounts` leaves
+	/// out.
+	on_cards: bool,
 }
 
 impl Series {
@@ -54,7 +57,16 @@ impl Series {
 		budget: &BudgetData,
 		months: &[YearMonth],
 	) -> Result<Option<AccountId>, CoreError> {
-		let mut totals: BTreeMap<&AccountId, i64> = BTreeMap::new();
+		let mut totals = BTreeMap::new();
+		self.add_accounts(months, &mut totals)?;
+		Ok(largest(budget, totals))
+	}
+
+	fn add_accounts<'a>(
+		&'a self,
+		months: &[YearMonth],
+		totals: &mut BTreeMap<&'a AccountId, i64>,
+	) -> Result<(), CoreError> {
 		for month in months {
 			for ((_, account), value) in self
 				.accounts
@@ -65,21 +77,25 @@ impl Series {
 				*total = total.checked_add(*value).ok_or(CoreError::Overflow)?;
 			}
 		}
-		let order = |account: &AccountId| {
-			budget
-				.accounts
-				.get(account)
-				.map_or(f64::MAX, |account| account.sort_order)
-		};
-		Ok(totals
-			.into_iter()
-			.max_by(|(a, x), (b, y)| {
-				x.cmp(y)
-					.then_with(|| order(b).total_cmp(&order(a)))
-					.then_with(|| b.cmp(a))
-			})
-			.map(|(account, _)| account.clone()))
+		Ok(())
 	}
+}
+
+fn largest(budget: &BudgetData, totals: BTreeMap<&AccountId, i64>) -> Option<AccountId> {
+	let order = |account: &AccountId| {
+		budget
+			.accounts
+			.get(account)
+			.map_or(f64::MAX, |account| account.sort_order)
+	};
+	totals
+		.into_iter()
+		.max_by(|(a, x), (b, y)| {
+			x.cmp(y)
+				.then_with(|| order(b).total_cmp(&order(a)))
+				.then_with(|| b.cmp(a))
+		})
+		.map(|(account, _)| account.clone())
 }
 
 /// Every baselined category's series. Built once per budget; a forecast for
@@ -109,6 +125,7 @@ impl History {
 						first: None,
 						days: BTreeMap::new(),
 						accounts: BTreeMap::new(),
+						on_cards: false,
 					},
 				))
 			})
@@ -146,6 +163,7 @@ impl History {
 			let day = entry.days.entry(row.date).or_default();
 			*day = day.checked_add(x).ok_or(CoreError::Overflow)?;
 			if on_card {
+				entry.on_cards = true;
 				continue;
 			}
 			let account = entry
@@ -164,6 +182,39 @@ impl History {
 		Ok(History {
 			series: series.into_values().collect(),
 		})
+	}
+
+	/// Where a baseline whose rows are all on gift and transit cards posts:
+	/// the account that spending over `months` came from the most, or the
+	/// first one there is (FC-3).
+	pub fn account_for_cards(
+		&self,
+		budget: &BudgetData,
+		series: &Series,
+		months: &[YearMonth],
+	) -> Result<Option<AccountId>, CoreError> {
+		if !series.on_cards {
+			return Ok(None);
+		}
+		let mut totals: BTreeMap<&AccountId, i64> = budget
+			.accounts
+			.values()
+			.filter(|account| !account.tombstone && !account.closed && !account.off_budget)
+			.filter(|account| budget.stored_value_card(&account.id).is_none())
+			.map(|account| (&account.id, 0))
+			.collect();
+		let mut spent = BTreeMap::new();
+		for series in self
+			.series
+			.iter()
+			.filter(|series| series.side == Side::Spending)
+		{
+			series.add_accounts(months, &mut spent)?;
+		}
+		for (account, total) in &mut totals {
+			*total = spent.get(account).copied().unwrap_or(0);
+		}
+		Ok(largest(budget, totals))
 	}
 }
 

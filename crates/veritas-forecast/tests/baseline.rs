@@ -305,7 +305,11 @@ fn a_gift_or_transit_card_is_never_a_baselines_account_and_its_income_is_left_ou
 		);
 		assert_eq!(groceries.account, Some(acct("VISA")));
 		let dining = baseline(&book, "2027-01-15", "Dining");
-		assert_eq!((dining.level, dining.account), (cents(2_000), None));
+		assert_eq!(
+			(dining.level, dining.account),
+			(cents(2_000), Some(acct("VISA"))),
+			"spent only from the card, so it posts where the most is spent"
+		);
 		let pay = baseline(&book, "2027-01-15", "Paycheck");
 		assert_eq!(pay.level, cents(200_000));
 		assert_eq!(pay.account, Some(acct("CHK")));
