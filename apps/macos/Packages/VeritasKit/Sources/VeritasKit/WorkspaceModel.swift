@@ -1156,7 +1156,7 @@ public final class WorkspaceModel {
 			let file = try await make(session)
 			return self.session === session ? file : nil
 		} catch {
-			present(error, during: .export)
+			if isShowing(session) { present(error, during: .export) }
 			return nil
 		}
 	}
@@ -1426,7 +1426,7 @@ public final class WorkspaceModel {
 			let lines = try await session.actualExportReview(hasStatementPages: hasPages)
 			return self.session === session ? ActualExport(session: session, lines: lines) : nil
 		} catch {
-			present(error, during: .export)
+			if isShowing(session) { present(error, during: .export) }
 			return nil
 		}
 	}
@@ -2618,9 +2618,8 @@ public final class WorkspaceModel {
 						guard !Task.isCancelled, self.session === session else { return }
 						await self.refresh()
 					} catch {
-						// Closing or reopening can cut a call short; that failure belongs to a session that's gone.
-						guard !Task.isCancelled, self.isShowing(session) else { return }
-						self.present(error)
+						// Closing, reopening or resolving a conflict can cut a call short, and that isn't worth an alert.
+						if !Task.isCancelled, self.isShowing(session) { self.present(error) }
 					}
 				}
 			}
