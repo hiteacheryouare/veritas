@@ -38,7 +38,7 @@ use crate::snapshot::{
 	take_snapshot,
 };
 use crate::undo_name::UndoName;
-use crate::wallet::{self, CardEffects, CardPreview, OpenKey, Origin};
+use crate::wallet::{self, CardEffects, CardPreview, OpenKey, Origin, ToBudgetShort};
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -699,18 +699,36 @@ impl<B: Backend> Session<B> {
 		};
 		let mut sheet = self.sheet.clone();
 		sheet.refresh(&after, &changed);
+		let (before, after) = (self.sheet.get(data, today)?, sheet.get(&after, today)?);
+		let to_budget = |sheet: &EnvelopeSheet, month| {
+			sheet
+				.summary(month)
+				.map_or(Money::ZERO, |summary| summary.to_budget)
+		};
+		let this_month = today.year_month();
 		let month = effects
 			.set_asides
 			.first()
-			.map_or(today.year_month(), |moved| moved.month);
-		let to_budget = sheet
-			.get(&after, today)?
-			.summary(month)
-			.map_or(Money::ZERO, |summary| summary.to_budget);
+			.map_or(this_month, |moved| moved.month);
+		let mut to_budget_short = None;
+		let mut next = month;
+		while next <= month.max(this_month) {
+			let left = to_budget(after, next);
+			let lowest =
+				to_budget_short.map_or(Money::ZERO, |short: ToBudgetShort| short.to_budget);
+			if left < lowest && left < to_budget(before, next) {
+				to_budget_short = Some(ToBudgetShort {
+					month: next,
+					to_budget: left,
+				});
+			}
+			next = next.offset(1)?;
+		}
 		Ok(CardPreview {
+			to_budget: to_budget(after, month),
 			effects,
 			month,
-			to_budget,
+			to_budget_short,
 		})
 	}
 

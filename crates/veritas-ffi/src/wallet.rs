@@ -776,6 +776,16 @@ pub struct CardPreview {
 	pub month: Month,
 	/// To Budget in `month` after the save.
 	pub to_budget: i64,
+	/// Set when the save lowers To Budget and leaves it below 0 (GC-2.2).
+	pub to_budget_short: Option<ToBudgetShort>,
+}
+
+/// The month from the move's through this one that the save leaves lowest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ToBudgetShort {
+	pub month: Month,
+	/// Below 0.
+	pub to_budget: i64,
 }
 
 fn effects(effects: &core::CardEffects) -> CardEffects {
@@ -1172,6 +1182,10 @@ impl Session {
 				effects: effects(&preview.effects),
 				month: preview.month.into(),
 				to_budget: preview.to_budget.minor(),
+				to_budget_short: preview.to_budget_short.map(|short| ToBudgetShort {
+					month: short.month.into(),
+					to_budget: short.to_budget.minor(),
+				}),
 			})
 		})
 	}

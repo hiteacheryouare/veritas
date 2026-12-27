@@ -77,6 +77,15 @@ pub struct CardPreview {
 	pub month: YearMonth,
 	/// To Budget in that month afterward.
 	pub to_budget: Money,
+	pub to_budget_short: Option<ToBudgetShort>,
+}
+
+/// GC-2.2: To Budget below 0 because of the save. Of the months from the move's
+/// through this one, the one it leaves lowest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToBudgetShort {
+	pub month: YearMonth,
+	pub to_budget: Money,
 }
 
 /// What a line on a card is, for GC-2.4.

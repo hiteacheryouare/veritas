@@ -265,6 +265,11 @@ impl<B: veritas_session::Backend> BooksOn<B> {
 		let preview = self.session.card_preview(command, self.session.today());
 		assert!(*self.data() == before, "a preview writes nothing");
 		assert_eq!(standing(self), stood, "a preview leaves no trace");
+		// With no move only one month is asked about, so it can't be short above 0.
+		let can_be_short = preview.as_ref().is_ok_and(|preview| {
+			!preview.effects.set_asides.is_empty() || preview.to_budget < Money::ZERO
+		});
+		let sheet_before = can_be_short.then(|| self.sheet());
 		let saved = self.session.perform(command);
 		match (preview, &saved) {
 			(Ok(preview), Ok(_)) => {
@@ -286,8 +291,25 @@ impl<B: veritas_session::Backend> BooksOn<B> {
 					effects
 				};
 				assert_eq!(named(&preview.effects), named(self.session.card_effects()));
-				let after = self.sheet().month(preview.month).unwrap().summary.to_budget;
+				let sheet = self.sheet();
+				let after = sheet.month(preview.month).unwrap().summary.to_budget;
 				assert_eq!(preview.to_budget, after, "To Budget in {}", preview.month);
+				let short = sheet_before.and_then(|before| {
+					let last = preview.month.max(self.session.today().year_month());
+					before
+						.months()
+						.iter()
+						.copied()
+						.filter(|month| (preview.month..=last).contains(month))
+						.filter_map(|month| {
+							let left = sheet.summary(month)?.to_budget;
+							let had = before.summary(month)?.to_budget;
+							(left < Money::ZERO && left < had).then_some((left, month))
+						})
+						.min()
+				});
+				let said = preview.to_budget_short;
+				assert_eq!(said.map(|short| (short.to_budget, short.month)), short);
 			}
 			(Err(preview), Err(saved)) => assert_eq!(preview.to_string(), saved.to_string()),
 			(preview, saved) => panic!("the preview said {preview:?} and the save {saved:?}"),

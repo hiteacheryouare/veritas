@@ -627,6 +627,50 @@ fn gc_x23_with_no_picker_to_budget_pays_and_may_go_below_zero() {
 	assert_eq!(books.available(MARCH, GIFT), 5_000);
 }
 
+/// GC-2.2: only a save that lowers To Budget is told about it, in the month it
+/// leaves lowest.
+#[test]
+fn a_preview_says_when_the_save_leaves_to_budget_below_zero() {
+	let mut books = household("2027-04-30");
+	books.stored(CardKind::Gift, "g", 0, "2027-03-01", GIFT);
+	books.budget(MARCH, "food", 14_000);
+	books.budget("2027-04", "food", 3_000);
+	assert_eq!(
+		(books.to_budget(MARCH), books.to_budget("2027-04")),
+		(6_000, 3_000)
+	);
+	let short = |books: &mut Books, amount, date: &str, source| {
+		let command = WalletCommand::AddMoney {
+			card: card("g"),
+			row: txn("load"),
+			load: books.load(amount, date, source),
+		};
+		let today = books.session.today();
+		books
+			.session
+			.card_preview(&command, today)
+			.unwrap()
+			.to_budget_short
+			.map(|short| (short.month, short.to_budget.minor()))
+	};
+	let mine = || bought(None, Some(Envelope::ToBudget));
+	assert_eq!(short(&mut books, 3_000, "2027-03-02", mine()), None);
+	let april = Some((ym("2027-04"), -1_000));
+	assert_eq!(short(&mut books, 4_000, "2027-03-02", mine()), april);
+	assert_eq!(short(&mut books, 4_000, "2027-04-02", mine()), april);
+
+	books.budget("2027-04", "food", 8_000);
+	assert_eq!(books.to_budget("2027-04"), -2_000);
+	assert_eq!(
+		short(&mut books, 4_000, "2027-04-02", income("presents")),
+		None
+	);
+	assert_eq!(
+		short(&mut books, 100, "2027-04-02", mine()),
+		Some((ym("2027-04"), -2_100))
+	);
+}
+
 #[test]
 fn gc_x24_a_gift_taken_back() {
 	let mut books = household(TODAY);

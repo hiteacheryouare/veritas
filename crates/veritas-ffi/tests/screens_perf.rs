@@ -339,6 +339,7 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 		.into_iter()
 		.filter(|group| !group.is_income)
 		.flat_map(|group| group.envelopes)
+		.filter(|envelope| !envelope.hidden)
 		.map(|envelope| envelope.id)
 		.collect();
 	session.perform(new_gift_card(&envelopes[0])).unwrap();
