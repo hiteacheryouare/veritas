@@ -772,7 +772,7 @@ const ENVELOPES: [&str; 5] = ["dining", "books", GIFT, "fun", "transit"];
 
 fn acts() -> impl Strategy<Value = Vec<Act>> {
 	let act = (
-		0u8..13,
+		0u8..14,
 		0usize..3,
 		0usize..5,
 		1i64..9_000,
@@ -792,8 +792,9 @@ fn acts() -> impl Strategy<Value = Vec<Act>> {
 	prop::collection::vec(act, 1..14)
 }
 
-/// Does one act. `false` when it was refused, which is fine.
-fn act(books: &mut Books, act: &Act, n: usize) -> bool {
+/// Does one act. `false` when it was refused, which is fine. `history` gets
+/// the budget after every step but the last.
+fn act(books: &mut Books, act: &Act, n: usize, history: &mut Vec<BudgetData>) -> bool {
 	let on = format!("2027-{:02}-{:02}", act.month, act.day);
 	let name = CARDS[act.card];
 	let envelope = ENVELOPES[act.envelope];
@@ -881,6 +882,28 @@ fn act(books: &mut Books, act: &Act, n: usize) -> bool {
 		9..=11 => {
 			let follows = books.data().cards[&card(name)].follows_purchases;
 			picked.is_some_and(|id| split_or_join(books, &id, envelope, follows))
+		}
+		12 => {
+			let other = books.acct(CARDS[(act.card + 1) % 3]);
+			let (from, to) = (format!("{id}-a"), format!("{id}-b"));
+			let (from, to) = if act.target.is_multiple_of(2) {
+				(from, to)
+			} else {
+				(to, from)
+			};
+			let paid = typed(
+				from.clone(),
+				draft(&account, &on, -act.amount, Some(envelope)),
+			);
+			let got = typed(to.clone(), draft(&other, &on, act.amount, Some("books")));
+			books.write(paid);
+			history.push(books.data().clone());
+			books.write(got);
+			history.push(books.data().clone());
+			books
+				.try_write(|data| make_transfer::make_transfer(data, &[txn(&from), txn(&to)]))
+				.unwrap();
+			true
 		}
 		_ => {
 			books.move_budget(
@@ -1025,7 +1048,7 @@ proptest! {
 		let base = budgeted_in_all(&books) - budgeted_by_records(&books);
 		let mut history = vec![books.data().clone()];
 		for (n, next) in acts.iter().enumerate() {
-			if !act(&mut books, next, n) || books.data() == history.last().unwrap() {
+			if !act(&mut books, next, n, &mut history) || books.data() == history.last().unwrap() {
 				continue;
 			}
 			conserved(&books);
@@ -1036,7 +1059,12 @@ proptest! {
 			);
 			for (id, record) in &books.data().card_moves {
 				prop_assert_eq!(id, &record.transaction);
-				prop_assert!(!books.data().transactions[id].tombstone, "no record outlives its row");
+				let row = &books.data().transactions[id];
+				prop_assert!(!row.tombstone, "no record outlives its row");
+				prop_assert!(
+					row.transfer.as_ref().is_none_or(|leg| !books.data().card_moves.contains_key(leg)),
+					"a transfer moves budget once"
+				);
 			}
 			history.push(books.data().clone());
 		}

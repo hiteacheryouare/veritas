@@ -122,7 +122,9 @@ impl Past {
 struct Run {
 	id: TransactionId,
 	line: Line,
-	record: Option<CardMove>,
+	/// What its row, and the other side of its transfer, had moved. Two when
+	/// two recorded rows were made into one transfer.
+	records: Vec<CardMove>,
 }
 
 impl Run {
@@ -528,19 +530,28 @@ impl<'a> Rule<'a> {
 		line: Line,
 		record: Option<CardMove>,
 	) {
+		let own = |id: &TransactionId| self.before.card_moves.get(id);
 		let sender = match &line.role {
 			Role::Transfer(_, leg)
 				if line.amount > Money::ZERO || (line.amount == Money::ZERO && *leg < id) =>
 			{
-				let recorded = record.as_ref().or_else(|| self.work.card_moves.get(leg));
-				line_after(&self.work, leg, recorded).map(|sender| (leg.clone(), sender))
+				line_after(&self.work, leg, own(leg).or(record.as_ref()))
+					.map(|sender| (leg.clone(), sender))
 			}
 			_ => None,
 		};
 		let (id, line) = sender.unwrap_or((id, line));
-		runs.entry(id.clone())
-			.and_modify(|run| run.record = run.record.take().or_else(|| record.clone()))
-			.or_insert(Run { id, line, record });
+		let recorded = own(&id).cloned();
+		let run = runs.entry(id.clone()).or_insert(Run {
+			id,
+			line,
+			records: Vec::new(),
+		});
+		for record in recorded.into_iter().chain(record) {
+			if !run.records.contains(&record) {
+				run.records.push(record);
+			}
+		}
 	}
 
 	/// GC-2.5: by date, then the order the rows were entered, then a split's
@@ -602,13 +613,13 @@ impl<'a> Rule<'a> {
 	/// Runs one line and returns its record.
 	fn run(&mut self, run: &Run, balances: &Balances) -> Result<Option<CardMove>, CoreError> {
 		let line = &run.line;
-		let Some(side) = self.side(&line.account, run.record.as_ref()) else {
+		let Some(side) = self.side(&line.account, &run.records) else {
 			return Ok(None);
 		};
 		let asked = line.amount.checked_abs()?;
 		let month = line.date.year_month();
 		if let Role::Transfer(other, leg) = &line.role
-			&& let Some(receiver) = self.side(other, run.record.as_ref())
+			&& let Some(receiver) = self.side(other, &run.records)
 			&& line.amount <= Money::ZERO
 		{
 			return self.run_between_cards(run, &side, &receiver, leg, asked, balances);
@@ -674,7 +685,7 @@ impl<'a> Rule<'a> {
 						amount: asked,
 						..run.line.clone()
 					},
-					record: run.record.clone(),
+					records: run.records.clone(),
 				};
 				let from = self.source(&received, receiver, envelope);
 				self.record(
@@ -743,18 +754,16 @@ impl<'a> Rule<'a> {
 	/// The card on `account` as this line sees it: a line that stays on its
 	/// card keeps the envelope its record names, and runs whether or not
 	/// following is on (GC-2.6).
-	fn side(&self, account: &AccountId, record: Option<&CardMove>) -> Option<Side> {
+	fn side(&self, account: &AccountId, records: &[CardMove]) -> Option<Side> {
 		let current = card(&self.work, account);
-		let kept = record.and_then(|record| {
-			if record.account == *account {
-				Some(Some(&record.envelope))
-			} else if record.other_account.as_ref() == Some(account) {
-				// The receiving card keeps the record only when the card it
-				// was loaded from had no envelope.
-				Some(record.other.as_ref().filter(|_| !self.was_a_load(record)))
-			} else {
-				None
-			}
+		let its_own = records.iter().find(|record| record.account == *account);
+		let kept = its_own.map(|record| Some(&record.envelope)).or_else(|| {
+			// The receiving card keeps the record only when the card it was
+			// loaded from had no envelope.
+			records
+				.iter()
+				.find(|record| record.other_account.as_ref() == Some(account))
+				.map(|record| record.other.as_ref().filter(|_| !self.was_a_load(record)))
 		});
 		match (kept, current) {
 			(Some(envelope), current) => Some(Side {
@@ -782,7 +791,7 @@ impl<'a> Rule<'a> {
 		{
 			return picked.clone();
 		}
-		if let Some(record) = run.record.as_ref().filter(|record| self.was_a_load(record)) {
+		if let Some(record) = run.records.iter().find(|record| self.was_a_load(record)) {
 			match &record.other {
 				None => return Envelope::ToBudget,
 				Some(other) => {

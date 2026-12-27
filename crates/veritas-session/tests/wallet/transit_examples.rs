@@ -2,13 +2,14 @@
 
 use veritas_domain::{AccountId, CardKind};
 use veritas_engine::Envelope;
+use veritas_session::make_transfer;
 use veritas_session::transactions::Line;
 use veritas_session::wallet::{
 	CardEnvelope, CountedReload, LoadSource, NewCard, NewCardBody, WalletCommand,
 };
 
 use crate::books::*;
-use crate::gift_examples::{existing, income};
+use crate::gift_examples::{change_envelope, existing, income};
 
 const APRIL: &str = "2027-04";
 const TODAY: &str = "2027-04-30";
@@ -268,6 +269,48 @@ fn a_transfer_from_a_card_no_longer_tracked_is_split_and_joined_as_one_move() {
 	assert_eq!(books.available(APRIL, GIFT), 600);
 	assert_eq!(books.available(APRIL, "transit"), 0);
 	assert_eq!(books.to_budget(APRIL), to_budget);
+}
+
+/// Two rows that each moved budget become one transfer, which moves it once
+/// whichever row's id comes first and with the envelope each record names.
+#[test]
+fn two_recorded_rows_linked_as_one_transfer_move_their_budget_once() {
+	for (out, back) in [("1-out", "2-in"), ("2-out", "1-in")] {
+		for tracked in [true, false] {
+			let mut books = household(TODAY);
+			books.stored(CardKind::Transit, "t", 1_000, "2027-04-01", "transit");
+			books.stored(CardKind::Gift, "g", 0, "2027-04-01", GIFT);
+			books.enter("t", out, "2027-04-02", -600, Some("dining"));
+			let to_budget = books.to_budget(APRIL);
+			books.enter("g", back, "2027-04-02", 600, Some("presents"));
+			if tracked {
+				change_envelope(&mut books, "g", existing("fun"));
+				change_envelope(&mut books, "t", existing("books"));
+			} else {
+				books.run(WalletCommand::StopTracking {
+					card: card("t"),
+					row: txn("rest"),
+					seen: cents(400),
+					category: None,
+				});
+			}
+			let moved_by_hand = books.budgeted(APRIL, GIFT) - 600;
+			let transit = books.budgeted(APRIL, "transit");
+			books.write(|data| make_transfer::make_transfer(data, &[txn(out), txn(back)]));
+			assert_eq!(books.budgeted(APRIL, "dining"), 0);
+			assert_eq!(books.to_budget(APRIL), to_budget);
+			let pair: Vec<_> = [out, back].map(|id| books.recorded(id)).to_vec();
+			assert_eq!(pair, [Some(-600), None], "one record, on the sender");
+			let record = &books.data().card_moves[&txn(out)];
+			assert_eq!(
+				(record.envelope.clone(), record.other.clone()),
+				(cat("transit"), Some(cat(GIFT))),
+				"what each was recorded with"
+			);
+			assert_eq!(books.budgeted(APRIL, GIFT), moved_by_hand + 600);
+			assert_eq!(books.budgeted(APRIL, "transit"), transit);
+		}
+	}
 }
 
 #[test]
