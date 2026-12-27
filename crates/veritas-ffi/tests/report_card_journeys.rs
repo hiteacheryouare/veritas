@@ -1307,8 +1307,8 @@ fn the_bills_card_counts_missed_and_scheduled_items_and_leaves_paused_ones_out()
 	pay("cleaner", "2026-10-26");
 	let after = bills_card(&session);
 	assert_eq!(after.paid, paid + 2_500);
-	assert_eq!(after.missed_count, 0, "one payment today clears them");
-	assert_eq!(next(&after), Some(("cleaner", "2026-11-16", 2_500)));
+	assert_eq!(after.missed_count, 2, "a payment pays the date it covers");
+	assert_eq!(next(&after), Some(("cleaner", "2026-11-02", 2_500)));
 	session.undo().unwrap();
 	assert_eq!(bills_card(&session), card, "undoing the payment");
 

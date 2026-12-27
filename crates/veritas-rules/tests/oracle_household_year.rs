@@ -19,8 +19,8 @@ use veritas_domain::{AccountId, BudgetData, CivilDate, Money, PayeeId, ScheduleI
 use veritas_rules::{
 	Bill, BillAmount, BillDate, BudgetPayees, Frequency, LinkedRows, NextDateWrite, PayRequest,
 	PostRequest, Repeat, RepeatEnd, RepeatPattern, RuleBook, RuleTransaction, SchedulePlan,
-	ScheduleWrite, WeekendMove, advance_schedules, bill_from_schedule, complete, counterpart,
-	counts_as_paid, pay, post_now, restart, skip, unpaid_dates,
+	ScheduleWrite, WeekendMove, advance_schedules, bill_dates, bill_from_schedule, complete,
+	counterpart, counts_as_paid, pay, post_now, restart, skip, unpaid_dates,
 };
 
 const CREATED: &str = "2025-12-28";
@@ -636,21 +636,24 @@ fn bill_view(budget: &BudgetData, n: usize) -> (Bill, String) {
 	)
 }
 
-fn payment_op(n: usize, step: usize, payee: &str, amount: i64, date: &str) -> String {
+fn payment_op(n: Option<usize>, step: usize, payee: &str, amount: i64, date: &str) -> String {
 	json!({"op": "addTransactions", "account": checking(), "transactions": [{"id": uuid(9, step), "date": date,
-		"amount": amount, "payee": payee, "schedule": schedule(n).as_str(), "cleared": false}]})
+		"amount": amount, "payee": payee, "schedule": n.map(|n| schedule(n).to_string()), "cleared": false}]})
 	.to_string()
 }
 
-fn ops_for_writes(plan: &SchedulePlan, n: usize) -> Vec<String> {
+fn ops_for_writes(budget: &BudgetData, plan: &SchedulePlan, n: usize) -> Vec<String> {
+	let id = schedule(n);
+	let next = budget.schedules[&id].next_date.unwrap();
 	plan.writes
 		.iter()
-		.map(|write| match write {
-			ScheduleWrite::NextDate { write: NextDateWrite::Local(_), .. } => {
-				json!({"op": "skipSchedule", "id": schedule(n).as_str()}).to_string()
+		.flat_map(|write| match write {
+			ScheduleWrite::NextDate { write: NextDateWrite::Local(moved), .. } => {
+				let steps = bill_dates(budget, &id, next, *moved).unwrap().len() - 1;
+				vec![json!({"op": "skipSchedule", "id": id.as_str()}).to_string(); steps]
 			}
 			ScheduleWrite::Complete(_) => {
-				json!({"op": "updateSchedule", "id": schedule(n).as_str(), "fields": {"completed": true}}).to_string()
+				vec![json!({"op": "updateSchedule", "id": id.as_str(), "fields": {"completed": true}}).to_string()]
 			}
 			other => panic!("a payment doesn't plan {other:?}"),
 		})
@@ -751,21 +754,28 @@ fn a_year_of_household_bills_matches_actual_step_by_step() {
 				let mapped = budget.payee_mapping.get(&PayeeId::new(&stored_payee)).map_or(stored_payee.clone(), |p| p.to_string());
 				let id = schedule(n);
 				let plan = pay(&book, &budget, &mut payees, &id, &PayRequest::in_full(waiting(&budget, &id, today), Money::from_minor(amount), day(paid_on)), day(today)).unwrap();
-				let payment = payment_op(n, lockstep.step, &mapped, amount, paid_on);
+				let payment = payment_op(Some(n), lockstep.step, &mapped, amount, paid_on);
 				let next = budget.schedules[&id].next_date.unwrap();
 				let veritas = counts_as_paid(&budget, &id, day(paid_on)).unwrap();
 				let actual = lockstep.actual_counts_as_paid(&payment, &id, next, day(paid_on), today);
 				if veritas != actual {
 					failures.push(format!("{label}: Veritas says the payment counts: {veritas}, Actual {actual}"));
 				}
-				let mut ops = vec![payment];
-				ops.extend(ops_for_writes(&plan, n));
+				let keeps_id = plan.posts[0].transaction.schedule.is_some();
+				let mut ops = vec![payment_op(keeps_id.then_some(n), lockstep.step, &mapped, amount, paid_on)];
+				ops.extend(ops_for_writes(&budget, &plan, n));
 				(plan, ops)
 			}
-			PostNow(n) => (
-				post_now(&book, &budget, &mut payees, &schedule(n), &PostRequest { occurrence: waiting(&budget, &schedule(n), today), showed: None, dated_today: false }, day(today)).unwrap(),
-				vec![json!({"op": "postSchedule", "id": schedule(n).as_str()}).to_string()],
-			),
+			PostNow(n) => {
+				let id = schedule(n);
+				let plan = post_now(&book, &budget, &mut payees, &id, &PostRequest { occurrence: waiting(&budget, &id, today), showed: None, dated_today: false }, day(today)).unwrap();
+				let mut ops = vec![json!({"op": "postSchedule", "id": id.as_str()}).to_string()];
+				let missed = unpaid_dates(&budget, &LinkedRows::new(&budget), &id, day(today), day(today)).unwrap();
+				if missed.iter().filter(|date| **date <= day(today)).count() > 1 {
+					ops.extend(ops_for_writes(&budget, &plan, n));
+				}
+				(plan, ops)
+			}
 			PostToday(n) => (
 				post_now(&book, &budget, &mut payees, &schedule(n), &PostRequest { occurrence: waiting(&budget, &schedule(n), today), showed: None, dated_today: true }, day(today)).unwrap(),
 				vec![json!({"op": "postSchedule", "id": schedule(n).as_str(), "today": true}).to_string()],
