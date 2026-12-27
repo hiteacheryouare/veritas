@@ -2,7 +2,7 @@
 
 Status: draft for D86 Phase 2, for the code in `veritas-providers`. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n), debt.md (DEBT-n) and valuations.md (VAL-n), and on `docs/adr/D86-import-export-providers.md` sections 2 and 3. Amounts are integers with 2 implied decimals in every currency (CLS-12.15). Examples use USD and made-up numbers unless they say yen. Nothing here divides, so nothing here rounds. A number that cannot be stored exactly is refused, never rounded.
 
-Built in this PR: IMP-1 to IMP-7, IMP-8.1 to IMP-8.3, the off-budget and loan warnings of IMP-8.4 (shown, not acknowledged), IMP-9, IMP-12 (Make transfer, decided as option A of IMP-D4 by Ryan) and EXP-1 to EXP-5. Not built: IMP-8.4's valued-account warning (needs VAL-1) and IMP-D1 (the reverse-sign switch). IMP-D1 is an open decision for Ryan. IMP-D2 and IMP-D3 are built as specified.
+Built in this PR: IMP-1 to IMP-7, IMP-8.1 to IMP-8.3, the off-budget and loan warnings of IMP-8.4 (shown, not acknowledged), IMP-9, IMP-12 (Make transfer, decided as option A of IMP-D4 by Ryan) and EXP-1 to EXP-5. Not built: IMP-8.4's valued-account warning (needs VAL-1), IMP-D1 (the reverse-sign switch) and EXP-6 (edits made in Actual, coming back). IMP-D1 is an open decision for Ryan. IMP-D2 and IMP-D3 are built as specified.
 
 Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and the Veritas JSON and plain CSV exports (EXP). Bank CSV, the column mapper, saved mappings and the app CSVs (Mint, Monarch, Copilot) are specified in csv-import.md (CSV-n, built in PR #192). YNAB import and the YNAB-compatible CSV and OFX exports are specified in ynab-import-export.md (YNAB-n, YEX-n, OEX-n, built in PRs #200 and #201). Investment statements and onboarding are out of scope and need their own sections.
 
@@ -154,6 +154,8 @@ The README defines columns. It does not interpret them. Allowed: "`amount`: sign
 - **EXP-E5 Date-limited export.** CHK rows: 01-05 +300000 (opening), 02-10 -4000, 03-12 -6000. Range 03-01 to 03-31: `balance_before` = 300000 - 4000 = **296000**, rows in range sum to -6000, `balance` = 296000 - 6000 = **290000**.
 
 ## EXP-6 Coming back from Actual: edits to Veritas-only facts (Fred, 2026-12-26)
+
+**Not built yet.** Nothing in the import applies these rules today: it is part 2 of the export work. Until then a goal's target and status and a tag's bucket come back as they were exported, whatever was changed in Actual. Value history is not covered here and already follows the file (valuations.md VAL-11.3 to VAL-11.6).
 
 When an Actual file comes back, Actual's own columns are what the person last saw. These rules cover the Veritas facts that an edit in Actual can contradict. They rule on the export audit (docs/export-audit.md, branch `ws/export-audit`, section 11).
 
