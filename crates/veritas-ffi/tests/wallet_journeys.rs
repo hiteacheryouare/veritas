@@ -625,6 +625,15 @@ fn credit_and_debit_cards_are_ordered_restyled_and_removed() {
 		!printed.contains("4821") && !printed.contains("Robin"),
 		"{printed}"
 	);
+	let pictured = CardLook {
+		picture: Some(vec![211, 212, 213]),
+		..look()
+	};
+	let printed = format!("{pictured:?}");
+	assert!(
+		printed.contains("has_picture: true") && !printed.contains("211"),
+		"{printed}"
+	);
 	home.run(face("one", CardKind::Debit, &checking));
 	home.run(face("two", CardKind::Debit, &checking));
 	home.run(face("three", CardKind::Credit, &blue));

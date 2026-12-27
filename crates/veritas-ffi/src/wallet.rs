@@ -194,12 +194,22 @@ fn card(card: core::CardView) -> WalletCard {
 }
 
 /// How a card looks. A picture replaces the design. The core cleans it and
-/// keeps only the image.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+/// keeps only the image. `Debug` never prints its bytes.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CardLook {
 	pub design: String,
 	pub colorway: u32,
 	pub picture: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for CardLook {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("CardLook")
+			.field("design", &self.design)
+			.field("colorway", &self.colorway)
+			.field("has_picture", &self.picture.is_some())
+			.finish()
+	}
 }
 
 /// Where a gift or transit card's budget waits (GC-2.1).

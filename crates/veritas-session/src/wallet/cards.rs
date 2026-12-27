@@ -21,12 +21,22 @@ use crate::transactions::alive;
 use crate::writes::{applied, rows as writes_rows};
 
 /// How a card looks. A picture replaces the design and is cleaned before it is
-/// stored.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// stored. `Debug` never prints a picture's bytes.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct CardLook {
 	pub design: String,
 	pub colorway: u32,
 	pub picture: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for CardLook {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("CardLook")
+			.field("design", &self.design)
+			.field("colorway", &self.colorway)
+			.field("has_picture", &self.picture.is_some())
+			.finish()
+	}
 }
 
 /// What a credit or debit card keeps of the real one. `Debug` never prints it.
