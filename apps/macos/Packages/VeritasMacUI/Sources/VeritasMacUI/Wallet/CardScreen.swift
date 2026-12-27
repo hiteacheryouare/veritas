@@ -83,6 +83,12 @@ struct CardScreen: View {
 				Motion.perform(.settle) { isNoticed = true }
 			}
 		}
+		.onChange(of: workspace.cardRequest, initial: true) { _, request in
+			guard case .money(let id, let action) = request, let shown = card.card, shown.id == id else { return }
+			workspace.cardRequest = nil
+			form = .money(shown, action)
+		}
+		.focusedSceneValue(\.cardMoney, CardMoneyActions(card.card, in: wallet) { form = .money($0, $1) })
 		.onDisappear { if let id = card.card?.id { workspace.cardSecrets.hide(cardID: id) } }
 		.containerIdentifier("screen.card")
 		.accessibilityLabel(name)

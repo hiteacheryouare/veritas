@@ -12,6 +12,7 @@ public enum WalletWords {
 	public static let owedOnCreditCards = "Owed on credit cards"
 	public static let explainer = "What's on a gift card is money you already have, so an envelope can hold its budget until you spend the card."
 	public static let addCard = "Add Card"
+	public static let addCardMenu = "Add Card…"
 	public static let usedUp = "Used Up"
 	public static let showUsedUp = "Show Used Up"
 	public static let changePassword = "Change Card Password…"
@@ -94,6 +95,10 @@ public enum WalletWords {
 	public static let deleteCard = "Delete Card…"
 	public static func removed(_ name: String) -> String { "Removed \(name)" }
 	public static func broughtBack(_ name: String) -> String { "Brought back \(name)" }
+	static func broughtBack(count: Int) -> String { "Brought back \(count) cards" }
+	/// A change to an account took its card with it (WAL-1.3b).
+	static func leftTheWallet(_ name: String) -> String { "Removed \(name) from the Wallet" }
+	static func leftTheWallet(count: Int) -> String { "Removed \(count) cards from the Wallet" }
 
 	// MARK: Putting a card away
 

@@ -118,6 +118,10 @@ public final class WorkspaceModel {
 	/// The Wallet's cards, read with every change.
 	public let cards = CardShelf()
 	public let cardSecrets = CardSecrets()
+	/// What a step did to cards beyond what was asked of it.
+	public private(set) var cardNews: CardNews?
+	/// A card form asked for from outside the Wallet, once.
+	public var cardRequest: CardRequest?
 	public private(set) var readOnly: ReadOnlyKind? {
 		didSet {
 			guard (oldValue == nil) != (readOnly == nil), let bridge else { return }
@@ -426,7 +430,7 @@ public final class WorkspaceModel {
 	}
 
 	public var paletteIndex: PaletteIndex {
-		PaletteIndex(accounts: overview?.accounts ?? [], cards: cards.cards, format: format)
+		PaletteIndex(accounts: overview?.accounts ?? [], cards: cards.cards, format: format, canEdit: readOnly == nil)
 	}
 
 	public var canToggleDense: Bool {
@@ -1644,6 +1648,7 @@ public final class WorkspaceModel {
 			showOwnCommit(since: before)
 			stepCount += 1
 			await refresh()
+			await noteCards(in: session)
 			return result
 		} catch {
 			present(error, saved: savedNothing(since: before))
@@ -1662,6 +1667,7 @@ public final class WorkspaceModel {
 			showOwnCommit(since: before)
 			stepCount += 1
 			await refresh()
+			await noteCards(in: session)
 			return result
 		} catch {
 			if case .inline(let message) = ErrorPresentation(error) {
@@ -1749,12 +1755,20 @@ public final class WorkspaceModel {
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			cards.noteUsedUp(from: holding)
+			await noteCards(in: session)
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
 			present(error, saved: savedNothing(since: before), retry: ifStillOpen(session, at: document) { [weak self] in await self?.perform(command) })
 			return false
 		}
+	}
+
+	/// A card that came back or left with a change to something else says so, on the change's own toast.
+	private func noteCards(in session: any BudgetSession) async {
+		let step = stepCount
+		guard let effects = try? await session.cardEffects(), step == stepCount, let message = cards.news(of: effects, accounts: overview?.accounts ?? []) else { return }
+		cardNews = CardNews(step: step, message: message)
 	}
 
 	private func askAboutValuesBelowZero(after command: Command) async {
@@ -1874,6 +1888,7 @@ public final class WorkspaceModel {
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			cards.noteUsedUp(from: holding)
+			await noteCards(in: session)
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
@@ -2000,6 +2015,7 @@ public final class WorkspaceModel {
 				recorded(stepCount)
 			}
 			await refresh()
+			if wrote(result) { await noteCards(in: session) }
 			return result
 		} catch {
 			if case .inline(let message) = ErrorPresentation(error) {
@@ -2085,6 +2101,8 @@ public final class WorkspaceModel {
 		identities = .empty
 		cards.clear()
 		cardSecrets.clear()
+		cardRequest = nil
+		cardNews = nil
 		tagDirectory = .empty
 		integrityReport = nil
 		sheet = nil
@@ -2396,6 +2414,9 @@ public final class WorkspaceModel {
 		case .newBill: startNewBill(.bill)
 		case .newPaycheck: startNewBill(.paycheck)
 		case .newScheduledTransaction: startNewBill(.scheduled)
+		case .addCard:
+			go(to: .screen(.wallet))
+			if readOnly == nil { cardRequest = .add }
 		case .connectAIApp:
 			openMagicMoney(.connection)
 		case .copySnapshot:
@@ -2472,6 +2493,9 @@ public final class WorkspaceModel {
 		case .go(.screen(let screen)): open(section: screen)
 		case .go(let destination): go(to: destination)
 		case .card(let id): openCard(id)
+		case .cardAction(let id, let action):
+			openCard(id)
+			cardRequest = .money(cardID: id, action)
 		case .perform(let command): perform(command)
 		}
 	}

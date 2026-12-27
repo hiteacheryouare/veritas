@@ -1351,7 +1351,7 @@ A card isn't always an account, and the page doesn't make anyone learn that. Eac
 - **Click or Return** opens it. **Right-click, ⋯ or ⌃Return** opens its menu. The two menus are the same.
 - **Drag** reorders within its kind. The grid makes room with `settle`. A card can't be dropped on another kind. ⌥⌘← and ⌥⌘→ move the focused card, and the menu has [Move Left] and [Move Right].
 - **Arrows** move the focus ring by position, across sections and into an open Used Up lane. The whole grid is one Tab stop.
-- ⌘K finds every card by name and by its kind, and lists the card's main action under it.
+- ⌘K finds every card by name and by its kind, and lists the card's main action under it, with the card's name at the end of the row. [Add Card] is there too.
 
 The menu, by kind. A line is a separator.
 
@@ -1450,7 +1450,7 @@ One line under Account says both cards will show the same figure, when the accou
 
 ### Money dialogs
 
-The first four name the card in their first row and end in a sentence that says what will be written and what budget moves, in the core's figures. It updates a quarter of a second after the typing stops, and an older answer never replaces a newer one. With no budget to move, it leaves that part out. When the save would be refused, the reason is there in its place before Save is pressed. When the save leaves To Budget below 0, a `warning.ink` line under it says by how much (GC-2.2).
+The first four name the card in their first row and end in a sentence that says what will be written and what budget moves, in the core's figures. It updates a quarter of a second after the typing stops, and an older answer never replaces a newer one. The old sentence stays for that moment so the dialog doesn't jump, with two exceptions: "They match" goes with the first key, and an amount that can't be read or is refused takes the sentence and the rest row with it. With no budget to move, it leaves that part out. When the save would be refused, the reason is there in its place before Save is pressed. When the save leaves To Budget below 0, a `warning.ink` line under it says by how much (GC-2.2).
 
 - **[Record a Purchase…]**, `medium`. The transaction editor with the account fixed: payee, amount, envelope, date, notes. A ride is the same dialog, and starts in the card's envelope. **Bigger than the balance** (GC-4.5): when the card pays some of it, a row [Pay the other 5.60 with] appears with an account picker, starting on None. When it can't pay any, a line in `warning.ink` says how much it is short in the row's place. Saving writes two rows and one undo.
 - **[Add Money…]** and **[Reload…]** on a tracked card, `small`: amount, where it came from, its rows as above, date. Both start on the last account that put money on the card. Reload starts on [I bought it], and Add Money starts on no answer, because guessing between a gift and money of your own would change what counts as income.
@@ -1484,7 +1484,7 @@ When the person's own action brings a gift card to exactly 0 across all its rows
 - Once per time it reaches zero. Never for an import, a sync, a bill Veritas posted, an undo or a delete, never when a card is opened already at 0, never for a transit card. No confetti, no figure, no sound.
 - The notice stays until × or Put Away, and comes back only if the card reaches zero again. Closing it leaves the card open at 0, which is fine.
 - **Putting it away** from the Wallet moves the face into Used Up with `settle` as the count goes up. From its register, it goes back to the Wallet first. The undo toast is there for 6 seconds.
-- **Coming back:** a refund on a put-away card brings it back in the same step, and the toast or the import review says so (GC-7.5).
+- **Coming back:** a refund on a put-away card brings it back in the same step, and the toast or the import review says so (GC-7.5). It takes the place of the change's own toast. A change to an account that takes its credit or debit card out of the Wallet says that the same way, and Undo puts both back.
 - A picture someone added has no other form. It rises 2 pt and settles, and the notice comes as usual.
 
 ### Holding the lamp
@@ -1512,7 +1512,7 @@ Press and hold the art on a card's own page and you are holding the lamp over it
 - **VoiceOver:** the page is the summary's figures, then a group per kind with its count. The Used Up lane says expanded or collapsed. Reaching zero announces the notice and nothing about the lamp. The art's lamp actions are in Holding the lamp.
 - **Increase Contrast:** face edges in `edge-control`, the strip's text unchanged (14.58:1 at worst). **Reduce Transparency:** nothing on this page is glass but the toolbar. **Reduce Motion:** `motion.md`.
 - **Dynamic colors:** nothing on a face uses the accent. Focus, the primary and links do, as everywhere.
-- **Menu bar:** Transactions gains [Add Card…], [Record a Purchase…], [Reload…] and [Update Balance…], enabled with a card open or focused.
+- **Menu bar:** Transactions gains [Add Card…], [Record a Purchase…], [Reload…] and [Update Balance…]. The last three work on the card that is open or picked in the Wallet, and read as that card's own menu does: a gift card has [Add Money…] and a transit card [Record a Ride…].
 
 ### What was measured
 

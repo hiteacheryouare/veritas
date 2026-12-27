@@ -16,6 +16,25 @@ struct WalletCardActions {
 	var remove: (WalletCard) -> Void = { _ in }
 }
 
+/// The open or picked card's money dialogs, published for the window so the Transactions menu reaches them.
+@MainActor
+struct CardMoneyActions {
+	let kind: CardKind
+	let available: Set<CardMoneyModel.Action>
+	let open: (CardMoneyModel.Action) -> Void
+
+	init?(_ card: WalletCard?, in wallet: WalletModel, open: @escaping (WalletCard, CardMoneyModel.Action) -> Void) {
+		guard let card, !wallet.isReadOnly else { return nil }
+		kind = card.kind
+		available = card.moneyActions
+		self.open = { open(card, $0) }
+	}
+}
+
+extension FocusedValues {
+	@Entry var cardMoney: CardMoneyActions?
+}
+
 /// A card's ⋯ and right-click menu, which are the same (design/layouts.md §22, Working with a card).
 struct WalletCardMenu: View {
 	let card: WalletCard

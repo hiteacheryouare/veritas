@@ -174,19 +174,20 @@ struct WalletScreenshotTests {
 			purchase.payee.type("Corner Coffee")
 			purchase.amount.type("6.10")
 			purchase.categoryID = Self.diningOut
-			try await drawAsked(purchase, named: "money-purchase")
+			try await drawAsked(purchase, says: "6.10", named: "money-purchase")
 			let short = try await money(.spend, on: coffee, in: workspace)
 			short.payee.type("Corner Coffee")
 			short.amount.type("10.60")
 			short.categoryID = Self.diningOut
-			try await drawAsked(short, named: "money-purchase-short")
+			try await drawAsked(short, says: "10.60", named: "money-purchase-short")
 			short.restAccountID = Self.checking
-			try await drawAsked(short, named: "money-purchase-split")
+			try await drawAsked(short, says: "5.00", "5.60", "Checking", named: "money-purchase-split")
 			short.amount.type("-4")
 			try await drawAsked(short, named: "money-purchase-refused")
+			#expect(short.sentence?.refusal != nil && short.sentence?.text == nil && !short.offersRest)
 			let ride = try await money(.spend, on: metro, in: workspace)
 			ride.amount.type("2.75")
-			try await drawAsked(ride, named: "money-ride")
+			try await drawAsked(ride, says: "2.75", named: "money-ride")
 
 			try drawMoney(try await money(.load, on: coffee, in: workspace), named: "money-add-empty")
 			let bought = try await money(.load, on: coffee, in: workspace)
@@ -196,22 +197,22 @@ struct WalletScreenshotTests {
 			bought.source.fee.type("3.95")
 			bought.source.feeEnvelopeID = Self.diningOut
 			bought.source.chosenBudget = BudgetPlace(categoryId: nil)
-			try await drawAsked(bought, named: "money-add-bought-below-zero")
+			try await drawAsked(bought, says: "3.95", "Checking", named: "money-add-bought-below-zero")
 			let reload = try await money(.load, on: metro, in: workspace)
 			reload.amount.type("20")
 			reload.source.paidFromID = Self.checking
-			try await drawAsked(reload, named: "money-reload")
+			try await drawAsked(reload, says: "20.00", "Checking", named: "money-reload")
 			let counted = try await money(.load, on: ferry, in: workspace)
 			counted.amount.type("20")
 			counted.source.paidFromID = Self.checking
-			try await drawAsked(counted, named: "money-reload-counted")
+			try await drawAsked(counted, says: "20.00", "Checking", named: "money-reload-counted")
 
 			let update = try await money(.updateBalance, on: long, in: workspace)
 			try drawMoney(update, named: "money-update-matches")
 			update.amount.type("43.90")
-			try await drawAsked(update, named: "money-update")
+			try await drawAsked(update, says: "6.10", named: "money-update")
 			update.amount.type("60")
-			try await drawAsked(update, named: "money-update-more")
+			try await drawAsked(update, says: "10.00", named: "money-update-more")
 			let asks = try await money(.updateBalance, on: loose, in: workspace)
 			asks.amount.type("70")
 			try await drawAsked(asks, named: "money-update-asks")
@@ -291,8 +292,13 @@ struct WalletScreenshotTests {
 		return model
 	}
 
-	private func drawAsked(_ model: CardMoneyModel, named name: String) async throws {
+	/// A dialog drawn before is still on, and asks for itself, so its answer can be the one that counts.
+	private func drawAsked(_ model: CardMoneyModel, says expected: String..., named name: String) async throws {
 		await model.refreshPreview()
+		for _ in 0..<500 where !model.isAnswered { try await Task.sleep(for: .milliseconds(10)) }
+		try #require(model.isAnswered, "\(name) has no answer for what it says now")
+		let said = model.sentence?.text ?? model.sentence?.refusal ?? ""
+		for part in expected { #expect(said.contains(part), "\(name) says \(said)") }
 		try drawMoney(model, named: name)
 	}
 

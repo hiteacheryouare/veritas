@@ -49,7 +49,12 @@ public final class CardMoneyModel: Identifiable {
 	public private(set) var envelopes: [EnvelopeGroup] = []
 	public private(set) var incomeEnvelopes: [EnvelopeGroup] = []
 	public private(set) var payingAccounts: [AccountDetail] = []
-	public private(set) var sentence: CardSentence?
+	/// The last answer. It can stay through the pause after a change, but "They match" goes with the first key.
+	public var sentence: CardSentence? { answer?.text == WalletFormWords.balanceMatches && !isAnswered ? nil : answer }
+	private var answer: CardSentence?
+	private var answeredKey: PreviewKey?
+	/// Whether the core has answered for what the dialog says now.
+	public var isAnswered: Bool { answeredKey == previewKey }
 	public private(set) var problem: String?
 	public private(set) var failure: LoadFailure?
 	public private(set) var isSaving = false
@@ -172,16 +177,19 @@ public final class CardMoneyModel: Identifiable {
 		guard isLoaded, !isSaving, !isSaved else { return }
 		generation += 1
 		let generation = generation
+		let key = previewKey
 		problem = nil
+		let typed = await amount.peek()
+		let fee = source.kind == .bought && source.hasFee ? await source.fee.peek() : 0
+		guard generation == self.generation else { return }
 		if action == .updateBalance {
-			let says = await amount.peek()
-			guard generation == self.generation else { return }
-			difference = says.map { $0 - balance }
+			difference = typed.map { $0 - balance }
 			if difference == 0 {
-				sentence = CardSentence(text: WalletFormWords.balanceMatches)
+				answer(CardSentence(text: WalletFormWords.balanceMatches), for: key)
 				return
 			}
 		}
+		if (typed ?? -1) < 0 || (fee ?? -1) < 0 || (typed == 0 && action != .updateBalance) { forget() }
 		if (try? await Task.sleep(for: pause)) == nil { return }
 		guard generation == self.generation else { return }
 		await refreshParts(generation)
@@ -189,18 +197,30 @@ public final class CardMoneyModel: Identifiable {
 		let command = await command(.typed)
 		guard generation == self.generation else { return }
 		guard let command else {
-			sentence = nil
+			answer(nil, for: key)
 			return
 		}
 		let today = WorkspaceModel.today()
-		let answer = await workspace.attempt { try await $0.cardPreview(command, today: today) }
+		let planned = await workspace.attempt { try await $0.cardPreview(command, today: today) }
 		guard generation == self.generation, !isSaving, !isSaved else { return }
-		switch answer {
-		case .success(let preview): sentence = CardSentence(text: text(for: command, preview), warning: warning(preview))
+		switch planned {
+		case .success(let preview): answer(CardSentence(text: text(for: command, preview), warning: warning(preview)), for: key)
 		case .failure(let error):
-			if case .inline(let message) = ErrorPresentation(error) { sentence = CardSentence(refusal: message) } else { sentence = nil }
-		case nil: sentence = nil
+			if case .inline(let message) = ErrorPresentation(error) { answer(CardSentence(refusal: message), for: key) } else { answer(nil, for: key) }
+		case nil: answer(nil, for: key)
 		}
+	}
+
+	private func answer(_ sentence: CardSentence?, for key: PreviewKey) {
+		answer = sentence
+		answeredKey = key
+	}
+
+	/// An amount that can't be read, or is refused, takes everything said about the last one with it.
+	private func forget() {
+		answer = nil
+		shortBy = 0
+		offersRest = false
 	}
 
 	/// How much the card is short, or where a load's budget would come from.

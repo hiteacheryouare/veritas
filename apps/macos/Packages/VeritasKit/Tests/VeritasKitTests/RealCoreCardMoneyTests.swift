@@ -208,6 +208,46 @@ struct RealCoreCardMoneyTests {
 		}
 	}
 
+	@Test func nothingFalseIsLeftWhileSomeoneTypes() async throws {
+		try await with { budget in
+			let card = try await gift(500, in: budget)
+			let update = CardMoneyModel(workspace: budget.workspace, card: card, action: .updateBalance, pause: .seconds(600))
+			await update.load()
+			#expect(update.isAnswered && update.sentence?.text == WalletFormWords.balanceMatches)
+			update.amount.type("4.39")
+			#expect(!update.isAnswered && update.sentence == nil, "it goes with the first key, before anything is asked")
+
+			let short = await dialog(.spend, card, in: budget)
+			short.categoryID = AllFeatures.diningOut
+			for refused in ["-4", "", "4+"] {
+				short.amount.type("10.60")
+				await short.refreshPreview()
+				#expect(short.isAnswered && short.sentence?.text != nil && short.offersRest)
+				short.amount.type(refused)
+				#expect(!short.isAnswered)
+				await short.refreshPreview()
+				#expect(short.isAnswered && short.sentence?.text == nil && !short.offersRest && short.shortText == nil, "\(refused)")
+			}
+		}
+	}
+
+	@Test func aRefusedAmountDropsWhatWasSaidBeforeThePause() async throws {
+		try await with { budget in
+			let card = try await gift(500, in: budget)
+			let model = CardMoneyModel(workspace: budget.workspace, card: card, action: .spend, pause: .milliseconds(1_500))
+			await model.load()
+			model.amount.type("10.60")
+			await model.refreshPreview()
+			#expect(model.sentence?.text != nil && model.offersRest)
+			model.amount.type("-4")
+			let asking = Task { await model.refreshPreview() }
+			for _ in 0..<100 where model.offersRest { try await Task.sleep(for: .milliseconds(5)) }
+			#expect(model.sentence == nil && !model.offersRest && !model.isAnswered, "both are gone while the core hasn't been asked")
+			await asking.value
+			#expect(model.sentence?.refusal != nil && model.isAnswered)
+		}
+	}
+
 	@Test func updateBalanceOpensOnWhatVeritasHasAndRecordsTheDifference() async throws {
 		try await with { budget in
 			let card = try await gift(2_450, in: budget)

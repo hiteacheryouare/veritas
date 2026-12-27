@@ -100,6 +100,9 @@ struct WorkspaceView: View {
 			.onChange(of: model.stepCount) { _, step in
 				toasts?.clear(unlessTagged: step)
 			}
+			.onChange(of: model.cardNews) { _, news in
+				if let news { toasts?.offerUndo(news.message, in: model, step: news.step) }
+			}
 			.navigationTitle(model.title(of: model.destination))
 			.environment(\.identities, model.identities)
 			.environment(\.tagDirectory, model.tagDirectory)

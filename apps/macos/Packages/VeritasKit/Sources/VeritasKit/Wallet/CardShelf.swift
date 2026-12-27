@@ -107,6 +107,17 @@ public final class CardShelf {
 		justUsedUp.formUnion(cards.filter { $0.offerPutAway && holding.contains($0.id) }.map(\.id))
 	}
 
+	func news(of effects: CardEffects, accounts: [SidebarAccount]) -> String? {
+		if let face = effects.removedFaces.first {
+			let name = face.name ?? accounts.first { $0.id == face.accountId }?.name
+			guard effects.removedFaces.count == 1, let name else { return WalletWords.leftTheWallet(count: effects.removedFaces.count) }
+			return WalletWords.leftTheWallet(name)
+		}
+		guard let back = effects.broughtBack.first else { return nil }
+		guard effects.broughtBack.count == 1, let card = card(forAccount: back) else { return WalletWords.broughtBack(count: effects.broughtBack.count) }
+		return WalletWords.broughtBack(card.name)
+	}
+
 	public func closeUsedUpNotice(_ id: String) {
 		justUsedUp.remove(id)
 	}

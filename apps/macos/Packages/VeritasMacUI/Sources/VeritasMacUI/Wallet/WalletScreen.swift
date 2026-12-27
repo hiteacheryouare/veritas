@@ -89,6 +89,19 @@ struct WalletScreen: View {
 			workspace.pendingCardID = nil
 			wallet.selection = card
 		}
+		.onChange(of: workspace.cardRequest, initial: true) { _, request in
+			switch request {
+			case .add:
+				form = .add(.gift)
+			case .money(let id, let action):
+				// A card with a page of its own opens the dialog there.
+				guard let card = workspace.cards.card(id), wallet.destination(of: card) == nil else { return }
+				form = .money(card, action)
+			case nil: return
+			}
+			workspace.cardRequest = nil
+		}
+		.focusedSceneValue(\.cardMoney, CardMoneyActions(wallet.selectedCard, in: wallet) { form = .money($0, $1) })
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
 		.containerIdentifier("screen.wallet")
 	}

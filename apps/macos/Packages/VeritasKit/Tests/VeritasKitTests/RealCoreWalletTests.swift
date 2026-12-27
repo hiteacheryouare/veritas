@@ -259,8 +259,55 @@ struct RealCoreWalletTests {
 			let id = try await addGiftCard("Corner Coffee", holding: 500, to: budget)
 			let index = PaletteIndex(accounts: budget.workspace.overview?.accounts ?? [], cards: budget.workspace.cards.cards, format: MoneyFormat())
 			let account = try #require(budget.workspace.cards.card(id)?.account?.id)
-			#expect(index.results(for: "corner").map(\.target) == [.go(.account(id: account))], "a card named as its account is listed once")
+			#expect(index.results(for: "corner").map(\.target) == [.go(.account(id: account)), .cardAction(id: id, .spend)], "a card named as its account is listed once, with what it does most under it")
+			#expect(index.results(for: "record a").map(\.detail) == ["Corner Coffee"])
+			let readOnly = PaletteIndex(accounts: budget.workspace.overview?.accounts ?? [], cards: budget.workspace.cards.cards, format: MoneyFormat(), canEdit: false)
+			#expect(readOnly.results(for: "corner").map(\.target) == [.go(.account(id: account))])
 			#expect(index.results(for: "gift").contains { $0.target == .go(.account(id: account)) })
+
+			let action = try #require(index.results(for: "record a").first)
+			budget.workspace.activate(action)
+			#expect(budget.workspace.destination == .account(id: account))
+			#expect(budget.workspace.cardRequest == .money(cardID: id, .spend))
+		}
+	}
+
+	@Test func aRefundOnAPutAwayCardSaysItBroughtTheCardBack() async throws {
+		try await with { budget, wallet in
+			let id = try await addGiftCard("Corner Coffee", holding: 610, to: budget)
+			_ = try await buy(610, on: id, in: budget)
+			#expect(budget.workspace.cardNews == nil)
+			try #require(await wallet.putAway(try #require(budget.workspace.cards.card(id))))
+			#expect(budget.workspace.cardNews == nil)
+			let account = try #require(budget.workspace.cards.card(id)?.account?.id)
+			#expect(budget.workspace.paletteIndex.results(for: "record a").isEmpty, "a put-away card has nothing to record")
+
+			let refund = TransactionDraft(
+				id: UUID().uuidString.lowercased(), accountId: account, date: "2026-11-12", amount: 610, payeeId: nil, payeeName: "Corner Coffee",
+				categoryId: AllFeatures.diningOut, notes: nil, cleared: false, splits: []
+			)
+			try #require(await budget.workspace.perform(.addTransaction(transaction: refund)), "\(String(describing: budget.workspace.alert))")
+			#expect(budget.workspace.cards.card(id)?.putAway == nil)
+			#expect(budget.workspace.cardNews == CardNews(step: budget.workspace.stepCount, message: "Brought back Corner Coffee"))
+		}
+	}
+
+	@Test func anAccountMovedOffBudgetSaysItsCardLeftAndUndoBringsItBack() async throws {
+		try await with { budget, _ in
+			let visa = try await addCreditCard(to: budget)
+			let account = try #require(visa.account?.id)
+			let look = CardLook(design: "harbor", colorway: 0, picture: nil)
+			let face = NewCard.face(kind: .credit, name: "Night Visa", accountId: account, print: CardPrint(lastFour: nil, nameOnCard: nil))
+			try #require(await budget.workspace.perform(.wallet(command: .addCard(cardId: "night", look: look, expiry: nil, card: face), today: Self.today)), "\(String(describing: budget.workspace.alert))")
+
+			try #require(await budget.workspace.perform(.setAccountOffBudget(accountId: account, offBudget: true)))
+			#expect(budget.workspace.cards.card("night") == nil)
+			let news = try #require(budget.workspace.cardNews)
+			#expect(news.step == budget.workspace.stepCount && news.message.hasPrefix("Removed ") && news.message.hasSuffix(" from the Wallet"), "\(news.message)")
+
+			await budget.workspace.undo()
+			#expect(budget.workspace.cards.card("night") != nil)
+			#expect(budget.workspace.cardNews?.step != budget.workspace.stepCount)
 		}
 	}
 }

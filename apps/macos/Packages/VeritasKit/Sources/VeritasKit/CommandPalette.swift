@@ -4,6 +4,7 @@ import VeritasCore
 public enum PaletteCommand: String, CaseIterable, Sendable {
 	case addTransaction
 	case moveMoney
+	case addCard
 	case newBill
 	case newPaycheck
 	case newScheduledTransaction
@@ -29,6 +30,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		switch self {
 		case .addTransaction: "Add Transaction"
 		case .moveMoney: "Move Money"
+		case .addCard: WalletWords.addCard
 		case .newBill: "New Bill"
 		case .newPaycheck: "New Paycheck"
 		case .newScheduledTransaction: "New Scheduled Transaction"
@@ -57,6 +59,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 	public var keywords: [String] {
 		switch self {
 		case .moveMoney: ["Transfer"]
+		case .addCard: [CardKind.gift, .transit, .credit, .debit].map(WalletWords.kind)
 		case .newPaycheck: ["New Income"]
 		case .newScheduledTransaction: ["Schedule a Payment", "One-Time Payment"]
 		case .connectAIApp: ["MCP"]
@@ -92,6 +95,7 @@ public struct PaletteItem: Hashable, Identifiable, Sendable {
 	public enum Target: Hashable, Sendable {
 		case go(Destination)
 		case card(id: String)
+		case cardAction(id: String, CardMoneyModel.Action)
 		case perform(PaletteCommand)
 	}
 
@@ -99,6 +103,8 @@ public struct PaletteItem: Hashable, Identifiable, Sendable {
 	public let detail: String?
 	public let target: Target
 	public var keywords: [String] = []
+	/// The title it's listed under, which finds it as well as its own.
+	var under: String?
 
 	public var id: Target { target }
 }
@@ -107,7 +113,7 @@ public struct PaletteItem: Hashable, Identifiable, Sendable {
 public struct PaletteIndex: Sendable {
 	public let items: [PaletteItem]
 
-	public init(accounts: [SidebarAccount], cards: [WalletCard] = [], format: MoneyFormat) {
+	public init(accounts: [SidebarAccount], cards: [WalletCard] = [], format: MoneyFormat, canEdit: Bool = true) {
 		let commands = PaletteCommand.allCases.map {
 			PaletteItem(title: $0.title, detail: $0 == .addTransaction ? "⌘N" : nil, target: .perform($0), keywords: $0.keywords)
 		}
@@ -124,14 +130,20 @@ public struct PaletteIndex: Sendable {
 		let (own, shared) = cards.reduce(into: (own: [WalletCard](), shared: [WalletCard]())) { split, card in
 			if let account = card.account, named[account.id] == card.name { split.shared.append(card) } else { split.own.append(card) }
 		}
-		let accountItems = accounts.map { account in
-			PaletteItem(
-				title: account.name, detail: format.amount(account.balance), target: .go(.account(id: account.id)),
-				keywords: shared.filter { $0.account?.id == account.id }.map { WalletWords.kind($0.kind) }
-			)
+		func withAction(_ item: PaletteItem, _ card: WalletCard?) -> [PaletteItem] {
+			guard canEdit, let card, let action = card.mainAction else { return [item] }
+			let title = action.menuTitle(for: card.kind).replacing("…", with: "")
+			return [item, PaletteItem(title: title, detail: card.name, target: .cardAction(id: card.id, action), keywords: item.keywords, under: item.title)]
 		}
-		let cardItems = own.map {
-			PaletteItem(title: $0.name, detail: WalletWords.kindTitle($0.kind), target: .card(id: $0.id), keywords: [WalletWords.kind($0.kind)])
+		let accountItems = accounts.flatMap { account in
+			let faces = shared.filter { $0.account?.id == account.id }
+			return withAction(PaletteItem(
+				title: account.name, detail: format.amount(account.balance), target: .go(.account(id: account.id)),
+				keywords: faces.map { WalletWords.kind($0.kind) }
+			), faces.first)
+		}
+		let cardItems = own.flatMap {
+			withAction(PaletteItem(title: $0.name, detail: WalletWords.kindTitle($0.kind), target: .card(id: $0.id), keywords: [WalletWords.kind($0.kind)]), $0)
 		}
 		items = everyday + screens + registers + accountItems + cardItems + budgetFile
 	}
@@ -149,12 +161,16 @@ public struct PaletteIndex: Sendable {
 	}
 
 	private static func rank(of needle: String, in item: PaletteItem) -> Int? {
-		let haystack = fold(item.title)
+		[item.title, item.under].compactMap(\.self).compactMap { rank(of: needle, titled: $0, keywords: item.keywords) }.min()
+	}
+
+	private static func rank(of needle: String, titled title: String, keywords: [String]) -> Int? {
+		let haystack = fold(title)
 		if haystack.hasPrefix(needle) { return 0 }
 		if words(haystack).contains(where: { $0.hasPrefix(needle) }) { return 1 }
 		if haystack.contains(needle) { return 2 }
 		if everyWordStartsAWord(of: needle, in: haystack) { return 3 }
-		if item.keywords.contains(where: { everyWordStartsAWord(of: needle, in: fold($0)) }) { return 4 }
+		if keywords.contains(where: { everyWordStartsAWord(of: needle, in: fold($0)) }) { return 4 }
 		return nil
 	}
 
