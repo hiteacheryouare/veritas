@@ -8,6 +8,8 @@ public struct Shadow: Sendable {
 	public let y: CGFloat
 
 	public static let card = Shadow(color: .shadowSoft, radius: 6, y: 2)
+	/// A card that has risen under the pointer.
+	public static let raisedCard = Shadow(color: .shadowSoft, radius: 12, y: 5)
 	public static let dialog = Shadow(color: .shadow, radius: 32, y: 12)
 }
 

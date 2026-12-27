@@ -1,0 +1,236 @@
+import SwiftUI
+
+/// The words and figure on a card's strip, ready to show.
+public struct CardStrip: Equatable, Sendable {
+	public let name: String
+	public let caption: String?
+	/// The caption is about the card's date: a clock, in the warning ink.
+	public let captionWarns: Bool
+	public let figure: String?
+	/// The word under the figure, "left" or "owed".
+	public let figureWord: String?
+
+	public init(name: String, caption: String? = nil, captionWarns: Bool = false, figure: String? = nil, figureWord: String? = nil) {
+		self.name = name
+		self.caption = caption
+		self.captionWarns = captionWarns
+		self.figure = figure
+		self.figureWord = figureWord
+	}
+}
+
+/// A real card's outline: its corner grows with its width.
+public struct CardOutline: InsettableShape {
+	private var inset: CGFloat = 0
+
+	public init() {}
+
+	public func path(in rect: CGRect) -> Path {
+		let corner = max(rect.width * CardPen.corner / CardPen.size.width - inset, 0)
+		return Path(roundedRect: rect.insetBy(dx: inset, dy: inset), cornerRadius: corner)
+	}
+
+	public func inset(by amount: CGFloat) -> CardOutline {
+		var outline = self
+		outline.inset += amount
+		return outline
+	}
+}
+
+/// One card from a person's wallet (design/components.md, Card face): art, and a solid strip along
+/// the bottom with the words and the figure. As wide as the space it is given, in a real card's shape.
+public struct CardFace: View {
+	/// `.art` is the whole card with nothing on it, for a place with the name and figure beside it.
+	public enum Strip: Equatable, Sendable {
+		case art
+		case shown(CardStrip)
+		/// Its colors with no words yet.
+		case loading
+	}
+
+	let art: CardArt
+	let strip: Strip
+	let isPutAway: Bool
+	let isRaised: Bool
+	@Environment(\.colorScheme) private var scheme
+	@Environment(\.colorSchemeContrast) private var contrast
+
+	public init(_ art: CardArt, strip: Strip, isPutAway: Bool = false, isRaised: Bool = false) {
+		self.art = art
+		self.strip = strip
+		self.isRaised = isRaised
+		self.isPutAway = isPutAway
+	}
+
+	public static let shape = CardPen.size.width / CardPen.size.height
+
+	private var tints: CardTints? { art.tints(isDark: scheme == .dark) }
+
+	public var body: some View {
+		let outline = CardOutline()
+		Color.clear
+			.aspectRatio(Self.shape, contentMode: .fit)
+			.overlay {
+				// The art stops where the strip starts, so none of it shows at the strip's rounded corners.
+				CardArtView(art: art)
+					.saturation(isPutAway ? 0.35 : 1)
+					.mask(alignment: .top) {
+						Rectangle().padding(.bottom, strip == .art ? 0 : Size.cardStrip)
+					}
+			}
+			.overlay(alignment: .bottom) { stripView }
+			.clipShape(outline)
+			.overlay { outline.strokeBorder(contrast == .increased ? Color.edgeControl : Color.edgeGrouped) }
+			.background { outline.fill(Color.surfaceGrouped).shadow(isRaised ? .raisedCard : .card) }
+	}
+
+	@ViewBuilder private var stripView: some View {
+		switch strip {
+		case .art:
+			EmptyView()
+		case .loading:
+			background.frame(height: Size.cardStrip)
+		case .shown(let words):
+			CardStripView(words: words, text: tints.map { Color($0.stripText) } ?? .textPrimary, secondary: tints.map { Color($0.stripSecondary) } ?? .textSecondary)
+				.background(background)
+		}
+	}
+
+	private var background: Color { tints.map { Color($0.strip) } ?? .surfaceGrouped }
+}
+
+private struct CardStripView: View {
+	let words: CardStrip
+	let text: Color
+	let secondary: Color
+
+	var body: some View {
+		HStack(alignment: .lastTextBaseline, spacing: Spacing.s2) {
+			VStack(alignment: .leading, spacing: 0) {
+				Text(words.name)
+					.font(.text(.body, weight: .semibold))
+					.foregroundStyle(text)
+					.lineLimit(1)
+					.truncationMode(.tail)
+				caption
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			if let figure = words.figure {
+				VStack(alignment: .trailing, spacing: 0) {
+					Text(figure)
+						.font(.figures(.title, weight: .semibold))
+						.foregroundStyle(text)
+						.valueChange(figure)
+					Text(words.figureWord ?? " ")
+						.font(.text(.caption))
+						.foregroundStyle(secondary)
+				}
+				.lineLimit(1)
+				.fixedSize()
+				.layoutPriority(1)
+			}
+		}
+		.padding(.horizontal, 14)
+		.padding(.bottom, 7)
+		.frame(height: Size.cardStrip, alignment: .bottom)
+		.help(words.name)
+	}
+
+	private var caption: some View {
+		HStack(spacing: Spacing.s1) {
+			if words.captionWarns {
+				Image(systemName: "clock").imageScale(.small)
+			}
+			Text(words.caption ?? " ")
+		}
+		.font(.text(.caption))
+		.foregroundStyle(words.captionWarns ? Color.tone(.warning, .ink) : secondary)
+		.lineLimit(1)
+	}
+}
+
+/// The art alone, from the cache. Until it is drawn the card is its flat ground, never a spinner.
+public struct CardArtView: View {
+	let art: CardArt
+	let isMini: Bool
+	/// The lamp shows a card's other form: the lamp's in light mode, the day's in dark.
+	let showsOtherForm: Bool
+	@State private var width: CGFloat = 0
+	@State private var drawn: Drawn?
+	@Environment(\.colorScheme) private var scheme
+	@Environment(\.displayScale) private var scale
+	@Environment(\.rendersOffscreen) private var rendersOffscreen
+
+	private struct Drawn {
+		let key: CardArtCache.Key
+		let image: CGImage
+	}
+
+	public init(art: CardArt, isMini: Bool = false, showsOtherForm: Bool = false) {
+		self.art = art
+		self.isMini = isMini
+		self.showsOtherForm = showsOtherForm
+	}
+
+	private var isDark: Bool { (scheme == .dark) != showsOtherForm }
+
+	private var key: CardArtCache.Key? {
+		guard case .design(let id, let colorway) = art, width > 0 else { return nil }
+		return CardArtCache.Key(design: id, colorway: colorway, isDark: isDark, width: width, scale: scale, isMini: isMini)
+	}
+
+	/// The size asked for, or the last one drawn while a resized window's is on its way.
+	private var image: CGImage? {
+		if case .picture(_, let picture) = art { return picture.image }
+		guard let key else { return nil }
+		if let ready = rendersOffscreen ? CardArtCache.image(key) : CardArtCache.shared.ready(key) { return ready }
+		return drawn.flatMap { $0.key.isSamePicture(as: key) ? $0.image : nil }
+	}
+
+	public var body: some View {
+		(art.tints(isDark: isDark).map { Color($0.ground) } ?? .surfaceGrouped)
+			.overlay {
+				if let image {
+					Image(decorative: image, scale: 1)
+						.resizable()
+						.interpolation(.high)
+						.scaledToFill()
+				}
+			}
+			.clipped()
+			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+			.task(id: key) {
+				guard let key, let image = await CardArtCache.shared.picture(key) else { return }
+				drawn = Drawn(key: key, image: image)
+			}
+			.accessibilityHidden(true)
+	}
+}
+
+/// A card in a sidebar row: its shape alone says what it is.
+public struct CardMini: View {
+	let art: CardArt
+
+	public init(_ art: CardArt) {
+		self.art = art
+	}
+
+	public var body: some View {
+		let outline = CardOutline.mini
+		CardArtView(art: art, isMini: true)
+			.frame(width: Size.cardMini, height: 14)
+			.clipShape(outline)
+			.overlay { outline.strokeBorder(Color.edgeControl) }
+	}
+}
+
+private extension CardOutline {
+	/// A real card's corner is under a point at this size, which reads as square.
+	static let mini = RoundedRectangle(cornerRadius: 2)
+}
+
+extension Color {
+	init(_ ink: CardInk) {
+		self.init(.sRGB, red: ink.red, green: ink.green, blue: ink.blue)
+	}
+}

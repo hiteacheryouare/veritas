@@ -1,6 +1,6 @@
 # Card art
 
-The Wallet's 71 card designs: 229 colors in all, each with a day form and a lamp form. The drawing code is the spec. It lives in `tools/brand/cards/`, and `render.sh` there draws every sheet (the commands are at the top of `Render.swift`). content-writer picked the names, and wrote what VoiceOver says and what the picker searches for each one in `card-words.md`. The rules for using a card on screen are in `components.md`, Card face. Ask Ryan before changing how a design looks.
+The Wallet's 71 card designs: 229 colors in all, each with a day form and a lamp form. The drawing code is the spec. It lives in `VeritasDesign/CardArt/`, and `tools/brand/cards/render.sh` draws every sheet (the commands are at the top of `Render.swift`). content-writer picked the names, and wrote what VoiceOver says and what the picker searches for each one in `card-words.md`. The rules for using a card on screen are in `components.md`, Card face. Ask Ryan before changing how a design looks.
 
 ## The idea
 
@@ -154,6 +154,6 @@ Pick the way of making it that suits the subject, before the scene. Write it in 
 
 ## In the app
 
-The builder moves everything but `Render.swift` and `render.sh` into `VeritasDesign/CardArt/`, unchanged. It is about 330 KB of source and no image files. Keep `render.sh` working by pointing it at the new folder. The night sentence, day sentence and search words go in beside the names, copied from `card-words.md`. The picker's order is `CardDesigns.all`.
+The drawing code is `VeritasDesign/CardArt/`, about 330 KB of source and no image files. `tools/brand/cards/render.sh` builds from the same folder. The night sentence, day sentence and search words are in `CardDesignWords.swift`, copied from `card-words.md`, and `CardArtTests` holds the two together. The picker's order is `CardDesigns.all`.
 
 One card at 480 points on a 2x display averages about 18 ms on an M-series Mac doing other work, from 5 for `skyline` to about 50 for `sediment` and `market`. With the machine very busy the average was 25 and the slowest 80. That is too slow to do in a scroll. `CardArtCache` draws a card once per design, colorway, form, pixel width and scale, off the main thread, and holds the picture while memory allows. Until it is ready the face shows the strip and a flat `ground`, never a spinner. Round the width up to the next 32 pixels so a window resize reuses pictures.
