@@ -523,7 +523,7 @@ Docs: docs/finance/wallet.md. `today` is the local date. Ids named in a command 
 | `cardBalanceDifference(cardId:says:today:) throws -> Int64` | GC-4.6. What `updateBalance` would write. |
 | `cardEnvelopeChange(cardId:envelopeId:today:) throws -> Int64` | GC-2.8. The budget that would move with the card to another envelope, or to To Budget for `nil`. |
 | `cardEffects() throws -> CardEffects` | What the last command did beyond its own rows: each set-aside, one that moved 0 included, the put-away cards it brought back, and `removedFaces`, the credit and debit cards it removed because their account changed (WAL-1.3b). A `RemovedFace { cardId, kind, name, accountId }` has a `nil` name when the card showed its account's. `asked` is the row's amount. `moved` is less when the envelope or the card had less to give, when the money only brought the card back up to 0, or when a transit card's envelope already held it. A change to an old row can also move budget between the card's old and new envelopes (GC-2.6). Read it right after the command. Undo and redo leave it alone. |
-| `droppedSetAsides() throws -> [DroppedSetAside]` | EXP-6.4. For the summary of an Actual import, right after it. |
+| `droppedSetAsides() throws -> [DroppedSetAside]` | EXP-6.4. For the summary of an Actual import, right after it. A move whose two envelopes are one now isn't listed. |
 
 An envelope the Wallet hands out is the one its history is in now (GC-2.6, Deleted envelopes). One deleted with its history moved comes back as the envelope that took it, in `WalletCard.envelopeId`, `setAside`, `cardEffects` and `droppedSetAsides`. One deleted without that isn't set. `envelopeWorks` is `false` with an `envelopeId` only for a hidden or archived envelope.
 

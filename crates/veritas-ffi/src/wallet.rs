@@ -1151,11 +1151,12 @@ impl Session {
 			session
 				.dropped_set_asides()
 				.iter()
-				.map(|record| {
-					Ok(DroppedSetAside {
+				.filter_map(|record| {
+					let moved = core::budget_moved(data, record).transpose()?;
+					Some(moved.map(|moved| DroppedSetAside {
 						account_id: record.account.to_string(),
-						set_aside: set_aside(core::budget_moved(data, record)?),
-					})
+						set_aside: set_aside(moved),
+					}))
 				})
 				.collect()
 		})

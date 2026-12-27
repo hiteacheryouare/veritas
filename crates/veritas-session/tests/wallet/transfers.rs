@@ -6,7 +6,8 @@ use veritas_domain::{AccountId, CardKind};
 use veritas_engine::Envelope;
 use veritas_session::transactions::Line;
 use veritas_session::wallet::{
-	LoadSource, WalletCommand, default_load_source, envelope_change_amount, moved_with,
+	LoadSource, WalletCommand, budget_moved, default_load_source, envelope_change_amount,
+	moved_with,
 };
 use veritas_session::{categories, make_transfer};
 
@@ -199,5 +200,8 @@ fn an_envelope_deleted_with_its_history_moved_is_read_as_the_new_one() {
 	books.write(|data| {
 		categories::delete_category_moving_history(data, &months, &cat("dining"), &cat("fun"))
 	});
+	let record = &books.data().card_moves[&txn("ride")];
+	assert_eq!(record.amount, cents(-200));
+	assert_eq!(budget_moved(books.data(), record).unwrap(), None);
 	assert_eq!(moved_with(books.data(), &txn("ride")), None, "one envelope");
 }

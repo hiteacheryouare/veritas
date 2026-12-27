@@ -305,8 +305,7 @@ pub fn last_paid_from(data: &BudgetData, card: &CardId) -> Option<AccountId> {
 		.map(|(_, leg)| leg.account.clone())
 }
 
-/// What a set-aside record says moved, between the envelopes as they are now
-/// (GC-2.6, Deleted envelopes).
+/// What a set-aside record says moved, between the envelopes as they are now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BudgetMoved {
 	pub month: YearMonth,
@@ -315,7 +314,12 @@ pub struct BudgetMoved {
 	pub amount: Money,
 }
 
-pub fn budget_moved(data: &BudgetData, record: &CardMove) -> Result<BudgetMoved, CoreError> {
+/// `None` when nothing moved, or when both sides are one envelope now (GC-2.6,
+/// Deleted envelopes).
+pub fn budget_moved(
+	data: &BudgetData,
+	record: &CardMove,
+) -> Result<Option<BudgetMoved>, CoreError> {
 	let own = place(live(data, &record.envelope));
 	let other = place(record.other.as_ref().and_then(|id| live(data, id)));
 	let (from, to) = if record.amount < Money::ZERO {
@@ -323,22 +327,22 @@ pub fn budget_moved(data: &BudgetData, record: &CardMove) -> Result<BudgetMoved,
 	} else {
 		(other, own)
 	};
-	Ok(BudgetMoved {
+	if from == to || record.amount == Money::ZERO {
+		return Ok(None);
+	}
+	Ok(Some(BudgetMoved {
 		month: record.month,
 		from,
 		to,
 		amount: record.amount.checked_abs()?,
-	})
+	}))
 }
 
 /// GC-2.2's caption under a card's row: what its set-aside record says moved.
-/// `None` when nothing did, or when both sides are one envelope now. A transfer between two cards has one record, which
-/// both of its rows show.
+/// A transfer between two cards has one record, which both of its rows show.
 pub fn moved_with(
 	data: &BudgetData,
 	transaction: &veritas_domain::TransactionId,
 ) -> Option<BudgetMoved> {
-	record_for(data, transaction)
-		.and_then(|record| budget_moved(data, record).ok())
-		.filter(|moved| moved.amount != Money::ZERO && moved.from != moved.to)
+	record_for(data, transaction).and_then(|record| budget_moved(data, record).ok().flatten())
 }
