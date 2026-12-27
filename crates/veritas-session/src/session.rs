@@ -260,6 +260,7 @@ impl<B: Backend> Session<B> {
 		)
 		.map_err(|(error, _)| error)?;
 		let today = CivilDate::from((options.clock)().date_naive());
+		let log_holds_erased = bus.read_only().is_none();
 		Ok(Session {
 			dir: dir.to_path_buf(),
 			db,
@@ -286,7 +287,8 @@ impl<B: Backend> Session<B> {
 			card_key: None,
 			card_locks: 0,
 			dropped_set_asides: Vec::new(),
-			log_holds_erased: false,
+			// A crash can have left erased details in the log.
+			log_holds_erased,
 		})
 	}
 
