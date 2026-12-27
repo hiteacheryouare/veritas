@@ -276,9 +276,12 @@ fn left_off_cards(data: &BudgetData, words: &str) -> Option<Loss> {
 
 /// What a JSON export leaves off cards, then what goes along to whoever gets
 /// it. Veritas can't open the file again, so no line may say it can.
-pub(crate) fn json_review(data: &BudgetData, can_revert: bool) -> Vec<Loss> {
+pub(crate) fn json_review(data: &BudgetData, can_revert: bool, holds_original: bool) -> Vec<Loss> {
 	let earlier = can_revert.then_some("the earlier versions kept for Revert Upgrade");
-	let shared = goes_along(data, earlier);
+	let mut shared = goes_along(data, earlier);
+	if holds_original {
+		shared.push("a copy of the Actual file this budget came from".to_owned());
+	}
 	let mut lines = Vec::new();
 	lines.extend(left_off_cards(
 		data,
@@ -398,12 +401,12 @@ fn left_out(
 		sentences.push(format!("{lead} {}.", joined(&words)));
 		lead = "It also leaves out".to_owned();
 	}
-	sentences.push("An Actual export doesn't.".to_owned());
-	if has_cards_with_numbers(data) {
-		sentences.push(
-			"Neither export includes gift and transit card numbers, PINs or pictures.".to_owned(),
-		);
-	}
+	let actual = if has_cards_with_numbers(data) {
+		"An Actual export doesn't, though gift and transit card numbers, PINs and pictures stay out of it too."
+	} else {
+		"An Actual export doesn't."
+	};
+	sentences.push(actual.to_owned());
 	Some(Loss::new(LossKind::LeftOut, count, sentences.join(" ")))
 }
 

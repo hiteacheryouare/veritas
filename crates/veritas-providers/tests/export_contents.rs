@@ -179,7 +179,7 @@ fn json(data: &BudgetData, can_revert: bool) -> Vec<String> {
 		.export(data, &ExportScope::default(), &options)
 		.unwrap()
 		.losses;
-	assert_eq!(losses[0].kind, LossKind::ActualOnlyData);
+	assert_eq!(losses[0].kind, LossKind::CannotComeBack);
 	losses[1..]
 		.iter()
 		.map(|loss| loss.message.clone())
@@ -348,10 +348,13 @@ fn every_export_says_what_it_leaves_off_gift_and_transit_cards() {
 		assert_eq!(json(&data, false), [NOT_ON_CARDS_IN_JSON]);
 		assert_eq!(
 			csv(&data),
-			"A CSV export leaves out cards in your Wallet. An Actual export doesn't. Neither export includes gift and transit card numbers, PINs or pictures."
+			"A CSV export leaves out cards in your Wallet. An Actual export doesn't, though gift and transit card numbers, PINs and pictures stay out of it too."
 		);
 		for line in everywhere(&data) {
-			assert!(line.unwrap().ends_with("PINs or pictures."));
+			assert!(
+				line.unwrap()
+					.ends_with("PINs and pictures stay out of it too.")
+			);
 		}
 	}
 
@@ -973,11 +976,11 @@ fn a_full_list_reads_as_sentences() {
 	let [csv, ynab, ofx] = everywhere(&full());
 	assert_eq!(
 		csv.unwrap(),
-		"A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, suggestions from your AI app, and cards in your Wallet. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't. Neither export includes gift and transit card numbers, PINs or pictures."
+		"A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, suggestions from your AI app, and cards in your Wallet. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't, though gift and transit card numbers, PINs and pictures stay out of it too."
 	);
 	assert_eq!(
 		ynab.unwrap(),
-		"A YNAB export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, suggestions from your AI app, and cards in your Wallet. It also leaves out which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't. Neither export includes gift and transit card numbers, PINs or pictures."
+		"A YNAB export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, suggestions from your AI app, and cards in your Wallet. It also leaves out which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't, though gift and transit card numbers, PINs and pictures stay out of it too."
 	);
 	assert!(ofx.unwrap().starts_with("An OFX export leaves out rules,"));
 	assert_eq!(
@@ -1024,8 +1027,9 @@ fn what_a_note_line_tells_isnt_listed_as_unseen() {
 		"{}",
 		said[0]
 	);
+	assert_eq!(said[1], NOT_ON_CARDS);
 	assert_eq!(
-		said[1],
+		said[2],
 		"We add a line starting with \"Veritas:\" to the notes on goals, and savings and debt paydown envelopes, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note."
 	);
 }
@@ -1300,4 +1304,29 @@ fn the_actual_review_is_as_complete_as_the_audit_says() {
 			"docs/export-audit.md 12.1 and the review disagree on {table}: {lines:?}"
 		);
 	}
+}
+
+#[test]
+fn a_json_export_says_it_holds_the_original_actual_file_only_when_it_does() {
+	let said = |origin: Option<Vec<u8>>, include| {
+		let options = ExportOptions {
+			actual_origin: origin,
+			include_actual_origin: include,
+			..Default::default()
+		};
+		JsonExport
+			.export(&budget(), &ExportScope::default(), &options)
+			.unwrap()
+			.losses
+			.into_iter()
+			.filter(|loss| loss.kind == LossKind::GoesAlong)
+			.map(|loss| loss.message)
+			.collect::<Vec<_>>()
+	};
+	assert_eq!(
+		said(Some(vec![1]), true),
+		["Anyone you give this file to also gets a copy of the Actual file this budget came from."]
+	);
+	assert_eq!(said(Some(vec![1]), false), [""; 0]);
+	assert_eq!(said(None, true), [""; 0]);
 }

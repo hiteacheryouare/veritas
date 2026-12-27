@@ -83,6 +83,10 @@ impl Household {
 			starting_balance,
 			loan: None,
 		};
+		let today: String = rusqlite::Connection::open_in_memory()
+			.unwrap()
+			.query_row("SELECT date('now')", [], |row| row.get(0))
+			.unwrap();
 		let session = block_on(Session::create_budget(
 			"Household".to_owned(),
 			scratch.0.join("Household").display().to_string(),
@@ -101,15 +105,13 @@ impl Household {
 					account("Blue card", NewAccountKind::CreditCard, 20_000),
 				],
 			},
+			today.clone(),
 			CancelToken::new(),
 		))
 		.unwrap();
 		Household {
 			session,
-			today: rusqlite::Connection::open_in_memory()
-				.unwrap()
-				.query_row("SELECT date('now')", [], |row| row.get(0))
-				.unwrap(),
+			today,
 			scratch,
 		}
 	}

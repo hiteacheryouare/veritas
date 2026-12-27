@@ -293,7 +293,7 @@ Pictures are those of accounts, of bills and of credit and debit cards. With onl
 
 **Settings › Backups, under Back Up Now** (`BackupWords.contents`), always shown, so it holds for a budget with none of these:
 
-> Each backup includes any suggestions from your AI app, pictures you uploaded, saved CSV mappings, statement packets and the details on your cards, but not the settings kept on this Mac.
+> Each backup includes any suggestions from your AI app, pictures you uploaded, saved CSV mappings, statement packets and the cards in your Wallet, but not the settings kept on this Mac. Gift and transit card numbers, PINs and pictures go only into the .veritas copy, and the numbers and PINs are encrypted there.
 
 ### 6.2 The others
 
@@ -301,9 +301,9 @@ Built in `vp/contents.rs`. CSV, YNAB and OFX each get one line (`LossKind::LeftO
 
 On a tracking budget the carryover flag carries the whole balance, positive or negative, so the CSV line says "which envelopes roll over their balance" there instead of "which envelopes roll over overspending". In an envelope budget, an income envelope with the flag holds its income for next month automatically (`lc/server/budget/envelope.ts:162-180`), so it counts as "money held for next month", not as rolling over. When one sentence has nothing in it, it's dropped and the other starts the line. With everything there, the CSV line is:
 
-> A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, suggestions from your AI app, and cards in your Wallet. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't. Neither export includes gift and transit card numbers, PINs or pictures.
+> A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, suggestions from your AI app, and cards in your Wallet. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't, though gift and transit card numbers, PINs and pictures stay out of it too.
 
-That last sentence shows only with a gift or transit card.
+Without a gift or transit card, it ends "An Actual export doesn't."
 
 Bills, paychecks and scheduled transactions follow the filing of BL-7, so the list uses the names of the pages they're on.
 
@@ -315,7 +315,7 @@ With one thing: "A CSV export leaves out rules. An Actual export doesn't."
 | CSV, a defect | Fixed. `budget.csv` ends with `category_id`, and the README says "The category's id, matching id in categories.csv." |
 | YNAB | XL13: the same line, starting "A YNAB export leaves out", without "which envelopes roll over overspending" and "money held for next month", because XL1 already says budgets can't go |
 | OFX | XL13 again, starting "An OFX export leaves out". XL8 covers budgets |
-| JSON | "Veritas can't open this file, so for a copy you can bring back into Veritas, use Export to Actual." Then what it leaves off cards, as in 6.1, and "Anyone you give this file to also gets {n} suggestions from your AI app, {n} pictures you uploaded, your statement packets, the last four digits and names on your cards, your saved CSV mappings, and the earlier versions kept for Revert Upgrade." It holds the original Actual file too |
+| JSON | "Veritas can't open this file, so for a copy you can bring back into Veritas, use Export to Actual." Then what it leaves off cards, as in 6.1, and "Anyone you give this file to also gets {n} suggestions from your AI app, {n} pictures you uploaded, your statement packets, the last four digits and names on your cards, your saved CSV mappings, the earlier versions kept for Revert Upgrade, and a copy of the Actual file this budget came from." The last item shows only when the budget came from one |
 
 ## 7. The fixes that need a design
 

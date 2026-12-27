@@ -523,6 +523,7 @@ fn a_card_on_new_years_eve_in_america_uses_the_persons_date_until_midnight() {
 		"the envelope moves in the old year"
 	);
 	assert_eq!(books.balance("a"), 4_000);
+	books.says("a", "empty", 0);
 	books.put_away("a");
 	assert_eq!(books.data().cards[&card("a")].put_away_on, Some(eve));
 

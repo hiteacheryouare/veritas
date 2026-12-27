@@ -1171,7 +1171,7 @@ pub(crate) fn export_everything(books: &mut Household, to: &Path) {
 		.unwrap();
 	unzip(&plain, &to.join("plain"));
 	unzip(&zip, &to.join("with-lines"));
-	let mut unpacked =
+	let unpacked =
 		NativeSession::import_actual_zip(&zip, &to.join("unpacked"), options(TODAY)).unwrap();
 	let origin = unpacked.actual_origin().unwrap().unwrap();
 	let kept = to.join("origin.zip");

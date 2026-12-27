@@ -1357,7 +1357,7 @@ fn without(document: &Path, versions: &[i64]) {
 				DELETE FROM schema_migrations WHERE version = 8;"
 			}
 			9 => {
-				"DROP TABLE report_cards; DROP TABLE IF EXISTS statement_packets; DROP TABLE IF EXISTS budget_pins;
+				"DROP TABLE report_cards;
 				DELETE FROM schema_migrations WHERE version = 9;"
 			}
 			other => panic!("no way back from {other}"),
