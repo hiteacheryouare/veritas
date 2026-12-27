@@ -28,6 +28,7 @@ use veritas_domain::{
 	ProposalDecision, ProposalId, ProposalSource, ReadOnlyReason, Row, ScheduleMeta,
 	ScheduleMetaRow, Tag, TagId, YearMonth,
 };
+use veritas_session::packets::{pins, set_pins, set_statement_packet};
 use veritas_session::{
 	DB_FILE, SNAPSHOTS_DIR, Session, SessionOptions, SnapshotReason, list_snapshots,
 };
@@ -436,6 +437,56 @@ fn a_version_2_budget_keeps_its_inbox_through_the_phase_c_migrations() {
 		schema_version(&taken[0].path),
 		2,
 		"the snapshot is the schema 2 file"
+	);
+}
+
+#[test]
+fn a_snapshot_from_before_packets_and_pins_leaves_the_budgets_own() {
+	let root = TempDir::new("restore-packets");
+	let dir = root.path().join("budget");
+	older_household(&dir, 2);
+	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	let id = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
+	let older = id(&version_changes(&dir)[0].path);
+	let write = |session: &mut NativeSession, text: &str, pins: &[&str]| {
+		let pins: Vec<String> = pins.iter().map(|pin| (*pin).to_owned()).collect();
+		session
+			.perform(&|data: &BudgetData| {
+				let mut rows = set_statement_packet(data, 2031, Some(text));
+				rows.extend(set_pins(data, &pins));
+				Ok(rows)
+			})
+			.unwrap();
+	};
+	let kept = |session: &NativeSession| {
+		let data = session.data().unwrap();
+		(data.statement_packets.clone(), pins(data))
+	};
+	write(&mut session, "First words", &["goal:g", "report:netProfit"]);
+	let first = kept(&session);
+
+	let goals = session.data().unwrap().goals.clone();
+	session.restore(&older).unwrap();
+	assert_eq!(kept(&session), first);
+	assert_eq!(session.data().unwrap().goals, goals);
+	assert!(!session.can_undo());
+	session.reload().unwrap();
+	assert_eq!(kept(&session), first, "on disk too");
+
+	write(&mut session, "Later words", &["goal:h"]);
+	let newer = session
+		.snapshots()
+		.unwrap()
+		.into_iter()
+		.find(|snapshot| snapshot.reason == SnapshotReason::Restore)
+		.unwrap();
+	assert!(WorkingCopy::holds_packets_and_pins(&newer.path).unwrap());
+	session.restore(&id(&newer.path)).unwrap();
+	assert_eq!(
+		kept(&session),
+		first,
+		"a snapshot that holds them brings back its own"
 	);
 }
 
