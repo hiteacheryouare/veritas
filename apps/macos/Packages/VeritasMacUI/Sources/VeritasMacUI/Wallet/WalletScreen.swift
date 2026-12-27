@@ -291,7 +291,7 @@ private struct WalletGrid: View {
 				.motion(.settle, value: place(of: card))
 				.zIndex(isDragged ? 1 : 0)
 				.opacity(flight?.isAway(card.id) == true ? 0 : 1)
-				.reportsCardFrame { flight?.slot(card.id, at: $0) }
+				.reportsCardFrame(when: cells.size.width > 0) { flight?.slot(card.id, at: $0) }
 				.id(card.id)
 			}
 		}

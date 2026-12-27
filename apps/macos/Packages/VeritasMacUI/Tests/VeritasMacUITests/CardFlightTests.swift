@@ -144,15 +144,20 @@ struct CardFlightTests {
 				return flight.card != nil
 			}
 			let slot = flight.from
+			let whole = Duration.seconds(Motion.morph.duration * Motion.timeScale)
+			let out = ContinuousClock.now
 			workspace.go(to: .account(id: account), arrival: .drill)
 			try await until { flight.card == nil }
+			#expect(out.duration(to: .now) >= whole, "it was moving the whole way there")
 			#expect(abs(flight.to.width - Size.cardHeader) < 1 && flight.to != slot, "it landed at \(flight.to)")
 			let header = flight.to
 
+			let back = ContinuousClock.now
 			workspace.goBack()
 			try await until { flight.isGoingBack && flight.card == nil }
+			#expect(back.duration(to: .now) >= whole, "and the whole way back")
 			#expect(abs(flight.from.minX - header.minX) < 1 && abs(flight.from.minY - header.minY) < 1)
-			#expect(abs(flight.to.width - slot.width) < 1 && flight.to != flight.from, "it landed at \(flight.to), not \(slot)")
+			#expect(abs(flight.to.width - slot.width) < 1 && abs(flight.to.minX - slot.minX) < 1, "it landed at \(flight.to), not \(slot)")
 			#expect(workspace.destination == .screen(.wallet) && !flight.isAway("coffee"))
 		}
 	}

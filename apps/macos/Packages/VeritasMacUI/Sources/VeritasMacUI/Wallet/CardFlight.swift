@@ -42,8 +42,9 @@ final class CardFlight {
 	private(set) var from = CGRect.zero
 	private(set) var to = CGRect.zero
 	private(set) var progress = 0.0
-	@ObservationIgnored private var isLanding = false
-	@ObservationIgnored private var generation = 0
+	private(set) var generation = 0
+	@ObservationIgnored private var isDrawn = false
+	@ObservationIgnored private var hasGoal = false
 	@ObservationIgnored private var cameFromTheGrid = false
 	@ObservationIgnored private var slots: [String: CGRect] = [:]
 	@ObservationIgnored private var page: Page?
@@ -120,17 +121,29 @@ final class CardFlight {
 		let generation = generation
 		self.card = card
 		self.isGoingBack = isGoingBack
-		(from, to, progress, isLanding, tookOff) = (frame, frame, 0, false, nil)
+		(from, to, progress, isDrawn, hasGoal, tookOff) = (frame, frame, 0, false, false, nil)
 		Task {
 			try? await Task.sleep(for: .seconds(Self.patience * Motion.timeScale))
-			if generation == self.generation, !isLanding { end() }
+			if generation == self.generation, tookOff == nil { end() }
 		}
 	}
 
 	private func land(at frame: CGRect) {
 		to = frame
-		guard !isLanding else { return }
-		isLanding = true
+		hasGoal = true
+		takeOff()
+	}
+
+	/// A page that was loaded already says where the card goes before the card is on screen, and a
+	/// change made then has nothing to animate and is over at once.
+	func drawn(_ generation: Int) {
+		guard generation == self.generation, card != nil else { return }
+		isDrawn = true
+		takeOff()
+	}
+
+	private func takeOff() {
+		guard isDrawn, hasGoal, tookOff == nil else { return }
 		tookOff = .now
 		let generation = generation
 		Motion.perform(.morph) { progress = 1 } completion: { [weak self] in
@@ -141,7 +154,6 @@ final class CardFlight {
 	func end() {
 		card = nil
 		progress = 0
-		isLanding = false
 		tookOff = nil
 	}
 }
@@ -162,7 +174,8 @@ struct CardFlightLayer: View {
 	var body: some View {
 		if let card = flight.card {
 			FlyingCard(card: card, from: flight.from, to: flight.to, isGoingBack: flight.isGoingBack, progress: flight.progress)
-				.id("\(card.id).\(flight.isGoingBack)")
+				.onAppear { [generation = flight.generation] in flight.drawn(generation) }
+				.id(flight.generation)
 				.transition(.identity)
 				.allowsHitTesting(false)
 				.accessibilityHidden(true)
@@ -200,7 +213,8 @@ struct FlyingCard: View, Animatable {
 }
 
 extension View {
-	func reportsCardFrame(_ report: @escaping @MainActor (CGRect) -> Void) -> some View {
-		onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CardFlight.space)) } action: { report($0) }
+	/// A page's first layout doesn't know its width, so its cards aren't where they'll be until it does.
+	func reportsCardFrame(when knowsWidth: Bool, _ report: @escaping @MainActor (CGRect) -> Void) -> some View {
+		onGeometryChange(for: CGRect?.self) { knowsWidth ? $0.frame(in: .named(CardFlight.space)) : nil } action: { if let frame = $0 { report(frame) } }
 	}
 }

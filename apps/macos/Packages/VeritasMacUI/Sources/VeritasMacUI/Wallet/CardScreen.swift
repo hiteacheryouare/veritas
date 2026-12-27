@@ -309,7 +309,7 @@ struct CardHeader: View {
 			LampCard(art: art, isPutAway: model.card?.putAway != nil, lamp: lamp, changeDesign: changeDesign)
 				.frame(width: isNarrow ? Size.cardHeaderNarrow : Size.cardHeader)
 				.opacity(model.card.map { flight?.isAway($0.id) == true } == true ? 0 : 1)
-				.reportsCardFrame { frame in
+				.reportsCardFrame(when: width > 0) { frame in
 					guard let card = model.card, let account = card.account else { return }
 					flight?.header(card.id, account: account.id, at: frame)
 				}
