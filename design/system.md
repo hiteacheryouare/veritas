@@ -285,7 +285,7 @@ System sidebar list. Row height system default; symbol in `text-secondary`, labe
 
 ### Toasts
 
-One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, or closing an account or a goal or ending a bill (2026-12-21), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. No other use.
+One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, closing an account or a goal or ending a bill (2026-12-21), or posting a bill, paycheck or scheduled transaction, marking one paid or received, or moving one with File As (2026-12-26), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. No other use.
 
 ## 6. Motion
 

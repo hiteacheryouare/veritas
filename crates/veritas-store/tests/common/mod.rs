@@ -317,6 +317,8 @@ pub fn every_map() -> BudgetData {
 			paused: true,
 			display_name: Some("Rent".to_owned()),
 			icon: Some("house.fill".to_owned()),
+			image: Some(vec![0x89, 0x50, 0]),
+			filed_as: Some(veritas_domain::Filing::Scheduled),
 		},
 	);
 	data.goals.insert(

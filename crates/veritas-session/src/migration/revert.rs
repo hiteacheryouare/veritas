@@ -125,7 +125,8 @@ pub fn revert(
 						schedule,
 						meta: veritas_domain::ScheduleMeta {
 							display_name: text("display_name"),
-							icon: text("icon"),
+							// An uploaded picture came after the upgrade, and an icon would hide it.
+							icon: text("icon").filter(|_| current.image.is_none()),
 							..current
 						},
 					}),

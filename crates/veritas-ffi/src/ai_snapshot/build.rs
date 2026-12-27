@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Money, PayeeId, TransactionKind, YearMonth,
+	AccountId, BudgetData, CivilDate, CoreError, Filing, Money, PayeeId, TransactionKind, YearMonth,
 };
 use veritas_reports::{AdjustmentSource, Classification, ClassifiedRow, Leg};
 use veritas_session::account_type::{AccountType, effective_label, label_title};
@@ -511,6 +511,7 @@ fn bill_figures(
 			} else {
 				"out"
 			},
+			filed_as: Filing::from(occurrence.filing).stored(),
 			account_id: occurrence.account_id,
 			account: occurrence
 				.account_name

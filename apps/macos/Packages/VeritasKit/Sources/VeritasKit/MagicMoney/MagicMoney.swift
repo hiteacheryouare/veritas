@@ -67,7 +67,7 @@ public enum MagicMoneyWords {
 		public static let line = "Turning this on shares this budget, including sensitive financial information, with any AI app you connect. Only connect one you trust."
 		public static func canRead(_ choices: SnapshotChoices) -> String {
 			let transactions = choices.includesTransactions ? (choices.hidePayees ? " and your transactions without payee names" : ", your transactions and the payee on each one") : ""
-			return "It can read your account balances\(transactions), along with your envelopes, goals, bills and paychecks."
+			return "It can read your account balances\(transactions), along with your envelopes, goals, bills, paychecks and anything else you've scheduled."
 		}
 		public static let company = "What it reads may leave this Mac and go to the company that runs the app. What happens to it then is up to that company's terms, and we can't take it back. Veritas itself sends nothing over the internet."
 		public static let approval = "It can't change your budget. Anything it suggests waits for you to approve or dismiss it."
@@ -77,7 +77,7 @@ public enum MagicMoneyWords {
 				choices.leftOutAccountIds.isEmpty ? "The name and balance of every account, and your net worth" : "The name and balance of every account you haven't left out, and your net worth",
 				"Your income and To Budget for this month and last month, and what's budgeted, spent and left in every envelope\(choices.leftOutCategoryIds.isEmpty ? "" : " you haven't left out")",
 				"Your goals and how far along they are",
-				choices.hidePayees ? "Missed and upcoming bills, paychecks and other scheduled transactions, without their names and with a number in place of each payee" : "Missed and upcoming bills, paychecks and other scheduled transactions, with their names and payees",
+				choices.hidePayees ? "Missed and upcoming bills, paychecks and scheduled transactions, without their names and with a number in place of each payee" : "Missed and upcoming bills, paychecks and scheduled transactions, with their names and payees",
 				"Net Profit for this month so far and up to 6 full months before it"
 			]
 			if choices.includesTransactions {

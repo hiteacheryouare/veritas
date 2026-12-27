@@ -1,4 +1,4 @@
-//! Balance projections, what-if scenarios, budget suggestions, goal ETAs and Wrapped aggregates (docs/finance/forecasting.md).
+//! Balance projections, what-if scenarios, goal ETAs and Wrapped aggregates (docs/finance/forecasting.md).
 //!
 //! Everything here is a pure function of a borrowed [`BudgetData`], a
 //! "today" and a list of [`KnownFlow`]s. It reads `veritas_reports::classify`
@@ -16,7 +16,6 @@ mod math;
 mod projection;
 mod scenario;
 mod schedules;
-mod suggest;
 mod wrapped;
 
 pub use backtest::{BACKTEST_HORIZONS, Backtest, Metrics};
@@ -36,7 +35,6 @@ pub use scenario::{
 pub use schedules::{
 	ESTIMATED_SPLIT, EscrowSource, NO_INTEREST_LINE, NotRepeated, ScheduledFlows, Unforecast,
 };
-pub use suggest::{Basis, Envelope, Suggestion, Suggestions, next_month_envelopes};
 pub use wrapped::{
 	CategoryRank, Change, FunFact, GroupRank, Measure, MonthEnd, NoSpend, PayeeRank, PriorYear,
 	ReachedGoal, Redacted, Streak, Wrapped, wrapped, wrapped_years,

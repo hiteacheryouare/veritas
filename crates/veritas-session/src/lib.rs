@@ -13,6 +13,7 @@ pub mod categories;
 mod classification;
 pub mod closing;
 pub mod csv_import;
+pub mod filing;
 pub mod forecast;
 mod fsio;
 pub mod goals;

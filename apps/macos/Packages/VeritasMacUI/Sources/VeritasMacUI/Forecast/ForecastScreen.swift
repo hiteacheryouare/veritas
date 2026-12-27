@@ -3,10 +3,10 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// Forecast (R-FC-1 to R-FC-4, design/mockups/forecast.html): net worth at
+/// Forecast (R-FC-1, R-FC-2, R-FC-4, design/mockups/forecast.html): net worth at
 /// the chosen horizon with its band and the core's band label, the chart,
-/// the compare against up to 3 what-ifs, and below them goal ETAs, next
-/// month's suggestions and the lists the forecast is built from.
+/// the compare against up to 3 what-ifs, and below them goal ETAs
+/// and the lists the forecast is built from.
 struct ForecastScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	@State private var model: ForecastModel
@@ -35,9 +35,6 @@ struct ForecastScreen: View {
 					AccountsSection(model: model, forecast: forecast)
 					if !forecast.baseline.goalEtas.isEmpty {
 						GoalEtaSection(model: model)
-					}
-					if let suggestions = model.suggestions {
-						SuggestionsSection(model: model, suggestions: suggestions)
 					}
 					ForecastLists(model: model, forecast: forecast)
 				} else {
@@ -351,59 +348,6 @@ private struct GoalEtaSection: View {
 					.accessibilityIdentifier("forecast.goal.\(row.id)")
 				}
 			}
-		}
-	}
-}
-
-// MARK: Suggestions
-
-private struct SuggestionsSection: View {
-	let model: ForecastModel
-	let suggestions: SuggestionList
-	@State private var justApplied = false
-
-	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s2) {
-			HStack(alignment: .firstTextBaseline) {
-				SectionTitle("Suggested budget for \(ReportPeriod.monthYear(suggestions.month))")
-				Spacer()
-				if justApplied {
-					Label("Applied", systemImage: "checkmark")
-						.foregroundStyle(.textSecondary)
-						.accessibilityIdentifier("forecast.suggestions.applied")
-				}
-				Button("Apply Suggested Budget") {
-					Task {
-						if await model.applySuggestions() {
-							justApplied = true
-							try? await Task.sleep(for: .seconds(4))
-							justApplied = false
-						}
-					}
-				}
-				.buttonStyle(.secondary)
-				.disabled(!model.canApplySuggestions)
-				.accessibilityIdentifier("forecast.applySuggestions")
-			}
-			if let notice = suggestions.notice {
-				ProblemNote(text: notice)
-					.accessibilityIdentifier("forecast.suggestions.notice")
-			}
-			GroupedRows {
-				ForEach(Array(suggestions.items.enumerated()), id: \.element.categoryId) { index, item in
-					if index > 0 { Divider().overlay(Color.separator).padding(.leading, Spacing.s4) }
-					Text(item.reason)
-						.foregroundStyle(item.amount == nil ? Color.textSecondary : Color.textPrimary)
-						.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-						.padding(.horizontal, Spacing.s4)
-						.accessibilityIdentifier("forecast.suggestion.\(item.categoryId)")
-				}
-				Divider().overlay(Color.separator)
-				LabeledRow("Expected income") {
-					ReportAmount(amount: suggestions.expectedIncome, format: model.format, weight: .semibold)
-				}
-			}
-			.containerIdentifier("forecast.suggestions")
 		}
 	}
 }

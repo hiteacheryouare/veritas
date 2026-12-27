@@ -1,6 +1,6 @@
 # The Veritas native format
 
-A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 7: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v7.sql` bring it up to date.
+A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 8: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v8.sql` bring it up to date.
 
 Open it without changing it:
 
@@ -36,6 +36,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 5 | No two tags share a name, as in Actual |
 | 6 | Renames `schedule_meta` to `bills` |
 | 7 | Adds `asset_valuations` |
+| 8 | Adds `image` and `filed_as` to `bills` (D93) |
 
 ## The document record
 
@@ -172,7 +173,7 @@ Where each schedule condition sits in its rule. `schedule_id` (TEXT, key), and t
 
 ### `bills`
 
-How Veritas labels a bill. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon`.
+What Veritas alone knows about a schedule. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon` (an SF Symbol name or one emoji), `image` (BLOB: a PNG of at most 128 by 128 pixels and 128 KB, shown when there is no `icon`), `filed_as` (`bill`, `paycheck` or `scheduled`; NULL is the default filing, docs/finance/bills.md BL-7).
 
 ### `tags`
 

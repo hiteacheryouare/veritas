@@ -8,7 +8,7 @@ use veritas_domain::{
 	AiProposal, AiProposalDecision, BudgetCell, BudgetData, BudgetType, Cadence, Category,
 	CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryKind, CategoryMeta,
 	CategoryTemplates, CivilDate, ConditionsOp, CoreError, CustomReportId, CustomReportRow,
-	DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, GoalStatus, ImportSource,
+	DashboardPage, DashboardPageId, Filing, FormatPrefs, Goal, GoalId, GoalStatus, ImportSource,
 	IncomeDelta, LoanPart, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee,
 	PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, Rule, RuleId,
 	RuleStage, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule,
@@ -61,6 +61,14 @@ pub(crate) const NEXT_DATE_PICK: &str = "CASE WHEN tombstone = 0 THEN 0 ELSE 1 E
 
 fn at<'r>(row: &'r Row<'_>, index: usize) -> Cell<ValueRef<'r>> {
 	row.get_ref(index).map_err(|_| "a column is missing")
+}
+
+fn blob(value: ValueRef<'_>) -> Cell<Option<Vec<u8>>> {
+	match value {
+		ValueRef::Null => Ok(None),
+		ValueRef::Blob(bytes) => Ok(Some(bytes.to_vec())),
+		_ => Err("an image column holds text or a number"),
+	}
 }
 
 fn each_row(
@@ -833,11 +841,7 @@ fn load_veritas_tables(
 			skipped,
 			|row| {
 				let account = AccountId::new(id(row, 0)?);
-				let image = match at(row, 3)? {
-					ValueRef::Null => None,
-					ValueRef::Blob(bytes) => Some(bytes.to_vec()),
-					_ => return Err("an image column holds text or a number"),
-				};
+				let image = blob(at(row, 3)?)?;
 				data.account_identities.insert(
 					account,
 					AccountIdentity {
@@ -991,9 +995,11 @@ fn load_veritas_tables(
 			conn,
 			"veritas_schedule_meta",
 			&format!(
-				"SELECT schedule_id, paused, {}, {} FROM veritas_schedule_meta",
+				"SELECT schedule_id, paused, {}, {}, {}, {} FROM veritas_schedule_meta",
 				column_or_null(conn, "veritas_schedule_meta", "display_name")?,
 				column_or_null(conn, "veritas_schedule_meta", "icon")?,
+				column_or_null(conn, "veritas_schedule_meta", "image")?,
+				column_or_null(conn, "veritas_schedule_meta", "filed_as")?,
 			),
 			skipped,
 			|row| {
@@ -1002,6 +1008,8 @@ fn load_veritas_tables(
 					paused: flag(at(row, 1)?),
 					display_name: text(at(row, 2)?)?,
 					icon: text(at(row, 3)?)?,
+					image: blob(at(row, 4)?)?,
+					filed_as: text(at(row, 5)?)?.as_deref().and_then(Filing::from_stored),
 				};
 				data.schedule_meta.insert(schedule, meta);
 				Ok(())

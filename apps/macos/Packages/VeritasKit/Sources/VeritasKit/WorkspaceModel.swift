@@ -285,6 +285,8 @@ public final class WorkspaceModel {
 	public private(set) var collapsedGroups: Set<String> = []
 	/// Bills due soon, read once when a budget opens (Settings › Celebrations & nudges).
 	public private(set) var billReminder: String?
+	/// Where its Show button goes: Automations when only scheduled transactions are due.
+	public private(set) var billReminderPage = Screen.bills
 	/// Set when a budget opens with "Groups start collapsed" on; the Budget
 	/// screen's first load folds every group and clears it.
 	public var foldsGroupsOnNextLoad = false
@@ -1762,7 +1764,7 @@ public final class WorkspaceModel {
 	/// A command from a sheet that shows the core's `Invalid` message beside
 	/// its own fields. Every other error is shown as `perform` shows it.
 	@discardableResult
-	public func perform(_ command: Command, retry: (@MainActor () async -> Void)? = nil, inline: (String) -> Void) async -> Bool {
+	public func perform(_ command: Command, retry: (@MainActor () async -> Void)? = nil, recorded: (Int) -> Void = { _ in }, inline: (String) -> Void) async -> Bool {
 		guard let session else { return false }
 		let document = overview?.document
 		let before = commits.value
@@ -1776,6 +1778,7 @@ public final class WorkspaceModel {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
+			recorded(stepCount)
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
@@ -1991,6 +1994,8 @@ public final class WorkspaceModel {
 		integrityReport = nil
 		sheet = nil
 		comparedScenarios = []
+		pendingBillID = nil
+		pendingNewBill = nil
 		destination = .start
 		backHistory = []
 		forwardHistory = []
@@ -2140,10 +2145,24 @@ public final class WorkspaceModel {
 		await action?()
 	}
 
-	/// A bill another screen asked the Bills screen to open, such as a bill's rule on the Rules page.
+	/// A bill another screen asked Bills or Automations to open, such as a bill's rule on the Rules page.
 	public var pendingBillID: String?
-	/// ⌘K's New bill, waiting for the Bills screen to open its editor.
-	public var pendingNewBill = false
+	/// ⌘K's New Bill, New Paycheck or New Scheduled Transaction, waiting for its page to open the editor.
+	public var pendingNewBill: BillFiling?
+
+	/// Opens a schedule on the page it's filed on (BL-7 rule 8).
+	public func openBill(_ id: String) async {
+		let today = Self.today()
+		switch await attempt({ try await $0.bills(today: today) }) {
+		case .success(let bills):
+			guard let bill = bills.first(where: { $0.id == id }) else { return await readAgain() }
+			go(to: .screen(bill.filing.page))
+			pendingBillID = id
+		case .failure(let error):
+			present(error, isRefresh: true) { [weak self] in await self?.openBill(id) }
+		case nil: break
+		}
+	}
 
 	/// How the current page was reached, which picks its transition: a page
 	/// opened from a row on another page pushes in, anything else fades through.
@@ -2214,6 +2233,8 @@ public final class WorkspaceModel {
 	private func show(_ destination: Destination, arrival: Arrival) {
 		isSettingsShown = false
 		pageBack = nil
+		pendingBillID = nil
+		pendingNewBill = nil
 		Signposts.pageBegan(destination)
 		if arrival == .drill {
 			drilledFrom = self.destination
@@ -2243,9 +2264,9 @@ public final class WorkspaceModel {
 	public func perform(_ command: PaletteCommand) {
 		guard !isPageCovered else { return }
 		switch command {
-		case .newBill:
-			pendingNewBill = readOnly == nil
-			go(to: .screen(.bills))
+		case .newBill: startNewBill(.bill)
+		case .newPaycheck: startNewBill(.paycheck)
+		case .newScheduledTransaction: startNewBill(.scheduled)
 		case .connectAIApp:
 			openMagicMoney(.connection)
 		case .copySnapshot:
@@ -2283,6 +2304,11 @@ public final class WorkspaceModel {
 		}
 	}
 
+	private func startNewBill(_ filing: BillFiling) {
+		go(to: .screen(filing.page))
+		pendingNewBill = readOnly == nil ? filing : nil
+	}
+
 	public func openMagicMoney(_ part: MagicMoneyPart) {
 		magicMoneyPart = part
 		go(to: .screen(.magicMoney))
@@ -2317,6 +2343,7 @@ public final class WorkspaceModel {
 		let due = (try? await session.upcoming(days: UInt32(days), today: today)) ?? []
 		let reminder = BillWords.reminder(due, today: today, days: days)
 		if let reminder, dismissals.hides("billReminder", saying: "\(reminder)|\(today)") { return }
+		billReminderPage = BillWords.reminderBills(due).allSatisfy { $0.filing == .scheduled } ? .automations : .bills
 		billReminder = reminder
 	}
 

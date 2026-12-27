@@ -15,13 +15,13 @@ struct MagicMoneyTests {
 	@Test func magicMoneyIsASidebarSectionWithItsOwnShortcut() {
 		#expect(Screen.sections.last == .magicMoney)
 		#expect(Screen.magicMoney.title == "Magic Money")
-		#expect(SidebarLayout().shortcutNumber(of: .magicMoney) == 7)
+		#expect(SidebarLayout().shortcutNumber(of: .magicMoney) == 8)
 		#expect(Destination(rawValue: "proposals") == nil, "Proposals is Magic Money now")
 	}
 
 	@Test func anOrderSavedBeforeMagicMoneyExistedGetsItAtTheEnd() {
 		let layout = SidebarLayout(order: "goals,budget,accounts,bills,reports,forecast", hidden: "", startScreen: "")
-		#expect(layout.order == [.goals, .budget, .accounts, .bills, .reports, .forecast, .magicMoney])
+		#expect(layout.order == [.goals, .budget, .accounts, .bills, .reports, .forecast, .automations, .magicMoney])
 	}
 
 	@Test func eachPaletteCommandOpensThePartItNames() async {
@@ -59,16 +59,16 @@ struct MagicMoneyTests {
 		#expect(PaletteCommand.newBill.sheet == nil, "no placeholder sheet")
 		workspace.perform(.newBill)
 		#expect(workspace.destination == .screen(.bills))
-		#expect(workspace.pendingNewBill)
+		#expect(workspace.pendingNewBill == .bill)
 
 		let bills = BillsModel(workspace: workspace)
-		bills.startNewIfAsked()
+		await bills.startNewIfAsked()
 		#expect(bills.editing != nil)
 		#expect(bills.editing?.id == nil, "a new bill, not an existing one")
-		#expect(!workspace.pendingNewBill)
+		#expect(workspace.pendingNewBill == nil)
 
 		bills.editing = nil
-		bills.startNewIfAsked()
+		await bills.startNewIfAsked()
 		#expect(bills.editing == nil, "it opens once per ask")
 	}
 
@@ -84,15 +84,15 @@ struct SidebarArrangeTests {
 	@Test func aDroppedSectionLandsBeforeTheRowItWasDroppedOn() {
 		var layout = SidebarLayout()
 		layout.place(.magicMoney, before: .accounts)
-		#expect(layout.order == [.budget, .magicMoney, .accounts, .bills, .goals, .reports, .forecast])
+		#expect(layout.order == [.budget, .magicMoney, .accounts, .bills, .automations, .goals, .reports, .forecast])
 		layout.place(.budget, before: nil)
 		#expect(layout.order.last == .budget, "dropped past the last row, it goes last")
 		layout.place(.bills, before: .bills)
-		#expect(layout.order == [.magicMoney, .accounts, .bills, .goals, .reports, .forecast, .budget], "dropped on itself, nothing moves")
+		#expect(layout.order == [.magicMoney, .accounts, .bills, .automations, .goals, .reports, .forecast, .budget], "dropped on itself, nothing moves")
 	}
 
 	@Test func moveUpAndDownStepOverHiddenSections() {
-		var layout = SidebarLayout(hidden: [.bills])
+		var layout = SidebarLayout(hidden: [.bills, .automations])
 		#expect(layout.visible == [.budget, .accounts, .goals, .reports, .forecast, .magicMoney])
 		layout.moveVisible(.goals, by: -1)
 		#expect(layout.visible == [.budget, .goals, .accounts, .reports, .forecast, .magicMoney])

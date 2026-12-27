@@ -59,7 +59,7 @@ A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An 
 
 ## Bill
 
-`billId`, `name` (dropped when payees are hidden), `payee`, `date`, `status` (`missed`, `due`, `upcoming`), `missedCount` (missed bills only, one line per bill), `amount` (`null` when it varies), `amountKind`, `direction` (`in` or `out`), `account`, `autoPost`, `transfersTo`. When the account paid into is left out, `transfersTo` is `{"leftOut": true, "type": "<type>"}` and `payee` is absent.
+`billId`, `name` (dropped when payees are hidden), `payee`, `date`, `status` (`missed`, `due`, `upcoming`), `missedCount` (missed bills only, one line per bill), `amount` (`null` when it varies), `amountKind`, `direction` (`in` or `out`), `filedAs` (`bill`, `paycheck` or `scheduled`, where the person lists it: docs/finance/bills.md BL-7), `account`, `autoPost`, `transfersTo`. When the account paid into is left out, `transfersTo` is `{"leftOut": true, "type": "<type>"}` and `payee` is absent.
 
 ## NetProfitMonth
 

@@ -728,12 +728,6 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		case .setHideFraction(let hidden): lock.withLock { formatChoices.hideDecimals = hidden }
 		case .setSymbolPosition(let symbolFirst): lock.withLock { formatChoices.symbolFirst = symbolFirst }
 		case .setSymbolSpace(let space): lock.withLock { formatChoices.symbolSpace = space }
-		case .applySuggestions(let today):
-			let suggestions = forecastStore.suggestions(today: today)
-			for item in suggestions.items {
-				guard let amount = item.amount else { continue }
-				try budget.perform(.setBudget(month: suggestions.month, categoryId: item.categoryId, amount: amount))
-			}
 		case .addTransaction(let draft) where !draft.splits.isEmpty:
 			_ = try accountStore.perform(command)
 			if let id = draft.id { budget.book(id, lines: draft.splits.map { ($0.categoryId, $0.amount) }) }
@@ -922,6 +916,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func bill(_ id: String, today: String) async throws -> BillDetail { try billStore.detail(id) }
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { billStore.upcoming(days: days) }
 	func billsOverview(today: String) async throws -> BillsOverview { billStore.overview() }
+	func automationsOverview(today: String) async throws -> AutomationsOverview { billStore.automations() }
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { billStore.calendar(month) }
+	func billPictures() async throws -> [BillPicture] { billStore.billPictures() }
+	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices { billStore.filingChoices(bill) }
 	func rules() async throws -> [RuleSentence] {
 		try troubles.read("rules")
 		return ruleStore.rules()
@@ -936,7 +934,6 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func taxSummary(year: Int32) async throws -> TaxSummary { try StubTax.summary(year: year) }
 	func taxSetup() async throws -> TaxSetup { taxSetupStore.setup() }
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast { try forecastStore.forecast(today: today, scenarioIDs: scenarioIDs) }
-	func budgetSuggestions(today: String) async throws -> SuggestionList { forecastStore.suggestions(today: today) }
 	func scenarios(today: String) async throws -> [ScenarioSummary] { forecastStore.scenarios(today: today) }
 	func createScenario(named name: String, firstEvent: ScenarioChange?, today: String) async throws -> String {
 		try writable()

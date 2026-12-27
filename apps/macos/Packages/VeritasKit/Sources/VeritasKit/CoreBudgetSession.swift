@@ -872,6 +872,26 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.billsOverview(today: today) }
 	}
 
+	func automationsOverview(today: String) async throws -> AutomationsOverview {
+		let session = session
+		return try await gated { try session.automationsOverview(today: today) }
+	}
+
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar {
+		let session = session
+		return try await gated { try session.billsCalendar(month: month, today: today) }
+	}
+
+	func billPictures() async throws -> [BillPicture] {
+		let session = session
+		return try await gated { try session.billPictures() }
+	}
+
+	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices {
+		let session = session
+		return try await gated { try session.billFilingChoices(bill: bill, today: today) }
+	}
+
 	func rules() async throws -> [RuleSentence] {
 		let session = session
 		return try await gated { try session.rules() }
@@ -925,11 +945,6 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast {
 		let session = session
 		return try await gatedCancellable { try await session.forecast(today: today, scenarioIds: scenarioIDs, cancel: $0) }
-	}
-
-	func budgetSuggestions(today: String) async throws -> SuggestionList {
-		let session = session
-		return try await gatedCancellable { try await session.budgetSuggestions(today: today, cancel: $0) }
 	}
 
 	func scenarios(today: String) async throws -> [ScenarioSummary] {

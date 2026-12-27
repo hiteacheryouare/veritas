@@ -20,6 +20,8 @@ struct SummaryFigure: Identifiable {
 	var spoken: String?
 	var help: (term: String, text: String)?
 	var action: (() -> Void)?
+	/// A second caption line that opens the page it's about.
+	var noteLink: (text: String, open: () -> Void)?
 }
 
 /// The figures a page leads with (design/components.md, Page summary). `lead` has one that
@@ -92,13 +94,13 @@ struct PageSummary<Details: View>: View {
 			row(figures)
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				ForEach(Array(stride(from: 0, to: figures.count, by: 2)), id: \.self) { start in
-					if start > 0 { Divider().overlay(Color.edgeGrouped) }
+					if start > 0 { Rectangle().fill(Color.edgeGrouped).frame(height: 1) }
 					row(Array(figures[start..<min(start + 2, figures.count)]))
 				}
 			}
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				ForEach(Array(figures.enumerated()), id: \.element.id) { index, figure in
-					if index > 0 { Divider().overlay(Color.edgeGrouped) }
+					if index > 0 { Rectangle().fill(Color.edgeGrouped).frame(height: 1) }
 					SummaryFigureView(figure: figure, size: .title)
 				}
 			}
@@ -156,6 +158,16 @@ private struct SummaryFigureView: View {
 					.onKeyPress(.return) { action(); return .handled }
 			} else {
 				value
+			}
+			if let link = figure.noteLink {
+				Button(action: link.open) {
+					Text(link.text)
+						.font(.text(.caption))
+						.multilineTextAlignment(.leading)
+						.fixedSize(horizontal: false, vertical: true)
+				}
+				.buttonStyle(.accentLink)
+				.accessibilityIdentifier("\(figure.id).note")
 			}
 		}
 		.reportsFrame(figure.id)
