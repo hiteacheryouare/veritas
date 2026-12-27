@@ -2,8 +2,8 @@
 //! and months as YYYYMM integers, enums as the text the CHECK constraints list.
 
 use veritas_domain::{
-	AccountKind, BudgetType, CategoryKind, CivilDate, ConditionsOp, GoalStatus, LoanPart, Money,
-	RuleStage, YearMonth,
+	AccountKind, BudgetType, CardKind, CategoryKind, CivilDate, ConditionsOp, GoalStatus, LoanPart,
+	Money, RuleStage, YearMonth,
 };
 
 /// Why a stored value couldn't become a model value.
@@ -97,6 +97,13 @@ text_enum!(category_kind, category_kind_of, CategoryKind {
 text_enum!(account_kind, account_kind_of, AccountKind {
 	AccountKind::Asset => "asset",
 	AccountKind::Liability => "liability",
+});
+
+text_enum!(card_kind, card_kind_of, CardKind {
+	CardKind::Gift => "gift",
+	CardKind::Transit => "transit",
+	CardKind::Credit => "credit",
+	CardKind::Debit => "debit",
 });
 
 text_enum!(goal_status, goal_status_of, GoalStatus {

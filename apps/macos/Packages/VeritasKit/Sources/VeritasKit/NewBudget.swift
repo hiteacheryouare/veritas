@@ -90,6 +90,7 @@ public extension VeritasCore.AccountGroup {
 		switch self {
 		case .cash: "Cash"
 		case .credit: "Credit"
+		case .giftAndTransit: "Gift & transit cards"
 		case .investments: "Investments & other assets"
 		case .loans: "Loans"
 		}

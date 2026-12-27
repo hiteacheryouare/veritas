@@ -191,6 +191,8 @@ impl Command {
 			Command::SetTagHidden { hidden: false, .. } => UndoName::ShowTag,
 			Command::DeleteTag { .. } => UndoName::DeleteTag,
 
+			Command::Wallet { command, .. } => command.usual_name(),
+
 			Command::CreateScenario { .. } => UndoName::AddWhatIf,
 			Command::RenameScenario { .. } => UndoName::RenameWhatIf,
 			Command::DeleteScenario { .. } => UndoName::DeleteWhatIf,
@@ -205,7 +207,7 @@ impl Command {
 mod tests {
 	use super::undo_name;
 	use crate::test_support::imported;
-	use crate::{Command, SessionState, TransactionDraft};
+	use crate::{Command, SessionState, TransactionDraft, WalletCommand};
 
 	fn names(state: &SessionState) -> (Option<&str>, Option<&str>) {
 		(state.undo_name.as_deref(), state.redo_name.as_deref())
@@ -263,6 +265,23 @@ mod tests {
 		assert_eq!(
 			names(&core.state().unwrap()),
 			(Some("Rename Account"), Some("Edit Note"))
+		);
+	}
+
+	#[test]
+	fn a_wallet_command_is_named_before_it_runs() {
+		let name = |command| {
+			let today = "2027-03-31".to_owned();
+			undo_name(Command::Wallet { command, today }, Vec::new()).unwrap()
+		};
+		let card_id = || "g".to_owned();
+		assert_eq!(
+			name(WalletCommand::PutAway { card_id: card_id() }),
+			"Put Away Card"
+		);
+		assert_eq!(
+			name(WalletCommand::RemoveCard { card_id: card_id() }),
+			"Remove Card"
 		);
 	}
 

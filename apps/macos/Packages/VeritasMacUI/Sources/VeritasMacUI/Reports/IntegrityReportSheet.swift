@@ -96,6 +96,7 @@ private struct FindingRows: View {
 		case "veritas_goal": "In goals"
 		case "dashboard", "widget", "veritas_widget_override": "In dashboards"
 		case "veritas_ai_proposal_decision": "In Suggestions"
+		case "cards": "In the Wallet"
 		case "veritas_tax_tag": "In tax buckets"
 		case "sqlite": "In the budget file"
 		default: nil

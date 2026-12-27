@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	AccountId, AccountIdentity, AccountMeta, BudgetData, BudgetType, Category, CategoryId,
+	AccountId, AccountIdentity, AccountMeta, BudgetData, BudgetType, Card, Category, CategoryId,
 	CategoryKind, CategoryMeta, Filing, Goal, GoalStatus, RuleId, SettingKey, ValuationCadence,
 	is_goal_line,
 };
@@ -32,6 +32,7 @@ pub(crate) enum Part {
 	TagColors,
 	EmojiAndPictures,
 	Suggestions,
+	Cards,
 }
 
 impl Part {
@@ -95,6 +96,7 @@ impl Part {
 				.any(|row| !row.tombstone && row.color.is_some()),
 			Part::EmojiAndPictures => has_emoji(data) || has_pictures(data),
 			Part::Suggestions => !data.ai_proposals.is_empty(),
+			Part::Cards => cards(data).next().is_some(),
 		}
 	}
 
@@ -125,6 +127,7 @@ impl Part {
 				_ => "pictures",
 			},
 			Part::Suggestions => "suggestions from your AI app",
+			Part::Cards => "cards in your Wallet",
 		}
 	}
 
@@ -140,6 +143,7 @@ impl Part {
 				| Part::WhatIfs
 				| Part::Reports
 				| Part::Suggestions
+				| Part::Cards
 		)
 	}
 }
@@ -239,9 +243,51 @@ fn has_pictures(data: &BudgetData) -> bool {
 	identities(data).any(|shown| shown.logo.is_some() || shown.image.is_some())
 }
 
+fn cards(data: &BudgetData) -> impl Iterator<Item = &Card> {
+	data.cards.values().filter(|card| {
+		card.account
+			.as_ref()
+			.is_none_or(|account| is_live_account(data, account))
+	})
+}
+
+/// A number or PIN is never in a [`BudgetData`], so this can't say whether one
+/// was saved, only that there is a card that could have one.
+fn has_cards_with_numbers(data: &BudgetData) -> bool {
+	cards(data).any(|card| !card.kind.is_face())
+}
+
+/// WAL-6.3 and WAL-6.3a.
+fn left_off_cards(data: &BudgetData, words: &str) -> Option<Loss> {
+	has_cards_with_numbers(data).then(|| Loss::new(LossKind::LeftOut, 1, words))
+}
+
+/// What a JSON export leaves off cards, then what goes along to whoever gets
+/// it. Veritas can't open the file again, so no line may say it can.
+pub(crate) fn json_review(data: &BudgetData, can_revert: bool) -> Vec<Loss> {
+	let earlier = can_revert.then_some("the earlier versions kept for Revert Upgrade");
+	let shared = goes_along(data, earlier);
+	let mut lines = Vec::new();
+	lines.extend(left_off_cards(
+		data,
+		"Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted.",
+	));
+	if !shared.is_empty() {
+		lines.push(Loss::new(
+			LossKind::GoesAlong,
+			shared.len(),
+			format!(
+				"Anyone you give this file to also gets {}.",
+				joined(&shared)
+			),
+		));
+	}
+	lines
+}
+
 /// In the order the list names them. Notes go last because their words have
 /// commas of their own.
-const CSV: [Part; 17] = [
+const CSV: [Part; 18] = [
 	Part::Rules,
 	Part::Bills,
 	Part::ScheduledTransactions,
@@ -249,6 +295,7 @@ const CSV: [Part; 17] = [
 	Part::WhatIfs,
 	Part::Reports,
 	Part::Suggestions,
+	Part::Cards,
 	Part::Carryover,
 	Part::HeldMoney,
 	Part::SavingsAndDebtPaydown,
@@ -263,7 +310,7 @@ const CSV: [Part; 17] = [
 
 /// XL1 and XL8 already say budgets can't go, so what a budget month holds
 /// isn't named again.
-const YNAB_AND_OFX: [Part; 15] = [
+const YNAB_AND_OFX: [Part; 16] = [
 	Part::Rules,
 	Part::Bills,
 	Part::ScheduledTransactions,
@@ -271,6 +318,7 @@ const YNAB_AND_OFX: [Part; 15] = [
 	Part::WhatIfs,
 	Part::Reports,
 	Part::Suggestions,
+	Part::Cards,
 	Part::SavingsAndDebtPaydown,
 	Part::TaxBuckets,
 	Part::AccountGroups,
@@ -308,7 +356,7 @@ fn counted(count: usize, one: &str, many: &str) -> Option<String> {
 
 /// "A CSV export leaves out rules and goals. It also leaves out tag colors.
 /// An Actual export doesn't." No word in it agrees with the number of things
-/// named, so one item reads as well as seventeen.
+/// named, so one item reads as well as eighteen.
 fn left_out(
 	data: &BudgetData,
 	filings: &BTreeSet<Filing>,
@@ -335,6 +383,11 @@ fn left_out(
 		lead = "It also leaves out".to_owned();
 	}
 	sentences.push("An Actual export doesn't.".to_owned());
+	if has_cards_with_numbers(data) {
+		sentences.push(
+			"Neither export includes gift and transit card numbers, PINs or pictures.".to_owned(),
+		);
+	}
 	Some(Loss::new(LossKind::LeftOut, count, sentences.join(" ")))
 }
 
@@ -449,6 +502,7 @@ fn unseen_in_actual(data: &BudgetData) -> Vec<String> {
 		bill_details(data).map(str::to_owned),
 		has_chosen_filing(data).then(|| "what you chose under File As".to_owned()),
 		marks(data).map(str::to_owned),
+		part(Part::Cards),
 		data.settings
 			.contains_key(&SettingKey::EntityName)
 			.then(|| "the name on your statements".to_owned()),
@@ -491,7 +545,16 @@ fn paused(data: &BudgetData) -> usize {
 		.count()
 }
 
-fn worth_knowing(data: &BudgetData, can_revert: bool) -> Vec<String> {
+fn suggestions(data: &BudgetData) -> Option<String> {
+	counted(
+		data.ai_proposals.len(),
+		"suggestion from your AI app",
+		"suggestions from your AI app",
+	)
+}
+
+/// `earlier` names what Revert Upgrade needs, when it's offered.
+fn goes_along(data: &BudgetData, earlier: Option<&str>) -> Vec<String> {
 	let of_accounts = data
 		.account_identities
 		.values()
@@ -500,20 +563,28 @@ fn worth_knowing(data: &BudgetData, can_revert: bool) -> Vec<String> {
 		.schedule_meta
 		.values()
 		.filter(|meta| meta.image.is_some());
-	let pictures = of_accounts.count() + of_bills.count();
+	let of_cards = data
+		.cards
+		.values()
+		.filter(|card| card.shareable_picture().is_some());
+	let pictures = of_accounts.count() + of_bills.count() + of_cards.count();
+	let has_digits = data.cards.values().any(|card| card.last_four.is_some());
+	let has_names = data.cards.values().any(|card| card.name_on_card.is_some());
+	let printed = match (has_digits, has_names) {
+		(true, true) => Some("the last four digits and names on your cards"),
+		(true, false) => Some("the last four digits of your cards"),
+		(false, true) => Some("the names printed on your cards"),
+		(false, false) => None,
+	};
 	let has_mappings = data
 		.settings
 		.get(&SettingKey::CsvMappings)
 		.is_some_and(|stored| stored.trim() != "[]");
 	[
-		counted(
-			data.ai_proposals.len(),
-			"suggestion from your AI app",
-			"suggestions from your AI app",
-		),
 		counted(pictures, "picture you uploaded", "pictures you uploaded"),
+		printed.map(str::to_owned),
 		has_mappings.then(|| "your saved CSV mappings".to_owned()),
-		can_revert.then(|| "the earlier versions that Revert Upgrade can put back".to_owned()),
+		earlier.map(str::to_owned),
 	]
 	.into_iter()
 	.flatten()
@@ -535,12 +606,18 @@ pub struct OutsideTheBudget {
 }
 
 /// EXA-13: what to know before an Actual export is saved. Everything the core
-/// stores is in the file, so these lines say what Actual won't show or shows
+/// stores is in the file except what's left off cards, so these lines say what Actual won't show or shows
 /// another way, what goes along to whoever gets the file, and what never left
 /// this Mac. Like the lists above, no word agrees with the number of things named.
 pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec<Loss> {
 	let unseen = unseen_in_actual(data);
-	let shared = worth_knowing(data, outside.can_revert);
+	let earlier = outside
+		.can_revert
+		.then_some("the earlier versions that Revert Upgrade can put back");
+	let shared: Vec<String> = suggestions(data)
+		.into_iter()
+		.chain(goes_along(data, earlier))
+		.collect();
 	let mut lines = Vec::new();
 	if !unseen.is_empty() {
 		lines.push(Loss::new(
@@ -552,6 +629,11 @@ pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec
 			),
 		));
 	}
+	// Right after the line it narrows, which says all of it stays in the file.
+	lines.extend(left_off_cards(
+		data,
+		"Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted, so after you import it into Veritas, add back any you'd saved.",
+	));
 	if let Some(words) = counted_as_spending(data) {
 		lines.push(Loss::new(LossKind::ReadsDifferentlyInActual, 1, words));
 	}

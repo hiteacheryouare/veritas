@@ -231,6 +231,7 @@ pub fn reconcile_adjustment(
 	if is_valued(data, account) {
 		return Err(CoreError::Invalid(VALUED_ADJUSTMENT.to_owned()));
 	}
+	crate::wallet::refuse_card(data, account, crate::wallet::NO_ADJUSTMENT)?;
 	let difference = reconciliation(data, account, statement)?.difference;
 	if difference == Money::ZERO {
 		return Err(CoreError::Invalid(

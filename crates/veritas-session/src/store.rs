@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use veritas_actual::{Access, AuditReport, ExportOutcome, ImportOutcome, Loaded, Manifest, Store};
-use veritas_domain::{CivilDate, CoreError, ReadOnlyReason};
+use veritas_domain::{CardMove, CivilDate, CoreError, ReadOnlyReason};
 
 use veritas_domain::NewBudget;
 
@@ -69,9 +69,13 @@ impl Backend for Store {
 		veritas_actual::create_budget(dir, budget, today).map(|_| ())
 	}
 
-	fn import_actual_zip(zip: &Path, dir: &Path, _today: CivilDate) -> Result<(), CoreError> {
+	fn import_actual_zip(
+		zip: &Path,
+		dir: &Path,
+		_today: CivilDate,
+	) -> Result<Vec<CardMove>, CoreError> {
 		match veritas_actual::import_actual_zip(zip, dir)? {
-			ImportOutcome::Imported(_) => Ok(()),
+			ImportOutcome::Imported(_) => Ok(Vec::new()),
 			ImportOutcome::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),
 			}),

@@ -147,6 +147,7 @@ public extension AuditCheck {
 		case .valuationNeedsAccountType: "Set the account type first"
 		case .valueUpdateRecovered: "Value update recovered from a row"
 		case .unrecognizedValueUpdate: "Row marked as a value update"
+		case .cardNotApplied: "Card on an account that can't have it"
 		}
 	}
 }

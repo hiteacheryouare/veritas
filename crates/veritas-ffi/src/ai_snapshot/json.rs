@@ -212,6 +212,7 @@ fn account(w: &Writer, account: &Account, totals: &Totals) -> Result<Value, Core
 	map.insert("closed".to_owned(), json!(account.closed));
 	map.insert("deleted".to_owned(), json!(account.deleted));
 	put(&mut map, "valueUpdatedOn", account.value_updated_on.clone());
+	put(&mut map, "cardKind", account.card_kind);
 	Ok(Value::Object(map))
 }
 

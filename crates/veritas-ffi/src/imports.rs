@@ -444,7 +444,8 @@ fn preview_of(data: &BudgetData, shown: &Preview) -> Result<ImportPreview, CoreE
 pub struct ExportedFile {
 	pub file_name: String,
 	pub bytes: Vec<u8>,
-	/// What the file leaves out, one sentence each, to show before saving.
+	/// What the file leaves out, and for JSON what goes along with it, one
+	/// line each, to show before saving.
 	pub losses: Vec<String>,
 }
 
@@ -603,7 +604,16 @@ impl<B: veritas_session::Backend> Core<B> {
 		&self,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
-		self.export_with(&JsonExport, |_| Ok(ExportOptions::default()), cancel)
+		self.export_with(
+			&JsonExport,
+			|data| {
+				Ok(ExportOptions {
+					can_revert: veritas_session::migration::can_revert(data),
+					..ExportOptions::default()
+				})
+			},
+			cancel,
+		)
 	}
 
 	pub(crate) fn export_csv(

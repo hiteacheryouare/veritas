@@ -14,9 +14,9 @@ pub const APPLICATION_ID: i32 = 0x5645_5249;
 /// Veritas wrote it, and the file opens read-only. Version 1 mirrors the
 /// budget model (D85 Phase B), 2 holds the proposal inbox (D87),
 /// 3 to 7 give Veritas's own concepts their own tables (Phase C), 8 adds a
-/// bill's picture and filing (BL-7), and 9 adds Veritas's own report cards
-/// (D93).
-pub(crate) const MIGRATIONS: [(i64, &str); 9] = [
+/// bill's picture and filing (BL-7), 9 adds Veritas's own report cards
+/// (D93), and 10 adds the Wallet (D94).
+pub(crate) const MIGRATIONS: [(i64, &str); 10] = [
 	(1, include_str!("schema/v1.sql")),
 	(2, include_str!("schema/v2.sql")),
 	(3, include_str!("schema/v3.sql")),
@@ -26,9 +26,10 @@ pub(crate) const MIGRATIONS: [(i64, &str); 9] = [
 	(7, include_str!("schema/v7.sql")),
 	(8, include_str!("schema/v8.sql")),
 	(9, include_str!("schema/v9.sql")),
+	(10, include_str!("schema/v10.sql")),
 ];
 
-pub const LATEST_SCHEMA: i64 = 9;
+pub const LATEST_SCHEMA: i64 = 10;
 
 const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,
@@ -209,35 +210,67 @@ mod tests {
 				&conn,
 				"SELECT version, applied_at FROM schema_migrations WHERE version > 1"
 			),
-			["2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7", "9|7"]
+			[
+				"2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7", "9|7", "10|7"
+			]
 		);
 	}
 
+	/// Branches ship versions out of order, so a file can be missing any of the
+	/// newest ones.
 	#[test]
-	fn a_version_added_below_the_files_highest_still_runs() {
-		let mut conn = v1_file();
-		let without_8: Vec<_> = MIGRATIONS
-			.into_iter()
-			.filter(|(version, _)| *version != 8)
-			.collect();
-		migrate_through(&mut conn, &without_8, 7).unwrap();
-		assert_eq!(version(&conn).unwrap(), Some(LATEST_SCHEMA));
-		assert!(is_behind(&conn).unwrap());
+	fn a_file_missing_any_of_the_newest_versions_ends_with_all_of_them() {
+		let newest = [8, 9, 10];
+		for missing in 0..1_u32 << newest.len() {
+			let missing: Vec<i64> = newest
+				.into_iter()
+				.enumerate()
+				.filter(|(index, _)| missing & (1 << index) != 0)
+				.map(|(_, version)| version)
+				.collect();
+			let shipped: Vec<_> = MIGRATIONS
+				.into_iter()
+				.filter(|(version, _)| !missing.contains(version))
+				.collect();
+			let mut conn = v1_file();
+			migrate_through(&mut conn, &shipped, 7).unwrap();
+			assert_eq!(is_behind(&conn).unwrap(), !missing.is_empty());
 
-		migrate(&mut conn, 11).unwrap();
-		assert!(!is_behind(&conn).unwrap());
-		assert_eq!(
-			rows(&conn, "SELECT schedule_id, image, filed_as FROM bills"),
-			["s|null|null"]
-		);
-		assert_eq!(rows(&conn, "SELECT count(*) FROM report_cards"), ["0"]);
-		assert_eq!(
-			rows(
-				&conn,
-				"SELECT version, applied_at FROM schema_migrations WHERE version > 6"
-			),
-			["7|7", "8|11", "9|7"]
-		);
+			migrate(&mut conn, 11).unwrap();
+			assert!(!is_behind(&conn).unwrap(), "missing {missing:?}");
+			assert_eq!(version(&conn).unwrap(), Some(LATEST_SCHEMA));
+			assert_eq!(
+				rows(&conn, "SELECT schedule_id, image, filed_as FROM bills"),
+				["s|null|null"]
+			);
+			for table in [
+				"report_cards",
+				"cards",
+				"card_moves",
+				"card_secrets",
+				"card_vault",
+			] {
+				assert_eq!(
+					rows(&conn, &format!("SELECT count(*) FROM {table}")),
+					["0"],
+					"{table}, missing {missing:?}"
+				);
+			}
+			let applied: Vec<String> = newest
+				.into_iter()
+				.map(|version| {
+					let at = if missing.contains(&version) { 11 } else { 7 };
+					format!("{version}|{at}")
+				})
+				.collect();
+			assert_eq!(
+				rows(
+					&conn,
+					"SELECT version, applied_at FROM schema_migrations WHERE version > 7 ORDER BY version"
+				),
+				applied
+			);
+		}
 	}
 
 	#[test]
@@ -245,11 +278,14 @@ mod tests {
 		let mut conn = v1_file();
 		migrate(&mut conn, 7).unwrap();
 		migrate(&mut conn, 8).unwrap();
-		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["9"]);
+		assert_eq!(
+			rows(&conn, "SELECT count(*) FROM schema_migrations"),
+			["10"]
+		);
 		conn.execute("INSERT INTO schema_migrations VALUES (99, 9)", [])
 			.unwrap();
 		assert!(matches!(
-			migrate(&mut conn, 10),
+			migrate(&mut conn, 11),
 			Err(CoreError::Internal(_))
 		));
 	}

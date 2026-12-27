@@ -6,6 +6,7 @@
 mod support;
 
 use support::*;
+use veritas_domain::{Card, CardId, CardKind};
 use veritas_forecast::{Baseline, Forecaster, Side};
 
 fn baseline(book: &Book, today: &str, category: &str) -> Baseline {
@@ -260,4 +261,57 @@ fn f_9_a_negative_forecast_is_projected_as_zero() {
 	assert_eq!(fun.level, cents(-3000));
 	assert_eq!(fun.forecast_plus(ym("2027-02")).unwrap(), cents(0));
 	assert_eq!(fun.remainder(ym("2027-01")).unwrap(), cents(0));
+}
+
+/// WAL-11.9.
+#[test]
+fn a_gift_or_transit_card_is_never_a_baselines_account_and_its_income_is_left_out() {
+	for kind in [CardKind::Gift, CardKind::Transit] {
+		let mut book = Book::household();
+		book.account("Card", false);
+		let id = CardId::new("card");
+		book.budget.cards.insert(
+			id.clone(),
+			Card {
+				id,
+				kind,
+				account: Some(acct("Card")),
+				name: None,
+				design: "plain".to_owned(),
+				colorway: 0,
+				picture: None,
+				expiry: None,
+				sort_order: 0.0,
+				envelope: None,
+				follows_purchases: true,
+				last_four: None,
+				name_on_card: None,
+				put_away_on: None,
+			},
+		);
+		for month in ["2026-10", "2026-11", "2026-12"] {
+			let on = format!("{month}-10");
+			book.row("Card", &on, -9_000).category = Some(cat("Groceries"));
+			book.row("VISA", &on, -1_000).category = Some(cat("Groceries"));
+			book.row("Card", &on, -2_000).category = Some(cat("Dining"));
+			book.row("Card", &on, 50_000).category = Some(cat("Paycheck"));
+			book.row("CHK", &on, 200_000).category = Some(cat("Paycheck"));
+		}
+		let groceries = baseline(&book, "2027-01-15", "Groceries");
+		assert_eq!(
+			groceries.level,
+			cents(10_000),
+			"spending from a card counts"
+		);
+		assert_eq!(groceries.account, Some(acct("VISA")));
+		let dining = baseline(&book, "2027-01-15", "Dining");
+		assert_eq!(
+			(dining.level, dining.account),
+			(cents(2_000), Some(acct("VISA"))),
+			"spent only from the card, so it posts where the most is spent"
+		);
+		let pay = baseline(&book, "2027-01-15", "Paycheck");
+		assert_eq!(pay.level, cents(200_000));
+		assert_eq!(pay.account, Some(acct("CHK")));
+	}
 }

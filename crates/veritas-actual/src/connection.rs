@@ -170,6 +170,26 @@ pub fn open_read_only(db_path: &Path) -> Result<Connection, CoreError> {
 	Ok(conn)
 }
 
+/// WAL-6.3a: a picture of a gift or transit card can show its number.
+/// `secure_delete` keeps its bytes from staying in the file's free pages.
+fn leave_out_pictures(copy: &Connection) -> Result<(), CoreError> {
+	let has_cards: bool = copy
+		.query_row(
+			"SELECT EXISTS (SELECT 1 FROM pragma_table_info('veritas_card') WHERE name = 'picture')",
+			[],
+			|row| row.get(0),
+		)
+		.map_err(storage)?;
+	if has_cards {
+		copy.execute_batch(
+			"PRAGMA secure_delete = ON;
+			UPDATE veritas_card SET picture = NULL WHERE kind NOT IN ('credit', 'debit') AND picture IS NOT NULL;",
+		)
+		.map_err(storage)?;
+	}
+	Ok(())
+}
+
 /// Writes a standalone copy of the budget at `db` for an Actual export, the
 /// way Actual's `exportBuffer` shapes one: the caches emptied and a rollback
 /// journal instead of WAL. `snapshot`, when given, is a `VACUUM INTO` copy of
@@ -208,6 +228,7 @@ pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), 
 				.map_err(storage)?;
 		}
 	}
+	leave_out_pictures(&copy)?;
 	let mode: String = copy
 		.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))
 		.map_err(storage)?;

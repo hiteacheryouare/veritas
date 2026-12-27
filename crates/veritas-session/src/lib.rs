@@ -45,6 +45,7 @@ pub mod transactions;
 pub mod transfers;
 mod undo_name;
 pub mod valuations;
+pub mod wallet;
 pub mod writes;
 pub mod ynab_import;
 
