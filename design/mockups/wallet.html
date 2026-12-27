@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wallet</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="shared/frame.css">
+<style>
+.views { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 var(--space-5) var(--space-3); }
+.views a { padding: 4px 10px; border-radius: 6px; background: #d6d8dd; color: #1c1c21; text-decoration: none; font-size: 13px; }
+.views a.here { background: #fbfbfc; }
+body.embed .views { display: none; }
+
+.sidebar .icon { color: var(--color-text-secondary); }
+.nav-item.current { background: var(--color-surface-selected); }
+.account-group { display: flex; justify-content: space-between; padding: var(--space-3) var(--space-2) 4px; font-weight: var(--weight-medium); }
+.account { height: 30px; gap: var(--space-2); padding: 0 var(--space-2); color: var(--color-text-primary); }
+.account.current { background: var(--color-surface-selected); font-weight: var(--weight-regular); }
+.account .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot { width: 22px; flex: none; display: grid; place-items: center; }
+.tile { width: 18px; height: 18px; border-radius: 4.5px; background: var(--color-neutral-wash); color: var(--color-neutral-ink); display: grid; place-items: center; font-size: 10px; font-weight: 600; }
+.chip-card { width: 22px; height: 13.9px; border-radius: 2px; overflow: hidden; position: relative; box-shadow: 0 0 0 0.5px var(--color-edge-control); background: var(--color-neutral-wash); }
+.chip-card img { position: absolute; }
+
+.content { padding: var(--space-4) var(--space-5) var(--space-6); }
+.stack { display: grid; gap: var(--space-6); }
+.surface { background: var(--color-surface-grouped); border-radius: var(--radius-section); box-shadow: 0 0 0 1px var(--color-edge-grouped), var(--shadow-card); }
+.even { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.even > div { margin: var(--space-3) 0; padding: var(--space-1) var(--space-4); }
+.even > div + div { border-left: 1px solid var(--color-edge-grouped); }
+.even .label { color: var(--color-text-secondary); }
+.even .fig { font-size: var(--text-title); font-weight: var(--weight-semibold); margin-top: 2px; }
+
+.section h2 { margin: 0 0 var(--space-3) 4px; font-size: var(--text-heading); font-weight: var(--weight-semibold); }
+.section h2 span { font-weight: var(--weight-regular); color: var(--color-text-secondary); }
+.section .lane { display: flex; align-items: center; gap: 6px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); }
+
+.face { position: relative; aspect-ratio: 85.6 / 54; border-radius: 3.71% / 5.89%; overflow: hidden; box-shadow: var(--shadow-card); background: var(--strip); container-type: inline-size; }
+.face::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--color-edge-grouped); pointer-events: none; }
+.face > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.strip { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; padding: 0 14px 7px; display: flex; align-items: flex-end; gap: var(--space-3); background: var(--strip); color: var(--strip-text); }
+.strip .who { flex: 1; min-width: 0; }
+.strip .who b { display: block; font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip small { display: block; font-size: var(--text-caption); line-height: 15px; color: var(--strip-second); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip small.warn { color: var(--color-warning-ink); }
+.strip small svg { width: 11px; height: 11px; vertical-align: -1.5px; margin-right: 3px; }
+.strip .much { text-align: right; flex: none; max-width: 62%; }
+.strip .much .fig { font-size: var(--text-title); font-weight: var(--weight-semibold); line-height: 22px; }
+.face:not(.art) > img { clip-path: inset(0 0 40px 0); }
+.face.hover { box-shadow: 0 6px 18px var(--color-shadow); transform: translateY(-2px); }
+.face.aimed { outline: 2px solid var(--color-accent-ring); outline-offset: 2px; }
+.face .more { position: absolute; top: 8px; right: 8px; width: 28px; height: 24px; border-radius: 12px; background: var(--color-surface-raised); color: var(--color-text-primary); display: grid; place-items: center; box-shadow: var(--shadow-control), 0 0 0 1px var(--color-edge-control); font-weight: 700; letter-spacing: 1px; line-height: 0; }
+.used .face { opacity: 1; }
+.used .face > img { filter: saturate(0.35); }
+
+.menu { position: absolute; z-index: 4; width: 214px; padding: 5px; border-radius: 10px; background: var(--color-surface-raised); box-shadow: var(--shadow-popover); }
+.menu div { padding: 4px 9px; border-radius: 5px; }
+.menu div.on { background: var(--color-accent-fill); color: var(--color-accent-on-fill); }
+.menu hr { border: 0; border-top: 1px solid var(--color-separator); margin: 5px 9px; }
+
+.empty { display: grid; justify-items: center; gap: var(--space-3); padding: 40px 0 0; text-align: center; }
+.empty .fan { position: relative; width: 420px; height: 210px; }
+.empty .fan .face { position: absolute; width: 232px; left: 94px; top: 30px; transform-origin: 50% 140%; }
+.empty h2 { font-size: var(--text-title); font-weight: var(--weight-semibold); margin: 0; }
+.empty p { margin: 0; color: var(--color-text-secondary); max-width: 420px; line-height: var(--line-body); }
+
+.head { display: grid; grid-template-columns: 256px minmax(180px, 1fr) 300px; gap: var(--space-5); padding: var(--space-4); align-items: start; }
+.head .label { color: var(--color-text-secondary); }
+.head .lead { font-size: var(--text-display); font-weight: var(--weight-semibold); line-height: 46px; }
+.head .rows { display: grid; }
+.head .rows > div { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; border-bottom: 1px solid var(--color-separator); }
+.head .rows > div:last-child { border: 0; }
+.head .rows span:first-child { flex: 1; color: var(--color-text-secondary); }
+.narrow .head { grid-template-columns: 200px 1fr; }
+.narrow .head > div:first-child { grid-row: 1 / 3; }
+.narrow .head .rows { grid-column: 2; margin-top: calc(-1 * var(--space-3)); }
+.link { color: var(--color-accent-ink); font-weight: var(--weight-medium); }
+.finder { display: flex; padding: var(--space-3) var(--space-4) 0; }
+.finder .search { width: 240px; }
+.notice .small { height: 24px; border-radius: 12px; padding: 0 10px; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; }
+td, th { text-align: left; padding: 0 var(--space-4); height: 40px; border-top: 1px solid var(--color-separator); font-weight: var(--weight-regular); }
+th { height: 32px; border: 0; color: var(--color-text-secondary); font-size: var(--text-caption); }
+td:nth-child(n + 4), th:nth-child(n + 4) { text-align: right; }
+td small { display: block; color: var(--color-text-secondary); font-size: var(--text-caption); }
+
+.window.dim > .sidebar, .window.dim > .main { filter: blur(8px); }
+.dialog { position: absolute; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: var(--radius-dialog); background: var(--color-surface-raised); box-shadow: var(--shadow-dialog); display: flex; flex-direction: column; max-height: calc(100% - 48px); }
+.dialog header { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-4) 0 var(--space-5); font-size: var(--text-title); font-weight: var(--weight-semibold); flex: none; }
+.dialog header i { width: 28px; height: 28px; border-radius: 14px; background: var(--color-surface-control); box-shadow: 0 0 0 1px var(--color-edge-control); display: grid; place-items: center; }
+.dialog .body { padding: 0 var(--space-5) var(--space-3); display: grid; gap: var(--space-4); min-height: 0; overflow-y: auto; }
+.dialog footer { height: 64px; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); padding: 0 var(--space-5); flex: none; }
+.dialog .button { height: 36px; border-radius: 18px; padding: 0 16px; }
+.dialog p { margin: 0; line-height: var(--line-body); color: var(--color-text-secondary); }
+.form { display: grid; }
+.form > div { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; border-bottom: 1px solid var(--color-separator); }
+.form > div:last-child { border: 0; }
+.form label { flex: 1; }
+.form small { display: block; color: var(--color-text-secondary); font-size: var(--text-caption); margin-top: 1px; }
+.form .field { width: 208px; }
+.form .popup { width: 208px; }
+.check { display: flex; gap: var(--space-2); align-items: flex-start; }
+.check i { width: 16px; height: 16px; flex: none; border-radius: 4px; background: var(--color-surface-field); box-shadow: inset 0 0 0 1px var(--color-text-tertiary); }
+.picker { display: grid; grid-template-columns: 264px 1fr; gap: 0; height: 420px; }
+.picker .left { padding: 0 var(--space-5); display: grid; align-content: start; gap: var(--space-3); }
+.picker .right { border-left: 1px solid var(--color-separator); padding: 2px var(--space-5) 0; overflow: hidden; }
+.picker h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-caption); font-weight: var(--weight-regular); color: var(--color-text-secondary); }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3); }
+.tiles .face { box-shadow: none; }
+.dots { display: flex; gap: var(--space-3); padding: 4px; }
+.dots i { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); box-shadow: inset 0 0 0 1px var(--color-edge-control); }
+.dots i.on { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.crop { position: relative; overflow: hidden; background: #0d1a24; border-radius: 10px; height: 300px; display: grid; place-items: center; }
+.crop .face { width: 380px; border-radius: 14px; box-shadow: 0 0 0 400px rgba(0, 0, 0, 0.55); overflow: visible; }
+.slider { height: 4px; border-radius: 2px; background: var(--color-track); position: relative; }
+.slider i { position: absolute; left: 38%; top: -8px; width: 20px; height: 20px; border-radius: 10px; background: var(--color-surface-raised); box-shadow: 0 0 0 1px var(--color-edge-control), var(--shadow-control); }
+.lamp { mask: linear-gradient(100deg, transparent 38%, #000 46% 54%, transparent 62%) no-repeat 180% 0 / 300% 100%; animation: lamp 1s cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes lamp { from { mask-position: 180% 0; } to { mask-position: -80% 0; } }
+@media (prefers-reduced-motion: reduce) { .lamp { display: none; } }
+.pool { opacity: 0; mask: radial-gradient(circle at var(--x, 50%) var(--y, 50%), #000 calc(var(--r, 0) * 0.67), transparent var(--r, 0)); }
+.pool.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .pool { mask: none; transition: opacity 150ms; } }
+.notice { display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-radius: var(--radius-section); background: var(--color-success-wash); box-shadow: 0 0 0 1px var(--color-success-edge); }
+.notice svg { color: var(--color-success-ink); }
+.notice b { font-weight: var(--weight-semibold); }
+</style>
+</head>
+<body>
+<header class="page-bar"><h1>Wallet</h1></header>
+<nav class="views"></nav>
+<div class="stage" data-theme="light"><div class="window"><nav class="sidebar" data-skip></nav><main class="main"></main></div></div>
+<script src="shared/frame.js"></script>
+<script src="wallet-art/strips.js"></script>
+<script>
+{
+const query = new URLSearchParams(location.search);
+const show = query.get('show') || 'page';
+const width = Number(query.get('width') || 1280);
+const height = Number(query.get('height') || (width === 927 ? 560 : 800));
+
+const gift = (name, design, left, line, extra = {}) => ({ name, design, figure: left, word: 'left', line, ...extra });
+const cards = {
+	'Gift cards': [
+		gift('Corner Coffee', 'coffee', '18.40', 'Last used Dec 24'),
+		gift('Bookshop on Vine Street', 'books', '42.75', 'Last used Nov 30'),
+		gift('Movie night at the Old Picture House', 'movies', '25.00', 'Added Dec 12'),
+		gift('Home and Hardware', 'armchair', '64.10', 'Runs out Jan 31', { warn: true })
+	],
+	'Credit cards': [
+		{ name: 'Travel card', design: 'night-flight', figure: '612.33', word: 'owed', line: '•••• 2206' },
+		{ name: 'Everyday card', design: 'truth', figure: '0.00', word: 'nothing owed', line: '•••• 7750' },
+		{ name: 'Kitchen card', design: 'copper', figure: '84.20', word: 'owed', line: '•••• 1184' }
+	],
+	'Debit cards': [
+		{ name: 'Checking card', design: 'kingfisher', figure: '2,140.18', word: 'shared in Checking', line: '•••• 5521' },
+		{ name: 'Spare card', design: 'tortoise', figure: '2,140.18', word: 'shared in Checking', line: '•••• 5539' }
+	],
+	'Transit cards': [
+		{ name: 'Commute', design: 'harbor', line: 'Counted when you load it' },
+		{ name: 'City trips', design: 'lakefront', figure: '23.60', word: 'left', line: 'As of Dec 22' }
+	]
+};
+
+const strip = (theme, design) => (typeof strips === 'undefined' ? ['#eee', '#222', '#555'] : strips[design][theme]);
+const face = (card, theme, cls = '') => {
+	const [ground, text, second] = card.picture ? ['var(--color-surface-grouped)', 'var(--color-text-primary)', 'var(--color-text-secondary)'] : strip(theme, card.design);
+	const much = card.figure ? `<div class="much"><div class="fig">${card.figure}</div><small>${card.word}</small></div>` : '';
+	const mark = card.warn ? '<svg class="icon"><use href="#i-clock"/></svg>' : '';
+	return `<div class="face ${cls}" style="--strip:${ground};--strip-text:${text};--strip-second:${second}"><img src="${card.picture || `wallet-art/${card.design}-${theme}.png`}" alt="">
+		${cls.includes('art') ? '' : `<div class="strip"><div class="who"><b>${card.name}</b><small class="${card.warn ? 'warn' : ''}">${mark}${card.line}</small></div>${much}</div>`}
+		${cls.includes('hover') ? '<div class="more">···</div>' : ''}</div>`;
+};
+const mini = (design, theme) => {
+	const [x, y, zoom] = typeof strips === 'undefined' ? [428, 270, 1] : strips[design].focus;
+	const w = 22, h = 13.9, unit = w / 856 * zoom;
+	const left = Math.min(Math.max(x - 428 / zoom, 0), 856 - 856 / zoom) * unit, top = Math.min(Math.max(y - 270 / zoom, 0), 540 - 540 / zoom) * unit;
+	return `<span class="slot"><span class="chip-card"><img src="wallet-art/${design}-${theme}.png" style="width:${856 * unit}px;left:${-left}px;top:${-top}px"></span></span>`;
+};
+const ic = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
+
+const sidebar = (theme) => {
+	const nav = [['budget', 'Budget'], ['spent', 'Wallet'], ['bills', 'Bills'], ['goals', 'Goals'], ['reports', 'Reports'], ['insights', 'Forecast']];
+	const row = (name, value, mark, on) => `<a class="account${on ? ' current' : ''}">${mark}<span class="name">${name}</span><span class="fig">${value}</span></a>`;
+	const letter = (c) => `<span class="slot"><span class="tile">${c}</span></span>`;
+	const inside = ['register', 'zero', 'update', 'putaway', 'enterpassword', 'purchase', 'addmoney'].includes(show);
+	const gifts = cards['Gift cards'].map((c, i) => row(c.name, ['zero', 'putaway'].includes(show) && !i ? '0.00' : c.figure, mini(c.design, theme), inside && !i)).join('');
+	return `<div class="traffic"><span></span><span></span><span></span></div>
+		${nav.map(([id, label]) => `<a class="nav-item${label === 'Wallet' && !inside && show !== 'account' ? ' current' : ''}">${ic(id)}${label}</a>`).join('')}
+		<div class="account-group"><span>Cash</span><span class="fig">10,552.18</span></div>
+		${row('Checking', '2,140.18', letter('C'), show === 'account')}${row('Savings', '8,412.00', letter('S'))}
+		${show === 'empty' ? '' : `<div class="account-group"><span>Credit</span><span class="fig">−696.53</span></div>
+			${row('Travel card', '−612.33', mini('night-flight', theme))}${row('Kitchen card', '−84.20', mini('copper', theme))}${row('Everyday card', '0.00', mini('truth', theme))}`}
+		${show === 'empty' ? '' : `<div class="account-group"><span>Gift and transit cards</span><span class="fig">${['zero', 'putaway'].includes(show) ? '155.45' : '173.85'}</span></div>${gifts}${row('City trips', '23.60', mini('lakefront', theme))}`}
+		<div class="sidebar-spacer"></div><a class="nav-item">${ic('settings')}Settings</a>`;
+};
+
+const bar = (title, buttons) => `<div class="toolbar"><h1 class="toolbar-title">${title}</h1><div class="toolbar-gap"></div>${buttons}</div>`;
+const add = '<button class="button">···</button><button class="button primary">Add Card</button>';
+const summary = `<div class="surface even"><div><div class="label">Left on gift cards</div><div class="fig">150.25</div></div><div><div class="label">On transit cards</div><div class="fig">23.60</div></div><div><div class="label">Owed on credit cards</div><div class="fig">696.53</div></div></div>`;
+const section = (title, list, theme, mark) => `<div class="section"><h2>${title}</h2><div class="grid">${list.map((c, i) => face(c, theme, mark && mark[i] || '')).join('')}</div></div>`;
+const used = [gift('Birthday money', 'birthday', '0.00', 'Used up Nov 8'), gift('Record store', 'music', '0.00', 'Used up Oct 2')];
+const lane = (theme, open) => `<div class="section${open ? ' used' : ''}"><h2 class="lane">${ic(open ? 'chev-down' : 'drill')}Used Up <span>2</span></h2>${open ? `<div class="grid">${used.map((c) => face(c, theme)).join('')}</div>` : ''}</div>`;
+
+const views = {
+	page: (theme) => bar('Wallet', add) + `<div class="content"><div class="stack">${summary}${Object.entries(cards).map(([k, v], n) => section(k, v, theme, n ? null : ['', 'hover', '', ''])).join('')}${lane(theme, false)}</div></div>`,
+	menu: (theme) => views.page(theme) + `<div class="menu" style="left:${width > 1100 ? 610 : 380}px;top:232px"><div>Record a Purchase…</div><div>Add Money…</div><div>Update Balance…</div><hr><div>Copy Number</div><div>Copy PIN</div><hr><div class="on">Change Design…</div><div>Edit Card…</div><hr><div>Move Left</div><div>Move Right</div><hr><div>Put Away…</div></div>`,
+	one: (theme) => bar('Wallet', add) + `<div class="content"><div class="stack"><div class="surface even"><div><div class="label">Left on gift cards</div><div class="fig">18.40</div></div></div>${section('Gift cards', cards['Gift cards'].slice(0, 1), theme)}</div></div>`,
+	many: (theme) => {
+		const art = Object.keys(strips).filter((k) => !/patterns/.test(strips[k].category));
+		return bar('Wallet', add) + `<div class="content"><div class="stack">${summary}${section('Gift cards', art.slice(0, 30).map((d, i) => gift(strips[d].name, d, (7.15 + i * 3.4).toFixed(2), `Last used Dec ${1 + i % 24}`)), theme)}</div></div>`;
+	},
+	used: (theme) => bar('Wallet', add) + `<div class="content"><div class="stack">${section('Transit cards', cards['Transit cards'], theme)}${lane(theme, true)}</div></div>`,
+	empty: (theme) => bar('Wallet', '<button class="button primary">Add Card</button>') + `<div class="content"><div class="empty"><div class="fan">${['tortoise', 'coffee', 'harbor'].map((d, i) => face({ design: d }, theme, 'art').replace('style="', `style="transform:rotate(${(i - 1) * 13}deg);`)).join('')}</div><h2>Your cards go here</h2><p>Add a gift card and see what's left on it. Credit cards show up by themselves, and debit and transit cards are yours to add.</p><button class="button primary">Add Card</button></div></div>`,
+	register: (theme, zero) => {
+		const card = { ...cards['Gift cards'][0], figure: zero ? '0.00' : '18.40' };
+		const rows = [['Dec 24', 'Corner Coffee', 'Dining Out', '−6.10', '18.40', '6.10 moved from Gift cards to Dining Out'], ['Dec 19', 'Corner Coffee', 'Dining Out', '−5.50', '24.50', ''], ['Dec 18', 'Gift from Aunt May', 'Income', '30.00', '30.00', '30.00 set aside in Gift cards']];
+		if (zero) rows.unshift(['Dec 26', 'Corner Coffee', 'Dining Out', '−18.40', '0.00', '18.40 moved from Gift cards to Dining Out']);
+		return bar('Corner Coffee', `<button class="button">···</button><button class="button">Add Money…</button><button class="button primary">Record a Purchase…</button>`) + `<div class="content"><div class="stack" style="gap:var(--space-5)">
+			${zero ? `<div class="notice">${ic('check')}<div style="flex:1"><b>You used all of it.</b> Put the card away and it moves to Used Up.</div><button class="button small">Put Away…</button><span style="color:var(--color-text-secondary);font-size:17px">×</span></div>` : ''}
+			<div class="surface head"><div>${face(card, theme, 'art').replace('</div>', `<img class="${zero ? 'lamp' : 'pool'}" src="wallet-art/${card.design}-${theme === 'dark' ? 'light' : 'dark'}.png" alt=""></div>`)}</div>
+				<div><div class="label">Left on this card</div><div class="fig lead">${card.figure}</div><div class="label" style="margin-top:6px">Purchases take their budget from <span class="link">Gift cards</span></div></div>
+				<div class="rows"><div><span>Number</span><span class="fig">••••••••</span><span class="link">Show</span><span class="link">Copy</span></div><div><span>PIN</span><span class="fig">••••••••</span><span class="link">Show</span><span class="link">Copy</span></div><div><span>Expires</span><span>Aug 2028</span></div><div><span>Budget follows purchases</span><span class="link">On</span></div></div></div>
+			<div class="surface"><div class="finder"><div class="search">${ic("search")}Search this card</div></div><table><tr><th>Date</th><th>Payee</th><th>Envelope</th><th>Amount</th><th>Balance</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}${r[5] ? `<small>${r[5]}</small>` : ''}</td><td>${r[2]}</td><td class="fig">${r[3]}</td><td class="fig">${r[4]}</td></tr>`).join('')}</table></div></div></div>`;
+	},
+	zero: (theme) => views.register(theme, true),
+	states: (theme) => {
+		const picture = (ground, shape) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 856 540"><rect width="856" height="540" fill="${ground}"/><circle cx="428" cy="200" r="150" fill="${shape}"/></svg>`)}`;
+		const long = 'The Very Long Name of a Department Store Gift Card from Grandma';
+		return bar('Wallet', add) + `<div class="content"><div class="stack">${section('Every state', [
+			{ ...cards['Gift cards'][0], figure: '5.00', word: 'short' },
+			{ ...cards['Gift cards'][3], line: 'Date passed Nov 30' },
+			gift(long, 'parcel', '1,234,567.89', 'Last used Dec 24'),
+			gift('Family coffee card', 'coffee', '18.40', 'Shares Corner Coffee'),
+			{ name: 'Overpaid card', design: 'mended', figure: '20.00', word: 'credit', line: '•••• 0117' },
+			{ name: 'Joint checking card for the house', design: 'tortoise', figure: '−1,234,567.89', word: 'in Household Checking and Bills', line: '•••• 5539' },
+			gift('A white picture', '', '40.00', 'Added Dec 2', { picture: picture('#fff', '#f4d9d0') }),
+			gift('A black picture', '', '40.00', 'Runs out Jan 31', { warn: true, picture: picture('#000', '#2a2a2a') }),
+			{ name: 'Commute', design: 'harbor', line: 'Counted when you load it' }
+		], theme, ['', '', 'aimed'])}</div></div>`;
+	},
+	account: (theme) => bar('Checking', `<button class="button">···</button><button class="button primary">Add Transaction</button>`) + `<div class="content"><div class="stack" style="gap:var(--space-5)">
+		<div class="surface" style="padding:var(--space-4);display:flex;gap:var(--space-5);align-items:flex-start"><div style="flex:1"><div class="label">Balance</div><div class="fig" style="font-size:40px;font-weight:600;line-height:46px">2,140.18</div><div style="color:var(--color-text-secondary)">2,090.18 cleared, 50.00 uncleared</div></div>
+			<div style="display:flex;gap:var(--space-3)">${cards['Debit cards'].map((c) => `<div style="width:112px">${face(c, theme, 'art')}<div style="font-size:11px;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.name}</div><div style="font-size:11px;color:var(--color-text-secondary)">${c.line}</div></div>`).join('')}</div></div>
+		<div class="surface" style="height:150px"></div><div class="surface"><table><tr><th>Date</th><th>Payee</th><th>Envelope</th><th>Amount</th><th>Balance</th></tr><tr><td>Dec 23</td><td>Greengrocer</td><td>Groceries</td><td class="fig">−31.20</td><td class="fig">2,140.18</td></tr></table></div></div></div>`
+};
+const row = (label, control, note) => `<div><label>${label}${note ? `<small>${note}</small>` : ''}</label>${control}</div>`;
+const field = (value, cls = '') => `<div class="field ${cls}">${value}</div>`;
+const popup = (value) => `<div class="popup">${value}${ic('chev-updown')}</div>`;
+const dialog = (size, title, body, footer, extra = '') => `<div class="scrim"></div><div class="dialog" style="width:${size}px;${extra}"><header>${title}<i>×</i></header>${body}<footer>${footer}</footer></div>`;
+const go = (verb) => `<button class="button">Cancel</button><button class="button primary">${verb}</button>`;
+const kinds = (on) => `<div class="segmented" style="justify-self:start">${['Gift', 'Credit', 'Debit', 'Transit'].map((k) => `<button aria-pressed="${k === on}">${k}</button>`).join('')}</div>`;
+const top3 = (theme, design, name, figure, word, line, look) => `<div style="display:grid;grid-template-columns:240px 1fr;gap:20px;align-items:center">${face({ design, name, figure, word, line }, theme)}<div style="display:grid;gap:12px;justify-items:start"><button class="button">Change Design…</button><p>${look}</p></div></div>`;
+const dialogs = {
+	addgift: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Gift')}${top3(theme, 'coffee', 'Corner Coffee', '30.00', 'left', 'Added today', 'Coffee, Espresso')}<div class="form">${row('Name', field('Corner Coffee<span class="caret"></span>', 'focused'))}${row('Balance', field('30.00', 'fig'))}${row('Where it came from', popup('Received as a gift'))}${row('Set aside in', popup('Gift cards'), 'Spending on the card moves budget from here.')}${row('Number', field('0000 1111 2222 4417', 'fig'))}${row('PIN', field('0123', 'fig'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
+	adddebit: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Debit')}${top3(theme, 'kingfisher', 'Checking card', '2,140.18', 'in Checking', '•••• 5521', 'Halcyon days, Blue')}<div class="form">${row('Account', popup('Checking'), 'The card shows this account’s balance.')}${row('Name', field('Checking card<span class="caret"></span>', 'focused'))}${row('Last four digits', field('5521', 'fig'))}${row('Name on card', field('Optional'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
+	addtransit: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Transit')}${top3(theme, 'harbor', 'Commute', '', '', 'Counted when you load it', 'One more nickel, Daylight')}<div class="form">${row('Name', field('Commute<span class="caret"></span>', 'focused'))}${row('Count the money', '<div class="segmented"><button aria-pressed="true">When I load it</button><button>As I ride</button></div>', 'A load is spent the day you make it. There is no balance to keep up.')}${row('Usual envelope', popup('Getting Around'))}${row('Number', field('Optional'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
+	picker: (theme) => {
+		const heads = { transit: 'Transit', everyday: 'Everyday', credit: 'Credit' };
+		const groups = Object.entries(heads).map(([id, title]) => `<h3>${title}</h3><div class="tiles">${Object.keys(strips).filter((k) => strips[k].category === id).map((k) => face({ design: k }, theme, `art${k === 'harbor' ? ' aimed' : ''}`)).join('')}</div>`).join('');
+		return dialog(800, 'Choose a design', `<div class="picker"><div class="left">${face({ design: 'harbor', name: 'Commute', line: 'Counted when you load it' }, theme)}<div><b>One more nickel</b><p>Daylight</p></div><div class="dots">${strips['harbor'].grounds.map((g, i) => `<i class="${i ? '' : 'on'}" style="--a:${g[0]};--b:${g[1]}"></i>`).join('')}</div><button class="button" style="justify-self:start;margin-top:8px">Use a Picture…</button></div><div class="right"><div class="search" style="width:100%">${ic('search')}Search designs</div>${groups}</div></div>`, go('Use This Design'), 'height:540px');
+	},
+	crop: (theme) => dialog(560, 'Place your picture', `<div class="body"><div class="crop">${face({ design: 'pets', name: 'Pet shop', figure: '40.00', word: 'left', line: 'Added today' }, theme)}</div><div style="display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center"><span>Zoom</span><div class="slider"><i></i></div><button class="button" style="height:28px">Center</button></div><p>Drag the picture to move it. The strip stays solid so you can read the card.</p></div>`, go('Use Picture')),
+	addcredit: (theme) => dialog(560, 'Add a card', `<div class="body">${kinds('Credit')}${top3(theme, 'mended', 'Second travel card', '612.33', 'owed', '•••• 9034', 'Golden repair, Black')}<div class="form">${row('Account', popup('Travel card'), 'Both cards show what you owe on this account.')}${row('Name', field('Second travel card<span class="caret"></span>', 'focused'))}${row('Last four digits', field('9034', 'fig'))}${row('Name on card', field('Optional'))}${row('Expires', field('Optional'))}</div></div>`, go('Add Card')),
+	purchase: () => dialog(560, 'Record a purchase', `<div class="body"><div class="form">${row('Paid with', field('Corner Coffee, 18.40 left', 'readonly'))}${row('Where', field('Corner Coffee'))}${row('Amount', field('24.00<span class="caret"></span>', 'fig focused'))}${row('Envelope', popup('Dining Out'), '18.40 of its budget comes from Gift cards.')}${row('Date', popup('Today'))}</div><div class="check"><svg class="icon" style="color:var(--color-warning-ink)"><use href="#i-over"/></svg><p style="color:var(--color-text-primary)">The card is 5.60 short.</p></div><div class="form">${row('Pay the other 5.60 with', popup('Checking'))}</div></div>`, go('Record Purchase')),
+	addmoney: () => dialog(440, 'Add money', `<div class="body"><div class="form">${row('Amount', field('20.00<span class="caret"></span>', 'fig focused'))}${row('Where it came from', popup('I bought it'))}${row('Paid from', popup('Checking'))}${row('Fee', field('Optional'))}${row('Date', popup('Today'))}</div><p>This moves 20.00 from Checking to the card. It counts as spent when you use it.</p></div>`, go('Add Money')),
+	changepassword: () => dialog(440, 'Change the card password', `<div class="body"><div class="form">${row('Current password', field('••••••••••<span class="caret"></span>', 'focused'))}${row('New password', field('••••••••••••'))}${row('Again', field('••••••••••••'))}</div><p>Every number and PIN in this budget is locked with the new password. Older backups keep the old one.</p></div>`, go('Change Password')),
+	forgotpassword: () => `<div class="scrim"></div><div class="dialog" style="width:400px;padding:24px;gap:12px"><b style="font-size:20px">Start over with a new password?</b><p>There is no way to read the numbers and PINs without the old one. This erases them from 4 cards. Balances and history stay.</p><div style="display:flex;justify-content:flex-end;gap:12px;margin-top:8px"><button class="button">Cancel</button><button class="button primary" style="background:var(--color-danger-fill);color:var(--color-danger-on-fill)">Erase and Start Over</button></div></div>`,
+	details: (theme) => dialog(440, 'Commute', `<div class="body">${face(cards['Transit cards'][0], theme)}<div class="form">${row('Number', '<span class="fig" style="color:var(--color-text-secondary)">••••••••</span><span class="link">Show</span><span class="link">Copy</span>')}${row('Usual envelope', '<span>Getting Around</span>')}${row('Expires', '<span>Aug 2030</span>')}</div></div>`, '<button class="button">Edit Card…</button><button class="button primary">Reload…</button>'),
+	setpassword: () => dialog(440, 'Lock your card details', `<div class="body"><p>Numbers and PINs are encrypted in this budget with a password you choose. You need it to see them again. Balances never ask for it.</p><div class="form">${row('Password', field('••••••••••••<span class="caret"></span>', 'focused'))}${row('Again', field('••••••••••••'))}</div><div class="check"><svg class="icon" style="color:var(--color-warning-ink)"><use href="#i-over"/></svg><p style="color:var(--color-text-primary)">If you forget it, the numbers and PINs are gone. We can’t get them back.</p></div></div>`, go('Set Password')),
+	enterpassword: () => dialog(440, 'Show card details', `<div class="body"><p>Enter this budget’s card password.</p><div class="form">${row('Password', field('••••••••<span class="caret"></span>', 'focused'))}</div><p style="color:var(--color-danger-ink)">That isn’t the password. Check for Caps Lock and try again.</p><span class="link">Forgot the Password…</span></div>`, go('Show Details')),
+	update: () => dialog(440, 'Update the balance', `<div class="body"><p>Check the card’s app, site or a receipt, then type what it says is left.</p><div class="form">${row('Veritas has', field('18.40', 'fig readonly'))}${row('The card says', field('15.90<span class="caret"></span>', 'fig focused'))}</div><p>This records 2.50 spent from Gift cards. Did you load the card? Use <span class="link">Add Money…</span> so it goes in the right place.</p></div>`, go('Update Balance')),
+	putaway: () => `<div class="scrim"></div><div class="dialog" style="width:400px;padding:24px;gap:12px"><b style="font-size:20px">Put Corner Coffee away?</b><p>It moves to Used Up. What you bought stays in your books, and the card comes back if a refund lands on it.</p><div class="check"><i></i><span>Also erase the number and PIN</span></div><div style="display:flex;justify-content:flex-end;gap:12px;margin-top:8px">${go('Put Away')}</div></div>`
+};
+
+const draw = (stage) => {
+	const theme = stage.dataset.theme, win = stage.querySelector('.window');
+	win.style.width = `${width}px`; win.style.height = `${height}px`;
+	win.classList.toggle('narrow', width < 1100);
+	win.querySelector('.sidebar').innerHTML = sidebar(theme);
+	const under = ['update', 'putaway', 'enterpassword', 'purchase', 'addmoney'].includes(show) ? (show === 'putaway' ? 'zero' : 'register') : 'page';
+	win.querySelector('.main').innerHTML = (views[show] || views[under])(theme);
+	if (dialogs[show]) { win.classList.add('dim'); win.insertAdjacentHTML('beforeend', dialogs[show](theme)); }
+};
+document.querySelector('.views').innerHTML = [...Object.keys(views), ...Object.keys(dialogs)].map((v) => `<a class="${v === show ? 'here' : ''}" href="?show=${v}&width=${width}">${v}</a>`).join('');
+document.querySelectorAll('.stage').forEach(draw);
+// Press and hold the register's card. ?hold=x,y draws it held at that share of the card.
+document.querySelectorAll('.pool').forEach((pool) => {
+	const card = pool.parentElement;
+	const light = (x, y) => { pool.style.setProperty('--x', `${x * 100}%`); pool.style.setProperty('--y', `${y * 100}%`); pool.style.setProperty('--r', `${card.clientWidth * 0.32}px`); pool.classList.add('on'); };
+	const move = (e) => { const b = card.getBoundingClientRect(); light(Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))); };
+	let wait;
+	card.addEventListener('pointerdown', (e) => { card.setPointerCapture(e.pointerId); wait = setTimeout(() => { move(e); card.onpointermove = move; }, 300); });
+	for (const end of ['pointerup', 'pointercancel']) card.addEventListener(end, () => { clearTimeout(wait); card.onpointermove = null; pool.classList.remove('on'); });
+	if (query.get('hold')) light(...query.get('hold').split(',').map(Number));
+});
+if (query.get('lamp')) document.querySelectorAll('.lamp').forEach((l) => { l.style.animation = `lamp 1s linear -${query.get('lamp')}s paused both`; });
+const scroll = Number(query.get('scroll') || 0);
+document.querySelectorAll('.content').forEach((c) => { c.scrollTop = scroll; });
+if (typeof strips === 'undefined') document.querySelector('.stage').insertAdjacentHTML('beforebegin', '<p class="stage-note">The card art is missing. Run <code>tools/brand/cards/render.sh mockup design/mockups/wallet-art</code> from the top of the repository.</p>');
+}
+</script>
+</body>
+</html>
