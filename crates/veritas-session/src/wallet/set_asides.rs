@@ -73,11 +73,68 @@ pub struct CardEffects {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardPreview {
 	pub effects: CardEffects,
+	/// Every new row as the rules leave it, a split's lines in their parent.
+	pub written: Vec<WrittenRow>,
 	/// The month the budget would move in, or today's when none would.
 	pub month: YearMonth,
 	/// To Budget in that month afterward.
 	pub to_budget: Money,
 	pub to_budget_short: Option<ToBudgetShort>,
+}
+
+/// A row a save would add.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WrittenRow {
+	pub transaction: TransactionId,
+	pub account: AccountId,
+	pub amount: Money,
+	/// The envelopes it lands in, each once, with `None` for a part that has
+	/// none. A split has one or more, any other row exactly one.
+	pub envelopes: Vec<Option<CategoryId>>,
+}
+
+/// The new rows among `rows`, read from `after`, which has them applied.
+pub(crate) fn written_rows(
+	before: &BudgetData,
+	after: &BudgetData,
+	rows: &[Row],
+) -> Vec<WrittenRow> {
+	let new: BTreeSet<&TransactionId> = rows
+		.iter()
+		.filter_map(|row| match row {
+			Row::Transaction(row) if !before.transactions.contains_key(&row.id) => Some(&row.id),
+			_ => None,
+		})
+		.collect();
+	let new: Vec<&Transaction> = new
+		.into_iter()
+		.filter_map(|id| after.transactions.get(id))
+		.filter(|row| !row.tombstone)
+		.collect();
+	new.iter()
+		.filter(|row| !matches!(row.split, SplitRole::Child { .. }))
+		.map(|row| {
+			let mut lines: Vec<&&Transaction> = new
+				.iter()
+				.filter(
+					|line| matches!(&line.split, SplitRole::Child { parent } if *parent == row.id),
+				)
+				.collect();
+			lines.sort_by(|a, b| b.sort_order.total_cmp(&a.sort_order));
+			let mut envelopes = Vec::new();
+			for line in if lines.is_empty() { vec![row] } else { lines } {
+				if !envelopes.contains(&line.category) {
+					envelopes.push(line.category.clone());
+				}
+			}
+			WrittenRow {
+				transaction: row.id.clone(),
+				account: row.account.clone(),
+				amount: row.amount,
+				envelopes,
+			}
+		})
+		.collect()
 }
 
 /// GC-2.2: To Budget below 0 because of the save. Of the months from the move's
@@ -255,27 +312,31 @@ impl Balances {
 	}
 }
 
-/// Adds to `rows` what they do to cards, and says what that was. `sheet` is
-/// asked for only when a line on a card is written.
+/// Adds to `rows` what they do to cards, and says what that was, with the
+/// copy of the budget it was worked out on. `sheet` is asked for only when a
+/// line on a card is written.
 pub(crate) fn add_card_effects<'a>(
 	data: &BudgetData,
 	sheet: impl FnOnce() -> Result<&'a EnvelopeSheet, CoreError>,
 	rows: &mut Vec<Row>,
 	origin: Origin<'_>,
 	today: CivilDate,
-) -> Result<CardEffects, CoreError> {
+) -> Result<(CardEffects, Option<BudgetData>), CoreError> {
 	let (gone, removed_faces) = faces_left_behind(data, rows);
 	let mut effects = CardEffects::default();
+	let mut work = None;
 	if concerns_cards(data, rows) {
-		let (added, moved) = card_effects(data, sheet()?, rows, origin, today)?;
+		let (added, moved, worked_on) = card_effects(data, sheet()?, rows, origin, today)?;
 		rows.extend(added);
 		effects = moved;
+		work = Some(worked_on);
 	}
 	rows.extend(gone);
-	Ok(CardEffects {
+	let effects = CardEffects {
 		removed_faces,
 		..effects
-	})
+	};
+	Ok((effects, work))
 }
 
 /// The rows a command's card lines add to `rows`, and what they did.
@@ -285,7 +346,7 @@ fn card_effects(
 	rows: &[Row],
 	origin: Origin<'_>,
 	today: CivilDate,
-) -> Result<(Vec<Row>, CardEffects), CoreError> {
+) -> Result<(Vec<Row>, CardEffects, BudgetData), CoreError> {
 	let mut rule = Rule::new(data, sheet, rows, origin, today)?;
 	let mut added = rule.set_asides()?;
 	let effects = CardEffects {
@@ -296,7 +357,7 @@ fn card_effects(
 		},
 		removed_faces: Vec::new(),
 	};
-	Ok((added, effects))
+	Ok((added, effects, rule.work))
 }
 
 /// Whether `rows` write a line on a card, or one that was on a card, so that
@@ -1053,7 +1114,10 @@ impl<'a> Rule<'a> {
 		new: &BTreeMap<TransactionId, Option<CardMove>>,
 	) -> Result<(), CoreError> {
 		let mut nets: BTreeMap<(AccountId, CategoryId), (TransactionId, Money)> = BTreeMap::new();
-		for (id, after) in new {
+		// Each net names the first row in it, and new rows have random ids.
+		let mut rows: Vec<_> = new.iter().collect();
+		rows.sort_by_key(|(id, _)| self.entered.get(*id));
+		for (id, after) in rows {
 			let mut own = BTreeSet::new();
 			let mut changes = Vec::new();
 			for (record, data, taken_back) in [

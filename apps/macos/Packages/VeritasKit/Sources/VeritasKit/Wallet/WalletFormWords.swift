@@ -241,12 +241,32 @@ public enum WalletFormWords {
 		return "Saving " + joined(clauses) + "."
 	}
 
-	public static func purchaseSummary(_ amount: String, envelope: String?, moved: [Move], month: String?) -> String {
-		saving([envelope.map { "records \(amount) in \($0)" } ?? "records \(amount) as \(EnvelopeWords.uncategorized)"], moved, month: month)
+	/// What one account pays, and the envelopes it lands in, with `nil` for a part that has none.
+	public struct Paid: Equatable {
+		let amount: String
+		let account: String?
+		let envelopes: [String?]
+
+		public init(_ amount: String, on account: String? = nil, in envelopes: [String?]) {
+			self.amount = amount
+			self.account = account
+			self.envelopes = envelopes
+		}
+
+		fileprivate var paid: String { account.map { "\(amount) on \($0)" } ?? amount }
 	}
-	public static func splitPurchaseSummary(onCard: String, card: String, rest: String, account: String, envelope: String?, moved: [Move], month: String?) -> String {
-		let filed = envelope.map { "both in \($0)" } ?? "both \(EnvelopeWords.uncategorized)"
-		return saving(["records \(onCard) on \(card) and \(rest) on \(account), \(filed)"], moved, month: month)
+
+	private static func filed(_ envelopes: [String?]) -> String {
+		if envelopes.count > 1 { return "split between " + joined(envelopes.map { $0 ?? EnvelopeWords.uncategorized }) }
+		return (envelopes.first ?? nil).map { "in \($0)" } ?? "as \(EnvelopeWords.uncategorized)"
+	}
+
+	public static func purchaseSummary(_ parts: [Paid], moved: [Move], month: String?) -> String {
+		guard parts.count == 2, parts[0].envelopes == parts[1].envelopes else {
+			return saving(["records " + joined(parts.map { "\($0.paid) \(filed($0.envelopes))" })], moved, month: month)
+		}
+		let together = parts[0].envelopes == [nil] ? EnvelopeWords.uncategorized : filed(parts[0].envelopes)
+		return saving(["records \(parts[0].paid) and \(parts[1].paid), both \(together)"], moved, month: month)
 	}
 
 	public static func loadSummary(_ amount: String, card: String, moved: [Move], month: String?) -> String {
@@ -260,8 +280,9 @@ public enum WalletFormWords {
 		return "This leaves To Budget \(amount) below 0 in \(month)."
 	}
 	public static let amountNeeded = "Enter an amount above 0."
-	public static func countedReloadSummary(_ amount: String, from account: String, envelope: String) -> String {
-		"Saving counts \(amount) from \(account) as spent in \(envelope)."
+	public static func countedReloadSummary(_ amount: String, from account: String, envelopes: [String?]) -> String {
+		if envelopes == [nil] { return "Saving records \(amount) from \(account) as \(EnvelopeWords.uncategorized)." }
+		return "Saving counts \(amount) from \(account) as spent\(envelopes.count > 1 ? "," : "") \(filed(envelopes))."
 	}
 
 	public static let veritasHas = "Veritas has"
@@ -273,9 +294,7 @@ public enum WalletFormWords {
 		saving(["records \(difference) back in \(envelope), dated today"], moved)
 	}
 	public static let balanceMatches = "They match, so there's nothing to record."
-	public static func loadedInstead(_ kind: CardKind) -> String {
-		kind == .transit ? "Money you loaded onto the card goes in with Reload, not here." : "Money you loaded onto the card goes in with Add Money, not here."
-	}
+	public static let loadedInstead = "Money you loaded onto the card doesn't go here."
 
 	public static func putAwayLeft(_ name: String, amount: String) -> String {
 		"\(name) still has \(amount) on it. Spend it or move it first, or update the balance to 0 if the card is empty."

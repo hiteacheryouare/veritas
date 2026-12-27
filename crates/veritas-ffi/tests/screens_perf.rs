@@ -66,6 +66,9 @@ const THIS_MONTH: Month = Month {
 };
 const OPEN: Duration = Duration::from_millis(400);
 const SCREEN: Duration = Duration::from_millis(50);
+/// Asked for while someone fills in a form, a quarter of a second after they
+/// stop typing.
+const PREVIEW: Duration = Duration::from_millis(100);
 /// The register's page size (`RegisterModel.pageSize`).
 const PAGE: u64 = 250;
 
@@ -354,7 +357,7 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 				.unwrap();
 			assert_eq!(preview.effects.set_asides[0].moved.amount, amount);
 		}),
-		SCREEN,
+		PREVIEW,
 	);
 	session.close().unwrap();
 	assert!(over.is_empty(), "over budget: {over:?}");

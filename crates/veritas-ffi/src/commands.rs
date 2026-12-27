@@ -1439,8 +1439,8 @@ fn learn(
 		})
 		.map(|t| t.id.clone())
 		.collect();
-	let after = writes::applied(data, &rows);
-	rows.extend(transactions::learn_categories(&after, &saved, today)?);
+	let learned = transactions::learn_categories(data, &rows, &saved, today)?;
+	rows.extend(learned);
 	Ok(rows)
 }
 

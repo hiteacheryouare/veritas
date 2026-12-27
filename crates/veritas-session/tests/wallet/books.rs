@@ -1,14 +1,15 @@
 //! A made-up household on a real session, for docs/finance/wallet.md's
 //! examples. Every name and figure here is invented.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use chrono::{TimeZone, Utc};
 use veritas_domain::{
 	Account, AccountId, BudgetData, CardId, CardKind, Category, CategoryGroup, CategoryGroupId,
 	CategoryId, CategoryMapping, CivilDate, CoreError, Money, NewAccount, NewAccountKind,
-	NewBudget, NumberFormat, Payee, PayeeId, PayeeMapping, Row, Transaction, TransactionId,
-	YearMonth,
+	NewBudget, NumberFormat, Payee, PayeeId, PayeeMapping, Row, SplitRole, Transaction,
+	TransactionId, YearMonth,
 };
 use veritas_engine::Envelope;
 use veritas_reports::{Period, classify, net_profit, net_worth, owners_equity};
@@ -291,6 +292,55 @@ impl<B: veritas_session::Backend> BooksOn<B> {
 					effects
 				};
 				assert_eq!(named(&preview.effects), named(self.session.card_effects()));
+				let made = |id: &CategoryId| {
+					if before.categories.contains_key(id) {
+						id.clone()
+					} else {
+						cat("made")
+					}
+				};
+				let on = |account: &AccountId| {
+					let known = before.accounts.contains_key(account);
+					known.then(|| account.clone())
+				};
+				let mut said: Vec<_> = preview
+					.written
+					.iter()
+					.map(|row| {
+						let envelopes: BTreeSet<_> = row
+							.envelopes
+							.iter()
+							.map(|id| id.as_ref().map(made))
+							.collect();
+						(on(&row.account), row.amount, envelopes)
+					})
+					.collect();
+				let new: Vec<_> = self
+					.data()
+					.transactions
+					.values()
+					.filter(|row| !row.tombstone && !before.transactions.contains_key(&row.id))
+					.filter(|row| !self.data().value_updates.contains_key(&row.id))
+					.collect();
+				let mut saved: Vec<_> = new
+					.iter()
+					.filter(|row| !matches!(row.split, SplitRole::Child { .. }))
+					.map(|row| {
+						let envelopes: BTreeSet<_> = new
+							.iter()
+							.filter(|line| match &line.split {
+								SplitRole::Child { parent } => *parent == row.id,
+								SplitRole::Parent => false,
+								SplitRole::None => line.id == row.id,
+							})
+							.map(|line| line.category.as_ref().map(made))
+							.collect();
+						(on(&row.account), row.amount, envelopes)
+					})
+					.collect();
+				said.sort();
+				saved.sort();
+				assert_eq!(said, saved, "the rows a save adds");
 				let sheet = self.sheet();
 				let after = sheet.month(preview.month).unwrap().summary.to_budget;
 				assert_eq!(preview.to_budget, after, "To Budget in {}", preview.month);

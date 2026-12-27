@@ -50,7 +50,7 @@ struct RealCoreCardMoneyTests {
 			await model.refreshPreview()
 			let own = try #require(card.envelopeId)
 			#expect(model.sentence == CardSentence(text: WalletFormWords.purchaseSummary(
-				"6.10", envelope: "Dining Out", moved: [("6.10", model.envelopeName(own), "Dining Out")], month: nil
+				[.init("6.10", in: ["Dining Out"])], moved: [("6.10", model.envelopeName(own), "Dining Out")], month: nil
 			)))
 			let (dining, steps) = (try await self.budget(of: AllFeatures.diningOut, in: budget), steps(budget))
 			async let first = model.save()
@@ -71,7 +71,7 @@ struct RealCoreCardMoneyTests {
 			let model = await dialog(.spend, card, in: budget)
 			model.amount.type("6.10")
 			await model.refreshPreview()
-			#expect(model.sentence?.text == WalletFormWords.purchaseSummary("6.10", envelope: nil, moved: [], month: nil))
+			#expect(model.sentence?.text == WalletFormWords.purchaseSummary([.init("6.10", in: [nil])], moved: [], month: nil))
 
 			let set = try await gift(2_450, named: "Harbor Books", on: "2026-10-05", in: budget)
 			let earlier = await dialog(.spend, set, in: budget)
@@ -80,7 +80,7 @@ struct RealCoreCardMoneyTests {
 			earlier.date = try #require(CivilDate.date("2026-10-20"))
 			await earlier.refreshPreview()
 			let own = earlier.envelopeName(try #require(set.envelopeId))
-			#expect(earlier.sentence?.text == WalletFormWords.purchaseSummary("6.10", envelope: "Dining Out", moved: [("6.10", own, "Dining Out")], month: "October"))
+			#expect(earlier.sentence?.text == WalletFormWords.purchaseSummary([.init("6.10", in: ["Dining Out"])], moved: [("6.10", own, "Dining Out")], month: "October"))
 		}
 	}
 
@@ -94,14 +94,15 @@ struct RealCoreCardMoneyTests {
 			#expect(model.shortText == nil && !model.offersRest)
 			model.amount.type("10.60")
 			await model.refreshPreview()
-			#expect(model.shortText == WalletFormWords.short("5.60") && model.offersRest && model.restAccountID == nil)
+			#expect(model.shortText == nil && model.shortBy == 560 && model.offersRest && model.restAccountID == nil)
 			#expect(!model.payingAccounts.contains { $0.id == card.account?.id }, "the card can't pay its own rest")
 			model.restAccountID = AllFeatures.checking
 			await model.refreshPreview()
 			let checking = try #require(model.payingAccounts.first { $0.id == AllFeatures.checking })
 			let own = model.envelopeName(try #require(card.envelopeId))
-			#expect(model.sentence?.text == WalletFormWords.splitPurchaseSummary(
-				onCard: "5.00", card: "Corner Coffee", rest: "5.60", account: checking.name, envelope: "Dining Out", moved: [("5.00", own, "Dining Out")], month: nil
+			#expect(model.sentence?.text == WalletFormWords.purchaseSummary(
+				[.init("5.00", on: "Corner Coffee", in: ["Dining Out"]), .init("5.60", on: checking.name, in: ["Dining Out"])],
+				moved: [("5.00", own, "Dining Out")], month: nil
 			))
 			let steps = steps(budget)
 			try #require(await model.save(), "\(model.problem ?? "")")
@@ -117,7 +118,7 @@ struct RealCoreCardMoneyTests {
 			#expect(empty.shortText == WalletFormWords.short("10.60") && !empty.offersRest, "the card pays none of it")
 			empty.restAccountID = AllFeatures.checking
 			await empty.refreshPreview()
-			#expect(empty.sentence?.text == WalletFormWords.purchaseSummary("10.60", envelope: nil, moved: [], month: nil))
+			#expect(empty.sentence?.text == WalletFormWords.purchaseSummary([.init("10.60", in: [nil])], moved: [], month: nil))
 		}
 	}
 
@@ -185,7 +186,7 @@ struct RealCoreCardMoneyTests {
 			model.source.paidFromID = AllFeatures.checking
 			await model.refreshPreview()
 			let checking = try #require(model.payingAccounts.first { $0.id == AllFeatures.checking })
-			#expect(model.sentence == CardSentence(text: WalletFormWords.countedReloadSummary("20.00", from: checking.name, envelope: "Dining Out")))
+			#expect(model.sentence == CardSentence(text: WalletFormWords.countedReloadSummary("20.00", from: checking.name, envelopes: ["Dining Out"])))
 			try #require(await model.save(), "\(model.problem ?? "")")
 			let paid = try await #require(budget.workspace.report { try await $0.accounts() }).accounts.first { $0.id == AllFeatures.checking }?.total
 			#expect(paid == checking.total - 2_000)
@@ -200,7 +201,7 @@ struct RealCoreCardMoneyTests {
 			#expect(ride.title == WalletFormWords.recordRideTitle && ride.categoryID == AllFeatures.diningOut)
 			ride.amount.type("2.75")
 			await ride.refreshPreview()
-			#expect(ride.sentence?.text == WalletFormWords.purchaseSummary("2.75", envelope: "Dining Out", moved: [], month: nil))
+			#expect(ride.sentence?.text == WalletFormWords.purchaseSummary([.init("2.75", in: ["Dining Out"])], moved: [], month: nil))
 			try #require(await ride.save(), "\(ride.problem ?? "")")
 			#expect(balance(card, in: budget) == 1_725)
 			#expect(await dialog(.load, card, in: budget).source.kind == .bought)
@@ -364,15 +365,21 @@ struct CardMoneyPreviewTests {
 		@Guarded var asked: [Int64] = []
 		@Guarded var held: [Int64: CheckedContinuation<Void, Never>] = [:]
 		@Guarded var holds: Set<Int64> = []
+		/// What the rules make of a purchase. As it was typed unless a test says otherwise.
+		@Guarded var written: @Sendable (CardPurchase) -> [WrittenRow] = { purchase in
+			[WrittenRow(transactionId: purchase.id, accountId: "card-account", amount: -purchase.amount, categoryIds: [purchase.categoryId])]
+		}
 
 		func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview {
 			guard case .recordPurchase(_, let purchase) = command else { throw CancellationError() }
 			asked.append(purchase.amount)
 			if holds.contains(purchase.amount) { await withCheckedContinuation { held[purchase.amount] = $0 } }
-			return CardPreview(effects: CardEffects(setAsides: [], broughtBack: [], removedFaces: []), filed: [], month: Month(date: today)!, toBudget: 0, toBudgetShort: nil)
+			return CardPreview(effects: CardEffects(setAsides: [], broughtBack: [], removedFaces: []), written: written(purchase), month: Month(date: today)!, toBudget: 0, toBudgetShort: nil)
 		}
 		func wallet(today: String) async throws -> WalletPage { WalletPage(leftOnGiftCards: nil, onTransitCards: nil, owedOnCreditCards: nil, cards: [Self.card]) }
-		func accounts() async throws -> AccountList { AccountList(accounts: [], groups: []) }
+		func accounts() async throws -> AccountList { AccountList(accounts: [
+			AccountDetail(id: "checking", name: "Checking", offBudget: false, closed: false, groupId: nil, cleared: 100, uncleared: 0, total: 100, note: nil, lastReconciled: nil)
+		], groups: []) }
 		func payees() async throws -> [PayeeDetail] { [] }
 		func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth { TransferFakeSession().month }
 		func overview() async throws -> BudgetOverview {
@@ -421,6 +428,37 @@ struct CardMoneyPreviewTests {
 		waiting.resume()
 		await older.value
 		#expect(session.asked == [500, 700] && model.sentence?.text == newer)
+	}
+
+	/// GC-2.5: a rule can split a row, or send what each account paid somewhere else.
+	@Test func theSentenceSaysWhereTheRulesPutARow() async throws {
+		let session = SlowCards()
+		let model = await dialog(session)
+		let ids = TransferFakeSession().month.groups.flatMap(\.envelopes).map(\.id)
+		let names = ids.map(model.envelopeName)
+		model.amount.type("7.00")
+		let sentence = { (written: @escaping @Sendable (CardPurchase) -> [WrittenRow]) in
+			session.written = written
+			await model.refreshPreview()
+			return model.sentence?.text
+		}
+		let split = await sentence { [WrittenRow(transactionId: $0.id, accountId: "card-account", amount: -700, categoryIds: [ids[0], nil])] }
+		#expect(split == "Saving records 7.00 split between \(names[0]) and Uncategorized.")
+		let elsewhere = await sentence { [WrittenRow(transactionId: $0.id, accountId: "checking", amount: -650, categoryIds: [ids[1]])] }
+		#expect(elsewhere == "Saving records 6.50 on Checking in \(names[1]).")
+	}
+
+	@Test func whatEachAccountPaidIsNamedApartWhenItLandsApart() {
+		let said = { (card: [String?], rest: [String?]) in
+			WalletFormWords.purchaseSummary([.init("5.00", on: "Corner Coffee", in: card), .init("5.60", on: "Checking", in: rest)], moved: [], month: nil)
+		}
+		#expect(said(["Dining Out"], ["Dining Out"]) == "Saving records 5.00 on Corner Coffee and 5.60 on Checking, both in Dining Out.")
+		#expect(said([nil], [nil]) == "Saving records 5.00 on Corner Coffee and 5.60 on Checking, both Uncategorized.")
+		#expect(said(["Dining Out"], ["Fun"]) == "Saving records 5.00 on Corner Coffee in Dining Out and 5.60 on Checking in Fun.")
+		#expect(said([nil], ["Fun"]) == "Saving records 5.00 on Corner Coffee as Uncategorized and 5.60 on Checking in Fun.")
+		#expect(said(["Dining Out", "Fun"], ["Fun"]) == "Saving records 5.00 on Corner Coffee split between Dining Out and Fun, and 5.60 on Checking in Fun.")
+		#expect(WalletFormWords.countedReloadSummary("20.00", from: "Checking", envelopes: ["Transit", "Fun"]) == "Saving counts 20.00 from Checking as spent, split between Transit and Fun.")
+		#expect(WalletFormWords.countedReloadSummary("20.00", from: "Checking", envelopes: [nil]) == "Saving records 20.00 from Checking as Uncategorized.")
 	}
 
 	@Test func theCoreIsAskedOnceTheTypingStops() async throws {

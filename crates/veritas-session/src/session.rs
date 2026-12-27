@@ -559,8 +559,11 @@ impl<B: Backend> Session<B> {
 		let State::Open(bus) = &self.state else {
 			return Err(closed());
 		};
-		let (rows, card_effects) =
-			planned(command, bus.data(), &mut self.sheet, self.today, by_person)?;
+		let Planned {
+			rows,
+			effects: card_effects,
+			..
+		} = planned(command, bus.data(), &mut self.sheet, self.today, by_person)?;
 		self.card_effects = CardEffects::default();
 		self.erase_with_their_cards(&rows, &mut secrets)?;
 		let erases = secrets.iter().any(|change| change.before.is_some());
@@ -688,8 +691,14 @@ impl<B: Backend> Session<B> {
 		};
 		bus.ensure_writable()?;
 		let data = bus.data();
-		let (rows, effects) = planned(command, data, &mut self.sheet, today, true)?;
-		let after = crate::writes::applied(data, &rows);
+		let Planned {
+			rows,
+			effects,
+			worked_on,
+		} = planned(command, data, &mut self.sheet, today, true)?;
+		let mut after = worked_on.unwrap_or_else(|| data.clone());
+		crate::writes::apply(&mut after, &rows);
+		let written = wallet::written_rows(data, &after, &rows);
 		let changed = ChangeSet {
 			entities: rows
 				.into_iter()
@@ -727,6 +736,7 @@ impl<B: Backend> Session<B> {
 		Ok(CardPreview {
 			to_budget: to_budget(after, month),
 			effects,
+			written,
 			month,
 			to_budget_short,
 		})
@@ -911,7 +921,7 @@ impl<B: Backend> Session<B> {
 		let before = read(data, self.sheet.get(data, today)?, classification)?;
 		let planned = planned(command, data, &mut self.sheet, today, true);
 		let sheet = self.sheet.get(data, today)?;
-		let after = planned.and_then(|(rows, _)| {
+		let after = planned.and_then(|Planned { rows, .. }| {
 			let copy = crate::writes::applied(data, &rows);
 			let range = sheet
 				.range()
@@ -1494,6 +1504,14 @@ impl<B: Backend> Drop for Session<B> {
 	}
 }
 
+struct Planned {
+	rows: Vec<Row>,
+	effects: CardEffects,
+	/// The copy of the budget the cards' part was worked out on, when there is
+	/// one. It is `rows` applied once they are put on it again.
+	worked_on: Option<BudgetData>,
+}
+
 /// The rows a command writes with what they do to cards added, for a save and
 /// for anything that says beforehand what one would do.
 fn planned<C: Command + ?Sized>(
@@ -1502,7 +1520,7 @@ fn planned<C: Command + ?Sized>(
 	sheets: &mut SheetCache,
 	today: CivilDate,
 	by_person: bool,
-) -> Result<(Vec<Row>, CardEffects), CoreError> {
+) -> Result<Planned, CoreError> {
 	let mut rows = if command.reads_sheet() {
 		command.plan_with_sheet(data, sheets.get(data, today)?)?
 	} else {
@@ -1516,9 +1534,13 @@ fn planned<C: Command + ?Sized>(
 	} else {
 		Origin::Schedule
 	};
-	let effects =
+	let (effects, worked_on) =
 		wallet::add_card_effects(data, || sheets.get(data, today), &mut rows, origin, today)?;
-	Ok((rows, effects))
+	Ok(Planned {
+		rows,
+		effects,
+		worked_on,
+	})
 }
 
 fn closed() -> CoreError {

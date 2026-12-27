@@ -191,7 +191,7 @@ struct CardMoneySheet: View {
 		}
 		if model.mayBeALoad {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
-				Text(WalletFormWords.loadedInstead(model.card.kind))
+				Text(WalletFormWords.loadedInstead)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 					.fixedSize(horizontal: false, vertical: true)

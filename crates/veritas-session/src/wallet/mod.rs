@@ -30,7 +30,7 @@ pub use page::{
 	card_picture, last_paid_from, moved_with, wallet_page,
 };
 pub use set_asides::{
-	BroughtBack, CardEffects, CardPreview, SetAside, SetAsideKind, ToBudgetShort,
+	BroughtBack, CardEffects, CardPreview, SetAside, SetAsideKind, ToBudgetShort, WrittenRow,
 };
 pub use veritas_vault::{Cost, Secret};
 pub use words::{BALANCE_UPDATED, GIFT_CARDS};
@@ -47,4 +47,4 @@ pub(crate) fn refuse_card(
 		None => Ok(()),
 	}
 }
-pub(crate) use set_asides::{Origin, add_card_effects};
+pub(crate) use set_asides::{Origin, add_card_effects, written_rows};

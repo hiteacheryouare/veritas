@@ -64,6 +64,7 @@ public final class CardMoneyModel: Identifiable {
 	@ObservationIgnored private let rowID = UUID().uuidString.lowercased()
 	@ObservationIgnored private let restID = UUID().uuidString.lowercased()
 	@ObservationIgnored private var names: [String: String] = [:]
+	@ObservationIgnored private var accountNames: [String: String] = [:]
 	@ObservationIgnored private var generation = 0
 	@ObservationIgnored private var isSaved = false
 
@@ -103,7 +104,8 @@ public final class CardMoneyModel: Identifiable {
 	public var asksEnvelope: Bool { card.envelopeId == nil || !card.envelopeWorks }
 	/// GC-4.5: another account can pay the rest only when the card pays some of it.
 	public private(set) var offersRest = false
-	public var shortText: String? { shortBy > 0 ? WalletFormWords.short(format.amount(shortBy)) : nil }
+	/// Said only when no other account can pay the rest, since that row names the same amount.
+	public var shortText: String? { shortBy > 0 && !offersRest ? WalletFormWords.short(format.amount(shortBy)) : nil }
 	/// TR-3.3: more on the card than Veritas has is often money that was loaded onto it.
 	public var mayBeALoad: Bool { (difference ?? 0) > 0 }
 
@@ -138,6 +140,7 @@ public final class CardMoneyModel: Identifiable {
 		switch read {
 		case .success(let (choices, list, last)):
 			failure = nil
+			accountNames = Dictionary(list.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 			payingAccounts = list.accounts.filter { !$0.closed && !$0.offBudget && $0.id != card.account?.id }
 			if source.paidFromID == nil, payingAccounts.contains(where: { $0.id == last }) { source.paidFromID = last }
 			let pickable = Set(choices.envelopeIds)
@@ -233,16 +236,16 @@ public final class CardMoneyModel: Identifiable {
 			(amount: format.amount(effect.moved.amount), from: place(effect.moved.from), to: place(effect.moved.to))
 		}
 		let month = later(preview.month)
-		let filed = { (row: String) in preview.filed.first { $0.transactionId == row }.map { self.envelopeName($0.categoryId) } }
+		// Read from the plan, since a rule can change a new row's envelope, amount and account.
+		let written = { (id: String) in preview.written.first { $0.transactionId == id } }
+		let envelopes = { (row: WrittenRow) in row.categoryIds.map { $0.map(self.envelopeName) } }
+		let amount = { (row: WrittenRow) in self.format.amount(Int64(clamping: row.amount.magnitude)) }
 		switch command {
 		case .recordPurchase(_, let purchase), .recordRide(_, let purchase):
-			let envelope = filed(purchase.id)
-			guard let rest = purchase.rest else {
-				return WalletFormWords.purchaseSummary(format.amount(purchase.amount), envelope: envelope, moved: moved, month: month)
-			}
-			return WalletFormWords.splitPurchaseSummary(
-				onCard: format.amount(purchase.amount - rest.amount), card: card.name, rest: format.amount(rest.amount), account: accountName(rest.accountId),
-				envelope: envelope, moved: moved, month: month
+			let rows = [purchase.id, purchase.rest?.id].compactMap(\.self).compactMap(written)
+			let isPlain = rows.count == 1 && rows[0].accountId == card.account?.id
+			return WalletFormWords.purchaseSummary(
+				rows.map { WalletFormWords.Paid(amount($0), on: isPlain ? nil : accountName($0.accountId), in: envelopes($0)) }, moved: moved, month: month
 			)
 		case .addMoney(_, _, let load):
 			guard case .bought(let account, let fee, _) = load.source else {
@@ -253,10 +256,10 @@ public final class CardMoneyModel: Identifiable {
 				fee: fee.map { (format.amount($0.amount), envelopeName($0.categoryId)) }, moved: moved, month: month
 			)
 		case .reload(_, let reload):
-			return filed(reload.id).map { WalletFormWords.countedReloadSummary(format.amount(reload.amount), from: accountName(reload.paidFrom), envelope: $0) }
-		case .updateBalance(_, let row, let says, let seen, _):
-			let amount = format.amount(Int64(clamping: (says - seen).magnitude))
-			return filed(row).map { says < seen ? WalletFormWords.balanceDown(amount, envelope: $0, moved: moved) : WalletFormWords.balanceUp(amount, envelope: $0, moved: moved) }
+			return written(reload.id).map { WalletFormWords.countedReloadSummary(amount($0), from: accountName($0.accountId), envelopes: envelopes($0)) }
+		case .updateBalance(_, let id, _, _, _):
+			guard let row = written(id), let envelope = envelopes(row).first ?? nil else { return nil }
+			return row.amount < 0 ? WalletFormWords.balanceDown(amount(row), envelope: envelope, moved: moved) : WalletFormWords.balanceUp(amount(row), envelope: envelope, moved: moved)
 		default: return nil
 		}
 	}
@@ -271,7 +274,7 @@ public final class CardMoneyModel: Identifiable {
 	}
 
 	private func place(_ place: BudgetPlace) -> String { place.categoryId.map(envelopeName) ?? SplitWords.toBudget }
-	private func accountName(_ id: String) -> String { payingAccounts.first { $0.id == id }?.name ?? "" }
+	private func accountName(_ id: String) -> String { id == card.account?.id ? card.name : accountNames[id] ?? "" }
 
 	// MARK: Saving
 

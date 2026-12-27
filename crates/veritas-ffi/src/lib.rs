@@ -211,7 +211,7 @@ pub use wallet::{
 	CardLook, CardPayee, CardPreview, CardPrint, CardPurchase, CardPutAway, CardReload,
 	CardSetAside, DroppedSetAside, GiftCardsEnvelope, NewCard, PaidAnotherWay, RemovedFace,
 	SavedCardDetail, ToBudgetShort, WalletCard, WalletCardAccount, WalletCommand, WalletEnvelope,
-	WalletPage,
+	WalletPage, WrittenRow,
 };
 pub use withholding::{WithholdingOffer, WithholdingRow};
 pub use wrapped::{

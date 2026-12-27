@@ -772,12 +772,23 @@ pub struct CardEffect {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CardPreview {
 	pub effects: CardEffects,
+	/// Every new row as the rules leave it, a split's lines in their parent.
+	pub written: Vec<WrittenRow>,
 	/// The month the budget would move in, or this month when none would.
 	pub month: Month,
 	/// To Budget in `month` after the save.
 	pub to_budget: i64,
 	/// Set when the save lowers To Budget and leaves it below 0 (GC-2.2).
 	pub to_budget_short: Option<ToBudgetShort>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WrittenRow {
+	pub transaction_id: String,
+	pub account_id: String,
+	pub amount: i64,
+	/// Each envelope it lands in, once, with `nil` for a part that has none.
+	pub category_ids: Vec<Option<String>>,
 }
 
 /// The month from the move's through this one that the save leaves lowest.
@@ -1180,6 +1191,20 @@ impl Session {
 			let preview = session.card_preview(&Command::Wallet { command, today }, day)?;
 			Ok(CardPreview {
 				effects: effects(&preview.effects),
+				written: preview
+					.written
+					.iter()
+					.map(|row| WrittenRow {
+						transaction_id: row.transaction.to_string(),
+						account_id: row.account.to_string(),
+						amount: row.amount.minor(),
+						category_ids: row
+							.envelopes
+							.iter()
+							.map(|envelope| envelope.as_ref().map(ToString::to_string))
+							.collect(),
+					})
+					.collect(),
 				month: preview.month.into(),
 				to_budget: preview.to_budget.minor(),
 				to_budget_short: preview.to_budget_short.map(|short| ToBudgetShort {

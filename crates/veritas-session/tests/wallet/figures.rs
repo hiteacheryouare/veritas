@@ -350,9 +350,12 @@ fn the_last_paying_account_is_remembered() {
 	assert_eq!(last_paid_from(books.data(), &card("g")), None);
 	books.move_money("first", CHK, "g", "2027-03-02", 500);
 	books.move_money("second", "other", "g", "2027-03-05", 500);
+	books.gift("h", 900, "2027-03-01");
+	books.move_money("third", "h", "g", "2027-03-06", 500);
 	assert_eq!(
 		last_paid_from(books.data(), &card("g")),
-		Some(AccountId::new("other"))
+		Some(AccountId::new("other")),
+		"another card isn't how this one is paid for"
 	);
 	let other = AccountId::new("other");
 	let chk = AccountId::new(CHK);

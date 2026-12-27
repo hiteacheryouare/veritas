@@ -395,19 +395,88 @@ fn gc_x18_never_more_than_the_card_holds() {
 }
 
 /// A rule that files every row in Dining, as Actual stores it.
-fn dining_rule(books: &mut Books) {
+fn rule(books: &mut Books, id: &str, conditions: &str, actions: &str) {
 	books.write(|_| {
 		Ok(vec![Row::Rule(veritas_domain::Rule {
-			id: RuleId::new("to-dining"),
+			id: RuleId::new(id),
 			stage: RuleStage::Default,
 			conditions_op: veritas_domain::ConditionsOp::And,
-			conditions_json: r#"[{"op":"lt","field":"amount","value":0,"type":"number"}]"#
-				.to_owned(),
-			actions_json: r#"[{"op":"set","field":"category","value":"dining","type":"id"}]"#
-				.to_owned(),
+			conditions_json: conditions.to_owned(),
+			actions_json: actions.to_owned(),
 			tombstone: false,
 		})])
 	});
+}
+
+const SPENT: &str = r#"[{"op":"lt","field":"amount","value":0,"type":"number"}]"#;
+
+fn dining_rule(books: &mut Books) {
+	let to_dining = r#"[{"op":"set","field":"category","value":"dining","type":"id"}]"#;
+	rule(books, "to-dining", SPENT, to_dining);
+}
+
+#[test]
+fn a_preview_names_the_envelope_a_rule_picks() {
+	let mut books = household(TODAY);
+	books.gift("g", 5_000, "2027-03-01");
+	let written = |books: &mut Books, rest: Option<i64>| {
+		let command = WalletCommand::RecordPurchase {
+			card: card("g"),
+			purchase: Purchase {
+				category: None,
+				rest: rest.map(|amount| PaidAnotherWay {
+					id: txn("rest"),
+					account: books_chk(),
+					amount: cents(amount),
+				}),
+				..purchase("lunch", TODAY, 600, "dining")
+			},
+		};
+		let today = books.session.today();
+		let preview = books.session.card_preview(&command, today).unwrap();
+		preview
+			.written
+			.into_iter()
+			.map(|row| {
+				let account = row.account.to_string();
+				(account, row.amount.minor(), row.envelopes)
+			})
+			.collect::<Vec<_>>()
+	};
+	let g = books.acct("g").to_string();
+	let row = |account: &str, amount, envelopes: &[Option<&str>]| {
+		let envelopes: Vec<_> = envelopes.iter().map(|id| id.map(cat)).collect();
+		(account.to_owned(), amount, envelopes)
+	};
+	assert_eq!(written(&mut books, None), [row(&g, -600, &[None])]);
+	dining_rule(&mut books);
+	let dining = [Some("dining")];
+	assert_eq!(written(&mut books, None), [row(&g, -600, &dining)]);
+	assert_eq!(
+		written(&mut books, Some(200)),
+		[row(&g, -400, &dining), row(CHK, -200, &dining)]
+	);
+
+	let on_checking = r#"[{"op":"is","field":"account","value":"chk","type":"id"}]"#;
+	let to_fun = r#"[{"op":"set","field":"category","value":"fun","type":"id"}]"#;
+	rule(&mut books, "z-checking", on_checking, to_fun);
+	assert_eq!(
+		written(&mut books, Some(200)),
+		[row(&g, -400, &dining), row(CHK, -200, &[Some("fun")])],
+		"each payer runs the rules by itself"
+	);
+
+	let splits = r#"[
+		{"op":"set-split-amount","value":-250,"options":{"splitIndex":1,"method":"fixed-amount"}},
+		{"op":"set","field":"category","value":"groceries","type":"id","options":{"splitIndex":1}},
+		{"op":"set-split-amount","value":null,"options":{"splitIndex":2,"method":"remainder"}}
+	]"#;
+	rule(&mut books, "to-dining", SPENT, splits);
+	assert_eq!(
+		written(&mut books, None),
+		[row(&g, -600, &[Some("groceries"), None])],
+		"a split says where its lines go"
+	);
 }
 
 pub fn import(books: &mut Books, account: &str, rows: &[(&str, &str, &str)]) {
