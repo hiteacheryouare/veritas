@@ -517,11 +517,12 @@ final class RegisterNSTable: NSTableView {
 	func minimumWidth(of kind: RegisterTable.Column) -> CGFloat {
 		if kind == .cleared { return 24 }
 		if kind == .envelope { return 100 }
-		return needed[kind].map(ceil) ?? 50
+		let title = tableColumns.first { $0.identifier.rawValue == kind.rawValue }.map { ceil($0.headerCell.cellSize.width) } ?? 0
+		return max(needed[kind].map(ceil) ?? 50, title)
 	}
 
 	/// Dates and figures take the width a person gave them or their usual width, never
-	/// less than their text needs; the text columns share what's left of the visible
+	/// less than their text or their heading needs; the text columns share what's left of the visible
 	/// width by their weights, down to their minimum. When that leaves the text columns
 	/// less than their usual widths, the figures a person hasn't sized give back their
 	/// spare room first. Past that the table scrolls sideways.
