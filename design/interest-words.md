@@ -264,8 +264,8 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 
 | Where | Words |
 |---|---|
-| Editor, in place of Envelope, once Payee is a loan | Principal, Interest and escrow |
-| Editor caption, the payee already has payments in the register | Earlier payments stay as spending, so they don't lower {loan}'s balance. |
+| Editor, in place of Envelope, once Payee is a loan | Principal |
+| Editor caption, only when the bill already has at least one payment that wasn't a transfer into that loan | Earlier payments stay as spending, so they don't lower {loan}'s balance. |
 | Editor caption, Payee changed from a loan to anything else, before saving | From now on, its payments count as spending and won't lower {loan}'s balance. |
 | Card caption, a bill that waits because its amount isn't what it was last paid with | Last paid {amount} |
 | Before its date, in place of Auto-posts | Mark Paid… |
@@ -276,7 +276,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Under Escrow, a first payment | Enter what your statement shows, or 0 if there isn't any. |
 | A bill for several loans, each section | {loan} |
 | Its first line | Its share |
-| Checkbox under the lines, a new payment | Budget {amount} in {envelope} |
+| Checkbox under the lines, a new payment, starts unticked | Budget {amount} in {envelope} |
 | Toast, To Budget had less than that | Marked {name} paid and budgeted {funded} of {amount}, all To Budget had |
 | Toast, To Budget had nothing | Marked {name} paid. To Budget had nothing left for {envelope}. |
 | A paid-off loan's card, word | owed |
@@ -294,7 +294,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Mark as Move Money, title | Mark as move money |
 | Its labels | From, To, Amount |
 | Warning, a deposit from a loan filed in an income envelope | Borrowed money isn't income, so this deposit moves out of {envelope}. |
-| Warning, a deposit from a house or vehicle filed in an income envelope | Money from {account} isn't income, so this deposit moves out of {envelope}. |
+| Warning, a deposit from a house or vehicle filed in an income envelope, shown once when that envelope is dropped and not again if an income envelope is picked under Something else | Money from {account} isn't income, so this deposit moves out of {envelope}. |
 | Its buttons | Cancel, Mark as Move Money |
 
 ## Finding the rate
@@ -364,6 +364,9 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | A loan that's being paid, under its interest line | This loan's interest comes from its payments. |
 | A row equal to what's left on a bill's date, choice | Mark {name} paid for {date}, or Mark {name} received for {date} |
 | A smaller row with the bill's payee and account, choice | Put toward {name} for {date} |
+| Under that choice | The other {amount} |
+| Its choices, money out, starting on Still due | Still due, That's all |
+| Its choices, money in, starting on That's all | Still coming, That's all |
 
 ## Register
 

@@ -438,7 +438,7 @@ const editor = ({ name, payee, envelope, amount, day, next, posting = 'Confirm f
 	line('Type', pick(['Bill', 'Scheduled transaction'], 'Bill')), line('Icon', `<span class="ghost">Change Icon…</span><span class="tile" style="width:32px;height:32px;font-size:14px">${name[0]}</span>`)
 ]) + card([
 	line('Name', field(name, 'long')), line('Payee', menu(payee)), line('Account', menu('Checking')),
-	...(parts ? [] : loan ? [line('Principal', menu('Loan principal')), line('Interest and escrow', menu(envelope))] : [line('Envelope', menu(envelope).replace('<span', '<span data-envelope'))])
+	...(parts ? [] : loan ? [line('Principal', menu('Loan principal'))] : [line('Envelope', menu(envelope).replace('<span', '<span data-envelope'))])
 ]) + (note ? para(note) : '') + card([
 	line('Direction', pick(['Money out', 'Money in'], 'Money out')), line('Amount', `${menu('Exactly')}${field(amount)}`), line('Posting', pick(['Auto-post', 'Confirm first'], posting))
 ]) + (parts ? `<div data-split>${group('Split', card(parts))}</div>` : '') + card([
