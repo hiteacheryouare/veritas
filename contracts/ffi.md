@@ -524,22 +524,22 @@ An `addCard` for an account that is already there (`NewCard.existingAccount`) ch
 
 ### Numbers, PINs and the card password
 
-A number, a PIN or a password is an argument or a returned value of these calls and never part of a `Command`, a change event, a log or an error. The core holds each in memory it wipes afterwards. The copies UniFFI and Swift make on the way can't be wiped, so the app keeps one only while it is in a field or on screen.
+A number, a PIN or a password is an argument or a returned value of these calls and never part of a `Command`, a change event, a log or an error. The core holds each in memory it wipes afterwards. The copies UniFFI and Swift make on the way can't be wiped, so the app keeps one only while it is in a field or on screen, and never prints or logs a `CardDetailEdit`.
 
 **The app passes every password in Unicode normalization form C** (`precomposedStringWithCanonicalMapping` in Swift). The core uses the bytes as given, because normalizing needs Unicode tables it doesn't have. "é" can be typed as one character or two, so a password that skips this step can be refused on another keyboard or system. `CardPassword` in VeritasKit does it, and nothing else should hold a typed password.
 
 | Swift | Notes |
 |---|---|
 | `cardDetails() throws -> CardDetails` | Whether there is a password, whether the numbers are unlocked, and which cards have a number or PIN saved. It locks them first when five minutes have passed since one was used. |
-| `setCardPassword(password:cancel:) async throws -> Change` | The first password. It leaves the numbers unlocked and isn't an undo step. `passwordChanged` when there already is one. |
-| `unlockCards(password:cancel:) async throws` | About a third of a second on purpose. `locked` when `lockCards` ran meanwhile: ask again. |
+| `setCardPassword(password:cancel:) async throws -> Change` | The first password. It leaves the numbers unlocked and isn't an undo step. `PasswordChanged` when there already is one. |
+| `unlockCards(password:cancel:) async throws` | About a third of a second on purpose. `Locked` when `lockCards` ran meanwhile: ask again. |
 | `changeCardPassword(old:new:cancel:) async throws -> Change` | WAL-6.5a. Encrypts every number again under a new key. The old password still opens copies made before. Not an undo step, and earlier edits can still be undone. |
 | `eraseCardDetails() throws -> Change` | For a forgotten password. Every number and PIN goes for good, and no figure changes. |
 | `lockCards() throws` | For Lock Now, when the Mac sleeps and when its screen locks. |
 | `cardDetail(cardId:field:) throws -> String` | One number or PIN, to show or copy. |
 | `performWithDetails(command:number:pin:today:) throws -> Change` | Saves the card with its number and PIN, `keep`, `save(text:)` or `erase` each, as one undo step. Only `save` needs them unlocked, so ask for the password before the form is sent. |
 
-A token cancelled while a password is checked gives `budget(error: cancelled)` and leaves everything as it was.
+A token cancelled while a password is checked gives `Budget(error: Cancelled)` and leaves everything as it was.
 
 ## Insights
 

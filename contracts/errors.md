@@ -22,16 +22,16 @@ Thrown by the card password calls (contracts/ffi.md, Wallet). None carries a car
 
 | Case | When | What the app does |
 |---|---|---|
-| `locked` | A number is needed and they are locked, or were locked while the password was checked | Asks for the password. |
-| `noPassword` | The budget has none yet | Asks for a new one. |
-| `wrongPassword` | It doesn't open the numbers. An altered file can look the same | Says so beside the field, and offers to erase the numbers when it was forgotten. |
-| `passwordChanged` | It was set, changed or erased while this one was checked | Refreshes and asks again. |
-| `nothingSaved` | That card has no number or PIN | Refreshes the card. |
-| `damaged` | A saved number or PIN was altered, or came from another card | Says it can't be read and offers to enter it again. |
-| `emptyPassword`, `tooLong` | What was typed is empty, or over 1,024 bytes for a number or PIN | Says so beside the field. |
-| `unsupported` | A newer Veritas encrypted them | Asks for an update. |
-| `system` | No free memory or random numbers | Offers Try Again. |
-| `budget(error)` | Anything an `FfiError` covers | As that error's row says. |
+| `Locked` | A number is needed and they are locked, or were locked while the password was checked | Asks for the password. |
+| `NoPassword` | The budget has none yet | Asks for a new one. |
+| `WrongPassword` | It doesn't open the numbers. An altered file can look the same | Says so beside the field, and offers to erase the numbers when it was forgotten. |
+| `PasswordChanged` | It was set, changed or erased while this one was checked | Refreshes and asks again. |
+| `NothingSaved` | That card has no number or PIN | Refreshes the card. |
+| `Damaged` | A saved number or PIN was altered, or came from another card | Says it can't be read and offers to enter it again. |
+| `EmptyPassword`, `TooLong` | What was typed is empty, or over 1,024 bytes for a number or PIN | Says so beside the field. |
+| `Unsupported` | A newer Veritas encrypted them | Asks for an update. |
+| `System` | No free memory or random numbers | Offers Try Again. |
+| `Budget(error)` | Anything an `FfiError` covers | As that error's row says. |
 
 ## Rules
 
