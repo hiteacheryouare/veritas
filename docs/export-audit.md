@@ -251,7 +251,7 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 > Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
 
-The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when some bill, paycheck or scheduled transaction is filed anywhere but its default place (`docs/finance/bills.md` BL-7). Veritas report cards join this list when `ws/reports-r4` merges.
+The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Veritas report cards join this list when `ws/reports-r4` merges.
 
 When note lines are built (4.3), goal dates, loan details and tax buckets move out of that sentence and into one about the note line. Draft:
 
@@ -595,7 +595,7 @@ Not in the `.veritas` file, and not in any export.
 - Whole app → `backupFolderBookmark`, `recentDocuments`, `dates.fiscalYearStart`, `sidebar.order`, `sidebar.hidden`, `sidebar.startScreen`, `budget.defaultMonth`, `budget.lastViewedMonth`, `budget.monthCount`, `budget.showsSpent`, `budget.showsBars`, `budget.showsHidden`, `budget.dense`, `budget.groupsStartCollapsed`, `bills.showDetails`, `billsEndedExpanded`, `nudges.billReminders`, `nudges.billReminderDays`, `celebrate.goalReached`, `celebrate.monthCovered`, `celebrateToBudgetZero`, `seasonal.*`, `experienceLevel`, `details.*`, `appearance`, `accent`, `accentCustom`, `appIcon`, `onboardingSeen`, `tourFinished`, `LaunchSplashDrawnOn`, `bills.recentEmoji`
 - On branches → `reports.lastTab` (`ws/reports-r4`, whole app)
 
-All of these except the whole app's are kept under the budget's file path. Once a budget is removed from this Mac they wait under its id until its file is opened again. While they move, they're all in `budgetSettingsMoveUnderWay` too, so a crash can't split them.
+The whole app's settings aren't kept by budget, and `ai.bridge`'s go by the budget's id. The rest are kept under the budget's file path. Once a budget is removed from this Mac they wait under its id until its file is opened again. While they move, they're all in `budgetSettingsMoveUnderWay` too, so a crash can't split them.
 
 ### 12.5 To add with the Wallet
 
