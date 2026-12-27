@@ -210,6 +210,7 @@ struct AccountRegisterScreen: View {
 		}
 		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.takeover(item: $register.linking, onDismiss: { Task { await register.refreshMakeTransfer() } }) { LinkMoneySheet(model: $0) }
 		.takeover(item: $valueEditor, size: .medium) { editor in
 			UpdateValueSheet(model: editor, delete: editor.editing.map { value in { valueEditor = nil; askToDelete(value) } })
 		}

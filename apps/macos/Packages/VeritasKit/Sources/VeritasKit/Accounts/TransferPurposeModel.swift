@@ -9,8 +9,8 @@ struct PurposeChoices: Sendable {
 	let savings: KindTarget
 }
 
-/// R-XFER-4's question for money leaving the budget, and the envelope its
-/// answer files the on-budget side under (CLS-4.1).
+/// R-XFER-4's question for money leaving the budget and LN-17's for money
+/// coming in, and the envelope the answer files the on-budget side under (CLS-4.1).
 @MainActor
 @Observable
 public final class TransferPurposeModel {
@@ -19,11 +19,19 @@ public final class TransferPurposeModel {
 		case saving
 		case other
 
-		public var title: String {
+		public func title(incoming: Bool) -> String {
 			switch self {
-			case .debt: "Loan or debt payment"
-			case .saving: "Saving or investing"
+			case .debt: incoming ? "Loan or debt" : "Loan or debt payment"
+			case .saving: incoming ? "Savings or investments" : "Saving or investing"
 			case .other: "Something else"
+			}
+		}
+
+		init(_ purpose: MoneyPurpose) {
+			switch purpose {
+			case .debt: self = .debt
+			case .savings: self = .saving
+			case .other: self = .other
 			}
 		}
 
@@ -77,6 +85,10 @@ public final class TransferPurposeModel {
 	/// Where a new envelope would go (CLS-4.1).
 	public private(set) var plan: KindCategoryPlan?
 
+	/// What the core asks about these two accounts.
+	public private(set) var question: TransferQuestion?
+	@ObservationIgnored private var preselected: Answer?
+
 	@ObservationIgnored private let workspace: WorkspaceModel
 
 	public init(workspace: WorkspaceModel, categoryID: String? = nil) {
@@ -87,6 +99,43 @@ public final class TransferPurposeModel {
 	/// The envelope the transfer is already filed under, when editing one.
 	public func restore(_ categoryID: String) {
 		select(categoryID)
+	}
+
+	/// The money comes into the budget.
+	public var incoming: Bool { question?.incoming == true }
+
+	public var title: String { incoming ? "Where is this money from?" : "What is this money for?" }
+
+	/// Something else can't be income when the money is borrowed.
+	public var borrowedCaption: String? {
+		incoming && question?.borrowed == true && answer == .other ? "Borrowed money isn't income, so income envelopes aren't listed." : nil
+	}
+
+	/// The income envelope a deposit moves out of, until another income envelope is picked.
+	public var leavesWarning: String? {
+		guard let question, let envelope = question.leaves, !isIncome(categoryID) else { return nil }
+		return question.borrowed
+			? "Borrowed money isn't income, so this deposit moves out of \(envelope)."
+			: "Money from \(question.outsideName) isn't income, so this deposit moves out of \(envelope)."
+	}
+
+	/// Opens on the core's answer, and keeps one the person gave while the money still goes the same way.
+	public func ask(_ question: TransferQuestion) {
+		let turned = self.question.map { $0.incoming != question.incoming } ?? false
+		self.question = question
+		let opens = question.answer.map(Answer.init)
+		guard turned || answer == nil || answer == preselected else { return }
+		preselected = opens
+		guard let opens else {
+			if turned { answer = nil }
+			return
+		}
+		answer = opens
+		if let category = question.categoryId { select(category) }
+	}
+
+	private func isIncome(_ categoryID: String?) -> Bool {
+		all.contains { $0.id == categoryID && $0.isIncome }
 	}
 
 	private func select(_ categoryID: String?) {
@@ -136,8 +185,12 @@ public final class TransferPurposeModel {
 		case .several(let ids): all.filter { ids.contains($0.id) }.map(\.choice)
 		case .one: []
 		case .none?, .oneHidden?, .oneArchived?, .severalHidden?, nil:
-			all.filter { listed in !listed.isIncome && !revivals.contains { $0.categoryId == listed.id } }.map(\.choice)
+			all.filter { listed in (!listed.isIncome || offersIncome) && !revivals.contains { $0.categoryId == listed.id } }.map(\.choice)
 		}
+	}
+
+	private var offersIncome: Bool {
+		incoming && answer == .other && question?.incomeOffered == true
 	}
 
 	/// The hidden and archived envelopes of the answer's kind, offered first
@@ -235,6 +288,11 @@ public final class TransferPurposeModel {
 	/// The answer for a payment that's already there, which gets its envelope and nothing else (RC-4.2).
 	func filing(_ transactionID: String) -> Command? {
 		(envelopeChange ?? categoryID.map { .existing(categoryId: $0) }).map { .fileTransaction(transactionId: transactionID, envelope: $0) }
+	}
+
+	/// Joins two rows already there, with the deposit in the answer's envelope (LN-17).
+	func linking(_ transactionIDs: [String]) -> Command {
+		.makeTransfer(transactionIds: transactionIDs, envelope: envelopeChange ?? categoryID.map { .existing(categoryId: $0) })
 	}
 
 	/// Saves the on-budget side under the answer's envelope as one command,

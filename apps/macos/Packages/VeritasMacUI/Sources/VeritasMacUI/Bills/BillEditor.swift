@@ -18,9 +18,17 @@ struct BillEditor: View {
 	@State private var extraAmounts = AmountSlots()
 	@State private var picksIcon = false
 	@State private var isSaving = false
+	@State private var triedToSave = false
 	/// Where another choice in the editor moved it, until it's back or the person files it themselves.
 	@State private var turnedInto: BillFiling?
 	@State private var chosenFiling: BillFiling
+	@State private var split: BillSplitModel
+	@State private var loan: BillLoan?
+	/// The loan it paid when it was opened, for what changing the payee does (LN-2).
+	@State private var openedLoan: BillLoan?
+	@State private var principal: TransferPurposeModel
+	@State private var openedPrincipal: String?
+	@State private var isConfirmingPrincipal = false
 	private let toasts: ToastCenter?
 	@FocusState private var isNameFocused: Bool
 
@@ -31,6 +39,8 @@ struct BillEditor: View {
 		self.toasts = toasts
 		_chosenFiling = State(initialValue: editing.filing)
 		_editing = State(initialValue: editing)
+		_split = State(initialValue: BillSplitModel(lines: editing.draft.lines, model: model))
+		_principal = State(initialValue: TransferPurposeModel(workspace: model.workspace))
 		let amount = editing.draft.amount.magnitudes
 		_amountKind = State(initialValue: amount.kind)
 		_low = State(initialValue: AmountFieldModel(amount: amount.low, style: model.numberStyle, reader: model.reader))
@@ -61,7 +71,9 @@ struct BillEditor: View {
 				}
 				filing
 				who
+				loanCaption
 				money
+				if split.isSplit { splitLines }
 				schedule
 				if let next = editing.detail?.nextDates, !next.isEmpty, editing.draft.date == editing.id.flatMap(model.bill)?.draft?.date {
 					GroupedRows {
@@ -76,7 +88,7 @@ struct BillEditor: View {
 				if editing.extras != nil {
 					MoreOptions(BillWords.extraSettings, identifier: "billEditor.moreExtras", isExpanded: $showsExtras) { extras }
 				}
-				if let problem = model.editing?.problem ?? low.problem ?? high.problem {
+				if let problem = model.editing?.problem ?? low.problem ?? high.problem ?? split.problem ?? principalProblem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("billEditor.problem")
 				}
@@ -92,19 +104,30 @@ struct BillEditor: View {
 				.buttonStyle(.secondary)
 				.help("Puts back the name and icon it had before the upgrade.")
 				.accessibilityIdentifier("billEditor.revertUpgrade")
-				Spacer()
 			}
+			if split.isSplit {
+				Button(BillWords.addSplitLine) { split.add() }
+					.buttonStyle(.secondary)
+					.disabled(model.isReadOnly)
+					.accessibilityIdentifier("billEditor.addLine")
+			}
+			if split.isSplit || editing.id.map(model.hasUpgrade) == true { Spacer() }
 			Button("Cancel", role: .cancel) { model.cancelEditing() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("billEditor.cancel")
-			Button(editing.isNew ? "Create" : "Save", action: save)
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(model.isReadOnly)
-				.accessibilityIdentifier("billEditor.save")
+			Button(editing.isNew ? "Create" : "Save") {
+				if paysLoan, principal.confirmation != nil { isConfirmingPrincipal = true } else { save() }
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(model.isReadOnly)
+			.accessibilityIdentifier("billEditor.save")
 		}
 		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
 		.task(id: directionParts) { await turn() }
+		.task(id: editing.draft.payeeId) { await readLoan() }
+		.task(id: [split.key, amountKind, low.text] as [AnyHashable]) { await divide() }
+		.purposeConfirmation(principal.confirmation, isPresented: $isConfirmingPrincipal) { save() }
 		.onChange(of: suggestionParts) { suggestIcon() }
 		.takeover(isPresented: $picksIcon, size: .medium) {
 			IconPicker(name: editing.draft.name ?? "", icon: editing.shownIcon) { choice in
@@ -123,7 +146,7 @@ struct BillEditor: View {
 	private var unsavedDraft: [AnyHashable] {
 		var draft = editing.draft
 		draft.amount = BillAmount(kind: amountKind, low: 0, high: 0)
-		return [draft, editing.isIncome, editing.pickedFiling, editing.hasPickedIcon ? editing.icon : nil, editing.extras?.draft, amountKind, low.text, high.text]
+		return [draft, editing.isIncome, editing.pickedFiling, editing.hasPickedIcon ? editing.icon : nil, editing.extras?.draft, amountKind, low.text, high.text, principal.createsEnvelope, principal.categoryID == openedPrincipal ? nil : principal.categoryID, split.lines.map { [$0.target, $0.categoryID, $0.field.text] as [AnyHashable] }]
 	}
 
 	// MARK: Type and icon
@@ -284,22 +307,156 @@ struct BillEditor: View {
 				.formPicker()
 				.accessibilityIdentifier("billEditor.account")
 			}
-			divider
-			LabeledRow("Envelope") {
-				Picker("Envelope", selection: $editing.draft.categoryId) {
-					Text("None").tag(String?.none)
-					ForEach(model.names.categoryGroups, id: \.id) { group in
-						Section(group.name) {
-							ForEach(group.envelopes, id: \.id) { envelope in
-								Text(envelope.name).tag(String?.some(envelope.id))
+			if split.isSplit {
+				EmptyView()
+			} else if paysLoan {
+				divider
+				PurposeEnvelopeRows(purpose: principal, title: BillWords.principal)
+			} else {
+				divider
+				LabeledRow("Envelope") {
+					Picker("Envelope", selection: envelope) {
+						Text("None").tag(EnvelopeChoice.envelope(nil))
+						ForEach(model.names.categoryGroups, id: \.id) { group in
+							Section(group.name) {
+								ForEach(group.envelopes, id: \.id) { envelope in
+									Text(envelope.name).tag(EnvelopeChoice.envelope(envelope.id))
+								}
 							}
 						}
+						Divider()
+						Text(BillWords.splitEllipsis).tag(EnvelopeChoice.split)
 					}
+					.formPicker()
+					.accessibilityIdentifier("billEditor.category")
 				}
-				.formPicker()
-				.accessibilityIdentifier("billEditor.category")
 			}
 		}
+	}
+
+	private enum EnvelopeChoice: Hashable {
+		case envelope(String?)
+		case split
+	}
+
+	private var envelope: Binding<EnvelopeChoice> {
+		Binding(get: { .envelope(editing.draft.categoryId) }, set: { choice in
+			switch choice {
+			case .envelope(let id): editing.draft.categoryId = id
+			case .split: Motion.perform(.settle) { split.start(envelope: editing.draft.categoryId) }
+			}
+		})
+	}
+
+	// MARK: A bill that pays a loan, or has lines
+
+	private var paysLoan: Bool { loan != nil && !editing.isIncome && !split.isSplit }
+
+	private var principalProblem: String? { paysLoan && triedToSave && !principal.isAnswered ? BillWords.chooseEnvelope : nil }
+
+	private func readLoan() async {
+		let found = await model.loan(payee: editing.draft.payeeId, billID: editing.id)
+		guard !Task.isCancelled else { return }
+		loan = found
+		guard found != nil else { return }
+		if openedLoan == nil, editing.draft.payeeId == editing.id.flatMap(model.bill)?.draft?.payeeId { openedLoan = found }
+		guard principal.answer == nil else { return }
+		await principal.load(envelopes: model.names.categoryGroups.filter { !$0.hidden })
+		principal.answer = .debt
+		if let stored = editing.draft.categoryId, principal.choices.contains(where: { $0.id == stored }), !principal.needsKind { principal.restore(stored) }
+		openedPrincipal = principal.categoryID
+	}
+
+	private var loanNote: String? {
+		if let loan { return loan.hasPaymentsOutside ? BillWords.staysSpending(loan.name) : nil }
+		guard let openedLoan, editing.draft.payeeId != editing.id.flatMap(model.bill)?.draft?.payeeId else { return nil }
+		return BillWords.becomesSpending(openedLoan.name)
+	}
+
+	@ViewBuilder private var loanCaption: some View {
+		if loanNote != nil || paysLoan {
+			VStack(alignment: .leading, spacing: Spacing.s1) {
+				if let loanNote {
+					Text(loanNote)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("billEditor.loan")
+				}
+				if paysLoan { PurposeReclassifies(purpose: principal) }
+			}
+		}
+	}
+
+	private var lineAccounts: [PayeeDetail] {
+		SplitTarget.accounts(payees: model.names.payees, accounts: model.names.accounts, besides: editing.draft.accountId)
+	}
+
+	private var splitLines: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			Text(BillWords.split)
+				.font(.text(.heading, weight: .semibold))
+				.accessibilityAddTraits(.isHeader)
+			GroupedRows {
+				ForEach(split.lines) { line in
+					if line.id != split.lines.first?.id { Divider() }
+					splitLine(line)
+				}
+			}
+		}
+		.containerIdentifier("billEditor.split")
+	}
+
+	private func splitLine(_ line: BillSplitModel.Line) -> some View {
+		@Bindable var line = line
+		let isRest = split.isRest(line)
+		let rest = split.rest.map(model.format.amount) ?? ""
+		return SplitLineRow(
+			target: Binding(get: { line.target }, set: { target in
+				Task { await split.choose(target, for: line, account: editing.draft.accountId, isIncome: editing.isIncome) }
+			}),
+			envelope: $line.categoryID, groups: model.names.categoryGroups.filter { !$0.hidden }, accounts: lineAccounts, receives: editing.isIncome,
+			asksEnvelope: isOutsideBudget(line.target), identifier: "billEditor.line", spokenAmount: isRest ? "\(BillWords.theRest), \(rest)" : line.field.text,
+			takeRest: isRest ? nil : { split.takeRest(line) }
+		) {
+			Motion.perform(.settle) { remove(line) }
+		} amount: {
+			if isRest {
+				HStack(spacing: Spacing.s2) {
+					Text(BillWords.theRest).foregroundStyle(.textSecondary)
+					Spacer(minLength: 0)
+					Text(rest).font(.figures(.body))
+				}
+				.padding(.trailing, Spacing.s2)
+				.frame(width: Self.splitAmountWidth)
+			} else {
+				amountField(line.field, identifier: "billEditor.line.amount", width: Self.splitAmountWidth)
+			}
+		} notes: {
+			EmptyView()
+		}
+	}
+
+	private static let splitAmountWidth: CGFloat = 156
+
+	private func isOutsideBudget(_ target: SplitTarget) -> Bool {
+		guard case .account(let payee) = target, let account = model.names.payees.first(where: { $0.id == payee })?.transferAccountId else { return false }
+		return model.names.accounts.contains { $0.id == account && $0.offBudget }
+	}
+
+	/// The last line left is the whole bill's again.
+	private func remove(_ line: BillSplitModel.Line) {
+		guard let last = split.remove(line) else { return }
+		editing.draft.categoryId = last.categoryId
+		if let payee = last.payeeId { editing.draft.payeeId = payee }
+	}
+
+	/// A range has no one figure to divide until it posts.
+	private func divide() async {
+		guard split.isSplit else { return }
+		let total = amountKind == .between ? nil : await low.peek()
+		guard !Task.isCancelled else { return }
+		await split.refresh(total: total)
 	}
 
 	/// Open accounts, plus the bill's own account if it has since closed.
@@ -352,26 +509,19 @@ struct BillEditor: View {
 			}
 			if editing.draft.autoPost, let estimate = BillWords.estimate(amountKind) {
 				divider
-				Label {
-					Text(estimate)
-				} icon: {
-					Image(systemName: "exclamationmark.triangle")
-						.imageScale(.small)
-				}
-				.font(.text(.body))
-				.foregroundStyle(Color.tone(.warning, .ink))
-				.padding(.horizontal, Spacing.s4)
-				.frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
-				.accessibilityIdentifier("billEditor.estimate")
+				WarningNote(text: estimate)
+					.padding(.horizontal, Spacing.s4)
+					.frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
+					.accessibilityIdentifier("billEditor.estimate")
 			}
 		}
 	}
 
-	private func amountField(_ field: AmountFieldModel, identifier: String) -> some View {
+	private func amountField(_ field: AmountFieldModel, identifier: String, width: CGFloat = 120) -> some View {
 		AmountTextField(field: field, takesFocus: false) { exit in
 			if exit == .cancel { model.cancelEditing() }
 		}
-		.frame(width: 120, height: Size.controlSmall)
+		.frame(width: width, height: Size.controlSmall)
 		.accessibilityIdentifier(identifier)
 	}
 
@@ -572,6 +722,8 @@ struct BillEditor: View {
 
 	private func save() {
 		guard !isSaving, !NSEvent.isRepeatClick() else { return }
+		triedToSave = true
+		guard !paysLoan || principal.isAnswered else { return }
 		isSaving = true
 		Task {
 			defer { isSaving = false }
@@ -583,11 +735,13 @@ struct BillEditor: View {
 				highAmount = amount
 			}
 			var saving = editing
+			guard await split.write(to: &saving.draft) else { return }
+			if paysLoan { saving.draft.categoryId = principal.categoryID }
 			saving.draft.amount = BillAmount(kind: amountKind, low: lowAmount, high: highAmount)
 			if let choices = await model.filingChoices(for: saving) { saving.filingChoices = choices }
 			model.editing = saving
 			let before = saving.id.flatMap(model.bill)
-			if await model.save(), let before, before.filing.page != saving.filing.page {
+			if await model.save(principal: paysLoan ? principal : nil), let before, before.filing.page != saving.filing.page {
 				toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), in: model.workspace)
 			}
 		}

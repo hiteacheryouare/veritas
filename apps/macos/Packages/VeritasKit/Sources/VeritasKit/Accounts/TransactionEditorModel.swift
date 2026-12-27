@@ -13,18 +13,22 @@ public final class SplitLineEditor: Identifiable {
 	public var categoryID: String?
 	public var notes: String
 	/// A line with its own payee keeps it, so a loan payment's principal stays a transfer.
-	public let payeeID: String?
-	/// The account a transfer line moves money to or from.
-	public let transferName: String?
+	public fileprivate(set) var payeeID: String?
+	/// It moves money to or from another account.
+	public fileprivate(set) var isTransfer: Bool
 
-	init(lineID: String?, amount: Int64, categoryID: String?, notes: String, payeeID: String? = nil, transferName: String? = nil, style: NumberStyle, reader: any AmountReader) {
+	init(lineID: String?, amount: Int64, categoryID: String?, notes: String, payeeID: String? = nil, isTransfer: Bool = false, style: NumberStyle, reader: any AmountReader) {
 		id = lineID ?? UUID().uuidString
 		self.lineID = lineID
 		self.payeeID = payeeID
-		self.transferName = transferName
+		self.isTransfer = isTransfer
 		self.amount = AmountFieldModel(amount: amount, style: style, reader: reader)
 		self.categoryID = categoryID
 		self.notes = notes
+	}
+
+	public var target: SplitTarget {
+		if isTransfer, let payeeID { .account(payeeID: payeeID) } else { .envelope(categoryID) }
 	}
 }
 
@@ -86,9 +90,9 @@ public final class TransactionEditorModel: Identifiable {
 		if let editing {
 			splits = editing.lines.map { line in
 				SplitLineEditor(
-					lineID: line.id, amount: abs(line.amount), categoryID: line.categoryId, notes: line.notes ?? "",
+					lineID: line.id, amount: editing.amount > 0 ? line.amount : -line.amount, categoryID: line.categoryId, notes: line.notes ?? "",
 					payeeID: line.payeeId == editing.payeeId ? nil : line.payeeId,
-					transferName: line.transferAccountId == nil ? nil : line.payeeName,
+					isTransfer: line.transferAccountId != nil,
 					style: workspace.numberStyle, reader: reader
 				)
 			}
@@ -161,33 +165,41 @@ public final class TransactionEditorModel: Identifiable {
 
 	/// The view calls this whenever `transferKey` changes.
 	public func refreshTransfer() async {
-		guard isNew, workspace.canPlanTransfers, let ends = transferEnds else {
+		guard workspace.canPlanTransfers, let ends = transferEnds else {
 			transferAsks = false
 			return
 		}
-		// Only the purpose is read here, which doesn't depend on the amount; the core refuses zero.
-		let preview = await workspace.report { try await $0.transferPreview(from: ends.from, to: ends.to, amount: 1) }
-		transferAsks = preview?.purpose == .ask
-		guard transferAsks else { return }
+		let category = isNew ? nil : editing?.categoryId
+		let isTransfer = editing?.transferAccountId != nil
+		let question = await workspace.report { try await $0.transferQuestion(from: ends.from, to: ends.to, categoryID: category, isTransfer: isTransfer) } ?? nil
+		// A saved row's envelope is on the budget's side, so the other side can't change it here.
+		transferAsks = question.map { isNew || $0.outsideAccountId != accountID } ?? false
+		guard transferAsks, let question else { return }
 		await transferPurpose.load(envelopes: envelopes)
-		if preview?.toLoan == true, transferPurpose.answer == nil { transferPurpose.answer = .debt }
+		transferPurpose.ask(question)
+		guard !question.incoming, transferPurpose.answer == nil else { return }
+		// Only where it goes is read here, which doesn't depend on the amount; the core refuses zero.
+		let preview = await workspace.report { try await $0.transferPreview(from: ends.from, to: ends.to, amount: 1) }
+		if preview?.toLoan == true { transferPurpose.answer = .debt }
 	}
 
-	/// Written from the side the money leaves, which is the on-budget side
-	/// when Veritas asks, so the envelope lands on it (CLS-1, primary leg).
+	/// Written from the on-budget side, so the envelope lands on it (CLS-1, primary leg).
 	private func saveAskedTransfer(magnitude: Int64) async -> Bool {
 		guard transferPurpose.isAnswered else {
-			problem = "Choose what this money is for."
+			problem = transferPurpose.incoming ? BillWords.chooseEnvelope : "Choose what this money is for."
 			return false
 		}
-		guard let ends = transferEnds, let payee = payees.first(where: { $0.transferAccountId == ends.to }) else { return false }
+		guard let ends = transferEnds else { return false }
+		let incoming = transferPurpose.incoming
+		let (own, other) = incoming ? (ends.to, ends.from) : (ends.from, ends.to)
+		guard let payee = payees.first(where: { $0.transferAccountId == other }) else { return false }
 		let typed = notes.trimmingCharacters(in: .whitespaces)
 		let draft = TransactionDraft(
-			id: UUID().uuidString.lowercased(), accountId: ends.from, date: Self.civilDate(date), amount: -magnitude,
+			id: isNew ? UUID().uuidString.lowercased() : nil, accountId: own, date: Self.civilDate(date), amount: incoming ? magnitude : -magnitude,
 			payeeId: payee.id, payeeName: nil, categoryId: nil, notes: typed.isEmpty ? nil : typed, cleared: cleared, splits: []
 		)
 		problem = nil
-		return await workspace.perform(transferPurpose.command(saving: draft, editing: nil))
+		return await workspace.perform(transferPurpose.command(saving: draft, editing: editing?.id))
 	}
 
 	public func unlock() async {
@@ -204,6 +216,33 @@ public final class TransactionEditorModel: Identifiable {
 		splits.append(SplitLineEditor(lineID: nil, amount: 0, categoryID: nil, notes: "", style: workspace.numberStyle, reader: reader))
 	}
 
+	/// The accounts a line can move money to or from.
+	public var lineAccounts: [PayeeDetail] {
+		SplitTarget.accounts(payees: payees, accounts: accounts, besides: accountID)
+	}
+
+	public func isOutsideBudget(_ payeeID: String) -> Bool {
+		let account = payees.first { $0.id == payeeID }?.transferAccountId
+		return accounts.contains { $0.id == account && $0.offBudget }
+	}
+
+	/// An account outside the budget opens on the envelope the core suggests (LN-17).
+	public func choose(_ target: SplitTarget, for line: SplitLineEditor) async {
+		switch target {
+		case .envelope(let id):
+			if line.isTransfer { line.payeeID = nil }
+			line.isTransfer = false
+			line.categoryID = id
+		case .account(let payee):
+			line.payeeID = payee
+			line.isTransfer = true
+			line.categoryID = nil
+			guard let other = payees.first(where: { $0.id == payee })?.transferAccountId else { return }
+			let found = await workspace.suggestedEnvelope(from: isDeposit ? other : accountID, to: isDeposit ? accountID : other)
+			if line.target == target, line.categoryID == nil { line.categoryID = found }
+		}
+	}
+
 	public func removeSplitLine(_ line: SplitLineEditor) {
 		splits.removeAll { $0.id == line.id }
 	}
@@ -214,7 +253,7 @@ public final class TransactionEditorModel: Identifiable {
 			problem = amount.problem
 			return false
 		}
-		if isNew, transferAsks, choseTransfer { return await saveAskedTransfer(magnitude: magnitude) }
+		if transferAsks, choseTransfer, !isSplit { return await saveAskedTransfer(magnitude: magnitude) }
 		let sign: Int64 = isDeposit ? 1 : -1
 		var lines: [SplitLineDraft] = []
 		for line in splits {

@@ -54,7 +54,7 @@ struct BillsScreen: View {
 			return .handled
 		}
 		.onKeyPress("p") {
-			guard paying == nil, !showsCalendar, !model.isReadOnly, let card = selection.flatMap(model.card) else { return .ignored }
+			guard paying == nil, !showsCalendar, !model.isReadOnly, let card = selection.flatMap(model.card), card.wait != .paidOff else { return .ignored }
 			paying = card
 			return .handled
 		}

@@ -323,7 +323,15 @@ public protocol BudgetSession: AnyObject, Sendable {
 	@discardableResult
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults
-	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview
+	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview
+	/// LN-17: what to ask about a move between two accounts, `nil` when both are on the same side of the budget.
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion?
+	/// The same before Mark as Move Money links two rows.
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion?
+	/// LN-5.4: what Mark Paid would do. Writes nothing.
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview
+	/// LN-2: the loan a bill's payee is, `nil` when it isn't one.
+	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan?
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws
 	/// Basis points: "9.80%" is 980.
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64

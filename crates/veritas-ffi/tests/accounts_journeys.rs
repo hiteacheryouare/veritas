@@ -2530,7 +2530,7 @@ fn the_combined_registers_list_and_total_every_matching_account_and_link_a_trans
 		&session,
 		Command::MakeTransfer {
 			transaction_ids: pair.clone(),
-			category_id: None,
+			envelope: None,
 		},
 	);
 	let linked = register(&session, RegisterScope::All);
@@ -2553,7 +2553,7 @@ fn deleting_a_transfer_s_two_legs_and_another_row_is_one_undo_step() {
 		&session,
 		Command::MakeTransfer {
 			transaction_ids: vec!["leg-out".to_owned(), "leg-in".to_owned()],
-			category_id: None,
+			envelope: None,
 		},
 	);
 	let ids = |session: &Session| {

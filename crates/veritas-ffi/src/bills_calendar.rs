@@ -10,7 +10,7 @@ use veritas_session::filing::filing;
 use crate::FfiError;
 use crate::Month;
 use crate::bills::{BillFiling, payee_name, schedule_payee_name, summary};
-use crate::bills_page::{BillFigure, BillFlow, Sum, part_paid};
+use crate::bills_page::{BillFigure, BillFlow, BillPartPaid, Sum, paid_in_part, part_paid};
 use crate::budget::{civil_date, year_month};
 use crate::session::Session;
 
@@ -49,6 +49,9 @@ pub struct CalendarEntry {
 	pub entered_ahead: bool,
 	/// The schedule was deleted and only its payment is left.
 	pub deleted: bool,
+	/// v84. Set when the date is paid in part, and `amount` is what is left.
+	#[uniffi(default = None)]
+	pub part_paid: Option<BillPartPaid>,
 }
 
 /// v78. One day that holds something. The four totals are never netted (rule 8).
@@ -152,6 +155,7 @@ pub(crate) fn calendar(
 			payment_count: 0,
 			entered_ahead: false,
 			deleted: false,
+			part_paid: None,
 		};
 		for date in resting {
 			days.entry(date).or_default().entries.push(entry.clone());
@@ -176,6 +180,7 @@ pub(crate) fn calendar(
 					std::cmp::Ordering::Greater => CalendarState::Upcoming,
 				},
 				amount: one.figure()?,
+				part_paid: paid_in_part(&due),
 				..entry.clone()
 			});
 		}
@@ -236,6 +241,7 @@ pub(crate) fn calendar(
 			payment_count: count,
 			entered_ahead: date > today,
 			deleted: !live,
+			part_paid: None,
 		});
 	}
 

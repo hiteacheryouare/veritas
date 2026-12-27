@@ -432,7 +432,7 @@ struct CalendarEntryCard: View {
 	private var id: String { "calendar.\(entry.key)" }
 	private var bill: BillSummary? { model.bill(entry.billId) }
 	private var isPaying: Binding<Bool> {
-		Binding(get: { paying?.billId == entry.billId }, set: { if !$0, paying?.billId == entry.billId { paying = nil } })
+		Binding(get: { paying?.billId == entry.billId && paying?.divides == false }, set: { if !$0, paying?.billId == entry.billId { paying = nil } })
 	}
 	private var payable: BillCard? { entry.payable(on: date, in: model) }
 
@@ -442,7 +442,7 @@ struct CalendarEntryCard: View {
 			BillCardHead(billId: entry.billId, icon: entry.icon, name: entry.shownName, identifier: id, model: model, isDeleted: entry.deleted) { menu }
 			BillMoney(figure: entry.amount, look: look, format: model.format, quiet: entry.isDone || entry.state == .paused, word: BillWords.calendarState(entry))
 				.padding(.top, Spacing.s1)
-			if let detail = BillWords.calendarDetail(entry) {
+			if let detail = BillWords.calendarDetail(entry, format: model.format) {
 				Text(detail)
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
@@ -488,7 +488,7 @@ struct CalendarEntryCard: View {
 				.cardFoot()
 				.accessibilityIdentifier("\(id).automations")
 		} else if let card = payable {
-			if card.autoPost, card.status == .upcoming {
+			if card.postsItself {
 				AutoPostsLabel()
 			} else {
 				Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card }
@@ -504,8 +504,13 @@ struct CalendarEntryCard: View {
 
 	@ViewBuilder private var menu: some View {
 		if let card = payable {
-			BillActiveMenu(card: card, model: model, paying: $paying)
+			BillActiveMenu(card: card, model: model, source: id, paying: $paying)
 		} else if let bill {
+			if entry.state == .upcoming, entry.amount.noAmountCount == 0 {
+				BillAmountButton(source: id, billId: entry.billId, name: entry.shownName, date: date, amount: entry.amount.low, model: model)
+					.disabled(model.isReadOnly)
+				Divider()
+			}
 			BillStoppedMenu(bill: bill, model: model)
 		}
 	}

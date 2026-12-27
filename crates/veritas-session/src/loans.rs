@@ -206,9 +206,7 @@ impl Parts {
 	pub fn principal(&self) -> Result<Money, CoreError> {
 		for part in [self.total, self.interest, self.escrow, self.fees] {
 			if part.is_negative() {
-				return Err(CoreError::Invalid(
-					"Enter each part of the payment as a positive amount.".to_owned(),
-				));
+				return Err(CoreError::Invalid(PARTS_GO_ONE_WAY.to_owned()));
 			}
 			storable(part)?;
 		}
@@ -864,6 +862,8 @@ fn is_principal(line: &&PaidLine) -> bool {
 	line.loan.is_some() && line.part.is_none()
 }
 
+const PARTS_GO_ONE_WAY: &str = "Enter each part of the payment as a positive amount.";
+
 /// DEBT-6's rules for the lines of a bill's payment: they add up to it, and
 /// each part of a loan has an envelope of its kind.
 pub fn check_lines(data: &BudgetData, total: Money, lines: &[PaidLine]) -> Result<(), CoreError> {
@@ -885,9 +885,7 @@ pub fn check_lines(data: &BudgetData, total: Money, lines: &[PaidLine]) -> Resul
 			continue;
 		};
 		if !forward(line) {
-			return Err(CoreError::Invalid(
-				"Enter each part of the payment as a positive amount.".to_owned(),
-			));
+			return Err(CoreError::Invalid(PARTS_GO_ONE_WAY.to_owned()));
 		}
 		let what = part_name(part);
 		let category = line
@@ -897,6 +895,9 @@ pub fn check_lines(data: &BudgetData, total: Money, lines: &[PaidLine]) -> Resul
 		category_of_kind(data, category, CategoryKind::Expense, what)?;
 	}
 	for line in lines.iter().filter(is_principal) {
+		if !forward(line) {
+			return Err(CoreError::Invalid(PARTS_GO_ONE_WAY.to_owned()));
+		}
 		let category = line.category.as_ref().ok_or_else(|| {
 			CoreError::Invalid("Choose a debt paydown envelope for the principal.".to_owned())
 		})?;

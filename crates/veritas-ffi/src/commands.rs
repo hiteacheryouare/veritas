@@ -4,6 +4,7 @@ use veritas_domain::{
 };
 use veritas_domain::{ScenarioEventId, ScenarioId};
 use veritas_rules::{PostRequest, RuleBook};
+use veritas_session::make_transfer::make_transfer;
 use veritas_session::{
 	SnapshotReason, accounts, bills, categories, goals, identity, payees, scenarios, transactions,
 	writes,
@@ -324,8 +325,9 @@ pub enum Command {
 	MakeTransfer {
 		transaction_ids: Vec<String>,
 		/// v84, LN-17. The envelope for money coming into the budget, from
-		/// `linkingQuestion`. `nil` takes what that opens on.
-		category_id: Option<String>,
+		/// `linkingQuestion`, in the same undo step. `nil` takes what that
+		/// opens on.
+		envelope: Option<EnvelopeChange>,
 	},
 	/// Unlocks a reconciled row, leaving it cleared.
 	UnlockReconciled {
@@ -509,6 +511,14 @@ pub enum Command {
 	/// only when the date or account did (D65).
 	EditBill {
 		bill_id: String,
+		bill: BillDraft,
+	},
+	/// v84, LN-2. `createBill` (`bill_id` `nil`) or `editBill` for a bill that
+	/// pays a loan, with its principal's envelope made, given its kind or
+	/// shown again in the same undo step. `bill.category_id` is ignored.
+	SaveBillWithEnvelope {
+		envelope: EnvelopeChange,
+		bill_id: Option<String>,
 		bill: BillDraft,
 	},
 	/// v78, BL-7 rules 4 and 5: files a schedule as a bill, a paycheck or a
@@ -960,6 +970,7 @@ impl veritas_session::Command for Command {
 				| Command::CreateBill { .. }
 				| Command::CreatePaycheckBill { .. }
 				| Command::EditBill { .. }
+				| Command::SaveBillWithEnvelope { .. }
 				| Command::FileBill { .. }
 				| Command::ResumeBill { .. }
 				| Command::PayBill { .. }
@@ -999,7 +1010,9 @@ impl veritas_session::Command for Command {
 				&& bills::clears_schedule_run(data, &ScheduleId::new(id))
 		};
 		match self {
-			Command::CreateBill { bill, .. } | Command::EditBill { bill, .. } => bill.auto_post,
+			Command::CreateBill { bill, .. }
+			| Command::EditBill { bill, .. }
+			| Command::SaveBillWithEnvelope { bill, .. } => bill.auto_post,
 			Command::PauseBill { bill_id }
 			| Command::EndBill { bill_id }
 			| Command::DeleteBill { bill_id } => ending(bill_id),
@@ -1339,6 +1352,30 @@ impl veritas_session::Command for Command {
 				let rows = bills::edit_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
 				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
 			}
+			Command::SaveBillWithEnvelope {
+				envelope,
+				bill_id,
+				bill,
+			} => {
+				let (mut rows, category) = envelope_rows(data, envelope)?;
+				let with_envelope = writes::applied(data, &rows);
+				let bill = BillDraft {
+					category_id: Some(category.to_string()),
+					..bill.clone()
+				};
+				let save = match bill_id {
+					Some(id) => Command::EditBill {
+						bill_id: id.clone(),
+						bill,
+					},
+					None => Command::CreateBill {
+						bill_id: None,
+						bill,
+					},
+				};
+				rows.extend(save.plan_with_sheet(&with_envelope, sheet)?);
+				Ok(rows)
+			}
 			Command::FileBill { bill_id, filing } => veritas_session::filing::file_schedule(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
@@ -1394,18 +1431,24 @@ impl veritas_session::Command for Command {
 			}
 			Command::MakeTransfer {
 				transaction_ids,
-				category_id,
+				envelope,
 			} => {
 				let ids: Vec<TransactionId> = transaction_ids
 					.iter()
 					.map(|id| TransactionId::new(id.as_str()))
 					.collect();
-				veritas_session::make_transfer::make_transfer(
-					data,
+				let Some(envelope) = envelope else {
+					return make_transfer(data, &ids, None, sheet.today());
+				};
+				let (mut rows, category) = envelope_rows(data, envelope)?;
+				let with_envelope = writes::applied(data, &rows);
+				rows.extend(make_transfer(
+					&with_envelope,
 					&ids,
-					category_id.as_deref().map(CategoryId::new).as_ref(),
+					Some(&category),
 					sheet.today(),
-				)
+				)?);
+				Ok(rows)
 			}
 			Command::RecordLoanPayment { payment } => {
 				crate::money::record_loan_payment(data, payment, sheet.today(), now_ms())

@@ -280,6 +280,16 @@ pub(crate) fn part_paid(due: &DueDate) -> bool {
 	due.paid > Money::ZERO
 }
 
+pub(crate) fn paid_in_part(due: &DueDate) -> Option<BillPartPaid> {
+	part_paid(due).then(|| BillPartPaid {
+		paid: due.paid.minor(),
+		amount: exact(
+			due.own.unwrap_or_default(),
+			due.left.is_some_and(|left| left.about),
+		),
+	})
+}
+
 /// What posting this date would write, signed as the bill's amount is.
 pub(crate) fn posts_amount(due: &DueDate, scheduled: Option<i64>) -> Option<i64> {
 	let scheduled = scheduled?;
@@ -512,13 +522,7 @@ pub(crate) fn pages(
 			can_skip: bill.can_skip && Some(first.date) == schedule.next_date
 				|| veritas_rules::first_rest(data, linked, id) == Some(first.date),
 			date_left: first.left.map(of_range),
-			part_paid: part_paid(&first).then(|| BillPartPaid {
-				paid: first.paid.minor(),
-				amount: exact(
-					first.own.unwrap_or_default(),
-					first.left.is_some_and(|left| left.about),
-				),
-			}),
+			part_paid: paid_in_part(&first),
 			usual: own.and(usual).map(of_range),
 			wait: facts.wait,
 			paid_off_on: facts.paid_off.map(|date| date.to_string()),

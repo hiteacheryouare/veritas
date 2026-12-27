@@ -19,9 +19,10 @@ use std::thread::Thread;
 use veritas_ffi::{
 	BillAmount, BillCard, BillDate, BillDraft, BillExtras, BillFigure, BillFrequency, BillLine,
 	BillLineChange, BillPayment, BillRepeat, BillRepeatEnd, BillRest, BillStatus, BillWait,
-	BillsOverview, CalendarState, CancelToken, Change, Command, EntityKind, FfiError, ImportChoice,
-	ImportRequest, ImportRowAction, LoanPaymentPart, MoneyPurpose, Month, NewAccount,
-	NewAccountKind, Session, TowardBill, TransactionDraft, change_bill_line,
+	BillsOverview, CalendarState, CancelToken, CategoryKind, Change, Command, EntityKind,
+	EnvelopeChange, FfiError, ImportChoice, ImportRequest, ImportRowAction, KindTarget,
+	LoanPaymentPart, MoneyPurpose, Month, NewAccount, NewAccountKind, Session, TowardBill,
+	TransactionDraft, change_bill_line,
 };
 
 const TODAY: &str = "2026-12-01";
@@ -226,9 +227,16 @@ fn a_part_payment_shows_what_is_left_and_the_same_click_twice_pays_it_once() {
 	let states: Vec<_> = calendar.days[0]
 		.entries
 		.iter()
-		.map(|entry| entry.state)
+		.map(|entry| (entry.state, entry.part_paid))
 		.collect();
-	assert_eq!(states, [CalendarState::Due, CalendarState::Paid]);
+	assert_eq!(
+		states,
+		[
+			(CalendarState::Due, book.card(&rent, "2026-12-20").part_paid),
+			(CalendarState::Paid, None)
+		]
+	);
+	assert!(states[0].1.is_some());
 
 	let post = book.session.perform(Command::PostBillNow {
 		bill_id: rent.clone(),
@@ -491,6 +499,55 @@ fn a_file_row_the_size_of_what_is_left_pays_the_bill_it_is_put_toward() {
 	assert_eq!(book.card(&rent, TODAY).date, "2027-01-01");
 }
 
+// LN-2.
+#[test]
+fn a_loans_bill_makes_its_principal_envelope_as_it_is_saved() {
+	let book = Book::new();
+	let loan = book.account("Car loan", NewAccountKind::Loan, -500_000);
+	let draft = BillDraft {
+		payee_id: Some(book.transfer_payee(&loan)),
+		..book.draft("Car loan", -20_000)
+	};
+	let made = book.act(Command::SaveBillWithEnvelope {
+		envelope: EnvelopeChange::CreateKind {
+			kind: CategoryKind::DebtPrincipal,
+			name: "Loan Principal".to_owned(),
+			unhide_group: false,
+		},
+		bill_id: None,
+		bill: draft.clone(),
+	});
+	let bill = created(&made, EntityKind::Schedule);
+	let envelope = created(&made, EntityKind::Category);
+	let stored = || {
+		let bills = book.session.bills(TODAY.to_owned()).unwrap();
+		let saved = bills.into_iter().find(|saved| saved.id == bill);
+		saved.map(|saved| saved.category_id)
+	};
+	assert_eq!(stored(), Some(Some(envelope.clone())));
+
+	book.act(Command::SaveBillWithEnvelope {
+		envelope: EnvelopeChange::Existing {
+			category_id: envelope.clone(),
+		},
+		bill_id: Some(bill.clone()),
+		bill: BillDraft {
+			amount: BillAmount::Exact { amount: -25_000 },
+			..draft
+		},
+	});
+	assert_eq!(stored(), Some(Some(envelope)));
+	book.session.undo().unwrap();
+	book.session.undo().unwrap();
+	assert_eq!(
+		stored(),
+		None,
+		"one undo takes back the bill and its envelope"
+	);
+	let target = book.session.kind_target(CategoryKind::DebtPrincipal);
+	assert_eq!(target.unwrap(), KindTarget::None);
+}
+
 // LN-17.
 #[test]
 fn money_from_a_loan_asks_where_it_is_from_and_never_offers_income() {
@@ -511,4 +568,55 @@ fn money_from_a_loan_asks_where_it_is_from_and_never_offers_income() {
 		.transfer_preview(loan, book.checking.clone(), 40_000)
 		.unwrap();
 	assert_eq!(preview.question, Some(asked));
+}
+
+#[test]
+fn joining_two_rows_can_make_the_envelope_the_money_goes_in_as_one_step() {
+	let book = Book::new();
+	let loan = book.account("Car loan", NewAccountKind::Loan, -500_000);
+	let row = |id: &str, account: &str, amount| Command::AddTransaction {
+		transaction: TransactionDraft {
+			id: Some(id.to_owned()),
+			account_id: account.to_owned(),
+			date: TODAY.to_owned(),
+			amount,
+			payee_id: None,
+			payee_name: None,
+			category_id: None,
+			notes: None,
+			cleared: false,
+			splits: Vec::new(),
+		},
+	};
+	book.act(row("borrowed", &loan, -60_000));
+	book.act(row("arrived", &book.checking, 60_000));
+	let pair = vec!["borrowed".to_owned(), "arrived".to_owned()];
+	let asked = book.session.linking_question(pair.clone()).unwrap();
+	assert!(asked.is_some_and(|asked| asked.incoming && asked.borrowed));
+	let envelope = || {
+		let row = book.session.register_row("arrived".to_owned());
+		row.unwrap().category_id
+	};
+	let taken = book.session.perform(Command::MakeTransfer {
+		transaction_ids: pair.clone(),
+		envelope: Some(EnvelopeChange::Existing {
+			category_id: "nope".to_owned(),
+		}),
+	});
+	assert!(taken.is_err());
+
+	let made = book.act(Command::MakeTransfer {
+		transaction_ids: pair.clone(),
+		envelope: Some(EnvelopeChange::CreateKind {
+			kind: CategoryKind::DebtPrincipal,
+			name: "Loan Principal".to_owned(),
+			unhide_group: false,
+		}),
+	});
+	assert_eq!(envelope(), Some(created(&made, EntityKind::Category)));
+	assert!(!book.session.can_make_transfer(pair.clone()).unwrap());
+
+	book.session.undo().unwrap();
+	assert_eq!(envelope(), None);
+	assert!(book.session.can_make_transfer(pair).unwrap());
 }

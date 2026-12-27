@@ -54,7 +54,7 @@ struct TransactionSheet: View {
 		.task(id: model.transferKey) { await model.refreshTransfer() }
 		.tracksUnsavedEdits([
 			model.payeeText, model.amount.text, model.isDeposit, model.categoryID, model.date, model.notes, model.cleared,
-			model.splits.map { [$0.amount.text, $0.categoryID, $0.notes] as [AnyHashable] },
+			model.splits.map { [$0.amount.text, $0.target, $0.categoryID, $0.notes] as [AnyHashable] },
 		])
 		.purposeConfirmation(model.transferPurpose.confirmation, isPresented: $isConfirmingPurpose) {
 			Task { if await model.save() { dismiss() } }
@@ -174,10 +174,11 @@ struct EnvelopeMenu: View {
 	let groups: [EnvelopeGroup]
 	@Binding var selection: String?
 	var limit: CGFloat = 300
+	var none = EnvelopeWords.uncategorized
 
 	var body: some View {
 		Picker("Envelope", selection: $selection) {
-			Text(EnvelopeWords.uncategorized).tag(String?.none)
+			Text(none).tag(String?.none)
 			ForEach(groups, id: \.id) { group in
 				Section(group.name) {
 					ForEach(group.envelopes.filter { !$0.hidden }, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
@@ -197,7 +198,7 @@ private struct SplitLines: View {
 				.font(.text(.heading, weight: .semibold))
 			GroupedRows {
 				ForEach(model.splits) { line in
-					SplitLineRow(line: line, groups: model.envelopes, isDeposit: model.isDeposit, completion: model.tags) { model.removeSplitLine(line) }
+					TransactionSplitLine(line: line, model: model)
 					if line.id != model.splits.last?.id { Divider() }
 				}
 			}
@@ -206,31 +207,26 @@ private struct SplitLines: View {
 	}
 }
 
-private struct SplitLineRow: View {
+private struct TransactionSplitLine: View {
 	@Bindable var line: SplitLineEditor
-	let groups: [EnvelopeGroup]
-	let isDeposit: Bool
-	let completion: TagCompletionModel
-	let remove: () -> Void
+	let model: TransactionEditorModel
+
+	private var asksEnvelope: Bool {
+		if case .account(let payee) = line.target { model.isOutsideBudget(payee) } else { false }
+	}
 
 	var body: some View {
-		HStack(spacing: Spacing.s3) {
-			if let transfer = line.transferName {
-				Text(isDeposit ? "← From \(transfer)" : "→ To \(transfer)")
-					.fontWeight(.medium)
-					.lineLimit(1)
-					.accessibilityIdentifier("transaction.line.transfer")
-			}
-			EnvelopeMenu(groups: groups, selection: $line.categoryID, limit: 200)
-				.frame(width: 200, alignment: .leading)
-			TagNotesField(text: $line.notes, prompt: "Notes", completion: completion, alignment: .left, identifier: "transaction.line.notes")
+		SplitLineRow(
+			target: Binding(get: { line.target }, set: { target in Task { await model.choose(target, for: line) } }), envelope: $line.categoryID,
+			groups: model.envelopes, accounts: model.lineAccounts, receives: model.isDeposit, asksEnvelope: asksEnvelope, emptyTitle: EnvelopeWords.uncategorized,
+			identifier: "transaction.line", spokenAmount: line.amount.text
+		) {
+			model.removeSplitLine(line)
+		} amount: {
 			AmountTextField(field: line.amount, takesFocus: false) { _ in }
 				.frame(width: 110)
-			Button(action: remove) { Image(systemName: "minus.circle") }
-				.buttonStyle(.icon)
-				.accessibilityLabel("Remove Line")
+		} notes: {
+			TagNotesField(text: $line.notes, prompt: "Notes", completion: model.tags, alignment: .left, identifier: "transaction.line.notes")
 		}
-		.padding(.horizontal, Spacing.s4)
-		.frame(minHeight: Size.row)
 	}
 }

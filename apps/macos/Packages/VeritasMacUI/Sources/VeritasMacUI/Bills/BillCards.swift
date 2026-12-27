@@ -198,6 +198,7 @@ struct BillCardHead<Menu: View>: View {
 				MoreMenu("More for \(name)", identifier: "\(identifier).more") { menu() }
 					.labelStyle(.iconOnly)
 					.fixedSize()
+					.amendsBill(from: identifier, in: model)
 			}
 		}
 	}
@@ -237,6 +238,8 @@ struct BillFilingMenu: View {
 struct BillActiveMenu: View {
 	let card: BillCard
 	let model: BillsModel
+	/// The card or row whose ⋯ this is, where a date's amount is changed.
+	let source: String
 	@Binding var paying: BillCard?
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -249,14 +252,21 @@ struct BillActiveMenu: View {
 				Button("Edit…") { Task { await model.edit(bill) } }
 				Divider()
 			}
-			Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card }
+			if card.wait != .paidOff {
+				Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card }
+			}
 			if card.canSkip {
-				Button(BillWords.skipOnce) { Task { await model.skip(card.billId) } }
+				Button(BillWords.skip(card)) { Task { await model.skip(card) } }
 			}
-			if card.date != model.today {
-				Button(BillWords.postFor(card.date)) { post(datedToday: false) }
+			if card.status == .upcoming, card.wait != .paidOff, let amount = card.postsAmount {
+				BillAmountButton(source: source, billId: card.billId, name: card.shownName, date: card.date, amount: abs(amount), model: model)
 			}
-			Button(BillWords.postToday) { post(datedToday: true) }
+			if card.posts {
+				if card.date != model.today {
+					Button(BillWords.postFor(card.date)) { post(datedToday: false) }
+				}
+				Button(BillWords.postToday) { post(datedToday: true) }
+			}
 			Divider()
 			if !isScheduled, let bill, bill.draft != nil {
 				Button("Edit…") { Task { await model.edit(bill) } }
@@ -274,6 +284,28 @@ struct BillActiveMenu: View {
 	}
 }
 
+/// "Change Amount for Feb 20…", for one date still to come (LN-5.9).
+struct BillAmountButton: View {
+	let source: String
+	let billId: String
+	let name: String
+	let date: String
+	let amount: Int64
+	let model: BillsModel
+
+	var body: some View {
+		Button(BillWords.changeAmount(for: date)) {
+			model.amending = .init(source: source, billId: billId, name: name, date: date, amount: amount)
+		}
+	}
+}
+
+extension BillCard {
+	/// A date paid in part, or one that waits for the person, never posts on its own.
+	var posts: Bool { partPaid == nil && wait == nil }
+	var postsItself: Bool { autoPost && status == .upcoming && posts }
+}
+
 /// An active bill's card in Needs you or Coming up (BL-6 rule 7). Missed and
 /// due-today cards sit on their tone's wash.
 struct BillCardView: View {
@@ -287,8 +319,9 @@ struct BillCardView: View {
 	private var bill: BillSummary? { model.bill(card.billId) }
 	private var canEdit: Bool { bill?.draft != nil && !model.isReadOnly }
 	private var id: String { "bill.\(card.billId)" }
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	private var isPaying: Binding<Bool> {
-		Binding(get: { paying?.billId == card.billId }, set: { if !$0, paying?.billId == card.billId { paying = nil } })
+		Binding(get: { paying?.billId == card.billId && paying?.divides == false }, set: { if !$0, paying?.billId == card.billId { paying = nil } })
 	}
 
 	var body: some View {
@@ -302,6 +335,11 @@ struct BillCardView: View {
 				.foregroundStyle(.textSecondary)
 			if let later = BillWords.laterDates(card, today: model.today) {
 				Text(later)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+			}
+			if let note = BillWords.note(card, format: model.format) {
+				Text(note)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 			}
@@ -341,7 +379,15 @@ struct BillCardView: View {
 
 	@ViewBuilder private var foot: some View {
 		HStack(spacing: Spacing.s2) {
-			if card.autoPost, card.status == .upcoming {
+			if card.wait == .paidOff {
+				Button(BillWords.endBill) { if !NSEvent.isRepeatClick() { Task { await model.endOfferingUndo(card.billId, toasts: toasts) } } }
+					.buttonStyle(.ghost)
+					.controlSize(.small)
+					.fixedSize()
+					.disabled(model.isReadOnly)
+					.padding(.leading, -Spacing.s2)
+					.accessibilityIdentifier("\(id).end")
+			} else if card.postsItself {
 				AutoPostsLabel()
 			} else {
 				Button(BillWords.markPaidEllipsis(isIncome: card.receives)) { paying = card }
@@ -361,13 +407,13 @@ struct BillCardView: View {
 	}
 
 	private var menu: some View {
-		BillActiveMenu(card: card, model: model, paying: $paying)
+		BillActiveMenu(card: card, model: model, source: id, paying: $paying)
 	}
 
 	private var accessibilityText: String {
 		let money = BillWords.cardSpoken(card.amount, state: BillWords.cardWord(card), format: model.format)
-		let postsItself = card.autoPost && card.status == .upcoming ? BillWords.addsItself : nil
-		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), card.flow == .move ? BillWords.notInLeftToPay : nil, postsItself]
+		let postsItself = card.postsItself ? BillWords.addsItself : nil
+		return [card.shownName, money, BillWords.cardDate(card, today: model.today), BillWords.laterDates(card, today: model.today), BillWords.note(card, format: model.format), card.flow == .move ? BillWords.notInLeftToPay : nil, postsItself]
 			.compactMap(\.self).joined(separator: ", ")
 	}
 }
@@ -422,7 +468,7 @@ struct PaidCardView: View {
 					.accessibilityIdentifier("\(id).problem")
 			}
 			Spacer(minLength: Spacing.s2)
-			if let foot = BillWords.paidFoot(card, today: model.today) {
+			if let foot = BillWords.paidFoot(card, today: model.today, format: model.format) {
 				Text(foot)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
@@ -437,7 +483,7 @@ struct PaidCardView: View {
 		.onTapGesture { if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } } }
 		.contextMenu { menu }
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel([card.shownName, "\(model.format.amount(card.amount)) \(look.word ?? "")", BillWords.paidDate(card, today: model.today), BillWords.paidFoot(card, today: model.today)].compactMap(\.self).joined(separator: ", "))
+		.accessibilityLabel([card.shownName, "\(model.format.amount(card.amount)) \(look.word ?? "")", BillWords.paidDate(card, today: model.today), BillWords.paidFoot(card, today: model.today, format: model.format)].compactMap(\.self).joined(separator: ", "))
 		.accessibilityIdentifier(id)
 	}
 

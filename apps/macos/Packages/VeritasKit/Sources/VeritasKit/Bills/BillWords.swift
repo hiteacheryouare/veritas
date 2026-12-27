@@ -305,27 +305,94 @@ public enum BillWords {
 		markPaid(isIncome: isIncome) + "…"
 	}
 
-	/// In the pay popover when one payment clears more than one date: several
-	/// missed, or one missed and today's. Only a payment dated today is sure
-	/// to clear them all (BL-6 rule 8), so it says so.
-	public static func clearsMissed(_ count: UInt32, dueToday: Bool, isIncome: Bool) -> String? {
-		let dates: String
-		switch count {
-		case 0: return nil
-		case 1:
-			guard dueToday else { return nil }
-			dates = "both dates"
-		case 2: dates = "both missed dates"
-		default: dates = "all \(count) missed dates"
+	// MARK: Paying part of a bill, and one odd amount (docs/finance/loans.md LN-5)
+
+	/// Under Amount, when the payment doesn't cover the date.
+	public static func theOther(_ amount: String) -> String { "The other \(amount)" }
+	public static func rest(_ rest: BillRest, isIncome: Bool) -> String {
+		switch rest {
+		case .stillDue: isIncome ? "Still coming" : "Still due"
+		case .thatsAll: "That's all"
 		}
-		return isIncome ? "Money received today clears \(dates)." : "A payment dated today clears \(dates)."
 	}
+
+	/// "Pays Jan 10 and Feb 10", under the amount.
+	public static func pays(_ dates: [String], isIncome: Bool, today: String) -> String? {
+		guard !dates.isEmpty else { return nil }
+		let list = ListFormatter.localizedString(byJoining: dates.map { day($0, today: today) })
+		return "\(isIncome ? "Covers" : "Pays") \(list)"
+	}
+
+	/// "900.00 of 1,500.00 paid".
+	public static func partPaid(_ part: BillPartPaid, isIncome: Bool, format: MoneyFormat) -> String {
+		"\(format.amount(part.paid)) of \(spoken(part.amount, format: format)) \(isIncome ? "received" : "paid")"
+	}
+
+	/// What a card says under its dates: how much is paid, the usual amount, or what it was last paid with.
+	public static func note(_ card: BillCard, format: MoneyFormat) -> String? {
+		if let part = card.partPaid { return partPaid(part, isIncome: card.receives, format: format) }
+		if case .amount(let last)? = card.wait { return "Last paid \(format.amount(last))" }
+		return card.usual.map { "Usually \(spoken($0, format: format))" }
+	}
+
+	public static let skipTheRest = "Skip the Rest"
+	public static func skip(_ card: BillCard) -> String { card.partPaid == nil ? skipOnce : skipTheRest }
+	public static func changeAmount(for date: String) -> String { "Change Amount for \(day(date))…" }
+	public static func amountTitle(_ name: String, on date: String) -> String { "\(name) on \(day(date))" }
+
+	// MARK: A bill with lines, or one that pays a loan (LN-3, LN-16)
+
+	public static let split = "Split"
+	public static let splitEllipsis = "Split…"
+	public static let addSplitLine = "Add Split Line"
+	public static let theRest = "the rest"
+	public static let makeThisTheRest = "Make This the Rest"
+	public static let removeLine = "Remove Line"
+	public static let principal = "Principal"
+	public static let chooseEnvelope = "Choose an envelope."
+	public static let about = "about"
+	public static let itsShare = "Its share"
+	public static let howMuchIsInterest = "How much is principal, and how much is interest?"
+	public static let endBill = "End Bill"
+
+	public static func part(_ part: LoanPaymentPart?) -> String {
+		switch part {
+		case .interest?: "Interest"
+		case .escrow?: "Escrow"
+		case .fees?: "Fees"
+		case nil: principal
+		}
+	}
+
+	public static func staysSpending(_ loan: String) -> String { "Earlier payments stay as spending, so they don't lower \(loan)'s balance." }
+	public static func becomesSpending(_ loan: String) -> String { "From now on, its payments count as spending and won't lower \(loan)'s balance." }
+	public static func lastEscrow(whenPaid amount: String) -> String { "Last time's, when you paid \(amount)" }
+	public static let firstEscrow = "Enter what your statement shows, or 0 if there isn't any."
+	/// "Budget 353.83 in Loan principal".
+	public static func budget(_ funding: [PrincipalFunding], format: MoneyFormat) -> String {
+		"Budget \(ListFormatter.localizedString(byJoining: funding.map { "\(format.amount($0.asked)) in \($0.categoryName)" }))"
+	}
+	public static func whichTransaction(in loan: String) -> String { "Which transaction in \(loan) is this payment?" }
+	public static let chooseTransaction = "Choose a transaction"
+	public static let noneOfThese = "None of these, add a new one"
+
+	/// The toast when To Budget couldn't give the principal all of it.
+	public static func markedPaid(_ name: String, short funding: PrincipalFunding, format: MoneyFormat) -> String {
+		funding.budgeted == 0
+			? "Marked \(name) paid. To Budget had nothing left for \(funding.categoryName)."
+			: "Marked \(name) paid and budgeted \(format.amount(funding.budgeted)) of \(format.amount(funding.asked)), all To Budget had"
+	}
+
+	/// A split line read aloud: "Phone, the rest, 80.00".
+	public static func splitLine(_ parts: [String?]) -> String { parts.compactMap(\.self).joined(separator: ", ") }
 
 	/// The word beside an active card's amount (BL-6 rule 7). A card holding
 	/// missed dates and today's says "due", which is true of all of it. An
 	/// auto-post bill says "due" too: its foot says it auto-posts.
 	public static func cardWord(_ card: BillCard) -> String {
-		switch card.status {
+		if card.wait == .paidOff { return "owed" }
+		if card.partPaid != nil, card.status != .missed { return card.receives ? "still coming" : "still due" }
+		return switch card.status {
 		case .missed: card.dueToday ? "due" : "missed"
 		case .due: card.receives ? "expected today" : "due today"
 		default: card.receives ? "expected" : "due"
@@ -336,6 +403,7 @@ public enum BillWords {
 	/// already says today), "Dec 22" for one missed date, "3 missed since Dec 3",
 	/// and ", plus today's" when today's date is on the card too.
 	public static func cardDate(_ card: BillCard, today: String) -> String {
+		if let paidOff = card.paidOffOn { return "Paid off \(day(paidOff, today: today))" }
 		let first = day(card.date, today: today)
 		let missed: String? = switch card.missedCount {
 		case 0: nil
@@ -372,9 +440,10 @@ public enum BillWords {
 		return "\(card.count) \(card.flow == .out ? "payments" : "deposits"), last \(last)"
 	}
 
-	/// A paid card's foot: "Next Jan 1", or what became of the bill.
-	public static func paidFoot(_ card: PaidBillCard, today: String) -> String? {
-		switch card.state {
+	/// A paid card's foot: what its date still needs, "Next Jan 1", or what became of the bill.
+	public static func paidFoot(_ card: PaidBillCard, today: String, format: MoneyFormat) -> String? {
+		if let left = card.stillDue { return "\(spoken(left, format: format)) \(card.flow == .out ? "still due" : "still coming")" }
+		return switch card.state {
 		case nil: deletedFoot
 		case .paused: "Paused"
 		case .ended: "Ended"
@@ -550,10 +619,10 @@ public enum BillWords {
 
 	/// The Automations row's second line: where it goes, when, and whether the Bills page counts it.
 	/// A missed row's money already says "missed", so its date line doesn't repeat it.
-	public static func automationLine(_ card: BillCard, route: String?, repeats: String?, today: String) -> String {
+	public static func automationLine(_ card: BillCard, route: String?, repeats: String?, today: String, format: MoneyFormat) -> String {
 		let when = cardDate(card, today: today)
 		let repeats = repeats.map { "\($0.prefix(1).lowercased())\($0.dropFirst())" }
-		return [route, card.missedCount > 0 ? when : [when, repeats].compactMap(\.self).joined(separator: ", "), card.inLeftToPay ? "counts in Left to pay" : nil]
+		return [route, card.missedCount > 0 ? when : [when, repeats].compactMap(\.self).joined(separator: ", "), note(card, format: format), card.inLeftToPay ? "counts in Left to pay" : nil]
 			.compactMap(\.self).joined(separator: " · ")
 	}
 
@@ -587,7 +656,8 @@ public enum BillWords {
 
 	/// The word for one entry's state. Missed means nothing is recorded for the date, never that the money didn't move (BL-8 rule 10).
 	public static func calendarState(_ entry: CalendarEntry) -> String {
-		switch entry.state {
+		if entry.partPaid != nil { return entry.receives ? "still coming" : "still due" }
+		return switch entry.state {
 		case .missed: "missed"
 		case .due: entry.receives ? "expected today" : "due today"
 		case .upcoming: entry.receives ? "expected" : "due"
@@ -598,7 +668,8 @@ public enum BillWords {
 	}
 
 	/// The entry's card, under its amount.
-	public static func calendarDetail(_ entry: CalendarEntry) -> String? {
+	public static func calendarDetail(_ entry: CalendarEntry, format: MoneyFormat) -> String? {
+		if let part = entry.partPaid { return partPaid(part, isIncome: entry.receives, format: format) }
 		if entry.deleted { return deletedFoot }
 		if entry.enteredAhead { return "Entered with a date after today" }
 		if entry.paymentCount > 1 { return "\(entry.paymentCount) \(entry.state == .received ? "deposits" : "payments")" }

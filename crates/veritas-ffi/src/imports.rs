@@ -1082,7 +1082,7 @@ mod tests {
 		assert!(
 			core.perform(Command::MakeTransfer {
 				transaction_ids: both[..1].to_vec(),
-				category_id: None,
+				envelope: None,
 			})
 			.is_err()
 		);
@@ -1090,7 +1090,7 @@ mod tests {
 
 		core.perform(Command::MakeTransfer {
 			transaction_ids: both.clone(),
-			category_id: None,
+			envelope: None,
 		})
 		.unwrap();
 		let (a, b) = rows(&core);

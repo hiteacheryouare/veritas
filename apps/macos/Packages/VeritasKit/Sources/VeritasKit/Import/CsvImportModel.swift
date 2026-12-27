@@ -76,6 +76,7 @@ public final class CsvImportModel: Identifiable {
 	public private(set) var accountDrafts: [AccountDraft] = []
 	public private(set) var categoryDrafts: [String: CategoryDraft] = [:]
 	public private(set) var picked: [UInt32: ImportRowAction] = [:]
+	public private(set) var bills = ImportBillAnswers()
 	public private(set) var pairs: [CsvTransferPair] = []
 	public var selectedPairs: Set<String> = []
 	public var tagExcluded = true
@@ -211,6 +212,7 @@ public final class CsvImportModel: Identifiable {
 		accountDrafts = []
 		categoryDrafts = [:]
 		picked = [:]
+		bills = ImportBillAnswers()
 		guard await refreshPreview() else { return }
 		step = steps.first { $0 != .mapper } ?? .review
 	}
@@ -458,6 +460,7 @@ public final class CsvImportModel: Identifiable {
 		categoryDrafts = drafts
 		let valid = Set(shown.rows.map(\.row.index))
 		picked = picked.filter { valid.contains($0.key) }
+		bills.keep(valid)
 	}
 
 	// MARK: Review
@@ -474,14 +477,13 @@ public final class CsvImportModel: Identifiable {
 		changed()
 	}
 
+	public func answer(_ bills: ImportBillAnswers) {
+		self.bills = bills
+		changed()
+	}
+
 	public var importChoices: [ImportChoice] {
-		guard let preview else { return [] }
-		return picked.keys.sorted().compactMap { index -> ImportChoice? in
-			guard let action = picked[index], let row = preview.rows.first(where: { $0.row.index == index })?.row else { return nil }
-			var existing: String?
-			if action == .attach, case .matched(let entered, _) = row.status { existing = entered.transactionId }
-			return ImportChoice(row: index, action: action, existing: existing)
-		}
+		bills.choices(preview?.rows.map(\.row) ?? [], picked: picked).sorted { $0.row < $1.row }
 	}
 
 	public var added: Int { Int(preview?.summary.added ?? 0) }

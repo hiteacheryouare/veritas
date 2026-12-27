@@ -201,6 +201,9 @@ private struct LoanSplit: View {
 					.buttonStyle(.accentLink)
 					.accessibilityIdentifier("moveMoney.showEscrow")
 			}
+			if let question = model.loan?.asks {
+				LoanSidePicker(question: question, answers: $model.loanSides, format: model.format)
+			}
 			if let loan = model.loan {
 				switch loan.problem {
 				case .paymentTooSmall(let shortBy)?:
@@ -242,46 +245,73 @@ private struct LoanSplit: View {
 	}
 }
 
-/// R-XFER-4's question, shared by Move money and quick entry.
+/// R-XFER-4's question, and LN-17's for money coming in, shared by Move money, the transaction sheet and Mark as Move Money.
 struct TransferPurposeSection: View {
 	@Bindable var purpose: TransferPurposeModel
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			Text("What is this money for?")
+			Text(purpose.title)
 				.font(.text(.heading, weight: .semibold))
-			Picker("What is this money for?", selection: $purpose.answer) {
+			Picker(purpose.title, selection: $purpose.answer) {
 				ForEach(TransferPurposeModel.Answer.allCases, id: \.self) { answer in
-					Text(answer.title).tag(TransferPurposeModel.Answer?.some(answer))
+					Text(answer.title(incoming: purpose.incoming)).tag(TransferPurposeModel.Answer?.some(answer))
 				}
 			}
 			.pickerStyle(.radioGroup)
 			.labelsHidden()
 			.accessibilityIdentifier("purpose.answer")
 			if purpose.answer != nil {
-				GroupedRows {
-					LabeledRow("Envelope") { envelope }
-					if purpose.createsEnvelope {
-						Divider()
-						LabeledRow("Name") {
-							TextField("Name", text: $purpose.newEnvelopeName)
-								.labelsHidden()
-								.multilineTextAlignment(.trailing)
-								.textFieldStyle(.plain)
-								.frame(width: 220)
-								.accessibilityIdentifier("purpose.newName")
-						}
-					}
-				}
-				if let count = purpose.reclassifies, count > 0, let id = purpose.categoryID, let name = purpose.name(of: id) {
-					Text("\(count) earlier \(count == 1 ? "transaction" : "transactions") in \(name) will count as \(purpose.answer == .saving ? "savings" : "debt paydown").")
+				GroupedRows { PurposeEnvelopeRows(purpose: purpose, title: "Envelope") }
+				if let caption = purpose.borrowedCaption {
+					Text(caption)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
-						.accessibilityIdentifier("purpose.reclassifies")
+						.accessibilityIdentifier("purpose.borrowed")
 				}
+				PurposeReclassifies(purpose: purpose)
+			}
+			if let warning = purpose.leavesWarning {
+				WarningNote(text: warning)
+					.accessibilityIdentifier("purpose.leaves")
 			}
 		}
 		.containerIdentifier("purpose")
+	}
+}
+
+/// How many earlier transactions change meaning with the envelope (CLS-3.3).
+struct PurposeReclassifies: View {
+	let purpose: TransferPurposeModel
+
+	var body: some View {
+		if let count = purpose.reclassifies, count > 0, let id = purpose.categoryID, let name = purpose.name(of: id) {
+			Text("\(count) earlier \(count == 1 ? "transaction" : "transactions") in \(name) will count as \(purpose.answer == .saving ? "savings" : "debt paydown").")
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.accessibilityIdentifier("purpose.reclassifies")
+		}
+	}
+}
+
+/// The answer's envelope, and a new one's name.
+struct PurposeEnvelopeRows: View {
+	@Bindable var purpose: TransferPurposeModel
+	let title: String
+
+	var body: some View {
+		LabeledRow(title) { envelope }
+		if purpose.createsEnvelope {
+			Divider()
+			LabeledRow("Name") {
+				TextField("Name", text: $purpose.newEnvelopeName)
+					.labelsHidden()
+					.multilineTextAlignment(.trailing)
+					.textFieldStyle(.plain)
+					.frame(width: 220)
+					.accessibilityIdentifier("purpose.newName")
+			}
+		}
 	}
 
 	@ViewBuilder private var envelope: some View {
@@ -290,7 +320,7 @@ struct TransferPurposeSection: View {
 				.foregroundStyle(.textSecondary)
 				.accessibilityIdentifier("purpose.envelope")
 		} else {
-			Picker("Envelope", selection: Binding(
+			Picker(title, selection: Binding(
 				get: { purpose.createsEnvelope ? "new" : purpose.categoryID ?? "" },
 				set: { choice in
 					if choice == "new" {
@@ -300,7 +330,7 @@ struct TransferPurposeSection: View {
 					}
 				}
 			)) {
-				Text("Choose an envelope").tag("")
+				Text(EnvelopeWords.choose).tag("")
 				ForEach(purpose.revivals, id: \.categoryId) { match in
 					Text(TransferPurposeModel.label(match)).tag(match.categoryId)
 				}

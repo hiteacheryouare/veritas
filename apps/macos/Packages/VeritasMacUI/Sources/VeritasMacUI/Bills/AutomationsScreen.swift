@@ -162,13 +162,13 @@ private struct ScheduledRow: View {
 	var body: some View {
 		AutomationRow(
 			billId: card.billId, icon: card.icon, name: card.shownName,
-			line: BillWords.automationLine(card, route: bill.map(model.route), repeats: bill?.draft.map { BillWords.short($0.date) }, today: model.today),
+			line: BillWords.automationLine(card, route: bill.map(model.route), repeats: bill?.draft.map { BillWords.short($0.date) }, today: model.today, format: model.format),
 			identifier: id, model: model, problem: paying?.billId == card.billId ? nil : model.cardProblem(for: card.billId)
 		) {
 			BillMoney(figure: card.amount, look: BillLook(card), format: model.format, size: .heading, word: needsYou ? BillWords.cardWord(card) : nil, showsState: needsYou)
 				.fixedSize(horizontal: true, vertical: false)
 		} actions: {
-			if needsYou {
+			if needsYou, card.posts {
 				Button(BillWords.postToday) { post() }
 					.buttonStyle(.ghost)
 					.controlSize(.small)
@@ -179,6 +179,7 @@ private struct ScheduledRow: View {
 			MoreMenu("More for \(card.shownName)", identifier: "\(id).more") { menu }
 				.labelStyle(.iconOnly)
 				.fixedSize()
+				.amendsBill(from: id, in: model)
 		}
 		.onTapGesture { if let bill, bill.draft != nil, !model.isReadOnly { Task { await model.edit(bill) } } }
 		.contextMenu { menu }
@@ -188,11 +189,11 @@ private struct ScheduledRow: View {
 	}
 
 	private var isPaying: Binding<Bool> {
-		Binding(get: { paying?.billId == card.billId }, set: { if !$0, paying?.billId == card.billId { paying = nil } })
+		Binding(get: { paying?.billId == card.billId && paying?.divides == false }, set: { if !$0, paying?.billId == card.billId { paying = nil } })
 	}
 
 	private var menu: some View {
-		BillActiveMenu(card: card, model: model, paying: $paying)
+		BillActiveMenu(card: card, model: model, source: id, paying: $paying)
 	}
 
 	private func post() {

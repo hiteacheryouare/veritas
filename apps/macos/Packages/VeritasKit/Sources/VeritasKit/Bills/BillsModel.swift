@@ -205,6 +205,8 @@ public final class BillsModel {
 	/// The bill whose icon picker is open, and the one Delete… asks about.
 	public var pickingIcon: String?
 	public var deleting: Doomed?
+	/// The one date whose amount is being changed (LN-5.9).
+	public var amending: Amending?
 	private var problems: [String: (message: String, isFiling: Bool)] = [:]
 	/// The date each bill was last marked paid for here.
 	@ObservationIgnored private var paidDates: [String: String] = [:]
@@ -272,6 +274,23 @@ public final class BillsModel {
 			if let bill = bill(pending) { await edit(bill) }
 		}
 		await startNewIfAsked()
+	}
+
+	/// One date's amount, changed from the ⋯ of the card or row `source` names.
+	public struct Amending: Equatable, Sendable {
+		public let source: String
+		public let billId: String
+		public let name: String
+		public let date: String
+		public let amount: Int64
+
+		public init(source: String, billId: String, name: String, date: String, amount: Int64) {
+			self.source = source
+			self.billId = billId
+			self.name = name
+			self.date = date
+			self.amount = amount
+		}
 	}
 
 	/// What Delete… asks about, as it was when it was asked.
@@ -381,10 +400,20 @@ public final class BillsModel {
 		editing = nil
 	}
 
+	/// The loan a payee is, for a bill that pays it (LN-2).
+	public func loan(payee: String?, billID: String?) async -> BillLoan? {
+		guard let payee else { return nil }
+		let today = today
+		return (await workspace.report { try await $0.billLoan(billID, payeeID: payee, today: today) }) ?? nil
+	}
+
+	/// `principal` is the answer in Principal, for a bill that pays a loan.
 	@discardableResult
-	public func save() async -> Bool {
+	public func save(principal: TransferPurposeModel? = nil) async -> Bool {
 		guard let editing else { return false }
-		let command: Command = if let id = editing.id {
+		let command: Command = if let envelope = principal?.envelopeChange {
+			.saveBillWithEnvelope(envelope: envelope, billId: editing.id, bill: editing.signedDraft)
+		} else if let id = editing.id {
 			.editBill(billId: id, bill: editing.signedDraft)
 		} else {
 			.createBill(billId: nil, bill: editing.signedDraft)
@@ -410,12 +439,15 @@ public final class BillsModel {
 		flow == .in || (flow == .move && receives(amount))
 	}
 
-	/// Mark Paid, with the amount and date typed. `magnitude` takes the
-	/// bill's sign. A refusal lands in `problem(for:)`.
+	/// An amount in the bill's direction.
+	func signed(_ magnitude: Int64, for card: BillCard) -> Int64 {
+		card.postsAmount.map { $0 > 0 } ?? (card.flow == .in) ? magnitude : -magnitude
+	}
+
+	/// Mark Paid. A refusal lands in `problem(for:)`.
 	@discardableResult
-	public func pay(_ card: BillCard, magnitude: Int64, date: String, saved: @escaping SavedStep = { _ in }) async -> Bool {
-		let positive = card.postsAmount.map { $0 > 0 } ?? (card.flow == .in)
-		return await act(card.billId, .payBill(billId: card.billId, occurrence: card.date, amount: positive ? magnitude : -magnitude, date: date)) { [weak self] step in
+	func pay(_ payment: BillPayment, for card: BillCard, saved: @escaping SavedStep = { _ in }) async -> Bool {
+		await act(card.billId, .payBill(payment: payment)) { [weak self] step in
 			self?.paidDates[card.billId] = card.date
 			saved(step)
 		}
@@ -446,12 +478,18 @@ public final class BillsModel {
 		}
 	}
 
+	/// Skips the card's date, or lets the rest of it go when it's paid in part (LN-5.2).
 	@discardableResult
-	public func skip(_ billId: String) async -> Bool { await act(billId, .skipBill(billId: billId)) }
+	public func skip(_ card: BillCard) async -> Bool { await act(card.billId, .skipBill(billId: card.billId, occurrence: card.date)) }
+	/// One coming date's own amount, a magnitude (LN-5.9).
+	@discardableResult
+	public func setAmount(_ amount: Int64, of billId: String, on date: String) async -> Bool {
+		await act(billId, .setBillDateAmount(billId: billId, date: date, amount: amount))
+	}
 	/// Adds the transaction for the card's date, dated that day or today.
 	@discardableResult
 	public func post(_ card: BillCard, datedToday: Bool, saved: @escaping SavedStep = { _ in }) async -> Bool {
-		await act(card.billId, .postBillNow(billId: card.billId, occurrence: card.date, datedToday: datedToday), saved: saved)
+		await act(card.billId, .postBillNow(billId: card.billId, occurrence: card.date, showed: card.dateLeft, datedToday: datedToday), saved: saved)
 	}
 	@discardableResult
 	public func pause(_ billId: String) async -> Bool { await act(billId, .pauseBill(billId: billId)) }
