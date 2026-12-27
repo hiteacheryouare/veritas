@@ -103,7 +103,7 @@ extension DashboardCard {
 
 /// A card as a page draws it: its title row, then its figures and chart. The
 /// grid, the gallery and the editor's preview all draw this one.
-struct CardFace<Accessory: View>: View {
+struct DashboardCardFace<Accessory: View>: View {
 	static var titleHeight: CGFloat { 40 }
 
 	let card: DashboardCard
@@ -206,7 +206,7 @@ struct CardFace<Accessory: View>: View {
 	}
 }
 
-extension CardFace where Accessory == EmptyView {
+extension DashboardCardFace where Accessory == EmptyView {
 	init(card: DashboardCard, format: MoneyFormat, showsTitle: Bool = true) {
 		self.init(card: card, format: format, showsTitle: showsTitle) { EmptyView() }
 	}
@@ -238,7 +238,7 @@ struct CardPreview: View {
 	}
 
 	var body: some View {
-		CardFace(card: card.drawn(at: size), format: format)
+		DashboardCardFace(card: card.drawn(at: size), format: format)
 			.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
 			.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
 			.allowsHitTesting(false)
