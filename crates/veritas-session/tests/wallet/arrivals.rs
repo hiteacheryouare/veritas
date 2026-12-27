@@ -4,6 +4,7 @@
 use proptest::prelude::*;
 use veritas_domain::{AccountId, BudgetData, CardId, CardKind, SplitRole};
 use veritas_engine::Envelope;
+use veritas_session::transactions::Line;
 use veritas_session::wallet::{CountedReload, LoadSource, WalletCommand, default_load_source};
 
 use crate::books::*;
@@ -342,6 +343,180 @@ fn both_sides_of_a_card_transfer_follow_their_cards() {
 	}
 }
 
+/// 5000 in Gift cards, 2000 of it spent there, and the rest moved to Fun.
+fn moved_to_fun() -> Books {
+	let mut books = household(TODAY);
+	books.gift("g", 5_000, "2027-03-01");
+	books.enter("g", "book", "2027-03-02", -2_000, Some(GIFT));
+	change_envelope(&mut books, "g", existing("fun"));
+	books
+}
+
+#[test]
+fn a_purchase_that_leaves_the_card_gives_its_money_to_the_new_envelope() {
+	let mut books = moved_to_fun();
+	let chk = books.acct(CHK);
+	books.edit("book", |row| row.account = chk.clone());
+	assert_eq!(books.moved(), ["gift-cards > fun 2000"]);
+	assert_eq!(books.available(MARCH, "fun"), 5_000);
+	assert_eq!(books.available(MARCH, GIFT), -2_000);
+
+	let mut books = moved_to_fun();
+	books.stored(CardKind::Gift, "other", 3_000, "2027-03-01", "books");
+	let other = books.acct("other");
+	books.edit("book", |row| row.account = other.clone());
+	assert_eq!(
+		books.moved(),
+		["books > gift-cards 2000", "gift-cards > fun 2000"]
+	);
+	assert_eq!(books.available(MARCH, "fun"), 5_000);
+	assert_eq!(books.available(MARCH, GIFT), 0);
+	assert_eq!(books.available(MARCH, "books"), 1_000);
+}
+
+#[test]
+fn a_transfer_inside_one_envelope_follows_a_card_that_left_it() {
+	let mut books = household(TODAY);
+	books.gift("a", 5_000, "2027-03-01");
+	books.gift("b", 0, "2027-03-01");
+	books.move_money("over", "a", "b", "2027-03-02", 2_000);
+	change_envelope(&mut books, "a", existing("fun"));
+	books.edit("over", |row| row.amount = cents(-1_500));
+	assert_eq!(books.moved(), ["gift-cards > fun 500"]);
+	books.delete("over");
+	assert_eq!(books.available(MARCH, "fun"), 5_000);
+	assert_eq!(books.available(MARCH, GIFT), 0);
+}
+
+#[test]
+fn a_load_that_was_all_owed_works_out_the_rest_when_it_grows() {
+	let mut books = overspent();
+	load(&mut books, "g", "load", "2027-03-03", 100, None);
+	assert_eq!(moved_and_owed(&books, "load"), (0, 100));
+	books.edit("load", |row| row.amount = cents(-5_000));
+	assert_eq!(moved_and_owed(&books, "load"), (4_800, 200));
+	assert_eq!(books.available(MARCH, GIFT), books.balance("g"));
+}
+
+#[test]
+fn income_split_into_a_refund_and_income_owes_once() {
+	for refund_first in [true, false] {
+		let mut books = overspent();
+		books.enter("g", "both", "2027-03-03", 1_000, Some("presents"));
+		books.edit("both", |row| {
+			row.category = None;
+			row.splits = vec![line(150, Some("dining")), line(850, Some("presents"))];
+			if !refund_first {
+				row.splits.reverse();
+			}
+		});
+		assert_eq!(books.available(MARCH, GIFT), 800, "{refund_first}");
+	}
+}
+
+/// One command gives what its rows would give entered one at a time.
+#[test]
+fn a_load_does_not_count_the_spending_after_it() {
+	let start = || {
+		let mut books = household(TODAY);
+		books.budget(MARCH, "transit", 2_000);
+		books.stored(CardKind::Transit, "t", 0, "2027-03-01", "transit");
+		books
+	};
+	let mut together = start();
+	let load_line = Line {
+		payee: Some(together.to(CHK)),
+		..line(2_000, None)
+	};
+	together.split(
+		"t",
+		"both",
+		"2027-03-05",
+		vec![line(-200, Some("transit")), load_line],
+	);
+	let mut apart = start();
+	load(&mut apart, "t", "load", "2027-03-05", 2_000, None);
+	apart.enter("t", "fee", "2027-03-05", -200, Some("transit"));
+	for books in [together, apart] {
+		assert_eq!(books.available(MARCH, "transit"), 1_800);
+		assert_eq!(books.budgeted(MARCH, "transit"), 2_000);
+	}
+}
+
+const HELD_IN: [&str; 3] = [GIFT, "fun", "fuel"];
+
+/// Rows, edits, deletes and new envelopes on two cards that never go below 0,
+/// in envelopes that hold nothing else.
+fn changes() -> impl Strategy<Value = Vec<(u8, usize, usize, i64, usize)>> {
+	let change = (0u8..12, 0usize..2, 0usize..5, 1i64..3_000, 0usize..16);
+	prop::collection::vec(change, 4..22)
+}
+
+/// `false` when it can't be done without taking a card below 0.
+fn change_books(
+	books: &mut Books,
+	(what, at, place, amount, target): (u8, usize, usize, i64, usize),
+	n: usize,
+) -> bool {
+	let names = ["a", "b"];
+	let (name, other) = (names[at], names[1 - at]);
+	let held = books.balance(name);
+	let filed = ["dining", "books", GIFT, "fun", "fuel"][place];
+	let row = format!("row-{n}");
+	let of_card: Vec<_> = books
+		.data()
+		.transactions
+		.values()
+		.filter(|row| !row.tombstone && row.account == books.acct(name))
+		.filter(|row| !row.starting_balance)
+		.cloned()
+		.collect();
+	let picked = (!of_card.is_empty()).then(|| of_card[target % of_card.len()].clone());
+	match (what, picked) {
+		(0, _) => {
+			let more = books.load(amount, TODAY, income("presents"));
+			books.run(WalletCommand::AddMoney {
+				card: card(name),
+				row: txn(&row),
+				load: more,
+			});
+		}
+		(1, _) => {
+			let place = Some(Envelope::Category(cat("dining")));
+			load(books, name, &row, TODAY, amount, place);
+		}
+		(2..=4, _) if held >= amount => books.enter(name, &row, TODAY, -amount, Some(filed)),
+		(5, _) if held >= amount => books.move_money(&row, name, other, TODAY, amount),
+		(6 | 7, _) => change_envelope(books, name, existing(HELD_IN[place % 3])),
+		(8 | 9, Some(row)) => {
+			let far = row.transfer.as_ref().is_some_and(|leg| {
+				let leg = &books.data().transactions[leg];
+				leg.account == books.acct(other) && books.balance(other) < leg.amount.minor()
+			});
+			if held < row.amount.minor() || far {
+				return false;
+			}
+			books.delete(row.id.as_str());
+		}
+		(10, Some(row)) if row.category.is_some() && row.amount.minor() < 0 => {
+			let less = row.amount.minor() / 2;
+			books.edit(row.id.as_str(), |draft| {
+				draft.amount = cents(less.min(-1));
+				draft.category = Some(cat(filed));
+			});
+		}
+		(11, Some(row)) if row.category.is_some() && row.amount.minor() < 0 => {
+			if books.balance(other) < -row.amount.minor() {
+				return false;
+			}
+			let account = books.acct(other);
+			books.edit(row.id.as_str(), |draft| draft.account = account.clone());
+		}
+		_ => return false,
+	}
+	true
+}
+
 /// One thing a person does next, in the order it happens.
 #[derive(Clone, Debug)]
 struct Step {
@@ -556,6 +731,34 @@ proptest! {
 		max_shrink_iters: 200,
 		..ProptestConfig::default()
 	})]
+
+	#[test]
+	fn each_envelope_holds_what_its_cards_do_through_every_change(changes in changes()) {
+		let mut books = household(TODAY);
+		books.gift("a", 5_000, "2027-03-01");
+		books.gift("b", 1_000, "2027-03-01");
+		for (n, change) in changes.iter().enumerate() {
+			if !change_books(&mut books, *change, n) {
+				continue;
+			}
+			for envelope in HELD_IN {
+				let on_cards: i64 = ["a", "b"]
+					.iter()
+					.filter(|name| {
+						books.data().cards[&card(name)].envelope == Some(cat(envelope))
+					})
+					.map(|name| books.balance(name))
+					.sum();
+				prop_assert_eq!(
+					books.available(MARCH, envelope),
+					on_cards,
+					"{} after {:?}",
+					envelope,
+					change
+				);
+			}
+		}
+	}
 
 	#[test]
 	fn cards_never_have_more_set_aside_than_they_hold(steps in steps()) {
