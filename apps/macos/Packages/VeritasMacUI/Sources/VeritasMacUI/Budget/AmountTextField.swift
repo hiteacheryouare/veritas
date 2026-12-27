@@ -55,6 +55,7 @@ struct AmountTextField: NSViewRepresentable {
 			}
 		}
 		view.hasProblem = hasProblem || field.problem != nil
+		view.increasesContrast = context.environment.colorSchemeContrast == .increased
 		view.refreshBorder()
 	}
 
@@ -103,6 +104,10 @@ final class FocusingTextField: NSTextField {
 		didSet { refreshBorder() }
 	}
 
+	var increasesContrast = false {
+		didSet { refreshBorder() }
+	}
+
 	private var isFocused = false
 
 	/// The edge `.veritasField()` has at rest. The system's focus ring can't take the accent, so the field draws its own.
@@ -117,11 +122,6 @@ final class FocusingTextField: NSTextField {
 
 	override var isEnabled: Bool {
 		didSet { refreshBorder() }
-	}
-
-	private var increasesContrast: Bool {
-		let match = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
-		return match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
 	}
 
 	override func viewDidChangeEffectiveAppearance() {

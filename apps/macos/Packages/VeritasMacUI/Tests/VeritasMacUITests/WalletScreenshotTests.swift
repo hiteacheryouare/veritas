@@ -176,8 +176,8 @@ struct WalletScreenshotTests {
 			purchase.categoryID = Self.diningOut
 			try await drawAsked(purchase, says: "6.10", named: "money-purchase")
 			try drawAlone(
-				CardMoneySheet(model: purchase).frame(width: Size.dialogMedium).background(.surfaceRaised),
-				in: [(.accessibilityHighContrastAqua, "light"), (.accessibilityHighContrastDarkAqua, "dark")], named: "money-purchase-contrast"
+				CardMoneySheet(model: purchase).frame(width: Size.dialogMedium).background(.surfaceRaised).environment(\._colorSchemeContrast, .increased),
+				named: "money-purchase-contrast"
 			)
 			let short = try await money(.spend, on: coffee, in: workspace)
 			short.payee.type("Corner Coffee")

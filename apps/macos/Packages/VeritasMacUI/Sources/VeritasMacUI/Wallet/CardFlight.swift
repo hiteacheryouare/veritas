@@ -202,13 +202,10 @@ struct FlyingCard: View, Animatable {
 	var body: some View {
 		let slot = isGoingBack ? to : from
 		let now = CardFlight.between(from, to, progress)
-		ZStack {
-			CardFace(card.art, strip: .art, isPutAway: card.isPutAway)
-			CardFace(card.art, strip: .shown(card.strip), isPutAway: card.isPutAway).opacity(stripShare)
-		}
-		.frame(width: max(slot.width, 1))
-		.scaleEffect(now.width / max(slot.width, 1))
-		.position(x: now.midX, y: now.midY)
+		CardFace(card.art, strip: .shown(card.strip), stripOpacity: stripShare, isPutAway: card.isPutAway)
+			.frame(width: max(slot.width, 1))
+			.scaleEffect(now.width / max(slot.width, 1))
+			.position(x: now.midX, y: now.midY)
 	}
 }
 

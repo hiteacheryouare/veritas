@@ -56,16 +56,18 @@ public struct CardFace: View {
 
 	let art: CardArt
 	let strip: Strip
+	let stripOpacity: Double
 	let isPutAway: Bool
 	let isRaised: Bool
 	let lamp: CardLamp?
 	@Environment(\.colorScheme) private var scheme
 	@Environment(\.colorSchemeContrast) private var contrast
 
-	public init(_ art: CardArt, strip: Strip, isPutAway: Bool = false, isRaised: Bool = false, lamp: CardLamp? = nil) {
+	public init(_ art: CardArt, strip: Strip, stripOpacity: Double = 1, isPutAway: Bool = false, isRaised: Bool = false, lamp: CardLamp? = nil) {
 		self.art = art
 		self.lamp = lamp
 		self.strip = strip
+		self.stripOpacity = stripOpacity
 		self.isRaised = isRaised
 		self.isPutAway = isPutAway
 	}
@@ -84,10 +86,10 @@ public struct CardFace: View {
 					.overlay { if let lamp { LampLight(art: art, lamp: lamp) } }
 					.saturation(isPutAway ? 0.35 : 1)
 					.mask(alignment: .top) {
-						Rectangle().padding(.bottom, strip == .art ? 0 : Size.cardStrip)
+						Rectangle().padding(.bottom, strip == .art || stripOpacity < 1 ? 0 : Size.cardStrip)
 					}
 			}
-			.overlay(alignment: .bottom) { stripView }
+			.overlay(alignment: .bottom) { stripView.compositingGroup().opacity(stripOpacity) }
 			.clipShape(outline)
 			.overlay { outline.strokeBorder(contrast == .increased ? Color.edgeControl : Color.edgeGrouped) }
 			.background { outline.fill(Color.surfaceGrouped).shadow(isRaised ? .raisedCard : .card) }

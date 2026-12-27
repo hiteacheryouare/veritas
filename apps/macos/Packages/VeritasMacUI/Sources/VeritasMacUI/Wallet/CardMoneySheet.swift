@@ -98,6 +98,7 @@ struct CardMoneySheet: View {
 		AmountRow(WalletFormWords.amount, field: model.amount, identifier: "cardMoney.amount")
 		if let short = model.shortText {
 			WarningLine(short)
+				.frame(maxWidth: .infinity, alignment: .leading)
 				.padding(.horizontal, Spacing.s4)
 				.padding(.bottom, Spacing.s2)
 				.accessibilityIdentifier("cardMoney.short")
