@@ -2,7 +2,7 @@
 
 Status: draft for D86 Phase 2, for the code in `veritas-providers`. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n), debt.md (DEBT-n) and valuations.md (VAL-n), and on `docs/adr/D86-import-export-providers.md` sections 2 and 3. Amounts are integers with 2 implied decimals in every currency (CLS-12.15). Examples use USD and made-up numbers unless they say yen. Nothing here divides, so nothing here rounds. A number that cannot be stored exactly is refused, never rounded.
 
-Built in this PR: IMP-1 to IMP-7, IMP-8.1 to IMP-8.3, the off-budget and loan warnings of IMP-8.4 (shown, not acknowledged), IMP-9, IMP-12 (Make transfer, decided as option A of IMP-D4 by Ryan) and EXP-1 to EXP-5. Not built: IMP-8.4's valued-account warning (needs VAL-1), IMP-D1 (the reverse-sign switch) and EXP-6 (edits made in Actual, coming back). IMP-D1 is an open decision for Ryan. IMP-D2 and IMP-D3 are built as specified.
+Built in this PR: IMP-1 to IMP-7, IMP-8.1 to IMP-8.3, the off-budget and loan warnings of IMP-8.4 (shown, not acknowledged), IMP-9, IMP-12 (Make transfer, decided as option A of IMP-D4 by Ryan) and EXP-1 to EXP-5. EXP-6 (edits made in Actual, coming back) and IMP-6.9 are built too. Not built: IMP-8.4's valued-account warning (needs VAL-1) and IMP-D1 (the reverse-sign switch). IMP-D1 is an open decision for Ryan. IMP-D2 and IMP-D3 are built as specified.
 
 Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and the Veritas JSON and plain CSV exports (EXP). Bank CSV, the column mapper, saved mappings and the app CSVs (Mint, Monarch, Copilot) are specified in csv-import.md (CSV-n, built in PR #192). YNAB import and the YNAB-compatible CSV and OFX exports are specified in ynab-import-export.md (YNAB-n, YEX-n, OEX-n, built in PRs #200 and #201). Investment statements and onboarding are out of scope and need their own sections.
 
@@ -61,6 +61,7 @@ Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and t
 - **IMP-6.6** **A reconciled candidate is not changed at all.** Accepting stores the `import_source` link and nothing else: no field of the reconciled row changes, including `cleared` (it is already true) and the empty-field fill. Actual reaches the same result for a reconciled match: it adds no row and updates nothing (`sync.ts:689-693`). The link is stored in the native `import_source` table and not in the transaction row.
 - **IMP-6.7** **A matched row keeps the user's date, so spending counts when it was swiped.** The accepted row's date is not replaced by the bank's posting date, so a purchase typed on one side of a month end stays in its own month (debt.md, card spending counts at the swipe date). See IMP-E7.
 - **IMP-6.8** **Known limit: the same period in two formats counts twice.** A row with a `FITID` is never judged by its fingerprint, and a row imported from a QIF has an `import_source` and so is never a candidate (IMP-6.3). Importing a QIF and then an OFX file for the same account and period adds the overlap again. A later fix is to offer such a row as a match, by click, when its existing source has no `external_id`.
+- **IMP-6.9** **Bank ids from an Actual file.** A live row, not a split line, with `financial_id` and no import source gets provider `actual`. An OFX import counts that `(account, id)` as already imported (IMP-6.1, IMP-6.2 unchanged). The row stays a candidate under IMP-6.3, unless its id has already accounted for a row of this file. Elsewhere it counts as a row with no import source. Linking a file row to it replaces the record with the file's; Actual's `financial_id` is not overwritten. Example (cents): CHK has -4250 on 01-05 with Actual id `F1`. A file holds `F1` -4250 on 01-05 and `F2` -4250 on 01-06. `F1` is already imported; `F2` is added, not offered as a match. If the row's id were `S-9` instead, one of the file rows is offered as its match and the other is added.
 
 ## IMP-7 Corrections in the file
 
@@ -155,7 +156,7 @@ The README defines columns. It does not interpret them. Allowed: "`amount`: sign
 
 ## EXP-6 Coming back from Actual: edits to Veritas-only facts (Fred, 2026-12-26)
 
-**Not built yet.** Nothing in the import applies these rules today: it is part 2 of the export work. Until then a goal's target and status and a tag's bucket come back as they were exported, whatever was changed in Actual. Value history is not covered here and already follows the file (valuations.md VAL-11.3 to VAL-11.6).
+**Built**, except EXP-6.4, which comes with the Wallet. Value history is not covered here and already follows the file (valuations.md VAL-11.3 to VAL-11.6).
 
 When an Actual file comes back, Actual's own columns are what the person last saw. These rules cover the Veritas facts that an edit in Actual can contradict. They rule on the export audit (docs/export-audit.md, branch `ws/export-audit`, section 11).
 
@@ -165,9 +166,9 @@ When an Actual file comes back, Actual's own columns are what the person last sa
 
 **Goals** (DEBT-8, D71)
 
-- **EXP-6.1** **A `#goal` line changed in Actual becomes the target.** `veritas_goal.goal_line_cents` records the amount on the line in the exported file, or empty when the file had no line.
+- **EXP-6.1** **A `#goal` line changed in Actual becomes the target.** `veritas_goal.goal_line_count` records how many `#goal` lines the envelope's note had at export (0, 1, or 2 for two or more), and `goal_line_cents` the amount on a single readable line, or empty.
   - It applies when the category now has exactly one `#goal` line, readable as Actual reads it, with an amount above 0 that differs from `goal_line_cents` (a line added where there was none counts).
-  - A removed line, two or more lines, an unreadable or non-positive amount, or a file with no `goal_line_cents` column changes nothing. All but the first and last are reported. A removed line is not written back until the target changes.
+  - Two or more lines, or an unreadable or non-positive amount, changes nothing, and is reported only when the count or the amount differs from what was recorded. A removed line changes nothing and is not reported, and is not written back until the target changes. A file without both columns changes nothing.
   - A new amount equal to the current target changes nothing, status included.
   - Otherwise the target changes as a re-target does (D71): status `active`, then the DEBT-8.2 reached test for the current month, so it can be `reached` again at once. `reached_month`, once set, is kept. The target date is unchanged.
   - A closed goal's target does not change, because it is history. If EXP-6.2 reopens the goal in the same import, the reopen happens first and then this rule.
@@ -178,7 +179,7 @@ When an Actual file comes back, Actual's own columns are what the person last sa
 
 **Tax tags** (tax-buckets.md)
 
-- **EXP-6.3** **A renamed tag keeps its bucket, `none` included.** `veritas_tax_tag.tag_id` records the tag's id. A mapping whose id is a live tag under another name moves to that name; Actual renames the tag in every note too, so the same rows count in the same buckets. All moves are worked out before any is made, so two swapped names swap correctly. If the new name already has its own mapping, that one stays, and the summary names both buckets, because totals can change. A deleted tag, or a mapping with no id, stays under its text.
+- **EXP-6.3** **A renamed tag keeps its bucket, `none` included.** `veritas_tax_tag.tag_id` records the tag's id. A mapping whose id is a live tag under another name moves to that name; Actual renames the tag in every note too, so the same rows count in the same buckets. All moves are worked out before any is made, so two swapped names swap correctly. If the new name already has a mapping that isn't itself moving, that one stays and the old row stays under its old text. The summary names both buckets when they differ, `none` included, because totals can change, and says nothing when they are the same. A deleted tag, or a mapping with no id, stays under its text.
 
 **Card set-asides** (wallet.md GC-2)
 
@@ -186,7 +187,17 @@ When an Actual file comes back, Actual's own columns are what the person last sa
 
 **Note lines**
 
-- **EXP-6.5** If an export writes a `Veritas:` note line, it names kinds and tax buckets exactly as the app shows them (tax-buckets.md TAX-2), states amounts with 2 decimals from the core, and says nothing about what is deductible, taxable or saved. It is never read back as data.
+- **EXP-6.5** If an export writes a `Veritas:` note line, it names kinds and tax buckets exactly as the app shows them (tax-buckets.md TAX-2), states amounts with 2 decimals from the core, and says nothing about what is deductible, taxable or saved. It is never read back as data. The line names a kind only when the category acts as savings or debt paydown (CLS-3.1): `savings`, `debt paydown`. It names a bucket by its TAX-2 label: `tax bucket HSA contributions`. An unknown bucket id is left off (TAX-3.6). Only live categories get a line, hidden and archived ones included.
+- **EXP-6.6** **Goal words on the note line.** A goal that is active or reached gets them; a closed goal gets none. Actual *shows the target* when the envelope's note has exactly one readable `#goal` line with that amount or, with no `#goal` line at all, its latest long-term goal cell holds that amount.
+
+  | Actual shows the target | Target date | Words |
+  |---|---|---|
+  | No | Yes | `goal of 5000.00 by June 2028` |
+  | No | No | `goal of 5000.00` |
+  | Yes | Yes | `goal date June 2028` |
+  | Yes | No | None |
+
+- **EXP-6.7** **Loan words on the note line.** Only the parts that are set, in this order: `Veritas: loan, rate 6.25%, lender Harbor Bank, payment 410.00, payment day 5`. The rate is the stored basis points written as a percentage with two decimals, by integer arithmetic. The payment has two decimals. With no part set there are no loan words. A lender holding `#` or a line break is left off and the rest stays; it never fails the export. The words are written for a live off-budget account that isn't set as an asset, whatever its balance today.
 
 **Worked examples (tests, cents, made up)**
 

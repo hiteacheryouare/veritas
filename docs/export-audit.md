@@ -92,10 +92,10 @@ Actual shows a category's note on the budget and an account's note in the sideba
 
 | Where | Line |
 |---|---|
-| Goal's envelope | `Veritas: goal date June 2028` |
-| Loan account | `Veritas: 6.25% loan from Harbor Bank, 410.00 due on day 5` |
-| Envelope with a tax bucket or a savings or debt paydown kind | `Veritas: savings, tax bucket HSA` |
-| Gift or transit card account | `Veritas: gift card, printed date June 2028` |
+| Goal's envelope | `Veritas: goal of 5000.00 by June 2028`, or `Veritas: goal date June 2028` when Actual already shows the target (EXP-6.6) |
+| Loan account | `Veritas: loan, rate 6.25%, lender Harbor Bank, payment 410.00, payment day 5` (EXP-6.7) |
+| Envelope with a tax bucket or a savings or debt paydown kind | `Veritas: savings; tax bucket HSA contributions` (EXP-6.5) |
+| Gift or transit card account | `Veritas: gift card, printed date June 2028`. Not built, waits for the Wallet |
 
 - **EXA-8** One line per note at most, with every fact on it. It goes last, after a blank line. The blank line matters because Actual reads a plain line directly above a `#template` as that template's description (`lc/server/budget/template-notes.ts:85-105`).
 - **EXA-9** The line never contains `#`. A name with `#` in it is left off the line. So it can't become a tag, a `#goal` or a `#template`.
@@ -110,7 +110,7 @@ Actual shows a category's note on the budget and an account's note in the sideba
   | deleted the line | Nothing to remove | Not written for that note |
 
   Only an exact match is removed, so the line is never added twice and never mistaken for theirs. The export builds the whole note from the person's text plus the line, so running it twice gives the same text.
-- **EXA-12** The self-check reads the produced file, removes the lines as an import would, and compares that with the budget. It also checks that every value fits the file's own `CHECK` rules, and rebuilds an older `veritas_*` table when one doesn't.
+- **EXA-12** The self-check reads the produced file, removes the lines as an import would, and compares that with the budget. Not built: checking that every value fits the file's own `CHECK` rules, and rebuilding an older `veritas_*` table when one doesn't. No list of allowed values has grown since the tables were first made, so nothing needs it yet.
 
 Amounts and dates in a line come from the core, with two decimals, as `#goal` does (DEBT-8.2).
 
@@ -221,7 +221,7 @@ How to read it. **In Actual**: can someone see it there? **Direct**: does it sur
 
 | What, and where | Actual's place | Export today | In Actual | Direct | After an edit | YNAB | OFX | CSV | Change |
 |---|---|---|---|---|---|---|---|---|---|
-| Suggestions and decisions: `ai_proposals`, `ai_proposal_decisions` | None | `veritas_ai_proposal*` (`va/write.rs:1238`, `:1254`) | No, but the full text is in the file | Yes | Yes | No | No | No | Say they're in the file. **JSON leaves them out: fix or say so** |
+| Suggestions and decisions: `ai_proposals`, `ai_proposal_decisions` | None | `veritas_ai_proposal*` (`va/write.rs:1238`, `:1254`) | No, but the full text is in the file | Yes | Yes | No | No | No | Say they're in the file. JSON has them too |
 | Saved CSV column choices: `import.csv.mappings` | None | `veritas_meta` | No | Yes | Yes | No | No | No | List only |
 | Upgrade offered, dismissed: `migration.*` | None | `veritas_meta` | No | Yes | Yes | No | No | No | None |
 | What Revert puts back: `migration_applied` | None | `veritas_migration_applied` (`va/write.rs:1547`) | No. Can hold an earlier note or name | Yes* | Yes | No | No | No | Say earlier versions of upgraded items are in the file |
@@ -252,9 +252,9 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Report cards are named once one is stored and not removed. The first page's own five aren't stored until a card or a page is changed, and every budget has those.
 
-When note lines are built (4.3), goal dates, loan details and tax buckets move out of that sentence and into one about the note line. Draft:
+With the note lines switched on (4.3), what they say, such as goal dates, loan details and tax buckets, moves out of that sentence and into this one, which names only what gets a line. The switch is on by default, for this export only, and turning it off puts those details back in the sentence above. An automatic backup writes no note lines.
 
-> We add one line to the notes of your goals, loans and tax envelopes, so you can read those details in Actual.
+> We add a line starting with "Veritas:" to the notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket and loans, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note.
 
 **In the file, but Actual reads it another way** (`ReadsDifferentlyInActual`), each its own paragraph:
 
@@ -264,9 +264,13 @@ It names only the kinds some envelope has. Actual counts what leaves the budget 
 
 > Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.
 
-> When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.
+> We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.
 
-That one is for a transfer BL-6 rule 11 skips. It has a form for each account alone: "When a transfer that posts by itself comes due and the account on its other side is closed, we skip it, but Actual adds both sides, one of them in the closed account." and "When a transfer that posts by itself comes due and the account on its other side is deleted, we skip it, but Actual adds only one side, so money leaves or enters an account with nothing on the other side."
+That one is for a transfer BL-6 rule 11 skips. It has a form for each account alone: "We skip a transfer that posts by itself while the account on its other side is closed, but Actual adds both sides, one of them in the closed account. It does that on the transfer's date, or as soon as it opens the file if that date has passed." and "We skip a transfer that posts by itself once the account on its other side is deleted, but Actual adds only one side, so money leaves or enters an account with nothing on the other side. It does that on the transfer's date, or as soon as it opens the file if that date has passed."
+
+> Actual shows {n} of your bills, paychecks and scheduled transactions without a name, because another one there already has that name or a budget template uses it.
+
+That's for a name an export can't fill in (7.3).
 
 **In the file, and worth knowing before you share it** (`GoesAlong`):
 
@@ -302,7 +306,7 @@ With one thing: "A CSV export leaves out rules. An Actual export doesn't."
 | CSV, a defect | Fixed. `budget.csv` ends with `category_id`, and the README says "The category's id, matching id in categories.csv." |
 | YNAB | XL13: the same line, starting "A YNAB export leaves out", without "which envelopes roll over overspending" and "money held for next month", because XL1 already says budgets can't go |
 | OFX | XL13 again, starting "An OFX export leaves out". XL8 covers budgets |
-| JSON | Not built. Suggestions (until they're included), and statement pages. Its line about Actual-only data always shows, because the original file is never passed in |
+| JSON | Holds suggestions, statement packets, pins and the original Actual file, so it leaves out nothing. It says: "Veritas can't open this file, so for a copy you can bring back into Veritas, use Export to Actual." |
 
 ## 7. The fixes that need a design
 
@@ -319,6 +323,8 @@ Built (schema 11).
 
 ### 7.2 Bank ids
 
+Built. The rule on import is IMP-6.9.
+
 - After the replay, set `transactions.financial_id` to `external_id` where the column is NULL and the row isn't a split part. Never overwrite.
 - Write only ids from the bank (`FITID`). Fingerprints are ours, and mean nothing to Actual.
 - Actual uses the same `FITID` when it imports an OFX file (`lc/server/transactions/import/parse-file.ts:284`), so its first check, id and account, then matches.
@@ -327,21 +333,21 @@ Built (schema 11).
 
 ### 7.3 Bill names
 
+Built, with Ryan's approval. MIG-6.5 is the rule.
+
 Write `display_name` to `schedules.name` in the export only when all of these are true:
 
 1. The name in Actual is NULL.
 2. No other live schedule has that name, ignoring outer spaces. Actual refuses two (`lc/server/schedules/app.ts:295-311`).
 3. No envelope note has a `#template schedule` line with that name. Actual finds schedules by name there (`lc/server/budget/schedule-template.ts:51-73`), so a new match could start budgeting money (EXA-1).
 
-Otherwise leave it and count it: "{n} bills keep no name in Actual, because another schedule there has it." On return, if the name is still what we wrote, clear it again. If it changed, it becomes the display name. This needs `veritas_schedule_meta.exported_name`.
-
-**This changes MIG-6.5**, which says Actual's name is never written. Its reason was the clash in point 2, which these checks handle. Ryan decides.
+Otherwise leave it and count it (6.1). On return, if the name is still what we wrote, clear it again. If it changed, it becomes the display name. `veritas_schedule_meta.exported_name` records it.
 
 ### 7.4 JSON as a real way back
 
-- Include suggestions and decisions, and pass the original Actual file in, as D86 says it should.
-- Let New Budget open a Veritas JSON file. The reader and its own round-trip tests exist (`crates/veritas-providers/tests/json_round_trip.rs`).
-- If Ryan doesn't want this, say on the export button that Veritas can't open the file again.
+- Built: suggestions and decisions are included, and so is the original Actual file, as D86 says.
+- Not built: let New Budget open a Veritas JSON file. The reader and its own round-trip tests exist (`crates/veritas-providers/tests/json_round_trip.rs`).
+- Until then, the export says Veritas can't open the file again.
 
 ## 8. The Wallet
 
