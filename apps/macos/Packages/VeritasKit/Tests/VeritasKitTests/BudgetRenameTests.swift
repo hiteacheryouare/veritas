@@ -425,12 +425,18 @@ struct BudgetRenameTests {
 		defer { cleanUp() }
 		let settings = InMemoryBudgetSettings()
 		try await twoBudgets(settings)
-		let binding = try #require(library.workingCopies.all().first { $0.name == "Household" })
-		try await library.removeFromThisMac(id: binding.id)
+		try customize(settings, for: document("Household"), folder: scratch)
+		try await removeFromThisMac("Household", settings: settings)
+		expectCustomized(settings, for: library.workingCopies.settingsAfterRemoval(of: try budgetID("Household")), folder: scratch, "waiting for it")
 
 		let again = try await window(on: "Household", settings: settings)
-		#expect(again.pins == [.goal(id: "h")])
+		expectCustomized(settings, for: try path(of: again), folder: scratch, "opened again")
 		await again.closeBudget()
+	}
+
+	private func budgetID(_ name: String) throws -> String {
+		guard case .valid(let header) = try SystemDocumentFiles().readHeader(at: document(name)) else { throw DocumentError.io(name) }
+		return header.budgetId
 	}
 
 	private func removeFromThisMac(_ name: String, library: CoreBudgetLibrary? = nil, settings: InMemoryBudgetSettings) async throws {
@@ -462,7 +468,6 @@ struct BudgetRenameTests {
 		try await twoBudgets(settings)
 		try customize(settings, for: document("Household"), folder: scratch)
 		try await removeFromThisMac("Household", settings: settings)
-		#expect(settings.pins(for: document("Household")) == [.goal(id: "g")], "its file is there to open again")
 		try FileManager.default.removeItem(at: document("Household"))
 
 		let fresh = WorkspaceModel(library: library, localSettings: settings, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: ScratchPanels(folder: documents), bridgeRoot: nil)
@@ -472,14 +477,33 @@ struct BudgetRenameTests {
 		await fresh.closeBudget()
 	}
 
-	@Test func aBudgetWithNoSettingsRenamedToARemovedOnesNameGetsNone() async throws {
+	@Test func anotherBudgetsFileWhereARemovedOneWasGetsNoneOfItsSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		try customize(settings, for: document("Household"), folder: scratch)
+		for name in ["Household", "Cabin"] { try await removeFromThisMac(name, settings: settings) }
+		try move("Household", to: "Household 2026")
+		try move("Cabin", to: "Household")
+
+		let cabin = try await window(on: "Household", settings: settings)
+		#expect(try cabin.pins == [.goal(id: "c")] && settings.ownBackupFolder(for: path(of: cabin)) == nil)
+		await cabin.closeBudget()
+		let household = try await window(on: "Household 2026", settings: settings)
+		expectCustomized(settings, for: try path(of: household), folder: scratch, "wherever its file went")
+		await household.closeBudget()
+	}
+
+	@Test(arguments: [true, false])
+	func aBudgetWithNoSettingsRenamedToARemovedOnesNameGetsNone(isDeletedFirst: Bool) async throws {
 		defer { cleanUp() }
 		let settings = InMemoryBudgetSettings()
 		try await twoBudgets(settings)
 		settings.forget(document("Cabin"))
 		try customize(settings, for: document("Household"), folder: scratch)
-		try FileManager.default.removeItem(at: document("Household"))
+		if isDeletedFirst { try FileManager.default.removeItem(at: document("Household")) }
 		try await removeFromThisMac("Household", settings: settings)
+		if !isDeletedFirst { try FileManager.default.removeItem(at: document("Household")) }
 
 		let cabin = try await window(on: "Cabin", settings: settings)
 		#expect(await cabin.renameBudget(to: "Household"))
@@ -488,48 +512,29 @@ struct BudgetRenameTests {
 		await cabin.closeBudget()
 	}
 
-	/// Household's file is Household 2026 now, still syncing, and Cabin took
-	/// its name, so Household's settings wait in its own folder.
-	private func setHouseholdAside(_ settings: InMemoryBudgetSettings, then: (WorkspaceModel) async throws -> Void = { _ in }) async throws {
+	@Test func aRemovedBudgetWhoseNameAnotherTookKeepsItsSettingsAndTheOthers() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
 		try await twoBudgets(settings)
 		try move("Household", to: "Household 2026")
+		// Still syncing, so Household's settings are set aside when Cabin takes its name.
 		let files = FaultyFiles()
 		files.downloading = true
 		let syncing = CoreBudgetLibrary(workingCopies: library.workingCopies.root, files: files, device: "Test Mac")
-		let window = WorkspaceModel(library: syncing, localSettings: settings, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: document("Cabin")), bridgeRoot: nil)
-		await window.openOther()
-		#expect(await window.renameBudget(to: "Household"))
-		try await then(window)
-		await window.closeBudget()
-		#expect(settings.pins(for: document("Household 2026")).isEmpty)
-	}
+		let cabin = WorkspaceModel(library: syncing, localSettings: settings, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: document("Cabin")), bridgeRoot: nil)
+		await cabin.openOther()
+		#expect(await cabin.renameBudget(to: "Household"))
+		await cabin.closeBudget()
+		let household = try #require(library.workingCopies.all().first { settings.pins(for: $0.settingsURL) == [.goal(id: "h")] })
+		try #require(household.settingsURL != document("Household 2026"))
 
-	@Test func settingsSetAsideGoBackToTheFileOfABudgetRemovedFromThisMac() async throws {
-		defer { cleanUp() }
-		let settings = InMemoryBudgetSettings()
-		try await setHouseholdAside(settings) { cabin in
-			#expect(await cabin.renameBudget(to: "Old cabin"))
-		}
+		try await library.removeFromThisMac(id: household.id, settings: settings)
 
-		try await removeFromThisMac("Household 2026", settings: settings)
-
-		#expect(settings.pins(for: document("Household 2026")) == [.goal(id: "h")])
-		#expect(settings.pins(for: document("Old cabin")) == [.goal(id: "c")])
-		let again = try await self.window(on: "Household 2026", settings: settings)
+		#expect(settings.pins(for: household.settingsURL).isEmpty)
+		#expect(settings.pins(for: document("Household")) == [.goal(id: "c")])
+		let again = try await window(on: "Household 2026", settings: settings)
 		#expect(again.pins == [.goal(id: "h")])
 		await again.closeBudget()
-	}
-
-	@Test func removingABudgetWhoseNameAnotherTookLeavesThatOnesSettings() async throws {
-		defer { cleanUp() }
-		let settings = InMemoryBudgetSettings()
-		try await setHouseholdAside(settings)
-		let household = try #require(library.workingCopies.all().first { settings.pins(for: $0.settingsURL) == [.goal(id: "h")] })
-
-		let unowned = try await library.removeFromThisMac(id: household.id) { settings.moved($0) }
-
-		#expect(unowned == [household.settingsURL])
-		#expect(settings.pins(for: document("Household")) == [.goal(id: "c")])
 	}
 
 	@Test func openingABudgetNeverWaitsForAnothersDownload() async throws {

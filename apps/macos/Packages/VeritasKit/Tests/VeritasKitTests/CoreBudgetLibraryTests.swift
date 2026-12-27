@@ -934,7 +934,7 @@ private final class Cancelling: DocumentPanels {
 extension CoreBudgetLibrary {
 	/// For tests about the working copy and not this Mac's settings for it.
 	func removeFromThisMac(id: String) async throws {
-		_ = try await removeFromThisMac(id: id) { _ in }
+		try await removeFromThisMac(id: id, settings: InMemoryBudgetSettings())
 	}
 }
 

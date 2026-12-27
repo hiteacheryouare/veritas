@@ -109,10 +109,7 @@ struct StubLibrary: BudgetLibrary {
 
 	func storedBudgets() async -> [StoredBudget] { storage.budgets }
 
-	func removeFromThisMac(id: String, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async throws -> [URL] {
-		storage.remove(id)
-		return []
-	}
+	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws { storage.remove(id) }
 
 	func trashBudget(document: URL) async throws -> [URL] { [document] }
 

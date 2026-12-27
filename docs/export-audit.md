@@ -589,6 +589,8 @@ Not in the `.veritas` file, and not in any export.
 - Whole app → `backupFolderBookmark`, `recentDocuments`, `dates.fiscalYearStart`, `sidebar.order`, `sidebar.hidden`, `sidebar.startScreen`, `budget.defaultMonth`, `budget.lastViewedMonth`, `budget.monthCount`, `budget.showsSpent`, `budget.showsBars`, `budget.showsHidden`, `budget.dense`, `budget.groupsStartCollapsed`, `bills.showDetails`, `billsEndedExpanded`, `nudges.billReminders`, `nudges.billReminderDays`, `celebrate.goalReached`, `celebrate.monthCovered`, `celebrateToBudgetZero`, `seasonal.*`, `experienceLevel`, `details.*`, `appearance`, `accent`, `accentCustom`, `appIcon`, `onboardingSeen`, `tourFinished`, `LaunchSplashDrawnOn`
 - On branches → `bills.recentEmoji` (`ws/bills-r4`, whole app), `reports.lastTab` (`ws/reports-r4`, whole app)
 
+All of these except the whole app's are kept under the budget's file path. Once a budget is removed from this Mac they wait under its id until its file is opened again. While they move, they're all in `budgetSettingsMoveUnderWay` too, so a crash can't split them.
+
 ### 12.5 To add with the Wallet
 
 - `veritas_card`: kind, account, card envelope, name, design, picture, printed date, last four, name on card, order → comes back. Section 8.2

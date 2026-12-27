@@ -2479,8 +2479,6 @@ public final class WorkspaceModel {
 				throw error
 			}
 			let kept = await library.settleSettings(of: opened, at: overview.document, from: nil) { [localSettings] in localSettings.moved($0) }
-			// What another budget left at a new budget's path was never its own.
-			if operation != .open { localSettings.forget(kept) }
 			if let original { localSettings.copied(from: original, to: kept) }
 			// The core forgets retention between opens. It's handed over before
 			// anything can reach the session, so no prune uses the default.

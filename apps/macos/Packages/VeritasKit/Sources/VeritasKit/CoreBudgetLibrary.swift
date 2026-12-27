@@ -266,8 +266,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// copy that becomes a separate budget gets its id before the folder
 	/// watch starts, or the scan would take the original for its conflict.
 	/// `settings` is where the budget's settings are on this Mac. A budget new
-	/// to it starts in its own folder, so it never passes for the owner of
-	/// what another budget left under its path.
+	/// to it starts where its settings wait when it was here before, so it never
+	/// passes for the owner of what another budget left under its path.
 	private func load(
 		_ copy: URL,
 		from url: URL,
@@ -307,7 +307,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			lineage: header.lineage,
 			closedCleanly: true
 		)
-		binding.settingsFollowed(to: settings ?? folder)
+		binding.settingsFollowed(to: settings ?? workingCopies.settingsAfterRemoval(of: budgetID))
 		do {
 			try workingCopies.save(binding)
 			_ = try await bind(session, to: binding, at: url)
@@ -380,7 +380,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			let found = workingCopies.all().compactMap { binding -> (id: String, move: BudgetMove)? in
 				guard let now = try? files.resolve(binding.bookmark).url else { return nil }
 				let move = BudgetMove(from: binding.settingsURL, to: now)
-				guard move.changesPath, !files.isInTrash(now), files.isDownloaded(now), Self.header(at: now, files: files)?.budgetId == binding.budgetID else { return nil }
+				guard move.changesPath, !files.isInTrash(now), Self.isDownloaded(now, files: files), Self.header(at: now, files: files)?.budgetId == binding.budgetID else { return nil }
 				return (binding.id, move)
 			}
 			guard !found.isEmpty else { return }
@@ -419,6 +419,12 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	}
 
 	private static let following = NSLock()
+
+	private static func isDownloaded(_ url: URL, files: any DocumentFiles) -> Bool {
+		let accessing = files.startAccessing(url)
+		defer { if accessing { files.stopAccessing(url) } }
+		return files.isDownloaded(url)
+	}
 
 	/// A bookmark goes by path first, so it finds whichever budget has the
 	/// name now: only the header says whose file it is.
@@ -600,8 +606,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// Deletes the working copy, binding, lock and snapshots, and nothing
 	/// else: the `.veritas` file is where it was, and the old container
 	/// budgets folder is never looked at.
-	public func removeFromThisMac(id: String, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async throws -> [URL] {
-		guard !id.contains("/"), let binding = workingCopies.binding(id: id) else { return [] }
+	public func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws {
+		guard !id.contains("/"), let binding = workingCopies.binding(id: id) else { return }
 		guard !workingCopies.isOpen(id: id) else {
 			throw DocumentError.io(DocumentWords.stillOpen)
 		}
@@ -609,36 +615,18 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		if binding.hasUnsavedWork, exists {
 			throw DocumentError.io(DocumentWords.unsavedWork(DocumentNames.name(of: url)))
 		}
-		let isReachable = exists || RecentBudgets.location(url) == .unmounted
-		let library = self
-		return try await Blocking.run {
-			let there = exists && library.files.isDownloaded(url) ? Self.header(at: url, files: library.files) : nil
-			let isTrashed = library.files.isInTrash(url)
-			return try Self.following.withLock {
-				try library.remove(id, whoseFile: isReachable && !isTrashed ? (url, there) : nil, move)
+		let mayComeBack = (exists && !files.isInTrash(url)) || RecentBudgets.location(url) == .unmounted
+		Self.following.withLock {
+			let bindings = workingCopies.all()
+			let kept = (bindings.first { $0.id == id } ?? binding).settingsURL
+			workingCopies.remove(id: id)
+			guard !bindings.contains(where: { $0.id != id && RecentBudgets.key($0.settingsURL) == RecentBudgets.key(kept) }) else { return }
+			if mayComeBack {
+				settings.moved([BudgetMove(from: kept, to: workingCopies.settingsAfterRemoval(of: binding.budgetID))])
+			} else {
+				settings.forget(kept)
 			}
 		}
-	}
-
-	/// Its settings wait at the path of its file for when that's opened
-	/// again. `file` is `nil` when there's no such file.
-	private func remove(_ id: String, whoseFile file: (url: URL, header: DocumentHeader?)?, _ move: ([BudgetMove]) -> Void) throws -> [URL] {
-		let bindings = workingCopies.all()
-		guard let binding = bindings.first(where: { $0.id == id }) else { return [] }
-		guard !workingCopies.isOpen(id: id) else { throw DocumentError.io(DocumentWords.stillOpen) }
-		let isWanted = { (path: URL) in
-			bindings.contains { $0.id != id && RecentBudgets.key($0.settingsURL) == RecentBudgets.key(path) }
-		}
-		guard let file, file.header.map({ $0.budgetId == binding.budgetID }) ?? !isWanted(file.url) else {
-			workingCopies.remove(id: id)
-			return isWanted(binding.settingsURL) ? [] : [binding.settingsURL]
-		}
-		if BudgetMove(from: binding.settingsURL, to: file.url).changesPath,
-			!workingCopies.moveSettings([(id, file.url)], among: bindings, move) {
-			throw DocumentError.io("Can't update \(workingCopies.root.path(percentEncoded: false)). Check that the disk has space.")
-		}
-		workingCopies.remove(id: id)
-		return []
 	}
 
 	/// Where the binding's file is, and whether it's there. The bookmark's

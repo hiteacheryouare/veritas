@@ -77,7 +77,7 @@ public final class StorageModel {
 	public func remove(_ budget: StoredBudget) async {
 		problem = nil
 		do {
-			try await library.removeFromThisMac(id: budget.id) { [localSettings] in localSettings.moved($0) }.forEach(localSettings.forget)
+			try await library.removeFromThisMac(id: budget.id, settings: localSettings)
 		} catch {
 			problem = ErrorPresentation.coreMessage(error)
 		}

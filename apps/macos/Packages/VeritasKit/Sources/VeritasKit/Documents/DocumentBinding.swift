@@ -181,6 +181,12 @@ public struct BindingStore: Sendable {
 		root.appending(path: id, directoryHint: .isDirectory)
 	}
 
+	/// Where this Mac's settings for a budget wait once it's removed from this
+	/// Mac: under the budget and not its file's path, which another may take.
+	func settingsAfterRemoval(of budgetID: String) -> URL {
+		root.appending(path: "removed-\(budgetID)")
+	}
+
 	/// A new binding id. Its folder doesn't exist yet: the core builds the
 	/// working copy aside and renames it into place.
 	public func newID() -> String {
