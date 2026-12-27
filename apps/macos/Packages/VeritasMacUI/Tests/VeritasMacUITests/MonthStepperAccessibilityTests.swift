@@ -64,8 +64,8 @@ final class ToolbarAccessibility {
 		Self.setEnhancedInterface(false)
 	}
 
-	/// SwiftUI can build the toolbar's nodes well after its layout holds still on a busy machine.
-	/// Gives up after a while, so a toolbar without them still fails what reads it next.
+	/// A busy CI runner once found none of these nodes after the window held still. This gives up
+	/// after a while, so a toolbar without them still fails what reads it next.
 	func arrowsAppear() async {
 		guard let host = window.contentView else { return }
 		_ = await EffectLog.until(host) {
