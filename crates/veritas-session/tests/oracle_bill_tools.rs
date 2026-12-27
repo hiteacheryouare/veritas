@@ -228,6 +228,34 @@ impl Household {
 		self.act(|data| bills::pay_bill(data, &id, &request, false, day(SAVED_ON), NOW))
 	}
 
+	/// The bill's own rows that are still in the budget, oldest first.
+	fn paying(&self, id: &str) -> Vec<TransactionId> {
+		let data = self.data();
+		let mut rows: Vec<&Transaction> = data
+			.bill_payments
+			.values()
+			.filter(|payment| payment.bill.as_str() == id)
+			.filter_map(|payment| data.transactions.get(&payment.transaction))
+			.filter(|row| !row.tombstone)
+			.collect();
+		rows.sort_by_key(|row| (row.date, &row.id));
+		rows.into_iter().map(|row| row.id.clone()).collect()
+	}
+
+	fn redate(&mut self, row: &TransactionId, date: CivilDate) {
+		self.act(|data| {
+			let mut draft = transactions::draft_of(data, row)?;
+			draft.date = date;
+			transactions::edit(data, row, &draft, None, NOW)
+		})
+		.unwrap();
+	}
+
+	fn run(&mut self, today: &str) {
+		self.act(|data| bills::advance(data, day(today), NOW).map(|planned| planned.rows))
+			.unwrap();
+	}
+
 	fn left(&self, id: &str, through: &str) -> Vec<(String, i64)> {
 		self.due(id, through)
 			.iter()
@@ -479,6 +507,97 @@ fn ln_6_actual_never_pays_again_for_a_date_veritas_paid() {
 	assert_eq!(last.bill_occurrences, saved.bill_occurrences);
 }
 
+#[test]
+fn a_bill_paid_ahead_then_resumed_or_given_new_dates_exports() {
+	let mut home = Household::new("paid-ahead");
+	for id in ["resumed", "new-dates"] {
+		let bill = home.bill(-150_000, every("2027-01-31", Frequency::Monthly), "home");
+		home.add(id, &bill, &[]);
+		home.pay(id, -150_000, "2027-01-20", ThatsAll, None)
+			.unwrap();
+	}
+	let id = ScheduleId::new("resumed");
+	home.act(|data| bills::end_bill(data, &id, true)).unwrap();
+	home.act(|data| bills::resume_bill(data, &id, day(SAVED_ON)))
+		.unwrap();
+	let id = ScheduleId::new("new-dates");
+	let bill = home.bill(-150_000, every("2027-02-10", Frequency::Monthly), "home");
+	home.act(|data| bills::edit_bill(data, &id, &bill, day(SAVED_ON)))
+		.unwrap();
+	let next = |data: &BudgetData, id: &str| data.schedules[&ScheduleId::new(id)].next_date;
+	let ours = home.export("ours.zip");
+	let saved = home.read(&ours);
+	for id in ["resumed", "new-dates"] {
+		assert_eq!(next(&saved, id), next(home.data(), id), "{id}");
+	}
+}
+
+#[test]
+fn ln_5_actual_never_pays_again_for_a_date_whose_payment_was_redated() {
+	let Some(oracle) = oracle() else { return };
+	let mut home = Household::new("oracle-redated");
+	let monthly = |start: &str| every(start, Frequency::Monthly);
+	let twice = |start: &str| match monthly(start) {
+		BillDate::Repeat(repeat) => BillDate::Repeat(Repeat {
+			end: RepeatEnd::AfterOccurrences(2),
+			..repeat
+		}),
+		once => once,
+	};
+	for (id, amount, date) in [
+		("next-stays", -150_000, monthly("2027-02-01")),
+		("last-one", -150_000, twice("2026-12-20")),
+		("closed-short", -99_500, monthly("2027-01-15")),
+		("into-the-next", -150_000, monthly("2027-01-01")),
+		("resumed", -150_000, monthly("2027-01-10")),
+	] {
+		let bill = home.bill(amount, date, "home");
+		home.add(id, &bill, &[]);
+	}
+	home.pay("closed-short", -9_950, "2027-01-15", ThatsAll, None)
+		.unwrap();
+	for today in [
+		"2026-12-20",
+		"2027-01-01",
+		"2027-01-10",
+		"2027-01-20",
+		"2027-02-01",
+	] {
+		home.run(today);
+	}
+	for (id, date) in [
+		("next-stays", "2027-01-29"),
+		("last-one", "2027-01-17"),
+		("closed-short", "2027-01-12"),
+		("into-the-next", "2027-01-31"),
+		("resumed", "2027-01-07"),
+	] {
+		let row = home.paying(id).pop().unwrap();
+		home.redate(&row, day(date));
+	}
+	let id = ScheduleId::new("resumed");
+	home.act(|data| bills::end_bill(data, &id, true)).unwrap();
+	home.act(|data| bills::resume_bill(data, &id, day("2027-02-01")))
+		.unwrap();
+
+	let ours = home.export("ours.zip");
+	let saved = home.read(&ours);
+	let day_of = home.in_actual(&oracle, &ours, "2027-02-01", &[]);
+	let february = home.read(&day_of);
+	let posted: Vec<String> = added(&saved, &february).into_keys().collect();
+	assert_eq!(posted, Vec::<String>::new());
+
+	let march = home.read(&home.in_actual(&oracle, &day_of, "2027-03-01", &[]));
+	let posted = added(&february, &march);
+	for (id, expected) in [
+		("next-stays", on("2027-03-01", -150_000)),
+		("last-one", Vec::new()),
+		("into-the-next", on("2027-03-01", -150_000)),
+	] {
+		assert_eq!(dated(posted.get(id), &home.checking), expected, "{id}");
+	}
+}
+
 struct Rng(u64);
 
 impl Rng {
@@ -499,14 +618,23 @@ fn moved(from: &str, days: i64) -> CivilDate {
 	CivilDate::from(day(from).naive() + chrono::Duration::days(days))
 }
 
-/// Up to four things a person does to a bill by the day it's saved.
+/// Up to five things a person does to a bill by the day it's saved.
 fn live_with(home: &mut Household, rng: &mut Rng, id: &str, usual: i64) {
-	for _ in 0..rng.below(5) {
+	for _ in 0..rng.below(6) {
 		let Some(first) = home.due(id, SAVED_ON).first().cloned() else {
 			return;
 		};
 		let left = first.left.map_or(usual, |range| range.high.minor());
-		let outcome = match rng.below(8) {
+		let outcome = match rng.below(10) {
+			8 | 9 => {
+				let rows = home.paying(id);
+				if !rows.is_empty() {
+					let row = &rows[rng.within(0, rows.len() as i64 - 1) as usize];
+					let date = moved("2026-12-15", rng.within(0, 47));
+					home.redate(row, date);
+				}
+				Ok(())
+			}
 			0 => home.act(|data| bills::skip_bill(data, &ScheduleId::new(id), None)),
 			1 => {
 				let amount = cents(usual * rng.within(5, 15) / 10);
@@ -563,7 +691,7 @@ fn ln_6_actual_posts_only_the_dates_veritas_put_nothing_on() {
 	let mut home = Household::new("oracle-random-bills");
 	let mut rng = Rng(0x293);
 	let mut usual = BTreeMap::new();
-	for n in 0..60 {
+	for n in 0..90 {
 		let id = format!("bill-{n}");
 		let amount = rng.within(20, 2_000) * 100;
 		let frequency = [Frequency::Monthly, Frequency::Weekly][n % 2];

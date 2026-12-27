@@ -4,13 +4,13 @@
 //! writes, in order. The session applies a plan in one command.
 
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
 
 use veritas_domain::{
 	Account, AccountId, BillOccurrence, BillOccurrenceRow, BudgetData, CivilDate, CoreError, Money,
-	PayeeId, RuleId, Schedule, ScheduleId,
+	PayeeId, RuleId, Schedule, ScheduleId, Transaction, TransactionId,
 };
 
 use crate::action::{RuleTransaction, SplitLine};
@@ -877,8 +877,17 @@ pub fn skip(budget: &BudgetData, id: &ScheduleId) -> Result<SchedulePlan, CoreEr
 			schedule: id.clone(),
 			write: NextDateWrite::Local(moved),
 		});
-		if let Some(next) = facts.schedule.next_date {
-			plan.occurrences.extend(forgotten(budget, id, next, next));
+		let linked = LinkedRows::new(budget);
+		let ledger = Ledger::new(budget, &linked, id);
+		let unpaid = |date: &CivilDate| {
+			ledger.own_terms(*date).is_some() && ledger.paid(*date) == Money::ZERO
+		};
+		if let Some(date) = facts.schedule.next_date.filter(unpaid) {
+			plan.occurrences.push(BillOccurrenceRow {
+				bill: id.clone(),
+				date,
+				value: None,
+			});
 		}
 	}
 	Ok(plan)
@@ -1437,6 +1446,96 @@ fn settlement(
 		records,
 		moves_past: moves.then_some(last),
 	}
+}
+
+/// What an edit to a bill's paying rows, or to its dates, changes on the bill.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Realigned {
+	/// The next date it moves on to, or that the bill is done.
+	pub writes: Vec<ScheduleWrite>,
+	/// The edited rows that can't carry the schedule id where they are now.
+	pub unlinked: Vec<TransactionId>,
+}
+
+/// LN-5.5 and LN-5.7 after an edit. Our records say which date a row pays, but
+/// Actual looks for any row with the schedule id from the next date's paid
+/// window on. So a next date our records paid is moved past once no such row
+/// is left, and a row moved into the window of a later unpaid date loses its
+/// id. `reopened` holds the dates this edit made due again.
+pub fn realign(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	edited: &BTreeSet<TransactionId>,
+	reopened: &BTreeSet<CivilDate>,
+) -> Realigned {
+	let mut out = Realigned::default();
+	let Some(facts) = budget
+		.schedules
+		.get(id)
+		.filter(|schedule| !schedule.tombstone && !schedule.completed)
+		.and_then(|schedule| facts(schedule, budget))
+	else {
+		return out;
+	};
+	let Some(next) = facts.schedule.next_date else {
+		return out;
+	};
+	let ledger = Ledger::new(budget, linked, id);
+	let paid = |date: CivilDate| {
+		ledger.paid(date) > Money::ZERO || (ledger.settled(date) && !reopened.contains(&date))
+	};
+	let mut waits = Some(next);
+	while let Some(date) = waits.filter(|date| paid(*date)) {
+		waits = match after(&facts, date) {
+			After::Moves(moved) => Some(moved),
+			After::Ends | After::Unreadable => None,
+		};
+	}
+	for payment in linked.payments(id) {
+		let last = payment.through.unwrap_or(payment.date);
+		let mistaken = |row: &&Transaction| {
+			row.schedule.as_ref() == Some(id)
+				&& waits.is_some_and(|waits| last < waits && facts.covers(row.date, waits))
+		};
+		if edited.contains(&payment.transaction)
+			&& let Some(row) = budget.paying_row(payment).filter(mistaken)
+		{
+			out.unlinked.push(row.id.clone());
+		}
+	}
+	let latest = linked
+		.of(id)
+		.iter()
+		.filter(|row| {
+			let other = row.transfer.as_ref();
+			row.schedule.as_ref() == Some(id)
+				&& !out.unlinked.contains(&row.id)
+				&& !other.is_some_and(|other| out.unlinked.contains(other))
+				&& crate::bills_page::live(budget, row)
+		})
+		.map(|row| row.date)
+		.max();
+	let mut moved = None;
+	let mut at = next;
+	while paid(at) && !latest.is_some_and(|latest| facts.covers(latest, at)) {
+		match after(&facts, at) {
+			After::Moves(date) => {
+				at = date;
+				moved = Some(date);
+			}
+			After::Ends => {
+				out.writes = ends(&facts, at);
+				return out;
+			}
+			After::Unreadable => break,
+		}
+	}
+	out.writes.extend(moved.map(|date| ScheduleWrite::NextDate {
+		schedule: id.clone(),
+		write: NextDateWrite::Local(date),
+	}));
+	out
 }
 
 /// A row already in the budget, or about to be, put toward one of a bill's

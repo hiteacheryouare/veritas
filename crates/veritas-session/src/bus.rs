@@ -365,7 +365,7 @@ impl<S: Store> CommandBus<S> {
 			rows.into_iter().map(Intent::Put),
 			&secrets,
 			|data, changes| {
-				let mut follow_rows = crate::bills::reopened(data, &watched);
+				let mut follow_rows = crate::bills::followed(data, &watched)?;
 				follow_rows.extend(follow(data, &ChangeSet::of(changes))?);
 				Ok(follow_rows.into_iter().map(Intent::Put).collect())
 			},

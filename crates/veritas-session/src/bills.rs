@@ -3,12 +3,12 @@
 //! schedule handlers keep them (`lc/server/schedules/app.ts`), and the
 //! postings and next-date moves of a `SchedulePlan`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	BillPayment, BudgetData, CategoryId, CivilDate, ConditionsOp, CoreError, Money, NextDateReset,
 	Payee, PayeeId, PayeeMapping, Row, Rule, RuleId, RuleStage, Schedule, ScheduleId,
-	ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Transaction,
+	ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Transaction, TransactionId,
 };
 use veritas_rules::{
 	Bill, BillLine, BudgetPayees, Ledger, LinesProblem, LinkedRows, NextDateWrite, OtherSide,
@@ -700,42 +700,67 @@ pub fn clears_schedule_run(data: &BudgetData, id: &ScheduleId) -> bool {
 
 /// A date with no record of its own that a command's rows may leave less than
 /// fully paid, as it stood before (LN-5.7).
-pub(crate) struct Watched {
+struct Watched {
 	bill: ScheduleId,
 	date: CivilDate,
 	paid: Money,
 }
 
-/// The dates to look at again once `rows` are in. Deleting an account or a
-/// bill reopens nothing.
-pub(crate) fn watch(data: &BudgetData, rows: &[Row]) -> Vec<Watched> {
+/// What a command may change on the bills its rows pay, or whose dates it
+/// edits.
+#[derive(Default)]
+pub(crate) struct Watch {
+	dates: Vec<Watched>,
+	/// Each bill, with its edited payments.
+	bills: BTreeMap<ScheduleId, BTreeSet<TransactionId>>,
+}
+
+/// The bills to look at again once `rows` are in. Deleting an account or a
+/// bill changes nothing about them.
+pub(crate) fn watch(data: &BudgetData, rows: &[Row]) -> Watch {
+	let mut watch = Watch::default();
 	if data.bill_payments.is_empty() {
-		return Vec::new();
+		return watch;
 	}
-	let mut dates = BTreeMap::new();
+	let mut dates = BTreeSet::new();
 	for row in rows {
 		match row {
-			Row::Account(account) if account.tombstone => return Vec::new(),
-			Row::Schedule(schedule) if schedule.tombstone => return Vec::new(),
-			Row::Transaction(after) => {
-				let changes = |before: &Transaction| {
-					before.amount != after.amount || before.tombstone != after.tombstone
+			Row::Account(account) if account.tombstone => return Watch::default(),
+			Row::Schedule(schedule) if schedule.tombstone => return Watch::default(),
+			Row::Schedule(after) => {
+				let changes = |before: &Schedule| {
+					before.next_date != after.next_date || before.completed != after.completed
 				};
-				if let Some(payment) = data.bill_payments.get(&after.id)
-					&& data.transactions.get(&after.id).is_some_and(changes)
-				{
-					dates.insert((payment.bill.clone(), payment.date), Money::ZERO);
+				if data.schedules.get(&after.id).is_some_and(changes) {
+					watch.bills.entry(after.id.clone()).or_default();
+				}
+			}
+			Row::Transaction(after) => {
+				let Some((payment, before)) = data
+					.bill_payments
+					.get(&after.id)
+					.zip(data.transactions.get(&after.id))
+				else {
+					continue;
+				};
+				let worth = before.amount != after.amount || before.tombstone != after.tombstone;
+				if worth {
+					dates.insert((payment.bill.clone(), payment.date));
+				}
+				if worth || before.date != after.date || before.schedule != after.schedule {
+					let edited = watch.bills.entry(payment.bill.clone()).or_default();
+					edited.insert(after.id.clone());
 				}
 			}
 			_ => {}
 		}
 	}
 	if dates.is_empty() {
-		return Vec::new();
+		return watch;
 	}
 	let linked = LinkedRows::new(data);
-	dates
-		.into_keys()
+	watch.dates = dates
+		.into_iter()
 		.filter_map(|(bill, date)| {
 			let ledger = Ledger::new(data, &linked, &bill);
 			(ledger.own_terms(date).is_none() && ledger.has_payment(date)).then(|| Watched {
@@ -744,21 +769,52 @@ pub(crate) fn watch(data: &BudgetData, rows: &[Row]) -> Vec<Watched> {
 				date,
 			})
 		})
-		.collect()
+		.collect();
+	watch
 }
 
-/// The records that make a watched date due again: one taken from paid in
-/// full to below it, or one whose last payment went.
-pub(crate) fn reopened(data: &BudgetData, watched: &[Watched]) -> Vec<Row> {
-	if watched.is_empty() {
-		return Vec::new();
+/// The rows that keep the watched bills right: a record for each date taken
+/// from paid in full to below it, or whose last payment went, and what keeps
+/// Actual from posting a paid date again.
+pub(crate) fn followed(data: &BudgetData, watch: &Watch) -> Result<Vec<Row>, CoreError> {
+	if watch.bills.is_empty() {
+		return Ok(Vec::new());
 	}
 	let linked = LinkedRows::new(data);
-	watched
-		.iter()
-		.filter_map(|Watched { bill, date, paid }| {
-			veritas_rules::reopened(data, &linked, bill, *date, *paid)
-		})
-		.map(Row::BillOccurrence)
-		.collect()
+	let mut rows = Vec::new();
+	let mut reopened: BTreeMap<&ScheduleId, BTreeSet<CivilDate>> = BTreeMap::new();
+	for Watched { bill, date, paid } in &watch.dates {
+		if let Some(record) = veritas_rules::reopened(data, &linked, bill, *date, *paid) {
+			reopened.entry(bill).or_default().insert(*date);
+			rows.push(Row::BillOccurrence(record));
+		}
+	}
+	let mut plan = SchedulePlan::default();
+	let none = BTreeSet::new();
+	for (bill, edited) in &watch.bills {
+		let dates = reopened.get(bill).unwrap_or(&none);
+		let realigned = veritas_rules::realign(data, &linked, bill, edited, dates);
+		plan.writes.extend(realigned.writes);
+		for id in &realigned.unlinked {
+			let row = data.transactions.get(id);
+			let other = row
+				.and_then(|row| row.transfer.as_ref())
+				.and_then(|id| data.transactions.get(id));
+			let carrying = [row, other].into_iter().flatten();
+			rows.extend(
+				carrying
+					.filter(|row| row.schedule.as_ref() == Some(bill))
+					.map(|row| {
+						Row::Transaction(Transaction {
+							schedule: None,
+							..row.clone()
+						})
+					}),
+			);
+		}
+	}
+	if !plan.writes.is_empty() {
+		rows.extend(plan_rows(data, plan, &[], &RuleBook::new(data), 0.0)?.rows);
+	}
+	Ok(rows)
 }

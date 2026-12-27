@@ -808,6 +808,26 @@ fn a_catch_up_on_a_bill_due_the_25th_brings_two_months_of_interest() {
 	assert_eq!(book.lines(&id), split(225_000, 90_000, 93_000));
 }
 
+/// Income of `amount` on January 1.
+fn earn(book: &mut Book, amount: i64) {
+	book.act(|data, _, clock| {
+		let draft = veritas_session::transactions::Draft {
+			id: Some(TransactionId::new("income")),
+			account: AccountId::new("checking"),
+			date: day("2027-01-01"),
+			amount: cents(amount),
+			payee: Some(PayeeId::new("payee")),
+			category: Some(CategoryId::new("pay")),
+			notes: None,
+			cleared: true,
+			splits: Vec::new(),
+		};
+		let book = veritas_rules::RuleBook::new(data);
+		veritas_session::transactions::add(data, &draft, &book, clock).map(|done| done.rows)
+	})
+	.unwrap();
+}
+
 #[test]
 fn budgeting_the_principal_takes_what_to_budget_has_and_says_how_much() {
 	for (to_budget, budgeted) in [
@@ -819,22 +839,7 @@ fn budgeting_the_principal_takes_what_to_budget_has_and_says_how_much() {
 		let mut book = home();
 		// December's 204000 was never budgeted, so it comes out of January.
 		let income = 204_000 + to_budget;
-		book.act(|data, _, clock| {
-			let draft = veritas_session::transactions::Draft {
-				id: Some(TransactionId::new("income")),
-				account: AccountId::new("checking"),
-				date: day("2027-01-01"),
-				amount: cents(income),
-				payee: Some(PayeeId::new("payee")),
-				category: Some(CategoryId::new("pay")),
-				notes: None,
-				cleared: true,
-				splits: Vec::new(),
-			};
-			let book = veritas_rules::RuleBook::new(data);
-			veritas_session::transactions::add(data, &draft, &book, clock).map(|done| done.rows)
-		})
-		.unwrap();
+		earn(&mut book, income);
 		book.today = day("2027-01-01");
 		let id = veritas_domain::ScheduleId::new("home");
 		let first = book.due("home", "2027-01-01")[0];
@@ -1976,4 +1981,83 @@ fn dues_are_forecast_though_their_loan_was_never_paid() {
 		.scheduled_flows(book.today, day("2027-02-28"))
 		.unwrap();
 	assert_eq!(flows.unforecast.len(), 1, "the loan's part is listed");
+}
+
+fn first_payment(book: &Book, lines: Vec<PaidLine>) -> PayRequest {
+	let first = book.due("home", "2027-01-01")[0];
+	PayRequest {
+		occurrence: first.date,
+		showed: first.left,
+		amount: cents(-204_000),
+		date: first.date,
+		rest: ThatsAll,
+		lines: Some(lines),
+		sides: veritas_rules::Sides::new(),
+	}
+}
+
+#[test]
+fn two_principal_envelopes_share_what_is_left_to_budget() {
+	let mut book = home_at(Some(450), |data| {
+		let id = CategoryId::new("extra");
+		let mut category = data.categories[&CategoryId::new("principal")].clone();
+		category.id = id.clone();
+		"extra".clone_into(&mut category.name);
+		data.categories.insert(id.clone(), category);
+		data.category_mapping.insert(id.clone(), id.clone());
+		let kind = data.category_meta[&CategoryId::new("principal")].clone();
+		data.category_meta.insert(id, kind);
+	});
+	earn(&mut book, 204_000 + 30_000);
+	book.today = day("2027-01-01");
+	let request = first_payment(
+		&book,
+		vec![
+			part("interest", 112_500, Some(LoanPart::Interest)),
+			part("escrow", 45_000, Some(LoanPart::Escrow)),
+			part("principal", 26_500, None),
+			part("extra", 20_000, None),
+		],
+	);
+	let id = ScheduleId::new("home");
+	let preview =
+		veritas_session::bills::preview_pay(book.data(), &id, &request, book.today).unwrap();
+	let given: Vec<_> = preview
+		.funding
+		.iter()
+		.map(|given| {
+			let (asked, budgeted) = (given.asked.minor(), given.budgeted.minor());
+			(given.category.as_str(), asked, budgeted)
+		})
+		.collect();
+	assert_eq!(
+		given,
+		[("principal", 26_500, 26_500), ("extra", 20_000, 3_500)]
+	);
+	book.act(|data, today, clock| {
+		veritas_session::bills::pay_bill(data, &id, &request, true, today, clock)
+	})
+	.unwrap();
+	let month = veritas_domain::YearMonth::parse("2027-01").unwrap();
+	for (envelope, budgeted) in [("principal", 26_500), ("extra", 3_500)] {
+		let cell = &book.data().budget_cells[&(month, CategoryId::new(envelope))];
+		assert_eq!(cell.budgeted, cents(budgeted), "{envelope}");
+	}
+}
+
+#[test]
+fn a_payments_lines_add_up_to_it() {
+	let mut book = home();
+	book.today = day("2027-01-01");
+	for (principal, saves) in [(46_499, false), (46_501, false), (46_500, true)] {
+		let request = first_payment(
+			&book,
+			vec![
+				part("interest", 112_500, Some(LoanPart::Interest)),
+				part("escrow", 45_000, Some(LoanPart::Escrow)),
+				part("principal", principal, None),
+			],
+		);
+		assert_eq!(book.send("home", &request).is_ok(), saves, "{principal}");
+	}
 }

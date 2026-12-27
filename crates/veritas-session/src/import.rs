@@ -591,6 +591,7 @@ impl Command for TransactionImport {
 		let mut rows = Vec::new();
 		let mut added = 0usize;
 		let toward = bill_offers::chosen(&shown.offers, &self.choices)?;
+		let mut closing = bill_offers::Closing::new(&toward);
 		let mut picked = Vec::new();
 		for (reviewed, action) in shown.review.rows.iter().zip(&actions) {
 			picked.push((reviewed, action, added));
@@ -612,6 +613,9 @@ impl Command for TransactionImport {
 			let source = source_of(row, &reviewed.fingerprint);
 			match (action, &reviewed.status) {
 				(RowAction::Add, _) => {
+					let paying = toward
+						.get(&reviewed.index)
+						.map(|chosen| closing.next(chosen));
 					writer.add(
 						&mut work,
 						&book,
@@ -620,9 +624,7 @@ impl Command for TransactionImport {
 						row,
 						source,
 						at,
-						toward
-							.get(&reviewed.index)
-							.map(|chosen| (*chosen, self.today)),
+						paying.as_ref().map(|chosen| (chosen, self.today)),
 						&mut rows,
 					)?;
 				}

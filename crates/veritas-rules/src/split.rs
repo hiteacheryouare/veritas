@@ -1103,6 +1103,8 @@ pub(crate) fn moves(
 		.collect()
 }
 
+type NearbyRows = Vec<(TransactionId, Money)>;
+
 impl<'a, 'r> Loans<'a, 'r> {
 	pub(crate) fn new(
 		budget: &'a BudgetData,
@@ -1279,10 +1281,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 
 	/// Each loan the row pays, with the rows near its date that could be the
 	/// payment's other side.
-	fn unjoined(
-		&mut self,
-		toward: &Toward,
-	) -> Result<Vec<(AccountId, Vec<(TransactionId, Money)>)>, CoreError> {
+	fn unjoined(&mut self, toward: &Toward) -> Result<Vec<(AccountId, NearbyRows)>, CoreError> {
 		let loans: BTreeSet<AccountId> = self.loans_of(toward)?.into_iter().flatten().collect();
 		let all = sum(toward.shares.iter().map(|(_, share)| *share));
 		let last = toward.shares.iter().map(|(date, _)| *date).max();

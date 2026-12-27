@@ -1018,7 +1018,9 @@ impl<'conn> Writer<'conn> {
 	}
 
 	/// `setNextDate({reset: true})` (`schedules/app.ts:266-279`): the base pair
-	/// takes the date and a new timestamp, so `v_schedules` reads the base.
+	/// takes the date and a new timestamp, so `v_schedules` reads the base. It
+	/// reads the local one while the two timestamps are equal, so this one is
+	/// always later, even within one millisecond.
 	pub fn put_next_date_reset(
 		&mut self,
 		schedule: &ScheduleId,
@@ -1036,7 +1038,9 @@ impl<'conn> Writer<'conn> {
 			Some((row_id, _)) => self
 				.tx
 				.execute(
-					"UPDATE schedules_next_date SET base_next_date = ?1, base_next_date_ts = ?2 WHERE id = ?3",
+					"UPDATE schedules_next_date SET base_next_date = ?1, base_next_date_ts = \
+					 max(?2, coalesce(local_next_date_ts, 0) + 1, coalesce(base_next_date_ts, 0) + 1) \
+					 WHERE id = ?3",
 					params_from_iter([&next, &Value::Integer(now_ms()), &owned(&row_id)]),
 				)
 				.map(|_| ())

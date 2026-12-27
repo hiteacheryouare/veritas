@@ -905,6 +905,7 @@ impl Command for CsvImport {
 		let mut rows = prepared.created.clone();
 		let created_len = rows.len();
 		let toward = bill_offers::chosen(&prepared.offers, &self.choices)?;
+		let mut closing = bill_offers::Closing::new(&toward);
 		let present: Vec<(usize, &AccountId)> = prepared
 			.targets
 			.iter()
@@ -971,7 +972,7 @@ impl Command for CsvImport {
 						.and_then(|text| prepared.category_of.get(text))
 						.filter(|_| !work.accounts.get(target).is_some_and(|a| a.off_budget))
 						.cloned();
-					let mut paying = toward.get(&row.index).map(|chosen| (*chosen).clone());
+					let mut paying = toward.get(&row.index).map(|chosen| closing.next(chosen));
 					for side in paying
 						.iter_mut()
 						.flat_map(|paying| paying.sides.values_mut())

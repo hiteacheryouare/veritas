@@ -283,8 +283,8 @@ pub(crate) fn offers(
 			let Some(received) = fillable(data, due, row.amount, row.date, today)? else {
 				continue;
 			};
-			let short = Some(due.left.checked_sub(amount)?)
-				.filter(|_| amount < due.enough && !received.clears);
+			let left_over = due.left.checked_sub(amount)?;
+			let short = (amount < due.enough && !received.clears).then_some(left_over);
 			taken.insert((&due.bill, due.due.date));
 			out.push(BillOffer {
 				row: index,
@@ -322,6 +322,36 @@ pub(crate) fn chosen<'a>(
 		out.insert(choice.row, toward);
 	}
 	Ok(out)
+}
+
+/// What becomes of each date once every row put toward it is in: only the last
+/// of them can close it.
+pub(crate) struct Closing(BTreeMap<(ScheduleId, CivilDate), (usize, Rest)>);
+
+impl Closing {
+	pub(crate) fn new(chosen: &BTreeMap<usize, &TowardBill>) -> Self {
+		let mut dates = BTreeMap::new();
+		for toward in chosen.values() {
+			let date = dates.entry((toward.bill.clone(), toward.date));
+			let (rows, rest) = date.or_insert((0, Rest::StillDue));
+			*rows += 1;
+			if toward.rest == Rest::ThatsAll {
+				*rest = Rest::ThatsAll;
+			}
+		}
+		Closing(dates)
+	}
+
+	/// The next row to be written, with its own answer or, while more are to
+	/// come, none yet.
+	pub(crate) fn next(&mut self, toward: &TowardBill) -> TowardBill {
+		let mut next = toward.clone();
+		if let Some((rows, rest)) = self.0.get_mut(&(toward.bill.clone(), toward.date)) {
+			*rows = rows.saturating_sub(1);
+			next.rest = if *rows == 0 { *rest } else { Rest::StillDue };
+		}
+		next
+	}
 }
 
 /// The one line of a bill that moves money to another account whole.
@@ -380,6 +410,18 @@ fn lender_payee(data: &BudgetData, payee: Option<&PayeeId>) -> (Vec<Row>, Option
 	(crate::transactions::made_payees(&payees), found)
 }
 
+/// Whether the date's payments come to its whole amount.
+fn has_nothing_left(data: &BudgetData, bill: &ScheduleId, date: CivilDate) -> bool {
+	let linked = LinkedRows::new(data);
+	let ledger = veritas_rules::Ledger::new(data, &linked, bill);
+	let terms = ledger
+		.own_terms(date)
+		.or_else(|| veritas_rules::usual_terms(data, bill));
+	terms.map_or(!ledger.unpaid(date), |terms| {
+		ledger.paid(date) >= terms.amount
+	})
+}
+
 /// Links a row `data` doesn't hold yet to the bill's date, as Mark Paid
 /// would have written it.
 pub(crate) fn put_toward(
@@ -394,9 +436,8 @@ pub(crate) fn put_toward(
 	}) else {
 		return Err(CoreError::Internal("the row wasn't planned".to_owned()));
 	};
-	// Another row in this import may have paid it.
-	let linked = LinkedRows::new(data);
-	if !veritas_rules::Ledger::new(data, &linked, &toward.bill).unpaid(toward.date) {
+	// Other rows in this import may have paid it.
+	if has_nothing_left(data, &toward.bill, toward.date) {
 		return Err(CoreError::Invalid(CHANGED.to_owned()));
 	}
 	let received = veritas_rules::put_toward(

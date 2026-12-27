@@ -916,8 +916,8 @@ impl<B: Backend> Session<B> {
 			};
 			wallet::add_card_effects(data, || Ok(sheet), &mut rows, origin, today)?;
 			let mut copy = crate::writes::applied(data, &rows);
-			let reopened = crate::bills::reopened(&copy, &crate::bills::watch(data, &rows));
-			crate::import::apply_rows(&mut copy, &reopened);
+			let followed = crate::bills::followed(&copy, &crate::bills::watch(data, &rows))?;
+			crate::import::apply_rows(&mut copy, &followed);
 			let range = sheet
 				.range()
 				.union(veritas_engine::BudgetRange::of(&copy, today)?);
