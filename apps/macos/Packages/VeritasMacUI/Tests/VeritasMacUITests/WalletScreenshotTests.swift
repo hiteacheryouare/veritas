@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 import VeritasCore
-import VeritasDesign
+@testable import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
@@ -19,6 +19,7 @@ struct WalletScreenshotTests {
 	private static let allSizes = sizes + [("medium", CGSize(width: 1280, height: 800))]
 	private static let diningOut = "fffcd498-80e7-4984-b378-87cee6b5625c"
 	private static let checking = "0a1c000f-c328-42b8-8966-a4be59a2504b"
+	private static let password = "paper lantern owls"
 	private static let long = "The Corner Coffee and Pastry Company of Upper Harbor Street"
 
 	private final class FixedSizeWindow: NSWindow {
@@ -153,6 +154,101 @@ struct WalletScreenshotTests {
 		}
 	}
 
+	/// The number and PIN rows, and each password dialog. The numbers are zeros, so no picture holds one that could be real.
+	@Test func numbersPINsAndThePassword() async throws {
+		try await withBudget { workspace in
+			let secrets = workspace.cardSecrets
+			let card = try await addGiftCard("Corner Coffee", design: "coffee", holding: 3_000, expiry: Self.month(20), in: workspace)
+			try await buy(550, on: card, daysAgo: 3, in: workspace)
+			let plain = try await addGiftCard("Harbor Books", design: "books", holding: 7_500, in: workspace)
+			let adding = form(.edit(try #require(workspace.cards.card(card))), in: workspace)
+			await adding.load()
+			adding.number.text = String(repeating: "0", count: 19)
+			adding.pin.text = "0000"
+			try drawForm(adding, named: "form-number-typed")
+
+			let saving = Task { await adding.save() }
+			try await opened(.set, in: secrets)
+			try draw(CardPasswordSheet(secrets: secrets, dialog: .set), named: "password-set")
+			await secrets.set("short")
+			try draw(CardPasswordSheet(secrets: secrets, dialog: .set, new: "short", again: "short"), named: "password-set-too-short")
+			await secrets.set(Self.password)
+			_ = try #require(await saving.value, "\(adding.problem ?? "")")
+
+			let editing = form(.edit(try #require(workspace.cards.card(card))), in: workspace)
+			await editing.load()
+			try drawForm(editing, named: "form-number-saved")
+			editing.number.replace()
+			editing.pin.erase()
+			try drawForm(editing, named: "form-number-replacing")
+
+			let account = try #require(workspace.cards.card(card)?.account?.id)
+			try await shoot(.account(id: account), named: "card-number-hidden", sizes: Self.allSizes, in: workspace)
+			try await shoot(.account(id: account), named: "card-number-shown", sizes: Self.allSizes, in: workspace) {
+				await secrets.show(.number, on: card)
+				await secrets.show(.pin, on: card)
+			}
+			try await shoot(.account(id: try #require(workspace.cards.card(plain)?.account?.id)), named: "card-no-number", in: workspace)
+
+			secrets.changePassword()
+			try draw(CardPasswordSheet(secrets: secrets, dialog: .change), named: "password-change")
+			_ = await secrets.change(from: "not the password", to: "another paper lantern")
+			try draw(CardPasswordSheet(secrets: secrets, dialog: .change, current: "not the password", new: "another paper lantern", again: "another paper lantern"), named: "password-change-wrong")
+			secrets.close()
+
+			await secrets.lock()
+			let showing = Task { await secrets.show(.number, on: card) }
+			try await opened(.enter, in: secrets)
+			try draw(CardPasswordSheet(secrets: secrets, dialog: .enter), named: "password-enter")
+			await secrets.enter("not the password")
+			try draw(CardPasswordSheet(secrets: secrets, dialog: .enter, current: "not the password"), named: "password-enter-wrong")
+			secrets.close()
+			await showing.value
+
+			try draw(TakeoverConfirm(title: WalletFormWords.forgotTitle(secrets.cardCount), message: WalletFormWords.forgotMessage, cancelTitle: "Cancel", cancelTakesReturn: true, onCancel: nil) {
+				ConfirmButton(WalletFormWords.forgotButton, role: .destructive)
+			}, width: Size.dialogConfirm, named: "password-forgot")
+			try draw(TakeoverConfirm(title: WalletFormWords.eraseTitle(number: true, pin: false), message: WalletFormWords.eraseMessage, cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil) {
+				ConfirmButton(WalletFormWords.erase, role: .destructive)
+			}, width: Size.dialogConfirm, named: "number-erase")
+			try draw(TakeoverConfirm(title: WalletWords.removeTitle("Ferry Pass"), message: WalletWords.removeMessage(number: true, pin: true), cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil) {
+				ConfirmButton(WalletWords.removeConfirm, role: .destructive)
+			}, width: Size.dialogConfirm, named: "card-remove")
+			let toasts = ToastCenter()
+			toasts.show(WalletFormWords.copied(pin: false))
+			try drawAlone(ToastOverlay(center: toasts).frame(width: 674, height: 120).background(.surfaceWindow), named: "toast-copied")
+		}
+	}
+
+	/// The ring, a used-up card's page and an ordinary register, in the two accents that are hardest to read.
+	@Test func theHardestAccents() async throws {
+		try await withBudget { workspace in
+			let used = try await addGiftCard("Matinee Club", design: "movies", holding: 1_200, in: workspace)
+			let open = try await addGiftCard("Corner Coffee", design: "coffee", holding: 3_000, in: workspace)
+			try await buy(1_200, on: used, daysAgo: 5, in: workspace)
+			try await perform(.putAway(cardId: used), in: workspace)
+			let wallet = WalletModel(workspace: workspace)
+			let cards = try [open, used].map { try #require(workspace.cards.card($0)) }
+			let before = AccentSelection.shared.choice
+			defer { AccentSelection.shared.choice = before }
+			for (accent, name) in [(RGBA(0x0b4f4a), "dark-accent"), (RGBA(0xfff3a0), "light-accent")] {
+				AccentSelection.shared.choice = .custom(accent)
+				let tiles = HStack(spacing: Spacing.s4) {
+					ForEach(cards) { card in
+						WalletCardTile(card: card, words: wallet.words(card), art: CardArt(card, in: workspace.cards), isSelected: true, hasKeyFocus: true, menuRequests: 0, isDragged: false, open: {}, drag: { _, _ in }) { EmptyView() }
+							.frame(width: 273)
+					}
+				}
+				.padding(Spacing.s6)
+				.background(.surfaceWindow)
+				try drawAlone(tiles, named: "ring-\(name)")
+				try await shoot(.account(id: try #require(cards[1].account?.id)), named: "card-used-up-\(name)", in: workspace)
+			}
+			AccentSelection.shared.choice = before
+			try await shoot(.account(id: Self.checking), named: "register-ordinary", sizes: [("small", WorkspaceWindow.minimumSize)], in: workspace)
+		}
+	}
+
 	@Test func theDesignPicker() throws {
 		let strip = CardStrip(name: "Corner Coffee", figure: "24.50", figureWord: "left")
 		let picture = try CardPictureFile.jpeg(of: try Self.photo(), crop: CardPicturePlacing(try Self.photo()).crop)
@@ -179,6 +275,15 @@ struct WalletScreenshotTests {
 	}
 
 	/// A made-up photo with a band of color every few points, so a crop is easy to read.
+	private func draw(_ dialog: some View, width: CGFloat = Size.dialogSmall, named name: String) throws {
+		try drawAlone(dialog.frame(width: width).background(.surfaceRaised), named: name)
+	}
+
+	private func opened(_ dialog: CardSecrets.Dialog, in secrets: CardSecrets) async throws {
+		for _ in 0..<500 where secrets.dialog != dialog { try await Task.sleep(for: .milliseconds(10)) }
+		try #require(secrets.dialog == dialog)
+	}
+
 	private static func photo() throws -> CGImage {
 		let size = CGSize(width: 1_600, height: 1_400)
 		let context = try #require(CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
@@ -292,7 +397,7 @@ struct WalletScreenshotTests {
 
 	private static let appearances = [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")]
 
-	private func shoot(_ destination: Destination, named name: String, sizes: [(String, CGSize)] = sizes, level: ExperienceLevel = .default, in workspace: WorkspaceModel) async throws {
+	private func shoot(_ destination: Destination, named name: String, sizes: [(String, CGSize)] = sizes, level: ExperienceLevel = .default, in workspace: WorkspaceModel, onceOpen: () async -> Void = {}) async throws {
 		_ = NSApplication.shared
 		workspace.go(to: destination)
 		workspace.dismissBillReminder()
@@ -321,7 +426,8 @@ struct WalletScreenshotTests {
 				window.contentViewController = hosting
 				window.setContentSize(size)
 				window.orderFront(nil)
-				for _ in 0..<50 {
+				for step in 0..<50 {
+					if step == 15 { await onceOpen() }
 					try await Task.sleep(for: .milliseconds(30))
 					window.layoutIfNeeded()
 				}

@@ -78,7 +78,7 @@ struct RealCoreCardSecretsTests {
 			let showing = Task { await secrets.show(.number, on: card.id) }
 			try await dialog(.enter, in: secrets)
 			await secrets.enter("not the password")
-			#expect(secrets.dialog == .enter && secrets.problem == .init(text: WalletFormWords.wrongPassword, offersErase: false))
+			#expect(secrets.dialog == .enter && secrets.problem == .init(text: WalletFormWords.wrongPassword, offersErase: false, isAboutCurrent: true))
 			await secrets.enter(Self.password)
 			await showing.value
 			#expect(secrets.dialog == nil && secrets.shown(.number, on: card.id) == Self.number)

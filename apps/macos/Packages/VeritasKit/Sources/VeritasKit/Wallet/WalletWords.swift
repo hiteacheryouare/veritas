@@ -81,6 +81,16 @@ public enum WalletWords {
 	public static let putAway = "Put Away…"
 	public static let bringBack = "Bring Back"
 	public static let removeCard = "Remove Card"
+	public static let removeConfirm = removeCard
+	public static func removeTitle(_ name: String) -> String { "Remove \(name)?" }
+	public static func removeMessage(number: Bool, pin: Bool) -> String {
+		let saved = switch (number, pin) {
+		case (true, false): "number"
+		case (false, true): "PIN"
+		default: "number and PIN"
+		}
+		return "This erases its \(saved), which Undo can bring back only until you close the budget. Older backups and snapshots still hold the \(saved), encrypted."
+	}
 	public static let deleteCard = "Delete Card…"
 	public static func removed(_ name: String) -> String { "Removed \(name)" }
 	public static func broughtBack(_ name: String) -> String { "Brought back \(name)" }

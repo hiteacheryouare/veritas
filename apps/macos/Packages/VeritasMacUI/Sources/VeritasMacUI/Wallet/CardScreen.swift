@@ -77,6 +77,7 @@ struct CardScreen: View {
 		.confirmsPuttingAway($putAway) { putAway($0) }
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) { await load() }
+		.onDisappear { if let id = card.card?.id { workspace.cardSecrets.hide(cardID: id) } }
 		.containerIdentifier("screen.card")
 		.accessibilityLabel(name)
 	}
@@ -108,7 +109,13 @@ struct CardScreen: View {
 	@ToolbarContentBuilder private var toolbar: some ToolbarContent {
 		if let shown = card.card {
 			ToolbarItem(placement: .primaryAction) {
-				MoreMenu(identifier: "card.more") { WalletCardMenu(card: shown, wallet: wallet, actions: actions) }
+				MoreMenu(identifier: "card.more") {
+					WalletCardMenu(card: shown, wallet: wallet, actions: actions)
+					if workspace.cardSecrets.isUnlocked {
+						Divider()
+						LockCardDetails(secrets: workspace.cardSecrets)
+					}
+				}
 			}
 			if shown.putAway != nil {
 				ToolbarItem(placement: .primaryAction) {
@@ -127,6 +134,7 @@ struct CardScreen: View {
 		WalletCardActions(
 			changeDesign: { form = .design($0) },
 			edit: { form = .edit($0) },
+			copy: { card, field in Task { await workspace.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
 			putAway: { putAway = $0 },
 			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } }
 		)
@@ -175,6 +183,30 @@ extension View {
 				.accessibilityIdentifier("card.putAway.confirm")
 		}
 	}
+
+	/// Only a card with a number or a PIN is asked about, because removing it erases them.
+	func confirmsRemoving(_ card: Binding<WalletCard?>, secrets: CardSecrets, confirm: @escaping (WalletCard) -> Void) -> some View {
+		takeoverConfirm(
+			item: card,
+			title: { WalletWords.removeTitle($0.name) },
+			message: { WalletWords.removeMessage(number: secrets.has(.number, on: $0.id), pin: secrets.has(.pin, on: $0.id)) }
+		) { card in
+			ConfirmButton(WalletWords.removeConfirm, role: .destructive) { confirm(card) }
+				.accessibilityIdentifier("card.remove.confirm")
+		}
+	}
+}
+
+/// Shown only while there's something to lock.
+struct LockCardDetails: View {
+	let secrets: CardSecrets
+
+	var body: some View {
+		if secrets.isUnlocked {
+			Button(WalletWords.lockDetails) { Task { await secrets.lock() } }
+				.accessibilityIdentifier("card.lockDetails")
+		}
+	}
 }
 
 /// The card beside what's on it. In a narrow window the rows go under the figure.
@@ -189,7 +221,12 @@ private struct CardHeader: View {
 	@State private var width: CGFloat = 0
 
 	private var isNarrow: Bool { width < Self.narrow }
-	private var hasRows: Bool { model.expiry != nil }
+	private var secrets: CardSecrets { model.workspace.cardSecrets }
+	private var details: [(field: CardDetailField, title: String)] {
+		guard let card = model.card else { return [] }
+		return [(.number, WalletWords.number), (.pin, WalletWords.pin)].filter { secrets.has($0.0, on: card.id) }
+	}
+	private var hasRows: Bool { model.expiry != nil || !details.isEmpty }
 
 	var body: some View {
 		HStack(alignment: .top, spacing: Spacing.s5) {
@@ -261,6 +298,9 @@ private struct CardHeader: View {
 
 	private var rows: some View {
 		VStack(spacing: 0) {
+			if let card = model.card {
+				ForEach(details, id: \.field) { PrivateRow(title: $0.title, field: $0.field, cardID: card.id, workspace: model.workspace) }
+			}
 			if let expiry = model.expiry { row(WalletWords.expires, expiry, id: "card.expires") }
 		}
 	}

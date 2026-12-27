@@ -19,6 +19,7 @@ struct WalletScreen: View {
 	@State private var wallet: WalletModel
 	@State private var width: CGFloat = 0
 	@State private var putAway: WalletCard?
+	@State private var removing: WalletCard?
 	@State private var editing: TransactionEditorModel?
 	@State private var moving: MoveMoneyModel?
 	@State private var form: CardForm?
@@ -68,6 +69,7 @@ struct WalletScreen: View {
 		.toolbar { toolbar }
 		.cardForms($form, in: wallet)
 		.confirmsPuttingAway($putAway) { putAway($0) }
+		.confirmsRemoving($removing, secrets: workspace.cardSecrets) { remove($0) }
 		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
 		.onChange(of: workspace.pendingCardID, initial: true) { _, card in
@@ -111,13 +113,16 @@ struct WalletScreen: View {
 	}
 
 	@ToolbarContentBuilder private var toolbar: some ToolbarContent {
-		if !wallet.usedUp.isEmpty {
+		if !wallet.usedUp.isEmpty || workspace.cardSecrets.hasPassword {
 			ToolbarItem(placement: .primaryAction) {
 				MoreMenu(identifier: "wallet.more") {
-					Toggle(WalletWords.showUsedUp, isOn: Binding(get: { wallet.showsUsedUp }, set: { shown in
-						Motion.perform(shown ? .settle : .leave) { wallet.showsUsedUp = shown }
-					}))
-					.accessibilityIdentifier("wallet.showUsedUp")
+					passwordItems
+					if !wallet.usedUp.isEmpty {
+						Toggle(WalletWords.showUsedUp, isOn: Binding(get: { wallet.showsUsedUp }, set: { shown in
+							Motion.perform(shown ? .settle : .leave) { wallet.showsUsedUp = shown }
+						}))
+						.accessibilityIdentifier("wallet.showUsedUp")
+					}
 				}
 			}
 		}
@@ -144,10 +149,28 @@ struct WalletScreen: View {
 			moveMoney: { moving = wallet.moveMoney($0) },
 			changeDesign: { form = .design($0) },
 			edit: { form = .edit($0) },
+			copy: { card, field in Task { await workspace.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
 			putAway: { putAway = $0 },
 			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } },
-			remove: { card in Task { if await wallet.remove(card) { toasts?.offerUndo(WalletWords.removed(card.name), in: workspace) } } }
+			remove: { card in
+				let secrets = workspace.cardSecrets
+				if secrets.has(.number, on: card.id) || secrets.has(.pin, on: card.id) { removing = card } else { remove(card) }
+			}
 		)
+	}
+
+	@ViewBuilder private var passwordItems: some View {
+		if workspace.cardSecrets.hasPassword {
+			Button(WalletWords.changePassword) { workspace.cardSecrets.changePassword() }
+				.disabled(wallet.isReadOnly)
+				.accessibilityIdentifier("wallet.changePassword")
+			LockCardDetails(secrets: workspace.cardSecrets)
+			if !wallet.usedUp.isEmpty { Divider() }
+		}
+	}
+
+	private func remove(_ card: WalletCard) {
+		Task { if await wallet.remove(card) { toasts?.offerUndo(WalletWords.removed(card.name), in: workspace) } }
 	}
 
 	private func putAway(_ card: WalletCard) {

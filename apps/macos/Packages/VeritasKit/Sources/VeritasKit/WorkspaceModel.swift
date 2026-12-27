@@ -2608,7 +2608,9 @@ public final class WorkspaceModel {
 			isSetupPending = localSettings.isSetupPending(for: kept)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			cards.clear()
+			cardSecrets.clear()
 			await cards.refresh(from: opened)
+			await cardSecrets.refresh()
 			await refreshTags(of: opened)
 			billReminder = nil
 			phase = .open

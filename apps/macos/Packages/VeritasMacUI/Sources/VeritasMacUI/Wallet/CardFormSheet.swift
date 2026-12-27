@@ -12,7 +12,9 @@ struct CardFormSheet: View {
 	@State private var accounts: AccountsModel
 	@State private var isAddingAccount = false
 	@State private var showsMore = false
+	@State private var erasing: CardDetailField?
 	@FocusState private var isNameFocused: Bool
+	@FocusState private var focusedDetail: CardDetailField?
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.identities) private var identities
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
@@ -59,8 +61,16 @@ struct CardFormSheet: View {
 		}
 		.tracksUnsavedEdits([
 			model.kind, model.name, model.look, model.counting, model.balance.text, model.source, model.paidFromID, model.fee.text, model.envelope,
-			model.followsPurchases, model.accountID, model.lastFour, model.nameOnCard, model.expiryKind, model.expiryDate
+			model.followsPurchases, model.number, model.pin, model.accountID, model.lastFour, model.nameOnCard, model.expiryKind, model.expiryDate
 		] as [AnyHashable], isReady: model.isLoaded)
+		.takeoverConfirm(
+			item: $erasing,
+			title: { WalletFormWords.eraseTitle(number: $0 == .number, pin: $0 == .pin) },
+			message: { _ in WalletFormWords.eraseMessage }
+		) { field in
+			ConfirmButton(WalletFormWords.erase, role: .destructive) { model[detail: field].erase() }
+				.accessibilityIdentifier("cardForm.erase.confirm")
+		}
 		.containerIdentifier("sheet.cardForm")
 	}
 
@@ -174,6 +184,10 @@ struct CardFormSheet: View {
 			if !model.isMakingCard { Divider() }
 			setAside
 			Divider()
+			detail(.number, WalletWords.number)
+			Divider()
+			detail(.pin, WalletWords.pin)
+			Divider()
 			expires
 		}
 	}
@@ -250,6 +264,41 @@ struct CardFormSheet: View {
 			if let change = model.envelopeChange {
 				RowCaption(change)
 					.accessibilityIdentifier("cardForm.envelopeChange")
+			}
+		}
+	}
+
+	/// Typed in the open so a typo is seen, and only dots once it's saved.
+	private func detail(_ field: CardDetailField, _ title: String) -> some View {
+		VStack(alignment: .leading, spacing: 0) {
+			LabeledRow(title) {
+				if model[detail: field].showsField {
+					self.field(title, text: Binding(get: { model[detail: field].text }, set: { model[detail: field].text = $0 }))
+						.monospacedDigit()
+						.autocorrectionDisabled()
+						.focused($focusedDetail, equals: field)
+						.accessibilityIdentifier("cardForm.\(field)")
+				} else {
+					HStack(spacing: Spacing.s2) {
+						PrivateDots(title: title)
+						HStack(spacing: 0) {
+							Button(WalletFormWords.replace) {
+								model[detail: field].replace()
+								Task { @MainActor in focusedDetail = field }
+							}
+							.accessibilityIdentifier("cardForm.\(field).replace")
+							Button(WalletFormWords.erase) { erasing = field }
+								.accessibilityIdentifier("cardForm.\(field).erase")
+						}
+						.buttonStyle(.ghost)
+						.controlSize(.small)
+					}
+				}
+			}
+			if let card = model.card, model.workspace.cardSecrets.isDamaged(field, on: card.id), !model[detail: field].showsField {
+				ProblemNote(text: WalletFormWords.detailDamaged)
+					.padding(.horizontal, Spacing.s4)
+					.padding(.bottom, Spacing.s2)
 			}
 		}
 	}

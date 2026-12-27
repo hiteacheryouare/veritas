@@ -37,6 +37,8 @@ public final class CardSecrets {
 	public struct Problem: Equatable, Sendable {
 		public let text: String
 		public let offersErase: Bool
+		/// It's about the password that opens them, not the new one being chosen.
+		public let isAboutCurrent: Bool
 	}
 
 	public private(set) var hasPassword = false
@@ -124,6 +126,9 @@ public final class CardSecrets {
 		shown[Key(cardID: cardID, field: field)] = text
 	}
 
+	/// Saving over a number or PIN that couldn't be read makes it one that can.
+	func mended(cardID: String) { damaged = damaged.filter { $0.cardID != cardID } }
+
 	public func hide(_ field: CardDetailField, on cardID: String) { shown[Key(cardID: cardID, field: field)] = nil }
 
 	/// Leaving a card takes its digits off the screen.
@@ -176,8 +181,10 @@ public final class CardSecrets {
 		open(.change)
 	}
 
-	/// The dialog was closed without a password.
-	public func close() { finish(false) }
+	/// The dialog was closed without a password. It waits for a password that's already being checked.
+	public func close() {
+		if !isWorking { finish(false) }
+	}
 
 	private func open(_ dialog: Dialog) {
 		problem = nil
@@ -231,7 +238,7 @@ public final class CardSecrets {
 	/// None of these is an undo step.
 	private func write(_ call: @escaping @Sendable (any BudgetSession) async throws -> Void) async -> Bool {
 		problem = nil
-		let failure = await workspace?.change(inline: { problem = Problem(text: $0, offersErase: false) }, wrote: { _ in false }) { session -> CardDetailsError? in
+		let failure = await workspace?.change(inline: { problem = Problem(text: $0, offersErase: false, isAboutCurrent: false) }, wrote: { _ in false }) { session -> CardDetailsError? in
 			do {
 				try await call(session)
 				return nil
@@ -243,7 +250,7 @@ public final class CardSecrets {
 		guard let failure else { return true }
 		await refresh()
 		if let words = failure.words {
-			problem = Problem(text: words, offersErase: failure.needsErasing)
+			problem = Problem(text: words, offersErase: failure.needsErasing, isAboutCurrent: failure == .WrongPassword || failure == .EmptyPassword || failure == .PasswordChanged)
 		} else if dialog == .enter, !hasPassword {
 			finish(false)
 		}

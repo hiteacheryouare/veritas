@@ -1373,7 +1373,7 @@ The menu, by kind. A line is a separator.
 
 - Copy items are left out when nothing is saved, not dimmed.
 - A credit card account always has one face (WAL-1.4), so its last one can't be removed. Closing the account takes it off the page.
-- Removing a face writes no money, so it has an undo toast and no confirm. A counted transit card with a saved number gets a `confirm`, because its number can't be undone back.
+- Removing a face writes no money, so it has an undo toast and no confirm. A counted transit card with a saved number or PIN gets a danger `confirm`, because Undo brings that back only until the budget closes.
 - A gift card with no rows has [Delete Card…] in place of [Put Away…] (GC-7.6).
 - In Used Up the menu is [Bring Back], Copy, [Edit Card…].
 

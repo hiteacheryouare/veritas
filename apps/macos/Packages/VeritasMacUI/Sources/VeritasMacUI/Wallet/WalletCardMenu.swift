@@ -9,6 +9,7 @@ struct WalletCardActions {
 	var moveMoney: (WalletCard) -> Void = { _ in }
 	var changeDesign: (WalletCard) -> Void = { _ in }
 	var edit: (WalletCard) -> Void = { _ in }
+	var copy: (WalletCard, CardDetailField) -> Void = { _, _ in }
 	var putAway: (WalletCard) -> Void = { _ in }
 	var bringBack: (WalletCard) -> Void = { _ in }
 	var remove: (WalletCard) -> Void = { _ in }
@@ -25,6 +26,7 @@ struct WalletCardMenu: View {
 			Button(WalletWords.bringBack) { actions.bringBack(card) }
 				.disabled(wallet.isReadOnly)
 				.accessibilityIdentifier("card.bringBack")
+			copyItems
 			editButton
 		} else {
 			if card.kind == .credit || card.kind == .debit {
@@ -34,6 +36,10 @@ struct WalletCardMenu: View {
 				Button("Move Money…") { actions.moveMoney(card) }
 					.disabled(wallet.isReadOnly)
 					.accessibilityIdentifier("card.moveMoney")
+				Divider()
+			}
+			if hasDetails {
+				copyItems
 				Divider()
 			}
 			Button(WalletWords.changeDesign) { actions.changeDesign(card) }
@@ -48,6 +54,20 @@ struct WalletCardMenu: View {
 				.disabled(!wallet.canMove(card, by: 1))
 				.accessibilityIdentifier("card.moveRight")
 			ending
+		}
+	}
+
+	private var secrets: CardSecrets { wallet.workspace.cardSecrets }
+	private var hasDetails: Bool { secrets.has(.number, on: card.id) || secrets.has(.pin, on: card.id) }
+
+	@ViewBuilder private var copyItems: some View {
+		if secrets.has(.number, on: card.id) {
+			Button(WalletFormWords.copyNumber) { actions.copy(card, .number) }
+				.accessibilityIdentifier("card.copyNumber")
+		}
+		if secrets.has(.pin, on: card.id) {
+			Button(WalletFormWords.copyPIN) { actions.copy(card, .pin) }
+				.accessibilityIdentifier("card.copyPIN")
 		}
 	}
 

@@ -1,0 +1,98 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+@testable import VeritasMacUI
+
+/// Saving, showing and copying a card's number in real dialogs on the real core. Every number is made up.
+@MainActor
+@Suite(.serialized)
+struct CardPasswordTests {
+	private static let password = "paper lantern owls"
+	private static let number = "6006000011112222"
+
+	@Test func savingTheFirstNumberSetsAPasswordOverTheFormAndThenSavesIt() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let secrets = workspace.cardSecrets
+			let form = CardFormModel(workspace: workspace, purpose: .add, kind: .gift) { _, _ in "coffee" }
+			await form.load()
+			form.name = "Corner Coffee"
+			form.number.text = Self.number
+			let window = TakeoverWindow {
+				PresentedOnce(size: .medium) { CardFormSheet(model: form) }
+					.asksForCardPassword(secrets)
+			}
+			defer { window.close() }
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.5)
+
+			await window.press(.return)
+			try #require(await window.until { secrets.dialog == .set }, "saving a number needs a password")
+			await window.settle(0.5)
+			await window.press(.escape)
+			#expect(await window.until { secrets.dialog == nil })
+			#expect(window.center.entries.count == 1 && form.number.text == Self.number, "closing it goes back to the form as it was")
+			await window.settle(0.5)
+
+			await window.press(.return)
+			try #require(await window.until { secrets.dialog == .set })
+			try await fill(window, "short", "short")
+			await window.press(.return)
+			#expect(await window.until { secrets.problem?.text == WalletFormWords.tooShort })
+			await window.settle(0.3)
+			try await window.type(Self.password)
+			#expect(try fields(in: window).first?.stringValue == Self.password, "the refused password was selected, so typing replaced it")
+			try await fill(window, Self.password, "paper lantern owl")
+			await window.press(.return)
+			#expect(secrets.dialog == .set && !secrets.isWorking, "two passwords that differ aren't tried")
+			try await fill(window, Self.password, Self.password)
+			await window.press(.return)
+
+			#expect(await window.until { !window.center.isActive }, "both dialogs go once the card is saved")
+			let card = try #require(workspace.cards.cards.first { $0.name == "Corner Coffee" })
+			#expect(secrets.has(.number, on: card.id) && !secrets.has(.pin, on: card.id))
+		}
+	}
+
+	@Test func aCopiedNumberIsMarkedPrivateAndGoesAfterItsTime() async throws {
+		let pasteboard = NSPasteboard.withUniqueName()
+		defer { pasteboard.releaseGlobally() }
+		let clipboard = PrivateClipboard(pasteboard: pasteboard, lifetime: .milliseconds(200))
+		clipboard.copy(Self.number)
+		#expect(pasteboard.string(forType: .string) == Self.number)
+		#expect(pasteboard.types?.contains(PrivateClipboard.concealed) == true)
+		try await Task.sleep(for: .milliseconds(800))
+		#expect(pasteboard.string(forType: .string) == nil)
+	}
+
+	@Test func somethingCopiedSinceStays() async throws {
+		let pasteboard = NSPasteboard.withUniqueName()
+		defer { pasteboard.releaseGlobally() }
+		let clipboard = PrivateClipboard(pasteboard: pasteboard, lifetime: .milliseconds(200))
+		clipboard.copy(Self.number)
+		pasteboard.clearContents()
+		pasteboard.setString("a shopping list", forType: .string)
+		try await Task.sleep(for: .milliseconds(800))
+		clipboard.clear()
+		#expect(pasteboard.string(forType: .string) == "a shopping list")
+	}
+
+	private func fields(in window: TakeoverWindow) throws -> [NSSecureTextField] {
+		func all(_ view: NSView) -> [NSSecureTextField] { (view as? NSSecureTextField).map { [$0] } ?? view.subviews.flatMap(all) }
+		let found = all(window.host).sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+		try #require(!found.isEmpty)
+		return found
+	}
+
+	private func fill(_ window: TakeoverWindow, _ texts: String...) async throws {
+		try #require(await window.until { (try? fields(in: window).count) == texts.count })
+		for (index, text) in texts.enumerated() {
+			let field = try fields(in: window)[index]
+			#expect(window.window.makeFirstResponder(field))
+			field.selectText(nil)
+			try await window.type(text)
+		}
+	}
+}

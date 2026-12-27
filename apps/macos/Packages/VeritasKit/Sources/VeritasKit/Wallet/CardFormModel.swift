@@ -38,7 +38,7 @@ public final class CardFormModel: Identifiable {
 	}
 
 	/// A number or PIN on the form. A saved one shows only that it's there until it's replaced or erased.
-	public struct Detail: Equatable, Sendable {
+	public struct Detail: Hashable, Sendable {
 		public let isSaved: Bool
 		public var text = ""
 		public private(set) var isReplacing = false
@@ -103,6 +103,10 @@ public final class CardFormModel: Identifiable {
 
 	public var number: Detail
 	public var pin: Detail
+	public subscript(detail field: CardDetailField) -> Detail {
+		get { field == .number ? number : pin }
+		set { if field == .number { number = newValue } else { pin = newValue } }
+	}
 
 	public var expiryKind: ExpiryKind
 	public var expiryDate: Date
@@ -529,6 +533,7 @@ public final class CardFormModel: Identifiable {
 			}
 			// They locked between the password and the save, so ask again.
 			if saved == false, needsPassword { continue }
+			if saved == true, case .edit(let card) = purpose { workspace.cardSecrets.mended(cardID: card.id) }
 			return saved ?? false
 		}
 	}

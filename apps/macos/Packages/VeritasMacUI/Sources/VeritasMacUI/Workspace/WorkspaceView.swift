@@ -42,6 +42,7 @@ struct WorkspaceView: View {
 		.takeover(isPresented: $model.isSettingsShown, size: .large) {
 			SettingsPopup(model: model)
 		}
+		.asksForCardPassword(model.cardSecrets)
 	}
 
 	@ViewBuilder private var palette: some View {
