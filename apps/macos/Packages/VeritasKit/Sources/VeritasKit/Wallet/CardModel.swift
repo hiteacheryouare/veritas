@@ -8,7 +8,7 @@ import VeritasCore
 public final class CardModel {
 	public struct EnvelopeLine: Equatable, Sendable {
 		public let before: String
-		/// The envelope's name, which opens it in the budget. `nil` when nothing is set aside, and the line opens Edit Card.
+		/// The envelope's name, which opens it in the budget. `nil` when purchases don't draw on one, and the line opens Edit Card.
 		public let envelope: (id: String, name: String)?
 
 		public static func == (a: EnvelopeLine, b: EnvelopeLine) -> Bool {
@@ -49,21 +49,21 @@ public final class CardModel {
 	/// The figure with its word, so a card that is short never reads as having money on it.
 	public var subtitle: String? {
 		guard let card, card.account != nil else { return nil }
-		let words = WalletCardWords(card, format: format)
+		let words = WalletCardWords(card, sharingWith: workspace.cards.names(sharingWith: card), format: format)
 		return [words.figure, words.figureWord].compactMap(\.self).joined(separator: " ")
 	}
 
-	/// `nil` when no envelope of the card's can follow anything.
-	public var followsPurchases: Bool? {
-		guard let card, card.putAway == nil, card.envelopeId != nil, card.envelopeWorks else { return nil }
+	public var followsPurchases: Bool {
+		guard let card, card.putAway == nil, card.envelopeId != nil, card.envelopeWorks else { return false }
 		return card.followsPurchases
 	}
 
 	public var envelopeLine: EnvelopeLine? {
 		guard let card, card.putAway == nil else { return nil }
-		guard let id = card.envelopeId else { return EnvelopeLine(before: WalletWords.noEnvelope, envelope: nil) }
+		guard let id = card.envelopeId else { return EnvelopeLine(before: WalletWords.noEnvelope(card.kind), envelope: nil) }
 		guard card.envelopeWorks else { return EnvelopeLine(before: WalletWords.envelopeHidden, envelope: nil) }
-		guard card.followsPurchases, let name = envelopes?[id] else { return nil }
+		guard card.followsPurchases else { return EnvelopeLine(before: WalletWords.followsNothing(card.kind), envelope: nil) }
+		guard let name = envelopes?[id] else { return nil }
 		return EnvelopeLine(before: WalletWords.takesBudgetFrom(name, card.kind).before, envelope: (id, name))
 	}
 

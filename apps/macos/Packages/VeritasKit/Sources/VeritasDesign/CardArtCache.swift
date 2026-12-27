@@ -71,9 +71,14 @@ public final class CardArtCache: Sendable {
 			pixelWidth = isMini ? pixels : (pixels + 31) / 32 * 32
 		}
 
-		/// The same card at another size.
-		func isSamePicture(as other: Key) -> Bool {
-			design == other.design && colorway == other.colorway && isDark == other.isDark && isMini == other.isMini
+		/// The same card at another size or in its other form.
+		func isSameCard(as other: Key) -> Bool {
+			design == other.design && colorway == other.colorway && isMini == other.isMini
+		}
+
+		/// This card at the one size that is drawn before a page asks for it.
+		var early: Key {
+			Key(design: design, colorway: colorway, isDark: isDark, width: CardArtCache.earlyWidth, scale: 1)
 		}
 
 		var pixelHeight: Int {
@@ -89,6 +94,9 @@ public final class CardArtCache: Sendable {
 	/// About seventy cards of a full window's width.
 	static let limit = 96 << 20
 
+	/// A tile's width in a common window on a 2x display, in pixels.
+	static let earlyWidth: CGFloat = 576
+
 	/// `NSCache` locks itself.
 	private nonisolated(unsafe) let pictures = NSCache<KeyObject, CGImage>()
 	private let drawings = Mutex<[Key: Drawing]>([:])
@@ -103,6 +111,19 @@ public final class CardArtCache: Sendable {
 	/// The picture if it is already drawn.
 	public func ready(_ key: Key) -> CGImage? {
 		pictures.object(forKey: KeyObject(key))
+	}
+
+	/// The picture, or the early one to show until this size is drawn.
+	public func nearest(_ key: Key) -> CGImage? {
+		ready(key) ?? (key.isMini ? nil : ready(key.early))
+	}
+
+	/// Draws cards one at a time before their page is opened, so it opens with its art.
+	func drawEarly(_ arts: [CardArt], isDark: Bool) async {
+		for case .design(let id, let colorway) in arts {
+			guard !Task.isCancelled else { return }
+			_ = await picture(Key(design: id, colorway: colorway, isDark: isDark, width: Self.earlyWidth, scale: 1))
+		}
 	}
 
 	/// The picture, drawn first when it isn't there. `nil` when the caller stopped waiting.

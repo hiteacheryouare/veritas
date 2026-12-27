@@ -1387,7 +1387,7 @@ Gift cards and tracked transit cards. The header is one card surface in place of
 │  │ ╭──── 256 ────╮  [Left on this card]          Number  ••••••••  Show Copy│  │ rows 32
 │  │ │             │  18.40              40 pt     PIN     ••••••••  Show Copy│  │
 │  │ │   the art   │  [Purchases take their        Expires           Aug 2028 │  │
-│  │ │             │   budget from Gift cards]     Budget follows          On │  │
+│  │ │             │   budget from Gift cards]                                │  │
 │  │ ╰─────────────╯                               ◀──────── 300 ───────────▶ │  │
 │  └──────────────────────────────────────────────────────────────────────────┘  │
 │  ┌──────────────────────────────────────────────────────────────────────────┐  │
@@ -1398,10 +1398,10 @@ Gift cards and tracked transit cards. The header is one card surface in place of
 ```
 
 - **Under 900 of content** the art is 200 and the rows go under the figure in the same column. At 927 × 560 the header is about 260 tall and three rows of the table show.
-- The art is a button: [Change Design…]. Pressing and holding it is the lamp, below. The envelope's name is an `accentLink` to it in the budget. [On] opens [Edit Card…] at that row.
-- With no card envelope the line under the figure says so and links to [Edit Card…].
+- The art is a button: [Change Design…]. Pressing and holding it is the lamp, below. The envelope's name is an `accentLink` to it in the budget. The Number, PIN and Expires column is drawn only when there is something in it, and its first line shares a baseline with the figure's label.
+- With no card envelope, or with [Budget follows purchases] off, the line under the figure says so and links to [Edit Card…].
 - **The caption under a row** says what the budget did (GC-2.2): from, to and how much, and when that is less than the row, that too. Nothing moved, no line. It is `text-secondary` and it isn't a control. A row and its budget move are one undo.
-- Cleared and uncleared are in Details under the figure. Details starts open for someone experienced.
+- Cleared, uncleared and [Budget follows purchases] when it is on are in Details under the figure. Details starts open for someone experienced.
 - **The main action** is the toolbar's primary: gift, [Record a Purchase…], with [Add Money…] beside it. Tracked transit, [Reload…], with [Update Balance…] beside it. The rest is in ⋯, which has the card's menu plus the register's own items. Reconcile isn't there: Update Balance does its job (GC-4.6).
 - **Date about to pass:** a `.warning` notice under the toolbar, a gift card's with Fred's words (GC-8.2). It says nothing about the law.
 - **A put-away card** opens the same page with [Bring Back] as the primary and an `.info` notice saying when it was put away.
@@ -1429,7 +1429,7 @@ Under the control: the card as it will look, 240 wide and live, with [Change Des
 
 | Credit, Debit | |
 |---|---|
-| Account | Credit: open credit card accounts, and any account that can be one. Debit: checking and savings. Neither lists gift or transit cards. The last item is [New Account…] |
+| Account | Credit: open credit card accounts, and any account that can be one. Debit: any account that can have one (WAL-1.3), an off-budget HSA included. An account that can't is listed too, disabled, with one line on why. The last item is [New Account…] |
 | Name | Starts as the account's |
 | Last four digits | Optional. Takes four digits and stops. A paste of more is refused with one line, and nothing of it is kept (WAL-6.1) |
 | Name on card, Expires | Optional |
@@ -1469,7 +1469,7 @@ One password for the whole budget. It locks numbers and PINs and nothing else, s
 | **Change**, `small` | The page's ⋯ | Current, new, again. One line: older backups keep the old password |
 | **Forgot**, `confirm`, danger | From Enter or Change | What is lost, with the number of cards. Balances and history stay. [Erase and Start Over] in `danger.fill`. Then Set |
 
-- No strength meter and no rules beyond not being empty. Passwords that don't match say so when the second field is left, not on every key.
+- No strength meter. A new password needs at least 8 characters (WAL-6.5b), and that is the only rule. Passwords that don't match say so when the second field is left, not on every key.
 - The system's AutoFill can save and fill it. The fields are marked as a password.
 - While the key is worked out, the button shows its spinner and the fields are disabled. The dialog doesn't change size.
 
@@ -1502,7 +1502,7 @@ Press and hold the art on a card's own page and you are holding the lamp over it
 
 ### The sidebar
 
-- Credit accounts stay in Credit, checking in Cash. One new group under Credit and above Investments holds open gift cards and tracked transit cards, with its subtotal. [Gift and transit cards]: it says exactly what is in it, and [Stored value] or [Prepaid] would need explaining. It shows once there is one.
+- Credit accounts stay in Credit, checking in Cash. One new group under Credit and above Investments holds open gift cards and tracked transit cards. No sidebar group shows a subtotal, and this one doesn't either. [Gift and transit cards]: it says exactly what is in it, and [Stored value] or [Prepaid] would need explaining. It shows once there is one.
 - Rows drag to reorder as accounts do. The order is the Wallet's, so the two agree. The context menu is the card's.
 - A credit account shows its card in the sidebar (`components.md`, Card in the sidebar).
 

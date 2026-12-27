@@ -12,23 +12,27 @@ public struct WalletCardWords: Equatable, Sendable {
 	public let name: String
 	public let caption: String?
 	public let captionWarns: Bool
+	/// A date about to pass, or passed, that another caption took the place of.
+	public let displacedDate: String?
 	/// `nil` for a transit card counted when it's loaded, which has no balance.
 	public let figure: String?
 	public let figureWord: String?
 	public let spoken: String
 
-	public init(_ card: WalletCard, format: MoneyFormat, today: String = WorkspaceModel.today()) {
-		let line = Self.caption(card, today: today)
+	/// `others` are the names of the other cards on this card's account.
+	public init(_ card: WalletCard, sharingWith others: [String], format: MoneyFormat, today: String = WorkspaceModel.today()) {
+		let line = Self.caption(card, sharingWith: others, today: today)
 		let date = card.putAway == nil ? Self.expiryLine(card, today: today)?.text : nil
 		name = card.name
 		caption = line?.text
 		captionWarns = line?.warns ?? false
+		displacedDate = date == line?.text ? nil : date
 		if let account = card.account {
 			(figure, figureWord) = Self.figure(card, account, format: format)
 		} else {
 			(figure, figureWord) = (nil, nil)
 		}
-		spoken = [card.name, WalletWords.kind(card.kind), [figure, figureWord].compactMap(\.self).joined(separator: " "), line?.spoken ?? line?.text, date == line?.text ? nil : date]
+		spoken = [card.name, WalletWords.kind(card.kind), [figure, figureWord].compactMap(\.self).joined(separator: " "), line?.spoken ?? line?.text, displacedDate]
 			.compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
 	}
 
@@ -49,14 +53,15 @@ public struct WalletCardWords: Equatable, Sendable {
 		var warns = false
 	}
 
-	private static func caption(_ card: WalletCard, today: String) -> Line? {
+	private static func caption(_ card: WalletCard, sharingWith others: [String], today: String) -> Line? {
 		if let putAway = card.putAway {
 			if putAway.withMoney { return Line(text: (card.account?.balance ?? 0) < 0 ? WalletWords.closedShort : WalletWords.closedWithMoney) }
 			return Line(text: putAway.on.map { WalletWords.usedUpOn(day($0, today: today)) } ?? WalletWords.closedInActual)
 		}
 		// What explains the figure, or having none, comes before the card's date (WAL-2.1).
-		if let account = card.account, account.shared, card.kind != .debit {
-			return Line(text: WalletWords.shares(account.name))
+		if card.kind == .credit, let other = others.first {
+			let names = others.count == 1 && other != card.name
+			return Line(text: names ? WalletWords.oneBalance(with: other) : WalletWords.oneBalance(withOthers: others.count))
 		}
 		if card.kind == .transit, card.account == nil { return Line(text: WalletWords.countedWhenLoaded) }
 		if let line = expiryLine(card, today: today) { return line }

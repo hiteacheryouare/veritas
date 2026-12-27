@@ -66,7 +66,8 @@ public enum WalletWords {
 	static let closedShort = "Closed while short"
 	static func runsOut(_ date: String) -> String { "Expires \(date)" }
 	static func datePassed(_ date: String) -> String { "Date passed \(date)" }
-	static func shares(_ account: String) -> String { "Shares \(account)" }
+	static func oneBalance(with card: String) -> String { "One balance with \(card)" }
+	static func oneBalance(withOthers count: Int) -> String { "One balance with \(count) other \(count == 1 ? "card" : "cards")" }
 	static func inAccount(_ account: String) -> String { "in \(account)" }
 	static func sharedInAccount(_ account: String) -> String { "shared in \(account)" }
 	static func lastFour(_ digits: String) -> String { "•••• \(digits)" }
@@ -106,7 +107,6 @@ public enum WalletWords {
 	public static let cleared = "Cleared"
 	public static let uncleared = "Uncleared"
 	public static let on = "On"
-	public static let off = "Off"
 	public static let recordPurchase = "Record a Purchase…"
 	public static let addMoney = "Add Money…"
 	public static let reload = "Reload…"
@@ -124,8 +124,13 @@ public enum WalletWords {
 
 	/// An envelope a row's budget came from that isn't in the budget any more.
 	static let goneEnvelope = "a deleted envelope"
-	static let noEnvelope = "Nothing is set aside for this card"
-	static let envelopeHidden = "Its envelope is hidden or archived, so nothing is set aside"
+	static func noEnvelope(_ kind: CardKind) -> String {
+		"Nothing is set aside, so \(kind == .transit ? "rides" : "purchases") use their own envelopes"
+	}
+	static func followsNothing(_ kind: CardKind) -> String {
+		"\(kind == .transit ? "Rides" : "Purchases") take budget from their own envelopes"
+	}
+	static let envelopeHidden = "Its envelope is hidden or archived, so new loads and purchases move no budget"
 
 	/// The line under the figure, broken around the envelope's name, which is a link.
 	public static func takesBudgetFrom(_ envelope: String, _ kind: CardKind) -> (before: String, link: String, after: String) {
@@ -141,5 +146,5 @@ public enum WalletWords {
 	// MARK: Empty register
 
 	public static let emptyRegisterTitle = "Nothing on this card yet"
-	public static let emptyRegisterMessage = "Add what's on the card, and then record what you buy with it."
+	public static let emptyRegisterMessage = "Add what's on it, then record what you buy."
 }

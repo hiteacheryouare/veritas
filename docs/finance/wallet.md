@@ -55,7 +55,7 @@ All figures come from the core, as of today, from the same balances the sidebar 
 | Credit | Its account's balance | Below 0: owed, as a positive amount. Above 0: credit. 0: nothing owed | Limit, available credit, statement balance, due date |
 | Debit | Its account's balance, signed as the sidebar shows it | The account's name | A balance of its own |
 
-- Faces on one account show the same figure and are marked as shared, naming the account.
+- Cards on one account show the same figure, and each says so. A credit card says it has one balance with the other card, by that card's name. With two or more others, or one with the same name as this card, it gives the number of other cards instead. A debit card's figure word names the account ("shared in Checking"). No line implies that each card has a balance, limit or debt of its own.
 - There is no meter because refunds, reloads and balance corrections leave no honest "started with" amount.
 - Details, when set: expiry date; last four digits and name on the card (credit, debit). A gift or transit card's number and PIN show only after the password. While locked, none of its digits show, and its balance does.
 

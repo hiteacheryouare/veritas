@@ -17,8 +17,8 @@ private func card(
 }
 
 struct WalletCardWordsTests {
-	private func words(_ card: WalletCard) -> WalletCardWords {
-		WalletCardWords(card, format: MoneyFormat(), today: "2026-06-15")
+	private func words(_ card: WalletCard, sharingWith others: [String] = []) -> WalletCardWords {
+		WalletCardWords(card, sharingWith: others, format: MoneyFormat(), today: "2026-06-15")
 	}
 
 	@Test func eachKindShowsItsFigureTheWayAPersonReadsIt() {
@@ -56,15 +56,24 @@ struct WalletCardWordsTests {
 	}
 
 	@Test func whatExplainsTheFigureComesBeforeADateAboutToPass() {
-		let shared = words(card("a", .credit, balance: -900, account: "Household Card", shared: true, expiry: "2026-07", state: .soon))
-		#expect(shared.caption == WalletWords.shares("Household Card") && !shared.captionWarns)
+		let shared = words(card("a", .credit, balance: -900, account: "Household Card", shared: true, expiry: "2026-07", state: .soon), sharingWith: ["Second Card"])
+		#expect(shared.caption == WalletWords.oneBalance(with: "Second Card") && !shared.captionWarns)
 		#expect(words(card("a", .transit, balance: nil, expiry: "2026-07", state: .soon)).caption == WalletWords.countedWhenLoaded)
+	}
+
+	@Test func aSharedCreditCardNeverSeemsToShareWithItself() {
+		let harbor = card("a", .credit, name: "Harbor Card", balance: -900, account: "Harbor Card", shared: true)
+		#expect(words(harbor, sharingWith: ["Second Card"]).caption == "One balance with Second Card")
+		#expect(words(harbor, sharingWith: ["Harbor Card"]).caption == "One balance with 1 other card")
+		#expect(words(harbor, sharingWith: ["Second Card", "Harbor Card"]).caption == "One balance with 2 other cards")
+		let debit = words(card("b", .debit, balance: 900, account: "Checking", shared: true, lastFour: "0077"), sharingWith: ["Second Card"])
+		#expect(debit.caption == WalletWords.lastFour("0077") && debit.figureWord == WalletWords.sharedInAccount("Checking"))
 	}
 
 	@Test func aDateTheFaceHasNoRoomForIsStillSpokenAndSpokenOnce() {
 		let date = WalletWords.runsOut("Jul 2026")
-		let shared = words(card("a", .credit, balance: -900, account: "Household Card", shared: true, expiry: "2026-07", state: .soon))
-		#expect(shared.spoken.contains(WalletWords.shares("Household Card")) && shared.spoken.hasSuffix(date))
+		let shared = words(card("a", .credit, balance: -900, account: "Household Card", shared: true, expiry: "2026-07", state: .soon), sharingWith: ["Second Card"])
+		#expect(shared.spoken.contains(WalletWords.oneBalance(with: "Second Card")) && shared.spoken.hasSuffix(date))
 		#expect(words(card("a", .transit, balance: nil, expiry: "2026-07", state: .soon)).spoken.hasSuffix(date))
 		#expect(words(card("a", .gift, expiry: "2026-07", state: .soon)).spoken.components(separatedBy: date).count == 2)
 		let away = words(card("a", .gift, expiry: "2026-07", state: .soon, putAway: CardPutAway(on: "2026-05-02", withMoney: false)))

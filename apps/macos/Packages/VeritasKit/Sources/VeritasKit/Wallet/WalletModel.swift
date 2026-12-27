@@ -39,9 +39,11 @@ public final class WalletModel {
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 	public var isEmpty: Bool { page?.cards.isEmpty == true }
 
-	public var sections: [WalletSection] {
-		let open = page?.cards.filter { $0.putAway == nil } ?? []
-		return Self.sectionOrder.compactMap { kind in
+	public var sections: [WalletSection] { page.map(Self.sections) ?? [] }
+
+	public static func sections(of page: WalletPage) -> [WalletSection] {
+		let open = page.cards.filter { $0.putAway == nil }
+		return sectionOrder.compactMap { kind in
 			let cards = open.filter { $0.kind == kind }
 			return cards.isEmpty ? nil : WalletSection(kind: kind, cards: cards)
 		}
@@ -63,7 +65,7 @@ public final class WalletModel {
 	}
 
 	public func words(_ card: WalletCard) -> WalletCardWords {
-		WalletCardWords(card, format: format)
+		WalletCardWords(card, sharingWith: workspace.cards.names(sharingWith: card), format: format)
 	}
 
 	public var selectedCard: WalletCard? { selection.flatMap { workspace.cards.card($0) } }

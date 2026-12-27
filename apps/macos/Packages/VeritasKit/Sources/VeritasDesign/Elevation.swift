@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A drop shadow from design/tokens.css (`shadow-card`, `shadow-dialog`).
+/// A drop shadow from design/tokens.css (`shadow-card`, `shadow-card-raised`, `shadow-dialog`).
 /// Reduce Transparency drops it and leaves the hairline.
 public struct Shadow: Sendable {
 	public let color: ColorToken

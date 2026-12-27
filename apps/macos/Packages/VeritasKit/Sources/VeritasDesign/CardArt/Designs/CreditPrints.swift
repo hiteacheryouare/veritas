@@ -97,7 +97,7 @@ enum CreditPrintCards {
 	}
 
 	/// Sheets of fine lines folding over one another, like rock laid down and bent. Something is still in there.
-	static let sediment = CardDesign("sediment", "Deep time", .credit, focus: (330, 170, 2.6), [
+	static let sediment = CardDesign("sediment", "Deep time", .credit, focus: (330, 170, 2.8), [
 		CardColorway("Basalt", ground: 0x171a21, shade: 0x2c313d, line: 0x737c8d, ink: 0x05060a, light: 0xf1f3f7, main: 0xb7bfcc, second: 0x7d8798, third: 0xd9b27c, glow: 0xffd98a, spark: 0x8af0ff),
 		CardColorway("Sandstone", ground: 0x7a3a22, shade: 0x8e4a2e, line: 0xc98a62, ink: 0x32140a, light: 0xffe9d2, main: 0xf0bd92, second: 0xd98f62, third: 0xffd9a0, glow: 0xffe0a0, spark: 0x9dffe0),
 		CardColorway("Blue schist", ground: 0x15304a, shade: 0x1d3f5f, line: 0x5f8fb8, ink: 0x07131f, light: 0xeaf6ff, main: 0xa9cdea, second: 0x6d9dc4, third: 0xd8e9a8, glow: 0xb9f4ff, spark: 0xffc98a)

@@ -16,6 +16,7 @@ struct WalletScreenshotTests {
 		.appending(path: "../../../../../../target/screenshots/wallet")
 		.standardizedFileURL
 	private static let sizes = [("small", WorkspaceWindow.minimumSize), ("large", CGSize(width: 1440, height: 900))]
+	private static let allSizes = sizes + [("medium", CGSize(width: 1280, height: 800))]
 	private static let diningOut = "fffcd498-80e7-4984-b378-87cee6b5625c"
 	private static let checking = "0a1c000f-c328-42b8-8966-a4be59a2504b"
 	private static let long = "The Corner Coffee and Pastry Company of Upper Harbor Street"
@@ -41,7 +42,7 @@ struct WalletScreenshotTests {
 			try await add(.storedValue(kind: .transit, name: "Metro Card", load: load(2_360), envelope: .none, followsPurchases: false), design: "crossing", in: workspace)
 			try await add(.counted(name: "Ferry Pass", envelope: .existing(categoryId: Self.diningOut)), design: "harbor", expiry: Self.month(1), in: workspace)
 
-			try await shoot(.screen(.wallet), named: "wallet-full", in: workspace)
+			try await shoot(.screen(.wallet), named: "wallet-full", sizes: Self.allSizes, in: workspace)
 			try sidebar(named: "sidebar-full", in: workspace)
 			let wallet = WalletModel(workspace: workspace)
 			wallet.showsUsedUp = true
@@ -49,8 +50,18 @@ struct WalletScreenshotTests {
 			for width in [674.0, 1188] {
 				try drawAlone(WalletScreen(workspace: workspace, wallet: wallet).frame(width: width, height: width < 700 ? 1_600 : 1_300), named: "wallet-whole-page-\(Int(width))")
 			}
+			let before = AccentSelection.shared.choice
+			defer { AccentSelection.shared.choice = before }
+			for (accent, name) in [(RGBA(0x0b4f4a), "dark-accent"), (RGBA(0xfff3a0), "light-accent")] {
+				AccentSelection.shared.choice = .custom(accent)
+				try drawAlone(WalletScreen(workspace: workspace, wallet: wallet).frame(width: 1188, height: 1_300), named: "wallet-\(name)")
+			}
+			AccentSelection.shared.choice = before
 			let account = try #require(workspace.cards.card(coffee)?.account?.id)
-			try await shoot(.account(id: account), named: "card-full", in: workspace)
+			try await shoot(.account(id: account), named: "card-full", sizes: Self.allSizes, in: workspace)
+			try await shoot(.account(id: account), named: "card-details-open", level: .experienced, in: workspace)
+			let metro = try #require(workspace.cards.cards.first { $0.name == "Metro Card" }?.account?.id)
+			try await shoot(.account(id: metro), named: "card-transit", in: workspace)
 			let books = try #require(workspace.cards.cards.first { $0.name == "Harbor Books" }?.account?.id)
 			try await shoot(.account(id: books), named: "card-near-its-date", in: workspace)
 			let away = try #require(workspace.cards.card(spent)?.account?.id)
@@ -188,7 +199,7 @@ struct WalletScreenshotTests {
 
 	private static let appearances = [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")]
 
-	private func shoot(_ destination: Destination, named name: String, in workspace: WorkspaceModel) async throws {
+	private func shoot(_ destination: Destination, named name: String, sizes: [(String, CGSize)] = sizes, level: ExperienceLevel = .default, in workspace: WorkspaceModel) async throws {
 		_ = NSApplication.shared
 		workspace.go(to: destination)
 		workspace.dismissBillReminder()
@@ -196,7 +207,7 @@ struct WalletScreenshotTests {
 		let suite = "veritas-wallet-shot-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
-		for (sizeName, size) in Self.sizes {
+		for (sizeName, size) in sizes {
 			for (appearance, suffix) in Self.appearances {
 				let window = FixedSizeWindow(
 					contentRect: NSRect(origin: .zero, size: size),
@@ -211,6 +222,7 @@ struct WalletScreenshotTests {
 				let hosting = NSHostingController(rootView: WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults))
 					.frame(minWidth: WorkspaceWindow.minimumSize.width, minHeight: WorkspaceWindow.minimumSize.height)
 					.tint(Color.accentFill)
+					.environment(\.experienceLevel, level)
 					.environment(\.rendersOffscreen, true))
 				hosting.sizingOptions = [.minSize]
 				window.contentViewController = hosting

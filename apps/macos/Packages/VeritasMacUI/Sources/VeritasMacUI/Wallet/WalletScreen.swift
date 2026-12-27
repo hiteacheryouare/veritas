@@ -8,12 +8,20 @@ import VeritasKit
 struct WalletScreen: View {
 	static let cardMinimum: CGFloat = 240
 
+	/// The first cards on the page, or an empty one's fan. Twelve fill a large window.
+	static func firstCards(in shelf: CardShelf) -> [CardArt] {
+		guard let page = shelf.page else { return [] }
+		guard !page.cards.isEmpty else { return WalletEmpty.fan.map { .design(id: $0.design, colorway: 0) } }
+		return WalletModel.sections(of: page).flatMap(\.cards).prefix(12).map { CardArt($0, in: shelf) }
+	}
+
 	@Bindable var workspace: WorkspaceModel
 	@State private var wallet: WalletModel
 	@State private var width: CGFloat = 0
 	@State private var putAway: WalletCard?
 	@State private var editing: TransactionEditorModel?
 	@State private var moving: MoveMoneyModel?
+	@State private var menuRequests = 0
 	@FocusState private var hasKeyFocus: Bool
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -47,9 +55,13 @@ struct WalletScreen: View {
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], action: arrow)
-		.onKeyPress(.return) {
+		.onKeyPress(keys: [.return]) { press in
 			guard let card = wallet.selectedCard else { return .ignored }
-			open(card)
+			switch press.modifiers.intersection(BudgetKeys.chordKeys) {
+			case []: open(card)
+			case .control: menuRequests += 1
+			default: return .ignored
+			}
 			return .handled
 		}
 		.toolbar { toolbar }
@@ -79,14 +91,14 @@ struct WalletScreen: View {
 		ForEach(wallet.sections) { section in
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				SectionTitle(section.title)
-				WalletGrid(cards: section.cards, wallet: wallet, cells: cells, actions: actions, open: open)
+				WalletGrid(cards: section.cards, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, actions: actions, open: open)
 			}
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 			.containerIdentifier("wallet.\(section.kind)")
 		}
 		if !wallet.usedUp.isEmpty {
 			CollapsedLane(title: WalletWords.usedUp, count: wallet.usedUp.count, identifier: "wallet.usedUp", isShown: $wallet.showsUsedUp) {
-				WalletGrid(cards: wallet.usedUp, wallet: wallet, cells: cells, actions: actions, open: open)
+				WalletGrid(cards: wallet.usedUp, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, actions: actions, open: open)
 			}
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 		}
@@ -145,6 +157,8 @@ private struct WalletGrid: View {
 	let cards: [WalletCard]
 	let wallet: WalletModel
 	let cells: CardReorder.Cells
+	let hasKeyFocus: Bool
+	let menuRequests: Int
 	let actions: WalletCardActions
 	let open: (WalletCard) -> Void
 	@State private var reorder: CardReorder?
@@ -158,7 +172,7 @@ private struct WalletGrid: View {
 			ForEach(cards) { card in
 				let isDragged = current?.id == card.id
 				WalletCardTile(
-					card: card, words: wallet.words(card), art: CardArt(card, in: wallet.workspace.cards), isSelected: wallet.selection == card.id, isDragged: isDragged,
+					card: card, words: wallet.words(card), art: CardArt(card, in: wallet.workspace.cards), isSelected: wallet.selection == card.id, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, isDragged: isDragged,
 					open: { open(card) }, drag: { drag(card, $0, ended: $1) }
 				) {
 					WalletCardMenu(card: card, wallet: wallet, actions: actions)
@@ -193,8 +207,8 @@ private struct WalletGrid: View {
 }
 
 /// Three cards from the picker, fanned by hand, so the first thing someone sees is what they can have.
-private struct WalletEmpty: View {
-	private static let fan: [(design: String, angle: Double)] = [("tortoise", -13), ("coffee", 0), ("harbor", 13)]
+struct WalletEmpty: View {
+	static let fan: [(design: String, angle: Double)] = [("tortoise", -13), ("coffee", 0), ("harbor", 13)]
 	private static let cardWidth: CGFloat = 232
 
 	var body: some View {
@@ -203,7 +217,7 @@ private struct WalletEmpty: View {
 				ForEach(Self.fan, id: \.design) { card in
 					CardFace(.design(id: card.design, colorway: 0), strip: .art)
 						.frame(width: Self.cardWidth)
-						.rotationEffect(.degrees(card.angle), anchor: UnitPoint(x: 0.5, y: 1.6))
+						.rotationEffect(.degrees(card.angle), anchor: UnitPoint(x: 0.5, y: 1.4))
 				}
 			}
 			.padding(.bottom, Spacing.s6)

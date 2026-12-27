@@ -33,10 +33,49 @@ struct CardArtTests {
 		#expect(CardArtCache.Key(design: "coffee", colorway: 99, isDark: true, width: 240, scale: 2) == CardArtCache.Key(design: "coffee", colorway: last, isDark: true, width: 240, scale: 2))
 	}
 
+	/// A thumbnail that is one flat block says nothing about its card, as Rosette's was when its lines
+	/// were too fine to draw there (design/card-art.md, rule 6).
+	@Test(arguments: [false, true]) func everyThumbnailShowsSomething(isDark: Bool) throws {
+		for design in CardDesigns.all {
+			for colorway in design.colorways.indices {
+				let mini = try #require(CardArtCache.image(CardArtCache.Key(design: design.id, colorway: colorway, isDark: isDark, width: Size.cardMini, scale: 2, isMini: true)))
+				let spread = try Self.tonalSpread(mini)
+				#expect(spread >= 12, "\(design.id) \(colorway) \(isDark ? "dark" : "light") has a spread of \(spread)")
+			}
+		}
+	}
+
+	/// The standard deviation of the picture's luminance, from 0 to 255.
+	private static func tonalSpread(_ image: CGImage) throws -> Double {
+		var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+		let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+		try pixels.withUnsafeMutableBytes { bytes in
+			let context = try #require(CGContext(
+				data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+				space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+			))
+			context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+		}
+		let light = stride(from: 0, to: pixels.count, by: 4).map { 0.2126 * Double(pixels[$0]) + 0.7152 * Double(pixels[$0 + 1]) + 0.0722 * Double(pixels[$0 + 2]) }
+		let mean = light.reduce(0, +) / Double(light.count)
+		return (light.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(light.count)).squareRoot()
+	}
+
 	@Test func aSmallWindowResizeKeepsThePicture() {
 		func key(_ width: CGFloat) -> CardArtCache.Key { CardArtCache.Key(design: "coffee", colorway: 0, isDark: false, width: width, scale: 2) }
 		#expect(key(305) == key(320))
 		#expect(key(320) != key(321))
+	}
+
+	@Test func aCardDrawnEarlyStandsInAtAnySizeUntilItsOwnIsDrawn() async throws {
+		let cache = CardArtCache()
+		func key(_ width: CGFloat, isDark: Bool = false) -> CardArtCache.Key { CardArtCache.Key(design: "coffee", colorway: 0, isDark: isDark, width: width, scale: 2) }
+		await cache.drawEarly([.design(id: "coffee", colorway: 0)], isDark: false)
+		let early = try #require(cache.nearest(key(240)))
+		#expect(cache.nearest(key(410)) === early)
+		#expect(cache.nearest(key(240, isDark: true)) == nil)
+		let own = try #require(await cache.picture(key(240)))
+		#expect(cache.nearest(key(240)) === own && own.width == 480)
 	}
 
 	@Test func eachCardIsDrawnOnceHoweverManyAskForIt() async throws {

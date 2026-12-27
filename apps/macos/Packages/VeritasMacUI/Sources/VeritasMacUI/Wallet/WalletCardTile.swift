@@ -10,6 +10,8 @@ struct WalletCardTile<MenuContent: View>: View {
 	let words: WalletCardWords
 	let art: CardArt
 	let isSelected: Bool
+	let hasKeyFocus: Bool
+	let menuRequests: Int
 	let isDragged: Bool
 	let open: () -> Void
 	let drag: (CGSize, _ ended: Bool) -> Void
@@ -17,6 +19,9 @@ struct WalletCardTile<MenuContent: View>: View {
 	@State private var isHovering = false
 	@State private var isDragging = false
 	@GestureState private var isPressed = false
+
+	/// The ring's width, and its gap from the card.
+	private static var ring: CGFloat { 2 }
 
 	/// Under this a press is still a click.
 	private static var dragStart: CGFloat { 6 }
@@ -27,20 +32,21 @@ struct WalletCardTile<MenuContent: View>: View {
 		CardFace(art, strip: .shown(words.strip), isPutAway: card.putAway != nil, isRaised: isRaised)
 			.overlay(alignment: .topTrailing) {
 				if isHovering, !isDragged {
-					moreButton.motionTransition(.fade)
+					moreButton.motionTransition(.instant)
 				}
 			}
 			.overlay {
-				if isSelected {
+				if isSelected, hasKeyFocus {
 					CardOutline()
-						.inset(by: -Spacing.s1)
-						.stroke(Color.focusRing, lineWidth: 2)
+						.inset(by: -(Self.ring * 1.5))
+						.stroke(Color.focusRing, lineWidth: Self.ring)
 				}
 			}
 			.offset(y: isRaised ? -2 : 0)
 			.motion(.settle, value: isRaised)
 			.motion(.press, value: isPressed)
-			.motion(.fast, value: isSelected)
+			.motion(.fast, value: isSelected && hasKeyFocus)
+			.background { if isSelected { KeyboardMenu(requests: menuRequests) { menu } } }
 			.contentShape(CardOutline())
 			.gesture(press)
 			.onChange(of: isPressed) { _, pressed in
@@ -98,8 +104,37 @@ struct WalletCardTile<MenuContent: View>: View {
 	}
 }
 
+/// Opens a menu at its view when someone asks for it from the keyboard, which SwiftUI's own menus can't do.
+private struct KeyboardMenu<MenuContent: View>: NSViewRepresentable {
+	let requests: Int
+	@ViewBuilder let menu: MenuContent
+
+	final class Coordinator {
+		var answered: Int
+
+		init(answered: Int) {
+			self.answered = answered
+		}
+	}
+
+	func makeCoordinator() -> Coordinator { Coordinator(answered: requests) }
+
+	func makeNSView(context: Context) -> NSView { NSView() }
+
+	func updateNSView(_ view: NSView, context: Context) {
+		guard requests != context.coordinator.answered else { return }
+		context.coordinator.answered = requests
+		let menu = NSHostingMenu(rootView: menu)
+		// A menu tracks until it closes, so it can't open inside a view update.
+		Task { @MainActor in
+			guard view.window != nil else { return }
+			menu.popUp(positioning: nil, at: NSPoint(x: Spacing.s4, y: view.isFlipped ? view.bounds.maxY : view.bounds.minY), in: view)
+		}
+	}
+}
+
 extension WalletCardWords {
 	var strip: CardStrip {
-		CardStrip(name: name, caption: caption, captionWarns: captionWarns, figure: figure, figureWord: figureWord)
+		CardStrip(name: name, caption: caption, captionWarns: captionWarns, figure: figure, figureWord: figureWord, displacedDate: displacedDate)
 	}
 }

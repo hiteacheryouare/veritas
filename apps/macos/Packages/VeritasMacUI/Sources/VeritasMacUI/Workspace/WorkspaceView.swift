@@ -18,6 +18,7 @@ struct WorkspaceView: View {
 			detailColumn
 		}
 		.disabled(model.isPageCovered)
+		.drawsCardsEarly(WalletScreen.firstCards(in: model.cards))
 		.toolbar(model.wrappedStoryYear == nil && model.trouble == nil && model.conflict == nil ? .automatic : .hidden, for: .windowToolbar)
 		.environment(\.focusRequest, model.focusRequest)
 		.onChange(of: takeovers?.isActive) { _, active in

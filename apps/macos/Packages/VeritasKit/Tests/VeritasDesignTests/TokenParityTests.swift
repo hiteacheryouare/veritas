@@ -46,7 +46,7 @@ struct TokenParityTests {
 
 	static let otherMirrored: Set<String> = Set(motions.keys).union([
 		"delay-page", "duration-stage", "duration-highlight", "duration-confetti", "easing-standard", "easing-exit", "easing-overlay", "line-tight", "line-body",
-		"duration-fireworks", "duration-leaves", "period-snowfall-far", "period-snowfall-mid", "period-snowfall-near", "duration-snow-settle", "duration-goal-reached", "delay-loading-line", "period-loading-line", "shadow-card", "shadow-dialog"
+		"duration-fireworks", "duration-leaves", "period-snowfall-far", "period-snowfall-mid", "period-snowfall-near", "duration-snow-settle", "duration-goal-reached", "delay-loading-line", "period-loading-line", "shadow-card", "shadow-card-raised", "shadow-dialog"
 	])
 
 	let css: String

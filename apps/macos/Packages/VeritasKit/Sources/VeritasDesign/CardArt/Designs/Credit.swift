@@ -321,7 +321,7 @@ enum CreditCards {
 	}
 
 	/// A plain white card with one feather on it.
-	static let feather = CardDesign("feather", "Featherweight", .credit, focus: (450, 180, 1.7), [
+	static let feather = CardDesign("feather", "Featherweight", .credit, focus: (450, 180, 1.9), [
 		CardColorway("White", ground: 0xf4f4f2, shade: 0xe8e8e5, line: 0xbfc1c2, ink: 0x33373b, light: 0xffffff, main: 0x6f7a83, second: 0xd9dcdd, third: 0xe1734f, glow: 0x7df0ff, spark: 0xff8fc8),
 		CardColorway("Jay", ground: 0xeef3f6, shade: 0xdfe8ed, line: 0xafc3cf, ink: 0x182a44, light: 0xffffff, main: 0x2c6fb2, second: 0xbcd8ea, third: 0x163a6b, glow: 0x7dd8ff, spark: 0xfff08a),
 		CardColorway("Flamingo", ground: 0xf9efec, shade: 0xf3e0db, line: 0xdcb8b0, ink: 0x4a1f2c, light: 0xffffff, main: 0xe0697a, second: 0xf6c6c0, third: 0xb23a56, glow: 0xff9ab8, spark: 0x9dffe0)

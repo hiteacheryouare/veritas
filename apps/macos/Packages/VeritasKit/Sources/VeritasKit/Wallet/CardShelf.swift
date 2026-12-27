@@ -51,6 +51,12 @@ public final class CardShelf {
 		card(forAccount: id) ?? cards.first { $0.account?.id == id && $0.kind == .credit }
 	}
 
+	/// The other cards on this card's account, which show the same balance.
+	func names(sharingWith card: WalletCard) -> [String] {
+		guard let account = card.account else { return [] }
+		return cards.filter { $0.id != card.id && $0.account?.id == account.id }.map(\.name)
+	}
+
 	func refresh(from session: any BudgetSession, today: String = WorkspaceModel.today()) async {
 		generation += 1
 		let generation = generation

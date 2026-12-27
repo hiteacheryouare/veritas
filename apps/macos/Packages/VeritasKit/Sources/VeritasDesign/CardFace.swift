@@ -9,13 +9,16 @@ public struct CardStrip: Equatable, Sendable {
 	public let figure: String?
 	/// The word under the figure, "left" or "owed".
 	public let figureWord: String?
+	/// What the pointer finds: the whole name, and a date the caption has no room for.
+	public let help: String
 
-	public init(name: String, caption: String? = nil, captionWarns: Bool = false, figure: String? = nil, figureWord: String? = nil) {
+	public init(name: String, caption: String? = nil, captionWarns: Bool = false, figure: String? = nil, figureWord: String? = nil, displacedDate: String? = nil) {
 		self.name = name
 		self.caption = caption
 		self.captionWarns = captionWarns
 		self.figure = figure
 		self.figureWord = figureWord
+		help = [name, displacedDate].compactMap(\.self).joined(separator: "\n")
 	}
 }
 
@@ -113,15 +116,13 @@ private struct CardStripView: View {
 					.lineLimit(1)
 					.truncationMode(.tail)
 					.frame(maxWidth: .infinity, alignment: .leading)
-				if let figure = words.figure {
-					Text(figure)
-						.font(.figures(.title, weight: .semibold))
-						.foregroundStyle(text)
-						.valueChange(figure)
-						.lineLimit(1)
-						.fixedSize()
-						.layoutPriority(1)
-				}
+				Text(words.figure ?? " ")
+					.font(.figures(.title, weight: .semibold))
+					.foregroundStyle(text)
+					.valueChange(words.figure ?? "")
+					.lineLimit(1)
+					.fixedSize()
+					.layoutPriority(1)
 			}
 			// Its own row, so a long figure never cuts the date off.
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
@@ -139,7 +140,7 @@ private struct CardStripView: View {
 		.padding(.horizontal, 14)
 		.padding(.bottom, 7)
 		.frame(height: Size.cardStrip, alignment: .bottom)
-		.help(words.name)
+		.help(words.help)
 	}
 
 	private var caption: some View {
@@ -185,12 +186,12 @@ public struct CardArtView: View {
 		return CardArtCache.Key(design: id, colorway: colorway, isDark: isDark, width: width, scale: scale, isMini: isMini)
 	}
 
-	/// The size asked for, or the last one drawn while a resized window's is on its way.
+	/// The size and form asked for, or the closest one already drawn while that is on its way.
 	private var image: CGImage? {
 		if case .picture(_, let picture) = art { return picture.image }
 		guard let key else { return nil }
-		if let ready = rendersOffscreen ? CardArtCache.image(key) : CardArtCache.shared.ready(key) { return ready }
-		return drawn.flatMap { $0.key.isSamePicture(as: key) ? $0.image : nil }
+		if let ready = rendersOffscreen ? CardArtCache.image(key) : CardArtCache.shared.nearest(key) { return ready }
+		return drawn.flatMap { $0.key.isSameCard(as: key) ? $0.image : nil }
 	}
 
 	public var body: some View {
@@ -210,6 +211,32 @@ public struct CardArtView: View {
 				drawn = Drawn(key: key, image: image)
 			}
 			.accessibilityHidden(true)
+	}
+}
+
+extension View {
+	/// Has these cards drawn by the time a page shows them.
+	public func drawsCardsEarly(_ arts: [CardArt]) -> some View {
+		modifier(EarlyCards(arts: arts))
+	}
+}
+
+private struct EarlyCards: ViewModifier {
+	let arts: [CardArt]
+	@Environment(\.colorScheme) private var scheme
+	@Environment(\.rendersOffscreen) private var rendersOffscreen
+
+	private struct Request: Equatable {
+		let arts: [CardArt]
+		let isDark: Bool
+	}
+
+	func body(content: Content) -> some View {
+		let request = Request(arts: arts, isDark: scheme == .dark)
+		content.task(id: request) {
+			guard !rendersOffscreen else { return }
+			await CardArtCache.shared.drawEarly(request.arts, isDark: request.isDark)
+		}
 	}
 }
 

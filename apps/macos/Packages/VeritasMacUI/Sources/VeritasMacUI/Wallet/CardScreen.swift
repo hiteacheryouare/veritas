@@ -52,6 +52,8 @@ struct CardScreen: View {
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s4)
 			.padding(.bottom, Spacing.s3)
+			// A short window takes its height from the rows, never from the figure.
+			.fixedSize(horizontal: false, vertical: true)
 			RegisterTable(model: register, notes: notes, caption: { card.setAside($0) }) { open($0) } delete: { rows in
 				Task {
 					deletingPayments = await register.paymentsDeleted(with: rows)
@@ -183,6 +185,7 @@ private struct CardHeader: View {
 	@State private var width: CGFloat = 0
 
 	private var isNarrow: Bool { width < Self.narrow }
+	private var hasRows: Bool { model.expiry != nil }
 
 	var body: some View {
 		HStack(alignment: .top, spacing: Spacing.s5) {
@@ -191,16 +194,24 @@ private struct CardHeader: View {
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				figure
-				if isNarrow { rows }
+				if isNarrow, hasRows { rows }
 				Details(.card, identifier: "card.details") {
 					HStack(spacing: Spacing.s5) {
 						LabeledFigure(title: WalletWords.cleared, value: amount(account?.cleared))
 						LabeledFigure(title: WalletWords.uncleared, value: amount(account?.uncleared))
 					}
+					if model.followsPurchases {
+						row(WalletWords.budgetFollows, WalletWords.on, id: "card.follows")
+							.frame(maxWidth: Self.rowsWidth)
+					}
 				}
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
-			if !isNarrow { rows.frame(width: Self.rowsWidth) }
+			if !isNarrow, hasRows {
+				rows
+					.frame(width: Self.rowsWidth)
+					.padding(.top, -Spacing.s2)
+			}
 		}
 		.padding(Spacing.s4)
 		.frame(maxWidth: .infinity, alignment: .leading)
@@ -238,7 +249,7 @@ private struct CardHeader: View {
 					}
 				}
 				.font(.text(.body))
-				.lineLimit(1)
+				.lineLimit(line.envelope == nil ? 2 : 1)
 				.accessibilityElement(children: .contain)
 			}
 		}
@@ -247,9 +258,6 @@ private struct CardHeader: View {
 	private var rows: some View {
 		VStack(spacing: 0) {
 			if let expiry = model.expiry { row(WalletWords.expires, expiry, id: "card.expires") }
-			if let follows = model.followsPurchases {
-				row(WalletWords.budgetFollows, follows ? WalletWords.on : WalletWords.off, id: "card.follows")
-			}
 		}
 	}
 

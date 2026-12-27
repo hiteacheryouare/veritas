@@ -12,7 +12,7 @@ enum PatternCards {
 		CardColorway("Fig", ground: 0x6a3a5f, shade: 0x79466d, line: 0xcf9fc2, ink: 0x260f24, light: 0xfff6f8, main: 0xf3d6e6, second: 0x4c2645, third: 0xf0a86a, glow: 0xff9ad8, spark: 0x9dffd0)
 	]
 
-	static let rosette = CardDesign("rosette", "Rosette", .patterns, focus: (428, 190, 1.4), inks) { p, c in
+	static let rosette = CardDesign("rosette", "Rosette", .patterns, focus: (428, 190, 3.2), inks) { p, c in
 		p.paper(c.ground)
 		p.engrave(box(0, 0, 856, 540), c.shade, gap: 9, angle: 45, 1, step: 16, weight: { _ in 0.5 })
 		for (r, swing, petals, turns, w) in [(330, 60, 36, 6, 1.4), (232, 44, 28, 7, 1.5), (146, 40, 20, 7, 1.6), (70, 34, 12, 7, 1.7)] as [(CGFloat, CGFloat, Int, Int, CGFloat)] { p.rosette(428, 190, radius: r, swing: swing, petals: petals, turns: turns, r == 232 ? c.main : c.line, w, 0.95) }
@@ -20,7 +20,7 @@ enum PatternCards {
 		p.disc(428, 190, 30, c.ground); p.ring(428, 190, 30, c.main, 3); p.fill(star(428, 190, 19, points: 8, waist: 0.5), c.third); p.glowFill(star(428, 190, 19, points: 8, waist: 0.5), c.spark, reach: 20)
 	}
 
-	static let waves = CardDesign("waves", "Waves", .patterns, focus: (300, 200, 1.4), inks) { p, c in
+	static let waves = CardDesign("waves", "Waves", .patterns, focus: (600, 140, 2), inks) { p, c in
 		p.paper(c.ground)
 		for (i, base) in stride(from: CGFloat(-30), to: 560, by: 46).enumerated() {
 			let shift = CGFloat(i) * 0.95, top: (CGFloat) -> CGFloat = { x in base + 24 * sin(x / 86 + shift) + 9 * sin(x / 41 - shift) }
@@ -49,7 +49,7 @@ enum PatternCards {
 		p.disc(x, y, 138, c.third); p.engraveBall(x, y, 138, c.second, gap: 7, angle: 0, 0.7); p.ring(x, y, 138, c.main, 3); p.glowFill(oval(x, y, 138, 138), c.spark, reach: 34)
 	}
 
-	static let contours = CardDesign("contours", "Contours", .patterns, focus: (330, 180, 1.3), inks) { p, c in
+	static let contours = CardDesign("contours", "Contours", .patterns, focus: (250, 170, 2.6), inks) { p, c in
 		p.paper(c.ground)
 		let peaks: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [(250, 170, 1, 0.4), (640, 120, 0.86, 2.2), (560, 440, 0.9, 4), (60, 470, 0.7, 1.2), (850, 380, 0.7, 5)]
 		for (n, peak) in peaks.enumerated() {
@@ -64,7 +64,7 @@ enum PatternCards {
 		}
 	}
 
-	static let spiral = CardDesign("spiral", "Spiral", .patterns, focus: (330, 200, 1.4), inks) { p, c in
+	static let spiral = CardDesign("spiral", "Spiral", .patterns, focus: (330, 196, 2.8), inks) { p, c in
 		p.paper(c.ground)
 		func gear(_ x: CGFloat, _ y: CGFloat, big: CGFloat, small: CGFloat, pen: CGFloat, loops: Int, _ ink: CardInk, _ width: CGFloat) -> CGPath {
 			let path = CGMutablePath()
@@ -113,7 +113,7 @@ enum PatternCards {
 	}
 
 	/// Eight-pointed stars and crosses, the tiling you find on old courtyard walls.
-	static let stars = CardDesign("tiles", "Tiles", .patterns, focus: (428, 190, 1.8), inks) { p, c in
+	static let stars = CardDesign("tiles", "Tiles", .patterns, focus: (428, 190, 1.9), inks) { p, c in
 		p.paper(c.ground)
 		let size: CGFloat = 122.3, r = size / 2
 		for row in 0..<6 { for column in 0..<9 {

@@ -48,7 +48,7 @@ body.embed .views { display: none; }
 .strip .much { text-align: right; flex: none; max-width: 62%; }
 .strip .much .fig { font-size: var(--text-title); font-weight: var(--weight-semibold); line-height: 22px; }
 .face:not(.art) > img { clip-path: inset(0 0 40px 0); }
-.face.hover { box-shadow: 0 6px 18px var(--color-shadow); transform: translateY(-2px); }
+.face.hover { box-shadow: var(--shadow-card-raised); transform: translateY(-2px); }
 .face.aimed { outline: 2px solid var(--color-accent-ring); outline-offset: 2px; }
 .face .more { position: absolute; top: 8px; right: 8px; width: 28px; height: 24px; border-radius: 12px; background: var(--color-surface-raised); color: var(--color-text-primary); display: grid; place-items: center; box-shadow: var(--shadow-control), 0 0 0 1px var(--color-edge-control); font-weight: 700; letter-spacing: 1px; line-height: 0; }
 .used .face { opacity: 1; }
@@ -231,7 +231,7 @@ const views = {
 			{ ...cards['Gift cards'][0], figure: '5.00', word: 'short' },
 			{ ...cards['Gift cards'][3], line: 'Date passed Nov 30' },
 			gift(long, 'parcel', '1,234,567.89', 'Last used Dec 24'),
-			gift('Family coffee card', 'coffee', '18.40', 'Shares Corner Coffee'),
+			{ name: 'Second card', design: 'coffee', figure: '18.40', word: 'owed', line: 'One balance with Harbor Card' },
 			{ name: 'Overpaid card', design: 'mended', figure: '20.00', word: 'credit', line: '•••• 0117' },
 			{ name: 'Joint checking card for the house', design: 'tortoise', figure: '−1,234,567.89', word: 'in Household Checking and Bills', line: '•••• 5539' },
 			gift('A white picture', '', '40.00', 'Added Dec 2', { picture: picture('#fff', '#f4d9d0') }),
