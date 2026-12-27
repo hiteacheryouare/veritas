@@ -89,6 +89,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -668,7 +669,7 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 	assert_eq!(session.loan_terms(checking.clone()).unwrap(), None);
 	assert_eq!(
 		session
-			.overview()
+			.overview(TODAY.to_owned())
 			.unwrap()
 			.groups
 			.iter()
@@ -1268,6 +1269,7 @@ fn the_next_payment_prefills_only_the_parts_the_wizard_recorded() {
 	let reopened = block_on(Session::import_actual_zip(
 		text(&deleted),
 		text(&after_delete.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1308,6 +1310,7 @@ fn the_next_payment_prefills_only_the_parts_the_wizard_recorded() {
 	let opened = block_on(Session::import_actual_zip(
 		text(&made),
 		text(&in_actual.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1436,6 +1439,7 @@ fn reimported(zip: &Path, label: &str) -> (Scratch, Arc<Session>) {
 	let session = block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1607,6 +1611,7 @@ fn a_payment_with_no_interest_never_prefills_its_escrow_as_interest() {
 				.join("../../fixtures/synthetic/all-features.zip"),
 		),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

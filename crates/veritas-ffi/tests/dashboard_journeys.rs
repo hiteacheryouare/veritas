@@ -459,6 +459,7 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("veritas")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -879,6 +880,7 @@ fn an_unsaved_report_previews_what_saving_it_shows_and_previewing_writes_nothing
 	let session = block_on(Session::import_actual_zip(
 		text(&root().join("fixtures/synthetic/all-features.zip")),
 		text(&scratch.join("veritas")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

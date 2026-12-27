@@ -149,6 +149,7 @@ fn left_out(provider: &dyn ExportProvider, data: &BudgetData) -> Option<String> 
 fn everywhere(data: &BudgetData) -> [Option<String>; 3] {
 	let ofx = OfxExport {
 		now: UtcInstant::from_unix_seconds(1_798_000_000),
+		today: CivilDate::new(2026, 12, 23).unwrap(),
 	};
 	[
 		left_out(&CsvExport, data),

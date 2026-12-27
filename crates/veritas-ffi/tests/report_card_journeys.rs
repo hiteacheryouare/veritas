@@ -100,6 +100,7 @@ fn import(folder: &Path, zip: &Path) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(zip),
 		text(folder),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

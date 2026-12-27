@@ -118,6 +118,9 @@ pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 pub struct SessionOptions {
 	pub retention: RetentionPolicy,
 	pub clock: Clock,
+	/// The person's own date. `None` is the clock's UTC date, which is already
+	/// tomorrow on an American evening.
+	pub today: Option<CivilDate>,
 	/// A reason the person chose to open the budget read-only. The session
 	/// takes no writer lock, takes no snapshot and refuses every write with
 	/// this reason, unless the file has a stronger one of its own.
@@ -133,9 +136,17 @@ impl Default for SessionOptions {
 		SessionOptions {
 			retention: RetentionPolicy::default(),
 			clock: Arc::new(|| DateTime::<Utc>::from(SystemTime::now())),
+			today: None,
 			forced_read_only: None,
 			before_lock_retry: None,
 		}
+	}
+}
+
+impl SessionOptions {
+	fn today(&self) -> CivilDate {
+		self.today
+			.unwrap_or_else(|| CivilDate::from((self.clock)().date_naive()))
 	}
 }
 
@@ -208,7 +219,7 @@ impl<B: Backend> Session<B> {
 			&options.clock,
 		)
 		.map_err(|(error, _)| error)?;
-		let today = CivilDate::from((options.clock)().date_naive());
+		let today = options.today();
 		Ok(Session {
 			dir: dir.to_path_buf(),
 			db,
@@ -286,7 +297,7 @@ impl<B: Backend> Session<B> {
 			account.opening_balance()?;
 			account.loan = crate::accounts::loan_terms_for(account)?;
 		}
-		let today = CivilDate::from((options.clock)().date_naive());
+		let today = options.today();
 		build_aside(budget_dir, "creating", cancel, |inner| {
 			std::fs::create_dir(inner).map_err(io_error("create", inner))?;
 			B::create(inner, &trimmed, today)
@@ -312,7 +323,7 @@ impl<B: Backend> Session<B> {
 		options: SessionOptions,
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
-		let today = CivilDate::from((options.clock)().date_naive());
+		let today = options.today();
 		build_aside(budget_dir, "importing", cancel, |inner| {
 			B::import_actual_zip(zip, inner, today)
 		})?;
@@ -861,7 +872,7 @@ impl<B: Backend> Session<B> {
 	/// The shell's first screen: the budget's name and its accounts in the
 	/// sidebar groups (docs/finance/statements.md ST-9), balances as of today.
 	pub fn overview(&mut self) -> Result<Overview, CoreError> {
-		let today = CivilDate::from(self.now().date_naive());
+		let today = self.today;
 		let budget_name = self.budget_name()?;
 		self.with_classification(|data, classification| {
 			Ok(Overview {

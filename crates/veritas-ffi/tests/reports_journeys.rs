@@ -113,6 +113,7 @@ fn import(scratch: &Scratch, name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture(name),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

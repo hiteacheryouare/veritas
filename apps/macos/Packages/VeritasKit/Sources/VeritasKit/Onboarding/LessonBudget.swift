@@ -147,7 +147,7 @@ actor LessonBudget {
 			let path = folder.path(percentEncoded: false)
 			let options = NewBudgetOptions(retirement401k: false, hsa: false, accounts: [NewAccount(name: "Checking", kind: .checking, startingBalance: 0)])
 			let core = try await Core.cancellable {
-				try await Session.createBudget(name: "Lesson", directory: path, format: NumberFormat(currency: nil, style: .commaDot, hideDecimals: false), options: options, cancel: $0)
+				try await Session.createBudget(name: "Lesson", directory: path, format: NumberFormat(currency: nil, style: .commaDot, hideDecimals: false), options: options, today: WorkspaceModel.today(), cancel: $0)
 			}
 			return try await furnish(CoreBudgetSession(core), in: folder)
 		} catch {

@@ -233,6 +233,7 @@ mod tests {
 				&scratch.budget(),
 				&format,
 				&options,
+				TODAY,
 				&veritas_session::CancelToken::default(),
 			)
 			.unwrap();

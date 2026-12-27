@@ -99,6 +99,7 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join(name)),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2127,6 +2128,7 @@ fn a_new_accounts_starting_balance_takes_the_shells_local_date() {
 	let session = block_on(Session::import_actual_zip(
 		text(&small_zip()),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2261,6 +2263,7 @@ fn dashboards_and_custom_reports_pin_the_shells_local_date_too() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2340,6 +2343,7 @@ fn insights_calls_pin_the_shells_local_date_too() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

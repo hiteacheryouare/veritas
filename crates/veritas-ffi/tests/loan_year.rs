@@ -91,6 +91,7 @@ fn import(scratch: &Scratch, fixture_name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(&fixture(fixture_name)),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1611,6 +1612,7 @@ fn the_wizard_funds_the_principal_exactly_in_every_currency_and_actual_agrees() 
 				hsa: false,
 				accounts: Vec::new(),
 			},
+			TODAY.to_owned(),
 			CancelToken::new(),
 		))
 		.unwrap();
@@ -1973,6 +1975,7 @@ fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_a
 				hsa: false,
 				accounts: Vec::new(),
 			},
+			TODAY.to_owned(),
 			CancelToken::new(),
 		))
 		.unwrap();
@@ -2282,6 +2285,7 @@ fn fresh_budget(
 			hsa: false,
 			accounts: Vec::new(),
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2715,7 +2719,7 @@ fn every_new_budget_carries_hide_fraction_as_actuals_currency_picker_leaves_it()
 		let label = format!("hide-{}-{hide}", currency.unwrap_or("none"));
 		let (scratch, session) = fresh_budget(&label, currency, NumberStyle::CommaDot, hide);
 		let shown = session
-			.overview()
+			.overview(TODAY.to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()

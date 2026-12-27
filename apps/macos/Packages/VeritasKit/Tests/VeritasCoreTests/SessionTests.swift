@@ -29,7 +29,7 @@ private final class Scratch {
 private func importSmall(into scratch: Scratch) async throws -> Session {
 	let zip = repoRoot.appending(path: "fixtures/synthetic/small.zip").path
 	return try await Session.importActualZip(
-		zip: zip, intoDirectory: scratch.budget, cancel: CancelToken())
+		zip: zip, intoDirectory: scratch.budget, today: "2026-11-18", cancel: CancelToken())
 }
 
 /// The full integrity check runs in the background after opening.
@@ -127,7 +127,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	let scratch = try Scratch()
 	let session = try await importSmall(into: scratch)
 
-	let overview = try session.overview()
+	let overview = try session.overview(today: "2026-11-18")
 	#expect(overview.budgetName != nil)
 	#expect(overview.groups.map(\.group) == [.cash, .credit, .investments, .loans])
 
@@ -156,10 +156,10 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 
 	let session = try await Session.createBudget(
 		name: "Household", directory: scratch.budget, format: format, options: options,
-		cancel: CancelToken())
+		today: "2026-11-18", cancel: CancelToken())
 
 	#expect(try session.state().readOnly == nil)
-	let overview = try session.overview()
+	let overview = try session.overview(today: "2026-11-18")
 	#expect(overview.budgetName == "Household")
 	let credit = try #require(overview.groups.first { $0.group == .credit })
 	#expect(credit.accounts.map(\.balance) == [-45_000])
@@ -294,7 +294,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 private func importCancellably(zip: String, into directory: String) async throws -> Session {
 	let token = CancelToken()
 	return try await withTaskCancellationHandler {
-		try await Session.importActualZip(zip: zip, intoDirectory: directory, cancel: token)
+		try await Session.importActualZip(zip: zip, intoDirectory: directory, today: "2026-11-18", cancel: token)
 	} onCancel: {
 		token.cancel()
 	}

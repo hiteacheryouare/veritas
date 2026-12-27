@@ -208,7 +208,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func overview() async throws -> BudgetOverview {
 		let session = session
-		let (state, overview, currencies) = try await gated { (try session.state(), try session.overview(), try VeritasCore.currencies()) }
+		let (state, overview, currencies) = try await gated { (try session.state(), try session.overview(today: WorkspaceModel.today()), try VeritasCore.currencies()) }
 		let currency = overview.numberFormat?.currency.flatMap { code in currencies.first { $0.code == code } }
 		await refreshDocumentState()
 		let link = link.value
@@ -321,7 +321,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func exportOfx(now: Int64) async throws -> ExportedFile {
 		let session = session
-		return try await gatedCancellable(waitsOnClose: true) { try await session.exportOfx(now: now, cancel: $0) }
+		let today = WorkspaceModel.today(Date(timeIntervalSince1970: TimeInterval(now)))
+		return try await gatedCancellable(waitsOnClose: true) { try await session.exportOfx(now: now, today: today, cancel: $0) }
 	}
 
 	func undo() async throws {

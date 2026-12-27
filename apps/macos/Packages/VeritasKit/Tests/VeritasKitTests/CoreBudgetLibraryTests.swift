@@ -628,7 +628,7 @@ struct CoreBudgetLibraryTests {
 		let zip = smallZip.path(percentEncoded: false)
 		await #expect(throws: DocumentError.refused("We didn't save Small because the file you're importing is damaged. Export it again from the app it came from, then import the new file.")) {
 			_ = try await library.makeNew(at: file) { folder in
-				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, cancel: CancelToken())
+				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, today: "2026-11-18", cancel: CancelToken())
 				try imported.close()
 				try ActualDatabase.executeNative(URL(filePath: folder, directoryHint: .isDirectory), """
 					UPDATE accounts SET last_reconciled = NULL;

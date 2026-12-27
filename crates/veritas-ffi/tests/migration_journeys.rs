@@ -90,6 +90,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture.display().to_string(),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -482,6 +483,7 @@ fn mig_1_1_a_budget_made_in_veritas_is_never_offered() {
 			hsa: false,
 			accounts: Vec::new(),
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -510,6 +512,7 @@ fn mig_1_1_a_file_already_offered_is_not_offered_again_after_a_round_trip() {
 	let again = block_on(Session::import_actual_zip(
 		zip,
 		scratch.join("again"),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

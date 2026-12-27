@@ -154,6 +154,7 @@ fn create(
 		directory,
 		usd(),
 		options,
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 }
@@ -261,7 +262,12 @@ fn importing_something_that_is_not_an_actual_export_leaves_no_budget_behind() {
 	] {
 		assert_typed(
 			what,
-			block_on(Session::import_actual_zip(zip, into, CancelToken::new())),
+			block_on(Session::import_actual_zip(
+				zip,
+				into,
+				"2026-11-18".to_owned(),
+				CancelToken::new(),
+			)),
 		);
 		assert_eq!(tree(scratch.path()), before, "{what} left something behind");
 	}
@@ -382,7 +388,7 @@ fn a_budget_set_up_at_actuals_largest_amounts_exports_with_those_balances() {
 	)
 	.unwrap();
 	let balances: std::collections::BTreeMap<String, (String, i64)> = session
-		.overview()
+		.overview("2026-11-18".to_owned())
 		.unwrap()
 		.groups
 		.iter()

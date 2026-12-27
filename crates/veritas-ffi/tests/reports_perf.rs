@@ -282,6 +282,7 @@ fn reports_on_perf_100k_meet_r_perf_4_right_after_an_edit() {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

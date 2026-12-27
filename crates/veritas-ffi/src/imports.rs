@@ -578,12 +578,14 @@ impl<B: veritas_session::Backend> Core<B> {
 	pub(crate) fn export_ofx(
 		&self,
 		now: i64,
+		today: &str,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
+		let today = civil_date(today)?;
 		let provider = OfxExport {
 			now: UtcInstant::from_unix_seconds(now),
+			today,
 		};
-		let today = provider.now.date()?;
 		self.export_with(&provider, |data| options_on(data, today), cancel)
 	}
 
@@ -673,14 +675,16 @@ impl Session {
 
 	/// v50, OEX. OFX 2.2 XML: one `.ofx` for a budget with one account, else a
 	/// zip of them. `now` is the current instant in Unix seconds, UTC; it
-	/// writes `DTSERVER` and bounds a statement with no end date.
+	/// writes `DTSERVER`, and `today`, the local date, bounds a statement with
+	/// no end date.
 	pub async fn export_ofx(
 		&self,
 		now: i64,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<ExportedFile, FfiError> {
 		let core = self.core.clone();
-		run(&cancel, move |cancel| core.export_ofx(now, cancel)).await
+		run(&cancel, move |cancel| core.export_ofx(now, &today, cancel)).await
 	}
 }
 
@@ -1189,10 +1193,11 @@ mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&token(),
 		)
 		.unwrap();
-		let file = core.export_ofx(1_769_947_200, &token()).unwrap();
+		let file = core.export_ofx(1_769_947_200, TODAY, &token()).unwrap();
 		assert_eq!(file.file_name, "Checking.ofx");
 		let text = String::from_utf8(file.bytes).unwrap();
 		assert!(text.starts_with("<?xml"));
@@ -1206,7 +1211,7 @@ mod tests {
 	#[test]
 	fn a_budget_with_no_currency_is_refused_for_ofx_and_not_defaulted() {
 		let (_scratch, core) = imported("small");
-		let error = core.export_ofx(0, &token()).unwrap_err();
+		let error = core.export_ofx(0, TODAY, &token()).unwrap_err();
 		assert!(matches!(
 			&error,
 			FfiError::Invalid { message } if message == "Choose the budget's currency in Settings before exporting to OFX."
@@ -1240,15 +1245,16 @@ mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&token(),
 		)
 		.unwrap();
-		assert!(core.export_ofx(1_769_947_200, &token()).is_err());
+		assert!(core.export_ofx(1_769_947_200, TODAY, &token()).is_err());
 		core.perform(crate::Command::SetCurrency {
 			code: "JPY".to_owned(),
 		})
 		.unwrap();
-		let file = core.export_ofx(1_769_947_200, &token()).unwrap();
+		let file = core.export_ofx(1_769_947_200, TODAY, &token()).unwrap();
 		let text = String::from_utf8(file.bytes).unwrap();
 		assert!(text.contains("<CURDEF>JPY</CURDEF>"));
 		assert!(
@@ -1263,7 +1269,7 @@ mod tests {
 		let cancelled = veritas_session::CancelToken::default();
 		cancelled.cancel();
 		assert!(matches!(
-			core.export_ofx(0, &cancelled),
+			core.export_ofx(0, TODAY, &cancelled),
 			Err(FfiError::Cancelled)
 		));
 		assert!(matches!(

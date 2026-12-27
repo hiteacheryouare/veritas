@@ -406,6 +406,7 @@ fn open_in_veritas(zip: &Path, scratch: &Path, today: &str) -> Checked<(Arc<Sess
 	let session = block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join("session")),
+		today.to_owned(),
 		CancelToken::new(),
 	))
 	.map_err(|_| Stopped(CHECK))?;

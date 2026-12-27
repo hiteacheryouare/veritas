@@ -482,6 +482,7 @@ struct RealCoreBudgetJourneyTests {
 			let again = try await Session.importActualZip(
 				zip: zip.path(percentEncoded: false),
 				intoDirectory: budget.budgets.appending(path: "reimported").path(percentEncoded: false),
+				today: WorkspaceModel.today(),
 				cancel: CancelToken()
 			)
 			defer { try? again.close() }

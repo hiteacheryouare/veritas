@@ -149,6 +149,7 @@ fn import(zip: &Path, into: &Path) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		text(zip),
 		text(into),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()

@@ -230,6 +230,7 @@ fn import(zip: &Path, folder: &Path) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		text(zip),
 		text(folder),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()

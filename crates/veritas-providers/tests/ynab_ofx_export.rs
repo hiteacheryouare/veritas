@@ -177,6 +177,13 @@ fn clock() -> UtcInstant {
 	UtcInstant::from_unix_seconds(CLOCK)
 }
 
+fn ofx_provider() -> OfxExport {
+	OfxExport {
+		now: clock(),
+		today: CivilDate::new(2026, 2, 1).unwrap(),
+	}
+}
+
 fn ynab(
 	data: &BudgetData,
 	scope: &ExportScope,
@@ -188,7 +195,7 @@ fn ynab(
 }
 
 fn ofx(data: &BudgetData, scope: &ExportScope) -> veritas_providers::ExportArtifact {
-	OfxExport { now: clock() }
+	ofx_provider()
 		.export(data, scope, &ExportOptions::default())
 		.unwrap()
 }
@@ -735,7 +742,7 @@ fn oex_e5_zero_rows_missing_currency_and_date_only_round_trip() {
 		"<TRNTYPE>OTHER</TRNTYPE><DTPOSTED>20260116120000[0:GMT]</DTPOSTED><TRNAMT>0.00</TRNAMT>"
 	));
 	data.format.currency_code = None;
-	let error = OfxExport { now: clock() }
+	let error = ofx_provider()
 		.export(&data, &ExportScope::default(), &ExportOptions::default())
 		.unwrap_err();
 	assert!(
@@ -766,6 +773,24 @@ fn without_an_end_date_the_balance_includes_future_rows() {
 	assert!(body.contains("<BALAMT>1.50</BALAMT>"));
 	assert!(body.contains("<DTEND>20270304120000[0:GMT]</DTEND>"));
 	assert!(body.contains("<DTASOF>20270304120000[0:GMT]</DTASOF>"));
+
+	// 8 pm on New Year's Eve in New York, already January in UTC.
+	let evening = OfxExport {
+		now: UtcInstant::from_unix_seconds(1_798_765_200),
+		today: CivilDate::new(2026, 12, 31).unwrap(),
+	}
+	.export(
+		&BudgetData {
+			transactions: BTreeMap::new(),
+			..data
+		},
+		&ExportScope::default(),
+		&ExportOptions::default(),
+	)
+	.unwrap();
+	let body = String::from_utf8(evening.bytes).unwrap();
+	assert!(body.contains("<DTSERVER>20270101010000[0:GMT]</DTSERVER>"));
+	assert!(body.contains("<DTASOF>20261231120000[0:GMT]</DTASOF>"));
 }
 
 #[test]
@@ -874,6 +899,7 @@ fn a_second_export_has_the_same_bytes() {
 	assert_eq!(a.bytes, b.bytes);
 	let later = OfxExport {
 		now: UtcInstant::from_unix_seconds(CLOCK + 60),
+		..ofx_provider()
 	}
 	.export(&data, &through_january(), &ExportOptions::default())
 	.unwrap();
@@ -933,11 +959,7 @@ fn split_parts_too_large_to_add_are_refused_without_a_panic() {
 	}
 	for result in [
 		YnabCsvExport::default().export(&data, &ExportScope::default(), &ExportOptions::default()),
-		OfxExport { now: clock() }.export(
-			&data,
-			&ExportScope::default(),
-			&ExportOptions::default(),
-		),
+		ofx_provider().export(&data, &ExportScope::default(), &ExportOptions::default()),
 	] {
 		assert!(matches!(
 			result,
@@ -955,11 +977,7 @@ fn an_account_that_does_not_add_up_is_refused_not_plugged() {
 		.amount = Money::from_minor(-10_001);
 	for result in [
 		YnabCsvExport::default().export(&data, &ExportScope::default(), &ExportOptions::default()),
-		OfxExport { now: clock() }.export(
-			&data,
-			&ExportScope::default(),
-			&ExportOptions::default(),
-		),
+		ofx_provider().export(&data, &ExportScope::default(), &ExportOptions::default()),
 	] {
 		assert!(matches!(
 			result,

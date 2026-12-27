@@ -450,7 +450,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	public func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		let zipPath = zip.path(percentEncoded: false)
 		return try await makeNew(at: document) { folder in
-			try await Core.cancellable { try await Session.importActualZip(zip: zipPath, intoDirectory: folder, cancel: $0) }
+			try await Core.cancellable { try await Session.importActualZip(zip: zipPath, intoDirectory: folder, today: WorkspaceModel.today(), cancel: $0) }
 		}
 	}
 
@@ -463,7 +463,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		)
 		let name = DocumentNames.name(of: document)
 		return try await makeNew(at: document) { folder in
-			try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, cancel: $0) }
+			try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, today: WorkspaceModel.today(), cancel: $0) }
 		}
 	}
 

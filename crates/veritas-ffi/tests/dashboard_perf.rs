@@ -84,6 +84,7 @@ fn the_dashboard_with_every_native_card_meets_r_perf_4_on_perf_100k() {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

@@ -88,6 +88,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture,
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -138,7 +139,7 @@ fn pick(account: &str, pick: AccountIdentityPick) -> Command {
 
 fn account_name(session: &Session, account: &str) -> String {
 	session
-		.overview()
+		.overview(TODAY.to_owned())
 		.unwrap()
 		.groups
 		.iter()

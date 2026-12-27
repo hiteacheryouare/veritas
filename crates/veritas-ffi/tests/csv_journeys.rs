@@ -101,6 +101,7 @@ fn budget(scratch: &Scratch, accounts: &[(&str, NewAccountKind)]) -> Arc<Session
 				})
 				.collect(),
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()

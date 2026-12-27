@@ -637,6 +637,10 @@ impl<B: Backend> Session<B> {
 			hsa: false,
 			accounts: Vec::new(),
 		};
+		let options = SessionOptions {
+			today: Some(import.today),
+			..options
+		};
 		let mut session = Session::create_budget_until(budget_dir, &budget, options, cancel)?;
 		// MIG-1.1: a YNAB import makes the upgrade offer due. A new budget never
 		// carries `migration.offered`, and the write stays outside undo so

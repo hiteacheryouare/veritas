@@ -93,6 +93,7 @@ fn import(scratch: &Scratch, name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(&fixture(name)),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -743,6 +744,7 @@ fn six_months_after_an_edit_on_perf_100k_reload_within_the_screen_budget() {
 	let session = block_on(Session::import_actual_zip(
 		text(&fixture("perf-100k")),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

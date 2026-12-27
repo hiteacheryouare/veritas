@@ -19,7 +19,8 @@ use rusqlite::Connection;
 use support::{TempDir, entries};
 use veritas_actual::Loaded;
 use veritas_domain::{
-	AccountId, BudgetData, Change, CoreError, ReadOnlyReason, Row, Store, StoreTransaction,
+	AccountId, BudgetData, Change, CivilDate, CoreError, Money, ReadOnlyReason, Row, Store,
+	StoreTransaction,
 };
 use veritas_session::{
 	Access, Backend, ChangeListener, ChangeSet, Command, RetentionPolicy, Session, SessionOptions,
@@ -1104,6 +1105,65 @@ fn a_new_budget_is_built_aside_and_renamed_into_place_before_it_opens() {
 		Err(CoreError::Invalid(_))
 	));
 	assert_eq!(entries(root.path()), ["Household"]);
+}
+
+/// The clock at `instant`, read by somebody whose own date is `today`.
+fn at(instant: &str, today: CivilDate) -> SessionOptions {
+	let now = DateTime::parse_from_rfc3339(instant).unwrap().to_utc();
+	SessionOptions {
+		clock: Arc::new(move || now),
+		today: Some(today),
+		..SessionOptions::default()
+	}
+}
+
+#[test]
+fn a_new_or_imported_budget_uses_the_persons_date_and_not_utcs() {
+	let new_years_eve = CivilDate::new(2026, 12, 31).unwrap();
+	let new_years_day = CivilDate::new(2027, 1, 1).unwrap();
+	let budget = veritas_domain::NewBudget {
+		accounts: vec![veritas_domain::NewAccount {
+			name: "Everyday".to_owned(),
+			kind: veritas_domain::NewAccountKind::Checking,
+			starting_balance: Money::from_minor(125_000),
+			loan: None,
+		}],
+		..new_budget("Household")
+	};
+	for (place, instant, today) in [
+		("new-york-evening", "2027-01-01T01:00:00Z", new_years_eve),
+		("tokyo-morning", "2026-12-31T22:30:00Z", new_years_day),
+	] {
+		let root = TempDir::new(&format!("session-date-{place}"));
+		let mut made = Session::<veritas_store::WorkingCopy>::create_budget(
+			&root.path().join("Made"),
+			&budget,
+			at(instant, today),
+		)
+		.unwrap();
+		let dates: Vec<CivilDate> = made
+			.data()
+			.unwrap()
+			.transactions
+			.values()
+			.map(|row| row.date)
+			.collect();
+		assert_eq!(dates, [today], "{place}");
+		let everyday = made.overview().unwrap().groups[0].accounts[0].balance;
+		assert_eq!(everyday, Money::from_minor(125_000), "{place}");
+
+		let zip = root.path().join("Made.zip");
+		made.export_actual_zip(&zip).unwrap();
+		let mut imported = Session::<veritas_store::WorkingCopy>::import_actual_zip(
+			&zip,
+			&root.path().join("Imported"),
+			at(instant, today),
+		)
+		.unwrap();
+		assert_eq!(imported.today(), today, "{place}");
+		let everyday = imported.overview().unwrap().groups[0].accounts[0].balance;
+		assert_eq!(everyday, Money::from_minor(125_000), "{place}");
+	}
 }
 
 #[test]

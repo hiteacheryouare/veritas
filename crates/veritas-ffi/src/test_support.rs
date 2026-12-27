@@ -49,6 +49,7 @@ pub(crate) fn imported(fixture: &str) -> (Scratch, Core<crate::session::NativeSt
 	let core = Core::<crate::session::NativeStore>::import_actual_zip(
 		&zip,
 		&scratch.budget(),
+		"2026-11-18",
 		&CancelToken::default(),
 	)
 	.unwrap();
@@ -149,6 +150,7 @@ pub(crate) fn reimported_with(
 		Core::<crate::session::NativeStore>::import_actual_zip(
 			&zip.display().to_string(),
 			&budget.display().to_string(),
+			"2026-11-18",
 			&CancelToken::default(),
 		)
 		.unwrap()

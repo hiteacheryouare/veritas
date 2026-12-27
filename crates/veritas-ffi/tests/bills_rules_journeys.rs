@@ -102,6 +102,7 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join(name)),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()

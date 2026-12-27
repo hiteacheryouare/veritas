@@ -18,11 +18,12 @@ const EXTDNAME_LIMIT: usize = 100;
 const MEMO_LIMIT: usize = 255;
 const FITID_LIMIT: usize = 255;
 
-/// `now` is the clock input of XPR-1.1. It writes `DTSERVER`, and bounds the
-/// statement when the scope has no end date.
+/// `now` is the clock input of XPR-1.1 and writes `DTSERVER`. `today`, the
+/// local date, bounds the statement when the scope has no end date.
 #[derive(Clone, Copy, Debug)]
 pub struct OfxExport {
 	pub now: UtcInstant,
+	pub today: CivilDate,
 }
 
 #[derive(Default)]
@@ -110,17 +111,14 @@ fn statement(
 	account: &AccountRows,
 	currency: &str,
 	scope: &ExportScope,
-	now: UtcInstant,
+	OfxExport { now, today }: OfxExport,
 	tally: &mut Tally,
 ) -> Result<String, CoreError> {
 	let end = match scope.to {
 		Some(to) => to,
-		None => {
-			let today = now.date()?;
-			account
-				.latest_row()
-				.map_or(today, |latest| latest.max(today))
-		}
+		None => account
+			.latest_row()
+			.map_or(today, |latest| latest.max(today)),
 	};
 	let ledger = signed_text(account.balance_upto(Some(end))?);
 	let end_text = date_text(end)?;
@@ -258,7 +256,7 @@ impl ExportProvider for OfxExport {
 		for (account, stem) in accounts.iter().zip(&stems) {
 			files.push((
 				format!("{stem}.ofx"),
-				statement(account, &currency, scope, self.now, &mut tally)?.into_bytes(),
+				statement(account, &currency, scope, *self, &mut tally)?.into_bytes(),
 			));
 		}
 

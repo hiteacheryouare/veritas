@@ -165,6 +165,7 @@ fn a_budget_saved_on_one_mac_and_edited_on_another_exports_a_zip_actual_imports(
 	let first = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("first-mac")),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -202,6 +203,7 @@ fn a_copy_that_became_a_separate_budget_exports_a_zip_actual_imports() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("original")),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -232,6 +234,7 @@ fn saved_household(scratch: &Scratch) -> (PathBuf, DocumentHeader) {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("source")),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
