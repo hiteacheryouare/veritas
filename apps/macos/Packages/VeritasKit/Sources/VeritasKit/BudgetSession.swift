@@ -256,6 +256,12 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// Which cards have a number or PIN saved, and whether they can be read now.
 	func cardDetails() async throws -> CardDetails
 	func lockCards() async throws
+	/// The envelopes and accounts the card forms can offer.
+	func cardChoices() async throws -> CardChoices
+	/// Where the budget for money put on a card would come from, or `nil` when the person has to say (GC-2.4).
+	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace?
+	/// The budget that would move with a card to another envelope (GC-2.8).
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> Int64
 	/// Every goal, closed ones included, in the core's order.
 	func goals(today: String) async throws -> GoalList
 	/// What closing a goal would move, this month and later (D66).
@@ -661,6 +667,12 @@ public extension BudgetSession {
 	}
 
 	func lockCards() async throws {}
+	func cardChoices() async throws -> CardChoices {
+		CardChoices(giftCards: .missing, envelopeIds: [], canBecomeCard: [], canHaveCredit: [], canHaveDebit: [])
+	}
+
+	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace? { nil }
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> Int64 { 0 }
 
 	/// Test sessions with no bills have nothing to count.
 	func billsOverview(today: String) async throws -> BillsOverview {

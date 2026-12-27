@@ -1,0 +1,528 @@
+import Foundation
+import Observation
+import VeritasCore
+
+/// Add a card, Edit Card, and making an account a card (design/layouts.md §22, Adding a card).
+/// The core decides what an account can have and what a save moves. This holds what was typed.
+@MainActor
+@Observable
+public final class CardFormModel: Identifiable {
+	public enum Purpose: Equatable, Sendable {
+		case add
+		case edit(WalletCard)
+		case makeCard(accountID: String, name: String)
+	}
+
+	/// Where the money on a card came from (GC-3).
+	public enum Source: CaseIterable, Hashable, Sendable {
+		case alreadyHad, gift, employer, promotion, bought, refund, rewards
+
+		public var title: String {
+			switch self {
+			case .alreadyHad: WalletFormWords.alreadyHadIt
+			case .gift: WalletFormWords.gift
+			case .employer: WalletFormWords.employer
+			case .promotion: WalletFormWords.promotion
+			case .bought: WalletFormWords.bought
+			case .refund: WalletFormWords.refund
+			case .rewards: WalletFormWords.rewards
+			}
+		}
+
+		var isIncome: Bool { [.gift, .employer, .promotion].contains(self) }
+	}
+
+	/// TR-1: when a transit card's money counts as spent.
+	public enum Counting: CaseIterable, Hashable, Sendable {
+		case whenLoaded, asYouRide
+	}
+
+	public enum ExpiryKind: CaseIterable, Hashable, Sendable {
+		case none, month, day
+	}
+
+	/// An account the card can go on, or why it can't.
+	public struct Account: Identifiable, Equatable, Sendable {
+		public let id: String
+		public let name: String
+		public let refusal: String?
+	}
+
+	public let id = UUID()
+	public let purpose: Purpose
+	public private(set) var kind: CardKind
+	public var name: String
+	public private(set) var look: CardLook
+	public private(set) var counting: Counting
+	/// Where a switch of counting is filed, for a card with no envelope of its own (TR-3.5).
+	public var switchEnvelopeID: String?
+
+	public let balance: AmountFieldModel
+	public var source = Source.alreadyHad
+	public var incomeEnvelopeID: String?
+	public var paidFromID: String?
+	public let fee: AmountFieldModel
+	public var feeEnvelopeID: String?
+	public var refundEnvelopeID: String?
+	/// The card's own envelope while `nil`.
+	public var rewardsEnvelopeID: String?
+	/// Where the person said a bought card's budget comes from. The core picks while `nil`.
+	public var chosenBudgetSource: BudgetPlace?
+	public private(set) var suggestedBudgetSource: BudgetPlace?
+
+	/// `nil` until someone picks one, when several envelopes are named Gift cards.
+	public var envelope: WalletEnvelope?
+	public var followsPurchases: Bool
+
+	public private(set) var accountID: String?
+	public var lastFour: String
+	public private(set) var refusedPaste = false
+	public var nameOnCard: String
+
+	public var expiryKind: ExpiryKind
+	public var expiryDate: Date
+
+	public private(set) var accounts: [Account] = []
+	public private(set) var payingAccounts: [AccountDetail] = []
+	public private(set) var envelopes: [EnvelopeGroup] = []
+	public private(set) var incomeEnvelopes: [EnvelopeGroup] = []
+	public private(set) var giftCards = GiftCardsEnvelope.missing
+	/// What a new envelope would move with the card (GC-2.8).
+	public private(set) var envelopeChange: String?
+	/// What the card says when it starts keeping a balance, or what's left when it stops.
+	public private(set) var switchAmount: Int64 = 0
+	public private(set) var problem: String?
+	public private(set) var failure: LoadFailure?
+	public private(set) var isSaving = false
+
+	@ObservationIgnored public let workspace: WorkspaceModel
+	@ObservationIgnored private let suggestDesign: (CardKind, Set<String>) -> String
+	@ObservationIgnored private let reader: any AmountReader
+	/// One id however many times it's saved, so the core refuses to add the card twice.
+	@ObservationIgnored private let newID = UUID().uuidString.lowercased()
+	@ObservationIgnored private var pickedLook = false
+	/// A saved picture that hasn't been read. Saving without it would take it off the card.
+	@ObservationIgnored private var isMissingPicture = false
+	@ObservationIgnored private var suggestedName: String?
+	@ObservationIgnored private var isSaved = false
+	@ObservationIgnored private var generation = 0
+
+	/// `suggestDesign` answers the first design that suits a kind and isn't in the set.
+	public init(
+		workspace: WorkspaceModel, purpose: Purpose = .add, kind: CardKind = .gift,
+		reader: any AmountReader = CoreAmountReader(), suggestDesign: @escaping (CardKind, Set<String>) -> String
+	) {
+		self.workspace = workspace
+		self.purpose = purpose
+		self.reader = reader
+		self.suggestDesign = suggestDesign
+		balance = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
+		fee = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
+		let card: WalletCard? = if case .edit(let card) = purpose { card } else { nil }
+		let kind = card?.kind ?? kind
+		self.kind = kind
+		name = switch purpose {
+		case .add: ""
+		case .edit(let card): card.name
+		case .makeCard(_, let name): name
+		}
+		look = card.map { Self.look(of: $0, in: workspace) }
+			?? CardLook(design: suggestDesign(kind, Set(workspace.cards.cards.map(\.design))), colorway: 0, picture: nil)
+		pickedLook = card != nil
+		counting = card.map { $0.account == nil ? .whenLoaded : .asYouRide } ?? .whenLoaded
+		envelope = card.map { $0.envelopeId.map { .existing(categoryId: $0) } ?? .none }
+		// A counted card has no purchases to follow until it keeps a balance.
+		followsPurchases = card.map { $0.account == nil || $0.followsPurchases } ?? true
+		switchEnvelopeID = card?.envelopeId
+		accountID = card?.account?.id
+		lastFour = card?.print.lastFour ?? ""
+		nameOnCard = card?.print.nameOnCard ?? ""
+		(expiryKind, expiryDate) = Self.expiry(of: card)
+		isMissingPicture = card?.hasPicture == true && look.picture == nil
+	}
+
+	private static func look(of card: WalletCard, in workspace: WorkspaceModel) -> CardLook {
+		CardLook(design: card.design, colorway: card.colorway, picture: workspace.cards.pictures[card.id]?.data)
+	}
+
+	private static func expiry(of card: WalletCard?) -> (ExpiryKind, Date) {
+		guard let expiry = card?.expiry else { return (.none, AppClock.shared.now) }
+		let isMonth = expiry.count == 7
+		return (isMonth ? .month : .day, WorkspaceModel.date(fromCivil: isMonth ? expiry + "-01" : expiry) ?? AppClock.shared.now)
+	}
+
+	// MARK: What the form shows
+
+	public var card: WalletCard? { if case .edit(let card) = purpose { card } else { nil } }
+	public var isNew: Bool { purpose == .add }
+	public var format: MoneyFormat { workspace.format }
+	public var isFace: Bool { kind == .credit || kind == .debit }
+	/// A gift card, or a transit card that keeps a balance.
+	public var holdsMoney: Bool { kind == .gift || (kind == .transit && (counting == .asYouRide || isMakingCard)) }
+	public var isMakingCard: Bool { if case .makeCard = purpose { true } else { false } }
+	/// Switching how a transit card counts is a save of its own (TR-3.5).
+	public var isSwitching: Bool {
+		guard let card, card.kind == .transit else { return false }
+		return (card.account == nil) != (counting == .whenLoaded)
+	}
+
+	public var title: String {
+		switch purpose {
+		case .add: WalletFormWords.addTitle
+		case .edit(let card): WalletFormWords.editTitle(card.name)
+		case .makeCard(_, let name): WalletFormWords.makeCardTitle(name, kind)
+		}
+	}
+
+	public var saveTitle: String {
+		switch purpose {
+		case .add: WalletWords.addCard
+		case .edit: WalletFormWords.saveButton
+		case .makeCard: WalletFormWords.makeCardButton(kind)
+		}
+	}
+
+	/// The name an account a card shares its balance with already goes by.
+	public var sharedAccount: String? {
+		guard isFace, isNew, let accountID, workspace.cards.cards.contains(where: { $0.account?.id == accountID }) else { return nil }
+		return accounts.first { $0.id == accountID }?.name
+	}
+
+	public var asksBudgetSource: Bool { source == .bought && envelope != WalletEnvelope.none }
+	public var budgetSource: BudgetPlace? { chosenBudgetSource ?? suggestedBudgetSource }
+
+	public var envelopeCaption: String {
+		if envelope == WalletEnvelope.none { return WalletFormWords.setAsideNoneCaption }
+		return isMakingCard ? WalletFormWords.setAsideExistingCaption : WalletFormWords.setAsideCaption
+	}
+
+	public func envelopeName(_ id: String?) -> String {
+		guard let id else { return SplitWords.toBudget }
+		return (envelopes + incomeEnvelopes).lazy.flatMap(\.envelopes).first { $0.id == id }?.name ?? WalletWords.goneEnvelope
+	}
+
+	public var canSave: Bool {
+		guard workspace.readOnly == nil, !isSaving, envelope != nil || isFace else { return false }
+		if isFace, accountID == nil { return false }
+		if isSwitching { return switchEnvelopeID != nil || switchAmount == 0 }
+		guard isNew, holdsMoney else { return true }
+		return switch source {
+		case .alreadyHad, .rewards: true
+		case .gift, .employer, .promotion: incomeEnvelopeID != nil
+		case .refund: refundEnvelopeID != nil
+		case .bought: paidFromID != nil && (!asksBudgetSource || budgetSource != nil) && (feeEnvelopeID != nil || fee.isUntouched || fee.text.isEmpty)
+		}
+	}
+
+	// MARK: Changing it
+
+	/// What both kinds have stays as typed.
+	public func choose(_ kind: CardKind) {
+		guard isNew, kind != self.kind else { return }
+		if name == suggestedName { name = "" }
+		suggestedName = nil
+		self.kind = kind
+		accountID = nil
+		accounts = []
+		problem = nil
+		envelope = defaultEnvelope
+		suggestLook()
+	}
+
+	/// TR-3.5. A switch is one save by itself, so it starts from the card as it's saved.
+	public func count(_ counting: Counting) {
+		guard counting != self.counting else { return }
+		self.counting = counting
+		problem = nil
+		guard let card, isSwitching else { return }
+		name = card.name
+		look = Self.look(of: card, in: workspace)
+		envelope = card.envelopeId.map { .existing(categoryId: $0) } ?? WalletEnvelope.none
+		(expiryKind, expiryDate) = Self.expiry(of: card)
+		switchAmount = card.account?.balance ?? 0
+	}
+
+	public func pick(_ look: CardLook) {
+		self.look = look
+		pickedLook = true
+		isMissingPicture = false
+	}
+
+	public func choose(account: Account) {
+		guard account.refusal == nil else { return }
+		accountID = account.id
+		if name.trimmingCharacters(in: .whitespaces).isEmpty || name == suggestedName {
+			name = account.name
+			suggestedName = account.name
+		}
+	}
+
+	/// WAL-6.1: four digits and no more. Nothing of a longer paste is kept.
+	public func typeLastFour(_ typed: String) {
+		let digits = typed.filter { $0.isASCII && $0.isNumber }
+		refusedPaste = typed.count > lastFour.count + 1 && digits.count > 4
+		guard digits.count <= 4 else { return }
+		lastFour = digits
+	}
+
+	private func suggestLook() {
+		guard !pickedLook else { return }
+		look = CardLook(design: suggestDesign(kind, Set(workspace.cards.cards.map(\.design))), colorway: 0, picture: nil)
+	}
+
+	private var defaultEnvelope: WalletEnvelope? {
+		guard kind == .gift else { return WalletEnvelope.none }
+		if case .several = giftCards { return nil }
+		return .giftCards
+	}
+
+	// MARK: Reading
+
+	public func load() async {
+		generation += 1
+		let generation = generation
+		let kind = kind
+		let today = WorkspaceModel.today()
+		let isFace = isFace
+		let read = await workspace.attempt { session in
+			let choices = try await session.cardChoices()
+			let list = try await session.accounts()
+			guard isFace else { return (choices, list, [String: String]()) }
+			let allowed = Set(kind == .credit ? choices.canHaveCredit : choices.canHaveDebit)
+			var refusals: [String: String] = [:]
+			for account in list.accounts where !account.closed && !allowed.contains(account.id) {
+				refusals[account.id] = try await CardFormRefusal.line(for: account, kind: kind, in: session, today: today)
+			}
+			return (choices, list, refusals)
+		}
+		guard generation == self.generation else { return }
+		switch read {
+		case .success(let (choices, list, refusals)):
+			failure = nil
+			show(choices, list, refusals)
+		case .failure(let error): failure = LoadFailure(error, loading: .options, after: failure)
+		case nil: break
+		}
+		guard let month = Month(date: today), let budget = await workspace.budgetMonth(month), generation == self.generation else { return }
+		let pickable = Set(pickableEnvelopes)
+		envelopes = budget.groups.compactMap { $0.keeping { pickable.contains($0.id) } }
+		incomeEnvelopes = budget.groups.filter(\.isIncome)
+		if source.isIncome, incomeEnvelopeID == nil { suggestIncome() }
+	}
+
+	@ObservationIgnored private var pickableEnvelopes: [String] = []
+
+	private func show(_ choices: CardChoices, _ list: AccountList, _ refusals: [String: String]) {
+		giftCards = choices.giftCards
+		pickableEnvelopes = choices.envelopeIds
+		if card == nil, envelope == nil { envelope = defaultEnvelope }
+		let open = list.accounts.filter { !$0.closed }
+		payingAccounts = open.filter { !$0.offBudget }
+		guard isFace else { return }
+		let allowed = Set(kind == .credit ? choices.canHaveCredit : choices.canHaveDebit)
+		accounts = open.filter { allowed.contains($0.id) }.map { Account(id: $0.id, name: $0.name, refusal: nil) }
+			+ open.compactMap { account in refusals[account.id].map { Account(id: account.id, name: account.name, refusal: $0) } }
+	}
+
+	/// The only income envelope is the one, so nobody has to pick it.
+	public func suggestIncome() {
+		let all = incomeEnvelopes.flatMap(\.envelopes).filter { !$0.hidden }
+		if incomeEnvelopeID == nil, all.count == 1 { incomeEnvelopeID = all[0].id }
+	}
+
+	private var envelopeID: String? {
+		guard let envelope else { return nil }
+		switch envelope {
+		case .existing(let id): return id
+		case .giftCards: if case .found(let id) = giftCards { return id } else { return nil }
+		case .none: return nil
+		}
+	}
+
+	/// What `refreshBudget` answers for, so the view asks again when one of them changes.
+	public struct BudgetKey: Hashable {
+		let source: Source
+		let envelope: WalletEnvelope?
+		let amount: String
+		let kind: CardKind
+		let counting: Counting
+	}
+
+	public var budgetKey: BudgetKey { BudgetKey(source: source, envelope: envelope, amount: balance.text, kind: kind, counting: counting) }
+
+	public func refreshBudget() async {
+		let today = WorkspaceModel.today()
+		let envelopeID = envelopeID
+		if isSwitching, counting == .asYouRide {
+			switchAmount = await balance.peek() ?? 0
+			return
+		}
+		if let card, card.account != nil, !isSwitching {
+			await refreshEnvelopeChange(of: card, to: envelopeID, today: today)
+			return
+		}
+		guard isNew, asksBudgetSource, let amount = await balance.peek(), amount > 0 else {
+			suggestedBudgetSource = nil
+			return
+		}
+		let kind = kind
+		let key = budgetKey
+		let found = await workspace.report { try await $0.cardLoadSource(cardID: nil, kind: kind, envelopeID: envelopeID, amount: amount, date: today, today: today) }
+		guard key == budgetKey else { return }
+		suggestedBudgetSource = found ?? nil
+	}
+
+	private func refreshEnvelopeChange(of card: WalletCard, to envelopeID: String?, today: String) async {
+		// A Gift cards envelope that would be made can't be asked about yet.
+		guard envelopeID != card.envelopeId, envelopeID != nil || envelope == WalletEnvelope.none else {
+			envelopeChange = nil
+			return
+		}
+		let key = budgetKey
+		let moved = await workspace.report { try await $0.cardEnvelopeChange(cardID: card.id, envelopeID: envelopeID, today: today) }
+		guard key == budgetKey, let moved else { return }
+		let from = envelopeName(card.envelopeId)
+		envelopeChange = if moved != 0 {
+			WalletFormWords.envelopeMoves(format.amount(moved), from: from, to: envelopeName(envelopeID))
+		} else if (card.account?.balance ?? 0) <= 0 {
+			WalletFormWords.envelopeMovesNothing
+		} else {
+			WalletFormWords.envelopeHasNothing(from)
+		}
+	}
+
+	// MARK: Saving
+
+	/// The card's name once it's saved.
+	public func save() async -> String? {
+		guard canSave, !isSaved else { return nil }
+		isSaving = true
+		defer { isSaving = false }
+		problem = nil
+		guard let command = await command() else { return nil }
+		isSaved = await workspace.perform(.wallet(command: command, today: WorkspaceModel.today()), inline: { problem = $0 })
+		return isSaved ? name.trimmingCharacters(in: .whitespaces) : nil
+	}
+
+	/// What saving a switch writes, in one sentence (TR-3.5).
+	public var switchSummary: String? {
+		guard isSwitching else { return nil }
+		let envelope = envelopeName(switchEnvelopeID)
+		let amount = format.amount(abs(switchAmount))
+		if counting == .asYouRide {
+			return switchAmount > 0 ? switchEnvelopeID.map { _ in WalletFormWords.switchToRidingSummary(amount, envelope: envelope) } : WalletFormWords.switchToRidingEmpty
+		}
+		if switchAmount == 0 { return WalletFormWords.switchToLoadingEmpty }
+		guard switchEnvelopeID != nil else { return nil }
+		return switchAmount > 0
+			? WalletFormWords.switchToLoadingSummary(amount, envelope: envelope)
+			: WalletFormWords.switchToLoadingShortSummary(amount, envelope: envelope)
+	}
+
+	private func switching(_ card: WalletCard) async -> WalletCommand? {
+		guard counting == .asYouRide else {
+			return .stopTracking(cardId: card.id, rowId: newID, seen: card.account?.balance ?? 0, categoryId: switchEnvelopeID)
+		}
+		guard let says = await balance.commit() else {
+			problem = balance.problem
+			return nil
+		}
+		return .startTracking(cardId: card.id, says: says, envelope: envelope ?? .none, followsPurchases: followsPurchases, categoryId: switchEnvelopeID)
+	}
+
+	private func command() async -> WalletCommand? {
+		if let card, isSwitching { return await switching(card) }
+		if let card {
+			if isMissingPicture {
+				guard let picture = await workspace.report({ try await $0.walletPicture(card.id) }), let picture else { return nil }
+				look.picture = picture
+				isMissingPicture = false
+			}
+			return .editCard(cardId: card.id, edit: CardEdit(
+				name: name, look: look, expiry: expiry, print: print, envelope: envelope ?? .none, followsPurchases: followsPurchases
+			))
+		}
+		guard let new = await newCard() else { return nil }
+		return .addCard(cardId: newID, look: look, expiry: expiry, card: new)
+	}
+
+	private func newCard() async -> NewCard? {
+		if case .makeCard(let accountID, _) = purpose {
+			return .existingAccount(kind: kind, accountId: accountID, envelope: envelope ?? .none, followsPurchases: followsPurchases)
+		}
+		if isFace {
+			return accountID.map { .face(kind: kind, name: name, accountId: $0, print: print) }
+		}
+		guard holdsMoney else { return .counted(name: name, envelope: envelope ?? .none) }
+		guard let amount = await balance.commit() else {
+			problem = balance.problem
+			return nil
+		}
+		var load: CardLoad?
+		if amount != 0 {
+			guard let source = await loadSource() else { return nil }
+			load = CardLoad(amount: amount, date: WorkspaceModel.today(), source: source, payee: nil, notes: nil)
+		}
+		return .storedValue(kind: kind, name: name, load: load, envelope: envelope ?? .none, followsPurchases: followsPurchases)
+	}
+
+	private func loadSource() async -> CardLoadSource? {
+		switch source {
+		case .alreadyHad: return .alreadyHad
+		case .gift, .employer, .promotion: return incomeEnvelopeID.map { .income(categoryId: $0) }
+		case .refund: return refundEnvelopeID.map { .refund(categoryId: $0) }
+		case .rewards: return .rewards(categoryId: rewardsEnvelopeID)
+		case .bought:
+			guard let paidFromID else { return nil }
+			var paidFee: CardFee?
+			if !fee.isUntouched, !fee.text.trimmingCharacters(in: .whitespaces).isEmpty {
+				guard let amount = await fee.commit() else {
+					problem = fee.problem
+					return nil
+				}
+				if amount != 0, let feeEnvelopeID { paidFee = CardFee(amount: amount, categoryId: feeEnvelopeID) }
+			}
+			return .bought(paidFrom: paidFromID, fee: paidFee, budgetFrom: chosenBudgetSource)
+		}
+	}
+
+	private var print: CardPrint {
+		let name = nameOnCard.trimmingCharacters(in: .whitespaces)
+		return CardPrint(lastFour: isFace && !lastFour.isEmpty ? lastFour : nil, nameOnCard: isFace && !name.isEmpty ? name : nil)
+	}
+
+	private var expiry: String? {
+		let day = WorkspaceModel.today(expiryDate)
+		return switch expiryKind {
+		case .none: nil
+		case .month: String(day.prefix(7))
+		case .day: day
+		}
+	}
+}
+
+/// Why the core won't put a credit or debit card on an account, in the order someone would fix it.
+/// The core has already said no. This only finds the fact to name (WAL-1.3, WAL-1.3a).
+enum CardFormRefusal {
+	static func line(for account: AccountDetail, kind: CardKind, in session: any BudgetSession, today: String) async throws -> String? {
+		let cards = try await session.wallet(today: today).cards.filter { $0.account?.id == account.id }
+		// A gift or transit card is never an account another card goes on, so it isn't listed.
+		if cards.contains(where: { $0.kind == .gift || $0.kind == .transit }) { return nil }
+		if let other = cards.first(where: { $0.kind != kind }) { return WalletFormWords.hasOtherKind(other.kind) }
+		if try await !session.assetValues(account.id).isEmpty { return kind == .credit ? WalletFormWords.creditValues : WalletFormWords.debitValues }
+		if try await session.loanTerms(account.id) != nil { return kind == .credit ? WalletFormWords.creditLoanDetails : WalletFormWords.debitLoanDetails }
+		let type = try await session.accountType(account.id, today: today)
+		if kind == .debit { return type.label == nil && type.balance < 0 ? WalletFormWords.debitOwes : WalletFormWords.debitLiabilityType }
+		if account.offBudget { return WalletFormWords.creditOffBudget }
+		return type.label == nil && type.balance > 0 ? WalletFormWords.creditHoldsMoney : WalletFormWords.creditAssetType
+	}
+}
+
+private extension EnvelopeGroup {
+	/// This group with only some of its envelopes, or `nil` when none are left.
+	func keeping(_ isKept: (EnvelopeRow) -> Bool) -> EnvelopeGroup? {
+		var group = self
+		group.envelopes = envelopes.filter(isKept)
+		return group.envelopes.isEmpty ? nil : group
+	}
+}

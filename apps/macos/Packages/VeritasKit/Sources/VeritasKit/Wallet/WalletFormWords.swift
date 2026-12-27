@@ -73,7 +73,6 @@ public enum WalletFormWords {
 	public static let creditLoanDetails = "Remove its loan details to use it here"
 	public static let creditAssetType = "If this is a credit card, change its type to Credit card to use it here"
 	public static let creditHoldsMoney = "If this is a credit card, set its type to Credit card to use it here, since its balance is above 0"
-	public static let debitStoredValue = "It's already a gift or transit card"
 	public static let debitValues = "An account with a value history can't have a debit card"
 	public static let debitLoanDetails = "If this isn't a loan, remove its loan details to use it here"
 	public static let debitLiabilityType = "If this isn't a debt, change its type to Checking, Savings or Cash to use it here"

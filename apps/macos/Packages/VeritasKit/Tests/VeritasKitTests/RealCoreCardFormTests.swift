@@ -1,0 +1,273 @@
+import AppKit
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// Add a card and Edit Card over the real core on fixtures/synthetic/all-features.
+@MainActor
+struct RealCoreCardFormTests {
+	private static let today = "2026-11-15"
+	private static let unlabeledCredit = "2cf26d00-3bc3-4cd9-a05c-5d9552dd0e63"
+	private static let brokerage = "3128ef6e-0073-4914-b33a-9808cc093fa4"
+	private static let carLoan = "87979271-7007-41a8-a77e-7bce6f3e2da1"
+
+	private func with(_ body: (RealBudget) async throws -> Void) async throws {
+		try await AppClock.$override.withValue(AppClock(day: Self.today)) { try await RealBudget.with { try await body($0) } }
+	}
+
+	private func form(_ budget: RealBudget, _ purpose: CardFormModel.Purpose = .add, kind: CardKind = .gift) async -> CardFormModel {
+		let form = CardFormModel(workspace: budget.workspace, purpose: purpose, kind: kind) { kind, used in
+			["\(kind)-a", "\(kind)-b"].first { !used.contains($0) } ?? "\(kind)-a"
+		}
+		await form.load()
+		return form
+	}
+
+	private func card(_ name: String, in budget: RealBudget) throws -> WalletCard {
+		try #require(budget.workspace.cards.cards.first { $0.name == name }, "\(budget.workspace.cards.cards.map(\.name))")
+	}
+
+	private func available(_ envelope: String, in budget: RealBudget) async throws -> Int64 {
+		let month = try #require(await budget.workspace.budgetMonth(AllFeatures.november))
+		return try month.row(envelope).available
+	}
+
+	private func toBudget(_ budget: RealBudget) async throws -> Int64 {
+		try #require(await budget.workspace.budgetMonth(AllFeatures.november)).toBudget
+	}
+
+	private func addGift(_ name: String, _ amount: String, to budget: RealBudget) async throws -> WalletCard {
+		let form = await form(budget)
+		form.name = name
+		form.balance.type(amount)
+		try #require(await form.save() == name, "\(form.problem ?? "")")
+		return try card(name, in: budget)
+	}
+
+	@Test func aGiftCardNeedsOnlyANameAndABalance() async throws {
+		try await with { budget in
+			let before = try await toBudget(budget)
+			let added = try await addGift("Corner Coffee", "24.50", to: budget)
+			#expect(added.account?.balance == 2_450 && added.design == "gift-a" && added.followsPurchases)
+			let envelope = try #require(added.envelopeId)
+			#expect(try await available(envelope, in: budget) == 2_450)
+			#expect(try await toBudget(budget) == before, "money already on a card is set aside, so To Budget can't spend it")
+			#expect(await form(budget).look.design == "gift-b", "the next card starts with a design no other card has")
+			await budget.workspace.undo()
+			#expect(budget.workspace.cards.cards.allSatisfy { $0.id != added.id }, "one undo takes it all back")
+		}
+	}
+
+	@Test func savingTwiceAddsOneCard() async throws {
+		try await with { budget in
+			let form = await form(budget)
+			form.name = "Corner Coffee"
+			form.balance.type("5")
+			async let first = form.save()
+			async let second = form.save()
+			let saved = await [first, second].compactMap(\.self)
+			#expect(saved == ["Corner Coffee"])
+			#expect(await form.save() == nil)
+			#expect(budget.workspace.cards.cards.filter { $0.name == "Corner Coffee" }.count == 1)
+		}
+	}
+
+	@Test func aBoughtCardSaysWhereItsBudgetComesFromAndWhatItCost() async throws {
+		try await with { budget in
+			let form = await form(budget)
+			form.name = "Harbor Market"
+			form.balance.type("50")
+			form.source = .bought
+			#expect(!form.canSave, "nothing says which account paid")
+			form.paidFromID = AllFeatures.checking
+			form.chosenBudgetSource = BudgetPlace(categoryId: AllFeatures.groceries)
+			form.fee.type("4.95")
+			#expect(!form.canSave, "the fee has no envelope")
+			form.feeEnvelopeID = AllFeatures.diningOut
+			let groceries = try await available(AllFeatures.groceries, in: budget)
+			let dining = try await available(AllFeatures.diningOut, in: budget)
+			try #require(await form.save() != nil, "\(form.problem ?? "")")
+			#expect(try card("Harbor Market", in: budget).account?.balance == 5_000)
+			#expect(try await available(AllFeatures.groceries, in: budget) == groceries - 5_000)
+			#expect(try await available(AllFeatures.diningOut, in: budget) == dining - 495)
+		}
+	}
+
+	/// WAL-1.4: an account nobody has called a credit card is still offered.
+	@Test func aCreditAccountWithNoLabelCanBePicked() async throws {
+		try await with { budget in
+			let label = try await #require(budget.workspace.report { try await $0.accountType(Self.unlabeledCredit, today: Self.today) }).label
+			try #require(label == nil)
+			let form = await form(budget, kind: .credit)
+			let account = try #require(form.accounts.first { $0.id == Self.unlabeledCredit })
+			#expect(account.refusal == nil)
+			form.choose(account: account)
+			#expect(form.name == account.name)
+			form.typeLastFour("4417")
+			try #require(await form.save() != nil, "\(form.problem ?? "")")
+			let added = try #require(budget.workspace.cards.cards.first { $0.kind == .credit && $0.print.lastFour == "4417" })
+			#expect(added.account?.id == Self.unlabeledCredit)
+		}
+	}
+
+	@Test func anAccountThatCantBePickedSaysWhatToChangeAndThenCanBe() async throws {
+		try await with { budget in
+			let form = await form(budget, kind: .credit)
+			let checking = try #require(form.accounts.first { $0.id == AllFeatures.checking })
+			#expect(checking.refusal == WalletFormWords.creditHoldsMoney)
+			form.choose(account: checking)
+			#expect(form.accountID == nil)
+			#expect(form.accounts.first { $0.id == Self.carLoan }?.refusal == WalletFormWords.creditLoanDetails)
+			#expect(form.accounts.first { $0.id == Self.brokerage }?.refusal == WalletFormWords.creditOffBudget)
+			#expect(form.accounts.firstIndex { $0.refusal != nil } == form.accounts.count { $0.refusal == nil }, "the ones to pick come first")
+
+			try #require(await budget.workspace.perform(.setAccountType(accountId: AllFeatures.checking, label: "credit_card")), "\(String(describing: budget.workspace.alert))")
+			await form.load()
+			#expect(form.accounts.first { $0.id == AllFeatures.checking }?.refusal == nil)
+
+			let debit = await self.form(budget, kind: .debit)
+			#expect(debit.accounts.first { $0.id == AllFeatures.checking }?.refusal == WalletFormWords.hasOtherKind(.credit), "calling it a credit card put one in the Wallet")
+			#expect(debit.accounts.first { $0.id == Self.carLoan }?.refusal == WalletFormWords.debitLoanDetails)
+		}
+	}
+
+	@Test func aSecondCardOnAnAccountSaysTheyShareItAndTheOtherKindIsRefused() async throws {
+		try await with { budget in
+			let first = await form(budget, kind: .debit)
+			first.choose(account: try #require(first.accounts.first { $0.id == AllFeatures.checking }))
+			#expect(first.sharedAccount == nil)
+			try #require(await first.save() != nil, "\(first.problem ?? "")")
+			let second = await form(budget, kind: .debit)
+			second.choose(account: try #require(second.accounts.first { $0.id == AllFeatures.checking }))
+			#expect(second.sharedAccount == second.accounts.first { $0.id == AllFeatures.checking }?.name)
+			let credit = await form(budget, kind: .credit)
+			#expect(credit.accounts.first { $0.id == AllFeatures.checking }?.refusal == WalletFormWords.hasOtherKind(.debit))
+		}
+	}
+
+	@Test func aGiftCardsAccountIsNotListedForAnotherCard() async throws {
+		try await with { budget in
+			let gift = try await addGift("Corner Coffee", "5", to: budget)
+			let account = try #require(gift.account?.id)
+			for kind in [CardKind.credit, .debit] {
+				#expect(await form(budget, kind: kind).accounts.allSatisfy { $0.id != account })
+			}
+		}
+	}
+
+	@Test func changingTheKindKeepsWhatWasTypedAndPicksADesignForIt() async throws {
+		try await with { budget in
+			let form = await form(budget)
+			form.name = "Metro Card"
+			form.choose(.transit)
+			#expect(form.name == "Metro Card" && form.look.design == "transit-a")
+			form.pick(CardLook(design: "harbor", colorway: 2, picture: nil))
+			form.choose(.debit)
+			#expect(form.look.design == "harbor", "a design someone picked stays")
+			await form.load()
+			form.name = ""
+			form.choose(account: try #require(form.accounts.first { $0.refusal == nil }))
+			form.choose(.gift)
+			#expect(form.name.isEmpty, "a name taken from an account goes with the account")
+		}
+	}
+
+	@Test func onlyFourDigitsAreEverKept() async throws {
+		try await with { budget in
+			let form = await form(budget, kind: .debit)
+			form.typeLastFour("0000 1111 2222 3333")
+			#expect(form.lastFour.isEmpty && form.refusedPaste)
+			for typed in ["4", "44", "441", "4417", "44178"] { form.typeLastFour(typed) }
+			#expect(form.lastFour == "4417" && !form.refusedPaste, "typing just stops")
+		}
+	}
+
+	@Test func editingKeepsThePictureAndSaysWhatAnotherEnvelopeMoves() async throws {
+		try await with { budget in
+			let gift = try await addGift("Corner Coffee", "24.50", to: budget)
+			let picture = try jpeg()
+			try #require(await budget.workspace.perform(.wallet(command: .changeDesign(cardId: gift.id, look: CardLook(design: gift.design, colorway: 0, picture: picture)), today: Self.today)))
+			let kept = try #require(budget.workspace.cards.pictures[gift.id]?.data)
+
+			let form = await form(budget, .edit(try card("Corner Coffee", in: budget)))
+			await form.refreshBudget()
+			#expect(form.envelopeChange == nil)
+			form.name = "Corner Coffee Roasters"
+			form.expiryKind = .month
+			form.expiryDate = try #require(WorkspaceModel.date(fromCivil: "2028-03-10"))
+			form.envelope = .existing(categoryId: AllFeatures.diningOut)
+			await form.refreshBudget()
+			let old = form.envelopeName(gift.envelopeId)
+			#expect(form.envelopeChange == WalletFormWords.envelopeMoves("24.50", from: old, to: "Dining Out"))
+			let before = try await available(AllFeatures.diningOut, in: budget)
+			try #require(await form.save() != nil, "\(form.problem ?? "")")
+
+			let after = try card("Corner Coffee Roasters", in: budget)
+			#expect(after.id == gift.id && after.expiry == "2028-03" && after.envelopeId == AllFeatures.diningOut)
+			#expect(budget.workspace.cards.pictures[gift.id]?.data == kept)
+			#expect(try await available(AllFeatures.diningOut, in: budget) == before + 2_450)
+		}
+	}
+
+	@Test func aTransitCardSwitchesBothWaysAndSaysWhatEachWrites() async throws {
+		try await with { budget in
+			let add = await form(budget, kind: .transit)
+			add.name = "Metro Card"
+			add.envelope = .existing(categoryId: AllFeatures.diningOut)
+			try #require(await add.save() != nil, "\(add.problem ?? "")")
+			let counted = try card("Metro Card", in: budget)
+			#expect(counted.account == nil && counted.envelopeId == AllFeatures.diningOut)
+
+			let start = await form(budget, .edit(counted))
+			start.name = "Half typed"
+			start.count(.asYouRide)
+			#expect(start.name == "Metro Card", "a switch saves nothing else")
+			await start.refreshBudget()
+			#expect(start.switchSummary == WalletFormWords.switchToRidingEmpty)
+			start.balance.type("12.75")
+			await start.refreshBudget()
+			#expect(start.switchSummary == WalletFormWords.switchToRidingSummary("12.75", envelope: "Dining Out"))
+			let before = try #require(await budget.workspace.budgetMonth(AllFeatures.november)).row(AllFeatures.diningOut).spent
+			try #require(await start.save() != nil, "\(start.problem ?? "")")
+			let riding = try card("Metro Card", in: budget)
+			#expect(riding.account?.balance == 1_275)
+			#expect(try #require(await budget.workspace.budgetMonth(AllFeatures.november)).row(AllFeatures.diningOut).spent == before + 1_275)
+
+			let stop = await form(budget, .edit(riding))
+			stop.count(.whenLoaded)
+			#expect(stop.switchSummary == WalletFormWords.switchToLoadingSummary("12.75", envelope: "Dining Out"))
+			try #require(await stop.save() != nil, "\(stop.problem ?? "")")
+			#expect(try card("Metro Card", in: budget).account == nil)
+			#expect(try #require(await budget.workspace.budgetMonth(AllFeatures.november)).row(AllFeatures.diningOut).spent == before)
+		}
+	}
+
+	@Test func makingAnAccountACardKeepsItsMoneyAndItsName() async throws {
+		try await with { budget in
+			let id = "278e3e4d-b445-4df6-ace8-baa01bfd1e0e"
+			let name = try await #require(budget.workspace.report { try await $0.accounts() }).accounts.first { $0.id == id }.map(\.name) ?? ""
+			let form = await form(budget, .makeCard(accountID: id, name: name))
+			#expect(form.title == WalletFormWords.makeCardTitle(name, .gift) && form.envelopeCaption == WalletFormWords.setAsideExistingCaption)
+			try #require(await form.save() == name, "\(form.problem ?? "")")
+			let made = try card(name, in: budget)
+			#expect(made.account?.id == id && made.account?.balance == 12_000)
+		}
+	}
+
+	@Test func whatTheCoreRefusesIsSaidUnderTheFormAndCanBeFixed() async throws {
+		try await with { budget in
+			let form = await form(budget)
+			form.name = "Gift 12345678"
+			form.balance.type("5")
+			#expect(await form.save() == nil)
+			#expect(form.problem != nil && budget.workspace.alert == nil)
+			form.name = "Gift"
+			#expect(await form.save() == "Gift")
+		}
+	}
+
+	private func jpeg() throws -> Data {
+		let bitmap = try #require(NSBitmapImageRep(data: try png(width: 480, height: 304)))
+		return try #require(bitmap.representation(using: .jpeg, properties: [:]))
+	}
+}
