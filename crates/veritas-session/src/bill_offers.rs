@@ -265,7 +265,7 @@ fn whole_transfer(data: &BudgetData, bill: &ScheduleId, amount: Money) -> Option
 }
 
 /// The row the other account's own file already brought in for this move, the
-/// nearest by date.
+/// nearest by date. One filed or linked to a bill is something else.
 fn far_side<'a>(
 	data: &'a BudgetData,
 	row: &Transaction,
@@ -283,6 +283,9 @@ fn far_side<'a>(
 				&& other.transfer.is_none()
 				&& other.split == SplitRole::None
 				&& !other.starting_balance
+				&& other.category.is_none()
+				&& other.schedule.is_none()
+				&& !data.bill_payments.contains_key(&other.id)
 				&& !other.tombstone
 				&& apart(other) <= veritas_providers::match_window_days()
 		})

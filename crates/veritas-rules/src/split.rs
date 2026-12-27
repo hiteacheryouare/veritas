@@ -624,7 +624,7 @@ impl LoanBook {
 				id: id.clone(),
 				repeats,
 				yearly,
-				runs: self.runs_of(budget, schedule, &unpaid, through),
+				runs: self.runs_of(budget, schedule, &unpaid),
 				unpaid,
 			});
 		}
@@ -636,7 +636,6 @@ impl LoanBook {
 		budget: &BudgetData,
 		schedule: &Schedule,
 		unpaid: &BTreeSet<CivilDate>,
-		through: CivilDate,
 	) -> (Option<YearMonth>, Option<YearMonth>) {
 		let Some(every) = facts(schedule, budget).and_then(|facts| facts.date) else {
 			return (None, None);
@@ -646,15 +645,16 @@ impl LoanBook {
 		else {
 			return (None, None);
 		};
-		let last = if schedule.completed {
-			unpaid.last().copied()
-		} else if next_date_after(&every, through).ok().flatten().is_some() {
-			None
-		} else {
-			let dates = bill_dates(budget, &schedule.id, first, through);
-			dates.ok().and_then(|dates| dates.last().copied())
-		};
 		let month = |date: CivilDate| before_weekend_move(&every, date).year_month();
+		let last = match &every {
+			_ if schedule.completed => unpaid.last().copied().map(month),
+			DateValue::Recur(recurrence) => recurrence
+				.last()
+				.ok()
+				.flatten()
+				.map(|last| CivilDate::from(last).year_month()),
+			_ => Some(month(first)),
+		};
 		let known: Vec<YearMonth> = self
 			.payments
 			.iter()
@@ -665,7 +665,7 @@ impl LoanBook {
 			.map(month)
 			.collect();
 		let first = known.iter().copied().chain([month(first)]).min();
-		let last = last.and_then(|last| known.into_iter().chain([month(last)]).max());
+		let last = last.and_then(|last| known.into_iter().chain([last]).max());
 		(first, last)
 	}
 
@@ -682,17 +682,22 @@ impl LoanBook {
 
 	/// LN-3: only the bill paying the loan the most takes a month's interest. A
 	/// one-time payment only does when nothing repeats. One that ended before
-	/// the month is out of it, and one still to start only leaves the interest
-	/// to a bill that ends before then.
+	/// the month is out of it, and so is one still to start, unless this bill
+	/// will run beside it and never paid any interest.
 	fn takes_interest(&self, bill: &ScheduleId, month: YearMonth) -> bool {
 		let Some(own) = self.bills.iter().find(|paying| paying.id == *bill) else {
 			return true;
+		};
+		let paid_interest = || {
+			self.payments
+				.iter()
+				.any(|paid| paid.bill.as_ref() == Some(bill) && paid.interest > Money::ZERO)
 		};
 		!self.bills.iter().any(|other| {
 			(other.repeats && !own.repeats)
 				|| (other.repeats == own.repeats
 					&& other.yearly > own.yearly
-					&& (other.runs_in(month) || other.joins(own, month)))
+					&& (other.runs_in(month) || (other.joins(own, month) && !paid_interest())))
 		})
 	}
 
@@ -1172,6 +1177,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 			return Ok(false);
 		}
 		let size = |line: &PaidLine| Money::from_minor(line.amount.minor().saturating_abs());
+		let mut owed_once = false;
 		for loan in loans.iter().flatten() {
 			let principal = sum(paid
 				.iter()
@@ -1182,6 +1188,10 @@ impl<'a, 'r> Loans<'a, 'r> {
 			if principal < book.owed(toward.on).min(book.owed(as_of)) {
 				return Ok(false);
 			}
+			owed_once |= book.opened.is_some();
+		}
+		if !owed_once {
+			return Ok(false);
 		}
 		let division = toward.division(&loans, toward.total(first.0, first.1));
 		let mut others = Money::ZERO;

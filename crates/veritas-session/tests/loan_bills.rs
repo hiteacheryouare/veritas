@@ -1327,6 +1327,72 @@ fn a_replacement_bill_takes_no_interest_before_it_starts() {
 	}
 }
 
+fn ending(amount: i64, start: &str, last: &str) -> Bill {
+	Bill {
+		date: BillDate::Repeat(Repeat {
+			start: day(start),
+			interval: 1,
+			frequency: Frequency::Monthly,
+			patterns: Vec::new(),
+			weekend: None,
+			end: RepeatEnd::OnDate(day(last)),
+		}),
+		..to_home(amount, start)
+	}
+}
+
+fn first_months(book: &mut Book, bill: &str, months: &[&str]) -> Vec<Vec<(String, i64)>> {
+	let mut paid = Vec::new();
+	for month in months {
+		book.run(month);
+		let row = book.posted(bill, month).expect("it posts");
+		paid.push(book.lines(&row));
+	}
+	paid
+}
+
+#[test]
+fn a_bill_keeps_its_interest_until_a_bigger_one_takes_over() {
+	let months = ["2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"];
+	let mut alone = home();
+	let expected = first_months(&mut alone, "home", &months);
+	assert_eq!(expected[1], split(112_326, 45_000, 46_674));
+	for (since, new) in [
+		("2027-01-01", 150_000),
+		("2027-01-01", 300_000),
+		("2024-01-01", 300_000),
+	] {
+		let mut book = Book::with("2026-12-02", |data| {
+			add_loan(data, "home", OWED + 46_500, mortgage(Some(450)));
+		});
+		record(&mut book, "2026-12-01", 204_000, 112_500, 45_000);
+		book.add_since("2027-01-01", "old", &ending(204_000, since, "2027-04-01"));
+		book.add("new", &to_home(new, "2027-05-01"));
+		let old = first_months(&mut book, "old", &months);
+		assert_eq!(old, expected, "{since} {new}");
+	}
+
+	let mut endless = home();
+	endless.add("new", &to_home(300_000, "2027-06-01"));
+	assert_eq!(first_months(&mut endless, "home", &months), expected);
+}
+
+#[test]
+fn part_of_a_date_leaves_the_rest_due_on_a_loan_that_never_owed_anything() {
+	let mut book = Book::with("2026-12-02", |data| {
+		add_loan(
+			data,
+			"car",
+			0,
+			borrowed(AccountLabel::PersonalLoan, Some(0)),
+		);
+	});
+	book.add("car", &to_car(40_000, "2027-01-01"));
+	book.today = day("2027-01-03");
+	book.pay("car", -15_000, "2027-01-03", StillDue);
+	assert_eq!(book.left("car", "2027-01-31"), 25_000);
+}
+
 #[test]
 fn a_bank_row_that_clears_a_loan_settles_its_date() {
 	let mut book = Book::with("2026-12-02", |data| {

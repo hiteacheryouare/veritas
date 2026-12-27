@@ -964,6 +964,24 @@ fn savings_own_file_and_checkings_make_one_move() {
 }
 
 #[test]
+fn a_deposit_that_paid_something_else_is_not_the_other_side() {
+	let mut book = part_saved();
+	let pay = veritas_rules::Bill {
+		account: Some(veritas_domain::AccountId::new("savings")),
+		..bill(exact(20_000), monthly("2027-01-05"))
+	};
+	book.add("pay", &pay);
+	let wages = book.pay("pay", 20_000, "2027-01-05", ThatsAll);
+	let before = book.row(&wages).clone();
+	let mut import = book.bank_file(&[("2027-01-05", -20_000, "XFER TO SAV")]);
+	let offers = book.offers(&import);
+	import.choices = vec![toward(&offers[0], StillDue)];
+	book.bus.perform(&import).unwrap();
+	assert_eq!(*book.row(&wages), before);
+	assert_eq!(saved(&book).iter().sum::<i64>(), 70_000);
+}
+
+#[test]
 fn a_bank_row_for_a_savings_bill_moves_the_money() {
 	let mut book = part_saved();
 	let mut import = book.bank_file(&[("2027-01-05", -20_000, "XFER TO SAV")]);

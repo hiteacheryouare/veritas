@@ -2046,7 +2046,7 @@
                 "$ref": "#/$defs/date"
               },
               "through": {
-                "anyOf": [
+                "oneOf": [
                   {
                     "$ref": "#/$defs/date"
                   },
