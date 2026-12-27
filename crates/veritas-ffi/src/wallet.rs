@@ -103,8 +103,8 @@ pub struct WalletCard {
 	pub expiry_state: CardExpiryState,
 	pub print: CardPrint,
 	pub envelope_id: Option<String>,
-	/// `false` with an `envelopeId` means that envelope is hidden, archived or
-	/// deleted, so nothing is set aside in it (GC-2.3).
+	/// `false` with an `envelopeId` means that envelope is hidden or archived,
+	/// so nothing is set aside in it (GC-2.3). A deleted one has no id here.
 	pub envelope_works: bool,
 	pub follows_purchases: bool,
 	pub put_away: Option<CardPutAway>,

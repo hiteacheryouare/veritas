@@ -8,7 +8,7 @@ use veritas_session::account_type::set_account_label;
 use veritas_session::accounts;
 use veritas_session::wallet::{
 	CardEdit, CardEnvelope, ExpiryState, NewCard, NewCardBody, Printed, WalletCommand,
-	card_picture, last_paid_from,
+	can_have_face, card_picture, last_paid_from,
 };
 
 use crate::books::*;
@@ -421,6 +421,36 @@ fn a_face_goes_when_its_account_becomes_one_it_cant_be_on() {
 		);
 		books.check_undo(&before);
 	}
+}
+
+/// WAL-1.3: a value entered on an account leaves its debit card there, and an
+/// account that has one can't take a first.
+#[test]
+fn a_debit_card_stays_when_its_account_gets_a_stated_value() {
+	let mut books = household(TODAY);
+	books.account("saved", NewAccountKind::Savings);
+	let saved = AccountId::new("saved");
+	books.write(|data| accounts::set_off_budget(data, &saved, true));
+	books.run(WalletCommand::AddCard(face("f", CardKind::Debit, "saved")));
+	books.write(|data| {
+		veritas_session::valuations::set_value(
+			data,
+			&veritas_session::valuations::ValueEntry {
+				account: saved.clone(),
+				date: day(TODAY),
+				value: cents(4_000),
+				note: None,
+				source: veritas_domain::ValuationSource::Manual,
+			},
+			day(TODAY),
+			0,
+		)
+	});
+	assert!(books.data().cards.contains_key(&card("f")));
+	assert_eq!(books.session.card_effects().removed_faces, []);
+	books.write(|data| accounts::rename_account(data, &saved, "Another name"));
+	assert!(books.data().cards.contains_key(&card("f")));
+	assert!(!can_have_face(books.data(), &saved, CardKind::Debit));
 }
 
 /// WAL-8: a file may say what a command wouldn't. Its card is kept and isn't

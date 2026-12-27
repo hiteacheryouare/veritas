@@ -287,13 +287,10 @@ pub(crate) fn edit(
 		_ => after.name = Some(name),
 	}
 	if !face {
-		let now = card.envelope.as_ref().and_then(|id| live(data, id));
 		let (envelope_rows, envelope) = match &edit.envelope {
 			// An envelope since hidden or archived is kept when the form
 			// leaves it alone.
-			CardEnvelope::Existing(id)
-				if Some(id) == card.envelope.as_ref() || Some(id) == now.as_ref() =>
-			{
+			CardEnvelope::Existing(id) if is_its_envelope(data, &card, Some(id)) => {
 				(Vec::new(), card.envelope.clone())
 			}
 			chosen => chosen_envelope(data, chosen)?,
@@ -543,6 +540,14 @@ pub fn envelope_change_amount(
 	Ok(envelope_move(data, sheet, &card, envelope)?.map_or(Money::ZERO, |(_, _, amount)| amount))
 }
 
+/// Whether this is the card's own envelope, by the id it was saved with or the
+/// one that took its history (GC-2.6, Deleted envelopes).
+fn is_its_envelope(data: &BudgetData, card: &Card, envelope: Option<&CategoryId>) -> bool {
+	let saved = card.envelope.as_ref();
+	envelope == saved
+		|| envelope.is_some() && envelope == saved.and_then(|id| live(data, id)).as_ref()
+}
+
 fn envelope_move(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
@@ -552,7 +557,7 @@ fn envelope_move(
 	let Some(account) = card
 		.account
 		.as_ref()
-		.filter(|_| envelope != card.envelope.as_ref())
+		.filter(|_| !is_its_envelope(data, card, envelope))
 	else {
 		return Ok(None);
 	};
@@ -755,9 +760,7 @@ fn suits_face(data: &BudgetData, account: &Account, kind: CardKind) -> bool {
 		CardKind::Credit => !account.off_budget && !sides.contains(&AccountKind::Asset),
 		_ => !sides.contains(&AccountKind::Liability),
 	};
-	on_its_side
-		&& !faces::has_loan_details(data, &account.id)
-		&& !crate::valuations::has_valuations(data, &account.id)
+	on_its_side && !faces::has_loan_details(data, &account.id)
 }
 
 /// A credit or debit card taken off an account that changed into one it can't
@@ -826,6 +829,7 @@ fn check_can_have_face(
 	let fits = !account.closed
 		&& data.stored_value_card(&account.id).is_none()
 		&& suits_face(data, account, kind)
+		&& !crate::valuations::has_valuations(data, &account.id)
 		&& others.iter().all(|face| face.kind == kind);
 	let no_side = sides(data, &account.id).is_empty();
 	let balance = accounts::balances(data, &account.id)?.total;
