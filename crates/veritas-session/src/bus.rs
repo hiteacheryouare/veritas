@@ -51,7 +51,7 @@ pub trait Command {
 
 	/// Where the person said a card's load from their own money was budgeted
 	/// (docs/finance/wallet.md GC-2.4). `None` when nothing asked.
-	fn load_source(&self) -> Option<&Envelope> {
+	fn load_source(&self) -> Option<Envelope> {
 		None
 	}
 

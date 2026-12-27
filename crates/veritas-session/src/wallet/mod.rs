@@ -21,7 +21,8 @@ pub use details::{
 	LOCKS_AFTER, NewCardPassword, PasswordCheck, new_card_password,
 };
 pub use money::{
-	CardPayee, CountedReload, Load, LoadSource, PaidAnotherWay, Purchase, default_load_source,
+	CardPayee, CountedReload, Load, LoadSource, PaidAnotherWay, Purchase, balance_difference,
+	default_load_source, shortfall,
 };
 pub use page::{
 	CardAccount, CardView, ExpiryState, PutAway, WalletPage, card_picture, last_paid_from,

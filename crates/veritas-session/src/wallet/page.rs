@@ -305,13 +305,20 @@ pub fn last_paid_from(data: &BudgetData, card: &CardId) -> Option<AccountId> {
 }
 
 /// GC-2.2's caption under a card's row: what its set-aside record says moved.
-/// `None` when nothing did.
+/// `None` when nothing did. A transfer between two cards has one record, which
+/// both of its rows show.
 pub fn moved_with(
 	data: &BudgetData,
 	transaction: &veritas_domain::TransactionId,
 ) -> Option<veritas_domain::CardMove> {
+	let other_side = || {
+		let row = data.transactions.get(transaction)?;
+		let record = data.card_moves.get(row.transfer.as_ref()?)?;
+		(record.other_account.as_ref() == Some(&row.account)).then_some(record)
+	};
 	data.card_moves
 		.get(transaction)
+		.or_else(other_side)
 		.filter(|record| record.amount != Money::ZERO)
 		.cloned()
 }

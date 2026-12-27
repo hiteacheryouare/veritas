@@ -1,9 +1,19 @@
-# FFI surface (contract v80)
+# FFI surface (contract v81)
 
 `veritas-ffi` is the only crate the apps link. It exports with UniFFI proc macros, and `cargo xtask bindings` generates the Swift module `VeritasCore`, with its C module `VeritasCoreFFI`, into `apps/macos/Packages/VeritasKit`. Swift never sees SQL, Actual column names or business rules (PLAN §6.1, Appendix C).
 
 ## Changelog
 
+<!-- v81 begin (the Wallet's core, ws/wallet-core). Built on v80. -->
+- **v81:** The Wallet (docs/finance/wallet.md, D94). The calls and their rules are under "Wallet" below.
+  - New `Command.wallet(command:today:)` over `WalletCommand`: `addCard`, `editCard`, `changeDesign`, `moveCard`, `addMoney`, `recordPurchase`, `recordRide`, `reload`, `updateBalance`, `putAway`, `bringBack`, `removeCard`, `startTracking` and `stopTracking`, each one undo step. New `Session.performWithDetails(command:number:pin:today:)` for a form that also has a number or a PIN.
+  - New reads `wallet`, `walletPicture`, `cardChoices`, `cardLastPaidFrom`, `cardLoadSource`, `cardShortfall`, `cardBalanceDifference`, `cardEnvelopeChange`, `cardEffects` and `droppedSetAsides`.
+  - New card password calls `cardDetails`, `setCardPassword`, `unlockCards`, `changeCardPassword`, `eraseCardDetails`, `lockCards` and `cardDetail`, and the error `CardDetailsError` (contracts/errors.md). `maintain` also locks numbers nobody has used for five minutes.
+  - `RegisterRow` and `RegisterLine` gain `setAside: CardSetAside?`, the budget that moved with a gift or transit card's row (GC-2.2). Both sides of a transfer between two cards show the one move.
+  - Breaking: new enum cases `EntityKind.card` (`id` is the card's) and `EntityKind.cardMove` (`id` is the transaction's), `AuditCheck.cardNotApplied` and `AccountGroup.giftAndTransit`. A change to a number or PIN names its `card`; a password set, changed or erased is `everything`.
+  - The core now refuses what WAL-5.2 rules out on a gift or tracked transit card's account: a reconcile adjustment, moving it off budget, loan details and a new account type. Each is `Invalid`.
+  - An AI snapshot's account gains `cardKind`, `gift` or `transit`. Nothing else about a card is in it.
+<!-- v81 end -->
 <!-- v80 begin (Reports and its cards, ws/reports-r4). Built on v79 and v78. -->
 - **v80:**
   - Veritas's own dashboard cards (docs/finance/report-cards.md). `dashboards` lists them beside Actual's with the kinds `veritas/money-went`, `veritas/net-profit`, `veritas/debt-paydown`, `veritas/bills` and `veritas/goals`. The first page has all five until someone moves, changes or removes one, and nothing is stored before that. A stored card is a row of the native file's `report_cards` table (schema 9), or of `veritas_report_card` in an Actual export, never of Actual's `dashboard`. `y` is below zero for a card above Actual's first row.
@@ -492,6 +502,44 @@ Commands, each one undo step:
 - A post goes through the rules, and a transfer payee makes the other leg as Actual's `addTransactions` does. When a rule can't run in Veritas, Paid and Post now write nothing and fail with `Invalid` carrying the note (D60): for Paid on a due auto-post bill, the note says Actual will post it at its scheduled amount on its next open, so don't enter it there too.
 
 The schedule service runs in `maintain(today:)`, once a day, the way Actual runs it on open: due and missed auto-post bills are posted (catching up missed occurrences one by one), paid recurring bills move on and paid one-time bills complete. It is gated by `metadata.json`'s `lastScheduleRun`: it runs only when that isn't `today`, and sets it to `today` after the commit, outside SQLite. A bill whose post meets a rule Veritas can't run (including its transfer leg's) is left to Actual whole, and then the day isn't marked done, so Actual's own service still posts it. v78: a transfer whose other account is closed, deleted or missing is skipped, which departs from Actual on purpose (docs/finance/bills.md BL-6 rule 11): nothing is written, the next date stays on the first unpaid date, and the day is still marked done. An export carries the bill unchanged, so Actual posts it when it opens that file. The run is not an undo step, as in Actual, which runs it in a mutator that isn't `undoable` (`lc/server/schedules/app.ts:924`, `lc/server/undo.ts:49`): opening a budget never leaves something to undo, and undo and redo never take back what the service posted. The run leaves the undo and redo stacks as they were. Creating, editing, pausing, ending or resuming an auto-post bill clears `lastScheduleRun` after the commit, outside undo, as Actual does, so the service runs again today. Restoring a snapshot clears it too, because a snapshot holds only the database while Actual's backup restore brings back the `metadata.json` it was taken with. Veritas and Actual opening the same budget never post a due bill twice.
+
+## Wallet
+
+Docs: docs/finance/wallet.md. `today` is the local date. Ids named in a command that writes something new (`cardId` in `addCard`, `rowId`, `CardPurchase.id`, `PaidAnotherWay.id`, `CardReload.id`) are UUIDs the form makes once, when it opens. A second press then sends the same ids, and the core refuses it.
+
+| Swift | Notes |
+|---|---|
+| `wallet(today:) throws -> WalletPage` | WAL-2. The three totals, each `nil` with no card to count, and every card: gift, transit, credit, debit in the person's order, then the put-away ones. A `WalletCard` with no `account` is a transit card counted when it's loaded and has no balance, which isn't 0. |
+| `walletPicture(cardId:) throws -> Data?` | A card's own picture, apart so the page stays small. |
+| `cardChoices() throws -> CardChoices` | What the forms' menus offer: the envelopes, what "Gift cards" means now (`found`, `missing`, `several`), and the accounts that can become a card or take a credit or debit card. |
+| `cardLastPaidFrom(cardId:) throws -> String?` | The account a card was last bought or reloaded from. |
+| `cardLoadSource(kind:envelopeId:amount:date:today:) throws -> BudgetPlace?` | GC-2.4, TR-3.1. The source to preselect for a load from the person's own money. `nil` means ask. |
+| `cardShortfall(cardId:amount:today:) throws -> Int64` | GC-4.5. How much of a purchase the card can't pay, `0` when it can. |
+| `cardBalanceDifference(cardId:says:today:) throws -> Int64` | GC-4.6. What `updateBalance` would write. |
+| `cardEnvelopeChange(cardId:envelopeId:today:) throws -> Int64` | GC-2.8. The budget that would move with the card to another envelope, or to To Budget for `nil`. |
+| `cardEffects() throws -> CardEffects` | What the last command did beyond its own rows: each set-aside, one that moved 0 included, and the put-away cards it brought back. Read it right after the command. Undo and redo leave it alone. |
+| `droppedSetAsides() throws -> [DroppedSetAside]` | EXP-6.4. For the summary of an Actual import, right after it. |
+
+An `addCard` for an account that is already there (`NewCard.existingAccount`) checks the account's own name against WAL-6.6, so its form may need a way to rename the account first. A purchase fee of 0 is refused: send no fee.
+
+### Numbers, PINs and the card password
+
+A number, a PIN or a password is an argument or a returned value of these calls and never part of a `Command`, a change event, a log or an error. The core holds each in memory it wipes afterwards. The copies UniFFI and Swift make on the way can't be wiped, so the app keeps one only while it is in a field or on screen.
+
+**The app passes every password in Unicode normalization form C** (`precomposedStringWithCanonicalMapping` in Swift). The core uses the bytes as given, because normalizing needs Unicode tables it doesn't have. "é" can be typed as one character or two, so a password that skips this step can be refused on another keyboard or system. `CardPassword` in VeritasKit does it, and nothing else should hold a typed password.
+
+| Swift | Notes |
+|---|---|
+| `cardDetails() throws -> CardDetails` | Whether there is a password, whether the numbers are unlocked, and which cards have a number or PIN saved. It locks them first when five minutes have passed since one was used. |
+| `setCardPassword(password:cancel:) async throws -> Change` | The first password. It leaves the numbers unlocked and isn't an undo step. `passwordChanged` when there already is one. |
+| `unlockCards(password:cancel:) async throws` | About a third of a second on purpose. `locked` when `lockCards` ran meanwhile: ask again. |
+| `changeCardPassword(old:new:cancel:) async throws -> Change` | WAL-6.5a. Encrypts every number again under a new key. The old password still opens copies made before. Not an undo step, and earlier edits can still be undone. |
+| `eraseCardDetails() throws -> Change` | For a forgotten password. Every number and PIN goes for good, and no figure changes. |
+| `lockCards() throws` | For Lock Now, when the Mac sleeps and when its screen locks. |
+| `cardDetail(cardId:field:) throws -> String` | One number or PIN, to show or copy. |
+| `performWithDetails(command:number:pin:today:) throws -> Change` | Saves the card with its number and PIN, `keep`, `save(text:)` or `erase` each, as one undo step. Only `save` needs them unlocked, so ask for the password before the form is sent. |
+
+A token cancelled while a password is checked gives `budget(error: cancelled)` and leaves everything as it was.
 
 ## Insights
 

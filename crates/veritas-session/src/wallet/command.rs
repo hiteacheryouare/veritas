@@ -155,7 +155,7 @@ impl Command for WalletCommand {
 		}
 	}
 
-	fn load_source(&self) -> Option<&Envelope> {
+	fn load_source(&self) -> Option<Envelope> {
 		match self {
 			WalletCommand::AddCard(NewCard {
 				body: NewCardBody::StoredValue {
@@ -163,7 +163,7 @@ impl Command for WalletCommand {
 				},
 				..
 			})
-			| WalletCommand::AddMoney { load, .. } => load.budget_from(),
+			| WalletCommand::AddMoney { load, .. } => load.budget_from().cloned(),
 			_ => None,
 		}
 	}

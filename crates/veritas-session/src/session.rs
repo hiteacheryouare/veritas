@@ -562,9 +562,10 @@ impl<B: Backend> Session<B> {
 		} else {
 			command.plan(self.data()?)?
 		};
+		let source = command.load_source();
 		let origin = match undo {
 			Undo::Step(_) => Origin::Person {
-				source: command.load_source(),
+				source: source.as_ref(),
 			},
 			Undo::Outside => Origin::Schedule,
 		};
@@ -877,8 +878,9 @@ impl<B: Backend> Session<B> {
 		};
 		let after = planned.and_then(|mut rows| {
 			if concerns_cards(data, &rows) {
+				let source = command.load_source();
 				let origin = Origin::Person {
-					source: command.load_source(),
+					source: source.as_ref(),
 				};
 				rows.extend(wallet::card_effects(data, sheet, &rows, origin, today)?.0);
 			}

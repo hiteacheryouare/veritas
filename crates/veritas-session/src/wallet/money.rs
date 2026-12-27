@@ -379,6 +379,29 @@ pub(crate) fn update_balance(
 	Ok(transactions::insert(data, &draft, None, now_ms)?.rows)
 }
 
+/// GC-4.5: how much of a purchase of `amount` the card can't pay.
+pub fn shortfall(
+	data: &BudgetData,
+	id: &CardId,
+	amount: Money,
+	today: CivilDate,
+) -> Result<Money, CoreError> {
+	let (_, account) = stored_value(data, id)?;
+	let held = balance_on(data, &account.id, today)?.max(Money::ZERO);
+	Ok(amount.checked_sub(held)?.max(Money::ZERO))
+}
+
+/// GC-4.6: what Update Balance writes for a card that says `says`.
+pub fn balance_difference(
+	data: &BudgetData,
+	id: &CardId,
+	says: Money,
+	today: CivilDate,
+) -> Result<Money, CoreError> {
+	let (_, account) = stored_value(data, id)?;
+	says.checked_sub(balance_on(data, &account.id, today)?)
+}
+
 pub(crate) fn counted_reload(
 	data: &BudgetData,
 	id: &CardId,
