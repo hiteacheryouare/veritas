@@ -1453,7 +1453,7 @@ fn a_file_missing_the_bills_or_the_cards_version_opens_with_everything_else_and_
 		let edited = dashboards(&opened);
 		save(&opened, &document);
 		opened.close().unwrap();
-		assert_eq!(versions(&document), (1..=9).collect::<Vec<_>>());
+		assert_eq!(versions(&document), versions(&current));
 		let again = scratch.join(&format!("again-{missing:?}"));
 		assert_eq!(dashboards(&load(&document, &again)), edited);
 		assert_eq!(
