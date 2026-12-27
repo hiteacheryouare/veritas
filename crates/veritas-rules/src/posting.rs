@@ -1796,6 +1796,31 @@ mod tests {
 		}
 	}
 
+	// Actual never posts a one-time schedule again once it's paid
+	// (schedules/app.ts:724-728), but it goes on to a repeating one's next date.
+	#[test]
+	fn actual_has_nothing_left_to_post_for_a_paid_one_time_transfer() {
+		let id = ScheduleId::new("rent");
+		for (recurring, left) in [(false, None), (true, Some(AccountProblem::OtherClosed))] {
+			let mut budget = moving_to_savings(true);
+			if !recurring {
+				let mut once = bill(BillDate::Once(day("2026-12-15")), true);
+				once.payee = Some(PayeeId::new("to-savings"));
+				budget.rules = budget_with(&once, "2026-12-15").rules;
+			}
+			let plan = asked_to_post(&budget, "2026-12-15", "2026-12-15").unwrap();
+			let mut unpaid = budget.clone();
+			shut(&mut unpaid, AccountProblem::OtherClosed, false);
+			assert_eq!(
+				crate::posted_only_by_actual(&unpaid, &id),
+				Some(AccountProblem::OtherClosed)
+			);
+			apply(&mut budget, &plan);
+			shut(&mut budget, AccountProblem::OtherClosed, false);
+			assert_eq!(crate::posted_only_by_actual(&budget, &id), left);
+		}
+	}
+
 	#[test]
 	fn a_skipped_transfer_still_moves_on_from_a_date_already_paid() {
 		let today = "2027-02-20";
