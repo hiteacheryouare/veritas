@@ -120,7 +120,7 @@ Tokens are in `tokens.md`; the full system is in `motion.md`.
 
 | What | Motion | Notes |
 |---|---|---|
-| Sidebar, ⌘1 … ⌘6, ⌘K | Page fade-through | The old page fades out over 100 ms; the new one fades in over 200 ms, starting 60 ms in and rising 4 pt. Its content appears when loaded, and a spinner only after 250 ms |
+| Sidebar, ⌘1 … ⌘8, ⌘K | Page fade-through | The old page fades out over 100 ms; the new one fades in over 200 ms, starting 60 ms in and rising 4 pt. Its content appears when loaded, and a spinner only after 250 ms |
 | A row opening its page (Accounts to a register) | Push | Comes in 24 pt from the trailing side as the list leaves |
 | Dashboard card to its page | Morph | The card grows into the page and shrinks back into its slot. The grid keeps its scroll position |
 | Drain bar after a budget change | `fast` | Width eases to the new value when Return commits |

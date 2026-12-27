@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use rusqlite::{Connection, OptionalExtension};
 use veritas_domain::CoreError;
 
@@ -11,9 +13,10 @@ pub const APPLICATION_ID: i32 = 0x5645_5249;
 /// the versions it has; a version above [`LATEST_SCHEMA`] means a newer
 /// Veritas wrote it, and the file opens read-only. Version 1 mirrors the
 /// budget model (D85 Phase B), 2 holds the proposal inbox (D87),
-/// 3 to 7 give Veritas's own concepts their own tables (Phase C), and 8
-/// adds a bill's picture and filing (BL-7).
-pub(crate) const MIGRATIONS: [(i64, &str); 8] = [
+/// 3 to 7 give Veritas's own concepts their own tables (Phase C), 8 adds a
+/// bill's picture and filing (BL-7), and 9 adds Veritas's own report cards
+/// (D93).
+pub(crate) const MIGRATIONS: [(i64, &str); 9] = [
 	(1, include_str!("schema/v1.sql")),
 	(2, include_str!("schema/v2.sql")),
 	(3, include_str!("schema/v3.sql")),
@@ -22,9 +25,10 @@ pub(crate) const MIGRATIONS: [(i64, &str); 8] = [
 	(6, include_str!("schema/v6.sql")),
 	(7, include_str!("schema/v7.sql")),
 	(8, include_str!("schema/v8.sql")),
+	(9, include_str!("schema/v9.sql")),
 ];
 
-pub const LATEST_SCHEMA: i64 = 8;
+pub const LATEST_SCHEMA: i64 = 9;
 
 const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,
@@ -57,19 +61,49 @@ pub(crate) fn application_id(conn: &Connection) -> Result<i32, CoreError> {
 		.map_err(storage)
 }
 
+/// The versions a file has. One can be missing below the highest: branches
+/// add versions in any order, so a file may have 9 before 8 exists.
+fn applied(conn: &Connection) -> Result<BTreeSet<i64>, CoreError> {
+	if version(conn)?.is_none() {
+		return Ok(BTreeSet::new());
+	}
+	let mut statement = conn
+		.prepare("SELECT version FROM schema_migrations")
+		.map_err(storage)?;
+	let versions = statement.query_map([], |row| row.get(0)).map_err(storage)?;
+	versions.collect::<Result<_, _>>().map_err(storage)
+}
+
+/// Whether an earlier Veritas made the file, so [`migrate`] has work to do.
+pub(crate) fn is_behind(conn: &Connection) -> Result<bool, CoreError> {
+	let applied = applied(conn)?;
+	Ok(applied.last().is_some_and(|last| *last <= LATEST_SCHEMA)
+		&& MIGRATIONS
+			.iter()
+			.any(|(version, _)| !applied.contains(version)))
+}
+
 /// Brings a working copy's schema up to [`LATEST_SCHEMA`] in one transaction.
 /// Never called on a file from a newer Veritas, which opens read-only.
 pub(crate) fn migrate(conn: &mut Connection, now_ms: i64) -> Result<(), CoreError> {
+	migrate_through(conn, &MIGRATIONS, now_ms)
+}
+
+fn migrate_through(
+	conn: &mut Connection,
+	migrations: &[(i64, &str)],
+	now_ms: i64,
+) -> Result<(), CoreError> {
 	let tx = conn.transaction().map_err(storage)?;
 	tx.execute_batch(MIGRATIONS_TABLE).map_err(storage)?;
-	let current = version(&tx)?.unwrap_or(0);
-	if current > LATEST_SCHEMA {
+	let applied = applied(&tx)?;
+	if let Some(current) = applied.last().filter(|last| **last > LATEST_SCHEMA) {
 		return Err(CoreError::Internal(format!(
 			"schema {current} is newer than this Veritas's {LATEST_SCHEMA}"
 		)));
 	}
-	for (version, sql) in MIGRATIONS {
-		if version <= current {
+	for (version, sql) in migrations {
+		if applied.contains(version) {
 			continue;
 		}
 		tx.execute_batch(sql).map_err(storage)?;
@@ -175,7 +209,34 @@ mod tests {
 				&conn,
 				"SELECT version, applied_at FROM schema_migrations WHERE version > 1"
 			),
-			["2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7"]
+			["2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7", "9|7"]
+		);
+	}
+
+	#[test]
+	fn a_version_added_below_the_files_highest_still_runs() {
+		let mut conn = v1_file();
+		let without_8: Vec<_> = MIGRATIONS
+			.into_iter()
+			.filter(|(version, _)| *version != 8)
+			.collect();
+		migrate_through(&mut conn, &without_8, 7).unwrap();
+		assert_eq!(version(&conn).unwrap(), Some(LATEST_SCHEMA));
+		assert!(is_behind(&conn).unwrap());
+
+		migrate(&mut conn, 11).unwrap();
+		assert!(!is_behind(&conn).unwrap());
+		assert_eq!(
+			rows(&conn, "SELECT schedule_id, image, filed_as FROM bills"),
+			["s|null|null"]
+		);
+		assert_eq!(rows(&conn, "SELECT count(*) FROM report_cards"), ["0"]);
+		assert_eq!(
+			rows(
+				&conn,
+				"SELECT version, applied_at FROM schema_migrations WHERE version > 6"
+			),
+			["7|7", "8|11", "9|7"]
 		);
 	}
 
@@ -184,7 +245,7 @@ mod tests {
 		let mut conn = v1_file();
 		migrate(&mut conn, 7).unwrap();
 		migrate(&mut conn, 8).unwrap();
-		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["8"]);
+		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["9"]);
 		conn.execute("INSERT INTO schema_migrations VALUES (99, 9)", [])
 			.unwrap();
 		assert!(matches!(

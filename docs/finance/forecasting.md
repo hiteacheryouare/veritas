@@ -2,7 +2,7 @@
 
 Status: draft for Gate 0. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n) and debt.md (DEBT-n). Amounts are integer cents. No floating point anywhere: every division below names its rounding rule.
 
-Forecasts are estimates. Every screen that shows one must show the method name, its inputs and the range (FC-4). What-if scenarios (R-FC-2) overlay the baseline in memory and never write to real tables.
+Forecasts are estimates. Every screen that shows one of the forecasts defined in this file must show the method name, its inputs and the range (FC-4). Actual's balance forecast card, "Balance with bills", and its report page are not one of them (ST-10.10): they are Actual's arithmetic over entered and scheduled transactions, so they show Actual's lines with no range, and no method name or error metric is made up for them. In exchange they never call themselves a forecast, an expectation or what the person will have, and they say what they count and that the real balance will differ (ST-10.12). What-if scenarios (R-FC-2) overlay the baseline in memory and never write to real tables.
 
 ## FC-0 Constants and rounding
 
@@ -187,11 +187,13 @@ The band covers the category baselines only, for now: `F_t` = baselined income m
 4. Net worth band at horizon `h` is `[NW_h + lo_h, NW_h + hi_h]`.
 5. **Every projected month.** The same formula is applied at every integer `h` from 1 to 12, so the chart can draw a band at each complete projected month; the horizons 3, 6, 10 and 12 are the `h` = 3, 6, 10 and 12 values of this series, not a separate calculation. Nothing is interpolated. The remainder of the current month (the first projected point) has no band, because `h` counts complete months after the current one (FC-3, Horizon); a zero-width band there would claim a certainty the baselines do not have. The fallback band (FC-4.3, `n < BAND_MIN_RESIDUALS`) is drawn at every `h` from 1 to 12 with the same scale too, using its own one-month `lo` and `hi` as `P10` and `P90`. "No history yet" (FC-4.3, no band) suppresses the band at every `h`. A what-if's months use the same offsets (FC-3, Band).
 
-The label reads "80% band from N past months". The detail view states the method, N, that errors are assumed to partly repeat (growth 3/4, not independent), that annual lumps such as gifts or insurance can fall outside the range (a yearly bill makes them known), and that the range covers category baselines only (FC-4.1).
+The label reads "8 in 10 one month ahead, from N past months". The detail view states the method, N, that errors are assumed to partly repeat (growth 3/4, not independent), that annual lumps such as gifts or insurance can fall outside the range (a yearly bill makes them known), and that the range covers category baselines only (FC-4.1).
+
+**What copy may claim.** The percentiles are taken from one-month-ahead misses in the baselined flow (FC-4.1), so "8 in 10 past forecasts" is true only of that: one month ahead, of the envelopes' typical months, not of net worth and not of bills. Bands for later months are those offsets widened by step 3 and are never checked against the user's own history (FC-0.1 item 3 measured 40% to 86% coverage). No sentence, label included, may say or imply that 80%, or 8 in 10, holds beyond one month.
 
 ### FC-4.3 Fallback and no-history
 
-- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Based on N months of history, not a statistical range".
+- `n < BAND_MIN_RESIDUALS`: use `lo = min(F series) - median(F series)` and `hi = max(F series) - median(F series)` from the months available, scaled as above, labeled "Based on N months of history, not a statistical range". The lowest and highest are of the baselined net flow, and the range matches them only one month ahead. With one month of history `lo` and `hi` are both 0, so the band has no width: open question, whether to show no band until there are two months.
 - No complete month of history: no band, "No history yet". A projection with no band is shown only with that sentence.
 
 ### FC-4 Worked example

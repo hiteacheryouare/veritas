@@ -17,10 +17,11 @@ struct WorkspaceToolbar: ToolbarContent {
 			}
 			ToolbarSpacer(.fixed, placement: .primaryAction)
 		}
-		if case .screen(let screen) = model.destination, !screen.siblings.isEmpty {
+		if case .screen(let screen) = model.destination, !screen.siblings.isEmpty, model.pageBack == nil {
 			ToolbarItem(placement: .principal) {
 				SiblingSwitcher(model: model, current: screen)
 			}
+			.visibilityPriority(.high)
 		}
 		ToolbarItem(placement: .primaryAction) {
 			GoToAnythingButton { model.isPaletteShown = true }
@@ -29,7 +30,7 @@ struct WorkspaceToolbar: ToolbarContent {
 	}
 }
 
-/// Moves between pages the sidebar lists under one item: Scheduled and Rules, Forecast and What-ifs.
+/// Moves between pages the sidebar lists under one item: Scheduled and Rules, Forecast and What-ifs, Reports' four tabs.
 struct SiblingSwitcher: View {
 	let model: WorkspaceModel
 	let current: Screen

@@ -9,8 +9,7 @@ mod support;
 use chrono::NaiveDate;
 use serde_json::{Value, json};
 use support::actual::{fixture, oracle, tracking_fixture};
-use veritas_domain::BudgetData;
-use veritas_domain::CivilDate;
+use veritas_domain::{BudgetData, CivilDate, LiveRows};
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::{
 	Granularity, Json, SankeyCard, SankeyColor, SankeyLabel, Spending, Trend, age_of_money,
@@ -70,6 +69,7 @@ fn category(budget: &BudgetData, name: &str) -> String {
 #[test]
 fn d73_summary_card_matches_actual() {
 	let budget = fixture("all-features");
+	let rows = LiveRows::new(&budget);
 	let dining = category(&budget, "Dining Out");
 	let static_frame = json!({"start": "2026-01", "end": "2026-10", "mode": "static"});
 	let dining_only = json!([{"field": "category", "op": "is", "value": dining, "type": "id"}]);
@@ -104,7 +104,7 @@ fn d73_summary_card_matches_actual() {
 		.collect();
 	let ours: Vec<_> = cases
 		.iter()
-		.map(|(_, _, value)| summary(&budget, meta(value).as_ref(), today()))
+		.map(|(_, _, value)| summary(&rows, meta(value).as_ref(), today()))
 		.collect();
 	let Some(theirs) = theirs("all-features", &cases, "0") else {
 		return;
@@ -136,6 +136,7 @@ fn d73_summary_card_matches_actual() {
 #[test]
 fn d73_calendar_card_matches_actual() {
 	let budget = fixture("all-features");
+	let rows = LiveRows::new(&budget);
 	let dining = category(&budget, "Dining Out");
 	let cases: Vec<(String, &str, Value)> = [
 		json!(null),
@@ -151,7 +152,7 @@ fn d73_calendar_card_matches_actual() {
 		let ours: Vec<_> = cases
 			.iter()
 			.map(|(_, _, value)| {
-				calendar(&budget, meta(value).as_ref(), today(), first_day_of_week).unwrap()
+				calendar(&rows, meta(value).as_ref(), today(), first_day_of_week).unwrap()
 			})
 			.collect();
 		let Some(theirs) = theirs("all-features", &cases, &first_day_of_week.to_string()) else {
@@ -493,6 +494,15 @@ fn d73_crossover_card_matches_actual() {
 		.iter()
 		.map(|(_, _, value)| crossover(&budget, meta(value).as_ref(), today()).unwrap())
 		.collect();
+	for ((id, _, value), ours) in cases.iter().zip(&ours) {
+		let stored = |key: &str| value.get(key).and_then(Value::as_f64);
+		assert_eq!(
+			ours.withdrawal_rate,
+			stored("safeWithdrawalRate").unwrap_or(0.04),
+			"{id}"
+		);
+		assert_eq!(ours.estimated_return, stored("estimatedReturn"), "{id}");
+	}
 	let Some(theirs) = theirs("all-features", &cases, "0") else {
 		return;
 	};
@@ -540,6 +550,7 @@ fn d73_crossover_card_matches_actual() {
 #[test]
 fn d73_cash_flow_card_matches_actual() {
 	let budget = fixture("all-features");
+	let rows = LiveRows::new(&budget);
 	let dining = category(&budget, "Dining Out");
 	let mut metas = vec![json!(null), json!({"name": "no frame"})];
 	for conditions in [
@@ -573,7 +584,7 @@ fn d73_cash_flow_card_matches_actual() {
 		.collect();
 	let ours: Vec<_> = cases
 		.iter()
-		.map(|(_, _, value)| cash_flow_card(&budget, meta(value).as_ref(), today()).unwrap())
+		.map(|(_, _, value)| cash_flow_card(&rows, meta(value).as_ref(), today()).unwrap())
 		.collect();
 	assert!(
 		ours.iter()
@@ -654,6 +665,7 @@ fn spending_matches(ours: &Spending, expected: &Value, what: &str) {
 #[test]
 fn d73_spending_card_matches_actual() {
 	let budget = fixture("all-features");
+	let rows = LiveRows::new(&budget);
 	let groceries = category(&budget, "Groceries");
 	let dining = category(&budget, "Dining Out");
 	let everyday = group(&budget, "Everyday");
@@ -751,7 +763,7 @@ fn d73_spending_card_matches_actual() {
 		.collect();
 	let ours: Vec<_> = cases
 		.iter()
-		.map(|(_, _, value)| spending(&budget, meta(value).as_ref(), today()).unwrap())
+		.map(|(_, _, value)| spending(&rows, meta(value).as_ref(), today()).unwrap())
 		.collect();
 	assert!(ours.iter().any(|card| card.difference != 0));
 	let Some(theirs) = theirs("all-features", &cases, "0") else {
@@ -765,6 +777,7 @@ fn d73_spending_card_matches_actual() {
 #[test]
 fn d73_spending_card_reads_a_tracking_budget() {
 	let budget = tracking_fixture("all-features");
+	let rows = LiveRows::new(&budget);
 	assert_eq!(budget.budget_type, veritas_domain::BudgetType::Tracking);
 	let groceries = category(&budget, "Groceries");
 	let metas = [
@@ -774,7 +787,7 @@ fn d73_spending_card_reads_a_tracking_budget() {
 	];
 	let ours: Vec<_> = metas
 		.iter()
-		.map(|value| spending(&budget, meta(value).as_ref(), today()).unwrap())
+		.map(|value| spending(&rows, meta(value).as_ref(), today()).unwrap())
 		.collect();
 	assert!(ours[0].days[27].budget < 0.0);
 	let requests: Vec<Value> = metas
@@ -802,6 +815,7 @@ fn d73_spending_card_reads_a_tracking_budget() {
 #[test]
 fn d73_net_worth_card_matches_actual() {
 	let budget = fixture("all-features");
+	let rows = LiveRows::new(&budget);
 	let checking = account(&budget, "Checking");
 	let savings = account(&budget, "Savings");
 	let visa = account(&budget, "Visa Card");
@@ -860,7 +874,7 @@ fn d73_net_worth_card_matches_actual() {
 		let ours: Vec<_> = cases
 			.iter()
 			.map(|(_, _, value)| {
-				net_worth_card(&budget, meta(value).as_ref(), today(), first_day_of_week).unwrap()
+				net_worth_card(&rows, meta(value).as_ref(), today(), first_day_of_week).unwrap()
 			})
 			.collect();
 		let Some(theirs) = theirs("all-features", &cases, &first_day_of_week.to_string()) else {

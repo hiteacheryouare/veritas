@@ -32,7 +32,10 @@ struct WrappedStoryView: View {
 			(model.isOnWall ? WrappedTheme.of(.opening) : theme).background
 				.ignoresSafeArea()
 				.backgroundExtensionEffect()
-			if model.isOnWall {
+			if let failure = model.failure {
+				LoadFailureView(failure: failure, identifier: "wrapped.story.failure") { await model.load() }
+					.background(.surfaceWindow)
+			} else if model.isOnWall {
 				WrappedWall(moments: model.moments, year: model.year, open: { turn(to: $0) })
 					.motionTransition(.turnForward)
 			} else if let moment = model.moment {

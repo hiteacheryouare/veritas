@@ -94,14 +94,17 @@ final class ReportsJourneyTests: XCTestCase {
 		XCTAssertTrue(moved, "widget.worth \(worth.exists ? "stayed at \(worth.frame), from \(before)" : "is gone"); card detail \(detail ? "open" : "closed")")
 		app.menuButtons["dashboard.more"].click()
 		app.menuItems["Edit Layout"].click()
-		XCTAssertTrue(app.descendants(matching: .any)["dashboard.edit"].waitForExistence(timeout: 5), "Done replaces Edit Layout while editing")
+		let done = app.buttons["dashboard.done"]
+		XCTAssertTrue(done.waitForExistence(timeout: 5), "Done replaces the page's menu while editing")
 		attachScreenshot(of: app, named: "dashboard-editing")
+		done.click()
+		XCTAssertTrue(app.buttons["dashboard.add"].waitForExistence(timeout: 5), "and Add Card comes back after it")
 	}
 
 	@MainActor
 	func testAnAdvancedReportSettingIsOneClickDeeperInTheEditor() {
-		let app = openReport("customReports")
-		app.buttons["customReport.new"].click()
+		let app = openReport("dashboard")
+		app.buttons["customReport.new"].reveal(in: app.screen("dashboard")).click()
 		XCTAssertTrue(app.textFields["customReport.name"].waitForExistence(timeout: 5))
 		XCTAssertFalse(app.switches["Show empty rows"].exists, "the rarely changed options start folded")
 		app.buttons["customReport.more"].click()
@@ -110,29 +113,40 @@ final class ReportsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testAddingConfiguringAndRemovingAWidget() {
+	func testAddingEditingAndRemovingACard() {
 		let app = openReport("dashboard")
-		app.descendants(matching: .any)["dashboard.add"].click()
-		app.menuItems["Summary"].click()
+		app.buttons["dashboard.add"].click()
+		let gallery = app.descendants(matching: .any)["sheet.cardGallery"]
+		XCTAssertTrue(gallery.waitForExistence(timeout: 5))
+		let search = gallery.textFields["cardGallery.search"]
+		search.click()
+		search.typeText("Summary")
+		let tile = gallery.descendants(matching: .any)["cardGallery.card.summary-card"]
+		XCTAssertTrue(present(tile, in: app), "the gallery finds a card by its name")
+		tile.click()
+		attachScreenshot(of: app, named: "card-gallery")
+		gallery.buttons["cardGallery.add"].click()
+		XCTAssertTrue(gallery.waitForDisappearance())
 		let added = app.descendants(matching: .any)["widget.added-1"]
 		XCTAssertTrue(present(added, in: app), "the new summary card is on the page")
-		added.rightClick()
-		app.menuItems["Configure…"].click()
-		let sheet = app.descendants(matching: .any)["sheet.widgetConfig"]
+		added.reveal(in: app.screen("dashboard")).rightClick()
+		app.menuItems["Edit…"].click()
+		let sheet = app.descendants(matching: .any)["sheet.cardEditor"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		let name = sheet.textFields["widgetConfig.name"]
+		let name = sheet.textFields["cardEditor.name"]
 		name.click()
+		name.typeKey("a", modifierFlags: .command)
 		name.typeText("Groceries YTD")
 		sheet.buttons["filters.add"].click()
 		let value = sheet.textFields["filters.value"]
 		value.click()
 		value.typeText("Groceries")
-		attachScreenshot(of: app, named: "widget-config")
-		sheet.buttons["widgetConfig.save"].click()
+		attachScreenshot(of: app, named: "card-editor")
+		sheet.buttons["editor.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
-		XCTAssertTrue(waitUntil { added.label == "Groceries YTD" }, added.label)
+		XCTAssertTrue(waitUntil { added.label.hasPrefix("Groceries YTD") }, added.label)
 		added.rightClick()
-		app.menuItems["Remove Widget…"].click()
+		app.menuItems["Remove"].click()
 		app.buttons["Remove"].click()
 		XCTAssertTrue(added.waitForDisappearance())
 	}
@@ -162,54 +176,56 @@ final class ReportsJourneyTests: XCTestCase {
 		let app = openReport("dashboard")
 		let card = app.descendants(matching: .any)["widget.analysis"]
 		XCTAssertTrue(present(card, in: app))
-		card.rightClick()
-		app.menuItems["Configure…"].click()
-		let sheet = app.descendants(matching: .any)["sheet.widgetConfig"]
+		card.reveal(in: app.screen("dashboard")).rightClick()
+		app.menuItems["Edit…"].click()
+		let sheet = app.descendants(matching: .any)["sheet.cardEditor"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		let toggle = sheet.descendants(matching: .any)["widgetConfig.showBalance"]
+		let toggle = sheet.descendants(matching: .any)["cardEditor.showBalance"]
 		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
 		XCTAssertEqual("\(toggle.value ?? "")", "1", "a card that stores no showBalance shows the line")
 		toggle.click()
 		XCTAssertTrue(waitUntil { "\(toggle.value ?? "")" == "0" })
 		attachScreenshot(of: app, named: "budget-analysis-show-balance")
-		sheet.buttons["widgetConfig.save"].click()
+		sheet.buttons["editor.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
-		card.rightClick()
-		app.menuItems["Configure…"].click()
+		card.reveal(in: app.screen("dashboard")).rightClick()
+		app.menuItems["Edit…"].click()
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		XCTAssertEqual("\(sheet.descendants(matching: .any)["widgetConfig.showBalance"].value ?? "")", "0", "saved off")
-		sheet.buttons["Cancel"].click()
+		XCTAssertEqual("\(sheet.descendants(matching: .any)["cardEditor.showBalance"].value ?? "")", "0", "saved off")
+		sheet.buttons["editor.cancel"].click()
 	}
 
 	@MainActor
-	func testDashboardsAreMadeRenamedAndDeleted() {
+	func testPagesAreMadeRenamedAndDeleted() {
 		let app = openReport("dashboard")
-		let pages = app.descendants(matching: .any)["dashboard.pages"]
-		pages.click()
-		app.menuItems["New Dashboard…"].click()
+		let page = app.descendants(matching: .any)["dashboard.pages"]
 		let field = app.textFields["namePrompt.name"]
+		func choose(_ item: String) {
+			app.menuButtons["dashboard.more"].click()
+			app.menuItems[item].click()
+		}
+		XCTAssertEqual(page.value as? String, "Main")
+		choose("New Page…")
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
 		field.typeText("Taxes")
 		app.buttons["namePrompt.save"].click()
-		XCTAssertTrue(waitUntil { app.windows.firstMatch.title == "Taxes" }, app.windows.firstMatch.title)
-		XCTAssertTrue(present(app.descendants(matching: .any)["dashboard.empty"], in: app), "a new dashboard starts empty")
-		pages.click()
-		app.menuItems["Rename Dashboard…"].click()
+		XCTAssertTrue(waitUntil { page.value as? String == "Taxes" }, "\(page.value ?? "")")
+		XCTAssertTrue(present(app.descendants(matching: .any)["dashboard.empty"], in: app), "a new page starts empty")
+		choose("Rename Page…")
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
 		field.typeKey("a", modifierFlags: .command)
 		field.typeText("Taxes 2026")
 		app.buttons["namePrompt.save"].click()
-		XCTAssertTrue(waitUntil { app.windows.firstMatch.title == "Taxes 2026" }, app.windows.firstMatch.title)
-		pages.click()
-		app.menuItems["Delete Dashboard…"].click()
-		app.buttons["Delete Dashboard"].click()
-		XCTAssertTrue(waitUntil { app.windows.firstMatch.title == "Main" }, app.windows.firstMatch.title)
+		XCTAssertTrue(waitUntil { page.value as? String == "Taxes 2026" }, "\(page.value ?? "")")
+		choose("Delete Page…")
+		app.buttons["Delete Page"].click()
+		XCTAssertTrue(waitUntil { page.value as? String == "Main" }, "\(page.value ?? "")")
 	}
 
 	@MainActor
 	func testCreatingACustomReportWithAFilter() {
-		let app = openReport("customReports")
-		app.buttons["customReport.new"].click()
+		let app = openReport("dashboard")
+		app.buttons["customReport.new"].reveal(in: app.screen("dashboard")).click()
 		let name = app.textFields["customReport.name"]
 		XCTAssertTrue(name.waitForExistence(timeout: 5))
 		name.click()
@@ -220,36 +236,37 @@ final class ReportsJourneyTests: XCTestCase {
 		value.click()
 		value.typeText("Dining out")
 		attachScreenshot(of: app, named: "custom-report-new")
-		app.buttons["customReport.save"].click()
+		app.buttons["editor.save"].click()
 		XCTAssertTrue(name.waitForDisappearance())
-		XCTAssertTrue(waitUntil { self.text(app.buttons["reports.custom.report-1"]).contains("Dining") }, text(app.buttons["reports.custom.report-1"]))
+		XCTAssertTrue(text(app.reportRow("custom:report-1")).contains("Dining"), text(app.buttons["reportRow.custom:report-1"]))
 	}
 
 	@MainActor
 	func testEditingACustomReportSavesItBack() {
-		let app = openReport("customReports")
-		app.buttons["reports.custom.spending"].click()
-		app.buttons["customReport.edit"].click()
+		let app = openReport("dashboard")
+		app.chooseFromReportRow("custom:spending", "Edit…")
 		let name = app.textFields["customReport.name"]
 		XCTAssertTrue(name.waitForExistence(timeout: 5))
 		name.click()
 		name.typeKey("a", modifierFlags: .command)
 		name.typeText("Where it went")
 		attachScreenshot(of: app, named: "custom-report-editing")
-		app.buttons["customReport.save"].click()
+		app.buttons["editor.save"].click()
 		XCTAssertTrue(name.waitForDisappearance())
-		XCTAssertTrue(waitUntil { self.text(app.buttons["reports.custom.spending"]).contains("Where it went") }, text(app.buttons["reports.custom.spending"]))
+		XCTAssertTrue(waitUntil { self.text(app.buttons["reportRow.custom:spending"]).contains("Where it went") }, text(app.buttons["reportRow.custom:spending"]))
 	}
 
 	@MainActor
 	func testTheStandardReportsAreOneClickAway() {
-		let app = openReport("customReports")
+		let app = openReport("dashboard")
 		for (report, row) in [("cashFlow", "standard.cashFlow.0.opening"), ("netWorth", "standard.netWorth.netWorth"), ("incomeVsExpense", "standard.incomeVsExpense.netProfit")] {
-			app.buttons["reports.standard.\(report)"].click()
+			app.reportRow("standard:\(report)").click()
 			XCTAssertTrue(present(app.descendants(matching: .any)["report.\(report)"], in: app), report)
 			XCTAssertTrue(app.descendants(matching: .any)[row].firstMatch.exists, row)
+			app.buttons["report.back"].click()
+			XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5), "Reports comes back")
 		}
-		app.buttons["reports.standard.spendingByCategory"].click()
+		app.reportRow("standard:spendingByCategory").click()
 		XCTAssertTrue(app.descendants(matching: .any)["spending.total"].waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "spending-by-category")
 	}
@@ -265,23 +282,24 @@ final class ReportsJourneyTests: XCTestCase {
 		app.buttons["customReport.edit"].click()
 		XCTAssertTrue(app.textFields["customReport.name"].waitForExistence(timeout: 5), "and the report editor")
 		attachScreenshot(of: app, named: "card-full-size-report")
-		app.buttons["Cancel"].click()
+		app.buttons["editor.cancel"].click()
 		app.buttons["cardDetail.back"].click()
 		let worth = app.descendants(matching: .any)["widget.worth"]
 		XCTAssertTrue(present(worth, in: app), "back on the dashboard")
 		worth.click()
 		XCTAssertTrue(present(app.screen("cardDetail"), in: app), "the net worth card opens full size")
-		app.buttons["cardDetail.edit"].click()
-		let sheet = app.descendants(matching: .any)["sheet.widgetConfig"]
+		app.menuButtons["cardDetail.more"].click()
+		app.menuItems["Edit…"].click()
+		let sheet = app.descendants(matching: .any)["sheet.cardEditor"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5), "with the card's editor")
 		attachScreenshot(of: app, named: "card-full-size-net-worth")
-		sheet.buttons["Cancel"].click()
+		sheet.buttons["editor.cancel"].click()
 	}
 
 	@MainActor
 	func testACustomReportLegendNamesEveryGroupAndNoId() {
-		let app = openReport("customReports")
-		app.buttons["reports.custom.worth"].click()
+		let app = openReport("dashboard")
+		app.reportRow("custom:worth").click()
 		let legend = app.descendants(matching: .any)["customReport.legend"]
 		XCTAssertTrue(present(legend, in: app))
 		XCTAssertTrue(legend.staticTexts["Checking"].exists)
@@ -297,7 +315,7 @@ final class ReportsJourneyTests: XCTestCase {
 		XCTAssertTrue(present(flow, in: app))
 		let readout = app.descendants(matching: .any)["sankey.readout"]
 		app.sidebar("reports").hover()
-		XCTAssertTrue(readout.waitForDisappearance(), "nothing is lit until the pointer is on the graph, which opened under the Sankey tile's click")
+		XCTAssertTrue(readout.waitForDisappearance(), "nothing is lit until the pointer is on the graph, which opened under the Sankey row's click")
 		flow.hover()
 		XCTAssertTrue(readout.waitForExistence(timeout: 5))
 		XCTAssertTrue(text(readout).contains("Everyday → Dining out"), text(readout))
@@ -318,10 +336,7 @@ final class ReportsJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
 		switch page {
 		case "dashboard": break
-		case "customReports":
-			app.menuButtons["dashboard.more"].click()
-			app.menuItems["Custom Reports"].click()
-		default: app.reportTile(page).click()
+		default: app.reportRow(page).click()
 		}
 		if page != "dashboard" {
 			XCTAssertTrue(app.screen(page).waitForExistence(timeout: 5))

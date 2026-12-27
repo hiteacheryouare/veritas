@@ -1,10 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::{BuildHasherDefault, Hasher};
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZero;
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, Money, Payee, PayeeId, SplitRole,
-	Transaction, TransactionId, TransactionKind,
+	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, IdMap, Money, Payee, PayeeId,
+	SplitRole, Transaction, TransactionId, TransactionKind,
 };
 
 use crate::Period;
@@ -358,22 +357,29 @@ pub fn classify_on(budget: &BudgetData, threads: usize) -> Classification {
 		.collect();
 	let mut orphans = Vec::new();
 	let mut candidates = Vec::with_capacity(transactions.len());
-	for (chunk_candidates, chunk_orphans) in in_chunks(&transactions, threads, |_, chunk| {
-		let mut lookups = Lookups::new(budget);
-		let mut candidates = Vec::with_capacity(chunk.len());
-		let mut orphans = Vec::new();
-		for &transaction in chunk {
-			if !is_live_row(budget, &parents, transaction) {
-				continue;
+	let mut rows: Vec<ClassifiedRow> = Vec::with_capacity(transactions.len());
+	for (chunk_candidates, mut chunk_rows, chunk_orphans) in
+		in_chunks(&transactions, threads, |_, chunk| {
+			let mut lookups = Lookups::new(budget);
+			let mut candidates = Vec::with_capacity(chunk.len());
+			let mut rows = Vec::with_capacity(chunk.len());
+			let mut orphans = Vec::new();
+			for &transaction in chunk {
+				if !is_live_row(budget, &parents, transaction) {
+					continue;
+				}
+				match Candidate::new(budget, &mut lookups, transaction) {
+					Some(candidate) => {
+						rows.push(candidate.row());
+						candidates.push(candidate);
+					}
+					None => orphans.push(transaction.id.clone()),
+				}
 			}
-			match Candidate::new(budget, &mut lookups, transaction) {
-				Some(candidate) => candidates.push(candidate),
-				None => orphans.push(transaction.id.clone()),
-			}
-		}
-		(candidates, orphans)
-	}) {
+			(candidates, rows, orphans)
+		}) {
 		candidates.extend(chunk_candidates);
+		rows.append(&mut chunk_rows);
 		orphans.extend(chunk_orphans);
 	}
 
@@ -422,6 +428,19 @@ pub fn classify_on(budget: &BudgetData, threads: usize) -> Classification {
 			slot.1 = Some(mirror_verdict(primary));
 		}
 	}
+	for (row, (partner, verdict)) in rows.iter_mut().zip(&decided) {
+		row.partner = partner
+			.and_then(|other| candidates.get(other))
+			.map(|other| Partner {
+				id: other.transaction.id.clone(),
+				date: other.transaction.date,
+			});
+		if let Some(verdict) = verdict {
+			row.decision = verdict.decision;
+			row.flags = verdict.flags;
+			row.leg = verdict.leg;
+		}
+	}
 
 	// Rows arrive in id order, so sorting by date then position gives
 	// date-then-id.
@@ -443,38 +462,16 @@ pub fn classify_on(budget: &BudgetData, threads: usize) -> Classification {
 			*slot = sorted;
 		}
 	}
-	let mut chunks = in_chunks(&order, threads, |_, chunk| {
-		let mut rows = Vec::with_capacity(chunk.len());
-		for &position in chunk {
-			let (Some(candidate), Some(&(partner, Some(verdict)))) =
-				(candidates.get(position), decided.get(position))
-			else {
-				continue;
-			};
-			rows.push(ClassifiedRow {
-				partner: partner
-					.and_then(|other| candidates.get(other))
-					.map(|other| Partner {
-						id: other.transaction.id.clone(),
-						date: other.transaction.date,
-					}),
-				decision: verdict.decision,
-				flags: verdict.flags,
-				leg: verdict.leg,
-				..candidate.row()
-			});
+	// Each swap puts one row where it belongs.
+	let mut belongs = by_id.clone();
+	for position in 0..rows.len() {
+		while let Some(&to) = belongs.get(position)
+			&& to != position
+		{
+			rows.swap(position, to);
+			belongs.swap(position, to);
 		}
-		rows
-	});
-	let rows = if chunks.len() == 1 {
-		chunks.pop().unwrap_or_default()
-	} else {
-		let mut rows = Vec::with_capacity(candidates.len());
-		for mut chunk in chunks {
-			rows.append(&mut chunk);
-		}
-		rows
-	};
+	}
 	Classification {
 		rows,
 		by_id,
@@ -516,49 +513,6 @@ fn mirror_verdict(primary: Option<Decision>) -> Verdict {
 		},
 	}
 }
-
-/// A hash that takes an id eight bytes at a time and mixes each word in with
-/// a folded 64-by-64-bit multiply, so every input bit reaches every output
-/// bit. The maps below are keyed by ids from the budget itself, and std's
-/// SipHash costs more than the lookups they save. Ids that share a prefix
-/// and suffix around a counter still hash apart.
-struct IdHasher(u64);
-
-impl Default for IdHasher {
-	fn default() -> Self {
-		IdHasher(0x243f_6a88_85a3_08d3)
-	}
-}
-
-impl Hasher for IdHasher {
-	fn finish(&self) -> u64 {
-		self.0
-	}
-
-	fn write(&mut self, bytes: &[u8]) {
-		let (words, tail) = bytes.as_chunks::<8>();
-		for &word in words {
-			self.add(u64::from_le_bytes(word));
-		}
-		self.add(
-			tail.iter()
-				.fold(0, |word, &byte| (word << 8) | u64::from(byte)),
-		);
-	}
-
-	fn write_u8(&mut self, byte: u8) {
-		self.add(u64::from(byte));
-	}
-}
-
-impl IdHasher {
-	fn add(&mut self, word: u64) {
-		let product = u128::from(self.0 ^ word) * u128::from(0x9e37_79b9_7f4a_7c15_u64);
-		self.0 = (product as u64) ^ ((product >> 64) as u64);
-	}
-}
-
-type IdMap<K, V> = HashMap<K, V, BuildHasherDefault<IdHasher>>;
 
 /// A category after `category_mapping`, with its effective kind and kind
 /// conflict (CLS-3.1).
@@ -785,23 +739,31 @@ fn affected_rows(
 	budget: &BudgetData,
 	changed: &BTreeSet<TransactionId>,
 ) -> BTreeSet<TransactionId> {
-	let mut named = changed.clone();
+	let mut affected = changed.clone();
+	let mut lines = BTreeSet::new();
+	let pays_into = |transaction: &Transaction, ids: &BTreeSet<TransactionId>| {
+		transaction
+			.transfer
+			.as_ref()
+			.is_some_and(|to| ids.contains(to))
+	};
 	for transaction in budget.transactions.values() {
 		if let SplitRole::Child { parent } = &transaction.split
 			&& changed.contains(parent)
 		{
-			named.insert(transaction.id.clone());
+			lines.insert(transaction.id.clone());
 		}
-	}
-	let mut affected = named.clone();
-	for transaction in budget.transactions.values() {
-		if transaction
-			.transfer
-			.as_ref()
-			.is_some_and(|to| named.contains(to))
-		{
+		if pays_into(transaction, changed) {
 			affected.insert(transaction.id.clone());
 		}
+	}
+	if !lines.is_empty() {
+		for transaction in budget.transactions.values() {
+			if pays_into(transaction, &lines) {
+				affected.insert(transaction.id.clone());
+			}
+		}
+		affected.append(&mut lines);
 	}
 	affected
 }
@@ -973,21 +935,7 @@ fn transfer_decision(
 
 #[cfg(test)]
 mod tests {
-	use std::hash::BuildHasher;
-
 	use super::*;
-
-	#[test]
-	fn ids_that_share_a_prefix_and_suffix_hash_apart() {
-		let ids: Vec<TransactionId> = (0..5_000)
-			.map(|n| TransactionId::new(format!("acme-bank-import-{n:08}-transfer")))
-			.collect();
-		let hashes: BTreeSet<u64> = ids
-			.iter()
-			.map(|id| BuildHasherDefault::<IdHasher>::default().hash_one(id))
-			.collect();
-		assert_eq!(hashes.len(), ids.len());
-	}
 
 	#[test]
 	fn every_decision_maps_to_its_table_row_and_kind() {

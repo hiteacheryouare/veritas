@@ -160,7 +160,7 @@ struct ClippedTextTests {
 	}
 
 	/// Pages still being rebuilt, whose shortened labels are fixed there.
-	static let beingRebuilt: Set<Screen> = [.reports]
+	static let beingRebuilt: Set<Screen> = []
 
 	/// The rest of these tests expect nothing, so this one proves the detector sees something.
 	@Test func whatIsCutOffIsFound() async throws {

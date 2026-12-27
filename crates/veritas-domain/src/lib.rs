@@ -8,14 +8,17 @@ mod change;
 mod currency;
 mod date;
 mod error;
+mod id_map;
 mod identity;
 mod ids;
 mod import_source;
 mod kinds;
+mod live_rows;
 mod model;
 mod money;
 mod new_budget;
 mod proposal;
+mod report_card;
 mod scenario;
 mod sha256;
 mod store;
@@ -31,10 +34,13 @@ pub use change::{
 	NextDateReset, Note, PayeeMapping, Record, Retired, Row, ScenarioRow, ScheduleJsonPathsRow,
 	ScheduleMetaRow, Setting, TaxTag, TransactionMetaRow,
 };
-pub use change::{AssetValuationRow, GoalRemoval, MigrationAppliedRow, WidgetOverrideRow};
+pub use change::{
+	AssetValuationRow, GoalRemoval, MigrationAppliedRow, ReportCardRow, WidgetOverrideRow,
+};
 pub use currency::{CURRENCIES, Currency, currency};
 pub use date::{CivilDate, YearMonth};
 pub use error::{CoreError, ReadOnlyReason};
+pub use id_map::IdMap;
 pub use identity::{
 	AccountIdentity, AccountIdentityChoice, CategoryEmoji, CategoryEmojiChoice, EmojiSource,
 	MAX_IDENTITY_IMAGE_BYTES, MAX_IDENTITY_IMAGE_SIDE, ShownIdentity, category_emoji_shown,
@@ -43,6 +49,7 @@ pub use identity::{
 pub use ids::*;
 pub use import_source::{ImportSource, ImportSourceRow};
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};
+pub use live_rows::{LiveRow, LiveRows};
 pub use model::*;
 pub use money::Money;
 pub use new_budget::{LoanTerms, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle};
@@ -50,6 +57,7 @@ pub use proposal::{
 	AiDecisionRow, AiProposal, AiProposalDecision, AiProposalRow, ProposalChangeKey,
 	ProposalDecision, ProposalSource,
 };
+pub use report_card::{ReportCard, ReportCardKind};
 pub use scenario::{Cadence, IncomeDelta, Scenario, ScenarioChange, ScenarioEvent};
 pub use sha256::{sha256, sha256_hex};
 pub use store::{Store, StoreTransaction};

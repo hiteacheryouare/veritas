@@ -30,7 +30,7 @@ final class PinsJourneyTests: XCTestCase {
 		app.sidebar("reports").click()
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
 
-		app.reportTile("sankey").rightClick()
+		app.reportRow("sankey").rightClick()
 		app.menuItems["Pin to Sidebar"].click()
 		let pinned = app.sidebar("pinned.report.sankey")
 		XCTAssertTrue(pinned.waitForExistence(timeout: 5))
@@ -39,7 +39,9 @@ final class PinsJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
 		pinned.click()
 		XCTAssertTrue(app.screen("sankey").waitForExistence(timeout: 5))
-		XCTAssertTrue(app.buttons["report.pin"].exists, "the report's own toolbar can unpin it")
+		app.menuButtons["report.more"].click()
+		XCTAssertTrue(app.menuItems["Unpin"].waitForExistence(timeout: 5), "the report's own menu can unpin it")
+		app.typeKey(.escape, modifierFlags: [])
 	}
 
 	@MainActor

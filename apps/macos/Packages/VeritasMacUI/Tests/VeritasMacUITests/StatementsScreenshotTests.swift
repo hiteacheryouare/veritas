@@ -35,7 +35,8 @@ struct StatementsScreenshotTests {
 		let document = try #require(model.document)
 		#expect(document.entity == "Stub")
 		#expect(document.basis == (kind.isDated ? "As of November 9, 2026, in USD" : "July to September 2026, in USD"))
-		try render(StatementsScreen(workspace: workspace, model: model), named: "statement-\(kind.rawValue)", size: CGSize(width: 900, height: kind == .incomeStatement ? 1120 : 820))
+		try render(StatementsScreen(workspace: workspace, model: model), named: "statement-\(kind.rawValue)", size: CGSize(width: 1000, height: kind == .incomeStatement ? 1120 : 820))
+		try render(StatementsScreen(workspace: workspace, model: model), named: "statement-\(kind.rawValue)-1440", size: CGSize(width: 1440, height: kind == .incomeStatement ? 1120 : 820))
 	}
 
 	@Test func theBalanceSheetLaysOutAsTheMockupDoes() async throws {
@@ -66,7 +67,7 @@ struct StatementsScreenshotTests {
 
 	@Test func anUnexplainedGapIsANoticeBelowTheStatement() async throws {
 		let (short, format) = try await unclosedEquity(1_000)
-		#expect(short.notice(format: format) == "The lines above are $10.00 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(short.notice(format: format) == "The lines above are $10.00 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
 		#expect(!short.lines.contains { $0.id == "unexplained" }, "never a line in the column")
 		try render(
 			StatementPaper(document: short, format: format).padding(Spacing.s5),
@@ -76,9 +77,9 @@ struct StatementsScreenshotTests {
 		let pdf = try #require(PDFDocument(data: StatementPDF.data(short, format: format)))
 		let text = try #require(pdf.string)
 		#expect(text.contains("The lines above are $10.00 short of closing equity."))
-		#expect(text.split(whereSeparator: \.isNewline).joined(separator: " ").contains("Budget › Check Budget for Problems can find the rows behind the gap."))
+		#expect(text.split(whereSeparator: \.isNewline).joined(separator: " ").contains("Budget › Check Budget for Problems… may turn up the cause."))
 		let (over, _) = try await unclosedEquity(-1_000)
-		#expect(over.notice(format: format) == "The lines above are $10.00 over closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(over.notice(format: format) == "The lines above are $10.00 over closing equity. Budget › Check Budget for Problems… may turn up the cause.")
 	}
 
 	@Test func theNoticeTakesTheLastLineOntoANewPageWhenItDoesntFit() async throws {
@@ -91,7 +92,7 @@ struct StatementsScreenshotTests {
 			#expect(pages.flatMap { $0 } == document.lines, "every line, once, in order")
 			#expect(pages.allSatisfy { !$0.isEmpty })
 			let pdf = try #require(PDFDocument(data: StatementPDF.data(document, format: format)))
-			let found = try #require(pdf.findString("can find the rows behind the gap.", withOptions: []).first)
+			let found = try #require(pdf.findString("turn up the cause.", withOptions: []).first)
 			let page = try #require(found.pages.first)
 			#expect(pdf.index(for: page) == pdf.pageCount - 2, "the notice is on the statement's last page")
 			#expect(found.bounds(for: page).minY >= PaperMetrics.bottom + StatementPDF.footer - 1, "above the page number with \(count) extra lines")

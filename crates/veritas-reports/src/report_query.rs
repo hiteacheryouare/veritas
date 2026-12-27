@@ -289,18 +289,7 @@ pub fn report_rows(
 	end: &str,
 ) -> Result<(Vec<QueryRow>, Vec<QueryRow>), CoreError> {
 	let filter = TransactionFilter::new(&report.conditions, report.conditions_or)?;
-	query_rows(budget, &filter, report.interval, start, end)
-}
-
-/// `makeQuery` for a filter and dates given directly, as the spending card
-/// runs it.
-pub(crate) fn query_rows(
-	budget: &BudgetData,
-	filter: &TransactionFilter,
-	interval: Interval,
-	start: &str,
-	end: &str,
-) -> Result<(Vec<QueryRow>, Vec<QueryRow>), CoreError> {
+	let interval = report.interval;
 	let (low, high) = (bound(start, interval)?, bound(end, interval)?);
 	let mut assets: BTreeMap<GroupKey, (Fields, Money)> = BTreeMap::new();
 	let mut debts: BTreeMap<GroupKey, (Fields, Money)> = BTreeMap::new();

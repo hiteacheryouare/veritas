@@ -3,8 +3,8 @@
 //! the rows each goal command writes.
 
 use veritas_domain::{
-	BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, Goal, GoalId, GoalStatus, Money,
-	Row, YearMonth, is_goal_icon,
+	BudgetData, Category, CategoryGroupId, CategoryId, CivilDate, CoreError, Goal, GoalId,
+	GoalStatus, Money, Row, YearMonth, is_goal_icon,
 };
 use veritas_engine::goals::{self as engine, Suggestion};
 use veritas_engine::split::{self, SplitRow};
@@ -77,14 +77,23 @@ pub fn goals(
 	classification: &Classification,
 ) -> Result<Vec<GoalView>, CoreError> {
 	let month = sheet.today().year_month();
+	let live: Vec<(&Goal, &Category)> = data
+		.goals
+		.values()
+		.filter_map(|goal| {
+			let category = data.categories.get(&goal.category)?;
+			(!category.tombstone).then_some((goal, category))
+		})
+		.collect();
+	let spending = veritas_forecast::spending_to_date(
+		classification,
+		live.iter().map(|(goal, _)| &goal.category),
+		sheet.today(),
+	)?;
 	let mut views = Vec::new();
-	for goal in data.goals.values() {
-		let Some(category) = data.categories.get(&goal.category).filter(|c| !c.tombstone) else {
-			continue;
-		};
+	for (goal, category) in live {
 		let available = available(sheet, &goal.category, month);
-		let spent =
-			veritas_forecast::spending_to_date(classification, &goal.category, sheet.today())?;
+		let spent = spending.get(&goal.category).copied().unwrap_or(Money::ZERO);
 		let state = match goal.status {
 			GoalStatus::Active => GoalState::Active,
 			GoalStatus::Reached if available < goal.target => GoalState::ReachedSpent,

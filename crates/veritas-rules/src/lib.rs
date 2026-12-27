@@ -9,6 +9,7 @@ mod existing;
 mod js;
 mod jsontext;
 mod jsregex;
+mod linked;
 mod posting;
 mod recur;
 mod rule;
@@ -36,6 +37,7 @@ pub use condition::{
 };
 pub use existing::{RuleActions, matching};
 pub use jsregex::{JsPattern, Unreadable};
+pub use linked::LinkedRows;
 pub use posting::{
 	LeftBill, LeftBy, NextDateWrite, Posting, SchedulePlan, ScheduleWrite, advance_schedules,
 	bill_dates, bill_status, can_skip, complete, counts_as_paid, has_run_out, is_one_time,

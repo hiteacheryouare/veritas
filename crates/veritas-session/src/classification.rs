@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use veritas_domain::{BudgetData, EntityRef, TransactionId};
 use veritas_reports::{Classification, classify};
@@ -29,6 +30,32 @@ impl ClassificationCache {
 		self.classification.get_or_insert_with(|| classify(data))
 	}
 
+	/// Runs `read` with a classification that is only worked out when `read`
+	/// asks for it, and keeps it afterwards.
+	pub(crate) fn lend<T>(
+		&mut self,
+		data: &BudgetData,
+		read: impl FnOnce(&ClassificationWhenAsked) -> T,
+	) -> T {
+		let lent = ClassificationWhenAsked {
+			data,
+			written: std::mem::take(&mut self.written),
+			stale: Mutex::new(self.classification.take()),
+			ready: OnceLock::new(),
+		};
+		let answer = read(&lent);
+		if let Some(classification) = lent.ready.into_inner() {
+			self.classification = Some(classification);
+		} else {
+			self.classification = lent
+				.stale
+				.into_inner()
+				.unwrap_or_else(PoisonError::into_inner);
+			self.written = lent.written;
+		}
+		answer
+	}
+
 	pub(crate) fn clear(&mut self) {
 		self.classification = None;
 		self.written.clear();
@@ -53,6 +80,37 @@ impl ClassificationCache {
 	}
 }
 
+/// The classification, worked out by the first thread that asks for it. Work
+/// that doesn't need it can go on meanwhile, and any other thread that asks
+/// waits for the same one.
+pub struct ClassificationWhenAsked<'a> {
+	data: &'a BudgetData,
+	written: BTreeSet<TransactionId>,
+	stale: Mutex<Option<Classification>>,
+	ready: OnceLock<Classification>,
+}
+
+impl ClassificationWhenAsked<'_> {
+	pub fn get(&self) -> &Classification {
+		self.ready.get_or_init(|| {
+			let stale = self
+				.stale
+				.lock()
+				.unwrap_or_else(PoisonError::into_inner)
+				.take();
+			match stale {
+				Some(mut classification) => {
+					if !self.written.is_empty() {
+						classification.reclassify(self.data, &self.written);
+					}
+					classification
+				}
+				None => classify(self.data),
+			}
+		})
+	}
+}
+
 /// Rows a classification never reads. Anything else, including entities
 /// added later, drops the cache.
 fn affects_classification(entity: &EntityRef) -> bool {
@@ -72,6 +130,7 @@ fn affects_classification(entity: &EntityRef) -> bool {
 			| EntityRef::DashboardPage(_)
 			| EntityRef::Widget(_)
 			| EntityRef::WidgetOverride(_)
+			| EntityRef::ReportCard(_)
 			| EntityRef::MigrationApplied(_)
 			| EntityRef::AccountIdentity(_)
 			| EntityRef::CategoryEmoji(_)
@@ -138,5 +197,37 @@ mod tests {
 			..ChangeSet::default()
 		});
 		assert!(cache.classification.is_none());
+	}
+
+	#[test]
+	fn a_lent_classification_is_kept_whether_or_not_it_was_asked_for() {
+		let data = BudgetData::empty(BudgetType::Envelope);
+		let written = changed(vec![EntityRef::Transaction(TransactionId::new("t"))]);
+		let mut cache = ClassificationCache::default();
+		cache.lend(&data, |_| ());
+		assert!(cache.classification.is_none());
+
+		cache.lend(&data, |lent| {
+			std::thread::scope(|scope| {
+				let asked: Vec<_> = (0..4)
+					.map(|_| scope.spawn(|| std::ptr::from_ref(lent.get()).addr()))
+					.collect();
+				let first = std::ptr::from_ref(lent.get()).addr();
+				for thread in asked {
+					assert_eq!(thread.join().unwrap(), first, "one classification for all");
+				}
+			});
+		});
+		assert!(cache.classification.is_some());
+
+		cache.refresh(&written);
+		cache.lend(&data, |_| ());
+		assert!(cache.classification.is_some());
+		assert_eq!(cache.written.len(), 1, "still to bring up to date");
+		cache.lend(&data, |lent| {
+			lent.get();
+		});
+		assert!(cache.classification.is_some());
+		assert!(cache.written.is_empty());
 	}
 }

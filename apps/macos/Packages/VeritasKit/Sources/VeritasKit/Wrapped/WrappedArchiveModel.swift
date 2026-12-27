@@ -12,6 +12,7 @@ public final class WrappedArchiveModel {
 	/// The years on offer, newest first.
 	public private(set) var years: [Int32] = []
 	public private(set) var isLoaded = false
+	public private(set) var failure: LoadFailure?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 	@ObservationIgnored private let pinnedToday: String?
@@ -27,9 +28,14 @@ public final class WrappedArchiveModel {
 	public func load() async {
 		season = WrappedSeason(today: pinnedToday ?? WorkspaceModel.today())
 		let today = season.today
-		guard let listed = await workspace.report({ try await $0.wrappedYears(today: today) }) else { return }
-		years = season.offered(listed)
-		isLoaded = true
+		switch await workspace.attempt({ try await $0.wrappedYears(today: today) }) {
+		case .success(let listed):
+			years = season.offered(listed)
+			isLoaded = true
+			failure = nil
+		case .failure(let error): failure = LoadFailure(error, loading: .wrapped, after: failure)
+		case nil: break
+		}
 	}
 
 	/// The year to watch in December.

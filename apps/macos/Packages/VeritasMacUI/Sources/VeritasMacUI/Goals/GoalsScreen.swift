@@ -119,7 +119,7 @@ struct GoalsScreen: View {
 				if goals.open.contains(where: { $0.id == id }) || goals.archive.contains(where: { $0.id == id }) { goals.selection = id }
 			}
 		}
-		// Reached from another screen with ⌘4, the sidebar still holds the
+		// Reached from another screen with ⌘5, the sidebar still holds the
 		// keys; defaultFocus only applies when the window first opens.
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
 		.containerIdentifier("screen.goals")

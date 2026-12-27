@@ -2,13 +2,16 @@
 //! upcoming tray and timeline. Bills are Actual schedules with the rule they
 //! own; rules never show in the bill flow (R-BILL-4).
 
+use std::collections::BTreeSet;
+
 use chrono::{Days, Weekday};
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Filing, Money, PayeeId, ScheduleId,
 };
 use veritas_rules::{
-	AmountKind, Bill, BillAmount as CoreAmount, BillDate as CoreDate, Frequency, NotABill, Repeat,
-	RepeatEnd, RepeatPattern, ScheduleStatus, WeekendMove, bill_dates, bill_status,
+	AmountKind, Bill, BillAmount as CoreAmount, BillDate as CoreDate, Frequency, LinkedRows,
+	NotABill, Repeat, RepeatEnd, RepeatPattern, ScheduleStatus, WeekendMove, bill_dates,
+	bill_status,
 };
 
 use veritas_session::filing::{self, BillIconChoice};
@@ -680,8 +683,14 @@ fn read_only_reason(reason: NotABill) -> BillReadOnlyReason {
 	}
 }
 
+pub(crate) fn schedule_payee_name(data: &BudgetData, id: &ScheduleId) -> Option<String> {
+	let (payee, ..) = veritas_rules::schedule_parts(data, id)?;
+	payee_name(data, &payee?)
+}
+
 pub(crate) fn summary(
 	data: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	today: CivilDate,
 ) -> Result<BillSummary, CoreError> {
@@ -710,12 +719,12 @@ pub(crate) fn summary(
 		Some(BillReadOnlyReason::MissingRule | BillReadOnlyReason::UnreadableRule)
 	);
 	let last_paid = if readable {
-		veritas_rules::last_paid(data, id)?
+		veritas_rules::last_paid(data, linked, id)?
 	} else {
 		None
 	};
 	let status = if readable {
-		bill_status(data, id, UPCOMING_DAYS, today)?
+		bill_status(data, linked, id, UPCOMING_DAYS, today)?
 	} else {
 		veritas_rules::status(
 			schedule.next_date,
@@ -745,9 +754,9 @@ pub(crate) fn summary(
 	};
 	let one_time = veritas_rules::is_one_time(data, id) == Some(true);
 	let run_out = veritas_rules::has_run_out(data, id) == Some(true);
-	let filing = filing::filing(data, id, today)?;
-	let last_linked = veritas_rules::last_linked(data, id);
-	let has_posted = veritas_rules::has_linked(data, id);
+	let filing = filing::filing(data, linked, id, today)?;
+	let last_linked = veritas_rules::last_linked(data, linked, id);
+	let has_posted = veritas_rules::has_linked(data, linked, id);
 	let finish = is_ended.then(|| {
 		let done = one_time || (run_out && filing == Filing::Scheduled);
 		if done && has_posted {
@@ -844,9 +853,22 @@ fn sorted(mut bills: Vec<BillSummary>) -> Vec<BillSummary> {
 }
 
 pub(crate) fn bills(data: &BudgetData, today: CivilDate) -> Result<Vec<BillSummary>, CoreError> {
+	bills_except(data, &LinkedRows::new(data), &BTreeSet::new(), today)
+}
+
+pub(crate) fn bills_except(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	left_out: &BTreeSet<ScheduleId>,
+	today: CivilDate,
+) -> Result<Vec<BillSummary>, CoreError> {
 	let mut out = Vec::new();
-	for schedule in data.schedules.values().filter(|s| !s.tombstone) {
-		out.push(summary(data, &schedule.id, today)?);
+	for schedule in data
+		.schedules
+		.values()
+		.filter(|schedule| !schedule.tombstone && !left_out.contains(&schedule.id))
+	{
+		out.push(summary(data, linked, &schedule.id, today)?);
 	}
 	Ok(sorted(out))
 }
@@ -857,7 +879,7 @@ pub(crate) fn bill_detail(
 	today: CivilDate,
 ) -> Result<BillDetail, CoreError> {
 	let id = ScheduleId::new(id);
-	let bill = summary(data, &id, today)?;
+	let bill = summary(data, &LinkedRows::new(data), &id, today)?;
 	let far = today
 		.naive()
 		.checked_add_days(Days::new(366 * 5))
@@ -898,17 +920,18 @@ pub(crate) fn upcoming(
 		.checked_add_days(Days::new(u64::from(days)))
 		.map(CivilDate::from)
 		.ok_or(CoreError::Overflow)?;
+	let linked = LinkedRows::new(data);
 	let mut out = Vec::new();
 	for schedule in data
 		.schedules
 		.values()
 		.filter(|s| !s.tombstone && !s.completed)
 	{
-		let dates = veritas_rules::unpaid_dates(data, &schedule.id, end, today)?;
+		let dates = veritas_rules::unpaid_dates(data, &linked, &schedule.id, end, today)?;
 		if !dates.iter().any(|date| *date <= end) {
 			continue;
 		}
-		let bill = summary(data, &schedule.id, today)?;
+		let bill = summary(data, &linked, &schedule.id, today)?;
 		let amount = stated_amount(data, &schedule.id, &bill);
 		for date in dates.into_iter().filter(|date| *date <= end) {
 			let status = match date.cmp(&today) {
@@ -990,7 +1013,10 @@ fn filing_choices(
 	Ok(BillFilingChoices {
 		flow: route.direction.into(),
 		allowed: filing::allowed(route.direction).map(Into::into).to_vec(),
-		default_filing: filing::default_filing(data, &route, today)?.into(),
+		default_filing: filing::default_filing(data, &route, |account| {
+			veritas_session::loans::balance_on(data, account, today)
+		})?
+		.into(),
 	})
 }
 

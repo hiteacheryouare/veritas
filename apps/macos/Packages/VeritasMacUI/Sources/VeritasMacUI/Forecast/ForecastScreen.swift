@@ -20,35 +20,33 @@ struct ForecastScreen: View {
 		_whatIfs = State(initialValue: whatIfs ?? WhatIfsModel(workspace: workspace))
 	}
 
+	private var hasHistory: Bool { model.forecast?.bandMethod != .noHistory }
+
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s5) {
-				if let forecast = model.forecast {
-					VStack(alignment: .leading, spacing: Spacing.s4) {
-						ForecastHero(model: model, forecast: forecast)
-						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is the range it should land in 8 times out of 10, judging by how far past forecasts missed.")
-						NetWorthForecastChart(model: model, forecast: forecast)
-							.padding(Spacing.s4)
-							.cardSurface()
-					}
-					CompareSection(model: model) { isAddingWhatIf = true }
-					AccountsSection(model: model, forecast: forecast)
-					if !forecast.baseline.goalEtas.isEmpty {
-						GoalEtaSection(model: model)
-					}
-					ForecastLists(model: model, forecast: forecast)
-				} else {
-					ScreenState(kind: .loading).frame(minHeight: 200)
-				}
+		PageScaffold(explainer: hasHistory ? model.forecast.flatMap { ForecastWords.explainer($0.bandMethod) } : nil) {
+			if let forecast = model.forecast, hasHistory {
+				ForecastSummary(model: model, forecast: forecast)
 			}
-			.motion(.fast, value: model.forecast == nil)
-			.padding(.top, Spacing.s2)
-			.padding(.horizontal, Spacing.s5)
-			.padding(.bottom, Spacing.s6)
-			.frame(maxWidth: 980, alignment: .leading)
-			.frame(maxWidth: .infinity, alignment: .leading)
+		} sections: {
+			if let forecast = model.forecast, hasHistory {
+				NetWorthForecastChart(model: model, forecast: forecast)
+					.padding(Spacing.s4)
+					.padding(.trailing, Spacing.s3)
+					.cardSurface()
+				CompareSection(model: model) { isAddingWhatIf = true }
+				if !forecast.baseline.goalEtas.isEmpty {
+					GoalEtaSection(model: model)
+				}
+				ForecastLists(model: model, forecast: forecast)
+			}
 		}
-		.background(.surfaceWindow)
+		.loads(model.forecast == nil, failure: model.failure, in: workspace) { await model.load() }
+		.overlay {
+			if model.failure == nil, model.forecast != nil, !hasHistory {
+				EmptyState(ForecastWords.noHistory, symbol: "chart.line.uptrend.xyaxis", message: ForecastWords.noHistoryMessage) {}
+					.containerIdentifier("forecast.noHistory")
+			}
+		}
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
@@ -79,68 +77,49 @@ private struct ReloadKey: Hashable {
 	let compared: [String]
 }
 
-private struct ForecastHero: View {
+/// Net worth at the horizon and its likely range. How the range is made waits in
+/// Details; what the forecast can't count is said beside the figure.
+private struct ForecastSummary: View {
 	let model: ForecastModel
 	let forecast: Forecast
 
-	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s1) {
-			if let point = model.selected {
-				HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-					Text(model.format.wholeCurrency(point.netWorth))
-						.font(.figures(.display, weight: .bold))
-					Text("net worth in \(ReportPeriod.monthYear(point.month))")
-						.font(.text(.heading, weight: .semibold))
-						.foregroundStyle(.textSecondary)
-				}
-				.accessibilityElement(children: .combine)
-				.accessibilityIdentifier("forecast.hero")
-				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
-					HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
-						if let band = ForecastWords(format: model.format).band(point) {
-							Text(band).font(.figures(.body, weight: .semibold))
-						}
-						Text(forecast.bandLabel).foregroundStyle(.textSecondary)
-					}
-					.accessibilityElement(children: .combine)
-					.accessibilityIdentifier("forecast.band")
-					MethodInfo(notes: ForecastWords.method(forecast.bandMethod, valuedAccounts: model.assetValueNote != nil) + (forecast.history.isEmpty ? [] : [ForecastWords.historyNote]))
-				}
-			}
-			ForEach([forecast.notForecastNote, forecast.assetPurchaseNote].compactMap { $0 }, id: \.self) { note in
-				Text(note).foregroundStyle(.textSecondary)
-			}
-			if let note = model.assetValueNote {
-				Text(note)
-					.foregroundStyle(.textSecondary)
-					.accessibilityIdentifier("forecast.assetValues")
-			}
-		}
+	private var words: ForecastWords { ForecastWords(format: model.format) }
+
+	private var context: (text: String, warns: Bool)? {
+		if let month = model.belowZero { return (ForecastWords.belowZero(month), true) }
+		return (forecast.notForecastNote ?? model.lowest.map(words.lowest)).map { ($0, false) }
 	}
-}
 
-/// FC-4's method on request, as the dashboard cards show theirs.
-private struct MethodInfo: View {
-	let notes: [String]
-	@State private var isShown = false
+	private var notes: [String] {
+		[forecast.bandLabel]
+			+ ForecastWords.method(forecast.bandMethod, valuedAccounts: model.assetValueNote != nil)
+			+ (forecast.history.isEmpty ? [] : [ForecastWords.historyNote])
+			+ [context?.text == forecast.notForecastNote ? nil : forecast.notForecastNote, forecast.assetPurchaseNote, model.assetValueNote].compactMap(\.self)
+	}
 
 	var body: some View {
-		Button {
-			isShown.toggle()
-		} label: {
-			Image(systemName: "info.circle")
-				.foregroundStyle(.textTertiary)
-		}
-		.buttonStyle(.icon)
-		.accessibilityLabel("How the Range Is Made")
-		.accessibilityIdentifier("forecast.method")
-		.veritasPopover(isPresented: $isShown, arrowEdge: .bottom) {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				ForEach(notes, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+		if let point = model.selected {
+			PageSummary(Screen.forecast.title, .lead(
+				SummaryFigure(
+					id: "forecast.hero", label: ForecastWords.netWorth(in: point.month), value: .figure(model.format.currency(point.netWorth)),
+					color: point.netWorth < 0 ? .moneyOverspent : .textPrimary
+				),
+				supporting: words.band(point).map { [SummaryFigure(id: "forecast.band", label: ForecastWords.likelyRange, value: .figure($0, lines: words.bandLines(point)))] } ?? [],
+				context: context?.text, warns: context?.warns ?? false
+			)) {
+				Details(.forecast, identifier: "forecast.method") {
+					VStack(alignment: .leading, spacing: Spacing.s2) {
+						ForEach(notes, id: \.self) { note in
+							Text(note)
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+						}
+					}
+					.frame(maxWidth: 620, alignment: .leading)
+					.padding(.top, Spacing.s2)
+					.containerIdentifier("forecast.method.notes")
+				}
 			}
-			.frame(width: 300, alignment: .leading)
-			.padding(Spacing.s3)
-			.accessibilityIdentifier("forecast.method.notes")
 		}
 	}
 }
@@ -154,15 +133,13 @@ private struct CompareSection: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(alignment: .firstTextBaseline) {
-				SectionTitle("Compare at \(model.horizon) months")
+				SectionTitle("Compare at \(model.horizon) months").fixedSize()
 				WhatsThis("What-if", "A what-if changes one thing, like a purchase or a raise, and shows what it does to the line.")
 				Spacer()
-				Button(action: addWhatIf) {
-					Label("Add What-If", systemImage: "plus")
-				}
-				.buttonStyle(.secondary)
-				.disabled(model.isReadOnly)
-				.accessibilityIdentifier("forecast.addWhatIf")
+				Button(ForecastWords.addWhatIf, action: addWhatIf)
+					.buttonStyle(.ghost)
+					.disabled(model.isReadOnly)
+					.accessibilityIdentifier("forecast.addWhatIf")
 			}
 			GroupedRows {
 				ForEach(Array(model.projections.enumerated()), id: \.offset) { index, projection in
@@ -175,9 +152,8 @@ private struct CompareSection: View {
 						Color.clear.frame(width: 22, height: 6)
 						Text(scenario.name).foregroundStyle(.textSecondary)
 						Spacer()
-						Button("Compare") { model.setCompared(scenario.id, true) }
-							.buttonStyle(.secondary)
-							.controlSize(.small)
+						Button(ForecastWords.compare) { model.setCompared(scenario.id, true) }
+							.buttonStyle(.ghost)
 							.disabled(!model.canCompareMore)
 							.help(model.canCompareMore ? "" : "You can compare up to \(ForecastModel.maxCompared) what-ifs at once.")
 							.accessibilityIdentifier("forecast.compare.add.\(scenario.id)")
@@ -195,14 +171,10 @@ private struct CompareRow: View {
 	let projection: ForecastProjection
 	let series: Int
 
-	private var name: String { projection.scenarioId == nil ? "Baseline" : projection.name }
+	private var name: String { projection.scenarioId == nil ? "As things are" : projection.name }
 
 	private var inThePast: String? {
-		switch projection.eventsInThePast.count {
-		case 0: nil
-		case 1: "1 event in the past, left out"
-		case let count: "\(count) events in the past, left out"
-		}
+		projection.eventsInThePast.isEmpty ? nil : ForecastWords.inThePast(projection.eventsInThePast.count)
 	}
 
 	var body: some View {
@@ -224,8 +196,9 @@ private struct CompareRow: View {
 						.foregroundStyle(.textSecondary)
 				}
 				if let point {
-					Text(model.format.wholeCurrency(point.netWorth))
+					Text(model.format.currency(point.netWorth))
 						.font(.figures(.body, weight: .semibold))
+						.fixedSize()
 						.frame(minWidth: 96, alignment: .trailing)
 				}
 			}
@@ -250,7 +223,6 @@ private struct CompareRow: View {
 private struct AccountsSection: View {
 	let model: ForecastModel
 	let forecast: Forecast
-	@State private var isExpanded = false
 
 	/// Each compared what-if's accounts at the horizon, with its series for the swatch.
 	private var whatIfs: [(series: Int, name: String, accounts: [ForecastAccount])] {
@@ -261,7 +233,7 @@ private struct AccountsSection: View {
 
 	var body: some View {
 		if let point = model.selected {
-			MoreOptions("Accounts", identifier: "forecast.accountsDisclosure", isExpanded: $isExpanded) {
+			CollapsedLane(title: "Accounts", count: forecast.accountsToday.count, identifier: "forecast.accountsDisclosure") {
 				Grid(alignment: .trailing, horizontalSpacing: Spacing.s5, verticalSpacing: 0) {
 					GridRow {
 						Text("").gridColumnAlignment(.leading)
@@ -302,7 +274,6 @@ private struct AccountsSection: View {
 				.padding(.vertical, Spacing.s1)
 				.cardSurface()
 				.containerIdentifier("forecast.accounts")
-				.padding(.top, Spacing.s2)
 			}
 		}
 	}
@@ -327,7 +298,7 @@ private struct GoalEtaSection: View {
 								Image(systemName: VeritasDesign.MoneyTone.low.symbol ?? "arrow.down.circle")
 									.imageScale(.small)
 									.foregroundStyle(.moneyLow)
-									.accessibilityLabel("After the target date")
+									.accessibilityLabel("Not on track")
 							}
 							Text(row.text)
 								.foregroundStyle(row.onTrack == false ? Color.moneyLow : Color.textSecondary)
@@ -357,13 +328,11 @@ private struct GoalEtaSection: View {
 private struct ForecastLists: View {
 	let model: ForecastModel
 	let forecast: Forecast
-	@State private var showsFlows = false
-	@State private var showsBaselines = false
 
 	private var words: ForecastWords { ForecastWords(format: model.format) }
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s5) {
+		VStack(alignment: .leading, spacing: Spacing.s6) {
 			if !forecast.shortfalls.isEmpty {
 				ListSection(title: "Payments short of interest and escrow", id: "forecast.shortfalls") {
 					ForEach(Array(forecast.shortfalls.enumerated()), id: \.offset) { index, item in
@@ -410,19 +379,16 @@ private struct ForecastLists: View {
 					}
 				}
 			}
-			DisclosureGroup(isExpanded: $showsFlows) {
+			AccountsSection(model: model, forecast: forecast)
+			CollapsedLane(title: "Bills and payments ahead", count: forecast.knownFlows.count, identifier: "forecast.flows") {
 				GroupedRows {
 					ForEach(Array(forecast.knownFlows.enumerated()), id: \.offset) { index, flow in
 						if index > 0 { Divider().overlay(Color.separator) }
 						FlowRow(flow: flow, route: words.route(flow, accounts: forecast.accountsToday), format: model.format)
 					}
 				}
-				.padding(.top, Spacing.s2)
-			} label: {
-				SectionTitle("Bills and payments ahead")
 			}
-			.accessibilityIdentifier("forecast.flows")
-			DisclosureGroup(isExpanded: $showsBaselines) {
+			CollapsedLane(title: "Each envelope's typical month", count: forecast.baselines.count, identifier: "forecast.baselines") {
 				GroupedRows {
 					ForEach(Array(forecast.baselines.enumerated()), id: \.element.categoryId) { index, baseline in
 						if index > 0 { Divider().overlay(Color.separator) }
@@ -439,11 +405,7 @@ private struct ForecastLists: View {
 						.accessibilityElement(children: .combine)
 					}
 				}
-				.padding(.top, Spacing.s2)
-			} label: {
-				SectionTitle("Each envelope's typical month")
 			}
-			.accessibilityIdentifier("forecast.baselines")
 		}
 	}
 }

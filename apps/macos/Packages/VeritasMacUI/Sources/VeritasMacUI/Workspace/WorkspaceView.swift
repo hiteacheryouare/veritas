@@ -259,8 +259,6 @@ struct WorkspaceView: View {
 			NetProfitScreen(workspace: model)
 		} else if model.destination == .screen(.sankey) {
 			SankeyScreen(workspace: model)
-		} else if model.destination == .screen(.customReports) {
-			CustomReportsScreen(workspace: model)
 		} else {
 			ScreenView(destination: model.destination, title: model.title(of: model.destination))
 		}

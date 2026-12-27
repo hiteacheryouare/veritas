@@ -361,6 +361,14 @@ pub enum Command {
 		transaction_id: Option<String>,
 		transaction: crate::accounts::TransactionDraft,
 	},
+	/// v80, RC-4.2: the payment gets the envelope and nothing else changes: its
+	/// other side, the other account and the rules stay as they are. One undo
+	/// step with whatever `envelope` does first. `Invalid` for a split, an
+	/// off-budget row and a transfer between two budget accounts.
+	FileTransaction {
+		transaction_id: String,
+		envelope: EnvelopeChange,
+	},
 	/// v12. CLS-4.1: shows the hidden or archived category of `kind` that
 	/// `kindTarget` offered and the user confirmed, clearing its archive
 	/// date and showing its group too if hidden. `Invalid` while a visible
@@ -474,7 +482,9 @@ pub enum Command {
 		settings: CustomReportSettings,
 	},
 	/// Moves or resizes a dashboard widget, clamped to Actual's 12-column
-	/// grid and the type's minimum size. Nothing else about it changes.
+	/// grid and the type's minimum size. Nothing else about it changes. Since
+	/// v80 a `y` below zero puts an Actual card above Veritas's own, which
+	/// moves the rest of the page down.
 	PlaceWidget {
 		widget_id: String,
 		x: i64,
@@ -577,7 +587,8 @@ pub enum Command {
 		transaction_ids: Vec<String>,
 	},
 	/// A new widget of Actual's `kind` on a dashboard, framed like
-	/// `PlaceWidget`. Its id comes back in the `Change`.
+	/// `PlaceWidget`. Its id comes back in the `Change`: a `widget`, or since
+	/// v80 a `reportCard` for one of Veritas's own kinds.
 	AddWidget {
 		page_id: String,
 		kind: String,
@@ -589,6 +600,16 @@ pub enum Command {
 	},
 	RemoveWidget {
 		widget_id: String,
+	},
+	/// v80. A second card with the same settings, under everything on its
+	/// page. Its id comes back in the `Change`.
+	DuplicateWidget {
+		widget_id: String,
+	},
+	/// v80. Puts the card under everything on another page.
+	MoveWidgetToPage {
+		widget_id: String,
+		page_id: String,
 	},
 	/// Writes only the settings that changed; keys Veritas doesn't show keep
 	/// their stored text.
@@ -891,6 +912,7 @@ impl veritas_session::Command for Command {
 				| Command::AddTransaction { .. }
 				| Command::EditTransaction { .. }
 				| Command::SaveTransactionWithEnvelope { .. }
+				| Command::FileTransaction { .. }
 				| Command::AddReconcileAdjustment { .. }
 				| Command::CreateBill { .. }
 				| Command::CreatePaycheckBill { .. }
@@ -1196,6 +1218,19 @@ impl veritas_session::Command for Command {
 				rows.extend(save.plan_with_sheet(&with_envelope, sheet)?);
 				Ok(rows)
 			}
+			Command::FileTransaction {
+				transaction_id,
+				envelope,
+			} => {
+				let (mut rows, category) = envelope_rows(data, envelope)?;
+				let with_envelope = writes::applied(data, &rows);
+				rows.extend(transactions::file(
+					&with_envelope,
+					&TransactionId::new(transaction_id.as_str()),
+					&category,
+				)?);
+				Ok(rows)
+			}
 			Command::AddReconcileAdjustment {
 				account_id,
 				statement_balance,
@@ -1317,6 +1352,8 @@ pub(crate) fn now_ms() -> f64 {
 /// transaction in it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum EnvelopeChange {
+	/// v80. No change: the category as it is.
+	Existing { category_id: String },
 	/// `setCategoryKind`'s change on an existing category.
 	SetKind {
 		category_id: String,
@@ -1340,6 +1377,9 @@ fn envelope_rows(
 	envelope: &EnvelopeChange,
 ) -> Result<(Vec<Row>, CategoryId), CoreError> {
 	match envelope {
+		EnvelopeChange::Existing { category_id } => {
+			Ok((Vec::new(), CategoryId::new(category_id.as_str())))
+		}
 		EnvelopeChange::SetKind { category_id, kind } => {
 			let id = CategoryId::new(category_id.as_str());
 			Ok((
@@ -1767,7 +1807,11 @@ impl Command {
 				height,
 				config,
 			} => dashboards::add_widget(data, page_id, kind, (*x, *y, *width, *height), config),
-			Command::RemoveWidget { widget_id } => reports::remove_widget(data, widget_id),
+			Command::RemoveWidget { widget_id } => dashboards::remove_widget(data, widget_id),
+			Command::DuplicateWidget { widget_id } => dashboards::duplicate_widget(data, widget_id),
+			Command::MoveWidgetToPage { widget_id, page_id } => {
+				reports::move_card_to_page(data, widget_id, page_id)
+			}
 			Command::SetWidgetConfig { widget_id, config } => {
 				dashboards::set_widget_config(data, widget_id, config)
 			}

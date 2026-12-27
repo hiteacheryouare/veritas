@@ -177,3 +177,7 @@ Strings the app shows where a person assigns a bucket to an envelope. They follo
 **Opposite direction** (shown when set, never a refusal, TAX-9): "{Bucket} counts money {in|out}. This envelope is {kind}, so its transactions count as negative." {Bucket} is the TAX-2 label. Inflow buckets say "in", outflow buckets say "out". {kind} is "income", "spending", "savings" or "debt paydown". Example: "Charitable giving counts money out. This envelope is income, so its transactions count as negative."
 
 **Tax screen empty state.** Title "Nothing in a tax bucket in {year}", message "Put an envelope or a tag in a bucket and its transactions total here." It is true because both mappings feed the totals once set (TAX-3.3).
+
+## TAX-11 No total across buckets
+
+The Tax page, the PDF and the CSV never add buckets together. The buckets mix money in and money out (`w2_income` and `taxes_withheld` can come from one paycheck), so a sum means nothing. The page has no summary figures: the list of buckets, each with its TAX-2 label, its total for the named tax year and TAX-4's note when negative, is the totals. No bucket is picked out as a headline. Example: `w2_income` 500000, `taxes_withheld` 80000 and `charitable` 13000 are three rows, and neither 593000 nor 407000 appears anywhere.

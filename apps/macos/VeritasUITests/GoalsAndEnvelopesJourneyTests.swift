@@ -388,7 +388,7 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 	@MainActor
 	private func openGoals() -> XCUIApplication {
 		let app = openBudget()
-		app.typeKey("4", modifierFlags: .command)
+		app.typeKey("5", modifierFlags: .command)
 		XCTAssertTrue(app.descendants(matching: .any)["screen.goals"].waitForExistence(timeout: 5))
 		return app
 	}

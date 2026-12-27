@@ -1,5 +1,6 @@
 import SwiftUI
 import VeritasDesign
+import VeritasKit
 
 /// Every page's order and spacing (design/system.md §14): the summary, one line of help for
 /// newcomers, then the sections.
@@ -9,13 +10,15 @@ struct PageScaffold<Summary: View, Sections: View>: View {
 	@ViewBuilder let sections: Sections
 	@Environment(\.experienceLevel) private var level
 
+	private var shownExplainer: String? { level.showsExplainers ? explainer : nil }
+
 	var body: some View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: Spacing.s6) {
-				if Summary.self != EmptyView.self || (explainer != nil && level.showsExplainers) {
+				if Summary.self != EmptyView.self || shownExplainer != nil {
 					VStack(alignment: .leading, spacing: Spacing.s3) {
 						summary
-						if let explainer { Explainer(explainer) }
+						if let shownExplainer { Explainer(shownExplainer) }
 					}
 				}
 				sections

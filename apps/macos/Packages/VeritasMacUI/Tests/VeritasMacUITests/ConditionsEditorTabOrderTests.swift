@@ -6,7 +6,7 @@ import VeritasKit
 @testable import VeritasMacUI
 
 /// Tab walks a filter in reading order: field, operator, value, then Remove,
-/// whether the operator sits beside the field or under it (#263). A test can't
+/// with the operator under the field at any width (#263). A test can't
 /// turn on the Mac's keyboard navigation setting, which Tab needs to stop on a
 /// menu or a button, so this reads the order from the accessibility frames.
 @MainActor
@@ -17,9 +17,8 @@ struct ConditionsEditorTabOrderTests {
 		let frame: CGRect
 	}
 
-	/// The report editor's 308pt row puts "is greater than or equals" under the field; 640 keeps it beside.
-	@Test(arguments: [(CGFloat(308), true), (640, false)])
-	func tabGoesFieldOperatorValueThenRemove(width: CGFloat, stacks: Bool) async throws {
+	@Test(arguments: [CGFloat(308), 640])
+	func tabGoesFieldOperatorValueThenRemove(width: CGFloat) async throws {
 		Self.setEnhancedInterface(true)
 		defer { Self.setEnhancedInterface(false) }
 		let condition = RuleCondition(field: .date, op: .gte, value: .date(date: "2026-12-23"))
@@ -46,7 +45,7 @@ struct ConditionsEditorTabOrderTests {
 		let names = stops.map(\.name)
 		try #require(Set(names) == ["menu", "date", "Remove Filter"] && names.count == 4, "\(names)")
 		let menus = stops.filter { $0.name == "menu" }
-		#expect((menus[1].frame.minY < menus[0].frame.minY) == stacks, "the operator is \(stacks ? "under" : "beside") the field")
+		#expect(menus[1].frame.minY < menus[0].frame.minY, "the operator is under the field")
 		let readingOrder = stops.sorted { a, b in
 			abs(a.frame.midY - b.frame.midY) > 4 ? a.frame.midY > b.frame.midY : a.frame.minX < b.frame.minX
 		}

@@ -196,7 +196,7 @@ struct VeritasCommands: Commands {
 		}
 		CommandMenu("Go") {
 			ForEach(sidebarLayout.order, id: \.self) { screen in
-				Button(screen.title) { model?.go(to: .screen(screen)) }
+				Button(screen.title) { model?.open(section: screen) }
 					.keyboardShortcut(sidebarLayout.shortcutNumber(of: screen).map { KeyboardShortcut(KeyEquivalent(Character(String($0)))) })
 					.disabled(!isOpen || pageCovered)
 			}

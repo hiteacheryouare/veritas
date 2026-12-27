@@ -6,7 +6,7 @@ import VeritasKit
 @testable import VeritasMacUI
 
 /// A page's toolbar fits a 1280 by 800 window with the sidebar
-/// showing, so nothing, New report, Pin and Export PDF included, goes into
+/// showing, so nothing, Add Card and Export PDF included, goes into
 /// the » menu. It's checked at 1200: an offscreen window lays its toolbar out
 /// a little roomier than one on screen, where Sankey's Pin went at 1280 and
 /// here didn't.
@@ -14,8 +14,8 @@ import VeritasKit
 @Suite(.serialized, .processGlobals)
 struct ToolbarFitTests {
 	nonisolated static let pages: [Destination] = [
-		.screen(.customReports), .screen(.sankey), .screen(.netProfit), .report(.standard(StandardReport.allCases[0])),
-		.screen(.statements), .screen(.tax), .screen(.wrapped), .screen(.forecast), .screen(.whatIfs), .screen(.budget)
+		.screen(.sankey), .screen(.netProfit), .report(.standard(StandardReport.allCases[0])),
+		.screen(.reports), .screen(.statements), .screen(.tax), .screen(.wrapped), .screen(.forecast), .screen(.whatIfs), .screen(.budget)
 	]
 
 	@Test(arguments: pages)
@@ -38,7 +38,7 @@ struct ToolbarFitTests {
 		#expect(!toolbar.hidden.contains("Add Transaction"), "in the » menu: \(toolbar.hidden), shown: \(toolbar.labels)")
 	}
 
-	@Test(arguments: pages.prefix(4))
+	@Test(arguments: pages.prefix(3))
 	func aReportsRangeIsNamedInTheToolbar(destination: Destination) async throws {
 		let toolbar = try await ToolbarProbe.toolbar(on: destination, width: 1600)
 		let ranges = Set(MonthSpan.allCases.map(\.title) + SankeySpan.allCases.map(\.title))
@@ -94,6 +94,7 @@ enum ToolbarProbe {
 		if stepsBack {
 			let reader = ToolbarAccessibility(window: window)
 			defer { reader.close() }
+			await reader.arrowsAppear()
 			reader.press("budget.previousMonth")
 			try await settle()
 			try #require(reader.labels()["budget.today"] != nil, "Today shows a month back: \(reader.labels())")

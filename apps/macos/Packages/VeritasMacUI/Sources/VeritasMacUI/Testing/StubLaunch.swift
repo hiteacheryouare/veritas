@@ -275,7 +275,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let reports = StubReports()
 	private let accountStore = StubAccounts()
 	private lazy var valueStore = StubValuations { [accountStore] id in accountStore.accounts.first { $0.id == id }?.name }
-	private lazy var dashboardStore = StubDashboards(reports: reports)
+	private lazy var dashboardStore = StubDashboards(reports: reports, own: StubOwnCards(
+		kind: { [accountStore] in accountStore.storedKind(of: $0) }, bills: { [billStore] in billStore.overview() },
+		automations: { [billStore] in billStore.automations() }, goals: { [budget] in budget.goals }
+	))
 	private let billStore = StubBills()
 	private let ruleStore = StubRules()
 	private let forecastStore = StubForecast()
@@ -737,6 +740,13 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			var filed = draft
 			filed.categoryId = try await envelopeID(envelope)
 			try await apply(transactionID.map { .editTransaction(transactionId: $0, transaction: filed) } ?? .addTransaction(transaction: filed))
+		case .fileTransaction(let id, let envelope):
+			let row = try accountStore.registerRow(id)
+			let filed = TransactionDraft(
+				id: nil, accountId: row.accountId, date: row.date, amount: row.amount, payeeId: row.payeeId, payeeName: nil,
+				categoryId: try await envelopeID(envelope), notes: row.notes, cleared: row.cleared, splits: []
+			)
+			try await apply(.editTransaction(transactionId: id, transaction: filed))
 		default:
 			if try !accountStore.perform(command) { try budget.perform(command, kinds: accountStore.kind(of:)) }
 		}
@@ -745,6 +755,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	/// The stub has no hidden or archived envelope of any kind, so a revive is refused as the core would refuse it.
 	private func envelopeID(_ change: EnvelopeChange) async throws -> String {
 		switch change {
+		case .existing(let categoryID):
+			return categoryID
 		case .setKind(let categoryID, let kind):
 			try await setCategoryKind(categoryID, kind: kind)
 			return categoryID
@@ -861,7 +873,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func customReports() async throws -> [CustomReportItem] { reports.customReports() }
 	func customReport(_ id: String, today: String) async throws -> CustomReportView { try reports.customReport(id) }
 	func previewCustomReport(_ settings: CustomReportSettings, today: String) async throws -> CustomReportView { StubReports.view(settings) }
-	func dashboards(today: String) async throws -> [DashboardPage] { [] }
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage] { [] }
 	let canEditDashboards = true
 	func dashboardSheets(today: String) async throws -> [DashboardSheet] { dashboardStore.all() }
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String {
@@ -876,6 +888,19 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try writable()
 		try dashboardStore.configure(id, config)
 	}
+	func widgetPreview(_ id: String?, kind: WidgetKind, config: WidgetConfig?, today: String) async throws -> DashboardCard {
+		dashboardStore.preview(id, kind, config)
+	}
+	func duplicateWidget(_ id: String) async throws -> String {
+		try writable()
+		return try dashboardStore.duplicate(id)
+	}
+	func moveWidget(_ id: String, toPage page: String) async throws {
+		try writable()
+		try dashboardStore.move(id, toPage: page)
+	}
+	func cardDates(_ period: CardPeriod, today: String) async throws -> CardDates { dashboardStore.own.dates(period) }
+	func envelopeSorting(_ categoryID: String) async throws -> EnvelopeSorting { dashboardStore.own.sorting(categoryID) }
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
 		try StubDashboards.run(widgetID, percentile: percentile)
 	}

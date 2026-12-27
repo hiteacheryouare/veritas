@@ -109,6 +109,47 @@ public struct ForecastWords: Sendable {
 		DatePreferences.text(civil: text)
 	}
 
+	// MARK: The page
+
+	/// FC-4.3: a range drawn from the budget's lowest and highest months isn't a measure of past misses.
+	public static func explainer(_ method: ForecastBandMethod) -> String? {
+		switch method {
+		case .residuals: "The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band shows how far off that could be. One month ahead, it's sized so that 8 in 10 past forecasts of what your envelopes take in and spend would have landed inside it, and further out it's widened by estimate."
+		case .noHistory: nil
+		case .range: "The line is where your net worth heads if your income, bills and spending carry on as they have. There aren't enough past months to check it against yet, so the shaded band starts from how far your lowest and highest months sat from your median month, and widens further out. It's a rough guide, not a statistical range."
+		}
+	}
+	public static let likelyRange = "Likely range"
+	public static let noHistory = "No history yet"
+	public static let noHistoryMessage = "The forecast starts once you have one full month of transactions."
+	public static let addWhatIf = "Add a What-If"
+	public static let whatIfsExplainer = "A what-if tries out one change, like a raise or a big purchase, against your forecast without touching your budget."
+	public static let compare = "Compare"
+	public static let stopComparing = "Stop Comparing"
+	public static let editEvents = "Edit Events…"
+	public static let addEvent = "Add Event…"
+
+	public static func netWorth(in month: Month) -> String { "Net worth in \(ReportPeriod.monthYear(month))" }
+
+	public func lowest(_ month: ForecastMonth) -> String {
+		"Lowest in \(ReportPeriod.monthYear(month.month)), at \(format.currency(month.netWorth))."
+	}
+
+	public static func belowZero(_ month: ForecastMonth) -> String {
+		"Net worth heads below zero in \(ReportPeriod.monthYear(month.month))."
+	}
+
+	/// "+$1,200.00 to net worth by November 2027": what a what-if does, from the core.
+	public func effect(_ horizon: ForecastHorizon) -> String? {
+		horizon.netWorthDifference.map { "\(signed($0)) to net worth by \(ReportPeriod.monthYear(horizon.month))" }
+	}
+
+	public static func more(_ count: Int) -> String { "and \(count) more" }
+
+	public static func inThePast(_ count: Int) -> String {
+		count == 1 ? "1 event in the past, left out" : "\(count) events in the past, left out"
+	}
+
 	// MARK: Forecast lists
 
 	/// "Checking → Rent": the account, then the category or the other
@@ -153,16 +194,21 @@ public struct ForecastWords: Sendable {
 	/// what the projection leaves out.
 	public static let historyNote = "Past months are the Net worth report's month-end figures, revaluations and adjustments included."
 
-	/// "+$1,200" or "−$300": a what-if's difference from the baseline, as the
-	/// core sends it. Less than a whole unit reads "$0", with no sign.
+	/// "+$1,200.00" or "−$300.00": a what-if's difference from the baseline, as the
+	/// core sends it.
 	public func difference(_ amount: Int64) -> String {
-		let text = format.wholeCurrency(amount)
-		return amount > 0 && text != format.wholeCurrency(0) ? "+" + text : text
+		signed(amount)
 	}
 
-	/// "$30,100 to $33,900", the band at a horizon. `nil` with no history.
+	/// The range's two ends, for a summary too narrow for one line.
+	public func bandLines(_ horizon: ForecastHorizon) -> [String] {
+		guard let low = horizon.bandLow, let high = horizon.bandHigh else { return [] }
+		return [format.currency(low), "to \(format.currency(high))"]
+	}
+
+	/// "$30,100.00 to $33,900.00", the band at a horizon. `nil` with no history.
 	public func band(_ horizon: ForecastHorizon) -> String? {
 		guard let low = horizon.bandLow, let high = horizon.bandHigh else { return nil }
-		return "\(format.wholeCurrency(low)) to \(format.wholeCurrency(high))"
+		return "\(format.currency(low)) to \(format.currency(high))"
 	}
 }

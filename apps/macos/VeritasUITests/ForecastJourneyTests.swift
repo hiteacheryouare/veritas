@@ -12,17 +12,16 @@ final class ForecastJourneyTests: XCTestCase {
 	func testForecastShowsTheFourHorizonsWithTheirBands() {
 		let app = openForecast()
 		let expected: [(horizon: String, netWorth: String, band: String)] = [
-			("3 months", "$26,240", "$25,330 to $26,720"),
-			("6 months", "$28,160", "$26,630 to $28,970"),
-			("10 months", "$30,720", "$28,470 to $31,910"),
-			("12 months", "$32,000", "$29,430 to $33,360")
+			("3 months", "$26,240.00", "$25,330.00 to $26,720.00"),
+			("6 months", "$28,160.00", "$26,630.00 to $28,970.00"),
+			("10 months", "$30,720.00", "$28,470.00 to $31,910.00"),
+			("12 months", "$32,000.00", "$29,430.00 to $33,360.00")
 		]
 		for (horizon, netWorth, band) in expected {
 			horizonButton(horizon, in: app).click()
 			XCTAssertTrue(element(app, "forecast.hero").waitForText(netWorth), "\(horizon): \(element(app, "forecast.hero").debugText)")
 			let bandLine = element(app, "forecast.band")
 			XCTAssertTrue(bandLine.waitForText(band), "\(horizon): \(bandLine.debugText)")
-			XCTAssertTrue(bandLine.waitForText("80% range from 14 past months"), "FC-4's label shows with the range: \(bandLine.debugText)")
 			XCTAssertTrue(element(app, "forecast.compare.baseline").waitForText(netWorth))
 		}
 		XCTAssertTrue(element(app, "forecast.chart").exists)
@@ -31,6 +30,7 @@ final class ForecastJourneyTests: XCTestCase {
 		app.buttons["forecast.method"].click()
 		let notes = element(app, "forecast.method.notes")
 		XCTAssertTrue(notes.waitForExistence(timeout: 5), "FC-4's method opens on request")
+		XCTAssertTrue(notes.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "14 past months", "14 past months")).firstMatch.exists, "FC-4: what the range is made from")
 		XCTAssertTrue(app.staticTexts["Revaluations, adjustments and starting balances count as zero."].exists)
 		XCTAssertTrue(app.staticTexts["Past months are the Net worth report's month-end figures, revaluations and adjustments included."].exists, "FC-3: the chart's past says what it includes")
 		attachScreenshot(of: app, named: "forecast-method", wholeScreen: true)
@@ -39,7 +39,7 @@ final class ForecastJourneyTests: XCTestCase {
 	@MainActor
 	func testAddingAWhatIfChangesTheCompare() {
 		let app = openForecast()
-		XCTAssertTrue(element(app, "forecast.compare.baseline").waitForText("$32,000"))
+		XCTAssertTrue(element(app, "forecast.compare.baseline").waitForText("$32,000.00"))
 		app.buttons["forecast.addWhatIf"].click()
 		let sheet = element(app, "sheet.newWhatIf")
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
@@ -57,15 +57,15 @@ final class ForecastJourneyTests: XCTestCase {
 		let whatIf = element(app, "forecast.compare.what-if-1")
 		XCTAssertTrue(whatIf.waitForExistence(timeout: 5), "a new what-if joins the compare")
 		XCTAssertTrue(whatIf.waitForText("Vacation"), whatIf.debugText)
-		XCTAssertTrue(whatIf.waitForText("$30,000"), "the $2,000 lowers net worth at 12 months: \(whatIf.debugText)")
-		XCTAssertTrue(whatIf.waitForText("\u{2212}$2,000"), "v18: the core's difference from the baseline: \(whatIf.debugText)")
+		XCTAssertTrue(whatIf.waitForText("$30,000.00"), "the $2,000 lowers net worth at 12 months: \(whatIf.debugText)")
+		XCTAssertTrue(whatIf.waitForText("\u{2212}$2,000.00"), "v18: the core's difference from the baseline: \(whatIf.debugText)")
 		element(app, "forecast.accountsDisclosure").firstMatch.click()
 		let accounts = element(app, "forecast.accounts")
 		XCTAssertTrue(accounts.staticTexts["Vacation"].waitForExistence(timeout: 5), "the what-if gets a column in Accounts")
-		XCTAssertTrue(accounts.staticTexts["\u{2212}$2,000"].exists, "Checking carries the difference")
-		XCTAssertTrue(element(app, "forecast.compare.baseline").waitForText("$32,000"), "the baseline stays put")
+		XCTAssertTrue(accounts.staticTexts["\u{2212}$2,000.00"].exists, "Checking carries the difference")
+		XCTAssertTrue(element(app, "forecast.compare.baseline").waitForText("$32,000.00"), "the baseline stays put")
 		horizonButton("3 months", in: app).click()
-		XCTAssertTrue(whatIf.waitForText("$24,240"), whatIf.debugText)
+		XCTAssertTrue(whatIf.waitForText("$24,240.00"), whatIf.debugText)
 		attachScreenshot(of: app, named: "forecast-compare")
 
 		app.buttons["forecast.compare.remove.what-if-1"].click()

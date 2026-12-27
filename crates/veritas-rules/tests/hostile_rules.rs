@@ -22,9 +22,9 @@ use veritas_domain::{
 	Rule, RuleId, RuleStage, Schedule, ScheduleId, ScheduleJsonPaths,
 };
 use veritas_rules::{
-	Action, BudgetPayees, Condition, DateValue, FieldValue, Op, RuleBook, RuleTransaction,
-	advance_schedules, bill_dates, bill_status, next_date, next_date_after, next_date_from,
-	parse_date_value, read_bill, schedule_dates, upcoming_dates,
+	Action, BudgetPayees, Condition, DateValue, FieldValue, LinkedRows, Op, RuleBook,
+	RuleTransaction, advance_schedules, bill_dates, bill_status, next_date, next_date_after,
+	next_date_from, parse_date_value, read_bill, schedule_dates, upcoming_dates,
 };
 
 const ACCOUNT: &str = "0a1c000f-c328-42b8-8966-a4be59a2504b";
@@ -709,7 +709,7 @@ fn a_rule_book_built_from_hostile_rows_runs_and_plans_bills_without_panicking() 
 			let schedule = &budget.schedules[&ScheduleId::new(SCHEDULE)];
 			let _ = read_bill(schedule, budget.rules.get(&schedule.rule), &budget);
 			let id = ScheduleId::new(SCHEDULE);
-			let _ = bill_status(&budget, &id, 7, today());
+			let _ = bill_status(&budget, &LinkedRows::new(&budget), &id, 7, today());
 			if let Ok(dates) = bill_dates(&budget, &id, today(), day("2027-11-20")) {
 				assert!(
 					dates.len() <= 366 * 2,

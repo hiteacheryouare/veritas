@@ -6,14 +6,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Datelike, Days, NaiveDate};
-use veritas_domain::{BudgetData, CategoryId, CoreError, Money, YearMonth};
+use veritas_domain::{BudgetData, CategoryId, CoreError, LiveRow, LiveRows, Money, YearMonth};
 
-use super::summary::earliest_transaction;
-use super::{calculate_time_range, meta_filter};
+use super::{calculate_time_range, meta_filter, passing_between};
 use crate::category_filter::{Candidate, CategoryFilter};
-use crate::custom_report::Interval;
 use crate::json::Json;
-use crate::report_query::{day, query_rows};
+use crate::widget_meta::{AverageWindow, average_window};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpendingMode {
@@ -121,25 +119,21 @@ pub(super) fn compared_months(
 /// `resolveSpendingAverageRange` after `normalizeSpendingAverageRange`: the
 /// months before `compare` that the average covers.
 fn average_months(
-	budget: &BudgetData,
+	rows: &LiveRows,
 	meta: Option<&Json>,
 	compare: YearMonth,
 ) -> Result<Option<(YearMonth, YearMonth)>, CoreError> {
-	let range = meta.and_then(|meta| meta.get("averageRange"));
-	let field = |key: &str| range.and_then(|range| range.get(key));
 	let last = compare.offset(-1)?;
-	let first = match field("mode").and_then(Json::as_str) {
-		Some("last-n-months") => {
-			let count = match field("months").and_then(Json::as_i64) {
-				Some(6) => 6,
-				Some(12) => 12,
-				_ => 3,
-			};
+	let first = match average_window(meta) {
+		AverageWindow::LastMonths(count) => {
+			let count = i32::try_from(count).map_err(|_| CoreError::Overflow)?;
 			Some(compare.offset(-count)?)
 		}
-		Some("year-to-date") => Some(YearMonth::new(compare.year(), 1)?),
-		Some("all-time") => earliest_transaction(budget).map(month_of).transpose()?,
-		_ => Some(compare.offset(-3)?),
+		AverageWindow::YearToDate => Some(YearMonth::new(compare.year(), 1)?),
+		AverageWindow::AllTime => rows
+			.bounds()
+			.map(|(earliest, _)| month_of(earliest))
+			.transpose()?,
 	};
 	Ok(first
 		.filter(|first| *first <= last)
@@ -217,8 +211,26 @@ impl MonthSpending {
 	}
 }
 
+/// Whether the card counts the row: not in an income category, and not in an
+/// off-budget account, each read through the joins AQL makes.
+fn counted(rows: &LiveRows, row: &LiveRow) -> bool {
+	let budget = rows.budget();
+	let income = || {
+		row.transaction
+			.category
+			.as_ref()
+			.and_then(|id| budget.resolve_category(id))
+			.and_then(|id| budget.categories.get(id))
+			.is_some_and(|category| !category.tombstone && category.is_income)
+	};
+	!rows
+		.account_of(row)
+		.is_some_and(|account| !account.tombstone && account.off_budget)
+		&& !income()
+}
+
 pub fn spending(
-	budget: &BudgetData,
+	rows: &LiveRows,
 	meta: Option<&Json>,
 	today: NaiveDate,
 ) -> Result<Spending, CoreError> {
@@ -236,8 +248,9 @@ pub fn spending(
 			}
 		},
 	};
+	let budget = rows.budget();
 	let (compare, compare_to) = compared_months(meta, mode, today)?;
-	let average = average_months(budget, meta, compare)?;
+	let average = average_months(rows, meta, compare)?;
 	let start = average
 		.map_or(compare, |(first, _)| first)
 		.first_day()
@@ -254,24 +267,18 @@ pub fn spending(
 		ranges.push((start_to, end_to));
 	}
 	for (from, to) in ranges {
-		let (assets, debts) = query_rows(budget, &filter, Interval::Daily, &day(from), &day(to))?;
-		for (row, positive) in assets
-			.iter()
-			.map(|row| (row, true))
-			.chain(debts.iter().map(|row| (row, false)))
-		{
-			if row.category_income || row.account_off_budget {
+		for row in passing_between(rows, &filter, from, to) {
+			let row = row?;
+			if row.amount == Money::ZERO || !counted(rows, row) {
 				continue;
 			}
-			let date = NaiveDate::parse_from_str(&row.date, "%Y-%m-%d")
-				.map_err(|_| CoreError::Internal(format!("a daily row dated {}", row.date)))?;
-			let total = if positive {
+			let total = if row.amount > Money::ZERO {
 				&mut total_assets
 			} else {
 				&mut total_debts
 			};
 			*total = total.checked_add(row.amount)?;
-			let sum = by_date.entry(date).or_insert(Money::ZERO);
+			let sum = by_date.entry(row.date).or_insert(Money::ZERO);
 			*sum = sum.checked_add(row.amount)?;
 		}
 	}

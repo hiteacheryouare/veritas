@@ -79,7 +79,7 @@ struct PinsTests {
 		model.togglePin(.account(id: "missing"))
 		model.togglePin(.report(.standard(.cashFlow)))
 		let items = await model.pinnedItems()
-		#expect(items.map(\.title) == ["Net Profit", "Cash flow"])
+		#expect(items.map(\.title) == ["Net profit", "Cash flow"])
 	}
 
 	private static func sheet(_ cards: [(String, String)]) -> DashboardSheet {

@@ -99,7 +99,7 @@ If the identity does not close, a row is misclassified or a row lacks a pair. Th
 
 Presentation: E5 is labeled "Changes in asset value" (valuations.md VAL-5.4). E2 is labeled "Off-budget assets acquired (expensed above)". E1 and E2 always show. Lines E3 to E7 are hidden when zero.
 
-**When the identity does not close.** If closing equity differs from opening equity plus E1 to E7 (`unexplained`, closing minus that sum, is not zero), the statement still shows the true closing equity, which is net worth (ST-3 check 3), and no line is added to the column. Below the statement, outside the column and in the problem tone (the tone ST-10.4 calls overspent, for this notice and nothing else on a statement), a notice reads "The lines above are {amount} short of closing equity." when `unexplained` is positive and "...over closing equity." when it is negative, with the amount's magnitude in the budget's currency format (CLS-12.3), followed by "Check the audit." When the budget's number format hides fractions, or the currency has 0 places, the amount rounds **up** to the next whole major unit, never to nearest, as DEBT-2.2's shortfall does, so a gap shorter than one unit never reads as zero. Example, yen, made-up amounts: `unexplained` 49 (¥0.49) reads "The lines above are ¥1 short of closing equity.", not "¥0". The rounding is for display only. The notice is part of an exported PDF, in the same place. It is never given a line name, never called an adjustment and never hidden. Example, in cents: opening 100000, E1 5000 and closing 106000 give `unexplained` 1000, so the notice reads "The lines above are $10.00 short of closing equity." This is the rule above made visible: the statement reports the gap and never fills it.
+**When the identity does not close.** If closing equity differs from opening equity plus E1 to E7 (`unexplained`, closing minus that sum, is not zero), the statement still shows the true closing equity, which is net worth (ST-3 check 3), and no line is added to the column. Below the statement, outside the column and in the problem tone (the tone ST-10.4 calls overspent, for this notice and nothing else on a statement), a notice reads "The lines above are {amount} short of closing equity." when `unexplained` is positive and "...over closing equity." when it is negative, with the amount's magnitude in the budget's currency format (CLS-12.3), followed by "Check the audit." The words may instead name the menu item Budget > Check Budget for Problems, but must not promise that it finds the cause: `unexplained` means a row was counted wrong, and the file audit (`veritas-actual/src/audit.rs`) does not recompute this identity. When the budget's number format hides fractions, or the currency has 0 places, the amount rounds **up** to the next whole major unit, never to nearest, as DEBT-2.2's shortfall does, so a gap shorter than one unit never reads as zero. Example, yen, made-up amounts: `unexplained` 49 (¥0.49) reads "The lines above are ¥1 short of closing equity.", not "¥0". The rounding is for display only. The notice is part of an exported PDF, in the same place. It is never given a line name, never called an adjustment and never hidden. Example, in cents: opening 100000, E1 5000 and closing 106000 give `unexplained` 1000, so the notice reads "The lines above are $10.00 short of closing equity." This is the rule above made visible: the statement reports the gap and never fills it.
 
 ## ST-5 Equity worked example (master scenario, classification.md CLS-8)
 
@@ -152,6 +152,8 @@ February (chained): opening equity 1118300. E1 = 297500 (T11, T12). E2 to E5 = 0
 | Closing | Budget accounts balance | sum of on-budget balances at the period end |
 
 **Closing = opening + change in budget cash from operations + other lines**, to the cent.
+
+- **ST-6.1 The Cash flow report's summary.** It may lead with Net cash flow, with the budget accounts balance at the start and at the end beside it, both named as budget account balances. When `closing != opening + net_cash_flow`, one line beside the figures says that the balance also moved for reasons Net cash flow leaves out, and that the table lists them (unreviewed transfers, transfers in transit, starting balances, reconciliation adjustments). Example: opening 200000, Net cash flow 182500, reconciliation -1200, closing 381300, not 382500, so the line shows. When they add up there is no line.
 
 Why it closes: on-budget rows are exactly the primary legs (the mirror leg of an on<->off pair is in the off-budget account) plus on<->on pairs (net zero when both legs are in the period, otherwise the in-transit line). Primary legs are classified into the lines above. On-budget rows that are not primary legs of income, expense, debt or savings rows are internal transfers: paired on<->on rows with both legs in the period net to zero, one leg outside the period is the "Transfers in transit" line, and uncategorized or unpaired ones are the review line. Off-budget `adjustment` and `starting_balance` rows are not in on-budget accounts.
 
@@ -208,6 +210,7 @@ Flows are integer cents. Zero-value nodes and flows are omitted.
 4. **Unallocated.** Unallocated is income that was neither spent, saved nor used to pay down debt in the range: Unallocated = Income node - (sum of every other outflow node). It is never negative. Whenever Shortfall is 0: Unallocated = `net_cash_flow - unreviewed_total` (invariant 3). If the sum of outflows exceeds the Income node, the excess is a "Shortfall" source (money drawn from earlier balances), the Income node grows by that amount, and Unallocated is 0.
 5. **Hidden and archived categories** appear, labeled.
 6. **Drilldown.** Clicking a node lists its primary-leg rows. "Unallocated" is derived, not a set of rows: it opens the income rows and the outflow totals it was computed from, captioned "Income not yet spent, saved or paid toward debt".
+7. **Page summary.** Above the chart: Income, Expenses, Debt paydown and Savings for the same dates, which are the Net Profit report's `income_total`, `expense_total`, `debt_paydown` and `savings_total`. There is no "money in", "money out" or "what stayed" figure. Expenses is net of refunds, so it can be less than the chart's category nodes together (X-4: Expenses 12000, category nodes 20000, Refunds and withdrawals 8000).
 
 ### Invariant (tests must assert all three)
 
@@ -349,14 +352,14 @@ Approved by Ryan on 2026-11-13. Where a mockup and this file differ on wording, 
 
   | Card | Facts it must carry |
   |---|---|
-  | Monthly spending | It counts everything leaving the budget accounts except what is in income envelopes, transfers out of the budget included. Both months are counted through the same day, up to the 28th. |
+  | Monthly spending | It counts everything leaving the budget accounts except what is in income envelopes, transfers out of the budget included. What it compares with is counted through the same day of the month (the other month, each averaged month, or the budget spread evenly over its days). From the 28th, an earlier month or a budget counts in full, and the current month through today (`widgets/spending.rs`, `MonthSpending::through`). An average with no earlier months says there is nothing to average. |
   | Calendar | Every account is included, and both sides of a transfer count. |
   | Age of money | It is how long money sat in the budget before it left. |
-  | Crossover point | It is a projection from past balances and spending, so real results will differ. The withdrawal rate and return it uses. |
+  | Crossover point | It is a projection from past balances and spending, so real results will differ. The withdrawal rate and return it uses. A return taken from history is the growth of the balances, deposits and withdrawals included, and is never called an investment return. |
   | Cash flow | Money in and out of the budget accounts up to today. Transfers between accounts are left out. |
   | Net worth | Assets minus liabilities across every account, as of its date. |
   | Money flow by envelope | It shows only transactions that have an envelope. In Budgeted mode, that it shows budgeted amounts. |
-  | Balance with bills | It counts entered transactions and scheduled bills only, so the real balance will differ. With the tracking budget source, that it uses budgeted income and expenses. |
+  | Balance with bills | It counts only entered transactions and what is scheduled (bills, paychecks and scheduled transactions), so the real balance will differ. With the tracking budget source, that it uses budgeted income and expenses. |
   | Monte Carlo analysis | It simulates the plan the person set and isn't a promise. How many simulations it ran. |
   | Formula, Summary | Nothing. The person wrote it. |
 

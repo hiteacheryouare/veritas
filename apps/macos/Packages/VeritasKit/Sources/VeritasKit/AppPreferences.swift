@@ -7,7 +7,7 @@ public enum AppPreferences {
 	nonisolated(unsafe) public static var store: UserDefaults = defaultStore()
 
 	/// The key prefixes these preferences use, so a test launch can seed them from its arguments.
-	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", "seasonal.", "celebrate.", "details.", ExperienceLevel.storageKey]
+	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", "seasonal.", "celebrate.", "details.", "reports.", ExperienceLevel.storageKey]
 
 	private static func defaultStore() -> UserDefaults {
 		#if DEBUG
@@ -99,8 +99,10 @@ public enum ExperienceLevel: String, CaseIterable, Sendable, Identifiable {
 
 /// What a Details hides. Opening or closing one is remembered for its kind, across every page.
 public enum DetailsKind: String, CaseIterable, Sendable {
-	case clearing
 	case suggestion
+	case clearing
+	case forecast
+	case statement
 
 	public var storageKey: String { "details.\(rawValue)" }
 
@@ -424,6 +426,16 @@ public enum DatePreferences {
 		guard parts.count >= 2 else { return 0 }
 		let start = min(max(startMonth, 1), 12)
 		return start > 1 && parts[1] >= start ? parts[0] + 1 : parts[0]
+	}
+
+	/// The latest fiscal year that's over in `month`, by the year it ends in.
+	public static func lastFullYear(in month: Month, startMonth: Int = fiscalYearStart) -> Int32 {
+		fiscalYear(containing: month, startMonth: startMonth).last.year - 1
+	}
+
+	/// "2026" on a calendar year, "FY 2026" on a fiscal year, named for the year it ends in.
+	public static func yearName(_ year: Int32, startMonth: Int = fiscalYearStart) -> String {
+		startMonth == 1 ? "\(year)" : "FY \(year)"
 	}
 
 	public static func monthName(_ month: Int) -> String {

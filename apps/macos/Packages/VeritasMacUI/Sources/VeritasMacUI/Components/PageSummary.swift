@@ -29,7 +29,8 @@ struct SummaryFigure: Identifiable {
 /// when they don't fit side by side they move under each other.
 struct PageSummary<Details: View>: View {
 	enum Kind {
-		case lead(SummaryFigure, supporting: [SummaryFigure] = [], context: String? = nil)
+		/// `warns` puts the context in the overspent ink with its symbol.
+		case lead(SummaryFigure, supporting: [SummaryFigure] = [], context: String? = nil, warns: Bool = false)
 		case even([SummaryFigure])
 	}
 
@@ -46,8 +47,8 @@ struct PageSummary<Details: View>: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			switch kind {
-			case .lead(let figure, let supporting, let context):
-				lead(figure, supporting, context)
+			case .lead(let figure, let supporting, let context, let warns):
+				lead(figure, supporting, context, warns)
 			case .even(let figures):
 				even(figures)
 			}
@@ -60,7 +61,7 @@ struct PageSummary<Details: View>: View {
 		.accessibilityLabel(name)
 	}
 
-	private func lead(_ figure: SummaryFigure, _ supporting: [SummaryFigure], _ context: String?) -> some View {
+	private func lead(_ figure: SummaryFigure, _ supporting: [SummaryFigure], _ context: String?, _ warns: Bool) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			ViewThatFits(in: .horizontal) {
 				HStack(alignment: .lastTextBaseline, spacing: Spacing.s5) {
@@ -80,9 +81,14 @@ struct PageSummary<Details: View>: View {
 				}
 			}
 			if let context {
-				Text(context)
+				HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+					if warns, let symbol = VeritasDesign.MoneyTone.overspent.symbol {
+						Image(systemName: symbol).imageScale(.small).accessibilityHidden(true)
+					}
+					Text(context)
+				}
 					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
+					.foregroundStyle(warns ? Color.moneyOverspent : Color.textSecondary)
 					.lineLimit(2)
 					.fixedSize(horizontal: false, vertical: true)
 			}

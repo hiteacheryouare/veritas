@@ -484,7 +484,10 @@ fn band_comes_from_hand_checked_rolling_origin_residuals() {
 			cents(three.net_worth.minor() + 6839)
 		))
 	);
-	assert_eq!(projection.band.label(), "80% range from 6 past months");
+	assert_eq!(
+		projection.band.label(),
+		"8 in 10 one month ahead, from 6 past months"
+	);
 }
 
 #[test]

@@ -16,7 +16,7 @@ final class StubForecast: @unchecked Sendable {
 		(-172_000, 91_000), (-190_000, 101_000), (-208_000, 110_000), (-225_000, 119_000), (-241_000, 128_000), (-257_000, 136_000)
 	]
 	static let liabilities: Int64 = 1_265_340
-	static let bandLabel = "80% range from 14 past months"
+	static let bandLabel = "8 in 10 one month ahead, from 14 past months"
 
 	private let lock = NSLock()
 	private var scenarioList: [ScenarioSummary] = []

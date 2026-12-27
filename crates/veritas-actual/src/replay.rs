@@ -96,6 +96,7 @@ pub fn diff(
 		category_emoji,
 		import_sources,
 		asset_valuations,
+		report_cards,
 		value_updates: _,
 		ai_proposals,
 		ai_decisions,
@@ -164,6 +165,7 @@ pub fn diff(
 		CategoryEmoji(veritas_domain::CategoryEmojiRow) over category_emoji,
 		ImportSource(veritas_domain::ImportSourceRow) over import_sources,
 		AssetValuation(veritas_domain::AssetValuationRow) over asset_valuations,
+		ReportCard(veritas_domain::ReportCardRow) over report_cards,
 		AiProposal(veritas_domain::AiProposalRow) over ai_proposals,
 		AiDecision(veritas_domain::AiDecisionRow) over ai_decisions,
 	);

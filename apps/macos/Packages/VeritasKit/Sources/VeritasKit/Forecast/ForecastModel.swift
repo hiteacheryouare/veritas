@@ -13,6 +13,7 @@ public final class ForecastModel {
 	public nonisolated static let maxCompared = 3
 
 	public private(set) var forecast: Forecast?
+	public private(set) var failure: LoadFailure?
 	/// VAL-7.2: "Asset values are held at their last update…", when the budget has a valued account.
 	public private(set) var assetValueNote: String?
 	public private(set) var scenarios: [ScenarioSummary] = []
@@ -39,18 +40,29 @@ public final class ForecastModel {
 		loadGeneration += 1
 		let generation = loadGeneration
 		let today = today
-		guard let scenarios = await workspace.report({ try await $0.scenarios(today: today) }), generation == loadGeneration else { return }
+		let answer = await workspace.attempt { try await $0.scenarios(today: today) }
+		guard let answer, generation == loadGeneration else { return }
+		guard case .success(let scenarios) = answer else {
+			if case .failure(let error) = answer { failure = LoadFailure(error, loading: .forecast, after: failure) }
+			return
+		}
 		self.scenarios = scenarios
 		let ids = workspace.comparedScenarios.filter { id in scenarios.contains { $0.id == id } }
 		if ids != workspace.comparedScenarios { workspace.comparedScenarios = ids }
-		let loaded = await workspace.report { session in
+		let loaded = await workspace.attempt { session in
 			async let forecast = session.forecast(today: today, scenarioIDs: ids)
 			async let notes = session.assetValueNotes(today: today)
 			return try await (forecast, notes)
 		}
 		guard let loaded, generation == loadGeneration else { return }
-		forecast = loaded.0
-		assetValueNote = loaded.1.forecastNote
+		switch loaded {
+		case .success(let loaded):
+			forecast = loaded.0
+			assetValueNote = loaded.1.forecastNote
+			failure = nil
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .forecast, after: failure)
+		}
 	}
 
 	// MARK: Projections
@@ -67,6 +79,22 @@ public final class ForecastModel {
 
 	public var selected: ForecastHorizon? {
 		forecast.flatMap { point($0.baseline) }
+	}
+
+	/// The baseline's lowest month up to the horizon, `nil` when that's the
+	/// horizon itself or net worth never dips under today's.
+	public var lowest: ForecastMonth? {
+		guard let forecast, let selected,
+			let low = forecast.baseline.months.filter({ $0.month <= selected.month }).min(by: { $0.netWorth < $1.netWorth }),
+			low.month < selected.month, low.netWorth < forecast.netWorthToday
+		else { return nil }
+		return low
+	}
+
+	/// The first month the baseline ends below zero, when today isn't.
+	public var belowZero: ForecastMonth? {
+		guard let forecast, let selected, forecast.netWorthToday >= 0 else { return nil }
+		return forecast.baseline.months.first { $0.month <= selected.month && $0.netWorth < 0 }
 	}
 
 	// MARK: Compare

@@ -2,6 +2,13 @@ import Foundation
 import Observation
 import VeritasCore
 
+/// The envelopes a transfer can be filed under, and which hold each kind.
+struct PurposeChoices: Sendable {
+	let envelopes: [EnvelopeGroup]
+	let debt: KindTarget
+	let savings: KindTarget
+}
+
 /// R-XFER-4's question for money leaving the budget, and the envelope its
 /// answer files the on-budget side under (CLS-4.1).
 @MainActor
@@ -88,9 +95,17 @@ public final class TransferPurposeModel {
 	}
 
 	public func load(envelopes: [EnvelopeGroup]) async {
-		self.envelopes = envelopes
-		debt = await workspace.report { try await $0.kindTarget(.debtPrincipal) } ?? .none
-		savings = await workspace.report { try await $0.kindTarget(.savings) } ?? .none
+		load(PurposeChoices(
+			envelopes: envelopes,
+			debt: await workspace.report { try await $0.kindTarget(.debtPrincipal) } ?? .none,
+			savings: await workspace.report { try await $0.kindTarget(.savings) } ?? .none
+		))
+	}
+
+	func load(_ choices: PurposeChoices) {
+		envelopes = choices.envelopes
+		debt = choices.debt
+		savings = choices.savings
 		if answer == nil, let categoryID {
 			answer = Self.answer(for: categoryID, debt: debt, savings: savings)
 			select(categoryID)
@@ -215,6 +230,11 @@ public final class TransferPurposeModel {
 		if let revival { return .revive(kind: kind, categoryId: revival.categoryId) }
 		if needsKind, let categoryID { return .setKind(categoryId: categoryID, kind: kind) }
 		return nil
+	}
+
+	/// The answer for a payment that's already there, which gets its envelope and nothing else (RC-4.2).
+	func filing(_ transactionID: String) -> Command? {
+		(envelopeChange ?? categoryID.map { .existing(categoryId: $0) }).map { .fileTransaction(transactionId: transactionID, envelope: $0) }
 	}
 
 	/// Saves the on-budget side under the answer's envelope as one command,

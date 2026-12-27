@@ -200,6 +200,10 @@ After the last moment, every moment returns as a tile on one screen, so the year
 ```
 
 - Tiles show only moments that exist; 5 to 8 tiles reflow to 4 columns, fewer center.
+- A tile keeps that shape and grows with the window, up to 1.5 times. In a window too short for it, the height gives way, never the wall's margins. Under 200 tall, the figure drops from `text-headline` to `text-title` and the tile's inset from 16 to 12.
+- Every tile's words take the same room, so the figures, lines and charts of a row start and end level. The chart gets the rest and scales to it. Its tallest column, its highest point and that point's mark are always inside the tile. Month initials leave when the chart is under 60 tall.
+- A ranking on a tile puts each name and figure over its bar and shows as many rows as fit, never fewer than two when the moment has two.
+- A moment that has no chart shows its own detail line at the foot of the tile, whole or not at all.
 - Hide amounts applies to the tiles too.
 
 ### Reports › Wrapped (the archive page)
@@ -627,11 +631,11 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Goals** | None: the cards are the figures | Archive becomes a collapsed lane with a count |
 | **Dashboard** | None: each card leads with its own figure | Tabs (§17). Add Card opens the gallery and is `primary`. "More reports" becomes the All reports rows. Monthly spending loses its duplicate caption (§17) |
 | **Statements** | None: the paper is the content | The statement's kind moves from the toolbar to a segmented control at the top of the page, 455 wide, with the period stepper trailing (dropping to its own row under 700). Paper centered at 612. Export PDF ▾ is `primary` |
-| **Tax** | `even`: the core's totals for the year | In-page title goes. Full width. The floating button goes: Choose Envelopes… moves to the section header as `ghost`. "Needs a decision" is the first section, as a `warning` toned card only while something waits. Buckets become `GroupedRows` with a WhatsThis. The year stepper is in the toolbar |
+| **Tax** | None: the buckets are the figures, and a sum of them would mean nothing on a tax form | In-page title goes. Full width. The floating button goes: Choose Envelopes… moves to the section header as `ghost`. "Needs a decision" is the first section, as a `warning` toned card only while something waits. Buckets become `GroupedRows` with a WhatsThis. The year stepper is in the toolbar |
 | **Forecast** | `lead`: the forecast balance, with the range beside it | See §18 |
 | **What-ifs** | None | Full-width card grid like Goals, `space-4` gaps. New What-If is the toolbar's `primary`. A card holds name, one-line change summary, the difference as the core gives it, and Compare as a `ghost` toggle; ⋯ holds the rest |
 | **Net profit** | `lead`: net profit, with Income and Expenses beside it (RC-7.1) | Back and the month stepper lead the toolbar, the span menu and ⋯ trail; Pin moves into ⋯. Chart in a card, then the table as `GroupedRows`, `space-6` apart |
-| **Sankey** | `even`: money in, money out, what stayed | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
+| **Sankey** | `even`: Income, Expenses, Debt paydown and Savings | The canvas sits in a card, as tall as the window leaves (minimum 420). The figures are the statement's own, by Fred's spec |
 | **Standard reports** | `lead` with up to two supporting figures | `Hero` goes. Notes on what a figure leaves out move into Details, with one line on the card when anything couldn't be counted |
 | **Your reports** (was Custom reports) | `lead`: the report's total | The 230 sidebar and 340 panel go. A report opens as a page like the standard ones; Edit… opens the card editor (§17). The list is a section under the dashboard |
 | **Accounts** | `even`: on budget, off budget, and net worth as ST-2 defines it | Each group is a titled section of `GroupedRows`: tile, name, balance. Cleared and uncleared move to Details per group. Closed becomes a collapsed lane. Add Account is `primary` |
@@ -1055,11 +1059,11 @@ The figures, their labels and every line are `docs/finance/report-cards.md` (RC)
 
 | Card | Default, minimum (columns × rows) | Leads with | Then |
 |---|---|---|---|
-| **Where your money went** | 4 × 4, 4 × 3 | Total | One stacked bar, 12 tall, `radius-bar`, 2 pt gaps. Then a row per part: a 10 pt swatch, name, figure. Spending (`chart-expense`), Debt paydown (`chart-debt-paydown`), Savings (`chart-savings`), always in that order and listed even at zero. Unreviewed transfers (`chart-unallocated`) joins them when it has a transaction, with Sort… on its row. A negative part has no width in the bar. Lines: money that came in unreviewed (RC-2.2), a loan inside the budget (RC-3.1), unsorted transfers (RC-5.2) |
-| **Net profit** | 4 × 4, 3 × 3 | Net profit | Income and Expenses as two rows, each with a bar from one zero line on one scale: `chart-savings` and `chart-expense`, 8 tall. A negative one shows its figure and no bar. The change is on Net profit only. Line: unsorted transfers (RC-7.3). Its info text says debt paydown and savings aren't in it and links to Where your money went |
-| **Debt paydown** | 4 × 4, 3 × 3 | Debt paydown | Owed on loans beside it, with its own change since the day before the dates began, neutral. Then a row per account with its tile, name and amount, most first. Four or more accounts show three and an "and N more" row holding the core's amount for the rest, so the rows always add up to the figure (RC-6.2). Interest gets a second line under its account only where the payment was split. No chart: the two figures aren't parts of one thing. Lines: a loan inside the budget, paid but not counted (RC-6.4), not a transfer (RC-6.5) |
-| **Bills this month** | 6 × 3, 3 × 2 | Left to pay by {date} | Paid in {month} beside it, then the next unpaid bill as a row with a 20 pt tile, date and amount. A count of missed ones in `danger.ink` with its symbol, when there are any. No bar joins the two figures, because late in the month they are about different dates (RC-8.3). No change line |
-| **Goals progress** | 6 × 3, 3 × 2 | Added this month | How many dated goals are on track. Up to four goals, or two in 3 columns: ring 52, name, percent, and amount of target in caption. More say "and 3 more". No total target and no overall percentage. No change line |
+| **Where your money went** | 4 × 3 | Total | One stacked bar, 12 tall, `radius-bar`, 2 pt gaps. Then a row per part: a 10 pt swatch, name, figure. Spending (`chart-expense`), Debt paydown (`chart-debt-paydown`), Savings (`chart-savings`), always in that order and listed even at zero. Unreviewed transfers (`chart-unallocated`) joins them when it has a transaction, with Sort… on its row. A negative part has no width in the bar. Lines: money that came in unreviewed (RC-2.2), a loan inside the budget (RC-3.1), unsorted transfers (RC-5.2) |
+| **Net profit** | 4 × 3, 3 × 3 | Net profit | Income and Expenses as two rows, each with a bar from one zero line on one scale: `money-income-fill` and `chart-expense`, 8 tall. A negative one shows its figure and no bar. The change is on Net profit only. Line: unsorted transfers (RC-7.3). Its info text says debt paydown and savings aren't in it and links to Where your money went |
+| **Debt paydown** | 4 × 3, 3 × 3 | Debt paydown | Owed on loans beside it, with its own change since the day before the dates began, neutral. Then a row per account with its tile, name and amount, most first. Four or more accounts show three and an "and N more" row holding the core's amount for the rest, so the rows always add up to the figure (RC-6.2). Interest gets a second line under its account only where the payment was split. No chart: the two figures aren't parts of one thing. Lines: a loan inside the budget, paid but not counted (RC-6.4), not a transfer (RC-6.5) |
+| **Bills this month** | 6 × 2, 3 × 2 | Left to pay by {date} | Paid in {month} beside it, then the next unpaid bill as a row with a 20 pt tile, date and amount. A count of missed ones in `danger.ink` with its symbol, when there are any. No bar joins the two figures, because late in the month they are about different dates (RC-8.3). No change line |
+| **Goals progress** | 6 × 2, 3 × 2 | Added this month | How many dated goals are on track. Up to four goals, or two in 3 columns: ring 52, name, percent, and amount of target in caption. More say "and 3 more". No total target and no overall percentage. No change line |
 
 Where your money went, opened, breaks each part down: Spending by envelope, largest first, Debt paydown by account, Savings by envelope. It also lists Moves between budget accounts, under its own title and outside the total (RC-3.3).
 
@@ -1276,12 +1280,13 @@ A 340 wide window, hugging its content, centered. Top to bottom, `space-3` apart
 │             Veritas             │ the wordmark, 34 tall
 │          [version]              │ body, text-secondary
 │                                 │ 28
-│      ❋ Lattice & Company        │ the full wordmark, 156 wide
+│      ❋  Lattice & Company       │ the horizontal logo, 232 wide
+│                                 │ 16
 │          [copyright]            │ caption, text-tertiary
 └─────────────────────────────────┘
 ```
 
-- **The full wordmark,** rosette and full name together, 156 wide: never the rosette alone, and never the name set in our font. It is `LatticeLockup`, one color, `text-primary`: near black in light and near white in dark, as `design/brand/lattice/` draws the two. The ampersand is lighter, 40% in light and 75% in dark. No accent and no shadow.
-- Clear space around it is at least the height of its letters. It isn't a button.
+- **The horizontal logo,** the rosette with the full name on one line, 232 wide so it sits flush with the copyright line under it: never the rosette alone, and never the name set in a font. At that width the rosette's lines are 1 pt and the letters' thinnest strokes just under half a point, as they were on the two-line logo. It is `LatticeLockup`, one color, `text-primary`: near black in light and near white in dark, as `design/brand/lattice/` draws the two. The ampersand is lighter, 40% in light and 75% in dark. No accent and no shadow. The two-line logo, `LatticeStackedLockup`, is only for a space too narrow for this one.
+- Clear space around it is at least the height of its capitals. It isn't a button.
 - VoiceOver: one image, "Lattice & Company".
 - Increase Contrast draws the ampersand at full strength. Nothing else changes.

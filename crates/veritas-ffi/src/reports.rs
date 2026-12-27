@@ -7,12 +7,15 @@ use std::sync::Arc;
 use veritas_domain::{
 	AccountGroupId, BudgetData, CategoryId, CivilDate, CoreError, Money, TransactionId, YearMonth,
 };
-use veritas_reports::{self as reports, CategoryLabels, Classification, NodeKind, Period};
+use veritas_reports::{
+	self as reports, CategoryLabels, Classification, Decision, NodeKind, Period,
+};
 use veritas_session::Backend;
 use veritas_session::register::{self, Filter, Scope};
 
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::{civil_date, year_month};
+use crate::own_cards::CardLine;
 use crate::session::{Core, Session};
 use crate::{FfiError, Month};
 
@@ -157,6 +160,10 @@ pub struct CashFlowColumn {
 	pub starting_balances: ReportLine,
 	pub reconciliation_adjustments: ReportLine,
 	pub closing: i64,
+	/// v80, ST-6.1: `closing` isn't `opening + netCashFlow`, so the balance also
+	/// moved for reasons Net cash flow leaves out.
+	#[uniffi(default = false)]
+	pub moved_otherwise: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
@@ -252,6 +259,12 @@ pub enum ReportDrill {
 		last: String,
 		line: EquityLine,
 	},
+	/// v80, RC-1.6: a line of one of Veritas's own cards, over its dates.
+	Card {
+		first: String,
+		last: String,
+		line: CardLine,
+	},
 }
 
 /// The owner's equity statement's reconciling lines (ST-4).
@@ -287,6 +300,10 @@ pub struct ReportTransaction {
 	/// v63, VAL-5.4: derived from a stated value; `payee` reads "Value update".
 	#[uniffi(default = false)]
 	pub value_update: bool,
+	/// v80, RC-4.2: whether an envelope can say what this row was for. Not on
+	/// a transfer between two budget accounts, nor off the budget.
+	#[uniffi(default = true)]
+	pub takes_envelope: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -586,6 +603,7 @@ fn cash_flow_column(statement: &reports::CashFlow) -> CashFlowColumn {
 		starting_balances: report_line(&statement.starting_balances),
 		reconciliation_adjustments: report_line(&statement.reconciliation_adjustments),
 		closing: statement.closing.minor(),
+		moved_otherwise: statement.moved_otherwise(),
 	}
 }
 
@@ -718,6 +736,9 @@ fn drill_rows(
 				EquityLine::InTransit => equity.in_transit.rows,
 			})
 		}
+		ReportDrill::Card { first, last, line } => {
+			reports::card_rows(budget, classification, period(first, last)?, &line.into())
+		}
 		ReportDrill::SankeyNode { first, last, node } => {
 			let sankey = reports::sankey(budget, classification, period(first, last)?)?;
 			Ok(sankey
@@ -792,6 +813,7 @@ pub(crate) fn report_transactions(
 					.and_then(|payee| payee.transfer_account.as_ref())
 					.map(ToString::to_string),
 				value_update,
+				takes_envelope: row.on_budget && row.decision != Decision::OnBudgetTransfer,
 			})
 		})
 		.collect()

@@ -10,6 +10,7 @@ struct NamePrompt: View {
 	let commit: (String) async -> Bool
 	let close: () -> Void
 	@State private var name: String
+	@State private var isSaving = false
 
 	init(title: String, action: String, name: String = "", close: @escaping () -> Void, commit: @escaping (String) async -> Bool) {
 		self.title = title
@@ -46,9 +47,10 @@ struct NamePrompt: View {
 
 	private func save() {
 		let trimmed = name.trimmingCharacters(in: .whitespaces)
-		guard !trimmed.isEmpty else { return }
+		guard !trimmed.isEmpty, !isSaving else { return }
+		isSaving = true
 		Task {
-			if await commit(trimmed) { close() }
+			if await commit(trimmed) { close() } else { isSaving = false }
 		}
 	}
 }

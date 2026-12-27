@@ -37,10 +37,10 @@ struct AboutView: View {
 					.foregroundStyle(.textSecondary)
 					.textSelection(.enabled)
 			}
-			VStack(spacing: Spacing.s3) {
+			VStack(spacing: Spacing.s4) {
 				LatticeLockup()
 					.foregroundStyle(.textPrimary)
-					.frame(width: 156)
+					.frame(width: 232)
 				Text(Self.copyright)
 					.font(.text(.caption))
 					.foregroundStyle(.textTertiary)

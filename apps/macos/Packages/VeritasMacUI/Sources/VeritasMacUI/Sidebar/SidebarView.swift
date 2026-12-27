@@ -66,6 +66,9 @@ struct SidebarView: View {
 				case .pinned(let pin):
 					pinSelection = pin
 					model.go(to: pin.destination)
+				case .destination(.screen(let section)):
+					pinSelection = nil
+					model.open(section: section)
 				case .destination(let destination):
 					pinSelection = nil
 					model.go(to: destination)

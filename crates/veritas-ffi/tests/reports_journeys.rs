@@ -151,8 +151,11 @@ struct Screens {
 	expenses: Vec<ReportTransaction>,
 }
 
+/// The dashboards come first, so they are what brings the classification up to
+/// date after each commit. The other reports then read what they left.
 fn screens(session: &Session) -> Screens {
 	let token = CancelToken::new;
+	let dashboards = block_on(session.dashboards(TODAY.to_owned(), 1, token())).unwrap();
 	let (first, last) = (PERIOD.0.to_owned(), PERIOD.1.to_owned());
 	Screens {
 		net_profit: block_on(session.net_profit(FIRST, LAST, token())).unwrap(),
@@ -163,7 +166,7 @@ fn screens(session: &Session) -> Screens {
 		owners_equity: block_on(session.owners_equity(first.clone(), last.clone(), token()))
 			.unwrap(),
 		tax: block_on(session.tax_summary(2026, token())).unwrap(),
-		dashboards: block_on(session.dashboards(TODAY.to_owned(), token())).unwrap(),
+		dashboards,
 		expenses: block_on(session.report_transactions(
 			ReportDrill::NetProfit {
 				first,
@@ -937,7 +940,7 @@ fn table(dump: &serde_json::Value, name: &str) -> Vec<serde_json::Map<String, se
 }
 
 fn frame(session: &Session, id: &str) -> (i64, i64, i64, i64) {
-	let pages = block_on(session.dashboards(TODAY.to_owned(), CancelToken::new())).unwrap();
+	let pages = block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new())).unwrap();
 	let widget = pages
 		.iter()
 		.flat_map(|p| &p.widgets)
@@ -947,7 +950,7 @@ fn frame(session: &Session, id: &str) -> (i64, i64, i64, i64) {
 }
 
 fn widget_name(session: &Session, id: &str) -> Option<String> {
-	block_on(session.dashboards(TODAY.to_owned(), CancelToken::new()))
+	block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new()))
 		.unwrap()
 		.into_iter()
 		.flat_map(|p| p.widgets)

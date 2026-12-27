@@ -111,15 +111,20 @@ struct BrandScreenshotTests {
 		try render(AboutView(icon: icon, version: "0.1.0", build: "1"), named: "about")
 	}
 
-	/// The lockup as VeritasDesign draws it over the SVG the website uses, black on light and white on dark.
-	@Test func latticeLockupMatchesItsSources() throws {
+	/// Each lockup as VeritasDesign draws it over the SVG the website uses, black on light and white on dark.
+	@Test func latticeLockupsMatchTheirSources() throws {
 		for (name, scheme, ground) in [("black", ColorScheme.light, Color.white), ("white", .dark, .black)] {
-			let source = try #require(NSImage(contentsOf: Self.output.appending(path: "../../../design/brand/lattice/lattice-and-company-\(name).svg").standardizedFileURL))
-			#expect(abs(source.size.width / source.size.height - LatticeLockup.aspectRatio) < 0.01)
-			try render(VStack(spacing: 24) {
-				LatticeLockup().foregroundStyle(scheme == .dark ? .white : .black).frame(width: 480)
-				Image(nsImage: source).resizable().aspectRatio(LatticeLockup.aspectRatio, contentMode: .fit).frame(width: 480)
-			}.padding(24).background(ground).environment(\.colorScheme, scheme), named: "lattice-lockup-\(name)")
+			for (layout, lockup, aspectRatio) in [
+				("horizontal", AnyView(LatticeLockup()), LatticeLockup.aspectRatio),
+				("stacked", AnyView(LatticeStackedLockup()), LatticeStackedLockup.aspectRatio)
+			] {
+				let source = try #require(NSImage(contentsOf: Self.output.appending(path: "../../../design/brand/lattice/lattice-and-company-\(layout)-\(name).svg").standardizedFileURL))
+				#expect(abs(source.size.width / source.size.height - aspectRatio) < 0.01)
+				try render(VStack(spacing: 24) {
+					lockup.foregroundStyle(scheme == .dark ? .white : .black).frame(width: 480)
+					Image(nsImage: source).resizable().aspectRatio(aspectRatio, contentMode: .fit).frame(width: 480)
+				}.padding(24).background(ground).environment(\.colorScheme, scheme), named: "lattice-\(layout)-\(name)")
+			}
 		}
 	}
 
