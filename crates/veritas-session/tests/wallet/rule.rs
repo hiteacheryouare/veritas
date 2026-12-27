@@ -218,6 +218,17 @@ fn splitting_and_unsplitting_a_recorded_purchase_keep_what_its_record_says() {
 }
 
 #[test]
+fn with_following_off_a_purchase_in_the_cards_own_envelope_has_no_record() {
+	let mut books = with_card();
+	change_card(&mut books, "g", GIFT, false);
+	books.enter("g", "meal", "2027-03-02", -1_000, Some(GIFT));
+	assert_eq!(books.recorded("meal"), None);
+	books.edit("meal", |row| row.category = Some(cat("dining")));
+	assert_eq!(books.moved(), [""; 0]);
+	assert_eq!(books.budgeted(MARCH, "dining"), 0);
+}
+
+#[test]
 fn splitting_a_purchase_that_never_moved_budget_moves_none() {
 	let mut books = with_card();
 	change_card(&mut books, "g", GIFT, false);
@@ -772,7 +783,7 @@ const ENVELOPES: [&str; 5] = ["dining", "books", GIFT, "fun", "transit"];
 
 fn acts() -> impl Strategy<Value = Vec<Act>> {
 	let act = (
-		0u8..14,
+		0u8..15,
 		0usize..3,
 		0usize..5,
 		1i64..9_000,
@@ -794,11 +805,18 @@ fn acts() -> impl Strategy<Value = Vec<Act>> {
 
 /// Does one act. `false` when it was refused, which is fine. `history` gets
 /// the budget after every step but the last.
-fn act(books: &mut Books, act: &Act, n: usize, history: &mut Vec<BudgetData>) -> bool {
+fn act(
+	books: &mut Books,
+	accounts: &[AccountId; 3],
+	act: &Act,
+	n: usize,
+	history: &mut Vec<BudgetData>,
+) -> bool {
 	let on = format!("2027-{:02}-{:02}", act.month, act.day);
 	let name = CARDS[act.card];
 	let envelope = ENVELOPES[act.envelope];
-	let account = books.acct(name);
+	let account = accounts[act.card].clone();
+	let next = accounts[(act.card + 1) % 3].clone();
 	let rows: Vec<_> = books
 		.data()
 		.transactions
@@ -830,12 +848,12 @@ fn act(books: &mut Books, act: &Act, n: usize, history: &mut Vec<BudgetData>) ->
 			.try_write(typed(id, draft(&account, &on, act.amount, Some(envelope))))
 			.is_ok(),
 		3 => {
-			let other = [CHK, CARDS[(act.card + 1) % 3]][act.target % 2];
+			let other = [AccountId::new(CHK), next][act.target % 2].clone();
 			let mut row = draft(&account, &on, -act.amount, None);
 			if act.target.is_multiple_of(3) {
 				row.amount = cents(act.amount);
 			}
-			row.payee = Some(books.to(other));
+			row.payee = transactions::transfer_payee(books.data(), &other);
 			books.try_write(typed(id, row)).is_ok()
 		}
 		4 => {
@@ -879,12 +897,8 @@ fn act(books: &mut Books, act: &Act, n: usize, history: &mut Vec<BudgetData>) ->
 			change_card(books, name, envelope, act.target.is_multiple_of(2));
 			true
 		}
-		9..=11 => {
-			let follows = books.data().cards[&card(name)].follows_purchases;
-			picked.is_some_and(|id| split_or_join(books, &id, envelope, follows))
-		}
+		9..=11 => picked.is_some_and(|id| split_or_join(books, &id, name, &next, act)),
 		12 => {
-			let other = books.acct(CARDS[(act.card + 1) % 3]);
 			let (from, to) = (format!("{id}-a"), format!("{id}-b"));
 			let (from, to) = if act.target.is_multiple_of(2) {
 				(from, to)
@@ -895,7 +909,7 @@ fn act(books: &mut Books, act: &Act, n: usize, history: &mut Vec<BudgetData>) ->
 				from.clone(),
 				draft(&account, &on, -act.amount, Some(envelope)),
 			);
-			let got = typed(to.clone(), draft(&other, &on, act.amount, Some("books")));
+			let got = typed(to.clone(), draft(&next, &on, act.amount, Some("books")));
 			books.write(paid);
 			history.push(books.data().clone());
 			books.write(got);
@@ -904,6 +918,17 @@ fn act(books: &mut Books, act: &Act, n: usize, history: &mut Vec<BudgetData>) ->
 				.try_write(|data| make_transfer::make_transfer(data, &[txn(&from), txn(&to)]))
 				.unwrap();
 			true
+		}
+		13 if act.target < 4 => {
+			let seen = cents(books.balance("ride"));
+			books
+				.try_run(WalletCommand::StopTracking {
+					card: card("ride"),
+					row: txn(&id),
+					seen,
+					category: None,
+				})
+				.is_ok()
 		}
 		_ => {
 			books.move_budget(
@@ -919,8 +944,18 @@ fn act(books: &mut Books, act: &Act, n: usize, history: &mut Vec<BudgetData>) ->
 
 /// Splits a purchase or a transfer, or makes a split one row again, and
 /// checks which of the new lines have a record against GC-2.6's Splits.
-fn split_or_join(books: &mut Books, id: &TransactionId, envelope: &str, follows: bool) -> bool {
-	// Each line: whether it is a transfer, and whether it has a record.
+fn split_or_join(
+	books: &mut Books,
+	id: &TransactionId,
+	name: &str,
+	next: &AccountId,
+	act: &Act,
+) -> bool {
+	let envelope = ENVELOPES[act.envelope];
+	let on_card = books.data().cards[&card(name)].clone();
+	let into_transfer = act.amount % 2 == 1;
+	let joins = books.row(id.as_str()).split == SplitRole::Parent;
+	// Each line: whether it is money in or out, and whether it has a record.
 	let lines = |books: &Books| -> Vec<(bool, bool)> {
 		let data = books.data();
 		data.transactions
@@ -934,7 +969,11 @@ fn split_or_join(books: &mut Books, id: &TransactionId, envelope: &str, follows:
 				let other = row.transfer.as_ref();
 				let recorded = data.card_moves.contains_key(&row.id)
 					|| other.is_some_and(|other| data.card_moves.contains_key(other));
-				(other.is_some(), recorded)
+				let is_income = row
+					.category
+					.as_ref()
+					.is_some_and(|id| data.categories[id].is_income);
+				(other.is_some() || is_income, recorded)
 			})
 			.collect()
 	};
@@ -949,29 +988,45 @@ fn split_or_join(books: &mut Books, id: &TransactionId, envelope: &str, follows:
 					category: row.category.take(),
 					..line(part, None)
 				},
-				line(row.amount.minor() - part, Some(envelope)),
+				line(
+					row.amount.minor() - part,
+					Some(if part > 0 && into_transfer {
+						"presents"
+					} else {
+						envelope
+					}),
+				),
 			];
 		} else {
 			row.splits.clear();
-			row.category = Some(cat(envelope));
+			if into_transfer {
+				row.payee = transactions::transfer_payee(data, next);
+			} else {
+				row.payee = None;
+				row.category = Some(cat(envelope));
+			}
 		}
 		transactions::edit(data, id, &row, Some(&RuleBook::new(data)), 0.0)
 	};
 	if books.try_write(split).is_err() {
 		return false;
 	}
-	for (transfer, recorded) in lines(books) {
+	// A new row on another card is a new load there, whatever this one was.
+	if on_card.account.is_none() || joins && into_transfer {
+		return true;
+	}
+	for (money, recorded) in lines(books) {
 		let same: Vec<bool> = before
 			.iter()
-			.filter(|(was, _)| *was == transfer)
+			.filter(|(was, _)| *was == money)
 			.map(|(_, recorded)| *recorded)
 			.collect();
 		let expected = if same.is_empty() {
-			before.iter().all(|(_, recorded)| *recorded) && (transfer || follows)
+			before.iter().all(|(_, recorded)| *recorded) && (money || on_card.follows_purchases)
 		} else {
 			same.iter().all(|recorded| *recorded)
 		};
-		assert_eq!(recorded, expected, "{id}, a transfer: {transfer}");
+		assert_eq!(recorded, expected, "{id}, money in or out: {money}");
 	}
 	true
 }
@@ -1045,10 +1100,11 @@ proptest! {
 		books.gift("one", 5_000, "2027-03-01");
 		books.stored(CardKind::Gift, "two", 3_000, "2027-02-10", "fun");
 		books.stored(CardKind::Transit, "ride", 2_000, "2027-03-01", "transit");
+		let accounts = CARDS.map(|name| books.acct(name));
 		let base = budgeted_in_all(&books) - budgeted_by_records(&books);
 		let mut history = vec![books.data().clone()];
 		for (n, next) in acts.iter().enumerate() {
-			if !act(&mut books, next, n, &mut history) || books.data() == history.last().unwrap() {
+			if !act(&mut books, &accounts, next, n, &mut history) || books.data() == history.last().unwrap() {
 				continue;
 			}
 			conserved(&books);

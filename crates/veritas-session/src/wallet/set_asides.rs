@@ -93,6 +93,21 @@ struct Line {
 	role: Role,
 }
 
+impl Line {
+	/// The row on the other card, when this one is the side of a transfer
+	/// that was paid.
+	fn sender(&self, id: &TransactionId) -> Option<&TransactionId> {
+		match &self.role {
+			Role::Transfer(_, leg)
+				if self.amount > Money::ZERO || (self.amount == Money::ZERO && leg < id) =>
+			{
+				Some(leg)
+			}
+			_ => None,
+		}
+	}
+}
+
 /// A card's side of a line about to run.
 struct Side {
 	account: AccountId,
@@ -128,6 +143,14 @@ struct Run {
 }
 
 impl Run {
+	fn keep(&mut self, records: impl IntoIterator<Item = CardMove>) {
+		for record in records {
+			if !self.records.contains(&record) {
+				self.records.push(record);
+			}
+		}
+	}
+
 	/// The row, and the other side of its transfer.
 	fn rows(&self) -> impl Iterator<Item = &TransactionId> {
 		let leg = match &self.line.role {
@@ -382,6 +405,18 @@ impl<'a> Rule<'a> {
 				self.add_run(&mut runs, id, line, past.record().cloned());
 			}
 		}
+		let received: Vec<(TransactionId, TransactionId)> = runs
+			.values()
+			.filter_map(|run| Some((run.id.clone(), run.line.sender(&run.id)?.clone())))
+			.filter(|(_, sender)| runs.contains_key(sender))
+			.collect();
+		for (id, sender) in received {
+			if let Some(run) = runs.remove(&id)
+				&& let Some(sender) = runs.get_mut(&sender)
+			{
+				sender.keep(run.records);
+			}
+		}
 		// GC-2.6: every record is taken back before any line runs, so the
 		// order of the edits never matters.
 		for record in take_back.values() {
@@ -522,7 +557,9 @@ impl<'a> Rule<'a> {
 			.chain(self.split_before.get(top).into_iter().flatten().copied())
 	}
 
-	/// A transfer between two cards runs once, whichever side is met first.
+	/// A transfer between two cards runs once, as its sender's line. When the
+	/// record given here doesn't lead to the sender, the two are joined after
+	/// every line has its own.
 	fn add_run(
 		&self,
 		runs: &mut BTreeMap<TransactionId, Run>,
@@ -531,15 +568,10 @@ impl<'a> Rule<'a> {
 		record: Option<CardMove>,
 	) {
 		let own = |id: &TransactionId| self.before.card_moves.get(id);
-		let sender = match &line.role {
-			Role::Transfer(_, leg)
-				if line.amount > Money::ZERO || (line.amount == Money::ZERO && *leg < id) =>
-			{
-				line_after(&self.work, leg, own(leg).or(record.as_ref()))
-					.map(|sender| (leg.clone(), sender))
-			}
-			_ => None,
-		};
+		let sender = line.sender(&id).and_then(|leg| {
+			line_after(&self.work, leg, own(leg).or(record.as_ref()))
+				.map(|sender| (leg.clone(), sender))
+		});
 		let (id, line) = sender.unwrap_or((id, line));
 		let recorded = own(&id).cloned();
 		let run = runs.entry(id.clone()).or_insert(Run {
@@ -547,11 +579,7 @@ impl<'a> Rule<'a> {
 			line,
 			records: Vec::new(),
 		});
-		for record in recorded.into_iter().chain(record) {
-			if !run.records.contains(&record) {
-				run.records.push(record);
-			}
-		}
+		run.keep(recorded.into_iter().chain(record));
 	}
 
 	/// GC-2.5: by date, then the order the rows were entered, then a split's
@@ -637,8 +665,8 @@ impl<'a> Rule<'a> {
 				let amount = self.can_give(&envelope, month, asked, balances, &run.line.account)?;
 				(own, Envelope::ToBudget, amount)
 			}
-			Role::Filed(category) if *category == envelope => (own.clone(), own, asked),
 			Role::Filed(_) if !side.follows => return Ok(None),
+			Role::Filed(category) if *category == envelope => (own.clone(), own, asked),
 			Role::Filed(category) if loads => {
 				let amount = asked.min(self.available(category, month)?);
 				(Envelope::Category(category.clone()), own, amount)

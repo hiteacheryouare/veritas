@@ -271,6 +271,45 @@ fn a_transfer_from_a_card_no_longer_tracked_is_split_and_joined_as_one_move() {
 	assert_eq!(books.to_budget(APRIL), to_budget);
 }
 
+/// Both rows of the transfer are new here, and take over different records.
+#[test]
+fn a_split_joined_into_one_transfer_from_a_card_no_longer_tracked_moves_it_once() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Transit, "t", 1_000, "2027-04-01", "transit");
+	books.stored(CardKind::Gift, "g", 0, "2027-04-01", GIFT);
+	let from_card = books.to("t");
+	books.split(
+		"g",
+		"both",
+		"2027-04-02",
+		vec![
+			line(100, Some("presents")),
+			Line {
+				payee: Some(from_card.clone()),
+				..line(400, None)
+			},
+		],
+	);
+	books.run(WalletCommand::StopTracking {
+		card: card("t"),
+		row: txn("rest"),
+		seen: cents(600),
+		category: None,
+	});
+	let records = books.data().card_moves.len();
+	books.edit("both", |row| {
+		row.splits.clear();
+		row.payee = Some(from_card.clone());
+	});
+	assert_eq!(
+		books.available(APRIL, GIFT),
+		400,
+		"all the card had to give"
+	);
+	assert_eq!(books.data().card_moves.len(), records - 1);
+	assert_eq!(books.recorded("both"), None, "the sender has the record");
+}
+
 /// Two rows that each moved budget become one transfer, which moves it once
 /// whichever row's id comes first and with the envelope each record names.
 #[test]
