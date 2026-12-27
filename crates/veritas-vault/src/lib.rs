@@ -5,12 +5,13 @@
 //!
 //! argon2id turns the password into a key that encrypts a random data key,
 //! and the data key encrypts each field with XChaCha20-Poly1305. A new
-//! password only re-encrypts the data key. Nothing can recover a forgotten one.
+//! password gets a new data key, so an older copy of the budget and its
+//! password open nothing saved later. Nothing can recover a forgotten one.
 
 mod key;
 mod secret;
 
-pub use key::{Cost, DataKey, Header, Sealed, change_password, create};
+pub use key::{Cost, DataKey, Header, Sealed, create};
 pub use secret::Secret;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

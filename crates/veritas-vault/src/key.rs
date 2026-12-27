@@ -91,21 +91,6 @@ pub fn create(password: &Secret, cost: Cost) -> Result<(Header, DataKey), VaultE
 	let mut fresh: [u8; KEY_LEN] = random()?;
 	let key = DataKey(Secret::from_bytes(fresh.to_vec()));
 	wipe(&mut fresh);
-	let header = wrap(&key, password, cost)?;
-	Ok((header, key))
-}
-
-/// The header for `new` in place of `old`. Every field stays as it is.
-pub fn change_password(
-	header: &Header,
-	old: &Secret,
-	new: &Secret,
-	cost: Cost,
-) -> Result<Header, VaultError> {
-	wrap(&header.open(old)?, new, cost)
-}
-
-fn wrap(key: &DataKey, password: &Secret, cost: Cost) -> Result<Header, VaultError> {
 	let salt: [u8; SALT_LEN] = random()?;
 	let mut header = Header {
 		version: VERSION,
@@ -118,7 +103,7 @@ fn wrap(key: &DataKey, password: &Secret, cost: Cost) -> Result<Header, VaultErr
 	let sealed = encrypt(&password_key, &header.associated_data(), key.0.bytes())?;
 	header.nonce = sealed.nonce;
 	header.wrapped_key = sealed.ciphertext;
-	Ok(header)
+	Ok((header, key))
 }
 
 impl Header {

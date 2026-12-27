@@ -139,6 +139,7 @@ pub trait Backend: Store + Sized {
 		&mut self,
 		_expected: Option<&CardVault>,
 		_new: &CardVault,
+		_resealed: &[SecretChange],
 	) -> Result<(), CoreError> {
 		Err(CoreError::Internal(
 			"this budget file keeps no card numbers".to_owned(),

@@ -277,7 +277,7 @@ At most one row: how to check the budget's card password. The password itself is
 | `passes` | INTEGER | argon2id's passes |
 | `lanes` | INTEGER | argon2id's lanes |
 | `nonce` | BLOB | 24 bytes |
-| `wrapped_key` | BLOB | The random data key, encrypted with the key argon2id makes from the password |
+| `wrapped_key` | BLOB | The random data key, encrypted with the key argon2id makes from the password. A changed password comes with a new data key |
 
 ### `transaction_meta`
 

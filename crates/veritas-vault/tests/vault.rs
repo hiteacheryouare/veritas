@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use veritas_vault::{Cost, DataKey, Header, Sealed, Secret, VaultError, change_password, create};
+use veritas_vault::{Cost, DataKey, Header, Sealed, Secret, VaultError, create};
 
 /// The least argon2 takes, so a test that isn't about the cost doesn't pay it.
 const CHEAP: Cost = Cost {
@@ -221,22 +221,14 @@ fn a_crafted_file_cannot_ask_for_all_the_memory_or_time() {
 }
 
 #[test]
-fn a_new_password_opens_the_old_fields_and_the_old_one_no_longer_does() {
-	let (header, key) = vault();
+fn two_vaults_with_the_same_password_never_share_a_key() {
+	let (first, key) = vault();
+	let (second, other) = vault();
+	assert_ne!(first.salt, second.salt);
 	let sealed = key.seal("card", "number", &secret("6006490012")).unwrap();
-	let old = secret("garden kettle seven");
-	let new = secret("lamp orchard nine");
 	assert_eq!(
-		refused(change_password(&header, &new, &old, CHEAP)),
-		VaultError::WrongPassword
-	);
-	let changed = change_password(&header, &old, &new, CHEAP).unwrap();
-	assert_ne!(changed.salt, header.salt);
-	assert_eq!(refused(changed.open(&old)), VaultError::WrongPassword);
-	let key = changed.open(&new).unwrap();
-	assert_eq!(
-		key.open("card", "number", &sealed).unwrap().expose(),
-		"6006490012"
+		refused(other.open("card", "number", &sealed)),
+		VaultError::Damaged
 	);
 }
 

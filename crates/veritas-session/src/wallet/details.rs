@@ -3,7 +3,7 @@
 //! [`PasswordCheck`] or [`new_card_password`] that holds no part of the
 //! budget, and the session then takes the result if nothing changed meanwhile.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use veritas_domain::{
@@ -100,7 +100,8 @@ pub struct CheckedPassword {
 
 pub struct ChangedPassword {
 	from: CardVault,
-	to: CardVault,
+	from_key: DataKey,
+	to: NewCardPassword,
 }
 
 impl PasswordCheck {
@@ -113,19 +114,84 @@ impl PasswordCheck {
 		})
 	}
 
-	/// The same numbers under a new password.
+	/// A new password and key, for [`Session::change_card_password`] to move
+	/// the numbers to.
 	pub fn change(
 		self,
 		old: &Secret,
 		new: &Secret,
 		cost: Cost,
 	) -> Result<ChangedPassword, CardDetailsError> {
-		let changed = veritas_vault::change_password(&header(&self.vault), old, new, cost)?;
 		Ok(ChangedPassword {
+			from_key: header(&self.vault).open(old)?,
 			from: self.vault,
-			to: stored(changed),
+			to: new_card_password(new, cost)?,
 		})
 	}
+}
+
+/// What each encrypted number and PIN became under a new key. An undo step
+/// has to hold the very bytes the budget does, so each is encrypted once.
+#[derive(Default)]
+struct Resealed(HashMap<(CardId, CardField, SealedField), SealedField>);
+
+impl Resealed {
+	/// One the old key doesn't open was damaged before the change, and stays
+	/// as it is.
+	fn add(
+		&mut self,
+		changed: &ChangedPassword,
+		at: &SecretChange,
+		sealed: &SealedField,
+	) -> Result<(), CardDetailsError> {
+		let place = (at.card.clone(), at.field, sealed.clone());
+		if self.0.contains_key(&place) {
+			return Ok(());
+		}
+		let text = match open(&changed.from_key, &at.card, at.field, sealed) {
+			Ok(text) => text,
+			Err(VaultError::Damaged) => return Ok(()),
+			Err(other) => return Err(other.into()),
+		};
+		let again = seal(&changed.to.key, &at.card, at.field, &text)?;
+		self.0.insert(place, again);
+		Ok(())
+	}
+
+	fn of(&self, at: &SecretChange, sealed: Option<&SealedField>) -> Option<SealedField> {
+		let sealed = sealed?;
+		let place = (at.card.clone(), at.field, sealed.clone());
+		Some(self.0.get(&place).unwrap_or(sealed).clone())
+	}
+}
+
+fn seal(
+	key: &DataKey,
+	card: &CardId,
+	field: CardField,
+	text: &Secret,
+) -> Result<SealedField, VaultError> {
+	let sealed = key.seal(card.as_str(), field.stored(), text)?;
+	Ok(SealedField {
+		nonce: sealed.nonce,
+		ciphertext: sealed.ciphertext,
+	})
+}
+
+fn open(
+	key: &DataKey,
+	card: &CardId,
+	field: CardField,
+	sealed: &SealedField,
+) -> Result<Secret, VaultError> {
+	key.open(
+		card.as_str(),
+		field.stored(),
+		&Sealed {
+			nonce: sealed.nonce.clone(),
+			ciphertext: sealed.ciphertext.clone(),
+		},
+	)
 }
 
 /// What to do with one of a card's fields while the card is saved.
@@ -187,7 +253,8 @@ impl<B: Backend> Session<B> {
 		if self.backend()?.card_vault()?.is_some() {
 			return Err(CardDetailsError::PasswordChanged);
 		}
-		self.backend_mut()?.replace_card_vault(None, &new.vault)?;
+		self.backend_mut()?
+			.replace_card_vault(None, &new.vault, &[])?;
 		self.keep_key(new.key);
 		Ok(self.announce_write())
 	}
@@ -216,11 +283,11 @@ impl<B: Backend> Session<B> {
 		Ok(())
 	}
 
-	/// The numbers keep the key they were encrypted with, and only that key is
-	/// encrypted again. So the old password still opens older copies of the
-	/// budget, and someone who has both an older copy and the old password can
-	/// read what is saved after the change too. Outside undo, for the reason
-	/// in [`Session::set_card_password`].
+	/// Encrypts every number and PIN again under a new key, the ones undo can
+	/// bring back included, and replaces the password in the same transaction.
+	/// The old password still opens older copies of the budget and nothing
+	/// saved after this. Outside undo, for the reason in
+	/// [`Session::set_card_password`].
 	pub fn change_card_password(
 		&mut self,
 		changed: ChangedPassword,
@@ -229,8 +296,34 @@ impl<B: Backend> Session<B> {
 		if self.backend()?.card_vault()?.as_ref() != Some(&changed.from) {
 			return Err(CardDetailsError::PasswordChanged);
 		}
+		let mut stored = Vec::new();
+		for (card, field) in self.backend()?.saved_card_fields()? {
+			let before = self.backend()?.card_secret(&card, field)?;
+			stored.push(SecretChange {
+				card,
+				field,
+				after: before.clone(),
+				before,
+			});
+		}
+		let mut resealed = Resealed::default();
+		for change in stored.iter().chain(self.bus_mut()?.secrets()) {
+			for sealed in change.before.iter().chain(&change.after) {
+				resealed.add(&changed, change, sealed)?;
+			}
+		}
+		for change in &mut stored {
+			change.after = resealed.of(change, change.after.as_ref());
+		}
 		self.backend_mut()?
-			.replace_card_vault(Some(&changed.from), &changed.to)?;
+			.replace_card_vault(Some(&changed.from), &changed.to.vault, &stored)?;
+		for change in self.bus_mut()?.secrets_mut() {
+			change.before = resealed.of(change, change.before.as_ref());
+			change.after = resealed.of(change, change.after.as_ref());
+		}
+		if let Some(open) = &mut self.card_key {
+			open.key = changed.to.key;
+		}
 		self.erased_card_vault();
 		Ok(self.announce_write())
 	}
@@ -278,14 +371,7 @@ impl<B: Backend> Session<B> {
 			.card_secret(card, field)?
 			.ok_or(CardDetailsError::NothingSaved)?;
 		let key = self.use_card_key()?;
-		Ok(key.open(
-			card.as_str(),
-			field.stored(),
-			&Sealed {
-				nonce: sealed.nonce,
-				ciphertext: sealed.ciphertext,
-			},
-		)?)
+		Ok(open(key, card, field, &sealed)?)
 	}
 
 	/// Runs `command` and saves or erases the card's number and PIN with it,
@@ -310,15 +396,7 @@ impl<B: Backend> Session<B> {
 				Some(text) if text.is_empty() => {
 					return Err(super::cards::invalid(words::DETAIL_EMPTY).into());
 				}
-				Some(text) => {
-					let sealed = self
-						.use_card_key()?
-						.seal(card.as_str(), field.stored(), &text)?;
-					Some(SealedField {
-						nonce: sealed.nonce,
-						ciphertext: sealed.ciphertext,
-					})
-				}
+				Some(text) => Some(seal(self.use_card_key()?, card, field, &text)?),
 				None => None,
 			};
 			if before.is_some() || after.is_some() {

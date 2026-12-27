@@ -13,7 +13,7 @@ use veritas_actual::{
 };
 use veritas_domain::{
 	CardField, CardId, CardMove, CardVault, CivilDate, CoreError, NewBudget, ReadOnlyReason,
-	SealedField,
+	SealedField, SecretChange,
 };
 use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
 
@@ -160,8 +160,9 @@ impl Backend for WorkingCopy {
 		&mut self,
 		expected: Option<&CardVault>,
 		new: &CardVault,
+		resealed: &[SecretChange],
 	) -> Result<(), CoreError> {
-		WorkingCopy::replace_card_vault(self, expected, new)
+		WorkingCopy::replace_card_vault(self, expected, new, resealed)
 	}
 
 	fn erase_card_vault(&mut self) -> Result<(), CoreError> {

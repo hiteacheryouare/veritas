@@ -44,13 +44,14 @@ impl WorkingCopy {
 		Ok(saved)
 	}
 
-	/// Puts `new` in place of `expected`, and refuses when the budget holds
-	/// anything else, so a password worked out against an older vault can't
-	/// replace a newer one.
+	/// Puts `new` in place of `expected` and writes `resealed` with it, all or
+	/// nothing. Refuses when the budget holds anything else, so a password
+	/// worked out against an older vault can't replace a newer one.
 	pub fn replace_card_vault(
 		&mut self,
 		expected: Option<&CardVault>,
 		new: &CardVault,
+		resealed: &[SecretChange],
 	) -> Result<(), CoreError> {
 		self.ensure_writable()?;
 		let tx = self
@@ -59,6 +60,9 @@ impl WorkingCopy {
 			.map_err(storage)?;
 		if read_vault(&tx)?.as_ref() != expected {
 			return Err(CoreError::Storage("the card vault changed".to_owned()));
+		}
+		for change in resealed {
+			apply(&tx, change)?;
 		}
 		tx.execute("DELETE FROM card_vault", []).map_err(storage)?;
 		tx.execute(

@@ -1,8 +1,10 @@
 //! WAL-6 and WAL-11.7: what happens to a card's number and PIN.
 
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use chrono::{DateTime, TimeZone, Utc};
 use veritas_domain::{CardField, CardKind, CategoryGroup, Row};
@@ -11,8 +13,8 @@ use veritas_providers::{
 	YnabCsvExport,
 };
 use veritas_session::wallet::{
-	CardDetailsError, CardEdit, CardEnvelope, Cost, DetailEdits, FieldEdit, NewCard, NewCardBody,
-	Printed, Secret, WalletCommand, new_card_password,
+	CardDetailsError, CardEdit, CardEnvelope, ChangedPassword, Cost, DetailEdits, FieldEdit,
+	NewCard, NewCardBody, Printed, Secret, WalletCommand, new_card_password,
 };
 use veritas_session::{
 	ChangeListener, ChangeSet, Session, SessionOptions, SnapshotReason, UndoName, run_backup,
@@ -119,6 +121,17 @@ impl Household {
 			.check_card_password()?
 			.check(&secret(password))?;
 		self.session.unlock_cards(checked)
+	}
+
+	fn new_password(&self, old: &str, new: &str) -> Result<ChangedPassword, CardDetailsError> {
+		self.session
+			.check_card_password()?
+			.change(&secret(old), &secret(new), QUICK)
+	}
+
+	fn change_password(&mut self, old: &str, new: &str) {
+		let changed = self.new_password(old, new).unwrap();
+		self.session.change_card_password(changed).unwrap();
 	}
 
 	fn edit(&self, id: &str) -> WalletCommand {
@@ -515,19 +528,16 @@ fn a_new_password_keeps_the_numbers_and_the_old_one_opens_only_old_copies() {
 	let mut books = with_saved();
 	let sealed = books.sealed();
 	let older = books.session.snapshot(SnapshotReason::BulkEdit).unwrap();
-	let change = |books: &Household, old: &str, new: &str| {
-		books
-			.session
-			.check_card_password()
-			.unwrap()
-			.change(&secret(old), &secret(new), QUICK)
-	};
 	assert!(matches!(
-		change(&books, "wrong", "next"),
+		books.new_password("wrong", "next"),
 		Err(CardDetailsError::WrongPassword)
 	));
-	let changed = change(&books, PASSWORD, "next").unwrap();
-	let late = change(&books, PASSWORD, "other").unwrap();
+	assert!(matches!(
+		books.new_password(PASSWORD, ""),
+		Err(CardDetailsError::EmptyPassword)
+	));
+	let changed = books.new_password(PASSWORD, "next").unwrap();
+	let late = books.new_password(PASSWORD, "other").unwrap();
 	let checked = books
 		.session
 		.check_card_password()
@@ -546,6 +556,11 @@ fn a_new_password_keeps_the_numbers_and_the_old_one_opens_only_old_copies() {
 		books.session.change_card_password(late),
 		Err(CardDetailsError::PasswordChanged)
 	));
+	assert_eq!(
+		books.number("g").unwrap(),
+		NUMBER,
+		"they were unlocked before and still are"
+	);
 	books.session.lock_cards();
 	assert!(
 		matches!(
@@ -560,12 +575,245 @@ fn a_new_password_keeps_the_numbers_and_the_old_one_opens_only_old_copies() {
 	));
 	books.unlock("next").unwrap();
 	assert_eq!(books.number("g").unwrap(), NUMBER);
-	assert_eq!(books.sealed(), sealed, "only the key was encrypted again");
+	assert_eq!(books.read("g", CardField::Pin).unwrap(), PIN);
+	assert!(
+		books
+			.sealed()
+			.iter()
+			.zip(&sealed)
+			.all(|(now, then)| (&now.0, &now.1) == (&then.0, &then.1) && now.3 != then.3),
+		"every one was encrypted again"
+	);
 
 	let id = older.path.file_name().unwrap().to_str().unwrap();
 	books.session.restore(id).unwrap();
 	books.unlock(PASSWORD).unwrap();
 	assert_eq!(books.number("g").unwrap(), NUMBER);
+}
+
+/// Someone with the old password and an older copy puts that copy's key back
+/// into a newer file.
+#[test]
+fn an_old_password_and_an_old_copy_open_nothing_in_a_newer_file() {
+	let mut books = with_saved();
+	books.sql("CREATE TABLE kept AS SELECT * FROM card_vault");
+	books.change_password(PASSWORD, "next");
+	books.gift("h", 100, "2027-03-02");
+	books.save("h", "1234", "5678");
+	books.session.lock_cards();
+	books
+		.sql("DELETE FROM card_vault; INSERT INTO card_vault SELECT * FROM kept; DROP TABLE kept;");
+	books.unlock(PASSWORD).unwrap();
+	for id in ["g", "h"] {
+		for field in CardField::ALL {
+			assert!(matches!(
+				books.read(id, field),
+				Err(CardDetailsError::Damaged)
+			));
+		}
+	}
+}
+
+#[test]
+fn undo_and_redo_still_work_across_a_new_password() {
+	let mut books = with_saved();
+	books.save("g", "4400", "1");
+	books.enter("g", "meal", "2027-03-05", -1_000, Some("dining"));
+	books.save("g", "5500", "2");
+	books.session.undo().unwrap();
+	books.session.lock_cards();
+	books.change_password(PASSWORD, "next");
+	assert!(!books.unlocked(), "a locked budget stays locked");
+	books.unlock("next").unwrap();
+
+	assert_eq!(books.number("g").unwrap(), "4400");
+	books.session.redo().unwrap();
+	assert_eq!(books.number("g").unwrap(), "5500");
+	assert!(!books.session.can_redo());
+	for (number, meal) in [("4400", Some(-1_000)), ("4400", None), (NUMBER, None)] {
+		books.session.undo().unwrap();
+		assert_eq!(books.number("g").unwrap(), number);
+		assert_eq!(books.recorded("meal"), meal);
+	}
+	books.session.undo().unwrap();
+	assert_eq!(books.sealed(), []);
+	assert!(
+		!books.session.can_undo(),
+		"neither password is a step of its own"
+	);
+	for _ in 0..4 {
+		books.session.redo().unwrap();
+	}
+	assert_eq!(books.number("g").unwrap(), "5500");
+	assert_eq!(books.read("g", CardField::Pin).unwrap(), "2");
+	assert_eq!(books.recorded("meal"), Some(-1_000));
+}
+
+#[test]
+fn a_card_added_before_a_new_password_still_takes_its_number_when_undone() {
+	let mut books = with_card();
+	books.set_password(PASSWORD);
+	let add = WalletCommand::AddCard(NewCard {
+		id: card("bus"),
+		name: "Bay card".to_owned(),
+		look: look(),
+		expiry: None,
+		body: NewCardBody::Counted {
+			envelope: CardEnvelope::Existing(cat("transit")),
+		},
+	});
+	let edits = DetailEdits {
+		number: save("77001"),
+		pin: FieldEdit::Keep,
+	};
+	books.session.perform_with_details(&add, edits).unwrap();
+	books.change_password(PASSWORD, "next");
+	books.session.undo().unwrap();
+	assert!(!books.data().cards.contains_key(&card("bus")));
+	assert_eq!(books.sealed(), []);
+	books.session.redo().unwrap();
+	assert_eq!(books.number("bus").unwrap(), "77001");
+}
+
+#[test]
+fn a_new_password_that_fails_partway_leaves_the_old_one_working() {
+	let mut books = with_saved();
+	books.gift("h", 100, "2027-03-02");
+	books.save("h", "1234", "5678");
+	let sealed = books.sealed();
+	for halfway in [
+		"UPDATE ON card_secrets WHEN new.card_id = 'h' AND new.field = 'pin'",
+		"INSERT ON card_secrets WHEN new.card_id = 'h' AND new.field = 'pin'",
+		"DELETE ON card_vault",
+		"INSERT ON card_vault",
+	] {
+		books.sql(&format!(
+			"CREATE TRIGGER full_disk BEFORE {halfway} BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+		));
+		let changed = books.new_password(PASSWORD, "next").unwrap();
+		assert!(books.session.change_card_password(changed).is_err());
+		books.sql("DROP TRIGGER full_disk");
+		assert_eq!(books.sealed(), sealed, "{halfway}");
+		assert_eq!(books.number("h").unwrap(), "1234");
+		books.session.lock_cards();
+		assert!(matches!(
+			books.unlock("next"),
+			Err(CardDetailsError::WrongPassword)
+		));
+		books.unlock(PASSWORD).unwrap();
+		assert_eq!(books.number("g").unwrap(), NUMBER);
+	}
+	books.session.undo().unwrap();
+	books.session.redo().unwrap();
+	assert_eq!(books.sealed(), sealed);
+	books.change_password(PASSWORD, "next");
+	assert_eq!(books.number("h").unwrap(), "1234");
+}
+
+#[test]
+fn a_damaged_number_does_not_stop_a_new_password() {
+	let mut books = with_saved();
+	books.sql("UPDATE card_secrets SET ciphertext = zeroblob(80) WHERE field = 'pin'");
+	books.change_password(PASSWORD, "next");
+	assert_eq!(books.number("g").unwrap(), NUMBER);
+	assert!(matches!(
+		books.read("g", CardField::Pin),
+		Err(CardDetailsError::Damaged)
+	));
+}
+
+const CHANGING_DIR: &str = "VERITAS_WALLET_CHANGING_DIR";
+
+#[test]
+#[ignore = "helper process, spawned and killed by the password crash test"]
+fn change_the_password_until_killed() {
+	let Some(root) = std::env::var_os(CHANGING_DIR) else {
+		return;
+	};
+	let seconds = Arc::new(AtomicI64::new(0));
+	let mut session = NativeSession::open(Path::new(&root), clocked(&seconds)).unwrap();
+	println!("\nchanging");
+	let mut passwords = [PASSWORD, "next"];
+	loop {
+		let changed = session
+			.check_card_password()
+			.unwrap()
+			.change(&secret(passwords[0]), &secret(passwords[1]), QUICK)
+			.unwrap();
+		session.change_card_password(changed).unwrap();
+		passwords.reverse();
+	}
+}
+
+#[test]
+fn a_crash_while_the_password_changes_leaves_one_password_that_opens_everything() {
+	let mut books = with_saved();
+	for id in 0..40 {
+		let id = format!("card-{id}");
+		books.stored(CardKind::Gift, &id, 0, "2027-03-01", GIFT);
+		books.save(&id, NUMBER, PIN);
+	}
+	let Household { books, .. } = books;
+	let BooksOn { session, root } = books;
+	drop(session);
+	let dir = root.path().join("budget");
+	let mut opened_by = [0, 0];
+	for kill in 0..24_u64 {
+		let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+			.args([
+				"--exact",
+				"details::change_the_password_until_killed",
+				"--ignored",
+				"--nocapture",
+				"--test-threads=1",
+			])
+			.env(CHANGING_DIR, &dir)
+			.stdout(std::process::Stdio::piped())
+			.stderr(std::process::Stdio::null())
+			.spawn()
+			.unwrap();
+		let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+		assert!(lines.any(|line| line.unwrap() == "changing"));
+		std::thread::sleep(Duration::from_micros(5_000 + kill * 1_370));
+		child.kill().unwrap();
+		child.wait().unwrap();
+
+		let seconds = Arc::new(AtomicI64::new(0));
+		let mut session = NativeSession::open(&dir, clocked(&seconds)).unwrap();
+		let opens: Vec<usize> = [PASSWORD, "next"]
+			.iter()
+			.enumerate()
+			.filter_map(|(at, password)| {
+				let check = session.check_card_password().unwrap();
+				let checked = check.check(&secret(password)).ok()?;
+				session.unlock_cards(checked).unwrap();
+				Some(at)
+			})
+			.collect();
+		assert_eq!(opens.len(), 1, "kill {kill}");
+		opened_by[opens[0]] += 1;
+		let saved = session.card_details().unwrap().saved;
+		assert_eq!(saved.len(), 82);
+		for (card, field) in saved {
+			let expected = match field {
+				CardField::Number => NUMBER,
+				CardField::Pin => PIN,
+			};
+			assert_eq!(
+				session.card_detail(&card, field).unwrap().expose(),
+				expected
+			);
+		}
+		if opens[0] == 1 {
+			let back = session
+				.check_card_password()
+				.unwrap()
+				.change(&secret("next"), &secret(PASSWORD), QUICK)
+				.unwrap();
+			session.change_card_password(back).unwrap();
+		}
+	}
+	assert!(opened_by.iter().all(|times| *times > 0), "{opened_by:?}");
 }
 
 #[test]
@@ -931,8 +1179,8 @@ fn the_store_refuses_a_password_or_number_worked_out_against_an_older_file() {
 	let vault = copy.card_vault().unwrap().unwrap();
 	let mut other = vault.clone();
 	other.salt.reverse();
-	assert!(copy.replace_card_vault(None, &other).is_err());
-	assert!(copy.replace_card_vault(Some(&other), &other).is_err());
+	assert!(copy.replace_card_vault(None, &other, &[]).is_err());
+	assert!(copy.replace_card_vault(Some(&other), &other, &[]).is_err());
 	assert_eq!(copy.card_vault().unwrap(), Some(vault));
 	let stale = veritas_domain::SecretChange {
 		card: card("g"),

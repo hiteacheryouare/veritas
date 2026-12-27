@@ -96,6 +96,7 @@ A debit card shows its account's balance and opens its account's register. A pur
 - **WAL-6.3** **A number or PIN never goes into an export, not even encrypted:** not the Actual zip, CSV, OFX, QIF or JSON, and not a PDF or share card. The export's loss list says so. Nor do they reach a snapshot, the bridge, any AI app or a suggestion, and the plain text reaches no log, error message, undo name, or any name, payee or note Veritas writes.
 - **WAL-6.4** Last four digits and the name on a card are not sent to a snapshot, the bridge, an AI app or a log.
 - **WAL-6.5** No figure depends on the password. A forgotten one loses the numbers and PINs and nothing else.
+- **WAL-6.5a** Changing the password encrypts every number and PIN again under a new random key, in one transaction, so a failure or a crash leaves the old password working. The old password still opens copies of the budget made before the change (documents, backups and snapshots), and opens nothing saved after it, even for someone who has one of those copies too. It isn't an undo step, and earlier edits to a number or PIN can still be undone.
 - **WAL-6.6** A card or account name that contains 8 or more digits in a row, ignoring spaces and dashes, is refused on the card form, so a number isn't typed where it would be exported. Notes are the person's own text and are not scanned.
 
 ## WAL-7 The rest of Veritas

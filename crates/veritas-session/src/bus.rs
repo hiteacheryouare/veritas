@@ -456,6 +456,21 @@ impl<S: Store> CommandBus<S> {
 		}
 	}
 
+	/// Every number and PIN undo and redo can bring back.
+	pub(crate) fn secrets(&self) -> impl Iterator<Item = &SecretChange> {
+		self.undo
+			.iter()
+			.chain(&self.redo)
+			.flat_map(|step| &step.secrets)
+	}
+
+	pub(crate) fn secrets_mut(&mut self) -> impl Iterator<Item = &mut SecretChange> {
+		self.undo
+			.iter_mut()
+			.chain(&mut self.redo)
+			.flat_map(|step| &mut step.secrets)
+	}
+
 	pub fn subscribe(&mut self, listener: Arc<dyn ChangeListener>) -> Subscription {
 		self.listeners.subscribe(listener)
 	}

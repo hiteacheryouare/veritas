@@ -49,7 +49,7 @@ impl fmt::Debug for CardVault {
 	}
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct SealedField {
 	pub nonce: Vec<u8>,
 	pub ciphertext: Vec<u8>,
