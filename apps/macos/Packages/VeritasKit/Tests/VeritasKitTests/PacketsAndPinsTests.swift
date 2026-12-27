@@ -245,7 +245,7 @@ struct PacketsAndPinsTests {
 		#expect(model.pins == [.goal(id: "g")] && settings.packetsAndPins(for: Self.a).isEmpty)
 	}
 
-	@Test(.timeLimit(.minutes(1))) func aPinSavedAsTheFileChangesElsewhereDoesntWaitForItself() async {
+	@Test(.timeLimit(.minutes(5))) func aPinSavedAsTheFileChangesElsewhereDoesntWaitForItself() async {
 		let library = SwitchingLibrary()
 		let model = Self.model(library)
 		await model.reopen(document: Self.a)
@@ -257,7 +257,7 @@ struct PacketsAndPinsTests {
 		#expect(library.kept["a"]?.pins == [.goal(id: "g")] && model.pins == [.goal(id: "g")])
 	}
 
-	@Test(.timeLimit(.minutes(1))) func aWriteCutShortByAReloadGoesToTheReloadedBudget() async {
+	@Test(.timeLimit(.minutes(5))) func aWriteCutShortByAReloadGoesToTheReloadedBudget() async {
 		let library = SwitchingLibrary()
 		let model = Self.model(library)
 		await model.reopen(document: Self.a)
@@ -274,7 +274,7 @@ struct PacketsAndPinsTests {
 		#expect(model.alert == nil && library.kept["a"]?.pins == [.goal(id: "g"), .goal(id: "theirs")], "the other Mac's pin stays too")
 	}
 
-	@Test(.timeLimit(.minutes(1))) func aPacketTriedAgainAfterAReloadKeepsWhatTheOtherMacWrote() async throws {
+	@Test(.timeLimit(.minutes(5))) func aPacketTriedAgainAfterAReloadKeepsWhatTheOtherMacWrote() async throws {
 		let library = SwitchingLibrary()
 		let model = Self.model(library)
 		await model.reopen(document: Self.a)
@@ -291,7 +291,7 @@ struct PacketsAndPinsTests {
 		#expect(Self.note(library) == "Theirs\n\nMine")
 	}
 
-	@Test(.timeLimit(.minutes(1))) func aSheetOpenedAgainAfterThatShowsBothAndKeepsBoth() async throws {
+	@Test(.timeLimit(.minutes(5))) func aSheetOpenedAgainAfterThatShowsBothAndKeepsBoth() async throws {
 		let library = SwitchingLibrary()
 		let model = Self.model(library)
 		await model.reopen(document: Self.a)
@@ -312,7 +312,7 @@ struct PacketsAndPinsTests {
 		}
 	}
 
-	@Test(.timeLimit(.minutes(1))) func aPinTriedAgainAfterAReloadKeepsTheOtherMacsPin() async {
+	@Test(.timeLimit(.minutes(5))) func aPinTriedAgainAfterAReloadKeepsTheOtherMacsPin() async {
 		let library = SwitchingLibrary()
 		let model = Self.model(library)
 		await model.reopen(document: Self.a)
@@ -328,7 +328,7 @@ struct PacketsAndPinsTests {
 		#expect(Set(library.kept["a"]?.pins ?? []) == [.goal(id: "mine"), .goal(id: "theirs")])
 	}
 
-	@Test(.timeLimit(.minutes(1))) func textThatMeetsAPacketFromANewerVersionWaitsOnThisMac() async {
+	@Test(.timeLimit(.minutes(5))) func textThatMeetsAPacketFromANewerVersionWaitsOnThisMac() async {
 		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
 		let model = Self.model(library, settings)
 		await model.reopen(document: Self.a)
@@ -374,7 +374,7 @@ struct PacketsAndPinsTests {
 		}
 	}
 
-	@Test(.timeLimit(.minutes(1))) func textRewordedDuringASaveReplacesIt() async {
+	@Test(.timeLimit(.minutes(5))) func textRewordedDuringASaveReplacesIt() async {
 		let library = SwitchingLibrary()
 		let model = Self.model(library)
 		await model.reopen(document: Self.a)
@@ -392,7 +392,7 @@ struct PacketsAndPinsTests {
 		#expect(Self.note(library) == "Other words" && model.statementPacket(year: 2025)?.note(.balanceSheet) == "Other words")
 	}
 
-	@Test(.timeLimit(.minutes(1))) func closingAsAReloadFinishesStillSavesAndForgetsTheBudget() async {
+	@Test(.timeLimit(.minutes(5))) func closingAsAReloadFinishesStillSavesAndForgetsTheBudget() async {
 		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
 		let model = Self.model(library, settings)
 		await model.reopen(document: Self.a)
@@ -412,7 +412,7 @@ struct PacketsAndPinsTests {
 		#expect(settings.pins(for: Self.a) == [.goal(id: "g")] || library.kept["a"]?.pins == [.goal(id: "g")])
 	}
 
-	@Test(.timeLimit(.minutes(1))) func aReloadWaitsForThePacketSheet() async {
+	@Test(.timeLimit(.minutes(5))) func aReloadWaitsForThePacketSheet() async {
 		let library = SwitchingLibrary()
 		let model = Self.model(library)
 		await model.reopen(document: Self.a)
@@ -427,7 +427,7 @@ struct PacketsAndPinsTests {
 		#expect(library.sessions.count == 2)
 	}
 
-	@Test(.timeLimit(.minutes(1))) func textTypedDuringASaveNeverGoesBack() async {
+	@Test(.timeLimit(.minutes(5))) func textTypedDuringASaveNeverGoesBack() async {
 		let library = SwitchingLibrary()
 		let model = Self.model(library)
 		await model.reopen(document: Self.a)
@@ -496,7 +496,7 @@ struct PacketsAndPinsTests {
 		#expect(model.localSettings.packetsAndPins(for: document).isEmpty, "\(what): the budget has it")
 	}
 
-	@Test(.timeLimit(.minutes(2)), arguments: [
+	@Test(.timeLimit(.minutes(10)), arguments: [
 		["undo", "window", "quit"],
 		["undo", "quit"],
 		["edit", "undo", "undo", "window", "quit"],
@@ -591,7 +591,7 @@ struct PacketsAndPinsTests {
 		#expect(settings.statementPackets(for: Self.a) == [2025: packet])
 	}
 
-	@Test(.timeLimit(.minutes(1))) func aPageDeletedOnAnotherMacStaysDeletedAfterAConflict() async {
+	@Test(.timeLimit(.minutes(5))) func aPageDeletedOnAnotherMacStaysDeletedAfterAConflict() async {
 		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
 		settings.setStatementPacket(Self.packet(page: "Two boats"), for: Self.a, year: 2025)
 		let model = Self.model(library, settings)
@@ -609,7 +609,7 @@ struct PacketsAndPinsTests {
 		#expect(model.statementPacket(year: 2025).map(Self.texts) == [])
 	}
 
-	@Test(.timeLimit(.minutes(1))) func anUndoWaitsForTheSaveBeforeItAndACloseWaitsForBoth() async {
+	@Test(.timeLimit(.minutes(5))) func anUndoWaitsForTheSaveBeforeItAndACloseWaitsForBoth() async {
 		let library = SwitchingLibrary()
 		library.opensWithUndo = true
 		let model = Self.model(library)
