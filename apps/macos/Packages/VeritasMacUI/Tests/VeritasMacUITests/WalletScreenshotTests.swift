@@ -235,7 +235,10 @@ struct WalletScreenshotTests {
 			try #require(await last.save(), "\(last.problem ?? "")")
 			let account = try #require(workspace.cards.card(coffee)?.account?.id)
 			try await shoot(.account(id: account), named: "card-just-used-up", in: workspace)
-			try await shoot(.screen(.wallet), named: "wallet-just-used-up", in: workspace)
+			try await shoot(.screen(.wallet), named: "wallet-just-used-up", in: workspace, frames: { frames in
+				let (notice, cards) = (try #require(frames["wallet.notices"]), try #require(frames["wallet.gift"]))
+				#expect(abs(notice.minX + Spacing.s5 - cards.minX) < 1 && abs(notice.maxX - Spacing.s5 - cards.maxX) < 1, "the notice shares the cards' edges")
+			})
 		}
 	}
 
@@ -246,19 +249,36 @@ struct WalletScreenshotTests {
 			try #require(await workspace.perform(.createAccount(account: NewAccount(name: "Harbor Visa", kind: .creditCard, startingBalance: 69_653, loan: nil))))
 			let credit = try #require(workspace.cards.cards.first { $0.kind == .credit })
 			let visa = try #require(credit.account?.id)
-			try await shoot(.account(id: visa), named: "register-one-card", in: workspace)
+			try await shoot(.account(id: visa), named: "register-one-card", sizes: Self.allSizes, in: workspace, frames: facesAreWhole(1))
 			try await addFace(.credit, Self.long, design: "night-flight", on: visa, lastFour: "0142", expiry: Self.month(1), in: workspace)
 			for (name, design, digits) in [("Everyday Debit", "kingfisher", "0077"), ("Shared Debit", "tortoise", "0088"), ("Travel Debit", "aurora", "0099")] {
 				try await addFace(.debit, name, design: design, on: Self.checking, lastFour: digits, in: workspace)
 			}
 			let long = try #require(workspace.cards.cards.first { $0.name == Self.long })
+			_ = try await addGiftCard("Harbor Books", design: "books", holding: 7_500, in: workspace)
+			let found = workspace.paletteIndex.results(for: "harbor")
+			#expect(found.contains { $0.detail == "Harbor Books" })
+			try drawAlone(PaletteResults(results: found, format: workspace.format, highlighted: .constant(found.first?.id), activate: { _ in }).frame(width: Size.palette).background(.surfaceRaised), named: "palette-cards")
 			for (card, name) in [(ferry, "counted"), (credit.id, "credit"), (long.id, "credit-long")] {
 				let model = CardDetailsModel(workspace: workspace, card: try #require(workspace.cards.card(card)))
 				await model.load()
 				try draw(CardDetailsSheet(model: model, actions: .init(edit: { _ in }, changeDesign: { _ in }, reload: { _ in })), named: "details-\(name)")
 			}
-			try await shoot(.account(id: visa), named: "register-two-cards", in: workspace)
-			try await shoot(.account(id: Self.checking), named: "register-more-cards", sizes: Self.allSizes, in: workspace)
+			try await shoot(.account(id: visa), named: "register-two-cards", sizes: Self.allSizes, in: workspace, frames: facesAreWhole(2))
+			try await shoot(.account(id: Self.checking), named: "register-more-cards", sizes: Self.allSizes, in: workspace, frames: facesAreWhole(2))
+		}
+	}
+
+	/// Every face at its full size, and under the figures it starts where they do.
+	private func facesAreWhole(_ count: Int) -> ([String: CGRect]) throws -> Void {
+		{ frames in
+			let faces = frames.filter { $0.key.hasPrefix("register.card.") }.map(\.value).sorted { $0.minX < $1.minX }
+			try #require(faces.count == count)
+			for face in faces {
+				#expect(abs(face.width - Size.cardSmall) < 1 && abs(face.height - Size.cardSmall / CardFace.shape) < 1, "\(face)")
+			}
+			let (balance, cleared) = (try #require(frames["register.balance"]), try #require(frames["register.cleared"]))
+			if faces[0].minY > cleared.maxY { #expect(abs(faces[0].minX - balance.minX) < 1, "\(faces[0].minX) under \(balance.minX)") }
 		}
 	}
 
@@ -284,6 +304,10 @@ struct WalletScreenshotTests {
 		.padding(Spacing.s6)
 		.background(.surfaceWindow)
 		try drawAlone(view, named: "lamp")
+	}
+
+	@MainActor private final class Frames {
+		var byID: [String: CGRect] = [:]
 	}
 
 	private func money(_ action: CardMoneyModel.Action, on card: String, in workspace: WorkspaceModel) async throws -> CardMoneyModel {
@@ -571,7 +595,7 @@ struct WalletScreenshotTests {
 
 	private static let appearances = [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")]
 
-	private func shoot(_ destination: Destination, named name: String, sizes: [(String, CGSize)] = sizes, level: ExperienceLevel = .default, in workspace: WorkspaceModel, onceOpen: () async -> Void = {}) async throws {
+	private func shoot(_ destination: Destination, named name: String, sizes: [(String, CGSize)] = sizes, level: ExperienceLevel = .default, in workspace: WorkspaceModel, onceOpen: () async -> Void = {}, frames check: (([String: CGRect]) throws -> Void)? = nil) async throws {
 		_ = NSApplication.shared
 		workspace.go(to: destination)
 		workspace.dismissBillReminder()
@@ -581,6 +605,7 @@ struct WalletScreenshotTests {
 		defer { defaults.removePersistentDomain(forName: suite) }
 		for (sizeName, size) in sizes {
 			for (appearance, suffix) in Self.appearances {
+				let frames = Frames()
 				let window = FixedSizeWindow(
 					contentRect: NSRect(origin: .zero, size: size),
 					styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
@@ -595,6 +620,7 @@ struct WalletScreenshotTests {
 					.frame(minWidth: WorkspaceWindow.minimumSize.width, minHeight: WorkspaceWindow.minimumSize.height)
 					.tint(Color.accentFill)
 					.environment(\.experienceLevel, level)
+					.environment(\.frameReported) { id, frame in frames.byID[id] = frame }
 					.environment(\.rendersOffscreen, true))
 				hosting.sizingOptions = [.minSize]
 				window.contentViewController = hosting
@@ -606,6 +632,7 @@ struct WalletScreenshotTests {
 					window.layoutIfNeeded()
 				}
 				#expect(window.frame.width == size.width)
+				try check?(frames.byID)
 				let frame = try #require(window.contentView?.superview)
 				try write(frame, named: "\(name)-\(sizeName)-\(suffix)")
 			}

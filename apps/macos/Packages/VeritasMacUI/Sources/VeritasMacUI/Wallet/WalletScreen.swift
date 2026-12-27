@@ -46,8 +46,11 @@ struct WalletScreen: View {
 
 	var body: some View {
 		ScrollViewReader { scroller in
-			VStack(spacing: 0) {
+			VStack(alignment: .leading, spacing: 0) {
+				// As wide as the page's cards, which leave room for a scroll bar that's always shown.
 				NoticeStack(notices)
+					.frame(maxWidth: width > 0 ? width + 2 * Spacing.s5 : .infinity)
+					.reportsFrame("wallet.notices")
 				page
 			}
 			.onChange(of: wallet.selection) { _, card in
@@ -141,6 +144,7 @@ struct WalletScreen: View {
 			.contextMenu {
 				Button(WalletWords.addCard) { form = .add(section.kind) }.disabled(wallet.isReadOnly)
 			}
+			.reportsFrame("wallet.\(section.kind)")
 			.containerIdentifier("wallet.\(section.kind)")
 		}
 		if !wallet.usedUp.isEmpty {

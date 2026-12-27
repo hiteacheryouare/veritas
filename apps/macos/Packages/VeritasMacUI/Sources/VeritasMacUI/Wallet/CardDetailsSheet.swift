@@ -125,14 +125,17 @@ struct AccountCards: View {
 			ForEach(cards.prefix(Self.shown)) { card in
 				Button { open(card) } label: {
 					VStack(alignment: .leading, spacing: Spacing.s0) {
+						// Both ways, so a short window takes its height from the rows and never from the picture.
 						CardFace(CardArt(card, in: shelf), strip: .art)
+							.frame(width: Size.cardSmall, height: Size.cardSmall / CardFace.shape)
+							.reportsFrame("register.card.\(card.id).face")
 							.padding(.bottom, Spacing.s1)
 						Text(card.name).foregroundStyle(.textPrimary)
 						if let digits = card.print.lastFour { Text(WalletWords.lastFour(digits)).foregroundStyle(.textSecondary) }
 					}
 					.font(.text(.caption))
 					.lineLimit(1)
-					.frame(width: Size.cardSmall)
+					.frame(width: Size.cardSmall, alignment: .leading)
 					.contentShape(.rect)
 				}
 				.buttonStyle(.plain)
