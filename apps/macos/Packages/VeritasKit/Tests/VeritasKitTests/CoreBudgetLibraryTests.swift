@@ -931,6 +931,13 @@ private final class Cancelling: DocumentPanels {
 }
 
 /// The system's files, with faults on cue around the swap.
+extension CoreBudgetLibrary {
+	/// For tests about the working copy and not this Mac's settings for it.
+	func removeFromThisMac(id: String) async throws {
+		_ = try await removeFromThisMac(id: id) { _ in }
+	}
+}
+
 final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	private let system = SystemDocumentFiles()
 	private let lock = NSLock()
@@ -1111,6 +1118,7 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	var resolvedCloudVersions: Int { lock.withLock { _resolvedCloudVersions } }
 
 	func documents(in folder: URL) -> [URL] { system.documents(in: folder) }
+	func isDownloaded(_ url: URL) -> Bool { !downloading && system.isDownloaded(url) }
 	func isUbiquitous(_ url: URL) -> Bool { !cloudVersions.isEmpty || system.isUbiquitous(url) }
 	func unresolvedConflictVersions(of url: URL) -> [URL] { cloudVersions }
 	func markConflictVersionResolved(_ version: URL, of url: URL) {

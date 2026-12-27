@@ -533,7 +533,9 @@ public protocol BudgetLibrary: Sendable {
 	func storedBudgets() async -> [StoredBudget]
 	/// Deletes a working copy, its binding, lock and snapshots. The `.veritas`
 	/// file is never touched. A working copy a window has open is refused.
-	func removeFromThisMac(id: String) async throws
+	/// Settings kept elsewhere go back to the file's path first, through
+	/// `move`. The paths it returns hold settings no budget owns now.
+	func removeFromThisMac(id: String, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async throws -> [URL]
 }
 
 public enum OpenMode: Hashable, Sendable {
@@ -567,7 +569,7 @@ public extension BudgetLibrary {
 		return document
 	}
 
-	func removeFromThisMac(id: String) async throws {
+	func removeFromThisMac(id: String, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async throws -> [URL] {
 		throw FfiError.Io(message: "This library can't remove working copies.")
 	}
 

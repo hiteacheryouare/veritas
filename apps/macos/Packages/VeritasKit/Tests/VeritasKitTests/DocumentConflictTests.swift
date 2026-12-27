@@ -643,7 +643,7 @@ struct DocumentConflictTests {
 		}
 		await session.close()
 
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		await storage.load()
 		let stored = try #require(storage.budgets.first)
 		#expect(stored.hasUnsavedWork && stored.fileExists && !stored.isOpen)

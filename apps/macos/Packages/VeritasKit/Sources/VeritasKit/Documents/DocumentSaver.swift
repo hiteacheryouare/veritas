@@ -288,7 +288,7 @@ public actor DocumentSaver {
 		try? persist()
 	}
 
-	/// The person kept this Mac's version: the one place a stop is lifted
+	/// The person kept this Mac's version, so the stop is lifted
 	/// (D85 section 4, Ryan 2026-12-14). `other` is the version set aside,
 	/// `nil` when it was gone. When it was the bookmarked file itself, the
 	/// next save replaces exactly that and stops again if it changed since.

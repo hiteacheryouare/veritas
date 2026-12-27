@@ -325,7 +325,7 @@ struct RealCoreBackupTests {
 		try FileManager.default.removeItem(at: document("Household"))
 
 		let listed = try #require(await library.storedBudgets().first)
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 
 		#expect(listed.hasUnsavedWork && !listed.fileExists)
 		#expect(storage.removalBlock(listed) == nil)
@@ -535,7 +535,7 @@ struct RealCoreBackupTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		try await leaveWorkTheFileLacks(file)
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		await storage.load()
 		let listed = try #require(storage.budgets.first)
 		#expect(listed.hasUnsavedWork && listed.fileExists && !listed.isOpen)
@@ -567,7 +567,7 @@ struct RealCoreBackupTests {
 		await (try await library.createBudget(Self.holiday, saveAs: document("Holiday Fund"))).close()
 		try FileManager.default.removeItem(at: document("Holiday Fund"))
 		let file = try Data(contentsOf: document("Household"))
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		await storage.load()
 		let present = try #require(storage.budgets.first { $0.name == "Household" })
 		let gone = try #require(storage.budgets.first { $0.name == "Holiday Fund" })

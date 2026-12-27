@@ -433,6 +433,123 @@ struct BudgetRenameTests {
 		await again.closeBudget()
 	}
 
+	private func removeFromThisMac(_ name: String, library: CoreBudgetLibrary? = nil, settings: InMemoryBudgetSettings) async throws {
+		let storage = StorageModel(library: library ?? self.library, localSettings: settings)
+		await storage.load()
+		await storage.remove(try #require(storage.budgets.first { $0.name == name }))
+		#expect(storage.problem == nil)
+	}
+
+	@Test func aNewBudgetNeverStartsWithTheSettingsOfOneThatsGone() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		try customize(settings, for: document("Household"), folder: scratch)
+		try FileManager.default.removeItem(at: document("Household"))
+		try await removeFromThisMac("Household", settings: settings)
+
+		let fresh = WorkspaceModel(library: library, localSettings: settings, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: ScratchPanels(folder: documents), bridgeRoot: nil)
+		await fresh.createBudget(Self.household)
+		try #require(try fresh.phase == .open && path(of: fresh).lastPathComponent == "Household.veritas")
+		#expect(try fresh.pins.isEmpty && settings.ownBackupFolder(for: path(of: fresh)) == nil)
+		#expect(settings.backupSchedule(for: try path(of: fresh)) == .daily)
+		await fresh.closeBudget()
+	}
+
+	@Test func aNewBudgetWhereARemovedOnesFileWasLaterDeletedStartsWithNoneOfItsSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		try customize(settings, for: document("Household"), folder: scratch)
+		try await removeFromThisMac("Household", settings: settings)
+		#expect(settings.pins(for: document("Household")) == [.goal(id: "g")], "its file is there to open again")
+		try FileManager.default.removeItem(at: document("Household"))
+
+		let fresh = WorkspaceModel(library: library, localSettings: settings, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: ScratchPanels(folder: documents), bridgeRoot: nil)
+		await fresh.createBudget(Self.household)
+		try #require(try fresh.phase == .open && path(of: fresh).lastPathComponent == "Household.veritas")
+		#expect(try fresh.pins.isEmpty && settings.ownBackupFolder(for: path(of: fresh)) == nil)
+		await fresh.closeBudget()
+	}
+
+	@Test func aBudgetWithNoSettingsRenamedToARemovedOnesNameGetsNone() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		settings.forget(document("Cabin"))
+		try customize(settings, for: document("Household"), folder: scratch)
+		try FileManager.default.removeItem(at: document("Household"))
+		try await removeFromThisMac("Household", settings: settings)
+
+		let cabin = try await window(on: "Cabin", settings: settings)
+		#expect(await cabin.renameBudget(to: "Household"))
+		#expect(try cabin.pins.isEmpty && settings.ownBackupFolder(for: path(of: cabin)) == nil)
+		#expect(settings.backupSchedule(for: try path(of: cabin)) == .daily)
+		await cabin.closeBudget()
+	}
+
+	/// Household's file is Household 2026 now, still syncing, and Cabin took
+	/// its name, so Household's settings wait in its own folder.
+	private func setHouseholdAside(_ settings: InMemoryBudgetSettings, then: (WorkspaceModel) async throws -> Void = { _ in }) async throws {
+		try await twoBudgets(settings)
+		try move("Household", to: "Household 2026")
+		let files = FaultyFiles()
+		files.downloading = true
+		let syncing = CoreBudgetLibrary(workingCopies: library.workingCopies.root, files: files, device: "Test Mac")
+		let window = WorkspaceModel(library: syncing, localSettings: settings, recents: RecentBudgets(defaults: defaults), format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: document("Cabin")), bridgeRoot: nil)
+		await window.openOther()
+		#expect(await window.renameBudget(to: "Household"))
+		try await then(window)
+		await window.closeBudget()
+		#expect(settings.pins(for: document("Household 2026")).isEmpty)
+	}
+
+	@Test func settingsSetAsideGoBackToTheFileOfABudgetRemovedFromThisMac() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await setHouseholdAside(settings) { cabin in
+			#expect(await cabin.renameBudget(to: "Old cabin"))
+		}
+
+		try await removeFromThisMac("Household 2026", settings: settings)
+
+		#expect(settings.pins(for: document("Household 2026")) == [.goal(id: "h")])
+		#expect(settings.pins(for: document("Old cabin")) == [.goal(id: "c")])
+		let again = try await self.window(on: "Household 2026", settings: settings)
+		#expect(again.pins == [.goal(id: "h")])
+		await again.closeBudget()
+	}
+
+	@Test func removingABudgetWhoseNameAnotherTookLeavesThatOnesSettings() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await setHouseholdAside(settings)
+		let household = try #require(library.workingCopies.all().first { settings.pins(for: $0.settingsURL) == [.goal(id: "h")] })
+
+		let unowned = try await library.removeFromThisMac(id: household.id) { settings.moved($0) }
+
+		#expect(unowned == [household.settingsURL])
+		#expect(settings.pins(for: document("Household")) == [.goal(id: "c")])
+	}
+
+	@Test func openingABudgetNeverWaitsForAnothersDownload() async throws {
+		defer { cleanUp() }
+		let settings = InMemoryBudgetSettings()
+		try await twoBudgets(settings)
+		try move("Household", to: "Household 2026")
+		let files = FaultyFiles()
+		files.downloading = true
+		let read = Locked<[String]>([])
+		files.beforeHeader = { url in read.update { $0.append(url.lastPathComponent) } }
+		let library = CoreBudgetLibrary(workingCopies: library.workingCopies.root, files: files, device: "Test Mac")
+		await library.followMoves { settings.moved($0) }
+		#expect(read.value.isEmpty, "\(read.value)")
+
+		files.downloading = false
+		await library.followMoves { settings.moved($0) }
+		#expect(settings.pins(for: document("Household 2026")) == [.goal(id: "h")])
+	}
+
 	@Test func theSameMoveTwiceLosesNothing() throws {
 		defer { cleanUp() }
 		let settings = InMemoryBudgetSettings()

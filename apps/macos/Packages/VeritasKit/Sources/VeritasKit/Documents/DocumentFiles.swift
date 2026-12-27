@@ -54,6 +54,8 @@ public protocol DocumentFiles: Sendable {
 	/// The `.veritas` files in `folder` that are on this Mac in full. A sync
 	/// provider's placeholder is left out: reading it would wait for a download.
 	func documents(in folder: URL) -> [URL]
+	/// False for a file a sync service has yet to bring back to this Mac.
+	func isDownloaded(_ url: URL) -> Bool
 	func isUbiquitous(_ url: URL) -> Bool
 	/// iCloud's other versions of a file it couldn't reconcile. Without the
 	/// iCloud entitlement this may always be empty (D85 section 4, spike).
@@ -222,9 +224,17 @@ public struct SystemDocumentFiles: DocumentFiles {
 		let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
 		return items.filter { item in
 			guard item.pathExtension == DocumentNames.fileExtension, let values = try? item.resourceValues(forKeys: Set(keys)) else { return false }
-			guard values.isRegularFile == true else { return false }
-			return values.isUbiquitousItem != true || values.ubiquitousItemDownloadingStatus == .current
+			return values.isRegularFile == true && Self.isDownloaded(values)
 		}
+	}
+
+	public func isDownloaded(_ url: URL) -> Bool {
+		let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+		return values.map(Self.isDownloaded) ?? true
+	}
+
+	private static func isDownloaded(_ values: URLResourceValues) -> Bool {
+		values.isUbiquitousItem != true || values.ubiquitousItemDownloadingStatus == .current
 	}
 
 	public func isUbiquitous(_ url: URL) -> Bool {

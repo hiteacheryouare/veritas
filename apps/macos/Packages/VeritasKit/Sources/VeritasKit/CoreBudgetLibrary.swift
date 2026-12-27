@@ -376,11 +376,11 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		let workingCopies = workingCopies
 		let files = files
 		await Blocking.run {
-			// Files are read before the lock: one a sync service evicted can take a while.
+			// A file a sync service evicted waits for its own window: reading it here would hold up this one.
 			let found = workingCopies.all().compactMap { binding -> (id: String, move: BudgetMove)? in
 				guard let now = try? files.resolve(binding.bookmark).url else { return nil }
 				let move = BudgetMove(from: binding.settingsURL, to: now)
-				guard move.changesPath, !files.isInTrash(now), Self.header(at: now, files: files)?.budgetId == binding.budgetID else { return nil }
+				guard move.changesPath, !files.isInTrash(now), files.isDownloaded(now), Self.header(at: now, files: files)?.budgetId == binding.budgetID else { return nil }
 				return (binding.id, move)
 			}
 			guard !found.isEmpty else { return }
@@ -600,8 +600,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// Deletes the working copy, binding, lock and snapshots, and nothing
 	/// else: the `.veritas` file is where it was, and the old container
 	/// budgets folder is never looked at.
-	public func removeFromThisMac(id: String) async throws {
-		guard !id.contains("/"), let binding = workingCopies.binding(id: id) else { return }
+	public func removeFromThisMac(id: String, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async throws -> [URL] {
+		guard !id.contains("/"), let binding = workingCopies.binding(id: id) else { return [] }
 		guard !workingCopies.isOpen(id: id) else {
 			throw DocumentError.io(DocumentWords.stillOpen)
 		}
@@ -609,7 +609,36 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		if binding.hasUnsavedWork, exists {
 			throw DocumentError.io(DocumentWords.unsavedWork(DocumentNames.name(of: url)))
 		}
+		let isReachable = exists || RecentBudgets.location(url) == .unmounted
+		let library = self
+		return try await Blocking.run {
+			let there = exists && library.files.isDownloaded(url) ? Self.header(at: url, files: library.files) : nil
+			let isTrashed = library.files.isInTrash(url)
+			return try Self.following.withLock {
+				try library.remove(id, whoseFile: isReachable && !isTrashed ? (url, there) : nil, move)
+			}
+		}
+	}
+
+	/// Its settings wait at the path of its file for when that's opened
+	/// again. `file` is `nil` when there's no such file.
+	private func remove(_ id: String, whoseFile file: (url: URL, header: DocumentHeader?)?, _ move: ([BudgetMove]) -> Void) throws -> [URL] {
+		let bindings = workingCopies.all()
+		guard let binding = bindings.first(where: { $0.id == id }) else { return [] }
+		guard !workingCopies.isOpen(id: id) else { throw DocumentError.io(DocumentWords.stillOpen) }
+		let isWanted = { (path: URL) in
+			bindings.contains { $0.id != id && RecentBudgets.key($0.settingsURL) == RecentBudgets.key(path) }
+		}
+		guard let file, file.header.map({ $0.budgetId == binding.budgetID }) ?? !isWanted(file.url) else {
+			workingCopies.remove(id: id)
+			return isWanted(binding.settingsURL) ? [] : [binding.settingsURL]
+		}
+		if BudgetMove(from: binding.settingsURL, to: file.url).changesPath,
+			!workingCopies.moveSettings([(id, file.url)], among: bindings, move) {
+			throw DocumentError.io("Can't update \(workingCopies.root.path(percentEncoded: false)). Check that the disk has space.")
+		}
 		workingCopies.remove(id: id)
+		return []
 	}
 
 	/// Where the binding's file is, and whether it's there. The bookmark's
