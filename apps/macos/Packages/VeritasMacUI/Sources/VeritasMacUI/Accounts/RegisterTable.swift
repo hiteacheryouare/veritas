@@ -514,11 +514,17 @@ final class RegisterNSTable: NSTableView {
 		Dictionary(uniqueKeysWithValues: tableColumns.map { ($0.identifier, $0.width) })
 	}
 
+	/// A heading in full, with its sort arrow.
+	func headingWidth(of kind: RegisterTable.Column) -> CGFloat {
+		guard let heading = tableColumns.first(where: { $0.identifier.rawValue == kind.rawValue })?.headerCell else { return 0 }
+		let arrow = kind.sortKey == nil ? 0 : heading.sortIndicatorRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 28)).width
+		return ceil(heading.cellSize.width + arrow) + Spacing.s1
+	}
+
 	func minimumWidth(of kind: RegisterTable.Column) -> CGFloat {
 		if kind == .cleared { return 24 }
 		if kind == .envelope { return 100 }
-		let title = tableColumns.first { $0.identifier.rawValue == kind.rawValue }.map { ceil($0.headerCell.cellSize.width) } ?? 0
-		return max(needed[kind].map(ceil) ?? 50, title)
+		return max(needed[kind].map(ceil) ?? 50, headingWidth(of: kind))
 	}
 
 	/// Dates and figures take the width a person gave them or their usual width, never
