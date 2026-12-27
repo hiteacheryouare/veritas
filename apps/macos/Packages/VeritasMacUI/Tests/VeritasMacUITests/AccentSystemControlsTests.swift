@@ -157,6 +157,10 @@ struct AccentSystemControlsTests {
 			var want: CGColor?
 			appearance.performAsCurrentDrawingAppearance { want = token.nsColor.cgColor }
 			#expect(field.layer?.borderWidth == 1 && field.layer?.borderColor == want, "\(name.rawValue)")
+			field.isEnabled = false
+			let full = try #require(want).alpha
+			#expect(abs(try #require(field.layer?.borderColor).alpha - full * 0.55) < 0.01, "\(name.rawValue), turned off")
+			field.isEnabled = true
 		}
 	}
 

@@ -235,6 +235,26 @@ struct RealCoreCardFormTests {
 		}
 	}
 
+	/// GC-2.4a: a card that pays brings its own budget, and a bank account has to say where it comes from.
+	@Test func payingFromAnotherAccountAsksForTheBudgetAgain() async throws {
+		try await with { budget in
+			_ = try await addGift("Harbor Books", "90", to: budget)
+			let payer = try #require(try card("Harbor Books", in: budget).account?.id)
+			let form = await form(budget)
+			form.name = "Corner Coffee"
+			form.balance.type("10")
+			form.source.kind = .bought
+			form.source.paidFromID = payer
+			await form.refreshBudget()
+			#expect(!form.asksBudgetSource && form.source.suggestedBudget == nil && form.canSave)
+			let asked = form.budgetKey
+			form.source.paidFromID = AllFeatures.checking
+			#expect(form.asksBudgetSource && form.budgetKey != asked)
+			await form.refreshBudget()
+			#expect(form.source.suggestedBudget != nil && form.canSave)
+		}
+	}
+
 	@Test func editingKeepsThePictureAndSaysWhatAnotherEnvelopeMoves() async throws {
 		try await with { budget in
 			let gift = try await addGift("Corner Coffee", "24.50", to: budget)

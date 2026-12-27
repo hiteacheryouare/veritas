@@ -109,7 +109,14 @@ final class FocusingTextField: NSTextField {
 	func refreshBorder() {
 		let (color, width): (ColorToken, CGFloat) = if hasProblem { (.danger, 1.5) } else if isFocused { (.focusRing, 2) } else { (increasesContrast ? .textTertiary : .edgeControl, 1) }
 		layer?.borderWidth = width
-		effectiveAppearance.performAsCurrentDrawingAppearance { layer?.borderColor = color.nsColor.cgColor }
+		effectiveAppearance.performAsCurrentDrawingAppearance {
+			let edge = color.nsColor.cgColor
+			layer?.borderColor = isEnabled ? edge : edge.copy(alpha: edge.alpha * 0.55)
+		}
+	}
+
+	override var isEnabled: Bool {
+		didSet { refreshBorder() }
 	}
 
 	private var increasesContrast: Bool {

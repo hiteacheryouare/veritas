@@ -311,7 +311,7 @@ struct CardHeader: View {
 				.opacity(model.card.map { flight?.isAway($0.id) == true } == true ? 0 : 1)
 				.reportsCardFrame { frame in
 					guard let card = model.card, let account = card.account else { return }
-					flight?.header(CardFlight.Card(id: card.id, account: account.id, art: art, strip: WalletCardWords(card, sharingWith: [], format: model.format).strip), at: frame)
+					flight?.header(card.id, account: account.id, at: frame)
 				}
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				figure

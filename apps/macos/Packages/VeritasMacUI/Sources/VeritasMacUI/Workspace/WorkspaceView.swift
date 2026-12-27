@@ -7,7 +7,7 @@ struct WorkspaceView: View {
 
 	@Bindable var model: WorkspaceModel
 	let tour: GuidedTour
-	@State private var cardFlight = CardFlight()
+	@State var cardFlight = CardFlight()
 	@Environment(TakeoverCenter.self) private var takeovers: TakeoverCenter?
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -99,7 +99,7 @@ struct WorkspaceView: View {
 			}
 			.onChange(of: model.destination) { _, destination in
 				model.dismissWithholdingResult()
-				if let card = cardFlight.left(for: destination, arrival: model.arrival) { model.pendingCardID = card }
+				if let card = cardFlight.left(for: destination, arrival: model.arrival, in: model) { model.pendingCardID = card }
 			}
 			.onChange(of: model.settings?.folderState.url) { _, folder in
 				if folder != nil { model.dismissals.restore("backupFolderBanner") }

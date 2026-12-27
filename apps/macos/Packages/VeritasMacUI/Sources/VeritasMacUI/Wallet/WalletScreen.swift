@@ -231,9 +231,7 @@ struct WalletScreen: View {
 			form = .details(card)
 			return
 		}
-		if card.kind == .gift || card.kind == .transit, let account = card.account {
-			flight?.open(CardFlight.Card(id: card.id, account: account.id, art: CardArt(card, in: workspace.cards), strip: wallet.words(card).strip))
-		}
+		if card.kind == .gift || card.kind == .transit { flight?.open(CardFlight.Card(card, in: workspace)) }
 		workspace.go(to: destination, arrival: .drill)
 	}
 

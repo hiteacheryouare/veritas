@@ -291,7 +291,7 @@ struct WalletScreenshotTests {
 		let slot = CGRect(x: 480, y: 170, width: 273, height: 273 / CardFace.shape)
 		let header = CGRect(x: 24, y: 24, width: Size.cardHeader, height: Size.cardHeader / CardFace.shape)
 		let strip = CardStrip(name: "Corner Coffee", caption: "Last used Nov 10", figure: "18.40", figureWord: "left")
-		let card = CardFlight.Card(id: "coffee", account: "a", art: .design(id: "coffee", colorway: 0), strip: strip)
+		let card = CardFlight.Card(id: "coffee", art: .design(id: "coffee", colorway: 0), strip: strip)
 		for isGoingBack in [false, true] {
 			let (from, to) = isGoingBack ? (header, slot) : (slot, header)
 			let frames = VStack(spacing: Spacing.s2) {

@@ -481,13 +481,14 @@ public final class CardFormModel: Identifiable {
 	/// What `refreshBudget` answers for, so the view asks again when one of them changes.
 	public struct BudgetKey: Hashable {
 		let source: CardMoneySource.Kind?
+		let paidFrom: String?
 		let envelope: WalletEnvelope?
 		let amount: String
 		let kind: CardKind
 		let counting: Counting
 	}
 
-	public var budgetKey: BudgetKey { BudgetKey(source: source.kind, envelope: envelope, amount: balance.text, kind: kind, counting: counting) }
+	public var budgetKey: BudgetKey { BudgetKey(source: source.kind, paidFrom: source.paidFromID, envelope: envelope, amount: balance.text, kind: kind, counting: counting) }
 
 	public func refreshBudget() async {
 		let today = WorkspaceModel.today()
