@@ -773,6 +773,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			var filed = draft
 			filed.categoryId = try await envelopeID(envelope)
 			try await apply(transactionID.map { .editTransaction(transactionId: $0, transaction: filed) } ?? .addTransaction(transaction: filed))
+		case .makeTransfer(let ids, let envelope?):
+			_ = try accountStore.perform(.makeTransfer(transactionIds: ids, envelope: .existing(categoryId: try await envelopeID(envelope))))
 		case .saveBillWithEnvelope(let envelope, let billID, let draft):
 			var filed = draft
 			filed.categoryId = try await envelopeID(envelope)

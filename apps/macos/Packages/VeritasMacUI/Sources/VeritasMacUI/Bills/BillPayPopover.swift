@@ -16,7 +16,11 @@ struct BillPayPopover: View {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(card: BillCard, model: BillsModel, close: @escaping () -> Void) {
-		_pay = State(initialValue: BillPayModel(card: card, model: model))
+		self.init(pay: BillPayModel(card: card, model: model), model: model, close: close)
+	}
+
+	init(pay: BillPayModel, model: BillsModel, close: @escaping () -> Void) {
+		_pay = State(initialValue: pay)
 		self.model = model
 		self.close = close
 	}

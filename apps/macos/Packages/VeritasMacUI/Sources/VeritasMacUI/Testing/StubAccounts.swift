@@ -331,7 +331,7 @@ final class StubAccounts: @unchecked Sendable {
 				for index in txns.indices where ids.contains(txns[index].id) && !txns[index].reconciled {
 					txns[index].cleared = cleared
 				}
-			case .makeTransfer(let ids, _):
+			case .makeTransfer(let ids, let envelope):
 				guard ids.count == 2, let a = txns.firstIndex(where: { $0.id == ids[0] }), let b = txns.firstIndex(where: { $0.id == ids[1] }) else {
 					throw FfiError.Invalid(message: "Select two transactions to make a transfer.")
 				}
@@ -345,6 +345,7 @@ final class StubAccounts: @unchecked Sendable {
 				let sameSide = offBudget(first.account) == offBudget(second.account)
 				if sameSide || offBudget(first.account) { txns[a].category = nil }
 				if sameSide || offBudget(second.account) { txns[b].category = nil }
+				if case .existing(let category)? = envelope { txns[offBudget(first.account) ? b : a].category = category }
 			case .unlockReconciled(let id):
 				if let index = txns.firstIndex(where: { $0.id == id }) { txns[index].reconciled = false }
 			case .addReconcileAdjustment(let account, let statement):
@@ -541,7 +542,7 @@ final class StubAccounts: @unchecked Sendable {
 	func linkingQuestion(_ ids: [String]) -> TransferQuestion? {
 		let rows = lock.withLock { ids.compactMap { id in txns.first { $0.id == id } } }.sorted { $0.amount < $1.amount }
 		guard rows.count == 2 else { return nil }
-		return transferQuestion(from: rows[0].account, to: rows[1].account)
+		return transferQuestion(from: rows[0].account, to: rows[1].account).flatMap { $0.incoming ? $0 : nil }
 	}
 
 	/// LN-17 for an envelope no one has picked yet. Called with the lock held.

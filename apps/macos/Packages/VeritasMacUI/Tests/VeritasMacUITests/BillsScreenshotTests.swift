@@ -52,10 +52,77 @@ struct BillsScreenshotTests {
 	@Test func payPopover() async throws {
 		let (_, model) = await loaded()
 		let cards = model.cards
-		let car = try #require(cards.first { $0.billId == "car" })
+		let electric = try #require(cards.first { $0.billId == "electric" })
 		let paycheck = try #require(cards.first { $0.billId == "paycheck" })
-		try render(BillPayPopover(card: car, model: model) {}.background(.surfaceRaised), named: "bills-pay", size: CGSize(width: BillPayPopover.width, height: 220))
+		try render(BillPayPopover(card: electric, model: model) {}.background(.surfaceRaised), named: "bills-pay", size: CGSize(width: BillPayPopover.width, height: 220))
 		try render(BillPayPopover(card: paycheck, model: model) {}.background(.surfaceRaised), named: "bills-receive", size: CGSize(width: BillPayPopover.width, height: 220))
+	}
+
+	/// 60.00 toward 90.00, then the card, the rest's popover and one date's own amount.
+	@Test func payingPartOfABill() async throws {
+		let (workspace, model) = await loaded()
+		let electric = try #require(model.card("electric"))
+		let popover = CGSize(width: BillPayPopover.width, height: 320)
+		let short = BillPayModel(card: electric, model: model)
+		short.amount.type("60.00")
+		try render(BillPayPopover(pay: short, model: model) {}.background(.surfaceRaised), named: "bills-pay-short", size: popover)
+		await short.refresh()
+		#expect(await short.save())
+		let part = try #require(model.card("electric"))
+		#expect(part.partPaid?.paid == 6_000)
+		try render(BillsScreen(workspace: workspace, model: model), named: "bills-part-paid", size: CGSize(width: Self.size.width, height: 1_200))
+		try render(BillPayPopover(card: part, model: model) {}.background(.surfaceRaised), named: "bills-pay-rest", size: popover)
+		model.amending = BillsModel.Amending(source: "card", billId: "rent", name: "Rent", date: "2026-12-01", amount: 165_000)
+		try render(BillAmountPopover(amending: try #require(model.amending), model: model).background(.surfaceRaised), named: "bills-date-amount", size: CGSize(width: BillPayPopover.width, height: 180))
+	}
+
+	@Test func payingALoan() async throws {
+		let (_, model) = await loaded()
+		let car = try #require(model.card("car"))
+		#expect(car.divides)
+		try render(BillPaySheet(card: car, model: model), named: "bills-pay-loan", size: CGSize(width: TakeoverSize.medium.width, height: 620), settle: 0.8)
+	}
+
+	@Test func aBillWithLinesAndOneThatPaysALoan() async throws {
+		let (_, model) = await loaded()
+		await model.edit(try #require(model.bill("internet")))
+		var editing = try #require(model.editing)
+		editing.draft.lines = [
+			BillLine(amount: nil, payeeId: nil, categoryId: "internet", notes: nil), BillLine(amount: 2_000, payeeId: nil, categoryId: "hobbies", notes: nil),
+			BillLine(amount: 1_500, payeeId: "to-savings", categoryId: nil, notes: nil)
+		]
+		try render(BillEditor(model: model, editing: editing), named: "editor-split", size: CGSize(width: TakeoverSize.medium.width, height: 1_000), settle: 0.8)
+		await model.edit(try #require(model.bill("car")))
+		try render(BillEditor(model: model, editing: try #require(model.editing)), named: "editor-loan", size: CGSize(width: TakeoverSize.medium.width, height: 760), settle: 0.8)
+	}
+
+	/// A bank row toward a bill, in both reviews, through the real core.
+	@Test func aBankRowTowardABill() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			let payee = try #require(model.names.payees.first { $0.transferAccountId == nil })
+			await model.startNew(.bill)
+			model.editing?.draft.name = "Cabin rent"
+			model.editing?.draft.payeeId = payee.id
+			model.editing?.draft.accountId = TakeoverJourneyTests.checking
+			model.editing?.draft.amount = .exact(amount: 50_000)
+			#expect(await model.save(), "\(String(describing: model.editing?.problem))")
+			let csv = CsvImportModel(
+				workspace: workspace, file: Data("Date,Description,Amount\n\(model.today),\(payee.name),-200.00".utf8), fileName: "bank.csv",
+				source: .bank(accountID: TakeoverJourneyTests.checking, accountName: "Checking"), today: model.today
+			)
+			await csv.load()
+			for (column, role) in [CsvRole.date, .payee, .amount].enumerated() { await csv.setRole(role, forColumn: column) }
+			await csv.edit { $0.dateFormat = .yearMonthDay }
+			await csv.continueFromMapper()
+			let row = try #require(csv.needsChoice.first?.row)
+			var answers = csv.bills
+			answers.take(row, true)
+			csv.answer(answers)
+			let size = CGSize(width: TakeoverSize.large.width, height: 540)
+			try render(CsvReviewStep(model: csv).padding(Spacing.s6), named: "import-toward-bill", size: size, settle: 0.8)
+		}
 	}
 
 	@Test func calendar() async throws {

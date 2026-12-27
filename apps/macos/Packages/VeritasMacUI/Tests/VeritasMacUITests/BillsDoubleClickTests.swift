@@ -136,7 +136,7 @@ struct BillsDoubleClickTests {
 			defer { window.close() }
 			#expect(await window.until { inPopover("\(pay).confirm", of: window) != nil }, "it opened")
 
-			#expect(await workspace.perform(.payBill(billId: opened.billId, occurrence: opened.date, amount: -1_100, date: model.today)))
+			#expect(await workspace.perform(.payBill(payment: BillPayment(billId: opened.billId, occurrence: opened.date, showed: nil, amount: -1_100, date: model.today, rest: .stillDue, lines: nil, sides: [], budgetPrincipal: false))))
 			let (before, steps) = (try await total(workspace), workspace.stepCount)
 			#expect(await window.until { model.problem(for: opened.billId) == BillWords.dateMovedOn(opened.date) }, "the card says the date moved on")
 			#expect(model.card(opened.billId).map { $0.date > opened.date } == true)
@@ -185,7 +185,7 @@ struct BillsDoubleClickTests {
 			let window = TakeoverWindow { LiveCard(id: opened.billId, model: model) }
 			defer { window.close() }
 			let point = try await window.middle(of: "\(pay).confirm")
-			#expect(await workspace.perform(.payBill(billId: opened.billId, occurrence: opened.date, amount: -1_100, date: model.today)))
+			#expect(await workspace.perform(.payBill(payment: BillPayment(billId: opened.billId, occurrence: opened.date, showed: nil, amount: -1_100, date: model.today, rest: .stillDue, lines: nil, sides: [], budgetPrincipal: false))))
 			let (before, steps) = (try await total(workspace), workspace.stepCount)
 			#expect(model.card(opened.billId)?.date == opened.date, "the page is behind")
 
