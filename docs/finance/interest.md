@@ -597,7 +597,7 @@ Actual has no rate, loan or interest feature. It shows loans as off-budget accou
 11. Daily run: twelve months at once; run twice; only the oldest answerable; a zero period noticed after a later deposit; undo then reopen; delete then reopen; close with a waiting entry and a final row; off then on; reconcile with a waiting entry; a changed interest day; every INT-6.8 match; a move on budget, savings and loan.
 12. Imports: INT-7.3 to 7.7, the 3664/3671 case, the same file twice, a possible match with no answer blocking the import.
 13. Guided estimate: INT-8.2, 8.3, 8.4 (12315, then 10942 with 7.25) and every row of 8.5.
-14. Export and import: Actual through the oracle's canonical dump with all tables equal; row deleted and row edited in Actual; twin dropped; JSON equal; XL14 and XL15 exact.
+14. Export and import: Actual through the oracle's canonical dump with all tables equal; row deleted and row edited in Actual; twin dropped; JSON equal; XL14 and XL15 appear when they apply.
 15. Overflow is an error at the largest balance and rate.
 16. INT-4.2's pre-fill table and the two-week table; a lender 25 below; a backdated rate reopening nothing; deleting one of two payments on a month reopening it.
 17. INT-4.1e's second payment: 3128, not 6255.
@@ -606,8 +606,8 @@ Actual has no rate, loan or interest feature. It shows loans as off-budget accou
 20. A past span before a later payment with interest is accepted; a payment inside refuses it; the overlap warning; shortening and deleting a span, and the refusal on a cleared row.
 21. INT-10.6's Sankey 410590, RC-2.4 for January, the envelope breakdown summing to 79241 and Actual's cards unchanged by the records. A whole-transfer loan's interest is in Net Profit exactly once. INT-4.1f both answers, undo, and no second question. Toast and sidebar count. The note marker trip. No statement note for interest. INT-10.2's caption at 45 and 46 days. The added-interest line: $69.26 and $123.06. No "(principal)" label.
 21a. INT-4.10's 0, 0, 6926; INT-4.11's two accounts, the 5000 payment with carried 0 and with 1926, and a waiver ended without reviving forgiven interest.
-22a. INT-3.6: no tag and no offer after Edit; the 3671 on Feb 1 example; a moved date keeps the period; an edited automatic row loses the tag; imports of an equal and a different figure; a monthly loan row edited 1% low reopens its month.
 22. Keep: silent at the same figure, asks at a new one. The 90-day question: once per gap.
+22a. INT-3.6: no tag and no offer after Edit; the 3671 on Feb 1 example; a moved date keeps the period; an edited automatic row loses the tag; imports of an equal and a different figure; a monthly loan row edited 1% low reopens its month.
 23. Every INT-11.1 row, with Dec 28 and Jan 5 on a monthly loan.
 24. **A model test**, random and seeded, beside the examples: payments (on time, late, missed, double, every two weeks, short, whole, lender's figure), spans, backdated rates and payments, deletes, imports, reconciles, mode switches, a changed interest day and undo. It asserts that no month or period is counted twice (but for INT-7's stated limit), that nothing is recorded closed that was not paid, that every past period is offered, and ST-3's four checks after each step.
 
@@ -623,6 +623,7 @@ None open on interest. Loans.md holds the open questions about loans and bills.
 - valuations.md VAL-2.1 (INT-6.11), VAL-5.2 and VAL-5.4 (E5's split).
 - debt.md DEBT-1, 3 and 4 (`rate_e8`, history, pre-fill), DEBT-2.1a (carried interest and INT-4.1e), DEBT-2.2's last sentence (we add the adjustment now), DEBT-2.6 (unpaid interest is now estimated beside the balance and can be added).
 - forecasting.md FC-2 (finer rate, history, daily loans by days), FC-3 (INT-12).
+- loans.md LN-5, LN-16, LN-17: bills.md BL-6 rules 2, 7 and 10 (part payments, occurrence amounts), BL-2 (editable split lines), BL-1 and FC-2; classification.md CLS-4.1 (the question in both directions).
 - loans.md LN-3: bills.md BL-6 and forecasting.md FC-2 read the same split the payment writes. export-audit.md: XL16.
 - import-export.md IMP-3.1 (INT-7.5) and IMP-6.5 (INT-7.3).
 - tax-buckets.md TAX-8, report-cards.md RC-2.6 and RC-6 (with the added-interest line), snapshot.md SNAP-1 and SNAP-8, ynab-import-export.md OEX-2.1 and XL lines.

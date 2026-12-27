@@ -290,7 +290,7 @@ A bill's payment can be several lines, each to an envelope or an account: phone 
 - **A different total.** The remainder line takes the difference. If that would take it below 0, share the total over all lines in proportion to their usual amounts, rounded down, with leftover cents one each from the remainder line. Mark Paid shows the lines and every one can be changed. We write the amounts, so Actual's sign flip on a short remainder never reaches our rows.
 - **A loan group.** One line per loan, all shares by the usual amounts. Money above the total goes to the remainder line, which setup suggests as the highest rate, matching a federal servicer's default ([Edfinancial](https://edfinancial.studentaid.gov/how-payments-are-applied)). Money short of the total is shared in proportion, as above.
 - **Each loan's share** becomes its own interest line and principal line (LN-3), interest first. Actual's own posting writes one transfer per loan (XL16).
-- **Part payment** (LN-5) of a bill with lines shares the part in proportion, and the last part takes what each line is still short, so the parts add up to the usual lines to the cent.
+- **Part payment** (LN-5) of a bill with lines fills the lines in their listed order: each part pays what the first unfilled line is still short, then the next. No rounding is needed and the parts add up to the lines to the cent.
 
 | Case | Lines |
 |---|---|
@@ -299,7 +299,7 @@ A bill's payment can be several lines, each to an envelope or an account: phone 
 | Loans A 30000 (remainder) and B 20000, 60000 paid | 40000, 20000 |
 | Same, 40000 paid | 24000, 16000 |
 | Same, 50001 paid | 30001, 20000 |
-| Same, parts 25001 then 24999 | 15001 and 10000, then 14999 and 10000 |
+| Same, a part of 35000, then 15000 | 30000 and 5000, then 0 and 15000 |
 
 A total below the fixed lines of a bill with no loan is shared the same way.
 
