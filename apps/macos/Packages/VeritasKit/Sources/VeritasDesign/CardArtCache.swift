@@ -118,35 +118,41 @@ public final class CardArtCache: Sendable {
 		ready(key) ?? (key.isMini ? nil : ready(key.early))
 	}
 
-	/// Draws cards one at a time before their page is opened, so it opens with its art.
+	/// Draws cards one at a time, behind everything else, before their page is opened. Stops
+	/// when its task does, which a closed budget's is.
 	func drawEarly(_ arts: [CardArt], isDark: Bool) async {
 		for case .design(let id, let colorway) in arts {
 			guard !Task.isCancelled else { return }
-			_ = await picture(Key(design: id, colorway: colorway, isDark: isDark, width: Self.earlyWidth, scale: 1))
+			_ = await picture(Key(design: id, colorway: colorway, isDark: isDark, width: Self.earlyWidth, scale: 1), isEarly: true)
 		}
 	}
 
 	/// The picture, drawn first when it isn't there. `nil` when the caller stopped waiting.
-	public func picture(_ key: Key) async -> CGImage? {
+	public func picture(_ key: Key) async -> CGImage? { await picture(key, isEarly: false) }
+
+	private func picture(_ key: Key, isEarly: Bool) async -> CGImage? {
 		if let ready = ready(key) { return ready }
 		let id = UUID()
 		return await withTaskCancellationHandler {
 			await withCheckedContinuation { continuation in
-				wait(for: key, id: id, continuation)
+				wait(for: key, id: id, isEarly: isEarly, continuation)
 			}
 		} onCancel: {
 			stopWaiting(for: key, id: id)
 		}
 	}
 
-	private func wait(for key: Key, id: UUID, _ continuation: CheckedContinuation<CGImage?, Never>) {
+	private func wait(for key: Key, id: UUID, isEarly: Bool, _ continuation: CheckedContinuation<CGImage?, Never>) {
 		let answer: CGImage?? = drawings.withLock { drawings in
 			if Task.isCancelled { return .some(nil) }
 			if let ready = ready(key) { return ready }
 			if drawings[key] == nil {
 				let operation = BlockOperation { [weak self] in self?.draw(key) }
+				operation.qualityOfService = isEarly ? .utility : .userInitiated
 				drawings[key] = Drawing(operation: operation)
 				queue.addOperation(operation)
+			} else if !isEarly {
+				drawings[key]?.operation.qualityOfService = .userInitiated
 			}
 			drawings[key]?.waiting[id] = continuation
 			return nil

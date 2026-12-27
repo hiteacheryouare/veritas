@@ -78,6 +78,17 @@ struct CardArtTests {
 		#expect(cache.nearest(key(240)) === own && own.width == 480)
 	}
 
+	@Test func drawingEarlyStopsWhenItsBudgetCloses() async throws {
+		let cache = CardArtCache()
+		let ids = CardDesigns.all.map(\.id)
+		let early = Task { await cache.drawEarly(ids.map { .design(id: $0, colorway: 0) }, isDark: false) }
+		_ = await cache.picture(CardArtCache.Key(design: ids[0], colorway: 0, isDark: false, width: CardArtCache.earlyWidth, scale: 1))
+		early.cancel()
+		await early.value
+		let drawn = ids.filter { cache.ready(CardArtCache.Key(design: $0, colorway: 0, isDark: false, width: CardArtCache.earlyWidth, scale: 1)) != nil }
+		#expect(drawn.count < ids.count, "\(drawn.count) of \(ids.count) were drawn")
+	}
+
 	@Test func eachCardIsDrawnOnceHoweverManyAskForIt() async throws {
 		let cache = CardArtCache()
 		let key = CardArtCache.Key(design: "coffee", colorway: 0, isDark: false, width: 60, scale: 1)
