@@ -36,12 +36,7 @@ struct CardScreen: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
-				if let notice = card.notice, !workspace.dismissals.hides(noticeID, saying: notice.text) {
-					Notice(notice.warns ? .warning : .info, notice.text) {
-						Motion.perform(.leave) { workspace.dismissals.dismiss(noticeID, saying: notice.text, lasts: .untilItChanges) }
-					}
-					.accessibilityIdentifier("card.notice")
-				}
+				if !notices.isEmpty { NoticeStack(notices) }
 				if let shown = card.card {
 					CardHeader(model: card, art: CardArt(shown, in: workspace.cards), account: accounts.account(accountID), openEnvelope: workspace.openEnvelope)
 				}
@@ -74,7 +69,7 @@ struct CardScreen: View {
 		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
 		.cardForms($form, in: wallet)
-		.confirmsPuttingAway($putAway) { putAway($0) }
+		.confirmsPuttingAway($putAway, in: wallet, updateBalance: { form = .money($0, .updateBalance) }) { putAway($0) }
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) { await load() }
 		.onDisappear { if let id = card.card?.id { workspace.cardSecrets.hide(cardID: id) } }
@@ -83,6 +78,24 @@ struct CardScreen: View {
 	}
 
 	private var noticeID: String { "card.\(accountID)" }
+
+	private var notices: [NoticeItem] {
+		var items: [NoticeItem] = []
+		if let notice = card.notice, !workspace.dismissals.hides(noticeID, saying: notice.text) {
+			items.append(NoticeItem(id: "card.notice", kind: notice.warns ? .warning : .info, message: notice.text) {
+				Motion.perform(.leave) { workspace.dismissals.dismiss(noticeID, saying: notice.text, lasts: .untilItChanges) }
+			})
+		}
+		if let shown = card.card, workspace.cards.justUsedUp.contains(shown.id) {
+			items.append(NoticeItem(
+				id: "card.usedUp", kind: .success, message: WalletFormWords.usedAll,
+				action: wallet.isReadOnly ? nil : Notice.Action(WalletWords.putAway, identifier: "card.usedUp.putAway") { putAway = shown }
+			) {
+				Motion.perform(.leave) { workspace.cards.closeUsedUpNotice(shown.id) }
+			})
+		}
+		return items
+	}
 
 	@ViewBuilder private var tableState: some View {
 		if !register.hasLoaded {
@@ -126,12 +139,28 @@ struct CardScreen: View {
 				}
 				.sharedBackgroundVisibility(.hidden)
 				.visibilityPriority(.high)
+			} else {
+				let isTransit = shown.kind == .transit
+				ToolbarItem(placement: .primaryAction) {
+					Button(isTransit ? WalletWords.updateBalance : WalletWords.addMoney) { actions.money(shown, isTransit ? .updateBalance : .load) }
+						.disabled(wallet.isReadOnly)
+						.accessibilityIdentifier(isTransit ? "card.updateBalance.toolbar" : "card.addMoney.toolbar")
+				}
+				ToolbarItem(placement: .primaryAction) {
+					Button(isTransit ? WalletWords.reload : WalletWords.recordPurchase) { actions.money(shown, isTransit ? .load : .spend) }
+						.buttonStyle(.primary)
+						.disabled(wallet.isReadOnly)
+						.accessibilityIdentifier(isTransit ? "card.reload.primary" : "card.recordPurchase.primary")
+				}
+				.sharedBackgroundVisibility(.hidden)
+				.visibilityPriority(.high)
 			}
 		}
 	}
 
 	private var actions: WalletCardActions {
 		WalletCardActions(
+			money: { form = .money($0, $1) },
 			changeDesign: { form = .design($0) },
 			edit: { form = .edit($0) },
 			copy: { card, field in Task { await workspace.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
@@ -173,14 +202,24 @@ struct CardScreen: View {
 }
 
 extension View {
-	func confirmsPuttingAway(_ card: Binding<WalletCard?>, confirm: @escaping (WalletCard) -> Void) -> some View {
+	/// A card that still holds money, or is short, is sent to Update Balance first (GC-7.2).
+	func confirmsPuttingAway(_ card: Binding<WalletCard?>, in wallet: WalletModel, updateBalance: @escaping (WalletCard) -> Void, confirm: @escaping (WalletCard) -> Void) -> some View {
 		takeoverConfirm(
 			item: card,
 			title: { WalletWords.putAwayTitle($0.name, deletes: $0.isDeletedWhenPutAway) },
-			message: { WalletWords.putAwayMessage(deletes: $0.isDeletedWhenPutAway) }
+			message: { card in
+				if case .holdsMoney(let why) = wallet.puttingAway(card) { why } else { WalletWords.putAwayMessage(deletes: card.isDeletedWhenPutAway) }
+			},
+			choice: { card in wallet.erasedWhenPutAway(card).map { AnyView(EraseDetailsChoice(title: $0, wallet: wallet)) } }
 		) { card in
-			ConfirmButton(card.isDeletedWhenPutAway ? WalletWords.delete : WalletWords.putAwayConfirm) { confirm(card) }
-				.accessibilityIdentifier("card.putAway.confirm")
+			let isReady = wallet.puttingAway(card) == .ready
+			ConfirmButton(!isReady ? WalletWords.updateBalance : card.isDeletedWhenPutAway ? WalletWords.delete : WalletWords.putAwayConfirm) {
+				if isReady { confirm(card) } else { updateBalance(card) }
+			}
+			.accessibilityIdentifier(isReady ? "card.putAway.confirm" : "card.putAway.updateBalance")
+		}
+		.onChange(of: card.wrappedValue?.id) { _, opened in
+			if opened != nil { wallet.erasesDetails = false }
 		}
 	}
 
@@ -197,6 +236,18 @@ extension View {
 	}
 }
 
+/// Put Away's one choice, which starts off (GC-7.3).
+struct EraseDetailsChoice: View {
+	let title: String
+	@Bindable var wallet: WalletModel
+
+	var body: some View {
+		Toggle(title, isOn: $wallet.erasesDetails)
+			.toggleStyle(.checkbox).veritasToggle()
+			.accessibilityIdentifier("card.putAway.erase")
+	}
+}
+
 /// Shown only while there's something to lock.
 struct LockCardDetails: View {
 	let secrets: CardSecrets
@@ -210,9 +261,9 @@ struct LockCardDetails: View {
 }
 
 /// The card beside what's on it. In a narrow window the rows go under the figure.
-private struct CardHeader: View {
+struct CardHeader: View {
 	/// A 19-digit number stays on one line.
-	private static let privateRowsWidth: CGFloat = 360
+	static let privateRowsWidth: CGFloat = 360
 	private static let rowsWidth: CGFloat = 300
 	/// What the card and the figure need beside the rows.
 	private static let besideRows: CGFloat = 600

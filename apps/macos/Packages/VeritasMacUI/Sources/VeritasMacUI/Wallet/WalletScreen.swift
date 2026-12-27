@@ -68,7 +68,7 @@ struct WalletScreen: View {
 		}
 		.toolbar { toolbar }
 		.cardForms($form, in: wallet)
-		.confirmsPuttingAway($putAway) { putAway($0) }
+		.confirmsPuttingAway($putAway, in: wallet, updateBalance: { form = .money($0, .updateBalance) }) { putAway($0) }
 		.confirmsRemoving($removing, secrets: workspace.cardSecrets) { remove($0) }
 		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
@@ -145,6 +145,7 @@ struct WalletScreen: View {
 
 	private var actions: WalletCardActions {
 		WalletCardActions(
+			money: { form = .money($0, $1) },
 			addTransaction: { card in editing = card.account.map { TransactionEditorModel(workspace: workspace, accountID: $0.id) } },
 			moveMoney: { moving = wallet.moveMoney($0) },
 			changeDesign: { form = .design($0) },

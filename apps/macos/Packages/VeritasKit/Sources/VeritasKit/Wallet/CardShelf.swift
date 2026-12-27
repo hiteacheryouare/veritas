@@ -28,6 +28,8 @@ public final class CardShelf {
 	/// Why the cards couldn't be read, until a read works.
 	public private(set) var failure: LoadFailure?
 	public private(set) var pictures: [String: StoredCardPicture] = [:]
+	/// Gift cards the person just spent to 0, until they close the notice or the card has money again (GC-7.1).
+	public private(set) var justUsedUp: Set<String> = []
 
 	@ObservationIgnored private var generation = 0
 	@ObservationIgnored private var versions = 0
@@ -74,6 +76,7 @@ public final class CardShelf {
 			show(read)
 			failure = nil
 			if self.page != page { self.page = page }
+			justUsedUp.formIntersection(page.cards.filter(\.offerPutAway).map(\.id))
 		} catch FfiError.Cancelled {
 			return
 		} catch {
@@ -87,6 +90,31 @@ public final class CardShelf {
 		page = nil
 		failure = nil
 		pictures = [:]
+		justUsedUp = []
+	}
+
+	/// Cards with money on them now, for `noteUsedUp` once a command is saved.
+	var holdingMoney: Set<String> {
+		Set(cards.filter { $0.kind == .gift && $0.putAway == nil && !$0.offerPutAway }.map(\.id))
+	}
+
+	func noteUsedUp(from holding: Set<String>) {
+		justUsedUp.formUnion(cards.filter { $0.offerPutAway && holding.contains($0.id) }.map(\.id))
+	}
+
+	public func closeUsedUpNotice(_ id: String) {
+		justUsedUp.remove(id)
+	}
+
+	/// Only what someone does themselves: never an import, sync, undo, delete or a bill Veritas posted.
+	static func mayUseUp(_ command: Command) -> Bool {
+		if case .wallet(let command, _) = command {
+			switch command {
+			case .recordPurchase, .updateBalance: return true
+			default: return false
+			}
+		}
+		return Celebrations.mayReachGoal(after: command)
 	}
 
 	private func show(_ read: [String: Data]) {

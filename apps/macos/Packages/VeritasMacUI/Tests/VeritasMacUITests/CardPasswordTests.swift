@@ -57,6 +57,44 @@ struct CardPasswordTests {
 		}
 	}
 
+	/// Someone presses Show and then Copy without moving the pointer.
+	@Test(arguments: [16, 19, 30])
+	func showingANumberMovesNoButton(digits: Int) async throws {
+		try await withAllFeaturesBudget { workspace in
+			let secrets = workspace.cardSecrets
+			let form = CardFormModel(workspace: workspace, purpose: .add, kind: .gift) { _, _ in "coffee" }
+			await form.load()
+			form.name = "Corner Coffee"
+			form.number.text = String(repeating: "0", count: digits)
+			form.pin.text = "0000"
+			let saving = Task { await form.save() }
+			for _ in 0..<500 where secrets.dialog != .set { try await Task.sleep(for: .milliseconds(10)) }
+			await secrets.set(Self.password)
+			try #require(await saving.value != nil)
+			let card = try #require(workspace.cards.cards.first { $0.name == "Corner Coffee" })
+			let rows = VStack(spacing: 0) {
+				PrivateRow(title: "Number", field: .number, cardID: card.id, workspace: workspace)
+				PrivateRow(title: "PIN", field: .pin, cardID: card.id, workspace: workspace)
+				Spacer(minLength: 0)
+			}
+			.frame(width: CardHeader.privateRowsWidth)
+			.padding(.horizontal, Spacing.s4)
+			let size = CGSize(width: CardHeader.privateRowsWidth + Spacing.s4 * 2, height: 160)
+			let hidden = try copies(in: rows, size: size)
+			await secrets.show(.number, on: card.id)
+			let shown = try copies(in: rows, size: size)
+			try #require(hidden.count == 2 && shown.count == 2)
+			#expect(hidden[0] == shown[0], "the number's own Copy")
+			if digits <= 19 { #expect(hidden[1] == shown[1], "the PIN's Copy, for any card number there is") }
+		}
+	}
+
+	private func copies(in view: some View, size: CGSize) throws -> [CGRect] {
+		try DrawnText.runs(in: view, size: size).filter { $0.text.hasSuffix(WalletFormWords.copy) }.map { run in
+			CGRect(x: run.bounds.maxX.rounded(), y: run.bounds.midY.rounded(), width: 0, height: 0)
+		}
+	}
+
 	@Test(arguments: CardDetailsLock.workspace + [CardDetailsLock.screenLocked])
 	func leavingTheMacLocksTheCoreAndTakesTheDigitsAway(_ leaving: Notification.Name) async throws {
 		try await withAllFeaturesBudget { workspace in

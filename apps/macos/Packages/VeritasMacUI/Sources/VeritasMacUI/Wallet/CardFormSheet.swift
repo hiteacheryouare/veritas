@@ -11,7 +11,7 @@ struct CardFormSheet: View {
 	@State private var picking: DesignPicking?
 	@State private var accounts: AccountsModel
 	@State private var isAddingAccount = false
-	@State private var showsMore = false
+	@State private var showsMore: Bool
 	@State private var erasing: CardDetailField?
 	@FocusState private var isNameFocused: Bool
 	@FocusState private var focusedDetail: CardDetailField?
@@ -25,9 +25,9 @@ struct CardFormSheet: View {
 
 	private static let cardWidth: CGFloat = 240
 	private static let fieldWidth: CGFloat = 240
-	private static let amountWidth: CGFloat = 120
 
-	init(model: CardFormModel, renameAccount: ((String) -> Void)? = nil) {
+	init(model: CardFormModel, showsMore: Bool = false, renameAccount: ((String) -> Void)? = nil) {
+		_showsMore = State(initialValue: showsMore)
 		_model = State(initialValue: model)
 		_accounts = State(initialValue: AccountsModel(workspace: model.workspace))
 		self.renameAccount = renameAccount
@@ -60,7 +60,7 @@ struct CardFormSheet: View {
 			NewAccountSheet(model: accounts, kind: model.kind == .credit ? .creditCard : .checking)
 		}
 		.tracksUnsavedEdits([
-			model.kind, model.name, model.look, model.counting, model.balance.text, model.source, model.paidFromID, model.fee.text, model.envelope,
+			model.kind, model.name, model.look, model.counting, model.balance.text, model.source.kind, model.source.paidFromID, model.source.fee.text, model.envelope,
 			model.followsPurchases, model.number, model.pin, model.accountID, model.lastFour, model.nameOnCard, model.expiryKind, model.expires
 		] as [AnyHashable], isReady: model.isLoaded)
 		.takeoverConfirm(
@@ -104,7 +104,7 @@ struct CardFormSheet: View {
 				more
 			}
 			if let failure = model.failure { ProblemNote(text: failure.message) }
-			if let problem = model.problem, model.balance.problem == nil, model.fee.problem == nil {
+			if let problem = model.problem, model.balance.problem == nil, model.source.fee.problem == nil {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("cardForm.problem")
 				if model.offersRename, let renameAccount, case .makeCard(let id, _) = model.purpose {
@@ -159,29 +159,17 @@ struct CardFormSheet: View {
 			.frame(width: Self.fieldWidth)
 	}
 
-	private func amount(_ title: String, _ amount: AmountFieldModel, id: String) -> some View {
-		VStack(alignment: .leading, spacing: 0) {
-			LabeledRow(title) {
-				AmountTextField(field: amount, takesFocus: false) { _ in }
-					.frame(width: Self.amountWidth)
-					.accessibilityIdentifier(id)
-			}
-			if let problem = amount.problem {
-				ProblemNote(text: problem)
-					.padding(.horizontal, Spacing.s4)
-					.padding(.bottom, Spacing.s2)
-			}
-		}
-	}
-
 	private var storedValue: some View {
 		GroupedRows {
 			if !model.isMakingCard { nameRow }
 			if model.isNew, model.holdsMoney {
 				Divider()
-				amount(WalletFormWords.balance, model.balance, id: "cardForm.balance")
+				AmountRow(WalletFormWords.balance, field: model.balance, identifier: "cardForm.balance")
 				Divider()
-				source
+				CardSourceRows(
+					source: model.source, kinds: CardMoneySource.Kind.allCases, envelopes: model.envelopes, incomeEnvelopes: model.incomeEnvelopes,
+					accounts: model.payingAccounts, asksBudget: model.asksBudgetSource, cardEnvelope: model.cardEnvelopeName, identifier: "cardForm", suggestIncome: model.suggestIncome
+				)
 			}
 			if !model.isMakingCard { Divider() }
 			setAside
@@ -191,67 +179,6 @@ struct CardFormSheet: View {
 			detail(.pin, WalletWords.pin)
 			Divider()
 			expires
-		}
-	}
-
-	@ViewBuilder private var source: some View {
-		LabeledRow(WalletFormWords.whereItCameFrom) {
-			Picker(WalletFormWords.whereItCameFrom, selection: Binding(get: { model.source }, set: { source in
-				Motion.perform(.fast) { model.source = source }
-				model.suggestIncome()
-			})) {
-				ForEach(CardFormModel.Source.allCases, id: \.self) { Text($0.title).tag($0) }
-			}
-			.formPicker()
-			.accessibilityIdentifier("cardForm.source")
-		}
-		switch model.source {
-		case .alreadyHad:
-			EmptyView()
-		case .gift, .employer, .promotion:
-			Divider()
-			envelopeRow(WalletFormWords.incomeEnvelope, groups: model.incomeEnvelopes, selection: $model.incomeEnvelopeID, id: "cardForm.incomeEnvelope")
-		case .refund:
-			Divider()
-			envelopeRow(WalletFormWords.purchaseEnvelope, groups: model.envelopes, selection: $model.refundEnvelopeID, id: "cardForm.refundEnvelope")
-		case .rewards:
-			Divider()
-			LabeledRow(WalletFormWords.envelope) {
-				EnvelopeChoice(groups: model.envelopes, selection: $model.rewardsEnvelopeID, empty: model.cardEnvelopeName)
-					.accessibilityIdentifier("cardForm.rewardsEnvelope")
-			}
-		case .bought:
-			Divider()
-			LabeledRow(WalletFormWords.paidFrom) {
-				Picker(WalletFormWords.paidFrom, selection: $model.paidFromID) {
-					if model.paidFromID == nil { Text(CsvWords.chooseAccount).tag(String?.none) }
-					ForEach(model.payingAccounts) { account in
-						AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
-					}
-				}
-				.formPicker()
-				.accessibilityIdentifier("cardForm.paidFrom")
-			}
-			Divider()
-			amount(WalletFormWords.fee, model.fee, id: "cardForm.fee")
-			if model.hasFee {
-				Divider()
-				envelopeRow(WalletFormWords.feeEnvelope, groups: model.envelopes, selection: $model.feeEnvelopeID, id: "cardForm.feeEnvelope")
-			}
-			if model.asksBudgetSource {
-				Divider()
-				LabeledRow(WalletFormWords.budgetFrom) {
-					BudgetSourceChoice(groups: model.envelopes, selection: Binding(get: { model.budgetSource }, set: { model.chosenBudgetSource = $0 }))
-						.accessibilityIdentifier("cardForm.budgetFrom")
-				}
-			}
-		}
-	}
-
-	private func envelopeRow(_ title: String, groups: [EnvelopeGroup], selection: Binding<String?>, id: String) -> some View {
-		LabeledRow(title) {
-			EnvelopeChoice(groups: groups, selection: selection, empty: selection.wrappedValue == nil ? SplitWords.choosePlace : nil)
-				.accessibilityIdentifier(id)
 		}
 	}
 
@@ -378,10 +305,10 @@ struct CardFormSheet: View {
 	@ViewBuilder private var switching: some View {
 		if model.counting == .asYouRide || model.card?.envelopeId == nil {
 			GroupedRows {
-				if model.counting == .asYouRide { amount(WalletFormWords.switchToRiding, model.balance, id: "cardForm.says") }
+				if model.counting == .asYouRide { AmountRow(WalletFormWords.switchToRiding, field: model.balance, identifier: "cardForm.says") }
 				if model.card?.envelopeId == nil {
 					if model.counting == .asYouRide { Divider() }
-					envelopeRow(WalletFormWords.envelope, groups: model.envelopes, selection: $model.switchEnvelopeID, id: "cardForm.switchEnvelope")
+					EnvelopeRowPicker(WalletFormWords.envelope, groups: model.envelopes, selection: $model.switchEnvelopeID, identifier: "cardForm.switchEnvelope")
 				}
 			}
 		}
@@ -458,54 +385,6 @@ struct CardFormSheet: View {
 	}
 }
 
-/// One line under a row's control.
-struct RowCaption: View {
-	let text: String
-
-	init(_ text: String) {
-		self.text = text
-	}
-
-	var body: some View {
-		Text(text)
-			.font(.text(.caption))
-			.foregroundStyle(.textSecondary)
-			.fixedSize(horizontal: false, vertical: true)
-			.padding(.horizontal, Spacing.s4)
-			.padding(.bottom, Spacing.s2)
-	}
-}
-
-/// Envelopes to pick from. `empty` is what no choice says, and is gone when no choice isn't allowed.
-struct EnvelopeChoice: View {
-	let groups: [EnvelopeGroup]
-	@Binding var selection: String?
-	var empty: String?
-
-	var body: some View {
-		Picker(WalletFormWords.envelope, selection: $selection) {
-			if let empty { Text(empty).tag(String?.none) }
-			EnvelopeSections(groups: groups) { String?.some($0) }
-		}
-		.formPicker()
-	}
-}
-
-/// To Budget, or an envelope.
-struct BudgetSourceChoice: View {
-	let groups: [EnvelopeGroup]
-	@Binding var selection: BudgetPlace?
-
-	var body: some View {
-		Picker(WalletFormWords.budgetFrom, selection: $selection) {
-			if selection == nil { Text(SplitWords.choosePlace).tag(BudgetPlace?.none) }
-			Text(SplitWords.toBudget).tag(BudgetPlace?.some(BudgetPlace(categoryId: nil)))
-			EnvelopeSections(groups: groups) { BudgetPlace?.some(BudgetPlace(categoryId: $0)) }
-		}
-		.formPicker()
-	}
-}
-
 /// The envelope a card's budget is set aside in: none, one the budget has, or a Gift cards envelope made with the card.
 private struct CardEnvelopeChoice: View {
 	let model: CardFormModel
@@ -519,19 +398,6 @@ private struct CardEnvelopeChoice: View {
 			EnvelopeSections(groups: model.envelopes) { WalletEnvelope?.some(.existing(categoryId: $0)) }
 		}
 		.formPicker()
-	}
-}
-
-private struct EnvelopeSections<Tag: Hashable>: View {
-	let groups: [EnvelopeGroup]
-	let tag: (String) -> Tag
-
-	var body: some View {
-		ForEach(groups, id: \.id) { group in
-			Section(group.name) {
-				ForEach(group.envelopes.filter { !$0.hidden }, id: \.id) { Text($0.name).tag(tag($0.id)) }
-			}
-		}
 	}
 }
 

@@ -5,6 +5,7 @@ import VeritasKit
 
 /// What a card's menus can ask its page to do.
 struct WalletCardActions {
+	var money: (WalletCard, CardMoneyModel.Action) -> Void = { _, _ in }
 	var addTransaction: (WalletCard) -> Void = { _ in }
 	var moveMoney: (WalletCard) -> Void = { _ in }
 	var changeDesign: (WalletCard) -> Void = { _ in }
@@ -29,15 +30,26 @@ struct WalletCardMenu: View {
 			copyItems
 			editButton
 		} else {
-			if card.kind == .credit || card.kind == .debit {
+			switch card.kind {
+			case .gift:
+				money(WalletWords.recordPurchase, .spend, "card.recordPurchase")
+				money(WalletWords.addMoney, .load, "card.addMoney")
+				money(WalletWords.updateBalance, .updateBalance, "card.updateBalance")
+			case .transit:
+				money(WalletWords.reload, .load, "card.reload")
+				if card.account != nil {
+					money(WalletFormWords.recordRide, .spend, "card.recordRide")
+					money(WalletWords.updateBalance, .updateBalance, "card.updateBalance")
+				}
+			case .credit, .debit:
 				Button("Add Transaction…") { actions.addTransaction(card) }
 					.disabled(wallet.isReadOnly)
 					.accessibilityIdentifier("card.addTransaction")
 				Button("Move Money…") { actions.moveMoney(card) }
 					.disabled(wallet.isReadOnly)
 					.accessibilityIdentifier("card.moveMoney")
-				Divider()
 			}
+			Divider()
 			if hasDetails {
 				copyItems
 				Divider()
@@ -55,6 +67,12 @@ struct WalletCardMenu: View {
 				.accessibilityIdentifier("card.moveRight")
 			ending
 		}
+	}
+
+	private func money(_ title: String, _ action: CardMoneyModel.Action, _ identifier: String) -> some View {
+		Button(title) { actions.money(card, action) }
+			.disabled(wallet.isReadOnly)
+			.accessibilityIdentifier(identifier)
 	}
 
 	private var secrets: CardSecrets { wallet.workspace.cardSecrets }
@@ -81,7 +99,7 @@ struct WalletCardMenu: View {
 		if card.kind == .gift || (card.kind == .transit && card.account != nil) {
 			Divider()
 			Button(card.isDeletedWhenPutAway ? WalletWords.deleteCard : WalletWords.putAway) { actions.putAway(card) }
-				.disabled(wallet.isReadOnly || card.account?.balance != 0)
+				.disabled(wallet.isReadOnly)
 				.accessibilityIdentifier("card.putAway")
 		} else if card.canRemove {
 			Divider()

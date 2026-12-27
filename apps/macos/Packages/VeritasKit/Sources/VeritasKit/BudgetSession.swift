@@ -271,6 +271,12 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace?
 	/// The budget that would move with a card to another envelope (GC-2.8).
 	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> Int64
+	/// What a card command would write and move, refused as the save would be. Writes nothing.
+	func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview
+	/// How much of a purchase the card can't pay (GC-4.5).
+	func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64
+	/// The account that last put money on the card.
+	func cardLastPaidFrom(cardID: String) async throws -> String?
 	/// Every goal, closed ones included, in the core's order.
 	func goals(today: String) async throws -> GoalList
 	/// What closing a goal would move, this month and later (D66).
@@ -688,6 +694,9 @@ public extension BudgetSession {
 
 	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace? { nil }
 	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> Int64 { 0 }
+	func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview { throw CancellationError() }
+	func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64 { 0 }
+	func cardLastPaidFrom(cardID: String) async throws -> String? { nil }
 
 	/// Test sessions with no bills have nothing to count.
 	func billsOverview(today: String) async throws -> BillsOverview {

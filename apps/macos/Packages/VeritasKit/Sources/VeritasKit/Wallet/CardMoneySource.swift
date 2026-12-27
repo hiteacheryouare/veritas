@@ -1,0 +1,100 @@
+import Foundation
+import Observation
+import VeritasCore
+
+/// Where the money going on a card came from (GC-3), and what that answer needs beside it.
+@MainActor
+@Observable
+public final class CardMoneySource {
+	public enum Kind: CaseIterable, Hashable, Sendable {
+		case alreadyHad, gift, employer, promotion, bought, refund, rewards
+
+		/// Only a new card can hold money from before you kept track of it.
+		public static let forAnExistingCard = allCases.filter { $0 != .alreadyHad }
+
+		public var title: String {
+			switch self {
+			case .alreadyHad: WalletFormWords.alreadyHadIt
+			case .gift: WalletFormWords.gift
+			case .employer: WalletFormWords.employer
+			case .promotion: WalletFormWords.promotion
+			case .bought: WalletFormWords.bought
+			case .refund: WalletFormWords.refund
+			case .rewards: WalletFormWords.rewards
+			}
+		}
+
+		var isIncome: Bool { [.gift, .employer, .promotion].contains(self) }
+	}
+
+	/// `nil` until someone says.
+	public var kind: Kind?
+	public var incomeEnvelopeID: String?
+	public var paidFromID: String?
+	public let fee: AmountFieldModel
+	public var feeEnvelopeID: String?
+	public var refundEnvelopeID: String?
+	/// The card's own envelope while `nil`.
+	public var rewardsEnvelopeID: String?
+	/// Where the person said the budget comes from. The core picks while `nil`.
+	public var chosenBudget: BudgetPlace?
+	public internal(set) var suggestedBudget: BudgetPlace?
+
+	init(_ kind: Kind?, style: NumberStyle, reader: any AmountReader) {
+		self.kind = kind
+		fee = AmountFieldModel(amount: 0, style: style, reader: reader)
+	}
+
+	public var budget: BudgetPlace? { chosenBudget ?? suggestedBudget }
+	public var hasFee: Bool { !fee.isUntouched && !fee.text.trimmingCharacters(in: .whitespaces).isEmpty }
+
+	/// Whether everything the answer needs is there.
+	func isAnswered(asksBudget: Bool) -> Bool {
+		switch kind {
+		case nil: false
+		case .alreadyHad, .rewards: true
+		case .gift, .employer, .promotion: incomeEnvelopeID != nil
+		case .refund: refundEnvelopeID != nil
+		case .bought: paidFromID != nil && (!asksBudget || budget != nil) && (feeEnvelopeID != nil || !hasFee)
+		}
+	}
+
+	/// The only income envelope is the one, so nobody has to pick it.
+	func suggestIncome(from groups: [EnvelopeGroup]) {
+		let all = groups.flatMap(\.envelopes).filter { !$0.hidden }
+		if incomeEnvelopeID == nil, all.count == 1 { incomeEnvelopeID = all[0].id }
+	}
+
+	/// The answer as the core takes it, or `nil` when something is missing or the fee can't be read.
+	func answer(_ reading: AmountReading) async -> CardLoadSource? {
+		switch kind {
+		case nil: return nil
+		case .alreadyHad: return .alreadyHad
+		case .gift, .employer, .promotion: return incomeEnvelopeID.map { .income(categoryId: $0) }
+		case .refund: return refundEnvelopeID.map { .refund(categoryId: $0) }
+		case .rewards: return .rewards(categoryId: rewardsEnvelopeID)
+		case .bought:
+			guard let paidFromID else { return nil }
+			var paidFee: CardFee?
+			if hasFee {
+				guard let amount = await fee.read(reading) else { return nil }
+				if amount != 0 {
+					guard let feeEnvelopeID else { return nil }
+					paidFee = CardFee(amount: amount, categoryId: feeEnvelopeID)
+				}
+			}
+			return .bought(paidFrom: paidFromID, fee: paidFee, budgetFrom: chosenBudget)
+		}
+	}
+}
+
+/// Whether an amount is read as it's typed, or to be saved, which marks one that can't be read.
+enum AmountReading {
+	case typed, saved
+}
+
+extension AmountFieldModel {
+	func read(_ reading: AmountReading) async -> Int64? {
+		reading == .saved ? await commit() : await peek()
+	}
+}

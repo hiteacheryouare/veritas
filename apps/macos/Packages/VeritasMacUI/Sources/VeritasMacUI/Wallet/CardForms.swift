@@ -8,16 +8,24 @@ enum CardForm: Identifiable {
 	case add(CardKind)
 	case edit(WalletCard)
 	case design(WalletCard)
+	case money(WalletCard, CardMoneyModel.Action)
 
 	var id: String {
 		switch self {
 		case .add(let kind): "add.\(kind)"
 		case .edit(let card): "edit.\(card.id)"
 		case .design(let card): "design.\(card.id)"
+		case .money(let card, let action): "\(action).\(card.id)"
 		}
 	}
 
-	var size: TakeoverSize { if case .design = self { .large } else { .medium } }
+	var size: TakeoverSize {
+		switch self {
+		case .design: .large
+		case .add, .edit, .money(_, .spend): .medium
+		case .money: .small
+		}
+	}
 }
 
 extension View {
@@ -32,14 +40,16 @@ private struct CardForms: ViewModifier {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	func body(content: Content) -> some View {
-		content.takeover(item: $form, size: form?.size ?? .medium) { form in
-			switch form {
+		content.takeover(item: $form, size: form?.size ?? .medium) { shown in
+			switch shown {
 			case .add(let kind): CardFormSheet(workspace: wallet.workspace, kind: kind)
 			case .edit(let card): CardFormSheet(workspace: wallet.workspace, purpose: .edit(card))
 			case .design(let card):
 				CardDesignPicker(kind: card.kind, words: wallet.words(card).strip, look: wallet.look(of: card)) { look in
 					Task { if await wallet.changeDesign(of: card, to: look) { toasts?.offerUndo(WalletFormWords.saved(card.name), in: wallet.workspace) } }
 				}
+			case .money(let card, let action):
+				CardMoneySheet(model: CardMoneyModel(workspace: wallet.workspace, card: card, action: action)) { form = .money(card, .load) }
 			}
 		}
 	}

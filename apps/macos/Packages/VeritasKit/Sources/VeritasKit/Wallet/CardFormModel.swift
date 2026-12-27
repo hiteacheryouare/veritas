@@ -13,25 +13,6 @@ public final class CardFormModel: Identifiable {
 		case makeCard(accountID: String, name: String)
 	}
 
-	/// Where the money on a card came from (GC-3).
-	public enum Source: CaseIterable, Hashable, Sendable {
-		case alreadyHad, gift, employer, promotion, bought, refund, rewards
-
-		public var title: String {
-			switch self {
-			case .alreadyHad: WalletFormWords.alreadyHadIt
-			case .gift: WalletFormWords.gift
-			case .employer: WalletFormWords.employer
-			case .promotion: WalletFormWords.promotion
-			case .bought: WalletFormWords.bought
-			case .refund: WalletFormWords.refund
-			case .rewards: WalletFormWords.rewards
-			}
-		}
-
-		var isIncome: Bool { [.gift, .employer, .promotion].contains(self) }
-	}
-
 	/// TR-1: when a transit card's money counts as spent.
 	public enum Counting: CaseIterable, Hashable, Sendable {
 		case whenLoaded, asYouRide
@@ -127,17 +108,7 @@ public final class CardFormModel: Identifiable {
 	public var switchEnvelopeID: String?
 
 	public let balance: AmountFieldModel
-	public var source = Source.alreadyHad
-	public var incomeEnvelopeID: String?
-	public var paidFromID: String?
-	public let fee: AmountFieldModel
-	public var feeEnvelopeID: String?
-	public var refundEnvelopeID: String?
-	/// The card's own envelope while `nil`.
-	public var rewardsEnvelopeID: String?
-	/// Where the person said a bought card's budget comes from. The core picks while `nil`.
-	public var chosenBudgetSource: BudgetPlace?
-	public private(set) var suggestedBudgetSource: BudgetPlace?
+	public let source: CardMoneySource
 
 	/// `nil` until someone picks one, when several envelopes are named Gift cards.
 	public var envelope: WalletEnvelope?
@@ -200,7 +171,7 @@ public final class CardFormModel: Identifiable {
 		self.reader = reader
 		self.suggestDesign = suggestDesign
 		balance = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
-		fee = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
+		source = CardMoneySource(.alreadyHad, style: workspace.numberStyle, reader: reader)
 		let card: WalletCard? = if case .edit(let card) = purpose { card } else { nil }
 		let kind = card?.kind ?? kind
 		self.kind = kind
@@ -327,18 +298,14 @@ public final class CardFormModel: Identifiable {
 		}
 	}
 
-	public var hasFee: Bool { !fee.isUntouched && !fee.text.trimmingCharacters(in: .whitespaces).isEmpty }
-
 	/// The core won't put an account with a card number in its name in the Wallet.
 	public var offersRename: Bool { problem != nil && isMakingCard && name.count(where: \.isNumber) >= 8 }
 
-	public var asksBudgetSource: Bool { source == .bought && envelope != WalletEnvelope.none }
+	public var asksBudgetSource: Bool { source.kind == .bought && envelope != WalletEnvelope.none }
 	/// What the choice means. The way round money from before the budget is only for a card that starts keeping a balance.
 	public var countingHelp: String {
 		isSwitching && counting == .asYouRide ? "\(WalletFormWords.countTheMoneyHelp)\n\n\(WalletFormWords.switchToRidingOlderMoney)" : WalletFormWords.countTheMoneyHelp
 	}
-
-	public var budgetSource: BudgetPlace? { chosenBudgetSource ?? suggestedBudgetSource }
 
 	/// What a first choice does that the row's own name doesn't say.
 	public var envelopeCaption: String? {
@@ -358,13 +325,7 @@ public final class CardFormModel: Identifiable {
 		if !isSwitching, expires.isHalfChosen(expiryKind) { return false }
 		if isFace, accountID == nil { return false }
 		if isSwitching { return switchEnvelopeID != nil || switchAmount == 0 }
-		guard isNew, holdsMoney else { return true }
-		return switch source {
-		case .alreadyHad, .rewards: true
-		case .gift, .employer, .promotion: incomeEnvelopeID != nil
-		case .refund: refundEnvelopeID != nil
-		case .bought: paidFromID != nil && (!asksBudgetSource || budgetSource != nil) && (feeEnvelopeID != nil || !hasFee)
-		}
+		return !isNew || !holdsMoney || source.isAnswered(asksBudget: asksBudgetSource)
 	}
 
 	// MARK: Changing it
@@ -481,7 +442,7 @@ public final class CardFormModel: Identifiable {
 		envelopes = budget.groups.compactMap { $0.keeping { pickable.contains($0.id) } }
 		hiddenEnvelopeName = budget.groups.lazy.flatMap(\.envelopes).first { $0.id == self.card?.envelopeId }?.name
 		incomeEnvelopes = budget.groups.filter(\.isIncome)
-		if source.isIncome { suggestIncome() }
+		if source.kind?.isIncome == true { suggestIncome() }
 		isLoaded = true
 	}
 
@@ -501,11 +462,7 @@ public final class CardFormModel: Identifiable {
 		knownAccountIDs = knownAccountIDs ?? Set(open.map(\.id))
 	}
 
-	/// The only income envelope is the one, so nobody has to pick it.
-	public func suggestIncome() {
-		let all = incomeEnvelopes.flatMap(\.envelopes).filter { !$0.hidden }
-		if incomeEnvelopeID == nil, all.count == 1 { incomeEnvelopeID = all[0].id }
-	}
+	public func suggestIncome() { source.suggestIncome(from: incomeEnvelopes) }
 
 	private var envelopeID: String? {
 		guard let envelope else { return nil }
@@ -518,14 +475,14 @@ public final class CardFormModel: Identifiable {
 
 	/// What `refreshBudget` answers for, so the view asks again when one of them changes.
 	public struct BudgetKey: Hashable {
-		let source: Source
+		let source: CardMoneySource.Kind?
 		let envelope: WalletEnvelope?
 		let amount: String
 		let kind: CardKind
 		let counting: Counting
 	}
 
-	public var budgetKey: BudgetKey { BudgetKey(source: source, envelope: envelope, amount: balance.text, kind: kind, counting: counting) }
+	public var budgetKey: BudgetKey { BudgetKey(source: source.kind, envelope: envelope, amount: balance.text, kind: kind, counting: counting) }
 
 	public func refreshBudget() async {
 		let today = WorkspaceModel.today()
@@ -541,14 +498,14 @@ public final class CardFormModel: Identifiable {
 		}
 		let amount = typedBalance
 		guard isNew, holdsMoney, asksBudgetSource, amount > 0 else {
-			suggestedBudgetSource = nil
+			source.suggestedBudget = nil
 			return
 		}
 		let kind = kind
 		let key = budgetKey
 		let found = await workspace.report { try await $0.cardLoadSource(cardID: nil, kind: kind, envelopeID: envelopeID, amount: amount, date: today, today: today) }
 		guard key == budgetKey else { return }
-		suggestedBudgetSource = found ?? nil
+		source.suggestedBudget = found ?? nil
 	}
 
 	private func refreshEnvelopeChange(of card: WalletCard, to envelopeID: String?, today: String) async {
@@ -661,30 +618,13 @@ public final class CardFormModel: Identifiable {
 		}
 		var load: CardLoad?
 		if amount != 0 {
-			guard let source = await loadSource() else { return nil }
-			load = CardLoad(amount: amount, date: WorkspaceModel.today(), source: source, payee: nil, notes: nil)
+			guard let answer = await source.answer(.saved) else {
+				problem = source.fee.problem
+				return nil
+			}
+			load = CardLoad(amount: amount, date: WorkspaceModel.today(), source: answer, payee: nil, notes: nil)
 		}
 		return .storedValue(kind: kind, name: name, load: load, envelope: envelope ?? .none, followsPurchases: followsPurchases)
-	}
-
-	private func loadSource() async -> CardLoadSource? {
-		switch source {
-		case .alreadyHad: return .alreadyHad
-		case .gift, .employer, .promotion: return incomeEnvelopeID.map { .income(categoryId: $0) }
-		case .refund: return refundEnvelopeID.map { .refund(categoryId: $0) }
-		case .rewards: return .rewards(categoryId: rewardsEnvelopeID)
-		case .bought:
-			guard let paidFromID else { return nil }
-			var paidFee: CardFee?
-			if hasFee {
-				guard let amount = await fee.commit() else {
-					problem = fee.problem
-					return nil
-				}
-				if amount != 0, let feeEnvelopeID { paidFee = CardFee(amount: amount, categoryId: feeEnvelopeID) }
-			}
-			return .bought(paidFrom: paidFromID, fee: paidFee, budgetFrom: chosenBudgetSource)
-		}
 	}
 
 	private var print: CardPrint {
@@ -712,7 +652,7 @@ enum CardFormRefusal {
 	}
 }
 
-private extension EnvelopeGroup {
+extension EnvelopeGroup {
 	/// This group with only some of its envelopes, or `nil` when none are left.
 	func keeping(_ isKept: (EnvelopeRow) -> Bool) -> EnvelopeGroup? {
 		var group = self

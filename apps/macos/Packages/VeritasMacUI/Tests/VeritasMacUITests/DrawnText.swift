@@ -9,6 +9,11 @@ enum DrawnText {
 	/// Each run of text as drawn, in reading order. Runs on one baseline
 	/// that touch are joined, so "DIV_BY_ZERO" stays one string.
 	static func texts(in view: some View, size: CGSize) throws -> [String] {
+		try runs(in: view, size: size).map(\.text)
+	}
+
+	/// The same with where each is, from the bottom left.
+	static func runs(in view: some View, size: CGSize) throws -> [(text: String, bounds: CGRect)] {
 		let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height).environment(\.colorScheme, .light).environment(\.rendersOffscreen, true))
 		let data = NSMutableData()
 		renderer.render { size, draw in
@@ -36,6 +41,6 @@ enum DrawnText {
 			}
 		}
 		try #require(!texts.isEmpty, "the view drew text; views AppKit draws, such as a scroll view, render nothing here")
-		return texts.map(\.text)
+		return texts
 	}
 }

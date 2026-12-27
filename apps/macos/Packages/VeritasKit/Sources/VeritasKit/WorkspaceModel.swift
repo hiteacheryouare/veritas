@@ -1741,12 +1741,14 @@ public final class WorkspaceModel {
 		guard let session else { return false }
 		let document = overview?.document
 		let before = commits.value
+		let holding = CardShelf.mayUseUp(command) ? cards.holdingMoney : []
 		do {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
+			cards.noteUsedUp(from: holding)
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
@@ -1857,6 +1859,7 @@ public final class WorkspaceModel {
 		guard let session else { return false }
 		let document = overview?.document
 		let before = commits.value
+		let holding = CardShelf.mayUseUp(command) ? cards.holdingMoney : []
 		do {
 			#if DEBUG
 			if let failure = sampleWriteFailure {
@@ -1870,6 +1873,7 @@ public final class WorkspaceModel {
 			recorded(stepCount)
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
+			cards.noteUsedUp(from: holding)
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {

@@ -55,6 +55,31 @@ struct RealCoreCardSecretsTests {
 		}
 	}
 
+	/// GC-7.3: kept unless the person asks, and one undo brings the card and both back.
+	@Test func puttingACardAwayErasesItsNumberOnlyWhenAsked() async throws {
+		try await with { budget, secrets in
+			let wallet = WalletModel(workspace: budget.workspace)
+			let card = try await addCard(to: budget, secrets)
+			#expect(wallet.erasedWhenPutAway(card) == nil, "a card with no rows is deleted, and its number goes with it")
+			for (amount, seen) in [(500, 0), (0, 500)] as [(Int64, Int64)] {
+				try #require(await budget.workspace.perform(.wallet(
+					command: .updateBalance(cardId: card.id, rowId: UUID().uuidString.lowercased(), says: amount, seen: seen, categoryId: nil), today: Self.today
+				)), "\(String(describing: budget.workspace.alert))")
+			}
+			let used = try #require(budget.workspace.cards.card(card.id))
+			#expect(wallet.erasedWhenPutAway(used) == WalletFormWords.alsoErase(number: true, pin: true) && !wallet.erasesDetails)
+			#expect(await wallet.putAway(used))
+			#expect(secrets.has(.number, on: card.id) && secrets.has(.pin, on: card.id))
+			await budget.workspace.undo()
+
+			wallet.erasesDetails = true
+			#expect(await wallet.putAway(used))
+			#expect(budget.workspace.cards.card(card.id)?.putAway != nil && !secrets.has(.number, on: card.id) && !secrets.has(.pin, on: card.id))
+			await budget.workspace.undo()
+			#expect(budget.workspace.cards.card(card.id)?.putAway == nil && secrets.has(.number, on: card.id) && secrets.has(.pin, on: card.id))
+		}
+	}
+
 	@Test func closingThePasswordDialogKeepsWhatWasTypedAndSavesNothing() async throws {
 		try await with { budget, secrets in
 			let form = await form(budget)
@@ -113,6 +138,41 @@ struct RealCoreCardSecretsTests {
 			erase.pin.erase()
 			#expect(await erase.save() != nil, "erasing one doesn't either")
 			#expect(!secrets.has(.pin, on: card.id) && secrets.has(.number, on: card.id))
+		}
+	}
+
+	@Test func onlyEraseLosesASavedNumber() async throws {
+		try await with { budget, secrets in
+			let card = try await addCard(to: budget, secrets)
+			let blank = await form(budget, .edit(card))
+			blank.name = "Corner Coffee Roasters"
+			blank.number.replace()
+			blank.pin.replace()
+			blank.pin.text = "  "
+			try #require(await blank.save() != nil, "\(blank.problem ?? "")")
+			#expect(await secrets.read(.number, on: card.id) == Self.number, "Replace with nothing typed keeps the old one")
+			#expect(await secrets.read(.pin, on: card.id) == "4417")
+
+			let kept = await form(budget, .edit(try #require(budget.workspace.cards.card(card.id))))
+			let untouched = (kept.number, kept.pin)
+			kept.number.replace()
+			kept.number.text = "6006"
+			kept.pin.erase()
+			#expect(kept.number.showsField && !kept.pin.showsField, "one can be typed over, and the other is about to go")
+			kept.number.keep()
+			kept.pin.keep()
+			#expect((kept.number, kept.pin) == untouched, "the form has no edits left")
+			try #require(await kept.save() != nil)
+			#expect(await secrets.read(.number, on: card.id) == Self.number)
+			#expect(await secrets.read(.pin, on: card.id) == "4417")
+
+			let erased = await form(budget, .edit(try #require(budget.workspace.cards.card(card.id))))
+			erased.number.erase()
+			#expect(await secrets.read(.number, on: card.id) == Self.number, "nothing is erased before Save")
+			try #require(await erased.save() != nil)
+			#expect(!secrets.has(.number, on: card.id))
+			await budget.workspace.undo()
+			#expect(await secrets.read(.number, on: card.id) == Self.number, "Undo brings it back")
 		}
 	}
 

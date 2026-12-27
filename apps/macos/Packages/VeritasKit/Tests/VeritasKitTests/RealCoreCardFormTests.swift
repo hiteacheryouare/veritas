@@ -97,13 +97,13 @@ struct RealCoreCardFormTests {
 			let form = await form(budget)
 			form.name = "Harbor Market"
 			form.balance.type("50")
-			form.source = .bought
+			form.source.kind = .bought
 			#expect(!form.canSave, "nothing says which account paid")
-			form.paidFromID = AllFeatures.checking
-			form.chosenBudgetSource = BudgetPlace(categoryId: AllFeatures.groceries)
-			form.fee.type("4.95")
+			form.source.paidFromID = AllFeatures.checking
+			form.source.chosenBudget = BudgetPlace(categoryId: AllFeatures.groceries)
+			form.source.fee.type("4.95")
 			#expect(!form.canSave, "the fee has no envelope")
-			form.feeEnvelopeID = AllFeatures.diningOut
+			form.source.feeEnvelopeID = AllFeatures.diningOut
 			let groceries = try await available(AllFeatures.groceries, in: budget)
 			let dining = try await available(AllFeatures.diningOut, in: budget)
 			try #require(await form.save() != nil, "\(form.problem ?? "")")

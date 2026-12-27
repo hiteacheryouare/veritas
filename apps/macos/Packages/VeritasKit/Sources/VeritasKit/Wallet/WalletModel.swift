@@ -26,6 +26,8 @@ public final class WalletModel {
 	/// The card the arrow keys and the Card menu act on.
 	public var selection: String?
 	public var showsUsedUp = false
+	/// Put Away's checkbox, which starts off each time it's asked (GC-7.3).
+	public var erasesDetails = false
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 
@@ -159,7 +161,32 @@ public final class WalletModel {
 		return await perform(.changeDesign(cardId: card.id, look: look))
 	}
 
-	public func putAway(_ card: WalletCard) async -> Bool { await perform(.putAway(cardId: card.id)) }
+	public func putAway(_ card: WalletCard) async -> Bool {
+		guard erasesDetails, !card.isDeletedWhenPutAway else { return await perform(.putAway(cardId: card.id)) }
+		let edit = { (field: CardDetailField) in self.workspace.cardSecrets.has(field, on: card.id) ? CardDetailEdit.erase : .keep }
+		let (number, pin, today) = (edit(.number), edit(.pin), WorkspaceModel.today())
+		return await workspace.change { try await $0.perform(.putAway(cardId: card.id), number: number, pin: pin, today: today) } != nil
+	}
+
+	public enum PuttingAway: Equatable, Sendable {
+		case ready
+		/// Its money has to go somewhere first (GC-7.2).
+		case holdsMoney(String)
+	}
+
+	public func puttingAway(_ card: WalletCard) -> PuttingAway {
+		guard let balance = card.account?.balance, balance != 0 else { return .ready }
+		let amount = format.amount(Int64(clamping: balance.magnitude))
+		return .holdsMoney(balance > 0 ? WalletFormWords.putAwayLeft(card.name, amount: amount) : WalletFormWords.putAwayShort(card.name, amount: amount))
+	}
+
+	/// What the checkbox would erase, or `nil` when nothing is saved.
+	public func erasedWhenPutAway(_ card: WalletCard) -> String? {
+		let secrets = workspace.cardSecrets
+		let (number, pin) = (secrets.has(.number, on: card.id), secrets.has(.pin, on: card.id))
+		guard number || pin, !card.isDeletedWhenPutAway, puttingAway(card) == .ready else { return nil }
+		return WalletFormWords.alsoErase(number: number, pin: pin)
+	}
 	public func bringBack(_ card: WalletCard) async -> Bool { await perform(.bringBack(cardId: card.id)) }
 	public func remove(_ card: WalletCard) async -> Bool { await perform(.removeCard(cardId: card.id)) }
 

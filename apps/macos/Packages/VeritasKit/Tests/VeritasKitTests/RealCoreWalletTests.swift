@@ -193,6 +193,10 @@ struct RealCoreWalletTests {
 			#expect(wallet.usedUp.map(\.id).contains(id))
 			let away = try #require(budget.workspace.cards.card(id))
 			#expect(budget.workspace.cards.card(forAccount: try #require(away.account?.id))?.id == id, "its page still opens")
+			let page = Destination.account(id: try #require(away.account?.id))
+			budget.workspace.go(to: page)
+			await budget.workspace.refresh()
+			#expect(budget.workspace.destination == page, "a put-away card isn't in the sidebar, and its page stays open")
 			#expect(await wallet.bringBack(away))
 			#expect(!wallet.usedUp.map(\.id).contains(id))
 		}

@@ -44,10 +44,10 @@ public final class CardSecrets {
 	public private(set) var hasPassword = false
 	public private(set) var isUnlocked = false
 	/// What a saved number or PIN couldn't be read for.
-	public private(set) var damaged: Set<Key> = []
+	public internal(set) var damaged: Set<Key> = []
 	/// The password dialog over the page, or over the form that needs it.
 	public private(set) var dialog: Dialog?
-	public private(set) var problem: Problem?
+	public internal(set) var problem: Problem?
 	/// The key is being worked out.
 	public private(set) var isWorking = false
 	private var saved: Set<Key> = []

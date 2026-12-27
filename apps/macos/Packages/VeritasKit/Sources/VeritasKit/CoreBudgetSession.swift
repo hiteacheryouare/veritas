@@ -470,6 +470,21 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.cardEnvelopeChange(cardId: cardID, envelopeId: envelopeID, today: today) }
 	}
 
+	func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview {
+		let session = session
+		return try await gated { try session.cardPreview(command: command, today: today) }
+	}
+
+	func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64 {
+		let session = session
+		return try await gated { try session.cardShortfall(cardId: cardID, amount: amount, today: today) }
+	}
+
+	func cardLastPaidFrom(cardID: String) async throws -> String? {
+		let session = session
+		return try await gated { try session.cardLastPaidFrom(cardId: cardID) }
+	}
+
 	func setCardPassword(_ password: CardPassword) async throws -> Change {
 		let session = session
 		return try await gatedCancellable { try await session.setCardPassword(password: password.text, cancel: $0) }

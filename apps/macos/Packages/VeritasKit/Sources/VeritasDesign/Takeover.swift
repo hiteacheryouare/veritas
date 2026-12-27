@@ -216,6 +216,7 @@ public extension View {
 		item: Binding<Item?>,
 		title: @escaping (Item) -> String,
 		message: @escaping (Item) -> String? = { _ in nil },
+		choice: @escaping (Item) -> AnyView? = { _ in nil },
 		cancelTitle: String? = "Cancel",
 		cancelTakesReturn: Bool = false,
 		@ViewBuilder actions: @escaping (Item) -> Actions
@@ -223,7 +224,7 @@ public extension View {
 		let isPresented = Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
 		return modifier(TakeoverPresentation(isPresented: isPresented, size: .confirm, onDismiss: nil, snapshot: { item.wrappedValue }) { captured in
 			let value = item.wrappedValue ?? captured
-			TakeoverConfirm(title: title(value), message: message(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: nil) { actions(value) }
+			TakeoverConfirm(title: title(value), message: message(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: nil, choice: choice(value)) { actions(value) }
 		})
 	}
 }
@@ -638,6 +639,8 @@ struct TakeoverConfirm<Actions: View>: View {
 	let cancelTitle: String?
 	let cancelTakesReturn: Bool
 	let onCancel: (() -> Void)?
+	/// A choice that goes with the question, such as a checkbox, between the message and the buttons.
+	var choice: AnyView?
 	@ViewBuilder let actions: () -> Actions
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.takeoverMaxHeight) private var maxHeight
@@ -645,9 +648,10 @@ struct TakeoverConfirm<Actions: View>: View {
 	@State private var titleHeight: CGFloat = 0
 	@State private var messageHeight: CGFloat = 0
 	@State private var actionsHeight: CGFloat = 0
+	@State private var choiceHeight: CGFloat = 0
 
 	private var messageRoom: CGFloat {
-		max(maxHeight - titleHeight - actionsHeight - 2 * Spacing.s3 - 2 * Spacing.s5, 0)
+		max(maxHeight - titleHeight - choiceHeight - actionsHeight - (choice == nil ? 2 : 3) * Spacing.s3 - 2 * Spacing.s5, 0)
 	}
 
 	var body: some View {
@@ -670,6 +674,9 @@ struct TakeoverConfirm<Actions: View>: View {
 				} else {
 					messageText(message)
 				}
+			}
+			if let choice {
+				choice.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { choiceHeight = $0 }
 			}
 			HStack(spacing: Spacing.s3) {
 				Spacer(minLength: 0)

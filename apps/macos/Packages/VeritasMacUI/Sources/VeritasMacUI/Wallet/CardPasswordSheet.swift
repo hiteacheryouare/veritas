@@ -19,12 +19,13 @@ struct CardPasswordSheet: View {
 
 	private static let fieldWidth: CGFloat = 220
 
-	init(secrets: CardSecrets, dialog: CardSecrets.Dialog, current: String = "", new: String = "", again: String = "") {
+	init(secrets: CardSecrets, dialog: CardSecrets.Dialog, current: String = "", new: String = "", again: String = "", mismatch: String? = nil) {
 		self.secrets = secrets
 		self.dialog = dialog
 		_current = State(initialValue: current)
 		_new = State(initialValue: new)
 		_again = State(initialValue: again)
+		_mismatch = State(initialValue: mismatch)
 	}
 
 	var body: some View {

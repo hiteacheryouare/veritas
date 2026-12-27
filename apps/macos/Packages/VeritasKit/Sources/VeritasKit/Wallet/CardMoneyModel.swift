@@ -1,0 +1,324 @@
+import Foundation
+import Observation
+import VeritasCore
+
+/// What saving would write and move, in one sentence made from one of the core's answers.
+public struct CardSentence: Equatable, Sendable {
+	public var text: String?
+	/// To Budget ends below 0 because of it (GC-2.2).
+	public var warning: String?
+	/// Why the save would be refused.
+	public var refusal: String?
+}
+
+/// A card's money dialogs (design/layouts.md §22): a purchase or a ride, money put on it, and
+/// a balance that's wrong. The core plans what each would do, and this puts it into words.
+@MainActor
+@Observable
+public final class CardMoneyModel: Identifiable {
+	public enum Action: Hashable, Sendable {
+		case spend, load, updateBalance
+	}
+
+	/// Everything the sentence depends on, so the view asks again when one of them changes.
+	public struct PreviewKey: Hashable {
+		let amount: String
+		let date: Date
+		let categoryID: String?
+		let payee: String
+		let notes: String
+		let rest: String?
+		let source: [AnyHashable?]
+		let change: Int
+	}
+
+	public let id = UUID()
+	public let card: WalletCard
+	public let action: Action
+	public let amount: AmountFieldModel
+	public var date = AppClock.shared.now
+	public var categoryID: String?
+	public var notes = ""
+	public let payee = PayeeEntry()
+	public let source: CardMoneySource
+	/// The account that pays what the card can't.
+	public var restAccountID: String?
+	public private(set) var shortBy: Int64 = 0
+	/// What the card says less what Veritas has, once the amount can be read.
+	public private(set) var difference: Int64?
+	public private(set) var envelopes: [EnvelopeGroup] = []
+	public private(set) var incomeEnvelopes: [EnvelopeGroup] = []
+	public private(set) var payingAccounts: [AccountDetail] = []
+	public private(set) var sentence: CardSentence?
+	public private(set) var problem: String?
+	public private(set) var failure: LoadFailure?
+	public private(set) var isSaving = false
+	public private(set) var isLoaded = false
+
+	@ObservationIgnored public let workspace: WorkspaceModel
+	/// The `#tag` list under the notes field.
+	public let tags: TagCompletionModel
+	@ObservationIgnored private let reader: any AmountReader
+	@ObservationIgnored private let pause: Duration
+	/// One id for the row however many times it's saved, so the core refuses to write it twice.
+	@ObservationIgnored private let rowID = UUID().uuidString.lowercased()
+	@ObservationIgnored private let restID = UUID().uuidString.lowercased()
+	@ObservationIgnored private var names: [String: String] = [:]
+	@ObservationIgnored private var generation = 0
+	@ObservationIgnored private var isSaved = false
+
+	/// `pause` is how long the typing stops before the core is asked.
+	public init(workspace: WorkspaceModel, card: WalletCard, action: Action, reader: any AmountReader = CoreAmountReader(), pause: Duration = .milliseconds(250)) {
+		self.workspace = workspace
+		self.card = card
+		self.action = action
+		self.reader = reader
+		self.pause = pause
+		tags = TagCompletionModel(workspace: workspace)
+		source = CardMoneySource(card.kind == .transit ? .bought : nil, style: workspace.numberStyle, reader: reader)
+		let held = card.account?.balance ?? 0
+		amount = AmountFieldModel(amount: action == .updateBalance ? max(held, 0) : 0, style: workspace.numberStyle, reader: reader)
+		let usual = card.envelopeWorks ? card.envelopeId : nil
+		if action == .spend ? card.kind == .transit : action == .load && card.account == nil { categoryID = usual }
+	}
+
+	// MARK: What the dialog shows
+
+	public var format: MoneyFormat { workspace.format }
+	/// A transit card that counts as spent when it's loaded, so it has no balance.
+	public var isCounted: Bool { card.account == nil }
+	/// What Veritas has on the card now, so a change made elsewhere shows before it's saved over.
+	public var balance: Int64 { (workspace.cards.card(card.id) ?? card).account?.balance ?? 0 }
+
+	public var title: String {
+		switch action {
+		case .spend: card.kind == .transit ? WalletFormWords.recordRideTitle : WalletFormWords.recordPurchaseTitle
+		case .load: card.kind == .transit ? WalletFormWords.reloadTitle : WalletFormWords.addMoneyTitle
+		case .updateBalance: WalletFormWords.updateBalanceTitle
+		}
+	}
+
+	public var asksBudgetSource: Bool { source.kind == .bought && card.envelopeId != nil && card.envelopeWorks }
+	/// GC-4.6: the difference is filed in the card's envelope, or in one the person picks when it has none.
+	public var asksEnvelope: Bool { card.envelopeId == nil || !card.envelopeWorks }
+	/// GC-4.5: another account can pay the rest only when the card pays some of it.
+	public private(set) var offersRest = false
+	public var shortText: String? { shortBy > 0 ? WalletFormWords.short(format.amount(shortBy)) : nil }
+	/// TR-3.3: more on the card than Veritas has is often money that was loaded onto it.
+	public var mayBeALoad: Bool { (difference ?? 0) > 0 }
+
+	public func envelopeName(_ id: String) -> String { names[id] ?? WalletWords.goneEnvelope }
+	/// The card's own envelope, for a choice that means the same one.
+	public var cardEnvelopeName: String { card.envelopeId.map(envelopeName) ?? WalletFormWords.none }
+
+	public var canSave: Bool {
+		guard workspace.readOnly == nil, !isSaving, isLoaded else { return false }
+		return switch action {
+		case .spend: true
+		case .load: isCounted ? source.paidFromID != nil && categoryID != nil : source.isAnswered(asksBudget: asksBudgetSource)
+		case .updateBalance: difference != 0 && (!asksEnvelope || categoryID != nil)
+		}
+	}
+
+	public var previewKey: PreviewKey {
+		PreviewKey(
+			amount: amount.text, date: date, categoryID: categoryID, payee: payee.text, notes: notes, rest: restAccountID,
+			source: [source.kind, source.incomeEnvelopeID, source.paidFromID, source.fee.text, source.feeEnvelopeID, source.refundEnvelopeID, source.rewardsEnvelopeID, source.chosenBudget],
+			change: workspace.changeCount
+		)
+	}
+
+	// MARK: Reading
+
+	public func load() async {
+		let id = card.id
+		let read = await workspace.attempt { session in
+			(try await session.cardChoices(), try await session.accounts(), try await session.cardLastPaidFrom(cardID: id))
+		}
+		switch read {
+		case .success(let (choices, list, last)):
+			failure = nil
+			payingAccounts = list.accounts.filter { !$0.closed && !$0.offBudget && $0.id != card.account?.id }
+			if source.paidFromID == nil, payingAccounts.contains(where: { $0.id == last }) { source.paidFromID = last }
+			let pickable = Set(choices.envelopeIds)
+			guard let month = Month(date: WorkspaceModel.today()), let budget = await workspace.budgetMonth(month) else { return }
+			names = Dictionary(budget.groups.flatMap(\.envelopes).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+			envelopes = budget.groups.compactMap { $0.keeping { pickable.contains($0.id) } }
+			incomeEnvelopes = budget.groups.filter(\.isIncome)
+		case .failure(let error): failure = LoadFailure(error, loading: .options, after: failure)
+		case nil: return
+		}
+		if action == .spend { await payee.load(from: workspace) }
+		isLoaded = failure == nil
+		await refreshPreview()
+	}
+
+	public func suggestIncome() { source.suggestIncome(from: incomeEnvelopes) }
+
+	/// D38: a payee brings the envelope and amount it had last, only where nothing was picked or typed yet.
+	public func choose(_ chosen: PayeeDetail) async {
+		payee.choose(chosen)
+		let id = chosen.id
+		guard let memory = await workspace.report({ try await $0.payeeMemory(id) }) ?? nil, payee.chosen?.id == id else { return }
+		if categoryID == nil, let last = memory.categoryId, envelopes.contains(where: { $0.envelopes.contains { $0.id == last } }) { categoryID = last }
+		if amount.isUntouched, memory.amount < 0 { amount.type(reader.editText(-memory.amount, style: workspace.numberStyle)) }
+	}
+
+	/// Asks the core once the typing stops. A newer question always wins, however late the older answer is.
+	public func refreshPreview() async {
+		guard isLoaded, !isSaving, !isSaved else { return }
+		generation += 1
+		let generation = generation
+		problem = nil
+		if action == .updateBalance {
+			let says = await amount.peek()
+			guard generation == self.generation else { return }
+			difference = says.map { $0 - balance }
+			if difference == 0 {
+				sentence = CardSentence(text: WalletFormWords.balanceMatches)
+				return
+			}
+		}
+		if (try? await Task.sleep(for: pause)) == nil { return }
+		guard generation == self.generation else { return }
+		await refreshParts(generation)
+		guard generation == self.generation else { return }
+		let command = await command(.typed)
+		guard generation == self.generation else { return }
+		guard let command else {
+			sentence = nil
+			return
+		}
+		let today = WorkspaceModel.today()
+		let answer = await workspace.attempt { try await $0.cardPreview(command, today: today) }
+		guard generation == self.generation, !isSaving, !isSaved else { return }
+		switch answer {
+		case .success(let preview): sentence = CardSentence(text: text(for: command, preview), warning: warning(preview))
+		case .failure(let error):
+			if case .inline(let message) = ErrorPresentation(error) { sentence = CardSentence(refusal: message) } else { sentence = nil }
+		case nil: sentence = nil
+		}
+	}
+
+	/// How much the card is short, or where a load's budget would come from.
+	private func refreshParts(_ generation: Int) async {
+		let typed = max(await amount.peek() ?? 0, 0)
+		let id = card.id
+		let today = WorkspaceModel.today()
+		switch action {
+		case .spend:
+			let short = typed == 0 ? 0 : await workspace.report { try await $0.cardShortfall(cardID: id, amount: typed, today: today) } ?? 0
+			guard generation == self.generation else { return }
+			shortBy = short
+			offersRest = Self.canSplit(typed, short: short)
+		case .load:
+			guard asksBudgetSource, typed > 0 else {
+				source.suggestedBudget = nil
+				return
+			}
+			let (kind, envelopeID, date) = (card.kind, card.envelopeId, CivilDate.text(date))
+			let found = await workspace.report { try await $0.cardLoadSource(cardID: id, kind: kind, envelopeID: envelopeID, amount: typed, date: date, today: today) }
+			guard generation == self.generation else { return }
+			source.suggestedBudget = found ?? nil
+		case .updateBalance: break
+		}
+	}
+
+	private static func canSplit(_ amount: Int64, short: Int64) -> Bool { short > 0 && short < amount }
+
+	// MARK: In words
+
+	private func text(for command: WalletCommand, _ preview: CardPreview) -> String? {
+		let moved = preview.effects.setAsides.filter { $0.moved.amount != 0 }.map { effect in
+			(amount: format.amount(effect.moved.amount), from: place(effect.moved.from), to: place(effect.moved.to))
+		}
+		let month = later(preview.month)
+		let filed = { (row: String) in preview.filed.first { $0.transactionId == row }.map { self.envelopeName($0.categoryId) } }
+		switch command {
+		case .recordPurchase(_, let purchase), .recordRide(_, let purchase):
+			let envelope = filed(purchase.id)
+			guard let rest = purchase.rest else {
+				return WalletFormWords.purchaseSummary(format.amount(purchase.amount), envelope: envelope, moved: moved, month: month)
+			}
+			return WalletFormWords.splitPurchaseSummary(
+				onCard: format.amount(purchase.amount - rest.amount), card: card.name, rest: format.amount(rest.amount), account: accountName(rest.accountId),
+				envelope: envelope, moved: moved, month: month
+			)
+		case .addMoney(_, _, let load):
+			guard case .bought(let account, let fee, _) = load.source else {
+				return WalletFormWords.loadSummary(format.amount(load.amount), card: card.name, moved: moved, month: month)
+			}
+			return WalletFormWords.boughtSummary(
+				format.amount(load.amount), from: accountName(account), card: card.name,
+				fee: fee.map { (format.amount($0.amount), envelopeName($0.categoryId)) }, moved: moved, month: month
+			)
+		case .reload(_, let reload):
+			return filed(reload.id).map { WalletFormWords.countedReloadSummary(format.amount(reload.amount), from: accountName(reload.paidFrom), envelope: $0) }
+		case .updateBalance(_, let row, let says, let seen, _):
+			let amount = format.amount(Int64(clamping: (says - seen).magnitude))
+			return filed(row).map { says < seen ? WalletFormWords.balanceDown(amount, envelope: $0, moved: moved) : WalletFormWords.balanceUp(amount, envelope: $0, moved: moved) }
+		default: return nil
+		}
+	}
+
+	private func warning(_ preview: CardPreview) -> String? {
+		preview.toBudgetShort.map { WalletFormWords.toBudgetBelowZero(format.amount(-$0.toBudget), month: later($0.month)) }
+	}
+
+	/// The month's name when it isn't this one.
+	private func later(_ month: Month) -> String? {
+		month == Month(date: WorkspaceModel.today()) ? nil : BudgetMonthsWords.monthName(month)
+	}
+
+	private func place(_ place: BudgetPlace) -> String { place.categoryId.map(envelopeName) ?? SplitWords.toBudget }
+	private func accountName(_ id: String) -> String { payingAccounts.first { $0.id == id }?.name ?? "" }
+
+	// MARK: Saving
+
+	/// Whether it was written. A second press while it's saving writes nothing.
+	public func save() async -> Bool {
+		guard canSave, !isSaved else { return false }
+		isSaving = true
+		defer { isSaving = false }
+		problem = nil
+		guard let command = await command(.saved) else {
+			problem = amount.problem ?? source.fee.problem ?? (action == .updateBalance ? nil : WalletFormWords.amountNeeded)
+			return false
+		}
+		isSaved = await workspace.perform(.wallet(command: command, today: WorkspaceModel.today()), inline: { problem = $0 })
+		return isSaved
+	}
+
+	/// What the dialog says as the core takes it. `nil` while an amount is missing or can't be read.
+	private func command(_ reading: AmountReading) async -> WalletCommand? {
+		guard let amount = await amount.read(reading) else { return nil }
+		let day = CivilDate.text(date)
+		if action == .updateBalance {
+			let seen = balance
+			guard amount != seen, !asksEnvelope || categoryID != nil else { return nil }
+			return .updateBalance(cardId: card.id, rowId: rowID, says: amount, seen: seen, categoryId: asksEnvelope ? categoryID : nil)
+		}
+		guard amount != 0 else { return nil }
+		if action == .spend {
+			let typed = notes.trimmingCharacters(in: .whitespaces)
+			let purchase = CardPurchase(
+				id: rowID, amount: amount, date: day, payee: payee.payee, categoryId: categoryID, notes: typed.isEmpty ? nil : typed, rest: await rest(of: amount)
+			)
+			return card.kind == .transit ? .recordRide(cardId: card.id, purchase: purchase) : .recordPurchase(cardId: card.id, purchase: purchase)
+		}
+		if isCounted {
+			guard let paidFrom = source.paidFromID, let categoryID else { return nil }
+			return .reload(cardId: card.id, reload: CardReload(id: rowID, amount: amount, date: day, paidFrom: paidFrom, categoryId: categoryID, payee: nil, notes: nil))
+		}
+		guard let answer = await source.answer(reading) else { return nil }
+		return .addMoney(cardId: card.id, rowId: rowID, load: CardLoad(amount: amount, date: day, source: answer, payee: nil, notes: nil))
+	}
+
+	private func rest(of amount: Int64) async -> PaidAnotherWay? {
+		guard let restAccountID else { return nil }
+		let id = card.id
+		let today = WorkspaceModel.today()
+		guard let short = await workspace.report({ try await $0.cardShortfall(cardID: id, amount: amount, today: today) }), Self.canSplit(amount, short: short) else { return nil }
+		return PaidAnotherWay(id: restID, accountId: restAccountID, amount: short)
+	}
+}

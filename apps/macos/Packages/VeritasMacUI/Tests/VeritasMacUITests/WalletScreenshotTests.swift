@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 import VeritasCore
 @testable import VeritasDesign
-import VeritasKit
+@testable import VeritasKit
 @testable import VeritasMacUI
 
 /// The Wallet and a card's own page in the whole window, light and dark, at the smallest window and
@@ -108,12 +108,13 @@ struct WalletScreenshotTests {
 			try drawForm(gift, named: "form-gift-empty")
 			gift.name = "Corner Coffee"
 			gift.balance.type("24.50")
-			gift.source = .bought
-			gift.paidFromID = Self.checking
-			gift.fee.type("3.95")
+			gift.source.kind = .bought
+			gift.source.paidFromID = Self.checking
+			gift.source.fee.type("3.95")
 			gift.expiryKind = .month
 			await gift.refreshBudget()
 			try drawForm(gift, named: "form-gift-bought")
+			try drawForm(gift, showsMore: true, named: "form-gift-more-options")
 
 			let credit = form(kind: .credit, in: workspace)
 			await credit.load()
@@ -123,6 +124,11 @@ struct WalletScreenshotTests {
 			credit.typeLastFour("0000 1111 2222 3333")
 			credit.name = Self.long
 			try drawForm(credit, named: "form-credit-refused-paste")
+
+			let debit = form(kind: .debit, in: workspace)
+			await debit.load()
+			debit.choose(account: try #require(debit.accounts.first { $0.refusal == nil }))
+			try drawForm(debit, named: "form-debit")
 
 			let transit = form(kind: .transit, in: workspace)
 			transit.name = "Metro Card"
@@ -154,6 +160,98 @@ struct WalletScreenshotTests {
 		}
 	}
 
+	/// Each money dialog, as someone would leave it before Save, and what the page says once a card is used up.
+	@Test func theMoneyDialogs() async throws {
+		try await withBudget { workspace in
+			let coffee = try await addGiftCard("Corner Coffee", design: "coffee", holding: 500, in: workspace)
+			let long = try await addGiftCard(Self.long, design: "aurora", holding: 5_000, in: workspace)
+			let metro = try await add(.storedValue(kind: .transit, name: "Metro Card", load: load(2_360), envelope: .existing(categoryId: Self.diningOut), followsPurchases: true), design: "crossing", in: workspace)
+			let ferry = try await add(.counted(name: "Ferry Pass", envelope: .existing(categoryId: Self.diningOut)), design: "harbor", in: workspace)
+			let loose = try await add(.storedValue(kind: .gift, name: "Harbor Books", load: load(7_500), envelope: .none, followsPurchases: false), design: "books", in: workspace)
+
+			try drawMoney(try await money(.spend, on: coffee, in: workspace), named: "money-purchase-empty")
+			let purchase = try await money(.spend, on: long, in: workspace)
+			purchase.payee.type("Corner Coffee")
+			purchase.amount.type("6.10")
+			purchase.categoryID = Self.diningOut
+			try await drawAsked(purchase, named: "money-purchase")
+			let short = try await money(.spend, on: coffee, in: workspace)
+			short.payee.type("Corner Coffee")
+			short.amount.type("10.60")
+			short.categoryID = Self.diningOut
+			try await drawAsked(short, named: "money-purchase-short")
+			short.restAccountID = Self.checking
+			try await drawAsked(short, named: "money-purchase-split")
+			short.amount.type("-4")
+			try await drawAsked(short, named: "money-purchase-refused")
+			let ride = try await money(.spend, on: metro, in: workspace)
+			ride.amount.type("2.75")
+			try await drawAsked(ride, named: "money-ride")
+
+			try drawMoney(try await money(.load, on: coffee, in: workspace), named: "money-add-empty")
+			let bought = try await money(.load, on: coffee, in: workspace)
+			bought.amount.type("250000")
+			bought.source.kind = .bought
+			bought.source.paidFromID = Self.checking
+			bought.source.fee.type("3.95")
+			bought.source.feeEnvelopeID = Self.diningOut
+			bought.source.chosenBudget = BudgetPlace(categoryId: nil)
+			try await drawAsked(bought, named: "money-add-bought-below-zero")
+			let reload = try await money(.load, on: metro, in: workspace)
+			reload.amount.type("20")
+			reload.source.paidFromID = Self.checking
+			try await drawAsked(reload, named: "money-reload")
+			let counted = try await money(.load, on: ferry, in: workspace)
+			counted.amount.type("20")
+			counted.source.paidFromID = Self.checking
+			try await drawAsked(counted, named: "money-reload-counted")
+
+			let update = try await money(.updateBalance, on: long, in: workspace)
+			try drawMoney(update, named: "money-update-matches")
+			update.amount.type("43.90")
+			try await drawAsked(update, named: "money-update")
+			update.amount.type("60")
+			try await drawAsked(update, named: "money-update-more")
+			let asks = try await money(.updateBalance, on: loose, in: workspace)
+			asks.amount.type("70")
+			try await drawAsked(asks, named: "money-update-asks")
+
+			let left = WalletFormWords.putAwayLeft("Corner Coffee", amount: "5.00")
+			try draw(TakeoverConfirm(title: WalletWords.putAwayTitle("Corner Coffee", deletes: false), message: left, cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil) {
+				ConfirmButton(WalletWords.updateBalance)
+			}, width: Size.dialogConfirm, named: "put-away-holds-money")
+			let wallet = WalletModel(workspace: workspace)
+			let choice = AnyView(EraseDetailsChoice(title: WalletFormWords.alsoErase(number: true, pin: true), wallet: wallet))
+			try draw(TakeoverConfirm(
+				title: WalletWords.putAwayTitle("Corner Coffee", deletes: false), message: WalletWords.putAwayMessage(deletes: false), cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil,
+				choice: choice
+			) {
+				ConfirmButton(WalletWords.putAwayConfirm)
+			}, width: Size.dialogConfirm, named: "put-away-erase")
+
+			let last = try await money(.spend, on: coffee, in: workspace)
+			last.amount.type("5")
+			try #require(await last.save(), "\(last.problem ?? "")")
+			let account = try #require(workspace.cards.card(coffee)?.account?.id)
+			try await shoot(.account(id: account), named: "card-just-used-up", in: workspace)
+		}
+	}
+
+	private func money(_ action: CardMoneyModel.Action, on card: String, in workspace: WorkspaceModel) async throws -> CardMoneyModel {
+		let model = CardMoneyModel(workspace: workspace, card: try #require(workspace.cards.card(card)), action: action, pause: .zero)
+		await model.load()
+		return model
+	}
+
+	private func drawAsked(_ model: CardMoneyModel, named name: String) async throws {
+		await model.refreshPreview()
+		try drawMoney(model, named: name)
+	}
+
+	private func drawMoney(_ model: CardMoneyModel, named name: String) throws {
+		try draw(CardMoneySheet(model: model), width: model.action == .spend ? Size.dialogMedium : Size.dialogSmall, named: name)
+	}
+
 	/// The number and PIN rows, and each password dialog. The numbers are zeros, so no picture holds one that could be real.
 	@Test func numbersPINsAndThePassword() async throws {
 		try await withBudget { workspace in
@@ -172,6 +270,7 @@ struct WalletScreenshotTests {
 			try draw(CardPasswordSheet(secrets: secrets, dialog: .set), named: "password-set")
 			await secrets.set("short")
 			try draw(CardPasswordSheet(secrets: secrets, dialog: .set, new: "short", again: "short"), named: "password-set-too-short")
+			try draw(CardPasswordSheet(secrets: secrets, dialog: .set, new: Self.password, again: "paper lantern owl", mismatch: WalletFormWords.noMatch), named: "password-set-no-match")
 			await secrets.set(Self.password)
 			_ = try #require(await saving.value, "\(adding.problem ?? "")")
 
@@ -190,6 +289,20 @@ struct WalletScreenshotTests {
 			}
 			try await shoot(.account(id: try #require(workspace.cards.card(plain)?.account?.id)), named: "card-no-number", in: workspace)
 
+			let damaged = CardSecrets.Key(cardID: card, field: .number)
+			secrets.damaged = [damaged]
+			try await shoot(.account(id: account), named: "card-number-damaged", in: workspace)
+			editing.number.keep()
+			editing.pin.keep()
+			try drawForm(editing, named: "form-number-damaged")
+			secrets.damaged = []
+
+			let longNumber = form(.edit(try #require(workspace.cards.card(plain))), in: workspace)
+			await longNumber.load()
+			longNumber.number.text = String(repeating: "0", count: 30)
+			try #require(await longNumber.save() != nil, "\(longNumber.problem ?? "")")
+			try await shoot(.account(id: try #require(workspace.cards.card(plain)?.account?.id)), named: "card-number-long", in: workspace) { await secrets.show(.number, on: plain) }
+
 			secrets.changePassword()
 			try draw(CardPasswordSheet(secrets: secrets, dialog: .change), named: "password-change")
 			_ = await secrets.change(from: "not the password", to: "another paper lantern")
@@ -200,6 +313,8 @@ struct WalletScreenshotTests {
 			let showing = Task { await secrets.show(.number, on: card) }
 			try await opened(.enter, in: secrets)
 			try draw(CardPasswordSheet(secrets: secrets, dialog: .enter), named: "password-enter")
+			secrets.problem = CardSecrets.Problem(text: WalletFormWords.passwordDamaged, offersErase: true, isAboutCurrent: false)
+			try draw(CardPasswordSheet(secrets: secrets, dialog: .enter), named: "password-damaged")
 			await secrets.enter("not the password")
 			try draw(CardPasswordSheet(secrets: secrets, dialog: .enter, current: "not the password"), named: "password-enter-wrong")
 			secrets.close()
@@ -263,6 +378,10 @@ struct WalletScreenshotTests {
 		}
 		let short = CardDesignPicker(kind: .debit, words: strip, look: CardLook(design: "tortoise", colorway: 0, picture: nil)) { _ in }
 		try drawAlone(short.frame(width: Size.dialogLarge, height: 512).background(.surfaceRaised), named: "designs-smallest-window")
+		for (query, name) in [("harb", "found"), ("zzzz", "none")] {
+			let searched = CardDesignPicker(kind: .gift, words: strip, look: CardLook(design: "coffee", colorway: 0, picture: nil), query: query) { _ in }
+			try drawAlone(searched.frame(width: Size.dialogLarge, height: Size.dialogLargeHeight).background(.surfaceRaised), named: "designs-search-\(name)")
+		}
 		let placer = CardPicturePlacer(placing: CardPicturePlacing(try Self.photo()), kind: .credit, words: strip) { _ in }
 		try drawAlone(placer.frame(width: Size.dialogMedium).background(.surfaceRaised), named: "picture-placing")
 	}
@@ -271,8 +390,8 @@ struct WalletScreenshotTests {
 		CardFormModel(workspace: workspace, purpose: purpose, kind: kind) { CardCatalog.suggestion(from: $0.designs, besides: $1).id }
 	}
 
-	private func drawForm(_ model: CardFormModel, named name: String) throws {
-		try drawAlone(CardFormSheet(model: model).frame(width: Size.dialogMedium).background(.surfaceRaised), named: name)
+	private func drawForm(_ model: CardFormModel, showsMore: Bool = false, named name: String) throws {
+		try drawAlone(CardFormSheet(model: model, showsMore: showsMore).frame(width: Size.dialogMedium).background(.surfaceRaised), named: name)
 	}
 
 	/// A made-up photo with a band of color every few points, so a crop is easy to read.

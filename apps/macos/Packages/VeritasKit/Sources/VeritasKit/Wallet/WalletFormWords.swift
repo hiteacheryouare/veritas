@@ -38,6 +38,7 @@ public enum WalletFormWords {
 	public static let moreOptions = "More Options"
 
 	public static let whereItCameFrom = "Where it came from"
+	public static let chooseSource = "Choose one"
 	public static let alreadyHadIt = "Already had it"
 	public static let gift = "A gift"
 	public static let employer = "From an employer"
@@ -216,9 +217,10 @@ public enum WalletFormWords {
 	public static let updateBalanceTitle = "Update balance"
 	public static let amount = "Amount"
 	public static let date = "Date"
+	public static let payee = "Payee"
+	public static let notes = "Notes"
 	public static let envelope = "Envelope"
 
-	public static func fromCardEnvelope(_ amount: String, _ envelope: String) -> String { "\(amount) of its budget comes from \(envelope)" }
 	public static func short(_ amount: String) -> String { "The card is \(amount) short for this." }
 	public static func payTheRest(_ amount: String) -> String { "Pay the other \(amount) with" }
 
@@ -271,7 +273,6 @@ public enum WalletFormWords {
 		saving(["records \(difference) back in \(envelope), dated today"], moved)
 	}
 	public static let balanceMatches = "They match, so there's nothing to record."
-	public static let pickDifferenceEnvelope = "Choose the envelope for the difference."
 	public static func loadedInstead(_ kind: CardKind) -> String {
 		kind == .transit ? "Money you loaded onto the card goes in with Reload, not here." : "Money you loaded onto the card goes in with Add Money, not here."
 	}

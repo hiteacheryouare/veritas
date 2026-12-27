@@ -13,7 +13,7 @@ struct CardDesignPicker: View {
 	@State private var look: CardLook
 	/// The person's picture. It stays a choice while the picker is open, whatever is chosen.
 	@State private var picture: Data?
-	@State private var query = ""
+	@State private var query: String
 	@State private var pointedAt: String?
 	@State private var pointedColor: Int?
 	@State private var isChoosingFile = false
@@ -34,12 +34,13 @@ struct CardDesignPicker: View {
 	private static let ringRoom = Spacing.s2
 	private static let ownPicture = "picture"
 
-	init(kind: CardKind, words: CardStrip, look: CardLook, use: @escaping (CardLook) -> Void) {
+	init(kind: CardKind, words: CardStrip, look: CardLook, query: String = "", use: @escaping (CardLook) -> Void) {
 		self.kind = kind
 		self.words = words
 		self.use = use
 		_look = State(initialValue: look)
 		_picture = State(initialValue: look.picture)
+		_query = State(initialValue: query)
 	}
 
 	private var shelves: [CardShelfOfDesigns] { CardCatalog.shelves(first: kind.designs, matching: query) }
