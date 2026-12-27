@@ -94,6 +94,12 @@ struct RealCoreWalletTests {
 			let move = MoveMoneyModel(workspace: budget.workspace, paying: credit)
 			#expect(move.toID == credit && move.fromID != credit)
 			#expect(budget.workspace.cards.card(forAccount: move.fromID) == nil, "a gift card doesn't pay it")
+
+			let first = move.fromID
+			let other = try #require([RealCoreAccountsTests.checking, RealCoreAccountsTests.savings].first { $0 != first })
+			try #require(await budget.workspace.perform(.closeAccount(accountId: first, transferToAccountId: other, categoryId: nil)), "\(String(describing: budget.workspace.alert))")
+			let next = MoveMoneyModel(workspace: budget.workspace, paying: credit).fromID
+			#expect(next != first && next != credit, "a closed account doesn't pay it either")
 		}
 	}
 

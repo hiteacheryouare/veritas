@@ -88,7 +88,7 @@ public final class MoveMoneyModel: Identifiable {
 	/// A payment on a credit card, from the sidebar's first account that holds money and isn't a gift or transit card.
 	public convenience init(workspace: WorkspaceModel, paying cardAccountID: String, reader: any AmountReader = CoreAmountReader()) {
 		let held = workspace.overview?.accountGroups.filter { !$0.isLiability }.flatMap(\.accounts) ?? []
-		let paying = held.first { workspace.cards.card(forAccount: $0.id) == nil }
+		let paying = held.first { !$0.isInactive && workspace.cards.card(forAccount: $0.id) == nil }
 		self.init(workspace: workspace, fromID: paying?.id ?? cardAccountID, reader: reader)
 		toID = cardAccountID
 	}
