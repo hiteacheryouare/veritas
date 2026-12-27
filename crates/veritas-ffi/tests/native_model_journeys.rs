@@ -412,6 +412,7 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 					extras: None,
 					filed_as: None,
 					icon: None,
+					lines: None,
 				},
 			},
 		),

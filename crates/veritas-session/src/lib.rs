@@ -32,6 +32,7 @@ mod overview;
 pub mod packets;
 pub mod paycheck_bill;
 pub mod payees;
+pub mod payment_lines;
 pub mod register;
 mod retention;
 pub mod rules;

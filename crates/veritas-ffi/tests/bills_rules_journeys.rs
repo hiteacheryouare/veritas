@@ -216,6 +216,7 @@ fn bill(
 		extras: None,
 		filed_as: None,
 		icon: None,
+		lines: None,
 	}
 }
 
@@ -657,10 +658,17 @@ fn paid_with_an_edited_amount_and_date_writes_what_actual_writes_when_you_post_a
 	perform(
 		&session,
 		Command::PayBill {
-			bill_id: "power".to_owned(),
-			occurrence: waiting(&session, "power", day),
-			amount: -8_342,
-			date: day.to_owned(),
+			payment: veritas_ffi::BillPayment {
+				bill_id: "power".to_owned(),
+				occurrence: waiting(&session, "power", day),
+				amount: -8_342,
+				date: day.to_owned(),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		},
 	);
 	// Paid the day before the next date moves the bill on at once, as Actual
@@ -739,10 +747,17 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 	perform(
 		&session,
 		Command::PayBill {
-			bill_id: "paycheck".to_owned(),
-			occurrence: waiting(&session, "paycheck", "2026-11-05"),
-			amount: 251_250,
-			date: "2026-11-05".to_owned(),
+			payment: veritas_ffi::BillPayment {
+				bill_id: "paycheck".to_owned(),
+				occurrence: waiting(&session, "paycheck", "2026-11-05"),
+				amount: 251_250,
+				date: "2026-11-05".to_owned(),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		},
 	);
 	perform(
@@ -790,10 +805,17 @@ fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 	perform(
 		&session,
 		Command::PayBill {
-			bill_id: "rent".to_owned(),
-			occurrence: waiting(&session, "rent", "2026-11-02"),
-			amount: -151_000,
-			date: "2026-11-02".to_owned(),
+			payment: veritas_ffi::BillPayment {
+				bill_id: "rent".to_owned(),
+				occurrence: waiting(&session, "rent", "2026-11-02"),
+				amount: -151_000,
+				date: "2026-11-02".to_owned(),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		},
 	);
 	session.maintain("2026-11-02".to_owned()).unwrap();
@@ -810,10 +832,17 @@ fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 	perform(
 		&session,
 		Command::PayBill {
-			bill_id: "paycheck".to_owned(),
-			occurrence: waiting(&session, "paycheck", "2026-11-05"),
-			amount: 251_250,
-			date: "2026-11-05".to_owned(),
+			payment: veritas_ffi::BillPayment {
+				bill_id: "paycheck".to_owned(),
+				occurrence: waiting(&session, "paycheck", "2026-11-05"),
+				amount: 251_250,
+				date: "2026-11-05".to_owned(),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		},
 	);
 	session.maintain("2026-11-06".to_owned()).unwrap();
@@ -827,10 +856,17 @@ fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 	perform(
 		&session,
 		Command::PayBill {
-			bill_id: "rent".to_owned(),
-			occurrence: waiting(&session, "rent", "2026-11-21"),
-			amount: -150_000,
-			date: "2026-11-21".to_owned(),
+			payment: veritas_ffi::BillPayment {
+				bill_id: "rent".to_owned(),
+				occurrence: waiting(&session, "rent", "2026-11-21"),
+				amount: -150_000,
+				date: "2026-11-21".to_owned(),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		},
 	);
 	assert_eq!(
@@ -1017,6 +1053,7 @@ fn pausing_resuming_skipping_editing_and_ending_bills_matches_actual_over_a_mont
 		"2026-11-25",
 		Some(Command::SkipBill {
 			bill_id: id("rent"),
+			occurrence: None,
 		}),
 		Some(json!({"op": "skipSchedule", "id": "rent"})),
 	));
@@ -2086,10 +2123,17 @@ fn the_daily_run_leaves_a_transfer_alone_while_its_other_account_is_closed() {
 	);
 	let refused = session
 		.perform(Command::PayBill {
-			bill_id: "savings".to_owned(),
-			occurrence: "2026-11-20".to_owned(),
-			amount: -20_000,
-			date: "2026-11-23".to_owned(),
+			payment: veritas_ffi::BillPayment {
+				bill_id: "savings".to_owned(),
+				occurrence: "2026-11-20".to_owned(),
+				amount: -20_000,
+				date: "2026-11-23".to_owned(),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		})
 		.unwrap_err();
 	assert!(
@@ -2579,10 +2623,17 @@ fn a_bills_last_payment_is_the_newest_transaction_actual_links_to_it() {
 	perform(
 		&session,
 		Command::PayBill {
-			bill_id: "power".to_owned(),
-			occurrence: waiting(&session, "power", "2026-12-01"),
-			amount: -8_350,
-			date: "2026-11-13".to_owned(),
+			payment: veritas_ffi::BillPayment {
+				bill_id: "power".to_owned(),
+				occurrence: waiting(&session, "power", "2026-12-01"),
+				amount: -8_350,
+				date: "2026-11-13".to_owned(),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		},
 	);
 	let last = |id: &str| {
@@ -3085,6 +3136,7 @@ fn skip_is_offered_exactly_when_actuals_skip_moves_the_bill() {
 	{
 		let skipped = session.perform(Command::SkipBill {
 			bill_id: (*id).to_owned(),
+			occurrence: None,
 		});
 		assert_eq!(skipped.is_ok(), *offered, "{id}");
 	}
@@ -3744,6 +3796,7 @@ fn post_today_moves_an_early_bill_on_as_actual_does() {
 				bill_id: id.to_owned(),
 				occurrence: waiting(&session, id, "2026-11-16"),
 				dated_today: true,
+				showed: None,
 			},
 		);
 	}
@@ -3935,6 +3988,7 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 			bill_id: "water".to_owned(),
 			occurrence: waiting(&session, "water", "2026-11-05"),
 			dated_today: false,
+			showed: None,
 		},
 	);
 	let water = bill_on(&session, "water", "2026-11-05");
@@ -3947,6 +4001,7 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 			bill_id: "permit".to_owned(),
 			occurrence: waiting(&session, "permit", "2026-11-05"),
 			dated_today: true,
+			showed: None,
 		},
 	);
 	let permit = bill_on(&session, "permit", "2026-11-05");
@@ -3959,10 +4014,17 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 	perform(
 		&session,
 		Command::PayBill {
-			bill_id: "water".to_owned(),
-			occurrence: waiting(&session, "water", "2026-11-05"),
-			amount: -4_150,
-			date: "2026-12-19".to_owned(),
+			payment: veritas_ffi::BillPayment {
+				bill_id: "water".to_owned(),
+				occurrence: waiting(&session, "water", "2026-11-05"),
+				amount: -4_150,
+				date: "2026-12-19".to_owned(),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		},
 	);
 	let water = bill_on(&session, "water", "2026-11-05");
@@ -7682,10 +7744,17 @@ fn deleting_a_bill_keeps_its_payments_bl_7_16() {
 	perform(
 		&session,
 		Command::PayBill {
-			bill_id: "tires".to_owned(),
-			occurrence: waiting(&session, "tires", TODAY),
-			amount: -48_000,
-			date: TODAY.to_owned(),
+			payment: veritas_ffi::BillPayment {
+				bill_id: "tires".to_owned(),
+				occurrence: waiting(&session, "tires", TODAY),
+				amount: -48_000,
+				date: TODAY.to_owned(),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		},
 	);
 	let look = || {
@@ -7741,6 +7810,7 @@ fn a_post_asked_for_twice_is_written_once() {
 			bill_id: id.to_owned(),
 			occurrence: waiting(&session, id, today),
 			dated_today: true,
+			showed: None,
 		};
 		perform(&session, request.clone());
 		let once = posted(id);
@@ -7751,10 +7821,17 @@ fn a_post_asked_for_twice_is_written_once() {
 	}
 
 	let request = Command::PayBill {
-		bill_id: "paycheck".to_owned(),
-		occurrence: waiting(&session, "paycheck", TODAY),
-		amount: 250_000,
-		date: TODAY.to_owned(),
+		payment: veritas_ffi::BillPayment {
+			bill_id: "paycheck".to_owned(),
+			occurrence: waiting(&session, "paycheck", TODAY),
+			amount: 250_000,
+			date: TODAY.to_owned(),
+			showed: None,
+			rest: veritas_ffi::BillRest::ThatsAll,
+			lines: None,
+			sides: Vec::new(),
+			budget_principal: false,
+		},
 	};
 	perform(&session, request.clone());
 	assert_eq!(
@@ -7796,15 +7873,23 @@ fn a_bill_on_a_closed_account_is_refused_whole_and_can_still_be_managed() {
 			bill_id: id.to_owned(),
 			occurrence: occurrence.clone(),
 			dated_today,
+			showed: None,
 		};
 		[
 			post(true),
 			post(false),
 			Command::PayBill {
-				bill_id: id.to_owned(),
-				occurrence: occurrence.clone(),
-				amount: -7_300,
-				date: TODAY.to_owned(),
+				payment: veritas_ffi::BillPayment {
+					bill_id: id.to_owned(),
+					occurrence: occurrence.clone(),
+					amount: -7_300,
+					date: TODAY.to_owned(),
+					showed: None,
+					rest: veritas_ffi::BillRest::ThatsAll,
+					lines: None,
+					sides: Vec::new(),
+					budget_principal: false,
+				},
 			},
 		]
 	};
@@ -7845,6 +7930,7 @@ fn a_bill_on_a_closed_account_is_refused_whole_and_can_still_be_managed() {
 		&session,
 		Command::SkipBill {
 			bill_id: "power".to_owned(),
+			occurrence: None,
 		},
 	);
 	assert_ne!(next("power"), before);

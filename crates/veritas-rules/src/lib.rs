@@ -71,7 +71,7 @@ pub use sentence::{
 pub use sides::{Joins, OtherSide, Sides, join_loan};
 pub use split::{
 	Coming, ComingPayments, ComingSplit, PaidLine, Wait, is_loan, month_interest, paying_lines,
-	splits_payments,
+	splits_payments, takes_escrow,
 };
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,

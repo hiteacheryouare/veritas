@@ -72,6 +72,36 @@ pub fn balance_on(
 	Ok(balance)
 }
 
+/// The day the account last stopped owing, or `None` while it owes or when it
+/// never did.
+pub fn paid_off_on(data: &BudgetData, account: &AccountId) -> Result<Option<CivilDate>, CoreError> {
+	let mut days = std::collections::BTreeMap::new();
+	for row in data.transactions.values() {
+		if &row.account == account && row.split != SplitRole::Parent && alive(data, row) {
+			let (charged, paid) = days.entry(row.date).or_insert((Money::ZERO, Money::ZERO));
+			let side = if row.amount.is_negative() {
+				charged
+			} else {
+				paid
+			};
+			*side = side.checked_add(row.amount)?;
+		}
+	}
+	let mut balance = Money::ZERO;
+	let mut paid_off = None;
+	for (date, (charged, paid)) in days {
+		balance = balance.checked_add(charged)?;
+		let owed = balance.is_negative();
+		balance = balance.checked_add(paid)?;
+		if balance.is_negative() {
+			paid_off = None;
+		} else if owed {
+			paid_off = Some(date);
+		}
+	}
+	Ok(paid_off)
+}
+
 /// Off budget and a liability by docs/finance/statements.md ST-9.1, as of
 /// `today`: the sidebar's Loans group (ST-9.2).
 pub fn in_loans(
@@ -836,11 +866,7 @@ fn is_principal(line: &&PaidLine) -> bool {
 
 /// DEBT-6's rules for the lines of a bill's payment: they add up to it, and
 /// each part of a loan has an envelope of its kind.
-pub(crate) fn check_lines(
-	data: &BudgetData,
-	total: Money,
-	lines: &[PaidLine],
-) -> Result<(), CoreError> {
+pub fn check_lines(data: &BudgetData, total: Money, lines: &[PaidLine]) -> Result<(), CoreError> {
 	if lines.is_empty() {
 		return Ok(());
 	}

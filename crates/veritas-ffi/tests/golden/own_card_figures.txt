@@ -47,7 +47,7 @@ small, after transaction edits, veritas/debt-paydown, ThisYear from 7: f8e995af6
 small, after a rename and two bills, veritas/money-went: d9d3d5d68156fb6d
 small, after a rename and two bills, veritas/net-profit: c0267712ea1b8234
 small, after a rename and two bills, veritas/debt-paydown: 67d0957982c13b2c
-small, after a rename and two bills, veritas/bills: 389fb73f2135a5af
+small, after a rename and two bills, veritas/bills: 2eb35194943e2473
 small, after a rename and two bills, veritas/goals: 276f41eb65bf78dc
 small, after a rename and two bills, veritas/money-went, ThisMonth from 1: d9d3d5d68156fb6d
 small, after a rename and two bills, veritas/net-profit, ThisMonth from 1: c0267712ea1b8234
@@ -70,7 +70,7 @@ small, after a rename and two bills, veritas/debt-paydown, ThisYear from 7: f8e9
 all-features, opened, veritas/money-went: 10a110def29dbca9
 all-features, opened, veritas/net-profit: aa251826c17df838
 all-features, opened, veritas/debt-paydown: a4b4204908fe0a6d
-all-features, opened, veritas/bills: 59027b00d029c277
+all-features, opened, veritas/bills: 42d9dfc9cca837f2
 all-features, opened, veritas/goals: 276f41eb65bf78dc
 all-features, opened, veritas/money-went, ThisMonth from 1: 10a110def29dbca9
 all-features, opened, veritas/net-profit, ThisMonth from 1: aa251826c17df838
@@ -93,7 +93,7 @@ all-features, opened, veritas/debt-paydown, ThisYear from 7: 9ac713e772a37fd1
 all-features, after transaction edits, veritas/money-went: 223e80bdf371ede0
 all-features, after transaction edits, veritas/net-profit: 1cff069da063c77e
 all-features, after transaction edits, veritas/debt-paydown: a4b4204908fe0a6d
-all-features, after transaction edits, veritas/bills: 59027b00d029c277
+all-features, after transaction edits, veritas/bills: 42d9dfc9cca837f2
 all-features, after transaction edits, veritas/goals: 276f41eb65bf78dc
 all-features, after transaction edits, veritas/money-went, ThisMonth from 1: 223e80bdf371ede0
 all-features, after transaction edits, veritas/net-profit, ThisMonth from 1: 1cff069da063c77e
@@ -116,7 +116,7 @@ all-features, after transaction edits, veritas/debt-paydown, ThisYear from 7: 2b
 all-features, after a rename and two bills, veritas/money-went: 0fe811f83073f923
 all-features, after a rename and two bills, veritas/net-profit: 1cff069da063c77e
 all-features, after a rename and two bills, veritas/debt-paydown: a4b4204908fe0a6d
-all-features, after a rename and two bills, veritas/bills: 044b482b12300eb5
+all-features, after a rename and two bills, veritas/bills: 78598f21ebc7bab0
 all-features, after a rename and two bills, veritas/goals: 276f41eb65bf78dc
 all-features, after a rename and two bills, veritas/money-went, ThisMonth from 1: 0fe811f83073f923
 all-features, after a rename and two bills, veritas/net-profit, ThisMonth from 1: 1cff069da063c77e
@@ -161,7 +161,7 @@ perf-100k, after transaction edits, veritas/debt-paydown, LastMonths { count: 12
 perf-100k, after a rename and two bills, veritas/money-went: a74b218482442a8e
 perf-100k, after a rename and two bills, veritas/net-profit: b061bdcefdf057e2
 perf-100k, after a rename and two bills, veritas/debt-paydown: b0688318efab37dc
-perf-100k, after a rename and two bills, veritas/bills: 5bdadf88e09fa8c3
+perf-100k, after a rename and two bills, veritas/bills: 5e17c5241f4318bf
 perf-100k, after a rename and two bills, veritas/goals: 276f41eb65bf78dc
 perf-100k, after a rename and two bills, veritas/money-went, LastMonths { count: 12 } from 1: 9000910e8623b551
 perf-100k, after a rename and two bills, veritas/net-profit, LastMonths { count: 12 } from 1: 15c60cd2562211b6

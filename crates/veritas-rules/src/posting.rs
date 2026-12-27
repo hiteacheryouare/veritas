@@ -1779,15 +1779,15 @@ pub fn pay_preview(
 /// due by `date`, or less when a loan the bill pays owes less (LN-5.4, DEBT-3).
 pub fn opening_amount(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	date: CivilDate,
 	today: CivilDate,
 ) -> Result<Money, CoreError> {
 	schedule_facts(budget, id)?;
-	let linked = LinkedRows::new(budget);
-	let ledger = Ledger::new(budget, &linked, id);
+	let ledger = Ledger::new(budget, linked, id);
 	let usual = usual_terms(budget, id);
-	let shares: Vec<(CivilDate, Money)> = waiting(budget, &linked, id, date, today)?
+	let shares: Vec<(CivilDate, Money)> = waiting(budget, linked, id, date, today)?
 		.iter()
 		.enumerate()
 		.filter(|(at, due)| *at == 0 || due.date <= date)
@@ -1797,10 +1797,10 @@ pub fn opening_amount(
 		})
 		.collect();
 	let total = Money::checked_sum(shares.iter().map(|(_, share)| *share))?;
-	let Some(lines) = crate::split::paying_lines(budget, &linked, id, today)? else {
+	let Some(lines) = crate::split::paying_lines(budget, linked, id, today)? else {
 		return Ok(total);
 	};
-	let divided = Loans::new(budget, &linked, today).divide(&Toward {
+	let divided = Loans::new(budget, linked, today).divide(&Toward {
 		id,
 		ledger: &ledger,
 		lines: &lines,

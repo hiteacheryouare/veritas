@@ -1,0 +1,514 @@
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+//! The bill tools through the exported API (docs/finance/loans.md LN-2, LN-3,
+//! LN-5, LN-16 and LN-17).
+
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
+use std::thread::Thread;
+
+use veritas_ffi::{
+	BillAmount, BillCard, BillDate, BillDraft, BillExtras, BillFigure, BillFrequency, BillLine,
+	BillLineChange, BillPayment, BillRepeat, BillRepeatEnd, BillRest, BillStatus, BillWait,
+	BillsOverview, CalendarState, CancelToken, Change, Command, EntityKind, FfiError, ImportChoice,
+	ImportRequest, ImportRowAction, LoanPaymentPart, MoneyPurpose, Month, NewAccount,
+	NewAccountKind, Session, TowardBill, TransactionDraft, change_bill_line,
+};
+
+const TODAY: &str = "2026-12-01";
+
+struct Unpark(Thread);
+
+impl Wake for Unpark {
+	fn wake(self: Arc<Self>) {
+		self.0.unpark();
+	}
+}
+
+fn block_on<F: Future>(future: F) -> F::Output {
+	let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+	let mut context = Context::from_waker(&waker);
+	let mut future = pin!(future);
+	loop {
+		if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+			return output;
+		}
+		std::thread::park();
+	}
+}
+
+struct Book {
+	folder: PathBuf,
+	session: Arc<Session>,
+	checking: String,
+}
+
+impl Drop for Book {
+	fn drop(&mut self) {
+		let _ = std::fs::remove_dir_all(&self.folder);
+	}
+}
+
+fn created(change: &Change, kind: EntityKind) -> String {
+	let mut made = change.entities.iter().filter(|e| e.kind == kind);
+	made.find_map(|e| e.id.clone()).unwrap()
+}
+
+impl Book {
+	fn new() -> Self {
+		static NEXT: AtomicUsize = AtomicUsize::new(0);
+		let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+			"ffi-bill-tools-{}-{}",
+			std::process::id(),
+			NEXT.fetch_add(1, Ordering::Relaxed)
+		));
+		let _ = std::fs::remove_dir_all(&folder);
+		std::fs::create_dir_all(&folder).unwrap();
+		let zip = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/small.zip");
+		let session = block_on(Session::import_actual_zip(
+			zip.display().to_string(),
+			folder.join("budget").display().to_string(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap();
+		let mut book = Book {
+			folder,
+			session,
+			checking: String::new(),
+		};
+		book.checking = book.account("Joint checking", NewAccountKind::Checking, 900_000);
+		book
+	}
+
+	fn act(&self, command: Command) -> Change {
+		self.session.perform(command).unwrap()
+	}
+
+	fn account(&self, name: &str, kind: NewAccountKind, starting_balance: i64) -> String {
+		let change = self.act(Command::CreateAccount {
+			account: NewAccount {
+				name: name.to_owned(),
+				kind,
+				starting_balance,
+				loan: None,
+			},
+		});
+		created(&change, EntityKind::Account)
+	}
+
+	fn transfer_payee(&self, account: &str) -> String {
+		let mut payees = self.session.payees().unwrap().into_iter();
+		payees
+			.find(|payee| payee.transfer_account_id.as_deref() == Some(account))
+			.unwrap()
+			.id
+	}
+
+	fn draft(&self, name: &str, amount: i64) -> BillDraft {
+		BillDraft {
+			name: Some(name.to_owned()),
+			payee_id: None,
+			account_id: Some(self.checking.clone()),
+			amount: BillAmount::Exact { amount },
+			date: BillDate::Repeat {
+				repeat: BillRepeat {
+					start: TODAY.to_owned(),
+					interval: 1,
+					frequency: BillFrequency::Monthly,
+					patterns: Vec::new(),
+					weekend: None,
+					end: BillRepeatEnd::Never,
+				},
+			},
+			category_id: None,
+			auto_post: false,
+			extras: None,
+			filed_as: None,
+			icon: None,
+			lines: None,
+		}
+	}
+
+	fn bill(&self, draft: BillDraft) -> String {
+		let change = self.act(Command::CreateBill {
+			bill_id: None,
+			bill: draft,
+		});
+		created(&change, EntityKind::Schedule)
+	}
+
+	fn page(&self, today: &str) -> BillsOverview {
+		self.session.bills_overview(today.to_owned()).unwrap()
+	}
+
+	fn card(&self, bill: &str, today: &str) -> BillCard {
+		let page = self.page(today);
+		let mut cards = page.needs_you.into_iter().chain(page.coming_up);
+		cards.find(|card| card.bill_id == bill).unwrap()
+	}
+}
+
+fn one(amount: i64) -> BillFigure {
+	BillFigure {
+		low: amount,
+		high: amount,
+		..BillFigure::default()
+	}
+}
+
+fn paying(card: &BillCard, amount: i64) -> BillPayment {
+	BillPayment {
+		bill_id: card.bill_id.clone(),
+		occurrence: card.date.clone(),
+		showed: card.date_left,
+		amount,
+		date: TODAY.to_owned(),
+		rest: BillRest::StillDue,
+		lines: None,
+		sides: Vec::new(),
+		budget_principal: false,
+	}
+}
+
+// LN-5.1, LN-5.2, LN-5.4 and LN-5.6.
+#[test]
+fn a_part_payment_shows_what_is_left_and_the_same_click_twice_pays_it_once() {
+	let book = Book::new();
+	let rent = book.bill(book.draft("Rent", -150_000));
+	let card = book.card(&rent, TODAY);
+	assert_eq!(
+		(card.date_left, card.part_paid, card.divides),
+		(Some(one(150_000)), None, false)
+	);
+
+	let part = paying(&card, -90_000);
+	let shown = book
+		.session
+		.bill_payment_preview(part.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!((shown.pays[0].amount, shown.short), (90_000, Some(60_000)));
+	assert!(shown.lines.is_empty() && shown.asks.is_empty() && shown.problem.is_none());
+
+	book.act(Command::PayBill {
+		payment: part.clone(),
+	});
+	let again = book.session.perform(Command::PayBill { payment: part });
+	assert!(matches!(again, Err(FfiError::Invalid { .. })), "{again:?}");
+
+	for today in [TODAY, "2026-12-20"] {
+		let card = book.card(&rent, today);
+		let paid = card.part_paid.unwrap();
+		assert_eq!((paid.paid, paid.amount), (90_000, one(150_000)));
+		assert_eq!((card.amount, card.status), (one(60_000), BillStatus::Due));
+		assert!(card.can_skip);
+		let page = book.page(today);
+		assert!(page.needs_you.iter().any(|card| card.bill_id == rent));
+		assert_eq!(page.paid_cards[0].still_due, Some(one(60_000)));
+	}
+	let month = Month {
+		year: 2026,
+		month: 12,
+	};
+	let calendar = book
+		.session
+		.bills_calendar(month, "2026-12-20".to_owned())
+		.unwrap();
+	let states: Vec<_> = calendar.days[0]
+		.entries
+		.iter()
+		.map(|entry| entry.state)
+		.collect();
+	assert_eq!(states, [CalendarState::Due, CalendarState::Paid]);
+
+	let post = book.session.perform(Command::PostBillNow {
+		bill_id: rent.clone(),
+		occurrence: TODAY.to_owned(),
+		showed: Some(one(150_000)),
+		dated_today: true,
+	});
+	assert!(matches!(post, Err(FfiError::Invalid { .. })));
+
+	book.act(Command::SkipBill {
+		bill_id: rent.clone(),
+		occurrence: Some(TODAY.to_owned()),
+	});
+	let card = book.card(&rent, TODAY);
+	assert_eq!(
+		(card.date.as_str(), card.part_paid),
+		("2027-01-01", None),
+		"the rest is let go and January is next"
+	);
+	let stale = book.session.perform(Command::SkipBill {
+		bill_id: rent,
+		occurrence: Some(TODAY.to_owned()),
+	});
+	assert!(matches!(stale, Err(FfiError::Invalid { .. })));
+}
+
+// LN-5.9.
+#[test]
+fn one_coming_date_takes_its_own_amount_and_gives_it_back() {
+	let book = Book::new();
+	let rent = book.bill(book.draft("Rent", -150_000));
+	let set = |amount| Command::SetBillDateAmount {
+		bill_id: rent.clone(),
+		date: TODAY.to_owned(),
+		amount,
+	};
+	book.act(set(Some(120_000)));
+	let card = book.card(&rent, TODAY);
+	assert_eq!(
+		(card.amount, card.usual, card.posts_amount),
+		(one(120_000), Some(one(150_000)), Some(-120_000))
+	);
+	book.act(set(None));
+	let card = book.card(&rent, TODAY);
+	assert_eq!((card.amount, card.usual), (one(150_000), None));
+}
+
+// LN-5.4.
+#[test]
+fn several_missed_dates_open_on_their_total_and_name_what_an_amount_pays() {
+	let book = Book::new();
+	let rent = book.bill(book.draft("Rent", -150_000));
+	let today = "2027-02-03";
+	let card = book.card(&rent, today);
+	assert_eq!(
+		(card.missed_count, card.posts_amount, card.date_left),
+		(3, Some(-450_000), Some(one(150_000)))
+	);
+	let shown = book
+		.session
+		.bill_payment_preview(
+			BillPayment {
+				date: today.to_owned(),
+				..paying(&card, -300_000)
+			},
+			today.to_owned(),
+		)
+		.unwrap();
+	let dates: Vec<_> = shown.pays.iter().map(|paid| paid.date.as_str()).collect();
+	assert_eq!(dates, ["2026-12-01", "2027-01-01"]);
+	assert_eq!(shown.short, None);
+}
+
+// LN-16.
+#[test]
+fn a_bills_lines_save_load_and_follow_the_amount_paid() {
+	let book = Book::new();
+	let line = |amount, notes: &str| BillLine {
+		amount,
+		payee_id: None,
+		category_id: None,
+		notes: Some(notes.to_owned()),
+	};
+	let lines = vec![line(Some(6_000), "phone"), line(None, "internet")];
+	let bill = book.bill(BillDraft {
+		lines: Some(lines.clone()),
+		..book.draft("Phone and internet", -14_000)
+	});
+	let saved = || {
+		let bills = book.session.bills(TODAY.to_owned()).unwrap();
+		bills.into_iter().find(|found| found.id == bill).unwrap()
+	};
+	let summary = saved();
+	let draft = summary.draft.clone().unwrap();
+	assert_eq!(draft.lines, Some(lines.clone()));
+	assert!(!summary.custom_rule && summary.custom_parts.is_empty());
+	let extras = summary.extras.unwrap();
+	assert!(
+		extras.actions.is_empty(),
+		"the lines aren't also extra actions"
+	);
+
+	book.act(Command::EditBill {
+		bill_id: bill.clone(),
+		bill: BillDraft {
+			lines: None,
+			extras: Some(BillExtras { ..extras }),
+			..draft.clone()
+		},
+	});
+	assert_eq!(
+		saved().draft.unwrap().lines,
+		Some(lines),
+		"saving extras keeps the lines"
+	);
+
+	let card = book.card(&bill, TODAY);
+	assert!(card.divides);
+	let shown = book
+		.session
+		.bill_payment_preview(paying(&card, -15_000), TODAY.to_owned())
+		.unwrap();
+	let amounts = |lines: &[veritas_ffi::BillPaymentLine]| {
+		lines.iter().map(|line| line.amount).collect::<Vec<_>>()
+	};
+	assert_eq!(amounts(&shown.lines), [-6_000, -9_000]);
+	assert_eq!(shown.rest_line, Some(1));
+	let typed = change_bill_line(
+		shown.lines,
+		shown.rest_line,
+		-15_000,
+		BillLineChange::Line {
+			at: 0,
+			amount: 7_000,
+		},
+	)
+	.unwrap();
+	assert_eq!(amounts(&typed), [-7_000, -8_000]);
+	book.act(Command::PayBill {
+		payment: BillPayment {
+			lines: Some(typed),
+			..paying(&card, -15_000)
+		},
+	});
+
+	book.act(Command::EditBill {
+		bill_id: bill.clone(),
+		bill: BillDraft {
+			lines: Some(Vec::new()),
+			..draft
+		},
+	});
+	assert_eq!(saved().draft.unwrap().lines, None, "an ordinary bill again");
+}
+
+// LN-2 and LN-3.
+#[test]
+fn a_loans_bill_asks_for_its_first_payment_and_leaves_once_it_is_paid_off() {
+	let book = Book::new();
+	let loan = book.account("Car loan", NewAccountKind::AutoLoan, 30_000);
+	let payee = book.transfer_payee(&loan);
+	let found = book
+		.session
+		.bill_loan(None, payee.clone(), TODAY.to_owned())
+		.unwrap()
+		.unwrap();
+	assert_eq!(
+		(found.name.as_str(), found.has_payments_outside),
+		("Car loan", false)
+	);
+	let bill = book.bill(BillDraft {
+		payee_id: Some(payee),
+		..book.draft("Car loan", -20_000)
+	});
+	let card = book.card(&bill, TODAY);
+	assert!(card.divides && card.wait.is_some(), "{:?}", card.wait);
+	let shown = book
+		.session
+		.bill_payment_preview(paying(&card, -20_000), TODAY.to_owned())
+		.unwrap();
+	let parts: Vec<_> = shown.lines.iter().map(|line| line.part).collect();
+	assert_eq!(
+		parts,
+		[Some(LoanPaymentPart::Interest), None],
+		"interest has a field at 0"
+	);
+
+	book.act(Command::AddTransaction {
+		transaction: TransactionDraft {
+			id: None,
+			account_id: loan.clone(),
+			date: TODAY.to_owned(),
+			amount: 30_000,
+			payee_id: None,
+			payee_name: None,
+			category_id: None,
+			notes: None,
+			cleared: false,
+			splits: Vec::new(),
+		},
+	});
+	let page = book.page(TODAY);
+	let first = &page.coming_up[0];
+	assert_eq!(
+		(
+			first.bill_id.as_str(),
+			first.wait,
+			first.paid_off_on.as_deref(),
+			first.amount
+		),
+		(bill.as_str(), Some(BillWait::PaidOff), Some(TODAY), one(0))
+	);
+}
+
+// LN-5.8.
+#[test]
+fn a_file_row_the_size_of_what_is_left_pays_the_bill_it_is_put_toward() {
+	let book = Book::new();
+	let rent = book.bill(book.draft("Rent", -150_000));
+	let request = ImportRequest {
+		file: b"!Type:Bank\nD12/01/2026\nT-1,500.00\nPOAK STREET HOMES\n^\n".to_vec(),
+		file_name: "checking.qif".to_owned(),
+		account_id: book.checking.clone(),
+		statement: 0,
+		date_order: None,
+		today: TODAY.to_owned(),
+	};
+	let shown = block_on(
+		book.session
+			.import_preview(request.clone(), CancelToken::new()),
+	)
+	.unwrap();
+	let offer = shown.rows[0].bill_offer.clone().unwrap();
+	assert_eq!(
+		(
+			offer.bill_id.as_str(),
+			offer.name.as_deref(),
+			offer.left,
+			offer.short
+		),
+		(rent.as_str(), Some("Rent"), 150_000, None)
+	);
+	book.act(Command::ImportTransactions {
+		request,
+		choices: vec![ImportChoice {
+			row: shown.rows[0].index,
+			action: ImportRowAction::Add,
+			existing: None,
+			toward: Some(TowardBill {
+				bill_id: offer.bill_id,
+				date: offer.date,
+				rest: offer.rest,
+				sides: Vec::new(),
+			}),
+		}],
+		mark_cleared: true,
+		confirm_currency: true,
+		value: None,
+	});
+	assert_eq!(book.card(&rent, TODAY).date, "2027-01-01");
+}
+
+// LN-17.
+#[test]
+fn money_from_a_loan_asks_where_it_is_from_and_never_offers_income() {
+	let book = Book::new();
+	let loan = book.account("Student loan", NewAccountKind::StudentLoan, 0);
+	let ask = |from: &str, to: &str| {
+		book.session
+			.transfer_question(from.to_owned(), to.to_owned(), None, false)
+			.unwrap()
+	};
+	let asked = ask(&loan, &book.checking).unwrap();
+	assert!(asked.incoming && !asked.income_offered);
+	assert_eq!(asked.outside_name, "Student loan");
+	assert_eq!(asked.answer, Some(MoneyPurpose::Debt));
+	assert!(!ask(&book.checking, &loan).unwrap().incoming);
+	let preview = book
+		.session
+		.transfer_preview(loan, book.checking.clone(), 40_000)
+		.unwrap();
+	assert_eq!(preview.question, Some(asked));
+}

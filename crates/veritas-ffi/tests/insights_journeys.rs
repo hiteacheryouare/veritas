@@ -2609,6 +2609,7 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 				notes: None,
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		},
 	);
@@ -2643,6 +2644,7 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 				extras: None,
 				filed_as: None,
 				icon: None,
+				lines: None,
 			},
 		},
 	);
@@ -2871,6 +2873,7 @@ fn every_forecast_loan_is_listed_and_a_clean_one_has_no_notes() {
 					notes: None,
 					cleared: true,
 					fund_principal: false,
+					sides: Vec::new(),
 				},
 			},
 		);

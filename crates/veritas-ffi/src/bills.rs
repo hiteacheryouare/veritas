@@ -17,6 +17,7 @@ use veritas_rules::{
 use veritas_session::filing::{self, BillIconChoice};
 
 use crate::FfiError;
+use crate::bill_tools::BillLine;
 use crate::bills_page::{BillFlow, posts_amount};
 use crate::budget::civil_date;
 use crate::rules::{RuleAction, RuleCondition, RuleConditionsOp, rule_action, rule_condition};
@@ -137,6 +138,11 @@ pub struct BillDraft {
 	/// keeps what is stored.
 	#[uniffi(default = None)]
 	pub icon: Option<BillIconPick>,
+	/// v84, LN-16. The bill's lines, exactly one of which takes the rest.
+	/// Empty makes it an ordinary bill again, `nil` keeps what is stored. A
+	/// saved bill's draft has them unless only Actual can edit them.
+	#[uniffi(default = None)]
+	pub lines: Option<Vec<BillLine>>,
 }
 
 /// v78, docs/finance/bills.md BL-7: where a schedule is listed and what it
@@ -505,6 +511,10 @@ pub(crate) fn with_editor_rows(
 	today: CivilDate,
 ) -> Result<Vec<veritas_domain::Row>, CoreError> {
 	let mut rows = with_extras(data, id, rows, draft)?;
+	if let Some(lines) = &draft.lines {
+		let lines: Vec<_> = lines.iter().map(Into::into).collect();
+		rows = veritas_session::bills::with_lines(data, id, rows, &bill(draft)?, &lines)?;
+	}
 	rows.extend(filing::editor_rows(
 		data,
 		id,
@@ -527,7 +537,15 @@ fn with_extras(
 		return Ok(rows);
 	};
 	let conditions = crate::rules::core_conditions(&extras.conditions)?;
-	let actions = crate::rules::core_actions(&extras.actions)?;
+	let mut actions = crate::rules::core_actions(&extras.actions)?;
+	if veritas_rules::bill_lines(data, id).is_some() {
+		let stored = rows.iter().find_map(|row| match row {
+			veritas_domain::Row::Rule(rule) => veritas_rules::bill_extras(data, rule),
+			_ => None,
+		});
+		let stored = stored.map(|stored| stored.actions).unwrap_or_default();
+		actions.extend(stored.into_iter().filter(|action| action.split > 0));
+	}
 	veritas_session::bills::with_extras(data, id, rows, (&conditions, &actions))
 }
 
@@ -650,6 +668,7 @@ fn draft(bill: &Bill) -> BillDraft {
 		extras: None,
 		filed_as: None,
 		icon: None,
+		lines: None,
 	}
 }
 
@@ -707,7 +726,15 @@ pub(crate) fn summary(
 	let read_only = read.as_ref().err().copied().map(read_only_reason);
 	let view = read.ok();
 	let bill_rule = view.as_ref().and_then(|_| data.rules.get(&schedule.rule));
-	let extras = bill_rule.and_then(|rule| veritas_rules::bill_extras(data, rule));
+	let mut extras = bill_rule.and_then(|rule| veritas_rules::bill_extras(data, rule));
+	let lines = view
+		.as_ref()
+		.and_then(|_| veritas_rules::bill_lines(data, id));
+	let mut extra_actions = view.as_ref().is_some_and(|view| view.extra_actions);
+	if let (Some(_), Some(extras)) = (&lines, &mut extras) {
+		extras.actions.retain(|action| action.split == 0);
+		extra_actions = !extras.actions.is_empty();
+	}
 	let conditions_op = match bill_rule.map(|rule| rule.conditions_op) {
 		Some(veritas_domain::ConditionsOp::Or) => RuleConditionsOp::Or,
 		_ => RuleConditionsOp::And,
@@ -803,11 +830,13 @@ pub(crate) fn summary(
 		state,
 		status,
 		is_ended,
-		custom_rule: view.as_ref().is_some_and(|view| view.custom_rule),
+		custom_rule: view.as_ref().is_some_and(|view| {
+			view.custom_rule && (view.extra_conditions || extra_actions || !view.extra_actions)
+		}),
 		custom_parts: view.as_ref().map_or_else(Vec::new, |view| {
 			[
 				(view.extra_conditions, BillCustomPart::ExtraConditions),
-				(view.extra_actions, BillCustomPart::ExtraActions),
+				(extra_actions, BillCustomPart::ExtraActions),
 			]
 			.into_iter()
 			.filter_map(|(on, part)| on.then_some(part))
@@ -819,7 +848,10 @@ pub(crate) fn summary(
 			actions: extras.actions.into_iter().map(rule_action).collect(),
 			conditions_op,
 		}),
-		draft: view.map(|view| draft(&view.bill)),
+		draft: view.map(|view| BillDraft {
+			lines: lines.map(|lines| lines.iter().map(Into::into).collect()),
+			..draft(&view.bill)
+		}),
 		amount_kind: veritas_rules::amount_kind(schedule, data).map(|kind| match kind {
 			AmountKind::Exact => BillAmountKind::Exact,
 			AmountKind::About => BillAmountKind::About,

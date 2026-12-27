@@ -10,7 +10,7 @@ use veritas_session::filing::filing;
 use crate::FfiError;
 use crate::Month;
 use crate::bills::{BillFiling, payee_name, schedule_payee_name, summary};
-use crate::bills_page::{BillFigure, BillFlow, Sum};
+use crate::bills_page::{BillFigure, BillFlow, Sum, part_paid};
 use crate::budget::{civil_date, year_month};
 use crate::session::Session;
 
@@ -18,6 +18,7 @@ use crate::session::Session;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, uniffi::Enum)]
 pub enum CalendarState {
 	Missed,
+	/// Due today, or v84: paid in part, whatever its date.
 	Due,
 	Upcoming,
 	/// On the day the money left, never the day it was due (rule 3).
@@ -155,10 +156,10 @@ pub(crate) fn calendar(
 		for date in resting {
 			days.entry(date).or_default().entries.push(entry.clone());
 		}
-		for DueDate {
-			date, left: range, ..
-		} in dates
-		{
+		for due in dates {
+			let DueDate {
+				date, left: range, ..
+			} = due;
 			let day = days.entry(date).or_default();
 			let mut one = Sum::default();
 			one.add(id, range)?;
@@ -169,6 +170,7 @@ pub(crate) fn calendar(
 			}
 			day.entries.push(CalendarEntry {
 				state: match date.cmp(&today) {
+					_ if part_paid(&due) => CalendarState::Due,
 					std::cmp::Ordering::Less => CalendarState::Missed,
 					std::cmp::Ordering::Equal => CalendarState::Due,
 					std::cmp::Ordering::Greater => CalendarState::Upcoming,

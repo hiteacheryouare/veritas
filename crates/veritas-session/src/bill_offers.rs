@@ -138,6 +138,11 @@ pub fn file_row(index: usize) -> TransactionId {
 	TransactionId::new(format!("file-row-{index}"))
 }
 
+/// The index `id` came from, when [`file_row`] made it.
+pub fn file_row_index(id: &TransactionId) -> Option<usize> {
+	id.as_str().strip_prefix("file-row-")?.parse().ok()
+}
+
 /// `data` with the money the file brings into accounts that bills pay, so an
 /// offer can ask which of it a payment is.
 pub(crate) fn with_file_rows(

@@ -14,13 +14,16 @@ use veritas_providers::{
 	RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
 };
 use veritas_rules::{AccountProblem, LinkedRows};
+use veritas_session::bill_offers::{self, BillOffer};
 use veritas_session::import::{self, Choice, Preview, Source, TransactionImport};
 use veritas_session::valuations::StatementReview;
 
 use crate::FfiError;
+use crate::bill_tools::{ImportBillOffer, TowardBill, import_offer};
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::civil_date;
 use crate::from_actual::ActualExportReview;
+use crate::money::LoanSideChoice;
 use crate::session::{Core, Session};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -101,6 +104,20 @@ pub struct ImportChoice {
 	/// Apply refuses the choice if the budget now matches a different row.
 	#[uniffi(default = None)]
 	pub existing: Option<String>,
+	/// v84, LN-5.8. For `Add`: the row's `billOffer`, taken.
+	#[uniffi(default = None)]
+	pub toward: Option<TowardBill>,
+}
+
+impl ImportChoice {
+	pub(crate) fn core(&self) -> Result<Choice, CoreError> {
+		Ok(Choice {
+			row: self.row as usize,
+			action: self.action.into(),
+			existing: self.existing.as_deref().map(TransactionId::new),
+			toward: self.toward.as_ref().map(TowardBill::core).transpose()?,
+		})
+	}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -161,6 +178,9 @@ pub struct ImportPreviewRow {
 	pub status: ImportRowStatus,
 	pub default_action: ImportRowAction,
 	pub allowed_actions: Vec<ImportRowAction>,
+	/// v84, LN-5.8. The bill's date this row could pay, if any.
+	#[uniffi(default = None)]
+	pub bill_offer: Option<ImportBillOffer>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -285,13 +305,8 @@ pub(crate) fn transaction_import(
 		options: options_of(request.date_order),
 		choices: choices
 			.iter()
-			.map(|choice| Choice {
-				toward: None,
-				row: choice.row as usize,
-				action: choice.action.into(),
-				existing: choice.existing.as_deref().map(TransactionId::new),
-			})
-			.collect(),
+			.map(ImportChoice::core)
+			.collect::<Result<_, _>>()?,
 		mark_cleared,
 		confirm_currency,
 		today: civil_date(&request.today)?,
@@ -347,6 +362,7 @@ pub(crate) fn preview_row(
 	data: &BudgetData,
 	staged: &StagedTransactions,
 	reviewed: &ReviewRow,
+	offers: &[BillOffer],
 ) -> Result<Option<ImportPreviewRow>, CoreError> {
 	let staged_row = staged
 		.transactions
@@ -355,6 +371,22 @@ pub(crate) fn preview_row(
 	let Some(status) = status_of(data, &reviewed.status) else {
 		return Ok(None);
 	};
+	let in_file = |id: &TransactionId| {
+		let Some(index) = bill_offers::file_row_index(id) else {
+			return crate::money::entered_side(data, id);
+		};
+		let row = staged.transactions.get(index)?;
+		Some(LoanSideChoice {
+			id: id.to_string(),
+			date: row.date.to_string(),
+			payee: row.payee.clone(),
+			amount: row.amount.minor(),
+		})
+	};
+	let bill_offer = offers
+		.iter()
+		.find(|offer| offer.row == reviewed.index)
+		.map(|offer| import_offer(data, offer, in_file));
 	let allowed_actions = [RowAction::Skip, RowAction::Add, RowAction::Attach]
 		.into_iter()
 		.filter(|action| reviewed.status.allows(*action))
@@ -375,6 +407,7 @@ pub(crate) fn preview_row(
 		status,
 		default_action: reviewed.status.default_action().into(),
 		allowed_actions,
+		bill_offer,
 	}))
 }
 
@@ -382,7 +415,7 @@ fn preview_of(data: &BudgetData, shown: &Preview) -> Result<ImportPreview, CoreE
 	let staged = shown.staged()?;
 	let mut rows = Vec::with_capacity(shown.review.rows.len());
 	for reviewed in &shown.review.rows {
-		rows.extend(preview_row(data, staged, reviewed)?);
+		rows.extend(preview_row(data, staged, reviewed, &shown.offers)?);
 	}
 	let mut row_counts = vec![0usize; staged.accounts.len()];
 	for row in &staged.transactions {
@@ -900,6 +933,7 @@ mod tests {
 			row,
 			action: ImportRowAction::Attach,
 			existing: None,
+			toward: None,
 		};
 		assert!(
 			apply(&core, &request, vec![attach(0)]).is_err(),
@@ -950,6 +984,7 @@ mod tests {
 			row: index,
 			action: ImportRowAction::Attach,
 			existing: Some(existing.to_owned()),
+			toward: None,
 		};
 		assert!(
 			apply(&core, &request, vec![attach("someone-else")]).is_err(),
@@ -1046,7 +1081,8 @@ mod tests {
 
 		assert!(
 			core.perform(Command::MakeTransfer {
-				transaction_ids: both[..1].to_vec()
+				transaction_ids: both[..1].to_vec(),
+				category_id: None,
 			})
 			.is_err()
 		);
@@ -1054,6 +1090,7 @@ mod tests {
 
 		core.perform(Command::MakeTransfer {
 			transaction_ids: both.clone(),
+			category_id: None,
 		})
 		.unwrap();
 		let (a, b) = rows(&core);

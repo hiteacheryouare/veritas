@@ -3,6 +3,7 @@
 mod account_type;
 mod accounts;
 mod ai_snapshot;
+mod bill_tools;
 mod bills;
 mod bills_calendar;
 #[cfg(test)]
@@ -66,6 +67,11 @@ pub use ai_snapshot::{
 	AiSnapshotAmounts, AiSnapshotExport, AiSnapshotOptions, MAX_TRANSACTION_MONTHS,
 	MAX_TRANSACTIONS, ai_snapshot_defaults,
 };
+pub use bill_tools::{
+	BillLine, BillLineChange, BillLoan, BillPaidDate, BillPayment, BillPaymentLine,
+	BillPaymentPreview, BillRest, BillWait, ImportBillOffer, LoanPaymentPart, MoneyPurpose,
+	PrincipalFunding, TowardBill, TransferQuestion, change_bill_line,
+};
 pub use bills::{
 	BillAccountProblem, BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail,
 	BillDraft, BillExtras, BillFiling, BillFilingChoices, BillFinish, BillFrequency, BillIconPick,
@@ -75,7 +81,7 @@ pub use bills::{
 };
 pub use bills_calendar::{BillsCalendar, CalendarDay, CalendarEntry, CalendarState};
 pub use bills_page::{
-	AutomationsOverview, BillCard, BillFigure, BillFlow, BillsOverview, PaidBillCard,
+	AutomationsOverview, BillCard, BillFigure, BillFlow, BillPartPaid, BillsOverview, PaidBillCard,
 	ScheduledPaid, ScheduledPart,
 };
 pub use blocking::CancelToken;
@@ -149,8 +155,9 @@ pub use migration::{
 pub use money::{
 	BalanceAfter, BalanceHistory, BalancePoint, CategoryKind, HiddenCategoryMatch,
 	KindCategoryPlan, KindTarget, LoanPaymentDefaults, LoanPaymentDraft, LoanPaymentPreview,
-	LoanPaymentProblem, LoanTerms, NoteSegment, TagCompletion, TagEdit, TagSummary,
-	TransferPreview, TransferPurpose, apply_tag_completion, evaluate_rate, parse_notes,
+	LoanPaymentProblem, LoanSide, LoanSideChoice, LoanSideQuestion, LoanTerms, NoteSegment,
+	TagCompletion, TagEdit, TagSummary, TransferPreview, apply_tag_completion, evaluate_rate,
+	parse_notes,
 };
 pub use monte_carlo::{
 	MonteCarloAllocation, MonteCarloBound, MonteCarloCashflow, MonteCarloCashflowGroup,

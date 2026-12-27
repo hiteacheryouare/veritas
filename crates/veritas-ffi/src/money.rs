@@ -8,6 +8,7 @@ use veritas_engine::category_kinds::KindTarget as CoreKindTarget;
 use veritas_rules::RuleBook;
 use veritas_session::{kinds, loans, register, tags, transfers};
 
+use crate::bill_tools::TransferQuestion;
 use crate::budget::{civil_date, money};
 use crate::session::Session;
 use crate::{FfiError, NumberStyle};
@@ -116,18 +117,12 @@ pub struct BalanceAfter {
 	pub after: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum TransferPurpose {
-	None,
-	/// On budget to off budget: ask what it was for (R-XFER-4, CLS-4.1).
-	Ask,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TransferPreview {
 	pub from: BalanceAfter,
 	pub to: BalanceAfter,
-	pub purpose: TransferPurpose,
+	/// v84, LN-17: what to ask, in place of `purpose`.
+	pub question: Option<TransferQuestion>,
 	/// From the budget into a loan (ST-9.1): offer the payment wizard.
 	pub to_loan: bool,
 }
@@ -486,8 +481,9 @@ impl Session {
 		amount: i64,
 	) -> Result<TransferPreview, FfiError> {
 		self.core.call(|session| {
+			let data = session.data()?;
 			let preview = transfers::transfer_preview(
-				session.data()?,
+				data,
 				&AccountId::new(from_account_id.as_str()),
 				&AccountId::new(to_account_id.as_str()),
 				money(amount),
@@ -501,10 +497,9 @@ impl Session {
 			Ok(TransferPreview {
 				from: side(preview.from),
 				to: side(preview.to),
-				purpose: match preview.question {
-					Some(question) if !question.incoming => TransferPurpose::Ask,
-					_ => TransferPurpose::None,
-				},
+				question: preview
+					.question
+					.map(|asked| crate::bill_tools::question(data, asked)),
 				to_loan: preview.to_loan,
 			})
 		})

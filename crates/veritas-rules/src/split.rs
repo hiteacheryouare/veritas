@@ -185,6 +185,21 @@ fn envelope(budget: &BudgetData, id: &ScheduleId) -> Option<CategoryId> {
 		.category
 }
 
+/// Whether a payment on `loan` can have escrow in it: a mortgage, or a loan
+/// nothing says the kind of.
+pub fn takes_escrow(budget: &BudgetData, loan: &AccountId) -> bool {
+	!matches!(
+		label(budget, loan),
+		Some(
+			AccountLabel::StudentLoan
+				| AccountLabel::AutoLoan
+				| AccountLabel::PersonalLoan
+				| AccountLabel::OtherLoan
+				| AccountLabel::LineOfCredit
+		)
+	)
+}
+
 /// One line of a payment, signed as its row is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaidLine {
@@ -380,16 +395,7 @@ impl LoanBook {
 				.get(loan)
 				.and_then(|meta| meta.loan_rate_bps)
 				.map(|rate| rate.saturating_mul(10_000)),
-			mortgage: !matches!(
-				label(budget, loan),
-				Some(
-					AccountLabel::StudentLoan
-						| AccountLabel::AutoLoan
-						| AccountLabel::PersonalLoan
-						| AccountLabel::OtherLoan
-						| AccountLabel::LineOfCredit
-				)
-			),
+			mortgage: takes_escrow(budget, loan),
 			takes_nothing: budget
 				.accounts
 				.get(loan)

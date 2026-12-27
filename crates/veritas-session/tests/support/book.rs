@@ -342,9 +342,15 @@ impl Book {
 
 	pub fn opening(&self, id: &str, date: &str) -> i64 {
 		let id = ScheduleId::new(id);
-		veritas_rules::opening_amount(self.data(), &id, day(date), self.today)
-			.unwrap()
-			.minor()
+		veritas_rules::opening_amount(
+			self.data(),
+			&veritas_rules::LinkedRows::new(self.data()),
+			&id,
+			day(date),
+			self.today,
+		)
+		.unwrap()
+		.minor()
 	}
 
 	pub fn due(&self, id: &str, through: &str) -> Vec<DueDate> {
