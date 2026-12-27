@@ -17,12 +17,14 @@ struct MonthStepperAccessibilityTests {
 		let reader = ToolbarAccessibility(window: probe.window)
 		defer { reader.close() }
 		try await probe.settle()
+		await reader.arrowsAppear()
 		#expect(probe.workspace.fittingMonthCount == months)
 		expectArrows(reader.labels(), "\(months) months")
 		expectHelp(reader.helps(), "\(months) months")
 
 		reader.press("budget.previousMonth")
 		try await probe.settle()
+		await reader.arrowsAppear()
 		expectArrows(reader.labels(), "\(months) months, a month back")
 		expectHelp(reader.helps(), "\(months) months, a month back")
 	}
@@ -60,6 +62,16 @@ final class ToolbarAccessibility {
 
 	func close() {
 		Self.setEnhancedInterface(false)
+	}
+
+	/// SwiftUI can build the toolbar's nodes well after its layout holds still on a busy machine.
+	/// Gives up after a while, so a toolbar without them still fails what reads it next.
+	func arrowsAppear() async {
+		guard let host = window.contentView else { return }
+		_ = await EffectLog.until(host) {
+			let found = labels()
+			return found["budget.previousMonth"] != nil && found["budget.nextMonth"] != nil
+		}
 	}
 
 	/// Every `budget.*` control in the toolbar but Add Transaction and Move Budget, by identifier.
