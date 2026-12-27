@@ -540,6 +540,7 @@ struct SidebarAccountRow: View {
 		.fontWeight(isCurrent ? .medium : .regular)
 		.padding(.leading, 26)
 		.modifier(CurrentRowFill(isCurrent: isCurrent))
+		.help(account.name)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("\(account.name), \(balance)")
 		.accessibilityIdentifier("sidebar.account.\(account.id)")
