@@ -964,6 +964,7 @@ const ACTUAL_TABLES: [(&str, Fill); 18] = [
 				payment: TransactionId::new("t"),
 				line: TransactionId::new("l"),
 				part: LoanPart::Interest,
+				loan: Some(veritas_domain::AccountId::new("part-loan")),
 				tombstone: false,
 			},
 		);

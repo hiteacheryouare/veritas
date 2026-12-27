@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS veritas_loan_payment_part (
 	payment TEXT NOT NULL,
 	line TEXT NOT NULL,
 	part TEXT NOT NULL,
-	tombstone INTEGER NOT NULL DEFAULT 0 CHECK (tombstone IN (0, 1))
+	tombstone INTEGER NOT NULL DEFAULT 0 CHECK (tombstone IN (0, 1)),
+	loan_id TEXT
 );
 
 -- R-BILL-3: Pause and End are both Actual's Complete (completed = 1). paused only

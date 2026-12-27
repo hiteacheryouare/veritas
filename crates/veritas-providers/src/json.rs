@@ -264,6 +264,7 @@ wire_struct!(LoanPaymentPart {
 	payment,
 	line,
 	part,
+	loan,
 	tombstone
 });
 wire_struct!(ScheduleJsonPaths {

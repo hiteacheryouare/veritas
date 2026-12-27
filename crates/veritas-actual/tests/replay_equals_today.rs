@@ -852,6 +852,7 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 		payment: TransactionId::new(id("out")),
 		line: TransactionId::new(id("kid-1")),
 		part: LoanPart::Interest,
+		loan: Some(veritas_domain::AccountId::new("part-loan")),
 		tombstone: false,
 	};
 	editor.put(Row::LoanPaymentPart(part.clone()));
@@ -862,6 +863,7 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 	editor.put(Row::LoanPaymentPart(LoanPaymentPart {
 		id: LoanPaymentPartId::new(id("part-2")),
 		part: LoanPart::Fees,
+		loan: Some(veritas_domain::AccountId::new("part-loan")),
 		tombstone: true,
 		..part
 	}));

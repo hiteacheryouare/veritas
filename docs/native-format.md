@@ -244,7 +244,7 @@ Which date of which bill a transaction pays. How much it pays is the transaction
 
 ### `loan_payment_parts`
 
-`id` (TEXT, key), `payment_id` (the split), `line_id` (its expense child), `part` (`interest`, `escrow` or `fees`), `tombstone`.
+`id` (TEXT, key), `payment_id` (the split), `line_id` (its expense child), `part` (`interest`, `escrow` or `fees`), `tombstone`, and from schema 12 `loan_id` (the loan the part belongs to).
 
 ### `tax_tags`
 

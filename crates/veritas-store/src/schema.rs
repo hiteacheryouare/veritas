@@ -34,6 +34,18 @@ pub const LATEST_SCHEMA: i64 = 9;
 /// makes its tables without listing the version in a file, for the tests.
 const BILL_TABLES_SQL: &str = include_str!("schema/v12.sql");
 
+/// Goes at the end of `v12.sql` once 12 is a numbered migration, which runs once.
+const PART_LOANS_SQL: &str = "ALTER TABLE loan_payment_parts ADD COLUMN loan_id TEXT";
+
+fn has_part_loans(conn: &Connection) -> Result<bool, CoreError> {
+	conn.query_row(
+		"SELECT EXISTS (SELECT 1 FROM pragma_table_info('loan_payment_parts') WHERE name = 'loan_id')",
+		[],
+		|row| row.get(0),
+	)
+	.map_err(storage)
+}
+
 /// Whether this build's files hold `bill_occurrences` and `bill_payments`.
 pub const HAS_BILL_TABLES: bool = cfg!(feature = "bill-tables");
 
@@ -131,6 +143,9 @@ fn migrate_through(
 	}
 	if HAS_BILL_TABLES {
 		tx.execute_batch(BILL_TABLES_SQL).map_err(storage)?;
+		if !has_part_loans(&tx)? {
+			tx.execute_batch(PART_LOANS_SQL).map_err(storage)?;
+		}
 	}
 	tx.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}"))
 		.map_err(storage)?;

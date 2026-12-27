@@ -303,6 +303,7 @@ fn loan_payment_part_columns(row: &LoanPaymentPart) -> Columns {
 		("payment", owned(row.payment.as_str())),
 		("line", owned(row.line.as_str())),
 		("part", owned(row.part.stored())),
+		("loan_id", text(row.loan.as_ref().map(AccountId::as_str))),
 		("tombstone", flag(row.tombstone)),
 	]
 }

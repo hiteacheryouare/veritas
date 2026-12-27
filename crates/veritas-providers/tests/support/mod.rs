@@ -237,6 +237,7 @@ fn add_goal_scenario_and_meta(
 			payment: transaction.clone(),
 			line: transaction.clone(),
 			part: LoanPart::Escrow,
+			loan: Some(veritas_domain::AccountId::new("part-loan")),
 			tombstone: false,
 		},
 	);

@@ -398,6 +398,7 @@ fn activity_rows(at: &Picks) -> Vec<Row> {
 			payment: at.transactions[1].clone(),
 			line: at.transactions[2].clone(),
 			part: LoanPart::Escrow,
+			loan: Some(veritas_domain::AccountId::new("part-loan")),
 			tombstone: true,
 		}),
 		Row::TaxTag(TaxTag {

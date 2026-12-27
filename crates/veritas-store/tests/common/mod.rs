@@ -294,6 +294,7 @@ pub fn every_map() -> BudgetData {
 			payment: TransactionId::new("tx-parent"),
 			line: TransactionId::new("tx-child"),
 			part: LoanPart::Escrow,
+			loan: Some(veritas_domain::AccountId::new("part-loan")),
 			tombstone: true,
 		},
 	);

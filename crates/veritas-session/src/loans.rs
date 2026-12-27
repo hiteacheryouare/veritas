@@ -616,7 +616,7 @@ pub fn record_payment(
 		}
 	};
 	let with_lines = crate::writes::applied(data, &rows);
-	rows.extend(part_rows(&with_lines, &id, &written_parts)?);
+	rows.extend(part_rows(&with_lines, &id, &draft.loan, &written_parts)?);
 	if draft.fund_principal {
 		let with_payment = crate::writes::applied(data, &rows);
 		rows.extend(fund_principal(&with_payment, &id, draft.date, principal)?);
@@ -631,6 +631,7 @@ pub fn record_payment(
 fn part_rows(
 	data: &BudgetData,
 	payment: &TransactionId,
+	loan: &AccountId,
 	parts: &[LoanPart],
 ) -> Result<Vec<Row>, CoreError> {
 	let mut rows: Vec<Row> = data
@@ -661,6 +662,7 @@ fn part_rows(
 			payment: payment.clone(),
 			line: line.id.clone(),
 			part: *part,
+			loan: Some(loan.clone()),
 			tombstone: false,
 		})
 	}));

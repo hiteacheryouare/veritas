@@ -354,6 +354,9 @@ pub struct LoanPaymentPart {
 	pub payment: TransactionId,
 	pub line: TransactionId,
 	pub part: LoanPart,
+	/// The loan this part belongs to. `None` on a part recorded before one
+	/// payment could pay several.
+	pub loan: Option<AccountId>,
 	pub tombstone: bool,
 }
 
@@ -640,6 +643,25 @@ impl BudgetData {
 	/// category mapping). The first row for a part wins. DEBT-3's pre-fill
 	/// and FC-2's forecast both read parts only through this.
 	pub fn loan_payment_parts_of(&self, payment: &TransactionId) -> Vec<(LoanPart, &Transaction)> {
+		self.parts_where(payment, |_| true)
+	}
+
+	/// The parts of a payment that belong to one loan.
+	pub fn loan_payment_parts_for(
+		&self,
+		payment: &TransactionId,
+		loan: &AccountId,
+	) -> Vec<(LoanPart, &Transaction)> {
+		self.parts_where(payment, |part| {
+			part.loan.as_ref().is_none_or(|of| of == loan)
+		})
+	}
+
+	fn parts_where(
+		&self,
+		payment: &TransactionId,
+		wanted: impl Fn(&LoanPaymentPart) -> bool,
+	) -> Vec<(LoanPart, &Transaction)> {
 		if self
 			.transactions
 			.get(payment)
@@ -658,7 +680,7 @@ impl BudgetData {
 		for row in self
 			.loan_payment_parts
 			.values()
-			.filter(|row| !row.tombstone && &row.payment == payment)
+			.filter(|row| !row.tombstone && &row.payment == payment && wanted(row))
 		{
 			let Some(line) = self.transactions.get(&row.line) else {
 				continue;

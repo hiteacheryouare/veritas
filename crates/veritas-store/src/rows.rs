@@ -20,6 +20,7 @@ use veritas_domain::{
 };
 
 use crate::codec::{self, Decoded};
+use crate::schema::HAS_BILL_TABLES;
 use crate::storage;
 
 pub(crate) struct Table {
@@ -29,6 +30,10 @@ pub(crate) struct Table {
 }
 
 impl Table {
+	const fn width(&self) -> usize {
+		self.key.len() + self.columns.len()
+	}
+
 	fn all_columns(&self) -> impl Iterator<Item = &&'static str> {
 		self.key.iter().chain(self.columns)
 	}
@@ -1161,23 +1166,28 @@ fn read_transaction_meta(
 pub(crate) const LOAN_PAYMENT_PARTS: Table = Table {
 	name: "loan_payment_parts",
 	key: &["id"],
-	columns: &["payment_id", "line_id", "part", "tombstone"],
+	columns: if HAS_BILL_TABLES {
+		&["payment_id", "line_id", "part", "tombstone", "loan_id"]
+	} else {
+		&["payment_id", "line_id", "part", "tombstone"]
+	},
 };
 
 pub(crate) fn put_loan_payment_part(
 	conn: &Connection,
 	row: &LoanPaymentPart,
 ) -> Result<(), CoreError> {
-	LOAN_PAYMENT_PARTS.upsert(
-		conn,
-		params![
-			row.id.as_str(),
-			row.payment.as_str(),
-			row.line.as_str(),
-			codec::loan_part(row.part),
-			row.tombstone,
-		],
-	)
+	let loan = row.loan.as_ref().map(AccountId::as_str);
+	let part = codec::loan_part(row.part);
+	let values: [&dyn ToSql; 6] = [
+		&row.id.as_str(),
+		&row.payment.as_str(),
+		&row.line.as_str(),
+		&part,
+		&row.tombstone,
+		&loan,
+	];
+	LOAN_PAYMENT_PARTS.upsert(conn, &values[..LOAN_PAYMENT_PARTS.width()])
 }
 
 fn read_loan_payment_parts(
@@ -1190,6 +1200,11 @@ fn read_loan_payment_parts(
 			payment: TransactionId::new(col::<String>(row, 1)?),
 			line: TransactionId::new(col::<String>(row, 2)?),
 			part: codec::loan_part_of(&col::<String>(row, 3)?)?,
+			loan: if HAS_BILL_TABLES {
+				col::<Option<String>>(row, 5)?.map(AccountId::new)
+			} else {
+				None
+			},
 			tombstone: flag(row, 4)?,
 		};
 		loan_payment_parts.insert(part.id.clone(), part);
@@ -2534,6 +2549,6 @@ pub(crate) fn mirrored_tables() -> BTreeMap<&'static str, usize> {
 		&BILL_PAYMENTS,
 	]
 	.into_iter()
-	.map(|table| (table.name, table.key.len() + table.columns.len()))
+	.map(|table| (table.name, table.width()))
 	.collect()
 }

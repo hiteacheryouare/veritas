@@ -580,6 +580,7 @@ fn choices_of(choices: &[ImportChoice]) -> Vec<Choice> {
 	choices
 		.iter()
 		.map(|choice| Choice {
+			toward: None,
 			row: choice.row as usize,
 			action: choice.action.into(),
 			existing: choice.existing.as_deref().map(TransactionId::new),

@@ -973,7 +973,10 @@ fn load_veritas_tables(
 		each_row(
 			conn,
 			"veritas_loan_payment_part",
-			"SELECT id, payment, line, part, tombstone FROM veritas_loan_payment_part",
+			&format!(
+				"SELECT id, payment, line, part, tombstone, {} FROM veritas_loan_payment_part",
+				column_or_null(conn, "veritas_loan_payment_part", "loan_id")?
+			),
 			skipped,
 			|row| {
 				let part_text = id(row, 3)?;
@@ -985,6 +988,7 @@ fn load_veritas_tables(
 					payment: TransactionId::new(id(row, 1)?),
 					line: TransactionId::new(id(row, 2)?),
 					part,
+					loan: text(at(row, 5)?)?.map(AccountId::new),
 					tombstone: flag(at(row, 4)?),
 				};
 				data.loan_payment_parts.insert(part.id.clone(), part);

@@ -529,6 +529,7 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			payment: transaction.id.clone(),
 			line: transaction.id.clone(),
 			part: veritas_domain::LoanPart::Interest,
+			loan: Some(veritas_domain::AccountId::new("part-loan")),
 			tombstone: false,
 		}),
 		Row::Tag(Tag {
