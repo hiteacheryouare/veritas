@@ -9,7 +9,8 @@ import VeritasKit
 struct UpgradeModelTests {
 	@Test func anImportOffersTheSheetOnceAndRecordsItOutsideUndo() async {
 		let library = UpgradeLibrary()
-		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		let folder = TestFolder("window")
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: folder.panels)
 		await model.importActualZip(URL(filePath: "/tmp/actual.zip"))
 		#expect(model.upgradeOfferPending, "the offer waits for the window to show it, after the tour")
 		#expect(model.upgrade == nil)

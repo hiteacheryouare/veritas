@@ -114,6 +114,7 @@ struct BudgetRenameTests {
 		(".hidden", DocumentWords.renamePeriod)
 	])
 	func aNameThatCantBeAFileNameSaysWhy(typed: String, problem: String) {
+		defer { cleanUp() }
 		#expect(DocumentNames.renameProblem(typed) == problem)
 	}
 

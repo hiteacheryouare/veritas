@@ -7,12 +7,13 @@ import VeritasCore
 @MainActor
 struct ActualEditsTests {
 	private let library = OnboardingLibrary()
+	private let folder = TestFolder("edits")
 	private let defaults = UserDefaults(suiteName: "veritas-actual-edits-\(UUID().uuidString)")!
 	private let zip = URL(filePath: "/tmp/household.zip")
 
 	private func makeWorkspace(asksExperience: Bool = false) -> WorkspaceModel {
 		if !asksExperience { defaults.set(ExperienceLevel.some.rawValue, forKey: ExperienceLevel.storageKey) }
-		return WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults))
+		return WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults), panels: folder.panels)
 	}
 
 	@Test(arguments: [
