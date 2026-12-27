@@ -596,8 +596,8 @@ impl Session {
 	}
 
 	/// v82, EXA-13. What to show before the save panel of an Actual export: what's
-	/// in the file but Actual doesn't show, what goes along to whoever gets the
-	/// file, and what stays on this Mac. Empty when there's nothing to say.
+	/// in the file but Actual doesn't show or reads another way, what goes along to
+	/// whoever gets the file, and what stays on this Mac. Empty when there's nothing to say.
 	/// `has_statement_pages` is whether the app keeps statement pages for this
 	/// budget, which the core can't see.
 	pub fn actual_export_review(&self, has_statement_pages: bool) -> Result<Vec<String>, FfiError> {

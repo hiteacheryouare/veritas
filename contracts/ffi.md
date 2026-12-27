@@ -5,7 +5,7 @@
 ## Changelog
 
 <!-- v82 begin (round 4 chunk G: exports, ws/export-r4). Built on v77. v78 to v81 belong to other round 4 branches. -->
-- **v82:** Additive. New `Session.actualExportReview(hasStatementPages:) throws -> [String]` (docs/export-audit.md EXA-13): the lines to show before the save panel of an Actual export, or none. They say what's in the file but Actual doesn't show, what goes along to whoever gets the file, with counts, and, when `hasStatementPages`, what stays on this Mac. The app passes whether it keeps statement pages for the budget, because the core can't see them. `ExportedFile.losses` for CSV, YNAB and OFX name what the budget has that the format leaves out (`docs/export-audit.md` 6.2, XL13), so a CSV of a budget with none of it has no losses. `budget.csv` ends with a `category_id` column.
+- **v82:** Additive. New `Session.actualExportReview(hasStatementPages:) throws -> [String]` (docs/export-audit.md EXA-13): the lines to show before the save panel of an Actual export, or none. They say what's in the file but Actual doesn't show, what Actual reads another way, what goes along to whoever gets the file, with counts, and, when `hasStatementPages`, what stays on this Mac. The app passes whether it keeps statement pages for the budget, because the core can't see them. `ExportedFile.losses` for CSV, YNAB and OFX name what the budget has that the format leaves out (`docs/export-audit.md` 6.2, XL13), so a CSV of a budget with none of it has no losses. `budget.csv` ends with a `category_id` column, and `categories.csv` with `is_income`.
 <!-- v82 end -->
 <!-- v79 begin (budget, accounts and closing an envelope, ws/budget-r4). Built on v76. -->
 - **v79:**
