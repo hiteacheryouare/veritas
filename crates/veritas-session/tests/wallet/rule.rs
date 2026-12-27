@@ -182,7 +182,7 @@ fn an_edit_uses_the_recorded_envelope_even_when_it_is_hidden_and_following_is_of
 }
 
 /// The card's envelope and follow setting, as its form saves them.
-fn change_card(books: &mut Books, id: &str, envelope: &str, follows_purchases: bool) {
+pub fn change_card(books: &mut Books, id: &str, envelope: &str, follows_purchases: bool) {
 	books.run(WalletCommand::EditCard {
 		card: card(id),
 		edit: CardEdit {

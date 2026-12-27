@@ -1,11 +1,12 @@
 import Foundation
 import Testing
 import VeritasCore
-import VeritasKit
+@testable import VeritasKit
 
 @MainActor
 struct OnboardingFlowTests {
 	let library = OnboardingLibrary()
+	let folder = TestFolder("onboarding")
 	let settings = InMemoryBudgetSettings()
 	let defaults: UserDefaults
 	let suite = "veritas-onboarding-tests-\(UUID().uuidString)"
@@ -14,11 +15,11 @@ struct OnboardingFlowTests {
 	init() {
 		defaults = UserDefaults(suiteName: suite)!
 		try? settings.rememberBackupFolder(URL(filePath: "/backups"))
-		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults))
+		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults), panels: folder.panels)
 	}
 
 	private func startFlow(offersBankFile: Bool = false) async throws -> OnboardingFlow {
-		let workspace = offersBankFile ? WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true) : workspace
+		let workspace = offersBankFile ? WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true, panels: folder.panels) : workspace
 		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		await flow.loadCurrencies()
@@ -84,7 +85,7 @@ struct OnboardingFlowTests {
 	}
 
 	@Test func newBudgetSkipsAheadWhenTheAppAlsoOffersABankFile() async throws {
-		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true)
+		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true, panels: folder.panels)
 		bank.startNewBudget()
 		let flow = try #require(bank.onboarding)
 		#expect(flow.step == .experience)
@@ -662,6 +663,7 @@ struct OnboardingFlowTests {
 		await lesson.begin()
 		await lesson.pick(.untilPayday)
 		workspace.endLessonReplay()
+		await lesson.close()
 		#expect(workspace.lessonReplay == nil)
 		#expect(workspace.phase == .empty)
 		#expect(library.created.isEmpty)
@@ -829,7 +831,7 @@ struct OnboardingFlowTests {
 	// MARK: Bank file
 
 	private func startBankFlow() async throws -> (WorkspaceModel, OnboardingFlow) {
-		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true)
+		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true, panels: folder.panels)
 		bank.startNewBudgetAtHello()
 		let flow = try #require(bank.onboarding)
 		await flow.loadCurrencies()

@@ -285,6 +285,20 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 				None => delete_by_id(conn, &rows::REPORT_CARDS, delta.key.as_str()),
 			}
 		}
+		Change::StatementPacket(delta) => {
+			match kept("statement packet", delta, |row| row.year)?
+				.and_then(|row| row.content.as_deref())
+			{
+				Some(content) => rows::put_statement_packet(conn, delta.key, content),
+				None => rows::STATEMENT_PACKETS.delete(conn, params![delta.key]),
+			}
+		}
+		Change::Pin(delta) => {
+			match kept("pin", delta, |row| row.pin.clone())?.and_then(|row| row.position) {
+				Some(position) => rows::put_pin(conn, &delta.key, position),
+				None => delete_by_id(conn, &rows::BUDGET_PINS, &delta.key),
+			}
+		}
 		Change::AssetValuation(delta) => {
 			match kept("asset valuation", delta, |row| row.id.clone())?
 				.and_then(|row| row.value.as_ref())

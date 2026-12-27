@@ -105,6 +105,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture("all-features"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -115,14 +116,24 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 	session.close().unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session
 }
 
 fn export(session: &Session, zip: &str) {
-	block_on(session.export_actual_zip(zip.to_owned(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.to_owned(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn perform(session: &Session, command: Command) {
@@ -679,6 +690,28 @@ fn actual_tables(dump: &Value) -> Value {
 	dump
 }
 
+/// EXP-6.3: mapping a tag that only notes used adds it to Actual's list, plain, and changes nothing else there.
+fn actual_tables_without_the_new_tag(after: &Value, before: &Value, tag: &str) -> Value {
+	let mut tables = actual_tables(after);
+	let rows = tables["tables"]["tags"]["rows"].as_array_mut().unwrap();
+	let old = before["tables"]["tags"]["rows"].as_array().unwrap();
+	let new: Vec<Value> = rows
+		.iter()
+		.filter(|row| !old.contains(row))
+		.cloned()
+		.collect();
+	let [row] = new.as_slice() else {
+		panic!("one new tag: {new:?}");
+	};
+	assert_eq!(
+		(&row["tag"], &row["tombstone"], &row["hidden"]),
+		(&Value::from(tag), &Value::from(0), &Value::from(0))
+	);
+	assert!(row["color"].is_null() && row["description"].is_null());
+	rows.retain(|row| old.contains(row));
+	tables
+}
+
 #[test]
 fn a_goal_icon_is_one_undo_step_and_never_reaches_actuals_tables() {
 	let (scratch, session) = fresh("goal-icon", "USD");
@@ -835,7 +868,7 @@ fn stored_amounts(scratch: &Scratch) -> Vec<i64> {
 }
 
 fn ofx(session: &Session) -> Result<(), FfiError> {
-	block_on(session.export_ofx(1_769_947_200, CancelToken::new())).map(|_| ())
+	block_on(session.export_ofx(1_769_947_200, TODAY.to_owned(), CancelToken::new())).map(|_| ())
 }
 
 #[test]
@@ -844,11 +877,17 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
 	assert_eq!(
-		session.overview().unwrap().number_format.unwrap().currency,
+		session
+			.overview(TODAY.to_owned())
+			.unwrap()
+			.number_format
+			.unwrap()
+			.currency,
 		None
 	);
 	let baseline = preference_rows(&scratch, &session);
@@ -877,7 +916,11 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 			code: "EUR".to_owned(),
 		},
 	);
-	let shown = session.overview().unwrap().number_format.unwrap();
+	let shown = session
+		.overview(TODAY.to_owned())
+		.unwrap()
+		.number_format
+		.unwrap();
 	assert_eq!(shown.currency.as_deref(), Some("EUR"));
 	assert_eq!(
 		preference_rows(&scratch, &session).len(),
@@ -916,7 +959,7 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	);
 	assert!(
 		session
-			.overview()
+			.overview(TODAY.to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()
@@ -932,7 +975,7 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	session.undo().unwrap();
 	assert_eq!(
 		session
-			.overview()
+			.overview(TODAY.to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()
@@ -964,7 +1007,12 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	);
 	assert!(before);
 
-	let second = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let second = block_on(Session::open(
+		scratch.budget(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	assert!(matches!(
 		second.perform(Command::SetCurrency {
 			code: "USD".to_owned()
@@ -984,6 +1032,7 @@ fn undoing_a_currency_puts_the_hide_fraction_row_back_exactly_as_it_was() {
 		let session = block_on(Session::import_actual_zip(
 			fixture("small"),
 			scratch.budget(),
+			TODAY.to_owned(),
 			CancelToken::new(),
 		))
 		.unwrap();
@@ -997,7 +1046,12 @@ fn undoing_a_currency_puts_the_hide_fraction_row_back_exactly_as_it_was() {
 				)
 				.unwrap();
 		}
-		let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+		let session = block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap();
 		let baseline = preference_rows(&scratch, &session);
 		let hidden = |rows: &[(String, String)]| {
 			rows.iter()
@@ -1036,6 +1090,7 @@ fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1050,7 +1105,12 @@ fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
 		.unwrap()
 		.execute("UPDATE budget SET symbol_position = 'after'", [])
 		.unwrap();
-	let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let session = block_on(Session::open(
+		scratch.budget(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	perform(
 		&session,
 		Command::SetCurrency {
@@ -1086,6 +1146,7 @@ fn each_format_control_writes_one_preference_as_one_named_undo_step() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1151,7 +1212,11 @@ fn each_format_control_writes_one_preference_as_one_named_undo_step() {
 		);
 		assert_eq!(stored_amounts(&scratch), amounts, "display only");
 	}
-	let shown = session.overview().unwrap().number_format.unwrap();
+	let shown = session
+		.overview(TODAY.to_owned())
+		.unwrap()
+		.number_format
+		.unwrap();
 	assert_eq!(shown.style, NumberStyle::DotComma);
 	assert!(shown.hide_decimals);
 	assert_eq!(shown.symbol_first, Some(false));
@@ -1181,6 +1246,7 @@ fn undoing_a_format_control_puts_back_the_exact_text_it_replaced() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1225,6 +1291,7 @@ fn choosing_the_value_already_stored_in_a_format_control_is_no_undo_step() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1260,6 +1327,7 @@ fn a_currency_chosen_after_the_format_controls_overwrites_them() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1304,11 +1372,17 @@ fn the_format_controls_are_refused_on_a_read_only_budget() {
 	let first = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
 	let baseline = preference_rows(&scratch, &first);
-	let second = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let second = block_on(Session::open(
+		scratch.budget(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	for command in [
 		Command::SetNumberFormat {
 			style: NumberStyle::DotComma,
@@ -1332,7 +1406,11 @@ fn the_format_controls_are_refused_on_a_read_only_budget() {
 fn the_entity_name_is_one_undo_step_survives_a_reopen_and_actual_reads_the_file() {
 	let scratch = Scratch::new("entity");
 	let session = import(&scratch);
-	let budget_name = session.overview().unwrap().budget_name.unwrap_or_default();
+	let budget_name = session
+		.overview(TODAY.to_owned())
+		.unwrap()
+		.budget_name
+		.unwrap_or_default();
 	let entity = session.statement_entity().unwrap();
 	assert_eq!(
 		(entity.name, entity.custom_name),
@@ -1845,6 +1923,7 @@ fn fresh(label: &str, currency: &str) -> (Scratch, Arc<Session>) {
 			hsa: false,
 			accounts: Vec::new(),
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2838,6 +2917,7 @@ fn st3_a_budget_with_no_account_groups_sends_the_type_heading_ids() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2906,7 +2986,12 @@ fn with_unknown_bucket(scratch: &Scratch, session: Arc<Session>, category: &str)
 		))
 		.unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session
@@ -3310,9 +3395,9 @@ fn actual_reads_every_one_of_its_own_tables_the_same_after_a_batch() {
 	export(&session, &after_zip);
 	let after = node(&oracle, &["dump", &after_zip]);
 	assert_eq!(
-		actual_tables(&after),
+		actual_tables_without_the_new_tag(&after, &before, "rx"),
 		actual_tables(&before),
-		"Actual opens the file and every table and budget figure it owns is as it was"
+		"Actual opens the file and every table and budget figure it owns is as it was, but for the tag now listed"
 	);
 	assert_eq!(
 		veritas_rows(&after, "veritas_tax_tag", "tag"),
@@ -3514,7 +3599,7 @@ fn a_mixed_batch_takes_every_envelopes_and_tags_last_entry_and_actual_reads_it_u
 	export(&session, &zip);
 	let after = node(&oracle, &["dump", &zip]);
 	assert_eq!(
-		actual_tables(&after),
+		actual_tables_without_the_new_tag(&after, &before, "RX"),
 		actual_tables(&before),
 		"Actual opens the file and every table and budget figure it owns is as it was"
 	);
@@ -3686,10 +3771,13 @@ fn bl5_the_paycheck_answer_becomes_one_income_bill_that_waits_for_paid_and_leave
 				loan: None,
 			}],
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
-	let main = session.overview().unwrap().groups[0].accounts[0].id.clone();
+	let main = session.overview(TODAY.to_owned()).unwrap().groups[0].accounts[0]
+		.id
+		.clone();
 	let to_budget = || {
 		session
 			.budget_month(NOVEMBER, TODAY.to_owned())

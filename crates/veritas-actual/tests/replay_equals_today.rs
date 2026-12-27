@@ -1264,6 +1264,29 @@ fn goals_overrides_and_migration_records_replay_apart_from_their_clock_stamp() {
 			}));
 		}
 
+		for (year, content) in [
+			(2027, Some("first")),
+			(2027, Some("second")),
+			(2028, Some("gone")),
+			(2028, None),
+		] {
+			editor.put(Row::StatementPacket(veritas_domain::StatementPacketRow {
+				year,
+				content: content.map(str::to_owned),
+			}));
+		}
+		for (pin, position) in [
+			("goal:g-1", Some(0)),
+			("goal:g-1", Some(1)),
+			("account:a-1", Some(0)),
+			("account:a-1", None),
+		] {
+			editor.put(Row::Pin(veritas_domain::PinRow {
+				pin: pin.to_owned(),
+				position,
+			}));
+		}
+
 		let applied = MigrationApplied {
 			key: "m-1".to_owned(),
 			prior: "before".to_owned(),

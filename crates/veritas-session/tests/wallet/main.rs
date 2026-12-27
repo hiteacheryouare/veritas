@@ -12,6 +12,7 @@ mod arrivals;
 mod bills;
 mod books;
 mod details;
+mod edited_in_actual;
 mod figures;
 mod gift_examples;
 mod pictures;

@@ -15,8 +15,9 @@ use veritas_domain::{
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride,
 };
 use veritas_domain::{
-	AssetValuation, BillOccurrence, BillPayment, Card, CardExpiry, CardKind, CardMove, Filing,
-	FormatPrefs, Money, ReportCard, ReportCardKind, ValuationCadence, ValuationSource,
+	AiProposal, AiProposalDecision, AssetValuation, BillOccurrence, BillPayment, Card, CardExpiry,
+	CardKind, CardMove, Filing, FormatPrefs, Money, ProposalChangeKey, ProposalDecision,
+	ProposalSource, ReportCard, ReportCardKind, ValuationCadence, ValuationSource,
 };
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
@@ -509,6 +510,23 @@ wire_struct!(Scenario {
 	events
 });
 wire_struct!(ScenarioEvent { id, change });
+wire_enum!(ProposalSource {
+	ProposalSource::Paste => "paste",
+	ProposalSource::File => "file",
+	ProposalSource::Bridge => "bridge",
+});
+wire_struct!(AiProposal {
+	id,
+	source,
+	received_at,
+	text
+});
+wire_enum!(ProposalDecision {
+	ProposalDecision::Approved => "approved",
+	ProposalDecision::Rejected => "rejected",
+});
+wire_struct!(ProposalChangeKey { proposal, change });
+wire_struct!(AiProposalDecision { key, decision });
 wire_enum!(ReportCardKind {
 	ReportCardKind::MoneyWent => "money-went",
 	ReportCardKind::NetProfit => "net-profit",
@@ -922,12 +940,13 @@ fn budget_put(data: &BudgetData) -> Put {
 		import_sources,
 		asset_valuations,
 		report_cards,
+		statement_packets,
+		pins,
 		bill_occurrences,
 		bill_payments,
 		value_updates,
-		// The inbox is the person's working queue, not budget data: export-1 leaves it out.
-		ai_proposals: _,
-		ai_decisions: _,
+		ai_proposals,
+		ai_decisions,
 		// A card's number and PIN are in no `BudgetData`, so they can't be here (WAL-6.3).
 		cards,
 		card_moves,
@@ -1002,6 +1021,13 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("import_sources", keyed_put(import_sources, "transaction")?);
 	add("asset_valuations", values_put(asset_valuations.values())?);
 	add("report_cards", values_put(report_cards.values())?);
+	add(
+		"statement_packets",
+		pairs_put(statement_packets, "year", "content")?,
+	);
+	add("pins", pairs_put(pins, "pin", "position")?);
+	add("ai_proposals", values_put(ai_proposals.values())?);
+	add("ai_decisions", values_put(ai_decisions.values())?);
 	add("bill_occurrences", values_put(bill_occurrences.values())?);
 	add("bill_payments", values_put(bill_payments.values())?);
 	add("cards", values_put(cards.values())?);
@@ -1048,6 +1074,10 @@ const BUDGET_KEYS: &[&str] = &[
 	"import_sources",
 	"asset_valuations",
 	"report_cards",
+	"statement_packets",
+	"pins",
+	"ai_proposals",
+	"ai_decisions",
 	"bill_occurrences",
 	"bill_payments",
 	"cards",
@@ -1198,6 +1228,14 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			Some(rows) => values_get(rows, |r: &ReportCard| r.id.clone(), &here("report_cards"))?,
 			None => BTreeMap::new(),
 		},
+		statement_packets: match o.get("statement_packets") {
+			Some(rows) => pairs_get(rows, "year", "content", &here("statement_packets"))?,
+			None => BTreeMap::new(),
+		},
+		pins: match o.get("pins") {
+			Some(rows) => pairs_get(rows, "pin", "position", &here("pins"))?,
+			None => BTreeMap::new(),
+		},
 		bill_occurrences: match o.get("bill_occurrences") {
 			Some(rows) => values_get(
 				rows,
@@ -1227,8 +1265,18 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			None => BTreeMap::new(),
 		},
 		value_updates: BTreeMap::new(),
-		ai_proposals: BTreeMap::new(),
-		ai_decisions: BTreeMap::new(),
+		ai_proposals: match o.get("ai_proposals") {
+			Some(rows) => values_get(rows, |r: &AiProposal| r.id.clone(), &here("ai_proposals"))?,
+			None => BTreeMap::new(),
+		},
+		ai_decisions: match o.get("ai_decisions") {
+			Some(rows) => values_get(
+				rows,
+				|r: &AiProposalDecision| r.key.clone(),
+				&here("ai_decisions"),
+			)?,
+			None => BTreeMap::new(),
+		},
 	})
 }
 
@@ -1265,15 +1313,23 @@ impl ExportProvider for JsonExport {
 		]);
 		let bytes = serde_json::to_vec_pretty(&document)
 			.map_err(|error| CoreError::Internal(format!("JSON export failed: {error}")))?;
-		let mut losses = Vec::new();
-		if origin.is_none() {
+		let mut losses = vec![Loss::new(
+			LossKind::CannotComeBack,
+			1,
+			"Veritas can't open this file, so for a copy you can bring back into Veritas, use Export to Actual.",
+		)];
+		if origin.is_none() && options.actual_origin.is_some() {
 			losses.push(Loss::new(
 				LossKind::ActualOnlyData,
 				1,
 				"Columns and tables only Actual uses (bank-sync fields, sync history, unknown widget and rule types, templates) aren't in this file.",
 			));
 		}
-		losses.extend(crate::contents::json_review(data, options.can_revert));
+		losses.extend(crate::contents::json_review(
+			data,
+			options.can_revert,
+			origin.is_some(),
+		));
 		Ok(ExportArtifact {
 			file_name: "veritas-export.json".to_owned(),
 			media_type: "application/json",

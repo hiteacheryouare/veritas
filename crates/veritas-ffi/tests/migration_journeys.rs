@@ -90,6 +90,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture.display().to_string(),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -100,7 +101,12 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 	session.close().unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session
@@ -108,7 +114,12 @@ fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 
 /// Every Actual table of an export, row by row, keyed by primary key.
 fn actual_tables(session: &Session, zip: &str) -> BTreeMap<String, BTreeMap<String, Value>> {
-	block_on(session.export_actual_zip(zip.to_owned(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.to_owned(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let dump: Value = serde_json::from_slice(
 		&veritas_actual::canonical_dump_of_actual_tables(Path::new(zip)).unwrap(),
 	)
@@ -482,6 +493,7 @@ fn mig_1_1_a_budget_made_in_veritas_is_never_offered() {
 			hsa: false,
 			accounts: Vec::new(),
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -504,12 +516,18 @@ fn mig_1_1_a_file_already_offered_is_not_offered_again_after_a_round_trip() {
 	assert!(session.migration_offer_due(TODAY.to_owned()).unwrap());
 	session.mark_migration_offered().unwrap();
 	let zip = scratch.join("offered.zip");
-	block_on(session.export_actual_zip(zip.clone(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.clone(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	session.close().unwrap();
 
 	let again = block_on(Session::import_actual_zip(
 		zip,
 		scratch.join("again"),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -561,7 +579,12 @@ fn mig_1_1_a_read_only_budget_never_offers_since_it_cannot_record_the_offer() {
 		.execute_batch("INSERT INTO schema_migrations (version, applied_at) VALUES (9999, 0);")
 		.unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	assert!(session.state().unwrap().read_only.is_some());

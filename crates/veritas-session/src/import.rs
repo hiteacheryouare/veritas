@@ -424,10 +424,18 @@ impl Writer {
 				}
 			}
 		}
-		rows.push(Row::ImportSource(ImportSourceRow {
-			transaction: existing.clone(),
-			value: Some(source),
-		}));
+		// Only an OFX file's id can take over from the bank id Actual has (IMP-6.9).
+		let keeps_actuals = source.provider != ImportSource::OFX
+			&& work
+				.import_sources
+				.get(existing)
+				.is_some_and(|kept| kept.provider == ImportSource::ACTUAL);
+		if !keeps_actuals {
+			rows.push(Row::ImportSource(ImportSourceRow {
+				transaction: existing.clone(),
+				value: Some(source),
+			}));
+		}
 		Ok(())
 	}
 

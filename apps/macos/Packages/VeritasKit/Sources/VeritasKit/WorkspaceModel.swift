@@ -30,12 +30,21 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 public struct ActualExport: Sendable {
 	public let session: any BudgetSession
 	/// What to show before it's saved. Empty when there's nothing to say.
-	public let lines: [String]
+	public let review: ActualExportReview
 
-	public init(session: any BudgetSession, lines: [String]) {
+	public init(session: any BudgetSession, review: ActualExportReview) {
 		self.session = session
-		self.lines = lines
+		self.review = review
 	}
+}
+
+/// Whether one Actual export adds the `Veritas:` note lines. On each time, and
+/// not remembered. A reference, so the review on screen follows the switch.
+@MainActor @Observable
+public final class ActualNotesChoice: Identifiable {
+	public var addsNotes = true
+
+	nonisolated public init() {}
 }
 
 /// XPR-2 and EXA-13: an export with something to say first, waiting on the
@@ -53,24 +62,37 @@ public struct ExportReview: Identifiable, Sendable {
 	/// The name the save panel suggests.
 	public let name: String
 	public let lines: [String]
+	/// The switch for the `Veritas:` note lines. `nil` when no note would get one.
+	public let notes: ActualNotesChoice?
+	private let linesWithoutNotes: [String]
 
 	public init?(_ file: ExportedFile, name: String) {
 		self.init(.file(file), name: name, lines: file.losses)
 	}
 
 	public init?(_ export: ActualExport, name: String) {
-		self.init(.actualZip(from: export.session), name: name, lines: export.lines)
+		let review = export.review
+		self.init(
+			.actualZip(from: export.session), name: name, lines: review.withNoteLines, linesWithoutNotes: review.withoutNoteLines,
+			notes: review.hasNoteLines ? ActualNotesChoice() : nil
+		)
 	}
 
-	private init?(_ export: Export, name: String, lines: [String]) {
+	private init?(_ export: Export, name: String, lines: [String], linesWithoutNotes: [String] = [], notes: ActualNotesChoice? = nil) {
 		guard !lines.isEmpty else { return nil }
 		self.export = export
 		self.name = name
 		self.lines = lines
+		self.linesWithoutNotes = linesWithoutNotes
+		self.notes = notes
 	}
 
 	public var title: String { "Before you save \(name)" }
-	public var message: String { lines.joined(separator: "\n\n") }
+	@MainActor public var message: String { message(addingNotes: notes?.addsNotes ?? true) }
+
+	public func message(addingNotes: Bool) -> String {
+		(addingNotes ? lines : linesWithoutNotes).joined(separator: "\n\n")
+	}
 }
 
 /// A file another Mac's lease says is open there, waiting on the person's
@@ -125,6 +147,26 @@ public final class WorkspaceModel {
 	public private(set) var integrityReport: IntegrityReport?
 	/// What the sidebar's Pinned section lists, kept per budget on this Mac.
 	public internal(set) var pins: [Pin] = []
+	var packets: [Int: StatementPacket] = [:]
+	var unreadPackets: Set<Int> = []
+	/// The revision of each part's newest change, written or not.
+	@ObservationIgnored var lastShown: [UnwrittenChange.Part: Int] = [:]
+	@ObservationIgnored var unwritten: [UnwrittenChange.Part: UnwrittenChange] = [:]
+	/// The change being written, as it was asked for and as it goes in.
+	@ObservationIgnored var writing: (asked: UnwrittenChange.Value, written: UnwrittenChange.Value)?
+	/// The last write of a packet or the pins to be asked for. Each waits for the one before it.
+	@ObservationIgnored var keptWrite: Task<Void, Never>?
+	/// Goes up when a packet or pin changes or is written, so a read that began before then isn't shown.
+	@ObservationIgnored var keptRevision = 0
+	@ObservationIgnored var isFinishingKeptWrites = false
+	@ObservationIgnored var isPacketSheetOpen = false
+	@ObservationIgnored var lastSavedVisit: UUID?
+	/// What this Mac kept that opening the budget moved into it, and the name of that step.
+	@ObservationIgnored var movedFromThisMac: MovedFromThisMac?
+	/// What the budget had with what this Mac keeps for it, when they were last read.
+	@ObservationIgnored var lastRead = PacketsAndPins()
+	/// The same through a rename, a move or a reload, and new for every other budget opened.
+	@ObservationIgnored private(set) var openBudget = UUID()
 	/// Dashboard card titles, kept from the dashboard's last load so the sidebar
 	/// never computes every widget just to name a pinned card.
 	var cardTitles: [String: String] = [:]
@@ -253,8 +295,12 @@ public final class WorkspaceModel {
 	/// A budget is being imported or created, from the first await until the caller has taken it, a retry from the error alert included.
 	/// The budget is already open for part of that time, so `phase` alone doesn't say the window is still busy.
 	public private(set) var isImportingBudget = false
-	/// A YNAB import is still looking for pairs or showing them. The tour and the upgrade offer come after.
+	/// A YNAB import is still looking for pairs or showing them.
 	public var isYnabFollowUpPending: Bool { isLookingForYnabPairs || ynabPairs != nil || heldYnabPairs != nil }
+	/// EXP-6: what Actual changed in the file just imported, until the person has read it.
+	public private(set) var actualEdits: [ActualEdit] = []
+	/// Something about the import is still on screen or about to be. The tour and the upgrade offer come after.
+	public var isImportFollowUpPending: Bool { isYnabFollowUpPending || !actualEdits.isEmpty }
 	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
 	/// and opened from the File menu.
 	public var upgrade: UpgradeModel?
@@ -322,7 +368,8 @@ public final class WorkspaceModel {
 	/// screen's first load folds every group and clears it.
 	public var foldsGroupsOnNextLoad = false
 	/// A reload from elsewhere reopens the budget the person already has open, so groups stay as they left them.
-	private var isReloadingFromElsewhere = false
+	/// Set for the reload's own calls only: whoever closes or switches as it finishes isn't reloading.
+	@TaskLocal private static var isReloadingFromElsewhere = false
 	/// The what-ifs Forecast compares against the baseline, in the order
 	/// chosen, kept here so the What-ifs page and Forecast share them.
 	public var comparedScenarios: [String] = []
@@ -335,10 +382,10 @@ public final class WorkspaceModel {
 	@ObservationIgnored let panels: any DocumentPanels
 	/// A file from Finder that came while onboarding or the lesson covered the window.
 	@ObservationIgnored private var documentWaiting: URL?
-	@ObservationIgnored private let localSettings: any LocalBudgetSettings
+	@ObservationIgnored let localSettings: any LocalBudgetSettings
 	/// The path `localSettings` keeps the open budget's settings under. It
 	/// follows the budget's file, never ahead of the settings themselves.
-	@ObservationIgnored private var settingsDocument: URL?
+	@ObservationIgnored private(set) var settingsDocument: URL?
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
 	/// Observed: `canEditDashboards` and `canPlanTransfers` read it.
 	private(set) var session: (any BudgetSession)?
@@ -518,7 +565,7 @@ public final class WorkspaceModel {
 		}
 	}
 
-	private func isOpen(_ document: URL) -> Bool {
+	func isOpen(_ document: URL) -> Bool {
 		overview.map { RecentBudgets.key($0.document) } == RecentBudgets.key(document)
 	}
 
@@ -614,11 +661,13 @@ public final class WorkspaceModel {
 			return
 		}
 		if resolution.session !== session {
-			// The library closed this session already.
+			// The library closed this session already. What this Mac kept went into the version that's set aside.
 			self.session = nil
+			keepMovedOnThisMac()
 			await open(during: .open) { resolution.session }
 		} else {
 			await refresh()
+			await movePacketsAndPinsIntoFile()
 		}
 		if let warning = resolution.warning {
 			present(FfiError.Io(message: warning))
@@ -716,7 +765,7 @@ public final class WorkspaceModel {
 	var holdsReload: Bool {
 		sheet != nil || withholding != nil || transactionImport != nil || csvImport != nil || csvMappings != nil
 			|| ynabImport != nil || ynabPairs != nil || upgrade != nil || reverting != nil || isPaletteShown
-			|| isEditingElsewhere()
+			|| isPacketSheetOpen || isEditingElsewhere()
 	}
 
 	/// A sheet or popover closed: a reload held for it runs now. An edit
@@ -736,11 +785,13 @@ public final class WorkspaceModel {
 		guard phase == .open, let document = overview?.document else { return }
 		let shown = destination
 		let (back, forward) = (backHistory, forwardHistory)
-		isReloadingFromElsewhere = true
-		defer { isReloadingFromElsewhere = false }
-		await closeBudget()
-		await reopen(document: document)
-		guard phase == .open else { return }
+		let (settings, budget) = (settingsDocument, openBudget)
+		await Self.$isReloadingFromElsewhere.withValue(true) {
+			await closeBudget()
+			await reopen(document: document)
+		}
+		guard openBudget == budget else { return }
+		guard phase == .open else { return keepUnwrittenOnThisMac(for: settings) }
 		show(shown, arrival: .peer)
 		(backHistory, forwardHistory) = (back, forward)
 	}
@@ -882,8 +933,8 @@ public final class WorkspaceModel {
 	}
 
 	func savePins() {
-		guard let document = settingsDocument else { return }
-		localSettings.setPins(pins, for: document)
+		show(.pins(pins))
+		write(.pins)
 	}
 
 	private func startBridge(for session: any BudgetSession) {
@@ -925,6 +976,7 @@ public final class WorkspaceModel {
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
 			return try await library.importActualZip(zip, saveAs: document)
 		}
+		if opened { showActualEdits() }
 		await armUpgradeOffer()
 		await endBringing(document, opened: opened)
 		isImportingBudget = false
@@ -951,12 +1003,21 @@ public final class WorkspaceModel {
 	private func endingImport(after then: (@MainActor () async -> Void)?, armingUpgradeOffer: Bool = false) -> @MainActor () async -> Void {
 		{ [weak self] in
 			if armingUpgradeOffer {
+				self?.showActualEdits()
 				await self?.armUpgradeOffer()
 				if let document = self?.overview?.document { await self?.endBringing(document, opened: true) }
 			}
 			await then?()
 			self?.isImportingBudget = false
 		}
+	}
+
+	private func showActualEdits() {
+		actualEdits = session?.actualEdits ?? []
+	}
+
+	public func dismissActualEdits() {
+		actualEdits = []
 	}
 
 	/// MIG-1.1 (#128): the core decides whether the offer is due, after an
@@ -1213,7 +1274,7 @@ public final class WorkspaceModel {
 	/// A budget can turn read-only while the offer waits for the tour, such as
 	/// after a failed background check; the core never offers one, so it drops.
 	public func presentPendingUpgrade() async {
-		guard upgradeOfferPending, phase == .open, !isYnabFollowUpPending else { return }
+		guard upgradeOfferPending, phase == .open, !isImportFollowUpPending else { return }
 		upgradeOfferPending = false
 		guard readOnly == nil else { return }
 		await change { try await $0.markMigrationOffered() }
@@ -1398,7 +1459,7 @@ public final class WorkspaceModel {
 		guard let document = overview?.document else { return }
 		await closeBudget()
 		do {
-			try await library.trashBudget(document: document).forEach(localSettings.forget)
+			try await library.trashBudget(document: document, settings: localSettings)
 		} catch {
 			present(error)
 			return
@@ -1426,8 +1487,8 @@ public final class WorkspaceModel {
 		guard let session, canExport else { return nil }
 		let hasPages = settingsDocument.map(localSettings.hasStatementPackets) ?? false
 		do {
-			let lines = try await session.actualExportReview(hasStatementPages: hasPages)
-			return self.session === session ? ActualExport(session: session, lines: lines) : nil
+			let review = try await session.actualExportReview(hasStatementPages: hasPages)
+			return self.session === session ? ActualExport(session: session, review: review) : nil
 		} catch {
 			if isShowing(session) { present(error, during: .export) }
 			return nil
@@ -1436,17 +1497,17 @@ public final class WorkspaceModel {
 
 	/// `reviewed` is the budget a review was about. If the window has moved on
 	/// to another since, this says it's closed instead of exporting the other one.
-	public func exportActualZip(to destination: URL, from reviewed: (any BudgetSession)? = nil) async {
+	public func exportActualZip(to destination: URL, from reviewed: (any BudgetSession)? = nil, addingNotes: Bool = true) async {
 		guard let session = reviewed ?? session, canExport || reviewed != nil else { return }
 		let document = self.session === session ? overview?.document : nil
 		do {
-			let findings = try await session.exportActualZip(to: destination)
+			let findings = try await session.exportActualZip(to: destination, options: .following(DatePreferences.format, DatePreferences.weekStart, addingNotes: addingNotes))
 			if !findings.isEmpty {
 				integrityReport = .export(findings: findings)
 				sheet = .integrityReport
 			}
 		} catch {
-			present(error, during: .export, retry: ifStillOpen(session, at: document) { [weak self] in await self?.exportActualZip(to: destination) })
+			present(error, during: .export, retry: ifStillOpen(session, at: document) { [weak self] in await self?.exportActualZip(to: destination, addingNotes: addingNotes) })
 		}
 	}
 
@@ -1708,18 +1769,15 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// The packet laid out for a statement year in this budget, kept on this Mac.
-	public func statementPacket(year: Int) -> StatementPacket? {
-		settingsDocument.flatMap { localSettings.statementPacket(for: $0, year: year) }
-	}
-
-	public func saveStatementPacket(_ packet: StatementPacket, year: Int) {
-		guard let document = settingsDocument else { return }
-		localSettings.setStatementPacket(packet, for: document, year: year)
-	}
-
 	/// A Try Again for the budget the error came from. Another budget in the window means there's
 	/// nothing to try, and the same one loaded again still counts.
+	func ifStillOpen(_ retry: @escaping @MainActor (WorkspaceModel) async -> Void) -> (@MainActor () async -> Void)? {
+		guard let session else { return nil }
+		return ifStillOpen(session, at: overview?.document) { [weak self] in
+			if let self { await retry(self) }
+		}
+	}
+
 	private func ifStillOpen(_ session: any BudgetSession, at document: URL?, retry: (@MainActor () async -> Void)?) -> (@MainActor () async -> Void)? {
 		let isStillOpen: @MainActor () -> Bool = { [weak self] in
 			guard let self, let open = self.session else { return false }
@@ -1734,6 +1792,27 @@ public final class WorkspaceModel {
 	public func perform(_ command: Command) async -> Bool {
 		guard let session else { return false }
 		let document = overview?.document
+		switch await run(command) {
+		case .done:
+			await askAboutValuesBelowZero(after: command)
+			return true
+		case .noBudget:
+			return false
+		case .failed(let error, let saved):
+			present(error, saved: saved, retry: ifStillOpen(session, at: document) { [weak self] in await self?.perform(command) })
+			return false
+		}
+	}
+
+	enum CommandResult {
+		case done
+		case noBudget
+		case failed(any Error, saved: Bool?)
+	}
+
+	/// Runs one command and leaves its failure to the caller.
+	func run(_ command: Command) async -> CommandResult {
+		guard let session else { return .noBudget }
 		let before = commits.value
 		do {
 			try await session.perform(command)
@@ -1741,11 +1820,9 @@ public final class WorkspaceModel {
 			stepCount += 1
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
-			await askAboutValuesBelowZero(after: command)
-			return true
+			return .done
 		} catch {
-			present(error, saved: savedNothing(since: before), retry: ifStillOpen(session, at: document) { [weak self] in await self?.perform(command) })
-			return false
+			return .failed(error, saved: savedNothing(since: before))
 		}
 	}
 
@@ -1948,7 +2025,7 @@ public final class WorkspaceModel {
 			}
 		}
 		do {
-			try await recents.withAccess(to: deletion.document) { url in try await library.trashBudget(document: url) }.forEach(localSettings.forget)
+			try await recents.withAccess(to: deletion.document) { [localSettings] url in try await library.trashBudget(document: url, settings: localSettings) }
 		} catch {
 			present(error)
 			return
@@ -1961,7 +2038,7 @@ public final class WorkspaceModel {
 		let document = overview?.document
 		let before = commits.value
 		do {
-			try await session.undo()
+			followMove(undid: try await session.undoStep())
 			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
@@ -2006,7 +2083,7 @@ public final class WorkspaceModel {
 		let document = overview?.document
 		let before = commits.value
 		do {
-			try await session.redo()
+			followMove(redid: try await session.redoStep())
 			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
@@ -2044,6 +2121,7 @@ public final class WorkspaceModel {
 
 	/// Working until the session has closed, so nothing opens or switches meanwhile.
 	public func closeBudget() async {
+		if !Self.isReloadingFromElsewhere { await finishKeptWrites() }
 		answerReplacingDeleted(false)
 		agreedToReplace = false
 		phase = .working
@@ -2057,10 +2135,12 @@ public final class WorkspaceModel {
 		maintenance?.cancel()
 		maintenance = nil
 		upgradeOfferPending = false
+		actualEdits = []
 		heldYnabPairs = nil
 		let closing = session
 		session = nil
 		await closing?.close()
+		if !Self.isReloadingFromElsewhere { leaveBudget() }
 		overview = nil
 		settingsDocument = nil
 		readOnly = nil
@@ -2069,6 +2149,8 @@ public final class WorkspaceModel {
 		settings = nil
 		collapsedGroups = []
 		pins = []
+		packets = [:]
+		unreadPackets = []
 		isSetupPending = false
 		cardTitles = [:]
 		cardTitlesLoaded = false
@@ -2084,6 +2166,17 @@ public final class WorkspaceModel {
 		forwardHistory = []
 		pageBack = nil
 		phase = .empty
+	}
+
+	/// The session has closed for good, so nothing more can be written to its budget.
+	/// Keeping a conflict's other version opens the same budget again, under whatever sheet is open.
+	private func leaveBudget(for next: URL? = nil) {
+		keepUnwrittenOnThisMac(for: settingsDocument)
+		movedFromThisMac = nil
+		lastShown = [:]
+		if let next, isOpen(next) { return }
+		isPacketSheetOpen = false
+		openBudget = UUID()
 	}
 
 	/// Commits announced since the last time `changeCount` moved: one bump
@@ -2168,6 +2261,7 @@ public final class WorkspaceModel {
 			let shown = try await Self.identities(of: session)
 			if shown != identities { identities = shown }
 			await refreshTags(of: session)
+			try await readPacketsAndPins(of: session)
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -2496,6 +2590,7 @@ public final class WorkspaceModel {
 		wrappedStoryYear = nil
 		// An offer queued for the budget this replaces never shows over the next.
 		upgradeOfferPending = false
+		actualEdits = []
 		heldYnabPairs = nil
 		defer { agreedToReplace = false }
 		await followMovedBudgets()
@@ -2536,10 +2631,14 @@ public final class WorkspaceModel {
 				}
 				phase = .working
 			}
+			// A reload runs inside a write's own refresh, so it can't wait for that write.
+			if !Self.isReloadingFromElsewhere { await finishKeptWrites() }
 			if let closing = session, closing !== opened {
 				session = nil
 				await closing.close()
 			}
+			if !Self.isReloadingFromElsewhere { leaveBudget(for: overview.document) }
+			lastSavedVisit = nil
 			bridge?.stop()
 			session = opened
 			exportReview = nil
@@ -2552,9 +2651,9 @@ public final class WorkspaceModel {
 				forwardHistory = []
 			}
 			collapsedGroups = localSettings.collapsedGroups(for: kept)
-			foldsGroupsOnNextLoad = !isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
-			pins = localSettings.pins(for: kept)
-			if !isReloadingFromElsewhere {
+			foldsGroupsOnNextLoad = !Self.isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
+			try? await readPacketsAndPins(of: opened)
+			if !Self.isReloadingFromElsewhere {
 				dismissals = NoticeDismissals(kept: localSettings.dismissedNotices(for: kept)) { [weak self] notices in
 					guard let self, let document = settingsDocument else { return }
 					localSettings.setDismissedNotices(notices, for: document)
@@ -2578,6 +2677,8 @@ public final class WorkspaceModel {
 			}
 			self.settings = settings
 			startBridge(for: opened)
+			// A reload can run inside the write this would wait for.
+			if !Self.isReloadingFromElsewhere { await movePacketsAndPinsIntoFile() }
 			hasMaintained = false
 			do {
 				try await opened.maintain()

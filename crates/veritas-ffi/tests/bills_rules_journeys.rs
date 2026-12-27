@@ -102,6 +102,7 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join(name)),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()
@@ -109,12 +110,22 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 
 fn reopen(scratch: &Scratch, name: &str) -> Arc<Session> {
 	children::while_no_child_starts(|| {
-		block_on(Session::open(text(&scratch.join(name)), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			text(&scratch.join(name)),
+			"2026-11-18".to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	})
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(text(zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 /// The day the shell last read the budget as of, which commands plan against.

@@ -4,23 +4,25 @@
 //! a new working copy. File coordination, bookmarks and the swap itself stay
 //! in the shell.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use veritas_actual::{
-	Access as StoreAccess, AuditReport, DocumentExport, DocumentImport, ExportOutcome, LoadReport,
-	Loaded,
+	Access as StoreAccess, ActualAdditions, AuditReport, DocumentExport, DocumentImport,
+	ExportOutcome, LoadReport, Loaded,
 };
 use veritas_domain::{
-	CardField, CardId, CardMove, CardVault, CivilDate, CoreError, NewBudget, ReadOnlyReason,
-	SealedField, SecretChange,
+	BudgetData, CardField, CardId, CardVault, Change, CivilDate, CoreError, NewBudget,
+	ReadOnlyReason, SealedField, SecretChange, Store as _, StoreTransaction as _,
 };
 use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
 
 use crate::cancel::CancelToken;
+use crate::from_actual::{FromActual, apply_actual_edits};
 use crate::fsio::io_error;
 use crate::session::{Backend, DB_FILE, METADATA_FILE, Session, SessionOptions, build_aside};
 use crate::snapshot::{SNAPSHOTS_DIR, SnapshotReason, take_snapshot};
+use crate::wallet::card_row_edits;
 
 impl Backend for WorkingCopy {
 	fn open(db: &Path, access: StoreAccess) -> Result<Self, CoreError> {
@@ -80,15 +82,22 @@ impl Backend for WorkingCopy {
 	}
 
 	/// Export by replay with its self-check (D85 section 3). It reads the
-	/// working copy itself, so it needs neither the snapshot nor the
-	/// binding's metadata.json: the origin's metadata goes into the zip.
+	/// working copy itself, so it doesn't need the snapshot. The origin's
+	/// metadata goes into the zip, under the name the budget has now.
 	fn export_actual_zip(
 		&self,
 		_snapshot: Option<&Path>,
-		_metadata: &Path,
+		metadata: &Path,
 		to: &Path,
+		choices: &ActualExportChoices,
 	) -> Result<ExportOutcome, CoreError> {
-		match veritas_actual::export_document_to_actual_zip(self, to)? {
+		let name = metadata
+			.parent()
+			.map(crate::session::budget_name)
+			.transpose()?
+			.flatten();
+		let additions = additions(&WorkingCopy::load(self)?, choices, name);
+		match veritas_actual::export_document_to_actual_zip_with(self, to, &additions)? {
 			DocumentExport::Exported(report) => Ok(ExportOutcome::Exported(report)),
 			DocumentExport::Refused(report) => Ok(ExportOutcome::Refused(report)),
 			DocumentExport::Mismatch { entity } => Err(CoreError::Invalid(format!(
@@ -106,17 +115,38 @@ impl Backend for WorkingCopy {
 		zip: &Path,
 		dir: &Path,
 		today: CivilDate,
-	) -> Result<Vec<CardMove>, CoreError> {
+	) -> Result<FromActual, CoreError> {
 		std::fs::create_dir(dir).map_err(io_error("create", dir))?;
 		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE), today)? {
-			DocumentImport::Imported(imported) => {
+			DocumentImport::Imported(mut imported) => {
+				let (rows, edits) = apply_actual_edits(&imported.data, &imported.marks, today)?;
+				if !rows.is_empty() {
+					let mut tx = imported.working_copy.begin()?;
+					for row in rows {
+						let change = Change::put(&imported.data, row);
+						tx.apply(&change)?;
+						change.apply(&mut imported.data);
+					}
+					tx.commit()?;
+				}
 				write_metadata(&imported.working_copy, dir, None)?;
-				Ok(imported.dropped_set_asides)
+				// Advice about a budget that is already written.
+				let card_rows = card_row_edits(&imported.data, &imported.dropped_set_asides, today)
+					.unwrap_or_default();
+				Ok(FromActual { edits, card_rows })
 			}
 			DocumentImport::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),
 			}),
 		}
+	}
+
+	fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
+		veritas_actual::origin_zip(self)
+	}
+
+	fn declined_note_lines(&self) -> Result<BTreeSet<String>, CoreError> {
+		veritas_actual::declined_note_lines(self)
 	}
 
 	/// A writer connection replays what a killed writer left in the WAL.
@@ -171,6 +201,34 @@ impl Backend for WorkingCopy {
 
 	fn empty_log(&self) -> Result<bool, CoreError> {
 		WorkingCopy::empty_log(self)
+	}
+}
+
+/// What the person chose for one Actual export, and how this app writes
+/// dates, for a budget Actual has no date settings for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ActualExportChoices {
+	/// Add the `Veritas:` note lines. Off for a backup, which nobody reviews.
+	pub note_lines: bool,
+	pub date_format: Option<String>,
+	pub first_day_of_week: Option<String>,
+}
+
+pub(crate) fn additions(
+	data: &BudgetData,
+	choices: &ActualExportChoices,
+	budget_name: Option<String>,
+) -> ActualAdditions {
+	ActualAdditions {
+		note_lines: if choices.note_lines {
+			veritas_providers::note_lines(data)
+		} else {
+			BTreeMap::new()
+		},
+		schedule_names: veritas_providers::schedule_names(data).filled,
+		budget_name,
+		date_format: choices.date_format.clone(),
+		first_day_of_week: choices.first_day_of_week.clone(),
 	}
 }
 

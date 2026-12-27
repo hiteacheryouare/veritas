@@ -14,7 +14,7 @@ struct NoticeJourneyTests {
 		let backups = scratch.appending(path: "Backups", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
 		defer {
-			setWritable(backups, true)
+			try? locked(backups) { setWritable($0, true) }
 			try? FileManager.default.removeItem(at: scratch)
 		}
 		let local = InMemoryBudgetSettings()

@@ -93,6 +93,7 @@ fn import(scratch: &Scratch, name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(&fixture(name)),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -244,7 +245,12 @@ fn oracle() -> Option<PathBuf> {
 /// What Actual computes for Veritas's export of `session`, as of `TODAY`.
 fn actual_months(oracle: &Path, session: &Session, scratch: &Scratch, label: &str) -> Value {
 	let zip = scratch.join(&format!("{label}.zip"));
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let output = children::output(
 		std::process::Command::new("node")
 			.current_dir(oracle)
@@ -743,6 +749,7 @@ fn six_months_after_an_edit_on_perf_100k_reload_within_the_screen_budget() {
 	let session = block_on(Session::import_actual_zip(
 		text(&fixture("perf-100k")),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

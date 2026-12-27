@@ -14,6 +14,12 @@ pub struct ImportSource {
 	pub batch: String,
 }
 
+impl ImportSource {
+	pub const OFX: &str = "ofx";
+	/// A row whose bank id came with an Actual file (`transactions.financial_id`).
+	pub const ACTUAL: &str = "actual";
+}
+
 /// `veritas_import_source` as a row a command may also delete: `None` is no row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportSourceRow {

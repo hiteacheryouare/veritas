@@ -43,6 +43,13 @@ pub struct Change {
 	pub everything: bool,
 }
 
+/// The step an undo or a redo took, named in the same call that took it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StepTaken {
+	pub name: Option<String>,
+	pub change: Change,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum EntityKind {
 	Account,
@@ -95,6 +102,10 @@ pub enum EntityKind {
 	AssetValuation,
 	/// v80. One of Veritas's own dashboard cards; `id` is the card's id.
 	ReportCard,
+	/// v83. The statement packet of a statement year; `id` is the year.
+	StatementPacket,
+	/// v83. Something pinned to the sidebar; `id` is the pin.
+	Pin,
 	/// v81. A card in the Wallet (D94); `id` is the card's id.
 	Card,
 	/// v81. The budget a gift or transit card's row moved (GC-2); `id` is the
@@ -164,6 +175,8 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::WidgetOverride(id) => row(EntityKind::WidgetOverride, id),
 			CoreEntity::MigrationApplied(key) => row(EntityKind::MigrationRecord, key),
 			CoreEntity::ReportCard(id) => row(EntityKind::ReportCard, id),
+			CoreEntity::StatementPacket(year) => row(EntityKind::StatementPacket, year),
+			CoreEntity::Pin(pin) => row(EntityKind::Pin, pin),
 			CoreEntity::AssetValuation(id) => row(EntityKind::AssetValuation, id),
 			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
 			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),

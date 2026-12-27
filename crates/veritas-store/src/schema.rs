@@ -15,8 +15,8 @@ pub const APPLICATION_ID: i32 = 0x5645_5249;
 /// budget model (D85 Phase B), 2 holds the proposal inbox (D87),
 /// 3 to 7 give Veritas's own concepts their own tables (Phase C), 8 adds a
 /// bill's picture and filing (BL-7), 9 adds Veritas's own report cards
-/// (D93), and 10 adds the Wallet (D94).
-pub(crate) const MIGRATIONS: [(i64, &str); 10] = [
+/// (D93), 10 adds the Wallet (D94), and 11 adds statement packets and pins.
+pub(crate) const MIGRATIONS: [(i64, &str); 11] = [
 	(1, include_str!("schema/v1.sql")),
 	(2, include_str!("schema/v2.sql")),
 	(3, include_str!("schema/v3.sql")),
@@ -27,9 +27,10 @@ pub(crate) const MIGRATIONS: [(i64, &str); 10] = [
 	(8, include_str!("schema/v8.sql")),
 	(9, include_str!("schema/v9.sql")),
 	(10, include_str!("schema/v10.sql")),
+	(11, include_str!("schema/v11.sql")),
 ];
 
-pub const LATEST_SCHEMA: i64 = 10;
+pub const LATEST_SCHEMA: i64 = 11;
 
 /// Schema 12, waiting for 10 and 11 to reach dev. The `bill-tables` feature
 /// makes its tables without listing the version in a file, for the tests.
@@ -245,7 +246,7 @@ mod tests {
 				"SELECT version, applied_at FROM schema_migrations WHERE version > 1"
 			),
 			[
-				"2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7", "9|7", "10|7"
+				"2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7", "9|7", "10|7", "11|7"
 			]
 		);
 	}
@@ -254,7 +255,7 @@ mod tests {
 	/// newest ones.
 	#[test]
 	fn a_file_missing_any_of_the_newest_versions_ends_with_all_of_them() {
-		let newest = [8, 9, 10];
+		let newest = [8, 9, 10, 11];
 		for missing in 0..1_u32 << newest.len() {
 			let missing: Vec<i64> = newest
 				.into_iter()
@@ -270,7 +271,7 @@ mod tests {
 			migrate_through(&mut conn, &shipped, 7).unwrap();
 			assert_eq!(is_behind(&conn).unwrap(), !missing.is_empty());
 
-			migrate(&mut conn, 11).unwrap();
+			migrate(&mut conn, 12).unwrap();
 			assert!(!is_behind(&conn).unwrap(), "missing {missing:?}");
 			assert_eq!(version(&conn).unwrap(), Some(LATEST_SCHEMA));
 			assert_eq!(
@@ -283,6 +284,8 @@ mod tests {
 				"card_moves",
 				"card_secrets",
 				"card_vault",
+				"statement_packets",
+				"budget_pins",
 			] {
 				assert_eq!(
 					rows(&conn, &format!("SELECT count(*) FROM {table}")),
@@ -293,7 +296,7 @@ mod tests {
 			let applied: Vec<String> = newest
 				.into_iter()
 				.map(|version| {
-					let at = if missing.contains(&version) { 11 } else { 7 };
+					let at = if missing.contains(&version) { 12 } else { 7 };
 					format!("{version}|{at}")
 				})
 				.collect();
@@ -314,7 +317,7 @@ mod tests {
 		migrate(&mut conn, 8).unwrap();
 		assert_eq!(
 			rows(&conn, "SELECT count(*) FROM schema_migrations"),
-			["10"]
+			["11"]
 		);
 		conn.execute("INSERT INTO schema_migrations VALUES (99, 9)", [])
 			.unwrap();

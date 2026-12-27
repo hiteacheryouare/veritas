@@ -113,6 +113,7 @@ fn import(scratch: &Scratch, name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture(name),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -122,7 +123,12 @@ fn import(scratch: &Scratch, name: &str) -> Arc<Session> {
 
 fn open(scratch: &Scratch) -> Arc<Session> {
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	pin_today(&session);
 	session
@@ -1048,7 +1054,12 @@ fn a_saved_report_and_a_moved_widget_survive_undo_reopen_and_actual() {
 	assert_eq!(view(&session), saved, "after a reopen");
 	assert_eq!(frame(&session, NET_WORTH_CARD), (9, 14, 3, 3));
 	let zip = scratch.0.join("saved.zip").display().to_string();
-	block_on(session.export_actual_zip(zip.clone(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.clone(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -1172,7 +1183,12 @@ fn names_that_differ_only_by_case_both_save_and_a_widget_dragged_off_the_grid_la
 	assert_eq!(frame(&session, NET_WORTH_CARD), (0, 3, 12, 2));
 
 	let zip = scratch.0.join("edges.zip").display().to_string();
-	block_on(session.export_actual_zip(zip.clone(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.clone(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};

@@ -52,6 +52,8 @@ pub enum EntityRef {
 	AiDecision(ProposalChangeKey),
 	AssetValuation(ValuationId),
 	ReportCard(ReportCardId),
+	StatementPacket(i32),
+	Pin(String),
 	BillOccurrence(ScheduleId, CivilDate),
 	BillPayment(TransactionId),
 	Card(CardId),
@@ -179,6 +181,21 @@ pub struct AccountIdentityRow {
 pub struct ReportCardRow {
 	pub id: ReportCardId,
 	pub value: Option<crate::ReportCard>,
+}
+
+/// The statement packet laid out for one statement year, or its removal.
+/// `content` is the app's own JSON, which the core stores and never reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatementPacketRow {
+	pub year: i32,
+	pub content: Option<String>,
+}
+
+/// Something pinned to the sidebar and its place in the order, or its removal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PinRow {
+	pub pin: String,
+	pub position: Option<i64>,
 }
 
 /// `veritas_category_emoji`, deletable the same way: `None` is no row, which
@@ -393,6 +410,8 @@ rows!(
 	AiDecision(AiDecisionRow),
 	AssetValuation(AssetValuationRow),
 	ReportCard(ReportCardRow),
+	StatementPacket(StatementPacketRow),
+	Pin(PinRow),
 	BillOccurrence(BillOccurrenceRow),
 	BillPayment(BillPaymentRow),
 	Card(CardRow),
@@ -1106,6 +1125,64 @@ impl Record for ReportCardRow {
 
 	fn entity(key: &ReportCardId) -> EntityRef {
 		EntityRef::ReportCard(key.clone())
+	}
+}
+
+impl Record for StatementPacketRow {
+	type Key = i32;
+
+	fn key(&self) -> i32 {
+		self.year
+	}
+
+	fn read(data: &BudgetData, key: &i32) -> Option<Self> {
+		Some(StatementPacketRow {
+			year: *key,
+			content: data.statement_packets.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &i32, value: Option<Self>) {
+		put(
+			&mut data.statement_packets,
+			key,
+			value.and_then(|row| row.content),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &i32) -> EntityRef {
+		EntityRef::StatementPacket(*key)
+	}
+}
+
+impl Record for PinRow {
+	type Key = String;
+
+	fn key(&self) -> String {
+		self.pin.clone()
+	}
+
+	fn read(data: &BudgetData, key: &String) -> Option<Self> {
+		Some(PinRow {
+			pin: key.clone(),
+			position: data.pins.get(key).copied(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &String, value: Option<Self>) {
+		put(&mut data.pins, key, value.and_then(|row| row.position));
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &String) -> EntityRef {
+		EntityRef::Pin(key.clone())
 	}
 }
 

@@ -96,7 +96,7 @@ fn each_row(
 	Ok(())
 }
 
-fn table_exists(conn: &Connection, table: &str) -> Result<bool, CoreError> {
+pub(crate) fn table_exists(conn: &Connection, table: &str) -> Result<bool, CoreError> {
 	conn.query_row(
 		"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
 		[table],
@@ -127,7 +127,11 @@ pub(crate) fn budget_type(conn: &Connection) -> Result<BudgetType, CoreError> {
 
 /// The column, or `NULL` when a table from an earlier build lacks it. A
 /// read-only open can't add the column, so it reads the default instead.
-fn column_or_null(conn: &Connection, table: &str, column: &str) -> Result<String, CoreError> {
+pub(crate) fn column_or_null(
+	conn: &Connection,
+	table: &str,
+	column: &str,
+) -> Result<String, CoreError> {
 	let present: bool = conn
 		.query_row(
 			&format!("SELECT EXISTS (SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1)"),
@@ -1250,6 +1254,35 @@ fn load_veritas_tables(
 					tombstone: flag(at(row, 9)?),
 				};
 				data.report_cards.insert(card.id.clone(), card);
+				Ok(())
+			},
+		)?;
+	}
+	if table_exists(conn, "veritas_statement_packet")? {
+		each_row(
+			conn,
+			"veritas_statement_packet",
+			"SELECT year, content FROM veritas_statement_packet",
+			skipped,
+			|row| {
+				let year = integer(at(row, 0)?)?
+					.and_then(|year| i32::try_from(year).ok())
+					.ok_or("the packet has no year")?;
+				let content = required_text(at(row, 1)?, "the packet is empty")?;
+				data.statement_packets.insert(year, content);
+				Ok(())
+			},
+		)?;
+	}
+	if table_exists(conn, "veritas_pin")? {
+		each_row(
+			conn,
+			"veritas_pin",
+			"SELECT pin, position FROM veritas_pin",
+			skipped,
+			|row| {
+				let position = integer(at(row, 1)?)?.ok_or("the pin has no place")?;
+				data.pins.insert(id(row, 0)?, position);
 				Ok(())
 			},
 		)?;

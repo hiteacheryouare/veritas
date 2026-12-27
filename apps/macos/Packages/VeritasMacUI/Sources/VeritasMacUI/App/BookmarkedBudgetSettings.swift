@@ -145,11 +145,14 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		set { defaults.set(newValue, forKey: Self.ownFoldersKey) }
 	}
 
-	func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
-		lock.withLock {
-			(defaults.dictionary(forKey: Self.packetsKey) as? [String: Data])?[packetKey(budget, year)]
-				.flatMap { try? JSONDecoder().decode(StatementPacket.self, from: $0) }
+	func statementPackets(for budget: URL) -> [Int: StatementPacket] {
+		let own = "\(key(budget))|"
+		var packets: [Int: StatementPacket] = [:]
+		for (name, data) in defaults.dictionary(forKey: Self.packetsKey) as? [String: Data] ?? [:] where name.hasPrefix(own) {
+			guard let year = Int(name.dropFirst(own.count)) else { continue }
+			packets[year] = try? JSONDecoder().decode(StatementPacket.self, from: data)
 		}
+		return packets
 	}
 
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {

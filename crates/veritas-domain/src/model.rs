@@ -459,13 +459,6 @@ impl FormatPrefs {
 	}
 }
 
-/// Actual reads a template line from its first `#`, case-sensitively
-/// (`template-notes.ts:90-93`).
-pub fn is_goal_line(line: &str) -> bool {
-	line.find('#')
-		.is_some_and(|start| line[start..].starts_with("#goal"))
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Goal {
 	pub id: GoalId,
@@ -551,6 +544,10 @@ pub struct BudgetData {
 	pub asset_valuations: BTreeMap<ValuationId, crate::AssetValuation>,
 	/// D93: Veritas's own dashboard cards, once someone has changed them.
 	pub report_cards: BTreeMap<ReportCardId, crate::ReportCard>,
+	/// The statement packet of each statement year, as the app's own JSON.
+	pub statement_packets: BTreeMap<i32, String>,
+	/// What is pinned to the sidebar, with its place in the order.
+	pub pins: BTreeMap<String, i64>,
 	/// The dates of bills with figures of their own (LN-5).
 	pub bill_occurrences: BTreeMap<(ScheduleId, CivilDate), crate::BillOccurrence>,
 	/// The date each payment of a bill pays (LN-5).
@@ -608,6 +605,8 @@ impl BudgetData {
 			ai_decisions: BTreeMap::new(),
 			asset_valuations: BTreeMap::new(),
 			report_cards: BTreeMap::new(),
+			statement_packets: BTreeMap::new(),
+			pins: BTreeMap::new(),
 			bill_occurrences: BTreeMap::new(),
 			bill_payments: BTreeMap::new(),
 			value_updates: BTreeMap::new(),

@@ -154,6 +154,7 @@ fn create(
 		directory,
 		usd(),
 		options,
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 }
@@ -187,7 +188,14 @@ fn opening_a_folder_that_holds_no_budget_is_a_typed_error_that_changes_nothing()
 		("random bytes for db.sqlite", garbage.display().to_string()),
 		("an empty db.sqlite", truncated.display().to_string()),
 	] {
-		assert_typed(what, block_on(Session::open(directory, CancelToken::new())));
+		assert_typed(
+			what,
+			block_on(Session::open(
+				directory,
+				"2026-11-18".to_owned(),
+				CancelToken::new(),
+			)),
+		);
 	}
 
 	let after: Vec<_> = tree(scratch.path())
@@ -261,7 +269,12 @@ fn importing_something_that_is_not_an_actual_export_leaves_no_budget_behind() {
 	] {
 		assert_typed(
 			what,
-			block_on(Session::import_actual_zip(zip, into, CancelToken::new())),
+			block_on(Session::import_actual_zip(
+				zip,
+				into,
+				"2026-11-18".to_owned(),
+				CancelToken::new(),
+			)),
 		);
 		assert_eq!(tree(scratch.path()), before, "{what} left something behind");
 	}
@@ -382,7 +395,7 @@ fn a_budget_set_up_at_actuals_largest_amounts_exports_with_those_balances() {
 	)
 	.unwrap();
 	let balances: std::collections::BTreeMap<String, (String, i64)> = session
-		.overview()
+		.overview("2026-11-18".to_owned())
 		.unwrap()
 		.groups
 		.iter()
@@ -395,8 +408,12 @@ fn a_budget_set_up_at_actuals_largest_amounts_exports_with_those_balances() {
 	assert_eq!(by_name("Underwater"), -ACTUAL_MAX_AMOUNT);
 
 	let zip = scratch.path().join("Household.zip");
-	let findings =
-		block_on(session.export_actual_zip(zip.display().to_string(), CancelToken::new())).unwrap();
+	let findings = block_on(session.export_actual_zip(
+		zip.display().to_string(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	assert!(findings.is_empty(), "{findings:?}");
 	session.close().unwrap();
 	let Some(actual) = actual_reads(&zip) else {

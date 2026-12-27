@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use veritas_domain::{
 	BudgetData, CategoryGroupId, CategoryId, CategoryKind, CivilDate, CoreError, Money,
-	TransactionKind, YearMonth,
+	TransactionKind, YearMonth, goal_line_amount, template_amount,
 };
 use veritas_reports::Classification;
 
@@ -370,11 +370,8 @@ fn from_settings(data: &BudgetData, id: &CategoryId) -> Option<Target> {
 /// optional.
 pub(super) fn from_line(line: &str) -> Option<Target> {
 	let mut rest = &line[line.find('#')?..];
-	if let Some(after) = rest.strip_prefix("#goal") {
-		let (amount, after) = amount(after.trim_start_matches([' ', '\t']))?;
-		if !after.trim_matches([' ', '\t']).is_empty() {
-			return None;
-		}
+	if rest.starts_with("#goal") {
+		let amount = goal_line_amount(line)?;
 		return (amount > Money::ZERO).then_some(Target {
 			source: Source::Note,
 			amount,
@@ -389,7 +386,7 @@ pub(super) fn from_line(line: &str) -> Option<Target> {
 		}
 		rest = &priority[digits..];
 	}
-	let (amount, after) = amount(rest.trim_start_matches([' ', '\t']))?;
+	let (amount, after) = template_amount(rest.trim_start_matches([' ', '\t']))?;
 	let after = word(after, "by")?;
 	let (date, after) = month(after)?;
 	let after = after.trim_start_matches([' ', '\t']);
@@ -420,45 +417,6 @@ fn month(text: &str) -> Option<(CivilDate, &str)> {
 	let text = text.trim_start_matches([' ', '\t']);
 	let written = text.get(..7)?;
 	Some((month_end(written)?, &text[7..]))
-}
-
-/// MIG-4.2's `AMOUNT`: an optional currency symbol (Unicode `Sc`), optional
-/// spaces or tabs, an optional `-`, digits, and optionally a decimal point
-/// with none, one or two digits. The digits times 100 in every currency
-/// (Actual 26.12's `amountToInteger`, D83), exact for what the line accepts.
-fn amount(text: &str) -> Option<(Money, &str)> {
-	let mut rest = text;
-	if let Some(symbol) = rest
-		.chars()
-		.next()
-		.filter(|c| veritas_engine::is_currency_symbol(*c))
-	{
-		rest = rest[symbol.len_utf8()..].trim_start_matches([' ', '\t']);
-	}
-	let negative = rest.starts_with('-');
-	if negative {
-		rest = &rest[1..];
-	}
-	let whole_len = rest.bytes().take_while(u8::is_ascii_digit).count();
-	if whole_len == 0 {
-		return None;
-	}
-	let whole = &rest[..whole_len];
-	rest = &rest[whole_len..];
-	let mut fraction = "";
-	if let Some(after) = rest.strip_prefix('.') {
-		let digits = after.bytes().take_while(u8::is_ascii_digit).count();
-		if digits > 2 {
-			return None;
-		}
-		fraction = &after[..digits];
-		rest = &after[digits..];
-	}
-	let minor = scaled(whole, fraction)?;
-	Some((
-		Money::from_minor(if negative { -minor } else { minor }),
-		rest,
-	))
 }
 
 /// Digits written in major units, times 100 and rounded half up past the

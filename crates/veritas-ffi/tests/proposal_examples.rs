@@ -118,6 +118,7 @@ impl Fixture {
 					loan: None,
 				}],
 			},
+			TODAY.to_owned(),
 			CancelToken::new(),
 		))
 		.unwrap();

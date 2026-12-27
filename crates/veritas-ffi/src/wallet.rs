@@ -853,14 +853,6 @@ fn choices(data: &BudgetData) -> CardChoices {
 	}
 }
 
-/// A set-aside an import left out, because its card row was deleted, split or
-/// moved off its card in Actual (docs/finance/import-export.md EXP-6.4).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct DroppedSetAside {
-	pub account_id: String,
-	pub set_aside: CardSetAside,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum CardDetailField {
 	Number,
@@ -1141,25 +1133,6 @@ impl Session {
 	pub fn card_effects(&self) -> Result<CardEffects, FfiError> {
 		self.core
 			.call(|session| Ok(effects(session.card_effects())))
-	}
-
-	/// v81. The set-asides the import that made this budget left out, for its
-	/// summary. Empty once the budget has been opened again.
-	pub fn dropped_set_asides(&self) -> Result<Vec<DroppedSetAside>, FfiError> {
-		self.core.call(|session| {
-			let data = session.data()?;
-			session
-				.dropped_set_asides()
-				.iter()
-				.filter_map(|record| {
-					let moved = core::budget_moved(data, record).transpose()?;
-					Some(moved.map(|moved| DroppedSetAside {
-						account_id: record.account.to_string(),
-						set_aside: set_aside(moved),
-					}))
-				})
-				.collect()
-		})
 	}
 
 	/// v81. Whether there is a card password, whether the numbers are unlocked,

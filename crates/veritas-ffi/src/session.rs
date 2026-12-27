@@ -15,11 +15,12 @@ use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::BudgetMonth;
 use crate::closing::{ArchivedBalance, BudgetPlace, ClosePreview, CoverPreview, SplitDraft};
 use crate::commands::Command;
+use crate::from_actual::{ActualEdit, ActualExportOptions};
 use crate::goals::GoalList;
 use crate::records::NewBudgetOptions;
 use crate::records::{
 	AuditFinding, BackupInfo, CategoryHistory, Change, NumberFormat, Overview, Retention,
-	SessionState, SnapshotInfo,
+	SessionState, SnapshotInfo, StepTaken,
 };
 use crate::{FfiError, Month, guard};
 
@@ -69,6 +70,13 @@ impl veritas_session::ChangeListener for Outbox {
 	}
 }
 
+fn options_on(today: &str) -> Result<SessionOptions, FfiError> {
+	Ok(SessionOptions {
+		today: Some(crate::budget::civil_date(today)?),
+		..SessionOptions::default()
+	})
+}
+
 /// The native working copy every `Session` edits (D85).
 pub(crate) type NativeStore = veritas_store::WorkingCopy;
 
@@ -94,9 +102,14 @@ impl<B: Backend> Core<B> {
 	}
 
 	/// A cancel that lands after the budget opened closes it again.
-	pub(crate) fn open(directory: &str, cancel: &CancelToken) -> Result<Self, FfiError> {
+	pub(crate) fn open(
+		directory: &str,
+		today: &str,
+		cancel: &CancelToken,
+	) -> Result<Self, FfiError> {
+		let options = options_on(today)?;
 		guard(|| {
-			let session = CoreSession::open(Path::new(directory), SessionOptions::default())?;
+			let session = CoreSession::open(Path::new(directory), options)?;
 			if cancel.is_cancelled() {
 				return Err(CoreError::Cancelled);
 			}
@@ -110,8 +123,10 @@ impl<B: Backend> Core<B> {
 		directory: &str,
 		format: &NumberFormat,
 		options: &NewBudgetOptions,
+		today: &str,
 		cancel: &CancelToken,
 	) -> Result<Self, FfiError> {
+		let session_options = options_on(today)?;
 		let budget = NewBudget {
 			name: name.to_owned(),
 			format: format.into(),
@@ -120,12 +135,7 @@ impl<B: Backend> Core<B> {
 			accounts: options.accounts.iter().map(Into::into).collect(),
 		};
 		guard(|| {
-			CoreSession::create_budget_until(
-				Path::new(directory),
-				&budget,
-				SessionOptions::default(),
-				cancel,
-			)
+			CoreSession::create_budget_until(Path::new(directory), &budget, session_options, cancel)
 		})
 		.map(Core::new)
 	}
@@ -133,13 +143,15 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn import_actual_zip(
 		zip: &str,
 		into_directory: &str,
+		today: &str,
 		cancel: &CancelToken,
 	) -> Result<Self, FfiError> {
+		let options = options_on(today)?;
 		guard(|| {
 			CoreSession::import_actual_zip_until(
 				Path::new(zip),
 				Path::new(into_directory),
-				SessionOptions::default(),
+				options,
 				cancel,
 			)
 		})
@@ -208,8 +220,11 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
-	pub(crate) fn overview(&self) -> Result<Overview, FfiError> {
-		self.call(|session| session.overview().map(|overview| Overview::from(&overview)))
+	pub(crate) fn overview(&self, today: &str) -> Result<Overview, FfiError> {
+		self.call(|session| {
+			session.set_today(crate::budget::civil_date(today)?);
+			session.overview().map(|overview| Overview::from(&overview))
+		})
 	}
 
 	pub(crate) fn category_history(&self, category_id: &str) -> Result<CategoryHistory, FfiError> {
@@ -342,11 +357,12 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn export_actual_zip(
 		&self,
 		to: &str,
+		options: ActualExportOptions,
 		cancel: &CancelToken,
 	) -> Result<Vec<AuditFinding>, FfiError> {
 		self.call(|session| {
 			session
-				.export_actual_zip_until(Path::new(to), cancel)
+				.export_actual_zip_until(Path::new(to), &options.into(), cancel)
 				.map(|report| report.violations.iter().map(AuditFinding::from).collect())
 		})
 	}
@@ -453,14 +469,31 @@ impl<B: Backend> Core<B> {
 		.map(|changes| Change::from(&changes))
 	}
 
+	#[cfg(test)]
 	pub(crate) fn undo(&self) -> Result<Change, FfiError> {
 		self.call(CoreSession::undo)
 			.map(|changes| Change::from(&changes))
 	}
 
+	#[cfg(test)]
 	pub(crate) fn redo(&self) -> Result<Change, FfiError> {
 		self.call(CoreSession::redo)
 			.map(|changes| Change::from(&changes))
+	}
+
+	fn take_step(
+		&self,
+		name: fn(&CoreSession<B>) -> Option<veritas_session::UndoName>,
+		take: fn(&mut CoreSession<B>) -> Result<veritas_session::ChangeSet, CoreError>,
+	) -> Result<StepTaken, FfiError> {
+		self.call(|session| {
+			let name = name(session).map(|name| name.title().to_owned());
+			let changes = take(session)?;
+			Ok(StepTaken {
+				name,
+				change: Change::from(&changes),
+			})
+		})
 	}
 
 	pub(crate) fn subscribe(&self, listener: Arc<dyn ChangeListener>) -> Result<u64, FfiError> {
@@ -568,15 +601,19 @@ impl Session {
 	#[uniffi::constructor]
 	pub async fn open(
 		directory: String,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Arc<Session>, FfiError> {
-		run(&cancel, move |cancel| Core::open(&directory, cancel))
-			.await
-			.map(Session::wrap)
+		run(&cancel, move |cancel| {
+			Core::open(&directory, &today, cancel)
+		})
+		.await
+		.map(Session::wrap)
 	}
 
 	/// Starts a brand-new budget in `directory`, which must not exist yet, and
-	/// opens it (R-IO-0). It is built aside and renamed into place, so
+	/// opens it (R-IO-0). `today` is the local date, which its starting
+	/// balances are dated. It is built aside and renamed into place, so
 	/// cancelling `cancel` before then leaves nothing behind.
 	#[uniffi::constructor]
 	pub async fn create_budget(
@@ -584,26 +621,29 @@ impl Session {
 		directory: String,
 		format: NumberFormat,
 		options: NewBudgetOptions,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Arc<Session>, FfiError> {
 		run(&cancel, move |cancel| {
-			Core::create_budget(&name, &directory, &format, &options, cancel)
+			Core::create_budget(&name, &directory, &format, &options, &today, cancel)
 		})
 		.await
 		.map(Session::wrap)
 	}
 
 	/// Copies an Actual export into `into_directory`, which must not exist
-	/// yet, then opens it. The zip itself is only read, and cancelling
+	/// yet, then opens it as of `today`, the local date. The zip itself is
+	/// only read, and cancelling
 	/// `cancel` before the copy is in place leaves nothing behind.
 	#[uniffi::constructor]
 	pub async fn import_actual_zip(
 		zip: String,
 		into_directory: String,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Arc<Session>, FfiError> {
 		run(&cancel, move |cancel| {
-			Core::import_actual_zip(&zip, &into_directory, cancel)
+			Core::import_actual_zip(&zip, &into_directory, &today, cancel)
 		})
 		.await
 		.map(Session::wrap)
@@ -611,6 +651,23 @@ impl Session {
 
 	pub fn state(&self) -> Result<SessionState, FfiError> {
 		self.core.state()
+	}
+
+	/// v83, EXP-6. What Actual changed in the file this session imported, for
+	/// the summary after the import. Empty for a budget that was only opened.
+	pub fn actual_edits(&self) -> Result<Vec<ActualEdit>, FfiError> {
+		self.core.call(|session| {
+			let mut edits: Vec<ActualEdit> =
+				session.actual_edits().iter().map(Into::into).collect();
+			let data = session.data()?;
+			edits.extend(
+				session
+					.card_rows_edited_in_actual()
+					.iter()
+					.map(|edit| ActualEdit::card_row(data, edit)),
+			);
+			Ok(edits)
+		})
 	}
 
 	/// `None` while the background check still runs, or if it couldn't run.
@@ -767,20 +824,25 @@ impl Session {
 
 	/// The budget's name and its accounts in the sidebar groups, balances as
 	/// of today.
-	pub fn overview(&self) -> Result<Overview, FfiError> {
-		self.core.overview()
+	pub fn overview(&self, today: String) -> Result<Overview, FfiError> {
+		self.core.overview(&today)
 	}
 
 	/// Writes an Actual zip to `to` (R-IO-2), snapshotting a writable budget
 	/// first. SQLite damage refuses it with `AuditFailed`. Other audit
 	/// findings come back with the export.
+	/// v83: `options` says what the file adds for a person to read in Actual.
 	pub async fn export_actual_zip(
 		&self,
 		to: String,
+		options: ActualExportOptions,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Vec<AuditFinding>, FfiError> {
 		let core = self.core.clone();
-		run(&cancel, move |cancel| core.export_actual_zip(&to, cancel)).await
+		run(&cancel, move |cancel| {
+			core.export_actual_zip(&to, options, cancel)
+		})
+		.await
 	}
 
 	/// The folder `back_up_now` writes to. Swift starts security-scoped
@@ -842,12 +904,14 @@ impl Session {
 		self.core.perform(command)
 	}
 
-	pub fn undo(&self) -> Result<Change, FfiError> {
-		self.core.undo()
+	pub fn undo(&self) -> Result<StepTaken, FfiError> {
+		self.core
+			.take_step(CoreSession::undo_name, CoreSession::undo)
 	}
 
-	pub fn redo(&self) -> Result<Change, FfiError> {
-		self.core.redo()
+	pub fn redo(&self) -> Result<StepTaken, FfiError> {
+		self.core
+			.take_step(CoreSession::redo_name, CoreSession::redo)
 	}
 
 	/// Returns an id for `unsubscribe`.
@@ -888,6 +952,13 @@ impl Session {
 	/// turned the budget read-only.
 	pub fn maintain(&self, today: String) -> Result<Change, FfiError> {
 		self.core.maintain(&today)
+	}
+
+	/// v83. The local date (`YYYY-MM-DD`) for calls that take none, such as
+	/// `perform`. The app sets it before each one, so a budget left open past
+	/// midnight writes the new day.
+	pub fn set_today(&self, today: String) -> Result<(), FfiError> {
+		self.core.pin_today(&today)
 	}
 
 	/// Releases the budget's connection and lock now. Later calls fail.
@@ -949,6 +1020,7 @@ pub(crate) mod tests {
 		let core = Core::<crate::session::NativeStore>::import_actual_zip(
 			&small_zip(),
 			&scratch.budget(),
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap();
@@ -1088,9 +1160,12 @@ pub(crate) mod tests {
 		assert!(!state.snapshot_problem_is_import);
 		assert!(state.directory.ends_with("budget"));
 
-		let second =
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap();
+		let second = Core::<crate::session::NativeStore>::open(
+			&scratch.budget(),
+			"2026-11-18",
+			&CancelToken::default(),
+		)
+		.unwrap();
 		assert_eq!(
 			second.state().unwrap().read_only,
 			Some(ReadOnlyKind::OpenElsewhere)
@@ -1161,8 +1236,12 @@ pub(crate) mod tests {
 		let reopened = while_no_child_starts(|| {
 			core.close().unwrap();
 			assert!(matches!(core.state(), Err(FfiError::Invalid { .. })));
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
 	}
@@ -1245,17 +1324,18 @@ pub(crate) mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap();
 		let placement = |core: &Core<crate::session::NativeStore>| {
-			let format = core.overview().unwrap().number_format.unwrap();
+			let format = core.overview(TODAY).unwrap().number_format.unwrap();
 			(format.symbol_first, format.symbol_space)
 		};
 		assert_eq!(placement(&core), (Some(false), Some(true)));
 		assert!(
 			!core
-				.overview()
+				.overview(TODAY)
 				.unwrap()
 				.number_format
 				.unwrap()
@@ -1287,8 +1367,12 @@ pub(crate) mod tests {
 			connection.execute_batch(sql).unwrap();
 		};
 		let reopened = || {
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		};
 
 		prefs("UPDATE budget SET symbol_position = 'before', symbol_space = 'false';");
@@ -1331,11 +1415,12 @@ pub(crate) mod tests {
 					hsa: false,
 					accounts: Vec::new(),
 				},
+				TODAY,
 				&CancelToken::default(),
 			)
 			.unwrap();
 			let shown = core
-				.overview()
+				.overview(TODAY)
 				.unwrap()
 				.number_format
 				.unwrap()
@@ -1357,7 +1442,7 @@ pub(crate) mod tests {
 	fn the_shell_gets_an_overview_an_export_a_backup_and_the_budget_list() {
 		// R-IO-2, R-REL-4, docs/finance/statements.md ST-9
 		let (scratch, core) = imported("shell");
-		let overview = core.overview().unwrap();
+		let overview = core.overview(TODAY).unwrap();
 		assert!(overview.budget_name.is_some());
 		let format = overview.number_format.clone().unwrap();
 		let prefs = data(&core).format;
@@ -1375,8 +1460,12 @@ pub(crate) mod tests {
 		);
 
 		let zip = scratch.0.join("export.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		assert!(zip.is_file());
 
 		let back_up = |core: &Arc<Core<NativeStore>>| core.back_up("2026-12-14", "Test Mac", None);
@@ -1486,11 +1575,12 @@ pub(crate) mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap();
 
-		let overview = core.overview().unwrap();
+		let overview = core.overview(TODAY).unwrap();
 		assert_eq!(overview.budget_name.as_deref(), Some("Household"));
 		let balances: std::collections::BTreeMap<String, (String, i64)> = overview
 			.groups
@@ -1510,16 +1600,15 @@ pub(crate) mod tests {
 
 		let zip = scratch.0.join("Household.zip");
 		let findings = core
-			.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
+			.export_actual_zip(
+				&zip.display().to_string(),
+				ActualExportOptions::default(),
+				&CancelToken::default(),
+			)
 			.unwrap();
 		assert!(findings.is_empty(), "{findings:?}");
 
-		// The session dates starting balances by its clock; Actual must agree
-		// on what today is.
-		let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
-			.format("%Y-%m-%d")
-			.to_string();
-		let Some(actual) = actual_reads(&zip, &today) else {
+		let Some(actual) = actual_reads(&zip, TODAY) else {
 			return;
 		};
 		let computed = &actual["computed"]["accounts"];
@@ -1532,6 +1621,69 @@ pub(crate) mod tests {
 			);
 		}
 		assert_eq!(computed.as_object().unwrap().len(), balances.len());
+	}
+
+	#[test]
+	fn a_budget_left_open_past_midnight_writes_the_new_day() {
+		let scratch = Scratch::new("past-midnight");
+		let made = Core::<crate::session::NativeStore>::create_budget(
+			"Household",
+			&scratch.budget(),
+			&crate::NumberFormat {
+				currency: Some("USD".to_owned()),
+				style: crate::NumberStyle::CommaDot,
+				hide_decimals: false,
+				symbol_first: None,
+				symbol_space: None,
+			},
+			&crate::NewBudgetOptions {
+				accounts: vec![crate::NewAccount {
+					name: "Everyday".to_owned(),
+					kind: crate::NewAccountKind::Checking,
+					starting_balance: 100_000,
+					loan: None,
+				}],
+				retirement_401k: false,
+				hsa: false,
+			},
+			"2026-12-31",
+			&CancelToken::default(),
+		)
+		.unwrap();
+		let session = Session::wrap(made);
+		let account = session.accounts().unwrap().accounts[0].id.clone();
+		let adjust = |statement_balance| {
+			let before = dates(&session);
+			session
+				.perform(Command::AddReconcileAdjustment {
+					account_id: account.clone(),
+					statement_balance,
+				})
+				.unwrap();
+			let mut after = dates(&session);
+			for date in before {
+				after.remove(after.iter().position(|kept| *kept == date).unwrap());
+			}
+			after
+		};
+		assert_eq!(dates(&session), ["2026-12-31"]);
+		assert_eq!(adjust(100_500), ["2026-12-31"]);
+		session.set_today("2027-01-01".to_owned()).unwrap();
+		assert_eq!(adjust(100_900), ["2027-01-01"]);
+	}
+
+	fn dates(session: &Session) -> Vec<String> {
+		session
+			.core
+			.call(|session| {
+				Ok(session
+					.data()?
+					.transactions
+					.values()
+					.map(|row| row.date.to_string())
+					.collect())
+			})
+			.unwrap()
 	}
 
 	fn entries(dir: &Path) -> Vec<String> {
@@ -1590,11 +1742,17 @@ pub(crate) mod tests {
 				into,
 				&format,
 				&options,
+				TODAY,
 				cancel,
 			)
 		};
 		let import = |into: &str, cancel: &CancelToken| {
-			Core::<crate::session::NativeStore>::import_actual_zip(&small_zip(), into, cancel)
+			Core::<crate::session::NativeStore>::import_actual_zip(
+				&small_zip(),
+				into,
+				TODAY,
+				cancel,
+			)
 		};
 		let mut outcomes = std::collections::BTreeMap::new();
 
@@ -1629,6 +1787,7 @@ pub(crate) mod tests {
 							core.close().unwrap();
 							Core::<crate::session::NativeStore>::open(
 								&scratch.budget(),
+								"2026-11-18",
 								&CancelToken::default(),
 							)
 							.unwrap()
@@ -1664,15 +1823,20 @@ pub(crate) mod tests {
 			let cancel = CancelToken::default();
 			cancel.cancel();
 
-			let opened = Core::<crate::session::NativeStore>::open(&scratch.budget(), &cancel);
+			let opened =
+				Core::<crate::session::NativeStore>::open(&scratch.budget(), "2026-11-18", &cancel);
 
 			assert!(
 				matches!(opened, Err(FfiError::Cancelled)),
 				"{:?}",
 				opened.err()
 			);
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
 	}
@@ -1697,6 +1861,7 @@ pub(crate) mod tests {
 		let imported = Core::<crate::session::NativeStore>::import_actual_zip(
 			&zip,
 			&scratch.budget(),
+			TODAY,
 			&cancel,
 		);
 
@@ -2249,8 +2414,12 @@ pub(crate) mod tests {
 		})
 		.unwrap();
 		let veritas = scratch.0.join("veritas.zip");
-		core.export_actual_zip(&veritas.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&veritas.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 
 		let actual = scratch.0.join("actual.zip");
 		let ops = serde_json::json!([{"op": "setNote", "id": id, "note": "Weekly stuff"}]);
@@ -2340,8 +2509,12 @@ pub(crate) mod tests {
 			)
 			.unwrap();
 		let core = Arc::new(
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap(),
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap(),
 		);
 		let after = data(&core);
 		let archived_id = veritas_domain::CategoryId::new(archived.as_str());
@@ -2556,9 +2729,12 @@ pub(crate) mod tests {
 		);
 
 		core.close().unwrap();
-		let reopened =
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap();
+		let reopened = Core::<crate::session::NativeStore>::open(
+			&scratch.budget(),
+			"2026-11-18",
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let reloaded = data(&reopened);
 		assert!(reloaded.categories[&with_history.id].tombstone);
 		assert_eq!(
@@ -2774,7 +2950,7 @@ pub(crate) mod tests {
 		let exports = |core: &Core<crate::session::NativeStore>| {
 			(
 				core.export_csv("2026-11-10", &token).unwrap().bytes,
-				core.export_ofx(1_769_947_200, &token).unwrap().bytes,
+				core.export_ofx(1_769_947_200, TODAY, &token).unwrap().bytes,
 				core.export_json(&token).unwrap().bytes,
 			)
 		};
@@ -2967,6 +3143,7 @@ pub(crate) mod tests {
 				hsa: false,
 				accounts: Vec::new(),
 			},
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap();
@@ -3448,8 +3625,12 @@ pub(crate) mod tests {
 
 		let reopened = while_no_child_starts(|| {
 			core.close().unwrap();
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		});
 		assert_eq!(goal_of(&reopened, &id), retargeted);
 		budget(&reopened, NOVEMBER, &category, 80_000);
@@ -3473,8 +3654,12 @@ pub(crate) mod tests {
 		let (_, today) = this_month();
 		let ours = core.budget_month(NOVEMBER, &today).unwrap();
 		let zip = scratch.0.join("Goals.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let Some(actual) = actual_reads(&zip, &today) else {
 			return;
 		};
@@ -4433,8 +4618,12 @@ pub(crate) mod tests {
 		assert!(core.register_row("odd").unwrap().cleared);
 
 		let zip = scratch.0.join("odd.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let (_, today) = this_month();
 		let Some(actual) = actual_reads(&zip, &today) else {
 			return;
@@ -4488,8 +4677,12 @@ pub(crate) mod tests {
 		let ours = core.accounts().unwrap();
 		let budget = core.budget_month(NOVEMBER, &today).unwrap();
 		let zip = scratch.0.join("register.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let Some(actual) = actual_reads(&zip, &today) else {
 			return;
 		};
@@ -4611,8 +4804,12 @@ pub(crate) mod tests {
 		let savings = new_account(&core, "Rainy day", Savings, 0);
 		let category = an_expense(&core);
 		let base = scratch.0.join("base.zip");
-		core.export_actual_zip(&base.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&base.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		core.close().unwrap();
 		(scratch, base, checking, savings, category)
 	}
@@ -4625,6 +4822,7 @@ pub(crate) mod tests {
 		Core::<crate::session::NativeStore>::import_actual_zip(
 			&zip.display().to_string(),
 			&scratch.0.join(name).display().to_string(),
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap()
@@ -4841,6 +5039,8 @@ pub(crate) mod tests {
 		assert_eq!((schedule(theirs), schedule(other)), ours);
 	}
 
+	const TODAY: &str = "2026-11-18";
+
 	mod bills {
 		// Bills through the FFI (R-BILL-1 to R-BILL-5), checked against Actual's
 		// own schedule handlers on the same base where Actual has one.
@@ -4941,8 +5141,12 @@ pub(crate) mod tests {
 				.unwrap();
 			}
 			let base = scratch.0.join("base.zip");
-			core.export_actual_zip(&base.display().to_string(), &CancelToken::default())
-				.unwrap();
+			core.export_actual_zip(
+				&base.display().to_string(),
+				ActualExportOptions::default(),
+				&CancelToken::default(),
+			)
+			.unwrap();
 			core.close().unwrap();
 			(scratch, base, checking)
 		}
@@ -4953,8 +5157,12 @@ pub(crate) mod tests {
 			name: &str,
 		) -> PathBuf {
 			let zip = scratch.0.join(name);
-			core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-				.unwrap();
+			core.export_actual_zip(
+				&zip.display().to_string(),
+				ActualExportOptions::default(),
+				&CancelToken::default(),
+			)
+			.unwrap();
 			zip
 		}
 

@@ -218,12 +218,13 @@ public extension View {
 		message: @escaping (Item) -> String? = { _ in nil },
 		cancelTitle: String? = "Cancel",
 		cancelTakesReturn: Bool = false,
+		option: @escaping (Item) -> ConfirmOption? = { _ in nil },
 		@ViewBuilder actions: @escaping (Item) -> Actions
 	) -> some View {
 		let isPresented = Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
 		return modifier(TakeoverPresentation(isPresented: isPresented, size: .confirm, onDismiss: nil, snapshot: { item.wrappedValue }) { captured in
 			let value = item.wrappedValue ?? captured
-			TakeoverConfirm(title: title(value), message: message(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: nil) { actions(value) }
+			TakeoverConfirm(title: title(value), message: message(value), option: option(value), cancelTitle: cancelTitle, cancelTakesReturn: cancelTakesReturn, onCancel: nil) { actions(value) }
 		})
 	}
 }
@@ -630,11 +631,29 @@ public struct TakeoverFact: View {
 	}
 }
 
+/// The one switch a confirm can have, above its buttons, for a choice the message is about.
+public struct ConfirmOption {
+	let title: String
+	let isOn: Binding<Bool>
+	/// What the message says the other way round. The card is sized for the
+	/// taller one, so flipping the switch never moves the buttons.
+	let otherMessage: String
+	let identifier: String
+
+	public init(_ title: String, isOn: Binding<Bool>, otherMessage: String, identifier: String) {
+		self.title = title
+		self.isOn = isOn
+		self.otherMessage = otherMessage
+		self.identifier = identifier
+	}
+}
+
 /// The confirm variant: no title row and no ×. The title asks the question,
 /// one sentence says what happens, then Cancel and the confirming buttons.
 struct TakeoverConfirm<Actions: View>: View {
 	let title: String
 	let message: String?
+	var option: ConfirmOption?
 	let cancelTitle: String?
 	let cancelTakesReturn: Bool
 	let onCancel: (() -> Void)?
@@ -645,9 +664,11 @@ struct TakeoverConfirm<Actions: View>: View {
 	@State private var titleHeight: CGFloat = 0
 	@State private var messageHeight: CGFloat = 0
 	@State private var actionsHeight: CGFloat = 0
+	@State private var optionHeight: CGFloat = 0
 
 	private var messageRoom: CGFloat {
-		max(maxHeight - titleHeight - actionsHeight - 2 * Spacing.s3 - 2 * Spacing.s5, 0)
+		let optionRoom = option == nil ? 0 : optionHeight + Spacing.s3
+		return max(maxHeight - titleHeight - actionsHeight - optionRoom - 2 * Spacing.s3 - 2 * Spacing.s5, 0)
 	}
 
 	var body: some View {
@@ -670,6 +691,17 @@ struct TakeoverConfirm<Actions: View>: View {
 				} else {
 					messageText(message)
 				}
+			}
+			if let option {
+				Toggle(option.title, isOn: option.isOn)
+					.toggleStyle(.switch)
+					.veritasToggle()
+					.font(.text(.body))
+					.foregroundStyle(.textPrimary)
+					.frame(maxWidth: .infinity, alignment: .leading)
+					.padding(.top, Spacing.s3)
+					.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { optionHeight = $0 }
+					.accessibilityIdentifier(option.identifier)
 			}
 			HStack(spacing: Spacing.s3) {
 				Spacer(minLength: 0)
@@ -707,12 +739,15 @@ struct TakeoverConfirm<Actions: View>: View {
 	}
 
 	private func messageText(_ message: String) -> some View {
-		Text(message)
-			.font(.text(.body))
-			.foregroundStyle(.textSecondary)
-			.fixedSize(horizontal: false, vertical: true)
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messageHeight = $0 }
+		ZStack(alignment: .topLeading) {
+			if let option { Text(option.otherMessage).hidden() }
+			Text(message)
+		}
+		.font(.text(.body))
+		.foregroundStyle(.textSecondary)
+		.fixedSize(horizontal: false, vertical: true)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messageHeight = $0 }
 	}
 
 	@ViewBuilder private func cancelButton(_ title: String) -> some View {

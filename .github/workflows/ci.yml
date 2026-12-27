@@ -189,7 +189,7 @@ jobs:
   app:
     name: app
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
 

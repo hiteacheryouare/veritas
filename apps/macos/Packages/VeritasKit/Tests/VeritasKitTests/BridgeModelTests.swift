@@ -17,7 +17,7 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 
@@ -41,7 +41,8 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 @Suite(.timeLimit(.minutes(5)))
 struct BridgeModelTests {
 	let session = BridgeFakeSession()
-	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
+	let scratch = TestFolder("bridge")
+	var root: URL { scratch.url.appending(path: "bridge", directoryHint: .isDirectory) }
 	let defaults = UserDefaults(suiteName: "veritas-bridge-tests-\(UUID().uuidString)")!
 
 	func model(_ session: (any BudgetSession)? = nil, root: URL? = nil, isWritable: @escaping @MainActor () -> Bool = { true }) -> BridgeModel {

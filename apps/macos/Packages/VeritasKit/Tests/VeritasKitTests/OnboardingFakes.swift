@@ -30,6 +30,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	@Guarded private(set) var commands: [Command] = []
 	/// MIG-1.1: whether the core would say the upgrade offer is due.
 	@Guarded var offerDue = false
+	@Guarded var actualEdits: [ActualEdit] = []
 	@Guarded var ynabPairs: [CsvTransferPair] = []
 	/// Holds the workspace after the budget is open and before whoever asked for it has taken it.
 	@Guarded var maintainGate: ImportGate?
@@ -148,7 +149,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 			await gate.wait()
 		}
 	}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 }
@@ -161,6 +162,9 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	/// What the core says about a budget the YNAB import just made.
 	@Guarded var ynabOfferDue = false
 	@Guarded var ynabPairs: [CsvTransferPair] = []
+	/// What Actual changed in the next file imported, and whether the core offers the upgrade for it.
+	@Guarded var importedEdits: [ActualEdit] = []
+	@Guarded var importedOfferDue = false
 	@Guarded private(set) var trashed: [URL] = []
 	@Guarded var trashError: FfiError?
 	@Guarded var session = OnboardingSession()
@@ -196,6 +200,8 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		if let importErrorAfterGate { throw importErrorAfterGate }
 		imported.append(zip)
 		session = OnboardingSession(name: "Imported")
+		session.actualEdits = importedEdits
+		session.offerDue = importedOfferDue
 		session.maintainGate = openedGate
 		openedGate = nil
 		return session
@@ -233,10 +239,10 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		stored.removeAll { $0.id == id }
 	}
 
-	func trashBudget(document: URL) async throws -> [URL] {
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
 		if let trashError { throw trashError }
 		trashed.append(document)
-		return [document]
+		settings.forget(document)
 	}
 }
 

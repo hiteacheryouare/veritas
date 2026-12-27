@@ -6,7 +6,8 @@
 
 use veritas_domain::{
 	Account, AccountId, BudgetData, BudgetType, Category, CategoryGroupId, CategoryId, Change,
-	CivilDate, Money, Payee, PayeeId, Row, SplitRole, Transaction, TransactionId, YearMonth,
+	CivilDate, ImportSource, Money, Payee, PayeeId, Row, SplitRole, Transaction, TransactionId,
+	YearMonth,
 };
 use veritas_domain::{AccountKind, AccountMeta, AssetValuation, ValuationId, ValuationSource};
 use veritas_providers::RowAction;
@@ -376,6 +377,61 @@ fn imp_6_6_attaching_to_a_reconciled_row_stores_only_the_link() {
 		typed,
 		"payee, notes, cleared and imported_payee stay"
 	);
+}
+
+#[test]
+fn imp_6_9_a_qif_link_keeps_the_bank_id_actual_has_and_an_ofx_link_replaces_it() {
+	let mut data = world();
+	let id = TransactionId::new("typed");
+	add(&mut data, row("typed", "chk", "2026-01-05", -4_250));
+	let from_actual = ImportSource {
+		provider: ImportSource::ACTUAL.to_owned(),
+		account: AccountId::new("chk"),
+		external_id: Some("F1".to_owned()),
+		fingerprint: None,
+		batch: ImportSource::ACTUAL.to_owned(),
+	};
+	data.import_sources.insert(id.clone(), from_actual.clone());
+	let link = || {
+		vec![Choice {
+			row: 0,
+			action: RowAction::Attach,
+			existing: Some(id.clone()),
+			toward: None,
+		}]
+	};
+
+	let mut linked = data.clone();
+	let qif = "!Type:Bank\nD01/05/2026\nT-42.50\nPShop\n^\n";
+	let import = import_of(qif, "jan.qif", "chk", link(), false);
+	put(&mut linked, import.plan(&data).unwrap());
+	assert_eq!(linked.import_sources[&id], from_actual);
+	let file = ofx(&[("F1", "20260105", "-42.50")]);
+	let shown = preview(
+		&linked,
+		Source {
+			bytes: file.as_bytes(),
+			file_name: "jan.ofx",
+		},
+		&AccountId::new("chk"),
+		0,
+		&veritas_providers::ImportOptions::default(),
+		date("2026-12-01"),
+	)
+	.unwrap();
+	assert_eq!(shown.already_imported(), Some(ALREADY_IMPORTED));
+
+	let other = import_of(
+		&ofx(&[("S-9", "20260105", "-42.50")]),
+		"jan.ofx",
+		"chk",
+		link(),
+		false,
+	);
+	let planned = other.plan(&data).unwrap();
+	put(&mut data, planned);
+	assert_eq!(data.import_sources[&id].external_id.as_deref(), Some("S-9"));
+	assert_eq!(data.import_sources[&id].provider, ImportSource::OFX);
 }
 
 #[test]

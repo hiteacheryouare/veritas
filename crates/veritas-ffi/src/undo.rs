@@ -176,6 +176,15 @@ impl Command {
 			Command::DeleteDashboard { .. } => UndoName::DeleteDashboard,
 
 			Command::SetEntityName { .. } => UndoName::ChangeStatementName,
+			Command::SetStatementPacket { .. } => UndoName::EditStatementPacket,
+			Command::SetPins { .. } => UndoName::PinToSidebar,
+			Command::MoveIntoFile { packets, pins } => {
+				match (packets.is_empty(), pins.is_empty()) {
+					(false, true) => UndoName::MovePackets,
+					(true, _) => UndoName::MovePins,
+					(false, false) => UndoName::MovePacketsAndPins,
+				}
+			}
 			Command::SetCurrency { .. } => UndoName::ChangeCurrency,
 			Command::SetNumberFormat { .. } => UndoName::ChangeNumberFormat,
 			Command::SetHideFraction { .. } => UndoName::ChangeDecimalPlaces,

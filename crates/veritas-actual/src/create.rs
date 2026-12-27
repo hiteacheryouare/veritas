@@ -2,10 +2,9 @@ use veritas_domain::{
 	Account, AccountId, AccountMeta, AccountMetaRow, BudgetData, Category, CategoryGroup,
 	CategoryGroupId, CategoryId, CategoryKind, CategoryMapping, CategoryMeta, CategoryMetaRow,
 	CivilDate, CoreError, Money, NewAccount, NewAccountKind, Payee, PayeeId, PayeeMapping, Row,
-	SplitRole, Transaction, TransactionId, ValuationCadence, Widget, WidgetId,
+	SplitRole, Transaction, TransactionId, ValuationCadence, Widget, WidgetId, tax_bucket_name,
 };
 
-use crate::audit::TAX_BUCKETS;
 use crate::starter::StarterGroup;
 use veritas_store::new_id;
 
@@ -70,7 +69,7 @@ pub fn plan_starter_categories(
 				)));
 			}
 			if let Some(bucket) = &category.tax_bucket
-				&& !TAX_BUCKETS.contains(&bucket.as_str())
+				&& tax_bucket_name(bucket).is_none()
 			{
 				return Err(invalid(format!("{bucket} isn't a tax bucket")));
 			}

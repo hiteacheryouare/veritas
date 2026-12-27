@@ -21,6 +21,7 @@ struct BudgetLessonTests {
 		#expect(board.available(.rent) == BudgetLesson.rent)
 		#expect(board.toBudget == BudgetLesson.paycheck - BudgetLesson.rent)
 		#expect(lesson.choice == nil && lesson.changed.isEmpty)
+		await lesson.close()
 	}
 
 	/// Whatever was chosen: money in envelopes plus To Budget is the money in the
@@ -92,6 +93,7 @@ struct BudgetLessonTests {
 		let target = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../../../target", directoryHint: .isDirectory).standardizedFileURL
 		try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
 		try Data(script.joined(separator: "\n\n").utf8).write(to: target.appending(path: "lesson-script.txt"))
+		await lesson.close()
 	}
 
 	/// The core's differences against the test's own.
@@ -126,6 +128,7 @@ struct BudgetLessonTests {
 		await lesson.pick(.savingsFirst)
 		await lesson.pick(.spread)
 		#expect(lesson.board == dropped)
+		await lesson.close()
 	}
 
 	@Test func aPickAfterAFewDropsStartsFromThePaycheckAgain() async throws {
@@ -134,6 +137,7 @@ struct BudgetLessonTests {
 		await lesson.pick(.untilPayday)
 		#expect(lesson.board?.available(.savings) == 14_000)
 		#expect(lesson.board?.toBudget == 0)
+		await lesson.close()
 	}
 
 	@Test func aChoiceChangedOnTheWayBackCarriesForward() async throws {
@@ -146,6 +150,7 @@ struct BudgetLessonTests {
 		await lesson.next()
 		#expect(lesson.choice == .billFromSavings, "the later choice is still made")
 		#expect(lesson.board?.available(.savings) == 26_000 - BudgetLesson.electricBill)
+		await lesson.close()
 	}
 
 	/// Leaving the repair short isn't offered once money is waiting in To Budget, so an earlier pick of it is dropped.
@@ -161,6 +166,7 @@ struct BudgetLessonTests {
 		await lesson.next()
 		#expect(lesson.choice == nil && lesson.board == lesson.start)
 		#expect(lesson.options.contains(.repairFromToBudget) && !lesson.options.contains(.repairLeft))
+		await lesson.close()
 	}
 
 	/// Two clicks in a row: the second plays from the step's start, not from the first.
@@ -171,5 +177,6 @@ struct BudgetLessonTests {
 		_ = await (first, second)
 		let board = try #require(lesson.board)
 		#expect(board.toBudget == 0 && board.checking == BudgetLesson.paycheck)
+		await lesson.close()
 	}
 }

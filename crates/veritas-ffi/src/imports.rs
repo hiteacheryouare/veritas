@@ -20,6 +20,7 @@ use veritas_session::valuations::StatementReview;
 use crate::FfiError;
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::civil_date;
+use crate::from_actual::ActualExportReview;
 use crate::session::{Core, Session};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -585,24 +586,40 @@ impl<B: veritas_session::Backend> Core<B> {
 	pub(crate) fn export_ofx(
 		&self,
 		now: i64,
+		today: &str,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
+		let today = civil_date(today)?;
 		let provider = OfxExport {
 			now: UtcInstant::from_unix_seconds(now),
+			today,
 		};
-		let today = provider.now.date()?;
 		self.export_with(&provider, |data| options_on(data, today), cancel)
 	}
 
 	pub(crate) fn actual_export_review(
 		&self,
 		has_statement_pages: bool,
-	) -> Result<Vec<String>, FfiError> {
+	) -> Result<ActualExportReview, FfiError> {
 		self.call(|session| {
 			let data = session.data()?;
 			let outside = outside_the_budget(data, has_statement_pages, session.today());
-			let lines = veritas_providers::actual_export_review(data, outside);
-			Ok(lines.into_iter().map(|line| line.message).collect())
+			let mut note_lines = veritas_providers::note_lines(data);
+			if !note_lines.is_empty() {
+				let declined = session.declined_note_lines()?;
+				note_lines.retain(|note, _| !declined.contains(note));
+			}
+			let review = |lines: &veritas_providers::NoteLines| {
+				veritas_providers::actual_export_review(data, outside, lines)
+					.into_iter()
+					.map(|line| line.message)
+					.collect()
+			};
+			Ok(ActualExportReview {
+				with_note_lines: review(&note_lines),
+				without_note_lines: review(&veritas_providers::NoteLines::new()),
+				has_note_lines: !note_lines.is_empty(),
+			})
 		})
 	}
 
@@ -610,16 +627,18 @@ impl<B: veritas_session::Backend> Core<B> {
 		&self,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
-		self.export_with(
-			&JsonExport,
-			|data| {
-				Ok(ExportOptions {
-					can_revert: veritas_session::migration::can_revert(data),
-					..ExportOptions::default()
-				})
-			},
-			cancel,
-		)
+		if cancel.is_cancelled() {
+			return Err(FfiError::Cancelled);
+		}
+		self.call(|session| {
+			let data = session.data()?;
+			let options = ExportOptions {
+				actual_origin: session.actual_origin()?,
+				can_revert: veritas_session::migration::can_revert(data),
+				..ExportOptions::default()
+			};
+			exported(&JsonExport, data, &options)
+		})
 	}
 
 	pub(crate) fn export_csv(
@@ -652,7 +671,11 @@ impl Session {
 	/// whoever gets the file, and what stays on this Mac. Empty when there's nothing to say.
 	/// `has_statement_pages` is whether the app keeps statement pages for this
 	/// budget, which the core can't see.
-	pub fn actual_export_review(&self, has_statement_pages: bool) -> Result<Vec<String>, FfiError> {
+	/// v83: said with the `Veritas:` note lines and without them, for the switch.
+	pub fn actual_export_review(
+		&self,
+		has_statement_pages: bool,
+	) -> Result<ActualExportReview, FfiError> {
 		self.core.actual_export_review(has_statement_pages)
 	}
 
@@ -689,14 +712,16 @@ impl Session {
 
 	/// v50, OEX. OFX 2.2 XML: one `.ofx` for a budget with one account, else a
 	/// zip of them. `now` is the current instant in Unix seconds, UTC; it
-	/// writes `DTSERVER` and bounds a statement with no end date.
+	/// writes `DTSERVER`, and `today`, the local date, bounds a statement with
+	/// no end date.
 	pub async fn export_ofx(
 		&self,
 		now: i64,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<ExportedFile, FfiError> {
 		let core = self.core.clone();
-		run(&cancel, move |cancel| core.export_ofx(now, cancel)).await
+		run(&cancel, move |cancel| core.export_ofx(now, &today, cancel)).await
 	}
 }
 
@@ -1205,10 +1230,11 @@ mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&token(),
 		)
 		.unwrap();
-		let file = core.export_ofx(1_769_947_200, &token()).unwrap();
+		let file = core.export_ofx(1_769_947_200, TODAY, &token()).unwrap();
 		assert_eq!(file.file_name, "Checking.ofx");
 		let text = String::from_utf8(file.bytes).unwrap();
 		assert!(text.starts_with("<?xml"));
@@ -1222,7 +1248,7 @@ mod tests {
 	#[test]
 	fn a_budget_with_no_currency_is_refused_for_ofx_and_not_defaulted() {
 		let (_scratch, core) = imported("small");
-		let error = core.export_ofx(0, &token()).unwrap_err();
+		let error = core.export_ofx(0, TODAY, &token()).unwrap_err();
 		assert!(matches!(
 			&error,
 			FfiError::Invalid { message } if message == "Choose the budget's currency in Settings before exporting to OFX."
@@ -1256,15 +1282,16 @@ mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&token(),
 		)
 		.unwrap();
-		assert!(core.export_ofx(1_769_947_200, &token()).is_err());
+		assert!(core.export_ofx(1_769_947_200, TODAY, &token()).is_err());
 		core.perform(crate::Command::SetCurrency {
 			code: "JPY".to_owned(),
 		})
 		.unwrap();
-		let file = core.export_ofx(1_769_947_200, &token()).unwrap();
+		let file = core.export_ofx(1_769_947_200, TODAY, &token()).unwrap();
 		let text = String::from_utf8(file.bytes).unwrap();
 		assert!(text.contains("<CURDEF>JPY</CURDEF>"));
 		assert!(
@@ -1279,7 +1306,7 @@ mod tests {
 		let cancelled = veritas_session::CancelToken::default();
 		cancelled.cancel();
 		assert!(matches!(
-			core.export_ofx(0, &cancelled),
+			core.export_ofx(0, TODAY, &cancelled),
 			Err(FfiError::Cancelled)
 		));
 		assert!(matches!(

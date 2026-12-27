@@ -52,6 +52,12 @@ public final class BudgetLesson: Identifiable {
 		}
 	}
 
+	/// The sample budget goes now, instead of soon after the lesson does.
+	func close() async {
+		await budget?.close()
+		budget = nil
+	}
+
 	public var choice: Choice? { choices[step] }
 	/// What the person can pick here. A repair is never left short while To Budget holds enough to pay for it.
 	public var options: [Choice] {

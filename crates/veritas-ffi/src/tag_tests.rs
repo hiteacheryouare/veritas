@@ -415,8 +415,12 @@ mod against_actual {
 	}
 
 	fn export(core: &Core<crate::session::NativeStore>, to: &Path) {
-		core.export_actual_zip(&to.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&to.display().to_string(),
+			crate::ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 	}
 
 	fn tag_color(tag: &str, color: Option<&str>) -> Command {

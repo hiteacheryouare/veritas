@@ -2105,6 +2105,51 @@ fn read_report_cards(
 	})
 }
 
+// ---- statement_packets ----
+
+pub(crate) const STATEMENT_PACKETS: Table = Table {
+	name: "statement_packets",
+	key: &["year"],
+	columns: &["content"],
+};
+
+pub(crate) fn put_statement_packet(
+	conn: &Connection,
+	year: i32,
+	content: &str,
+) -> Result<(), CoreError> {
+	STATEMENT_PACKETS.upsert(conn, params![year, content])
+}
+
+fn read_statement_packets(
+	conn: &Connection,
+	packets: &mut BTreeMap<i32, String>,
+) -> Result<(), CoreError> {
+	STATEMENT_PACKETS.read(conn, |row| {
+		packets.insert(col(row, 0)?, col(row, 1)?);
+		Ok(())
+	})
+}
+
+// ---- budget_pins ----
+
+pub(crate) const BUDGET_PINS: Table = Table {
+	name: "budget_pins",
+	key: &["pin"],
+	columns: &["position"],
+};
+
+pub(crate) fn put_pin(conn: &Connection, pin: &str, position: i64) -> Result<(), CoreError> {
+	BUDGET_PINS.upsert(conn, params![pin, position])
+}
+
+fn read_pins(conn: &Connection, pins: &mut BTreeMap<String, i64>) -> Result<(), CoreError> {
+	BUDGET_PINS.read(conn, |row| {
+		pins.insert(col(row, 0)?, col(row, 1)?);
+		Ok(())
+	})
+}
+
 // ---- ai_proposals ----
 
 pub(crate) const AI_PROPOSALS: Table = Table {
@@ -2478,6 +2523,8 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		import_sources,
 		asset_valuations,
 		report_cards,
+		statement_packets,
+		pins,
 		value_updates,
 		ai_proposals,
 		ai_decisions,
@@ -2538,6 +2585,8 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		account_identities => |key, identity| put_account_identity(conn, key, identity),
 		category_emoji => |key, emoji| put_category_emoji(conn, key, emoji),
 		import_sources => |key, source| put_import_source(conn, key, source),
+		statement_packets => |key: &i32, content: &String| put_statement_packet(conn, *key, content),
+		pins => |key: &String, position: &i64| put_pin(conn, key, *position),
 		report_cards => |key, row: &ReportCard| { same_key("report card", key, &row.id)?; put_report_card(conn, row) },
 		asset_valuations => |key, row: &AssetValuation| { same_key("asset valuation", key, &row.id)?; put_asset_valuation(conn, row) },
 		ai_proposals => |key, row: &AiProposal| { same_key("AI proposal", key, &row.id)?; put_ai_proposal(conn, row) },
@@ -2592,6 +2641,8 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 		import_sources,
 		asset_valuations,
 		report_cards,
+		statement_packets,
+		pins,
 		value_updates: _,
 		ai_proposals,
 		ai_decisions,
@@ -2638,6 +2689,8 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 	read_import_sources(conn, import_sources)?;
 	read_asset_valuations(conn, asset_valuations)?;
 	read_report_cards(conn, report_cards)?;
+	read_statement_packets(conn, statement_packets)?;
+	read_pins(conn, pins)?;
 	read_ai_proposals(conn, ai_proposals)?;
 	read_ai_decisions(conn, ai_decisions)?;
 	read_cards(conn, cards)?;
@@ -2688,6 +2741,8 @@ pub(crate) fn mirrored_tables() -> BTreeMap<&'static str, usize> {
 		&IMPORT_SOURCES,
 		&ASSET_VALUATIONS,
 		&REPORT_CARDS,
+		&STATEMENT_PACKETS,
+		&BUDGET_PINS,
 		&AI_PROPOSALS,
 		&AI_PROPOSAL_DECISIONS,
 		&BILL_OCCURRENCES,

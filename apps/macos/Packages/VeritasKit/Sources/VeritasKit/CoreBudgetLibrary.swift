@@ -187,7 +187,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// before the writer lock.
 	private func resume(_ binding: DocumentBinding, at url: URL, landed: DocumentHeader?, conflict: Bool = false) async throws -> CoreBudgetSession {
 		let path = workingCopies.folder(for: binding.id).path(percentEncoded: false)
-		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, cancel: $0) }, workingCopy: (workingCopies, binding.id))
+		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, today: WorkspaceModel.today(), cancel: $0) }, workingCopy: (workingCopies, binding.id))
 		var binding = binding
 		var landed = landed
 		do {
@@ -449,9 +449,14 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 
 	public func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		let zipPath = zip.path(percentEncoded: false)
-		return try await makeNew(at: document) { folder in
-			try await Core.cancellable { try await Session.importActualZip(zip: zipPath, intoDirectory: folder, cancel: $0) }
+		var edits: [ActualEdit] = []
+		let session = try await makeNew(at: document) { folder in
+			let imported = try await Core.cancellable { try await Session.importActualZip(zip: zipPath, intoDirectory: folder, today: WorkspaceModel.today(), cancel: $0) }
+			edits = try await Core.run { try imported.actualEdits() }
+			return imported
 		}
+		session.importedEdits.set(edits)
+		return session
 	}
 
 	public func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
@@ -463,7 +468,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		)
 		let name = DocumentNames.name(of: document)
 		return try await makeNew(at: document) { folder in
-			try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, cancel: $0) }
+			try await Core.cancellable { try await Session.createBudget(name: name, directory: folder, format: format, options: options, today: WorkspaceModel.today(), cancel: $0) }
 		}
 	}
 
@@ -555,10 +560,10 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	}
 
 	/// The file goes to the Trash, where it can be put back; only then are
-	/// this Mac's working copy of it, its lock and its snapshots removed.
-	/// A file that can't be found, as on a drive that isn't connected, keeps
-	/// everything.
-	public func trashBudget(document: URL) async throws -> [URL] {
+	/// this Mac's settings for it, its working copy, its lock and its snapshots
+	/// removed. A file that can't be found, as on a drive that isn't connected,
+	/// keeps everything.
+	public func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
 		let bindings = workingCopies.all()
 		let budgetID = Self.header(at: document, files: files)?.budgetId
 		let bound = bindings.filter { DocumentOpening.sameFile(whereIs($0), document) && (budgetID == nil || budgetID == $0.budgetID) }
@@ -572,11 +577,15 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch {
 			throw DocumentError.io("Can't move \(document.lastPathComponent) to the Trash. \(error.localizedDescription)")
 		}
-		for binding in bound {
-			workingCopies.remove(id: binding.id)
+		Self.following.withLock {
+			let ids = Set(bound.map(\.id))
+			let current = workingCopies.all()
+			let going = current.filter { ids.contains($0.id) }.map(\.settingsURL) + [document]
+			let staying = Set(current.filter { !ids.contains($0.id) }.map { RecentBudgets.key($0.settingsURL) })
+			// Before the delete, so a crash in the middle of it leaves nothing for the next budget at this path.
+			going.filter { !staying.contains(RecentBudgets.key($0)) }.forEach(settings.forget)
+			ids.forEach(workingCopies.remove)
 		}
-		let isKept = bindings.contains { RecentBudgets.key($0.settingsURL) == RecentBudgets.key(document) }
-		return bound.map(\.settingsURL) + (isKept ? [] : [document])
 	}
 
 	/// This Mac's working copies, for Settings › Backups › Budgets on this Mac. A bound file that

@@ -12,8 +12,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use veritas_domain::{
-	BudgetData, BudgetType, CivilDate, CoreError, FormatPrefs, NewAccountKind, NewBudget,
-	NumberFormat, NumberStyle, Row, Transaction, YearMonth,
+	BudgetData, BudgetType, CivilDate, CoreError, FormatPrefs, ImportSource, NewAccountKind,
+	NewBudget, NumberFormat, NumberStyle, Row, Transaction, YearMonth,
 };
 use veritas_providers::csv_import::DateFormat;
 use veritas_providers::ynab::{self, Block, InputFile, Marks, PlanOutcome, loss};
@@ -637,6 +637,10 @@ impl<B: Backend> Session<B> {
 			hsa: false,
 			accounts: Vec::new(),
 		};
+		let options = SessionOptions {
+			today: Some(import.today),
+			..options
+		};
 		let mut session = Session::create_budget_until(budget_dir, &budget, options, cancel)?;
 		// MIG-1.1: a YNAB import makes the upgrade offer due. A new budget never
 		// carries `migration.offered`, and the write stays outside undo so
@@ -676,7 +680,10 @@ pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair>
 			crate::transactions::alive(data, row)
 				&& row.transfer.is_none()
 				&& row.split == veritas_domain::SplitRole::None
-				&& !data.import_sources.contains_key(&row.id)
+				&& data
+					.import_sources
+					.get(&row.id)
+					.is_none_or(|source| source.provider == ImportSource::ACTUAL)
 				&& row
 					.imported_payee
 					.as_deref()

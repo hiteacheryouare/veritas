@@ -130,6 +130,10 @@ impl Store {
 		audit_connection(&self.conn)
 	}
 
+	pub(crate) fn connection(&mut self) -> &mut Connection {
+		&mut self.conn
+	}
+
 	pub fn migration_ids(&self) -> Result<Vec<i64>, CoreError> {
 		migration_ids(&self.conn)
 	}

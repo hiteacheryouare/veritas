@@ -17,13 +17,13 @@ use crate::records::{NewAccount, NumberStyle};
 
 use veritas_engine::EnvelopeSheet;
 
-use crate::Month;
 use crate::budget::{civil_date, edit, envelope, money, year_month};
 use crate::closing::{self, BudgetPlace, SplitRow};
 use crate::custom_reports::{self, CustomReportSettings};
 use crate::dashboards::{self, WidgetConfig};
 use crate::rules::{self, RuleDraft, RuleSource};
 use crate::wallet::WalletCommand;
+use crate::{Month, StatementPacketText};
 use veritas_reports as reports;
 
 /// A user action. Each one is a single transaction and a single undo step.
@@ -654,6 +654,26 @@ pub enum Command {
 	SetEntityName {
 		name: String,
 	},
+	/// v83. The statement packet of a statement year, as the app's own JSON,
+	/// which the core never reads. No `content` removes it. With
+	/// `is_continuing`, a save that follows another of the same packet joins
+	/// its undo step, so one visit to the sheet undoes as one. The
+	/// `statementPacket` entity.
+	SetStatementPacket {
+		year: i32,
+		content: Option<String>,
+		is_continuing: bool,
+	},
+	/// v83. Everything pinned to the sidebar, in order. The `pin` entity.
+	SetPins {
+		pins: Vec<String>,
+	},
+	/// v83. Packets and pins an earlier Veritas kept on this Mac, as one undo
+	/// step. `pins` is every pin the budget should have afterwards.
+	MoveIntoFile {
+		packets: Vec<StatementPacketText>,
+		pins: Vec<String>,
+	},
 	/// v53. The budget's currency, `code` as `currencies()` lists it, set the
 	/// way Actual's Settings > Currency sets it: `defaultCurrencyCode`, and
 	/// for a non-empty code also the currency's number format, whether
@@ -882,6 +902,9 @@ impl veritas_session::Command for Command {
 		{
 			return Some(veritas_session::UndoName::SetAccountType);
 		}
+		if let Command::SetPins { pins } = self {
+			return Some(veritas_session::packets::pins_undo_name(data, pins));
+		}
 		if let Command::PayBill { bill_id, .. } = self
 			&& veritas_rules::schedule_route(data, &ScheduleId::new(bill_id.as_str()))
 				.is_some_and(|route| route.receives())
@@ -936,6 +959,16 @@ impl veritas_session::Command for Command {
 				| Command::MakeTransfer { .. }
 				| Command::MakeTransfers { .. }
 				| Command::Wallet { .. }
+		)
+	}
+
+	fn continues_last_step(&self) -> bool {
+		matches!(
+			self,
+			Command::SetStatementPacket {
+				is_continuing: true,
+				..
+			}
 		)
 	}
 
@@ -1915,6 +1948,21 @@ impl Command {
 			Command::SetEntityName { name } => {
 				veritas_session::settings::set_entity_name(data, name)
 			}
+			Command::SetStatementPacket { year, content, .. } => Ok(
+				veritas_session::packets::set_statement_packet(data, *year, content.as_deref()),
+			),
+			Command::SetPins { pins } => Ok(veritas_session::packets::set_pins(data, pins)),
+			Command::MoveIntoFile { packets, pins } => Ok(packets
+				.iter()
+				.flat_map(|packet| {
+					veritas_session::packets::set_statement_packet(
+						data,
+						packet.year,
+						Some(&packet.content),
+					)
+				})
+				.chain(veritas_session::packets::set_pins(data, pins))
+				.collect()),
 			Command::SetCurrency { code } => veritas_session::settings::set_currency(data, code),
 			Command::SetNumberFormat { style } => veritas_session::settings::set_number_format(
 				data,

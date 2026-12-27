@@ -173,6 +173,9 @@ struct WorkspaceWindow: View {
 		.takeover(item: $model.ynabPairs, size: .large) { ynabPairs in
 			YnabPairsSheet(model: ynabPairs)
 		}
+		.takeover(isPresented: Binding(get: { !model.actualEdits.isEmpty && model.onboarding == nil }, set: { if !$0 { model.dismissActualEdits() } }), size: .medium) {
+			ActualEditsSheet(lines: ActualEditWords.lines(model.actualEdits, format: model.format))
+		}
 		.takeover(item: $model.csvMappings, size: .medium) { csvMappings in
 			CsvMappingsSheet(model: csvMappings)
 		}
@@ -217,7 +220,7 @@ struct WorkspaceWindow: View {
 			storedBudgetDocument = document?.path(percentEncoded: false) ?? ""
 			if document == nil {
 				tour.stop()
-			} else if model.onboarding == nil, !model.isYnabFollowUpPending {
+			} else if model.onboarding == nil, !model.isImportFollowUpPending {
 				Task { tour.offer(await model.tourBudget()) }
 			}
 		}
@@ -231,8 +234,8 @@ struct WorkspaceWindow: View {
 			guard pending else { return }
 			offerTourThenUpgrade()
 		}
-		// After a YNAB import, both wait for the transfer pairs sheet to close.
-		.onChange(of: model.isYnabFollowUpPending) { _, pending in
+		// Both wait for what an import has to show first: the transfer pairs, or what changed in Actual.
+		.onChange(of: model.isImportFollowUpPending) { _, pending in
 			guard !pending else { return }
 			offerTourThenUpgrade()
 		}
@@ -340,7 +343,7 @@ struct WorkspaceWindow: View {
 	}
 
 	private func offerTourThenUpgrade() {
-		guard model.phase == .open, model.onboarding == nil, !model.isYnabFollowUpPending else { return }
+		guard model.phase == .open, model.onboarding == nil, !model.isImportFollowUpPending else { return }
 		Task {
 			tour.offer(await model.tourBudget())
 			if tour.current == nil {

@@ -7,7 +7,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, TimeZone, Utc};
-use veritas_domain::{CardField, CardKind, CategoryGroup, Row};
+use veritas_domain::{
+	CardField, CardKind, CategoryGroup, CategoryMeta, CategoryMetaRow, PinRow, Row,
+	StatementPacketRow,
+};
 use veritas_providers::{
 	CsvExport, ExportOptions, ExportProvider, ExportScope, JsonExport, OfxExport, UtcInstant,
 	YnabCsvExport,
@@ -17,7 +20,8 @@ use veritas_session::wallet::{
 	NewCard, NewCardBody, Printed, Secret, WalletCommand, new_card_password,
 };
 use veritas_session::{
-	ChangeListener, ChangeSet, Session, SessionOptions, SnapshotReason, UndoName, run_backup,
+	ActualExportChoices, CancelToken, ChangeListener, ChangeSet, Session, SessionOptions,
+	SnapshotReason, UndoName, run_backup,
 };
 use veritas_store::WorkingCopy;
 
@@ -1111,13 +1115,86 @@ fn assert_no_encrypted_text(
 	}
 }
 
-/// Every file Veritas writes for someone or something else.
+fn unzip(zip: &Path, to: &Path) {
+	let done = std::process::Command::new("unzip")
+		.args([
+			"-q".as_ref(),
+			zip.as_os_str(),
+			"-d".as_ref(),
+			to.as_os_str(),
+		])
+		.status()
+		.unwrap();
+	assert!(done.success(), "{}", zip.display());
+}
+
+/// Every file Veritas writes for someone or something else, for a budget with
+/// a note line, a statement packet and pins beside its cards.
 pub(crate) fn export_everything(books: &mut Household, to: &Path) {
 	std::fs::create_dir_all(to).unwrap();
-	let zip = to.join("actual.zip");
-	books.session.export_actual_zip(&zip).unwrap();
-	let unpacked = NativeSession::import_actual_zip(&zip, &to.join("unpacked"), options(TODAY));
-	drop(unpacked.unwrap());
+	books
+		.session
+		.perform(&|_: &veritas_domain::BudgetData| {
+			Ok(vec![
+				Row::CategoryMeta(CategoryMetaRow {
+					category: cat(GIFT),
+					meta: CategoryMeta {
+						kind: None,
+						tax_bucket: Some("medical".to_owned()),
+						archived_on: None,
+					},
+				}),
+				Row::StatementPacket(StatementPacketRow {
+					year: 2026,
+					content: Some("{\"pages\":[]}".to_owned()),
+				}),
+				Row::Pin(PinRow {
+					pin: "account:g".to_owned(),
+					position: Some(0),
+				}),
+			])
+		})
+		.unwrap();
+	let plain = to.join("actual.zip");
+	books.session.export_actual_zip(&plain).unwrap();
+	let zip = to.join("actual-with-lines.zip");
+	books
+		.session
+		.export_actual_zip_until(
+			&zip,
+			&ActualExportChoices {
+				note_lines: true,
+				..ActualExportChoices::default()
+			},
+			&CancelToken::default(),
+		)
+		.unwrap();
+	unzip(&plain, &to.join("plain"));
+	unzip(&zip, &to.join("with-lines"));
+	let unpacked =
+		NativeSession::import_actual_zip(&zip, &to.join("unpacked"), options(TODAY)).unwrap();
+	let origin = unpacked.actual_origin().unwrap().unwrap();
+	let kept = to.join("origin.zip");
+	std::fs::write(&kept, &origin).unwrap();
+	unzip(&kept, &to.join("origin"));
+	assert!(
+		files(&to.join("origin"))
+			.iter()
+			.any(|(_, bytes)| holds(bytes, b"Veritas: tax bucket")),
+		"the envelope's note has a line"
+	);
+	let json = JsonExport
+		.export(
+			unpacked.data().unwrap(),
+			&ExportScope::default(),
+			&ExportOptions {
+				actual_origin: Some(origin),
+				..ExportOptions::default()
+			},
+		)
+		.unwrap();
+	std::fs::write(to.join("json-with-origin"), &json.bytes).unwrap();
+	drop(unpacked);
 	let providers: [(&str, Box<dyn ExportProvider>); 4] = [
 		("json", Box::new(JsonExport)),
 		("csv", Box::new(CsvExport)),
@@ -1126,6 +1203,7 @@ pub(crate) fn export_everything(books: &mut Household, to: &Path) {
 			"ofx",
 			Box::new(OfxExport {
 				now: UtcInstant::from_unix_seconds(1_806_494_400),
+				today: day(TODAY),
 			}),
 		),
 	];

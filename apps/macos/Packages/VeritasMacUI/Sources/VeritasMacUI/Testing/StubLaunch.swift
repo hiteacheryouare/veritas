@@ -111,7 +111,7 @@ struct StubLibrary: BudgetLibrary {
 
 	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws { storage.remove(id) }
 
-	func trashBudget(document: URL) async throws -> [URL] { [document] }
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws { settings.forget(document) }
 
 	func open(document: URL) async throws -> any BudgetSession {
 		if let leasedBy { throw DocumentError.leasedElsewhere(device: leasedBy, since: Self.leaseSince) }
@@ -264,6 +264,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		/// The rules and tax setup from the other side of the step.
 		let rules: [RuleSentence]
 		let tax: StubTaxSetup.State
+		let packetsAndPins: PacketsAndPins
 	}
 	private var conflict: DocumentConflict?
 	/// Which version the conflict sheet kept, so UI tests can read it back.
@@ -287,6 +288,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let csvStore = StubCsv()
 	private let proposalStore = StubProposals()
 	private let taxSetupStore = StubTaxSetup()
+	private var arranged = PacketsAndPins()
 
 	init(readOnly: ReadOnlyKind?, hasFindings: Bool = false, backupFails: Bool = false, hidesDecimals: Bool = false) {
 		self.readOnly = readOnly
@@ -416,27 +418,38 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	private func stepAsNow(named name: String) -> Step {
-		Step(name: name, rules: ruleStore.rules(), tax: taxSetupStore.state)
+		Step(name: name, rules: ruleStore.rules(), tax: taxSetupStore.state, packetsAndPins: lock.withLock { arranged })
 	}
 
 	private func restore(_ step: Step) {
 		ruleStore.restore(step.rules)
 		taxSetupStore.state = step.tax
+		lock.withLock { arranged = step.packetsAndPins }
 	}
 
 	func maintain() async throws {}
 
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func packetsAndPins() async throws -> PacketsAndPins { lock.withLock { arranged } }
 
-	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
-		[
-			"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
+
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
+		let rest = [
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
-			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
+			"We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
-			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
 		]
+		return ActualExportReview(
+			withNoteLines: [
+				"Actual won't show goal icons, colors and history, which tags count toward a tax bucket, loan payment parts like interest and escrow, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+				"We add a line starting with \"Veritas:\" to the notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket, and loans, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note.",
+			] + rest,
+			withoutNoteLines: [
+				"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			] + rest,
+			hasNoteLines: true
+		)
 	}
 
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
@@ -711,7 +724,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		let transferPayees = accountStore.payeeList().filter { $0.transferAccountId != nil }.map(\.id)
 		let name = try undoName(command: command, transferPayeeIds: transferPayees)
 		lock.withLock {
-			undoSteps.append(Step(name: name, rules: before.rules, tax: before.tax))
+			undoSteps.append(Step(name: name, rules: before.rules, tax: before.tax, packetsAndPins: before.packetsAndPins))
 			redoSteps.removeAll()
 		}
 	}
@@ -725,6 +738,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			return
 		}
 		switch command {
+		case .setPins(let pins):
+			lock.withLock { arranged.pins = pins.compactMap(Pin.init(rawValue:)) }
+		case .setStatementPacket(let year, let content, _):
+			let row = content.map { StatementPacketText(year: year, content: $0) }
+			lock.withLock { arranged.packets[Int(year)] = PacketsAndPins(packets: row.map { [$0] } ?? [], pins: []).packets[Int(year)] }
 		case .importTransactions(let request, _, _, _, let value?):
 			_ = try valueStore.perform(.setAssetValue(accountId: request.accountId, date: value.date, value: value.value, note: nil, today: request.today))
 		case .importTransactions, .importCsv, .makeTransfers: break

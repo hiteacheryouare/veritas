@@ -12,6 +12,30 @@ pub fn is_js_whitespace(c: char) -> bool {
 	)
 }
 
+/// Unicode 17 General Category Sc, the set Node 26 (ICU 78) uses.
+pub fn is_currency_symbol(c: char) -> bool {
+	matches!(
+		c,
+		'$' | '\u{A2}'..='\u{A5}'
+			| '\u{58F}'
+			| '\u{60B}'
+			| '\u{7FE}'..='\u{7FF}'
+			| '\u{9F2}'..='\u{9F3}'
+			| '\u{9FB}'
+			| '\u{AF1}'
+			| '\u{BF9}'
+			| '\u{E3F}'
+			| '\u{17DB}'
+			| '\u{20A0}'..='\u{20C1}'
+			| '\u{A838}'
+			| '\u{FDFC}'
+			| '\u{FE69}'
+			| '\u{FF04}'
+			| '\u{FFE0}'..='\u{FFE1}'
+			| '\u{FFE5}'..='\u{FFE6}'
+	)
+}
+
 /// The longest emoji a goal icon may be, in UTF-8 bytes: room for every
 /// RGI emoji, the longest being a kiss with two skin tones (35).
 pub const MAX_EMOJI_BYTES: usize = 35;

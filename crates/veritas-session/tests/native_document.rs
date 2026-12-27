@@ -535,7 +535,9 @@ fn setting_aside_never_overwrites_and_never_adopts_a_bad_file() {
 fn as_schema_6(db: &Path) {
 	let conn = rusqlite::Connection::open(db).unwrap();
 	conn.execute_batch(
-		"DROP TABLE card_vault;
+		"DROP TABLE statement_packets;
+		DROP TABLE budget_pins;
+		DROP TABLE card_vault;
 		DROP TABLE card_secrets;
 		DROP TABLE card_moves;
 		DROP TABLE cards;
@@ -548,7 +550,7 @@ fn as_schema_6(db: &Path) {
 	.unwrap();
 }
 
-/// Takes the `missing` ones of versions 8, 9 and 10 back out of a file, as a
+/// Takes the `missing` ones of versions 8 to 11 back out of a file, as a
 /// build of a branch that didn't have them yet wrote it.
 fn without_versions(db: &Path, missing: &[i64]) {
 	let conn = rusqlite::Connection::open(db).unwrap();
@@ -559,6 +561,7 @@ fn without_versions(db: &Path, missing: &[i64]) {
 			10 => {
 				"DROP TABLE card_vault; DROP TABLE card_secrets; DROP TABLE card_moves; DROP TABLE cards;"
 			}
+			11 => "DROP TABLE statement_packets; DROP TABLE budget_pins;",
 			other => panic!("no way back from {other}"),
 		};
 		conn.execute_batch(undone).unwrap();
@@ -591,10 +594,10 @@ fn a_budget_missing_any_of_the_newest_versions_opens_with_all_of_them() {
 				|row| row.get(0),
 			)
 			.unwrap();
-		assert_eq!(applied, "1 2 3 4 5 6 7 8 9 10", "{label}");
+		assert_eq!(applied, "1 2 3 4 5 6 7 8 9 10 11", "{label}");
 	};
 	let open_without = |choice: usize| {
-		let missing: Vec<i64> = [8, 9, 10]
+		let missing: Vec<i64> = [8, 9, 10, 11]
 			.into_iter()
 			.enumerate()
 			.filter_map(|(at, version)| (choice >> at & 1 == 1).then_some(version))
@@ -628,7 +631,7 @@ fn a_budget_missing_any_of_the_newest_versions_opens_with_all_of_them() {
 		has_all(&session, &format!("a document without {missing:?}"));
 	};
 	std::thread::scope(|threads| {
-		for choice in 0..8 {
+		for choice in 0..16 {
 			threads.spawn(move || open_without(choice));
 		}
 	});

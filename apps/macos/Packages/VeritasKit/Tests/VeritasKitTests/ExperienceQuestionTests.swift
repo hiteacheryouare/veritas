@@ -7,6 +7,7 @@ import VeritasCore
 @MainActor
 struct ExperienceQuestionTests {
 	let library = OnboardingLibrary()
+	let folder = TestFolder("onboarding")
 	let defaults = UserDefaults(suiteName: "veritas-experience-\(UUID().uuidString)")!
 	let hints: FirstTimeHints
 	let workspace: WorkspaceModel
@@ -15,7 +16,7 @@ struct ExperienceQuestionTests {
 		hints = FirstTimeHints(defaults: defaults, preferences: defaults)
 		let settings = InMemoryBudgetSettings()
 		try? settings.rememberBackupFolder(URL(filePath: "/backups"))
-		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: hints, offersBankFile: true)
+		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: hints, offersBankFile: true, panels: folder.panels)
 	}
 
 	private let zip = URL(filePath: "/tmp/Household.zip")
@@ -116,7 +117,7 @@ struct ExperienceQuestionTests {
 			("anyway", { await $0.openLeased(PendingLease(document: document, device: "Other Mac", since: .now), mode: .anyway) })
 		]
 		for (name, open) in ways {
-			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: hints)
+			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: hints, panels: folder.panels)
 			library.openError = .Storage(message: "disk full")
 			await open(workspace)
 			#expect(workspace.alert?.offersRetry == true && workspace.onboarding == nil, Comment(rawValue: name))
@@ -133,7 +134,7 @@ struct ExperienceQuestionTests {
 
 			let fresh = UserDefaults(suiteName: "veritas-experience-\(UUID().uuidString)")!
 			let hints = FirstTimeHints(defaults: fresh, preferences: fresh)
-			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: hints)
+			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: hints, panels: folder.panels)
 			await workspace.importActualZip(zip)
 			let flow = try #require(workspace.onboarding)
 			library.session = OnboardingSession(name: "Other")
@@ -293,7 +294,7 @@ struct ExperienceQuestionTests {
 		for way in Self.ways {
 			let name = Comment(rawValue: way.entry)
 			let library = OnboardingLibrary()
-			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: ScratchPanels(toOpen: Self.other))
+			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: ScratchPanels(folder: folder.url, toOpen: Self.other))
 			library.importError = .Storage(message: "disk full")
 			await workspace.importActualZip(zip)
 			#expect(workspace.alert?.offersRetry == true, name)

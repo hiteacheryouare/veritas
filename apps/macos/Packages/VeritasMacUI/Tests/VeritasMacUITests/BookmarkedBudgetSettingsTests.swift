@@ -24,10 +24,10 @@ struct BookmarkedBudgetSettingsTests {
 
 		#expect(settings.collapsedGroups(for: gone).isEmpty)
 		#expect(settings.pins(for: gone).isEmpty)
-		#expect(settings.statementPacket(for: gone, year: 2026) == nil)
+		#expect(settings.statementPackets(for: gone)[2026] == nil)
 		#expect(settings.collapsedGroups(for: kept) == ["housing"])
 		#expect(settings.pins(for: kept) == [.goal(id: "g")])
-		#expect(settings.statementPacket(for: kept, year: 2026) == packet)
+		#expect(settings.statementPackets(for: kept)[2026] == packet)
 	}
 
 	@Test func eachBudgetHasItsOwnScheduleThatStartsDailyAndSurvivesRelaunch() throws {
@@ -205,7 +205,7 @@ struct BookmarkedBudgetSettingsTests {
 		#expect(settings.dismissedNotices(for: budget) == ["banner": preface])
 		#expect(settings.registerColumnWidths(for: budget, register: "all").fixed == ["amount": 140])
 		for year in [2025, 2026] {
-			#expect(settings.statementPacket(for: budget, year: year)?.pages.map(\.content) == [.preface(text: "\(preface) \(year)")])
+			#expect(settings.statementPackets(for: budget)[year]?.pages.map(\.content) == [.preface(text: "\(preface) \(year)")])
 		}
 	}
 
@@ -332,8 +332,8 @@ struct BookmarkedBudgetSettingsTests {
 
 		settings.copied(from: home, to: copy)
 
-		#expect(settings.statementPacket(for: copy, year: 2025) == settings.statementPacket(for: home, year: 2025))
-		#expect(settings.statementPacket(for: copy, year: 2020) == nil)
+		#expect(settings.statementPackets(for: copy)[2025] == settings.statementPackets(for: home)[2025])
+		#expect(settings.statementPackets(for: copy)[2020] == nil)
 		#expect(settings.pins(for: copy) == [.goal(id: "home")] && settings.collapsedGroups(for: copy) == ["home"])
 		#expect(settings.registerColumnWidths(for: copy, register: "all").fixed == ["amount": 140])
 		#expect(!settings.hasChosenOwnBackupFolder(for: copy) && settings.backupSchedule(for: copy) == .daily)

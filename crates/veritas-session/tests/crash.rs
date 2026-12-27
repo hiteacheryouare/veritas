@@ -149,6 +149,9 @@ fn run_and_kill(dir: &Path, delay: Duration) -> Heard {
 /// Starts `helper` on `dir`, runs `meanwhile` once it is ready, then kills it
 /// `delay` later.
 fn run_and_kill_with(dir: &Path, delay: Duration, helper: &str, meanwhile: impl FnOnce()) -> Heard {
+	// Killed, it never removes what it was writing there.
+	let temporary = dir.parent().unwrap().join("temporary");
+	std::fs::create_dir_all(&temporary).unwrap();
 	let mut child = Command::new(std::env::current_exe().unwrap())
 		.args([
 			"--exact",
@@ -158,6 +161,7 @@ fn run_and_kill_with(dir: &Path, delay: Duration, helper: &str, meanwhile: impl 
 			"--test-threads=1",
 		])
 		.env(CRASH_DIR, dir)
+		.env("TMPDIR", &temporary)
 		.stdin(Stdio::null())
 		.stdout(Stdio::piped())
 		.stderr(Stdio::null())
