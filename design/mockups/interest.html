@@ -1,0 +1,596 @@
+<!doctype html>
+<!-- The words are final and listed in design/interest-words.md. The figures are the worked examples in docs/finance/interest.md and loans.md, or invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Interest, loans and bills</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="shared/frame.css">
+<style>
+.views { display: flex; flex-wrap: wrap; gap: 6px; padding: var(--space-3) var(--space-5); }
+.views a { padding: 4px 10px; border-radius: 6px; background: #d6d8dd; color: #1c1c21; text-decoration: none; font-size: 13px; }
+.views a.here { background: #fbfbfc; }
+body.embed .views { display: none; }
+
+.sidebar .icon { color: var(--color-text-secondary); }
+.nav-item.current { background: var(--color-surface-selected); font-weight: var(--weight-regular); }
+.nav-item .badge { margin-left: auto; color: var(--color-text-secondary); }
+.account-group { display: flex; padding: var(--space-3) var(--space-2) 4px; }
+.account { height: 30px; gap: var(--space-2); padding: 0 var(--space-2); color: var(--color-text-primary); }
+.account.current { background: var(--color-surface-selected); font-weight: var(--weight-regular); }
+.account .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile { width: 24px; height: 24px; flex: none; border-radius: var(--radius-field); background: var(--color-surface-selected); color: var(--color-text-secondary); display: grid; place-items: center; font-size: 11px; font-weight: 600; }
+.sidebar .tile { width: 20px; height: 20px; }
+.toolbar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar .button { flex: none; }
+
+.content { padding: var(--space-2) var(--space-5) var(--space-6); }
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+.register { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.account-head { display: flex; align-items: center; gap: var(--space-3); height: 32px; font-size: var(--text-title); font-weight: var(--weight-semibold); min-width: 0; }
+.account-head span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-head .tile { width: 32px; height: 32px; border-radius: var(--radius-control); font-size: 14px; }
+.surface { background: var(--color-surface-grouped); border-radius: var(--radius-section); box-shadow: 0 0 0 1px var(--color-edge-grouped), var(--shadow-card); }
+
+.summary { padding: var(--space-4); display: grid; gap: var(--space-3); }
+.lead-row { display: flex; align-items: flex-start; flex-wrap: wrap; column-gap: var(--space-5); row-gap: var(--space-3); }
+.lead-row > :first-child { flex: 1; }
+.others { display: flex; gap: var(--space-5); }
+.label, .second { color: var(--color-text-secondary); }
+.figure .label { min-height: 16px; white-space: nowrap; }
+.figure .value { white-space: nowrap; margin-top: 2px; font-size: var(--text-title); font-weight: var(--weight-semibold); line-height: 24px; }
+.figure.lead .value { font-size: var(--text-display); line-height: 46px; }
+.figure small, .caption { display: block; font-size: var(--text-caption); line-height: 15px; color: var(--color-text-secondary); }
+.figure button.value { display: block; border: 0; background: none; padding: 0 4px; margin-left: -4px; margin-right: -4px; border-radius: var(--radius-field); font-family: inherit; color: inherit; }
+.figure button.value.aimed { background: var(--color-surface-hover); }
+.about { font-family: var(--font-text); font-size: var(--text-body); font-weight: var(--weight-regular); color: var(--color-text-secondary); margin-right: 4px; }
+.guess { color: var(--color-text-secondary); }
+.link { color: var(--color-accent-ink); font-weight: var(--weight-medium); white-space: nowrap; }
+.ghost { color: var(--color-accent-ink); font-weight: var(--weight-medium); white-space: nowrap; padding: 4px 8px; border-radius: var(--radius-field); }
+.disclosure { display: flex; align-items: center; gap: 4px; color: var(--color-accent-ink); font-weight: var(--weight-medium); }
+.disclosure svg.icon { width: 12px; height: 12px; }
+
+.section-head { display: flex; align-items: center; min-height: 24px; margin: 0 0 var(--space-2) var(--space-1); font-size: var(--text-heading); font-weight: var(--weight-semibold); }
+.section-head .ghost { margin-left: auto; font-size: var(--text-body); }
+.rows > div { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: var(--space-2) var(--space-4); }
+.rows > div + div { box-shadow: inset 0 1px 0 var(--color-separator); }
+.rows .text { flex: 1; min-width: 0; line-height: 17px; }
+.rows .text b { display: block; font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows .much { font-size: var(--text-heading); font-weight: var(--weight-semibold); white-space: nowrap; }
+.rows .balance { font-weight: var(--weight-semibold); }
+.rows .actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); margin-right: calc(-1 * var(--space-2)); }
+.rows.steps .actions { min-width: 176px; }
+.more { width: 28px; height: 24px; display: grid; place-items: center; border-radius: var(--radius-field); color: var(--color-text-secondary); }
+.warn { color: var(--color-warning-ink); font-size: var(--text-caption); font-weight: var(--weight-medium); }
+
+.graph { padding: var(--space-4); height: 120px; box-sizing: content-box; display: flex; gap: var(--space-4); }
+.graph svg { flex: 1; min-width: 0; height: 100%; overflow: visible; }
+.graph .side { width: 90px; text-align: right; display: flex; flex-direction: column; justify-content: space-between; }
+.filters { display: flex; gap: var(--space-2); align-items: center; }
+.filters .popup { width: 130px; background: var(--color-surface-control); }
+.filters .search { width: 260px; border-radius: var(--radius-field); background: var(--color-surface-field); }
+.filters .button { margin-left: auto; }
+.ledger { margin: 0 calc(-1 * var(--space-5)); background: var(--color-surface-field); border-top: 1px solid var(--color-separator); }
+.ledger table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ledger th, .ledger td { height: 32px; padding: 0 6px; text-align: left; font-weight: var(--weight-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledger th { height: 28px; font-size: var(--text-caption); }
+.ledger td { box-shadow: inset 0 1px 0 var(--color-separator); color: var(--color-text-secondary); }
+.ledger td.payee { color: var(--color-text-primary); font-weight: var(--weight-medium); }
+.ledger td.amount { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
+.ledger td.in { color: var(--color-money-income); }
+.ledger td.amount, .ledger td.balance, .ledger th:nth-child(n + 6) { text-align: right; }
+.ledger tr > :first-child { padding-left: 20px; } .ledger tr > :last-child { padding-right: 20px; }
+.ledger i { display: block; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.3px var(--color-text-tertiary); }
+.ledger i.yes { background: var(--color-accent-fill); box-shadow: none; color: var(--color-accent-on-fill); display: grid; place-items: center; }
+.ledger i.yes svg { width: 10px; height: 10px; stroke-width: 3; }
+.reconcile { background: var(--color-accent-soft); padding: var(--space-2) var(--space-5); }
+.reconcile > div { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+
+.segmented button[aria-pressed="true"] { background: var(--color-accent-fill); color: var(--color-accent-on-fill); box-shadow: none; }
+.even { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: var(--space-4); }
+.even .figure + .figure { border-left: 1px solid var(--color-edge-grouped); padding-left: var(--space-4); }
+
+.window.dim > .sidebar, .window.dim > .main { filter: blur(8px); }
+.dialog { position: absolute; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: var(--radius-dialog); background: var(--color-surface-raised); box-shadow: var(--shadow-dialog); display: flex; flex-direction: column; max-height: calc(100% - 48px); }
+.dialog header { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 var(--space-4) 0 var(--space-5); font-size: var(--text-title); font-weight: var(--weight-semibold); flex: none; }
+.dialog header i { width: 28px; height: 28px; flex: none; border-radius: 14px; background: var(--color-surface-control); box-shadow: 0 0 0 1px var(--color-edge-control); display: grid; place-items: center; font-style: normal; font-weight: 400; }
+.dialog .body { padding: 4px var(--space-5) var(--space-3); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-height: 0; overflow-y: auto; }
+.dialog footer { height: 64px; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); padding: 0 var(--space-5); flex: none; }
+.dialog footer .button { height: 36px; border-radius: 18px; padding: 0 16px; }
+.dialog footer .push { margin-right: auto; }
+.dialog p { margin: 0; line-height: var(--line-body); }
+.dialog h3 { margin: 0 0 var(--space-2) var(--space-1); font-size: var(--text-heading); font-weight: var(--weight-semibold); }
+.dialog .form .text b { font-weight: var(--weight-regular); }
+.dialog .field, .popover .field { width: 96px; }
+.dialog .field.wide { width: 160px; }
+.field.hint { color: var(--color-text-tertiary); }
+.unit { color: var(--color-text-secondary); margin-left: -4px; }
+.popup { height: 28px; white-space: nowrap; }
+.off { opacity: 0.45; }
+.switch { width: 34px; height: 20px; border-radius: 10px; background: var(--color-text-tertiary); position: relative; }
+.switch.on { background: var(--color-accent-fill); }
+.switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 8px; background: var(--color-surface-raised); }
+.switch.on::after { left: 16px; background: var(--color-accent-on-fill); }
+.box { width: 15px; height: 15px; flex: none; border-radius: 4px; background: var(--color-surface-field); box-shadow: inset 0 0 0 1px var(--color-text-tertiary); display: grid; place-items: center; }
+.box.on { background: var(--color-accent-fill); color: var(--color-accent-on-fill); box-shadow: none; }
+.box svg { width: 11px; height: 11px; stroke-width: 3; }
+.radio { width: 15px; height: 15px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--color-text-tertiary); }
+.radio.on { box-shadow: inset 0 0 0 4.5px var(--color-accent-fill); background: var(--color-accent-on-fill); }
+.check { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.answer { text-align: center; }
+.answer .fig { font-size: var(--text-display); font-weight: var(--weight-semibold); line-height: 48px; }
+.answer .fig span { font-family: var(--font-text); font-size: var(--text-title); }
+.line { display: flex; gap: var(--space-2); align-items: flex-start; }
+.line svg { flex: none; margin-top: 1px; color: var(--color-warning-ink); }
+
+.bills { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); }
+.bill { min-height: 156px; box-sizing: border-box; padding: var(--space-4); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; line-height: 17px; }
+.bill-head { display: flex; align-items: center; gap: var(--space-2); width: 100%; font-size: var(--text-heading); }
+.bill-head b { flex: 1; min-width: 0; font-weight: var(--weight-semibold); }
+.bill-head .more { margin-right: -6px; }
+.bill-money { margin-top: 4px; display: flex; align-items: baseline; gap: 4px; line-height: 24px; white-space: nowrap; }
+.bill-money svg { width: 14px; height: 14px; align-self: center; stroke-width: 2; }
+.bill-money .fig { font-size: var(--text-title); font-weight: var(--weight-semibold); }
+.bill-money .about { margin: 0; }
+.bill .ghost, .bill .foot { margin: auto 0 0 calc(-1 * var(--space-2)); }
+.bill .foot { margin-left: 0; padding: 4px 0; }
+.bill.due { background: var(--color-warning-wash); box-shadow: inset 0 0 0 1px var(--color-warning-edge); }
+.bill.due .bill-money { color: var(--color-warning-ink); }
+.bill.late { background: var(--color-danger-wash); box-shadow: inset 0 0 0 1px var(--color-danger-edge); }
+.bill.late .bill-money { color: var(--color-danger-ink); }
+.bill.done .bill-money { color: var(--color-money-available); }
+.bill.got .bill-money { color: var(--color-money-income); }
+.bill.done .fig, .bill.got .fig { color: var(--color-text-secondary); font-weight: var(--weight-medium); }
+.lane { display: flex; align-items: center; gap: 4px; }
+.lane svg { width: 14px; height: 14px; color: var(--color-text-secondary); }
+.lane .second { font-weight: var(--weight-regular); margin-left: 4px; }
+
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); overflow: hidden; }
+.cal header { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-2); height: 44px; padding: 0 var(--space-4); font-size: var(--text-heading); font-weight: var(--weight-semibold); }
+.cal header .ghost { margin-left: auto; font-size: var(--text-body); }
+.cal .weekday { height: 28px; padding: 6px 8px; font-size: var(--text-caption); color: var(--color-text-secondary); box-shadow: inset 0 1px 0 var(--color-edge-grouped); }
+.cal .day { min-height: 104px; padding: 8px; display: grid; align-content: start; gap: 4px; box-shadow: inset 0 1px 0 var(--color-edge-grouped), inset -1px 0 0 var(--color-edge-grouped); font-size: var(--text-caption); }
+.cal .day.picked { background: var(--color-accent-soft); box-shadow: inset 0 0 0 2px var(--color-accent-ring); }
+.cal .number { min-width: 20px; height: 20px; line-height: 20px; justify-self: start; font-weight: var(--weight-medium); }
+.cal .today .number { background: var(--color-accent-fill); color: var(--color-accent-on-fill); border-radius: 10px; text-align: center; }
+.cal .entry { display: flex; align-items: center; gap: 4px; height: 20px; min-width: 0; }
+.cal .entry .tile { width: 20px; height: 20px; }
+.cal .entry .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal .needs .name { font-weight: var(--weight-semibold); }
+.cal .finished .name { color: var(--color-text-secondary); }
+.cal .mark { width: 12px; height: 12px; flex: none; border-radius: 6px; display: grid; place-items: center; font: 700 9px/12px var(--font-text); color: var(--color-surface-grouped); }
+.cal .needs .mark { background: var(--color-warning-ink); }
+.cal .finished .mark { background: var(--color-success-ink); }
+.cal .in .mark { color: var(--color-text-secondary); box-shadow: inset 0 0 0 1px var(--color-text-secondary); }
+.cal .mark svg { width: 9px; height: 9px; stroke-width: 3.5; }
+.cal.icons .entry { position: relative; width: 24px; height: 24px; }
+.cal.icons .entry .tile { width: 24px; height: 24px; }
+.cal.icons .entry .name { display: none; }
+.cal.icons .entry .mark { position: absolute; right: -3px; bottom: -3px; box-shadow: 0 0 0 1.5px var(--color-surface-grouped); }
+.day-totals { margin-left: auto; display: flex; gap: var(--space-4); font-size: var(--text-body); font-weight: var(--weight-regular); }
+.day-totals .fig { font-weight: var(--weight-semibold); margin-left: 4px; }
+
+.menu { position: absolute; z-index: 8; min-width: 210px; padding: 5px; border-radius: 10px; background: var(--color-surface-raised); box-shadow: var(--shadow-popover), 0 0 0 1px var(--color-edge-grouped); }
+.menu div { display: flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 6px; white-space: nowrap; }
+.menu div.over { background: var(--color-accent-fill); color: var(--color-accent-on-fill); }
+.menu div.head { font-size: var(--text-caption); font-weight: var(--weight-semibold); color: var(--color-text-secondary); }
+.menu div.risk { color: var(--color-danger-ink); }
+.menu div svg { width: 11px; height: 11px; margin-left: auto; }
+.menu hr { border: 0; border-top: 1px solid var(--color-separator); margin: 5px 10px; }
+.rest { display: grid; gap: var(--space-2); }
+.rest .segmented { display: flex; }
+.rest .segmented button { flex: 1; }
+.dialog .popup.goes { width: 176px; justify-content: space-between; overflow: hidden; }
+.dialog .worth { width: 96px; text-align: right; padding-right: 8px; }
+.dialog .split .popup { flex: 1; min-width: 0; justify-content: space-between; }
+.dialog .split .popup { flex-basis: 0; }
+.dialog .split .share { width: 156px; display: flex; align-items: center; justify-content: flex-end; }
+.dialog .split .share .about { margin-right: auto; }
+.dialog .split .share .fig:not(.field) { padding-right: 8px; font-weight: var(--weight-semibold); }
+.dialog .field.long { width: 320px; justify-content: flex-start; font-family: var(--font-text); }
+.dialog .field.tiny { width: 44px; }
+.radios { display: grid; gap: 6px; margin: 0 0 var(--space-3) var(--space-1); }
+.radios label { display: flex; align-items: center; gap: 6px; }
+.popover { position: absolute; z-index: 5; width: 320px; padding: var(--space-4); border-radius: 12px; background: var(--color-surface-raised); box-shadow: var(--shadow-popover); display: grid; gap: var(--space-3); }
+.popover::before { content: ""; position: absolute; top: -6px; right: var(--arrow, 40px); width: 12px; height: 12px; background: var(--color-surface-raised); transform: rotate(45deg); box-shadow: -1px -1px 0 var(--color-separator); }
+.popover b { font-size: var(--text-heading); font-weight: var(--weight-semibold); }
+.popover.above::before { top: auto; bottom: -6px; box-shadow: 1px 1px 0 var(--color-separator); }
+.popover .pair { display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: var(--space-2); }
+.popover .pair.wide { grid-template-columns: 80px 1fr; }
+.popover .pair.wide .field { width: auto; }
+.ghost.aimed { background: var(--color-surface-hover); }
+.popover .end { display: flex; align-items: center; gap: var(--space-2); }
+.popover .end > :first-child { margin-right: auto; margin-left: -8px; }
+.toast { position: absolute; z-index: 4; left: 50%; bottom: var(--space-4); transform: translateX(-50%); display: flex; gap: var(--space-4); padding: 10px 16px; border-radius: var(--radius-section); background: var(--color-surface-raised); box-shadow: var(--shadow-dialog); white-space: nowrap; }
+
+.main .toolbar { position: relative; }
+.tabs { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); }
+.kinds { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.papers { display: flex; justify-content: center; gap: var(--space-5); align-items: flex-start; }
+.paper { width: 612px; flex: none; padding: 48px 72px 56px; background: var(--color-surface-paper); color: var(--color-text-paper); border-radius: 3px; box-shadow: var(--shadow-popover); font-family: var(--font-paper); }
+.paper header { text-align: center; margin-bottom: 24px; }
+.paper header p { margin: 0; font-size: 13px; color: #5c5c64; }
+.paper header .entity { font-size: 22px; font-weight: 600; color: inherit; }
+.paper header .title { margin: 6px 0 2px; font-size: 16px; font-weight: 600; color: inherit; }
+.paper table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "lnum" 1, "tnum" 1; }
+.paper th, .paper td { padding: 4px 0; text-align: left; font-weight: 400; vertical-align: baseline; }
+.paper td { text-align: right; width: 120px; }
+.paper th small { display: block; font-size: 10.5px; line-height: 14px; font-weight: 400; color: #5c5c64; }
+.paper .section > * { padding-top: 18px; font-size: 14px; font-weight: 700; }
+.paper .group th { padding-top: 8px; padding-left: 14px; font-style: italic; }
+.paper .item th { padding-left: 28px; } .paper .flat th { padding-left: 14px; }
+.paper .subtotal th { padding-left: 14px; } .paper .subtotal td { border-top: 1px solid #8a8a92; }
+.paper .total th, .paper .total td { font-weight: 700; } .paper .total td { border-top: 1px solid #23232a; }
+.paper .grand > * { padding-top: 20px; font-size: 15px; font-weight: 700; } .paper .grand td { border-bottom: 3px double #23232a; }
+.paper .notes { margin: 28px 0 0; font-size: 10.5px; line-height: 15px; color: #5c5c64; }
+.paper .footnote { margin: 24px 0 0; font-size: 9.5px; line-height: 1.35; color: #5c5c64; }
+.window.printed { display: block; }
+.printed .papers { height: 100%; overflow: hidden; padding: var(--space-5); }
+.printed .paper { min-height: 792px; }
+.trouble { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.trouble svg { color: var(--color-danger-ink); }
+</style>
+</head>
+<body>
+<header class="page-bar"><h1>Interest, loans and bills</h1></header>
+<p class="stage-note">The words are final and listed in design/interest-words.md.</p>
+<nav class="views"></nav>
+<div class="stage" data-theme="light"><div class="window"><nav class="sidebar"></nav><main class="main"></main></div></div>
+<script src="shared/frame.js"></script>
+<script>
+{
+const query = new URLSearchParams(location.search);
+const show = query.get('show') || 'savings';
+const width = Number(query.get('width') || 1280);
+const height = Number(query.get('height') || (width === 927 ? 560 : 800));
+const ic = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
+const tick = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4L18 8"/></svg>';
+const more = '<span class="more">···</span>';
+const long = show === 'long';
+const names = { chk: 'Checking', sav: long ? 'Emergency and Home Repairs High Yield Savings at First County' : 'Savings', hol: 'Holiday fund', hys: 'Emergency fund', car: 'Car loan', stu: 'Student loan', grad: 'Grad loan', mor: 'Mortgage', house: 'House' };
+const home = /mortgage|house|escrow|paidoff/i.test(show), twoLoans = /twoloans/.test(show);
+const reports = ['balance', 'income', 'equity', 'cash', 'tax', 'netprofit'];
+const paidUp = ['savings', 'rate', 'history', 'added', 'off', 'editoff', 'setupedit', ...reports];
+const still = ['nogrow', 'setupnogrow', 'setupnogrowuntil', 'setuppause', 'forgiving', 'rateforgive'].includes(show), again = ['again', 'againyes', 'accountsagain'].includes(show);
+const missed = ['accounts', 'values', 'ask90', 'editingaccounts', 'moving'].includes(show);
+const deferred = ['deferred', 'startpaying', 'setupresume', 'payafter', 'loanhistory', 'setuploanmore'].includes(show);
+const later = show === 'tax';
+const waiting = { tax: 1, waiting: 1, editing: 1, again: 1, accountsagain: 1, already: 1, months: 3, accounts: 5, editingaccounts: 5, values: 5, ask90: 1, changed: 1, partial: 1, reconcile: 1, closing: 1, moving: 1, bank: 1, answer: 1, find2: 1, result: 1, resulthigh: 1, resultnone: 1, long: 1 }[show];
+
+const sidebar = (at) => {
+	const nav = [['budget', 'Budget'], ['accounts', 'Accounts'], ['bills', 'Bills'], ['goals', 'Goals'], ['reports', 'Reports'], ['insights', 'Forecast']];
+	const row = (id, value) => `<a class="account${at === id ? ' current' : ''}"><span class="tile">${names[id][0]}</span><span class="name">${names[id]}</span><span class="fig">${value}</span></a>`;
+	const saved = long ? '1,234,567.89' : ['added', 'already'].includes(show) ? '10,036.71' : reports.includes(show) || ['auto', 'changed', 'moving'].includes(show) ? '10,036.64' : paidUp.includes(show) ? '10,036.71' : '10,000.00';
+	return `<div class="traffic"><span></span><span></span><span></span></div>
+		${nav.map(([id, label]) => `<a class="nav-item${label === at ? ' current' : ''}">${ic(id)}${label}${label === 'Accounts' && waiting ? `<span class="badge fig">${waiting}</span>` : ''}</a>`).join('')}
+		<div class="account-group">Cash</div>${row('chk', later ? '10,900.00' : '7,950.00')}${row('sav', saved)}${show === 'closed' || reports.includes(show) ? '' : row('hol', '1,500.00')}
+		<div class="account-group">Investments</div>${row('hys', later ? '5,034.92' : reports.includes(show) ? '5,018.32' : '5,000.00')}${home ? row('house', '365,000.00') : ''}
+		<div class="account-group">Loans</div>${row('car', later ? '−19,344.29' : missed ? '−20,000.00' : '−19,673.15')}${row('stu', later ? '−12,131.81' : still ? '−12,000.00' : again ? '−12,237.35' : deferred ? '−12,337.35' : '−12,069.26')}${twoLoans ? row('grad', '−8,000.00') : ''}${home ? row('mor', show === 'billspaidoff' ? '0.00' : '−300,000.00') : ''}
+		<div class="sidebar-spacer"></div><a class="nav-item">${ic('settings')}Settings</a>`;
+};
+const bar = (title, buttons) => `<div class="toolbar"><h1 class="toolbar-title">${title}</h1><div class="toolbar-gap"></div>${buttons}</div>`;
+const addRow = '<button class="button">···</button><button class="button primary">Add Transaction</button>';
+
+const figure = (label, value, { note = '', about = false, button = false, lead = false, link = '' } = {}) => `<div class="figure${lead ? ' lead' : ''}"><div class="label">${label}</div>${value === '' ? '' : button ? `<button class="value fig" id="rate">${value}</button>` : `<div class="value fig${about ? ' guess' : ''}">${about ? '<span class="about">about</span>' : ''}${value}</div>`}${link ? `<span class="link" style="display:block;line-height:26px">${link}</span>` : ''}${note ? `<small>${note}</small>` : ''}</div>`;
+const shut = `<div class="disclosure">${ic('drill')}Details</div>`;
+const summary = (figures, details = shut) => `<div class="surface summary"><div class="lead-row">${figures[0]}<div class="others">${figures.slice(1).join('')}</div></div>${details}</div>`;
+const facts = (rows) => `<div class="disclosure">${ic('chev-down')}Details</div><div class="rows" style="margin:-4px calc(-1 * var(--space-4)) -8px">${rows.map(([a, b]) => `<div style="min-height:32px"><span class="text second">${a}</span><span class="${/^[−\d]/.test(b) ? 'fig' : ''}">${b}</span></div>`).join('')}</div>`;
+
+const graph = (points, tone, change, since, range) => {
+	const step = 600 / (points.length - 1), y = (v) => 112 - v * 104;
+	const path = points.map((v, i) => i ? `C${(i - 0.5) * step},${y(points[i - 1])} ${(i - 0.5) * step},${y(v)} ${i * step},${y(v)}` : `M0,${y(v)}`).join('');
+	return `<div class="surface graph"><svg viewBox="0 0 600 120" preserveAspectRatio="none"><path d="${path}L600,120L0,120Z" fill="var(--color-${tone})" fill-opacity="0.12"/><path d="${path}" fill="none" stroke="var(--color-${tone})" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><div class="side"><div>${change ? `<b class="fig" style="font-size:15px">${change}</b><small class="caption">since ${since}</small>` : ''}</div><small class="caption">${range}</small></div></div>`;
+};
+const filters = `<div class="filters"><div class="popup">All dates${ic('chev-updown')}</div><div class="search">${ic('search')}Search payees, envelopes or notes</div><button class="button">Filters</button></div>`;
+const ledger = (rows, narrow) => `<div class="ledger"><table><colgroup><col style="width:${narrow ? 40 : 44}px"><col style="width:66px"><col><col style="width:${narrow ? 64 : 150}px"><col style="width:${!narrow ? 330 : rows.some((r) => r[4].length > 20) ? (width < 1000 ? 188 : 248) : rows.some((r) => r[4].length > 14) ? 150 : 132}px"><col style="width:${rows.some((r) => r[5].length > 9) ? 98 : 84}px"><col style="width:112px"></colgroup><tr><th></th><th>Date</th><th>Payee</th><th>Envelope</th><th>Notes</th><th>Amount</th><th>Balance</th></tr>${rows.map(([yes, date, payee, envelope, notes, amount, balance]) => `<tr><td><i class="${yes ? 'yes' : ''}">${yes ? tick : ''}</i></td><td class="fig">${date}</td><td class="payee">${payee}</td><td class="${envelope === 'Interest' ? 'in' : ''}">${envelope}</td><td>${notes}</td><td class="amount fig ${envelope === 'Interest' ? 'in' : ''}">${amount}</td><td class="balance fig">${balance}</td></tr>`).join('')}</table></div>`;
+
+// Interest asks its question with this one row: on the account, on Accounts, while reconciling and before closing.
+const choices = (...labels) => labels.map((label) => `<span class="ghost${label === 'Edit…' ? ' edit' : ''}">${label}</span>`).join('');
+const ask = ({ tile, title, line, much, actions = choices('Skip', 'Edit…', 'Add'), menu = true }) => `<div>${tile ? `<span class="tile">${tile}</span>` : ''}<div class="text"><b>${title}</b><span class="caption">${line}</span></div>${much ? `<span class="much fig guess"><span class="about">about</span>${much}</span>` : ''}<div class="actions">${actions}${menu ? more : ''}</div></div>`;
+const needs = (rows, all = '') => `<section><h2 class="section-head">Needs you${all ? `<span class="ghost">${all}</span>` : ''}</h2><div class="surface rows${rows.length > 1 && !rows[0].includes('tile') ? ' steps' : ''}">${rows.join('')}</div></section>`;
+const account = (id, parts, over = '') => bar(names[id], addRow) + over + `<div class="content"><div class="register"><div class="account-head"><span class="tile">${names[id][0]}</span><span>${names[id]}</span></div>${parts.join('')}</div></div>`;
+
+const savings = (balance, { cleared = balance, uncleared = '0.00', rate, details } = {}) => summary([figure('Balance', `$${balance}`, { lead: true }), figure('Cleared', cleared), figure('Uncleared', uncleared), rate || figure('Interest rate', '4.40% APY', { button: true })], details);
+const savingsGraph = graph([0.2, 0.2, 0.26, 0.8, 0.84, 0.36, 0.4, 0.72, 0.76], 'money-available', '+5.2%', 'Oct 1', 'Oct 1 to Feb 1');
+const before = [[1, 'Jan 1', '← From Checking', '', '', '+250.00', '10,000.00'], [1, 'Dec 31', 'Interest', 'Interest', '', '+35.73', '9,750.00'], [1, 'Dec 4', '→ To Checking', '', '', '−400.00', '9,714.27'], [1, 'Nov 30', 'Interest', 'Interest', '', '+35.08', '10,114.27'], [1, 'Nov 12', '← From Checking', '', '', '+500.00', '10,079.19'], [1, 'Oct 31', 'Interest', 'Interest', '', '+35.74', '9,579.19']];
+const flat = [[1, 'Oct 28', '← From Checking', '', '', '+500.00', '10,000.00'], [1, 'Oct 3', '← From Checking', '', '', '+1,500.00', '9,500.00'], [1, 'Sep 12', '← From Checking', '', '', '+8,000.00', '8,000.00']];
+const flatGraph = graph([0, 0.7, 0.7, 0.9, 1, 1, 1, 1], 'money-available', '+25.0%', 'Sep 12', 'Sep 12 to Feb 1');
+const january = { title: "January's interest", line: '4.40% APY, Jan 1 to 31', much: '36.64' };
+const january2 = (cleared, notes, amount) => [[cleared, 'Jan 31', 'Interest', 'Interest', notes, `+${amount}`, `10,0${amount}`], ...before];
+
+const kinds = (on, period) => `<div class="kinds"><div class="segmented">${['Balance sheet', 'Income statement', "Owner's equity", 'Cash flow'].map((k) => `<button aria-pressed="${k === on}">${k}</button>`).join('')}</div><div style="display:flex;gap:8px"><button class="button" style="padding:0 8px">${ic('chev-l')}</button><button class="button">${period}</button><button class="button" style="padding:0 8px">${ic('chev-r')}</button></div></div>`;
+const tabs = (on) => `<div class="toolbar"><h1 class="toolbar-title">Reports</h1><div class="segmented tabs">${['Dashboard', 'Statements', 'Tax', 'Wrapped'].map((k) => `<button aria-pressed="${k === on}">${k}</button>`).join('')}</div><div class="toolbar-gap"></div><button class="button primary">Export${on === 'Statements' ? ' PDF' : ''}</button></div>`;
+const row = (kind, title, amount = '', caption = '') => `<tr class="${kind}"><th>${title}${caption ? `<small>${caption}</small>` : ''}</th><td>${amount}</td></tr>`;
+const foot = '<p class="footnote">* We built this from your own records to show what such a statement would look like. No accountant prepared, reviewed or audited it, so don\'t rely on it for legal, tax, lending or investment decisions.</p>';
+const paper = (title, basis, rows, notes = '', star = true) => `<article class="paper"><header><p class="entity">Our Budget</p><p class="title">${title}${star ? '*' : ''}</p><p>${basis}</p></header><table>${rows.join('')}</table>${notes ? `<p class="notes">${notes}</p>` : ''}${star ? foot : ''}</article>`;
+const month = 'January 1 to January 31, 2027';
+const income = () => paper('Income statement', month, [row('section', 'Income'), row('flat', 'Paycheck', '4,000.00'), row('flat', 'Interest', '36.64'), row('total', 'Total income', '4,036.64'), row('section', 'Expenses'), row('flat', 'Groceries', '600.00'), row('flat', 'Car loan interest', '123.15'), row('flat', 'Interest added to loans', '69.26'), row('total', 'Total expenses', '792.41'), row('grand', 'Net income', '3,244.23')]);
+const equity = () => paper("Statement of owner's equity", month, [row('section', 'Opening equity', '(12,000.00)'), row('flat', 'Net income', '3,244.23'), row('flat', 'Interest earned off budget', '18.32'), row('grand', 'Closing equity', '(8,737.45)')]);
+const cash = () => paper('Cash flow statement', month, [row('section', 'Opening'), row('flat', 'Budget accounts balance', '15,000.00'), row('section', 'Changes'), row('flat', 'Net Profit', '3,244.23'), row('flat', 'Add back interest added to loans', '69.26'), row('flat', 'Debt paydown', '(326.85)'), row('flat', 'Savings contributions', '0.00'), row('total', 'Net cash flow', '2,986.64'), row('section', 'Closing'), row('flat', 'Budget accounts balance', '17,986.64')]);
+const balanceSheet = () => paper('Balance sheet', 'As of January 31, 2027', [row('section', 'Assets'), row('group', 'Cash'), row('item', 'Checking', '7,950.00'), row('item', 'Savings', '10,036.64'), row('subtotal', 'Total cash', '17,986.64'), row('group', 'Other accounts'), row('item', 'Emergency fund', '5,018.32'), row('total', 'Total assets', '23,004.96'), row('section', 'Liabilities'), row('group', 'Loans'), row('item', 'Car loan', '19,673.15'), row('item', 'Student loan', '12,069.26'), row('subtotal', 'Total loans', '31,742.41'), row('total', 'Total liabilities', '31,742.41'), row('grand', 'Net worth', '(8,737.45)')]);
+const statement = (tab, period, sheet) => tabs('Statements') + `<div class="content">${kinds(tab, period)}<div class="papers">${sheet}</div></div>`;
+const netProfit = () => {
+	const lines = [['Income', '4,036.64', ''], ['Expenses', '792.41', ''], ['Net profit', '3,244.23', ''], ['Add back interest added to loans', '69.26', ''], ['Debt paydown', '−326.85', ''], ['Savings', '0.00', ''], ['Net cash flow', '2,986.64', '']];
+	return bar('Net profit', `<button class="button">January 2027</button><button class="button">···</button>`) + `<div class="content"><div class="page">${summary([figure('Net profit in January', '$3,244.23', { lead: true }), figure('Income', '4,036.64'), figure('Expenses', '792.41')], '')}
+		<section><h2 class="section-head">January</h2><div class="surface rows">${lines.map(([n, v, c]) => `<div><span class="text"><b style="font-weight:${/^Net/.test(n) ? 600 : 400}">${n}</b>${c ? `<span class="caption">${c}</span>` : ''}</span><span class="fig" style="${/^Net/.test(n) ? 'font-weight:600' : ''}">${v}</span></div>`).join('')}</div></section></div></div>`;
+};
+
+// Bills. A card's figure is what's still due, and its second line says when.
+const bill = ({ name, much, word = 'due', when, notes = [], kind = '', about = false, button = 'Mark Paid…', foot = '' }) => {
+	const sign = { late: 'over', due: 'clock', done: 'check', got: 'income' }[kind];
+	return `<div class="surface bill ${kind}"><div class="bill-head"><span class="tile">${name[0]}</span><b>${name}</b><span class="more" data-more="${name}">···</span></div><div class="bill-money">${sign ? ic(sign) : ''}${about ? '<span class="about">about</span>' : ''}<span class="fig">${much}</span><span>${word}</span></div><div class="second fig">${when}</div>${notes.map((n) => `<span class="caption">${n}</span>`).join('')}${foot ? `<span class="caption foot">${foot}</span>` : `<span class="ghost" data-bill="${name}">${button}</span>`}</div>`;
+};
+const billsBar = (on) => bar('Bills', `<div class="segmented">${['List', 'Calendar'].map((k) => `<button aria-pressed="${k === on}">${k}</button>`).join('')}</div><button class="button">···</button><button class="button primary">New Bill</button>`);
+const totals = (left, paid, coming, about = true) => `<div class="surface even">${figure('Left to pay by Feb 28', left, { about }).replace(' guess', '')}${figure('Paid in February', paid)}${figure('Still coming in by Feb 28', coming, { about: true }).replace(' guess', '')}</div>`;
+const lane = (title, cards) => `<section><h2 class="section-head">${title}</h2><div class="bills">${cards.join('')}</div></section>`;
+const folded = (title, count) => `<h2 class="section-head lane" style="margin-bottom:0">${ic('drill')}${title}<span class="second fig">${count}</span></h2>`;
+const rentRest = { name: 'Rent', much: '600.00', word: 'still due', when: 'Feb 1', notes: ['900.00 of 1,500.00 paid'], kind: 'due' };
+const billsPage = ({ usual = false, day = 10, late = false, check = '', mortgage = '' }) => {
+	const first = day === 1;
+	const water = usual || first ? bill({ name: 'Water', much: '120.00', when: 'Feb 20' }) : bill({ name: 'Water', much: '138.00', when: 'Feb 20', notes: ['Usually 120.00'] });
+	const coming = [bill({ name: 'Electric', much: '90.00', about: true, when: first ? 'Feb 15' : 'Mon, Feb 15' }), bill({ name: 'Phone and internet', much: '140.00', when: 'Feb 18' }), water];
+	const gym = bill({ name: 'Gym', much: '45.00', word: first ? 'due' : 'due today', when: 'Feb 10', kind: first ? '' : 'due' });
+	const streamed = bill({ name: 'Streaming', much: '15.00', word: 'paid', when: 'Feb 3', kind: 'done', foot: 'Next Mar 3' });
+	const loanBill = () => bill({ name: 'Mortgage', much: mortgage === 'changed' ? '2,090.00' : '2,040.00', word: 'due today', when: 'Feb 10', notes: { changed: ['Last paid 2,040.00'] }[mortgage], kind: 'due' });
+	const cleared = mortgage === 'cleared';
+	if (cleared) coming.unshift(bill({ name: 'Mortgage', much: '0.00', word: 'owed', when: 'Paid off Feb 10', button: 'End Bill' }));
+	const needs = cleared ? [gym] : mortgage ? [loanBill(), gym] : first ? [bill({ name: 'Rent', much: '1,500.00', word: 'due today', when: 'Feb 1', kind: 'due' })]
+		: late ? [bill({ name: 'Storage unit', much: '160.00', when: "Jan 10, plus today's", kind: 'late' }), gym]
+		: check === 'whole' ? [bill({ name: 'Paycheck', much: '2,400.00', about: true, word: 'expected today', when: 'Feb 10', kind: 'due', button: 'Mark Received…' }), gym]
+		: check === 'rest' ? [bill({ name: 'Paycheck', much: '900.00', about: true, word: 'still coming', when: 'Feb 10', notes: ['1,500.00 of about 2,400.00 received'], kind: 'due', button: 'Mark Received…' }), gym]
+		: [bill(rentRest), gym];
+	const left = { changed: '2,503.00', ready: '2,453.00', first: '2,453.00', cleared: '413.00' }[mortgage] || (first ? '1,910.00' : late ? '573.00' : check ? '413.00' : usual ? '995.00' : '1,013.00');
+	const paid = cleared ? '655.00' : first ? '0.00' : mortgage || late || check ? '15.00' : '915.00';
+	const done = [bill({ name: 'Rent', much: '900.00', word: 'paid', when: 'Feb 1', kind: 'done', foot: '600.00 still due' }), streamed];
+	return billsBar('List') + `<div class="content"><div class="page">${totals(left, paid, check === 'rest' ? '900.00' : '2,400.00')}
+		${lane('Needs you', needs)}${lane('Coming up', first ? [bill({ name: 'Streaming', much: '15.00', when: 'Wed, Feb 3' }), gym, ...coming] : coming)}
+		${check ? '' : lane('Paychecks', [bill({ name: 'Paycheck', much: '2,400.00', about: true, word: 'expected', when: 'Feb 26', button: 'Mark Received…' })])}
+		${first || mortgage || late ? '' : check === 'rest' ? lane('Paid and received in February', [bill({ name: 'Paycheck', much: '1,500.00', word: 'received', when: 'Feb 10', kind: 'got', foot: '900.00 still coming' }), streamed]) : check ? folded('Paid in February', 1) : lane('Paid in February', done)}</div></div>`;
+};
+const billsCalendar = () => {
+	const roomy = width - 252 >= 984;
+	const held = { 1: [['Rent', 'needs']], 3: [['Streaming', 'finished']], 10: [['Gym', 'needs']], 15: [['Electric', '']], 18: [['Phone and internet', '']], 20: [['Water', '']], 26: [['Paycheck', 'in']] };
+	const mark = { needs: '!', finished: tick, in: '↓' };
+	const cell = (n) => n < 1 || n > 28 ? '<div class="day"></div>' : `<div class="day${n === 1 ? ' picked' : ''}${n === 10 ? ' today' : ''}"><span class="number fig">${n}</span>${(held[n] || []).map(([name, state]) => `<div class="entry ${state}"><span class="tile">${name[0]}</span><span class="name">${name}</span>${state ? `<span class="mark">${mark[state]}</span>` : ''}</div>`).join('')}</div>`;
+	return billsBar('Calendar') + `<div class="content"><div class="page">${totals('1,013.00', '915.00', '2,400.00')}
+		<div class="surface cal${roomy ? '' : ' icons'}"><header>February 2027<span class="ghost">Today</span><button class="button" style="padding:0 8px">${ic('chev-l')}</button><button class="button" style="padding:0 8px">${ic('chev-r')}</button></header>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="weekday">${d}</div>`).join('')}${Array.from({ length: 35 }, (_, i) => cell(i)).join('')}</div>
+		<section><h2 class="section-head">Monday, February 1<span class="day-totals"><span class="second">To pay<span class="fig">600.00</span></span><span class="second">Paid<span class="fig">900.00</span></span></span></h2><div class="bills">${bill(rentRest)}</div></section></div></div>`;
+};
+
+const none = (extra) => ({ rate: figure('Interest rate', '', extra) });
+const views = {
+	savings: (narrow) => account('sav', [savings('10,036.71', { details: facts([['Interest arrives', 'On the last day of each month'], ['On interest day', 'Ask me'], ["January's estimate", "0.07 lower than your bank's"]]) }), savingsGraph, filters, ledger(january2(1, '', '36.71'), narrow)]),
+	waiting: (narrow) => account('sav', [savings('10,000.00'), needs([ask(january)]), savingsGraph, filters, ledger(before, narrow)]),
+	added: (narrow) => account('sav', [savings('10,036.71', { cleared: '10,000.00', uncleared: '36.71' }), savingsGraph, filters, ledger(january2(0, '', '36.71'), narrow)]) + '<div class="toast"><span>Added January\'s interest</span><span class="link">Undo</span></div>',
+	months: (narrow) => account('sav', [savings('10,000.00'), needs([ask({ title: "November's interest", line: '4.40% APY, Nov 1 to 30', much: '35.45' }), ask({ title: "December's interest", line: '4.40% APY, Dec 1 to 31', much: '36.77', actions: '', menu: false }), ask({ title: "January's interest", line: '4.40% APY, Jan 1 to 31', much: '36.90', actions: '', menu: false })], 'Add All 3'), flatGraph, filters, ledger(flat, narrow)]),
+	already: (narrow) => account('sav', [savings('10,036.71'), needs([ask({ title: "Is this January's interest?", line: 'INTEREST PAID, 36.71 on Jan 31', actions: choices('No, Add 36.64', 'Yes, That\'s It'), menu: false })]), savingsGraph, filters, ledger([[1, 'Jan 31', 'INTEREST PAID', 'Interest', '', '+36.71', '10,036.71'], ...before], narrow)]),
+	accounts: () => bar('Accounts', '<button class="button">Update All Values…</button><button class="button">···</button><button class="button primary">New Account</button>') + `<div class="content"><div class="page"><div class="surface even">${figure('On budget', '$19,450.00')}${figure('Off budget', '−$27,069.26')}${figure('Net worth', '−$7,619.26')}</div>
+		${needs([ask({ tile: 'S', title: names.sav, line: "November's interest, the first of 3", much: '35.45' }), ask({ tile: 'H', title: names.hol, line: "January's interest", much: '4.39' }), ask({ tile: 'C', title: names.car, line: 'Last paid on Nov 2. Are you still paying it?', actions: choices('Answer…'), menu: false })], 'Add All Interest')}
+		<section><h2 class="section-head">On budget</h2><div class="surface rows">${[['C', 'Checking', '7,950.00'], ['S', names.sav, '10,000.00'], ['H', names.hol, '1,500.00']].map(([t, n, v]) => `<div><span class="tile">${t}</span><span class="text">${n}</span><span class="balance fig">${v}</span>${more}</div>`).join('')}</div></section>
+		<section><h2 class="section-head">Off budget</h2><div class="surface rows">${[['E', names.hys, '5,000.00', ''], ['C', names.car, '−20,000.00', 'Rate last checked Dec 12, 2025'], ['S', names.stu, '−12,069.26', '']].map(([t, n, v, w]) => `<div><span class="tile">${t}</span><span class="text">${n}${w ? ` <span class="warn" style="margin-left:8px">${w}</span>` : ''}</span><span class="balance fig">${v}</span>${more}</div>`).join('')}</div></section></div></div>`,
+	auto: (narrow) => account('sav', [savings('10,036.64', { cleared: '10,000.00', uncleared: '36.64', details: facts([['Interest arrives', 'On the last day of each month'], ['On interest day', 'Add it'], ["December's estimate", "Matched your bank's"]]) }), savingsGraph, filters, ledger(january2(0, 'Estimate', '36.64'), narrow)]),
+	changed: (narrow) => account('sav', [savings('10,036.64', { cleared: '10,000.00', uncleared: '36.64' }), needs([ask({ title: "January's interest now comes to 34.95", line: '', actions: choices('Keep 36.64', 'Use 34.95'), menu: false })]), savingsGraph, filters, ledger(january2(0, 'Estimate', '36.64'), narrow)]),
+	reconcile: (narrow) => account('sav', [savings('10,000.00'), savingsGraph, filters, ledger(before, narrow)], `<div class="reconcile rows">${ask({ title: "First, January's interest", line: '4.40% APY, Jan 1 to 31', much: '36.64', menu: false }).replace(/<\/div><\/div>$/, '</div><button class="button">Cancel</button></div>')}</div>`),
+	partial: (narrow) => account('sav', [savings('10,000.00'), needs([ask({ title: "January's interest, from Jan 15", line: "There's no rate for Jan 1 to 14.", much: '20.08' })]), flatGraph, filters, ledger(flat, narrow)]),
+	norate: (narrow) => account('sav', [savings('10,000.00', none({ link: 'Add a Rate…' })), flatGraph, filters, ledger(flat, narrow)]),
+	finding: (narrow) => account('sav', [savings('10,000.00', none({ link: 'Find It Now…', note: "We'll ask again on Feb 1" })), flatGraph, filters, ledger(flat, narrow)]),
+	answer: (narrow) => account('sav', [savings('10,000.00', none({ link: 'Add a Rate…' })), needs([ask({ title: "What's the balance now?", line: 'It was 10,000.00 on Dec 31.', actions: choices('Enter Balance…') })]), flatGraph, filters, ledger(flat, narrow)]),
+	off: (narrow) => account('sav', [savings('10,036.71', { rate: figure('Interest rate', '4.40% APY', { button: true, note: 'Interest is off' }) }), savingsGraph, filters, ledger(january2(1, '', '36.71'), narrow)]),
+	failed: (narrow) => account('sav', [savings('10,000.00'), `<div class="surface trouble">${ic('over')}<span style="flex:1;line-height:1.45">We couldn't work out this account's interest.</span><span class="ghost">Try Again</span></div>`, savingsGraph, filters, ledger(before, narrow)]),
+	closed: (narrow) => bar(names.hol, '<button class="button">···</button>') + `<div class="content"><div class="register"><div class="account-head"><span class="tile">H</span><span>${names.hol}</span></div>${summary([figure('Balance', '$0.00', { lead: true }), figure('Cleared', '0.00'), figure('Uncleared', '0.00'), figure('Interest rate', '3.50% APY')])}${filters}${ledger([[1, 'Jan 12', '→ To Checking', '', 'Closing account', '−1,501.70', '0.00'], [1, 'Jan 12', 'Interest', 'Interest', '', '+1.70', '1,501.70'], [1, 'Dec 31', 'Interest', 'Interest', '', '+4.38', '1,500.00']], narrow)}</div></div>`,
+	long: (narrow) => account('sav', [savings('1,234,567.89', { rate: figure('Interest rate', '12.34567% APY', { button: true }) }), needs([ask({ title: "January's interest", line: "12.34567% APY on each day's balance, Jan 1 to 31", much: '12,266.59' })]), savingsGraph, filters, ledger(before.map((r) => [...r.slice(0, 6), '1,234,567.89']), narrow)]),
+	loan: (narrow) => account('car', [summary([figure('Balance owed', '$19,673.15', { lead: true }), figure('Including interest', '19,759.12', { about: true }), figure('Interest rate', '7.25%', { button: true })]), graph([0.95, 0.95, 0.67, 0.67, 0.37, 0.37, 0.07, 0.07], 'chart-expense', '−4.7%', 'Oct 10', 'Oct 10 to Feb 1'), filters, ledger([[1, 'Jan 10', '← From Checking', '', 'Debt paydown 326.85, interest 123.15', '+326.85', '−19,673.15'], [1, 'Dec 10', '← From Checking', '', 'Debt paydown 328.86, interest 121.14', '+328.86', '−20,000.00'], [1, 'Nov 10', '← From Checking', '', 'Debt paydown 322.84, interest 127.16', '+322.84', '−20,328.86']], narrow)]),
+	deferred: (narrow) => account('stu', [summary([figure('Balance owed', '$12,337.35', { lead: true }), figure('Including interest', '12,377.56', { about: true }), figure('Interest rate', '6.80%', { button: true })], `<div class="second" style="line-height:1.45">You're not paying this loan right now, so we add its interest each month. <span class="link">Change…</span></div>` + facts([['Interest added since Jan 1', '337.35'], ['Interest on added interest', 'From Jul 1, 2027'], ['Cleared', '−12,000.00'], ['Uncleared', '−337.35']])), graph([0.05, 0.05, 0.23, 0.39, 0.57, 0.74, 0.92, 0.92], 'chart-expense', '+2.8%', 'Jan 1', 'Jan 1 to Jun 18'), filters, ledger([['May 31', '−69.26', '−12,337.35'], ['Apr 30', '−67.02', '−12,268.09'], ['Mar 31', '−69.26', '−12,201.07'], ['Feb 28', '−62.55', '−12,131.81'], ['Jan 31', '−69.26', '−12,069.26']].map(([d, a, b]) => [0, d, 'Interest', '', 'Estimate', a, b]), narrow)]),
+	ask90: (narrow) => account('car', [summary([figure('Balance owed', '$20,000.00', { lead: true }), figure('Including interest', '20,361.51', { about: true }), figure('Interest rate', '7.25%', { button: true })]), needs([ask({ title: 'Are you still paying this loan?', line: 'Last paid on Nov 2', actions: choices('Yes, Still Paying', 'Not Right Now…'), menu: false })]), graph([0.95, 0.95, 0.55, 0.55, 0.15, 0.15, 0.15, 0.15], 'chart-expense', '−3.2%', 'Oct 1', 'Oct 1 to Feb 1'), filters, ledger([[1, 'Nov 2', '← From Checking', '', 'Debt paydown 324.85, interest 125.15', '+324.85', '−20,000.00'], [1, 'Oct 2', '← From Checking', '', 'Debt paydown 326.94, interest 123.06', '+326.94', '−20,324.85']], narrow)]),
+	again: (narrow) => account('stu', [summary([figure('Balance owed', '$12,237.35', { lead: true }), figure('Including interest', '12,277.56', { about: true }), figure('Interest rate', '6.80%', { button: true })], `<div class="second" style="line-height:1.45">You're not paying this loan right now, so we add its interest each month. <span class="link">Change…</span></div>${shut}`), needs([ask({ title: 'Are you paying this loan again?', line: 'Paid 100.00 on Jun 18', actions: choices('Just This Once', 'Yes…'), menu: false })]), graph([0.05, 0.05, 0.27, 0.45, 0.66, 0.92, 0.92, 0.62], 'chart-expense', '+2.0%', 'Jan 1', 'Jan 1 to Jun 18'), filters, ledger([[1, 'Jun 18', '← From Checking', '', 'Debt paydown 100.00', '+100.00', '−12,237.35'], ...[['May 31', '−69.26', '−12,337.35'], ['Apr 30', '−67.02', '−12,268.09'], ['Mar 31', '−69.26', '−12,201.07'], ['Feb 28', '−62.55', '−12,131.81']].map(([d, a, b]) => [0, d, 'Interest', '', 'Estimate', a, b])], narrow)]),
+	nogrow: (narrow) => account('stu', [summary([figure('Balance owed', '$12,000.00', { lead: true }), figure('Interest rate', '0%', { button: true })], `<div class="second" style="line-height:1.45">You're not paying this loan right now. <span class="link">Change…</span></div>${shut}`), graph([0.5, 0.5, 0.5, 0.5], 'chart-expense', '', '', 'Sep 3 to Feb 1'), filters, ledger([[1, 'Sep 3', 'Starting balance', '', '', '−12,000.00', '−12,000.00']], narrow)]),
+	forgiving: (narrow) => account('stu', [summary([figure('Balance owed', '$12,000.00', { lead: true }), figure('Including interest', '12,022.34', { about: true }), figure('Interest rate', '6.80%', { button: true })]), graph([0.5, 0.5, 0.5, 0.5], 'chart-expense', '', '', 'Sep 3 to Apr 11'), filters, ledger([[1, 'Sep 3', 'Starting balance', '', '', '−12,000.00', '−12,000.00']], narrow)]),
+	accountsagain: () => bar('Accounts', '<button class="button">···</button><button class="button primary">New Account</button>') + `<div class="content"><div class="page"><div class="surface even">${figure('On budget', '$19,450.00')}${figure('Off budget', '−$26,910.50')}${figure('Net worth', '−$7,460.50')}</div>
+		${needs([ask({ tile: 'S', title: names.stu, line: 'Paid 100.00 on Jun 18. Are you paying it again?', actions: choices('Answer…'), menu: false })])}
+		<section><h2 class="section-head">On budget</h2><div class="surface rows">${[['C', 'Checking', '7,950.00'], ['S', names.sav, '10,000.00'], ['H', names.hol, '1,500.00']].map(([t, n, v]) => `<div><span class="tile">${t}</span><span class="text">${n}</span><span class="balance fig">${v}</span>${more}</div>`).join('')}</div></section>
+		<section><h2 class="section-head">Off budget</h2><div class="surface rows">${[['E', names.hys, '5,000.00'], ['C', names.car, '−19,673.15'], ['S', names.stu, '−12,237.35']].map(([t, n, v]) => `<div><span class="tile">${t}</span><span class="text">${n}</span><span class="balance fig">${v}</span>${more}</div>`).join('')}</div></section></div></div>`,
+	bills: () => billsPage({}),
+	billsusual: () => billsPage({ usual: true }),
+	billsfirst: () => billsPage({ day: 1 }),
+	billslate: () => billsPage({ late: true }),
+	checks: () => billsPage({ check: 'whole' }),
+	checksrest: () => billsPage({ check: 'rest' }),
+	billsmortgage: () => billsPage({ mortgage: 'ready' }),
+	billsescrow: () => billsPage({ mortgage: 'changed' }),
+	billsescrowfirst: () => billsPage({ mortgage: 'first' }),
+	billspaidoff: () => billsPage({ mortgage: 'cleared' }),
+	calendar: () => billsCalendar(),
+	balance: () => statement('Balance sheet', 'Jan 31, 2027', balanceSheet()),
+	income: () => statement('Income statement', 'January 2027', income()),
+	equity: () => statement("Owner's equity", 'January 2027', equity()),
+	cash: () => statement('Cash flow', 'January 2027', cash()),
+	netprofit: () => netProfit(),
+	tax: () => tabs('Tax') + `<div class="content"><section><h2 class="section-head">2027 by tax bucket<span class="ghost">Choose Envelopes…</span></h2><div class="surface rows">${[['Interest income', '36.64', "Includes 36.64 of estimated interest. Your bank's year-end statement has the exact figure."], ['Charitable giving', '150.00', ''], ['Medical', '84.20', '']].map(([n, v, c]) => `<div>${ic('drill')}<span class="text"><b>${n}</b>${c ? `<span class="caption">${c}</span>` : ''}</span><span class="balance fig">${v}</span></div>`).join('')}</div>
+		<p style="margin:12px 4px 0;line-height:1.45">February's interest on Savings is waiting, so it isn't counted yet. <span class="link">Show It</span></p><div style="margin:12px 4px 0;display:grid;gap:12px">${facts([['Interest in accounts off budget, not counted above', '34.92'], ['Interest you paid on loans', "Use your lender's year-end statement"]])}</div></section></div>`
+};
+
+const go = (verb, cancel = 'Cancel') => `<button class="button">${cancel}</button><button class="button primary">${verb}</button>`;
+const dialog = (size, title, body, footer) => `<div class="scrim"></div><div class="dialog" style="width:${size}px"><header><span>${title}</span><i>×</i></header><div class="body">${body}</div><footer>${footer}</footer></div>`;
+const card = (rows) => `<div class="surface rows form">${rows.join('')}</div>`;
+const line = (label, control, note = '') => `<div><span class="text"><b>${label}</b>${note ? `<span class="caption">${note}</span>` : ''}</span>${control}</div>`;
+const field = (value, cls = '') => `<span class="field fig ${cls}">${value}</span>`;
+const focus = (value) => field(`${value}<span class="caret"></span>`, 'focused');
+const menu = (value) => `<span class="popup">${value}${ic('chev-updown')}</span>`;
+const pick = (options, on, style = '') => `<span class="segmented" style="${style}">${options.map((c) => `<button aria-pressed="${c === on}">${c}</button>`).join('')}</span>`;
+const para = (text) => `<p class="second">${text}</p>`;
+const options = (open, rows) => `<div style="display:grid;gap:12px"><div class="disclosure">${ic(open ? 'chev-down' : 'drill')}More Options</div>${open ? card(rows) : ''}</div>`;
+const percent = '<span class="unit">%</span>';
+const careful = (text) => `<div class="line">${ic('over')}<p>${text}</p></div>`;
+const group = (title, body) => `<div><h3>${title}</h3>${body}</div>`;
+
+// Marking a bill paid. Two facts fit the popover, and a third when the amount is short. A payment that has to be divided is a takeover.
+const rest = (much, on, first = 'Still due') => `<div class="rest"><span>The other <span class="fig">${much}</span></span>${pick([first, "That's all"], on)}</div>`;
+const goes = (value) => menu(value).replace('popup"', 'popup goes"');
+const worth = (value) => `<span class="worth fig" style="font-weight:600">${value}</span>`;
+const guess = '<span class="about" style="margin:0">about</span>';
+const paying = ({ name, date = 'Feb 10, 2027', amount, more = [], parts, off = false }) => dialog(560, `Mark ${name} paid`, card([line('Paid on', menu(date)), line('Amount', amount), ...more]) + parts, off ? go('Mark Paid').replace('button primary', 'button primary off') : go('Mark Paid'));
+const divided = (interest, escrow, principal, note = '', worked = true) => group('How much is principal, and how much is interest?', card([line('Interest', `${worked ? guess : ''}${field(interest)}${goes('Mortgage interest')}`), line('Escrow', `${escrow}${goes('Escrow')}`, note), line('Principal', `${worth(principal)}${goes('Loan principal')}`)]));
+const share = (name, much, interest, principal) => group(name, card([line('Its share', much), line('Interest', `${guess}${field(interest)}${goes('Student loan interest')}`), line('Principal', `${worth(principal)}${goes('Loan principal')}`)]));
+
+// The bill editor as it is today. What's extra shows only for a bill that has it.
+const part = (where, much, { goesTo = '', last = false } = {}) => `<div class="split">${menu(where)}${goesTo ? menu(goesTo) : ''}<span class="share">${last ? `<span class="about">the rest</span><span class="fig">${much}</span>` : field(much)}</span>${more}</div>`;
+const editor = ({ name, payee, envelope, amount, day, next, posting = 'Confirm first', loan, parts, note = '' }) => dialog(560, name, card([
+	line('Type', pick(['Bill', 'Scheduled transaction'], 'Bill')), line('Icon', `<span class="ghost">Change Icon…</span><span class="tile" style="width:32px;height:32px;font-size:14px">${name[0]}</span>`)
+]) + card([
+	line('Name', field(name, 'long')), line('Payee', menu(payee)), line('Account', menu('Checking')),
+	...(parts ? [] : loan ? [line('Principal', menu('Loan principal'))] : [line('Envelope', menu(envelope).replace('<span', '<span data-envelope'))])
+]) + (note ? para(note) : '') + card([
+	line('Direction', pick(['Money out', 'Money in'], 'Money out')), line('Amount', `${menu('Exactly')}${field(amount)}`), line('Posting', pick(['Auto-post', 'Confirm first'], posting))
+]) + (parts ? `<div data-split>${group('Split', card(parts))}</div>` : '') + card([
+	line('How often', `<span class="second">Monthly on the ${day}</span>${menu('Repeats')}`), line('Starts', menu('Jan 1, 2027')), line('Every', `${field('1', 'tiny')}${menu('month')}`), line('Next', `<span class="second fig">${next}</span>`)
+]), (parts ? '<button class="button push">Add Split Line</button>' : '') + go('Save'));
+
+// Money coming into the budget asks where it's from, in the same place money going out asks what it's for.
+const sources = ['Loan or debt', 'Savings or investments', 'Something else'];
+const from = (on, envelope, note = '') => group('Where is this money from?', `<div class="radios">${sources.map((o) => `<label><span class="radio ${o === on ? 'on' : ''}"></span>${o}</label>`).join('')}</div>${card([line('Envelope', menu(envelope), note)])}`);
+const move = (a, b, amount, body) => dialog(560, 'Move money', card([line('From', menu(a)), line('To', menu(b)), line('Amount', field(amount)), line('Date', menu('Feb 10, 2027'))]) + body, go('Move Money'));
+const deposit = (payee, amount, body, push = '') => dialog(560, 'Add transaction', card([line('Payee', payee), line('Amount', `${pick(['Payment', 'Deposit'], 'Deposit')}${field(amount)}`), line('Account', menu('Checking')), line('Date', menu('Feb 10, 2027')), line('Notes', '<span style="color:var(--color-text-tertiary)">#tags work here</span>')]) + body, push + go('Add'));
+
+const setupSavings = ({ open = false, unit = 'APY' } = {}) => dialog(440, 'Interest on Savings', card([
+	line('Rate', `${focus('4.40')}${percent}${menu(unit)}`, unit === 'APY' ? '<span class="link">Don\'t Know the Rate?</span>' : 'About 4.50% APY'),
+	...(unit === 'APY' ? [] : [line('Interest compounds', menu('Every day'))]),
+	line('On interest day', pick(['Ask me', 'Add it'], 'Ask me'))
+]) + options(open, [
+	line('Interest arrives', menu('Every month')), line('Last arrived on', menu('Dec 31, 2026')), line('Goes to', menu('Interest'))
+]), go('Turn On Interest'));
+const setupLoan = ({ open = false, rate = '7.25', paying = true, grows = true, first = false, until = 'Not sure yet', hasBill = false, fresh = false } = {}) => dialog(440, 'Loan details', card([
+	line('Interest rate', `${first || !paying ? field(rate) : focus(rate)}${percent}`, 'Not the APR, which includes fees'),
+	line('Paying it now?', pick(['Yes', 'Not right now'], paying ? 'Yes' : 'Not right now')),
+	...(first ? [line('First payment', menu(first))] : []),
+	...(paying ? [line('Payment', field(fresh ? '1,847.15' : first ? '200.00' : '450.00'))] : [line('Is interest still building?', pick(['Yes', 'No'], grows ? 'Yes' : 'No'), 'Yes if your statement shows accrued or unpaid interest, even with nothing due.'), ...(grows ? [] : [line('Interest starts again', menu(until))])]),
+	...(fresh ? [line('Last payment', menu('None yet')), line('First payment due', menu('May 1, 2027'))] : []),
+	...(hasBill ? [line(first ? 'Resume its bill' : 'Pause its bill', '<span class="switch on"></span>', '200.00 on the 15th')] : []),
+	line('Check the rate', menu(!paying && !grows && until === 'Not sure yet' ? 'Every 6 months' : rate === '7.25' ? 'Once a year' : "Never, it's fixed"))
+]) + (first ? para(`We'll add interest one last time, through ${first.startsWith('Jun') ? 'Jun 17' : 'Jun 30'}.`) : !paying && grows ? para("We'll add its interest to the balance on the last day of each month.") : '') + options(open, [
+	line('Interest builds', menu(fresh ? 'By the month' : 'Every day')), ...(fresh ? [line('Payment day', menu('1'))] : paying ? [line('Last payment', menu('Jan 10, 2027')), line('Unpaid interest so far', field('0.00')), line('Payment day', menu('10'))] : [line('Not paying since', menu('Jan 1, 2027')), line('Interest on added interest', menu('From Jul 1, 2027'))]), line('Lender', field('', 'wide'))
+]), go('Save'));
+const rates = (rows) => card(rows.map(([d, r, n]) => `<div><span class="text"><b>${d}</b>${n ? `<span class="caption">${n}</span>` : ''}</span><span class="balance fig">${r}</span>${more}</div>`));
+const review = (sure) => dialog(560, 'Import transactions', `<p>savings-january.ofx into Savings</p>${group('Is this the interest?', card([`<div style="display:grid;gap:8px"><div style="display:flex;gap:12px"><span style="flex:1">${sure ? 'INTEREST PAID' : 'DIV CREDIT 0131'}</span><span class="second fig">Jan 31</span><span class="fig">36.71</span></div>${pick(['Use 36.71', 'Keep 36.64', 'Add both'], sure ? 'Use 36.71' : '', 'justify-self:start')}</div>`]))}${group('New', card([['Transfer from Checking', 'Jan 1', '250.00'], ['Transfer to Checking', 'Jan 12', '−120.00'], ['Transfer from Checking', 'Jan 20', '120.00']].map(([a, b, c]) => `<div><span class="box on">${tick}</span><span class="text">${a}</span><span class="second fig">${b}</span><span class="fig">${c}</span></div>`)))}`, sure ? go('Import 3 Transactions') : go('Import 3 Transactions').replace('button primary', 'button primary off'));
+const dialogs = {
+	setup: ['norate', () => setupSavings()],
+	setuprate: ['norate', () => setupSavings({ unit: 'Interest rate' })],
+	setupmore: ['norate', () => setupSavings({ open: true })],
+	editoff: ['savings', () => dialog(440, 'Interest on Savings', card([line('Keep track of interest', '<span class="switch"></span>')]) + `<div class="off">${card([line('On interest day', pick(['Ask me', 'Add it'], 'Ask me'))])}</div>`, go('Save'))],
+	setuploan: ['loan', () => setupLoan()],
+	setuploanmore: ['deferred', () => setupLoan({ open: true, rate: '6.80', paying: false })],
+	setupnogrow: ['nogrow', () => setupLoan({ rate: '6.80', paying: false, grows: false })],
+	setupnogrowuntil: ['nogrow', () => setupLoan({ rate: '6.80', paying: false, grows: false, until: 'Jan 1, 2028' })],
+	startpaying: ['deferred', () => setupLoan({ rate: '6.80', first: 'Jul 15, 2027' })],
+	againyes: ['again', () => setupLoan({ rate: '6.80', first: 'Jun 18, 2027' })],
+	setuppause: ['nogrow', () => setupLoan({ rate: '6.80', paying: false, grows: false, hasBill: true })],
+	setupresume: ['deferred', () => setupLoan({ rate: '6.80', first: 'Jul 15, 2027', hasBill: true })],
+	setupnewmortgage: ['loan', () => setupLoan({ rate: '6.25', fresh: true })],
+	editbill: ['bills', () => editor({ name: 'Rent', payee: 'Oak Street Apartments', envelope: 'Rent', amount: '1,500.00', day: '1st', next: 'Mar 1 · Apr 1 · May 1' })],
+	editlines: ['bills', () => editor({ name: 'Phone and internet', payee: 'Northline', amount: '140.00', day: '18th', next: 'Feb 18 · Mar 18 · Apr 18', parts: [part('Phone', '60.00'), part('Internet', '80.00', { last: true })] }), '[data-split]'],
+	edittwoloans: ['bills', () => editor({ name: 'Student loans', payee: 'Brightpath', amount: '500.00', day: '15th', next: 'Feb 15 · Mar 15 · Apr 15', parts: [part('→ Grad loan', '300.00', { goesTo: 'Loan principal', last: true }), part('→ Student loan', '200.00', { goesTo: 'Loan principal' })] }), '[data-split]'],
+	editmortgage: ['billsmortgage', () => editor({ name: 'Mortgage', payee: '→ Mortgage', envelope: 'Housing', amount: '2,040.00', day: '10th', next: 'Feb 10 · Mar 10 · Apr 10', posting: 'Auto-post', loan: true, note: "Earlier payments stay as spending, so they don't lower Mortgage's balance." })],
+	paylines: ['bills', () => paying({ name: 'Phone and internet', date: 'Feb 18, 2027', amount: focus('145.50'), parts: group('Split', card([line('Phone', field('60.00')), line('Internet', `<span class="about" style="margin:0">the rest</span>${worth('85.50')}`)])) })],
+	paymortgage: ['billsmortgage', () => paying({ name: 'Mortgage', amount: focus('2,040.00'), parts: divided('1,156.25', field('450.00'), '433.75') })],
+	paymortgageextra: ['billsmortgage', () => paying({ name: 'Mortgage', amount: focus('2,500.00'), parts: divided('1,156.25', field('450.00'), '893.75') })],
+	paymortgagepart: ['billsmortgage', () => paying({ name: 'Mortgage', amount: focus('1,000.00'), more: [line('The other <span class="fig">1,040.00</span>', pick(['Still due', "That's all"], 'Still due'))], parts: divided('1,000.00', field('0.00'), '0.00', '', false) })],
+	payescrow: ['billsescrow', () => paying({ name: 'Mortgage', amount: field('2,090.00'), parts: divided('1,156.25', focus('450.00'), '483.75', 'Last time\'s, when you paid 2,040.00') })],
+	payescrowfirst: ['billsescrowfirst', () => paying({ name: 'Mortgage', amount: field('2,040.00'), parts: divided('1,156.25', focus(''), '', "Enter what your statement shows, or 0 if there isn't any."), off: true })],
+	paytwoloans: ['bills', () => paying({ name: 'Student loans', date: 'Feb 15, 2027', amount: focus('600.00'), parts: share('Grad loan', `<span class="about" style="margin:0">the rest</span>${worth('400.00')}<span style="width:176px"></span>`, '46.17', '353.83') + share('Student loan', `${field('200.00')}<span style="width:176px"></span>`, '69.26', '130.74') })],
+	moveback: ['savings', () => move('Emergency fund', 'Checking', '600.00', from('Savings or investments', 'Savings'))],
+	moveborrow: ['loan', () => move('Car loan', 'Checking', '2,000.00', from('Loan or debt', 'Loan principal'))],
+	moveborrowother: ['loan', () => move('Car loan', 'Checking', '2,000.00', from('Something else', 'Choose an envelope', "Borrowed money isn't income, so income envelopes aren't listed."))],
+	deposithouse: ['savings', () => deposit('House', '5,000.00', from('Savings or investments', 'Savings'))],
+	salehouse: ['savings', () => deposit('Harbor Title', '95,309.59', group('Split', card([part('← House', '120,000.00', { goesTo: 'Savings' }), part('Selling costs', '−24,000.00'), part('Mortgage interest', '−690.41')])), '<button class="button push">Add Split Line</button>')],
+	markmove: ['loan', () => dialog(440, 'Mark as move money', card([line('From', '<span>Car loan</span>'), line('To', '<span>Checking</span>'), line('Amount', '<span class="fig">2,000.00</span>', 'Feb 10, 2027')]) + from('Loan or debt', 'Loan principal') + careful("Borrowed money isn't income, so this deposit moves out of Other income."), go('Mark as Move Money'))],
+	history: ['savings', () => dialog(560, 'Interest rates', rates([['From Mar 1, 2027', '4.10% APY'], ['Jan 16 to Feb 28, 2027', '4.25% APY'], ['Nov 1, 2026 to Jan 15, 2027', '4.40% APY'], ['Before Nov 1, 2026', '4.50% APY']]), '<button class="button push">Add a Rate…</button><button class="button primary">Done</button>')],
+	loanhistory: ['deferred', () => dialog(560, 'Interest rates', rates([['From Sep 1, 2025', '6.80%', 'Last checked Jan 4, 2027'], ['Before Sep 1, 2025', '6.55%']]) + group('Not being paid', rates([['Since Jan 1, 2027', '337.35', 'Interest added so far'], ['Feb 1 to Jul 31, 2024', '391.60', 'Interest added']])), '<button class="button push">Add a Rate…</button><button class="button primary">Done</button>')],
+	bank: ['auto', () => review(true)],
+	bankmaybe: ['auto', () => review(false)],
+	pay: ['loan', () => dialog(560, 'Move money', card([line('From', menu('Checking')), line('To', menu('Car loan')), line('Amount', field('450.00')), line('Date', menu('Feb 10, 2027'))]) + group('How much is principal, and how much is interest?', card([line('Interest', `<span class="about" style="margin:0">about</span>${field('121.14')}${menu('Car loan interest')}`), line('Principal', '<span class="fig" style="font-weight:600">328.86</span>')])), go('Move Money'))],
+	payafter: ['deferred', () => dialog(560, 'Move money', card([line('From', menu('Checking')), line('To', menu('Student loan')), line('Amount', field('200.00')), line('Date', menu('Jul 15, 2027'))]) + group('How much is principal, and how much is interest?', card([line('Interest', `${focus('200.00')}${menu('Student loan interest')}`), line('Principal', '<span class="fig" style="font-weight:600">0.00</span>')])) + careful("We already added this loan's interest through Jun 30, so 167.67 of this 200.00 would be counted twice."), '<button class="button push">Cancel</button><button class="button">Keep 200.00</button><button class="button primary">Use 32.33</button>')],
+	find: ['norate', () => dialog(440, 'Find the rate', para('We\'ll work out the rate from how much the balance grows between now and the next time we ask.') + card([line('Balance', focus('10,000.00')), line('On', menu('Dec 31, 2026')), line('Ask again on', menu('Feb 1, 2027'))]), go('Ask Again on Feb 1'))],
+	find2: ['answer', () => dialog(440, 'Find the rate', card([line('Balance now', focus('10,036.64')), line('On', menu('Jan 31, 2027')), line('Interest your bank paid', field('36.64'), "This includes anything the register is missing, like a deposit.")]), go('Work It Out'))],
+	result: ['answer', () => dialog(440, 'Savings earns about', `<div class="answer"><div class="fig">4.40% <span>APY</span></div></div>`, '<button class="button">Change the Numbers</button><button class="button primary">Use 4.40%</button>')],
+	resultloan: ['loan', () => dialog(440, 'Car loan charges about', card([['on', '7.25%', 'If interest builds every day, like most car loans'], ['', '7.389%', "If it's charged by the month, like most mortgages"]].map(([o, r, c]) => `<div><span class="radio ${o}"></span><span class="text"><b class="fig" style="font-weight:600;font-size:15px;line-height:20px">${r}</b><span class="caption">${c}</span></span></div>`)) + para('One more statement will tell them apart.'), '<button class="button">Wait for the Next One</button><button class="button primary">Use 7.25%</button>')],
+	resulthigh: ['answer', () => dialog(440, 'Savings earns about', `<div class="answer"><div class="fig">52.76% <span>APY</span></div></div>` + careful("That's unusually high. A deposit missing from the register would look like this."), '<button class="button">Use 52.76%</button><button class="button primary">Change the Numbers</button>')],
+	resultnone: ['answer', () => dialog(440, "We couldn't find a rate", '<p>The balance grew less than the money you recorded.</p>' + card([['Balance on Dec 31', '10,000.00'], ['Recorded since then', '250.00'], ['Balance on Jan 31', '10,212.40'], ['Missing', '37.60']].map(([a, b], i) => `<div style="min-height:36px"><span class="text second">${a}</span><span class="fig" style="${i === 3 ? 'font-weight:600' : ''}">${b}</span></div>`)), '<button class="button">Show the Register</button><button class="button primary">Change the Numbers</button>')],
+	values: ['accounts', () => dialog(560, 'Update values', group("What they're worth today", card([line('House', field('Value', 'hint'), '412,000.00 on Jan 5, 2026'), line('Brokerage', focus('31,8'), '31,240.00 on Dec 31')])) + group('Loan rates', card([
+		['Car loan', 'Last checked Dec 12, 2025', '7.25%', true, 'New rate'], ['Home equity line', 'Last checked Jan 20, 2026', '8.50%', false, '8.25']].map(([n, c, r, on, v]) => `<div><span class="text"><b>${n}</b><span class="caption">${c}</span></span><span class="check"><span class="box ${on ? 'on' : ''}">${on ? tick : ''}</span>Still <span class="fig">${r}</span></span><span class="${on ? 'off' : ''}">${field(v, on ? 'hint' : '')}</span>${percent}${more}</div>`))), go('Save'))],
+	closing: ['waiting', () => dialog(440, 'Close Savings?', `<div class="surface rows form">${ask({ title: "January's interest", line: '4.40% APY, Jan 1 to 31', much: '36.64', menu: false })}</div><div class="off">${card([line('Move the balance to', menu('Checking')), line('Final interest from the bank', field('0.00'))])}</div>`, '<button class="button">Cancel</button><button class="button off" style="color:var(--color-danger-ink)">Close Account</button>')],
+	moving: ['accounts', () => dialog(440, 'Move Emergency fund on budget?', card([line('Interest goes to', menu('Interest'), 'Its 3 interest entries, 52.68 in all, become income in the months they arrived.')]), go('Move On Budget'))]
+};
+const popover = (value, unit, note, more = '') => `<b>Interest rate</b><div class="pair"><span class="second">Rate</span><span style="display:flex;align-items:center;gap:8px">${focus(value)}${percent} ${unit}</span><span class="second">From</span>${menu('Today, Feb 1')}</div>${note ? `<span class="caption">${note}</span>` : ''}${more}<div class="end"><span class="ghost">All Rates…</span><button class="button">Cancel</button><button class="button primary">Save</button></div>`;
+const enter = (title, first, date, amount, note, verb, extra = '') => `<b>${title}</b><div class="pair wide"><span class="second">${first}</span>${menu(date)}<span class="second">Amount</span>${focus(amount)}</div>${extra}${note ? `<span class="caption">${note}</span>` : ''}<div class="end"><span></span><button class="button">Cancel</button><button class="button primary">${verb}</button></div>`;
+const popovers = {
+	editing: ['waiting', enter("January's interest", 'Received on', 'Jan 31, 2027', '36.71', '', 'Add'), '.edit'],
+	editingaccounts: ['accounts', enter("November's interest", 'Received on', 'Nov 30, 2026', '35.52', '', 'Add'), '.edit'],
+	rateforgive: ['forgiving', popover('6.80', '', 'Not the APR, which includes fees', `<div class="disclosure">${ic('chev-down')}More Options</div><label class="check" style="white-space:normal;align-items:flex-start;line-height:17px"><span class="box on" style="margin-top:1px">${tick}</span>Interest a payment doesn't cover is forgiven</label>`).replace('Feb 1', 'Apr 11')],
+	billpart: ['billsfirst', enter('Mark Rent paid', 'Paid on', 'Feb 1, 2027', '900.00', '', 'Mark Paid', rest('600.00', 'Still due')), '[data-bill=Rent]'],
+	billrest: ['bills', enter('Mark Rent paid', 'Paid on', 'Feb 10, 2027', '600.00', '', 'Mark Paid'), '[data-bill=Rent]'],
+	billlate: ['billslate', enter('Mark Storage unit paid', 'Paid on', 'Feb 10, 2027', '160.00', 'Pays Jan 10 and Feb 10', 'Mark Paid'), '[data-bill="Storage unit"]'],
+	checkpart: ['checks', enter('Mark Paycheck received', 'Received on', 'Feb 10, 2027', '1,500.00', '', 'Mark Received', rest('900.00', "That's all", 'Still coming')), '[data-bill=Paycheck]'],
+	billonce: ['billsusual', `<b>Water on Feb 20</b><div class="pair wide"><span class="second">Amount</span>${focus('138.00')}</div><div class="end"><span></span><button class="button">Cancel</button><button class="button primary">Save</button></div>`, '[data-more=Water]'],
+	rate: ['savings', popover('4.25', 'APY', '')],
+	rateloan: ['loan', popover('6.95', '', 'Not the APR, which includes fees')]
+};
+
+const cardMenu = (...first) => [...first, '-', 'Edit…', 'Pause', 'End', '-', 'Change Icon…', 'File As>', '-', '!Delete…'];
+const menus = {
+	billmenupart: ['bills', cardMenu('Mark Paid…', '*Skip the Rest'), '[data-more=Rent]'],
+	billmenuonce: ['billsusual', cardMenu('Mark Paid…', 'Skip Once', '*Change Amount for Feb 20…', 'Post for Feb 20', 'Post Today'), '[data-more=Water]'],
+	editsplitmenu: ['editbill', ['None', '#Home', 'Rent', 'Internet', 'Phone', '#Everyday', 'Groceries', 'Dining out', '-', '*Split…'], '[data-envelope]']
+};
+
+const places = { ...Object.fromEntries(Object.keys(views).filter((v) => /^(bills|checks|calendar)/.test(v)).map((v) => [v, 'Bills'])), accounts: 'Accounts', accountsagain: 'Accounts', closed: '', loan: 'car', ask90: 'car', deferred: 'stu', again: 'stu', nogrow: 'stu', forgiving: 'stu' };
+const draw = (stage) => {
+	const win = stage.querySelector('.window');
+	Object.assign(win.style, { width: `${width}px`, height: `${height}px`, zoom: 1 });
+	if (show === 'pdf') {
+		win.classList.add('printed');
+		win.innerHTML = `<div class="papers">${balanceSheet()}${paper('Tax summary', 'January 1 to December 31, 2027', [row('section', 'Money in'), row('flat', 'Interest income', '36.64', "Includes 36.64 of estimated interest. Your bank's year-end statement has the exact figure."), row('section', 'Money out'), row('flat', 'Charitable giving', '150.00'), row('flat', 'Medical', '84.20')], "1 interest entry is waiting and isn't counted. Interest in accounts off budget, not counted above: 34.92. For interest paid on loans, use your lender's year-end statement.", false)}</div>`;
+		return;
+	}
+	const over = popovers[show] || menus[show], modal = dialogs[over ? over[0] : show];
+	const under = (modal || over || [show])[0];
+	win.querySelector('.sidebar').innerHTML = sidebar(reports.includes(under) ? 'Reports' : places[under] ?? 'sav');
+	win.querySelector('.main').innerHTML = views[under](width < 1100);
+	win.querySelector('.content').scrollTop = Number(query.get('scroll') || 0);
+	if (modal) {
+		win.classList.add('dim');
+		win.insertAdjacentHTML('beforeend', modal[1]());
+		const body = win.querySelector('.dialog .body'), shown = modal[2] && body.querySelector(modal[2]);
+		if (shown) body.scrollTop = shown.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 12;
+	}
+	if (over) {
+		const isMenu = show in menus;
+		const item = (t) => t === '-' ? '<hr>' : `<div class="${{ '*': 'over', '#': 'head', '!': 'risk' }[t[0]] || ''}">${t.replace(/^[*#!]|>$/g, '')}${t.endsWith('>') ? ic('drill') : ''}</div>`;
+		win.insertAdjacentHTML('beforeend', isMenu ? `<div class="menu">${over[1].map(item).join('')}</div>` : `<div class="popover">${over[1]}</div>`);
+		const target = win.querySelector(over[2] || '#rate'), pop = win.querySelector('.popover, .menu');
+		target.classList.add('aimed');
+		const scroller = target.closest('.body, .content'), low = target.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 12;
+		if (low > 0) scroller.scrollTop += low;
+		// Placed as the system does: under the control, or above it when there's no room, and always inside the window.
+		const a = win.getBoundingClientRect(), b = target.getBoundingClientRect(), middle = b.left - a.left + b.width / 2, wide = pop.offsetWidth, tall = pop.offsetHeight;
+		const gap = isMenu ? 4 : 10, below = b.bottom - a.top + gap, fits = below + tall <= height - 12, above = b.top - a.top - gap - tall;
+		const left = Math.max(Math.min(isMenu ? b.right - a.left - wide : middle - wide / 2, width - wide - 12), 12);
+		pop.classList.toggle('above', !fits && above >= 12);
+		pop.style.left = `${left}px`; pop.style.top = `${fits ? below : above >= 12 ? above : Math.max(height - 12 - tall, 12)}px`;
+		pop.style.setProperty('--arrow', `${left + wide - middle - 6}px`);
+	}
+};
+const newer = /^(bills|checks|calendar|bill|check|edit(bill|lines|two|mort|split)|pay(lines|mort|escrow|two)|move(back|borrow)|deposit|sale|markmove|forgiving|rateforgive|setup(pause|resume|new|nogrowuntil))/;
+const every = [...Object.keys(views), 'pdf', ...Object.keys(popovers), ...Object.keys(menus), ...Object.keys(dialogs)];
+const all = [...every.filter((v) => !newer.test(v)), ...every.filter((v) => newer.test(v))];
+document.querySelector('.views').innerHTML = all.map((v) => `<a class="${v === show ? 'here' : ''}" href="?show=${v}&width=${width}">${v}</a>`).join('');
+const drawVisible = () => document.querySelectorAll('.stage:not([data-drawn])').forEach((stage) => {
+	if (getComputedStyle(stage).display === 'none') return;
+	stage.dataset.drawn = '';
+	draw(stage);
+});
+drawVisible();
+document.querySelector('.page-bar').addEventListener('click', drawVisible);
+document.body.dataset.all = all.join(' ');
+}
+</script>
+</body>
+</html>
