@@ -149,6 +149,17 @@ fn ids_of_lines(books: &Books, top: &str) -> Vec<String> {
 		.collect()
 }
 
+fn loaded_row(books: &Books, card: &str) -> String {
+	books
+		.data()
+		.transactions
+		.values()
+		.find(|row| row.account == books.acct(card) && row.transfer.is_some())
+		.unwrap()
+		.id
+		.to_string()
+}
+
 /// Checking pays 5,000 onto a card, and 200 for doing so.
 fn paid_with_a_fee(books: &mut Books) {
 	let load = Line {
@@ -397,6 +408,56 @@ const CASES: &[Case] = &[
 		},
 		steps: &["fun > gift-cards 3000"],
 		then: &[(GIFT, 13_000), ("dining", 20_000), ("fun", 0)],
+	},
+	Case {
+		what: "a line deleted beside one in the card's own envelope",
+		before: |books| {
+			let lines = vec![line(-1_000, Some(GIFT)), line(-3_000, Some("fun"))];
+			books.split("a", "p", DAY, lines);
+		},
+		in_actual: |books| {
+			let fun = line_filed_in(books, "fun");
+			let mut ops = vec![json!({"op": "deleteTransaction", "id": fun})];
+			ops.extend(update("p", json!({"amount": -1_000})));
+			ops
+		},
+		here: |books| {
+			books.edit("p", |row| {
+				row.splits.retain(|line| line.category == Some(cat(GIFT)));
+				row.amount = cents(-1_000);
+			});
+		},
+		steps: &["fun > gift-cards 3000"],
+		then: &[(GIFT, 13_000), ("fun", 0)],
+	},
+	Case {
+		what: "a load deleted on its card, and not paid for again",
+		before: paid_with_a_fee,
+		in_actual: |books| vec![json!({"op": "deleteTransaction", "id": loaded_row(books, "a")})],
+		here: |books| {
+			books.edit("m", |row| {
+				for line in &mut row.splits {
+					line.payee = None;
+				}
+			});
+		},
+		steps: &["gift-cards > to-budget 5000"],
+		then: &[(GIFT, 14_000)],
+	},
+	Case {
+		what: "a card to card transfer turned round, then deleted, after its card changed",
+		before: |books| {
+			books.move_money("m", "a", "gas", DAY, 2_000);
+			change_card(books, "gas", GIFT, true);
+		},
+		in_actual: |_| {
+			let mut ops = update("m", json!({"amount": 500}));
+			ops.push(json!({"op": "deleteTransaction", "id": "m"}));
+			ops
+		},
+		here: |books| books.delete("m"),
+		steps: &[],
+		then: &[(GIFT, 20_000)],
 	},
 	Case {
 		what: "a card to card transfer deleted",
@@ -681,6 +742,49 @@ fn a_split_whose_lines_cannot_be_told_apart_gets_no_steps() {
 		return;
 	};
 	assert_eq!(returned.recorded(&fun), None);
+	assert_eq!(steps(&returned), [""; 0]);
+}
+
+/// Deleting the load on its card cleared both links, so nothing says the line
+/// that pays for the new one is the line that paid for the old one.
+#[test]
+fn a_load_deleted_on_its_card_and_paid_for_again_gets_no_steps() {
+	for card in ["a", "b", "gas"] {
+		let mut books = cards();
+		paid_with_a_fee(&mut books);
+		let paying = books
+			.data()
+			.transactions
+			.values()
+			.find(|row| row.account.as_str() == CHK && row.amount == cents(-5_000))
+			.unwrap()
+			.id
+			.to_string();
+		let mut ops = vec![json!({"op": "deleteTransaction", "id": loaded_row(&books, "a")})];
+		let to = json!({"transferTo": books.acct(card).as_str()});
+		ops.extend(update(&paying, json!({"payee": to})));
+		let Some(returned) = edited(&mut books, &ops) else {
+			return;
+		};
+		assert_eq!(steps(&returned), [""; 0], "{card}");
+		if card != "gas" {
+			check_card_envelopes(&returned, card);
+		}
+	}
+}
+
+/// Within one envelope the record is 0, so the amount that follows a card to
+/// its new envelope is only on the row, and Actual may have changed it.
+#[test]
+fn a_transfer_in_an_envelope_its_card_left_gets_no_steps() {
+	let mut books = cards();
+	books.move_money("m", "a", "b", DAY, 2_000);
+	change_card(&mut books, "b", "fuel", true);
+	let mut ops = update("m", json!({"amount": -500}));
+	ops.push(json!({"op": "deleteTransaction", "id": "m"}));
+	let Some(returned) = edited(&mut books, &ops) else {
+		return;
+	};
 	assert_eq!(steps(&returned), [""; 0]);
 }
 
