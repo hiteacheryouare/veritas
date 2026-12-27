@@ -64,9 +64,9 @@ Linking is the consent. **Mark Paid** and posting on its own both write the DEBT
 - **The parts** are the payment flow's own pre-fill for the amount and date: interest by INT-4.2 for a tracked loan, and otherwise FC-2's loan rule (the rate, else the last payment's interest), so the register and the forecast agree. Escrow is what was paid on the last bill date paid in full, all its payments added together (with no bill, the last payment's), so a part payment never becomes the pattern. This replaces DEBT-3's last row. Interest is covered first (DEBT-2.1a) and principal is the rest, never below 0 and never above the balance owed. Every part records its loan (`loan_id`, INT-11).
 - **Mark Paid** opens the split with the typed amount, and every part can be changed.
 - **On its own**, interest we worked out is tagged estimate (INT-3.3).
-- **It waits instead** when we would have to guess badly: a loan with no rate and no earlier interest, or a mortgage with no earlier split payment (escrow would land in principal). It shows as due, like a manual bill, and Mark Paid asks.
+- **It waits instead** when we would have to guess badly: a loan with no rate and no earlier interest; a mortgage with no earlier split payment (escrow would land in principal); or a loan with escrow where the amount to post is not what the rows of the last date paid in full add up to. That is a new monthly amount, a date with its own amount, or a catch-up or extra paid last time. Posting would send a change in escrow to principal every month (a bill raised from 204000 to 209000 with 45000 kept), or repeat a doubled escrow (90000 after a 408000 catch-up). It shows as due, like a manual bill, and Mark Paid asks.
 - **A loan marked as not being paid.** Offer to pause the bill. If it posts, INT-4.1f asks.
-- **Which interest a bill payment takes.** For a `monthly` loan it covers months due through the bill date it pays, even when sent early (INT-4.2).
+- **Which interest a bill payment takes.** For a `monthly` loan it covers months due through its date and the bill date it pays, and the next one when that falls due before the bill comes round again (INT-4.2). So a bill dated the 25th for a loan due on the 1st pays next month's interest, and a two-week bill pays it from the last date before the due day.
 - **The envelope.** Mark Paid offers to fund the principal envelope (DEBT-6 A.6). A post on its own funds nothing.
 - **The schedule id goes on the row, the split parent.** Actual's paid check counts it (`reference/actual/packages/loot-core/src/shared/schedules.ts:180-183` reads with `splits: 'all'`, and `server/aql/schema/executors.ts:225-245` then keeps parents). In BL-6 rule 6 and FC-2's median the parent carries the whole. Paid in {month} shows 204000 for the example, once.
 - One undo step: rows, part records, the bill payment record and the bill's next date.
@@ -193,7 +193,7 @@ Result: savings 4000000, expenses 600000, debt paydown 0, the change in value +5
 Escrow is an expense when paid to the servicer (DEBT-2.5). Property tax and insurance are costs of the home, and would be owed with no mortgage at all, so they are never interest or principal. The servicer paying the tax bill from escrow records nothing.
 
 - **Shortage paid:** spending in the escrow envelope, say 40000. **Surplus refunded:** a deposit in the same envelope, say 25000, which reduces spending and is not income. Net 15000.
-- **A new monthly amount:** change the bill's amount, and the escrow line on the next payment.
+- **A new monthly amount:** change the bill's amount. The next date waits (LN-3), and Mark Paid takes the new escrow.
 - **Mortgage insurance** is part of escrow or its own split line. It is an expense. We say nothing about tax.
 
 ## LN-10 The loan moves to another servicer
@@ -208,18 +208,19 @@ A new loan pays off the old one. Borrowed money is never income. Every number be
 
 1. Add the new loan account, at 0, with its rate.
 2. Move the old loan's balance **from the new loan to the old loan**. The old loan reads 0.
-3. In checking, record **one transaction for exactly what the bank shows**, as a split:
-   - money from the new loan in: the new loan's amount less the old balance, filed as loan or debt (LN-17);
+3. In checking, record **one transaction for exactly what the bank shows**, as a split: Date it the day the money reaches the bank, not the closing day: the import matches within 4 days (IMP-6.3), and refinancing a home loan with a new lender pays nothing out until the right to cancel has run ([12 CFR 1026.23(c)](https://www.law.cornell.edu/cfr/text/12/1026.23); a same-lender refinance is partly exempt, (f)(2)).
+   - money from the new loan in: the new loan's amount less the old balance, filed as loan or debt (LN-17). If the new loan is **smaller** than the old balance (cash in), this line goes the other way: money from checking to the new loan, filed the same way;
    - the interest and fees on the statement out, as ordinary spending.
    The total is the bank's line, so the import matches it (IMP-6.3 matches a split's total). If the statement was imported first, split that row the same way. When nothing reaches the bank, the split totals 0.
 4. Edit the bill to pay the new loan, close the old account, add the new loan to any filtered card.
-5. The money from the new loan is now in the debt paydown envelope. Move budget from there to the envelope that took the fees, and the rest to where it will be used, or back to To Budget.
+5. The money from the new loan is now in the debt paydown envelope. Move budget from there to the envelope that took the fees, and the rest to where it will be used, or back to To Budget. On a cash in, the debt paydown envelope pays that line instead, so budget it there first.
 
 | Old balance 28000000, interest 69041, fees 630959 | From new loan | Spending line | Bank shows | Debt paydown | Expenses | Net worth |
 |---|---|---|---|---|---|---|
 | Costs rolled in, new loan 28700000 | 700000 | -700000 | nothing (total 0) | -700000 | 700000 | -700000 |
 | Cash out, new loan 30700000 | 2700000 | -700000 | +2000000 | -2700000 | 700000 | -700000 |
 | Costs paid in cash, new loan 28000000 | none | -700000 | -700000 | 0 | 700000 | -700000 |
+| Cash in, new loan 27000000 | -1000000 | -700000 | -1700000 | +1000000 | 700000 | -700000 |
 
 - A payoff includes interest to the payoff date ([CFPB](https://www.consumerfinance.gov/ask-cfpb/what-is-a-payoff-amount-and-is-it-the-same-as-my-current-balance-en-205/)), which is why step 2 moves the balance and step 3 records the interest.
 - Debt paydown is negative because the debt grew, and shows its sign (RC-1.7). The 28000000 appears in no figure (CLS-4 row 5).
@@ -235,7 +236,7 @@ The buyer's money pays the lender first. Move it the way it went, then set the a
 **Sale.** Home last valued 36500000, sold for 40000000. Mortgage 28000000, interest 69041, selling costs 2400000.
 
 1. Move 28000000 from House to Mortgage.
-2. In checking, record **one transaction for the bank's deposit, 9530959**, as a split: 12000000 from House (the price less the payoff), filed as savings (LN-17: money drawn back out), and the interest and selling costs, -2469041, as spending. The import matches it, or split the imported row.
+2. In checking, record **one transaction for the bank's deposit, 9530959**, as a split: 12000000 from House (the price less the payoff), filed as savings (LN-17: money drawn back out), and the interest and selling costs, -2469041, as spending. The import matches it, or split the imported row. Date it the day the deposit reaches the bank.
 3. Set the House value to 0. Close both.
 4. Move budget from the savings envelope to the envelopes that took the costs, and the rest to where it will be used.
 
@@ -262,7 +263,7 @@ Outside the US the recording is the same. Only the lenders' rules and tax notes 
 ## LN-14 Tests
 
 1. LN-2: a lender-payee bill repointed changes no past row; the envelope question; several bills; unlink; a balance of 0 posts nothing.
-2. LN-3: Mark Paid and auto-post give 115625, 45000, 43375; the two cases that wait; a smaller last payment; Paid in {month} 204000 once; one undo.
+2. LN-3: Mark Paid and auto-post give 115625, 45000, 43375; the cases that wait (209000 after 204000; 204000 after a 408000 catch-up); a smaller last payment; Paid in {month} 204000 once; one undo.
 3. LN-6's six oracle cases.
 4. LN-4: 250000 gives principal 89375; Skip leaves the split alone, leaves Left to pay and silences the 90-day question; both rows of the prepaid table.
 5. LN-G1 and LN-G2: a borrowing row never pre-fills a payment or feeds FC-2.
@@ -292,7 +293,7 @@ A bill's payment can be several lines, each to an envelope or an account: phone 
 - **The bill's amount** is the total. Bills figures, reminders and the calendar use it, as now.
 - **A different total.** The remainder line takes the difference. If that would take it below 0, the bill does not post on its own, and Mark Paid asks the person to set the lines. We write the amounts, so Actual's sign flip on a short remainder never reaches our rows.
 - **A loan group** (every line a loan). Money above the total goes to the remainder line, which setup suggests as the highest rate, matching a federal servicer's default ([Edfinancial](https://edfinancial.studentaid.gov/how-payments-are-applied)). Money short of the total is shared over the lines in proportion to their usual amounts, rounded down, with leftover cents one each from the remainder line.
-- **A loan that needs less, or nothing.** A loan line is never more than that loan owes with its interest due, and is 0 while the loan is marked as not being paid or is closed. What it does not take goes to the remainder line, then to the other loan lines in listed order. If no line can take it, the bill posts the smaller total. The bill stops, and offers End Bill, only when nothing is left to post: every line a loan at 0.
+- **A loan that needs less, or nothing.** A loan line is never more than that loan owes with its interest due, and is 0 while the loan is marked as not being paid or is closed. What it does not take goes to the remainder line, then to the other loan lines in listed order. If no line can take it, the bill posts the smaller total. The bill stops, and offers End Bill, only when nothing is left to post: every line a loan at 0. Known limit: with one loan of a two-loan bill not being paid, the full amount goes to the other until the person lowers the bill's amount.
 - **Each loan's share** becomes its own interest line and principal line (LN-3), interest first. Actual's own posting writes one transfer per loan (XL16).
 - **Part payment** (LN-5) of a bill with lines fills the lines in their listed order: each part pays what the first unfilled line is still short, then the next. No rounding is needed and the parts add up to the lines to the cent.
 
