@@ -81,7 +81,7 @@ A debit card shows its account's balance and opens its account's register. A pur
 
 ## WAL-5 Storage and account type
 
-- **WAL-5.1** `veritas_card` holds one row per card: kind, account (empty only for a transit card counted when loaded), name (faces and counted-when-loaded cards only, because a gift or tracked transit card's name **is** its account's name), design, picture, expiry, order, card envelope and whether budget follows purchases (gift and tracked transit; a counted-when-loaded card keeps its envelope only), and last four and name on card (credit and debit). `veritas_card_move` holds set-asides (GC-2.6). Neither holds a secret.
+- **WAL-5.1** `veritas_card` holds one row per card: kind, account (empty only for a transit card counted when loaded), name (faces and counted-when-loaded cards only, because a gift or tracked transit card's name **is** its account's name), design, picture, expiry, order, card envelope and whether budget follows purchases (gift and tracked transit; a counted-when-loaded card keeps its envelope only), last four and name on card (credit and debit), and the put-away date (set by putting away, cleared by bringing back or when the account returns open; a card closed in Actual has none). `veritas_card_move` holds set-asides and their card accounts (GC-2.6). Neither holds a secret.
 - **WAL-5.1a** The encrypted number and PIN are in their own native table, `card_secrets (card_id, nonce, ciphertext)`, with the password salt and settings in `card_vault`. Neither has a `veritas_*` twin, and neither is part of the data that exports, reports, snapshots, the AI bridge or logs are built from. Only unlocking and editing a card reads them.
 - **WAL-5.2** A gift or tracked transit account is **always on budget**, type **Cash** (ST-11), with `kind = asset` pinned. What makes it a card is its `veritas_card` row, not an account label. "Move Off Budget", loan details and valuations are refused for it.
   - Why on budget: Actual gives rows in off-budget accounts no category (`docs/actual-format.md` 4.2), so what you bought would vanish from envelopes, Expenses and tax categories, and would read as a change in asset value (CLS-4 row 11).
@@ -147,8 +147,8 @@ Every figure matches GC and WAL-10, because Veritas wrote nothing Actual compute
 
 Money on one store's card can't pay the rent. Left in To Budget, it could be assigned to rent. So a card's value is set aside in its card envelope. These rules also serve tracked transit cards.
 
-- **GC-2.1** Adding the first gift card preselects a shared envelope named "Gift cards" (kind `expense`), creating it if none exists (names match by CLS-13.1; several matches, ask). The person may pick any live, visible, non-income envelope, including a goal, or **none** ("leave it in To Budget"). For a store card, the envelope you'd spend it in is a good pick. Each card also has **Budget follows purchases**, on by default. Turned off, loads are still set aside (and a cash-out or a move between cards still carries the budget), but purchases, fees and refunds move nothing.
-- **GC-2.2** A set-aside is the same write as Move budget: budgeted amounts change in the month of the row's date, with Actual's movement note (CLS-12.19). It is part of the same command and **one undo step** with the row that caused it. The entry, or the import review, says what moved: the amount, from where and to where, and when that is less than the row, that too.
+- **GC-2.1** Adding the first gift card preselects a shared envelope named "Gift cards" (kind `expense`), creating it if none exists (names match by CLS-13.1; several matches, ask). Its category group changes no figure and is an open product question (WAL-9). The person may pick any live, visible, non-income envelope, including a goal, or **none** ("leave it in To Budget"). For a store card, the envelope you'd spend it in is a good pick. Each card also has **Budget follows purchases**, on by default. Turned off, loads are still set aside (and a cash-out or a move between cards still carries the budget), but purchases, fees and refunds move nothing.
+- **GC-2.2** A set-aside is the same write as Move budget: budgeted amounts change in the month of the row's date, with Actual's movement note (CLS-12.19). It is part of the same command and **one undo step** with the row that caused it. From To Budget, only `E`'s cell changes and the note reads `from To Budget`, as Actual writes it (`server/budget/actions.ts`, `coverOverspending`). An amount of 0 writes no cell and no note. The entry, or the import review, says what moved: the amount, from where and to where, and when that is less than the row, that too.
 - **GC-2.3** When the card has no envelope, or its envelope is hidden, archived or deleted, there are no set-asides.
 - **GC-2.4** Amounts, where `E` is the card envelope, `B` is the card balance from the rows already in the books before this one, and `A` is what `E` can give: the **lowest** of `max(0, available)` for `E` in each month from the row's month through the current month (only the row's month when it is later). The same measure applies to `X` on a refund. So a set-aside dated in the past never leaves a later month short.
 
@@ -159,20 +159,33 @@ Money on one store's card can't pay the rent. Left in To Budget, it could be ass
   | Purchase or fee of `P` in envelope `X`, `X` not `E` | `E` to `X`, `min(P, A, max(0, B))` |
   | Refund of `R` in envelope `X`, `X` not `E` | `X` to `E`, `min(R, what X can give after the refund)` |
   | Cash-out transfer of `C` (GC-5.5) | `E` to To Budget, `min(C, A, max(0, B))` |
+  | Negative row of `P` in an income category, or a negative starting balance (a gift taken back) | `E` to To Budget, `min(P, A, max(0, B))`. It undoes a load, so it runs with following off too |
   | Any row filed in `E` | none |
 
   The preselected source for your own money on a gift card is To Budget when it holds the whole load, and otherwise the person picks. A split is taken line by line, in line order, each line using what the earlier lines left. A transfer between two cards with different envelopes moves `min(C, A, max(0, B))` from the sender's `E` to the receiver's.
+- **GC-2.4a** **Which row is which.**
+  - **No picker** (Move Money, Make transfer, a scheduled transfer, an approved suggestion, a duplicate): the source is To Budget for a gift card, the whole load, even if To Budget ends below 0, and the line says so. For a tracked transit card it is `E`, so nothing moves (TR-3.1).
+  - **Card to card**, one envelope each way. Same envelope, or neither card has one: nothing. Only the receiver has one: as a load from an ordinary account. Only the sender has one: as a cash-out. "No envelope" includes GC-2.3's cases. The pair is one set-aside and one record, never two.
+  - **A transfer with an off-budget account** is read by the category on the card row, like any other row. With no category, nothing moves.
+  - **`B`** is the sum of the card's other live rows, of any date, leaving out this command's rows not yet run. **Available** is read with all of the command's rows in the books and the budget cells as the earlier rows left them.
 - **GC-2.5** The rule runs wherever Veritas first gives a card row an envelope: entry, quick entry, categorize, a rule (as the row arrives or applied to existing rows), import commit, bill posting, an approved suggestion. It lives in one place in the core.
-  - A batch is applied one row at a time in date order (ties: file order), each row seeing what the earlier ones left.
+  - A batch is applied one row at a time in date order (ties: file order, or the order the rows were entered), each row seeing what the earlier ones left.
   - A row with no envelope moves nothing until it gets one. An import matched to a row already entered moves nothing again, unless it changes the amount or date (an edit, GC-2.6).
+  - **First** means the row is on a card and filed, or a transfer, and was not before. A new row, and a row moved onto a card from an ordinary account (envelope already set or not), are first. A transfer or starting balance already on a card is already placed.
   - It never runs over history: importing a budget, or making an existing account a card (WAL-5.3), writes no set-aside.
-- **GC-2.6** Every row the rule runs on gets a record: the row, the card envelope used, the other side, the month and the amount, **0 included**.
-  - Changing a recorded row's amount, date, envelope or account, or deleting it, reverses the recorded amount and then runs the rule again with the **recorded** card envelope, in the same undo step. A row moved off the card is only reversed.
-  - A row that has an envelope but no record (history, a row added in Actual, one entered while the follow setting was off) never moves budget when edited.
+- **GC-2.6** Every row the rule runs on gets a record: the row (each split line its own), the card account (both, for card to card), the card envelope used, the other side, the month and the amount, **0 included**. A card with no envelope, or a purchase, fee or refund with following off, gets no record.
+  - **What counts as a change:** amount, date, envelope, account, a transfer's other account, or deletion. Notes, payee name, cleared, reconciled and order move nothing.
+  - A changed recorded row is reversed and run again in the same undo step, with the **recorded** card envelope (even if now hidden or archived) and whether or not following is now on. A load from your own money that stays one keeps its recorded source, unless the person picks another.
+  - A row moved to another card is reversed, then run as a new row on that card, with that card's envelope and follow setting. A load keeps its picked source. A row moved to an ordinary account, or left with no envelope and no transfer, is only reversed and loses its record.
+  - **One command, several recorded rows:** reverse them all first, then run all its rows in date order. Edit order never matters.
+  - **Splits.** Splitting or unsplitting a recorded row reverses it and runs the new lines, in line order. A row that already had an envelope or was a transfer on the card, with no record, moves nothing, new lines included. A row never filed runs when its lines get envelopes.
+  - A row that has an envelope, or is a transfer, but has no record (history, a row added in Actual, one entered while the follow setting was off) never moves budget when edited.
   - A row changed in Actual keeps its record, and nothing is redone when the file comes back. A row deleted in Actual, or moved off its card there, loses its record (import-export.md EXP-6.4).
-  - Reversing follows the record even if the person has since moved that budget by hand, so an envelope can end up overspent. It is shown, not adjusted. If the recorded card envelope is gone, the reversal only takes the amount back from the other side, and it lands in To Budget.
+  - Reversing follows the record even if the person has since moved that budget by hand, so an envelope can end up overspent. It is shown, not adjusted.
+  - **Deleted envelopes.** An envelope on a card or record that was deleted with its history moved is read through Actual's category mapping, as rows are (`server/budget/app.ts:378-422`). If both sides then name one envelope, reversing writes nothing. After a plain delete there is no envelope there: the reversal changes only the other side, and the difference lands in To Budget. A recorded source deleted this way is replaced as in GC-2.4a, No picker.
 - **GC-2.7** Envelope money is shared by all budget accounts, as in Actual. If the person has moved the card envelope's budget elsewhere by hand, later rows move only what is left, possibly nothing, and the purchase draws on its own envelope. No rule claims a card envelope's available equals the card balances, and no screen reconciles one to the other.
 - **GC-2.8** **Changing a card's envelope** moves what is on the card with it, in the current month, one undo step: `min(max(0, balance), what the old place can give)` from the old envelope (or To Budget) to the new one (or To Budget). Past set-asides and records are unchanged. Turning the follow setting off or on writes nothing.
+- **GC-2.9** **The rule never runs, and no record changes, on:** undo and redo (they restore cells and records as they were); deleting, merging, hiding, archiving or closing an envelope; an account-level change (moving the paying account off budget, closing, renaming); merging or renaming payees; restoring a backup. A new row such a command writes, such as a closing transfer into a card, is an ordinary new row.
 
 ## GC-3 Where the value comes from
 
@@ -202,7 +215,7 @@ Money on one store's card can't pay the rent. Left in To Budget, it could be ass
 - **GC-4.3** A refund is recorded on whatever actually received it. Back onto the card: a positive row on the card in the original envelope. It reduces Expenses in the refund's month and is never income (CLS-8 C-1).
 - **GC-4.4** Activation, inactivity, replacement and cash-out fees are `expense` rows on the account that paid them, in an envelope such as Bank fees.
 - **GC-4.5** A purchase larger than the card balance is not refused. The screen says how much the card is short and offers to put the rest on another account. A negative balance is shown as it is, never silently corrected.
-- **GC-4.6** **Update balance.** The person types what the card actually says, `T`, 0 or more. Veritas writes one row for `D = T - balance`, in the card envelope (or one the person picks, required when there is none), note `Card balance updated`. `D < 0` is an expense, `D > 0` reduces expenses, `D = 0` writes nothing. A card register offers this instead of reconcile adjustments, which carry no envelope and would leave the budget holding money that isn't there. The screen says to use Add money for value that was loaded.
+- **GC-4.6** **Update balance.** The person types what the card actually says, `T`, 0 or more. Veritas writes one row for `D = T - balance`, in the card envelope (or one the person picks, required when there is none), note `Card balance updated`. `D < 0` is an expense, `D > 0` reduces expenses, `D = 0` writes nothing. A card register offers this instead of reconcile adjustments, which carry no envelope and would leave the budget holding money that isn't there. The screen says to use Add money for value that was loaded. The core refuses a reconciliation adjustment on a gift or tracked transit account.
 - **GC-4.7** A bill may be paid from a card.
 
 ## GC-5 Leftovers, expiry, loss and cash-out
@@ -227,7 +240,7 @@ Veritas keeps one currency per budget (CLS-12) and stores no exchange rates.
 - **GC-7.2** Putting away is Actual's close: `accounts.closed = 1` (`server/accounts/app.ts:596-694`). It requires the 0 of GC-7.1. Actual allows a transfer at closing instead (`app.ts:670-694`); spending, cashing out or updating the balance first writes the same rows.
 - **GC-7.3** The card leaves the sidebar and the open cards and is listed under **Used Up**. Its number and PIN are **kept**. The put-away step offers to erase them, unticked.
 - **GC-7.4** **Kept:** the account, name, every row, set-asides, notes, design and expiry. No report, statement, budget month, net worth history or Wrapped figure changes. A balance sheet dated while the card held value still lists it, labeled closed; one dated when it held 0 omits it (ST-2).
-- **GC-7.5** **A row the person enters or imports for a put-away card** (a late refund) brings it back (`closed = 0`) in the same step, with a line saying so. The person can also bring it back by hand. A bill or scheduled transaction does not: it is not posted to a put-away card, and says why.
+- **GC-7.5** **A row the person enters or imports for a put-away card** (a late refund) brings it back (`closed = 0`) in the same step, with a line saying so. "Brings it back" covers anything a person does that adds a row to it (entry, import, moving a row, a transfer entered from the other account, an approved suggestion), or changes its balance to something other than 0 (editing or deleting one of its rows). Other edits don't. The person can also bring it back by hand. Undo only restores what was there. A bill or scheduled transaction does not: it is not posted to a put-away card, and says why.
 - **GC-7.5a** A card closed in Actual while it still holds money is listed under Used Up with its balance, marked as closed with money on it. It is not in "Left on gift cards" or "On transit cards" (open cards only), and net worth still counts it (ST-2).
 - **GC-7.6** Putting away is not deleting. Veritas never offers Actual's forced close (`app.ts:629-668`), which deletes the rows, for a card. An account with no rows is deleted instead of closed, as Actual does (`app.ts:627`).
 
@@ -266,7 +279,7 @@ A reload moves your money somewhere you can only ride with. Counting it as spend
 - **TR-3.2** A ride entered is an expense. **Nobody has to enter rides:** Update balance (GC-4.6) books everything since the last figure as one expense dated today, in the card envelope. So rides from an earlier month land in the month you update.
 - **TR-3.3** An upward correction reduces expenses (a fare adjustment or refund). An unrecorded reload is a transfer, not a correction, and the screen says so.
 - **TR-3.4** A refund to a bank account is a transfer back. Closing is GC-7, except that zero is normal for a transit card, so it is never offered for being at zero. The person closes it.
-- **TR-3.5** **Switching.** To tracking: create the account with what the card says as an opening balance (`starting_balance`). That money was counted when it was loaded, so it is not income. To counting when loaded: Update balance to 0, which counts what was left as spent, then close the account and keep the card. Neither rewrites a past row.
+- **TR-3.5** **Switching.** To tracking: create the account with what the card says as an opening balance (`starting_balance`). That money was counted when it was loaded, so it is not income. To counting when loaded: Update balance to 0, which counts what was left as spent, then close the account and keep the card. Neither rewrites a past row. After the second, the account is an ordinary closed account and the card has none. Its records stay, and a later change to one of those rows still follows GC-2.6 while the row stays on that account.
 
 ## TR-4 Auto-reload and commuter benefits
 
@@ -285,6 +298,11 @@ A reload moves your money somewhere you can only ride with. Counting it as spend
 3. **Foreign-currency cards** are recorded at their value in the budget's currency (GC-6). Fred's ruling, at Ryan's request.
 4. **Transit** counts when loaded by default (TR-1.1).
 5. **Putting a card away** keeps its number and PIN, with an unticked choice to erase them (GC-7.3).
+
+Open, for Ryan (no figure depends on it): **which category group a new "Gift cards" envelope goes in.**
+- (a) The first visible expense group that isn't Goals. No new group, no new word. Recommended.
+- (b) A new group of its own, as goals get "Goals". It needs a name, and holds one envelope.
+- (c) Ask when the first gift card is added. One more step on the card form.
 
 ## WAL-10 Worked examples (tests)
 
@@ -335,6 +353,15 @@ Expected at March 31:
 | GC-X20 Moved by hand | Card 5000, Gift cards 0 (all moved), purchase 4000 Dining | Nothing moves, the record holds 0, Dining pays. Editing the row later runs the rule again |
 | GC-X21 Following off | Card loaded 5000, then -2000 Dining | The load sets aside 5000. The purchase moves nothing |
 | GC-X22 Change envelope | Card 3000, Gift cards available 3000, card envelope changed to Dining | 3000 moves from Gift cards to Dining this month |
+| GC-X23 No picker | To Budget 2000, Move Money 5000 from CHK to a gift card | To Budget -3000, Gift cards +5000 |
+| GC-X24 Gift taken back | Card 5000, Gift cards 5000, a -5000 income row | Gift cards to To Budget 5000. To Budget ends where it was before the row |
+| GC-X25 Moved to another card | Cards J (envelope Gift cards) and K (envelope Fun), each 5000 and fully set aside. A -4000 Dining row on J moves to K | J 5000, K 1000. Gift cards 5000, Fun 1000, Dining budgeted +4000 |
+| GC-X26 One envelope between two cards | 3000 from a card with none to a gift card using Gift cards; then 3000 back | To Budget to Gift cards 3000, then Gift cards to To Budget 3000 |
+| GC-X27 Bulk recategorize | Card 5000, Gift cards 5000. -3000 Dining (March 2, moved 3000), -3000 Dining (March 3, moved 2000). Both become Books | Dining budgeted back to 0. Books +3000 then +2000, whichever row is listed first |
+| GC-X28 Deleted envelope | Record: 4000 from Gift cards to Dining. Dining deleted, history moved to Food. Then the row is deleted | Food budgeted -4000, Gift cards +4000 |
+| GC-X29 Splitting | A -5000 row becomes -3000 Dining and -2000 Books. Card 5000, Gift cards 5000 | Already filed with no record: nothing moves. Never filed: 3000 and 2000 move |
+| GC-X30 Brought back by a delete | Card loaded 4000, one -4000 purchase, put away. The purchase is deleted | Card open, balance 4000, the set-aside reversed |
+| GC-X31 Not a change | A recorded row's note is edited, then it is cleared | No budget cell, note or record changes |
 
 ### Transit, April 2027
 
@@ -372,3 +399,4 @@ CHK 88245 with two debit faces. VISA -7500 with two credit faces. A second card 
 7. WAL-6: cards with a recognizable number and PIN, then a search of every export and output for the plain text and the encrypted bytes. A wrong password changes no figure.
 8. Oracle: the March file exported to Actual gives the WAL-8 figures. Export, import, export is identical, and cards are still cards.
 9. Forecast: a gift or transit account is never a baseline's posting account, and its income is not in an income baseline.
+10. GC-X23 to GC-X31, and GC-2.9: each listed command leaves budget cells and records untouched.
