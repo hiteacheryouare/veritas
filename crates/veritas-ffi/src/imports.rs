@@ -13,6 +13,7 @@ use veritas_providers::{
 	ImportOptions, JsonExport, OfxExport, OpenDecision, PlanFigure, ProviderId, ReviewRow,
 	RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
 };
+use veritas_rules::AccountProblem;
 use veritas_session::import::{self, Choice, Preview, Source, TransactionImport};
 use veritas_session::valuations::StatementReview;
 
@@ -447,8 +448,37 @@ pub struct ExportedFile {
 	pub losses: Vec<String>,
 }
 
-fn exported(provider: &dyn ExportProvider, data: &BudgetData) -> Result<ExportedFile, CoreError> {
-	let artifact = provider.export(data, &ExportScope::default(), &ExportOptions::default())?;
+/// Files the budget's schedules, for the lines about what's left out.
+pub(crate) fn options_on(data: &BudgetData, today: CivilDate) -> Result<ExportOptions, CoreError> {
+	Ok(ExportOptions {
+		filings: veritas_session::filing::filings_in_use(data, today)?,
+		..ExportOptions::default()
+	})
+}
+
+pub(crate) fn outside_the_budget(
+	data: &BudgetData,
+	has_statement_pages: bool,
+) -> veritas_providers::OutsideTheBudget {
+	let by_actual: Vec<_> = data
+		.schedules
+		.keys()
+		.filter_map(|id| veritas_rules::posted_only_by_actual(data, id))
+		.collect();
+	veritas_providers::OutsideTheBudget {
+		actual_posts_to_closed: by_actual.contains(&AccountProblem::OtherClosed),
+		actual_posts_to_deleted: by_actual.contains(&AccountProblem::OtherDeleted),
+		has_statement_pages,
+		can_revert: veritas_session::migration::can_revert(data),
+	}
+}
+
+pub(crate) fn exported(
+	provider: &dyn ExportProvider,
+	data: &BudgetData,
+	options: &ExportOptions,
+) -> Result<ExportedFile, CoreError> {
+	let artifact = provider.export(data, &ExportScope::default(), options)?;
 	Ok(ExportedFile {
 		file_name: artifact.file_name,
 		bytes: artifact.bytes,
@@ -511,12 +541,16 @@ impl<B: veritas_session::Backend> Core<B> {
 	fn export_with(
 		&self,
 		provider: &dyn ExportProvider,
+		options: impl FnOnce(&BudgetData) -> Result<ExportOptions, CoreError>,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
 		if cancel.is_cancelled() {
 			return Err(FfiError::Cancelled);
 		}
-		self.call(|session| exported(provider, session.data()?))
+		self.call(|session| {
+			let data = session.data()?;
+			exported(provider, data, &options(data)?)
+		})
 	}
 
 	/// YEX-D2, option A: the plan file's figures are the Budget screen's own,
@@ -530,11 +564,12 @@ impl<B: veritas_session::Backend> Core<B> {
 			return Err(FfiError::Cancelled);
 		}
 		self.call(|session| {
-			session.with_sheet(civil_date(today)?, |data, sheet| {
+			let today = civil_date(today)?;
+			session.with_sheet(today, |data, sheet| {
 				let provider = YnabCsvExport {
 					plan: Some(plan_figures(data, sheet)),
 				};
-				exported(&provider, data)
+				exported(&provider, data, &options_on(data, today)?)
 			})
 		})
 	}
@@ -547,7 +582,8 @@ impl<B: veritas_session::Backend> Core<B> {
 		let provider = OfxExport {
 			now: UtcInstant::from_unix_seconds(now),
 		};
-		self.export_with(&provider, cancel)
+		let today = provider.now.date()?;
+		self.export_with(&provider, |data| options_on(data, today), cancel)
 	}
 
 	pub(crate) fn actual_export_review(
@@ -556,10 +592,7 @@ impl<B: veritas_session::Backend> Core<B> {
 	) -> Result<Vec<String>, FfiError> {
 		self.call(|session| {
 			let data = session.data()?;
-			let outside = veritas_providers::OutsideTheBudget {
-				has_statement_pages,
-				can_revert: veritas_session::migration::can_revert(data),
-			};
+			let outside = outside_the_budget(data, has_statement_pages);
 			let lines = veritas_providers::actual_export_review(data, outside);
 			Ok(lines.into_iter().map(|line| line.message).collect())
 		})
@@ -569,14 +602,16 @@ impl<B: veritas_session::Backend> Core<B> {
 		&self,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
-		self.export_with(&JsonExport, cancel)
+		self.export_with(&JsonExport, |_| Ok(ExportOptions::default()), cancel)
 	}
 
 	pub(crate) fn export_csv(
 		&self,
+		today: &str,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
-		self.export_with(&CsvExport, cancel)
+		let today = civil_date(today)?;
+		self.export_with(&CsvExport, |data| options_on(data, today), cancel)
 	}
 }
 
@@ -612,9 +647,15 @@ impl Session {
 	}
 
 	/// The budget as a zip of CSV files and a README that defines the columns.
-	pub async fn export_csv(&self, cancel: Arc<CancelHandle>) -> Result<ExportedFile, FfiError> {
+	/// v82: `today` is the app's local date (`YYYY-MM-DD`). It only decides
+	/// where a schedule is filed, for the line about what's left out.
+	pub async fn export_csv(
+		&self,
+		today: String,
+		cancel: Arc<CancelHandle>,
+	) -> Result<ExportedFile, FfiError> {
 		let core = self.core.clone();
-		run(&cancel, move |cancel| core.export_csv(cancel)).await
+		run(&cancel, move |cancel| core.export_csv(&today, cancel)).await
 	}
 
 	/// v50, YEX. A zip of one file per account in the columns YNAB's file

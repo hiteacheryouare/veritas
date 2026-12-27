@@ -126,8 +126,19 @@ fn with(change: impl FnOnce(&mut BudgetData)) -> BudgetData {
 }
 
 fn left_out(provider: &dyn ExportProvider, data: &BudgetData) -> Option<String> {
+	let filings = data
+		.schedules
+		.values()
+		.filter(|row| !row.tombstone)
+		.map(|row| data.schedule_meta.get(&row.id).and_then(|m| m.filed_as))
+		.map(|chosen| chosen.unwrap_or(Filing::Bill))
+		.collect();
+	let options = ExportOptions {
+		filings,
+		..Default::default()
+	};
 	provider
-		.export(data, &ExportScope::default(), &ExportOptions::default())
+		.export(data, &ExportScope::default(), &options)
 		.unwrap()
 		.losses
 		.into_iter()
@@ -159,7 +170,7 @@ fn reviewed(data: &BudgetData, outside: OutsideTheBudget) -> Vec<String> {
 
 type Fill = fn(&mut BudgetData);
 
-const LEFT_OUT: [(&str, Fill); 14] = [
+const LEFT_OUT: [(&str, Fill); 16] = [
 	("rules", |d| {
 		d.rules.insert(RuleId::new("r"), rule("r", false));
 	}),
@@ -265,7 +276,23 @@ const LEFT_OUT: [(&str, Fill); 14] = [
 	("suggestions", |d| {
 		d.ai_proposals.insert(ProposalId::new("p"), proposal("p"));
 	}),
+	("paychecks", |d| filed(d, "pay", Filing::Paycheck)),
+	("scheduled transactions", |d| {
+		filed(d, "savings", Filing::Scheduled);
+	}),
 ];
+
+fn filed(data: &mut BudgetData, id: &str, place: Filing) {
+	let id = ScheduleId::new(id);
+	data.schedules.insert(
+		id.clone(),
+		Schedule {
+			id: id.clone(),
+			..schedule(false)
+		},
+	);
+	data.schedule_meta.entry(id).or_default().filed_as = Some(place);
+}
 
 #[test]
 fn a_budget_with_none_of_it_has_nothing_to_say() {
@@ -582,6 +609,44 @@ fn only_a_paused_bill_reads_as_completed_in_actual() {
 }
 
 #[test]
+fn where_a_person_filed_something_is_named_only_when_they_chose() {
+	let rent = |change: fn(&mut BudgetData)| {
+		review(&with(|d| {
+			d.schedules.insert(ScheduleId::new("rent"), schedule(false));
+			change(d);
+		}))
+	};
+	assert_eq!(rent(|_| {}), Vec::<String>::new());
+	for place in [Filing::Bill, Filing::Paycheck, Filing::Scheduled] {
+		let [line] = review(&with(|d| filed(d, "rent", place)))
+			.try_into()
+			.unwrap();
+		assert!(line.contains("what you chose under File As."), "{line}");
+	}
+	let deleted = with(|d| {
+		filed(d, "rent", Filing::Scheduled);
+		d.schedules.insert(ScheduleId::new("rent"), schedule(true));
+	});
+	assert_eq!(review(&deleted), Vec::<String>::new());
+}
+
+#[test]
+fn a_transfer_only_actual_posts_says_which_account_takes_it() {
+	let line = |closed: bool, deleted: bool| {
+		let outside = OutsideTheBudget {
+			actual_posts_to_closed: closed,
+			actual_posts_to_deleted: deleted,
+			..Default::default()
+		};
+		reviewed(&budget(), outside).concat()
+	};
+	assert!(line(true, false).contains("in the closed account"));
+	assert!(line(false, true).contains("is deleted, we skip it"));
+	assert!(line(true, true).contains("closed or deleted"));
+	assert_eq!(line(false, false), "");
+}
+
+#[test]
 fn revert_upgrade_is_named_only_when_it_is_offered() {
 	let upgraded = with(|d| {
 		d.migration_applied.insert(
@@ -621,9 +686,14 @@ fn the_actual_review_counts_what_goes_along() {
 	let more = with(|d| {
 		for id in ["p", "q"] {
 			d.ai_proposals.insert(ProposalId::new(id), proposal(id));
-			d.account_identities
-				.insert(AccountId::new(id), picture.clone());
 		}
+		d.account_identities
+			.insert(AccountId::new("checking"), picture.clone());
+		d.schedules.insert(ScheduleId::new("rent"), schedule(false));
+		d.schedule_meta
+			.entry(ScheduleId::new("rent"))
+			.or_default()
+			.image = Some(vec![1]);
 	});
 	let [line] = review(&more).try_into().unwrap();
 	assert!(
@@ -722,11 +792,11 @@ fn a_full_list_reads_as_sentences() {
 	let [csv, ynab, ofx] = everywhere(&full());
 	assert_eq!(
 		csv.unwrap(),
-		"A CSV export leaves out rules, bills and paychecks, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
+		"A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
 	);
 	assert_eq!(
 		ynab.unwrap(),
-		"A YNAB export leaves out rules, bills and paychecks, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
+		"A YNAB export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
 	);
 	assert!(ofx.unwrap().starts_with("An OFX export leaves out rules,"));
 	assert_eq!(
@@ -735,12 +805,15 @@ fn a_full_list_reads_as_sentences() {
 			OutsideTheBudget {
 				has_statement_pages: true,
 				can_revert: true,
+				actual_posts_to_closed: true,
+				actual_posts_to_deleted: true,
 			}
 		),
 		[
-			"Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
+			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
 		]

@@ -92,7 +92,7 @@ private final class LateSession: BudgetSession, @unchecked Sendable {
 		throw FfiError.Invalid(message: "This budget is closed.")
 	}
 
-	func exportCsv() async throws -> ExportedFile {
+	func exportCsv(today: String) async throws -> ExportedFile {
 		await export.wait()
 		throw FfiError.Invalid(message: "This budget is closed.")
 	}

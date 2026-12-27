@@ -22,7 +22,7 @@ mod ynab_export;
 
 use std::collections::BTreeSet;
 
-use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError};
+use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, Filing};
 
 pub use amount::{
 	AmountError, DecimalMark, MAX_MINOR, parse_amount, parse_amount_strict, parse_csv_amount,
@@ -121,6 +121,10 @@ pub struct ExportOptions {
 	pub include_actual_origin: bool,
 	/// The Actual origin to carry, when the budget has one.
 	pub actual_origin: Option<Vec<u8>>,
+	/// Where the budget's schedules are filed (bills.md BL-7), for the lines
+	/// that say what's left out. The caller works it out, because the default
+	/// filing isn't stored.
+	pub filings: BTreeSet<Filing>,
 }
 
 impl Default for ExportOptions {
@@ -128,6 +132,7 @@ impl Default for ExportOptions {
 		ExportOptions {
 			include_actual_origin: true,
 			actual_origin: None,
+			filings: BTreeSet::new(),
 		}
 	}
 }

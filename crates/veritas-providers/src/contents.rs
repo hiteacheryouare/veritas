@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use veritas_domain::{
 	AccountId, AccountIdentity, AccountMeta, BudgetData, BudgetType, Category, CategoryId,
-	CategoryKind, CategoryMeta, Goal, GoalStatus, RuleId, SettingKey, ValuationCadence,
+	CategoryKind, CategoryMeta, Filing, Goal, GoalStatus, RuleId, SettingKey, ValuationCadence,
 	is_goal_line,
 };
 
@@ -17,6 +17,7 @@ use crate::plan::{Loss, LossKind};
 pub(crate) enum Part {
 	Rules,
 	Bills,
+	ScheduledTransactions,
 	Goals,
 	Reports,
 	WhatIfs,
@@ -34,7 +35,7 @@ pub(crate) enum Part {
 }
 
 impl Part {
-	fn is_in(self, data: &BudgetData) -> bool {
+	fn is_in(self, data: &BudgetData, filings: &BTreeSet<Filing>) -> bool {
 		match self {
 			Part::Rules => {
 				let schedules: BTreeSet<&RuleId> =
@@ -43,7 +44,8 @@ impl Part {
 					.values()
 					.any(|row| !row.tombstone && !schedules.contains(&row.id))
 			}
-			Part::Bills => data.schedules.values().any(|row| !row.tombstone),
+			Part::Bills => bills_and_paychecks(filings).is_some(),
+			Part::ScheduledTransactions => filings.contains(&Filing::Scheduled),
 			Part::Goals => goals(data).next().is_some(),
 			Part::Reports => {
 				data.custom_reports.values().any(|row| !row.tombstone)
@@ -95,10 +97,11 @@ impl Part {
 		}
 	}
 
-	fn words(self, data: &BudgetData) -> &'static str {
+	fn words(self, data: &BudgetData, filings: &BTreeSet<Filing>) -> &'static str {
 		match self {
 			Part::Rules => "rules",
-			Part::Bills => "bills and paychecks",
+			Part::Bills => bills_and_paychecks(filings).unwrap_or_default(),
+			Part::ScheduledTransactions => "scheduled transactions",
 			Part::Goals => "goals",
 			Part::Reports => "dashboards and saved reports",
 			Part::WhatIfs => "what-ifs",
@@ -131,11 +134,24 @@ impl Part {
 			self,
 			Part::Rules
 				| Part::Bills
+				| Part::ScheduledTransactions
 				| Part::Goals
 				| Part::WhatIfs
 				| Part::Reports
 				| Part::Suggestions
 		)
+	}
+}
+
+fn bills_and_paychecks(filings: &BTreeSet<Filing>) -> Option<&'static str> {
+	match (
+		filings.contains(&Filing::Bill),
+		filings.contains(&Filing::Paycheck),
+	) {
+		(true, true) => Some("bills and paychecks"),
+		(true, false) => Some("bills"),
+		(false, true) => Some("paychecks"),
+		(false, false) => None,
 	}
 }
 
@@ -224,9 +240,10 @@ fn has_pictures(data: &BudgetData) -> bool {
 
 /// In the order the list names them. Notes go last because their words have
 /// commas of their own.
-const CSV: [Part; 16] = [
+const CSV: [Part; 17] = [
 	Part::Rules,
 	Part::Bills,
+	Part::ScheduledTransactions,
 	Part::Goals,
 	Part::WhatIfs,
 	Part::Reports,
@@ -245,9 +262,10 @@ const CSV: [Part; 16] = [
 
 /// XL1 and XL8 already say budgets can't go, so what a budget month holds
 /// isn't named again.
-const YNAB_AND_OFX: [Part; 14] = [
+const YNAB_AND_OFX: [Part; 15] = [
 	Part::Rules,
 	Part::Bills,
+	Part::ScheduledTransactions,
 	Part::Goals,
 	Part::WhatIfs,
 	Part::Reports,
@@ -289,12 +307,17 @@ fn counted(count: usize, one: &str, many: &str) -> Option<String> {
 
 /// "A CSV export leaves out rules and goals. It also leaves out tag colors.
 /// An Actual export doesn't." No word in it agrees with the number of things
-/// named, so one item reads as well as sixteen.
-fn left_out(data: &BudgetData, parts: &[Part], export: &str) -> Option<Loss> {
+/// named, so one item reads as well as seventeen.
+fn left_out(
+	data: &BudgetData,
+	filings: &BTreeSet<Filing>,
+	parts: &[Part],
+	export: &str,
+) -> Option<Loss> {
 	let (set_up, details): (Vec<Part>, Vec<Part>) = parts
 		.iter()
 		.copied()
-		.filter(|part| part.is_in(data))
+		.filter(|part| part.is_in(data, filings))
 		.partition(|part| part.is_set_up());
 	let count = set_up.len() + details.len();
 	if count == 0 {
@@ -305,7 +328,7 @@ fn left_out(data: &BudgetData, parts: &[Part], export: &str) -> Option<Loss> {
 	for group in [set_up, details].iter().filter(|group| !group.is_empty()) {
 		let words: Vec<String> = group
 			.iter()
-			.map(|part| part.words(data).to_owned())
+			.map(|part| part.words(data, filings).to_owned())
 			.collect();
 		sentences.push(format!("{lead} {}.", joined(&words)));
 		lead = "It also leaves out".to_owned();
@@ -314,16 +337,16 @@ fn left_out(data: &BudgetData, parts: &[Part], export: &str) -> Option<Loss> {
 	Some(Loss::new(LossKind::LeftOut, count, sentences.join(" ")))
 }
 
-pub(crate) fn left_out_of_csv(data: &BudgetData) -> Option<Loss> {
-	left_out(data, &CSV, "A CSV export")
+pub(crate) fn left_out_of_csv(data: &BudgetData, filings: &BTreeSet<Filing>) -> Option<Loss> {
+	left_out(data, filings, &CSV, "A CSV export")
 }
 
-pub(crate) fn left_out_of_ynab(data: &BudgetData) -> Option<Loss> {
-	left_out(data, &YNAB_AND_OFX, "A YNAB export")
+pub(crate) fn left_out_of_ynab(data: &BudgetData, filings: &BTreeSet<Filing>) -> Option<Loss> {
+	left_out(data, filings, &YNAB_AND_OFX, "A YNAB export")
 }
 
-pub(crate) fn left_out_of_ofx(data: &BudgetData) -> Option<Loss> {
-	left_out(data, &YNAB_AND_OFX, "An OFX export")
+pub(crate) fn left_out_of_ofx(data: &BudgetData, filings: &BTreeSet<Filing>) -> Option<Loss> {
+	left_out(data, filings, &YNAB_AND_OFX, "An OFX export")
 }
 
 /// Actual shows a target from a `#goal` note line or the month's goal column.
@@ -381,6 +404,14 @@ fn bill_details(data: &BudgetData) -> Option<&'static str> {
 	}
 }
 
+fn has_chosen_filing(data: &BudgetData) -> bool {
+	data.schedules
+		.values()
+		.filter(|row| !row.tombstone)
+		.filter_map(|row| data.schedule_meta.get(&row.id))
+		.any(|meta| meta.filed_as.is_some())
+}
+
 /// Emoji and bank logos. Uploaded pictures are counted with what goes along.
 fn marks(data: &BudgetData) -> Option<&'static str> {
 	let logos = identities(data).any(|shown| shown.logo.is_some());
@@ -394,7 +425,12 @@ fn marks(data: &BudgetData) -> Option<&'static str> {
 
 /// Goals come first because their words have commas of their own.
 fn unseen_in_actual(data: &BudgetData) -> Vec<String> {
-	let part = |part: Part| part.is_in(data).then(|| part.words(data).to_owned());
+	// None of these is a kind of schedule.
+	let filings = BTreeSet::new();
+	let part = |part: Part| {
+		part.is_in(data, &filings)
+			.then(|| part.words(data, &filings).to_owned())
+	};
 	[
 		goal_details(data),
 		part(Part::TaxBuckets),
@@ -403,6 +439,7 @@ fn unseen_in_actual(data: &BudgetData) -> Vec<String> {
 		part(Part::AccountTypes),
 		part(Part::WhatIfs),
 		bill_details(data).map(str::to_owned),
+		has_chosen_filing(data).then(|| "what you chose under File As".to_owned()),
 		marks(data).map(str::to_owned),
 		data.settings
 			.contains_key(&SettingKey::EntityName)
@@ -447,11 +484,15 @@ fn paused(data: &BudgetData) -> usize {
 }
 
 fn worth_knowing(data: &BudgetData, can_revert: bool) -> Vec<String> {
-	let pictures = data
+	let of_accounts = data
 		.account_identities
 		.values()
-		.filter(|shown| shown.image.is_some())
-		.count();
+		.filter(|shown| shown.image.is_some());
+	let of_bills = data
+		.schedule_meta
+		.values()
+		.filter(|meta| meta.image.is_some());
+	let pictures = of_accounts.count() + of_bills.count();
 	let has_mappings = data
 		.settings
 		.get(&SettingKey::CsvMappings)
@@ -478,6 +519,11 @@ pub struct OutsideTheBudget {
 	pub has_statement_pages: bool,
 	/// Revert Upgrade is offered for at least one item.
 	pub can_revert: bool,
+	/// A transfer only Actual will post, because the other account is closed
+	/// (bills.md BL-6 rule 11).
+	pub actual_posts_to_closed: bool,
+	/// The same with a deleted account.
+	pub actual_posts_to_deleted: bool,
 }
 
 /// EXA-13: what to know before an Actual export is saved. Everything the core
@@ -508,6 +554,24 @@ pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec
 			paused,
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
 		));
+	}
+	let by_actual = match (
+		outside.actual_posts_to_closed,
+		outside.actual_posts_to_deleted,
+	) {
+		(true, true) => Some(
+			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
+		),
+		(true, false) => Some(
+			"When a transfer that posts by itself comes due and the account on its other side is closed, we skip it, but Actual adds both sides, one of them in the closed account.",
+		),
+		(false, true) => Some(
+			"When a transfer that posts by itself comes due and the account on its other side is deleted, we skip it, but Actual adds only one side, so money leaves or enters an account with nothing on the other side.",
+		),
+		(false, false) => None,
+	};
+	if let Some(words) = by_actual {
+		lines.push(Loss::new(LossKind::ReadsDifferentlyInActual, 1, words));
 	}
 	if !shared.is_empty() {
 		lines.push(Loss::new(

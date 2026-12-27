@@ -1750,7 +1750,9 @@ mod tests {
 		let today = "2027-02-20";
 		let missed = [day("2026-12-15"), day("2027-01-15"), day("2027-02-15")];
 		let open = moving_to_savings(true);
-		assert!(crate::auto_posting(&open, &ScheduleId::new("rent")));
+		let rent = ScheduleId::new("rent");
+		assert!(crate::auto_posting(&open, &rent));
+		assert_eq!(crate::posted_only_by_actual(&open, &rent), None);
 		let all: Vec<_> = daily_run(&open, today).posts;
 		assert_eq!(all.len(), 3);
 		for (problem, missing) in SHUT {
@@ -1762,6 +1764,19 @@ mod tests {
 				!crate::auto_posting(&budget, &id),
 				"it doesn't say it posts itself"
 			);
+			assert_eq!(crate::posted_only_by_actual(&budget, &id), Some(problem));
+			let rent = |change: fn(&mut Schedule)| {
+				let mut budget = budget.clone();
+				change(budget.schedules.get_mut(&ScheduleId::new("rent")).unwrap());
+				budget
+			};
+			for quiet in [
+				rent(|rent| rent.posts_transaction = false),
+				rent(|rent| rent.completed = true),
+				rent(|rent| rent.tombstone = true),
+			] {
+				assert_eq!(crate::posted_only_by_actual(&quiet, &id), None);
+			}
 			assert_eq!(
 				daily_run(&budget, today),
 				SchedulePlan {

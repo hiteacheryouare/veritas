@@ -192,7 +192,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// The whole budget as a Veritas JSON file, for the shell to save.
 	func exportJson() async throws -> ExportedFile
 	/// The budget as a zip of CSV files and a README, for the shell to save.
-	func exportCsv() async throws -> ExportedFile
+	func exportCsv(today: String) async throws -> ExportedFile
 	/// v50, D86 phase 5: a zip of one file per account in the columns YNAB's
 	/// file import reads, a plan reference file and a README. `today` is the
 	/// local date, as `budgetMonth` takes it.

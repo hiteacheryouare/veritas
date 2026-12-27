@@ -264,7 +264,7 @@ impl ExportProvider for YnabCsvExport {
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
-		_options: &ExportOptions,
+		options: &ExportOptions,
 	) -> Result<ExportArtifact, CoreError> {
 		let Collected { accounts, counts } = collect(data, scope)?;
 		let names: Vec<&str> = accounts.iter().map(|a| a.name.as_str()).collect();
@@ -290,7 +290,7 @@ impl ExportProvider for YnabCsvExport {
 			LossKind::ExportCannotCarry,
 			"Categories, splits, budgets, flags and cleared state can't go into YNAB by file. Only date, payee, memo and amount do.",
 		)];
-		losses.extend(left_out_of_ynab(data));
+		losses.extend(left_out_of_ynab(data, &options.filings));
 		losses.extend(xl2);
 		losses.extend(xl3.clone());
 		losses.extend(xl4);

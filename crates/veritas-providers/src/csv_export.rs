@@ -92,8 +92,11 @@ impl ExportProvider for CsvExport {
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
-		_options: &ExportOptions,
+		options: &ExportOptions,
 	) -> Result<ExportArtifact, CoreError> {
+		let losses = left_out_of_csv(data, &options.filings)
+			.into_iter()
+			.collect();
 		let account_name = |id: &veritas_domain::AccountId| {
 			data.accounts
 				.get(id)
@@ -313,7 +316,7 @@ impl ExportProvider for CsvExport {
 			file_name: "veritas-csv.zip".to_owned(),
 			media_type: "application/zip",
 			bytes,
-			losses: left_out_of_csv(data).into_iter().collect(),
+			losses,
 		})
 	}
 }

@@ -427,9 +427,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func actualExportReview(hasStatementPages: Bool) async throws -> [String] {
 		[
-			"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
+			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
 		]
@@ -452,7 +453,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		ExportedFile(fileName: "veritas-export.json", bytes: Data("{}".utf8), losses: [])
 	}
 
-	func exportCsv() async throws -> ExportedFile {
+	func exportCsv(today: String) async throws -> ExportedFile {
 		ExportedFile(
 			fileName: "veritas-csv.zip",
 			bytes: Data(),

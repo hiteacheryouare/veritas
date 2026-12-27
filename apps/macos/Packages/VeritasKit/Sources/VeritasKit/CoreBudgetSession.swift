@@ -309,9 +309,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gatedCancellable(waitsOnClose: true) { try await session.exportJson(cancel: $0) }
 	}
 
-	func exportCsv() async throws -> ExportedFile {
+	func exportCsv(today: String) async throws -> ExportedFile {
 		let session = session
-		return try await gatedCancellable(waitsOnClose: true) { try await session.exportCsv(cancel: $0) }
+		return try await gatedCancellable(waitsOnClose: true) { try await session.exportCsv(today: today, cancel: $0) }
 	}
 
 	func exportYnabCsv(today: String) async throws -> ExportedFile {

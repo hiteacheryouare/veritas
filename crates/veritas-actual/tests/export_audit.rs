@@ -427,6 +427,8 @@ fn activity_rows(at: &Picks) -> Vec<Row> {
 				paused: true,
 				display_name: Some("Rent, in Veritas".to_owned()),
 				icon: Some("house".to_owned()),
+				image: Some(png()),
+				filed_as: Some(Filing::Scheduled),
 			},
 		}),
 	]

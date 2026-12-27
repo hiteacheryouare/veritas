@@ -1170,7 +1170,8 @@ public final class WorkspaceModel {
 
 	/// D86: the CSV files and their README, in a zip.
 	public func prepareCsvExport() async -> ExportedFile? {
-		await prepareExport { try await $0.exportCsv() }
+		let today = Self.today()
+		return await prepareExport { try await $0.exportCsv(today: today) }
 	}
 
 	/// D86 phase 5: the YNAB-compatible CSV zip, with the Budget screen's figures in its plan file.

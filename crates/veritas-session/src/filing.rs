@@ -2,6 +2,8 @@
 //! where a schedule is filed, where it may be, and moving it. Filing never
 //! changes a figure or one of Actual's rows.
 
+use std::collections::BTreeSet;
+
 use veritas_domain::{
 	BudgetData, CivilDate, CoreError, Filing, Row, ScheduleId, ScheduleMeta, ScheduleMetaRow,
 	check_identity_image, is_goal_icon,
@@ -73,6 +75,15 @@ pub fn filing(data: &BudgetData, id: &ScheduleId, today: CivilDate) -> Result<Fi
 		Some(chosen) => Ok(chosen),
 		None => default_filing(data, &route, today),
 	}
+}
+
+/// The places the budget's schedules are listed, for what an export says it leaves out.
+pub fn filings_in_use(data: &BudgetData, today: CivilDate) -> Result<BTreeSet<Filing>, CoreError> {
+	data.schedules
+		.values()
+		.filter(|schedule| !schedule.tombstone)
+		.map(|schedule| filing(data, &schedule.id, today))
+		.collect()
 }
 
 fn meta(data: &BudgetData, id: &ScheduleId) -> ScheduleMeta {
