@@ -2147,7 +2147,7 @@ public final class WorkspaceModel {
 		let closing = session
 		session = nil
 		await closing?.close()
-		if !Self.isReloadingFromElsewhere { leaveBudget() }
+		if !Self.isReloadingFromElsewhere { leaveBudget(closing) }
 		overview = nil
 		settingsDocument = nil
 		readOnly = nil
@@ -2177,9 +2177,9 @@ public final class WorkspaceModel {
 
 	/// The session has closed for good, so nothing more can be written to its budget.
 	/// Keeping a conflict's other version opens the same budget again, under whatever sheet is open.
-	private func leaveBudget(for next: URL? = nil) {
+	private func leaveBudget(_ closed: (any BudgetSession)?, for next: URL? = nil) {
 		// The conflict is asked about again next time, and the other version may be the one kept.
-		if conflict != nil { keepMovedOnThisMac() }
+		if conflict != nil || closed?.closedInConflict == true { keepMovedOnThisMac() }
 		keepUnwrittenOnThisMac(for: settingsDocument)
 		movedFromThisMac = nil
 		lastShown = [:]
@@ -2642,11 +2642,12 @@ public final class WorkspaceModel {
 			}
 			// A reload runs inside a write's own refresh, so it can't wait for that write.
 			if !Self.isReloadingFromElsewhere { await finishKeptWrites() }
-			if let closing = session, closing !== opened {
+			let closing = session
+			if let closing, closing !== opened {
 				session = nil
 				await closing.close()
 			}
-			if !Self.isReloadingFromElsewhere { leaveBudget(for: overview.document) }
+			if !Self.isReloadingFromElsewhere { leaveBudget(closing, for: overview.document) }
 			lastSavedVisit = nil
 			bridge?.stop()
 			session = opened

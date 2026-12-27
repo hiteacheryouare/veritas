@@ -2009,7 +2009,7 @@ struct DocumentConflictTests {
 
 	/// They went into this Mac's version as it opened, and that's the one set aside.
 	@MainActor
-	@Test(arguments: [false, true]) func keepingTheOtherVersionStillMovesInWhatThisMacKept(quittingFirst: Bool) async throws {
+	@Test(arguments: ["", "quit during it", "found by the closing save"]) func keepingTheOtherVersionStillMovesInWhatThisMacKept(conflict: String) async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		await (try await library.createBudget(Self.household, saveAs: file)).close()
@@ -2027,11 +2027,17 @@ struct DocumentConflictTests {
 		sheet.packet.setNote("New words", for: .balanceSheet)
 		await sheet.finish()
 		try theirs.write(to: file)
-		_ = await saved(try #require(model.session))
-		await model.refresh()
-		try #require(model.conflict != nil)
+		if conflict == "found by the closing save" {
+			sheet.packet.setNote("Last words", for: .cashFlow)
+			await sheet.finish()
+			try #require(model.conflict == nil)
+		} else {
+			_ = await saved(try #require(model.session))
+			await model.refresh()
+			try #require(model.conflict != nil)
+		}
 
-		if quittingFirst {
+		if !conflict.isEmpty {
 			for words in ["Newer words", "New words"] {
 				await model.closeBudget()
 				model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
@@ -2050,6 +2056,7 @@ struct DocumentConflictTests {
 		#expect(try await accounts(session).contains("From the other Mac"))
 		let kept = try await session.packetsAndPins()
 		#expect(kept.pins == [.goal(id: "g")] && kept.packets[2031]?.note(.balanceSheet) == "New words")
+		#expect(kept.packets[2031]?.note(.cashFlow) == (conflict == "found by the closing save" ? "Last words" : ""))
 		await model.closeBudget()
 	}
 
