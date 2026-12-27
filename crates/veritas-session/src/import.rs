@@ -484,15 +484,14 @@ impl Writer {
 		)
 	}
 
-	/// The payee the row would have once the rules ran on it. `work` gains the
-	/// one it names.
-	pub(crate) fn payee_after_rules(
+	/// The row as the rules would leave it. `work` gains the payee it names.
+	pub(crate) fn after_rules(
 		&self,
 		work: &mut BudgetData,
 		book: &RuleBook,
 		account: &AccountId,
 		staged: &StagedTransaction,
-	) -> Result<Option<PayeeId>, CoreError> {
+	) -> Result<Option<Transaction>, CoreError> {
 		let payee = match clean(staged.payee.as_deref()) {
 			Some(name) => {
 				let (made, id) = transactions::payee_named(work, name)?;
@@ -503,7 +502,7 @@ impl Writer {
 		};
 		let planned = self.planned(work, book, account, None, staged, payee, 0)?;
 		Ok(planned.rows.into_iter().find_map(|row| match row {
-			Row::Transaction(row) if row.id == planned.id => row.payee,
+			Row::Transaction(row) if row.id == planned.id => Some(row),
 			_ => None,
 		}))
 	}
@@ -597,8 +596,15 @@ impl Command for TransactionImport {
 			picked.push((reviewed, action, added));
 			added += usize::from(*action == RowAction::Add);
 		}
-		// What the person put toward a bill goes ahead of the rows its rule links.
-		picked.sort_by_key(|(reviewed, ..)| !toward.contains_key(&reviewed.index));
+		// What the person put toward a bill goes ahead of the rows its rule
+		// links, oldest first, so each loan payment sees the ones before it.
+		picked.sort_by_key(|(reviewed, ..)| {
+			let row = staged.transactions.get(reviewed.index);
+			match toward.contains_key(&reviewed.index) {
+				true => (false, row.map(|row| row.date)),
+				false => (true, None),
+			}
+		});
 		for (reviewed, action, at) in picked {
 			let Some(row) = staged.transactions.get(reviewed.index) else {
 				return Err(CoreError::Invalid(CHANGED.to_owned()));

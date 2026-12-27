@@ -1210,11 +1210,7 @@ fn a_date_moved_off_the_weekend_keeps_its_own_month() {
 	}
 }
 
-#[test]
-fn a_bank_row_the_rules_made_a_loan_transfer_is_split_too() {
-	let mut book = home();
-	book.today = day("2027-01-05");
-	book.pay("home", -100_000, "2027-01-01", StillDue);
+fn pay_home_by_rule(book: &mut Book) {
 	let rule = veritas_domain::Rule {
 		id: veritas_domain::RuleId::new("servicer"),
 		stage: veritas_domain::RuleStage::Default,
@@ -1226,6 +1222,14 @@ fn a_bank_row_the_rules_made_a_loan_transfer_is_split_too() {
 	};
 	book.act(|_, _, _| Ok(vec![Row::Rule(rule.clone())]))
 		.unwrap();
+}
+
+#[test]
+fn a_bank_row_the_rules_made_a_loan_transfer_is_split_too() {
+	let mut book = home();
+	book.today = day("2027-01-05");
+	book.pay("home", -100_000, "2027-01-01", StillDue);
+	pay_home_by_rule(&mut book);
 	let mut file = book.bank_file(&[("2027-01-05", -104_000, "")]);
 	let offers = book.offers(&file);
 	file.choices = vec![choice(&offers[0])];
@@ -1548,6 +1552,79 @@ fn a_payment_in_a_file_with_its_loans_own_rows_takes_interest_after_them() {
 		let paid = paid_row(&book, -104_000);
 		assert_eq!(book.lines(&paid), split(8_750, 45_000, 50_250));
 	}
+}
+
+#[test]
+fn a_bank_row_for_the_whole_loan_payment_is_offered_whoever_it_names() {
+	for payee in ["First Lender", "Somebody else", ""] {
+		let mut book = home();
+		book.today = day("2027-01-02");
+		let mut file = book.bank_file(&[("2027-01-01", -204_000, payee)]);
+		let offers = book.offers(&file);
+		assert_eq!(offers.len(), 1, "{payee}");
+		assert_eq!((offers[0].date, offers[0].short), (day("2027-01-01"), None));
+		file.choices = vec![choice(&offers[0])];
+		book.bus.perform(&file).unwrap();
+		let paid = paid_row(&book, -204_000);
+		assert_eq!(book.lines(&paid), split(112_500, 45_000, 46_500));
+		assert_eq!(owed(&book, "home"), OWED - 46_500);
+		assert_eq!(book.left("home", "2027-01-31"), 0);
+	}
+}
+
+#[test]
+fn whole_loan_payments_in_one_file_each_pay_their_own_date() {
+	let due = ["2027-01-01", "2027-02-01", "2027-03-01"];
+	let mut rows = due.map(|date| (date, -204_000, "First Lender"));
+	let mut results = Vec::new();
+	for _ in 0..2 {
+		let mut book = home();
+		book.today = day("2027-03-03");
+		let mut file = book.bank_file(&rows);
+		let offers = book.offers(&file);
+		let found: Vec<_> = offers
+			.iter()
+			.map(|offer| (rows[offer.row].0, offer.date.to_string()))
+			.collect();
+		let expected: Vec<_> = rows
+			.iter()
+			.map(|(date, ..)| (*date, (*date).to_owned()))
+			.collect();
+		assert_eq!(found, expected);
+		file.choices = offers.iter().map(choice).collect();
+		book.bus.perform(&file).unwrap();
+		assert_eq!(book.left("home", "2027-03-31"), 0);
+		let mut splits: Vec<_> = book
+			.data()
+			.bill_payments
+			.values()
+			.map(|paid| (paid.date, book.lines(&paid.transaction)))
+			.collect();
+		splits.sort();
+		results.push((owed(&book, "home"), splits));
+		rows.reverse();
+	}
+	assert_eq!(results[0], results[1]);
+}
+
+#[test]
+fn a_row_the_loan_bills_rule_links_is_not_offered() {
+	let mut book = home();
+	book.today = day("2027-01-02");
+	pay_home_by_rule(&mut book);
+	let named = book.bank_file(&[("2027-01-01", -204_000, "First Lender")]);
+	assert_eq!(book.offers(&named).len(), 1, "it never reaches the loan");
+	let file = book.bank_file(&[("2027-01-01", -204_000, "")]);
+	assert_eq!(book.offers(&file), []);
+	book.bus.perform(&file).unwrap();
+	assert_eq!(book.left("home", "2027-01-31"), 0);
+	assert_eq!(owed(&book, "home"), OWED - 204_000);
+	book.run("2027-01-03");
+	assert_eq!(
+		owed(&book, "home"),
+		OWED - 204_000,
+		"nothing posts it again"
+	);
 }
 
 fn choice(offer: &veritas_session::bill_offers::BillOffer) -> veritas_session::import::Choice {

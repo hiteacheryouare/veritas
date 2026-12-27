@@ -924,18 +924,20 @@ impl Command for CsvImport {
 			})
 			.collect();
 		// What the person put toward a bill goes ahead of the rows its rule
-		// links, and after what the file says about the accounts it pays into.
+		// links, oldest first, and after what the file says about the accounts
+		// it pays into.
 		picked.sort_by_key(|(target, row, ..)| {
 			let pays_none = paying.iter().all(|(from, _)| from != target);
 			let other_side = |(from, received): &(&AccountId, Option<Money>)| {
 				from != target && *received == amount(row)
 			};
 			if toward.contains_key(&row.index) {
-				1
+				let staged = staged.transactions.get(row.index);
+				(1, staged.map(|row| row.date))
 			} else if pays_none || paying.iter().any(other_side) {
-				0
+				(0, None)
 			} else {
-				2
+				(2, None)
 			}
 		});
 		for (target, row, action, at) in picked {

@@ -2,7 +2,7 @@
 //! LN-5.8). The review offers and the person chooses: nothing is paid down
 //! without them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
 use veritas_domain::{
@@ -124,7 +124,8 @@ fn fillable(
 
 /// The rows of `review` that could pay a date some bill is waiting on: one
 /// equal to what is left of a date, or a smaller one with the bill's payee. A
-/// row that matches one already entered isn't new money.
+/// row that matches one already entered isn't new money, and one the bill's own
+/// rule links and pays whole needs no offer.
 pub(crate) fn offers(
 	data: &BudgetData,
 	staged: &StagedTransactions,
@@ -132,7 +133,7 @@ pub(crate) fn offers(
 	account: &AccountId,
 	today: CivilDate,
 ) -> Result<Vec<BillOffer>, CoreError> {
-	let rows: Vec<_> = review
+	let mut rows: Vec<_> = review
 		.rows
 		.iter()
 		.filter(|row| {
@@ -161,44 +162,25 @@ pub(crate) fn offers(
 	if waiting.is_empty() {
 		return Ok(Vec::new());
 	}
+	rows.sort_by_key(|(index, row)| (row.date, *index));
 	let book = RuleBook::new(data);
 	let mut with_payees: Option<BudgetData> = None;
+	let mut taken: BTreeSet<(&ScheduleId, CivilDate)> = BTreeSet::new();
 	let mut out = Vec::new();
 	for (index, row) in rows {
 		let amount = Money::from_minor(row.amount.minor().saturating_abs());
-		let could: Vec<&Waiting> = waiting
-			.iter()
-			.filter(|due| due.out == row.amount.is_negative() && row.date >= due.from)
-			.collect();
-		let mut offer = |due: &Waiting, short: Option<Money>| -> Result<(), CoreError> {
-			let Some(received) = fillable(data, due, row.amount, row.date, today)? else {
-				return Ok(());
-			};
-			out.push(BillOffer {
-				row: index,
-				bill: due.bill.clone(),
-				date: due.due.date,
-				left: due.left,
-				short: short.filter(|_| !received.clears),
-				rest: Rest::preselected(row.amount),
-			});
-			Ok(())
-		};
-		// A whole date with no record is the bill's own rule's to link.
-		if let Some(due) = could
-			.iter()
-			.find(|due| due.due.own.is_some() && due.left == amount)
-		{
-			offer(due, None)?;
-			continue;
-		}
-		let mut smaller = Vec::new();
-		for due in could.into_iter().filter(|due| amount < due.left) {
-			if due.due.own.is_some() || (amount < due.enough && row.date <= after(due.due.date)?) {
-				smaller.push(due);
+		let (mut whole, mut part) = (Vec::new(), Vec::new());
+		for due in &waiting {
+			if due.out != row.amount.is_negative() || row.date < due.from || amount > due.left {
+				continue;
+			}
+			if amount == due.left {
+				whole.push(due);
+			} else if due.due.own.is_some() || row.date <= after(due.due.date)? {
+				part.push(due);
 			}
 		}
-		if smaller.is_empty() {
+		if whole.is_empty() && part.is_empty() {
 			continue;
 		}
 		let writer = Writer {
@@ -206,22 +188,50 @@ pub(crate) fn offers(
 			now_ms: 0.0,
 		};
 		let work = with_payees.get_or_insert_with(|| data.clone());
-		let payee = writer.payee_after_rules(work, &book, account, row)?;
+		let ruled = writer.after_rules(work, &book, account, row)?;
+		let linked = ruled.as_ref().is_some_and(|row| row.schedule.is_some());
+		let moves =
+			|payee: Option<&PayeeId>| crate::transactions::transfer_account(data, payee).is_some();
+		let payee = ruled.and_then(|row| row.payee);
 		let name = payee
 			.as_ref()
 			.and_then(|id| work.payees.get(id))
 			.map(|payee| payee.name.trim().to_lowercase());
-		let lends = |due: &Waiting| {
-			due.lender.map(|lender| lender.trim().to_lowercase()) == name && name.is_some()
+		let named = |due: &Waiting| {
+			let lender = due.lender.map(|lender| lender.trim().to_lowercase());
+			(payee.is_some() && due.payee == payee) || (name.is_some() && lender == name)
 		};
-		if let Some(due) = smaller
-			.into_iter()
-			.find(|due| payee.is_some() && (due.payee == payee || lends(due)))
-		{
-			let short = due.left.checked_sub(amount)?;
-			offer(due, (amount < due.enough).then_some(short))?;
+		// A link that keeps the bank's payee moves nothing to the bill's account.
+		let links = |due: &Waiting| linked && (moves(payee.as_ref()) || !moves(due.payee.as_ref()));
+		let mut could = whole;
+		if could.is_empty() {
+			could = part;
+			could.retain(|due| named(due));
+		}
+		could.retain(|due| due.due.own.is_some() || amount < due.enough || !links(due));
+		could.sort_by_key(|due| {
+			let taken = taken.contains(&(&due.bill, due.due.date));
+			(!named(due), taken && amount == due.left, due.due.date)
+		});
+		for due in could {
+			let Some(received) = fillable(data, due, row.amount, row.date, today)? else {
+				continue;
+			};
+			let short = Some(due.left.checked_sub(amount)?)
+				.filter(|_| amount < due.enough && !received.clears);
+			taken.insert((&due.bill, due.due.date));
+			out.push(BillOffer {
+				row: index,
+				bill: due.bill.clone(),
+				date: due.due.date,
+				left: due.left,
+				short,
+				rest: Rest::preselected(row.amount),
+			});
+			break;
 		}
 	}
+	out.sort_by_key(|offer| offer.row);
 	Ok(out)
 }
 
