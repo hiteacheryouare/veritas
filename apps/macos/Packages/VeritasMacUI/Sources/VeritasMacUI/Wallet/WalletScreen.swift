@@ -242,7 +242,8 @@ struct WalletEmpty: View {
 				ForEach(Self.fan, id: \.design) { card in
 					CardFace(.design(id: card.design, colorway: 0), strip: .art)
 						.frame(width: Self.cardWidth)
-						.rotationEffect(.degrees(card.angle), anchor: UnitPoint(x: 0.5, y: 1.4))
+						.rotationEffect(.degrees(card.angle), anchor: UnitPoint(x: 0.5, y: 2.4))
+						.zIndex(card.angle == 0 ? 1 : 0)
 				}
 			}
 			.padding(.bottom, Spacing.s6)

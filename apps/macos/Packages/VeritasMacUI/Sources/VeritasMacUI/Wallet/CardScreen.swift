@@ -205,8 +205,8 @@ private struct CardHeader: View {
 						LabeledFigure(title: WalletWords.uncleared, value: amount(account?.uncleared))
 					}
 					if model.followsPurchases {
-						row(WalletWords.budgetFollows, WalletWords.on, id: "card.follows")
-							.frame(maxWidth: Self.rowsWidth)
+						LabeledFigure(title: WalletWords.budgetFollows, value: WalletWords.on)
+							.accessibilityIdentifier("card.follows")
 					}
 				}
 			}

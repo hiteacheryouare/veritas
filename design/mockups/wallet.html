@@ -61,7 +61,8 @@ body.embed .views { display: none; }
 
 .empty { display: grid; justify-items: center; gap: var(--space-3); padding: 40px 0 0; text-align: center; }
 .empty .fan { position: relative; width: 420px; height: 210px; }
-.empty .fan .face { position: absolute; width: 232px; left: 94px; top: 30px; transform-origin: 50% 140%; }
+.empty .fan .face { position: absolute; width: 232px; left: 94px; top: 30px; transform-origin: 50% 240%; }
+.empty .fan .face:nth-child(2) { z-index: 1; }
 .empty h2 { font-size: var(--text-title); font-weight: var(--weight-semibold); margin: 0; }
 .empty p { margin: 0; color: var(--color-text-secondary); max-width: 420px; line-height: var(--line-body); }
 

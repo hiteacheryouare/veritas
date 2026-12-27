@@ -257,6 +257,35 @@ struct RealCoreCardFormTests {
 		}
 	}
 
+	/// A put-away card's name can be used again, and a refund can bring the old card back (GC-7.5).
+	@Test func twoCardsWithOneNameAreToldApartWhereTheyAreListedAsPayees() async throws {
+		try await with { budget in
+			let old = try await addGift("Corner Coffee", "0", to: budget)
+			let wallet = WalletModel(workspace: budget.workspace)
+			let load = CardLoad(amount: 500, date: Self.today, source: .rewards(categoryId: nil), payee: nil, notes: nil)
+			try #require(await budget.workspace.perform(.wallet(command: .addMoney(cardId: old.id, rowId: UUID().uuidString.lowercased(), load: load), today: Self.today)))
+			try #require(await budget.workspace.perform(.wallet(command: .updateBalance(cardId: old.id, rowId: UUID().uuidString.lowercased(), says: 0, seen: 500, categoryId: nil), today: Self.today)))
+			try #require(await wallet.putAway(try card("Corner Coffee", in: budget)))
+			let new = try await addGift("Corner Coffee", "24.50", to: budget)
+			try #require(await wallet.bringBack(old))
+
+			let editor = TransactionEditorModel(workspace: budget.workspace, accountID: AllFeatures.checking)
+			await editor.load()
+			editor.typePayee("Corner")
+			let both = editor.suggestions.filter { [old.account?.id, new.account?.id].contains($0.transferAccountId) }
+			let format = budget.workspace.format
+			let expected = [old.account?.id: format.currency(0), new.account?.id: format.currency(2_450)]
+			#expect(both.count == 2)
+			let names = await budget.workspace.budgetNames()
+			for payee in both {
+				let balance = try #require(expected[payee.transferAccountId])
+				#expect(editor.balance(of: payee) == balance && names.payeeLabel(payee).hasSuffix(balance))
+			}
+			let other = try #require(names.payees.first { $0.transferAccountId != nil && $0.name != "Corner Coffee" })
+			#expect(editor.balance(of: other) == nil && names.payeeLabel(other) == PayeeText(other).label)
+		}
+	}
+
 	@Test func aTransitCardSwitchesBothWaysAndSaysWhatEachWrites() async throws {
 		try await with { budget in
 			let add = await form(budget, kind: .transit)

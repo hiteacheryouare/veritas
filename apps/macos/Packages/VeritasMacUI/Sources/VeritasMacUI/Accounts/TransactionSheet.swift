@@ -84,6 +84,11 @@ struct TransactionSheet: View {
 							HStack {
 								Text(payee.transferAccountId == nil ? payee.name : "Move money to or from \(payee.name)")
 								Spacer()
+								if let balance = model.balance(of: payee) {
+									Text(balance)
+										.font(.figures(.body))
+										.foregroundStyle(.textSecondary)
+								}
 								if payee.favorite { Image(systemName: "star.fill").foregroundStyle(.textTertiary).accessibilityLabel("Favorite") }
 							}
 							.padding(.horizontal, Spacing.s4)
