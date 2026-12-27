@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
 	Account, AccountKind, AccountMeta, BudgetData, Category, CategoryKind, CategoryMeta, CivilDate,
-	Goal, GoalNote, GoalStatus, ScheduleId, goal_note, tax_bucket_name,
+	Goal, GoalNote, GoalStatus, ScheduleId, goal_note, note_template_names, stored_template_names,
+	tax_bucket_name,
 };
 
 /// EXP-6.6: Actual shows a goal's target from the note's one readable `#goal`
@@ -181,22 +182,14 @@ pub fn schedule_names(data: &BudgetData) -> ScheduleNames {
 	names
 }
 
-/// Reads more lines as templates than Actual does, so a doubt leaves the name out.
 fn a_template_names(data: &BudgetData, name: &str) -> bool {
-	let in_notes = data.notes.values().flatten().any(|note| {
-		note.lines().any(|line| {
-			line.contains("#template")
-				&& line.to_lowercase().contains("schedule")
-				&& line.contains(name)
-		})
-	});
-	let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
-	in_notes
+	data.notes
+		.values()
+		.flatten()
+		.any(|note| note_template_names(note, name))
 		|| data
 			.category_templates
 			.values()
 			.filter_map(|templates| templates.goal_def.as_deref())
-			.any(|stored| {
-				stored.contains("schedule") && (stored.contains(name) || stored.contains(&escaped))
-			})
+			.any(|stored| stored_template_names(stored, name))
 }

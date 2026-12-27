@@ -78,6 +78,7 @@ Two smaller ones:
 | Goal target, when the `#goal` line was removed | Veritas. Keep the target and don't write the line back until the target changes | Removing a line isn't giving up a goal |
 | Tax bucket of a renamed tag | The tag's id decides. The bucket follows the new name | It's the same tag. EXP-6.3 |
 | Bank id already in Actual | Actual's | Never overwrite |
+| A paused bill that Actual says isn't completed | Actual. Clear `paused` | They restarted it there. A summary line says so |
 | Bill name, when `schedules.name` was edited in Actual after we filled it | Actual's becomes the display name | They renamed the bill |
 | Goal date, loan terms, kinds, tax buckets on envelopes, pictures, scenarios, report cards | `veritas_*` | Actual has no field that could disagree |
 | An edited or removed `Veritas:` note line (4.3) | The table keeps the fact. The line is theirs now | Reading a date back out of free text would be a guess |
@@ -150,7 +151,7 @@ How to read it. **In Actual**: can someone see it there? **Direct**: does it sur
 | What, and where | Actual's place | Export today | In Actual | Direct | After an edit | YNAB | OFX | CSV | Change |
 |---|---|---|---|---|---|---|---|---|---|
 | Groups and envelopes, order, hidden, merged ids: `category_groups`, `categories`, `category_mapping` | Same tables | `va/write.rs:749`, `:768`, `:1139` | Yes | Yes | Yes | Names in the plan file | No | Names, no order | CSV: add `sort_order` |
-| Kind: savings, debt paydown: `category_meta.kind` | None | `veritas_category_meta` (`va/write.rs:1190`) | No | Yes | Yes. Merged away in Actual: stays on the old envelope and the audit reports it | No | No | No, and the list says so | Note line. **Fred to confirm** the words |
+| Kind: savings, debt paydown: `category_meta.kind` | None | `veritas_category_meta` (`va/write.rs:1190`) | No | Yes | Yes. Merged away in Actual: stays on the old envelope and the audit reports it | No | No | No, and the list says so | Note line, in EXP-6.5's words |
 | Tax bucket: `category_meta.tax_bucket` | None | Same | No | Yes | Same | No | No | No | Note line. Name it in every list |
 | Archived: `category_meta.archived_on` | `categories.hidden` shows it's hidden | Both | As hidden | Yes | **Unhidden: wrong** | Hidden column | No | `archived_on` | **Fix.** 4.2 |
 | Closing an envelope (`ws/budget-r4`) | Budget moves, month note, hidden | Existing writes. No new table | Yes | Yes | As archived | As above | No | As above | None beyond the row above |
@@ -250,7 +251,7 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 > Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
 
-The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Report cards are named once one is stored and not removed. The first page's own five aren't stored until a card or a page is changed, and every budget has those.
+The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when Actual doesn't show an open goal's own amount (EXP-6.6): its envelope has no single `#goal` line with that amount and, with no such line at all, its latest long-term goal is another amount or none. Turn into Goal leaves it that way unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Report cards are named once one is stored and not removed. The first page's own five aren't stored until a card or a page is changed, and every budget has those.
 
 With the note lines switched on (4.3), what they say, such as goal dates, loan details and tax buckets, moves out of that sentence and into this one, which names only what gets a line. The switch is on by default, for this export only, and turning it off puts those details back in the sentence above. An automatic backup writes no note lines.
 
@@ -339,9 +340,9 @@ Write `display_name` to `schedules.name` in the export only when all of these ar
 
 1. The name in Actual is NULL.
 2. No other live schedule has that name, ignoring outer spaces. Actual refuses two (`lc/server/schedules/app.ts:295-311`).
-3. No envelope note has a `#template schedule` line with that name. Actual finds schedules by name there (`lc/server/budget/schedule-template.ts:51-73`), so a new match could start budgeting money (EXA-1).
+3. No envelope note has a `#template schedule` line with that name, and no stored template (`categories.goal_def`) names it. Actual finds schedules by name there (`lc/server/budget/schedule-template.ts:51-73`), so a new match could start budgeting money (EXA-1).
 
-Otherwise leave it and count it (6.1). On return, if the name is still what we wrote, clear it again. If it changed, it becomes the display name. `veritas_schedule_meta.exported_name` records it.
+Otherwise leave it and count it (6.1). On return, if the name is still what we wrote, clear it again, unless a template now uses it. If it changed, it becomes the display name. `veritas_schedule_meta.exported_name` records it.
 
 ### 7.4 JSON as a real way back
 
@@ -403,7 +404,7 @@ Other places a number could get out:
 | Reopened | Brought back |
 | Moved off budget, or deleted | The card is kept, not applied, and the audit reports it (WAL-8) |
 | A purchase added or changed | Counted as it is. Its set-aside isn't redone (GC-2.6) |
-| A row with a set-aside deleted | The budget stays as Actual shows it. The set-aside is dropped and reported, so a later edit can't undo it twice. **Fred to confirm** |
+| A row with a set-aside deleted | The budget stays as Actual shows it. The set-aside is dropped and reported, so a later edit can't undo it twice. EXP-6.4 |
 
 ## 9. Tests
 
@@ -467,7 +468,7 @@ Order: the rename fix from D, then A, C, D, B, E, F. A small first version of B,
 | 8 | Last four digits and name on a card: in the Actual and JSON files? | **Yes, in the table and named in the review.** Never in a note, CSV, YNAB or OFX |
 | 9 | Write your date format and first day of the week to Actual when it has none? | **Yes** |
 
-### Fred to confirm
+### Fred confirmed, as EXP-6
 
 | Question | Recommendation |
 |---|---|

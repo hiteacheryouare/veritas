@@ -21,6 +21,7 @@ mod new_budget;
 mod proposal;
 mod report_card;
 mod scenario;
+mod schedule_template;
 mod sha256;
 mod store;
 mod tax_bucket;
@@ -63,6 +64,7 @@ pub use proposal::{
 };
 pub use report_card::{ReportCard, ReportCardKind};
 pub use scenario::{Cadence, IncomeDelta, Scenario, ScenarioChange, ScenarioEvent};
+pub use schedule_template::{note_template_names, stored_template_names};
 pub use sha256::{sha256, sha256_hex};
 pub use store::{Store, StoreTransaction};
 pub use tax_bucket::{TAX_BUCKETS, tax_bucket_name};

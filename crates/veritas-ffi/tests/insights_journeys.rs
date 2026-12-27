@@ -685,6 +685,28 @@ fn actual_tables(dump: &Value) -> Value {
 	dump
 }
 
+/// EXP-6.3: mapping a tag that only notes used adds it to Actual's list, plain, and changes nothing else there.
+fn actual_tables_without_the_new_tag(after: &Value, before: &Value, tag: &str) -> Value {
+	let mut tables = actual_tables(after);
+	let rows = tables["tables"]["tags"]["rows"].as_array_mut().unwrap();
+	let old = before["tables"]["tags"]["rows"].as_array().unwrap();
+	let new: Vec<Value> = rows
+		.iter()
+		.filter(|row| !old.contains(row))
+		.cloned()
+		.collect();
+	let [row] = new.as_slice() else {
+		panic!("one new tag: {new:?}");
+	};
+	assert_eq!(
+		(&row["tag"], &row["tombstone"], &row["hidden"]),
+		(&Value::from(tag), &Value::from(0), &Value::from(0))
+	);
+	assert!(row["color"].is_null() && row["description"].is_null());
+	rows.retain(|row| old.contains(row));
+	tables
+}
+
 #[test]
 fn a_goal_icon_is_one_undo_step_and_never_reaches_actuals_tables() {
 	let (scratch, session) = fresh("goal-icon", "USD");
@@ -3343,9 +3365,9 @@ fn actual_reads_every_one_of_its_own_tables_the_same_after_a_batch() {
 	export(&session, &after_zip);
 	let after = node(&oracle, &["dump", &after_zip]);
 	assert_eq!(
-		actual_tables(&after),
+		actual_tables_without_the_new_tag(&after, &before, "rx"),
 		actual_tables(&before),
-		"Actual opens the file and every table and budget figure it owns is as it was"
+		"Actual opens the file and every table and budget figure it owns is as it was, but for the tag now listed"
 	);
 	assert_eq!(
 		veritas_rows(&after, "veritas_tax_tag", "tag"),
@@ -3547,7 +3569,7 @@ fn a_mixed_batch_takes_every_envelopes_and_tags_last_entry_and_actual_reads_it_u
 	export(&session, &zip);
 	let after = node(&oracle, &["dump", &zip]);
 	assert_eq!(
-		actual_tables(&after),
+		actual_tables_without_the_new_tag(&after, &before, "RX"),
 		actual_tables(&before),
 		"Actual opens the file and every table and budget figure it owns is as it was"
 	);

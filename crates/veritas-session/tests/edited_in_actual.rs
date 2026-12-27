@@ -587,6 +587,62 @@ fn a_veritas_line_changed_in_actual_is_left_to_the_person() {
 	}
 }
 
+/// The bill's name is ours to take back only while nothing in Actual uses it.
+#[test]
+fn a_bill_name_a_template_uses_stays_and_a_line_ending_isnt_an_edit() {
+	let root = TempDir::new("actual-named-by-template");
+	let mut session = household(&root);
+	set_up(&mut session);
+	let data = session.data().unwrap().clone();
+	let gym = data
+		.schedule_meta
+		.iter()
+		.find(|(_, meta)| meta.display_name.as_deref() == Some("Climbing gym"))
+		.unwrap()
+		.0
+		.clone();
+	let (vacation, groceries) = (envelope(&data, "Vacation"), envelope(&data, "Groceries"));
+	let zip = exported(&root, &mut session, "out.zip");
+	let line = note_in(&notes_in(&root, &zip), vacation.id.as_str())
+		.unwrap()
+		.lines()
+		.find(|line| line.starts_with("Veritas:"))
+		.unwrap()
+		.to_owned();
+	let Some(edited) = in_actual(
+		&root,
+		&zip,
+		json!([
+			{"op": "setNote", "id": vacation.id.as_str(), "note": format!("Beach\r\n\r\n{line}\r")},
+			{"op": "setNote", "id": groceries.id.as_str(), "note": "#template schedule Climbing gym"},
+		]),
+	) else {
+		return;
+	};
+	let mut back = imported(&root, &edited, "back");
+	for trip in ["second", "third"] {
+		let data = back.data().unwrap();
+		assert_eq!(
+			data.schedules[&gym].name.as_deref(),
+			Some("Climbing gym"),
+			"{trip}"
+		);
+		assert_eq!(
+			data.notes[vacation.id.as_str()].as_deref(),
+			Some("Beach"),
+			"{trip}"
+		);
+		assert!(
+			!back
+				.declined_note_lines()
+				.unwrap()
+				.contains(vacation.id.as_str())
+		);
+		let zip = exported(&root, &mut back, &format!("{trip}.zip"));
+		back = imported(&root, &zip, trip);
+	}
+}
+
 fn computed(zip: &Path) -> Option<Value> {
 	let dump: Value = serde_json::from_slice(&oracle(&["dump", zip.to_str().unwrap()])?).unwrap();
 	Some(dump["computed"].clone())

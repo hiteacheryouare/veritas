@@ -8,7 +8,7 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params};
 use veritas_domain::{
 	BudgetData, CoreError, GoalId, GoalNote, ImportSource, Money, ScheduleId, TagId, TransactionId,
-	goal_note,
+	goal_note, note_template_names, stored_template_names,
 };
 
 use crate::connection::storage;
@@ -65,14 +65,19 @@ fn composed(text: &str, line: &str) -> String {
 	}
 }
 
+/// Actual's note editor can end a line with `\r\n`.
+fn is_line(written: &str, line: &str) -> bool {
+	written.strip_suffix('\r').unwrap_or(written) == line
+}
+
 fn has_line(note: Option<&str>, line: &str) -> bool {
-	note.is_some_and(|text| text.split('\n').any(|written| written == line))
+	note.is_some_and(|text| text.split('\n').any(|written| is_line(written, line)))
 }
 
 /// `note` without the export's line: the text it was built from when nothing
 /// around it changed, else the text without that line and the blank one before it.
 fn without_line(note: &str, line: &str) -> String {
-	if note == line {
+	if is_line(note, line) {
 		return String::new();
 	}
 	if let Some(text) = note
@@ -82,10 +87,15 @@ fn without_line(note: &str, line: &str) -> String {
 		return text.to_owned();
 	}
 	let mut lines: Vec<&str> = note.split('\n').collect();
-	if let Some(at) = lines.iter().rposition(|written| *written == line) {
+	if let Some(at) = lines.iter().rposition(|written| is_line(written, line)) {
 		lines.remove(at);
 		if at > 0 && lines[at - 1].trim().is_empty() {
 			lines.remove(at - 1);
+		}
+		if at >= lines.len()
+			&& let Some(last) = lines.last_mut()
+		{
+			*last = last.strip_suffix('\r').unwrap_or(last);
 		}
 	}
 	lines.join("\n")
@@ -242,6 +252,10 @@ pub(crate) fn remove_additions(
 		}
 	}
 	for (id, exported) in &marks.schedule_names {
+		// A template written in Actual finds the bill by this name.
+		if template_names(conn, exported)? {
+			continue;
+		}
 		if let Some(schedule) = data.schedules.get_mut(id)
 			&& schedule.name.as_ref() == Some(exported)
 		{
@@ -269,6 +283,9 @@ pub(crate) fn remove_additions_from_file(conn: &mut Connection) -> Result<(), Co
 		.map_err(storage)?;
 	}
 	for (id, name) in names {
+		if template_names(&tx, &name)? {
+			continue;
+		}
 		tx.execute(
 			"UPDATE schedules SET name = NULL WHERE id = ?1 AND name = ?2",
 			[id.as_str(), &name],
@@ -276,6 +293,20 @@ pub(crate) fn remove_additions_from_file(conn: &mut Connection) -> Result<(), Co
 		.map_err(storage)?;
 	}
 	tx.commit().map_err(storage)
+}
+
+fn template_names(conn: &Connection, name: &str) -> Result<bool, CoreError> {
+	let texts = |sql| -> Result<Vec<String>, CoreError> {
+		conn.prepare(sql)
+			.and_then(|mut statement| statement.query_map([], |row| row.get(0))?.collect())
+			.map_err(storage)
+	};
+	Ok(texts("SELECT note FROM notes WHERE typeof(note) = 'text'")?
+		.iter()
+		.any(|note| note_template_names(note, name))
+		|| texts("SELECT goal_def FROM categories WHERE typeof(goal_def) = 'text'")?
+			.iter()
+			.any(|stored| stored_template_names(stored, name)))
 }
 
 /// Bank ids Actual has for rows no Veritas import brought in, so importing

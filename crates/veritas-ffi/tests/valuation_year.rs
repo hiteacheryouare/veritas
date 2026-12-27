@@ -28,6 +28,8 @@ use veritas_ffi::{
 };
 
 const TODAY: &str = "2098-12-31";
+/// Accounts made with a starting balance open before the year begins.
+const YEARS_EVE: &str = "2097-12-31";
 
 struct Unpark(Thread);
 
@@ -176,7 +178,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
-		TODAY.to_owned(),
+		YEARS_EVE.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()
@@ -504,7 +506,7 @@ fn the_forecast_holds_the_house_at_its_last_value() {
 #[test]
 fn an_overdue_house_is_counted_at_year_end_and_in_the_forecast_note() {
 	let Year { session, house, .. } = the_year("overdue");
-	let undone = session.undo().unwrap();
+	let undone = session.undo().unwrap().change;
 	assert!(!undone.entities.is_empty());
 	assert_eq!(
 		history(&session, &house).last().unwrap().0,

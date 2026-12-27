@@ -22,7 +22,7 @@ struct ActualEditsTests {
 		(.goalStaysClosed(goal: "Trip", kind: .savings), "Trip stays closed, because its envelope is now a savings envelope."),
 		(.goalStaysClosed(goal: "Trip", kind: .debtPrincipal), "Trip stays closed, because its envelope is now a debt paydown envelope."),
 		(.goalStaysClosed(goal: "Trip", kind: .income), "Trip stays closed, because its envelope is now an income envelope."),
-		(.goalLineUnreadable(goal: "Trip", target: 30_000), "We can't read the #goal line on Trip any more, so its target stays $300.00."),
+		(.goalLineUnreadable(goal: "Trip", target: 30_000), "We can't read the #goal line on Trip, so its target stays $300.00."),
 		(.severalGoalLines(goal: "Trip", target: 30_000), "Trip now has more than one #goal line, so its target stays $300.00."),
 		(.goalLineNotPositive(goal: "Trip", target: 30_000), "The #goal line on Trip has an amount of zero or less, so its target stays $300.00."),
 		(.envelopeUnarchived(envelope: "Gifts"), "Gifts is visible in Actual, so it's no longer archived."),

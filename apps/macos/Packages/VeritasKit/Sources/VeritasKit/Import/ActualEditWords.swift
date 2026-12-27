@@ -18,7 +18,7 @@ public enum ActualEditWords {
 		case .goalStaysClosed(let goal, let kind):
 			"\(goal) stays closed, because its envelope is now \(envelope(kind))."
 		case .goalLineUnreadable(let goal, let target):
-			"We can't read the #goal line on \(goal) any more, so its target stays \(format.currency(target))."
+			"We can't read the #goal line on \(goal), so its target stays \(format.currency(target))."
 		case .severalGoalLines(let goal, let target):
 			"\(goal) now has more than one #goal line, so its target stays \(format.currency(target))."
 		case .goalLineNotPositive(let goal, let target):
