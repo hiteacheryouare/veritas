@@ -6,8 +6,9 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use veritas_domain::{BudgetType, CardKind, Category, CategoryId, Row};
+use veritas_domain::{BudgetType, CardKind, Category, CategoryId, Row, SplitRole};
 use veritas_engine::Envelope;
+use veritas_session::transactions::Line;
 use veritas_session::wallet::CardRowChange;
 
 use crate::actual::{back_on, oracle};
@@ -134,6 +135,27 @@ fn line_filed_in(books: &Books, envelope: &str) -> String {
 		.unwrap()
 		.id
 		.to_string()
+}
+
+fn ids_of_lines(books: &Books, top: &str) -> Vec<String> {
+	let is_line =
+		|split: &SplitRole| matches!(split, SplitRole::Child { parent } if parent.as_str() == top);
+	books
+		.data()
+		.transactions
+		.values()
+		.filter(|row| is_line(&row.split) && !row.tombstone)
+		.map(|row| row.id.to_string())
+		.collect()
+}
+
+/// Checking pays 5,000 onto a card, and 200 for doing so.
+fn paid_with_a_fee(books: &mut Books) {
+	let load = Line {
+		payee: Some(books.to("a")),
+		..line(-5_000, None)
+	};
+	books.split(CHK, "m", DAY, vec![load, line(-200, Some("bank-fees"))]);
 }
 
 fn split_in_two(books: &mut Books) {
@@ -314,7 +336,7 @@ const CASES: &[Case] = &[
 		here: |books| {
 			let payee = books.to("a");
 			books.edit("m", |row| {
-				let load = veritas_session::transactions::Line {
+				let load = Line {
 					payee: Some(payee.clone()),
 					..line(-3_000, None)
 				};
@@ -339,7 +361,7 @@ const CASES: &[Case] = &[
 		here: |books| {
 			let payee = books.to("a");
 			books.edit("m", |row| {
-				let load = |amount| veritas_session::transactions::Line {
+				let load = |amount| Line {
 					payee: Some(payee.clone()),
 					..line(amount, None)
 				};
@@ -464,7 +486,7 @@ const CASES: &[Case] = &[
 		here: |books| {
 			let payee = books.to("bus");
 			books.edit("m", |row| {
-				let load = veritas_session::transactions::Line {
+				let load = Line {
 					payee: Some(payee.clone()),
 					..line(-3_000, None)
 				};
@@ -496,6 +518,81 @@ const CASES: &[Case] = &[
 		},
 		steps: &["fun > dining 3000"],
 		then: &[(GIFT, 10_000), ("dining", 20_000), ("fun", 0)],
+	},
+	Case {
+		what: "the split that paid for a load made one row again",
+		before: paid_with_a_fee,
+		in_actual: |books| {
+			let mut ops: Vec<Value> = ids_of_lines(books, "m")
+				.into_iter()
+				.map(|id| json!({"op": "deleteTransaction", "id": id}))
+				.collect();
+			let to_a = json!({"transferTo": books.acct("a").as_str()});
+			ops.extend(update("m", json!({"amount": -5_000, "payee": to_a})));
+			ops
+		},
+		here: |books| {
+			let payee = books.to("a");
+			books.edit("m", |row| {
+				row.splits.clear();
+				row.amount = cents(-5_000);
+				row.payee = Some(payee.clone());
+			});
+		},
+		steps: &[],
+		then: &[(GIFT, 19_000)],
+	},
+	Case {
+		what: "the lines of the split that paid for a load written again",
+		before: paid_with_a_fee,
+		in_actual: |books| {
+			update(
+				"m",
+				json!({"subtransactions": [
+					{"amount": -5_000, "payee": {"transferTo": books.acct("a").as_str()}},
+					{"amount": -200, "category": "bank-fees", "payee": null},
+				]}),
+			)
+		},
+		here: |_| {},
+		steps: &[],
+		then: &[(GIFT, 19_000)],
+	},
+	Case {
+		what: "a purchase that became a load of its card",
+		before: purchase,
+		in_actual: |books| {
+			let to_a = json!({"transferTo": books.acct("a").as_str()});
+			update("p", json!({"account": CHK, "payee": to_a}))
+		},
+		here: |books| {
+			let (from, payee) = (books.acct(CHK), books.to("a"));
+			books.edit("p", |row| {
+				row.account = from.clone();
+				row.payee = Some(payee.clone());
+				row.category = None;
+			});
+		},
+		steps: &["dining > gift-cards 4000", "to-budget > gift-cards 4000"],
+		then: &[(GIFT, 18_000), ("dining", 20_000)],
+	},
+	Case {
+		what: "a purchase that became a load of a card in another envelope",
+		before: purchase,
+		in_actual: |books| {
+			let to_gas = json!({"transferTo": books.acct("gas").as_str()});
+			update("p", json!({"account": CHK, "payee": to_gas}))
+		},
+		here: |books| {
+			let (from, payee) = (books.acct(CHK), books.to("gas"));
+			books.edit("p", |row| {
+				row.account = from.clone();
+				row.payee = Some(payee.clone());
+				row.category = None;
+			});
+		},
+		steps: &["dining > gift-cards 4000", "to-budget > fuel 4000"],
+		then: &[(GIFT, 14_000), ("fuel", 10_000), ("dining", 20_000)],
 	},
 	Case {
 		what: "a load moved to a card in another envelope",
@@ -699,4 +796,104 @@ fn a_budget_that_now_tracks_has_nothing_to_move() {
 	};
 	assert_eq!(returned.data().budget_type, BudgetType::Tracking);
 	assert_eq!(steps(&returned), [""; 0]);
+}
+
+/// The summary is advice, so a sum it can't work out never costs the import.
+#[test]
+fn an_amount_too_large_to_add_up_still_imports() {
+	let mut books = cards();
+	books.move_money("m", CHK, "a", DAY, 5_000);
+	let to_gas = json!({"transferTo": books.acct("gas").as_str()});
+	let huge = update(
+		"m",
+		json!({"amount": -2_251_799_813_600_000_i64, "payee": to_gas}),
+	);
+	if let Some(returned) = edited(&mut books, &huge) {
+		assert_eq!(returned.data().budget_cells, books.data().budget_cells);
+	}
+}
+
+/// It was a transfer once, and Actual's deleted other side still says so.
+#[test]
+fn a_purchase_that_was_a_transfer_long_ago_is_a_purchase() {
+	let mut books = cards();
+	books.move_money("p", "a", CHK, DAY, 4_000);
+	books.edit("p", |row| {
+		row.payee = None;
+		row.category = Some(cat("dining"));
+	});
+	change_card(&mut books, "a", GIFT, false);
+	let split = update("p", json!({"subtransactions": two_lines()}));
+	let Some(returned) = edited(&mut books, &split) else {
+		return;
+	};
+	split_in_two(&mut books);
+	assert_eq!(steps(&returned), ["dining > fun 3000"]);
+	assert_eq!(
+		books.moved(),
+		[
+			"dining > gift-cards 4000",
+			"gift-cards > dining 1000",
+			"gift-cards > fun 3000"
+		]
+	);
+}
+
+/// The reload is as it was, so what was budgeted by hand since stays put.
+#[test]
+fn a_reload_left_alone_in_its_split_gets_no_step() {
+	let mut books = cards();
+	books.stored(CardKind::Transit, "bus", 2_000, "2027-03-01", "transit");
+	let reload = Line {
+		payee: Some(books.to(CHK)),
+		..line(5_000, None)
+	};
+	books.split("bus", "s", DAY, vec![line(-1_000, Some("dining")), reload]);
+	let by_hand = books.budgeted(MARCH, "transit") + 3_000;
+	books.budget(MARCH, "transit", by_hand);
+	let gone = json!({"op": "deleteTransaction", "id": line_filed_in(&books, "dining")});
+	let mut ops = vec![gone];
+	ops.extend(update("s", json!({"amount": 5_000})));
+	let Some(mut returned) = edited(&mut books, &ops) else {
+		return;
+	};
+	assert_eq!(steps(&returned), ["dining > transit 1000"]);
+	follow(&mut returned);
+	books.edit("s", |row| {
+		row.splits.retain(|line| line.category.is_none());
+		row.amount = cents(5_000);
+	});
+	assert_eq!(
+		read_as(returned.data()).budget_cells,
+		read_as(books.data()).budget_cells
+	);
+	assert_eq!(returned.available(MARCH, "transit"), 10_000);
+}
+
+/// Two cards in one envelope, paid for together. All of it is still on them,
+/// and taking the deleted load back would leave the envelope short.
+#[test]
+fn a_load_another_card_took_over_gets_no_steps() {
+	let mut books = cards();
+	let load = |books: &Books, card: &str, amount| Line {
+		payee: Some(books.to(card)),
+		..line(amount, None)
+	};
+	let lines = vec![load(&books, "a", -5_000), load(&books, "b", -1_000)];
+	books.split(CHK, "m", DAY, lines);
+	let of = |amount: i64| {
+		let row = books
+			.data()
+			.transactions
+			.values()
+			.find(|row| row.account.as_str() == CHK && row.amount == cents(amount));
+		row.unwrap().id.to_string()
+	};
+	let mut ops = vec![json!({"op": "deleteTransaction", "id": of(-5_000)})];
+	ops.extend(update(&of(-1_000), json!({"amount": -6_000})));
+	let Some(returned) = edited(&mut books, &ops) else {
+		return;
+	};
+	assert_eq!(steps(&returned), [""; 0]);
+	check_card_envelopes(&returned, "one load took over the other");
 }

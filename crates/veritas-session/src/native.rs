@@ -130,8 +130,9 @@ impl Backend for WorkingCopy {
 					tx.commit()?;
 				}
 				write_metadata(&imported.working_copy, dir, None)?;
-				let card_rows =
-					card_row_edits(&imported.data, &imported.dropped_set_asides, today)?;
+				// Advice about a budget that is already written.
+				let card_rows = card_row_edits(&imported.data, &imported.dropped_set_asides, today)
+					.unwrap_or_default();
 				Ok(FromActual { edits, card_rows })
 			}
 			DocumentImport::Refused(report) => Err(CoreError::AuditFailed {

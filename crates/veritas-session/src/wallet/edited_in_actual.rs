@@ -38,12 +38,6 @@ pub enum CardRowChange {
 	MovedTo(AccountId),
 }
 
-/// Rows entered together, with the set-asides Actual's edit dropped.
-struct Entry {
-	account: AccountId,
-	rows: BTreeSet<TransactionId>,
-}
-
 /// `dropped` are the records already taken out of `data`.
 pub(crate) fn card_row_edits(
 	data: &BudgetData,
@@ -53,25 +47,14 @@ pub(crate) fn card_row_edits(
 	if dropped.is_empty() || data.budget_type != BudgetType::Envelope {
 		return Ok(Vec::new());
 	}
+	let file = File::new(data);
 	let mut before = data.clone();
-	let mut work = Work {
-		data,
-		before: &mut before,
-		entries: BTreeMap::new(),
-	};
-	let mut together: BTreeMap<TransactionId, Vec<&CardMove>> = BTreeMap::new();
-	for record in dropped {
-		together
-			.entry(top_of(data, &record.transaction))
-			.or_default()
-			.push(record);
-	}
-	for (top, records) in together {
-		work.put_back(top, &records);
-	}
-	let entries = work.entries;
+	let entries: Vec<Entry> = entries(&file, dropped)
+		.into_iter()
+		.filter_map(|entry| entry.put_back(&file, &mut before))
+		.collect();
 	let rows: Vec<Row> = entries
-		.values()
+		.iter()
 		.flat_map(|entry| &entry.rows)
 		.filter_map(|id| data.transactions.get(id))
 		.map(|row| Row::Transaction(row.clone()))
@@ -79,21 +62,21 @@ pub(crate) fn card_row_edits(
 	let sheet = EnvelopeSheet::compute(&before, today)?;
 	let (_, effects) = card_effects(&before, &sheet, &rows, Origin::Schedule, today)?;
 
-	let mut steps: BTreeMap<&TransactionId, Vec<&SetAside>> = BTreeMap::new();
-	for step in &effects.set_asides {
-		let Some((top, _)) = entries
+	let is_known = |step: &SetAside| {
+		entries
 			.iter()
-			.find(|(_, entry)| entry.rows.contains(&step.transaction))
-		else {
-			return Ok(Vec::new());
-		};
-		steps.entry(top).or_default().push(step);
+			.any(|entry| entry.rows.contains(&step.transaction))
+	};
+	if !effects.set_asides.iter().all(is_known) {
+		return Ok(Vec::new());
 	}
 	let mut edits = Vec::new();
-	for (top, steps) in steps {
-		let Some(entry) = entries.get(top) else {
-			continue;
-		};
+	for entry in &entries {
+		let steps: Vec<&SetAside> = effects
+			.set_asides
+			.iter()
+			.filter(|step| entry.rows.contains(&step.transaction))
+			.collect();
 		let change = change(data, &before, entry);
 		let moves = net(&steps)?;
 		edits.extend(moves.iter().enumerate().map(|(index, to_move)| {
@@ -111,184 +94,290 @@ pub(crate) fn card_row_edits(
 	Ok(edits)
 }
 
-struct Work<'a> {
+/// The rows as Actual left them.
+struct File<'a> {
 	data: &'a BudgetData,
-	/// `data` with each entry as it was before Actual changed it.
-	before: &'a mut BudgetData,
-	/// By the top row.
-	entries: BTreeMap<TransactionId, Entry>,
-}
-
-impl<'a> Work<'a> {
-	fn put_back(&mut self, top: TransactionId, records: &[&CardMove]) {
-		let Some(first) = records.first() else {
-			return;
-		};
-		let was_split = records.iter().any(|record| record.transaction != top);
-		if was_split && !self.lines_are_known(&top, records) {
-			return;
-		}
-		let mut entry = Entry {
-			account: first.account.clone(),
-			rows: BTreeSet::from([top.clone()]),
-		};
-		for line in lines_of(self.data, &top) {
-			entry.rows.insert(line.id.clone());
-			self.forget_if_new(&line.id);
-			if let Some(leg) = &line.transfer {
-				entry.rows.insert(leg.clone());
-				self.forget_if_new(leg);
-			}
-		}
-		if was_split && let Some(row) = self.data.transactions.get(&top) {
-			let parent = Transaction {
-				account: first.account.clone(),
-				category: None,
-				transfer: None,
-				split: SplitRole::Parent,
-				tombstone: false,
-				..row.clone()
-			};
-			self.before.transactions.insert(top.clone(), parent);
-		}
-		for record in records {
-			self.put_back_line(record, &mut entry);
-		}
-		self.entries.insert(top, entry);
-	}
-
-	/// Whether every line still in a split is one of the dropped ones, or has
-	/// a record that matches it. Otherwise another line took over this one's
-	/// amount, and nothing says how much of it is new.
-	fn lines_are_known(&self, top: &TransactionId, records: &[&CardMove]) -> bool {
-		lines_of(self.data, top)
-			.filter(|line| alive(self.data, line))
-			.filter(|line| records.iter().all(|record| record.transaction != line.id))
-			.all(|line| {
-				self.data
-					.card_moves
-					.get(&line.id)
-					.is_some_and(|record| matches(self.data, record, line))
-			})
-	}
-
-	fn forget_if_new(&mut self, id: &TransactionId) {
-		if !self.data.card_moves.contains_key(id) {
-			self.before.transactions.remove(id);
-		}
-	}
-
-	fn put_back_line(&mut self, record: &CardMove, entry: &mut Entry) {
-		let id = &record.transaction;
-		let Some(now) = self.data.transactions.get(id) else {
-			return;
-		};
-		entry.rows.insert(id.clone());
-		let leg = self.leg_of(record, now);
-		let mut was = Transaction {
-			account: record.account.clone(),
-			category: record.other.clone(),
-			transfer: None,
-			tombstone: false,
-			// Income, when it came from To Budget and isn't a transfer.
-			starting_balance: record.other.is_none(),
-			split: match &now.split {
-				SplitRole::Child { parent } => SplitRole::Child {
-					parent: parent.clone(),
-				},
-				_ => SplitRole::None,
-			},
-			..now.clone()
-		};
-		if let Some(leg) = leg {
-			was.category = None;
-			was.starting_balance = false;
-			was.transfer = Some(leg.id.clone());
-			// Actual leaves the amount of the side it deleted alone.
-			if !now.tombstone
-				&& leg.tombstone
-				&& let Ok(amount) = leg.amount.checked_neg()
-			{
-				was.amount = amount;
-			}
-			self.put_back_leg(&was, leg, record, entry);
-		}
-		self.before.card_moves.insert(id.clone(), record.clone());
-		self.before.transactions.insert(id.clone(), was);
-	}
-
-	fn put_back_leg(
-		&mut self,
-		line: &Transaction,
-		leg: &Transaction,
-		record: &CardMove,
-		entry: &mut Entry,
-	) {
-		entry.rows.insert(leg.id.clone());
-		let written_since = lines_of(self.data, &leg.id)
-			.flat_map(|child| [Some(child.id.clone()), child.transfer.clone()])
-			.chain([leg.transfer.clone()])
-			.flatten()
-			.filter(|id| *id != line.id)
-			.collect::<Vec<_>>();
-		for id in written_since {
-			self.forget_if_new(&id);
-			entry.rows.insert(id);
-		}
-		let was = Transaction {
-			account: record
-				.other_account
-				.clone()
-				.unwrap_or_else(|| leg.account.clone()),
-			amount: line.amount.checked_neg().unwrap_or(leg.amount),
-			category: None,
-			transfer: Some(line.id.clone()),
-			tombstone: false,
-			split: match &leg.split {
-				SplitRole::Child { parent } => SplitRole::Child {
-					parent: parent.clone(),
-				},
-				_ => SplitRole::None,
-			},
-			..leg.clone()
-		};
-		self.before.transactions.insert(leg.id.clone(), was);
-	}
-
-	/// The other side of the transfer `row` was. Splitting a side in Actual
-	/// deletes the other and clears the split one's link, so the deleted side
-	/// is the one that still says so
+	/// The lines of each split, deleted ones too.
+	lines: BTreeMap<&'a TransactionId, Vec<&'a Transaction>>,
+	/// Deleted rows by the row they were the other side of. Splitting one side
+	/// of a transfer deletes the other and clears only the split one's link
 	/// (`loot-core/src/server/transactions/transfer.ts`, `removeTransfer`).
-	fn leg_of(&self, record: &CardMove, row: &Transaction) -> Option<&'a Transaction> {
-		row.transfer
-			.as_ref()
-			.and_then(|leg| self.data.transactions.get(leg))
-			.or_else(|| {
-				self.data
-					.transactions
-					.values()
-					.find(|leg| leg.tombstone && leg.transfer.as_ref() == Some(&record.transaction))
-			})
+	deleted_sides: BTreeMap<&'a TransactionId, &'a Transaction>,
+}
+
+impl<'a> File<'a> {
+	fn new(data: &'a BudgetData) -> Self {
+		let mut lines: BTreeMap<_, Vec<_>> = BTreeMap::new();
+		let mut deleted_sides = BTreeMap::new();
+		for row in data.transactions.values() {
+			if let SplitRole::Child { parent } = &row.split {
+				lines.entry(parent).or_default().push(row);
+			}
+			if row.tombstone
+				&& let Some(leg) = &row.transfer
+			{
+				deleted_sides.insert(leg, row);
+			}
+		}
+		File {
+			data,
+			lines,
+			deleted_sides,
+		}
+	}
+
+	fn row(&self, id: &TransactionId) -> Option<&'a Transaction> {
+		self.data.transactions.get(id)
+	}
+
+	fn leg(&self, row: &Transaction) -> Option<&'a Transaction> {
+		self.row(row.transfer.as_ref()?)
+	}
+
+	fn is_on_card(&self, row: &Transaction) -> bool {
+		alive(self.data, row) && self.data.stored_value_card(&row.account).is_some()
+	}
+
+	/// What `row` was when it got `record`, or `None` when the file fits more
+	/// than one answer.
+	fn was(&self, record: &'a CardMove, row: &'a Transaction) -> Option<Line<'a>> {
+		let line = |leg| Some(Line { record, row, leg });
+		let between_cards = record.other_account.is_some();
+		let filed = record.other.is_some() && !between_cards;
+		let spent = record.amount < Money::ZERO
+			|| (record.amount == Money::ZERO && row.amount < Money::ZERO);
+		if filed && spent {
+			return line(None);
+		}
+		let leg = self
+			.leg(row)
+			.or_else(|| self.deleted_sides.get(&row.id).copied());
+		match leg {
+			None if between_cards => None,
+			None => line(None),
+			// The transfer could be Actual's doing, and the record a refund's
+			// or a gift's.
+			Some(leg) if !between_cards && !row.tombstone && (filed || self.is_on_card(leg)) => {
+				None
+			}
+			leg => line(leg),
+		}
 	}
 }
 
-fn top_of(data: &BudgetData, id: &TransactionId) -> TransactionId {
-	match data.transactions.get(id).map(|row| &row.split) {
-		Some(SplitRole::Child { parent }) => parent.clone(),
-		_ => id.clone(),
+/// A row on a card as its record has it.
+struct Line<'a> {
+	record: &'a CardMove,
+	row: &'a Transaction,
+	/// The other side, when it was a transfer.
+	leg: Option<&'a Transaction>,
+}
+
+impl<'a> Line<'a> {
+	fn sides(&self) -> impl Iterator<Item = &'a Transaction> {
+		[Some(self.row), self.leg].into_iter().flatten()
 	}
 }
 
-fn lines_of<'a>(
-	data: &'a BudgetData,
-	top: &'a TransactionId,
-) -> impl Iterator<Item = &'a Transaction> {
-	data.transactions
-		.values()
-		.filter(move |row| matches!(&row.split, SplitRole::Child { parent } if parent == top))
+/// Everything entered together with a dropped record's row: its split, and
+/// the entry on the other side of its transfer.
+struct Together<'a> {
+	tops: BTreeSet<&'a TransactionId>,
+	/// `None` when one of them can't be told.
+	lines: Option<Vec<Line<'a>>>,
 }
 
-fn matches(data: &BudgetData, record: &CardMove, line: &Transaction) -> bool {
+fn entries<'a>(file: &File<'a>, dropped: &'a [CardMove]) -> Vec<Together<'a>> {
+	let mut entries: Vec<Together> = Vec::new();
+	for record in dropped {
+		let Some(row) = file.row(&record.transaction) else {
+			continue;
+		};
+		let line = file.was(record, row);
+		let mut entry = Together {
+			tops: match &line {
+				Some(line) => line.sides().map(top_of).collect(),
+				None => [Some(row), file.leg(row)]
+					.into_iter()
+					.flatten()
+					.map(top_of)
+					.collect(),
+			},
+			lines: line.map(|line| vec![line]),
+		};
+		let (same, others) = entries
+			.into_iter()
+			.partition::<Vec<_>, _>(|other| !other.tops.is_disjoint(&entry.tops));
+		entries = others;
+		for other in same {
+			entry.tops.extend(other.tops);
+			entry.lines = entry.lines.zip(other.lines).map(|(mut all, more)| {
+				all.extend(more);
+				all
+			});
+		}
+		entries.push(entry);
+	}
+	entries
+}
+
+/// An entry whose rows are back in `before` as they were.
+struct Entry {
+	/// The card its first row was on.
+	account: AccountId,
+	rows: BTreeSet<TransactionId>,
+}
+
+impl<'a> Together<'a> {
+	/// `None`, with `before` as it was, when the file can't tell what the
+	/// entry was.
+	fn put_back(self, file: &File<'a>, before: &mut BudgetData) -> Option<Entry> {
+		let lines = self.lines?;
+		let ours: BTreeSet<&TransactionId> = lines
+			.iter()
+			.flat_map(Line::sides)
+			.map(|row| &row.id)
+			.collect();
+		let mut entry = Entry {
+			account: lines.first()?.record.account.clone(),
+			rows: BTreeSet::new(),
+		};
+		let mut new = BTreeSet::new();
+		let mut splits = Vec::new();
+		for top in &self.tops {
+			let card_side = lines.iter().find(|line| top_of(line.row) == *top);
+			let was_split = lines
+				.iter()
+				.flat_map(Line::sides)
+				.any(|row| row.id != **top && top_of(row) == *top);
+			let top = file.row(top)?;
+			if was_split {
+				splits.push(Transaction {
+					account: card_side
+						.map_or(&top.account, |line| &line.record.account)
+						.clone(),
+					category: None,
+					transfer: None,
+					split: SplitRole::Parent,
+					tombstone: false,
+					..top.clone()
+				});
+			}
+			for row in [top]
+				.into_iter()
+				.chain(file.lines.get(&top.id).into_iter().flatten().copied())
+			{
+				entry.rows.insert(row.id.clone());
+				let leg = file.leg(row);
+				if !ours.contains(&row.id)
+					&& let Some((kept, record)) = [Some(row), leg]
+						.into_iter()
+						.flatten()
+						.find_map(|row| Some((row, file.data.card_moves.get(&row.id)?)))
+				{
+					if alive(file.data, kept) && !accounts_for(file.data, record, kept) {
+						return None;
+					}
+					continue;
+				}
+				let may_be_older = was_split && row.id != top.id && !ours.contains(&row.id);
+				if may_be_older
+					&& [Some(row), leg].into_iter().flatten().any(|row| {
+						file.is_on_card(row)
+							&& (card_side.is_some()
+								|| lines.iter().all(|line| line.record.account != row.account))
+					}) {
+					return None;
+				}
+				new.insert(row.id.clone());
+				if let Some(leg) = leg {
+					entry.rows.insert(leg.id.clone());
+					if !file.data.card_moves.contains_key(&leg.id) {
+						new.insert(leg.id.clone());
+					}
+				}
+			}
+		}
+		for id in &new {
+			before.transactions.remove(id);
+		}
+		for split in splits {
+			before.transactions.insert(split.id.clone(), split);
+		}
+		for line in &lines {
+			entry.rows.extend(line.sides().map(|row| row.id.clone()));
+			for row in line.as_it_was() {
+				before.transactions.insert(row.id.clone(), row);
+			}
+			before
+				.card_moves
+				.insert(line.row.id.clone(), line.record.clone());
+		}
+		Some(entry)
+	}
+}
+
+impl Line<'_> {
+	fn as_it_was(&self) -> Vec<Transaction> {
+		let Line { record, row, leg } = self;
+		let own = |row: &Transaction| Transaction {
+			tombstone: false,
+			split: match &row.split {
+				line @ SplitRole::Child { .. } => line.clone(),
+				_ => SplitRole::None,
+			},
+			..row.clone()
+		};
+		let Some(leg) = leg else {
+			return vec![Transaction {
+				account: record.account.clone(),
+				category: record.other.clone(),
+				transfer: None,
+				// Income, when its budget came from To Budget.
+				starting_balance: record.other.is_none(),
+				..own(row)
+			}];
+		};
+		// Actual leaves the amount of the side it deletes alone.
+		let amount = if leg.tombstone && !row.tombstone {
+			leg.amount.checked_neg().unwrap_or(row.amount)
+		} else {
+			row.amount
+		};
+		vec![
+			Transaction {
+				account: record.account.clone(),
+				amount,
+				category: None,
+				transfer: Some(leg.id.clone()),
+				starting_balance: false,
+				..own(row)
+			},
+			Transaction {
+				account: record
+					.other_account
+					.clone()
+					.unwrap_or_else(|| leg.account.clone()),
+				amount: amount.checked_neg().unwrap_or(leg.amount),
+				category: None,
+				transfer: Some(row.id.clone()),
+				..own(leg)
+			},
+		]
+	}
+}
+
+fn top_of(row: &Transaction) -> &TransactionId {
+	match &row.split {
+		SplitRole::Child { parent } => parent,
+		_ => &row.id,
+	}
+}
+
+/// Whether a line that kept its record is as that record has it. Otherwise it
+/// may have taken over the amount of one that is gone, and nothing says how
+/// much of it is new.
+fn accounts_for(data: &BudgetData, record: &CardMove, line: &Transaction) -> bool {
 	let moved = record
 		.amount
 		.checked_abs()
@@ -297,7 +386,7 @@ fn matches(data: &BudgetData, record: &CardMove, line: &Transaction) -> bool {
 	let filed = line.category.as_ref().and_then(|id| live(data, id));
 	line.account == record.account
 		&& moved.ok() == line.amount.checked_abs().ok()
-		&& (other.is_none() || other == filed)
+		&& (other.is_none() || line.transfer.is_some() || other == filed)
 }
 
 fn change(data: &BudgetData, before: &BudgetData, entry: &Entry) -> CardRowChange {
