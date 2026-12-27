@@ -147,7 +147,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 
 ```
 │ [tile]  January's interest                    about 36.64  Skip  Edit…  Add  ⋯ │ body medium · heading figure · ghost
-│         4.40% APY on each day's balance, Jan 1 to 31                    │ caption, text-secondary
+│         4.40% APY, Jan 1 to 31                                          │ caption, text-secondary
 ```
 
 - Used in Needs you on the account and on Accounts, in the reconcile strip, and at the top of the close and move dialogs. The tile shows only on Accounts, where the title is the account's name.
@@ -155,6 +155,36 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 - `isNext` is true for an account's oldest month only. A later month has its amount and no buttons.
 - A question that isn't about adding has two answers of its own and no Edit… ("Keep 36.64", "Use 34.95"). Every button stays `ghost`; none is ever `primary` or `danger`.
 - Every string and figure comes from the core or the words file. VoiceOver and keyboard: `layouts.md` §23.
+
+## Paying and splitting
+
+### `BillPayPopover`
+
+Mark Paid…, Mark Received… and the interest row's Edit…. A `veritasPopover`, `size-popover` wide, anchored to the button: the date, then the amount, focused and selected. Return confirms.
+
+- **The third field** is a full-width `.segmentedChoice()` under the amount, labeled with what's left over. It exists only while the amount is short of a bill's or paycheck's date, and opens with `settle`. Interest never shows it.
+- One caption at most, under the amount.
+- A divided bill, by lines or by a loan, uses the medium takeover instead (`layouts.md` §13), since it has more than three fields.
+- It opens below its button (`arrowEdge: .bottom`), and the system moves it when there isn't room. The mockup flips it above to stay inside its window, which a real popover doesn't have to.
+
+### `SplitLineRow`
+
+One line of a split, in the transaction sheet and the bill editor.
+
+```
+│ [ Phone                        ⌃ ]              [    60.00 ]  ⋯ │
+│ [ → Grad loan  ⌃ ] [ Loan principal ⌃ ]  the rest     300.00  ⋯ │
+```
+
+- The first pop-up lists envelopes, then accounts. Choosing an account outside the budget adds the envelope pop-up beside it, and the two share the width.
+- The amount column is 156 wide. "the rest" and its figure take the field's place on the one line that is the remainder, with the digits lined up with the fields above.
+- ⋯ has Make This the Rest and Remove Line. In the transaction sheet it has only Remove Line, because those amounts are all known.
+- An amount is in the parent's direction. A typed minus reverses the line.
+- VoiceOver: one group, "Grad loan, Loan principal, the rest, 300 dollars", with the ⋯ items as actions.
+
+### `TransferPurposeSection`
+
+The question Move money, the transaction sheet and Mark as Move Money ask when one side of a transfer is outside the budget: a `heading`, three radio rows, and a card with Envelope. `direction` picks the question, what a loan or debt means, and which envelopes are listed. `layouts.md` §24 has the rules for money in.
 
 ## Icon tile and picker
 
