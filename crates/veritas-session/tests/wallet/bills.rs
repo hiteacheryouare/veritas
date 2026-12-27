@@ -343,6 +343,49 @@ fn a_loan_payment_from_a_card_never_budgets_its_principal_twice() {
 }
 
 #[test]
+fn what_a_card_gives_an_ordinary_line_is_not_taken_off_the_principal() {
+	let mut books = with_card(CardKind::Gift, GIFT);
+	with_loan(&mut books);
+	books.move_budget(MARCH, 4_000, GIFT, "groceries");
+	let account = books.acct("g");
+	let bill = club(&account, 2_000, repeating("2027-03-10", Frequency::Monthly));
+	let to_loan = BillLine {
+		payee: Some(books.to("loan")),
+		..line(None, "taxes")
+	};
+	books.bill(
+		"loan",
+		"2027-03-01",
+		bill,
+		&[line(Some(500), "taxes"), to_loan],
+	);
+	let id = ScheduleId::new("loan");
+	let mut request = books.request("loan", 2_000, "2027-03-10", ThatsAll);
+	let preview = bills::preview_pay(books.data(), &id, &request, day(TODAY)).unwrap();
+	let mut lines = preview.lines;
+	for line in lines.iter_mut().filter(|line| line.part.is_some()) {
+		line.category = Some(CategoryId::new("bank-fees"));
+	}
+	request.lines = Some(lines);
+	let offer = &bills::preview_pay(books.data(), &id, &request, day(TODAY))
+		.unwrap()
+		.funding[0];
+	assert_eq!((offer.asked, offer.budgeted), (cents(1_000), cents(1_000)));
+	let before = books.data().clone();
+	books.write(move |data| bills::pay_bill(data, &id, &request, true, day(TODAY), 1_000.0));
+	assert_eq!(
+		books.moved(),
+		[
+			"gift-cards > taxes 500",
+			"gift-cards > bank-fees 300",
+			"gift-cards > taxes 200",
+		]
+	);
+	assert_eq!(books.available(MARCH, "taxes"), 0);
+	books.check_undo(&before);
+}
+
+#[test]
 fn a_card_that_follows_nothing_leaves_a_part_to_its_envelope() {
 	let mut books = household(TODAY);
 	let load = veritas_session::wallet::Load::already_had(cents(5_000), day("2027-03-01"));

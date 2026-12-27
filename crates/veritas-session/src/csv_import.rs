@@ -894,7 +894,6 @@ impl Command for CsvImport {
 		let mut work = prepared.work.clone();
 		let mut rows = prepared.created.clone();
 		let created_len = rows.len();
-		let mut added = 0usize;
 		let toward = bill_offers::chosen(&prepared.offers, &self.choices)?;
 		let present: Vec<(usize, &AccountId)> = prepared
 			.targets
@@ -902,48 +901,55 @@ impl Command for CsvImport {
 			.enumerate()
 			.filter_map(|(at, target)| target.as_ref().map(|target| (at, target)))
 			.collect();
+		let mut picked = Vec::new();
+		let mut added = 0usize;
 		for ((_, target), (reviewed, row_actions)) in
 			present.iter().zip(reviews.iter().zip(&actions))
 		{
 			for (row, action) in reviewed.rows.iter().zip(row_actions) {
-				let staged_row = staged
-					.transactions
-					.get(row.index)
-					.ok_or_else(|| invalid(CHANGED))?;
-				let source = ImportSource {
-					provider: provider.as_str().to_owned(),
-					account: (*target).clone(),
-					external_id: staged_row.external_id.clone(),
-					fingerprint: Some(row.fingerprint.clone()),
-					batch: self.batch.clone(),
-				};
-				match (action, &row.status) {
-					(RowAction::Add, _) => {
-						let category = staged_row
-							.csv
-							.as_ref()
-							.and_then(|meta| meta.source_category.as_ref())
-							.and_then(|text| prepared.category_of.get(text))
-							.filter(|_| !work.accounts.get(*target).is_some_and(|a| a.off_budget))
-							.cloned();
-						writer.add(
-							&mut work,
-							&book,
-							target,
-							category,
-							staged_row,
-							source,
-							added,
-							toward.get(&row.index).map(|chosen| (*chosen, self.today)),
-							&mut rows,
-						)?;
-						added += 1;
-					}
-					(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
-						writer.attach(&mut work, existing, staged_row, source, &mut rows)?;
-					}
-					_ => {}
+				picked.push((*target, row, action, added));
+				added += usize::from(*action == RowAction::Add);
+			}
+		}
+		// A payment's other side can be anywhere in the file.
+		picked.sort_by_key(|(_, row, ..)| toward.contains_key(&row.index));
+		for (target, row, action, at) in picked {
+			let staged_row = staged
+				.transactions
+				.get(row.index)
+				.ok_or_else(|| invalid(CHANGED))?;
+			let source = ImportSource {
+				provider: provider.as_str().to_owned(),
+				account: target.clone(),
+				external_id: staged_row.external_id.clone(),
+				fingerprint: Some(row.fingerprint.clone()),
+				batch: self.batch.clone(),
+			};
+			match (action, &row.status) {
+				(RowAction::Add, _) => {
+					let category = staged_row
+						.csv
+						.as_ref()
+						.and_then(|meta| meta.source_category.as_ref())
+						.and_then(|text| prepared.category_of.get(text))
+						.filter(|_| !work.accounts.get(target).is_some_and(|a| a.off_budget))
+						.cloned();
+					writer.add(
+						&mut work,
+						&book,
+						target,
+						category,
+						staged_row,
+						source,
+						at,
+						toward.get(&row.index).map(|chosen| (*chosen, self.today)),
+						&mut rows,
+					)?;
 				}
+				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
+					writer.attach(&mut work, existing, staged_row, source, &mut rows)?;
+				}
+				_ => {}
 			}
 		}
 		if let Some((on, value)) = self.value {

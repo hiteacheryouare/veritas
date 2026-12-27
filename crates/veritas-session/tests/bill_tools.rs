@@ -13,13 +13,15 @@
 mod book;
 mod support;
 
-use book::{Book, about, bill, cents, day, exact, monthly, weekly};
-use veritas_domain::{Row, ScheduleId, Transaction};
+use book::{Book, about, bill, cents, day, exact, line, monthly, weekly};
+use veritas_domain::{AccountId, CategoryId, Row, ScheduleId, Transaction};
 use veritas_forecast::{Certainty, Forecaster};
 use veritas_providers::RowAction;
+use veritas_providers::csv_import::{DateFormat, Delimiter, Mapping, Role};
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{BillAmount, BillDate, Frequency, PayRequest, Repeat, RepeatEnd, Rest};
 use veritas_session::bill_offers::{BillOffer, TowardBill};
+use veritas_session::csv_import::{AccountChoice, CsvImport, Spec, prepare};
 use veritas_session::import::Choice;
 
 fn dates(waiting: &[(&str, i64)]) -> Vec<(String, i64)> {
@@ -961,6 +963,84 @@ fn savings_own_file_and_checkings_make_one_move() {
 	let far = &rows[ours.transfer.as_ref().unwrap()];
 	assert_eq!(far.transfer.as_ref(), Some(&ours.id));
 	assert_eq!(far.imported_payee.as_deref(), Some("FROM CHK"));
+}
+
+#[test]
+fn one_file_with_both_sides_makes_one_move_in_either_order() {
+	let ours = "2027-01-05,XFER TO SAV,-200.00,Checking\n";
+	let theirs = "2027-01-05,FROM CHK,200.00,Savings\n";
+	for (first, second) in [(ours, theirs), (theirs, ours)] {
+		let mut book = part_saved();
+		let bytes = format!("Date,Payee,Amount,Account\n{first}{second}").into_bytes();
+		let accounts = if first == ours {
+			["checking", "savings"]
+		} else {
+			["savings", "checking"]
+		};
+		let spec = Spec {
+			mapping: Mapping {
+				delimiter: Some(Delimiter::Comma),
+				roles: vec![
+					Some(Role::Date),
+					Some(Role::Payee),
+					Some(Role::Amount),
+					Some(Role::Account),
+				],
+				date_format: Some(DateFormat::YearMonthDay),
+				..Mapping::default()
+			},
+			tag_excluded: true,
+			target: None,
+			accounts: accounts
+				.map(|id| AccountChoice::Existing(AccountId::new(id)))
+				.to_vec(),
+			categories: Vec::new(),
+		};
+		let shown = prepare(book.data(), &bytes, "all.csv", &spec, book.today, 1.0).unwrap();
+		assert_eq!(shown.offers.len(), 1);
+		let import = CsvImport {
+			bytes,
+			file_name: "all.csv".to_owned(),
+			spec,
+			choices: vec![toward(&shown.offers[0], StillDue)],
+			mark_cleared: true,
+			today: book.today,
+			now_ms: 1.0,
+			batch: "all".to_owned(),
+			value: None,
+		};
+		book.bus.perform(&import).unwrap();
+		assert_eq!(saved(&book).iter().sum::<i64>(), 50_000, "{first}");
+		assert_eq!(book.left("save", "2027-01-31"), 0);
+		book.undo();
+		assert_eq!(saved(&book).iter().sum::<i64>(), 30_000);
+	}
+}
+
+#[test]
+fn a_bank_row_for_the_last_line_of_a_bill_keeps_its_own_payee() {
+	let mut book = Book::new("2027-01-01");
+	let club = veritas_rules::Bill {
+		payee: None,
+		..bill(exact(-3_000), monthly("2027-01-01"))
+	};
+	book.add_lines(
+		"club",
+		&club,
+		&[line(Some(1_200), "bills"), line(None, "dues")],
+	);
+	book.pay("club", -1_200, "2027-01-01", StillDue);
+	book.today = day("2027-01-06");
+	let mut import = book.bank_file(&[("2027-01-05", -1_800, "CLUB AT THE BANK")]);
+	let offers = book.offers(&import);
+	import.choices = vec![toward(&offers[0], StillDue)];
+	book.bus.perform(&import).unwrap();
+	let data = book.data();
+	let mut rows = data.transactions.values();
+	let row = rows.find(|row| row.amount == cents(-1_800)).unwrap();
+	assert_eq!(row.category, Some(CategoryId::new("dues")));
+	let payee = &data.payees[row.payee.as_ref().unwrap()];
+	assert_eq!(payee.name.to_uppercase(), "CLUB AT THE BANK");
 }
 
 #[test]

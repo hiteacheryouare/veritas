@@ -16,7 +16,7 @@ use veritas_domain::{
 use veritas_engine::{BudgetEditor, BudgetRange, Envelope, EnvelopeSheet, SheetChange};
 
 use super::cards::{RemovedFace, faces_left_behind};
-use crate::transactions::alive;
+use crate::transactions::{alive, transfer_account};
 
 /// Who a command's rows come from. Only something a person does brings a
 /// put-away card back (GC-7.5).
@@ -259,8 +259,9 @@ pub(crate) fn add_card_effects<'a>(
 	})
 }
 
-/// What the card envelopes would give each envelope for `rows`.
-pub(crate) fn given_by_cards(
+/// What the card envelopes would give each envelope for the loan principal in
+/// `rows`.
+pub(crate) fn given_to_principal(
 	data: &BudgetData,
 	rows: &[Row],
 	today: CivilDate,
@@ -271,8 +272,23 @@ pub(crate) fn given_by_cards(
 	}
 	let sheet = EnvelopeSheet::compute(data, today)?;
 	let (_, effects) = card_effects(data, &sheet, rows, Origin::Person { source: None }, today)?;
+	let linked = veritas_rules::LinkedRows::new(data);
+	let to_loan: BTreeSet<&TransactionId> = rows
+		.iter()
+		.filter_map(|row| match row {
+			Row::Transaction(row) => {
+				let to = transfer_account(data, row.payee.as_ref())?;
+				veritas_rules::is_loan(data, &linked, &to, today)
+					.map(|is_loan| is_loan.then_some(&row.id))
+					.transpose()
+			}
+			_ => None,
+		})
+		.collect::<Result<_, _>>()?;
 	for step in effects.set_asides {
-		if let Envelope::Category(to) = step.to {
+		if let Envelope::Category(to) = step.to
+			&& to_loan.contains(&step.transaction)
+		{
 			let sum = given.entry(to).or_insert(Money::ZERO);
 			*sum = sum.checked_add(step.amount)?;
 		}

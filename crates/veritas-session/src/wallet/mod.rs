@@ -45,4 +45,4 @@ pub(crate) fn refuse_card(
 		None => Ok(()),
 	}
 }
-pub(crate) use set_asides::{Origin, add_card_effects, given_by_cards};
+pub(crate) use set_asides::{Origin, add_card_effects, given_to_principal};

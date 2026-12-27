@@ -342,7 +342,10 @@ pub(crate) fn put_toward(
 	if row.split == SplitRole::None && !lines.is_empty() {
 		let whole = matches!(&lines[..], [line] if line.part.is_none());
 		let (made, payee) = if whole {
-			(Vec::new(), None)
+			let own = row.payee.clone();
+			let own =
+				own.filter(|own| crate::transactions::transfer_account(data, Some(own)).is_none());
+			(Vec::new(), own)
 		} else {
 			lender_payee(data, row.payee.as_ref())
 		};

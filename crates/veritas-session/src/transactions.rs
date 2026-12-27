@@ -356,7 +356,9 @@ pub(crate) fn with_paid_lines(
 		account: row.account.clone(),
 		date: row.date,
 		amount: row.amount,
-		payee: whole.map_or_else(|| row.payee.clone(), |line| line.payee.clone()),
+		payee: whole
+			.and_then(|line| line.payee.clone())
+			.or_else(|| row.payee.clone()),
 		category: whole.and_then(|line| line.category.clone()),
 		notes: row.notes.clone(),
 		imported_payee: row.imported_payee.clone(),
