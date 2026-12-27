@@ -10,7 +10,8 @@ import VeritasCore
 struct RealCoreForecastTests {
 	static let today = "2026-11-18"
 	static let march = Month(year: 2027, month: 3)
-	static let trip = ScenarioChange.oneTime(date: "2027-03-10", accountId: AllFeatures.checking, categoryId: AllFeatures.groceries, amount: -200_000)
+	static let trip = ScenarioChange.oneTime(date: "2027-03-10", accountId: AllFeatures.checking, categoryId: AllFeatures.groceries, amount: tripAmount)
+	static let tripAmount: Int64 = -200_000
 
 	private func forecastModel(_ budget: RealBudget, today: String = today) async -> ForecastModel {
 		let model = ForecastModel(workspace: budget.workspace, today: { today })
@@ -31,7 +32,7 @@ struct RealCoreForecastTests {
 		return try #require(id, "saved: \(String(describing: new.problem))")
 	}
 
-	@Test func theModelShowsTheCoresForecastAndSuggestionsAsGiven() async throws {
+	@Test func theModelShowsTheCoresForecastAsGiven() async throws {
 		try await RealBudget.with { budget in
 			let model = await forecastModel(budget)
 			let forecast = try #require(model.forecast)
@@ -40,7 +41,7 @@ struct RealCoreForecastTests {
 			#expect(forecast.baseline.months.count == 13)
 			#expect(forecast.baseline.horizons.map(\.months) == ForecastModel.horizons)
 			#expect(forecast.bandMethod != .noHistory, "the fixture has more than a year of history")
-			#expect(forecast.bandLabel.hasPrefix("80% range from") || forecast.bandLabel.hasPrefix("Based on"), "\(forecast.bandLabel)")
+			#expect(forecast.bandLabel.hasPrefix("8 in 10 one month ahead, from") || forecast.bandLabel.hasPrefix("Based on"), "\(forecast.bandLabel)")
 			for horizon in forecast.baseline.horizons {
 				let low = try #require(horizon.bandLow), high = try #require(horizon.bandHigh)
 				#expect(low <= horizon.netWorth && horizon.netWorth <= high, "\(horizon.months) months")
@@ -178,6 +179,19 @@ struct RealCoreForecastTests {
 		}
 	}
 
+	@Test func everyWhatIfHasItsDifferenceEvenPastTheThreeTheForecastCompares() async throws {
+		try await RealBudget.with { budget in
+			let model = await whatIfs(budget)
+			for name in ["One", "Two", "Three", "Four", "Five"] { _ = try await addTrip(model, named: name) }
+			await model.load()
+			#expect(model.failure == nil)
+			#expect(model.scenarios.count == 5)
+			for scenario in model.scenarios {
+				#expect(model.differences[scenario.id]?.netWorthDifference == Self.tripAmount, "\(scenario.name)")
+			}
+		}
+	}
+
 	@Test func theChartsPastIsTheNetWorthReportAndAWhatIfCarriesItsDifference() async throws {
 		// v18, FC-3 and FC-4.2: history before today, the band at every
 		// month, and each what-if's difference as the core sends it.
@@ -206,7 +220,7 @@ struct RealCoreForecastTests {
 			for (base, moved) in zip(forecast.baseline.horizons, whatIf.horizons) {
 				let difference = try #require(moved.netWorthDifference)
 				#expect(difference == (base.month < Self.march ? 0 : -200_000), "\(base.months) months")
-				#expect(words.difference(difference) == (difference == 0 ? "0" : "\u{2212}2,000"))
+				#expect(words.difference(difference) == (difference == 0 ? "0.00" : "\u{2212}2,000.00"))
 				#expect(moved.accounts.first { $0.accountId == AllFeatures.checking }?.difference == difference, "the trip leaves Checking")
 				#expect(base.accounts.allSatisfy { $0.difference == nil })
 			}

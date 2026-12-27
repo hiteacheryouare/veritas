@@ -238,6 +238,7 @@ pub fn as_actual(view: &WidgetView) -> Option<Value> {
 			years_to_retire,
 			target_monthly_income,
 			target_nest_egg,
+			..
 		} => json!({
 			"graphData": {
 				"data": points.iter().map(|p| {

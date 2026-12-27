@@ -93,8 +93,7 @@ private struct LumpSumRows: View {
 							Text(choice.label).tag(String?.some(choice.id))
 						}
 					}
-					.labelsHidden()
-					.fixedSize()
+					.formPicker()
 					.accessibilityIdentifier("widgetConfig.lumpSum.source")
 				}
 				ConfigDivider()
@@ -124,7 +123,7 @@ private struct LumpSumRows: View {
 			.padding(.horizontal, Spacing.s4)
 			.padding(.vertical, Spacing.s2)
 		}
-		Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+		Button("Remove", systemImage: "trash", role: .destructive) { if !NSEvent.isRepeatClick() { remove() } }
 			.buttonStyle(.destructive)
 			.padding(Spacing.s3)
 			.accessibilityIdentifier("widgetConfig.lumpSum.remove")
@@ -145,5 +144,29 @@ private struct PercentField: View {
 				.multilineTextAlignment(.trailing)
 				.frame(width: 90)
 		}
+	}
+}
+
+/// A titled card of rows for the settings of one thing in a list.
+struct ConfigSection<Content: View>: View {
+	let title: String?
+	@ViewBuilder let content: Content
+
+	init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+		self.title = title
+		self.content = content()
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			if let title { SectionHeader(title) }
+			GroupedRows { content }
+		}
+	}
+}
+
+struct ConfigDivider: View {
+	var body: some View {
+		Divider().overlay(Color.separator).padding(.leading, Spacing.s4)
 	}
 }

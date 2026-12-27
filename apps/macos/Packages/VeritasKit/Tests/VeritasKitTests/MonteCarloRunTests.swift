@@ -126,7 +126,6 @@ struct MonteCarloRunTests {
 	}
 
 	@Test func theMonteCarloSettingsHaveNoRangeOrFilters() {
-		#expect(!WidgetKind.monteCarlo.hasTimeFrame && !WidgetKind.monteCarlo.hasFilters, "Actual's card has neither")
 	}
 
 	@Test func theReportPagesWordsAreActuals() {

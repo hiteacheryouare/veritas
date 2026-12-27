@@ -5,7 +5,8 @@
 //
 // Reads brand/Veritas@4x.png when it exists, else brand/Veritas.png, and writes
 // design/brand/source/wordmark-traced.svg. With --lattice it reads
-// brand/latticeco-black.png and writes Lattice & Company's lockup: the black and
+// brand/latticeco-black.png and writes Lattice & Company's lockups, the horizontal
+// one with the name on one line and the stacked one with it on two: the black and
 // white SVGs in design/brand/lattice/ and VeritasDesign's LatticeArtwork.swift.
 // The pipeline: crop the wordmark, upscale
 // it with Lanczos, threshold, find contours with Vision, then fit each contour with
@@ -533,71 +534,137 @@ func traceVeritas() throws -> Outlines {
 	return traced
 }
 
-/// Lattice & Company's lockup, in the rosette's own units: its ellipses are 500 by
-/// 190. The rosette is redrawn from that geometry, at the weight and place it has
-/// in the PNG (fitted to a tenth of a pixel), and only the lettering is traced.
+/// One arrangement of Lattice & Company's rosette and name, in the rosette's own
+/// units: its ellipses are 500 by 190.
+struct LatticeLayout {
+	static let stroke = 15.5
+	static let extent = 250 + stroke / 2
+
+	let name: String
+	let width: Double
+	let letters: String
+	let ampersand: String
+
+	var viewBox: (width: String, height: String) { (format(width), format(Self.extent * 2)) }
+
+	func write(color: String, ampersandOpacity: Double, named variant: String) throws {
+		let center = format(Self.extent)
+		let ellipses = (0..<8).map { step in
+			"<ellipse cx=\"\(center)\" cy=\"\(center)\" rx=\"250\" ry=\"95\"\(step == 0 ? "" : " transform=\"rotate(\(Double(step) * 22.5) \(center) \(center))\"")/>"
+		}.joined(separator: "\n")
+		let svg = """
+		<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 \(viewBox.width) \(viewBox.height)" role="img" aria-label="Lattice &amp; Company">
+		<g fill="none" stroke="\(color)" stroke-width="\(Self.stroke)">
+		\(ellipses)
+		</g>
+		<path fill="\(color)" d="\(letters)"/>
+		<path fill="\(color)" fill-opacity="\(ampersandOpacity)" d="\(ampersand)"/>
+		</svg>
+
+		"""
+		try svg.write(to: root.appending(path: "design/brand/lattice/lattice-and-company-\(name)-\(variant).svg"), atomically: true, encoding: .utf8)
+	}
+
+	var swift: String {
+		"""
+			static let \(name) = LatticeArtwork(
+				viewBox: CGRect(x: 0, y: 0, width: \(viewBox.width), height: \(viewBox.height)),
+				letters: "\(letters)",
+				ampersand: "\(ampersand)"
+			)
+		"""
+	}
+}
+
+/// Lattice & Company's lockups. The rosette is redrawn from its geometry, at the
+/// weight and place it has in the PNG (fitted to a tenth of a pixel), and only the
+/// lettering is traced. The PNG holds the stacked lockup; the horizontal one sets the
+/// same traced letters on one line.
 func traceLattice() throws -> Outlines {
 	let source = root.appending(path: "brand/latticeco-black.png")
 	let ink = try Ink(contentsOf: source) { $0.alphaComponent }
-	let center = Point(x: 79.675, y: 94.84), radius = 77.3125, stroke = 15.5
-	let extent = 250 + stroke / 2
+	let center = Point(x: 79.675, y: 94.84), radius = 77.3125
+	let extent = LatticeLayout.extent
 	let lettersLeft = Int(center.x + radius) + 6
 	let ampersandLeft = 400
-	let ampersandBottom = 96
+	let secondLine = 96
 	let upscale = 12.0
 
 	/// The ampersand is the same ink at 35% to 40%, so it's traced at full strength.
 	var letters = ink, ampersand = ink
-	let strength = (0..<ampersandBottom).flatMap { y in (ampersandLeft..<ink.width).map { ink.at($0, y) } }.sorted(by: >)[40]
+	let strength = (0..<secondLine).flatMap { y in (ampersandLeft..<ink.width).map { ink.at($0, y) } }.sorted(by: >)[40]
 	for y in 0..<ink.height {
 		for x in 0..<ink.width {
-			let isAmpersand = x >= ampersandLeft && y < ampersandBottom
+			let isAmpersand = x >= ampersandLeft && y < secondLine
 			letters.coverage[y * ink.width + x] = isAmpersand || x < lettersLeft ? 0 : ink.at(x, y)
 			ampersand.coverage[y * ink.width + x] = isAmpersand ? min(1, ink.at(x, y) / strength) : 0
 		}
 	}
 
-	func units(_ p: Point) -> String {
-		"\(format((p.x / upscale - center.x) * 250 / radius + extent)) \(format((p.y / upscale - center.y) * 250 / radius + extent))"
-	}
 	let word = try outlines(letters, x: 0, y: 0, width: ink.width, height: ink.height, upscale: upscale)
 	let and = try outlines(ampersand, x: 0, y: 0, width: ink.width, height: ink.height, upscale: upscale)
-	let right = word.contours.flatMap { $0 }.map(\.p0.x).max()!
-	let width = (right / upscale - center.x) * 250 / radius + extent
-	let wordPath = pathData(squared(word.contours), units), andPath = pathData(squared(and.contours), units)
+	let isFirstLine = { (contour: [Cubic]) in contour[0].p0.y < Double(secondLine) * upscale }
+	let lattice = squared(word.contours.filter(isFirstLine)), company = squared(word.contours.filter { !isFirstLine($0) })
+	let ampersandContours = squared(and.contours)
+	func xs(_ contours: [[Cubic]]) -> [Double] { contours.flatMap { $0 }.map(\.p0.x) }
+	func ys(_ contours: [[Cubic]]) -> [Double] { contours.flatMap { $0 }.map(\.p0.y) }
 
-	let ellipses = (0..<8).map { step in
-		"<ellipse cx=\"\(format(extent))\" cy=\"\(format(extent))\" rx=\"250\" ry=\"95\"\(step == 0 ? "" : " transform=\"rotate(\(Double(step) * 22.5) \(format(extent)) \(format(extent)))\"")/>"
-	}.joined(separator: "\n")
-	for (name, color, andOpacity) in [("black", "#000", 0.4), ("white", "#fff", 0.75)] {
-		let svg = """
-		<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 \(format(width)) \(format(extent * 2))" role="img" aria-label="Lattice &amp; Company">
-		<g fill="none" stroke="\(color)" stroke-width="\(stroke)">
-		\(ellipses)
-		</g>
-		<path fill="\(color)" d="\(wordPath)"/>
-		<path fill="\(color)" fill-opacity="\(andOpacity)" d="\(andPath)"/>
-		</svg>
+	func stackedUnits(_ p: Point) -> String {
+		"\(format((p.x / upscale - center.x) * 250 / radius + extent)) \(format((p.y / upscale - center.y) * 250 / radius + extent))"
+	}
+	let stacked = LatticeLayout(
+		name: "stacked",
+		width: (xs(lattice + company).max()! / upscale - center.x) * 250 / radius + extent,
+		letters: pathData(squared(word.contours), stackedUnits),
+		ampersand: pathData(ampersandContours, stackedUnits)
+	)
 
-		"""
-		try svg.write(to: root.appending(path: "design/brand/lattice/lattice-and-company-\(name).svg"), atomically: true, encoding: .utf8)
+	/// Ryan's own one-line lettering, a Lattice & Company PNG kept outside this repo, leaves 0.404 of the
+	/// width of "Lattice" before "Company". The rosette and the gap after it are sized
+	/// against the capitals as ArenaSwap's footer sets them.
+	let wordSpace = 0.404, rosetteInCaps = 2.3, gapInCaps = 1.0
+	let nameLeft = xs(lattice).min()!, latticeRight = xs(lattice).max()!
+	let baseline = dominantFlat(lattice, near: ys(lattice).max()!, window: 40)
+	let secondBaseline = dominantFlat(company, near: baseline + 730, window: 60)
+	let capHeight = baseline - dominantFlat(lattice, near: baseline - 570, window: 60)
+	let shift = Point(x: latticeRight + (latticeRight - nameLeft) * wordSpace - xs(company).min()!, y: baseline - secondBaseline)
+	let scale = extent * 2 / (capHeight * rosetteInCaps)
+	func horizontalUnits(_ p: Point) -> String {
+		"\(format((p.x - nameLeft + capHeight * gapInCaps) * scale + extent * 2)) \(format((p.y - baseline + capHeight / 2) * scale + extent))"
+	}
+	let horizontal = LatticeLayout(
+		name: "horizontal",
+		width: (xs(company).max()! + shift.x - nameLeft + capHeight * gapInCaps) * scale + extent * 2,
+		letters: pathData(lattice, horizontalUnits) + pathData(company) { horizontalUnits($0 + shift) },
+		ampersand: pathData(ampersandContours, horizontalUnits)
+	)
+
+	for layout in [horizontal, stacked] {
+		try layout.write(color: "#000", ampersandOpacity: 0.4, named: "black")
+		try layout.write(color: "#fff", ampersandOpacity: 0.75, named: "white")
 	}
 	let artwork = """
 	import CoreGraphics
 
 	// Generated by tools/brand/trace-wordmark.swift --lattice. Edit the generator, not this file.
 
-	enum LatticeArtwork {
-		static let viewBox = CGRect(x: 0, y: 0, width: \(format(width)), height: \(format(extent * 2)))
+	struct LatticeArtwork {
 		static let rosetteCenter = CGPoint(x: \(format(extent)), y: \(format(extent)))
-		static let rosetteStroke: CGFloat = \(stroke)
-		static let letters = "\(wordPath)"
-		static let ampersand = "\(andPath)"
+		static let rosetteStroke: CGFloat = \(LatticeLayout.stroke)
+
+		let viewBox: CGRect
+		let letters: String
+		let ampersand: String
+
+	\(horizontal.swift)
+
+	\(stacked.swift)
 	}
 
 	"""
 	try artwork.write(to: root.appending(path: "apps/macos/Packages/VeritasKit/Sources/VeritasDesign/LatticeArtwork.swift"), atomically: true, encoding: .utf8)
-	print("latticeco-black.png: \(word.contours.count) + \(and.contours.count) contours, ampersand at \(strength), \(format(width)) × \(format(extent * 2))")
+	print("latticeco-black.png: \(word.contours.count) + \(and.contours.count) contours, ampersand at \(strength), cap height \(format(capHeight / upscale)) px")
+	for layout in [horizontal, stacked] { print("\(layout.name): \(layout.viewBox.width) × \(layout.viewBox.height)") }
 	return Outlines(contours: squared(word.contours + and.contours), image: word.image, width: word.width, height: word.height)
 }
 

@@ -261,6 +261,7 @@ fn rewind(db: &Path, version: i64) {
 		DROP TABLE card_moves;
 		DROP TABLE cards;
 		DROP TABLE asset_valuations;
+		DROP TABLE report_cards;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
@@ -460,7 +461,7 @@ fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 			.collect()
 	};
 	let first = migrations();
-	assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8, 10]);
+	assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();

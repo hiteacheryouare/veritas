@@ -15,7 +15,7 @@ use veritas_domain::{
 	CardField, CardId, CardMove, CardVault, CivilDate, CoreError, NewBudget, ReadOnlyReason,
 	SealedField,
 };
-use veritas_store::{Checked, DocumentHeader, LATEST_SCHEMA, OriginFile, WorkingCopy};
+use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
 
 use crate::cancel::CancelToken;
 use crate::fsio::io_error;
@@ -248,8 +248,7 @@ impl Session<WorkingCopy> {
 			std::fs::create_dir(inner).map_err(io_error("create", inner))?;
 			match veritas_store::load_document(document, &inner.join(DB_FILE))? {
 				Checked::Valid(loaded) => {
-					if options.forced_read_only.is_none()
-						&& loaded.header.schema_version < LATEST_SCHEMA
+					if options.forced_read_only.is_none() && WorkingCopy::needs_migration(document)?
 					{
 						take_snapshot(
 							document,

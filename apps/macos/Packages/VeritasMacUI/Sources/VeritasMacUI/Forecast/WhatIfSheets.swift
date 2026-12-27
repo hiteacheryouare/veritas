@@ -24,8 +24,7 @@ private struct EventFields: View {
 						Picker("Kind", selection: $draft.kind) {
 							ForEach(ScenarioDraft.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
 						}
-						.labelsHidden()
-						.fixedSize()
+						.formPicker()
 						.accessibilityIdentifier("whatIf.kind")
 					}
 					switch draft.kind {
@@ -86,8 +85,7 @@ private struct EventFields: View {
 					Text(draft.cadenceCount == 1 ? "month" : "months").tag(ScenarioDraft.CadenceUnit.months)
 					Text(draft.cadenceCount == 1 ? "week" : "weeks").tag(ScenarioDraft.CadenceUnit.weeks)
 				}
-				.labelsHidden()
-				.fixedSize()
+				.formPicker()
 			}
 		}
 	}
@@ -98,8 +96,7 @@ private struct EventFields: View {
 				Text("All income").tag(String?.none)
 				categoryOptions(model.incomeCategories)
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.income")
 		}
 	}
@@ -120,8 +117,7 @@ private struct EventFields: View {
 				Text("Choose").tag(String?.none)
 				ForEach(model.activeGoals, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.goal")
 		}
 	}
@@ -146,8 +142,7 @@ private struct EventFields: View {
 					AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
 				}
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.account")
 		}
 	}
@@ -158,8 +153,7 @@ private struct EventFields: View {
 				Text(optional ? "None" : "Choose").tag(String?.none)
 				categoryOptions(groups)
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.category")
 		}
 	}
@@ -215,8 +209,7 @@ private struct EventFields: View {
 			Picker("From", selection: $draft.startMonth) {
 				ForEach(model.months, id: \.self) { Text(ReportPeriod.monthYear($0)).tag($0) }
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.from")
 		}
 	}
@@ -227,8 +220,7 @@ private struct EventFields: View {
 				Text("No end").tag(Month?.none)
 				ForEach(model.months, id: \.self) { Text(ReportPeriod.monthYear($0)).tag(Month?.some($0)) }
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.through")
 		}
 	}
@@ -281,6 +273,7 @@ struct EventSheet: View {
 	let editing: EventEditing
 	@State private var form: EventForm
 	@State private var problem: String?
+	@State private var isSaving = false
 	@Environment(\.dismissTakeover) private var dismiss
 
 	init(model: WhatIfsModel, editing: EventEditing) {
@@ -315,7 +308,10 @@ struct EventSheet: View {
 	}
 
 	private func save() {
+		guard !isSaving else { return }
+		isSaving = true
 		Task {
+			defer { isSaving = false }
 			problem = nil
 			switch await form.change(model: model) {
 			case .failure(let failure):
@@ -340,6 +336,7 @@ struct NewWhatIfSheet: View {
 	let model: WhatIfsModel
 	@State private var newWhatIf: NewWhatIf
 	@State private var form: EventForm
+	@State private var isSaving = false
 	@FocusState private var isNameFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -384,7 +381,10 @@ struct NewWhatIfSheet: View {
 	}
 
 	private func save() {
+		guard !isSaving else { return }
+		isSaving = true
 		Task {
+			defer { isSaving = false }
 			newWhatIf.show(nil)
 			switch await form.change(model: model) {
 			case .failure(let failure):

@@ -11,34 +11,25 @@ struct WrappedWall: View {
 	/// Nil when the wall is drawn as a picture to share.
 	var open: ((Int) -> Void)?
 
-	static let tile = CGSize(width: 270, height: 230)
-	static let columns = 4
-	static let top = Spacing.s8 + Spacing.s5
-	static let bottom = Spacing.s8 + Spacing.s6
-	static let titleHeight: CGFloat = 40
-
 	private var surface: WrappedTheme { .of(.opening) }
 
 	var body: some View {
 		GeometryReader { proxy in
 			let shown = moments.indices.filter { moments[$0].kind != .opening }
-			let available = proxy.size.width - WrappedGrid.margin * 2
-			let rows = stride(from: 0, to: shown.count, by: Self.columns).map { Array(shown[$0..<min($0 + Self.columns, shown.count)]) }
-			let tall = proxy.size.height - Self.top - Self.bottom - Self.titleHeight - WrappedGrid.gutter * CGFloat(rows.count)
-			let height = min(Self.tile.height, tall / CGFloat(max(rows.count, 1)))
-			let width = min(Self.tile.width, (available - WrappedGrid.gutter * CGFloat(Self.columns - 1)) / CGFloat(Self.columns))
-			VStack(alignment: .leading, spacing: Spacing.s5) {
+			let geometry = WrappedWallGeometry(window: proxy.size, tiles: shown.count)
+			let rows = stride(from: 0, to: shown.count, by: WrappedWallGeometry.columns).map { Array(shown[$0..<min($0 + WrappedWallGeometry.columns, shown.count)]) }
+			VStack(alignment: .leading, spacing: 0) {
 				Text(WrappedWords.wallTitle(year))
 					.font(WrappedType.line(TextSize.headline.rawValue))
 					.foregroundStyle(surface.ink)
 					.accessibilityAddTraits(.isHeader)
 					.accessibilityIdentifier("wrapped.wall.title")
-				Spacer(minLength: 0)
+				Spacer(minLength: WrappedGrid.gutter)
 				VStack(spacing: WrappedGrid.gutter) {
 					ForEach(rows, id: \.self) { row in
 						HStack(spacing: WrappedGrid.gutter) {
 							ForEach(row, id: \.self) { index in
-								WallTile(moment: moments[index], size: CGSize(width: width, height: height), action: open.map { open in { open(index) } })
+								WallTile(moment: moments[index], size: geometry.tile, action: open.map { open in { open(index) } })
 							}
 						}
 					}
@@ -46,9 +37,10 @@ struct WrappedWall: View {
 				.frame(maxWidth: .infinity)
 				Spacer(minLength: 0)
 			}
-			.padding(.horizontal, WrappedGrid.margin)
-			.padding(.top, Self.top)
-			.padding(.bottom, Self.bottom)
+			.frame(width: geometry.width)
+			.frame(maxWidth: .infinity)
+			.padding(.top, WrappedWallGeometry.top)
+			.padding(.bottom, WrappedWallGeometry.bottom)
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("wrapped.wall")
@@ -60,16 +52,6 @@ private struct WallTile: View {
 	let size: CGSize
 	let action: (() -> Void)?
 	@State private var isHovering = false
-
-	/// Only the charts that draw no figures go on a tile, and only on a tile
-	/// tall enough for them: a figure is never cut short to fit.
-	private var chart: WrappedMoment.Chart? {
-		guard size.height >= 200 else { return nil }
-		switch moment.chart {
-		case .months?, .line?, .calendar?, .timeline?: return moment.chart
-		default: return nil
-		}
-	}
 
 	private var theme: WrappedTheme { .of(.ledger) }
 	private var figureIsName: Bool { moment.figure.contains(where: \.isLetter) && moment.figure != WrappedWords.notApplicable }
@@ -93,29 +75,35 @@ private struct WallTile: View {
 	private var spoken: String { [moment.figure, moment.line].compactMap(\.self).joined(separator: " ") }
 
 	private var face: some View {
-		VStack(alignment: .leading, spacing: Spacing.s1) {
+		let layout = WrappedTileLayout(tile: size)
+		return VStack(alignment: .leading, spacing: Spacing.s0) {
 			Text(moment.figure)
-				.font(figureIsName ? .system(size: TextSize.title.rawValue, weight: .semibold) : WrappedType.figure(TextSize.headline.rawValue))
+				.font(figureIsName ? .system(size: layout.figure.rawValue, weight: .semibold) : WrappedType.figure(layout.figure.rawValue))
 				.lineLimit(1)
 				.minimumScaleFactor(0.5)
-			if let line = moment.line {
-				Text(line)
-					.font(WrappedType.detail(TextSize.body.rawValue))
-					.foregroundStyle(theme.ink.opacity(0.9))
-					.lineLimit(2)
-			}
-			Spacer(minLength: Spacing.s2)
-			if let chart {
-				WrappedChartView(chart: chart, spoken: moment.spoken, theme: theme)
-					.frame(maxWidth: .infinity, maxHeight: size.height * 0.4, alignment: .bottomLeading)
-					.clipped()
+				.frame(height: layout.figureHeight, alignment: .bottomLeading)
+			Text(moment.line ?? "")
+				.font(WrappedType.detail(TextSize.body.rawValue))
+				.foregroundStyle(theme.ink.opacity(0.9))
+				.lineLimit(2)
+				.frame(height: WrappedTileLayout.line, alignment: .topLeading)
+			Spacer(minLength: 0)
+			if let chart = moment.chart {
+				WrappedChartView(chart: chart, spoken: moment.spoken, theme: theme, tile: layout.chart)
 					.environment(\.wrappedEntrance, false)
 					.allowsHitTesting(false)
 					.accessibilityHidden(true)
+			} else if let detail = moment.detail {
+				ViewThatFits(in: .vertical) {
+					self.detail(detail, .body)
+					self.detail(detail, .caption)
+					Color.clear.frame(height: 0)
+				}
+				.frame(height: layout.chart.height, alignment: .bottomLeading)
 			}
 		}
 		.foregroundStyle(theme.ink)
-		.padding(Spacing.s4)
+		.padding(layout.padding)
 		.frame(width: size.width, height: size.height, alignment: .topLeading)
 		.background(theme.background, in: .rect(cornerRadius: Radius.section))
 		.overlay {
@@ -125,5 +113,14 @@ private struct WallTile: View {
 		.clipShape(.rect(cornerRadius: Radius.section))
 		.contentShape(.rect(cornerRadius: Radius.section))
 		.motion(.instant, value: isHovering)
+	}
+
+	/// A moment without a chart says its detail here, whole or not at all: a figure is never cut short.
+	private func detail(_ text: String, _ size: TextSize) -> some View {
+		Text(text)
+			.font(WrappedType.detail(size.rawValue))
+			.foregroundStyle(theme.ink.opacity(0.9))
+			.fixedSize(horizontal: false, vertical: true)
+			.frame(maxWidth: .infinity, alignment: .leading)
 	}
 }

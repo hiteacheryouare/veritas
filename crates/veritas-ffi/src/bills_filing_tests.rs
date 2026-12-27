@@ -3,7 +3,7 @@
 use veritas_domain::{
 	AccountId, BudgetData, CivilDate, CoreError, Filing, Money, RuleId, ScheduleId,
 };
-use veritas_rules::{BillAmount as Amount, BillDate as When, Frequency};
+use veritas_rules::{BillAmount as Amount, BillDate as When, Frequency, LinkedRows};
 use veritas_session::filing::{BillIconChoice, file_schedule, set_bill_icon};
 use veritas_session::writes::applied;
 
@@ -18,12 +18,87 @@ fn once(date: &str) -> When {
 	When::Once(day(date))
 }
 
+// RC-8.1, RC-8.6.
+#[test]
+fn the_dashboard_card_counts_scheduled_transactions_when_nothing_else_is_active() {
+	let mut book = Book::new();
+	for (id, amount, date) in [
+		("tires", -4000, "2026-12-21"),
+		("permit", -1500, "2026-12-30"),
+	] {
+		book.bill(
+			id,
+			"checking",
+			Some("power"),
+			exact(amount),
+			once(date),
+			date,
+			false,
+			None,
+		);
+	}
+	let bills = book.at(TODAY);
+	assert!(bills.needs_you.is_empty() && bills.coming_up.is_empty());
+
+	let card = crate::own_cards::bills(&book.data, day(TODAY)).unwrap();
+	assert!(!card.empty, "money is due");
+	assert_eq!((card.left_to_pay, card.paid), (one(5500), 0));
+	assert_eq!(card.missed_count, bills.left_scheduled.missed_count);
+	assert_eq!(card.missed_count, 1);
+	let next = card.next.unwrap();
+	assert_eq!(
+		(next.bill_id.as_str(), next.date.as_str(), next.amount),
+		("tires", "2026-12-21", one(4000))
+	);
+	assert_eq!(next.filing, BillFiling::Scheduled);
+}
+
+// RC-8.6.
+#[test]
+fn a_scheduled_transaction_paid_this_month_keeps_the_dashboard_card_from_being_empty() {
+	let mut book = Book::new();
+	assert!(
+		crate::own_cards::bills(&book.data, day(TODAY))
+			.unwrap()
+			.empty
+	);
+	book.bill(
+		"tires",
+		"checking",
+		Some("power"),
+		exact(-4000),
+		once("2026-12-10"),
+		"2026-12-10",
+		false,
+		None,
+	);
+	book.row(
+		"checking",
+		"2026-12-10",
+		-4000,
+		Some("tires"),
+		Some("power"),
+	);
+	end(&mut book, "tires", false);
+	assert!(book.at(TODAY).paid_cards.is_empty());
+
+	let card = crate::own_cards::bills(&book.data, day(TODAY)).unwrap();
+	assert_eq!((card.paid, card.missed_count), (4000, 0));
+	assert!(card.next.is_none() && !card.empty);
+}
+
 fn filed(data: &BudgetData, id: &str) -> BillFiling {
 	summary(data, id).filing
 }
 
 fn summary(data: &BudgetData, id: &str) -> BillSummary {
-	crate::bills::summary(data, &ScheduleId::new(id), day(TODAY)).unwrap()
+	crate::bills::summary(
+		data,
+		&LinkedRows::new(data),
+		&ScheduleId::new(id),
+		day(TODAY),
+	)
+	.unwrap()
 }
 
 fn page(book: &Book) -> AutomationsOverview {
@@ -705,7 +780,13 @@ fn bl_7_16_an_unreadable_schedule_is_filed_by_its_rows() {
 			.tombstone = deleted;
 	}
 	let at = |book: &Book, id: &str| {
-		veritas_session::filing::filing(&book.data, &ScheduleId::new(id), day(TODAY)).unwrap()
+		veritas_session::filing::filing(
+			&book.data,
+			&LinkedRows::new(&book.data),
+			&ScheduleId::new(id),
+			day(TODAY),
+		)
+		.unwrap()
 	};
 	assert_eq!(at(&book, "gone"), Filing::Bill, "nothing linked");
 	for id in ["gone", "broken"] {

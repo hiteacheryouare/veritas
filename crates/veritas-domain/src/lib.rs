@@ -20,6 +20,7 @@ mod money;
 mod name_key;
 mod new_budget;
 mod proposal;
+mod report_card;
 mod scenario;
 mod sha256;
 mod store;
@@ -44,7 +45,9 @@ pub use change::{
 	NextDateReset, Note, PayeeMapping, Record, Retired, Row, ScenarioRow, ScheduleJsonPathsRow,
 	ScheduleMetaRow, Setting, TaxTag, TransactionMetaRow,
 };
-pub use change::{AssetValuationRow, GoalRemoval, MigrationAppliedRow, WidgetOverrideRow};
+pub use change::{
+	AssetValuationRow, GoalRemoval, MigrationAppliedRow, ReportCardRow, WidgetOverrideRow,
+};
 pub use currency::{CURRENCIES, Currency, currency};
 pub use date::{CivilDate, YearMonth};
 pub use error::{CoreError, ReadOnlyReason};
@@ -64,6 +67,7 @@ pub use proposal::{
 	AiDecisionRow, AiProposal, AiProposalDecision, AiProposalRow, ProposalChangeKey,
 	ProposalDecision, ProposalSource,
 };
+pub use report_card::{ReportCard, ReportCardKind};
 pub use scenario::{Cadence, IncomeDelta, Scenario, ScenarioChange, ScenarioEvent};
 pub use sha256::{sha256, sha256_hex};
 pub use store::{Store, StoreTransaction};

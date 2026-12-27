@@ -6,31 +6,40 @@ import VeritasCore
 /// popover, never under the title.
 public enum CardWords {
 	public static func caption(_ card: DashboardCard) -> String? {
+		let caption = about(card)
+		guard card.isFiltered, card.kind != .netWorth, let caption else { return caption }
+		return "\(caption) \(filteredCaption)"
+	}
+
+	/// ST-10.12: every card with a caption says when it's filtered.
+	public static let filteredCaption = "This card counts only the transactions that match its filters."
+
+	private static func about(_ card: DashboardCard) -> String? {
 		switch card.content {
 		case .netWorth(let range, let interval, _, _, _, _, _, _, _, _):
-			if card.isFiltered { return "Only rows that match the card's filters, so this isn't your whole net worth." }
-			let through = switch interval {
-			case .daily, .weekly: "today"
-			case .monthly, .yearly: "the end of \(Month(date: range.end).map(ReportPeriod.monthYear) ?? range.end)"
-			}
-			return "Assets minus liabilities across every account, closed ones included, for everything dated through \(through). Money moved between accounts on two different dates counts on the later one."
+			if card.isFiltered { return filteredCaption }
+			let thisMonth = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)
+			let last = Month(date: range.end)
+			let reachesToday = (interval == .daily || interval == .weekly) && (last ?? thisMonth) >= thisMonth
+			let through = reachesToday ? "today" : "the end of \(last.map(ReportPeriod.monthYear) ?? range.end)"
+			return "Assets minus liabilities across every account, closed ones included, as of \(through)."
 		case .sankey(_, _, _, .budgeted, _, _, _):
 			return "Budgeted amounts by envelope and month, with what was left or overspent."
 		case .sankey:
-			return "How money moved through your envelopes, counting only rows that have one, with savings and debt envelopes treated like any other. Transfers between budget accounts show up only on cards set to include them. This isn't the Sankey report."
+			return "Money moving through your envelopes, counting only transactions that have one."
 		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _):
 			return "Your balance plus budgeted income and expenses, leaving out anything that isn't budgeted."
 		case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, _, let lines, _) where !lines.isEmpty:
 			return forecastLinesNote
 		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _, _, _, _):
-			return "Your balance from the start of the range through \(day(range.end)), projected from every transaction entered in the range and every bill from today on. Spending and income that isn't entered or set up as a bill is left out, so your real balance will differ, and so will the Forecast page."
+			return "Your balance through \(day(range.end)), counting only transactions entered in the range and what's scheduled from today on: bills, paychecks and scheduled transactions. Anything else is left out, so the real balance will differ."
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
-			let caption = "This is a projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings always give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
-			let simulated = "\(caption) \(simulationCaption)"
-			guard card.config.monteCarlo?.lumpSums.isEmpty == false else { return simulated }
-			return "\(simulated) \(lumpSumsCaption)"
+			let caption = "The success rate is the share of \(runs) simulated lifetimes in which the money lasts to age \(age)."
+			return "\(caption) \(simulationCaption)"
+		case .crossover(_, _, _, _, _, _, _, let history, let withdrawal, let own, _, _, _):
+			return crossoverCaption(withdrawal: rate(withdrawal), ownReturn: own.map(rate), pastGrowth: history.map(rate).flatMap { $0 == rate(0) || $0 == rate(-0.0) ? nil : $0 })
 		default:
 			return caption(card.kind)
 		}
@@ -38,14 +47,39 @@ public enum CardWords {
 
 	public static func caption(_ kind: WidgetKind?) -> String? {
 		switch kind {
-		case .calendar: "All money in and out of every account, counting both sides of transfers and card payments, refunds included. This isn't Net Profit."
-		case .ageOfMoney: "How old your money is when you spend it. Every deposit counts as new money, and every payment or move out of your budget accounts counts as spending."
-		case .crossover: "Every envelope outside the income group, savings and debt paydown envelopes included. This isn't Net Profit's Expenses."
-		case .cashFlow: "Deposits and payments in your budget accounts up to today, including refunds, starting balances and reconciliation adjustments. Transfers between accounts are left out, card payments and moves to savings or loans among them."
-		case .spending: "Every row in your budget accounts that isn't in an income envelope, including rows with no envelope and transfers out of your budget, less any refunds. Each month is compared through the same day of the month, up to the 28th. This isn't Net Profit's Expenses."
+		case .calendar: "Money in and out of every account, with both sides of each transfer counted."
+		case .ageOfMoney: "How long money sat in your budget before it left."
+		case .cashFlow: "Money in and out of your budget accounts up to today. Transfers between accounts are left out."
+		case .spending: "Everything leaving your budget accounts except what's in income envelopes, transfers out of the budget included. What it's compared with is counted through the same day of the month, and from the 28th an earlier month or a budget counts in full."
 		default: nil
 		}
 	}
+
+	/// "4%" or "3.5%".
+	private static func rate(_ share: Double) -> String { share.formatted(.percent.precision(.fractionLength(0...2))) }
+
+	/// ST-10.12's Crossover facts. `ownReturn` is the return the card sets. Without one the
+	/// projection carries on at `pastGrowth`, how fast the balances grew, deposits included. The
+	/// core's 0 also stands for growth it couldn't measure, so it's never given as a rate.
+	static func crossoverCaption(withdrawal: String, ownReturn: String?, pastGrowth: String?) -> String {
+		if let ownReturn {
+			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal) and a yearly return of \(ownReturn), so real results will differ."
+		} else if let pastGrowth {
+			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal), so real results will differ. Balances keep changing by \(pastGrowth) a year as they have so far, deposits and withdrawals included, plus any monthly contribution set on this card."
+		} else {
+			"A projection from your past balances and monthly costs, with a yearly withdrawal rate of \(withdrawal), so real results will differ. Balances don't grow on their own, so only a monthly contribution set on this card would add to them."
+		}
+	}
+
+	/// Under Net worth opened full size: when a transfer with two dates counts (ST-10.10).
+	public static let transferDateNote = "When the two sides of a transfer have different dates, both count on the later one."
+
+	public static let moneyIn = "Money in"
+	public static let moneyOut = "Money out"
+	public static let moneyInLessOut = "Money in less money out"
+	public static let yearsToCrossover = "Years to crossover"
+	public static let noFigure = "N/A"
+	public static func days(_ days: Int64) -> String { days == 1 ? "1 day" : "\(days) days" }
 
 	// MARK: Net worth
 
@@ -67,18 +101,40 @@ public enum CardWords {
 		filtered ? "Selected rows" : "Everything except income envelopes"
 	}
 
+	/// The two lines' names: the month on show, and what it's compared with.
+	public static func spendingLines(mode: SpendingCardMode, compare: Month, compareTo: Month, averageFirst: Month? = nil, averageLast: Month? = nil, today: String = WorkspaceModel.today()) -> (month: String, comparison: String) {
+		let name = monthNamer(mode: mode, compare: compare, compareTo: compareTo, today: today)
+		let comparison = switch mode {
+		case .singleMonth: name(compareTo)
+		case .average: averageMonths(averageFirst, averageLast).map { "\($0)-month average" } ?? "Average"
+		case .budget: "Budgeted"
+		}
+		return (name(compare), comparison)
+	}
+
+	/// Months go by name alone only while every one of them is in this year.
+	private static func monthNamer(mode: SpendingCardMode, compare: Month, compareTo: Month, today: String) -> (Month) -> String {
+		let shown = mode == .singleMonth ? [compare, compareTo] : [compare]
+		let isThisYear = shown.allSatisfy { $0.year == Month(date: today)?.year }
+		return { isThisYear ? ReportPeriod.monthName($0) : ReportPeriod.monthYear($0) }
+	}
+
 	/// ST-10.10's comparison line: the difference's size, more or less, and
 	/// what it is compared with. Zero reads "Same as". The sign stays on the figure.
-	public static func comparison(_ difference: Int64, mode: SpendingCardMode, compareTo: Month, averageFirst: Month?, averageLast: Month?, format: MoneyFormat) -> String {
-		let against = switch mode {
-		case .singleMonth: compareTo.date().map { $0.formatted(.dateTime.month(.wide)) } ?? ReportPeriod.monthYear(compareTo)
+	public static func comparison(_ difference: Int64, mode: SpendingCardMode, compare: Month, compareTo: Month, averageFirst: Month?, averageLast: Month?, format: MoneyFormat, today: String = WorkspaceModel.today()) -> String {
+		let against: String? = switch mode {
+		case .singleMonth: monthNamer(mode: mode, compare: compare, compareTo: compareTo, today: today)(compareTo)
 		case .budget: "budgeted so far"
-		case .average: averageMonths(averageFirst, averageLast).map { "the \($0)-month average" } ?? "the average"
+		case .average: averageMonths(averageFirst, averageLast).map { "the \($0)-month average" }
 		}
+		guard let against else { return nothingToAverage }
 		guard difference != 0 else { return "Same as \(against)" }
 		let amount = format.amount(Int64(difference.magnitude))
 		return "\(amount) \(difference > 0 ? "more" : "less") than \(against)"
 	}
+
+	/// An average with no earlier month to take it from.
+	public static let nothingToAverage = "No earlier months to average"
 
 	private static func averageMonths(_ first: Month?, _ last: Month?) -> Int? {
 		guard let first, let last else { return nil }
@@ -145,9 +201,9 @@ public enum CardWords {
 	public static func forecastFooter(source: ForecastCardSource, scheduled: UInt32, filtered: Bool) -> String {
 		if source == .trackingBudget { return "Budgeted income and expenses included" }
 		if scheduled == 0 {
-			return filtered ? "Filtered running total only, with no bills due in this range" : "No bills due in this range"
+			return filtered ? "Filtered running total only, with nothing scheduled in this range" : "Nothing scheduled in this range"
 		}
-		let count = scheduled == 1 ? "1 bill date included" : "\(Int(scheduled).formatted(.number.grouping(.automatic))) bill dates included"
+		let count = scheduled == 1 ? "1 scheduled date included" : "\(Int(scheduled).formatted(.number.grouping(.automatic))) scheduled dates included"
 		return filtered ? "\(count) (filtered running total)" : count
 	}
 
@@ -158,7 +214,7 @@ public enum CardWords {
 
 	// MARK: Balance forecast lines (Actual's words)
 
-	public static let forecastLinesNote = "Transaction filters show a running total of matches, not necessarily an account balance. Transfers between selected accounts offset each other when both sides match."
+	public static let forecastLinesNote = "Each line counts only entered and scheduled transactions, so real balances will differ. A line with transaction filters is a running total of what matches, not an account balance."
 	public static let lineHeading = "Line"
 	public static let lineEndingHeading = "Ending balance"
 	public static let lineLowestHeading = "Lowest visible point"
@@ -195,15 +251,15 @@ public enum CardWords {
 		(amount > 0 ? "+" : "") + format.amount(amount)
 	}
 
-	public static let contributorsHeading = "What drives this forecast?"
+	public static let contributorsHeading = "What makes up this balance?"
 	/// Each row opens its bill, as in Actual.
-	public static let contributorsNote = "Upcoming bills follow this report's range and filters, and selecting one opens it. Bill dates already recorded are left out of bill changes, and transfers between included accounts cancel out."
+	public static let contributorsNote = "Bills, paychecks and scheduled transactions follow this report's range and filters, and clicking one opens it. A date that's already been entered counts once, under entered transactions, and transfers between the included accounts cancel out."
 	public static let openingBalance = "Opening balance"
-	public static let recordedNet = "Recorded transactions (net)"
-	public static let scheduledNet = "Bill changes (net)"
-	public static let scheduledInflows = "Bill inflows"
-	public static let scheduledOutflows = "Bill outflows"
-	public static let scheduleHeading = "Bill"
+	public static let recordedNet = "Entered transactions (net)"
+	public static let scheduledNet = "Scheduled (net)"
+	public static let scheduledInflows = "Coming in"
+	public static let scheduledOutflows = "Going out"
+	public static let scheduleHeading = "Name"
 	public static let occurrencesHeading = "Dates"
 	public static let netAmountHeading = "Net amount"
 	public static let contributorsTotal = "Total"
@@ -211,21 +267,21 @@ public enum CardWords {
 	public static let showTopFive = "Show Top Five"
 	public static let noAccountAssigned = "No account assigned"
 	public static let transferTag = "Transfer"
-	public static let noContributions = "No bills in this direction."
+	public static let noContributions = "None in this range."
 
 	/// A bill's name, or Actual's words for a bill with none.
 	public static func scheduleName(_ name: String) -> String {
-		name.isEmpty ? "Unnamed bill" : name
+		name.isEmpty ? "Unnamed" : name
 	}
 
 	public static func otherSchedules(_ count: UInt32) -> String {
-		count == 1 ? "1 other bill" : "\(Int(count).formatted(.number.grouping(.automatic))) other bills"
+		count == 1 ? "1 other" : "\(Int(count).formatted(.number.grouping(.automatic))) others"
 	}
 
 	public static func internalTransfers(_ count: UInt32) -> String {
 		count == 1
-			? "1 internal transfer occurrence has no net effect."
-			: "\(Int(count).formatted(.number.grouping(.automatic))) internal transfer occurrences have no net effect."
+			? "1 transfer date between the included accounts cancels out."
+			: "\(Int(count).formatted(.number.grouping(.automatic))) transfer dates between the included accounts cancel out."
 	}
 
 	// MARK: Formula
@@ -257,7 +313,7 @@ public enum CardWords {
 
 	/// ST-10.10's sentence on every Monte Carlo card: its words name the
 	/// plan's inputs, not recorded money (Ryan, 2026-12-03).
-	public static let simulationCaption = "A simulation from the plan you set, not from your recorded transactions."
+	public static let simulationCaption = "It simulates the plan you set rather than your recorded transactions, so it isn't a promise."
 
 	/// ST-10.10's sentence for a card with one-off withdrawals (PAR-4).
 	public static let lumpSumsCaption = "One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first."
@@ -308,14 +364,8 @@ public enum CardWords {
 		return Month(date: text).map(ReportPeriod.monthYear) ?? text
 	}
 
-	/// A chart axis's day: "Jun 3", or the chosen format without its year.
-	public static func axisDay(_ text: String) -> String {
-		CivilDate.date(text) == nil ? text : DatePreferences.text(civil: text, withYear: false)
-	}
-
-	/// An age of money point's period: its month, or the day the day or week starts.
-	public static func agePeriod(_ period: String, granularity: AgeGranularity) -> String {
-		if granularity == .monthly, let month = Month(date: period) { return ReportPeriod.shortMonth(month) }
-		return axisDay(period)
+	/// Age of money's periods: their months, or the days the days or weeks start.
+	public static func agePeriods(_ periods: [String], granularity: AgeGranularity) -> [String] {
+		ReportPeriod.intervals(granularity == .monthly ? periods.map { String($0.prefix(7)) } : periods)
 	}
 }

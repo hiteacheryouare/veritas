@@ -36,6 +36,8 @@ const MAIN: &str = "48f79e8a-0a29-4f3c-a7a3-9c04110766ad";
 const DEEP_DIVE: &str = "76608b8e-9055-432d-a3cf-0f3f1623c5a7";
 const NET_WORTH_CARD: &str = "a8828813-ceda-452a-8de4-4a24a78c531e";
 const SPENDING_CARD: &str = "07fb54b8-dd18-40de-8bca-381826688a49";
+/// One of Veritas's own, which the first dashboard always has.
+const NET_PROFIT_CARD: &str = "veritas-net-profit";
 const DINING_CARD: &str = "5658fbe9-b6d0-428e-a4ff-77b3eb54803b";
 
 struct Unpark(Thread);
@@ -106,7 +108,7 @@ fn created(change: &Change, kind: EntityKind) -> String {
 }
 
 fn dashboards(session: &Session) -> Vec<DashboardPage> {
-	block_on(session.dashboards(TODAY.to_owned(), CancelToken::new())).unwrap()
+	block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new())).unwrap()
 }
 
 fn widget(pages: &[DashboardPage], id: &str) -> DashboardWidget {
@@ -136,6 +138,8 @@ fn blank() -> WidgetConfig {
 		forecast_account_names: Vec::new(),
 		forecast_max_lines: 4,
 		monte_carlo: None,
+		period: None,
+		spending: None,
 	}
 }
 
@@ -517,6 +521,8 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 			forecast_account_names: Vec::new(),
 			forecast_max_lines: 4,
 			monte_carlo: None,
+			period: None,
+			spending: None,
 			..blank()
 		},
 		json!({"id": SPENDING_REPORT}),
@@ -541,6 +547,33 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 		),
 	);
 	let sankey = add(MAIN, "sankey-card", blank(), Value::Null);
+
+	// Two of Veritas's own cards are saved too. Actual's side gets no edit for
+	// them: its tables must come out as if they weren't there.
+	let own_added = created(
+		&perform(
+			&session,
+			Command::AddWidget {
+				page_id: page.clone(),
+				kind: "veritas/bills".to_owned(),
+				x: 0,
+				y: 40,
+				width: 4,
+				height: 4,
+				config: blank(),
+			},
+		),
+		EntityKind::ReportCard,
+	);
+	let mut own_renamed = widget(&before, NET_PROFIT_CARD).config;
+	own_renamed.name = Some("Left over".to_owned());
+	perform(
+		&session,
+		Command::SetWidgetConfig {
+			widget_id: NET_PROFIT_CARD.to_owned(),
+			config: own_renamed,
+		},
+	);
 
 	let mut dining = widget(&before, DINING_CARD).config;
 	dining.name = Some("Dining".to_owned());
@@ -764,12 +797,25 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 		.iter()
 		.map(|widget| (widget["id"].as_str().unwrap().to_owned(), widget))
 		.collect();
-	let widget_count: usize = after.iter().map(|page| page.widgets.len()).sum();
-	assert_eq!(their_widgets.len(), widget_count);
-	for page in &after {
-		for widget in &page.widgets {
-			same_widget(their_widgets[&widget.id], widget, &page.id);
-		}
+	let (own, actuals): (Vec<_>, Vec<_>) = after
+		.iter()
+		.flat_map(|page| page.widgets.iter().map(move |widget| (page, widget)))
+		.partition(|(_, widget)| widget.kind.starts_with("veritas/"));
+	assert_eq!(own.len(), 6, "the first page's five and the one added");
+	for id in [own_added.as_str(), NET_PROFIT_CARD] {
+		assert!(own.iter().any(|(_, card)| card.id == id), "{id} is saved");
+	}
+	let stored = rows(&ours_dump, "dashboard");
+	for (_, card) in own {
+		assert!(
+			!stored.contains_key(&card.id) && !their_widgets.contains_key(&card.id),
+			"{} is Veritas's own and never reaches Actual's dashboard",
+			card.id
+		);
+	}
+	assert_eq!(their_widgets.len(), actuals.len());
+	for (page, widget) in actuals {
+		same_widget(their_widgets[&widget.id], widget, &page.id);
 	}
 
 	let budget = working_copy_data(&scratch.join("veritas"));

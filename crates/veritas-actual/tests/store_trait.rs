@@ -285,11 +285,12 @@ fn variant(change: &Change) -> &'static str {
 		Change::CardMove(_) => "CardMove",
 		Change::AiProposal(_) => "AiProposal",
 		Change::AiDecision(_) => "AiDecision",
+		Change::ReportCard(_) => "ReportCard",
 		Change::Format(_) => "Format",
 	}
 }
 
-const EVERY_VARIANT: [&str; 40] = [
+const EVERY_VARIANT: [&str; 41] = [
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -329,6 +330,7 @@ const EVERY_VARIANT: [&str; 40] = [
 	"CardMove",
 	"AiProposal",
 	"AiDecision",
+	"ReportCard",
 	"Format",
 ];
 
@@ -665,6 +667,21 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				native_type: "net-worth-card".to_owned(),
 				native_meta: "{\"name\":\"Net worth\"}".to_owned(),
 				fingerprint: "ab".repeat(32),
+			}),
+		}),
+		Row::ReportCard(veritas_domain::ReportCardRow {
+			id: veritas_domain::ReportCardId::new("v-card"),
+			value: Some(veritas_domain::ReportCard {
+				id: veritas_domain::ReportCardId::new("v-card"),
+				page: DashboardPageId::new("v-page"),
+				kind: veritas_domain::ReportCardKind::NetProfit,
+				x: 4,
+				y: -7,
+				width: 4,
+				height: 4,
+				name: Some("Left over".to_owned()),
+				period: Some("last-months:6".to_owned()),
+				tombstone: false,
 			}),
 		}),
 		Row::MigrationApplied(veritas_domain::MigrationAppliedRow {
@@ -1020,6 +1037,14 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			}),
 			Row::AiDecision(row) => Row::AiDecision(veritas_domain::AiDecisionRow {
 				value: Some(veritas_domain::ProposalDecision::Rejected),
+				..row
+			}),
+			Row::ReportCard(row) => Row::ReportCard(veritas_domain::ReportCardRow {
+				value: row.value.map(|value| veritas_domain::ReportCard {
+					period: None,
+					tombstone: true,
+					..value
+				}),
 				..row
 			}),
 			Row::Format(row) => Row::Format(veritas_domain::FormatPrefs {

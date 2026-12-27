@@ -40,31 +40,46 @@ public struct Wordmark: Shape {
 	}
 }
 
-/// Lattice & Company's lockup, the rosette and the full name, as design/brand/lattice
-/// draws it. It takes its color from the foreground style, with the ampersand lighter.
+/// Lattice & Company's horizontal lockup, the rosette and the full name on one line, as
+/// design/brand/lattice draws it. Use this one wherever it fits. It takes its color from
+/// the foreground style, with the ampersand lighter.
 public struct LatticeLockup: View {
-	public static let aspectRatio = LatticeArtwork.viewBox.width / LatticeArtwork.viewBox.height
-
-	@Environment(\.colorScheme) private var colorScheme
-	@Environment(\.colorSchemeContrast) private var contrast
+	public static let aspectRatio = LatticePaths.horizontal.aspectRatio
 
 	public init() {}
 
 	public var body: some View {
-		ZStack {
-			LatticePart(path: Self.rosette)
-			LatticePart(path: Self.letters)
-			LatticePart(path: Self.ampersand)
-				.opacity(contrast == .increased ? 1 : colorScheme == .dark ? 0.75 : 0.4)
-		}
-		.aspectRatio(Self.aspectRatio, contentMode: .fit)
-		.accessibilityElement()
-		.accessibilityLabel("Lattice & Company")
+		LatticeDrawing(paths: .horizontal)
+	}
+}
+
+/// The same lockup with the name on two lines, for a space too narrow for `LatticeLockup`.
+public struct LatticeStackedLockup: View {
+	public static let aspectRatio = LatticePaths.stacked.aspectRatio
+
+	public init() {}
+
+	public var body: some View {
+		LatticeDrawing(paths: .stacked)
+	}
+}
+
+private struct LatticePaths {
+	let viewBox: CGRect
+	let letters: Path
+	let ampersand: Path
+
+	var aspectRatio: CGFloat { viewBox.width / viewBox.height }
+
+	init(_ artwork: LatticeArtwork) {
+		viewBox = artwork.viewBox
+		letters = Path(svg: artwork.letters)
+		ampersand = Path(svg: artwork.ampersand)
 	}
 
-	private static let letters = Path(svg: LatticeArtwork.letters)
-	private static let ampersand = Path(svg: LatticeArtwork.ampersand)
-	private static let rosette: Path = {
+	static let horizontal = LatticePaths(.horizontal)
+	static let stacked = LatticePaths(.stacked)
+	static let rosette: Path = {
 		let ellipse = Path(ellipseIn: CGRect(x: -250, y: -95, width: 500, height: 190))
 		var rings = Path()
 		for step in 0..<8 {
@@ -76,11 +91,32 @@ public struct LatticeLockup: View {
 	}()
 }
 
+private struct LatticeDrawing: View {
+	let paths: LatticePaths
+
+	@Environment(\.colorScheme) private var colorScheme
+	@Environment(\.colorSchemeContrast) private var contrast
+
+	var body: some View {
+		ZStack {
+			LatticePart(path: LatticePaths.rosette, viewBox: paths.viewBox)
+			LatticePart(path: paths.letters, viewBox: paths.viewBox)
+			LatticePart(path: paths.ampersand, viewBox: paths.viewBox)
+				.opacity(contrast == .increased ? 1 : colorScheme == .dark ? 0.75 : 0.4)
+		}
+		.aspectRatio(paths.aspectRatio, contentMode: .fit)
+		.accessibilityElement()
+		.accessibilityLabel("Lattice & Company")
+		.accessibilityAddTraits(.isImage)
+	}
+}
+
 private struct LatticePart: Shape {
 	let path: Path
+	let viewBox: CGRect
 
 	func path(in rect: CGRect) -> Path {
-		path.fitted(LatticeArtwork.viewBox, in: rect)
+		path.fitted(viewBox, in: rect)
 	}
 }
 

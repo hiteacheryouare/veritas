@@ -8,8 +8,8 @@ use crate::{
 	AccountGroupId, AccountId, AccountIdentity, AccountKind, AiProposal, AiProposalDecision,
 	BudgetType, Card, CardId, CardMove, CategoryEmoji, CategoryGroupId, CategoryId, CategoryKind,
 	CivilDate, CustomReportId, DashboardPageId, GoalId, GoalStatus, ImportSource,
-	LoanPaymentPartId, Money, PayeeId, ProposalChangeKey, ProposalId, RuleId, Scenario, ScenarioId,
-	ScheduleId, TagId, TransactionId, ValuationId, WidgetId, YearMonth,
+	LoanPaymentPartId, Money, PayeeId, ProposalChangeKey, ProposalId, ReportCardId, RuleId,
+	Scenario, ScenarioId, ScheduleId, TagId, TransactionId, ValuationId, WidgetId, YearMonth,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -539,6 +539,8 @@ pub struct BudgetData {
 	pub ai_decisions: BTreeMap<ProposalChangeKey, AiProposalDecision>,
 	/// D88: the values stated for assets (docs/finance/valuations.md).
 	pub asset_valuations: BTreeMap<ValuationId, crate::AssetValuation>,
+	/// D93: Veritas's own dashboard cards, once someone has changed them.
+	pub report_cards: BTreeMap<ReportCardId, crate::ReportCard>,
 	/// The rows of `transactions` derived from valuations (VAL-3), by the
 	/// valuation each comes from. Empty in the native store's form, which
 	/// holds no derived row; filled once they are materialized.
@@ -591,6 +593,7 @@ impl BudgetData {
 			ai_proposals: BTreeMap::new(),
 			ai_decisions: BTreeMap::new(),
 			asset_valuations: BTreeMap::new(),
+			report_cards: BTreeMap::new(),
 			value_updates: BTreeMap::new(),
 			cards: BTreeMap::new(),
 			card_moves: BTreeMap::new(),

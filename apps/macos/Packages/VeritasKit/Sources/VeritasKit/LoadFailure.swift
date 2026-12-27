@@ -7,6 +7,7 @@ public struct LoadFailure: Hashable, Sendable {
 	/// What couldn't be shown.
 	public enum Subject: String, CaseIterable, Sendable {
 		case budget, accounts, account, combinedRegister, goals, rules, bills, automations, options
+		case dashboard, card, report, netProfit, sankey, statements, tax, forecast, whatIfs, wrapped, transactions
 	}
 
 	public let title: String
@@ -76,6 +77,17 @@ public enum LoadWords {
 		case .bills: "We can't show your bills and paychecks"
 		case .automations: "We can't show your scheduled transactions"
 		case .options: "We can't show these options"
+		case .dashboard: "We can't show your reports"
+		case .card: "We can't draw this card"
+		case .report: "We can't show this report"
+		case .netProfit: "We can't show net profit"
+		case .sankey: "We can't show where your money went"
+		case .statements: "We can't show this statement"
+		case .tax: "We can't show your tax summary"
+		case .forecast: "We can't show your forecast"
+		case .whatIfs: "We can't show your what-ifs"
+		case .wrapped: "We can't show Wrapped"
+		case .transactions: "We can't show these transactions"
 		}
 	}
 

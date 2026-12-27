@@ -42,7 +42,8 @@ struct ForecastScreenshotTests {
 		let model = ForecastModel(workspace: workspace, today: { Self.today })
 		await model.load()
 		#expect(model.forecast?.baseline.horizons.map(\.months) == [3, 6, 10, 12])
-		try render(ForecastScreen(workspace: workspace, model: model), named: "forecast", size: CGSize(width: 1000, height: 2100))
+		try render(ForecastScreen(workspace: workspace, model: model), named: "forecast", size: CGSize(width: 1000, height: 1300))
+		try render(ForecastScreen(workspace: workspace, model: model), named: "forecast-1440", size: CGSize(width: 1440, height: 1300))
 	}
 
 	@Test func comparingTwoWhatIfsAtSixMonths() async throws {
@@ -58,7 +59,8 @@ struct ForecastScreenshotTests {
 	@Test func theWhatIfsPage() async throws {
 		let workspace = await workspace()
 		let whatIfs = try await withWhatIfs(workspace)
-		try render(WhatIfsScreen(workspace: workspace, model: whatIfs), named: "what-ifs", size: CGSize(width: 900, height: 520))
+		try render(WhatIfsScreen(workspace: workspace, model: whatIfs), named: "what-ifs", size: CGSize(width: 1000, height: 520))
+		try render(WhatIfsScreen(workspace: workspace, model: whatIfs), named: "what-ifs-1440", size: CGSize(width: 1440, height: 520))
 	}
 
 	@Test func theNewWhatIfSheet() async throws {

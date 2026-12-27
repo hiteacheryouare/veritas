@@ -541,6 +541,7 @@ fn rewind_to_version(document: &Path, version: i64) {
 		DROP TABLE card_moves;
 		DROP TABLE cards;
 		DROP TABLE asset_valuations;
+		DROP TABLE report_cards;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;

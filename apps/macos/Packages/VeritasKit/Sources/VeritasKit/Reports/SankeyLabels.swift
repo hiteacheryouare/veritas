@@ -141,8 +141,8 @@ extension SankeyLayout {
 			let single = column == 3
 			let name = ReportWords.node(node)
 			let amount = measure(format.amount(node.value), .amount)
-			let nameWidth = measure(name, single ? .nameSmall : .name)
-			let width = single ? nameWidth + 6 + amount : max(nameWidth, amount)
+			let nameWidth = measure(name, single ? .nameSmall : placed.labelSide == .above ? .nameStrong : .name)
+			let width = single ? nameWidth + 8 + amount : max(nameWidth, amount)
 			let room: CGFloat
 			switch placed.labelSide {
 			case .leading:
@@ -159,7 +159,7 @@ extension SankeyLayout {
 				anchorX: placed.labelSide == .leading ? placed.rect.minX : placed.labelSide == .trailing ? placed.rect.maxX : placed.rect.midX,
 				centerY: placed.labelSide == .above ? placed.rect.minY - 16 : placed.rect.midY,
 				size: CGSize(width: placed.labelSide == .above ? min(width, room) : width, height: placed.labelSide == .above ? Self.labelTwoLineHeight : single ? Self.labelLineHeight : Self.labelTwoLineHeight),
-				maxWidth: room, minWidth: single ? amount + 6 + 30 : amount, priority: Double(node.value)
+				maxWidth: room, minWidth: single ? amount + 8 + 30 : amount, priority: Double(node.value)
 			)
 		}
 		return SankeyLabelPlacer.place(requests, vertical: Self.top...(size.height - 2), maxShift: Self.labelTwoLineHeight * 2.5)
@@ -222,8 +222,9 @@ extension SankeyCardLayout {
 }
 
 public enum SankeyLabelFont: Sendable {
-	/// 13 pt medium, 11 pt medium, and 11 pt rounded tabular figures.
+	/// 13 pt medium, 13 pt semibold, 11 pt medium, and 11 pt rounded tabular figures.
 	case name
+	case nameStrong
 	case nameSmall
 	case amount
 }

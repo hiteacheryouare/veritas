@@ -7,9 +7,9 @@ use crate::{
 	Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CivilDate,
 	CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId,
 	ImportSourceRow, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId,
-	ProposalChangeKey, ProposalId, Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId,
-	ScheduleJsonPaths, ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId,
-	TransactionMeta, ValuationId, Widget, WidgetId, WidgetOverride, YearMonth,
+	ProposalChangeKey, ProposalId, ReportCardId, Rule, RuleId, Scenario, ScenarioId, Schedule,
+	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, Tag, TagId, Transaction,
+	TransactionId, TransactionMeta, ValuationId, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.
@@ -50,6 +50,7 @@ pub enum EntityRef {
 	AiProposal(ProposalId),
 	AiDecision(ProposalChangeKey),
 	AssetValuation(ValuationId),
+	ReportCard(ReportCardId),
 	Card(CardId),
 	/// The set-aside of one card row (GC-2.6).
 	CardMove(TransactionId),
@@ -167,6 +168,14 @@ pub struct GoalRemoval {
 pub struct AccountIdentityRow {
 	pub account: AccountId,
 	pub value: Option<AccountIdentity>,
+}
+
+/// One of Veritas's own dashboard cards, or its removal: undoing a card's
+/// first change puts a default one back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReportCardRow {
+	pub id: ReportCardId,
+	pub value: Option<crate::ReportCard>,
 }
 
 /// `veritas_category_emoji`, deletable the same way: `None` is no row, which
@@ -380,6 +389,7 @@ rows!(
 	AiProposal(AiProposalRow),
 	AiDecision(AiDecisionRow),
 	AssetValuation(AssetValuationRow),
+	ReportCard(ReportCardRow),
 	Card(CardRow),
 	CardMove(CardMoveRow),
 );
@@ -1064,6 +1074,33 @@ impl Record for AssetValuationRow {
 
 	fn entity(key: &ValuationId) -> EntityRef {
 		EntityRef::AssetValuation(key.clone())
+	}
+}
+
+impl Record for ReportCardRow {
+	type Key = ReportCardId;
+
+	fn key(&self) -> ReportCardId {
+		self.id.clone()
+	}
+
+	fn read(data: &BudgetData, key: &ReportCardId) -> Option<Self> {
+		Some(ReportCardRow {
+			id: key.clone(),
+			value: data.report_cards.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &ReportCardId, value: Option<Self>) {
+		put(&mut data.report_cards, key, value.and_then(|row| row.value));
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &ReportCardId) -> EntityRef {
+		EntityRef::ReportCard(key.clone())
 	}
 }
 

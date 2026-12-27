@@ -6,7 +6,7 @@ use veritas_domain::{
 	BudgetData, CivilDate, CoreError, Filing, Row, ScheduleId, ScheduleMeta, ScheduleMetaRow,
 	check_identity_image, is_goal_icon,
 };
-use veritas_rules::{Bill, Direction, Route};
+use veritas_rules::{Bill, Direction, LinkedRows, Route};
 
 /// What the person picked for a schedule's tile. `Letter` clears it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,9 +56,14 @@ pub fn default_filing(
 /// Where the schedule is listed: the stored choice while its direction
 /// allows it (rule 6), else the default. A deleted schedule keeps its
 /// filing, and one whose rule can't be read is filed by its rows (rule 16).
-pub fn filing(data: &BudgetData, id: &ScheduleId, today: CivilDate) -> Result<Filing, CoreError> {
+pub fn filing(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	today: CivilDate,
+) -> Result<Filing, CoreError> {
 	let Some(route) = veritas_rules::schedule_route(data, id) else {
-		return Ok(if veritas_rules::only_received(data, id) {
+		return Ok(if veritas_rules::only_received(data, linked, id) {
 			Filing::Scheduled
 		} else {
 			Filing::Bill

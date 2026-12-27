@@ -16,7 +16,7 @@ use super::value::{
 	NetProfitMonth, Redaction, Row, Snapshot, Totals, Transactions,
 };
 use crate::Month;
-use crate::bills::{BillAmountKind, BillStatus, summary as bill_summary, upcoming};
+use crate::bills::{BillAmountKind, BillStatus, upcoming};
 use crate::budget::budget_month;
 use crate::goals::{GoalPace, GoalState, goal_list};
 use crate::money::CategoryKind;
@@ -479,7 +479,9 @@ fn bill_figures(
 			let id = veritas_domain::ScheduleId::new(occurrence.bill_id.as_str());
 			payees.insert(
 				occurrence.bill_id.clone(),
-				bill_summary(data, &id, today)?.payee_id,
+				veritas_rules::schedule_parts(data, &id)
+					.and_then(|(payee, ..)| payee)
+					.map(|payee| payee.to_string()),
 			);
 		}
 		let payee_id = payees.get(&occurrence.bill_id).cloned().flatten();

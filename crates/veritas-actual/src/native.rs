@@ -197,6 +197,7 @@ fn describe(entity: &EntityRef) -> String {
 		EntityRef::AccountIdentity(id) => format!("the icon of account {id}"),
 		EntityRef::CategoryEmoji(id) => format!("the emoji of category {id}"),
 		EntityRef::ImportSource(id) => format!("the import source of transaction {id}"),
+		EntityRef::ReportCard(id) => format!("report card {id}"),
 		EntityRef::AssetValuation(id) => format!("asset value {id}"),
 		EntityRef::Card(id) => format!("card {id}"),
 		EntityRef::CardMove(id) => format!("the card set-aside of transaction {id}"),

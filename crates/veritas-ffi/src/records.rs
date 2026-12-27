@@ -93,6 +93,8 @@ pub enum EntityKind {
 	Format,
 	/// v63. A value stated for an asset (D88); `id` is the valuation's id.
 	AssetValuation,
+	/// v80. One of Veritas's own dashboard cards; `id` is the card's id.
+	ReportCard,
 	/// v81. A card in the Wallet (D94); `id` is the card's id.
 	Card,
 	/// v81. The budget a gift or transit card's row moved (GC-2); `id` is the
@@ -157,6 +159,7 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::Scenario(id) => row(EntityKind::Scenario, id),
 			CoreEntity::WidgetOverride(id) => row(EntityKind::WidgetOverride, id),
 			CoreEntity::MigrationApplied(key) => row(EntityKind::MigrationRecord, key),
+			CoreEntity::ReportCard(id) => row(EntityKind::ReportCard, id),
 			CoreEntity::AssetValuation(id) => row(EntityKind::AssetValuation, id),
 			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
 			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),

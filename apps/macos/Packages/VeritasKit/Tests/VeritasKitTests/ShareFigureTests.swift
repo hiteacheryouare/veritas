@@ -6,9 +6,9 @@ import VeritasCore
 struct ShareFigureTests {
 	@Test func aShareWithNothingToDivideByIsBlank() {
 		// Never "NaN%" or "∞%".
-		#expect(CardFigure(summary: .nan, percentage: true) == .undefined)
-		#expect(CardFigure(summary: .infinity, percentage: true) == .undefined)
-		#expect(CardFigure(summary: 18.4, percentage: true) == .percent(18.4))
-		#expect(CardFigure(summary: -12_345.6, percentage: false) == .money(-12_346))
+		#expect(SummaryCardFigure(summary: .nan, percentage: true) == .undefined)
+		#expect(SummaryCardFigure(summary: .infinity, percentage: true) == .undefined)
+		#expect(SummaryCardFigure(summary: 18.4, percentage: true) == .percent(18.4))
+		#expect(SummaryCardFigure(summary: -12_345.6, percentage: false) == .money(-12_346))
 	}
 }

@@ -13,6 +13,7 @@ use veritas_domain::{
 
 use crate::bill::{Bill, BillDate, amount_kind, read_bill, schedule_slots};
 use crate::js;
+use crate::linked::LinkedRows;
 use crate::posting::{Facts, bill_dates, facts};
 use crate::schedule::paid_window_start;
 
@@ -206,22 +207,32 @@ pub fn direction(budget: &BudgetData, id: &ScheduleId) -> Direction {
 	schedule_route(budget, id).map_or(Direction::Out, |route| route.direction)
 }
 
-fn linked<'a>(budget: &'a BudgetData, id: &'a ScheduleId) -> impl Iterator<Item = &'a Transaction> {
-	budget.transactions.values().filter(move |row| {
-		row.schedule.as_ref() == Some(id) && live(budget, row) && !linked_parent(budget, row)
-	})
+fn whole_rows<'a>(
+	budget: &'a BudgetData,
+	linked: &'a LinkedRows,
+	id: &ScheduleId,
+) -> impl Iterator<Item = &'a Transaction> {
+	linked
+		.of(id)
+		.iter()
+		.copied()
+		.filter(|row| live(budget, row) && !linked_parent(budget, row))
 }
 
 /// Whether any live row is linked to the schedule, whichever way it went.
-pub fn has_linked(budget: &BudgetData, id: &ScheduleId) -> bool {
-	linked(budget, id).next().is_some()
+pub fn has_linked(budget: &BudgetData, linked: &LinkedRows, id: &ScheduleId) -> bool {
+	whole_rows(budget, linked, id).next().is_some()
 }
 
 /// BL-6 rule 9: the latest linked row that went the schedule's own way, as a
 /// magnitude.
-pub fn last_linked(budget: &BudgetData, id: &ScheduleId) -> Option<(CivilDate, Money)> {
+pub fn last_linked(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+) -> Option<(CivilDate, Money)> {
 	let latest = |out: bool| {
-		linked(budget, id)
+		whole_rows(budget, linked, id)
 			.filter(|row| {
 				let amount = row.amount.minor();
 				row.transfer.is_some()
@@ -392,6 +403,7 @@ fn steps_by_date(budget: &BudgetData, id: &ScheduleId) -> bool {
 /// that is paused, ended, deleted or has no next date.
 pub fn unpaid_dates(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	through: CivilDate,
 	today: CivilDate,
@@ -407,7 +419,7 @@ pub fn unpaid_dates(
 		return Ok(Vec::new());
 	};
 	let facts = facts(schedule, budget);
-	let unpaid = unpaid_test(budget, schedule);
+	let unpaid = unpaid_test(budget, linked, schedule);
 	let keeps_past = unpaid(next) || steps_by_date(budget, id);
 	let repeats = facts.as_ref().is_some_and(|facts| facts.date.is_some());
 	let mut years = 1;
@@ -443,13 +455,17 @@ pub fn unpaid_dates(
 }
 
 /// BL-6 rule 2.1: whether no linked row covers a date of this schedule.
-fn unpaid_test(budget: &BudgetData, schedule: &Schedule) -> impl Fn(CivilDate) -> bool {
+fn unpaid_test(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	schedule: &Schedule,
+) -> impl Fn(CivilDate) -> bool + use<> {
 	let date_op_is = facts(schedule, budget).is_none_or(|facts| facts.date_op_is);
 	let posts = schedule.posts_transaction;
-	let latest = budget
-		.transactions
-		.values()
-		.filter(|row| row.schedule.as_ref() == Some(&schedule.id) && live(budget, row))
+	let latest = linked
+		.of(&schedule.id)
+		.iter()
+		.filter(|row| live(budget, row))
 		.map(|row| row.date)
 		.max();
 	move |date| latest.is_none_or(|latest| latest < paid_window_start(date_op_is, posts, date))
@@ -459,6 +475,7 @@ fn unpaid_test(budget: &BudgetData, schedule: &Schedule) -> impl Fn(CivilDate) -
 /// of `today` and its stored next date through `through`.
 pub fn paused_dates(
 	budget: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	through: CivilDate,
 	today: CivilDate,
@@ -481,7 +498,7 @@ pub fn paused_dates(
 	if next >= today && !dates.contains(&next) {
 		dates.insert(0, next);
 	}
-	let unpaid = unpaid_test(budget, schedule);
+	let unpaid = unpaid_test(budget, linked, schedule);
 	dates.retain(|date| unpaid(*date));
 	dates
 }
@@ -489,27 +506,32 @@ pub fn paused_dates(
 /// BL-6 rule 6: every linked row's payment or receipt dated in `month`, each
 /// split and each transfer pair once, whether its bill is active, paused,
 /// ended or deleted.
-pub fn month_payments(budget: &BudgetData, month: YearMonth) -> Vec<MonthPayment> {
-	payments(budget, |date| date.year_month() == month, |_| true)
+pub fn month_payments(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	month: YearMonth,
+) -> Vec<MonthPayment> {
+	payments(budget, linked.all(), |date| date.year_month() == month)
 }
 
 /// BL-7 rule 16: whether the schedule's payments and receipts, over every
 /// month, are receipts only.
-pub fn only_received(budget: &BudgetData, id: &ScheduleId) -> bool {
-	let found = payments(budget, |_| true, |schedule| schedule == id);
+pub fn only_received(budget: &BudgetData, linked: &LinkedRows, id: &ScheduleId) -> bool {
+	let found = payments(budget, linked.of(id), |_| true);
 	!found.is_empty() && found.iter().all(|payment| !payment.out)
 }
 
 fn payments(
 	budget: &BudgetData,
+	rows: &[&Transaction],
 	dated: impl Fn(CivilDate) -> bool,
-	of: impl Fn(&ScheduleId) -> bool,
 ) -> Vec<MonthPayment> {
 	let mut pairs = HashSet::new();
 	let mut out = Vec::new();
-	for row in budget.transactions.values().filter(|row| {
-		row.schedule.as_ref().is_some_and(&of) && live(budget, row) && !linked_parent(budget, row)
-	}) {
+	for &row in rows
+		.iter()
+		.filter(|row| live(budget, row) && !linked_parent(budget, row))
+	{
 		let Some(schedule) = &row.schedule else {
 			continue;
 		};

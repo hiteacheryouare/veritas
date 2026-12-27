@@ -539,6 +539,7 @@ fn as_schema_6(db: &Path) {
 		DROP TABLE card_secrets;
 		DROP TABLE card_moves;
 		DROP TABLE cards;
+		DROP TABLE report_cards;
 		DROP TABLE asset_valuations;
 		ALTER TABLE bills DROP COLUMN image;
 		ALTER TABLE bills DROP COLUMN filed_as;

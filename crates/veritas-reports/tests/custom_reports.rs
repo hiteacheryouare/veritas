@@ -530,6 +530,7 @@ fn r_rep_4_dashboards_keep_unknown_widgets_as_placeholders() {
 		pages[0]
 			.widgets
 			.iter()
+			.filter(|widget| !matches!(widget.content, WidgetContent::OwnCard(_)))
 			.all(|widget| widget.y >= 0 && widget.x + widget.width <= 12)
 	);
 

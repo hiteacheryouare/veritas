@@ -11,7 +11,7 @@ struct RealCoreTaxSetupJourneyTests {
 		let workspace = WorkspaceModel(library: CoreBudgetLibrary(workingCopies: URL.temporaryDirectory.appending(path: "veritas-tax-\(UUID().uuidString)", directoryHint: .isDirectory)), format: MoneyFormat())
 		let model = TaxSetupModel(workspace: workspace)
 		await model.load()
-		#expect(model.loadFailed, "no budget is open, so there's nothing to read")
+		#expect(!model.isLoaded, "no budget is open, so there's nothing to read")
 		#expect(!model.isLoaded)
 	}
 

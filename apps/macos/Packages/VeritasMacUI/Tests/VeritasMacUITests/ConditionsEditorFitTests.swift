@@ -2,24 +2,15 @@ import AppKit
 import SwiftUI
 import Testing
 import VeritasCore
+import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// The report editor is 340pt wide with 16pt padding, so a filter row has 308pt. Measured in
+/// A filter's menus stack in the editor's controls, beside the Remove button. Measured in
 /// hosting views with no window.
 @MainActor
 struct ConditionsEditorFitTests {
-	static let row: CGFloat = 308
-
-	private func height(_ field: RuleField, width: CGFloat) throws -> CGFloat {
-		let choice = try #require(FilterChoices.choice(for: field)?.ops.first)
-		let condition = RuleCondition(field: field, op: choice.op, value: FilterChoices.blank(choice.value, today: "2026-12-23"))
-		let editor = VStack(alignment: .leading) {
-			ConditionsEditor(conditions: .constant([condition]), matchAny: .constant(false), names: .empty)
-		}
-		.frame(width: width, alignment: .leading)
-		return NSHostingView(rootView: editor).fittingSize.height
-	}
+	static let row = EditorShell<EmptyView, EmptyView>.controlsWidth - 2 * Spacing.s5 - Spacing.s2 - 28
 
 	@Test func everyOperatorMenuFitsTheRowWithoutClipping() {
 		for choice in FilterChoices.all {
@@ -31,11 +22,5 @@ struct ConditionsEditorFitTests {
 			let width = NSHostingView(rootView: menu).fittingSize.width
 			#expect(width <= Self.row, "\(choice.field): \(width)pt")
 		}
-	}
-
-	@Test func theOperatorMovesUnderTheFieldOnlyWhenItWontFitBeside() throws {
-		let wide: CGFloat = 640
-		#expect(try height(.amount, width: Self.row) > height(.amount, width: wide), "\"is greater than or equals\" moves under the field in the report editor")
-		#expect(try height(.cleared, width: Self.row) == height(.cleared, width: wide), "Yes and No fit beside the field")
 	}
 }

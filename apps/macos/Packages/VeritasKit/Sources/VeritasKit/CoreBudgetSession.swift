@@ -616,9 +616,28 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gatedCancellable { try await session.previewCustomReport(settings: settings, today: today, cancel: $0) }
 	}
 
-	func dashboards(today: String) async throws -> [DashboardPage] {
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage] {
 		let session = session
-		return try await gatedCancellable { try await session.dashboards(today: today, cancel: $0) }
+		return try await gatedCancellable { try await session.dashboards(today: today, fiscalYearStart: UInt32(fiscalYearStart), cancel: $0) }
+	}
+
+	func widgetPreview(_ id: String?, kind: WidgetKind, config: WidgetConfig?, today: String) async throws -> DashboardCard {
+		let session = session
+		let fiscalYearStart = UInt32(DatePreferences.fiscalYearStart)
+		return DashboardCard(try await gatedCancellable {
+			try await session.widgetPreview(widgetId: id, kind: kind.rawValue, config: config, today: today, fiscalYearStart: fiscalYearStart, cancel: $0)
+		})
+	}
+
+	func cardDates(_ period: CardPeriod, today: String) async throws -> CardDates {
+		let session = session
+		let fiscalYearStart = UInt32(DatePreferences.fiscalYearStart)
+		return try await gatedCancellable { try await session.cardDates(period: period, today: today, fiscalYearStart: fiscalYearStart, cancel: $0) }
+	}
+
+	func envelopeSorting(_ categoryID: String) async throws -> EnvelopeSorting {
+		let session = session
+		return try await gatedCancellable { try await session.envelopeSorting(categoryId: categoryID, cancel: $0) }
 	}
 
 	func accountTotals(today: String) async throws -> AccountTotals {
@@ -808,15 +827,25 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	let canEditDashboards = true
 
 	func dashboardSheets(today: String) async throws -> [DashboardSheet] {
-		try await dashboards(today: today).map(DashboardSheet.init)
+		try await dashboards(today: today, fiscalYearStart: DatePreferences.fiscalYearStart).map(DashboardSheet.init)
 	}
 
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String {
-		try await created(.widget, by: .addWidget(pageId: page, kind: kind.rawValue, x: x, y: y, width: width, height: height, config: config))
+		try await created(kind.isOwn ? .reportCard : .widget, by: .addWidget(pageId: page, kind: kind.rawValue, x: x, y: y, width: width, height: height, config: config))
 	}
 
 	func removeWidget(_ id: String) async throws { try await perform(.removeWidget(widgetId: id)) }
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws { try await perform(.setWidgetConfig(widgetId: id, config: config)) }
+	func moveWidget(_ id: String, toPage page: String) async throws { try await perform(.moveWidgetToPage(widgetId: id, pageId: page)) }
+
+	func duplicateWidget(_ id: String) async throws -> String {
+		let session = session
+		let change = try await gated { try session.perform(command: .duplicateWidget(widgetId: id)) }
+		guard let copy = change.entities.first(where: { ($0.kind == .reportCard || $0.kind == .widget) && $0.id != id })?.id else {
+			throw FfiError.Invalid(message: "The core saved it but didn't name it. Reopen the budget to see it.")
+		}
+		return copy
+	}
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
 		let session = session
 		return try await gatedCancellable { try await session.monteCarloRun(widgetId: widgetID, percentile: percentile, cancel: $0) }
