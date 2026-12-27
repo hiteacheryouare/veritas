@@ -293,6 +293,7 @@ struct CardHeader: View {
 	let changeDesign: (() -> Void)?
 	let openEnvelope: (String) -> Void
 	@State private var width: CGFloat = 0
+	@Environment(\.cardFlight) private var flight
 
 	private var rowsWidth: CGFloat { details.isEmpty ? Self.rowsWidth : Self.privateRowsWidth }
 	private var isNarrow: Bool { width < Self.besideRows + rowsWidth }
@@ -307,6 +308,11 @@ struct CardHeader: View {
 		HStack(alignment: .top, spacing: Spacing.s5) {
 			LampCard(art: art, isPutAway: model.card?.putAway != nil, lamp: lamp, changeDesign: changeDesign)
 				.frame(width: isNarrow ? Size.cardHeaderNarrow : Size.cardHeader)
+				.opacity(model.card.map { flight?.isAway($0.id) == true } == true ? 0 : 1)
+				.reportsCardFrame { frame in
+					guard let card = model.card, let account = card.account else { return }
+					flight?.header(CardFlight.Card(id: card.id, account: account.id, art: art, strip: WalletCardWords(card, sharingWith: [], format: model.format).strip), at: frame)
+				}
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				figure
 				if isNarrow, hasRows { rows }

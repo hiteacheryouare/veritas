@@ -28,6 +28,7 @@ struct WalletScreen: View {
 	@State private var lamps: [String: CardLamp] = [:]
 	@State private var noticed: Set<String> = []
 	@FocusState private var hasKeyFocus: Bool
+	@Environment(\.cardFlight) private var flight
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(workspace: WorkspaceModel, wallet: WalletModel? = nil) {
@@ -230,6 +231,9 @@ struct WalletScreen: View {
 			form = .details(card)
 			return
 		}
+		if card.kind == .gift || card.kind == .transit, let account = card.account {
+			flight?.open(CardFlight.Card(id: card.id, account: account.id, art: CardArt(card, in: workspace.cards), strip: wallet.words(card).strip))
+		}
 		workspace.go(to: destination, arrival: .drill)
 	}
 
@@ -268,6 +272,7 @@ private struct WalletGrid: View {
 	let actions: WalletCardActions
 	let open: (WalletCard) -> Void
 	@State private var reorder: CardReorder?
+	@Environment(\.cardFlight) private var flight
 
 	private var ids: [String] { cards.map(\.id) }
 	/// A saved drop has a new order, and the grid is already in it.
@@ -287,6 +292,8 @@ private struct WalletGrid: View {
 				.offset(current?.offset(of: card.id, in: cells) ?? .zero)
 				.motion(.settle, value: place(of: card))
 				.zIndex(isDragged ? 1 : 0)
+				.opacity(flight?.isAway(card.id) == true ? 0 : 1)
+				.reportsCardFrame { flight?.slot(card.id, at: $0) }
 				.id(card.id)
 			}
 		}

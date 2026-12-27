@@ -2479,7 +2479,7 @@ public final class WorkspaceModel {
 			go(to: .screen(.wallet))
 			return
 		}
-		go(to: .account(id: account.id))
+		go(to: .account(id: account.id), arrival: .drill)
 	}
 
 	public func showSettings(target: String) {

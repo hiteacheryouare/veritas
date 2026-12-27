@@ -7,6 +7,7 @@ struct WorkspaceView: View {
 
 	@Bindable var model: WorkspaceModel
 	let tour: GuidedTour
+	@State private var cardFlight = CardFlight()
 	@Environment(TakeoverCenter.self) private var takeovers: TakeoverCenter?
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -77,7 +78,10 @@ struct WorkspaceView: View {
 				.motionTransition(pageTransition)
 				.onAppear { if !loadsOnArrival { Signposts.pageReady() } }
 				.contentMargins(.bottom, toasts?.current == nil ? 0 : Size.controlLarge + 2 * Spacing.s5, for: .scrollContent)
+			CardFlightLayer(flight: cardFlight)
 		}
+		.coordinateSpace(.named(CardFlight.space))
+		.environment(\.cardFlight, cardFlight)
 		.motion(.pageIn, value: pageID)
 			.tourOverlay(tour, isOnStepScreen: model.destination == tour.destination)
 			.onChange(of: tour.current) {
@@ -93,7 +97,10 @@ struct WorkspaceView: View {
 					ToastOverlay(center: toasts)
 				}
 			}
-			.onChange(of: model.destination) { model.dismissWithholdingResult() }
+			.onChange(of: model.destination) { _, destination in
+				model.dismissWithholdingResult()
+				if let card = cardFlight.left(for: destination, arrival: model.arrival) { model.pendingCardID = card }
+			}
 			.onChange(of: model.settings?.folderState.url) { _, folder in
 				if folder != nil { model.dismissals.restore("backupFolderBanner") }
 			}
@@ -124,7 +131,8 @@ struct WorkspaceView: View {
 	/// A page leaves with the transition it was drawn with, so a drilled page
 	/// always leaves the way it came, as going back is how it's left.
 	private var pageTransition: MotionTransition {
-		switch model.arrival {
+		if cardFlight.holdsStill(to: model.destination, arrival: model.arrival) { return .flight }
+		return switch model.arrival {
 		case .drill: MotionTransition("drill", insertion: MotionTransition.push.insertion, removal: MotionTransition.pop.removal)
 		case .back: MotionTransition("back", insertion: MotionTransition.pop.insertion, removal: MotionTransition.page.removal)
 		case .peer: .page
