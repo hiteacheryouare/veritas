@@ -10,6 +10,7 @@ mod js;
 mod jsontext;
 mod jsregex;
 mod ledger;
+mod lines;
 mod linked;
 mod posting;
 mod recur;
@@ -17,6 +18,7 @@ mod rule;
 mod run;
 mod schedule;
 mod sentence;
+mod split;
 mod trigger;
 
 pub use action::{Action, RuleTransaction, SetField, SplitLine, SplitMethod};
@@ -42,12 +44,14 @@ pub use jsregex::{JsPattern, Unreadable};
 pub use ledger::{
 	DueDate, Ledger, Payment, Rest, Share, Terms, due_dates, reopened, stale_amounts, usual_terms,
 };
+pub use lines::{BillLine, LinesProblem, bill_lines, line_actions, lines_problem, rule_lines};
 pub use linked::LinkedRows;
 pub use posting::{
-	LeftBill, LeftBy, NextDateWrite, PayRequest, PostRequest, Posting, Received, SchedulePlan,
-	ScheduleWrite, advance_schedules, bill_dates, bill_status, can_skip, complete, counts_as_paid,
-	first_rest, has_run_out, is_one_time, last_paid, let_rest_go, pay, pay_preview, post_now,
-	put_toward, restart, schedule_parts, set_date_amount, skip,
+	LeftBill, LeftBy, NextDateWrite, PayPreview, PayRequest, PostRequest, Posting, Received,
+	SchedulePlan, ScheduleWrite, advance_schedules, bill_dates, bill_status, can_skip, complete,
+	counts_as_paid, first_rest, has_run_out, is_one_time, last_paid, let_rest_go, opening_amount,
+	pay, pay_preview, post_now, put_toward, restart, schedule_parts, set_date_amount, skip,
+	waits_for,
 };
 pub use recur::{Frequency, RecurError, Recurrence, WeekendSolveMode};
 pub use rule::{Item, ParsedRule, RuleSupport};
@@ -61,6 +65,7 @@ pub use sentence::{
 	SentenceCondition, Value, actual_loads, bill_extras, filter_condition, never_links, sentence,
 	sentences, stored_value, with_bill_extras, written,
 };
+pub use split::{PaidLine, Wait, is_loan, month_interest};
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,
 	may_need_actual, merge_manual_entry, transfers,

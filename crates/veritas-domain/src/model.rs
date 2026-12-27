@@ -657,6 +657,20 @@ impl BudgetData {
 		})
 	}
 
+	/// The line a part names, when the part still counts (D76).
+	pub fn loan_part_line(&self, part: &LoanPaymentPart) -> Option<&Transaction> {
+		let line = self.transactions.get(&part.line)?;
+		let child = matches!(&line.split, SplitRole::Child { parent } if *parent == part.payment);
+		let expense = line
+			.category
+			.as_ref()
+			.and_then(|category| self.resolve_category(category))
+			.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
+			.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense);
+		(!part.tombstone && !line.tombstone && child && line.transfer.is_none() && expense)
+			.then_some(line)
+	}
+
 	fn parts_where(
 		&self,
 		payment: &TransactionId,
@@ -669,26 +683,15 @@ impl BudgetData {
 		{
 			return Vec::new();
 		}
-		let expense = |line: &Transaction| {
-			line.category
-				.as_ref()
-				.and_then(|category| self.resolve_category(category))
-				.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
-				.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense)
-		};
 		let mut found: Vec<(LoanPart, &Transaction)> = Vec::new();
 		for row in self
 			.loan_payment_parts
 			.values()
-			.filter(|row| !row.tombstone && &row.payment == payment && wanted(row))
+			.filter(|row| &row.payment == payment && wanted(row))
 		{
-			let Some(line) = self.transactions.get(&row.line) else {
+			let Some(line) = self.loan_part_line(row) else {
 				continue;
 			};
-			let child = matches!(&line.split, SplitRole::Child { parent } if parent == payment);
-			if line.tombstone || !child || line.transfer.is_some() || !expense(line) {
-				continue;
-			}
 			if found.iter().any(|(part, _)| *part == row.part) {
 				continue;
 			}

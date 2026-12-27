@@ -1300,6 +1300,7 @@ impl veritas_session::Command for Command {
 				data,
 				&ScheduleId::new(bill_id.as_str()),
 				&PayRequest::in_full(civil_date(occurrence)?, money(*amount), civil_date(date)?),
+				false,
 				sheet.today(),
 				now_ms(),
 			),

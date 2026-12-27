@@ -9,7 +9,7 @@ use veritas_domain::{
 	SplitRole, Transaction, TransactionId,
 };
 use veritas_engine::{BudgetEditor, EnvelopeSheet, currency_text};
-use veritas_rules::RuleBook;
+use veritas_rules::{PaidLine, RuleBook};
 
 use crate::accounts::live_account;
 use crate::transactions::{
@@ -291,7 +291,7 @@ fn last_payment<'a>(data: &'a BudgetData, loan: &AccountId) -> Option<LastPaymen
 		let principal = data
 			.transactions
 			.get(leg.transfer.as_ref()?)
-			.filter(|line| alive(data, line))?;
+			.filter(|line| alive(data, line) && line.amount.is_negative())?;
 		if kind_of(data, principal) != Some(CategoryKind::DebtPrincipal) {
 			return None;
 		}
@@ -669,6 +669,155 @@ fn part_rows(
 	Ok(rows)
 }
 
+/// The records that say which line of a bill's payment is which part of which
+/// loan (D76, LN-3).
+pub(crate) fn posted_parts(posted: &Planned, lines: &[PaidLine]) -> Vec<Row> {
+	let children = posted.rows.iter().filter_map(|row| match row {
+		Row::Transaction(row) => match &row.split {
+			SplitRole::Child { parent } if *parent == posted.id => Some(&row.id),
+			_ => None,
+		},
+		_ => None,
+	});
+	children
+		.zip(lines)
+		.filter_map(|(id, line)| {
+			let (loan, part) = line.loan.as_ref().zip(line.part)?;
+			Some(Row::LoanPaymentPart(LoanPaymentPart {
+				id: LoanPaymentPartId::new(veritas_actual::new_id()),
+				payment: posted.id.clone(),
+				line: id.clone(),
+				part,
+				loan: Some(loan.clone()),
+				tombstone: false,
+			}))
+		})
+		.collect()
+}
+
+fn part_name(part: LoanPart) -> &'static str {
+	match part {
+		LoanPart::Interest => "interest",
+		LoanPart::Escrow => "escrow",
+		LoanPart::Fees => "fees",
+	}
+}
+
+fn is_principal(line: &&PaidLine) -> bool {
+	line.loan.is_some() && line.part.is_none()
+}
+
+/// DEBT-6's rules for the lines of a bill's payment: they add up to it, and
+/// each part of a loan has an envelope of its kind.
+pub(crate) fn check_lines(
+	data: &BudgetData,
+	total: Money,
+	lines: &[PaidLine],
+) -> Result<(), CoreError> {
+	if lines.is_empty() {
+		return Ok(());
+	}
+	let sum = Money::checked_sum(lines.iter().map(|line| line.amount))?;
+	if sum != total {
+		return Err(CoreError::Invalid(format!(
+			"The split lines add up to {}, not {}. Make them match before saving.",
+			currency_text(sum, &data.format),
+			currency_text(total, &data.format),
+		)));
+	}
+	let forward = |line: &PaidLine| line.amount.minor().signum() == total.minor().signum();
+	for line in lines {
+		storable(line.amount)?;
+		let Some(part) = line.part else {
+			continue;
+		};
+		if !forward(line) {
+			return Err(CoreError::Invalid(
+				"Enter each part of the payment as a positive amount.".to_owned(),
+			));
+		}
+		let what = part_name(part);
+		let category = line
+			.category
+			.as_ref()
+			.ok_or_else(|| CoreError::Invalid(format!("Choose a category for the {what}.")))?;
+		category_of_kind(data, category, CategoryKind::Expense, what)?;
+	}
+	for line in lines.iter().filter(is_principal) {
+		let category = line.category.as_ref().ok_or_else(|| {
+			CoreError::Invalid("Put the principal in a debt paydown envelope.".to_owned())
+		})?;
+		category_of_kind(data, category, CategoryKind::DebtPrincipal, "principal")?;
+	}
+	Ok(())
+}
+
+/// What one envelope would get for the principal a payment files in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Funding {
+	pub category: CategoryId,
+	pub asked: Money,
+	/// What To Budget can give it, 0 included.
+	pub budgeted: Money,
+}
+
+/// DEBT-6 A.6 for every principal line of a bill's payment, in order, with the
+/// rows that budget it.
+pub(crate) fn fund_lines(
+	data: &BudgetData,
+	date: CivilDate,
+	lines: &[PaidLine],
+) -> Result<(Vec<Funding>, Vec<Row>), CoreError> {
+	let mut asked: Vec<(CategoryId, Money)> = Vec::new();
+	for line in lines.iter().filter(is_principal) {
+		let Some(category) = line
+			.category
+			.as_ref()
+			.and_then(|category| data.resolve_category(category))
+		else {
+			continue;
+		};
+		let amount = principal_funding_asked(line.amount.checked_neg()?);
+		match asked.iter_mut().find(|(of, _)| of == category) {
+			Some((_, sum)) => *sum = sum.checked_add(amount)?,
+			None => asked.push((category.clone(), amount)),
+		}
+	}
+	let mut rows = Vec::new();
+	let mut funding = Vec::new();
+	for (category, asked) in asked {
+		let budgeted_so_far;
+		let data = if rows.is_empty() {
+			data
+		} else {
+			budgeted_so_far = crate::writes::applied(data, &rows);
+			&budgeted_so_far
+		};
+		let budgeted = principal_funding(data, date, asked)?;
+		if budgeted != Money::ZERO {
+			rows.extend(budget_more(data, date, budgeted, &category)?);
+		}
+		funding.push(Funding {
+			category,
+			asked,
+			budgeted,
+		});
+	}
+	Ok((funding, rows))
+}
+
+fn budget_more(
+	data: &BudgetData,
+	date: CivilDate,
+	amount: Money,
+	category: &CategoryId,
+) -> Result<Vec<Row>, CoreError> {
+	let sheet = EnvelopeSheet::compute(data, date)?;
+	let editor = BudgetEditor::new(data, &sheet);
+	let writes = editor.transfer_available(date.year_month(), amount, category)?;
+	Ok(crate::writes::rows(data, &writes))
+}
+
 /// DEBT-6 A.6: what funding `principal` budgets from To Budget in the
 /// month of `date`, as Actual's `transferAvailable` moves it
 /// (`budget/actions.ts:578-593`): the principal exactly (D83), clamped to
@@ -716,10 +865,7 @@ fn fund_principal(
 	if amount == Money::ZERO {
 		return Ok(Vec::new());
 	}
-	let sheet = EnvelopeSheet::compute(data, date)?;
-	let editor = BudgetEditor::new(data, &sheet);
-	let writes = editor.transfer_available(date.year_month(), amount, &category)?;
-	Ok(crate::writes::rows(data, &writes))
+	budget_more(data, date, amount, &category)
 }
 
 #[cfg(test)]

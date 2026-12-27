@@ -241,6 +241,7 @@ fn the_same_press_twice_adds_one_part() {
 		amount: cents(-90_000),
 		date: day("2027-01-01"),
 		rest: StillDue,
+		lines: None,
 	};
 	book.send("rent", &request).unwrap();
 	assert!(book.send("rent", &request).is_err());

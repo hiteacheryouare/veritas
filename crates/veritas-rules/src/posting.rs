@@ -13,14 +13,18 @@ use veritas_domain::{
 	PayeeId, RuleId, Schedule, ScheduleId,
 };
 
-use crate::action::RuleTransaction;
+use crate::action::{RuleTransaction, SplitLine};
 use crate::bill::{schedule_slots, scheduled_amount};
-use crate::bills_page::{AccountProblem, AmountRange, other_account_problem, own_account_problem};
+use crate::bills_page::{
+	AccountProblem, AmountRange, on_budget, other_account_problem, own_account_problem,
+};
 use crate::condition::{DateValue, Op, parse_date_value};
 use crate::ledger::{DueDate, Ledger, Payment, Rest, Terms, due_dates, payment, usual_terms};
+use crate::lines::{BillLine, bill_lines};
 use crate::linked::LinkedRows;
 use crate::run::{PayeeDirectory, RuleBook};
 use crate::schedule::{ScheduleStatus, next_date_after, next_date_from, paid_window_start, status};
+use crate::split::{Divided, Loans, PaidLine, Toward, Wait, transfer_to};
 use crate::trigger::{added_transaction, transfers};
 
 /// How a new next date is stored in `schedules_next_date`
@@ -64,6 +68,29 @@ pub struct Posting {
 	pub applied: Vec<RuleId>,
 	/// The bill's date it pays first (LN-5).
 	pub pays: CivilDate,
+	/// Its split lines with the loan parts they are, or none.
+	pub lines: Vec<PaidLine>,
+}
+
+/// The money a post puts on its bill.
+enum Ask<'a> {
+	/// What the bill's rules make it, or what is left of a date with an
+	/// amount of its own.
+	Usual(Option<Money>),
+	/// What the person paid, on the dates it pays.
+	Typed {
+		amount: Money,
+		shares: &'a [(CivilDate, Money)],
+		lines: Option<&'a [PaidLine]>,
+	},
+}
+
+/// Why a bill wasn't posted.
+enum Stop {
+	Left(Box<LeftBill>),
+	Shut(AccountProblem),
+	Wait(Wait),
+	Failed(CoreError),
 }
 
 /// What asked for the posting a bill was left over.
@@ -269,24 +296,29 @@ fn advanced(facts: &Facts, next: Option<CivilDate>) -> Option<CivilDate> {
 	(Some(moved) != next).then_some(moved)
 }
 
-struct Planner<'a> {
+struct Planner<'a, 'r> {
 	book: &'a RuleBook,
 	budget: &'a BudgetData,
 	payees: &'a mut dyn PayeeDirectory,
+	loans: Loans<'a, 'r>,
 	plan: SchedulePlan,
 	by: LeftBy,
 }
 
-impl Planner<'_> {
-	/// `postTransactionForSchedule` through `addTransactions`. `Err` is a
-	/// bill this run leaves to Actual.
+impl Planner<'_, '_> {
+	/// `postTransactionForSchedule` through `addTransactions`.
 	fn post(
 		&mut self,
 		facts: &Facts,
+		ledger: &Ledger,
 		pays: CivilDate,
 		date: CivilDate,
-		amount: Option<Money>,
-	) -> Result<(), Box<LeftBill>> {
+		ask: &Ask,
+	) -> Result<(), Stop> {
+		let amount = match ask {
+			Ask::Usual(left) => *left,
+			Ask::Typed { amount, .. } => Some(*amount),
+		};
 		let Some(account) = facts.account.clone() else {
 			return Ok(());
 		};
@@ -308,13 +340,13 @@ impl Planner<'_> {
 		};
 		if let (None, Err(problem)) = (amount, scheduled) {
 			let rule = facts.schedule.rule.clone();
-			return Err(Box::new(LeftBill {
+			return Err(Stop::Left(Box::new(LeftBill {
 				schedule: facts.schedule.id.clone(),
 				by: self.by,
 				partial: draft,
 				undetermined: vec![rule.clone()],
 				reasons: BTreeMap::from([(rule, problem.to_owned())]),
-			}));
+			})));
 		}
 		let outcome = self.book.run(&draft, self.budget, self.payees);
 		let mut ruled = match outcome.transaction {
@@ -325,13 +357,13 @@ impl Planner<'_> {
 					partial.amount = amount;
 					partial.date = date;
 				}
-				return Err(Box::new(LeftBill {
+				return Err(Stop::Left(Box::new(LeftBill {
 					schedule: facts.schedule.id.clone(),
 					by: self.by,
 					partial,
 					undetermined: outcome.undetermined,
 					reasons: outcome.reasons,
-				}));
+				})));
 			}
 		};
 		// Paid: Ryan's amount and date win over any rule action.
@@ -339,6 +371,7 @@ impl Planner<'_> {
 			ruled.amount = amount;
 			ruled.date = date;
 		}
+		let lines = self.write_lines(facts, ledger, pays, ask, &mut ruled)?;
 		// D60: a post Veritas makes is left to Actual whole when its transfer
 		// leg's own run can't finish. The leg's payees are never kept.
 		for leg in transfers(&ruled, self.budget).legs {
@@ -346,13 +379,13 @@ impl Planner<'_> {
 			let outcome = self.book.run(&leg.mirror, self.budget, self.payees);
 			self.payees.forget_made_after(made);
 			if outcome.transaction.is_none() {
-				return Err(Box::new(LeftBill {
+				return Err(Stop::Left(Box::new(LeftBill {
 					schedule: facts.schedule.id.clone(),
 					by: self.by,
 					partial: ruled,
 					undetermined: outcome.undetermined,
 					reasons: outcome.reasons,
-				}));
+				})));
 			}
 		}
 		self.plan.posts.push(Posting {
@@ -360,8 +393,147 @@ impl Planner<'_> {
 			transaction: ruled,
 			applied: outcome.applied,
 			pays,
+			lines,
 		});
 		Ok(())
+	}
+
+	/// Divides the money over the bill's lines and the parts of any loan it
+	/// pays (LN-3, LN-16), and writes them on the row.
+	fn write_lines(
+		&mut self,
+		facts: &Facts,
+		ledger: &Ledger,
+		pays: CivilDate,
+		ask: &Ask,
+		row: &mut RuleTransaction,
+	) -> Result<Vec<PaidLine>, Stop> {
+		if let Ask::Typed {
+			lines: Some(lines), ..
+		} = ask
+		{
+			self.put_lines(row, lines);
+			return Ok(lines.to_vec());
+		}
+		let id = &facts.schedule.id;
+		let Some(lines) = self.lines_of(id, row)? else {
+			return Ok(Vec::new());
+		};
+		// The rules divide a bill's usual amount over ordinary lines themselves.
+		if matches!(ask, Ask::Usual(None)) && !self.loans.pays_any(&lines).map_err(Stop::Failed)? {
+			return Ok(Vec::new());
+		}
+		let magnitude = Money::from_minor(row.amount.minor().saturating_abs());
+		let usual = match ask {
+			Ask::Usual(None) => Some(Terms {
+				amount: magnitude,
+				paid_from: magnitude,
+			}),
+			_ => usual_terms(self.budget, id),
+		};
+		let own = [(pays, magnitude)];
+		let divided = self
+			.loans
+			.divide(&Toward {
+				id,
+				ledger,
+				lines: &lines,
+				usual,
+				shares: match ask {
+					Ask::Typed { shares, .. } => shares,
+					Ask::Usual(_) => &own,
+				},
+				on: row.date,
+				typed: matches!(ask, Ask::Typed { .. }),
+			})
+			.map_err(Stop::Failed)?;
+		let Some(Divided { mut lines, wait }) = divided else {
+			return Ok(Vec::new());
+		};
+		if let (Ask::Usual(_), Some(wait)) = (ask, wait) {
+			return Err(Stop::Wait(wait));
+		}
+		let like = row.amount.minor();
+		for line in &mut lines {
+			line.amount = signed(line.amount, like);
+		}
+		if let Ask::Usual(_) = ask {
+			let total = lines.iter().map(|line| line.amount.minor()).sum();
+			row.amount = Money::from_minor(total);
+		}
+		let whole_transfer = row.splits.is_empty()
+			&& matches!(lines.as_slice(), [line] if line.part.is_none() && line.category == row.category);
+		if whole_transfer {
+			return Ok(lines);
+		}
+		self.put_lines(row, &lines);
+		Ok(lines)
+	}
+
+	/// The lines a row's money is divided over: the bill's own, with whatever
+	/// the person's rules set on them, or one for a bill that pays a loan.
+	fn lines_of(
+		&self,
+		id: &ScheduleId,
+		row: &RuleTransaction,
+	) -> Result<Option<Vec<BillLine>>, Stop> {
+		if let Some(lines) = bill_lines(self.budget, id) {
+			let ruled = lines.len() == row.splits.len();
+			return Ok(ruled.then(|| {
+				lines
+					.into_iter()
+					.zip(&row.splits)
+					.map(|(line, ruled)| BillLine {
+						amount: line.amount,
+						payee: ruled.payee.clone(),
+						category: ruled.category.clone(),
+						notes: ruled.notes.clone(),
+					})
+					.collect()
+			}));
+		}
+		let Some(loan) = transfer_to(self.budget, row.payee.as_ref()) else {
+			return Ok(None);
+		};
+		if !row.splits.is_empty()
+			|| row.amount.minor() >= 0
+			|| !on_budget(self.budget, Some(&row.account))
+			|| !self
+				.loans
+				.is_loan(loan, row.category.as_ref())
+				.map_err(Stop::Failed)?
+		{
+			return Ok(None);
+		}
+		if let Some(problem) = other_account_problem(row.payee.as_ref(), self.budget) {
+			return Err(Stop::Shut(problem));
+		}
+		Ok(Some(vec![BillLine {
+			amount: None,
+			payee: row.payee.clone(),
+			category: row.category.clone(),
+			notes: None,
+		}]))
+	}
+
+	/// Actual's split takes the payee off its parent. A loan's payment carries
+	/// the lender's name instead (DEBT-6).
+	fn put_lines(&mut self, row: &mut RuleTransaction, lines: &[PaidLine]) {
+		let lender = transfer_to(self.budget, row.payee.as_ref())
+			.and_then(|loan| self.budget.account_meta.get(loan))
+			.and_then(|meta| meta.lender.clone());
+		row.payee = lender.and_then(|name| self.payees.find_or_create(&name));
+		row.category = None;
+		row.splits = lines
+			.iter()
+			.map(|line| SplitLine {
+				amount: line.amount,
+				payee: line.payee.clone(),
+				category: line.category.clone(),
+				notes: line.notes.clone(),
+				schedule: None,
+			})
+			.collect();
 	}
 
 	fn write_next(&mut self, schedule: &ScheduleId, write: NextDateWrite) {
@@ -374,15 +546,17 @@ impl Planner<'_> {
 	/// One schedule's turn, all or nothing: a bill left to Actual takes back
 	/// its posts, writes and new payees from this turn (D60).
 	fn advance(&mut self, facts: &Facts, ledger: &Ledger, today: CivilDate) {
-		let (made, posts, writes) = (
+		let (made, posts, writes, occurrences) = (
 			self.payees.made(),
 			self.plan.posts.len(),
 			self.plan.writes.len(),
+			self.plan.occurrences.len(),
 		);
 		if let Err(left) = self.advance_turn(facts, ledger, today) {
 			self.payees.forget_made_after(made);
 			self.plan.posts.truncate(posts);
 			self.plan.writes.truncate(writes);
+			self.plan.occurrences.truncate(occurrences);
 			self.plan.left.push(*left);
 		}
 	}
@@ -414,8 +588,9 @@ impl Planner<'_> {
 						break;
 					};
 					let own = own_amount(self.budget, facts, ledger, date);
-					match self.post_to_open(facts, date, date, own) {
-						Ok(posted) => posted?,
+					match self.post_to_open(facts, ledger, date, date, &Ask::Usual(own)) {
+						Ok(()) => self.close_smaller(facts, ledger, date, own),
+						Err(Stop::Left(left)) => return Err(left),
 						Err(_) => break,
 					}
 					if state == ScheduleStatus::Due || !facts.recurring() {
@@ -459,6 +634,33 @@ impl Planner<'_> {
 	}
 }
 
+impl Planner<'_, '_> {
+	/// A loan's last payment can be less than the amount its date was given.
+	/// Nothing more is due on it.
+	fn close_smaller(
+		&mut self,
+		facts: &Facts,
+		ledger: &Ledger,
+		date: CivilDate,
+		own: Option<Money>,
+	) {
+		let Some((own, post)) = own.zip(self.plan.posts.last()) else {
+			return;
+		};
+		let posted = post.transaction.amount.minor().saturating_abs();
+		if posted < own.minor().saturating_abs() {
+			let paid = Money::from_minor(ledger.paid(date).minor().saturating_add(posted));
+			let terms = Terms {
+				amount: paid,
+				paid_from: paid,
+			};
+			self.plan
+				.occurrences
+				.push(record(self.budget, &facts.schedule.id, date, terms));
+		}
+	}
+}
+
 /// `advanceSchedulesService(syncSuccess = true)`, which Actual runs once a day
 /// on open (`lastScheduleRun`): post due and missed auto-post bills, catching
 /// up missed occurrences one by one, move paid recurring bills forward and
@@ -476,6 +678,7 @@ pub fn advance_schedules(
 		book,
 		budget,
 		payees,
+		loans: Loans::new(budget, &linked, today),
 		plan: SchedulePlan::default(),
 		by: LeftBy::Service,
 	};
@@ -857,24 +1060,19 @@ pub fn post_now(
 		book,
 		budget,
 		payees,
+		loans: Loans::new(budget, &linked, today),
 		plan: SchedulePlan::default(),
 		by: LeftBy::PostNow,
 	};
 	let made = planner.payees.made();
 	let left = own_amount(budget, &facts, &ledger, occurrence);
-	if let Err(left) = planner
-		.post_to_open(&facts, occurrence, date, left)
-		.or_else(refuse)?
-	{
-		planner.plan.left.push(*left);
+	if let Err(stop) = planner.post_to_open(&facts, &ledger, occurrence, date, &Ask::Usual(left)) {
+		planner.plan.left.push(stopped(stop)?);
 		return Ok(planner.plan);
 	}
-	let Some(posted) = planner.plan.posts.last_mut() else {
+	let Some(posted) = planner.plan.posts.last() else {
 		return Ok(planner.plan);
 	};
-	if let Some(left) = left {
-		posted.transaction.amount = left;
-	}
 	let (amount, date) = (posted.transaction.amount, posted.transaction.date);
 	let payment = payment(
 		&ledger,
@@ -907,30 +1105,43 @@ fn waiting(
 	due_dates(budget, linked, id, through.into(), today)
 }
 
-impl Planner<'_> {
+impl Planner<'_, '_> {
 	/// `post`, unless the other side of a transfer it would write is closed,
-	/// deleted or missing (BL-6 rule 11). `Err` then, with nothing planned.
-	/// Actual posts those: both rows for a closed account, and a row that
-	/// goes nowhere for a deleted one.
+	/// deleted or missing (BL-6 rule 11). `Err` leaves nothing planned. Actual
+	/// posts those: both rows for a closed account, and a row that goes nowhere
+	/// for a deleted one.
 	fn post_to_open(
 		&mut self,
 		facts: &Facts,
+		ledger: &Ledger,
 		pays: CivilDate,
 		date: CivilDate,
-		amount: Option<Money>,
-	) -> Result<Result<(), Box<LeftBill>>, AccountProblem> {
+		ask: &Ask,
+	) -> Result<(), Stop> {
 		let (made, posts) = (self.payees.made(), self.plan.posts.len());
-		let planned = self.post(facts, pays, date, amount);
+		let planned = self.post(facts, ledger, pays, date, ask);
 		let row = match &planned {
 			Ok(()) => self.plan.posts.last().map(|post| &post.transaction),
-			Err(left) => Some(&left.partial),
+			Err(Stop::Left(left)) => Some(&left.partial),
+			Err(_) => None,
 		};
-		let Some(problem) = row.and_then(|row| self.shut_transfer(row)) else {
-			return Ok(planned);
-		};
-		self.payees.forget_made_after(made);
-		self.plan.posts.truncate(posts);
-		Err(problem)
+		if let Some(problem) = row.and_then(|row| self.shut_transfer(row)) {
+			self.payees.forget_made_after(made);
+			self.plan.posts.truncate(posts);
+			return Err(Stop::Shut(problem));
+		}
+		if planned.is_ok()
+			&& let Some(post) = self.plan.posts.get(posts)
+		{
+			let dates: Vec<CivilDate> = match ask {
+				Ask::Typed { shares, .. } => shares.iter().map(|(date, _)| *date).collect(),
+				Ask::Usual(_) => vec![pays],
+			};
+			let row = &post.transaction;
+			self.loans
+				.posted(&post.schedule, &dates, row.date, &post.lines);
+		}
+		planned
 	}
 
 	/// A split parent's own payee makes no transfer; its lines' do.
@@ -1017,7 +1228,6 @@ impl Planner<'_> {
 	}
 }
 
-/// Where paying `occurrence` leaves the next date.
 /// What a payment does to a bill beside its row (LN-5.3 to LN-5.5).
 struct Settlement {
 	/// Whether the row can carry the schedule id without a date still waiting
@@ -1140,6 +1350,7 @@ pub fn put_toward(
 	})
 }
 
+/// Where paying `occurrence` leaves the next date.
 enum After {
 	/// `skipNextDate`.
 	Moves(CivilDate),
@@ -1178,6 +1389,17 @@ pub fn pay(
 	request: &PayRequest,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
+	paid(book, budget, payees, id, request, today).map(|(plan, _)| plan)
+}
+
+fn paid(
+	book: &RuleBook,
+	budget: &BudgetData,
+	payees: &mut dyn PayeeDirectory,
+	id: &ScheduleId,
+	request: &PayRequest,
+	today: CivilDate,
+) -> Result<(SchedulePlan, Payment), CoreError> {
 	let facts = schedule_facts(budget, id)?;
 	let linked = LinkedRows::new(budget);
 	let ledger = Ledger::new(budget, &linked, id);
@@ -1188,6 +1410,7 @@ pub fn pay(
 		book,
 		budget,
 		payees,
+		loans: Loans::new(budget, &linked, today),
 		plan: SchedulePlan::default(),
 		by: if service_posts(facts.schedule, today) {
 			LeftBy::PaidWhileDue
@@ -1196,19 +1419,17 @@ pub fn pay(
 		},
 	};
 	let made = planner.payees.made();
-	if let Err(left) = planner
-		.post_to_open(
-			&facts,
-			request.occurrence,
-			request.date,
-			Some(request.amount),
-		)
-		.or_else(refuse)?
-	{
-		planner.plan.left.push(*left);
-		return Ok(planner.plan);
-	}
 	let payment = request.payment(&ledger, &dates, usual_terms(budget, id));
+	let ask = Ask::Typed {
+		amount: request.amount,
+		shares: &payment.dates,
+		lines: request.lines.as_deref(),
+	};
+	if let Err(stop) = planner.post_to_open(&facts, &ledger, request.occurrence, request.date, &ask)
+	{
+		planner.plan.left.push(stopped(stop)?);
+		return Ok((planner.plan, payment));
+	}
 	planner.settle(
 		&facts,
 		&ledger,
@@ -1218,7 +1439,17 @@ pub fn pay(
 		today,
 		made,
 	);
-	Ok(planner.plan)
+	Ok((planner.plan, payment))
+}
+
+/// What a person who asked for the post is told, or the bill left to Actual.
+fn stopped(stop: Stop) -> Result<LeftBill, CoreError> {
+	match stop {
+		Stop::Left(left) => Ok(*left),
+		Stop::Shut(problem) => refuse(problem),
+		Stop::Wait(wait) => Err(CoreError::Invalid(wait.refusal().into())),
+		Stop::Failed(error) => Err(error),
+	}
 }
 
 /// What Post Today and Post for send.
@@ -1232,7 +1463,7 @@ pub struct PostRequest {
 }
 
 /// What Mark Paid sends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PayRequest {
 	/// The bill's first unpaid date, as the card showed it.
 	pub occurrence: CivilDate,
@@ -1242,6 +1473,9 @@ pub struct PayRequest {
 	pub amount: Money,
 	pub date: CivilDate,
 	pub rest: Rest,
+	/// The lines as the person left them, adding up to `amount`. `None` divides
+	/// it the way the preview does.
+	pub lines: Option<Vec<PaidLine>>,
 }
 
 impl PayRequest {
@@ -1253,6 +1487,7 @@ impl PayRequest {
 			amount,
 			date,
 			rest: Rest::ThatsAll,
+			lines: None,
 		}
 	}
 
@@ -1271,21 +1506,113 @@ impl PayRequest {
 }
 
 /// What Mark Paid would do with an amount and a date before it is pressed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PayPreview {
+	pub payment: Payment,
+	/// The row's lines, or none for a plain row.
+	pub lines: Vec<PaidLine>,
+}
+
 pub fn pay_preview(
+	book: &RuleBook,
 	budget: &BudgetData,
+	payees: &mut dyn PayeeDirectory,
 	id: &ScheduleId,
 	request: &PayRequest,
 	today: CivilDate,
-) -> Result<Payment, CoreError> {
-	schedule_facts(budget, id)?;
+) -> Result<PayPreview, CoreError> {
+	let (plan, payment) = paid(book, budget, payees, id, request, today)?;
+	Ok(PayPreview {
+		payment,
+		lines: plan
+			.posts
+			.into_iter()
+			.next_back()
+			.map_or_else(Vec::new, |post| post.lines),
+	})
+}
+
+/// The amount Mark Paid opens on, as a magnitude: what is left of every date
+/// due by `date`, or less when a loan the bill pays owes less (LN-5.4, DEBT-3).
+pub fn opening_amount(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	date: CivilDate,
+	today: CivilDate,
+) -> Result<Money, CoreError> {
+	let facts = schedule_facts(budget, id)?;
 	let linked = LinkedRows::new(budget);
-	let dates = waiting(budget, &linked, id, request.date, today)?;
-	still_waiting(&dates, request.occurrence, request.showed)?;
-	Ok(request.payment(
-		&Ledger::new(budget, &linked, id),
-		&dates,
-		usual_terms(budget, id),
-	))
+	let ledger = Ledger::new(budget, &linked, id);
+	let usual = usual_terms(budget, id);
+	let shares: Vec<(CivilDate, Money)> = waiting(budget, &linked, id, date, today)?
+		.iter()
+		.enumerate()
+		.filter(|(at, due)| *at == 0 || due.date <= date)
+		.filter_map(|(_, due)| {
+			let terms = ledger.own_terms(due.date).or(usual)?;
+			Some((due.date, terms.left_after(due.paid)))
+		})
+		.collect();
+	let total = Money::checked_sum(shares.iter().map(|(_, share)| *share))?;
+	let category = || {
+		crate::bill::read_bill(
+			facts.schedule,
+			budget.rules.get(&facts.schedule.rule),
+			budget,
+		)
+		.ok()
+		.and_then(|view| view.bill.category)
+	};
+	let Some(lines) = crate::split::paying_lines(budget, &linked, id, category, today)? else {
+		return Ok(total);
+	};
+	let divided = Loans::new(budget, &linked, today).divide(&Toward {
+		id,
+		ledger: &ledger,
+		lines: &lines,
+		usual,
+		shares: &shares,
+		on: date,
+		typed: false,
+	})?;
+	match divided {
+		Some(divided) => Money::checked_sum(divided.lines.iter().map(|line| line.amount)),
+		None => Ok(total),
+	}
+}
+
+/// Why the bill's first waiting date isn't posted on its own (LN-3, LN-16).
+/// `None` when it can be, and for a bill with nothing waiting.
+pub fn waits_for(
+	book: &RuleBook,
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	today: CivilDate,
+) -> Result<Option<Wait>, CoreError> {
+	let facts = schedule_facts(budget, id)?;
+	let Some(first) = due_dates(budget, linked, id, today, today)?
+		.into_iter()
+		.next()
+	else {
+		return Ok(None);
+	};
+	let ledger = Ledger::new(budget, linked, id);
+	let mut payees = crate::run::BudgetPayees::new(budget, || PayeeId::new("new"));
+	let mut planner = Planner {
+		book,
+		budget,
+		payees: &mut payees,
+		loans: Loans::new(budget, linked, today),
+		plan: SchedulePlan::default(),
+		by: LeftBy::Service,
+	};
+	let own = own_amount(budget, &facts, &ledger, first.date);
+	match planner.post_to_open(&facts, &ledger, first.date, first.date, &Ask::Usual(own)) {
+		Err(Stop::Wait(wait)) => Ok(Some(wait)),
+		Err(Stop::Failed(error)) => Err(error),
+		_ => Ok(None),
+	}
 }
 
 /// Whether Actual's daily service would post this bill's next occurrence on

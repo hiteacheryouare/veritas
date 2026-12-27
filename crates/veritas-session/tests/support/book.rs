@@ -1,14 +1,15 @@
 //! A household's bills in memory, driven through the command bus.
 
 use veritas_domain::{
-	Account, AccountId, BudgetData, BudgetType, Category, CategoryGroup, CategoryGroupId,
-	CategoryId, Change, CivilDate, CoreError, Money, Payee, PayeeId, Row, ScheduleId, Store,
-	StoreTransaction, Transaction, TransactionId,
+	Account, AccountId, AccountMeta, BudgetData, BudgetType, Category, CategoryGroup,
+	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, Change, CivilDate, CoreError, Money,
+	Payee, PayeeId, Row, ScheduleId, SplitRole, Store, StoreTransaction, Transaction,
+	TransactionId,
 };
 use veritas_providers::ImportOptions;
 use veritas_rules::{
-	Bill, BillAmount, BillDate, DueDate, Frequency, LinkedRows, PayRequest, PostRequest, Repeat,
-	RepeatEnd, Rest,
+	Bill, BillAmount, BillDate, BillLine, DueDate, Frequency, LinkedRows, PayRequest, PostRequest,
+	Repeat, RepeatEnd, Rest, RuleBook, Wait,
 };
 use veritas_session::bill_offers::BillOffer;
 use veritas_session::import::{self, Source, TransactionImport};
@@ -117,7 +118,14 @@ fn seed() -> BudgetData {
 			},
 		);
 	}
-	for (id, is_income) in [("bills", false), ("dues", false), ("pay", true)] {
+	for (id, is_income) in [
+		("bills", false),
+		("dues", false),
+		("interest", false),
+		("escrow", false),
+		("principal", false),
+		("pay", true),
+	] {
 		let group = CategoryGroupId::new(if is_income { "income" } else { "spending" });
 		data.category_groups
 			.entry(group.clone())
@@ -144,6 +152,14 @@ fn seed() -> BudgetData {
 			},
 		);
 	}
+	data.category_meta.insert(
+		CategoryId::new("principal"),
+		CategoryMeta {
+			kind: Some(CategoryKind::DebtPrincipal),
+			tax_bucket: None,
+			archived_on: None,
+		},
+	);
 	data
 }
 
@@ -161,6 +177,70 @@ pub fn bill(amount: BillAmount, date: BillDate) -> Bill {
 		})),
 		posts_transaction: false,
 	}
+}
+
+/// A line of `amount` into `category`, or of the rest.
+pub fn line(amount: Option<i64>, category: &str) -> BillLine {
+	BillLine {
+		amount: amount.map(cents),
+		category: Some(CategoryId::new(category)),
+		..BillLine::default()
+	}
+}
+
+/// Adds a loan account with its transfer payee and a balance from 2026.
+pub fn add_loan(data: &mut BudgetData, id: &str, owed: i64, meta: AccountMeta) {
+	let account = AccountId::new(id);
+	data.accounts.insert(
+		account.clone(),
+		Account {
+			id: account.clone(),
+			name: id.to_owned(),
+			off_budget: true,
+			closed: false,
+			group: None,
+			sort_order: 0.0,
+			tombstone: false,
+			last_reconciled: None,
+		},
+	);
+	let payee = PayeeId::new(format!("to-{id}"));
+	data.payee_mapping.insert(payee.clone(), payee.clone());
+	data.payees.insert(
+		payee.clone(),
+		Payee {
+			name: String::new(),
+			id: payee,
+			transfer_account: Some(account.clone()),
+			favorite: false,
+			learn_categories: false,
+			tombstone: false,
+		},
+	);
+	data.account_meta.insert(account.clone(), meta);
+	let row = TransactionId::new(format!("{id}-start"));
+	data.transactions.insert(
+		row.clone(),
+		Transaction {
+			id: row,
+			account,
+			date: day("2026-01-01"),
+			amount: cents(-owed),
+			payee: None,
+			category: None,
+			notes: None,
+			cleared: true,
+			reconciled: false,
+			split: SplitRole::None,
+			transfer: None,
+			schedule: None,
+			starting_balance: true,
+			sort_order: 0.0,
+			imported_payee: None,
+			tombstone: false,
+			split_error: None,
+		},
+	);
 }
 
 pub fn exact(minor: i64) -> BillAmount {
@@ -218,6 +298,53 @@ impl Book {
 		self.today = today;
 	}
 
+	pub fn add_lines(&mut self, id: &str, bill: &Bill, lines: &[BillLine]) {
+		let id = ScheduleId::new(id);
+		self.act(|data, today, _| {
+			let rows = bills::create_bill(data, &id, bill, today)?;
+			bills::with_lines(data, &id, rows, bill, lines)
+		})
+		.unwrap();
+	}
+
+	/// The row's lines as `(category, magnitude)`, in order.
+	pub fn lines(&self, id: &TransactionId) -> Vec<(String, i64)> {
+		transactions::children(self.data(), id)
+			.iter()
+			.map(|line| {
+				let category = line.category.as_ref().map_or("none", |id| id.as_str());
+				(category.to_owned(), line.amount.minor().abs())
+			})
+			.collect()
+	}
+
+	/// The row the daily run added to the bill for `date`.
+	pub fn posted(&self, id: &str, date: &str) -> Option<TransactionId> {
+		self.data()
+			.bill_payments
+			.values()
+			.find(|payment| payment.bill.as_str() == id && payment.date == day(date))
+			.map(|payment| payment.transaction.clone())
+	}
+
+	pub fn wait(&self, id: &str) -> Option<Wait> {
+		veritas_rules::waits_for(
+			&RuleBook::new(self.data()),
+			self.data(),
+			&LinkedRows::new(self.data()),
+			&ScheduleId::new(id),
+			self.today,
+		)
+		.unwrap()
+	}
+
+	pub fn opening(&self, id: &str, date: &str) -> i64 {
+		let id = ScheduleId::new(id);
+		veritas_rules::opening_amount(self.data(), &id, day(date), self.today)
+			.unwrap()
+			.minor()
+	}
+
 	pub fn due(&self, id: &str, through: &str) -> Vec<DueDate> {
 		veritas_rules::due_dates(
 			self.data(),
@@ -273,6 +400,7 @@ impl Book {
 			amount: cents(amount),
 			date: day(date),
 			rest,
+			lines: None,
 		};
 		self.send(id, &request)
 	}
@@ -280,7 +408,7 @@ impl Book {
 	pub fn send(&mut self, id: &str, request: &PayRequest) -> Result<TransactionId, CoreError> {
 		let id = ScheduleId::new(id);
 		self.newest(|book| {
-			book.act(|data, today, clock| bills::pay_bill(data, &id, request, today, clock))
+			book.act(|data, today, clock| bills::pay_bill(data, &id, request, false, today, clock))
 		})
 	}
 

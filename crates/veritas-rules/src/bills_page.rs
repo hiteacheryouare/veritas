@@ -59,7 +59,7 @@ pub(crate) fn live(budget: &BudgetData, transaction: &Transaction) -> bool {
 }
 
 /// An account with no row is off-budget (CLS-1). No account at all counts as on-budget.
-fn on_budget(budget: &BudgetData, account: Option<&AccountId>) -> bool {
+pub(crate) fn on_budget(budget: &BudgetData, account: Option<&AccountId>) -> bool {
 	account.is_none_or(|id| {
 		budget
 			.accounts

@@ -11,8 +11,9 @@ use veritas_domain::{
 	ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Transaction,
 };
 use veritas_rules::{
-	Bill, BudgetPayees, Ledger, LinkedRows, NextDateWrite, PayRequest, PostRequest, RuleBook,
-	SchedulePlan, ScheduleWrite, bill_from_schedule, schedule_name,
+	Bill, BillLine, BudgetPayees, Ledger, LinesProblem, LinkedRows, NextDateWrite, PaidLine,
+	PayRequest, PostRequest, RuleBook, SchedulePlan, ScheduleWrite, bill_from_schedule,
+	schedule_name,
 };
 
 /// What `metadata.json`'s `lastScheduleRun` should become once a write commits.
@@ -31,6 +32,8 @@ pub struct PlannedBills {
 	pub schedule_run: Option<ScheduleRun>,
 	pub left: Vec<veritas_rules::LeftBill>,
 }
+
+pub use crate::loans::Funding;
 
 fn invalid(message: impl Into<String>) -> CoreError {
 	CoreError::Invalid(message.into())
@@ -82,6 +85,7 @@ pub fn plan_rows(
 	let with_payees = crate::writes::applied(data, &rows);
 	for posting in &plan.posts {
 		let posted = crate::transactions::post(&with_payees, &posting.transaction, book, now_ms)?;
+		rows.extend(crate::loans::posted_parts(&posted, &posting.lines));
 		rows.extend(posted.rows);
 		rows.push(Row::BillPayment(
 			BillPayment {
@@ -356,6 +360,57 @@ pub fn with_extras(
 	Ok(rows)
 }
 
+/// `rows` from `create_bill` or `edit_bill`, with the bill's lines replaced
+/// (LN-16). No lines makes it an ordinary bill again. What else the rule holds
+/// stays as it is.
+pub fn with_lines(
+	data: &BudgetData,
+	id: &ScheduleId,
+	rows: Vec<Row>,
+	bill: &Bill,
+	lines: &[BillLine],
+) -> Result<Vec<Row>, CoreError> {
+	let Some(rule) = rows.iter().find_map(|row| match row {
+		Row::Rule(rule) => Some(rule),
+		_ => None,
+	}) else {
+		return Ok(rows);
+	};
+	let total = bill.amount.posted();
+	let outflow = total.minor() <= 0;
+	if veritas_rules::rule_lines(rule, bill.payee.as_ref(), outflow).unwrap_or_default() == lines {
+		return Ok(rows);
+	}
+	let magnitude = Money::from_minor(total.minor().saturating_abs());
+	if !lines.is_empty()
+		&& let Some(problem) = veritas_rules::lines_problem(lines, magnitude)
+	{
+		return Err(invalid(match problem {
+			LinesProblem::NotOneRest => {
+				"Leave the amount of one line empty, so it takes the rest.".to_owned()
+			}
+			LinesProblem::NoAmount => "Enter an amount above zero on each line.".to_owned(),
+			LinesProblem::TooMuch { over } => format!(
+				"The lines are {} more than the bill.",
+				veritas_engine::currency_text(over, &data.format)
+			),
+		}));
+	}
+	let extras =
+		veritas_rules::bill_extras(data, rule).ok_or_else(|| invalid(veritas_rules::CANT_EDIT))?;
+	let mut actions: Vec<_> = extras
+		.actions
+		.into_iter()
+		.filter(|action| action.split == 0)
+		.collect();
+	actions.extend(veritas_rules::line_actions(
+		lines,
+		bill.payee.as_ref(),
+		outflow,
+	));
+	with_extras(data, id, rows, (&extras.conditions, &actions))
+}
+
 fn label(data: &BudgetData, id: &ScheduleId, paused: bool) -> Row {
 	Row::ScheduleMeta(ScheduleMetaRow {
 		schedule: id.clone(),
@@ -496,11 +551,13 @@ fn posted(planned: PlannedBills) -> Result<Vec<Row>, CoreError> {
 }
 
 /// R-BILL-3 Paid, with the person's amount and date, by amount from the unpaid
-/// date they were looking at (LN-5.4).
+/// date they were looking at (LN-5.4). `fund_principal` also budgets the loan
+/// principal it pays, as [`preview_pay`] says it would.
 pub fn pay_bill(
 	data: &BudgetData,
 	id: &ScheduleId,
 	request: &PayRequest,
+	fund_principal: bool,
 	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
@@ -508,7 +565,44 @@ pub fn pay_bill(
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
 	let plan = veritas_rules::pay(&book, data, &mut directory, id, request, today)?;
-	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
+	let lines: Vec<PaidLine> = plan
+		.posts
+		.iter()
+		.flat_map(|post| post.lines.clone())
+		.collect();
+	crate::loans::check_lines(data, request.amount, &lines)?;
+	let mut rows = posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)?;
+	if fund_principal {
+		let with_payment = crate::writes::applied(data, &rows);
+		rows.extend(crate::loans::fund_lines(&with_payment, request.date, &lines)?.1);
+	}
+	Ok(rows)
+}
+
+/// What Mark Paid would write, and what budgeting its loan principal would
+/// come to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PayBillPreview {
+	pub payment: veritas_rules::Payment,
+	pub lines: Vec<PaidLine>,
+	/// One for each envelope the principal takes. Empty when no loan is paid.
+	pub funding: Vec<Funding>,
+}
+
+pub fn preview_pay(
+	data: &BudgetData,
+	id: &ScheduleId,
+	request: &PayRequest,
+	today: CivilDate,
+) -> Result<PayBillPreview, CoreError> {
+	live_schedule(data, id)?;
+	let book = RuleBook::new(data);
+	let preview = veritas_rules::pay_preview(&book, data, &mut payees(data), id, request, today)?;
+	Ok(PayBillPreview {
+		payment: preview.payment,
+		funding: crate::loans::fund_lines(data, request.date, &preview.lines)?.0,
+		lines: preview.lines,
+	})
 }
 
 /// Whether `pay_bill` ends an auto-post bill, so the service may run again today.

@@ -18,6 +18,7 @@ mod live_rows;
 mod model;
 mod money;
 mod new_budget;
+mod placement;
 mod proposal;
 mod report_card;
 mod scenario;
@@ -55,6 +56,7 @@ pub use live_rows::{LiveRow, LiveRows};
 pub use model::*;
 pub use money::Money;
 pub use new_budget::{LoanTerms, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle};
+pub use placement::{Placement, PlacementRule, placement};
 pub use proposal::{
 	AiDecisionRow, AiProposal, AiProposalDecision, AiProposalRow, ProposalChangeKey,
 	ProposalDecision, ProposalSource,

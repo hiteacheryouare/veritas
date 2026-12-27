@@ -1,4 +1,4 @@
-use veritas_domain::{AccountId, AccountKind, BudgetData, Money};
+use crate::{AccountId, AccountKind, BudgetData, Money};
 
 /// Which ST-9.1 rule decided an account's side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

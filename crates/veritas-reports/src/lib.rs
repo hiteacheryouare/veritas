@@ -14,7 +14,6 @@ mod json;
 mod net_profit;
 mod own_cards;
 mod period;
-mod placement;
 mod report_cards;
 mod report_eval;
 mod report_query;
@@ -49,7 +48,6 @@ pub use own_cards::{
 	parse_own_card_type, place_own_card, remove_own_card, set_own_card,
 };
 pub use period::{Period, months};
-pub use placement::{Placement, PlacementRule, placement};
 pub use report_cards::{
 	AccountLine, CARD_ACCOUNTS, CardLine, DebtPaydown, EnvelopeLine, LoanLine, MoneyWent,
 	UncountedPayment, card_rows, debt_paydown, has_open_goal, is_unsorted, money_went,
@@ -75,6 +73,7 @@ pub use tax::{
 	Bucket, BucketTotal, Direction, Source, TaxRow, TaxRowText, TaxSummary, detail_csv,
 	extract_tags, row_text, summary_csv, tax_summary,
 };
+pub use veritas_domain::{Placement, PlacementRule, placement};
 pub use widget_meta::{
 	AverageWindow, DEFAULT_MARKDOWN, FilterScope, ForecastLineSetting, SpendingDates, TimeFrame,
 	WidgetControls, WidgetSettings, add_widget, check_conditions, condition, create_page,
