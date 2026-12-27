@@ -114,13 +114,13 @@ Each loan books interest in **exactly one** of two places at any date. This is w
   - **Shortening or deleting a span** lists the booked rows for days it no longer covers, and the payments inside those days that have no interest part. On confirm the rows and their records are removed in the same undo step, and a part period still covered is offered again. It is refused while any listed row is cleared or reconciled.
 - **INT-4.1b** Typing or importing an interest part for a payment inside a span, or an interest row in the loan account outside one, is warned: "This loan's interest is already counted another way." Nothing is blocked.
 - **INT-4.1e Added interest is never charged again.** A lender's statement shows the first payments after a deferment as all interest, because it has not yet counted them. We already have. While uncovered added interest is above 0, the **most** the payment flow suggests is the unpaid figure it pre-fills (INT-4.3 for daily loans, the uncovered months for monthly), which already takes off interest paid since the span ended. Above it, saving needs a confirm that names the overlap: "$X of this was already counted when it was added. Put it under principal." Example: INT-10.6's student loan has 13181 added and builds 3128 by Mar 15. A 10000 payment is interest 3128, principal **6872**. Typed the lender's way (interest 10000) it would count 6872 as a cost twice and the balance would not fall. A second payment on Mar 29 is suggested **3128** again, 14 more days on 1200000. A limit of "all that built since the span ended" would be 6255 and let 3127 be counted twice.
-- **INT-4.1c** When a loan in payments gets no payment for 90 days, we ask once: "Not paying this loan right now? We can add its interest to the balance." We never switch by ourselves. Let `last` be the later of the last payment's date and `accrue_from`. We ask when `today - last >= 90` and `unpaid_asked_on` is empty or earlier than `last`, then store today in it. A later payment moves `last` past it, so a new gap is asked about again. Nothing else resets it. It is not asked while the rate in effect is 0.
+- **INT-4.1c** When a loan in payments gets no payment for 90 days, we ask once: "Not paying this loan right now? We can add its interest to the balance." We never switch by ourselves. Let `last` be the later of the last payment's date and `accrue_from`. We ask when `today - last >= 90` and `unpaid_asked_on` is empty or earlier than `last`, then store today in it. A later payment moves `last` past it, so a new gap is asked about again. Nothing else resets it. It is not asked while the rate in effect is 0, or while the loan's linked bill has its next date after today (loans.md LN-4).
 - **INT-4.1f "Are you paying again?"** Asked for a `not_paying` span only.
   - **What counts as a payment:** a live transfer into the loan from a budget account, whole or the principal line of a split, dated inside the span and on or after `from`. A transfer from another off-budget account (a refinance, a sale) and borrowing out of the loan don't count.
   - **Yes** sets `until` to the day before the payment. The last row is added through that day (INT-4.1a), rows already booked for later days are removed as when a span is shortened, and payments build interest from the payment's date. So this first payment is all principal. It covers added interest, which is already in Expenses, and is not booked again.
   - **No** ("Just a one-off") leaves the span as it is. The payment is principal, as inside any span.
   - Either answer stores `asked_paying` on the span, in one undo step with what it changed. It is not asked again for that span. Closing the question without answering stores nothing. Several payments waiting get one question, dated the earliest.
-- **INT-4.1d** A payment recorded as one whole transfer on a loan in payments takes the whole amount off the balance, which is too much. We offer to split it. We never split it ourselves. This includes bills that post on their own. This is not a setup question. If the person keeps it whole, we say the balance now reads low by the interest, and More Options lets them add the interest to the balance from that date.
+- **INT-4.1d** A payment recorded as one whole transfer on a loan in payments takes the whole amount off the balance, which is too much. We offer to split it. We never split one that exists. A bill that pays the loan writes the split in the first place (loans.md LN-3). This is not a setup question. If the person keeps it whole, we say the balance now reads low by the interest, and More Options lets them add the interest to the balance from that date.
 
 ### INT-4.2 How a loan's interest builds
 
@@ -179,7 +179,7 @@ Each month is paid once. Pre-filling a whole month every time would book about 2
 
 `owed today = balance owed + unpaid`. With no payment yet, days count from `accrue_from`, and carried starts at `unpaid_at_start` if the person typed one from a statement, else 0.
 
-It is shown beside the balance as "About $X owed today, interest included (estimate)". It is in no total (INT-10).
+It is shown beside the balance as "About $X owed today, interest included (estimate)". It is in no total (INT-10). A loan with nothing owed shows none.
 
 ### INT-4.4 Monthly loan, extra principal, mortgage with escrow
 
@@ -608,5 +608,6 @@ None open on interest. Loans.md holds the open questions about loans and bills.
 - valuations.md VAL-2.1 (INT-6.11), VAL-5.2 and VAL-5.4 (E5's split).
 - debt.md DEBT-1, 3 and 4 (`rate_e8`, history, pre-fill), DEBT-2.1a (carried interest and INT-4.1e), DEBT-2.2's last sentence (we add the adjustment now), DEBT-2.6 (unpaid interest is now estimated beside the balance and can be added).
 - forecasting.md FC-2 (finer rate, history, daily loans by days), FC-3 (INT-12).
+- loans.md LN-3: bills.md BL-6 and forecasting.md FC-2 read the same split the payment writes. export-audit.md: XL16.
 - import-export.md IMP-3.1 (INT-7.5) and IMP-6.5 (INT-7.3).
 - tax-buckets.md TAX-8, report-cards.md RC-2.6 and RC-6 (with the added-interest line), snapshot.md SNAP-1 and SNAP-8, ynab-import-export.md OEX-2.1 and XL lines.
