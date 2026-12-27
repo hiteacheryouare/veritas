@@ -805,9 +805,23 @@ type Accounts = [Vec<AccountId>; 3];
 const ENVELOPES: [&str; 5] = ["dining", "books", GIFT, "fun", "transit"];
 
 fn acts() -> impl Strategy<Value = Vec<Act>> {
+	acts_like(0u8..20, 0usize..3)
+}
+
+/// Mostly transfers on the transit card, saved again before and after it
+/// stops being tracked.
+fn transfers_and_saves() -> impl Strategy<Value = Vec<Act>> {
+	let what = prop::sample::select(vec![3, 13, 15, 15, 15, 16, 16, 16, 17, 18, 19]);
+	acts_like(what, prop::sample::select(vec![0, 1, 2, 2, 2, 2]))
+}
+
+fn acts_like(
+	what: impl Strategy<Value = u8>,
+	card: impl Strategy<Value = usize>,
+) -> impl Strategy<Value = Vec<Act>> {
 	let act = (
-		0u8..20,
-		0usize..3,
+		what,
+		card,
 		0usize..5,
 		1i64..9_000,
 		1u32..=4,
@@ -1087,7 +1101,10 @@ fn split_or_join(
 					.category
 					.as_ref()
 					.is_some_and(|id| data.categories[id].is_income);
-				(other.is_some() || is_income, recorded)
+				(
+					other.is_some() || is_income || row.starting_balance,
+					recorded,
+				)
 			})
 			.collect()
 	};
@@ -1224,6 +1241,21 @@ fn without_records(books: &Books) -> BTreeMap<(YearMonth, CategoryId), i64> {
 	left
 }
 
+fn records_fit_their_rows(books: &Books) {
+	let data = books.data();
+	for (id, record) in &data.card_moves {
+		assert_eq!(id, &record.transaction);
+		let row = &data.transactions[id];
+		assert!(!row.tombstone, "no record outlives its row");
+		assert!(
+			row.transfer
+				.as_ref()
+				.is_none_or(|leg| !data.card_moves.contains_key(leg)),
+			"a transfer moves budget once"
+		);
+	}
+}
+
 fn three_cards() -> (Books, Accounts) {
 	let mut books = household("2027-03-31");
 	books.gift("one", 5_000, "2027-03-01");
@@ -1233,6 +1265,30 @@ fn three_cards() -> (Books, Accounts) {
 	(books, accounts)
 }
 
+/// GC-2.6: a record is all its row did to the budget, envelope by
+/// envelope. Cards keep their envelopes here, because changing one moves
+/// budget that no record names (GC-2.8).
+fn check_each_envelope(acts: &[Act]) {
+	let (mut books, mut accounts) = three_cards();
+	let mut expected = without_records(&books);
+	for (n, next) in acts.iter().enumerate() {
+		if next.what == 8 {
+			continue;
+		}
+		let budgeted = books.data().budget_cells.clone();
+		let done = act(&mut books, &mut accounts, next, n, &mut Vec::new());
+		if done && next.what == 14 {
+			for (key, cell) in &books.data().budget_cells {
+				let was = budgeted.get(key).map_or(0, |cell| cell.budgeted.minor());
+				*expected.entry(key.clone()).or_default() += cell.budgeted.minor() - was;
+			}
+			expected.retain(|_, amount| *amount != 0);
+		}
+		assert_eq!(&without_records(&books), &expected, "after {:?}", next);
+		records_fit_their_rows(&books);
+	}
+}
+
 proptest! {
 	#![proptest_config(ProptestConfig {
 		cases: 60,
@@ -1240,28 +1296,14 @@ proptest! {
 		..ProptestConfig::default()
 	})]
 
-	/// GC-2.6: a record is all its row did to the budget, envelope by
-	/// envelope. Cards keep their envelopes here, because changing one moves
-	/// budget that no record names (GC-2.8).
 	#[test]
 	fn each_envelope_and_month_holds_what_its_records_say(acts in acts()) {
-		let (mut books, mut accounts) = three_cards();
-		let mut expected = without_records(&books);
-		for (n, next) in acts.iter().enumerate() {
-			if next.what == 8 {
-				continue;
-			}
-			let budgeted = books.data().budget_cells.clone();
-			let done = act(&mut books, &mut accounts, next, n, &mut Vec::new());
-			if done && next.what == 14 {
-				for (key, cell) in &books.data().budget_cells {
-					let was = budgeted.get(key).map_or(0, |cell| cell.budgeted.minor());
-					*expected.entry(key.clone()).or_default() += cell.budgeted.minor() - was;
-				}
-				expected.retain(|_, amount| *amount != 0);
-			}
-			prop_assert_eq!(&without_records(&books), &expected, "after {:?}", next);
-		}
+		check_each_envelope(&acts);
+	}
+
+	#[test]
+	fn each_envelope_does_through_transfers_and_saves(acts in transfers_and_saves()) {
+		check_each_envelope(&acts);
 	}
 
 	#[test]
@@ -1279,15 +1321,7 @@ proptest! {
 				base,
 				"only what a record says came from To Budget did"
 			);
-			for (id, record) in &books.data().card_moves {
-				prop_assert_eq!(id, &record.transaction);
-				let row = &books.data().transactions[id];
-				prop_assert!(!row.tombstone, "no record outlives its row");
-				prop_assert!(
-					row.transfer.as_ref().is_none_or(|leg| !books.data().card_moves.contains_key(leg)),
-					"a transfer moves budget once"
-				);
-			}
+			records_fit_their_rows(&books);
 			history.push(books.data().clone());
 		}
 		while history.len() > 1 {

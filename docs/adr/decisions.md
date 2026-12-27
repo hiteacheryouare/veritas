@@ -489,6 +489,7 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - New crates approved: argon2, chacha20poly1305 and zeroize.
   - Budget follows a card purchase, with a line saying what moved and one undo. A card can use another envelope or turn it off. A shared "Gift cards" envelope is preselected.
   - Transit counts when loaded by default. Foreign-currency cards are recorded in the budget's currency.
+  - When an account changes so that a credit or debit card can't be on it, the account wins and the card is removed in the same undo step (WAL-1.3b).
   - A gift card at zero is offered to be put away. Its number and PIN are kept, with an unticked choice to erase them.
   - Nothing stored may depend on macOS, because Windows, web and mobile versions are planned.
 

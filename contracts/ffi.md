@@ -15,6 +15,7 @@
   - `RegisterRow` and `RegisterLine` gain `setAside: CardSetAside?`, the budget that moved with a gift or transit card's row (GC-2.2). Both sides of a transfer between two cards show the one move.
   - Breaking: new enum cases `EntityKind.card` (`id` is the card's) and `EntityKind.cardMove` (`id` is the transaction's), `AuditCheck.cardNotApplied` and `AccountGroup.giftAndTransit`. A change to a number or PIN names its `card`; a password set, changed or erased is `everything`.
   - The core now refuses what WAL-5.2 rules out on a gift or tracked transit card's account: a reconcile adjustment, moving it off budget, loan details and a new account type. Each is `Invalid`.
+  - A change to an account that a credit or debit card can't stay on, such as moving a credit card's account off budget, succeeds and removes the card in the same undo step (WAL-1.3b). `cardEffects().removedFaces` names each one.
   - An AI snapshot's account gains `cardKind`, `gift` or `transit`. Nothing else about a card is in it.
 <!-- v81 end -->
 <!-- v80 begin (Reports and its cards, ws/reports-r4). Built on v79 and v78. -->
@@ -521,8 +522,10 @@ Docs: docs/finance/wallet.md. `today` is the local date. Ids named in a command 
 | `cardShortfall(cardId:amount:today:) throws -> Int64` | GC-4.5. How much of a purchase the card can't pay, `0` when it can. |
 | `cardBalanceDifference(cardId:says:today:) throws -> Int64` | GC-4.6. What `updateBalance` would write. |
 | `cardEnvelopeChange(cardId:envelopeId:today:) throws -> Int64` | GC-2.8. The budget that would move with the card to another envelope, or to To Budget for `nil`. |
-| `cardEffects() throws -> CardEffects` | What the last command did beyond its own rows: each set-aside, one that moved 0 included, and the put-away cards it brought back. `asked` is the row's amount. `moved` is less when the envelope or the card had less to give, when the money only brought the card back up to 0, or when a transit card's envelope already held it. A change to an old row can also move budget between the card's old and new envelopes (GC-2.6). Read it right after the command. Undo and redo leave it alone. |
+| `cardEffects() throws -> CardEffects` | What the last command did beyond its own rows: each set-aside, one that moved 0 included, the put-away cards it brought back, and `removedFaces`, the credit and debit cards it removed because their account changed (WAL-1.3b). A `RemovedFace { cardId, kind, name, accountId }` has a `nil` name when the card showed its account's. `asked` is the row's amount. `moved` is less when the envelope or the card had less to give, when the money only brought the card back up to 0, or when a transit card's envelope already held it. A change to an old row can also move budget between the card's old and new envelopes (GC-2.6). Read it right after the command. Undo and redo leave it alone. |
 | `droppedSetAsides() throws -> [DroppedSetAside]` | EXP-6.4. For the summary of an Actual import, right after it. |
+
+An envelope the Wallet hands out is the one its history is in now (GC-2.6, Deleted envelopes). One deleted with its history moved comes back as the envelope that took it, in `WalletCard.envelopeId`, `setAside`, `cardEffects` and `droppedSetAsides`. One deleted without that isn't set. `envelopeWorks` is `false` with an `envelopeId` only for a hidden or archived envelope.
 
 `startTracking(cardId:says:envelope:followsPurchases:categoryId:)` files what is on the card as money back in its envelope (TR-3.5). `categoryId` is the envelope for that row when the card has none, and `Invalid` asks for one.
 
@@ -542,7 +545,7 @@ A number, a PIN or a password is an argument or a returned value of these calls 
 | `setCardPassword(password:cancel:) async throws -> Change` | The first password. At least 8 characters, or `PasswordTooShort`. It leaves the numbers unlocked and isn't an undo step. `PasswordChanged` when there already is one. |
 | `unlockCards(password:cancel:) async throws` | About a third of a second on purpose. `Locked` when `lockCards` ran meanwhile: ask again. |
 | `changeCardPassword(old:new:cancel:) async throws -> Change` | WAL-6.5a. Encrypts every number again under a new key. `new` needs at least 8 characters, and `old` is never checked for length. The old password still opens copies made before. Not an undo step, and earlier edits can still be undone. |
-| `eraseCardDetails() throws -> Change` | For a forgotten password, or a damaged one (`PasswordDamaged`). Every number and PIN goes for good, and no figure changes. |
+| `eraseCardDetails() throws -> Change` | For a forgotten password, or a damaged one (`PasswordDamaged`). Every number and PIN goes for good, and no figure changes. It never waits for a read that is still running. |
 | `lockCards() throws` | For Lock Now, and whenever the computer sleeps, its screen locks or someone switches to another user. The core can't see any of these, so the app calls it for each. |
 | `cardDetail(cardId:field:) throws -> String` | One number or PIN, to show or copy. |
 | `performWithDetails(command:number:pin:today:) throws -> Change` | Saves the card with its number and PIN, `keep`, `save(text:)` or `erase` each, as one undo step. Only `save` needs them unlocked, so ask for the password before the form is sent. |

@@ -209,8 +209,8 @@ pub use wallet::{
 	CardChoices, CardDetailEdit, CardDetailField, CardDetails, CardDetailsError, CardEdit,
 	CardEffect, CardEffects, CardExpiryState, CardFee, CardKind, CardLoad, CardLoadSource,
 	CardLook, CardPayee, CardPrint, CardPurchase, CardPutAway, CardReload, CardSetAside,
-	DroppedSetAside, GiftCardsEnvelope, NewCard, PaidAnotherWay, SavedCardDetail, WalletCard,
-	WalletCardAccount, WalletCommand, WalletEnvelope, WalletPage,
+	DroppedSetAside, GiftCardsEnvelope, NewCard, PaidAnotherWay, RemovedFace, SavedCardDetail,
+	WalletCard, WalletCardAccount, WalletCommand, WalletEnvelope, WalletPage,
 };
 pub use withholding::{WithholdingOffer, WithholdingRow};
 pub use wrapped::{

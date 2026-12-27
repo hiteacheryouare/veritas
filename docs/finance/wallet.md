@@ -27,6 +27,7 @@ A **card** is something in your wallet: a name, a design and a few details. An *
 - **WAL-1.2** Two physical cards that share one balance are two faces on one account (a card for each person). Two cards with separate balances are two accounts. Rows do not record which face was used, so there is no spending by cardholder.
 - **WAL-1.3** A credit face needs an account with no loan details; a debit face needs an account that isn't a gift or transit card. A credit face's account is on budget. A debit face's account may be off budget. Adding a face pins the account's side (`kind = liability` for credit, `asset` for debit, ST-9.1 rule 1), so an overdrawn checking account with a debit card stays Cash.
 - **WAL-1.3a** The side is checked before it is pinned. A credit face is refused on an account whose label or pinned `kind` is an asset, or whose side is not set and whose balance is above 0. A debit face is refused on an account whose label or pinned `kind` is a liability, or that is off budget with no side set and a balance below 0. An on-budget account with no side set may take a debit face when overdrawn.
+- **WAL-1.3b** The account wins. When a change to an account breaks WAL-1.3 or WAL-1.3a for a credit or debit card on it, such as moving a credit card's account off budget or giving it another type, the change succeeds and the card is removed in the same undo step. The result names each card removed. A card that didn't suit its account before the change, as a file can bring in, is left alone: it is kept and not applied (WAL-8).
 - **WAL-1.4** Every open account whose effective label is Credit card (ST-11.10.5) appears in the Wallet with a default face, without being added. Debit cards are added by the person.
 - **WAL-1.5** Other prepaid cards:
 
@@ -174,6 +175,7 @@ Money on one store's card can't pay the rent. Left in To Budget, it could be ass
   - **No picker** (Move Money, Make transfer, a scheduled transfer, an approved suggestion, a duplicate): the source is To Budget for a gift card, all of `R - owed`, even if To Budget ends below 0, and the line says so. For a tracked transit card, To Budget gives only what `E` lacks (TR-3.1).
   - **Card to card**, one envelope each way. Same envelope, or neither card has one: nothing. Only the receiver has one: as a load from an ordinary account. Only the sender has one: as a cash-out. "No envelope" includes GC-2.3's cases. The pair is one set-aside and one record, never two.
   - **A transfer with an off-budget account** is read by the category on the card row, like any other row. With no category, nothing moves.
+  - **An opening balance paired as a transfer** is a transfer, not income (CLS-4 row 2).
   - **`B`** is the sum of the card's other live rows, of any date, leaving out this command's rows not yet run. **Available** is read with this row and the ones already run in the books, and the budget cells as they left them, so one command gives what its rows would give entered one at a time.
 - **GC-2.5** The rule runs wherever Veritas first gives a card row an envelope: entry, quick entry, categorize, a rule (as the row arrives or applied to existing rows), import commit, bill posting, an approved suggestion. It lives in one place in the core.
   - A batch is applied one row at a time in date order (ties: file order, or the order the rows were entered), each row seeing what the earlier ones left.
@@ -192,6 +194,7 @@ Money on one store's card can't pay the rent. Left in To Budget, it could be ass
     - A row never filed runs when its lines get envelopes.
   - **A rewritten load.** Splitting or unsplitting the paying row, such as to add a fee, replaces the row on the card. A new row on the same card account is the same load: it takes over the old row's record and recorded source, and if the old row was on the card with no record, the new one moves nothing. A new row on any other account is a new load.
   - A row that has an envelope, or is a transfer, but has no record (history, a row added in Actual, one entered while the follow setting was off) never moves budget when edited.
+  - A transfer between two cards has one record, on either side. Both sides go by it, also after one of the cards stopped tracking its balance (TR-3.5), so saving that side again without a change moves nothing.
   - A row changed in Actual keeps its record, and nothing is redone when the file comes back. A row deleted in Actual, or moved off its card there, loses its record (import-export.md EXP-6.4).
   - Reversing follows the record even if the person has since moved that budget by hand, so an envelope can end up overspent. It is shown, not adjusted.
   - **Changed card envelope.** Reversals and re-runs use the recorded card envelope. When the card's envelope is now a different one, whatever the command nets into or out of the recorded envelope is then moved, in the current month and in the same undo step, on to or back from the card's envelope now (To Budget when it has none). A row on that card filed in the recorded envelope counts with its own amount, before and after; once it leaves the card it counts as 0. A transfer between two cards that shared the recorded envelope counts with its own amount on each side. Records keep the envelope they used. For card to card, this applies to each card's side. It does not apply when the recorded envelope is deleted, or the account is no longer a tracked card. A re-run is still limited by what the recorded envelope can give, so raising an old purchase may draw more on its own envelope.
@@ -395,6 +398,8 @@ Expected at March 31:
 | GC-X41 Shared envelope, then changed | A 5000 and B 0, both in Gift cards. 2000 from A to B. A moves to Fun with 3000. The transfer is deleted | Gift cards to Fun 2000. Fun 5000, Gift cards 0 |
 | GC-X42 A load corrected upward | Card -200. A load of 100 (`owed` 100) becomes 5000 | `owed` 200, set aside 4800 |
 | GC-X43 Income split into a refund and income | Card -200, income 1000 (`owed` 200, moved 800) becomes a refund of 150 in Dining and 850 income | Refund `owed` 150, moves 0. Income `owed` 50, moves 800 |
+| GC-X44 Opening balance made a transfer | A opens with 5000 in Gift cards. B holds 8000 and has no envelope. A's opening row becomes a transfer from B | A 5000, B 3000. Gift cards 5000, not 10000. Deleting the transfer: Gift cards 0 |
+| GC-X45 The same, in one envelope | A opens with 5000 and B with 8000, both in Gift cards. B buys 5000 in Dining. Make transfer pairs that row with A's opening row | A 5000, B 3000. Gift cards 8000, not 13000. Dining is unchanged, because its row and the budget that followed it both leave |
 
 ### Transit, April 2027
 
@@ -414,6 +419,7 @@ Expected at March 31:
 | TR-X12 Shared envelope | Another card 3000 and Transit available 3000, load 2000 on an empty card | To Budget to Transit 2000 |
 | TR-X13 Edited after the envelope changed | Load 4000, of which To Budget gave 2500. The card moves to Fun. The load becomes 4600 | Net: To Budget down 600, Fun up 600, Transit unchanged |
 | TR-X14 Load and fee in one split | Card 0, Transit available 2000. A split on the card: 2000 from CHK, -200 filed in Transit | Nothing moves. Transit 1800, as when the two rows are entered apart |
+| TR-X15 Saved again after switching | Gift card A holds 5000. A split on the transit card: 1500 from A, 500 filed in Presents. The transit card stops tracking. The split is saved twice with only a new note | Nothing moves either time. Gift cards 3500, Transit 0 |
 
 ### Wallet figures
 

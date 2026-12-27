@@ -23,8 +23,8 @@ use veritas_ffi::{
 	CardKind, CardLoad, CardLoadSource, CardLook, CardPayee, CardPrint, CardPurchase, CardReload,
 	CardSetAside, Command, FfiError, GiftCardsEnvelope, Month, NewAccount, NewAccountKind,
 	NewBudgetOptions, NewCard, NumberFormat, NumberStyle, PaidAnotherWay, RegisterFilter,
-	RegisterRow, RegisterScope, RegisterSort, RegisterSortKey, Session, WalletCard, WalletCommand,
-	WalletEnvelope, WalletPage, ai_snapshot_defaults,
+	RegisterRow, RegisterScope, RegisterSort, RegisterSortKey, RemovedFace, Session, WalletCard,
+	WalletCommand, WalletEnvelope, WalletPage, ai_snapshot_defaults,
 };
 
 const NUMBER: &str = "6011734925580416";
@@ -676,6 +676,27 @@ fn credit_and_debit_cards_are_ordered_restyled_and_removed() {
 		},
 	});
 	assert_eq!(home.balance("was-checking"), 100_000);
+
+	home.session
+		.perform(Command::SetAccountOffBudget {
+			account_id: blue.clone(),
+			off_budget: true,
+		})
+		.unwrap();
+	let removed = home.session.card_effects().unwrap().removed_faces;
+	let gone = |card_id: String, name: &str| RemovedFace {
+		card_id,
+		kind: CardKind::Credit,
+		name: Some(name.to_owned()),
+		account_id: blue.clone(),
+	};
+	assert_eq!(
+		removed,
+		[
+			gone(format!("face-{blue}"), "Blue card"),
+			gone("three".to_owned(), "Card three"),
+		]
+	);
 }
 
 #[test]
