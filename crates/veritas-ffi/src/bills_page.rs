@@ -1792,4 +1792,87 @@ pub(crate) mod tests {
 		assert_eq!(tray[0].scheduled_amount, Some(-5000));
 		assert_eq!(tray[0].flow, BillFlow::Out);
 	}
+
+	// docs/finance/loans.md LN-5.6: every figure takes what is left of the date.
+	#[test]
+	fn a_date_paid_in_part_shows_what_is_left_everywhere() {
+		use veritas_rules::{PayRequest, Rest};
+		use veritas_session::{bills, writes::applied};
+
+		let today = day("2026-12-24");
+		let mut book = Book::new();
+		let rent = book.bill(
+			"rent",
+			"checking",
+			Some("landlord"),
+			exact(-150_000),
+			monthly("2026-12-01"),
+			"2026-12-01",
+			false,
+			Some("rent"),
+		);
+		let pay = |data: &BudgetData, amount: i64, on: &str| {
+			let linked = LinkedRows::new(data);
+			let first = veritas_rules::due_dates(data, &linked, &rent, today, today).unwrap()[0];
+			let request = PayRequest {
+				occurrence: first.date,
+				showed: first.left,
+				amount: Money::from_minor(-amount),
+				date: day(on),
+				rest: Rest::StillDue,
+				lines: None,
+			};
+			let rows = bills::pay_bill(data, &rent, &request, false, today, 1.0).unwrap();
+			applied(data, &rows)
+		};
+		let part = pay(&book.data, 90_000, "2026-12-01");
+		let pages_of = |data: &BudgetData| pages(data, &LinkedRows::new(data), today).unwrap();
+
+		let bills = pages_of(&part).bills;
+		assert_eq!(bills.left_to_pay, one(60_000));
+		assert_eq!(bills.paid, 90_000);
+		let card = &bills.needs_you[0];
+		assert_eq!(
+			(card.date.as_str(), card.amount),
+			("2026-12-01", one(60_000))
+		);
+		assert_eq!((card.missed_count, card.posts_amount), (1, Some(-60_000)));
+		assert!(card.can_skip);
+		assert_eq!(bills.coming_up.len(), 0, "one card for the bill");
+
+		let month = crate::bills_calendar::calendar(&part, today.year_month(), today).unwrap();
+		let first = month
+			.days
+			.iter()
+			.find(|day| day.date == "2026-12-01")
+			.unwrap();
+		assert_eq!(first.to_pay, one(60_000));
+		let tray = crate::bills::upcoming(&part, 14, today).unwrap();
+		let shown: Vec<_> = tray
+			.iter()
+			.map(|item| (item.date.as_str(), item.status, item.scheduled_amount))
+			.collect();
+		assert_eq!(
+			shown,
+			[
+				("2026-12-01", BillStatus::Missed, Some(-60_000)),
+				("2027-01-01", BillStatus::Upcoming, Some(-150_000)),
+			]
+		);
+
+		let changed = bills::set_date_amount(
+			&part,
+			&rent,
+			day("2027-01-01"),
+			Some(Money::from_minor(120_000)),
+			today,
+		)
+		.unwrap();
+		let tray = crate::bills::upcoming(&applied(&part, &changed), 14, today).unwrap();
+		assert_eq!(tray[1].scheduled_amount, Some(-120_000));
+
+		let paid = pages_of(&pay(&part, 60_000, "2026-12-20")).bills;
+		assert_eq!((paid.left_to_pay, paid.paid), (one(0), 150_000));
+		assert_eq!(paid.needs_you.len(), 0);
+	}
 }

@@ -274,10 +274,10 @@ That one is for a transfer BL-6 rule 11 skips. It has a form for each account al
 Three more are about bills (`docs/finance/loans.md` LN-6), counted by `read_differently` in `veritas-rules`:
 
 - **XL16**, when a live bill pays a loan: "When Actual posts a bill that pays a loan, it doesn't split out interest or escrow, so they come off the loan's balance too."
-- **XL17**, when a date is still owed a rest: "When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left."
+- **XL17**, when a date is still owed a rest: "When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left. If another app rebuilds the file, importing it here keeps the payments and next dates but loses what's left, so that date reads as finished in Veritas too."
 - **XL18**, when a date to come has an amount of its own that isn't the bill's: "For a coming date you gave its own amount, Actual shows and posts the usual amount instead."
 
-All three come back when the file is imported into Veritas. A payment Actual posted as one transfer stays one, and the person can split it.
+What Veritas keeps about all three comes back when the file is imported. A payment Actual posted as one transfer stays one, and the person can split it.
 
 **In the file, and worth knowing before you share it** (`GoesAlong`):
 

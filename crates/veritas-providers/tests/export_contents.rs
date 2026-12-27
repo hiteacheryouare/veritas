@@ -889,7 +889,7 @@ fn a_full_list_reads_as_sentences() {
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
 			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
 			"When Actual posts a bill that pays a loan, it doesn't split out interest or escrow, so they come off the loan's balance too.",
-			"When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left.",
+			"When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left. If another app rebuilds the file, importing it here keeps the payments and next dates but loses what's left, so that date reads as finished in Veritas too.",
 			"For a coming date you gave its own amount, Actual shows and posts the usual amount instead.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",

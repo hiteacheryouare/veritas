@@ -541,7 +541,7 @@ pub struct OutsideTheBudget {
 }
 
 const LOAN_BILLS: &str = "When Actual posts a bill that pays a loan, it doesn't split out interest or escrow, so they come off the loan's balance too.";
-const PART_PAID: &str = "When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left.";
+const PART_PAID: &str = "When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left. If another app rebuilds the file, importing it here keeps the payments and next dates but loses what's left, so that date reads as finished in Veritas too.";
 const OWN_AMOUNTS: &str =
 	"For a coming date you gave its own amount, Actual shows and posts the usual amount instead.";
 
