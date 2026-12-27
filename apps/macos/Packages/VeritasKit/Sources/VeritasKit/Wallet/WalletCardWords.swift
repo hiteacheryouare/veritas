@@ -1,0 +1,85 @@
+import Foundation
+import VeritasCore
+
+extension WalletCard: Identifiable {}
+
+/// The name, figure and captions on one card's face (docs/finance/wallet.md, WAL-2.1).
+/// The core gives every figure; this only chooses the words beside it.
+public struct WalletCardWords: Equatable, Sendable {
+	public let name: String
+	public let caption: String?
+	public let captionWarns: Bool
+	/// `nil` for a transit card counted when it's loaded, which has no balance.
+	public let figure: String?
+	public let figureWord: String?
+	public let spoken: String
+
+	public init(_ card: WalletCard, format: MoneyFormat, today: String = WorkspaceModel.today()) {
+		let line = Self.caption(card, today: today)
+		name = card.name
+		caption = line?.text
+		captionWarns = line?.warns ?? false
+		if let account = card.account {
+			(figure, figureWord) = Self.figure(card, account, format: format)
+		} else {
+			(figure, figureWord) = (nil, nil)
+		}
+		spoken = [card.name, WalletWords.kind(card.kind), [figure, figureWord].compactMap(\.self).joined(separator: " "), line?.spoken ?? line?.text]
+			.compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+	}
+
+	private static func figure(_ card: WalletCard, _ account: WalletCardAccount, format: MoneyFormat) -> (String, String) {
+		let size = format.amount(Int64(clamping: account.balance.magnitude))
+		return switch card.kind {
+		case .gift, .transit: account.balance < 0 ? (size, WalletWords.short) : (size, WalletWords.left)
+		case .credit:
+			account.balance < 0 ? (size, WalletWords.owed) : (size, account.balance > 0 ? WalletWords.credit : WalletWords.nothingOwed)
+		case .debit:
+			(format.amount(account.balance), account.shared ? WalletWords.sharedInAccount(account.name) : WalletWords.inAccount(account.name))
+		}
+	}
+
+	private struct Line {
+		let text: String
+		var spoken: String?
+		var warns = false
+	}
+
+	private static func caption(_ card: WalletCard, today: String) -> Line? {
+		if let putAway = card.putAway {
+			if putAway.withMoney { return Line(text: WalletWords.closedWithMoney) }
+			return Line(text: putAway.on.map { WalletWords.usedUpOn(day($0, today: today)) } ?? WalletWords.closedInActual)
+		}
+		if let expiry = card.expiry {
+			switch card.expiryState {
+			case .soon: return Line(text: WalletWords.runsOut(expiryText(expiry, today: today)), warns: true)
+			case .passed: return Line(text: WalletWords.datePassed(expiryText(expiry, today: today)), warns: true)
+			case .none: break
+			}
+		}
+		if let account = card.account, account.shared, card.kind != .debit {
+			return Line(text: WalletWords.shares(account.name))
+		}
+		switch card.kind {
+		case .gift:
+			if let used = card.account?.lastSpent { return Line(text: WalletWords.lastUsed(day(used, today: today))) }
+			return card.account?.firstRow.map { Line(text: WalletWords.added(day($0, today: today))) }
+		case .transit:
+			guard let account = card.account else { return Line(text: WalletWords.countedWhenLoaded) }
+			return account.latestRow.map { Line(text: WalletWords.asOf(day($0, today: today))) }
+		case .credit, .debit:
+			return card.print.lastFour.map { Line(text: WalletWords.lastFour($0), spoken: WalletWords.spokenLastFour($0)) }
+		}
+	}
+
+	/// "Dec 24" this year, "Dec 24, 2025" otherwise.
+	static func day(_ date: String, today: String) -> String {
+		DatePreferences.text(civil: date, withYear: date.prefix(4) != today.prefix(4))
+	}
+
+	/// A card that names only a month keeps saying the month: "Aug 2028".
+	public static func expiryText(_ expiry: String, today: String = WorkspaceModel.today()) -> String {
+		guard expiry.count == 7, let first = CivilDate.date(expiry + "-01") else { return day(expiry, today: today) }
+		return first.formatted(.dateTime.month(.abbreviated).year())
+	}
+}

@@ -103,6 +103,7 @@ public enum DetailsKind: String, CaseIterable, Sendable {
 	case clearing
 	case forecast
 	case statement
+	case card
 
 	public var storageKey: String { "details.\(rawValue)" }
 
@@ -145,7 +146,7 @@ public struct SidebarLayout: Equatable, Sendable {
 		self.startScreen = Screen.sections.contains(startScreen) ? startScreen : .budget
 	}
 
-	/// Reads the stored text. Unknown names drop out and missing sections come back at the end.
+	/// Reads the stored text. Unknown names drop out. A missing Wallet comes back after Budget, and any other missing section at the end.
 	public init(order: String, hidden: String, startScreen: String) {
 		self.init(
 			order: order.split(separator: ",").compactMap { Screen(rawValue: String($0)) },
@@ -184,7 +185,7 @@ public struct SidebarLayout: Equatable, Sendable {
 		visible.contains(startScreen) ? startScreen : (visible.first ?? .budget)
 	}
 
-	/// ⌘1 to ⌘8 follow the sidebar's order; a hidden section has no shortcut.
+	/// ⌘1 to ⌘9 follow the sidebar's order; a hidden section has no shortcut.
 	public func shortcutNumber(of screen: Screen) -> Int? {
 		visible.firstIndex(of: screen).map { $0 + 1 }
 	}
@@ -248,6 +249,7 @@ public struct SidebarLayout: Equatable, Sendable {
 		for screen in order where Screen.sections.contains(screen) && !seen.contains(screen) {
 			seen.append(screen)
 		}
+		if let budget = seen.firstIndex(of: .budget), !seen.contains(.wallet) { seen.insert(.wallet, at: budget + 1) }
 		return seen + Screen.sections.filter { !seen.contains($0) }
 	}
 }

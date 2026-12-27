@@ -249,6 +249,13 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
+	/// Every card in the Wallet and what its figures are today (docs/finance/wallet.md, WAL-2).
+	func wallet(today: String) async throws -> WalletPage
+	/// A card's own picture, apart so the page never carries them.
+	func walletPicture(_ cardID: String) async throws -> Data?
+	/// Which cards have a number or PIN saved, and whether they can be read now.
+	func cardDetails() async throws -> CardDetails
+	func lockCards() async throws
 	/// Every goal, closed ones included, in the core's order.
 	func goals(today: String) async throws -> GoalList
 	/// What closing a goal would move, this month and later (D66).
@@ -642,6 +649,18 @@ public extension BudgetSession {
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
 
 	func budgetAge(today: String) async throws -> UInt32? { nil }
+
+	/// Test sessions with no cards have an empty Wallet.
+	func wallet(today: String) async throws -> WalletPage {
+		WalletPage(leftOnGiftCards: nil, onTransitCards: nil, owedOnCreditCards: nil, cards: [])
+	}
+
+	func walletPicture(_ cardID: String) async throws -> Data? { nil }
+	func cardDetails() async throws -> CardDetails {
+		CardDetails(hasPassword: false, unlocked: false, locksAt: nil, saved: [])
+	}
+
+	func lockCards() async throws {}
 
 	/// Test sessions with no bills have nothing to count.
 	func billsOverview(today: String) async throws -> BillsOverview {

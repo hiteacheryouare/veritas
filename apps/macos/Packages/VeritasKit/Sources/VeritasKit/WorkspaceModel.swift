@@ -113,6 +113,10 @@ public final class WorkspaceModel {
 	/// offer yet, so it shouldn't show the screen for having none.
 	public private(set) var hasRestored = false
 	public private(set) var overview: BudgetOverview?
+	/// A card the Wallet opens on, once.
+	public var pendingCardID: String?
+	/// The Wallet's cards, read with every change.
+	public let cards = CardShelf()
 	public private(set) var readOnly: ReadOnlyKind? {
 		didSet {
 			guard (oldValue == nil) != (readOnly == nil), let bridge else { return }
@@ -420,7 +424,7 @@ public final class WorkspaceModel {
 	}
 
 	public var paletteIndex: PaletteIndex {
-		PaletteIndex(accounts: overview?.accounts ?? [], format: format)
+		PaletteIndex(accounts: overview?.accounts ?? [], cards: cards.cards, format: format)
 	}
 
 	public var canToggleDense: Bool {
@@ -2073,6 +2077,7 @@ public final class WorkspaceModel {
 		cardTitles = [:]
 		cardTitlesLoaded = false
 		identities = .empty
+		cards.clear()
 		tagDirectory = .empty
 		integrityReport = nil
 		sheet = nil
@@ -2144,6 +2149,12 @@ public final class WorkspaceModel {
 		await task.value
 	}
 
+	/// Reads the Wallet's cards again, as its page's Try Again does.
+	public func refreshCards() async {
+		guard let session else { return }
+		await cards.refresh(from: session)
+	}
+
 	private func refreshOnce() async {
 		// The reload refreshes once it has the new session.
 		guard reloading == nil, let session else { return }
@@ -2156,6 +2167,8 @@ public final class WorkspaceModel {
 			}
 			guard self.session === session else { return }
 			await settle(session, at: overview.document)
+			guard self.session === session else { return }
+			await cards.refresh(from: session)
 			guard self.session === session else { return }
 			apply(overview)
 			// Solved, so the next one is news even when it reads the same. Until it has been
@@ -2413,6 +2426,17 @@ public final class WorkspaceModel {
 		isReplyPastePending = true
 	}
 
+	/// Opens the card's account, or the Wallet with the card picked for one that has none.
+	public func openCard(_ id: String) {
+		guard let card = cards.card(id) else { return }
+		guard let account = card.account else {
+			pendingCardID = id
+			go(to: .screen(.wallet))
+			return
+		}
+		go(to: .account(id: account.id))
+	}
+
 	public func showSettings(target: String) {
 		settingsTarget = target
 		go(to: .screen(.settings))
@@ -2423,6 +2447,7 @@ public final class WorkspaceModel {
 		switch item.target {
 		case .go(.screen(let screen)): open(section: screen)
 		case .go(let destination): go(to: destination)
+		case .card(let id): openCard(id)
 		case .perform(let command): perform(command)
 		}
 	}
@@ -2562,6 +2587,8 @@ public final class WorkspaceModel {
 			}
 			isSetupPending = localSettings.isSetupPending(for: kept)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
+			cards.clear()
+			await cards.refresh(from: opened)
 			await refreshTags(of: opened)
 			billReminder = nil
 			phase = .open

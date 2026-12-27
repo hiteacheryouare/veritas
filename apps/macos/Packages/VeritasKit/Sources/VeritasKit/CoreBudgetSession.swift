@@ -418,6 +418,26 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		if let scratch { try? FileManager.default.removeItem(at: scratch) }
 	}
 
+	func wallet(today: String) async throws -> WalletPage {
+		let session = session
+		return try await gated { try session.wallet(today: today) }
+	}
+
+	func walletPicture(_ cardID: String) async throws -> Data? {
+		let session = session
+		return try await gated { try session.walletPicture(cardId: cardID) }
+	}
+
+	func cardDetails() async throws -> CardDetails {
+		let session = session
+		return try await gated { try session.cardDetails() }
+	}
+
+	func lockCards() async throws {
+		let session = session
+		try await gated { try session.lockCards() }
+	}
+
 	func setCardPassword(_ password: CardPassword) async throws -> Change {
 		let session = session
 		return try await gatedCancellable { try await session.setCardPassword(password: password.text, cancel: $0) }

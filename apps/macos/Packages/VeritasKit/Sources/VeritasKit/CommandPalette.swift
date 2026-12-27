@@ -1,4 +1,5 @@
 import Foundation
+import VeritasCore
 
 public enum PaletteCommand: String, CaseIterable, Sendable {
 	case addTransaction
@@ -90,6 +91,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 public struct PaletteItem: Hashable, Identifiable, Sendable {
 	public enum Target: Hashable, Sendable {
 		case go(Destination)
+		case card(id: String)
 		case perform(PaletteCommand)
 	}
 
@@ -105,7 +107,7 @@ public struct PaletteItem: Hashable, Identifiable, Sendable {
 public struct PaletteIndex: Sendable {
 	public let items: [PaletteItem]
 
-	public init(accounts: [SidebarAccount], format: MoneyFormat) {
+	public init(accounts: [SidebarAccount], cards: [WalletCard] = [], format: MoneyFormat) {
 		let commands = PaletteCommand.allCases.map {
 			PaletteItem(title: $0.title, detail: $0 == .addTransaction ? "⌘N" : nil, target: .perform($0), keywords: $0.keywords)
 		}
@@ -117,10 +119,21 @@ public struct PaletteIndex: Sendable {
 		let registers = CombinedRegister.allCases.map {
 			PaletteItem(title: $0.title, detail: nil, target: .go(.combined($0)))
 		}
-		let accountItems = accounts.map {
-			PaletteItem(title: $0.name, detail: format.amount($0.balance), target: .go(.account(id: $0.id)))
+		let named = Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+		// A card that goes by its account's name is found on the account's own item.
+		let (own, shared) = cards.reduce(into: (own: [WalletCard](), shared: [WalletCard]())) { split, card in
+			if let account = card.account, named[account.id] == card.name { split.shared.append(card) } else { split.own.append(card) }
 		}
-		items = everyday + screens + registers + accountItems + budgetFile
+		let accountItems = accounts.map { account in
+			PaletteItem(
+				title: account.name, detail: format.amount(account.balance), target: .go(.account(id: account.id)),
+				keywords: shared.filter { $0.account?.id == account.id }.map { WalletWords.kind($0.kind) }
+			)
+		}
+		let cardItems = own.map {
+			PaletteItem(title: $0.name, detail: WalletWords.kindTitle($0.kind), target: .card(id: $0.id), keywords: [WalletWords.kind($0.kind)])
+		}
+		items = everyday + screens + registers + accountItems + cardItems + budgetFile
 	}
 
 	/// Title prefix first, then the start of any word, then anywhere in the title,
