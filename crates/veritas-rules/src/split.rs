@@ -1122,12 +1122,17 @@ impl<'a, 'r> Loans<'a, 'r> {
 		let division = toward.division(&loans, toward.total(first.0, first.1));
 		let mut wait = None;
 		let mut amounts = vec![Money::ZERO; toward.lines.len()];
+		let mut short = amounts.clone();
 		let mut wholes = Vec::new();
 		for (date, share) in toward.shares {
 			let total = toward.total(*date, *share);
 			let (on_date, part) = if division.one_way() {
 				let filled = division.filled(self.budget, toward.ledger, *date, total);
 				let on_date = division.whole(total);
+				let needs = on_date.iter().flatten().zip(&filled);
+				for (short, (whole, filled)) in short.iter_mut().zip(needs) {
+					*short = more(*short, less(*whole, *filled));
+				}
 				if on_date.is_none() {
 					wait = Some(Wait::Lines);
 				}
@@ -1196,7 +1201,14 @@ impl<'a, 'r> Loans<'a, 'r> {
 			charges.insert(loan.clone(), all);
 			room.insert(loan.clone(), takes);
 		}
-		let left_over = hold_to_room(&mut amounts, &loans, &mut room, division.rest());
+		let mut left_over = hold_to_room(&mut amounts, &loans, &mut room, division.rest());
+		for ((amount, short), loan) in amounts.iter_mut().zip(&short).zip(&loans) {
+			if loan.is_none() {
+				let takes = left_over.min(less(*short, *amount));
+				*amount = more(*amount, takes);
+				left_over = less(left_over, takes);
+			}
+		}
 		if toward.typed && left_over > Money::ZERO {
 			let line = if loans[division.rest()].is_some() {
 				division.rest()

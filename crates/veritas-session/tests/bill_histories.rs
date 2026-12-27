@@ -206,6 +206,8 @@ enum Did {
 	LetGo,
 	/// Paid dates may wait again, and a waiting one may ask for more.
 	TookBack,
+	/// A payment's date was corrected, which changes nothing it paid.
+	Redated,
 	/// Money went toward dates, or nothing about them changed.
 	Paid,
 }
@@ -375,6 +377,21 @@ fn step(book: &mut Book, rng: &mut Rng) -> Did {
 			Did::TookBack
 		}
 		9 | 10 => import(book, rng, usual),
+		11 => {
+			let paid = live_payments(book);
+			if paid.is_empty() {
+				return Did::Refused;
+			}
+			let row = paid[rng.index(paid.len())].clone();
+			let date = earlier(book.today, rng.below(12));
+			book.act(|data, _, clock| {
+				let mut draft = transactions::draft_of(data, &row)?;
+				draft.date = date;
+				transactions::edit(data, &row, &draft, None, clock)
+			})
+			.unwrap();
+			Did::Redated
+		}
 		_ => {
 			let today = later(book.today, rng.below(9)).to_string();
 			book.run(&today);
@@ -403,6 +420,12 @@ fn check_dates(id: &str, did: Did, before: &Dates, after: &Dates, today: CivilDa
 		again.is_empty() || did == Did::TookBack,
 		"{id} asks again for {again:?} after {did:?} on {today}"
 	);
+	if did == Did::Redated {
+		assert_eq!(
+			before, after,
+			"{id}: a corrected date moved money on {today}"
+		);
+	}
 	for (date, left) in &after.waiting {
 		assert!(*left > 0, "{id} waits for nothing on {date}");
 		if did != Did::TookBack

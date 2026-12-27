@@ -18,7 +18,7 @@ use veritas_domain::ScheduleId;
 use veritas_forecast::{Certainty, Forecaster};
 use veritas_providers::RowAction;
 use veritas_rules::Rest::{StillDue, ThatsAll};
-use veritas_rules::{BillAmount, BillDate, PayRequest, Rest};
+use veritas_rules::{BillAmount, BillDate, Frequency, PayRequest, Repeat, RepeatEnd, Rest};
 use veritas_session::bill_offers::{BillOffer, TowardBill};
 use veritas_session::import::Choice;
 
@@ -607,4 +607,289 @@ fn a_bank_row_can_only_go_toward_a_date_the_review_offered() {
 	};
 	import.choices = vec![toward(&offer, StillDue)];
 	assert!(book.bus.perform(&import).is_err());
+}
+
+#[test]
+fn correcting_the_date_of_a_catch_up_changes_no_date_it_paid() {
+	let mut book = cleaner();
+	let id = book.pay("cleaner", -32_000, "2026-12-24", StillDue);
+	for date in ["2026-12-23", "2026-12-09", "2027-01-06"] {
+		book.act(|data, _, clock| {
+			let mut draft = veritas_session::transactions::draft_of(data, &id)?;
+			draft.date = day(date);
+			veritas_session::transactions::edit(data, &id, &draft, None, clock)
+		})
+		.unwrap();
+		assert_eq!(book.left("cleaner", "2026-12-24"), 0, "dated {date}");
+	}
+	book.set_amount(&id, -30_000);
+	assert_eq!(
+		book.waiting("cleaner", "2026-12-24"),
+		dates(&[("2026-12-24", 2_000)])
+	);
+}
+
+#[test]
+fn a_date_missed_before_a_bills_last_one_stays_due_when_the_last_is_paid() {
+	let ending = BillDate::Repeat(Repeat {
+		start: day("2026-12-03"),
+		interval: 1,
+		frequency: Frequency::Weekly,
+		patterns: Vec::new(),
+		weekend: None,
+		end: RepeatEnd::OnDate(day("2026-12-10")),
+	});
+	let mut book = Book::new("2026-12-12");
+	book.add_since("2026-12-01", "cleaner", &bill(exact(-8_000), ending));
+	book.give("cleaner", "2026-12-10", Some(9_000)).unwrap();
+	let mut import = book.bank_file(&[("2026-12-10", -9_000, "ACH 7")]);
+	let offers = book.offers(&import);
+	assert_eq!(offers[0].date, day("2026-12-10"));
+	import.choices = vec![toward(&offers[0], StillDue)];
+	book.bus.perform(&import).unwrap();
+	assert!(book.completed("cleaner"));
+	assert_eq!(
+		book.waiting("cleaner", "2026-12-31"),
+		dates(&[("2026-12-03", 8_000)])
+	);
+	book.pay("cleaner", -8_000, "2026-12-12", StillDue);
+	assert_eq!(book.left("cleaner", "2026-12-31"), 0);
+}
+
+#[test]
+fn a_date_given_an_amount_on_a_bill_without_one_takes_money_out() {
+	let mut book = Book::new("2026-12-10");
+	book.add("cleaner", &bill(exact(-8_000), weekly("2026-12-10")));
+	book.act(|data, _, _| {
+		let id = &data.schedules[&ScheduleId::new("cleaner")].rule;
+		let rule = data.rules[id].clone();
+		let conditions: Vec<serde_json::Value> =
+			serde_json::from_str::<Vec<serde_json::Value>>(&rule.conditions_json)
+				.unwrap()
+				.into_iter()
+				.filter(|condition| condition["field"] != "amount")
+				.collect();
+		Ok(vec![veritas_domain::Row::Rule(veritas_domain::Rule {
+			conditions_json: serde_json::to_string(&conditions).unwrap(),
+			..rule
+		})])
+	})
+	.unwrap();
+	book.give("cleaner", "2026-12-10", Some(7_000)).unwrap();
+	let row = book.post("cleaner", true).unwrap();
+	assert_eq!(book.row(&row).amount, cents(-7_000));
+}
+
+fn made_in_actual(book: &mut Book, bill: &str, date: &str, amount: i64, next: &str) {
+	book.act(|data, _, _| {
+		let schedule = data.schedules[&ScheduleId::new(bill)].clone();
+		Ok(vec![
+			veritas_domain::Row::Transaction(veritas_domain::Transaction {
+				id: veritas_domain::TransactionId::new(format!("actual-{date}")),
+				account: veritas_domain::AccountId::new("checking"),
+				date: day(date),
+				amount: cents(amount),
+				payee: Some(veritas_domain::PayeeId::new("payee")),
+				category: None,
+				notes: None,
+				cleared: false,
+				reconciled: false,
+				split: veritas_domain::SplitRole::None,
+				transfer: None,
+				schedule: Some(schedule.id.clone()),
+				starting_balance: false,
+				sort_order: 0.0,
+				imported_payee: None,
+				tombstone: false,
+				split_error: None,
+			}),
+			veritas_domain::Row::Schedule(veritas_domain::Schedule {
+				next_date: Some(day(next)),
+				..schedule
+			}),
+		])
+	})
+	.unwrap();
+}
+
+#[test]
+fn a_date_with_its_own_amount_that_actual_paid_is_paid() {
+	let mut book = Book::new("2027-01-20");
+	book.add("rent", &bill(exact(-150_000), monthly("2027-02-01")));
+	book.give("rent", "2027-02-01", Some(120_000)).unwrap();
+	book.today = day("2027-02-20");
+	made_in_actual(&mut book, "rent", "2027-02-01", -150_000, "2027-03-01");
+	assert_eq!(book.left("rent", "2027-02-28"), 0);
+	let linked = veritas_rules::LinkedRows::new(book.data());
+	let export = veritas_rules::read_differently(book.data(), &linked, book.today);
+	assert_eq!((export.part_paid, export.own_amounts), (0, 0));
+}
+
+#[test]
+fn one_row_made_in_actual_pays_one_date_with_its_own_amount() {
+	let mut book = Book::new("2026-12-01");
+	book.add("cleaner", &bill(exact(-8_000), weekly("2026-12-03")));
+	book.give("cleaner", "2026-12-03", Some(9_000)).unwrap();
+	book.give("cleaner", "2026-12-10", Some(9_500)).unwrap();
+	book.today = day("2026-12-12");
+	made_in_actual(&mut book, "cleaner", "2026-12-04", -8_000, "2026-12-17");
+	assert_eq!(
+		book.waiting("cleaner", "2026-12-12"),
+		dates(&[("2026-12-10", 9_500)])
+	);
+}
+
+#[test]
+fn a_paycheck_paid_in_two_parts_takes_its_deductions_once() {
+	let mut book = Book::new("2027-01-08");
+	let pay = bill(exact(240_000), monthly("2027-01-08"));
+	book.add("pay", &pay);
+	let lines = [book::line(None, "pay"), book::line(Some(-60_000), "bills")];
+	book.act(|data, _, _| {
+		let id = data.schedules[&ScheduleId::new("pay")].rule.clone();
+		let rule = &data.rules[&id];
+		let mut actions: Vec<serde_json::Value> = serde_json::from_str(&rule.actions_json).unwrap();
+		for (at, (method, value, category)) in [
+			("remainder", serde_json::Value::Null, "pay"),
+			("fixed-amount", serde_json::json!(-60_000), "bills"),
+		]
+		.into_iter()
+		.enumerate()
+		{
+			let options = serde_json::json!({"splitIndex": at + 1, "method": method});
+			actions.push(serde_json::json!({
+				"op": "set-split-amount", "value": value, "options": options,
+			}));
+			actions.push(serde_json::json!({
+				"op": "set", "field": "category", "value": category, "type": "id",
+				"options": {"splitIndex": at + 1},
+			}));
+		}
+		Ok(vec![veritas_domain::Row::Rule(veritas_domain::Rule {
+			actions_json: serde_json::to_string(&actions).unwrap(),
+			..rule.clone()
+		})])
+	})
+	.unwrap();
+	let id = ScheduleId::new("pay");
+	let read = veritas_rules::bill_lines(book.data(), &id).expect("the lines are read");
+	assert_eq!(
+		read.iter().map(|line| line.amount).collect::<Vec<_>>(),
+		lines.iter().map(|line| line.amount).collect::<Vec<_>>()
+	);
+	let filed = |book: &Book, category: &str| -> i64 {
+		let rows = book.data().transactions.values();
+		rows.filter(|row| !row.tombstone)
+			.filter(|row| {
+				row.category
+					.as_ref()
+					.is_some_and(|id| id.as_str() == category)
+			})
+			.map(|row| row.amount.minor())
+			.sum()
+	};
+	let first = book.pay("pay", 150_000, "2027-01-08", StillDue);
+	assert_eq!(
+		book.lines(&first),
+		[("pay".to_owned(), 210_000), ("bills".to_owned(), 60_000)]
+	);
+	book.pay("pay", 90_000, "2027-01-08", StillDue);
+	assert_eq!(
+		(filed(&book, "pay"), filed(&book, "bills")),
+		(300_000, -60_000)
+	);
+	assert_eq!(book.left("pay", "2027-01-31"), 0);
+
+	book.today = day("2027-03-08");
+	book.pay("pay", 480_000, "2027-03-08", StillDue);
+	assert_eq!(
+		(filed(&book, "pay"), filed(&book, "bills")),
+		(900_000, -180_000)
+	);
+}
+
+#[test]
+fn nothing_or_the_wrong_direction_is_no_payment() {
+	let mut book = rent();
+	for amount in [0, 150_000] {
+		assert!(
+			book.try_pay("rent", amount, "2027-01-01", StillDue)
+				.is_err()
+		);
+	}
+	assert_eq!(book.left("rent", "2027-01-31"), 150_000);
+	assert!(book.data().transactions.is_empty());
+}
+
+#[test]
+fn two_bank_rows_never_pay_the_same_rest() {
+	let mut book = rent();
+	book.pay("rent", -90_000, "2027-01-01", StillDue);
+	book.today = day("2027-01-15");
+	let mut import = book.bank_file(&[
+		("2027-01-14", -60_000, "ACH 0042"),
+		("2027-01-14", -60_000, "ACH 0043"),
+	]);
+	let offers = book.offers(&import);
+	assert_eq!(offers.len(), 2);
+	import.choices = offers.iter().map(|offer| toward(offer, StillDue)).collect();
+	let refused = book.bus.perform(&import).unwrap_err();
+	assert!(refused.to_string().contains("changed"), "{refused}");
+	assert_eq!(book.left("rent", "2027-01-31"), 60_000);
+	import.choices.truncate(1);
+	book.bus.perform(&import).unwrap();
+	assert_eq!(book.left("rent", "2027-01-31"), 0);
+}
+
+#[test]
+fn the_banks_copy_of_a_part_is_not_the_other_part() {
+	let mut book = Book::new("2027-01-01");
+	book.add("rent", &bill(exact(-120_000), monthly("2027-01-01")));
+	book.pay("rent", -60_000, "2027-01-01", StillDue);
+	book.today = day("2027-01-03");
+	let import = book.bank_file(&[("2027-01-02", -60_000, "Payee")]);
+	assert_eq!(book.offers(&import), []);
+}
+
+#[test]
+fn a_bank_row_for_a_savings_bill_moves_the_money() {
+	let mut book = Book::new("2027-01-01");
+	let save = veritas_rules::Bill {
+		payee: Some(veritas_domain::PayeeId::new("to-savings")),
+		category: None,
+		..bill(exact(-50_000), monthly("2027-01-01"))
+	};
+	book.add("save", &save);
+	book.pay("save", -30_000, "2027-01-01", StillDue);
+	book.today = day("2027-01-06");
+	let mut import = book.bank_file(&[("2027-01-05", -20_000, "XFER TO SAV")]);
+	let offers = book.offers(&import);
+	import.choices = vec![toward(&offers[0], StillDue)];
+	book.bus.perform(&import).unwrap();
+	let saved: i64 = book
+		.data()
+		.transactions
+		.values()
+		.filter(|row| !row.tombstone && row.account.as_str() == "savings")
+		.map(|row| row.amount.minor())
+		.sum();
+	assert_eq!(saved, 50_000);
+	assert_eq!(book.left("save", "2027-01-31"), 0);
+	let row = book.data().transactions.values();
+	let mut row = row.filter(|row| row.amount == cents(-20_000));
+	assert_eq!(
+		row.next().unwrap().imported_payee.as_deref(),
+		Some("XFER TO SAV")
+	);
+}
+
+#[test]
+fn a_bank_row_with_a_mistyped_year_is_still_reviewed() {
+	let book = rent();
+	let import = book.bank_file(&[
+		("9999-12-31", -40_000, "Payee"),
+		("2027-01-01", -40_000, "Payee"),
+	]);
+	let offers = book.offers(&import);
+	assert!(offers.iter().any(|offer| offer.row == 1));
 }

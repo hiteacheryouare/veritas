@@ -16,7 +16,7 @@ mod support;
 use book::{Book, add_loan, cents, day};
 use veritas_domain::{
 	AccountId, AccountKind, AccountLabel, AccountMeta, BudgetData, CategoryId, CategoryKind,
-	CategoryMeta, PayeeId, Transaction, TransactionId, ValuationSource, YearMonth,
+	CategoryMeta, PayeeId, Row, Transaction, TransactionId, ValuationSource, YearMonth,
 };
 use veritas_providers::RowAction;
 use veritas_reports::{Period, balance_sheet, cash_flow, classify, net_profit, owners_equity};
@@ -813,4 +813,131 @@ fn a_pinned_asset_is_never_a_loan() {
 	.unwrap()
 	.unwrap();
 	assert_eq!((question.answer, question.income_offered), (None, true));
+}
+
+#[test]
+fn make_transfer_keeps_an_envelope_that_was_merged_into_another() {
+	let (mut book, ids) = deposit("brokerage", "bills");
+	book.act(|data, _, _| {
+		let old = data.categories[&CategoryId::new("bills")].clone();
+		Ok(vec![
+			Row::Category(veritas_domain::Category {
+				tombstone: true,
+				..old
+			}),
+			Row::CategoryMapping(veritas_domain::CategoryMapping {
+				from: CategoryId::new("bills"),
+				to: CategoryId::new("escrow"),
+			}),
+		])
+	})
+	.unwrap();
+	book.act(|data, today, _| make_transfer(data, &ids, None, today))
+		.unwrap();
+	assert_eq!(book.category("in").as_deref(), Some("escrow"));
+}
+
+fn from_loan(category: Option<&str>) -> Draft {
+	Draft {
+		id: Some(TransactionId::new("draw")),
+		account: AccountId::new("checking"),
+		date: day("2027-03-10"),
+		amount: cents(250_000),
+		payee: Some(PayeeId::new("to-mortgage")),
+		category: category.map(CategoryId::new),
+		notes: None,
+		cleared: false,
+		splits: Vec::new(),
+	}
+}
+
+#[test]
+fn borrowed_money_is_never_newly_filed_as_income() {
+	let mut book = household();
+	let add = |book: &mut Book, draft: &Draft| {
+		book.act(|data, _, clock| {
+			transactions::add(data, draft, &RuleBook::new(data), clock).map(|planned| planned.rows)
+		})
+	};
+	let refused = add(&mut book, &from_loan(Some("pay"))).unwrap_err();
+	assert!(refused.to_string().contains("Borrowed money isn't income"));
+	let split = Draft {
+		amount: cents(300_000),
+		payee: Some(PayeeId::new("payee")),
+		splits: [("to-mortgage", 250_000), ("payee", 50_000)]
+			.map(|(payee, amount)| Line {
+				id: None,
+				amount: cents(amount),
+				payee: Some(PayeeId::new(payee)),
+				category: Some(CategoryId::new("pay")),
+				notes: None,
+			})
+			.to_vec(),
+		..from_loan(None)
+	};
+	assert!(add(&mut book, &split).is_err(), "nor on a split's line");
+
+	add(&mut book, &from_loan(Some("principal"))).unwrap();
+	let id = TransactionId::new("draw");
+	let edit = |book: &mut Book, draft: &Draft| {
+		book.act(|data, _, clock| {
+			transactions::edit(data, &id, draft, Some(&RuleBook::new(data)), clock)
+		})
+	};
+	assert!(edit(&mut book, &from_loan(Some("pay"))).is_err());
+	assert!(
+		book.act(|data, _, _| transactions::file(data, &id, &CategoryId::new("pay")))
+			.is_err()
+	);
+	assert_eq!(book.category("draw").as_deref(), Some("principal"));
+
+	book.act(|data, _, _| {
+		Ok(vec![Row::Transaction(Transaction {
+			category: Some(CategoryId::new("pay")),
+			..data.transactions[&id].clone()
+		})])
+	})
+	.unwrap();
+	let mut saved = from_loan(Some("pay"));
+	saved.notes = Some("the note changed".to_owned());
+	edit(&mut book, &saved).unwrap();
+	assert_eq!(
+		book.category("draw").as_deref(),
+		Some("pay"),
+		"one saved that way before saves again"
+	);
+}
+
+#[test]
+fn a_rules_income_envelope_is_dropped_from_borrowed_money() {
+	let mut book = household();
+	book.act(|_, _, _| {
+		Ok(vec![Row::Rule(veritas_domain::Rule {
+			id: veritas_domain::RuleId::new("deposits"),
+			stage: veritas_domain::RuleStage::Default,
+			conditions_op: veritas_domain::ConditionsOp::And,
+			conditions_json: r#"[{"op":"gt","field":"amount","value":0,"type":"number"}]"#
+				.to_owned(),
+			actions_json: r#"[{"op":"set","field":"category","value":"pay","type":"id"}]"#
+				.to_owned(),
+			tombstone: false,
+		})])
+	})
+	.unwrap();
+	book.act(|data, _, clock| {
+		transactions::add(data, &from_loan(None), &RuleBook::new(data), clock)
+			.map(|planned| planned.rows)
+	})
+	.unwrap();
+	assert_eq!(book.category("draw"), None);
+	let deposit = Draft {
+		id: Some(TransactionId::new("wages")),
+		payee: Some(PayeeId::new("payee")),
+		..from_loan(None)
+	};
+	book.act(|data, _, clock| {
+		transactions::add(data, &deposit, &RuleBook::new(data), clock).map(|planned| planned.rows)
+	})
+	.unwrap();
+	assert_eq!(book.category("wages").as_deref(), Some("pay"));
 }

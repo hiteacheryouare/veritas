@@ -124,46 +124,21 @@ impl<'a> Ledger<'a> {
 			.unwrap_or(0)
 			.signum();
 		let mut named = BTreeSet::new();
-		let mut rows = Vec::new();
+		let mut rows: Vec<(&Transaction, CivilDate, Option<CivilDate>)> = Vec::new();
 		for payment in linked.payments(id) {
 			named.insert(payment.date);
 			if let Some(row) = budget.paying_row(payment) {
 				rows.push((row, payment.date, payment.through));
 			}
 		}
-		rows.sort_by(|(a, a_pays, _), (b, b_pays, _)| {
-			(a.date, a_pays, &a.id).cmp(&(b.date, b_pays, &b.id))
-		});
-		let mut shares: Vec<Share> = Vec::new();
-		let mut paid: BTreeMap<CivilDate, Money> = BTreeMap::new();
-		for (row, own, through) in rows {
+		rows.retain(|(row, own, _)| {
 			let sign = occurrences
-				.get(&own)
+				.get(own)
 				.map_or(sign, |occurrence| occurrence.amount.minor().signum());
-			let amount = row.amount.minor();
-			if amount.signum() == -sign && sign != 0 {
-				continue;
-			}
-			let dates = std::iter::once(own).chain(
-				occurrences
-					.keys()
-					.copied()
-					.filter(|date| *date != own && through.is_some_and(|last| *date <= last)),
-			);
-			let wants = dates.map(|date| {
-				let already = paid.get(&date).copied().unwrap_or(Money::ZERO);
-				let left = occurrences.get(&date).map(|occurrence| {
-					let terms = Terms::of(occurrence);
-					terms.left_after(already)
-				});
-				(date, left)
-			});
-			for (date, amount) in spread(magnitude(row.amount), own, wants) {
-				let so_far = paid.entry(date).or_default();
-				*so_far = plus(*so_far, amount);
-				shares.push(Share { row, date, amount });
-			}
-		}
+			sign == 0 || row.amount.minor().signum() != -sign
+		});
+		rows.sort_by_key(|(row, own, through)| (*own, through.is_some(), row.date, &row.id));
+		let shares = share_out(&occurrences, &rows);
 		let facts = budget
 			.schedules
 			.get(id)
@@ -331,6 +306,59 @@ impl<'a> Ledger<'a> {
 			},
 		}
 	}
+}
+
+/// What each row puts on each date (LN-5.4). Every row covers its own date
+/// before any row's extra goes to the others it paid, so neither the order
+/// they were entered in nor a corrected row date moves money between dates.
+fn share_out<'a>(
+	occurrences: &BTreeMap<CivilDate, &BillOccurrence>,
+	rows: &[(&'a Transaction, CivilDate, Option<CivilDate>)],
+) -> Vec<Share<'a>> {
+	let mut paid: BTreeMap<CivilDate, Money> = BTreeMap::new();
+	let mut take = |date: CivilDate, left: &mut Money| {
+		let share = match occurrences.get(&date) {
+			Some(occurrence) => {
+				let already = paid.get(&date).copied().unwrap_or(Money::ZERO);
+				(*left).min(Terms::of(occurrence).left_after(already))
+			}
+			None => *left,
+		};
+		let so_far = paid.entry(date).or_default();
+		*so_far = plus(*so_far, share);
+		*left = minus(*left, share);
+		share
+	};
+	let mut each: Vec<(Vec<(CivilDate, Money)>, Money)> = rows
+		.iter()
+		.map(|(row, own, _)| {
+			let mut left = magnitude(row.amount);
+			let share = take(*own, &mut left);
+			(vec![(*own, share)], left)
+		})
+		.collect();
+	for ((_, own, through), (dates, left)) in rows.iter().zip(&mut each) {
+		let Some(through) = through else { continue };
+		for date in occurrences.range(..=*through).map(|(date, _)| *date) {
+			if date != *own && *left > Money::ZERO {
+				dates.push((date, take(date, left)));
+			}
+		}
+	}
+	let mut shares = Vec::new();
+	for ((row, own, _), (mut dates, left)) in rows.iter().zip(each) {
+		dates.retain(|(_, share)| *share > Money::ZERO);
+		match dates.last_mut() {
+			Some((_, share)) => *share = plus(*share, left),
+			None => dates.push((*own, left)),
+		}
+		shares.extend(
+			dates
+				.into_iter()
+				.map(|(date, amount)| Share { row, date, amount }),
+		);
+	}
+	shares
 }
 
 /// LN-5.4: `amount` over a row's own date and then the others it may pay,

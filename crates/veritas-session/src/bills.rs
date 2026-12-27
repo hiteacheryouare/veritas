@@ -744,6 +744,6 @@ pub(crate) fn reopened(data: &BudgetData, watched: &[Watched]) -> Vec<Row> {
 		.filter_map(|Watched { bill, date, paid }| {
 			veritas_rules::reopened(data, &linked, bill, *date, *paid)
 		})
-		.map(|row| Row::BillOccurrence(row))
+		.map(Row::BillOccurrence)
 		.collect()
 }
