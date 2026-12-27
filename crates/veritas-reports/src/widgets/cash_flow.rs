@@ -3,10 +3,9 @@
 //! transfer.
 
 use chrono::{Datelike, Months, NaiveDate};
-use veritas_domain::{BudgetData, CoreError, Money, Transaction};
+use veritas_domain::{CoreError, LiveRow, LiveRows, Money};
 
-use super::summary::latest_transaction;
-use super::{TimeRange, calculate_time_range, filtered_rows_between, meta_filter};
+use super::{TimeRange, calculate_time_range, meta_filter, passing_between};
 use crate::json::Json;
 use crate::report_query::parse_date;
 
@@ -31,13 +30,14 @@ fn last_day(month: &str) -> Option<NaiveDate> {
 
 /// `'account.offbudget': false` and `'payee.transfer_acct': null`, read
 /// through the joins AQL makes: a deleted account or payee isn't joined.
-fn counted(budget: &BudgetData, row: &Transaction) -> bool {
-	let on_budget = budget
-		.accounts
-		.get(&row.account)
+fn counted(rows: &LiveRows, row: &LiveRow) -> bool {
+	let budget = rows.budget();
+	let on_budget = rows
+		.account_of(row)
 		.filter(|account| !account.tombstone)
 		.is_some_and(|account| !account.off_budget);
 	let transfer = row
+		.transaction
 		.payee
 		.as_ref()
 		.and_then(|id| budget.resolve_payee(id))
@@ -48,7 +48,7 @@ fn counted(budget: &BudgetData, row: &Transaction) -> bool {
 }
 
 pub fn cash_flow_card(
-	budget: &BudgetData,
+	rows: &LiveRows,
 	meta: Option<&Json>,
 	today: NaiveDate,
 ) -> Result<CashFlowCard, CoreError> {
@@ -56,7 +56,7 @@ pub fn cash_flow_card(
 	let range = calculate_time_range(
 		meta.and_then(|meta| meta.get("timeFrame")),
 		Some((&current, &current, "sliding-window")),
-		Some(latest_transaction(budget).unwrap_or(today)),
+		Some(rows.bounds().map_or(today, |(_, latest)| latest)),
 		today,
 	);
 	let invalid =
@@ -67,9 +67,9 @@ pub fn cash_flow_card(
 	let mut income = Money::ZERO;
 	let mut expense = Money::ZERO;
 	if start <= end {
-		for row in filtered_rows_between(budget, &filter, start, end) {
+		for row in passing_between(rows, &filter, start, end) {
 			let row = row?;
-			if !counted(budget, row) {
+			if !counted(rows, row) {
 				continue;
 			}
 			if row.amount > Money::ZERO {

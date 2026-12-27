@@ -94,6 +94,7 @@ enum ToolbarProbe {
 		if stepsBack {
 			let reader = ToolbarAccessibility(window: window)
 			defer { reader.close() }
+			await reader.arrowsAppear()
 			reader.press("budget.previousMonth")
 			try await settle()
 			try #require(reader.labels()["budget.today"] != nil, "Today shows a month back: \(reader.labels())")

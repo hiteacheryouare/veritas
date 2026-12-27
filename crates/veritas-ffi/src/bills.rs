@@ -683,6 +683,11 @@ fn read_only_reason(reason: NotABill) -> BillReadOnlyReason {
 	}
 }
 
+pub(crate) fn schedule_payee_name(data: &BudgetData, id: &ScheduleId) -> Option<String> {
+	let (payee, ..) = veritas_rules::schedule_parts(data, id)?;
+	payee_name(data, &payee?)
+}
+
 pub(crate) fn summary(
 	data: &BudgetData,
 	linked: &LinkedRows,
@@ -1008,7 +1013,10 @@ fn filing_choices(
 	Ok(BillFilingChoices {
 		flow: route.direction.into(),
 		allowed: filing::allowed(route.direction).map(Into::into).to_vec(),
-		default_filing: filing::default_filing(data, &route, today)?.into(),
+		default_filing: filing::default_filing(data, &route, |account| {
+			veritas_session::loans::balance_on(data, account, today)
+		})?
+		.into(),
 	})
 }
 

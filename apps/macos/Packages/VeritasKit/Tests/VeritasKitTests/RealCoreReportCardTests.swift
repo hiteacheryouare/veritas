@@ -8,12 +8,21 @@ import VeritasCore
 @MainActor
 struct RealCoreReportCardTests {
 	static let october = AllFeatures.october
-	static let stored = "SELECT id, type, meta, x, y, width, height FROM dashboard WHERE tombstone = 0 ORDER BY id"
+
+	/// Every card as stored: Actual's in the Actual file, and ours, which never go in it.
+	private func stored(_ budget: RealBudget) async throws -> [[String]] {
+		try await budget.sqlite("SELECT id, type, meta, x, y, width, height FROM dashboard WHERE tombstone = 0 ORDER BY id")
+			+ ActualDatabase.rows(budget.directory.appending(path: "db.sqlite"), "SELECT * FROM report_cards ORDER BY id")
+	}
 
 	private func page(_ budget: RealBudget) async throws -> (model: DashboardModel, sheet: DashboardSheet) {
 		let model = DashboardModel(workspace: budget.workspace)
 		await model.load()
 		return (model, try #require(model.sheet))
+	}
+
+	private static func actualsOwn(_ cards: [DashboardCard]) -> Set<String> {
+		Set(cards.filter { !$0.rawKind.hasPrefix("veritas/") }.map(\.id))
 	}
 
 	private func settings(_ period: CardPeriod) -> WidgetConfig {
@@ -32,7 +41,7 @@ struct RealCoreReportCardTests {
 	@Test func everyCardInTheGalleryDrawsOnARealBudgetAndNothingIsWritten() async throws {
 		try await RealBudget.with { budget in
 			let (_, sheet) = try await page(budget)
-			let before = try await budget.sqlite(Self.stored)
+			let before = try await stored(budget)
 			let reports = try #require(await budget.workspace.report { try await $0.customReports() })
 			let gallery = CardGalleryModel(workspace: budget.workspace, sheet: sheet, reports: reports)
 			var kinds = Set<WidgetKind>()
@@ -52,7 +61,7 @@ struct RealCoreReportCardTests {
 				#expect(gallery.isPresent(CardChoice(kind: kind)), "\(kind) is on the page already")
 			}
 			#expect(kinds == Set(WidgetKind.allCases), "missing \(Set(WidgetKind.allCases).subtracting(kinds))")
-			#expect(try await budget.sqlite(Self.stored) == before)
+			#expect(try await stored(budget) == before)
 		}
 	}
 
@@ -82,7 +91,7 @@ struct RealCoreReportCardTests {
 			let own = settings(.month(month: Self.october))
 			await model.add(.netProfit, config: own)
 			let card = try #require(model.sheets.flatMap(\.cards).first { $0.kind == .netProfit && $0.config.period == own.period })
-			let before = try await budget.sqlite(Self.stored)
+			let before = try await stored(budget)
 
 			let editor = CardEditorModel(workspace: budget.workspace, card: card, kind: .netProfit)
 			await editor.load()
@@ -92,7 +101,7 @@ struct RealCoreReportCardTests {
 			#expect(editor.failure == nil && editor.problem == nil)
 			#expect(editor.preview?.content != card.content, "a year isn't October")
 			#expect(editor.dates?.first == "2026-01-01")
-			#expect(try await budget.sqlite(Self.stored) == before, "a preview never writes")
+			#expect(try await stored(budget) == before, "a preview never writes")
 
 			let changes = budget.workspace.changeCount
 			async let first = editor.save()
@@ -111,18 +120,108 @@ struct RealCoreReportCardTests {
 		}
 	}
 
+	/// A save or an add that the working copy can't write: the editor keeps every setting, the page
+	/// keeps its cards, and the same Save works once it can.
+	@Test func aSaveTheDiskRefusesKeepsWhatWasTypedForACardOnThePageAndForANewOne() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let (model, sheet) = try await page(budget)
+			let card = try #require(sheet.cards.first { $0.kind == .moneyWent })
+			let editor = CardEditorModel(workspace: workspace, card: card, kind: .moneyWent)
+			let adding = try #require(await model.editor(adding: CardChoice(kind: .netProfit)))
+			var typed: [WidgetConfig] = []
+			for (editor, name) in [(editor, "Outgoings"), (adding, "Last year")] {
+				editor.config.name = name
+				editor.config.period = .year(year: 2025)
+				await editor.refresh()
+				typed.append(editor.config)
+			}
+			let refusal = "BEFORE INSERT ON report_cards BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END"
+			try ActualDatabase.executeNative(budget.directory, "CREATE TRIGGER full_disk \(refusal)")
+
+			#expect(await !editor.save())
+			#expect(workspace.alert != nil, "it says the save failed")
+			workspace.alert = nil
+			#expect(await !model.add(adding.kind, config: adding.config))
+			#expect(workspace.alert != nil, "it says the card wasn't added")
+			workspace.alert = nil
+			#expect([editor.config, adding.config] == typed)
+			#expect(editor.canSave && adding.canSave && !editor.isSaving)
+			#expect(editor.preview?.config == typed[0], "the preview still shows what was typed")
+			await model.load()
+			#expect(model.sheet == sheet)
+
+			try ActualDatabase.executeNative(budget.directory, "DROP TRIGGER full_disk")
+			#expect(await editor.save())
+			#expect(await model.add(adding.kind, config: adding.config))
+			await model.load()
+			let cards = try #require(model.sheet).cards
+			#expect(cards.count == sheet.cards.count + 1, "added once")
+			#expect(cards.first { $0.id == card.id }?.config == typed[0])
+			#expect(cards.first { $0.id == model.landed }?.config == typed[1])
+		}
+	}
+
+	/// The page as someone leaves it, then the file opened on a Mac that has never seen it.
+	@Test func aPageRearrangedInTheAppOpensTheSameFromItsFileOnAnotherMac() async throws {
+		try await RealBudget.with { budget in
+			let (model, sheet) = try await page(budget)
+			let goals = try #require(sheet.cards.first { $0.kind == .goals })
+			let bills = try #require(sheet.cards.first { $0.kind == .bills })
+			let debt = try #require(sheet.cards.first { $0.kind == .debtPaydown })
+			let actual = Self.actualsOwn(sheet.cards)
+
+			let editor = try #require(await model.editor(adding: CardChoice(kind: .netProfit)))
+			editor.config.name = "Last year"
+			editor.config.period = .year(year: 2025)
+			#expect(await model.add(editor.kind, config: editor.config))
+			let added = try #require(model.landed)
+			let edited = CardEditorModel(workspace: budget.workspace, card: debt, kind: .debtPaydown)
+			edited.config.period = .lastMonths(count: 6)
+			#expect(await edited.save())
+			await model.load()
+			await model.move(debt, down: true)
+			await model.duplicate(try #require(model.sheet?.cards.first { $0.id == added }))
+			await model.remove(bills)
+			await model.move(goals, toPage: try #require(model.otherPages.first).id)
+			await model.moveDashboard(by: 1)
+			await model.load()
+			let left = model.sheets
+			#expect(budget.workspace.alert == nil, "\(String(describing: budget.workspace.alert))")
+			#expect(left.map(\.id) != [sheet.id] && left.first?.id != sheet.id, "the page moved down one")
+			let here = try #require(left.first { $0.id == sheet.id }).cards
+			#expect(!here.contains { $0.id == goals.id || $0.id == bills.id })
+			#expect(here.filter { $0.config.name == "Last year" }.count == 2)
+			#expect(here.first { $0.id == debt.id }?.config.period == .lastMonths(count: 6))
+			#expect(Self.actualsOwn(here) == actual, "Actual's own cards are all still there")
+			let rows = try await budget.sqlite("SELECT type FROM dashboard WHERE tombstone = 0")
+			#expect(!rows.isEmpty && !rows.joined().contains { $0.hasPrefix("veritas/") })
+
+			let document = try budget.document
+			await budget.workspace.closeBudget()
+			let (library, panels) = RealBudget.library(in: budget.budgets.appending(path: "Another Mac", directoryHint: .isDirectory))
+			let elsewhere = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
+			await elsewhere.openDocument(document)
+			try #require(elsewhere.phase == .open, "\(String(describing: elsewhere.alert))")
+			let opened = DashboardModel(workspace: elsewhere)
+			await opened.load()
+			#expect(opened.sheets == left)
+			await elsewhere.closeBudget()
+		}
+	}
+
 	@Test func anOpenedCardReadsAnotherPeriodAndLeavesTheCardAlone() async throws {
 		try await RealBudget.with { budget in
 			let (model, _) = try await page(budget)
 			await model.add(.moneyWent, config: settings(.month(month: Self.october)))
 			let card = try #require(model.sheets.flatMap(\.cards).first { $0.kind == .moneyWent && $0.config.period == .month(month: Self.october) })
-			let before = try await budget.sqlite(Self.stored)
+			let before = try await stored(budget)
 			let report = CardReportModel(workspace: budget.workspace, card: card, thisMonth: AllFeatures.november)
 			#expect(report.periods.contains(.month(month: Self.october)))
 			#expect(Set(report.periods).count == report.periods.count)
 			await report.choose(.year(year: 2026))
 			#expect(report.card.content == .moneyWent(card: try await moneyWent(budget)))
-			#expect(try await budget.sqlite(Self.stored) == before)
+			#expect(try await stored(budget) == before)
 		}
 	}
 

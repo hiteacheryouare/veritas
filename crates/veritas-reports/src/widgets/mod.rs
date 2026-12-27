@@ -48,7 +48,7 @@ pub use spending::{Spending, SpendingDay, SpendingMode, spending};
 pub use summary::{SummaryContent, SummaryData, summary};
 pub use time_frame::{TimeRange, calculate_time_range};
 
-use veritas_domain::{BudgetData, CoreError, Transaction};
+use veritas_domain::{BudgetData, CoreError, LiveRow, LiveRows, Transaction};
 
 use crate::filter::TransactionFilter;
 use crate::json::Json;
@@ -88,6 +88,34 @@ pub(crate) fn filtered_rows<'a>(
 			Ok(false) => None,
 			Err(error) => Some(Err(error)),
 		})
+}
+
+/// [`filtered_rows`] over rows already read, for the cards most dashboards
+/// have several of.
+pub(crate) fn passing<'a>(
+	rows: &'a LiveRows,
+	filter: &'a TransactionFilter,
+) -> impl Iterator<Item = Result<&'a LiveRow<'a>, CoreError>> + 'a {
+	passing_between(rows, filter, chrono::NaiveDate::MIN, chrono::NaiveDate::MAX)
+}
+
+/// [`passing`] limited to `start..=end`.
+pub(crate) fn passing_between<'a>(
+	rows: &'a LiveRows,
+	filter: &'a TransactionFilter,
+	start: chrono::NaiveDate,
+	end: chrono::NaiveDate,
+) -> impl Iterator<Item = Result<&'a LiveRow<'a>, CoreError>> + 'a {
+	rows.rows()
+		.iter()
+		.filter(move |row| (start..=end).contains(&row.date))
+		.filter_map(
+			move |row| match filter.matches(rows.budget(), row.transaction) {
+				Ok(true) => Some(Ok(row)),
+				Ok(false) => None,
+				Err(error) => Some(Err(error)),
+			},
+		)
 }
 
 /// `filtered_rows` limited to `start..=end`, checking the date before the
