@@ -571,7 +571,8 @@ fn pair_view(dump: &Value, source_account: &str, notes: &str) -> (String, Value,
 fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 	// §4.2's category rules, edge case 5's ground: on→off keeps the typed
 	// category and off→off rows never hold one. An envelope chosen for off→on
-	// is dropped in Actual and goes on the budget's row here (LN-17). Both sides start
+	// goes on the budget's row here (LN-17), where Actual's user sets it by
+	// hand. Both sides start
 	// from the same export, add the same three transfers, then edit them.
 	// A fourth runs off→on, the user categorizes its on-budget side, then
 	// moves the side typed in onto the budget: on→on clears both categories.
@@ -666,6 +667,12 @@ fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 	actual_apply(&oracle, &base, Value::Array(adds), &added, 1);
 	let after_add = actual_reads(&oracle, &added);
 	let (moving, _, _) = pair_view(&after_add, &brokerage, "pair 3");
+	let (borrowed, _, dropped) = pair_view(&after_add, &loan, "pair 2");
+	assert_eq!(
+		dropped["category"],
+		Value::Null,
+		"Actual drops the envelope"
+	);
 	let edits: Vec<Value> = pairs
 		.iter()
 		.enumerate()
@@ -675,6 +682,8 @@ fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 				"fields": {"amount": -12_001 - n as i64, "notes": format!("pair {n} edited")}})
 		})
 		.chain([
+			json!({"op": "updateTransaction", "id": {"transferOf": borrowed},
+				"fields": {"category": groceries}}),
 			json!({"op": "updateTransaction", "id": {"transferOf": moving},
 				"fields": {"category": groceries}}),
 			json!({"op": "updateTransaction", "id": moving,
@@ -693,11 +702,7 @@ fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 	for (n, from) in typed_in {
 		let notes = format!("pair {n} edited");
 		let (_, our_source, our_other) = pair_view(&ours, from, &notes);
-		let (_, their_source, mut their_other) = pair_view(&theirs, from, &notes);
-		if from == &loan {
-			assert_eq!(their_other["category"], Value::Null);
-			their_other["category"] = json!(groceries);
-		}
+		let (_, their_source, their_other) = pair_view(&theirs, from, &notes);
 		assert_eq!(our_source, their_source, "pair {n}, the side typed in");
 		assert_eq!(our_other, their_other, "pair {n}, the other side");
 	}
