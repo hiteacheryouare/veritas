@@ -663,7 +663,7 @@ fn each_way_actual_reads_a_bill_differently_has_its_own_line() {
 	};
 	for (outside, count, says) in [
 		(loans, 2, "interest"),
-		(part_paid, 1, "as paid"),
+		(part_paid, 1, "as finished"),
 		(own_amounts, 3, "usual amount"),
 	] {
 		let [line] = lines(outside).try_into().unwrap();
@@ -888,9 +888,9 @@ fn a_full_list_reads_as_sentences() {
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
 			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
-			"@LOAN@",
-			"@PART@",
-			"@OWN@",
+			"When Actual posts a bill that pays a loan, it doesn't split out interest or escrow, so they come off the loan's balance too.",
+			"When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left.",
+			"For a coming date you gave its own amount, Actual shows and posts the usual amount instead.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
 		]

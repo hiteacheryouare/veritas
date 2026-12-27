@@ -549,7 +549,7 @@ pub fn record_payment(
 		written_parts.push(part);
 		let category = category
 			.as_ref()
-			.ok_or_else(|| CoreError::Invalid(format!("Choose a category for the {what}.")))?;
+			.ok_or_else(|| CoreError::Invalid(format!("Choose an envelope for the {what}.")))?;
 		category_of_kind(data, category, CategoryKind::Expense, what)?;
 		line(amount, category, None)?;
 	}
@@ -757,12 +757,12 @@ pub(crate) fn check_lines(
 		let category = line
 			.category
 			.as_ref()
-			.ok_or_else(|| CoreError::Invalid(format!("Choose a category for the {what}.")))?;
+			.ok_or_else(|| CoreError::Invalid(format!("Choose an envelope for the {what}.")))?;
 		category_of_kind(data, category, CategoryKind::Expense, what)?;
 	}
 	for line in lines.iter().filter(is_principal) {
 		let category = line.category.as_ref().ok_or_else(|| {
-			CoreError::Invalid("Put the principal in a debt paydown envelope.".to_owned())
+			CoreError::Invalid("Choose a debt paydown envelope for the principal.".to_owned())
 		})?;
 		category_of_kind(data, category, CategoryKind::DebtPrincipal, "principal")?;
 	}

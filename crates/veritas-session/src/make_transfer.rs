@@ -145,7 +145,7 @@ pub fn make_transfer(
 					&& data.category_kind(&chosen.id) == CategoryKind::Income
 				{
 					return Err(invalid(
-						"Borrowed money isn't income. Choose another envelope.",
+						"Borrowed money isn't income, so choose another envelope.",
 					));
 				}
 				Ok(Some(chosen.id.clone()))

@@ -540,11 +540,10 @@ pub struct OutsideTheBudget {
 	pub own_amount_dates: usize,
 }
 
-const LOAN_BILLS: &str = "When Actual posts a bill that pays a loan, it adds one transfer for the whole payment and doesn't split out interest or escrow.";
-const PART_PAID: &str =
-	"Actual counts a date you've paid part of as paid, so it doesn't show what's still due.";
+const LOAN_BILLS: &str = "When Actual posts a bill that pays a loan, it doesn't split out interest or escrow, so they come off the loan's balance too.";
+const PART_PAID: &str = "When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left.";
 const OWN_AMOUNTS: &str =
-	"Actual shows and posts the usual amount for a date you gave its own amount.";
+	"For a coming date you gave its own amount, Actual shows and posts the usual amount instead.";
 
 /// EXA-13: what to know before an Actual export is saved. Everything the core
 /// stores is in the file, so these lines say what Actual won't show or shows

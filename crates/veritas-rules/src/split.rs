@@ -191,14 +191,16 @@ impl Wait {
 		match self {
 			Self::PaidOff => "This loan is paid off, so there is nothing left to pay.",
 			Self::Lines => {
-				"This amount doesn't cover the bill's lines. Mark it paid and set each line."
+				"This amount doesn't cover the bill's split lines, so use Mark Paid to set what each line gets."
 			}
 			Self::FirstPayment => {
-				"We don't know yet how much of this payment is interest or escrow. Mark it paid and fill in the parts."
+				"We don't know yet how much of this payment is interest or escrow, so use Mark Paid to fill in each part."
 			}
-			Self::Envelope => "Choose a debt paydown envelope for this bill first.",
+			Self::Envelope => {
+				"This bill's principal needs a debt paydown envelope, so edit the bill and choose one under Principal."
+			}
 			Self::Amount { .. } => {
-				"This amount is different from the last payment. Mark it paid and check the parts."
+				"This amount is different from your last payment, so the escrow may have changed. Use Mark Paid to check each part."
 			}
 		}
 	}

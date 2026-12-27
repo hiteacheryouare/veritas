@@ -978,7 +978,7 @@ pub fn set_date_amount(
 	}
 	let value = match amount {
 		Some(amount) if amount.minor() <= 0 => {
-			return Err(CoreError::Invalid("Enter an amount above zero.".into()));
+			return Err(CoreError::Invalid("Enter an amount above 0.".into()));
 		}
 		Some(amount) => record(
 			budget,

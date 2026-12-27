@@ -386,12 +386,13 @@ pub fn with_lines(
 		&& let Some(problem) = veritas_rules::lines_problem(lines, magnitude)
 	{
 		return Err(invalid(match problem {
-			LinesProblem::NotOneRest => {
-				"Leave the amount of one line empty, so it takes the rest.".to_owned()
+			LinesProblem::NotOneRest => "Choose one line to take the rest of the bill.".to_owned(),
+			LinesProblem::NoAmount => {
+				"Enter an amount above 0 on every line except the one that takes the rest."
+					.to_owned()
 			}
-			LinesProblem::NoAmount => "Enter an amount above zero on each line.".to_owned(),
 			LinesProblem::TooMuch { over } => format!(
-				"The lines are {} more than the bill.",
+				"The split lines come to {} more than the bill, so lower a line or raise the bill's amount.",
 				veritas_engine::currency_text(over, &data.format)
 			),
 		}));
