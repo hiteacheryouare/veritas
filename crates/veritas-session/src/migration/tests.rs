@@ -1599,11 +1599,14 @@ fn mig_3_3_a_deleted_account_with_live_rows_counts_in_the_comparison() {
 fn mig_4_7_a_closed_goal_is_not_reverted_and_shows_as_closed() {
 	let mut budget = goal_budget();
 	budget.note("vacation", "#goal 1000");
+	assert!(!can_revert(&budget.data));
 	let rows = budget.apply(TODAY, &tick(&["goal:vacation"])).unwrap();
 	budget.commit(&rows);
+	assert!(can_revert(&budget.data));
 	for goal in budget.data.goals.values_mut() {
 		goal.status = veritas_domain::GoalStatus::Closed;
 	}
+	assert!(!can_revert(&budget.data));
 	assert!(budget.try_revert(TODAY, "goal:vacation").is_err());
 	let items = applied_items(&budget.data);
 	assert!(

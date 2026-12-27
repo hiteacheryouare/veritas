@@ -170,6 +170,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func maintain() async throws
 	/// The core snapshots, audits and writes the zip. Findings that don't stop the export come back.
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding]
+	/// EXA-13: what to show before that zip is saved, or nothing.
+	func actualExportReview(hasStatementPages: Bool) async throws -> [String]
 	/// D86: what importing one statement of a bank file into an account would
 	/// do. Writes nothing; `Command.importTransactions` applies it.
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview
@@ -190,7 +192,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// The whole budget as a Veritas JSON file, for the shell to save.
 	func exportJson() async throws -> ExportedFile
 	/// The budget as a zip of CSV files and a README, for the shell to save.
-	func exportCsv() async throws -> ExportedFile
+	func exportCsv(today: String) async throws -> ExportedFile
 	/// v50, D86 phase 5: a zip of one file per account in the columns YNAB's
 	/// file import reads, a plan reference file and a README. `today` is the
 	/// local date, as `budgetMonth` takes it.
@@ -509,11 +511,21 @@ public protocol BudgetLibrary: Sendable {
 	/// Reads an amount the way every amount field does, arithmetic included.
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64
 	/// Moves the file to the Trash, where it can be put back, and removes this
-	/// Mac's working copy of it.
-	func trashBudget(document: URL) async throws
+	/// Mac's working copy of it. The answer is where its settings on this Mac
+	/// were kept, for the caller to forget.
+	func trashBudget(document: URL) async throws -> [URL]
 	/// What a YNAB export would become, under the choices so far. There is no budget yet, so this isn't a session call.
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview
 	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession
+	/// Hands over every budget whose file moved while no window had it open,
+	/// all together, so two budgets that swapped names swap settings too.
+	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async
+	/// Brings the settings of the budget `session` has open to `document`,
+	/// where its file is now, and says where they are. Another budget's
+	/// settings still under that path are set aside first, and while another
+	/// budget's file or none is there, or it's in the Trash, these stay where they were.
+	/// `last` is where the window last had them.
+	func settleSettings(of session: any BudgetSession, at document: URL, from last: URL?, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async -> URL
 	/// Saves every working copy a crash left with unsaved commits, before
 	/// any window opens one.
 	func recoverUnsavedWork() async
@@ -540,7 +552,9 @@ public protocol BudgetLibrary: Sendable {
 	func storedBudgets() async -> [StoredBudget]
 	/// Deletes a working copy, its binding, lock and snapshots. The `.veritas`
 	/// file is never touched. A working copy a window has open is refused.
-	func removeFromThisMac(id: String) async throws
+	/// `settings` keeps this Mac's settings for it while its file may be
+	/// opened again, and drops them once the file is gone.
+	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws
 }
 
 public enum OpenMode: Hashable, Sendable {
@@ -567,7 +581,14 @@ public extension BudgetLibrary {
 	/// A library with no working copies of its own lists none.
 	func storedBudgets() async -> [StoredBudget] { [] }
 
-	func removeFromThisMac(id: String) async throws {
+	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async {}
+
+	func settleSettings(of session: any BudgetSession, at document: URL, from last: URL?, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async -> URL {
+		if let last, BudgetMove(from: last, to: document).changesPath { move([BudgetMove(from: last, to: document)]) }
+		return document
+	}
+
+	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws {
 		throw FfiError.Io(message: "This library can't remove working copies.")
 	}
 
@@ -580,7 +601,7 @@ public extension BudgetLibrary {
 	}
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
-	func trashBudget(document: URL) async throws {
+	func trashBudget(document: URL) async throws -> [URL] {
 		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
 	}
 
@@ -614,6 +635,7 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	func actualExportReview(hasStatementPages: Bool) async throws -> [String] { [] }
 	func retrySave() async {}
 	func putBackDocument() async throws {}
 

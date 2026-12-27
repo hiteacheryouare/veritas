@@ -19,6 +19,13 @@ struct RecentBudgetsTests {
 		#expect(recents.entries.first?.place == "budgets", "the folder the file is in")
 	}
 
+	@Test func aMovedBudgetThatFellOffTheListIsStillHeld() {
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		recents.hold(Self.document("a"))
+		recents.moved(from: Self.document("a"), to: Self.document("b"), name: "Household")
+		#expect(recents.isHeld(Self.document("b")) && !recents.isHeld(Self.document("a")))
+	}
+
 	@Test func itKeepsTheTenMostRecent() {
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
 		for index in 1...12 {
@@ -409,9 +416,10 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded private(set) var sessions: [SwitchingSession] = []
 	@Guarded var trashFails = false
 
-	func trashBudget(document: URL) async throws {
+	func trashBudget(document: URL) async throws -> [URL] {
 		if trashFails { throw FfiError.Io(message: "Can't move it to the Trash.") }
 		trashed.append(document)
+		return [document]
 	}
 
 	@Guarded var missing: Set<URL> = []

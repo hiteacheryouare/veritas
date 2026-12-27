@@ -86,9 +86,9 @@ struct RealCoreBackupTests {
 		let restored = documents.appending(path: "Household (restored).veritas")
 		try FileManager.default.copyItem(at: backups.appending(path: "Household/2026-12-14-Household.veritas"), to: restored)
 
-		await #expect(throws: DocumentError.copyOf(name: "Household")) {
+		await #expect {
 			_ = try await library.open(document: restored)
-		}
+		} throws: { $0.isCopy(of: "Household") }
 		let copy = try await library.openCopy(document: restored)
 		#expect(try await copy.overview().documentNotice == nil)
 		await copy.close()
@@ -128,7 +128,7 @@ struct RealCoreBackupTests {
 			let notice = try await opened.overview().documentNotice
 			await opened.close()
 			Issue.record("January's backup opened as saves from another Mac: \(String(describing: notice))")
-		} catch DocumentError.copyOf(let name) {
+		} catch DocumentError.copyOf(let name, _) {
 			#expect(name == "Household")
 		}
 
@@ -177,9 +177,9 @@ struct RealCoreBackupTests {
 		for name in ["Household", "Holiday Fund"] {
 			let restored = documents.appending(path: "\(name) (restored).veritas")
 			try FileManager.default.copyItem(at: backups.appending(path: "\(name)/2026-12-14-\(name).veritas"), to: restored)
-			await #expect(throws: DocumentError.copyOf(name: name)) {
+			await #expect {
 				_ = try await library.open(document: restored)
-			}
+			} throws: { $0.isCopy(of: name) }
 		}
 	}
 
@@ -325,7 +325,7 @@ struct RealCoreBackupTests {
 		try FileManager.default.removeItem(at: document("Household"))
 
 		let listed = try #require(await library.storedBudgets().first)
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 
 		#expect(listed.hasUnsavedWork && !listed.fileExists)
 		#expect(storage.removalBlock(listed) == nil)
@@ -368,9 +368,9 @@ struct RealCoreBackupTests {
 		let restored = documents.appending(path: "Household (restored).veritas")
 		try FileManager.default.copyItem(at: backups.appending(path: "Household/2026-12-14-Household.veritas"), to: restored)
 
-		await #expect(throws: DocumentError.copyOf(name: "Household")) {
+		await #expect {
 			_ = try await library.open(document: restored)
-		}
+		} throws: { $0.isCopy(of: "Household") }
 	}
 
 	@Test func theSizeInStorageLeavesOutHalfWrittenBackupFiles() async throws {
@@ -535,7 +535,7 @@ struct RealCoreBackupTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		try await leaveWorkTheFileLacks(file)
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		await storage.load()
 		let listed = try #require(storage.budgets.first)
 		#expect(listed.hasUnsavedWork && listed.fileExists && !listed.isOpen)
@@ -567,7 +567,7 @@ struct RealCoreBackupTests {
 		await (try await library.createBudget(Self.holiday, saveAs: document("Holiday Fund"))).close()
 		try FileManager.default.removeItem(at: document("Holiday Fund"))
 		let file = try Data(contentsOf: document("Household"))
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		await storage.load()
 		let present = try #require(storage.budgets.first { $0.name == "Household" })
 		let gone = try #require(storage.budgets.first { $0.name == "Holiday Fund" })

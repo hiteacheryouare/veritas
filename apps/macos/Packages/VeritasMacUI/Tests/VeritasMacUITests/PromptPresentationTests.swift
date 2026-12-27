@@ -36,7 +36,7 @@ struct PromptPresentationTests {
 		await window.settle()
 		#expect(window.center.entries.isEmpty)
 
-		model.pendingCopy = PendingCopy(document: URL(filePath: "/tmp/Household copy.veritas"), original: "Household")
+		model.pendingCopy = PendingCopy(document: URL(filePath: "/tmp/Household copy.veritas"), original: "Household", settings: URL(filePath: "/tmp/Household.veritas"))
 		#expect(await window.until(10) { window.center.entries.count == 1 }, "the prompt opens")
 
 		model.pendingCopy = nil

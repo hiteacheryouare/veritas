@@ -85,7 +85,7 @@ struct VeritasCommands: Commands {
 			Menu("Export") {
 				Button("To Actual…") {
 					guard let model else { return }
-					Task { await ExportPanel.run(for: model) }
+					Task { await ExportPanel.saveActual(for: model) }
 				}
 				.disabled(!isOpen || model?.canExport != true || pageCovered)
 				Divider()

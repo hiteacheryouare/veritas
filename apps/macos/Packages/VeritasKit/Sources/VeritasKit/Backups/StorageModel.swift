@@ -42,9 +42,11 @@ public final class StorageModel {
 	public private(set) var problem: String?
 
 	@ObservationIgnored private let library: any BudgetLibrary
+	@ObservationIgnored private let localSettings: any LocalBudgetSettings
 
-	public init(library: any BudgetLibrary) {
+	public init(library: any BudgetLibrary, localSettings: any LocalBudgetSettings) {
 		self.library = library
+		self.localSettings = localSettings
 	}
 
 	public func load() async {
@@ -75,7 +77,7 @@ public final class StorageModel {
 	public func remove(_ budget: StoredBudget) async {
 		problem = nil
 		do {
-			try await library.removeFromThisMac(id: budget.id)
+			try await library.removeFromThisMac(id: budget.id, settings: localSettings)
 		} catch {
 			problem = ErrorPresentation.coreMessage(error)
 		}

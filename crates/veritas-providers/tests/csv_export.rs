@@ -9,9 +9,9 @@ use std::io::Read;
 
 use support::load_fixture;
 use veritas_domain::{
-	Account, AccountId, BudgetData, BudgetType, Category, CategoryGroup, CategoryGroupId,
-	CategoryId, CivilDate, Money, Payee, PayeeId, SplitRole, Transaction, TransactionId,
-	TransactionMeta,
+	Account, AccountId, BudgetCell, BudgetData, BudgetType, Category, CategoryGroup,
+	CategoryGroupId, CategoryId, CivilDate, Money, Payee, PayeeId, SplitRole, Transaction,
+	TransactionId, TransactionMeta, YearMonth,
 };
 use veritas_providers::{CsvExport, ExportOptions, ExportProvider, ExportScope};
 
@@ -332,6 +332,16 @@ fn hidden_and_closed_rows_are_exported_and_deleted_ones_are_not_exp_e3() {
 		.get_mut(&AccountId::new("sav"))
 		.unwrap()
 		.closed = true;
+	let paycheck = CategoryId::new("paycheck");
+	data.categories.insert(
+		paycheck.clone(),
+		Category {
+			id: paycheck,
+			name: "Paycheck".to_owned(),
+			is_income: true,
+			..data.categories[&CategoryId::new("dining")].clone()
+		},
+	);
 	let mut old = row("old", "sav", day(1, 3), -3_000);
 	old.category = Some(CategoryId::new("old"));
 	add(&mut data, old);
@@ -364,6 +374,16 @@ fn hidden_and_closed_rows_are_exported_and_deleted_ones_are_not_exp_e3() {
 		categories.iter().find(|r| r["name"] == "Old Gym").unwrap()["hidden"],
 		"true"
 	);
+	assert!(
+		files
+			.text("categories.csv")
+			.starts_with("id,name,group,hidden,archived_on,is_income\n")
+	);
+	for row in &categories {
+		let is_income = data.categories[&CategoryId::new(row["id"].as_str())].is_income;
+		assert_eq!(row["is_income"], is_income.to_string(), "{}", row["name"]);
+	}
+	assert!(categories.iter().any(|row| row["is_income"] == "true"));
 }
 
 #[test]
@@ -448,9 +468,14 @@ fn reconciliation_adjustments_are_flagged() {
 
 #[test]
 fn the_readme_defines_columns_and_never_interprets_them_exp_4() {
-	let readme = export(&example_one(), &ExportScope::default())
-		.text("README.txt")
-		.to_lowercase();
+	let readme = export(&example_one(), &ExportScope::default()).text("README.txt");
+	let is_income = "  is_income                   true for a category in an income group.\n";
+	assert_eq!(
+		readme.matches(is_income).count(),
+		1,
+		"EXP-4's one exception"
+	);
+	let readme = readme.replace(is_income, "").to_lowercase();
 	for word in [
 		"income",
 		"expense",
@@ -500,6 +525,52 @@ fn every_fixture_closes_its_balances_to_the_cent_exp_3() {
 		let listed: Vec<&str> = rows.iter().map(|r| r["id"].as_str()).collect();
 		let live = data.transactions.values().filter(|t| !t.tombstone).count();
 		assert!(listed.len() <= live);
+	}
+}
+
+#[test]
+fn two_categories_with_one_name_are_told_apart_in_the_budget_file() {
+	let mut data = base();
+	data.categories
+		.get_mut(&CategoryId::new("dining"))
+		.unwrap()
+		.name = "Groceries".to_owned();
+	let month = YearMonth::parse("2026-10").unwrap();
+	for (id, minor) in [("groceries", 40_000), ("dining", 1_500)] {
+		data.budget_cells.insert(
+			(month, CategoryId::new(id)),
+			BudgetCell {
+				month,
+				category: CategoryId::new(id),
+				budgeted: Money::from_minor(minor),
+				carryover: false,
+				goal: None,
+				long_goal: false,
+			},
+		);
+	}
+	let files = export(&data, &ExportScope::default());
+	assert!(
+		files
+			.text("budget.csv")
+			.starts_with("month,category,budgeted,category_id\n"),
+		"the new column comes last, so a reader that goes by position still works"
+	);
+	let budgeted: BTreeMap<String, String> = files
+		.table("budget.csv")
+		.into_iter()
+		.map(|row| (row["category_id"].clone(), row["budgeted"].clone()))
+		.collect();
+	assert_eq!(budgeted["groceries"], "400.00");
+	assert_eq!(budgeted["dining"], "15.00");
+	let listed: Vec<String> = files
+		.table("categories.csv")
+		.into_iter()
+		.map(|row| row["id"].clone())
+		.collect();
+	assert!(budgeted.keys().all(|id| listed.contains(id)));
+	for column in ["category_id", "is_income"] {
+		assert!(files.text("README.txt").contains(column), "{column}");
 	}
 }
 

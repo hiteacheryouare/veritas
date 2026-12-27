@@ -14,7 +14,7 @@ struct StorageModelTests {
 
 	@Test func theListIsWhatTheLibraryHolds() async {
 		library.stored = [Self.stored("home", exists: true), Self.stored("cabin", exists: false)]
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		#expect(!storage.hasLoaded)
 
 		await storage.load()
@@ -24,7 +24,7 @@ struct StorageModelTests {
 	}
 
 	@Test func aCopyWhoseFileIsStillThereAsksFirstAndOneWhoseFileIsGoneDoesNot() {
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		#expect(storage.needsConfirmation(Self.stored("home", exists: true)))
 		#expect(!storage.needsConfirmation(Self.stored("cabin", exists: false)))
 	}
@@ -32,7 +32,7 @@ struct StorageModelTests {
 	@Test func removingOneRemovesOnlyThatCopyAndReloadsTheList() async {
 		let home = Self.stored("home", exists: true)
 		library.stored = [home, Self.stored("cabin", exists: false)]
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		await storage.load()
 
 		await storage.remove(home)
@@ -46,7 +46,7 @@ struct StorageModelTests {
 		let home = Self.stored("home", exists: true)
 		library.stored = [home]
 		library.removalError = .Io(message: DocumentWords.stillOpen)
-		let storage = StorageModel(library: library)
+		let storage = StorageModel(library: library, localSettings: InMemoryBudgetSettings())
 		await storage.load()
 
 		await storage.remove(home)

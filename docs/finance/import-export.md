@@ -2,7 +2,7 @@
 
 Status: draft for D86 Phase 2, for the code in `veritas-providers`. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n), debt.md (DEBT-n) and valuations.md (VAL-n), and on `docs/adr/D86-import-export-providers.md` sections 2 and 3. Amounts are integers with 2 implied decimals in every currency (CLS-12.15). Examples use USD and made-up numbers unless they say yen. Nothing here divides, so nothing here rounds. A number that cannot be stored exactly is refused, never rounded.
 
-Built in this PR: IMP-1 to IMP-7, IMP-8.1 to IMP-8.3, the off-budget and loan warnings of IMP-8.4 (shown, not acknowledged), IMP-9, IMP-12 (Make transfer, decided as option A of IMP-D4 by Ryan) and EXP-1 to EXP-5. Not built: IMP-8.4's valued-account warning (needs VAL-1) and IMP-D1 (the reverse-sign switch). IMP-D1 is an open decision for Ryan. IMP-D2 and IMP-D3 are built as specified.
+Built in this PR: IMP-1 to IMP-7, IMP-8.1 to IMP-8.3, the off-budget and loan warnings of IMP-8.4 (shown, not acknowledged), IMP-9, IMP-12 (Make transfer, decided as option A of IMP-D4 by Ryan) and EXP-1 to EXP-5. Not built: IMP-8.4's valued-account warning (needs VAL-1), IMP-D1 (the reverse-sign switch) and EXP-6 (edits made in Actual, coming back). IMP-D1 is an open decision for Ryan. IMP-D2 and IMP-D3 are built as specified.
 
 Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and the Veritas JSON and plain CSV exports (EXP). Bank CSV, the column mapper, saved mappings and the app CSVs (Mint, Monarch, Copilot) are specified in csv-import.md (CSV-n, built in PR #192). YNAB import and the YNAB-compatible CSV and OFX exports are specified in ynab-import-export.md (YNAB-n, YEX-n, OEX-n, built in PRs #200 and #201). Investment statements and onboarding are out of scope and need their own sections.
 
@@ -128,7 +128,7 @@ Already-imported rows and matched rows are reported as their own counts, not as 
 
 - **EXP-1.1** **Plain CSV amounts are text with exactly 2 decimals.** `-12.34`, `500.00`, `0.00`, in every currency, because every stored integer has 2 implied decimals (CLS-12.3, CLS-12.15). The sign is the row's own (CLS conventions: positive enters the account, negative leaves it, liabilities are negative). The decimal mark is `.`, there is no thousands separator, no currency symbol and no rounding. Zero is `0.00`, never `-0.00`. A yen row stored `-50000` is `-500.00`.
 - **EXP-1.2** **JSON money is a decimal string.** Every money field in the Veritas JSON is a string matching `^-?[0-9]+\.[0-9]{2}$` (`"-12.34"`, `"0.00"`), never a JSON number. It has 2 decimals in every currency (CLS-12.15), so in a yen budget stored `-150000` is `"-1500.00"`. It is the stored `i64` written with integer arithmetic and read back the same way, so a re-import restores it exactly. The form is the same in every money field of the file.
-- **EXP-1.3** **No kind, no report figure in the transactions file.** The row kinds of CLS-2 are derived by `classify` and are never written to an export, so no second classification exists (CLS-7). What is written are the inputs `classify` needs: the account's budget flag, the category, the transfer link, the starting-balance flag and the reconciliation marker (EXP-2). A category's stored `veritas_category_meta.kind` is stored data, not derived, and may be written as it is stored, under the name `kind`, with its definition in the README. `categories.csv` does not carry the category's stored kind; the Veritas JSON export does. A reader of the CSV cannot tell a savings or debt-principal category from an expense category. The CSV export says so in its loss line: "Rules, bills, goals and reports aren't in a CSV export. Which envelopes are set to savings or debt paydown is only in the JSON export." Report magnitudes (CLS-6) are not exported by these two providers.
+- **EXP-1.3** **No kind, no report figure in the transactions file.** The row kinds of CLS-2 are derived by `classify` and are never written to an export, so no second classification exists (CLS-7). What is written are the inputs `classify` needs: the account's budget flag, the category and its income flag, the transfer link, the starting-balance flag and the reconciliation marker (EXP-2). A category's stored `veritas_category_meta.kind` is stored data, not derived, and may be written as it is stored, under the name `kind`, with its definition in the README. `categories.csv` does not carry the category's stored kind; the Veritas JSON export does. A reader of the CSV cannot tell a savings or debt-principal category from an expense category. The CSV export says so in its loss line, which names "which envelopes are for savings or debt paydown" when any envelope is set to savings or debt paydown, among the other things it leaves out, and ends "An Actual export doesn't." (docs/export-audit.md 6.2). The Actual export carries the kind too. Report magnitudes (CLS-6) are not exported by these two providers.
 
 ## EXP-2 Rows, transfers and starting balances
 
@@ -143,7 +143,7 @@ For each account, the sum of `amount` over its exported rows that are not split 
 
 ## EXP-4 README wording
 
-The README defines columns. It does not interpret them. Allowed: "`amount`: signed, in the account. Negative leaves the account, positive enters it, 2 decimals in every currency." "`date`: the transaction date, `YYYY-MM-DD`, no time zone." "`starting_balance`: true on the row that holds the account's opening balance." "`transfer_id`: the id of the other row of a transfer between two of your accounts." One factual sentence on structure is allowed because summing it wrongly is the classic mistake: "A transfer appears once in each account, and a split appears as one row with its total and one row per line." Not allowed in column descriptions: "income", "expense", "spending", "cost", "net", "profit", "deductible", or any statement that a row is or is not a tax item (tax organizing only, never advice). The README names the budget's currency code and says amounts always have 2 decimals, so `1500.00` in a yen budget is ¥1,500.
+The README defines columns. It does not interpret them. Allowed: "`amount`: signed, in the account. Negative leaves the account, positive enters it, 2 decimals in every currency." "`date`: the transaction date, `YYYY-MM-DD`, no time zone." "`starting_balance`: true on the row that holds the account's opening balance." "`transfer_id`: the id of the other row of a transfer between two of your accounts." One factual sentence on structure is allowed because summing it wrongly is the classic mistake: "A transfer appears once in each account, and a split appears as one row with its total and one row per line." Not allowed in column descriptions: "income", "expense", "spending", "cost", "net", "profit", "deductible", or any statement that a row is or is not a tax item (tax organizing only, never advice). One exception: `categories.csv`'s `is_income` is a stored flag that `classify` needs (EXP-1.3). Its line is exactly "`is_income`: true for a category in an income group." and says nothing about any row. The README names the budget's currency code and says amounts always have 2 decimals, so `1500.00` in a yen budget is ¥1,500.
 
 ## EXP-5 Worked examples (tests, amounts in cents)
 
@@ -152,6 +152,54 @@ The README defines columns. It does not interpret them. Allowed: "`amount`: sign
 - **EXP-E3 Hidden and closed.** A row of -3000 in hidden category "Old Gym" on a closed account is present, with `hidden` true on the category and `closed` true on the account.
 - **EXP-E4 Unpaired leg.** CHK -10000 with a BRK transfer payee and no link: `transfer_account` BRK, `transfer_id` empty.
 - **EXP-E5 Date-limited export.** CHK rows: 01-05 +300000 (opening), 02-10 -4000, 03-12 -6000. Range 03-01 to 03-31: `balance_before` = 300000 - 4000 = **296000**, rows in range sum to -6000, `balance` = 296000 - 6000 = **290000**.
+
+## EXP-6 Coming back from Actual: edits to Veritas-only facts (Fred, 2026-12-26)
+
+**Not built yet.** Nothing in the import applies these rules today: it is part 2 of the export work. Until then a goal's target and status and a tag's bucket come back as they were exported, whatever was changed in Actual. Value history is not covered here and already follows the file (valuations.md VAL-11.3 to VAL-11.6).
+
+When an Actual file comes back, Actual's own columns are what the person last saw. These rules cover the Veritas facts that an edit in Actual can contradict. They rule on the export audit (docs/export-audit.md, branch `ws/export-audit`, section 11).
+
+**Common rules**
+
+- **EXP-6.0** An import applying these rules changes `veritas_*` facts only. It writes no transaction, budget amount, `goal` cell or note. Each change, and each thing it could not apply, is one line in the import summary, by name. Figures are integer cents.
+
+**Goals** (DEBT-8, D71)
+
+- **EXP-6.1** **A `#goal` line changed in Actual becomes the target.** `veritas_goal.goal_line_cents` records the amount on the line in the exported file, or empty when the file had no line.
+  - It applies when the category now has exactly one `#goal` line, readable as Actual reads it, with an amount above 0 that differs from `goal_line_cents` (a line added where there was none counts).
+  - A removed line, two or more lines, an unreadable or non-positive amount, or a file with no `goal_line_cents` column changes nothing. All but the first and last are reported. A removed line is not written back until the target changes.
+  - A new amount equal to the current target changes nothing, status included.
+  - Otherwise the target changes as a re-target does (D71): status `active`, then the DEBT-8.2 reached test for the current month, so it can be `reached` again at once. `reached_month`, once set, is kept. The target date is unchanged.
+  - A closed goal's target does not change, because it is history. If EXP-6.2 reopens the goal in the same import, the reopen happens first and then this rule.
+- **EXP-6.2** **A closed goal reopens when its envelope was hidden at export and is visible now.** `veritas_goal.exported_hidden` records the category's own `hidden` flag. **Visibility alone is not enough:** Veritas lets a person show a closed goal's envelope without reopening the goal (`set_category_hidden`, `crates/veritas-session/src/categories.rs`), and such a file must come back unchanged.
+  - Reopening is DEBT-8.2's: `reached` if the envelope holds the target this month, else `active`. What closing released stays where it went.
+  - If the category's kind is no longer `expense`, the goal stays closed and the summary says why (CLS-3.3).
+  - Archived envelopes: a category with `archived_on` whose own `hidden` flag is now off is unarchived, as showing it in Veritas does.
+
+**Tax tags** (tax-buckets.md)
+
+- **EXP-6.3** **A renamed tag keeps its bucket, `none` included.** `veritas_tax_tag.tag_id` records the tag's id. A mapping whose id is a live tag under another name moves to that name; Actual renames the tag in every note too, so the same rows count in the same buckets. All moves are worked out before any is made, so two swapped names swap correctly. If the new name already has its own mapping, that one stays, and the summary names both buckets, because totals can change. A deleted tag, or a mapping with no id, stays under its text.
+
+**Card set-asides** (wallet.md GC-2)
+
+- **EXP-6.4** **A card row deleted in Actual, or moved off its card: drop its set-aside record and leave the budget as it is.** Actual already shows that budget, and moving it back would change figures on import. The summary gives the amount, both envelopes and the month, so the person can move it back with Move budget: "{amount} stays in {envelope} for {month}." Dropping the record means nothing can reverse it twice. A row changed in Actual keeps its record (GC-2.6).
+
+**Note lines**
+
+- **EXP-6.5** If an export writes a `Veritas:` note line, it names kinds and tax buckets exactly as the app shows them (tax-buckets.md TAX-2), states amounts with 2 decimals from the core, and says nothing about what is deductible, taxable or saved. It is never read back as data.
+
+**Worked examples (tests, cents, made up)**
+
+| Case | Exported | Done in Actual | Comes back as |
+|---|---|---|---|
+| EB-1 Higher target on a reached goal | Target 500000, `#goal 5000.00`, reached in 2027-02, envelope holds 500000 | Line to `#goal 6000` | Target 600000, `active`, `reached_month` 2027-02 |
+| EB-2 Lower target | Same | Line to `#goal 4000` | Target 400000, `reached` |
+| EB-3 Adopted goal | Target 800000, older line `#goal 5000.00` recorded as 500000 | Nothing | Target 800000 |
+| EB-4 Line removed | Target 500000 | Line deleted | Target 500000, no line written |
+| EB-5 Closed, shown in Actual | Closed, `exported_hidden` 1, envelope 0, target 500000 | Unhidden | `active`. No budget written |
+| EB-6 Closed, already shown in Veritas | Closed, `exported_hidden` 0 | Nothing | Closed |
+| EB-7 Renamed tag | `#med` to `medical`, a row of -3000 | Tag renamed `health` | `health` to `medical`, `medical` total still 3000 |
+| EB-8 Deleted card purchase | Card -4000 Dining, record 4000 from Gift cards | Row deleted | Card up 4000. Dining and Gift cards budgets unchanged. Record gone, one summary line |
 
 ## IMP-11 Decisions for Ryan
 

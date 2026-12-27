@@ -17,12 +17,22 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private static let schedulesKey = "backupSchedules"
 	private static let retentionsKey = "snapshotRetentions"
 	private static let columnWidthsKey = "registerColumnWidths"
+	private static let packetsKey = "statementPackets"
+	private static let collapsedKey = "collapsedBudgetGroups"
+	private static let pinsKey = "sidebarPins"
+	private static let dismissedKey = "dismissedNotices"
+	private static let setupPendingKey = "setupPendingBudgets"
+	private static let moveUnderWayKey = "budgetSettingsMoveUnderWay"
+	/// Every dictionary keyed by a budget's path. Statement packets are keyed
+	/// by path and year, and pending setups are a list, so those two are handled apart.
+	private static let keyedByBudget = [collapsedKey, pinsKey, columnWidthsKey, ownFoldersKey, schedulesKey, retentionsKey, dismissedKey]
 	private static let defaultSlot = ""
 	private static let retryAfter: TimeInterval = 30
 
 	init(defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = Date.init) {
 		self.defaults = defaults
 		self.now = now
+		finishMove()
 	}
 
 	func hasChosenBackupFolder() -> Bool {
@@ -30,7 +40,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	}
 
 	func backupFolder() -> URL? {
-		resolve(slot: Self.defaultSlot, bookmark: defaults.data(forKey: Self.defaultFolderKey)) { [defaults] fresh in
+		resolve(slot: Self.defaultSlot, bookmark: { [defaults] in defaults.data(forKey: Self.defaultFolderKey) }) { [defaults] fresh in
 			defaults.set(fresh, forKey: Self.defaultFolderKey)
 		}
 	}
@@ -49,7 +59,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 
 	func ownBackupFolder(for budget: URL) -> URL? {
 		let name = key(budget)
-		return resolve(slot: name, bookmark: ownBookmarks[name]) { [self] fresh in
+		return resolve(slot: name, bookmark: { [self] in ownBookmarks[name] }) { [self] fresh in
 			var all = ownBookmarks
 			all[name] = fresh
 			ownBookmarks = all
@@ -72,9 +82,11 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	}
 
 	func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL) {
-		var all = defaults.dictionary(forKey: Self.schedulesKey) as? [String: String] ?? [:]
-		all[key(budget)] = schedule.rawValue
-		defaults.set(all, forKey: Self.schedulesKey)
+		lock.withLock {
+			var all = defaults.dictionary(forKey: Self.schedulesKey) as? [String: String] ?? [:]
+			all[key(budget)] = schedule.rawValue
+			defaults.set(all, forKey: Self.schedulesKey)
+		}
 	}
 
 	/// Kept as hourly, daily, monthly and days before changes, in that order.
@@ -86,9 +98,11 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	}
 
 	func setSnapshotRetention(_ retention: Retention, for budget: URL) {
-		var all = defaults.dictionary(forKey: Self.retentionsKey) as? [String: [Int]] ?? [:]
-		all[key(budget)] = [retention.hourly, retention.daily, retention.monthly, retention.operationDays].map(Int.init)
-		defaults.set(all, forKey: Self.retentionsKey)
+		lock.withLock {
+			var all = defaults.dictionary(forKey: Self.retentionsKey) as? [String: [Int]] ?? [:]
+			all[key(budget)] = [retention.hourly, retention.daily, retention.monthly, retention.operationDays].map(Int.init)
+			defaults.set(all, forKey: Self.retentionsKey)
+		}
 	}
 
 	/// Resolves a bookmark and holds its sandbox access until it's replaced.
@@ -97,13 +111,13 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	/// again, so the bookmark follows it. A bookmark that just failed to
 	/// resolve, say to an unplugged drive, isn't tried again for a while, and
 	/// never mounts a volume.
-	private func resolve(slot: String, bookmark: Data?, refresh: (Data) -> Void) -> URL? {
+	private func resolve(slot: String, bookmark: () -> Data?, refresh: (Data) -> Void) -> URL? {
 		lock.withLock {
 			if let folder = accessing[slot] {
 				if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) { return folder }
 				stopAccessing(slot)
 			}
-			guard let bookmark else { return nil }
+			guard let bookmark = bookmark() else { return nil }
 			if let failed = failedAt[slot], now().timeIntervalSince(failed) < Self.retryAfter { return nil }
 			var isStale = false
 			guard let folder = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutMounting], bookmarkDataIsStale: &isStale),
@@ -133,40 +147,103 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
 		lock.withLock {
-			(defaults.dictionary(forKey: "statementPackets") as? [String: Data])?[packetKey(budget, year)]
+			(defaults.dictionary(forKey: Self.packetsKey) as? [String: Data])?[packetKey(budget, year)]
 				.flatMap { try? JSONDecoder().decode(StatementPacket.self, from: $0) }
 		}
 	}
 
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {
 		lock.withLock {
-			var all = defaults.dictionary(forKey: "statementPackets") as? [String: Data] ?? [:]
+			var all = defaults.dictionary(forKey: Self.packetsKey) as? [String: Data] ?? [:]
 			all[packetKey(budget, year)] = packet.flatMap { try? JSONEncoder().encode($0) }
-			defaults.set(all, forKey: "statementPackets")
+			defaults.set(all, forKey: Self.packetsKey)
 		}
 	}
 
+	func hasStatementPackets(for budget: URL) -> Bool {
+		let own = "\(key(budget))|"
+		return (defaults.dictionary(forKey: Self.packetsKey) ?? [:]).keys.contains { $0.hasPrefix(own) }
+	}
+
 	func isSetupPending(for budget: URL) -> Bool {
-		(defaults.stringArray(forKey: "setupPendingBudgets") ?? []).contains(key(budget))
+		(defaults.stringArray(forKey: Self.setupPendingKey) ?? []).contains(key(budget))
 	}
 
 	func setSetupPending(_ pending: Bool, for budget: URL) {
-		var all = Set(defaults.stringArray(forKey: "setupPendingBudgets") ?? [])
-		if pending { all.insert(key(budget)) } else { all.remove(key(budget)) }
-		defaults.set(all.sorted(), forKey: "setupPendingBudgets")
+		lock.withLock {
+			var all = Set(defaults.stringArray(forKey: Self.setupPendingKey) ?? [])
+			if pending { all.insert(key(budget)) } else { all.remove(key(budget)) }
+			defaults.set(all.sorted(), forKey: Self.setupPendingKey)
+		}
+	}
+
+	func moved(_ moves: [BudgetMove]) {
+		lock.withLock {
+			let names = moves.map { (key($0.from), key($0.to)) }.filter { $0.0 != $0.1 && keepsAnything($0.0) }
+			guard !names.isEmpty else { return }
+			let leaving = Set(names.map(\.0))
+			for (_, new) in names where !leaving.contains(new) { stopAccessing(new) }
+			accessing = accessing.rekeyed(names)
+			failedAt = failedAt.rekeyed(names)
+			var after: [String: Any] = [:]
+			for name in Self.keyedByBudget {
+				after[name] = defaults.dictionary(forKey: name)?.rekeyed(names)
+			}
+			let pending = defaults.stringArray(forKey: Self.setupPendingKey) ?? []
+			after[Self.setupPendingKey] = Dictionary(pending.map { ($0, true) }) { first, _ in first }.rekeyed(names).keys.sorted()
+			let packets = defaults.dictionary(forKey: Self.packetsKey) ?? [:]
+			let years = Set(packets.keys.compactMap { $0.split(separator: "|").last })
+			let packetNames = years.flatMap { year in names.map { ("\($0.0)|\(year)", "\($0.1)|\(year)") } }
+			after[Self.packetsKey] = packets.rekeyed(packetNames)
+			defaults.set(after, forKey: Self.moveUnderWayKey)
+			finishMove()
+		}
+	}
+
+	/// Everything a move changes is kept in one place first, so one a crash
+	/// cut short is finished at the next launch.
+	private func finishMove() {
+		guard let after = defaults.dictionary(forKey: Self.moveUnderWayKey) else { return }
+		for (name, value) in after { defaults.set(value, forKey: name) }
+		defaults.removeObject(forKey: Self.moveUnderWayKey)
+	}
+
+	/// A move made again after a crash finds nothing left at its old path, and
+	/// must not clear what it already brought to the new one.
+	private func keepsAnything(_ budget: String) -> Bool {
+		Self.keyedByBudget.contains { defaults.dictionary(forKey: $0)?[budget] != nil }
+			|| (defaults.stringArray(forKey: Self.setupPendingKey) ?? []).contains(budget)
+			|| (defaults.dictionary(forKey: Self.packetsKey) ?? [:]).keys.contains { $0.hasPrefix("\(budget)|") }
+	}
+
+	func copied(from original: URL, to copy: URL) {
+		lock.withLock {
+			for name in [Self.collapsedKey, Self.pinsKey, Self.columnWidthsKey] {
+				guard var all = defaults.dictionary(forKey: name) else { continue }
+				all[key(copy)] = all[key(original)]
+				defaults.set(all, forKey: name)
+			}
+			let packets = defaults.dictionary(forKey: Self.packetsKey) ?? [:]
+			var kept = packets.filter { !$0.key.hasPrefix("\(key(copy))|") }
+			let own = "\(key(original))|"
+			for (name, packet) in packets where name.hasPrefix(own) {
+				kept["\(key(copy))|\(name.dropFirst(own.count))"] = packet
+			}
+			defaults.set(kept, forKey: Self.packetsKey)
+		}
 	}
 
 	func forget(_ budget: URL) {
+		setSetupPending(false, for: budget)
 		lock.withLock {
 			stopAccessing(key(budget))
-			for name in ["collapsedBudgetGroups", "dismissedNotices", "sidebarPins", Self.columnWidthsKey, Self.ownFoldersKey, Self.schedulesKey, Self.retentionsKey] {
+			for name in Self.keyedByBudget {
 				guard var all = defaults.dictionary(forKey: name) else { continue }
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)
 			}
-			setSetupPending(false, for: budget)
-			let packets = defaults.dictionary(forKey: "statementPackets") ?? [:]
-			defaults.set(packets.filter { !$0.key.hasPrefix("\(key(budget))|") }, forKey: "statementPackets")
+			let packets = defaults.dictionary(forKey: Self.packetsKey) ?? [:]
+			defaults.set(packets.filter { !$0.key.hasPrefix("\(key(budget))|") }, forKey: Self.packetsKey)
 		}
 	}
 
@@ -175,35 +252,41 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	}
 
 	func dismissedNotices(for budget: URL) -> [String: String] {
-		(defaults.dictionary(forKey: "dismissedNotices") as? [String: [String: String]])?[key(budget)] ?? [:]
+		(defaults.dictionary(forKey: Self.dismissedKey) as? [String: [String: String]])?[key(budget)] ?? [:]
 	}
 
 	func setDismissedNotices(_ notices: [String: String], for budget: URL) {
-		var all = defaults.dictionary(forKey: "dismissedNotices") as? [String: [String: String]] ?? [:]
-		all[key(budget)] = notices.isEmpty ? nil : notices
-		defaults.set(all, forKey: "dismissedNotices")
+		lock.withLock {
+			var all = defaults.dictionary(forKey: Self.dismissedKey) as? [String: [String: String]] ?? [:]
+			all[key(budget)] = notices.isEmpty ? nil : notices
+			defaults.set(all, forKey: Self.dismissedKey)
+		}
 	}
 
 	func collapsedGroups(for budget: URL) -> Set<String> {
-		let all = defaults.dictionary(forKey: "collapsedBudgetGroups") as? [String: [String]]
+		let all = defaults.dictionary(forKey: Self.collapsedKey) as? [String: [String]]
 		return Set(all?[key(budget)] ?? [])
 	}
 
 	func setCollapsedGroups(_ groups: Set<String>, for budget: URL) {
-		var all = defaults.dictionary(forKey: "collapsedBudgetGroups") as? [String: [String]] ?? [:]
-		all[key(budget)] = groups.isEmpty ? nil : groups.sorted()
-		defaults.set(all, forKey: "collapsedBudgetGroups")
+		lock.withLock {
+			var all = defaults.dictionary(forKey: Self.collapsedKey) as? [String: [String]] ?? [:]
+			all[key(budget)] = groups.isEmpty ? nil : groups.sorted()
+			defaults.set(all, forKey: Self.collapsedKey)
+		}
 	}
 
 	func pins(for budget: URL) -> [Pin] {
-		let stored = (defaults.dictionary(forKey: "sidebarPins") as? [String: Data])?[key(budget)]
+		let stored = (defaults.dictionary(forKey: Self.pinsKey) as? [String: Data])?[key(budget)]
 		return stored.flatMap { try? JSONDecoder().decode([Pin].self, from: $0) } ?? []
 	}
 
 	func setPins(_ pins: [Pin], for budget: URL) {
-		var all = defaults.dictionary(forKey: "sidebarPins") as? [String: Data] ?? [:]
-		all[key(budget)] = pins.isEmpty ? nil : try? JSONEncoder().encode(pins)
-		defaults.set(all, forKey: "sidebarPins")
+		lock.withLock {
+			var all = defaults.dictionary(forKey: Self.pinsKey) as? [String: Data] ?? [:]
+			all[key(budget)] = pins.isEmpty ? nil : try? JSONEncoder().encode(pins)
+			defaults.set(all, forKey: Self.pinsKey)
+		}
 	}
 
 	func registerColumnWidths(for budget: URL, register: String) -> RegisterColumnWidths {
@@ -223,6 +306,6 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	}
 
 	private func key(_ budget: URL) -> String {
-		budget.standardizedFileURL.path(percentEncoded: false)
+		RecentBudgets.key(budget)
 	}
 }

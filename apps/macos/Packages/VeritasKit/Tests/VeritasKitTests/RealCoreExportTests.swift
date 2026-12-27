@@ -79,6 +79,41 @@ struct RealCoreExportTests {
 		}
 	}
 
+	@Test func anActualExportSaysWhatStaysOnThisMacOnlyWhenThereAreStatementPages() async throws {
+		try await RealBudget.with { budget in
+			let model = budget.workspace
+			let before = try #require(await model.prepareActualExport())
+			model.saveStatementPacket(StatementPacket.standard(), year: 2026)
+			let after = try #require(await model.prepareActualExport())
+			#expect(after.lines.count == before.lines.count + 1 && after.lines.starts(with: before.lines))
+			#expect(after.lines.last?.contains("this Mac") == true)
+			#expect(model.alert == nil)
+		}
+	}
+
+	@Test func aPlainActualBudgetGoesStraightToTheSavePanel() async throws {
+		try await RealBudget.with("small") { budget in
+			let export = try #require(await budget.workspace.prepareActualExport())
+			#expect(ExportReview(export, name: "Export.zip") == nil, "\(export.lines)")
+		}
+	}
+
+	@Test func aReviewOfOneBudgetNeverExportsTheOneOpenedSince() async throws {
+		try await RealBudget.with { budget in
+			let model = budget.workspace
+			let reviewed = try #require(await model.prepareActualExport())
+			model.exportReview = ExportReview(reviewed, name: "Household.zip")
+			await model.createBudget(Self.usd)
+			#expect(model.exportReview == nil && model.alert == nil, "\(String(describing: model.alert)) \(String(describing: model.exportReview?.lines))")
+
+			let destination = URL.temporaryDirectory.appending(path: "veritas-export-\(UUID().uuidString).zip")
+			defer { try? FileManager.default.removeItem(at: destination) }
+			await model.exportActualZip(to: destination, from: reviewed.session)
+			#expect(!FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)))
+			#expect(model.alert != nil, "it says so instead of doing nothing")
+		}
+	}
+
 	@Test func aPreparedFileIsWrittenWhereTheUserChoseAndAFailureIsShown() async throws {
 		try await RealBudget.with { budget in
 			let file = try #require(await budget.workspace.prepareYnabExport())

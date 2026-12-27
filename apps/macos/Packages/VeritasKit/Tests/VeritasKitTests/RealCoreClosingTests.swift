@@ -30,9 +30,10 @@ struct RealCoreClosingTests {
 			// folder holding this test's file counts.
 			func staged() -> Set<String> {
 				let names = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path(percentEncoded: false))) ?? []
-				return Set(names.filter { name in
+				// The name first: looking inside everything there takes longer than the export does.
+				return Set(names.filter { $0.hasPrefix("export-") }.filter { name in
 					let inside = (try? FileManager.default.contentsOfDirectory(atPath: temporary.appending(path: name).path(percentEncoded: false))) ?? []
-					return name.hasPrefix("export-") && inside.contains { $0.contains(exported.lastPathComponent) }
+					return inside.contains { $0.contains(exported.lastPathComponent) }
 				})
 			}
 			let stagedBefore = staged()

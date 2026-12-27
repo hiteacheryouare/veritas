@@ -1762,7 +1762,12 @@ mod tests {
 		let today = "2027-02-20";
 		let missed = [day("2026-12-15"), day("2027-01-15"), day("2027-02-15")];
 		let open = moving_to_savings(true);
-		assert!(crate::auto_posting(&open, &ScheduleId::new("rent")));
+		let rent = ScheduleId::new("rent");
+		assert!(crate::auto_posting(&open, &rent));
+		assert_eq!(
+			crate::posted_only_by_actual(&open, &LinkedRows::new(&open), &rent),
+			None
+		);
 		let all: Vec<_> = daily_run(&open, today).posts;
 		assert_eq!(all.len(), 3);
 		for (problem, missing) in SHUT {
@@ -1774,6 +1779,25 @@ mod tests {
 				!crate::auto_posting(&budget, &id),
 				"it doesn't say it posts itself"
 			);
+			assert_eq!(
+				crate::posted_only_by_actual(&budget, &LinkedRows::new(&budget), &id),
+				Some(problem)
+			);
+			let rent = |change: fn(&mut Schedule)| {
+				let mut budget = budget.clone();
+				change(budget.schedules.get_mut(&ScheduleId::new("rent")).unwrap());
+				budget
+			};
+			for quiet in [
+				rent(|rent| rent.posts_transaction = false),
+				rent(|rent| rent.completed = true),
+				rent(|rent| rent.tombstone = true),
+			] {
+				assert_eq!(
+					crate::posted_only_by_actual(&quiet, &LinkedRows::new(&quiet), &id),
+					None
+				);
+			}
 			assert_eq!(
 				daily_run(&budget, today),
 				SchedulePlan {
@@ -1789,6 +1813,34 @@ mod tests {
 				daily_run(&budget, today).posts,
 				all,
 				"opened again, it catches up"
+			);
+		}
+	}
+
+	// Actual never posts a one-time schedule again once it's paid
+	// (schedules/app.ts:724-728), but it goes on to a repeating one's next date.
+	#[test]
+	fn actual_has_nothing_left_to_post_for_a_paid_one_time_transfer() {
+		let id = ScheduleId::new("rent");
+		for (recurring, left) in [(false, None), (true, Some(AccountProblem::OtherClosed))] {
+			let mut budget = moving_to_savings(true);
+			if !recurring {
+				let mut once = bill(BillDate::Once(day("2026-12-15")), true);
+				once.payee = Some(PayeeId::new("to-savings"));
+				budget.rules = budget_with(&once, "2026-12-15").rules;
+			}
+			let plan = asked_to_post(&budget, "2026-12-15", "2026-12-15").unwrap();
+			let mut unpaid = budget.clone();
+			shut(&mut unpaid, AccountProblem::OtherClosed, false);
+			assert_eq!(
+				crate::posted_only_by_actual(&unpaid, &LinkedRows::new(&unpaid), &id),
+				Some(AccountProblem::OtherClosed)
+			);
+			apply(&mut budget, &plan);
+			shut(&mut budget, AccountProblem::OtherClosed, false);
+			assert_eq!(
+				crate::posted_only_by_actual(&budget, &LinkedRows::new(&budget), &id),
+				left
 			);
 		}
 	}

@@ -165,7 +165,7 @@ public actor DocumentSaver {
 			if let fresh = try? files.bookmark(for: resolved.url) {
 				binding.bookmark = fresh
 			}
-			binding.documentPath = resolved.url.path(percentEncoded: false)
+			binding.moved(to: resolved.url)
 			try? persist()
 		}
 		hold(resolved.url)
@@ -237,7 +237,11 @@ public actor DocumentSaver {
 	/// Callers hold `store.exclusively(id:)`.
 	private func save(_ binding: DocumentBinding) throws {
 		var binding = binding
-		adoptStoredBackups(into: &binding)
+		if let stored = store.binding(id: binding.id) {
+			adoptStoredBackups(stored.backups, into: &binding)
+			// Only the library moves settings, and it writes that to the disk.
+			binding.settingsFollowed(to: stored.settingsURL)
+		}
 		try store.save(binding)
 		self.binding = binding
 		storedBackups = Set((binding.backups ?? []).map(\.key))
@@ -247,8 +251,8 @@ public actor DocumentSaver {
 	/// binding without going through this saver, so what it added is kept and
 	/// what it forgot stays forgotten. A mark this saver forgot is on disk
 	/// until the save that follows, and isn't taken back.
-	private func adoptStoredBackups(into binding: inout DocumentBinding) {
-		guard let stored = store.binding(id: binding.id)?.backups else { return }
+	private func adoptStoredBackups(_ stored: [BackupMark]?, into binding: inout DocumentBinding) {
+		guard let stored else { return }
 		let storedKeys = Set(stored.map(\.key))
 		let known = Set((binding.backups ?? []).map(\.key))
 		let added = stored.filter { !storedBackups.contains($0.key) && !known.contains($0.key) }
@@ -284,7 +288,7 @@ public actor DocumentSaver {
 		try? persist()
 	}
 
-	/// The person kept this Mac's version: the one place a stop is lifted
+	/// The person kept this Mac's version, so the stop is lifted
 	/// (D85 section 4, Ryan 2026-12-14). `other` is the version set aside,
 	/// `nil` when it was gone. When it was the bookmarked file itself, the
 	/// next save replaces exactly that and stops again if it changed since.
@@ -415,7 +419,7 @@ public actor DocumentSaver {
 	}
 
 	private func point(at url: URL) {
-		binding.documentPath = url.path(percentEncoded: false)
+		binding.moved(to: url)
 		if let fresh = try? files.bookmark(for: url) { binding.bookmark = fresh }
 		try? persist()
 		hold(url)
@@ -562,7 +566,7 @@ public actor DocumentSaver {
 		if let fresh = try? files.bookmark(for: url) {
 			binding.bookmark = fresh
 		}
-		binding.documentPath = url.path(percentEncoded: false)
+		binding.moved(to: url)
 		movedTo = nil
 		movedOver = nil
 		try persist()
