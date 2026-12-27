@@ -3,7 +3,7 @@
 
 use veritas_domain::{
 	AccountId, AccountMeta, AccountMetaRow, Card, CardKind, CategoryId, CategoryKind, CategoryMeta,
-	CategoryMetaRow, NewAccountKind, Row, ScheduleId, TransactionId,
+	CategoryMetaRow, Money, NewAccountKind, Row, ScheduleId, TransactionId,
 };
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{
@@ -481,6 +481,35 @@ fn principal_filed_in_the_cards_own_envelope_is_budgeted_only_past_what_it_holds
 			books.check_undo(&before);
 		}
 	}
+}
+
+#[test]
+fn an_envelope_overspent_later_gives_the_principal_nothing() {
+	let mut books = household(TODAY);
+	let load = Load::already_had(cents(5_000), day("2027-02-01"));
+	let envelope = CardEnvelope::Existing(cat("taxes"));
+	books.loaded(CardKind::Gift, "g", load, envelope, true);
+	with_loan(&mut books);
+	let held = books.available("2027-02", "taxes");
+	books.move_budget("2027-02", held - 500, "taxes", "groceries");
+	let spent = books.available(MARCH, "taxes") + 100;
+	books.enter(CHK, "later", "2027-03-15", -spent, Some("taxes"));
+	let bill = Bill {
+		payee: Some(books.to("loan")),
+		category: Some(cat("taxes")),
+		..club(
+			&books.acct("g"),
+			2_000,
+			repeating("2027-02-10", Frequency::Monthly),
+		)
+	};
+	books.bill("loan", "2027-02-01", bill, &[]);
+	let request = books.request("loan", 2_000, "2027-02-10", ThatsAll);
+	let id = ScheduleId::new("loan");
+	let preview = bills::preview_pay(books.data(), &id, &request, day(TODAY)).unwrap();
+	let principal = preview.lines.iter().find(|line| line.part.is_none());
+	let asked: Vec<Money> = preview.funding.iter().map(|offer| offer.asked).collect();
+	assert_eq!(asked, [principal.unwrap().amount.checked_neg().unwrap()]);
 }
 
 #[test]

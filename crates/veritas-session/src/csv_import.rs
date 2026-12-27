@@ -924,14 +924,15 @@ impl Command for CsvImport {
 			})
 			.collect();
 		// What the person put toward a bill goes ahead of the rows its rule
-		// links, and after the other side of its own transfer.
+		// links, and after what the file says about the accounts it pays into.
 		picked.sort_by_key(|(target, row, ..)| {
+			let pays_none = paying.iter().all(|(from, _)| from != target);
 			let other_side = |(from, received): &(&AccountId, Option<Money>)| {
 				from != target && *received == amount(row)
 			};
 			if toward.contains_key(&row.index) {
 				1
-			} else if paying.iter().any(other_side) {
+			} else if pays_none || paying.iter().any(other_side) {
 				0
 			} else {
 				2

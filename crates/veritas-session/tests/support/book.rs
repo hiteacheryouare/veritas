@@ -7,11 +7,13 @@ use veritas_domain::{
 	TransactionId,
 };
 use veritas_providers::ImportOptions;
+use veritas_providers::csv_import::{DateFormat, Delimiter, Mapping, Role};
 use veritas_rules::{
 	Bill, BillAmount, BillDate, BillLine, DueDate, Frequency, LinkedRows, PayRequest, PostRequest,
 	Repeat, RepeatEnd, Rest, RuleBook, Wait,
 };
 use veritas_session::bill_offers::BillOffer;
+use veritas_session::csv_import::{self, AccountChoice, CsvImport, Spec};
 use veritas_session::import::{self, Source, TransactionImport};
 use veritas_session::{Access, CommandBus, Permit, acquire, bills, transactions};
 
@@ -533,6 +535,48 @@ impl Book {
 			batch: "batch".to_owned(),
 			value: None,
 		}
+	}
+
+	/// A file with Date, Payee, Amount and Account columns, and what its
+	/// review offers. `accounts` are in the order the file names them.
+	pub fn csv_file(&self, file: &str, accounts: &[&str]) -> (CsvImport, Vec<BillOffer>) {
+		let import = CsvImport {
+			bytes: file.as_bytes().to_vec(),
+			file_name: "all.csv".to_owned(),
+			spec: Spec {
+				mapping: Mapping {
+					delimiter: Some(Delimiter::Comma),
+					roles: [Role::Date, Role::Payee, Role::Amount, Role::Account]
+						.map(Some)
+						.to_vec(),
+					date_format: Some(DateFormat::YearMonthDay),
+					..Mapping::default()
+				},
+				tag_excluded: true,
+				target: None,
+				accounts: accounts
+					.iter()
+					.map(|id| AccountChoice::Existing(AccountId::new(*id)))
+					.collect(),
+				categories: Vec::new(),
+			},
+			choices: Vec::new(),
+			mark_cleared: true,
+			today: self.today,
+			now_ms: self.clock,
+			batch: "all".to_owned(),
+			value: None,
+		};
+		let shown = csv_import::prepare(
+			self.data(),
+			&import.bytes,
+			&import.file_name,
+			&import.spec,
+			import.today,
+			import.now_ms,
+		)
+		.unwrap();
+		(import, shown.offers)
 	}
 
 	pub fn offers(&self, import: &TransactionImport) -> Vec<BillOffer> {

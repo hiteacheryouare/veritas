@@ -834,8 +834,7 @@ impl<'a> Rule<'a> {
 		let own = Envelope::Category(envelope.clone());
 		let loads = line.amount > Money::ZERO;
 		if !loads && matches!(&line.role, Role::Filed(category) if *category == envelope) {
-			// The envelope already has this line taken out of it.
-			let held = lowest(&self.sheet, &envelope, month, self.today)?.checked_add(asked)?;
+			let held = self.held_without(&run.id, &envelope, month)?;
 			let paid = asked.min(held).min(balances.on(&line.account));
 			let paid = (run.id.clone(), envelope.clone(), paid.max(Money::ZERO));
 			self.paid_from_own.push(paid);
@@ -1206,6 +1205,24 @@ impl<'a> Rule<'a> {
 	/// GC-2.4's `A`: the least the envelope holds from `month` to now.
 	fn available(&self, envelope: &CategoryId, month: YearMonth) -> Result<Money, CoreError> {
 		Ok(lowest(&self.sheet, envelope, month, self.today)?.max(Money::ZERO))
+	}
+
+	/// The least the envelope held from `month` to now before the row `id`.
+	fn held_without(
+		&mut self,
+		id: &TransactionId,
+		envelope: &CategoryId,
+		month: YearMonth,
+	) -> Result<Money, CoreError> {
+		let mut file = |category: Option<CategoryId>| {
+			let row = self.work.transactions.get_mut(id);
+			let was = row.and_then(|row| std::mem::replace(&mut row.category, category));
+			self.reread(vec![id.clone()])?;
+			Ok::<_, CoreError>((was, lowest(&self.sheet, envelope, month, self.today)?))
+		};
+		let (category, held) = file(None)?;
+		file(category)?;
+		Ok(held)
 	}
 
 	/// Moves budget in the working copy, and in the sheet the next line reads.

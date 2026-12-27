@@ -14,14 +14,12 @@ mod book;
 mod support;
 
 use book::{Book, about, bill, cents, day, exact, line, monthly, weekly};
-use veritas_domain::{AccountId, CategoryId, Row, ScheduleId, Transaction};
+use veritas_domain::{CategoryId, Row, ScheduleId, Transaction};
 use veritas_forecast::{Certainty, Forecaster};
 use veritas_providers::RowAction;
-use veritas_providers::csv_import::{DateFormat, Delimiter, Mapping, Role};
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{BillAmount, BillDate, Frequency, PayRequest, Repeat, RepeatEnd, Rest};
 use veritas_session::bill_offers::{BillOffer, TowardBill};
-use veritas_session::csv_import::{AccountChoice, CsvImport, Spec, prepare};
 use veritas_session::import::Choice;
 
 fn dates(waiting: &[(&str, i64)]) -> Vec<(String, i64)> {
@@ -865,7 +863,7 @@ fn part_of_one_month_and_all_of_the_next_import_in_any_order() {
 			.map(|(date, amount, payee)| format!("{date},{payee},{}.00,Checking\n", amount / 100))
 			.concat();
 		let file = format!("Date,Payee,Amount,Account\n{body}");
-		import_csv(&mut book, &file, &["checking"], StillDue);
+		import_csv(&mut book, &file, &["checking"]);
 		assert_eq!(
 			book.waiting("rent", "2027-02-01"),
 			dates(&[("2027-01-01", 110_000)])
@@ -995,39 +993,10 @@ fn savings_own_file_and_checkings_make_one_move() {
 	assert_eq!(far.imported_payee.as_deref(), Some("FROM CHK"));
 }
 
-/// Imports a file with an Account column, and takes the one offer it brings.
-fn import_csv(book: &mut Book, file: &str, accounts: &[&str], rest: Rest) {
-	let bytes = file.as_bytes().to_vec();
-	let spec = Spec {
-		mapping: Mapping {
-			delimiter: Some(Delimiter::Comma),
-			roles: [Role::Date, Role::Payee, Role::Amount, Role::Account]
-				.map(Some)
-				.to_vec(),
-			date_format: Some(DateFormat::YearMonthDay),
-			..Mapping::default()
-		},
-		tag_excluded: true,
-		target: None,
-		accounts: accounts
-			.iter()
-			.map(|id| AccountChoice::Existing(AccountId::new(*id)))
-			.collect(),
-		categories: Vec::new(),
-	};
-	let shown = prepare(book.data(), &bytes, "all.csv", &spec, book.today, 1.0).unwrap();
-	assert_eq!(shown.offers.len(), 1);
-	let import = CsvImport {
-		bytes,
-		file_name: "all.csv".to_owned(),
-		spec,
-		choices: vec![toward(&shown.offers[0], rest)],
-		mark_cleared: true,
-		today: book.today,
-		now_ms: 1.0,
-		batch: "all".to_owned(),
-		value: None,
-	};
+fn import_csv(book: &mut Book, file: &str, accounts: &[&str]) {
+	let (mut import, offers) = book.csv_file(file, accounts);
+	assert_eq!(offers.len(), 1);
+	import.choices = vec![toward(&offers[0], StillDue)];
 	book.bus.perform(&import).unwrap();
 }
 
@@ -1043,7 +1012,7 @@ fn one_file_with_both_sides_makes_one_move_in_either_order() {
 		} else {
 			["savings", "checking"]
 		};
-		import_csv(&mut book, &file, &accounts, StillDue);
+		import_csv(&mut book, &file, &accounts);
 		assert_eq!(saved(&book).iter().sum::<i64>(), 50_000, "{first}");
 		assert_eq!(book.left("save", "2027-01-31"), 0);
 		book.undo();

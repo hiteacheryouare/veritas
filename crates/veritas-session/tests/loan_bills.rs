@@ -1529,6 +1529,27 @@ fn part_of_a_loan_payment_named_for_its_lender_is_offered() {
 	assert_eq!(book.left("home", "2027-01-31"), 104_000);
 }
 
+#[test]
+fn a_payment_in_a_file_with_its_loans_own_rows_takes_interest_after_them() {
+	let extra = "2026-12-15,Extra,10000.00,Home\n";
+	let payment = "2027-01-01,Servicer,-1040.00,Checking\n";
+	for (rows, accounts) in [
+		([extra, payment], ["home", "checking"]),
+		([payment, extra], ["checking", "home"]),
+	] {
+		let mut book = home();
+		book.today = day("2027-01-05");
+		book.pay("home", -100_000, "2027-01-01", StillDue);
+		let file = format!("Date,Payee,Amount,Account\n{}", rows.concat());
+		let (mut import, offers) = book.csv_file(&file, &accounts);
+		assert_eq!(offers.len(), 1);
+		import.choices = vec![choice(&offers[0])];
+		book.bus.perform(&import).unwrap();
+		let paid = paid_row(&book, -104_000);
+		assert_eq!(book.lines(&paid), split(8_750, 45_000, 50_250));
+	}
+}
+
 fn choice(offer: &veritas_session::bill_offers::BillOffer) -> veritas_session::import::Choice {
 	veritas_session::import::Choice {
 		row: offer.row,
