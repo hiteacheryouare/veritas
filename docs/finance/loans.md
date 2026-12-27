@@ -13,6 +13,9 @@ Each need is decided by the first of these that gives right numbers without the 
 | Pay extra to principal | Works today, once LN-3 exists: the split | LN-4 |
 | Pay ahead | Works today: Mark Paid and Skip | LN-4 |
 | Aim money at interest | Nothing new | LN-4 |
+| Not paying, and interest doesn't grow | Works today: a 0% rate from a date, offered in the "not paying" sheet | interest.md INT-4.10 |
+| Subsidized and unsubsidized together | Works today: two accounts | interest.md INT-4.11 |
+| Interest a repayment plan forgives | **Feature**, one choice on a rate entry. Nothing else stops it piling up unnoticed | interest.md INT-4.11 |
 | Pay part of one occurrence, or change just one | Later | LN-5 |
 | One bill for several loans | Later | LN-2 |
 

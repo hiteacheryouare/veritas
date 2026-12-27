@@ -240,6 +240,30 @@ Owed 200000, `monthly`, rate 0 from the start, 12.99% (12990000) from 2027-07-01
 
 A "no interest if paid in full" offer can charge interest back to the purchase date ([CFPB](https://www.consumerfinance.gov/archive/blog/how-understand-special-promotional-financing-offers-credit-cards/)). Do not enter it as 0% and expect us to catch that. We don't model it. These are mostly cards, which are out of scope.
 
+### INT-4.10 Not paying, and interest doesn't grow
+
+No new kind of span. **A 0% rate entry from a date** (INT-2.8) is how interest stops, and another entry is how it starts again.
+
+- The "not paying right now" sheet asks "Is interest still being charged?" **No** writes a 0% entry from the date and, if an end is given, an entry restoring the rate then. The entries show in the rate history.
+- The balance stays put. No row is added and nothing is booked as income or expense: no money was charged, so nothing was waived in the books. Owed today equals the balance plus interest unpaid from before.
+- Payments meanwhile are all principal. The 90-day question is not asked. Pause the loan's bill if nothing is due.
+- **A stretch that switches partway** is a new entry on that date. A span may run across it: it adds rows only for days whose rate is above 0.
+- **US federal subsidized loans** are not charged interest in school at half time or more, in the grace period, or in deferment ([34 CFR 685.207](https://www.law.cornell.edu/cfr/text/34/685.207)(b)(3); loans first paid out from July 1, 2012 to June 30, 2014 do charge it in grace). **Forbearance does charge it** ([Master Promissory Note](https://studentaid.gov/sites/default/files/MasterPromissoryNoteMPNDirectSubsidizedLoansandDirectUnsubsidizedLoans-en-us.pdf), seen in a search excerpt). So a move from deferment to forbearance is one entry putting the rate back, and a span if nothing is being paid.
+- Example: 1200000 at 6.80%, days of 365.25. Deferment from 2027-01-01 at 0%, forbearance from 2027-03-01 at 6.80%, with a span from 2027-01-01. January and February add nothing. March adds **6926**.
+- **Elsewhere.** Canada Student Loans have charged no interest since April 1, 2023, though some provincial parts do ([NSLSC](https://www.csnpe-nslsc.canada.ca/en/things-you-need-to-know)). The same 0% entry covers any interest-free loan. We model no other country's scheme.
+
+### INT-4.11 Subsidized and unsubsidized together, and waived interest
+
+**One account per treatment.** A servicer bills the group as one amount, but during deferment only the unsubsidized part grows. Enter each as its own loan account with the servicer's balance for it: STU-S 800000 and STU-U 1200000. STU-S gets the 0% entry and STU-U the span. March adds 0 and 6926. Never blend the two into one rate. In repayment each has its own bill or share (loans.md LN-2). Someone already tracking one account moves the subsidized balance to a new one with a transfer between loan accounts, which changes no figure.
+
+**Interest the plan forgives.** Under the Repayment Assistance Plan, interest an on-time payment doesn't cover is not charged, for all loans, unless the payment advanced the due date ([34 CFR 685.209](https://www.law.cornell.edu/cfr/text/34/685.209)). Under Income-Based Repayment it is not charged on subsidized loans for the first three consecutive years. These are the rules as read on 2026-12-27.
+
+A 0% entry cannot say this, because interest up to the payment is still charged. Without it, unpaid interest piles up on screen, and when a later payment is large enough, the pre-fill books forgiven interest as an expense in place of principal. Nobody would notice. So a rate entry has one more choice, under More Options: **"Interest a payment doesn't cover is forgiven"** (`waives_unpaid`). From that date, carried interest is 0 after every payment dated while it is in effect. It is dated with the rate, so ending it leaves earlier forgiveness alone. It applies to the daily methods only.
+
+- Example: STU-U 1200000 at 6.80%, last paid 2027-03-01. A 5000 payment on 2027-04-01 (31 days) builds 6926: interest 5000, principal 0. Forgiven 1926, carried 0. Without the choice carried is 1926.
+- **The matching principal payment** under that plan (up to $50 when a payment lowers principal by less) moves no money of yours. Enter it in the loan account from the statement, say +5000. Net worth rises, and it is not income or debt paydown (loans.md LN-13.1).
+- **When repayment starts:** add the rate entry back, end the span, set `capitalizes_on` if the servicer says interest was added to principal, and resume the bill.
+
 ## INT-5 Savings
 
 - **INT-5.1 Daily balance.** Each day earns on its end-of-day balance, counting rows dated that day. So money earns from the day it arrives and not on the day it leaves. A balance of 0 or less earns nothing that day. Regulation DD requires interest on the full principal each day, by the daily balance or average daily balance method, at no less than 1/365 of the rate ([12 CFR 1030.7](https://www.law.cornell.edu/cfr/text/12/1030.7)).
@@ -519,7 +543,7 @@ All native tables, each with an Actual twin (INT-13).
 | Table | Fields |
 |---|---|
 | `account_interest` (one per account) | `account_id`, `active`, `posting` (ask, auto), `interest_day` 1-31, `paid_every` (monthly, quarterly), `compounding` (savings: daily, when_paid; loan on the balance: simple, capitalizing), `loan_method` (monthly, daily_365, daily_36525 for student loans), `category_id`, `accrue_from`, `periods_from`, `unpaid_at_start` (optional), `unpaid_asked_on`, `rate_check_months` (empty = never), `rate_confirmed_on`, `remind_on`, `known_balance`, `known_balance_on` |
-| `account_rates` | `account_id`, `effective_from` (null = from the beginning), `rate_e8`, `basis`. Unique on account and date |
+| `account_rates` | `account_id`, `effective_from` (null = from the beginning), `rate_e8`, `basis`, `waives_unpaid` (INT-4.11). Unique on account and date |
 | `interest_spans` | `account_id`, `from`, `until` (optional), `capitalizes_on` (optional), `reason` (not_paying, whole_transfers), `asked_paying` |
 | `interest_periods` | `account_id`, `period_start`, `period_end`, `status` (booked, rejected, held), `transaction_id`, `computed` (empty when the person entered the figure, INT-3.6), `kept` (optional, INT-6.6). Unique on account and `period_end` |
 | `interest_months` (monthly loans) | `transaction_id` (the payment's interest line or the interest row; the payment itself when there is none), `due_on`, `amount`, `figure` |
@@ -591,6 +615,7 @@ Actual has no rate, loan or interest feature. It shows loans as off-budget accou
 19. A monthly transfer into savings the size of the interest does not stop automatic; Yes sets the category.
 20. A past span before a later payment with interest is accepted; a payment inside refuses it; the overlap warning; shortening and deleting a span, and the refusal on a cleared row.
 21. INT-10.6's Sankey 410590, RC-2.4 for January, the envelope breakdown summing to 79241 and Actual's cards unchanged by the records. A whole-transfer loan's interest is in Net Profit exactly once. INT-4.1f both answers, undo, and no second question. Toast and sidebar count. The note marker trip. The January note: $54.96 and $69.26. The added-interest line: $69.26 and $123.06. No "(principal)" label.
+21a. INT-4.10's 0, 0, 6926; INT-4.11's two accounts, the 5000 payment with carried 0 and with 1926, and a waiver ended without reviving forgiven interest.
 22a. INT-3.6: no tag and no offer after Edit; the 3671 on Feb 1 example; a moved date keeps the period; an edited automatic row loses the tag; imports of an equal and a different figure; a monthly loan row edited 1% low reopens its month.
 22. Keep: silent at the same figure, asks at a new one. The 90-day question: once per gap.
 23. Every INT-11.1 row, with Dec 28 and Jan 5 on a monthly loan.
