@@ -954,6 +954,7 @@ impl veritas_session::Command for Command {
 				| Command::ResumeBill { .. }
 				| Command::PayBill { .. }
 				| Command::PostBillNow { .. }
+				| Command::RecordLoanPayment { .. }
 				| Command::SaveCustomReport { .. }
 				| Command::CreateCustomReport { .. }
 				| Command::MakeTransfer { .. }
@@ -1389,6 +1390,9 @@ impl veritas_session::Command for Command {
 					.collect();
 				veritas_session::make_transfer::make_transfer(data, &ids, None, sheet.today())
 			}
+			Command::RecordLoanPayment { payment } => {
+				crate::money::record_loan_payment(data, payment, sheet.today(), now_ms())
+			}
 			Command::MakeTransfers { pairs } => {
 				crate::csv_imports::make_transfers(data, pairs, sheet.today())
 			}
@@ -1792,9 +1796,6 @@ impl Command {
 				today,
 				now_ms() as i64,
 			),
-			Command::RecordLoanPayment { payment } => {
-				crate::money::record_loan_payment(data, payment, now_ms())
-			}
 			Command::UnlockReconciled { transaction_id } => {
 				transactions::unreconcile(data, &TransactionId::new(transaction_id.as_str()))
 			}

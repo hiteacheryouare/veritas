@@ -20,6 +20,7 @@ use crate::lines::{BillLine, Division, bill_lines};
 use crate::linked::LinkedRows;
 use crate::posting::{facts, is_one_time, schedule_parts};
 use crate::schedule::{before_weekend_move, next_date_after};
+use crate::sides::{Joins, Sides, nearness, principal_line, unjoined};
 
 /// `round_half_up(base x rate_e8 / 1200000000)` (interest.md INT-4.2), as
 /// magnitudes. `rate_e8` is the yearly rate times 100,000,000.
@@ -212,6 +213,8 @@ pub enum Wait {
 	Envelope,
 	/// A loan with escrow, and an amount its last payment doesn't explain.
 	Amount { last: Money, now: Money },
+	/// More than one transaction in the loan's account could be this payment.
+	OtherSide,
 }
 
 impl Wait {
@@ -230,6 +233,9 @@ impl Wait {
 			}
 			Self::Amount { .. } => {
 				"This amount is different from your last payment, so the escrow may have changed. Use Mark Paid to check each part."
+			}
+			Self::OtherSide => {
+				"More than one transaction in the loan's account could be this payment, so use Mark Paid to choose which one it is."
 			}
 		}
 	}
@@ -327,6 +333,8 @@ pub(crate) struct LoanBook {
 	/// Closed, or marked as not being paid.
 	takes_nothing: bool,
 	rows: Vec<(CivilDate, Money)>,
+	/// Those of `rows` a payment could be the other side of.
+	unjoined: BTreeMap<TransactionId, (CivilDate, Money)>,
 	payments: Vec<Paid>,
 	bills: Vec<PayingBill>,
 	interest_category: Option<CategoryId>,
@@ -387,6 +395,7 @@ impl LoanBook {
 				.get(loan)
 				.is_none_or(|account| account.closed || account.tombstone),
 			rows: Vec::new(),
+			unjoined: BTreeMap::new(),
 			payments: Vec::new(),
 			bills: Vec::new(),
 			interest_category: None,
@@ -438,6 +447,9 @@ impl LoanBook {
 				continue;
 			}
 			self.rows.push((row.date, row.amount));
+			if unjoined(budget, row) {
+				self.unjoined.insert(row.id.clone(), (row.date, row.amount));
+			}
 			let Some(other) = row
 				.transfer
 				.as_ref()
@@ -572,6 +584,19 @@ impl LoanBook {
 				balance < 0
 			})
 			.map(|(date, _)| date)
+	}
+
+	/// Leaves out a row a payment is the other side of.
+	fn hide(&mut self, row: &TransactionId) {
+		if let Some(row) = self.unjoined.get(row)
+			&& let Some(at) = self.rows.iter().position(|known| known == row)
+		{
+			self.rows.swap_remove(at);
+		}
+	}
+
+	fn show(&mut self, row: &TransactionId) {
+		self.rows.extend(self.unjoined.get(row));
 	}
 
 	/// The month a bill's date belongs to, before it moves off the weekend.
@@ -1007,6 +1032,8 @@ pub(crate) struct Toward<'a> {
 	pub(crate) typed: bool,
 	/// The money leaves the budget. What comes in never pays a loan.
 	pub(crate) out: bool,
+	/// What the person said about the loan's own rows. `None` never joins one.
+	pub(crate) sides: Option<&'a Sides>,
 }
 
 /// A payment's lines, and why it waits for the person instead of posting.
@@ -1017,6 +1044,7 @@ pub(crate) struct Divided {
 	pub(crate) wait: Option<Wait>,
 	/// Interest and escrow each loan is due that the payment doesn't cover.
 	pub(crate) uncovered: Vec<(AccountId, Money)>,
+	pub(crate) joins: Joins,
 }
 
 /// The loans the bills of one plan pay, each read once, with what the plan has
@@ -1029,6 +1057,8 @@ pub(crate) struct Loans<'a, 'r> {
 	books: BTreeMap<AccountId, LoanBook>,
 	/// What the plan has posted, for a book read after it.
 	posted: Vec<Posted>,
+	/// The loan rows the payment being divided joins.
+	joined: BTreeSet<TransactionId>,
 }
 
 struct Posted {
@@ -1037,6 +1067,7 @@ struct Posted {
 	on: CivilDate,
 	lines: Vec<PaidLine>,
 	moves: Vec<(AccountId, Money)>,
+	joined: BTreeSet<TransactionId>,
 }
 
 /// What a posted row does to the balance of each account it moves money to or
@@ -1079,6 +1110,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 			through: month_end(today),
 			books: BTreeMap::new(),
 			posted: Vec::new(),
+			joined: BTreeSet::new(),
 		}
 	}
 
@@ -1094,7 +1126,9 @@ impl<'a, 'r> Loans<'a, 'r> {
 			let mut book = LoanBook::new(self.budget, self.linked, loan, self.today, self.through)?;
 			for post in &self.posted {
 				book.count(post);
+				post.joined.iter().for_each(|row| book.hide(row));
 			}
+			self.joined.iter().for_each(|row| book.hide(row));
 			self.books.insert(loan.clone(), book);
 		}
 		self.books
@@ -1218,8 +1252,111 @@ impl<'a, 'r> Loans<'a, 'r> {
 		Ok(sum(paid.iter().filter(|line| line.loan.is_none()).map(size)) >= others)
 	}
 
-	/// Divides one row's money. `None` for a row that pays no date.
+	fn join(&mut self, row: &TransactionId) {
+		if self.joined.insert(row.clone()) {
+			self.books.values_mut().for_each(|book| book.hide(row));
+		}
+	}
+
+	fn leave(&mut self, row: &TransactionId) {
+		if self.joined.remove(row) {
+			self.books.values_mut().for_each(|book| book.show(row));
+		}
+	}
+
+	/// Counts every loan row a payment that wasn't posted had joined.
+	pub(crate) fn leave_all(&mut self) {
+		for row in self.joined.clone() {
+			self.leave(&row);
+		}
+	}
+
+	/// Each loan the row pays, with the rows near its date that could be the
+	/// payment's other side.
+	fn unjoined(
+		&mut self,
+		toward: &Toward,
+	) -> Result<Vec<(AccountId, Vec<(TransactionId, Money)>)>, CoreError> {
+		let loans: BTreeSet<AccountId> = self.loans_of(toward)?.into_iter().flatten().collect();
+		let all = sum(toward.shares.iter().map(|(_, share)| *share));
+		let last = toward.shares.iter().map(|(date, _)| *date).max();
+		let latest = last.unwrap_or(self.today).max(self.today);
+		let taken: BTreeSet<TransactionId> = self
+			.posted
+			.iter()
+			.flat_map(|post| post.joined.clone())
+			.collect();
+		let mut found = Vec::new();
+		for loan in loans {
+			let mut near: Vec<_> = self
+				.book(&loan, latest)?
+				.unjoined
+				.iter()
+				.filter(|(id, (_, amount))| *amount <= all && !taken.contains(*id))
+				.filter_map(|(id, (date, amount))| Some((nearness(toward.on, *date)?, id, *amount)))
+				.collect();
+			near.sort();
+			let near = near
+				.into_iter()
+				.map(|(_, id, amount)| (id.clone(), amount))
+				.collect();
+			found.push((loan, near));
+		}
+		Ok(found)
+	}
+
+	/// The loan rows a payment of `lines` joins.
+	pub(crate) fn joins(
+		&mut self,
+		toward: &Toward,
+		lines: &[PaidLine],
+	) -> Result<Joins, CoreError> {
+		self.leave_all();
+		let mut joins = Joins::default();
+		let Some(sides) = toward.sides else {
+			return Ok(joins);
+		};
+		for (loan, near) in self.unjoined(toward)? {
+			let principal = principal_line(lines, &loan);
+			let fits = near
+				.into_iter()
+				.filter(|(_, amount)| Some(*amount) == principal)
+				.map(|(id, _)| id)
+				.collect();
+			if let Some(row) = joins.choose(&loan, fits, sides.get(&loan)) {
+				self.join(&row);
+			}
+		}
+		Ok(joins)
+	}
+
+	/// Divides one row's money. `None` for a row that pays no date. A row
+	/// already in the loan's account is this payment when the payment, divided
+	/// as if that row weren't there, comes to the same principal.
 	pub(crate) fn divide(&mut self, toward: &Toward) -> Result<Option<Divided>, CoreError> {
+		self.leave_all();
+		let mut joins = Joins::default();
+		if let Some(sides) = toward.sides {
+			for (loan, near) in self.unjoined(toward)? {
+				let mut fits = Vec::new();
+				for (id, amount) in near {
+					self.join(&id);
+					let divided = self.divided(toward)?;
+					self.leave(&id);
+					if divided.and_then(|to| principal_line(&to.lines, &loan)) == Some(amount) {
+						fits.push(id);
+					}
+				}
+				if let Some(row) = joins.choose(&loan, fits, sides.get(&loan)) {
+					self.join(&row);
+				}
+			}
+		}
+		let divided = self.divided(toward)?;
+		Ok(divided.map(|divided| Divided { joins, ..divided }))
+	}
+
+	fn divided(&mut self, toward: &Toward) -> Result<Option<Divided>, CoreError> {
 		let loans = self.loans_of(toward)?;
 		let Some(first) = toward.shares.first() else {
 			return Ok(None);
@@ -1389,6 +1526,7 @@ impl<'a, 'r> Loans<'a, 'r> {
 			lines,
 			wait,
 			uncovered,
+			joins: Joins::default(),
 		}))
 	}
 
@@ -1401,7 +1539,9 @@ impl<'a, 'r> Loans<'a, 'r> {
 		lines: &[PaidLine],
 		moves: Vec<(AccountId, Money)>,
 	) {
+		let joined = std::mem::take(&mut self.joined);
 		self.count(Posted {
+			joined,
 			bill: id.clone(),
 			dates: dates.to_vec(),
 			on,
@@ -1577,6 +1717,7 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 			on,
 			typed: false,
 			out: pays_out(self.loans.budget, id),
+			sides: None,
 		})?;
 		let Some(divided) = divided else {
 			return Ok(ComingSplit::default());

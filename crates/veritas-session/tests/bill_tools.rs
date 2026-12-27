@@ -243,6 +243,7 @@ fn the_same_press_twice_adds_one_part() {
 		date: day("2027-01-01"),
 		rest: StillDue,
 		lines: None,
+		sides: veritas_rules::Sides::new(),
 	};
 	book.send("rent", &request).unwrap();
 	assert!(book.send("rent", &request).is_err());
@@ -512,6 +513,7 @@ fn toward(offer: &BillOffer, rest: Rest) -> Choice {
 			bill: offer.bill.clone(),
 			date: offer.date,
 			rest,
+			sides: veritas_rules::Sides::new(),
 		}),
 	}
 }

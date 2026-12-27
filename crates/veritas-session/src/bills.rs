@@ -11,8 +11,8 @@ use veritas_domain::{
 	ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Transaction,
 };
 use veritas_rules::{
-	Bill, BillLine, BudgetPayees, Ledger, LinesProblem, LinkedRows, NextDateWrite, PaidLine,
-	PayRequest, PostRequest, RuleBook, SchedulePlan, ScheduleWrite, bill_from_schedule,
+	Bill, BillLine, BudgetPayees, Ledger, LinesProblem, LinkedRows, NextDateWrite, OtherSide,
+	PaidLine, PayRequest, PostRequest, RuleBook, SchedulePlan, ScheduleWrite, bill_from_schedule,
 	schedule_name,
 };
 
@@ -84,7 +84,9 @@ pub fn plan_rows(
 	let mut rows = new_payee_rows(created);
 	let with_payees = crate::writes::applied(data, &rows);
 	for posting in &plan.posts {
-		let posted = crate::transactions::post(&with_payees, &posting.transaction, book, now_ms)?;
+		let mut posted =
+			crate::transactions::post(&with_payees, &posting.transaction, book, now_ms)?;
+		crate::loans::join_rows(data, &mut posted.rows, &posting.joins);
 		rows.extend(crate::loans::posted_parts(&posted, &posting.lines));
 		rows.extend(posted.rows);
 		rows.push(Row::BillPayment(
@@ -589,6 +591,9 @@ pub struct PayBillPreview {
 	pub lines: Vec<PaidLine>,
 	/// One for each envelope the principal takes. Empty when no loan is paid.
 	pub funding: Vec<Funding>,
+	/// The loans with more than one transaction this could be. Mark Paid needs
+	/// an answer for each in `PayRequest::sides`.
+	pub asks: Vec<OtherSide>,
 }
 
 pub fn preview_pay(
@@ -600,18 +605,20 @@ pub fn preview_pay(
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let preview = veritas_rules::pay_preview(&book, data, &mut payees(data), id, request, today)?;
-	let set_aside = if data.cards.values().any(|card| !card.kind.is_face()) {
-		let mut directory = payees(data);
-		let plan = veritas_rules::pay(&book, data, &mut directory, id, request, today)?;
-		let planned = plan_rows(data, plan, &directory.created, &book, 0.0)?;
-		crate::wallet::given_to_principal(data, &planned.rows, today)?
-	} else {
-		BTreeMap::new()
-	};
+	let set_aside =
+		if preview.asks.is_empty() && data.cards.values().any(|card| !card.kind.is_face()) {
+			let mut directory = payees(data);
+			let plan = veritas_rules::pay(&book, data, &mut directory, id, request, today)?;
+			let planned = plan_rows(data, plan, &directory.created, &book, 0.0)?;
+			crate::wallet::given_to_principal(data, &planned.rows, today)?
+		} else {
+			BTreeMap::new()
+		};
 	Ok(PayBillPreview {
 		payment: preview.payment,
 		funding: crate::loans::fund_lines(data, request.date, &preview.lines, &set_aside)?.0,
 		lines: preview.lines,
+		asks: preview.asks,
 	})
 }
 

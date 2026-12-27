@@ -26,6 +26,7 @@ use crate::lines::{BillLine, bill_lines};
 use crate::linked::LinkedRows;
 use crate::run::{PayeeDirectory, RuleBook};
 use crate::schedule::{ScheduleStatus, next_date_after, next_date_from, paid_window_start, status};
+use crate::sides::{Joins, OtherSide, Sides};
 use crate::split::{Divided, Loans, PaidLine, Toward, Wait, transfer_to};
 use crate::trigger::{added_transaction, transfers};
 
@@ -76,6 +77,8 @@ pub struct Posting {
 	pub lines: Vec<PaidLine>,
 	/// Nothing more is due on its dates: it takes every loan the bill pays to 0.
 	pub clears: bool,
+	/// The loan rows already in the budget that are its other side.
+	pub joins: Joins,
 }
 
 /// The money a post puts on its bill.
@@ -88,6 +91,7 @@ enum Ask<'a> {
 		amount: Money,
 		shares: &'a [(CivilDate, Money)],
 		lines: Option<&'a [PaidLine]>,
+		sides: &'a Sides,
 	},
 }
 
@@ -392,7 +396,7 @@ impl Planner<'_, '_> {
 			ruled.amount = amount;
 			ruled.date = date;
 		}
-		let (lines, clears) = self.write_lines(facts, ledger, pays, ask, &mut ruled)?;
+		let (lines, clears, joins) = self.write_lines(facts, ledger, pays, ask, &mut ruled)?;
 		// D60: a post Veritas makes is left to Actual whole when its transfer
 		// leg's own run can't finish. The leg's payees are never kept.
 		for leg in transfers(&ruled, self.budget).legs {
@@ -417,6 +421,7 @@ impl Planner<'_, '_> {
 			through: None,
 			lines,
 			clears,
+			joins,
 		});
 		Ok(())
 	}
@@ -431,7 +436,8 @@ impl Planner<'_, '_> {
 		pays: CivilDate,
 		ask: &Ask,
 		row: &mut RuleTransaction,
-	) -> Result<(Vec<PaidLine>, bool), Stop> {
+	) -> Result<(Vec<PaidLine>, bool, Joins), Stop> {
+		self.loans.leave_all();
 		let given = match ask {
 			Ask::Typed { lines, .. } => *lines,
 			Ask::Usual(_) => None,
@@ -442,14 +448,14 @@ impl Planner<'_, '_> {
 			if !given.is_empty() {
 				self.put_lines(row, given);
 			}
-			return Ok((given.to_vec(), false));
+			return Ok((given.to_vec(), false, Joins::default()));
 		};
 		let out = row.amount.is_negative() && on_budget(self.budget, Some(&row.account));
 		// The rules divide a bill's usual amount over ordinary lines themselves.
 		if matches!(ask, Ask::Usual(None))
 			&& !(out && self.loans.pays_any(&lines).map_err(Stop::Failed)?)
 		{
-			return Ok((Vec::new(), false));
+			return Ok((Vec::new(), false, Joins::default()));
 		}
 		let magnitude = Money::from_minor(row.amount.minor().saturating_abs());
 		let usual = match ask {
@@ -460,6 +466,7 @@ impl Planner<'_, '_> {
 			_ => usual_terms(self.budget, id),
 		};
 		let own = [(pays, magnitude)];
+		let none = Sides::new();
 		let toward = Toward {
 			id,
 			ledger,
@@ -472,21 +479,30 @@ impl Planner<'_, '_> {
 			on: row.date,
 			typed: matches!(ask, Ask::Typed { .. }),
 			out,
+			sides: Some(match ask {
+				Ask::Typed { sides, .. } => sides,
+				Ask::Usual(_) => &none,
+			}),
 		};
 		if let Some(given) = given {
+			let joins = self.loans.joins(&toward, given).map_err(Stop::Failed)?;
 			let clears = self.loans.clears(&toward, given).map_err(Stop::Failed)?;
 			self.put_lines(row, given);
-			return Ok((given.to_vec(), clears));
+			return Ok((given.to_vec(), clears, joins));
 		}
 		let divided = self.loans.divide(&toward).map_err(Stop::Failed)?;
 		let Some(Divided {
-			mut lines, wait, ..
+			mut lines,
+			wait,
+			joins,
+			..
 		}) = divided
 		else {
-			return Ok((Vec::new(), false));
+			return Ok((Vec::new(), false, Joins::default()));
 		};
 		let clears = matches!(ask, Ask::Typed { .. })
 			&& self.loans.clears(&toward, &lines).map_err(Stop::Failed)?;
+		let wait = wait.or((!joins.asks.is_empty()).then_some(Wait::OtherSide));
 		if let (Ask::Usual(_), Some(wait)) = (ask, wait) {
 			return Err(Stop::Wait(wait));
 		}
@@ -499,7 +515,7 @@ impl Planner<'_, '_> {
 			row.amount = Money::from_minor(total);
 		}
 		self.put_lines(row, &lines);
-		Ok((lines, clears))
+		Ok((lines, clears, joins))
 	}
 
 	/// The lines a row's money is divided over: the bill's own, with whatever
@@ -1437,19 +1453,34 @@ pub struct Received {
 	pub split_unknown: bool,
 	/// It pays off every loan the bill pays, so nothing more is due.
 	pub clears: bool,
+	/// The loan rows already in the budget that are its other side.
+	pub joins: Joins,
 }
 
-/// Puts `amount`, dated `date`, toward `occurrence` and no other date. The
+/// The money a bank row puts toward a date.
+#[derive(Clone, Copy, Debug)]
+pub struct Receipt<'a> {
+	pub amount: Money,
+	pub date: CivilDate,
+	pub rest: Rest,
+	pub sides: &'a Sides,
+}
+
+/// Puts a bank row toward `occurrence` and no other date. The
 /// budget mustn't count the row yet.
 pub fn put_toward(
 	budget: &BudgetData,
 	id: &ScheduleId,
 	occurrence: CivilDate,
-	amount: Money,
-	date: CivilDate,
-	rest: Rest,
+	receipt: Receipt,
 	today: CivilDate,
 ) -> Result<Received, CoreError> {
+	let Receipt {
+		amount,
+		date,
+		rest,
+		sides,
+	} = receipt;
 	let facts = schedule_facts(budget, id)?;
 	let linked = LinkedRows::new(budget);
 	let ledger = Ledger::new(budget, &linked, id);
@@ -1468,6 +1499,7 @@ pub fn put_toward(
 	let mut paid = toward(rest);
 	let mut lines = Vec::new();
 	let (mut split_unknown, mut clears) = (false, false);
+	let mut joins = Joins::default();
 	if let Some(of) = crate::split::paying_lines(budget, &linked, id, today)? {
 		let mut loans = Loans::new(budget, &linked, today);
 		let divides = Toward {
@@ -1479,9 +1511,11 @@ pub fn put_toward(
 			on: date,
 			typed: true,
 			out: crate::split::pays_out(budget, id),
+			sides: Some(sides),
 		};
 		if let Some(divided) = loans.divide(&divides)? {
 			lines = divided.lines;
+			joins = divided.joins;
 			split_unknown = divided.wait.is_some_and(Wait::split_unknown);
 			clears = loans.clears(&divides, &lines)?;
 		}
@@ -1515,6 +1549,7 @@ pub fn put_toward(
 		lines,
 		split_unknown,
 		clears,
+		joins,
 	})
 }
 
@@ -1572,7 +1607,11 @@ pub fn pay(
 	request: &PayRequest,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
-	paid(book, budget, payees, id, request, today).map(|(plan, _)| plan)
+	let (plan, _) = paid(book, budget, payees, id, request, today)?;
+	for post in &plan.posts {
+		post.joins.check(budget)?;
+	}
+	Ok(plan)
 }
 
 fn paid(
@@ -1613,6 +1652,7 @@ fn paid(
 		amount: request.amount,
 		shares: &payment.dates,
 		lines: request.lines.as_deref().filter(|lines| !lines.is_empty()),
+		sides: &request.sides,
 	};
 	if let Err(stop) = planner.post_to_open(&facts, &ledger, request.occurrence, request.date, &ask)
 	{
@@ -1671,6 +1711,8 @@ pub struct PayRequest {
 	/// The lines as the person left them, adding up to `amount`. `None` or an
 	/// empty list divides it the way the preview does.
 	pub lines: Option<Vec<PaidLine>>,
+	/// Which of the loan's own transactions it is, when the preview asked.
+	pub sides: Sides,
 }
 
 impl PayRequest {
@@ -1683,6 +1725,7 @@ impl PayRequest {
 			date,
 			rest: Rest::ThatsAll,
 			lines: None,
+			sides: Sides::new(),
 		}
 	}
 
@@ -1710,6 +1753,8 @@ pub struct PayPreview {
 	pub payment: Payment,
 	/// The row's lines, or none for a plain row.
 	pub lines: Vec<PaidLine>,
+	/// The loans with more than one transaction this could be.
+	pub asks: Vec<OtherSide>,
 }
 
 pub fn pay_preview(
@@ -1721,13 +1766,12 @@ pub fn pay_preview(
 	today: CivilDate,
 ) -> Result<PayPreview, CoreError> {
 	let (plan, payment) = paid(book, budget, payees, id, request, today)?;
+	let post = plan.posts.into_iter().next_back();
+	let (lines, joins) = post.map_or_else(Default::default, |post| (post.lines, post.joins));
 	Ok(PayPreview {
 		payment,
-		lines: plan
-			.posts
-			.into_iter()
-			.next_back()
-			.map_or_else(Vec::new, |post| post.lines),
+		lines,
+		asks: joins.asks,
 	})
 }
 
@@ -1765,6 +1809,7 @@ pub fn opening_amount(
 		on: date,
 		typed: false,
 		out: crate::split::pays_out(budget, id),
+		sides: Some(&Sides::new()),
 	})?;
 	match divided {
 		Some(divided) => Money::checked_sum(divided.lines.iter().map(|line| line.amount)),

@@ -11,7 +11,7 @@ use veritas_domain::{
 	ScheduleId, SplitRole, Transaction, TransactionId,
 };
 use veritas_engine::{BudgetEditor, EnvelopeSheet, currency_text};
-use veritas_rules::{PaidLine, RuleBook};
+use veritas_rules::{Joins, OtherSide, PaidLine, RuleBook, Sides};
 
 use crate::accounts::live_account;
 use crate::transactions::{
@@ -198,7 +198,7 @@ pub enum PaymentProblem {
 	PaysOff { credit: Money },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaymentPreview {
 	pub principal: Money,
 	pub outstanding: Money,
@@ -210,6 +210,8 @@ pub struct PaymentPreview {
 	pub principal_funding: Money,
 	/// The same before the clamp to To Budget.
 	pub principal_funding_asked: Money,
+	/// More than one of the loan's own transactions could be this payment.
+	pub asks: Option<OtherSide>,
 }
 
 fn loan_account(data: &BudgetData, loan: &AccountId, date: CivilDate) -> Result<(), CoreError> {
@@ -221,14 +223,26 @@ fn loan_account(data: &BudgetData, loan: &AccountId, date: CivilDate) -> Result<
 	Ok(())
 }
 
+/// What a draft would come to, saved or not. It may still miss what saving
+/// needs, such as an envelope.
 pub fn payment_preview(
 	data: &BudgetData,
-	loan: &AccountId,
-	date: CivilDate,
-	parts: &Parts,
+	draft: &PaymentDraft,
+	today: CivilDate,
 ) -> Result<PaymentPreview, CoreError> {
+	let (loan, date) = (&draft.loan, draft.date);
 	loan_account(data, loan, date)?;
-	let principal = parts.principal()?;
+	let principal = draft.parts.principal()?;
+	let asks = other_sides(data, draft)?;
+	let tracks_cards = data.cards.values().any(|card| !card.kind.is_face());
+	let given = if tracks_cards && asks.is_none() {
+		written(data, draft, &RuleBook::new(data), 0.0)
+			.and_then(|(rows, id)| card_gives(data, &rows, &id, today))
+			.unwrap_or(Money::ZERO)
+	} else {
+		Money::ZERO
+	};
+	let asked = principal_funding_asked(principal.checked_sub(given)?);
 	let outstanding = outstanding(data, loan, date)?;
 	let rate_bps = data.account_meta.get(loan).and_then(|m| m.loan_rate_bps);
 	let estimate = rate_bps
@@ -251,8 +265,9 @@ pub fn payment_preview(
 		estimate,
 		rate_bps,
 		problem,
-		principal_funding: principal_funding(data, date, principal)?,
-		principal_funding_asked: principal_funding_asked(principal),
+		principal_funding: principal_funding(data, date, asked)?,
+		principal_funding_asked: asked,
+		asks,
 	})
 }
 
@@ -425,6 +440,57 @@ pub struct PaymentDraft {
 	pub notes: Option<String>,
 	pub cleared: bool,
 	pub fund_principal: bool,
+	/// Which of the loan's own transactions it is, when the preview asks.
+	pub sides: Sides,
+}
+
+/// What a gift or transit card's envelope gives a payment's principal, or
+/// already holds for it (GC-2).
+fn card_gives(
+	data: &BudgetData,
+	rows: &[Row],
+	payment: &TransactionId,
+	today: CivilDate,
+) -> Result<Money, CoreError> {
+	let given = crate::wallet::given_to_principal(data, rows, today)?;
+	let with_payment = crate::writes::applied(data, rows);
+	let category = principal_envelope(&with_payment, payment);
+	Ok(category
+		.and_then(|category| given.get(&category).copied())
+		.unwrap_or(Money::ZERO))
+}
+
+fn principal_envelope(data: &BudgetData, payment: &TransactionId) -> Option<CategoryId> {
+	children(data, payment)
+		.into_iter()
+		.find(|line| line.transfer.is_some())
+		.and_then(|line| line.category.as_ref())
+		.and_then(|category| data.resolve_category(category).cloned())
+}
+
+/// The loan's own transactions a new payment could be the other side of, when
+/// there is more than one and the draft doesn't say which.
+fn other_sides(data: &BudgetData, draft: &PaymentDraft) -> Result<Option<OtherSide>, CoreError> {
+	if replaces(data, draft).is_some() {
+		return Ok(None);
+	}
+	let joins = veritas_rules::join_loan(
+		data,
+		&draft.loan,
+		draft.date,
+		draft.parts.principal()?,
+		&draft.sides,
+	);
+	Ok(joins.asks.into_iter().next())
+}
+
+/// The payment the draft replaces.
+fn replaces<'a>(data: &BudgetData, draft: &'a PaymentDraft) -> Option<&'a TransactionId> {
+	draft.id.as_ref().filter(|id| {
+		data.transactions
+			.get(*id)
+			.is_some_and(|row| alive(data, row) && row.split == SplitRole::Parent)
+	})
 }
 
 fn category_of_kind(
@@ -474,6 +540,28 @@ fn shortfall_shown(short_by: Money, data: &BudgetData) -> Result<Money, CoreErro
 /// is refused (DEBT-2.2). Replacing a payment replaces its lines and their
 /// counterparts in the same step (A.2).
 pub fn record_payment(
+	data: &BudgetData,
+	draft: &PaymentDraft,
+	book: &RuleBook,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<(Vec<Row>, TransactionId), CoreError> {
+	if draft.fund_principal && replaces(data, draft).is_some() {
+		return Err(CoreError::Invalid(
+			"Budget the principal when you record a payment, not when you edit one. Move the budget by hand instead.".to_owned(),
+		));
+	}
+	let (mut rows, id) = written(data, draft, book, now_ms)?;
+	if draft.fund_principal {
+		let given = card_gives(data, &rows, &id, today)?;
+		let principal = draft.parts.principal()?.checked_sub(given)?;
+		let with_payment = crate::writes::applied(data, &rows);
+		rows.extend(fund_principal(&with_payment, &id, draft.date, principal)?);
+	}
+	Ok((rows, id))
+}
+
+fn written(
 	data: &BudgetData,
 	draft: &PaymentDraft,
 	book: &RuleBook,
@@ -570,20 +658,7 @@ pub fn record_payment(
 		None => None,
 	};
 	let with_payee = crate::writes::applied(data, &rows);
-	let replacing = draft
-		.id
-		.as_ref()
-		.filter(|id| {
-			data.transactions
-				.get(*id)
-				.is_some_and(|row| alive(data, row) && row.split == SplitRole::Parent)
-		})
-		.cloned();
-	if draft.fund_principal && replacing.is_some() {
-		return Err(CoreError::Invalid(
-			"Budget the principal when you record a payment, not when you edit one. Move the budget by hand instead.".to_owned(),
-		));
-	}
+	let replacing = replaces(data, draft).cloned();
 	let split = Draft {
 		id: if replacing.is_some() {
 			None
@@ -611,19 +686,21 @@ pub fn record_payment(
 			id
 		}
 		None => {
+			let joins =
+				veritas_rules::join_loan(data, &draft.loan, draft.date, principal, &draft.sides);
+			joins.check(data)?;
 			let Planned {
-				rows: written, id, ..
+				rows: mut written,
+				id,
+				..
 			} = transactions::insert(&with_payee, &split, Some(book), now_ms)?;
+			join_rows(data, &mut written, &joins);
 			rows.extend(written);
 			id
 		}
 	};
 	let with_lines = crate::writes::applied(data, &rows);
 	rows.extend(part_rows(&with_lines, &id, &draft.loan, &written_parts)?);
-	if draft.fund_principal {
-		let with_payment = crate::writes::applied(data, &rows);
-		rows.extend(fund_principal(&with_payment, &id, draft.date, principal)?);
-	}
 	Ok((rows, id))
 }
 
@@ -670,6 +747,36 @@ fn part_rows(
 		})
 	}));
 	Ok(rows)
+}
+
+/// Points a payment's principal at the transaction the loan's own file brought
+/// in, in place of the one `rows` would add (LN-5.8). The bank's own details
+/// stay on it.
+pub(crate) fn join_rows(data: &BudgetData, rows: &mut Vec<Row>, joins: &Joins) {
+	for (loan, id) in &joins.rows {
+		let Some(own) = data.transactions.get(id) else {
+			continue;
+		};
+		let added = rows.iter().position(|row| {
+			matches!(row, Row::Transaction(row)
+				if row.account == *loan && row.amount == own.amount && row.transfer.is_some())
+		});
+		let Some(Row::Transaction(added)) = added.map(|at| rows.remove(at)) else {
+			continue;
+		};
+		for row in rows.iter_mut() {
+			if let Row::Transaction(row) = row
+				&& added.transfer.as_ref() == Some(&row.id)
+			{
+				row.transfer = Some(id.clone());
+			}
+		}
+		rows.push(Row::Transaction(Transaction {
+			payee: added.payee,
+			transfer: added.transfer,
+			..own.clone()
+		}));
+	}
 }
 
 /// The records that say which line of a bill's payment is which part of which
@@ -880,12 +987,7 @@ fn fund_principal(
 	date: CivilDate,
 	principal: Money,
 ) -> Result<Vec<Row>, CoreError> {
-	let category = children(data, payment)
-		.into_iter()
-		.find(|line| line.transfer.is_some())
-		.and_then(|line| line.category.clone())
-		.and_then(|category| data.resolve_category(&category).cloned());
-	let Some(category) = category else {
+	let Some(category) = principal_envelope(data, payment) else {
 		return Ok(Vec::new());
 	};
 	let amount = principal_funding(data, date, principal)?;

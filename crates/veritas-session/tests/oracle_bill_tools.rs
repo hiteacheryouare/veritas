@@ -222,6 +222,7 @@ impl Household {
 			date: day(date),
 			rest,
 			lines,
+			sides: veritas_rules::Sides::new(),
 		};
 		let id = ScheduleId::new(id);
 		self.act(|data| bills::pay_bill(data, &id, &request, false, day(SAVED_ON), NOW))

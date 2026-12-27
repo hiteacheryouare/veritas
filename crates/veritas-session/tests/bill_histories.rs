@@ -236,6 +236,7 @@ fn mark_paid(book: &mut Book, rng: &mut Rng, id: &str, usual: i64) -> Did {
 		date: earlier(book.today, rng.below(4)),
 		rest,
 		lines: None,
+		sides: veritas_rules::Sides::new(),
 	};
 	let request = match bills::preview_pay(book.data(), &ScheduleId::new(id), &request, book.today)
 	{
@@ -322,6 +323,7 @@ fn import(book: &mut Book, rng: &mut Rng, usual: i64) -> Did {
 			bill: offer.bill.clone(),
 			date: offer.date,
 			rest,
+			sides: veritas_rules::Sides::new(),
 		}),
 	}];
 	match book.bus.perform(&file) {

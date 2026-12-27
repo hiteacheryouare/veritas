@@ -18,6 +18,7 @@ use crate::gift_examples::{bank_file, dining_rule};
 use veritas_providers::RowAction;
 use veritas_session::bill_offers::TowardBill;
 use veritas_session::import::Choice;
+use veritas_session::loans::{self, Parts, PaymentDraft};
 
 const TODAY: &str = "2027-03-31";
 const MARCH: &str = "2027-03";
@@ -83,6 +84,7 @@ impl Books {
 			date: day(date),
 			rest,
 			lines: None,
+			sides: veritas_rules::Sides::new(),
 		}
 	}
 
@@ -256,6 +258,7 @@ fn rows_of_one_day_share_the_cards_envelope_in_file_order() {
 				bill: ScheduleId::new("club"),
 				date: day("2027-03-10"),
 				rest: StillDue,
+				sides: veritas_rules::Sides::new(),
 			}),
 		}];
 		books.session.perform(&import).unwrap();
@@ -379,6 +382,52 @@ fn a_loan_payment_from_a_card_never_budgets_its_principal_twice() {
 		);
 		assert_eq!(books.budgeted(MARCH, "taxes"), 1_700, "once");
 		assert_eq!(books.available(MARCH, "taxes"), 0);
+		assert_eq!(books.to_budget(MARCH), to_budget - funded);
+		books.check_undo(&before);
+	}
+}
+
+#[test]
+fn recording_a_loan_payment_from_a_card_budgets_its_principal_once() {
+	let whole = vec!["gift-cards > taxes 1700", "gift-cards > bank-fees 300"];
+	let part = vec!["gift-cards > taxes 1100", "gift-cards > bank-fees 0"];
+	for (held, given, funded) in [(5_000, whole, 0), (1_100, part, 600)] {
+		let mut books = with_card(CardKind::Gift, GIFT);
+		with_loan(&mut books);
+		if held < 5_000 {
+			books.move_budget(MARCH, 5_000 - held, GIFT, "groceries");
+		}
+		let draft = PaymentDraft {
+			id: None,
+			from: books.acct("g"),
+			loan: AccountId::new("loan"),
+			date: day("2027-03-10"),
+			parts: Parts {
+				total: cents(2_000),
+				interest: cents(300),
+				escrow: cents(0),
+				fees: cents(0),
+			},
+			principal_category: cat("taxes"),
+			interest_category: Some(CategoryId::new("bank-fees")),
+			escrow_category: None,
+			fees_category: None,
+			notes: None,
+			cleared: true,
+			fund_principal: true,
+			sides: veritas_rules::Sides::new(),
+		};
+		let preview = loans::payment_preview(books.data(), &draft, day(TODAY)).unwrap();
+		assert_eq!(preview.principal_funding_asked, cents(funded));
+		assert_eq!(preview.principal_funding, cents(funded));
+		let before = books.data().clone();
+		let to_budget = books.to_budget(MARCH);
+		books.write(move |data| {
+			let book = veritas_rules::RuleBook::new(data);
+			loans::record_payment(data, &draft, &book, day(TODAY), 1_000.0).map(|(rows, _)| rows)
+		});
+		assert_eq!(books.moved(), given);
+		assert_eq!(books.budgeted(MARCH, "taxes"), 1_700, "once");
 		assert_eq!(books.to_budget(MARCH), to_budget - funded);
 		books.check_undo(&before);
 	}

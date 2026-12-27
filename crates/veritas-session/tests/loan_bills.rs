@@ -67,10 +67,11 @@ fn record(book: &mut Book, date: &str, total: i64, interest: i64, escrow: i64) {
 		notes: None,
 		cleared: true,
 		fund_principal: false,
+		sides: veritas_rules::Sides::new(),
 	};
 	book.act(|data, _, clock| {
 		let book = veritas_rules::RuleBook::new(data);
-		loans::record_payment(data, &draft, &book, clock).map(|(rows, _)| rows)
+		loans::record_payment(data, &draft, &book, day("2027-12-31"), clock).map(|(rows, _)| rows)
 	})
 	.unwrap();
 }
@@ -343,6 +344,7 @@ fn a_new_monthly_amount_waits_and_says_both_figures() {
 				date: day("2027-02-01"),
 				rest: ThatsAll,
 				lines: Some(lines.to_vec()),
+				sides: veritas_rules::Sides::new(),
 			},
 		)
 		.unwrap();
@@ -616,6 +618,7 @@ fn part_of_a_loan_date_in_a_bank_file_is_split_like_mark_paid() {
 			bill: offers[0].bill.clone(),
 			date: offers[0].date,
 			rest: StillDue,
+			sides: veritas_rules::Sides::new(),
 		}),
 		existing: None,
 	}];
@@ -729,6 +732,7 @@ fn the_principals_envelope_is_funded_only_when_asked() {
 		date: first.date,
 		rest: ThatsAll,
 		lines: None,
+		sides: veritas_rules::Sides::new(),
 	};
 	let preview =
 		veritas_session::bills::preview_pay(book.data(), &id, &request, book.today).unwrap();
@@ -775,6 +779,7 @@ fn a_prepaid_installment_is_recorded_as_the_statement_shows_and_skip_leaves_it()
 				.map(|(envelope, amount, of)| part(envelope, *amount, *of))
 				.collect(),
 		),
+		sides: veritas_rules::Sides::new(),
 	};
 	let id = book.send("home", &request).unwrap();
 	assert_eq!(book.lines(&id), split(231_083, 90_000, 86_917));
@@ -840,6 +845,7 @@ fn budgeting_the_principal_takes_what_to_budget_has_and_says_how_much() {
 			date: first.date,
 			rest: ThatsAll,
 			lines: None,
+			sides: veritas_rules::Sides::new(),
 		};
 		let preview =
 			veritas_session::bills::preview_pay(book.data(), &id, &request, book.today).unwrap();
@@ -922,6 +928,7 @@ fn preview(book: &Book, id: &str, amount: i64, date: &str) -> Vec<(String, i64)>
 		date: day(date),
 		rest: StillDue,
 		lines: None,
+		sides: veritas_rules::Sides::new(),
 	};
 	let id = ScheduleId::new(id);
 	veritas_session::bills::preview_pay(book.data(), &id, &request, book.today)
@@ -1097,6 +1104,7 @@ fn a_whole_transfer_says_nothing_about_a_loans_interest_when_it_has_no_rate() {
 		date: first.date,
 		rest: ThatsAll,
 		lines: Some(parts),
+		sides: veritas_rules::Sides::new(),
 	};
 	book.send("car", &request).unwrap();
 	posted_by_actual(&mut book, "car", "2027-01-05", 40_000);
@@ -1627,6 +1635,276 @@ fn a_row_the_loan_bills_rule_links_is_not_offered() {
 	);
 }
 
+/// The loan's own copy of its principal, as its file brings it in.
+fn from_the_lender(book: &mut Book, rows: &[(&str, i64)]) {
+	let named: Vec<_> = rows
+		.iter()
+		.map(|(date, amount)| (*date, *amount, "Payment received"))
+		.collect();
+	let mut file = book.bank_file(&named);
+	file.account = AccountId::new("home");
+	file.batch = "lender".to_owned();
+	book.bus.perform(&file).unwrap();
+}
+
+fn live(book: &Book) -> Vec<Transaction> {
+	let rows = book.data().transactions.values();
+	rows.filter(|row| !row.tombstone).cloned().collect()
+}
+
+/// Every live row in the loan's account since the new year, with what it's a
+/// transfer with.
+fn on_the_loan(book: &Book) -> Vec<(String, i64, bool)> {
+	let mut rows: Vec<_> = book
+		.data()
+		.transactions
+		.values()
+		.filter(|row| !row.tombstone && row.account.as_str() == "home")
+		.filter(|row| row.date > day("2026-12-05"))
+		.map(|row| {
+			let joined = row.transfer.as_ref().is_some_and(|other| {
+				book.row(other).transfer.as_ref() == Some(&row.id)
+					&& book.row(other).amount == cents(-row.amount.minor())
+			});
+			(row.date.to_string(), row.amount.minor(), joined)
+		})
+		.collect();
+	rows.sort();
+	rows
+}
+
+const JANUARY: (i64, i64, i64) = (112_500, 45_000, 46_500);
+
+#[test]
+fn a_payment_joins_the_row_the_loans_own_file_brought_in_first() {
+	for on in ["2026-12-30", "2027-01-01", "2027-01-04"] {
+		let mut book = home();
+		book.today = day("2027-01-05");
+		from_the_lender(&mut book, &[(on, 46_500)]);
+		let before = live(&book);
+
+		let mut file = book.bank_file(&[("2027-01-01", -204_000, "First Lender")]);
+		let offers = book.offers(&file);
+		assert_eq!((offers.len(), offers[0].asks.len()), (1, 0));
+		file.choices = vec![choice(&offers[0])];
+		book.bus.perform(&file).unwrap();
+		let check = |book: &Book, way: &str| {
+			let paid = paid_row(book, -204_000);
+			assert_eq!(
+				book.lines(&paid),
+				split(JANUARY.0, JANUARY.1, JANUARY.2),
+				"{way} {on}"
+			);
+			assert_eq!(owed(book, "home"), OWED - 46_500, "{way} {on}");
+			assert_eq!(on_the_loan(book), [(on.to_owned(), 46_500, true)]);
+			assert_eq!(book.left("home", "2027-01-31"), 0);
+		};
+		check(&book, "import");
+		book.undo();
+		assert_eq!(live(&book), before);
+
+		book.pay("home", -204_000, "2027-01-01", StillDue);
+		check(&book, "mark paid");
+		let from_file = book.data().transactions.values().find(|row| {
+			row.account.as_str() == "home" && row.date == day(on) && row.amount == cents(46_500)
+		});
+		let sources = &book.data().import_sources;
+		assert!(
+			sources.contains_key(&from_file.unwrap().id),
+			"still the bank's"
+		);
+		book.undo();
+		assert_eq!(live(&book), before);
+
+		book.post("home", false).unwrap();
+		check(&book, "post");
+		book.undo();
+
+		record(&mut book, "2027-01-01", 204_000, 112_500, 45_000);
+		assert_eq!(owed(&book, "home"), OWED - 46_500, "record payment");
+		assert_eq!(on_the_loan(&book), [(on.to_owned(), 46_500, true)]);
+		book.undo();
+		assert_eq!(live(&book), before);
+	}
+}
+
+#[test]
+fn the_loans_own_file_after_the_payment_matches_it() {
+	let mut book = home();
+	book.today = day("2027-01-05");
+	let mut file = book.bank_file(&[("2027-01-01", -204_000, "First Lender")]);
+	file.choices = vec![choice(&book.offers(&file)[0])];
+	book.bus.perform(&file).unwrap();
+	let mut rows = book.bank_file(&[("2027-01-03", 46_500, "Payment received")]);
+	rows.account = AccountId::new("home");
+	rows.batch = "lender".to_owned();
+	let refused = book.bus.perform(&rows).unwrap_err().to_string();
+	assert!(refused.contains("Nothing is selected"), "{refused}");
+	assert_eq!(owed(&book, "home"), OWED - 46_500);
+	assert_eq!(on_the_loan(&book).len(), 1);
+}
+
+#[test]
+fn one_file_with_both_sides_of_a_loan_payment_pays_it_once() {
+	let payment = "2027-01-01,First Lender,-2040.00,Checking\n";
+	let received = "2027-01-02,Payment received,465.00,Home\n";
+	for (rows, accounts) in [
+		([payment, received], ["checking", "home"]),
+		([received, payment], ["home", "checking"]),
+	] {
+		let mut book = home();
+		book.today = day("2027-01-05");
+		let before = live(&book);
+		let file = format!("Date,Payee,Amount,Account\n{}", rows.concat());
+		let (mut import, offers) = book.csv_file(&file, &accounts);
+		assert_eq!((offers.len(), offers[0].asks.len()), (1, 0));
+		import.choices = vec![choice(&offers[0])];
+		book.bus.perform(&import).unwrap();
+		let paid = paid_row(&book, -204_000);
+		assert_eq!(book.lines(&paid), split(112_500, 45_000, 46_500));
+		assert_eq!(owed(&book, "home"), OWED - 46_500);
+		assert_eq!(
+			on_the_loan(&book),
+			[("2027-01-02".to_owned(), 46_500, true)]
+		);
+		book.undo();
+		assert_eq!(live(&book), before);
+	}
+}
+
+#[test]
+fn every_month_joins_its_own_row() {
+	let mut book = home();
+	let mut rows = Vec::new();
+	let mut balance = OWED;
+	for date in ["2027-01-01", "2027-02-01", "2027-03-01"] {
+		let interest = month_interest(cents(balance), 4_500_000).minor();
+		let principal = 204_000 - 45_000 - interest;
+		balance -= principal;
+		rows.push((date, principal));
+	}
+	book.today = day("2027-03-02");
+	from_the_lender(&mut book, &rows);
+	assert_eq!(owed(&book, "home"), balance);
+	book.run("2027-03-03");
+	assert_eq!(book.left("home", "2027-03-31"), 0);
+	assert_eq!(owed(&book, "home"), balance);
+	assert!(on_the_loan(&book).iter().all(|(.., joined)| *joined));
+	assert_eq!(on_the_loan(&book).len(), 3);
+}
+
+#[test]
+fn the_payment_that_clears_a_loan_joins_its_own_row() {
+	let mut book = home();
+	book.act(|data, _, _| {
+		let opening = data
+			.transactions
+			.values()
+			.find(|row| row.account.as_str() == "home" && row.amount < cents(0))
+			.unwrap();
+		Ok(vec![Row::Transaction(Transaction {
+			amount: cents(-46_500 - 40_000),
+			..opening.clone()
+		})])
+	})
+	.unwrap();
+	assert_eq!(owed(&book, "home"), 40_000);
+	book.today = day("2027-01-02");
+	from_the_lender(&mut book, &[("2027-01-01", 40_000)]);
+	assert_eq!(book.wait("home"), None, "40000, its interest and escrow");
+	assert_eq!(book.opening("home", "2027-01-01"), 40_000 + 150 + 45_000);
+	book.pay("home", -85_150, "2027-01-01", StillDue);
+	assert_eq!(owed(&book, "home"), 0);
+	assert_eq!(
+		on_the_loan(&book),
+		[("2027-01-01".to_owned(), 40_000, true)]
+	);
+	assert_eq!(book.left("home", "2027-01-31"), 0);
+}
+
+fn answer(id: Option<&TransactionId>) -> veritas_rules::Sides {
+	[(AccountId::new("home"), id.cloned())].into()
+}
+
+#[test]
+fn two_rows_that_could_be_the_payment_are_asked_about() {
+	let mut book = home();
+	book.today = day("2027-01-05");
+	from_the_lender(&mut book, &[("2027-01-01", 46_500), ("2027-01-03", 46_500)]);
+	let before = live(&book);
+	assert_eq!(book.wait("home"), Some(Wait::OtherSide));
+	assert!(book.post("home", false).is_err());
+	book.run("2027-01-05");
+	assert_eq!(book.left("home", "2027-01-31"), 204_000, "it waits");
+
+	let first = book.due("home", "2027-01-01")[0];
+	let mut request = PayRequest {
+		showed: first.left,
+		..PayRequest::in_full(first.date, cents(-204_000), first.date)
+	};
+	let id = ScheduleId::new("home");
+	let shown = |book: &Book, request: &PayRequest| {
+		veritas_session::bills::preview_pay(book.data(), &id, request, book.today).unwrap()
+	};
+	let asked = shown(&book, &request);
+	assert_eq!(asked.asks.len(), 1);
+	let dates: Vec<_> = asked.asks[0]
+		.rows
+		.iter()
+		.map(|id| book.row(id).date)
+		.collect();
+	assert_eq!(dates, [day("2027-01-01"), day("2027-01-03")]);
+	let refused = book.send("home", &request).unwrap_err().to_string();
+	assert!(refused.contains("Choose which one it is"), "{refused}");
+	assert_eq!(live(&book), before);
+
+	let second = asked.asks[0].rows[1].clone();
+	request.sides = answer(Some(&second));
+	assert_eq!(shown(&book, &request).asks, []);
+	book.send("home", &request).unwrap();
+	assert!(book.row(&second).transfer.is_some());
+	assert_eq!(owed(&book, "home"), OWED - 2 * 46_500);
+	book.undo();
+
+	request.sides = answer(None);
+	book.send("home", &request).unwrap();
+	assert_eq!(on_the_loan(&book).len(), 3, "none of them, so a new one");
+	book.undo();
+
+	let mut file = book.bank_file(&[("2027-01-01", -204_000, "First Lender")]);
+	let offer = book.offers(&file).remove(0);
+	assert_eq!(offer.asks, asked.asks);
+	file.choices = vec![choice(&offer)];
+	assert!(book.bus.perform(&file).is_err());
+	file.choices[0].toward.as_mut().unwrap().sides = answer(Some(&second));
+	book.bus.perform(&file).unwrap();
+	assert!(book.row(&second).transfer.is_some());
+}
+
+#[test]
+fn a_file_with_two_rows_that_could_be_the_payment_asks_which() {
+	let mut book = home();
+	book.today = day("2027-01-05");
+	let file = "Date,Payee,Amount,Account\n2027-01-01,First Lender,-2040.00,Checking\n2027-01-01,Payment received,465.00,Home\n2027-01-03,Extra,465.00,Home\n";
+	let (mut import, offers) = book.csv_file(file, &["checking", "home"]);
+	let asks = &offers[0].asks;
+	assert_eq!(
+		asks[0].rows,
+		[1, 2].map(veritas_session::bill_offers::file_row)
+	);
+	import.choices = vec![choice(&offers[0])];
+	assert!(book.bus.perform(&import).is_err());
+	import.choices[0].toward.as_mut().unwrap().sides = answer(Some(&asks[0].rows[1]));
+	book.bus.perform(&import).unwrap();
+	assert_eq!(
+		on_the_loan(&book),
+		[
+			("2027-01-01".to_owned(), 46_500, false),
+			("2027-01-03".to_owned(), 46_500, true)
+		]
+	);
+}
+
 fn choice(offer: &veritas_session::bill_offers::BillOffer) -> veritas_session::import::Choice {
 	veritas_session::import::Choice {
 		row: offer.row,
@@ -1635,6 +1913,7 @@ fn choice(offer: &veritas_session::bill_offers::BillOffer) -> veritas_session::i
 			bill: offer.bill.clone(),
 			date: offer.date,
 			rest: StillDue,
+			sides: veritas_rules::Sides::new(),
 		}),
 		existing: None,
 	}
@@ -1666,6 +1945,7 @@ fn sending_the_one_line_back_writes_the_same_transfer() {
 		date: first.date,
 		rest: ThatsAll,
 		lines: Some(vec![loan_part("car", "principal", 40_000, None)]),
+		sides: veritas_rules::Sides::new(),
 	};
 	let row = book.send("car", &request).unwrap();
 	assert!(book.lines(&row).is_empty());

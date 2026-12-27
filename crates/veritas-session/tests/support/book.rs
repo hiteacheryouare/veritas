@@ -403,6 +403,7 @@ impl Book {
 			date: day(date),
 			rest,
 			lines: None,
+			sides: veritas_rules::Sides::new(),
 		};
 		self.send(id, &request)
 	}

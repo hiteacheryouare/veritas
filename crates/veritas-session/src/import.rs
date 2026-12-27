@@ -520,7 +520,7 @@ impl Writer {
 		n: usize,
 		toward: Option<(&TowardBill, CivilDate)>,
 		rows: &mut Vec<Row>,
-	) -> Result<(), CoreError> {
+	) -> Result<TransactionId, CoreError> {
 		let name = clean(staged.payee.as_deref());
 		let payee = match name {
 			Some(name) => {
@@ -538,12 +538,12 @@ impl Writer {
 		apply_rows(work, &planned.rows);
 		rows.extend(planned.rows);
 		let link = Row::ImportSource(ImportSourceRow {
-			transaction: planned.id,
+			transaction: planned.id.clone(),
 			value: Some(source),
 		});
 		apply_rows(work, std::slice::from_ref(&link));
 		rows.push(link);
-		Ok(())
+		Ok(planned.id)
 	}
 }
 

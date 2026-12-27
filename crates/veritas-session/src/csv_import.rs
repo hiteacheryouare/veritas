@@ -15,8 +15,7 @@ use veritas_providers::csv_import::{
 };
 use veritas_providers::{
 	DuplicateKind, ImportPlan, Loss, LossKind, PlanContent, ProviderId, Review, ReviewContext,
-	ReviewRow, RowAction, RowStatus, StagedTransactions, match_window_days, normalize_payee,
-	review,
+	ReviewRow, RowAction, RowStatus, StagedTransactions, normalize_payee, review,
 };
 use veritas_rules::RuleBook;
 
@@ -580,10 +579,20 @@ pub fn prepare(
 		_ => None,
 	};
 	let mut offers = Vec::new();
-	for (target, review) in targets.iter().zip(&reviews) {
-		if let (Some(target), Some(review)) = (target, review) {
-			offers.extend(bill_offers::offers(&work, staged, review, target, today)?);
-		}
+	let reviewed: Vec<(&AccountId, &Review)> = targets
+		.iter()
+		.zip(&reviews)
+		.filter_map(|(target, review)| target.as_ref().zip(review.as_ref()))
+		.collect();
+	let with_rows;
+	let known = if reviewed.len() > 1 {
+		with_rows = bill_offers::with_file_rows(&work, staged, &reviewed)?;
+		&with_rows
+	} else {
+		&work
+	};
+	for (target, review) in &reviewed {
+		offers.extend(bill_offers::offers(known, staged, review, target, today)?);
 	}
 	Ok(Prepared {
 		value,
@@ -940,6 +949,7 @@ impl Command for CsvImport {
 				(2, None)
 			}
 		});
+		let mut made: BTreeMap<TransactionId, TransactionId> = BTreeMap::new();
 		for (target, row, action, at) in picked {
 			let staged_row = staged
 				.transactions
@@ -961,7 +971,16 @@ impl Command for CsvImport {
 						.and_then(|text| prepared.category_of.get(text))
 						.filter(|_| !work.accounts.get(target).is_some_and(|a| a.off_budget))
 						.cloned();
-					writer.add(
+					let mut paying = toward.get(&row.index).map(|chosen| (*chosen).clone());
+					for side in paying
+						.iter_mut()
+						.flat_map(|paying| paying.sides.values_mut())
+					{
+						if let Some(id) = side.as_ref().and_then(|side| made.get(side)) {
+							*side = Some(id.clone());
+						}
+					}
+					let id = writer.add(
 						&mut work,
 						&book,
 						target,
@@ -969,9 +988,10 @@ impl Command for CsvImport {
 						staged_row,
 						source,
 						at,
-						toward.get(&row.index).map(|chosen| (*chosen, self.today)),
+						paying.as_ref().map(|chosen| (chosen, self.today)),
 						&mut rows,
 					)?;
+					made.insert(bill_offers::file_row(row.index), id);
 				}
 				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
 					writer.attach(&mut work, existing, staged_row, source, &mut rows)?;
@@ -1161,7 +1181,7 @@ impl DateIndex {
 	}
 
 	fn window(&self, day: i64) -> (usize, u128) {
-		let reach = match_window_days();
+		let reach = veritas_domain::MATCH_WINDOW_DAYS;
 		let low = self.days.partition_point(|at| *at < day - reach);
 		let high = self.days.partition_point(|at| *at <= day + reach);
 		(high - low, self.sums[high] - self.sums[low])
@@ -1371,7 +1391,7 @@ mod tests {
 		assert_eq!(partner[2], None, "-700 has two partners");
 		assert_eq!(partner[3], Some(2), "its partner doesn't pair back");
 		assert_eq!(partner[5], None, "the same account is never a partner");
-		let window = match_window_days();
+		let window = veritas_domain::MATCH_WINDOW_DAYS;
 		let far = [
 			row("x", 1, 0, -100),
 			row("y", 2, (window + 1) as usize, 100),

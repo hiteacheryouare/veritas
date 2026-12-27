@@ -7,15 +7,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::Days;
 use veritas_domain::{
 	AccountId, BillPayment, BudgetData, CivilDate, CoreError, Money, PayeeId, Row, ScheduleId,
-	SplitRole, Transaction,
+	SplitRole, Transaction, TransactionId,
 };
 use veritas_providers::{Review, RowAction, RowStatus, StagedTransactions};
 use veritas_rules::{
-	BudgetPayees, DueDate, LinkedRows, PaidLine, PayeeDirectory, Received, Rest, RuleBook,
-	paid_window_start,
+	BudgetPayees, DueDate, LinkedRows, OtherSide, PaidLine, PayeeDirectory, Receipt, Received,
+	Rest, RuleBook, Sides, paid_window_start,
 };
 
-use crate::import::{CHANGED, Choice, Writer};
+use crate::import::{CHANGED, Choice, Writer, apply_rows};
 use crate::transactions::Planned;
 
 /// How far from a bill's date Actual still matches a payment to it.
@@ -27,6 +27,8 @@ pub struct TowardBill {
 	pub bill: ScheduleId,
 	pub date: CivilDate,
 	pub rest: Rest,
+	/// Which of the loan's own transactions it is, when the offer asked.
+	pub sides: Sides,
 }
 
 /// One row the review could put toward a bill.
@@ -42,6 +44,9 @@ pub struct BillOffer {
 	pub short: Option<Money>,
 	/// The answer the review starts on when the row leaves some due.
 	pub rest: Rest,
+	/// The loans with more than one transaction the row could be. A row still
+	/// in the file is named by [`file_row`].
+	pub asks: Vec<OtherSide>,
 }
 
 struct Waiting<'a> {
@@ -111,7 +116,13 @@ fn fillable(
 	today: CivilDate,
 ) -> Result<Option<Received>, CoreError> {
 	let (bill, on) = (&due.bill, due.due.date);
-	let received = veritas_rules::put_toward(data, bill, on, amount, date, Rest::StillDue, today)?;
+	let receipt = Receipt {
+		amount,
+		date,
+		rest: Rest::StillDue,
+		sides: &Sides::new(),
+	};
+	let received = veritas_rules::put_toward(data, bill, on, receipt, today)?;
 	let payees = received.lines.iter().map(|line| line.payee.as_ref());
 	let open = payees
 		.chain([due.payee.as_ref()])
@@ -120,6 +131,56 @@ fn fillable(
 		&& !received.split_unknown
 		&& crate::loans::check_lines(data, amount, &received.lines).is_ok();
 	Ok(fills.then_some(received))
+}
+
+/// What an offer calls a row that is still in the file.
+pub fn file_row(index: usize) -> TransactionId {
+	TransactionId::new(format!("file-row-{index}"))
+}
+
+/// `data` with the money the file brings into accounts that bills pay, so an
+/// offer can ask which of it a payment is.
+pub(crate) fn with_file_rows(
+	data: &BudgetData,
+	staged: &StagedTransactions,
+	reviews: &[(&AccountId, &Review)],
+) -> Result<BudgetData, CoreError> {
+	let mut paid: BTreeSet<AccountId> = BTreeSet::new();
+	for id in data.schedules.keys() {
+		let own = veritas_rules::schedule_parts(data, id).and_then(|(payee, ..)| payee);
+		let lines = veritas_rules::bill_lines(data, id).unwrap_or_default();
+		let payees = lines.into_iter().map(|line| line.payee).chain([own]);
+		paid.extend(
+			payees.filter_map(|payee| crate::transactions::transfer_account(data, payee.as_ref())),
+		);
+	}
+	let writer = Writer {
+		mark_cleared: false,
+		now_ms: 0.0,
+	};
+	let book = RuleBook::new(data);
+	let mut work = data.clone();
+	for (account, review) in reviews
+		.iter()
+		.filter(|(account, _)| paid.contains(*account))
+	{
+		for reviewed in &review.rows {
+			let Some(row) = staged.transactions.get(reviewed.index).filter(|row| {
+				row.amount > Money::ZERO && reviewed.status.default_action() == RowAction::Add
+			}) else {
+				continue;
+			};
+			let ruled = writer.after_rules(&mut work, &book, account, row)?;
+			if let Some(ruled) = ruled.filter(|row| row.transfer.is_none()) {
+				let row = Row::Transaction(Transaction {
+					id: file_row(reviewed.index),
+					..ruled
+				});
+				apply_rows(&mut work, &[row]);
+			}
+		}
+	}
+	Ok(work)
 }
 
 /// The rows of `review` that could pay a date some bill is waiting on: one
@@ -227,6 +288,7 @@ pub(crate) fn offers(
 				left: due.left,
 				short,
 				rest: Rest::preselected(row.amount),
+				asks: received.joins.asks,
 			});
 			break;
 		}
@@ -280,7 +342,7 @@ fn far_side<'a>(
 ) -> Option<&'a Transaction> {
 	let [line] = lines else { return None };
 	let to = crate::transactions::transfer_account(data, line.payee.as_ref())
-		.filter(|_| line.part.is_none())?;
+		.filter(|_| line.loan.is_none())?;
 	let apart = |other: &Transaction| (other.date.naive() - row.date.naive()).num_days().abs();
 	data.transactions
 		.values()
@@ -294,7 +356,7 @@ fn far_side<'a>(
 				&& other.schedule.is_none()
 				&& !data.bill_payments.contains_key(&other.id)
 				&& !other.tombstone
-				&& apart(other) <= veritas_providers::match_window_days()
+				&& apart(other) <= veritas_domain::MATCH_WINDOW_DAYS
 		})
 		.min_by_key(|other| (apart(other), other.date, &other.id))
 }
@@ -336,11 +398,15 @@ pub(crate) fn put_toward(
 		data,
 		&toward.bill,
 		toward.date,
-		row.amount,
-		row.date,
-		toward.rest,
+		Receipt {
+			amount: row.amount,
+			date: row.date,
+			rest: toward.rest,
+			sides: &toward.sides,
+		},
 		today,
 	)?;
+	received.joins.check(data)?;
 	row.schedule = received.keeps_id.then(|| toward.bill.clone());
 	let mut lines = received.lines;
 	if lines.is_empty() && row.transfer.is_none() {
@@ -380,7 +446,9 @@ pub(crate) fn put_toward(
 		} else {
 			let with_payees = crate::writes::applied(data, &planned.rows);
 			let book = RuleBook::new(data);
-			let split = crate::transactions::with_paid_lines(&with_payees, &row, &lines, &book)?;
+			let mut split =
+				crate::transactions::with_paid_lines(&with_payees, &row, &lines, &book)?;
+			crate::loans::join_rows(data, &mut split.rows, &received.joins);
 			planned
 				.rows
 				.extend(crate::loans::posted_parts(&split, &lines));

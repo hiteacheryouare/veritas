@@ -19,6 +19,7 @@ mod rule;
 mod run;
 mod schedule;
 mod sentence;
+mod sides;
 mod split;
 mod trigger;
 
@@ -49,11 +50,11 @@ pub use ledger::{
 pub use lines::{BillLine, LinesProblem, bill_lines, line_actions, lines_problem, rule_lines};
 pub use linked::LinkedRows;
 pub use posting::{
-	LeftBill, LeftBy, NextDateWrite, PayPreview, PayRequest, PostRequest, Posting, Received,
-	SchedulePlan, ScheduleWrite, advance_schedules, bill_dates, bill_status, can_skip, complete,
-	counts_as_paid, first_rest, has_run_out, is_one_time, last_paid, let_rest_go, opening_amount,
-	pay, pay_preview, post_now, put_toward, restart, schedule_parts, set_date_amount, skip,
-	waits_for,
+	LeftBill, LeftBy, NextDateWrite, PayPreview, PayRequest, PostRequest, Posting, Receipt,
+	Received, SchedulePlan, ScheduleWrite, advance_schedules, bill_dates, bill_status, can_skip,
+	complete, counts_as_paid, first_rest, has_run_out, is_one_time, last_paid, let_rest_go,
+	opening_amount, pay, pay_preview, post_now, put_toward, restart, schedule_parts,
+	set_date_amount, skip, waits_for,
 };
 pub use recur::{Frequency, RecurError, Recurrence, WeekendSolveMode};
 pub use rule::{Item, ParsedRule, RuleSupport};
@@ -67,6 +68,7 @@ pub use sentence::{
 	SentenceCondition, Value, actual_loads, bill_extras, filter_condition, never_links, sentence,
 	sentences, stored_value, with_bill_extras, written,
 };
+pub use sides::{Joins, OtherSide, Sides, join_loan};
 pub use split::{
 	Coming, ComingPayments, ComingSplit, PaidLine, Wait, is_loan, month_interest, paying_lines,
 	splits_payments,
