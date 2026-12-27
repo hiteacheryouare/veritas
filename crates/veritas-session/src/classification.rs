@@ -137,6 +137,8 @@ fn affects_classification(entity: &EntityRef) -> bool {
 			| EntityRef::AccountIdentity(_)
 			| EntityRef::CategoryEmoji(_)
 			| EntityRef::ImportSource(_)
+			| EntityRef::Card(_)
+			| EntityRef::CardMove(_)
 	)
 }
 

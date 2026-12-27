@@ -987,11 +987,16 @@ enum Core {
 		}
 	}
 
-	/// Everything the core throws is an `FfiError`. A cancelled Swift task becomes `Cancelled`.
+	/// The core throws an `FfiError`, or a `CardDetailsError` for what only the
+	/// card password can go wrong with. A cancelled Swift task becomes `Cancelled`.
 	static func call<T>(_ call: () async throws -> T) async throws -> T {
 		do {
 			return try await call()
 		} catch let error as FfiError {
+			throw error
+		} catch let CardDetailsError.Budget(error) {
+			throw error
+		} catch let error as CardDetailsError {
 			throw error
 		} catch is CancellationError {
 			throw FfiError.Cancelled

@@ -156,7 +156,7 @@ The README defines columns. It does not interpret them. Allowed: "`amount`: sign
 
 ## EXP-6 Coming back from Actual: edits to Veritas-only facts (Fred, 2026-12-26)
 
-**Built**, except EXP-6.4, which comes with the Wallet. Value history is not covered here and already follows the file (valuations.md VAL-11.3 to VAL-11.6).
+**Built.** Value history is not covered here and already follows the file (valuations.md VAL-11.3 to VAL-11.6).
 
 When an Actual file comes back, Actual's own columns are what the person last saw. These rules cover the Veritas facts that an edit in Actual can contradict. They rule on the export audit (docs/export-audit.md, branch `ws/export-audit`, section 11).
 
@@ -187,7 +187,7 @@ When an Actual file comes back, Actual's own columns are what the person last sa
 
 **Card set-asides** (wallet.md GC-2)
 
-- **EXP-6.4** **A card row deleted in Actual, or moved off its card: drop its set-aside record and leave the budget as it is.** Actual already shows that budget, and moving it back would change figures on import. The summary gives the amount, both envelopes and the month, so the person can move it back with Move budget: "{amount} stays in {envelope} for {month}." Dropping the record means nothing can reverse it twice. A row changed in Actual keeps its record (GC-2.6).
+- **EXP-6.4** **A card row deleted in Actual, or moved off its card: drop its set-aside record and leave the budget as it is.** Actual already shows that budget, and moving it back would change figures on import. The summary gives the amount, both envelopes and the month, so the person can move it back with Move budget: "{amount} stays in {envelope} for {month}." A record of 0, or one whose two envelopes are one now (GC-2.6), is dropped without a line, since there is nothing to move back. Dropping the record means nothing can reverse it twice. A row changed in Actual keeps its record (GC-2.6). A recorded row that comes back split is no longer a line on the card: its record is dropped and listed the same way, and its new lines, which have no record, move nothing.
 
 **Note lines**
 

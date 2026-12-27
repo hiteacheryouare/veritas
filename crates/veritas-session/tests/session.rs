@@ -159,7 +159,7 @@ impl Backend for ReadPath {
 		zip: &Path,
 		dir: &Path,
 		today: veritas_domain::CivilDate,
-	) -> Result<Vec<veritas_session::ActualEdit>, CoreError> {
+	) -> Result<veritas_session::FromActual, CoreError> {
 		<veritas_actual::Store as Backend>::import_actual_zip(zip, dir, today)
 	}
 

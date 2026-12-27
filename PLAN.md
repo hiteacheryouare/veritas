@@ -322,6 +322,7 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
    veritas-forecast   projections, scenarios, Wrapped aggregates
    veritas-actual     Actual-schema adapter + veritas_* extension tables + invariant audit + zip import/export, migration manifest, canonical dump
    veritas-store      storage-neutral pieces (Access, new_id); the native store from D85 Phase B
+   veritas-vault      encryption for gift and transit card numbers and PINs (D94)
    veritas-domain     Money(i64 minor units), CivilDate, typed ids, kinds, errors
  ─────────────────────────────────────────────────────────────────────────────
  SQLite (bundled via rusqlite: same SQLite version on every platform)
@@ -450,7 +451,7 @@ veritas/
   rust-toolchain.toml
   Cargo.toml                     workspace
   crates/
-    veritas-domain/  veritas-store/  veritas-actual/  veritas-engine/
+    veritas-domain/  veritas-store/  veritas-vault/  veritas-actual/  veritas-engine/
     veritas-rules/   veritas-reports/  veritas-forecast/  veritas-session/  veritas-ffi/
   xtask/
   contracts/

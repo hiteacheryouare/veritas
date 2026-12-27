@@ -111,6 +111,7 @@ pub fn set_loan_terms(
 	terms: &LoanTerms,
 ) -> Result<Vec<Row>, CoreError> {
 	let found = live_account(data, account)?;
+	crate::wallet::refuse_card(data, account, crate::wallet::NO_LOAN_DETAILS)?;
 	let meta = data.account_meta.get(account).cloned().unwrap_or_default();
 	if !found.off_budget || meta.kind == Some(AccountKind::Asset) {
 		return Err(CoreError::Invalid(

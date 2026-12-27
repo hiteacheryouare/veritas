@@ -45,4 +45,5 @@ id!(
 	ProposalId,
 	ValuationId,
 	ReportCardId,
+	CardId,
 );

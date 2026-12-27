@@ -1,8 +1,7 @@
-use veritas_domain::{
-	Account, AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, GoalId,
-	Note, Row,
-};
 use veritas_domain::{AccountGroupId, PayeeId, ScheduleId, TransactionId};
+use veritas_domain::{
+	AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, GoalId, Note, Row,
+};
 use veritas_domain::{ScenarioEventId, ScenarioId};
 use veritas_rules::RuleBook;
 use veritas_session::{
@@ -23,6 +22,7 @@ use crate::closing::{self, BudgetPlace, SplitRow};
 use crate::custom_reports::{self, CustomReportSettings};
 use crate::dashboards::{self, WidgetConfig};
 use crate::rules::{self, RuleDraft, RuleSource};
+use crate::wallet::WalletCommand;
 use crate::{Month, StatementPacketText};
 use veritas_reports as reports;
 
@@ -640,6 +640,13 @@ pub enum Command {
 	CreateCustomReport {
 		settings: CustomReportSettings,
 	},
+	/// v81. Anything a person does in the Wallet. `today` is the local date.
+	/// `Session.performWithDetails` is for a form that also has a number or a
+	/// PIN, which are never part of a command.
+	Wallet {
+		command: WalletCommand,
+		today: String,
+	},
 	/// v16. The name on every statement's header and on the tax summary
 	/// (ST-3): trimmed, one line, at most 100 characters. Blank clears it, so
 	/// the budget's name shows again. A `veritas_meta` row; the `setting`
@@ -882,6 +889,9 @@ impl veritas_session::Command for Command {
 	}
 
 	fn undo_name(&self, data: &BudgetData) -> Option<veritas_session::UndoName> {
+		if let Command::Wallet { command, .. } = self {
+			return command.core().ok()?.undo_name(data);
+		}
 		if let Command::SetAssetValue { account_id, .. }
 		| Command::SetStatementValue { account_id, .. } = self
 			&& data
@@ -946,6 +956,7 @@ impl veritas_session::Command for Command {
 				| Command::PostBillNow { .. }
 				| Command::SaveCustomReport { .. }
 				| Command::CreateCustomReport { .. }
+				| Command::Wallet { .. }
 		)
 	}
 
@@ -957,6 +968,13 @@ impl veritas_session::Command for Command {
 				..
 			}
 		)
+	}
+
+	fn load_source(&self) -> Option<veritas_engine::Envelope> {
+		match self {
+			Command::Wallet { command, .. } => command.core().ok()?.load_source(),
+			_ => None,
+		}
 	}
 
 	fn clears_schedule_run(&self, data: &BudgetData, today: CivilDate) -> bool {
@@ -1010,6 +1028,7 @@ impl veritas_session::Command for Command {
 		sheet: &EnvelopeSheet,
 	) -> Result<Vec<Row>, CoreError> {
 		match self {
+			Command::Wallet { command, .. } => command.core()?.plan_with_sheet(data, sheet),
 			Command::SetBudget {
 				month,
 				category_id,
@@ -1482,7 +1501,8 @@ impl Command {
 				today: Some(today), ..
 			}
 			| Command::AddScenarioEvent { today, .. }
-			| Command::EditScenarioEvent { today, .. } => Some(today),
+			| Command::EditScenarioEvent { today, .. }
+			| Command::Wallet { today, .. } => Some(today),
 			Command::ImportTransactions { request, .. } => Some(&request.today),
 			Command::ImportCsv { request, .. } => Some(&request.today),
 			_ => None,
@@ -1527,7 +1547,9 @@ impl Command {
 				veritas_session::Command::plan(&import, data)
 			}
 			Command::MakeTransfers { pairs } => crate::csv_imports::make_transfers(data, pairs),
-			Command::RenameAccount { account_id, name } => rename_account(data, account_id, name),
+			Command::RenameAccount { account_id, name } => {
+				accounts::rename_account(data, &AccountId::new(account_id.as_str()), name)
+			}
 			Command::SetCategoryNote { category_id, text } => {
 				let id = live_category(data, category_id)?;
 				let text = text.trim();
@@ -1999,42 +2021,6 @@ pub(crate) fn live_category(data: &BudgetData, id: &str) -> Result<CategoryId, C
 			id: id.to_string(),
 		}),
 	}
-}
-
-/// Mirrors Actual's `validateAccountName`: trimmed, not blank, and not the
-/// name of another open account. Only `accounts.name` changes; transfer
-/// payees take their name from the account
-/// (desktop-client/src/components/util/accountValidation.ts:4-22,
-/// docs/actual-format.md, account rename).
-fn rename_account(data: &BudgetData, account_id: &str, name: &str) -> Result<Vec<Row>, CoreError> {
-	let id = AccountId::new(account_id);
-	let account = data
-		.accounts
-		.get(&id)
-		.filter(|account| !account.tombstone)
-		.ok_or_else(|| CoreError::NotFound {
-			entity: "account",
-			id: account_id.to_owned(),
-		})?;
-	let name = name.trim();
-	if name.is_empty() {
-		return Err(CoreError::Invalid(
-			"Enter a name for the account.".to_owned(),
-		));
-	}
-	let taken = data
-		.accounts
-		.values()
-		.any(|other| !other.tombstone && other.id != id && other.name == name);
-	if taken {
-		return Err(CoreError::Invalid(
-			"Another account already has that name. Choose a different one.".to_owned(),
-		));
-	}
-	Ok(vec![Row::Account(Account {
-		name: name.to_owned(),
-		..account.clone()
-	})])
 }
 
 /// The sheet's date when a command runs outside a session, as tests do: the

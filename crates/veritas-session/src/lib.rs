@@ -47,6 +47,7 @@ pub mod transactions;
 pub mod transfers;
 mod undo_name;
 pub mod valuations;
+pub mod wallet;
 pub mod writes;
 pub mod ynab_import;
 
@@ -62,7 +63,7 @@ pub use bus::{
 };
 pub use cancel::CancelToken;
 pub use classification::ClassificationWhenAsked;
-pub use from_actual::ActualEdit;
+pub use from_actual::{ActualEdit, FromActual};
 pub use lock::{Access, LOCK_FILE, WriterLock, acquire};
 pub use native::ActualExportChoices;
 pub use overview::{AccountGroupKind, Overview, OverviewAccount, OverviewGroup, account_groups};

@@ -44,6 +44,7 @@ mod test_support;
 mod to_budget;
 mod undo;
 mod valuations;
+mod wallet;
 mod withholding;
 mod wrapped;
 mod ynab_imports;
@@ -207,6 +208,13 @@ pub use to_budget::{
 pub use valuations::{
 	AccountValue, AssetStatementValue, AssetValue, AssetValueDelete, AssetValueNotes,
 	AssetValuePreview, AssetValueStatus, ValueBelowZero, ValueCadence, ValueSource,
+};
+pub use wallet::{
+	CardChoices, CardDetailEdit, CardDetailField, CardDetails, CardDetailsError, CardEdit,
+	CardEffect, CardEffects, CardExpiryState, CardFee, CardKind, CardLoad, CardLoadSource,
+	CardLook, CardPayee, CardPrint, CardPurchase, CardPutAway, CardReload, CardSetAside,
+	DroppedSetAside, GiftCardsEnvelope, NewCard, PaidAnotherWay, RemovedFace, SavedCardDetail,
+	WalletCard, WalletCardAccount, WalletCommand, WalletEnvelope, WalletPage,
 };
 pub use withholding::{WithholdingOffer, WithholdingRow};
 pub use wrapped::{

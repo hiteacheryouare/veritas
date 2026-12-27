@@ -7,8 +7,9 @@ use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
-	BudgetData, BudgetType, CivilDate, CoreError, NewBudget, ReadOnlyReason, Row, Setting,
-	SettingKey, Store,
+	BudgetData, BudgetType, CardField, CardId, CardMove, CardVault, CivilDate, CoreError,
+	EntityRef, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey,
+	Store,
 };
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
@@ -25,7 +26,7 @@ use crate::bus::{
 };
 use crate::cancel::CancelToken;
 use crate::classification::{ClassificationCache, ClassificationWhenAsked};
-use crate::from_actual::ActualEdit;
+use crate::from_actual::{ActualEdit, FromActual};
 use crate::fsio::{
 	io_error, reserve_partial, sweep_stale_folders, sweep_stale_partials, sync_dir, sync_folder,
 };
@@ -39,6 +40,7 @@ use crate::snapshot::{
 	take_snapshot,
 };
 use crate::undo_name::UndoName;
+use crate::wallet::{self, CardEffects, OpenKey, Origin};
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -99,13 +101,9 @@ pub trait Backend: Store + Sized {
 	fn create(dir: &Path, budget: &NewBudget, today: CivilDate) -> Result<(), CoreError>;
 	/// Builds a budget from an Actual export in `dir`, which doesn't exist
 	/// yet, the same way. The zip is only read. A copy SQLite finds damaged
-	/// is `AuditFailed`. Returns what was changed in Actual to facts only
-	/// Veritas stores, and is now applied.
-	fn import_actual_zip(
-		zip: &Path,
-		dir: &Path,
-		today: CivilDate,
-	) -> Result<Vec<ActualEdit>, CoreError>;
+	/// is `AuditFailed`.
+	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate)
+	-> Result<FromActual, CoreError>;
 	/// Replays what a killed writer left in the journal, without switching the
 	/// file's journal mode. Only called while holding the writer lock.
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError>;
@@ -127,6 +125,40 @@ pub trait Backend: Store + Sized {
 		_device: &str,
 	) -> Result<Option<DocumentHeader>, CoreError> {
 		Ok(None)
+	}
+	/// The password and encrypted numbers of the cards (WAL-5.1a), which only
+	/// a Veritas document holds.
+	fn card_vault(&self) -> Result<Option<CardVault>, CoreError> {
+		Ok(None)
+	}
+	fn card_secret(
+		&self,
+		_card: &CardId,
+		_field: CardField,
+	) -> Result<Option<SealedField>, CoreError> {
+		Ok(None)
+	}
+	fn saved_card_fields(&self) -> Result<BTreeSet<(CardId, CardField)>, CoreError> {
+		Ok(BTreeSet::new())
+	}
+	/// Refuses when the budget holds anything but `expected`.
+	fn replace_card_vault(
+		&mut self,
+		_expected: Option<&CardVault>,
+		_new: &CardVault,
+		_resealed: &[SecretChange],
+	) -> Result<(), CoreError> {
+		Err(CoreError::Internal(
+			"this budget file keeps no card numbers".to_owned(),
+		))
+	}
+	fn erase_card_vault(&mut self) -> Result<(), CoreError> {
+		Ok(())
+	}
+	/// `false` when erased bytes are still in the write-ahead log because
+	/// something was reading.
+	fn empty_log(&self) -> Result<bool, CoreError> {
+		Ok(true)
 	}
 }
 
@@ -200,7 +232,14 @@ pub struct Session<B: Backend> {
 	/// The local date the shell last read the budget as of. It decides the
 	/// months the envelope sheet covers.
 	today: CivilDate,
-	actual_edits: Vec<ActualEdit>,
+	from_actual: FromActual,
+	card_effects: CardEffects,
+	pub(crate) card_key: Option<OpenKey>,
+	/// How often the numbers have been locked, for a password check that was
+	/// running at the time.
+	pub(crate) card_locks: u64,
+	/// Erased card details may still be in the write-ahead log.
+	log_holds_erased: bool,
 }
 
 impl<B: Backend> Session<B> {
@@ -261,7 +300,11 @@ impl<B: Backend> Session<B> {
 			register: None,
 			classification: ClassificationCache::default(),
 			today,
-			actual_edits: Vec::new(),
+			from_actual: FromActual::default(),
+			card_effects: CardEffects::default(),
+			card_key: None,
+			card_locks: 0,
+			log_holds_erased: false,
 		})
 	}
 
@@ -344,13 +387,13 @@ impl<B: Backend> Session<B> {
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
 		let today = options.today();
-		let mut edits = Vec::new();
+		let mut from_actual = FromActual::default();
 		build_aside(budget_dir, "importing", cancel, |inner| {
-			edits = B::import_actual_zip(zip, inner, today)?;
+			from_actual = B::import_actual_zip(zip, inner, today)?;
 			Ok(())
 		})?;
 		let mut session = Session::open_unchecked(budget_dir, options)?;
-		session.actual_edits = edits;
+		session.from_actual = from_actual;
 		// R-REL-3: the budget as it arrived from Actual, before any edit. The
 		// open check starts after it, so the open snapshot is always newer and
 		// retention never counts it as replaced by this one.
@@ -375,7 +418,14 @@ impl<B: Backend> Session<B> {
 	/// What Actual changed in the file this session imported (EXP-6). Empty
 	/// for a budget that was only opened.
 	pub fn actual_edits(&self) -> &[ActualEdit] {
-		&self.actual_edits
+		&self.from_actual.edits
+	}
+
+	/// The set-asides the import that made this budget dropped, because their
+	/// card row was deleted, split or moved off its card in Actual. One line
+	/// each in the import summary (EXP-6.4).
+	pub fn dropped_set_asides(&self) -> &[CardMove] {
+		&self.from_actual.dropped_set_asides
 	}
 
 	pub fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
@@ -385,7 +435,6 @@ impl<B: Backend> Session<B> {
 	pub fn declined_note_lines(&self) -> Result<BTreeSet<String>, CoreError> {
 		self.bus()?.store().declined_note_lines()
 	}
-
 	pub fn dir(&self) -> &Path {
 		&self.dir
 	}
@@ -502,7 +551,10 @@ impl<B: Backend> Session<B> {
 	/// Picks up the background open check if it has finished. Returns what
 	/// subscribers were told when it turned the budget read-only.
 	pub fn poll(&mut self) -> Option<ChangeSet> {
-		self.settle_open_check(false)
+		self.lock_cards_if_idle();
+		let changed = self.settle_open_check(false);
+		self.scrub();
+		changed
 	}
 
 	/// Waits for the background open check, for callers that need its verdict.
@@ -511,13 +563,14 @@ impl<B: Backend> Session<B> {
 	}
 
 	pub fn perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<ChangeSet, CoreError> {
-		self.perform_as(command, Undo::Step(None))
+		self.perform_as(command, Undo::Step(None), Vec::new())
 	}
 
-	fn perform_as<C: Command + ?Sized>(
+	pub(crate) fn perform_as<C: Command + ?Sized>(
 		&mut self,
 		command: &C,
 		undo: Undo,
+		mut secrets: Vec<SecretChange>,
 	) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		// A read-only budget refuses before planning, so the banner's reason
@@ -534,7 +587,7 @@ impl<B: Backend> Session<B> {
 				name => Undo::Step(name),
 			},
 		};
-		let rows = if command.reads_sheet() {
+		let mut rows = if command.reads_sheet() {
 			let today = self.today;
 			let State::Open(bus) = &self.state else {
 				return Err(closed());
@@ -544,13 +597,34 @@ impl<B: Backend> Session<B> {
 		} else {
 			command.plan(self.data()?)?
 		};
+		let source = command.load_source();
+		let origin = match undo {
+			Undo::Step(_) | Undo::Continue(_) => Origin::Person {
+				source: source.as_ref(),
+			},
+			Undo::Outside => Origin::Schedule,
+		};
+		self.card_effects = CardEffects::default();
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
+		};
+		let (sheet, today) = (&mut self.sheet, self.today);
+		let card_effects = wallet::add_card_effects(
+			bus.data(),
+			move || sheet.get(bus.data(), today),
+			&mut rows,
+			origin,
+			today,
+		)?;
+		self.erase_with_their_cards(&rows, &mut secrets)?;
+		let erases = secrets.iter().any(|change| change.before.is_some());
 		let today = self.today;
 		let State::Open(bus) = &mut self.state else {
 			return Err(closed());
 		};
 		let sheet = &mut self.sheet;
 		let mut refreshed = false;
-		let performed = bus.perform_rows_then(undo, rows, |data, changed| {
+		let performed = bus.perform_with_secrets(undo, rows, secrets, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
 				return Ok(Vec::new());
 			}
@@ -567,6 +641,11 @@ impl<B: Backend> Session<B> {
 				return Err(error);
 			}
 		};
+		self.card_effects = card_effects;
+		if erases {
+			self.log_holds_erased = true;
+			self.scrub();
+		}
 		self.dirty |= !changed.is_empty();
 		if !changed.is_empty() {
 			self.register = None;
@@ -580,6 +659,73 @@ impl<B: Backend> Session<B> {
 			self.after_change(&changed);
 		}
 		Ok(changed)
+	}
+
+	/// WAL-6.2: a card that goes takes its number and PIN with it.
+	fn erase_with_their_cards(
+		&self,
+		rows: &[Row],
+		secrets: &mut Vec<SecretChange>,
+	) -> Result<(), CoreError> {
+		let gone = rows.iter().filter_map(|row| match row {
+			Row::Card(row) if row.value.is_none() => Some(&row.id),
+			_ => None,
+		});
+		for card in gone {
+			for field in CardField::ALL {
+				if secrets
+					.iter()
+					.any(|change| change.card == *card && change.field == field)
+				{
+					continue;
+				}
+				let before = self.backend()?.card_secret(card, field)?;
+				if before.is_some() {
+					secrets.push(SecretChange {
+						card: card.clone(),
+						field,
+						before,
+						after: None,
+					});
+				}
+			}
+		}
+		Ok(())
+	}
+
+	/// Clears erased details out of the write-ahead log. When something is
+	/// reading it, `poll` tries again. The erase itself has committed, so a
+	/// failure here is no reason to report it as failed.
+	pub(crate) fn scrub(&mut self) {
+		if self.log_holds_erased
+			&& self
+				.backend()
+				.is_ok_and(|store| store.empty_log().unwrap_or(false))
+		{
+			self.log_holds_erased = false;
+		}
+	}
+
+	fn scrub_after(&mut self, changed: &ChangeSet) {
+		if changed
+			.entities
+			.iter()
+			.any(|entity| matches!(entity, EntityRef::Card(_)))
+		{
+			self.log_holds_erased = true;
+			self.scrub();
+		}
+	}
+
+	pub(crate) fn erased_card_vault(&mut self) {
+		self.log_holds_erased = true;
+		self.scrub();
+	}
+
+	/// What the last command did to cards beyond its own rows, for the line
+	/// that says what moved (docs/finance/wallet.md GC-2.2, GC-7.5).
+	pub fn card_effects(&self) -> &CardEffects {
+		&self.card_effects
 	}
 
 	/// Actual's daily schedule service (`schedules/app.ts:858-881`): once a
@@ -609,7 +755,11 @@ impl<B: Backend> Session<B> {
 		let now_ms = self.now().timestamp_millis() as f64;
 		let planned = crate::bills::advance(self.data()?, today, now_ms)?;
 		let rows = planned.rows;
-		let changed = self.perform_as(&move |_: &BudgetData| Ok(rows.clone()), Undo::Outside)?;
+		let changed = self.perform_as(
+			&move |_: &BudgetData| Ok(rows.clone()),
+			Undo::Outside,
+			Vec::new(),
+		)?;
 		if let Some(crate::bills::ScheduleRun::Done(day)) = planned.schedule_run {
 			self.write_schedule_run(Some(day));
 		}
@@ -685,6 +835,7 @@ impl<B: Backend> Session<B> {
 	pub fn undo(&mut self) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		let changed = self.bus_mut()?.undo()?;
+		self.scrub_after(&changed);
 		self.after_change(&changed);
 		Ok(changed)
 	}
@@ -692,6 +843,7 @@ impl<B: Backend> Session<B> {
 	pub fn redo(&mut self) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		let changed = self.bus_mut()?.redo()?;
+		self.scrub_after(&changed);
 		self.after_change(&changed);
 		Ok(changed)
 	}
@@ -759,7 +911,12 @@ impl<B: Backend> Session<B> {
 		} else {
 			command.plan(data)
 		};
-		let after = planned.and_then(|rows| {
+		let after = planned.and_then(|mut rows| {
+			let source = command.load_source();
+			let origin = Origin::Person {
+				source: source.as_ref(),
+			};
+			wallet::add_card_effects(data, || Ok(sheet), &mut rows, origin, today)?;
 			let copy = crate::writes::applied(data, &rows);
 			let range = sheet
 				.range()
@@ -1210,7 +1367,7 @@ impl<B: Backend> Session<B> {
 		}
 	}
 
-	fn bus_mut(&mut self) -> Result<&mut CommandBus<B>, CoreError> {
+	pub(crate) fn bus_mut(&mut self) -> Result<&mut CommandBus<B>, CoreError> {
 		match &mut self.state {
 			State::Open(bus) => Ok(bus),
 			State::Closed(_) => Err(closed()),
@@ -1218,6 +1375,7 @@ impl<B: Backend> Session<B> {
 	}
 
 	fn close_bus(&mut self) -> Listeners {
+		self.lock_cards();
 		match std::mem::replace(&mut self.state, State::Closed(Listeners::default())) {
 			State::Open(bus) => (*bus).into_listeners(),
 			State::Closed(listeners) => listeners,
@@ -1245,6 +1403,13 @@ impl<B: Backend> Session<B> {
 				Err(error)
 			}
 		}
+	}
+
+	/// For a write that is no row a view can name. The shell saves the
+	/// document when it hears of one.
+	pub(crate) fn announce_write(&mut self) -> ChangeSet {
+		self.dirty = true;
+		self.announce_reload()
 	}
 
 	fn announce_reload(&self) -> ChangeSet {
@@ -1305,7 +1470,7 @@ impl<B: Backend> Session<B> {
 			})
 	}
 
-	fn now(&self) -> DateTime<Utc> {
+	pub(crate) fn now(&self) -> DateTime<Utc> {
 		(self.options.clock)()
 	}
 }

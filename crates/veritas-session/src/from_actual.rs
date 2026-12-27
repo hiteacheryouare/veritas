@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 
 use veritas_actual::ExportMarks;
 use veritas_domain::{
-	BudgetData, CategoryKind, CategoryMeta, CategoryMetaRow, CivilDate, CoreError, Filing, Goal,
-	GoalNote, GoalStatus, Money, Row, ScheduleId, ScheduleMeta, ScheduleMetaRow, TaxTag, goal_note,
+	BudgetData, CardMove, CategoryKind, CategoryMeta, CategoryMetaRow, CivilDate, CoreError,
+	Filing, Goal, GoalNote, GoalStatus, Money, Row, ScheduleId, ScheduleMeta, ScheduleMetaRow,
+	TaxTag, goal_note,
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_engine::goals as engine;
@@ -69,6 +70,16 @@ pub enum ActualEdit {
 		stays: String,
 		dropped: String,
 	},
+}
+
+/// What an import from Actual did beyond reading the file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FromActual {
+	/// What was changed in Actual to facts only Veritas stores, now applied.
+	pub edits: Vec<ActualEdit>,
+	/// The set-asides whose card row Actual deleted, split or moved off its
+	/// card (EXP-6.4).
+	pub dropped_set_asides: Vec<CardMove>,
 }
 
 /// The rows EXP-6 writes for what Actual changed, and what to say about it.

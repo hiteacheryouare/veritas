@@ -12,13 +12,13 @@ use veritas_actual::{
 	ExportOutcome, LoadReport, Loaded,
 };
 use veritas_domain::{
-	BudgetData, Change, CivilDate, CoreError, NewBudget, ReadOnlyReason, Store as _,
-	StoreTransaction as _,
+	BudgetData, CardField, CardId, CardVault, Change, CivilDate, CoreError, NewBudget,
+	ReadOnlyReason, SealedField, SecretChange, Store as _, StoreTransaction as _,
 };
 use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
 
 use crate::cancel::CancelToken;
-use crate::from_actual::{ActualEdit, apply_actual_edits};
+use crate::from_actual::{FromActual, apply_actual_edits};
 use crate::fsio::io_error;
 use crate::session::{Backend, DB_FILE, METADATA_FILE, Session, SessionOptions, build_aside};
 use crate::snapshot::{SNAPSHOTS_DIR, SnapshotReason, take_snapshot};
@@ -114,7 +114,7 @@ impl Backend for WorkingCopy {
 		zip: &Path,
 		dir: &Path,
 		today: CivilDate,
-	) -> Result<Vec<ActualEdit>, CoreError> {
+	) -> Result<FromActual, CoreError> {
 		std::fs::create_dir(dir).map_err(io_error("create", dir))?;
 		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE), today)? {
 			DocumentImport::Imported(mut imported) => {
@@ -127,7 +127,10 @@ impl Backend for WorkingCopy {
 					tx.commit()?;
 				}
 				write_metadata(&imported.working_copy, dir, None)?;
-				Ok(edits)
+				Ok(FromActual {
+					edits,
+					dropped_set_asides: imported.dropped_set_asides,
+				})
 			}
 			DocumentImport::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),
@@ -162,6 +165,39 @@ impl Backend for WorkingCopy {
 		device: &str,
 	) -> Result<Option<DocumentHeader>, CoreError> {
 		veritas_store::write_document(self, dest, device).map(Some)
+	}
+
+	fn card_vault(&self) -> Result<Option<CardVault>, CoreError> {
+		WorkingCopy::card_vault(self)
+	}
+
+	fn card_secret(
+		&self,
+		card: &CardId,
+		field: CardField,
+	) -> Result<Option<SealedField>, CoreError> {
+		WorkingCopy::card_secret(self, card, field)
+	}
+
+	fn saved_card_fields(&self) -> Result<BTreeSet<(CardId, CardField)>, CoreError> {
+		WorkingCopy::saved_card_fields(self)
+	}
+
+	fn replace_card_vault(
+		&mut self,
+		expected: Option<&CardVault>,
+		new: &CardVault,
+		resealed: &[SecretChange],
+	) -> Result<(), CoreError> {
+		WorkingCopy::replace_card_vault(self, expected, new, resealed)
+	}
+
+	fn erase_card_vault(&mut self) -> Result<(), CoreError> {
+		WorkingCopy::erase_card_vault(self)
+	}
+
+	fn empty_log(&self) -> Result<bool, CoreError> {
+		WorkingCopy::empty_log(self)
 	}
 }
 

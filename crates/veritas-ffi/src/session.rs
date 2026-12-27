@@ -554,6 +554,7 @@ impl<B: Backend> Core<B> {
 		self.call(|session| {
 			let today = crate::budget::civil_date(today)?;
 			session.set_today(today);
+			session.lock_cards_if_idle();
 			let flipped = session.poll();
 			session.snapshot_if_due()?;
 			let posted = session.run_schedules(today).unwrap_or_default();
@@ -933,6 +934,13 @@ impl Session {
 	/// turned the budget read-only.
 	pub fn maintain(&self, today: String) -> Result<Change, FfiError> {
 		self.core.maintain(&today)
+	}
+
+	/// v83. The local date (`YYYY-MM-DD`) for calls that take none, such as
+	/// `perform`. The app sets it before each one, so a budget left open past
+	/// midnight writes the new day.
+	pub fn set_today(&self, today: String) -> Result<(), FfiError> {
+		self.core.pin_today(&today)
 	}
 
 	/// Releases the budget's connection and lock now. Later calls fail.
@@ -1571,12 +1579,7 @@ pub(crate) mod tests {
 			.unwrap();
 		assert!(findings.is_empty(), "{findings:?}");
 
-		// The session dates starting balances by its clock; Actual must agree
-		// on what today is.
-		let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
-			.format("%Y-%m-%d")
-			.to_string();
-		let Some(actual) = actual_reads(&zip, &today) else {
+		let Some(actual) = actual_reads(&zip, TODAY) else {
 			return;
 		};
 		let computed = &actual["computed"]["accounts"];
@@ -1589,6 +1592,69 @@ pub(crate) mod tests {
 			);
 		}
 		assert_eq!(computed.as_object().unwrap().len(), balances.len());
+	}
+
+	#[test]
+	fn a_budget_left_open_past_midnight_writes_the_new_day() {
+		let scratch = Scratch::new("past-midnight");
+		let made = Core::<crate::session::NativeStore>::create_budget(
+			"Household",
+			&scratch.budget(),
+			&crate::NumberFormat {
+				currency: Some("USD".to_owned()),
+				style: crate::NumberStyle::CommaDot,
+				hide_decimals: false,
+				symbol_first: None,
+				symbol_space: None,
+			},
+			&crate::NewBudgetOptions {
+				accounts: vec![crate::NewAccount {
+					name: "Everyday".to_owned(),
+					kind: crate::NewAccountKind::Checking,
+					starting_balance: 100_000,
+					loan: None,
+				}],
+				retirement_401k: false,
+				hsa: false,
+			},
+			"2026-12-31",
+			&CancelToken::default(),
+		)
+		.unwrap();
+		let session = Session::wrap(made);
+		let account = session.accounts().unwrap().accounts[0].id.clone();
+		let adjust = |statement_balance| {
+			let before = dates(&session);
+			session
+				.perform(Command::AddReconcileAdjustment {
+					account_id: account.clone(),
+					statement_balance,
+				})
+				.unwrap();
+			let mut after = dates(&session);
+			for date in before {
+				after.remove(after.iter().position(|kept| *kept == date).unwrap());
+			}
+			after
+		};
+		assert_eq!(dates(&session), ["2026-12-31"]);
+		assert_eq!(adjust(100_500), ["2026-12-31"]);
+		session.set_today("2027-01-01".to_owned()).unwrap();
+		assert_eq!(adjust(100_900), ["2027-01-01"]);
+	}
+
+	fn dates(session: &Session) -> Vec<String> {
+		session
+			.core
+			.call(|session| {
+				Ok(session
+					.data()?
+					.transactions
+					.values()
+					.map(|row| row.date.to_string())
+					.collect())
+			})
+			.unwrap()
 	}
 
 	fn entries(dir: &Path) -> Vec<String> {

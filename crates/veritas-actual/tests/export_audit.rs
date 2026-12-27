@@ -594,6 +594,76 @@ fn planning_rows(at: &Picks) -> Vec<Row> {
 	]
 }
 
+/// A 1 x 1 JPEG with nothing in it to clean.
+fn jpeg() -> Vec<u8> {
+	vec![
+		0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
+		0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00, 0x00, 0xFF, 0xD9,
+	]
+}
+
+/// A gift card on `gift`, a debit card, and a counted transit card that was
+/// put away. No gift or transit card has a picture, which never comes back.
+fn card_rows(at: &Picks, gift: &AccountId, load: &TransactionId) -> Vec<Row> {
+	let card = |id: &str, kind, account: Option<&AccountId>, order| Card {
+		id: CardId::new(id),
+		kind,
+		account: account.cloned(),
+		name: None,
+		design: "coffee".to_owned(),
+		colorway: 2,
+		picture: None,
+		expiry: Some(CardExpiry::Month(month("2028-06"))),
+		sort_order: order,
+		envelope: None,
+		follows_purchases: true,
+		last_four: None,
+		name_on_card: None,
+		put_away_on: None,
+	};
+	let cards = [
+		Card {
+			envelope: Some(at.categories[0].clone()),
+			follows_purchases: false,
+			..card("audit-gift", CardKind::Gift, Some(gift), 1.0)
+		},
+		Card {
+			name: Some("Everyday".to_owned()),
+			picture: Some(jpeg()),
+			last_four: Some("4242".to_owned()),
+			name_on_card: Some("J Example".to_owned()),
+			..card("audit-debit", CardKind::Debit, Some(gift), 2.0)
+		},
+		Card {
+			name: Some("Bay card".to_owned()),
+			put_away_on: Some(day(2027, 5, 2)),
+			..card("audit-transit", CardKind::Transit, None, 3.0)
+		},
+	];
+	let mut rows: Vec<Row> = cards
+		.map(|card| {
+			Row::Card(CardRow {
+				id: card.id.clone(),
+				value: Some(card),
+			})
+		})
+		.into();
+	rows.push(Row::CardMove(CardMoveRow {
+		transaction: load.clone(),
+		value: Some(CardMove {
+			transaction: load.clone(),
+			account: gift.clone(),
+			other_account: Some(at.accounts[0].clone()),
+			envelope: at.categories[0].clone(),
+			other: Some(at.categories[1].clone()),
+			month: month("2026-12"),
+			amount: Money::from_minor(4_800),
+			owed: Money::from_minor(200),
+		}),
+	}));
+	rows
+}
+
 fn inbox_and_setting_rows() -> Vec<Row> {
 	let proposal = AiProposal {
 		id: ProposalId::new("audit-proposal"),
@@ -651,8 +721,24 @@ fn everything(scratch: &Scratch) -> (WorkingCopy, BudgetData) {
 		})
 		.unwrap();
 	commit(&mut copy, &mut data, rows);
+	let account = NewAccount {
+		name: "Audit gift card".to_owned(),
+		kind: NewAccountKind::Checking,
+		starting_balance: Money::from_minor(5_000),
+		loan: None,
+	};
+	let rows = plan_new_account(&data, &account, day(2026, 12, 31), 1_700_000_000_000.0).unwrap();
+	let load = rows
+		.iter()
+		.find_map(|row| match row {
+			Row::Transaction(row) => Some(row.clone()),
+			_ => None,
+		})
+		.unwrap();
 	let at = picks(&data, asset);
+	commit(&mut copy, &mut data, rows);
 	for rows in [
+		card_rows(&at, &load.account, &load.id),
 		budget_rows(&at),
 		activity_rows(&at),
 		planning_rows(&at),
@@ -726,6 +812,8 @@ fn assert_same_veritas_rows(before: &BudgetData, after: &BudgetData) {
 		report_cards,
 		statement_packets,
 		pins,
+		cards,
+		card_moves,
 		migration_applied,
 		account_identities,
 		category_emoji,

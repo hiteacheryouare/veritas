@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	BudgetData, Money, SplitRole, Transaction, TransactionId, ValuationSource, applies_to,
-	tax_bucket_name,
+	AccountId, BudgetData, Money, SplitRole, Transaction, TransactionId, ValuationSource,
+	applies_to, tax_bucket_name,
 };
 
 use crate::load::Loaded;
@@ -55,6 +55,9 @@ pub enum Check {
 	ValueUpdateRecovered,
 	/// VAL-11.5: a row with the value-update note that is no valuation's row.
 	UnrecognizedValueUpdate,
+	/// WAL-8: a card whose account came back off budget, deleted or missing is
+	/// kept and not applied. `related` names the account.
+	CardNotApplied,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -161,10 +164,24 @@ pub fn audit(loaded: &Loaded) -> AuditReport {
 		&mut findings,
 	);
 	valuations(data, loaded.report.valuation_table, &mut findings);
+	cards(data, &mut findings);
 	let mut violations = findings.0;
 	violations.sort();
 	violations.dedup();
 	AuditReport { violations }
+}
+
+fn cards(data: &BudgetData, findings: &mut Findings) {
+	for card in data.cards.values() {
+		if !data.card_applies(card) {
+			findings.push(
+				Check::CardNotApplied,
+				"cards",
+				card.id.as_str(),
+				card.account.as_ref().map(AccountId::as_str),
+			);
+		}
+	}
 }
 
 fn valuations(data: &BudgetData, side_table: bool, findings: &mut Findings) {

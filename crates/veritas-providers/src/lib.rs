@@ -127,6 +127,9 @@ pub struct ExportOptions {
 	/// that say what's left out. The caller works it out, because the default
 	/// filing isn't stored.
 	pub filings: BTreeSet<Filing>,
+	/// Revert Upgrade is offered for at least one item, for the line in a JSON
+	/// export that says what goes along.
+	pub can_revert: bool,
 }
 
 impl Default for ExportOptions {
@@ -135,6 +138,7 @@ impl Default for ExportOptions {
 			include_actual_origin: true,
 			actual_origin: None,
 			filings: BTreeSet::new(),
+			can_revert: false,
 		}
 	}
 }

@@ -3,6 +3,7 @@
 mod archive;
 mod audit;
 mod canonical;
+mod cards;
 mod carry;
 mod cells;
 mod connection;

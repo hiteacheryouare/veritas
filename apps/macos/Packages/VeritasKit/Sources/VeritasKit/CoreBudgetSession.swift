@@ -432,10 +432,31 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		if let scratch { try? FileManager.default.removeItem(at: scratch) }
 	}
 
+	func setCardPassword(_ password: CardPassword) async throws -> Change {
+		let session = session
+		return try await gatedCancellable { try await session.setCardPassword(password: password.text, cancel: $0) }
+	}
+
+	func unlockCards(_ password: CardPassword) async throws {
+		let session = session
+		try await gatedCancellable { try await session.unlockCards(password: password.text, cancel: $0) }
+	}
+
+	func changeCardPassword(from old: CardPassword, to new: CardPassword) async throws -> Change {
+		let session = session
+		return try await gatedCancellable {
+			try await session.changeCardPassword(old: old.text, new: new.text, cancel: $0)
+		}
+	}
+
 	private func gated<T: Sendable>(_ call: @escaping @Sendable () throws -> T) async throws -> T {
 		try gate.enter()
 		defer { gate.leave() }
-		return try await Core.run(call)
+		let (session, today) = (session, WorkspaceModel.today())
+		return try await Core.run {
+			try session.setToday(today: today)
+			return try call()
+		}
 	}
 
 	/// Long reads that closing the window cancels rather than waits for.

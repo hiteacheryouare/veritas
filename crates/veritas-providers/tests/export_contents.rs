@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use veritas_domain::*;
 use veritas_providers::{
-	CsvExport, ExportOptions, ExportProvider, ExportScope, LossKind, NoteLines, OfxExport,
-	OutsideTheBudget, UtcInstant, YnabCsvExport, actual_export_review, note_lines,
+	CsvExport, ExportOptions, ExportProvider, ExportScope, JsonExport, LossKind, NoteLines,
+	OfxExport, OutsideTheBudget, UtcInstant, YnabCsvExport, actual_export_review, note_lines,
 };
 
 fn budget() -> BudgetData {
@@ -169,9 +169,26 @@ fn reviewed(data: &BudgetData, outside: OutsideTheBudget) -> Vec<String> {
 		.collect()
 }
 
+/// Every line of a JSON export but the first, which it always has.
+fn json(data: &BudgetData, can_revert: bool) -> Vec<String> {
+	let options = ExportOptions {
+		can_revert,
+		..Default::default()
+	};
+	let losses = JsonExport
+		.export(data, &ExportScope::default(), &options)
+		.unwrap()
+		.losses;
+	assert_eq!(losses[0].kind, LossKind::ActualOnlyData);
+	losses[1..]
+		.iter()
+		.map(|loss| loss.message.clone())
+		.collect()
+}
+
 type Fill = fn(&mut BudgetData);
 
-const LEFT_OUT: [(&str, Fill); 18] = [
+const LEFT_OUT: [(&str, Fill); 19] = [
 	("rules", |d| {
 		d.rules.insert(RuleId::new("r"), rule("r", false));
 	}),
@@ -287,7 +304,109 @@ const LEFT_OUT: [(&str, Fill); 18] = [
 	("what you pinned", |d| {
 		d.pins.insert("goal:trip".to_owned(), 0);
 	}),
+	("cards in your wallet", |d| {
+		add_card(d, "face", CardKind::Credit, |_| {});
+	}),
 ];
+
+fn add_card(data: &mut BudgetData, id: &str, kind: CardKind, change: fn(&mut Card)) {
+	let mut card = Card {
+		id: CardId::new(id),
+		kind,
+		account: Some(AccountId::new("checking")),
+		name: None,
+		design: "coffee".to_owned(),
+		colorway: 0,
+		picture: None,
+		expiry: None,
+		sort_order: 0.0,
+		envelope: None,
+		follows_purchases: true,
+		last_four: None,
+		name_on_card: None,
+		put_away_on: None,
+	};
+	change(&mut card);
+	data.cards.insert(card.id.clone(), card);
+}
+
+const NOT_ON_CARDS_IN_JSON: &str =
+	"Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted.";
+const NOT_ON_CARDS: &str = "Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted, so after you import it into Veritas, add back any you'd saved.";
+
+#[test]
+fn every_export_says_what_it_leaves_off_gift_and_transit_cards() {
+	for kind in [CardKind::Gift, CardKind::Transit] {
+		let data = with(|d| add_card(d, "card", kind, |card| card.picture = Some(vec![1])));
+		assert_eq!(
+			review(&data),
+			[
+				"Actual won't show cards in your Wallet. All of it stays in the file and comes back when you import it into Veritas.",
+				NOT_ON_CARDS,
+			]
+		);
+		assert_eq!(json(&data, false), [NOT_ON_CARDS_IN_JSON]);
+		assert_eq!(
+			csv(&data),
+			"A CSV export leaves out cards in your Wallet. An Actual export doesn't. Neither export includes gift and transit card numbers, PINs or pictures."
+		);
+		for line in everywhere(&data) {
+			assert!(line.unwrap().ends_with("PINs or pictures."));
+		}
+	}
+
+	let deleted = with(|d| {
+		add_card(d, "card", CardKind::Gift, |_| {});
+		d.accounts
+			.get_mut(&AccountId::new("checking"))
+			.unwrap()
+			.tombstone = true;
+	});
+	assert_eq!(review(&deleted), [""; 0]);
+	assert_eq!(json(&deleted, false), [""; 0]);
+}
+
+#[test]
+fn what_is_printed_on_a_credit_or_debit_card_goes_along() {
+	let digits = |card: &mut Card| card.last_four = Some("4242".to_owned());
+	let name = |card: &mut Card| card.name_on_card = Some("J Example".to_owned());
+	let picture = |card: &mut Card| card.picture = Some(vec![1]);
+	let line = |changes: &[fn(&mut Card)]| {
+		let data = with(|d| {
+			for (n, change) in changes.iter().enumerate() {
+				add_card(d, &format!("face-{n}"), CardKind::Debit, *change);
+			}
+		});
+		let [_, along] = review(&data).try_into().unwrap();
+		let [in_json] = json(&data, false).try_into().unwrap();
+		(along, in_json)
+	};
+	for (changes, words) in [
+		(
+			&[digits as fn(&mut Card)][..],
+			"gets the last four digits of your cards.",
+		),
+		(&[name], "gets the names printed on your cards."),
+		(
+			&[digits, name],
+			"gets the last four digits and names on your cards.",
+		),
+		(
+			&[picture, digits],
+			"gets 1 picture you uploaded and the last four digits of your cards.",
+		),
+	] {
+		let (along, in_json) = line(changes);
+		for line in [&along, &in_json] {
+			assert!(line.contains(words), "{line}");
+			assert!(!line.contains("4242") && !line.contains("Example"));
+		}
+		assert_eq!(
+			in_json,
+			format!("Anyone you give this file to also {words}")
+		);
+	}
+}
 
 fn filed(data: &mut BudgetData, id: &str, place: Filing) {
 	let id = ScheduleId::new(id);
@@ -671,6 +790,11 @@ fn revert_upgrade_is_named_only_when_it_is_offered() {
 	};
 	let [line] = reviewed(&upgraded, offered).try_into().unwrap();
 	assert!(line.contains("Revert Upgrade"), "{line}");
+	assert_eq!(json(&upgraded, false), [""; 0]);
+	assert_eq!(
+		json(&upgraded, true),
+		["Anyone you give this file to also gets the earlier versions kept for Revert Upgrade."]
+	);
 }
 
 #[test]
@@ -769,6 +893,14 @@ fn full() -> BudgetData {
 		);
 		d.ai_proposals.insert(ProposalId::new("q"), proposal("q"));
 		add_report_card(d, false);
+		add_card(d, "face", CardKind::Credit, |card| {
+			card.last_four = Some("4242".to_owned());
+			card.name_on_card = Some("J Example".to_owned());
+			card.picture = Some(vec![1]);
+		});
+		add_card(d, "gift", CardKind::Gift, |card| {
+			card.picture = Some(vec![1])
+		});
 		d.settings
 			.insert(SettingKey::EntityName, "The Example Household".to_owned());
 		d.settings
@@ -841,11 +973,11 @@ fn a_full_list_reads_as_sentences() {
 	let [csv, ynab, ofx] = everywhere(&full());
 	assert_eq!(
 		csv.unwrap(),
-		"A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't."
+		"A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, suggestions from your AI app, and cards in your Wallet. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't. Neither export includes gift and transit card numbers, PINs or pictures."
 	);
 	assert_eq!(
 		ynab.unwrap(),
-		"A YNAB export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, and suggestions from your AI app. It also leaves out which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't."
+		"A YNAB export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, statement packets, suggestions from your AI app, and cards in your Wallet. It also leaves out which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, what you pinned to the sidebar, and notes on envelopes, accounts and months. An Actual export doesn't. Neither export includes gift and transit card numbers, PINs or pictures."
 	);
 	assert!(ofx.unwrap().starts_with("An OFX export leaves out rules,"));
 	assert_eq!(
@@ -859,12 +991,20 @@ fn a_full_list_reads_as_sentences() {
 			}
 		),
 		[
-			"Actual won't show goal targets, dates, icons and colors, which tags count toward a tax bucket, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Actual won't show goal targets, dates, icons and colors, which tags count toward a tax bucket, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			NOT_ON_CARDS,
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
 			"We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.",
-			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your statement packets, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
+			"Anyone you give this file to also gets 2 suggestions from your AI app, 2 pictures you uploaded, your statement packets, the last four digits and names on your cards, your saved CSV mappings, and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
+		]
+	);
+	assert_eq!(
+		json(&full(), true),
+		[
+			NOT_ON_CARDS_IN_JSON,
+			"Anyone you give this file to also gets 2 suggestions from your AI app, 2 pictures you uploaded, your statement packets, the last four digits and names on your cards, your saved CSV mappings, and the earlier versions kept for Revert Upgrade.",
 		]
 	);
 }
@@ -948,7 +1088,7 @@ fn statement_pages_are_said_to_stay_only_when_there_are_some() {
 }
 
 /// One table filled at a time, by its `veritas_*` name.
-const ACTUAL_TABLES: [(&str, Fill); 20] = [
+const ACTUAL_TABLES: [(&str, Fill); 22] = [
 	("veritas_account_identity", |d| {
 		d.account_identities.insert(
 			AccountId::new("checking"),
@@ -988,6 +1128,22 @@ const ACTUAL_TABLES: [(&str, Fill); 20] = [
 				previous_value: None,
 				release: 0,
 				created_at: 1,
+			},
+		);
+	}),
+	("veritas_card", LEFT_OUT[18].1),
+	("veritas_card_move", |d| {
+		d.card_moves.insert(
+			TransactionId::new("t"),
+			CardMove {
+				transaction: TransactionId::new("t"),
+				account: AccountId::new("checking"),
+				other_account: None,
+				envelope: CategoryId::new("c"),
+				other: None,
+				month: YearMonth::parse("2026-10").unwrap(),
+				amount: Money::from_minor(100),
+				owed: Money::ZERO,
 			},
 		);
 	}),
