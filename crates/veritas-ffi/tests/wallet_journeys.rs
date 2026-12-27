@@ -599,9 +599,9 @@ fn credit_and_debit_cards_are_ordered_restyled_and_removed() {
 	let home = Household::new();
 	let (checking, blue) = (home.account("Checking"), home.account("Blue card"));
 	let choices = home.session.card_choices().unwrap();
-	assert_eq!(choices.can_have_credit, [blue.clone()]);
-	assert_eq!(choices.can_have_debit, [checking.clone()]);
-	assert_eq!(choices.can_become_card, [checking.clone()]);
+	assert_eq!(choices.can_have_credit, std::slice::from_ref(&blue));
+	assert_eq!(choices.can_have_debit, std::slice::from_ref(&checking));
+	assert_eq!(choices.can_become_card, std::slice::from_ref(&checking));
 	let face = |id: &str, kind, account_id: &str| WalletCommand::AddCard {
 		card_id: id.to_owned(),
 		look: look(),

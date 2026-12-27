@@ -548,6 +548,92 @@ fn as_schema_6(db: &Path) {
 	.unwrap();
 }
 
+/// Takes the `missing` ones of versions 8, 9 and 10 back out of a file, as a
+/// build of a branch that didn't have them yet wrote it.
+fn without_versions(db: &Path, missing: &[i64]) {
+	let conn = rusqlite::Connection::open(db).unwrap();
+	for version in missing {
+		let undone = match version {
+			8 => "ALTER TABLE bills DROP COLUMN image; ALTER TABLE bills DROP COLUMN filed_as;",
+			9 => "DROP TABLE report_cards;",
+			10 => {
+				"DROP TABLE card_vault; DROP TABLE card_secrets; DROP TABLE card_moves; DROP TABLE cards;"
+			}
+			other => panic!("no way back from {other}"),
+		};
+		conn.execute_batch(undone).unwrap();
+		conn.execute(
+			"DELETE FROM schema_migrations WHERE version = ?1",
+			[version],
+		)
+		.unwrap();
+	}
+}
+
+#[test]
+fn a_budget_missing_any_of_the_newest_versions_opens_with_all_of_them() {
+	let root = TempDir::new("native-any-order");
+	let before = {
+		let session = imported(&root, "budget");
+		session
+			.write_document(&root.path().join("whole.veritas"), "Mac")
+			.unwrap();
+		session.data().unwrap().clone()
+	};
+	let has_all = |session: &NativeSession, label: &str| {
+		assert_eq!(session.read_only(), None, "{label}");
+		assert!(*session.data().unwrap() == before, "{label}: same budget");
+		let conn = rusqlite::Connection::open(session.dir().join("db.sqlite")).unwrap();
+		let applied: String = conn
+			.query_row(
+				"SELECT group_concat(version, ' ') FROM (SELECT version FROM schema_migrations ORDER BY version)",
+				[],
+				|row| row.get(0),
+			)
+			.unwrap();
+		assert_eq!(applied, "1 2 3 4 5 6 7 8 9 10", "{label}");
+	};
+	let open_without = |choice: usize| {
+		let missing: Vec<i64> = [8, 9, 10]
+			.into_iter()
+			.enumerate()
+			.filter_map(|(at, version)| (choice >> at & 1 == 1).then_some(version))
+			.collect();
+
+		let dir = root.path().join(format!("folder-{choice}"));
+		std::fs::create_dir(&dir).unwrap();
+		for file in [veritas_session::DB_FILE, veritas_session::METADATA_FILE] {
+			std::fs::copy(root.path().join("budget").join(file), dir.join(file)).unwrap();
+		}
+		let db = dir.join(veritas_session::DB_FILE);
+		without_versions(&db, &missing);
+		assert_eq!(
+			WorkingCopy::needs_migration(&db).unwrap(),
+			!missing.is_empty()
+		);
+		let session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+		has_all(&session, &format!("a folder without {missing:?}"));
+
+		let document = root.path().join(format!("{choice}.veritas"));
+		std::fs::copy(root.path().join("whole.veritas"), &document).unwrap();
+		without_versions(&document, &missing);
+		let session = NativeSession::load_document_until(
+			&document,
+			&root.path().join(format!("loaded-{choice}")),
+			"Household",
+			SessionOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
+		has_all(&session, &format!("a document without {missing:?}"));
+	};
+	std::thread::scope(|threads| {
+		for choice in 0..8 {
+			threads.spawn(move || open_without(choice));
+		}
+	});
+}
+
 #[test]
 fn an_older_working_copy_is_snapshotted_before_its_schema_moves_forward() {
 	// D85 Phase C: the restore list holds the budget as the earlier Veritas left it.
