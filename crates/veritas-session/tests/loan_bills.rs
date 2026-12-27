@@ -1561,7 +1561,7 @@ fn a_payment_in_a_file_with_its_loans_own_rows_takes_interest_after_them() {
 		let (mut import, offers) = book.csv_file(&file, &accounts);
 		assert_eq!(offers.len(), 1);
 		import.choices = vec![choice(&offers[0])];
-		book.bus.perform(&import).unwrap();
+		book.import(&import).unwrap();
 		let paid = paid_row(&book, -104_000);
 		assert_eq!(book.lines(&paid), split(8_750, 45_000, 50_250));
 	}
@@ -1764,7 +1764,7 @@ fn one_file_with_both_sides_of_a_loan_payment_pays_it_once() {
 		let (mut import, offers) = book.csv_file(&file, &accounts);
 		assert_eq!((offers.len(), offers[0].asks.len()), (1, 0));
 		import.choices = vec![choice(&offers[0])];
-		book.bus.perform(&import).unwrap();
+		book.import(&import).unwrap();
 		let paid = paid_row(&book, -204_000);
 		assert_eq!(book.lines(&paid), split(112_500, 45_000, 46_500));
 		assert_eq!(owed(&book, "home"), OWED - 46_500);
@@ -1898,9 +1898,9 @@ fn a_file_with_two_rows_that_could_be_the_payment_asks_which() {
 		[1, 2].map(veritas_session::bill_offers::file_row)
 	);
 	import.choices = vec![choice(&offers[0])];
-	assert!(book.bus.perform(&import).is_err());
+	assert!(book.import(&import).is_err());
 	import.choices[0].toward.as_mut().unwrap().sides = answer(Some(&asks[0].rows[1]));
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(
 		on_the_loan(&book),
 		[

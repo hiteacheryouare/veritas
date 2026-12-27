@@ -386,14 +386,13 @@ fn an_own_amount_goes_with_its_date() {
 fn a_linked_row_with_no_record_never_pays_a_rest() {
 	let mut book = cleaner();
 	book.pay("cleaner", -5_000, "2026-12-24", StillDue);
-	book.act(|data, _, _| {
+	book.found(|data| {
 		let mut row = data.transactions.values().next().unwrap().clone();
 		row.id = veritas_domain::TransactionId::new("bank");
 		row.amount = cents(-8_000);
 		row.schedule = Some(ScheduleId::new("cleaner"));
-		Ok(vec![veritas_domain::Row::Transaction(row)])
-	})
-	.unwrap();
+		vec![veritas_domain::Row::Transaction(row)]
+	});
 	assert_eq!(
 		book.waiting("cleaner", "2026-12-31"),
 		dates(&[("2026-12-03", 3_000), ("2026-12-31", 8_000)])
@@ -531,7 +530,7 @@ fn a_bank_row_equal_to_a_rest_is_offered_and_waits_for_the_person() {
 		(day("2027-01-01"), cents(60_000), None)
 	);
 
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(
 		book.left("rent", "2027-01-31"),
 		60_000,
@@ -540,7 +539,7 @@ fn a_bank_row_equal_to_a_rest_is_offered_and_waits_for_the_person() {
 	book.undo();
 
 	import.choices = vec![toward(&offers[0], StillDue)];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(book.left("rent", "2027-01-31"), 0);
 	assert_eq!(book.paid_in("2027-01"), 150_000);
 	assert_eq!(book.next("rent"), "2027-02-01");
@@ -562,7 +561,7 @@ fn a_smaller_bank_row_with_the_bills_payee_is_offered_as_part_of_it() {
 	assert_eq!(offers[0].rest, StillDue);
 
 	import.choices = vec![toward(&offers[0], offers[0].rest)];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(
 		book.waiting("rent", "2027-01-31"),
 		dates(&[("2027-01-01", 110_000)])
@@ -586,7 +585,7 @@ fn part_of_a_paycheck_in_a_bank_file_starts_on_thats_all() {
 	let offers = book.offers(&import);
 	assert_eq!(offers[0].rest, ThatsAll);
 	import.choices = vec![toward(&offers[0], ThatsAll)];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(book.left("pay", "2027-01-31"), 0);
 }
 
@@ -595,7 +594,7 @@ fn a_bank_row_the_bills_rule_links_is_not_offered() {
 	let mut book = rent();
 	let import = book.bank_file(&[("2027-01-02", -150_000, "Payee")]);
 	assert_eq!(book.offers(&import), []);
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(book.left("rent", "2027-01-31"), 0);
 }
 
@@ -608,7 +607,7 @@ fn a_bank_row_can_only_go_toward_a_date_the_review_offered() {
 		..book.offers(&import).remove(0)
 	};
 	import.choices = vec![toward(&offer, StillDue)];
-	assert!(book.bus.perform(&import).is_err());
+	assert!(book.import(&import).is_err());
 }
 
 #[test]
@@ -648,7 +647,7 @@ fn a_date_missed_before_a_bills_last_one_stays_due_when_the_last_is_paid() {
 	let offers = book.offers(&import);
 	assert_eq!(offers[0].date, day("2026-12-10"));
 	import.choices = vec![toward(&offers[0], StillDue)];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert!(book.completed("cleaner"));
 	assert_eq!(
 		book.waiting("cleaner", "2026-12-31"),
@@ -683,9 +682,9 @@ fn a_date_given_an_amount_on_a_bill_without_one_takes_money_out() {
 }
 
 fn made_in_actual(book: &mut Book, bill: &str, date: &str, amount: i64, next: &str) {
-	book.act(|data, _, _| {
+	book.found(|data| {
 		let schedule = data.schedules[&ScheduleId::new(bill)].clone();
-		Ok(vec![
+		vec![
 			veritas_domain::Row::Transaction(veritas_domain::Transaction {
 				id: veritas_domain::TransactionId::new(format!("actual-{date}")),
 				account: veritas_domain::AccountId::new("checking"),
@@ -709,9 +708,8 @@ fn made_in_actual(book: &mut Book, bill: &str, date: &str, amount: i64, next: &s
 				next_date: Some(day(next)),
 				..schedule
 			}),
-		])
-	})
-	.unwrap();
+		]
+	});
 }
 
 #[test]
@@ -835,11 +833,11 @@ fn two_bank_rows_never_pay_the_same_rest() {
 	let offers = book.offers(&import);
 	assert_eq!(offers.len(), 2);
 	import.choices = offers.iter().map(|offer| toward(offer, StillDue)).collect();
-	let refused = book.bus.perform(&import).unwrap_err();
+	let refused = book.import(&import).unwrap_err();
 	assert!(refused.to_string().contains("changed"), "{refused}");
 	assert_eq!(book.left("rent", "2027-01-31"), 60_000);
 	import.choices.truncate(1);
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(book.left("rent", "2027-01-31"), 0);
 }
 
@@ -854,10 +852,10 @@ fn part_of_one_month_and_all_of_the_next_import_in_any_order() {
 		let offers = book.offers(&import);
 		assert_eq!(offers.len(), 1);
 		import.choices = vec![toward(&offers[0], StillDue)];
-		book.bus.perform(&import).unwrap();
+		book.import(&import).unwrap();
 		assert_eq!(
 			book.waiting("rent", "2027-02-01"),
-			dates(&[("2027-01-01", 110_000)])
+			dates(&[("2027-02-01", 110_000)])
 		);
 		book.undo();
 
@@ -868,7 +866,7 @@ fn part_of_one_month_and_all_of_the_next_import_in_any_order() {
 		import_csv(&mut book, &file, &["checking"]);
 		assert_eq!(
 			book.waiting("rent", "2027-02-01"),
-			dates(&[("2027-01-01", 110_000)])
+			dates(&[("2027-02-01", 110_000)])
 		);
 	}
 }
@@ -1030,7 +1028,7 @@ fn two_bank_rows_close_one_date_short_together() {
 			.map(|(offer, rest)| toward(offer, rest))
 			.collect();
 		assert_eq!(import.choices.len(), 2);
-		book.bus.perform(&import).unwrap();
+		book.import(&import).unwrap();
 		assert_eq!(book.waiting("rent", "2027-01-31"), []);
 		assert_eq!(book.paid_in("2027-01"), 90_000);
 		assert_eq!(
@@ -1083,7 +1081,7 @@ fn savings_own_file_and_checkings_make_one_move() {
 	let mut import = book.bank_file(&[("2027-01-06", -20_000, "XFER TO SAV")]);
 	let offers = book.offers(&import);
 	import.choices = vec![toward(&offers[0], StillDue)];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(
 		saved(&book).iter().sum::<i64>(),
 		50_000,
@@ -1105,7 +1103,7 @@ fn import_csv(book: &mut Book, file: &str, accounts: &[&str]) {
 	let (mut import, offers) = book.csv_file(file, accounts);
 	assert_eq!(offers.len(), 1);
 	import.choices = vec![toward(&offers[0], StillDue)];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 }
 
 #[test]
@@ -1145,7 +1143,7 @@ fn a_bank_row_for_the_last_line_of_a_bill_keeps_its_own_payee() {
 	let mut import = book.bank_file(&[("2027-01-05", -1_800, "CLUB AT THE BANK")]);
 	let offers = book.offers(&import);
 	import.choices = vec![toward(&offers[0], StillDue)];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	let data = book.data();
 	let mut rows = data.transactions.values();
 	let row = rows.find(|row| row.amount == cents(-1_800)).unwrap();
@@ -1167,7 +1165,7 @@ fn a_deposit_that_paid_something_else_is_not_the_other_side() {
 	let mut import = book.bank_file(&[("2027-01-05", -20_000, "XFER TO SAV")]);
 	let offers = book.offers(&import);
 	import.choices = vec![toward(&offers[0], StillDue)];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(*book.row(&wages), before);
 	assert_eq!(saved(&book).iter().sum::<i64>(), 70_000);
 }
@@ -1178,7 +1176,7 @@ fn a_bank_row_for_a_savings_bill_moves_the_money() {
 	let mut import = book.bank_file(&[("2027-01-05", -20_000, "XFER TO SAV")]);
 	let offers = book.offers(&import);
 	import.choices = vec![toward(&offers[0], StillDue)];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(saved(&book).iter().sum::<i64>(), 50_000);
 	assert_eq!(book.left("save", "2027-01-31"), 0);
 	let row = book.data().transactions.values();
@@ -1212,7 +1210,7 @@ fn a_second_bank_row_still_counts_when_the_first_is_near_enough() {
 	let offers = book.offers(&import);
 	assert_eq!(offers.len(), 3);
 	import.choices = offers.iter().map(|offer| toward(offer, StillDue)).collect();
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	assert_eq!(book.paid_in("2027-01"), 11_900);
 	assert_eq!(book.waiting("power", "2027-01-31"), []);
 }

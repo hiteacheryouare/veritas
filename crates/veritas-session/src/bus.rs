@@ -206,6 +206,7 @@ pub struct CommandBus<S: Store> {
 	undo: Vec<Step>,
 	redo: Vec<Step>,
 	listeners: Listeners,
+	today: Option<CivilDate>,
 }
 
 /// One undo step: every change one command made, and what it is called.
@@ -257,7 +258,14 @@ impl<S: Store> CommandBus<S> {
 			undo: Vec::new(),
 			redo: Vec::new(),
 			listeners,
+			today: None,
 		}
+	}
+
+	/// The day a row a bill's rule links is counted as of (LN-5.10). Until it
+	/// is set, each row counts as of its own date.
+	pub fn set_today(&mut self, today: CivilDate) {
+		self.today = Some(today);
 	}
 
 	/// Closes the store and hands back the subscribers.
@@ -358,14 +366,14 @@ impl<S: Store> CommandBus<S> {
 				veritas_rules::actual_loads(rule)?;
 			}
 		}
-		let watched = crate::bills::watch(&self.data, &rows);
+		let (watched, today) = (crate::bills::watch(&self.data, &rows), self.today);
 		let commit = transact_then(
 			&mut self.data,
 			&mut self.store,
 			rows.into_iter().map(Intent::Put),
 			&secrets,
 			|data, changes| {
-				let mut follow_rows = crate::bills::followed(data, &watched)?;
+				let mut follow_rows = crate::bills::followed(data, &watched, today)?;
 				follow_rows.extend(follow(data, &ChangeSet::of(changes))?);
 				Ok(follow_rows.into_iter().map(Intent::Put).collect())
 			},

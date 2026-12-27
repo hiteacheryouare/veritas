@@ -621,6 +621,7 @@ impl<B: Backend> Session<B> {
 			return Err(closed());
 		};
 		let sheet = &mut self.sheet;
+		bus.set_today(today);
 		let mut refreshed = false;
 		let performed = bus.perform_with_secrets(undo, rows, secrets, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
@@ -916,7 +917,8 @@ impl<B: Backend> Session<B> {
 			};
 			wallet::add_card_effects(data, || Ok(sheet), &mut rows, origin, today)?;
 			let mut copy = crate::writes::applied(data, &rows);
-			let followed = crate::bills::followed(&copy, &crate::bills::watch(data, &rows))?;
+			let watched = crate::bills::watch(data, &rows);
+			let followed = crate::bills::followed(&copy, &watched, Some(today))?;
 			crate::import::apply_rows(&mut copy, &followed);
 			let range = sheet
 				.range()

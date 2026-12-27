@@ -42,6 +42,11 @@ impl Terms {
 		}
 	}
 
+	/// As far above `amount` as `paid_from` is below it.
+	fn most(self) -> Money {
+		plus(self.amount, minus(self.amount, self.paid_from))
+	}
+
 	/// What is left after `paid`: nothing once the payments reach `paid_from`.
 	pub fn left_after(self, paid: Money) -> Money {
 		if paid >= self.paid_from {
@@ -82,6 +87,17 @@ pub fn usual_terms(budget: &BudgetData, id: &ScheduleId) -> Option<Terms> {
 	Some(Terms {
 		amount,
 		paid_from: paid_from.max(Money::from_minor(1)).min(amount),
+	})
+}
+
+/// The most a date with no record of its own could cost.
+pub(crate) fn usual_most(budget: &BudgetData, id: &ScheduleId) -> Option<Money> {
+	let range = amount_range(budget, id)?;
+	let terms = usual_terms(budget, id)?;
+	Some(if range.about {
+		terms.most()
+	} else {
+		range.high
 	})
 }
 
@@ -378,6 +394,13 @@ fn share_out<'a>(
 	shares
 }
 
+/// What a date still needs, and the most it could still cost.
+#[derive(Clone, Copy)]
+pub(crate) struct Need {
+	left: Money,
+	most: Money,
+}
+
 /// LN-5.4: `amount` over a row's own date and then the others it may pay,
 /// each up to what it needs. A date with no limit of its own (`None`) takes
 /// everything that reaches it, and what no date needs stays with the last one
@@ -385,7 +408,7 @@ fn share_out<'a>(
 pub(crate) fn spread(
 	amount: Money,
 	own: CivilDate,
-	wants: impl Iterator<Item = (CivilDate, Option<Money>)>,
+	wants: impl Iterator<Item = (CivilDate, Option<Need>)>,
 ) -> Vec<(CivilDate, Money)> {
 	let mut left = amount;
 	let mut out: Vec<(CivilDate, Money)> = Vec::new();
@@ -393,7 +416,10 @@ pub(crate) fn spread(
 		if left == Money::ZERO {
 			break;
 		}
-		let share = need.map_or(left, |need| need.min(left));
+		let share = match need {
+			Some(need) if left > need.most => need.left.min(left),
+			_ => left,
+		};
 		if share > Money::ZERO {
 			out.push((date, share));
 			left = minus(left, share);
@@ -467,8 +493,20 @@ pub(crate) struct Paying {
 	/// The row's date.
 	pub(crate) on: CivilDate,
 	pub(crate) rest: Rest,
-	/// It pays no other date.
-	pub(crate) only_own: bool,
+	pub(crate) reach: Reach,
+}
+
+/// The dates a row pays beside its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reach {
+	Own,
+	/// Those due by the row's date (LN-5.4).
+	Due,
+	/// All it is given, each taking the row's remainder whole up to the most
+	/// it could cost (LN-5.10).
+	Linked {
+		most: Option<Money>,
+	},
 }
 
 /// Which of the bill's waiting `dates` a row pays.
@@ -483,14 +521,32 @@ pub(crate) fn payment(
 		amount,
 		on,
 		rest,
-		only_own,
+		reach,
 	} = paying;
 	let terms = |date| ledger.own_terms(date).or(usual);
-	let need = |date| terms(date).map(|terms| terms.left_after(ledger.paid(date)));
+	let need = |date| {
+		terms(date).map(|terms| {
+			let paid = ledger.paid(date);
+			let left = terms.left_after(paid);
+			let most = match reach {
+				Reach::Linked { most } => {
+					let own = ledger.own_terms(date).map(Terms::most);
+					own.or(most).map_or(left, |most| minus(most, paid))
+				}
+				Reach::Own | Reach::Due => left,
+			};
+			Need { left, most }
+		})
+	};
 	let others = dates
 		.iter()
 		.map(|due| due.date)
-		.filter(|date| !only_own && *date != own && *date <= on && usual.is_some());
+		.filter(|date| *date != own && usual.is_some())
+		.filter(|date| match reach {
+			Reach::Own => false,
+			Reach::Due => *date <= on,
+			Reach::Linked { .. } => true,
+		});
 	let wants = std::iter::once(own)
 		.chain(others)
 		.map(|date| (date, need(date)));

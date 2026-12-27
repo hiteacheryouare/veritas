@@ -15,7 +15,7 @@ use veritas_rules::{
 use veritas_session::bill_offers::BillOffer;
 use veritas_session::csv_import::{self, AccountChoice, CsvImport, Spec};
 use veritas_session::import::{self, Source, TransactionImport};
-use veritas_session::{Access, CommandBus, Permit, acquire, bills, transactions};
+use veritas_session::{Access, Command, CommandBus, Permit, acquire, bills, transactions};
 
 use crate::support::TempDir;
 
@@ -282,9 +282,21 @@ impl Book {
 	) -> Result<(), CoreError> {
 		self.clock += 1.0;
 		let (today, clock) = (self.today, self.clock);
+		self.bus.set_today(today);
 		self.bus
 			.perform(&move |data: &BudgetData| plan(data, today, clock))
 			.map(|_| ())
+	}
+
+	/// Rows that were in the budget file when it was opened.
+	pub fn found(&mut self, rows: impl Fn(&BudgetData) -> Vec<Row>) {
+		let rows = rows(self.data());
+		self.bus.perform_rows_outside_undo(rows).unwrap();
+	}
+
+	pub fn import(&mut self, command: &impl Command) -> Result<(), CoreError> {
+		self.bus.set_today(self.today);
+		self.bus.perform(command).map(|_| ())
 	}
 
 	pub fn add(&mut self, id: &str, bill: &Bill) {

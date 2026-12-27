@@ -242,6 +242,29 @@ impl Household {
 		rows.into_iter().map(|row| row.id.clone()).collect()
 	}
 
+	/// A row that isn't linked yet, then its link.
+	fn link(&mut self, id: &str, amount: i64, date: CivilDate) {
+		self.session.set_today(day(SAVED_ON));
+		let draft = transactions::Draft {
+			id: None,
+			account: self.checking.clone(),
+			date,
+			amount: cents(amount),
+			payee: Some(PayeeId::new("landlord")),
+			category: None,
+			notes: None,
+			cleared: true,
+			splits: Vec::new(),
+		};
+		let planned = transactions::insert(self.data(), &draft, None, NOW).unwrap();
+		self.put(planned.rows);
+		let row = Transaction {
+			schedule: Some(ScheduleId::new(id)),
+			..self.data().transactions[&planned.id].clone()
+		};
+		self.put(vec![Row::Transaction(row)]);
+	}
+
 	fn redate(&mut self, row: &TransactionId, date: CivilDate) {
 		self.act(|data| {
 			let mut draft = transactions::draft_of(data, row)?;
@@ -598,6 +621,47 @@ fn ln_5_actual_never_pays_again_for_a_date_whose_payment_was_redated() {
 	}
 }
 
+#[test]
+fn ln_6_actual_posts_each_date_a_linked_row_left_unpaid_once() {
+	let Some(oracle) = oracle() else { return };
+	let mut home = Household::new("oracle-linked");
+	for (id, posts) in [("by-hand", false), ("on-its-own", true)] {
+		let mut bill = home.bill(-150_000, every("2027-01-10", Frequency::Weekly), "home");
+		bill.posts_transaction = posts;
+		home.add(id, &bill, &[]);
+		home.link(id, -150_000, day("2027-01-24"));
+		assert_eq!(
+			home.left(id, SAVED_ON),
+			[
+				("2027-01-17".to_owned(), 150_000),
+				("2027-01-24".to_owned(), 150_000),
+				("2027-01-31".to_owned(), 150_000)
+			]
+		);
+	}
+	let ours = home.export("ours.zip");
+	let saved = home.read(&ours);
+	let january = home.in_actual(&oracle, &ours, SAVED_ON, &[]);
+	let after = home.read(&january);
+	let posted = added(&saved, &after);
+	assert_eq!(dated(posted.get("by-hand"), &home.checking), []);
+	assert_eq!(
+		after.schedules[&ScheduleId::new("by-hand")].next_date,
+		Some(day("2027-01-17"))
+	);
+	let unpaid = ["2027-01-17", "2027-01-24", "2027-01-31"]
+		.map(|date| (date.to_owned(), -150_000))
+		.to_vec();
+	assert_eq!(dated(posted.get("on-its-own"), &home.checking), unpaid);
+
+	home.run(SAVED_ON);
+	let ours = added(&saved, home.data());
+	assert_eq!(dated(ours.get("on-its-own"), &home.checking), unpaid);
+
+	let again = home.read(&home.in_actual(&oracle, &january, "2027-02-01", &[]));
+	assert_eq!(added(&after, &again), BTreeMap::new());
+}
+
 struct Rng(u64);
 
 impl Rng {
@@ -625,7 +689,17 @@ fn live_with(home: &mut Household, rng: &mut Rng, id: &str, usual: i64) {
 			return;
 		};
 		let left = first.left.map_or(usual, |range| range.high.minor());
-		let outcome = match rng.below(10) {
+		let outcome = match rng.below(12) {
+			10 | 11 => {
+				let date = moved("2026-12-15", rng.within(0, 47));
+				let amount = match rng.below(3) {
+					0 => usual,
+					1 => usual * rng.within(2, 4),
+					_ => usual * rng.within(5, 15) / 10,
+				};
+				home.link(id, -amount, date);
+				Ok(())
+			}
 			8 | 9 => {
 				let rows = home.paying(id);
 				if !rows.is_empty() {

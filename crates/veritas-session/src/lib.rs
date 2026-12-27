@@ -22,6 +22,7 @@ pub mod goals;
 pub mod identity;
 pub mod import;
 pub mod kinds;
+mod linked_rows;
 pub mod loans;
 mod lock;
 pub mod make_transfer;

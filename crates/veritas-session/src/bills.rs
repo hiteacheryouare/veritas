@@ -713,12 +713,17 @@ pub(crate) struct Watch {
 	dates: Vec<Watched>,
 	/// Each bill, with its edited payments.
 	bills: BTreeMap<ScheduleId, BTreeSet<TransactionId>>,
+	/// Rows a bill's rule just linked.
+	gained: BTreeSet<TransactionId>,
 }
 
 /// The bills to look at again once `rows` are in. Deleting an account or a
 /// bill changes nothing about them.
 pub(crate) fn watch(data: &BudgetData, rows: &[Row]) -> Watch {
-	let mut watch = Watch::default();
+	let mut watch = Watch {
+		gained: crate::linked_rows::gained(data, rows),
+		..Watch::default()
+	};
 	if data.bill_payments.is_empty() {
 		return watch;
 	}
@@ -774,9 +779,28 @@ pub(crate) fn watch(data: &BudgetData, rows: &[Row]) -> Watch {
 }
 
 /// The rows that keep the watched bills right: a record for each date taken
-/// from paid in full to below it, or whose last payment went, and what keeps
-/// Actual from posting a paid date again.
-pub(crate) fn followed(data: &BudgetData, watch: &Watch) -> Result<Vec<Row>, CoreError> {
+/// from paid in full to below it, or whose last payment went, what keeps
+/// Actual from posting a paid date again, and what each newly linked row pays.
+pub(crate) fn followed(
+	data: &BudgetData,
+	watch: &Watch,
+	today: Option<CivilDate>,
+) -> Result<Vec<Row>, CoreError> {
+	let mut rows = realigned(data, watch)?;
+	if !watch.gained.is_empty() {
+		let after;
+		let data = if rows.is_empty() {
+			data
+		} else {
+			after = crate::writes::applied(data, &rows);
+			&after
+		};
+		rows.extend(crate::linked_rows::counted(data, &watch.gained, today)?);
+	}
+	Ok(rows)
+}
+
+fn realigned(data: &BudgetData, watch: &Watch) -> Result<Vec<Row>, CoreError> {
 	if watch.bills.is_empty() {
 		return Ok(Vec::new());
 	}

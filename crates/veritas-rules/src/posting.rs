@@ -20,7 +20,8 @@ use crate::bills_page::{
 };
 use crate::condition::{DateValue, Op, parse_date_value};
 use crate::ledger::{
-	DueDate, Ledger, Paying, Payment, Rest, Terms, due_dates, payment, usual_terms,
+	DueDate, Ledger, Paying, Payment, Reach, Rest, Terms, due_dates, payment, usual_most,
+	usual_terms,
 };
 use crate::lines::{BillLine, bill_lines};
 use crate::linked::LinkedRows;
@@ -1235,7 +1236,7 @@ pub fn post_now(
 			amount,
 			on: date,
 			rest: Rest::ThatsAll,
-			only_own: true,
+			reach: Reach::Own,
 		},
 	);
 	planner.settle(&facts, &ledger, &dates, &payment, occurrence, today, made);
@@ -1574,33 +1575,125 @@ pub fn put_toward(
 	receipt: Receipt,
 	today: CivilDate,
 ) -> Result<Received, CoreError> {
-	let Receipt {
-		amount,
-		date,
-		rest,
-		sides,
-	} = receipt;
-	let facts = schedule_facts(budget, id)?;
 	let linked = LinkedRows::new(budget);
-	let ledger = Ledger::new(budget, &linked, id);
-	let dates = waiting(budget, &linked, id, date.max(occurrence), today)?;
-	let usual = usual_terms(budget, id);
-	let toward = |rest: Rest| {
-		let paying = Paying {
-			own: occurrence,
-			amount,
-			on: date,
-			rest,
-			only_own: true,
-		};
-		payment(&ledger, &dates, usual, paying)
+	let dates = waiting(budget, &linked, id, receipt.date.max(occurrence), today)?;
+	let paying = Paying {
+		own: occurrence,
+		amount: receipt.amount,
+		on: receipt.date,
+		rest: receipt.rest,
+		reach: Reach::Own,
 	};
+	received(
+		budget,
+		&linked,
+		id,
+		&dates,
+		&[],
+		paying,
+		receipt.sides,
+		today,
+	)
+	.map(|(it, _)| it)
+}
+
+/// A row the bill's own rule linked, counted by its amount (LN-5.10).
+#[derive(Clone, Debug)]
+pub struct Counted {
+	/// The first date it pays.
+	pub pays: CivilDate,
+	/// The last one, when it pays several.
+	pub through: Option<CivilDate>,
+	pub received: Received,
+}
+
+/// LN-5.10: the dates a row that just gained the bill's schedule id pays, the
+/// oldest first. `None` while fewer than two are waiting, or for a row that
+/// can't pay the oldest of them. The budget mustn't hold the row.
+pub fn count_linked(
+	budget: &BudgetData,
+	id: &ScheduleId,
+	amount: Money,
+	date: CivilDate,
+	today: CivilDate,
+) -> Result<Option<Counted>, CoreError> {
+	let facts = budget
+		.schedules
+		.get(id)
+		.filter(|schedule| !schedule.tombstone)
+		.and_then(|schedule| facts(schedule, budget));
+	let Some(facts) = facts else {
+		return Ok(None);
+	};
+	if usual_terms(budget, id).is_none() {
+		return Ok(None);
+	}
+	let linked = LinkedRows::new(budget);
+	let dates = waiting(budget, &linked, id, date, today)?;
+	let started = |by: CivilDate| {
+		let facts = &facts;
+		move |due: &&DueDate| facts.covers(by, due.date)
+	};
+	let payable: Vec<DueDate> = dates.iter().filter(started(date)).copied().collect();
+	let Some(oldest) = payable
+		.first()
+		.filter(|first| Some(*first) == dates.first())
+	else {
+		return Ok(None);
+	};
+	let steps = |due: &DueDate| !matches!(after(&facts, due.date), After::Unreadable);
+	let several = dates.iter().filter(started(date.max(today))).count() > 1;
+	if !several || !payable.iter().all(steps) {
+		return Ok(None);
+	}
+	let paying = Paying {
+		own: oldest.date,
+		amount,
+		on: date,
+		rest: Rest::preselected(amount),
+		reach: Reach::Linked {
+			most: usual_most(budget, id),
+		},
+	};
+	let sides = Sides::new();
+	let counted = received(budget, &linked, id, &dates, &payable, paying, &sides, today);
+	Ok(Some(counted.map(|(received, through)| Counted {
+		pays: oldest.date,
+		through,
+		received,
+	})?))
+}
+
+/// What a row does for the bill, and the last of several dates it pays.
+/// `others` are the ones it may pay beside its own.
+#[expect(clippy::too_many_arguments)]
+fn received(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	dates: &[DueDate],
+	others: &[DueDate],
+	paying: Paying,
+	sides: &Sides,
+	today: CivilDate,
+) -> Result<(Received, Option<CivilDate>), CoreError> {
+	let Paying {
+		own: occurrence,
+		amount,
+		on: date,
+		rest,
+		..
+	} = paying;
+	let facts = schedule_facts(budget, id)?;
+	let ledger = Ledger::new(budget, linked, id);
+	let usual = usual_terms(budget, id);
+	let toward = |rest: Rest| payment(&ledger, others, usual, Paying { rest, ..paying });
 	let mut paid = toward(rest);
 	let mut lines = Vec::new();
 	let (mut split_unknown, mut clears) = (false, false);
 	let mut joins = Joins::default();
-	if let Some(of) = crate::split::paying_lines(budget, &linked, id, today)? {
-		let mut loans = Loans::new(budget, &linked, today);
+	if let Some(of) = crate::split::paying_lines(budget, linked, id, today)? {
+		let mut loans = Loans::new(budget, linked, today);
 		let divides = Toward {
 			id,
 			ledger: &ledger,
@@ -1626,7 +1719,7 @@ pub fn put_toward(
 		paid = toward(Rest::ThatsAll);
 	}
 	let settled = settlement(
-		budget, &facts, &ledger, &dates, &paid, occurrence, date, today,
+		budget, &facts, &ledger, dates, &paid, occurrence, date, today,
 	);
 	let mut plan = SchedulePlan {
 		occurrences: settled.records,
@@ -1642,14 +1735,15 @@ pub fn put_toward(
 			After::Unreadable => return Err(no_longer_waiting()),
 		}
 	}
-	Ok(Received {
+	let received = Received {
 		plan,
 		keeps_id: settled.keeps_id,
 		lines,
 		split_unknown,
 		clears,
 		joins,
-	})
+	};
+	Ok((received, paid.through()))
 }
 
 /// Completes a bill whose last date was paid. Its next date moves up to that
@@ -1840,7 +1934,7 @@ impl PayRequest {
 			amount: self.amount,
 			on: self.date,
 			rest,
-			only_own: false,
+			reach: Reach::Due,
 		};
 		payment(ledger, dates, usual, paying)
 	}

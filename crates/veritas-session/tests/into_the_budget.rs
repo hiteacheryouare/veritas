@@ -509,7 +509,7 @@ fn saving_and_importing_change_nothing(book: &mut Book, id: &str, date: &str) {
 		existing: Some(id.clone()),
 		toward: None,
 	}];
-	book.bus.perform(&import).unwrap();
+	book.import(&import).unwrap();
 	let after = rows(book);
 	assert_eq!(after.len(), before.len(), "matched, not added");
 	assert_eq!(

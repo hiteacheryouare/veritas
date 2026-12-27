@@ -11,8 +11,8 @@ use veritas_domain::{
 };
 use veritas_providers::{Review, RowAction, RowStatus, StagedTransactions};
 use veritas_rules::{
-	BudgetPayees, DueDate, LinkedRows, OtherSide, PaidLine, PayeeDirectory, Receipt, Received,
-	Rest, RuleBook, Sides, paid_window_start,
+	BudgetPayees, DueDate, Joins, LinkedRows, OtherSide, PaidLine, PayeeDirectory, Receipt,
+	Received, Rest, RuleBook, Sides, paid_window_start,
 };
 
 use crate::import::{CHANGED, Choice, Writer, apply_rows};
@@ -410,6 +410,37 @@ fn lender_payee(data: &BudgetData, payee: Option<&PayeeId>) -> (Vec<Row>, Option
 	(crate::transactions::made_payees(&payees), found)
 }
 
+fn split_rows(
+	data: &BudgetData,
+	row: &Transaction,
+	lines: &[PaidLine],
+	joins: &Joins,
+) -> Result<Vec<Row>, CoreError> {
+	let book = RuleBook::new(data);
+	let mut split = crate::transactions::with_paid_lines(data, row, lines, &book)?;
+	crate::loans::join_rows(data, &mut split.rows, joins);
+	let mut rows = crate::loans::posted_parts(&split, lines);
+	rows.extend(split.rows);
+	Ok(rows)
+}
+
+/// A row that pays a loan, split into its lines and named for the lender.
+pub(crate) fn divided(
+	data: &BudgetData,
+	row: &Transaction,
+	lines: &[PaidLine],
+	joins: &Joins,
+) -> Result<Vec<Row>, CoreError> {
+	let (mut rows, payee) = lender_payee(data, row.payee.as_ref());
+	let row = Transaction {
+		payee,
+		..row.clone()
+	};
+	let with_payees = crate::writes::applied(data, &rows);
+	rows.extend(split_rows(&with_payees, &row, lines, joins)?);
+	Ok(rows)
+}
+
 /// Whether the date's payments come to its whole amount.
 fn has_nothing_left(data: &BudgetData, bill: &ScheduleId, date: CivilDate) -> bool {
 	let linked = LinkedRows::new(data);
@@ -491,14 +522,8 @@ pub(crate) fn put_toward(
 			planned.rows.extend(linked);
 		} else {
 			let with_payees = crate::writes::applied(data, &planned.rows);
-			let book = RuleBook::new(data);
-			let mut split =
-				crate::transactions::with_paid_lines(&with_payees, &row, &lines, &book)?;
-			crate::loans::join_rows(data, &mut split.rows, &received.joins);
-			planned
-				.rows
-				.extend(crate::loans::posted_parts(&split, &lines));
-			planned.rows.extend(split.rows);
+			let split = split_rows(&with_payees, &row, &lines, &received.joins)?;
+			planned.rows.extend(split);
 		}
 	} else if row.category.is_none() && row.split == SplitRole::None && row.transfer.is_none() {
 		row.category = crate::bills::envelope(data, &toward.bill)
