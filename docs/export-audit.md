@@ -208,7 +208,7 @@ How to read it. **In Actual**: can someone see it there? **Direct**: does it sur
 |---|---|---|---|---|---|---|---|---|---|
 | Custom reports, dashboard pages, Actual's cards | `custom_reports`, `dashboard_pages`, `dashboard` | `va/write.rs:1350`, `:1363`, `:1384` | Yes. Some kinds need an Actual experiment (`dc/components/reports/Overview.tsx:109-125`) | Yes | Yes | No | No | No | None |
 | Veritas's version of an imported card: `widget_overrides` | The original card, unchanged (MIG-3) | `veritas_widget_override` (`va/write.rs:1516`) | The original | Yes* | Stale if the card changed, by design | No | No | No | None |
-| Veritas report cards: `report_cards` (`ws/reports-r4`) | None that shows the same number | `veritas_report_card` | No | Check when merged | Check when merged | No | No | No | List only. A deleted page leaves its cards behind: the audit should report them |
+| Veritas report cards: `report_cards` | None that shows the same number | `veritas_report_card` (`va/write.rs:1565`) | No | Yes | Yes. A card whose page is deleted there moves to the first page (`crates/veritas-reports/src/own_cards.rs:77-90`) | No | No | No | List only |
 | Net profit, Sankey, Wrapped, statements | Worked out, not stored | n/a | n/a | n/a | n/a | n/a | n/a | n/a | None |
 
 ### 5.8 Forecast
@@ -249,9 +249,9 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 **In the file, but Actual doesn't show it** (`LossKind::NotShownInActual`), with everything there:
 
-> Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
+> Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
 
-The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Veritas report cards join this list when `ws/reports-r4` merges.
+The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Report cards are named once one is stored and not removed. The first page's own five aren't stored until a card or a page is changed, and every budget has those.
 
 When note lines are built (4.3), goal dates, loan details and tax buckets move out of that sentence and into one about the note line. Draft:
 
@@ -291,7 +291,7 @@ Built in `vp/contents.rs`. CSV, YNAB and OFX each get one line (`LossKind::LeftO
 
 On a tracking budget the carryover flag carries the whole balance, positive or negative, so the CSV line says "which envelopes roll over their balance" there instead of "which envelopes roll over overspending". In an envelope budget, an income envelope with the flag holds its income for next month automatically (`lc/server/budget/envelope.ts:162-180`), so it counts as "money held for next month", not as rolling over. When one sentence has nothing in it, it's dropped and the other starts the line. With everything there, the CSV line is:
 
-> A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't.
+> A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't.
 
 Bills, paychecks and scheduled transactions follow the filing of BL-7, so the list uses the names of the pages they're on.
 
@@ -425,8 +425,6 @@ What doesn't, as whole trips: goals with every column set, loan parts, tax tags,
 3. Read section 12 of this file. A line in 12.1 and 12.2 is `` - `table`: `column`, `column` → answer ``. In 12.3 the names are setting ids.
 4. Fail on a column with no line, naming it: "`veritas_goal.photo` isn't in docs/export-audit.md. Say what happens to it on export." Fail on a line with no column unless it says `(to add)`, on a stored column still marked `(to add)`, and on a column listed twice.
 
-Section 12 already has the columns from `ws/reports-r4` (schema 9), marked `(to add)`. Take the mark off once it's merged.
-
 It needs no new dependency. Settings kept by the Swift app can't be reached from Rust. A small Swift test can hold the list in 12.4 against the keys the app declares.
 
 ## 10. The work, in chunks
@@ -508,7 +506,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_meta`: `key`, `value` → comes back. `schema_version` is bookkeeping. Keys are in 12.3
 - `veritas_migration_applied`: `applied_at` → set at export. Nothing reads it
 - `veritas_migration_applied`: `item_key`, `prior` → comes back. Not shown in Actual. List says earlier versions are in the file
-- `veritas_report_card`: `id`, `page_id`, `kind`, `x`, `y`, `width`, `height`, `name`, `period`, `removed` (to add) → `ws/reports-r4`. Comes back. Not shown in Actual. List only
+- `veritas_report_card`: `id`, `page_id`, `kind`, `x`, `y`, `width`, `height`, `name`, `period`, `removed` → comes back. Not shown in Actual. List only
 - `veritas_scenario`: `id`, `name`, `sort_order`, `created_at` → comes back. Not shown in Actual. List only
 - `veritas_scenario_event`: `id`, `scenario_id`, `kind`, `account_id`, `category_id`, `goal_id`, `amount`, `percent_bp`, `on_date`, `start_month`, `end_month`, `every_months`, `every_weeks` → comes back. Not shown in Actual. List only
 - `veritas_schedule_meta`: `schedule_id` → key
@@ -560,7 +558,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `origin`: `sha256`, `file` → bookkeeping for the original file
 - `payee_mapping`: `id`, `target_id` → Actual's `payee_mapping`
 - `payees`: `id`, `name`, `transfer_account_id`, `favorite`, `learn_categories`, `tombstone` → Actual's `payees`
-- `report_cards`: `id`, `page_id`, `kind`, `x`, `y`, `width`, `height`, `name`, `period`, `removed` (to add) → `ws/reports-r4`. `veritas_report_card`
+- `report_cards`: `id`, `page_id`, `kind`, `x`, `y`, `width`, `height`, `name`, `period`, `removed` → `veritas_report_card`
 - `rules`: `id`, `stage`, `conditions_op`, `conditions`, `actions`, `tombstone` → Actual's `rules`
 - `scenario_events`: `position` → not exported. Events are read back in id order (D50)
 - `scenario_events`: `scenario_id`, `id`, `kind`, `on_date`, `account_id`, `category_id`, `goal_id`, `amount`, `percent_bp`, `start_month`, `end_month`, `every_months`, `every_weeks` → `veritas_scenario_event`
@@ -592,8 +590,7 @@ Not in the `.veritas` file, and not in any export.
 - About one budget, to move into the file (7.1) → `statementPackets`, `sidebarPins`
 - About one budget, staying here → `collapsedBudgetGroups`, `registerColumnWidths`, `backupFolderBookmarks`, `backupSchedules`, `snapshotRetentions`, `setupPendingBudgets`, `dismissedNotices`, `ai.bridge.<budget id>.on`, `ai.bridge.<budget id>.choices`
 - To Actual when it has none (5.10) → `dates.format`, `dates.weekStart`
-- Whole app → `backupFolderBookmark`, `recentDocuments`, `dates.fiscalYearStart`, `sidebar.order`, `sidebar.hidden`, `sidebar.startScreen`, `budget.defaultMonth`, `budget.lastViewedMonth`, `budget.monthCount`, `budget.showsSpent`, `budget.showsBars`, `budget.showsHidden`, `budget.dense`, `budget.groupsStartCollapsed`, `bills.showDetails`, `billsEndedExpanded`, `nudges.billReminders`, `nudges.billReminderDays`, `celebrate.goalReached`, `celebrate.monthCovered`, `celebrateToBudgetZero`, `seasonal.*`, `experienceLevel`, `details.*`, `appearance`, `accent`, `accentCustom`, `appIcon`, `onboardingSeen`, `tourFinished`, `LaunchSplashDrawnOn`, `bills.recentEmoji`
-- On branches → `reports.lastTab` (`ws/reports-r4`, whole app)
+- Whole app → `backupFolderBookmark`, `recentDocuments`, `dates.fiscalYearStart`, `sidebar.order`, `sidebar.hidden`, `sidebar.startScreen`, `budget.defaultMonth`, `budget.lastViewedMonth`, `budget.monthCount`, `budget.showsSpent`, `budget.showsBars`, `budget.showsHidden`, `budget.dense`, `budget.groupsStartCollapsed`, `bills.showDetails`, `billsEndedExpanded`, `nudges.billReminders`, `nudges.billReminderDays`, `celebrate.goalReached`, `celebrate.monthCovered`, `celebrateToBudgetZero`, `seasonal.*`, `experienceLevel`, `details.*`, `appearance`, `accent`, `accentCustom`, `appIcon`, `onboardingSeen`, `tourFinished`, `LaunchSplashDrawnOn`, `bills.recentEmoji`, `reports.lastTab`
 
 The whole app's settings aren't kept by budget, and `ai.bridge`'s go by the budget's id. The rest are kept under the budget's file path. Once a budget is removed from this Mac they wait under its id until its file is opened again. While they move, they're all in `budgetSettingsMoveUnderWay` too, so a crash can't split them.
 

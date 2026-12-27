@@ -258,6 +258,7 @@ struct Picks {
 	transactions: Vec<TransactionId>,
 	schedule: ScheduleId,
 	widget: WidgetId,
+	page: DashboardPageId,
 	asset: AccountId,
 }
 
@@ -290,6 +291,13 @@ fn picks(data: &BudgetData, asset: AccountId) -> Picks {
 			.clone(),
 		widget: data
 			.widgets
+			.values()
+			.find(|row| !row.tombstone)
+			.unwrap()
+			.id
+			.clone(),
+		page: data
+			.dashboard_pages
 			.values()
 			.find(|row| !row.tombstone)
 			.unwrap()
@@ -487,6 +495,24 @@ fn planning_rows(at: &Picks) -> Vec<Row> {
 			),
 		],
 	};
+	let card = |kind: ReportCardKind, tombstone| {
+		let id = ReportCardId::new(format!("audit-{}", kind.stored()));
+		Row::ReportCard(ReportCardRow {
+			id: id.clone(),
+			value: Some(ReportCard {
+				id,
+				page: at.page.clone(),
+				kind,
+				x: 4,
+				y: -7,
+				width: 5,
+				height: 3,
+				name: Some("What we kept".to_owned()),
+				period: kind.has_period().then(|| "last-months:6".to_owned()),
+				tombstone,
+			}),
+		})
+	};
 	vec![
 		Row::Scenario(ScenarioRow {
 			id: scenario.id.clone(),
@@ -501,6 +527,8 @@ fn planning_rows(at: &Picks) -> Vec<Row> {
 				fingerprint: "audit-fingerprint".to_owned(),
 			}),
 		}),
+		card(ReportCardKind::NetProfit, false),
+		card(ReportCardKind::Goals, true),
 		Row::MigrationApplied(MigrationAppliedRow {
 			key: "audit-item".to_owned(),
 			value: Some(MigrationApplied {
@@ -640,6 +668,7 @@ fn assert_same_veritas_rows(before: &BudgetData, after: &BudgetData) {
 		goals,
 		scenarios,
 		widget_overrides,
+		report_cards,
 		migration_applied,
 		account_identities,
 		category_emoji,

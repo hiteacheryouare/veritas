@@ -761,6 +761,7 @@ fn full() -> BudgetData {
 			},
 		);
 		d.ai_proposals.insert(ProposalId::new("q"), proposal("q"));
+		add_report_card(d, false);
 		d.settings
 			.insert(SettingKey::EntityName, "The Example Household".to_owned());
 		d.settings
@@ -787,16 +788,57 @@ fn full() -> BudgetData {
 	})
 }
 
+fn add_report_card(d: &mut BudgetData, tombstone: bool) {
+	let id = ReportCardId::new("card");
+	d.report_cards.insert(
+		id.clone(),
+		ReportCard {
+			id,
+			page: DashboardPageId::new("page"),
+			kind: ReportCardKind::Bills,
+			x: 0,
+			y: -2,
+			width: 6,
+			height: 2,
+			name: None,
+			period: None,
+			tombstone,
+		},
+	);
+}
+
+#[test]
+fn report_cards_are_named_until_theyre_removed() {
+	let live = with(|d| add_report_card(d, false));
+	assert_eq!(
+		review(&live),
+		[
+			"Actual won't show Veritas's own report cards. All of it stays in the file and comes back when you import it into Veritas."
+		]
+	);
+	for line in everywhere(&live) {
+		let line = line.unwrap();
+		assert!(
+			line.contains("leaves out report pages and saved reports."),
+			"{line}"
+		);
+	}
+
+	let removed = with(|d| add_report_card(d, true));
+	assert_eq!(review(&removed), [""; 0]);
+	assert_eq!(everywhere(&removed), [None, None, None]);
+}
+
 #[test]
 fn a_full_list_reads_as_sentences() {
 	let [csv, ynab, ofx] = everywhere(&full());
 	assert_eq!(
 		csv.unwrap(),
-		"A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
+		"A CSV export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, and suggestions from your AI app. It also leaves out which envelopes roll over overspending, money held for next month, which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
 	);
 	assert_eq!(
 		ynab.unwrap(),
-		"A YNAB export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, dashboards and saved reports, and suggestions from your AI app. It also leaves out which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
+		"A YNAB export leaves out rules, bills and paychecks, scheduled transactions, goals, what-ifs, report pages and saved reports, and suggestions from your AI app. It also leaves out which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji and pictures, and notes on envelopes, accounts and months. An Actual export doesn't."
 	);
 	assert!(ofx.unwrap().starts_with("An OFX export leaves out rules,"));
 	assert_eq!(
@@ -810,7 +852,7 @@ fn a_full_list_reads_as_sentences() {
 			}
 		),
 		[
-			"Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
 			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
@@ -848,7 +890,7 @@ fn statement_pages_are_said_to_stay_only_when_there_are_some() {
 }
 
 /// One table filled at a time, by its `veritas_*` name.
-const ACTUAL_TABLES: [(&str, Fill); 17] = [
+const ACTUAL_TABLES: [(&str, Fill); 18] = [
 	("veritas_account_identity", |d| {
 		d.account_identities.insert(
 			AccountId::new("checking"),
@@ -939,6 +981,7 @@ const ACTUAL_TABLES: [(&str, Fill); 17] = [
 			},
 		);
 	}),
+	("veritas_report_card", |d| add_report_card(d, false)),
 	("veritas_scenario", LEFT_OUT[4].1),
 	("veritas_schedule_meta", |d| {
 		d.schedules.insert(ScheduleId::new("rent"), schedule(false));

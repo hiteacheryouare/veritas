@@ -50,6 +50,7 @@ impl Part {
 			Part::Reports => {
 				data.custom_reports.values().any(|row| !row.tombstone)
 					|| data.widgets.values().any(|row| !row.tombstone)
+					|| has_report_cards(data)
 			}
 			Part::WhatIfs => !data.scenarios.is_empty(),
 			Part::Carryover => carried_over(data).any(|category| !holds_its_income(data, category)),
@@ -103,7 +104,7 @@ impl Part {
 			Part::Bills => bills_and_paychecks(filings).unwrap_or_default(),
 			Part::ScheduledTransactions => "scheduled transactions",
 			Part::Goals => "goals",
-			Part::Reports => "dashboards and saved reports",
+			Part::Reports => "report pages and saved reports",
 			Part::WhatIfs => "what-ifs",
 			// On a tracking budget the flag carries all of what's left, not only a negative.
 			Part::Carryover if data.budget_type == BudgetType::Tracking => {
@@ -404,6 +405,12 @@ fn bill_details(data: &BudgetData) -> Option<&'static str> {
 	}
 }
 
+/// Only Veritas has these. A dashboard's first five aren't stored until a card
+/// or a page is changed, and every budget has those.
+fn has_report_cards(data: &BudgetData) -> bool {
+	data.report_cards.values().any(|card| !card.tombstone)
+}
+
 fn has_chosen_filing(data: &BudgetData) -> bool {
 	data.schedules
 		.values()
@@ -438,6 +445,7 @@ fn unseen_in_actual(data: &BudgetData) -> Vec<String> {
 		part(Part::LoanTerms),
 		part(Part::AccountTypes),
 		part(Part::WhatIfs),
+		has_report_cards(data).then(|| "Veritas's own report cards".to_owned()),
 		bill_details(data).map(str::to_owned),
 		has_chosen_filing(data).then(|| "what you chose under File As".to_owned()),
 		marks(data).map(str::to_owned),
