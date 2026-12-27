@@ -1,3 +1,5 @@
+use zeroize::Zeroize;
+
 /// Something that must not outlive its use: a typed password, a key, or a
 /// card's number or PIN. It has no `Debug`, `Clone` or serialization, so it
 /// can't reach a log or a file by accident, and it is wiped when dropped.
@@ -32,13 +34,6 @@ impl Secret {
 
 impl Drop for Secret {
 	fn drop(&mut self) {
-		wipe(&mut self.0);
+		self.0.zeroize();
 	}
-}
-
-/// Every wipe goes through here. `black_box` keeps the compiler from dropping
-/// writes to memory that is about to be freed.
-pub(crate) fn wipe<T: Default + Copy>(memory: &mut [T]) {
-	memory.fill(T::default());
-	std::hint::black_box(memory);
 }

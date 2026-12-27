@@ -1,9 +1,10 @@
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 use chacha20poly1305::aead::{Aead, Generate, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use zeroize::Zeroize;
 
 use crate::VaultError;
-use crate::secret::{Secret, wipe};
+use crate::secret::Secret;
 
 const VERSION: u32 = 1;
 const KEY_LEN: usize = 32;
@@ -78,7 +79,7 @@ struct WorkingMemory(Vec<Block>);
 
 impl Drop for WorkingMemory {
 	fn drop(&mut self) {
-		wipe(&mut self.0);
+		self.0.iter_mut().zeroize();
 	}
 }
 
@@ -90,7 +91,7 @@ impl Drop for WorkingMemory {
 pub fn create(password: &Secret, cost: Cost) -> Result<(Header, DataKey), VaultError> {
 	let mut fresh: [u8; KEY_LEN] = random()?;
 	let key = DataKey(Secret::from_bytes(fresh.to_vec()));
-	wipe(&mut fresh);
+	fresh.zeroize();
 	let salt: [u8; SALT_LEN] = random()?;
 	let mut header = Header {
 		version: VERSION,
