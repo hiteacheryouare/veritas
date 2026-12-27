@@ -6,8 +6,8 @@ use veritas_domain::{AccountGroupId, PayeeId, ScheduleId, TransactionId};
 use veritas_domain::{ScenarioEventId, ScenarioId};
 use veritas_rules::RuleBook;
 use veritas_session::{
-	SnapshotReason, accounts, bills, categories, forecast, goals, identity, payees, scenarios,
-	transactions, writes,
+	SnapshotReason, accounts, bills, categories, goals, identity, payees, scenarios, transactions,
+	writes,
 };
 
 use crate::forecast::{ScenarioChange, core_change};
@@ -498,6 +498,19 @@ pub enum Command {
 		bill_id: String,
 		bill: BillDraft,
 	},
+	/// v78, BL-7 rules 4 and 5: files a schedule as a bill, a paycheck or a
+	/// scheduled transaction. Only Veritas's own row changes, and no figure
+	/// does. Refused with `Invalid` when its direction doesn't allow it.
+	FileBill {
+		bill_id: String,
+		filing: crate::bills::BillFiling,
+	},
+	/// v78: a schedule's symbol, emoji or uploaded picture, kept only in
+	/// Veritas. An ended one can change too.
+	SetBillIcon {
+		bill_id: String,
+		pick: crate::bills::BillIconPick,
+	},
 	/// Pause and End are both Actual's Complete; only the label differs.
 	PauseBill {
 		bill_id: String,
@@ -505,16 +518,25 @@ pub enum Command {
 	EndBill {
 		bill_id: String,
 	},
+	/// v78: Actual's Delete, the schedule and its rule. Transactions it
+	/// already added stay, and Paid still counts them (BL-7 rule 16).
+	DeleteBill {
+		bill_id: String,
+	},
 	/// Actual's Restart: the next date is reset from today.
 	ResumeBill {
 		bill_id: String,
 	},
 	/// R-BILL-3 Paid: posts the bill with this amount and date, through its
-	/// rules. A date before the window Actual counts as paying the next
-	/// occurrence also moves the bill on. A rule Veritas can't run refuses it
-	/// with `Invalid` and writes nothing (D60).
+	/// rules. A date before the window Actual counts as paying the occurrence
+	/// also moves the bill on. A rule Veritas can't run refuses it with
+	/// `Invalid` and writes nothing (D60). v78, BL-6 rule 10: `occurrence` is
+	/// the unpaid date the person was looking at (`BillCard.date`). When it is
+	/// no longer the bill's first unpaid date, nothing is written and the
+	/// answer is `Invalid`.
 	PayBill {
 		bill_id: String,
+		occurrence: String,
 		amount: i64,
 		date: String,
 	},
@@ -522,12 +544,14 @@ pub enum Command {
 	SkipBill {
 		bill_id: String,
 	},
-	/// Actual's "Post transaction", dated the next date, or "Post transaction
-	/// today". Posted before the next date, the bill moves to the date after
-	/// it, or ends when none follows; otherwise the next date moves once the
-	/// daily service sees it paid.
+	/// Actual's "Post transaction", dated `occurrence`, or "Post transaction
+	/// today". Posted before that date, the bill moves to the date after it,
+	/// or ends when none follows; otherwise the next date moves once the
+	/// daily service sees it paid. v78: `occurrence` is checked as
+	/// `PayBill`'s is, and a bill with no live account is refused.
 	PostBillNow {
 		bill_id: String,
+		occurrence: String,
 		dated_today: bool,
 	},
 	/// A rule from the sentence editor, stored as Actual's API stores it
@@ -738,11 +762,6 @@ pub enum Command {
 		scenario_id: String,
 		event_id: String,
 	},
-	/// R-FC-3: sets next month's budget to every amount
-	/// `Session.budgetSuggestions(today:)` suggests. One undo step; "keeping" lines write nothing.
-	ApplySuggestions {
-		today: String,
-	},
 	/// v45. Writes the rows of a bank file that `Session.importPreview`
 	/// showed, as the user chose them: `choices` names a row by its index,
 	/// and a row without a choice takes the preview's default. The file is
@@ -795,7 +814,6 @@ impl veritas_session::Command for Command {
 		match self {
 			Command::MergePayees { .. }
 			| Command::DeleteCategoryMovingHistory { .. }
-			| Command::ApplySuggestions { .. }
 			| Command::FinishReconcile { .. }
 			| Command::DeleteDashboard { .. } => Some(SnapshotReason::BulkEdit),
 			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
@@ -832,6 +850,12 @@ impl veritas_session::Command for Command {
 				.is_none()
 		{
 			return Some(veritas_session::UndoName::SetAccountType);
+		}
+		if let Command::PayBill { bill_id, .. } = self
+			&& veritas_rules::schedule_route(data, &ScheduleId::new(bill_id.as_str()))
+				.is_some_and(|route| route.receives())
+		{
+			return Some(veritas_session::UndoName::MarkReceived);
 		}
 		Some(self.undo_kind(|payee_id| {
 			data.payees
@@ -871,10 +895,10 @@ impl veritas_session::Command for Command {
 				| Command::CreateBill { .. }
 				| Command::CreatePaycheckBill { .. }
 				| Command::EditBill { .. }
+				| Command::FileBill { .. }
 				| Command::ResumeBill { .. }
 				| Command::PayBill { .. }
 				| Command::PostBillNow { .. }
-				| Command::ApplySuggestions { .. }
 				| Command::SaveCustomReport { .. }
 				| Command::CreateCustomReport { .. }
 		)
@@ -889,18 +913,38 @@ impl veritas_session::Command for Command {
 		};
 		match self {
 			Command::CreateBill { bill, .. } | Command::EditBill { bill, .. } => bill.auto_post,
-			Command::PauseBill { bill_id } | Command::EndBill { bill_id } => ending(bill_id),
+			Command::PauseBill { bill_id }
+			| Command::EndBill { bill_id }
+			| Command::DeleteBill { bill_id } => ending(bill_id),
 			Command::ResumeBill { bill_id } => {
 				bills::clears_schedule_run(data, &ScheduleId::new(bill_id.as_str()))
 			}
-			Command::PostBillNow { bill_id, .. } | Command::PayBill { bill_id, .. } => {
-				ending(bill_id)
-					&& veritas_rules::paying_now_ends(
+			Command::PostBillNow {
+				bill_id,
+				occurrence,
+				dated_today,
+			} => civil_date(occurrence).is_ok_and(|occurrence| {
+				let id = ScheduleId::new(bill_id.as_str());
+				bills::post_clears_schedule_run(data, &id, occurrence, *dated_today, today)
+			}),
+			Command::PayBill {
+				bill_id,
+				occurrence,
+				amount,
+				date,
+			} => civil_date(occurrence)
+				.and_then(|occurrence| Ok((occurrence, civil_date(date)?)))
+				.is_ok_and(|(occurrence, date)| {
+					let id = ScheduleId::new(bill_id.as_str());
+					bills::pay_clears_schedule_run(
 						data,
-						&ScheduleId::new(bill_id.as_str()),
+						&id,
+						occurrence,
+						money(*amount),
+						date,
 						today,
 					)
-			}
+				}),
 			_ => false,
 		}
 	}
@@ -1173,7 +1217,7 @@ impl veritas_session::Command for Command {
 				);
 				let rows =
 					bills::create_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
-				crate::bills::with_extras(data, &id, rows, bill)
+				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
 			}
 			Command::CreatePaycheckBill {
 				amount,
@@ -1206,18 +1250,26 @@ impl veritas_session::Command for Command {
 			Command::EditBill { bill_id, bill } => {
 				let id = ScheduleId::new(bill_id.as_str());
 				let rows = bills::edit_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
-				crate::bills::with_extras(data, &id, rows, bill)
+				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
 			}
+			Command::FileBill { bill_id, filing } => veritas_session::filing::file_schedule(
+				data,
+				&ScheduleId::new(bill_id.as_str()),
+				(*filing).into(),
+				sheet.today(),
+			),
 			Command::ResumeBill { bill_id } => {
 				bills::resume_bill(data, &ScheduleId::new(bill_id.as_str()), sheet.today())
 			}
 			Command::PayBill {
 				bill_id,
+				occurrence,
 				amount,
 				date,
 			} => bills::pay_bill(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
+				civil_date(occurrence)?,
 				money(*amount),
 				civil_date(date)?,
 				sheet.today(),
@@ -1225,17 +1277,16 @@ impl veritas_session::Command for Command {
 			),
 			Command::PostBillNow {
 				bill_id,
+				occurrence,
 				dated_today,
 			} => bills::post_bill_now(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
+				civil_date(occurrence)?,
 				*dated_today,
 				sheet.today(),
 				now_ms(),
 			),
-			Command::ApplySuggestions { today } => {
-				forecast::apply_suggestions(data, sheet, civil_date(today)?)
-			}
 			// The report editor holds a static range to today (reportRanges.ts
 			// `boundedRange`), the session's date as the sheet carries it.
 			Command::SaveCustomReport { settings } => {
@@ -1358,8 +1409,7 @@ impl Command {
 				today: Some(today), ..
 			}
 			| Command::AddScenarioEvent { today, .. }
-			| Command::EditScenarioEvent { today, .. }
-			| Command::ApplySuggestions { today } => Some(today),
+			| Command::EditScenarioEvent { today, .. } => Some(today),
 			Command::ImportTransactions { request, .. } => Some(&request.today),
 			Command::ImportCsv { request, .. } => Some(&request.today),
 			_ => None,
@@ -1684,11 +1734,19 @@ impl Command {
 				width,
 				height,
 			} => dashboards::place_widget(data, widget_id, (*x, *y, *width, *height)),
+			Command::SetBillIcon { bill_id, pick } => veritas_session::filing::set_bill_icon(
+				data,
+				&ScheduleId::new(bill_id.as_str()),
+				&pick.into(),
+			),
 			Command::PauseBill { bill_id } => {
 				bills::end_bill(data, &ScheduleId::new(bill_id.as_str()), true)
 			}
 			Command::EndBill { bill_id } => {
 				bills::end_bill(data, &ScheduleId::new(bill_id.as_str()), false)
+			}
+			Command::DeleteBill { bill_id } => {
+				bills::delete_bill(data, &ScheduleId::new(bill_id.as_str()))
 			}
 			Command::SkipBill { bill_id } => {
 				bills::skip_bill(data, &ScheduleId::new(bill_id.as_str()))

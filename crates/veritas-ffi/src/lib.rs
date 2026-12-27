@@ -4,6 +4,9 @@ mod account_type;
 mod accounts;
 mod ai_snapshot;
 mod bills;
+mod bills_calendar;
+#[cfg(test)]
+mod bills_filing_tests;
 mod bills_page;
 mod blocking;
 mod bridge;
@@ -60,12 +63,17 @@ pub use ai_snapshot::{
 	MAX_TRANSACTIONS, ai_snapshot_defaults,
 };
 pub use bills::{
-	BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail, BillDraft, BillExtras,
-	BillFrequency, BillReadOnlyReason, BillRepeat, BillRepeatEnd, BillRepeatPattern, BillState,
+	BillAccountProblem, BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail,
+	BillDraft, BillExtras, BillFiling, BillFilingChoices, BillFinish, BillFrequency, BillIconPick,
+	BillPicture, BillReadOnlyReason, BillRepeat, BillRepeatEnd, BillRepeatPattern, BillState,
 	BillStatus, BillSummary, BillWeekday, BillWeekend, UpcomingBill, bill_extra_warning,
 	preview_bill_dates,
 };
-pub use bills_page::{BillCard, BillFigure, BillFlow, BillsOverview, PaidBillCard};
+pub use bills_calendar::{BillsCalendar, CalendarDay, CalendarEntry, CalendarState};
+pub use bills_page::{
+	AutomationsOverview, BillCard, BillFigure, BillFlow, BillsOverview, PaidBillCard,
+	ScheduledPaid, ScheduledPart,
+};
 pub use blocking::CancelToken;
 pub use bridge::{
 	BridgeAccessEntry, BridgePresence, bridge_access, bridge_config_snippet, hold_bridge_presence,
@@ -109,11 +117,11 @@ pub use documents::{
 	set_aside_document,
 };
 pub use forecast::{
-	BudgetSuggestion, FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod,
-	ForecastBaseline, ForecastCategory, ForecastFlow, ForecastFlowKind, ForecastHorizon,
-	ForecastMonth, ForecastProjection, ForecastShortfall, GoalEtaItem, GoalEtaStatus,
-	IncomeChangeAmount, LoanForecast, ScenarioCadence, ScenarioChange, ScenarioEventItem,
-	ScenarioSummary, SuggestionBasis, SuggestionList, UnforecastItem,
+	FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod, ForecastBaseline,
+	ForecastCategory, ForecastFlow, ForecastFlowKind, ForecastHorizon, ForecastMonth,
+	ForecastProjection, ForecastShortfall, GoalEtaItem, GoalEtaStatus, IncomeChangeAmount,
+	LoanForecast, ScenarioCadence, ScenarioChange, ScenarioEventItem, ScenarioSummary,
+	UnforecastItem,
 };
 pub use goals::{GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
 pub use identity::{

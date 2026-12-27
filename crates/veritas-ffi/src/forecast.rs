@@ -1,5 +1,5 @@
-//! The Forecast screen models (R-FC-1 to R-FC-4): the forecast with up to
-//! three what-ifs, next month's budget suggestions, goal ETAs, and the
+//! The Forecast screen models (R-FC-1, R-FC-2, R-FC-4): the forecast with up to
+//! three what-ifs, goal ETAs, and the
 //! what-if scenarios themselves (docs/finance/forecasting.md).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,9 +9,9 @@ use veritas_domain::{
 	AccountId, BudgetData, Cadence, CategoryId, CivilDate, CoreError, GoalId, IncomeDelta, Money,
 	ScenarioChange as CoreChange, ScenarioId,
 };
-use veritas_engine::{EnvelopeSheet, currency_text};
+use veritas_engine::currency_text;
 use veritas_forecast::{
-	BandMethod, Basis, Certainty, ESTIMATED_SPLIT, EtaStatus, FlowKind, GoalEta, HorizonDifference,
+	BandMethod, Certainty, ESTIMATED_SPLIT, EtaStatus, FlowKind, GoalEta, HorizonDifference,
 	KnownFlow, NO_INTEREST_LINE, Projection,
 };
 use veritas_session::forecast::{self as core, ForecastView};
@@ -261,44 +261,6 @@ pub struct Forecast {
 	/// report's figures; months before the budget's first row are left out.
 	#[uniffi(default = [])]
 	pub history: Vec<NetWorthMonth>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SuggestionBasis {
-	Baseline,
-	Seasonal,
-	Bills,
-	BillsAndBaseline,
-	Goal,
-	LoanPrincipal,
-	NoHistory,
-	NoTargetDate,
-	GoalReached,
-}
-
-/// FC-5's suggestion for one envelope, with its one reason line.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BudgetSuggestion {
-	pub category_id: String,
-	pub name: String,
-	/// What "Apply suggestions" writes.
-	/// `nil` keeps the current budget, and the reason says so.
-	pub amount: Option<i64>,
-	pub basis: SuggestionBasis,
-	pub reason: String,
-}
-
-/// Next month's suggestions (R-FC-3).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SuggestionList {
-	pub month: Month,
-	pub items: Vec<BudgetSuggestion>,
-	/// Register scale: known income flows plus income baselines.
-	pub expected_income: i64,
-	/// Register scale, set when the suggestions add up to more.
-	pub exceeds_income_by: Option<i64>,
-	/// "The suggested budget is $X more than your expected income."
-	pub notice: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -895,39 +857,6 @@ fn forecast_screen(
 	})
 }
 
-fn suggestion_list(
-	data: &BudgetData,
-	suggestions: &veritas_forecast::Suggestions,
-) -> SuggestionList {
-	SuggestionList {
-		month: suggestions.month.into(),
-		items: suggestions
-			.items
-			.iter()
-			.map(|item| BudgetSuggestion {
-				category_id: item.category.to_string(),
-				name: category_name(data, &item.category),
-				amount: item.amount.map(Money::minor),
-				basis: match item.basis {
-					Basis::Baseline => SuggestionBasis::Baseline,
-					Basis::Seasonal => SuggestionBasis::Seasonal,
-					Basis::Bills => SuggestionBasis::Bills,
-					Basis::BillsAndBaseline => SuggestionBasis::BillsAndBaseline,
-					Basis::Goal => SuggestionBasis::Goal,
-					Basis::LoanPrincipal => SuggestionBasis::LoanPrincipal,
-					Basis::NoHistory => SuggestionBasis::NoHistory,
-					Basis::NoTargetDate => SuggestionBasis::NoTargetDate,
-					Basis::GoalReached => SuggestionBasis::GoalReached,
-				},
-				reason: item.reason.clone(),
-			})
-			.collect(),
-		expected_income: suggestions.expected_income.minor(),
-		exceeds_income_by: suggestions.exceeds_income_by.map(Money::minor),
-		notice: suggestions.notice.clone(),
-	}
-}
-
 impl<B: veritas_session::Backend> Core<B> {
 	pub(crate) fn forecast(
 		&self,
@@ -947,23 +876,6 @@ impl<B: veritas_session::Backend> Core<B> {
 			session.with_sheet(today, |data, sheet| {
 				let view = core::forecast(data, sheet, today, &ids, cancel)?;
 				forecast_screen(data, today, &view)
-			})
-		})
-	}
-
-	pub(crate) fn budget_suggestions(
-		&self,
-		today: &str,
-		cancel: &veritas_session::CancelToken,
-	) -> Result<SuggestionList, FfiError> {
-		if cancel.is_cancelled() {
-			return Err(FfiError::Cancelled);
-		}
-		self.call(|session| {
-			let today = civil_date(today)?;
-			session.with_sheet(today, |data, sheet: &EnvelopeSheet| {
-				let suggestions = core::suggestions(data, sheet, today)?;
-				Ok(suggestion_list(data, &suggestions))
 			})
 		})
 	}
@@ -995,20 +907,6 @@ impl Session {
 		.await
 	}
 
-	/// FC-5's suggestions for the month after `today` (R-FC-3).
-	/// `Command::ApplySuggestions` writes them.
-	pub async fn budget_suggestions(
-		&self,
-		today: String,
-		cancel: Arc<CancelHandle>,
-	) -> Result<SuggestionList, FfiError> {
-		let core = self.core.clone();
-		run(&cancel, move |cancel| {
-			core.budget_suggestions(&today, cancel)
-		})
-		.await
-	}
-
 	/// Every what-if with its events, in the order they were made (R-FC-2).
 	/// `today` decides which events are "in the past" (D67).
 	pub fn scenarios(&self, today: String) -> Result<Vec<ScenarioSummary>, FfiError> {
@@ -1021,7 +919,7 @@ mod tests {
 	use std::collections::BTreeMap;
 	use std::path::Path;
 
-	use veritas_domain::{BudgetData, Row};
+	use veritas_domain::BudgetData;
 
 	use super::*;
 	use crate::commands::Command;
@@ -1487,89 +1385,36 @@ mod tests {
 	}
 
 	#[test]
-	fn r_fc_3_apply_suggestions_writes_every_amount_in_one_undo_step() {
+	fn fc_5_2_the_forecast_and_a_what_if_change_no_budgeted_amount() {
 		let (_scratch, core) = imported("all-features");
-		let suggestions = core.budget_suggestions(TODAY, &token()).unwrap();
-		assert_eq!(
-			suggestions.month,
-			Month {
-				year: 2026,
-				month: 12
-			}
-		);
-		let suggested: Vec<(String, i64)> = suggestions
-			.items
-			.iter()
-			.filter_map(|item| item.amount.map(|amount| (item.category_id.clone(), amount)))
-			.collect();
-		assert!(
-			!suggested.is_empty(),
-			"the fixture has history to suggest from"
-		);
-		let december = veritas_domain::YearMonth::new(2026, 12).unwrap();
-		let budgeted = |data: &BudgetData| -> BTreeMap<CategoryId, i64> {
-			data.budget_cells
-				.iter()
-				.filter(|((month, _), cell)| *month == december && cell.budgeted != Money::ZERO)
-				.map(|((_, category), cell)| (category.clone(), cell.budgeted.minor()))
-				.collect()
+		let december = Month {
+			year: 2026,
+			month: 12,
 		};
-		let before = budgeted(&data(&core));
-		let change = core
-			.perform(Command::ApplySuggestions {
-				today: TODAY.to_owned(),
+		let to_budget = || core.budget_month(december, TODAY).unwrap().to_budget;
+		let before = (data(&core).budget_cells.clone(), to_budget());
+		let scenario = core
+			.perform(Command::CreateScenario {
+				name: "A raise".to_owned(),
+				first_event: None,
+				today: None,
 			})
+			.unwrap()
+			.entities
+			.into_iter()
+			.find(|entity| entity.kind == EntityKind::Scenario)
+			.unwrap()
+			.id
 			.unwrap();
-		assert!(
-			change
-				.entities
-				.iter()
-				.all(|e| e.kind == EntityKind::BudgetCell)
+		let undo = core.state().unwrap().undo_name;
+		let forecast = core.forecast(TODAY, &[scenario], &token()).unwrap();
+		assert_eq!(forecast.scenarios.len(), 1);
+		assert_eq!((data(&core).budget_cells.clone(), to_budget()), before);
+		assert_eq!(
+			core.state().unwrap().undo_name,
+			undo,
+			"looking at a forecast is no undo step"
 		);
-		let after = data(&core);
-		for (category, amount) in &suggested {
-			let cell = after
-				.budget_cells
-				.get(&(december, CategoryId::new(category.as_str())))
-				.map_or(0, |cell| cell.budgeted.minor());
-			assert_eq!(cell, *amount, "{category}");
-		}
-		core.undo().unwrap();
-		assert_eq!(budgeted(&data(&core)), before, "one undo step");
-	}
-
-	#[test]
-	fn cls_12_18_a_yen_budget_suggests_and_applies_the_same_integers_as_dollars() {
-		let (_scratch, core) = imported("all-features");
-		let dollars = core.budget_suggestions(TODAY, &token()).unwrap();
-		let mut format = data(&core).format.clone();
-		format.currency_code = Some("JPY".to_owned());
-		format.hide_fraction = true;
-		core.call(|session| {
-			session.with_sheet(civil_date(TODAY)?, |data, sheet| {
-				let mut yen = data.clone();
-				yen.format = format.clone();
-				let suggestions = core::suggestions(&yen, sheet, civil_date(TODAY)?)?;
-				for (item, usd) in suggestions.items.iter().zip(&dollars.items) {
-					assert_eq!(item.amount.map(Money::minor), usd.amount, "{}", usd.name);
-					assert!(!item.reason.contains('$'), "{}", item.reason);
-				}
-				let rows = core::apply_suggestions(&yen, sheet, civil_date(TODAY)?)?;
-				for row in rows {
-					let Row::BudgetCell(cell) = row else {
-						panic!("only budget cells");
-					};
-					let item = suggestions
-						.items
-						.iter()
-						.find(|item| item.category == cell.category)
-						.unwrap();
-					assert_eq!(Some(cell.budgeted), item.amount);
-				}
-				Ok(())
-			})
-		})
-		.unwrap();
 	}
 
 	/// Actual's own balance forecast for `zip`, with its clock at `today`.

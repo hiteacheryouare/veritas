@@ -183,7 +183,7 @@ final class RulesJourneyTests: XCTestCase {
 	private func openRules() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.sidebar("bills").click()
+		app.sidebar("automations").click()
 		app.switchPage(to: "Rules")
 		XCTAssertTrue(app.screen("rules").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.descendants(matching: .any)["rule.amazon"].waitForExistence(timeout: 5))

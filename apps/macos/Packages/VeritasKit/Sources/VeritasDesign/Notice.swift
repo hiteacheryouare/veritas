@@ -49,14 +49,17 @@ public struct Notice: View {
 	let kind: Kind
 	let message: String
 	let action: Action?
+	let lineLimit: Int?
 	let dismiss: () -> Void
 	@Environment(\.colorSchemeContrast) private var contrast
 
 	/// Every notice can be closed, so `dismiss` is required. `NoticeDismissals` keeps what was closed.
-	public init(_ kind: Kind, _ message: String, action: Action? = nil, dismiss: @escaping () -> Void) {
+	/// A dialog's own notice passes no limit, since nothing under it has to stay put.
+	public init(_ kind: Kind, _ message: String, action: Action? = nil, lineLimit: Int? = 2, dismiss: @escaping () -> Void) {
 		self.kind = kind
 		self.message = message
 		self.action = action
+		self.lineLimit = lineLimit
 		self.dismiss = dismiss
 	}
 
@@ -69,7 +72,7 @@ public struct Notice: View {
 				.accessibilityHidden(true)
 			Text(message)
 				.foregroundStyle(.textPrimary)
-				.lineLimit(2)
+				.lineLimit(lineLimit)
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(maxWidth: .infinity, alignment: .leading)
 			if let action {

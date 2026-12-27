@@ -127,6 +127,7 @@ fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> 
 		cells.extend([
 			bill.amount_kind.unwrap_or_default().to_owned(),
 			bill.direction.to_owned(),
+			bill.filed_as.to_owned(),
 			if bill.auto_post { "yes" } else { "no" }.to_owned(),
 			counterpart(&bill.transfers_to),
 			bill.transfers_to
@@ -140,11 +141,18 @@ fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> 
 }
 
 fn bill_headers(shown: Shown) -> Vec<&'static str> {
-	let mut headers = vec!["Date", "Missed", "Bill", "Payee", "Account"];
+	let mut headers = vec!["Date", "Missed", "Name", "Payee", "Account"];
 	if !shown.percent() {
 		headers.push("Amount");
 	}
-	headers.extend(["Amount kind", "Direction", "Auto-post", "Pays into", "Type"]);
+	headers.extend([
+		"Amount kind",
+		"Direction",
+		"Filed as",
+		"Auto-post",
+		"Pays into",
+		"Type",
+	]);
 	headers
 }
 
@@ -385,13 +393,16 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		}),
 	);
 
-	let _ = writeln!(out, "## Missed (dated before today, not paid)\n");
+	let _ = writeln!(out, "## Missed (dated before today, nothing recorded)\n");
 	table(
 		&mut out,
 		&bill_headers(shown),
 		bill_rows(&snapshot.missed_bills, shown),
 	);
-	let _ = writeln!(out, "## Bills, next 60 days\n");
+	let _ = writeln!(
+		out,
+		"## Bills, paychecks and scheduled transactions, next 60 days\n"
+	);
 	table(
 		&mut out,
 		&bill_headers(shown),

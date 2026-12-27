@@ -224,7 +224,9 @@ pub fn create_bill(
 
 /// `updateSchedule` with the bill's conditions (`app.ts:394-492`): only the
 /// four schedule conditions and the plain amount and category actions
-/// change, and the next date resets only when the date or account did (D65).
+/// change, and the next date resets only when the date or account did (D65),
+/// or when a transfer's closed or deleted other account did (BL-6 rule 11), so
+/// the dates the daily run skipped aren't posted.
 pub fn edit_bill(
 	data: &BudgetData,
 	id: &ScheduleId,
@@ -244,7 +246,14 @@ pub fn edit_bill(
 	}
 	check(data, bill, today)?;
 	let name = schedule_name(bill.name.as_deref(), Some(id), data)?;
-	let edited = bill.edit_rule(rule, today)?;
+	let mut edited = bill.edit_rule(rule, today)?;
+	let old_payee = veritas_rules::schedule_parts(data, id).and_then(|(payee, ..)| payee);
+	if edited.reset_next_date.is_none()
+		&& old_payee != bill.payee
+		&& veritas_rules::other_account_problem(old_payee.as_ref(), data).is_some()
+	{
+		edited.reset_next_date = Some(bill.next_date(today)?);
+	}
 	let mut rows = vec![Row::Rule(Rule {
 		conditions_json: edited.conditions_json,
 		actions_json: edited
@@ -352,6 +361,27 @@ pub fn end_bill(data: &BudgetData, id: &ScheduleId, paused: bool) -> Result<Vec<
 	Ok(rows)
 }
 
+/// Actual's Delete (`server/schedules/app.ts:501`): the schedule and its rule
+/// go, and the transactions it added stay.
+pub fn delete_bill(data: &BudgetData, id: &ScheduleId) -> Result<Vec<Row>, CoreError> {
+	let schedule = live_schedule(data, id)?;
+	let mut rows = vec![Row::Schedule(Schedule {
+		tombstone: true,
+		..schedule.clone()
+	})];
+	if let Some(rule) = data
+		.rules
+		.get(&schedule.rule)
+		.filter(|rule| !rule.tombstone)
+	{
+		rows.push(Row::Rule(Rule {
+			tombstone: true,
+			..rule.clone()
+		}));
+	}
+	Ok(rows)
+}
+
 /// Resume: Actual's Restart, a reset next date from today.
 pub fn resume_bill(
 	data: &BudgetData,
@@ -402,10 +432,12 @@ fn posted(planned: PlannedBills) -> Result<Vec<Row>, CoreError> {
 	}
 }
 
-/// R-BILL-3 Paid, with Ryan's amount and date.
+/// R-BILL-3 Paid, with Ryan's amount and date, for the unpaid date
+/// `occurrence` and no other (BL-6 rule 10).
 pub fn pay_bill(
 	data: &BudgetData,
 	id: &ScheduleId,
+	occurrence: CivilDate,
 	amount: Money,
 	date: CivilDate,
 	today: CivilDate,
@@ -414,15 +446,71 @@ pub fn pay_bill(
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::pay(&book, data, &mut directory, id, amount, date, today)?;
+	let plan = veritas_rules::pay(
+		&book,
+		data,
+		&mut directory,
+		id,
+		occurrence,
+		amount,
+		date,
+		today,
+	)?;
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 
-/// "Post transaction" on its next date, or "Post transaction today". Posted
-/// before the next date, the bill moves on or completes.
+/// Whether `pay_bill` ends an auto-post bill, so the service may run again today.
+pub fn pay_clears_schedule_run(
+	data: &BudgetData,
+	id: &ScheduleId,
+	occurrence: CivilDate,
+	amount: Money,
+	date: CivilDate,
+	today: CivilDate,
+) -> bool {
+	let book = RuleBook::new(data);
+	clears_run(veritas_rules::pay(
+		&book,
+		data,
+		&mut payees(data),
+		id,
+		occurrence,
+		amount,
+		date,
+		today,
+	))
+}
+
+/// Whether `post_bill_now` ends an auto-post bill, so the service may run again today.
+pub fn post_clears_schedule_run(
+	data: &BudgetData,
+	id: &ScheduleId,
+	occurrence: CivilDate,
+	dated_today: bool,
+	today: CivilDate,
+) -> bool {
+	let book = RuleBook::new(data);
+	clears_run(veritas_rules::post_now(
+		&book,
+		data,
+		&mut payees(data),
+		id,
+		occurrence,
+		dated_today,
+		today,
+	))
+}
+
+fn clears_run(plan: Result<SchedulePlan, CoreError>) -> bool {
+	plan.is_ok_and(|plan| plan.writes.contains(&ScheduleWrite::ClearScheduleRun))
+}
+
+/// "Post transaction" on its unpaid date `occurrence`, or "Post transaction
+/// today". Posted before that date, the bill moves on or completes.
 pub fn post_bill_now(
 	data: &BudgetData,
 	id: &ScheduleId,
+	occurrence: CivilDate,
 	dated_today: bool,
 	today: CivilDate,
 	now_ms: f64,
@@ -430,7 +518,15 @@ pub fn post_bill_now(
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::post_now(&book, data, &mut directory, id, dated_today, today)?;
+	let plan = veritas_rules::post_now(
+		&book,
+		data,
+		&mut directory,
+		id,
+		occurrence,
+		dated_today,
+		today,
+	)?;
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 

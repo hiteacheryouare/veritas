@@ -14,13 +14,22 @@ struct BillEditor: View {
 	@State private var low: AmountFieldModel
 	@State private var high: AmountFieldModel
 	@State private var showsMore: Bool
+	@State private var showsExtras: Bool
 	@State private var extraAmounts = AmountSlots()
+	@State private var picksIcon = false
+	@State private var isSaving = false
+	/// Where another choice in the editor moved it, until it's back or the person files it themselves.
+	@State private var turnedInto: BillFiling?
+	@State private var chosenFiling: BillFiling
+	private let toasts: ToastCenter?
 	@FocusState private var isNameFocused: Bool
 
 	static let weekdays: [BillWeekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
 
-	init(model: BillsModel, editing: BillEditing) {
+	init(model: BillsModel, editing: BillEditing, toasts: ToastCenter? = nil) {
 		self.model = model
+		self.toasts = toasts
+		_chosenFiling = State(initialValue: editing.filing)
 		_editing = State(initialValue: editing)
 		let amount = editing.draft.amount.magnitudes
 		_amountKind = State(initialValue: amount.kind)
@@ -29,44 +38,43 @@ struct BillEditor: View {
 		let rule = editing.rule
 		let hasAdvanced = rule.map { !$0.patterns.isEmpty || $0.weekend != nil || $0.end != .never } ?? false
 		_showsMore = State(initialValue: hasAdvanced)
+		_showsExtras = State(initialValue: editing.extras.map { !$0.draft.conditions.isEmpty || !$0.draft.actions.isEmpty } ?? false)
 	}
 
 	private var title: String {
-		if editing.isNew { return editing.isIncome ? "New income" : "New bill" }
-		return editing.id.flatMap(model.bill)?.name ?? "Edit bill"
+		if editing.isNew { return BillWords.newTitle(editing.filing) }
+		return editing.id.flatMap(model.bill)?.name ?? BillWords.editTitle(editing.filing)
 	}
 
 	var body: some View {
 		TakeoverDialog(title) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if let id = editing.id, let bill = model.bill(id), BillsModel.warnsOfDoubleCount(bill), !model.dismissedCountedTwice.contains(id) {
-					Notice(.info, BillWords.countedTwice) { model.dismissedCountedTwice.insert(id) }
+					Notice(.info, BillWords.countedTwice(bill), lineLimit: nil) { model.dismissedCountedTwice.insert(id) }
 						.accessibilityIdentifier("billEditor.countedTwice")
 				}
 				if editing.fixedParts {
 					Text(BillWords.customParts)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
-						.padding(.horizontal, Spacing.s2)
-						.padding(.vertical, Spacing.s0)
-						.background(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.edgeControl))
 						.accessibilityIdentifier("billEditor.customRule")
 				}
+				filing
 				who
 				money
 				schedule
-				if editing.extras != nil {
-					extras
-				}
-				if let next = editing.detail?.nextDates, !next.isEmpty {
+				if let next = editing.detail?.nextDates, !next.isEmpty, editing.draft.date == editing.id.flatMap(model.bill)?.draft?.date {
 					GroupedRows {
 						LabeledRow("Next") {
-							Text(next.map(BillWords.day).joined(separator: ", "))
+							Text(BillWords.nextDates(next))
 								.font(.figures(.body))
 								.foregroundStyle(.textSecondary)
 								.accessibilityIdentifier("billEditor.nextDates")
 						}
 					}
+				}
+				if editing.extras != nil {
+					MoreOptions(BillWords.extraSettings, identifier: "billEditor.moreExtras", isExpanded: $showsExtras) { extras }
 				}
 				if let problem = model.editing?.problem ?? low.problem ?? high.problem {
 					ProblemNote(text: problem)
@@ -82,7 +90,7 @@ struct BillEditor: View {
 					}
 				}
 				.buttonStyle(.secondary)
-				.help("Gives this bill back the name and icon it had before the upgrade.")
+				.help("Puts back the name and icon it had before the upgrade.")
 				.accessibilityIdentifier("billEditor.revertUpgrade")
 				Spacer()
 			}
@@ -96,6 +104,16 @@ struct BillEditor: View {
 				.accessibilityIdentifier("billEditor.save")
 		}
 		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
+		.task(id: directionParts) { await turn() }
+		.onChange(of: suggestionParts) { suggestIcon() }
+		.takeover(isPresented: $picksIcon, size: .medium) {
+			IconPicker(name: editing.draft.name ?? "", icon: editing.shownIcon) { choice in
+				editing.shownIcon = choice
+				editing.icon = choice
+				editing.hasPickedIcon = true
+				return nil
+			}
+		}
 		.defaultFocus($isNameFocused, editing.isNew)
 		.focusOnAppear($isNameFocused, when: editing.isNew)
 		.tracksUnsavedEdits(unsavedDraft)
@@ -105,7 +123,69 @@ struct BillEditor: View {
 	private var unsavedDraft: [AnyHashable] {
 		var draft = editing.draft
 		draft.amount = BillAmount(kind: amountKind, low: 0, high: 0)
-		return [draft, editing.isIncome, editing.extras?.draft, amountKind, low.text, high.text]
+		return [draft, editing.isIncome, editing.pickedFiling, editing.hasPickedIcon ? editing.icon : nil, editing.extras?.draft, amountKind, low.text, high.text]
+	}
+
+	// MARK: Type and icon
+
+	/// What the core reads to say which types it can be (BL-7 rules 1 and 4).
+	private var directionParts: [AnyHashable] {
+		[editing.isIncome, editing.repeats, editing.draft.accountId, editing.draft.payeeId, editing.draft.categoryId]
+	}
+
+	private func turn() async {
+		guard let choices = await model.filingChoices(for: editing), !Task.isCancelled else { return }
+		editing.filingChoices = choices
+		turnedInto = editing.filing == chosenFiling ? nil : editing.filing
+	}
+
+	private var suggestionParts: [String?] {
+		[editing.draft.name, editing.draft.categoryId]
+	}
+
+	private func suggestIcon() {
+		guard editing.isNew, !editing.hasPickedIcon else { return }
+		let symbol = IconCatalog.suggestion(name: editing.draft.name ?? "", envelope: model.names.category(editing.draft.categoryId))
+		editing.shownIcon = symbol.map(IconChoice.icon) ?? .letter
+		editing.icon = editing.shownIcon
+	}
+
+	private var filing: some View {
+		GroupedRows {
+			LabeledRow("Type") {
+				Picker("Type", selection: Binding(get: { editing.filing }, set: { file($0) })) {
+					ForEach(editing.filingChoices?.allowed ?? [editing.filing], id: \.self) { Text(BillWords.filing($0)).tag($0) }
+				}
+				.segmentedChoice()
+				.accessibilityIdentifier("billEditor.filing")
+			}
+			if let turnedInto {
+				divider
+				Text(BillWords.isNow(turnedInto))
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+					.padding(.horizontal, Spacing.s4)
+					.padding(.vertical, Spacing.s2)
+					.frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
+					.accessibilityIdentifier("billEditor.turned")
+			}
+			divider
+			LabeledRow("Icon") {
+				HStack(spacing: Spacing.s2) {
+					Button(IconWords.change) { picksIcon = true }
+						.buttonStyle(.ghost)
+						.accessibilityIdentifier("billEditor.changeIcon")
+					IconTileButton(icon: editing.shownIcon, name: editing.draft.name ?? "", size: Size.iconTileLarge, identifier: "billEditor.icon") { picksIcon = true }
+				}
+				.padding(.vertical, Spacing.s2)
+			}
+		}
+	}
+
+	private func file(_ filing: BillFiling) {
+		editing.pickedFiling = filing
+		chosenFiling = filing
+		turnedInto = nil
 	}
 
 	// MARK: Extra settings
@@ -114,8 +194,6 @@ struct BillEditor: View {
 	/// with the bill's rule. The bill's own fields aren't offered here.
 	private var extras: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			Text("Extra settings")
-				.font(.text(.heading, weight: .semibold))
 			let conditions = editing.extras?.draft.conditions.indices.map { $0 } ?? []
 			let actions = editing.extras?.draft.actions.indices.filter { editing.extras?.draft.actions[$0].splitIndex == 0 } ?? []
 			if !conditions.isEmpty || !actions.isEmpty {
@@ -142,14 +220,14 @@ struct BillEditor: View {
 					extraAmounts.reset()
 					editing.extras?.addBillExtraCondition()
 				} label: {
-					Label("Condition", systemImage: "plus")
+					Label("Add Condition", systemImage: "plus")
 				}
 				.accessibilityIdentifier("billEditor.extra.addCondition")
 				Button {
 					extraAmounts.reset()
 					editing.extras?.addAction(line: 0, today: WorkspaceModel.today(), choices: RuleMenus.billExtraActions)
 				} label: {
-					Label("Action", systemImage: "plus")
+					Label("Add Action", systemImage: "plus")
 				}
 				.accessibilityIdentifier("billEditor.extra.addAction")
 			}
@@ -180,18 +258,9 @@ struct BillEditor: View {
 				TextField("Name", text: Binding(get: { editing.draft.name ?? "" }, set: { if !($0.isEmpty && editing.draft.name == nil) { editing.draft.name = $0 } }))
 					.veritasField()
 					.labelsHidden()
-					.frame(width: 260)
+					.frame(width: 320)
 					.focused($isNameFocused)
 					.accessibilityIdentifier("billEditor.name")
-			}
-			divider
-			LabeledRow("Type") {
-				Picker("Type", selection: $editing.isIncome) {
-					Text("Bill").tag(false)
-					Text("Income").tag(true)
-				}
-				.segmentedChoice()
-				.accessibilityIdentifier("billEditor.type")
 			}
 			divider
 			LabeledRow("Payee") {
@@ -201,8 +270,7 @@ struct BillEditor: View {
 						Text(model.names.payeeLabel(payee)).tag(String?.some(payee.id))
 					}
 				}
-				.labelsHidden()
-				.fixedSize()
+				.formPicker()
 				.accessibilityIdentifier("billEditor.payee")
 			}
 			divider
@@ -213,8 +281,7 @@ struct BillEditor: View {
 						AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
 					}
 				}
-				.labelsHidden()
-				.fixedSize()
+				.formPicker()
 				.accessibilityIdentifier("billEditor.account")
 			}
 			divider
@@ -229,8 +296,7 @@ struct BillEditor: View {
 						}
 					}
 				}
-				.labelsHidden()
-				.fixedSize()
+				.formPicker()
 				.accessibilityIdentifier("billEditor.category")
 			}
 		}
@@ -249,6 +315,15 @@ struct BillEditor: View {
 
 	private var money: some View {
 		GroupedRows {
+			LabeledRow(BillWords.direction) {
+				Picker(BillWords.direction, selection: $editing.isIncome) {
+					Text(BillWords.moneyOut).tag(false)
+					Text(BillWords.moneyIn).tag(true)
+				}
+				.segmentedChoice()
+				.accessibilityIdentifier("billEditor.direction")
+			}
+			divider
 			LabeledRow("Amount") {
 				HStack(spacing: Spacing.s2) {
 					Picker("Amount", selection: $amountKind) {
@@ -284,7 +359,7 @@ struct BillEditor: View {
 						.imageScale(.small)
 				}
 				.font(.text(.body))
-				.foregroundStyle(.moneyLow)
+				.foregroundStyle(Color.tone(.warning, .ink))
 				.padding(.horizontal, Spacing.s4)
 				.frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
 				.accessibilityIdentifier("billEditor.estimate")
@@ -338,7 +413,9 @@ struct BillEditor: View {
 				HStack(spacing: Spacing.s3) {
 					Text(BillWords.schedule(editing.draft.date))
 						.foregroundStyle(.textSecondary)
-						.lineLimit(1)
+						.multilineTextAlignment(.trailing)
+						.fixedSize(horizontal: false, vertical: true)
+						.padding(.vertical, Spacing.s1)
 					Picker("How often", selection: $editing.repeats) {
 						Text("Once").tag(false)
 						Text("Repeats").tag(true)
@@ -389,7 +466,7 @@ struct BillEditor: View {
 				} label: {
 					Label("Add a Day", systemImage: "plus")
 				}
-				.buttonStyle(.secondary)
+				.buttonStyle(.ghost)
 				.controlSize(.small)
 				.accessibilityIdentifier("billEditor.addPattern")
 			}
@@ -422,6 +499,14 @@ struct BillEditor: View {
 		case .onDate: .onDate
 		}
 		return HStack(spacing: Spacing.s2) {
+			Picker("Ends", selection: Binding(get: { kind }, set: { setEnd($0, rule: rule) })) {
+				Text("Never").tag(EndKind.never)
+				Text("After").tag(EndKind.after)
+				Text("On a date").tag(EndKind.onDate)
+			}
+			.labelsHidden()
+			.fixedSize()
+			.accessibilityIdentifier("billEditor.end")
 			switch rule.end {
 			case .afterOccurrences(let count):
 				countField(Binding(get: { count }, set: { editing.rule?.end = .afterOccurrences(count: $0) }), identifier: "billEditor.endCount")
@@ -431,14 +516,6 @@ struct BillEditor: View {
 			case .never:
 				EmptyView()
 			}
-			Picker("Ends", selection: Binding(get: { kind }, set: { setEnd($0, rule: rule) })) {
-				Text("Never").tag(EndKind.never)
-				Text("After").tag(EndKind.after)
-				Text("On a date").tag(EndKind.onDate)
-			}
-			.labelsHidden()
-			.fixedSize()
-			.accessibilityIdentifier("billEditor.end")
 		}
 	}
 
@@ -494,7 +571,10 @@ struct BillEditor: View {
 	}
 
 	private func save() {
+		guard !isSaving, !NSEvent.isRepeatClick() else { return }
+		isSaving = true
 		Task {
+			defer { isSaving = false }
 			guard await extraAmounts.commitAll() else { return }
 			guard let lowAmount = await low.commit() else { return }
 			var highAmount = lowAmount
@@ -504,8 +584,12 @@ struct BillEditor: View {
 			}
 			var saving = editing
 			saving.draft.amount = BillAmount(kind: amountKind, low: lowAmount, high: highAmount)
+			if let choices = await model.filingChoices(for: saving) { saving.filingChoices = choices }
 			model.editing = saving
-			await model.save()
+			let before = saving.id.flatMap(model.bill)
+			if await model.save(), let before, before.filing.page != saving.filing.page {
+				toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), in: model.workspace)
+			}
 		}
 	}
 }

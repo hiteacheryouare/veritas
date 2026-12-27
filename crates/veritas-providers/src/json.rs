@@ -14,7 +14,9 @@ use veritas_domain::{
 	Scenario, ScenarioChange, ScenarioEvent, Schedule, ScheduleJsonPaths, ScheduleMeta, SettingKey,
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride,
 };
-use veritas_domain::{AssetValuation, FormatPrefs, Money, ValuationCadence, ValuationSource};
+use veritas_domain::{
+	AssetValuation, Filing, FormatPrefs, Money, ValuationCadence, ValuationSource,
+};
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
 use crate::text::{MAX_EXPORT_BYTES, decode_up_to};
@@ -237,11 +239,40 @@ wire_struct!(ScheduleJsonPaths {
 	amount,
 	date
 });
-wire_struct!(ScheduleMeta {
-	paused,
-	display_name,
-	icon
+wire_enum!(Filing {
+	Filing::Bill => "bill",
+	Filing::Paycheck => "paycheck",
+	Filing::Scheduled => "scheduled",
 });
+
+impl Wire for ScheduleMeta {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("paused", self.paused.put()?),
+			("display_name", self.display_name.put()?),
+			("icon", self.icon.put()?),
+			("image", self.image.clone().map(Bytes).put()?),
+			("filed_as", self.filed_as.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(
+			o,
+			&["paused", "display_name", "icon", "image", "filed_as"],
+			path,
+		)?;
+		let image: Option<Bytes> = field(o, "image", path)?;
+		Ok(ScheduleMeta {
+			paused: field(o, "paused", path)?,
+			display_name: field(o, "display_name", path)?,
+			icon: field(o, "icon", path)?,
+			image: image.map(|bytes| bytes.0),
+			filed_as: field(o, "filed_as", path)?,
+		})
+	}
+}
 const FORMAT_KEYS: [&str; 5] = [
 	"number_format",
 	"hide_fraction",

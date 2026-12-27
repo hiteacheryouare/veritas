@@ -212,7 +212,7 @@ struct MagicMoneyScreen: View {
 	}
 
 	private func approve(_ suggestion: Suggestion) {
-		guard !NSEvent.isRepeatClick(NSApp.currentEvent), model.canApprove(suggestion) else { return }
+		guard !NSEvent.isRepeatClick(), model.canApprove(suggestion) else { return }
 		let document = workspace.overview?.document
 		Task {
 			let isDone = await model.approve(suggestion) { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }
@@ -221,7 +221,7 @@ struct MagicMoneyScreen: View {
 	}
 
 	private func dismiss(_ suggestion: Suggestion) {
-		guard !NSEvent.isRepeatClick(NSApp.currentEvent), model.canDismiss(suggestion) else { return }
+		guard !NSEvent.isRepeatClick(), model.canDismiss(suggestion) else { return }
 		let document = workspace.overview?.document
 		Task {
 			let isDone = await model.dismiss(suggestion) { offerUndo(ProposalWords.dismissed, step: $0, for: document) }

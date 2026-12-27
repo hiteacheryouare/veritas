@@ -74,11 +74,16 @@ CREATE TABLE IF NOT EXISTS veritas_loan_payment_part (
 
 -- R-BILL-3: Pause and End are both Actual's Complete (completed = 1). paused only
 -- picks the label the bill screen shows for a completed bill; it never changes what posts.
+-- image is a PNG of at most 128 by 128 pixels. filed_as is where the person filed the
+-- schedule: bill, paycheck or scheduled (docs/finance/bills.md BL-7). NULL, or a word a
+-- reader doesn't know, is the default filing.
 CREATE TABLE IF NOT EXISTS veritas_schedule_meta (
 	schedule_id TEXT PRIMARY KEY,
 	paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
 	display_name TEXT,
-	icon TEXT
+	icon TEXT,
+	image BLOB,
+	filed_as TEXT
 );
 
 -- R-ACC: what an account shows beside its name. A row holds an emoji, a bundled

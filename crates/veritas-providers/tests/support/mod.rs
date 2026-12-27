@@ -245,6 +245,8 @@ fn add_goal_scenario_and_meta(
 			paused: true,
 			display_name: Some("Rent".to_owned()),
 			icon: Some("house".to_owned()),
+			image: Some(vec![0x89, 0x50, 0]),
+			filed_as: Some(veritas_domain::Filing::Scheduled),
 		},
 	);
 	data.widget_overrides.insert(
