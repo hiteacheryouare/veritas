@@ -7,9 +7,8 @@ use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
-	BudgetData, BudgetType, CardField, CardId, CardMove, CardVault, CivilDate, CoreError,
-	EntityRef, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey,
-	Store,
+	BudgetData, BudgetType, CardField, CardId, CardVault, CivilDate, CoreError, EntityRef,
+	NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey, Store,
 };
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
@@ -40,7 +39,7 @@ use crate::snapshot::{
 	take_snapshot,
 };
 use crate::undo_name::UndoName;
-use crate::wallet::{self, CardEffects, OpenKey, Origin};
+use crate::wallet::{self, CardEffects, CardRowEdit, OpenKey, Origin};
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -421,11 +420,10 @@ impl<B: Backend> Session<B> {
 		&self.from_actual.edits
 	}
 
-	/// The set-asides the import that made this budget dropped, because their
-	/// card row was deleted, split or moved off its card in Actual. One line
-	/// each in the import summary (EXP-6.4).
-	pub fn dropped_set_asides(&self) -> &[CardMove] {
-		&self.from_actual.dropped_set_asides
+	/// The budget to move by hand for card rows deleted, split or moved in the
+	/// file this session imported. One line each in the summary (EXP-6.4).
+	pub fn card_rows_edited_in_actual(&self) -> &[CardRowEdit] {
+		&self.from_actual.card_rows
 	}
 
 	pub fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {

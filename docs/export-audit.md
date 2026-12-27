@@ -413,7 +413,7 @@ Other places a number could get out:
 | Reopened | Brought back |
 | Moved off budget, or deleted | The card is kept, not applied, and the audit reports it (WAL-8) |
 | A purchase added or changed | Counted as it is. Its set-aside isn't redone (GC-2.6) |
-| A row with a set-aside deleted | The budget stays as Actual shows it. The set-aside is dropped and reported, so a later edit can't undo it twice. EXP-6.4 |
+| A row with a set-aside deleted, split or moved off its card | The budget stays as Actual shows it. The set-aside is dropped, so a later edit can't undo it twice, and the summary says what to move. EXP-6.4 |
 
 ## 9. Tests
 

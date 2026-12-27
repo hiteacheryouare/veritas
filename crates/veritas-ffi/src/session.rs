@@ -660,9 +660,12 @@ impl Session {
 			let mut edits: Vec<ActualEdit> =
 				session.actual_edits().iter().map(Into::into).collect();
 			let data = session.data()?;
-			for record in session.dropped_set_asides() {
-				edits.extend(ActualEdit::set_aside_stays(data, record)?);
-			}
+			edits.extend(
+				session
+					.card_rows_edited_in_actual()
+					.iter()
+					.map(|edit| ActualEdit::card_row(data, edit)),
+			);
 			Ok(edits)
 		})
 	}

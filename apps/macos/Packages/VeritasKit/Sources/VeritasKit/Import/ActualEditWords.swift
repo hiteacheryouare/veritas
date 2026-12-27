@@ -35,9 +35,28 @@ public enum ActualEditWords {
 				: "#\(from) was renamed #\(to) in Actual and still counts toward \(TaxBuckets.name(bucket))."
 		case .tagKeepsItsBucket(let from, let to, let stays, let dropped):
 			keepsItsBucket(from: from, to: to, stays: stays, dropped: dropped)
-		case .setAsideStays(let card, let amount, let from, let to, let month):
-			"A transaction on \(card) was deleted or changed in Actual, so \(format.currency(amount)) \(to.map { "stays budgeted in \($0)" } ?? "stays in \(SplitWords.toBudget)") for \(ProposalWords.month(month)), and Move Budget can take it back to \(from ?? SplitWords.toBudget)."
+		case .setAsideStays(let card, let amount, let from, let to, let month, let followsAnother, let hidden):
+			followsAnother
+				? afterThat(amount: format.currency(amount), from: to, to: from, month: month, hidden: hidden)
+				: "A transaction on \(card) was deleted or moved off the card in Actual, so \(format.currency(amount)) \(to.map { "stays budgeted in \($0)" } ?? "stays in \(SplitWords.toBudget)") for \(ProposalWords.month(month)), and Move Budget can move it to \(place(from))." + onlyWhileShown(hidden)
+		case .cardRowChanged(let card, let movedTo, let amount, let from, let to, let month, let followsAnother, let hidden):
+			followsAnother
+				? afterThat(amount: format.currency(amount), from: from, to: to, month: month, hidden: hidden)
+				: "A transaction on \(card) was \(movedTo.map { "moved to \($0)" } ?? "changed") in Actual, and Move Budget can move \(format.currency(amount)) from \(place(from)) to \(place(to)) for \(ProposalWords.month(month)) to match it." + onlyWhileShown(hidden)
 		}
+	}
+
+	private static func afterThat(amount: String, from: String?, to: String?, month: Month, hidden: [String]) -> String {
+		"After that, Move Budget can move \(amount) from \(place(from)) to \(place(to)) for \(ProposalWords.month(month))." + onlyWhileShown(hidden)
+	}
+
+	private static func place(_ envelope: String?) -> String { envelope ?? SplitWords.toBudget }
+
+	private static func onlyWhileShown(_ hidden: [String]) -> String {
+		guard let last = hidden.last else { return "" }
+		return hidden.count == 1
+			? " \(last) is hidden, so Move Budget lists it only while View › Show Hidden Envelopes is on."
+			: " \(hidden.joined(separator: " and ")) are hidden, so Move Budget lists them only while View › Show Hidden Envelopes is on."
 	}
 
 	private static func keepsItsBucket(from: String, to: String, stays: String, dropped: String) -> String {

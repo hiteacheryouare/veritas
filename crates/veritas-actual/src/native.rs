@@ -36,9 +36,8 @@ pub struct ImportedDocument {
 	/// What the export recorded, to tell an edit made in Actual (EXP-6). The
 	/// data here is as it was before any rule for those edits.
 	pub marks: ExportMarks,
-	/// The set-asides that moved budget and whose card row was deleted, split
-	/// or moved off its card in Actual, one line each in the import summary
-	/// (EXP-6.4).
+	/// The set-asides whose card row was deleted, split or moved off its card
+	/// in Actual (EXP-6.4).
 	pub dropped_set_asides: Vec<CardMove>,
 }
 

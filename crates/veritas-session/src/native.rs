@@ -22,6 +22,7 @@ use crate::from_actual::{FromActual, apply_actual_edits};
 use crate::fsio::io_error;
 use crate::session::{Backend, DB_FILE, METADATA_FILE, Session, SessionOptions, build_aside};
 use crate::snapshot::{SNAPSHOTS_DIR, SnapshotReason, take_snapshot};
+use crate::wallet::card_row_edits;
 
 impl Backend for WorkingCopy {
 	fn open(db: &Path, access: StoreAccess) -> Result<Self, CoreError> {
@@ -122,15 +123,16 @@ impl Backend for WorkingCopy {
 				if !rows.is_empty() {
 					let mut tx = imported.working_copy.begin()?;
 					for row in rows {
-						tx.apply(&Change::put(&imported.data, row))?;
+						let change = Change::put(&imported.data, row);
+						tx.apply(&change)?;
+						change.apply(&mut imported.data);
 					}
 					tx.commit()?;
 				}
 				write_metadata(&imported.working_copy, dir, None)?;
-				Ok(FromActual {
-					edits,
-					dropped_set_asides: imported.dropped_set_asides,
-				})
+				let card_rows =
+					card_row_edits(&imported.data, &imported.dropped_set_asides, today)?;
+				Ok(FromActual { edits, card_rows })
 			}
 			DocumentImport::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),
