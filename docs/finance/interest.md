@@ -146,7 +146,7 @@ A payment covers interest first, then escrow, fees and principal (DEBT-2.1a), so
 
 - **Start.** Covered through the due date before `accrue_from`, with `unpaid_at_start` owing.
 - **Figure.** `round_half_up(base x rate_e8 / 1200000000)`, with the base at the end of the previous due date (for the first, of the due date `accrue_from` follows) and the rate in effect on the due date.
-- **Which months a payment looks at.** Every uncovered due date up to the payment's date, and up to the bill date it pays (loans.md LN-5). If there is none and nothing is owing, it looks one ahead: paying a bill date, to the next due date when that falls **before the bill comes round again**; otherwise (no bill, or no later bill date), when it is 15 days away or less. Where several bills pay one loan, only the one that pays it the most looks ahead, so a smaller extra-principal bill never takes next month's interest. The figures of these due dates, plus anything owing, are the **interest due**.
+- **Which months a payment looks at.** Every uncovered due date up to the payment's date, and up to the bill date it pays (loans.md LN-5). If there is none and nothing is owing, it looks one ahead: paying a bill date, to the next due date when that falls **before the bill comes round again**; otherwise (no bill, or no later bill date), when it is 15 days away or less. Where several bills pay one loan, only the one that pays it the most looks ahead, so a smaller extra-principal bill never takes next month's interest (of two equal bills, the one whose date comes first before the due day). The figures of these due dates, plus anything owing, are the **interest due**.
 - **Pre-fill.** The interest due, held to `total - escrow - fees` (a part payment to its total, loans.md LN-5). Nothing due is blank.
 - **A payment that reaches principal leaves nothing owing.** Its interest fills what is due oldest first. The oldest is settled whatever the figure, so a lender below ours leaves nothing behind. Each further month is settled when what is left is at least half of it, and stays uncovered otherwise. Money beyond what is due settles following months by the same test, which is a prepaid installment.
 - **A payment that reaches no principal** covers its months, and `owing = max(0, due - interest)`.
@@ -563,6 +563,7 @@ Every change, including confirm, reject, keep, rate edits and a change of intere
 |---|---|---|
 | Savings: the date interest last arrived | `interest_day`, `accrue_from` = the next day | If the date is the month's last day or last weekday, the day is 31 (last day). With no date: 31, and `accrue_from` the 1st of this month |
 | Daily loan: the last payment's date | `accrue_from` = **that date** | A payment's own day is the first day of the next stretch (INT-4.2), so not the day after |
+| New daily loan, no payment yet: the date the money was lent | `accrue_from` = that date | Interest starts when the money is lent, not at the first due date |
 | Monthly loan: the last payment's date | `accrue_from` = the day after the last due date that payment covered: the latest on or before it, or the next one when INT-4.2 would have looked ahead to it (with the loan's bill, if it has one) | Paid Dec 28 or Jan 5 for Jan 1, January is paid once. A bill on the 16th keeps its place in a 30-day month and a 31-day one |
 | New monthly loan: the first payment's due date | `accrue_from` = the day after the due date before it | Closed Mar 10 with a first payment May 1, May carries one month, not March and April too |
 | Loan: how often to check the rate, or never because it is fixed | `rate_check_months`, empty for never | Changes no figure |
@@ -636,7 +637,7 @@ None open.
 - valuations.md VAL-2.1 (INT-6.11), VAL-5.2 and VAL-5.4 (E5's three lines).
 - debt.md DEBT-1, 3 and 4 (`rate_e8`, history, pre-fill), DEBT-2.1a (carried interest and INT-4.1e), DEBT-2.2's last sentence (we add the adjustment now), DEBT-2.6 (unpaid interest is now estimated beside the balance and can be added).
 - forecasting.md FC-2 (finer rate, history, daily loans by days), FC-3 (INT-12).
-- loans.md LN-5, LN-16, LN-17: bills.md BL-6 rules 2, 7 and 10 (part payments, occurrence amounts), BL-2 (editable split lines), BL-1 and FC-2; classification.md CLS-4.1 (the question in both directions).
+- loans.md LN-5, LN-16, LN-17: bills.md BL-6 rules 2, 7, 8 (and its decided item 1) and 10 (part payments, occurrence amounts), BL-2 (editable split lines), BL-1 and FC-2; classification.md CLS-4.1 (the question in both directions).
 - loans.md LN-3: bills.md BL-6 and forecasting.md FC-2 read the same split the payment writes. export-audit.md: XL16.
 - import-export.md IMP-3.1 (INT-7.5) and IMP-6.5 (INT-7.3).
 - tax-buckets.md TAX-8, report-cards.md RC-2.6 and RC-6 (with the added-interest line), snapshot.md SNAP-1 and SNAP-8, ynab-import-export.md OEX-2.1 and XL lines.
