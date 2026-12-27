@@ -494,7 +494,12 @@ impl<'a> Rule<'a> {
 			let record = record_for(self.before, &id).cloned();
 			let past = match (&record, &was) {
 				(Some(record), _) => Past::Recorded(record.clone(), Vec::new()),
-				(None, Some(was)) if was.role != Role::Unfiled => Past::Placed,
+				(None, Some(was))
+					if was.role != Role::Unfiled
+						&& !self.leaves_its_envelope(&was.account, &id) =>
+				{
+					Past::Placed
+				}
 				(None, Some(_)) => Past::New(Vec::new()),
 				(None, None) => self.taken_over(&id),
 			};
@@ -626,6 +631,17 @@ impl<'a> Rule<'a> {
 		ids
 	}
 
+	/// GC-2.6: whether `id` is now on a card that uses another envelope than the
+	/// card it was on, `was`, so it runs there with or without a record.
+	fn leaves_its_envelope(&self, was: &AccountId, id: &TransactionId) -> bool {
+		let envelope = |data: &BudgetData, account: &AccountId| {
+			card(data, account).and_then(|card| usable_envelope(data, card))
+		};
+		self.work.transactions.get(id).is_some_and(|row| {
+			row.account != *was && envelope(self.before, was) != envelope(&self.work, &row.account)
+		})
+	}
+
 	/// GC-2.6's Splits: what a line that is new to its card takes over, from
 	/// the row it was split out of, the lines it was unsplit from, or the
 	/// other side of a transfer that was split and so written again.
@@ -646,7 +662,8 @@ impl<'a> Rule<'a> {
 			.filter_map(|row| {
 				let line = line(self.before, &row.id)?;
 				let record = record_for(self.before, &row.id).cloned();
-				(line.role != Role::Unfiled).then_some((line, record))
+				let counts = record.is_some() || !self.leaves_its_envelope(&line.account, id);
+				(line.role != Role::Unfiled && counts).then_some((line, record))
 			})
 			.collect();
 		let replaces: Vec<CardMove> = earlier

@@ -767,6 +767,105 @@ fn gc_x25_a_row_moved_to_another_card() {
 }
 
 #[test]
+fn gc_x46_a_purchase_moved_onto_a_card_with_an_envelope() {
+	for from in ["bare", CHK] {
+		let mut books = household(TODAY);
+		books.stored(CardKind::Gift, "bare", 5_000, "2027-03-01", "");
+		books.gift("g", 5_000, "2027-03-01");
+		books.budget(MARCH, "dining", 20_000);
+		books.enter(from, "meal", "2027-03-02", -2_000, Some("dining"));
+		assert_eq!(books.moved(), [""; 0]);
+		assert_eq!(books.recorded("meal"), None);
+
+		let (home, g) = (books.acct(from), books.acct("g"));
+		let left = |books: &Books| {
+			(
+				books.available(MARCH, GIFT),
+				books.budgeted(MARCH, "dining"),
+			)
+		};
+		for _ in 0..2 {
+			let before = books.data().clone();
+			books.edit("meal", |row| row.account = g.clone());
+			assert_eq!(books.moved(), ["gift-cards > dining 2000"], "from {from}");
+			assert_eq!(books.recorded("meal"), Some(-2_000));
+			assert_eq!(left(&books), (3_000, 22_000));
+			books.check_undo(&before);
+
+			let before = books.data().clone();
+			books.edit("meal", |row| row.account = home.clone());
+			assert_eq!(books.moved(), ["dining > gift-cards 2000"], "to {from}");
+			assert_eq!(books.recorded("meal"), None);
+			assert_eq!(left(&books), (5_000, 20_000));
+			books.check_undo(&before);
+		}
+
+		books.edit("meal", |row| {
+			row.account = g.clone();
+			row.category = None;
+			row.splits = vec![line(-1_200, Some("dining")), line(-800, Some("books"))];
+		});
+		assert_eq!(
+			books.moved(),
+			["gift-cards > dining 1200", "gift-cards > books 800"],
+			"split and moved in one edit"
+		);
+	}
+}
+
+fn card_side(books: &Books, id: &str) -> String {
+	let leg = books.data().transactions[&txn(id)].transfer.clone();
+	leg.unwrap().to_string()
+}
+
+#[test]
+fn gc_x47_a_load_moved_onto_a_card_with_an_envelope() {
+	let mut books = household(TODAY);
+	books.stored(CardKind::Gift, "bare", 0, "2027-03-01", "");
+	books.gift("g", 0, "2027-03-01");
+	books.move_money("load", CHK, "bare", "2027-03-02", 3_000);
+	assert_eq!(books.moved(), [""; 0]);
+	let side = card_side(&books, "load");
+	let (bare, g) = (books.acct("bare"), books.acct("g"));
+	let before = books.data().clone();
+	books.edit(&side, |row| row.account = g.clone());
+	assert_eq!(books.moved(), ["to-budget > gift-cards 3000"]);
+	assert_eq!(books.recorded(&side), Some(3_000));
+	books.check_undo(&before);
+	books.edit(&side, |row| row.account = bare.clone());
+	assert_eq!(books.moved(), ["gift-cards > to-budget 3000"]);
+	assert_eq!(books.recorded(&side), None);
+	assert_eq!(books.available(MARCH, GIFT), 0);
+}
+
+#[test]
+fn gc_x48_a_row_with_no_record_moved_within_one_envelope() {
+	let mut books = household(TODAY);
+	books.account("old", NewAccountKind::Cash);
+	books.move_money("load", CHK, "old", "2027-03-02", 3_000);
+	books.run(WalletCommand::AddCard(veritas_session::wallet::NewCard {
+		id: card("old-card"),
+		name: String::new(),
+		look: look(),
+		expiry: None,
+		body: veritas_session::wallet::NewCardBody::ExistingAccount {
+			kind: CardKind::Gift,
+			account: veritas_domain::AccountId::new("old"),
+			envelope: existing(GIFT),
+			follows_purchases: true,
+		},
+	}));
+	books.budget(MARCH, GIFT, 3_000);
+	books.gift("g", 0, "2027-03-01");
+	let (side, g) = (card_side(&books, "load"), books.acct("g"));
+	books.edit(&side, |row| row.account = g.clone());
+	assert_eq!(books.balance("g"), 3_000);
+	assert_eq!(books.moved(), [""; 0]);
+	assert_eq!(books.recorded(&side), None);
+	assert_eq!(books.available(MARCH, GIFT), 3_000);
+}
+
+#[test]
 fn gc_x26_one_envelope_between_two_cards() {
 	let mut books = household(TODAY);
 	let load = books.load(3_000, "2027-03-01", income("presents"));
