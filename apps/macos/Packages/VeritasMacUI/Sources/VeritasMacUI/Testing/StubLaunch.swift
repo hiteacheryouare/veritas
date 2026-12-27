@@ -111,7 +111,7 @@ struct StubLibrary: BudgetLibrary {
 
 	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws { storage.remove(id) }
 
-	func trashBudget(document: URL) async throws -> [URL] { [document] }
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws { settings.forget(document) }
 
 	func open(document: URL) async throws -> any BudgetSession {
 		if let leasedBy { throw DocumentError.leasedElsewhere(device: leasedBy, since: Self.leaseSince) }

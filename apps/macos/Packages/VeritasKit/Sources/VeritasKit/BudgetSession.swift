@@ -510,10 +510,9 @@ public protocol BudgetLibrary: Sendable {
 	func currencies() async throws -> [CurrencyOption]
 	/// Reads an amount the way every amount field does, arithmetic included.
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64
-	/// Moves the file to the Trash, where it can be put back, and removes this
-	/// Mac's working copy of it. The answer is where its settings on this Mac
-	/// were kept, for the caller to forget.
-	func trashBudget(document: URL) async throws -> [URL]
+	/// Moves the file to the Trash, where it can be put back, forgets its
+	/// settings on this Mac and removes the working copy of it.
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws
 	/// What a YNAB export would become, under the choices so far. There is no budget yet, so this isn't a session call.
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview
 	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession
@@ -601,7 +600,7 @@ public extension BudgetLibrary {
 	}
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
-	func trashBudget(document: URL) async throws -> [URL] {
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
 		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
 	}
 

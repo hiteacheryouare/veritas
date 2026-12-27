@@ -1398,7 +1398,7 @@ public final class WorkspaceModel {
 		guard let document = overview?.document else { return }
 		await closeBudget()
 		do {
-			try await library.trashBudget(document: document).forEach(localSettings.forget)
+			try await library.trashBudget(document: document, settings: localSettings)
 		} catch {
 			present(error)
 			return
@@ -1948,7 +1948,7 @@ public final class WorkspaceModel {
 			}
 		}
 		do {
-			try await recents.withAccess(to: deletion.document) { url in try await library.trashBudget(document: url) }.forEach(localSettings.forget)
+			try await recents.withAccess(to: deletion.document) { [localSettings] url in try await library.trashBudget(document: url, settings: localSettings) }
 		} catch {
 			present(error)
 			return

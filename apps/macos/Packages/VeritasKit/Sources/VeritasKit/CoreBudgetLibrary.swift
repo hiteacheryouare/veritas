@@ -555,10 +555,10 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	}
 
 	/// The file goes to the Trash, where it can be put back; only then are
-	/// this Mac's working copy of it, its lock and its snapshots removed.
-	/// A file that can't be found, as on a drive that isn't connected, keeps
-	/// everything.
-	public func trashBudget(document: URL) async throws -> [URL] {
+	/// this Mac's settings for it, its working copy, its lock and its snapshots
+	/// removed. A file that can't be found, as on a drive that isn't connected,
+	/// keeps everything.
+	public func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
 		let bindings = workingCopies.all()
 		let budgetID = Self.header(at: document, files: files)?.budgetId
 		let bound = bindings.filter { DocumentOpening.sameFile(whereIs($0), document) && (budgetID == nil || budgetID == $0.budgetID) }
@@ -572,11 +572,15 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch {
 			throw DocumentError.io("Can't move \(document.lastPathComponent) to the Trash. \(error.localizedDescription)")
 		}
-		for binding in bound {
-			workingCopies.remove(id: binding.id)
+		Self.following.withLock {
+			let ids = Set(bound.map(\.id))
+			let current = workingCopies.all()
+			let going = current.filter { ids.contains($0.id) }.map(\.settingsURL) + [document]
+			let staying = Set(current.filter { !ids.contains($0.id) }.map { RecentBudgets.key($0.settingsURL) })
+			// Before the delete, so a crash in the middle of it leaves nothing for the next budget at this path.
+			going.filter { !staying.contains(RecentBudgets.key($0)) }.forEach(settings.forget)
+			ids.forEach(workingCopies.remove)
 		}
-		let isKept = bindings.contains { RecentBudgets.key($0.settingsURL) == RecentBudgets.key(document) }
-		return bound.map(\.settingsURL) + (isKept ? [] : [document])
 	}
 
 	/// This Mac's working copies, for Settings › Backups › Budgets on this Mac. A bound file that

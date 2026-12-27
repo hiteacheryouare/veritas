@@ -416,10 +416,10 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded private(set) var sessions: [SwitchingSession] = []
 	@Guarded var trashFails = false
 
-	func trashBudget(document: URL) async throws -> [URL] {
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
 		if trashFails { throw FfiError.Io(message: "Can't move it to the Trash.") }
 		trashed.append(document)
-		return [document]
+		settings.forget(document)
 	}
 
 	@Guarded var missing: Set<URL> = []

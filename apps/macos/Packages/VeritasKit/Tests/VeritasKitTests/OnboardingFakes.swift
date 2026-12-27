@@ -233,10 +233,10 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		stored.removeAll { $0.id == id }
 	}
 
-	func trashBudget(document: URL) async throws -> [URL] {
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
 		if let trashError { throw trashError }
 		trashed.append(document)
-		return [document]
+		settings.forget(document)
 	}
 }
 
