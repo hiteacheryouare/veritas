@@ -105,10 +105,21 @@ final class FocusingTextField: NSTextField {
 
 	private var isFocused = false
 
-	/// The system's focus ring can't take the accent, so the field draws its own.
+	/// The edge `.veritasField()` has at rest. The system's focus ring can't take the accent, so the field draws its own.
 	func refreshBorder() {
-		layer?.borderWidth = hasProblem ? 1.5 : (isFocused ? 2 : 0)
-		layer?.borderColor = (hasProblem ? ColorToken.danger.nsColor : ColorToken.focusRing.nsColor).cgColor
+		let (color, width): (ColorToken, CGFloat) = if hasProblem { (.danger, 1.5) } else if isFocused { (.focusRing, 2) } else { (increasesContrast ? .textTertiary : .edgeControl, 1) }
+		layer?.borderWidth = width
+		effectiveAppearance.performAsCurrentDrawingAppearance { layer?.borderColor = color.nsColor.cgColor }
+	}
+
+	private var increasesContrast: Bool {
+		let match = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+		return match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
+	}
+
+	override func viewDidChangeEffectiveAppearance() {
+		super.viewDidChangeEffectiveAppearance()
+		refreshBorder()
 	}
 
 	override func becomeFirstResponder() -> Bool {

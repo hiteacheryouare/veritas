@@ -175,6 +175,10 @@ struct WalletScreenshotTests {
 			purchase.amount.type("6.10")
 			purchase.categoryID = Self.diningOut
 			try await drawAsked(purchase, says: "6.10", named: "money-purchase")
+			try drawAlone(
+				CardMoneySheet(model: purchase).frame(width: Size.dialogMedium).background(.surfaceRaised),
+				in: [(.accessibilityHighContrastAqua, "light"), (.accessibilityHighContrastDarkAqua, "dark")], named: "money-purchase-contrast"
+			)
 			let short = try await money(.spend, on: coffee, in: workspace)
 			short.payee.type("Corner Coffee")
 			short.amount.type("10.60")
@@ -279,6 +283,25 @@ struct WalletScreenshotTests {
 			}
 			let (balance, cleared) = (try #require(frames["register.balance"]), try #require(frames["register.cleared"]))
 			if faces[0].minY > cleared.maxY { #expect(abs(faces[0].minX - balance.minX) < 1, "\(faces[0].minX) under \(balance.minX)") }
+		}
+	}
+
+	/// Five moments of a card on its way from the grid to its page, and of one on its way back.
+	@Test func aCardOnItsWayToItsPage() throws {
+		let slot = CGRect(x: 480, y: 170, width: 273, height: 273 / CardFace.shape)
+		let header = CGRect(x: 24, y: 24, width: Size.cardHeader, height: Size.cardHeader / CardFace.shape)
+		let strip = CardStrip(name: "Corner Coffee", caption: "Last used Nov 10", figure: "18.40", figureWord: "left")
+		let card = CardFlight.Card(id: "coffee", account: "a", art: .design(id: "coffee", colorway: 0), strip: strip)
+		for isGoingBack in [false, true] {
+			let (from, to) = isGoingBack ? (header, slot) : (slot, header)
+			let frames = VStack(spacing: Spacing.s2) {
+				ForEach([0, 0.25, 0.5, 0.75, 1], id: \.self) { progress in
+					ZStack { FlyingCard(card: card, from: from, to: to, isGoingBack: isGoingBack, progress: progress) }
+						.frame(width: 780, height: 360)
+						.background(.surfaceWindow)
+				}
+			}
+			try drawAlone(frames, named: isGoingBack ? "flight-back" : "flight-open")
 		}
 	}
 
@@ -511,8 +534,8 @@ struct WalletScreenshotTests {
 		try drawAlone(SidebarView(model: workspace).frame(width: Size.sidebar, height: 900).background(.surfaceRaised), named: name)
 	}
 
-	private func drawAlone(_ view: some View, named name: String) throws {
-		for (appearance, suffix) in Self.appearances {
+	private func drawAlone(_ view: some View, in appearances: [(NSAppearance.Name, String)] = Self.appearances, named name: String) throws {
+		for (appearance, suffix) in appearances {
 			let host = NSHostingView(rootView: view.tint(Color.accentFill).environment(\.rendersOffscreen, true))
 			host.frame.size = host.fittingSize
 			let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)

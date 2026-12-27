@@ -132,7 +132,7 @@ struct CardFlightLayer: View {
 }
 
 /// Drawn at the grid's size and scaled, so the art is one picture the whole way.
-private struct FlyingCard: View, Animatable {
+struct FlyingCard: View, Animatable {
 	let card: CardFlight.Card
 	let from: CGRect
 	let to: CGRect

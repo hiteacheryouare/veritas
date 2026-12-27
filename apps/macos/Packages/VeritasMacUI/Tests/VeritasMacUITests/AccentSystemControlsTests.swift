@@ -142,6 +142,24 @@ struct AccentSystemControlsTests {
 		}
 	}
 
+	@Test func theAmountFieldHasTheFieldsEdgeAtRestInEveryAppearance() throws {
+		let field = FocusingTextField()
+		field.takesFocus = false
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60), styleMask: [.borderless], backing: .buffered, defer: false)
+		window.contentView?.addSubview(field)
+		let looks: [(NSAppearance.Name, ColorToken)] = [
+			(.aqua, .edgeControl), (.darkAqua, .edgeControl), (.accessibilityHighContrastAqua, .textTertiary), (.accessibilityHighContrastDarkAqua, .textTertiary)
+		]
+		for (name, token) in looks {
+			let appearance = try #require(NSAppearance(named: name))
+			window.appearance = appearance
+			field.viewDidChangeEffectiveAppearance()
+			var want: CGColor?
+			appearance.performAsCurrentDrawingAppearance { want = token.nsColor.cgColor }
+			#expect(field.layer?.borderWidth == 1 && field.layer?.borderColor == want, "\(name.rawValue)")
+		}
+	}
+
 	@Test func aSelectedRegisterRowIsTheAccentsSoftTint() {
 		defer { AccentSelection.shared.choice = .default }
 		AccentSelection.shared.choice = .preset(.pine)
