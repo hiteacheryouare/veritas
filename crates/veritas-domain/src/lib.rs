@@ -3,6 +3,9 @@
 mod account_label;
 mod bank_logo_data;
 mod bank_logos;
+mod card;
+mod card_picture;
+mod card_secret;
 mod category_emoji;
 mod change;
 mod currency;
@@ -24,6 +27,15 @@ mod valuation;
 
 pub use account_label::AccountLabel;
 pub use bank_logos::{BankLogo, BankLogoKind, bank_logo, bank_logos, search_bank_logos};
+pub use card::{
+	Card, CardExpiry, CardKind, CardMove, CardMoveRow, CardRow, DEFAULT_CARD_DESIGN, is_last_four,
+	looks_like_a_card_number,
+};
+pub use card_picture::{
+	CardPictureProblem, MAX_CARD_PICTURE_BYTES, MAX_CARD_PICTURE_HEIGHT, MAX_CARD_PICTURE_WIDTH,
+	clean_card_picture,
+};
+pub use card_secret::{CardField, SealedField, SecretChange};
 pub use category_emoji::suggest_category_emoji;
 pub use change::{AccountIdentityRow, CategoryEmojiRow};
 pub use change::{
