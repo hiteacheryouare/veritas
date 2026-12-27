@@ -931,6 +931,11 @@ impl veritas_session::Command for Command {
 		{
 			return Some(veritas_session::UndoName::MarkReceived);
 		}
+		if let Command::SkipBill { bill_id, .. } = self
+			&& bills::skips_the_rest(data, &ScheduleId::new(bill_id.as_str()))
+		{
+			return Some(veritas_session::UndoName::SkipTheRest);
+		}
 		Some(self.undo_kind(|payee_id| {
 			data.payees
 				.get(&PayeeId::new(payee_id))

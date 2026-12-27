@@ -57,7 +57,7 @@ struct RealCoreBillsTests {
 
 			// Skip moves the next date on.
 			let before = try #require(model.bill(power.id)?.nextDate)
-			#expect(await model.skip(power.id), "\(model.problem(for: power.id) ?? "")")
+			#expect(await model.skip(try #require(model.card(power.id))), "\(model.problem(for: power.id) ?? "")")
 			let after = try #require(model.bill(power.id)?.nextDate)
 			#expect(after > before)
 

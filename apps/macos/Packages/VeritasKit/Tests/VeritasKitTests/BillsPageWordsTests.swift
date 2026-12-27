@@ -169,18 +169,29 @@ struct BillsPageWordsTests {
 		#expect(BillWords.laterDates(paycheck, today: today) == "Also expected \(BillWords.day("2026-12-31", today: today))")
 	}
 
-	@Test func aPaymentDatedTodayClearsEveryMissedDateAndTheLineSaysSoWhenItClearsMoreThanOne() {
-		#expect(BillWords.clearsMissed(0, dueToday: false, isIncome: false) == nil)
-		#expect(BillWords.clearsMissed(0, dueToday: true, isIncome: false) == nil, "only today's date: nothing else to clear")
-		#expect(BillWords.clearsMissed(1, dueToday: false, isIncome: false) == nil)
-		#expect(BillWords.clearsMissed(1, dueToday: true, isIncome: false) == "A payment dated today clears both dates.")
-		#expect(BillWords.clearsMissed(1, dueToday: true, isIncome: true) == "Money received today clears both dates.")
-		#expect(BillWords.clearsMissed(2, dueToday: false, isIncome: false) == "A payment dated today clears both missed dates.")
-		#expect(BillWords.clearsMissed(3, dueToday: true, isIncome: false) == "A payment dated today clears all 3 missed dates.")
-		#expect(BillWords.clearsMissed(3, dueToday: false, isIncome: true) == "Money received today clears all 3 missed dates.")
-		let words = [(1, true), (2, false), (3, false)].compactMap { BillWords.clearsMissed($0.0, dueToday: $0.1, isIncome: false) }
-			+ [BillWords.clearsMissed(3, dueToday: false, isIncome: true)].compactMap(\.self)
-		#expect(words.allSatisfy { $0.contains("today") }, "an earlier date can leave later ones missed (BL-6 rule 8)")
+	@Test func theDatesAnAmountPaysAreNamed() {
+		let (first, second) = (BillWords.day("2026-12-03", today: today), BillWords.day("2026-12-10", today: today))
+		#expect(BillWords.pays([], isIncome: false, today: today) == nil)
+		#expect(BillWords.pays(["2026-12-03"], isIncome: false, today: today) == "Pays \(first)")
+		#expect(BillWords.pays(["2026-12-03", "2026-12-10"], isIncome: true, today: today) == "Covers \(first) and \(second)")
+	}
+
+	@Test func aCardPaidInPartSaysHowMuchAndSkipLetsTheRestGo() {
+		var part = card(date: "2026-12-30")
+		#expect(BillWords.note(part, format: format) == nil)
+		#expect(BillWords.skip(part) == "Skip Once")
+		part.partPaid = BillPartPaid(paid: 90_000, amount: BillFigure(low: 150_000, high: 150_000, about: false, noAmountCount: 0))
+		#expect(BillWords.note(part, format: format) == "\(format.amount(90_000)) of \(format.amount(150_000)) paid")
+		#expect(BillWords.skip(part) == "Skip the Rest")
+		#expect(BillWords.cardWord(part) == "still due")
+	}
+
+	@Test func aPrincipalToBudgetCouldNotCoverSaysWhatItGot() {
+		func funding(_ name: String, _ budgeted: Int64, of asked: Int64) -> PrincipalFunding { PrincipalFunding(categoryId: name, categoryName: name, asked: asked, budgeted: budgeted) }
+		let (car, home) = (funding("Car", 20_000, of: 35_000), funding("Home", 0, of: 12_000))
+		#expect(BillWords.markedPaid("Loans", short: [car], format: format) == "Marked Loans paid and budgeted \(format.amount(20_000)) of \(format.amount(35_000)), all To Budget had")
+		#expect(BillWords.markedPaid("Loans", short: [home], format: format) == "Marked Loans paid. To Budget had nothing left for Home.")
+		#expect(BillWords.markedPaid("Loans", short: [car, home], format: format) == "Marked Loans paid and budgeted all To Budget had: \(format.amount(20_000)) of \(format.amount(35_000)) in Car and none of \(format.amount(12_000)) in Home")
 	}
 
 	@Test func aPaidCardCountsPaymentsOrDepositsAndSaysWhatBecameOfTheBill() {
@@ -188,11 +199,11 @@ struct BillsPageWordsTests {
 		#expect(BillWords.paidDate(paid(count: 1), today: today) == last)
 		#expect(BillWords.paidDate(paid(count: 2), today: today) == "2 payments, last \(last)")
 		#expect(BillWords.paidDate(paid(count: 2, flow: .in), today: today) == "2 deposits, last \(last)")
-		#expect(BillWords.paidFoot(paid(count: 1, state: nil), today: today) == "Deleted", "true of a paycheck or a scheduled transaction too")
-		#expect(BillWords.paidFoot(paid(count: 1, state: .paused), today: today) == "Paused")
-		#expect(BillWords.paidFoot(paid(count: 1, state: .ended), today: today) == "Ended")
-		#expect(BillWords.paidFoot(paid(count: 1, next: "2027-01-01"), today: today) == "Next \(BillWords.day("2027-01-01", today: today))")
-		#expect(BillWords.paidFoot(paid(count: 1, next: nil), today: today) == nil)
+		#expect(BillWords.paidFoot(paid(count: 1, state: nil), today: today, format: format) == "Deleted", "true of a paycheck or a scheduled transaction too")
+		#expect(BillWords.paidFoot(paid(count: 1, state: .paused), today: today, format: format) == "Paused")
+		#expect(BillWords.paidFoot(paid(count: 1, state: .ended), today: today, format: format) == "Ended")
+		#expect(BillWords.paidFoot(paid(count: 1, next: "2027-01-01"), today: today, format: format) == "Next \(BillWords.day("2027-01-01", today: today))")
+		#expect(BillWords.paidFoot(paid(count: 1, next: nil), today: today, format: format) == nil)
 	}
 
 	@Test func theDetailsLineShortensTheRepeat() {

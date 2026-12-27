@@ -250,6 +250,10 @@ fn a_part_payment_shows_what_is_left_and_the_same_click_twice_pays_it_once() {
 		bill_id: rent.clone(),
 		occurrence: Some(TODAY.to_owned()),
 	});
+	assert_eq!(
+		book.session.state().unwrap().undo_name.as_deref(),
+		Some("Skip the Rest")
+	);
 	let card = book.card(&rent, TODAY);
 	assert_eq!(
 		(card.date.as_str(), card.part_paid),

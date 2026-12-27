@@ -498,6 +498,7 @@ public final class CsvImportModel: Identifiable {
 
 	public var canApply: Bool {
 		guard step == .review, preview != nil, !isApplying, !isStale, workspace.readOnly == nil else { return false }
+		guard needsChoice.allSatisfy({ action(for: $0.row) != .add || bills.isReady($0.row) }) else { return false }
 		if alreadyImportedLine != nil { return false }
 		return added + linked > 0 || value != nil
 	}

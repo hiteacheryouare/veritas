@@ -147,7 +147,7 @@ struct RealCoreAccountsTests {
 			move.typeAmount("100")
 			await move.refreshPreview()
 			let preview = try #require(move.preview)
-			#expect(preview.purpose == .none, "between two budget accounts nothing is asked")
+			#expect(preview.question == nil, "between two budget accounts nothing is asked")
 			#expect(move.showsAfter)
 			#expect(preview.from.now == before[Self.checking]?.total && preview.to.now == before[Self.savings]?.total)
 			#expect(preview.from.after == preview.from.now - 10_000 && preview.to.after == preview.to.now + 10_000)

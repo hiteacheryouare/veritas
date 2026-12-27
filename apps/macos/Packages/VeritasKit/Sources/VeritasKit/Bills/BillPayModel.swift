@@ -147,8 +147,8 @@ public final class BillPayModel {
 	}
 
 	/// What the principal got in its envelopes, when the person asked for that and To Budget had less (DEBT-6 A.6).
-	public var fundingShort: PrincipalFunding? {
-		budgetsPrincipal ? preview?.funding.first { $0.budgeted < $0.asked } : nil
+	public var fundingShort: [PrincipalFunding] {
+		budgetsPrincipal ? preview?.funding.filter { $0.budgeted < $0.asked } ?? [] : []
 	}
 
 	private func payment(lines: [BillPaymentLine]?) -> BillPayment {

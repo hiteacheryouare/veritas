@@ -29,7 +29,7 @@ struct ImportTransactionsSheet: View {
 			footer
 		}
 		.task { await model.load() }
-		.tracksUnsavedEdits([model.picked, model.markCleared, model.confirmedCurrency, model.statement, model.dateOrder], isReady: model.preview != nil)
+		.tracksUnsavedEdits([model.picked, model.bills, model.markCleared, model.confirmedCurrency, model.statement, model.dateOrder], isReady: model.preview != nil)
 		.containerIdentifier("sheet.import")
 	}
 
@@ -155,7 +155,7 @@ private struct GroupView: View {
 }
 
 private struct RowView: View {
-	let model: ImportTransactionsModel
+	@Bindable var model: ImportTransactionsModel
 	let row: ImportPreviewRow
 
 	private var isMatch: Bool {
@@ -178,6 +178,9 @@ private struct RowView: View {
 				Spacer(minLength: Spacing.s3)
 				Text(row.date).foregroundStyle(.textSecondary).fixedSize().accessibilityHidden(true)
 				Text(model.format.currency(row.amount)).font(.figures(.body)).fixedSize().accessibilityHidden(true)
+			}
+			if model.action(for: row) == .add {
+				BillOfferRows(row: row, answers: $model.bills, format: model.format)
 			}
 			if case .matched(let existing, let others) = row.status {
 				VStack(alignment: .leading, spacing: Spacing.s2) {

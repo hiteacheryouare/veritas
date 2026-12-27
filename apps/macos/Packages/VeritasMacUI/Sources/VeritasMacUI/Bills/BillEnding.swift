@@ -21,7 +21,7 @@ extension BillsModel {
 		var step: Int?
 		let name = pay.card.nameInSentence
 		guard await pay.save(saved: { step = $0 }) else { return false }
-		let words = pay.fundingShort.map { BillWords.markedPaid(name, short: $0, format: format) } ?? BillWords.markedPaid(name, isIncome: pay.card.receives)
+		let words = pay.fundingShort.isEmpty ? BillWords.markedPaid(name, isIncome: pay.card.receives) : BillWords.markedPaid(name, short: pay.fundingShort, format: format)
 		toasts?.offerUndo(words, in: workspace, step: step)
 		return true
 	}

@@ -863,6 +863,8 @@ fn is_principal(line: &&PaidLine) -> bool {
 }
 
 const PARTS_GO_ONE_WAY: &str = "Enter each part of the payment as a positive amount.";
+const PARTS_OVER_PAYMENT: &str =
+	"The parts come to more than the payment, so lower one of them or raise the amount.";
 
 /// DEBT-6's rules for the lines of a bill's payment: they add up to it, and
 /// each part of a loan has an envelope of its kind.
@@ -896,7 +898,7 @@ pub fn check_lines(data: &BudgetData, total: Money, lines: &[PaidLine]) -> Resul
 	}
 	for line in lines.iter().filter(is_principal) {
 		if !forward(line) {
-			return Err(CoreError::Invalid(PARTS_GO_ONE_WAY.to_owned()));
+			return Err(CoreError::Invalid(PARTS_OVER_PAYMENT.to_owned()));
 		}
 		let category = line.category.as_ref().ok_or_else(|| {
 			CoreError::Invalid("Choose a debt paydown envelope for the principal.".to_owned())

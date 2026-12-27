@@ -501,6 +501,11 @@ pub fn resume_bill(
 	Ok(rows)
 }
 
+/// Skipping would let go of what is left of a date paid in part.
+pub fn skips_the_rest(data: &BudgetData, id: &ScheduleId) -> bool {
+	veritas_rules::first_rest(data, &LinkedRows::new(data), id).is_some()
+}
+
 /// Skip one occurrence, or what is left of one with part paid (LN-5.2). A
 /// one-time bill has nothing after it. `occurrence` is the date the person was
 /// looking at, `None` for the first one that can be skipped.

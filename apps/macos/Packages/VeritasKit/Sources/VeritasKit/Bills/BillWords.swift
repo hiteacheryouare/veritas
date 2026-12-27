@@ -340,6 +340,12 @@ public enum BillWords {
 	public static func changeAmount(for date: String) -> String { "Change Amount for \(day(date))…" }
 	public static func amountTitle(_ name: String, on date: String) -> String { "\(name) on \(day(date))" }
 
+	/// Under a new row of a bank file that could pay a bill.
+	public static func offer(_ offer: ImportBillOffer, isIncome: Bool) -> String {
+		let name = offer.name ?? unnamedInSentence(isIncome ? .paycheck : .bill)
+		return offer.short == nil ? "\(payTitle(name, isIncome: isIncome)) for \(day(offer.date))" : "Put toward \(name) for \(day(offer.date))"
+	}
+
 	// MARK: A bill with lines, or one that pays a loan (LN-3, LN-16)
 
 	public static let split = "Split"
@@ -377,10 +383,15 @@ public enum BillWords {
 	public static let noneOfThese = "None of these, add a new one"
 
 	/// The toast when To Budget couldn't give the principal all of it.
-	public static func markedPaid(_ name: String, short funding: PrincipalFunding, format: MoneyFormat) -> String {
-		funding.budgeted == 0
-			? "Marked \(name) paid. To Budget had nothing left for \(funding.categoryName)."
-			: "Marked \(name) paid and budgeted \(format.amount(funding.budgeted)) of \(format.amount(funding.asked)), all To Budget had"
+	public static func markedPaid(_ name: String, short funding: [PrincipalFunding], format: MoneyFormat) -> String {
+		guard funding.contains(where: { $0.budgeted != 0 }) else {
+			return "Marked \(name) paid. To Budget had nothing left for \(ListFormatter.localizedString(byJoining: funding.map(\.categoryName)))."
+		}
+		if let only = funding.first, funding.count == 1 {
+			return "Marked \(name) paid and budgeted \(format.amount(only.budgeted)) of \(format.amount(only.asked)), all To Budget had"
+		}
+		let each = funding.map { "\($0.budgeted == 0 ? "none" : format.amount($0.budgeted)) of \(format.amount($0.asked)) in \($0.categoryName)" }
+		return "Marked \(name) paid and budgeted all To Budget had: \(ListFormatter.localizedString(byJoining: each))"
 	}
 
 	/// A split line read aloud: "Phone, the rest, 80.00".
