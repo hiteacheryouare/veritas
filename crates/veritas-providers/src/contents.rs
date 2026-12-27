@@ -532,7 +532,19 @@ pub struct OutsideTheBudget {
 	pub actual_posts_to_closed: bool,
 	/// The same with a deleted account.
 	pub actual_posts_to_deleted: bool,
+	/// XL16: bills that pay a loan, which Actual posts as one transfer.
+	pub loan_bills: usize,
+	/// XL17: dates still owed a rest, which Actual reads as paid.
+	pub part_paid_dates: usize,
+	/// XL18: dates to come with an amount of their own.
+	pub own_amount_dates: usize,
 }
+
+const LOAN_BILLS: &str = "When Actual posts a bill that pays a loan, it adds one transfer for the whole payment and doesn't split out interest or escrow.";
+const PART_PAID: &str =
+	"Actual counts a date you've paid part of as paid, so it doesn't show what's still due.";
+const OWN_AMOUNTS: &str =
+	"Actual shows and posts the usual amount for a date you gave its own amount.";
 
 /// EXA-13: what to know before an Actual export is saved. Everything the core
 /// stores is in the file, so these lines say what Actual won't show or shows
@@ -580,6 +592,15 @@ pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec
 	};
 	if let Some(words) = by_actual {
 		lines.push(Loss::new(LossKind::ReadsDifferentlyInActual, 1, words));
+	}
+	for (count, words) in [
+		(outside.loan_bills, LOAN_BILLS),
+		(outside.part_paid_dates, PART_PAID),
+		(outside.own_amount_dates, OWN_AMOUNTS),
+	] {
+		if count > 0 {
+			lines.push(Loss::new(LossKind::ReadsDifferentlyInActual, count, words));
+		}
 	}
 	if !shared.is_empty() {
 		lines.push(Loss::new(

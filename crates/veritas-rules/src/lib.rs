@@ -6,6 +6,7 @@ mod bills_page;
 mod choices;
 mod condition;
 mod existing;
+mod in_actual;
 mod js;
 mod jsontext;
 mod jsregex;
@@ -40,6 +41,7 @@ pub use condition::{
 	Op, parse_date_value,
 };
 pub use existing::{RuleActions, matching};
+pub use in_actual::{InActual, read_differently};
 pub use jsregex::{JsPattern, Unreadable};
 pub use ledger::{
 	DueDate, Ledger, Payment, Rest, Share, Terms, due_dates, reopened, stale_amounts, usual_terms,

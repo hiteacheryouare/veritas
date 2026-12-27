@@ -460,6 +460,7 @@ pub(crate) fn options_on(data: &BudgetData, today: CivilDate) -> Result<ExportOp
 pub(crate) fn outside_the_budget(
 	data: &BudgetData,
 	has_statement_pages: bool,
+	today: CivilDate,
 ) -> veritas_providers::OutsideTheBudget {
 	let linked = LinkedRows::new(data);
 	let by_actual: Vec<_> = data
@@ -467,7 +468,11 @@ pub(crate) fn outside_the_budget(
 		.keys()
 		.filter_map(|id| veritas_rules::posted_only_by_actual(data, &linked, id))
 		.collect();
+	let differs = veritas_rules::read_differently(data, &linked, today);
 	veritas_providers::OutsideTheBudget {
+		loan_bills: differs.loan_bills,
+		part_paid_dates: differs.part_paid,
+		own_amount_dates: differs.own_amounts,
 		actual_posts_to_closed: by_actual.contains(&AccountProblem::OtherClosed),
 		actual_posts_to_deleted: by_actual.contains(&AccountProblem::OtherDeleted),
 		has_statement_pages,
@@ -594,7 +599,7 @@ impl<B: veritas_session::Backend> Core<B> {
 	) -> Result<Vec<String>, FfiError> {
 		self.call(|session| {
 			let data = session.data()?;
-			let outside = outside_the_budget(data, has_statement_pages);
+			let outside = outside_the_budget(data, has_statement_pages, session.today());
 			let lines = veritas_providers::actual_export_review(data, outside);
 			Ok(lines.into_iter().map(|line| line.message).collect())
 		})

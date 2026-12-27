@@ -647,6 +647,35 @@ fn a_transfer_only_actual_posts_says_which_account_takes_it() {
 }
 
 #[test]
+fn each_way_actual_reads_a_bill_differently_has_its_own_line() {
+	let lines = |outside| actual_export_review(&budget(), outside);
+	let loans = OutsideTheBudget {
+		loan_bills: 2,
+		..Default::default()
+	};
+	let part_paid = OutsideTheBudget {
+		part_paid_dates: 1,
+		..Default::default()
+	};
+	let own_amounts = OutsideTheBudget {
+		own_amount_dates: 3,
+		..Default::default()
+	};
+	for (outside, count, says) in [
+		(loans, 2, "interest"),
+		(part_paid, 1, "as paid"),
+		(own_amounts, 3, "usual amount"),
+	] {
+		let [line] = lines(outside).try_into().unwrap();
+		assert_eq!(
+			(line.kind, line.count),
+			(LossKind::ReadsDifferentlyInActual, count)
+		);
+		assert!(line.message.contains(says), "{}", line.message);
+	}
+}
+
+#[test]
 fn revert_upgrade_is_named_only_when_it_is_offered() {
 	let upgraded = with(|d| {
 		d.migration_applied.insert(
@@ -849,6 +878,9 @@ fn a_full_list_reads_as_sentences() {
 				can_revert: true,
 				actual_posts_to_closed: true,
 				actual_posts_to_deleted: true,
+				loan_bills: 1,
+				part_paid_dates: 1,
+				own_amount_dates: 1,
 			}
 		),
 		[
@@ -856,6 +888,9 @@ fn a_full_list_reads_as_sentences() {
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
 			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
+			"@LOAN@",
+			"@PART@",
+			"@OWN@",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
 		]
@@ -890,7 +925,7 @@ fn statement_pages_are_said_to_stay_only_when_there_are_some() {
 }
 
 /// One table filled at a time, by its `veritas_*` name.
-const ACTUAL_TABLES: [(&str, Fill); 18] = [
+const ACTUAL_TABLES: [(&str, Fill); 20] = [
 	("veritas_account_identity", |d| {
 		d.account_identities.insert(
 			AccountId::new("checking"),
@@ -930,6 +965,28 @@ const ACTUAL_TABLES: [(&str, Fill); 18] = [
 				previous_value: None,
 				release: 0,
 				created_at: 1,
+			},
+		);
+	}),
+	("veritas_bill_occurrence", |d| {
+		let key = (ScheduleId::new("rent"), CivilDate::new(2027, 2, 1).unwrap());
+		d.bill_occurrences.insert(
+			key.clone(),
+			BillOccurrence {
+				bill: key.0,
+				date: key.1,
+				amount: Money::from_minor(-90_000),
+				paid_from: Money::from_minor(-90_000),
+			},
+		);
+	}),
+	("veritas_bill_payment", |d| {
+		d.bill_payments.insert(
+			TransactionId::new("t"),
+			BillPayment {
+				transaction: TransactionId::new("t"),
+				bill: ScheduleId::new("rent"),
+				date: CivilDate::new(2027, 2, 1).unwrap(),
 			},
 		);
 	}),
@@ -1072,6 +1129,7 @@ fn the_actual_review_is_as_complete_as_the_audit_says() {
 		let data = with(fill);
 		let outside = OutsideTheBudget {
 			can_revert: !data.migration_applied.is_empty(),
+			own_amount_dates: data.bill_occurrences.len(),
 			..Default::default()
 		};
 		let lines = reviewed(&data, outside);

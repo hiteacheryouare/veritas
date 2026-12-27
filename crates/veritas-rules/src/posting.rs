@@ -838,12 +838,22 @@ pub fn skip(budget: &BudgetData, id: &ScheduleId) -> Result<SchedulePlan, CoreEr
 
 /// The oldest date with only part of it paid, which Skip lets go (LN-5.2).
 pub fn first_rest(budget: &BudgetData, linked: &LinkedRows, id: &ScheduleId) -> Option<CivilDate> {
-	let schedule = budget.schedules.get(id).filter(|s| !s.tombstone)?;
+	rest_dates(budget, linked, id).first().copied()
+}
+
+/// The bill's dates that are still owed a rest, in order.
+pub(crate) fn rest_dates(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+) -> Vec<CivilDate> {
+	let Some(schedule) = budget.schedules.get(id).filter(|s| !s.tombstone) else {
+		return Vec::new();
+	};
 	let ledger = Ledger::new(budget, linked, id);
-	ledger
-		.rests(schedule.next_date)
-		.into_iter()
-		.find(|date| is_rest(&ledger, schedule, *date))
+	let mut rests = ledger.rests(schedule.next_date);
+	rests.retain(|date| is_rest(&ledger, schedule, *date));
+	rests
 }
 
 fn is_rest(ledger: &Ledger, schedule: &Schedule, date: CivilDate) -> bool {
