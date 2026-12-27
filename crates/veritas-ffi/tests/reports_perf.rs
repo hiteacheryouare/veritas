@@ -78,7 +78,8 @@ fn fastest(mut before: impl FnMut(), mut report: impl FnMut()) -> Duration {
 }
 
 /// Two loans paid every month to `latest`, 12 monthly bills with this month's
-/// payment and three goals, all from `account`.
+/// payment, a bill for each loan, four scheduled transactions and three goals,
+/// all from `account`.
 fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 	let this_month = month(latest[..4].parse().unwrap(), latest[5..7].parse().unwrap());
 	let sheet = session.budget_month(this_month, latest.to_owned()).unwrap();
@@ -126,6 +127,7 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 		.unwrap()
 		.id
 		.unwrap();
+	let mut loans = Vec::new();
 	for (name, category) in [("Car loan", &principal), ("Boat loan", &envelopes[0])] {
 		session
 			.perform(Command::CreateAccount {
@@ -156,6 +158,7 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 		for back in 0..6 {
 			add(account, day(back, 5), -20_000, Some(&payee), Some(category));
 		}
+		loans.push(payee);
 	}
 
 	let payees: Vec<String> = session
@@ -165,6 +168,35 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 		.filter(|payee| payee.transfer_account_id.is_none())
 		.map(|payee| payee.id)
 		.collect();
+	let add_bill = |id: String, payee: &str, amount: i64, date: BillDate, envelope: &str| {
+		session
+			.perform(Command::CreateBill {
+				bill_id: Some(id.clone()),
+				bill: BillDraft {
+					name: Some(id),
+					payee_id: Some(payee.to_owned()),
+					account_id: Some(account.to_owned()),
+					amount: BillAmount::Exact { amount },
+					date,
+					category_id: Some(envelope.to_owned()),
+					auto_post: false,
+					extras: None,
+					filed_as: None,
+					icon: None,
+				},
+			})
+			.unwrap();
+	};
+	let monthly = || BillDate::Repeat {
+		repeat: BillRepeat {
+			start: day(0, 8),
+			interval: 1,
+			frequency: BillFrequency::Monthly,
+			patterns: Vec::new(),
+			weekend: None,
+			end: BillRepeatEnd::Never,
+		},
+	};
 	for (index, (payee, envelope)) in payees
 		.iter()
 		.zip(envelopes.iter().cycle())
@@ -173,40 +205,41 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 	{
 		let amount = -1_000 * (i64::try_from(index).unwrap() + 1);
 		let bill_id = format!("bill-{index}");
-		session
-			.perform(Command::CreateBill {
-				bill_id: Some(bill_id.clone()),
-				bill: BillDraft {
-					name: Some(format!("Bill {index}")),
-					payee_id: Some(payee.clone()),
-					account_id: Some(account.to_owned()),
-					amount: BillAmount::Exact { amount },
-					date: BillDate::Repeat {
-						repeat: BillRepeat {
-							start: day(0, 8),
-							interval: 1,
-							frequency: BillFrequency::Monthly,
-							patterns: Vec::new(),
-							weekend: None,
-							end: BillRepeatEnd::Never,
-						},
-					},
-					category_id: Some(envelope.clone()),
-					auto_post: false,
-					extras: None,
-					filed_as: None,
-					icon: None,
-				},
-			})
+		add_bill(bill_id.clone(), payee, amount, monthly(), envelope);
+		let occurrence = session
+			.bill(bill_id.clone(), latest.to_owned())
+			.unwrap()
+			.bill
+			.next_date
 			.unwrap();
 		session
 			.perform(Command::PayBill {
 				bill_id,
-				occurrence: day(0, 8),
+				occurrence,
 				amount,
 				date: day(0, 8),
 			})
 			.unwrap();
+	}
+	for (index, payee) in loans.iter().enumerate() {
+		add_bill(
+			format!("loan-{index}"),
+			payee,
+			-20_000,
+			monthly(),
+			&principal,
+		);
+	}
+	for (index, payee) in payees.iter().take(4).enumerate() {
+		add_bill(
+			format!("scheduled-{index}"),
+			payee,
+			-5_000,
+			BillDate::Once {
+				date: latest.to_owned(),
+			},
+			&envelopes[0],
+		);
 	}
 
 	for name in ["New roof", "Holiday", "Piano"] {
@@ -229,6 +262,8 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 		12
 	);
 	assert_eq!(session.goals(latest.to_owned()).unwrap().goals.len(), 3);
+	let scheduled = session.automations_overview(latest.to_owned()).unwrap();
+	assert_eq!(scheduled.needs_you.len() + scheduled.coming_up.len(), 4);
 }
 
 #[test]

@@ -139,7 +139,7 @@ public enum ReportCardWords {
 
 	public static let importTransactions = "Import a CSV…"
 	public static let noLoans = (text: "This budget has no loans.", action: "Add a Loan…")
-	public static let noBills = (text: "No bills are active, and none were paid this month.", action: "New Bill")
+	public static let noBills = (text: "No bills or outgoing scheduled transactions are active, and none were paid this month.", action: "New Bill")
 	public static let noGoals = (text: "You have no open goals.", action: "New Goal")
 
 	// MARK: About each card
@@ -149,7 +149,7 @@ public enum ReportCardWords {
 		case .moneyWent: "Spending, debt paydown and savings from your budget accounts in these dates, plus any unreviewed transfers. Moves between your budget accounts, like card payments, aren't in the total."
 		case .netProfit: "Income minus expenses for these dates. It leaves out debt paydown and savings, which are in Where your money went."
 		case .debtPaydown: "Transfers from your budget to your loans, in envelopes that count as debt paydown. Owed on loans can move by a different amount, because interest and other charges change it too."
-		case .bills: "What's left to pay by the date shown, and what you've paid toward bills this month. Near the end of the month, that date falls in the next one."
+		case .bills: "What's left to pay on bills and scheduled transactions by the date shown, and what you've paid this month. Near the end of the month, that date falls in the next one."
 		case .goals: "What you've budgeted to your open goals this month, and how close each one is to its target."
 		default: nil
 		}

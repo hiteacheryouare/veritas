@@ -140,7 +140,7 @@ The total is 112000 throughout. Sorting moves money between parts and never chan
 
 ## RC-8 Bills this month
 
-- **RC-8.1 Figures.** BL-6's **Paid in {month}** and **Left to pay by {date}**, and the next unpaid outgoing occurrence, read from `bills_overview(today)`. Nothing is recomputed. They include the scheduled transactions of BL-7 rule 9, so the card and the Bills page agree. The figures keep BL-6's ranges and "about".
+- **RC-8.1 Figures.** BL-6's **Paid in {month}** and **Left to pay by {date}**, and the next unpaid outgoing occurrence, read from `bills_overview(today)` and, for scheduled transactions, `automations_overview(today)`. Nothing is recomputed. The figures, the missed count and the next occurrence include the scheduled transactions of BL-7 rule 9, so the card, the Bills page and Automations agree. The figures keep BL-6's ranges and "about".
 - **RC-8.2 This month only.** Left to pay is about today, so the card has no period choice and no comparison.
 - **RC-8.3 Late in the month the date is next month's** (BL-6 rule 1). On 2026-12-28 the card says by January 4, and Paid stays December. The two figures are then about different dates and are never added into "December's bills".
 - **RC-8.4 Missed bills** are in Left to pay. Their count is shown when it isn't zero.
