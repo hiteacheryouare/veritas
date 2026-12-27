@@ -11,7 +11,7 @@ use crate::rows::{self, ScheduleDateWrite};
 use crate::schema::{self, LATEST_SCHEMA};
 use crate::{Access, new_id, now_ms, storage};
 
-const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// One of the files of the Actual zip a budget was imported from, kept in the
 /// `origin` table (D85 section 3). A budget made in Veritas has only its

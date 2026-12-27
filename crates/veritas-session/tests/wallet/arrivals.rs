@@ -50,6 +50,18 @@ fn overspent() -> Books {
 	books
 }
 
+/// GC-2.4: a refund gives the card no more than its envelope has left.
+#[test]
+fn a_refund_into_an_overspent_envelope_sets_aside_what_that_can_give() {
+	let mut books = household(TODAY);
+	books.gift("g", 1_000, "2027-03-01");
+	books.enter(CHK, "over", "2027-03-02", -800, Some("fun"));
+	books.enter("g", "refund", "2027-03-03", 1_000, Some("fun"));
+	assert_eq!(books.moved(), ["fun > gift-cards 200"]);
+	assert_eq!(books.available(MARCH, "fun"), 0);
+	assert_eq!(moved_and_owed(&books, "refund"), (200, 0));
+}
+
 #[test]
 fn a_refund_after_an_overspent_purchase_sets_aside_only_what_the_card_holds() {
 	let mut books = overspent();

@@ -247,7 +247,7 @@ impl BudgetData {
 			return card.kind == CardKind::Transit;
 		};
 		self.accounts.get(id).is_some_and(|account| {
-			!account.tombstone && (card.kind.is_face() || !account.off_budget)
+			!account.tombstone && (card.kind == CardKind::Debit || !account.off_budget)
 		})
 	}
 }

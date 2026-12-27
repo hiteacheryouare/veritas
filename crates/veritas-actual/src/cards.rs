@@ -17,6 +17,21 @@ pub fn drop_orphaned_set_asides(data: &mut BudgetData) -> Vec<CardMove> {
 		.collect()
 }
 
+/// WAL-5.1: a card reopened in Actual isn't put away, so the date it was goes.
+pub fn clear_put_away_on_open(data: &mut BudgetData) {
+	let accounts = &data.accounts;
+	for card in data.cards.values_mut() {
+		let is_open = card
+			.account
+			.as_ref()
+			.and_then(|account| accounts.get(account))
+			.is_some_and(|account| !account.closed);
+		if is_open {
+			card.put_away_on = None;
+		}
+	}
+}
+
 fn still_on_its_card(data: &BudgetData, record: &CardMove) -> bool {
 	let Some(row) = data.transactions.get(&record.transaction) else {
 		return false;

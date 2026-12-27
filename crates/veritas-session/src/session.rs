@@ -38,7 +38,7 @@ use crate::snapshot::{
 	take_snapshot,
 };
 use crate::undo_name::UndoName;
-use crate::wallet::{self, CardEffects, OpenKey, Origin, concerns_cards};
+use crate::wallet::{self, CardEffects, OpenKey, Origin};
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -521,8 +521,9 @@ impl<B: Backend> Session<B> {
 	/// subscribers were told when it turned the budget read-only.
 	pub fn poll(&mut self) -> Option<ChangeSet> {
 		self.lock_cards_if_idle();
+		let changed = self.settle_open_check(false);
 		self.scrub();
-		self.settle_open_check(false)
+		changed
 	}
 
 	/// Waits for the background open check, for callers that need its verdict.
@@ -570,17 +571,17 @@ impl<B: Backend> Session<B> {
 			Undo::Outside => Origin::Schedule,
 		};
 		self.card_effects = CardEffects::default();
-		let mut card_effects = CardEffects::default();
-		if concerns_cards(self.data()?, &rows) {
-			let State::Open(bus) = &self.state else {
-				return Err(closed());
-			};
-			let sheet = self.sheet.get(bus.data(), self.today)?;
-			let (added, effects) =
-				wallet::card_effects(bus.data(), sheet, &rows, origin, self.today)?;
-			rows.extend(added);
-			card_effects = effects;
-		}
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
+		};
+		let (sheet, today) = (&mut self.sheet, self.today);
+		let card_effects = wallet::add_card_effects(
+			bus.data(),
+			move || sheet.get(bus.data(), today),
+			&mut rows,
+			origin,
+			today,
+		)?;
 		self.erase_with_their_cards(&rows, &mut secrets)?;
 		let erases = secrets.iter().any(|change| change.before.is_some());
 		let today = self.today;
@@ -877,13 +878,11 @@ impl<B: Backend> Session<B> {
 			command.plan(data)
 		};
 		let after = planned.and_then(|mut rows| {
-			if concerns_cards(data, &rows) {
-				let source = command.load_source();
-				let origin = Origin::Person {
-					source: source.as_ref(),
-				};
-				rows.extend(wallet::card_effects(data, sheet, &rows, origin, today)?.0);
-			}
+			let source = command.load_source();
+			let origin = Origin::Person {
+				source: source.as_ref(),
+			};
+			wallet::add_card_effects(data, || Ok(sheet), &mut rows, origin, today)?;
 			let copy = crate::writes::applied(data, &rows);
 			let range = sheet
 				.range()

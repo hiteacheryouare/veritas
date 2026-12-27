@@ -1,10 +1,12 @@
 //! GC-2's own cases: which rows run, which never do, and what a change takes
 //! back. Then the same over made-up histories, where no cent may go missing.
 
+use std::collections::BTreeMap;
+
 use proptest::prelude::*;
 use veritas_domain::{
-	AccountId, BudgetData, CardKind, CategoryMeta, CategoryMetaRow, CoreError, NewAccountKind, Row,
-	ScheduleId, SplitRole, TransactionId,
+	AccountId, BudgetData, CardKind, CategoryId, CategoryMeta, CategoryMetaRow, CoreError,
+	NewAccountKind, Row, ScheduleId, SplitRole, TransactionId, YearMonth,
 };
 use veritas_engine::Envelope;
 use veritas_rules::{Bill, BillAmount, BillDate, RuleBook};
@@ -725,6 +727,7 @@ fn a_transfer_from_the_other_account_brings_a_card_back() {
 	assert!(books.face("g").put_away.is_some(), "a note doesn't");
 	books.move_money("again", CHK, "g", "2027-03-20", 500);
 	assert!(books.face("g").put_away.is_none());
+	assert_eq!(books.data().cards[&card("g")].put_away_on, None);
 	assert_eq!(books.session.card_effects().brought_back.len(), 1);
 }
 
@@ -794,11 +797,16 @@ struct Act {
 }
 
 const CARDS: [&str; 3] = ["one", "two", "ride"];
+
+/// Every account each card has had. A transit card gets another when it's
+/// tracked again.
+type Accounts = [Vec<AccountId>; 3];
+
 const ENVELOPES: [&str; 5] = ["dining", "books", GIFT, "fun", "transit"];
 
 fn acts() -> impl Strategy<Value = Vec<Act>> {
 	let act = (
-		0u8..15,
+		0u8..20,
 		0usize..3,
 		0usize..5,
 		1i64..9_000,
@@ -822,7 +830,7 @@ fn acts() -> impl Strategy<Value = Vec<Act>> {
 /// the budget after every step but the last.
 fn act(
 	books: &mut Books,
-	accounts: &[AccountId; 3],
+	accounts: &mut Accounts,
 	act: &Act,
 	n: usize,
 	history: &mut Vec<BudgetData>,
@@ -830,8 +838,13 @@ fn act(
 	let on = format!("2027-{:02}-{:02}", act.month, act.day);
 	let name = CARDS[act.card];
 	let envelope = ENVELOPES[act.envelope];
-	let account = accounts[act.card].clone();
-	let next = accounts[(act.card + 1) % 3].clone();
+	let had = &accounts[act.card];
+	let account = had[act.day as usize % had.len()].clone();
+	let next = accounts[(act.card + 1) % 3].last().unwrap().clone();
+	// A card that stops being tracked with no rows takes its account along.
+	if [&account, &next].map(|id| books.data().accounts[id].tombstone) != [false, false] {
+		return false;
+	}
 	let rows: Vec<_> = books
 		.data()
 		.transactions
@@ -839,7 +852,6 @@ fn act(
 		.filter(|row| {
 			!row.tombstone
 				&& row.account == account
-				&& !row.starting_balance
 				&& !matches!(row.split, veritas_domain::SplitRole::Child { .. })
 		})
 		.map(|row| row.id.clone())
@@ -934,7 +946,94 @@ fn act(
 				.unwrap();
 			true
 		}
-		13 if act.target < 4 => {
+		15 => picked.is_some_and(|id| {
+			let before = books.data().clone();
+			let saved = books.try_write(|data| {
+				let mut row = transactions::draft_of(data, &id)?;
+				row.notes = Some(format!("note {n}"));
+				transactions::edit(data, &id, &row, Some(&RuleBook::new(data)), 0.0)
+			});
+			// A pair on two dates takes one date when either is saved.
+			let what_counts = |data: &BudgetData| -> Vec<_> {
+				data.transactions
+					.values()
+					.map(|row| (row.date, row.amount, row.account.clone()))
+					.collect()
+			};
+			if what_counts(books.data()) == what_counts(&before) {
+				assert_eq!(books.data().budget_cells, before.budget_cells, "a note");
+				assert_eq!(books.data().card_moves, before.card_moves, "a note");
+			}
+			saved.is_ok()
+		}),
+		16 => {
+			let other = [AccountId::new(CHK), next][act.target % 2].clone();
+			let sign = if act.target.is_multiple_of(3) { -1 } else { 1 };
+			let mut row = draft(&account, &on, sign * (act.amount + 500), None);
+			row.splits = vec![
+				transactions::Line {
+					payee: transactions::transfer_payee(books.data(), &other),
+					..line(sign * act.amount, None)
+				},
+				line(sign * 500, Some(["presents", envelope][act.target % 2])),
+			];
+			books.try_write(typed(id, row)).is_ok()
+		}
+		17 => picked.is_some_and(|id| {
+			let other = [AccountId::new(CHK), next][act.target % 2].clone();
+			books
+				.try_write(|data| {
+					let mut row = transactions::draft_of(data, &id)?;
+					if row.splits.is_empty() {
+						row.payee = transactions::transfer_payee(data, &other);
+						row.category = None;
+					}
+					transactions::edit(data, &id, &row, Some(&RuleBook::new(data)), 0.0)
+				})
+				.is_ok()
+		}),
+		18 => {
+			let opened = books
+				.data()
+				.transactions
+				.values()
+				.find(|row| {
+					row.starting_balance
+						&& row.account == account
+						&& !row.tombstone && row.transfer.is_none()
+						&& row.split == SplitRole::None
+				})
+				.cloned();
+			let Some(opened) = opened else {
+				return false;
+			};
+			let spent = -opened.amount.minor();
+			let paid = typed(id.clone(), draft(&next, &on, spent, Some(envelope)));
+			books.write(paid);
+			history.push(books.data().clone());
+			books
+				.try_write(|data| {
+					make_transfer::make_transfer(data, &[txn(&id), opened.id.clone()])
+				})
+				.unwrap();
+			true
+		}
+		19 => {
+			let started = books
+				.try_run(WalletCommand::StartTracking {
+					card: card("ride"),
+					says: cents(act.amount),
+					envelope: existing("transit"),
+					follows_purchases: true,
+					category: None,
+				})
+				.is_ok();
+			if started {
+				accounts[2].push(books.acct("ride"));
+			}
+			started
+		}
+		13 => {
 			let seen = cents(books.balance("ride"));
 			books
 				.try_run(WalletCommand::StopTracking {
@@ -1027,7 +1126,8 @@ fn split_or_join(
 		return false;
 	}
 	// A new row on another card is a new load there, whatever this one was.
-	if on_card.account.is_none() || joins && into_transfer {
+	let still_its_account = on_card.account.as_ref() == Some(&books.row(id.as_str()).account);
+	if !still_its_account || joins && into_transfer {
 		return true;
 	}
 	for (money, recorded) in lines(books) {
@@ -1102,24 +1202,75 @@ fn budgeted_in_all(books: &Books) -> i64 {
 		.sum()
 }
 
+/// What each envelope is budgeted in each month beyond what the records say
+/// moved there.
+fn without_records(books: &Books) -> BTreeMap<(YearMonth, CategoryId), i64> {
+	let mut left: BTreeMap<(YearMonth, CategoryId), i64> = books
+		.data()
+		.budget_cells
+		.iter()
+		.map(|(key, cell)| (key.clone(), cell.budgeted.minor()))
+		.collect();
+	for record in books.data().card_moves.values() {
+		let amount = record.amount.minor();
+		*left
+			.entry((record.month, record.envelope.clone()))
+			.or_default() -= amount;
+		if let Some(other) = &record.other {
+			*left.entry((record.month, other.clone())).or_default() += amount;
+		}
+	}
+	left.retain(|_, amount| *amount != 0);
+	left
+}
+
+fn three_cards() -> (Books, Accounts) {
+	let mut books = household("2027-03-31");
+	books.gift("one", 5_000, "2027-03-01");
+	books.stored(CardKind::Gift, "two", 3_000, "2027-02-10", "fun");
+	books.stored(CardKind::Transit, "ride", 2_000, "2027-03-01", "transit");
+	let accounts = CARDS.map(|name| vec![books.acct(name)]);
+	(books, accounts)
+}
+
 proptest! {
 	#![proptest_config(ProptestConfig {
-		cases: 40,
+		cases: 60,
 		max_shrink_iters: 200,
 		..ProptestConfig::default()
 	})]
 
+	/// GC-2.6: a record is all its row did to the budget, envelope by
+	/// envelope. Cards keep their envelopes here, because changing one moves
+	/// budget that no record names (GC-2.8).
+	#[test]
+	fn each_envelope_and_month_holds_what_its_records_say(acts in acts()) {
+		let (mut books, mut accounts) = three_cards();
+		let mut expected = without_records(&books);
+		for (n, next) in acts.iter().enumerate() {
+			if next.what == 8 {
+				continue;
+			}
+			let budgeted = books.data().budget_cells.clone();
+			let done = act(&mut books, &mut accounts, next, n, &mut Vec::new());
+			if done && next.what == 14 {
+				for (key, cell) in &books.data().budget_cells {
+					let was = budgeted.get(key).map_or(0, |cell| cell.budgeted.minor());
+					*expected.entry(key.clone()).or_default() += cell.budgeted.minor() - was;
+				}
+				expected.retain(|_, amount| *amount != 0);
+			}
+			prop_assert_eq!(&without_records(&books), &expected, "after {:?}", next);
+		}
+	}
+
 	#[test]
 	fn no_cent_is_made_or_lost(acts in acts()) {
-		let mut books = household("2027-03-31");
-		books.gift("one", 5_000, "2027-03-01");
-		books.stored(CardKind::Gift, "two", 3_000, "2027-02-10", "fun");
-		books.stored(CardKind::Transit, "ride", 2_000, "2027-03-01", "transit");
-		let accounts = CARDS.map(|name| books.acct(name));
+		let (mut books, mut accounts) = three_cards();
 		let base = budgeted_in_all(&books) - budgeted_by_records(&books);
 		let mut history = vec![books.data().clone()];
 		for (n, next) in acts.iter().enumerate() {
-			if !act(&mut books, &accounts, next, n, &mut history) || books.data() == history.last().unwrap() {
+			if !act(&mut books, &mut accounts, next, n, &mut history) || books.data() == history.last().unwrap() {
 				continue;
 			}
 			conserved(&books);

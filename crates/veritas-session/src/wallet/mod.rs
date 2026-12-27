@@ -11,7 +11,8 @@ mod words;
 
 pub use cards::{
 	CardEdit, CardEnvelope, CardLook, GiftCardsEnvelope, NewCard, NewCardBody, Printed,
-	can_have_face, can_hold_value, envelope_change_amount, gift_cards_envelope, is_pickable,
+	RemovedFace, can_have_face, can_hold_value, envelope_change_amount, gift_cards_envelope,
+	is_pickable,
 };
 pub(crate) use cards::{bring_back, card_name as check_name, put_away, without_faces};
 pub use command::WalletCommand;
@@ -25,8 +26,8 @@ pub use money::{
 	default_load_source, shortfall,
 };
 pub use page::{
-	CardAccount, CardView, ExpiryState, PutAway, WalletPage, card_picture, last_paid_from,
-	moved_with, wallet_page,
+	BudgetMoved, CardAccount, CardView, ExpiryState, PutAway, WalletPage, budget_moved,
+	card_picture, last_paid_from, moved_with, wallet_page,
 };
 pub use set_asides::{BroughtBack, CardEffects, SetAside, SetAsideKind};
 pub use veritas_vault::{Cost, Secret};
@@ -44,4 +45,4 @@ pub(crate) fn refuse_card(
 		None => Ok(()),
 	}
 }
-pub(crate) use set_asides::{Origin, card_effects, concerns_cards};
+pub(crate) use set_asides::{Origin, add_card_effects};

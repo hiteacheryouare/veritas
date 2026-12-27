@@ -4,13 +4,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, Card, CardExpiry, CardId, CardKind, CategoryId, CivilDate, CoreError,
-	Money, SplitRole, YearMonth,
+	AccountId, BudgetData, Card, CardExpiry, CardId, CardKind, CardMove, CategoryId, CivilDate,
+	CoreError, Money, SplitRole, YearMonth,
 };
+use veritas_engine::Envelope;
 use veritas_reports::{Classification, account_balances};
 
 use super::cards::Printed;
-use super::set_asides::usable_envelope;
+use super::set_asides::{live, place, record_for, usable_envelope};
 use super::{cards, faces};
 use crate::transactions::alive;
 
@@ -40,7 +41,7 @@ pub struct CardView {
 	pub printed: Printed,
 	pub envelope: Option<CategoryId>,
 	/// GC-2.3: the envelope is there to take part. `false` with an envelope
-	/// set means it is hidden, archived or deleted.
+	/// set means it is hidden or archived. A deleted one isn't set.
 	pub envelope_works: bool,
 	pub follows_purchases: bool,
 	pub put_away: Option<PutAway>,
@@ -249,7 +250,7 @@ fn view(
 			last_four: card.last_four.clone(),
 			name_on_card: card.name_on_card.clone(),
 		},
-		envelope: card.envelope.clone(),
+		envelope: card.envelope.as_ref().and_then(|id| live(data, id)),
 		envelope_works: usable_envelope(data, card).is_some(),
 		follows_purchases: card.follows_purchases,
 		offer_put_away: card.kind == CardKind::Gift
@@ -304,21 +305,40 @@ pub fn last_paid_from(data: &BudgetData, card: &CardId) -> Option<AccountId> {
 		.map(|(_, leg)| leg.account.clone())
 }
 
+/// What a set-aside record says moved, between the envelopes as they are now
+/// (GC-2.6, Deleted envelopes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BudgetMoved {
+	pub month: YearMonth,
+	pub from: Envelope,
+	pub to: Envelope,
+	pub amount: Money,
+}
+
+pub fn budget_moved(data: &BudgetData, record: &CardMove) -> Result<BudgetMoved, CoreError> {
+	let own = place(live(data, &record.envelope));
+	let other = place(record.other.as_ref().and_then(|id| live(data, id)));
+	let (from, to) = if record.amount < Money::ZERO {
+		(own, other)
+	} else {
+		(other, own)
+	};
+	Ok(BudgetMoved {
+		month: record.month,
+		from,
+		to,
+		amount: record.amount.checked_abs()?,
+	})
+}
+
 /// GC-2.2's caption under a card's row: what its set-aside record says moved.
-/// `None` when nothing did. A transfer between two cards has one record, which
+/// `None` when nothing did, or when both sides are one envelope now. A transfer between two cards has one record, which
 /// both of its rows show.
 pub fn moved_with(
 	data: &BudgetData,
 	transaction: &veritas_domain::TransactionId,
-) -> Option<veritas_domain::CardMove> {
-	let other_side = || {
-		let row = data.transactions.get(transaction)?;
-		let record = data.card_moves.get(row.transfer.as_ref()?)?;
-		(record.other_account.as_ref() == Some(&row.account)).then_some(record)
-	};
-	data.card_moves
-		.get(transaction)
-		.or_else(other_side)
-		.filter(|record| record.amount != Money::ZERO)
-		.cloned()
+) -> Option<BudgetMoved> {
+	record_for(data, transaction)
+		.and_then(|record| budget_moved(data, record).ok())
+		.filter(|moved| moved.amount != Money::ZERO && moved.from != moved.to)
 }

@@ -18,4 +18,5 @@ mod refusals;
 mod rule;
 #[path = "../support/mod.rs"]
 mod support;
+mod transfers;
 mod transit_examples;

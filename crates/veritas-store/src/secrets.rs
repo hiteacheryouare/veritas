@@ -3,13 +3,14 @@
 //! card's number or PIN do.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use veritas_domain::{CardField, CardId, CardVault, CoreError, SealedField, SecretChange};
 
 use crate::storage;
-use crate::working_copy::WorkingCopy;
+use crate::working_copy::{BUSY_TIMEOUT, WorkingCopy};
 
 impl WorkingCopy {
 	pub fn card_vault(&self) -> Result<Option<CardVault>, CoreError> {
@@ -97,13 +98,15 @@ impl WorkingCopy {
 
 	/// Empties the write-ahead log into the database, so bytes `secure_delete`
 	/// overwrote there aren't still in the log. `false` when something was
-	/// reading and the log is still there.
+	/// reading and the log is still there. It never waits for that reader.
 	pub fn empty_log(&self) -> Result<bool, CoreError> {
-		let busy: i64 = self
-			.connection()
-			.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
-			.map_err(storage)?;
-		Ok(busy == 0)
+		let conn = self.connection();
+		conn.busy_timeout(Duration::ZERO).map_err(storage)?;
+		let busy = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+			row.get::<_, i64>(0)
+		});
+		conn.busy_timeout(BUSY_TIMEOUT).map_err(storage)?;
+		Ok(busy.map_err(storage)? == 0)
 	}
 }
 

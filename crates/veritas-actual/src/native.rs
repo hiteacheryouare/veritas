@@ -90,6 +90,7 @@ pub fn import_actual_zip_as_document(
 		today,
 	)?;
 	let dropped_set_asides = crate::cards::drop_orphaned_set_asides(&mut loaded.data);
+	crate::cards::clear_put_away_on_open(&mut loaded.data);
 	let audit = crate::audit(&loaded);
 	let db = std::fs::read(&db_path).map_err(|error| io_error(&db_path, &error))?;
 	let copy = WorkingCopy::create(

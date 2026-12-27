@@ -208,6 +208,25 @@ fn a_row_deleted_or_moved_off_its_card_in_actual_loses_its_record_and_moves_no_b
 	assert_eq!(back.working_copy.load().unwrap(), back.data);
 }
 
+/// WAL-5.1: the date a card was put away goes when its account comes back
+/// open, and stays when it comes back closed.
+#[test]
+fn a_card_reopened_in_actual_is_not_put_away() {
+	for (label, closed, date) in [
+		("cards-reopened", 0, None),
+		("cards-closed", 1, CivilDate::new(2027, 5, 2).ok()),
+	] {
+		let exported = exported(label);
+		let back = exported.back(&format!(
+			"UPDATE veritas_card SET put_away_on = 20270502;
+			UPDATE accounts SET closed = {closed} WHERE id = '{}';",
+			exported.card
+		));
+		assert_eq!(back.data.cards[&CardId::new("card")].put_away_on, date);
+		assert_eq!(back.working_copy.load().unwrap().cards, back.data.cards);
+	}
+}
+
 #[test]
 fn a_record_that_moved_nothing_goes_without_a_line() {
 	let exported = exported("cards-nothing-moved");

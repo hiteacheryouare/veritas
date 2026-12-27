@@ -1,6 +1,11 @@
 //! WAL-2 and WAL-10's Wallet figures: each card's own, and the three totals.
 
-use veritas_domain::{AccountId, AccountLabel, CardExpiry, CardId, CardKind, NewAccountKind};
+use veritas_domain::{
+	AccountId, AccountLabel, BudgetData, CardExpiry, CardId, CardKind, CardRow, CoreError,
+	NewAccountKind, Row,
+};
+use veritas_session::account_type::set_account_label;
+use veritas_session::accounts;
 use veritas_session::wallet::{
 	CardEdit, CardEnvelope, ExpiryState, NewCard, NewCardBody, Printed, WalletCommand,
 	card_picture, last_paid_from,
@@ -349,6 +354,97 @@ fn the_last_paying_account_is_remembered() {
 		last_paid_from(books.data(), &card("g")),
 		Some(AccountId::new("other"))
 	);
+	let other = AccountId::new("other");
+	let chk = AccountId::new(CHK);
+	books.write(|data| accounts::close_account(data, &other, Some(&chk), None, day(TODAY), 0.0));
+	assert_eq!(
+		last_paid_from(books.data(), &card("g")),
+		Some(chk.clone()),
+		"a closed account can't pay"
+	);
+	books.write(|data| accounts::set_off_budget(data, &chk, true));
+	assert_eq!(last_paid_from(books.data(), &card("g")), None);
+}
+
+/// WAL-1.3b: the account wins, in the same undo step.
+#[test]
+fn a_face_goes_when_its_account_becomes_one_it_cant_be_on() {
+	type Step = fn(&BudgetData, &AccountId) -> Result<Vec<Row>, CoreError>;
+	let off: Step = |data, id| accounts::set_off_budget(data, id, true);
+	let savings: Step = |data, id| set_account_label(data, id, AccountLabel::Savings);
+	let checking: Step = |data, id| set_account_label(data, id, AccountLabel::Checking);
+	let line: Step = |data, id| set_account_label(data, id, AccountLabel::LineOfCredit);
+	let card_label: Step = |data, id| set_account_label(data, id, AccountLabel::CreditCard);
+	let rename: Step = |data, id| accounts::rename_account(data, id, "Another name");
+	let cases = [
+		(CardKind::Credit, VISA, off, true),
+		(CardKind::Credit, VISA, savings, true),
+		(CardKind::Credit, VISA, checking, true),
+		(CardKind::Credit, VISA, line, false),
+		(CardKind::Credit, VISA, rename, false),
+		(CardKind::Debit, CHK, card_label, true),
+		(CardKind::Debit, CHK, savings, false),
+		(CardKind::Debit, CHK, off, false),
+	];
+	for (n, (kind, account, step, goes)) in cases.into_iter().enumerate() {
+		let mut books = household(TODAY);
+		books.account(VISA, NewAccountKind::CreditCard);
+		books.enter(VISA, "owed", "2027-03-01", -7_500, Some("fuel"));
+		books.gift("gift", 100, "2027-03-01");
+		books.run(WalletCommand::AddCard(face("f", kind, account)));
+		books.run(WalletCommand::AddCard(face("second", kind, account)));
+		let before = books.data().clone();
+		let id = AccountId::new(account);
+		books.write(|data| step(data, &id));
+		let removed = &books.session.card_effects().removed_faces;
+		let on_it = |card: &&veritas_domain::Card| goes && card.account.as_ref() == Some(&id);
+		let expected: Vec<_> = before
+			.cards
+			.values()
+			.filter(on_it)
+			.map(|card| card.id.as_str())
+			.collect();
+		assert_eq!(expected.is_empty(), !goes);
+		let gone: Vec<_> = removed.iter().map(|face| face.card.as_str()).collect();
+		assert_eq!(gone, expected, "case {n}");
+		assert!(removed.iter().all(|face| face.account == id));
+		assert_eq!(
+			books.data().cards.len(),
+			before.cards.len() - gone.len(),
+			"case {n}"
+		);
+		let owes = kind == CardKind::Debit || !goes;
+		assert_eq!(
+			books.page().owed_on_credit_cards,
+			owes.then(|| cents(7_500)),
+			"case {n}"
+		);
+		books.check_undo(&before);
+	}
+}
+
+/// WAL-8: a file may say what a command wouldn't. Its card is kept and isn't
+/// counted, and no later change to the account takes it away.
+#[test]
+fn a_credit_face_that_came_back_off_budget_is_kept_and_not_counted() {
+	let mut books = household(TODAY);
+	books.account(VISA, NewAccountKind::CreditCard);
+	books.enter(VISA, "owed", "2027-03-01", -7_500, Some("fuel"));
+	books.run(WalletCommand::AddCard(face("f", CardKind::Credit, VISA)));
+	let kept = books.data().cards[&card("f")].clone();
+	let visa = AccountId::new(VISA);
+	books.write(|data| accounts::set_off_budget(data, &visa, true));
+	books.write(|_| {
+		Ok(vec![Row::Card(CardRow {
+			id: kept.id.clone(),
+			value: Some(kept.clone()),
+		})])
+	});
+	assert!(books.page().cards.is_empty());
+	assert_eq!(books.page().owed_on_credit_cards, None);
+	books.write(|data| accounts::rename_account(data, &visa, "Another name"));
+	assert!(books.data().cards.contains_key(&card("f")));
+	assert_eq!(books.session.card_effects().removed_faces, []);
 }
 
 /// WAL-2.3: open gift cards and tracked transit cards are in a group of their

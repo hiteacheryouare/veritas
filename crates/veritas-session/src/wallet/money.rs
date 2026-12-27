@@ -9,7 +9,7 @@ use veritas_engine::{BudgetEditor, Envelope, EnvelopeSheet};
 use veritas_rules::RuleBook;
 
 use super::cards::{find, invalid, is_pickable, stored_value};
-use super::set_asides::{load_ahead, usable_envelope};
+use super::set_asides::{live, load_ahead, usable_envelope};
 use super::words;
 use crate::transactions::{self, Draft, Line, alive, payee_named, storable, transfer_payee};
 use crate::writes::applied;
@@ -251,6 +251,8 @@ pub fn default_load_source(
 	amount: Money,
 	date: CivilDate,
 ) -> Result<Option<Envelope>, CoreError> {
+	let envelope = envelope.and_then(|envelope| live(data, envelope));
+	let envelope = envelope.as_ref();
 	let (arrives, needed) = load_ahead(data, sheet, account, envelope, amount, date)?;
 	if let (CardKind::Transit, Some(envelope), Money::ZERO) = (kind, envelope, needed) {
 		return Ok(Some(Envelope::Category(envelope.clone())));

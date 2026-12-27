@@ -9,7 +9,6 @@ use veritas_domain::{
 	AccountId, BudgetData, BudgetType, CardExpiry, CardField, CardId, CategoryId, CoreError, Money,
 	PayeeId, TransactionId,
 };
-use veritas_engine::Envelope;
 use veritas_session::wallet::{self as core, Cost, Secret};
 use veritas_session::{
 	Backend, CancelToken as CoreCancel, Command as _, Session as CoreSession, UndoName,
@@ -711,25 +710,15 @@ pub struct CardSetAside {
 }
 
 pub(crate) fn moved_with(data: &BudgetData, id: &str) -> Option<CardSetAside> {
-	core::moved_with(data, &row_of(id)).map(|record| set_aside(&record))
+	core::moved_with(data, &row_of(id)).map(set_aside)
 }
 
-fn set_aside(record: &veritas_domain::CardMove) -> CardSetAside {
-	let own = Envelope::Category(record.envelope.clone());
-	let other = record
-		.other
-		.clone()
-		.map_or(Envelope::ToBudget, Envelope::Category);
-	let (from, to) = if record.amount < Money::ZERO {
-		(own, other)
-	} else {
-		(other, own)
-	};
+fn set_aside(moved: core::BudgetMoved) -> CardSetAside {
 	CardSetAside {
-		month: record.month.into(),
-		from: budget_place(from),
-		to: budget_place(to),
-		amount: record.amount.minor().saturating_abs(),
+		month: moved.month.into(),
+		from: budget_place(moved.from),
+		to: budget_place(moved.to),
+		amount: moved.amount.minor(),
 	}
 }
 
@@ -741,6 +730,18 @@ pub struct CardEffects {
 	pub set_asides: Vec<CardEffect>,
 	/// Accounts of the put-away cards it brought back (GC-7.5).
 	pub brought_back: Vec<String>,
+	/// Credit and debit cards it took off an account that moved off budget or
+	/// became another type (WAL-1.3b). The same undo step puts them back.
+	pub removed_faces: Vec<RemovedFace>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RemovedFace {
+	pub card_id: String,
+	pub kind: CardKind,
+	/// `None` for one that shows its account's name.
+	pub name: Option<String>,
+	pub account_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -777,6 +778,16 @@ fn effects(effects: &core::CardEffects) -> CardEffects {
 			.brought_back
 			.iter()
 			.map(|card| card.account.to_string())
+			.collect(),
+		removed_faces: effects
+			.removed_faces
+			.iter()
+			.map(|face| RemovedFace {
+				card_id: face.card.to_string(),
+				kind: face.kind.into(),
+				name: face.name.clone(),
+				account_id: face.account.to_string(),
+			})
 			.collect(),
 	}
 }
@@ -1136,14 +1147,17 @@ impl Session {
 	/// summary. Empty once the budget has been opened again.
 	pub fn dropped_set_asides(&self) -> Result<Vec<DroppedSetAside>, FfiError> {
 		self.core.call(|session| {
-			Ok(session
+			let data = session.data()?;
+			session
 				.dropped_set_asides()
 				.iter()
-				.map(|record| DroppedSetAside {
-					account_id: record.account.to_string(),
-					set_aside: set_aside(record),
+				.map(|record| {
+					Ok(DroppedSetAside {
+						account_id: record.account.to_string(),
+						set_aside: set_aside(core::budget_moved(data, record)?),
+					})
 				})
-				.collect())
+				.collect()
 		})
 	}
 

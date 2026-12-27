@@ -180,6 +180,11 @@ fn edits_made_in_actual_come_back_without_moving_budget() {
 	assert_eq!(returned.data().budget_cells, books.data().budget_cells);
 	assert_eq!(returned.balance("c"), 6_000);
 	assert!(returned.face("b").put_away.is_none());
+	assert_eq!(returned.data().cards[&card("b")].put_away_on, None);
+	assert_eq!(
+		returned.data().cards[&card("a")].put_away_on,
+		Some(day(TODAY))
+	);
 	assert!(returned.face("a").put_away.is_some());
 
 	let before = (

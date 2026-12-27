@@ -15,6 +15,7 @@ use veritas_domain::{
 };
 use veritas_engine::{BudgetEditor, BudgetRange, Envelope, EnvelopeSheet, SheetChange};
 
+use super::cards::{RemovedFace, faces_left_behind};
 use crate::transactions::alive;
 
 /// Who a command's rows come from. Only something a person does brings a
@@ -65,6 +66,7 @@ pub struct CardEffects {
 	/// entry can say that nothing moved.
 	pub set_asides: Vec<SetAside>,
 	pub brought_back: Vec<BroughtBack>,
+	pub removed_faces: Vec<RemovedFace>,
 }
 
 /// What a line on a card is, for GC-2.4.
@@ -234,8 +236,31 @@ impl Balances {
 	}
 }
 
+/// Adds to `rows` what they do to cards, and says what that was. `sheet` is
+/// asked for only when a line on a card is written.
+pub(crate) fn add_card_effects<'a>(
+	data: &BudgetData,
+	sheet: impl FnOnce() -> Result<&'a EnvelopeSheet, CoreError>,
+	rows: &mut Vec<Row>,
+	origin: Origin<'_>,
+	today: CivilDate,
+) -> Result<CardEffects, CoreError> {
+	let (gone, removed_faces) = faces_left_behind(data, rows);
+	let mut effects = CardEffects::default();
+	if concerns_cards(data, rows) {
+		let (added, moved) = card_effects(data, sheet()?, rows, origin, today)?;
+		rows.extend(added);
+		effects = moved;
+	}
+	rows.extend(gone);
+	Ok(CardEffects {
+		removed_faces,
+		..effects
+	})
+}
+
 /// The rows a command's card lines add to `rows`, and what they did.
-pub(crate) fn card_effects(
+fn card_effects(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
 	rows: &[Row],
@@ -250,13 +275,14 @@ pub(crate) fn card_effects(
 			Origin::Person { .. } => bring_back(data, &rule.work, &mut added),
 			Origin::Schedule => Vec::new(),
 		},
+		removed_faces: Vec::new(),
 	};
 	Ok((added, effects))
 }
 
 /// Whether `rows` write a line on a card, or one that was on a card, so that
 /// a budget's other rows never pay for the rule.
-pub(crate) fn concerns_cards(data: &BudgetData, rows: &[Row]) -> bool {
+fn concerns_cards(data: &BudgetData, rows: &[Row]) -> bool {
 	let new_cards: BTreeSet<&AccountId> = rows
 		.iter()
 		.filter_map(|row| match row {
@@ -285,28 +311,12 @@ pub(crate) fn concerns_cards(data: &BudgetData, rows: &[Row]) -> bool {
 				.and_then(|leg| data.transactions.get(leg))
 				.is_some_and(on_card)
 	};
-	let mut splits = BTreeSet::new();
-	for row in rows {
-		let Row::Transaction(row) = row else {
-			continue;
-		};
-		for row in [Some(row), data.transactions.get(&row.id)]
-			.into_iter()
-			.flatten()
-		{
-			if concerns(row) {
-				return true;
-			}
-			if row.split == SplitRole::Parent {
-				splits.insert(&row.id);
-			}
+	rows.iter().any(|row| match row {
+		Row::Transaction(row) => {
+			concerns(row) || data.transactions.get(&row.id).is_some_and(concerns)
 		}
-	}
-	!splits.is_empty()
-		&& data.transactions.values().any(|row| {
-			matches!(&row.split, SplitRole::Child { parent } if splits.contains(parent))
-				&& concerns(row)
-		})
+		_ => false,
+	})
 }
 
 struct Rule<'a> {
@@ -320,9 +330,6 @@ struct Rule<'a> {
 	/// The place of each new row in the command, which is the order an import
 	/// or a person gave them.
 	entered: BTreeMap<TransactionId, usize>,
-	/// The accounts this command closes, deletes or moves on or off budget.
-	/// Existing rows it rewrites for that aren't edits (GC-2.9).
-	account_level: BTreeSet<AccountId>,
 	/// Every transaction the command writes.
 	written: BTreeSet<TransactionId>,
 	/// The lines each split had before the command, from the top.
@@ -354,31 +361,19 @@ impl<'a> Rule<'a> {
 			}
 		}
 		let mut entered = BTreeMap::new();
-		let mut account_level = BTreeSet::new();
 		let mut range = sheet.range().union(BudgetRange::of(&work, today)?);
 		for (index, row) in rows.iter().enumerate() {
-			match row {
-				Row::Transaction(row) => {
-					if !before.transactions.contains_key(&row.id) {
-						entered.insert(row.id.clone(), index);
-					}
-					let month = row.date.year_month();
-					range = range.union(BudgetRange {
-						first: month.min(range.first),
-						last: month.min(range.last.max(today.year_month().offset(MONTHS_AHEAD)?)),
-					});
-				}
-				Row::Account(after) => {
-					let changed = before.accounts.get(&after.id).is_some_and(|was| {
-						(was.closed, was.off_budget, was.tombstone)
-							!= (after.closed, after.off_budget, after.tombstone)
-					});
-					if changed {
-						account_level.insert(after.id.clone());
-					}
-				}
-				_ => {}
+			let Row::Transaction(row) = row else {
+				continue;
+			};
+			if !before.transactions.contains_key(&row.id) {
+				entered.insert(row.id.clone(), index);
 			}
+			let month = row.date.year_month();
+			range = range.union(BudgetRange {
+				first: month.min(range.first),
+				last: month.min(range.last.max(today.year_month().offset(MONTHS_AHEAD)?)),
+			});
 		}
 		let written: BTreeSet<TransactionId> = rows
 			.iter()
@@ -404,7 +399,6 @@ impl<'a> Rule<'a> {
 			origin,
 			today,
 			entered,
-			account_level,
 			written,
 			split_before,
 			arrivals: BTreeMap::new(),
@@ -417,7 +411,7 @@ impl<'a> Rule<'a> {
 		let mut runs: BTreeMap<TransactionId, Run> = BTreeMap::new();
 		for id in self.touched() {
 			let was = line(self.before, &id);
-			let record = self.record_of(&id, was.as_ref());
+			let record = record_for(self.before, &id).cloned();
 			let past = match (&record, &was) {
 				(Some(record), _) => Past::Recorded(record.clone(), Vec::new()),
 				(None, Some(was)) if was.role != Role::Unfiled => Past::Placed,
@@ -425,7 +419,7 @@ impl<'a> Rule<'a> {
 				(None, None) => self.taken_over(&id),
 			};
 			let is = line_after(&self.work, &id, past.record());
-			if was == is || self.is_account_level(&id, was.as_ref(), is.as_ref()) {
+			if was == is {
 				continue;
 			}
 			if let Some(record) = record {
@@ -539,27 +533,10 @@ impl<'a> Rule<'a> {
 			.apply(&self.work, SheetChange::Transactions(&ids))
 	}
 
-	/// Every line the command may have changed: its rows, the lines of a
-	/// split it changed, and the other side of their transfers.
+	/// Every line the command may have changed: its rows, which include the
+	/// lines of a split it changed, and the other side of their transfers.
 	fn touched(&self) -> BTreeSet<TransactionId> {
 		let mut ids = self.written.clone();
-		for data in [self.before, &self.work] {
-			let wrote_a_split = self.written.iter().any(|id| {
-				data.transactions
-					.get(id)
-					.is_some_and(|row| row.split == SplitRole::Parent)
-			});
-			if wrote_a_split {
-				ids.extend(
-					data.transactions
-						.values()
-						.filter(
-							|row| matches!(&row.split, SplitRole::Child { parent } if self.written.contains(parent)),
-						)
-						.map(|row| row.id.clone()),
-				);
-			}
-		}
 		let legs: Vec<TransactionId> = [self.before, &self.work]
 			.into_iter()
 			.flat_map(|data| ids.iter().filter_map(|id| data.transactions.get(id)))
@@ -567,38 +544,6 @@ impl<'a> Rule<'a> {
 			.collect();
 		ids.extend(legs);
 		ids
-	}
-
-	fn is_account_level(&self, id: &TransactionId, was: Option<&Line>, is: Option<&Line>) -> bool {
-		if self.account_level.is_empty() || self.entered.contains_key(id) {
-			return false;
-		}
-		let accounts = [was, is].into_iter().flatten().flat_map(|line| {
-			let other = match &line.role {
-				Role::Transfer(other, _) => Some(other),
-				_ => None,
-			};
-			[Some(&line.account), other].into_iter().flatten()
-		});
-		accounts
-			.into_iter()
-			.any(|account| self.account_level.contains(account))
-	}
-
-	/// The record a line has, its own or the one a transfer between two cards
-	/// keeps on its other side.
-	fn record_of(&self, id: &TransactionId, was: Option<&Line>) -> Option<CardMove> {
-		if let Some(record) = self.before.card_moves.get(id) {
-			return Some(record.clone());
-		}
-		let Role::Transfer(_, other) = &was?.role else {
-			return None;
-		};
-		self.before
-			.card_moves
-			.get(other)
-			.filter(|record| record.other_account.as_ref() == was.map(|line| &line.account))
-			.cloned()
 	}
 
 	/// GC-2.6's Splits: what a line that is new to its card takes over, from
@@ -620,7 +565,7 @@ impl<'a> Rule<'a> {
 			.chain(replaced)
 			.filter_map(|row| {
 				let line = line(self.before, &row.id)?;
-				let record = self.record_of(&row.id, Some(&line));
+				let record = record_for(self.before, &row.id).cloned();
 				(line.role != Role::Unfiled).then_some((line, record))
 			})
 			.collect();
@@ -1436,7 +1381,7 @@ fn shift(
 	}
 }
 
-fn place(category: Option<CategoryId>) -> Envelope {
+pub(super) fn place(category: Option<CategoryId>) -> Envelope {
 	category.map_or(Envelope::ToBudget, Envelope::Category)
 }
 
@@ -1478,7 +1423,18 @@ fn card<'a>(data: &'a BudgetData, account: &AccountId) -> Option<&'a Card> {
 /// `id` as a line on a card, or `None` when it isn't one. A row that has a
 /// record is one even after its card stopped tracking its balance (TR-3.5).
 fn line(data: &BudgetData, id: &TransactionId) -> Option<Line> {
-	line_after(data, id, data.card_moves.get(id))
+	line_after(data, id, record_for(data, id))
+}
+
+/// The record `id` goes by: its own, or the one a transfer between two cards
+/// keeps on its other side.
+pub(super) fn record_for<'a>(data: &'a BudgetData, id: &TransactionId) -> Option<&'a CardMove> {
+	data.card_moves.get(id).or_else(|| {
+		let row = data.transactions.get(id)?;
+		data.card_moves
+			.get(row.transfer.as_ref()?)
+			.filter(|record| record.other_account.as_ref() == Some(&row.account))
+	})
 }
 
 /// `id` as a line on a card, when it has or takes over `record`.
@@ -1503,15 +1459,18 @@ fn is_side_of(record: &CardMove, account: &AccountId) -> bool {
 	record.account == *account || record.other_account.as_ref() == Some(account)
 }
 
+/// CLS-4 row 2: an opening balance that became one side of a transfer is a
+/// transfer.
 fn role(data: &BudgetData, row: &Transaction) -> Role {
-	if row.starting_balance {
-		return Role::Income;
-	}
-	let other = row
+	let leg = row
 		.transfer
 		.as_ref()
 		.and_then(|leg| data.transactions.get(leg))
-		.filter(|leg| alive(data, leg))
+		.filter(|leg| alive(data, leg));
+	if row.starting_balance && leg.is_none() {
+		return Role::Income;
+	}
+	let other = leg
 		.and_then(|leg| Some((data.accounts.get(&leg.account)?, &leg.id)))
 		.filter(|(account, _)| !account.off_budget);
 	if let Some((account, leg)) = other {

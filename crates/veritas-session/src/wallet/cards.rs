@@ -1,6 +1,8 @@
 //! What a person does to a card: add, edit, order, put away, bring back,
 //! remove, and switch how a transit card counts.
 
+use std::collections::BTreeSet;
+
 use veritas_domain::{
 	Account, AccountId, AccountKind, AccountLabel, AccountMetaRow, BudgetData, Card, CardExpiry,
 	CardId, CardKind, CardPictureProblem, CardRow, CategoryId, CategoryKind, CivilDate, CoreError,
@@ -285,10 +287,13 @@ pub(crate) fn edit(
 		_ => after.name = Some(name),
 	}
 	if !face {
+		let now = card.envelope.as_ref().and_then(|id| live(data, id));
 		let (envelope_rows, envelope) = match &edit.envelope {
 			// An envelope since hidden or archived is kept when the form
 			// leaves it alone.
-			CardEnvelope::Existing(id) if Some(id) == card.envelope.as_ref() => {
+			CardEnvelope::Existing(id)
+				if Some(id) == card.envelope.as_ref() || Some(id) == now.as_ref() =>
+			{
 				(Vec::new(), card.envelope.clone())
 			}
 			chosen => chosen_envelope(data, chosen)?,
@@ -732,6 +737,86 @@ pub fn can_hold_value(data: &BudgetData, account: &AccountId) -> bool {
 }
 
 /// WAL-1.3a: an account's side is what its label or its pinned kind says.
+fn sides(data: &BudgetData, account: &AccountId) -> Vec<AccountKind> {
+	let Some(meta) = data.account_meta.get(account) else {
+		return Vec::new();
+	};
+	let label = meta.label.as_deref().and_then(AccountLabel::from_code);
+	meta.kind
+		.into_iter()
+		.chain(label.map(AccountLabel::kind))
+		.collect()
+}
+
+/// Whether an account can go on having a face of this kind (WAL-1.3).
+fn suits_face(data: &BudgetData, account: &Account, kind: CardKind) -> bool {
+	let sides = sides(data, &account.id);
+	let on_its_side = match kind {
+		CardKind::Credit => !account.off_budget && !sides.contains(&AccountKind::Asset),
+		_ => !sides.contains(&AccountKind::Liability),
+	};
+	on_its_side
+		&& !faces::has_loan_details(data, &account.id)
+		&& !crate::valuations::has_valuations(data, &account.id)
+}
+
+/// A credit or debit card taken off an account that changed into one it can't
+/// be on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedFace {
+	pub card: CardId,
+	pub kind: CardKind,
+	pub name: Option<String>,
+	pub account: AccountId,
+}
+
+/// WAL-1.3b: the account wins, so `rows` take with them each face its account
+/// could have before and can't after. One a file brought in that way stays,
+/// because Veritas shows what the file says.
+pub(crate) fn faces_left_behind(data: &BudgetData, rows: &[Row]) -> (Vec<Row>, Vec<RemovedFace>) {
+	let changed: BTreeSet<&AccountId> = rows
+		.iter()
+		.filter_map(|row| match row {
+			Row::Account(account) => Some(&account.id),
+			Row::AccountMeta(row) => Some(&row.account),
+			_ => None,
+		})
+		.collect();
+	let at_risk: Vec<(&Card, &AccountId)> = data
+		.cards
+		.values()
+		.filter(|card| card.kind.is_face())
+		.filter_map(|card| Some((card, card.account.as_ref()?)))
+		.filter(|(_, account)| changed.contains(account))
+		.collect();
+	if at_risk.is_empty() {
+		return Default::default();
+	}
+	let after = applied(data, rows);
+	let suits = |data: &BudgetData, account: &AccountId, kind: CardKind| {
+		data.accounts
+			.get(account)
+			.is_some_and(|account| suits_face(data, account, kind))
+	};
+	at_risk
+		.into_iter()
+		.filter(|(card, account)| {
+			after.cards.contains_key(&card.id)
+				&& suits(data, account, card.kind)
+				&& !suits(&after, account, card.kind)
+		})
+		.map(|(card, account)| {
+			let removed = RemovedFace {
+				card: card.id.clone(),
+				kind: card.kind,
+				name: card.name.clone(),
+				account: account.clone(),
+			};
+			(gone(card), removed)
+		})
+		.unzip()
+}
+
 fn check_can_have_face(
 	data: &BudgetData,
 	account: &Account,
@@ -740,31 +825,15 @@ fn check_can_have_face(
 	let others = faces::on(data, &account.id);
 	let fits = !account.closed
 		&& data.stored_value_card(&account.id).is_none()
-		&& !faces::has_loan_details(data, &account.id)
-		&& !crate::valuations::has_valuations(data, &account.id)
+		&& suits_face(data, account, kind)
 		&& others.iter().all(|face| face.kind == kind);
-	let sides: Vec<AccountKind> = data
-		.account_meta
-		.get(&account.id)
-		.map(|meta| {
-			let label = meta.label.as_deref().and_then(AccountLabel::from_code);
-			meta.kind
-				.into_iter()
-				.chain(label.map(AccountLabel::kind))
-				.collect()
-		})
-		.unwrap_or_default();
+	let no_side = sides(data, &account.id).is_empty();
 	let balance = accounts::balances(data, &account.id)?.total;
 	match kind {
-		CardKind::Credit => (fits
-			&& !account.off_budget
-			&& !sides.contains(&AccountKind::Asset)
-			&& (!sides.is_empty() || balance <= Money::ZERO))
+		CardKind::Credit => (fits && (!no_side || balance <= Money::ZERO))
 			.then_some(())
 			.ok_or_else(|| invalid(words::CANT_BE_CREDIT)),
-		_ => (fits
-			&& !sides.contains(&AccountKind::Liability)
-			&& (!sides.is_empty() || !account.off_budget || balance >= Money::ZERO))
+		_ => (fits && (!no_side || !account.off_budget || balance >= Money::ZERO))
 			.then_some(())
 			.ok_or_else(|| invalid(words::CANT_BE_DEBIT)),
 	}

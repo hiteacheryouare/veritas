@@ -89,6 +89,8 @@ pub(crate) fn with_card() -> Household {
 
 fn with_saved() -> Household {
 	let mut books = with_card();
+	// It reads the file, so the log can't be emptied until it ends.
+	books.session.wait_for_open_check();
 	books.set_password(PASSWORD);
 	books.save("g", NUMBER, PIN);
 	books
@@ -1233,9 +1235,15 @@ fn an_erase_while_something_reads_is_cleared_out_of_the_log_afterwards() {
 	reader
 		.execute_batch("BEGIN; SELECT count(*) FROM card_secrets;")
 		.unwrap();
+	let started = std::time::Instant::now();
 	books
 		.try_save("g", FieldEdit::Erase, FieldEdit::Erase)
 		.unwrap();
+	books.session.poll();
+	assert!(
+		started.elapsed() < Duration::from_secs(4),
+		"it doesn't wait for the reader"
+	);
 	assert_eq!(books.saved(), 0);
 	reader.execute_batch("COMMIT").unwrap();
 	drop(reader);
