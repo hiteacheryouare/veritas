@@ -164,6 +164,11 @@ fn compare(stored: &Names, audit: Audit) -> Vec<String> {
 				)
 			}),
 	);
+	problems.extend(audit.to_add.intersection(stored).map(|name| {
+		format!(
+			"`{name}` is marked (to add) in {AUDIT} but it's stored now. Take the mark off, and check that every export's list names it."
+		)
+	}));
 	problems
 }
 
@@ -183,14 +188,17 @@ fn every_stored_column_says_what_an_export_does_with_it() {
 
 #[test]
 fn the_guard_names_what_is_wrong() {
-	let stored: Names = ["a.id", "a.photo", "a.kept"].map(str::to_owned).into();
+	let stored: Names = ["a.id", "a.photo", "a.kept", "a.merged"]
+		.map(str::to_owned)
+		.into();
 	let text = "### 12.1 In\r\n- `a`: `id` → key\r\n- `a`: `id`, `gone` → comes back\r\n\
-		- `a`: `later` (to add) → a branch\r\n- `a`: `kept`\r\n- prose\r\n### 12.4 Not read\r\n- `a`: `no` → x\r\n";
+		- `a`: `later`, `merged` (to add) → a branch\r\n- `a`: `kept`\r\n- prose\r\n### 12.4 Not read\r\n- `a`: `no` → x\r\n";
 	let problems = compare(&stored, read_audit(text, &["12.1"]));
 	for expected in [
 		"`a.photo` isn't in",
 		"`a.id` is in docs/export-audit.md twice",
 		"`a.gone` is in docs/export-audit.md but nothing stores it",
+		"`a.merged` is marked (to add)",
 		"`a.kept` is in docs/export-audit.md without an answer",
 		"can't read: \"- prose\"",
 	] {
@@ -200,7 +208,7 @@ fn the_guard_names_what_is_wrong() {
 			"{expected}: {problems:#?}"
 		);
 	}
-	assert_eq!(problems.len(), 5, "{problems:#?}");
+	assert_eq!(problems.len(), 6, "{problems:#?}");
 }
 
 fn day(year: i32, month: u32, day: u32) -> CivilDate {

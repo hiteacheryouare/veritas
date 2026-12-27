@@ -409,7 +409,7 @@ What doesn't, as whole trips: goals with every column set, loan parts, tax tags,
 1. Run `contracts/veritas-schema-v1.sql` and every file in `crates/veritas-store/src/schema/` in memory.
 2. List each `table.column` with `pragma_table_info`, and each `SettingKey::ALL` id.
 3. Read section 12 of this file. A line in 12.1 and 12.2 is `` - `table`: `column`, `column` → answer ``. In 12.3 the names are setting ids.
-4. Fail on a column with no line, naming it: "`veritas_goal.photo` isn't in docs/export-audit.md. Say what happens to it on export." Fail on a line with no column unless it says `(to add)`, and on a column listed twice.
+4. Fail on a column with no line, naming it: "`veritas_goal.photo` isn't in docs/export-audit.md. Say what happens to it on export." Fail on a line with no column unless it says `(to add)`, on a stored column still marked `(to add)`, and on a column listed twice.
 
 Section 12 already has the columns from `ws/bills-r4` (schema 8) and `ws/reports-r4` (schema 9), marked `(to add)`. Take the mark off once each is merged.
 
