@@ -203,7 +203,48 @@ pub fn add(
 	book: &RuleBook,
 	now_ms: f64,
 ) -> Result<Planned, CoreError> {
-	add_with(data, draft, None, book, now_ms)
+	let mut planned = add_with(data, draft, None, book, now_ms)?;
+	file_budget_side(data, draft, &planned.id, &mut planned.rows);
+	Ok(planned)
+}
+
+/// A move entered from the account outside the budget: the envelope chosen
+/// for it goes on the budget's row, the only one that takes one (CLS-1).
+fn file_budget_side(data: &BudgetData, draft: &Draft, id: &TransactionId, rows: &mut [Row]) {
+	if !off_budget(data, &draft.account) {
+		return;
+	}
+	let chosen: Vec<(TransactionId, CategoryId)> = if draft.splits.is_empty() {
+		draft
+			.category
+			.iter()
+			.map(|category| (id.clone(), category.clone()))
+			.collect()
+	} else {
+		let lines = rows.iter().filter_map(|row| match row {
+			Row::Transaction(row) if !row.tombstone => match &row.split {
+				SplitRole::Child { parent } if parent == id => Some(row.id.clone()),
+				_ => None,
+			},
+			_ => None,
+		});
+		lines
+			.zip(&draft.splits)
+			.filter_map(|(row, line)| Some((row, line.category.clone()?)))
+			.collect()
+	};
+	for row in rows {
+		let Row::Transaction(row) = row else { continue };
+		let choice = chosen
+			.iter()
+			.find(|(source, _)| row.transfer.as_ref() == Some(source));
+		if let Some((_, category)) = choice
+			&& !row.tombstone
+			&& !off_budget(data, &row.account)
+		{
+			row.category = Some(category.clone());
+		}
+	}
 }
 
 /// A row from a bank file (D86). It runs the rules as a typed row does, with
@@ -815,6 +856,7 @@ pub fn edit(
 	rows.push(Row::Transaction(top));
 	rows.extend(lines.into_iter().map(Row::Transaction));
 	rows.extend(hooks);
+	file_budget_side(data, draft, id, &mut rows);
 	Ok(rows)
 }
 

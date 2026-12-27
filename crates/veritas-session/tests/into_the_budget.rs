@@ -405,6 +405,75 @@ fn make_transfer_asks_nothing_when_money_leaves_the_budget() {
 	assert_eq!(book.category("out").as_deref(), Some("bills"));
 }
 
+#[test]
+fn an_envelope_chosen_from_the_outside_account_lands_on_the_budget_side() {
+	let mut book = household();
+	let inside = |book: &Book| -> Vec<(i64, Option<String>)> {
+		let mut rows: Vec<_> = book
+			.data()
+			.transactions
+			.values()
+			.filter(|row| !row.tombstone && row.account.as_str() == "checking")
+			.map(|row| {
+				(
+					row.amount.minor(),
+					row.category.as_ref().map(ToString::to_string),
+				)
+			})
+			.collect();
+		rows.sort();
+		rows
+	};
+	book.record(
+		"in",
+		"2027-03-10",
+		"house",
+		&[("checking", "dues", -250_000)],
+	);
+	assert_eq!(book.category("in"), None);
+	assert_eq!(inside(&book), [(250_000, Some("dues".to_owned()))]);
+
+	let id = TransactionId::new("in");
+	let save = |book: &mut Book, category: Option<&str>| {
+		book.act(|data, _, clock| {
+			let mut draft = transactions::draft_of(data, &id)?;
+			draft.category = category.map(CategoryId::new);
+			transactions::edit(data, &id, &draft, None, clock)
+		})
+		.unwrap();
+	};
+	save(&mut book, None);
+	assert_eq!(inside(&book), [(250_000, Some("dues".to_owned()))]);
+	save(&mut book, Some("bills"));
+	assert_eq!(inside(&book), [(250_000, Some("bills".to_owned()))]);
+
+	book.record(
+		"both",
+		"2027-03-11",
+		"house",
+		&[
+			("checking", "dues", -30_000),
+			("mortgage", "principal", -20_000),
+			("checking", "bills", -10_000),
+		],
+	);
+	assert_eq!(
+		inside(&book),
+		[
+			(10_000, Some("bills".to_owned())),
+			(30_000, Some("dues".to_owned())),
+			(250_000, Some("bills".to_owned())),
+		]
+	);
+	assert!(
+		book.data()
+			.transactions
+			.values()
+			.filter(|row| row.account.as_str() != "checking")
+			.all(|row| row.category.is_none())
+	);
+}
+
 /// Saves the split again as the sheet opens it, twice, then imports the
 /// bank's line for it, and nothing changes.
 fn saving_and_importing_change_nothing(book: &mut Book, id: &str, date: &str) {
