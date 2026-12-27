@@ -3,8 +3,8 @@
 //! changes a figure or one of Actual's rows.
 
 use veritas_domain::{
-	BudgetData, CivilDate, CoreError, Filing, Row, ScheduleId, ScheduleMeta, ScheduleMetaRow,
-	check_identity_image, is_goal_icon,
+	AccountId, BudgetData, CivilDate, CoreError, Filing, Money, Row, ScheduleId, ScheduleMeta,
+	ScheduleMetaRow, check_identity_image, is_goal_icon,
 };
 use veritas_rules::{Bill, Direction, LinkedRows, Route};
 
@@ -24,11 +24,11 @@ pub fn allowed(direction: Direction) -> [Filing; 2] {
 	}
 }
 
-/// Rule 1's table, first match first.
+/// Rule 1's table, first match first. `balance` is an account's balance today.
 pub fn default_filing(
 	data: &BudgetData,
 	route: &Route,
-	today: CivilDate,
+	balance: impl FnOnce(&AccountId) -> Result<Money, CoreError>,
 ) -> Result<Filing, CoreError> {
 	if route.one_time {
 		return Ok(Filing::Scheduled);
@@ -42,8 +42,7 @@ pub fn default_filing(
 				.get(receiver)
 				.is_some_and(|account| !account.tombstone) =>
 		{
-			let balance = crate::loans::balance_on(data, receiver, today)?;
-			if crate::overview::placement(data, receiver, balance).0 {
+			if crate::overview::placement(data, receiver, balance(receiver)?).0 {
 				Filing::Bill
 			} else {
 				Filing::Scheduled
@@ -76,7 +75,7 @@ pub fn filing(
 		.filter(|chosen| allowed(route.direction).contains(chosen));
 	match chosen {
 		Some(chosen) => Ok(chosen),
-		None => default_filing(data, &route, today),
+		None => default_filing(data, &route, |account| linked.balance_on(account, today)),
 	}
 }
 
@@ -114,7 +113,10 @@ fn stored_filing(
 			.to_owned(),
 		));
 	}
-	Ok((default_filing(data, route, today)? != chosen).then_some(chosen))
+	let default = default_filing(data, route, |account| {
+		crate::loans::balance_on(data, account, today)
+	})?;
+	Ok((default != chosen).then_some(chosen))
 }
 
 fn with_icon(meta: ScheduleMeta, choice: &BillIconChoice) -> Result<ScheduleMeta, CoreError> {

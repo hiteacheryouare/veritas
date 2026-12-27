@@ -3,11 +3,10 @@
 //! per month, year or transaction, or a percentage of a second filter.
 
 use chrono::{Datelike, NaiveDate};
-use veritas_domain::{BudgetData, CoreError, Money};
+use veritas_domain::{BudgetData, CoreError, LiveRows, Money};
 
 use super::{
-	TimeRange, calculate_time_range, conditions_filter, filtered_rows, filtered_rows_between,
-	meta_filter,
+	TimeRange, calculate_time_range, conditions_filter, meta_filter, passing, passing_between,
 };
 use crate::json::Json;
 use crate::report_query::{day, parse_date, transaction_date_bounds};
@@ -83,13 +82,13 @@ pub(crate) fn latest_transaction(budget: &BudgetData) -> Option<NaiveDate> {
 
 /// The summary card's range when it has no `timeFrame`: this month through
 /// the newest transaction's month, in `full` mode.
-pub(crate) fn card_range(meta: Option<&Json>, budget: &BudgetData, today: NaiveDate) -> TimeRange {
+pub(crate) fn card_range(meta: Option<&Json>, rows: &LiveRows, today: NaiveDate) -> TimeRange {
 	let first = day(today.with_day(1).unwrap_or(today));
 	let today_text = day(today);
 	calculate_time_range(
 		meta.and_then(|meta| meta.get("timeFrame")),
 		Some((&first, &today_text, "full")),
-		Some(latest_transaction(budget).unwrap_or(today)),
+		Some(rows.bounds().map_or(today, |(_, latest)| latest)),
 		today,
 	)
 }
@@ -111,11 +110,11 @@ fn as_f64(money: Money) -> f64 {
 }
 
 pub fn summary(
-	budget: &BudgetData,
+	rows: &LiveRows,
 	meta: Option<&Json>,
 	today: NaiveDate,
 ) -> Result<SummaryData, CoreError> {
-	let range = card_range(meta, budget, today);
+	let range = card_range(meta, rows, today);
 	let (start, end) = summary_days(&range, today)?;
 	let filter = meta_filter(meta)?;
 	let content = content(meta);
@@ -131,7 +130,7 @@ pub fn summary(
 	};
 	let mut amount = Money::ZERO;
 	let mut count = 0_u64;
-	for row in filtered_rows_between(budget, &filter, start, end) {
+	for row in passing_between(rows, &filter, start, end) {
 		let row = row?;
 		amount = amount.checked_add(row.amount)?;
 		count += 1;
@@ -191,10 +190,9 @@ pub fn summary(
 				.and_then(Json::as_bool)
 				.unwrap_or(false);
 			let mut divisor = Money::ZERO;
-			for row in filtered_rows(budget, &divisor_filter) {
+			for row in passing(rows, &divisor_filter) {
 				let row = row?;
-				let date = row.date.naive();
-				if all_time || (date >= start && date <= end) {
+				if all_time || (start..=end).contains(&row.date) {
 					divisor = divisor.checked_add(row.amount)?;
 				}
 			}

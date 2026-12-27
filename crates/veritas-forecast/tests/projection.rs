@@ -7,8 +7,8 @@ mod support;
 
 use support::*;
 use veritas_domain::{
-	Cadence, CoreError, GoalId, IncomeDelta, Scenario, ScenarioChange, ScenarioId, ScheduleId,
-	TransactionId,
+	Cadence, CoreError, GoalId, IncomeDelta, LiveRows, Scenario, ScenarioChange, ScenarioId,
+	ScheduleId, TransactionId,
 };
 use veritas_forecast::{
 	BandMethod, Certainty, FlowKind, Forecaster, KnownFlow, LoanPayment, Projection,
@@ -644,7 +644,8 @@ fn nh_2_net_worth_history_uses_st_2_dating_not_the_cards() {
 
 	let april = Json::parse(r#"{"timeFrame":{"start":"2027-04","end":"2027-04","mode":"static"}}"#)
 		.unwrap();
-	let card = net_worth_card(&book.budget, Some(&april), today.naive(), 0).unwrap();
+	let card =
+		net_worth_card(&LiveRows::new(&book.budget), Some(&april), today.naive(), 0).unwrap();
 	let last = card.periods.last().unwrap();
 	assert_eq!(last.start, date("2027-04-01").naive());
 	assert_eq!(last.net_worth.minor(), 3_000_000, "the card shows no dip");

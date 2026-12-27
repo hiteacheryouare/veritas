@@ -5,10 +5,11 @@
 use std::sync::Arc;
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CivilDate, CoreError, GoalStatus, Money, ReportCard,
-	ReportCardKind,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, GoalStatus, LiveRows, Money,
+	ReportCard, ReportCardKind,
 };
 use veritas_reports::{self as reports, Classification, Period};
+use veritas_rules::LinkedRows;
 use veritas_session::goals::GoalPace as CorePace;
 
 use crate::blocking::{CancelToken as CancelHandle, run};
@@ -310,6 +311,7 @@ pub(crate) struct OwnCardInputs<'a> {
 	pub budget: &'a BudgetData,
 	pub sheet: &'a veritas_engine::EnvelopeSheet,
 	pub classification: &'a Classification,
+	pub live: &'a LiveRows<'a>,
 	pub today: CivilDate,
 	pub year_start: u32,
 }
@@ -554,11 +556,12 @@ fn shown(dates: reports::CardDates, compared: Option<Period>) -> CardDates {
 	}
 }
 
-pub(crate) fn bills(budget: &BudgetData, today: CivilDate) -> Result<BillsMonthCard, CoreError> {
+pub(crate) fn bills(live: &LiveRows, today: CivilDate) -> Result<BillsMonthCard, CoreError> {
+	let budget = live.budget();
 	let crate::bills_page::Pages {
 		bills: page,
 		automations,
-	} = crate::bills_page::pages(budget, today)?;
+	} = crate::bills_page::pages(budget, &LinkedRows::among(live), today)?;
 	let outgoing = || {
 		page.needs_you
 			.iter()
@@ -580,8 +583,10 @@ pub(crate) fn bills(budget: &BudgetData, today: CivilDate) -> Result<BillsMonthC
 			})
 		})
 		.transpose()?;
+	let mut undated = page.undated.iter().chain(&automations.undated);
 	Ok(BillsMonthCard {
 		empty: next.is_none()
+			&& !undated.any(|bill| bill.flow == crate::BillFlow::Out)
 			&& page.paid_scheduled.count == 0
 			&& !page
 				.paid_cards
@@ -634,7 +639,7 @@ pub(crate) fn own_card(inputs: &OwnCardInputs, card: &ReportCard) -> Result<OwnC
 		ReportCardKind::MoneyWent => OwnCard::MoneyWent(money_went(inputs, dates()?)?),
 		ReportCardKind::NetProfit => OwnCard::NetProfit(net_profit(inputs, dates()?)?),
 		ReportCardKind::DebtPaydown => OwnCard::DebtPaydown(debt_paydown(inputs, dates()?)?),
-		ReportCardKind::Bills => OwnCard::Bills(bills(inputs.budget, inputs.today)?),
+		ReportCardKind::Bills => OwnCard::Bills(bills(inputs.live, inputs.today)?),
 		ReportCardKind::Goals => OwnCard::Goals(goals(inputs)?),
 	})
 }

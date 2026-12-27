@@ -2,12 +2,12 @@
 //! and the edits Actual's dashboard handlers make, written in its format.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use chrono::NaiveDate;
 use veritas_domain::{
-	BudgetData, CivilDate, CoreError, CustomReportId, DashboardPageId, Money, ReportCard,
+	BudgetData, CivilDate, CoreError, CustomReportId, DashboardPageId, LiveRows, Money, ReportCard,
 	ReportCardId, Row, Widget, WidgetId, YearMonth,
 };
 use veritas_engine::EnvelopeSheet;
@@ -1111,9 +1111,15 @@ struct Inputs<'a> {
 	/// The month a fiscal year starts in, 1 to 12.
 	year_start: u32,
 	cancel: Option<&'a veritas_session::CancelToken>,
+	/// Read by the first card that needs it, for all of them.
+	live: OnceLock<LiveRows<'a>>,
 }
 
-impl Inputs<'_> {
+impl<'a> Inputs<'a> {
+	fn live(&self) -> &LiveRows<'a> {
+		self.live.get_or_init(|| LiveRows::new(self.budget))
+	}
+
 	fn cancelled(&self) -> bool {
 		self.cancel
 			.is_some_and(veritas_session::CancelToken::is_cancelled)
@@ -1132,6 +1138,7 @@ impl Inputs<'_> {
 			budget: self.budget,
 			sheet: self.sheet(card.kind.stored())?,
 			classification: classification.get(),
+			live: self.live(),
 			today: self.today,
 			year_start: self.year_start,
 		};
@@ -1455,13 +1462,15 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 	let today = inputs.today.naive();
 	Ok(match kind {
 		WidgetType::NetWorth => net_worth_view(reports::net_worth_card(
-			budget,
+			inputs.live(),
 			meta,
 			today,
 			FIRST_DAY_OF_WEEK,
 		)?),
-		WidgetType::CashFlow => cash_flow_view(reports::cash_flow_card(budget, meta, today)?)?,
-		WidgetType::Spending => spending_view(reports::spending(budget, meta, today)?),
+		WidgetType::CashFlow => {
+			cash_flow_view(reports::cash_flow_card(inputs.live(), meta, today)?)?
+		}
+		WidgetType::Spending => spending_view(reports::spending(inputs.live(), meta, today)?),
 		WidgetType::Sankey => sankey_or_problem(reports::sankey_card(
 			budget,
 			inputs.sheet("Sankey")?,
@@ -1483,7 +1492,7 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 		)?),
 		WidgetType::MonteCarlo => monte_carlo_view(reports::monte_carlo_card(budget, meta)?),
 		WidgetType::Summary => {
-			let data = reports::summary(budget, meta, today)?;
+			let data = reports::summary(inputs.live(), meta, today)?;
 			WidgetView::Summary {
 				start: day(data.start),
 				end: day(data.end),
@@ -1493,7 +1502,7 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 			}
 		}
 		WidgetType::Calendar => WidgetView::Calendar {
-			months: reports::calendar(budget, meta, today, FIRST_DAY_OF_WEEK)?
+			months: reports::calendar(inputs.live(), meta, today, FIRST_DAY_OF_WEEK)?
 				.into_iter()
 				.map(|month| CalendarCardMonth {
 					start: day(month.start),
@@ -1762,6 +1771,7 @@ fn session_dashboards<B: veritas_session::Backend>(
 					today,
 					year_start,
 					cancel,
+					live: OnceLock::new(),
 				})
 			},
 		);
@@ -1775,6 +1785,7 @@ fn session_dashboards<B: veritas_session::Backend>(
 			today,
 			year_start,
 			cancel,
+			live: OnceLock::new(),
 		})
 	})
 }
@@ -2166,6 +2177,7 @@ impl Session {
 							today,
 							year_start: fiscal_year_start,
 							cancel: Some(cancel),
+							live: OnceLock::new(),
 						};
 						preview(&inputs, widget_id.as_deref(), &kind, config.as_ref())
 					},
@@ -2669,6 +2681,7 @@ mod tests {
 			today: today(),
 			year_start: 1,
 			cancel: None,
+			live: OnceLock::new(),
 		};
 		let mut views = Vec::new();
 		for page in reports::dashboards(&budget).unwrap() {
@@ -2716,6 +2729,7 @@ mod tests {
 					today: today(),
 					year_start: 1,
 					cancel: Some(&token),
+					live: OnceLock::new(),
 				})
 			})
 		});
@@ -3070,6 +3084,7 @@ mod tests {
 						today: today(),
 						year_start: 1,
 						cancel: None,
+						live: OnceLock::new(),
 					};
 					preview(&inputs, id, kind, config)
 				},

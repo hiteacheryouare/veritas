@@ -9,7 +9,7 @@ use veritas_session::filing::filing;
 
 use crate::FfiError;
 use crate::Month;
-use crate::bills::{BillFiling, payee_name, summary};
+use crate::bills::{BillFiling, payee_name, schedule_payee_name, summary};
 use crate::bills_page::{BillFigure, BillFlow, Sum};
 use crate::budget::{civil_date, year_month};
 use crate::session::Session;
@@ -211,7 +211,7 @@ pub(crate) fn calendar(
 				.and_then(|meta| meta.display_name.clone())
 				.or_else(|| schedule.and_then(|schedule| schedule.name.clone())),
 			payee_name: if live {
-				summary(data, &linked, &id, today)?.payee_name
+				schedule_payee_name(data, &id)
 			} else {
 				payee
 			},
