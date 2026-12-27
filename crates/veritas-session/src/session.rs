@@ -7,9 +7,9 @@ use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
-	BudgetData, BudgetType, CardField, CardId, CardMove, CardVault, CivilDate, CoreError,
-	EntityRef, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting, SettingKey,
-	Store,
+	BudgetData, BudgetType, CardField, CardId, CardMove, CardVault, Change, CivilDate, CoreError,
+	EntityRef, Money, NewBudget, ReadOnlyReason, Row, SealedField, SecretChange, Setting,
+	SettingKey, Store,
 };
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
@@ -38,7 +38,7 @@ use crate::snapshot::{
 	take_snapshot,
 };
 use crate::undo_name::UndoName;
-use crate::wallet::{self, CardEffects, OpenKey, Origin};
+use crate::wallet::{self, CardEffects, CardPreview, OpenKey, Origin};
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -555,35 +555,13 @@ impl<B: Backend> Session<B> {
 			Undo::Step(_) => Undo::Step(command.undo_name(self.data()?)),
 			Undo::Outside => Undo::Outside,
 		};
-		let mut rows = if command.reads_sheet() {
-			let today = self.today;
-			let State::Open(bus) = &self.state else {
-				return Err(closed());
-			};
-			let sheet = self.sheet.get(bus.data(), today)?;
-			command.plan_with_sheet(bus.data(), sheet)?
-		} else {
-			command.plan(self.data()?)?
-		};
-		let source = command.load_source();
-		let origin = match undo {
-			Undo::Step(_) => Origin::Person {
-				source: source.as_ref(),
-			},
-			Undo::Outside => Origin::Schedule,
-		};
-		self.card_effects = CardEffects::default();
+		let by_person = matches!(undo, Undo::Step(_));
 		let State::Open(bus) = &self.state else {
 			return Err(closed());
 		};
-		let (sheet, today) = (&mut self.sheet, self.today);
-		let card_effects = wallet::add_card_effects(
-			bus.data(),
-			move || sheet.get(bus.data(), today),
-			&mut rows,
-			origin,
-			today,
-		)?;
+		let (rows, card_effects) =
+			planned(command, bus.data(), &mut self.sheet, self.today, by_person)?;
+		self.card_effects = CardEffects::default();
 		self.erase_with_their_cards(&rows, &mut secrets)?;
 		let erases = secrets.iter().any(|change| change.before.is_some());
 		let today = self.today;
@@ -694,6 +672,46 @@ impl<B: Backend> Session<B> {
 	/// that says what moved (docs/finance/wallet.md GC-2.2, GC-7.5).
 	pub fn card_effects(&self) -> &CardEffects {
 		&self.card_effects
+	}
+
+	/// What `command` would do to cards and to To Budget, planned as `perform`
+	/// plans it and refused as it would refuse. Nothing is written, and the
+	/// numbers' lock is left as it is.
+	pub fn card_preview<C: Command + ?Sized>(
+		&mut self,
+		command: &C,
+		today: CivilDate,
+	) -> Result<CardPreview, CoreError> {
+		self.today = today;
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
+		};
+		bus.ensure_writable()?;
+		let data = bus.data();
+		let (rows, effects) = planned(command, data, &mut self.sheet, today, true)?;
+		let after = crate::writes::applied(data, &rows);
+		let changed = ChangeSet {
+			entities: rows
+				.into_iter()
+				.map(|row| Change::put(data, row).entity())
+				.collect(),
+			everything: false,
+		};
+		let mut sheet = self.sheet.clone();
+		sheet.refresh(&after, &changed);
+		let month = effects
+			.set_asides
+			.first()
+			.map_or(today.year_month(), |moved| moved.month);
+		let to_budget = sheet
+			.get(&after, today)?
+			.summary(month)
+			.map_or(Money::ZERO, |summary| summary.to_budget);
+		Ok(CardPreview {
+			effects,
+			month,
+			to_budget,
+		})
 	}
 
 	/// Actual's daily schedule service (`schedules/app.ts:858-881`): once a
@@ -871,20 +889,11 @@ impl<B: Backend> Session<B> {
 			return Err(closed());
 		};
 		let data = bus.data();
-		let sheet = self.sheet.get(data, today)?;
 		let classification = self.classification.get(data);
-		let before = read(data, sheet, classification)?;
-		let planned = if command.reads_sheet() {
-			command.plan_with_sheet(data, sheet)
-		} else {
-			command.plan(data)
-		};
-		let after = planned.and_then(|mut rows| {
-			let source = command.load_source();
-			let origin = Origin::Person {
-				source: source.as_ref(),
-			};
-			wallet::add_card_effects(data, || Ok(sheet), &mut rows, origin, today)?;
+		let before = read(data, self.sheet.get(data, today)?, classification)?;
+		let planned = planned(command, data, &mut self.sheet, today, true);
+		let sheet = self.sheet.get(data, today)?;
+		let after = planned.and_then(|(rows, _)| {
 			let copy = crate::writes::applied(data, &rows);
 			let range = sheet
 				.range()
@@ -1465,6 +1474,33 @@ impl<B: Backend> Drop for Session<B> {
 			pending.wait();
 		}
 	}
+}
+
+/// The rows a command writes with what they do to cards added, for a save and
+/// for anything that says beforehand what one would do.
+fn planned<C: Command + ?Sized>(
+	command: &C,
+	data: &BudgetData,
+	sheets: &mut SheetCache,
+	today: CivilDate,
+	by_person: bool,
+) -> Result<(Vec<Row>, CardEffects), CoreError> {
+	let mut rows = if command.reads_sheet() {
+		command.plan_with_sheet(data, sheets.get(data, today)?)?
+	} else {
+		command.plan(data)?
+	};
+	let source = command.load_source();
+	let origin = if by_person {
+		Origin::Person {
+			source: source.as_ref(),
+		}
+	} else {
+		Origin::Schedule
+	};
+	let effects =
+		wallet::add_card_effects(data, || sheets.get(data, today), &mut rows, origin, today)?;
+	Ok((rows, effects))
 }
 
 fn closed() -> CoreError {

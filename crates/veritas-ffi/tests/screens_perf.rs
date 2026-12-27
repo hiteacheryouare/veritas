@@ -25,7 +25,9 @@ use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use veritas_ffi::{
-	CancelToken, Month, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session,
+	CancelToken, CardKind, CardLoad, CardLoadSource, CardLook, CardPurchase, Command, Month,
+	NewCard, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session, WalletCommand,
+	WalletEnvelope,
 };
 
 struct Unpark(Thread);
@@ -140,6 +142,51 @@ fn register(session: &Session, scope: RegisterScope) {
 		session
 			.balance_history(account_id, "2025-11-01".to_owned(), TODAY.to_owned())
 			.unwrap();
+	}
+}
+
+fn new_gift_card(envelope: &str) -> Command {
+	Command::Wallet {
+		command: WalletCommand::AddCard {
+			card_id: "gift".to_owned(),
+			look: CardLook {
+				design: "plain".to_owned(),
+				colorway: 0,
+				picture: None,
+			},
+			expiry: None,
+			card: NewCard::StoredValue {
+				kind: CardKind::Gift,
+				name: "Lantern Books".to_owned(),
+				load: Some(CardLoad {
+					amount: 5_000,
+					date: TODAY.to_owned(),
+					source: CardLoadSource::AlreadyHad,
+					payee: None,
+					notes: None,
+				}),
+				envelope: WalletEnvelope::Existing {
+					category_id: envelope.to_owned(),
+				},
+				follows_purchases: true,
+			},
+		},
+		today: TODAY.to_owned(),
+	}
+}
+
+fn purchase(envelope: &str, amount: i64) -> WalletCommand {
+	WalletCommand::RecordPurchase {
+		card_id: "gift".to_owned(),
+		purchase: CardPurchase {
+			id: "purchase".to_owned(),
+			amount,
+			date: TODAY.to_owned(),
+			payee: None,
+			category_id: Some(envelope.to_owned()),
+			notes: None,
+			rest: None,
+		},
 	}
 }
 
@@ -282,6 +329,29 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 		"Goals",
 		best(|| {
 			session.goals(TODAY.to_owned()).unwrap();
+		}),
+		SCREEN,
+	);
+	let envelopes: Vec<String> = session
+		.budget_month(THIS_MONTH, TODAY.to_owned())
+		.unwrap()
+		.groups
+		.into_iter()
+		.filter(|group| !group.is_income)
+		.flat_map(|group| group.envelopes)
+		.map(|envelope| envelope.id)
+		.collect();
+	session.perform(new_gift_card(&envelopes[0])).unwrap();
+	// Each asks about a different amount, as someone typing does.
+	let mut amount = 1_000;
+	check(
+		"what a purchase on a gift card would move",
+		best(|| {
+			amount += 1;
+			let preview = session
+				.card_preview(purchase(&envelopes[1], amount), TODAY.to_owned())
+				.unwrap();
+			assert_eq!(preview.effects.set_asides[0].moved.amount, amount);
 		}),
 		SCREEN,
 	);

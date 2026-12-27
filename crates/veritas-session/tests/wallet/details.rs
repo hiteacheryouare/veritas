@@ -305,6 +305,9 @@ fn the_time_they_lock_moves_with_each_use() {
 	assert_eq!(locks_in(&mut books), Some(300));
 	books.pass(100);
 	assert_eq!(locks_in(&mut books), Some(200), "looking isn't a use");
+	let edit = books.edit("g");
+	books.session.card_preview(&edit, day(TODAY)).unwrap();
+	assert_eq!(locks_in(&mut books), Some(200), "nor is a preview");
 	books.number("g").unwrap();
 	assert_eq!(locks_in(&mut books), Some(300));
 	books.pass(100);

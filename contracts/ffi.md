@@ -1,9 +1,12 @@
-# FFI surface (contract v82)
+# FFI surface (contract v85)
 
 `veritas-ffi` is the only crate the apps link. It exports with UniFFI proc macros, and `cargo xtask bindings` generates the Swift module `VeritasCore`, with its C module `VeritasCoreFFI`, into `apps/macos/Packages/VeritasKit`. Swift never sees SQL, Actual column names or business rules (PLAN §6.1, Appendix C).
 
 ## Changelog
 
+<!-- v85 begin (the Wallet's screens, ws/wallet-screens). Built on v82; v83 and v84 belong to other branches. -->
+- **v85:** New `Session.cardPreview(command:today:) throws -> CardPreview`: what a `WalletCommand` would do to budget if it were saved now, for the sentence above a money dialog's buttons. See "Wallet" below.
+<!-- v85 end -->
 <!-- v82 begin (round 4 chunk G: exports, ws/export-r4). Built on v81. -->
 - **v82:** New `Session.actualExportReview(hasStatementPages:) throws -> [String]` (docs/export-audit.md EXA-13): the lines to show before the save panel of an Actual export, or none. They say what's in the file but Actual doesn't show, what Actual reads another way, what goes along to whoever gets the file, with counts, and, when `hasStatementPages`, what stays on this Mac. The app passes whether it keeps statement pages for the budget, because the core can't see them. `ExportedFile.losses` for CSV, YNAB and OFX name what the budget has that the format leaves out (`docs/export-audit.md` 6.2, XL13), so a CSV of a budget with none of it has no losses. For JSON they also name what's left off gift and transit cards, and what goes along to whoever gets the file. `budget.csv` ends with a `category_id` column, and `categories.csv` with `is_income`. Breaking: `exportCsv(today:cancel:)` takes the app's local date, as `exportYnabCsv` does, because where a schedule is filed by default can depend on a balance.
 <!-- v82 end -->
@@ -522,6 +525,7 @@ Docs: docs/finance/wallet.md. `today` is the local date. Ids named in a command 
 | `cardShortfall(cardId:amount:today:) throws -> Int64` | GC-4.5. How much of a purchase the card can't pay, `0` when it can. |
 | `cardBalanceDifference(cardId:says:today:) throws -> Int64` | GC-4.6. What `updateBalance` would write. |
 | `cardEnvelopeChange(cardId:envelopeId:today:) throws -> Int64` | GC-2.8. The budget that would move with the card to another envelope, or to To Budget for `nil`. |
+| `cardPreview(command:today:) throws -> CardPreview` | v85. `CardPreview { effects: CardEffects, month: Month, toBudget: Int64 }`, planned by the code that saves the command. `effects` is what `cardEffects` would say after the save, with every move, and `toBudget` is To Budget in `month` after it. `month` is the first move's, or `today`'s when nothing would move. A command the save would refuse is refused with the same error. An envelope the command would make has an id here that the save won't use. Writes nothing, makes no undo step or snapshot, and doesn't count as using the card password. |
 | `cardEffects() throws -> CardEffects` | What the last command did beyond its own rows: each set-aside, one that moved 0 included, the put-away cards it brought back, and `removedFaces`, the credit and debit cards it removed because their account changed (WAL-1.3b). A `RemovedFace { cardId, kind, name, accountId }` has a `nil` name when the card showed its account's. `asked` is the row's amount. `moved` is less when the envelope or the card had less to give, when the money only brought the card back up to 0, or when a transit card's envelope already held it. A change to an old row can also move budget between the card's old and new envelopes (GC-2.6). Read it right after the command. Undo and redo leave it alone. |
 | `droppedSetAsides() throws -> [DroppedSetAside]` | EXP-6.4. For the summary of an Actual import, right after it. A move whose two envelopes are one now isn't listed. |
 

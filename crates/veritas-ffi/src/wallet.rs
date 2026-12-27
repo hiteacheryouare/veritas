@@ -17,6 +17,7 @@ use veritas_session::{
 use crate::blocking::{CancelToken, run};
 use crate::budget::{civil_date, envelope, money};
 use crate::closing::{BudgetPlace, budget_place};
+use crate::commands::Command;
 use crate::records::Change;
 use crate::session::{Core, Session};
 use crate::{FfiError, Month};
@@ -767,6 +768,16 @@ pub struct CardEffect {
 	pub asked: i64,
 }
 
+/// What a command would do to cards if it were saved now.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CardPreview {
+	pub effects: CardEffects,
+	/// The month the budget would move in, or this month when none would.
+	pub month: Month,
+	/// To Budget in `month` after the save.
+	pub to_budget: i64,
+}
+
 fn effects(effects: &core::CardEffects) -> CardEffects {
 	CardEffects {
 		set_asides: effects
@@ -1142,6 +1153,25 @@ impl Session {
 					category_of(&envelope_id).as_ref(),
 				)
 				.map(Money::minor)
+			})
+		})
+	}
+
+	/// v85. What `command` would do to cards and to To Budget, planned by the
+	/// same code as the save and refused as the save would be. Writes nothing
+	/// and leaves the card lock's five minutes alone.
+	pub fn card_preview(
+		&self,
+		command: WalletCommand,
+		today: String,
+	) -> Result<CardPreview, FfiError> {
+		self.core.call(|session| {
+			let day = civil_date(&today)?;
+			let preview = session.card_preview(&Command::Wallet { command, today }, day)?;
+			Ok(CardPreview {
+				effects: effects(&preview.effects),
+				month: preview.month.into(),
+				to_budget: preview.to_budget.minor(),
 			})
 		})
 	}

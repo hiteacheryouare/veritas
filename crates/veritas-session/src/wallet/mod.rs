@@ -29,7 +29,7 @@ pub use page::{
 	BudgetMoved, CardAccount, CardView, ExpiryState, PutAway, WalletPage, budget_moved,
 	card_picture, last_paid_from, moved_with, wallet_page,
 };
-pub use set_asides::{BroughtBack, CardEffects, SetAside, SetAsideKind};
+pub use set_asides::{BroughtBack, CardEffects, CardPreview, SetAside, SetAsideKind};
 pub use veritas_vault::{Cost, Secret};
 pub use words::{BALANCE_UPDATED, GIFT_CARDS};
 pub(crate) use words::{NO_ADJUSTMENT, NO_LOAN_DETAILS, NO_TYPE_CHANGE, STAYS_ON_BUDGET};

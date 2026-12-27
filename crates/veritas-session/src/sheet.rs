@@ -8,7 +8,7 @@ use crate::bus::ChangeSet;
 /// Actual's envelope sheet for the loaded budget, kept between calls so the
 /// Budget screen and budget commands don't recompute it (R-PERF-2). Each
 /// commit tells it what changed, and it recomputes only from there.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct SheetCache {
 	sheet: Option<EnvelopeSheet>,
 	/// Every month the session has created, and the latest date it saw. A

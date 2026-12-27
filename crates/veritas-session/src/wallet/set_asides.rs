@@ -69,6 +69,16 @@ pub struct CardEffects {
 	pub removed_faces: Vec<RemovedFace>,
 }
 
+/// What a command would do to cards, before it's saved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardPreview {
+	pub effects: CardEffects,
+	/// The month the budget would move in, or today's when none would.
+	pub month: YearMonth,
+	/// To Budget in that month afterward.
+	pub to_budget: Money,
+}
+
 /// What a line on a card is, for GC-2.4.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Role {

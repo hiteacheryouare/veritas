@@ -10,12 +10,13 @@ use veritas_domain::{
 	NewBudget, NumberFormat, Payee, PayeeId, PayeeMapping, Row, Transaction, TransactionId,
 	YearMonth,
 };
+use veritas_engine::Envelope;
 use veritas_reports::{Period, classify, net_profit, net_worth, owners_equity};
 use veritas_rules::RuleBook;
 use veritas_session::transactions::{self, Draft, Line};
 use veritas_session::wallet::{
-	CardEnvelope, CardLook, CardView, Load, LoadSource, NewCard, NewCardBody, WalletCommand,
-	WalletPage, wallet_page,
+	CardEffects, CardEnvelope, CardLook, CardView, Load, LoadSource, NewCard, NewCardBody,
+	WalletCommand, WalletPage, wallet_page,
 };
 use veritas_session::{Command, Session, SessionOptions};
 use veritas_store::WorkingCopy;
@@ -230,7 +231,7 @@ impl<B: veritas_session::Backend> BooksOn<B> {
 		&mut self,
 		plan: impl Fn(&BudgetData) -> Result<Vec<Row>, CoreError>,
 	) -> Result<(), CoreError> {
-		self.session.perform(&plan).map(|_| ())
+		self.preview_then_perform(&plan)
 	}
 
 	pub fn write(&mut self, plan: impl Fn(&BudgetData) -> Result<Vec<Row>, CoreError>) {
@@ -242,7 +243,56 @@ impl<B: veritas_session::Backend> BooksOn<B> {
 	}
 
 	pub fn try_run(&mut self, command: WalletCommand) -> Result<(), CoreError> {
-		self.session.perform(&command as &dyn Command).map(|_| ())
+		self.preview_then_perform(&command as &dyn Command)
+	}
+
+	/// Asks for the preview before every command any of these tests saves. It
+	/// has to say what the save then does, or refuse as it does, and leave
+	/// everything as it was.
+	fn preview_then_perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<(), CoreError> {
+		self.session.wait_for_open_check();
+		let before = self.data().clone();
+		let standing = |books: &Self| {
+			(
+				books.session.undo_name(),
+				books.session.can_undo(),
+				books.session.can_redo(),
+				books.session.snapshots().unwrap().len(),
+				books.session.card_effects().clone(),
+			)
+		};
+		let stood = standing(self);
+		let preview = self.session.card_preview(command, self.session.today());
+		assert!(*self.data() == before, "a preview writes nothing");
+		assert_eq!(standing(self), stood, "a preview leaves no trace");
+		let saved = self.session.perform(command);
+		match (preview, &saved) {
+			(Ok(preview), Ok(_)) => {
+				// Rows and envelopes the command makes have new ids each time it's planned.
+				let named = |effects: &CardEffects| {
+					let mut effects = effects.clone();
+					for (index, moved) in effects.set_asides.iter_mut().enumerate() {
+						if !before.transactions.contains_key(&moved.transaction) {
+							moved.transaction = TransactionId::new(format!("made-{index}"));
+						}
+						for place in [&mut moved.from, &mut moved.to] {
+							if let Envelope::Category(id) = place
+								&& !before.categories.contains_key(id)
+							{
+								*id = cat("made");
+							}
+						}
+					}
+					effects
+				};
+				assert_eq!(named(&preview.effects), named(self.session.card_effects()));
+				let after = self.sheet().month(preview.month).unwrap().summary.to_budget;
+				assert_eq!(preview.to_budget, after, "To Budget in {}", preview.month);
+			}
+			(Err(preview), Err(saved)) => assert_eq!(preview.to_string(), saved.to_string()),
+			(preview, saved) => panic!("the preview said {preview:?} and the save {saved:?}"),
+		}
+		saved.map(|_| ())
 	}
 
 	/// An ordinary account with a known id.
