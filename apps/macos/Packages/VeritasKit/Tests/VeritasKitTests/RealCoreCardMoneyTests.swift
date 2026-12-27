@@ -206,10 +206,29 @@ struct RealCoreCardMoneyTests {
 			model.source.paidFromID = AllFeatures.checking
 			await model.refreshPreview()
 			let checking = try #require(model.payingAccounts.first { $0.id == AllFeatures.checking })
-			#expect(model.sentence == CardSentence(text: WalletFormWords.countedReloadSummary("20.00", from: checking.name, envelopes: ["Dining Out"])))
+			#expect(model.sentence == CardSentence(text: WalletFormWords.countedReloadSummary("20.00", from: checking.name, envelopes: ["Dining Out"], moved: [], month: nil)))
 			try #require(await model.save(), "\(model.problem ?? "")")
 			let paid = try await #require(budget.workspace.report { try await $0.accounts() }).accounts.first { $0.id == AllFeatures.checking }?.total
 			#expect(paid == checking.total - 2_000)
+		}
+	}
+
+	/// GC-2.4: the reload is a purchase on the gift card that pays, so its budget moves too.
+	@Test func aCountedReloadPaidByAGiftCardSaysWhereItsBudgetGoes() async throws {
+		try await with { budget in
+			let payer = try await gift(5_000, named: "Harbor Books", in: budget)
+			let card = try await add(.counted(name: "Ferry Pass", envelope: .existing(categoryId: AllFeatures.diningOut)), to: budget)
+			let own = try #require(payer.envelopeId)
+			let held = try await self.budget(of: own, in: budget)
+			let dining = try await self.budget(of: AllFeatures.diningOut, in: budget)
+			let model = await dialog(.load, card, in: budget)
+			model.amount.type("20")
+			model.source.paidFromID = try #require(payer.account?.id)
+			await model.refreshPreview()
+			#expect(model.sentence?.text == "Saving counts 20.00 from Harbor Books as spent in Dining Out and moves 20.00 of budget from \(model.envelopeName(own)) to Dining Out.")
+			try #require(await model.save(), "\(model.problem ?? "")")
+			#expect(try await self.budget(of: own, in: budget) == held - 2_000)
+			#expect(try await self.budget(of: AllFeatures.diningOut, in: budget) == dining + 2_000)
 		}
 	}
 
@@ -265,6 +284,35 @@ struct RealCoreCardMoneyTests {
 			#expect(model.sentence == nil && !model.offersRest && !model.isAnswered, "both are gone while the core hasn't been asked")
 			await asking.value
 			#expect(model.sentence?.refusal != nil && model.isAnswered)
+		}
+	}
+
+	/// The money dialogs' pictures, as a model: an open dialog asks too, and goes away part way through.
+	@Test func anotherAskThatWasCalledOffNeverAnswersForThisOne() async throws {
+		try await with { budget in
+			let card = try await gift(500, in: budget)
+			let model = await dialog(.spend, card, in: budget)
+			model.categoryID = AllFeatures.diningOut
+			for round in 0..<12 {
+				model.restAccountID = AllFeatures.checking
+				model.amount.type("10.60")
+				for text in ["10.60", "-4"] {
+					model.amount.type(text)
+					let other = Task { await model.refreshPreview() }
+					for _ in 0..<round { await Task.yield() }
+					other.cancel()
+					await other.value
+					let answeredByOther = model.isAnswered
+					if !answeredByOther { await model.refreshPreview() }
+					let said = model.sentence
+					#expect(model.isAnswered)
+					if text == "-4" {
+						#expect(said?.refusal != nil && said?.text == nil && !model.offersRest, "round \(round), by the other: \(answeredByOther)")
+					} else {
+						#expect(said?.text?.contains("5.60") == true && model.offersRest, "round \(round), by the other: \(answeredByOther)")
+					}
+				}
+			}
 		}
 	}
 
@@ -426,6 +474,24 @@ struct CardMoneyPreviewTests {
 		@Guarded var held: [Int64: CheckedContinuation<Void, Never>] = [:]
 		@Guarded var holds: Set<Int64> = []
 		@Guarded var monthFails = false
+		enum Trouble { case calledOff, broken }
+		@Guarded var previewTrouble: Trouble?
+		/// What happens to each read of the shortfall, first to last.
+		@Guarded var shortfallTroubles: [Trouble?] = []
+		@Guarded var saved: [Command] = []
+
+		private static func check(_ trouble: Trouble?) throws {
+			switch trouble {
+			case .calledOff: throw FfiError.Cancelled
+			case .broken: throw FfiError.Io(message: "The disk is full.")
+			case nil: break
+			}
+		}
+
+		func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64 {
+			try Self.check(shortfallTroubles.isEmpty ? nil : shortfallTroubles.removeFirst())
+			return max(amount - 100_000, 0)
+		}
 		/// What the rules make of a purchase. As it was typed unless a test says otherwise.
 		@Guarded var written: @Sendable (CardPurchase) -> [WrittenRow] = { purchase in
 			[WrittenRow(transactionId: purchase.id, accountId: "card-account", amount: -purchase.amount, categoryIds: [purchase.categoryId])]
@@ -433,6 +499,7 @@ struct CardMoneyPreviewTests {
 
 		func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview {
 			guard case .recordPurchase(_, let purchase) = command else { throw CancellationError() }
+			try Self.check(previewTrouble)
 			asked.append(purchase.amount)
 			if holds.contains(purchase.amount) { await withCheckedContinuation { held[purchase.amount] = $0 } }
 			return CardPreview(effects: CardEffects(setAsides: [], broughtBack: [], removedFaces: []), written: written(purchase), month: Month(date: today)!, toBudget: 0, toBudgetShort: nil)
@@ -455,7 +522,7 @@ struct CardMoneyPreviewTests {
 		func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 		func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 		func close() async {}
-		func perform(_ command: Command) async throws {}
+		func perform(_ command: Command) async throws { saved.append(command) }
 	}
 
 	private final class Library: BudgetLibrary, @unchecked Sendable {
@@ -485,6 +552,78 @@ struct CardMoneyPreviewTests {
 		session.monthFails = false
 		await model.load()
 		#expect(model.failure == nil && model.canSave)
+	}
+
+	/// The card has 1,000.00, so 60.00 of this is left for Checking.
+	private func split(_ session: SlowCards) async -> CardMoneyModel {
+		let model = await dialog(session)
+		model.amount.type("1060.00")
+		model.restAccountID = "checking"
+		return model
+	}
+
+	private func rest(_ command: Command?) -> Int64? {
+		guard case .wallet(.recordPurchase(_, let purchase), _) = command else { return nil }
+		return purchase.rest?.amount
+	}
+
+	@Test func aPreviewCalledOffIsNotAnAnswer() async throws {
+		let session = SlowCards()
+		let model = await dialog(session)
+		model.amount.type("5.00")
+		session.previewTrouble = .calledOff
+		await model.refreshPreview()
+		#expect(!model.isAnswered && model.sentence == nil)
+		session.previewTrouble = nil
+		await model.refreshPreview()
+		#expect(model.isAnswered && model.sentence?.text?.contains("5.00") == true)
+	}
+
+	@Test func aShortfallCalledOffNeverHidesTheSecondPayment() async throws {
+		let session = SlowCards()
+		let model = await split(session)
+		await model.refreshPreview()
+		#expect(model.isAnswered && model.offersRest && model.shortBy == 6_000)
+		// The first read is for the row, and the second for the sentence.
+		for troubles: [SlowCards.Trouble?] in [[.calledOff], [nil, .calledOff]] {
+			model.notes += "."
+			session.shortfallTroubles = troubles
+			let asked = session.asked.count
+			await model.refreshPreview()
+			#expect(!model.isAnswered && model.offersRest && model.shortBy == 6_000 && session.asked.count == asked, "\(troubles)")
+			await model.refreshPreview()
+			#expect(model.isAnswered && model.offersRest)
+		}
+	}
+
+	@Test func aQuestionCancelledPartWayIsAskedAgain() async throws {
+		let session = SlowCards()
+		let model = await dialog(session)
+		session.holds = [500]
+		model.amount.type("5.00")
+		let asking = Task { await model.refreshPreview() }
+		for _ in 0..<500 where session.held[500] == nil { try await Task.sleep(for: .milliseconds(2)) }
+		asking.cancel()
+		try #require(session.held[500]).resume()
+		await asking.value
+		#expect(!model.isAnswered)
+		session.holds = []
+		await model.refreshPreview()
+		#expect(model.isAnswered && model.sentence?.text != nil)
+	}
+
+	/// A purchase saved without the part Checking pays would be wrong in both accounts.
+	@Test func aPurchaseIsNeverSavedWithoutItsSecondPayment() async throws {
+		let session = SlowCards()
+		let model = await split(session)
+		await model.refreshPreview()
+		for trouble in [SlowCards.Trouble.calledOff, .broken] {
+			session.shortfallTroubles = [trouble]
+			#expect(await !model.save() && session.saved.isEmpty)
+			#expect((model.workspace.alert != nil) == (trouble == .broken))
+		}
+		#expect(await model.save())
+		#expect(session.saved.count == 1 && rest(session.saved.first) == 6_000)
 	}
 
 	@Test func anOlderAnswerNeverReplacesANewerOne() async throws {
@@ -531,8 +670,8 @@ struct CardMoneyPreviewTests {
 		#expect(said(["Dining Out"], ["Fun"]) == "Saving records 5.00 on Corner Coffee in Dining Out and 5.60 on Checking in Fun.")
 		#expect(said([nil], ["Fun"]) == "Saving records 5.00 on Corner Coffee as Uncategorized and 5.60 on Checking in Fun.")
 		#expect(said(["Dining Out", "Fun"], ["Fun"]) == "Saving records 5.00 on Corner Coffee split between Dining Out and Fun, and 5.60 on Checking in Fun.")
-		#expect(WalletFormWords.countedReloadSummary("20.00", from: "Checking", envelopes: ["Transit", "Fun"]) == "Saving counts 20.00 from Checking as spent, split between Transit and Fun.")
-		#expect(WalletFormWords.countedReloadSummary("20.00", from: "Checking", envelopes: [nil]) == "Saving records 20.00 from Checking as Uncategorized.")
+		#expect(WalletFormWords.countedReloadSummary("20.00", from: "Checking", envelopes: ["Transit", "Fun"], moved: [], month: nil) == "Saving counts 20.00 from Checking as spent, split between Transit and Fun.")
+		#expect(WalletFormWords.countedReloadSummary("20.00", from: "Checking", envelopes: [nil], moved: [], month: nil) == "Saving records 20.00 from Checking as Uncategorized.")
 	}
 
 	@Test func theCoreIsAskedOnceTheTypingStops() async throws {

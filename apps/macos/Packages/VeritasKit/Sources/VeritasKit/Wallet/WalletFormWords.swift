@@ -280,9 +280,9 @@ public enum WalletFormWords {
 		return "This leaves To Budget \(amount) below 0 in \(month)."
 	}
 	public static let amountNeeded = "Enter an amount above 0."
-	public static func countedReloadSummary(_ amount: String, from account: String, envelopes: [String?]) -> String {
-		if envelopes == [nil] { return "Saving records \(amount) from \(account) as \(EnvelopeWords.uncategorized)." }
-		return "Saving counts \(amount) from \(account) as spent\(envelopes.count > 1 ? "," : "") \(filed(envelopes))."
+	public static func countedReloadSummary(_ amount: String, from account: String, envelopes: [String?], moved: [Move], month: String?) -> String {
+		if envelopes == [nil] { return saving(["records \(amount) from \(account) as \(EnvelopeWords.uncategorized)"], moved, month: month) }
+		return saving(["counts \(amount) from \(account) as spent\(envelopes.count > 1 ? "," : "") \(filed(envelopes))"], moved, month: month)
 	}
 
 	public static let veritasHas = "Veritas has"

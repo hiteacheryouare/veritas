@@ -492,7 +492,12 @@ public final class CardFormModel: Identifiable {
 	public func refreshBudget() async {
 		let today = WorkspaceModel.today()
 		let envelopeID = envelopeID
-		if holdsMoney || isSwitching { typedBalance = await balance.peek() ?? 0 }
+		if holdsMoney || isSwitching {
+			let typed = await balance.peek() ?? 0
+			// A read that was called off has no answer, and isn't an empty amount.
+			if Task.isCancelled { return }
+			typedBalance = typed
+		}
 		if isSwitching, counting == .asYouRide {
 			switchAmount = typedBalance
 			return
@@ -509,7 +514,7 @@ public final class CardFormModel: Identifiable {
 		let kind = kind
 		let key = budgetKey
 		let found = await workspace.report { try await $0.cardLoadSource(cardID: nil, kind: kind, envelopeID: envelopeID, amount: amount, date: today, today: today) }
-		guard key == budgetKey else { return }
+		guard key == budgetKey, !Task.isCancelled else { return }
 		source.suggestedBudget = found ?? nil
 	}
 

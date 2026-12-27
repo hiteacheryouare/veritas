@@ -339,10 +339,12 @@ struct WalletScreenshotTests {
 		return model
 	}
 
-	/// A dialog drawn before is still on, and asks for itself, so its answer can be the one that counts.
+	/// A dialog drawn before is still on, and asks for itself, and takes its question with it when it goes.
 	private func drawAsked(_ model: CardMoneyModel, says expected: String..., named name: String) async throws {
-		await model.refreshPreview()
-		for _ in 0..<500 where !model.isAnswered { try await Task.sleep(for: .milliseconds(10)) }
+		for _ in 0..<100 where !model.isAnswered {
+			await model.refreshPreview()
+			try await Task.sleep(for: .milliseconds(50))
+		}
 		try #require(model.isAnswered, "\(name) has no answer for what it says now")
 		let said = model.sentence?.text ?? model.sentence?.refusal ?? ""
 		for part in expected { #expect(said.contains(part), "\(name) says \(said)") }

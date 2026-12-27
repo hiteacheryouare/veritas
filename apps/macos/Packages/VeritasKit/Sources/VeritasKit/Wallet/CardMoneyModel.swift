@@ -182,7 +182,7 @@ public final class CardMoneyModel: Identifiable {
 		problem = nil
 		let typed = await amount.peek()
 		let fee = source.kind == .bought && source.hasFee ? await source.fee.peek() : 0
-		guard generation == self.generation else { return }
+		guard isAsking(generation) else { return }
 		if action == .updateBalance {
 			difference = typed.map { $0 - balance }
 			if difference == 0 {
@@ -192,24 +192,44 @@ public final class CardMoneyModel: Identifiable {
 		}
 		if (typed ?? -1) < 0 || (fee ?? -1) < 0 || (typed == 0 && action != .updateBalance) { forget() }
 		if (try? await Task.sleep(for: pause)) == nil { return }
-		guard generation == self.generation else { return }
-		await refreshParts(generation)
-		guard generation == self.generation else { return }
-		let command = await command(.typed)
-		guard generation == self.generation else { return }
-		guard let command else {
+		guard isAsking(generation) else { return }
+		let asked: WalletCommand?
+		do {
+			try await refreshParts(generation)
+			guard isAsking(generation) else { return }
+			asked = try await command(.typed)
+		} catch is CancellationError {
+			return
+		} catch {
+			guard isAsking(generation) else { return }
+			workspace.present(error, isRefresh: true)
+			forget()
+			asked = nil
+		}
+		guard isAsking(generation) else { return }
+		guard let command = asked else {
 			answer(nil, for: key)
 			return
 		}
 		let today = WorkspaceModel.today()
 		let planned = await workspace.attempt { try await $0.cardPreview(command, today: today) }
-		guard generation == self.generation, !isSaving, !isSaved else { return }
+		guard isAsking(generation), !isSaving, !isSaved else { return }
 		switch planned {
 		case .success(let preview): answer(CardSentence(text: text(for: command, preview), warning: warning(preview)), for: key)
 		case .failure(let error):
 			if case .inline(let message) = ErrorPresentation(error) { answer(CardSentence(refusal: message), for: key) } else { answer(nil, for: key) }
-		case nil: answer(nil, for: key)
+		case nil: return
 		}
+	}
+
+	/// Whether this question is still the one to answer. One that was called off has no answer, so the
+	/// next one asks again.
+	private func isAsking(_ generation: Int) -> Bool { generation == self.generation && !Task.isCancelled }
+
+	/// Throws `CancellationError` for a read that was called off, which is never the same as finding nothing.
+	private func read<T: Sendable>(_ read: @Sendable (any BudgetSession) async throws -> T) async throws -> T {
+		guard let result = await workspace.attempt(read) else { throw CancellationError() }
+		return try result.get()
 	}
 
 	private func answer(_ sentence: CardSentence?, for key: PreviewKey) {
@@ -225,14 +245,15 @@ public final class CardMoneyModel: Identifiable {
 	}
 
 	/// How much the card is short, or where a load's budget would come from.
-	private func refreshParts(_ generation: Int) async {
+	private func refreshParts(_ generation: Int) async throws {
 		let typed = max(await amount.peek() ?? 0, 0)
+		guard isAsking(generation) else { return }
 		let id = card.id
 		let today = WorkspaceModel.today()
 		switch action {
 		case .spend:
-			let short = typed == 0 ? 0 : await workspace.report { try await $0.cardShortfall(cardID: id, amount: typed, today: today) } ?? 0
-			guard generation == self.generation else { return }
+			let short = typed == 0 ? 0 : try await read { try await $0.cardShortfall(cardID: id, amount: typed, today: today) }
+			guard isAsking(generation) else { return }
 			shortBy = short
 			offersRest = Self.canSplit(typed, short: short)
 		case .load:
@@ -241,9 +262,9 @@ public final class CardMoneyModel: Identifiable {
 				return
 			}
 			let (kind, envelopeID, date) = (card.kind, card.envelopeId, CivilDate.text(date))
-			let found = await workspace.report { try await $0.cardLoadSource(cardID: id, kind: kind, envelopeID: envelopeID, amount: typed, date: date, today: today) }
-			guard generation == self.generation else { return }
-			source.suggestedBudget = found ?? nil
+			let found = try await read { try await $0.cardLoadSource(cardID: id, kind: kind, envelopeID: envelopeID, amount: typed, date: date, today: today) }
+			guard isAsking(generation) else { return }
+			source.suggestedBudget = found
 		case .updateBalance: break
 		}
 	}
@@ -277,7 +298,7 @@ public final class CardMoneyModel: Identifiable {
 				fee: fee.map { (format.amount($0.amount), envelopeName($0.categoryId)) }, moved: moved, month: month
 			)
 		case .reload(_, let reload):
-			return written(reload.id).map { WalletFormWords.countedReloadSummary(amount($0), from: accountName($0.accountId), envelopes: envelopes($0)) }
+			return written(reload.id).map { WalletFormWords.countedReloadSummary(amount($0), from: accountName($0.accountId), envelopes: envelopes($0), moved: moved, month: month) }
 		case .updateBalance(_, let id, _, _, _):
 			guard let row = written(id), let envelope = envelopes(row).first ?? nil else { return nil }
 			return row.amount < 0 ? WalletFormWords.balanceDown(amount(row), envelope: envelope, moved: moved) : WalletFormWords.balanceUp(amount(row), envelope: envelope, moved: moved)
@@ -305,7 +326,16 @@ public final class CardMoneyModel: Identifiable {
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
-		guard let command = await command(.saved) else {
+		let asked: WalletCommand?
+		do {
+			asked = try await command(.saved)
+		} catch is CancellationError {
+			return false
+		} catch {
+			workspace.present(error)
+			return false
+		}
+		guard let command = asked else {
 			problem = amount.problem ?? source.fee.problem ?? (action == .updateBalance ? nil : WalletFormWords.amountNeeded)
 			return false
 		}
@@ -314,7 +344,7 @@ public final class CardMoneyModel: Identifiable {
 	}
 
 	/// What the dialog says as the core takes it. `nil` while an amount is missing or can't be read.
-	private func command(_ reading: AmountReading) async -> WalletCommand? {
+	private func command(_ reading: AmountReading) async throws -> WalletCommand? {
 		guard let amount = await amount.read(reading) else { return nil }
 		let day = CivilDate.text(date)
 		if action == .updateBalance {
@@ -326,7 +356,7 @@ public final class CardMoneyModel: Identifiable {
 		if action == .spend {
 			let typed = notes.trimmingCharacters(in: .whitespaces)
 			let purchase = CardPurchase(
-				id: rowID, amount: amount, date: day, payee: payee.payee, categoryId: categoryID, notes: typed.isEmpty ? nil : typed, rest: await rest(of: amount)
+				id: rowID, amount: amount, date: day, payee: payee.payee, categoryId: categoryID, notes: typed.isEmpty ? nil : typed, rest: try await rest(of: amount)
 			)
 			return card.kind == .transit ? .recordRide(cardId: card.id, purchase: purchase) : .recordPurchase(cardId: card.id, purchase: purchase)
 		}
@@ -338,11 +368,13 @@ public final class CardMoneyModel: Identifiable {
 		return .addMoney(cardId: card.id, rowId: rowID, load: CardLoad(amount: amount, date: day, source: answer, payee: nil, notes: nil))
 	}
 
-	private func rest(of amount: Int64) async -> PaidAnotherWay? {
+	/// Throws when it can't tell, so a purchase is never saved without the part another account pays.
+	private func rest(of amount: Int64) async throws -> PaidAnotherWay? {
 		guard let restAccountID else { return nil }
 		let id = card.id
 		let today = WorkspaceModel.today()
-		guard let short = await workspace.report({ try await $0.cardShortfall(cardID: id, amount: amount, today: today) }), Self.canSplit(amount, short: short) else { return nil }
+		let short = try await read { try await $0.cardShortfall(cardID: id, amount: amount, today: today) }
+		guard Self.canSplit(amount, short: short) else { return nil }
 		return PaidAnotherWay(id: restID, accountId: restAccountID, amount: short)
 	}
 }
