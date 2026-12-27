@@ -456,6 +456,13 @@ impl FormatPrefs {
 	}
 }
 
+/// Actual reads a template line from its first `#`, case-sensitively
+/// (`template-notes.ts:90-93`).
+pub fn is_goal_line(line: &str) -> bool {
+	line.find('#')
+		.is_some_and(|start| line[start..].starts_with("#goal"))
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Goal {
 	pub id: GoalId,

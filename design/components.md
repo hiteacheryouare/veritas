@@ -223,7 +223,7 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 
 | Size | Width | Height |
 |---|---|---|
-| `.confirm` | 400 | Hugs |
+| `.confirm` | 400 | Hugs, max window − 48 |
 | `.small` | 440 | Hugs, max window − 48 |
 | `.medium` | 560 | Hugs, max window − 48 |
 | `.large` | 800 | 540, shrinks to window − 48 |
@@ -238,7 +238,7 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 - Stacking: a dialog opened from a dialog replaces it. A confirm stacks over its dialog with a second scrim, no second blur.
 - A loading dialog opens at its final minimum size with `ScreenState` centered, so its height never jumps.
 
-Confirm: no title row and no ×. Title as a question in `text-title` semibold, one sentence of consequence in `text-secondary`, then Cancel and the confirming button, padding `space-5`. Irreversible: `.destructiveProminent` confirm, Cancel takes Return. Undoable: the confirm takes Return.
+Confirm: no title row and no ×. Title as a question in `text-title` semibold, one sentence of consequence in `text-secondary`, then Cancel and the confirming button, padding `space-5`. A message taller than the space left, such as a long export review, scrolls over a hairline and the buttons stay put. Irreversible: `.destructiveProminent` confirm, Cancel takes Return. Undoable: the confirm takes Return.
 
 ### Tone
 

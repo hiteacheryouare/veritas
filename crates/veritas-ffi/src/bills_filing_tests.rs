@@ -203,6 +203,87 @@ fn simple(book: &mut Book, id: &str, payee: &str, amount: i64, date: When, next:
 	);
 }
 
+// docs/export-audit.md 6.2: an export names the places these pages list things.
+#[test]
+fn a_csv_export_names_each_place_a_schedule_is_filed() {
+	let left_out = |book: &Book| {
+		let options = crate::imports::options_on(&book.data, day(TODAY)).unwrap();
+		crate::imports::exported(&veritas_providers::CsvExport, &book.data, &options)
+			.unwrap()
+			.losses
+			.concat()
+	};
+	let mut book = Book::new();
+	simple(
+		&mut book,
+		"rent",
+		"landlord",
+		-165_000,
+		monthly("2026-01-28"),
+		"2026-12-28",
+	);
+	let line = left_out(&book);
+	assert!(
+		line.contains("bills") && !line.contains("paychecks"),
+		"{line}"
+	);
+	assert!(!line.contains("scheduled transactions"), "{line}");
+
+	file(&mut book, "rent", Filing::Scheduled);
+	let line = left_out(&book);
+	assert!(line.contains("scheduled transactions"), "{line}");
+	assert!(!line.contains("bills"), "{line}");
+
+	simple(
+		&mut book,
+		"pay",
+		"landlord",
+		300_000,
+		monthly("2026-01-28"),
+		"2026-12-28",
+	);
+	let line = left_out(&book);
+	assert!(
+		line.contains("paychecks, scheduled transactions")
+			|| line.contains("paychecks and scheduled transactions"),
+		"{line}"
+	);
+}
+
+// docs/export-audit.md 6.1: only Actual posts a transfer into a shut account.
+#[test]
+fn an_actual_export_says_which_transfers_only_actual_will_post() {
+	let mut book = Book::new();
+	add(
+		&mut book,
+		Plan {
+			id: "save",
+			account: "checking",
+			payee: "to-savings",
+			amount: -20_000,
+			date: monthly("2026-01-28"),
+			next: "2026-12-28",
+			posts: true,
+			category: None,
+		},
+	);
+	let posts_to = |book: &Book| {
+		let outside = crate::imports::outside_the_budget(&book.data, false);
+		(
+			outside.actual_posts_to_closed,
+			outside.actual_posts_to_deleted,
+		)
+	};
+	assert_eq!(posts_to(&book), (false, false));
+
+	let savings = AccountId::new("savings");
+	book.data.accounts.get_mut(&savings).unwrap().closed = true;
+	assert_eq!(posts_to(&book), (true, false));
+
+	book.data.accounts.get_mut(&savings).unwrap().tombstone = true;
+	assert_eq!(posts_to(&book), (false, true));
+}
+
 // BL-7 example 1, and rule 2's auto-post.
 #[test]
 fn bl_7_1_the_default_filing_table() {

@@ -212,7 +212,16 @@ pub enum LossKind {
 	ShortPositions,
 	MemorizedTransactions,
 	ActualOnlyData,
-	Rules,
+	/// Things the budget has that the format has no place for (docs/export-audit.md 6.2).
+	LeftOut,
+	/// EXA-13: in an Actual file, but only Veritas shows it.
+	NotShownInActual,
+	/// EXA-13: in an Actual file, where it reads differently than in Veritas.
+	ReadsDifferentlyInActual,
+	/// EXA-13: in an Actual file, and worth knowing before sharing it.
+	GoesAlong,
+	/// EXA-13: kept by the app on this Mac, never in a file.
+	StaysOnThisMac,
 	/// XL1 and XL8: what the format can't carry at all.
 	ExportCannotCarry,
 	/// XL2: a split written as its total.

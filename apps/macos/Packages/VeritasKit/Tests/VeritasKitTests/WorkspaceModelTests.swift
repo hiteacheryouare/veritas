@@ -485,7 +485,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		return exportedFile
 	}
 
-	func exportCsv() async throws -> ExportedFile {
+	func exportCsv(today: String) async throws -> ExportedFile {
 		preparedExports.append("csv")
 		if let exportError { throw exportError }
 		return exportedFile

@@ -387,6 +387,27 @@ pub fn auto_posting(budget: &BudgetData, id: &ScheduleId) -> bool {
 	steps_by_date(budget, id) && account_problem(budget, id).is_none()
 }
 
+/// Why the daily run skips a transfer that Actual will post when its date
+/// comes: `OtherClosed` or `OtherDeleted` (BL-6 rule 11).
+pub fn posted_only_by_actual(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+) -> Option<AccountProblem> {
+	let schedule = budget.schedules.get(id)?;
+	let is_live = !schedule.tombstone && !schedule.completed;
+	let is_paid_once = || {
+		facts(schedule, budget).is_some_and(|facts| !facts.recurring())
+			&& schedule
+				.next_date
+				.is_some_and(|next| !unpaid_test(budget, linked, schedule)(next))
+	};
+	if !is_live || !steps_by_date(budget, id) || is_paid_once() {
+		return None;
+	}
+	account_problem(budget, id)
+}
+
 /// Whether the daily run takes this schedule one date at a time, so a past
 /// date it hasn't posted stays unpaid.
 fn steps_by_date(budget: &BudgetData, id: &ScheduleId) -> bool {

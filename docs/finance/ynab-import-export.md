@@ -455,7 +455,7 @@ Counts, shown before anything is written. A line with a count of 0 is not shown.
 
 ## XPR-2 Export loss list
 
-Counts, shown before the file is saved, and in the README of the YNAB zip. A line with a count of 0 is not shown. Every line that has a count has a plural and a singular form. XL1, XL8, XL9 and XL12 are fixed text. XL1, XL9 and XL12 apply to the YNAB zip, XL8 to OFX.
+Counts, shown before the file is saved, and in the README of the YNAB zip. A line with a count of 0 is not shown. Every line that has a count has a plural and a singular form. XL13 has no count and agrees with any number of things. XL1, XL8, XL9 and XL12 are fixed text. XL1, XL9 and XL12 apply to the YNAB zip, XL8 to OFX.
 
 | Id | Line (plural / singular) | Source |
 |---|---|---|
@@ -471,6 +471,7 @@ Counts, shown before the file is saved, and in the README of the YNAB zip. A lin
 | XL10 | "{n} reconciliation rows are written as ordinary rows." / "1 reconciliation row is written as an ordinary row." | XPR-1.4 |
 | XL11 | "{n} valuation rows are written as ordinary rows." / "1 valuation row is written as an ordinary row." | XPR-1.4 |
 | XL12 | "YNAB asks for a category on an outflow in a budget account and may file an uncategorized inflow as income. In YNAB, turn each transfer pair into a transfer, or leave the rows out." Shown in the YNAB zip and its README when XL3 has a count. | XPR-1.4 |
+| XL13 | "A YNAB export leaves out {things set up}. It also leaves out {details}. An Actual export doesn't." OFX: "An OFX export leaves out …". No count. Shown only when the budget has one of rules, bills and paychecks (only the half that's there), scheduled transactions (both named by where BL-7 files them), goals, what-ifs, report pages and saved reports, suggestions from your AI app (the first sentence), or which envelopes are for savings or debt paydown, tax buckets, account groups, account types, loan details, tag colors, emoji or pictures, or notes on envelopes, accounts and months (the second). Each is named only when it's there, and a sentence with nothing in it is dropped, so the other starts the line. Shown in the YNAB zip's README too. | docs/export-audit.md 6.2 |
 
 ## XPR-3 Worked examples: exports (tests, amounts in cents)
 

@@ -137,9 +137,14 @@ public final class RecentBudgets {
 	}
 
 	/// The person renamed the file: the entry keeps its place under the new
-	/// name and path, with a bookmark made while the window has access.
+	/// name and path, with a bookmark made while the window has access. The
+	/// window's hold goes along, and another window's goes when it looks.
 	public func moved(from old: URL, to new: URL, name: String?) {
 		let oldKey = Self.key(old)
+		if holders[oldKey] != nil {
+			release(old)
+			hold(new)
+		}
 		guard let index = entries.firstIndex(where: { $0.id == oldKey }) else {
 			opened(name: name, document: new)
 			return
@@ -147,7 +152,6 @@ public final class RecentBudgets {
 		var moved = entries.filter { $0.id != Self.key(new) || $0.id == oldKey }
 		let at = moved.firstIndex { $0.id == oldKey } ?? index
 		moved[at] = Entry(name: name, document: new, bookmark: bookmarks.make(new) ?? entries[index].bookmark)
-		if let count = holders.removeValue(forKey: oldKey) { holders[Self.key(new), default: 0] += count }
 		locations[oldKey] = nil
 		locations[Self.key(new)] = .here
 		save(moved)
@@ -196,8 +200,12 @@ public final class RecentBudgets {
 		defaults?.set(try? JSONEncoder().encode(entries), forKey: Self.defaultsKey)
 	}
 
-	nonisolated static func key(_ document: URL) -> String {
-		document.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
+	/// One spelling of a budget's path, for anything kept by it. Standardizing
+	/// drops `/private` only while the file is there, and a moved file isn't.
+	public nonisolated static func key(_ document: URL) -> String {
+		let path = document.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
+		let isAliased = ["/private/var/", "/private/tmp/", "/private/etc/"].contains(where: path.hasPrefix)
+		return isAliased ? String(path.dropFirst("/private".count)) : path
 	}
 }
 
