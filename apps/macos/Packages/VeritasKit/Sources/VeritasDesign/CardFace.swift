@@ -102,6 +102,25 @@ public struct CardFace: View {
 	private var background: Color { tints.map { Color($0.strip) } ?? .surfaceGrouped }
 }
 
+/// A card's outline and strip with nothing behind them, for placing a picture under them.
+public struct CardFrame: View {
+	let words: CardStrip
+
+	public init(_ words: CardStrip) {
+		self.words = words
+	}
+
+	public var body: some View {
+		Color.clear
+			.aspectRatio(CardFace.shape, contentMode: .fit)
+			.overlay(alignment: .bottom) {
+				CardStripView(words: words, text: .textPrimary, secondary: .textSecondary).background(Color.surfaceGrouped)
+			}
+			.clipShape(CardOutline())
+			.overlay { CardOutline().strokeBorder(Color.edgeControl) }
+	}
+}
+
 private struct CardStripView: View {
 	let words: CardStrip
 	let text: Color
@@ -263,7 +282,7 @@ private extension CardOutline {
 }
 
 extension Color {
-	init(_ ink: CardInk) {
+	public init(_ ink: CardInk) {
 		self.init(.sRGB, red: ink.red, green: ink.green, blue: ink.blue)
 	}
 }

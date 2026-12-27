@@ -151,6 +151,14 @@ public final class WalletModel {
 		return card.kind == .credit ? MoveMoneyModel(workspace: workspace, paying: account.id) : MoveMoneyModel(workspace: workspace, fromID: account.id)
 	}
 
+	/// What a card draws now, with its picture's own bytes, so saving it changes nothing.
+	public func look(of card: WalletCard) -> CardLook { workspace.cards.look(of: card) }
+
+	public func changeDesign(of card: WalletCard, to look: CardLook) async -> Bool {
+		guard look != self.look(of: card) else { return false }
+		return await perform(.changeDesign(cardId: card.id, look: look))
+	}
+
 	public func putAway(_ card: WalletCard) async -> Bool { await perform(.putAway(cardId: card.id)) }
 	public func bringBack(_ card: WalletCard) async -> Bool { await perform(.bringBack(cardId: card.id)) }
 	public func remove(_ card: WalletCard) async -> Bool { await perform(.removeCard(cardId: card.id)) }

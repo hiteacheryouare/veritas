@@ -21,6 +21,7 @@ struct WalletScreen: View {
 	@State private var putAway: WalletCard?
 	@State private var editing: TransactionEditorModel?
 	@State private var moving: MoveMoneyModel?
+	@State private var form: CardForm?
 	@State private var menuRequests = 0
 	@FocusState private var hasKeyFocus: Bool
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
@@ -47,7 +48,7 @@ struct WalletScreen: View {
 				}
 		}
 		.loads(wallet.page == nil, failure: wallet.failure, in: workspace) { await wallet.reload() }
-		.overlay { if wallet.isEmpty, wallet.failure == nil { WalletEmpty() } }
+		.overlay { if wallet.isEmpty, wallet.failure == nil { WalletEmpty(isReadOnly: wallet.isReadOnly) { form = .add(.gift) } } }
 		.background(.surfaceWindow)
 		.focusable()
 		.focusEffectDisabled()
@@ -65,6 +66,7 @@ struct WalletScreen: View {
 			return .handled
 		}
 		.toolbar { toolbar }
+		.cardForms($form, in: wallet)
 		.confirmsPuttingAway($putAway) { putAway($0) }
 		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
@@ -94,6 +96,10 @@ struct WalletScreen: View {
 				WalletGrid(cards: section.cards, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, actions: actions, open: open)
 			}
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+			.contentShape(.rect)
+			.contextMenu {
+				Button(WalletWords.addCard) { form = .add(section.kind) }.disabled(wallet.isReadOnly)
+			}
 			.containerIdentifier("wallet.\(section.kind)")
 		}
 		if !wallet.usedUp.isEmpty {
@@ -115,12 +121,29 @@ struct WalletScreen: View {
 				}
 			}
 		}
+		if !wallet.isEmpty {
+			ToolbarItem(placement: .primaryAction) {
+				Button {
+					form = .add(.gift)
+				} label: {
+					Label(WalletWords.addCard, systemImage: "plus")
+				}
+				.labelStyle(.titleAndIcon)
+				.buttonStyle(.primary)
+				.disabled(wallet.isReadOnly)
+				.accessibilityIdentifier("wallet.add")
+			}
+			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
+		}
 	}
 
 	private var actions: WalletCardActions {
 		WalletCardActions(
 			addTransaction: { card in editing = card.account.map { TransactionEditorModel(workspace: workspace, accountID: $0.id) } },
 			moveMoney: { moving = wallet.moveMoney($0) },
+			changeDesign: { form = .design($0) },
+			edit: { form = .edit($0) },
 			putAway: { putAway = $0 },
 			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } },
 			remove: { card in Task { if await wallet.remove(card) { toasts?.offerUndo(WalletWords.removed(card.name), in: workspace) } } }
@@ -210,6 +233,8 @@ private struct WalletGrid: View {
 struct WalletEmpty: View {
 	static let fan: [(design: String, angle: Double)] = [("tortoise", -13), ("coffee", 0), ("harbor", 13)]
 	private static let cardWidth: CGFloat = 232
+	let isReadOnly: Bool
+	let add: () -> Void
 
 	var body: some View {
 		VStack(spacing: Spacing.s5) {
@@ -233,6 +258,10 @@ struct WalletEmpty: View {
 					.multilineTextAlignment(.center)
 					.frame(maxWidth: Size.dialogSmall)
 			}
+			Button(WalletWords.addCard, action: add)
+				.buttonStyle(.primary)
+				.disabled(isReadOnly)
+				.accessibilityIdentifier("wallet.empty.add")
 		}
 		.padding(Spacing.s6)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)

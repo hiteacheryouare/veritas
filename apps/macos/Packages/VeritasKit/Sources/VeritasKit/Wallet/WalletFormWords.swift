@@ -55,6 +55,8 @@ public enum WalletFormWords {
 
 	public static let setAsideIn = "Set aside in"
 	public static let none = "None"
+	/// The envelope the core makes for a first gift card, by the name it gives it.
+	public static let giftCards = "Gift cards (new envelope)"
 	public static let setAsideCaption = "Holds the budget for what's on the card, so To Budget can't give it to something else."
 	public static let setAsideExistingCaption = "Holds the budget for money you add to the card from now on, so To Budget can't give it to something else."
 	public static let setAsideNoneCaption = "The budget for what's on the card stays in To Budget."
@@ -125,9 +127,20 @@ public enum WalletFormWords {
 	public static let placeTitle = "Place your picture"
 	public static let center = "Center"
 	public static let zoom = "Zoom"
+	public static let yourPicture = "Your picture"
+	/// What VoiceOver calls the picture being placed.
+	public static let stageSpoken = "Your picture behind the card"
 	public static let usePictureButton = "Use Picture"
 	public static let pictureNotRead = "We couldn't open that picture. Try another one."
 	public static let pictureTooSmall = "That picture is too small for a card. Try a larger one."
+	/// Why a picked picture can't go on a card.
+	public static func pictureProblem(_ error: any Error) -> String {
+		switch error {
+		case IdentityImage.Failure.fileTooLarge, IdentityImage.Failure.dimensionsTooLarge, is PickedPicture.Missing: IconWords.problem(error)
+		default: pictureNotRead
+		}
+	}
+	public static func pictureNote(_ kind: CardKind) -> String { kind == .gift || kind == .transit ? pictureStaysHere : pictureGoesAlong }
 	public static let pictureStaysHere = "This picture isn't encrypted. It stays in the budget and its .veritas backups, and every export leaves it out."
 	public static let pictureGoesAlong = "This picture isn't encrypted, and Actual and JSON exports include it, so use one that doesn't show the full card number."
 

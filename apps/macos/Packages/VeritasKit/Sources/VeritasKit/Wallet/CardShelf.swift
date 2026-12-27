@@ -51,6 +51,10 @@ public final class CardShelf {
 		card(forAccount: id) ?? cards.first { $0.account?.id == id && $0.kind == .credit }
 	}
 
+	func look(of card: WalletCard) -> CardLook {
+		CardLook(design: card.design, colorway: card.colorway, picture: pictures[card.id]?.data)
+	}
+
 	/// The other cards on this card's account, which show the same balance.
 	func names(sharingWith card: WalletCard) -> [String] {
 		guard let account = card.account else { return [] }

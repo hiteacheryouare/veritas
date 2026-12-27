@@ -98,6 +98,8 @@ public final class CardFormModel: Identifiable {
 	public private(set) var problem: String?
 	public private(set) var failure: LoadFailure?
 	public private(set) var isSaving = false
+	/// The lists are read, so anything different from now on was changed by a person.
+	public private(set) var isLoaded = false
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 	@ObservationIgnored private let suggestDesign: (CardKind, Set<String>) -> String
@@ -131,7 +133,7 @@ public final class CardFormModel: Identifiable {
 		case .edit(let card): card.name
 		case .makeCard(_, let name): name
 		}
-		look = card.map { Self.look(of: $0, in: workspace) }
+		look = card.map { workspace.cards.look(of: $0) }
 			?? CardLook(design: suggestDesign(kind, Set(workspace.cards.cards.map(\.design))), colorway: 0, picture: nil)
 		pickedLook = card != nil
 		counting = card.map { $0.account == nil ? .whenLoaded : .asYouRide } ?? .whenLoaded
@@ -146,10 +148,6 @@ public final class CardFormModel: Identifiable {
 		isMissingPicture = card?.hasPicture == true && look.picture == nil
 	}
 
-	private static func look(of card: WalletCard, in workspace: WorkspaceModel) -> CardLook {
-		CardLook(design: card.design, colorway: card.colorway, picture: workspace.cards.pictures[card.id]?.data)
-	}
-
 	private static func expiry(of card: WalletCard?) -> (ExpiryKind, Date) {
 		guard let expiry = card?.expiry else { return (.none, AppClock.shared.now) }
 		let isMonth = expiry.count == 7
@@ -160,6 +158,7 @@ public final class CardFormModel: Identifiable {
 
 	public var card: WalletCard? { if case .edit(let card) = purpose { card } else { nil } }
 	public var isNew: Bool { purpose == .add }
+	public var isEditing: Bool { card != nil }
 	public var format: MoneyFormat { workspace.format }
 	public var isFace: Bool { kind == .credit || kind == .debit }
 	/// A gift card, or a transit card that keeps a balance.
@@ -221,6 +220,33 @@ public final class CardFormModel: Identifiable {
 		return payingAccounts.first { $0.id == id }?.total
 	}
 
+	/// `envelope`, with the budget's own Gift cards envelope named as itself.
+	public var shownEnvelope: WalletEnvelope? {
+		if envelope == .giftCards, case .found(let id) = giftCards { return .existing(categoryId: id) }
+		return envelope
+	}
+
+	/// The card's envelope when it isn't one to pick any more, so the form still says which it is.
+	public var hiddenEnvelope: (id: String, name: String)? {
+		guard isLoaded, let id = card?.envelopeId, !envelopes.contains(where: { $0.envelopes.contains { $0.id == id } }) else { return nil }
+		return (id, hiddenEnvelopeName ?? WalletWords.goneEnvelope)
+	}
+
+	/// What the card's own envelope is called, for a choice that means the same one.
+	public var cardEnvelopeName: String {
+		guard let envelope else { return WalletFormWords.none }
+		return switch envelope {
+		case .none: WalletFormWords.none
+		case .giftCards: envelopeID.map { envelopeName($0) } ?? WalletFormWords.giftCards
+		case .existing(let id): envelopeName(id)
+		}
+	}
+
+	public var hasFee: Bool { !fee.isUntouched && !fee.text.trimmingCharacters(in: .whitespaces).isEmpty }
+
+	/// The core won't put an account with a card number in its name in the Wallet.
+	public var offersRename: Bool { problem != nil && isMakingCard && name.count(where: \.isNumber) >= 8 }
+
 	public var asksBudgetSource: Bool { source == .bought && envelope != WalletEnvelope.none }
 	public var budgetSource: BudgetPlace? { chosenBudgetSource ?? suggestedBudgetSource }
 
@@ -243,7 +269,7 @@ public final class CardFormModel: Identifiable {
 		case .alreadyHad, .rewards: true
 		case .gift, .employer, .promotion: incomeEnvelopeID != nil
 		case .refund: refundEnvelopeID != nil
-		case .bought: paidFromID != nil && (!asksBudgetSource || budgetSource != nil) && (feeEnvelopeID != nil || fee.isUntouched || fee.text.isEmpty)
+		case .bought: paidFromID != nil && (!asksBudgetSource || budgetSource != nil) && (feeEnvelopeID != nil || !hasFee)
 		}
 	}
 
@@ -271,7 +297,7 @@ public final class CardFormModel: Identifiable {
 		problem = nil
 		guard let card, isSwitching else { return }
 		name = card.name
-		look = Self.look(of: card, in: workspace)
+		look = workspace.cards.look(of: card)
 		envelope = card.envelopeId.map { .existing(categoryId: $0) } ?? WalletEnvelope.none
 		(expiryKind, expiryDate) = Self.expiry(of: card)
 		switchAmount = card.account?.balance ?? 0
@@ -353,11 +379,14 @@ public final class CardFormModel: Identifiable {
 		guard let month = Month(date: today), let budget = await workspace.budgetMonth(month), generation == self.generation else { return }
 		let pickable = Set(pickableEnvelopes)
 		envelopes = budget.groups.compactMap { $0.keeping { pickable.contains($0.id) } }
+		hiddenEnvelopeName = budget.groups.lazy.flatMap(\.envelopes).first { $0.id == self.card?.envelopeId }?.name
 		incomeEnvelopes = budget.groups.filter(\.isIncome)
-		if source.isIncome, incomeEnvelopeID == nil { suggestIncome() }
+		if source.isIncome { suggestIncome() }
+		isLoaded = true
 	}
 
 	@ObservationIgnored private var pickableEnvelopes: [String] = []
+	private var hiddenEnvelopeName: String?
 
 	private func show(_ choices: CardChoices, _ list: AccountList, _ refusals: [String: String]) {
 		giftCards = choices.giftCards
@@ -528,7 +557,7 @@ public final class CardFormModel: Identifiable {
 		case .bought:
 			guard let paidFromID else { return nil }
 			var paidFee: CardFee?
-			if !fee.isUntouched, !fee.text.trimmingCharacters(in: .whitespaces).isEmpty {
+			if hasFee {
 				guard let amount = await fee.commit() else {
 					problem = fee.problem
 					return nil

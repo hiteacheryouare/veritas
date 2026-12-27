@@ -17,6 +17,7 @@ struct CardScreen: View {
 	@State private var deleting: [RegisterRow] = []
 	@State private var deletingPayments: [RegisterRow] = []
 	@State private var putAway: WalletCard?
+	@State private var form: CardForm?
 	@State private var search = ""
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -72,6 +73,7 @@ struct CardScreen: View {
 		.toolbar { toolbar }
 		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.cardForms($form, in: wallet)
 		.confirmsPuttingAway($putAway) { putAway($0) }
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) { await load() }
@@ -123,6 +125,8 @@ struct CardScreen: View {
 
 	private var actions: WalletCardActions {
 		WalletCardActions(
+			changeDesign: { form = .design($0) },
+			edit: { form = .edit($0) },
 			putAway: { putAway = $0 },
 			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } }
 		)

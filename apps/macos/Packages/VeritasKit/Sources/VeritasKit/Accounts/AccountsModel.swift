@@ -11,6 +11,8 @@ public final class AccountsModel {
 	public private(set) var totals: AccountTotals?
 	/// Off-budget accounts the core treats as loans, with their terms (R-DEBT-1).
 	public private(set) var loans: [String: LoanTerms] = [:]
+	/// Accounts that can become a gift or transit card (WAL-5.3).
+	public private(set) var canBecomeCard: Set<String> = []
 	/// The confirm ST-11.6 asks for before an account changes side. Nothing is
 	/// written until `confirmFlip()`.
 	public private(set) var flipConfirm: OffBudgetFlipConfirm?
@@ -40,6 +42,7 @@ public final class AccountsModel {
 		case nil:
 			return
 		}
+		if let choices = await workspace.report({ try await $0.cardChoices() }) { canBecomeCard = Set(choices.canBecomeCard) }
 		guard workspace.canPlanTransfers else { return }
 		var found: [String: LoanTerms] = [:]
 		for account in offBudget {

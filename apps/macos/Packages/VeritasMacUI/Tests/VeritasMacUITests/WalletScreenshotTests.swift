@@ -98,6 +98,99 @@ struct WalletScreenshotTests {
 		}
 	}
 
+	/// Every dialog that adds or changes a card, whole, as wide as it opens.
+	@Test func theCardForms() async throws {
+		try await withBudget { workspace in
+			_ = try await addGiftCard("Harbor Books", design: "books", holding: 7_500, in: workspace)
+			let gift = form(in: workspace)
+			await gift.load()
+			try drawForm(gift, named: "form-gift-empty")
+			gift.name = "Corner Coffee"
+			gift.balance.type("24.50")
+			gift.source = .bought
+			gift.paidFromID = Self.checking
+			gift.fee.type("3.95")
+			gift.expiryKind = .month
+			await gift.refreshBudget()
+			try drawForm(gift, named: "form-gift-bought")
+
+			let credit = form(kind: .credit, in: workspace)
+			await credit.load()
+			credit.choose(account: try #require(credit.accounts.first { $0.refusal == nil }))
+			credit.typeLastFour("0142")
+			try drawForm(credit, named: "form-credit")
+			credit.typeLastFour("0000 1111 2222 3333")
+			credit.name = Self.long
+			try drawForm(credit, named: "form-credit-refused-paste")
+
+			let transit = form(kind: .transit, in: workspace)
+			transit.name = "Metro Card"
+			transit.envelope = .existing(categoryId: Self.diningOut)
+			await transit.load()
+			try drawForm(transit, named: "form-transit-loaded")
+			transit.count(.asYouRide)
+			transit.expiryKind = .day
+			try drawForm(transit, named: "form-transit-riding")
+
+			let ferry = try await add(.counted(name: "Ferry Pass", envelope: .existing(categoryId: Self.diningOut)), design: "harbor", in: workspace)
+			let switching = form(.edit(try #require(workspace.cards.card(ferry))), in: workspace)
+			await switching.load()
+			switching.count(.asYouRide)
+			switching.balance.type("12.75")
+			await switching.refreshBudget()
+			try drawForm(switching, named: "form-transit-switching")
+
+			let books = try #require(workspace.cards.cards.first { $0.name == "Harbor Books" })
+			let editing = form(.edit(books), in: workspace)
+			await editing.load()
+			editing.envelope = .existing(categoryId: Self.diningOut)
+			await editing.refreshBudget()
+			try drawForm(editing, named: "form-edit")
+
+			let making = form(.makeCard(accountID: Self.checking, name: "Checking"), in: workspace)
+			await making.load()
+			try drawForm(making, named: "form-make-card")
+		}
+	}
+
+	@Test func theDesignPicker() throws {
+		let strip = CardStrip(name: "Corner Coffee", figure: "24.50", figureWord: "left")
+		let picture = try CardPictureFile.jpeg(of: try Self.photo(), crop: CardPicturePlacing(try Self.photo()).crop)
+		for (kind, look, name) in [
+			(CardKind.gift, CardLook(design: "coffee", colorway: 1, picture: nil), "gift"),
+			(.transit, CardLook(design: "harbor", colorway: 0, picture: nil), "transit"),
+			(.credit, CardLook(design: "night-flight", colorway: 0, picture: picture), "picture")
+		] {
+			let picker = CardDesignPicker(kind: kind, words: strip, look: look) { _ in }
+			try drawAlone(picker.frame(width: Size.dialogLarge, height: Size.dialogLargeHeight).background(.surfaceRaised), named: "designs-\(name)")
+		}
+		let short = CardDesignPicker(kind: .debit, words: strip, look: CardLook(design: "tortoise", colorway: 0, picture: nil)) { _ in }
+		try drawAlone(short.frame(width: Size.dialogLarge, height: 512).background(.surfaceRaised), named: "designs-smallest-window")
+		let placer = CardPicturePlacer(placing: CardPicturePlacing(try Self.photo()), words: strip) { _ in }
+		try drawAlone(placer.frame(width: Size.dialogMedium).background(.surfaceRaised), named: "picture-placing")
+	}
+
+	private func form(_ purpose: CardFormModel.Purpose = .add, kind: CardKind = .gift, in workspace: WorkspaceModel) -> CardFormModel {
+		CardFormModel(workspace: workspace, purpose: purpose, kind: kind) { CardCatalog.suggestion(from: $0.designs, besides: $1).id }
+	}
+
+	private func drawForm(_ model: CardFormModel, named name: String) throws {
+		try drawAlone(CardFormSheet(model: model).frame(width: Size.dialogMedium).background(.surfaceRaised), named: name)
+	}
+
+	/// A made-up photo with a band of color every few points, so a crop is easy to read.
+	private static func photo() throws -> CGImage {
+		let size = CGSize(width: 1_600, height: 1_400)
+		let context = try #require(CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+		for band in 0..<14 {
+			context.setFillColor(CGColor(srgbRed: Double(band) / 14, green: 0.45, blue: 1 - Double(band) / 20, alpha: 1))
+			context.fill(CGRect(x: 0, y: CGFloat(band) * 100, width: size.width, height: 100))
+		}
+		context.setFillColor(CGColor(srgbRed: 1, green: 0.9, blue: 0.6, alpha: 1))
+		context.fillEllipse(in: CGRect(x: 550, y: 450, width: 500, height: 500))
+		return try #require(context.makeImage())
+	}
+
 	/// At rest, then raised under the pointer.
 	@Test func aCardUnderThePointer() throws {
 		let strip = CardStrip(name: "Corner Coffee", caption: "Last used Nov 10", figure: "18.40", figureWord: "left")

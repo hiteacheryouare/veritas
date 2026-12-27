@@ -16,6 +16,49 @@ extension CardArt {
 	}
 }
 
+extension CardArt {
+	/// What a card would draw before it's saved.
+	@MainActor init(_ look: CardLook) {
+		if let data = look.picture, let picture = DraftPictures.picture(data) {
+			self = picture
+		} else {
+			self = .design(id: look.design, colorway: Int(look.colorway))
+		}
+	}
+}
+
+extension CardKind {
+	/// Where the design picker opens for this kind.
+	var designs: CardCategory {
+		switch self {
+		case .gift: .foodAndDrink
+		case .credit: .credit
+		case .debit: .everyday
+		case .transit: .transit
+		}
+	}
+}
+
+/// The pictures in an open form, each decoded once.
+@MainActor
+private enum DraftPictures {
+	private final class Entry {
+		let art: CardArt
+		init(_ art: CardArt) { self.art = art }
+	}
+
+	private static let cache = NSCache<NSData, Entry>()
+
+	static func picture(_ data: Data) -> CardArt? {
+		if let hit = cache.object(forKey: data as NSData) { return hit.art }
+		guard let image = try? CardPictureFile.read(data) else { return nil }
+		let art = CardArt.picture(key: UUID().uuidString, image: CardPicture(image))
+		cache.countLimit = 4
+		cache.setObject(Entry(art), forKey: data as NSData)
+		return art
+	}
+}
+
 /// Decoded card pictures. A new version of one is a new entry, so an old picture is never drawn.
 @MainActor
 private enum CardPictures {

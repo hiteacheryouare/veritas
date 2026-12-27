@@ -242,6 +242,21 @@ struct RealCoreCardFormTests {
 		}
 	}
 
+	@Test func changingOnlyTheDesignKeepsEverythingElse() async throws {
+		try await with { budget in
+			let gift = try await addGift("Corner Coffee", "24.50", to: budget)
+			let wallet = WalletModel(workspace: budget.workspace)
+			#expect(await wallet.changeDesign(of: gift, to: wallet.look(of: gift)) == false, "the same design writes nothing")
+			#expect(await wallet.changeDesign(of: gift, to: CardLook(design: "harbor", colorway: 1, picture: nil)))
+			var expected = gift
+			expected.design = "harbor"
+			expected.colorway = 1
+			#expect(try card("Corner Coffee", in: budget) == expected)
+			await budget.workspace.undo()
+			#expect(try card("Corner Coffee", in: budget) == gift)
+		}
+	}
+
 	@Test func aTransitCardSwitchesBothWaysAndSaysWhatEachWrites() async throws {
 		try await with { budget in
 			let add = await form(budget, kind: .transit)

@@ -7,6 +7,8 @@ import VeritasKit
 struct WalletCardActions {
 	var addTransaction: (WalletCard) -> Void = { _ in }
 	var moveMoney: (WalletCard) -> Void = { _ in }
+	var changeDesign: (WalletCard) -> Void = { _ in }
+	var edit: (WalletCard) -> Void = { _ in }
 	var putAway: (WalletCard) -> Void = { _ in }
 	var bringBack: (WalletCard) -> Void = { _ in }
 	var remove: (WalletCard) -> Void = { _ in }
@@ -23,6 +25,7 @@ struct WalletCardMenu: View {
 			Button(WalletWords.bringBack) { actions.bringBack(card) }
 				.disabled(wallet.isReadOnly)
 				.accessibilityIdentifier("card.bringBack")
+			editButton
 		} else {
 			if card.kind == .credit || card.kind == .debit {
 				Button("Add Transaction…") { actions.addTransaction(card) }
@@ -33,6 +36,11 @@ struct WalletCardMenu: View {
 					.accessibilityIdentifier("card.moveMoney")
 				Divider()
 			}
+			Button(WalletWords.changeDesign) { actions.changeDesign(card) }
+				.disabled(wallet.isReadOnly)
+				.accessibilityIdentifier("card.changeDesign")
+			editButton
+			Divider()
 			Button(WalletWords.moveLeft) { Task { await wallet.move(card, by: -1) } }
 				.disabled(!wallet.canMove(card, by: -1))
 				.accessibilityIdentifier("card.moveLeft")
@@ -41,6 +49,12 @@ struct WalletCardMenu: View {
 				.accessibilityIdentifier("card.moveRight")
 			ending
 		}
+	}
+
+	private var editButton: some View {
+		Button(WalletWords.editCard) { actions.edit(card) }
+			.disabled(wallet.isReadOnly)
+			.accessibilityIdentifier("card.edit")
 	}
 
 	@ViewBuilder private var ending: some View {
