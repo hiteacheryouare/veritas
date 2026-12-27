@@ -253,9 +253,13 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when an open goal's envelope has neither a `#goal` note line nor a goal in some month, which is how Turn into Goal leaves it unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Report cards are named once one is stored and not removed. The first page's own five aren't stored until a card or a page is changed, and every budget has those.
 
-**Left off cards** (`LeftOut`), right after that one because it narrows it, when a gift or transit card is there. The core can't tell from the budget whether a number or PIN was saved, so it's true either way. The JSON export says the same:
+**Left off cards** (`LeftOut`), right after that one because it narrows it, when a gift or transit card is there. The core can't tell from the budget whether a number or PIN was saved, so it's true either way:
 
 > Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted, so after you import it into Veritas, add back any you'd saved.
+
+Veritas can't open a JSON export as a budget (gap 9), so that one says only:
+
+> Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted.
 
 When note lines are built (4.3), goal dates, loan details and tax buckets move out of that sentence and into one about the note line. Draft:
 
@@ -307,7 +311,7 @@ With one thing: "A CSV export leaves out rules. An Actual export doesn't."
 | CSV, a defect | Fixed. `budget.csv` ends with `category_id`, and the README says "The category's id, matching id in categories.csv." |
 | YNAB | XL13: the same line, starting "A YNAB export leaves out", without "which envelopes roll over overspending" and "money held for next month", because XL1 already says budgets can't go |
 | OFX | XL13 again, starting "An OFX export leaves out". XL8 covers budgets |
-| JSON | What it leaves off cards, as in 6.1. The rest isn't built: suggestions (until they're included), and statement pages. Its line about Actual-only data always shows, because the original file is never passed in |
+| JSON | What it leaves off cards, as in 6.1, then "Anyone you give this file to also gets {n} pictures you uploaded, the last four digits and names on your cards, your saved CSV mappings, and the earlier versions kept for Revert Upgrade." The rest isn't built: suggestions (until they're included), and statement pages. Its line about Actual-only data always shows, because the original file is never passed in |
 
 ## 7. The fixes that need a design
 
@@ -349,7 +353,7 @@ Otherwise leave it and count it: "{n} bills keep no name in Actual, because anot
 
 ## 8. The Wallet
 
-Money rules: `docs/finance/wallet.md` on `ws/gift-cards`. This section answers what it left to this audit. Nothing is built.
+Money rules: `docs/finance/wallet.md` on `ws/gift-cards`. This section answers what it left to this audit. The core is built, and so is every answer here except the note lines with a printed date (4.3) and the `card_kind` column in `accounts.csv`.
 
 ### 8.1 What each card becomes
 
@@ -367,7 +371,7 @@ Money rules: `docs/finance/wallet.md` on `ws/gift-cards`. This section answers w
 | Data | Table | Actual zip | JSON | YNAB, OFX, CSV | Shown in Actual |
 |---|---|---|---|---|---|
 | Kind, account, card envelope, name, design, order | `veritas_card` | Yes | Yes | No | No |
-| Uploaded picture, credit or debit card | `veritas_card` | Yes, and the list says so | Yes | No | No |
+| Uploaded picture, credit or debit card | `veritas_card` | Yes, and the list says so | Yes, and the list says so | No | No |
 | **Uploaded picture, gift or transit card** (WAL-6.3a) | `veritas_card`, always null in a file | **Never**, and the list says so | **Never**, and the list says so | **Never** | **Never** |
 | Printed date | `veritas_card` | Yes | Yes | No | Note line, gift and transit only |
 | Last four, name on the card | `veritas_card` | Yes, and the list says so | Yes, and the list says so | No | **Never in a note** |
@@ -377,7 +381,7 @@ Money rules: `docs/finance/wallet.md` on `ws/gift-cards`. This section answers w
 
 ### 8.3 Numbers and PINs
 
-- **EXA-14** The encrypted number and PIN go in their own native table, `card_secrets (card_id, nonce, ciphertext)`. They must **not** be columns of `veritas_card`. **This differs from WAL-5.1**, which puts them there. Everything in a `veritas_*` table is exported by design, so a secret there would be one forgotten filter away from an Actual zip, and from someone's sync server.
+- **EXA-14** The encrypted number and PIN go in their own native table, `card_secrets (card_id, nonce, ciphertext)`. They must **not** be columns of `veritas_card`. Settled as WAL-5.1a. Everything in a `veritas_*` table is exported by design, so a secret there would be one forgotten filter away from an Actual zip, and from someone's sync server.
 - **EXA-15** `BudgetData` never holds a secret. The Actual writer, the JSON writer, the snapshot and the AI bridge all read `BudgetData`, so none of them can reach one. The session reads `card_secrets` only to unlock a card.
 - **EXA-16** On return a gift card is a gift card again, and its number reads "Add the number again". The number stays in the `.veritas` file it was typed into.
 
@@ -495,7 +499,7 @@ The guard test (section 9) reads this list. Add a line here with the column. `(t
 - `veritas_asset_valuation`: `id`, `account_id`, `date`, `value`, `source`, `note`, `needs_review`, `previous_value`, `release`, `exported_id`, `created_at` → comes back. Actual shows the row it makes (VAL-11)
 - `veritas_card`: `id` → key
 - `veritas_card`: `kind`, `account_id`, `name`, `design`, `colorway`, `expiry`, `sort_order`, `category_id`, `follows_purchases` → comes back. Not shown in Actual. List only
-- `veritas_card`: `put_away_on` → comes back. Actual shows the account as closed. List only
+- `veritas_card`: `put_away_on` → comes back. Actual shows the account as closed, when the card has one. List only
 - `veritas_card`: `last_four`, `name_on_card` → comes back. Not shown in Actual. List says they're in the file
 - `veritas_card`: `picture` → a credit or debit card's comes back, and the list says pictures are in the file. **A gift or transit card's is never exported** (WAL-6.3a), and the list says so
 - `veritas_card_move`: `transaction_id` → key

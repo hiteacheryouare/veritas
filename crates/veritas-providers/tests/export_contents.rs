@@ -168,6 +168,23 @@ fn reviewed(data: &BudgetData, outside: OutsideTheBudget) -> Vec<String> {
 		.collect()
 }
 
+/// Every line of a JSON export but the first, which it always has.
+fn json(data: &BudgetData, can_revert: bool) -> Vec<String> {
+	let options = ExportOptions {
+		can_revert,
+		..Default::default()
+	};
+	let losses = JsonExport
+		.export(data, &ExportScope::default(), &options)
+		.unwrap()
+		.losses;
+	assert_eq!(losses[0].kind, LossKind::ActualOnlyData);
+	losses[1..]
+		.iter()
+		.map(|loss| loss.message.clone())
+		.collect()
+}
+
 type Fill = fn(&mut BudgetData);
 
 const LEFT_OUT: [(&str, Fill); 17] = [
@@ -306,6 +323,8 @@ fn add_card(data: &mut BudgetData, id: &str, kind: CardKind, change: fn(&mut Car
 	data.cards.insert(card.id.clone(), card);
 }
 
+const NOT_ON_CARDS_IN_JSON: &str =
+	"Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted.";
 const NOT_ON_CARDS: &str = "Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted, so after you import it into Veritas, add back any you'd saved.";
 
 #[test]
@@ -319,7 +338,7 @@ fn every_export_says_what_it_leaves_off_gift_and_transit_cards() {
 				NOT_ON_CARDS,
 			]
 		);
-		assert_eq!(left_out(&JsonExport, &data).unwrap(), NOT_ON_CARDS);
+		assert_eq!(json(&data, false), [NOT_ON_CARDS_IN_JSON]);
 		assert_eq!(
 			csv(&data),
 			"A CSV export leaves out cards in your Wallet. An Actual export doesn't. Neither export includes gift and transit card numbers, PINs or pictures."
@@ -337,7 +356,7 @@ fn every_export_says_what_it_leaves_off_gift_and_transit_cards() {
 			.tombstone = true;
 	});
 	assert_eq!(review(&deleted), [""; 0]);
-	assert_eq!(left_out(&JsonExport, &deleted), None);
+	assert_eq!(json(&deleted, false), [""; 0]);
 }
 
 #[test]
@@ -351,9 +370,9 @@ fn what_is_printed_on_a_credit_or_debit_card_goes_along() {
 				add_card(d, &format!("face-{n}"), CardKind::Debit, *change);
 			}
 		});
-		assert_eq!(left_out(&JsonExport, &data), None);
 		let [_, along] = review(&data).try_into().unwrap();
-		along
+		let [in_json] = json(&data, false).try_into().unwrap();
+		(along, in_json)
 	};
 	for (changes, words) in [
 		(
@@ -370,9 +389,15 @@ fn what_is_printed_on_a_credit_or_debit_card_goes_along() {
 			"gets 1 picture you uploaded and the last four digits of your cards.",
 		),
 	] {
-		let line = line(changes);
-		assert!(line.contains(words), "{line}");
-		assert!(!line.contains("4242") && !line.contains("Example"));
+		let (along, in_json) = line(changes);
+		for line in [&along, &in_json] {
+			assert!(line.contains(words), "{line}");
+			assert!(!line.contains("4242") && !line.contains("Example"));
+		}
+		assert_eq!(
+			in_json,
+			format!("Anyone you give this file to also {words}")
+		);
 	}
 }
 
@@ -758,6 +783,11 @@ fn revert_upgrade_is_named_only_when_it_is_offered() {
 	};
 	let [line] = reviewed(&upgraded, offered).try_into().unwrap();
 	assert!(line.contains("Revert Upgrade"), "{line}");
+	assert_eq!(json(&upgraded, false), [""; 0]);
+	assert_eq!(
+		json(&upgraded, true),
+		["Anyone you give this file to also gets the earlier versions kept for Revert Upgrade."]
+	);
 }
 
 #[test]
@@ -961,6 +991,13 @@ fn a_full_list_reads_as_sentences() {
 			"When a transfer that posts by itself comes due and the account on its other side is closed or deleted, we skip it, but Actual doesn't. It adds both sides when that account is closed, and only one side when it's deleted, with nothing on the other side.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 2 pictures you uploaded, the last four digits and names on your cards, your saved CSV mappings, and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
+		]
+	);
+	assert_eq!(
+		json(&full(), true),
+		[
+			NOT_ON_CARDS_IN_JSON,
+			"Anyone you give this file to also gets 2 pictures you uploaded, the last four digits and names on your cards, your saved CSV mappings, and the earlier versions kept for Revert Upgrade.",
 		]
 	);
 }

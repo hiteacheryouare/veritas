@@ -257,16 +257,32 @@ fn has_cards_with_numbers(data: &BudgetData) -> bool {
 	cards(data).any(|card| !card.kind.is_face())
 }
 
-/// WAL-6.3 and WAL-6.3a, for the two exports that have everything else about
-/// a card.
-pub(crate) fn left_off_cards(data: &BudgetData) -> Option<Loss> {
-	has_cards_with_numbers(data).then(|| {
-		Loss::new(
-			LossKind::LeftOut,
-			1,
-			"Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted, so after you import it into Veritas, add back any you'd saved.",
-		)
-	})
+/// WAL-6.3 and WAL-6.3a.
+fn left_off_cards(data: &BudgetData, words: &str) -> Option<Loss> {
+	has_cards_with_numbers(data).then(|| Loss::new(LossKind::LeftOut, 1, words))
+}
+
+/// What a JSON export leaves off cards, then what goes along to whoever gets
+/// it. Veritas can't open the file again, so no line may say it can.
+pub(crate) fn json_review(data: &BudgetData, can_revert: bool) -> Vec<Loss> {
+	let earlier = can_revert.then_some("the earlier versions kept for Revert Upgrade");
+	let shared = goes_along(data, earlier);
+	let mut lines = Vec::new();
+	lines.extend(left_off_cards(
+		data,
+		"Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted.",
+	));
+	if !shared.is_empty() {
+		lines.push(Loss::new(
+			LossKind::GoesAlong,
+			shared.len(),
+			format!(
+				"Anyone you give this file to also gets {}.",
+				joined(&shared)
+			),
+		));
+	}
+	lines
 }
 
 /// In the order the list names them. Notes go last because their words have
@@ -340,7 +356,7 @@ fn counted(count: usize, one: &str, many: &str) -> Option<String> {
 
 /// "A CSV export leaves out rules and goals. It also leaves out tag colors.
 /// An Actual export doesn't." No word in it agrees with the number of things
-/// named, so one item reads as well as seventeen.
+/// named, so one item reads as well as eighteen.
 fn left_out(
 	data: &BudgetData,
 	filings: &BTreeSet<Filing>,
@@ -529,7 +545,16 @@ fn paused(data: &BudgetData) -> usize {
 		.count()
 }
 
-fn worth_knowing(data: &BudgetData, can_revert: bool) -> Vec<String> {
+fn suggestions(data: &BudgetData) -> Option<String> {
+	counted(
+		data.ai_proposals.len(),
+		"suggestion from your AI app",
+		"suggestions from your AI app",
+	)
+}
+
+/// `earlier` names what Revert Upgrade needs, when it's offered.
+fn goes_along(data: &BudgetData, earlier: Option<&str>) -> Vec<String> {
 	let of_accounts = data
 		.account_identities
 		.values()
@@ -556,15 +581,10 @@ fn worth_knowing(data: &BudgetData, can_revert: bool) -> Vec<String> {
 		.get(&SettingKey::CsvMappings)
 		.is_some_and(|stored| stored.trim() != "[]");
 	[
-		counted(
-			data.ai_proposals.len(),
-			"suggestion from your AI app",
-			"suggestions from your AI app",
-		),
 		counted(pictures, "picture you uploaded", "pictures you uploaded"),
 		printed.map(str::to_owned),
 		has_mappings.then(|| "your saved CSV mappings".to_owned()),
-		can_revert.then(|| "the earlier versions that Revert Upgrade can put back".to_owned()),
+		earlier.map(str::to_owned),
 	]
 	.into_iter()
 	.flatten()
@@ -591,7 +611,13 @@ pub struct OutsideTheBudget {
 /// this Mac. Like the lists above, no word agrees with the number of things named.
 pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec<Loss> {
 	let unseen = unseen_in_actual(data);
-	let shared = worth_knowing(data, outside.can_revert);
+	let earlier = outside
+		.can_revert
+		.then_some("the earlier versions that Revert Upgrade can put back");
+	let shared: Vec<String> = suggestions(data)
+		.into_iter()
+		.chain(goes_along(data, earlier))
+		.collect();
 	let mut lines = Vec::new();
 	if !unseen.is_empty() {
 		lines.push(Loss::new(
@@ -604,7 +630,10 @@ pub fn actual_export_review(data: &BudgetData, outside: OutsideTheBudget) -> Vec
 		));
 	}
 	// Right after the line it narrows, which says all of it stays in the file.
-	lines.extend(left_off_cards(data));
+	lines.extend(left_off_cards(
+		data,
+		"Gift and transit card numbers, PINs and pictures aren't in the file, not even encrypted, so after you import it into Veritas, add back any you'd saved.",
+	));
 	if let Some(words) = counted_as_spending(data) {
 		lines.push(Loss::new(LossKind::ReadsDifferentlyInActual, 1, words));
 	}

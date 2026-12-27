@@ -603,7 +603,16 @@ impl<B: veritas_session::Backend> Core<B> {
 		&self,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
-		self.export_with(&JsonExport, |_| Ok(ExportOptions::default()), cancel)
+		self.export_with(
+			&JsonExport,
+			|data| {
+				Ok(ExportOptions {
+					can_revert: veritas_session::migration::can_revert(data),
+					..ExportOptions::default()
+				})
+			},
+			cancel,
+		)
 	}
 
 	pub(crate) fn export_csv(

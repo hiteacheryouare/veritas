@@ -1217,7 +1217,7 @@ impl ExportProvider for JsonExport {
 				"Columns and tables only Actual uses (bank-sync fields, sync history, unknown widget and rule types, templates) aren't in this file.",
 			));
 		}
-		losses.extend(crate::contents::left_off_cards(data));
+		losses.extend(crate::contents::json_review(data, options.can_revert));
 		Ok(ExportArtifact {
 			file_name: "veritas-export.json".to_owned(),
 			media_type: "application/json",
