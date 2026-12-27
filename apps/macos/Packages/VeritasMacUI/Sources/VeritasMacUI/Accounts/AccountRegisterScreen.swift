@@ -67,7 +67,7 @@ struct AccountRegisterScreen: View {
 	private var cards: AccountCards? {
 		let cards = workspace.cards.paymentCards(forAccount: accountID)
 		guard !cards.isEmpty else { return nil }
-		return AccountCards(cards: cards, shelf: workspace.cards, open: { cardForm = .details($0) }) { workspace.go(to: .screen(.wallet)) }
+		return AccountCards(cards: cards, shelf: workspace.cards, accountName: name, open: { cardForm = .details($0) }) { workspace.go(to: .screen(.wallet)) }
 	}
 
 	private var account: AccountDetail? { accounts.account(accountID) }

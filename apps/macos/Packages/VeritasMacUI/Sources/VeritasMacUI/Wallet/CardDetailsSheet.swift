@@ -117,8 +117,12 @@ struct AccountCards: View {
 	static let shown = 2
 	let cards: [WalletCard]
 	let shelf: CardShelf
+	let accountName: String?
 	let open: (WalletCard) -> Void
 	let openWallet: () -> Void
+
+	/// The register is already titled with the one card's name when that's what the account is called.
+	private var showsNames: Bool { cards.count > 1 || cards.first?.name != accountName }
 
 	var body: some View {
 		HStack(alignment: .top, spacing: Spacing.s3) {
@@ -130,7 +134,7 @@ struct AccountCards: View {
 							.frame(width: Size.cardSmall, height: Size.cardSmall / CardFace.shape)
 							.reportsFrame("register.card.\(card.id).face")
 							.padding(.bottom, Spacing.s1)
-						Text(card.name).foregroundStyle(.textPrimary)
+						if showsNames { Text(card.name).foregroundStyle(.textPrimary) }
 						if let digits = card.print.lastFour { Text(WalletWords.lastFour(digits)).foregroundStyle(.textSecondary) }
 					}
 					.font(.text(.caption))
@@ -150,6 +154,7 @@ struct AccountCards: View {
 				Button(WalletWords.moreCards(cards.count - Self.shown), action: openWallet)
 					.buttonStyle(.ghost)
 					.controlSize(.small)
+					.frame(height: Size.cardSmall / CardFace.shape)
 					.accessibilityIdentifier("register.moreCards")
 			}
 		}

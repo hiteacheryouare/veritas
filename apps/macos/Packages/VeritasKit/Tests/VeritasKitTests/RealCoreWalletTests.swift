@@ -329,6 +329,11 @@ struct RealCoreWalletTests {
 			await budget.workspace.undo()
 			#expect(budget.workspace.cards.card("night") != nil)
 			#expect(budget.workspace.cardNews?.step != budget.workspace.stepCount)
+
+			let step = budget.workspace.stepCount
+			await budget.workspace.dismissOldScaleNotice()
+			try #require(budget.workspace.stepCount > step, "\(String(describing: budget.workspace.alert))")
+			#expect(budget.workspace.cardNews == news, "a write outside undo never repeats what an older change did")
 		}
 	}
 }

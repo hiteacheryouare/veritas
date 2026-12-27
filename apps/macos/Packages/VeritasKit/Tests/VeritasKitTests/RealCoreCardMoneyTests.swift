@@ -156,6 +156,26 @@ struct RealCoreCardMoneyTests {
 		}
 	}
 
+	/// GC-2.4a: the budget comes from the card that pays, so nothing asks where from.
+	@Test func aLoadFromAnotherCardNeverAsksForItsBudget() async throws {
+		try await with { budget in
+			let left = max(try #require(await budget.workspace.budgetMonth(AllFeatures.november)).toBudget, 0)
+			let payer = try await gift(left + 900_000, named: "Harbor Books", in: budget)
+			let card = try await gift(500, in: budget)
+			let model = await dialog(.load, card, in: budget)
+			model.source.kind = .bought
+			model.source.paidFromID = AllFeatures.checking
+			#expect(model.asksBudgetSource)
+			model.source.paidFromID = try #require(payer.account?.id)
+			#expect(!model.asksBudgetSource)
+			model.amount.type(CoreAmountReader().editText(left + 800_000, style: budget.workspace.numberStyle))
+			await model.refreshPreview()
+			#expect(model.canSave && model.sentence?.text != nil, "\(String(describing: model.sentence))")
+			try #require(await model.save(), "\(model.problem ?? "")")
+			#expect(balance(card, in: budget) == left + 800_500 && balance(payer, in: budget) == 100_000)
+		}
+	}
+
 	/// GC-2.2: a load paid from To Budget can leave it below 0, and the dialog says so first.
 	@Test func aLoadThatLeavesToBudgetBelowZeroSaysSo() async throws {
 		try await with { budget in
@@ -405,6 +425,7 @@ struct CardMoneyPreviewTests {
 		@Guarded var asked: [Int64] = []
 		@Guarded var held: [Int64: CheckedContinuation<Void, Never>] = [:]
 		@Guarded var holds: Set<Int64> = []
+		@Guarded var monthFails = false
 		/// What the rules make of a purchase. As it was typed unless a test says otherwise.
 		@Guarded var written: @Sendable (CardPurchase) -> [WrittenRow] = { purchase in
 			[WrittenRow(transactionId: purchase.id, accountId: "card-account", amount: -purchase.amount, categoryIds: [purchase.categoryId])]
@@ -421,7 +442,10 @@ struct CardMoneyPreviewTests {
 			AccountDetail(id: "checking", name: "Checking", offBudget: false, closed: false, groupId: nil, cleared: 100, uncleared: 0, total: 100, note: nil, lastReconciled: nil)
 		], groups: []) }
 		func payees() async throws -> [PayeeDetail] { [] }
-		func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth { TransferFakeSession().month }
+		func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
+			if monthFails { throw FfiError.Io(message: "The disk is full.") }
+			return TransferFakeSession().month
+		}
 		func overview() async throws -> BudgetOverview {
 			BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 		}
@@ -451,6 +475,16 @@ struct CardMoneyPreviewTests {
 		let model = CardMoneyModel(workspace: workspace, card: SlowCards.card, action: .spend, reader: FakeAmounts.reader, pause: pause)
 		await model.load()
 		return model
+	}
+
+	@Test func aMonthThatCannotBeReadIsSaidInTheDialog() async throws {
+		let session = SlowCards()
+		session.monthFails = true
+		let model = await dialog(session)
+		#expect(model.failure != nil && !model.canSave)
+		session.monthFails = false
+		await model.load()
+		#expect(model.failure == nil && model.canSave)
 	}
 
 	@Test func anOlderAnswerNeverReplacesANewerOne() async throws {

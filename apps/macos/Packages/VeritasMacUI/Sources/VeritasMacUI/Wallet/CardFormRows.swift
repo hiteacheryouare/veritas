@@ -5,7 +5,7 @@ import VeritasKit
 
 /// An amount, with what's wrong with it under it.
 struct AmountRow: View {
-	private static let width: CGFloat = 120
+	private static let width: CGFloat = 140
 	let title: String
 	let field: AmountFieldModel
 	let takesFocus: Bool

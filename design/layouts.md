@@ -1406,7 +1406,7 @@ Gift cards and tracked transit cards. The header is one card surface in place of
 - **Date about to pass:** a `.warning` notice under the toolbar, a gift card's with Fred's words (GC-8.2). It says nothing about the law.
 - **A put-away card** opens the same page with [Bring Back] as the primary and an `.info` notice saying when it was put away.
 
-**A credit or debit card's account** keeps its register as it is (§10), with its cards at the trailing end of the summary: `CardFace(.art)` at 112, name and last four under each in caption, 12 apart. Two show, then a `ghost` [2 More] opens the Wallet. They stand to the right of cleared and uncleared, and at the smallest size they drop under the figures. Clicking one opens its details.
+**A credit or debit card's account** keeps its register as it is (§10), with its cards at the trailing end of the summary: `CardFace(.art)` at 112, name and last four under each in caption, 12 apart. One card with the account's own name leaves the name out, since the register is titled with it. The title keeps the account's tile (its letters or logo, the button that changes them): the card is one face on the account, an account can have several, and this one is already shown below. Two show, then a `ghost` [2 More] opens the Wallet. They stand to the right of cleared and uncleared, and at the smallest size they drop under the figures. Clicking one opens its details.
 
 **Card details**, a `small` takeover, titled with the card's name: the whole face at 392 wide, then rows. A counted transit card has Number, PIN, its usual envelope and Expires, with [Edit Card…] and [Reload…] in the footer. A credit or debit card has last four, name on card, Expires and its account as an `accentLink`, with [Edit Card…] and [Done].
 
@@ -1425,7 +1425,7 @@ Under the control: the card as it will look, 240 wide and live, with [Change Des
 | Set aside in | An envelope pop-up, [Gift cards] preselected, with None. What it does is behind the info button, and only None has a caption |
 | Number, PIN | Optional. Shown as typed, so a typo is seen. Hidden for good once saved |
 | Expires | Optional. Month and year, or a full date, picked a part at a time from pop-ups. Nothing is filled in, and a date with a part missing can't be saved |
-| More Options | [Budget follows purchases], on |
+| More Options | [Budget follows purchases], on. What it does is behind the info button |
 
 | Credit, Debit | |
 |---|---|

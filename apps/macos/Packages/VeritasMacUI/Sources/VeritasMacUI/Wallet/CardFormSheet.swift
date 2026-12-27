@@ -272,14 +272,12 @@ struct CardFormSheet: View {
 		if model.holdsMoney, model.envelope != WalletEnvelope.none {
 			MoreOptions(WalletFormWords.moreOptions, identifier: "cardForm.more", isExpanded: $showsMore) {
 				GroupedRows {
-					VStack(alignment: .leading, spacing: 0) {
-						LabeledRow(WalletWords.budgetFollows) {
-							Toggle(WalletWords.budgetFollows, isOn: $model.followsPurchases)
-								.labelsHidden()
-								.toggleStyle(.switch).veritasToggle()
-								.accessibilityIdentifier("cardForm.follows")
-						}
-						RowCaption(WalletFormWords.budgetFollowsHelp)
+					LabeledRow(WalletWords.budgetFollows) {
+						WhatsThis(WalletWords.budgetFollows, WalletFormWords.budgetFollowsHelp)
+						Toggle(WalletWords.budgetFollows, isOn: $model.followsPurchases)
+							.labelsHidden()
+							.toggleStyle(.switch).veritasToggle()
+							.accessibilityIdentifier("cardForm.follows")
 					}
 				}
 			}

@@ -104,7 +104,7 @@ public final class CardMoneyModel: Identifiable {
 		}
 	}
 
-	public var asksBudgetSource: Bool { source.kind == .bought && card.envelopeId != nil && card.envelopeWorks }
+	public var asksBudgetSource: Bool { source.kind == .bought && card.envelopeId != nil && card.envelopeWorks && !source.isPaidByCardWithEnvelope(workspace.cards) }
 	/// GC-4.6: the difference is filed in the card's envelope, or in one the person picks when it has none.
 	public var asksEnvelope: Bool { card.envelopeId == nil || !card.envelopeWorks }
 	/// GC-4.5: another account can pay the rest only when the card pays some of it.
@@ -139,17 +139,18 @@ public final class CardMoneyModel: Identifiable {
 
 	public func load() async {
 		let id = card.id
+		let today = WorkspaceModel.today()
+		guard let month = Month(date: today) else { return }
 		let read = await workspace.attempt { session in
-			(try await session.cardChoices(), try await session.accounts(), try await session.cardLastPaidFrom(cardID: id))
+			(try await session.cardChoices(), try await session.accounts(), try await session.cardLastPaidFrom(cardID: id), try await session.budgetMonth(month, today: today))
 		}
 		switch read {
-		case .success(let (choices, list, last)):
+		case .success(let (choices, list, last, budget)):
 			failure = nil
 			accountNames = Dictionary(list.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 			payingAccounts = list.accounts.filter { !$0.closed && !$0.offBudget && $0.id != card.account?.id }
 			if source.paidFromID == nil, payingAccounts.contains(where: { $0.id == last }) { source.paidFromID = last }
 			let pickable = Set(choices.envelopeIds)
-			guard let month = Month(date: WorkspaceModel.today()), let budget = await workspace.budgetMonth(month) else { return }
 			names = Dictionary(budget.groups.flatMap(\.envelopes).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 			envelopes = budget.groups.compactMap { $0.keeping { pickable.contains($0.id) } }
 			incomeEnvelopes = budget.groups.filter(\.isIncome)

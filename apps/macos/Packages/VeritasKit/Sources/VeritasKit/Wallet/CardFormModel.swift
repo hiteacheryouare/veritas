@@ -301,7 +301,7 @@ public final class CardFormModel: Identifiable {
 	/// The core won't put an account with a card number in its name in the Wallet.
 	public var offersRename: Bool { problem != nil && isMakingCard && name.count(where: \.isNumber) >= 8 }
 
-	public var asksBudgetSource: Bool { source.kind == .bought && envelope != WalletEnvelope.none }
+	public var asksBudgetSource: Bool { source.kind == .bought && envelope != WalletEnvelope.none && !source.isPaidByCardWithEnvelope(workspace.cards) }
 	/// What the choice means. The way round money from before the budget is only for a card that starts keeping a balance.
 	public var countingHelp: String {
 		isSwitching && counting == .asYouRide ? "\(WalletFormWords.countTheMoneyHelp)\n\n\(WalletFormWords.switchToRidingOlderMoney)" : WalletFormWords.countTheMoneyHelp
@@ -418,32 +418,37 @@ public final class CardFormModel: Identifiable {
 		let kind = kind
 		let today = WorkspaceModel.today()
 		let isFace = isFace
+		guard let month = Month(date: today) else { return }
 		let read = await workspace.attempt { session in
 			let choices = try await session.cardChoices()
 			let list = try await session.accounts()
-			guard isFace else { return (choices, list, [String: String]()) }
+			let budget = try await session.budgetMonth(month, today: today)
+			guard isFace else { return (choices, list, budget, [String: String]()) }
 			let allowed = Set(kind == .credit ? choices.canHaveCredit : choices.canHaveDebit)
 			var refusals: [String: String] = [:]
 			for account in list.accounts where !account.closed && !allowed.contains(account.id) {
 				refusals[account.id] = try await CardFormRefusal.line(for: account, kind: kind, in: session, today: today)
 			}
-			return (choices, list, refusals)
+			return (choices, list, budget, refusals)
 		}
 		guard generation == self.generation else { return }
 		switch read {
-		case .success(let (choices, list, refusals)):
+		case .success(let (choices, list, budget, refusals)):
 			failure = nil
 			show(choices, list, refusals)
+			show(budget)
+			isLoaded = true
 		case .failure(let error): failure = LoadFailure(error, loading: .options, after: failure)
 		case nil: break
 		}
-		guard let month = Month(date: today), let budget = await workspace.budgetMonth(month), generation == self.generation else { return }
+	}
+
+	private func show(_ budget: BudgetMonth) {
 		let pickable = Set(pickableEnvelopes)
 		envelopes = budget.groups.compactMap { $0.keeping { pickable.contains($0.id) } }
 		hiddenEnvelopeName = budget.groups.lazy.flatMap(\.envelopes).first { $0.id == self.card?.envelopeId }?.name
 		incomeEnvelopes = budget.groups.filter(\.isIncome)
 		if source.kind?.isIncome == true { suggestIncome() }
-		isLoaded = true
 	}
 
 	@ObservationIgnored private var pickableEnvelopes: [String] = []

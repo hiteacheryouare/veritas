@@ -66,14 +66,13 @@ public final class CardLamp {
 		}
 	}
 
-	/// Whether the press that ended was a click.
+	/// Whether the press that ended was a click. It's fine to let go twice, as a drag that ends does.
 	@discardableResult
 	public func release() -> Bool {
-		let isClick = press == .waiting
-		let wasLit = press == .lit
+		let ended = press
 		press = .none
-		letGo(wasLit: wasLit)
-		return isClick
+		if ended == .waiting || ended == .lit { letGo(wasLit: ended == .lit) }
+		return ended == .waiting
 	}
 
 	private func letGo(wasLit: Bool) {
@@ -82,7 +81,7 @@ public final class CardLamp {
 		if let keys { NSEvent.removeMonitor(keys) }
 		keys = nil
 		guard !isOn else { return }
-		if wasLit { putOut() } else { isDrawn = false }
+		if wasLit { putOut() } else if !isPassing { isDrawn = false }
 	}
 
 	/// Esc puts it out while the button is still down, and letting go then does nothing.
@@ -120,7 +119,7 @@ public final class CardLamp {
 
 	private func putOut() {
 		move(.fast) { radius = 0 } completion: { [self] in
-			if radius == 0, !isOn, press == .none || press == .spent { isDrawn = false }
+			if radius == 0, !isOn, !isPassing, press == .none || press == .spent { isDrawn = false }
 		}
 	}
 

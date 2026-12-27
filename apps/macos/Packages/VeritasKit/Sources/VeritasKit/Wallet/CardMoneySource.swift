@@ -48,6 +48,11 @@ public final class CardMoneySource {
 	public var budget: BudgetPlace? { chosenBudget ?? suggestedBudget }
 	public var hasFee: Bool { !fee.isUntouched && !fee.text.trimmingCharacters(in: .whitespaces).isEmpty }
 
+	/// GC-2.4a: the budget then comes from that card's envelope, so there's nothing to ask.
+	func isPaidByCardWithEnvelope(_ cards: CardShelf) -> Bool {
+		paidFromID.flatMap(cards.card(forAccount:)).map { $0.envelopeId != nil && $0.envelopeWorks } ?? false
+	}
+
 	/// Whether everything the answer needs is there.
 	func isAnswered(asksBudget: Bool) -> Bool {
 		switch kind {

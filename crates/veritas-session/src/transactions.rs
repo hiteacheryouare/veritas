@@ -1128,11 +1128,6 @@ fn serialized(item: &Value, value: Value) -> Value {
 	out
 }
 
-/// Updates every `payee is <payee> → set category` rule, or adds one unless
-/// a `payee oneOf […]` rule already sets that category (§4.5). Rules are read
-/// through the mappings, as Actual's in-memory rules are, so a rule written
-/// for a payee since merged into `payee` is that payee's rule. An update
-/// writes the rule back as Actual serializes it, with the mapped payee.
 /// What `learn_categories` reads of `data` with `rows` applied: the only
 /// transactions are those of the saved rows' payees, so the rest of a large
 /// budget isn't cloned (R-PERF-2).
@@ -1175,6 +1170,11 @@ fn with_payees_history(data: &BudgetData, rows: &[Row], saved: &[TransactionId])
 	after
 }
 
+/// Updates every `payee is <payee> → set category` rule, or adds one unless
+/// a `payee oneOf […]` rule already sets that category (§4.5). Rules are read
+/// through the mappings, as Actual's in-memory rules are, so a rule written
+/// for a payee since merged into `payee` is that payee's rule. An update
+/// writes the rule back as Actual serializes it, with the mapped payee.
 fn category_rule(
 	data: &BudgetData,
 	payee: &PayeeId,

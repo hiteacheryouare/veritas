@@ -54,6 +54,7 @@ struct CardMoneySheet: View {
 					Text(model.card.name)
 						.foregroundStyle(.textSecondary)
 						.lineLimit(1)
+						.help(model.card.name)
 						.accessibilityIdentifier("cardMoney.card")
 				}
 				Divider()
@@ -66,13 +67,14 @@ struct CardMoneySheet: View {
 			if let failure = model.failure { ProblemNote(text: failure.message) }
 			summary
 		}
+		.environment(\.formColumn, model.action == .spend ? 320 : 240)
 	}
 
 	// MARK: Rows
 
 	@ViewBuilder private var spending: some View {
 		LabeledRow(WalletFormWords.payee) {
-			TextField(WalletFormWords.payee, text: Binding(get: { model.payee.text }, set: model.payee.type))
+			TextField(WalletFormWords.payee, text: Binding(get: { model.payee.text }, set: model.payee.type), prompt: Text(WalletFormWords.optional))
 				.labelsHidden()
 				.multilineTextAlignment(.trailing)
 				.textFieldStyle(.plain)
@@ -116,7 +118,7 @@ struct CardMoneySheet: View {
 		date
 		Divider()
 		LabeledRow(WalletFormWords.notes) {
-			TagNotesField(text: $model.notes, prompt: "", completion: model.tags, identifier: "cardMoney.notes")
+			TagNotesField(text: $model.notes, prompt: WalletFormWords.optional, completion: model.tags, identifier: "cardMoney.notes")
 				.frame(width: 300)
 		}
 	}

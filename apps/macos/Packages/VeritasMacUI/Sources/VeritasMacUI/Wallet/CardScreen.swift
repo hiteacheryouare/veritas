@@ -49,7 +49,7 @@ struct CardScreen: View {
 					.task(id: search) { await applySearch() }
 			}
 			.padding(.horizontal, Spacing.s5)
-			.padding(.top, Spacing.s4)
+			.padding(.top, notices.isEmpty ? Spacing.s4 : Spacing.s2)
 			.padding(.bottom, Spacing.s3)
 			// A short window takes its height from the rows, never from the figure.
 			.fixedSize(horizontal: false, vertical: true)

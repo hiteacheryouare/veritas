@@ -1226,7 +1226,7 @@ public final class WorkspaceModel {
 		guard upgradeOfferPending, phase == .open, !isYnabFollowUpPending else { return }
 		upgradeOfferPending = false
 		guard readOnly == nil else { return }
-		await change { try await $0.markMigrationOffered() }
+		await change(outsideUndo: true) { try await $0.markMigrationOffered() }
 		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
 
@@ -1638,17 +1638,19 @@ public final class WorkspaceModel {
 	}
 
 	/// A write that isn't a `Command`, such as a dashboard edit. Like
-	/// `perform`, it shows its own error and refreshes on success.
+	/// `perform`, it shows its own error and refreshes on success. One `outsideUndo` changes no
+	/// card, and the core still has what the last undoable change did to them.
 	@discardableResult
-	public func change<T: Sendable>(_ write: @Sendable (any BudgetSession) async throws -> T) async -> T? {
+	public func change<T: Sendable>(outsideUndo: Bool = false, _ write: @Sendable (any BudgetSession) async throws -> T) async -> T? {
 		guard let session else { return nil }
 		let before = commits.value
 		do {
 			let result = try await write(session)
 			showOwnCommit(since: before)
 			stepCount += 1
+			let effects = outsideUndo ? nil : await cardEffects(in: session)
 			await refresh()
-			await noteCards(in: session)
+			noteCards(effects)
 			return result
 		} catch {
 			present(error, saved: savedNothing(since: before))
@@ -1666,8 +1668,9 @@ public final class WorkspaceModel {
 			let result = try await write(session)
 			showOwnCommit(since: before)
 			stepCount += 1
+			let effects = await cardEffects(in: session)
 			await refresh()
-			await noteCards(in: session)
+			noteCards(effects)
 			return result
 		} catch {
 			if case .inline(let message) = ErrorPresentation(error) {
@@ -1713,7 +1716,7 @@ public final class WorkspaceModel {
 	/// Stamps the budget as one-scale, which hides the notice and the audit's
 	/// `oldScaleAmounts` finding, and reloads what shows them (CLS-12.20).
 	public func dismissOldScaleNotice() async {
-		guard await change({ try await $0.dismissOldScaleNotice() }) != nil else { return }
+		guard await change(outsideUndo: true, { try await $0.dismissOldScaleNotice() }) != nil else { return }
 		if case .budget(.some) = integrityReport {
 			integrityReport = .budget(findings: nil)
 			await refresh()
@@ -1753,9 +1756,10 @@ public final class WorkspaceModel {
 			showOwnCommit(since: before)
 			stepCount += 1
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
+			let effects = await cardEffects(in: session)
 			await refresh()
 			cards.noteUsedUp(from: holding)
-			await noteCards(in: session)
+			noteCards(effects)
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
@@ -1764,10 +1768,15 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// A card that came back or left with a change to something else says so, on the change's own toast.
-	private func noteCards(in session: any BudgetSession) async {
+	/// Read before anything else can change the budget. The names in the message need the refresh.
+	private func cardEffects(in session: any BudgetSession) async -> (step: Int, CardEffects)? {
 		let step = stepCount
-		guard let effects = try? await session.cardEffects(), step == stepCount, let message = cards.news(of: effects, accounts: overview?.accounts ?? []) else { return }
+		return (try? await session.cardEffects()).map { (step, $0) }
+	}
+
+	/// A card that came back or left with a change to something else says so, on the change's own toast.
+	private func noteCards(_ effects: (step: Int, CardEffects)?) {
+		guard let (step, effects) = effects, step == stepCount, let message = cards.news(of: effects, accounts: overview?.accounts ?? []) else { return }
 		cardNews = CardNews(step: step, message: message)
 	}
 
@@ -1886,9 +1895,10 @@ public final class WorkspaceModel {
 			stepCount += 1
 			recorded(stepCount)
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
+			let effects = await cardEffects(in: session)
 			await refresh()
 			cards.noteUsedUp(from: holding)
-			await noteCards(in: session)
+			noteCards(effects)
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
@@ -2009,13 +2019,15 @@ public final class WorkspaceModel {
 		let before = commits.value
 		do {
 			let result = try await write(session)
+			var effects: (step: Int, CardEffects)?
 			if wrote(result) {
 				showOwnCommit(since: before)
 				stepCount += 1
 				recorded(stepCount)
+				effects = await cardEffects(in: session)
 			}
 			await refresh()
-			if wrote(result) { await noteCards(in: session) }
+			noteCards(effects)
 			return result
 		} catch {
 			if case .inline(let message) = ErrorPresentation(error) {

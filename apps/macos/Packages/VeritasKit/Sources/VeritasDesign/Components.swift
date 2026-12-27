@@ -182,6 +182,20 @@ private struct FieldSurface: ViewModifier {
 	}
 }
 
+public extension EnvironmentValues {
+	/// The width a dialog's control column has (design/components.md, Form rows).
+	@Entry var formColumn: CGFloat = 300
+}
+
+private struct FormPicker: ViewModifier {
+	let limit: CGFloat?
+	@Environment(\.formColumn) private var column
+
+	func body(content: Content) -> some View {
+		HugLayout(limit: limit ?? column) { content.labelsHidden() }
+	}
+}
+
 /// As wide as its content wants to be, up to `limit` and the room it's given.
 /// A picker sized with `.fixedSize()` runs off its card when a name is long; this one shortens the name.
 public struct HugLayout: Layout {
@@ -265,8 +279,8 @@ public struct SearchField: View {
 public extension View {
 	/// A menu picker, or a menu, in a form row: as wide as its choice, and a
 	/// long name shortens at the end instead of running off the card.
-	func formPicker(upTo limit: CGFloat = 300) -> some View {
-		HugLayout(limit: limit) { labelsHidden() }
+	func formPicker(upTo limit: CGFloat? = nil) -> some View {
+		modifier(FormPicker(limit: limit))
 	}
 
 	/// Segmented pickers: the system control, tinted with the accent and sized

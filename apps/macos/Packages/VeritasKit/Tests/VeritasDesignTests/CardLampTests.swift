@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SwiftUI
 import Testing
 @testable import VeritasDesign
@@ -37,6 +37,34 @@ struct CardLampTests {
 		#expect(lamp.center == UnitPoint(x: 1, y: 0))
 		#expect(!lamp.release(), "letting go of the lamp isn't a click")
 		#expect(lamp.radius == 0)
+	}
+
+	/// A press that ends lets go twice: as the gesture ends, and as its state resets.
+	@Test func lettingGoTwiceStillFadesIt() async throws {
+		let lamp = CardLamp()
+		// A fade only takes time in a view.
+		let host = NSHostingView(rootView: CardFace(.design(id: "coffee", colorway: 0), strip: .art, lamp: lamp).frame(width: 64))
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 60), styleMask: [.borderless], backing: .buffered, defer: false)
+		window.contentView = host
+		host.layoutSubtreeIfNeeded()
+		try await until { lamp.form != nil }
+		lamp.press(at: .center)
+		try await until { lamp.radius > 0 }
+		try await Task.sleep(for: .seconds(Motion.settle.duration))
+		lamp.release()
+		#expect(!lamp.release() && lamp.isDrawn, "the light is still on its way out")
+		try await until { !lamp.isDrawn }
+	}
+
+	@Test func aClickDoesNotCutAPassShort() async throws {
+		guard !Motion.systemReducesMotion else { return }
+		let lamp = lamp()
+		let pass = Task { await lamp.pass() }
+		try await until { lamp.passStart != nil }
+		lamp.press(at: .center)
+		#expect(lamp.release() && lamp.isDrawn)
+		await pass.value
+		#expect(!lamp.isDrawn)
 	}
 
 	@Test func aKeyLightsTheWholeCard() async throws {
