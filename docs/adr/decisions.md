@@ -505,10 +505,10 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
   - After an Actual export, a partly paid date shows there as paid, and the export review says so.
   - Adding interest can be undone from the toast. Accounts shows how many accounts have interest waiting. "Update all values" has no Skip. "Are you paying again?" is asked once.
   - No captions that explain or reassure, and no notes at the foot of a page, beyond the one already there and the unpaid interest line.
-- **What it changes in bills that already work** (follows from the specs, and not yet confirmed by Ryan one by one):
+- **Ryan, 2026-12-27:** a row a bill's own rule links clears only the dates its amount covers, oldest first, instead of every missed date. With one date waiting nothing changes. The rule is loans.md LN-5.10. It replaces this record's earlier line that such a row still cleared them all.
+- **What it changes in bills that already work** (follows from the specs. Ryan had these described to him in plain words on 2026-12-27 and raised no objection. He has not confirmed them):
   - One Mark Paid pays the dates its amount covers, oldest first. It no longer clears every missed date.
   - Post Today and Post for a date leave older missed dates waiting.
-  - A bank row the bill's own rule links still clears them all.
   - A short Mark Paid on money going out starts on "still due".
   - Deleting a payment brings its date back.
   - A late payment dated inside the next date's window moves that date and goes without the schedule id. The payment record links it instead.
