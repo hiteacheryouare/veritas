@@ -192,25 +192,6 @@ struct RealCoreForecastTests {
 		}
 	}
 
-	@Test func applyingSuggestionsBudgetsDecemberAndOneUndoPutsItBack() async throws {
-		try await RealBudget.with { budget in
-			let suggestions = try #require(await budget.workspace.report { try await $0.budgetSuggestions(today: Self.today) })
-			#expect(suggestions.month == AllFeatures.december)
-			let before = await budget.screen(AllFeatures.december)
-			let beforeCells = try suggestions.items.map { try #require(before.sheet).row($0.categoryId).budgeted }
-
-			#expect(await budget.workspace.perform(.applySuggestions(today: Self.today)))
-			let after = try #require(await budget.screen(AllFeatures.december).sheet)
-			for (item, old) in zip(suggestions.items, beforeCells) {
-				#expect(try after.row(item.categoryId).budgeted == (item.amount ?? old), "\(item.reason)")
-			}
-
-			await budget.workspace.undo()
-			let undone = try #require(await budget.screen(AllFeatures.december).sheet)
-			#expect(try suggestions.items.map { try undone.row($0.categoryId).budgeted } == beforeCells)
-		}
-	}
-
 	@Test func theChartsPastIsTheNetWorthReportAndAWhatIfCarriesItsDifference() async throws {
 		// v18, FC-3 and FC-4.2: history before today, the band at every
 		// month, and each what-if's difference as the core sends it.

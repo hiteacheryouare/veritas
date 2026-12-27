@@ -66,7 +66,7 @@ struct DashboardScreen: View {
 			title: { ReportCardWords.removeTitle($0.title) },
 			message: { _ in ReportCardWords.removeMessage }
 		) { card in
-			ConfirmButton(ReportCardWords.remove, role: .destructive) { guard !RepeatClick.isNow else { return }; Task { await model.remove(card) } }
+			ConfirmButton(ReportCardWords.remove, role: .destructive) { guard !NSEvent.isRepeatClick() else { return }; Task { await model.remove(card) } }
 		}
 		.task(id: workspace.changeCount) { await load() }
 		.onFiscalYearChange { await model.load() }
@@ -285,7 +285,7 @@ struct DashboardScreen: View {
 			}
 		}
 		.takeoverConfirm(ReportCardWords.deletePageTitle(model.sheet?.name), isPresented: $isDeleting, message: ReportCardWords.deletePageMessage(cards: model.sheet?.cards.count ?? 0)) {
-			ConfirmButton(ReportCardWords.deletePageConfirm, role: .destructive) { guard !RepeatClick.isNow else { return }; Task { await model.deleteDashboard() } }
+			ConfirmButton(ReportCardWords.deletePageConfirm, role: .destructive) { guard !NSEvent.isRepeatClick() else { return }; Task { await model.deleteDashboard() } }
 		}
 	}
 }

@@ -1,6 +1,6 @@
 import XCTest
 
-/// Forecast against the stub (R-FC-1 to R-FC-4): the four horizons with their
+/// Forecast against the stub (R-FC-1, R-FC-2, R-FC-4): the four horizons with their
 /// bands, and a what-if joining the compare.
 /// The stub's baseline grows from whatever today is, so the figures hold on any day.
 final class ForecastJourneyTests: XCTestCase {
@@ -77,7 +77,7 @@ final class ForecastJourneyTests: XCTestCase {
 	private func openForecast() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.typeKey("6", modifierFlags: .command)
+		app.typeKey("7", modifierFlags: .command)
 		XCTAssertTrue(app.screen("forecast").waitForExistence(timeout: 5))
 		return app
 	}

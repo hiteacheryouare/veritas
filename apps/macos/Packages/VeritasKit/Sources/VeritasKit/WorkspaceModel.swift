@@ -135,12 +135,20 @@ public final class WorkspaceModel {
 	/// A problem with the budget's file that fills the window until it's answered.
 	public internal(set) var trouble: DocumentTrouble?
 	public private(set) var isFixingTrouble = false
+	/// Another budget wants this window while it's the only way to save the open one, whose file was deleted.
+	public private(set) var isAskingToReplaceDeleted = false
+	@ObservationIgnored private var replaceAnswer: CheckedContinuation<Bool, Never>?
+	@ObservationIgnored private var agreedToReplace = false
 	#if DEBUG
 	/// Fails every page's read while the Debug menu asks for it.
-	@ObservationIgnored var sampleReadFailure: FfiError?
+	@ObservationIgnored public var sampleReadFailure: FfiError?
+	/// Fails the next command that shows its own refusals, once.
+	@ObservationIgnored public var sampleWriteFailure: FfiError?
 	#endif
 	@ObservationIgnored private var isPageFailing = false
 	@ObservationIgnored private var isReadAlert = false
+	/// The bills and paychecks that auto-post have been tried since the budget opened.
+	@ObservationIgnored private var hasMaintained = false
 	/// Which notices the person closed in the open budget.
 	public private(set) var dismissals = NoticeDismissals(kept: [:]) { _ in }
 
@@ -277,6 +285,8 @@ public final class WorkspaceModel {
 	public private(set) var collapsedGroups: Set<String> = []
 	/// Bills due soon, read once when a budget opens (Settings › Celebrations & nudges).
 	public private(set) var billReminder: String?
+	/// Where its Show button goes: Automations when only scheduled transactions are due.
+	public private(set) var billReminderPage = Screen.bills
 	/// Set when a budget opens with "Groups start collapsed" on; the Budget
 	/// screen's first load folds every group and clears it.
 	public var foldsGroupsOnNextLoad = false
@@ -456,6 +466,7 @@ public final class WorkspaceModel {
 		guard phase != .working else { return }
 		documentWaiting = nil
 		if isOpen(document) { return }
+		guard await mayReplaceBudget() else { return }
 		dropFailure()
 		if phase == .open { await closeBudget() }
 		await reopen(document: document, asking: true)
@@ -484,10 +495,34 @@ public final class WorkspaceModel {
 		await openDocument(document)
 	}
 
+	/// Every way another budget takes this window asks here first. A deleted budget can't be
+	/// opened again, so it closes only when the person agrees, as Close Budget asks.
+	private func mayReplaceBudget() async -> Bool {
+		if agreedToReplace { return true }
+		if let trouble, !trouble.isCleared, !trouble.isDeleted, phase == .open {
+			// The Trash may have been emptied since the window last looked.
+			await retrySave(quietly: true)
+		}
+		guard trouble?.isDeleted == true else { return true }
+		answerReplacingDeleted(false)
+		return await withCheckedContinuation { answer in
+			replaceAnswer = answer
+			isAskingToReplaceDeleted = true
+		}
+	}
+
+	public func answerReplacingDeleted(_ agreed: Bool) {
+		isAskingToReplaceDeleted = false
+		guard let replaceAnswer else { return }
+		self.replaceAnswer = nil
+		agreedToReplace = agreed
+		replaceAnswer.resume(returning: agreed)
+	}
+
 	/// The person agreed: the copy opens as a separate budget with an id of its own.
 	public func openAsCopy(_ copy: PendingCopy) async {
 		pendingCopy = nil
-		guard phase != .working else { return }
+		guard phase != .working, await mayReplaceBudget() else { return }
 		dropFailure()
 		let library = library
 		if phase == .open { await closeBudget() }
@@ -503,7 +538,7 @@ public final class WorkspaceModel {
 	/// The person chose how to open a file another Mac has open.
 	public func openLeased(_ lease: PendingLease, mode: OpenMode) async {
 		pendingLease = nil
-		guard phase != .working else { return }
+		guard phase != .working, await mayReplaceBudget() else { return }
 		dropFailure()
 		let library = library
 		let recents = recents
@@ -818,7 +853,7 @@ public final class WorkspaceModel {
 	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
 	public func importActualZip(_ zip: URL, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
-		guard let document = await saveLocation(for: zip.deletingPathExtension().lastPathComponent) else { return }
+		guard let document = await saveLocation(for: zip.deletingPathExtension().lastPathComponent), await mayReplaceBudget() else { return }
 		dropFailure()
 		isImportingBudget = true
 		askExperience(whileBringing: zip.deletingPathExtension().lastPathComponent)
@@ -1009,7 +1044,7 @@ public final class WorkspaceModel {
 
 	/// The sheet closes first, as a new budget's does. A failure offers Try again with the same choices.
 	public func createYnabBudget(name: String, request: YnabRequest, then: (@MainActor () async -> Void)? = nil) async {
-		guard let document = await saveLocation(for: name) else { return }
+		guard let document = await saveLocation(for: name), await mayReplaceBudget() else { return }
 		dropFailure()
 		ynabImport = nil
 		let library = library
@@ -1311,7 +1346,7 @@ public final class WorkspaceModel {
 	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
 	public func createBudget(_ budget: NewBudget, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
-		guard let document = await saveLocation(for: budget.name) else { return }
+		guard let document = await saveLocation(for: budget.name), await mayReplaceBudget() else { return }
 		dropFailure()
 		isImportingBudget = true
 		await open(during: .creating, then: endingImport(after: then)) { [weak self] in
@@ -1323,6 +1358,7 @@ public final class WorkspaceModel {
 
 	public func exportActualZip(to destination: URL) async {
 		guard let session, canExport else { return }
+		let document = overview?.document
 		do {
 			let findings = try await session.exportActualZip(to: destination)
 			if !findings.isEmpty {
@@ -1330,7 +1366,7 @@ public final class WorkspaceModel {
 				sheet = .integrityReport
 			}
 		} catch {
-			present(error, during: .export) { [weak self] in await self?.exportActualZip(to: destination) }
+			present(error, during: .export, retry: ifStillOpen(session, at: document) { [weak self] in await self?.exportActualZip(to: destination) })
 		}
 	}
 
@@ -1516,15 +1552,15 @@ public final class WorkspaceModel {
 	@discardableResult
 	public func change<T: Sendable>(_ write: @Sendable (any BudgetSession) async throws -> T) async -> T? {
 		guard let session else { return nil }
+		let before = commits.value
 		do {
-			let before = commits.value
 			let result = try await write(session)
 			showOwnCommit(since: before)
 			stepCount += 1
 			await refresh()
 			return result
 		} catch {
-			present(error)
+			present(error, saved: savedNothing(since: before))
 			return nil
 		}
 	}
@@ -1534,8 +1570,8 @@ public final class WorkspaceModel {
 	@discardableResult
 	public func change<T: Sendable>(_ write: @Sendable (any BudgetSession) async throws -> T, inline: (String) -> Void) async -> T? {
 		guard let session else { return nil }
+		let before = commits.value
 		do {
-			let before = commits.value
 			let result = try await write(session)
 			showOwnCommit(since: before)
 			stepCount += 1
@@ -1545,7 +1581,7 @@ public final class WorkspaceModel {
 			if case .inline(let message) = ErrorPresentation(error) {
 				inline(message)
 			} else {
-				present(error)
+				present(error, saved: savedNothing(since: before))
 			}
 			return nil
 		}
@@ -1602,12 +1638,24 @@ public final class WorkspaceModel {
 		localSettings.setStatementPacket(packet, for: overview.document, year: year)
 	}
 
+	/// A Try Again for the budget the error came from. Another budget in the window means there's
+	/// nothing to try, and the same one loaded again still counts.
+	private func ifStillOpen(_ session: any BudgetSession, at document: URL?, retry: (@MainActor () async -> Void)?) -> (@MainActor () async -> Void)? {
+		let isStillOpen: @MainActor () -> Bool = { [weak self] in
+			guard let self, let open = self.session else { return false }
+			return open === session || document.map(self.isOpen) == true
+		}
+		guard let retry, isStillOpen() else { return nil }
+		return { if isStillOpen() { await retry() } }
+	}
+
 	/// Runs one command. Errors are shown here; `false` means nothing changed.
 	@discardableResult
 	public func perform(_ command: Command) async -> Bool {
 		guard let session else { return false }
+		let document = overview?.document
+		let before = commits.value
 		do {
-			let before = commits.value
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
@@ -1616,7 +1664,7 @@ public final class WorkspaceModel {
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
-			present(error) { [weak self] in await self?.perform(command) }
+			present(error, saved: savedNothing(since: before), retry: ifStillOpen(session, at: document) { [weak self] in await self?.perform(command) })
 			return false
 		}
 	}
@@ -1653,7 +1701,7 @@ public final class WorkspaceModel {
 		do {
 			prompts = try await session.valueBelowZeroForImport(command)
 		} catch {
-			show(error, inline: inline)
+			show(error, saved: false, inline: inline)
 			return false
 		}
 		guard await perform(command, inline: inline) else { return false }
@@ -1719,28 +1767,37 @@ public final class WorkspaceModel {
 	/// A command from a sheet that shows the core's `Invalid` message beside
 	/// its own fields. Every other error is shown as `perform` shows it.
 	@discardableResult
-	public func perform(_ command: Command, inline: (String) -> Void) async -> Bool {
+	public func perform(_ command: Command, retry: (@MainActor () async -> Void)? = nil, recorded: (Int) -> Void = { _ in }, inline: (String) -> Void) async -> Bool {
 		guard let session else { return false }
+		let document = overview?.document
+		let before = commits.value
 		do {
-			let before = commits.value
+			#if DEBUG
+			if let failure = sampleWriteFailure {
+				sampleWriteFailure = nil
+				throw failure
+			}
+			#endif
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
+			recorded(stepCount)
 			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
-			show(error, inline: inline)
+			show(error, saved: savedNothing(since: before), retry: ifStillOpen(session, at: document, retry: retry), inline: inline)
 			return false
 		}
 	}
 
-	private func show(_ error: any Error, inline: (String) -> Void) {
+	/// Without a `retry` the alert only closes, and the form behind it still has its own button.
+	private func show(_ error: any Error, saved: Bool?, retry: (@MainActor () async -> Void)? = nil, inline: (String) -> Void) {
 		if case .inline(let message) = ErrorPresentation(error) {
 			inline(message)
 		} else {
-			present(error)
+			present(error, saved: saved, retry: retry)
 		}
 	}
 
@@ -1776,6 +1833,7 @@ public final class WorkspaceModel {
 	public func switchTo(_ budget: RecentBudgets.Entry) async {
 		guard phase != .working else { return }
 		if overview.map({ RecentBudgets.key($0.document) }) == budget.id { return }
+		guard await mayReplaceBudget() else { return }
 		dropFailure()
 		await closeBudget()
 		await reopen(document: budget.document, asking: true)
@@ -1821,15 +1879,16 @@ public final class WorkspaceModel {
 
 	public func undo() async {
 		guard let session, canUndo, !isOnboardingActive else { return }
+		let document = overview?.document
+		let before = commits.value
 		do {
-			let before = commits.value
 			try await session.undo()
 			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()
 		} catch {
-			present(error)
+			present(error, saved: savedNothing(since: before), retry: ifStillOpen(session, at: document) { [weak self] in await self?.undo() })
 		}
 	}
 
@@ -1843,8 +1902,8 @@ public final class WorkspaceModel {
 		_ write: @Sendable (any BudgetSession) async throws -> T
 	) async -> T? {
 		guard let session else { return nil }
+		let before = commits.value
 		do {
-			let before = commits.value
 			let result = try await write(session)
 			if wrote(result) {
 				showOwnCommit(since: before)
@@ -1857,7 +1916,7 @@ public final class WorkspaceModel {
 			if case .inline(let message) = ErrorPresentation(error) {
 				inline(message)
 			} else {
-				present(error)
+				present(error, saved: savedNothing(since: before))
 			}
 			return nil
 		}
@@ -1865,15 +1924,16 @@ public final class WorkspaceModel {
 
 	public func redo() async {
 		guard let session, canRedo, !isOnboardingActive else { return }
+		let document = overview?.document
+		let before = commits.value
 		do {
-			let before = commits.value
 			try await session.redo()
 			showOwnCommit(since: before)
 			stepCount += 1
 			invalidateCardTitles()
 			await refresh()
 		} catch {
-			present(error)
+			present(error, saved: savedNothing(since: before), retry: ifStillOpen(session, at: document) { [weak self] in await self?.redo() })
 		}
 	}
 
@@ -1905,6 +1965,8 @@ public final class WorkspaceModel {
 
 	/// Working until the session has closed, so nothing opens or switches meanwhile.
 	public func closeBudget() async {
+		answerReplacingDeleted(false)
+		agreedToReplace = false
 		phase = .working
 		billReminder = nil
 		wrappedStoryYear = nil
@@ -1935,6 +1997,8 @@ public final class WorkspaceModel {
 		integrityReport = nil
 		sheet = nil
 		comparedScenarios = []
+		pendingBillID = nil
+		pendingNewBill = nil
 		destination = .start
 		backHistory = []
 		forwardHistory = []
@@ -1959,6 +2023,12 @@ public final class WorkspaceModel {
 		if announced > before, shownCommits >= announced { return }
 		shownCommits = announced
 		noteChanged()
+	}
+
+	/// `false` when a write that failed changed nothing. The core announces every commit before
+	/// it answers, even when it hits a bug, so with one announced we can't be sure.
+	private func savedNothing(since before: Int) -> Bool? {
+		commits.value == before ? false : nil
 	}
 
 	private func noteChanged() {
@@ -2005,6 +2075,10 @@ public final class WorkspaceModel {
 				return
 			}
 			apply(overview)
+			// Solved, so the next one is news even when it reads the same. Until it has been
+			// tried since opening, no problem says nothing.
+			if hasMaintained, overview.scheduleProblem == nil { dismissals.restore(NoticeDismissals.schedules) }
+			if !overview.isChecking, overview.snapshotProblem == nil { dismissals.restore(NoticeDismissals.snapshots) }
 			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
@@ -2025,10 +2099,11 @@ public final class WorkspaceModel {
 		_ error: any Error,
 		during operation: Operation = .change,
 		isRefresh: Bool = false,
+		saved: Bool? = nil,
 		retry: (@MainActor () async -> Void)? = nil
 	) {
 		let operation = isRefresh && operation == .change ? .read : operation
-		switch ErrorPresentation(error, during: operation).withoutField {
+		switch ErrorPresentation(error, during: operation, saved: operation == .read ? true : saved).withoutField {
 		case .nothing, .inline:
 			break
 		case .refresh:
@@ -2051,7 +2126,7 @@ public final class WorkspaceModel {
 				self.retry = { [weak self] in await self?.readAgain() }
 			}
 			isReadAlert = operation == .read
-			alert = content
+			alert = self.retry == nil ? content.withoutRetry : content
 		}
 	}
 
@@ -2073,10 +2148,24 @@ public final class WorkspaceModel {
 		await action?()
 	}
 
-	/// A bill another screen asked the Bills screen to open, such as a bill's rule on the Rules page.
+	/// A bill another screen asked Bills or Automations to open, such as a bill's rule on the Rules page.
 	public var pendingBillID: String?
-	/// ⌘K's New bill, waiting for the Bills screen to open its editor.
-	public var pendingNewBill = false
+	/// ⌘K's New Bill, New Paycheck or New Scheduled Transaction, waiting for its page to open the editor.
+	public var pendingNewBill: BillFiling?
+
+	/// Opens a schedule on the page it's filed on (BL-7 rule 8).
+	public func openBill(_ id: String) async {
+		let today = Self.today()
+		switch await attempt({ try await $0.bills(today: today) }) {
+		case .success(let bills):
+			guard let bill = bills.first(where: { $0.id == id }) else { return await readAgain() }
+			go(to: .screen(bill.filing.page))
+			pendingBillID = id
+		case .failure(let error):
+			present(error, isRefresh: true) { [weak self] in await self?.openBill(id) }
+		case nil: break
+		}
+	}
 
 	/// How the current page was reached, which picks its transition: a page
 	/// opened from a row on another page pushes in, anything else fades through.
@@ -2152,6 +2241,8 @@ public final class WorkspaceModel {
 	private func show(_ destination: Destination, arrival: Arrival) {
 		isSettingsShown = false
 		pageBack = nil
+		pendingBillID = nil
+		pendingNewBill = nil
 		Signposts.pageBegan(destination)
 		if arrival == .drill {
 			drilledFrom = self.destination
@@ -2182,9 +2273,9 @@ public final class WorkspaceModel {
 	public func perform(_ command: PaletteCommand) {
 		guard !isPageCovered else { return }
 		switch command {
-		case .newBill:
-			pendingNewBill = readOnly == nil
-			go(to: .screen(.bills))
+		case .newBill: startNewBill(.bill)
+		case .newPaycheck: startNewBill(.paycheck)
+		case .newScheduledTransaction: startNewBill(.scheduled)
 		case .connectAIApp:
 			openMagicMoney(.connection)
 		case .copySnapshot:
@@ -2222,6 +2313,11 @@ public final class WorkspaceModel {
 		}
 	}
 
+	private func startNewBill(_ filing: BillFiling) {
+		go(to: .screen(filing.page))
+		pendingNewBill = readOnly == nil ? filing : nil
+	}
+
 	public func openMagicMoney(_ part: MagicMoneyPart) {
 		magicMoneyPart = part
 		go(to: .screen(.magicMoney))
@@ -2257,6 +2353,7 @@ public final class WorkspaceModel {
 		let due = (try? await session.upcoming(days: UInt32(days), today: today)) ?? []
 		let reminder = BillWords.reminder(due, today: today, days: days)
 		if let reminder, dismissals.hides("billReminder", saying: "\(reminder)|\(today)") { return }
+		billReminderPage = BillWords.reminderBills(due).allSatisfy { $0.filing == .scheduled } ? .automations : .bills
 		billReminder = reminder
 	}
 
@@ -2315,6 +2412,7 @@ public final class WorkspaceModel {
 		// An offer queued for the budget this replaces never shows over the next.
 		upgradeOfferPending = false
 		heldYnabPairs = nil
+		defer { agreedToReplace = false }
 		do {
 			let opened = try await opening()
 			let overview: BudgetOverview
@@ -2340,6 +2438,15 @@ public final class WorkspaceModel {
 				} catch {
 					present(error)
 				}
+			}
+			// The open budget's file can be deleted while the next one is made.
+			if let session, session !== opened, trouble?.isDeleted == true {
+				phase = previousPhase
+				guard await mayReplaceBudget() else {
+					await opened.close()
+					return false
+				}
+				phase = .working
 			}
 			if let session, session !== opened {
 				await session.close()
@@ -2372,10 +2479,16 @@ public final class WorkspaceModel {
 			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: overview.document) { [weak self] error in
 				self?.present(error)
 			}
+			settings.onBackupRead = { [weak self, weak settings] backup in
+				if backup.lastAt != nil, backup.lastProblem == nil, backup.lastNote == nil { self?.dismissals.restore(NoticeDismissals.backup) }
+				if settings?.folderState.url != nil { self?.dismissals.restore(NoticeDismissals.backupFolderUnavailable) }
+			}
 			self.settings = settings
 			startBridge(for: opened)
+			hasMaintained = false
 			do {
 				try await opened.maintain()
+				hasMaintained = true
 			} catch {
 				present(error)
 			}

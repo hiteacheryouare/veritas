@@ -76,7 +76,7 @@ struct WhatIfsScreen: View {
 			title: { "Delete \($0.name)?" },
 			message: { ForecastWords.deleteConsequence(events: $0.events.count) }
 		) { scenario in
-			ConfirmButton("Delete What-If", role: .destructive) { guard !RepeatClick.isNow else { return }; Task { _ = await model.delete(scenario.id) } }
+			ConfirmButton("Delete What-If", role: .destructive) { guard !NSEvent.isRepeatClick() else { return }; Task { _ = await model.delete(scenario.id) } }
 				.accessibilityIdentifier("whatIfs.delete.confirm")
 		}
 		.task(id: workspace.changeCount) { await model.load() }
@@ -243,7 +243,7 @@ private struct EventRow: View {
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("whatIfs.event.edit.\(event.id)")
 			MoreMenu("Actions for \(model.words.sentence(event.change))", identifier: "whatIfs.event.more.\(event.id)") {
-				Button("Remove", role: .destructive) { guard !RepeatClick.isNow else { return }; Task { _ = await model.remove(event.id, from: scenario.id) } }
+				Button("Remove", role: .destructive) { guard !NSEvent.isRepeatClick() else { return }; Task { _ = await model.remove(event.id, from: scenario.id) } }
 					.accessibilityIdentifier("whatIfs.event.remove.\(event.id)")
 			}
 			.disabled(model.isReadOnly)

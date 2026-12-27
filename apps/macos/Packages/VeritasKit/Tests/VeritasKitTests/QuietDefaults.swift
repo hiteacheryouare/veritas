@@ -62,8 +62,8 @@ extension BudgetSession {
 			laterDefault: BudgetPlace(categoryId: nil), belowZero: nil, schedules: [], rules: [], holdsNothing: true
 		)
 	}
-	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview {
-		SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true)
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
+		CoverPreview(split: SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true), laterShortfall: nil)
 	}
 	func archivedBalances(today: String) async throws -> [ArchivedBalance] { [] }
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {
@@ -114,7 +114,6 @@ extension BudgetSession {
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity { throw FfiError.Invalid(message: "no owner's equity in this fake") }
 	func taxSummary(year: Int32) async throws -> TaxSummary { throw FfiError.Invalid(message: "no tax summary in this fake") }
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast { throw FfiError.Invalid(message: "no forecast in this fake") }
-	func budgetSuggestions(today: String) async throws -> SuggestionList { throw FfiError.Invalid(message: "no suggestions in this fake") }
 	func scenarios(today: String) async throws -> [ScenarioSummary] { [] }
 	func createScenario(named name: String, firstEvent: ScenarioChange?, today: String) async throws -> String { "" }
 	var canPlanTransfers: Bool { false }

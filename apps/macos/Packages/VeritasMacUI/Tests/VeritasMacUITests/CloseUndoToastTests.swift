@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 import VeritasCore
 @testable import VeritasDesign
@@ -71,7 +72,7 @@ struct CloseUndoToastTests {
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let before = Set(bills.bills.map(\.id))
-			bills.startNew()
+			await bills.startNew(.bill)
 			bills.editing?.draft.accountId = J.checking
 			bills.editing?.draft.amount = .exact(amount: 1_500)
 			try #require(await bills.save(), "a bill with only an account and an amount")
@@ -85,6 +86,92 @@ struct CloseUndoToastTests {
 			await toasts.undoCurrent()
 			await bills.load()
 			#expect(bills.bills.first { $0.id == bill.id }?.state == .active)
+		}
+	}
+
+	/// The confirm closes in the same turn its button runs, so the delete can't read which one was asked about afterwards.
+	@Test func confirmingADeleteDeletesTheOneAskedAboutAndOffersUndo() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let bill = try #require(bills.bills.first { $0.state == .active })
+			let toasts = ToastCenter.held()
+			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: bills)).environment(toasts) }
+			defer { window.close() }
+			bills.askToDelete(bill.id)
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.5)
+
+			try await ConfirmButtonPressTests.press("bill.\(bill.id).confirmDelete", in: window)
+
+			#expect(await window.until { toasts.current != nil }, "the toast offers Undo")
+			#expect(bills.bill(bill.id) == nil)
+			#expect(toasts.current?.message.contains(bill.shownName) == true)
+			await toasts.undoCurrent()
+			await bills.load()
+			#expect(bills.bill(bill.id) == bill, "Undo brings back the same one")
+		}
+	}
+
+	@Test func savingAnotherTypeInTheEditorSaysWhichPageItWentTo() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let bill = try #require(bills.bills.first { $0.filing == .bill && $0.draft != nil && $0.state == .active })
+			let toasts = ToastCenter.held()
+			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: bills)).environment(toasts) }
+			defer { window.close() }
+			await bills.edit(bill)
+			bills.editing?.pickedFiling = .scheduled
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.5)
+
+			try await ConfirmButtonPressTests.press("billEditor.save", in: window)
+
+			#expect(await window.until { toasts.current != nil }, "\(String(describing: bills.editing?.problem))")
+			#expect(toasts.current?.message == BillWords.moved(bill.nameInSentence, to: .scheduled))
+			await toasts.undoCurrent()
+			await bills.load()
+			#expect(bills.bill(bill.id)?.filing == .bill)
+		}
+	}
+
+	/// The keys on Bills wait for the Mark Paid popover, so one that has lost its card mustn't stay open.
+	@Test func markPaidClosesWhenItsCardGoes() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let card = try #require(bills.cards.first)
+			let paying = PayingBox(card)
+			let window = TakeoverWindow { Color.clear.modifier(PayingFollowsCards(paying: Binding(get: { paying.card }, set: { paying.card = $0 }), model: bills)) }
+			defer { window.close() }
+			await window.settle(0.2)
+			#expect(paying.card == card)
+			#expect(await bills.pause(card.billId))
+			#expect(await window.until { paying.card == nil })
+		}
+	}
+
+	@MainActor @Observable
+	final class PayingBox {
+		var card: BillCard?
+		init(_ card: BillCard) { self.card = card }
+	}
+
+	@Test func savingFromTheIconPickerSetsTheIconOfTheOneItWasOpenedFor() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let bills = BillsModel(workspace: workspace)
+			await bills.load()
+			let bill = try #require(bills.bills.first { $0.state == .active })
+			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: bills)) }
+			defer { window.close() }
+			bills.pickingIcon = bill.id
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.5)
+			try await ConfirmButtonPressTests.press("iconPicker.symbol.drop", in: window)
+			try await ConfirmButtonPressTests.press("iconPicker.save", in: window)
+			#expect(await window.until { bills.bill(bill.id)?.icon == "drop" })
+			#expect(await window.until { bills.pickingIcon == nil }, "and the picker closes")
 		}
 	}
 
@@ -113,6 +200,35 @@ struct CloseUndoToastTests {
 
 			await toasts.undoCurrent()
 			#expect(workspace.stepCount == steps, "the toast's Undo would take back the later change, so it does nothing")
+			await goals.load()
+			#expect(goals.goals.first { $0.id == goal.id }?.state == .closed)
+		}
+	}
+
+	@Test func tryAgainFinishesACloseThatCouldNotBeSaved() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let (goals, goal) = try await bike(in: workspace)
+			let toasts = ToastCenter.held()
+			let steps = workspace.stepCount
+			let window = TakeoverWindow {
+				PresentedOnce(size: .medium) { BudgetSplit(goals.closer(for: goal)) }
+					.environment(toasts)
+			}
+			defer { window.close() }
+			try #require(await window.until { window.center.isActive })
+			await window.settle(0.8)
+			workspace.sampleWriteFailure = .Storage(message: "disk I/O error")
+			await window.press(.return)
+			try #require(await window.until { workspace.alert != nil })
+			#expect(workspace.alert?.offersRetry == true)
+			#expect(window.center.isActive && toasts.current == nil && workspace.stepCount == steps, "nothing was closed")
+
+			workspace.alert = nil
+			await workspace.retryFailedAction()
+
+			#expect(workspace.stepCount == steps + 1, "one undo step")
+			#expect(await window.until { !window.center.isActive }, "the dialog goes")
+			#expect(await window.until { toasts.current != nil })
 			await goals.load()
 			#expect(goals.goals.first { $0.id == goal.id }?.state == .closed)
 		}

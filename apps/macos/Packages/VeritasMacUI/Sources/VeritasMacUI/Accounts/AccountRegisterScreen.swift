@@ -152,7 +152,7 @@ struct AccountRegisterScreen: View {
 				if values.status?.eligible == true {
 					ValueStrip(model: values) { isShowingValueHistory = true }
 				}
-				if !isEmpty, let plotHeight = room.plotHeight {
+				if !isEmpty, register.hasGraph, let plotHeight = room.plotHeight {
 					BalanceGraphCard(
 						register: register, height: plotHeight, isLiability: workspace.overview?.isLiability(accountID) ?? false,
 						marked: values.markedDates, mutedAfter: values.status?.overdue == true ? values.status?.latestDate : nil
@@ -275,6 +275,7 @@ struct RegisterFilters: View {
 	/// Set by ⌘F; the search field takes focus and clears it.
 	@Binding var find: Bool
 	@FocusState private var isSearchFocused: Bool
+	@State private var chipsWrap = false
 
 	private func choices(showsCount: Bool) -> some View {
 		HStack(spacing: Spacing.s2) {
@@ -296,9 +297,17 @@ struct RegisterFilters: View {
 	}
 
 	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			controls
+			if chipsWrap { choices(showsCount: true) }
+		}
+		.controlSize(.large)
+	}
+
+	private var controls: some View {
 		HStack(spacing: Spacing.s2) {
 			RegisterRangePicker(register: register)
-			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search")
+			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search", isFocused: $isSearchFocused)
 				.frame(minWidth: 220, idealWidth: 260, maxWidth: 260)
 				.layoutPriority(1)
 				.onSubmit { Task { await applySearch() } }
@@ -306,7 +315,6 @@ struct RegisterFilters: View {
 					if !search.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
 					if !Task.isCancelled { await applySearch() }
 				}
-				.focused($isSearchFocused)
 				.task(id: find) {
 					guard find else { return }
 					isSearchFocused = true
@@ -316,6 +324,9 @@ struct RegisterFilters: View {
 			ViewThatFits(in: .horizontal) {
 				choices(showsCount: true)
 				choices(showsCount: false)
+				Color.clear.frame(width: 0, height: 0)
+					.onAppear { chipsWrap = true }
+					.onDisappear { chipsWrap = false }
 			}
 			.frame(maxWidth: .infinity)
 			MoreMenu("Filters", identifier: "register.filters", showsTitle: true) {
@@ -344,7 +355,6 @@ struct RegisterFilters: View {
 				}
 			}
 		}
-		.controlSize(.large)
 	}
 }
 
@@ -355,9 +365,11 @@ struct RegisterFilterChips: View {
 	var body: some View {
 		if let status = register.filter.status {
 			chip(Self.title(status), identifier: "register.chip.status") { $0.status = nil }
+				.layoutPriority(1)
 		}
 		if let tag = register.filter.tag {
 			chip("#\(tag)", identifier: "register.chip.tag") { $0.tag = nil }
+				.help("#\(tag)")
 		}
 	}
 
@@ -375,6 +387,7 @@ struct RegisterFilterChips: View {
 		} label: {
 			HStack(spacing: Spacing.s1) {
 				Text(title)
+					.lineLimit(1)
 				Image(systemName: "xmark")
 					.font(.caption2.weight(.semibold))
 			}
@@ -422,23 +435,36 @@ struct BalanceGraph: View {
 	var marked: Set<String> = []
 	/// VAL-6.2: an overdue account's flat stretch after this day is drawn muted.
 	var mutedAfter: String?
-	@State private var hovered: String?
-	@State private var hoveredX: CGFloat?
-	@State private var calloutSize = CGSize.zero
+	/// Read only by the layer over the chart: years of days take too long to draw again for every one the pointer crosses.
+	@State var hover = Hover()
+
+	@Observable final class Hover {
+		struct Spot: Equatable {
+			let point: BalancePoint
+			let position: CGPoint
+		}
+
+		var spot: Spot?
+	}
 
 	var body: some View {
+		graph.onChange(of: history) { hover.spot = nil }
+	}
+
+	@ViewBuilder private var graph: some View {
 		if let history, let plot = Plot(history), let first = history.points.first, let last = history.points.last {
 			ZStack {
+				let (start, end) = Self.ends(from: first.date, to: last.date)
 				let values = history.points.map { Double($0.balance) / 100 }
 				let domain = Self.domain(values)
 				let baseline = ZeroSplit.baseline(in: domain)
-				let hoveredDay = hovered.flatMap { day in plot.days.first { $0.point.date == day } }
+				let area = Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: Self.aboveArea().color, below: Self.belowArea(isLiability: isLiability).color)
 				let line = Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color)
 				Chart {
 					ForEach(plot.line, id: \.x) { point in
 						AreaMark(x: .value("Day", point.x), yStart: .value("Floor", baseline), yEnd: .value("Balance", point.balance))
 							.interpolationMethod(.monotone)
-							.foregroundStyle(Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: Self.aboveArea().color, below: Self.belowArea(isLiability: isLiability).color))
+							.foregroundStyle(area)
 						LineMark(x: .value("Day", point.x), y: .value("Balance", point.balance))
 							.interpolationMethod(.monotone)
 							.foregroundStyle(line)
@@ -457,13 +483,6 @@ struct BalanceGraph: View {
 							.symbolSize(24)
 							.foregroundStyle(Color.textPrimary)
 					}
-					if let day = hoveredDay {
-						RuleMark(x: .value("Day", day.x))
-							.foregroundStyle(Color.textTertiary)
-						PointMark(x: .value("Day", day.x), y: .value("Balance", day.balance))
-							.symbolSize(40)
-							.foregroundStyle(line)
-					}
 				}
 				.chartXAxis(.hidden)
 				.chartYAxis(.hidden)
@@ -475,39 +494,31 @@ struct BalanceGraph: View {
 							switch phase {
 							case .active(let location):
 								let day = proxy.value(atX: location.x, as: Date.self).map(plot.day(holding:))
-								hovered = day?.point.date
-								hoveredX = day.flatMap { proxy.position(forX: $0.x) }
+								let spot = day.flatMap { day -> Hover.Spot? in
+									guard let x = proxy.position(forX: day.x), let y = proxy.position(forY: day.balance) else { return nil }
+									return Hover.Spot(point: day.point, position: CGPoint(x: x, y: y))
+								}
+								if hover.spot != spot { hover.spot = spot }
 							case .ended:
-								hovered = nil
+								hover.spot = nil
 							}
 						}
 				}
 				.accessibilityChartDescriptor(BalanceChartDescriptor(points: history.points, format: format))
 				// Over the chart rather than as a mark's annotation, which accessibility never reads.
-				.overlay {
-					GeometryReader { geometry in
-						if let day = hoveredDay, let x = hoveredX {
-							callout(day.point)
-								.fixedSize()
-								.onGeometryChange(for: CGSize.self) { $0.size } action: { calloutSize = $0 }
-								.opacity(calloutSize == .zero ? 0 : 1)
-								.position(Self.calloutCenter(x: x, size: calloutSize, width: geometry.size.width))
-						}
-					}
-					.allowsHitTesting(false)
-				}
-				.padding(.trailing, 140)
+				.overlay { HoverLayer(hover: hover, format: format, isLiability: isLiability) }
+				.padding(.trailing, first.date.prefix(4) == last.date.prefix(4) ? 140 : 176)
 				VStack(alignment: .trailing, spacing: Spacing.s0) {
 					if let change = history.change {
 						Text(Self.change(change))
 							.font(.figures(.heading, weight: .semibold))
 							.accessibilityIdentifier("register.change")
-						Text("since \(RegisterRow.short(first.date))")
+						Text("since \(start)")
 							.font(.text(.caption))
 							.foregroundStyle(.textSecondary)
 					}
 					Spacer()
-					Text("\(RegisterRow.short(first.date)) – \(RegisterRow.short(last.date))")
+					Text("\(start) – \(end)")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 				}
@@ -516,26 +527,69 @@ struct BalanceGraph: View {
 			}
 			.accessibilityElement(children: .contain)
 			.accessibilityIdentifier("register.graph")
-			.accessibilityLabel("Balance from \(RegisterRow.short(first.date)), \(format.amount(first.balance)), to \(RegisterRow.short(last.date)), \(format.amount(last.balance))\(history.change.map { ", " + Self.change($0) } ?? "")")
+			.accessibilityLabel(Self.spokenRange(history, format: format))
 		} else {
 			Color.clear
 		}
 	}
 
-	private func callout(_ point: BalancePoint) -> some View {
-		VStack(alignment: .leading, spacing: Spacing.s0) {
-			Text(RegisterRow.full(point.date))
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
-			Text(format.amount(point.balance))
-				.font(.figures(.body, weight: .semibold))
-				.foregroundStyle(point.balance < 0 && !isLiability ? Color.moneyOverspent : Color.textPrimary)
+	/// The graph's first and last dates, with their years when those differ.
+	static func ends(from first: String, to last: String) -> (start: String, end: String) {
+		let show = first.prefix(4) == last.prefix(4) ? RegisterRow.short : RegisterRow.full
+		return (show(first), show(last))
+	}
+
+	static func spokenRange(_ history: BalanceHistory, format: MoneyFormat) -> String {
+		guard let first = history.points.first, let last = history.points.last else { return "" }
+		let (start, end) = ends(from: first.date, to: last.date)
+		return "Balance from \(start), \(format.amount(first.balance)), to \(end), \(format.amount(last.balance))\(history.change.map { ", " + change($0) } ?? "")"
+	}
+
+	/// The hovered day's rule, point and balance.
+	private struct HoverLayer: View {
+		let hover: Hover
+		let format: MoneyFormat
+		let isLiability: Bool
+		@State private var calloutSize = CGSize.zero
+
+		var body: some View {
+			GeometryReader { geometry in
+				if let spot = hover.spot {
+					Rectangle()
+						.fill(Color.textTertiary)
+						.frame(width: 1, height: geometry.size.height)
+						.position(x: spot.position.x, y: geometry.size.height / 2)
+						.accessibilityHidden(true)
+					Circle()
+						.fill((spot.point.balance < 0 ? BalanceGraph.belowLine(isLiability: isLiability) : BalanceGraph.aboveLine()).color)
+						.frame(width: 7, height: 7)
+						.position(spot.position)
+						.accessibilityHidden(true)
+					callout(spot.point)
+						.fixedSize()
+						.onGeometryChange(for: CGSize.self) { $0.size } action: { calloutSize = $0 }
+						.opacity(calloutSize == .zero ? 0 : 1)
+						.position(BalanceGraph.calloutCenter(x: spot.position.x, size: calloutSize, width: geometry.size.width))
+				}
+			}
+			.allowsHitTesting(false)
 		}
-		.padding(Spacing.s2)
-		.background(.surfaceRaised, in: .rect(cornerRadius: Radius.control))
-		.overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.edgeControl) }
-		.accessibilityElement(children: .combine)
-		.accessibilityIdentifier("register.graph.callout")
+
+		private func callout(_ point: BalancePoint) -> some View {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
+				Text(RegisterRow.full(point.date))
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+				Text(format.amount(point.balance))
+					.font(.figures(.body, weight: .semibold))
+					.foregroundStyle(point.balance < 0 && !isLiability ? Color.moneyOverspent : Color.textPrimary)
+			}
+			.padding(Spacing.s2)
+			.background(.surfaceRaised, in: .rect(cornerRadius: Radius.control))
+			.overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.edgeControl) }
+			.accessibilityElement(children: .combine)
+			.accessibilityIdentifier("register.graph.callout")
+		}
 	}
 
 	/// Along the top of the plot, beside the hovered day's rule: after it, or before

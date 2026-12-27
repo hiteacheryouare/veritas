@@ -13,7 +13,7 @@ use veritas_domain::{
 	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
 use veritas_domain::{
-	AssetValuation, FormatPrefs, ReportCard, ReportCardId, SettingKey, ValuationCadence,
+	AssetValuation, Filing, FormatPrefs, ReportCard, ReportCardId, SettingKey, ValuationCadence,
 	ValuationId,
 };
 
@@ -328,6 +328,8 @@ fn schedule_meta_columns(row: &ScheduleMeta) -> Columns {
 		("paused", flag(row.paused)),
 		("display_name", opt_text(row.display_name.as_deref())),
 		("icon", opt_text(row.icon.as_deref())),
+		("image", row.image.clone().map_or(Value::Null, Value::Blob)),
+		("filed_as", opt_text(row.filed_as.map(Filing::stored))),
 	]
 }
 

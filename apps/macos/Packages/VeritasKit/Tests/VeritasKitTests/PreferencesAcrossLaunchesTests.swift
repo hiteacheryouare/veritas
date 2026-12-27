@@ -158,7 +158,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			let bonus = try await createBill(bills, "Bonus pay", payee: payee, start: Self.day(today, plus: 1), isIncome: true)
 			let early = try XCTUnwrap(bills.card(paidEarly.id), "the early bill has a card before it's paid")
 			let paid = await bills.pay(early, magnitude: 1_000, date: today)
-			XCTAssertTrue(paid, "\(String(describing: bills.actionProblem?.message))")
+			XCTAssertTrue(paid, "\(bills.problem(for: paidEarly.id) ?? "")")
 
 			let document = try XCTUnwrap(budget.workspace.overview?.document)
 			await budget.workspace.closeBudget()
@@ -397,7 +397,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 	private func createBill(
 		_ model: BillsModel, _ name: String, payee: String, start: String, isIncome: Bool = false
 	) async throws -> BillSummary {
-		model.startNew(isIncome: isIncome)
+		await model.startNew(isIncome ? .paycheck : .bill)
 		model.editing?.draft.name = name
 		model.editing?.draft.payeeId = payee
 		model.editing?.draft.accountId = F.checking

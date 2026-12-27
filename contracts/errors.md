@@ -10,11 +10,11 @@ Every failure is a typed error. The core never panics across the FFI (R-REL-7). 
 | `UpgradeInActualFirst { required }` | Import of a file missing migration ids Veritas expects (R-IO-7) | Explains: "Open this budget in Actual {required} or newer, then export it again." |
 | `AuditFailed { violations }` | The invariant audit found problems on open, import or export | Opens the audit report. Nothing is auto-fixed. |
 | `NotAnActualBudget(message)` | A zip without `db.sqlite` and `metadata.json` laid out the way Actual's importer accepts (R-IO-1) | Explains what was found instead. |
-| `Storage(message)` | SQLite failed; the command rolled back and memory was restored (R-REL-1) | "Couldn't save that change." Try Again is offered. When a page's figures were being read instead, the page shows its error state with Try Again (`design/components.md`, Loading), and a part that fails on a page already showing raises "Part of this page didn't load", so the rest stays up. |
+| `Storage(message)` | SQLite failed; the command rolled back and memory was restored (R-REL-1) | "Couldn't save that change." Try Again is offered when the app can run the same change again; otherwise the alert only closes, and the form behind it keeps its own button. When a page's figures were being read instead, the page shows its error state with Try Again (`design/components.md`, Loading), and a part that fails on a page already showing raises "Part of this page didn't load", so the rest stays up. |
 | `Io(message)` | A file or folder problem: disk full, permissions, a missing backup folder (R-REL-4) | Names the path and what to check. Backup failures never block editing. |
 | `Overflow` | Money arithmetic left the i64 range | "That amount is too large." |
 | `Cancelled` | Long work was cancelled through its `CancelToken`: open, create, import or export when the user closed the sheet, or a report or forecast when they navigated away. A cancelled create, import or export leaves nothing behind, and a cancelled open closes the budget again | Nothing. |
-| `Internal(message)` | A bug, including a caught panic | "We hit a bug." Offers to copy the details. Data is untouched. |
+| `Internal(message)` | A bug, including a caught panic | "We hit a bug." Offers to copy the details, and says whether the last change was saved when that is known: a read never changes anything, and the core announces every commit before it answers, a panic included, so a command that failed with none announced changed nothing. |
 
 ## Rules
 

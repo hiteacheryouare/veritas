@@ -30,7 +30,7 @@ struct LaunchHandoffInWindowTests {
 		let app = try await AppWindowProbe(width: 1280, splash: splash)
 		defer { app.close() }
 		let deadline = Date.now.addingTimeInterval(20)
-		while splash.stage != .done, Date.now < deadline {
+		while splash.stage != .done || watch.finished == nil, Date.now < deadline {
 			try await Task.sleep(for: .milliseconds(10))
 		}
 		#expect(splash.stage == .done)

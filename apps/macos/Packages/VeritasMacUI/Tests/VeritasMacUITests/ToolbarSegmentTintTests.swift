@@ -84,7 +84,7 @@ struct ToolbarSegmentTintTests {
 		_ = NSApplication.shared
 		defer { AccentSelection.shared.choice = .default }
 		let model = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
-		let window = window { SiblingSwitcher(model: model, current: .bills) }
+		let window = window { SiblingSwitcher(model: model, current: .automations) }
 		defer { window.close() }
 		let frame = try #require(window.contentView?.superview)
 		for choice in [AccentChoice.preset(.bubblegum), .preset(.matcha)] {
@@ -107,17 +107,17 @@ struct ToolbarSegmentTintTests {
 		}
 	}
 
-	@Test func billsAndRulesAreWhereTheyAreDrawn() async throws {
+	@Test func scheduledAndRulesAreWhereTheyAreDrawn() async throws {
 		let model = await workspace()
-		model.go(to: .screen(.bills))
+		model.go(to: .screen(.automations))
 		let window = window { Pages(model: model) }
 		defer { window.close() }
-		let pages = Screen.bills.siblings
+		let pages = Screen.automations.siblings
 		try #require(pages.count == 2)
-		try await expectSegments(pages.map { page in (page.title, { model.destination == .screen(page) }) }, in: window)
+		try await expectSegments(pages.map { page in (page.siblingTitle, { model.destination == .screen(page) }) }, in: window)
 	}
 
-	@Test func billsListAndTimelineAreWhereTheyAreDrawn() async throws {
+	@Test func billsListAndCalendarAreWhereTheyAreDrawn() async throws {
 		let workspace = await workspace()
 		let model = BillsModel(workspace: workspace)
 		await model.load()
@@ -132,8 +132,8 @@ struct ToolbarSegmentTintTests {
 		window.setContentSize(NSSize(width: 1100, height: 260))
 		window.orderFront(nil)
 		defer { window.close() }
-		let timeline = { ConfirmButtonPressTests.element("bills.timeline", in: window) != nil }
-		try await expectSegments([("List", { timeline() == false }), ("Timeline", { timeline() == true })], in: window)
+		let calendar = { ConfirmButtonPressTests.element("bills.calendar", in: window) != nil }
+		try await expectSegments([("List", { calendar() == false }), ("Calendar", { calendar() == true })], in: window)
 	}
 
 	/// For each segment, last to first so each press moves the selection: an

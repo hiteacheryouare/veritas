@@ -146,6 +146,22 @@ struct TakeoverJourneyTests {
 		}
 	}
 
+	@Test func pressingMoveBudgetTwiceMovesItOnce() async throws {
+		try await withScreen { screen, _ in
+			let groceries = try #require(budgeted(screen)[Self.groceries])
+			let window = TakeoverWindow { PresentedOnce(size: .small) { MoveBudgetSheet(screen: screen, from: Self.groceries) } }
+			defer { window.close() }
+			try await window.waitForTextFocus()
+			try await window.selectAllAndType("40")
+
+			try await ConfirmButtonPressTests.press("moveBudget.move", times: 2, in: window)
+
+			#expect(await window.until { window.center.entries.isEmpty })
+			await screen.load()
+			#expect(budgeted(screen)[Self.groceries] == groceries - 4_000)
+		}
+	}
+
 	@Test func returnInMoveBudgetMovesTheTypedAmountToToBudget() async throws {
 		try await withScreen { screen, _ in
 			let groceries = try #require(budgeted(screen)[Self.groceries])
@@ -312,7 +328,7 @@ struct TakeoverJourneyTests {
 		try await withBudget { workspace in
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
-			bills.startNew()
+			await bills.startNew(.bill)
 			let editing = try #require(bills.editing)
 			let window = TakeoverWindow(size: CGSize(width: 900, height: 560)) {
 				PresentedOnce(size: .medium) { BillEditor(model: bills, editing: editing) }

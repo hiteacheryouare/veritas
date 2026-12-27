@@ -409,6 +409,8 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 					category_id: None,
 					auto_post: false,
 					extras: None,
+					filed_as: None,
+					icon: None,
 				},
 			},
 		),
@@ -536,6 +538,8 @@ fn rewind_to_version(document: &Path, version: i64) {
 		{inbox}
 		DROP TABLE asset_valuations;
 		DROP TABLE report_cards;
+		ALTER TABLE bills DROP COLUMN image;
+		ALTER TABLE bills DROP COLUMN filed_as;
 		ALTER TABLE bills RENAME TO schedule_meta;
 		CREATE TABLE tags_v1 (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, color TEXT, description TEXT, hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)), tombstone INTEGER NOT NULL CHECK (tombstone IN (0, 1))) STRICT;
 		INSERT INTO tags_v1 SELECT * FROM tags;
@@ -750,7 +754,7 @@ fn a_read_only_load_of_an_older_document_writes_nothing_to_it() {
 	}
 }
 
-/// Values live in the document as the record (schema 7): saved on one Mac
+/// Values live in the document as the record (schema 7 on): saved on one Mac
 /// and loaded on another, every value, change and balance comes back.
 #[test]
 fn values_saved_in_a_document_load_on_another_mac_with_the_same_balances() {

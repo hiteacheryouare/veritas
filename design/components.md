@@ -22,6 +22,7 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 - No glass button inside a repeated row. Rows use `.ghost` and `.icon`.
 - Toolbars: items are the system's glass. The screen's primary action takes `.primary` and stands alone (`.sharedBackgroundVisibility(.hidden)`); related items group between `ToolbarSpacer(.fixed)`.
 - Disabled: system dimming on glass, 45% on custom kinds.
+- A button that writes money ignores a double-click's second click (`NSEvent.isRepeatClick`), since the first can bring another button under the pointer. It also ignores a press while the first is saving.
 
 Accessibility:
 - **Reduce Motion:** no press scale on custom kinds.
@@ -41,7 +42,7 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 ## Fields
 
 - `.veritasField()` on a `TextField`: `surface-field`, a hairline `edge-control`, `radius-field`, height = the control size, and a 2 pt `accent.ring` ring outside while focused. The ring follows the field's own focus, so a caller's `.focused` binding keeps working (`ComponentBehaviorTests`).
-- `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. ⌘K's field is the one exception, because it sits on glass.
+- `SearchField("Search payees", text:, identifier:)` for every box that searches or filters: the field's chrome with a magnifier before the text and a × while there is any. The prompt starts with "Search". It filters as the person types, never on Return alone. A screen that moves focus to it passes `isFocused:`, never `.focused`, so the text, the ring and the screen share one focus state. ⌘K's field is the one exception, because it sits on glass.
 - `.formPicker()` on a menu `Picker` in a form row: as wide as its choice up to 300, and a longer name shortens at the end. Never `.fixedSize()` on a picker whose choices are names a person typed (payees, accounts, envelopes, groups): it runs off the card.
 - Invalid: the edge becomes `danger.edge` and `ProblemNote` shows under the field in `danger.ink` (not `money-overspent`), saying what to type.
 - Amount fields keep `AmountTextField`, which draws the same ring and the same invalid state.
@@ -153,7 +154,7 @@ One tile for bills, paychecks, scheduled transactions, goals and accounts. It re
 
 | Content | Drawn |
 |---|---|
-| Symbol | SF Symbol at 0.56 of the side, `text-secondary` on `surface-selected`. A goal's symbol keeps its goal color on that color's wash |
+| Symbol | SF Symbol at 0.56 of the side (0.46 for the bicycle, sofa and game controller, which are wide), `text-secondary` on `surface-selected`. A goal's symbol keeps its goal color on that color's wash |
 | Emoji | 0.78 of the side, no ground |
 | Image | Fills the tile, cropped to a square, `edge-grouped` hairline so a pale image has an edge |
 | Bank logo | On `surface-paper` in both appearances, as today |
@@ -174,22 +175,22 @@ A `medium` takeover, titled for the thing it belongs to.
 │   └────┘  └──┘                                               │
 │            [ Symbol | Emoji | Image ]                        │ segmented (+ Logo for accounts)
 │   [ 🔍 Search symbols                                     ]  │
-│   ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐          │ 40 tiles, 12 gap
-│   └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘          │ scrolls at 5 rows
+│   ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐          │ 40 tiles, 8 gap
+│   └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘          │ scrolls, 280 tall
 ├──────────────────────────────────────────────────────────────┤
 │                                     [ Cancel ]  [ Save ]     │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- **Symbol:** a bundled set in named groups (home, transport, food, health, services, giving, work). Ten 40 pt tiles across 512 with gaps of 12. Bills put home and services first; goals put theirs first. Search matches words, not symbol names.
+- **Symbol:** a bundled set in named groups (home, transport, food, health, services, giving, work). Ten 40 pt tiles a row with gaps of 8, which leaves room for a scroll bar that always shows. Bills put home and services first; goals put theirs first. Search matches words, not symbol names.
 - **Emoji:** a field that takes one emoji, with a button that opens the system's picker, and a row of the last ten used.
 - **Image:** a drop area 120 tall with Choose Image…, which also takes a paste. It is cropped to a square around its center, shrunk to 128 × 128 and kept in the budget under 128 KB. A picture that can't be read or is too large says so under the area.
 - **Logo:** accounts only: the bundled banks, with their search.
 - The current choice has a 2 pt `accent.ring` 2 pt outside. The preview changes at once; nothing saves until Save.
 - Opens from the tile itself (a button on cards and in editors, "Change icon" to VoiceOver), from ⋯ and from the context menu. It is a dialog and not a popover because it holds a search, a grid and an upload.
 - A new bill suggests a symbol from its name and category as it is typed, until the person picks one. The suggestion comes from a bundled word list, on the Mac.
-- Keyboard: arrows move in the grid, Return picks, ⌘Return saves, ⌘V pastes an image on any tab and switches to Image. VoiceOver reads each symbol's word.
-- Stored with the budget in Veritas's own data and left out of an Actual export, which has no place for it.
+- Keyboard: the grid is one stop and the arrows move the choice in it, ⌘Return saves, ⌘V pastes an image on any tab and switches to Image. VoiceOver reads each symbol's word.
+- Stored inside the budget. An Actual export carries it in Veritas's own table, which Actual ignores, so it comes back on import.
 
 ## Section headers
 
@@ -229,7 +230,7 @@ A confirm's actions take their look from their role: Cancel is secondary, a dest
 
 - Backdrop: the window content blurs by `blur-scrim` (8) under a `surface-scrim` layer. Reduce Transparency: no blur, `surface-scrim-opaque`.
 - Card: `surface-raised`, `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
-- Title row 56: `text-title` semibold, leading `space-5`; × as an `.icon` button, 28, trailing `space-4`.
+- Title row 56: `text-title` semibold, leading `space-5`; a long title takes a second line and the row grows; × as an `.icon` button, 28, trailing `space-4`.
 - Body padded `space-5`, scrolls when taller than the space left.
 - Footer 64: buttons trailing, `space-3` apart, Cancel before the primary, `large` size. Its top hairline shows only while the body scrolls under it.
 - Motion: `overlay` for scrim, blur and card; the card rises 8 pt. Reduce Motion: a 150 ms fade.
@@ -302,6 +303,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 - **Page:** centered in the content area, in the place an empty state goes. The toolbar stays, so the person can leave, step the month or switch tabs. The summary goes too: a page either stands behind its figures or shows none.
 - **Card** (a dashboard card, one Forecast chart): the symbol at 15 and the message on one line inside the card at its usual size, with a `ghost` Try Again. The rest of the page stands.
+- **A later page of a register:** the card, two rows (63, which leaves the hairline under them) tall, where the first missing row on screen would be. It stands on the table's own `surface-field`, scrolls with the rows and stops under the header while more of them are missing. The rows around it stay. Nothing asks for the page again until Try Again or the register's next reload.
 - The words come from the error (`content-writer` writes them) and say what happened without a code. Copy Details puts the technical text on the clipboard with no amounts, names or file paths in it.
 - Try Again shows the spinner in the same spot after its 250 ms. If it fails the same way twice, a second line points to Check Budget for Problems….
 - It is never used for "no data" (that is an empty state) or for damage to the file (that is a critical takeover, Takeover dialogs).

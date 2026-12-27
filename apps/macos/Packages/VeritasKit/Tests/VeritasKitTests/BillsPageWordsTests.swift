@@ -12,16 +12,16 @@ struct BillsPageWordsTests {
 		later: [String] = [], flow: BillFlow = .out, postsAmount: Int64? = -1_000
 	) -> BillCard {
 		BillCard(
-			billId: "rent", name: "Rent", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: flow,
+			billId: "rent", name: "Rent", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: flow, filing: flow == .in ? .paycheck : .bill, allowedFilings: [.bill, .scheduled], inLeftToPay: flow == .out,
 			amount: BillFigure(low: 1_000, high: 1_000, about: false, noAmountCount: 0), date: date, status: status,
 			missedCount: missed, dueToday: dueToday, laterDates: later, autoPost: false, postsAmount: postsAmount,
-			paidTodayCounts: true, postsFor: date, canSkip: true
+			canSkip: true
 		)
 	}
 
 	func paid(count: UInt32, flow: BillFlow = .out, state: BillState? = .active, next: String? = nil) -> PaidBillCard {
 		PaidBillCard(
-			billId: "rent", name: "Rent", payeeName: nil, icon: nil, flow: flow, amount: 1_000, count: count,
+			billId: "rent", name: "Rent", payeeName: nil, icon: nil, flow: flow, filing: flow == .in ? .paycheck : .bill, amount: 1_000, count: count,
 			lastDate: "2026-12-17", state: state, nextDate: next
 		)
 	}
@@ -54,16 +54,72 @@ struct BillsPageWordsTests {
 
 		let mixed = BillWords.figure(BillFigure(low: 4_500, high: 4_500, about: false, noAmountCount: 2), format: format)
 		#expect(mixed.figures == format.amount(4_500))
-		#expect(mixed.note == "plus 2 bills with no amount")
+		#expect(mixed.note == "plus 2 with no amount", "bills, paychecks and scheduled transactions alike")
 
 		let none = BillWords.figure(BillFigure(low: 0, high: 0, about: true, noAmountCount: 1), format: format)
 		#expect(none.figures == nil, "no amount isn't shown as zero")
 		#expect(none.qualifier == nil, "nothing to be about")
-		#expect(none.note == "1 bill with no amount")
-		#expect(BillWords.spoken(BillFigure(low: 0, high: 0, about: true, noAmountCount: 1), format: format) == "1 bill with no amount")
+		#expect(none.note == "1 with no amount")
+		#expect(BillWords.spoken(BillFigure(low: 0, high: 0, about: true, noAmountCount: 1), format: format) == "1 with no amount")
 
 		let nothing = BillWords.figure(BillFigure(low: 0, high: 0, about: false, noAmountCount: 0), format: format)
 		#expect(nothing.figures == format.amount(0), "nothing left to pay reads as zero")
+	}
+
+	@Test func theScheduledLineAndTheDayTotalsSayWhatHasNoAmount() {
+		let mixed = BillFigure(low: 4_800, high: 4_800, about: false, noAmountCount: 1)
+		let line = BillWords.scheduledInLeft(ScheduledPart(figure: mixed, count: 4, missedCount: 0, noAmountDates: 3), format: format)
+		#expect(line == "\(format.amount(4_800)) in 4 scheduled transactions, 3 with no amount", "dates, like the 4")
+		let none = BillFigure(low: 0, high: 0, about: false, noAmountCount: 1), nothing = BillFigure(low: 0, high: 0, about: false, noAmountCount: 0)
+		#expect(BillWords.scheduledInLeft(ScheduledPart(figure: none, count: 1, missedCount: 0, noAmountDates: 1), format: format) == "1 scheduled transaction with no amount")
+
+		func totals(_ toPay: BillFigure) -> [String] {
+			BillWords.dayTotals(CalendarDay(date: today, entries: [], toPay: toPay, paid: 0, comingIn: nothing, received: 0), format: format).map(\.figure)
+		}
+		#expect(totals(mixed) == ["\(format.amount(4_800)) plus 1 with no amount"])
+		#expect(totals(none) == ["1 with no amount"])
+		#expect(totals(nothing).isEmpty)
+	}
+
+	@Test func aPaycheckIsNeverOfferedAutoPostAndOneThatHasItIsntMarkedReceived() {
+		func notice(_ filing: BillFiling, autoPost: Bool, _ problem: BillAccountProblem? = nil) -> String {
+			BillWords.countedTwice(BillSummary(
+				id: "pay", name: "Pay", payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil, scheduledAmount: 1_000, isIncome: true, flow: .in,
+				autoPost: autoPost, accountProblem: problem, nextDate: nil, state: .active, status: .scheduled, draft: nil, customRule: false, filing: filing, allowedFilings: [filing]
+			))
+		}
+		for filing in [BillFiling.paycheck, .scheduled] {
+			let byHand = notice(filing, autoPost: false)
+			#expect(byHand.contains("Mark Received") && !byHand.localizedCaseInsensitiveContains("auto-post"), "BL-5 rule 7")
+			let adds = notice(filing, autoPost: true)
+			#expect(adds.contains("We add") && !adds.contains("Mark Received"))
+			#expect(byHand != adds)
+
+			let unchosen = notice(filing, autoPost: true, .notChosen)
+			#expect(unchosen == notice(filing, autoPost: false, .notChosen), "nothing posts either way")
+			#expect(unchosen.contains("the forecast leaves it out") && !unchosen.contains("twice"), "a schedule with no account isn't in the forecast")
+			#expect(!unchosen.contains("Mark Received"), "the core refuses it")
+			for problem in [BillAccountProblem.deleted, .closed] {
+				let (stopped, waiting) = (notice(filing, autoPost: true, problem), notice(filing, autoPost: false, problem))
+				for text in [stopped, waiting] {
+					#expect(text.contains("forecast still expects") && text.contains("twice") && !text.contains("Mark Received"))
+				}
+				#expect(stopped == waiting, "neither the automatic posting nor the buttons add it while its account is closed or deleted")
+				#expect(stopped.contains("can't add") && !stopped.contains("We add"))
+			}
+			for problem in [BillAccountProblem.otherDeleted, .otherClosed] {
+				let stopped = notice(filing, autoPost: true, problem)
+				#expect(stopped == notice(filing, autoPost: false, problem))
+				#expect(stopped.contains("won't add") && !stopped.contains("We add") && !stopped.contains("Mark Received") && !stopped.contains("forecast"))
+			}
+		}
+	}
+
+	@Test func thePaidLaneIsNamedForWhatItHolds() {
+		let title = { (cards: [PaidBillCard]) in BillWords.paidLane(cards, month: "2026-11") }
+		#expect(title([paid(count: 1)]) == BillWords.paidIn(month: "2026-11"))
+		#expect(title([paid(count: 1), paid(count: 1, flow: .in)]) == "Paid and received in November")
+		#expect(title([paid(count: 1, flow: .in)]) == "Received in November")
 	}
 
 	@Test func aCardsAmountReadsWithItsStateWord() {
@@ -104,9 +160,9 @@ struct BillsPageWordsTests {
 		#expect(BillWords.cardWord(card(date: "2026-12-30")) == "due")
 		#expect(BillWords.cardWord(card(date: "2026-12-30", flow: .in, postsAmount: 250_000)) == "expected")
 		let posts = BillCard(
-			billId: "music", name: "Music", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out,
+			billId: "music", name: "Music", payeeName: nil, icon: nil, accountName: nil, categoryName: nil, flow: .out, filing: .bill, allowedFilings: [.bill, .scheduled], inLeftToPay: true,
 			amount: BillFigure(low: 1_099, high: 1_099, about: false, noAmountCount: 0), date: "2026-12-30", status: .upcoming,
-			missedCount: 0, dueToday: false, laterDates: [], autoPost: true, postsAmount: -1_099, paidTodayCounts: true, postsFor: "2026-12-30", canSkip: true
+			missedCount: 0, dueToday: false, laterDates: [], autoPost: true, postsAmount: -1_099, canSkip: true
 		)
 		#expect(BillWords.cardWord(posts) == "due", "Coming up reads one way; the foot says it auto-posts")
 		let paycheck = card(date: today, status: .due, dueToday: true, later: ["2026-12-31"], flow: .in, postsAmount: 250_000)
@@ -132,7 +188,7 @@ struct BillsPageWordsTests {
 		#expect(BillWords.paidDate(paid(count: 1), today: today) == last)
 		#expect(BillWords.paidDate(paid(count: 2), today: today) == "2 payments, last \(last)")
 		#expect(BillWords.paidDate(paid(count: 2, flow: .in), today: today) == "2 deposits, last \(last)")
-		#expect(BillWords.paidFoot(paid(count: 1, state: nil), today: today) == "Bill deleted")
+		#expect(BillWords.paidFoot(paid(count: 1, state: nil), today: today) == "Deleted", "true of a paycheck or a scheduled transaction too")
 		#expect(BillWords.paidFoot(paid(count: 1, state: .paused), today: today) == "Paused")
 		#expect(BillWords.paidFoot(paid(count: 1, state: .ended), today: today) == "Ended")
 		#expect(BillWords.paidFoot(paid(count: 1, next: "2027-01-01"), today: today) == "Next \(BillWords.day("2027-01-01", today: today))")

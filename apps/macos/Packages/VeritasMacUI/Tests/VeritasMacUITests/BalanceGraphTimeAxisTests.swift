@@ -137,6 +137,42 @@ struct BalanceGraphTimeAxisTests {
 		#expect(CGFloat(right) / scale >= plotWidth - 4, "and runs to its right edge, not \(CGFloat(right) / scale) of \(plotWidth) pt")
 	}
 
+	/// A pointer at rest sends no hover event, so an edit or another range under it has to take the old balance away.
+	@Test func aNewHistoryTakesTheHoveredBalanceAway() async throws {
+		let hover = BalanceGraph.Hover()
+		let spot = BalanceGraph.Hover.Spot(point: Self.december.points[1], position: CGPoint(x: 280, y: 40))
+		func graph(_ history: BalanceHistory?, isLiability: Bool = false) -> BalanceGraph {
+			BalanceGraph(history: history, format: MoneyFormat(), isLiability: isLiability, hover: hover)
+		}
+		let host = NSHostingView(rootView: graph(Self.december))
+		host.frame.size = CGSize(width: 760, height: 120)
+		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.contentView = host
+		defer { window.close() }
+		func settle() async throws {
+			for _ in 0..<20 {
+				host.layoutSubtreeIfNeeded()
+				try await Task.sleep(for: .milliseconds(10))
+			}
+		}
+		try await settle()
+
+		hover.spot = spot
+		host.rootView = graph(Self.december, isLiability: true)
+		try await settle()
+		#expect(hover.spot == spot, "the same balances leave it alone")
+
+		var edited = Self.december
+		edited.points[1].balance = 50_000
+		for next in [edited, BalanceHistory(points: Array(edited.points.dropFirst()), change: nil), nil] {
+			hover.spot = spot
+			host.rootView = graph(next)
+			try await settle()
+			#expect(hover.spot == nil)
+		}
+	}
+
 	/// The callout stays inside the graph, under the balances above it, and beside
 	/// the hovered day's rule so the day it reads stays in sight.
 	@Test(arguments: [CGFloat(0), 40, 300, 560, 600])

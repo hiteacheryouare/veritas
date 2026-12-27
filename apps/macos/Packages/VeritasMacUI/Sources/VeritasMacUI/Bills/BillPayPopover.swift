@@ -9,14 +9,17 @@ struct BillPayPopover: View {
 	static let width: CGFloat = 300
 	static let labelWidth: CGFloat = 80
 
-	let card: BillCard
+	/// As it was when the popover opened: a post pays that date and no other (docs/finance/bills.md BL-6 rule 10).
+	@State private var card: BillCard
 	let model: BillsModel
 	let close: () -> Void
 	@State private var field: AmountFieldModel
 	@State private var date: Date
+	@State private var isPaying = false
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(card: BillCard, model: BillsModel, close: @escaping () -> Void) {
-		self.card = card
+		_card = State(initialValue: card)
 		self.model = model
 		self.close = close
 		_field = State(initialValue: AmountFieldModel(amount: abs(card.postsAmount ?? 0), style: model.numberStyle, reader: model.reader))
@@ -24,10 +27,11 @@ struct BillPayPopover: View {
 	}
 
 	private var id: String { "bill.\(card.billId).pay" }
+	private var hasMovedOn: Bool { !isPaying && model.card(card.billId).map { $0.date != card.date } ?? false }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text(BillWords.payTitle(card.shownName, isIncome: card.receives))
+			Text(BillWords.payTitle(card.nameInSentence, isIncome: card.receives))
 				.font(.text(.heading, weight: .semibold))
 				.lineLimit(2)
 				.fixedSize(horizontal: false, vertical: true)
@@ -57,13 +61,13 @@ struct BillPayPopover: View {
 					.frame(maxWidth: .infinity)
 				}
 			}
-			if let clears = BillWords.clearsMissed(card.missedCount, dueToday: card.dueToday, isIncome: card.receives) {
+			if !hasMovedOn, let clears = BillWords.clearsMissed(card.missedCount, dueToday: card.dueToday, isIncome: card.receives) {
 				Text(clears)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 					.fixedSize(horizontal: false, vertical: true)
 			}
-			if let message = field.problem ?? model.problem(for: card.billId) {
+			if let message = hasMovedOn ? BillWords.payDateMovedOn(card.date, isIncome: card.receives) : field.problem ?? model.problem(for: card.billId) {
 				ProblemNote(text: message)
 					.accessibilityIdentifier("\(id).problem")
 			}
@@ -76,6 +80,7 @@ struct BillPayPopover: View {
 				Button(BillWords.markPaid(isIncome: card.receives), action: markPaid)
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
+					.disabled(hasMovedOn)
 					.reportsFrame("\(id).confirm")
 					.accessibilityIdentifier("\(id).confirm")
 			}
@@ -83,15 +88,31 @@ struct BillPayPopover: View {
 		.font(.text(.body))
 		.padding(Spacing.s4)
 		.frame(width: Self.width)
+		.onDisappear { model.payingEnded(card) }
 		.containerIdentifier("popover.billPay")
 	}
 
 	private func markPaid() {
+		guard !isPaying, !hasMovedOn, !NSEvent.isRepeatClick() else { return }
+		isPaying = true
 		Task {
-			guard let amount = await field.commit() else { return }
-			if await model.pay(card, magnitude: abs(amount), date: CivilDate.text(date)) {
+			if let amount = await field.commit(), await model.payOfferingUndo(card, magnitude: abs(amount), date: CivilDate.text(date), toasts: toasts) {
 				close()
+			} else {
+				isPaying = false
 			}
+		}
+	}
+}
+
+/// Closes Mark Paid's popover when its card goes, so the keys that wait for it work again.
+struct PayingFollowsCards: ViewModifier {
+	@Binding var paying: BillCard?
+	let model: BillsModel
+
+	func body(content: Content) -> some View {
+		content.onChange(of: model.cards.map(\.billId)) { _, cards in
+			if let paying, !cards.contains(paying.billId) { self.paying = nil }
 		}
 	}
 }

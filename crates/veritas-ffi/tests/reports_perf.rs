@@ -194,12 +194,15 @@ fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
 					category_id: Some(envelope.clone()),
 					auto_post: false,
 					extras: None,
+					filed_as: None,
+					icon: None,
 				},
 			})
 			.unwrap();
 		session
 			.perform(Command::PayBill {
 				bill_id,
+				occurrence: day(0, 8),
 				amount,
 				date: day(0, 8),
 			})

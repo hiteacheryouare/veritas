@@ -145,7 +145,7 @@ struct WorkspaceView: View {
 
 	/// Every notice that applies now, toned by what it means, minus the ones the person closed.
 	/// What each one says when it comes back is in design/layouts.md §9.
-	private var notices: [NoticeItem] {
+	var notices: [NoticeItem] {
 		var items: [NoticeItem] = []
 		let today = WorkspaceModel.today()
 		func add(_ id: String, _ kind: Notice.Kind, _ message: String, happened: String = "", action: Notice.Action?, lasts: NoticeDismissals.Lasts) {
@@ -171,32 +171,33 @@ struct WorkspaceView: View {
 			// A new day's failure is a new one, and so is one after a backup that worked.
 			let run = "\(today)|\(backup.lastAt?.timeIntervalSince1970 ?? 0)"
 			if let problem = backup.lastProblem {
-				add("backupBanner", .error, BackupWords.lastBackupFailed(problem), happened: run, action: showSettings, lasts: .untilItChanges)
+				add(NoticeDismissals.backup, .error, BackupWords.lastBackupFailed(problem), happened: run, action: showSettings, lasts: .untilItChanges)
 			} else if let note = backup.lastNote {
-				add("backupBanner", .warning, note, action: showSettings, lasts: .untilItChanges)
+				add(NoticeDismissals.backup, .warning, note, action: showSettings, lasts: .untilItChanges)
 			}
 		}
 		if model.settings?.needsBackupFolder == true {
 			add("backupFolderBanner", .warning, BackupWords.folderBanner, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderBannerAction", run: chooseBackupFolder), lasts: .openings(3))
 		}
 		if model.settings?.folderIsUnavailable == true {
-			add("backupFolderUnavailableBanner", .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)
+			add(NoticeDismissals.backupFolderUnavailable, .error, BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder), lasts: .thisOpening)
 		}
 		if model.overview?.scheduleProblem != nil {
-			add("scheduleBanner", .warning, "We couldn't add the bills and paychecks that auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action("Show Bills") { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
+			add(NoticeDismissals.schedules, .warning, "We couldn't add the transactions set to auto-post, so your balances may be missing some. We'll try again every few minutes.", happened: today, action: model.destination == .screen(.bills) ? nil : Notice.Action(BillWords.show(.bills)) { model.go(to: .screen(.bills)) }, lasts: .untilItChanges)
 		}
 		if let overview = model.overview, let problem = overview.snapshotProblem {
-			add("snapshotBanner", .warning, SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), happened: today, action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }, lasts: .untilItChanges)
+			add(NoticeDismissals.snapshots, .warning, SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), happened: "\(today)|\(problem)", action: Notice.Action(BackupWords.showSettings) { model.showSettings(target: Self.snapshotNoticeTarget) }, lasts: .untilItChanges)
 		}
 		if isSetupBannerShown {
 			items.append(NoticeItem(id: "setupBanner", kind: .action, message: OnboardingWords.Nudge.line, action: Notice.Action(OnboardingWords.Nudge.action) { Task { await model.startFinishingSetup() } }) { model.setupFinished() })
 		}
 		if let reminder = model.billReminder {
-			let showBills = Notice.Action("Show Bills", identifier: "billReminder.show") {
-				model.go(to: .screen(.bills))
+			let page = model.billReminderPage
+			let show = Notice.Action(BillWords.show(page), identifier: "billReminder.show") {
+				model.go(to: .screen(page))
 				model.dismissBillReminder()
 			}
-			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: model.destination == .screen(.bills) ? nil : showBills) { model.dismissBillReminder() })
+			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: model.destination == .screen(page) ? nil : show) { model.dismissBillReminder() })
 		}
 		if let result = model.withholdingResult {
 			items.append(NoticeItem(id: "withholdingResult", kind: .success, message: result, action: Notice.Action("Undo", identifier: "withholdingUndo") { Task { await model.undoWithholding() } }) { model.dismissWithholdingResult() })
@@ -217,6 +218,8 @@ struct WorkspaceView: View {
 			BudgetScreen(workspace: model)
 		} else if model.destination == .screen(.bills) {
 			BillsScreen(workspace: model)
+		} else if model.destination == .screen(.automations) {
+			AutomationsScreen(workspace: model)
 		} else if model.destination == .screen(.rules) {
 			RulesScreen(workspace: model)
 		} else if model.destination == .screen(.statements) {

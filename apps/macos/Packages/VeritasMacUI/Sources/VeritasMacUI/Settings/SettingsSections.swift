@@ -336,7 +336,7 @@ struct NudgesSettingsView: View {
 						Toggle("Bill reminders", isOn: $remindsAboutBills)
 							.toggleStyle(.switch).veritasToggle()
 							.labelsHidden()
-							.help("When a budget opens, a banner lists the bills due soon.")
+							.help("When a budget opens, a banner names the bills and other payments due soon, and any that were missed.")
 							.accessibilityIdentifier("settings.billReminders")
 					}
 				}
@@ -354,7 +354,6 @@ struct NudgesSettingsView: View {
 						.onChange(of: experience) { DetailsKind.forgetChoices() }
 					}
 					.settingsTarget("nudges.experience")
-					.onChange(of: experience) { DetailsKind.forgetChoices() }
 				}
 				Text(experience.detail)
 					.font(.text(.caption))

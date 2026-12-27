@@ -3,7 +3,7 @@ import Foundation
 import VeritasCore
 import VeritasKit
 
-/// The stub budget's forecast, suggestions and what-ifs, in memory. The
+/// The stub budget's forecast and what-ifs, in memory. The
 /// baseline grows by a fixed amount a month from whatever today is, and a
 /// what-if moves it by its events' amounts, so a UI test sees a compare
 /// change. The figures are made up; only the core computes real ones.
@@ -246,30 +246,6 @@ final class StubForecast: @unchecked Sendable {
 			ForecastFlow(date: day(next, 12), dueNow: false, accountId: "checking", accountName: "Checking", amount: -9_050, kind: .expense, counterpartAccountId: nil, categoryId: "electric", categoryName: "Electric", billId: "electric", name: "Electric", certainty: .estimated),
 			ForecastFlow(date: day(next, 15), dueNow: false, accountId: "checking", accountName: "Checking", amount: -28_000, kind: .transfer, counterpartAccountId: "carloan", categoryId: nil, categoryName: nil, billId: "car", name: "Car loan", certainty: .estimated)
 		]
-	}
-
-	// MARK: Suggestions
-
-	func suggestions(today: String) -> SuggestionList {
-		let next = (Month(date: today) ?? StubBudget.month).adding(months: 1)
-		return SuggestionList(
-			month: next,
-			items: [
-				BudgetSuggestion(categoryId: "groceries", name: "Groceries", amount: 43_000, basis: .baseline, reason: "Groceries $430, 6-month median"),
-				BudgetSuggestion(categoryId: "dining", name: "Dining out", amount: 19_900, basis: .baseline, reason: "Dining out $199, 6-month median"),
-				BudgetSuggestion(categoryId: "gas", name: "Gas", amount: 12_300, basis: .seasonal, reason: "Gas $123, 6-month median, adjusted +10% for \(Self.monthName(next))"),
-				BudgetSuggestion(categoryId: "rent", name: "Rent", amount: 165_000, basis: .bills, reason: "Rent $1,650, scheduled: Rent"),
-				BudgetSuggestion(categoryId: "electric", name: "Electric", amount: 9_100, basis: .billsAndBaseline, reason: "Electric $91: $91 scheduled + $0 6-month median"),
-				BudgetSuggestion(categoryId: "gifts", name: "Gifts", amount: nil, basis: .noHistory, reason: "Gifts: no history yet, keeping $40")
-			],
-			expectedIncome: 512_640,
-			exceedsIncomeBy: nil,
-			notice: nil
-		)
-	}
-
-	private static func monthName(_ month: Month) -> String {
-		month.date()?.formatted(.dateTime.month(.wide)) ?? ""
 	}
 }
 #endif

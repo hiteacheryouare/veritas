@@ -79,6 +79,11 @@ public enum SplitWords {
 		"Spending already dated in \(month) will leave this envelope overspent by \(amount) that month."
 	}
 
+	/// Covering a past month: the first later month a place would newly end below zero.
+	public static func coverBelowZeroLater(_ place: String, toBudget: Bool, month: String, amount: String) -> String {
+		toBudget ? "This cover will leave you overbudgeted by \(amount) in \(month)." : "This cover will leave \(place) overspent by \(amount) in \(month)."
+	}
+
 	/// The schedules and rules that still file into it. A tap lists them.
 	public static func stillPoints(rules: Int, schedules: Int) -> String {
 		let parts = [

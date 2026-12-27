@@ -251,7 +251,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func goals(today: String) async throws -> GoalList
 	/// What closing a goal would move, this month and later (D66).
 	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview
-	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> SplitPreview
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview
 	func archivedBalances(today: String) async throws -> [ArchivedBalance]
 	/// Whether a category has history, which turns delete into Archive (R-BUD-5).
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory
@@ -322,6 +322,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory
 	/// A combined register's chart: the summed balance of every account in `scope` (ST-12.8).
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory
+	/// Where the graph starts with All dates chosen, `nil` when nothing is dated today or earlier (ST-9.8).
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String?
 	/// VAL-6.2: the account's stated values, oldest first.
 	func assetValues(_ accountID: String) async throws -> [AssetValue]
 	/// VAL-12: whether the account takes a value, its cadence and its badge.
@@ -395,6 +397,14 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill]
 	/// The Bills page's three figures and its cards (BL-6).
 	func billsOverview(today: String) async throws -> BillsOverview
+	/// The scheduled transactions on the Automations page (BL-7).
+	func automationsOverview(today: String) async throws -> AutomationsOverview
+	/// One month's payments and unpaid dates, by day (BL-8).
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar
+	/// Uploaded bill icons, apart from the cards so a page never carries them.
+	func billPictures() async throws -> [BillPicture]
+	/// Where an unsaved bill can be filed, from its own direction (BL-7 rule 4).
+	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices
 	/// Live rules in the order Actual runs them (R-RULE-2).
 	func rules() async throws -> [RuleSentence]
 	/// The rows "Apply to existing" would change, newest first.
@@ -417,8 +427,6 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func taxSetup() async throws -> TaxSetup
 	/// The baseline and up to 3 what-ifs as of `today` (R-FC-1, R-FC-2, R-FC-4).
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast
-	/// Next month's suggestions (R-FC-3).
-	func budgetSuggestions(today: String) async throws -> SuggestionList
 	/// Every what-if in the order it was made, with its events (R-FC-2).
 	func scenarios(today: String) async throws -> [ScenarioSummary]
 	/// Returns the new what-if's id. With `firstEvent`, the what-if and its
@@ -616,7 +624,22 @@ public extension BudgetSession {
 	/// Test sessions with no bills have nothing to count.
 	func billsOverview(today: String) async throws -> BillsOverview {
 		let none = BillFigure(low: 0, high: 0, about: false, noAmountCount: 0)
-		return BillsOverview(month: String(today.prefix(7)), through: today, leftToPay: none, comingIn: none, missedIncomeCount: 0, paid: 0, needsYou: [], comingUp: [], paidCards: [])
+		let nothing = ScheduledPart(figure: none, count: 0, missedCount: 0, noAmountDates: 0)
+		return BillsOverview(
+			month: String(today.prefix(7)), through: today, leftToPay: none, comingIn: none, missedIncomeCount: 0, paid: 0,
+			leftScheduled: nothing, comingInScheduled: nothing, paidScheduled: ScheduledPaid(amount: 0, count: 0),
+			needsYou: [], comingUp: [], paychecks: [], paidCards: [], undated: [], paused: [], ended: [], endedPaychecks: []
+		)
+	}
+
+	func automationsOverview(today: String) async throws -> AutomationsOverview {
+		AutomationsOverview(through: today, needsYou: [], comingUp: [], undated: [], paused: [], finished: [])
+	}
+
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { BillsCalendar(month: month, days: []) }
+	func billPictures() async throws -> [BillPicture] { [] }
+	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices {
+		throw FfiError.Cancelled
 	}
 
 	/// Test sessions that never show tax buckets have none set.
@@ -625,6 +648,11 @@ public extension BudgetSession {
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
 		guard case .account(let accountID) = scope else { throw FfiError.Invalid(message: "This session can't chart a combined register.") }
 		return try await balanceHistory(accountID, from: from, to: to)
+	}
+
+	/// Test sessions chart every register from the start of the year before.
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? {
+		Month(date: today).map { "\($0.year - 1)-01-01" }
 	}
 
 	func startWatchingFolder() async {}

@@ -87,6 +87,22 @@ pub struct ClosePreview {
 	pub holds_nothing: bool,
 }
 
+/// What covering from several places would do (TB-14).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CoverPreview {
+	pub split: SplitPreview,
+	pub later_shortfall: Option<LaterShortfall>,
+}
+
+/// The first later month, up to this one, the cover would newly take a place
+/// below zero (TB-14.6). `amount` is where it would end, so it is negative.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LaterShortfall {
+	pub place: BudgetPlace,
+	pub month: Month,
+	pub amount: i64,
+}
+
 /// An archived envelope whose available isn't zero this month (TB-13.15).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ArchivedBalance {
@@ -107,6 +123,15 @@ pub fn split_evenly(amount: i64, count: u32) -> Vec<i64> {
 
 pub(crate) fn place(place: &BudgetPlace) -> Envelope {
 	envelope(&place.category_id)
+}
+
+fn budget_place(place: Envelope) -> BudgetPlace {
+	BudgetPlace {
+		category_id: match place {
+			Envelope::Category(id) => Some(id.to_string()),
+			Envelope::ToBudget => None,
+		},
+	}
 }
 
 pub(crate) fn rows(rows: &[SplitRow]) -> Vec<veritas_engine::SplitRow> {
@@ -146,12 +171,7 @@ pub(crate) fn close_preview(
 		split: split_preview(preview.split),
 		later_budget: crate::goals::month_amounts(preview.later_budget),
 		later_total: preview.later_total.minor(),
-		later_default: match preview.later_default {
-			Envelope::Category(id) => BudgetPlace {
-				category_id: Some(id.to_string()),
-			},
-			Envelope::ToBudget => BudgetPlace { category_id: None },
-		},
+		later_default: budget_place(preview.later_default),
 		below_zero: preview.below_zero.map(|(month, amount)| MonthAmount {
 			month: month.into(),
 			amount: amount.minor(),
@@ -182,15 +202,22 @@ pub(crate) fn cover_preview(
 	category_id: &str,
 	month: Month,
 	rows: &[SplitDraft],
-) -> Result<SplitPreview, CoreError> {
-	closing::cover_preview(
+) -> Result<CoverPreview, CoreError> {
+	let preview = closing::cover_preview(
 		data,
 		sheet,
 		&live_category(data, category_id)?,
 		year_month(month)?,
 		&drafts(rows),
-	)
-	.map(split_preview)
+	)?;
+	Ok(CoverPreview {
+		split: split_preview(preview.split),
+		later_shortfall: preview.later_shortfall.map(|found| LaterShortfall {
+			place: budget_place(found.place),
+			month: found.month.into(),
+			amount: found.amount.minor(),
+		}),
+	})
 }
 
 pub(crate) fn archived_balances(data: &BudgetData, sheet: &EnvelopeSheet) -> Vec<ArchivedBalance> {

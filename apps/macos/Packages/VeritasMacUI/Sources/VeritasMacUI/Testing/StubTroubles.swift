@@ -4,7 +4,7 @@ import VeritasCore
 import VeritasKit
 
 /// The failures a stub launch can start with, so each can be looked at without breaking a real
-/// budget. `-VeritasStubTrouble saveFailed|inTrash|missing|changedOnDisk|diverged` fills the
+/// budget. `-VeritasStubTrouble saveFailed|inTrash|deleted|missing|changedOnDisk|diverged` fills the
 /// window (Put Back and Save Somewhere Else fix it, Try Again doesn't), `renamed` raises a notice, `-VeritasStubScheduleProblem YES` and
 /// `-VeritasStubSnapshotProblem YES` raise their notices, and `-VeritasStubFailedPages 2` fails
 /// every page's first two reads.
@@ -20,6 +20,7 @@ final class StubTroubles: @unchecked Sendable {
 		notice = switch defaults.string(forKey: "VeritasStubTrouble") {
 		case "saveFailed": .saveFailed(name: "Household", problem: "The disk is full. Free some space, then try again.")
 		case "inTrash": .inTrash(name: "Household")
+		case "deleted": .deleted(name: "Household")
 		case "missing": .missing(name: "Household")
 		case "changedOnDisk": .changedOnDisk(name: "Household")
 		case "diverged": .diverged(copy: "Household (from Studio)", name: "Household")

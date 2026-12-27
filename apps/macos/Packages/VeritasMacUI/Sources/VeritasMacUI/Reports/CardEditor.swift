@@ -514,7 +514,7 @@ struct CardEditor: View {
 					.labelsHidden()
 					.accessibilityLabel("\(CardWords.line(index + 1)) name")
 					Button {
-						guard !RepeatClick.isNow else { return }
+						guard !NSEvent.isRepeatClick() else { return }
 						model.config.forecastLines?.remove(at: index)
 						lineRows.remove(at: index)
 					} label: {

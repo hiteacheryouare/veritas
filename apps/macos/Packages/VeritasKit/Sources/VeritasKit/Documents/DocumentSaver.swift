@@ -21,6 +21,8 @@ public enum DocumentNotice: Hashable, Sendable {
 	case renamed(old: String, new: String, service: String)
 	/// The file and its folder are gone: the person chooses where it goes.
 	case missing(name: String)
+	/// The Trash was emptied with the file in it.
+	case deleted(name: String)
 
 	public var message: String {
 		switch self {
@@ -31,6 +33,7 @@ public enum DocumentNotice: Hashable, Sendable {
 		case .saveFailed(let name, let problem): DocumentWords.saveFailed(name, problem: problem)
 		case .renamed(let old, let new, let service): DocumentWords.renamed(old, to: new, by: service)
 		case .missing(let name): DocumentWords.missingWhileOpen(name)
+		case .deleted(let name): DocumentWords.deletedWhileOpen(name)
 		}
 	}
 
@@ -42,7 +45,7 @@ public enum DocumentNotice: Hashable, Sendable {
 	/// Saving is over for this window: nothing is written to the file again.
 	public var stopsSaving: Bool {
 		switch self {
-		case .saveFailed, .renamed, .missing: false
+		case .saveFailed, .renamed, .missing, .deleted: false
 		default: true
 		}
 	}
@@ -300,8 +303,13 @@ public actor DocumentSaver {
 
 	/// The file and its folder are gone, and the person chose `url` in a
 	/// save panel: the next save writes there, over anything there, as the
-	/// panel asked.
-	public func move(to url: URL, seen: String? = nil, refusing refuses: @escaping @Sendable (DocumentHeader) -> Bool = { _ in false }) {
+	/// panel asked. A save already under way finishes first, or it would
+	/// land at the old place and take the choice with it.
+	public func move(to url: URL, seen: String? = nil, refusing refuses: @escaping @Sendable (DocumentHeader) -> Bool = { _ in false }) async {
+		while let running = latest {
+			_ = await running.value
+			if latest == running { break }
+		}
 		movedTo = url
 		movedOver = (seen, refuses)
 		problemBeforeMove = problem
@@ -309,16 +317,17 @@ public actor DocumentSaver {
 	}
 
 	/// A Save As that didn't land leaves the budget where it was, with the
-	/// notice it had.
+	/// notice it had, or the stop found meanwhile.
 	public func stayPut() {
 		movedTo = nil
 		movedOver = nil
-		problem = problemBeforeMove
+		problem = binding.stopped.map { Self.notice(for: $0, name: binding.name) } ?? problemBeforeMove
 	}
 
 	/// Takes the file out of the Trash, back to where it was. The next save writes to it there.
 	public func putBack() async throws {
 		let here = locate()
+		if files.isInTrash(here), !files.exists(here) { problem = .deleted(name: DocumentNames.name(of: here)) }
 		guard files.isInTrash(here), let home = trashedFrom, !files.exists(home) else {
 			throw DocumentError.io(DocumentWords.notPutBack(DocumentNames.name(of: trashedFrom ?? here)))
 		}
@@ -428,7 +437,12 @@ public actor DocumentSaver {
 		let url = locate()
 		await settleRename()
 		if files.isInTrash(url) {
-			let stop = DocumentNotice.inTrash(name: DocumentNames.name(of: url))
+			let name = DocumentNames.name(of: url)
+			guard movedTo != nil || files.exists(url) else {
+				problem = .deleted(name: name)
+				return .failed(DocumentWords.deletedWhileOpen(name))
+			}
+			let stop = DocumentNotice.inTrash(name: name)
 			problem = stop
 			return .stopped(stop)
 		}

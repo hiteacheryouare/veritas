@@ -617,6 +617,23 @@ impl Session {
 		})
 	}
 
+	/// v79. The earliest date, `today` or before, among the rows the scope's
+	/// balance sums, where a graph over all dates starts. `nil` with none.
+	pub fn register_first_date(
+		&self,
+		scope: crate::accounts::RegisterScope,
+		today: String,
+	) -> Result<Option<String>, FfiError> {
+		self.core.call(|session| {
+			let first = register::first_date(
+				session.data()?,
+				&crate::accounts::core_scope(&scope),
+				date(&today)?,
+			);
+			Ok(first.map(|date| date.to_string()))
+		})
+	}
+
 	/// v9. Every tag, most used first.
 	pub fn tags(&self) -> Result<Vec<TagSummary>, FfiError> {
 		self.core.call(|session| {

@@ -870,6 +870,8 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 		paused: true,
 		display_name: Some("Rent".to_owned()),
 		icon: Some("house".to_owned()),
+		image: Some(vec![0x89, 0x50, 0]),
+		filed_as: Some(veritas_domain::Filing::Scheduled),
 	};
 	editor.put(Row::ScheduleMeta(ScheduleMetaRow {
 		schedule: at.schedule.id.clone(),

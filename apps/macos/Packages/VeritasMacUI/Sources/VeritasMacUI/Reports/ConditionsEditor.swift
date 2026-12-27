@@ -90,7 +90,7 @@ struct ConditionsEditor: View {
 
 	private func removeButton(_ index: Int) -> some View {
 		Button {
-			if conditions.indices.contains(index), !RepeatClick.isNow { conditions.remove(at: index) }
+			if conditions.indices.contains(index), !NSEvent.isRepeatClick() { conditions.remove(at: index) }
 		} label: {
 			Image(systemName: "minus.circle")
 		}

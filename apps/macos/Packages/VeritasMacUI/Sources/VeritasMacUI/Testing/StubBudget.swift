@@ -335,13 +335,13 @@ final class StubBudget: @unchecked Sendable {
 			case .setGoalIcon(let id, let icon):
 				let icon = try StubBudget.checkedIcon(icon)
 				try updateGoal(id) { $0.icon = icon }
-			case .closeGoal(let id, let rows, _):
+			case .closeGoal(let id, _, let rows, _):
 				let short = goalList.first { $0.id == id }.map { $0.available < 0 } ?? false
 				try move(rows, short: short)
 				try updateGoal(id) { $0.state = .closed; $0.closedMonth = StubBudget.month }
-			case .closeEnvelope("oldgym", _, _):
+			case .closeEnvelope("oldgym", _, _, _):
 				oldGym = 0
-			case .closeEnvelope(let id, let rows, _):
+			case .closeEnvelope(let id, _, let rows, _):
 				let balance = groups.flatMap(\.envelopes).first { $0.id == id }.map(available) ?? 0
 				guard rows.reduce(0, { $0 + $1.amount }) == abs(balance) else { throw FfiError.Invalid(message: "The balance changed.") }
 				try move(rows, short: balance < 0)

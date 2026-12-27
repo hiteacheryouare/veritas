@@ -123,7 +123,7 @@ private struct LumpSumRows: View {
 			.padding(.horizontal, Spacing.s4)
 			.padding(.vertical, Spacing.s2)
 		}
-		Button("Remove", systemImage: "trash", role: .destructive) { if !RepeatClick.isNow { remove() } }
+		Button("Remove", systemImage: "trash", role: .destructive) { if !NSEvent.isRepeatClick() { remove() } }
 			.buttonStyle(.destructive)
 			.padding(Spacing.s3)
 			.accessibilityIdentifier("widgetConfig.lumpSum.remove")

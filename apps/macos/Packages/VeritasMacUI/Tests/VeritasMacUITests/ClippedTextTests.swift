@@ -160,7 +160,7 @@ struct ClippedTextTests {
 	}
 
 	/// Pages still being rebuilt, whose shortened labels are fixed there.
-	static let beingRebuilt: Set<Screen> = [.bills]
+	static let beingRebuilt: Set<Screen> = []
 
 	/// The rest of these tests expect nothing, so this one proves the detector sees something.
 	@Test func whatIsCutOffIsFound() async throws {
@@ -193,6 +193,35 @@ struct ClippedTextTests {
 		}
 	}
 
+	@Test func aStatusAndALongTagShareTheFilterRow() async throws {
+		try await Self.withLongNames { workspace in
+			let register = RegisterModel(workspace: workspace, scope: .account(accountId: try #require(workspace.overview?.accounts.first?.id)))
+			await register.load()
+			await register.setFilter {
+				$0.status = .reconciled
+				$0.tag = "reimbursable \(Self.typed)"
+			}
+			let row = RegisterFilters(register: register, search: .constant(""), find: .constant(false)).padding(.horizontal, Spacing.s5)
+			var problems: [String] = []
+			for width in [Self.pageWidth, 1_000 - Size.sidebar - 1] {
+				problems += try await Self.problems("filters-\(Int(width))", row, width: width, height: 100)
+			}
+			#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
+
+			await register.setFilter { $0.tag = nil }
+			let host = NSHostingView(rootView: row.frame(width: Self.pageWidth))
+			let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Self.pageWidth, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+			window.isReleasedWhenClosed = false
+			window.contentView = host
+			defer { window.close() }
+			for (tag, lines) in [(String?.none, 1), ("reimbursable \(Self.typed)", 2), (nil, 1)] {
+				await register.setFilter { $0.tag = tag }
+				for _ in 0..<100 where (host.fittingSize.height > 48) != (lines == 2) { try await Task.sleep(for: .milliseconds(10)) }
+				#expect((host.fittingSize.height > 48) == (lines == 2), "the chips take \(lines) line(s), \(host.fittingSize.height) pt")
+			}
+		}
+	}
+
 	@Test func nothingIsCutOffWithSeveralMonthsOrInDenseRows() async throws {
 		try await Self.withLongNames { workspace in
 			workspace.go(to: .screen(.budget))
@@ -214,7 +243,7 @@ struct ClippedTextTests {
 	@Test func nothingIsCutOffInTheSidebarOrSettings() async throws {
 		try await Self.withLongNames { workspace in
 			var problems = try await Self.problems("sidebar", SidebarView(model: workspace), width: Size.sidebar, leastName: 48)
-			for group in SettingsGroup.allCases where group != .magicMoney {
+			for group in SettingsGroup.allCases {
 				problems += try await Self.problems("Settings, \(group.rawValue)", SettingsPopup(model: workspace, group: group), width: TakeoverSize.large.width, height: 1_600)
 			}
 			#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
@@ -277,6 +306,46 @@ struct ClippedTextTests {
 			problems += try await Self.problems("New transaction", TransactionSheet(workspace: workspace, accountID: checking.id), width: medium)
 			problems += try await Self.problems("Move money", MoveMoneySheet(workspace: workspace, fromID: checking.id), width: medium)
 			problems += try await Self.problems("Tags", TagManagerSheet(workspace: workspace), width: medium)
+			#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
+		}
+	}
+
+	@Test func nothingIsCutOffInTheBillEditorOrIconPicker() async throws {
+		try await Self.withLongNames { workspace in
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			let medium = TakeoverSize.medium.width
+			var problems: [String] = []
+			for bill in model.bills where bill.draft != nil {
+				await model.edit(bill)
+				let editing = try #require(model.editing)
+				problems += try await Self.problems("Bill \(bill.id)", BillEditor(model: model, editing: editing), width: medium, height: 1_100)
+			}
+			let names = model.names
+			for filing in [BillFiling.bill, .paycheck, .scheduled] {
+				await model.startNew(filing)
+				var editing = try #require(model.editing)
+				editing.draft.name = "Quarterly water, sewer and trash \(Self.typed)"
+				editing.draft.payeeId = names.payees.first { $0.name.contains(Self.typed) }?.id
+				editing.draft.accountId = workspace.overview?.accounts.first { $0.name.contains(Self.typed) }?.id
+				editing.draft.categoryId = names.categoryGroups.flatMap(\.envelopes).first { $0.name.contains(Self.typed) }?.id
+				try #require(editing.draft.payeeId != nil && editing.draft.accountId != nil && editing.draft.categoryId != nil)
+				problems += try await Self.problems("New \(filing)", BillEditor(model: model, editing: editing), width: medium, height: 1_100)
+				problems += try await Self.problems("Icon, \(filing)", IconPicker(name: editing.draft.name ?? "", icon: .letter) { _ in nil }, width: medium)
+			}
+			#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
+		}
+	}
+
+	@Test func nothingIsCutOffInTheBillCalendar() async throws {
+		try await Self.withLongNames { workspace in
+			workspace.go(to: .screen(.bills))
+			let model = BillsModel(workspace: workspace)
+			await model.load()
+			var problems: [String] = []
+			for width in [Self.pageWidth, 1_440 - Size.sidebar - 1] {
+				problems += try await Self.problems("Calendar, \(Int(width)) pt", BillsScreen(workspace: workspace, model: model, showsCalendar: true), width: width)
+			}
 			#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
 		}
 	}

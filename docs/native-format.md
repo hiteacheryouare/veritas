@@ -36,6 +36,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 5 | No two tags share a name, as in Actual |
 | 6 | Renames `schedule_meta` to `bills` |
 | 7 | Adds `asset_valuations` |
+| 8 | Adds `image` and `filed_as` to `bills` (D93) |
 | 9 | Adds `report_cards` (D93) |
 
 ## The document record
@@ -173,7 +174,7 @@ Where each schedule condition sits in its rule. `schedule_id` (TEXT, key), and t
 
 ### `bills`
 
-How Veritas labels a bill. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon`.
+What Veritas alone knows about a schedule. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon` (an SF Symbol name or one emoji), `image` (BLOB: a PNG of at most 128 by 128 pixels and 128 KB, shown when there is no `icon`), `filed_as` (`bill`, `paycheck` or `scheduled`; NULL is the default filing, docs/finance/bills.md BL-7).
 
 ### `tags`
 

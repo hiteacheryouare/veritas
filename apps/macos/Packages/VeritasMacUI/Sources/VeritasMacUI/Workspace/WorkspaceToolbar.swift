@@ -30,7 +30,7 @@ struct WorkspaceToolbar: ToolbarContent {
 	}
 }
 
-/// Moves between pages the sidebar lists under one item: Bills and Rules, Forecast and What-ifs, Reports' four tabs.
+/// Moves between pages the sidebar lists under one item: Scheduled and Rules, Forecast and What-ifs, Reports' four tabs.
 struct SiblingSwitcher: View {
 	let model: WorkspaceModel
 	let current: Screen
@@ -40,7 +40,7 @@ struct SiblingSwitcher: View {
 			get: { current },
 			set: { model.go(to: .screen($0)) }
 		)
-		ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.tabTitle) })
+		ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.siblingTitle) })
 			.accessibilityIdentifier("toolbar.pages")
 	}
 }

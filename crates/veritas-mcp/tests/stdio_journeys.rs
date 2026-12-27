@@ -954,7 +954,7 @@ fn percentages_only_say_so_and_never_claim_amounts() {
 		if tool == "bills" {
 			assert_eq!(
 				notices[3],
-				"Missed means dated before today and not paid. Due means dated today. Upcoming means dated after today."
+				"Missed means dated before today with no payment or deposit recorded. Due means dated today. Upcoming means dated after today."
 			);
 		}
 	}

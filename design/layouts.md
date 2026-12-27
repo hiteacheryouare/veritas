@@ -8,7 +8,7 @@ Measurements are in points. Every number is a token from `tokens.css` unless mar
 
 All four sizes share the scrim, blur, card and anatomy in `system.md` §5. The card is centered in the window and keeps `space-5` (24) from every edge, so a dialog never touches the window frame.
 
-### Large (800 × 540): Settings, CSV and YNAB import, rules editor, bill editor, statement packet
+### Large (800 × 540): Settings, CSV and YNAB import, rules editor, statement packet
 
 ```
 ┌──────────────────────────────────────────── window, blurred + scrim ──┐
@@ -33,7 +33,7 @@ All four sizes share the scrim, blur, card and anatomy in `system.md` §5. The c
 - A large dialog with a footer (CSV mapping) puts it under the right pane only.
 - At the 927×560 minimum the card is 800×512 and the body scrolls.
 
-### Medium (560 wide): add or edit a transaction, import review, Set Up an AI app, CSV mappings
+### Medium (560 wide): add or edit a transaction, bill editor, import review, Set Up an AI app, CSV mappings
 
 ```
         ┌────────────────────────────────────────────────────┐
@@ -351,7 +351,7 @@ The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary
 
 ## 6. Combined registers: On budget and Off budget
 
-Same header as a single account's register: balance summary, then the balance graph over the date filter, then the table.
+Same header as a single account's register: balance summary, then the balance graph over the date filter up to today (ST-9.9), then the table.
 
 **The balance graph is a smooth line,** here and in a single account's register, in place of `.stepEnd`. Each day's value is the balance at the end of it. The line stays flat while the balance holds and eases into a change over 1/30 of the shown range, or one day if that is longer, ending on the day of the change (VAL-6.1). A slope only one day wide would still look like a step over a year. It is drawn with `.interpolationMethod(.monotone)`, the curve Actual uses (`BalanceHistoryGraph.tsx:280`), so it never rises above or falls below the two balances it joins and can't invent a peak or a dip below zero. Area, line and the muted stretch all use it. The hover readout snaps to a day and gives that day's balance. Forecast keeps its own rule (§18).
 
@@ -366,9 +366,9 @@ Same header as a single account's register: balance summary, then the balance gr
 ```
 
 - The line is the sum of the included accounts' end-of-day balances, split at zero with the account page's colors (green above; below zero red for on budget, neutral ink for off budget, which mixes liabilities in).
-- The balance is a `lead` summary and the graph a card under it, `space-4` apart. The date menu, search field and filters are one row over the table.
+- The balance is a `lead` summary and the graph a card under it, `space-4` apart. The date menu, search field and filters are one row over the table. Chosen filters stand beside the search field, or on a second row with the count when they don't fit there, so neither the prompt nor a tag is cut.
 - The graph gives way so the rows don't: a page 720 or taller draws it 120 high, 600 to 719 draws it 72, and under 600 the card goes. The menu and the figures stay at every height.
-- With All dates chosen the list shows everything and the graph the last 30 days, whose dates it prints.
+- With All dates chosen the list shows everything. The graph runs from the first row dated today or earlier to today, and prints those dates, with their years when the two differ (ST-9.8). Later rows count only in the header's balance. When the first row is dated today, or every row is later, there is no graph card.
 - Space for the header is reserved on the first frame, so the table never jumps.
 
 ## 7. Menu bar
@@ -575,17 +575,17 @@ Under the toolbar, inset from the page edges, colored by meaning.
 | Read-only budget | Warning | The budget closes. "Read-only" then stays as text in the budget switcher's second line, which opens the same explanation |
 | Document renamed or moved | Info | It moves again |
 | Last backup failed | Error | The next backup fails, or a different problem appears |
-| Backup note | Warning | The note changes |
+| Backup note | Warning | The note changes, or it comes back after a backup without one |
 | No backup folder chosen | Warning | The budget next opens, up to three times; then it stays in Settings only |
-| Backup folder unavailable | Error | The budget next opens, if it is still unavailable |
-| Bills didn't post | Warning | The next time posting fails |
-| Snapshot problem | Warning | The next snapshot fails |
+| Backup folder unavailable | Error | The budget next opens, if it is still unavailable, or it goes again after coming back |
+| Bills didn't post | Warning | The next day it still fails, or it fails again after working |
+| Snapshot problem | Warning | A snapshot fails for another reason, the next day it still fails, or it fails again after working |
 | Finish setting up | Action | For good, for this budget. Help keeps the way back |
 | Bill reminder | Info | The next day with something due |
 | Imported, withholding, other results | Success | For good. It also leaves on its own when the page changes |
 | Check budget found a problem | Error | The next check finds something new |
 
-- The rule behind the table: a dismissal belongs to one message. It is stored per budget as the notice's id and a fingerprint of its text, never as "hide notices". A new or changed problem shows again.
+- The rule behind the table: a dismissal belongs to one message. It is stored per budget as the notice's id and a fingerprint of its text, never as "hide notices". A new or changed problem shows again. When the problem is solved, the dismissal is forgotten, so the same words later are news.
 - Dismissing the top notice lets the waiting third one in, after the fold has finished.
 - Hiding a warning never hides the only sign of a lasting state: a read-only budget keeps its switcher text and its disabled controls; a missing backup keeps its line in Settings.
 - Keyboard: the × is a stop after the notice's button. Esc dismisses the focused notice. VoiceOver reads the kind, the message and both buttons, and the × says what it dismisses.
@@ -742,13 +742,14 @@ For a problem where going on could lose work. It fills that budget's window, sid
 | Two copies went separate ways | Keep both | Choose one, with each one's date and last change |
 | iCloud holds a conflicting version | Keep both | Choose one |
 | The file is in the Trash | Put it back | Save a copy elsewhere |
+| The file was in the Trash and the Trash was emptied | Save a copy elsewhere | None |
 | The file is missing | Save a copy elsewhere | Find it… |
 | Saving failed | Try again | Save a copy elsewhere |
 
 - Solid `surface-window`, content centered, top-weighted (40% above, 60% below). No scrim, blur or glass, and the page behind isn't drawn.
 - The safe and at-risk lines are facts from the core: the time of the last good save and how many changes came after it. If the core can't say, the line says so.
 - The primary never throws anything away. A choice that discards one side opens a danger confirm on top.
-- No × and no Esc, since either would leave the problem. Close Budget is the way out that decides nothing; when unsaved work would go with it, it confirms first.
+- No × and no Esc, since either would leave the problem. Close Budget is the way out that decides nothing; when unsaved work would go with it, or the file is deleted, it confirms first.
 - If the problem clears by itself (the disk comes back), it doesn't vanish: the title and symbol change to success and the primary becomes Continue.
 - Backup failures, read-only budgets and a damaged budget opened read-only stay notices: nothing the person does next can lose data.
 - Arrives with `overlay` as a cross-fade, no rise. Reduce Motion: the same over `fast`. VoiceOver announces the title at once and treats it as modal; focus starts on the primary. Return is the primary.
@@ -789,7 +790,9 @@ Two sidebar sections, side by side. Money someone expects lives on Bills. Things
 - **The summary says how much of each figure is scheduled** (BL-7 rule 10). The figures follow the cash, so they count scheduled transactions whose cards are on Automations. Under a figure, in the `note` slot, one line gives that part and its count, only when the count isn't zero. It is an `accentLink` to Automations. Left to pay's note also says how many of those are missed (rule 13). Without it the cards here wouldn't add up to the figures above them.
 - **Needs you** holds missed and due-today bills, and a paycheck that didn't arrive. A missed paycheck uses the same `danger` card with its own words; it is left out of the summary's sums (BL-6), and its card is notice enough.
 - **Paychecks** shows once there is one. Until then the front doors are the editor's Type row, the page's ⋯ and the empty page's second button.
-- A paycheck card is a bill card. Its figure is `text-primary`, not green: it hasn't come yet. Once received, its card joins Paid in {month} with "Received", and isn't in the Paid figure. The lane's own Ended row holds paychecks that ran out, and one-time ones that arrived.
+- A paycheck card is a bill card. Its figure is `text-primary`, not green: it hasn't come yet. Once received, its card joins the paid lane with "Received", and isn't in the Paid figure. The lane's title follows what it holds (BL-6 rule 7): paid, paid and received, or received only. The figure above it is always Paid in {month}. The Paychecks lane's own Ended row holds paychecks that ran out, and one-time ones that arrived.
+- **Posting** (BL-6 rule 10). Post Today asks nothing first, here, on the calendar and on Automations. Post for {date} is in a card's ⋯ whenever the card's date isn't today, before or after it. Post Today, Post for {date} and Mark Paid each show the undo toast.
+- **A refusal** is a `ProblemNote` on the item's card or row, stopped ones too. A paid card shows only a refused File As. Resume is hidden when we can't read the item's rule. An active item set to post itself whose account, or the other account of its transfer, stops it shows the reason in the same note without a press, in place of saying it posts itself; the note stands until that's fixed, and a refused action's message takes its place while there is one. Every other item shows a note only after a refused press.
 - ⋯ on the page: New Paycheck, and Import and export items as today. The primary is New Bill.
 - **Re-file.** The editor starts with a Type row, a two-way segmented control, and a card's ⋯ has File As with the same two. The direction decides which two (BL-7 rule 4): money out offers Bill and Scheduled transaction, money in offers Paycheck and Scheduled transaction, a move offers Bill and Scheduled transaction. The third is never shown, not even disabled. If an edit turns the amount around, the row changes with it and says what the item is now. Changing the type moves the card with `settle`; if it leaves the page, the undo toast says where it went. No figure changes.
 - A move filed as a bill says on its card that its amount isn't in Left to pay.
@@ -807,7 +810,7 @@ Replaces the Timeline. It sits under the summary, whose figures name their own d
 │  ├─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────────────┤ │
 │  │ Sun     │ Mon     │ Tue     │ Wed     │ Thu     │ Fri     │ Sat             │ │ 28, caption
 │  ├─────────┼─────────┼─────────┼─────────┼─────────┼─────────┼─────────────────┤ │
-│  │ 29      │ 30      │ 1       │ 2       │ 3       │ 4       │ 5               │ │
+│  │         │         │ 1       │ 2       │ 3       │ 4       │ 5               │ │
 │  │         │         │ 🏠 Rent✓│         │ 📱 Phone│         │                 │ │ min 104
 │  │         │         │ 💧 Water│         │         │         │                 │ │
 │  │         │         │ 3 more  │         │         │         │                 │ │
@@ -826,11 +829,11 @@ Grid:
 | 748 | 700 | 100 | Icons |
 | 674 | 626 | 89 | Icons |
 
-- One `cardSurface`, seven equal columns, `edge-grouped` hairlines, no gaps. A month shows its own weeks, five or six rows, each `size-calendar-row` (104) at least and growing to fill the window's height.
-- Cell padding 8. The day number is `caption`, medium, top leading. Days outside the month show their number in `text-tertiary` and nothing else: the core returns one month (BL-8). The first weekday follows the budget's setting.
+- One `cardSurface`, seven equal columns, `edge-grouped` hairlines, no gaps. A month shows its own weeks, five or six rows, each `size-calendar-row` (104) at least.
+- Cell padding 8. The day number is `caption`, medium, top leading. Days outside the month are blank cells inside the same hairlines, with no number (BL-8 rule 11): a gray day with something due on it looked empty. They can't be selected, and VoiceOver skips them. The first weekday follows the budget's setting.
 - **Today:** the number in `accent.on-fill` on an `accent.fill` circle of 20, and "Today" in its VoiceOver label.
-- **Rows** (cells of 128 and up): up to three rows of 20, 2 apart: small tile, 6, name in `caption`, one line, tail truncation, then the state's glyph trailing at 11. With four or more, two rows and a "3 more" row.
-- **Icons** (narrower): 24 pt tiles, two by two, 4 apart, the state's glyph on the tile's bottom trailing corner on a 12 pt `surface-grouped` disc. With five or more, three tiles and a "+3" in the fourth place at `caption`.
+- **Rows** (cells of 128 and up): up to three rows of 20, 2 apart: small tile, 4, name in `caption`, one line, tail truncation, then the state's glyph trailing at 11. With four or more, two rows and a "3 more" row.
+- **Icons** (narrower): 24 pt tiles, two by two, 8 apart, the state's glyph on the tile's bottom trailing corner on a 12 pt `surface-grouped` disc. With five or more, three tiles and a "+3" in the fourth place at `caption`.
 - All three filings are on the calendar (BL-8 rule 2), each named for what it is in its label, help and day card. Money in carries an arrow, so it is told apart without color.
 - Order within a day: missed, due today, upcoming, paid, received, paused, then by name. What overflows is what needs the person least.
 - A paid item is on the day the money moved. The due date it covered shows nothing (rule 3). A payment dated after today shows on its date as paid. Paused dates are drawn from today on only (rule 5).
@@ -840,15 +843,15 @@ Grid:
 | Upcoming | None | `text-primary` |
 | Due today | `exclamationmark.circle.fill`, `warning.ink` | `text-primary`, semibold |
 | Missed | `xmark.circle.fill`, `danger.ink` | `text-primary`, semibold |
-| Paid | `checkmark.circle.fill`, `money-available` | `text-secondary` |
-| Received | `arrow.down.circle.fill`, `money-available` | `text-secondary` |
+| Paid | `checkmark.circle.fill`, `success.ink` | `text-secondary` |
+| Received | `arrow.down.circle.fill`, `info.ink` | `text-secondary` |
 | Money in, upcoming or due | `arrow.down.circle`, `text-secondary` | `text-primary`, semibold when due |
 | Money in, missed | `xmark.circle.fill`, `danger.ink`, as any missed item. The label says it didn't arrive | `text-primary`, semibold |
 | Paused | `pause.circle.fill`, `text-tertiary` | 45% |
 | Scheduled transaction | The glyph of its state. Its day card carries the words, since a second mark would crowd the cell | As its state |
 
 - Glyphs, not dots, and no colored cells: a month of washed squares would shout about ordinary days.
-- **Selecting a day** gives its cell `accent.soft` and a 2 pt inner `accent.ring`, and shows that day's full cards in a section below, titled with the date. A scheduled transaction shows the same card, says it is one, and has Open in Automations in place of Mark Paid. Beside the title sit the day's totals (BL-8 rule 8): to pay, paid, coming in and received, each a label and a figure at body size, only the ones that aren't zero, never netted. A cell shows no total. The calendar opens with today selected. A day with nothing shows one line and a `ghost` that starts a bill due that day.
+- **Selecting a day** gives its cell `accent.soft` and a 2 pt inner `accent.ring`, and shows that day's full cards in a section below, titled with the date. A scheduled transaction shows the same card, says it is one, and has Show Automations in place of Mark Paid. Beside the title sit the day's totals (BL-8 rule 8): to pay, paid, coming in and received, each a label and a figure at body size, only the ones that aren't zero, never netted. A cell shows no total. The calendar opens with today selected. A day with nothing shows one line and a `ghost` that starts a bill due that day.
 - Clicking a row or tile selects its day and scrolls its card into view. There is no popover: a busy day has to show whole cards with their buttons, and those already exist.
 - Double-clicking an empty part of a day starts a new bill due then. Dragging a bill to another day isn't offered, since it can't say whether it moves one date or all of them.
 - Future months show upcoming and paused dates. They can go past the date Left to pay counts to, which is why that figure names its own end date.
@@ -868,7 +871,7 @@ Grid:
 │  💡 Explainer                                                                                  │
 │  Needs you                                                                                     │
 │  ┌ grouped rows, 56 ───────────────────────────────────────────────────────────┐              │
-│  │ ┌──┐ Move to savings                          200.00     [ Post Now ]   ⋯   │              │
+│  │ ┌──┐ Move to savings                          200.00     [ Post Today ] ⋯   │              │
 │  │ └──┘ Checking to Savings, was set for Dec 24                                │              │
 │  └─────────────────────────────────────────────────────────────────────────────┘              │
 │  Coming up                                                                                     │
@@ -882,7 +885,7 @@ Grid:
 - **Needs you** holds missed and due ones (BL-7 rule 13), and any that failed to post, with the reason in `danger.ink` under the name.
 - **Paused** and **Finished** are collapsed lanes with counts. Paused ones count in no figure. A finished row says how it ended, in rule 15's terms: posted with its date and amount, ended with its last payment, or ended and never posted. It can still be re-filed.
 - When a row counts in Left to pay on Bills, its second line says so, so the two pages explain each other.
-- ⋯ on a row: Edit…, Post Now, Skip Once, Pause, File As, Delete….
+- ⋯ on a row: Edit…, Mark Paid…, Skip Once, Post for its date (when that isn't today), Post Today, Pause, End, Change Icon…, File As, Delete….
 - **Rules** is today's page: stages as sections, sentences as rows. The explanation of stages moves to one WhatsThis on the first stage's title. Its search is a `SearchField` once there are more than ten.
 - **The rule editor** opens with one condition and one action as sentences with blanks. "Add a condition", "Add an action", matching any or all, the stage, and the count of transactions it would change are there from the start as text; the stage and advanced operators are under More Options.
 - At the 927 minimum the toolbar has 675: the title takes about 90, the switch 153, ⋯ 36 and "New Scheduled Transaction" 226, so it all stays visible. `ToolbarFitTests` covers this page.
@@ -953,6 +956,8 @@ An income envelope, and every envelope in a tracking budget, is only archived (T
 ## 15. Covering overspending from several envelopes
 
 The cover popover stays for the common case, one envelope covering one shortfall. It gains "Split…" as a `ghost`, which opens §14's dialog with the shortfall and the envelope already chosen, titled for covering and with its own verb on the button. One component (`BudgetSplit`), three jobs: close with a leftover, close with a shortfall, cover.
+
+Covering a past month can leave a later one short. A `warning.ink` line under the rows names the first month, up to this one, where To Budget or a source would newly end below zero, and by how much (TB-14.6). It never disables the button.
 
 ## 16. The budget's sticky column header
 

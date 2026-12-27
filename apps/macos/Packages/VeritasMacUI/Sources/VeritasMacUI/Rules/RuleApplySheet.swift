@@ -66,7 +66,7 @@ private struct ApplyRow: View {
 				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 					Text(BillWords.day(match.date))
 						.lineLimit(1)
-				.frame(minWidth: 96, alignment: .leading)
+						.frame(minWidth: 96, alignment: .leading)
 					Text(model.names.payee(match.payeeId) ?? "")
 						.font(.text(.body, weight: .medium))
 						.lineLimit(1)
@@ -143,6 +143,6 @@ private struct ApplyRow: View {
 	}
 
 	private func shown(_ value: RuleValue, on field: RuleChangedField) -> String {
-		RuleWords.change(value, on: field, names: model.names, format: model.format)
+		RuleWords.change(value, on: field, names: model.names, schedules: model.scheduleNames, format: model.format)
 	}
 }

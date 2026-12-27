@@ -14,10 +14,6 @@ final class ForecastFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var rateTexts: [String] = []
 	@Guarded var rates: [String: Int64] = ["10": 1_000, "2,5": 250]
 	@Guarded var scenarioList: [ScenarioSummary] = ["a", "b", "c", "d"].map { ScenarioSummary(id: $0, name: $0.uppercased(), events: []) }
-	@Guarded var suggestionItems = [
-		BudgetSuggestion(categoryId: "rent", name: "Rent", amount: 165_000, basis: .bills, reason: "Rent $1,650, scheduled: Rent"),
-		BudgetSuggestion(categoryId: "gifts", name: "Gifts", amount: nil, basis: .noHistory, reason: "Gifts: no history yet, keeping $40")
-	]
 	@Guarded var invalidAdd: String?
 
 	func overview() async throws -> BudgetOverview {
@@ -62,9 +58,6 @@ final class ForecastFakeSession: BudgetSession, @unchecked Sendable {
 		})
 	}
 
-	func budgetSuggestions(today: String) async throws -> SuggestionList {
-		SuggestionList(month: Month(year: 2026, month: 12), items: suggestionItems, expectedIncome: 500_000, exceedsIncomeBy: nil, notice: nil)
-	}
 }
 
 struct CreatedScenario: Equatable {

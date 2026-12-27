@@ -1,6 +1,7 @@
 use veritas_session::UndoName;
 
 use crate::accounts::TransactionDraft;
+use crate::bills::BillFiling;
 use crate::{Command, FfiError, guard};
 
 /// v28. What the Edit menu calls `command`'s undo step, "Set Budget" for
@@ -39,7 +40,6 @@ impl Command {
 			Command::SetCategoryNote { .. }
 			| Command::SetCategoryGroupNote { .. }
 			| Command::SetAccountNote { .. } => UndoName::EditNote,
-			Command::ApplySuggestions { .. } => UndoName::ApplySuggestions,
 			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
 				UndoName::ImportTransactions
 			}
@@ -138,10 +138,22 @@ impl Command {
 			Command::SetPayeeLearnCategories { learn: true, .. } => UndoName::LearnEnvelope,
 			Command::SetPayeeLearnCategories { learn: false, .. } => UndoName::StopLearningEnvelope,
 
-			Command::CreateBill { .. } | Command::CreatePaycheckBill { .. } => UndoName::AddBill,
+			Command::CreateBill { bill, .. } => match bill.filed_as {
+				Some(BillFiling::Scheduled) => UndoName::AddScheduledTransaction,
+				Some(BillFiling::Paycheck) => UndoName::AddPaycheck,
+				Some(BillFiling::Bill) | None => UndoName::AddBill,
+			},
+			Command::CreatePaycheckBill { .. } => UndoName::AddPaycheck,
+			Command::FileBill { filing, .. } => match filing {
+				BillFiling::Bill => UndoName::FileAsBill,
+				BillFiling::Paycheck => UndoName::FileAsPaycheck,
+				BillFiling::Scheduled => UndoName::FileAsScheduledTransaction,
+			},
+			Command::SetBillIcon { .. } => UndoName::ChangeIcon,
 			Command::EditBill { .. } => UndoName::EditBill,
 			Command::PauseBill { .. } => UndoName::PauseBill,
 			Command::EndBill { .. } => UndoName::EndBill,
+			Command::DeleteBill { .. } => UndoName::DeleteBill,
 			Command::ResumeBill { .. } => UndoName::ResumeBill,
 			Command::PayBill { .. } => UndoName::MarkPaid,
 			Command::SkipBill { .. } => UndoName::SkipBill,
@@ -479,6 +491,7 @@ mod tests {
 			(
 				Command::CloseEnvelope {
 					category_id: "c".to_owned(),
+					balance: 0,
 					rows: Vec::new(),
 					move_later_to: None,
 				},

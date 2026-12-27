@@ -95,8 +95,7 @@ struct CardDetail: View {
 				}
 				if case .balanceForecast(_, _, _, _, _, _, _, _, _, _, _, _, let contributors?) = card.content {
 					ForecastContributorsPanel(contributors: contributors, format: model.format) { id in
-						workspace.pendingBillID = id
-						workspace.go(to: .screen(.bills))
+						Task { await workspace.openBill(id) }
 					}
 				}
 			}

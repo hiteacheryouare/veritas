@@ -49,7 +49,7 @@ struct CombinedRegisterScreen: View {
 					balance: register.totals?.balance, cleared: register.totals?.cleared, uncleared: register.totals?.uncleared,
 					filtered: register.totals?.filtered, format: register.format
 				)
-				if !isEmpty, let plotHeight = room.plotHeight {
+				if !isEmpty, register.hasGraph, let plotHeight = room.plotHeight {
 					BalanceGraphCard(register: register, height: plotHeight, isLiability: true)
 				}
 				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)

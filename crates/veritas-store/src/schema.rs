@@ -13,9 +13,10 @@ pub const APPLICATION_ID: i32 = 0x5645_5249;
 /// the versions it has; a version above [`LATEST_SCHEMA`] means a newer
 /// Veritas wrote it, and the file opens read-only. Version 1 mirrors the
 /// budget model (D85 Phase B), 2 holds the proposal inbox (D87),
-/// 3 to 7 give Veritas's own concepts their own tables (Phase C), and 9 adds
-/// Veritas's own report cards (D93).
-pub(crate) const MIGRATIONS: [(i64, &str); 8] = [
+/// 3 to 7 give Veritas's own concepts their own tables (Phase C), 8 adds a
+/// bill's picture and filing (BL-7), and 9 adds Veritas's own report cards
+/// (D93).
+pub(crate) const MIGRATIONS: [(i64, &str); 9] = [
 	(1, include_str!("schema/v1.sql")),
 	(2, include_str!("schema/v2.sql")),
 	(3, include_str!("schema/v3.sql")),
@@ -23,6 +24,7 @@ pub(crate) const MIGRATIONS: [(i64, &str); 8] = [
 	(5, include_str!("schema/v5.sql")),
 	(6, include_str!("schema/v6.sql")),
 	(7, include_str!("schema/v7.sql")),
+	(8, include_str!("schema/v8.sql")),
 	(9, include_str!("schema/v9.sql")),
 ];
 
@@ -196,6 +198,10 @@ mod tests {
 			rows(&conn, "SELECT schedule_id, paused, display_name FROM bills"),
 			["s|1|Rent"]
 		);
+		assert_eq!(
+			rows(&conn, "SELECT image, filed_as FROM bills"),
+			["null|null"]
+		);
 		assert_eq!(rows(&conn, "SELECT count(*) FROM asset_valuations"), ["0"]);
 		assert_eq!(rows(&conn, "SELECT count(*) FROM ai_proposals"), ["0"]);
 		assert_eq!(
@@ -203,33 +209,28 @@ mod tests {
 				&conn,
 				"SELECT version, applied_at FROM schema_migrations WHERE version > 1"
 			),
-			["2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "9|7"]
+			["2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7", "9|7"]
 		);
 	}
 
 	#[test]
 	fn a_version_added_below_the_files_highest_still_runs() {
 		let mut conn = v1_file();
-		migrate(&mut conn, 7).unwrap();
-		assert!(!is_behind(&conn).unwrap());
-		conn.execute("DELETE FROM schema_migrations WHERE version = 9", [])
-			.unwrap();
-		conn.execute("DROP TABLE report_cards", []).unwrap();
-		conn.execute("INSERT INTO schema_migrations VALUES (8, 7)", [])
-			.unwrap();
+		let without_8: Vec<_> = MIGRATIONS
+			.into_iter()
+			.filter(|(version, _)| *version != 8)
+			.collect();
+		migrate_through(&mut conn, &without_8, 7).unwrap();
+		assert_eq!(version(&conn).unwrap(), Some(LATEST_SCHEMA));
 		assert!(is_behind(&conn).unwrap());
-		migrate(&mut conn, 10).unwrap();
-		assert_eq!(rows(&conn, "SELECT count(*) FROM report_cards"), ["0"]);
 
-		let mut conn = v1_file();
-		migrate(&mut conn, 7).unwrap();
-		let with_8 = [
-			MIGRATIONS[6],
-			(8, "ALTER TABLE bills ADD COLUMN later TEXT"),
-			MIGRATIONS[7],
-		];
-		migrate_through(&mut conn, &with_8, 11).unwrap();
-		assert_eq!(rows(&conn, "SELECT later FROM bills"), ["null"]);
+		migrate(&mut conn, 11).unwrap();
+		assert!(!is_behind(&conn).unwrap());
+		assert_eq!(
+			rows(&conn, "SELECT schedule_id, image, filed_as FROM bills"),
+			["s|null|null"]
+		);
+		assert_eq!(rows(&conn, "SELECT count(*) FROM report_cards"), ["0"]);
 		assert_eq!(
 			rows(
 				&conn,
@@ -244,7 +245,7 @@ mod tests {
 		let mut conn = v1_file();
 		migrate(&mut conn, 7).unwrap();
 		migrate(&mut conn, 8).unwrap();
-		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["8"]);
+		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["9"]);
 		conn.execute("INSERT INTO schema_migrations VALUES (99, 9)", [])
 			.unwrap();
 		assert!(matches!(
