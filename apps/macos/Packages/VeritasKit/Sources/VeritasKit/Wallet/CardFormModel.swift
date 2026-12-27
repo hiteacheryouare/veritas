@@ -46,6 +46,7 @@ public final class CardFormModel: Identifiable {
 		public let id: String
 		public let name: String
 		public let refusal: String?
+		let balance: Int64
 	}
 
 	public let id = UUID()
@@ -91,6 +92,9 @@ public final class CardFormModel: Identifiable {
 	public private(set) var envelopeChange: String?
 	/// What the card says when it starts keeping a balance, or what's left when it stops.
 	public private(set) var switchAmount: Int64 = 0
+	private var typedBalance: Int64 = 0
+	/// The card a new credit account came with, which this one becomes (WAL-1.4).
+	private var cardOfNewAccount: WalletCard?
 	public private(set) var problem: String?
 	public private(set) var failure: LoadFailure?
 	public private(set) var isSaving = false
@@ -104,6 +108,7 @@ public final class CardFormModel: Identifiable {
 	/// A saved picture that hasn't been read. Saving without it would take it off the card.
 	@ObservationIgnored private var isMissingPicture = false
 	@ObservationIgnored private var suggestedName: String?
+	@ObservationIgnored private var knownAccountIDs: Set<String>?
 	@ObservationIgnored private var isSaved = false
 	@ObservationIgnored private var generation = 0
 
@@ -184,8 +189,36 @@ public final class CardFormModel: Identifiable {
 
 	/// The name an account a card shares its balance with already goes by.
 	public var sharedAccount: String? {
-		guard isFace, isNew, let accountID, workspace.cards.cards.contains(where: { $0.account?.id == accountID }) else { return nil }
+		guard isFace, isNew, cardOfNewAccount == nil, let accountID, workspace.cards.cards.contains(where: { $0.account?.id == accountID }) else { return nil }
 		return accounts.first { $0.id == accountID }?.name
+	}
+
+	/// The words on the card as it will look.
+	public var previewWords: WalletCardWords {
+		let typed = name.trimmingCharacters(in: .whitespaces)
+		let shown = typed.isEmpty ? WalletFormWords.namePlaceholder(kind) : typed
+		var preview = card ?? WalletCard(
+			id: newID, kind: kind, name: shown, design: look.design, colorway: look.colorway, hasPicture: false, account: previewAccount, expiry: nil, expiryState: .none,
+			print: print, envelopeId: nil, envelopeWorks: false, followsPurchases: followsPurchases, putAway: nil, offerPutAway: false, canRemove: false
+		)
+		preview.name = shown
+		preview.print = print
+		if expiry != card?.expiry { preview.expiryState = .none }
+		if isSwitching { preview.account = counting == .whenLoaded ? nil : previewAccount }
+		return WalletCardWords(preview, sharingWith: [], format: format)
+	}
+
+	private var previewAccount: WalletCardAccount? {
+		if isFace {
+			return accounts.first { $0.id == accountID }.map { WalletCardAccount(id: $0.id, name: $0.name, balance: $0.balance, shared: false, firstRow: nil, latestRow: nil, lastSpent: nil) }
+		}
+		guard holdsMoney else { return nil }
+		return WalletCardAccount(id: newID, name: name, balance: madeCardBalance ?? typedBalance, shared: false, firstRow: nil, latestRow: nil, lastSpent: nil)
+	}
+
+	private var madeCardBalance: Int64? {
+		guard case .makeCard(let id, _) = purpose else { return nil }
+		return payingAccounts.first { $0.id == id }?.total
 	}
 
 	public var asksBudgetSource: Bool { source == .bought && envelope != WalletEnvelope.none }
@@ -223,6 +256,8 @@ public final class CardFormModel: Identifiable {
 		suggestedName = nil
 		self.kind = kind
 		accountID = nil
+		cardOfNewAccount = nil
+		knownAccountIDs = nil
 		accounts = []
 		problem = nil
 		envelope = defaultEnvelope
@@ -251,10 +286,22 @@ public final class CardFormModel: Identifiable {
 	public func choose(account: Account) {
 		guard account.refusal == nil else { return }
 		accountID = account.id
+		cardOfNewAccount = nil
 		if name.trimmingCharacters(in: .whitespaces).isEmpty || name == suggestedName {
 			name = account.name
 			suggestedName = account.name
 		}
+	}
+
+	/// Picks an account made while the form was open. A credit card account comes with a card, so
+	/// this one takes its place instead of being a second one.
+	public func pickNewAccount() async {
+		let known = knownAccountIDs
+		knownAccountIDs = nil
+		await load()
+		guard let known, let account = accounts.first(where: { !known.contains($0.id) && $0.refusal == nil }) else { return }
+		choose(account: account)
+		cardOfNewAccount = workspace.cards.cards.first { $0.account?.id == account.id }
 	}
 
 	/// WAL-6.1: four digits and no more. Nothing of a longer paste is kept.
@@ -320,8 +367,9 @@ public final class CardFormModel: Identifiable {
 		payingAccounts = open.filter { !$0.offBudget }
 		guard isFace else { return }
 		let allowed = Set(kind == .credit ? choices.canHaveCredit : choices.canHaveDebit)
-		accounts = open.filter { allowed.contains($0.id) }.map { Account(id: $0.id, name: $0.name, refusal: nil) }
-			+ open.compactMap { account in refusals[account.id].map { Account(id: account.id, name: account.name, refusal: $0) } }
+		accounts = open.filter { allowed.contains($0.id) }.map { Account(id: $0.id, name: $0.name, refusal: nil, balance: $0.total) }
+			+ open.compactMap { account in refusals[account.id].map { Account(id: account.id, name: account.name, refusal: $0, balance: account.total) } }
+		knownAccountIDs = knownAccountIDs ?? Set(open.map(\.id))
 	}
 
 	/// The only income envelope is the one, so nobody has to pick it.
@@ -353,15 +401,17 @@ public final class CardFormModel: Identifiable {
 	public func refreshBudget() async {
 		let today = WorkspaceModel.today()
 		let envelopeID = envelopeID
+		if holdsMoney || isSwitching { typedBalance = await balance.peek() ?? 0 }
 		if isSwitching, counting == .asYouRide {
-			switchAmount = await balance.peek() ?? 0
+			switchAmount = typedBalance
 			return
 		}
 		if let card, card.account != nil, !isSwitching {
 			await refreshEnvelopeChange(of: card, to: envelopeID, today: today)
 			return
 		}
-		guard isNew, asksBudgetSource, let amount = await balance.peek(), amount > 0 else {
+		let amount = typedBalance
+		guard isNew, holdsMoney, asksBudgetSource, amount > 0 else {
 			suggestedBudgetSource = nil
 			return
 		}
@@ -441,6 +491,9 @@ public final class CardFormModel: Identifiable {
 			return .editCard(cardId: card.id, edit: CardEdit(
 				name: name, look: look, expiry: expiry, print: print, envelope: envelope ?? .none, followsPurchases: followsPurchases
 			))
+		}
+		if let cardOfNewAccount {
+			return .editCard(cardId: cardOfNewAccount.id, edit: CardEdit(name: name, look: look, expiry: expiry, print: print, envelope: .none, followsPurchases: false))
 		}
 		guard let new = await newCard() else { return nil }
 		return .addCard(cardId: newID, look: look, expiry: expiry, card: new)

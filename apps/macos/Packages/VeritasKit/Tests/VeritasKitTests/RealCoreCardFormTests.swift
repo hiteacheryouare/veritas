@@ -145,6 +145,39 @@ struct RealCoreCardFormTests {
 		}
 	}
 
+	/// WAL-1.4: a new credit card account comes with a card. The form gives that one its name and
+	/// design, so one new account is one card.
+	@Test func anAccountMadeFromTheFormHasOneCard() async throws {
+		try await with { budget in
+			for (kind, made) in [(CardKind.credit, NewAccountKind.creditCard), (.debit, .checking)] {
+				let form = await form(budget, kind: kind)
+				let account = NewAccount(name: "Harbor \(kind)", kind: made, startingBalance: 4_200, loan: nil)
+				try #require(await budget.workspace.perform(.createAccount(account: account)))
+				await form.pickNewAccount()
+				#expect(form.name == "Harbor \(kind)" && form.sharedAccount == nil)
+				form.name = "Household"
+				form.typeLastFour("4417")
+				#expect(form.previewWords.name == "Household" && form.previewWords.figure == "42.00")
+				try #require(await form.save() != nil, "\(form.problem ?? "")")
+				let cards = budget.workspace.cards.cards.filter { $0.account?.id == form.accountID }
+				#expect(cards.map(\.name) == ["Household"] && cards.first?.print.lastFour == "4417")
+			}
+		}
+	}
+
+	@Test func theCardInTheFormReadsAsItWillInTheWallet() async throws {
+		try await with { budget in
+			let form = await form(budget)
+			#expect(form.previewWords.name == WalletFormWords.namePlaceholder(.gift) && form.previewWords.figure == "0.00")
+			form.name = "Corner Coffee"
+			form.balance.type("24.50")
+			await form.refreshBudget()
+			#expect(form.previewWords.name == "Corner Coffee" && form.previewWords.figure == "24.50")
+			form.choose(.transit)
+			#expect(form.previewWords.figure == nil && form.previewWords.caption == WalletWords.countedWhenLoaded)
+		}
+	}
+
 	@Test func aGiftCardsAccountIsNotListedForAnotherCard() async throws {
 		try await with { budget in
 			let gift = try await addGift("Corner Coffee", "5", to: budget)
