@@ -444,7 +444,8 @@ fn preview_of(data: &BudgetData, shown: &Preview) -> Result<ImportPreview, CoreE
 pub struct ExportedFile {
 	pub file_name: String,
 	pub bytes: Vec<u8>,
-	/// What the file leaves out, one sentence each, to show before saving.
+	/// What the file leaves out, and for JSON what goes along with it, one
+	/// line each, to show before saving.
 	pub losses: Vec<String>,
 }
 

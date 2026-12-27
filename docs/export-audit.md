@@ -353,7 +353,7 @@ Otherwise leave it and count it: "{n} bills keep no name in Actual, because anot
 
 ## 8. The Wallet
 
-Money rules: `docs/finance/wallet.md` on `ws/gift-cards`. This section answers what it left to this audit. The core is built, and so is every answer here except the note lines with a printed date (4.3) and the `card_kind` column in `accounts.csv`.
+Money rules: `docs/finance/wallet.md` on `ws/gift-cards`. This section answers what it left to this audit. The core is built, and so is every answer here that belongs to it except the note lines with a printed date (4.3) and the `card_kind` column in `accounts.csv`.
 
 ### 8.1 What each card becomes
 
