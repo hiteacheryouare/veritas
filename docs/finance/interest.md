@@ -85,6 +85,7 @@ The typed value and basis are stored. The other one is worked out each time (INT
 - **INT-3.2** The category for on-budget savings is chosen at setup and must be kind `income`. The default is the existing "Interest" category, whose starter bucket is `interest_income` (starter-categories.md). If none exists the person picks or creates one.
 - **INT-3.3** A posted row is uncleared. While it is uncleared and its amount equals the figure we worked out, the register tags it "estimate", with the same marker and wording as forecasting.md FC-2. Clearing, reconciling, editing the amount or taking the bank's figure (INT-7) removes the tag.
 - **INT-3.4** A waiting entry offers **Skip**, **Edit** and **Add**. Add books our figure. Edit books the person's own (INT-3.6). Skip writes no row, records the period `rejected` and never offers it again, though the person can still book it from the account. "Update all values" is another sheet and has no Skip.
+- **INT-3.5** Nothing here touches an envelope's budget. Interest on an on-budget account goes to To Budget by Actual's own math.
 - **INT-3.6 A figure the person enters is theirs.** It applies to Edit on a waiting entry, and to a later change of amount or date on any interest row, automatic or confirmed, savings or loan, in the register or elsewhere.
   - Taking the bank's figure (INT-7.3) is not the person entering one: `computed` stays, so the difference can still be shown (INT-5.9).
   - The record stores no `computed`. So the row carries no "Estimate" tag at any time, no recalculation offers to replace it (INT-6.6), and it is left out of the "we worked out" captions. Changing it back to our figure does not bring the tag back. Undo does.
@@ -92,7 +93,6 @@ The typed value and basis are stored. The other one is worked out each time (INT
   - **Amount.** Above 0 for savings (below 0 for a loan's row). To say there was none, Skip or delete. Editing does not change the next period's start.
   - **Monthly loan.** Its record in `interest_months` is rewritten from the entered amount (INT-4.2). A figure below ours by 1% or more leaves the month open by the difference, and the next row or payment takes it.
   - Example: we show 3664 for January. The person enters 3671 dated Feb 1. One row of 3671 on Feb 1, period still Jan 1 to 31, no tag. February works out on 1003671 from Feb 1, so 28 days give **3321** (1000000 on no day of February before the row). A deposit later backdated into January offers nothing.
-- **INT-3.5** Nothing here touches an envelope's budget. Interest on an on-budget account goes to To Budget by Actual's own math.
 
 ## INT-4 Loans
 
@@ -309,8 +309,8 @@ So we measure: each time the bank's figure replaces ours we keep the difference 
 - **INT-6.9 Undo and delete.** Undoing a confirm removes the row and the record together. Undoing an automatic booking leaves the record `held`. Deleting an interest row marks the period rejected, so it never returns by itself. Every row we add, confirmed or automatic, shows the undo toast, and a catch-up is one toast and one undo step.
 - **INT-6.10 Off.** No more bookings or waiting entries. Booked rows stay. Turning it on again starts a new `accrue_from`. The gap is never filled unless the person picks an earlier date.
 - **INT-6.11 One or the other.** A tracked account takes no value updates, and an account with valuations cannot be tracked (VAL).
-- **INT-6.13 The sidebar.** The Accounts row counts waiting entries, savings and held loan rows alike. It is a count and no money. Zero shows nothing.
 - **INT-6.12 Moving on or off budget.** Savings moving on budget: the person picks the income category first, and it is set on every interest row in the same undo step. Without it those rows would read as negative spending (CLS-4 row 15). A loan with booked added interest cannot move on budget, where a loan is not handled: "This loan has added interest. It stays off budget."
+- **INT-6.13 The sidebar.** The Accounts row counts waiting entries, savings and held loan rows alike. It is a count and no money. Zero shows nothing.
 
 ## INT-7 When the bank's own interest line arrives
 
