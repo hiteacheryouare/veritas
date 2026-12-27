@@ -6,16 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[features]
-bill-tables = []
-
 [dependencies]
 rusqlite.workspace = true
 uuid.workspace = true
 veritas-domain = { path = "../veritas-domain" }
-
-[dev-dependencies]
-veritas-store = { path = ".", features = ["bill-tables"] }
 
 [lints]
 workspace = true

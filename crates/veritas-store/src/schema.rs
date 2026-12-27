@@ -15,8 +15,9 @@ pub const APPLICATION_ID: i32 = 0x5645_5249;
 /// budget model (D85 Phase B), 2 holds the proposal inbox (D87),
 /// 3 to 7 give Veritas's own concepts their own tables (Phase C), 8 adds a
 /// bill's picture and filing (BL-7), 9 adds Veritas's own report cards
-/// (D93), 10 adds the Wallet (D94), and 11 adds statement packets and pins.
-pub(crate) const MIGRATIONS: [(i64, &str); 11] = [
+/// (D93), 10 adds the Wallet (D94), 11 adds statement packets and pins, and 12
+/// adds the dates of a bill and what paid them (D95).
+pub(crate) const MIGRATIONS: [(i64, &str); 12] = [
 	(1, include_str!("schema/v1.sql")),
 	(2, include_str!("schema/v2.sql")),
 	(3, include_str!("schema/v3.sql")),
@@ -28,37 +29,10 @@ pub(crate) const MIGRATIONS: [(i64, &str); 11] = [
 	(9, include_str!("schema/v9.sql")),
 	(10, include_str!("schema/v10.sql")),
 	(11, include_str!("schema/v11.sql")),
+	(12, include_str!("schema/v12.sql")),
 ];
 
-pub const LATEST_SCHEMA: i64 = 11;
-
-/// Schema 12, waiting for 10 and 11 to reach dev. The `bill-tables` feature
-/// makes its tables without listing the version in a file, for the tests.
-const BILL_TABLES_SQL: &str = include_str!("schema/v12.sql");
-
-/// Goes at the end of `v12.sql` once 12 is a numbered migration, which runs once.
-const PART_LOANS_SQL: &str = "ALTER TABLE loan_payment_parts ADD COLUMN loan_id TEXT";
-
-fn has_part_loans(conn: &Connection) -> Result<bool, CoreError> {
-	conn.query_row(
-		"SELECT EXISTS (SELECT 1 FROM pragma_table_info('loan_payment_parts') WHERE name = 'loan_id')",
-		[],
-		|row| row.get(0),
-	)
-	.map_err(storage)
-}
-
-/// Whether this build's files hold `bill_occurrences` and `bill_payments`.
-pub const HAS_BILL_TABLES: bool = cfg!(feature = "bill-tables");
-
-pub(crate) fn has_bill_tables(conn: &Connection) -> Result<bool, CoreError> {
-	conn.query_row(
-		"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bill_payments')",
-		[],
-		|row| row.get(0),
-	)
-	.map_err(storage)
-}
+pub const LATEST_SCHEMA: i64 = 12;
 
 const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,
@@ -142,12 +116,6 @@ fn migrate_through(
 			(version, now_ms),
 		)
 		.map_err(storage)?;
-	}
-	if HAS_BILL_TABLES {
-		tx.execute_batch(BILL_TABLES_SQL).map_err(storage)?;
-		if !has_part_loans(&tx)? {
-			tx.execute_batch(PART_LOANS_SQL).map_err(storage)?;
-		}
 	}
 	tx.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}"))
 		.map_err(storage)?;
@@ -246,7 +214,7 @@ mod tests {
 				"SELECT version, applied_at FROM schema_migrations WHERE version > 1"
 			),
 			[
-				"2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7", "9|7", "10|7", "11|7"
+				"2|7", "3|7", "4|7", "5|7", "6|7", "7|7", "8|7", "9|7", "10|7", "11|7", "12|7"
 			]
 		);
 	}
@@ -255,7 +223,7 @@ mod tests {
 	/// newest ones.
 	#[test]
 	fn a_file_missing_any_of_the_newest_versions_ends_with_all_of_them() {
-		let newest = [8, 9, 10, 11];
+		let newest = [8, 9, 10, 11, 12];
 		for missing in 0..1_u32 << newest.len() {
 			let missing: Vec<i64> = newest
 				.into_iter()
@@ -271,7 +239,7 @@ mod tests {
 			migrate_through(&mut conn, &shipped, 7).unwrap();
 			assert_eq!(is_behind(&conn).unwrap(), !missing.is_empty());
 
-			migrate(&mut conn, 12).unwrap();
+			migrate(&mut conn, 13).unwrap();
 			assert!(!is_behind(&conn).unwrap(), "missing {missing:?}");
 			assert_eq!(version(&conn).unwrap(), Some(LATEST_SCHEMA));
 			assert_eq!(
@@ -286,6 +254,8 @@ mod tests {
 				"card_vault",
 				"statement_packets",
 				"budget_pins",
+				"bill_occurrences",
+				"bill_payments",
 			] {
 				assert_eq!(
 					rows(&conn, &format!("SELECT count(*) FROM {table}")),
@@ -293,10 +263,17 @@ mod tests {
 					"{table}, missing {missing:?}"
 				);
 			}
+			assert_eq!(
+				rows(
+					&conn,
+					"SELECT count(*) FROM pragma_table_info('loan_payment_parts') WHERE name = 'loan_id'"
+				),
+				["1"]
+			);
 			let applied: Vec<String> = newest
 				.into_iter()
 				.map(|version| {
-					let at = if missing.contains(&version) { 12 } else { 7 };
+					let at = if missing.contains(&version) { 13 } else { 7 };
 					format!("{version}|{at}")
 				})
 				.collect();
@@ -317,7 +294,7 @@ mod tests {
 		migrate(&mut conn, 8).unwrap();
 		assert_eq!(
 			rows(&conn, "SELECT count(*) FROM schema_migrations"),
-			["11"]
+			["12"]
 		);
 		conn.execute("INSERT INTO schema_migrations VALUES (99, 9)", [])
 			.unwrap();

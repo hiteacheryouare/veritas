@@ -98,9 +98,6 @@ pub fn plan_rows(
 		));
 	}
 	rows.extend(plan.occurrences.into_iter().map(Row::BillOccurrence));
-	if !veritas_store::HAS_BILL_TABLES {
-		rows.retain(|row| !matches!(row, Row::BillOccurrence(_) | Row::BillPayment(_)));
-	}
 	let mut schedules: BTreeMap<ScheduleId, Schedule> = BTreeMap::new();
 	let mut schedule_run = None;
 	for write in plan.writes {

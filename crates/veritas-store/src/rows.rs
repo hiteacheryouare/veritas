@@ -21,7 +21,6 @@ use veritas_domain::{
 };
 
 use crate::codec::{self, Decoded};
-use crate::schema::HAS_BILL_TABLES;
 use crate::storage;
 
 pub(crate) struct Table {
@@ -31,6 +30,7 @@ pub(crate) struct Table {
 }
 
 impl Table {
+	#[cfg(test)]
 	const fn width(&self) -> usize {
 		self.key.len() + self.columns.len()
 	}
@@ -1167,11 +1167,7 @@ fn read_transaction_meta(
 pub(crate) const LOAN_PAYMENT_PARTS: Table = Table {
 	name: "loan_payment_parts",
 	key: &["id"],
-	columns: if HAS_BILL_TABLES {
-		&["payment_id", "line_id", "part", "tombstone", "loan_id"]
-	} else {
-		&["payment_id", "line_id", "part", "tombstone"]
-	},
+	columns: &["payment_id", "line_id", "part", "tombstone", "loan_id"],
 };
 
 pub(crate) fn put_loan_payment_part(
@@ -1180,15 +1176,17 @@ pub(crate) fn put_loan_payment_part(
 ) -> Result<(), CoreError> {
 	let loan = row.loan.as_ref().map(AccountId::as_str);
 	let part = codec::loan_part(row.part);
-	let values: [&dyn ToSql; 6] = [
-		&row.id.as_str(),
-		&row.payment.as_str(),
-		&row.line.as_str(),
-		&part,
-		&row.tombstone,
-		&loan,
-	];
-	LOAN_PAYMENT_PARTS.upsert(conn, &values[..LOAN_PAYMENT_PARTS.width()])
+	LOAN_PAYMENT_PARTS.upsert(
+		conn,
+		params![
+			row.id.as_str(),
+			row.payment.as_str(),
+			row.line.as_str(),
+			part,
+			row.tombstone,
+			loan
+		],
+	)
 }
 
 fn read_loan_payment_parts(
@@ -1201,11 +1199,7 @@ fn read_loan_payment_parts(
 			payment: TransactionId::new(col::<String>(row, 1)?),
 			line: TransactionId::new(col::<String>(row, 2)?),
 			part: codec::loan_part_of(&col::<String>(row, 3)?)?,
-			loan: if HAS_BILL_TABLES {
-				col::<Option<String>>(row, 5)?.map(AccountId::new)
-			} else {
-				None
-			},
+			loan: col::<Option<String>>(row, 5)?.map(AccountId::new),
 			tombstone: flag(row, 4)?,
 		};
 		loan_payment_parts.insert(part.id.clone(), part);
@@ -2671,10 +2665,8 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 	read_settings(conn, settings)?;
 	read_schedule_json_paths(conn, schedule_json_paths)?;
 	read_schedule_meta(conn, schedule_meta)?;
-	if crate::schema::has_bill_tables(conn)? {
-		read_bill_occurrences(conn, bill_occurrences)?;
-		read_bill_payments(conn, bill_payments)?;
-	}
+	read_bill_occurrences(conn, bill_occurrences)?;
+	read_bill_payments(conn, bill_payments)?;
 	read_goals(conn, goals)?;
 	read_custom_reports(conn, custom_reports)?;
 	read_dashboard_pages(conn, dashboard_pages)?;

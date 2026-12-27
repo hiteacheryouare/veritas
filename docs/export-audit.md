@@ -600,8 +600,7 @@ Each line says where the table goes: to a table of Actual's, or to its `veritas_
 - `budget_pins`: `pin`, `position` → `veritas_pin`
 - `holds`: `month`, `amount` → Actual's `zero_budget_months`
 - `import_sources`: `transaction_id`, `provider`, `account_id`, `external_id`, `fingerprint`, `batch_id` → `veritas_import_source`
-- `loan_payment_parts`: `id`, `payment_id`, `line_id`, `part`, `tombstone` → `veritas_loan_payment_part`
-- `loan_payment_parts`: `loan_id` (to add) → `veritas_loan_payment_part`, with schema 12
+- `loan_payment_parts`: `id`, `payment_id`, `line_id`, `part`, `tombstone`, `loan_id` → `veritas_loan_payment_part`
 - `loan_terms`: `account_id`, `rate_bps`, `payment`, `payment_day`, `lender` → `veritas_account_meta`
 - `migration_applied`: `item_key`, `prior` → `veritas_migration_applied`
 - `notes`: `id`, `note` → Actual's `notes`

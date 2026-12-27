@@ -132,9 +132,6 @@ pub(crate) fn offers(
 	account: &AccountId,
 	today: CivilDate,
 ) -> Result<Vec<BillOffer>, CoreError> {
-	if !veritas_store::HAS_BILL_TABLES {
-		return Ok(Vec::new());
-	}
 	let rows: Vec<_> = review
 		.rows
 		.iter()

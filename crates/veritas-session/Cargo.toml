@@ -22,7 +22,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-veritas-store = { path = "../veritas-store", features = ["bill-tables"] }
 criterion.workspace = true
 proptest.workspace = true
 

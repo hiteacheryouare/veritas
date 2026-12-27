@@ -40,6 +40,7 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 9 | Adds `report_cards` (D93) |
 | 10 | Adds the Wallet: `cards`, `card_moves`, `card_secrets` and `card_vault` (D94) |
 | 11 | Adds `statement_packets` and `budget_pins`, which each Mac used to keep for itself |
+| 12 | Adds `bill_occurrences` and `bill_payments`, and `loan_id` to `loan_payment_parts` (D95) |
 
 ## The document record
 
