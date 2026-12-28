@@ -29,7 +29,7 @@ struct TaxDocumentTests {
 		let charitable = try #require(document.buckets.first)
 		#expect(charitable.name == "Charitable giving")
 		#expect(charitable.total == "\u{2212}20.00", "a true minus sign, never parentheses (ST-10.4)")
-		#expect(charitable.note == "Refunds or reversals exceed what was counted.")
+		#expect(charitable.note == "Refunds and reversals add up to more than what was counted.")
 		#expect(charitable.rows.map(\.category) == ["(deleted) Old Gym (hidden, archived)"])
 		#expect(charitable.rows.map(\.amount) == ["\u{2212}20.00"], "the counted amount")
 		#expect(charitable.rows.map(\.note) == ["Returned"])

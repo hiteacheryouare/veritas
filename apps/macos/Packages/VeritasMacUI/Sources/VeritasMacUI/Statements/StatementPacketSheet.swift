@@ -57,7 +57,7 @@ struct StatementPacketSheet: View {
 				ForEach(model.packet.pages) { page in
 					row(page)
 						.tag(page.id)
-						.contextMenu { Button("Remove") { model.remove(page.id) }.disabled(model.isReadOnly) }
+						.contextMenu { Button("Remove Page") { model.remove(page.id) }.disabled(model.isReadOnly) }
 				}
 				.onMove(perform: model.isReadOnly ? nil : { model.packet.movePages(fromOffsets: $0, toOffset: $1) })
 				.onDelete(perform: model.isReadOnly ? nil : { offsets in offsets.map { model.packet.pages[$0].id }.forEach(model.remove) })

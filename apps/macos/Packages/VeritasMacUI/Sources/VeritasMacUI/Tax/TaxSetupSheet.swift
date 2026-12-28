@@ -160,7 +160,8 @@ private struct TagMeaningRow: View {
 	private var help: String {
 		switch meaning {
 		case .bucket(let bucket): TaxBuckets.description(bucket)
-		case .leaveOut, .notMapped, .unknown: ""
+		case .notMapped: TaxBuckets.notMappedDescription
+		case .leaveOut, .unknown: ""
 		}
 	}
 

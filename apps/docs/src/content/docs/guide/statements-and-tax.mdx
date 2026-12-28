@@ -68,7 +68,7 @@ A transaction with tags for two different buckets isn't counted in either. It's 
 Budgets you set up in Veritas start with buckets on the matching starter envelopes: Wages is W-2 income, Medical is Medical, Charity is Charitable giving, and the paycheck deduction envelopes are Taxes withheld from pay, Retirement contributions withheld and HSA contributions. Envelopes you add yourself, and budgets imported from Actual Budget or YNAB, start without buckets.
 
 <Tip>
-The summary counts only what you recorded, the way you recorded it. A paycheck entered as a single deposit counts its take-home pay as W-2 income, not the gross. A refund counts in its own envelope's bucket, so tag a medical refund `#medical` if you want it to lower the Medical total. When refunds outweigh what was counted, the bucket says "Refunds or reversals exceed what was counted."
+The summary counts only what you recorded, the way you recorded it. A paycheck entered as a single deposit counts its take-home pay as W-2 income, not the gross. A refund counts in its own envelope's bucket, so tag a medical refund `#medical` if you want it to lower the Medical total. When refunds outweigh what was counted, the bucket says "Refunds and reversals add up to more than what was counted."
 </Tip>
 
 ### Choose the buckets
@@ -80,7 +80,7 @@ There are two places to set an envelope's bucket.
 
 The dialog has two parts. **Envelopes** lists every envelope by group with a bucket menu beside each. An envelope's bucket counts in every year, and a tag in a transaction's note overrides it. Hidden and archived envelopes stay in the list, labeled **Hidden** or **Archived**, because their past transactions still count.
 
-**Tags** lists the tags your transaction notes use, each with how many transactions carry it. A tag starts as **Not mapped**, which means the tax summary ignores it. Pick a bucket to count its transactions there, or **Leave out** to keep them out of every total even when their envelope has a bucket. Tags are case-sensitive, so `#Medical` and `#medical` are two different tags. If a transaction carries tags for two different buckets, we leave it out of the totals until you keep one.
+**Tags** lists the tags your transaction notes use, each with how many transactions carry it. A tag starts as **No effect**, so its transactions count in their envelope's bucket, if the envelope has one. Pick a bucket to count its transactions there, or **Leave out** to keep them out of every total even when their envelope has a bucket. Tags are case-sensitive, so `#Medical` and `#medical` are two different tags. If a transaction carries tags for two different buckets, we leave it out of the totals until you keep one.
 
 Press **Save** to apply everything you changed. Edit › Undo takes it all back in one step.
 
