@@ -824,6 +824,7 @@ public final class WorkspaceModel {
 		let shown = destination
 		let (back, forward) = (backHistory, forwardHistory)
 		let (settings, budget) = (settingsDocument, openBudget)
+		await session?.willReload()
 		await Self.$isReloadingFromElsewhere.withValue(true) {
 			await closeBudget()
 			await reopen(document: document)

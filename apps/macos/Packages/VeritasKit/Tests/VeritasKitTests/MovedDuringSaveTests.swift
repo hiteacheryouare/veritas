@@ -283,6 +283,37 @@ struct MovedDuringSaveTests {
 		#expect(moved.pendingCopy?.message == DocumentWords.earlierFilePrompt("Household", folder: "Documents"))
 	}
 
+	@Test func aReloadInTheSameWindowKeepsSayingIt() async throws {
+		defer { cleanUp() }
+		await (try await library.createBudget(Self.household, saveAs: old)).close()
+		let model = await openWindow(on: old)
+		try await add("Rainy day", to: try #require(model.session))
+		try FileManager.default.removeItem(at: old)
+		guard case .saved = try await save(try #require(model.session)) else {
+			Issue.record("the save lands")
+			return
+		}
+		await model.refresh()
+		let notice = try #require(model.overview?.documentNotice)
+
+		let theirs = scratch.appending(path: "Household.veritas")
+		try FileManager.default.copyItem(at: old, to: theirs)
+		let otherMac = CoreBudgetLibrary(workingCopies: scratch.appending(path: "OtherMac", directoryHint: .isDirectory), device: "Another Mac", clock: clock.save)
+		let there = try await otherMac.open(document: theirs)
+		try await add("From the other Mac", to: there)
+		await there.close()
+		try FileManager.default.removeItem(at: old)
+		try FileManager.default.moveItem(at: theirs, to: old)
+
+		await model.reloadChangedDocument()
+		#expect(try await model.session?.accounts().accounts.map(\.name).contains("From the other Mac") == true)
+		#expect(model.overview?.documentNotice == notice)
+		await model.closeBudget()
+		let next = await openWindow(on: old)
+		#expect(next.phase == .open && next.overview?.documentNotice == nil, "the close ended it")
+		await next.closeBudget()
+	}
+
 	@Test func aSecondTimeIsNewsAgain() async throws {
 		defer { cleanUp() }
 		await (try await library.createBudget(Self.household, saveAs: old)).close()

@@ -210,6 +210,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await link.value?.saver.shown(notice)
 	}
 
+	func willReload() async {
+		await link.value?.saver.repeatWrittenAgain()
+	}
+
 	func retrySave() async {
 		_ = await link.value?.autosave.saveNow()
 		await refreshDocumentState()

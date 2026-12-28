@@ -165,6 +165,13 @@ public actor DocumentSaver {
 		try? persist()
 	}
 
+	/// The window is about to load the file again, which isn't the close that ends the notice.
+	public func repeatWrittenAgain() {
+		guard !closed, writtenAgainNotice != nil else { return }
+		binding.writtenAgain?.told = false
+		try? persist()
+	}
+
 	public var documentURL: URL { binding.documentURL }
 
 	/// Read together, so a rename can't land between the two.
