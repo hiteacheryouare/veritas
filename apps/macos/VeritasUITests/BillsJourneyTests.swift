@@ -329,7 +329,7 @@ final class BillsJourneyTests: XCTestCase {
 	private func openAutomations() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		app.typeKey("4", modifierFlags: .command)
+		app.sidebar("automations").click()
 		XCTAssertTrue(app.screen("automations").waitForExistence(timeout: 5))
 		XCTAssertTrue(element(app, "scheduled.tires").waitForExistence(timeout: 5))
 		return app
@@ -339,7 +339,7 @@ final class BillsJourneyTests: XCTestCase {
 	private func openBills() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		app.typeKey("3", modifierFlags: .command)
+		app.sidebar("bills").click()
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		XCTAssertTrue(element(app, "bill.car").waitForExistence(timeout: 5))
 		return app

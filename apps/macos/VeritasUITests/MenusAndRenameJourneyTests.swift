@@ -79,8 +79,8 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		app.typeKey(.upArrow, modifierFlags: [.command, .option])
 		XCTAssertTrue(waitUntil { self.isAbove(bills, accounts) }, "⌥⌘↑ moves Bills, the page on screen, above Accounts")
 		app.screen("bills").click()
-		app.typeKey("3", modifierFlags: .command)
-		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5), "⌘3 follows the new order")
+		app.typeKey("4", modifierFlags: .command)
+		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5), "⌘4 follows the new order")
 
 		app.typeKey(",", modifierFlags: .command)
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
