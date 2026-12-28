@@ -18,6 +18,8 @@ import Shot from "./Shot.astro";
     <Shot
       name="window"
       eager
+      region={[0, 0, 2784, 2024]}
+      narrowRegion={[800, 190, 830, 600]}
       sizes="(min-width: 80rem) 77.5rem, 100vw"
       alt="The Veritas window on the Budget screen for December 2026. The sidebar lists Budget, Accounts with each account's balance, Bills, Goals, Reports, Forecast and Magic Money. The budget shows $2,409.40 to budget, two goals, and envelopes with what was budgeted, spent and is still available."
     />
@@ -62,7 +64,12 @@ import Shot from "./Shot.astro";
     margin-top: clamp(2rem, 5vw, 4rem);
     margin-bottom: calc(-1 * #{$overlap});
 
-    @include below(600px) { width: calc(100% + 1rem); margin-left: -0.5rem; }
+    @include below(600px) {
+      width: 100%;
+      margin-left: 0;
+
+      :global(.region) { border-radius: 14px; box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.55); }
+    }
 
     :global(.shot) {
       @include motion { animation: rise 1000ms 120ms cubic-bezier(.2, .8, .2, 1) both; }
