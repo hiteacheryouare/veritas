@@ -207,7 +207,9 @@ struct AccountsTests {
 			PayeeDetail(id: "fernwood", name: "Fernwood Market", transferAccountId: nil, favorite: false, learnCategories: true, transactions: 3),
 			PayeeDetail(id: "to-loan", name: "Car loan", transferAccountId: "carloan", favorite: false, learnCategories: false, transactions: 1)
 		], accounts: [], categoryGroups: [])
-		#expect(names.payees.map(names.payeeLabel) == ["Fernwood Market", "→ To Car loan"])
+		#expect(names.payees.map { names.payeeLabel($0, receives: false) } == ["Fernwood Market", "→ To Car loan"])
+		#expect(names.payees.map { names.payeeLabel($0, receives: true) } == ["Fernwood Market", "← From Car loan"])
+		#expect(names.payees.map { names.payeeLabel($0, receives: nil) } == ["Fernwood Market", "To or from Car loan"], "a rule runs on money both ways")
 		let register = PayeeText(AccountsFakeSession.row("a", amount: -20_000, payee: "Car loan", transfer: "carloan"))
 		#expect(register.label == "→ To Car loan", "the register's own words")
 	}

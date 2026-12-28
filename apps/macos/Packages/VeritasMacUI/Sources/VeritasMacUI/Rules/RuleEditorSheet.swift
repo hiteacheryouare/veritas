@@ -444,7 +444,7 @@ private struct IdPicker: View {
 			case .categoryGroup:
 				ForEach(names.categoryGroups, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
 			default:
-				ForEach(names.payees, id: \.id) { Text(names.payeeLabel($0)).tag(String?.some($0.id)) }
+				ForEach(names.payees, id: \.id) { Text(names.payeeLabel($0, receives: nil)).tag(String?.some($0.id)) }
 			}
 		}
 		.formPicker(upTo: 240)
@@ -462,7 +462,7 @@ private struct IdList: View {
 		case .account: names.accounts.map { ($0.id, $0.name) }
 		case .category: names.categoryGroups.flatMap(\.envelopes).map { ($0.id, $0.name) }
 		case .categoryGroup: names.categoryGroups.map { ($0.id, $0.name) }
-		default: names.payees.map { ($0.id, names.payeeLabel($0)) }
+		default: names.payees.map { ($0.id, names.payeeLabel($0, receives: nil)) }
 		}
 	}
 
